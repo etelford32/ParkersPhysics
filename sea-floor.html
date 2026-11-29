@@ -60,6 +60,25 @@ h2 small { font-weight:400; color:var(--sf-ink-3); font-size:.72rem; }
 #sf-map-tip[hidden], #sf-chart-tip[hidden] { display:none; }
 #sf-map-tip small, #sf-chart-tip small { color:var(--sf-ink-3); }
 .sf-keys { display:flex; gap:6px 14px; flex-wrap:wrap; font-size:.72rem; color:var(--sf-ink-2); margin-top:8px; align-items:center; }
+.sf-keys[hidden] { display:none; }   /* author display:flex beats the UA [hidden] rule (the mars.html scar) */
+.sf-swatch { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+/* coverage panel */
+.sf-cov-head { font-size:.86rem; color:var(--sf-ink-2); line-height:1.5; }
+.sf-cov-head b.big { font-size:1.6rem; color:var(--sf-ink); font-weight:700; margin-right:6px; }
+.sf-cov-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:14px; margin-top:10px; }
+@media (max-width: 1100px) { .sf-cov-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .sf-cov-grid { grid-template-columns:minmax(0, 1fr); } }
+.sf-cov-grid h3 { font-size:.74rem; font-weight:600; color:var(--sf-ink-2); margin:0 0 6px; }
+.sf-cov-grid h3 + .sf-bars + h3 { margin-top:10px; }
+.sf-bar { display:grid; grid-template-columns:minmax(0, 9.5em) minmax(0, 1fr) 3.6em; gap:6px; align-items:center; font-size:.7rem; color:var(--sf-ink-2); margin-bottom:4px; }
+.sf-bar .sf-bar-track { height:9px; background:rgba(140,190,255,.10); border-radius:3px; overflow:hidden; }
+.sf-bar .sf-bar-fill { height:100%; background:var(--sf-s1); }
+.sf-bar .sf-bar-val { text-align:right; font-variant-numeric:tabular-nums; color:var(--sf-ink); }
+.sf-cov-sites { margin-top:10px; font-size:.74rem; color:var(--sf-ink-2); }
+.sf-cov-sites summary { cursor:pointer; }
+.sf-cov-sites table { border-collapse:collapse; margin-top:8px; font-variant-numeric:tabular-nums; }
+.sf-cov-sites td, .sf-cov-sites th { padding:2px 10px 2px 0; text-align:right; }
+.sf-cov-sites td:first-child, .sf-cov-sites th:first-child { text-align:left; }
 .sf-keys svg { vertical-align:-2px; margin-right:4px; }
 .sf-ramp { display:inline-flex; align-items:center; gap:6px; }
 .sf-ramp canvas { width:140px; height:8px; border-radius:2px; }
@@ -165,6 +184,7 @@ details.sf-table td, details.sf-table th { text-align:right; padding:2px 6px; bo
           <label title="Relief exaggeration">Relief <input id="sf-globe-exag" type="range" min="1" max="60" step="1" value="30" aria-label="Relief exaggeration on the globe"><span id="sf-globe-exag-val">30×</span></label>
           <label title="Show or drain the ocean"><input id="sf-water" type="checkbox" checked> Water</label>
           <label title="Plate boundaries (Bird 2003)"><input id="sf-plates" type="checkbox" checked> Plates</label>
+          <label title="Colour the ocean by what a ship has actually measured (SRTM15+ source grid)"><input id="sf-measured" type="checkbox" disabled> Measured</label>
         </span>
         <span class="sf-group" data-for="local">
           <button id="sf-dive" title="Fly beneath the surface to the sea floor at the sounding point">Dive ▼</button>
@@ -180,7 +200,21 @@ details.sf-table td, details.sf-table th { text-align:right; padding:2px 6px; bo
       <div class="sf-ov" id="sf-dive-hud" aria-live="polite" hidden></div>
     </div>
     <div class="sf-keys" id="sf-plate-keys"></div>
+    <div class="sf-keys" id="sf-cov-keys" hidden></div>
     <div class="sf-note" id="sf-stage-note"></div>
+  </section>
+
+  <section class="sf-panel sf-span" id="sf-coverage-panel">
+    <h2>How much of the sea floor has been measured? <small id="sf-cov-sub">loading…</small></h2>
+    <div class="sf-cov-head" id="sf-cov-head" aria-live="polite"></div>
+    <div class="sf-cov-grid">
+      <div><h3>By depth</h3><div class="sf-bars" id="sf-cov-depth"></div></div>
+      <div><h3>By ocean</h3><div class="sf-bars" id="sf-cov-basin"></div></div>
+      <div><h3>By latitude</h3><div class="sf-bars" id="sf-cov-lat"></div></div>
+      <div><h3>The same soundings, three definitions</h3><div class="sf-bars" id="sf-cov-size"></div><h3>What measured it</h3><div class="sf-bars" id="sf-cov-class"></div></div>
+    </div>
+    <div class="sf-note" id="sf-cov-note"></div>
+    <details class="sf-cov-sites"><summary>The 28 sites: the new 15″ grid against the old 1′ one</summary><div id="sf-cov-sites"></div></details>
   </section>
 
   <section class="sf-panel sf-span" id="sf-plates-panel">

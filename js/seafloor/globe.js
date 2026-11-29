@@ -185,7 +185,16 @@ export function createGlobe(host, { onPickPoint = null, onPickSite = null, onHov
             texture = new THREE.DataTexture(rgba, w.nx, w.ny, THREE.RGBAFormat);
             texture.colorSpace = THREE.SRGBColorSpace; texture.wrapS = THREE.RepeatWrapping; texture.magFilter = THREE.LinearFilter;
             texture.minFilter = THREE.LinearMipmapLinearFilter; texture.generateMipmaps = true; texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); texture.needsUpdate = true;
-            buildTerrain(); dirty = true;
+            buildTerrain(); state.texture = `${w.nx}x${w.ny}`; dirty = true;
+        },
+        /** Swap the surface colours only (relief untouched): e.g. the 'What has been measured' layer. Row 0 = north. */
+        setTexture(rgba, nx, ny) {
+            if (!world) return;
+            if (texture) texture.dispose();
+            texture = new THREE.DataTexture(rgba, nx, ny, THREE.RGBAFormat);
+            texture.colorSpace = THREE.SRGBColorSpace; texture.wrapS = THREE.RepeatWrapping; texture.magFilter = THREE.LinearFilter;
+            texture.minFilter = THREE.LinearMipmapLinearFilter; texture.generateMipmaps = true; texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); texture.needsUpdate = true;
+            if (terrain) { terrain.material.map = texture; terrain.material.needsUpdate = true; } state.texture = `${nx}x${ny}`; dirty = true;
         },
         setSites(rows) { sites = rows || []; buildMarkers(); },
         setSelected(id, point = null) { selectedId = id; pin = point; buildMarkers(); },

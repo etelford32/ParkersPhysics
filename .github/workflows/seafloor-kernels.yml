@@ -11,6 +11,9 @@
 #                          with thermal subsidence removed; the GlobSed sediment windows (an unofficial copy, checked
 #                          against Seton's ages with an upside-down control) and the plate fitted with the sediment unloaded.
 #
+#   seafloor-srtm15.mjs    the 15″ SRTM15+ tiles (a REAL tile against an independent raw-chunk read) and
+#                          the coverage numbers re-derived from their grid, with negative controls.
+#
 # The browser gate (tests/sea-floor.spec.js) reads only baked files and is run locally.
 # The bakes (scripts/build-seafloor-*.py) need the network and are run by hand.
 name: seafloor-kernels
@@ -26,6 +29,8 @@ on:
       - 'data/earth-interior/plates-pb2002.json.gz'
       - 'data/earth-interior/slab2.json.gz'
       - 'tests/seafloor-kernels.mjs'
+      - 'tests/seafloor-srtm15.mjs'
+      - 'api/seafloor/**'
       - 'tests/fixtures/seafloor/**'
       - 'sea-floor.html'
       - '.github/workflows/seafloor-kernels.yml'
@@ -39,6 +44,8 @@ on:
       - 'data/earth-interior/plates-pb2002.json.gz'
       - 'data/earth-interior/slab2.json.gz'
       - 'tests/seafloor-kernels.mjs'
+      - 'tests/seafloor-srtm15.mjs'
+      - 'api/seafloor/**'
       - 'tests/fixtures/seafloor/**'
       - 'sea-floor.html'
       - '.github/workflows/seafloor-kernels.yml'
@@ -63,3 +70,5 @@ jobs:
           node-version: '22'
       - name: kernels + data
         run: node tests/seafloor-kernels.mjs
+      - name: the 15″ SRTM15+ archive + what has been measured
+        run: node tests/seafloor-srtm15.mjs

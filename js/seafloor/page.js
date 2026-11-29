@@ -7,7 +7,7 @@
  * redraws every panel. Tables update rows IN PLACE where the row set is unchanged.
  */
 import { SEAFLOOR_SITES } from './sites.js';
-import { loadIndex, loadCasts, loadGrid, loadWorld, loadDiveGrid, loadPlates, loadSlabs, loadWideGrid, loadAgeIndex, loadAgeGrid, loadSedimentIndex, loadSedimentGrid } from './load.js';
+import { loadIndex, loadCasts, loadGrid, loadWorld, loadDiveGrid, loadCoverage, loadPlates, loadSlabs, loadWideGrid, loadAgeIndex, loadAgeGrid, loadSedimentIndex, loadSedimentGrid } from './load.js';
 import { publishedFor, compareWithPublished, compareTwoThickness } from './trench-literature.js';
 import { sectionTwoThickness, summarizeTwoThickness, twoThicknessSections, brokenDepth } from './broken-plate.js';
 import { trenchModel, plateSetting, motionLabel, boundarySegments, flexureHeight, flexureReference, quotedThickness, FAMILY_STYLE } from './trench-model.js';
@@ -16,11 +16,12 @@ import { BEAMS } from './sounder.js';
 import { MODEL_GAP_WARN_M } from './profile.js';
 import { GRID_VERTICAL_UNCERTAINTY_M, sampleDepth, worldElevationAt } from './bathy.js';
 import { DIVE_MAX_LAT } from './free-dive.js';
+import { coverageTexture, coverageAt, CLASSES as COV_CLASSES, CLASS_COLORS, PREDICTED_COLOR } from './coverage.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const NS = 'http://www.w3.org/2000/svg';
-const S = { index: null, casts: null, world: null, rows: [], grids: new Map(), id: null, at: null, castId: null, beam: BEAMS[2].deg, nominal: 1500, detail: null, stage: null, globe: null, mode: 'globe', custom: null, pick: null, diveWhenReady: false, plates: null, slabs: null, tectonics: 'loading', trench: null, trenchKey: '', station: 0, two: null, twoKey: '', layers: { age: { index: null, grids: new Map() }, sed: { index: null, grids: new Map() } }, wides: new Map(), sort: { key: 'gridDepth', dir: -1 }, pingShown: false };
+const S = { index: null, casts: null, world: null, rows: [], grids: new Map(), id: null, at: null, castId: null, beam: BEAMS[2].deg, nominal: 1500, detail: null, stage: null, globe: null, mode: 'globe', custom: null, pick: null, diveWhenReady: false, plates: null, slabs: null, tectonics: 'loading', trench: null, trenchKey: '', station: 0, two: null, twoKey: '', layers: { age: { index: null, grids: new Map() }, sed: { index: null, grids: new Map() } }, wides: new Map(), sort: { key: 'gridDepth', dir: -1 }, pingShown: false, cov: null, covTex: null };
 window.__seaFloor = S;
 
 // ── tiny SVG helpers ─────────────────────────────────────────────────────────
@@ -60,7 +61,7 @@ async function boot() {
     try {
         S.index = await loadIndex();
         $('sf-chip-bathy').dataset.state = 'ok';
-        $('sf-chip-bathy').textContent = `Bathymetry: ${S.index.sites.length} sites, ETOPO1 / GEBCO 2014`;
+        $('sf-chip-bathy').textContent = `Bathymetry: globe ${S.index.world.source || 'ETOPO1'} · ${S.index.sites.length} site windows ETOPO1 1′`;
         $('sf-baked').textContent = S.index.baked || 'recorded in the data index';
     } catch (e) {
         $('sf-chip-bathy').dataset.state = 'down'; $('sf-chip-bathy').textContent = 'Bathymetry: could not be loaded';
@@ -80,6 +81,8 @@ async function boot() {
     drawRamp();
     drawMap();
     wire();
+    loadCoverage().then((c) => { S.cov = c; window.__seaFloorCoverage = c; $('sf-measured').disabled = false; renderCoverage(); applyGlobeLayer(); renderReadout(); })
+        .catch((e) => { S.cov = null; $('sf-cov-sub').textContent = 'could not be loaded'; $('sf-cov-head').textContent = 'The coverage data could not be loaded, so nothing is shown here. Nothing is substituted.'; console.warn('coverage:', e && e.message); });
     const q = new URLSearchParams(location.search), want = q.get('site'), at = (q.get('at') || '').split(',').map(Number);
     select(S.rows.some((r) => r.id === want) ? want : 'mariana', { show: S.rows.some((r) => r.id === want) });
     loadWorld(S.index).then(async (w) => {
@@ -88,7 +91,7 @@ async function boot() {
         S.globe = m.createGlobe($('sf-globe-host'), { onPickPoint: pickPoint, onPickSite: (id, o) => select(id, { show: o.double }), onHover: globeHover, onDive: diveAt });
         if (!S.globe) { globeDown(); return; }
         window.__seaFloorGlobe = S.globe;
-        S.globe.setWorld(w, worldTexture(w)); S.globe.setSites(S.rows); S.globe.setSelected(S.id); pushBoundaries();
+        S.globe.setWorld(w, worldTexture(w)); S.globe.setSites(S.rows); S.globe.setSelected(S.id); pushBoundaries(); applyGlobeLayer();
         stageNote();
         if (at.length === 2 && at.every(Number.isFinite)) diveAt({ lat: at[0], lon: at[1] });
     }).catch((e) => { console.warn('sea-floor globe unavailable:', e && e.message); globeDown(); });
@@ -124,6 +127,7 @@ function wire() {
     $('sf-mode-local').addEventListener('click', () => setMode('local'));
     $('sf-globe-exag').addEventListener('input', (e) => { $('sf-globe-exag-val').textContent = e.target.value + '×'; S.globe && S.globe.setExaggeration(+e.target.value); stageNote(); });
     $('sf-water').addEventListener('change', (e) => { S.globe && S.globe.setWater(e.target.checked); });
+    $('sf-measured').addEventListener('change', () => { applyGlobeLayer(); renderReadout(); stageNote(); });
     $('sf-plates').addEventListener('change', (e) => { S.globe && S.globe.setBoundariesVisible(e.target.checked); });
     $('sf-dive-here').addEventListener('click', () => { if (S.pick) diveAt(S.pick); else { setMode('local'); diveNow(); } });
     $('sf-dive').addEventListener('click', () => { if (S.stage && S.stage.state.underwater) S.stage.view('oblique'); else diveNow(); });
@@ -262,7 +266,8 @@ async function diveAt(p) {
     catch (e) { if (seq === diveSeq) say(`The sea floor at ${fmt.latlon(p.lat, p.lon)} could not be read just now, so there is nothing to dive into. Nothing is drawn in its place.`); return; }
     if (seq !== diveSeq) return;
     if (!(sampleDepth(got.grid, p.lat, p.lon) > 0)) { say(`${fmt.latlon(p.lat, p.lon)} is land on the detailed grid. Pick a point further from the coast.`); return; }
-    S.custom = { site: customSite(p.lat, p.lon), meta: got.meta, grid: got.grid };
+    S.custom = { site: customSite(p.lat, p.lon), meta: got.meta, grid: got.grid, source: got.source, survey: got.survey, fallback: got.fallback };
+    window.__seaFloorDive = { source: got.source, survey: got.survey, fallback: got.fallback };
     S.id = 'custom'; S.at = null; S.castId = null; S.pingShown = false; S.pick = null;
     titles(S.custom.site, p.lat, p.lon); renderTable(); drawMap();
     S.globe && S.globe.setSelected(null, p);
@@ -340,7 +345,7 @@ function renderReadout() {
     if (S.mode === 'globe') {
         if (S.pick && S.world) {
             const el = worldElevationAt(S.world, S.pick.lat, S.pick.lon);
-            out.innerHTML = el < 0 ? `<b>${fmt.m(-el)}</b> deep at ${fmt.latlon(S.pick.lat, S.pick.lon)} <small>25 km overview grid</small><br><small>Press <b>Dive here</b> to load the detailed sea floor and go under.</small>`
+            out.innerHTML = el < 0 ? `<b>${fmt.m(-el)}</b> deep at ${fmt.latlon(S.pick.lat, S.pick.lon)} <small>25 km overview grid</small><br>${covLine(S.pick.lat, S.pick.lon)}<small>Press <b>Dive here</b> to load the detailed sea floor and go under.</small>`
                 : `${fmt.latlon(S.pick.lat, S.pick.lon)} is land, ${fmt.m(el)} above sea level. <small>Pick a point on the ocean.</small>`;
             return;
         }
@@ -350,7 +355,8 @@ function renderReadout() {
     const p = d.point, site = cur().site;
     out.innerHTML = `<b>${fmt.m(p.depth)}</b> deep at ${fmt.latlon(p.lat, p.lon)} <small>${p.custom ? 'your point' : (site.kind === 'plain' ? 'window centre' : 'deepest grid cell')}</small><br>`
         + (d.floor ? `Bottom water ${fmt.t(d.floor.t)} <small>${fmt.kind(d.floor.kind)}</small> · ` : `${S.casts ? 'No cast within 150 km' : 'Casts not loaded'} · `)
-        + (d.pressure ? `${Math.round(d.pressure.atm).toLocaleString('en-US')} atm` : '');
+        + (d.pressure ? `${Math.round(d.pressure.atm).toLocaleString('en-US')} atm` : '')
+        + (p.custom && S.custom ? `<br><small>${diveSourceLine(S.custom)}</small>` : '');
 }
 
 // ── plates: boundaries, the bending plate, the slab ─────────────────────────
@@ -777,3 +783,58 @@ function renderCompare() {
 }
 
 boot();
+
+// ── what has been measured (SEA_FLOOR_EARTH_PLAN.md S2) ──────────────────────
+const pct = (f, d = 1) => f == null ? '—' : `${(100 * f).toFixed(d)} %`;
+const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
+function covLine(lat, lon) {
+    if (!S.cov) return '';
+    const c = coverageAt(S.cov.grid, lat, lon);
+    if (c.measured == null) return '';
+    return `<small>This 14 km cell: <b>${pct(c.measured, 0)}</b> of its sea floor measured by a ship${c.cls != null && c.measured > 0 ? ` (mostly ${esc(COV_CLASSES[c.cls])})` : ''}; the rest is predicted from satellite gravity.</small><br>`;
+}
+function diveSourceLine(c) {
+    if (c.source === 'srtm15') {
+        const v = c.survey;
+        return `Depth from SRTM15+ V2.7 (15″, ~460 m cells, sampled onto a 1′ grid). `
+            + (v && v.measuredShare != null ? `${pct(v.measuredShare, 0)} of the sea floor in this window was measured by a ship; the rest is predicted from satellite gravity. ` : '')
+            + (v && v.deepest15s ? `Deepest 15″ cell: ${fmt.m(v.deepest15s.depth_m)}.` : '');
+    }
+    return `Depth from ETOPO1 (1′) — the 15″ SRTM15+ archive could not be read just now${c.fallback ? ` (${esc(c.fallback)})` : ''}, so this is the older, coarser grid.`;
+}
+function applyGlobeLayer() {
+    if (!S.globe || !S.world) return;
+    const on = !!(S.cov && $('sf-measured').checked);
+    if (on) {
+        if (!S.covTex) S.covTex = coverageTexture(S.cov.grid);
+        S.globe.setTexture(S.covTex, S.cov.grid.nx, S.cov.grid.ny);
+    } else S.globe.setTexture(worldTexture(S.world), S.world.nx, S.world.ny);
+    const keys = $('sf-cov-keys');
+    keys.hidden = !on;
+    if (on) keys.innerHTML = COV_CLASSES.slice(0, 5).map((n, k) => `<span><i class="sf-swatch" style="background:${rgb(CLASS_COLORS[k])}"></i>${esc(n)}</span>`).join('')
+        + `<span><i class="sf-swatch" style="background:${rgb(PREDICTED_COLOR)};outline:1px solid var(--sf-line)"></i>predicted from satellite gravity</span>`
+        + `<span><small>brightness = √ of the measured share of each 14 km cell (a display stretch, so a single ship track still shows)</small></span>`;
+}
+function bars(el, rows) {
+    $(el).innerHTML = rows.map((r) => `<div class="sf-bar" title="${esc(r.title || '')}"><span>${esc(r.label)}</span><span class="sf-bar-track"><span class="sf-bar-fill" style="display:block;width:${Math.max(0, Math.min(100, 100 * (r.f || 0))).toFixed(2)}%${r.color ? `;background:${r.color}` : ''}"></span></span><span class="sf-bar-val">${r.text || pct(r.f)}</span></div>`).join('');
+}
+function renderCoverage() {
+    const d = S.cov.doc, w = d.world;
+    const km2 = (v) => `${(v / 1e6).toFixed(1)} million km²`;
+    $('sf-cov-sub').textContent = `${d.source} · baked ${d.baked}`;
+    $('sf-cov-head').innerHTML = `<b class="big">${pct(w.fraction)}</b> of the ocean floor has had its depth fixed by a ship or a survey — ${km2(w.measured_km2)} of ${km2(w.ocean_km2)}. `
+        + `Everywhere else the depth is <b>predicted</b> from the shape of the sea surface measured by satellite altimeters, which blurs anything much smaller than a few kilometres. `
+        + `Leaving out charts and compilations (not soundings in their own right) it is <b>${pct(w.fraction_without_charts)}</b>.`;
+    bars('sf-cov-depth', d.by_depth.map((r) => ({ label: r.band, f: r.fraction, title: `${km2(r.ocean_km2)} of sea floor in this band` })));
+    bars('sf-cov-basin', Object.entries(d.by_basin).filter(([, r]) => r.ocean_km2 > 1e5).map(([k, r]) => ({ label: k, f: r.fraction, title: `${km2(r.ocean_km2)} of sea floor` })));
+    bars('sf-cov-lat', d.by_latitude.slice().reverse().map((r) => { const [a, b] = r.band.split('..').map(Number); return { label: `${Math.abs(b)}°${b > 0 ? 'N' : 'S'} – ${Math.abs(a)}°${a >= 0 ? 'N' : 'S'}`.replace('0°S – ', '0° – '), f: r.fraction }; }));
+    bars('sf-cov-size', [['15s', '15″ cells (~460 m)'], ['1m', '1′ cells (~1.9 km)'], ['5m', '5′ cells (~9 km)']].map(([k, l]) => ({ label: l, f: d.by_cell_size[k].fraction, title: d.by_cell_size[k].note })));
+    bars('sf-cov-class', COV_CLASSES.slice(0, 5).map((n, k) => ({ label: n, f: d.by_class_km2[n] / w.ocean_km2, color: rgb(CLASS_COLORS[k]) })));
+    $('sf-cov-note').innerHTML = `<b>How this is counted.</b> SRTM15+ (Tozer et al. 2019), the grid GEBCO is built on, records for every 15″ cell of ocean (about 460 m) which data set fixed its depth, or that none did and it was predicted from satellite gravity. `
+        + `We add up the true area of every cell. The answer depends on the cell size: the same soundings "cover" more of the ocean when a cell counts as measured if any sounding touched it, so coarser cells give larger numbers — all three are shown above, and a figure quoted without its cell size is not comparable. `
+        + `What measured it comes from the source list's own provider names (${esc(d.class_rule.metadata)}; ${d.unlisted_source_ids.toLocaleString('en-US')} source ids in V2.7 are newer than that list and are counted as "unlisted"). `
+        + `The oceans are our own approximate split (${esc(d.basin_rule)}), not the official boundaries. Lakes are left out; land below sea level (the Caspian, the Dead Sea) is counted as ocean, about 0.1 %.`;
+    $('sf-cov-sites').innerHTML = `<table><thead><tr><th>Site</th><th>Old 1′ grid deepest</th><th>SRTM15+ 15″ deepest</th><th>Difference</th></tr></thead><tbody>`
+        + d.sites.map((r) => { const row = S.rows.find((x) => x.id === r.id); return `<tr><td>${esc(row ? row.name : r.id)}</td><td>${fmt.m(r.etopo1_deepest_m)}</td><td>${fmt.m(r.srtm15_deepest_m)}</td><td>${r.srtm15_deepest_m - r.etopo1_deepest_m > 0 ? '+' : ''}${(r.srtm15_deepest_m - r.etopo1_deepest_m).toLocaleString('en-US')} m</td></tr>`; }).join('')
+        + `</tbody></table><p class="sf-note">The 28 site windows, their trench fits and the published comparisons still run on the old 1′ grid: moving them to SRTM15+ re-measures every fitted number on the page, which is its own piece of work. The globe and dives anywhere use SRTM15+ now.</p>`;
+}

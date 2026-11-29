@@ -1,7 +1,9 @@
 # SEA_FLOOR_EARTH_PLAN.md — measuring the sea floor of planet Earth
 
-> Status 2026-11-29: **PLAN, nothing below is built.** Everything under "§2 measured" was probed from
-> this environment on 2026-11-29; everything else is a proposal. Read `CLAUDE.md`'s Sea Floor row and
+> Status 2026-11-29: **S1 (the globe + dives on SRTM15+, R2 archive) and S2 (coverage) BUILT** — owner
+> decisions: R2 for the 15″ archive; S1 and S2 together. The 28 site windows deliberately stay on ETOPO1
+> for now (moving them re-measures every trench fit — the next S1 step). S3–S7 are planned. Everything
+> under "§2 measured" was probed from this environment on 2026-11-29. Read `CLAUDE.md`'s Sea Floor row and
 > `data/seafloor/SOURCES.md` first — this plan extends that page and must keep every rule there.
 
 ## 0. The idea in one paragraph

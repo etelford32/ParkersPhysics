@@ -6,7 +6,9 @@ Baked for `sea-floor.html`. Never hand-edit the files here; re-run the bakes.
 |------|------|----------|
 | `index.json` | grid geometry + the deepest cell FOUND in each window | `scripts/build-seafloor-bathymetry.py` |
 | `<id>.bin.gz` | one 1 arc-minute bathymetry window per site (int16 LE metres of elevation, row 0 north) | same |
-| `world.bin.gz` | the whole planet at 0.25° for the globe (10 m steps, row-delta coded, byte-shuffled) | same |
+| `world.bin.gz` | the whole planet at 0.25° for the globe (10 m steps, row-delta coded, byte-shuffled) — since 2026-11-29 from **SRTM15+ V2.7** (mean of each cell's 60 × 60 15″ cells) | `scripts/build-seafloor-srtm15.py` |
+| `coverage.json`, `coverage-world.bin.gz` | how much of the sea floor has been MEASURED (SRTM15+ source-ID grid), by depth / ocean / latitude / cell size / source, and the 0.125° grid behind the globe's "Measured" layer | `scripts/build-seafloor-srtm15.py` |
+| R2 `seafloor/srtm15/v2.7/15s/<ty>/<tx>.bin.gz` | all 64 800 one-degree tiles of SRTM15+ V2.7 at 15″ with each cell's source class, read by dives anywhere through `/api/seafloor/tile` | `scripts/build-seafloor-srtm15.py` via `.github/workflows/seafloor-srtm15.yml` |
 | `casts.json.gz` | the 8 deepest real temperature casts within 150 km of each site | `scripts/build-seafloor-casts.py` |
 
 ## Bathymetry — a grid, not a survey
@@ -23,6 +25,35 @@ bathymetry host that was reachable. A direct GEBCO 2024 (15 arc-second) bake wou
 
 Attribution: ETOPO1 — NOAA NCEI (public domain). GEBCO — GEBCO Compilation Group. Terrain Tiles —
 Mapzen / Linux Foundation, see https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+## SRTM15+ V2.7 — the 15″ grid and what has been measured (2026-11-29)
+
+Source: **SRTM15+ V2.7** (April 2025) and its source-ID grid **SID_V2.7**, Scripps Institution of
+Oceanography, `topex.ucsd.edu/pub/srtm15_plus/` (reachable from the build environment; GEBCO's own
+hosts are not). Tozer, B., Sandwell, D. T., Smith, W. H. F., Olson, C., Beale, J. R. & Wessel, P. (2019),
+Global bathymetry and topography at 15 arc sec: SRTM15+, Earth and Space Science 6, 1847–1864,
+doi:10.1029/2019EA000658. V2.7 is the base layer of GEBCO_2025; its README credits SWOT-improved
+predicted depth and Deep Argo soundings. Files sha256-pinned in the baker.
+
+LICENCE, as stated: the SRTM15 README says the data "are derived from public domain sources and these
+data are also in the public domain" — that sentence is in its 2014 section and is not repeated for V2.x,
+and some listed sources are marked "private" (shown only through the gridded product). Recorded as
+stated, not as a ruling; credit Tozer et al. 2019 and the README.
+
+- **Depth everywhere** (globe + dives): SRTM15+ replaces ETOPO1. A dive reads the 15″ tiles from R2 and
+  samples them bilinearly onto the page's 1′ dive grid; the 15″ cells inside the window are also read
+  directly (deepest cell, measured share). If the archive cannot be read the dive falls back to ETOPO1
+  Terrain Tiles and says so.
+- **The 28 named site windows, their trench fits and the published comparisons are STILL ETOPO1 (1′).**
+  Moving them re-measures every fitted number; coverage.json carries an SRTM15+-vs-ETOPO1 deepest-cell
+  table for the 28 sites so the difference is visible meanwhile.
+- **Measured vs predicted**: a 15″ ocean cell (elevation < 0, not a lake source) is MEASURED when its SID
+  is non-zero. The class of source comes from `sid_filelist_metadata.txt.V2.4` — the only list published
+  — by the provider category's own text (`CLASS_OF_CATEGORY` in the baker); ids newer than that list are
+  counted as "unlisted". Charts & compilations are counted inside "measured" and also reported on their
+  own, because a digitised chart contour is not a sounding. The share depends on the cell size used to
+  count it, so coverage.json gives 15″, 1′ and 5′; never quote one without its cell size.
+- **Ocean basins** in coverage.json are our own approximate split (rule in the file), not IHO.
 
 ## Diving anywhere — read live, same source
 

@@ -5,6 +5,8 @@
  */
 import { makeGrid, int16FromBytes, decodeWorld } from './bathy.js';
 import { diveWindow, diveTiles, gridFromTiles, diveMeta, demPath, TILE_PX, DIVE_TILE_ZOOM } from './free-dive.js';
+import { tilesForWindow, tilePath, decodeTile, srtmReader, gridFromSrtm, windowSurvey, SOURCE_LABEL } from './srtm15-tile.js';
+import { decodeCoverage } from './coverage.js';
 
 import { makeAgeGrid } from './age.js';
 import { makeSedimentGrid } from './sediment.js';
@@ -71,20 +73,48 @@ async function tileRgba(t) {
     return g.getImageData(0, 0, TILE_PX, TILE_PX).data;
 }
 
+/** The 15″ SRTM15+ tiles a window needs, through /api/seafloor/tile. Throws on any failure. */
+async function srtmTiles(win, fetchFn = fetch) {
+    const got = new Map();
+    await Promise.all(tilesForWindow(win).map(async (t) => {
+        const r = await fetchFn(tilePath(t.ty, t.tx));
+        if (!r.ok) throw new Error(`srtm15 tile ${t.ty}/${t.tx}: HTTP ${r.status}`);
+        got.set(`${t.ty}/${t.tx}`, decodeTile(await gunzip(await r.arrayBuffer())));
+    }));
+    return got;
+}
+
 /**
- * The sea floor around ANY point, read live from the same tiles the baked windows came from.
- * Throws when the point is outside the pyramid, a tile is missing, or the window has a hole —
- * the page then says so and draws nothing (never a flat sea floor where nothing was read).
+ * The sea floor around ANY point. FIRST the 15″ SRTM15+ V2.7 archive in R2 (/api/seafloor/tile);
+ * if any of its tiles cannot be read, the SAME ETOPO1 Terrain Tiles the baked windows came from —
+ * and the result SAYS which (`source`, `fallback`). Throws when the point is outside the tiles or
+ * the window has a hole: the page then draws nothing (never a flat sea floor where nothing was read).
  */
-export async function loadDiveGrid(lat, lon) {
+export async function loadDiveGrid(lat, lon, { fetchFn = fetch } = {}) {
     const win = diveWindow(lat, lon);
     if (!win) throw new Error('outside the tile pyramid');
+    let fallback = null;
+    try {
+        const tiles = await srtmTiles(win, fetchFn);
+        const reader = srtmReader((ty, tx) => tiles.get(`${ty}/${tx}`) || null);
+        const sampled = gridFromSrtm(win, reader);
+        if (sampled.holes) throw new Error(`${sampled.holes} grid nodes could not be read`);
+        const meta = { ...diveMeta(win, sampled), source: 'srtm15', source_label: SOURCE_LABEL };
+        return { meta, grid: makeGrid(meta, sampled.z), survey: windowSurvey(win, reader), source: 'srtm15', fallback: null };
+    } catch (e) { fallback = String(e && e.message || e).slice(0, 160); }
     const tiles = diveTiles(win), got = new Map();
     await Promise.all(tiles.map(async (t) => { got.set(`${t.z}/${t.x}/${t.y}`, await tileRgba(t)); }));
     const sampled = gridFromTiles(win, (z, x, y) => got.get(`${z}/${x}/${y}`) || null, DIVE_TILE_ZOOM);
     if (sampled.holes) throw new Error(`${sampled.holes} grid nodes could not be read`);
-    const meta = diveMeta(win, sampled);
-    return { meta, grid: makeGrid(meta, sampled.z) };
+    const meta = { ...diveMeta(win, sampled), source: 'etopo1', source_label: 'ETOPO1 1′ via AWS Terrain Tiles' };
+    return { meta, grid: makeGrid(meta, sampled.z), survey: null, source: 'etopo1', fallback };
+}
+
+/** What has been measured: coverage.json + the 0.125° grid (data/seafloor). */
+export async function loadCoverage(fetchFn = fetch, base = DATA_BASE) {
+    const doc = await (await get(fetchFn, base + 'coverage.json')).json();
+    const u8 = await gunzip(await (await get(fetchFn, base + doc.coverage_grid.file)).arrayBuffer());
+    return { doc, grid: decodeCoverage(doc.coverage_grid, u8) };
 }
 
 async function gzJson(fetchFn, url) { return JSON.parse(new TextDecoder().decode(await gunzip(await (await get(fetchFn, url)).arrayBuffer()))); }

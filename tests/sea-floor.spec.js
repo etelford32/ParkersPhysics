@@ -12,11 +12,27 @@
  * no temperature is shown anywhere and the chip says so; the index missing ⇒ nothing is drawn.
  */
 import { test, expect } from '@playwright/test';
+import zlib from 'node:zlib';
 import { demTilePng } from './fixtures/climalytix-mocks.mjs';
 
 /** The synthetic sea floor every mocked tile is cut from: ~4.2 km deep with a gentle swell. */
 const seaFloor = (lat, lon) => -4200 - 600 * Math.sin(lat * 0.7) * Math.cos(lon * 0.5);
-async function mockTiles(page, { down = false } = {}) {
+/** A synthetic SRTM15+ tile (js/seafloor/srtm15-tile.js format) of the same sea floor: a quarter of each degree "measured". */
+function srtmTileGz(ty, tx) {
+    const N = 240, buf = Buffer.alloc(3 * N * N);
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        const lat = 90 - ty - (r + 0.5) / N, lon = -180 + tx + (c + 0.5) / N, k = r * N + c, e = Math.round(seaFloor(lat, lon));
+        buf.writeInt16LE(e, 2 * k);
+        buf[2 * N * N + k] = e >= 0 ? 255 : (c < N / 4 ? 0 : 254);
+    }
+    return zlib.gzipSync(buf);
+}
+async function mockTiles(page, { down = false, srtm = true } = {}) {
+    await page.route('**/api/seafloor/tile**', (r) => {
+        const q = new URL(r.request().url()).searchParams;
+        if (down || !srtm || !q.has('ty')) return r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"r2_not_configured"}' });
+        return r.fulfill({ status: 200, contentType: 'application/gzip', body: srtmTileGz(+q.get('ty'), +q.get('tx')) });
+    });
     await page.route('**/api/climalytix/dem**', (r) => {
         if (down) return r.fulfill({ status: 503, body: '' });
         const q = new URL(r.request().url()).searchParams;
@@ -139,6 +155,12 @@ test('globe: read a depth anywhere, dive under the surface there', async ({ page
     expect(d.depth).toBeGreaterThan(3500); expect(d.depth).toBeLessThan(4900);
     expect(d.cam.depthM).toBeGreaterThan(0); expect(d.cam.depthM).toBeLessThan(d.depth);
     expect(d.column).toBeNull();
+    // the dive read the 15″ archive, and says what share of the window a ship measured (the mock: a quarter)
+    const dv = await page.evaluate(() => window.__seaFloorDive);
+    expect(dv.source).toBe('srtm15');
+    expect(dv.survey.measuredShare).toBeGreaterThan(0.2); expect(dv.survey.measuredShare).toBeLessThan(0.3);
+    await expect(page.locator('#sf-stage-readout')).toContainText('SRTM15+ V2.7');
+    await expect(page.locator('#sf-stage-readout')).toContainText('measured by a ship');
     const hud = page.locator('#sf-dive-hud');
     await expect(hud).toContainText('below the surface');
     await expect(hud).toContainText('above the sea floor');
@@ -190,6 +212,48 @@ test('NEGATIVE CONTROL: elevation tiles down ⇒ no dive, nothing drawn in their
     await page.mouse.dblclick(s.x, s.y);
     await expect(page.locator('#sf-stage-readout')).toContainText('could not be read');
     expect(await page.evaluate(() => ({ id: window.__seaFloor.id, mode: window.__seaFloor.mode }))).toEqual({ id: 'mariana', mode: 'globe' });
+});
+
+test('NEGATIVE CONTROL: the 15″ archive down ⇒ the dive falls back to ETOPO1 and says so', async ({ page }) => {
+    await boot(page, '/sea-floor.html', { srtm: false });
+    await page.waitForFunction(() => window.__seaFloorGlobe?.state.frames > 0, null, { timeout: 60_000 });
+    await page.evaluate(() => window.__seaFloorGlobe.flyTo(2, 165, 3.3, 50));
+    await page.waitForFunction(() => !window.__seaFloorGlobe.state.flying);
+    const s = await page.evaluate(() => window.__seaFloorGlobe.screenOf(2, 165));
+    await page.mouse.dblclick(s.x, s.y);
+    await page.waitForFunction(() => window.__seaFloor.id === 'custom', null, { timeout: 60_000 });
+    const dv = await page.evaluate(() => window.__seaFloorDive);
+    expect(dv.source).toBe('etopo1'); expect(dv.survey).toBeNull(); expect(dv.fallback).toMatch(/HTTP 503/);
+    await expect(page.locator('#sf-stage-readout')).toContainText('ETOPO1');
+    await expect(page.locator('#sf-stage-readout')).not.toContainText('measured by a ship');
+});
+
+test('what has been measured: the coverage panel and the globe layer', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page);
+    await page.waitForFunction(() => window.__seaFloorCoverage && window.__seaFloorGlobe?.state.frames > 0, null, { timeout: 60_000 });
+    const doc = await page.evaluate(() => window.__seaFloorCoverage.doc);
+    await expect(page.locator('#sf-cov-head')).toContainText(`${(100 * doc.world.fraction).toFixed(1)} %`);
+    for (const id of ['#sf-cov-depth', '#sf-cov-basin', '#sf-cov-lat', '#sf-cov-size', '#sf-cov-class']) expect(await page.locator(`${id} .sf-bar`).count()).toBeGreaterThan(2);
+    await expect(page.locator('#sf-cov-size')).toContainText('5′ cells');
+    await expect(page.locator('#sf-cov-keys')).toBeHidden();
+    expect(await page.evaluate(() => window.__seaFloorGlobe.state.texture || '1440x720')).toBe('1440x720');
+    await page.check('#sf-measured');
+    await page.waitForFunction(() => window.__seaFloorGlobe.state.texture === '2880x1440');
+    await expect(page.locator('#sf-cov-keys')).toBeVisible();
+    await expect(page.locator('#sf-cov-keys')).toContainText('predicted from satellite gravity');
+    await page.uncheck('#sf-measured');
+    await page.waitForFunction(() => window.__seaFloorGlobe.state.texture === '1440x720');
+    await expect(page.locator('#sf-cov-keys')).toBeHidden();
+    expect(errors).toEqual([]);
+});
+
+test('NEGATIVE CONTROL: coverage data down ⇒ no numbers, the layer cannot be switched on', async ({ page }) => {
+    await page.route('**/data/seafloor/coverage.json', (r) => r.fulfill({ status: 503, body: '' }));
+    await boot(page);
+    await expect(page.locator('#sf-cov-head')).toContainText('could not be loaded');
+    await expect(page.locator('#sf-measured')).toBeDisabled();
+    expect(await page.locator('#sf-cov-depth .sf-bar').count()).toBe(0);
 });
 
 test('NEGATIVE CONTROL: no cast archive ⇒ depths stay, no temperature is invented', async ({ page }) => {
