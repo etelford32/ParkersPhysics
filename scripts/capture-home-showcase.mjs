@@ -55,7 +55,24 @@ const flag = (n) => argv.includes(n);
 const opt  = (n, d) => { const i = argv.indexOf(n); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const ONLY   = opt('--only', '').split(',').map(s => s.trim()).filter(Boolean);
 const GPU    = flag('--gpu');
-const NOCLIP = flag('--no-clip');
+// --preview <dir>: posters only, written to <dir>, manifest untouched — the
+// loop for composing a shot (edit the recipe's `shots`, look, repeat).
+const PREVIEW = opt('--preview', '');
+// --moon-map <file>: moon.html loads its albedo map from Wikimedia. Where that
+// host is unreachable the Moon is a grey fallback sphere; this serves a REAL
+// lunar albedo mosaic from disk in its place (same equirectangular layout,
+// 0° longitude at the centre). The HEIGHT map is never substituted — a
+// look-alike bump image is not LOLA, and the page draws a smooth sphere
+// rather than relief it cannot vouch for.
+const MOON_MAP = opt('--moon-map', '');
+// --replay <dir>: answer same-origin /api/* requests from RECORDED production
+// responses — a file named after the path with '/' → '__' and '.json'
+// (/api/cme/skill → api__cme__skill.json). For routes the capture machine
+// cannot serve itself (the skill ledger needs the production database). Only
+// real, unedited response bodies belong in that directory; a route with no
+// file falls through to the dev server untouched.
+const REPLAY = opt('--replay', '');
+const NOCLIP = flag('--no-clip') || !!PREVIEW;
 const PORT   = Number(opt('--port', '8765'));
 let   BASE   = opt('--base', '');
 // 16:10 at 1920 — the card's aspect (js/home-showcase.js .hs-media) so a
@@ -113,13 +130,22 @@ async function ensureServer() {
     throw new Error('dev server did not come up on ' + BASE);
 }
 
+const EARTH_LOCAL = { 'earth-blue-marble.jpg': 'day-4k.webp', 'earth-night.jpg': 'lights-2k.webp', 'earth-water.png': 'water-2k.webp', 'earth-topology.png': 'relief-2k.webp' };
+
 // ── capture one slide ──────────────────────────────────────────────────────
-async function captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir) {
-    const c = slide.capture;
+async function captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir, { noClip = NOCLIP, scale, posterDir = outDir } = {}) {
+    const c = { ...slide.capture, scale: scale ?? slide.capture.scale };
     const ctx = await browser.newContext({
         viewport: VIEW,
-        deviceScaleFactor: 1,
-        recordVideo: NOCLIP ? undefined : { dir: tmpDir, size: VIEW },
+        // A recipe may ask for a denser buffer (`scale: 2`) when its crop is a
+        // short 2D canvas that would otherwise be upsampled into the 1280 thumbnail.
+        deviceScaleFactor: c.scale || 1,
+        // Playwright's screencast is VIEWPORT-sized in DEVICE pixels: at
+        // deviceScaleFactor 2 it holds only the page's top-left quarter, at any
+        // video size (measured both ways: a zoomed clip at 1920, a padded
+        // grey one at 3840). So a 2× slide is shot twice — the poster in a 2×
+        // context with no video, the clip in a 1× pass of the same recipe.
+        recordVideo: noClip ? undefined : { dir: tmpDir, size: VIEW },
         reducedMotion: 'no-preference',
         colorScheme: 'dark',
     });
@@ -132,12 +158,41 @@ async function captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir) {
         try { localStorage.setItem('pp_consent_v1', JSON.stringify({ strict: true, functional: false, analytics: false, ts: Date.now(), version: 1 })); } catch {}
         window.addEventListener('message', (e) => { if (e.data?.type === 'preview-ready') window.__previewReady = true; });
     });
-    await page.goto(BASE + c.url, { waitUntil: 'load', timeout: 90_000 });
+    // A recipe's `storage` is localStorage the page reads at boot (e.g. the
+    // current-view location, `ppx_user_location`) — set before any page script.
+    if (c.storage) await page.addInitScript((kv) => {
+        for (const [k, v] of Object.entries(kv)) { try { localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); } catch {} }
+    }, c.storage);
+    // EarthView (and every page sharing js/earth-skin.js) loads its NASA
+    // surface maps from unpkg. Where that CDN is unreachable the globe renders
+    // BLACK — so the CDN is probed ONCE per run (CDN_OK) and, when it is down,
+    // the maps are served from the repo's own copies
+    // of the same images (assets/earth, see its SOURCES.md; the test fixtures
+    // do the same). The night map falls back to the lights-only extract, so an
+    // offline capture's night side is darker than production's.
+    if (REPLAY) await page.route('**/api/**', async (route) => {
+        const u = new URL(route.request().url());
+        const file = path.join(REPLAY, u.pathname.replace(/^\//, '').replace(/\//g, '__') + '.json');
+        if (u.origin !== new URL(BASE).origin || !existsSync(file)) return route.fallback();
+        return route.fulfill({ status: 200, contentType: 'application/json', body: await readFile(file) });
+    });
+    if (MOON_MAP && !WIKI_OK) await page.route('https://upload.wikimedia.org/**', async (route) => {
+        if (!/Moon_texture_nasa_lro_lola/.test(route.request().url())) return route.fulfill({ status: 404, body: '' });
+        return route.fulfill({ status: 200, contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*' }, body: await readFile(MOON_MAP) });
+    });
+    if (!CDN_OK) await page.route('https://unpkg.com/three-globe@*/example/img/*', async (route) => {
+        const local = EARTH_LOCAL[route.request().url().split('/').pop().split('?')[0]];
+        if (!local) return route.fulfill({ status: 404, body: '' });
+        return route.fulfill({ status: 200, contentType: 'image/webp', headers: { 'access-control-allow-origin': '*' }, body: await readFile(path.join(ROOT, 'assets/earth', local)) });
+    });
+    // `waitUntil` per recipe: EarthView's `load` can outlast 90 s on a software
+    // rasteriser (its ready condition below is the real gate).
+    await page.goto(BASE + c.url, { waitUntil: c.waitUntil || 'load', timeout: 120_000 });
     const hide = ['nav', '.pp-consent-banner', '.skip-link', ...(c.hide || [])];
     await page.addStyleTag({ content: `${hide.join(',')}{display:none!important;visibility:hidden!important}` +
         `html,body{overflow:hidden!important}*{cursor:none!important}` });
     try {
-        await page.waitForFunction(new Function('return (' + c.ready + ')'), null, { timeout: 60_000 });
+        await page.waitForFunction(new Function('return (' + c.ready + ')'), null, { timeout: c.readyMs || 60_000 });
     } catch {
         console.warn(`   [${slide.id}] ready condition timed out — capturing whatever rendered`);
     }
@@ -165,12 +220,56 @@ async function captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir) {
         try { await page.evaluate(new Function(c.prep)); }
         catch (err) { console.warn(`   [${slide.id}] prep failed: ${err.message.slice(0, 120)}`); }
     }
+    // COMPOSE THE SHOT (2026-11-22). `shots` is a list of real input gestures
+    // on the crop element — the page's own camera controls, driven the way a
+    // visitor would: no page-specific hooks, so a recipe survives a refactor.
+    // Coordinates are fractions of the crop box.
+    //   { wheel: dy, at: [fx, fy], n: 1 }        zoom (dy < 0 = in), n pushes
+    //   { drag: [fx0, fy0, fx1, fy1], button }   orbit ('left') / pan ('right')
+    //   { dblclick: [fx, fy] } · { click: [fx, fy] } · { key: 'Escape' }
+    //   { eval: 'js' } · { wait: ms }
+    if (Array.isArray(c.shots) && c.shots.length) {
+        let b = null;
+        try { b = await page.locator(c.crop).first().boundingBox(); } catch {}
+        if (!b) b = { x: 0, y: 0, width: VIEW.width, height: VIEW.height };
+        const pt = (fx, fy) => [b.x + b.width * fx, b.y + b.height * fy];
+        for (const sh of c.shots) {
+            try {
+                if (sh.wheel != null) {
+                    const [x, y] = pt(...(sh.at || [0.5, 0.5]));
+                    await page.mouse.move(x, y);
+                    for (let i = 0; i < (sh.n || 1); i++) { await page.mouse.wheel(0, sh.wheel); await page.waitForTimeout(sh.gap ?? 260); }
+                } else if (sh.drag) {
+                    const [x0, y0] = pt(sh.drag[0], sh.drag[1]), [x1, y1] = pt(sh.drag[2], sh.drag[3]);
+                    await page.mouse.move(x0, y0);
+                    await page.mouse.down({ button: sh.button || 'left' });
+                    for (let i = 1; i <= 8; i++) { await page.mouse.move(x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8); await page.waitForTimeout(60); }
+                    await page.mouse.up({ button: sh.button || 'left' });
+                } else if (sh.dblclick) { await page.mouse.dblclick(...pt(...sh.dblclick)); }
+                else if (sh.click) { await page.mouse.click(...pt(...sh.click)); }
+                else if (sh.key) { await page.keyboard.press(sh.key); }
+                else if (sh.eval) { await page.evaluate(new Function(sh.eval)); }
+                if (sh.wait) await page.waitForTimeout(sh.wait);
+            } catch (err) { console.warn(`   [${slide.id}] shot step failed: ${err.message.split('\n')[0].slice(0, 120)}`); }
+        }
+    }
+    // Park the pointer off the scene: a cursor left where the last gesture
+    // ended leaves a hover tooltip in the shot.
+    if (Array.isArray(c.shots) && c.shots.length) await page.mouse.move(2, 2).catch(() => {});
     await page.waitForTimeout(c.settleMs ?? 8000);
 
     // Crop box: the sim's own element, else the viewport. Even-sized, clamped.
     let box = null;
     try { box = await page.locator(c.crop).first().boundingBox(); } catch {}
     if (!box || box.width < 200 || box.height < 120) box = { x: 0, y: 0, width: VIEW.width, height: VIEW.height };
+    // `cropHeightOf`: end the frame at the bottom of another element (a two-
+    // column layout whose shorter column would otherwise leave dead space).
+    if (c.cropHeightOf) {
+        try {
+            const b2 = await page.locator(c.cropHeightOf).first().boundingBox();
+            if (b2 && b2.y + b2.height > box.y + 120) box = { ...box, height: Math.min(box.height, b2.y + b2.height + 8 - box.y) };
+        } catch {}
+    }
     const x = Math.max(0, Math.floor(box.x)), y = Math.max(0, Math.floor(box.y));
     const w = Math.min(VIEW.width  - x, Math.floor(box.width  / 2) * 2);
     const h = Math.min(VIEW.height - y, Math.floor(box.height / 2) * 2);
@@ -178,11 +277,11 @@ async function captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir) {
     const poster = `${slide.id}.jpg`;
     // A software rasteriser can take well over Playwright's 30 s default to
     // present a frame of a heavy page (upper-atmosphere.html timed out there).
-    await page.screenshot({ path: path.join(outDir, poster), type: 'jpeg', quality: 80, clip: { x, y, width: w, height: h }, timeout: 150_000 });
+    await page.screenshot({ path: path.join(posterDir, poster), type: 'jpeg', quality: 80, clip: { x, y, width: w, height: h }, timeout: 150_000 });
     const tPoster = Date.now() - tCtx;
 
     let clip = null;
-    if (!NOCLIP && enc) {
+    if (!noClip && enc) {
         await page.waitForTimeout(c.clipMs ?? 6000);
         const video = page.video();
         await ctx.close();                                  // flushes the recording
@@ -200,7 +299,7 @@ async function captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir) {
     } else {
         await ctx.close();
     }
-    const sizes = { poster: (await stat(path.join(outDir, poster))).size, clip: clip ? (await stat(path.join(outDir, clip))).size : 0 };
+    const sizes = { poster: (await stat(path.join(posterDir, poster))).size, clip: clip ? (await stat(path.join(outDir, clip))).size : 0 };
     return {
         id: slide.id,
         poster: MEDIA_DIR + poster,
@@ -214,7 +313,7 @@ async function captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir) {
 }
 
 // ── main ───────────────────────────────────────────────────────────────────
-const outDir = path.join(ROOT, MEDIA_DIR);
+const outDir = PREVIEW ? path.resolve(PREVIEW) : path.join(ROOT, MEDIA_DIR);
 await mkdir(outDir, { recursive: true });
 const tmpDir = path.join(os.tmpdir(), 'pp-carousel-' + process.pid);
 await mkdir(tmpDir, { recursive: true });
@@ -229,15 +328,41 @@ let manifest = { version: 1, generatedAt: null, slides: [] };
 try { manifest = JSON.parse(await readFile(manifestPath, 'utf8')); } catch {}
 
 await ensureServer();
+// One probe decides for the whole run (per-request fallbacks stalled page load for minutes).
+let CDN_OK = false;
+try { const r = await fetch('https://unpkg.com/three-globe@2.31.0/example/img/earth-water.png', { method: 'HEAD', signal: AbortSignal.timeout(5000) }); CDN_OK = r.ok; } catch {}
+if (!CDN_OK) console.log('unpkg unreachable — EarthView maps served from assets/earth');
+let WIKI_OK = false;
+if (MOON_MAP) {
+    try { const r = await fetch('https://upload.wikimedia.org/wikipedia/commons/4/4f/Moon_bump.jpg', { method: 'HEAD', signal: AbortSignal.timeout(5000) }); WIKI_OK = r.ok; } catch {}
+    if (!WIKI_OK) console.log(`Wikimedia unreachable — the Moon's albedo map served from ${MOON_MAP} (no relief)`);
+}
 const args = GPU ? ['--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const browser = await chromium.launch({ headless: true, args });
-const todo = CAPTURED_SLIDES.filter(s => !ONLY.length || ONLY.includes(s.id));
+// OWNER CAPTURES (2026-11-26): a manifest entry with `capturedBy: 'owner'` is
+// a real-GPU screenshot the owner took of the live page (e.g. Inner Earth's
+// live seismic view, which needs the USGS feed this machine cannot reach),
+// cropped to its scene and never retouched. A software re-capture is worse
+// by construction, so it is SKIPPED unless `--replace-owner` is passed.
+const REPLACE_OWNER = flag('--replace-owner');
+const ownerIds = new Set((manifest.slides || []).filter(e => e.capturedBy === 'owner').map(e => e.id));
+const todo = CAPTURED_SLIDES.filter(s => (!ONLY.length || ONLY.includes(s.id))
+    && (REPLACE_OWNER || !ownerIds.has(s.id) || (console.log(`· ${s.id}: owner GPU capture kept (--replace-owner to re-shoot)`), false)));
 const results = [];
 try {
     for (const slide of todo) {
         console.log(`▶ ${slide.id}  ${slide.capture.url}`);
         try {
-            const entry = await captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir);
+            let entry;
+            if ((slide.capture.scale || 1) > 1 && !NOCLIP && enc) {
+                // 2× poster, then the clip from a 1× pass (see recordVideo).
+                entry = await captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir, { noClip: true });
+                for (const c of browser.contexts()) await c.close().catch(() => {});
+                const pass = await captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir, { scale: 1, posterDir: tmpDir });
+                entry = { ...entry, clip: pass.clip, bytes: { ...entry.bytes, clip: pass.bytes.clip } };
+            } else {
+                entry = await captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir);
+            }
             results.push(entry);
             console.log(`   ✓ ${entry.width}×${entry.height}  poster ${(entry.bytes.poster / 1024).toFixed(0)} kB` +
                         (entry.clip ? `  clip ${(entry.bytes.clip / 1024).toFixed(0)} kB` : '  (no clip)'));

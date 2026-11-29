@@ -4374,6 +4374,10 @@ const ZOOM_PRESETS = {
 };
 
 let currentZoom = 'galaxy';
+// Read-only handles for the homepage showcase capture recipe (scripts/
+// capture-home-showcase.mjs): synthetic drags do not reach the controls
+// headless, so a still is framed through the page's own camera and flights.
+window.__galaxyMap = { camera, controls, flyTo, flyToPos, ZOOM_PRESETS };
 let flyRaf = null; // active fly animation handle
 // Auto-orbit state — set by cinematic landings, advanced in animate(),
 // cleared the moment the user grabs the camera.
