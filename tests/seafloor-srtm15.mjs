@@ -42,7 +42,7 @@ for (const s of oracle.samples) {
 const reader = T.srtmReader((ty, tx) => (ty === oracle.ty && tx === oracle.tx ? tile : null));
 for (const s of oracle.samples) {
     if (s.row === 0 || s.col === 0 || s.row === T.TILE_PX - 1 || s.col === T.TILE_PX - 1) continue;
-    near(reader.elevationAt(s.lat, s.lon), s.elev, 1e-6, 'at a pixel centre the bilinear reader returns the pixel');
+    near(reader.elevationAt(s.lat, s.lon), s.elev, 1e-3, 'at a pixel centre the bilinear reader returns the pixel (oracle coordinates are rounded to 1e-9°)');
     assert.equal(reader.classAt(s.lat, s.lon), s.cls); n++;
 }
 for (const b of oracle.bilinear) near(reader.elevationAt(b.lat, b.lon), b.elev, 1e-6, 'bilinear between centres matches the oracle');

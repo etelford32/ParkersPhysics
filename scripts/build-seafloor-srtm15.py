@@ -59,7 +59,7 @@ OUT = os.path.join(ROOT, 'data', 'seafloor')
 BASE_URL = 'https://topex.ucsd.edu/pub/srtm15_plus/'
 SOURCES = {   # name → (bytes, sha256), pinned 2026-11-29
     'SID_V2.7.nc': (266233488, 'cd4f433438e8b90697950a10f789497f4adfbaa7f70d9a4ba287cd1b68dd3172'),
-    'SRTM15_V2.7.nc': (None, None),   # filled in below once measured
+    'SRTM15_V2.7.nc': (6558708000, 'd8d1c2bbec955919ef585a3f25f653eb2d79136d074d7a065a38cb5352784772'),
     'sid_filelist_metadata.txt.V2.4': (1306819, '5157fe1a10df0a8a2d71e0863c9a3ab1e5b85261296966dbffa6900295e8c42e'),
 }
 VERSION = 'v2.7'
