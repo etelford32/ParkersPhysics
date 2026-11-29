@@ -240,10 +240,12 @@ test('what has been measured: the coverage panel and the globe layer', async ({ 
     expect(await page.evaluate(() => window.__seaFloorGlobe.state.texture || '1440x720')).toBe('1440x720');
     await page.check('#sf-measured');
     await page.waitForFunction(() => window.__seaFloorGlobe.state.texture === '2880x1440');
+    expect(await page.evaluate(() => window.__seaFloorGlobe.state.water)).toBe(false);     // the water shell would tint 'predicted' blue
     await expect(page.locator('#sf-cov-keys')).toBeVisible();
     await expect(page.locator('#sf-cov-keys')).toContainText('predicted from satellite gravity');
     await page.uncheck('#sf-measured');
     await page.waitForFunction(() => window.__seaFloorGlobe.state.texture === '1440x720');
+    expect(await page.evaluate(() => window.__seaFloorGlobe.state.water)).toBe(true);
     await expect(page.locator('#sf-cov-keys')).toBeHidden();
     expect(errors).toEqual([]);
 });

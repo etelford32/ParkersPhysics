@@ -146,7 +146,9 @@ const cov = C.decodeCoverage(doc.coverage_grid, new Uint8Array(zlib.gunzipSync(r
 {
     const index = JSON.parse(rd('data/seafloor/index.json'));
     ok(/SRTM15\+ V2\.7/.test(index.world.source) && !('polar_cap_deg' in index.world), 'the globe grid says it is SRTM15+ (and has no Mercator cap any more)');
-    const tex = C.coverageTexture({ nx: 3, ny: 1, frac: new Uint8Array([255, 0, 250]), share: new Uint8Array([0, 250, 250]), dom: new Uint8Array([255, 255, 0]) });
+    const tex = C.coverageTexture({ nx: 4, ny: 1, frac: new Uint8Array([255, 0, 250, 125]), share: new Uint8Array([0, 250, 250, 250]), dom: new Uint8Array([255, 255, 0, 0]) });
     ok(tex[0] === C.LAND_COLOR[0] && tex[4] === C.PREDICTED_COLOR[0] && tex[8] === C.CLASS_COLORS[0][0], 'the layer colours: land, predicted, fully measured by multibeam');
+    const p = C.PREDICTED_COLOR[2], m = C.CLASS_COLORS[0][2], half = tex[14];
+    near((half - p) / (m - p), C.MEASURED_FLOOR + (1 - C.MEASURED_FLOOR) * 0.5, 0.01, 'brightness is LINEAR in the measured share above its floor (no √ stretch)');
 }
 console.log(`seafloor-srtm15: ${n} checks passed`);

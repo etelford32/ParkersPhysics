@@ -61,6 +61,8 @@ export function areaStats(cov, { latMin = -90, latMax = 90 } = {}) {
 // sea-floor.html's dataviz slots (--sf-s1 / s4 / s2 / s3, validated on #0b1120) + a neutral for 'unlisted'
 export const CLASS_COLORS = Object.freeze([[57, 135, 229], [201, 133, 0], [217, 89, 38], [25, 158, 112], [170, 182, 204]]);
 export const PREDICTED_COLOR = Object.freeze([20, 28, 44]);
+/** Brightness of a cell with ANY measured 15″ cell in it; full colour = every ocean cell measured. */
+export const MEASURED_FLOOR = 0.3;
 export const LAND_COLOR = Object.freeze([58, 60, 56]);
 
 /** RGBA texture of the grid (row 0 north): colour = class mixed with predicted by the measured share. */
@@ -72,8 +74,9 @@ export function coverageTexture(cov) {
         if (f === 255) c = LAND_COLOR;
         else {
             const t = f / 250, cc = CLASS_COLORS[cov.dom[k]] || CLASS_COLORS[0], p = PREDICTED_COLOR;
-            // a measured share of even a few % must show: √ display stretch, disclosed in the legend
-            const s = Math.sqrt(t);
+            // LINEAR in the measured share, with a floor so a cell a single track crosses still shows
+            // (a √ stretch read as 'most of the Pacific' for 13 %); disclosed in the legend
+            const s = t > 0 ? MEASURED_FLOOR + (1 - MEASURED_FLOOR) * t : 0;
             c = [p[0] + (cc[0] - p[0]) * s, p[1] + (cc[1] - p[1]) * s, p[2] + (cc[2] - p[2]) * s];
         }
         out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;

@@ -16,7 +16,7 @@ import { BEAMS } from './sounder.js';
 import { MODEL_GAP_WARN_M } from './profile.js';
 import { GRID_VERTICAL_UNCERTAINTY_M, sampleDepth, worldElevationAt } from './bathy.js';
 import { DIVE_MAX_LAT } from './free-dive.js';
-import { coverageTexture, coverageAt, CLASSES as COV_CLASSES, CLASS_COLORS, PREDICTED_COLOR } from './coverage.js';
+import { coverageTexture, coverageAt, CLASSES as COV_CLASSES, CLASS_COLORS, PREDICTED_COLOR, MEASURED_FLOOR } from './coverage.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -809,11 +809,13 @@ function applyGlobeLayer() {
         if (!S.covTex) S.covTex = coverageTexture(S.cov.grid);
         S.globe.setTexture(S.covTex, S.cov.grid.nx, S.cov.grid.ny);
     } else S.globe.setTexture(worldTexture(S.world), S.world.nx, S.world.ny);
+    // the translucent water shell tints the dark 'predicted' ocean blue, i.e. reads as measured: off while the layer is on
+    S.globe.setWater(!on && $('sf-water').checked); $('sf-water').disabled = on;
     const keys = $('sf-cov-keys');
     keys.hidden = !on;
     if (on) keys.innerHTML = COV_CLASSES.slice(0, 5).map((n, k) => `<span><i class="sf-swatch" style="background:${rgb(CLASS_COLORS[k])}"></i>${esc(n)}</span>`).join('')
         + `<span><i class="sf-swatch" style="background:${rgb(PREDICTED_COLOR)};outline:1px solid var(--sf-line)"></i>predicted from satellite gravity</span>`
-        + `<span><small>brightness = √ of the measured share of each 14 km cell (a display stretch, so a single ship track still shows)</small></span>`;
+        + `<span><small>brightness = the measured share of each 14 km cell; any cell a sounding touched starts at ${Math.round(100 * MEASURED_FLOOR)} % so a single track still shows</small></span>`;
 }
 function bars(el, rows) {
     $(el).innerHTML = rows.map((r) => `<div class="sf-bar" title="${esc(r.title || '')}"><span>${esc(r.label)}</span><span class="sf-bar-track"><span class="sf-bar-fill" style="display:block;width:${Math.max(0, Math.min(100, 100 * (r.f || 0))).toFixed(2)}%${r.color ? `;background:${r.color}` : ''}"></span></span><span class="sf-bar-val">${r.text || pct(r.f)}</span></div>`).join('');
@@ -826,8 +828,9 @@ function renderCoverage() {
         + `Everywhere else the depth is <b>predicted</b> from the shape of the sea surface measured by satellite altimeters, which blurs anything much smaller than a few kilometres. `
         + `Leaving out charts and compilations (not soundings in their own right) it is <b>${pct(w.fraction_without_charts)}</b>.`;
     bars('sf-cov-depth', d.by_depth.map((r) => ({ label: r.band, f: r.fraction, title: `${km2(r.ocean_km2)} of sea floor in this band` })));
-    bars('sf-cov-basin', Object.entries(d.by_basin).filter(([, r]) => r.ocean_km2 > 1e5).map(([k, r]) => ({ label: k, f: r.fraction, title: `${km2(r.ocean_km2)} of sea floor` })));
-    bars('sf-cov-lat', d.by_latitude.slice().reverse().map((r) => { const [a, b] = r.band.split('..').map(Number); return { label: `${Math.abs(b)}°${b > 0 ? 'N' : 'S'} – ${Math.abs(a)}°${a >= 0 ? 'N' : 'S'}`.replace('0°S – ', '0° – '), f: r.fraction }; }));
+    bars('sf-cov-basin', Object.entries(d.by_basin).filter(([, r]) => r.ocean_km2 > 1e5).map(([k, r]) => ({ label: k === 'isolated' ? 'not connected (Caspian)' : k, f: r.fraction, title: `${km2(r.ocean_km2)} of sea floor` })));
+    const latLbl = (v) => v === 0 ? '0°' : `${Math.abs(v)}°${v > 0 ? 'N' : 'S'}`;
+    bars('sf-cov-lat', d.by_latitude.slice().reverse().map((r) => { const [a, b] = r.band.split('..').map(Number); return { label: `${latLbl(b)} – ${latLbl(a)}`, f: r.fraction }; }));
     bars('sf-cov-size', [['15s', '15″ cells (~460 m)'], ['1m', '1′ cells (~1.9 km)'], ['5m', '5′ cells (~9 km)']].map(([k, l]) => ({ label: l, f: d.by_cell_size[k].fraction, title: d.by_cell_size[k].note })));
     bars('sf-cov-class', COV_CLASSES.slice(0, 5).map((n, k) => ({ label: n, f: d.by_class_km2[n] / w.ocean_km2, color: rgb(CLASS_COLORS[k]) })));
     $('sf-cov-note').innerHTML = `<b>How this is counted.</b> SRTM15+ (Tozer et al. 2019), the grid GEBCO is built on, records for every 15″ cell of ocean (about 460 m) which data set fixed its depth, or that none did and it was predicted from satellite gravity. `
