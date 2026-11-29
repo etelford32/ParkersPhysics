@@ -143,6 +143,20 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'sea-floor-measured', date: '2026-11-29', pr: null,
+      title: 'Sea Floor: how much of the ocean floor has anyone actually measured?', kind: 'simulation',
+      section: 'earth-orbit', icon: 'fluid',
+      summary: 'The globe and every dive now use SRTM15+ V2.7, the 15-arc-second grid GEBCO is built on, instead of the 2008 ETOPO1 grid. '
+             + 'Every cell of it says whether a ship measured that depth or a satellite predicted it, and the page now adds that up.',
+      highlights: [
+          '13.2 % of the ocean floor has had its depth fixed by a ship or a survey when counted in 460 m cells. The rest is predicted from the shape of the sea surface measured by satellites.',
+          'The same soundings count as 32 % in 1.9 km cells and 65 % in 9 km cells, because a coarse cell counts as measured if any sounding touched it. The page shows all three.',
+          'The deep trenches are the best-surveyed sea floor (28 % below 6 km); the shelves are the least (7 %), and the Southern and Arctic oceans lag at about 6–7 %.',
+          'A new globe layer colours the ocean by what measured it: multibeam, single-beam tracks, charts and other surveys.',
+          'Dives anywhere read the finer grid and say what share of the window a ship measured. If the new archive cannot be reached, a dive uses the old grid and says so.',
+          'The 28 named sites still use the old grid for now; a table compares their deepest points (Mariana: 10,822 m before, 11,058 m now).',
+      ],
+      links: [{ href: 'sea-floor.html', label: 'Sea Floor' }] },
     { id: 'sea-floor-sediment', date: '2026-11-25', pr: null,
       title: 'Sea Floor: the weight of the sediment taken off the plate', kind: 'simulation',
       section: 'earth-orbit', icon: 'fluid',

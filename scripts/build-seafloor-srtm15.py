@@ -400,7 +400,7 @@ def site_comparison(fz):
         j, i = np.unravel_index(np.argmin(blk), blk.shape)
         neg = blk[blk < 0]
         rows.append(dict(id=s['id'], etopo1_deepest_m=s['deepest']['depth_m'], srtm15_deepest_m=int(-round(float(blk[j, i]))),
-                         srtm15_deepest_at=[round((r0 + j + 0.5) / PER_DEG - 90, 5), round(((c0 + i + 0.5) / PER_DEG + 180) % 360 - 180, 5)],
+                         srtm15_deepest_at=[round((r0 + j + 0.5) / PER_DEG - 90, 5), round(((c0 + i + 0.5) / PER_DEG) % 360 - 180, 5)],
                          etopo1_median_m=s.get('median_depth_m'), srtm15_median_m=int(-round(float(np.median(neg)))) if neg.size else None))
     return rows
 

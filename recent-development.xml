@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Wed, 25 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sun, 29 Nov 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Sea Floor: how much of the ocean floor has anyone actually measured?</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-measured</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-measured</guid>
+      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth &amp; Orbit</category>
+      <description>&lt;p&gt;The globe and every dive now use SRTM15+ V2.7, the 15-arc-second grid GEBCO is built on, instead of the 2008 ETOPO1 grid. Every cell of it says whether a ship measured that depth or a satellite predicted it, and the page now adds that up.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;13.2 % of the ocean floor has had its depth fixed by a ship or a survey when counted in 460 m cells. The rest is predicted from the shape of the sea surface measured by satellites.&lt;/li&gt;&lt;li&gt;The same soundings count as 32 % in 1.9 km cells and 65 % in 9 km cells, because a coarse cell counts as measured if any sounding touched it. The page shows all three.&lt;/li&gt;&lt;li&gt;The deep trenches are the best-surveyed sea floor (28 % below 6 km); the shelves are the least (7 %), and the Southern and Arctic oceans lag at about 6–7 %.&lt;/li&gt;&lt;li&gt;A new globe layer colours the ocean by what measured it: multibeam, single-beam tracks, charts and other surveys.&lt;/li&gt;&lt;li&gt;Dives anywhere read the finer grid and say what share of the window a ship measured. If the new archive cannot be reached, a dive uses the old grid and says so.&lt;/li&gt;&lt;li&gt;The 28 named sites still use the old grid for now; a table compares their deepest points (Mariana: 10,822 m before, 11,058 m now).&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Sea Floor: the weight of the sediment taken off the plate</title>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Local Space</category>
       <description>&lt;p&gt;A real-time sky chart for your location that ranks the ten things you can actually see tonight, with a 30-night forecast of the best nights.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/skyview.html&quot;&gt;Open SkyView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Satellite Designer: build a spacecraft that closes</title>
-      <link>https://parkersphysics.com/recent-development.html#satellite-designer</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#satellite-designer</guid>
-      <pubDate>Mon, 05 Oct 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth &amp; Orbit</category>
-      <description>&lt;p&gt;Pick a bus and subsystems from a component library, see them placed in 3D, and get an engineering review of mass, power, thermal and drag budgets.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/satellite-designer.html&quot;&gt;Open Satellite Designer&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>
