@@ -1,0 +1,66 @@
+{
+  "earth": [
+    50,
+    48
+  ],
+  "sun": [
+    50,
+    50
+  ],
+  "mars": [
+    50,
+    48
+  ],
+  "solar-system": [
+    50,
+    50
+  ],
+  "galactic-map": [
+    57,
+    32
+  ],
+  "glacier-watch": [
+    56,
+    42
+  ],
+  "launch-planner": [
+    51,
+    45
+  ],
+  "earth-interior": [
+    44,
+    30
+  ],
+  "volcanoes": [
+    50,
+    42
+  ],
+  "climalytix": [
+    46,
+    50
+  ],
+  "bz": [
+    64,
+    50
+  ],
+  "moon": [
+    50,
+    50
+  ],
+  "flux-rope-live": [
+    52,
+    50
+  ],
+  "bootes-void": [
+    50,
+    46
+  ],
+  "cme-forecast": [
+    50,
+    40
+  ],
+  "pollution": [
+    44,
+    45
+  ]
+}
