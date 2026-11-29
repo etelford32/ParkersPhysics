@@ -133,14 +133,19 @@ async function ensureServer() {
 const EARTH_LOCAL = { 'earth-blue-marble.jpg': 'day-4k.webp', 'earth-night.jpg': 'lights-2k.webp', 'earth-water.png': 'water-2k.webp', 'earth-topology.png': 'relief-2k.webp' };
 
 // ── capture one slide ──────────────────────────────────────────────────────
-async function captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir) {
-    const c = slide.capture;
+async function captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir, { noClip = NOCLIP, scale, posterDir = outDir } = {}) {
+    const c = { ...slide.capture, scale: scale ?? slide.capture.scale };
     const ctx = await browser.newContext({
         viewport: VIEW,
         // A recipe may ask for a denser buffer (`scale: 2`) when its crop is a
         // short 2D canvas that would otherwise be upsampled into the 1280 thumbnail.
         deviceScaleFactor: c.scale || 1,
-        recordVideo: NOCLIP ? undefined : { dir: tmpDir, size: VIEW },
+        // Playwright's screencast is VIEWPORT-sized in DEVICE pixels: at
+        // deviceScaleFactor 2 it holds only the page's top-left quarter, at any
+        // video size (measured both ways: a zoomed clip at 1920, a padded
+        // grey one at 3840). So a 2× slide is shot twice — the poster in a 2×
+        // context with no video, the clip in a 1× pass of the same recipe.
+        recordVideo: noClip ? undefined : { dir: tmpDir, size: VIEW },
         reducedMotion: 'no-preference',
         colorScheme: 'dark',
     });
@@ -187,7 +192,7 @@ async function captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir) {
     await page.addStyleTag({ content: `${hide.join(',')}{display:none!important;visibility:hidden!important}` +
         `html,body{overflow:hidden!important}*{cursor:none!important}` });
     try {
-        await page.waitForFunction(new Function('return (' + c.ready + ')'), null, { timeout: 60_000 });
+        await page.waitForFunction(new Function('return (' + c.ready + ')'), null, { timeout: c.readyMs || 60_000 });
     } catch {
         console.warn(`   [${slide.id}] ready condition timed out — capturing whatever rendered`);
     }
@@ -272,11 +277,11 @@ async function captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir) {
     const poster = `${slide.id}.jpg`;
     // A software rasteriser can take well over Playwright's 30 s default to
     // present a frame of a heavy page (upper-atmosphere.html timed out there).
-    await page.screenshot({ path: path.join(outDir, poster), type: 'jpeg', quality: 80, clip: { x, y, width: w, height: h }, timeout: 150_000 });
+    await page.screenshot({ path: path.join(posterDir, poster), type: 'jpeg', quality: 80, clip: { x, y, width: w, height: h }, timeout: 150_000 });
     const tPoster = Date.now() - tCtx;
 
     let clip = null;
-    if (!NOCLIP && enc) {
+    if (!noClip && enc) {
         await page.waitForTimeout(c.clipMs ?? 6000);
         const video = page.video();
         await ctx.close();                                  // flushes the recording
@@ -294,7 +299,7 @@ async function captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir) {
     } else {
         await ctx.close();
     }
-    const sizes = { poster: (await stat(path.join(outDir, poster))).size, clip: clip ? (await stat(path.join(outDir, clip))).size : 0 };
+    const sizes = { poster: (await stat(path.join(posterDir, poster))).size, clip: clip ? (await stat(path.join(outDir, clip))).size : 0 };
     return {
         id: slide.id,
         poster: MEDIA_DIR + poster,
@@ -348,7 +353,16 @@ try {
     for (const slide of todo) {
         console.log(`▶ ${slide.id}  ${slide.capture.url}`);
         try {
-            const entry = await captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir);
+            let entry;
+            if ((slide.capture.scale || 1) > 1 && !NOCLIP && enc) {
+                // 2× poster, then the clip from a 1× pass (see recordVideo).
+                entry = await captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir, { noClip: true });
+                for (const c of browser.contexts()) await c.close().catch(() => {});
+                const pass = await captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir, { scale: 1, posterDir: tmpDir });
+                entry = { ...entry, clip: pass.clip, bytes: { ...entry.bytes, clip: pass.bytes.clip } };
+            } else {
+                entry = await captureSlide(browser, slide, ffmpeg, enc, outDir, tmpDir);
+            }
             results.push(entry);
             console.log(`   ✓ ${entry.width}×${entry.height}  poster ${(entry.bytes.poster / 1024).toFixed(0)} kB` +
                         (entry.clip ? `  clip ${(entry.bytes.clip / 1024).toFixed(0)} kB` : '  (no clip)'));

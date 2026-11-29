@@ -4345,6 +4345,9 @@ window.__neoLab = {
     // drawn position into a PIXEL and click it — the pick contract is stated in
     // pixels, so a test that cannot measure pixels cannot check it.
     camera, canvas: renderer.domElement, THREE, bodyReticle, scene, planets: PLANETS,
+    // The orbit controls, so the homepage capture recipe can frame a still
+    // (synthetic drags never reach them headless).
+    controls,
     get selectedBody() { return selectedBody; },
     get simJD() { return neoLayer._lastJd; },
     // Test support: what the two pick paths see at a canvas pixel, WITHOUT

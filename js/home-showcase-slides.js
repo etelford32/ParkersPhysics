@@ -56,6 +56,11 @@
  *                crop     selector of the element to crop to (falls back to
  *                         the viewport when it has no box)
  *                ready    JS expression evaluated in the page until truthy
+ *                readyMs  optional: how long to wait for `ready` (default 60 s;
+ *                         the orrery's full NEO tier takes minutes)
+ *                scale    optional deviceScaleFactor for the POSTER (2 = a
+ *                         full-resolution still; the clip is recorded
+ *                         in a second 1× pass)
  *                hide     selectors to display:none before capture (page
  *                         chrome that would otherwise sit in the shot)
  *                prep     optional JS run once ready (toggle an in-scene
@@ -397,19 +402,25 @@ export const SHOWCASE_ENTRIES = Object.freeze([
         capture: {
             url: '/earth-interior.html',
             crop: '#ei-canvas',
-            ready: '!!document.querySelector(\'#ei-views [data-view="cutaway"]\')',
-            // THE FIELD AT THE CORE (2026-11-26). Driven first: the live view
-            // (seismic rays crossing the planet) is the page's best moment but
-            // draws nothing without USGS, which is unreachable at capture; the
-            // Slab2 sections read as abstract shards at poster size. The
-            // magnetic-field view is real data end to end — CHAOS-8.1 on the
-            // surface and, through the cut wedge, the field at the core–mantle
-            // boundary — and reads at a glance.
+            // THE LIVE EARTHQUAKE VIEW (2026-11-26, owner: "more like this").
+            // The page's default: today's strongest USGS quake, the great-circle
+            // slice through it, the viewer and the centre, P rays and S fronts
+            // crossing the cut planet. Needs earthquake.usgs.gov at capture
+            // time (allowed in this environment since 2026-11-26) — without
+            // it the page honestly draws no quake and this ready never fires.
+            // The viewer is the page's flagged NEIC fallback, never a person.
+            ready: '!!(window.__earthInterior && window.__earthInterior.live && window.__earthInterior.live.state.payload)',
             hide: ['nav'],
-            shots: [{ wait: 6000 },
-                    { eval: 'document.querySelector(\'#ei-views [data-view="field"]\').click();', wait: 10000 },
-                    { wheel: -240, n: 1, wait: 3000 }],
-            settleMs: 9000,
+            scale: 2,
+            // The camera opens on the viewer; it is turned 35° and pulled back
+            // a little so the whole cut planet and the quake at its rim fit,
+            // then the replay clock is set ~10 min after the origin, when the
+            // S fronts fill the upper mantle and the P fronts reach the core —
+            // and it RUNS (×8) so the hover clip shows them travelling.
+            shots: [{ wait: 8000 },
+                    { eval: 'const st = window.__earthInterior.stage, p = st.camera.position, r = 3.9; const yaw = Math.atan2(p.x, p.z) - 35 * Math.PI / 180, pit = Math.asin(p.y / p.length()); p.set(r * Math.cos(pit) * Math.sin(yaw), r * Math.sin(pit), r * Math.cos(pit) * Math.cos(yaw)); st.controls.target.set(0, 0, 0); st.controls.update();', wait: 2000 },
+                    { eval: 'window.__earthInterior.live.state.clock = { mode: "replay", speed: 8, anchorWall: Date.now(), anchorT: 560, paused: false };' }],
+            settleMs: 7000,
             clipMs: 6000,
         },
     },
@@ -505,26 +516,34 @@ export const SHOWCASE_ENTRIES = Object.freeze([
         capture: {
             url: '/solar-system.html',
             crop: '#canvas-wrap',
-            ready: '!!window.__solarRender',
             hide: ['nav'],
-            // EARTH'S ORBIT IN THE NEO SWARM (2026-11-26, owner request). The
-            // catalogue is JPL's (blocked at capture), so this still needs
-            // `--replay <dir>` holding an UNEDITED production
-            // /api/neo/catalog body (the PHA tier: 2,766 objects) — without it
-            // the page honestly says "feed down" and draws no swarm. Apophis
+            // EARTH'S ORBIT IN THE NEO SWARM (2026-11-26, owner request;
+            // re-shot 2026-11-29 on the LIVE catalogue, all 43,414 objects).
+            // The catalogue is JPL's: the dev server must reach
+            // ssd-api.jpl.nasa.gov (start it with NODE_USE_ENV_PROXY=1 behind a
+            // proxy — Node's fetch ignores HTTPS_PROXY), or pass `--replay <dir>`
+            // holding an UNEDITED production /api/neo/catalog body; with
+            // neither the page honestly says "feed down" and draws no swarm.
+            // Shot at 2× so the far-field bodies survive the downscale. Apophis
             // (99942) is selected through the panel's OWN delegated click so
             // its orbit is drawn crossing Earth's; then the camera is freed
             // (F — the lock sits on the rock and frames nothing) and set to
             // the iso preset, pulled in so the inner orbits fill the frame.
             // Synthetic drags never reach this page's controls headless, so
-            // the camera is placed through the page's own hooks.
+            // the camera is placed through the page's own hooks. Finally the
+            // clock runs at 6 days a second so the hover clip shows the inner
+            // planets and the swarm moving.
+            ready: '!!window.__solarRender && window.__neoLab && window.__neoLab.layer.status.tierLoaded === "all"',
+            readyMs: 360000,
+            scale: 2,
             shots: [{ eval: 'const host = document.querySelector(".neo-toggles").parentElement; const b = document.createElement("button"); b.dataset.des = "99942"; host.appendChild(b); b.click(); b.remove();', wait: 5000 },
                     { key: 'f' },
                     // The near-Earth frame's 1/5/10/20 LD rings stack their labels on
                     // Earth at this distance; the page's own toggle drops them.
                     { eval: 'const t = document.querySelector("[data-vis=local]"); if (t && t.checked) t.click(); document.getElementById("cam-iso").click();', wait: 4000 },
-                    { eval: 'window.__solarRender.camera.position.multiplyScalar(0.42);', wait: 4000 }],
-            settleMs: 4000,
+                    { eval: 'window.__solarRender.camera.position.multiplyScalar(0.42);', wait: 4000 },
+                    { eval: 'document.getElementById("tc-unit").click(); const s = document.getElementById("sl-speed"); s.value = 6; s.dispatchEvent(new Event("input"));' }],
+            settleMs: 3000,
             clipMs: 7000,
         },
     },
@@ -562,8 +581,17 @@ export const SHOWCASE_ENTRIES = Object.freeze([
             ready: '!!document.querySelector("#canvas-wrap canvas")',
             // The toggle row and camera buttons sit inside the canvas wrap.
             hide: ['nav', '.tog-row', '#cam-controls'],
-            shots: [{ drag: [0.5, 0.4, 0.44, 0.66] }, { wheel: -240, n: 3, wait: 600 }],
-            settleMs: 9000,
+            // THE WIDE VIEW (2026-11-29, owner's framing): the camera low over
+            // the Milky Way's disc so it lies along the bottom of the frame and
+            // the extragalactic catalogue (Ton 618, the great walls, Boötes
+            // Void, M87…) rises above it. Placed through the page's own flight
+            // (`window.__galaxyMap` — synthetic drags never reach its controls
+            // headless), then a turntable so the hover clip moves (OrbitControls turns PER FRAME, and a software capture runs at ~3 fps — hence the high speed).
+            scale: 2,
+            shots: [{ wait: 5000 },
+                    { eval: 'const g = window.__galaxyMap, V = g.camera.position.constructor; g.flyToPos(new V(15000, 42000, 315000), new V(0, 97000, 0), 10);', wait: 4000 },
+                    { eval: 'const c = window.__galaxyMap.controls; c.autoRotate = true; c.autoRotateSpeed = 4;' }],
+            settleMs: 6000,
             clipMs: 7000,
         },
     },

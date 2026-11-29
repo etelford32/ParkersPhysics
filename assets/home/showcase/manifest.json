@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-26T00:24:40.614Z",
+  "generatedAt": "2026-11-29T14:32:24.519Z",
   "slides": [
     {
       "id": "earth",
@@ -173,17 +173,16 @@
     {
       "id": "earth-interior",
       "poster": "assets/home/showcase/earth-interior.jpg",
-      "clip": null,
-      "width": 860,
-      "height": 493,
+      "clip": "assets/home/showcase/earth-interior.webm",
+      "width": 1366,
+      "height": 938,
       "source": "/earth-interior.html",
-      "capturedAt": "2026-11-26T19:53:00.000Z",
-      "renderer": "gpu",
+      "capturedAt": "2026-11-29T14:28:40.600Z",
+      "renderer": "swiftshader",
       "bytes": {
-        "poster": 70805,
-        "clip": 0
-      },
-      "capturedBy": "owner"
+        "poster": 281336,
+        "clip": 403993
+      }
     },
     {
       "id": "pollution",
@@ -234,11 +233,11 @@
       "width": 1920,
       "height": 1200,
       "source": "/solar-system.html",
-      "capturedAt": "2026-11-26T00:22:54.559Z",
+      "capturedAt": "2026-11-29T14:30:17.345Z",
       "renderer": "swiftshader",
       "bytes": {
-        "poster": 136945,
-        "clip": 209593
+        "poster": 416277,
+        "clip": 434624
       }
     },
     {
@@ -258,17 +257,16 @@
     {
       "id": "galactic-map",
       "poster": "assets/home/showcase/galactic-map.jpg",
-      "clip": null,
-      "width": 1170,
-      "height": 710,
+      "clip": "assets/home/showcase/galactic-map.webm",
+      "width": 1920,
+      "height": 1150,
       "source": "/galactic-map.html",
-      "capturedAt": "2026-11-26T20:09:00.000Z",
-      "renderer": "gpu",
+      "capturedAt": "2026-11-29T14:31:45.230Z",
+      "renderer": "swiftshader",
       "bytes": {
-        "poster": 67301,
-        "clip": 0
-      },
-      "capturedBy": "owner"
+        "poster": 299453,
+        "clip": 429147
+      }
     },
     {
       "id": "star-collider",
