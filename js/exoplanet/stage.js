@@ -18,8 +18,9 @@
 // controls' 'start' event cancels — the page may start a flight, it may not
 // hold the camera.
 //
-// WHAT IS INVENTED, and disclosed on the page: the terrain pattern (noise),
-// where the seas are inside the temperate band, the cloud swirls, a giant's
+// WHAT IS INVENTED, and disclosed on the page: the geology's SEED (plates,
+// plumes — js/exoplanet/geology.js; its heights, units and rivers follow from
+// rules there) and the sub-grid roughness drawn on top of it, the cloud swirls, a giant's
 // band pattern and its colour family, the rotation rate of a planet that is
 // not tidally locked (no exoplanet's day length is known here). What is NOT
 // invented: which parts are frozen / temperate / dry / molten (the kernel's
@@ -27,7 +28,8 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { orbitPosition, blackbodyRGB, decodeTemp, TEMP_TEX_RANGE, HC_OVER_LK_600, glowNormalisation } from './model.js';
+import { orbitPosition, blackbodyRGB, decodeTemp, TEMP_TEX_RANGE, HC_OVER_LK_600, glowNormalisation, SURFACE_CLASS_GLSL, WATER } from './model.js';
+import { UNITS } from './geology.js';
 
 const NOISE_GLSL = /* glsl */ `
 vec3 hash3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)), dot(p,vec3(269.5,183.3,246.1)), dot(p,vec3(113.5,271.9,124.6)));
@@ -55,34 +57,102 @@ vec3 glowColour(float T){ return mix(vec3(1.0,0.10,0.01), vec3(1.0,0.72,0.42), c
 
 const PLANET_VS = /* glsl */ `
 varying vec2 vUv; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vPosW;
+varying vec3 vEastW; varying vec3 vNorthW;
 void main(){
   vUv = uv; vLocal = position;
   vNormalW = normalize(mat3(modelMatrix) * normal);
+  // the local east (direction of increasing texture u) and north, in world space, for the hillshade
+  vec3 q = normalize(position);
+  vec3 e = normalize(vec3(q.z, 0.0, -q.x) + vec3(1e-5, 0.0, 0.0));
+  vEastW = normalize(mat3(modelMatrix) * e);
+  vNorthW = normalize(mat3(modelMatrix) * cross(q, e));
   vec4 w = modelMatrix * vec4(position,1.0); vPosW = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
+
+// Geologic unit colours: geology.js UNITS (one table — name and colour together).
+const UNIT_COLOURS = UNITS.map(u => u.colour);
 
 const PLANET_FS = /* glsl */ `
 uniform sampler2D uTemp; uniform vec3 uStarPos; uniform vec3 uStarColour; uniform float uMode;
 uniform float uSea; uniform float uSeed; uniform vec3 uGiantA; uniform vec3 uGiantB; uniform float uTime;
 uniform float uWaterOn;
+uniform sampler2D uElev; uniform sampler2D uGeo; uniform sampler2D uRiver;
+uniform float uHasGeo; uniform float uSeaOn; uniform vec2 uTexel; uniform float uRelief; uniform float uRadiusKm;
+uniform vec3 uUnitCol[${UNIT_COLOURS.length}]; uniform float uBoilK;
 varying vec2 vUv; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vPosW;
+varying vec3 vEastW; varying vec3 vNorthW;
 ${NOISE_GLSL}
 ${TEMP_GLSL}
+${SURFACE_CLASS_GLSL}
+vec3 unitColour(float u){ vec3 c = uUnitCol[0]; for (int i = 1; i < ${UNIT_COLOURS.length}; i++) { if (abs(u - float(i)) < 0.5) c = uUnitCol[i]; } return c; }
+float elevAt(vec2 k){ return texture2D(uElev, k).r; }
 void main(){
-  vec4 t = texture2D(uTemp, vec2(vUv.x, 1.0 - vUv.y));   // kernel row 0 = north; sphere v = 1 at the north pole
+  vec2 uvk = vec2(vUv.x, 1.0 - vUv.y);                    // kernel row 0 = north; sphere v = 1 at the north pole
+  vec4 t = texture2D(uTemp, uvk);
   float T = decodeT(t.r);
-  float cls = floor(t.g * 255.0 / 40.0 + 0.5);
+  vec3 q = normalize(vLocal);
   vec3 L = normalize(uStarPos - vPosW);
-  float mu = dot(normalize(vNormalW), L);
-  vec3 p = normalize(vLocal) * 2.2 + vec3(uSeed);
+  vec3 N = normalize(vNormalW);
+  vec3 p = q * 2.2 + vec3(uSeed);
   float h = fbm(p);
-  vec3 base;
+  float cls = floor(t.g * 255.0 / 40.0 + 0.5);
+  vec3 base; float wet = 0.0; float glint = 0.0;
   if (uMode > 0.5) {
     // giant: latitude bands with turbulence (pattern invented, colour family from the kernel's temperature class)
-    float lat = normalize(vLocal).y;
+    float lat = q.y;
     float b = sin(lat * 18.0 + fbm(p * vec3(1.0, 6.0, 1.0) + vec3(uTime*0.02,0.0,0.0)) * 3.0);
     base = mix(uGiantA, uGiantB, 0.5 + 0.5 * b);
+  } else if (uHasGeo > 0.5) {
+    // THE GEOLOGY: class and unit are NEAREST lookups (a class is a category —
+    // interpolating it invents a regime between two), dithered by a little
+    // noise so cell edges are not squares; the height is LINEAR.
+    vec2 jit = vec2(gnoise(q * 31.0 + vec3(uSeed)), gnoise(q * 31.0 + vec3(uSeed + 19.0))) * uTexel * 1.4;
+    vec4 geo = texture2D(uGeo, uvk + jit);
+    cls = surfaceClassGL(T, uBoilK);                        // the kernel's classifier on the interpolated temperature
+    float unit = floor(geo.g * 255.0 / 16.0 + 0.5);
+    float flags = floor(geo.b * 255.0 + 0.5);
+    float e = elevAt(uvk);
+    h = fbm(q * 28.0 + vec3(uSeed));                         // sub-grid roughness: INVENTED, ±~0.2 km
+    float ed = e + 0.18 * h;
+    // hillshade from the kernel's heights (exaggerated ×uRelief, disclosed);
+    // over the sea the surface is the water's, so a coast casts no shadow
+    float lo = uSeaOn > 0.5 ? 0.0 : -1e4;
+    float ex = max(elevAt(uvk + vec2(uTexel.x, 0.0)), lo) - max(elevAt(uvk - vec2(uTexel.x, 0.0)), lo);
+    float ey = max(elevAt(uvk - vec2(0.0, uTexel.y)), lo) - max(elevAt(uvk + vec2(0.0, uTexel.y)), lo);
+    float lat = asin(clamp(q.y, -1.0, 1.0));
+    float dx = 2.0 * uTexel.x * 6.2831853 * uRadiusKm * max(cos(lat), 0.05);
+    float dy = 2.0 * uTexel.y * 3.1415927 * uRadiusKm;
+    vec2 grad = vec2(ex / dx, ey / dy) * uRelief;
+    bool sea = uSeaOn > 0.5 && ed < 0.0 && cls < 1.5;
+    if (!sea) N = normalize(N - grad.x * vEastW - grad.y * vNorthW);
+    vec3 rock = unitColour(unit) * (0.92 + 0.16 * fbm(q * 11.0 + vec3(uSeed + 3.0)));
+    rock = mix(rock * 0.92, rock * 1.08, smoothstep(-0.5, 1.5, ed));                 // lowland darker, upland lighter
+    rock = mix(rock, vec3(0.58, 0.56, 0.54), smoothstep(2.0, 6.0, ed) * 0.5);       // high ground: fresher, greyer rock
+    // the freeze line, antialiased over about a pixel of temperature change
+    float fw = max(fwidth(T) * 1.5, 0.25);
+    float fz = uWaterOn > 0.5 ? smoothstep(${WATER.freezeK.toFixed(2)} + fw, ${WATER.freezeK.toFixed(2)} - fw, T) : 0.0;
+    vec3 snow = mix(vec3(0.86,0.9,0.95), vec3(0.97,0.98,1.0), h*0.5+0.5);
+    if (sea) {
+      float d = max(-ed, 0.0);
+      vec3 water = mix(vec3(0.12,0.36,0.46), vec3(0.015,0.06,0.18), smoothstep(0.0, 1.0, sqrt(d / 2.5)));
+      vec3 ice = mix(vec3(0.84,0.89,0.95), vec3(0.93,0.96,1.0), h*0.5+0.5);
+      base = mix(water, ice, fz);
+      glint = 1.0 - fz;
+    } else if (cls < 1.5 && uWaterOn > 0.5) {
+      float river = texture2D(uRiver, uvk).a * (1.0 - fz);
+      if (mod(floor(flags / 4.0), 2.0) > 0.5) river = 1.0 - fz;                  // a lake
+      base = mix(mix(rock, vec3(0.08, 0.24, 0.36), river), snow, fz);
+      wet = river;
+    } else if (cls < 1.5) {
+      base = rock * 1.05;                                                           // cold or mild bare rock, no water
+    } else if (cls < 2.5) {
+      base = mix(rock, vec3(0.80, 0.63, 0.44), 0.55);
+    } else if (cls < 3.5) {
+      base = rock * 0.5;
+    } else {
+      base = mix(vec3(0.08,0.05,0.04), vec3(0.2,0.1,0.06), h*0.5+0.5);
+    }
   } else if (cls < 0.5) {                     // frozen
     base = uWaterOn > 0.5 ? mix(vec3(0.82,0.88,0.95), vec3(0.95,0.97,1.0), h*0.5+0.5) : mix(vec3(0.42,0.42,0.45), vec3(0.6,0.6,0.62), h*0.5+0.5);
   } else if (cls < 1.5) {                     // temperate: sea below the (invented) sea level, bare rock above
@@ -97,7 +167,13 @@ void main(){
     base = mix(vec3(0.08,0.05,0.04), vec3(0.2,0.1,0.06), h*0.5+0.5);
   }
   base = pow(base, vec3(2.2));               // the picks above are sRGB; light adds in linear
+  float mu = dot(N, L);
   vec3 lit = base * uStarColour * max(mu, 0.0) + base * 0.015;
+  if (glint + wet > 0.0) {                    // sunlight off open water (display highlight)
+    vec3 V = normalize(cameraPosition - vPosW);
+    float sp = pow(max(dot(reflect(-L, N), V), 0.0), 120.0) * step(0.0, mu);
+    lit += uStarColour * sp * 0.3 * max(glint, wet);
+  }
   // thermal emission: the kernel's temperature, drawn as glow
   float g = glowAmount(T);
   if (cls > 3.5 && uMode < 0.5) g *= 0.6 + 0.8 * smoothstep(0.05, -0.15, h);   // crust cracks over the melt
@@ -227,11 +303,17 @@ export class ExoStage {
 
         // planet (shared materials; one mesh)
         this.tempTex = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
+        this.elevTex = this.geoTex = this.riverTex = null;
+        this.riverCanvas = document.createElement('canvas');
+        this.riverCanvas.width = 2048; this.riverCanvas.height = 1024;
         this.planetMat = new THREE.ShaderMaterial({
             uniforms: {
                 uTemp: { value: this.tempTex }, uStarPos: { value: new THREE.Vector3() }, uStarColour: { value: new THREE.Color(1, 1, 1) },
                 uMode: { value: 0 }, uSea: { value: -2 }, uSeed: { value: 0 }, uGiantA: { value: new THREE.Color() }, uGiantB: { value: new THREE.Color() },
                 uTime: { value: 0 }, uWaterOn: { value: 0 }, uGlowNorm: { value: 0 },
+                uElev: { value: null }, uGeo: { value: null }, uRiver: { value: null },
+                uHasGeo: { value: 0 }, uSeaOn: { value: 0 }, uTexel: { value: new THREE.Vector2(1, 1) }, uRelief: { value: 12 }, uRadiusKm: { value: 6371 },
+                uUnitCol: { value: UNIT_COLOURS.map(c => new THREE.Vector3(...c)) }, uBoilK: { value: -1 },
             },
             vertexShader: PLANET_VS, fragmentShader: PLANET_FS,
         });
@@ -311,8 +393,10 @@ export class ExoStage {
     /**
      * Load one assessment. `tex` is the kernel's temperature texture
      * ({data,width,height}); `seed` keys the invented terrain to the planet.
+     * `geo` is the geology's textures + river segments (js/exoplanet/geology.js
+     * geologyTextures / riverSegments), or null for the plain noise terrain.
      */
-    setPlanet(r, tex, { seed = 0, drawnScale } = {}) {
+    setPlanet(r, tex, { seed = 0, drawnScale, geo = null } = {}) {
         this.state = r;
         const a = r.orbit;
         const U = 100;                                    // 1 unit = 1 % of a
@@ -376,6 +460,7 @@ export class ExoStage {
         pu.uSea.value = w === 'ocean' ? 9 : w === 'seas' ? 0.0 : -9;
         pu.uSeed.value = seed;
         this.cloudMat.uniforms.uSeed.value = seed;
+        this.setGeology(geo, r);
 
         const atm = r.atmosphere;
         const hasAir = giant || (atm.pressureBar > 0);
@@ -448,6 +533,41 @@ export class ExoStage {
     }
 
     // ── camera ────────────────────────────────────────────────────────────
+    /** Upload the geology (heights, classes/units, rivers). Draws nothing it computes. */
+    setGeology(geo, r = this.state) {
+        const pu = this.planetMat.uniforms;
+        for (const k of ['elevTex', 'geoTex', 'riverTex']) { this[k]?.dispose(); this[k] = null; }
+        pu.uHasGeo.value = geo ? 1 : 0;
+        if (!geo) return;
+        const { tex, rivers } = geo;
+        const half = new Uint16Array(tex.elevKm.length);
+        for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(tex.elevKm[i]);
+        this.elevTex = new THREE.DataTexture(half, tex.width, tex.height, THREE.RedFormat, THREE.HalfFloatType);
+        this.geoTex = new THREE.DataTexture(tex.data, tex.width, tex.height, THREE.RGBAFormat);
+        for (const [t, f] of [[this.elevTex, THREE.LinearFilter], [this.geoTex, THREE.NearestFilter]]) {
+            t.flipY = false; t.magFilter = f; t.minFilter = f; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+        }
+        // rivers: the kernel's segments, drawn into an equirectangular canvas
+        const c = this.riverCanvas, g = c.getContext('2d');
+        g.clearRect(0, 0, c.width, c.height);
+        g.strokeStyle = 'rgba(255,255,255,1)'; g.lineCap = 'round';
+        const X = lon => (lon + Math.PI) / (2 * Math.PI) * c.width, Y = lat => (Math.PI / 2 - lat) / Math.PI * c.height;
+        for (const s of rivers || []) {
+            const x0 = X(s.a[1]), x1 = X(s.b[1]);
+            if (Math.abs(x1 - x0) > c.width / 2) continue;
+            g.lineWidth = 0.8 + 2.6 * s.w ** 2;
+            g.beginPath(); g.moveTo(x0, Y(s.a[0])); g.lineTo(x1, Y(s.b[0])); g.stroke();
+        }
+        this.riverTex = new THREE.CanvasTexture(c);
+        this.riverTex.flipY = false; this.riverTex.wrapS = THREE.RepeatWrapping;
+        pu.uElev.value = this.elevTex; pu.uGeo.value = this.geoTex; pu.uRiver.value = this.riverTex;
+        pu.uTexel.value.set(1 / tex.width, 1 / tex.height);
+        pu.uSeaOn.value = geo.hasOcean ? 1 : 0;
+        pu.uRadiusKm.value = (r?.size?.rE || 1) * 6371;
+        pu.uRelief.value = geo.relief ?? 20;
+        pu.uBoilK.value = r?.climate?.boilK ?? -1;
+    }
+
     applyView(view, { instant = false } = {}) {
         this.view = view;
         const target = new THREE.Vector3();

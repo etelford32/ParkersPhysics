@@ -12,6 +12,11 @@
 #   exoplanet-ebm.mjs     the energy-balance climate against model.js at both transport limits,
 #                         energy closure, the baked Earth calibration (and its re-derivation),
 #                         and the ice-albedo hysteresis with the over-smoothed step as control.
+#   exoplanet-geology.mjs the procedural geology: plate kinematics, boundary classes, Airy isostasy
+#                         with the water load (closed-form freeboard), sea level from the inventory,
+#                         hotspot chains carried by their plate, the 1/g strength cap, erosion mass
+#                         conservation, the lapse rate keeping the mean, and the EMERGENT bimodal
+#                         hypsometry (with continents off as its control).
 #
 # The browser gate (tests/exoplanet.spec.js) reads only the baked file and is run locally.
 # The bake (scripts/build-exoplanet-catalog.mjs) needs the network and is run by hand.
@@ -25,6 +30,8 @@ on:
       - 'tests/exoplanet-model.mjs'
       - 'tests/exoplanet-transit.mjs'
       - 'tests/exoplanet-ebm.mjs'
+      - 'tests/exoplanet-geology.mjs'
+      - 'js/seafloor/age.js'
       - 'exoplanet.html'
       - '.github/workflows/exoplanet-kernels.yml'
   pull_request:
@@ -34,6 +41,8 @@ on:
       - 'tests/exoplanet-model.mjs'
       - 'tests/exoplanet-transit.mjs'
       - 'tests/exoplanet-ebm.mjs'
+      - 'tests/exoplanet-geology.mjs'
+      - 'js/seafloor/age.js'
       - 'exoplanet.html'
       - '.github/workflows/exoplanet-kernels.yml'
   workflow_dispatch:
@@ -49,7 +58,7 @@ jobs:
   kernels:
     name: Exoplanet kernel + baked catalogue (node)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -61,3 +70,4 @@ jobs:
           node tests/exoplanet-model.mjs
           node tests/exoplanet-transit.mjs
           node tests/exoplanet-ebm.mjs
+          node tests/exoplanet-geology.mjs

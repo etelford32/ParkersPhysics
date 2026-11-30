@@ -11,12 +11,15 @@ import * as M from './model.js';
 import { decodeCatalog, searchPlanets, modelInputs, findPlanet, sizeErrors } from './catalog.js';
 import * as TR from './transit.js';
 import { ICE } from './ebm.js';
+import * as GEO from './geology.js';
 
 const $ = id => document.getElementById(id);
 const S = {
     cat: null, planet: null, display: null, result: null, stage: null,
     opts: { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm' },
     scale: { a: 1, m: 1, r: 1 },
+    geoOpts: { regime: 'auto', gelM: null, continentalFraction: null, reroll: 0 },
+    geo: null, tect: null, tectKey: '', finKey: '', lastInput: 0,
 };
 window.__exo = S;
 
@@ -78,22 +81,76 @@ function recompute({ restage = true } = {}) {
         return;
     }
     renderReadouts(r);
-    renderSurface(r);
     renderClimate(r);
     renderTransit(r);
     renderControls(r);
     drawHz(r);
     renderNotes(r);
+    const geo = geography(r);
+    renderSurface(r, geo);
+    renderGeography(r, geo);
     if (restage && S.stage) {
+        const tempAt = geo ? geo.tempAt : r.climate.tempAt;
         const tex = M.temperatureTexture({
-            tempAt: r.climate.tempAt,
-            boilK: r.climate.boilK, solidSurface: r.climate.solidSurface,
+            tempAt,
+            boilK: r.climate.boilK, solidSurface: r.climate.solidSurface, width: 512, height: 256,
         });
-        S.stage.setPlanet(r, tex, { seed: seedOf(S.planet.name) });
+        const g = geo && {
+            tex: GEO.geologyTextures(geo.geo, (lat, lon) => M.surfaceClass(tempAt(lat, lon), r.climate.boilK)),
+            rivers: GEO.riverSegments(geo.geo),
+            hasOcean: geo.geo.seaKm != null && geo.geo.stats.oceanFraction > 0,
+        };
+        S.stage.setPlanet(r, tex, { seed: seedOf(S.planet.name), geo: g });
         S.stage.selName = S.display || S.planet.name;
         S.stage.setSiblings(S.siblings || []);
         $('xp-scale-note').textContent = `System view: 1 grid unit = 1 % of the orbit's semi-major axis; the star is drawn at its true size, the planet ×${sig(S.stage.enlargement, 2)} enlarged so it can be seen. Planet view: the star is shown at its true angular size from the planet (${sig(angularSizeDeg(r), 2)}° across; the Sun from Earth is 0.53°).`;
     }
+}
+
+// ── geography (js/exoplanet/geology.js) ────────────────────────────────────
+// The tectonic build (plates, crust, mountains, volcanoes) depends only on
+// the planet, its gravity and size, the regime and the seed, and is cached.
+// The water stage (sea level, rain, erosion) depends on the climate too, so
+// it re-runs when the climate moves — deferred while a slider is being
+// dragged (the previous landscape is shown meanwhile, re-coloured).
+function geography(r) {
+    if (!r.climate.solidSurface) { S.geo = null; return null; }
+    const fr = r.climate.fractions;
+    const water = r.atmosphere.water !== 'none';
+    const def = GEO.defaultRegime({ massEarth: r.size.mE, liquidWater: water && fr[M.SURFACE.temperate] > 0.01, moltenFraction: fr[M.SURFACE.molten] });
+    const o = S.geoOpts;
+    const regime = def.regime === 'magma' ? 'magma' : (o.regime === 'auto' ? def.regime : o.regime);
+    const gelM = !water ? 0 : (o.gelM ?? GEO.GEL_PRESETS[r.atmosphere.water] ?? 0);
+    const seed = seedOf(S.planet.name) + 7.77 * o.reroll;
+    const tectKey = [S.planet.name, regime, seed, r.size.gravity.toFixed(3), r.size.rE.toFixed(3), o.continentalFraction].join('|');
+    if (tectKey !== S.tectKey) {
+        S.tect = GEO.buildTectonics({ seed, gravity: r.size.gravity, radiusEarth: r.size.rE, regime, continentalFraction: o.continentalFraction ?? undefined });
+        S.tectKey = tectKey; S.finKey = '';
+    }
+    const lapse = GEO.lapseRate({ gravity: r.size.gravity, pressureBar: r.atmosphere.pressureBar, mu: r.atmosphere.preset.mu, water });
+    // rain falls where water is liquid at the ground's own height
+    const dry0 = GEO.finishGeology(S.tect, { gelM, erosionSteps: 0 });
+    const t0 = GEO.lapseAdjust(r.climate.tempAt, dry0, lapse.kPerKm);
+    const boil = r.climate.boilK;
+    const runoffAt = water && boil && gelM > 0 ? (lat, lon) => { const T = t0(lat, lon); return T >= M.WATER.freezeK && T <= boil ? 1 : 0; } : null;
+    let mask = '';
+    if (runoffAt) for (let la = -85; la <= 85; la += 10) for (let lo = -175; lo <= 175; lo += 10) mask += runoffAt(la * Math.PI / 180, lo * Math.PI / 180);
+    const finKey = [tectKey, gelM, mask].join('|');
+    const dragging = performance.now() - S.lastInput < 60;
+    if (finKey !== S.finKey) {
+        if (dragging && S.geo?.tectKey === tectKey) {
+            clearTimeout(S._geoTimer);
+            S._geoTimer = setTimeout(() => recompute(), 220);
+        } else {
+            const geo = runoffAt ? GEO.finishGeology(S.tect, { gelM, runoffAt }) : dry0;
+            S.geo = { geo, tectKey };
+            S.finKey = finKey;
+        }
+    }
+    const geo = S.geo?.geo || dry0;
+    const tempAt = GEO.lapseAdjust(r.climate.tempAt, geo, lapse.kPerKm);
+    const fractions = M.surfaceFractions({ tempAt, boilK: r.climate.boilK, n: 90 }).fractions;
+    return { geo, tempAt, lapse, regime, regimeDefault: def, gelM, fractions, stale: finKey !== S.finKey };
 }
 
 function angularSizeDeg(r) {
@@ -156,20 +213,20 @@ function renderReadouts(r) {
     $('xp-desc').textContent = p.description || '';
 }
 
-function renderSurface(r) {
+function renderSurface(r, geo) {
     const el = $('xp-surface');
     if (!r.climate.solidSurface) {
         el.innerHTML = `<p class="xp-note">No solid surface: a ${esc(r.size.bulk.label.toLowerCase())} is drawn as cloud bands whose colour family follows its temperature (${sig(r.climate.teqK, 3)} K). The band pattern is invented.</p>`;
         return;
     }
-    const f = r.climate.fractions;
+    const f = geo ? geo.fractions : r.climate.fractions;
     const segs = f.map((v, i) => v > 0.001 ? `<span style="flex:${v};background:${SURFACE_COLOURS[i]}" title="${SURFACE_NAMES[i]} ${(v * 100).toFixed(1)} %"></span>` : '').join('');
     const keys = f.map((v, i) => v > 0.001 ? `<span><i style="background:${SURFACE_COLOURS[i]}"></i>${SURFACE_NAMES[i]} ${(v * 100).toFixed(v < 0.1 ? 1 : 0)} %</span>` : '').join('');
     const water = r.atmosphere.water === 'none'
         ? 'No surface water is assumed, so nowhere is marked as liquid-capable.'
         : r.climate.boilK == null ? 'The pressure is below water’s triple point: water cannot be liquid at any temperature.' :
         `Liquid-capable means between 273 K and water's boiling point at this pressure (${sig(r.climate.boilK, 3)} K) — IF the planet has water, which no measurement here says.`;
-    el.innerHTML = `<div class="xp-bar">${segs}</div><div class="xp-keys">${keys}</div><p class="xp-note">Share of the surface area in each regime under the chosen atmosphere. ${water}</p>`;
+    el.innerHTML = `<div class="xp-bar">${segs}</div><div class="xp-keys">${keys}</div><p class="xp-note">Share of the surface area in each regime under the chosen atmosphere${geo && geo.lapse.kPerKm > 0 ? `, with mountains colder by ${sig(geo.lapse.kPerKm, 2)} K per km of height` : ''}. ${water}</p>`;
 }
 
 function renderNotes(r) {
@@ -178,6 +235,72 @@ function renderNotes(r) {
     if (r.light.hz?.extrapolated) notes.push('This star is outside the temperature range the habitable-zone fit was made for; its edges are evaluated at the nearest valid temperature.');
     $('xp-notes').innerHTML = notes.map(n => `<li>${esc(n)}</li>`).join('');
     $('xp-notes').hidden = !notes.length;
+}
+
+// ── geography panel ─────────────────────────────────────────────────────────
+const UNIT_CSS = GEO.UNITS.map(u => `rgb(${u.colour.map(c => Math.round(c * 255)).join(',')})`);
+const latLonTxt = (lat, lon) => `${sig(Math.abs(lat * 180 / Math.PI), 2)}°${lat >= 0 ? 'N' : 'S'} ${sig(Math.abs(lon * 180 / Math.PI), 3)}°${lon >= 0 ? 'E' : 'W'}`;
+function renderGeography(r, geo) {
+    const box = $('xp-geo');
+    const ctl = $('xp-geo-ctls');
+    if (!geo) {
+        ctl.hidden = true;
+        box.innerHTML = '<p class="xp-note">No solid surface, so no geography.</p>';
+        return;
+    }
+    ctl.hidden = false;
+    const g = geo.geo, st = g.stats;
+    const o = S.geoOpts;
+    const water = r.atmosphere.water !== 'none';
+    const regKind = geo.regime === 'magma' ? 'modelled' : o.regime === 'auto' ? 'assumed' : 'whatif';
+    const km = v => `${sig(v, 2)} km`;
+    const big = v => (v >= 1e6 ? `${sig(v / 1e6, 2)} million` : sig(v, 2));
+    const rows = [
+        row('Tectonics', GEO.REGIMES[geo.regime], regKind, o.regime === 'auto' || geo.regime === 'magma' ? geo.regimeDefault.why : ''),
+        geo.regime === 'mobile' ? row('Plates', `${st.plates}`, 'assumed', `ridges ${big(st.boundaryKm.divergent)} km · trenches &amp; collisions ${big(st.boundaryKm.convergent)} km · transforms ${big(st.boundaryKm.transform)} km`) : '',
+        geo.regime === 'mobile' ? row('Continental crust', `${sig(st.continentalFraction * 100, 2)} % of the surface`, o.continentalFraction != null ? 'whatif' : 'assumed') : '',
+        row('Water', water ? `${sig(geo.gelM / 1000, 3)} km deep if spread evenly` : 'None', o.gelM != null && water ? 'whatif' : 'assumed', water ? `Earth’s oceans: ${sig(GEO.EARTH_GEL_M / 1000, 3)} km` : ''),
+        g.seaKm != null ? row('Ocean', `${sig(st.oceanFraction * 100, 3)} % of the surface`, 'modelled', st.meanOceanDepthKm != null ? `mean depth ${km(st.meanOceanDepthKm)} · deepest ${km(-st.deepest.km)} (${esc(GEO.UNITS.find(u => u.key === st.deepest.unit).name.toLowerCase())})` : '') : '',
+        row(g.seaKm != null ? 'Highest point' : 'Highest point (above the median)', `${km(st.highest.km)}`, 'modelled', `${esc(GEO.UNITS.find(u => u.key === st.highest.unit).name.toLowerCase())}, ${latLonTxt(st.highest.lat, st.highest.lon)}`),
+        row('Tallest a mountain can stand', km(g.capKm), 'modelled', `rock strength ÷ gravity: 10 km × (g⊕ / g)`),
+        g.seaKm != null ? row('Land masses', `${st.continents}`, 'modelled', st.meanLandKm != null ? `mean height ${km(st.meanLandKm)}` : '') : '',
+        st.erodedKm3 > 0 ? row('Rivers', `${g.rivers.length} river reaches · ${st.lakes} lake cells`, 'modelled', `${big(st.erodedKm3)} km³ of rock carried to the sea`) : '',
+        geo.lapse.kPerKm > 0 ? row('Colder with height', `${sig(geo.lapse.kPerKm, 2)} K per km`, 'assumed', `${esc(geo.lapse.basis)}; air couples to the ground ×${sig(geo.lapse.coupling, 2)}`) : '',
+    ];
+    // hypsometry: area against height, one axis
+    const h = st.hypsometry;
+    const W = 460, H = 150, L = 40, R = 10, T = 10, B = 30;
+    const x0 = h.startKm, x1 = h.startKm + h.area.length * h.binKm;
+    const ymax = Math.max(...h.area) * 1.08;
+    const X = v => L + (v - x0) / (x1 - x0) * (W - L - R), Y = a => T + (1 - a / ymax) * (H - T - B);
+    const bars = h.area.map((a, i) => {
+        const lo = x0 + i * h.binKm, mid = lo + h.binKm / 2;
+        const fill = g.seaKm != null ? (mid < 0 ? '#3987e5' : '#c9a173') : '#a59a8e';
+        return `<rect x="${X(lo).toFixed(1)}" y="${Y(a).toFixed(1)}" width="${Math.max(X(lo + h.binKm) - X(lo) - 0.5, 0.5).toFixed(1)}" height="${(Y(0) - Y(a)).toFixed(1)}" fill="${fill}"/>`;
+    }).join('');
+    const ticks = []; const stp = x1 - x0 > 24 ? 5 : 2;
+    for (let v = Math.ceil(x0 / stp) * stp; v <= x1; v += stp) ticks.push(v);
+    const units = st.unitArea.map((a, i) => ({ a, i })).filter(u => u.a > 0.004).sort((p, q) => q.a - p.a);
+    box.innerHTML = `
+      <table class="xp-table">${rows.join('')}</table>
+      <svg viewBox="0 0 ${W} ${H}" class="xp-profile" role="img" aria-label="Share of the surface at each height">
+        ${ticks.map(v => `<text x="${X(v)}" y="${H - 14}" text-anchor="middle" class="xp-ax">${v}</text>`).join('')}
+        <text x="${(L + W - R) / 2}" y="${H - 2}" text-anchor="middle" class="xp-ax">height ${g.seaKm != null ? 'above sea level' : 'above the median'} (km) · share of the surface</text>
+        ${bars}
+        ${g.seaKm != null ? `<line x1="${X(0)}" x2="${X(0)}" y1="${T}" y2="${H - B}" class="xp-ice-line"/>` : ''}
+      </svg>
+      <div class="xp-keys xp-units">${units.map(u => `<span><i style="background:${UNIT_CSS[u.i]}"></i>${esc(GEO.UNITS[u.i].name)} ${sig(u.a * 100, 2)} %</span>`).join('')}</div>
+      <p class="xp-note">${geo.stale ? '<b>Updating the rivers…</b> ' : ''}${geo.regime === 'mobile' ? 'Two humps in the heights — continents and ocean floor — are what plates make: two kinds of crust floating at two levels. ' : geo.regime === 'stagnant' ? 'One rigid shell: no plates, no continents; the heights are crust thickness, plume volcanoes and old impact basins. ' : ''}The SEED (where the plates and plumes are) is invented — “New seed” rolls another. Everything else follows from rules: plate motions, floating crust, cooling sea floor, volcano growth, the strength of rock, the water you set, and rain carving rivers.</p>`;
+    $('xp-regime').value = geo.regime === 'magma' ? 'auto' : o.regime;
+    $('xp-regime').disabled = geo.regime === 'magma';
+    const gel = $('xp-gel');
+    if (document.activeElement !== gel) gel.value = Math.log10(1 + geo.gelM);
+    gel.disabled = !water;
+    $('xp-gel-v').textContent = water ? `${sig(geo.gelM / 1000, 3)} km` : '—';
+    const cont = $('xp-cont');
+    if (document.activeElement !== cont) cont.value = st.continentalFraction;
+    cont.disabled = geo.regime !== 'mobile';
+    $('xp-cont-v').textContent = geo.regime === 'mobile' ? `${sig(st.continentalFraction * 100, 2)} %` : '—';
 }
 
 // ── the climate profile (EBM) ──────────────────────────────────────────────
@@ -314,11 +437,19 @@ function wireControls() {
     on('xp-model', 'change', e => { S.opts.climateModel = e.target.value; recompute(); });
     on('xp-obl', 'input', e => { S.opts.obliquityDeg = +e.target.value; recompute(); });
     for (const b of document.querySelectorAll('[data-start]')) b.addEventListener('click', () => { S.opts.climateStart = b.dataset.start; recompute(); });
+    on('xp-regime', 'change', e => { S.geoOpts.regime = e.target.value; recompute(); });
+    on('xp-gel', 'change', e => { S.geoOpts.gelM = 10 ** +e.target.value - 1; recompute(); });
+    on('xp-gel', 'input', e => { $('xp-gel-v').textContent = `${sig((10 ** +e.target.value - 1) / 1000, 3)} km`; });
+    on('xp-cont', 'change', e => { S.geoOpts.continentalFraction = +e.target.value; recompute(); });
+    on('xp-cont', 'input', e => { $('xp-cont-v').textContent = `${sig(+e.target.value * 100, 2)} %`; });
+    on('xp-reroll', 'click', () => { S.geoOpts.reroll++; recompute(); });
+    document.addEventListener('input', () => { S.lastInput = performance.now(); }, true);
 }
 
 function resetWhatIf(redraw) {
     S.opts = { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm' };
     S.scale = { a: 1, m: 1, r: 1 };
+    S.geoOpts = { regime: 'auto', gelM: null, continentalFraction: null, reroll: 0 };
     if (redraw) recompute();
 }
 

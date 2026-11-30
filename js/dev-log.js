@@ -143,6 +143,20 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-geology', date: '2026-11-30', pr: null,
+      title: 'Exoplanet Simulator: continents, oceans and rivers that follow from rules', kind: 'simulation',
+      section: 'deep-space', icon: 'planet',
+      summary: 'No exoplanet\'s surface has ever been seen, so the simulator now grows one: plates, mountain ranges, volcanoes, ocean basins and rivers that come out of simple versions of the processes that shape real planets, '
+             + 'started from a random seed you can re-roll. A new Geography panel shows the numbers behind the picture.',
+      highlights: [
+          'Plates move, and where they meet the page decides what happens from their actual motion: mountain ranges where continents collide, volcanic arcs and deep trenches where one plate sinks under another, ridges where they part.',
+          'Heights come from floating crust: thick, light continental crust stands kilometres above thin ocean floor, and the ocean floor deepens as it ages away from its ridge. That is why a plate planet\'s heights fall into two groups, as Earth\'s do; a planet with one rigid shell, like Mars or Venus, does not.',
+          'Volcanoes grow until rock can bear no more, and that limit falls with gravity: about 10 km on Earth and 26 km on Mars, which is why Mars can carry Olympus Mons. On a moving plate a volcano hotspot leaves a chain of older and older volcanoes, like Hawaii.',
+          'You set how much water the planet has. The oceans fill until they hold exactly that much, so the coastlines move as you change it. With Earth\'s amount of water an Earth-like planet comes out about 70 % ocean.',
+          'Where the climate lets rain fall as liquid, rivers run downhill, cut valleys and carry every bit of eroded rock out to sea. Mountains are colder than lowlands, so high ground can carry snow.',
+          'The seed and the fine texture are invented, and the page says so. Whether a given planet has moving plates at all is an open question, so the default is labelled an assumption you can change.',
+      ],
+      links: [{ href: 'exoplanet.html?planet=Earth', label: 'Exoplanet Simulator: a re-grown Earth' }, { href: 'exoplanet.html?planet=Mars', label: 'Exoplanet Simulator: Mars, one rigid shell' }] },
     { id: 'exoplanet-simulator', date: '2026-11-30', pr: null,
       title: 'Exoplanet Simulator: what might a real exoplanet be like?', kind: 'simulation',
       section: 'deep-space', icon: 'planet',

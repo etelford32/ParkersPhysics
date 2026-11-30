@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: continents, oceans and rivers that follow from rules</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-geology</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-geology</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;No exoplanet&amp;#39;s surface has ever been seen, so the simulator now grows one: plates, mountain ranges, volcanoes, ocean basins and rivers that come out of simple versions of the processes that shape real planets, started from a random seed you can re-roll. A new Geography panel shows the numbers behind the picture.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Plates move, and where they meet the page decides what happens from their actual motion: mountain ranges where continents collide, volcanic arcs and deep trenches where one plate sinks under another, ridges where they part.&lt;/li&gt;&lt;li&gt;Heights come from floating crust: thick, light continental crust stands kilometres above thin ocean floor, and the ocean floor deepens as it ages away from its ridge. That is why a plate planet&amp;#39;s heights fall into two groups, as Earth&amp;#39;s do; a planet with one rigid shell, like Mars or Venus, does not.&lt;/li&gt;&lt;li&gt;Volcanoes grow until rock can bear no more, and that limit falls with gravity: about 10 km on Earth and 26 km on Mars, which is why Mars can carry Olympus Mons. On a moving plate a volcano hotspot leaves a chain of older and older volcanoes, like Hawaii.&lt;/li&gt;&lt;li&gt;You set how much water the planet has. The oceans fill until they hold exactly that much, so the coastlines move as you change it. With Earth&amp;#39;s amount of water an Earth-like planet comes out about 70 % ocean.&lt;/li&gt;&lt;li&gt;Where the climate lets rain fall as liquid, rivers run downhill, cut valleys and carry every bit of eroded rock out to sea. Mountains are colder than lowlands, so high ground can carry snow.&lt;/li&gt;&lt;li&gt;The seed and the fine texture are invented, and the page says so. Whether a given planet has moving plates at all is an open question, so the default is labelled an assumption you can change.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html?planet=Earth&quot;&gt;Open Exoplanet Simulator: a re-grown Earth&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/exoplanet.html?planet=Mars&quot;&gt;Open Exoplanet Simulator: Mars, one rigid shell&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: what might a real exoplanet be like?</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-simulator</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-simulator</guid>
@@ -506,16 +516,6 @@
       <category>Data set / feed</category>
       <category>Earth</category>
       <description>&lt;p&gt;Climate normals for every grid cell, so &amp;quot;unusually hot&amp;quot; can be measured against the calendar rather than against last month.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>SkyView: your sky, right now</title>
-      <link>https://parkersphysics.com/recent-development.html#skyview</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#skyview</guid>
-      <pubDate>Mon, 05 Oct 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Solar System</category>
-      <description>&lt;p&gt;A real-time sky chart for your location that ranks the ten things you can actually see tonight, with a 30-night forecast of the best nights.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/skyview.html&quot;&gt;Open SkyView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

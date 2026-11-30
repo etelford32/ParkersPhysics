@@ -415,13 +415,30 @@ export function glowNormalisation(teffK, rStarOverA) {
 // Surface classes (the renderer colours by these; it never thresholds T itself).
 export const SURFACE = { frozen: 0, temperate: 1, dry: 2, hot: 3, molten: 4, none: 5 };
 
+export const HOT_ROCK_K = 600;
 export function surfaceClass(T, boilK) {
     if (T >= ROCK_MELT_K) return SURFACE.molten;
-    if (boilK == null) return T < WATER.freezeK ? SURFACE.frozen : (T > 600 ? SURFACE.hot : SURFACE.dry);
+    if (boilK == null) return T < WATER.freezeK ? SURFACE.frozen : (T > HOT_ROCK_K ? SURFACE.hot : SURFACE.dry);
     if (T < WATER.freezeK) return SURFACE.frozen;
     if (T <= boilK) return SURFACE.temperate;
-    return T > 600 ? SURFACE.hot : SURFACE.dry;
+    return T > HOT_ROCK_K ? SURFACE.hot : SURFACE.dry;
 }
+/**
+ * surfaceClass in GLSL, generated from the same constants, so the renderer
+ * can classify the INTERPOLATED temperature per pixel (a class looked up
+ * nearest-neighbour drew every climate edge as a staircase of grid cells, and
+ * interpolated it invents a regime between two). boilK < 0 means "none".
+ * Scalar-only on purpose: the node gate transliterates it back to JS.
+ */
+export const SURFACE_CLASS_GLSL = `
+float surfaceClassGL(float T, float boilK) {
+  if (T >= ${ROCK_MELT_K.toFixed(2)}) return ${SURFACE.molten.toFixed(1)};
+  if (boilK < 0.0) { if (T < ${WATER.freezeK.toFixed(2)}) return ${SURFACE.frozen.toFixed(1)}; if (T > ${HOT_ROCK_K.toFixed(2)}) return ${SURFACE.hot.toFixed(1)}; return ${SURFACE.dry.toFixed(1)}; }
+  if (T < ${WATER.freezeK.toFixed(2)}) return ${SURFACE.frozen.toFixed(1)};
+  if (T <= boilK) return ${SURFACE.temperate.toFixed(1)};
+  if (T > ${HOT_ROCK_K.toFixed(2)}) return ${SURFACE.hot.toFixed(1)};
+  return ${SURFACE.dry.toFixed(1)};
+}`;
 
 /**
  * Area fractions of the surface in each class, by quadrature over latitude ×

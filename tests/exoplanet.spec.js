@@ -9,7 +9,9 @@
  * calibration) and comes out at 288 K; a what-if slider turns its badge
  * pink and moves the number; the close-up view runs; a deep link selects a
  * planet; search finds one by alias; and the NEGATIVE CONTROL — the catalogue
- * missing ⇒ the chip says so and no planet is drawn.
+ * missing ⇒ the chip says so and no planet is drawn. The geography panel:
+ * plates on Earth, a stagnant lid on Mars, a magma ocean on a lava world, a
+ * new seed rolls a new planet, and no water ⇒ no ocean (its negative control).
  */
 import { test, expect } from '@playwright/test';
 
@@ -118,6 +120,45 @@ test('the transit panel draws a dip whose depth is the kernel’s, and says whet
     await expect(page.locator('#xp-transit')).toContainText('seen from Earth it crosses its star');
     await boot(page, '/exoplanet.html?planet=Proxima%20Centauri%20b');
     await expect(page.locator('#xp-transit')).toContainText('no orbital tilt');
+    expect(errors).toEqual([]);
+});
+
+test('geography: plates on Earth, a stagnant lid on Mars, a magma ocean on 55 Cancri e; water and seed are controls', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    const geoRow = label => page.locator('#xp-geo .xp-table tr', { has: page.locator(`th:text-is("${label}")`) }).first();
+    await expect(geoRow('Tectonics')).toContainText('Plate tectonics');
+    await expect(geoRow('Ocean')).toContainText('% of the surface');
+    await expect(geoRow('Rivers')).toBeVisible();
+    expect(await page.locator('#xp-geo svg rect').count()).toBeGreaterThan(8);
+    const s0 = await page.evaluate(() => window.__exo.geo.geo.stats);
+    expect(s0.oceanFraction).toBeGreaterThan(0.4);
+    expect(s0.erodedKm3).toBeGreaterThan(0);
+    // a new seed is a different planet
+    await page.locator('#xp-reroll').click();
+    const s1 = await page.evaluate(() => window.__exo.geo.geo.stats);
+    expect(s1.highest.lat).not.toBe(s0.highest.lat);
+    // negative control: no water ⇒ no ocean, no rivers, and the globe draws no sea
+    await page.locator('#xp-gel').evaluate(el => { el.value = '0'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await expect(geoRow('Ocean')).toHaveCount(0);
+    await expect(geoRow('Rivers')).toHaveCount(0);
+    expect(await page.evaluate(() => window.__exo.stage.planetMat.uniforms.uSeaOn.value)).toBe(0);
+    expect(await page.evaluate(() => window.__exo.stage.planetMat.uniforms.uHasGeo.value)).toBe(1);
+    // the regime is a control
+    await page.selectOption('#xp-regime', 'stagnant');
+    await expect(geoRow('Tectonics')).toContainText('Stagnant lid');
+    await expect(geoRow('Plates')).toHaveCount(0);
+
+    await boot(page, '/exoplanet.html?planet=Mars');
+    await expect(geoRow('Tectonics')).toContainText('Stagnant lid');
+    await expect(geoRow('Tallest a mountain can stand')).toContainText(/2[56]\.?\d* km/);
+    // an airless lava world keeps a solid night side (a stagnant lid, molten by
+    // day); wrap it in Venus's air and the whole surface melts: a magma ocean
+    await boot(page, '/exoplanet.html?planet=55%20Cancri%20e');
+    await expect(geoRow('Tectonics')).toContainText('Stagnant lid');
+    await page.selectOption('#xp-atm', 'venus');
+    await expect(geoRow('Tectonics')).toContainText('Magma ocean');
+    await expect(page.locator('#xp-regime')).toBeDisabled();
     expect(errors).toEqual([]);
 });
 

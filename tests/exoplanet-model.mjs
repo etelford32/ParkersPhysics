@@ -201,10 +201,18 @@ ok('the temperature texture encodes to within 2.1 % and carries the kernel’s c
     for (const c of classes) assert.ok(Object.values(M.SURFACE).includes(c), `class ${c}`);
 });
 
+ok('the GLSL surface classifier IS surfaceClass (transliterated back and run)', () => {
+    const js = M.SURFACE_CLASS_GLSL.replace(/float surfaceClassGL\(float T, float boilK\)/, 'function f(T, boilK)').replace(/float /g, 'let ');
+    const f = new Function(`${js}; return f;`)();
+    for (const boil of [null, 300, 373.15, 520]) for (let T = 20; T < 2000; T += 3.7) assert.equal(f(T, boil == null ? -1 : boil), M.surfaceClass(T, boil), `T ${T} boil ${boil}`);
+    // control: a classifier that forgot the boiling point is caught
+    const bad = new Function(`${js.replace('if (T <= boilK)', 'if (T <= 373.15)')}; return f;`)();
+    assert.notEqual(bad(400, 520), M.surfaceClass(400, 520));
+});
 console.log('renderer contract');
 ok('stage.js draws kernel numbers and computes no physics', () => {
     const src = fs.readFileSync(new URL('../js/exoplanet/stage.js', import.meta.url), 'utf8');
-    for (const banned of ['5.670', 'SIGMA', 'greyGreenhouse', 'equilibriumTemperature', 'Math.cbrt', 'eccentricAnomaly', 'radiusFromMass']) {
+    for (const banned of ['5.670', 'SIGMA', 'greyGreenhouse', 'equilibriumTemperature', 'Math.cbrt', 'eccentricAnomaly', 'radiusFromMass', 'solveSeaLevel', 'airyHeightKm', 'buildTectonics', '273.15']) {
         assert.ok(!src.includes(banned), `stage.js must not contain ${banned}`);
     }
     assert.ok(!/pow\(\s*rim/.test(src), 'no pow(rim, n) limb terms');
@@ -213,7 +221,7 @@ ok('stage.js draws kernel numbers and computes no physics', () => {
 });
 ok('page.js computes no physics either', () => {
     const src = fs.readFileSync(new URL('../js/exoplanet/page.js', import.meta.url), 'utf8');
-    for (const banned of ['5.670', '** 0.25', 'Math.cbrt']) assert.ok(!src.includes(banned), `page.js must not contain ${banned}`);
+    for (const banned of ['5.670', '** 0.25', 'Math.cbrt', 'WATER_LOAD_FACTOR', 'solveSeaLevel(']) assert.ok(!src.includes(banned), `page.js must not contain ${banned}`);
 });
 ok('every unverified fit is flagged, and the flags are visible to the page', () => {
     for (const [k, s] of Object.entries(M.SOURCES)) {
