@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-simulator', date: '2026-11-30', pr: null,
+      title: 'Exoplanet Simulator: what might a real exoplanet be like?', kind: 'simulation',
+      section: 'deep-space', icon: 'planet',
+      summary: 'Pick any of 4,563 confirmed exoplanets and see it in 3D beside its star: how much starlight it gets, whether it sits in the habitable zone, whether tides have locked one face to its star, '
+             + 'whether its gravity can hold air, and a map of where its surface would be frozen, temperate, dry or molten.',
+      highlights: [
+          'The star, the orbit and the planet\'s mass or radius come from the Open Exoplanet Catalogue. Nobody has measured the atmosphere of a small exoplanet, so the page assumes one, says so, and lets you change it.',
+          'The greenhouse is calibrated on Venus, Earth and Mars: each of those atmospheres reproduces its own planet\'s temperature exactly. Putting Earth\'s on TRAPPIST-1 e is a what-if, not a prediction.',
+          'Every number carries a badge: measured, minimum, derived, modelled, assumed, or what-if.',
+          'A hot world glows on the same exposure as the starlight it reflects, so a lava planet\'s day side glows only as brightly as Planck\'s law allows.',
+          'Close-up, the planet\'s star hangs in its sky at its true angular size. TRAPPIST-1 looks about four times as wide from planet e as the Sun does from Earth.',
+      ],
+      links: [{ href: 'exoplanet.html' }, { href: 'exoplanet.html?planet=55%20Cancri%20e', label: 'Exoplanet Simulator: 55 Cancri e, a lava world' }] },
     { id: 'sea-floor-sediment', date: '2026-11-25', pr: null,
       title: 'Sea Floor: the weight of the sediment taken off the plate', kind: 'simulation',
       section: 'earth-orbit', icon: 'fluid',

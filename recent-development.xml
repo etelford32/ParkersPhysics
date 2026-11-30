@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Wed, 25 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Mon, 30 Nov 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Exoplanet Simulator: what might a real exoplanet be like?</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-simulator</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-simulator</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;Pick any of 4,563 confirmed exoplanets and see it in 3D beside its star: how much starlight it gets, whether it sits in the habitable zone, whether tides have locked one face to its star, whether its gravity can hold air, and a map of where its surface would be frozen, temperate, dry or molten.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The star, the orbit and the planet&amp;#39;s mass or radius come from the Open Exoplanet Catalogue. Nobody has measured the atmosphere of a small exoplanet, so the page assumes one, says so, and lets you change it.&lt;/li&gt;&lt;li&gt;The greenhouse is calibrated on Venus, Earth and Mars: each of those atmospheres reproduces its own planet&amp;#39;s temperature exactly. Putting Earth&amp;#39;s on TRAPPIST-1 e is a what-if, not a prediction.&lt;/li&gt;&lt;li&gt;Every number carries a badge: measured, minimum, derived, modelled, assumed, or what-if.&lt;/li&gt;&lt;li&gt;A hot world glows on the same exposure as the starlight it reflects, so a lava planet&amp;#39;s day side glows only as brightly as Planck&amp;#39;s law allows.&lt;/li&gt;&lt;li&gt;Close-up, the planet&amp;#39;s star hangs in its sky at its true angular size. TRAPPIST-1 looks about four times as wide from planet e as the Sun does from Earth.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/exoplanet.html?planet=55%20Cancri%20e&quot;&gt;Open Exoplanet Simulator: 55 Cancri e, a lava world&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Sea Floor: the weight of the sediment taken off the plate</title>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Local Space</category>
       <description>&lt;p&gt;A real-time sky chart for your location that ranks the ten things you can actually see tonight, with a 30-night forecast of the best nights.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/skyview.html&quot;&gt;Open SkyView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Satellite Designer: build a spacecraft that closes</title>
-      <link>https://parkersphysics.com/recent-development.html#satellite-designer</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#satellite-designer</guid>
-      <pubDate>Mon, 05 Oct 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth &amp; Orbit</category>
-      <description>&lt;p&gt;Pick a bus and subsystems from a component library, see them placed in 3D, and get an engineering review of mass, power, thermal and drag budgets.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/satellite-designer.html&quot;&gt;Open Satellite Designer&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>
