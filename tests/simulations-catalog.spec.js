@@ -22,7 +22,7 @@ import { test, expect } from '@playwright/test';
 
 // One section per top-level nav section (js/site-sections.js), so the catalog
 // page and the bar group things the same way.
-const EXPECTED_SECTIONS = 5;
+const EXPECTED_SECTIONS = 7;
 
 test.describe('simulations catalog', () => {
     test('renders a 3-column grid of every simulation', async ({ page }) => {
@@ -108,13 +108,17 @@ test.describe('simulations catalog', () => {
         // magnetosphere and its `load` event trails the nav by tens of
         // seconds. Any page mounts the same nav.
         await page.goto('/pricing.html', { waitUntil: 'domcontentloaded' });
-        await page.waitForSelector('nav a.nav-item[href="/simulations.html"]');
-        const link = page.locator('nav a.nav-item[href="/simulations.html"]');
+        // Since the 2026-11-30 restructure the catalog is the first item of
+        // the Tools menu (it was a flat "Simulations" link on the bar).
+        const tools = page.locator('.nav-drop[data-drop="tools"]');
+        await tools.locator('.nav-drop-toggle').click();
+        const link = tools.locator('a.nav-drop-link[href="/simulations.html"]');
         await expect(link).toHaveCount(1);
-        await expect(link).toHaveText('Simulations');
+        await expect(link.locator('.ndl-title')).toHaveText('All Simulations');
 
         await link.click();
         await page.waitForURL('**/simulations.html');
-        await expect(page.locator('nav a.nav-item[href="/simulations.html"]')).toHaveClass(/active/);
+        await expect(page.locator('.nav-drop[data-drop="tools"] .nav-drop-btn')).toHaveClass(/active/);
+        await expect(page.locator('.nav-drop[data-drop="tools"] a.nav-drop-link[href="/simulations.html"]')).toHaveClass(/active/);
     });
 });
