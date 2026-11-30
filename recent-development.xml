@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Sea Floor: zoom straight down to the sea floor from space</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-globe-zoom</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-globe-zoom</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth &amp; Orbit</category>
+      <description>&lt;p&gt;The sea-floor globe now zooms toward whatever is under your cursor, smoothly, from the whole planet down to 25 km above the waves, and finer depth data fades in as you come down instead of the view stopping at 1,400 km.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Scroll over a trench, a seamount or a ridge and the camera closes in on that spot; each notch eases in over a few frames.&lt;/li&gt;&lt;li&gt;Below 1,500 km a finer grid of the same data a dive uses fades in over the 25 km overview, down to a few hundred metres up close; hovering says which grid you are reading.&lt;/li&gt;&lt;li&gt;The 30× relief eases toward true scale as you come down, so the sea floor never towers over the camera, and the page prints the exaggeration in use at every height.&lt;/li&gt;&lt;li&gt;Dragging turns the globe exactly as before.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor: the globe&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Sea Floor: how long would it take to map the rest?</title>
       <link>https://parkersphysics.com/recent-development.html#sea-floor-survey-plan</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-survey-plan</guid>
@@ -506,16 +516,6 @@
       <category>Platform</category>
       <category>Platform</category>
       <description>&lt;p&gt;Updated privacy and terms pages covering location, analytics and retention, plus a Data Processing Agreement for organisations.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/privacy.html&quot;&gt;Open Privacy Policy&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/eula.html&quot;&gt;Open Terms of Service&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/dpa.html&quot;&gt;Open Data Processing Agreement&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Orrery: let go of a locked body</title>
-      <link>https://parkersphysics.com/recent-development.html#orrery-deselect</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#orrery-deselect</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Local Space</category>
-      <description>&lt;p&gt;A clear way to deselect a planet, moon or asteroid and return to the free camera, with panels that no longer misjudge their own size.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

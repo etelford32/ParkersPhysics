@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'sea-floor-globe-zoom', date: '2026-11-30', pr: null,
+      title: 'Sea Floor: zoom straight down to the sea floor from space', kind: 'simulation',
+      section: 'earth-orbit', icon: 'fluid',
+      summary: 'The sea-floor globe now zooms toward whatever is under your cursor, smoothly, from the whole planet down to 25 km above the waves, '
+             + 'and finer depth data fades in as you come down instead of the view stopping at 1,400 km.',
+      highlights: [
+          'Scroll over a trench, a seamount or a ridge and the camera closes in on that spot; each notch eases in over a few frames.',
+          'Below 1,500 km a finer grid of the same data a dive uses fades in over the 25 km overview, down to a few hundred metres up close; hovering says which grid you are reading.',
+          'The 30× relief eases toward true scale as you come down, so the sea floor never towers over the camera, and the page prints the exaggeration in use at every height.',
+          'Dragging turns the globe exactly as before.',
+      ],
+      links: [{ href: 'sea-floor.html', label: 'Sea Floor: the globe' }] },
     { id: 'sea-floor-survey-plan', date: '2026-11-30', pr: null,
       title: 'Sea Floor: how long would it take to map the rest?', kind: 'simulation',
       section: 'earth-orbit', icon: 'fluid',

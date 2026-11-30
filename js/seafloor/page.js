@@ -7,11 +7,12 @@
  * redraws every panel. Tables update rows IN PLACE where the row set is unchanged.
  */
 import { SEAFLOOR_SITES } from './sites.js';
-import { loadIndex, loadCasts, loadGrid, loadWorld, loadDiveGrid, loadCoverage, loadPlates, loadSlabs, loadWideGrid, loadAgeIndex, loadAgeGrid, loadSedimentIndex, loadSedimentGrid } from './load.js';
+import { loadIndex, loadCasts, loadGrid, loadWorld, loadDiveGrid, loadCoverage, loadPlates, loadSlabs, loadWideGrid, loadAgeIndex, loadAgeGrid, loadSedimentIndex, loadSedimentGrid, loadPatchGrid } from './load.js';
+import { PATCH_ALT_KM as GLOBE_PATCH_ALT_KM } from './globe-view.js';
 import { publishedFor, compareWithPublished, compareTwoThickness } from './trench-literature.js';
 import { sectionTwoThickness, summarizeTwoThickness, twoThicknessSections, brokenDepth } from './broken-plate.js';
 import { trenchModel, plateSetting, motionLabel, boundarySegments, flexureHeight, flexureReference, quotedThickness, FAMILY_STYLE } from './trench-model.js';
-import { siteSummaries, siteDetail, KIND_STYLE, DEPTH_RAMP, depthColor, fmt, sitePoint, customSite, castsNear, cameraReport, ambientColor, worldTexture } from './page-model.js';
+import { siteSummaries, siteDetail, KIND_STYLE, DEPTH_RAMP, depthColor, fmt, sitePoint, customSite, castsNear, cameraReport, ambientColor, worldTexture, gridTexture } from './page-model.js';
 import { BEAMS } from './sounder.js';
 import { MODEL_GAP_WARN_M } from './profile.js';
 import { GRID_VERTICAL_UNCERTAINTY_M, sampleDepth, worldElevationAt } from './bathy.js';
@@ -94,7 +95,8 @@ async function boot() {
     loadWorld(S.index).then(async (w) => {
         S.world = w; drawMap();
         const m = await import('./globe.js');
-        S.globe = m.createGlobe($('sf-globe-host'), { onPickPoint: pickPoint, onPickSite: (id, o) => select(id, { show: o.double }), onHover: globeHover, onDive: diveAt });
+        S.globe = m.createGlobe($('sf-globe-host'), { onPickPoint: pickPoint, onPickSite: (id, o) => select(id, { show: o.double }), onHover: globeHover, onDive: diveAt,
+            onView: (v) => { S.globeView = v; if (S.mode === 'globe') stageNote(); }, loadPatch: (plan) => loadPatchGrid(plan), patchTexture: gridTexture });
         if (!S.globe) { globeDown(); return; }
         window.__seaFloorGlobe = S.globe;
         S.globe.setWorld(w, worldTexture(w)); S.globe.setSites(S.rows); S.globe.setSelected(S.id); pushBoundaries(); applyGlobeLayer();
@@ -260,7 +262,8 @@ function globeHover(h, e) {
     if (!h) { tipEl.hidden = true; return; }
     if (h.site) { tip(tipEl, mapTip(S.rows.find((r) => r.id === h.site)) + '<br><small>click to select · double-click to go there</small>', e); return; }
     const el = h.elevation;
-    tip(tipEl, `${fmt.latlon(h.point.lat, h.point.lon)}<br>${el < 0 ? `<b>${fmt.m(-el)}</b> deep <small>25 km overview grid</small>` : `land, ${fmt.m(el)} above sea level`}`, e);
+    const grid = esc(h.grid || '25 km overview grid');
+    tip(tipEl, `${fmt.latlon(h.point.lat, h.point.lon)}<br>${el < 0 ? `<b>${fmt.m(-el)}</b> deep <small>${grid}</small>` : `land, ${fmt.m(el)} above sea level <small>${grid}</small>`}`, e);
 }
 let diveSeq = 0;
 async function diveAt(p) {
@@ -342,9 +345,14 @@ function pushStage(newSite) {
 }
 function stageNote() {
     if (S.mode === 'globe') {
-        const x = +$('sf-globe-exag').value;
-        $('sf-stage-note').innerHTML = `Relief exaggerated <b>${x}×</b>${x === 1 ? ' (true scale: the deepest trench is 0.17 % of Earth\'s radius)' : ''}; darker blue is deeper. Drag to turn, scroll to zoom. `
-            + `Click the ocean to read its depth, then <b>Dive here</b> (or double-click) to go under the surface at that spot. Marked sites have real temperature casts. Untick Water to drain the ocean. The globe's grid is about 25 km; a dive loads 1.8 km detail.`;
+        const x = +$('sf-globe-exag').value, v = S.globeView, drawn = v ? v.drawnExaggeration : x, low = drawn < x - 0.05;
+        const rel = low ? `Relief exaggerated <b>${drawn < 10 ? drawn.toFixed(1) : Math.round(drawn)}×</b> at this height (${x}× set; it eases toward true scale as you come down, so the ground stays below you)`
+            : `Relief exaggerated <b>${x}×</b>${x === 1 ? ' (true scale: the deepest trench is 0.17 % of Earth\'s radius)' : ''}`;
+        const p = v && v.patch;
+        const grid = p ? `Up close the globe reads a finer grid: <b>${p.gridKm < 1 ? (p.gridKm * 1000).toFixed(0) + ' m' : p.gridKm.toFixed(1) + ' km'}</b> here, from ${esc(p.label)}${p.fallback ? ' (the 15″ archive could not be read)' : ''}.`
+            : `The globe's grid is about 25 km; zoom in below ${GLOBE_PATCH_ALT_KM.toLocaleString('en-US')} km and finer data fades in.`;
+        $('sf-stage-note').innerHTML = `${rel}; darker blue is deeper. Drag to turn, scroll to zoom toward the cursor${v ? ` (now ${v.altKm < 100 ? v.altKm.toFixed(0) : Math.round(v.altKm).toLocaleString('en-US')} km up)` : ''}. `
+            + `Click the ocean to read its depth, then <b>Dive here</b> (or double-click) to go under the surface at that spot. Marked sites have real temperature casts. Untick Water to drain the ocean. ${grid} A dive loads 1.8 km detail.`;
         return;
     }
     const x = +$('sf-exag').value;
@@ -828,7 +836,7 @@ function applyGlobeLayer() {
     if (on) {
         if (!S.covTex) S.covTex = coverageTexture(S.cov.grid);
         S.globe.setTexture(S.covTex, S.cov.grid.nx, S.cov.grid.ny);
-    } else S.globe.setTexture(worldTexture(S.world), S.world.nx, S.world.ny);
+    } else S.globe.setTexture(worldTexture(S.world), S.world.nx, S.world.ny, { detail: true });
     // the translucent water shell tints the dark 'predicted' ocean blue, i.e. reads as measured: off while the layer is on
     S.globe.setWater(!on && $('sf-water').checked); $('sf-water').disabled = on;
     const keys = $('sf-cov-keys');

@@ -37,6 +37,7 @@ on:
       - 'tests/seafloor-gravity.mjs'
       - 'tests/seafloor-swath.mjs'
       - 'tests/seafloor-survey.mjs'
+      - 'tests/seafloor-globe-view.mjs'
       - 'scripts/build-seafloor-survey.mjs'
       - 'tests/seafloor_multibeam_test.py'
       - 'scripts/build-seafloor-multibeam.py'
@@ -60,6 +61,7 @@ on:
       - 'tests/seafloor-gravity.mjs'
       - 'tests/seafloor-swath.mjs'
       - 'tests/seafloor-survey.mjs'
+      - 'tests/seafloor-globe-view.mjs'
       - 'scripts/build-seafloor-survey.mjs'
       - 'tests/seafloor_multibeam_test.py'
       - 'scripts/build-seafloor-multibeam.py'
@@ -98,6 +100,8 @@ jobs:
         run: node tests/seafloor-swath.mjs
       - name: the survey simulator (lawnmower identities, the baked inputs reproduce)
         run: node tests/seafloor-survey.mjs
+      - name: the globe camera (zoom to the cursor, eased relief, the close-range patch)
+        run: node tests/seafloor-globe-view.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

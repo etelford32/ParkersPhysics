@@ -110,6 +110,44 @@ export async function loadDiveGrid(lat, lon, { fetchFn = fetch } = {}) {
     return { meta, grid: makeGrid(meta, sampled.z), survey: null, source: 'etopo1', fallback };
 }
 
+/**
+ * The globe's close-range detail patch (js/seafloor/globe-view.js `patchPlan`): the SAME two sources a
+ * dive reads, on the plan's grid — the 15″ archive for small patches, else (or when it cannot be read)
+ * the Terrain Tiles at the plan's zoom. Tiles are cached (a pan re-reads nothing it already has).
+ * Throws on a hole: the globe then keeps its overview grid (never a flat sea floor where nothing was read).
+ */
+const PATCH_CACHE_MAX = 96, patchCache = new Map();
+function cached(key, make) {
+    if (patchCache.has(key)) { const v = patchCache.get(key); patchCache.delete(key); patchCache.set(key, v); return v; }
+    const v = make(); patchCache.set(key, v);
+    v.catch(() => patchCache.delete(key));
+    while (patchCache.size > PATCH_CACHE_MAX) patchCache.delete(patchCache.keys().next().value);
+    return v;
+}
+export async function loadPatchGrid(plan, { fetchFn = fetch } = {}) {
+    let fallback = null;
+    if (plan.source === 'srtm15') {
+        try {
+            const got = new Map();
+            await Promise.all(tilesForWindow(plan).map(async (t) => {
+                got.set(`${t.ty}/${t.tx}`, await cached(`s/${t.ty}/${t.tx}`, async () => {
+                    const r = await fetchFn(tilePath(t.ty, t.tx));
+                    if (!r.ok) throw new Error(`srtm15 tile ${t.ty}/${t.tx}: HTTP ${r.status}`);
+                    return decodeTile(await gunzip(await r.arrayBuffer()));
+                }));
+            }));
+            const sampled = gridFromSrtm(plan, srtmReader((ty, tx) => got.get(`${ty}/${tx}`) || null));
+            if (sampled.holes) throw new Error(`${sampled.holes} grid nodes could not be read`);
+            return { z: sampled.z, source: 'srtm15', label: 'SRTM15+ V2.7, 15″', fallback: null };
+        } catch (e) { fallback = String(e && e.message || e).slice(0, 160); }
+    }
+    const got = new Map();
+    await Promise.all(diveTiles(plan, plan.z).map(async (t) => { got.set(`${t.z}/${t.x}/${t.y}`, await cached(`t/${t.z}/${t.x}/${t.y}`, () => tileRgba(t))); }));
+    const sampled = gridFromTiles(plan, (z, x, y) => got.get(`${z}/${x}/${y}`) || null, plan.z);
+    if (sampled.holes) throw new Error(`${sampled.holes} grid nodes could not be read`);
+    return { z: sampled.z, source: 'etopo1', label: 'Terrain Tiles (ETOPO1 at sea)', fallback };
+}
+
 /** What has been measured: coverage.json + the 0.125° grid (data/seafloor). */
 export async function loadCoverage(fetchFn = fetch, base = DATA_BASE) {
     const doc = await (await get(fetchFn, base + 'coverage.json')).json();

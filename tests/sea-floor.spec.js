@@ -185,6 +185,71 @@ test('globe: read a depth anywhere, dive under the surface there', async ({ page
     expect(errors).toEqual([]);
 });
 
+/** Wheel at an off-centre point; return how far that ground point ends up from the cursor, and the altitudes seen on the way. */
+async function wheelAt(page, fx, fy, notches) {
+    const cv = page.locator('#sf-globe-host canvas'); await cv.scrollIntoViewIfNeeded();
+    const bb = await cv.boundingBox(), X = bb.x + bb.width * fx, Y = bb.y + bb.height * fy;
+    const P = await page.evaluate(([x, y]) => window.__seaFloorGlobe.pointAt(x, y), [X, Y]);
+    await page.mouse.move(X, Y);
+    for (let i = 0; i < Math.abs(notches); i++) { await page.mouse.wheel(0, notches < 0 ? -100 : 100); await page.waitForTimeout(40); }
+    const seen = new Set();
+    await page.waitForFunction(() => { (window.__altSeen ||= []).push(Math.round(window.__seaFloorGlobe.state.altKm)); return !window.__seaFloorGlobe.state.zooming; }, null, { timeout: 60_000, polling: 'raf' });
+    for (const a of await page.evaluate(() => { const v = window.__altSeen; window.__altSeen = []; return v; })) seen.add(a);
+    await page.waitForTimeout(300);
+    const s = await page.evaluate(([a, o]) => window.__seaFloorGlobe.screenOf(a, o), [P.lat, P.lon]);
+    return { err: Math.hypot(s.x - X, s.y - Y), steps: seen.size, altKm: await page.evaluate(() => window.__seaFloorGlobe.state.altKm) };
+}
+
+test('globe camera: the wheel zooms toward the cursor, eased, down to 25 km', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page);
+    await page.waitForFunction(() => window.__seaFloorGlobe?.state.frames > 0, null, { timeout: 60_000 });
+    await page.evaluate(() => { window.__seaFloorGlobe.flyTo(11.3, 142.2, 3.3, 50); });
+    await page.waitForFunction(() => !window.__seaFloorGlobe.state.flying);
+    const z = await wheelAt(page, 0.64, 0.38, -4);
+    expect(z.err).toBeLessThan(4);                                        // the ground under the cursor stays under it
+    expect(z.steps).toBeGreaterThan(3);                                   // eased over frames, not one jump
+    expect(z.altKm).toBeLessThan(12000);
+    // all the way down: the floor holds, the exaggeration has eased to true scale, the note prints it
+    await wheelAt(page, 0.5, 0.5, -40);
+    const st = await page.evaluate(() => window.__seaFloorGlobe.state);
+    expect(st.altKm).toBeGreaterThan(24.9); expect(st.altKm).toBeLessThan(25.5);
+    expect(st.drawnExaggeration).toBe(1);
+    await expect(page.locator('#sf-stage-note')).toContainText('at this height (30× set');
+    expect(errors).toEqual([]);
+});
+
+test('NEGATIVE CONTROL: ?globezoom=centre zooms toward the middle of the disc, so the cursor\'s ground slides away', async ({ page }) => {
+    await boot(page, '/sea-floor.html?globezoom=centre');
+    await page.waitForFunction(() => window.__seaFloorGlobe?.state.frames > 0, null, { timeout: 60_000 });
+    await page.evaluate(() => { window.__seaFloorGlobe.flyTo(11.3, 142.2, 3.3, 50); });
+    await page.waitForFunction(() => !window.__seaFloorGlobe.state.flying);
+    expect((await wheelAt(page, 0.64, 0.38, -4)).err).toBeGreaterThan(30);
+});
+
+test('globe close range: a finer patch fades in from the dive\'s own sources, and goes away under another layer', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page);
+    await page.waitForFunction(() => window.__seaFloorGlobe?.state.frames > 0, null, { timeout: 60_000 });
+    await page.evaluate(() => { window.__seaFloorGlobe.flyTo(2, 165, 1 + 120 / 6371.0088, 50); });
+    await page.waitForFunction(() => window.__seaFloorGlobe.state.patch, null, { timeout: 60_000 });
+    const st = await page.evaluate(() => window.__seaFloorGlobe.state);
+    expect(st.patch.source).toBe('srtm15');                              // ±1° at 120 km: the 15″ archive (mocked here)
+    expect(st.patch.gridKm).toBeLessThan(0.5);
+    expect(st.drawnExaggeration).toBeCloseTo(2, 1);                       // 120 km / 60 km per ×
+    await expect(page.locator('#sf-stage-note')).toContainText('finer grid');
+    // the hover reads the patch, and says which grid
+    const cv = page.locator('#sf-globe-host canvas'), bb = await cv.boundingBox();
+    await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.move(bb.x + bb.width / 2 + 3, bb.y + bb.height / 2 + 2);
+    await expect(page.locator('#sf-map-tip')).toContainText('SRTM15+');
+    // NEGATIVE CONTROL: under the Measured layer the depth-coloured patch would contradict it — none is drawn
+    await page.check('#sf-measured');
+    await page.waitForFunction(() => !window.__seaFloorGlobe.state.patch && !window.__seaFloorGlobe.state.detail);
+    await page.uncheck('#sf-measured');
+    await page.waitForFunction(() => window.__seaFloorGlobe.state.patch, null, { timeout: 60_000 });
+    expect(errors).toEqual([]);
+});
+
 test('diving at a named site shows the measured water on the way down', async ({ page }) => {
     await boot(page, '/sea-floor.html?site=mariana');
     await page.waitForFunction(() => window.__seaFloor.mode === 'local' && window.__seaFloorStage?.state.vertices > 10000, null, { timeout: 60_000 });
