@@ -55,6 +55,25 @@ stated, not as a ruling; credit Tozer et al. 2019 and the README.
   count it, so coverage.json gives 15″, 1′ and 5′; never quote one without its cell size.
 - **Ocean basins** in coverage.json are our own approximate split (rule in the file), not IHO.
 
+## Satellite gravity — the instrument that measures everywhere (2026-11-30)
+
+Source: **Sandwell & Smith global marine gravity V34.1** (September 2026) and its error grid,
+`topex.ucsd.edu/pub/global_grav_1min/` (`grav_34.1.nc`, `grav_error_34.1.nc`; 1′ pixel-registered,
+±80° latitude; sha256-pinned in `scripts/build-seafloor-gravity.py`). Free-air anomaly from satellite
+ALTIMETRY only — no ship soundings go into it, which is why it can be scored against them.
+Cite Sandwell et al. (gravity from satellite altimetry; the README lists the versions). Licence not
+stated in the README beyond attribution; recorded as such.
+
+- `<id>.grav.bin.gz` + `gravity-index.json` (`scripts/build-seafloor-gravity.py`): per site, 2′ cells
+  ±3.5°, SRTM15+ depth (mean of 8×8 15″), gravity (mean of 2×2 1′), its error (max of 2×2) and how many of
+  the 64 15″ cells were measured. Molloy Deep is skipped (its window passes 80°N, where the gravity grid
+  stops) — never filled.
+- `gravity-scores.json` (`scripts/build-seafloor-gravity-scores.mjs`, `--check`): the kernel's block
+  hold-out scores. MODEL constants (density contrast, the 160 km band edge, the cutoff candidates) are
+  textbook / from memory, `verified: false`. The ~138 m figure quoted beside it is the SRTM15+ V2.6
+  README's own global number — not comparable to a whole-block hold-out in trench country, and the page
+  says so.
+
 ## Diving anywhere — read live, same source
 
 Away from the 28 baked windows, `sea-floor.html` reads the SAME tiles at the moment of the dive,

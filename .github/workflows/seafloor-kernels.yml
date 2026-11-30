@@ -30,6 +30,9 @@ on:
       - 'data/earth-interior/slab2.json.gz'
       - 'tests/seafloor-kernels.mjs'
       - 'tests/seafloor-srtm15.mjs'
+      - 'tests/seafloor-gravity.mjs'
+      - 'scripts/build-seafloor-gravity-scores.mjs'
+      - 'js/frequency-analysis.js'
       - 'api/seafloor/**'
       - 'tests/fixtures/seafloor/**'
       - 'sea-floor.html'
@@ -45,6 +48,9 @@ on:
       - 'data/earth-interior/slab2.json.gz'
       - 'tests/seafloor-kernels.mjs'
       - 'tests/seafloor-srtm15.mjs'
+      - 'tests/seafloor-gravity.mjs'
+      - 'scripts/build-seafloor-gravity-scores.mjs'
+      - 'js/frequency-analysis.js'
       - 'api/seafloor/**'
       - 'tests/fixtures/seafloor/**'
       - 'sea-floor.html'
@@ -62,7 +68,7 @@ jobs:
   kernels:
     name: Sea-floor kernels + baked data (node)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -72,3 +78,5 @@ jobs:
         run: node tests/seafloor-kernels.mjs
       - name: the 15″ SRTM15+ archive + what has been measured
         run: node tests/seafloor-srtm15.mjs
+      - name: the satellite instrument (gravity → depth, hold-out score)
+        run: node tests/seafloor-gravity.mjs

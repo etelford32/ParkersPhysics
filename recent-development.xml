@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Sun, 29 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Mon, 30 Nov 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Sea Floor: measuring the ocean floor from space, and scoring it honestly</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-from-space</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-from-space</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth &amp; Orbit</category>
+      <description>&lt;p&gt;Most of the sea floor has never been reached by a ship, so its depth comes from satellites that measure the shape of the sea surface. The page now does that itself from the satellite gravity map, then checks the result against ship soundings it was never shown.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;For each of 27 sites you see three maps side by side: the gravity the satellites measured, the depth we predict from it, and where ships actually measured.&lt;/li&gt;&lt;li&gt;The test is strict: each one-degree block of ship-measured sea floor is hidden and predicted by a model that never saw it. Across 75,560 hidden cells the typical error is 525 m, against 747 m from the ship soundings alone.&lt;/li&gt;&lt;li&gt;Continuing the gravity back down to the sea floor helps for small seamounts, but in these trench-sized windows it comes out level with not doing it. The page says so.&lt;/li&gt;&lt;li&gt;In the Argentine Basin gravity adds nothing, because thick sediment buries the relief.&lt;/li&gt;&lt;li&gt;A new slider asks whether a seamount of a given height, width and depth would show up in the satellite data at all.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=ne-pacific&quot;&gt;Open Sea Floor: measuring from space&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Sea Floor: how much of the ocean floor has anyone actually measured?</title>
@@ -506,16 +516,6 @@
       <category>Data set / feed</category>
       <category>Earth &amp; Orbit</category>
       <description>&lt;p&gt;Climate normals for every grid cell, so &amp;quot;unusually hot&amp;quot; can be measured against the calendar rather than against last month.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>SkyView: your sky, right now</title>
-      <link>https://parkersphysics.com/recent-development.html#skyview</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#skyview</guid>
-      <pubDate>Mon, 05 Oct 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Local Space</category>
-      <description>&lt;p&gt;A real-time sky chart for your location that ranks the ten things you can actually see tonight, with a 30-night forecast of the best nights.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/skyview.html&quot;&gt;Open SkyView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

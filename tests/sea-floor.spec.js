@@ -258,6 +258,35 @@ test('NEGATIVE CONTROL: coverage data down ⇒ no numbers, the layer cannot be s
     expect(await page.locator('#sf-cov-depth .sf-bar').count()).toBe(0);
 });
 
+test('measuring from space: gravity, our prediction, the ships, the score and the seamount instrument', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/sea-floor.html?site=ne-pacific');
+    await page.waitForFunction(() => window.__seaFloorGravity?.id === 'ne-pacific', null, { timeout: 90_000 });
+    for (const id of ['#sf-grav-g', '#sf-grav-p', '#sf-grav-m']) expect(await page.locator(id).getAttribute('data-drawn')).toBe('1');
+    const sc = await page.evaluate(async () => (await (await fetch('data/seafloor/gravity-scores.json')).json()).sites.find((s) => s.id === 'ne-pacific'));
+    await expect(page.locator('#sf-grav-site')).toContainText(`${Math.round(sc.rms_m.ours)} m`);
+    await expect(page.locator('#sf-grav-site')).toContainText('the soundings alone');
+    await expect(page.locator('#sf-grav-world')).toContainText('typical error');
+    // the instrument answers: a tall wide seamount is seen, a small deep one is not
+    const set = (id, v) => page.locator(id).evaluate((el, x) => { el.value = x; el.dispatchEvent(new Event('input')); }, v);
+    await set('#sf-sm-h', 3000); await set('#sf-sm-r', 20); await set('#sf-sm-d', 3000);
+    await expect(page.locator('#sf-sm-out')).toContainText('The satellites can see it');
+    await set('#sf-sm-h', 100); await set('#sf-sm-r', 1); await set('#sf-sm-d', 8000);
+    await expect(page.locator('#sf-sm-out')).toContainText('Below what the satellites can see');
+    // a dive in the open ocean has no baked gravity window, and the panel says so instead of drawing one
+    await page.goto('/sea-floor.html?at=2.000,165.000', { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__seaFloor?.id === 'custom', null, { timeout: 90_000 });
+    await expect(page.locator('#sf-grav-site')).toContainText('named sites');
+    expect(errors).toEqual([]);
+});
+
+test('NEGATIVE CONTROL: gravity scores down ⇒ the panel says so and draws nothing', async ({ page }) => {
+    await page.route('**/data/seafloor/gravity-scores.json', (r) => r.fulfill({ status: 503, body: '' }));
+    await boot(page, '/sea-floor.html?site=ne-pacific');
+    await expect(page.locator('#sf-grav-world')).toContainText('could not be loaded');
+    expect(await page.locator('#sf-grav-g').getAttribute('data-drawn')).toBeNull();
+});
+
 test('NEGATIVE CONTROL: no cast archive ⇒ depths stay, no temperature is invented', async ({ page }) => {
     await page.route('**/data/seafloor/casts.json.gz', (r) => r.fulfill({ status: 503, body: '' }));
     await boot(page);

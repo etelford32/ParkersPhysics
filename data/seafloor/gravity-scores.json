@@ -1,0 +1,878 @@
+{
+ "format": "seafloor-gravity-scores-v1",
+ "baked_from": "data/seafloor/gravity-index.json via js/seafloor/gravity-depth.js holdoutScore",
+ "method": "Block hold-out (~1° blocks): each block's fully measured 2′ cells predicted by a model that never saw the block — regional depth from the surroundings only (block erased and in-painted), scale and offset fitted on the other blocks, cutoff chosen by training misfit. Verdicts by block bootstrap (2000 draws, seed 7): ahead/behind only when the 95 % interval of the RMS difference clears zero.",
+ "constants": {
+  "G": 6.674e-11,
+  "RHO_WATER": 1030,
+  "RHO_CRUST": 2800,
+  "G0": 9.81,
+  "REGIONAL_BREAK_KM": 160,
+  "REGIONAL_TAPER_KM": [
+   120,
+   200
+  ],
+  "CUTOFF_CANDIDATES_KM": [
+   12,
+   16,
+   20,
+   25,
+   32,
+   40,
+   50,
+   64
+  ],
+  "BLOCK_DEG": 1,
+  "MIN_TRUTH_PER_BLOCK": 40,
+  "DEG_KM": 111.195,
+  "PUBLISHED_RMS": {
+   "value_m": 138,
+   "source": "SRTM15+ README V2.6 (Harper & Sandwell 2024, global ML prediction)",
+   "verified": "readme"
+  },
+  "verified": false
+ },
+ "published_comparison": {
+  "value_m": 138,
+  "source": "SRTM15+ README V2.6 (Harper & Sandwell 2024, global ML prediction)",
+  "verified": "readme"
+ },
+ "pooled_rms_m": {
+  "ours": 525.1,
+  "regional_only": 747.3,
+  "no_continuation": 521.4,
+  "cells": 75560
+ },
+ "tally": {
+  "vs_regional_only": {
+   "ahead": 18,
+   "level": 3,
+   "behind": 0,
+   "untested": 6
+  },
+  "vs_no_continuation": {
+   "ahead": 1,
+   "level": 17,
+   "behind": 3,
+   "untested": 6
+  }
+ },
+ "skipped": [
+  {
+   "id": "molloy",
+   "reason": "window reaches 82.6°; the gravity grid stops at ±80°"
+  }
+ ],
+ "sites": [
+  {
+   "id": "mariana",
+   "truth_cells": 5934,
+   "blocks": 22,
+   "mean_depth_km": 4.01,
+   "rms_m": {
+    "ours": 829.6,
+    "regional_only": 1091.1,
+    "no_continuation": 826.2
+   },
+   "median_abs_m": {
+    "ours": 616.8,
+    "regional_only": 690.6,
+    "no_continuation": 626
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -261.5,
+    "lo_m": -405.6,
+    "hi_m": -126.8
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": 3.4,
+    "lo_m": -8,
+    "hi_m": 15.1
+   },
+   "scale_S_median": 0.95,
+   "cutoff_km_median": 12
+  },
+  {
+   "id": "tonga",
+   "truth_cells": 2045,
+   "blocks": 23,
+   "mean_depth_km": 4.04,
+   "rms_m": {
+    "ours": 369.5,
+    "regional_only": 550.1,
+    "no_continuation": 376.1
+   },
+   "median_abs_m": {
+    "ours": 185.5,
+    "regional_only": 247.9,
+    "no_continuation": 184.9
+   },
+   "vs_regional_only": {
+    "verdict": "level",
+    "diff_m": -180.6,
+    "lo_m": -416,
+    "hi_m": 15.6
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": -6.6,
+    "lo_m": -13.8,
+    "hi_m": 1.1
+   },
+   "scale_S_median": 0.97,
+   "cutoff_km_median": 20
+  },
+  {
+   "id": "philippine",
+   "truth_cells": 691,
+   "blocks": 11,
+   "mean_depth_km": 4.39,
+   "rms_m": {
+    "ours": 973.5,
+    "regional_only": 1058.7,
+    "no_continuation": 979.6
+   },
+   "median_abs_m": {
+    "ours": 265.2,
+    "regional_only": 413.6,
+    "no_continuation": 266
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -85.2,
+    "lo_m": -183.8,
+    "hi_m": -32.4
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": -6.1,
+    "lo_m": -29.6,
+    "hi_m": 17.2
+   },
+   "scale_S_median": 0.68,
+   "cutoff_km_median": 12
+  },
+  {
+   "id": "kuril",
+   "truth_cells": 2924,
+   "blocks": 16,
+   "mean_depth_km": 4.31,
+   "rms_m": {
+    "ours": 210.8,
+    "regional_only": 277.3,
+    "no_continuation": 210.7
+   },
+   "median_abs_m": {
+    "ours": 60.1,
+    "regional_only": 72.2,
+    "no_continuation": 58.4
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -66.5,
+    "lo_m": -112.3,
+    "hi_m": -11.2
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": 0.1,
+    "lo_m": -1.4,
+    "hi_m": 2.2
+   },
+   "scale_S_median": 0.95,
+   "cutoff_km_median": 20
+  },
+  {
+   "id": "kermadec",
+   "truth_cells": 856,
+   "blocks": 11,
+   "mean_depth_km": 4.52,
+   "rms_m": {
+    "ours": 550.6,
+    "regional_only": 811.4,
+    "no_continuation": 552.9
+   },
+   "median_abs_m": {
+    "ours": 435.5,
+    "regional_only": 582,
+    "no_continuation": 425.1
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -260.7,
+    "lo_m": -540.1,
+    "hi_m": -62.2
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": -2.2,
+    "lo_m": -10.4,
+    "hi_m": 11.4
+   },
+   "scale_S_median": 1.56,
+   "cutoff_km_median": 32
+  },
+  {
+   "id": "izu-bonin",
+   "truth_cells": 5464,
+   "blocks": 38,
+   "mean_depth_km": 4.58,
+   "rms_m": {
+    "ours": 624.5,
+    "regional_only": 836.9,
+    "no_continuation": 620.2
+   },
+   "median_abs_m": {
+    "ours": 213,
+    "regional_only": 341.3,
+    "no_continuation": 213.1
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -212.4,
+    "lo_m": -268.7,
+    "hi_m": -145.1
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": 4.3,
+    "lo_m": -0.6,
+    "hi_m": 9
+   },
+   "scale_S_median": 0.92,
+   "cutoff_km_median": 16
+  },
+  {
+   "id": "japan",
+   "truth_cells": 11672,
+   "blocks": 42,
+   "mean_depth_km": 4.21,
+   "rms_m": {
+    "ours": 553,
+    "regional_only": 777.4,
+    "no_continuation": 544.8
+   },
+   "median_abs_m": {
+    "ours": 229.4,
+    "regional_only": 252.9,
+    "no_continuation": 221.3
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -224.3,
+    "lo_m": -273.7,
+    "hi_m": -162.3
+   },
+   "vs_no_continuation": {
+    "verdict": "behind",
+    "diff_m": 8.3,
+    "lo_m": 4.4,
+    "hi_m": 11.6
+   },
+   "scale_S_median": 1.23,
+   "cutoff_km_median": 16
+  },
+  {
+   "id": "yap",
+   "truth_cells": 3562,
+   "blocks": 27,
+   "mean_depth_km": 4.02,
+   "rms_m": {
+    "ours": 807.6,
+    "regional_only": 1253.8,
+    "no_continuation": 785
+   },
+   "median_abs_m": {
+    "ours": 447.7,
+    "regional_only": 743.1,
+    "no_continuation": 441.2
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -446.2,
+    "lo_m": -543.8,
+    "hi_m": -315.8
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": 22.6,
+    "lo_m": -2.8,
+    "hi_m": 46.5
+   },
+   "scale_S_median": 1,
+   "cutoff_km_median": 16
+  },
+  {
+   "id": "new-britain",
+   "truth_cells": 2582,
+   "blocks": 20,
+   "mean_depth_km": 2.82,
+   "rms_m": {
+    "ours": 691.9,
+    "regional_only": 866.7,
+    "no_continuation": 692
+   },
+   "median_abs_m": {
+    "ours": 501.5,
+    "regional_only": 533.7,
+    "no_continuation": 497.5
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -174.7,
+    "lo_m": -305.9,
+    "hi_m": -7.9
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": -0.1,
+    "lo_m": -13,
+    "hi_m": 13.9
+   },
+   "scale_S_median": 1.09,
+   "cutoff_km_median": 12
+  },
+  {
+   "id": "ryukyu",
+   "truth_cells": 342,
+   "blocks": 4,
+   "mean_depth_km": 3.55,
+   "rms_m": {
+    "ours": 188.9,
+    "regional_only": 322.6,
+    "no_continuation": 190.3
+   },
+   "median_abs_m": {
+    "ours": 131.4,
+    "regional_only": 185.7,
+    "no_continuation": 128.4
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -133.7,
+    "lo_m": -202.5,
+    "hi_m": -50.9
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": -1.4,
+    "lo_m": -28.7,
+    "hi_m": 27.4
+   },
+   "scale_S_median": 1.08,
+   "cutoff_km_median": 12
+  },
+  {
+   "id": "aleutian",
+   "truth_cells": 70,
+   "blocks": 1,
+   "mean_depth_km": 4.09,
+   "rms_m": {
+    "ours": 190.2,
+    "regional_only": 161.5,
+    "no_continuation": 190.9
+   },
+   "median_abs_m": {
+    "ours": 202,
+    "regional_only": 168.3,
+    "no_continuation": 202.9
+   },
+   "vs_regional_only": {
+    "verdict": "too few blocks",
+    "diff_m": null,
+    "lo_m": null,
+    "hi_m": null
+   },
+   "vs_no_continuation": {
+    "verdict": "too few blocks",
+    "diff_m": null,
+    "lo_m": null,
+    "hi_m": null
+   },
+   "scale_S_median": 0.46,
+   "cutoff_km_median": 16
+  },
+  {
+   "id": "atacama",
+   "truth_cells": 5307,
+   "blocks": 26,
+   "mean_depth_km": 4.12,
+   "rms_m": {
+    "ours": 611,
+    "regional_only": 944,
+    "no_continuation": 617.3
+   },
+   "median_abs_m": {
+    "ours": 319.6,
+    "regional_only": 458.3,
+    "no_continuation": 324.8
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -333,
+    "lo_m": -425.1,
+    "hi_m": -214.5
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": -6.3,
+    "lo_m": -14.1,
+    "hi_m": 0.8
+   },
+   "scale_S_median": 1.31,
+   "cutoff_km_median": 16
+  },
+  {
+   "id": "middle-america",
+   "truth_cells": 1333,
+   "blocks": 17,
+   "mean_depth_km": 3.37,
+   "rms_m": {
+    "ours": 218.4,
+    "regional_only": 446.3,
+    "no_continuation": 214.9
+   },
+   "median_abs_m": {
+    "ours": 81,
+    "regional_only": 144.7,
+    "no_continuation": 81.1
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -227.9,
+    "lo_m": -436.6,
+    "hi_m": -35.2
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": 3.4,
+    "lo_m": -3.3,
+    "hi_m": 9.7
+   },
+   "scale_S_median": 1.28,
+   "cutoff_km_median": 12
+  },
+  {
+   "id": "puerto-rico",
+   "truth_cells": 2021,
+   "blocks": 15,
+   "mean_depth_km": 4.47,
+   "rms_m": {
+    "ours": 699.2,
+    "regional_only": 890.1,
+    "no_continuation": 694.4
+   },
+   "median_abs_m": {
+    "ours": 444.6,
+    "regional_only": 578.3,
+    "no_continuation": 440
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -190.9,
+    "lo_m": -399.1,
+    "hi_m": -7.9
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": 4.8,
+    "lo_m": -5.7,
+    "hi_m": 13.8
+   },
+   "scale_S_median": 0.91,
+   "cutoff_km_median": 25
+  },
+  {
+   "id": "south-sandwich",
+   "truth_cells": 788,
+   "blocks": 12,
+   "mean_depth_km": 4.18,
+   "rms_m": {
+    "ours": 311.6,
+    "regional_only": 461.1,
+    "no_continuation": 304.5
+   },
+   "median_abs_m": {
+    "ours": 136.4,
+    "regional_only": 197.9,
+    "no_continuation": 142.4
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -149.5,
+    "lo_m": -232.9,
+    "hi_m": -38.2
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": 7.1,
+    "lo_m": -1.2,
+    "hi_m": 12.8
+   },
+   "scale_S_median": 0.89,
+   "cutoff_km_median": 25
+  },
+  {
+   "id": "cayman",
+   "truth_cells": 506,
+   "blocks": 2,
+   "mean_depth_km": 2.34,
+   "rms_m": {
+    "ours": 486,
+    "regional_only": 1057.1,
+    "no_continuation": 487.9
+   },
+   "median_abs_m": {
+    "ours": 347.1,
+    "regional_only": 683.3,
+    "no_continuation": 347.3
+   },
+   "vs_regional_only": {
+    "verdict": "too few blocks",
+    "diff_m": null,
+    "lo_m": null,
+    "hi_m": null
+   },
+   "vs_no_continuation": {
+    "verdict": "too few blocks",
+    "diff_m": null,
+    "lo_m": null,
+    "hi_m": null
+   },
+   "scale_S_median": 1.33,
+   "cutoff_km_median": 12
+  },
+  {
+   "id": "romanche",
+   "truth_cells": 58,
+   "blocks": 1,
+   "mean_depth_km": 4.5,
+   "rms_m": {
+    "ours": 92.6,
+    "regional_only": 166.2,
+    "no_continuation": 93.8
+   },
+   "median_abs_m": {
+    "ours": 76,
+    "regional_only": 105,
+    "no_continuation": 67
+   },
+   "vs_regional_only": {
+    "verdict": "too few blocks",
+    "diff_m": null,
+    "lo_m": null,
+    "hi_m": null
+   },
+   "vs_no_continuation": {
+    "verdict": "too few blocks",
+    "diff_m": null,
+    "lo_m": null,
+    "hi_m": null
+   },
+   "scale_S_median": 0.78,
+   "cutoff_km_median": 12
+  },
+  {
+   "id": "java",
+   "truth_cells": 4993,
+   "blocks": 33,
+   "mean_depth_km": 4.05,
+   "rms_m": {
+    "ours": 505,
+    "regional_only": 797,
+    "no_continuation": 499.2
+   },
+   "median_abs_m": {
+    "ours": 275.3,
+    "regional_only": 487.7,
+    "no_continuation": 273.6
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -292,
+    "lo_m": -378.8,
+    "hi_m": -186.4
+   },
+   "vs_no_continuation": {
+    "verdict": "behind",
+    "diff_m": 5.9,
+    "lo_m": 2.6,
+    "hi_m": 8.7
+   },
+   "scale_S_median": 1.71,
+   "cutoff_km_median": 40
+  },
+  {
+   "id": "diamantina",
+   "truth_cells": 12892,
+   "blocks": 53,
+   "mean_depth_km": 4.37,
+   "rms_m": {
+    "ours": 224.6,
+    "regional_only": 376.3,
+    "no_continuation": 224.9
+   },
+   "median_abs_m": {
+    "ours": 104.9,
+    "regional_only": 154.3,
+    "no_continuation": 102
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -151.7,
+    "lo_m": -201,
+    "hi_m": -109.4
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": -0.3,
+    "lo_m": -8.8,
+    "hi_m": 9.6
+   },
+   "scale_S_median": 0.92,
+   "cutoff_km_median": 12
+  },
+  {
+   "id": "banda",
+   "truth_cells": 0,
+   "blocks": 0,
+   "mean_depth_km": 2.06,
+   "rms_m": {
+    "ours": null,
+    "regional_only": null,
+    "no_continuation": null
+   },
+   "median_abs_m": {
+    "ours": null,
+    "regional_only": null,
+    "no_continuation": null
+   },
+   "vs_regional_only": {
+    "verdict": "untested",
+    "diff_m": null,
+    "lo_m": null,
+    "hi_m": null
+   },
+   "vs_no_continuation": {
+    "verdict": "untested",
+    "diff_m": null,
+    "lo_m": null,
+    "hi_m": null
+   },
+   "scale_S_median": null,
+   "cutoff_km_median": null
+  },
+  {
+   "id": "sulu",
+   "truth_cells": 1257,
+   "blocks": 12,
+   "mean_depth_km": 1.77,
+   "rms_m": {
+    "ours": 620.7,
+    "regional_only": 757.3,
+    "no_continuation": 618
+   },
+   "median_abs_m": {
+    "ours": 438.7,
+    "regional_only": 527.7,
+    "no_continuation": 434
+   },
+   "vs_regional_only": {
+    "verdict": "level",
+    "diff_m": -136.6,
+    "lo_m": -322,
+    "hi_m": 6.4
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": 2.6,
+    "lo_m": -2.2,
+    "hi_m": 8.5
+   },
+   "scale_S_median": 1.03,
+   "cutoff_km_median": 12
+  },
+  {
+   "id": "hellenic",
+   "truth_cells": 0,
+   "blocks": 0,
+   "mean_depth_km": 2.14,
+   "rms_m": {
+    "ours": null,
+    "regional_only": null,
+    "no_continuation": null
+   },
+   "median_abs_m": {
+    "ours": null,
+    "regional_only": null,
+    "no_continuation": null
+   },
+   "vs_regional_only": {
+    "verdict": "untested",
+    "diff_m": null,
+    "lo_m": null,
+    "hi_m": null
+   },
+   "vs_no_continuation": {
+    "verdict": "untested",
+    "diff_m": null,
+    "lo_m": null,
+    "hi_m": null
+   },
+   "scale_S_median": null,
+   "cutoff_km_median": null
+  },
+  {
+   "id": "sohm",
+   "truth_cells": 4487,
+   "blocks": 34,
+   "mean_depth_km": 5.23,
+   "rms_m": {
+    "ours": 213.1,
+    "regional_only": 328.5,
+    "no_continuation": 204.5
+   },
+   "median_abs_m": {
+    "ours": 103.4,
+    "regional_only": 106.6,
+    "no_continuation": 98.3
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -115.4,
+    "lo_m": -168.5,
+    "hi_m": -63
+   },
+   "vs_no_continuation": {
+    "verdict": "behind",
+    "diff_m": 8.6,
+    "lo_m": 4.4,
+    "hi_m": 13.3
+   },
+   "scale_S_median": 1.2,
+   "cutoff_km_median": 25
+  },
+  {
+   "id": "argentine",
+   "truth_cells": 1663,
+   "blocks": 17,
+   "mean_depth_km": 5.6,
+   "rms_m": {
+    "ours": 41.1,
+    "regional_only": 40.9,
+    "no_continuation": 41.1
+   },
+   "median_abs_m": {
+    "ours": 31.5,
+    "regional_only": 30.9,
+    "no_continuation": 31.4
+   },
+   "vs_regional_only": {
+    "verdict": "level",
+    "diff_m": 0.2,
+    "lo_m": -0.2,
+    "hi_m": 0.7
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": 0,
+    "lo_m": 0,
+    "hi_m": 0.1
+   },
+   "scale_S_median": 0.11,
+   "cutoff_km_median": 64
+  },
+  {
+   "id": "weddell",
+   "truth_cells": 0,
+   "blocks": 0,
+   "mean_depth_km": 4.79,
+   "rms_m": {
+    "ours": null,
+    "regional_only": null,
+    "no_continuation": null
+   },
+   "median_abs_m": {
+    "ours": null,
+    "regional_only": null,
+    "no_continuation": null
+   },
+   "vs_regional_only": {
+    "verdict": "untested",
+    "diff_m": null,
+    "lo_m": null,
+    "hi_m": null
+   },
+   "vs_no_continuation": {
+    "verdict": "untested",
+    "diff_m": null,
+    "lo_m": null,
+    "hi_m": null
+   },
+   "scale_S_median": null,
+   "cutoff_km_median": null
+  },
+  {
+   "id": "ne-pacific",
+   "truth_cells": 3581,
+   "blocks": 39,
+   "mean_depth_km": 5.39,
+   "rms_m": {
+    "ours": 116.9,
+    "regional_only": 224.6,
+    "no_continuation": 123.3
+   },
+   "median_abs_m": {
+    "ours": 59.2,
+    "regional_only": 78.4,
+    "no_continuation": 55.4
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -107.7,
+    "lo_m": -147,
+    "hi_m": -67.6
+   },
+   "vs_no_continuation": {
+    "verdict": "level",
+    "diff_m": -6.4,
+    "lo_m": -20.2,
+    "hi_m": 5.4
+   },
+   "scale_S_median": 1.07,
+   "cutoff_km_median": 16
+  },
+  {
+   "id": "wharton",
+   "truth_cells": 532,
+   "blocks": 4,
+   "mean_depth_km": 5.65,
+   "rms_m": {
+    "ours": 698.6,
+    "regional_only": 1213.9,
+    "no_continuation": 705.9
+   },
+   "median_abs_m": {
+    "ours": 243.2,
+    "regional_only": 647.7,
+    "no_continuation": 282.5
+   },
+   "vs_regional_only": {
+    "verdict": "ahead",
+    "diff_m": -515.4,
+    "lo_m": -782.7,
+    "hi_m": -423.8
+   },
+   "vs_no_continuation": {
+    "verdict": "ahead",
+    "diff_m": -7.3,
+    "lo_m": -9.9,
+    "hi_m": -0.8
+   },
+   "scale_S_median": 1.55,
+   "cutoff_km_median": 40
+  }
+ ]
+}

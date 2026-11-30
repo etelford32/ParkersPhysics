@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'sea-floor-from-space', date: '2026-11-30', pr: null,
+      title: 'Sea Floor: measuring the ocean floor from space, and scoring it honestly', kind: 'simulation',
+      section: 'earth-orbit', icon: 'fluid',
+      summary: 'Most of the sea floor has never been reached by a ship, so its depth comes from satellites that measure the shape of the sea surface. '
+             + 'The page now does that itself from the satellite gravity map, then checks the result against ship soundings it was never shown.',
+      highlights: [
+          'For each of 27 sites you see three maps side by side: the gravity the satellites measured, the depth we predict from it, and where ships actually measured.',
+          'The test is strict: each one-degree block of ship-measured sea floor is hidden and predicted by a model that never saw it. Across 75,560 hidden cells the typical error is 525 m, against 747 m from the ship soundings alone.',
+          'Continuing the gravity back down to the sea floor helps for small seamounts, but in these trench-sized windows it comes out level with not doing it. The page says so.',
+          'In the Argentine Basin gravity adds nothing, because thick sediment buries the relief.',
+          'A new slider asks whether a seamount of a given height, width and depth would show up in the satellite data at all.',
+      ],
+      links: [{ href: 'sea-floor.html?site=ne-pacific', label: 'Sea Floor: measuring from space' }] },
     { id: 'sea-floor-measured', date: '2026-11-29', pr: null,
       title: 'Sea Floor: how much of the ocean floor has anyone actually measured?', kind: 'simulation',
       section: 'earth-orbit', icon: 'fluid',

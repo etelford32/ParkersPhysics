@@ -1,5 +1,6 @@
 # SEA_FLOOR_EARTH_PLAN.md — measuring the sea floor of planet Earth
 
+> Status 2026-11-30: **S3 (gravity → depth, scored by hold-out) BUILT** — see §3 S3 "MEASURED". 
 > Status 2026-11-29: **S1 (the globe + dives on SRTM15+, R2 archive) and S2 (coverage) BUILT** — owner
 > decisions: R2 for the 15″ archive; S1 and S2 together. The 28 site windows deliberately stay on ETOPO1
 > for now (moving them re-measures every trench fit — the next S1 step). S3–S7 are planned. Everything
@@ -107,6 +108,18 @@ negative control, and a browser gate — the house rule.
   the gravity anomaly in mGal, and whether the altimeter could resolve it — the same kernel.
 - Negative controls: no upward continuation (predicts a sharp floor from a blurred signal: must
   fail the holdout), wrong density contrast sign.
+
+**S3 MEASURED (2026-11-30)**, 27 site windows (Molloy skipped: past 80°N), 75 560 held-out
+ship-measured 2′ cells in 21 scoreable windows: pooled RMS **525 m** from gravity vs **747 m** from the
+soundings alone vs **521 m** with gravity used WITHOUT downward continuation. Block-bootstrap verdicts:
+vs soundings-alone 18 ahead / 3 level / 0 behind; vs no-continuation 1 ahead / 17 level / 3 behind. The
+continuation demonstrably recovers small planted seamounts (σ 3–8 km; the gate) but is LEVEL on these
+trench windows, whose error is dominated by features too large for it to matter — recorded, not tuned.
+The Argentine Basin gains nothing (thick sediment). One bug found and fixed on the way: reflection
+padding to a power of two left a seam that the continuation amplified (exact inverse recovered 4 % of a
+planted relief); the pad is now exactly 2n with a Bluestein FFT.
+Next for S3: score at SHORT wavelengths only (where continuation should win), a local (moving-window)
+scale S, and the 15″ R2 archive for dives anywhere.
 
 ### S4 — The ship instrument: real soundings, real swaths
 

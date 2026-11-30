@@ -74,6 +74,15 @@ h2 small { font-weight:400; color:var(--sf-ink-3); font-size:.72rem; }
 .sf-bar .sf-bar-track { height:9px; background:rgba(140,190,255,.10); border-radius:3px; overflow:hidden; }
 .sf-bar .sf-bar-fill { height:100%; background:var(--sf-s1); }
 .sf-bar .sf-bar-val { text-align:right; font-variant-numeric:tabular-nums; color:var(--sf-ink); }
+.sf-grav-maps { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-top:10px; }
+@media (max-width: 760px) { .sf-grav-maps { grid-template-columns:minmax(0, 1fr); } }
+.sf-grav-maps figure { margin:0; }
+.sf-grav-maps canvas { width:100%; aspect-ratio:1.15 / 1; image-rendering:pixelated; background:#060b16; border-radius:6px; display:block; }
+.sf-grav-maps figcaption { font-size:.7rem; color:var(--sf-ink-3); margin-top:4px; }
+.sf-seamount { margin-top:10px; border-top:1px solid var(--sf-line); padding-top:8px; font-size:.76rem; color:var(--sf-ink-2); }
+.sf-seamount h3 { font-size:.78rem; font-weight:600; margin:0 0 6px; }
+.sf-seamount label { display:inline-flex; gap:6px; align-items:center; margin-right:14px; }
+.sf-seamount p { margin-top:6px; line-height:1.5; }
 .sf-cov-sites { margin-top:10px; font-size:.74rem; color:var(--sf-ink-2); }
 .sf-cov-sites summary { cursor:pointer; }
 .sf-cov-sites table { border-collapse:collapse; margin-top:8px; font-variant-numeric:tabular-nums; }
@@ -215,6 +224,26 @@ details.sf-table td, details.sf-table th { text-align:right; padding:2px 6px; bo
     </div>
     <div class="sf-note" id="sf-cov-note"></div>
     <details class="sf-cov-sites"><summary>The 28 sites: the new 15″ grid against the old 1′ one</summary><div id="sf-cov-sites"></div></details>
+  </section>
+
+  <section class="sf-panel sf-span" id="sf-gravity-panel">
+    <h2>Measuring from space <small id="sf-grav-sub">loading…</small></h2>
+    <p class="sf-cov-head" id="sf-grav-world">Loading the satellite gravity…</p>
+    <div class="sf-grav-maps">
+      <figure><canvas id="sf-grav-g" width="1" height="1" aria-label="Gravity anomaly from satellite altimetry"></canvas><figcaption>What the satellites measured: the pull of gravity at the sea surface</figcaption></figure>
+      <figure><canvas id="sf-grav-p" width="1" height="1" aria-label="Depth predicted from gravity"></canvas><figcaption>The depth we predict from it (calibrated on the ship data)</figcaption></figure>
+      <figure><canvas id="sf-grav-m" width="1" height="1" aria-label="Where ships measured the depth"></canvas><figcaption>Where a ship actually measured it (bright); dark = never measured</figcaption></figure>
+    </div>
+    <div class="sf-keys" id="sf-grav-key"></div>
+    <p class="sf-note" id="sf-grav-site"></p>
+    <div class="sf-seamount">
+      <h3>Could a satellite see this seamount?</h3>
+      <label>Height <input id="sf-sm-h" type="range" min="100" max="4000" step="100" value="1500"> <span id="sf-sm-h-v"></span></label>
+      <label>Width (σ) <input id="sf-sm-r" type="range" min="1" max="40" step="1" value="8"> <span id="sf-sm-r-v"></span></label>
+      <label>Sea floor depth <input id="sf-sm-d" type="range" min="500" max="8000" step="100" value="4500"> <span id="sf-sm-d-v"></span></label>
+      <p id="sf-sm-out" aria-live="polite"></p>
+    </div>
+    <p class="sf-note"><b>How this works.</b> A mountain on the sea floor pulls the water toward it, so the sea surface above it bulges by centimetres to metres. Satellite altimeters measure that surface, and from it comes the gravity map on the left (Sandwell &amp; Smith V34.1, which uses no ship data at all). The pull fades with depth, much faster for small features, which is why small things deep down are invisible from space. We turn gravity into depth the classical way: the long wavelengths come from the ship soundings, the 15–160 km band from the gravity, continued back down to the sea floor and calibrated against nearby soundings. <b>The score is honest</b>: each ~1° block of ship-measured sea floor is hidden, predicted by a model that never saw it, and compared. A typical error here is several hundred metres. The often-quoted ~138 m for the best global grids is a global average that includes ship tracks next to the predicted cells, and hiding whole 1° blocks in trench country is a much harder test, so the two numbers are not comparable. Density and band limits are textbook values from memory.</p>
   </section>
 
   <section class="sf-panel sf-span" id="sf-plates-panel">

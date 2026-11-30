@@ -81,6 +81,7 @@ async function boot() {
     drawRamp();
     drawMap();
     wire();
+    import('./gravity-view.js').then((m) => { S.gravity = m.mountGravity({ $, esc, fmt }); S.gravity.show(S.id === 'custom' ? null : S.id); }).catch((e) => { $('sf-grav-world').textContent = 'The gravity panel could not start.'; console.warn('gravity view:', e && e.message); });
     loadCoverage().then((c) => { S.cov = c; window.__seaFloorCoverage = c; $('sf-measured').disabled = false; renderCoverage(); applyGlobeLayer(); renderReadout(); })
         .catch((e) => { S.cov = null; $('sf-cov-sub').textContent = 'could not be loaded'; $('sf-cov-head').textContent = 'The coverage data could not be loaded, so nothing is shown here. Nothing is substituted.'; console.warn('coverage:', e && e.message); });
     const q = new URLSearchParams(location.search), want = q.get('site'), at = (q.get('at') || '').split(',').map(Number);
@@ -227,6 +228,7 @@ async function select(id, { show = false } = {}) {
     const site = SEAFLOOR_SITES.find((s) => s.id === id), row = S.rows.find((r) => r.id === id);
     titles(site, row.lat, row.lon);
     renderTable(); drawMap();
+    if (S.gravity) S.gravity.show(id);
     if (S.globe) { S.globe.setSelected(id); if (S.mode === 'globe' && !show) S.globe.flyTo(row.lat, row.lon); }
     const u = new URL(location.href); u.searchParams.set('site', id); u.searchParams.delete('at'); history.replaceState(null, '', u);
     if (!S.grids.has(id)) {
@@ -269,6 +271,7 @@ async function diveAt(p) {
     S.custom = { site: customSite(p.lat, p.lon), meta: got.meta, grid: got.grid, source: got.source, survey: got.survey, fallback: got.fallback };
     window.__seaFloorDive = { source: got.source, survey: got.survey, fallback: got.fallback };
     S.id = 'custom'; S.at = null; S.castId = null; S.pingShown = false; S.pick = null;
+    if (S.gravity) S.gravity.show(null);
     titles(S.custom.site, p.lat, p.lon); renderTable(); drawMap();
     S.globe && S.globe.setSelected(null, p);
     const u = new URL(location.href); u.searchParams.delete('site'); u.searchParams.set('at', `${p.lat.toFixed(3)},${p.lon.toFixed(3)}`); history.replaceState(null, '', u);
