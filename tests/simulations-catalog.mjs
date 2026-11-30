@@ -220,11 +220,11 @@ const ok = (label, fn) => { fn(); checks++; void label; };
 
 // ── 6. The nav reaches the catalog ──────────────────────────────────────────
 // The catalog is only useful if it is reachable from the menu. This pins the
-// top-level "Simulations" nav item so a nav refactor cannot orphan the page.
+// "All Simulations" item in the Tools menu so a nav refactor cannot orphan it.
 {
     const navSource = readFileSync(join(ROOT, 'js', 'nav.js'), 'utf8');
     ok('nav links catalog', () => assert.ok(
-        /href="\/simulations\.html"/.test(navSource),
+        /\{\s*href:\s*'simulations\.html'/.test(navSource),
         'js/nav.js no longer links to /simulations.html — the catalog is orphaned from the menu'));
 }
 

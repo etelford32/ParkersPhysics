@@ -1,7 +1,8 @@
 /**
  * site-sections.js — single source of truth for the site's TOP-LEVEL structure
  * ═══════════════════════════════════════════════════════════════════════════
- * Five content sections, each with a hub page. Consumed by:
+ * Seven content sections, each with a hub page (2026-11-30 restructure —
+ * see the note at the top of SITE_SECTIONS). Consumed by:
  *
  *   - js/nav.js                    the top-level dropdowns (id, label, hub
  *                                  href and the section headers inside each
@@ -57,6 +58,13 @@
  *      Research        validation, methods, and the writing
  *      Simulations     the complete index (js/simulations-catalog.js)
  *
+ * 2026-11-30: the owner's curiosity-first schema replaced the five domains
+ * above with Earth · Space Weather · Solar System · Deep Space · Missions ·
+ * Research · Tools (the flat "Simulations" link became Tools' first item).
+ * Menus may now be WIDE (two columns, `{ column: true }` in NAV_ITEMS) and
+ * carry compact nested items (`child: true`, counted as half a link) — the
+ * cap below applies PER COLUMN.
+
  * INVARIANT — MENUS MUST FIT THE SCREEN
  * ─────────────────────────────────────
  * A nav menu is capped at ~10 links and ~3 section headers, which lands under
@@ -103,6 +111,43 @@
  */
 
 export const SITE_SECTIONS = [
+    // ── 2026-11-30 restructure (owner's schema) ─────────────────────────────
+    // The top level now reads the way a CURIOUS visitor browses — by the
+    // thing they want to look at (Earth, the Sun, Mars, a black hole), not by
+    // the Sun-to-Earth causal chain the forecasting product runs on. Three
+    // consequences, each deliberate:
+    //   • Earth comes first, and it holds the geospace pages (TIGA, Ring
+    //     Current, Upper Atmosphere, Shielding Lab) under "Earth's shield" —
+    //     the planet's magnetic field is something people think of as
+    //     belonging to Earth.
+    //   • The planets left the old "Local Space" label for "Solar System";
+    //     the Galaxy Map moved to Deep Space, the mission pages to Missions.
+    //   • Missions and Tools are new sections. The flat "Simulations" link is
+    //     now the first item of Tools.
+    // Section IDS and hub HREFS that already existed are kept (earth-orbit,
+    // local-space …) so no shipped URL or catalogue category moved; only
+    // labels, groups and membership changed.
+    {
+        id: 'earth-orbit',
+        label: 'Earth',
+        href: 'earth-orbit.html',
+        icon: 'earth',
+        tagline: 'Our planet, live',
+        headline: 'Earth — the weather, the ground beneath it, and the shield above it',
+        intro: 'Live global weather and your own forecast, the sea floor and the deep interior, the magnetic '
+             + 'field that shields us, and everything in orbit around us — on measured data, not illustrations.',
+        note: 'Live weather, the ground beneath it, Earth’s magnetic shield, and what is orbiting overhead.',
+        groups: [
+            { id: 'live-planet', label: 'Live planet',
+              note: 'The globe right now: weather, air, ice, volcanoes — and your own sky and forecast.' },
+            { id: 'ground', label: 'The ground beneath',
+              note: 'The sea floor, the deep interior, and the plates — back through 250 million years.' },
+            { id: 'shield', label: 'Earth’s shield',
+              note: 'The magnetic field, the ring current and the upper air that take the hit when the Sun erupts.' },
+            { id: 'around-earth', label: 'Around Earth',
+              note: 'Every tracked satellite, and the asteroids passing close by.' },
+        ],
+    },
     {
         id: 'space-weather',
         label: 'Space Weather',
@@ -113,60 +158,35 @@ export const SITE_SECTIONS = [
         // the console as its first card.
         href: 'space-weather-hub.html',
         icon: 'space-weather',
-        tagline: 'Sun to Earth',
+        tagline: 'The Sun, live',
         headline: 'Space weather, forecast from the physics',
         intro: 'The Sun erupts, the wind carries it, and 1–4 days later something happens to the magnetosphere. '
              + 'These pages run that chain end to end on live NOAA and NASA feeds — and score themselves against what actually arrived.',
-        note: 'Sun-to-Earth forecasting: the solar wind, the storms it drives, and the systems they hit.',
+        note: 'The live Sun, the storms it launches, and forecasts scored against what arrived.',
         groups: [
             { id: 'live', label: 'Live conditions',
-              note: 'What the Sun and the magnetosphere are doing right now.' },
+              note: 'What the Sun, the solar wind and the aurora are doing right now.' },
             { id: 'forecast', label: 'Forecasting',
-              note: 'Arrival times, Bz, and the uncertainty around both — with the skill scores attached.' },
-            { id: 'geospace', label: 'Geospace response',
-              note: 'What the storm does once it gets here: ring current, electric fields, the ground.' },
-            { id: 'solar-physics', label: 'Solar physics',
-              note: 'The solvers underneath — MHD in the convection zone and out along the Parker spiral.' },
-        ],
-    },
-    {
-        id: 'earth-orbit',
-        label: 'Earth & Orbit',
-        href: 'earth-orbit.html',
-        icon: 'earth',
-        tagline: 'The near-Earth environment',
-        headline: 'Earth, its air, and everything flying through it',
-        intro: 'Low Earth orbit is a fluid, not a vacuum. These pages cover the weather below, the density above, '
-             + 'and the drag budget that decides whether a satellite keeps its altitude through a storm.',
-        note: 'The near-Earth environment — weather, air, orbit, and the craft flying through it.',
-        groups: [
-            { id: 'earth-systems', label: 'Earth systems',
-              note: 'The globe itself: predictive weather, air quality, and the thermosphere on top.' },
-            { id: 'orbital-ops', label: 'Orbital operations',
-              note: 'Where the fleet is, what the debris is doing, and when it is safe to launch.' },
-            { id: 'build-fly', label: 'Build & fly',
-              note: 'Design a spacecraft, then fly it against the same drag environment the operators see.' },
+              note: 'Arrival times, CMEs in flight and regions rotating in — with the skill scores attached.' },
+            { id: 'solar-physics', label: 'How the Sun works',
+              note: 'The solvers underneath — flux ropes, MHD in the convection zone, and the Parker spiral.' },
         ],
     },
     {
         id: 'local-space',
-        label: 'Local Space',
+        label: 'Solar System',
         href: 'local-space.html',
         icon: 'solar-system',
         tagline: 'Our system, live',
         headline: 'The solar system, on real ephemerides',
         intro: 'Every world here is drawn from measured data — JPL ephemerides, MOLA and LRO terrain, IAU coordinates — '
-             + 'and every orbit is integrated rather than animated. Zoom out far enough and the Milky Way map takes over.',
-        note: 'Worlds, planetary systems and orbital mechanics — integrated, not animated.',
+             + 'and every orbit is integrated rather than animated.',
+        note: 'The planets and their moons, on real data — plus gravity you can play with.',
         groups: [
-            { id: 'worlds', label: 'Worlds',
-              note: 'Surfaces you can descend to, on real terrain rasters.' },
-            { id: 'planetary', label: 'Planetary systems',
-              note: 'Moons, rings and resonances under live N-body integration.' },
-            { id: 'maps-missions', label: 'Maps & missions',
-              note: 'Where the fleet is, where you could send one, and where all of it sits in the galaxy.' },
-            { id: 'orbital-mechanics', label: 'Orbital mechanics',
-              note: 'The integrators themselves — N-body, secular drift, and disc accretion.' },
+            { id: 'worlds', label: 'Planets & moons',
+              note: 'The live orrery, surfaces you can descend to, and every giant planet’s moon system.' },
+            { id: 'orbital-mechanics', label: 'Play with gravity',
+              note: 'The integrators themselves — N-body, secular drift, and how planets form in a disc.' },
         ],
     },
     {
@@ -175,24 +195,34 @@ export const SITE_SECTIONS = [
         href: 'deep-space.html',
         icon: 'black-hole',
         tagline: 'Beyond the heliosphere',
-        headline: 'Stars and strong-field spacetime',
+        headline: 'Stars, black holes and the galaxy',
         intro: 'Each star here is rendered from its own measured parameters — radius, temperature, rotation, mass loss — '
              + 'not from an artist’s reference. The black holes are ray-marched against the metric.',
-        note: 'Individual stars rendered from measured parameters, and strong-field spacetime.',
+        note: 'Named stars from measured parameters, black holes, and the galaxy around us.',
         groups: [
             { id: 'stars', label: 'Stars',
-              note: 'Named stars at close range, each one built from its published parameters.' },
-            { id: 'stellar-modelling', label: 'Stellar modelling',
-              note: 'Structure and classification you can drive — the HR diagram with the lid off.' },
+              note: 'Named stars at close range, each built from its published parameters — and stars you can build.' },
             { id: 'black-holes', label: 'Black holes',
               note: 'Ray-marched horizons, accretion flows, and ultramassive mergers.' },
-            // Added 2026-09. A supervoid is neither a star nor a black hole,
-            // and filing it under either would have made the group label a
-            // lie. This takes Deep Space to 3 headers, which is the cap in the
-            // INVARIANT above — the next thing that lands in this section goes
-            // into an existing group or onto the hub page only.
-            { id: 'cosmic-web', label: 'Cosmic web',
-              note: 'Structure on the largest scales — and the emptiness that shapes it.' },
+            { id: 'cosmic-web', label: 'Galaxy & beyond',
+              note: 'The Milky Way in 3D, and structure on the largest scales.' },
+        ],
+    },
+    {
+        id: 'missions',
+        label: 'Missions',
+        href: 'space-missions.html',
+        icon: 'rocket',
+        tagline: 'Plan it, build it, fly it',
+        headline: 'Space missions — plan them, build the craft, and fly them',
+        intro: 'Track the fleet that is flying now, plan a transfer to the Moon or Mars, then design a rocket or a '
+             + 'satellite and fly it through the same atmosphere and drag the operators see.',
+        note: 'The live fleet, mission and launch planning, and spacecraft you design and fly.',
+        groups: [
+            { id: 'plan-track', label: 'Plan & track',
+              note: 'Where the fleet is, where you could send one, and when it is safe to launch.' },
+            { id: 'build-fly', label: 'Build & fly',
+              note: 'Design a rocket or a satellite, then fly it against real physics.' },
         ],
     },
     {
@@ -203,15 +233,11 @@ export const SITE_SECTIONS = [
         tagline: 'Show your working',
         headline: 'How we know the physics holds',
         intro: 'A forecast that is never scored is a guess with a chart. This is the evidence surface: real storms '
-             + 'replayed hour by hour against what the models said at the time, the write-ups, and the engine underneath.',
-        note: 'Validation, methods, and the writing — real storms replayed against what the models said.',
+             + 'replayed hour by hour against what the models said at the time, and the write-ups behind them.',
+        note: 'Real storms replayed against what the models said, and the write-ups behind them.',
         groups: [
             { id: 'hindcast', label: 'Hindcast Lab',
               note: 'Real storms, replayed hour by hour against the models that missed them.' },
-            { id: 'analysis', label: 'Analysis',
-              note: 'Your own site, every dataset on one clock — and every prediction scored the same way.' },
-            { id: 'engine', label: 'Engine & methods',
-              note: 'The compute layer: Rust compiled to WebAssembly, benchmarkable in the browser.' },
         ],
         // Field Notes are the WRITING, and writing is not a simulation, so it
         // has no place in js/simulations-catalog.js. Without this block the
@@ -253,6 +279,35 @@ export const SITE_SECTIONS = [
                     { href: 'recent-development.html', title: 'Recent Development', icon: 'hourglass',
                       badge: 'NEW',
                       blurb: 'Every simulation, data set, layer and fix, grouped by sprint, with a link to open each one.' },
+                ],
+            },
+        ],
+    },
+    {
+        id: 'tools',
+        label: 'Tools',
+        href: 'tools.html',
+        icon: 'engine',
+        tagline: 'Under the hood',
+        headline: 'Every simulation, and the engine they run on',
+        intro: 'The complete index of everything we ship, the Rust-to-WebAssembly compute layer underneath it, '
+             + 'and the place to tell us what to build next.',
+        note: 'The full simulation index, the compute engine, and feedback.',
+        groups: [
+            { id: 'engine', label: 'Engine & methods',
+              note: 'The compute layer: Rust compiled to WebAssembly, benchmarkable in the browser.' },
+        ],
+        extras: [
+            {
+                id: 'index',
+                label: 'Find anything',
+                note: 'The whole catalogue in one grid, and a line straight to us.',
+                countNoun: 'page',
+                links: [
+                    { href: 'simulations.html', title: 'All Simulations', icon: 'solar-system',
+                      blurb: 'Every simulation we ship, grouped by section, on one page.' },
+                    { href: 'feedback.html', title: 'User Feedback', icon: 'notebook',
+                      blurb: 'Report a bug, ask for a feature, and see what changed recently.' },
                 ],
             },
         ],
