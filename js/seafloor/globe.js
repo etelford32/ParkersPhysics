@@ -46,6 +46,7 @@ export function createGlobe(host, { onPickPoint = null, onPickSite = null, onHov
     const markers = new THREE.Group(); markers.renderOrder = 3; scene.add(markers);
     let sites = [], selectedId = null, pin = null;
     const boundaries = new THREE.Group(); boundaries.renderOrder = 3; scene.add(boundaries);
+    const overlay = new THREE.Group(); overlay.renderOrder = 4; scene.add(overlay);
     const state = { exaggeration: exag, vertices: 0, frames: 0, water: true, sites: 0, flying: false, boundaries: true, boundarySegments: 0 };
 
     function buildTerrain() {
@@ -210,6 +211,16 @@ export function createGlobe(host, { onPickPoint = null, onPickSite = null, onHov
                 boundaries.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(styles[fam].hex), transparent: true, opacity: 0.95 })));
             }
             state.boundarySegments = (segs || []).length; dirty = true;
+        },
+        /** A drawn overlay (e.g. a survey line and its swath edges): lines [{pts:[{lat,lon}], hex}] on the sea-level shell. */
+        setOverlay(lines) {
+            while (overlay.children.length) { const o = overlay.children.pop(); o.geometry.dispose(); o.material.dispose(); }
+            for (const L of lines || []) {
+                const arr = []; for (const p of L.pts) { const d = dirOf(p.lat, p.lon); arr.push(d[0] * 1.004, d[1] * 1.004, d[2] * 1.004); }
+                const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+                overlay.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color: new THREE.Color(L.hex), transparent: true, opacity: 0.95 })));
+            }
+            state.overlayLines = (lines || []).length; dirty = true;
         },
         setBoundariesVisible(on) { boundaries.visible = !!on; state.boundaries = !!on; dirty = true; },
         /** One-shot flight of the camera to stand over (lat, lon) at `distance` Earth radii from the centre. */

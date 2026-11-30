@@ -83,7 +83,11 @@ async function boot() {
     wire();
     import('./gravity-view.js').then((m) => { S.gravity = m.mountGravity({ $, esc, fmt }); S.gravity.show(S.id === 'custom' ? null : S.id); }).catch((e) => { $('sf-grav-world').textContent = 'The gravity panel could not start.'; console.warn('gravity view:', e && e.message); });
     import('./ship-view.js').then((m) => { S.ship = m.mountShip({ $, esc, fmt, column: () => (S.id !== 'custom' && S.detail ? S.detail.column : null) }); S.ship.show(S.id === 'custom' ? null : S.id); }).catch((e) => { $('sf-ship-world').textContent = 'The ship panel could not start.'; console.warn('ship view:', e && e.message); });
-    loadCoverage().then((c) => { S.cov = c; window.__seaFloorCoverage = c; $('sf-measured').disabled = false; renderCoverage(); applyGlobeLayer(); renderReadout(); })
+    import('./survey-view.js').then((m) => {
+        S.survey = m.mountSurvey({ $, esc, fmt, getCov: () => S.cov && S.cov.grid, getWorld: () => S.world, getGlobe: () => S.globe,
+            setGlobeLayer: (layer) => { S.layerOverride = layer; applyGlobeLayer(); }, armTool: (fn) => { S.tool = fn; }, showGlobe: () => { if (S.globe && S.mode !== 'globe') setMode('globe'); } });
+    }).catch((e) => { $('sf-sv-head').textContent = 'The survey panel could not start.'; console.warn('survey view:', e && e.message); });
+    loadCoverage().then((c) => { S.cov = c; window.__seaFloorCoverage = c; $('sf-measured').disabled = !!S.layerOverride; if (S.survey) S.survey.onCoverage(); renderCoverage(); applyGlobeLayer(); renderReadout(); })
         .catch((e) => { S.cov = null; $('sf-cov-sub').textContent = 'could not be loaded'; $('sf-cov-head').textContent = 'The coverage data could not be loaded, so nothing is shown here. Nothing is substituted.'; console.warn('coverage:', e && e.message); });
     const q = new URLSearchParams(location.search), want = q.get('site'), at = (q.get('at') || '').split(',').map(Number);
     select(S.rows.some((r) => r.id === want) ? want : 'mariana', { show: S.rows.some((r) => r.id === want) });
@@ -248,6 +252,7 @@ function titles(site, lat, lon) {
 
 // ── the globe: read a depth anywhere, dive anywhere ──────────────────────────
 function pickPoint(p) {
+    if (S.tool) { S.tool(p); return; }               // a panel's drawing tool (the survey line) owns the click while armed
     S.pick = p; S.globe && S.globe.setSelected(S.id, p); renderReadout();
 }
 function globeHover(h, e) {
@@ -811,6 +816,14 @@ function diveSourceLine(c) {
 }
 function applyGlobeLayer() {
     if (!S.globe || !S.world) return;
+    const ov = S.layerOverride;
+    $('sf-measured').disabled = !S.cov || !!ov;
+    if (ov) {                                         // the survey panel's priority / plan layer
+        S.globe.setTexture(ov.rgba, ov.nx, ov.ny);
+        S.globe.setWater(false); $('sf-water').disabled = true;
+        $('sf-cov-keys').hidden = false; $('sf-cov-keys').innerHTML = ov.keys;
+        return;
+    }
     const on = !!(S.cov && $('sf-measured').checked);
     if (on) {
         if (!S.covTex) S.covTex = coverageTexture(S.cov.grid);

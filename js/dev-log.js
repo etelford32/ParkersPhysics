@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'sea-floor-survey-plan', date: '2026-11-30', pr: null,
+      title: 'Sea Floor: how long would it take to map the rest?', kind: 'simulation',
+      section: 'earth-orbit', icon: 'fluid',
+      summary: 'A survey simulator now works out how many ship-years it would take to map the sea floor nobody has measured. '
+             + 'It uses the swath widths real ships actually achieved rather than a sonar\'s rated maximum, and every assumption is a slider.',
+      highlights: [
+          'With the default assumptions the deep ocean (below 200 m) needs about 1,550 ship-years; with no overlap, no transit and surveying all year, about 610. The often-quoted figure of about 350 is shown beside ours for comparison, not fitted to it.',
+          'The page says where its answer is weakest: 80 % of that ship time falls in shallower water than any of the cruises sailed, where the swath width is held rather than measured.',
+          'Add research ships and robot boats and watch the measured share grow year by year, then paint the plan onto the globe for any year.',
+          'A priority map shows where a ship would most improve on the satellite estimate: deep, unmeasured, and where the gravity data is noisiest.',
+          'Click twice on the globe to draw a survey line and see how many days it takes and how much never-measured sea floor it would cover.',
+      ],
+      links: [{ href: 'sea-floor.html?site=izu-bonin', label: 'Sea Floor: the plan to measure the rest' }] },
     { id: 'sea-floor-ship-instrument', date: '2026-11-30', pr: null,
       title: 'Sea Floor: real survey ships, replayed beam by beam', kind: 'simulation',
       section: 'earth-orbit', icon: 'fluid',

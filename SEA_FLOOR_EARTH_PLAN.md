@@ -1,5 +1,6 @@
 # SEA_FLOOR_EARTH_PLAN.md — measuring the sea floor of planet Earth
 
+> Status 2026-11-30: **S5 (the survey simulator) BUILT** — see §3 S5 "MEASURED".
 > Status 2026-11-30: **S4 (the ship instrument: real multibeam, ray bending, swath) BUILT** — see §3 S4 "MEASURED". CSB was probed and NOT ingested (below).
 > Status 2026-11-30: **S3 (gravity → depth, scored by hold-out) BUILT** — see §3 S3 "MEASURED". 
 > Status 2026-11-29: **S1 (the globe + dives on SRTM15+, R2 archive) and S2 (coverage) BUILT** — owner
@@ -176,6 +177,28 @@ scale S, and the 15″ R2 archive for dives anywhere.
 - Comparisons quoted, not fitted: published fleet-year estimates are `verified: false` rows.
 - Gate: the coverage integral equals swath × track length on flat floors (identity); a lawnmower
   pattern leaves no gap when overlap ≥ 0; a deeper band needs fewer lines (swath ∝ depth).
+
+
+**MEASURED (S5 built 2026-11-30).**
+- **What is left**, from S2's coverage grid placed at the 0.25° world depths (`scripts/build-seafloor-survey.mjs`,
+  `--check`): 314 M km² unmeasured deeper than 200 m; the ocean and measured totals equal the 15″ bake's
+  (to 2e-4 / 0.015 %), while the per-band split differs from the 15″ bands because a 0.25° mean depth
+  is not a 15″ depth (both printed in `survey-inputs.json`).
+- **The swath law is the ships', not a sonar's rating**: swath width ÷ depth from the S4 cruises' own pings —
+  12 kHz ≈ 3.0 at 3–4.5 km falling to ≈ 2.3–2.5 at 7–9.5 km; 30 kHz 1.9 → 0.5 (a strong range limit).
+  No cruise sailed shallower than 3 km, so 24 % of the unmeasured deep area — and, because a swath
+  there is narrow, 80 % of the SHIP TIME — is on a HELD width, said on the page. That is the weakest part
+  of the answer; a shallow-water cruise in the bake is the next step. Four cruises whose sonar the archive does not name and the towed MR1 are left out.
+- **Ship-years**: ~610 bare (no overlap, no transit, surveying all year) and ~1 550 with the default
+  assumptions (10 % overlap, 10 kn, 200 days a year, 25 % transit) — against the commonly quoted ~350
+  (Mayer et al. 2018, from memory, `verified: false`), the difference being mostly the swath: ~2.5 × depth
+  achieved vs the wider figures plans assume. Not fitted, quoted.
+- **Priority** = unmeasured × gravity error (Sandwell & Smith V34.1's own error grid, baked at 0.25° by
+  `scripts/build-seafloor-survey-grav.py`) × depth: a ranking, labelled so. The grid agrees with the site
+  windows' own error plane (max of 2×2 vs mean of 15×15, median ratio in [1, 1.6], gated).
+- The fleet timeline and the "plan at year N" globe layer take the bands deepest-first (most km² per day)
+  and, inside a band, the highest-priority cells first — that order is an assumption and the key says so.
+  Deep Argo floats are not a platform (they map no floor) and the page says why.
 
 ### S6 — The globe, up to the standard of the other pages
 

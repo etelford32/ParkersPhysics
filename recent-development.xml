@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Sea Floor: how long would it take to map the rest?</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-survey-plan</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-survey-plan</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth &amp; Orbit</category>
+      <description>&lt;p&gt;A survey simulator now works out how many ship-years it would take to map the sea floor nobody has measured. It uses the swath widths real ships actually achieved rather than a sonar&amp;#39;s rated maximum, and every assumption is a slider.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;With the default assumptions the deep ocean (below 200 m) needs about 1,550 ship-years; with no overlap, no transit and surveying all year, about 610. The often-quoted figure of about 350 is shown beside ours for comparison, not fitted to it.&lt;/li&gt;&lt;li&gt;The page says where its answer is weakest: 80 % of that ship time falls in shallower water than any of the cruises sailed, where the swath width is held rather than measured.&lt;/li&gt;&lt;li&gt;Add research ships and robot boats and watch the measured share grow year by year, then paint the plan onto the globe for any year.&lt;/li&gt;&lt;li&gt;A priority map shows where a ship would most improve on the satellite estimate: deep, unmeasured, and where the gravity data is noisiest.&lt;/li&gt;&lt;li&gt;Click twice on the globe to draw a survey line and see how many days it takes and how much never-measured sea floor it would cover.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: the plan to measure the rest&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Sea Floor: real survey ships, replayed beam by beam</title>
       <link>https://parkersphysics.com/recent-development.html#sea-floor-ship-instrument</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-ship-instrument</guid>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Local Space</category>
       <description>&lt;p&gt;A clear way to deselect a planet, moon or asteroid and return to the free camera, with panels that no longer misjudge their own size.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Space Ship Designer: real-size engines and a guided ascent</title>
-      <link>https://parkersphysics.com/recent-development.html#spaceship-true-scale</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#spaceship-true-scale</guid>
-      <pubDate>Tue, 06 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth &amp; Orbit</category>
-      <description>&lt;p&gt;Engines are built at their published sizes, each design flies its own optimised two-burn ascent at true scale with winds aloft, and the result card charts the climb.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/spaceship-designer.html&quot;&gt;Open Space Ship Designer&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

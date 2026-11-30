@@ -91,6 +91,17 @@ h2 small { font-weight:400; color:var(--sf-ink-3); font-size:.72rem; }
 .sf-ship-grid svg { width:100%; height:auto; display:block; background:#060b16; border-radius:6px; }
 .sf-ax { fill:var(--sf-ink-3); font-size:10px; }
 #sf-ship-read, #sf-ship-res, #sf-ship-fan-note, #sf-ship-swath-note { font-size:.76rem; color:var(--sf-ink-2); line-height:1.5; margin-top:6px; }
+.sf-sv-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; margin-top:10px; }
+@media (max-width: 1100px) { .sf-sv-grid { grid-template-columns:minmax(0, 1fr); } }
+.sf-sv-grid svg { width:100%; height:auto; display:block; background:#060b16; border-radius:6px; margin-top:6px; }
+.sf-sv-ctl { display:grid; grid-template-columns:auto minmax(0, 1fr) 4.2em; gap:4px 8px; align-items:center; font-size:.74rem; color:var(--sf-ink-2); }
+.sf-sv-ctl input[type=range] { width:100%; min-width:0; }
+.sf-sv-big { font-size:1.35rem; color:var(--sf-ink); margin:8px 0 2px; }
+#sf-sv-plan, #sf-sv-pub, #sf-sv-time-read, #sf-sv-fleet-note, #sf-sv-line, #sf-sv-layer-note { font-size:.76rem; color:var(--sf-ink-2); line-height:1.5; margin-top:6px; }
+#sf-sv-pub ul { margin:4px 0; padding-left:18px; }
+.sf-badge { display:inline-block; font-size:.62rem; padding:0 5px; border:1px solid var(--sf-line); border-radius:8px; color:var(--sf-ink-3); }
+.sf-sv-layers { display:flex; flex-wrap:wrap; gap:10px; font-size:.74rem; margin-top:8px; }
+.sf-sv-ramp { display:inline-block; width:120px; height:8px; vertical-align:middle; border-radius:2px; background:linear-gradient(90deg, rgb(24,26,38), rgb(255,196,92)); }
 .sf-seamount { margin-top:10px; border-top:1px solid var(--sf-line); padding-top:8px; font-size:.76rem; color:var(--sf-ink-2); }
 .sf-seamount h3 { font-size:.78rem; font-weight:600; margin:0 0 6px; }
 .sf-seamount label { display:inline-flex; gap:6px; align-items:center; margin-right:14px; }
@@ -282,6 +293,52 @@ details.sf-table td, details.sf-table th { text-align:right; padding:2px 6px; bo
       </div>
     </div>
     <p class="sf-note"><b>How this works.</b> A multibeam echo sounder fires a fan of a few hundred narrow beams across the ship's track and times each echo. Sound speeds up with pressure and changes with temperature, so every beam bends on its way down (Snell's law); the sonar measures the water and traces each ray through it, which is what puts a beam 70° out on the right spot. Spreading and absorption by the sea water weaken the outer echoes until they are lost, so the swath narrows in deep water, and more so at higher frequency. These are the cruise's own beams from NOAA's archive (NCEI), decoded from MB-System's files and checked against MB-System's own summaries; SRTM15+ is the grid GEBCO is built on.</p>
+  </section>
+
+  <section class="sf-panel sf-span" id="sf-survey-panel">
+    <h2>The plan to measure the rest <small>a survey simulator on the ships' own swaths</small></h2>
+    <p class="sf-cov-head" id="sf-sv-head">How long would it take to map the rest of the sea floor? The answer below is built from what has been measured (the coverage above) and from how wide a swath real ships actually achieved (the cruises above). Every assumption is a control.</p>
+    <div class="sf-sv-grid">
+      <div>
+        <h3 class="sf-h3">The whole ocean <small>one ship, lawnmower lines</small></h3>
+        <div class="sf-sv-ctl">
+          <span>Overlap</span><input id="sf-sv-overlap" type="range" min="0" max="50" step="5" value="10" aria-label="Swath overlap"><span id="sf-sv-overlap-v"></span>
+          <span>Speed</span><input id="sf-sv-speed" type="range" min="3" max="14" step="0.5" value="10" aria-label="Survey speed"><span id="sf-sv-speed-v"></span>
+          <span>Survey days</span><input id="sf-sv-days" type="range" min="100" max="330" step="10" value="200" aria-label="Survey days per year"><span id="sf-sv-days-v"></span>
+          <span>Transit</span><input id="sf-sv-transit" type="range" min="0" max="100" step="5" value="25" aria-label="Transit time as a share of line time"><span id="sf-sv-transit-v"></span>
+          <span>Sonar</span><select id="sf-sv-law" aria-label="Which measured swath law"><option value="12kHz" selected>12 kHz (deep water)</option><option value="30kHz">30 kHz</option></select><span></span>
+          <span>Shelf</span><label><input id="sf-sv-shelf" type="checkbox"> include water shallower than 200 m</label><span></span>
+        </div>
+        <div id="sf-sv-plan" aria-live="polite"></div>
+        <div id="sf-sv-bands"></div>
+        <div id="sf-sv-pub"></div>
+      </div>
+      <div>
+        <h3 class="sf-h3">A fleet over the years</h3>
+        <div class="sf-sv-ctl">
+          <span>Ships</span><input id="sf-sv-ships" type="range" min="0" max="50" step="1" value="10" aria-label="Research vessels"><span id="sf-sv-ships-v"></span>
+          <span>Robot boats</span><input id="sf-sv-usvs" type="range" min="0" max="200" step="5" value="0" aria-label="Uncrewed surface vessels"><span id="sf-sv-usvs-v"></span>
+          <span>Order</span><select id="sf-sv-order" aria-label="Order of work"><option value="deep-first" selected>deepest water first (widest swaths)</option><option value="shallow-first">shallowest first</option></select><span></span>
+          <span>Year</span><input id="sf-sv-year" type="range" min="0" max="60" step="1" value="10" aria-label="Years into the plan"><span id="sf-sv-year-v"></span>
+        </div>
+        <div id="sf-sv-time"></div>
+        <div id="sf-sv-time-read" aria-live="polite"></div>
+        <div id="sf-sv-fleet-note"></div>
+      </div>
+      <div>
+        <h3 class="sf-h3">On the globe</h3>
+        <div class="sf-sv-layers" role="radiogroup" aria-label="Survey layer on the globe">
+          <label><input type="radio" name="sf-sv-layer" value="off" checked> off</label>
+          <label><input type="radio" name="sf-sv-layer" value="priority"> where a ship helps most</label>
+          <label><input type="radio" name="sf-sv-layer" value="plan"> the plan at the chosen year</label>
+        </div>
+        <div id="sf-sv-layer-note"></div>
+        <h3 class="sf-h3" style="margin-top:12px">Draw a survey line</h3>
+        <div class="sf-ship-ctl"><button type="button" class="sf-btn" id="sf-sv-draw" aria-pressed="false">Draw a survey line</button><button type="button" class="sf-btn" id="sf-sv-clear">Clear</button></div>
+        <div id="sf-sv-line" aria-live="polite"></div>
+      </div>
+    </div>
+    <p class="sf-note"><b>How this works.</b> A survey ship mows the sea floor in parallel lines, each as far apart as its swath allows minus an overlap. The swath width used here is the one the cruises above actually achieved at each depth, about 2–3 times the depth for a deep-water 12 kHz sonar, not a manufacturer's maximum. Where those cruises never sailed (mostly water shallower than 3 km) the nearest measured width is held and the page says how much area that affects. Ship speed, days at sea, transit and overlap are assumptions you can change. Deep Argo floats are left out on purpose: they measure the water, not the floor.</p>
   </section>
 
   <section class="sf-panel sf-span" id="sf-plates-panel">

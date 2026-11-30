@@ -87,6 +87,15 @@ the same cell. Two real swath files with their `.fnv` and `.inf` are kept in
 `tests/fixtures/seafloor/mb/` for `tests/seafloor_multibeam_test.py` — never hand-edit them.
 Absorption (Francois & Garrison 1982) is written from memory and marked `verified: false`.
 
+## Survey simulator inputs (2026-11-30)
+
+`survey-inputs.json` is DERIVED by `scripts/build-seafloor-survey.mjs` (`--check`) from files above: the
+coverage grid's unmeasured area placed in 250 m bands at the 0.25° world depths, and the swath law
+(swath width ÷ depth) measured on the baked multibeam cruises. `survey-grav-error.bin.gz` is the mean of
+Sandwell & Smith V34.1's own 1′ error grid in each 0.25° cell (`scripts/build-seafloor-survey-grav.py`,
+`--check`, same pin as the gravity windows; 255 past ±80°, never filled). Fleet speeds and days at sea
+are ASSUMPTIONS shown as controls; the published fleet estimate is from memory, `verified: false`.
+
 ## Diving anywhere — read live, same source
 
 Away from the 28 baked windows, `sea-floor.html` reads the SAME tiles at the moment of the dive,

@@ -321,6 +321,50 @@ test('NEGATIVE CONTROL: ship soundings down ⇒ the panel says so and paints not
     expect(await page.locator('#sf-ship-map').getAttribute('data-drawn')).toBeNull();
 });
 
+test('the plan to measure the rest: ship-years, a fleet, the globe layers and a drawn line', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/sea-floor.html?site=izu-bonin');
+    await page.waitForFunction(() => window.__seaFloorSurvey?.plan && window.__seaFloorGlobe?.state.frames > 0 && window.__seaFloorCoverage, null, { timeout: 120_000 });
+    // the page prints the kernel's own number on the baked inputs
+    const want = await page.evaluate(async () => { const S = await import('/js/seafloor/survey.js'); const i = await (await fetch('data/seafloor/survey-inputs.json')).json(); return S.oceanPlan(i).shipYears; });
+    await expect(page.locator('#sf-sv-plan')).toContainText(Math.round(want).toLocaleString('en-US') + ' ship-years');
+    await expect(page.locator('#sf-sv-pub')).toContainText('unchecked');
+    // more ships, more measured by year 10
+    const at10 = () => page.evaluate(() => window.__seaFloorSurvey.fraction);
+    const f10 = await at10();
+    await page.locator('#sf-sv-ships').evaluate((el) => { el.value = 40; el.dispatchEvent(new Event('input')); });
+    expect(await at10()).toBeGreaterThan(f10);
+    // the priority layer replaces the globe's colours and the Measured toggle steps aside
+    await page.evaluate(() => document.querySelector('input[name="sf-sv-layer"][value="priority"]').click());
+    await page.waitForFunction(() => window.__seaFloorSurvey?.layer === 'priority', null, { timeout: 120_000 });
+    await expect(page.locator('#sf-measured')).toBeDisabled();
+    await expect(page.locator('#sf-cov-keys')).toContainText('a ranking, not an error');
+    await page.evaluate(() => document.querySelector('input[name="sf-sv-layer"][value="off"]').click());
+    await expect(page.locator('#sf-measured')).toBeEnabled();
+    // two clicks on the globe draw a survey line; the readout is the kernel's
+    await page.locator('#sf-stage-panel').scrollIntoViewIfNeeded();
+    await page.evaluate(() => { window.__seaFloorGlobe.flyTo(-12, -140, 3.0, 50); });   // not awaited: the flight runs on the render loop
+    await page.waitForFunction(() => !window.__seaFloorGlobe.state.flying, null, { timeout: 60_000 });
+    await page.evaluate(() => document.getElementById('sf-sv-draw').click());
+    for (const [lat, lon] of [[-8, -148], [-16, -132]]) {
+        const s = await page.evaluate(([a, o]) => window.__seaFloorGlobe.screenOf(a, o), [lat, lon]);
+        await page.mouse.click(s.x, s.y); await page.waitForTimeout(800);
+    }
+    await page.waitForFunction(() => window.__seaFloorSurveyLine, null, { timeout: 60_000 });
+    const line = await page.evaluate(() => window.__seaFloorSurveyLine);
+    expect(line.lengthKm).toBeGreaterThan(1000); expect(line.newKm2).toBeGreaterThan(0); expect(line.newKm2).toBeLessThanOrEqual(line.sweptKm2);
+    expect(await page.evaluate(() => window.__seaFloorGlobe.state.overlayLines)).toBe(3);
+    await expect(page.locator('#sf-sv-line')).toContainText('never been measured');
+    expect(errors).toEqual([]);
+});
+
+test('NEGATIVE CONTROL: survey inputs down ⇒ the panel says so and plans nothing', async ({ page }) => {
+    await page.route('**/data/seafloor/survey-inputs.json', (r) => r.fulfill({ status: 503, body: '' }));
+    await boot(page, '/sea-floor.html?site=izu-bonin');
+    await expect(page.locator('#sf-sv-head')).toContainText('could not be loaded');
+    await expect(page.locator('#sf-sv-plan')).toBeEmpty();
+});
+
 test('NEGATIVE CONTROL: no cast archive ⇒ depths stay, no temperature is invented', async ({ page }) => {
     await page.route('**/data/seafloor/casts.json.gz', (r) => r.fulfill({ status: 503, body: '' }));
     await boot(page);
