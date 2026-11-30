@@ -33,6 +33,8 @@
 
 import { extrapolateStormTrack, interpolateTrackAtHour, FORECAST_HORIZONS_H }
     from './storm-forecast.js';
+import { CLASS_META, BASIN_LABEL, categoryFromKt, bearingLabel, escapeHtml,
+         formatLatLon, rankStorms, feedSummary } from './storm-watch-model.js';
 
 // Maximum scrubber hour. Locked to the last published NHC horizon so the
 // slider can't drag the user past where our error radii are defined.
@@ -42,67 +44,9 @@ const MAX_SCRUB_H = FORECAST_HORIZONS_H[FORECAST_HORIZONS_H.length - 1];   // 12
 // look-ahead. Stored as plain integer hours; defaults to 0 (= "now").
 const SCRUB_STORAGE_KEY = 'earth-storm-scrub-hours-v1';
 
-// Saffir–Simpson cutoffs for sustained wind (knots). Used to assign a
-// hurricane category and pick the badge tint.
-const CATEGORY_CUTOFFS_KT = [64, 83, 96, 113, 137];   // Cat 1..5 lower bounds
-
-// Classification → display label + background tint. Tints walk warm as
-// the storm intensifies; the same gradient is reused on the intensity
-// bar so the visual story is monotonic in danger.
-const CLASS_META = {
-    TD:  { label: 'Tropical Depression', tint: '#3a8acb' },
-    TS:  { label: 'Tropical Storm',      tint: '#3ec1b8' },
-    HU:  { label: 'Hurricane',           tint: '#f59f3b' },
-    TY:  { label: 'Typhoon',             tint: '#f08020' },
-    STY: { label: 'Super Typhoon',       tint: '#e64545' },
-    MH:  { label: 'Major Hurricane',     tint: '#d8345f' },
-    // JTWC/EONET vocabulary for Southern Hemisphere + Indian Ocean systems
-    // (api/storms.js merges NASA EONET for the basins NHC doesn't cover).
-    TC:  { label: 'Tropical Cyclone',    tint: '#e08030' },
-    SD:  { label: 'Subtropical Depression', tint: '#5a7fb0' },
-    SS:  { label: 'Subtropical Storm',   tint: '#4aa8a0' },
-    EX:  { label: 'Post-Tropical',       tint: '#8a8fa8' },
-};
-
-// Pretty basin names — the upstream codes are terse.
-const BASIN_LABEL = {
-    ATLANTIC: 'Atlantic',
-    EPAC:     'East Pacific',
-    CPAC:     'Central Pacific',
-    WPAC:     'West Pacific',
-    IO:       'Indian Ocean',
-    SH:       'Southern Hemisphere',
-};
-
-function categoryFromKt(kt) {
-    if (!Number.isFinite(kt)) return null;
-    let cat = 0;
-    for (let i = 0; i < CATEGORY_CUTOFFS_KT.length; i++) {
-        if (kt >= CATEGORY_CUTOFFS_KT[i]) cat = i + 1;
-    }
-    return cat;   // 0 = sub-hurricane
-}
-
-// 16-point compass label from a degrees-from-north heading. Ratings of
-// "moving WSW at 10 kt" read better in plain text on a small card than
-// a compass rose ever would.
-function bearingLabel(deg) {
-    if (!Number.isFinite(deg)) return '—';
-    const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE',
-                  'S','SSW','SW','WSW','W','WNW','NW','NNW'];
-    return dirs[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
-}
-
-// Escape text that lands in innerHTML. Storm names and the route's
-// degradation notes are upstream strings — NOAA/NASA are trusted, but a
-// stray quote or angle bracket in a bulletin would silently break the
-// card markup, and "the panel renders nothing" is exactly the failure
-// mode this module is being hardened against.
-function escapeHtml(v) {
-    return String(v ?? '')
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
+// Classification table, basin names, the Saffir–Simpson ladder, ranking and
+// the feed-health sentences live in js/storm-watch-model.js — the ONE copy
+// this modal and storm-watch.html both read.
 
 // Short local clock for the footer / "last known" disclosures. Takes an
 // explicit epoch so a caller can never accidentally pass the wall clock
@@ -112,11 +56,6 @@ function formatClock(ms) {
     return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-function formatLatLon(lat, lon) {
-    const ns = lat >= 0 ? 'N' : 'S';
-    const ew = lon >= 0 ? 'E' : 'W';
-    return `${Math.abs(lat).toFixed(1)}° ${ns}, ${Math.abs(lon).toFixed(1)}° ${ew}`;
-}
 
 // Scrubber readout — UTC date/time at issue + hours offset. Hand-rolled
 // rather than Intl.DateTimeFormat so the output is deterministic across
@@ -318,6 +257,21 @@ body.ev-verdict-solo #${PANEL_ID} {
     text-overflow:ellipsis; overflow:hidden; white-space:nowrap;
     text-transform:capitalize;
 }
+#${PANEL_ID} .sw-line { font-size:9.5px; color:#aab; }
+#${PANEL_ID} a.sw-fullpage { text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
+/* LIGHT THEME (2026-11-30). EarthView turns light by daylight and the
+   card text below was written for a dark glass panel only: the storm
+   NAME (#ffd9b8) and the Cat label sat at ~1.3:1 on white — the panel
+   read as empty cards ("Storm Watch is broken"). Every colour a card
+   prints gets a light twin here; the badge keeps its white-on-tint. */
+html.theme-light #${PANEL_ID} .sw-name { color:#5a2a00; }
+html.theme-light #${PANEL_ID} .sw-cat  { color:#a6420a; }
+html.theme-light #${PANEL_ID} .sw-line { color:#3d4756; }
+html.theme-light #${PANEL_ID} .sw-row2 { color:#4d5868; }
+html.theme-light #${PANEL_ID} .sw-mv-arrow { color:#b5540f; }
+html.theme-light #${PANEL_ID} .sw-empty { color:#3d4756; }
+html.theme-light #${PANEL_ID} .sw-foot  { color:#4d5868; }
+html.theme-light #${PANEL_ID} .sw-bar   { background:rgba(20,40,70,.12); }
 #${PANEL_ID} .sw-cat {
     font-size:9px; color:#ffa060; font-weight:600;
     flex-shrink:0;
@@ -483,6 +437,8 @@ function buildPanelDOM() {
         <div class="panel-header" data-minimize="${PANEL_ID}">
             <h3><span class="sw-pulse" id="${PANEL_ID}-pulse"></span>🌀 Storm Watch <span id="${PANEL_ID}-count" style="opacity:.6;font-weight:400;margin-left:4px;"></span></h3>
             <div class="panel-actions">
+                <a class="panel-btn sw-fullpage" href="storm-watch.html" target="_blank" rel="noopener"
+                   title="Open Storm Watch as a full page — map, forecast tracks, basin coverage">⤢</a>
                 <button class="panel-btn sw-retry" id="${PANEL_ID}-retry" title="Refresh storm feeds">↻</button>
                 <button class="panel-btn" data-minimize-btn="${PANEL_ID}" title="Minimise">▾</button>
                 <button class="panel-btn panel-close" data-close="${PANEL_ID}" title="Close">✕</button>
@@ -922,17 +878,14 @@ export class StormWatchPanel {
         // printing "No active tropical cyclones worldwide right now. 🌊"
         // — a positive claim of absence — on top of a feed that had
         // returned nothing at all. See js/storm-feed.js's header.
-        const feedDown = status === 'offline' || status === 'stale';
-        const partial  = status === 'partial';
-        const missing  = detail?.missingBasins ?? [];
+        // The three claims (feed down / partial / quiet) are computed ONCE,
+        // in js/storm-watch-model.js, so storm-watch.html says the same.
+        const sum      = feedSummary(detail);
+        const feedDown = sum.feedDown;
+        const partial  = sum.partial;
 
-        // Sort by intensity descending — the headline UI is "scariest
-        // storms first." Filter out any with non-finite intensity to
-        // keep a clean ranking.
-        const ranked = all
-            .filter(s => Number.isFinite(s.intensityKt))
-            .sort((a, b) => b.intensityKt - a.intensityKt)
-            .slice(0, this._maxStorms);
+        // Scariest storms first; non-finite intensity is never ranked.
+        const ranked = rankStorms(all, this._maxStorms);
 
         // Pulse colour reflects feed health across the whole vocabulary.
         // Only 'live' leaves every modifier off (warm + animated).
@@ -951,19 +904,13 @@ export class StormWatchPanel {
         if (this._healthEl) {
             const h = this._healthEl;
             h.classList.remove('show', 'partial', 'down');
-            if (feedDown) {
-                const when = Number.isFinite(detail?.updatedMs)
-                    ? ` Showing last known positions from ${formatClock(detail.updatedMs)}.`
+            if (sum.health) {
+                const when = sum.health.lastKnownMs != null
+                    ? ` Showing last known positions from ${formatClock(sum.health.lastKnownMs)}.`
                     : '';
-                h.classList.add('show', 'down');
-                h.innerHTML = `<b>Storm feeds unreachable.</b> `
-                    + `${escapeHtml(detail?.note || 'NOAA NHC and NASA EONET did not respond.')}`
-                    + `${all.length ? escapeHtml(when) : ''}`;
-            } else if (partial) {
-                h.classList.add('show', 'partial');
-                h.innerHTML = `<b>Partial coverage.</b> `
-                    + escapeHtml(detail?.note
-                        || `${missing.map(b => BASIN_LABEL[b] ?? b).join(', ')} not covered.`);
+                h.classList.add('show', sum.health.kind);
+                h.innerHTML = `<b>${escapeHtml(sum.health.title)}</b> `
+                    + escapeHtml(sum.health.text) + escapeHtml(when);
             } else {
                 h.textContent = '';
             }
@@ -973,31 +920,13 @@ export class StormWatchPanel {
             // "N active" is a claim about the whole planet. On a partial
             // or stale payload it is only a claim about what we could see,
             // so the wording changes with the evidence.
-            this._countEl.textContent =
-                !all.length            ? ''
-                : feedDown             ? `· ${all.length} last known`
-                : partial              ? `· ${all.length} visible`
-                :                        `· ${all.length} active`;
+            this._countEl.textContent = sum.countLabel ? `· ${sum.countLabel}` : '';
         }
 
         if (ranked.length === 0) {
-            // THREE different claims, three different sentences. An empty
-            // list from a dead feed is NOT evidence of a quiet ocean, and
-            // saying so was the original bug.
-            let emptyMsg;
-            if (feedDown) {
-                emptyMsg = 'No storm data — the NHC and EONET feeds are unreachable. '
-                         + 'This is not a report that the tropics are quiet.';
-            } else if (status === 'connecting') {
-                emptyMsg = 'Contacting storm feeds…';
-            } else if (partial) {
-                const seen = missing.length
-                    ? `the ${missing.map(b => BASIN_LABEL[b] ?? b).join(', ')} feed is down`
-                    : 'one feed is down';
-                emptyMsg = `No active cyclones in the basins we can currently see — ${seen}.`;
-            } else {
-                emptyMsg = 'No active tropical cyclones worldwide right now. 🌊';
-            }
+            // THREE different claims, three different sentences. An empty list from a dead feed is NOT evidence of a quiet
+            // ocean — feedSummary words the three cases differently.
+            const emptyMsg = sum.empty;
             this._listEl.innerHTML = `<div class="sw-empty">${escapeHtml(emptyMsg)}</div>`;
             // No storms left — drop any lingering active focus so the
             // overlay clears and the host's onStormFocus fires with null.
@@ -1069,7 +998,7 @@ export class StormWatchPanel {
                     <span class="sw-name">${escapeHtml((s.name ?? 'Unnamed').toLowerCase())}</span>
                     <span class="sw-cat">${cat ? `Cat ${cat}` : ''}</span>
                 </div>
-                <div style="font-size:9.5px;color:#aab;">
+                <div class="sw-line">
                     ${Math.round(s.intensityKt)} kt · ${mph} mph${press ? ' · ' + press : ''}
                 </div>
                 <div class="sw-bar"><div class="sw-bar-fill" style="width:${barPct.toFixed(0)}%"></div></div>

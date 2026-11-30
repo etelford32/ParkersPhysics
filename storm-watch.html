@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script src="js/preview-mode.js"></script>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Storm Watch · Parkers Physics</title>
+<link rel="canonical" href="https://parkersphysics.com/storm-watch.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Parkers Physics">
+<meta property="og:url" content="https://parkersphysics.com/storm-watch.html">
+<meta property="og:title" content="Storm Watch — every active tropical cyclone on Earth">
+<meta property="og:description" content="Live hurricanes, typhoons and cyclones from NOAA NHC and NASA EONET (JTWC), ranked by intensity, mapped, with a 5-day track projected from each storm's own motion.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Storm Watch — every active tropical cyclone on Earth">
+<meta name="twitter:description" content="Hurricanes, typhoons and cyclones worldwide, live from NOAA NHC and NASA EONET, with per-basin coverage and 5-day tracks.">
+<meta name="description" content="Storm Watch lists every active tropical cyclone worldwide from NOAA NHC and NASA EONET (JTWC), ranked by intensity on a live map, says which ocean basins the feeds can currently see, and projects a 5-day kinematic track with NHC's average error cone.">
+
+<link rel="stylesheet" href="colors_and_type.css">
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+html { height:auto; overflow-y:auto; }
+body {
+    width:100%; min-height:100vh; overflow-x:clip;
+    background:#03050c; color:#cfd6ea;
+    font-family:'Segoe UI', system-ui, sans-serif;
+}
+#sw-app {
+    display:grid; grid-template-columns:minmax(0, 1fr) 380px; align-content:start;
+    gap:14px; padding:14px; min-height:calc(100vh - 50px);
+}
+@media (max-width: 1150px) { #sw-app { grid-template-columns:minmax(0, 1fr); } }
+@media (max-width: 768px) { #sw-app { padding:10px; gap:10px; } }
+.sw-panel {
+    background:rgba(10,14,30,.74); border:1px solid rgba(255,150,80,.14);
+    border-radius:12px; padding:13px 15px; min-width:0;
+}
+.sw-panel h2 {
+    font-size:.67rem; text-transform:uppercase; letter-spacing:.14em;
+    color:#ffb37a; font-weight:700; margin-bottom:9px;
+}
+.sw-panel h2 small { text-transform:none; letter-spacing:0; color:#8a93ad; font-weight:500; margin-left:6px; }
+.sw-muted { color:#8a93ad; }
+.sw-fine { font-size:.68rem; color:#8a93ad; line-height:1.5; margin-top:6px; }
+.num { text-align:right; font-variant-numeric:tabular-nums; }
+a { color:#ffb37a; }
+
+/* hero */
+#sw-hero { grid-column:1 / -1; padding:10px 14px; }
+#sw-hero-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+#sw-hero h1 {
+    font-size:1.15rem; font-weight:800;
+    background:linear-gradient(100deg, #fff1e0 20%, #ff9a2e 90%);
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+}
+#sw-hero p { font-size:.78rem; color:#a7b0c8; line-height:1.5; margin-top:4px; max-width:900px; }
+#sw-feed {
+    margin-left:auto; display:flex; align-items:center; gap:8px;
+    font-size:.72rem; color:#a7b0c8; font-variant-numeric:tabular-nums;
+}
+.sw-pulse {
+    width:9px; height:9px; border-radius:50%; flex-shrink:0;
+    background:#ff9a2e; box-shadow:0 0 8px rgba(255,154,46,.7);
+}
+.sw-pulse[data-status="live"] { animation:sw-blink 2.2s ease-in-out infinite; }
+.sw-pulse[data-status="partial"] { background:#f2c94c; box-shadow:0 0 8px rgba(242,201,76,.6); }
+.sw-pulse[data-status="stale"],
+.sw-pulse[data-status="offline"] { background:#e05a45; box-shadow:0 0 8px rgba(224,90,69,.7); }
+.sw-pulse[data-status="connecting"] { background:#6b7590; box-shadow:none; }
+@keyframes sw-blink { 50% { opacity:.35; } }
+@media (prefers-reduced-motion: reduce) { .sw-pulse { animation:none !important; } }
+#sw-refresh {
+    background:transparent; border:1px solid rgba(255,150,80,.3); color:#ffb37a;
+    border-radius:6px; padding:3px 9px; font-size:.72rem; cursor:pointer;
+}
+#sw-refresh:hover { background:rgba(255,150,80,.12); }
+#sw-refresh[disabled] { opacity:.5; cursor:progress; }
+
+#sw-health {
+    grid-column:1 / -1; border-radius:10px; padding:9px 13px;
+    font-size:.78rem; line-height:1.5;
+}
+#sw-health[hidden] { display:none; }
+#sw-health[data-kind="down"]    { background:rgba(224,90,69,.12); border:1px solid rgba(224,90,69,.45); color:#ffc0b4; }
+#sw-health[data-kind="partial"] { background:rgba(242,201,76,.10); border:1px solid rgba(242,201,76,.4); color:#ffe39a; }
+
+/* map */
+#sw-map-wrap { position:relative; width:100%; aspect-ratio:2 / 1; border-radius:8px; overflow:hidden; background:#06101f; }
+#sw-map { display:block; width:100%; height:100%; cursor:crosshair; }
+#sw-map-tip {
+    position:absolute; pointer-events:none; z-index:2;
+    background:rgba(6,10,22,.92); border:1px solid rgba(255,150,80,.35);
+    border-radius:6px; padding:5px 8px; font-size:.72rem; color:#e6ebf7; white-space:nowrap;
+}
+#sw-map-tip[hidden] { display:none; }
+#sw-map-empty {
+    position:absolute; inset:auto 0 12px 0; text-align:center; pointer-events:none;
+    font-size:.78rem; color:#cfd6ea; text-shadow:0 1px 3px #000;
+}
+#sw-map-empty[hidden] { display:none; }
+
+#sw-map-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+#sw-view { display:flex; gap:6px; }
+
+/* scrubber */
+#sw-scrub { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:8px 10px; align-items:center; margin-top:10px; }
+#sw-play {
+    background:rgba(255,150,80,.14); border:1px solid rgba(255,150,80,.4); color:#ffc79a;
+    border-radius:6px; width:34px; height:28px; cursor:pointer; font-size:.8rem;
+}
+#sw-range { width:100%; accent-color:#ff9a2e; }
+#sw-scrub-readout { font-size:.74rem; color:#ffd9b8; font-variant-numeric:tabular-nums; min-width:180px; text-align:right; }
+#sw-chips { grid-column:1 / -1; display:flex; gap:6px; flex-wrap:wrap; }
+.sw-chip {
+    background:transparent; border:1px solid rgba(255,150,80,.3); color:#ffb37a;
+    border-radius:5px; padding:3px 9px; font-size:.7rem; cursor:pointer;
+}
+.sw-chip[aria-pressed="true"] { background:#d96a1a; border-color:#d96a1a; color:#fff; }
+@media (max-width: 600px) {
+    #sw-scrub-readout { grid-column:1 / -1; text-align:left; min-width:0; }
+}
+
+/* list */
+#sw-side { display:flex; flex-direction:column; gap:14px; min-width:0; }
+#sw-list { display:flex; flex-direction:column; gap:8px; }
+.sw-card {
+    display:block; width:100%; text-align:left; font:inherit; color:inherit;
+    background:rgba(255,255,255,.025); border:1px solid rgba(255,150,80,.12);
+    border-radius:9px; padding:9px 11px; cursor:pointer;
+}
+.sw-card:hover { border-color:rgba(255,150,80,.4); }
+.sw-card[aria-pressed="true"] { background:rgba(255,140,60,.14); border-color:rgba(255,150,80,.65); }
+.sw-card-r1 { display:flex; align-items:center; gap:8px; }
+.sw-badge { font-size:.62rem; font-weight:700; letter-spacing:.04em; color:#fff; padding:2px 6px; border-radius:4px; flex-shrink:0; }
+.sw-name { font-weight:700; font-size:.88rem; color:#ffe2c8; text-transform:capitalize; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sw-cat { font-size:.72rem; font-weight:700; color:#ffa060; flex-shrink:0; }
+.sw-card-r2 { font-size:.74rem; color:#c2cadd; margin-top:3px; font-variant-numeric:tabular-nums; }
+.sw-bar { height:4px; border-radius:2px; background:rgba(255,255,255,.07); margin:6px 0 5px; overflow:hidden; }
+.sw-bar > i { display:block; height:100%; background:linear-gradient(90deg,#3a8acb 0%,#3ec1b8 25%,#f59f3b 55%,#f08020 75%,#e64545 92%,#d8345f 100%); }
+.sw-card-r3 { display:flex; justify-content:space-between; gap:8px; font-size:.7rem; color:#98a2bb; }
+.sw-arrow { display:inline-block; color:#ffb070; }
+.sw-at { font-size:.7rem; color:#ffc79a; margin-top:4px; font-variant-numeric:tabular-nums; }
+.sw-at:empty { display:none; }
+#sw-empty { font-size:.82rem; color:#c2cadd; line-height:1.55; padding:6px 2px; }
+#sw-empty[hidden] { display:none; }
+
+/* detail */
+#sw-detail { grid-column:1 / -1; }
+#sw-detail[hidden] { display:none; }
+#sw-detail-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:18px; }
+@media (max-width: 900px) { #sw-detail-grid { grid-template-columns:minmax(0,1fr); } }
+#sw-detail h3 { font-size:1rem; color:#ffe2c8; text-transform:capitalize; display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+dl.sw-facts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:5px 14px; font-size:.78rem; }
+dl.sw-facts dt { color:#8a93ad; }
+dl.sw-facts dd { color:#e6ebf7; font-variant-numeric:tabular-nums; }
+.sw-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.sw-btn {
+    display:inline-block; text-decoration:none; font-size:.74rem; font-weight:600;
+    border:1px solid rgba(255,150,80,.45); color:#ffc79a; border-radius:6px; padding:5px 11px;
+}
+.sw-btn:hover { background:rgba(255,150,80,.12); }
+table.sw-table { width:100%; border-collapse:collapse; font-size:.76rem; }
+.sw-table th { text-align:left; color:#8a93ad; font-weight:600; padding:4px 6px; border-bottom:1px solid rgba(255,255,255,.08); }
+.sw-table td { padding:4px 6px; border-bottom:1px solid rgba(255,255,255,.04); color:#d8deec; }
+.sw-table tr[data-current="true"] td { background:rgba(255,140,60,.12); }
+.sw-ok  { color:#6fd6a0; }
+.sw-bad { color:#ff9a87; }
+.sw-unk { color:#8a93ad; }
+
+/* method / legend */
+#sw-method { grid-column:1 / -1; display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:18px; }
+@media (max-width: 900px) { #sw-method { grid-template-columns:minmax(0,1fr); } }
+#sw-method p { font-size:.78rem; color:#b6bfd4; line-height:1.6; margin-bottom:8px; }
+#sw-method b { color:#e6ebf7; }
+</style>
+<link rel="stylesheet" href="js/nav-styles.css">
+</head>
+<body>
+<nav></nav>
+<script type="module">import { initNav } from "./js/nav.js?v=20260424"; initNav("storm-watch");</script>
+
+<main id="sw-app">
+    <section id="sw-hero" class="sw-panel">
+        <div id="sw-hero-row">
+            <h1>🌀 Storm Watch</h1>
+            <div id="sw-feed" role="status" aria-live="polite">
+                <span class="sw-pulse" id="sw-pulse" data-status="connecting"></span>
+                <span id="sw-feed-text">Contacting storm feeds…</span>
+                <button id="sw-refresh" type="button" title="Ask NOAA NHC and NASA EONET again">↻ Refresh</button>
+            </div>
+        </div>
+        <p>Every active tropical cyclone on Earth — hurricanes, typhoons and cyclones — live from
+           <b>NOAA NHC</b> (Atlantic, East &amp; Central Pacific) and <b>NASA EONET</b> (JTWC: West Pacific,
+           Indian Ocean, Southern Hemisphere), ranked by sustained wind. Scrub ahead to see where each storm's
+           <em>current motion</em> carries it over the next five days. The same feed drives the Storm Watch panel on
+           <a href="earth.html">EarthView</a>.</p>
+    </section>
+
+    <div id="sw-health" role="alert" hidden></div>
+
+    <section class="sw-panel" id="sw-map-panel">
+        <div id="sw-map-head">
+            <h2>Map <small id="sw-map-sub">positions now</small></h2>
+            <div id="sw-view" role="group" aria-label="Map extent">
+                <button class="sw-chip" type="button" data-view="fit" aria-pressed="true" title="Zoom to the active storms and their 5-day tracks">Fit storms</button>
+                <button class="sw-chip" type="button" data-view="world" aria-pressed="false" title="Whole world">World</button>
+            </div>
+        </div>
+        <div id="sw-map-wrap">
+            <canvas id="sw-map" aria-label="Map of active tropical cyclones"></canvas>
+            <div id="sw-map-tip" hidden></div>
+            <div id="sw-map-empty" hidden></div>
+        </div>
+        <div id="sw-scrub" aria-label="Forecast time scrubber">
+            <button id="sw-play" type="button" title="Play the 5-day projection" aria-label="Play">▶</button>
+            <input id="sw-range" type="range" min="0" max="120" step="1" value="0" aria-label="Hours ahead">
+            <span id="sw-scrub-readout">now</span>
+            <div id="sw-chips" role="group" aria-label="Jump to forecast day">
+                <button class="sw-chip" type="button" data-hour="0">Now</button>
+                <button class="sw-chip" type="button" data-hour="24">+1 d</button>
+                <button class="sw-chip" type="button" data-hour="48">+2 d</button>
+                <button class="sw-chip" type="button" data-hour="72">+3 d</button>
+                <button class="sw-chip" type="button" data-hour="96">+4 d</button>
+                <button class="sw-chip" type="button" data-hour="120">+5 d</button>
+            </div>
+        </div>
+        <p class="sw-fine">Dashed line and shaded cone: a <b>kinematic projection</b> of each storm's current heading and speed
+           with NHC's average track-error radii — <b>not NHC's or JTWC's official forecast</b>. Never use it for
+           safety decisions; follow the links on each storm to the official advisory.</p>
+    </section>
+
+    <aside id="sw-side">
+        <section class="sw-panel">
+            <h2>Active storms <small id="sw-count"></small></h2>
+            <div id="sw-list"></div>
+            <div id="sw-empty" hidden></div>
+            <p class="sw-fine" id="sw-foot">Source: NOAA NHC + NASA EONET</p>
+        </section>
+        <section class="sw-panel">
+            <h2>Basin coverage <small>which feeds can see where</small></h2>
+            <table class="sw-table" id="sw-basins">
+                <thead><tr><th>Basin</th><th>Watched by</th><th class="num">Storms</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <p class="sw-fine">A basin whose feed did not answer reads “unknown” — never zero.</p>
+        </section>
+    </aside>
+
+    <section id="sw-detail" class="sw-panel" hidden aria-live="polite"></section>
+
+    <section id="sw-method" class="sw-panel">
+        <div>
+            <h2>What you are looking at</h2>
+            <p><b>Measured.</b> Each storm's position, sustained wind, central pressure (NHC storms only) and motion come
+               from the agencies' latest fix. NHC publishes motion directly; for JTWC storms carried by EONET the motion is
+               derived from the last two track points, six hours apart.</p>
+            <p><b>Projected.</b> The 5-day track steps along a great circle at the storm's current heading and speed, with a
+               gentle poleward recurvature beyond 20° latitude ramping in after 24 h. The cone radius at each step is NHC's
+               published average Atlantic track error (24 NM at 12 h to 137 NM at 120 h). Real storms turn, stall and
+               intensify; the official forecast includes those, this projection does not.</p>
+            <p><b>Honest when a feed is down.</b> If NHC or EONET do not answer, the page says which basins it cannot see.
+               An empty list is printed as “no active cyclones” only when both feeds answered.</p>
+        </div>
+        <div>
+            <h2>Saffir–Simpson scale <small>sustained 1-minute wind</small></h2>
+            <table class="sw-table" id="sw-ss"><thead><tr><th>Category</th><th class="num">kt</th><th class="num">mph</th></tr></thead><tbody></tbody></table>
+            <p class="sw-fine">Below 64 kt a system is a tropical storm (34–63 kt) or depression. JTWC calls a West Pacific
+               storm a typhoon at 64 kt and a super typhoon at 130 kt.</p>
+        </div>
+    </section>
+</main>
+
+<script type="module" src="js/storm-watch-page.js"></script>
+</body>
+</html>
