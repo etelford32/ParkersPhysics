@@ -9,11 +9,13 @@
 
 import * as M from './model.js';
 import { decodeCatalog, searchPlanets, modelInputs, findPlanet, sizeErrors } from './catalog.js';
+import * as TR from './transit.js';
+import { ICE } from './ebm.js';
 
 const $ = id => document.getElementById(id);
 const S = {
     cat: null, planet: null, display: null, result: null, stage: null,
-    opts: { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto' },
+    opts: { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm' },
     scale: { a: 1, m: 1, r: 1 },
 };
 window.__exo = S;
@@ -58,9 +60,13 @@ function assess() {
     else if (known) opts.water = known.water;
     for (const k of ['albedo', 'tau', 'epsilon', 'pressureBar']) if (o[k] != null) opts[k] = o[k];
     if (o.locked !== 'auto') opts.locked = o.locked === 'locked';
+    opts.climateModel = o.climateModel;
+    opts.climateStart = o.climateStart;
+    opts.obliquityDeg = o.obliquityDeg ?? (known ? known.obliquityDeg : 0);
     const r = M.assessPlanet(w, star, opts);
     r.whatIf = whatIf;
-    r.tuned = ['albedo', 'tau', 'epsilon', 'pressureBar'].some(k => o[k] != null);
+    r.tuned = ['albedo', 'tau', 'epsilon', 'pressureBar', 'obliquityDeg'].some(k => o[k] != null);
+    r.obliquityKnown = o.obliquityDeg == null && !!known;
     return r;
 }
 
@@ -73,15 +79,19 @@ function recompute({ restage = true } = {}) {
     }
     renderReadouts(r);
     renderSurface(r);
+    renderClimate(r);
+    renderTransit(r);
     renderControls(r);
     drawHz(r);
     renderNotes(r);
     if (restage && S.stage) {
         const tex = M.temperatureTexture({
-            meanK: r.climate.meanK, epsilon: r.atmosphere.epsilon, locked: r.rotation.locked,
+            tempAt: r.climate.tempAt,
             boilK: r.climate.boilK, solidSurface: r.climate.solidSurface,
         });
         S.stage.setPlanet(r, tex, { seed: seedOf(S.planet.name) });
+        S.stage.selName = S.display || S.planet.name;
+        S.stage.setSiblings(S.siblings || []);
         $('xp-scale-note').textContent = `System view: 1 grid unit = 1 % of the orbit's semi-major axis; the star is drawn at its true size, the planet ×${sig(S.stage.enlargement, 2)} enlarged so it can be seen. Planet view: the star is shown at its true angular size from the planet (${sig(angularSizeDeg(r), 2)}° across; the Sun from Earth is 0.53°).`;
     }
 }
@@ -129,11 +139,15 @@ function renderReadouts(r) {
         `<tr class="xp-sec"><th colspan="3">Atmosphere &amp; climate</th></tr>`,
         row('Can it hold air?', shoreTxt, 'modelled', `${sig(shore.ratio, 2)}× the shoreline${shore.mDwarfCaveat ? '; optimistic for a red dwarf (strong early X-rays)' : ''}`),
         row('Atmosphere', r.atmosphere.preset.label, atmKind, r.atmosphere.preset.calibratedOn ? `greenhouse calibrated on ${r.atmosphere.preset.calibratedOn}` : ''),
-        row('Equilibrium temperature', `${sig(r.climate.teqK, 3)} K <small>(${sig(r.climate.teqK - 273.15, 3)} °C)</small>`, r.tuned || r.atmosphere.assumed ? 'assumed' : 'derived', `Bond albedo ${sig(r.atmosphere.albedo, 2)}`),
+        row('Equilibrium temperature', `${sig(r.climate.teqK, 3)} K <small>(${sig(r.climate.teqK - 273.15, 3)} °C)</small>`, r.tuned || r.atmosphere.assumed ? 'assumed' : 'derived', r.climate.ebm ? `Bond albedo ${sig(r.climate.effectiveAlbedo, 2)}, ice included` : `Bond albedo ${sig(r.atmosphere.albedo, 2)}`),
         r.climate.solidSurface
             ? row('Mean surface temperature', `${sig(r.climate.meanK, 3)} K <small>(${sig(r.climate.meanK - 273.15, 3)} °C)</small>`, tKind, `grey greenhouse τ = ${sig(r.atmosphere.tau, 3)}`)
             : row('Solid surface', 'None — the temperature shown is at the cloud tops', 'modelled'),
-        row(r.rotation.locked ? 'Day side / night side' : 'Equator / poles', `${sig(r.climate.maxK, 3)} K / ${sig(r.climate.minK, 3)} K`, tKind, `heat redistribution ε = ${sig(r.atmosphere.epsilon, 2)}`),
+        row(r.rotation.locked ? 'Day side / night side' : 'Equator / poles', `${sig(r.rotation.locked ? r.climate.dayK : r.climate.dayK, 3)} K / ${sig(r.climate.nightK, 3)} K`, tKind,
+            r.climate.ebm ? `heat transport D = ${sig(r.climate.ebm.D, 2)} W m⁻² K⁻¹` : `heat redistribution ε = ${sig(r.atmosphere.epsilon, 2)}`),
+        r.climate.ebm && r.atmosphere.water !== 'none' ? row('Ice cover', `${sig(r.climate.ebm.sol.iceFraction * 100, 2)} % of the surface`, tKind,
+            r.climate.ebm.sol.iceEdgeDeg != null ? `ice edge at ${sig(r.climate.ebm.sol.iceEdgeDeg, 2)}° latitude` : r.climate.ebm.sol.snowball ? 'a snowball' : '') : '',
+        r.climate.ebm && !r.rotation.locked ? row('Axial tilt', `${sig(r.climate.obliquityDeg, 3)}°`, r.obliquityKnown ? 'measured' : (S.opts.obliquityDeg != null ? 'whatif' : 'assumed'), r.obliquityKnown ? '' : 'unknown for exoplanets') : '',
         r.climate.solidSurface && r.atmosphere.pressureBar > 0 ? row('Surface pressure', `${sig(r.atmosphere.pressureBar, 3)} bar`, atmKind, r.climate.boilK ? `water boils at ${sig(r.climate.boilK, 3)} K` : '') : '',
     ];
     $('xp-readouts').innerHTML = `<table class="xp-table">${rows.join('')}</table>`;
@@ -166,6 +180,96 @@ function renderNotes(r) {
     $('xp-notes').hidden = !notes.length;
 }
 
+// ── the climate profile (EBM) ──────────────────────────────────────────────
+// Temperature against latitude (a rotating planet) or against the angle from
+// the substellar point (a locked one), with both climates when there are
+// two. Drawn from the kernel's solution; one axis, never a second y scale.
+function renderClimate(r) {
+    const box = $('xp-climate');
+    const e = r.climate.ebm;
+    $('xp-start-wrap').hidden = !(e && e.bistable);
+    if (!e) {
+        box.innerHTML = r.climate.solidSurface
+            ? '<p class="xp-note">Showing the simple pattern (an assumed redistribution ε, no ice). Switch “Climate model” to the energy-balance model for heat transport and ice.</p>'
+            : '<p class="xp-note">No solid surface, so no surface climate to model.</p>';
+        return;
+    }
+    const locked = r.rotation.locked;
+    const pts = sol => sol.x.map((x, i) => [locked ? Math.acos(x) * 180 / Math.PI : Math.asin(x) * 180 / Math.PI, sol.T[i]]);
+    const cur = pts(e.sol), oth = e.bistable ? pts(e.other) : null;
+    const all = [...cur, ...(oth || [])].map(p => p[1]).concat([ICE.centreK]);
+    let lo = Math.min(...all), hi = Math.max(...all);
+    const pad = Math.max(5, (hi - lo) * 0.08); lo -= pad; hi += pad;
+    const W = 460, H = 190, L = 44, R = 10, T = 10, B = 30;
+    const X = d => locked ? L + (d / 180) * (W - L - R) : L + ((d + 90) / 180) * (W - L - R);
+    const Y = k => T + (1 - (k - lo) / (hi - lo)) * (H - T - B);
+    const path = p => p.map(([d, k], i) => `${i ? 'L' : 'M'}${X(d).toFixed(1)},${Y(k).toFixed(1)}`).join('');
+    const ticksY = []; const step = (hi - lo) > 400 ? 200 : (hi - lo) > 150 ? 50 : 20;
+    for (let k = Math.ceil(lo / step) * step; k <= hi; k += step) ticksY.push(k);
+    const ticksX = locked ? [0, 45, 90, 135, 180] : [-90, -60, -30, 0, 30, 60, 90];
+    const freeze = ICE.centreK >= lo && ICE.centreK <= hi && r.atmosphere.water !== 'none'
+        ? `<line x1="${L}" x2="${W - R}" y1="${Y(ICE.centreK)}" y2="${Y(ICE.centreK)}" class="xp-ice-line"/><text x="${W - R - 2}" y="${Y(ICE.centreK) - 3}" text-anchor="end" class="xp-ax">sea ice forms</text>` : '';
+    box.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" class="xp-profile" role="img" aria-label="Surface temperature profile">
+        ${ticksY.map(k => `<line x1="${L}" x2="${W - R}" y1="${Y(k)}" y2="${Y(k)}" class="xp-grid"/><text x="${L - 5}" y="${Y(k) + 3}" text-anchor="end" class="xp-ax">${k}</text>`).join('')}
+        ${ticksX.map(d => `<text x="${X(d)}" y="${H - 14}" text-anchor="middle" class="xp-ax">${d}°</text>`).join('')}
+        <text x="${(L + W - R) / 2}" y="${H - 2}" text-anchor="middle" class="xp-ax">${locked ? 'angle from the point under the star (0° = noon, 180° = midnight)' : 'latitude'}</text>
+        <text x="10" y="${(T + H - B) / 2}" transform="rotate(-90 10 ${(T + H - B) / 2})" text-anchor="middle" class="xp-ax">K</text>
+        ${freeze}
+        ${oth ? `<path d="${path(oth)}" class="xp-curve xp-curve-alt"/>` : ''}
+        <path d="${path(cur)}" class="xp-curve"/>
+      </svg>`;
+    const startBox = $('xp-start-wrap');
+    startBox.hidden = !e.bistable;
+    if (e.bistable) {
+        const warm = e.start === 'warm' ? e.sol : e.other, cold = e.start === 'warm' ? e.other : e.sol;
+        $('xp-bistable').innerHTML = `<b>Two climates are possible under the same starlight.</b> Started warm, the planet settles at ${sig(warm.meanK, 3)} K${warm.iceEdgeDeg != null ? ` with ice poleward of ${sig(warm.iceEdgeDeg, 2)}°` : ''}; started frozen, its ice reflects enough light to stay frozen at ${sig(cold.meanK, 3)} K. Which one a real planet is in depends on its history — the dashed line is the one not shown on the globe.`;
+    }
+}
+
+// ── transits and eclipses ──────────────────────────────────────────────────
+function renderTransit(r) {
+    const box = $('xp-transit');
+    const p = S.planet;
+    const g = TR.transitGeometry({ aAU: r.orbit.aAU, periodDays: r.orbit.periodDays, starRadiusSun: r.star.radiusSun, rE: r.size.rE, incDeg: p.inclinationDeg });
+    if (!g) { box.innerHTML = '<p class="xp-empty">No geometry.</p>'; return; }
+    // A planet that misses its star from here is drawn as an observer in its
+    // orbital plane would see it (a central crossing), and the note says so.
+    const gc = g.transits ? g : TR.transitGeometry({ aAU: r.orbit.aAU, periodDays: r.orbit.periodDays, starRadiusSun: r.star.radiusSun, rE: r.size.rE });
+    const lc = TR.lightCurve(gc);
+    const ecl = TR.eclipseDepth({ k: g.k, aR: g.aR, bondAlbedo: r.climate.effectiveAlbedo ?? r.atmosphere.albedo, dayK: r.climate.dayK, teffK: r.star.teffK, lambdaUm: 4.5 });
+    const ppm = v => v >= 1e-3 ? `${sig(v * 100, 3)} %` : `${sig(v * 1e6, 3)} ppm`;
+    const hours = d => d * 24 < 1 ? `${sig(d * 1440, 3)} min` : `${sig(d * 24, 3)} h`;
+    const W = 460, H = 170, L = 52, R = 10, T = 10, B = 30;
+    const lo = 1 - lc.depth * 1.15, hi = 1 + lc.depth * 0.12;
+    const X = t => L + ((t + lc.halfSpanDays) / (2 * lc.halfSpanDays)) * (W - L - R);
+    const Y = f => T + (1 - (f - lo) / (hi - lo)) * (H - T - B);
+    const d = lc.tDays.map((t, i) => `${i ? 'L' : 'M'}${X(t).toFixed(1)},${Y(lc.flux[i]).toFixed(1)}`).join('');
+    const hTick = lc.halfSpanDays * 24 > 6 ? 2 : lc.halfSpanDays * 24 > 2 ? 1 : 0.5;
+    const tks = []; for (let h = -Math.floor(lc.halfSpanDays * 24 / hTick) * hTick; h <= lc.halfSpanDays * 24 + 1e-9; h += hTick) tks.push(h);
+    const status = !g.incKnown
+        ? 'The catalogue gives no orbital tilt for this planet, so the dip is drawn for a central crossing — a what-if, not an observation.'
+        : g.transits ? `Its orbit is tilted ${sig(g.incDeg, 4)}° to our line of sight: seen from Earth it crosses its star${g.b > 1 - g.k ? ', grazing the edge' : ''}.`
+            : `Its orbit is tilted ${sig(g.incDeg, 4)}° to our line of sight: seen from Earth it never crosses its star. The dip is what an observer in the orbit's plane would see.`;
+    box.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" class="xp-profile" role="img" aria-label="Transit light curve">
+        <line x1="${L}" x2="${W - R}" y1="${Y(1)}" y2="${Y(1)}" class="xp-grid"/>
+        <line x1="${L}" x2="${W - R}" y1="${Y(1 - lc.depth)}" y2="${Y(1 - lc.depth)}" class="xp-grid"/>
+        <text x="${L - 5}" y="${Y(1) + 3}" text-anchor="end" class="xp-ax">100 %</text>
+        <text x="${L - 5}" y="${Y(1 - lc.depth) + 3}" text-anchor="end" class="xp-ax">−${ppm(lc.depth)}</text>
+        ${tks.map(h => `<text x="${X(h / 24)}" y="${H - 14}" text-anchor="middle" class="xp-ax">${h > 0 ? '+' : ''}${h}h</text>`).join('')}
+        <text x="${(L + W - R) / 2}" y="${H - 2}" text-anchor="middle" class="xp-ax">hours from mid-transit · starlight received</text>
+        <path d="${d}" class="xp-curve"/>
+      </svg>
+      <table class="xp-table">
+        ${row('Depth of the dip', ppm(lc.depth), 'derived', 'with a Sun-like limb darkening')}
+        ${row('Crossing time', hours(gc.t14Days), 'derived', g.incKnown && g.transits ? `impact parameter ${sig(g.b, 2)}` : 'central crossing drawn')}
+        ${row('Eclipse depth, 4.5 µm', ppm(ecl.thermal), 'modelled', 'its own heat, hidden behind the star (blackbody)')}
+        ${row('Eclipse depth, reflected', ppm(ecl.reflected), 'modelled', 'starlight it reflects (Lambert sphere)')}
+      </table>
+      <p class="xp-note">${status}${r.orbit.e > 0.05 ? ' Timing is for a circular orbit; this one is eccentric (e = ' + sig(r.orbit.e, 2) + ').' : ''}</p>`;
+}
+
 // ── what-if controls ───────────────────────────────────────────────────────
 function renderControls(r) {
     const a = r.atmosphere;
@@ -173,9 +277,17 @@ function renderControls(r) {
     $('xp-water').value = S.opts.water;
     $('xp-lock').value = S.opts.locked;
     const set = (id, v, txt) => { const el = $(id); if (document.activeElement !== el) el.value = v; $(id + '-v').textContent = txt; };
-    set('xp-albedo', a.albedo, sig(a.albedo, 2));
+    const alb = r.climate.ebm ? r.climate.ebm.openAlbedo : a.albedo;
+    set('xp-albedo', alb, sig(alb, 2));
     set('xp-tau', Math.log10(a.tau + 0.01), sig(a.tau, 3));
     set('xp-eps', a.epsilon, sig(a.epsilon, 2));
+    $('xp-model').value = S.opts.climateModel;
+    set('xp-obl', r.climate.obliquityDeg ?? 0, `${sig(r.climate.obliquityDeg ?? 0, 3)}°`);
+    $('xp-obl').disabled = !r.climate.ebm || r.rotation.locked;
+    $('xp-eps').disabled = !!r.climate.ebm || !r.climate.solidSurface;
+    $('xp-model').disabled = !r.climate.solidSurface;
+    $('xp-albedo-label').textContent = r.climate.ebm ? 'Albedo of open ground' : 'Bond albedo';
+    for (const b of document.querySelectorAll('[data-start]')) b.setAttribute('aria-pressed', String(b.dataset.start === S.opts.climateStart));
     set('xp-pres', Math.log10(Math.max(a.pressureBar || 0.001, 0.001)), a.pressureBar ? `${sig(a.pressureBar, 3)} bar` : '—');
     const solid = r.climate.solidSurface;
     for (const id of ['xp-tau', 'xp-pres', 'xp-water']) $(id).disabled = !solid;
@@ -199,10 +311,13 @@ function wireControls() {
     on('xp-sm', 'input', e => { S.scale.m = 2 ** +e.target.value; recompute(); });
     on('xp-sr', 'input', e => { S.scale.r = 2 ** +e.target.value; recompute(); });
     on('xp-reset', 'click', () => resetWhatIf(true));
+    on('xp-model', 'change', e => { S.opts.climateModel = e.target.value; recompute(); });
+    on('xp-obl', 'input', e => { S.opts.obliquityDeg = +e.target.value; recompute(); });
+    for (const b of document.querySelectorAll('[data-start]')) b.addEventListener('click', () => { S.opts.climateStart = b.dataset.start; recompute(); });
 }
 
 function resetWhatIf(redraw) {
-    S.opts = { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto' };
+    S.opts = { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm' };
     S.scale = { a: 1, m: 1, r: 1 };
     if (redraw) recompute();
 }
@@ -277,9 +392,25 @@ function wireSearch() {
     });
 }
 
+// The rest of the system, each assessed with the kernel's defaults (the
+// simple pattern — only a colour and a size are drawn from it). Computed
+// once per selected planet, never per slider move.
+function siblingsOf(p) {
+    return S.cat.planets.filter(q => q.star === p.star && q !== p).map(q => {
+        const { planet, star } = modelInputs(q);
+        const r = M.assessPlanet(planet, star, { climateModel: 'pattern' });
+        if (!r.ok) return null;
+        const T = r.climate.meanK;
+        const colour = !r.climate.solidSurface ? (T > 900 ? [0.55, 0.32, 0.22] : T > 300 ? [0.5, 0.62, 0.85] : [0.85, 0.76, 0.6])
+            : T < 250 ? [0.82, 0.88, 0.95] : T < 373 ? [0.35, 0.6, 0.9] : T < 1000 ? [0.78, 0.6, 0.42] : [1.0, 0.45, 0.2];
+        return { name: q.name, aAU: r.orbit.aAU, e: r.orbit.e, rE: r.size.rE, periodDays: r.orbit.periodDays, colour };
+    }).filter(Boolean).sort((a, b) => a.aAU - b.aAU);
+}
+
 function choose(p, display) {
     if (!p) return;
     S.planet = p;
+    S.siblings = siblingsOf(p);
     S.display = display || S.cat.featured.find(f => f.planet === p)?.display || p.name;
     resetWhatIf(false);
     for (const b of $('xp-featured').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.name === p.name));
@@ -306,6 +437,7 @@ async function boot() {
     try {
         const { ExoStage } = await import('./stage.js');
         S.stage = new ExoStage($('xp-stage-host'));
+        S.stage.onPick = name => choose(findPlanet(S.cat, name));
         $('xp-stage-msg').hidden = true;
     } catch (e) {
         $('xp-stage-msg').textContent = `3D view unavailable (${e.message}). Every number on the page still works.`;

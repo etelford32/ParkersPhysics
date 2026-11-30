@@ -275,6 +275,26 @@ export class ExoStage {
         this._resize.observe(host);
         this.resize();
         this._visible = true;
+        // ── siblings (the rest of the system) ─────────────────────────────
+        this.siblings = [];
+        this.sibGroup = new THREE.Group();
+        this.system.add(this.sibGroup);
+        this.labelLayer = document.createElement('div');
+        this.labelLayer.className = 'xp-labels';
+        host.appendChild(this.labelLayer);
+        this.onPick = null;
+        // A TAP selects: pointerup within 6 px and 700 ms of its pointerdown,
+        // on event.timeStamp (a busy frame delays the handler, not the event).
+        // Anything longer is the camera's drag. Picking is in PIXELS against
+        // each sibling's projected centre.
+        const el = this.renderer.domElement;
+        el.addEventListener('pointerdown', e => { this._down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
+        el.addEventListener('pointerup', e => {
+            const d = this._down; this._down = null;
+            if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || e.timeStamp - d.t > 700) return;
+            const hit = this.pickSibling(e.clientX, e.clientY);
+            if (hit && this.onPick) this.onPick(hit.name);
+        });
         new IntersectionObserver(es => { this._visible = es[0].isIntersecting; }).observe(host);
         this.renderer.setAnimationLoop(() => this.frame());
     }
@@ -378,6 +398,55 @@ export class ExoStage {
         this._loadedOnce = true;
     }
 
+    /**
+     * The other planets of this star: [{ name, aAU, e, rE, periodDays, colour }].
+     * Drawn on their real orbits at the SAME enlargement as the selected planet
+     * (so their sizes compare honestly); their PHASES are illustrative — the
+     * catalogue gives no common epoch — while their periods are real, so how
+     * they move against each other is right.
+     */
+    setSiblings(list) {
+        for (const c of [...this.sibGroup.children]) { c.geometry?.dispose(); c.material?.dispose(); this.sibGroup.remove(c); }
+        this.labelLayer.replaceChildren();
+        const r = this.state; if (!r) return;
+        this.selLabel = document.createElement('span');
+        this.selLabel.className = 'xp-label xp-label-sel';
+        this.selLabel.textContent = this.selName || '';
+        this.labelLayer.appendChild(this.selLabel);
+        const aSel = r.orbit.aAU, U = 100;
+        this.siblings = list.map(p => {
+            const pts = [];
+            for (let i = 0; i < 192; i++) { const o = orbitPosition(i / 192, p.e || 0); pts.push(new THREE.Vector3(o.x * U * p.aAU / aSel, 0, -o.y * U * p.aAU / aSel)); }
+            const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x8fb8ff, transparent: true, opacity: 0.22 }));
+            const trueR = U * (p.rE * 6.371e6) / (aSel * 1.495978707e11);
+            const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(...p.colour) }));
+            mesh.scale.setScalar(Math.max(trueR * (this.enlargement || 1), 0.9));
+            this.sibGroup.add(ring, mesh);
+            const label = document.createElement('button');
+            label.type = 'button'; label.className = 'xp-label'; label.textContent = p.name;
+            label.addEventListener('click', () => this.onPick && this.onPick(p.name));
+            this.labelLayer.appendChild(label);
+            let h = 0; for (const ch of p.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+            return { ...p, mesh, ring, label, phase0: (h % 1000) / 1000, scaleU: U * p.aAU / aSel };
+        });
+        this.systemExtent = Math.max(100 * (1 + r.orbit.e), ...this.siblings.filter(q => q.scaleU < 600).map(q => q.scaleU * (1 + (q.e || 0))));
+        this.applyView(this.view, { instant: true });
+    }
+
+    pickSibling(cx, cy) {
+        if (this.view !== 'system') return null;
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        let best = null, bestD = 14;
+        for (const q of this.siblings) {
+            const v = q.mesh.getWorldPosition(new THREE.Vector3()).project(this.camera);
+            if (v.z > 1) continue;
+            const x = rect.left + (v.x + 1) / 2 * rect.width, y = rect.top + (1 - v.y) / 2 * rect.height;
+            const d = Math.hypot(x - cx, y - cy);
+            if (d < bestD) { bestD = d; best = q; }
+        }
+        return best;
+    }
+
     // ── camera ────────────────────────────────────────────────────────────
     applyView(view, { instant = false } = {}) {
         this.view = view;
@@ -385,7 +454,8 @@ export class ExoStage {
         let pos;
         if (view === 'system') {
             const a = this.state?.orbit;
-            const extent = a ? 100 * (1 + a.e) : 100;
+            // fit the selected orbit and every sibling within 6× of it
+            const extent = Math.max(a ? 100 * (1 + a.e) : 100, this.systemExtent || 0);
             target.set(0, 0, 0);
             const d = extent / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 0.95;
             pos = new THREE.Vector3(0, d * 0.55, d * 0.85);
@@ -486,12 +556,28 @@ export class ExoStage {
         }
         const s = this.planetScaleSystem;
         this.controls.minDistance = inPlanet ? s * 1.15 : 5;
-        this.controls.maxDistance = inPlanet ? s * 40 : 4000;
+        this.controls.maxDistance = inPlanet ? s * 40 : Math.max(4000, 6 * (this.systemExtent || 0));
         this.camera.near = inPlanet ? s * 0.02 : 0.5;
-        this.camera.far = inPlanet ? 5000 : 20000;
+        this.camera.far = inPlanet ? 5000 : Math.max(20000, 20 * (this.systemExtent || 0));
         this.camera.updateProjectionMatrix();
         this.stars.position.copy(this.camera.position);
         this.controls.update();
+        this.sibGroup.visible = !inPlanet;
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        if (this.selLabel) {
+            const v = ppos.clone().project(this.camera);
+            const show = !inPlanet && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+            this.selLabel.hidden = !show;
+            if (show) this.selLabel.style.transform = `translate(${((v.x + 1) / 2 * rect.width + 8).toFixed(0)}px, ${((1 - v.y) / 2 * rect.height - 9).toFixed(0)}px)`;
+        }
+        for (const q of this.siblings) {
+            const oq = orbitPosition(this.simDays / q.periodDays + q.phase0, q.e || 0);
+            q.mesh.position.set(oq.x * q.scaleU, 0, -oq.y * q.scaleU);
+            const v = q.mesh.getWorldPosition(new THREE.Vector3()).project(this.camera);
+            const show = !inPlanet && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+            q.label.hidden = !show;
+            if (show) q.label.style.transform = `translate(${((v.x + 1) / 2 * rect.width + 8).toFixed(0)}px, ${((1 - v.y) / 2 * rect.height - 9).toFixed(0)}px)`;
+        }
         this.renderer.render(this.scene, this.camera);
         this.lastPhase = phase;
     }

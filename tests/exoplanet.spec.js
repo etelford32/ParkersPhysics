@@ -57,14 +57,16 @@ test('Earth is the calibration: known atmosphere, 288 K; a what-if turns the bad
     await page.locator('#xp-featured button', { hasText: /^Earth$/ }).click();
     await expect(page.locator('#xp-title')).toHaveText('Earth');
     await expect(rowText(page, 'Atmosphere').locator('.xp-badge')).toHaveAttribute('data-kind', 'measured');
-    await expect(rowText(page, 'Mean surface temperature')).toContainText('288 K');
+    // 288 K is the calibration at S = 1; the catalogue's Sun (5778 K, not the
+    // IAU 5772 K) and internal heat put the readout at 288–289 K
+    await expect(rowText(page, 'Mean surface temperature')).toContainText(/28[89] K/);
     const r0 = await page.evaluate(() => window.__exo.result.climate.meanK);
     await page.locator('#xp-sa').evaluate((el) => { el.value = '0.5'; el.dispatchEvent(new Event('input', { bubbles: true })); });
     await expect(rowText(page, 'Semi-major axis').locator('.xp-badge')).toHaveAttribute('data-kind', 'whatif');
     const r1 = await page.evaluate(() => window.__exo.result.climate.meanK);
     expect(r1).toBeLessThan(r0 - 20);      // √2 farther out ⇒ T falls by 2^-¼ ≈ 16 %
     await page.locator('#xp-reset').click();
-    await expect(rowText(page, 'Mean surface temperature')).toContainText('288 K');
+    await expect(rowText(page, 'Mean surface temperature')).toContainText(/28[89] K/);
     expect(errors).toEqual([]);
 });
 
@@ -80,6 +82,42 @@ test('close-up view, deep link, and alias search', async ({ page }) => {
     await page.locator('#xp-results button').first().click();
     await expect(page.locator('#xp-title')).toHaveText('Kepler-62 f');
     expect(page.url()).toContain('planet=Kepler-62');
+    expect(errors).toEqual([]);
+});
+
+test('the rest of the system is drawn and a sibling opens on click', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=TRAPPIST-1%20e');
+    const labels = page.locator('.xp-label:not(.xp-label-sel)');
+    await expect(labels).toHaveCount(6);
+    await page.locator('.xp-label', { hasText: /^TRAPPIST-1 f$/ }).click();
+    await expect(page.locator('#xp-title')).toHaveText('TRAPPIST-1 f');
+    await expect(page.locator('.xp-label:not(.xp-label-sel)')).toHaveCount(6);
+    expect(errors).toEqual([]);
+});
+
+test('the energy-balance climate: TRAPPIST-1 f has two climates and the toggle switches the globe’s', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=TRAPPIST-1%20f');
+    await expect(page.locator('#xp-start-wrap')).toBeVisible();
+    const warm = await page.evaluate(() => window.__exo.result.climate.meanK);
+    await page.locator('[data-start="cold"]').click();
+    const cold = await page.evaluate(() => window.__exo.result.climate.meanK);
+    expect(cold).toBeLessThan(warm - 3);
+    // negative control: the simple pattern has no ice and one climate
+    await page.selectOption('#xp-model', 'pattern');
+    await expect(page.locator('#xp-start-wrap')).toBeHidden();
+    expect(await page.evaluate(() => window.__exo.result.climate.ebm)).toBeNull();
+    expect(errors).toEqual([]);
+});
+
+test('the transit panel draws a dip whose depth is the kernel’s, and says whether Earth sees it', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=HD%20189733%20b');
+    await expect(page.locator('#xp-transit svg path.xp-curve')).toHaveCount(1);
+    await expect(page.locator('#xp-transit')).toContainText('seen from Earth it crosses its star');
+    await boot(page, '/exoplanet.html?planet=Proxima%20Centauri%20b');
+    await expect(page.locator('#xp-transit')).toContainText('no orbital tilt');
     expect(errors).toEqual([]);
 });
 

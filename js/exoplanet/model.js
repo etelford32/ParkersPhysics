@@ -42,6 +42,8 @@
 // point exactly; ε = 1 gives a uniform planet. ε is an ASSUMPTION per
 // atmosphere preset (a GCM would compute it) and is a slider on the page.
 
+import { solveBothStarts, temperatureAt as ebmTemperatureAt, transportFor, EBM_CALIBRATION } from './ebm.js';
+
 // ── Units and constants ────────────────────────────────────────────────────
 export const SIGMA = 5.670374419e-8;          // W m⁻² K⁻⁴ (CODATA 2018, exact-derived)
 export const G = 6.67430e-11;                 // m³ kg⁻¹ s⁻²
@@ -323,10 +325,10 @@ export const ATMOSPHERES = {
 // airless Mercury). For these the page's default is a measurement, not an
 // assumption. Keyed by catalogue name.
 export const KNOWN_ATMOSPHERES = {
-    Mercury: { atmosphere: 'airless', water: 'none' },
-    Venus: { atmosphere: 'venus', water: 'none' },
-    Earth: { atmosphere: 'earth', water: 'seas' },
-    Mars: { atmosphere: 'mars', water: 'none' },
+    Mercury: { atmosphere: 'airless', water: 'none', obliquityDeg: 0.03 },
+    Venus: { atmosphere: 'venus', water: 'none', obliquityDeg: 2.6 },
+    Earth: { atmosphere: 'earth', water: 'seas', obliquityDeg: 23.44 },
+    Mars: { atmosphere: 'mars', water: 'none', obliquityDeg: 25.19 },
 };
 
 /** Grey surface temperature: T_s⁴ = T_eq⁴ (1 + ¾τ). */
@@ -425,7 +427,13 @@ export function surfaceClass(T, boilK) {
  * Area fractions of the surface in each class, by quadrature over latitude ×
  * longitude with cos-latitude weights. They sum to 1 (gated).
  */
-export function surfaceFractions({ meanK, epsilon, locked, boilK, n = 180 }) {
+// `tempAt(lat, lon)` is the one way a climate is read: the simple pattern
+// (`patternTempAt`) or the energy-balance model (ebm.js `temperatureAt`).
+export function patternTempAt(meanK, epsilon, locked) {
+    return (lat, lon) => localTemperature(meanK, epsilon, insolationWeight(lat, lon, locked));
+}
+export function surfaceFractions({ tempAt, meanK, epsilon, locked, boilK, n = 180 }) {
+    const at = tempAt || patternTempAt(meanK, epsilon, locked);
     const f = new Array(6).fill(0);
     let tot = 0, tmin = Infinity, tmax = -Infinity;
     for (let i = 0; i < n; i++) {
@@ -433,7 +441,7 @@ export function surfaceFractions({ meanK, epsilon, locked, boilK, n = 180 }) {
         const wLat = Math.cos(lat);
         for (let j = 0; j < 2 * n; j++) {
             const lon = -Math.PI + (j + 0.5) * Math.PI / n;
-            const T = localTemperature(meanK, epsilon, insolationWeight(lat, lon, locked));
+            const T = at(lat, lon);
             tmin = Math.min(tmin, T); tmax = Math.max(tmax, T);
             f[surfaceClass(T, boilK)] += wLat;
             tot += wLat;
@@ -459,13 +467,14 @@ export function decodeTemp(byte) {
     const [lo, hi] = TEMP_TEX_RANGE;
     return lo * (hi / lo) ** (byte / 255);
 }
-export function temperatureTexture({ meanK, epsilon, locked, boilK, solidSurface, width = 256, height = 128 }) {
+export function temperatureTexture({ tempAt, meanK, epsilon, locked, boilK, solidSurface, width = 256, height = 128 }) {
+    const at = tempAt || patternTempAt(meanK, epsilon, locked);
     const data = new Uint8Array(width * height * 4);
     for (let y = 0; y < height; y++) {
         const lat = Math.PI / 2 - (y + 0.5) * Math.PI / height;     // row 0 = north
         for (let x = 0; x < width; x++) {
             const lon = -Math.PI + (x + 0.5) * 2 * Math.PI / width;
-            const T = localTemperature(meanK, epsilon, insolationWeight(lat, lon, locked));
+            const T = at(lat, lon);
             const k = 4 * (y * width + x);
             data[k] = encodeTemp(T);
             data[k + 1] = (solidSurface ? surfaceClass(T, boilK) : SURFACE.none) * 40;
@@ -555,12 +564,40 @@ export function assessPlanet(planet, starIn, opts = {}) {
     const pressureBar = bulk.solidSurface ? (opts.pressureBar ?? preset.pressureBar) : null;
     const water = bulk.solidSurface ? (opts.water ?? (atmKey === 'earth' ? 'seas' : 'none')) : 'none';
 
-    const teq = equilibriumTemperature(S, albedo);
-    const meanK = bulk.solidSurface ? greyGreenhouse(teq, tau) : teq;
     const boilK = water !== 'none' ? boilingPointK(pressureBar || 0) : null;
-    const pattern = surfaceFractions({ meanK, epsilon, locked, boilK, n: 90 });
-    const dayK = localTemperature(meanK, epsilon, locked ? 4 : 4 / Math.PI);
-    const nightK = locked ? localTemperature(meanK, epsilon, 0) : localTemperature(meanK, epsilon, 0);
+    const obliquityDeg = locked ? 0 : (opts.obliquityDeg ?? 0);
+
+    // THE CLIMATE. Solid planets default to the energy-balance model
+    // (ebm.js: heat transport from the air's own pressure, ice that brightens
+    // the surface, and the possibility of two climates); the simple ε pattern
+    // stays selectable as the comparison. A planet with no solid surface keeps
+    // the cloud-top equilibrium temperature.
+    const climateModel = bulk.solidSurface ? (opts.climateModel || 'ebm') : 'none';
+    let teq = equilibriumTemperature(S, albedo);
+    let meanK, tempAt, ebm = null, effectiveAlbedo = albedo;
+    if (climateModel === 'ebm') {
+        const openAlbedo = opts.albedo ?? (atmKey === 'earth' ? EBM_CALIBRATION.openAlbedo : preset.albedo);
+        const both = solveBothStarts({
+            S, tau, openAlbedo, water: water !== 'none', D: transportFor(pressureBar, preset.mu),
+            locked, obliquityDeg, internalK: T_INTERNAL_K,
+        });
+        const start = opts.climateStart === 'cold' ? 'cold' : 'warm';
+        const sol = both[start];
+        ebm = {
+            start, bistable: both.bistable, sol, other: both[start === 'warm' ? 'cold' : 'warm'],
+            D: transportFor(pressureBar, preset.mu), openAlbedo, obliquityDeg,
+        };
+        tempAt = (lat, lon) => ebmTemperatureAt(sol, lat, lon);
+        meanK = sol.meanK;
+        effectiveAlbedo = 1 - sol.balance.absorbed / (S * S_EARTH / 4);
+        teq = equilibriumTemperature(S, effectiveAlbedo);
+    } else {
+        meanK = bulk.solidSurface ? greyGreenhouse(teq, tau) : teq;
+        tempAt = patternTempAt(meanK, epsilon, locked);
+    }
+    const pattern = surfaceFractions({ tempAt, boilK, n: 90 });
+    const dayK = locked ? tempAt(0, 0) : tempAt(0, 0);
+    const nightK = locked ? tempAt(0, Math.PI) : tempAt(Math.PI / 2 - 1e-6, 0);
     const H = scaleHeightKm(meanK, preset.mu, g);
 
     return {
@@ -576,7 +613,8 @@ export function assessPlanet(planet, starIn, opts = {}) {
             albedo, tau, epsilon, pressureBar, water, scaleHeightKm: H, shoreline: shore,
         },
         climate: {
-            teqK: teq, meanK, dayK, nightK, boilK,
+            teqK: teq, meanK, dayK, nightK, boilK, tempAt,
+            model: climateModel, ebm, effectiveAlbedo, obliquityDeg,
             minK: pattern.minK, maxK: pattern.maxK,
             fractions: pattern.fractions,
             solidSurface: bulk.solidSurface,

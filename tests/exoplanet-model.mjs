@@ -21,7 +21,7 @@ const assessByName = (name, opts = {}) => {
     const { planet, star } = modelInputs(p);
     const known = M.KNOWN_ATMOSPHERES[p.name];
     const o = { ...opts };
-    if (known && !o.atmosphere) { o.atmosphere = known.atmosphere; o.water = known.water; o.atmosphereKnown = true; }
+    if (known && !o.atmosphere) { o.atmosphere = known.atmosphere; o.water = known.water; o.obliquityDeg = known.obliquityDeg; o.atmosphereKnown = true; }
     return M.assessPlanet(planet, star, o);
 };
 
