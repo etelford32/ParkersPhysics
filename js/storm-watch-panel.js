@@ -1,8 +1,8 @@
 /**
- * storm-watch-panel.js — top-5 active tropical-cyclone tracker UI
+ * storm-watch-panel.js — every active tropical cyclone, ranked (tracker UI)
  *
  * Subscribes to the existing `storm-update` event dispatched by
- * StormFeed and paints the five most intense active storms worldwide
+ * StormFeed and paints every active storm worldwide, most intense first
  * into a dedicated panel. Click a storm card → fly the camera to its
  * eye position via the global `flyToLatLon` hook earth.html exposes.
  *
@@ -124,9 +124,9 @@ body.ev-verdict-solo #${PANEL_ID} {
    peeking above the bottom edge while "closed"). The sheet geometry
    therefore has to live HERE, after the desktop block it overrides.
    The dock button toggles .panel-open (earth.html mobile toolbar);
-   translateY(calc(100% + 60px)) is fully off-screen for ANY panel
-   height, unlike a bare percentage (the sheet sits 56px above the
-   viewport bottom, so 100% + 60px always clears it). */
+   translateY(calc(100% + var(--ev-sheet-bottom) + 4px)) is fully
+   off-screen for ANY panel height and ANY measured gap, unlike a bare
+   percentage. */
 @media (max-width: 768px) {
     /* !important mirrors the #layer-panel precedent in earth.html: a
        desktop drag persists an INLINE left/top (+ right/bottom:auto) via
@@ -136,7 +136,15 @@ body.ev-verdict-solo #${PANEL_ID} {
     #${PANEL_ID},
     body.ev-verdict-solo #${PANEL_ID} {
         top: auto !important; left: 0 !important;
-        right: 0 !important; bottom: 56px !important;
+        right: 0 !important;
+        /* --ev-sheet-bottom is MEASURED by the host page (earth.html): the
+           panel mounts on <body>, so 'bottom' counts from the INITIAL
+           containing block (the first viewport), while the dock toolbar
+           sits at the bottom of #app, which is shorter. A fixed 56px put
+           the sheet's last ~50px — and the tail of the storm list —
+           BEHIND the toolbar on a 390x844 phone (measured). 56px stays
+           the fallback for a host that publishes nothing. */
+        bottom: var(--ev-sheet-bottom, 56px) !important;
         width: 100% !important; max-width: 100% !important;
         max-height: 72vh;
         overflow-y: auto;
@@ -145,14 +153,25 @@ body.ev-verdict-solo #${PANEL_ID} {
         padding: 14px 16px 20px;
         box-shadow: 0 -8px 40px rgba(0,0,0,.6);
     }
+    /* Closed = pushed below the viewport by its own height PLUS the gap
+       it sits above the viewport bottom. That gap is --ev-sheet-bottom
+       (it was a fixed 56px, hence the old "100% + 60px"); with the gap
+       measured, a fixed 60px parked the closed sheet ON SCREEN below the
+       toolbar (top 744 of 844 at 390x844 — storm-watch-visibility.spec). */
     #${PANEL_ID}:not(.panel-open),
     body.ev-verdict-solo #${PANEL_ID}:not(.panel-open) {
-        transform: translateY(calc(100% + 60px));
+        transform: translateY(calc(100% + var(--ev-sheet-bottom, 56px) + 4px));
     }
     #${PANEL_ID}.panel-open,
     body.ev-verdict-solo #${PANEL_ID}.panel-open {
         transform: translateY(0);
     }
+    /* The page's generic mobile ✕ is absolutely positioned at the panel's
+       corner — for panels with no action row. This one HAS a row (⤢ ↻ ▾ ✕),
+       so the corner ✕ sat on top of ▾ and was half-clipped. Keep it in
+       the row, as #wx-panel does. */
+    #${PANEL_ID} .panel-close { position: static; display: flex;
+        align-items: center; justify-content: center; }
 }
 #${PANEL_ID}.panel-minimized .panel-body { max-height: 0; opacity: 0; }
 #${PANEL_ID} .panel-header {
@@ -509,9 +528,12 @@ export class StormWatchPanel {
      *   StormFeed.refresh() by earth.html so a user staring at a
      *   "feeds unreachable" panel has something to DO about it instead
      *   of waiting out the poll interval.
-     * @param {number} [opts.maxStorms=5]
+     * @param {number} [opts.maxStorms=Infinity]
+     *   Cap on drawn cards. Default is ALL of them (2026-11-30): it was 5,
+     *   and the header said "· 8 active" over five cards — the other three
+     *   storms were counted and never drawn. The list body scrolls.
      */
-    constructor({ onStormClick, onStormFocus, onScrubChange, onRetry, maxStorms = 5 } = {}) {
+    constructor({ onStormClick, onStormFocus, onScrubChange, onRetry, maxStorms = Infinity } = {}) {
         this._maxStorms    = maxStorms;
         this._onStormClick = onStormClick;
         this._onStormFocus = onStormFocus;
