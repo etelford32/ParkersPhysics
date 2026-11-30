@@ -231,7 +231,7 @@ nav {
     display: block; position: absolute; top: 100%; left: 0;
     background: rgba(5,2,18,.97); backdrop-filter: blur(18px);
     border: 1px solid rgba(255,255,255,.11); border-radius: 9px;
-    padding: 10px 0 8px; min-width: 268px; z-index: 800;
+    padding: 10px 0 8px; min-width: 300px; z-index: 800;
     box-shadow: 0 14px 44px rgba(0,0,0,.80);
     opacity: 0; visibility: hidden; pointer-events: none;
     transform: translateY(-6px);
@@ -325,6 +325,40 @@ nav {
 .nav-item:active {
     transform: scale(0.97);
 }
+
+/* ── Wide panels, nested items, and the hub footer (2026-11-30) ──────────
+ * WIDE: a menu with a `{ column: true }` marker renders two columns side by
+ * side, so each column — not the whole menu — is held to the height cap that
+ * keeps a panel above the fold on a 768px-tall laptop. In the burger
+ * accordion (below) the columns stack.
+ *
+ * CHILD: a compact item nested under the full item above it (EarthView →
+ * AurOracle …). Title only, indented so its icon sits under the parent's
+ * title; about half the height of a full item, which is how the cap counts it.
+ *
+ * ALL: the "See everything in <section> →" footer that ends every menu on its
+ * hub page — the menu is the curated way in, the hub the complete one. */
+.nav-drop-cols { display: flex; align-items: flex-start; }
+.nav-drop-col { flex: 1 1 0; min-width: 312px; }
+.nav-drop-col + .nav-drop-col { border-left: 1px solid rgba(255,255,255,.06); }
+.nav-drop-link--child { min-height: 28px; padding: 3px 16px 3px 47px; gap: 8px; }
+.nav-drop-link--child .ndl-icon { width: 15px; height: 15px; }
+.nav-drop-link--child .ndl-icon .pp-glyph { width: 15px; height: 15px; }
+.nav-drop-link--child .ndl-title { font-size: .76rem; color: #a7adbd; }
+@media (hover: hover) and (pointer: fine) {
+    .nav-drop-link--child:hover { padding-left: 50px; }
+}
+.nav-drop-all {
+    display: block; margin: 6px 10px 0; padding: 8px 8px 4px;
+    border-top: 1px solid rgba(255,255,255,.08);
+    font-size: .74rem; font-weight: 600; letter-spacing: .02em;
+    color: #ffd27a; text-decoration: none;
+}
+.nav-drop-all:hover, .nav-drop-all:focus-visible { color: #fff; }
+html.theme-light .nav-drop-col + .nav-drop-col { border-left-color: #e2ebf7; }
+html.theme-light .nav-drop-link--child .ndl-title { color: var(--pl-text-2, #23405f); }
+html.theme-light .nav-drop-all { color: var(--pl-blue, #1560d4); border-top-color: #e2ebf7; }
+html.theme-light .nav-drop-all:hover { color: var(--pl-blue-deep, #0b4aa8); }
 
 /* Section dividers inside dropdowns */
 .nav-drop-section {
@@ -549,6 +583,12 @@ nav {
         border-radius: 6px;
     }
     .nav-drop-link:active { background: rgba(255,255,255,.10); }
+    /* Wide panels stack; children keep the 44px touch floor (WCAG 2.5.8). */
+    .nav-drop-cols { display: block; }
+    .nav-drop-col { min-width: 0; }
+    .nav-drop-col + .nav-drop-col { border-left: none; }
+    .nav-drop-link--child { min-height: 44px; padding: 6px 12px 6px 36px; }
+    .nav-drop-all { display: flex; align-items: center; min-height: 44px; margin: 4px 0 0; padding: 0 12px; }
     .ndl-icon { font-size: .9rem; width: 18px; height: 18px; }
     .ndl-icon .pp-glyph { width: 18px; height: 18px; }
 

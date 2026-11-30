@@ -177,19 +177,31 @@ const MAX_HEADERS_PER_MENU = 3;
 
     for (let i = 0; i < starts.length; i++) {
         const slice = body.slice(starts[i].at, i + 1 < starts.length ? starts[i + 1].at : undefined);
-        const links = (slice.match(/\{\s*href:/g) || []).length;
-        const headers = (slice.match(/\{\s*section:/g) || []).length;
         const where = `menu "${starts[i].id}"`;
+        // A WIDE menu is split into side-by-side columns by `{ column: true }`
+        // markers, and the height cap applies PER COLUMN — that is what sits
+        // under the bar. A compact `child: true` item is about half the height
+        // of a full one (title only, no sub-line), so it counts ½.
+        const columns = slice.split(/\{\s*column:\s*true\s*\}/);
+        const totalLinks = (slice.match(/\{\s*href:/g) || []).length;
+        ok(`${where} not empty`, () => assert.ok(totalLinks > 0, `${where}: has no links`));
+        ok(`${where} columns`, () => assert.ok(columns.length <= 2,
+            `${where}: ${columns.length} columns — a panel wider than two columns does not fit a 1281px bar`));
 
-        ok(`${where} not empty`, () => assert.ok(links > 0, `${where}: has no links`));
-        ok(`${where} within cap`, () => {
-            assert.ok(links <= MAX_LINKS_PER_MENU,
-                `${where}: ${links} links, cap is ${MAX_LINKS_PER_MENU}. A panel is absolutely positioned `
-                + `under a 50px bar with nothing to scroll it, so a menu taller than the viewport loses its `
-                + `tail — that shipped, and cost 7 links on a 1366×768 screen. Move the overflow onto the `
-                + `section hub page (${sectionById(starts[i].id)?.href}) instead of lengthening the menu.`);
-            assert.ok(headers <= MAX_HEADERS_PER_MENU,
-                `${where}: ${headers} section headers, cap is ${MAX_HEADERS_PER_MENU}`);
+        columns.forEach((col, c) => {
+            const items = col.split('\n').filter(line => /\{\s*href:/.test(line));
+            const children = items.filter(line => /child:\s*true/.test(line)).length;
+            const weight = (items.length - children) + children / 2;
+            const headers = (col.match(/\{\s*section:/g) || []).length;
+            ok(`${where} col ${c + 1} within cap`, () => {
+                assert.ok(weight <= MAX_LINKS_PER_MENU,
+                    `${where} column ${c + 1}: ${weight} link-heights, cap is ${MAX_LINKS_PER_MENU}. A panel is `
+                    + `absolutely positioned under a 50px bar with nothing to scroll it, so a column taller than the `
+                    + `viewport loses its tail — that shipped, and cost 7 links on a 1366×768 screen. Move the overflow `
+                    + `onto the section hub page (${sectionById(starts[i].id)?.href}) instead of lengthening the menu.`);
+                assert.ok(headers <= MAX_HEADERS_PER_MENU,
+                    `${where} column ${c + 1}: ${headers} section headers, cap is ${MAX_HEADERS_PER_MENU}`);
+            });
         });
     }
 }
@@ -205,6 +217,8 @@ const MAX_HEADERS_PER_MENU = 3;
     for (const line of navSource.split('\n')) {
         const href = line.match(/\{\s*href:\s*'([a-z0-9-]+\.html)'/)?.[1];
         if (!href) continue;
+        // Compact nested items carry no badge by design (title only).
+        if (/child:\s*true/.test(line)) continue;
         navBadges.set(href, line.match(/badge:\s*'([^']+)'/)?.[1] ?? null);
     }
     const catalogBadges = new Map(SIMULATIONS.map(sim => [sim.href, sim.badge ?? null]));
