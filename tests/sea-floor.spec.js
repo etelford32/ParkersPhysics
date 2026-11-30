@@ -287,6 +287,40 @@ test('NEGATIVE CONTROL: gravity scores down ⇒ the panel says so and draws noth
     expect(await page.locator('#sf-grav-g').getAttribute('data-drawn')).toBeNull();
 });
 
+test('the ship instrument: a real cruise replayed, its residuals, its rays and its swath', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/sea-floor.html?site=izu-bonin');
+    await page.waitForFunction(() => window.__seaFloorShip?.id === 'izu-bonin', null, { timeout: 90_000 });
+    expect(await page.locator('#sf-ship-map').getAttribute('data-drawn')).toBe('1');
+    const ship = await page.evaluate(() => window.__seaFloorShip);
+    const meta = await page.evaluate(async () => (await (await fetch('data/seafloor/multibeam-index.json')).json()).sites.find((s) => s.id === 'izu-bonin'));
+    expect(ship.cells).toBe(meta.n_cells);
+    expect(ship.residual.all.median).toBe(meta.reference.median_residual_m);
+    await expect(page.locator('#sf-ship-sub')).toContainText(meta.cruise);
+    await expect(page.locator('#sf-ship-res')).toContainText('this cruise');
+    // rewind: nothing painted at the start, everything at the end
+    const scrub = (v) => page.locator('#sf-ship-t').evaluate((el, x) => { el.value = x; el.dispatchEvent(new Event('input')); }, v);
+    await scrub(0);
+    await expect(page.locator('#sf-ship-read')).toContainText('of ' + meta.n_cells.toLocaleString('en-US') + ' cells');
+    const early = await page.locator('#sf-ship-read').textContent();
+    await scrub(1000);
+    await expect(page.locator('#sf-ship-read')).toContainText(meta.n_cells.toLocaleString('en-US') + ' of ' + meta.n_cells.toLocaleString('en-US'));
+    expect(early).not.toContain(meta.n_cells.toLocaleString('en-US') + ' of ');
+    await expect(page.locator('#sf-ship-fan svg circle').first()).toBeVisible();
+    // a dive has no baked cruise, and the panel says so
+    await page.goto('/sea-floor.html?at=2.000,165.000', { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__seaFloor?.id === 'custom', null, { timeout: 90_000 });
+    await expect(page.locator('#sf-ship-site')).toContainText('named sites');
+    expect(errors).toEqual([]);
+});
+
+test('NEGATIVE CONTROL: ship soundings down ⇒ the panel says so and paints nothing', async ({ page }) => {
+    await page.route('**/data/seafloor/multibeam-index.json', (r) => r.fulfill({ status: 503, body: '' }));
+    await boot(page, '/sea-floor.html?site=izu-bonin');
+    await expect(page.locator('#sf-ship-world')).toContainText('could not be loaded');
+    expect(await page.locator('#sf-ship-map').getAttribute('data-drawn')).toBeNull();
+});
+
 test('NEGATIVE CONTROL: no cast archive ⇒ depths stay, no temperature is invented', async ({ page }) => {
     await page.route('**/data/seafloor/casts.json.gz', (r) => r.fulfill({ status: 503, body: '' }));
     await boot(page);

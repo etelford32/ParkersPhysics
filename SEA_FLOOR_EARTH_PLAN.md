@@ -1,5 +1,6 @@
 # SEA_FLOOR_EARTH_PLAN.md — measuring the sea floor of planet Earth
 
+> Status 2026-11-30: **S4 (the ship instrument: real multibeam, ray bending, swath) BUILT** — see §3 S4 "MEASURED". CSB was probed and NOT ingested (below).
 > Status 2026-11-30: **S3 (gravity → depth, scored by hold-out) BUILT** — see §3 S3 "MEASURED". 
 > Status 2026-11-29: **S1 (the globe + dives on SRTM15+, R2 archive) and S2 (coverage) BUILT** — owner
 > decisions: R2 for the 15″ archive; S1 and S2 together. The 28 site windows deliberately stay on ETOPO1
@@ -135,6 +136,33 @@ scale S, and the 15″ R2 archive for dives anywhere.
   frequency (Francois–Garrison absorption, `verified: false` until checked) — 12 kHz deep-water vs
   300 kHz shallow systems.
 - Replay a survey: the ship's track crosses the globe, the swath paints measured cells.
+
+
+**MEASURED (S4 built 2026-11-30).**
+- **Which cruise is the source's own answer**: SRTM15+'s source list names the cruise behind each
+  measured cell (`<CRUISE>.cm`) and those names are NCEI's bucket directories (`mb/ships/<ship>/<cruise>/`),
+  so each site's cruise is the one SRTM15+ credits most within ±0.5° — no search, no guess.
+- **The decoder is held to MB-System, file by file**: MB-System format 71 record version V4 (worked out
+  from the bytes) must reproduce each file's `.inf` good / null / flagged beam counts EXACTLY, its depth
+  limits to 2 quanta, and ≥ 99 % of pings' outer beams must land on the `.fnv` swath edges to 3 distance
+  quanta (typically 5–40 cm). Two edge conventions exist in the archive (sonar-flagged 129 beams count
+  in EX1502L2's `.fnv`; 65-flagged ones do not in TN309/AR23-01/HLY17TB) and the file passes by either,
+  recorded. The older `nn` record version is REFUSED (7 cruises). 12 of 28 sites, 1 098 files, 58.5 M
+  good beams; 1 098 accepted of 1 121 tried (the 23 refused have `.fnv` navigation that differs from the beams, or too few pings in the `.fnv`).
+- **Ship against grid on the same 15″ cell**: where SRTM15+ credits the cruise, median 0–2 m, robust
+  spread 1.5–24 m (the gridding's own error). Cells SRTM15+ marks `predicted` (source 0) that the cruise
+  DID map agree on average (|median| < 20 m) but scatter more than the credited cells at EVERY site with
+  ≥ 100 such cells (11 of 11; e.g. Izu–Bonin ±52 vs ±9 m) — a 'predicted' cell next to ship data still
+  carries the soundings through the gridding, which S2's coverage numbers do not credit.
+- **Ray bending** (`swath.js traceRay`, exact arcs on the column's linear layers) agrees with brute-force
+  quadrature; straight-ray processing at 60° to 6 km is wrong by tens of metres (negative control).
+- **The range model FAILED on real swaths, recorded**: Lambert + Francois–Garrison absorption (from
+  memory), fitted on each cruise's shallow half, predicts the deep half's outer angle to 2–15° rms and
+  beats spreading alone on 0 of 8 cruises. Operator angle limits and the nadir echo (absent from Lambert)
+  govern; the archive records neither. The page says so per site. Do not tune it to win.
+- **CSB was probed, not ingested**: the crowdsourced CSV is trivial to read but organised by day with no
+  geographic index, and is overwhelmingly coastal; finding deep-site tracks needs a scan of the whole
+  archive. Left for S7's provider.
 
 ### S5 — The plan to measure the rest: a survey simulator (centrepiece)
 

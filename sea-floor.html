@@ -79,6 +79,18 @@ h2 small { font-weight:400; color:var(--sf-ink-3); font-size:.72rem; }
 .sf-grav-maps figure { margin:0; }
 .sf-grav-maps canvas { width:100%; aspect-ratio:1.15 / 1; image-rendering:pixelated; background:#060b16; border-radius:6px; display:block; }
 .sf-grav-maps figcaption { font-size:.7rem; color:var(--sf-ink-3); margin-top:4px; }
+.sf-ship-stage { margin-top:10px; display:flex; justify-content:center; background:#101622; border-radius:6px; }
+.sf-ship-frame { position:relative; display:inline-block; max-width:100%; }
+.sf-ship-frame canvas { display:block; image-rendering:pixelated; }
+.sf-ship-frame #sf-ship-map { max-width:100%; max-height:min(560px, 70vh); width:auto; height:auto; }
+.sf-ship-frame #sf-ship-track { position:absolute; inset:0; width:100%; height:100%; }
+.sf-ship-ctl { display:flex; gap:10px; align-items:center; margin-top:8px; font-size:.76rem; }
+.sf-ship-ctl input[type=range] { flex:1; min-width:0; }
+.sf-ship-grid { display:grid; grid-template-columns:minmax(0, 1.1fr) minmax(0, 1fr); gap:14px; margin-top:10px; }
+@media (max-width: 860px) { .sf-ship-grid { grid-template-columns:minmax(0, 1fr); } }
+.sf-ship-grid svg { width:100%; height:auto; display:block; background:#060b16; border-radius:6px; }
+.sf-ax { fill:var(--sf-ink-3); font-size:10px; }
+#sf-ship-read, #sf-ship-res, #sf-ship-fan-note, #sf-ship-swath-note { font-size:.76rem; color:var(--sf-ink-2); line-height:1.5; margin-top:6px; }
 .sf-seamount { margin-top:10px; border-top:1px solid var(--sf-line); padding-top:8px; font-size:.76rem; color:var(--sf-ink-2); }
 .sf-seamount h3 { font-size:.78rem; font-weight:600; margin:0 0 6px; }
 .sf-seamount label { display:inline-flex; gap:6px; align-items:center; margin-right:14px; }
@@ -244,6 +256,32 @@ details.sf-table td, details.sf-table th { text-align:right; padding:2px 6px; bo
       <p id="sf-sm-out" aria-live="polite"></p>
     </div>
     <p class="sf-note"><b>How this works.</b> A mountain on the sea floor pulls the water toward it, so the sea surface above it bulges by centimetres to metres. Satellite altimeters measure that surface, and from it comes the gravity map on the left (Sandwell &amp; Smith V34.1, which uses no ship data at all). The pull fades with depth, much faster for small features, which is why small things deep down are invisible from space. We turn gravity into depth the classical way: the long wavelengths come from the ship soundings, the 15–160 km band from the gravity, continued back down to the sea floor and calibrated against nearby soundings. <b>The score is honest</b>: each ~1° block of ship-measured sea floor is hidden, predicted by a model that never saw it, and compared. A typical error here is several hundred metres. The often-quoted ~138 m for the best global grids is a global average that includes ship tracks next to the predicted cells, and hiding whole 1° blocks in trench country is a much harder test, so the two numbers are not comparable. Density and band limits are textbook values from memory.</p>
+  </section>
+
+  <section class="sf-panel sf-span" id="sf-ship-panel">
+    <h2>The ship instrument <small id="sf-ship-sub">loading…</small></h2>
+    <p class="sf-cov-head" id="sf-ship-world">Loading the ship soundings…</p>
+    <p class="sf-note" id="sf-ship-site"></p>
+    <div class="sf-ship-grid">
+      <div>
+        <h3 class="sf-h3">A real survey, replayed <small>every 15″ cell a good beam reached, coloured by the ship's own depth (stretched over this survey's range)</small></h3>
+        <div class="sf-ship-stage"><div class="sf-ship-frame"><canvas id="sf-ship-map" width="1" height="1" aria-label="Sea floor mapped by the cruise so far"></canvas><canvas id="sf-ship-track" width="1" height="1" aria-hidden="true"></canvas></div></div>
+        <div class="sf-keys" id="sf-ship-key"></div>
+        <div class="sf-ship-ctl"><button type="button" id="sf-ship-play" class="sf-btn" aria-pressed="false">Replay the survey</button><input id="sf-ship-t" type="range" min="0" max="1000" step="1" value="1000" aria-label="Survey time"></div>
+        <div id="sf-ship-read" aria-live="polite"></div>
+        <div id="sf-ship-res"></div>
+      </div>
+      <div>
+        <h3 class="sf-h3">One ping <small>the ship's beams (gold), rays traced through the site's cast (blue), where straight rays would put them (orange rings)</small></h3>
+        <div id="sf-ship-fan"></div>
+        <div id="sf-ship-fan-note"></div>
+        <h3 class="sf-h3">How wide can it see? <small>outer beam angle against depth</small></h3>
+        <div id="sf-ship-swath"></div>
+        <div class="sf-keys" id="sf-ship-swath-keys"></div>
+        <div id="sf-ship-swath-note"></div>
+      </div>
+    </div>
+    <p class="sf-note"><b>How this works.</b> A multibeam echo sounder fires a fan of a few hundred narrow beams across the ship's track and times each echo. Sound speeds up with pressure and changes with temperature, so every beam bends on its way down (Snell's law); the sonar measures the water and traces each ray through it, which is what puts a beam 70° out on the right spot. Spreading and absorption by the sea water weaken the outer echoes until they are lost, so the swath narrows in deep water, and more so at higher frequency. These are the cruise's own beams from NOAA's archive (NCEI), decoded from MB-System's files and checked against MB-System's own summaries; SRTM15+ is the grid GEBCO is built on.</p>
   </section>
 
   <section class="sf-panel sf-span" id="sf-plates-panel">

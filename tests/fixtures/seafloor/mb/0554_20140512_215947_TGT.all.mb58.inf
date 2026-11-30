@@ -1,0 +1,85 @@
+
+Swath Data File:      0554_20140512_215947_TGT.all.mb58
+MBIO Data Format ID:  58
+Format name:          MBF_EM710RAW
+Informal Description: Kongsberg current multibeam vendor format
+Attributes:           Kongsberg EM122, EM302, EM710,
+                      bathymetry, amplitude, and sidescan,
+                      up to 400 beams, variable pixels, binary, Kongsberg.
+
+Data Totals:
+Number of Records:                          51
+Bathymetry Data (432 beams):
+  Number of Beams:            22032
+  Number of Good Beams:       16273     73.86%
+  Number of Zero Beams:           0      0.00%
+  Number of Flagged Beams:     5759     26.14%
+Amplitude Data (432 beams):
+  Number of Beams:            22032
+  Number of Good Beams:       16273     73.86%
+  Number of Zero Beams:           0      0.00%
+  Number of Flagged Beams:     5759     26.14%
+Sidescan Data (2048 pixels):
+  Number of Pixels:          104448
+  Number of Good Pixels:      19739     18.90%
+  Number of Zero Pixels:          0      0.00%
+  Number of Flagged Pixels:   84709     81.10%
+
+Navigation Totals:
+Total Time:             0.1532 hours
+Total Track Length:     0.6086 km
+Average Speed:          3.9723 km/hr ( 2.1472 knots)
+
+Start of Data:
+Time:  05 12 2014 21:59:34.782000  JD132 (2014-05-12T21:59:34.782000)
+Lon:  -177.544872500     Lat:   -31.889201500     Depth:  6341.9531 meters
+Speed:  5.6880 km/hr ( 3.0746 knots)  Heading:  97.6200 degrees
+Sonar Depth:    5.0949 m  Sonar Altitude: 6336.8584 m
+
+End of Data:
+Time:  05 12 2014 22:08:46.300000  JD132 (2014-05-12T22:08:46.300000)
+Lon:  -177.538765100     Lat:   -31.890423150     Depth:  6418.3276 meters
+Speed:  0.9360 km/hr ( 0.5059 knots)  Heading:  95.1300 degrees
+Sonar Depth:    5.3963 m  Sonar Altitude: 6395.8784 m
+
+Limits:
+Minimum Longitude:    -177.549218573   Maximum Longitude:    -177.531019939
+Minimum Latitude:      -31.919675612   Maximum Latitude:      -31.863760406
+Minimum Sonar Depth:     4.5248   Maximum Sonar Depth:     7.8227
+Minimum Altitude:     6330.7578   Maximum Altitude:     6422.3047
+Minimum Depth:        6066.0767   Maximum Depth:        6703.7168
+Minimum Amplitude:     -41.0000   Maximum Amplitude:      -5.5000
+Minimum Sidescan:      -67.1000   Maximum Sidescan:       -5.4000
+
+Data Record Type Notices:
+DN: 51 MB_DATA_DATA (ID=1): survey data
+DN: 1 MB_DATA_VELOCITY_PROFILE (ID=6): SVP
+DN: 1 MB_DATA_START (ID=10): Simrad start datagram
+DN: 1 MB_DATA_STOP (ID=11): Simrad stop datagram
+DN: 1104 MB_DATA_NAV (ID=12): Navigation record
+DN: 25 MB_DATA_RUN_PARAMETER (ID=13): Simrad runtime parameter datagram
+DN: 552 MB_DATA_CLOCK (ID=14): Simrad clock datagram
+DN: 445 MB_DATA_HEADING (ID=17): Heading record
+DN: 544 MB_DATA_ATTITUDE (ID=18): Attitude record
+DN: 51 MB_DATA_SSV (ID=19): Surface sound speed record
+DN: 549 MB_DATA_NAV2 (ID=30): Auxiliary nav system 2
+DN: 552 MB_DATA_STATUS (ID=47): Status record
+
+Nonfatal Error Notices:
+EN: 3825 MB_ERROR_OTHER (ID=-8): Neither a data record nor a comment record
+EN: 1 MB_ERROR_NOT_ENOUGH_DATA (ID=-21): Not enough data to perform spline interpolation
+
+Problem Notices:
+
+Coverage Mask:
+CM dimensions: 10 10
+CM:   0 0 0 0 1 1 1 1 1 0
+CM:   0 0 0 1 1 1 1 1 0 0
+CM:   0 0 0 1 1 1 1 1 0 0
+CM:   0 0 1 1 1 1 1 0 0 0
+CM:   0 0 1 1 1 1 1 0 0 0
+CM:   0 1 1 1 1 1 1 0 0 0
+CM:   0 1 1 1 1 1 1 0 0 0
+CM:   1 1 1 1 1 1 1 0 0 0
+CM:   1 1 1 1 1 1 1 1 1 1
+CM:   1 1 1 1 1 1 1 1 1 1

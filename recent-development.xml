@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Sea Floor: real survey ships, replayed beam by beam</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-ship-instrument</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-ship-instrument</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth &amp; Orbit</category>
+      <description>&lt;p&gt;Twelve sites now carry a real research cruise from NOAA&amp;#39;s multibeam archive: 58.5 million soundings that you can replay as the ship maps the sea floor swath by swath. Each cruise is the one the modern global grid itself credits for that sea floor, and every file was checked against the processing software&amp;#39;s own summary before it was used.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Press Replay to watch the cruise sail its track and paint the cells its sonar reached, with the depth under the ship and the swath width live.&lt;/li&gt;&lt;li&gt;One real ping is drawn with its beams, and with the rays bent through the site&amp;#39;s own temperature cast. It also shows where the echoes would land if the sound-speed profile were ignored, which is tens of metres off at the outer beams.&lt;/li&gt;&lt;li&gt;The ship and the grid are compared cell by cell. Where the grid is built from this cruise they agree to a metre or two. Where the grid marks cells as never measured but the ship did map them, they still agree on average but scatter more.&lt;/li&gt;&lt;li&gt;A textbook model of how wide a sonar can see was tested on 8 cruises and does not predict them; the operator&amp;#39;s settings decide. The page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: the ship instrument&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Sea Floor: measuring the ocean floor from space, and scoring it honestly</title>
       <link>https://parkersphysics.com/recent-development.html#sea-floor-from-space</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-from-space</guid>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth &amp; Orbit</category>
       <description>&lt;p&gt;Engines are built at their published sizes, each design flies its own optimised two-burn ascent at true scale with winds aloft, and the result card charts the climb.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/spaceship-designer.html&quot;&gt;Open Space Ship Designer&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Planetary Temperature Lab: 1991–2020 normals</title>
-      <link>https://parkersphysics.com/recent-development.html#temperature-lab-normals</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#temperature-lab-normals</guid>
-      <pubDate>Mon, 05 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Data set / feed</category>
-      <category>Earth &amp; Orbit</category>
-      <description>&lt;p&gt;Climate normals for every grid cell, so &amp;quot;unusually hot&amp;quot; can be measured against the calendar rather than against last month.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -11,6 +11,10 @@
 #                          with thermal subsidence removed; the GlobSed sediment windows (an unofficial copy, checked
 #                          against Seton's ages with an upside-down control) and the plate fitted with the sediment unloaded.
 #
+#   seafloor-swath.mjs     ray bending vs quadrature, absorption structure, the swath model and the 12 baked
+#                          cruises (residuals reproduce the bake; measured findings pinned);
+#                          seafloor_multibeam_test.py the V4 decoder on two REAL files vs MB-System's .inf/.fnv.
+#
 #   seafloor-srtm15.mjs    the 15″ SRTM15+ tiles (a REAL tile against an independent raw-chunk read) and
 #                          the coverage numbers re-derived from their grid, with negative controls.
 #
@@ -31,6 +35,9 @@ on:
       - 'tests/seafloor-kernels.mjs'
       - 'tests/seafloor-srtm15.mjs'
       - 'tests/seafloor-gravity.mjs'
+      - 'tests/seafloor-swath.mjs'
+      - 'tests/seafloor_multibeam_test.py'
+      - 'scripts/build-seafloor-multibeam.py'
       - 'scripts/build-seafloor-gravity-scores.mjs'
       - 'js/frequency-analysis.js'
       - 'api/seafloor/**'
@@ -49,6 +56,9 @@ on:
       - 'tests/seafloor-kernels.mjs'
       - 'tests/seafloor-srtm15.mjs'
       - 'tests/seafloor-gravity.mjs'
+      - 'tests/seafloor-swath.mjs'
+      - 'tests/seafloor_multibeam_test.py'
+      - 'scripts/build-seafloor-multibeam.py'
       - 'scripts/build-seafloor-gravity-scores.mjs'
       - 'js/frequency-analysis.js'
       - 'api/seafloor/**'
@@ -80,3 +90,10 @@ jobs:
         run: node tests/seafloor-srtm15.mjs
       - name: the satellite instrument (gravity → depth, hold-out score)
         run: node tests/seafloor-gravity.mjs
+      - name: the ship instrument (rays, absorption, swath, the baked cruises)
+        run: node tests/seafloor-swath.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: the multibeam decoder against MB-System's own .inf/.fnv (real files)
+        run: pip install numpy && python3 tests/seafloor_multibeam_test.py

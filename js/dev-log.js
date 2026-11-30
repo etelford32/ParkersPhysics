@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'sea-floor-ship-instrument', date: '2026-11-30', pr: null,
+      title: 'Sea Floor: real survey ships, replayed beam by beam', kind: 'simulation',
+      section: 'earth-orbit', icon: 'fluid',
+      summary: 'Twelve sites now carry a real research cruise from NOAA\'s multibeam archive: 58.5 million soundings that you can replay as the ship maps the sea floor swath by swath. '
+             + 'Each cruise is the one the modern global grid itself credits for that sea floor, and every file was checked against the processing software\'s own summary before it was used.',
+      highlights: [
+          'Press Replay to watch the cruise sail its track and paint the cells its sonar reached, with the depth under the ship and the swath width live.',
+          'One real ping is drawn with its beams, and with the rays bent through the site\'s own temperature cast. It also shows where the echoes would land if the sound-speed profile were ignored, which is tens of metres off at the outer beams.',
+          'The ship and the grid are compared cell by cell. Where the grid is built from this cruise they agree to a metre or two. Where the grid marks cells as never measured but the ship did map them, they still agree on average but scatter more.',
+          'A textbook model of how wide a sonar can see was tested on 8 cruises and does not predict them; the operator\'s settings decide. The page says so.',
+      ],
+      links: [{ href: 'sea-floor.html?site=izu-bonin', label: 'Sea Floor: the ship instrument' }] },
     { id: 'sea-floor-from-space', date: '2026-11-30', pr: null,
       title: 'Sea Floor: measuring the ocean floor from space, and scoring it honestly', kind: 'simulation',
       section: 'earth-orbit', icon: 'fluid',

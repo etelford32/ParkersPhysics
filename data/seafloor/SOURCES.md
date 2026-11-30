@@ -74,6 +74,19 @@ stated in the README beyond attribution; recorded as such.
   README's own global number — not comparable to a whole-block hold-out in trench country, and the page
   says so.
 
+## Multibeam — real ships' soundings (2026-11-30)
+
+`multibeam-index.json` + `<id>.mb.bin.gz` (12 sites) are baked by `scripts/build-seafloor-multibeam.py`
+from NOAA NCEI's multibeam archive on the public AWS bucket `noaa-dcdb-bathymetry-pds` (`mb/ships/…`),
+reading MB-System's generated `.fbt` (format 71, record version V4 only), `.fnv` and `.inf` per swath
+file. Every file used is pinned (key, bytes, sha256 of all three) in the index, with the checks it passed
+against its own `.inf` and `.fnv`; `--check` re-reads the pinned files and reproduces the outputs byte for
+byte. The cruise per site is the one SRTM15+'s own source list credits most near the site. Stored per
+15″ cell: the ship's mean depth, the first ping that reached it, and SRTM15+'s depth and source flags on
+the same cell. Two real swath files with their `.fnv` and `.inf` are kept in
+`tests/fixtures/seafloor/mb/` for `tests/seafloor_multibeam_test.py` — never hand-edit them.
+Absorption (Francois & Garrison 1982) is written from memory and marked `verified: false`.
+
 ## Diving anywhere — read live, same source
 
 Away from the 28 baked windows, `sea-floor.html` reads the SAME tiles at the moment of the dive,
