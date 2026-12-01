@@ -25,7 +25,8 @@ import { extrapolateStormTrack, interpolateTrackAtHour, FORECAST_HORIZONS_H }
     from './storm-forecast.js';
 import { escapeHtml, rankStorms, stormFacts, feedSummary, basinCoverage,
          saffirSimpsonRows, projectView, worldView, fitView, mapCentreLon,
-         errorRadiusDeg, wrapLon }
+         errorRadiusDeg, formatLatLon, formatUtc, fixInstantMs, clampHour,
+         scrubCaptions, nearestHour, pickMarker, segmentContinuous, wrapLon }
     from './storm-watch-model.js';
 
 const MAX_H = FORECAST_HORIZONS_H[FORECAST_HORIZONS_H.length - 1];   // 120
@@ -60,26 +61,13 @@ const S = {
 
 // ── formatting ────────────────────────────────────────────────────────────
 
-function utc(ms) {
-    if (!Number.isFinite(ms)) return '—';
-    const d = new Date(ms);
-    const D = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getUTCDay()];
-    const M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()];
-    return `${D} ${String(d.getUTCDate()).padStart(2, '0')} ${M} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`;
-}
+const utc = (ms) => formatUtc(ms);
 function clock(ms) {
     return Number.isFinite(ms)
         ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
 }
-function latLon(lat, lon) {
-    const L = wrapLon(lon, 0);
-    return `${Math.abs(lat).toFixed(1)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(L).toFixed(1)}° ${L >= 0 ? 'E' : 'W'}`;
-}
-/** The instant a storm's projection starts: its own fix, else the feed's fetch time. */
-function fixMs(s) {
-    const t = Date.parse(s?.lastUpdate);
-    return Number.isFinite(t) ? t : (S.detail?.updatedMs ?? null);
-}
+const latLon = formatLatLon;
+const fixMs = (s) => fixInstantMs(s, S.detail?.updatedMs);
 function posAt(s, hour) {
     const track = S.tracks.get(s.id);
     if (!track || hour <= 0) return { lat: +s.lat, lon: +s.lon, errorNm: 0, projected: false };
@@ -256,8 +244,9 @@ function renderDetail() {
 
 function applyScrubText() {
     const h = S.hour;
-    el.readout.textContent = h === 0 ? 'now (latest fix)' : `+${h} h after each storm's latest fix`;
-    el.mapSub.textContent = h === 0 ? 'positions at latest fix' : `projected +${h} h`;
+    const cap = scrubCaptions(h);
+    el.readout.textContent = cap.readout;
+    el.mapSub.textContent = cap.mapSub;
     for (const c of el.chips.querySelectorAll('.sw-chip')) c.setAttribute('aria-pressed', String(+c.dataset.hour === h));
     for (const node of el.list.querySelectorAll('.sw-at')) {
         const s = S.ranked.find(x => x.id === node.dataset.at);
@@ -270,9 +259,8 @@ function applyScrubText() {
     const table = document.getElementById('sw-track-table');
     if (table) {
         const rs = [...table.querySelectorAll('tbody tr')];
-        let best = rs[0];
-        for (const r of rs) if (Math.abs(+r.dataset.hour - h) < Math.abs(+best.dataset.hour - h)) best = r;
-        for (const r of rs) r.dataset.current = String(r === best);
+        const best = nearestHour(rs.map(r => +r.dataset.hour), h);
+        for (const r of rs) r.dataset.current = String(+r.dataset.hour === best);
     }
 }
 
@@ -348,8 +336,6 @@ function drawMap() {
     for (const s of order) drawStorm(g, s, w, h, c, s.id === sel, !!sel && s.id !== sel);
 }
 
-function segmentsOK(a, b, w) { return Math.abs(a.x - b.x) < w / 2; }
-
 function drawStorm(g, s, w, h, c, selected, dimmed) {
     const f = stormFacts(s);
     const track = S.tracks.get(s.id);
@@ -378,7 +364,7 @@ function drawStorm(g, s, w, h, c, selected, dimmed) {
         g.beginPath();
         g.moveTo(pts[0].x, pts[0].y);
         for (let i = 1; i < pts.length; i++) {
-            if (segmentsOK(pts[i - 1], pts[i], w)) g.lineTo(pts[i].x, pts[i].y);
+            if (segmentContinuous(pts[i - 1], pts[i], w)) g.lineTo(pts[i].x, pts[i].y);
             else g.moveTo(pts[i].x, pts[i].y);
         }
         g.stroke();
@@ -426,12 +412,7 @@ function drawStorm(g, s, w, h, c, selected, dimmed) {
 function pick(ev) {
     const r = el.canvas.getBoundingClientRect();
     const x = ev.clientX - r.left, y = ev.clientY - r.top;
-    let best = null, bd = PICK_PX;
-    for (const m of S.markers) {
-        const d = Math.hypot(m.x - x, m.y - y);
-        if (d < bd) { bd = d; best = m; }
-    }
-    return { m: best, x, y };
+    return { m: pickMarker(S.markers, x, y, PICK_PX), x, y };
 }
 
 // ── interaction ───────────────────────────────────────────────────────────
@@ -450,7 +431,7 @@ function select(id, { scroll = false } = {}) {
 }
 
 function setHour(h) {
-    S.hour = Math.max(0, Math.min(MAX_H, Math.round(+h || 0)));
+    S.hour = clampHour(h, MAX_H);
     el.range.value = String(S.hour);
     applyScrubText();
     drawMap();

@@ -10,6 +10,12 @@
 //      handling, against closed-form cases.
 //   4. Both surfaces import the model and carry no private copy of the
 //      classification table (source text).
+//   5. The interaction helpers both surfaces now share (UTC formatting,
+//      scrub clamping/captions, marker picking, map-edge wraps, and
+//      EarthView's phone-sheet geometry), each with the case that was a bug.
+//   6. Every name the page, the modal and earth.html import from the model
+//      is actually exported — a missing export is a link error that takes
+//      the whole page module down and only shows in a browser.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as M from '../js/storm-watch-model.js';
@@ -146,4 +152,99 @@ console.log(`✅ storm-watch-model: ${n} checks passed`);
     const polar = M2.fitView([{ lat: 85, lon: 0 }]);
     ok(polar.cLat + polar.spanLon / 4 <= 90 + 1e-9, 'never past the pole');
     console.log(`✅ storm-watch-model (fitted view): ${n} checks passed`);
+}
+
+// ── 7. shared helpers ────────────────────────────────────────────────────
+{
+    const M3 = await import('../js/storm-watch-model.js');
+    const F = await import('../js/storm-forecast.js');
+    const before = n;
+    const t = Date.UTC(2026, 11, 1, 14, 5);                     // Tue 01 Dec 2026
+    eq(M3.formatUtc(t), 'Tue 01 Dec 14:05 UTC');
+    eq(M3.formatUtc(t, { sep: ' · ' }), 'Tue 01 Dec · 14:05 UTC', 'the modal scrubber form');
+    eq(M3.formatUtc(Date.UTC(2026, 8, 7, 3, 9)), 'Mon 07 Sep 03:09 UTC', 'Sep, never Sept');
+    eq(M3.formatUtc(NaN), '—'); eq(M3.formatUtc(undefined), '—');
+
+    // formatLatLon wraps an unwrapped (date-line) longitude
+    eq(M3.formatLatLon(20, 185), '20.0° N, 175.0° W', 'never 185° E');
+    eq(M3.formatLatLon(-15.04, -190), '15.0° S, 170.0° E');
+    eq(M3.formatLatLon(10, 0), '10.0° N, 0.0° E');
+    eq(M3.formatLatLon(NaN, 10), '—');
+    // …against a real projected track crossing the date line
+    const s = { id: 'x', lat: 20, lon: 178, intensityKt: 80, movementDir: 90, movementKt: 15,
+        basin: 'WPAC', lastUpdate: new Date(t).toISOString() };
+    const track = F.extrapolateStormTrack(s);
+    const p48 = F.interpolateTrackAtHour({ storm: s, track, hour: 48 });
+    ok(p48.lon < -160 && p48.lon > -180, `an eastbound storm at 178° E is past the date line by +48 h (${p48.lon})`);
+    ok(/° W$/.test(M3.formatLatLon(p48.lat, p48.lon)), 'printed as west longitude');
+
+    eq(M3.fixInstantMs(s), t, 'the storm\'s own fix');
+    eq(M3.fixInstantMs({ lastUpdate: 'garbage' }, 5000), 5000, 'unparsable fix → the feed time');
+    eq(M3.fixInstantMs({}, null), null, 'nothing known → null, never the wall clock');
+    eq(M3.fixInstantMs(null, NaN), null);
+
+    eq([-5, 0, 11.6, 72, 121, '48', 'x', null, Infinity].map(h => M3.clampHour(h, 120)),
+        [0, 0, 12, 72, 120, 48, 0, 0, 0], 'whole hours in [0, 120]; unreadable is now');
+
+    eq(M3.scrubCaptions(0), { readout: 'now (latest fix)', mapSub: 'positions at latest fix' });
+    eq(M3.scrubCaptions(72).readout, "+72 h after each storm's latest fix", 'hours count from each fix');
+
+    eq(M3.nearestHour([12, 24, 36, 48, 72, 96, 120], 60), 48, 'a tie keeps the earlier row');
+    eq(M3.nearestHour([12, 24, 36, 48, 72, 96, 120], 61), 72);
+    eq(M3.nearestHour([12, 24], 0), 12);
+    eq(M3.nearestHour([], 5), null);
+
+    const mk = [{ id: 'a', x: 100, y: 100 }, { id: 'b', x: 110, y: 100 }, { id: 'c', x: 300, y: 300 }];
+    eq(M3.pickMarker(mk, 108, 100, 16)?.id, 'b', 'nearest wins');
+    eq(M3.pickMarker(mk, 200, 200, 16), null, 'nothing within the radius');
+    eq(M3.pickMarker(mk, 316, 300, 16), null, 'the radius is strict');
+    eq(M3.pickMarker([], 0, 0, 16), null);
+
+    ok(M3.segmentContinuous({ x: 10 }, { x: 400 }, 1000), 'an ordinary segment is drawn');
+    ok(!M3.segmentContinuous({ x: 990 }, { x: 5 }, 1000), 'a wrap across the map edge is not');
+    ok(!M3.segmentContinuous({ x: 0 }, { x: 500 }, 1000), 'exactly half the map is a wrap');
+
+    // EarthView phone sheet. 390×844 phone, toolbar 56 px tall at the bottom
+    // of #app which runs 100 px past the first viewport (the measured bug).
+    eq(M3.sheetBottomPx({ clientHeight: 844, toolbarTop: 888, toolbarHeight: 56 }), -44,
+        'the toolbar is below the fold: the sheet ends where it does, not 56 px up');
+    eq(M3.sheetBottomPx({ clientHeight: 844, toolbarTop: 788, toolbarHeight: 56, scrollY: 100 }), -44,
+        'scroll-invariant: the same toolbar seen scrolled');
+    eq(M3.sheetBottomPx({ clientHeight: 844, toolbarTop: 788, toolbarHeight: 56 }), 56,
+        'toolbar flush with the viewport bottom = the old 56 px constant');
+    eq(M3.sheetBottomPx({ clientHeight: 844, toolbarTop: 0, toolbarHeight: 0 }), null, 'not laid out (desktop)');
+    eq(M3.sheetBottomPx({ clientHeight: 844, toolbarTop: 787.6, toolbarHeight: 56 }), 56, 'whole pixels');
+    console.log(`✅ storm-watch-model (shared helpers): ${n - before} checks passed`);
+}
+
+// ── 8. every imported name exists ────────────────────────────────────────
+{
+    const M4 = await import('../js/storm-watch-model.js');
+    const before = n;
+    const importsOf = (src, spec) => {
+        const out = [];
+        const re = new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*['"]${spec.replace(/[.\/]/g, '\\$&')}['"]`, 'g');
+        for (const m of src.matchAll(re)) {
+            for (const part of m[1].split(',')) {
+                const name = part.trim().split(/\s+as\s+/)[0].trim();
+                if (name) out.push(name);
+            }
+        }
+        return out;
+    };
+    for (const [file, spec] of [['js/storm-watch-page.js', './storm-watch-model.js'],
+                                ['js/storm-watch-panel.js', './storm-watch-model.js'],
+                                ['earth.html', './js/storm-watch-model.js']]) {
+        const names = importsOf(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'), spec);
+        ok(names.length > 0, `${file} imports the model`);
+        for (const name of names) ok(name in M4, `${file} imports ${name}, which the model exports`);
+    }
+    // the shared helpers replaced private copies — none may come back
+    const page = readFileSync(new URL('../js/storm-watch-page.js', import.meta.url), 'utf8');
+    const panel = readFileSync(new URL('../js/storm-watch-panel.js', import.meta.url), 'utf8');
+    const earth = readFileSync(new URL('../earth.html', import.meta.url), 'utf8');
+    ok(!/function segmentsOK|Math\.hypot\(m\.x/.test(page), 'the page carries no private picking / wrap test');
+    ok(!/const _MON\s*=/.test(panel), 'the modal carries no private month table');
+    ok(/sheetBottomPx\(/.test(earth), 'earth.html computes the sheet bottom through the model');
+    console.log(`✅ storm-watch-model (imports): ${n - before} checks passed`);
 }

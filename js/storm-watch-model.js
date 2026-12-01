@@ -85,9 +85,91 @@ export function escapeHtml(v) {
 
 export function formatLatLon(lat, lon) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '—';
+    // A projected track may carry an UNWRAPPED longitude (185 across the
+    // date line); it is printed as 175° W, never "185.0° E".
+    const L = wrapLon(lon, 0);
     const ns = lat >= 0 ? 'N' : 'S';
-    const ew = lon >= 0 ? 'E' : 'W';
-    return `${Math.abs(lat).toFixed(1)}° ${ns}, ${Math.abs(lon).toFixed(1)}° ${ew}`;
+    const ew = L >= 0 ? 'E' : 'W';
+    return `${Math.abs(lat).toFixed(1)}° ${ns}, ${Math.abs(L).toFixed(1)}° ${ew}`;
+}
+
+// ── time + interaction helpers (shared by the page and the modal) ─────────
+
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/**
+ * "Mon 01 Dec 14:05 UTC" (sep ' ') or "Mon 01 Dec · 14:05 UTC" (sep ' · ').
+ * Hand-rolled, not Intl: deterministic across locales (some Linux + Node
+ * combinations print "Sept", which made the fixed-width readout jitter).
+ */
+export function formatUtc(ms, { sep = ' ' } = {}) {
+    if (!Number.isFinite(ms)) return '—';
+    const d = new Date(ms);
+    const p2 = (n) => String(n).padStart(2, '0');
+    return `${DOW[d.getUTCDay()]} ${p2(d.getUTCDate())} ${MON[d.getUTCMonth()]}${sep}`
+         + `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} UTC`;
+}
+
+/** The instant a storm's projection starts: its own fix, else the feed's fetch time. */
+export function fixInstantMs(storm, fallbackMs = null) {
+    const t = Date.parse(storm?.lastUpdate);
+    if (Number.isFinite(t)) return t;
+    return Number.isFinite(fallbackMs) ? fallbackMs : null;
+}
+
+/** A scrub hour: whole hours in [0, max]; anything unreadable is 0 (now). */
+export function clampHour(h, max) {
+    const v = Math.round(+h);
+    if (!Number.isFinite(v)) return 0;
+    return Math.max(0, Math.min(max, v));
+}
+
+/** The scrubber's two captions — hours are after EACH storm's own fix. */
+export function scrubCaptions(h) {
+    return h === 0
+        ? { readout: 'now (latest fix)', mapSub: 'positions at latest fix' }
+        : { readout: `+${h} h after each storm's latest fix`, mapSub: `projected +${h} h` };
+}
+
+/** The row hour closest to h (ties keep the earlier row); null for no rows. */
+export function nearestHour(hours, h) {
+    let best = null;
+    for (const r of hours) {
+        if (!Number.isFinite(r)) continue;
+        if (best === null || Math.abs(r - h) < Math.abs(best - h)) best = r;
+    }
+    return best;
+}
+
+/** The marker nearest (x, y) strictly within radius px, else null. */
+export function pickMarker(markers, x, y, radius) {
+    let best = null, bd = radius;
+    for (const m of markers) {
+        const d = Math.hypot(m.x - x, m.y - y);
+        if (d < bd) { bd = d; best = m; }
+    }
+    return best;
+}
+
+/**
+ * Whether a track segment may be drawn as a line on a map w px wide. A jump
+ * of half the map or more is a wrap across the map's edge — drawing it would
+ * streak a line across the whole map.
+ */
+export function segmentContinuous(a, b, w) {
+    return Math.abs(a.x - b.x) < w / 2;
+}
+
+/**
+ * EarthView's phone sheet: the CSS `bottom` (px from the bottom of the
+ * initial containing block) that puts the sheet's lower edge ON the toolbar's
+ * top. The panel mounts on <body>, so its bottom counts from the FIRST
+ * viewport, while the toolbar's rect is viewport-relative — hence scrollY.
+ * Null for a toolbar that is not laid out (display:none on desktop).
+ */
+export function sheetBottomPx({ clientHeight, toolbarTop, toolbarHeight, scrollY = 0 }) {
+    if (!(toolbarHeight > 0) || !Number.isFinite(toolbarTop) || !Number.isFinite(clientHeight)) return null;
+    return Math.round(clientHeight - (toolbarTop + (Number.isFinite(scrollY) ? scrollY : 0)));
 }
 
 /** Most intense first; a storm with no finite intensity is never ranked. */

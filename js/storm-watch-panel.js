@@ -34,7 +34,7 @@
 import { extrapolateStormTrack, interpolateTrackAtHour, FORECAST_HORIZONS_H }
     from './storm-forecast.js';
 import { CLASS_META, BASIN_LABEL, categoryFromKt, bearingLabel, escapeHtml,
-         formatLatLon, rankStorms, feedSummary } from './storm-watch-model.js';
+         formatLatLon, formatUtc, rankStorms, feedSummary } from './storm-watch-model.js';
 
 // Maximum scrubber hour. Locked to the last published NHC horizon so the
 // slider can't drag the user past where our error radii are defined.
@@ -57,22 +57,8 @@ function formatClock(ms) {
 }
 
 
-// Scrubber readout — UTC date/time at issue + hours offset. Hand-rolled
-// rather than Intl.DateTimeFormat so the output is deterministic across
-// locales and platform abbreviations (some Linux + Node combos render
-// "Sept" instead of "Sep" via Intl, which makes the fixed-width readout
-// jitter as the user scrubs).
-const _DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-const _MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-function formatScrubTime(utcMs) {
-    const d = new Date(utcMs);
-    const dow = _DOW[d.getUTCDay()];
-    const dom = String(d.getUTCDate()).padStart(2, '0');
-    const mon = _MON[d.getUTCMonth()];
-    const hh  = String(d.getUTCHours()).padStart(2, '0');
-    const mm  = String(d.getUTCMinutes()).padStart(2, '0');
-    return `${dow} ${dom} ${mon} · ${hh}:${mm} UTC`;
-}
+// Scrubber readout: formatUtc in the model (deterministic, locale-free).
+const formatScrubTime = (utcMs) => formatUtc(utcMs, { sep: ' · ' });
 
 // ── DOM scaffolding ────────────────────────────────────────────────────────
 

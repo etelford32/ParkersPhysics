@@ -4655,6 +4655,7 @@ import { WindShearProxy } from './js/wind-shear-proxy.js';
 import { AdvectionGainTracker } from './js/advection-gain-tracker.js';
 import { createWeatherOverlay } from './js/weather-overlay.js';
 import { StormWatchPanel } from './js/storm-watch-panel.js';
+import { sheetBottomPx } from './js/storm-watch-model.js';
 import { ExtremesFeed, attachExtremesSection } from './js/extremes-watch.js';
 import { StormTrackOverlay } from './js/storm-track-overlay.js';
 import { extrapolateStormTrack, interpolateTrackAtHour } from './js/storm-forecast.js';
@@ -6264,10 +6265,10 @@ function _publishSheetBottom() {
     const mtb = document.getElementById('mobile-toolbar');
     if (!mtb) return;
     const r = mtb.getBoundingClientRect();
-    if (r.height <= 0) return;
-    const topDoc = r.top + window.scrollY;
-    document.documentElement.style.setProperty('--ev-sheet-bottom',
-        `${Math.round(document.documentElement.clientHeight - topDoc)}px`);
+    const px = sheetBottomPx({ clientHeight: document.documentElement.clientHeight,
+        toolbarTop: r.top, toolbarHeight: r.height, scrollY: window.scrollY });
+    if (px == null) return;
+    document.documentElement.style.setProperty('--ev-sheet-bottom', `${px}px`);
 }
 if (typeof ResizeObserver === 'function') {
     const ro = new ResizeObserver(_publishSheetBottom);
