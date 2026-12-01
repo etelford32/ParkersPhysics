@@ -24,8 +24,58 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#storm-watch-page</guid>
       <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
       <category>New simulation</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;Every active hurricane, typhoon and cyclone on Earth now has a full page: ranked by wind, on a map that zooms to the storms, with each storm&amp;#39;s projected 5-day track, a scrubber, and a table of which ocean basins the feeds can currently see.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The Storm Watch panel on EarthView was unreadable in the daytime light theme: storm names were drawn in pale peach on white. Every colour on its cards now has a light-theme version.&lt;/li&gt;&lt;li&gt;The page and the panel read the same feed and print the same sentences. A dead feed is never shown as a quiet ocean, and a basin whose feed is down reads &amp;quot;unknown&amp;quot;, never zero.&lt;/li&gt;&lt;li&gt;Select a storm for its details and a table of projected positions with valid times. The projection follows the storm&amp;#39;s current motion; it is not NHC&amp;#39;s or JTWC&amp;#39;s official forecast, and the page links to theirs.&lt;/li&gt;&lt;li&gt;The panel on EarthView now lists every active storm. It used to stop at five, even when its header counted more.&lt;/li&gt;&lt;li&gt;On phones the Storm Watch panel, and every button in the bottom bar, now work about two seconds into a visit instead of ten.&lt;/li&gt;&lt;li&gt;The phone sheet now sits on top of the bottom bar instead of sliding behind it, so the last storms in the list can be reached.&lt;/li&gt;&lt;li&gt;The panel on EarthView has a new ⤢ button that opens the full page, and the page links each storm back to the globe.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/storm-watch.html&quot;&gt;Open Storm Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Sea Floor: zoom straight down to the sea floor from space</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-globe-zoom</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-globe-zoom</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The sea-floor globe now zooms toward whatever is under your cursor, smoothly, from the whole planet down to 25 km above the waves, and finer depth data fades in as you come down instead of the view stopping at 1,400 km.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Scroll over a trench, a seamount or a ridge and the camera closes in on that spot; each notch eases in over a few frames.&lt;/li&gt;&lt;li&gt;Below 1,500 km a finer grid of the same data a dive uses fades in over the 25 km overview, down to a few hundred metres up close; hovering says which grid you are reading.&lt;/li&gt;&lt;li&gt;The 30× relief eases toward true scale as you come down, so the sea floor never towers over the camera, and the page prints the exaggeration in use at every height.&lt;/li&gt;&lt;li&gt;Dragging turns the globe exactly as before.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor: the globe&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Sea Floor: how long would it take to map the rest?</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-survey-plan</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-survey-plan</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;A survey simulator now works out how many ship-years it would take to map the sea floor nobody has measured. It uses the swath widths real ships actually achieved rather than a sonar&amp;#39;s rated maximum, and every assumption is a slider.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;With the default assumptions the deep ocean (below 200 m) needs about 1,550 ship-years; with no overlap, no transit and surveying all year, about 610. The often-quoted figure of about 350 is shown beside ours for comparison, not fitted to it.&lt;/li&gt;&lt;li&gt;The page says where its answer is weakest: 80 % of that ship time falls in shallower water than any of the cruises sailed, where the swath width is held rather than measured.&lt;/li&gt;&lt;li&gt;Add research ships and robot boats and watch the measured share grow year by year, then paint the plan onto the globe for any year.&lt;/li&gt;&lt;li&gt;A priority map shows where a ship would most improve on the satellite estimate: deep, unmeasured, and where the gravity data is noisiest.&lt;/li&gt;&lt;li&gt;Click twice on the globe to draw a survey line and see how many days it takes and how much never-measured sea floor it would cover.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: the plan to measure the rest&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Sea Floor: real survey ships, replayed beam by beam</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-ship-instrument</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-ship-instrument</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Twelve sites now carry a real research cruise from NOAA&amp;#39;s multibeam archive: 58.5 million soundings that you can replay as the ship maps the sea floor swath by swath. Each cruise is the one the modern global grid itself credits for that sea floor, and every file was checked against the processing software&amp;#39;s own summary before it was used.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Press Replay to watch the cruise sail its track and paint the cells its sonar reached, with the depth under the ship and the swath width live.&lt;/li&gt;&lt;li&gt;One real ping is drawn with its beams, and with the rays bent through the site&amp;#39;s own temperature cast. It also shows where the echoes would land if the sound-speed profile were ignored, which is tens of metres off at the outer beams.&lt;/li&gt;&lt;li&gt;The ship and the grid are compared cell by cell. Where the grid is built from this cruise they agree to a metre or two. Where the grid marks cells as never measured but the ship did map them, they still agree on average but scatter more.&lt;/li&gt;&lt;li&gt;A textbook model of how wide a sonar can see was tested on 8 cruises and does not predict them; the operator&amp;#39;s settings decide. The page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: the ship instrument&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Sea Floor: measuring the ocean floor from space, and scoring it honestly</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-from-space</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-from-space</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Most of the sea floor has never been reached by a ship, so its depth comes from satellites that measure the shape of the sea surface. The page now does that itself from the satellite gravity map, then checks the result against ship soundings it was never shown.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;For each of 27 sites you see three maps side by side: the gravity the satellites measured, the depth we predict from it, and where ships actually measured.&lt;/li&gt;&lt;li&gt;The test is strict: each one-degree block of ship-measured sea floor is hidden and predicted by a model that never saw it. Across 75,560 hidden cells the typical error is 525 m, against 747 m from the ship soundings alone.&lt;/li&gt;&lt;li&gt;Continuing the gravity back down to the sea floor helps for small seamounts, but in these trench-sized windows it comes out level with not doing it. The page says so.&lt;/li&gt;&lt;li&gt;In the Argentine Basin gravity adds nothing, because thick sediment buries the relief.&lt;/li&gt;&lt;li&gt;A new slider asks whether a seamount of a given height, width and depth would show up in the satellite data at all.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=ne-pacific&quot;&gt;Open Sea Floor: measuring from space&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Sea Floor: how much of the ocean floor has anyone actually measured?</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-measured</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-measured</guid>
+      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The globe and every dive now use SRTM15+ V2.7, the 15-arc-second grid GEBCO is built on, instead of the 2008 ETOPO1 grid. Every cell of it says whether a ship measured that depth or a satellite predicted it, and the page now adds that up.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;13.2 % of the ocean floor has had its depth fixed by a ship or a survey when counted in 460 m cells. The rest is predicted from the shape of the sea surface measured by satellites.&lt;/li&gt;&lt;li&gt;The same soundings count as 32 % in 1.9 km cells and 65 % in 9 km cells, because a coarse cell counts as measured if any sounding touched it. The page shows all three.&lt;/li&gt;&lt;li&gt;The deep trenches are the best-surveyed sea floor (28 % below 6 km); the shelves are the least (7 %), and the Southern and Arctic oceans lag at about 6–7 %.&lt;/li&gt;&lt;li&gt;A new globe layer colours the ocean by what measured it: multibeam, single-beam tracks, charts and other surveys.&lt;/li&gt;&lt;li&gt;Dives anywhere read the finer grid and say what share of the window a ship measured. If the new archive cannot be reached, a dive uses the old grid and says so.&lt;/li&gt;&lt;li&gt;The 28 named sites still use the old grid for now; a table compares their deepest points (Mariana: 10,822 m before, 11,058 m now).&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
     <item>
@@ -34,7 +84,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-sediment</guid>
       <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
       <category>New simulation</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;Sediment lying on a plate weighs it down, and a thick pile near a margin can look like bending. The page now removes that weight before fitting the two-thickness plate, as the published trench studies do.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Sediment thickness comes from GlobSed (Straume and others, 2019). The copy used is unofficial, so the page checks it against the sea-floor age map: the sediment thins toward young sea floor, as it should.&lt;/li&gt;&lt;li&gt;The weight is taken off with the densities in Zhang and others&amp;#39; table, so each metre of sediment deepens the sea floor by 0.57 m.&lt;/li&gt;&lt;li&gt;Fewer sections now pin down both thicknesses (16 of 72 instead of 19). Only Philippine and Izu–Bonin are quoted; Japan and Middle America drop out.&lt;/li&gt;&lt;li&gt;Where a section is pinned down, Zhang and others&amp;#39; numbers fall inside ours more often for every quantity. All three agree at 7 of 15 sections, up from 5 of 19.&lt;/li&gt;&lt;li&gt;Each section shows how much sediment it carries. If the sediment map cannot be loaded, the page says the sediment was not removed.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=philippine&quot;&gt;Open Sea Floor: Philippine Trench&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -44,7 +94,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-age</guid>
       <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
       <category>New simulation</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;The page now knows how old the sea floor under each trench is. As the published studies do, it removes the deepening that comes with age before fitting the two-thickness plate, and that is what lets the stiffer plate further from the trench show up.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Sea-floor ages come from the map of Seton and others (2020). Where it overlaps Garcia and others&amp;#39; table, the ages agree to within about 2 million years.&lt;/li&gt;&lt;li&gt;On the old plates of the western Pacific, cooling explains almost none of the tilt the earlier fit had taken up. That tilt had been standing in for the stiffer plate further out.&lt;/li&gt;&lt;li&gt;With the cooling removed, both thicknesses are pinned down at 19 of 72 cross-sections instead of 8. Four trenches can now be quoted: Philippine, Izu–Bonin, Japan and Middle America.&lt;/li&gt;&lt;li&gt;At Izu–Bonin the plate is 30 km thick near the trench and at least 38–56 km before it bends. Zhang and others give 31 and 57.&lt;/li&gt;&lt;li&gt;Each section also shows how deep a cooling plate of its age stays below 600 °C. At 8 of the 19 sections the fit asks for more than that, and the page says to read those with care.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: Izu–Bonin Trench&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -54,7 +104,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-two-plates</guid>
       <pubDate>Mon, 23 Nov 2026 00:00:00 GMT</pubDate>
       <category>New simulation</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;The trench model now includes the one both published studies use: a plate that is thinner near the trench than beyond it. The page fits it at every cross-section, says where it is needed, and checks each answer against Zhang and others (2018).&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The new plate is solved exactly. With its two thicknesses equal it becomes the earlier single-thickness plate, so the two are compared on the same sea floor.&lt;/li&gt;&lt;li&gt;A second thickness counts only when it beats one by more than chance. It does at 28 of the 72 cross-sections, and at Tonga it halves the misfit (152 m to 60 m).&lt;/li&gt;&lt;li&gt;Both thicknesses are pinned down at 8 sections. Beyond the break the data often give only a lower limit, and the page says &amp;quot;at least&amp;quot;.&lt;/li&gt;&lt;li&gt;Middle America is the one trench with three sections that agree well enough to quote: about 16 km near the trench, with a break about 30 km out.&lt;/li&gt;&lt;li&gt;At 4 of the 8 sections, Zhang and others&amp;#39; published thicknesses and break distance fall within ours (Tonga twice, Izu–Bonin, Middle America). At the other 4 they do not, and the page says so.&lt;/li&gt;&lt;li&gt;The bending chart draws the two-thickness plate beside the single-thickness one and marks where the plate breaks.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=tonga&quot;&gt;Open Sea Floor: Tonga Trench&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -64,7 +114,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-plates</guid>
       <pubDate>Sun, 22 Nov 2026 00:00:00 GMT</pubDate>
       <category>New simulation</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;The Sea Floor page now shows why each trench is where it is: the plate boundaries on the globe, which plate sinks under which and how fast, where the sunken plate goes, and a first model of the plate bending as it goes down.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Plate boundaries are drawn on the globe and on each 3D block, coloured by whether the plates there are colliding, spreading or sliding. They are Peter Bird&amp;#39;s 2003 plate model.&lt;/li&gt;&lt;li&gt;Each trench names its plates and their speed. At Tonga the Pacific plate goes under at 109 mm a year, the width of a hand; at the Mariana Trench it is 25 mm a year, coming in at a 42° slant.&lt;/li&gt;&lt;li&gt;A true-scale section shows the sunken plate from the USGS Slab2 model. Under Japan it goes down at 26°, under the Marianas at 56°, and at true scale the deepest trench on Earth is a notch.&lt;/li&gt;&lt;li&gt;New model: seaward of a trench the plate bends like a stiff sheet and pushes up a low outer rise. The page fits that curve to 500 km of sea floor at five cross-sections 80 km apart along each trench, and reads a plate thickness from it.&lt;/li&gt;&lt;li&gt;Four trenches give an answer: about 6 km at the Middle America Trench, 16 km at Kuril, 21 km at Japan and 26 km at the Aleutian. The five sections disagree by up to a factor of two along one trench, and the page prints that range beside every number.&lt;/li&gt;&lt;li&gt;Every fit is shown with its tests, and seamounts left out of a fit are shaded on the chart. Most trenches fail, the Mariana among them, and the page then draws the rejected curve and quotes no thickness.&lt;/li&gt;&lt;li&gt;Each number is shown beside two published studies of the same trench (Garcia and others 2019; Zhang and others 2018). Ours fall inside the published range for the bent plate at all four trenches, and the page also shows the published thickness of the plate before it bends, which is two to three times greater.&lt;/li&gt;&lt;li&gt;The Romanche, Cayman and Puerto Rico deeps are shown as what Bird&amp;#39;s model says they are: places where plates slide past each other, with no sinking plate.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=kuril&quot;&gt;Open Sea Floor: Kuril–Kamchatka Trench&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -74,7 +124,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor</guid>
       <pubDate>Sun, 22 Nov 2026 00:00:00 GMT</pubDate>
       <category>New simulation</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;A new page shows the whole ocean floor as a relief globe. Click anywhere on the sea and dive under the surface to the bottom; at 28 trenches and abyssal plains the water on the way down is the deepest real temperature profile ever archived there.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Turn the globe, drain the ocean with one tick, and click any point of sea to read its depth. Dive there and the page loads the sea floor around it at 1.8 km detail and flies you under.&lt;/li&gt;&lt;li&gt;On the way down a readout gives your depth, the pressure, how much sunlight is left and the height of the floor below you. About 1 % of surface light remains at 115 m and none below a few hundred metres.&lt;/li&gt;&lt;li&gt;Temperature is from 221 real casts in NOAA&amp;#39;s World Ocean Database, including a 1992 cast to 10,861 m in the Mariana Trench. Where no cast lies within 150 km the page shows no temperature at all.&lt;/li&gt;&lt;li&gt;The water at the bottom of Challenger Deep is 2.46 °C, a full degree warmer than the coldest water 6 km above it. Compression alone does that, and the page shows it on the measured profile.&lt;/li&gt;&lt;li&gt;Fire the echo sounder: an echo from 10.8 km takes 13.9 seconds, and at the 1500 m/s a sounder assumes it reads about 370 m too shallow. A wide beam reads shallower still, from an echo off the trench wall.&lt;/li&gt;&lt;li&gt;Under water the sea is drawn clear and the floor is lit artificially, because real sea water lets you see only tens of metres. The page says so on the view.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -104,7 +154,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#inner-earth</guid>
       <pubDate>Thu, 19 Nov 2026 00:00:00 GMT</pubDate>
       <category>New simulation</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;A new page opens on the latest USGS earthquakes and draws their seismic waves travelling through the Earth to where you are, on a cutaway built from the PREM reference model. It also carries the observed magnetic field at the core, the tectonic plates and the subducting slabs in 3D.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Rays and wavefronts are traced through PREM, the standard one-dimensional Earth model, and the structure is checked against an independent seismology library.&lt;/li&gt;&lt;li&gt;Each arrival is listed with its phase, its travel time and its relative strength; where the earthquake has a published mechanism, the radiation pattern is the event&amp;#39;s own.&lt;/li&gt;&lt;li&gt;The magnetic field view is the CHAOS-8.1 field model from 1997 to now, drawn at the core–mantle boundary. It is the observed field, not a dynamo simulation.&lt;/li&gt;&lt;li&gt;Plates are Bird&amp;#39;s PB2002 boundaries with their velocities; slabs are USGS Slab2 surfaces, shown at true depth with live hypocentres.&lt;/li&gt;&lt;li&gt;A geoelectric nowcast estimates the electric field a geomagnetic disturbance induces in the ground beneath an observatory.&lt;/li&gt;&lt;li&gt;If the earthquake feed is down, no earthquake is drawn.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth-interior.html&quot;&gt;Open Inner Earth&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -154,7 +204,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#glacier-watch</guid>
       <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
       <category>New simulation</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;A new page follows 48 glaciers with NASA ITS_LIVE satellite velocities — a decade of annual speeds plus image pairs from the last few weeks — beside WGMS mass-balance records, and lists every one of Earth&amp;#39;s 274,531 glaciers from the RGI 7.0 inventory.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&amp;quot;Faster than usual&amp;quot; is judged against each glacier&amp;#39;s own seasonal cycle and needs to clear the measurement error.&lt;/li&gt;&lt;li&gt;Where a glacier moves too slowly for the satellites to resolve, the page says that instead of plotting noise.&lt;/li&gt;&lt;li&gt;Ice thickness and bed shape are a model inverted from the observed speed, and are labelled as a model everywhere.&lt;/li&gt;&lt;li&gt;Missing mass-balance years are left as gaps and never counted as zero change.&lt;/li&gt;&lt;li&gt;Also an EarthView layer: tracked glaciers, and the full inventory on the globe.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/glacier-watch.html&quot;&gt;Open Glacier Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -184,7 +234,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#weather-feed-paced</guid>
       <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
       <category>Correctness fix</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;Every hourly weather update had been rejected for sending requests too fast, so EarthView fell back to a coarse 10° field. Requests are now paced across a few minutes and the full-resolution grid returns.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -194,7 +244,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#launch-planner-black-stage</guid>
       <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
       <category>Correctness fix</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;On some graphics cards a single invalid pixel spread through the glow effect and blacked out the whole vehicle view. Those pixels are now filtered out, and the stage watches its own output and steps down its effects if a frame ever comes out black.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Links straight to a Falcon 9 or Starship launch now show that vehicle, not the Shuttle.&lt;/li&gt;&lt;li&gt;The &amp;quot;Next launches&amp;quot; strip fills in even when the launch feed arrives before the 3D view.&lt;/li&gt;&lt;li&gt;Now tested in Firefox and Safari&amp;#39;s engine as well as Chrome.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/launch-planner.html&quot;&gt;Open Launch Planner&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -204,7 +254,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earth-volcanoes</guid>
       <pubDate>Wed, 04 Nov 2026 00:00:00 GMT</pubDate>
       <category>New simulation</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;All 2,661 Smithsonian GVP volcanoes on one page and as an EarthView layer, with live eruption status from USGS and NASA EONET, eruption odds, and a Monte-Carlo of volcanic climate forcing.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Status is a rule on the record — erupting, recent, historical, dormant, unconfirmed, inactive — never a guess.&lt;/li&gt;&lt;li&gt;Eruption odds are an empirical-Bayes onset rate fitted over every Holocene volcano, including the quiet ones.&lt;/li&gt;&lt;li&gt;A VEI-to-climate consequence calculator: Pinatubo through it gives −3.05 W m⁻² and −0.34 K.&lt;/li&gt;&lt;li&gt;If a live feed is down the page says &amp;quot;live status unavailable&amp;quot; — never a quiet planet.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/volcanoes.html&quot;&gt;Open Earth Volcanoes&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView · Volcanoes layer&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -224,7 +274,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#moon-live</guid>
       <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
       <category>New layer / feature</category>
-      <category>Local Space</category>
+      <category>Solar System</category>
       <description>&lt;p&gt;The Moon page now runs on a live lunar ephemeris — phase, libration and terminator are today&amp;#39;s — and gains a stagnant-lid mantle, a Monte-Carlo exosphere, and a Neukum crater field.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Phase, synodic age and distance in the HUD come from the same geometry that draws the terminator.&lt;/li&gt;&lt;li&gt;&amp;quot;Earth&amp;#39;s view&amp;quot; puts the camera where you are standing tonight.&lt;/li&gt;&lt;li&gt;The interior reproduces the measured moment of inertia (0.3930 vs 0.3931).&lt;/li&gt;&lt;li&gt;Exosphere atoms hop, escape, photoionise and cold-trap — argon piles up before dawn, as observed.&lt;/li&gt;&lt;li&gt;Proposed colony sites and Earth-launch windows link straight into the Mission Planner.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/moon.html&quot;&gt;Open The Moon&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/colony.html&quot;&gt;Open Lunar Colony&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/mission-planner.html&quot;&gt;Open Mission Planner&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -244,7 +294,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#jupiter-trojans</guid>
       <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
       <category>Data set / feed</category>
-      <category>Local Space</category>
+      <category>Solar System</category>
       <description>&lt;p&gt;A catalogue of Jupiter&amp;#39;s Trojan asteroids integrated under the Sun, Jupiter and Saturn, with frequency-analysed proper elements validated against AstDyS.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -254,7 +304,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#neo-watch-gravity</guid>
       <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
       <category>New layer / feature</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;Lagrange points, Jacobi constants and a zero-velocity map in the live Earth–Moon frame, plus an acceleration budget for every tracked object.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/neo-watch.html&quot;&gt;Open Near-Earth Watch&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -264,7 +314,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#horizons-frame-fix</guid>
       <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
       <category>Correctness fix</category>
-      <category>Local Space</category>
+      <category>Solar System</category>
       <description>&lt;p&gt;Every Horizons query had used a parameter the API rejects, so the orrery and space-weather pages had always fallen back to analytic positions. They now get the real ephemeris.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/space-weather.html&quot;&gt;Open Space Weather&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -274,7 +324,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#space-missions</guid>
       <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
       <category>New simulation</category>
-      <category>Local Space</category>
+      <category>Solar System</category>
       <description>&lt;p&gt;Every active mission drawn from the best source available — JPL Horizons state vectors, then SGP4, then a labelled model — with upcoming launches and recent rocket bodies alongside.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each marker says which source placed it.&lt;/li&gt;&lt;li&gt;L1 sentinels are visible for the first time — they used to sit inside the drawn Earth.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/missions.html&quot;&gt;Open Space Missions&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -284,7 +334,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#launch-planner-night-pad</guid>
       <pubDate>Sun, 01 Nov 2026 00:00:00 GMT</pubDate>
       <category>Improvement</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;The 3D vehicle view is now a floodlit night launch pad with simulated exhaust and deluge steam, bloom, and a camera that adapts to your screen shape.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/launch-planner.html&quot;&gt;Open Launch Planner&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -294,7 +344,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#weather-time-engine</guid>
       <pubDate>Sun, 01 Nov 2026 00:00:00 GMT</pubDate>
       <category>New layer / feature</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;A meteogram strip under the time slider with event markers, loop playback, and isobar contouring moved off the main thread — a scrub repaint went from 68 ms to 7 ms.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -304,7 +354,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-physical-light</guid>
       <pubDate>Fri, 30 Oct 2026 00:00:00 GMT</pubDate>
       <category>Improvement</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;Sunlight now reddens through the real atmospheric path, the night side is dark, oceans glint with the live wind, and zooming into a region streams 2 km satellite cloud imagery.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Fixed: hovering or double-clicking the globe used to pick the point on the opposite side of the Earth.&lt;/li&gt;&lt;li&gt;&amp;quot;Go to a region&amp;quot; and shareable ?region= links.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -314,7 +364,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#wind-palette</guid>
       <pubDate>Tue, 27 Oct 2026 00:00:00 GMT</pubDate>
       <category>Improvement</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;Brighter means faster and deeper means lower, on the globe and in every legend alike; dense wind no longer washes out to white.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -324,7 +374,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-data-restored</guid>
       <pubDate>Tue, 27 Oct 2026 00:00:00 GMT</pubDate>
       <category>Correctness fix</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;The primary weather feed had been rejecting our requests for a month and every frame was a coarse fallback. Requests are now sized correctly, pressure is sea-level throughout, and stale data shows an amber marker.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -344,7 +394,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#verdict-day-view</guid>
       <pubDate>Sun, 25 Oct 2026 00:00:00 GMT</pubDate>
       <category>New layer / feature</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;The verdict card&amp;#39;s week strip opens a full-screen day view: hour-by-hour conditions, dayparts, and that night&amp;#39;s sky and aurora odds.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -354,7 +404,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#orrery-ephemeris</guid>
       <pubDate>Tue, 20 Oct 2026 00:00:00 GMT</pubDate>
       <category>Correctness fix</category>
-      <category>Local Space</category>
+      <category>Solar System</category>
       <description>&lt;p&gt;Planets were placed on circles that were only right at page load — Mercury drifted 41° in a month. They now sit on their real ellipses at the simulation date.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -374,7 +424,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#decay-time-varying</guid>
       <pubDate>Thu, 15 Oct 2026 00:00:00 GMT</pubDate>
       <category>New layer / feature</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;Decay forecasts now step through a day-by-day F10.7 and Ap schedule instead of holding today&amp;#39;s values constant for the whole lifetime.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/operations.html&quot;&gt;Open Operations&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -434,7 +484,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#stage-rebuild</guid>
       <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
       <category>Improvement</category>
-      <category>Earth &amp; Orbit</category>
+      <category>Earth</category>
       <description>&lt;p&gt;Every panel over the 3D view is a movable, resizable window, and operational altitude bands (VLEO, station, constellation, SSO) are drawn as a ruler you can click.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/upper-atmosphere.html&quot;&gt;Open Upper Atmosphere&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -454,7 +504,7 @@
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#neo-sizing</guid>
       <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
       <category>Improvement</category>
-      <category>Local Space</category>
+      <category>Solar System</category>
       <description>&lt;p&gt;Asteroids are lit and sized from published photometry, become 3D rocks when they resolve on screen, and meteor showers are drawn as parallel streaks.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
@@ -466,56 +516,6 @@
       <category>Correctness fix</category>
       <category>Space Weather</category>
       <description>&lt;p&gt;DONKI notifications were sometimes rendered as a bare &amp;quot;##&amp;quot; heading. They now show the message NASA actually published, or nothing at all.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/space-weather.html&quot;&gt;Open Space Weather&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Privacy Policy v3.0, Terms v1.3, and a DPA</title>
-      <link>https://parkersphysics.com/recent-development.html#legal-refresh</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#legal-refresh</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Platform</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;Updated privacy and terms pages covering location, analytics and retention, plus a Data Processing Agreement for organisations.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/privacy.html&quot;&gt;Open Privacy Policy&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/eula.html&quot;&gt;Open Terms of Service&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/dpa.html&quot;&gt;Open Data Processing Agreement&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Orrery: let go of a locked body</title>
-      <link>https://parkersphysics.com/recent-development.html#orrery-deselect</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#orrery-deselect</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Local Space</category>
-      <description>&lt;p&gt;A clear way to deselect a planet, moon or asteroid and return to the free camera, with panels that no longer misjudge their own size.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Space Ship Designer: real-size engines and a guided ascent</title>
-      <link>https://parkersphysics.com/recent-development.html#spaceship-true-scale</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#spaceship-true-scale</guid>
-      <pubDate>Tue, 06 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth &amp; Orbit</category>
-      <description>&lt;p&gt;Engines are built at their published sizes, each design flies its own optimised two-burn ascent at true scale with winds aloft, and the result card charts the climb.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/spaceship-designer.html&quot;&gt;Open Space Ship Designer&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Planetary Temperature Lab: 1991–2020 normals</title>
-      <link>https://parkersphysics.com/recent-development.html#temperature-lab-normals</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#temperature-lab-normals</guid>
-      <pubDate>Mon, 05 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Data set / feed</category>
-      <category>Earth &amp; Orbit</category>
-      <description>&lt;p&gt;Climate normals for every grid cell, so &amp;quot;unusually hot&amp;quot; can be measured against the calendar rather than against last month.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>SkyView: your sky, right now</title>
-      <link>https://parkersphysics.com/recent-development.html#skyview</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#skyview</guid>
-      <pubDate>Mon, 05 Oct 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Local Space</category>
-      <description>&lt;p&gt;A real-time sky chart for your location that ranks the ten things you can actually see tonight, with a 30-night forecast of the best nights.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/skyview.html&quot;&gt;Open SkyView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

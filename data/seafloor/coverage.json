@@ -1,0 +1,582 @@
+{
+ "format": "seafloor-coverage-v1",
+ "baked": "2026-11-29",
+ "source": "SRTM15+ V2.7 + SID_V2.7 (Tozer et al. 2019; topex.ucsd.edu/pub/srtm15_plus)",
+ "definition": "A 15\u2033 ocean cell is MEASURED when SRTM15+ took its depth from a data set (non-zero source id) rather than predicting it from satellite gravity. Ocean = elevation below 0 m and not a lake source. Areas are exact spherical cell areas on R = 6371.0088 km.",
+ "world": {
+  "ocean_km2": 361625446,
+  "measured_km2": 47879935,
+  "fraction": 0.1324,
+  "measured_without_charts_km2": 44734787,
+  "fraction_without_charts": 0.1237
+ },
+ "by_cell_size": {
+  "15s": {
+   "cell": "15s",
+   "fraction": 0.1324,
+   "note": "a 15\u2033 (~460 m) cell counts only if a source fixed it"
+  },
+  "1m": {
+   "cell": "1m",
+   "fraction": 0.32211,
+   "note": "share of ocean area lying in 1\u2032 (~1.85 km) cells that contain at least one measured 15\u2033 cell"
+  },
+  "5m": {
+   "cell": "5m",
+   "fraction": 0.64873,
+   "note": "share of ocean area lying in 5\u2032 (~9 km) cells that contain at least one measured 15\u2033 cell"
+  }
+ },
+ "by_class_km2": {
+  "multibeam": 33710799,
+  "single-beam track": 2287467,
+  "charts & compilations": 3145148,
+  "survey, type not stated": 5417227,
+  "unlisted (added after V2.4)": 3319293
+ },
+ "by_depth": [
+  {
+   "band": "shelf (0\u2013200 m)",
+   "ocean_km2": 26309624,
+   "measured_km2": 1743480,
+   "fraction": 0.06627
+  },
+  {
+   "band": "slope (200\u20132000 m)",
+   "ocean_km2": 31596126,
+   "measured_km2": 4323527,
+   "fraction": 0.13684
+  },
+  {
+   "band": "rise and ridge (2\u20134 km)",
+   "ocean_km2": 111154015,
+   "measured_km2": 15749723,
+   "fraction": 0.14169
+  },
+  {
+   "band": "abyss (4\u20136 km)",
+   "ocean_km2": 188860033,
+   "measured_km2": 25016319,
+   "fraction": 0.13246
+  },
+  {
+   "band": "hadal (below 6 km)",
+   "ocean_km2": 3705648,
+   "measured_km2": 1046885,
+   "fraction": 0.28251
+  }
+ ],
+ "by_latitude": [
+  {
+   "band": "75..90",
+   "ocean_km2": 7137606,
+   "measured_km2": 340751,
+   "fraction": 0.04774
+  },
+  {
+   "band": "60..75",
+   "ocean_km2": 9752683,
+   "measured_km2": 842002,
+   "fraction": 0.08634
+  },
+  {
+   "band": "45..60",
+   "ocean_km2": 17815627,
+   "measured_km2": 2909023,
+   "fraction": 0.16328
+  },
+  {
+   "band": "30..45",
+   "ocean_km2": 29514441,
+   "measured_km2": 6932225,
+   "fraction": 0.23488
+  },
+  {
+   "band": "15..30",
+   "ocean_km2": 40162849,
+   "measured_km2": 8849607,
+   "fraction": 0.22034
+  },
+  {
+   "band": "0..15",
+   "ocean_km2": 50770141,
+   "measured_km2": 6877361,
+   "fraction": 0.13546
+  },
+  {
+   "band": "-15..0",
+   "ocean_km2": 51037661,
+   "measured_km2": 5386975,
+   "fraction": 0.10555
+  },
+  {
+   "band": "-30..-15",
+   "ocean_km2": 47134493,
+   "measured_km2": 5647273,
+   "fraction": 0.11981
+  },
+  {
+   "band": "-45..-30",
+   "ocean_km2": 48054047,
+   "measured_km2": 5607182,
+   "fraction": 0.11668
+  },
+  {
+   "band": "-60..-45",
+   "ocean_km2": 39912715,
+   "measured_km2": 3183081,
+   "fraction": 0.07975
+  },
+  {
+   "band": "-75..-60",
+   "ocean_km2": 19711089,
+   "measured_km2": 1247488,
+   "fraction": 0.06329
+  },
+  {
+   "band": "-90..-75",
+   "ocean_km2": 622095,
+   "measured_km2": 56966,
+   "fraction": 0.09157
+  }
+ ],
+ "by_basin": {
+  "Pacific": {
+   "ocean_km2": 153726488,
+   "measured_km2": 25897253,
+   "fraction": 0.16846
+  },
+  "Atlantic": {
+   "ocean_km2": 89865204,
+   "measured_km2": 11159230,
+   "fraction": 0.12418
+  },
+  "Indian": {
+   "ocean_km2": 83802509,
+   "measured_km2": 8633110,
+   "fraction": 0.10302
+  },
+  "Southern": {
+   "ocean_km2": 20333184,
+   "measured_km2": 1304454,
+   "fraction": 0.06415
+  },
+  "Arctic": {
+   "ocean_km2": 13204476,
+   "measured_km2": 885280,
+   "fraction": 0.06704
+  },
+  "isolated": {
+   "ocean_km2": 693584,
+   "measured_km2": 607,
+   "fraction": 0.00088
+  }
+ },
+ "basin_rule": "Ours, approximate (not IHO): Arctic > 66.5\u00b0N, Southern < 60\u00b0S, between them a multi-source flood fill on the 0.25\u00b0 ocean mask from (0,-150) Pacific, (0,-30) Atlantic, (-20,80) Indian, with barrier meridians 20\u00b0E south of 34\u00b0S, 147\u00b0E south of 38\u00b0S, 67.3\u00b0W south of 55.9\u00b0S.",
+ "classes": [
+  "multibeam",
+  "single-beam track",
+  "charts & compilations",
+  "survey, type not stated",
+  "unlisted (added after V2.4)",
+  "lake"
+ ],
+ "class_rule": {
+  "by_category": {
+   "US_multi": "multibeam",
+   "US_multi2": "multibeam",
+   "NGDC": "multibeam",
+   "JAMSTEC": "multibeam",
+   "JAMSTEC2": "multibeam",
+   "IFREMER": "multibeam",
+   "IFREMER2": "multibeam",
+   "CCOM": "multibeam",
+   "GEOMAR": "multibeam",
+   "3DGBR": "multibeam",
+   "NOAA": "multibeam",
+   "NAVO": "multibeam",
+   "NOAA_geodas": "single-beam track",
+   "GEBCO": "charts & compilations",
+   "NGA": "charts & compilations",
+   "NGA2": "charts & compilations",
+   "DNC": "charts & compilations",
+   "lakes": "lake"
+  },
+  "otherwise": "survey, type not stated",
+  "name_overrides": [
+   "ibcao_multi* \u2192 multibeam",
+   "ibcao_single*/ibcao_olex* \u2192 single-beam track"
+  ],
+  "metadata": "sid_filelist_metadata.txt.V2.4 (the only list published)",
+  "listed_ids_by_class": {
+   "multibeam": 4045,
+   "charts & compilations": 1518,
+   "survey, type not stated": 308,
+   "single-beam track": 4664,
+   "lake": 3
+  },
+  "listed_ids_by_category": {
+   "NAVO": 16,
+   "GEBCO": 72,
+   "JAMSTEC": 554,
+   "JAMSTEC2": 150,
+   "NGDC": 1046,
+   "AGSO": 51,
+   "GEOMAR": 30,
+   "DNC": 16,
+   "NGA2": 54,
+   "NGA": 1376,
+   "US_multi": 618,
+   "US_multi2": 1052,
+   "IFREMER2": 10,
+   "NOAA": 14,
+   "CCOM": 52,
+   "SIO": 257,
+   "NOAA_geodas": 4662,
+   "IFREMER": 94,
+   "3DGBR": 408,
+   "lakes": 3,
+   "IBCAO": 3
+  }
+ },
+ "unlisted_source_ids": 331,
+ "deepest_cell": {
+  "elevation_m": -11058,
+  "lat": 11.32708,
+  "lon": 142.32708
+ },
+ "coverage_grid": {
+  "file": "coverage-world.bin.gz",
+  "step_deg": 0.125,
+  "nx": 2880,
+  "ny": 1440,
+  "north": 90,
+  "west": -180,
+  "cell": "centre",
+  "planes": [
+   "measured share of the cell's ocean 15\u2033 cells \u00d7250 (255 = no ocean)",
+   "ocean share of the cell \u00d7250",
+   "dominant measured class index (255 = none)"
+  ]
+ },
+ "tiles": {
+  "root": "seafloor/srtm15/v2.7",
+  "schema": "seafloor-srtm15-tile-v1",
+  "tile_deg": 1,
+  "px": 240,
+  "count": 64800,
+  "with_ocean": 46184,
+  "ocean_bitmap": "/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7///////////////////////////////////////////////////////////4f/594AH/////////////////////////////////////////////////7//5/7AAAAAA3////////////////////////////////////////////////f///wAAAAAAH/////////////////////////////////////////////////5/8AAAAAAAP////////////////////////////////////////////////////AAAAAAAP/////////////////////////////////////////////////////AAAAAAf////////////////////n////////////////////////////////4AAAAAf///////////////////2AD////f//////////////////////////+AAAAAf/////////////////8AKI/////////////////////4v///3//////AAAAP///////////////////zkH/////////////////////x9/v//nv////wAAAf/////////////f////e0A/zx////////////////////+Bn///H////8AAAf///////////////9//ABHgACEf/7/////////////////4H/v//j///8AAA////////////////4//BgIAAAAjyr/+///////AADf/9//g/////4f//+AAAL////////B//////9/H4AAAAAAAAAAAP/////+AAAA/AAP///7/f/P//8AAH////////IAs////y//5cQAAAAAAABcB/AYBP//kAAAMAAD/n/gdf/B//8AAP///////+IB6P//Egd74IAAAAAEAAAAOwgEAx//4ARACQAABgAgH//H//8AH////////4OIP//6bo/wlOAAACAAAAAAYAAAA+/4wigAAAAAAAAB//+H//4A////n////wPw3/+H8LnxNOAAAAAAAAAAAAAH9///wAAAAAAAAAB58//B//+A///8f////gPzr//lIlUCKwAAAAAAAAAAAAAN////4AAAAAAAAAAf///3//+B/////////j/kH/j1IZQAAAAAAEAAEAAAAAAAH///IAAAAAAAYAAP///////D////////4D9hr3soADiAgCQAAAAAAAAAAAcAf///wD8AAAQAAAAf//h////7////////wb/f7u20IAXYABgAAAAAAAAAA/4D////gf/6AAIAAAAf//g/////////////xD//9gAAACIRAAgAAAAAAAAAD///////1f//4AAAAAAf//gf////////////n7//gAAAAgAAAAAAAAAAAAD/////////////+AAAAAAf//gfv////////////z/gAAAAAAAAAAAAAAAAAAP//9///////////AAAAAAH//wAP////////////j/gAAAAAQAAAAAAAAAAAA///5///////////gAAAAAE//4AH////////////v9gAAAAAAAAAAAAAAAAAB///h///////////4AAAAAAP/wAD/////////////8AAAAAAAAAAAAAAAAAAH///B///////////4AAAAAAAfAAB/////////////8AAAAAAQAAAAAAAAAAAH///H///////////+AAAAAAAfAAB////////9///4QAAAAAAMAAAAAAAAAAAD///v////////////AAAAAAAfAAAH////////5/gYAABAAAAEAAAAAAAAAAAAd//v////////////gAAAAAAHAAA/////////8/gAAAAQAAAAAAAAAAAAAAAA////////////////4AAAAAAAAB///////////+gAAAAAAAAAAAAAAAAAAAAAP///////////////+AAAAAAAAH///////////wAAAAEAD+AAAAAAAAAAAAAAP///////////////8AAAAA8AAP/5////////+AAAAAEAP/AAAAAAAAAAAAAAf///////////////8AAAAD/AAZ//////////+AAAAA/eP/gAAAAAAAAAAAAA////////////////4AAAACuADx//////////+AAAAB/8P/4AAAAAAAAAAAAJ////////////////8AAAAAGYGj///////////AB4AD/8H/4gAAAAAAAAAAAD////////////////wAAAAAOYEP///////////AP8AD/8H/gwAAAAAAAAAAAH////////////////wAAAAAADwf//////////+P+/AH/+D/gAAAAAAAAAAABv8///////////////wAAAAAAAC//////////8AP/fwH//B/gEAAADAAAAAAD/////////////////wAAAAAAAD//////////8A///wX//A/6AAAAAAAAAAUH/////////////////wAAAAAAAP//////////8A///z/AeB/8AAAAAAAAAB6f/////////////////4AAAAAAAf//////////8B////4AAB/wAAAAAAAAAH/f/////////////////+AAAAAAA///////////8B////8AAA/gAAAAAAAAAH/f/////////////////+AAAAAAA////////////D////+AAA/gAAAAAAAAAD/v/////////////////+MAAAAAA//////////////7////gAPgAAAAAAAAAA/n/P////////////////EAAAAAA/////////////gD////AAAAAAAAAAAAAB/v+/////////////////wAAAAAB////////////AB7////AAAAAAAAAAAAAB////////////////////+AAAAAL////////////AB7////AAAAAAAAAAAAAB////////////////////+AAAAAH///////////8AAB////AAAAAAAAAAAAAD////////////////////9gAAAAP///////////4AAAH4//AAAAAAAAAAAAAD/////////////////////wAAL/v///////////4AAAB8PpAB4AAAAAAAAAAh/////////////////////wAA//////////////4AAAAc++AB4AAAAAAAAAAAf////////////////////4AD//////////////wAAAAAsPAA8AAAAAAAAAAA/////////////////////+AD//3///////////AAAAAAAHAA/YAAAAAAAAAA/////////////////////+AD/////////////+AAAAAAAHgAf8AAAAAAAAAB//////////////////////AD/////////////8AAAAAAADwAP//gAAAQAAAD//////////////////////gD/////////////8AAAAAAAD4AP///AAAAAAAH//////////////////////wD/////////////4AAAAAAAB4AGH//AABgAADv//////////////////////4H/////////////wAAAAAAAB8AAB/+gAHwAAD///////////////////////4D/////////////wAAAAAAAA8AAD//wAP4AD////////////////////////4D/P/v/////////wAAAAAAAAeAAH//gAP8AD////////////////////////8B/f///////////4AAAAAAAAfAAH//wA/+AH/////////////////////////A/f///////////4AAAAAAAAfAAP//wB/+AH/////////////////////////wGf///////////4AAAAAAAAPgA///wD/+wD//v//////////////////////+4f///////////4AAAAAAAAHgD///wH//wB//////////////////////////8////////////wAAAAAAAAHgP///4P//wA//////////////////////////+A///////////wAAAAAAAAHx////4P//6A///////////////////////////4///////////wAAAAAAAAD3////4P///Af//////////////////////////8///////////4AAAAAAAAB/////8f///gf//////////////////////////+///////////8AAAAAAAAA/////8f///+/////////////////////////////9n////////8AAAAAAAAAfP///+f/////////////////////////////////7wH///////+AAAAAAAAAAP///+//////////////////////////////////wAD////////AAAAAAAAAAf//////////////////////////////////////wAA////////gAAAAAAAAAf////3/////////////////////////////////gCAf///////wA+AAAAAAA///////////////////////////////////////gAAf///////4//AAAAAAA////////+//////////////////////////////gAAAf/////////8AAAAAB////////+f/3///////////////////////////gAAAP/////////8AAAAAD/////////f/H///////////////////////////gAAAH/////////8AAAAAH//////////+H///////////////////////////AAAAH/////////8AAAAAf////////7/8H//////////////////////////+AAAAP/////////8AAAAA/////////8/wH//////////////////////////8AAIAP/////////8AAAAB/////////+fwX//////////////////////////8AAAG/f////////8AAAAD/////////+f4f//v///////////////////////+AAAHeH////////+AAAAD//////////P9P///f//////////////////////+AAACAEP////////AAAAH//////////3////8D//////////////////////8AAAAAAH////////AAAAH//////////3/////A//////////////////////8AAAAAAB////////gAAAP////////////////gf/////////////////////+AAAAAAA////////gAAAP////////////////wP/////////////////////+AAAAAAAf///////wAAAH///////////7////5///////////////////////AAAAAAA////////wAAAH////////////////7///////////////////////AAAAAAA////////wAAAH////////////////////////////////////////gAAAAAD////////wAAAH////////////////////////////////////////gAAAAAD////////wAAAD////////////////////////////////////////wAAAAAH////////wAAAD///////////////v////////////////////////wAAAAAP////////gAAAD//////////////+H9///////////////////////4AAAAAP////////gAAAD/v////////////8H9///////////////////////8AAAAAH////////gAAAD/f////////////cH8f///////////////////////AAAAAP////////AAAAH8f///////////+AB8f///////////////////////wAAAAP////////AAAA/4f///////////8AAcf///////////////////////wAAAAP////////gAAB/4f///////////4AAAP///////////////////////wAAAAf////////wAAD/4////////////wAAAP///////////////////////wAAAAf////////wAAD/4////////////AAAAD///////////////////////wAAAA/////////4AAB/w///////////4AAAAB///////////////////////wAAAH/////////4AAB/x///////////gAAAAB///////////////////////wAAAf/////////4AAR/x///////////AAAAAA///////////////////////wAAA//////////4AAD/5///////////AAAAAAf//////////////////////wAAB//////////4AAP/////////////gAAAAAP//////////////////////wAAB//////////8AAP/////////////gAAAAAH//////////////////////wAAB//////////8AAP/////////////gAADgAH//////////////////////gAAD//////////+AAf/////////////gAADgAH//////////////////////gAAH///////////AA//////////////wAAD4AH//////////////////////gAAP///////////AA//////////////wAAAIAP//////////////////////gAAf///////////gB//////////////wAPgAAP//////////////////////gAQ////////////gH//////////////wD/5AAf//////////////////////gAw////////////j///////////////x///gAf//////////////////////gAf////////////////////////////////wA///////////////////////AAP////////////////////////////////wA///////////////////////AAP////////////////////////////////wB//////////////////////+AAP////////////////////////////////43//////////////////////+Af///////////////////////////////////////n/////////////////+AP/////////////////////////////////////////////////////////+A///////////////////////////////////////////////////////////A///////////////////////////////////////////////////////////A///////////////////////////////////3///9///////////////////A///////////////////////////////////////////////////////////B///////////////////////////////////////n///////////////////D///////////////////////////////////////P//////////////////+D//////////////////////////////////////////////////////////+B//////////////////////////////////////////////////////////+D//////////////////////////////////////////////////////////+P//////////////////////////////////////////////////////////+P///////////////////////////////////////////////////////////P////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////x//////////////////8f//////PP9//////////////////////////////B//////////////////8P////gAAAAEAYAD/////////////////////////B/////////////////wAAAH/wAAAAAAAAAAH////////////////////////H///////////////78AAAAAfAAAAAAAAAAAAB//////////////////////OH/////////+//wH8AIAAAAAAAAAAAAAAAAAAAD/////////////////////GB////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAB///////////////A////AB////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf//////////////gAH/ngD//////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH//////////+Ab//gAAAAAD//////4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//////////gAAAH3gAAAAAB//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////wAAAAAAAAAAAAAAD////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////AAAAAAAAAAAAAAAAP//+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///P//8AAAAAAAAAAAAAAAAAAH/gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "bitmap": "180 rows (row 0 = 89..90\u00b0N) \u00d7 360 cols (col 0 = 180..179\u00b0W), packbits MSB first"
+ },
+ "sites": [
+  {
+   "id": "mariana",
+   "etopo1_deepest_m": 10822,
+   "srtm15_deepest_m": 11058,
+   "srtm15_deepest_at": [
+    11.32708,
+    142.32708
+   ],
+   "etopo1_median_m": 4156,
+   "srtm15_median_m": 4184
+  },
+  {
+   "id": "tonga",
+   "etopo1_deepest_m": 10736,
+   "srtm15_deepest_m": 10812,
+   "srtm15_deepest_at": [
+    -23.26875,
+    -174.73542
+   ],
+   "etopo1_median_m": 5437,
+   "srtm15_median_m": 5453
+  },
+  {
+   "id": "philippine",
+   "etopo1_deepest_m": 9813,
+   "srtm15_deepest_m": 10773,
+   "srtm15_deepest_at": [
+    11.11042,
+    126.43542
+   ],
+   "etopo1_median_m": 5671,
+   "srtm15_median_m": 5658
+  },
+  {
+   "id": "kuril",
+   "etopo1_deepest_m": 9496,
+   "srtm15_deepest_m": 9738,
+   "srtm15_deepest_at": [
+    45.13542,
+    152.63542
+   ],
+   "etopo1_median_m": 5065,
+   "srtm15_median_m": 5065
+  },
+  {
+   "id": "kermadec",
+   "etopo1_deepest_m": 10000,
+   "srtm15_deepest_m": 10150,
+   "srtm15_deepest_at": [
+    -31.77292,
+    -177.18125
+   ],
+   "etopo1_median_m": 5531,
+   "srtm15_median_m": 5552
+  },
+  {
+   "id": "izu-bonin",
+   "etopo1_deepest_m": 9782,
+   "srtm15_deepest_m": 9951,
+   "srtm15_deepest_at": [
+    28.71042,
+    143.00208
+   ],
+   "etopo1_median_m": 5728,
+   "srtm15_median_m": 5740
+  },
+  {
+   "id": "japan",
+   "etopo1_deepest_m": 7807,
+   "srtm15_deepest_m": 7839,
+   "srtm15_deepest_at": [
+    37.15625,
+    143.61042
+   ],
+   "etopo1_median_m": 5258,
+   "srtm15_median_m": 5266
+  },
+  {
+   "id": "yap",
+   "etopo1_deepest_m": 8446,
+   "srtm15_deepest_m": 8840,
+   "srtm15_deepest_at": [
+    10.47708,
+    138.68542
+   ],
+   "etopo1_median_m": 3895,
+   "srtm15_median_m": 3890
+  },
+  {
+   "id": "new-britain",
+   "etopo1_deepest_m": 8853,
+   "srtm15_deepest_m": 9101,
+   "srtm15_deepest_at": [
+    -6.55625,
+    154.02292
+   ],
+   "etopo1_median_m": 4227,
+   "srtm15_median_m": 4244
+  },
+  {
+   "id": "ryukyu",
+   "etopo1_deepest_m": 7419,
+   "srtm15_deepest_m": 7885,
+   "srtm15_deepest_at": [
+    24.11875,
+    127.13125
+   ],
+   "etopo1_median_m": 4585,
+   "srtm15_median_m": 4553
+  },
+  {
+   "id": "aleutian",
+   "etopo1_deepest_m": 7504,
+   "srtm15_deepest_m": 7661,
+   "srtm15_deepest_at": [
+    50.42708,
+    -175.99375
+   ],
+   "etopo1_median_m": 4258,
+   "srtm15_median_m": 4211
+  },
+  {
+   "id": "atacama",
+   "etopo1_deepest_m": 8091,
+   "srtm15_deepest_m": 8220,
+   "srtm15_deepest_at": [
+    -23.42292,
+    -71.35625
+   ],
+   "etopo1_median_m": 4223,
+   "srtm15_median_m": 4231
+  },
+  {
+   "id": "middle-america",
+   "etopo1_deepest_m": 6639,
+   "srtm15_deepest_m": 6726,
+   "srtm15_deepest_at": [
+    13.97292,
+    -93.64375
+   ],
+   "etopo1_median_m": 3952,
+   "srtm15_median_m": 3963
+  },
+  {
+   "id": "puerto-rico",
+   "etopo1_deepest_m": 8491,
+   "srtm15_deepest_m": 8596,
+   "srtm15_deepest_at": [
+    19.13125,
+    -67.29375
+   ],
+   "etopo1_median_m": 5331,
+   "srtm15_median_m": 5343
+  },
+  {
+   "id": "south-sandwich",
+   "etopo1_deepest_m": 8239,
+   "srtm15_deepest_m": 8245,
+   "srtm15_deepest_at": [
+    -55.23958,
+    -26.19375
+   ],
+   "etopo1_median_m": 4419,
+   "srtm15_median_m": 4433
+  },
+  {
+   "id": "cayman",
+   "etopo1_deepest_m": 8234,
+   "srtm15_deepest_m": 7358,
+   "srtm15_deepest_at": [
+    19.22708,
+    -79.59792
+   ],
+   "etopo1_median_m": 3137,
+   "srtm15_median_m": 3105
+  },
+  {
+   "id": "romanche",
+   "etopo1_deepest_m": 7821,
+   "srtm15_deepest_m": 7820,
+   "srtm15_deepest_at": [
+    -0.25208,
+    -18.49792
+   ],
+   "etopo1_median_m": 4401,
+   "srtm15_median_m": 4397
+  },
+  {
+   "id": "java",
+   "etopo1_deepest_m": 7025,
+   "srtm15_deepest_m": 7209,
+   "srtm15_deepest_at": [
+    -11.32292,
+    116.35625
+   ],
+   "etopo1_median_m": 4437,
+   "srtm15_median_m": 4407
+  },
+  {
+   "id": "diamantina",
+   "etopo1_deepest_m": 7296,
+   "srtm15_deepest_m": 7145,
+   "srtm15_deepest_at": [
+    -33.66042,
+    101.35625
+   ],
+   "etopo1_median_m": 4474,
+   "srtm15_median_m": 4526
+  },
+  {
+   "id": "banda",
+   "etopo1_deepest_m": 7355,
+   "srtm15_deepest_m": 7601,
+   "srtm15_deepest_at": [
+    -5.61042,
+    131.13958
+   ],
+   "etopo1_median_m": 2635,
+   "srtm15_median_m": 2689
+  },
+  {
+   "id": "sulu",
+   "etopo1_deepest_m": 5033,
+   "srtm15_deepest_m": 5208,
+   "srtm15_deepest_at": [
+    7.42708,
+    121.51042
+   ],
+   "etopo1_median_m": 2466,
+   "srtm15_median_m": 2526
+  },
+  {
+   "id": "hellenic",
+   "etopo1_deepest_m": 5117,
+   "srtm15_deepest_m": 5165,
+   "srtm15_deepest_at": [
+    36.54792,
+    21.07708
+   ],
+   "etopo1_median_m": 3017,
+   "srtm15_median_m": 3008
+  },
+  {
+   "id": "molloy",
+   "etopo1_deepest_m": 5574,
+   "srtm15_deepest_m": 5577,
+   "srtm15_deepest_at": [
+    79.13958,
+    2.79375
+   ],
+   "etopo1_median_m": 2525,
+   "srtm15_median_m": 2530
+  },
+  {
+   "id": "sohm",
+   "etopo1_deepest_m": 5947,
+   "srtm15_deepest_m": 5870,
+   "srtm15_deepest_at": [
+    35.42292,
+    -52.92292
+   ],
+   "etopo1_median_m": 5401,
+   "srtm15_median_m": 5419
+  },
+  {
+   "id": "argentine",
+   "etopo1_deepest_m": 6544,
+   "srtm15_deepest_m": 7011,
+   "srtm15_deepest_at": [
+    -45.60625,
+    -49.88542
+   ],
+   "etopo1_median_m": 5627,
+   "srtm15_median_m": 5615
+  },
+  {
+   "id": "weddell",
+   "etopo1_deepest_m": 5464,
+   "srtm15_deepest_m": 5219,
+   "srtm15_deepest_at": [
+    -63.36875,
+    -24.30625
+   ],
+   "etopo1_median_m": 4922,
+   "srtm15_median_m": 4914
+  },
+  {
+   "id": "ne-pacific",
+   "etopo1_deepest_m": 6639,
+   "srtm15_deepest_m": 6783,
+   "srtm15_deepest_at": [
+    29.76875,
+    -151.66042
+   ],
+   "etopo1_median_m": 5369,
+   "srtm15_median_m": 5372
+  },
+  {
+   "id": "wharton",
+   "etopo1_deepest_m": 7699,
+   "srtm15_deepest_m": 7338,
+   "srtm15_deepest_at": [
+    -20.37708,
+    100.62708
+   ],
+   "etopo1_median_m": 5885,
+   "srtm15_median_m": 5902
+  }
+ ]
+}

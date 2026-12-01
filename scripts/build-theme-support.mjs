@@ -35,6 +35,7 @@ export const LIGHT_PAGES = Object.freeze([
     // Catalogue + section hubs (js/catalog-styles.css)
     'simulations.html',
     'space-weather-hub.html', 'earth-orbit.html', 'local-space.html', 'deep-space.html', 'research.html',
+    'space-missions.html', 'tools.html',
     // Home (a launchpad of simulation thumbnails since 2026-11-22)
     'index.html',
     // The live magnetosphere + sky console that was the homepage hero (the live canvas stays
@@ -67,6 +68,7 @@ export const OWN_LIGHT_THEME = Object.freeze(['earth.html']);
 /** Section hubs written by build-section-pages.mjs (it emits THEME_HEAD itself). */
 export const GENERATED_PAGES = Object.freeze([
     'space-weather-hub.html', 'earth-orbit.html', 'local-space.html', 'deep-space.html', 'research.html',
+    'space-missions.html', 'tools.html',
 ]);
 
 const START = '<!-- theme-support:start — scripts/build-theme-support.mjs -->';

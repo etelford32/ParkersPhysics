@@ -5,10 +5,10 @@
  *   - Logo + brand (which IS the home link — there is no separate "Home"
  *     item; it was redundant with the brand and cost bar width the ladder
  *     could not spare)
- *   - Five section dropdowns from js/site-sections.js — Space Weather,
- *     Earth & Orbit, Local Space, Deep Space, Research — plus a flat link to
- *     the full catalog. Menu CONTENTS live in NAV_ITEMS below; the top level
- *     lives in js/site-sections.js.
+ *   - Seven section dropdowns from js/site-sections.js — Earth, Space
+ *     Weather, Solar System, Deep Space, Missions, Research, Tools (the full
+ *     catalog is the first item of Tools). Menu CONTENTS live in NAV_ITEMS
+ *     below; the top level lives in js/site-sections.js.
  *   - Tier-gated items (public, free, advanced) where 'advanced' ≡ PRO
  *     (Advanced + Institution + Enterprise). See auth.isPro().
  *   - Auth state (Sign In / Dashboard / Admin badge)
@@ -131,84 +131,120 @@ function navIcon(icon) {
  * choice; making the menu longer is not an option.
  */
 const NAV_ITEMS = {
-    'space-weather': [
-        { section: 'Live conditions' },
-        { href: 'space-weather.html', label: 'Live Console',    sub: 'Composable dashboard · solar & geomagnetic', tier: 'public', icon: 'space-weather', id: 'weather' },
-        { href: 'sun.html',           label: 'Sun Watch',       sub: 'Live 3D Sun · flares · CMEs · coronal holes', tier: 'public', icon: 'sun' },
-        { href: 'auroracle.html',     label: 'AurOracle',       sub: 'Predict the aurora · 7-night + 30-day',      tier: 'public', icon: 'aurora', badge: 'NEW', id: 'auroracle' },
-        { section: 'Forecasting' },
-        { href: 'cme-forecast.html',   label: 'CME Forecast',         sub: 'Locked arrivals · uncertainty + live skill',   tier: 'public', icon: 'flux-rope', badge: 'NEW', id: 'cme-forecast' },
-        { href: 'flux-rope-live.html', label: 'Compounding Watch',    sub: 'Real-time CME trains · interaction physics',   tier: 'public', icon: 'flux-rope', badge: 'NEW', id: 'flux-rope-live' },
-        { href: 'flux-rope.html',      label: 'Flux Rope Simulator',  sub: 'CME Bz forecasting · ensemble Sun→Earth',      tier: 'public', icon: 'flux-rope', badge: 'NEW', id: 'flux-rope' },
-        { href: 'far-side-watch.html', label: 'Far-Side Watch',       sub: 'Regions rotating in · days-to-weeks horizon',  tier: 'public', icon: 'far-side', badge: 'NEW', id: 'far-side-watch' },
-        { section: 'Geospace response' },
-        { href: 'ring-current.html',   label: 'Ring Current',   sub: 'Live Dst digital twin · L1-driven forecast',  tier: 'public', icon: 'magnet', badge: 'NEW', id: 'ring-current' },
-        { href: 'shielding-lab.html',  label: 'Shielding Lab',  sub: 'M–I coupling · SAPS + penetration E-fields',  tier: 'public', icon: 'shield', badge: 'NEW', id: 'shielding-lab' },
-        { href: 'tiga.html',           label: 'TIGA · Geomagnetic', sub: 'Core → field → nowcast with a posterior', tier: 'public', icon: 'dynamo', badge: 'NEW', id: 'tiga' },
+    // 2026-11-30 restructure — the owner's schema (curiosity first: name the
+    // thing a visitor came to look at). Three item shapes:
+    //   { section: '…' }            a header
+    //   { href, label, sub, … }     a full item (icon + title + one-line sub)
+    //   { href, label, child: true } a COMPACT item nested under the full
+    //                               item above it (EarthView → AurOracle …).
+    //                               No sub-line and no badge: it is about
+    //                               half the height of a full item, which is
+    //                               what the cap below counts.
+    //   { column: true }            starts the second column of a WIDE panel.
+    // Wide panels are two columns side by side on desktop (one column in the
+    // burger accordion), so each COLUMN is held to the height cap rather than
+    // the whole menu — tests/site-sections.mjs counts per column, child = ½.
+    'earth-orbit': [
+        { section: 'Live planet' },
+        { href: 'earth.html',         label: 'EarthView',      sub: 'Live global weather · clouds · wind · aurora', tier: 'public', icon: 'earth' },
+        { href: 'auroracle.html',     label: 'AurOracle · Aurora',  child: true, tier: 'public', icon: 'aurora', id: 'auroracle' },
+        { href: 'pollution.html',     label: 'Pollution Lab',       child: true, tier: 'public', icon: 'atmosphere', id: 'pollution' },
+        { href: 'glacier-watch.html', label: 'Glacier Watch',       child: true, tier: 'public', icon: 'glacier', id: 'glacier-watch' },
+        { href: 'volcanoes.html',     label: 'Earth Volcanoes',     child: true, tier: 'public', icon: 'volcano', id: 'volcanoes' },
+        { href: 'climalytix.html',    label: 'Climalytix',     sub: 'Your local weather · every dataset, one clock', tier: 'public', icon: 'chart', badge: 'NEW', id: 'climalytix' },
+        { href: 'skyview.html',       label: 'SkyView',        sub: 'Your sky tonight · the top 10 to see',          tier: 'public', icon: 'sky-dome', badge: 'NEW', id: 'skyview' },
+        { section: 'The ground beneath' },
+        { href: 'sea-floor.html',       label: 'Sea Floor',          sub: 'Dive the deepest trenches · real bathymetry', tier: 'public', icon: 'fluid', badge: 'NEW', id: 'sea-floor' },
+        { href: 'earth-interior.html',  label: 'Inner Earth',        sub: 'Live earthquakes · seismic waves to the core', tier: 'public', icon: 'dynamo', badge: 'NEW', id: 'earth-interior' },
+        { href: 'plate-tectonics.html', label: 'Plates Through Time', sub: 'Continents drifting over 1.8 billion years', tier: 'public', icon: 'hourglass', badge: 'NEW', id: 'plate-tectonics' },
+        { href: 'deep-time-earth.html', label: 'Deep-Time Earth',    sub: 'The planet over the last 250 million years', tier: 'public', icon: 'hourglass', badge: 'NEW', id: 'deep-time-earth' },
+        { href: 'chicxulub.html',       label: 'Chicxulub, Backwards', sub: 'The dinosaur-killer impact, reconstructed', tier: 'public', icon: 'target', badge: 'NEW', id: 'chicxulub' },
+        { column: true },
+        { section: 'Earth’s shield' },
+        { href: 'tiga.html',             label: 'Earth’s Magnetic Field', sub: 'TIGA · core to field to live estimate', tier: 'public', icon: 'dynamo', badge: 'NEW', id: 'tiga' },
+        { href: 'ring-current.html',     label: 'Ring Current',      sub: 'The storm-time current around Earth · live', tier: 'public', icon: 'magnet', badge: 'NEW', id: 'ring-current' },
+        { href: 'upper-atmosphere.html', label: 'Upper Atmosphere',  sub: 'Where satellites fly · drag and airglow',    tier: 'public', icon: 'atmosphere', id: 'upper-atmosphere' },
+        { href: 'shielding-lab.html',    label: 'Shielding Lab',     sub: 'How the shield couples to the ionosphere',   tier: 'public', icon: 'shield', badge: 'NEW', id: 'shielding-lab' },
+        { section: 'Around Earth' },
+        { href: 'satellites.html',   label: 'Satellite Tracker', sub: 'Every tracked satellite, in real time',  tier: 'public', icon: 'satellite' },
+        { href: 'neo-watch.html',    label: 'Near-Earth Watch',  sub: 'Asteroids passing by · live from JPL',   tier: 'public', icon: 'target', badge: 'NEW', id: 'neo-watch' },
     ],
 
-    'earth-orbit': [
-        { section: 'Earth systems' },
-        { href: 'earth.html',            label: 'EarthView',        sub: 'Predictive weather + magnetosphere',      tier: 'public', icon: 'earth' },
-        { href: 'pollution.html',        label: 'Pollution Lab',    sub: 'Live AQI · hotspot ML · climate forcing', tier: 'public', icon: 'atmosphere', badge: 'NEW', id: 'pollution' },
-        { href: 'upper-atmosphere.html', label: 'Upper Atmosphere', sub: 'Thermosphere + exosphere simulator',      tier: 'public', icon: 'atmosphere', id: 'upper-atmosphere' },
-        { href: 'volcanoes.html',        label: 'Earth Volcanoes',  sub: 'Every volcano · live activity · climate sim', tier: 'public', icon: 'volcano', badge: 'NEW', id: 'volcanoes' },
-        { section: 'Orbital operations' },
-        { href: 'operations.html',     label: 'Operations',     sub: 'Fleet & debris analysis console',       tier: 'public', icon: 'operations', badge: 'PRO PREVIEW', id: 'operations' },
-        { href: 'satellites.html',     label: 'Satellites',     sub: 'Real-time orbital tracking',            tier: 'public', icon: 'satellite' },
-        { href: 'launch-planner.html', label: 'Launch Planner', sub: 'SpaceX/Blue Origin launches + weather', tier: 'public', icon: 'rocket', id: 'launch-planner' },
-        { href: 'neo-watch.html',      label: 'Near-Earth Watch', sub: 'Live NEO population around Earth · JPL', tier: 'public', icon: 'target', badge: 'NEW', id: 'neo-watch' },
-        { section: 'Build & fly' },
-        { href: 'satellite-designer.html', label: 'Satellite Designer',  sub: 'Build a craft · fly drag vs thrust',     tier: 'public', icon: 'satellite', badge: 'NEW', id: 'satellite-designer' },
-        { href: 'spaceship-designer.html', label: 'Space Ship Designer', sub: 'Build a rocket · fly it to orbit in 3D', tier: 'public', icon: 'rocket', badge: 'NEW', id: 'spaceship-designer' },
+    'space-weather': [
+        { section: 'Live conditions' },
+        { href: 'space-weather.html', label: 'Space Weather Console', sub: 'Live solar + geomagnetic dashboard', tier: 'public', icon: 'space-weather', id: 'weather' },
+        { href: 'sun.html',           label: 'Sun Watch',       sub: 'The live Sun in 3D · flares · CMEs',        tier: 'public', icon: 'sun' },
+        { href: 'auroracle.html',     label: 'AurOracle',       sub: 'Aurora forecast · 7-night + 30-day',        tier: 'public', icon: 'aurora', badge: 'NEW', id: 'auroracle' },
+        { href: 'bz.html',            label: 'Bz Column',       sub: 'The solar wind’s field, L1 to the ground',  tier: 'public', icon: 'magnet', badge: 'NEW', id: 'bz' },
+        { section: 'Forecasting' },
+        { href: 'cme-forecast.html',   label: 'CME Forecast',      sub: 'Arrival calendar · scored against what hit', tier: 'public', icon: 'flux-rope', badge: 'NEW', id: 'cme-forecast' },
+        { href: 'flux-rope-live.html', label: 'Compounding Watch', sub: 'CMEs in flight right now',                   tier: 'public', icon: 'flux-rope', badge: 'NEW', id: 'flux-rope-live' },
+        { href: 'far-side-watch.html', label: 'Far-Side Watch',    sub: 'Active regions rotating into view',          tier: 'public', icon: 'far-side', badge: 'NEW', id: 'far-side-watch' },
+        { section: 'How the Sun works' },
+        { href: 'flux-rope.html',    label: 'Flux Rope Simulator', sub: 'Launch your own CME at Earth', tier: 'public', icon: 'flux-rope', badge: 'NEW', id: 'flux-rope' },
+        { href: 'solar-fluid.html',  label: 'Solar Fluid',         sub: 'Poke a live MHD solver',       tier: 'public', icon: 'fluid' },
+        { href: 'stellar-wind.html', label: 'Stellar Wind',        sub: 'The Parker spiral, wound up',  tier: 'public', icon: 'wind' },
     ],
 
     'local-space': [
-        { section: 'Worlds' },
-        { href: 'moon.html',   label: 'The Moon',        sub: 'Radiation, interior, and a real relief surface', tier: 'public', icon: 'moon' },
-        { href: 'mars.html',   label: 'Real-Time Mars',  sub: 'Perseverance + MEDA on a NASA terrain globe',    tier: 'public', icon: 'planet', badge: 'NEW', id: 'mars' },
-        { section: 'Planetary systems' },
-        { href: 'solar-system.html',   label: 'Solar System',   sub: '31 moons · live Galilean N-body',                tier: 'public', icon: 'solar-system', id: 'solar' },
-        { href: 'jupiter-system.html', label: 'Jupiter System', sub: 'Galilean moons · 4:2:1 Laplace resonance',       tier: 'public', icon: 'planet', id: 'jupiter-system' },
-        { href: 'saturn-system.html',  label: 'Saturn System',  sub: 'Moon-sculpted rings · live density waves',       tier: 'public', icon: 'planet', badge: 'NEW', id: 'saturn-system' },
-        { href: 'uranus-system.html',  label: 'Uranus System',  sub: 'Tipped 98° · ε-ring shepherds · crowded moons',  tier: 'public', icon: 'planet-ice', badge: 'NEW', id: 'uranus-system' },
-        { href: 'neptune-system.html', label: 'Neptune System', sub: 'Retrograde Triton · rings & arcs · J₂ N-body',   tier: 'public', icon: 'planet-ice', badge: 'NEW', id: 'neptune-system' },
-        { section: 'Maps & missions' },
-        { href: 'missions.html',     label: 'Space Missions', sub: 'Live fleet tracker · launches', tier: 'public', icon: 'probe', id: 'missions' },
-        { href: 'galactic-map.html', label: 'Galaxy Map',     sub: '3D Milky Way star map',           tier: 'free',   icon: 'galaxy' },
-        // 2026-10-05: SkyView took Lunar Colony's slot (colony.html stays on the
-        // Local Space hub and in the catalogue) — this menu is at its 10-link cap
-        // (js/site-sections.js). It sits beside the Galaxy Map because it draws
-        // that map's objects in the visitor's own sky.
-        { href: 'skyview.html',      label: 'SkyView',        sub: 'Your sky now · top 10 to see',    tier: 'public', icon: 'sky-dome', badge: 'NEW', id: 'skyview' },
+        { section: 'Planets & moons' },
+        { href: 'solar-system.html',   label: 'Solar System',   sub: 'The live orrery · every planet, today',   tier: 'public', icon: 'solar-system', id: 'solar' },
+        { href: 'moon.html',           label: 'The Moon',       sub: 'Today’s phase · interior · land on it',   tier: 'public', icon: 'moon' },
+        { href: 'colony.html',         label: 'Lunar Colony',   child: true, tier: 'public', icon: 'moon', id: 'colony' },
+        { href: 'mars.html',           label: 'Real-Time Mars', sub: 'Perseverance on a NASA terrain globe',    tier: 'public', icon: 'planet', badge: 'NEW', id: 'mars' },
+        { href: 'jupiter-system.html', label: 'Jupiter System', sub: 'Galilean moons · the Laplace resonance',  tier: 'public', icon: 'planet', id: 'jupiter-system' },
+        { href: 'grs-lab.html',        label: 'Great Red Spot Lab', child: true, tier: 'public', icon: 'planet', id: 'grs-lab' },
+        { href: 'saturn-system.html',  label: 'Saturn System',  sub: 'Moon-sculpted rings · density waves',     tier: 'public', icon: 'planet', badge: 'NEW', id: 'saturn-system' },
+        { href: 'uranus-system.html',  label: 'Uranus System',  sub: 'Tipped 98° · ring shepherds',             tier: 'public', icon: 'planet-ice', badge: 'NEW', id: 'uranus-system' },
+        { href: 'neptune-system.html', label: 'Neptune System', sub: 'Retrograde Triton · rings & arcs',        tier: 'public', icon: 'planet-ice', badge: 'NEW', id: 'neptune-system' },
+        { column: true },
+        { section: 'Play with gravity' },
+        { href: 'gravity-lab.html',    label: 'Gravity Lab',          sub: 'Live N-body · moons and resonances', tier: 'public', icon: 'gravity', badge: 'NEW', id: 'gravity-lab' },
+        { href: 'time-machine.html',   label: 'Orbital Time Machine', sub: 'The solar system ±1 million years', tier: 'public', icon: 'hourglass', badge: 'IN DEV', id: 'time-machine' },
+        { href: 'accretion-disc.html', label: 'Accretion Disc',       sub: 'How planets form in a disc',   tier: 'public', icon: 'accretion', badge: 'NEW', id: 'accretion-disc' },
     ],
 
     'deep-space': [
         { section: 'Stars' },
-        { href: 'sirius.html',     label: 'Sirius Binary', sub: 'A1V + white dwarf system',   tier: 'public', icon: 'star-binary' },
-        { href: 'betelgeuse.html', label: 'Betelgeuse',    sub: 'Red supergiant · M1-2 Ia',   tier: 'public', icon: 'star-red' },
-        { href: 'vega.html',       label: 'Vega',          sub: 'Rapid rotator · A0V',        tier: 'public', icon: 'star-bright' },
-        { href: 'achernar.html',   label: 'Achernar',      sub: 'Oblate Be star · B6Vep',     tier: 'public', icon: 'star-oblate' },
-        { href: 'wr102.html',      label: 'WR-102',        sub: 'Wolf-Rayet · hottest known', tier: 'free',   icon: 'star-wr' },
+        { href: 'betelgeuse.html',    label: 'Betelgeuse',    sub: 'The red supergiant',           tier: 'public', icon: 'star-red' },
+        { href: 'vega.html',          label: 'Vega',          sub: 'Flattened by its own spin', tier: 'public', icon: 'star-bright' },
+        { href: 'achernar.html',      label: 'Achernar',      sub: 'Spinning near break-up',      tier: 'public', icon: 'star-oblate' },
+        { href: 'sirius.html',        label: 'Sirius Binary', sub: 'The brightest star + its white dwarf', tier: 'public', icon: 'star-binary' },
+        { href: 'sirius-planetary.html', label: 'Sirius Planetary', child: true, tier: 'free', icon: 'planet', id: 'sirius-planetary' },
+        { href: 'wr102.html',         label: 'WR-102',        sub: 'The hottest star known',       tier: 'free',   icon: 'star-wr' },
+        { href: 'star2d.html',        label: 'Star Simulator', sub: 'The HR diagram, interactive', tier: 'public', icon: 'chart', id: 'star2d' },
+        { href: 'star2d-advanced.html', label: 'Advanced 2D Solar', child: true, tier: 'free', icon: 'microscope', id: 'star2d-advanced' },
+        { href: 'star-collider.html', label: 'Star Collider Lab', sub: 'Neutron-star and black-hole mergers', tier: 'public', icon: 'collider', badge: 'NEW', id: 'star-collider' },
+        { column: true },
         { section: 'Black holes' },
-        { href: 'ton618.html',                label: 'TON 618',                sub: 'Research observatory · 6.6×10¹⁰ M☉', tier: 'public', icon: 'black-hole', id: 'ton618' },
-        { href: 'blackhole-observatory.html', label: 'Black Hole Observatory', sub: 'Three UMBH systems · one canvas',     tier: 'public', icon: 'observatory', badge: 'NEW', id: 'blackhole-observatory' },
-        { href: 'sagittarius.html',           label: 'Sagittarius A*',         sub: 'Galactic center · live',              tier: 'public', icon: 'black-hole-core', id: 'sagittarius' },
-        // 2026-09-20: Star Collider Lab took this slot from Black Hole Accretion
-        // (black-hole-fluid.html), which stays on the Deep Space hub and in the
-        // catalogue — the menu is at its 10-link cap (js/site-sections.js).
-        { href: 'star-collider.html',         label: 'Star Collider Lab',      sub: 'NS · BH · WD mergers · SPH engine',   tier: 'public', icon: 'collider', badge: 'NEW', id: 'star-collider' },
-        { section: 'Cosmic web' },
-        { href: 'bootes-void.html',           label: 'Boötes Void',            sub: 'Supervoid dynamics · the counterfactual', tier: 'public', icon: 'void', badge: 'NEW', id: 'bootes-void' },
+        { href: 'sagittarius.html',           label: 'Sagittarius A*',         sub: 'The black hole at our galaxy’s centre', tier: 'public', icon: 'black-hole-core', id: 'sagittarius' },
+        { href: 'ton618.html',                label: 'TON 618',                sub: 'One of the largest known · 6.6×10¹⁰ M☉', tier: 'public', icon: 'black-hole', id: 'ton618' },
+        { href: 'holm15a.html',               label: 'Holm 15A',               child: true, tier: 'public', icon: 'black-hole', id: 'holm15a' },
+        { href: 'abell85.html',               label: 'Abell 85 Pair Timeline', child: true, tier: 'public', icon: 'black-hole', id: 'abell85' },
+        { href: 'merger-twins.html',          label: 'Merger Twins',           child: true, tier: 'public', icon: 'observatory', id: 'merger-twins' },
+        { href: 'blackhole-observatory.html', label: 'Black Hole Observatory', sub: 'Three giants on one canvas', tier: 'public', icon: 'observatory', badge: 'NEW', id: 'blackhole-observatory' },
+        { href: 'black-hole-fluid.html',      label: 'Black Hole Accretion',   sub: 'Gas spiralling into a horizon', tier: 'public', icon: 'accretion', id: 'black-hole-fluid' },
+        { section: 'Galaxy & beyond' },
+        { href: 'galactic-map.html', label: 'Galaxy Map',  sub: 'The Milky Way in 3D',             tier: 'free',   icon: 'galaxy' },
+        { href: 'bootes-void.html',  label: 'Boötes Void', sub: 'The great emptiness, and its pull', tier: 'public', icon: 'void', badge: 'NEW', id: 'bootes-void' },
     ],
 
-    // Research keeps the 2026-07-25 "run vs read" split the author asked for —
-    // it is now two labelled sections inside one menu instead of two top-level
-    // items. The Hindcast Lab section is the interactive replay for each
-    // validation-database event (they land in HINDCAST_BACKLOG.md order);
-    // Field Notes is the writing. Each event's replay page still links its own
-    // paper in-page, so the event→paper path survives without duplicating it
-    // in the menu.
+    missions: [
+        { section: 'Plan & track' },
+        { href: 'missions.html',        label: 'Space Missions',  sub: 'Live fleet map · every mission flying now', tier: 'public', icon: 'probe', id: 'missions' },
+        { href: 'mission-planner.html', label: 'Mission Planner', sub: 'Plan a transfer to the Moon or Mars',      tier: 'public', icon: 'target', badge: 'NEW', id: 'mission-planner' },
+        { href: 'launch-planner.html',  label: 'Launch Planner',  sub: 'Upcoming launches + launch-day weather',   tier: 'public', icon: 'rocket', id: 'launch-planner' },
+        { href: 'operations.html',      label: 'Operations',      sub: 'Fleet & debris analysis console',          tier: 'public', icon: 'operations', badge: 'PRO PREVIEW', id: 'operations' },
+        { section: 'Build & fly' },
+        { href: 'spaceship-designer.html', label: 'Space Ship Designer', sub: 'Build a rocket · fly it to orbit in 3D', tier: 'public', icon: 'rocket', badge: 'NEW', id: 'spaceship-designer' },
+        { href: 'satellite-designer.html', label: 'Satellite Designer',  sub: 'Build a craft · fly drag vs thrust',     tier: 'public', icon: 'satellite', badge: 'NEW', id: 'satellite-designer' },
+        { href: 'satellite-game.html',     label: 'Satellite Game',      sub: 'Fly live drag · arcade mode', tier: 'public', icon: 'satellite', id: 'satellite-game' },
+    ],
+
+    // Research keeps the 2026-07-25 "run vs read" split the author asked for:
+    // Hindcast Lab is the interactive replay for each validation-database
+    // event (they land in HINDCAST_BACKLOG.md order); Field Notes is the
+    // writing. Each event's replay page still links its own paper in-page.
     //
     // ACTIVE-ID NOTE: the Field Notes hub's id is 'field-notes', NOT 'blog'.
     // The active-item match below is a prefix match in both directions, so an
@@ -222,10 +258,17 @@ const NAV_ITEMS = {
         { href: 'blog-why-aurora-forecasts-miss.html', label: 'NOAA said G1. Earth got G3.', sub: 'July 4 2026 · the Bz gap',      tier: 'public', icon: 'chart-down', badge: 'NEW', id: 'blog-why-aurora-forecasts-miss' },
         { href: 'blog-gannon-hindcast.html',           label: 'The Index That Lied',        sub: 'Gannon G5 · EN/ES/FR',           tier: 'public', icon: 'paper', id: 'blog-gannon-hindcast' },
         { href: 'blog-stpatrick-hindcast.html',        label: 'The Storm Every Model Takes', sub: "St. Patrick's 2015 · EN/ES/FR", tier: 'public', icon: 'paper', id: 'blog-stpatrick-hindcast' },
+        { section: 'Build log' },
         { href: 'recent-development.html',             label: 'Recent Development',        sub: 'What shipped, sprint by sprint', tier: 'public', icon: 'hourglass', badge: 'NEW', id: 'recent-development' },
-        { section: 'Analysis & engine' },
-        { href: 'climalytix.html', label: 'Climalytix', sub: 'One site · every dataset · one clock', tier: 'public', icon: 'chart', badge: 'NEW', id: 'climalytix' },
-        { href: 'rust.html', label: 'Rust/WASM Engine', sub: 'WebAssembly compute module', tier: 'free', icon: 'engine' },
+    ],
+
+    tools: [
+        { section: 'Find anything' },
+        { href: 'simulations.html', label: 'All Simulations', sub: 'Every simulation we ship, on one page', tier: 'public', icon: 'solar-system', id: 'simulations' },
+        { href: 'feedback.html',    label: 'User Feedback',   sub: 'Report a bug · ask for a feature',      tier: 'public', icon: 'notebook', id: 'feedback' },
+        { section: 'Engine & methods' },
+        { href: 'rust.html',       label: 'Rust/WASM Engine', sub: 'The WebAssembly compute layer', tier: 'free', icon: 'engine' },
+        { href: 'hydro-demo.html', label: 'FARGO Hydro Demo', sub: 'The WASM hydrodynamics proving ground',   tier: 'public', icon: 'fluid', id: 'hydro-demo' },
     ],
 };
 
@@ -337,6 +380,23 @@ function _canHover() {
     return document.body.dataset.ppLastWasTouch !== 'true';
 }
 
+/**
+ * Keep a desktop panel inside the viewport. Panels hang `left: 0` under their
+ * chip; a two-column panel under a chip on the right half of the bar would
+ * otherwise run off the right edge — and the body does not scroll sideways, so
+ * that part of the menu would be unreachable (the horizontal twin of the
+ * vertical clip documented in nav-styles.css). Shift it left by exactly the
+ * overrun. A no-op in the burger accordion, where the panel is in flow.
+ */
+function _fitPanel(panel) {
+    if (!panel) return;
+    panel.style.left = '';
+    if (window.innerWidth <= MOBILE_NAV_MAX) return;
+    const rect = panel.getBoundingClientRect();
+    const over = rect.right - (document.documentElement.clientWidth - 8);
+    if (over > 0) panel.style.left = `${-Math.min(over, rect.left - 8)}px`;
+}
+
 function _closeAll() {
     const menu = _getMenu();
     const burger = _getBurger();
@@ -442,7 +502,7 @@ export function initNav(activeId = '') {
         // ''.startsWith test below is true for every id, and lit all five
         // sections as active on signin/dpa/… until 2026-11.
         const anyActive = sectionActive || (!!activeId && dd.items.some(i => {
-            if (i.section) return false;
+            if (i.section || i.column) return false;
             const itemId = i.id || i.href.replace('.html', '');
             return itemId === activeId || itemId.startsWith(activeId) || activeId.startsWith(itemId);
         }));
@@ -461,11 +521,34 @@ export function initNav(activeId = '') {
         // content, so its last 7 links were unreachable on every phone.
         // role="none" keeps the wrapper out of the a11y tree so the links
         // stay direct menuitem children of role="menu".
-        html += `<div class="nav-drop-menu" id="navdrop-${dd.id}" role="menu"><div class="nav-drop-inner" role="none">`;
+        // WIDE panels: a `{ column: true }` marker splits the menu into two
+        // side-by-side columns on desktop; in the burger accordion the
+        // columns simply stack (nav-styles.css). Both columns live INSIDE
+        // `.nav-drop-inner`, which must stay the accordion's single grid child.
+        const wide = dd.items.some(i => i.column);
+        html += `<div class="nav-drop-menu${wide ? ' nav-drop-menu--wide' : ''}" id="navdrop-${dd.id}" role="menu"><div class="nav-drop-inner" role="none">`;
+        if (wide) html += `<div class="nav-drop-cols" role="none"><div class="nav-drop-col" role="none">`;
 
         for (const item of dd.items) {
+            if (item.column) {
+                html += `</div><div class="nav-drop-col" role="none">`;
+                continue;
+            }
             if (item.section) {
                 html += `<div class="nav-drop-section">${item.section}</div>`;
+                continue;
+            }
+            // Compact nested item (EarthView → AurOracle …): title only, no
+            // sub-line or badge, indented under its parent. Tier gating still
+            // applies — a gated child points at sign-in like any other item.
+            if (item.child) {
+                const okChild = userTier >= _tierRequired(item.tier) || item.tier === 'public';
+                const _cid = item.id || item.href.replace('.html', '');
+                const _cAct = okChild && !!activeId && (_cid === activeId || _cid.startsWith(activeId) || activeId.startsWith(_cid));
+                html += `<a href="${okChild ? `/${item.href}` : '/signin.html'}" class="nav-drop-link nav-drop-link--child${_cAct ? ' active' : ''}" role="menuitem"${okChild ? '' : ' style="opacity:0.45" title="Sign up for free to access"'}>
+                    <span class="ndl-icon">${navIcon(item.icon)}</span>
+                    <span class="ndl-body"><span class="ndl-title">${item.label}</span></span>
+                </a>`;
                 continue;
             }
 
@@ -505,26 +588,18 @@ export function initNav(activeId = '') {
             }
         }
 
+        if (wide) html += `</div></div>`;   // .nav-drop-col / .nav-drop-cols
+        // Every menu ends on its hub page: the menu is the curated way in, the
+        // hub is the complete one, and this says so in the panel itself.
+        html += `<a href="/${dd.href}" class="nav-drop-all" role="menuitem">See everything in ${dd.label} <span aria-hidden="true">→</span></a>`;
         html += `</div></div></div>`;   // .nav-drop-inner / .nav-drop-menu / .nav-drop
     }
 
-    // Catalog link — the complete index of every simulation we ship.
-    //
-    // Deliberately a FLAT LINK and not a sixth dropdown. The five dropdowns
-    // above are curated: each is capped at ~10 links so the panel fits the
-    // screen, so between them they omit roughly a third of the catalog.
-    // simulations.html is the other thing — the full grid, all 55, generated
-    // from js/simulations-catalog.js. Nesting the whole catalog inside a menu
-    // would just be a worse version of the page, and a menu that could not
-    // fit on a laptop is precisely the bug this restructure fixed.
-    //
-    // Last in the row on purpose: it is the fallback for "I know we have one
-    // of these somewhere", which is a different intent from browsing a
-    // section, and it reads as the end of the list rather than a peer of it.
-    //
-    // tests/simulations-catalog.mjs pins this link, so a nav refactor cannot
-    // orphan the catalog page without failing the gate.
-    html += `<a href="/simulations.html" class="nav-item${activeId === 'simulations' ? ' active' : ''}">Simulations</a>`;
+    // The full catalog (simulations.html) is the first item of the Tools
+    // menu since the 2026-11-30 restructure, replacing the flat "Simulations"
+    // link that used to sit here — the bar had room for seven section chips
+    // only by giving that slot up. tests/simulations-catalog.mjs pins the
+    // catalog's place in NAV_ITEMS so a refactor cannot orphan it.
 
     // Spacer + auth
     html += '<span class="nav-spacer"></span>';
@@ -658,7 +733,7 @@ export function initNav(activeId = '') {
         // the accordion, so closing the whole panel on it would make the
         // section menus unreachable on touch.
         if (e.target.closest('.nav-drop-link') || e.target.closest('.nav-item')
-            || e.target.closest('.nav-drop-btn')) {
+            || e.target.closest('.nav-drop-btn') || e.target.closest('.nav-drop-all')) {
             // Only close on mobile — on desktop, dropdown link clicks
             // navigate normally and the menu goes away with the page.
             // MOBILE_NAV_MAX, not a second hardcoded breakpoint: this used to
@@ -727,6 +802,7 @@ export function initNav(activeId = '') {
             });
             drop.classList.add('open');
             btn?.setAttribute('aria-expanded', 'true');
+            _fitPanel(dropMenu);
         }
 
         function scheduleClose() {

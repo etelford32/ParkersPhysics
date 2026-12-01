@@ -1,6 +1,9 @@
 /**
  * free-dive.js — a sea-floor window ANYWHERE on Earth, at the same shape as the baked ones. PURE.
  *
+ * SINCE 2026-11-29 a dive reads the 15″ SRTM15+ V2.7 archive FIRST (js/seafloor/srtm15-tile.js via
+ * load.js) on this same window shape; this module's Terrain-Tiles path is the stated FALLBACK.
+ *
  * The 28 baked windows (data/seafloor/<id>.bin.gz) cover the named sites. Everywhere else the
  * page reads the SAME source live — AWS Terrain Tiles through the existing /api/climalytix/dem
  * route — and samples it onto the SAME kind of grid (1′ nodes, ±2° of latitude, longitude

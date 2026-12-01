@@ -11,6 +11,13 @@
 #                          with thermal subsidence removed; the GlobSed sediment windows (an unofficial copy, checked
 #                          against Seton's ages with an upside-down control) and the plate fitted with the sediment unloaded.
 #
+#   seafloor-swath.mjs     ray bending vs quadrature, absorption structure, the swath model and the 12 baked
+#                          cruises (residuals reproduce the bake; measured findings pinned);
+#                          seafloor_multibeam_test.py the V4 decoder on two REAL files vs MB-System's .inf/.fnv.
+#
+#   seafloor-srtm15.mjs    the 15″ SRTM15+ tiles (a REAL tile against an independent raw-chunk read) and
+#                          the coverage numbers re-derived from their grid, with negative controls.
+#
 # The browser gate (tests/sea-floor.spec.js) reads only baked files and is run locally.
 # The bakes (scripts/build-seafloor-*.py) need the network and are run by hand.
 name: seafloor-kernels
@@ -26,6 +33,17 @@ on:
       - 'data/earth-interior/plates-pb2002.json.gz'
       - 'data/earth-interior/slab2.json.gz'
       - 'tests/seafloor-kernels.mjs'
+      - 'tests/seafloor-srtm15.mjs'
+      - 'tests/seafloor-gravity.mjs'
+      - 'tests/seafloor-swath.mjs'
+      - 'tests/seafloor-survey.mjs'
+      - 'tests/seafloor-globe-view.mjs'
+      - 'scripts/build-seafloor-survey.mjs'
+      - 'tests/seafloor_multibeam_test.py'
+      - 'scripts/build-seafloor-multibeam.py'
+      - 'scripts/build-seafloor-gravity-scores.mjs'
+      - 'js/frequency-analysis.js'
+      - 'api/seafloor/**'
       - 'tests/fixtures/seafloor/**'
       - 'sea-floor.html'
       - '.github/workflows/seafloor-kernels.yml'
@@ -39,6 +57,17 @@ on:
       - 'data/earth-interior/plates-pb2002.json.gz'
       - 'data/earth-interior/slab2.json.gz'
       - 'tests/seafloor-kernels.mjs'
+      - 'tests/seafloor-srtm15.mjs'
+      - 'tests/seafloor-gravity.mjs'
+      - 'tests/seafloor-swath.mjs'
+      - 'tests/seafloor-survey.mjs'
+      - 'tests/seafloor-globe-view.mjs'
+      - 'scripts/build-seafloor-survey.mjs'
+      - 'tests/seafloor_multibeam_test.py'
+      - 'scripts/build-seafloor-multibeam.py'
+      - 'scripts/build-seafloor-gravity-scores.mjs'
+      - 'js/frequency-analysis.js'
+      - 'api/seafloor/**'
       - 'tests/fixtures/seafloor/**'
       - 'sea-floor.html'
       - '.github/workflows/seafloor-kernels.yml'
@@ -55,7 +84,7 @@ jobs:
   kernels:
     name: Sea-floor kernels + baked data (node)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -63,3 +92,18 @@ jobs:
           node-version: '22'
       - name: kernels + data
         run: node tests/seafloor-kernels.mjs
+      - name: the 15″ SRTM15+ archive + what has been measured
+        run: node tests/seafloor-srtm15.mjs
+      - name: the satellite instrument (gravity → depth, hold-out score)
+        run: node tests/seafloor-gravity.mjs
+      - name: the ship instrument (rays, absorption, swath, the baked cruises)
+        run: node tests/seafloor-swath.mjs
+      - name: the survey simulator (lawnmower identities, the baked inputs reproduce)
+        run: node tests/seafloor-survey.mjs
+      - name: the globe camera (zoom to the cursor, eased relief, the close-range patch)
+        run: node tests/seafloor-globe-view.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: the multibeam decoder against MB-System's own .inf/.fnv (real files)
+        run: pip install numpy && python3 tests/seafloor_multibeam_test.py
