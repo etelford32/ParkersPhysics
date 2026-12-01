@@ -43,10 +43,18 @@ function noaaBodies({ storm }) {
     };
 }
 
-async function setup(page, mode) {
+async function setup(page, mode, { fresh = false } = {}) {
+    // `fresh`: an element set 6 h old that carries its mean-motion rate,
+    // so the page can fit the drag coefficient to it (js/decay/ballistic-fit.js).
+    const iss = fresh ? {
+        ...ISS,
+        epoch: new Date(Date.now() - 6 * H).toISOString(),
+        epoch_ms: Date.now() - 6 * H,
+        mean_motion: 15.5, mean_motion_dot: 0.00012, eccentricity: 0.0007,
+    } : ISS;
     await page.route('**/api/celestrak/**', async route => {
         const url = new URL(route.request().url());
-        const body = url.searchParams.get('norad') === '25544' ? [ISS] : [];
+        const body = url.searchParams.get('norad') === '25544' ? [iss] : [];
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ satellites: body }) });
     });
     await page.route('**/celestrak.org/**', route => route.abort());
@@ -110,6 +118,22 @@ test.describe('Operations storm-driven drag outlook', () => {
         await expect(row(page)).toHaveAttribute('data-basis', 'forecast-drivers', { timeout: 60_000 });
         const quietDrift = await driftKm(page);
         expect(Math.abs(quietDrift)).toBeLessThan(stormDrift / 5);
+    });
+
+    test('a fresh element set calibrates the drag coefficient to its own decay rate', async ({ page }) => {
+        await setup(page, 'quiet', { fresh: true });
+        await expect(row(page)).toHaveAttribute('data-basis', 'forecast-drivers', { timeout: 60_000 });
+        await expect(row(page)).toHaveAttribute('title', /fitted to the element set's ṅ: ×\d/);
+        await expect(page.locator('#op-risk-outlook .op-risk-note')).toContainText(/fitted to each element set's own reported decay rate \(ṅ\) for 1 of 1/);
+        const fit = await page.evaluate(() => window.__op?.riskOutlook?.getSnapshot?.()?.assetForecasts?.[0]?.forecast?.fit);
+        expect(fit.source).toBe('ndot-fit');
+        expect(fit.ratio).toBeGreaterThan(0.2);
+    });
+
+    test('stale elements keep B* and say why', async ({ page }) => {
+        await setup(page, 'quiet');
+        await expect(row(page)).toHaveAttribute('data-basis', 'forecast-drivers', { timeout: 60_000 });
+        await expect(row(page)).toHaveAttribute('title', /drag coefficient from B\* \(ṅ fit refused: elements older than 7 days\)/);
     });
 
     test('every feed down: says so and falls back to the constant-rate projection', async ({ page }) => {

@@ -24,6 +24,7 @@ import {
     buildAltitudeForecast, classifyEncounter, localRateFromDecay, summariseRisk,
 } from './risk-analysis.js';
 import { ballisticCoefficient, getVehicleProfile } from './vehicle-scenarios.js';
+import { FIT_REASONS, NDOT_FIT } from '../decay/ballistic-fit.js';
 
 function esc(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -78,6 +79,7 @@ function applyStormOutlook(forecast, storm) {
         peakRateAtH: storm.peakRateAtH,
         reentryMs: storm.reentryMs,
         bcSource: storm.bcSource,
+        fit: storm.fit ?? null,
         horizons: storm.horizons.map(h => ({
             hours: h.hours,
             perigeeKm: h.perigeeKm,
@@ -169,6 +171,12 @@ export function mountRiskOutlook({ host, fleet, tracker, deck, vehicleStore, sto
 
     let stormState = stormOutlook?.getState?.() ?? null;
 
+    function fitNote(fs) {
+        if (!fs || !fs.total) return '';
+        const med = Number.isFinite(fs.medianRatio) ? ` (median ×${fs.medianRatio.toFixed(1)} the B* value)` : '';
+        return `Drag coefficient fitted to each element set's own reported decay rate (ṅ) for ${fs.fitted} of ${fs.total}${med}; the rest use B*.`;
+    }
+
     function basisNote() {
         const s = stormState;
         if (!stormOutlook) return 'Altitude is a constant-rate projection';
@@ -179,8 +187,9 @@ export function mountRiskOutlook({ host, fleet, tracker, deck, vehicleStore, sto
                 ? ` <strong class="op-risk-warn">Includes what-if storm: ${esc(s.scenarioLabel)} (Ap only).</strong>` : '';
             return `Forecast-driven: NRLMSISE-00 through the next 72 h of NOAA space weather from now ` +
                 `(not the scrubber). ${esc(s.coverageText ?? '')}${held}${scen} Δs = along-track drift vs ` +
-                `holding today's space weather (+ = ahead). Band: drag coefficient ±35 % from TLE B* (±60 % where B* ` +
-                `is unusable) and forecast Ap ±${s.driverSpreadKp} Kp (an assumption)`;
+                `holding today's space weather (+ = ahead). ${fitNote(s.fitSummary)} Band: drag coefficient ` +
+                `(±${Math.round(NDOT_FIT.sigmaFrac * 100)} % fitted, an assumption; ±35 % from B*, ±60 % where B* is unusable) ` +
+                `and forecast Ap ±${s.driverSpreadKp} Kp (an assumption)`;
         }
         if (s?.status === 'unavailable') {
             return `Forecast drivers unavailable (${esc(s.reason ?? 'unknown')}) — showing the constant-rate projection`;
@@ -300,6 +309,11 @@ export function mountRiskOutlook({ host, fleet, tracker, deck, vehicleStore, sto
                 `6 h perigee ${fmtAltitude(byH.get(6)?.perigeeKm)} km`,
                 `72 h perigee ${fmtAltitude(h72?.perigeeKm)} km (band ${fmtAltitude(h72?.lowKm)}–${fmtAltitude(h72?.highKm)})`,
                 ...(driven ? [
+                    forecast.fit?.source === 'ndot-fit'
+                        ? `drag coefficient fitted to the element set's ṅ: ×${forecast.fit.ratio.toFixed(2)} the B* value`
+                        : forecast.bcSource === 'vehicle-config'
+                            ? 'drag coefficient from your vehicle settings'
+                            : `drag coefficient from B*${forecast.fit?.reason ? ` (ṅ fit refused: ${FIT_REASONS[forecast.fit.reason] ?? forecast.fit.reason})` : ''}`,
                     `72 h along-track drift ${fmtDrift(h72?.driftKm)} (band ${fmtDrift(h72?.driftLowKm)} … ${fmtDrift(h72?.driftHighKm)})`,
                     Number.isFinite(forecast.peakRateRatio) && forecast.peakRateRatio > 1.05
                         ? `peak drag ×${forecast.peakRateRatio.toFixed(1)} today's at +${Math.round(forecast.peakRateAtH)} h`

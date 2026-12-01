@@ -21,11 +21,12 @@
  */
 
 import {
-    buildOutlookSchedules, assetDragOutlook, memoProfileProvider,
+    buildOutlookSchedules, buildFitSchedule, assetDragOutlook, memoProfileProvider,
     normalizeApHistory, normalizeKpForecast, normalizeF107History,
     describeCoverage, heldApHours, OUTLOOK_WINDOW_H, DRIVER_SPREAD,
 } from '../decay/fleet-drag-outlook.js';
 import { makeMsisProfileProvider } from '../decay/msis-profile.js';
+import { fitBallisticFromNdot, NDOT_FIT } from '../decay/ballistic-fit.js';
 import { ballisticFromTle } from './msis-drag.js';
 import { ballisticCoefficient } from './vehicle-scenarios.js';
 import { scenarioApSeries, onScenario, getScenario, getLiveAnchor } from './sw-model.js';
@@ -125,19 +126,43 @@ export function startStormDragOutlook({ fleet, vehicleStore = null } = {}) {
         return msis;
     }
 
-    function inputsFor(asset) {
+    // Drag coefficient, in order: the operator's own vehicle settings; else
+    // B calibrated so NRLMSISE-00 reproduces the decay this element set
+    // reports (ṅ) under the drivers of its fit window (js/decay/ballistic-fit.js
+    // — B* alone under-predicted 6 of 6 real objects ×1.7–3.3, measured);
+    // else the B*-derived B. `fit` says which and, when refused, why.
+    function inputsFor(asset, { profileFor, nowMs, f107 }) {
         const tle = asset.tle;
         if (!Number.isFinite(tle?.perigee_km)) return null;
         const b = ballisticFromTle(tle);
         const vehicleConfig = vehicleStore?.get?.(asset.noradId) ?? null;
-        const bc = vehicleConfig
-            ? ballisticCoefficient(vehicleConfig, vehicleConfig.attitude)
-            : b.bc;
-        return {
+        const base = {
             perigeeKm: tle.perigee_km,
             apogeeKm: Number.isFinite(tle.apogee_km) ? tle.apogee_km : tle.perigee_km,
-            bc, bcSigmaFrac: b.sigmaFrac,
-            bcSource: vehicleConfig ? 'vehicle-config' : b.source,
+        };
+        if (vehicleConfig) {
+            return { ...base, bc: ballisticCoefficient(vehicleConfig, vehicleConfig.attitude),
+                bcSigmaFrac: b.sigmaFrac, bcSource: 'vehicle-config', fit: null };
+        }
+        const epochMs = Number.isFinite(tle.epoch_ms) ? tle.epoch_ms : Date.parse(tle.epoch);
+        let fit = null;
+        if (Number.isFinite(epochMs)) {
+            const win = buildFitSchedule({
+                startMs: epochMs - NDOT_FIT.windowDays * 86400e3, endMs: epochMs,
+                ap: feeds.ap.value, kp: feeds.kp.value, f107,
+            });
+            fit = fitBallisticFromNdot({
+                tle, bRef: b.bc, bRefSigmaFrac: b.sigmaFrac, bRefSource: b.source,
+                schedule: win?.schedule ?? null, observedFrac: win?.observedFrac ?? 0,
+                profileFor, nowMs, epochMs,
+            });
+        }
+        return {
+            ...base,
+            bc: fit?.bc ?? b.bc,
+            bcSigmaFrac: fit?.sigmaFrac ?? b.sigmaFrac,
+            bcSource: fit?.source ?? b.source,
+            fit,
         };
     }
 
@@ -178,11 +203,13 @@ export function startStormDragOutlook({ fleet, vehicleStore = null } = {}) {
         const assets = fleet.list().filter(a => a.status === 'ready' && a.tle);
         const next = new Map();
         for (const asset of assets) {
-            const inp = inputsFor(asset);
+            let inp = null;
+            try { inp = inputsFor(asset, { profileFor, nowMs, f107 }); }
+            catch (err) { console.warn('[storm-drag-outlook] B fit failed', asset.noradId, err); }
             if (inp) {
                 try {
                     const out = assetDragOutlook({ ...inp, schedules, profileFor });
-                    if (out) next.set(asset.noradId, { ...out, bcSource: inp.bcSource, bc: inp.bc });
+                    if (out) next.set(asset.noradId, { ...out, bcSource: inp.bcSource, bc: inp.bc, fit: inp.fit });
                 } catch (err) {
                     console.warn('[storm-drag-outlook] asset failed', asset.noradId, err);
                 }
@@ -200,6 +227,14 @@ export function startStormDragOutlook({ fleet, vehicleStore = null } = {}) {
         state.computedAt = Date.now();
         state.windowStartMs = nowMs;
         state.profiles = profileFor.calls();
+        const fits = [...next.values()].map(r => r.fit).filter(Boolean);
+        const fitted = fits.filter(f => f.source === 'ndot-fit');
+        const ratios = fitted.map(f => f.ratio).sort((a, b) => a - b);
+        state.fitSummary = {
+            fitted: fitted.length,
+            total: next.size,
+            medianRatio: ratios.length ? ratios[Math.floor(ratios.length / 2)] : null,
+        };
         emit();
     }
 

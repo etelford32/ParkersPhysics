@@ -199,8 +199,13 @@ operations.html
   DRIFT vs holding today's space weather, banded by B* (±35/60 %) and an
   assumed ±1 Kp forecast spread (`js/decay/fleet-drag-outlook.js`). The
   constant-rate projection remains only as the labelled fallback when feeds or
-  the WASM fail. Still not a propagated ephemeris: equatorial day/night-averaged
-  density, TLE B*, no operator covariance.
+  the WASM fail. Since the same day the outlook's drag coefficient is FITTED
+  to each element set's own reported decay rate (ṅ) under the observed
+  drivers of its fit window — B* alone under-predicted 6 of 6 real objects
+  ×1.7–3.3 (`js/decay/ballistic-fit.js`). Still not a propagated ephemeris:
+  equatorial day/night-averaged density (the fit absorbs its level bias),
+  an assumed ±20 % on the fitted B, no operator covariance. **Decay Watch and
+  the orbit inspector still use B*, so they still read low** — next.
 - **P2 — Vehicle action branches are comparative approximations.** Vehicle drag
   scales the current TLE-derived rate by configured C_D·A/m; raise uses a
   circular Hohmann approximation; maneuver uses first-order tangential orbital

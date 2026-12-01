@@ -20,6 +20,10 @@ name: decay-kernels
 #                               one table, zero drift under constant drivers,
 #                               the along-track drift against a brute-force
 #                               n(a) integration, the band, scenario splice
+#   fleet-drag-outlook-fit.mjs  the drag coefficient fitted to each element
+#                               set's own ṅ: exact synthetic recovery, every
+#                               guard, and REAL production element sets + NOAA
+#                               drivers (B* under-predicts 6 of 6, ×1.7–3.3)
 #   operations-fleet-io.mjs     the briefing export that carries it
 #
 # js/sgp4-wasm/** is in the path filter ON PURPOSE: both gates evaluate MSIS
@@ -34,6 +38,8 @@ on:
       - 'tests/operations-msis-drag.mjs'
       - 'tests/decay-*.mjs'
       - 'tests/fleet-drag-outlook.mjs'
+      - 'tests/fleet-drag-outlook-fit.mjs'
+      - 'tests/fixtures/decay/**'
       - 'tests/operations-fleet-io.mjs'
       - 'js/operations/fleet-io.js'
       - 'js/ring-current-model.js'
@@ -46,6 +52,8 @@ on:
       - 'tests/operations-msis-drag.mjs'
       - 'tests/decay-*.mjs'
       - 'tests/fleet-drag-outlook.mjs'
+      - 'tests/fleet-drag-outlook-fit.mjs'
+      - 'tests/fixtures/decay/**'
       - 'tests/operations-fleet-io.mjs'
       - 'js/operations/fleet-io.js'
       - 'js/ring-current-model.js'
@@ -75,5 +83,7 @@ jobs:
         run: node tests/decay-driver-schedule.mjs
       - name: Storm-driven fleet drag outlook
         run: node tests/fleet-drag-outlook.mjs
+      - name: Drag coefficient fitted to the element set's ṅ
+        run: node tests/fleet-drag-outlook-fit.mjs
       - name: Fleet briefing export
         run: node tests/operations-fleet-io.mjs

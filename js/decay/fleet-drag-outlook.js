@@ -526,3 +526,32 @@ export function describeCoverage(coverage) {
 export function heldApHours(coverage) {
     return coverage?.ap?.held ?? 0;
 }
+
+/**
+ * The driver schedule over a FIT window [startMs, endMs) — what the space
+ * weather actually was while the tracking measured the satellite's decay
+ * (js/decay/ballistic-fit.js). Same sources and priority as the outlook,
+ * minus any scenario; `observedFrac` is the share of the window's Ap that
+ * came from an OBSERVED source (a fit against forecast Ap is refused by
+ * the caller below its threshold).
+ */
+export function buildFitSchedule({ startMs, endMs, ap = null, kp = null, f107 = null }) {
+    if (!(Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs)) return null;
+    const sources = [
+        { name: 'ap-observed', ap: ap?.observed ?? [] },
+        { name: 'kp-observed', ap: kp?.observed ?? [] },
+        { name: 'kp-3day',     ap: kp?.forecast ?? [] },
+        { name: 'ap-45day',    ap: ap?.predicted ?? [] },
+        { name: 'f107-observed', f107: f107?.observed ?? [] },
+        { name: 'f107-45day',    f107: f107?.predicted ?? [] },
+    ].filter(s => (s.ap ?? s.f107).length);
+    const schedule = buildDriverSchedule({ startMs, endMs, sources, f107Step: 1, apStep: 1 });
+    if (!schedule) return null;
+    let obs = 0, all = 0;
+    for (const seg of schedule.segments) {
+        const w = seg.t1Ms - seg.t0Ms;
+        all += w;
+        if (seg.src.ap === 'ap-observed' || seg.src.ap === 'kp-observed') obs += w;
+    }
+    return { schedule, observedFrac: all > 0 ? obs / all : 0 };
+}

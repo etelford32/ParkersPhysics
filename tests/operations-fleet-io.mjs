@@ -74,6 +74,7 @@ const report = buildFleetReport({
             forecast: {
                 dragVsQuiet: 2.5,
                 basis: 'forecast-drivers',
+                fit: { source: 'ndot-fit', ratio: 2.4, reason: null },
                 peakRateRatio: 1.8,
                 peakRateAtH: 31,
                 horizons: [
@@ -113,6 +114,8 @@ assert.equal(report.assets[0].forecastBasis, 'forecast-drivers');
 assert.equal(report.assets[0].alongTrackDrift72hKm, 12.4);
 assert.equal(report.assets[0].alongTrackDrift72hHighKm, 20.3);
 assert.equal(report.assets[0].peakDragRateAtH, 31);
+assert.equal(report.assets[0].dragCoefficientSource, 'ndot-fit');
+assert.equal(report.assets[0].dragCoefficientFitRatio, 2.4);
 
 const csv = fleetReportToCsv(report);
 assert.match(csv, /"ISS, ZARYA"/);
@@ -124,5 +127,6 @@ assert.match(csv, /vehicle_profile/);
 assert.match(csv, /small-eo/);
 assert.match(csv, /along_track_drift_72h_km/);
 assert.match(csv, /forecast-drivers/);
+assert.match(csv, /drag_coefficient_source/);
 
 console.log('operations fleet I/O: ok');
