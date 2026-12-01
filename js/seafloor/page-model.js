@@ -160,13 +160,24 @@ export function cameraReport(detail, grid, cam) {
  */
 export const GLOBE_SHADE = Object.freeze({ vertical: 12, azimuthDeg: 315, altitudeDeg: 45 });
 export function worldTexture(w) {
-    const { nx, ny, z, step } = w, out = new Uint8ClampedArray(nx * ny * 4);
+    return shadedTexture(w.z, w.nx, w.ny, w.step, (j) => 90 - (j + 0.5) * w.step, true);
+}
+/**
+ * The SAME ramp and hillshade on a regional grid (the globe's close-range detail patch): node-centred
+ * rows from `north`, edges CLAMPED instead of wrapped. Pixel (i, j) is node (i, j).
+ */
+export function gridTexture(g) {
+    return shadedTexture(g.z, g.nx, g.ny, g.step, (j) => g.north - j * g.step, false);
+}
+function shadedTexture(z, nx, ny, step, latOfRow, wrap) {
+    const out = new Uint8ClampedArray(nx * ny * 4);
     const az = GLOBE_SHADE.azimuthDeg * Math.PI / 180, alt = GLOBE_SHADE.altitudeDeg * Math.PI / 180;
     const lx = Math.sin(az) * Math.cos(alt), ly = Math.cos(az) * Math.cos(alt), lz = Math.sin(alt);
     const dyM = step * Math.PI / 180 * R_EARTH_KM * 1000;
-    const at = (i, j) => z[Math.min(ny - 1, Math.max(0, j)) * nx + ((i % nx) + nx) % nx];
+    const at = wrap ? (i, j) => z[Math.min(ny - 1, Math.max(0, j)) * nx + ((i % nx) + nx) % nx]
+        : (i, j) => z[Math.min(ny - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))];
     for (let j = 0; j < ny; j++) {
-        const lat = 90 - (j + 0.5) * step, dxM = dyM * Math.max(Math.cos(lat * Math.PI / 180), 0.05);
+        const lat = latOfRow(j), dxM = dyM * Math.max(Math.cos(lat * Math.PI / 180), 0.05);
         for (let i = 0; i < nx; i++) {
             const gx = ((at(i + 2, j - 2) + 2 * at(i + 2, j) + at(i + 2, j + 2)) - (at(i - 2, j - 2) + 2 * at(i - 2, j) + at(i - 2, j + 2))) / (16 * dxM) * GLOBE_SHADE.vertical;
             const gy = ((at(i - 2, j - 2) + 2 * at(i, j - 2) + at(i + 2, j - 2)) - (at(i - 2, j + 2) + 2 * at(i, j + 2) + at(i + 2, j + 2))) / (16 * dyM) * GLOBE_SHADE.vertical;

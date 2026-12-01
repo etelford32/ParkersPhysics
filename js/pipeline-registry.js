@@ -384,6 +384,13 @@ export const PIPELINES = [
       warnAgeS: 30 * 3600, critAgeS: 54 * 3600,
       notes: 'Same archive and degradation rules as climalytix-nwp; our archive only — no third-party grid stands in for it.' },
 
+    { id: 'seafloor-srtm15', label: 'Sea floor 15″ archive (SRTM15+ V2.7 in R2)',
+      endpoint: '/api/seafloor/tile',
+      category: 'ocean', upstream: 'SRTM15+ V2.7 (Scripps, topex.ucsd.edu) → our R2 tiles',
+      cadence_s: 365 * 86_400, prewarm: null, probeTimeoutMs: 15_000, freshnessExempt: true,
+      warnAgeS: 400 * 86_400, critAgeS: 800 * 86_400,
+      notes: 'Capability probe: the no-coordinate form reads the archive manifest. Baked once per SRTM15+ release by .github/workflows/seafloor-srtm15.yml (scripts/build-seafloor-srtm15.py). R2 unset / no manifest is 200 + freshness:expired + reasons; sea-floor.html then dives on ETOPO1 Terrain Tiles and says so.' },
+
     { id: 'climalytix-dem', label: 'Climalytix elevation tiles (Terrain Tiles)',
       endpoint: '/api/climalytix/dem',
       category: 'weather', upstream: 'AWS Terrain Tiles (Terrarium PNG, Mapzen / AWS Open Data)',

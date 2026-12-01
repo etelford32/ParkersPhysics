@@ -16,9 +16,9 @@
   "north": 90,
   "west": -180,
   "cell": "centre",
-  "polar_cap_deg": 85,
-  "tile_zoom": 4,
-  "bytes": 872536
+  "source": "SRTM15+ V2.7",
+  "reduce": "mean of the 60 \u00d7 60 15\u2033 cells",
+  "bytes": 838289
  },
  "sites": [
   {
