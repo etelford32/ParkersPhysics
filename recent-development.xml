@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Storm Watch gets its own page, and the EarthView panel is readable again by day</title>
+      <link>https://parkersphysics.com/recent-development.html#storm-watch-page</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#storm-watch-page</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Every active hurricane, typhoon and cyclone on Earth now has a full page: ranked by wind, on a map that zooms to the storms, with each storm&amp;#39;s projected 5-day track, a scrubber, and a table of which ocean basins the feeds can currently see.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The Storm Watch panel on EarthView was unreadable in the daytime light theme: storm names were drawn in pale peach on white. Every colour on its cards now has a light-theme version.&lt;/li&gt;&lt;li&gt;The page and the panel read the same feed and print the same sentences. A dead feed is never shown as a quiet ocean, and a basin whose feed is down reads &amp;quot;unknown&amp;quot;, never zero.&lt;/li&gt;&lt;li&gt;Select a storm for its details and a table of projected positions with valid times. The projection follows the storm&amp;#39;s current motion; it is not NHC&amp;#39;s or JTWC&amp;#39;s official forecast, and the page links to theirs.&lt;/li&gt;&lt;li&gt;The panel on EarthView now lists every active storm. It used to stop at five, even when its header counted more.&lt;/li&gt;&lt;li&gt;On phones the Storm Watch panel, and every button in the bottom bar, now work about two seconds into a visit instead of ten.&lt;/li&gt;&lt;li&gt;The phone sheet now sits on top of the bottom bar instead of sliding behind it, so the last storms in the list can be reached.&lt;/li&gt;&lt;li&gt;The panel on EarthView has a new ⤢ button that opens the full page, and the page links each storm back to the globe.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/storm-watch.html&quot;&gt;Open Storm Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Sea Floor: zoom straight down to the sea floor from space</title>
       <link>https://parkersphysics.com/recent-development.html#sea-floor-globe-zoom</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-globe-zoom</guid>
@@ -506,16 +516,6 @@
       <category>Correctness fix</category>
       <category>Space Weather</category>
       <description>&lt;p&gt;DONKI notifications were sometimes rendered as a bare &amp;quot;##&amp;quot; heading. They now show the message NASA actually published, or nothing at all.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/space-weather.html&quot;&gt;Open Space Weather&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Privacy Policy v3.0, Terms v1.3, and a DPA</title>
-      <link>https://parkersphysics.com/recent-development.html#legal-refresh</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#legal-refresh</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Platform</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;Updated privacy and terms pages covering location, analytics and retention, plus a Data Processing Agreement for organisations.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/privacy.html&quot;&gt;Open Privacy Policy&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/eula.html&quot;&gt;Open Terms of Service&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/dpa.html&quot;&gt;Open Data Processing Agreement&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

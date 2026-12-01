@@ -143,6 +143,21 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'storm-watch-page', date: '2026-11-30', pr: null,
+      title: 'Storm Watch gets its own page, and the EarthView panel is readable again by day', kind: 'simulation',
+      section: 'earth-orbit', icon: 'storm',
+      summary: 'Every active hurricane, typhoon and cyclone on Earth now has a full page: ranked by wind, on a map that zooms to the storms, '
+             + 'with each storm\'s projected 5-day track, a scrubber, and a table of which ocean basins the feeds can currently see.',
+      highlights: [
+          'The Storm Watch panel on EarthView was unreadable in the daytime light theme: storm names were drawn in pale peach on white. Every colour on its cards now has a light-theme version.',
+          'The page and the panel read the same feed and print the same sentences. A dead feed is never shown as a quiet ocean, and a basin whose feed is down reads "unknown", never zero.',
+          'Select a storm for its details and a table of projected positions with valid times. The projection follows the storm\'s current motion; it is not NHC\'s or JTWC\'s official forecast, and the page links to theirs.',
+          'The panel on EarthView now lists every active storm. It used to stop at five, even when its header counted more.',
+          'On phones the Storm Watch panel, and every button in the bottom bar, now work about two seconds into a visit instead of ten.',
+          'The phone sheet now sits on top of the bottom bar instead of sliding behind it, so the last storms in the list can be reached.',
+          'The panel on EarthView has a new ⤢ button that opens the full page, and the page links each storm back to the globe.',
+      ],
+      links: [{ href: 'storm-watch.html', label: 'Storm Watch' }, { href: 'earth.html', label: 'EarthView' }] },
     { id: 'sea-floor-globe-zoom', date: '2026-11-30', pr: null,
       title: 'Sea Floor: zoom straight down to the sea floor from space', kind: 'simulation',
       section: 'earth-orbit', icon: 'fluid',
