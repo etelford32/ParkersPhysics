@@ -1,0 +1,73 @@
+# Exoplanet Simulator (exoplanet.html): the PURE kernel js/exoplanet/model.js, the catalogue
+# reader js/exoplanet/catalog.js, and the baked data/exoplanets/catalog.json they read.
+#
+#   exoplanet-model.mjs   identities and calibrations: Kepler III, the conic orbit, L = R²T⁴,
+#                         the greenhouse presets reproducing Venus / Earth / Mars, the area-mean-
+#                         preserving temperature pattern, the √2·T_eq airless substellar point,
+#                         the shoreline on its own calibration bodies, mass–radius continuity and
+#                         its refused inverse, tidal locking (Earth no, Moon yes), the glow
+#                         normalisation identity, and "no physics in the renderer or the page".
+#   exoplanet-transit.mjs the ring integral against the EXACT two-circle overlap, Earth's 13 h
+#                         transit, symmetry, eclipse identities, HD 189733 b from the catalogue.
+#   exoplanet-ebm.mjs     the energy-balance climate against model.js at both transport limits,
+#                         energy closure, the baked Earth calibration (and its re-derivation),
+#                         and the ice-albedo hysteresis with the over-smoothed step as control.
+#   exoplanet-geology.mjs the procedural geology: plate kinematics, boundary classes, Airy isostasy
+#                         with the water load (closed-form freeboard), sea level from the inventory,
+#                         hotspot chains carried by their plate, the 1/g strength cap, erosion mass
+#                         conservation, the lapse rate keeping the mean, and the EMERGENT bimodal
+#                         hypsometry (with continents off as its control).
+#
+# The browser gate (tests/exoplanet.spec.js) reads only the baked file and is run locally.
+# The bake (scripts/build-exoplanet-catalog.mjs) needs the network and is run by hand.
+name: exoplanet-kernels
+
+on:
+  push:
+    paths:
+      - 'js/exoplanet/**'
+      - 'data/exoplanets/**'
+      - 'tests/exoplanet-model.mjs'
+      - 'tests/exoplanet-transit.mjs'
+      - 'tests/exoplanet-ebm.mjs'
+      - 'tests/exoplanet-geology.mjs'
+      - 'js/seafloor/age.js'
+      - 'exoplanet.html'
+      - '.github/workflows/exoplanet-kernels.yml'
+  pull_request:
+    paths:
+      - 'js/exoplanet/**'
+      - 'data/exoplanets/**'
+      - 'tests/exoplanet-model.mjs'
+      - 'tests/exoplanet-transit.mjs'
+      - 'tests/exoplanet-ebm.mjs'
+      - 'tests/exoplanet-geology.mjs'
+      - 'js/seafloor/age.js'
+      - 'exoplanet.html'
+      - '.github/workflows/exoplanet-kernels.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exoplanet-kernels-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernels:
+    name: Exoplanet kernel + baked catalogue (node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: kernel + catalogue
+        run: |
+          set -eo pipefail
+          node tests/exoplanet-model.mjs
+          node tests/exoplanet-transit.mjs
+          node tests/exoplanet-ebm.mjs
+          node tests/exoplanet-geology.mjs

@@ -143,6 +143,38 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-geology', date: '2026-11-30', pr: null,
+      title: 'Exoplanet Simulator: continents, oceans and rivers that follow from rules', kind: 'simulation',
+      section: 'deep-space', icon: 'planet',
+      summary: 'No exoplanet\'s surface has ever been seen, so the simulator now grows one: plates, mountain ranges, volcanoes, ocean basins and rivers that come out of simple versions of the processes that shape real planets, '
+             + 'started from a random seed you can re-roll. A new Geography panel shows the numbers behind the picture.',
+      highlights: [
+          'Plates move, and where they meet the page decides what happens from their actual motion: mountain ranges where continents collide, volcanic arcs and deep trenches where one plate sinks under another, ridges where they part.',
+          'Heights come from floating crust: thick, light continental crust stands kilometres above thin ocean floor, and the ocean floor deepens as it ages away from its ridge. That is why a plate planet\'s heights fall into two groups, as Earth\'s do; a planet with one rigid shell, like Mars or Venus, does not.',
+          'Volcanoes grow until rock can bear no more, and that limit falls with gravity: about 10 km on Earth and 26 km on Mars, which is why Mars can carry Olympus Mons. On a moving plate a volcano hotspot leaves a chain of older and older volcanoes, like Hawaii.',
+          'You set how much water the planet has. The oceans fill until they hold exactly that much, so the coastlines move as you change it. With Earth\'s amount of water an Earth-like planet comes out about 70 % ocean.',
+          'Where the climate lets rain fall as liquid, rivers run downhill, cut valleys and carry every bit of eroded rock out to sea. Mountains are colder than lowlands, so high ground can carry snow.',
+          'The seed and the fine texture are invented, and the page says so. Whether a given planet has moving plates at all is an open question, so the default is labelled an assumption you can change.',
+          'You choose the world: pick a world type (Earth-like, supercontinent, archipelago, ocean world, desert world, Mars-like, Venus-like), type or roll a seed, and set the number of plates and volcano hotspots. The link carries the seed and world type, so anyone who opens it grows the same planet.',
+      ],
+      links: [{ href: 'exoplanet.html?planet=Earth', label: 'Exoplanet Simulator: a re-grown Earth' }, { href: 'exoplanet.html?planet=Mars', label: 'Exoplanet Simulator: Mars, one rigid shell' }] },
+    { id: 'exoplanet-simulator', date: '2026-11-30', pr: null,
+      title: 'Exoplanet Simulator: what might a real exoplanet be like?', kind: 'simulation',
+      section: 'deep-space', icon: 'planet',
+      summary: 'Pick any of 4,563 confirmed exoplanets and see it in 3D beside its star: how much starlight it gets, whether it sits in the habitable zone, whether tides have locked one face to its star, '
+             + 'whether its gravity can hold air, and a map of where its surface would be frozen, temperate, dry or molten.',
+      highlights: [
+          'The star, the orbit and the planet\'s mass or radius come from the Open Exoplanet Catalogue. Nobody has measured the atmosphere of a small exoplanet, so the page assumes one, says so, and lets you change it.',
+          'The greenhouse is calibrated on Venus, Earth and Mars: each of those atmospheres reproduces its own planet\'s temperature exactly. Putting Earth\'s on TRAPPIST-1 e is a what-if, not a prediction.',
+          'Every number carries a badge: measured, minimum, derived, modelled, assumed, or what-if.',
+          'A hot world glows on the same exposure as the starlight it reflects, so a lava planet\'s day side glows only as brightly as Planck\'s law allows.',
+          'Close-up, the planet\'s star hangs in its sky at its true angular size. TRAPPIST-1 looks about four times as wide from planet e as the Sun does from Earth.',
+          'A climate model with heat transport and ice: tuned only on Earth\'s average temperature and its equator-to-pole difference, it puts Earth\'s ice edge at 70° on its own. Tidally locked worlds come out as "eyeballs", open water under the star and ice on the night side.',
+          'Some planets can hold two climates under the same starlight, warm or frozen solid. The page shows both, and you can switch the globe between them (TRAPPIST-1 f is one).',
+          'The whole planetary system is drawn, and you can click any other planet of the star to open it.',
+          'A transit chart: the dip in starlight as the planet crosses its star, how long the crossing takes, whether it can be seen from Earth at all, and how deep the eclipse is when the planet goes behind the star.',
+      ],
+      links: [{ href: 'exoplanet.html' }, { href: 'exoplanet.html?planet=55%20Cancri%20e', label: 'Exoplanet Simulator: 55 Cancri e, a lava world' }] },
     { id: 'storm-watch-page', date: '2026-11-30', pr: null,
       title: 'Storm Watch gets its own page, and the EarthView panel is readable again by day', kind: 'simulation',
       section: 'earth-orbit', icon: 'storm',

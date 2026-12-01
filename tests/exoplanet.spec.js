@@ -1,0 +1,211 @@
+/**
+ * exoplanet.spec.js — the Exoplanet Simulator page (exoplanet.html)
+ *
+ *   npx playwright test tests/exoplanet.spec.js
+ *
+ * No network: the page reads only the baked data/exoplanets/catalog.json.
+ * Pins: boots without console errors and draws a non-blank 3D stage; the
+ * default planet's atmosphere is badged ASSUMED; Earth's is not (it is the
+ * calibration) and comes out at 288 K; a what-if slider turns its badge
+ * pink and moves the number; the close-up view runs; a deep link selects a
+ * planet; search finds one by alias; and the NEGATIVE CONTROL — the catalogue
+ * missing ⇒ the chip says so and no planet is drawn. The geography panel:
+ * plates on Earth, a stagnant lid on Mars, a magma ocean on a lava world, a
+ * new seed rolls a new planet, and no water ⇒ no ocean (its negative control).
+ */
+import { test, expect } from '@playwright/test';
+
+test.describe.configure({ timeout: 120_000 });
+
+function recorder(page) {
+    const errors = [];
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(e.message));
+    return errors;
+}
+async function boot(page, url = '/exoplanet.html') {
+    await page.goto(url, { waitUntil: 'load' });
+    await page.waitForSelector('body[data-ready="1"]', { timeout: 60_000 });
+    await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
+}
+const rowText = (page, label) => page.locator('.xp-table tr', { has: page.locator(`th:text-is("${label}")`) }).first();
+
+test('boots on TRAPPIST-1 e, draws the stage, and labels the atmosphere as assumed', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page);
+    await expect(page.locator('#xp-chip-cat')).toHaveAttribute('data-state', 'ok');
+    await expect(page.locator('#xp-title')).toHaveText('TRAPPIST-1 e');
+    await expect(rowText(page, 'Atmosphere').locator('.xp-badge')).toHaveAttribute('data-kind', 'assumed');
+    await expect(rowText(page, 'Temperature').locator('.xp-badge')).toHaveAttribute('data-kind', 'measured');
+    await expect(page.locator('#xp-notes')).toContainText('No measurement constrains');
+    // the stage drew something: the canvas is not one flat colour
+    await page.waitForTimeout(1500);
+    const shot = await page.locator('#xp-stage').screenshot();
+    const distinct = await page.evaluate(async (b64) => {
+        const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data; const set = new Set();
+        for (let i = 0; i < d.length; i += 4 * 97) set.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4));
+        return set.size;
+    }, shot.toString('base64'));
+    expect(distinct).toBeGreaterThan(12);
+    expect(errors).toEqual([]);
+});
+
+test('Earth is the calibration: known atmosphere, 288 K; a what-if turns the badge pink', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page);
+    await page.locator('#xp-featured button', { hasText: /^Earth$/ }).click();
+    await expect(page.locator('#xp-title')).toHaveText('Earth');
+    await expect(rowText(page, 'Atmosphere').locator('.xp-badge')).toHaveAttribute('data-kind', 'measured');
+    // 288 K is the calibration at S = 1; the catalogue's Sun (5778 K, not the
+    // IAU 5772 K) and internal heat put the readout at 288–289 K
+    await expect(rowText(page, 'Mean surface temperature')).toContainText(/28[89] K/);
+    const r0 = await page.evaluate(() => window.__exo.result.climate.meanK);
+    await page.locator('#xp-sa').evaluate((el) => { el.value = '0.5'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await expect(rowText(page, 'Semi-major axis').locator('.xp-badge')).toHaveAttribute('data-kind', 'whatif');
+    const r1 = await page.evaluate(() => window.__exo.result.climate.meanK);
+    expect(r1).toBeLessThan(r0 - 20);      // √2 farther out ⇒ T falls by 2^-¼ ≈ 16 %
+    await page.locator('#xp-reset').click();
+    await expect(rowText(page, 'Mean surface temperature')).toContainText(/28[89] K/);
+    expect(errors).toEqual([]);
+});
+
+test('close-up view, deep link, and alias search', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=55%20Cancri%20e');
+    await expect(page.locator('#xp-title')).toHaveText('55 Cancri e');
+    await expect(rowText(page, 'Atmosphere')).toContainText('No atmosphere');
+    await page.locator('[data-view="planet"]').click();
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => window.__exo.stage.view)).toBe('planet');
+    await page.fill('#xp-search', 'Kepler-62 f');
+    await page.locator('#xp-results button').first().click();
+    await expect(page.locator('#xp-title')).toHaveText('Kepler-62 f');
+    expect(page.url()).toContain('planet=Kepler-62');
+    expect(errors).toEqual([]);
+});
+
+test('the rest of the system is drawn and a sibling opens on click', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=TRAPPIST-1%20e');
+    const labels = page.locator('.xp-label:not(.xp-label-sel)');
+    await expect(labels).toHaveCount(6);
+    await page.locator('.xp-label', { hasText: /^TRAPPIST-1 f$/ }).click();
+    await expect(page.locator('#xp-title')).toHaveText('TRAPPIST-1 f');
+    await expect(page.locator('.xp-label:not(.xp-label-sel)')).toHaveCount(6);
+    expect(errors).toEqual([]);
+});
+
+test('the energy-balance climate: TRAPPIST-1 f has two climates and the toggle switches the globe’s', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=TRAPPIST-1%20f');
+    await expect(page.locator('#xp-start-wrap')).toBeVisible();
+    const warm = await page.evaluate(() => window.__exo.result.climate.meanK);
+    await page.locator('[data-start="cold"]').click();
+    const cold = await page.evaluate(() => window.__exo.result.climate.meanK);
+    expect(cold).toBeLessThan(warm - 3);
+    // negative control: the simple pattern has no ice and one climate
+    await page.selectOption('#xp-model', 'pattern');
+    await expect(page.locator('#xp-start-wrap')).toBeHidden();
+    expect(await page.evaluate(() => window.__exo.result.climate.ebm)).toBeNull();
+    expect(errors).toEqual([]);
+});
+
+test('the transit panel draws a dip whose depth is the kernel’s, and says whether Earth sees it', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=HD%20189733%20b');
+    await expect(page.locator('#xp-transit svg path.xp-curve')).toHaveCount(1);
+    await expect(page.locator('#xp-transit')).toContainText('seen from Earth it crosses its star');
+    await boot(page, '/exoplanet.html?planet=Proxima%20Centauri%20b');
+    await expect(page.locator('#xp-transit')).toContainText('no orbital tilt');
+    expect(errors).toEqual([]);
+});
+
+test('geography: plates on Earth, a stagnant lid on Mars, a magma ocean on 55 Cancri e; water and seed are controls', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    const geoRow = label => page.locator('#xp-geo .xp-table tr', { has: page.locator(`th:text-is("${label}")`) }).first();
+    await expect(geoRow('Tectonics')).toContainText('Plate tectonics');
+    await expect(geoRow('Ocean')).toContainText('% of the surface');
+    await expect(geoRow('Rivers')).toBeVisible();
+    expect(await page.locator('#xp-geo svg rect').count()).toBeGreaterThan(8);
+    const s0 = await page.evaluate(() => window.__exo.geo.geo.stats);
+    expect(s0.oceanFraction).toBeGreaterThan(0.4);
+    expect(s0.erodedKm3).toBeGreaterThan(0);
+    // a new seed is a different planet
+    await page.locator('#xp-reroll').click();
+    const s1 = await page.evaluate(() => window.__exo.geo.geo.stats);
+    expect(s1.highest.lat).not.toBe(s0.highest.lat);
+    // negative control: no water ⇒ no ocean, no rivers, and the globe draws no sea
+    await page.locator('#xp-gel').evaluate(el => { el.value = '0'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await expect(geoRow('Ocean')).toHaveCount(0);
+    await expect(geoRow('Rivers')).toHaveCount(0);
+    expect(await page.evaluate(() => window.__exo.stage.planetMat.uniforms.uSeaOn.value)).toBe(0);
+    expect(await page.evaluate(() => window.__exo.stage.planetMat.uniforms.uHasGeo.value)).toBe(1);
+    // the regime is a control
+    await page.selectOption('#xp-regime', 'stagnant');
+    await expect(geoRow('Tectonics')).toContainText('Stagnant lid');
+    await expect(geoRow('Plates')).toHaveCount(0);
+
+    await boot(page, '/exoplanet.html?planet=Mars');
+    await expect(geoRow('Tectonics')).toContainText('Stagnant lid');
+    await expect(geoRow('Tallest a mountain can stand')).toContainText(/2[56]\.?\d* km/);
+    // an airless lava world keeps a solid night side (a stagnant lid, molten by
+    // day); wrap it in Venus's air and the whole surface melts: a magma ocean
+    await boot(page, '/exoplanet.html?planet=55%20Cancri%20e');
+    await expect(geoRow('Tectonics')).toContainText('Stagnant lid');
+    await page.selectOption('#xp-atm', 'venus');
+    await expect(geoRow('Tectonics')).toContainText('Magma ocean');
+    await expect(page.locator('#xp-regime')).toBeDisabled();
+    expect(errors).toEqual([]);
+});
+
+test('the reader controls the world: a world type, a typed seed, plate and plume counts, and a link that reproduces it', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=TRAPPIST-1%20e');
+    const geoRow = label => page.locator('#xp-geo .xp-table tr', { has: page.locator(`th:text-is("${label}")`) }).first();
+    const own = await page.locator('#xp-seed').inputValue();
+    await expect(geoRow('Seed').locator('.xp-badge')).toHaveAttribute('data-kind', 'assumed');
+    // a world type is a what-if: it sets the atmosphere, and the badge says so
+    await page.selectOption('#xp-world', 'supercontinent');
+    await expect(geoRow('Land masses')).toContainText(/^Land masses1\b/);
+    await expect(rowText(page, 'Atmosphere').locator('.xp-badge')).toHaveAttribute('data-kind', 'whatif');
+    expect(page.url()).toContain('world=supercontinent');
+    // a typed seed grows a different world and goes into the link
+    await page.fill('#xp-seed', '424242');
+    await page.locator('#xp-seed').dispatchEvent('change');
+    await expect(geoRow('Seed').locator('.xp-badge')).toHaveAttribute('data-kind', 'whatif');
+    expect(page.url()).toContain('seed=424242');
+    const hi = await page.evaluate(() => window.__exo.geo.geo.stats.highest);
+    // plate and plume counts are honoured
+    await page.locator('#xp-plates').evaluate(el => { el.value = '4'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await expect(geoRow('Plates')).toContainText(/^Plates4\b/);
+    await page.locator('#xp-plumes').evaluate(el => { el.value = '0'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(await page.evaluate(() => window.__exo.geo.geo.volcanoes.length)).toBe(0);
+    // the link reproduces the world exactly
+    await boot(page, '/exoplanet.html?planet=TRAPPIST-1%20e&world=supercontinent&seed=424242');
+    await expect(page.locator('#xp-seed')).toHaveValue('424242');
+    await expect(page.locator('#xp-world')).toHaveValue('supercontinent');
+    expect(await page.evaluate(() => window.__exo.geo.geo.stats.highest)).toEqual(hi);
+    // and "Planet's own" goes back
+    await page.locator('#xp-seed-own').click();
+    await expect(page.locator('#xp-seed')).toHaveValue(own);
+    expect(page.url()).not.toContain('seed=');
+    // an ocean world drowns it; a junk link value is ignored
+    await page.selectOption('#xp-world', 'ocean');
+    expect(await page.evaluate(() => window.__exo.geo.geo.stats.oceanFraction)).toBeGreaterThan(0.999);
+    await boot(page, '/exoplanet.html?planet=TRAPPIST-1%20e&world=nonsense&seed=abc');
+    await expect(page.locator('#xp-world')).toHaveValue('auto');
+    await expect(page.locator('#xp-seed')).toHaveValue(own);
+    expect(errors).toEqual([]);
+});
+
+test('negative control: no catalogue ⇒ the chip says so and nothing is drawn', async ({ page }) => {
+    await page.route('**/data/exoplanets/catalog.json', (r) => r.fulfill({ status: 404, body: '' }));
+    await page.goto('/exoplanet.html', { waitUntil: 'load' });
+    await expect(page.locator('#xp-chip-cat')).toHaveAttribute('data-state', 'down');
+    await expect(page.locator('#xp-title')).toHaveText('—');
+    expect(await page.evaluate(() => window.__exo.result)).toBeNull();
+});
