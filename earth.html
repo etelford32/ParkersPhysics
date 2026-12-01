@@ -6178,6 +6178,163 @@ const stormTrackOverlay = new StormTrackOverlay({
 }).start();
 window._stormTrackOverlay = stormTrackOverlay;   // dev console handle
 
+// ═══════════════════════════════════════════════════════════════
+//  MOBILE PANEL TOGGLES
+// ═══════════════════════════════════════════════════════════════
+// WIRED EARLY, NEXT TO THE STORM WATCH PANEL (2026-11-30). This block needs
+// nothing but DOM, yet it used to sit ~10,700 lines further down, after a
+// top-level `await` on IndexedDB and the whole WebGL setup — so on a phone
+// every dock button (Storms, Layers, Weather …), every sheet ✕ and the
+// backdrop did NOTHING for the first several seconds of a visit (the 🌀
+// tap took 7.4 s to land in a measured 390x844 load). Keep it above any
+// slow code. `_backdrop` / `_openPanel` are const/let: anything that calls
+// _openMobilePanel / _closeMobilePanel must sit BELOW this block (TDZ).
+const _backdrop = document.getElementById('panel-backdrop');
+let   _openPanel = null;
+
+function _openMobilePanel(id) {
+    // A focused control can programmatically scroll an overflow-hidden #app
+    // in some browsers. Reset that non-user scroll before positioning the
+    // bottom sheet so its title and search controls cannot land off-screen.
+    const app = document.getElementById('app');
+    if (app) app.scrollTop = 0;
+    if (_openPanel) {
+        document.getElementById(_openPanel)?.classList.remove('panel-open');
+        document.querySelector(`.mtb-btn[data-panel="${_openPanel}"]`)?.classList.remove('active');
+    }
+    if (_openPanel === id) {
+        // toggling same panel → close
+        _backdrop.style.display = 'none';
+        _openPanel = null;
+        return;
+    }
+    const panel = document.getElementById(id);
+    if (!panel) return;
+    _publishSheetBottom();      // the toolbar may have moved since boot
+    panel.classList.add('panel-open');
+    _backdrop.style.display = 'block';
+    document.querySelector(`.mtb-btn[data-panel="${id}"]`)?.classList.add('active');
+    _openPanel = id;
+}
+
+function _closeMobilePanel() {
+    if (_openPanel) {
+        document.getElementById(_openPanel)?.classList.remove('panel-open');
+        document.querySelector(`.mtb-btn[data-panel="${_openPanel}"]`)?.classList.remove('active');
+        _openPanel = null;
+    }
+    _backdrop.style.display = 'none';
+}
+
+// Toolbar button clicks
+document.querySelectorAll('.mtb-btn[data-panel]').forEach(btn => {
+    btn.addEventListener('click', () => _openMobilePanel(btn.dataset.panel));
+});
+
+// Panel close buttons — delegated so dynamically-mounted panels work too.
+document.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.panel-close[data-close]');
+    if (!btn) return;
+    const id = btn.dataset.close;
+    document.getElementById(id)?.classList.remove('panel-open');
+    if (_openPanel === id) {
+        _openPanel = null;
+        _backdrop.style.display = 'none';
+        document.querySelector(`.mtb-btn[data-panel="${id}"]`)?.classList.remove('active');
+    }
+});
+
+// Backdrop tap → close
+_backdrop.addEventListener('click', _closeMobilePanel);
+
+// --ev-sheet-bottom: where Storm Watch's phone SHEET must end. That panel
+// mounts on <body> (unpositioned), so its `bottom` counts from the
+// INITIAL CONTAINING BLOCK — the first viewport, html.clientHeight —
+// while #mobile-toolbar sits at the bottom of #app, which on a phone is
+// shorter than the viewport. With the old fixed 56px the sheet ran
+// ~100px BEHIND the toolbar and the end of the storm list could not be
+// reached (measured at 390x844). Document-space and scroll-invariant for
+// the same reason as --ev-timebar-bottom. Desktop hides the toolbar
+// (height 0) and the variable is simply not used there.
+// The toolbar MOVES without resizing while the page builds (content above
+// #app arrives later — measured 456 px off for a sheet opened ~2 s in),
+// and a ResizeObserver cannot see a move, so _openMobilePanel re-measures
+// at the moment it opens a sheet; the observers only keep it fresh.
+function _publishSheetBottom() {
+    const mtb = document.getElementById('mobile-toolbar');
+    if (!mtb) return;
+    const r = mtb.getBoundingClientRect();
+    if (r.height <= 0) return;
+    const topDoc = r.top + window.scrollY;
+    document.documentElement.style.setProperty('--ev-sheet-bottom',
+        `${Math.round(document.documentElement.clientHeight - topDoc)}px`);
+}
+if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(_publishSheetBottom);
+    const mtbEl = document.getElementById('mobile-toolbar');
+    if (mtbEl) ro.observe(mtbEl);
+    const appEl = document.getElementById('app');
+    if (appEl) ro.observe(appEl);
+}
+window.addEventListener('resize', _publishSheetBottom);
+_publishSheetBottom();
+
+// ═══════════════════════════════════════════════════════════════
+//  STORM WATCH PANEL — every active cyclone worldwide, ranked
+// ═══════════════════════════════════════════════════════════════
+// MOUNTED HERE, NOT AT THE END OF THE MODULE (2026-11-30). It used to be
+// built ~10,800 lines further down, after a top-level `await` on
+// IndexedDB and thousands of lines of WebGL setup, so on a phone the
+// panel did not exist until ~10 s after DOMContentLoaded while the feed
+// had answered at ~2.8 s (measured). It needs only the feed above and the
+// track overlay; everything else it touches is reached lazily.
+//
+// TDZ: flyToLatLon is a hoisted function declaration, but its fly state
+// (`_flyFrom`, `_flyTarget`, `_flyProgress`) is `let`-declared much
+// further down — calling it from here before the module reaches those
+// lines throws a ReferenceError. So clicks go through window.flyToLatLon
+// (assigned right after that state exists) and a click made earlier is
+// remembered and flown once it is (`_stormFlyPending`, replayed next to
+// the window.flyToLatLon assignment). Never call flyToLatLon directly here.
+let _stormFlyPending = null;
+const _stormFly = (lat, lon) => {
+    if (typeof window.flyToLatLon === 'function') window.flyToLatLon(lat, lon);
+    else _stormFlyPending = [lat, lon];
+};
+const stormWatchPanel = new StormWatchPanel({
+    onStormClick: _stormFly,
+    // ↻ in the panel header. Gives a user looking at "feeds unreachable"
+    // something to do besides wait out the backoff.
+    onRetry: () => stormFeed.refresh(),
+    // Hover or click on a card focuses the matching cone — but only
+    // when the Storm Tracks overlay is visible (toggled via lyr-storm
+    // -tracks). Auto-enable the overlay when the user pins a storm by
+    // click so newcomers immediately see the cone the panel just
+    // pointed at; hover alone doesn't toggle visibility.
+    onStormFocus: (id, _storm) => {
+        stormTrackOverlay.setHighlightedStormId(id);
+        if (id && !stormTrackOverlay.isVisible()) {
+            const t = document.getElementById('lyr-storm-tracks');
+            if (t && !t.checked) {
+                t.checked = true;
+                t.dispatchEvent(new Event('change'));
+            }
+        }
+    },
+});
+stormWatchPanel.mount();
+window._stormWatchPanel = stormWatchPanel;   // dev console handle
+
+// Global extremes section — percentile analysis vs the 30-day grid archive
+// (heat/cold/wind/precip) + NASA EONET wildfires, rendered inside the storm
+// panel below the cyclone list. Independent module: it appends a sibling
+// section, so StormWatchPanel's list re-renders can't wipe it (and vice
+// versa). Click a row → same fly-to hook the storm cards use.
+new ExtremesFeed().start();
+attachExtremesSection(stormWatchPanel.element, {
+    onFly: _stormFly,
+});
+
 // Forecast-time scrubber → overlay scrubber dots. The Storm Watch
 // panel owns the slider; both surfaces update on the storm-scrub-change
 // window event. Auto-enabling the layer on first non-zero scrub gives
@@ -15076,6 +15233,7 @@ if (_scrubEl) {
         }
         publishBarHeight();
     }
+
 }
 
 // Subscribe to bus state so external writes (Operations console, or
@@ -16193,6 +16351,9 @@ function flyToLatLon(lat, lon, arriveDist = 4.2) {
 // import the Three.js scene state directly. Single-purpose hook —
 // callers don't get raw access to camera/controls.
 window.flyToLatLon = flyToLatLon;
+// A Storm Watch card clicked before the fly state above existed (the panel
+// mounts early — see STORM WATCH PANEL) is flown now.
+if (_stormFlyPending) { flyToLatLon(..._stormFlyPending); _stormFlyPending = null; }
 
 // ═══════════════════════════════════════════════════════════════
 //  REGIONS + THE LOD READOUT  (js/earth-regions.js)
@@ -16796,65 +16957,8 @@ const EV_VERDICT_ON = EV_VERDICT_QUERY !== '0'
     }, { once: true });
 })();
 
-// ═══════════════════════════════════════════════════════════════
-//  MOBILE PANEL TOGGLES
-// ═══════════════════════════════════════════════════════════════
-const _backdrop = document.getElementById('panel-backdrop');
-let   _openPanel = null;
-
-function _openMobilePanel(id) {
-    // A focused control can programmatically scroll an overflow-hidden #app
-    // in some browsers. Reset that non-user scroll before positioning the
-    // bottom sheet so its title and search controls cannot land off-screen.
-    const app = document.getElementById('app');
-    if (app) app.scrollTop = 0;
-    if (_openPanel) {
-        document.getElementById(_openPanel)?.classList.remove('panel-open');
-        document.querySelector(`.mtb-btn[data-panel="${_openPanel}"]`)?.classList.remove('active');
-    }
-    if (_openPanel === id) {
-        // toggling same panel → close
-        _backdrop.style.display = 'none';
-        _openPanel = null;
-        return;
-    }
-    const panel = document.getElementById(id);
-    if (!panel) return;
-    panel.classList.add('panel-open');
-    _backdrop.style.display = 'block';
-    document.querySelector(`.mtb-btn[data-panel="${id}"]`)?.classList.add('active');
-    _openPanel = id;
-}
-
-function _closeMobilePanel() {
-    if (_openPanel) {
-        document.getElementById(_openPanel)?.classList.remove('panel-open');
-        document.querySelector(`.mtb-btn[data-panel="${_openPanel}"]`)?.classList.remove('active');
-        _openPanel = null;
-    }
-    _backdrop.style.display = 'none';
-}
-
-// Toolbar button clicks
-document.querySelectorAll('.mtb-btn[data-panel]').forEach(btn => {
-    btn.addEventListener('click', () => _openMobilePanel(btn.dataset.panel));
-});
-
-// Panel close buttons — delegated so dynamically-mounted panels work too.
-document.addEventListener('click', (ev) => {
-    const btn = ev.target.closest('.panel-close[data-close]');
-    if (!btn) return;
-    const id = btn.dataset.close;
-    document.getElementById(id)?.classList.remove('panel-open');
-    if (_openPanel === id) {
-        _openPanel = null;
-        _backdrop.style.display = 'none';
-        document.querySelector(`.mtb-btn[data-panel="${id}"]`)?.classList.remove('active');
-    }
-});
-
-// Backdrop tap → close
-_backdrop.addEventListener('click', _closeMobilePanel);
+// MOBILE PANEL TOGGLES moved up to just above the Storm Watch panel
+// (search "MOBILE PANEL TOGGLES") — see the note there.
 
 // ═══════════════════════════════════════════════════════════════
 //  SYNC LAYER VISIBILITY WITH HTML DEFAULTS
@@ -16936,49 +17040,11 @@ document.addEventListener('click', e => {
     try { localStorage.setItem('earth-panel-min-' + id, minimized ? '1' : '0'); } catch {}
 });
 
-// ═══════════════════════════════════════════════════════════════
-//  STORM WATCH PANEL — top-5 active cyclones worldwide
-// ═══════════════════════════════════════════════════════════════
-// Mount BEFORE the minimise/draggable wiring below so the panel's
-// dynamically-built header is present when state restore runs.
-// Subscribes to the existing 'storm-update' event from StormFeed (which
-// has been running since the early init block); the cloud shader keeps
-// painting eye markers independently, so toggling this panel off doesn't
-// change what the globe paints.
-const stormWatchPanel = new StormWatchPanel({
-    onStormClick: (lat, lon) => flyToLatLon(lat, lon),
-    // ↻ in the panel header. Gives a user looking at "feeds unreachable"
-    // something to do besides wait out the backoff.
-    onRetry: () => stormFeed.refresh(),
-    // Hover or click on a card focuses the matching cone — but only
-    // when the Storm Tracks overlay is visible (toggled via lyr-storm
-    // -tracks). Auto-enable the overlay when the user pins a storm by
-    // click so newcomers immediately see the cone the panel just
-    // pointed at; hover alone doesn't toggle visibility.
-    onStormFocus: (id, _storm) => {
-        stormTrackOverlay.setHighlightedStormId(id);
-        if (id && !stormTrackOverlay.isVisible()) {
-            const t = document.getElementById('lyr-storm-tracks');
-            if (t && !t.checked) {
-                t.checked = true;
-                t.dispatchEvent(new Event('change'));
-            }
-        }
-    },
-});
-stormWatchPanel.mount();
-window._stormWatchPanel = stormWatchPanel;   // dev console handle
-
-// Global extremes section — percentile analysis vs the 30-day grid archive
-// (heat/cold/wind/precip) + NASA EONET wildfires, rendered inside the storm
-// panel below the cyclone list. Independent module: it appends a sibling
-// section, so StormWatchPanel's list re-renders can't wipe it (and vice
-// versa). Click a row → same fly-to hook the storm cards use.
-new ExtremesFeed().start();
-attachExtremesSection(stormWatchPanel.element, {
-    onFly: (lat, lon) => flyToLatLon(lat, lon),
-});
-
+// The Storm Watch panel is built EARLY — right after the storm feed and
+// its track overlay, ~10,800 lines above where it used to be — so it is on
+// screen as soon as the first storm-update lands (see the block below
+// `window._stormTrackOverlay`). Its minimise state is restored here like
+// every other panel's.
 // Restore minimized states on load. Each panel can have an HTML default
 // (e.g. info-panel ships minimized so first-time visitors see the globe);
 // localStorage overrides the default in either direction once the user

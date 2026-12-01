@@ -1,0 +1,33 @@
+name: storm-watch-kernels
+
+# Storm Watch: the /api/storms kernel (parse, merge, the three freshness
+# claims) and the shared reader both surfaces print from — the EarthView
+# modal (js/storm-watch-panel.js) and storm-watch.html. Pure node, no network.
+on:
+  pull_request:
+    paths:
+      - 'api/storms.js'
+      - 'api/_lib/storms.js'
+      - 'js/storm-*.js'
+      - 'storm-watch.html'
+      - 'tests/storms-feed.mjs'
+      - 'tests/storm-watch-model.mjs'
+      - '.github/workflows/storm-watch-kernels.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'api/_lib/storms.js'
+      - 'js/storm-*.js'
+
+jobs:
+  kernels:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: storms route kernel
+        run: node tests/storms-feed.mjs
+      - name: storm watch model (shared by the modal and the page)
+        run: node tests/storm-watch-model.mjs

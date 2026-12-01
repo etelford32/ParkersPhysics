@@ -1,0 +1,670 @@
+{
+ "format": "seafloor-survey-inputs-v1",
+ "from": [
+  "coverage.json + coverage-world.bin.gz",
+  "index.json world.bin.gz",
+  "multibeam-index.json + *.mb.bin.gz"
+ ],
+ "bandM": 250,
+ "ocean": {
+  "oceanKm2": 361625618,
+  "measuredKm2": 47872773,
+  "bake15sOceanKm2": 361625446,
+  "bake15sMeasuredKm2": 47879935
+ },
+ "bands": [
+  {
+   "fromM": 0,
+   "toM": 250,
+   "oceanKm2": 26278437,
+   "measuredKm2": 1627052
+  },
+  {
+   "fromM": 250,
+   "toM": 500,
+   "oceanKm2": 7035671,
+   "measuredKm2": 624056
+  },
+  {
+   "fromM": 500,
+   "toM": 750,
+   "oceanKm2": 4419084,
+   "measuredKm2": 503057
+  },
+  {
+   "fromM": 750,
+   "toM": 1000,
+   "oceanKm2": 3288807,
+   "measuredKm2": 511040
+  },
+  {
+   "fromM": 1000,
+   "toM": 1250,
+   "oceanKm2": 3521640,
+   "measuredKm2": 546470
+  },
+  {
+   "fromM": 1250,
+   "toM": 1500,
+   "oceanKm2": 3798677,
+   "measuredKm2": 594716
+  },
+  {
+   "fromM": 1500,
+   "toM": 1750,
+   "oceanKm2": 4073525,
+   "measuredKm2": 678518
+  },
+  {
+   "fromM": 1750,
+   "toM": 2000,
+   "oceanKm2": 4547827,
+   "measuredKm2": 755545
+  },
+  {
+   "fromM": 2000,
+   "toM": 2250,
+   "oceanKm2": 5334943,
+   "measuredKm2": 893472
+  },
+  {
+   "fromM": 2250,
+   "toM": 2500,
+   "oceanKm2": 6110202,
+   "measuredKm2": 1100570
+  },
+  {
+   "fromM": 2500,
+   "toM": 2750,
+   "oceanKm2": 8077512,
+   "measuredKm2": 1395072
+  },
+  {
+   "fromM": 2750,
+   "toM": 3000,
+   "oceanKm2": 10926851,
+   "measuredKm2": 1863956
+  },
+  {
+   "fromM": 3000,
+   "toM": 3250,
+   "oceanKm2": 14753194,
+   "measuredKm2": 2402328
+  },
+  {
+   "fromM": 3250,
+   "toM": 3500,
+   "oceanKm2": 18930819,
+   "measuredKm2": 2714911
+  },
+  {
+   "fromM": 3500,
+   "toM": 3750,
+   "oceanKm2": 22972466,
+   "measuredKm2": 2875982
+  },
+  {
+   "fromM": 3750,
+   "toM": 4000,
+   "oceanKm2": 26123412,
+   "measuredKm2": 3000464
+  },
+  {
+   "fromM": 4000,
+   "toM": 4250,
+   "oceanKm2": 28373721,
+   "measuredKm2": 3182190
+  },
+  {
+   "fromM": 4250,
+   "toM": 4500,
+   "oceanKm2": 30916700,
+   "measuredKm2": 3489510
+  },
+  {
+   "fromM": 4500,
+   "toM": 4750,
+   "oceanKm2": 28912607,
+   "measuredKm2": 3791527
+  },
+  {
+   "fromM": 4750,
+   "toM": 5000,
+   "oceanKm2": 28363222,
+   "measuredKm2": 3703250
+  },
+  {
+   "fromM": 5000,
+   "toM": 5250,
+   "oceanKm2": 28496708,
+   "measuredKm2": 3627155
+  },
+  {
+   "fromM": 5250,
+   "toM": 5500,
+   "oceanKm2": 22780577,
+   "measuredKm2": 3406829
+  },
+  {
+   "fromM": 5500,
+   "toM": 5750,
+   "oceanKm2": 13877703,
+   "measuredKm2": 2366285
+  },
+  {
+   "fromM": 5750,
+   "toM": 6000,
+   "oceanKm2": 7131495,
+   "measuredKm2": 1436325
+  },
+  {
+   "fromM": 6000,
+   "toM": 6250,
+   "oceanKm2": 1681587,
+   "measuredKm2": 410509
+  },
+  {
+   "fromM": 6250,
+   "toM": 6500,
+   "oceanKm2": 253498,
+   "measuredKm2": 90181
+  },
+  {
+   "fromM": 6500,
+   "toM": 6750,
+   "oceanKm2": 165363,
+   "measuredKm2": 66752
+  },
+  {
+   "fromM": 6750,
+   "toM": 7000,
+   "oceanKm2": 126847,
+   "measuredKm2": 51872
+  },
+  {
+   "fromM": 7000,
+   "toM": 7250,
+   "oceanKm2": 93125,
+   "measuredKm2": 42293
+  },
+  {
+   "fromM": 7250,
+   "toM": 7500,
+   "oceanKm2": 64551,
+   "measuredKm2": 29134
+  },
+  {
+   "fromM": 7500,
+   "toM": 7750,
+   "oceanKm2": 55426,
+   "measuredKm2": 25241
+  },
+  {
+   "fromM": 7750,
+   "toM": 8000,
+   "oceanKm2": 47614,
+   "measuredKm2": 19934
+  },
+  {
+   "fromM": 8000,
+   "toM": 8250,
+   "oceanKm2": 46721,
+   "measuredKm2": 20614
+  },
+  {
+   "fromM": 8250,
+   "toM": 8500,
+   "oceanKm2": 25936,
+   "measuredKm2": 12693
+  },
+  {
+   "fromM": 8500,
+   "toM": 8750,
+   "oceanKm2": 13465,
+   "measuredKm2": 9259
+  },
+  {
+   "fromM": 8750,
+   "toM": 9000,
+   "oceanKm2": 4751,
+   "measuredKm2": 3265
+  },
+  {
+   "fromM": 9000,
+   "toM": 9250,
+   "oceanKm2": 934,
+   "measuredKm2": 746
+  }
+ ],
+ "checkAgainst15s": [
+  {
+   "band": "shelf (0–200 m)",
+   "bake15s": {
+    "oceanKm2": 26309624,
+    "fraction": 0.06627
+   },
+   "grid0125": {
+    "oceanKm2": 21022750,
+    "fraction": 0.0619
+   }
+  },
+  {
+   "band": "slope (200–2000 m)",
+   "bake15s": {
+    "oceanKm2": 31596126,
+    "fraction": 0.13684
+   },
+   "grid0125": {
+    "oceanKm2": 35940918,
+    "fraction": 0.1263
+   }
+  },
+  {
+   "band": "rise and ridge (2–4 km)",
+   "bake15s": {
+    "oceanKm2": 111154015,
+    "fraction": 0.14169
+   },
+   "grid0125": {
+    "oceanKm2": 113229399,
+    "fraction": 0.1435
+   }
+  },
+  {
+   "band": "abyss (4–6 km)",
+   "bake15s": {
+    "oceanKm2": 188860033,
+    "fraction": 0.13246
+   },
+   "grid0125": {
+    "oceanKm2": 188852733,
+    "fraction": 0.1324
+   }
+  },
+  {
+   "band": "hadal (below 6 km)",
+   "bake15s": {
+    "oceanKm2": 3705648,
+    "fraction": 0.28251
+   },
+   "grid0125": {
+    "oceanKm2": 2579818,
+    "fraction": 0.3033
+   }
+  }
+ ],
+ "swathLaw": {
+  "binM": 500,
+  "ratio": "swath width ÷ depth below the ship, outermost good beams",
+  "law": {
+   "12kHz": [
+    {
+     "fromM": 3000,
+     "toM": 3500,
+     "ratio": 3.0559,
+     "p25": 3.0094,
+     "p75": 3.1178,
+     "pings": 58,
+     "cruises": [
+      "MR00-K06"
+     ]
+    },
+    {
+     "fromM": 3500,
+     "toM": 4000,
+     "ratio": 3.0164,
+     "p25": 2.9723,
+     "p75": 3.074,
+     "pings": 62,
+     "cruises": [
+      "MR00-K06",
+      "NBP1406"
+     ]
+    },
+    {
+     "fromM": 4000,
+     "toM": 4500,
+     "ratio": 2.7884,
+     "p25": 2.7158,
+     "p75": 2.8481,
+     "pings": 428,
+     "cruises": [
+      "MR00-K06",
+      "NBP1406"
+     ]
+    },
+    {
+     "fromM": 4500,
+     "toM": 5000,
+     "ratio": 2.989,
+     "p25": 2.4743,
+     "p75": 3.5838,
+     "pings": 1263,
+     "cruises": [
+      "AR23-01",
+      "HLY17TB",
+      "MR00-K06",
+      "NBP1406"
+     ]
+    },
+    {
+     "fromM": 5000,
+     "toM": 5500,
+     "ratio": 2.4577,
+     "p25": 1.5361,
+     "p75": 3.2904,
+     "pings": 8821,
+     "cruises": [
+      "AR23-01",
+      "HLY17TB",
+      "MR00-K06",
+      "NBP1406",
+      "RR1412"
+     ]
+    },
+    {
+     "fromM": 5500,
+     "toM": 6000,
+     "ratio": 2.0452,
+     "p25": 1.2739,
+     "p75": 3.3111,
+     "pings": 5352,
+     "cruises": [
+      "AR23-01",
+      "HLY17TB",
+      "MR00-K06",
+      "NBP1406",
+      "RR1412"
+     ]
+    },
+    {
+     "fromM": 6000,
+     "toM": 6500,
+     "ratio": 2.4893,
+     "p25": 2.1755,
+     "p75": 2.9412,
+     "pings": 1630,
+     "cruises": [
+      "HLY17TB",
+      "MR00-K06",
+      "NBP1406",
+      "RR1412"
+     ]
+    },
+    {
+     "fromM": 6500,
+     "toM": 7000,
+     "ratio": 2.4742,
+     "p25": 2.3207,
+     "p75": 2.7554,
+     "pings": 1428,
+     "cruises": [
+      "MR00-K06",
+      "NBP1406",
+      "RR1412"
+     ]
+    },
+    {
+     "fromM": 7000,
+     "toM": 7500,
+     "ratio": 2.4853,
+     "p25": 2.2837,
+     "p75": 2.7688,
+     "pings": 1546,
+     "cruises": [
+      "MR00-K06",
+      "RR1412"
+     ]
+    },
+    {
+     "fromM": 7500,
+     "toM": 8000,
+     "ratio": 2.3191,
+     "p25": 2.1984,
+     "p75": 2.5431,
+     "pings": 774,
+     "cruises": [
+      "RR1412"
+     ]
+    },
+    {
+     "fromM": 8000,
+     "toM": 8500,
+     "ratio": 2.2795,
+     "p25": 2.1987,
+     "p75": 2.6301,
+     "pings": 230,
+     "cruises": [
+      "RR1412"
+     ]
+    },
+    {
+     "fromM": 8500,
+     "toM": 9000,
+     "ratio": 2.5912,
+     "p25": 2.4321,
+     "p75": 2.6841,
+     "pings": 185,
+     "cruises": [
+      "RR1412"
+     ]
+    },
+    {
+     "fromM": 9000,
+     "toM": 9500,
+     "ratio": 2.3728,
+     "p25": 1.6308,
+     "p75": 2.5302,
+     "pings": 122,
+     "cruises": [
+      "RR1412"
+     ]
+    },
+    {
+     "fromM": 9500,
+     "toM": 10000,
+     "ratio": 2.3451,
+     "p25": 1.3462,
+     "p75": 2.6033,
+     "pings": 101,
+     "cruises": [
+      "RR1412"
+     ]
+    }
+   ],
+   "30kHz": [
+    {
+     "fromM": 3500,
+     "toM": 4000,
+     "ratio": 1.896,
+     "p25": 1.7544,
+     "p75": 2.0761,
+     "pings": 378,
+     "cruises": [
+      "TN309"
+     ]
+    },
+    {
+     "fromM": 4000,
+     "toM": 4500,
+     "ratio": 1.6471,
+     "p25": 1.5299,
+     "p75": 1.7498,
+     "pings": 270,
+     "cruises": [
+      "TN309"
+     ]
+    },
+    {
+     "fromM": 4500,
+     "toM": 5000,
+     "ratio": 1.2358,
+     "p25": 1.166,
+     "p75": 1.4039,
+     "pings": 311,
+     "cruises": [
+      "EX1502L2",
+      "TN309"
+     ]
+    },
+    {
+     "fromM": 5000,
+     "toM": 5500,
+     "ratio": 1.0495,
+     "p25": 0.9648,
+     "p75": 1.1241,
+     "pings": 1237,
+     "cruises": [
+      "EX1502L2",
+      "TN309"
+     ]
+    },
+    {
+     "fromM": 5500,
+     "toM": 6000,
+     "ratio": 0.9531,
+     "p25": 0.8887,
+     "p75": 1.018,
+     "pings": 4273,
+     "cruises": [
+      "EX1502L2",
+      "TN309"
+     ]
+    },
+    {
+     "fromM": 6000,
+     "toM": 6500,
+     "ratio": 0.7358,
+     "p25": 0.6334,
+     "p75": 0.8547,
+     "pings": 1694,
+     "cruises": [
+      "EX1502L2",
+      "TN309"
+     ]
+    },
+    {
+     "fromM": 6500,
+     "toM": 7000,
+     "ratio": 0.514,
+     "p25": 0.4501,
+     "p75": 0.6372,
+     "pings": 318,
+     "cruises": [
+      "TN309"
+     ]
+    },
+    {
+     "fromM": 7000,
+     "toM": 7500,
+     "ratio": 0.6496,
+     "p25": 0.5137,
+     "p75": 0.7256,
+     "pings": 767,
+     "cruises": [
+      "TN309"
+     ]
+    },
+    {
+     "fromM": 7500,
+     "toM": 8000,
+     "ratio": 0.5369,
+     "p25": 0.412,
+     "p75": 0.6432,
+     "pings": 253,
+     "cruises": [
+      "TN309"
+     ]
+    }
+   ]
+  },
+  "cruises": [
+   {
+    "id": "argentine",
+    "cruise": "NBP1406",
+    "sonar": "em122",
+    "kHz": 12,
+    "used": true,
+    "pings": 3251
+   },
+   {
+    "id": "hellenic",
+    "cruise": "AT18-14",
+    "used": false,
+    "why": "sonar not named in the archive"
+   },
+   {
+    "id": "izu-bonin",
+    "cruise": "RR1412",
+    "sonar": "em122",
+    "kHz": 12,
+    "used": true,
+    "pings": 5272
+   },
+   {
+    "id": "kermadec",
+    "cruise": "TN309",
+    "sonar": "em302",
+    "kHz": 30,
+    "used": true,
+    "pings": 4720
+   },
+   {
+    "id": "kuril",
+    "cruise": "MR00-K06",
+    "sonar": "sb2112",
+    "kHz": 12,
+    "used": true,
+    "pings": 2182
+   },
+   {
+    "id": "mariana",
+    "cruise": "COOK06MV",
+    "used": false,
+    "why": "towed sonar"
+   },
+   {
+    "id": "ne-pacific",
+    "cruise": "HLY17TB",
+    "sonar": "em122",
+    "kHz": 12,
+    "used": true,
+    "pings": 5784
+   },
+   {
+    "id": "philippine",
+    "cruise": "RR1107",
+    "used": false,
+    "why": "sonar not named in the archive"
+   },
+   {
+    "id": "puerto-rico",
+    "cruise": "EX1502L2",
+    "sonar": "em302",
+    "kHz": 30,
+    "used": true,
+    "pings": 4801
+   },
+   {
+    "id": "romanche",
+    "cruise": "KNOX15RR",
+    "used": false,
+    "why": "sonar not named in the archive"
+   },
+   {
+    "id": "sohm",
+    "cruise": "AR23-01",
+    "sonar": "em122",
+    "kHz": 12,
+    "used": true,
+    "pings": 5523
+   },
+   {
+    "id": "sulu",
+    "cruise": "MGLN30MV",
+    "used": false,
+    "why": "sonar not named in the archive"
+   }
+  ]
+ }
+}

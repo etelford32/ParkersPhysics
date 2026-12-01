@@ -60,6 +60,57 @@ h2 small { font-weight:400; color:var(--sf-ink-3); font-size:.72rem; }
 #sf-map-tip[hidden], #sf-chart-tip[hidden] { display:none; }
 #sf-map-tip small, #sf-chart-tip small { color:var(--sf-ink-3); }
 .sf-keys { display:flex; gap:6px 14px; flex-wrap:wrap; font-size:.72rem; color:var(--sf-ink-2); margin-top:8px; align-items:center; }
+.sf-keys[hidden] { display:none; }   /* author display:flex beats the UA [hidden] rule (the mars.html scar) */
+.sf-swatch { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+/* coverage panel */
+.sf-cov-head { font-size:.86rem; color:var(--sf-ink-2); line-height:1.5; }
+.sf-cov-head b.big { font-size:1.6rem; color:var(--sf-ink); font-weight:700; margin-right:6px; }
+.sf-cov-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:14px; margin-top:10px; }
+@media (max-width: 1100px) { .sf-cov-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .sf-cov-grid { grid-template-columns:minmax(0, 1fr); } }
+.sf-cov-grid h3 { font-size:.74rem; font-weight:600; color:var(--sf-ink-2); margin:0 0 6px; }
+.sf-cov-grid h3 + .sf-bars + h3 { margin-top:10px; }
+.sf-bar { display:grid; grid-template-columns:minmax(0, 9.5em) minmax(0, 1fr) 3.6em; gap:6px; align-items:center; font-size:.7rem; color:var(--sf-ink-2); margin-bottom:4px; }
+.sf-bar .sf-bar-track { height:9px; background:rgba(140,190,255,.10); border-radius:3px; overflow:hidden; }
+.sf-bar .sf-bar-fill { height:100%; background:var(--sf-s1); }
+.sf-bar .sf-bar-val { text-align:right; font-variant-numeric:tabular-nums; color:var(--sf-ink); }
+.sf-grav-maps { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-top:10px; }
+@media (max-width: 760px) { .sf-grav-maps { grid-template-columns:minmax(0, 1fr); } }
+.sf-grav-maps figure { margin:0; }
+.sf-grav-maps canvas { width:100%; aspect-ratio:1.15 / 1; image-rendering:pixelated; background:#060b16; border-radius:6px; display:block; }
+.sf-grav-maps figcaption { font-size:.7rem; color:var(--sf-ink-3); margin-top:4px; }
+.sf-ship-stage { margin-top:10px; display:flex; justify-content:center; background:#101622; border-radius:6px; }
+.sf-ship-frame { position:relative; display:inline-block; max-width:100%; }
+.sf-ship-frame canvas { display:block; image-rendering:pixelated; }
+.sf-ship-frame #sf-ship-map { max-width:100%; max-height:min(560px, 70vh); width:auto; height:auto; }
+.sf-ship-frame #sf-ship-track { position:absolute; inset:0; width:100%; height:100%; }
+.sf-ship-ctl { display:flex; gap:10px; align-items:center; margin-top:8px; font-size:.76rem; }
+.sf-ship-ctl input[type=range] { flex:1; min-width:0; }
+.sf-ship-grid { display:grid; grid-template-columns:minmax(0, 1.1fr) minmax(0, 1fr); gap:14px; margin-top:10px; }
+@media (max-width: 860px) { .sf-ship-grid { grid-template-columns:minmax(0, 1fr); } }
+.sf-ship-grid svg { width:100%; height:auto; display:block; background:#060b16; border-radius:6px; }
+.sf-ax { fill:var(--sf-ink-3); font-size:10px; }
+#sf-ship-read, #sf-ship-res, #sf-ship-fan-note, #sf-ship-swath-note { font-size:.76rem; color:var(--sf-ink-2); line-height:1.5; margin-top:6px; }
+.sf-sv-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; margin-top:10px; }
+@media (max-width: 1100px) { .sf-sv-grid { grid-template-columns:minmax(0, 1fr); } }
+.sf-sv-grid svg { width:100%; height:auto; display:block; background:#060b16; border-radius:6px; margin-top:6px; }
+.sf-sv-ctl { display:grid; grid-template-columns:auto minmax(0, 1fr) 4.2em; gap:4px 8px; align-items:center; font-size:.74rem; color:var(--sf-ink-2); }
+.sf-sv-ctl input[type=range] { width:100%; min-width:0; }
+.sf-sv-big { font-size:1.35rem; color:var(--sf-ink); margin:8px 0 2px; }
+#sf-sv-plan, #sf-sv-pub, #sf-sv-time-read, #sf-sv-fleet-note, #sf-sv-line, #sf-sv-layer-note { font-size:.76rem; color:var(--sf-ink-2); line-height:1.5; margin-top:6px; }
+#sf-sv-pub ul { margin:4px 0; padding-left:18px; }
+.sf-badge { display:inline-block; font-size:.62rem; padding:0 5px; border:1px solid var(--sf-line); border-radius:8px; color:var(--sf-ink-3); }
+.sf-sv-layers { display:flex; flex-wrap:wrap; gap:10px; font-size:.74rem; margin-top:8px; }
+.sf-sv-ramp { display:inline-block; width:120px; height:8px; vertical-align:middle; border-radius:2px; background:linear-gradient(90deg, rgb(24,26,38), rgb(255,196,92)); }
+.sf-seamount { margin-top:10px; border-top:1px solid var(--sf-line); padding-top:8px; font-size:.76rem; color:var(--sf-ink-2); }
+.sf-seamount h3 { font-size:.78rem; font-weight:600; margin:0 0 6px; }
+.sf-seamount label { display:inline-flex; gap:6px; align-items:center; margin-right:14px; }
+.sf-seamount p { margin-top:6px; line-height:1.5; }
+.sf-cov-sites { margin-top:10px; font-size:.74rem; color:var(--sf-ink-2); }
+.sf-cov-sites summary { cursor:pointer; }
+.sf-cov-sites table { border-collapse:collapse; margin-top:8px; font-variant-numeric:tabular-nums; }
+.sf-cov-sites td, .sf-cov-sites th { padding:2px 10px 2px 0; text-align:right; }
+.sf-cov-sites td:first-child, .sf-cov-sites th:first-child { text-align:left; }
 .sf-keys svg { vertical-align:-2px; margin-right:4px; }
 .sf-ramp { display:inline-flex; align-items:center; gap:6px; }
 .sf-ramp canvas { width:140px; height:8px; border-radius:2px; }
@@ -165,6 +216,7 @@ details.sf-table td, details.sf-table th { text-align:right; padding:2px 6px; bo
           <label title="Relief exaggeration">Relief <input id="sf-globe-exag" type="range" min="1" max="60" step="1" value="30" aria-label="Relief exaggeration on the globe"><span id="sf-globe-exag-val">30×</span></label>
           <label title="Show or drain the ocean"><input id="sf-water" type="checkbox" checked> Water</label>
           <label title="Plate boundaries (Bird 2003)"><input id="sf-plates" type="checkbox" checked> Plates</label>
+          <label title="Colour the ocean by what a ship has actually measured (SRTM15+ source grid)"><input id="sf-measured" type="checkbox" disabled> Measured</label>
         </span>
         <span class="sf-group" data-for="local">
           <button id="sf-dive" title="Fly beneath the surface to the sea floor at the sounding point">Dive ▼</button>
@@ -180,7 +232,113 @@ details.sf-table td, details.sf-table th { text-align:right; padding:2px 6px; bo
       <div class="sf-ov" id="sf-dive-hud" aria-live="polite" hidden></div>
     </div>
     <div class="sf-keys" id="sf-plate-keys"></div>
+    <div class="sf-keys" id="sf-cov-keys" hidden></div>
     <div class="sf-note" id="sf-stage-note"></div>
+  </section>
+
+  <section class="sf-panel sf-span" id="sf-coverage-panel">
+    <h2>How much of the sea floor has been measured? <small id="sf-cov-sub">loading…</small></h2>
+    <div class="sf-cov-head" id="sf-cov-head" aria-live="polite"></div>
+    <div class="sf-cov-grid">
+      <div><h3>By depth</h3><div class="sf-bars" id="sf-cov-depth"></div></div>
+      <div><h3>By ocean</h3><div class="sf-bars" id="sf-cov-basin"></div></div>
+      <div><h3>By latitude</h3><div class="sf-bars" id="sf-cov-lat"></div></div>
+      <div><h3>The same soundings, three definitions</h3><div class="sf-bars" id="sf-cov-size"></div><h3>What measured it</h3><div class="sf-bars" id="sf-cov-class"></div></div>
+    </div>
+    <div class="sf-note" id="sf-cov-note"></div>
+    <details class="sf-cov-sites"><summary>The 28 sites: the new 15″ grid against the old 1′ one</summary><div id="sf-cov-sites"></div></details>
+  </section>
+
+  <section class="sf-panel sf-span" id="sf-gravity-panel">
+    <h2>Measuring from space <small id="sf-grav-sub">loading…</small></h2>
+    <p class="sf-cov-head" id="sf-grav-world">Loading the satellite gravity…</p>
+    <div class="sf-grav-maps">
+      <figure><canvas id="sf-grav-g" width="1" height="1" aria-label="Gravity anomaly from satellite altimetry"></canvas><figcaption>What the satellites measured: the pull of gravity at the sea surface</figcaption></figure>
+      <figure><canvas id="sf-grav-p" width="1" height="1" aria-label="Depth predicted from gravity"></canvas><figcaption>The depth we predict from it (calibrated on the ship data)</figcaption></figure>
+      <figure><canvas id="sf-grav-m" width="1" height="1" aria-label="Where ships measured the depth"></canvas><figcaption>Where a ship actually measured it (bright); dark = never measured</figcaption></figure>
+    </div>
+    <div class="sf-keys" id="sf-grav-key"></div>
+    <p class="sf-note" id="sf-grav-site"></p>
+    <div class="sf-seamount">
+      <h3>Could a satellite see this seamount?</h3>
+      <label>Height <input id="sf-sm-h" type="range" min="100" max="4000" step="100" value="1500"> <span id="sf-sm-h-v"></span></label>
+      <label>Width (σ) <input id="sf-sm-r" type="range" min="1" max="40" step="1" value="8"> <span id="sf-sm-r-v"></span></label>
+      <label>Sea floor depth <input id="sf-sm-d" type="range" min="500" max="8000" step="100" value="4500"> <span id="sf-sm-d-v"></span></label>
+      <p id="sf-sm-out" aria-live="polite"></p>
+    </div>
+    <p class="sf-note"><b>How this works.</b> A mountain on the sea floor pulls the water toward it, so the sea surface above it bulges by centimetres to metres. Satellite altimeters measure that surface, and from it comes the gravity map on the left (Sandwell &amp; Smith V34.1, which uses no ship data at all). The pull fades with depth, much faster for small features, which is why small things deep down are invisible from space. We turn gravity into depth the classical way: the long wavelengths come from the ship soundings, the 15–160 km band from the gravity, continued back down to the sea floor and calibrated against nearby soundings. <b>The score is honest</b>: each ~1° block of ship-measured sea floor is hidden, predicted by a model that never saw it, and compared. A typical error here is several hundred metres. The often-quoted ~138 m for the best global grids is a global average that includes ship tracks next to the predicted cells, and hiding whole 1° blocks in trench country is a much harder test, so the two numbers are not comparable. Density and band limits are textbook values from memory.</p>
+  </section>
+
+  <section class="sf-panel sf-span" id="sf-ship-panel">
+    <h2>The ship instrument <small id="sf-ship-sub">loading…</small></h2>
+    <p class="sf-cov-head" id="sf-ship-world">Loading the ship soundings…</p>
+    <p class="sf-note" id="sf-ship-site"></p>
+    <div class="sf-ship-grid">
+      <div>
+        <h3 class="sf-h3">A real survey, replayed <small>every 15″ cell a good beam reached, coloured by the ship's own depth (stretched over this survey's range)</small></h3>
+        <div class="sf-ship-stage"><div class="sf-ship-frame"><canvas id="sf-ship-map" width="1" height="1" aria-label="Sea floor mapped by the cruise so far"></canvas><canvas id="sf-ship-track" width="1" height="1" aria-hidden="true"></canvas></div></div>
+        <div class="sf-keys" id="sf-ship-key"></div>
+        <div class="sf-ship-ctl"><button type="button" id="sf-ship-play" class="sf-btn" aria-pressed="false">Replay the survey</button><input id="sf-ship-t" type="range" min="0" max="1000" step="1" value="1000" aria-label="Survey time"></div>
+        <div id="sf-ship-read" aria-live="polite"></div>
+        <div id="sf-ship-res"></div>
+      </div>
+      <div>
+        <h3 class="sf-h3">One ping <small>the ship's beams (gold), rays traced through the site's cast (blue), where straight rays would put them (orange rings)</small></h3>
+        <div id="sf-ship-fan"></div>
+        <div id="sf-ship-fan-note"></div>
+        <h3 class="sf-h3">How wide can it see? <small>outer beam angle against depth</small></h3>
+        <div id="sf-ship-swath"></div>
+        <div class="sf-keys" id="sf-ship-swath-keys"></div>
+        <div id="sf-ship-swath-note"></div>
+      </div>
+    </div>
+    <p class="sf-note"><b>How this works.</b> A multibeam echo sounder fires a fan of a few hundred narrow beams across the ship's track and times each echo. Sound speeds up with pressure and changes with temperature, so every beam bends on its way down (Snell's law); the sonar measures the water and traces each ray through it, which is what puts a beam 70° out on the right spot. Spreading and absorption by the sea water weaken the outer echoes until they are lost, so the swath narrows in deep water, and more so at higher frequency. These are the cruise's own beams from NOAA's archive (NCEI), decoded from MB-System's files and checked against MB-System's own summaries; SRTM15+ is the grid GEBCO is built on.</p>
+  </section>
+
+  <section class="sf-panel sf-span" id="sf-survey-panel">
+    <h2>The plan to measure the rest <small>a survey simulator on the ships' own swaths</small></h2>
+    <p class="sf-cov-head" id="sf-sv-head">How long would it take to map the rest of the sea floor? The answer below is built from what has been measured (the coverage above) and from how wide a swath real ships actually achieved (the cruises above). Every assumption is a control.</p>
+    <div class="sf-sv-grid">
+      <div>
+        <h3 class="sf-h3">The whole ocean <small>one ship, lawnmower lines</small></h3>
+        <div class="sf-sv-ctl">
+          <span>Overlap</span><input id="sf-sv-overlap" type="range" min="0" max="50" step="5" value="10" aria-label="Swath overlap"><span id="sf-sv-overlap-v"></span>
+          <span>Speed</span><input id="sf-sv-speed" type="range" min="3" max="14" step="0.5" value="10" aria-label="Survey speed"><span id="sf-sv-speed-v"></span>
+          <span>Survey days</span><input id="sf-sv-days" type="range" min="100" max="330" step="10" value="200" aria-label="Survey days per year"><span id="sf-sv-days-v"></span>
+          <span>Transit</span><input id="sf-sv-transit" type="range" min="0" max="100" step="5" value="25" aria-label="Transit time as a share of line time"><span id="sf-sv-transit-v"></span>
+          <span>Sonar</span><select id="sf-sv-law" aria-label="Which measured swath law"><option value="12kHz" selected>12 kHz (deep water)</option><option value="30kHz">30 kHz</option></select><span></span>
+          <span>Shelf</span><label><input id="sf-sv-shelf" type="checkbox"> include water shallower than 200 m</label><span></span>
+        </div>
+        <div id="sf-sv-plan" aria-live="polite"></div>
+        <div id="sf-sv-bands"></div>
+        <div id="sf-sv-pub"></div>
+      </div>
+      <div>
+        <h3 class="sf-h3">A fleet over the years</h3>
+        <div class="sf-sv-ctl">
+          <span>Ships</span><input id="sf-sv-ships" type="range" min="0" max="50" step="1" value="10" aria-label="Research vessels"><span id="sf-sv-ships-v"></span>
+          <span>Robot boats</span><input id="sf-sv-usvs" type="range" min="0" max="200" step="5" value="0" aria-label="Uncrewed surface vessels"><span id="sf-sv-usvs-v"></span>
+          <span>Order</span><select id="sf-sv-order" aria-label="Order of work"><option value="deep-first" selected>deepest water first (widest swaths)</option><option value="shallow-first">shallowest first</option></select><span></span>
+          <span>Year</span><input id="sf-sv-year" type="range" min="0" max="60" step="1" value="10" aria-label="Years into the plan"><span id="sf-sv-year-v"></span>
+        </div>
+        <div id="sf-sv-time"></div>
+        <div id="sf-sv-time-read" aria-live="polite"></div>
+        <div id="sf-sv-fleet-note"></div>
+      </div>
+      <div>
+        <h3 class="sf-h3">On the globe</h3>
+        <div class="sf-sv-layers" role="radiogroup" aria-label="Survey layer on the globe">
+          <label><input type="radio" name="sf-sv-layer" value="off" checked> off</label>
+          <label><input type="radio" name="sf-sv-layer" value="priority"> where a ship helps most</label>
+          <label><input type="radio" name="sf-sv-layer" value="plan"> the plan at the chosen year</label>
+        </div>
+        <div id="sf-sv-layer-note"></div>
+        <h3 class="sf-h3" style="margin-top:12px">Draw a survey line</h3>
+        <div class="sf-ship-ctl"><button type="button" class="sf-btn" id="sf-sv-draw" aria-pressed="false">Draw a survey line</button><button type="button" class="sf-btn" id="sf-sv-clear">Clear</button></div>
+        <div id="sf-sv-line" aria-live="polite"></div>
+      </div>
+    </div>
+    <p class="sf-note"><b>How this works.</b> A survey ship mows the sea floor in parallel lines, each as far apart as its swath allows minus an overlap. The swath width used here is the one the cruises above actually achieved at each depth, about 2–3 times the depth for a deep-water 12 kHz sonar, not a manufacturer's maximum. Where those cruises never sailed (mostly water shallower than 3 km) the nearest measured width is held and the page says how much area that affects. Ship speed, days at sea, transit and overlap are assumptions you can change. Deep Argo floats are left out on purpose: they measure the water, not the floor.</p>
   </section>
 
   <section class="sf-panel sf-span" id="sf-plates-panel">

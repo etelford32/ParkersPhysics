@@ -6,7 +6,9 @@ Baked for `sea-floor.html`. Never hand-edit the files here; re-run the bakes.
 |------|------|----------|
 | `index.json` | grid geometry + the deepest cell FOUND in each window | `scripts/build-seafloor-bathymetry.py` |
 | `<id>.bin.gz` | one 1 arc-minute bathymetry window per site (int16 LE metres of elevation, row 0 north) | same |
-| `world.bin.gz` | the whole planet at 0.25° for the globe (10 m steps, row-delta coded, byte-shuffled) | same |
+| `world.bin.gz` | the whole planet at 0.25° for the globe (10 m steps, row-delta coded, byte-shuffled) — since 2026-11-29 from **SRTM15+ V2.7** (mean of each cell's 60 × 60 15″ cells) | `scripts/build-seafloor-srtm15.py` |
+| `coverage.json`, `coverage-world.bin.gz` | how much of the sea floor has been MEASURED (SRTM15+ source-ID grid), by depth / ocean / latitude / cell size / source, and the 0.125° grid behind the globe's "Measured" layer | `scripts/build-seafloor-srtm15.py` |
+| R2 `seafloor/srtm15/v2.7/15s/<ty>/<tx>.bin.gz` | all 64 800 one-degree tiles of SRTM15+ V2.7 at 15″ with each cell's source class, read by dives anywhere through `/api/seafloor/tile` | `scripts/build-seafloor-srtm15.py` via `.github/workflows/seafloor-srtm15.yml` |
 | `casts.json.gz` | the 8 deepest real temperature casts within 150 km of each site | `scripts/build-seafloor-casts.py` |
 
 ## Bathymetry — a grid, not a survey
@@ -23,6 +25,76 @@ bathymetry host that was reachable. A direct GEBCO 2024 (15 arc-second) bake wou
 
 Attribution: ETOPO1 — NOAA NCEI (public domain). GEBCO — GEBCO Compilation Group. Terrain Tiles —
 Mapzen / Linux Foundation, see https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+## SRTM15+ V2.7 — the 15″ grid and what has been measured (2026-11-29)
+
+Source: **SRTM15+ V2.7** (April 2025) and its source-ID grid **SID_V2.7**, Scripps Institution of
+Oceanography, `topex.ucsd.edu/pub/srtm15_plus/` (reachable from the build environment; GEBCO's own
+hosts are not). Tozer, B., Sandwell, D. T., Smith, W. H. F., Olson, C., Beale, J. R. & Wessel, P. (2019),
+Global bathymetry and topography at 15 arc sec: SRTM15+, Earth and Space Science 6, 1847–1864,
+doi:10.1029/2019EA000658. V2.7 is the base layer of GEBCO_2025; its README credits SWOT-improved
+predicted depth and Deep Argo soundings. Files sha256-pinned in the baker.
+
+LICENCE, as stated: the SRTM15 README says the data "are derived from public domain sources and these
+data are also in the public domain" — that sentence is in its 2014 section and is not repeated for V2.x,
+and some listed sources are marked "private" (shown only through the gridded product). Recorded as
+stated, not as a ruling; credit Tozer et al. 2019 and the README.
+
+- **Depth everywhere** (globe + dives): SRTM15+ replaces ETOPO1. A dive reads the 15″ tiles from R2 and
+  samples them bilinearly onto the page's 1′ dive grid; the 15″ cells inside the window are also read
+  directly (deepest cell, measured share). If the archive cannot be read the dive falls back to ETOPO1
+  Terrain Tiles and says so.
+- **The 28 named site windows, their trench fits and the published comparisons are STILL ETOPO1 (1′).**
+  Moving them re-measures every fitted number; coverage.json carries an SRTM15+-vs-ETOPO1 deepest-cell
+  table for the 28 sites so the difference is visible meanwhile.
+- **Measured vs predicted**: a 15″ ocean cell (elevation < 0, not a lake source) is MEASURED when its SID
+  is non-zero. The class of source comes from `sid_filelist_metadata.txt.V2.4` — the only list published
+  — by the provider category's own text (`CLASS_OF_CATEGORY` in the baker); ids newer than that list are
+  counted as "unlisted". Charts & compilations are counted inside "measured" and also reported on their
+  own, because a digitised chart contour is not a sounding. The share depends on the cell size used to
+  count it, so coverage.json gives 15″, 1′ and 5′; never quote one without its cell size.
+- **Ocean basins** in coverage.json are our own approximate split (rule in the file), not IHO.
+
+## Satellite gravity — the instrument that measures everywhere (2026-11-30)
+
+Source: **Sandwell & Smith global marine gravity V34.1** (September 2026) and its error grid,
+`topex.ucsd.edu/pub/global_grav_1min/` (`grav_34.1.nc`, `grav_error_34.1.nc`; 1′ pixel-registered,
+±80° latitude; sha256-pinned in `scripts/build-seafloor-gravity.py`). Free-air anomaly from satellite
+ALTIMETRY only — no ship soundings go into it, which is why it can be scored against them.
+Cite Sandwell et al. (gravity from satellite altimetry; the README lists the versions). Licence not
+stated in the README beyond attribution; recorded as such.
+
+- `<id>.grav.bin.gz` + `gravity-index.json` (`scripts/build-seafloor-gravity.py`): per site, 2′ cells
+  ±3.5°, SRTM15+ depth (mean of 8×8 15″), gravity (mean of 2×2 1′), its error (max of 2×2) and how many of
+  the 64 15″ cells were measured. Molloy Deep is skipped (its window passes 80°N, where the gravity grid
+  stops) — never filled.
+- `gravity-scores.json` (`scripts/build-seafloor-gravity-scores.mjs`, `--check`): the kernel's block
+  hold-out scores. MODEL constants (density contrast, the 160 km band edge, the cutoff candidates) are
+  textbook / from memory, `verified: false`. The ~138 m figure quoted beside it is the SRTM15+ V2.6
+  README's own global number — not comparable to a whole-block hold-out in trench country, and the page
+  says so.
+
+## Multibeam — real ships' soundings (2026-11-30)
+
+`multibeam-index.json` + `<id>.mb.bin.gz` (12 sites) are baked by `scripts/build-seafloor-multibeam.py`
+from NOAA NCEI's multibeam archive on the public AWS bucket `noaa-dcdb-bathymetry-pds` (`mb/ships/…`),
+reading MB-System's generated `.fbt` (format 71, record version V4 only), `.fnv` and `.inf` per swath
+file. Every file used is pinned (key, bytes, sha256 of all three) in the index, with the checks it passed
+against its own `.inf` and `.fnv`; `--check` re-reads the pinned files and reproduces the outputs byte for
+byte. The cruise per site is the one SRTM15+'s own source list credits most near the site. Stored per
+15″ cell: the ship's mean depth, the first ping that reached it, and SRTM15+'s depth and source flags on
+the same cell. Two real swath files with their `.fnv` and `.inf` are kept in
+`tests/fixtures/seafloor/mb/` for `tests/seafloor_multibeam_test.py` — never hand-edit them.
+Absorption (Francois & Garrison 1982) is written from memory and marked `verified: false`.
+
+## Survey simulator inputs (2026-11-30)
+
+`survey-inputs.json` is DERIVED by `scripts/build-seafloor-survey.mjs` (`--check`) from files above: the
+coverage grid's unmeasured area placed in 250 m bands at the 0.25° world depths, and the swath law
+(swath width ÷ depth) measured on the baked multibeam cruises. `survey-grav-error.bin.gz` is the mean of
+Sandwell & Smith V34.1's own 1′ error grid in each 0.25° cell (`scripts/build-seafloor-survey-grav.py`,
+`--check`, same pin as the gravity windows; 255 past ±80°, never filled). Fleet speeds and days at sea
+are ASSUMPTIONS shown as controls; the published fleet estimate is from memory, `verified: false`.
 
 ## Diving anywhere — read live, same source
 
