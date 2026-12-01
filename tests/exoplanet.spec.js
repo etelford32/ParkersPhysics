@@ -162,6 +162,46 @@ test('geography: plates on Earth, a stagnant lid on Mars, a magma ocean on 55 Ca
     expect(errors).toEqual([]);
 });
 
+test('the reader controls the world: a world type, a typed seed, plate and plume counts, and a link that reproduces it', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=TRAPPIST-1%20e');
+    const geoRow = label => page.locator('#xp-geo .xp-table tr', { has: page.locator(`th:text-is("${label}")`) }).first();
+    const own = await page.locator('#xp-seed').inputValue();
+    await expect(geoRow('Seed').locator('.xp-badge')).toHaveAttribute('data-kind', 'assumed');
+    // a world type is a what-if: it sets the atmosphere, and the badge says so
+    await page.selectOption('#xp-world', 'supercontinent');
+    await expect(geoRow('Land masses')).toContainText(/^Land masses1\b/);
+    await expect(rowText(page, 'Atmosphere').locator('.xp-badge')).toHaveAttribute('data-kind', 'whatif');
+    expect(page.url()).toContain('world=supercontinent');
+    // a typed seed grows a different world and goes into the link
+    await page.fill('#xp-seed', '424242');
+    await page.locator('#xp-seed').dispatchEvent('change');
+    await expect(geoRow('Seed').locator('.xp-badge')).toHaveAttribute('data-kind', 'whatif');
+    expect(page.url()).toContain('seed=424242');
+    const hi = await page.evaluate(() => window.__exo.geo.geo.stats.highest);
+    // plate and plume counts are honoured
+    await page.locator('#xp-plates').evaluate(el => { el.value = '4'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await expect(geoRow('Plates')).toContainText(/^Plates4\b/);
+    await page.locator('#xp-plumes').evaluate(el => { el.value = '0'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(await page.evaluate(() => window.__exo.geo.geo.volcanoes.length)).toBe(0);
+    // the link reproduces the world exactly
+    await boot(page, '/exoplanet.html?planet=TRAPPIST-1%20e&world=supercontinent&seed=424242');
+    await expect(page.locator('#xp-seed')).toHaveValue('424242');
+    await expect(page.locator('#xp-world')).toHaveValue('supercontinent');
+    expect(await page.evaluate(() => window.__exo.geo.geo.stats.highest)).toEqual(hi);
+    // and "Planet's own" goes back
+    await page.locator('#xp-seed-own').click();
+    await expect(page.locator('#xp-seed')).toHaveValue(own);
+    expect(page.url()).not.toContain('seed=');
+    // an ocean world drowns it; a junk link value is ignored
+    await page.selectOption('#xp-world', 'ocean');
+    expect(await page.evaluate(() => window.__exo.geo.geo.stats.oceanFraction)).toBeGreaterThan(0.999);
+    await boot(page, '/exoplanet.html?planet=TRAPPIST-1%20e&world=nonsense&seed=abc');
+    await expect(page.locator('#xp-world')).toHaveValue('auto');
+    await expect(page.locator('#xp-seed')).toHaveValue(own);
+    expect(errors).toEqual([]);
+});
+
 test('negative control: no catalogue ⇒ the chip says so and nothing is drawn', async ({ page }) => {
     await page.route('**/data/exoplanets/catalog.json', (r) => r.fulfill({ status: 404, body: '' }));
     await page.goto('/exoplanet.html', { waitUntil: 'load' });

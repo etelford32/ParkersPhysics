@@ -14,6 +14,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as G from '../js/exoplanet/geology.js';
+import * as M from '../js/exoplanet/model.js';
 import { subsidenceDepth } from '../js/seafloor/age.js';
 
 let passed = 0;
@@ -206,6 +207,55 @@ t('the default regime is a labelled assumption', () => {
     assert.equal(G.defaultRegime({ massEarth: 0.82, liquidWater: false, moltenFraction: 0 }).regime, 'stagnant');
     assert.equal(G.defaultRegime({ massEarth: 0.1, liquidWater: true, moltenFraction: 0 }).regime, 'stagnant');
     assert.equal(G.defaultRegime({ massEarth: 8, liquidWater: false, moltenFraction: 0.9 }).regime, 'magma');
+});
+
+t('the reader’s seeding controls: plate and plume counts are honoured, and "automatic" is bit-identical', () => {
+    const b = { seed: 4, gravity: 9.80665, radiusEarth: 1, regime: 'mobile', gelM: G.EARTH_GEL_M, width: W, height: H };
+    const a = G.buildGeology(b), a2 = G.buildGeology({ ...b, nPlates: null, nPlumes: null, continentClump: 0 });
+    assert.deepEqual(Array.from(a2.surf), Array.from(a.surf), 'nulls / clump 0 change nothing');
+    assert.equal(G.buildGeology({ ...b, nPlates: 3 }).stats.plates, 3);
+    assert.equal(G.buildGeology({ ...b, nPlates: 33 }).stats.plates, 33);
+    assert.equal(G.buildGeology({ ...b, nPlumes: 0 }).volcanoes.length, 0);
+    assert.equal(G.buildGeology({ ...b, nPlumes: 11 }).volcanoes.length, 11);
+    assert.equal(G.buildGeology({ ...b, regime: 'stagnant', nPlates: 9 }).stats.plates, 1, 'a stagnant lid stays one plate');
+});
+
+t('a supercontinent clump gathers the continental crust into one piece (measured; clump 0 is the control)', () => {
+    const largestShare = g => {
+        const { nb, n, area, width } = g.grid; const seen = new Uint8Array(n); let best = 0, tot = 0;
+        for (let k0 = 0; k0 < n; k0++) {
+            if (seen[k0] || !g.continental[k0]) continue;
+            let a = 0; const st = [k0]; seen[k0] = 1;
+            while (st.length) { const k = st.pop(); a += area[(k / width) | 0]; for (let m = 0; m < 8; m++) { const q = nb[8 * k + m]; if (q >= 0 && !seen[q] && g.continental[q]) { seen[q] = 1; st.push(q); } } }
+            tot += a; best = Math.max(best, a);
+        }
+        return best / tot;
+    };
+    const off = [], on = [];
+    for (const seed of [1, 2, 4, 6]) {
+        const b = { seed, gravity: 9.80665, radiusEarth: 1, regime: 'mobile', gelM: G.EARTH_GEL_M, continentalFraction: 0.33, width: W, height: H };
+        off.push(largestShare(G.buildGeology(b)));
+        on.push(largestShare(G.buildGeology({ ...b, continentClump: 0.85 })));
+    }
+    assert.ok(on.every(v => v > 0.95), `clumped: ${on}`);
+    assert.ok(off.filter(v => v < 0.6).length >= 3, `control is scattered: ${off}`);
+});
+
+t('world types are bundles of existing inputs, each one valid, and their water does what it says', () => {
+    const ids = G.WORLD_TYPES.map(w => w.id);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.equal(ids[0], 'auto');
+    for (const w of G.WORLD_TYPES.slice(1)) {
+        assert.ok(w.atmosphere in M.ATMOSPHERES, `${w.id} atmosphere ${w.atmosphere}`);
+        assert.ok(w.water in G.GEL_PRESETS, `${w.id} water ${w.water}`);
+        assert.ok(w.regime in G.REGIMES, `${w.id} regime ${w.regime}`);
+        assert.equal(w.water === 'none', w.gelM === 0, `${w.id}: no water ⇔ no inventory`);
+    }
+    const mk = id => { const w = G.WORLD_TYPES.find(x => x.id === id); return G.buildGeology({ seed: 3, gravity: 9.80665, radiusEarth: 1, width: W, height: H, ...w }); };
+    assert.ok(mk('ocean').stats.oceanFraction > 0.999, 'an ocean world drowns everything');
+    assert.ok(mk('desert').stats.oceanFraction < 0.1, 'a desert world has seas only in its deepest basins');
+    assert.equal(mk('mars').seaKm, null);
+    assert.equal(mk('supercontinent').stats.continents, 1);
 });
 
 t('one copy of the cooling law: geology imports GDH1 from the Sea Floor kernel', () => {

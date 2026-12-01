@@ -155,6 +155,7 @@ export const DEV_LOG = [
           'You set how much water the planet has. The oceans fill until they hold exactly that much, so the coastlines move as you change it. With Earth\'s amount of water an Earth-like planet comes out about 70 % ocean.',
           'Where the climate lets rain fall as liquid, rivers run downhill, cut valleys and carry every bit of eroded rock out to sea. Mountains are colder than lowlands, so high ground can carry snow.',
           'The seed and the fine texture are invented, and the page says so. Whether a given planet has moving plates at all is an open question, so the default is labelled an assumption you can change.',
+          'You choose the world: pick a world type (Earth-like, supercontinent, archipelago, ocean world, desert world, Mars-like, Venus-like), type or roll a seed, and set the number of plates and volcano hotspots. The link carries the seed and world type, so anyone who opens it grows the same planet.',
       ],
       links: [{ href: 'exoplanet.html?planet=Earth', label: 'Exoplanet Simulator: a re-grown Earth' }, { href: 'exoplanet.html?planet=Mars', label: 'Exoplanet Simulator: Mars, one rigid shell' }] },
     { id: 'exoplanet-simulator', date: '2026-11-30', pr: null,

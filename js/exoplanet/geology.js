@@ -105,6 +105,32 @@ export const UNITS = Object.freeze([
 ]);
 const U = Object.fromEntries(UNITS.map(u => [u.key, u.id]));
 
+/**
+ * WORLD TYPES — named bundles of the reader's own choices (tectonic regime,
+ * water inventory, continental crust, plate count, a supercontinent clump,
+ * and the atmosphere/water presets of model.js). Each is a WHAT-IF: picking
+ * one changes the inputs, never the physics, and the climate still follows
+ * the real star and orbit (a "desert world" around a hot star is still hot).
+ * 'auto' means the planet's own defaults.
+ */
+export const WORLD_TYPES = Object.freeze([
+    { id: 'auto', name: 'This planet (defaults)', blurb: 'The page’s default assumptions for this planet.' },
+    { id: 'earthlike', name: 'Earth-like', regime: 'mobile', gelM: EARTH_GEL_M, continentalFraction: 0.35, atmosphere: 'earth', water: 'seas',
+        blurb: 'Moving plates, Earth’s air and Earth’s amount of water.' },
+    { id: 'supercontinent', name: 'Supercontinent', regime: 'mobile', gelM: EARTH_GEL_M, continentalFraction: 0.33, continentClump: 0.85, nPlates: 8, atmosphere: 'earth', water: 'seas',
+        blurb: 'Earth’s ingredients, with the continental crust gathered on one side — like Pangaea.' },
+    { id: 'archipelago', name: 'Archipelago world', regime: 'mobile', gelM: 4200, continentalFraction: 0.18, nPlates: 22, atmosphere: 'earth', water: 'seas',
+        blurb: 'Little continental crust, many plates and more water: island arcs and small land masses.' },
+    { id: 'ocean', name: 'Ocean world', regime: 'mobile', gelM: 30000, continentalFraction: 0.3, atmosphere: 'earth', water: 'ocean',
+        blurb: 'Thirty kilometres of water: nothing stands above the sea.' },
+    { id: 'desert', name: 'Desert world', regime: 'mobile', gelM: 60, continentalFraction: 0.6, atmosphere: 'earth', water: 'seas',
+        blurb: 'Earth’s air with about 2 % of Earth’s water: lakes and seas only in the deepest basins.' },
+    { id: 'mars', name: 'Mars-like', regime: 'stagnant', gelM: 0, atmosphere: 'mars', water: 'none',
+        blurb: 'One rigid shell, thin CO₂ air, no surface water: giant volcanoes and old basins.' },
+    { id: 'venus', name: 'Venus-like', regime: 'stagnant', gelM: 0, atmosphere: 'venus', water: 'none',
+        blurb: 'One rigid shell under a thick CO₂ atmosphere, no water.' },
+]);
+
 export const REGIMES = Object.freeze({
     mobile: 'Plate tectonics (mobile lid)',
     stagnant: 'Stagnant lid (one rigid shell)',
@@ -327,6 +353,7 @@ export function defaultRegime({ massEarth, liquidWater, moltenFraction }) {
  *   continentalFraction  share of the surface under continental crust (mobile lid)
  *   runoffAt(lat, lon) → 0…1, where liquid water falls (optional; no erosion without it)
  *   erosionSteps   number of implicit stream-power steps (0 = none)
+ *   nPlates, nPlumes, continentClump   the reader's overrides (null/0 = automatic)
  *   width, height  grid
  *   options.cap    false disables the strength cap (the gate's negative control)
  */
@@ -355,7 +382,10 @@ export function buildTectonics(o) {
     // ── 1. plates ──
     const plate = new Int32Array(n).fill(-1);
     const plates = [];
-    const nPlates = regime === 'mobile' ? Math.max(5, Math.min(28, Math.round(10 * (o.radiusEarth || 1) ** 2 * (0.8 + 0.5 * rand())))) : 1;
+    const nPlatesAuto = regime === 'mobile' ? Math.max(5, Math.min(28, Math.round(10 * (o.radiusEarth || 1) ** 2 * (0.8 + 0.5 * rand())))) : 1;
+    // The reader may choose the number of plates (2–40); the auto rule above
+    // still draws its random number, so every other draw is unchanged.
+    const nPlates = regime === 'mobile' && o.nPlates > 0 ? Math.max(2, Math.min(40, Math.round(o.nPlates))) : nPlatesAuto;
     for (let p = 0; p < nPlates; p++) {
         const z = 2 * rand() - 1, th = 2 * Math.PI * rand(), s = Math.sqrt(1 - z * z);
         const seedCell = cellOf(s * Math.cos(th), z, s * Math.sin(th));
@@ -395,7 +425,17 @@ export function buildTectonics(o) {
     fc = Math.max(0, Math.min(0.9, fc));
     if (fc > 0) {
         const f = new Float64Array(n);
-        for (let k = 0; k < n; k++) { const [x, y, z] = P(k); f[k] = N2.fbm(x * 1.4, y * 1.4, z * 1.4, 5) + 0.8 * (plates[plate[k]].continentBias - 0.5); }
+        // CLUMP gathers the continental crust toward one side of the planet
+        // (a supercontinent) — a degree-1 term on its own seeded axis, so
+        // clump 0 is EXACTLY the field without it (gated).
+        const clump = Math.max(0, Math.min(1, o.continentClump || 0));
+        const cr = rng(seed + 5.5), cz = 2 * cr() - 1, cth = 2 * Math.PI * cr(), cs = Math.sqrt(1 - cz * cz);
+        const cax = [cs * Math.cos(cth), cz, cs * Math.sin(cth)];
+        for (let k = 0; k < n; k++) {
+            const [x, y, z] = P(k);
+            f[k] = N2.fbm(x * 1.4, y * 1.4, z * 1.4, 5) + 0.8 * (plates[plate[k]].continentBias - 0.5);
+            if (clump > 0) f[k] += 2.4 * clump * (x * cax[0] + y * cax[1] + z * cax[2]);
+        }
         const thr = areaQuantile(f, grid, 1 - fc);
         for (let k = 0; k < n; k++) continental[k] = f[k] > thr ? 1 : 0;
     }
@@ -510,7 +550,8 @@ export function buildTectonics(o) {
     // ── 5. plumes and volcanoes ──
     const volcanoes = [];
     const volc = new Float64Array(n), swell = new Float64Array(n);
-    const nPlumes = regime === 'magma' ? 0 : 3 + Math.floor(rand() * 5);
+    const nPlumesAuto = regime === 'magma' ? 0 : 3 + Math.floor(rand() * 5);
+    const nPlumes = regime !== 'magma' && o.nPlumes != null && o.nPlumes >= 0 ? Math.min(16, Math.round(o.nPlumes)) : nPlumesAuto;
     const tanS = Math.tan(5 * Math.PI / 180);
     for (let i = 0; i < nPlumes; i++) {
         const z = 2 * rand() - 1, th = 2 * Math.PI * rand(), s = Math.sqrt(1 - z * z);

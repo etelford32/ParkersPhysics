@@ -18,7 +18,7 @@ const S = {
     cat: null, planet: null, display: null, result: null, stage: null,
     opts: { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm' },
     scale: { a: 1, m: 1, r: 1 },
-    geoOpts: { regime: 'auto', gelM: null, continentalFraction: null, reroll: 0 },
+    geoOpts: { world: 'auto', regime: 'auto', gelM: null, continentalFraction: null, seed: null, nPlates: null, nPlumes: null, clump: 0 },
     geo: null, tect: null, tectKey: '', finKey: '', lastInput: 0,
 };
 window.__exo = S;
@@ -31,7 +31,13 @@ const fmt = (v, d = 2) => (v == null || !Number.isFinite(v) ? '—' : Math.abs(v
 const sig = (v, n = 3) => (v == null || !Number.isFinite(v) ? '—' : Number(v.toPrecision(n)).toLocaleString('en-US', { maximumSignificantDigits: n }));
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-function seedOf(name) { let h = 2166136261; for (const c of name) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 37; }
+// A planet's OWN seed is a hash of its name (so every visit to a planet grows
+// the same world); the reader may type or roll another. The geology takes the
+// integer; the shader's fine roughness takes a small offset derived from it.
+function planetSeed(name) { let h = 2166136261; for (const c of name) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 1000000; }
+const seedNow = () => S.geoOpts.seed ?? planetSeed(S.planet.name);
+const shaderSeed = n => (n % 1000) / 37;
+const GEO_DEFAULTS = () => ({ world: 'auto', regime: 'auto', gelM: null, continentalFraction: null, seed: null, nPlates: null, nPlumes: null, clump: 0 });
 
 const PLACEMENT_TEXT = {
     'too-hot': 'Inside the inner edge (hotter than "recent Venus")',
@@ -100,7 +106,7 @@ function recompute({ restage = true } = {}) {
             rivers: GEO.riverSegments(geo.geo),
             hasOcean: geo.geo.seaKm != null && geo.geo.stats.oceanFraction > 0,
         };
-        S.stage.setPlanet(r, tex, { seed: seedOf(S.planet.name), geo: g });
+        S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g });
         S.stage.selName = S.display || S.planet.name;
         S.stage.setSiblings(S.siblings || []);
         $('xp-scale-note').textContent = `System view: 1 grid unit = 1 % of the orbit's semi-major axis; the star is drawn at its true size, the planet ×${sig(S.stage.enlargement, 2)} enlarged so it can be seen. Planet view: the star is shown at its true angular size from the planet (${sig(angularSizeDeg(r), 2)}° across; the Sun from Earth is 0.53°).`;
@@ -121,10 +127,13 @@ function geography(r) {
     const o = S.geoOpts;
     const regime = def.regime === 'magma' ? 'magma' : (o.regime === 'auto' ? def.regime : o.regime);
     const gelM = !water ? 0 : (o.gelM ?? GEO.GEL_PRESETS[r.atmosphere.water] ?? 0);
-    const seed = seedOf(S.planet.name) + 7.77 * o.reroll;
-    const tectKey = [S.planet.name, regime, seed, r.size.gravity.toFixed(3), r.size.rE.toFixed(3), o.continentalFraction].join('|');
+    const seed = seedNow();
+    const tectKey = [S.planet.name, regime, seed, r.size.gravity.toFixed(3), r.size.rE.toFixed(3), o.continentalFraction, o.nPlates, o.nPlumes, o.clump].join('|');
     if (tectKey !== S.tectKey) {
-        S.tect = GEO.buildTectonics({ seed, gravity: r.size.gravity, radiusEarth: r.size.rE, regime, continentalFraction: o.continentalFraction ?? undefined });
+        S.tect = GEO.buildTectonics({
+            seed, gravity: r.size.gravity, radiusEarth: r.size.rE, regime, continentalFraction: o.continentalFraction ?? undefined,
+            nPlates: o.nPlates, nPlumes: o.nPlumes, continentClump: o.clump,
+        });
         S.tectKey = tectKey; S.finKey = '';
     }
     const lapse = GEO.lapseRate({ gravity: r.size.gravity, pressureBar: r.atmosphere.pressureBar, mu: r.atmosphere.preset.mu, water });
@@ -237,6 +246,29 @@ function renderNotes(r) {
     $('xp-notes').hidden = !notes.length;
 }
 
+// ── the reader's world: type, seed, and the link that carries them ──────────
+const clumpTxt = v => (v > 0 ? `${Math.round(v * 100)} %` : 'off');
+/** A world type sets the reader's own inputs (geology + atmosphere/water); 'auto' clears them. */
+function applyWorld(id) {
+    const w = GEO.WORLD_TYPES.find(x => x.id === id) || GEO.WORLD_TYPES[0];
+    const seed = S.geoOpts.seed;
+    S.geoOpts = { ...GEO_DEFAULTS(), seed, world: w.id };
+    if (w.id === 'auto') { S.opts.atmosphere = 'auto'; S.opts.water = 'auto'; }
+    else {
+        Object.assign(S.geoOpts, { regime: w.regime, gelM: w.gelM, continentalFraction: w.continentalFraction ?? null, nPlates: w.nPlates ?? null, clump: w.continentClump ?? 0 });
+        S.opts.atmosphere = w.atmosphere; S.opts.water = w.water;
+    }
+    S.opts.albedo = S.opts.tau = S.opts.epsilon = S.opts.pressureBar = null;
+}
+/** After any geography control: recompute, and write seed/world into the URL so the link reproduces the world. */
+function geoChanged() {
+    recompute();
+    const u = new URL(location.href);
+    if (S.geoOpts.seed != null) u.searchParams.set('seed', String(S.geoOpts.seed)); else u.searchParams.delete('seed');
+    if (S.geoOpts.world !== 'auto') u.searchParams.set('world', S.geoOpts.world); else u.searchParams.delete('world');
+    history.replaceState(null, '', u);
+}
+
 // ── geography panel ─────────────────────────────────────────────────────────
 const UNIT_CSS = GEO.UNITS.map(u => `rgb(${u.colour.map(c => Math.round(c * 255)).join(',')})`);
 const latLonTxt = (lat, lon) => `${sig(Math.abs(lat * 180 / Math.PI), 2)}°${lat >= 0 ? 'N' : 'S'} ${sig(Math.abs(lon * 180 / Math.PI), 3)}°${lon >= 0 ? 'E' : 'W'}`;
@@ -253,9 +285,11 @@ function renderGeography(r, geo) {
     const o = S.geoOpts;
     const water = r.atmosphere.water !== 'none';
     const regKind = geo.regime === 'magma' ? 'modelled' : o.regime === 'auto' ? 'assumed' : 'whatif';
+    const seedKind = o.seed == null ? 'assumed' : 'whatif';
     const km = v => `${sig(v, 2)} km`;
     const big = v => (v >= 1e6 ? `${sig(v / 1e6, 2)} million` : sig(v, 2));
     const rows = [
+        row('Seed', `${seedNow()}`, seedKind, o.seed == null ? 'this planet’s own, from its name — where its plates and plumes are is invented' : 'your seed — where its plates and plumes are is invented'),
         row('Tectonics', GEO.REGIMES[geo.regime], regKind, o.regime === 'auto' || geo.regime === 'magma' ? geo.regimeDefault.why : ''),
         geo.regime === 'mobile' ? row('Plates', `${st.plates}`, 'assumed', `ridges ${big(st.boundaryKm.divergent)} km · trenches &amp; collisions ${big(st.boundaryKm.convergent)} km · transforms ${big(st.boundaryKm.transform)} km`) : '',
         geo.regime === 'mobile' ? row('Continental crust', `${sig(st.continentalFraction * 100, 2)} % of the surface`, o.continentalFraction != null ? 'whatif' : 'assumed') : '',
@@ -301,6 +335,18 @@ function renderGeography(r, geo) {
     if (document.activeElement !== cont) cont.value = st.continentalFraction;
     cont.disabled = geo.regime !== 'mobile';
     $('xp-cont-v').textContent = geo.regime === 'mobile' ? `${sig(st.continentalFraction * 100, 2)} %` : '—';
+    const world = GEO.WORLD_TYPES.find(w => w.id === o.world) || GEO.WORLD_TYPES[0];
+    if (!$('xp-world').options.length) $('xp-world').innerHTML = GEO.WORLD_TYPES.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
+    $('xp-world').value = world.id;
+    $('xp-world-blurb').textContent = world.blurb + (world.id === 'auto' ? '' : ' The climate still follows this planet’s real star and orbit.');
+    const seedEl = $('xp-seed');
+    if (document.activeElement !== seedEl) seedEl.value = String(seedNow());
+    $('xp-seed-own').disabled = o.seed == null;
+    const mobile = geo.regime === 'mobile';
+    const setR = (id, v, txt, dis) => { const el = $(id); if (document.activeElement !== el) el.value = v; $(id + '-v').textContent = txt; el.disabled = dis; };
+    setR('xp-clump', o.clump, clumpTxt(o.clump), !mobile);
+    setR('xp-plates', o.nPlates ?? 0, o.nPlates ? `${st.plates}` : `auto (${st.plates})`, !mobile);
+    setR('xp-plumes', o.nPlumes ?? -1, o.nPlumes != null ? `${g.volcanoes.length}` : `auto (${g.volcanoes.length})`, geo.regime === 'magma');
 }
 
 // ── the climate profile (EBM) ──────────────────────────────────────────────
@@ -437,20 +483,32 @@ function wireControls() {
     on('xp-model', 'change', e => { S.opts.climateModel = e.target.value; recompute(); });
     on('xp-obl', 'input', e => { S.opts.obliquityDeg = +e.target.value; recompute(); });
     for (const b of document.querySelectorAll('[data-start]')) b.addEventListener('click', () => { S.opts.climateStart = b.dataset.start; recompute(); });
-    on('xp-regime', 'change', e => { S.geoOpts.regime = e.target.value; recompute(); });
-    on('xp-gel', 'change', e => { S.geoOpts.gelM = 10 ** +e.target.value - 1; recompute(); });
+    on('xp-regime', 'change', e => { S.geoOpts.regime = e.target.value; geoChanged(); });
+    on('xp-gel', 'change', e => { S.geoOpts.gelM = 10 ** +e.target.value - 1; geoChanged(); });
     on('xp-gel', 'input', e => { $('xp-gel-v').textContent = `${sig((10 ** +e.target.value - 1) / 1000, 3)} km`; });
-    on('xp-cont', 'change', e => { S.geoOpts.continentalFraction = +e.target.value; recompute(); });
+    on('xp-cont', 'change', e => { S.geoOpts.continentalFraction = +e.target.value; geoChanged(); });
     on('xp-cont', 'input', e => { $('xp-cont-v').textContent = `${sig(+e.target.value * 100, 2)} %`; });
-    on('xp-reroll', 'click', () => { S.geoOpts.reroll++; recompute(); });
+    on('xp-reroll', 'click', () => { S.geoOpts.seed = Math.floor(Math.random() * 1000000); geoChanged(); });
+    on('xp-seed-own', 'click', () => { S.geoOpts.seed = null; geoChanged(); });
+    on('xp-seed', 'change', e => {
+        const v = Math.floor(Math.abs(Number(e.target.value)));
+        S.geoOpts.seed = Number.isFinite(v) ? v % 1000000 : null; geoChanged();
+    });
+    on('xp-world', 'change', e => { applyWorld(e.target.value); geoChanged(); });
+    on('xp-clump', 'change', e => { S.geoOpts.clump = +e.target.value; geoChanged(); });
+    on('xp-clump', 'input', e => { $('xp-clump-v').textContent = clumpTxt(+e.target.value); });
+    on('xp-plates', 'change', e => { S.geoOpts.nPlates = +e.target.value || null; geoChanged(); });
+    on('xp-plates', 'input', e => { $('xp-plates-v').textContent = +e.target.value ? `${e.target.value}` : 'auto'; });
+    on('xp-plumes', 'change', e => { S.geoOpts.nPlumes = +e.target.value < 0 ? null : +e.target.value; geoChanged(); });
+    on('xp-plumes', 'input', e => { $('xp-plumes-v').textContent = +e.target.value < 0 ? 'auto' : `${e.target.value}`; });
     document.addEventListener('input', () => { S.lastInput = performance.now(); }, true);
 }
 
 function resetWhatIf(redraw) {
     S.opts = { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm' };
     S.scale = { a: 1, m: 1, r: 1 };
-    S.geoOpts = { regime: 'auto', gelM: null, continentalFraction: null, reroll: 0 };
-    if (redraw) recompute();
+    S.geoOpts = GEO_DEFAULTS();
+    if (redraw) geoChanged();
 }
 
 // ── habitable-zone chart (Teff vs instellation) ────────────────────────────
@@ -545,7 +603,7 @@ function choose(p, display) {
     S.display = display || S.cat.featured.find(f => f.planet === p)?.display || p.name;
     resetWhatIf(false);
     for (const b of $('xp-featured').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.name === p.name));
-    const u = new URL(location.href); u.searchParams.set('planet', S.display); history.replaceState(null, '', u);
+    const u = new URL(location.href); u.searchParams.set('planet', S.display); u.searchParams.delete('seed'); u.searchParams.delete('world'); history.replaceState(null, '', u);
     recompute();
 }
 
@@ -587,8 +645,14 @@ async function boot() {
     $('xp-rate').addEventListener('change', e => S.stage?.setRate(+e.target.value));
     window.addEventListener('resize', () => S.result?.ok && drawHz(S.result));
     const want = new URL(location.href).searchParams.get('planet');
+    const q = new URL(location.href).searchParams;           // read before choose() tidies the URL
     const first = (want && findPlanet(S.cat, want)) || S.cat.featured.find(f => f.display === 'TRAPPIST-1 e')?.planet || S.cat.featured[0].planet;
     choose(first, want && findPlanet(S.cat, want) ? (S.cat.featured.find(f => f.display.toLowerCase() === want.toLowerCase())?.display || null) : null);
+    // ?seed= and ?world= reproduce a shared world (unknown values are ignored)
+    const qSeed = q.get('seed'), qWorld = q.get('world');
+    if (qWorld && GEO.WORLD_TYPES.some(w => w.id === qWorld)) applyWorld(qWorld);
+    if (qSeed != null && /^\d{1,6}$/.test(qSeed)) S.geoOpts.seed = +qSeed;
+    if ((qWorld && S.geoOpts.world !== 'auto') || S.geoOpts.seed != null) geoChanged();
     document.body.dataset.ready = '1';
 }
 

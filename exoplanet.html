@@ -108,6 +108,10 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-profile .xp-ice-line { stroke:#cfe0f2; stroke-dasharray:2 3; stroke-width:1; }
 #xp-start-wrap[hidden], #xp-geo-ctls[hidden] { display:none; }
 #xp-geo .xp-table { margin:10px 0 6px; }
+.xp-world { margin-bottom:10px; } .xp-world select { width:100%; } .xp-world .xp-note { margin-top:4px; }
+.xp-seedrow { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin-bottom:12px; font-size:.78rem; color:var(--xp-ink-2); }
+.xp-seedrow input { width:8.5em; font:inherit; color:var(--xp-ink); background:transparent; border:1px solid var(--xp-line); border-radius:6px; padding:4px 8px; min-height:30px; font-variant-numeric:tabular-nums; }
+.xp-seedrow .xp-note { flex-basis:100%; margin:0; }
 .xp-units { margin-top:4px; }
 #xp-notes { font-size:.74rem; color:var(--xp-gold); line-height:1.5; padding-left:18px; margin-top:8px; }
 #xp-notes[hidden] { display:none; }
@@ -215,11 +219,23 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 
     <section class="xp-panel">
       <h2>Geography <small>plates, mountains, seas and rivers that follow from rules — grown from an invented seed</small></h2>
-      <div id="xp-geo-ctls" class="xp-ctls">
-        <div class="xp-ctl"><label for="xp-regime">Tectonics</label><select id="xp-regime"><option value="auto">Default (assumed)</option><option value="mobile">Plate tectonics</option><option value="stagnant">Stagnant lid</option></select></div>
-        <div class="xp-ctl"><label for="xp-gel">Water (global layer) <output id="xp-gel-v"></output></label><input id="xp-gel" type="range" min="0" max="5" step="0.02"></div>
-        <div class="xp-ctl"><label for="xp-cont">Continental crust <output id="xp-cont-v"></output></label><input id="xp-cont" type="range" min="0" max="0.8" step="0.01"></div>
-        <div class="xp-ctl"><label>&nbsp;</label><button id="xp-reroll" type="button" class="xp-btn">↻ New seed</button></div>
+      <div id="xp-geo-ctls">
+        <div class="xp-ctl xp-world"><label for="xp-world">World type <small>a what-if: it sets the inputs below and the atmosphere</small></label><select id="xp-world"></select><p id="xp-world-blurb" class="xp-note"></p></div>
+        <div class="xp-seedrow">
+          <label for="xp-seed">Seed</label>
+          <input id="xp-seed" type="number" min="0" max="999999" step="1" inputmode="numeric" aria-describedby="xp-seed-note">
+          <button id="xp-reroll" type="button" class="xp-btn" title="Roll a new random seed">🎲 Random</button>
+          <button id="xp-seed-own" type="button" class="xp-btn" title="Back to this planet's own seed">↺ Planet's own</button>
+          <span id="xp-seed-note" class="xp-note">The same seed always grows the same world — share the link to share it.</span>
+        </div>
+        <div class="xp-ctls">
+          <div class="xp-ctl"><label for="xp-regime">Tectonics</label><select id="xp-regime"><option value="auto">Default (assumed)</option><option value="mobile">Plate tectonics</option><option value="stagnant">Stagnant lid</option></select></div>
+          <div class="xp-ctl"><label for="xp-gel">Water (global layer) <output id="xp-gel-v"></output></label><input id="xp-gel" type="range" min="0" max="5" step="0.02"></div>
+          <div class="xp-ctl"><label for="xp-cont">Continental crust <output id="xp-cont-v"></output></label><input id="xp-cont" type="range" min="0" max="0.8" step="0.01"></div>
+          <div class="xp-ctl"><label for="xp-clump">Gather into a supercontinent <output id="xp-clump-v"></output></label><input id="xp-clump" type="range" min="0" max="1" step="0.05"></div>
+          <div class="xp-ctl"><label for="xp-plates">Plates <output id="xp-plates-v"></output></label><input id="xp-plates" type="range" min="0" max="40" step="1"></div>
+          <div class="xp-ctl"><label for="xp-plumes">Mantle plumes (hotspots) <output id="xp-plumes-v"></output></label><input id="xp-plumes" type="range" min="-1" max="16" step="1"></div>
+        </div>
       </div>
       <div id="xp-geo"></div>
     </section>
