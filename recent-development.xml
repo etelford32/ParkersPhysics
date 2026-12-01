@@ -19,6 +19,26 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: continents, oceans and rivers that follow from rules</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-geology</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-geology</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;No exoplanet&amp;#39;s surface has ever been seen, so the simulator now grows one: plates, mountain ranges, volcanoes, ocean basins and rivers that come out of simple versions of the processes that shape real planets, started from a random seed you can re-roll. A new Geography panel shows the numbers behind the picture.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Plates move, and where they meet the page decides what happens from their actual motion: mountain ranges where continents collide, volcanic arcs and deep trenches where one plate sinks under another, ridges where they part.&lt;/li&gt;&lt;li&gt;Heights come from floating crust: thick, light continental crust stands kilometres above thin ocean floor, and the ocean floor deepens as it ages away from its ridge. That is why a plate planet&amp;#39;s heights fall into two groups, as Earth&amp;#39;s do; a planet with one rigid shell, like Mars or Venus, does not.&lt;/li&gt;&lt;li&gt;Volcanoes grow until rock can bear no more, and that limit falls with gravity: about 10 km on Earth and 26 km on Mars, which is why Mars can carry Olympus Mons. On a moving plate a volcano hotspot leaves a chain of older and older volcanoes, like Hawaii.&lt;/li&gt;&lt;li&gt;You set how much water the planet has. The oceans fill until they hold exactly that much, so the coastlines move as you change it. With Earth&amp;#39;s amount of water an Earth-like planet comes out about 70 % ocean.&lt;/li&gt;&lt;li&gt;Where the climate lets rain fall as liquid, rivers run downhill, cut valleys and carry every bit of eroded rock out to sea. Mountains are colder than lowlands, so high ground can carry snow.&lt;/li&gt;&lt;li&gt;The seed and the fine texture are invented, and the page says so. Whether a given planet has moving plates at all is an open question, so the default is labelled an assumption you can change.&lt;/li&gt;&lt;li&gt;You choose the world: pick a world type (Earth-like, supercontinent, archipelago, ocean world, desert world, Mars-like, Venus-like), type or roll a seed, and set the number of plates and volcano hotspots. The link carries the seed and world type, so anyone who opens it grows the same planet.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html?planet=Earth&quot;&gt;Open Exoplanet Simulator: a re-grown Earth&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/exoplanet.html?planet=Mars&quot;&gt;Open Exoplanet Simulator: Mars, one rigid shell&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Exoplanet Simulator: what might a real exoplanet be like?</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-simulator</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-simulator</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;Pick any of 4,563 confirmed exoplanets and see it in 3D beside its star: how much starlight it gets, whether it sits in the habitable zone, whether tides have locked one face to its star, whether its gravity can hold air, and a map of where its surface would be frozen, temperate, dry or molten.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The star, the orbit and the planet&amp;#39;s mass or radius come from the Open Exoplanet Catalogue. Nobody has measured the atmosphere of a small exoplanet, so the page assumes one, says so, and lets you change it.&lt;/li&gt;&lt;li&gt;The greenhouse is calibrated on Venus, Earth and Mars: each of those atmospheres reproduces its own planet&amp;#39;s temperature exactly. Putting Earth&amp;#39;s on TRAPPIST-1 e is a what-if, not a prediction.&lt;/li&gt;&lt;li&gt;Every number carries a badge: measured, minimum, derived, modelled, assumed, or what-if.&lt;/li&gt;&lt;li&gt;A hot world glows on the same exposure as the starlight it reflects, so a lava planet&amp;#39;s day side glows only as brightly as Planck&amp;#39;s law allows.&lt;/li&gt;&lt;li&gt;Close-up, the planet&amp;#39;s star hangs in its sky at its true angular size. TRAPPIST-1 looks about four times as wide from planet e as the Sun does from Earth.&lt;/li&gt;&lt;li&gt;A climate model with heat transport and ice: tuned only on Earth&amp;#39;s average temperature and its equator-to-pole difference, it puts Earth&amp;#39;s ice edge at 70° on its own. Tidally locked worlds come out as &amp;quot;eyeballs&amp;quot;, open water under the star and ice on the night side.&lt;/li&gt;&lt;li&gt;Some planets can hold two climates under the same starlight, warm or frozen solid. The page shows both, and you can switch the globe between them (TRAPPIST-1 f is one).&lt;/li&gt;&lt;li&gt;The whole planetary system is drawn, and you can click any other planet of the star to open it.&lt;/li&gt;&lt;li&gt;A transit chart: the dip in starlight as the planet crosses its star, how long the crossing takes, whether it can be seen from Earth at all, and how deep the eclipse is when the planet goes behind the star.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/exoplanet.html?planet=55%20Cancri%20e&quot;&gt;Open Exoplanet Simulator: 55 Cancri e, a lava world&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Storm Watch gets its own page, and the EarthView panel is readable again by day</title>
       <link>https://parkersphysics.com/recent-development.html#storm-watch-page</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#storm-watch-page</guid>
@@ -496,26 +516,6 @@
       <category>Correctness fix</category>
       <category>Space Weather</category>
       <description>&lt;p&gt;NASA moved its DONKI service and the old addresses began returning a web page instead of data. All CME, flare and notification feeds now use the new host with a fallback.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/space-weather.html&quot;&gt;Open Space Weather&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Near-Earth objects drawn at their real size</title>
-      <link>https://parkersphysics.com/recent-development.html#neo-sizing</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#neo-sizing</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Solar System</category>
-      <description>&lt;p&gt;Asteroids are lit and sized from published photometry, become 3D rocks when they resolve on screen, and meteor showers are drawn as parallel streaks.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Space-weather notifications show NASA&#39;s real text</title>
-      <link>https://parkersphysics.com/recent-development.html#donki-notification-text</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#donki-notification-text</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;DONKI notifications were sometimes rendered as a bare &amp;quot;##&amp;quot; heading. They now show the message NASA actually published, or nothing at all.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/space-weather.html&quot;&gt;Open Space Weather&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -1,0 +1,710 @@
+// js/exoplanet/stage.js — the Exoplanet Simulator's 3D stage (a RENDERER).
+//
+// It computes no physics: every temperature, surface class, orbit shape,
+// habitable-zone edge and colour comes from js/exoplanet/model.js through the
+// assessment the page hands it (source-text gated by the node test: no
+// Stefan–Boltzmann, no Kepler solve, no greenhouse in here).
+//
+// TWO VIEWS, ONE SCENE:
+//   System — the star at its TRUE radius relative to the orbit (1 unit =
+//            1 % of the semi-major axis), the real orbit ellipse, the
+//            habitable-zone annuli. The planet is drawn ENLARGED (true size
+//            is sub-pixel for almost every system); the factor is printed.
+//   Planet — the planet at radius 1, lit from the star's true direction,
+//            with the star in the sky at its TRUE angular size as seen from
+//            the planet.
+// The camera follows the three.js rule used across the site: camera.up is +Y,
+// OrbitControls is built ONCE, and a view change is a one-shot flight that the
+// controls' 'start' event cancels — the page may start a flight, it may not
+// hold the camera.
+//
+// WHAT IS INVENTED, and disclosed on the page: the geology's SEED (plates,
+// plumes — js/exoplanet/geology.js; its heights, units and rivers follow from
+// rules there) and the sub-grid roughness drawn on top of it, the cloud swirls, a giant's
+// band pattern and its colour family, the rotation rate of a planet that is
+// not tidally locked (no exoplanet's day length is known here). What is NOT
+// invented: which parts are frozen / temperate / dry / molten (the kernel's
+// surface classes) and how hot each part glows (the kernel's temperatures).
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { orbitPosition, blackbodyRGB, decodeTemp, HC_OVER_LK_600, glowNormalisation, SURFACE_CLASS_GLSL, TEMP_TEXEL_GLSL, WATER } from './model.js';
+import { UNITS } from './geology.js';
+
+const NOISE_GLSL = /* glsl */ `
+vec3 hash3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)), dot(p,vec3(269.5,183.3,246.1)), dot(p,vec3(113.5,271.9,124.6)));
+  return -1.0 + 2.0*fract(sin(p)*43758.5453123); }
+float gnoise(vec3 p){ vec3 i=floor(p); vec3 f=fract(p); vec3 u=f*f*(3.0-2.0*f);
+  return mix(mix(mix(dot(hash3(i+vec3(0,0,0)),f-vec3(0,0,0)),dot(hash3(i+vec3(1,0,0)),f-vec3(1,0,0)),u.x),
+                 mix(dot(hash3(i+vec3(0,1,0)),f-vec3(0,1,0)),dot(hash3(i+vec3(1,1,0)),f-vec3(1,1,0)),u.x),u.y),
+             mix(mix(dot(hash3(i+vec3(0,0,1)),f-vec3(0,0,1)),dot(hash3(i+vec3(1,0,1)),f-vec3(1,0,1)),u.x),
+                 mix(dot(hash3(i+vec3(0,1,1)),f-vec3(0,1,1)),dot(hash3(i+vec3(1,1,1)),f-vec3(1,1,1)),u.x),u.y),u.z); }
+float fbm(vec3 p){ float a=0.5, s=0.0; for(int i=0;i<6;i++){ s+=a*gnoise(p); p*=2.03; a*=0.5; } return s; }
+`;
+
+// Temperature decode (the kernel's OWN generated decoder: 16-bit log, high
+// byte in R, low byte in B — an 8-bit decode here staircases the ice edge)
+// and blackbody glow.
+const TEMP_GLSL = /* glsl */ `
+${TEMP_TEXEL_GLSL}
+// Thermal glow ON THE SAME EXPOSURE as reflected starlight: Planck at 600 nm
+// over the starlight's own 600 nm radiance at this distance (uGlowNorm, from
+// the kernel). The glow's HUE is a display ramp from deep red to orange-white.
+uniform float uGlowNorm;
+float glowAmount(float T){ return uGlowNorm / (exp(${HC_OVER_LK_600.toFixed(3)} / max(T, 30.0)) - 1.0); }
+vec3 glowColour(float T){ return mix(vec3(1.0,0.10,0.01), vec3(1.0,0.72,0.42), clamp((T-900.0)/2500.0,0.0,1.0)); }
+`;
+
+const PLANET_VS = /* glsl */ `
+varying vec2 vUv; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vPosW;
+varying vec3 vEastW; varying vec3 vNorthW;
+void main(){
+  vUv = uv; vLocal = position;
+  vNormalW = normalize(mat3(modelMatrix) * normal);
+  // the local east (direction of increasing texture u) and north, in world space, for the hillshade
+  vec3 q = normalize(position);
+  vec3 e = normalize(vec3(q.z, 0.0, -q.x) + vec3(1e-5, 0.0, 0.0));
+  vEastW = normalize(mat3(modelMatrix) * e);
+  vNorthW = normalize(mat3(modelMatrix) * cross(q, e));
+  vec4 w = modelMatrix * vec4(position,1.0); vPosW = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+// Geologic unit colours: geology.js UNITS (one table — name and colour together).
+const UNIT_COLOURS = UNITS.map(u => u.colour);
+
+const PLANET_FS = /* glsl */ `
+uniform sampler2D uTemp; uniform vec3 uStarPos; uniform vec3 uStarColour; uniform float uMode;
+uniform float uSea; uniform float uSeed; uniform vec3 uGiantA; uniform vec3 uGiantB; uniform float uTime;
+uniform float uWaterOn;
+uniform sampler2D uElev; uniform sampler2D uGeo; uniform sampler2D uRiver;
+uniform float uHasGeo; uniform float uSeaOn; uniform vec2 uTexel; uniform float uRelief; uniform float uRadiusKm;
+uniform vec3 uUnitCol[${UNIT_COLOURS.length}]; uniform float uBoilK;
+varying vec2 vUv; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vPosW;
+varying vec3 vEastW; varying vec3 vNorthW;
+${NOISE_GLSL}
+${TEMP_GLSL}
+${SURFACE_CLASS_GLSL}
+vec3 unitColour(float u){ vec3 c = uUnitCol[0]; for (int i = 1; i < ${UNIT_COLOURS.length}; i++) { if (abs(u - float(i)) < 0.5) c = uUnitCol[i]; } return c; }
+float elevAt(vec2 k){ return texture2D(uElev, k).r; }
+void main(){
+  vec2 uvk = vec2(vUv.x, 1.0 - vUv.y);                    // kernel row 0 = north; sphere v = 1 at the north pole
+  vec4 t = texture2D(uTemp, uvk);
+  float T = decodeTexelT(t);
+  vec3 q = normalize(vLocal);
+  vec3 L = normalize(uStarPos - vPosW);
+  vec3 N = normalize(vNormalW);
+  vec3 p = q * 2.2 + vec3(uSeed);
+  float h = fbm(p);
+  float cls = floor(t.g * 255.0 / 40.0 + 0.5);
+  vec3 base; float wet = 0.0; float glint = 0.0;
+  if (uMode > 0.5) {
+    // giant: latitude bands with turbulence (pattern invented, colour family from the kernel's temperature class)
+    float lat = q.y;
+    float b = sin(lat * 18.0 + fbm(p * vec3(1.0, 6.0, 1.0) + vec3(uTime*0.02,0.0,0.0)) * 3.0);
+    base = mix(uGiantA, uGiantB, 0.5 + 0.5 * b);
+  } else if (uHasGeo > 0.5) {
+    // THE GEOLOGY: class and unit are NEAREST lookups (a class is a category —
+    // interpolating it invents a regime between two), dithered by a little
+    // noise so cell edges are not squares; the height is LINEAR.
+    vec2 jit = vec2(gnoise(q * 31.0 + vec3(uSeed)), gnoise(q * 31.0 + vec3(uSeed + 19.0))) * uTexel * 1.4;
+    vec4 geo = texture2D(uGeo, uvk + jit);
+    cls = surfaceClassGL(T, uBoilK);                        // the kernel's classifier on the interpolated temperature
+    float unit = floor(geo.g * 255.0 / 16.0 + 0.5);
+    float flags = floor(geo.b * 255.0 + 0.5);
+    float e = elevAt(uvk);
+    h = fbm(q * 28.0 + vec3(uSeed));                         // sub-grid roughness: INVENTED, ±~0.2 km
+    float ed = e + 0.18 * h;
+    // hillshade from the kernel's heights (exaggerated ×uRelief, disclosed);
+    // over the sea the surface is the water's, so a coast casts no shadow
+    float lo = uSeaOn > 0.5 ? 0.0 : -1e4;
+    float ex = max(elevAt(uvk + vec2(uTexel.x, 0.0)), lo) - max(elevAt(uvk - vec2(uTexel.x, 0.0)), lo);
+    float ey = max(elevAt(uvk - vec2(0.0, uTexel.y)), lo) - max(elevAt(uvk + vec2(0.0, uTexel.y)), lo);
+    float lat = asin(clamp(q.y, -1.0, 1.0));
+    float dx = 2.0 * uTexel.x * 6.2831853 * uRadiusKm * max(cos(lat), 0.05);
+    float dy = 2.0 * uTexel.y * 3.1415927 * uRadiusKm;
+    vec2 grad = vec2(ex / dx, ey / dy) * uRelief;
+    bool sea = uSeaOn > 0.5 && ed < 0.0 && cls < 1.5;
+    if (!sea) N = normalize(N - grad.x * vEastW - grad.y * vNorthW);
+    vec3 rock = unitColour(unit) * (0.92 + 0.16 * fbm(q * 11.0 + vec3(uSeed + 3.0)));
+    rock = mix(rock * 0.92, rock * 1.08, smoothstep(-0.5, 1.5, ed));                 // lowland darker, upland lighter
+    rock = mix(rock, vec3(0.58, 0.56, 0.54), smoothstep(2.0, 6.0, ed) * 0.5);       // high ground: fresher, greyer rock
+    // the freeze line, antialiased over about a pixel of temperature change
+    float fw = max(fwidth(T) * 1.5, 0.25);
+    float fz = uWaterOn > 0.5 ? smoothstep(${WATER.freezeK.toFixed(2)} + fw, ${WATER.freezeK.toFixed(2)} - fw, T) : 0.0;
+    vec3 snow = mix(vec3(0.86,0.9,0.95), vec3(0.97,0.98,1.0), h*0.5+0.5);
+    if (sea) {
+      float d = max(-ed, 0.0);
+      vec3 water = mix(vec3(0.12,0.36,0.46), vec3(0.015,0.06,0.18), smoothstep(0.0, 1.0, sqrt(d / 2.5)));
+      vec3 ice = mix(vec3(0.84,0.89,0.95), vec3(0.93,0.96,1.0), h*0.5+0.5);
+      base = mix(water, ice, fz);
+      glint = 1.0 - fz;
+    } else if (cls < 1.5 && uWaterOn > 0.5) {
+      float river = texture2D(uRiver, uvk).a * (1.0 - fz);
+      if (mod(floor(flags / 4.0), 2.0) > 0.5) river = 1.0 - fz;                  // a lake
+      base = mix(mix(rock, vec3(0.08, 0.24, 0.36), river), snow, fz);
+      wet = river;
+    } else if (cls < 1.5) {
+      base = rock * 1.05;                                                           // cold or mild bare rock, no water
+    } else if (cls < 2.5) {
+      base = mix(rock, vec3(0.80, 0.63, 0.44), 0.55);
+    } else if (cls < 3.5) {
+      base = rock * 0.5;
+    } else {
+      base = mix(vec3(0.08,0.05,0.04), vec3(0.2,0.1,0.06), h*0.5+0.5);
+    }
+  } else if (cls < 0.5) {                     // frozen
+    base = uWaterOn > 0.5 ? mix(vec3(0.82,0.88,0.95), vec3(0.95,0.97,1.0), h*0.5+0.5) : mix(vec3(0.42,0.42,0.45), vec3(0.6,0.6,0.62), h*0.5+0.5);
+  } else if (cls < 1.5) {                     // temperate: sea below the (invented) sea level, bare rock above
+    vec3 land = mix(vec3(0.38,0.31,0.24), vec3(0.62,0.54,0.42), h*0.5+0.5);
+    vec3 sea = mix(vec3(0.02,0.08,0.22), vec3(0.04,0.16,0.34), h*0.5+0.5);
+    base = h < uSea ? sea : land;
+  } else if (cls < 2.5) {                     // dry
+    base = mix(vec3(0.55,0.38,0.24), vec3(0.78,0.6,0.42), h*0.5+0.5);
+  } else if (cls < 3.5) {                     // hot rock
+    base = mix(vec3(0.16,0.13,0.12), vec3(0.32,0.26,0.22), h*0.5+0.5);
+  } else {                                    // molten
+    base = mix(vec3(0.08,0.05,0.04), vec3(0.2,0.1,0.06), h*0.5+0.5);
+  }
+  base = pow(base, vec3(2.2));               // the picks above are sRGB; light adds in linear
+  float mu = dot(N, L);
+  vec3 lit = base * uStarColour * max(mu, 0.0) + base * 0.015;
+  if (glint + wet > 0.0) {                    // sunlight off open water (display highlight)
+    vec3 V = normalize(cameraPosition - vPosW);
+    float sp = pow(max(dot(reflect(-L, N), V), 0.0), 120.0) * step(0.0, mu);
+    lit += uStarColour * sp * 0.3 * max(glint, wet);
+  }
+  // thermal emission: the kernel's temperature, drawn as glow
+  float g = glowAmount(T);
+  if (cls > 3.5 && uMode < 0.5) g *= 0.6 + 0.8 * smoothstep(0.05, -0.15, h);   // crust cracks over the melt
+  vec3 col = lit + glowColour(T) * g;
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+// Analytic atmosphere shell: the fragment reconstructs its sightline and
+// integrates a uniform-density shell from the impact parameter (never a
+// power-of-rim term on a back face, which is identically 1 there).
+const ATMO_FS = /* glsl */ `
+uniform vec3 uCentre; uniform float uR; uniform float uH; uniform vec3 uStarPos; uniform vec3 uTint; uniform float uDensity;
+varying vec3 vPosW;
+void main(){
+  vec3 ro = cameraPosition; vec3 rd = normalize(vPosW - cameraPosition);
+  vec3 oc = uCentre - ro; float tca = dot(oc, rd);
+  float b2 = dot(oc, oc) - tca*tca; float Rs = uR + uH;
+  if (b2 > Rs*Rs) discard;
+  float half_s = sqrt(Rs*Rs - b2);
+  float t0 = tca - half_s; float t1 = tca + half_s;
+  if (b2 < uR*uR) t1 = tca - sqrt(uR*uR - b2);   // stop at the ground
+  float len = max(t1 - max(t0, 0.0), 0.0) / uH;
+  vec3 mid = ro + rd * (0.5 * (max(t0,0.0) + t1));
+  vec3 n = normalize(mid - uCentre);
+  float sun = smoothstep(-0.25, 0.35, dot(n, normalize(uStarPos - mid)));
+  float a = (1.0 - exp(-len * uDensity)) * sun;
+  gl_FragColor = vec4(uTint * a, a);
+  #include <colorspace_fragment>
+}`;
+const ATMO_VS = /* glsl */ `varying vec3 vPosW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vPosW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`;
+
+const CLOUD_FS = /* glsl */ `
+uniform vec3 uStarPos; uniform float uCover; uniform float uTime; uniform float uSeed; uniform vec3 uTint;
+varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vPosW; varying vec2 vUv;
+${NOISE_GLSL}
+void main(){
+  vec3 q = normalize(vLocal);
+  float n = fbm(q * 3.0 + vec3(uSeed + 7.0, uTime * 0.01, 0.0)) * 0.5 + 0.5;
+  float a = uCover >= 0.99 ? 1.0 : smoothstep(1.0 - uCover, 1.0 - uCover + 0.18, n);
+  float mu = dot(normalize(vNormalW), normalize(uStarPos - vPosW));
+  vec3 tint = pow(uTint, vec3(2.2));
+  vec3 c = tint * max(mu, 0.0) + tint * 0.01;
+  gl_FragColor = vec4(c * a, a * 0.92);
+  #include <colorspace_fragment>
+}`;
+
+const STAR_FS = /* glsl */ `
+uniform vec3 uColour; varying vec3 vNormalW; varying vec3 vPosW;
+void main(){
+  float mu = max(dot(normalize(vNormalW), normalize(cameraPosition - vPosW)), 0.0);
+  float limb = 1.0 - 0.6 * (1.0 - mu);   // linear limb darkening, u = 0.6 (display)
+  gl_FragColor = vec4(uColour * limb * 1.6, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+function glowTexture() {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.2, 'rgba(255,255,255,0.35)');
+    grd.addColorStop(0.5, 'rgba(255,255,255,0.06)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function starfield(n = 2500, R = 4000) {
+    const g = new THREE.BufferGeometry();
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    let s = 12345; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < n; i++) {
+        const u = rnd() * 2 - 1, th = rnd() * Math.PI * 2, r = Math.sqrt(1 - u * u);
+        pos.set([R * r * Math.cos(th), R * u, R * r * Math.sin(th)], i * 3);
+        const b = 0.35 + 0.65 * rnd() ** 3;
+        col.set([b, b, b * (0.9 + 0.2 * rnd())], i * 3);
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const m = new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false });
+    return new THREE.Points(g, m);
+}
+
+const GIANT_PALETTES = [
+    // [maxTeqK, bandA, bandB] — Sudarsky-style families; ILLUSTRATIVE colours.
+    [90, [0.42, 0.62, 0.78], [0.62, 0.8, 0.88]],     // cold, methane-blue (ice-giant look)
+    [180, [0.76, 0.64, 0.48], [0.93, 0.87, 0.76]],   // ammonia clouds (Jupiter-like)
+    [400, [0.86, 0.86, 0.9], [0.96, 0.96, 0.98]],    // water clouds, bright
+    [900, [0.12, 0.25, 0.55], [0.22, 0.38, 0.7]],    // cloudless, Rayleigh-blue
+    [1500, [0.08, 0.11, 0.24], [0.16, 0.22, 0.4]],    // alkali-absorbing, dark (HD 189733 b reads deep blue)
+    [1e9, [0.32, 0.18, 0.12], [0.5, 0.3, 0.2]],      // silicate clouds, glowing nightside
+];
+export function giantPalette(teqK) { return GIANT_PALETTES.find(p => teqK <= p[0]); }
+
+const HAZE_TINTS = {
+    rayleigh: [0.35, 0.6, 1.0], dust: [0.85, 0.55, 0.35], sulfur: [0.95, 0.85, 0.55], hydrogen: [0.7, 0.8, 1.0],
+};
+
+export class ExoStage {
+    constructor(host) {
+        this.host = host;
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+        host.appendChild(this.renderer.domElement);
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(0x02040a);
+        this.camera = new THREE.PerspectiveCamera(42, 1, 0.01, 20000);
+        this.camera.up.set(0, 1, 0);
+        this.camera.position.set(0, 120, 260);
+        this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+        this.controls.enableDamping = true;
+        this.controls.dampingFactor = 0.08;
+        this.controls.addEventListener('start', () => { this.flight = null; });
+        this.stars = starfield();
+        this.scene.add(this.stars);
+
+        this.system = new THREE.Group();
+        this.scene.add(this.system);
+        this.glowTex = glowTexture();
+
+        // star
+        this.starMat = new THREE.ShaderMaterial({ uniforms: { uColour: { value: new THREE.Color(1, 1, 1) } }, vertexShader: PLANET_VS, fragmentShader: STAR_FS });
+        this.star = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), this.starMat);
+        this.system.add(this.star);
+        this.starGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+        this.system.add(this.starGlow);
+
+        // planet (shared materials; one mesh)
+        this.tempTex = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
+        this.elevTex = this.geoTex = this.riverTex = null;
+        this.riverCanvas = document.createElement('canvas');
+        this.riverCanvas.width = 2048; this.riverCanvas.height = 1024;
+        this.planetMat = new THREE.ShaderMaterial({
+            uniforms: {
+                uTemp: { value: this.tempTex }, uStarPos: { value: new THREE.Vector3() }, uStarColour: { value: new THREE.Color(1, 1, 1) },
+                uMode: { value: 0 }, uSea: { value: -2 }, uSeed: { value: 0 }, uGiantA: { value: new THREE.Color() }, uGiantB: { value: new THREE.Color() },
+                uTime: { value: 0 }, uWaterOn: { value: 0 }, uGlowNorm: { value: 0 },
+                uElev: { value: null }, uGeo: { value: null }, uRiver: { value: null },
+                uHasGeo: { value: 0 }, uSeaOn: { value: 0 }, uTexel: { value: new THREE.Vector2(1, 1) }, uRelief: { value: 12 }, uRadiusKm: { value: 6371 },
+                uUnitCol: { value: UNIT_COLOURS.map(c => new THREE.Vector3(...c)) }, uBoilK: { value: -1 },
+            },
+            vertexShader: PLANET_VS, fragmentShader: PLANET_FS,
+        });
+        this.planet = new THREE.Group();
+        this.planetMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), this.planetMat);
+        this.planet.add(this.planetMesh);
+        this.cloudMat = new THREE.ShaderMaterial({
+            uniforms: { uStarPos: { value: new THREE.Vector3() }, uCover: { value: 0 }, uTime: { value: 0 }, uSeed: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) } },
+            vertexShader: PLANET_VS, fragmentShader: CLOUD_FS, transparent: true, depthWrite: false, premultipliedAlpha: true,
+        });
+        this.clouds = new THREE.Mesh(new THREE.SphereGeometry(1.012, 96, 48), this.cloudMat);
+        this.planetMesh.add(this.clouds);
+        this.atmoMat = new THREE.ShaderMaterial({
+            uniforms: { uCentre: { value: new THREE.Vector3() }, uR: { value: 1 }, uH: { value: 0.05 }, uStarPos: { value: new THREE.Vector3() }, uTint: { value: new THREE.Color(0.35, 0.6, 1) }, uDensity: { value: 1 } },
+            vertexShader: ATMO_VS, fragmentShader: ATMO_FS, transparent: true, depthWrite: false, blending: THREE.CustomBlending,
+            blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.FrontSide,
+        });
+        this.atmo = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), this.atmoMat);
+        this.planet.add(this.atmo);
+        this.system.add(this.planet);
+
+        // orbit + HZ
+        this.orbitLine = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x8fb8ff, transparent: true, opacity: 0.55 }));
+        this.system.add(this.orbitLine);
+        this.hzGroup = new THREE.Group();
+        this.system.add(this.hzGroup);
+
+        // sky star for planet view (true angular size)
+        this.skyStar = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), this.starMat);
+        this.skyGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+        this.scene.add(this.skyStar, this.skyGlow);
+
+        this.view = 'system';
+        this.simDays = 0;
+        this.rate = 1;          // orbits per 20 s by default (set by page)
+        this.paused = false;
+        this.flight = null;
+        this.state = null;
+        this._last = performance.now();
+        this._resize = new ResizeObserver(() => this.resize());
+        this._resize.observe(host);
+        this.resize();
+        this._visible = true;
+        // ── siblings (the rest of the system) ─────────────────────────────
+        this.siblings = [];
+        this.sibGroup = new THREE.Group();
+        this.system.add(this.sibGroup);
+        this.labelLayer = document.createElement('div');
+        this.labelLayer.className = 'xp-labels';
+        host.appendChild(this.labelLayer);
+        this.onPick = null;
+        // A TAP selects: pointerup within 6 px and 700 ms of its pointerdown,
+        // on event.timeStamp (a busy frame delays the handler, not the event).
+        // Anything longer is the camera's drag. Picking is in PIXELS against
+        // each sibling's projected centre.
+        const el = this.renderer.domElement;
+        el.addEventListener('pointerdown', e => { this._down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
+        el.addEventListener('pointerup', e => {
+            const d = this._down; this._down = null;
+            if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || e.timeStamp - d.t > 700) return;
+            const hit = this.pickSibling(e.clientX, e.clientY);
+            if (hit && this.onPick) this.onPick(hit.name);
+        });
+        new IntersectionObserver(es => { this._visible = es[0].isIntersecting; }).observe(host);
+        this.renderer.setAnimationLoop(() => this.frame());
+    }
+
+    resize() {
+        const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
+        this.renderer.setSize(w, h, false);
+        this.renderer.domElement.style.width = '100%';
+        this.renderer.domElement.style.height = '100%';
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+    }
+
+    /**
+     * Load one assessment. `tex` is the kernel's temperature texture
+     * ({data,width,height}); `seed` keys the invented terrain to the planet.
+     * `geo` is the geology's textures + river segments (js/exoplanet/geology.js
+     * geologyTextures / riverSegments), or null for the plain noise terrain.
+     */
+    setPlanet(r, tex, { seed = 0, drawnScale, geo = null } = {}) {
+        this.state = r;
+        const a = r.orbit;
+        const U = 100;                                    // 1 unit = 1 % of a
+        const starR = U / a.aOverRstar;
+        this.star.scale.setScalar(starR);
+        const sc = blackbodyRGB(r.star.teffK);
+        this.starMat.uniforms.uColour.value.setRGB(sc[0], sc[1], sc[2]);
+        this.planetMat.uniforms.uStarColour.value.setRGB(0.25 + 0.75 * sc[0], 0.25 + 0.75 * sc[1], 0.25 + 0.75 * sc[2]);
+        this.starGlow.material.color.setRGB(sc[0], sc[1], sc[2]);
+        this.skyGlow.material.color.setRGB(sc[0], sc[1], sc[2]);
+        this.starGlow.scale.setScalar(Math.max(starR * 7, 14));
+
+        // planet: true radius in these units, enlarged to stay visible
+        const trueR = U * (r.size.rE * 6.371e6) / (a.aAU * 1.495978707e11);
+        this.planetScaleSystem = drawnScale ?? Math.max(trueR, 1.6);
+        this.enlargement = this.planetScaleSystem / trueR;
+
+        // orbit ellipse (kernel geometry), focus at the star
+        const pts = [];
+        for (let i = 0; i < 256; i++) {
+            const o = orbitPosition(i / 256, a.e);
+            pts.push(new THREE.Vector3(o.x * U, 0, -o.y * U));
+        }
+        this.orbitLine.geometry.dispose();
+        this.orbitLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+
+        // habitable zone annuli (kernel edges), in the same units
+        this.hzGroup.clear();
+        const hz = r.light.hz;
+        if (hz) {
+            const ring = (inner, outer, colour, opacity) => {
+                const i = inner / a.aAU * U, o = outer / a.aAU * U;
+                if (!(o > i) || i > 40 * U) return;
+                const m = new THREE.Mesh(new THREE.RingGeometry(i, o, 160, 1), new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }));
+                m.rotation.x = -Math.PI / 2;
+                this.hzGroup.add(m);
+            };
+            ring(hz.au.recentVenus, hz.au.runaway, 0x3fbf7f, 0.09);
+            ring(hz.au.runaway, hz.au.maxGreenhouse, 0x3fbf7f, 0.22);
+            ring(hz.au.maxGreenhouse, hz.au.earlyMars, 0x3fbf7f, 0.09);
+        }
+
+        // temperature texture
+        this.tempTex.dispose();
+        this.tempTex = new THREE.DataTexture(tex.data, tex.width, tex.height, THREE.RGBAFormat);
+        this.tempTex.flipY = false;    // the shader flips v explicitly
+        this.tempTex.magFilter = THREE.LinearFilter; this.tempTex.minFilter = THREE.LinearFilter;
+        this.tempTex.wrapS = THREE.RepeatWrapping;
+        this.tempTex.needsUpdate = true;
+        const pu = this.planetMat.uniforms;
+        pu.uTemp.value = this.tempTex;
+        pu.uGlowNorm.value = glowNormalisation(r.star.teffK, 1 / a.aOverRstar);
+        const giant = !r.climate.solidSurface;
+        pu.uMode.value = giant ? 1 : 0;
+        if (giant) {
+            const pal = giantPalette(r.climate.teqK);
+            pu.uGiantA.value.setRGB(...pal[1]); pu.uGiantB.value.setRGB(...pal[2]);
+        }
+        const w = r.atmosphere.water;
+        pu.uWaterOn.value = w === 'none' ? 0 : 1;
+        pu.uSea.value = w === 'ocean' ? 9 : w === 'seas' ? 0.0 : -9;
+        pu.uSeed.value = seed;
+        this.cloudMat.uniforms.uSeed.value = seed;
+        this.setGeology(geo, r);
+
+        const atm = r.atmosphere;
+        const hasAir = giant || (atm.pressureBar > 0);
+        this.atmo.visible = hasAir;
+        const tint = HAZE_TINTS[atm.preset.haze] || HAZE_TINTS.rayleigh;
+        this.atmoMat.uniforms.uTint.value.setRGB(...tint);
+        // Display thickness: the true scale height is ~0.1–1 % of the radius;
+        // drawn at a fixed visible 3–6 % (disclosed). Density follows pressure.
+        this.atmoMat.uniforms.uH.value = giant ? 0.05 : 0.035;
+        // Optical depth per scale-height of path: the radial column is ~1 unit,
+        // the limb ~15, so the disc stays clear and the limb glows. Grows with
+        // pressure (display law, disclosed as such).
+        this.atmoMat.uniforms.uDensity.value = giant ? 0.035 : Math.min(0.012 + 0.03 * Math.log10(1 + 10 * (atm.pressureBar || 0)), 0.25);
+        this.clouds.visible = !giant && atm.preset.clouds > 0;
+        this.cloudMat.uniforms.uCover.value = atm.preset.clouds >= 1 ? 1 : atm.preset.clouds * 0.75;   // drawn cover (display)
+        this.cloudMat.uniforms.uTint.value.setRGB(...(atm.preset.haze === 'sulfur' ? [0.95, 0.88, 0.66] : [1, 1, 1]));
+        this.atmo.scale.setScalar(1);
+        this.atmo.material.uniforms.uR.value = 1;
+        this.applyView(this.view, { instant: !this._loadedOnce });
+        this._loadedOnce = true;
+    }
+
+    /**
+     * The other planets of this star: [{ name, aAU, e, rE, periodDays, colour }].
+     * Drawn on their real orbits at the SAME enlargement as the selected planet
+     * (so their sizes compare honestly); their PHASES are illustrative — the
+     * catalogue gives no common epoch — while their periods are real, so how
+     * they move against each other is right.
+     */
+    setSiblings(list) {
+        for (const c of [...this.sibGroup.children]) { c.geometry?.dispose(); c.material?.dispose(); this.sibGroup.remove(c); }
+        this.labelLayer.replaceChildren();
+        const r = this.state; if (!r) return;
+        this.selLabel = document.createElement('span');
+        this.selLabel.className = 'xp-label xp-label-sel';
+        this.selLabel.textContent = this.selName || '';
+        this.labelLayer.appendChild(this.selLabel);
+        const aSel = r.orbit.aAU, U = 100;
+        this.siblings = list.map(p => {
+            const pts = [];
+            for (let i = 0; i < 192; i++) { const o = orbitPosition(i / 192, p.e || 0); pts.push(new THREE.Vector3(o.x * U * p.aAU / aSel, 0, -o.y * U * p.aAU / aSel)); }
+            const ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x8fb8ff, transparent: true, opacity: 0.22 }));
+            const trueR = U * (p.rE * 6.371e6) / (aSel * 1.495978707e11);
+            const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(...p.colour) }));
+            mesh.scale.setScalar(Math.max(trueR * (this.enlargement || 1), 0.9));
+            this.sibGroup.add(ring, mesh);
+            const label = document.createElement('button');
+            label.type = 'button'; label.className = 'xp-label'; label.textContent = p.name;
+            label.addEventListener('click', () => this.onPick && this.onPick(p.name));
+            this.labelLayer.appendChild(label);
+            let h = 0; for (const ch of p.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+            return { ...p, mesh, ring, label, phase0: (h % 1000) / 1000, scaleU: U * p.aAU / aSel };
+        });
+        this.systemExtent = Math.max(100 * (1 + r.orbit.e), ...this.siblings.filter(q => q.scaleU < 600).map(q => q.scaleU * (1 + (q.e || 0))));
+        this.applyView(this.view, { instant: true });
+    }
+
+    pickSibling(cx, cy) {
+        if (this.view !== 'system') return null;
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        let best = null, bestD = 14;
+        for (const q of this.siblings) {
+            const v = q.mesh.getWorldPosition(new THREE.Vector3()).project(this.camera);
+            if (v.z > 1) continue;
+            const x = rect.left + (v.x + 1) / 2 * rect.width, y = rect.top + (1 - v.y) / 2 * rect.height;
+            const d = Math.hypot(x - cx, y - cy);
+            if (d < bestD) { bestD = d; best = q; }
+        }
+        return best;
+    }
+
+    // ── camera ────────────────────────────────────────────────────────────
+    /** Upload the geology (heights, classes/units, rivers). Draws nothing it computes. */
+    setGeology(geo, r = this.state) {
+        const pu = this.planetMat.uniforms;
+        for (const k of ['elevTex', 'geoTex', 'riverTex']) { this[k]?.dispose(); this[k] = null; }
+        pu.uHasGeo.value = geo ? 1 : 0;
+        if (!geo) return;
+        const { tex, rivers } = geo;
+        const half = new Uint16Array(tex.elevKm.length);
+        for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(tex.elevKm[i]);
+        this.elevTex = new THREE.DataTexture(half, tex.width, tex.height, THREE.RedFormat, THREE.HalfFloatType);
+        this.geoTex = new THREE.DataTexture(tex.data, tex.width, tex.height, THREE.RGBAFormat);
+        for (const [t, f] of [[this.elevTex, THREE.LinearFilter], [this.geoTex, THREE.NearestFilter]]) {
+            t.flipY = false; t.magFilter = f; t.minFilter = f; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+        }
+        // rivers: the kernel's segments, drawn into an equirectangular canvas
+        const c = this.riverCanvas, g = c.getContext('2d');
+        g.clearRect(0, 0, c.width, c.height);
+        g.strokeStyle = 'rgba(255,255,255,1)'; g.lineCap = 'round';
+        const X = lon => (lon + Math.PI) / (2 * Math.PI) * c.width, Y = lat => (Math.PI / 2 - lat) / Math.PI * c.height;
+        for (const s of rivers || []) {
+            const x0 = X(s.a[1]), x1 = X(s.b[1]);
+            if (Math.abs(x1 - x0) > c.width / 2) continue;
+            g.lineWidth = 0.8 + 2.6 * s.w ** 2;
+            g.beginPath(); g.moveTo(x0, Y(s.a[0])); g.lineTo(x1, Y(s.b[0])); g.stroke();
+        }
+        this.riverTex = new THREE.CanvasTexture(c);
+        this.riverTex.flipY = false; this.riverTex.wrapS = THREE.RepeatWrapping;
+        pu.uElev.value = this.elevTex; pu.uGeo.value = this.geoTex; pu.uRiver.value = this.riverTex;
+        pu.uTexel.value.set(1 / tex.width, 1 / tex.height);
+        pu.uSeaOn.value = geo.hasOcean ? 1 : 0;
+        pu.uRadiusKm.value = (r?.size?.rE || 1) * 6371;
+        pu.uRelief.value = geo.relief ?? 20;
+        pu.uBoilK.value = r?.climate?.boilK ?? -1;
+    }
+
+    applyView(view, { instant = false } = {}) {
+        this.view = view;
+        const target = new THREE.Vector3();
+        let pos;
+        if (view === 'system') {
+            const a = this.state?.orbit;
+            // fit the selected orbit and every sibling within 6× of it
+            const extent = Math.max(a ? 100 * (1 + a.e) : 100, this.systemExtent || 0);
+            target.set(0, 0, 0);
+            const d = extent / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 0.95;
+            pos = new THREE.Vector3(0, d * 0.55, d * 0.85);
+        } else {
+            this.planet.getWorldPosition(target);
+            const s = this.planetDrawnRadius();
+            const L = target.clone().normalize();               // star → planet direction
+            const side = new THREE.Vector3(-L.z, 0, L.x);
+            // three-quarter lighting: mostly side-on so the terminator is in frame
+            pos = target.clone().addScaledVector(L.clone().negate(), s * 1.5).addScaledVector(side, s * 2.6).add(new THREE.Vector3(0, s * 0.8, 0));
+        }
+        if (instant) {
+            this.controls.target.copy(target); this.camera.position.copy(pos); this.flight = null;
+        } else {
+            this.flight = { t0: performance.now(), dur: 1100, fromT: this.controls.target.clone(), toT: target, fromP: this.camera.position.clone(), toP: pos, offset: pos.clone().sub(target) };
+        }
+    }
+
+    planetDrawnRadius() { return this.view === 'planet' ? this._planetRadiusPlanetView() : this.planetScaleSystem; }
+    _planetRadiusPlanetView() { return this.planetScaleSystem; }
+
+    // ── frame ─────────────────────────────────────────────────────────────
+    frame() {
+        const now = performance.now();
+        const dt = Math.min((now - this._last) / 1000, 0.1);
+        this._last = now;
+        if (!this.state || !this._visible) return;
+        const r = this.state;
+        const P = r.orbit.periodDays;
+        if (!this.paused) this.simDays += dt * this.rate * P / 20;     // `rate` orbits per 20 s
+        const phase = this.simDays / P;
+        const o = orbitPosition(phase, r.orbit.e);
+        const ppos = new THREE.Vector3(o.x * 100, 0, -o.y * 100);
+        this.planet.position.copy(ppos);
+        this.planet.scale.setScalar(this.planetScaleSystem);
+
+        // spin: locked ⇒ the kernel's substellar meridian (texture u = 0.5 = local +X) faces the star.
+        const toStar = ppos.clone().negate();
+        const faceStar = Math.atan2(-toStar.z, toStar.x);
+        const rotDays = r.climate.solidSurface ? 1 : 0.42;   // ILLUSTRATIVE for a free rotator (disclosed)
+        this.planetMesh.rotation.y = r.rotation.locked ? faceStar : (this.simDays / rotDays) * 2 * Math.PI;
+
+        const starW = new THREE.Vector3(0, 0, 0);
+        this.planetMat.uniforms.uStarPos.value.copy(starW);
+        this.cloudMat.uniforms.uStarPos.value.copy(starW);
+        this.atmoMat.uniforms.uStarPos.value.copy(starW);
+        this.atmoMat.uniforms.uCentre.value.copy(ppos);
+        this.atmoMat.uniforms.uR.value = this.planetScaleSystem;
+        this.atmoMat.uniforms.uH.value = this.planetScaleSystem * (r.climate.solidSurface ? 0.035 : 0.05);
+        this.atmo.scale.setScalar(1 + (r.climate.solidSurface ? 0.035 : 0.05));
+        this.planetMat.uniforms.uTime.value = now / 1000;
+        this.cloudMat.uniforms.uTime.value = this.simDays;
+
+        // planet view: the star at its TRUE angular size from here, along its true direction
+        const inPlanet = this.view === 'planet';
+        this.star.visible = this.starGlow.visible = this.orbitLine.visible = this.hzGroup.visible = !inPlanet;
+        this.skyStar.visible = this.skyGlow.visible = inPlanet;
+        if (inPlanet) {
+            const dist = 900;
+            const dir = toStar.clone().normalize();
+            const angR = Math.atan((r.star.radiusSun * 6.957e8) / (o.r * r.orbit.aAU * 1.495978707e11));
+            this.skyStar.position.copy(ppos).addScaledVector(dir, dist);
+            this.skyStar.scale.setScalar(Math.max(Math.tan(angR) * dist, 0.6));
+            this.skyGlow.position.copy(this.skyStar.position);
+            this.skyGlow.scale.setScalar(Math.max(Math.tan(angR) * dist * 9, 30));
+            // in planet view the light comes from the star's direction, not the system origin
+            const lightPos = ppos.clone().addScaledVector(dir, 1e4);
+            this.planetMat.uniforms.uStarPos.value.copy(lightPos);
+            this.cloudMat.uniforms.uStarPos.value.copy(lightPos);
+            this.atmoMat.uniforms.uStarPos.value.copy(lightPos);
+        }
+
+        // camera: one-shot flight, then follow the planet by TRANSLATING the rig exactly
+        // In the close-up the camera RIDES THE ORBIT: it is carried with the
+        // planet and turned with the planet–star line, so the lighting the
+        // reader composed (day side, terminator, night side) stays put while
+        // the planet goes round. Drags still orbit freely within that frame.
+        const az = Math.atan2(toStar.z, toStar.x);
+        const dAz = this._prevAz == null ? 0 : az - this._prevAz;
+        this._prevAz = az;
+        const Y = new THREE.Vector3(0, 1, 0);
+        if (this.flight) {
+            const f = this.flight;
+            const k = Math.min((now - f.t0) / f.dur, 1);
+            const e = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
+            if (inPlanet) {
+                f.az = (f.az ?? 0) + dAz;
+                f.toT = ppos.clone();
+                f.toP = ppos.clone().add(f.offset.clone().applyAxisAngle(Y, -f.az));
+            }
+            this.controls.target.lerpVectors(f.fromT, f.toT, e);
+            this.camera.position.lerpVectors(f.fromP, f.toP, e);
+            if (k >= 1) this.flight = null;
+        } else if (inPlanet) {
+            const off = this.camera.position.clone().sub(this.controls.target).applyAxisAngle(Y, -dAz);
+            this.controls.target.copy(ppos);
+            this.camera.position.copy(ppos).add(off);
+        }
+        const s = this.planetScaleSystem;
+        this.controls.minDistance = inPlanet ? s * 1.15 : 5;
+        this.controls.maxDistance = inPlanet ? s * 40 : Math.max(4000, 6 * (this.systemExtent || 0));
+        this.camera.near = inPlanet ? s * 0.02 : 0.5;
+        this.camera.far = inPlanet ? 5000 : Math.max(20000, 20 * (this.systemExtent || 0));
+        this.camera.updateProjectionMatrix();
+        this.stars.position.copy(this.camera.position);
+        this.controls.update();
+        this.sibGroup.visible = !inPlanet;
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        if (this.selLabel) {
+            const v = ppos.clone().project(this.camera);
+            const show = !inPlanet && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+            this.selLabel.hidden = !show;
+            if (show) this.selLabel.style.transform = `translate(${((v.x + 1) / 2 * rect.width + 8).toFixed(0)}px, ${((1 - v.y) / 2 * rect.height - 9).toFixed(0)}px)`;
+        }
+        for (const q of this.siblings) {
+            const oq = orbitPosition(this.simDays / q.periodDays + q.phase0, q.e || 0);
+            q.mesh.position.set(oq.x * q.scaleU, 0, -oq.y * q.scaleU);
+            const v = q.mesh.getWorldPosition(new THREE.Vector3()).project(this.camera);
+            const show = !inPlanet && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+            q.label.hidden = !show;
+            if (show) q.label.style.transform = `translate(${((v.x + 1) / 2 * rect.width + 8).toFixed(0)}px, ${((1 - v.y) / 2 * rect.height - 9).toFixed(0)}px)`;
+        }
+        this.renderer.render(this.scene, this.camera);
+        this.lastPhase = phase;
+    }
+
+    setPaused(p) { this.paused = p; }
+    setRate(r) { this.rate = r; }
+    dispose() { this.renderer.setAnimationLoop(null); this.renderer.dispose(); }
+}
+
+export { decodeTemp };
