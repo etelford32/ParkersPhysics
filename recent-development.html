@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 65 updates, logged sprint by sprint, last updated Nov 30, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Sea Floor: zoom straight down to the sea floor from space.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Sea Floor: zoom straight down to the sea floor from space.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 66 updates, logged sprint by sprint, last updated Nov 30, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Storm Watch gets its own page, and the EarthView panel is readable again by day.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Storm Watch gets its own page, and the EarthView panel is readable again by day.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>65</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Nov 30, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>66</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Nov 30, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -69,6 +69,15 @@
   <div class="rd-spotlight" id="rd-spotlight">
 <!-- RD:SPOTLIGHT:BEGIN -->
 <article class="rd-spot">
+  <div class="rd-spot-top">
+    <span class="rd-spot-icon" aria-hidden="true"><svg class="pp-glyph" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13.4 2.4L5.6 13.2h5.2l-1.2 8.4 8-11h-5.2z"/></svg></span>
+    <span class="rd-spot-meta"><span class="rd-kind rd-kind-simulation">Simulation</span><span class="sim-badge sim-badge-new">NEW</span></span>
+  </div>
+  <time class="rd-spot-date" datetime="2026-11-30">Nov 30, 2026 · Solar system, the Moon, and Earth hazards</time>
+  <h3 class="rd-spot-title"><a href="#storm-watch-page">Storm Watch gets its own page, and the EarthView panel is readable again by day</a></h3>
+  <p class="rd-spot-summary">Every active hurricane, typhoon and cyclone on Earth now has a full page: ranked by wind, on a map that zooms to the storms, with each storm&#39;s projected 5-day track, a scrubber, and a table of which ocean basins the feeds can currently see.</p>
+  <a class="rd-open rd-open-primary" href="storm-watch.html">Open Storm Watch <span aria-hidden="true">&rarr;</span></a>
+</article><article class="rd-spot">
   <div class="rd-spot-top">
     <span class="rd-spot-icon" aria-hidden="true"><svg class="pp-glyph" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.6 8.2c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/><path d="M2.6 13.4c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/><path d="M2.6 18.6c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/></svg></span>
     <span class="rd-spot-meta"><span class="rd-kind rd-kind-simulation">Simulation</span><span class="sim-badge sim-badge-new">NEW</span></span>
@@ -86,15 +95,6 @@
   <h3 class="rd-spot-title"><a href="#sea-floor-survey-plan">Sea Floor: how long would it take to map the rest?</a></h3>
   <p class="rd-spot-summary">A survey simulator now works out how many ship-years it would take to map the sea floor nobody has measured. It uses the swath widths real ships actually achieved rather than a sonar&#39;s rated maximum, and every assumption is a slider.</p>
   <a class="rd-open rd-open-primary" href="sea-floor.html?site=izu-bonin">Open Sea Floor: the plan to measure the rest <span aria-hidden="true">&rarr;</span></a>
-</article><article class="rd-spot">
-  <div class="rd-spot-top">
-    <span class="rd-spot-icon" aria-hidden="true"><svg class="pp-glyph" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.6 8.2c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/><path d="M2.6 13.4c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/><path d="M2.6 18.6c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/></svg></span>
-    <span class="rd-spot-meta"><span class="rd-kind rd-kind-simulation">Simulation</span><span class="sim-badge sim-badge-new">NEW</span></span>
-  </div>
-  <time class="rd-spot-date" datetime="2026-11-30">Nov 30, 2026 · Solar system, the Moon, and Earth hazards</time>
-  <h3 class="rd-spot-title"><a href="#sea-floor-ship-instrument">Sea Floor: real survey ships, replayed beam by beam</a></h3>
-  <p class="rd-spot-summary">Twelve sites now carry a real research cruise from NOAA&#39;s multibeam archive: 58.5 million soundings that you can replay as the ship maps the sea floor swath by swath. Each cruise is the one the modern global grid itself credits for that sea floor, and every file was checked against the processing software&#39;s own summary before it was used.</p>
-  <a class="rd-open rd-open-primary" href="sea-floor.html?site=izu-bonin">Open Sea Floor: the ship instrument <span aria-hidden="true">&rarr;</span></a>
 </article>
 <!-- RD:SPOTLIGHT:END -->
 </div>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>16</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>3</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>3</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>4</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="sea-floor-globe-zoom" data-kind="simulation" data-section="earth-orbit">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>17</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>3</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>3</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>4</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="storm-watch-page" data-kind="simulation" data-section="earth-orbit">
+  <div class="rd-entry-date"><time datetime="2026-11-30">Nov 30</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13.4 2.4L5.6 13.2h5.2l-1.2 8.4 8-11h-5.2z"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-simulation">Simulation</span><span class="rd-section">Earth</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#storm-watch-page" class="rd-anchor" title="Link to this update">Storm Watch gets its own page, and the EarthView panel is readable again by day</a></h3>
+    <p class="rd-entry-summary">Every active hurricane, typhoon and cyclone on Earth now has a full page: ranked by wind, on a map that zooms to the storms, with each storm&#39;s projected 5-day track, a scrubber, and a table of which ocean basins the feeds can currently see.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(7)</span></summary><ul><li>The Storm Watch panel on EarthView was unreadable in the daytime light theme: storm names were drawn in pale peach on white. Every colour on its cards now has a light-theme version.</li><li>The page and the panel read the same feed and print the same sentences. A dead feed is never shown as a quiet ocean, and a basin whose feed is down reads &quot;unknown&quot;, never zero.</li><li>Select a storm for its details and a table of projected positions with valid times. The projection follows the storm&#39;s current motion; it is not NHC&#39;s or JTWC&#39;s official forecast, and the page links to theirs.</li><li>The panel on EarthView now lists every active storm. It used to stop at five, even when its header counted more.</li><li>On phones the Storm Watch panel, and every button in the bottom bar, now work about two seconds into a visit instead of ten.</li><li>The phone sheet now sits on top of the bottom bar instead of sliding behind it, so the last storms in the list can be reached.</li><li>The panel on EarthView has a new ⤢ button that opens the full page, and the page links each storm back to the globe.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="storm-watch.html">Open Storm Watch <span aria-hidden="true">&rarr;</span></a><a class="rd-open" href="earth.html">Open EarthView <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="sea-floor-globe-zoom" data-kind="simulation" data-section="earth-orbit">
   <div class="rd-entry-date"><time datetime="2026-11-30">Nov 30</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.6 8.2c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/><path d="M2.6 13.4c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/><path d="M2.6 18.6c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/></svg></div>
   <div class="rd-entry-body">
