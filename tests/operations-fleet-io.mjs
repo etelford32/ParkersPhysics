@@ -73,10 +73,13 @@ const report = buildFleetReport({
             },
             forecast: {
                 dragVsQuiet: 2.5,
+                basis: 'forecast-drivers',
+                peakRateRatio: 1.8,
+                peakRateAtH: 31,
                 horizons: [
-                    { hours: 6, perigeeKm: 409.94, lossM: 62.5 },
-                    { hours: 24, perigeeKm: 409.75, lossM: 250 },
-                    { hours: 72, perigeeKm: 409.25, lossM: 750 },
+                    { hours: 6, perigeeKm: 409.94, lossM: 62.5, driftKm: 0 },
+                    { hours: 24, perigeeKm: 409.75, lossM: 250, driftKm: 1.5 },
+                    { hours: 72, perigeeKm: 409.25, lossM: 750, driftKm: 12.4, driftLowKm: 6.1, driftHighKm: 20.3 },
                 ],
             },
         }],
@@ -105,7 +108,11 @@ assert.equal(report.assets[0].vehicleProfileId, 'small-eo');
 assert.equal(report.assets[0].activeAction, 'low-drag');
 assert.equal(report.riskSummary.dominantDebrisFamily, 'Fengyun-1C ASAT (2007)');
 assert.equal(report.vehicleComparison.activeBranch.id, 'low-drag');
-assert.equal(report.limitations.length, 5);
+assert.equal(report.limitations.length, 6);
+assert.equal(report.assets[0].forecastBasis, 'forecast-drivers');
+assert.equal(report.assets[0].alongTrackDrift72hKm, 12.4);
+assert.equal(report.assets[0].alongTrackDrift72hHighKm, 20.3);
+assert.equal(report.assets[0].peakDragRateAtH, 31);
 
 const csv = fleetReportToCsv(report);
 assert.match(csv, /"ISS, ZARYA"/);
@@ -115,5 +122,7 @@ assert.match(csv, /perigee_72h_km/);
 assert.match(csv, /inside-3sigma/);
 assert.match(csv, /vehicle_profile/);
 assert.match(csv, /small-eo/);
+assert.match(csv, /along_track_drift_72h_km/);
+assert.match(csv, /forecast-drivers/);
 
 console.log('operations fleet I/O: ok');

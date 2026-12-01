@@ -15,6 +15,12 @@ name: decay-kernels
 #                               (previous-day F10.7, centred F10.7A, 7-element
 #                               ap history), a closed-form declining-cycle
 #                               lifetime, storm-splice convergence
+#   fleet-drag-outlook.mjs      the storm-driven 72 h fleet outlook on
+#                               operations.html: feed normalisers, Kp⇄Ap on the
+#                               one table, zero drift under constant drivers,
+#                               the along-track drift against a brute-force
+#                               n(a) integration, the band, scenario splice
+#   operations-fleet-io.mjs     the briefing export that carries it
 #
 # js/sgp4-wasm/** is in the path filter ON PURPOSE: both gates evaluate MSIS
 # through the committed binary, so a rebuild must re-run them.
@@ -27,6 +33,10 @@ on:
       - 'js/sgp4-wasm/**'
       - 'tests/operations-msis-drag.mjs'
       - 'tests/decay-*.mjs'
+      - 'tests/fleet-drag-outlook.mjs'
+      - 'tests/operations-fleet-io.mjs'
+      - 'js/operations/fleet-io.js'
+      - 'js/ring-current-model.js'
       - '.github/workflows/decay-kernels.yml'
   pull_request:
     paths:
@@ -35,6 +45,10 @@ on:
       - 'js/sgp4-wasm/**'
       - 'tests/operations-msis-drag.mjs'
       - 'tests/decay-*.mjs'
+      - 'tests/fleet-drag-outlook.mjs'
+      - 'tests/operations-fleet-io.mjs'
+      - 'js/operations/fleet-io.js'
+      - 'js/ring-current-model.js'
       - '.github/workflows/decay-kernels.yml'
   workflow_dispatch:
 
@@ -59,3 +73,7 @@ jobs:
         run: node tests/operations-msis-drag.mjs
       - name: Scheduled decay (time-varying drivers)
         run: node tests/decay-driver-schedule.mjs
+      - name: Storm-driven fleet drag outlook
+        run: node tests/fleet-drag-outlook.mjs
+      - name: Fleet briefing export
+        run: node tests/operations-fleet-io.mjs
