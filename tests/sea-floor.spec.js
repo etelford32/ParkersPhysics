@@ -12,11 +12,27 @@
  * no temperature is shown anywhere and the chip says so; the index missing ⇒ nothing is drawn.
  */
 import { test, expect } from '@playwright/test';
+import zlib from 'node:zlib';
 import { demTilePng } from './fixtures/climalytix-mocks.mjs';
 
 /** The synthetic sea floor every mocked tile is cut from: ~4.2 km deep with a gentle swell. */
 const seaFloor = (lat, lon) => -4200 - 600 * Math.sin(lat * 0.7) * Math.cos(lon * 0.5);
-async function mockTiles(page, { down = false } = {}) {
+/** A synthetic SRTM15+ tile (js/seafloor/srtm15-tile.js format) of the same sea floor: a quarter of each degree "measured". */
+function srtmTileGz(ty, tx) {
+    const N = 240, buf = Buffer.alloc(3 * N * N);
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        const lat = 90 - ty - (r + 0.5) / N, lon = -180 + tx + (c + 0.5) / N, k = r * N + c, e = Math.round(seaFloor(lat, lon));
+        buf.writeInt16LE(e, 2 * k);
+        buf[2 * N * N + k] = e >= 0 ? 255 : (c < N / 4 ? 0 : 254);
+    }
+    return zlib.gzipSync(buf);
+}
+async function mockTiles(page, { down = false, srtm = true } = {}) {
+    await page.route('**/api/seafloor/tile**', (r) => {
+        const q = new URL(r.request().url()).searchParams;
+        if (down || !srtm || !q.has('ty')) return r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"r2_not_configured"}' });
+        return r.fulfill({ status: 200, contentType: 'application/gzip', body: srtmTileGz(+q.get('ty'), +q.get('tx')) });
+    });
     await page.route('**/api/climalytix/dem**', (r) => {
         if (down) return r.fulfill({ status: 503, body: '' });
         const q = new URL(r.request().url()).searchParams;
@@ -139,6 +155,12 @@ test('globe: read a depth anywhere, dive under the surface there', async ({ page
     expect(d.depth).toBeGreaterThan(3500); expect(d.depth).toBeLessThan(4900);
     expect(d.cam.depthM).toBeGreaterThan(0); expect(d.cam.depthM).toBeLessThan(d.depth);
     expect(d.column).toBeNull();
+    // the dive read the 15″ archive, and says what share of the window a ship measured (the mock: a quarter)
+    const dv = await page.evaluate(() => window.__seaFloorDive);
+    expect(dv.source).toBe('srtm15');
+    expect(dv.survey.measuredShare).toBeGreaterThan(0.2); expect(dv.survey.measuredShare).toBeLessThan(0.3);
+    await expect(page.locator('#sf-stage-readout')).toContainText('SRTM15+ V2.7');
+    await expect(page.locator('#sf-stage-readout')).toContainText('measured by a ship');
     const hud = page.locator('#sf-dive-hud');
     await expect(hud).toContainText('below the surface');
     await expect(hud).toContainText('above the sea floor');
@@ -160,6 +182,71 @@ test('globe: read a depth anywhere, dive under the surface there', async ({ page
     await page.mouse.dblclick(land.x, land.y);
     await expect(page.locator('#sf-stage-readout')).toContainText('is land');
     expect(await page.evaluate(() => window.__seaFloor.mode)).toBe('globe');
+    expect(errors).toEqual([]);
+});
+
+/** Wheel at an off-centre point; return how far that ground point ends up from the cursor, and the altitudes seen on the way. */
+async function wheelAt(page, fx, fy, notches) {
+    const cv = page.locator('#sf-globe-host canvas'); await cv.scrollIntoViewIfNeeded();
+    const bb = await cv.boundingBox(), X = bb.x + bb.width * fx, Y = bb.y + bb.height * fy;
+    const P = await page.evaluate(([x, y]) => window.__seaFloorGlobe.pointAt(x, y), [X, Y]);
+    await page.mouse.move(X, Y);
+    for (let i = 0; i < Math.abs(notches); i++) { await page.mouse.wheel(0, notches < 0 ? -100 : 100); await page.waitForTimeout(40); }
+    const seen = new Set();
+    await page.waitForFunction(() => { (window.__altSeen ||= []).push(Math.round(window.__seaFloorGlobe.state.altKm)); return !window.__seaFloorGlobe.state.zooming; }, null, { timeout: 60_000, polling: 'raf' });
+    for (const a of await page.evaluate(() => { const v = window.__altSeen; window.__altSeen = []; return v; })) seen.add(a);
+    await page.waitForTimeout(300);
+    const s = await page.evaluate(([a, o]) => window.__seaFloorGlobe.screenOf(a, o), [P.lat, P.lon]);
+    return { err: Math.hypot(s.x - X, s.y - Y), steps: seen.size, altKm: await page.evaluate(() => window.__seaFloorGlobe.state.altKm) };
+}
+
+test('globe camera: the wheel zooms toward the cursor, eased, down to 25 km', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page);
+    await page.waitForFunction(() => window.__seaFloorGlobe?.state.frames > 0, null, { timeout: 60_000 });
+    await page.evaluate(() => { window.__seaFloorGlobe.flyTo(11.3, 142.2, 3.3, 50); });
+    await page.waitForFunction(() => !window.__seaFloorGlobe.state.flying);
+    const z = await wheelAt(page, 0.64, 0.38, -4);
+    expect(z.err).toBeLessThan(4);                                        // the ground under the cursor stays under it
+    expect(z.steps).toBeGreaterThan(3);                                   // eased over frames, not one jump
+    expect(z.altKm).toBeLessThan(12000);
+    // all the way down: the floor holds, the exaggeration has eased to true scale, the note prints it
+    await wheelAt(page, 0.5, 0.5, -40);
+    const st = await page.evaluate(() => window.__seaFloorGlobe.state);
+    expect(st.altKm).toBeGreaterThan(24.9); expect(st.altKm).toBeLessThan(25.5);
+    expect(st.drawnExaggeration).toBe(1);
+    await expect(page.locator('#sf-stage-note')).toContainText('at this height (30× set');
+    expect(errors).toEqual([]);
+});
+
+test('NEGATIVE CONTROL: ?globezoom=centre zooms toward the middle of the disc, so the cursor\'s ground slides away', async ({ page }) => {
+    await boot(page, '/sea-floor.html?globezoom=centre');
+    await page.waitForFunction(() => window.__seaFloorGlobe?.state.frames > 0, null, { timeout: 60_000 });
+    await page.evaluate(() => { window.__seaFloorGlobe.flyTo(11.3, 142.2, 3.3, 50); });
+    await page.waitForFunction(() => !window.__seaFloorGlobe.state.flying);
+    expect((await wheelAt(page, 0.64, 0.38, -4)).err).toBeGreaterThan(30);
+});
+
+test('globe close range: a finer patch fades in from the dive\'s own sources, and goes away under another layer', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page);
+    await page.waitForFunction(() => window.__seaFloorGlobe?.state.frames > 0, null, { timeout: 60_000 });
+    await page.evaluate(() => { window.__seaFloorGlobe.flyTo(2, 165, 1 + 120 / 6371.0088, 50); });
+    await page.waitForFunction(() => window.__seaFloorGlobe.state.patch, null, { timeout: 60_000 });
+    const st = await page.evaluate(() => window.__seaFloorGlobe.state);
+    expect(st.patch.source).toBe('srtm15');                              // ±1° at 120 km: the 15″ archive (mocked here)
+    expect(st.patch.gridKm).toBeLessThan(0.5);
+    expect(st.drawnExaggeration).toBeCloseTo(2, 1);                       // 120 km / 60 km per ×
+    await expect(page.locator('#sf-stage-note')).toContainText('finer grid');
+    // the hover reads the patch, and says which grid
+    const cv = page.locator('#sf-globe-host canvas'), bb = await cv.boundingBox();
+    await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.move(bb.x + bb.width / 2 + 3, bb.y + bb.height / 2 + 2);
+    await expect(page.locator('#sf-map-tip')).toContainText('SRTM15+');
+    // NEGATIVE CONTROL: under the Measured layer the depth-coloured patch would contradict it — none is drawn
+    await page.check('#sf-measured');
+    await page.waitForFunction(() => !window.__seaFloorGlobe.state.patch && !window.__seaFloorGlobe.state.detail);
+    await page.uncheck('#sf-measured');
+    await page.waitForFunction(() => window.__seaFloorGlobe.state.patch, null, { timeout: 60_000 });
     expect(errors).toEqual([]);
 });
 
@@ -190,6 +277,157 @@ test('NEGATIVE CONTROL: elevation tiles down ⇒ no dive, nothing drawn in their
     await page.mouse.dblclick(s.x, s.y);
     await expect(page.locator('#sf-stage-readout')).toContainText('could not be read');
     expect(await page.evaluate(() => ({ id: window.__seaFloor.id, mode: window.__seaFloor.mode }))).toEqual({ id: 'mariana', mode: 'globe' });
+});
+
+test('NEGATIVE CONTROL: the 15″ archive down ⇒ the dive falls back to ETOPO1 and says so', async ({ page }) => {
+    await boot(page, '/sea-floor.html', { srtm: false });
+    await page.waitForFunction(() => window.__seaFloorGlobe?.state.frames > 0, null, { timeout: 60_000 });
+    await page.evaluate(() => window.__seaFloorGlobe.flyTo(2, 165, 3.3, 50));
+    await page.waitForFunction(() => !window.__seaFloorGlobe.state.flying);
+    const s = await page.evaluate(() => window.__seaFloorGlobe.screenOf(2, 165));
+    await page.mouse.dblclick(s.x, s.y);
+    await page.waitForFunction(() => window.__seaFloor.id === 'custom', null, { timeout: 60_000 });
+    const dv = await page.evaluate(() => window.__seaFloorDive);
+    expect(dv.source).toBe('etopo1'); expect(dv.survey).toBeNull(); expect(dv.fallback).toMatch(/HTTP 503/);
+    await expect(page.locator('#sf-stage-readout')).toContainText('ETOPO1');
+    await expect(page.locator('#sf-stage-readout')).not.toContainText('measured by a ship');
+});
+
+test('what has been measured: the coverage panel and the globe layer', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page);
+    await page.waitForFunction(() => window.__seaFloorCoverage && window.__seaFloorGlobe?.state.frames > 0, null, { timeout: 60_000 });
+    const doc = await page.evaluate(() => window.__seaFloorCoverage.doc);
+    await expect(page.locator('#sf-cov-head')).toContainText(`${(100 * doc.world.fraction).toFixed(1)} %`);
+    for (const id of ['#sf-cov-depth', '#sf-cov-basin', '#sf-cov-lat', '#sf-cov-size', '#sf-cov-class']) expect(await page.locator(`${id} .sf-bar`).count()).toBeGreaterThan(2);
+    await expect(page.locator('#sf-cov-size')).toContainText('5′ cells');
+    await expect(page.locator('#sf-cov-keys')).toBeHidden();
+    expect(await page.evaluate(() => window.__seaFloorGlobe.state.texture || '1440x720')).toBe('1440x720');
+    await page.check('#sf-measured');
+    await page.waitForFunction(() => window.__seaFloorGlobe.state.texture === '2880x1440');
+    expect(await page.evaluate(() => window.__seaFloorGlobe.state.water)).toBe(false);     // the water shell would tint 'predicted' blue
+    await expect(page.locator('#sf-cov-keys')).toBeVisible();
+    await expect(page.locator('#sf-cov-keys')).toContainText('predicted from satellite gravity');
+    await page.uncheck('#sf-measured');
+    await page.waitForFunction(() => window.__seaFloorGlobe.state.texture === '1440x720');
+    expect(await page.evaluate(() => window.__seaFloorGlobe.state.water)).toBe(true);
+    await expect(page.locator('#sf-cov-keys')).toBeHidden();
+    expect(errors).toEqual([]);
+});
+
+test('NEGATIVE CONTROL: coverage data down ⇒ no numbers, the layer cannot be switched on', async ({ page }) => {
+    await page.route('**/data/seafloor/coverage.json', (r) => r.fulfill({ status: 503, body: '' }));
+    await boot(page);
+    await expect(page.locator('#sf-cov-head')).toContainText('could not be loaded');
+    await expect(page.locator('#sf-measured')).toBeDisabled();
+    expect(await page.locator('#sf-cov-depth .sf-bar').count()).toBe(0);
+});
+
+test('measuring from space: gravity, our prediction, the ships, the score and the seamount instrument', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/sea-floor.html?site=ne-pacific');
+    await page.waitForFunction(() => window.__seaFloorGravity?.id === 'ne-pacific', null, { timeout: 90_000 });
+    for (const id of ['#sf-grav-g', '#sf-grav-p', '#sf-grav-m']) expect(await page.locator(id).getAttribute('data-drawn')).toBe('1');
+    const sc = await page.evaluate(async () => (await (await fetch('data/seafloor/gravity-scores.json')).json()).sites.find((s) => s.id === 'ne-pacific'));
+    await expect(page.locator('#sf-grav-site')).toContainText(`${Math.round(sc.rms_m.ours)} m`);
+    await expect(page.locator('#sf-grav-site')).toContainText('the soundings alone');
+    await expect(page.locator('#sf-grav-world')).toContainText('typical error');
+    // the instrument answers: a tall wide seamount is seen, a small deep one is not
+    const set = (id, v) => page.locator(id).evaluate((el, x) => { el.value = x; el.dispatchEvent(new Event('input')); }, v);
+    await set('#sf-sm-h', 3000); await set('#sf-sm-r', 20); await set('#sf-sm-d', 3000);
+    await expect(page.locator('#sf-sm-out')).toContainText('The satellites can see it');
+    await set('#sf-sm-h', 100); await set('#sf-sm-r', 1); await set('#sf-sm-d', 8000);
+    await expect(page.locator('#sf-sm-out')).toContainText('Below what the satellites can see');
+    // a dive in the open ocean has no baked gravity window, and the panel says so instead of drawing one
+    await page.goto('/sea-floor.html?at=2.000,165.000', { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__seaFloor?.id === 'custom', null, { timeout: 90_000 });
+    await expect(page.locator('#sf-grav-site')).toContainText('named sites');
+    expect(errors).toEqual([]);
+});
+
+test('NEGATIVE CONTROL: gravity scores down ⇒ the panel says so and draws nothing', async ({ page }) => {
+    await page.route('**/data/seafloor/gravity-scores.json', (r) => r.fulfill({ status: 503, body: '' }));
+    await boot(page, '/sea-floor.html?site=ne-pacific');
+    await expect(page.locator('#sf-grav-world')).toContainText('could not be loaded');
+    expect(await page.locator('#sf-grav-g').getAttribute('data-drawn')).toBeNull();
+});
+
+test('the ship instrument: a real cruise replayed, its residuals, its rays and its swath', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/sea-floor.html?site=izu-bonin');
+    await page.waitForFunction(() => window.__seaFloorShip?.id === 'izu-bonin', null, { timeout: 90_000 });
+    expect(await page.locator('#sf-ship-map').getAttribute('data-drawn')).toBe('1');
+    const ship = await page.evaluate(() => window.__seaFloorShip);
+    const meta = await page.evaluate(async () => (await (await fetch('data/seafloor/multibeam-index.json')).json()).sites.find((s) => s.id === 'izu-bonin'));
+    expect(ship.cells).toBe(meta.n_cells);
+    expect(ship.residual.all.median).toBe(meta.reference.median_residual_m);
+    await expect(page.locator('#sf-ship-sub')).toContainText(meta.cruise);
+    await expect(page.locator('#sf-ship-res')).toContainText('this cruise');
+    // rewind: nothing painted at the start, everything at the end
+    const scrub = (v) => page.locator('#sf-ship-t').evaluate((el, x) => { el.value = x; el.dispatchEvent(new Event('input')); }, v);
+    await scrub(0);
+    await expect(page.locator('#sf-ship-read')).toContainText('of ' + meta.n_cells.toLocaleString('en-US') + ' cells');
+    const early = await page.locator('#sf-ship-read').textContent();
+    await scrub(1000);
+    await expect(page.locator('#sf-ship-read')).toContainText(meta.n_cells.toLocaleString('en-US') + ' of ' + meta.n_cells.toLocaleString('en-US'));
+    expect(early).not.toContain(meta.n_cells.toLocaleString('en-US') + ' of ');
+    await expect(page.locator('#sf-ship-fan svg circle').first()).toBeVisible();
+    // a dive has no baked cruise, and the panel says so
+    await page.goto('/sea-floor.html?at=2.000,165.000', { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__seaFloor?.id === 'custom', null, { timeout: 90_000 });
+    await expect(page.locator('#sf-ship-site')).toContainText('named sites');
+    expect(errors).toEqual([]);
+});
+
+test('NEGATIVE CONTROL: ship soundings down ⇒ the panel says so and paints nothing', async ({ page }) => {
+    await page.route('**/data/seafloor/multibeam-index.json', (r) => r.fulfill({ status: 503, body: '' }));
+    await boot(page, '/sea-floor.html?site=izu-bonin');
+    await expect(page.locator('#sf-ship-world')).toContainText('could not be loaded');
+    expect(await page.locator('#sf-ship-map').getAttribute('data-drawn')).toBeNull();
+});
+
+test('the plan to measure the rest: ship-years, a fleet, the globe layers and a drawn line', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/sea-floor.html?site=izu-bonin');
+    await page.waitForFunction(() => window.__seaFloorSurvey?.plan && window.__seaFloorGlobe?.state.frames > 0 && window.__seaFloorCoverage, null, { timeout: 120_000 });
+    // the page prints the kernel's own number on the baked inputs
+    const want = await page.evaluate(async () => { const S = await import('/js/seafloor/survey.js'); const i = await (await fetch('data/seafloor/survey-inputs.json')).json(); return S.oceanPlan(i).shipYears; });
+    await expect(page.locator('#sf-sv-plan')).toContainText(Math.round(want).toLocaleString('en-US') + ' ship-years');
+    await expect(page.locator('#sf-sv-pub')).toContainText('unchecked');
+    // more ships, more measured by year 10
+    const at10 = () => page.evaluate(() => window.__seaFloorSurvey.fraction);
+    const f10 = await at10();
+    await page.locator('#sf-sv-ships').evaluate((el) => { el.value = 40; el.dispatchEvent(new Event('input')); });
+    expect(await at10()).toBeGreaterThan(f10);
+    // the priority layer replaces the globe's colours and the Measured toggle steps aside
+    await page.evaluate(() => document.querySelector('input[name="sf-sv-layer"][value="priority"]').click());
+    await page.waitForFunction(() => window.__seaFloorSurvey?.layer === 'priority', null, { timeout: 120_000 });
+    await expect(page.locator('#sf-measured')).toBeDisabled();
+    await expect(page.locator('#sf-cov-keys')).toContainText('a ranking, not an error');
+    await page.evaluate(() => document.querySelector('input[name="sf-sv-layer"][value="off"]').click());
+    await expect(page.locator('#sf-measured')).toBeEnabled();
+    // two clicks on the globe draw a survey line; the readout is the kernel's
+    await page.locator('#sf-stage-panel').scrollIntoViewIfNeeded();
+    await page.evaluate(() => { window.__seaFloorGlobe.flyTo(-12, -140, 3.0, 50); });   // not awaited: the flight runs on the render loop
+    await page.waitForFunction(() => !window.__seaFloorGlobe.state.flying, null, { timeout: 60_000 });
+    await page.evaluate(() => document.getElementById('sf-sv-draw').click());
+    for (const [lat, lon] of [[-8, -148], [-16, -132]]) {
+        const s = await page.evaluate(([a, o]) => window.__seaFloorGlobe.screenOf(a, o), [lat, lon]);
+        await page.mouse.click(s.x, s.y); await page.waitForTimeout(800);
+    }
+    await page.waitForFunction(() => window.__seaFloorSurveyLine, null, { timeout: 60_000 });
+    const line = await page.evaluate(() => window.__seaFloorSurveyLine);
+    expect(line.lengthKm).toBeGreaterThan(1000); expect(line.newKm2).toBeGreaterThan(0); expect(line.newKm2).toBeLessThanOrEqual(line.sweptKm2);
+    expect(await page.evaluate(() => window.__seaFloorGlobe.state.overlayLines)).toBe(3);
+    await expect(page.locator('#sf-sv-line')).toContainText('never been measured');
+    expect(errors).toEqual([]);
+});
+
+test('NEGATIVE CONTROL: survey inputs down ⇒ the panel says so and plans nothing', async ({ page }) => {
+    await page.route('**/data/seafloor/survey-inputs.json', (r) => r.fulfill({ status: 503, body: '' }));
+    await boot(page, '/sea-floor.html?site=izu-bonin');
+    await expect(page.locator('#sf-sv-head')).toContainText('could not be loaded');
+    await expect(page.locator('#sf-sv-plan')).toBeEmpty();
 });
 
 test('NEGATIVE CONTROL: no cast archive ⇒ depths stay, no temperature is invented', async ({ page }) => {

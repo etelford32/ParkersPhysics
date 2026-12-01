@@ -1,0 +1,75 @@
+name: seafloor-srtm15
+
+# The sea floor's 15″ archive (SEA_FLOOR_EARTH_PLAN.md S1): SRTM15+ V2.7 from Scripps
+# (topex.ucsd.edu/pub/srtm15_plus, ~6.4 GB, sha256-pinned in the baker) → 64 800 one-degree tiles
+# in Cloudflare R2 under seafloor/srtm15/v2.7/, served by /api/seafloor/tile to sea-floor.html's
+# dives anywhere on Earth.
+#
+# RUN IT BY HAND, once per SRTM15+ release (Actions → seafloor-srtm15 → Run workflow). It is not on
+# a schedule: the source changes about once a year and the keys are versioned.
+#
+# ORDER: the gate first; then every tile; then the repo outputs are re-derived and must equal the
+# committed ones byte for byte (`--check` — the archive in R2 and the numbers on the page are one
+# bake); then the manifest LAST (a run without it does not exist to the route) and read back; then
+# production is asked for its probe and one real tile.
+#
+# SECRETS: the same four repository secrets the Climalytix ingest uses (R2_ACCOUNT_ID,
+# R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET; optional R2_ENDPOINT). Without them the bake
+# exits 4 before downloading anything.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rows:
+        description: 'Optional ty range a:b (partial upload, no manifest). Blank = the whole planet.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seafloor-srtm15
+  cancel-in-progress: false
+
+jobs:
+  bake:
+    name: SRTM15+ → R2 tiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install
+        run: pip install 'h5py>=3.11' 'numpy>=2' boto3
+      - name: Cache the source files
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/srtm15
+          key: srtm15-v2.7-cd4f4334
+      - name: Download + sha-check
+        run: python3 scripts/build-seafloor-srtm15.py --download --raw "$RUNNER_TEMP/srtm15" --rows 0:0
+      - name: Gate (independent chunk read of a real tile)
+        run: python3 tests/seafloor_srtm15_test.py --raw "$RUNNER_TEMP/srtm15"
+      - name: Bake + publish
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID || vars.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID || vars.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY || vars.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET || vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT || vars.R2_ENDPOINT }}
+        run: |
+          if [ -n "${{ inputs.rows }}" ]; then
+            python3 scripts/build-seafloor-srtm15.py --raw "$RUNNER_TEMP/srtm15" --r2 --require-r2 --rows "${{ inputs.rows }}"
+          else
+            python3 scripts/build-seafloor-srtm15.py --raw "$RUNNER_TEMP/srtm15" --r2 --require-r2 --check
+          fi
+      - uses: actions/setup-node@v4
+        if: inputs.rows == ''
+        with:
+          node-version: '22'
+      - name: Production serves the archive
+        if: inputs.rows == ''
+        run: node scripts/check-seafloor-srtm15.mjs
