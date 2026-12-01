@@ -469,10 +469,22 @@ export function surfaceFractions({ tempAt, meanK, epsilon, locked, boilK, n = 18
 
 /**
  * The texture the renderer draws: equirectangular W×H, planet-fixed frame
- * with the substellar point (when locked) at lon 0, lat 0 — u = 0.5. Two
- * bytes per texel: R = temperature on a log scale (decode with
- * `TEMP_TEX_RANGE`), G = surface class × 40. Rendering colour comes from the
- * class; glow from the temperature. Nothing in the shader re-derives either.
+ * with the substellar point (when locked) at lon 0, lat 0 — u = 0.5. Per
+ * texel: R = HIGH byte and B = LOW byte of the temperature on a 16-bit log
+ * scale (`encodeTemp16`, decode with `TEMP_TEXEL_GLSL`), G = surface class ×
+ * 40. Rendering colour comes from the class; glow from the temperature.
+ * Nothing in the shader re-derives either.
+ *
+ * WHY 16 BITS (2026-12-01, measured on TRAPPIST-1 e's night-side ice edge):
+ * one log byte over 20–4000 K is a 2.1 % step — 5.7 K at 273 K — while the
+ * EBM's field changes ~0.7 K per texel of the 512-wide texture there, so the
+ * decoded field was flat for ~8 texels and then jumped, and the freeze line
+ * (which the shader finds on the INTERPOLATED temperature) was drawn as a
+ * staircase up to 6.6 texels off the kernel's own contour. Two bytes make the
+ * step 0.022 K. Bilinear filtering is LINEAR, so filtering R and B separately
+ * (the same weights) and recombining is exactly filtering the 16-bit value —
+ * across a carry too. R alone still decodes to within one 8-bit step
+ * (`decodeTemp`), for anything that reads only R.
  */
 export const TEMP_TEX_RANGE = [20, 4000];  // K, log-encoded
 export function encodeTemp(T) {
@@ -484,6 +496,28 @@ export function decodeTemp(byte) {
     const [lo, hi] = TEMP_TEX_RANGE;
     return lo * (hi / lo) ** (byte / 255);
 }
+export const TEMP_TEX_LEVELS = 65535;
+/** 16-bit log code of T, an integer 0…TEMP_TEX_LEVELS (high byte → R, low → B). */
+export function encodeTemp16(T) {
+    const [lo, hi] = TEMP_TEX_RANGE;
+    const x = Math.log(Math.min(Math.max(T, lo), hi) / lo) / Math.log(hi / lo);
+    return Math.round(x * TEMP_TEX_LEVELS);
+}
+/** The (possibly bilinearly mixed) R and B bytes back to kelvin — `TEMP_TEXEL_GLSL` in JS. */
+export function decodeTemp16(rByte, bByte) {
+    const [lo, hi] = TEMP_TEX_RANGE;
+    return lo * (hi / lo) ** ((rByte * 256 + bByte) / TEMP_TEX_LEVELS);
+}
+/**
+ * The shader's decoder, generated from the same constants. `t` is the
+ * texture sample (components in 0…1, i.e. byte/255). Scalar arithmetic only:
+ * the node gate transliterates it back.
+ */
+export const TEMP_TEXEL_GLSL = `
+float decodeTexelT(vec4 t) {
+  float b = (t.r * ${(255 * 256).toFixed(1)} + t.b * 255.0) / ${TEMP_TEX_LEVELS.toFixed(1)};
+  return ${TEMP_TEX_RANGE[0].toFixed(1)} * pow(${(TEMP_TEX_RANGE[1] / TEMP_TEX_RANGE[0]).toFixed(6)}, b);
+}`;
 export function temperatureTexture({ tempAt, meanK, epsilon, locked, boilK, solidSurface, width = 256, height = 128 }) {
     const at = tempAt || patternTempAt(meanK, epsilon, locked);
     const data = new Uint8Array(width * height * 4);
@@ -493,9 +527,10 @@ export function temperatureTexture({ tempAt, meanK, epsilon, locked, boilK, soli
             const lon = -Math.PI + (x + 0.5) * 2 * Math.PI / width;
             const T = at(lat, lon);
             const k = 4 * (y * width + x);
-            data[k] = encodeTemp(T);
+            const v = encodeTemp16(T);
+            data[k] = v >> 8;
             data[k + 1] = (solidSurface ? surfaceClass(T, boilK) : SURFACE.none) * 40;
-            data[k + 2] = 0;
+            data[k + 2] = v & 255;
             data[k + 3] = 255;
         }
     }

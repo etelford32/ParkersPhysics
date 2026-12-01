@@ -201,6 +201,55 @@ ok('the temperature texture encodes to within 2.1 % and carries the kernel’s c
     for (const c of classes) assert.ok(Object.values(M.SURFACE).includes(c), `class ${c}`);
 });
 
+ok('the 16-bit temperature code round-trips to 0.01 % and the GLSL decoder IS decodeTemp16 (transliterated back and run)', () => {
+    for (const T of [40, 263, 273.15, 288, 1500, 3500]) {
+        const v = M.encodeTemp16(T);
+        rel(M.decodeTemp16(v >> 8, v & 255), T, 1e-4, `T=${T}`);
+        rel(M.decodeTemp(v >> 8), T, 0.021, `R alone, T=${T}`);
+    }
+    const js = M.TEMP_TEXEL_GLSL.replace('float decodeTexelT(vec4 t)', 'function f(t)').replace(/float /g, 'let ').replace(/pow\(/g, 'Math.pow(');
+    const f = new Function(`${js}; return f;`)();
+    for (const [r, b] of [[0, 0], [120, 37.5], [140.25, 255], [255, 255]]) rel(f({ r: r / 255, b: b / 255 }), M.decodeTemp16(r, b), 1e-12, `${r},${b}`);
+});
+ok("a locked planet's freeze line, read the way the GPU reads the texture, lies on the kernel's own contour (8-bit decode = the staircase control)", () => {
+    // TRAPPIST-1 e's night-side ice edge at the page's 512×256: bilinear on the
+    // stored bytes (what LinearFilter does), crossing of 273.15 K found along
+    // each row against the exact tempAt. One log byte is 5.7 K there against
+    // ~0.7 K per texel, so the 8-bit field steps every ~8 texels.
+    const r = assessByName('TRAPPIST-1 e');
+    const at = r.climate.tempAt, W = 512, H = 256, F = 273.15;
+    const tex = M.temperatureTexture({ tempAt: at, boilK: r.climate.boilK, solidSurface: true, width: W, height: H });
+    const sample = (u, v, eight) => {
+        const fx = u * W - 0.5, fy = v * H - 0.5, x0 = Math.floor(fx);
+        const y0 = Math.max(0, Math.min(H - 1, Math.floor(fy))), y1 = Math.min(H - 1, y0 + 1);
+        const tx = fx - x0, ty = Math.max(0, Math.min(1, fy - y0)), xa = ((x0 % W) + W) % W, xb = (xa + 1) % W;
+        const bil = (c) => { const g = (y, x) => tex.data[4 * (y * W + x) + c]; return (1 - ty) * ((1 - tx) * g(y0, xa) + tx * g(y0, xb)) + ty * ((1 - tx) * g(y1, xa) + tx * g(y1, xb)); };
+        return eight ? M.decodeTemp(bil(0)) : M.decodeTemp16(bil(0), bil(2));
+    };
+    const cross = (fn) => {
+        let pl = 0, pT = fn(0);
+        for (let k = 1; k <= 3000; k++) {
+            const lon = k / 3000 * Math.PI, T = fn(lon);
+            if ((pT - F) * (T - F) <= 0 && pT !== T) return pl + (lon - pl) * (pT - F) / (pT - T);
+            pl = lon; pT = T;
+        }
+        return null;
+    };
+    const errs = (eight) => {
+        const out = [];
+        for (let i = 0; i < 120; i++) {
+            const lat = -1.2 + 2.4 * i / 119, v = (Math.PI / 2 - lat) / Math.PI;
+            const ce = cross(lon => at(lat, lon)), ct = cross(lon => sample((lon + Math.PI) / (2 * Math.PI), v, eight));
+            if (ce != null && ct != null) out.push(Math.abs(ce - ct) / (2 * Math.PI) * W);
+        }
+        return out;
+    };
+    const e16 = errs(false), e8 = errs(true);
+    assert.ok(e16.length > 80, `the edge crosses ${e16.length} rows`);
+    assert.ok(Math.max(...e16) < 0.25, `16-bit edge within a quarter texel: max ${Math.max(...e16)}`);
+    assert.ok(Math.max(...e8) > 2, `negative control: the 8-bit edge staircases (max ${Math.max(...e8)} texels)`);
+});
+
 ok('the GLSL surface classifier IS surfaceClass (transliterated back and run)', () => {
     const js = M.SURFACE_CLASS_GLSL.replace(/float surfaceClassGL\(float T, float boilK\)/, 'function f(T, boilK)').replace(/float /g, 'let ');
     const f = new Function(`${js}; return f;`)();
@@ -217,7 +266,8 @@ ok('stage.js draws kernel numbers and computes no physics', () => {
     }
     assert.ok(!/pow\(\s*rim/.test(src), 'no pow(rim, n) limb terms');
     assert.ok(src.includes('${HC_OVER_LK_600'), 'the glow constant is interpolated from the kernel, never typed');
-    assert.ok(src.includes('${T_LO') && src.includes('TEMP_TEX_RANGE'), 'the texture decode is interpolated from the kernel');
+    assert.ok(src.includes('${TEMP_TEXEL_GLSL}') && src.includes('decodeTexelT(t)'), 'the texture decode is the kernel’s generated 16-bit decoder');
+    assert.ok(!/decodeT\(\s*t\.r\s*\)/.test(src) && !src.includes('TEMP_TEX_RANGE'), 'no 8-bit decode of R alone (it staircased the ice edge)');
 });
 ok('page.js computes no physics either', () => {
     const src = fs.readFileSync(new URL('../js/exoplanet/page.js', import.meta.url), 'utf8');

@@ -28,7 +28,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { orbitPosition, blackbodyRGB, decodeTemp, TEMP_TEX_RANGE, HC_OVER_LK_600, glowNormalisation, SURFACE_CLASS_GLSL, WATER } from './model.js';
+import { orbitPosition, blackbodyRGB, decodeTemp, HC_OVER_LK_600, glowNormalisation, SURFACE_CLASS_GLSL, TEMP_TEXEL_GLSL, WATER } from './model.js';
 import { UNITS } from './geology.js';
 
 const NOISE_GLSL = /* glsl */ `
@@ -42,11 +42,11 @@ float gnoise(vec3 p){ vec3 i=floor(p); vec3 f=fract(p); vec3 u=f*f*(3.0-2.0*f);
 float fbm(vec3 p){ float a=0.5, s=0.0; for(int i=0;i<6;i++){ s+=a*gnoise(p); p*=2.03; a*=0.5; } return s; }
 `;
 
-// Temperature decode and blackbody glow, mirrored from the kernel's log
-// encoding (TEMP_TEX_RANGE is interpolated, never typed).
-const [T_LO, T_HI] = TEMP_TEX_RANGE;
+// Temperature decode (the kernel's OWN generated decoder: 16-bit log, high
+// byte in R, low byte in B — an 8-bit decode here staircases the ice edge)
+// and blackbody glow.
 const TEMP_GLSL = /* glsl */ `
-float decodeT(float b){ return ${T_LO.toFixed(1)} * pow(${(T_HI / T_LO).toFixed(4)}, b); }
+${TEMP_TEXEL_GLSL}
 // Thermal glow ON THE SAME EXPOSURE as reflected starlight: Planck at 600 nm
 // over the starlight's own 600 nm radiance at this distance (uGlowNorm, from
 // the kernel). The glow's HUE is a display ramp from deep red to orange-white.
@@ -90,7 +90,7 @@ float elevAt(vec2 k){ return texture2D(uElev, k).r; }
 void main(){
   vec2 uvk = vec2(vUv.x, 1.0 - vUv.y);                    // kernel row 0 = north; sphere v = 1 at the north pole
   vec4 t = texture2D(uTemp, uvk);
-  float T = decodeT(t.r);
+  float T = decodeTexelT(t);
   vec3 q = normalize(vLocal);
   vec3 L = normalize(uStarPos - vPosW);
   vec3 N = normalize(vNormalW);
