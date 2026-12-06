@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-card-sooner', date: '2026-12-06', pr: null,
+      title: 'EarthView: the location card appears seconds sooner, and Storm Watch is never buried', kind: 'fix',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'EarthView\'s location card used to wait until every image on the page had finished loading, which on a slow connection or phone could be 20 seconds or more. It now starts as soon as the globe is up. '
+             + 'Visitors who had once dragged the Storm Watch panel could find it hidden under the card for good; a panel left mostly covered is now moved back beside the card.',
+      highlights: [
+          'Measured before the change: the card showed after 18 to 28 seconds in a test browser. It now shows when the page\'s own code is ready, without waiting for the satellite images still downloading.',
+          'We also measured how accurate a month-long rain forecast can be, against real rain gauges: useful daily for about ten days, weekly odds with a small edge out to four weeks. That work comes next.',
+      ],
+      links: [{ href: 'earth.html', label: 'EarthView' }] },
     { id: 'exoplanet-geology', date: '2026-11-30', pr: null,
       title: 'Exoplanet Simulator: continents, oceans and rivers that follow from rules', kind: 'simulation',
       section: 'deep-space', icon: 'planet',

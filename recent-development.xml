@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Mon, 30 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sun, 06 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>EarthView: the location card appears seconds sooner, and Storm Watch is never buried</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-card-sooner</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-card-sooner</guid>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;EarthView&amp;#39;s location card used to wait until every image on the page had finished loading, which on a slow connection or phone could be 20 seconds or more. It now starts as soon as the globe is up. Visitors who had once dragged the Storm Watch panel could find it hidden under the card for good; a panel left mostly covered is now moved back beside the card.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Measured before the change: the card showed after 18 to 28 seconds in a test browser. It now shows when the page&amp;#39;s own code is ready, without waiting for the satellite images still downloading.&lt;/li&gt;&lt;li&gt;We also measured how accurate a month-long rain forecast can be, against real rain gauges: useful daily for about ten days, weekly odds with a small edge out to four weeks. That work comes next.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Exoplanet Simulator: continents, oceans and rivers that follow from rules</title>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;Every panel over the 3D view is a movable, resizable window, and operational altitude bands (VLEO, station, constellation, SSO) are drawn as a ruler you can click.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/upper-atmosphere.html&quot;&gt;Open Upper Atmosphere&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>CME data restored after NASA moved DONKI</title>
-      <link>https://parkersphysics.com/recent-development.html#donki-host-move</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#donki-host-move</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;NASA moved its DONKI service and the old addresses began returning a web page instead of data. All CME, flare and notification feeds now use the new host with a fallback.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/space-weather.html&quot;&gt;Open Space Weather&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

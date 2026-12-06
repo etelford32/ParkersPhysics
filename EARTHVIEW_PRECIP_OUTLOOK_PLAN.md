@@ -1,0 +1,270 @@
+# EarthView precipitation outlook — 1 to 35 days, with its accuracy measured
+
+*Written 2026-12-01..06. Status: **MEASURED + PLANNED, not built.** The numbers in §1
+are real — GEFS forecasts scored against rain gauges — and reproduce with
+`scripts/precip_skill_spike/` (§9). Nothing in §3–§7 exists yet.*
+
+The ask: a precipitation forecast on EarthView reaching a month out, daily and
+weekly dialled in as close to reality as we can get, and **a calculation of
+exactly how accurate it could be**. This document answers the last part first,
+because it decides what the product is allowed to say at each lead.
+
+---
+
+## 0. The answer in five lines
+
+1. **Days 1–5 are a real forecast.** Calibrated "will it rain ≥ 1 mm at this
+   gauge" beats the local normal by a Brier skill of **0.39 on day 1, 0.19 on
+   day 5**; the rain/no-rain call is right **86 %** of the time on day 1 against
+   **77 %** for always saying the usual.
+2. **Days 6–10 are a fading forecast** (BSS 0.13 → 0.03). Worth showing, with
+   the odds pulled toward normal — which calibration does on its own.
+3. **Daily rain past day ~12 has NO measurable skill** (BSS ≤ 0.007, CI touching
+   0 by day 28). We must not draw daily rain beyond day ~10–12 as a forecast.
+4. **Weekly totals keep a little skill to week 4**: anomaly correlation
+   **0.65 / 0.33 / 0.20 / 0.15** for weeks 1–4; tercile RPSS **0.25 / 0.06 /
+   0.025 / 0.018**. Week 3–4 is "a tilt of the odds", strongest in the tropics.
+5. **The ceiling** (the model's own predictability, §1.3) is **0.91 → 0.43**:
+   day 1 r = 0.91, week 2 0.54, weeks 3–4 ≈ 0.44. We realise ~80 % of it on
+   day 1 and only ~35–45 % of it in weeks 3–4 — that gap is what calibration,
+   more models and more members can still win; the ceiling itself is physics.
+
+---
+
+## 1. What was measured
+
+### 1.1 Set-up (the honest version)
+
+| | |
+|---|---|
+| Forecast | **NOAA GEFS v12 ensemble mean**, 00Z, every 7 days, **92 inits 2025-01-01 → 2026-09-30**, every 6-h APCP bucket to 840 h (35 d), 0.5°, byte-ranged from the public `noaa-gefs-pds` bucket |
+| Truth | **GHCN-Daily rain gauges** (QC-passed PRCP), public `noaa-ghcn-pds` bucket — real observations, not a model analysis |
+| Gauges | **837**, ≥ 90 % complete 2025-01 → 2026-11 and ≥ 80 % complete 2016–2024, thinned to **one per 2° box** (the US network would otherwise be half the sample). 21 % tropics, 65 % NH extratropics, 14 % SH extratropics |
+| Baseline | each gauge's **own 2016–2024 climatology** for that time of year (±15 d): wet-day frequency, mean, weekly-total terciles |
+| Honesty rule | every fitted thing — the gauge's reporting-day offset (GHCN days end at local observation time, 06–07 local for many), the P(wet) logistic, the quantile map, the tercile model — is **fitted on one calendar year and scored on the other** (2-fold by year). No number below is scored on the data that fitted it |
+| CIs | 95 % block bootstrap **over inits** (a whole forecast is one block) |
+
+Gauge-point verification of a 0.5° (~50 km) model is the **harsh** test — a
+gauge sees a thunderstorm the grid box averages away. That is the test that
+matches the user's question ("as accurate as we can to reality"), and it is
+why day-1 numbers sit below gridded-analysis scores in the literature.
+
+### 1.2 Daily — "will it rain at my place on day N?" (calibrated)
+
+| Lead | BSS P(≥1 mm) vs normal [95 %] | rain/no-rain right | normal's rate | ETS ≥1 mm | ETS ≥10 mm | anomaly r | MAE mm (fc / normal) |
+|---|---|---|---|---|---|---|---|
+| 1 | **0.387** [0.372, 0.401] | 85.8 % | 76.9 % | 0.43 | 0.34 | 0.72 | 1.82 / 3.05 |
+| 2 | 0.326 [0.312, 0.341] | 84.4 % | 76.9 % | 0.39 | 0.30 | 0.67 | 2.03 / 3.09 |
+| 3 | 0.279 [0.265, 0.291] | 83.0 % | 76.7 % | 0.35 | 0.27 | 0.63 | 2.17 / 3.09 |
+| 4 | 0.243 | 81.9 % | 76.7 % | 0.32 | 0.26 | 0.59 | 2.34 / 3.17 |
+| 5 | 0.186 [0.173, 0.203] | 80.3 % | 76.5 % | 0.28 | 0.22 | 0.52 | 2.57 / 3.18 |
+| 6 | 0.134 | 79.4 % | 77.2 % | 0.23 | 0.18 | 0.47 | 2.54 / 3.06 |
+| 7 | 0.092 [0.078, 0.105] | 78.7 % | 77.4 % | 0.20 | 0.16 | 0.41 | 2.62 / 3.05 |
+| 8 | 0.072 | 78.0 % | 76.9 % | 0.18 | 0.14 | 0.37 | 2.72 / 3.05 |
+| 10 | 0.027 [0.020, 0.035] | 77.1 % | 76.6 % | 0.13 | 0.12 | 0.25 | 3.00 / 3.10 |
+| 12 | 0.016 | 76.8 % | 76.6 % | 0.13 | 0.12 | 0.21 | 3.21 / 3.18 |
+| 14 | 0.007 [0.003, 0.012] | 77.6 % | 77.4 % | 0.11 | 0.11 | 0.17 | 3.01 / 3.06 |
+| 21 | 0.003 [0.001, 0.006] | 77.5 % | 77.3 % | 0.10 | 0.10 | 0.14 | 3.08 / 3.06 |
+| 28 | 0.002 [−0.000, 0.004] | 77.5 % | 77.4 % | 0.10 | 0.10 | 0.14 | 3.09 / 3.05 |
+
+Read it this way: the **BSS** column is the product's honest headline (it
+scores probabilities against the local normal). ETS ≈ 0.10 at long leads is
+NOT skill — it is the gauge's seasonal wet/dry pattern being reproduced
+(the same reason the "anomaly r" floor sits at ~0.14: forecast and gauge
+share the season). The MAE crossover is ~day 11: past it a single amount is
+worse than the normal. Days 34–35 rest on a small, region-biased subset
+(only gauges whose reporting day ends before 00Z fit inside 840 h) — ignore.
+
+### 1.3 Weekly totals — "wetter or drier than normal this week?"
+
+| Week | anomaly r (log) [95 %] | RPSS terciles [95 %] | tercile hit | the ceiling r (perfect model, ∞ members) |
+|---|---|---|---|---|
+| 1 (d1–7) | **0.654** [0.636, 0.669] | **0.254** [0.238, 0.270] | 56.9 % | 0.83 |
+| 2 (d8–14) | 0.334 [0.306, 0.359] | 0.063 [0.049, 0.074] | 45.8 % | 0.54 |
+| 3 (d15–21) | 0.198 [0.179, 0.217] | 0.025 [0.018, 0.031] | 41.9 % | 0.44 |
+| 4 (d22–28) | 0.146 [0.125, 0.166] | 0.018 [0.012, 0.024] | 41.3 % | 0.43 |
+
+Tercile chance is 33.3 %. By region (anomaly r / RPSS):
+
+| | week 1 | week 2 | week 3 | week 4 |
+|---|---|---|---|---|
+| Tropics | 0.62 / 0.20 | 0.35 / 0.076 | **0.26 / 0.058** | **0.18 / 0.048** |
+| NH extratropics | 0.64 / 0.25 | 0.32 / 0.052 | 0.18 / 0.015 | 0.14 / 0.009 |
+| SH extratropics | 0.73 / 0.35 | 0.38 / 0.107 | 0.22 / 0.051 | 0.14 / 0.039 |
+| CONUS | 0.63 / 0.24 | 0.34 / 0.064 | 0.18 / 0.023 | 0.13 / 0.018 |
+
+Weeks 3–4 are best in the tropics (MJO / ENSO teleconnection signal) and
+weakest in the NH mid-latitudes — the literature's picture, measured here.
+
+### 1.4 "Exactly how accurate it could be" — the ceiling
+
+The ceiling is measured, not quoted. For 13 inits (one every 7 weeks, all
+seasons) we pulled **11 GEFS members**; one member plays the truth and the
+mean of the other 10 the forecast (perfect-model / potential predictability).
+Splitting the variance into signal (the members agree) and noise (they
+don't) gives the **infinite-ensemble limit** r∞ = √(S/(S+N)):
+
+| Lead | r, real (vs gauges) | r, perfect model (10-member mean) | **r∞ ceiling** | signal/noise |
+|---|---|---|---|---|
+| day 1 | 0.72 | 0.90 | **0.91** | 5.0 |
+| day 3 | 0.63 | 0.80 | 0.82 | 2.0 |
+| day 5 | 0.52 | 0.68 | 0.71 | 1.0 |
+| day 7 | 0.41 | 0.56 | 0.60 | 0.57 |
+| day 10 | 0.25 | 0.38 | 0.45 | 0.25 |
+| day 14 | 0.17 | 0.34 | 0.41 | 0.21 |
+| day 21/28 | 0.14 | 0.28 | 0.36 | 0.15 |
+| week 1 | 0.65 | 0.81 | **0.83** | 2.2 |
+| week 2 | 0.33 | 0.48 | 0.54 | 0.41 |
+| week 3 | 0.20 | 0.37 | 0.44 | 0.24 |
+| week 4 | 0.15 | 0.36 | 0.43 | 0.23 |
+
+Two honest caveats about the ceiling: (1) it is **GEFS's own world** — a
+model can over- or under-state its predictability (the "signal-to-noise
+paradox" runs both ways), so it is an estimate of the bound, not a law;
+(2) the long-lead ceiling includes the shared seasonal cycle (both sides are
+anomalies from the gauge normal, and a model's own normal differs from it),
+which inflates r∞ at weeks 3–4 a little. Even so, the gap (real 0.15 vs
+ceiling ~0.4 in week 4) says **weeks 3–4 are where post-processing and
+multi-model averaging have the most to win**, and days 1–3 the least
+(80 % of the ceiling already realised; the rest is gauge representativeness
+— a point sees what a 50 km box cannot).
+
+---
+
+## 2. What EarthView has today, and why none of it can do this
+
+| Piece | What it is | Why it can't carry a 35-day forecast |
+|---|---|---|
+| `weather_grid_cache` / `WeatherHistory` channel 8 | Open-Meteo (or MET Norway fallback) hourly precip on a **5° 72×36** grid | 5° is ~550 km — it cannot say anything about a place. Only **22 days** of genuine Open-Meteo frames exist (archive since 2026-11-09; before that every frame was the MET Norway fallback). Since the 11-08 pacing fix Open-Meteo wins ~2/3 of hourly runs |
+| `js/precip-forecast.js` (climatology / anomaly-persistence / AR(3)) | Browser-side statistical forecasters on that grid | Statistical persistence of 5° rain fields has no skill past hours; they were built to beat persistence, not NWP |
+| `js/precip-climatology.js`, `js/precip-bias-tracker.js` | Per-browser IndexedDB climatology + EWMA bias | A climatology learned in one visitor's browser over days is not a climatology. The real one (§1.1) needs years of gauges |
+| `js/nasa-precip-extractor.js` | IMERG **inverted from GIBS display colours** (±20 % by its own header) | Fine as a picture; not a truth to calibrate against |
+| `js/air-quality-feed.js` (verdict card) | Open-Meteo per-location, 8 days, `precipitation_probability` | The best piece today — but it's a single bootstrap model, uncalibrated, stops at day 8, and nothing scores it |
+
+Keep all of them (the globe uses them; the AR forecasters are the
+pipeline's own baselines). The outlook is a **new, separate product**, the
+same way the CME eruption outlook is separate from the flux-rope forecast.
+
+---
+
+## 3. Architecture — reuse, don't fork
+
+```
+GitHub Actions (Climalytix ingest worker, scripts/climalytix_ingest/)
+  ├─ GEFS 00Z: geavg + 30 members, APCP 6-h buckets f006..f840, 0.5°  (byte-range, ~17 MB/member)
+  ├─ [phase 2] ECMWF open-data ENS 0.25°, tp to 360 h (ecmwf-forecasts bucket, reachable)
+  └─ calibrate (§4) → R2 point tiles / 1° outlook tiles  (the Climalytix tile format, point-tile.js)
+        ↓
+/api/precip/outlook?lat&lon     (one route: daily d1–10 + weekly w1–4, every value with its skill tag)
+        ↓
+EarthView: verdict-card week strip + day view (days 1–10) · "Next 4 weeks" strip (weekly terciles)
+           · globe layer "Rain outlook" (week-N tercile tilt map, 1°)
+Climalytix: the same series as a ladder member (SiteSeries contract)
+        ↓
+cron: lock every issued outlook → score against GHCN daily → the ledger (§6)
+```
+
+- **One ingest**, the Climalytix one (`CLIMALYTIX_PLAN.md` §17): it already
+  byte-ranges GFS from AWS on GitHub Actions and writes R2 point tiles with a
+  Python↔JS byte-pinned format. GEFS is a second product on the same worker;
+  the spike's `fetch_gefs.py` is the proof that it is ~3.5 s per member-run.
+- **No Supabase growth** for fields (R2 only, the offload plan's rule). The
+  ledger rows are small (per gauge-week), like `cme_outlook_issues`.
+- **Members, not just the mean**: P(≥1 mm) and terciles need the spread.
+  The spike calibrated off the mean alone; members are phase 1's first gain.
+
+## 4. Calibration — the "dialled in" part
+
+Everything is fitted on **GEFS v12 reforecasts** (public `noaa-gefs-retrospective`,
+2000–2019, Days 1–10 and 10–35, verified reachable) against **GHCN gauges
+2000–2019**, then checked out-of-sample on the live 2025–26 archive above.
+Twenty years is what the spike's one-year-per-fold fits lack.
+
+| Product | Method | Fitted where |
+|---|---|---|
+| Daily P(≥1 mm), P(≥10 mm), d1–10 | logistic regression on log1p(ens mean), member wet fraction, logit(local normal) — the spike's model plus spread | per lead day, per climate zone (Köppen or 10° band), seasonal window ±30 d |
+| Daily amount (median + 10/90 %) | censored quantile mapping (wet-day amounts) | same |
+| Weekly terciles w1–4 | logistic on the standardised log weekly anomaly (spike's model) **+ MJO phase/amplitude + Niño-3.4** as predictors | per week, per zone; MJO/ENSO terms only where they verify |
+| Gridded (globe layer) | the same fits evaluated at 1° using a gauge-free normal (ERA5 or the reforecast's own climatology — the model-climate bias correction) | — |
+
+Rules the gates will pin (each from the spike):
+- Calibrated probabilities **shrink to the normal** by themselves as skill
+  fades — never hand-truncate; a week-4 tilt of 38 / 33 / 29 is the honest output.
+- Every fit is scored out-of-sample; a calibration that "improves" in-sample
+  and not out-of-sample is rejected (the Boötes rule: judge on the held-out set).
+- The gauge's reporting-day offset is FITTED, never assumed (the spike found
+  eight different offsets in use: 250 gauges at +6 h, 122 at −24 h…).
+
+Expected gains (to be measured, not promised): members + reforecast
+calibration typically add 0.02–0.05 BSS at days 1–5; MJO/ENSO conditioning
+lifts week 3–4 RPSS where those modes are active (tropics, ENSO winters);
+an ECMWF+GEFS blend usually buys ~0.5–1 day of lead in week 1–2.
+
+## 5. What EarthView shows (and the words it may use)
+
+| Lead | Shown | Wording rule |
+|---|---|---|
+| Days 1–5 | daily chance of rain + expected amount + range, hourly in the day view (existing hourly Open-Meteo for d1–2 stays) | "forecast" |
+| Days 6–10 | daily chance + amount range, visibly wider | "outlook" + the skill chip |
+| Days 11–35 | **NO daily values.** Weekly totals only | — |
+| Weeks 1–4 | wetter / near / drier odds vs this place's normal, and the normal itself in mm | "Odds tilt wetter" only when the top tercile ≥ 40 %; else "close to normal — no strong signal" |
+
+Every value carries a **skill chip** read from the ledger (§6), seeded with
+§1's numbers until the ledger has its own: e.g. *"Day 7 · right about rain
+79 % of the time here (normal 77 %)"*; *"Week 3 · weak signal (tercile right
+42 % vs 33 % by chance)"*. Never a probability without its track record.
+The globe layer shows the week-N tercile map with the same rule (pale where
+no tercile reaches 40 %).
+
+## 6. The ledger — accuracy measured forever, not once
+
+The CME ledger pattern (`js/cme-ledger-status.js`): a daily cron locks each
+issued outlook (per gauge in a fixed verification set — the spike's 837 —
+plus the user's saved places), and scores it when the GHCN day arrives
+(GHCN-D lags 1–3 days). Published on a Precipitation Skill card: BSS by
+lead, weekly RPSS, reliability diagram, by region. `pipeline_heartbeat`
+`precip_ledger`, registered in `js/pipeline-registry.js` so status.html
+watches it. A missing day is a gap, never "dry".
+
+## 7. EarthView itself first — it is slow and partly broken
+
+Measured 2026-12-01 (SwiftShader, feeds failing fast; scripts in the session
+scratchpad). Adding a precip product on top of a page whose panels respond
+in 1–7 s would bury it.
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | The verdict card started on `window 'load'`, which waits for every image in flight (three-globe textures, GIBS retries): card visible at **18–28 s** (desktop / phone) | **FIXED in this branch** — starts when the module reaches it (~7 s desktop on SwiftShader) |
+| 2 | A Storm Watch position saved before its home moved beside the card is restored inline **under** the card (z 70 > 60) — returning users see no Storm Watch at all | **FIXED in this branch** — re-homed when > 50 % covered (desktop only) |
+| 3 | The card block sits at the very end of the module, after the top-level `await wxGridHistory.open()` (earth.html ~10274) and ~7,000 lines of WebGL setup | planned: move it beside the Storm Watch mount (~6330) with the `_stormFlyPending` fallback for `flyTo` and a guard on `satTracker` — card at ~1–2 s |
+| 4 | The render loop runs the full composer (render, bloom, trail compositor, particles) every rAF with no idle throttle; on software GL ~0.8–0.95 s per frame back-to-back, so every tap waits **1.3–6.9 s** — this is "the panel is super slow" (the card's own refresh is 1.5–2.7 ms) | planned: frame budget + idle throttle (camera still ⇒ ≤ 15 fps, skip bloom on slow tiers), yield a frame on pointerdown inside a panel |
+| 5 | First frame compiles every shader on the main thread (one 4.4–5 s long task) | planned: `compileAsync`/staged programs after the first frame |
+| 6 | Storm Watch minimise/drag wiring (earth.html ~17030–17086) lands after the await (~7 s) | planned: move above the await |
+| 7 | Phone: the consent banner (z 9000) covers the dock button on a first visit | planned: lift the banner above the toolbar on ≤ 768 px |
+
+On a real GPU #4–#5 shrink a lot; #1–#3 and #6–#7 do not depend on the GPU.
+
+## 8. Phases
+
+| Phase | Deliverable | Gate |
+|---|---|---|
+| **E** (now) | §7 #3–#7 | load + tap-latency numbers re-measured; existing earth gates green |
+| **P0** | spike (this doc) | `results-2026-12-01.json` reproduces |
+| **P1** | GEFS members in the Climalytix ingest; reforecast calibration bake (`scripts/build-precip-calibration.py`, sha-pinned, `--check`); PURE `js/precip-outlook.js` kernel (the logistic/quantile/tercile evaluators — JS mirror byte-pinned to the Python fit) | out-of-sample BSS/RPSS ≥ the spike's, by lead; node gate on the kernel |
+| **P2** | `/api/precip/outlook` + verdict card day view (d1–10) + "Next 4 weeks" strip | browser gate with a synthetic outlook; dead feed ⇒ no numbers, says why |
+| **P3** | the ledger cron + skill card + status registration | `node tests/precip-ledger.mjs`; production probe workflow like `cme-ledger-daily.yml` |
+| **P4** | ECMWF open-data ENS blend; MJO/ENSO predictors for weeks 3–4; globe tercile layer | each kept ONLY if it beats P1 out of sample |
+
+## 9. Reproduce §1
+
+```
+pip install eccodes numpy pandas
+python scripts/precip_skill_spike/ghcn_prcp.py 2025 ghcn   # and 2016..2024, 2026 (~3 min, streams 1.9 GB)
+curl -o ghcn/ghcnd-stations.txt https://noaa-ghcn-pds.s3.amazonaws.com/ghcnd-stations.txt
+python scripts/precip_skill_spike/fetch_gefs.py gefs avg $(dates every 7 d 20250101..20260930)   # ~6 min, 6.7 GB
+python scripts/precip_skill_spike/fetch_gefs.py members c00 <13 dates>   # and p01..p10, ~10 min, 10 GB
+python scripts/precip_skill_spike/spike.py gefs ghcn out.json members   # ~10 min
+```
+
+Exact inits are in `results-2026-12-01.json` (`init_range`, every 7 days; members
+every 49 days from 2025-01-08). Both buckets are public and need no credentials.

@@ -17569,9 +17569,31 @@ initDebugOverlay({ renderer, layerRegistry: _layerRegistry });
                 console.error('[EarthView] verdict card failed to start:', err);
             }
         };
-        // Lazy-init after first paint so the globe's LCP is unaffected.
-        if (document.readyState === 'complete') setTimeout(startVerdict, 0);
-        else window.addEventListener('load', () => setTimeout(startVerdict, 0), { once: true });
+        // Start as soon as the module reaches this point — NOT on
+        // window 'load'. 'load' waits for every image in flight (the
+        // three-globe textures, GIBS snapshots that retry day by day), and
+        // was MEASURED at 18–28 s on SwiftShader (0.75 s once, when nothing
+        // had started yet): the card sat empty that whole time. The module
+        // only gets here after the globe has drawn, so first paint is
+        // unaffected; a macrotask keeps the card's own boot off this frame.
+        setTimeout(() => {
+            startVerdict();
+            // A Storm Watch position SAVED before the panel's home moved
+            // beside the card (draggable-panel.js restores it inline) can
+            // now sit entirely under the card (z 70 > 60) — measured: every
+            // probe point landed on #ev-verdict-card, so returning users saw
+            // no Storm Watch at all. Re-home it when it is mostly covered.
+            requestAnimationFrame(() => {
+                const sw = document.getElementById('storm-watch-panel');
+                const card = document.getElementById('ev-verdict-card');
+                if (!sw || !card || !sw.style.left || matchMedia('(max-width: 768px)').matches) return;
+                const a = sw.getBoundingClientRect(), b = card.getBoundingClientRect();
+                const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+                const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+                const area = Math.max(1, a.width * Math.min(a.height, 200));
+                if (ix * Math.min(iy, 200) / area > 0.5) resetPanelPosition(sw);
+            });
+        }, 0);
     }
 }
 </script>
