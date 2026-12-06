@@ -150,6 +150,27 @@ check('rtsw: mag + plasma joined', samples[0].bz === -5.6 && samples[0].v === 42
 check('rtsw: NOAA fill → NaN', Number.isNaN(samples[1].bz));
 check('rtsw: plasma gap stays NaN', Number.isNaN(samples[1].v));
 
+{
+    const time_tag = '2026-12-06T02:54:00';
+    const activeMag = { time_tag, source: 'SOLAR1', active: true, bz_gsm: -8 };
+    const inactiveMag = { time_tag, source: 'ACE', active: false, bz_gsm: 2 };
+    const inactiveOffGrid = { ...inactiveMag, time_tag: '2026-12-06T02:54:02' };
+    const legacyMag = { time_tag, bz: 3, bx_gsm: 1, by_gsm: 1 };
+    const activeWind = { time_tag, source: 'SOLAR1', active: true, proton_speed: 430, proton_density: 5 };
+    const inactiveWind = { time_tag, source: 'IMAP', active: false, proton_speed: 580 };
+    for (const reverse of [false, true]) {
+        const magnetic = [activeMag, inactiveMag, inactiveOffGrid, legacyMag];
+        const plasma = [activeWind, inactiveWind];
+        const driver = rtswDriver(reverse ? magnetic.reverse() : magnetic, reverse ? plasma.reverse() : plasma);
+        check(`rtsw: operational primary wins regardless of row order (reverse=${reverse})`,
+            driver.length === 1 && driver.samples[0].bz === -8 && driver.samples[0].v === 430);
+    }
+    check('rtsw: explicit GSE data is not presented as GSM',
+        Number.isNaN(parseRtsw([{ time_tag, bz_gse: -9 }], [])[0].bz));
+    check('rtsw: legacy unflagged payload remains supported',
+        parseRtsw([legacyMag], [])[0].bz === 3);
+}
+
 const drv = rtswDriver(mag, wind);
 check('rtsw driver: source observed / frame gsm',
     drv.meta.source === 'observed' && drv.meta.frame === 'gsm');
