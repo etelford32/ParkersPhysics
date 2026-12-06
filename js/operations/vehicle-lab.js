@@ -52,6 +52,9 @@ export function mountVehicleLab({
     if (!host || !fleet || !tracker || !vehicleStore) return null;
     let selectedId = getSelectedId();
     let snapshot = null;
+    let editorKey = null;     // what the rendered editor was built from
+    let resultsCtx = null;    // asset + config the branch cards act on
+    const resultsHtml = new WeakMap();   // results element → markup last written
 
     function selectedAsset() {
         if (selectedId == null) return null;
@@ -120,11 +123,13 @@ export function mountVehicleLab({
         const asset = selectedAsset();
         if (!asset) {
             snapshot = null;
+            editorKey = null;
             host.innerHTML = `<div class="op-veh-empty">Select a ready fleet asset to assign a spacecraft design and compare actions.</div>`;
             return;
         }
         if (asset.status !== 'ready' || !asset.tle) {
             snapshot = null;
+            editorKey = null;
             host.innerHTML = `<div class="op-veh-empty">Waiting for ${esc(asset.name)} TLE data…</div>`;
             return;
         }
@@ -169,6 +174,32 @@ export function mountVehicleLab({
             </button>`;
         }).join('');
 
+        // The RESULTS (branch cards) follow the live drivers; the EDITOR
+        // (selects, assumption inputs, action targets) depends only on the
+        // asset and its config. Space-weather / decay-rate / MSIS updates
+        // arrive while the operator is typing, and rebuilding the editor
+        // then threw away the open <details>, the focused input and every
+        // value not yet applied (the input detached mid-fill — 1 in 5 runs
+        // of tests/operations-fleet-ready.spec.js). So the editor is rebuilt
+        // ONLY when its own key changes; a driver update rewrites the
+        // branch cards alone, and only when their markup actually changed.
+        const nextEditorKey = JSON.stringify([asset.noradId, asset.name, config]);
+        const resultsEl = host.querySelector('[data-veh-results]');
+        if (nextEditorKey === editorKey && resultsEl) {
+            renderResults(resultsEl, asset, config, branchCards);
+            return;
+        }
+
+        // Full rebuild (selection or config changed): carry the operator's
+        // place across it — the assumptions fold-out stays open and the
+        // focused field keeps focus and caret.
+        const wasOpen = host.querySelector('.op-veh-assumptions')?.open ?? false;
+        const focused = host.contains(document.activeElement) ? document.activeElement : null;
+        const focusId = focused?.id || null;
+        let caret = null;
+        try { caret = focused ? [focused.selectionStart, focused.selectionEnd] : null; } catch { caret = null; }
+
+        editorKey = nextEditorKey;
         const bc = ballisticCoefficient(config, config.attitude);
         host.innerHTML = `
             <div class="op-veh-topline">
@@ -179,7 +210,7 @@ export function mountVehicleLab({
                 <label><span>Design</span><select id="op-veh-profile">${profileOptions}</select></label>
                 <label><span>Attitude</span><select id="op-veh-attitude">${attitudeOptions}</select></label>
             </div>
-            <details class="op-veh-assumptions">
+            <details class="op-veh-assumptions"${wasOpen ? ' open' : ''}>
                 <summary>Physical &amp; propulsion assumptions</summary>
                 <div class="op-veh-fields">
                     ${field('op-veh-mass', 'Wet mass', config.massKg, 'kg', '0.1')}
@@ -199,7 +230,7 @@ export function mountVehicleLab({
                 <button type="button" id="op-veh-apply" class="op-veh-apply">Apply assumptions</button>
             </div>
             <div class="op-veh-compare-head"><span>72-hour action comparison</span><span>Select a column to animate the vehicle</span></div>
-            <div class="op-veh-branches">${branchCards}</div>
+            <div class="op-veh-branches" data-veh-results></div>
             <div class="op-veh-caveat">${esc(profile.classLabel)} template · Local drag-rate scaling, Hohmann raise, rocket equation, and first-order tangential-burn energy. Verify in the operator FDS before action.</div>
         `;
 
@@ -234,15 +265,41 @@ export function mountVehicleLab({
                 maneuverDvMs: number('op-veh-dv', config.maneuverDvMs),
             }));
         });
-        host.querySelectorAll('[data-veh-action]').forEach(button => {
-            button.addEventListener('click', () => {
+        renderResults(host.querySelector('[data-veh-results]'), asset, config, branchCards);
+
+        if (focusId) {
+            const el = host.querySelector(`#${focusId}`);
+            if (el) {
+                el.focus({ preventScroll: true });
+                if (caret && caret[0] != null) {
+                    try { el.setSelectionRange(caret[0], caret[1]); } catch { /* number inputs refuse */ }
+                }
+            }
+        }
+    }
+
+    function renderResults(el, asset, config, html) {
+        if (!el) return;
+        // Delegated click (one listener per results element) reads the
+        // CURRENT config, so an unchanged editor never holds a stale one.
+        resultsCtx = { asset, config };
+        if (!el.dataset.vehWired) {
+            el.dataset.vehWired = '1';
+            el.addEventListener('click', e => {
+                const button = e.target.closest?.('[data-veh-action]');
+                if (!button || !el.contains(button) || !resultsCtx) return;
+                const { asset: a, config: c } = resultsCtx;
                 const activeAction = button.dataset.vehAction;
-                vehicleStore.set(asset.noradId, { ...config, activeAction });
+                vehicleStore.set(a.noradId, { ...c, activeAction });
                 if (activeAction === 'maneuver') {
-                    maneuverPanel?.setDeltaV?.({ r: 0, t: config.maneuverDvMs, n: 0 });
+                    maneuverPanel?.setDeltaV?.({ r: 0, t: c.maneuverDvMs, n: 0 });
                 }
             });
-        });
+        }
+        if (resultsHtml.get(el) !== html) {
+            resultsHtml.set(el, html);
+            el.innerHTML = html;
+        }
     }
 
     const offSel = onSelectChange(id => { selectedId = id; render(); });

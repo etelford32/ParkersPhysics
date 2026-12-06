@@ -170,6 +170,22 @@ test.describe('Orbit Margin fleet-ready flow', () => {
 
         await page.click('.op-veh-assumptions summary');
         await page.fill('#op-veh-mass', '900');
+        // A live driver update mid-edit (what the SWPC bridge does at any
+        // moment) must not rebuild the editor: same input element, the
+        // un-applied value kept, the fold-out still open. This used to fail
+        // ~1 run in 5 as a race; forcing the update makes it deterministic.
+        const editSurvives = await page.evaluate(() => {
+            const before = document.querySelector('#op-veh-mass');
+            const rec = window.__op.provStore.get('idx.f107') ?? {};
+            window.__op.provStore.set('idx.f107', { ...rec, value: (rec.value ?? 150) + 1 });
+            const after = document.querySelector('#op-veh-mass');
+            return {
+                sameElement: before === after,
+                value: after?.value,
+                open: document.querySelector('.op-veh-assumptions')?.open,
+            };
+        });
+        expect(editSurvives).toEqual({ sameElement: true, value: '900', open: true });
         await page.fill('#op-veh-thrust', '0.2');
         await page.click('#op-veh-apply');
         await expect(page.locator('#op-vehicle-lab-body .op-veh-bc')).toContainText('9.78e-3', { timeout: 10_000 });
