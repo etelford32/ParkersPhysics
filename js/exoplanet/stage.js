@@ -610,7 +610,9 @@ export class ExoStage {
         const o = orbitPosition(phase, r.orbit.e);
         const ppos = new THREE.Vector3(o.x * 100, 0, -o.y * 100);
         this.planet.position.copy(ppos);
-        this.planet.scale.setScalar(this.planetScaleSystem);
+        const ep = this.epoch;
+        this.planet.scale.setScalar(this.planetScaleSystem * (ep?.radiusFactor ?? 1));
+        this._tickDisk(now, ppos);
 
         // spin: locked ⇒ the kernel's substellar meridian (texture u = 0.5 = local +X) faces the star.
         const toStar = ppos.clone().negate();
@@ -682,7 +684,7 @@ export class ExoStage {
         this.camera.updateProjectionMatrix();
         this.stars.position.copy(this.camera.position);
         this.controls.update();
-        this.sibGroup.visible = !inPlanet;
+        this.sibGroup.visible = !inPlanet && !this.epoch?.hideOthers;
         const rect = this.renderer.domElement.getBoundingClientRect();
         if (this.selLabel) {
             const v = ppos.clone().project(this.camera);
@@ -694,12 +696,93 @@ export class ExoStage {
             const oq = orbitPosition(this.simDays / q.periodDays + q.phase0, q.e || 0);
             q.mesh.position.set(oq.x * q.scaleU, 0, -oq.y * q.scaleU);
             const v = q.mesh.getWorldPosition(new THREE.Vector3()).project(this.camera);
-            const show = !inPlanet && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+            const show = !inPlanet && !this.epoch?.hideOthers && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
             q.label.hidden = !show;
             if (show) q.label.style.transform = `translate(${((v.x + 1) / 2 * rect.width + 8).toFixed(0)}px, ${((1 - v.y) / 2 * rect.height - 9).toFixed(0)}px)`;
         }
         this.renderer.render(this.scene, this.camera);
         this.lastPhase = phase;
+    }
+
+    /**
+     * The history's opening act and its star (js/exoplanet/history.js
+     * `frameAt`): e = { disk: { gas, dust } | null, radiusFactor, flashKey } (the star
+     * itself comes in through setPlanet, at its radius at that age) or null for the present-day view. Nothing here is physics:
+     * the factors are the kernel's, the disk's look is a display.
+     */
+    setEpoch(e) {
+        this.epoch = e || null;
+        if (e?.disk && this.disk && this.disk.userData.extent !== this.systemExtent) {
+            for (const c of this.disk.children) { c.geometry.dispose(); c.material.dispose(); }
+            this.system.remove(this.disk); this.disk = null;
+        }
+        if (e?.disk && !this.disk) this._buildDisk();
+        if (this.disk) this.disk.visible = !!e?.disk;
+        this.sibGroup.visible = !e?.hideOthers;
+        if (e?.flashKey != null && e.flashKey !== this._flashKey) { this._flashKey = e.flashKey; this._flashT = performance.now(); }
+        if (e?.flashKey == null) this._flashKey = null;
+    }
+
+    _buildDisk() {
+        // ~9000 dust grains and ~900 gas puffs on Keplerian circles, from 15 %
+        // of the planet's orbit out past the outermost sibling; inner grains
+        // drawn hot (display).
+        const U = 100, N = 9000, NG = 900;
+        const outer = Math.max(2.6 * U, 1.3 * (this.systemExtent || 0));
+        const rng = (() => { let a = 1234567; return () => ((a = (a * 1103515245 + 12345) >>> 0) / 4294967296); })();
+        const make = (n, size, opacity, hot) => {
+            const pos = new Float32Array(3 * n), col = new Float32Array(3 * n), rad = new Float32Array(n), th = new Float32Array(n), hgt = new Float32Array(n);
+            for (let i = 0; i < n; i++) {
+                const r = 0.15 * U + (outer - 0.15 * U) * rng() ** 2.2;
+                rad[i] = r; th[i] = 2 * Math.PI * rng(); hgt[i] = (rng() - 0.5) * r * (hot ? 0.05 : 0.12);
+                const f = Math.min(1, Math.sqrt(Math.max(0, r / U - 0.15) / 3));
+                const c = hot ? [1.0 - 0.45 * f, 0.62 - 0.12 * f, 0.32 + 0.25 * f] : [0.55 + 0.2 * (1 - f), 0.5, 0.62 + 0.2 * f];
+                col.set(c, 3 * i);
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+            const m = new THREE.PointsMaterial({ size, map: this.glowTex, vertexColors: true, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: false });
+            const pts = new THREE.Points(g, m);
+            pts.userData = { rad, th, hgt, n };
+            return pts;
+        };
+        this.disk = new THREE.Group();
+        this.diskDust = make(N, 5, 0.8, true);
+        this.diskGas = make(NG, 46, 0.10, false);
+        this.disk.add(this.diskDust, this.diskGas);
+        this.disk.userData.extent = this.systemExtent;
+        this.system.add(this.disk);
+        if (!this.flash) this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffd6a0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+        this.system.add(this.flash);
+    }
+
+    _tickDisk(now, ppos) {
+        const e = this.epoch;
+        if (this.disk?.visible && e?.disk) {
+            this.diskDust.material.opacity = 0.75 * e.disk.dust;
+            this.diskGas.material.opacity = 0.12 * e.disk.gas;
+            this.diskGas.visible = e.disk.gas > 0.01;
+            const t = now / 1000;
+            for (const pts of [this.diskDust, this.diskGas]) {
+                const { rad, th, hgt, n } = pts.userData;
+                const pos = pts.geometry.attributes.position.array;
+                for (let i = 0; i < n; i++) {
+                    const a = th[i] + 0.9 * t * (100 / rad[i]) ** 1.5;      // display rate, Keplerian shear
+                    pos[3 * i] = rad[i] * Math.cos(a); pos[3 * i + 1] = hgt[i]; pos[3 * i + 2] = -rad[i] * Math.sin(a);
+                }
+                pts.geometry.attributes.position.needsUpdate = true;
+            }
+        }
+        if (this.flash) {
+            const k = this._flashKey != null ? (now - (this._flashT || 0)) / 1600 : 2;
+            this.flash.visible = k < 1;
+            if (k < 1) {
+                this.flash.position.copy(ppos);
+                this.flash.scale.setScalar(this.planetScaleSystem * (6 + 30 * k));
+                this.flash.material.opacity = (1 - k) ** 2;
+            }
+        }
     }
 
     setPaused(p) { this.paused = p; }

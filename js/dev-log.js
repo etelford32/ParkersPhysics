@@ -143,6 +143,20 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-history', date: '2026-12-06', pr: null,
+      title: 'Exoplanet Simulator: watch a planet live its whole life', kind: 'layer',
+      section: 'deep-space', icon: 'planet',
+      summary: 'A new "Through time" panel grows any planet\'s history, from the disk of gas and dust its star was born in to a billion years past today, '
+             + 'and lets you scrub or play through it in 3D: the star brightening, the plates drifting, the oceans filling and the climate holding steady (or not).',
+      highlights: [
+          'It opens on the disk: dust and gas circling the young star, a planet assembling from it, giant impacts flashing, and a molten surface that freezes once the last impact is over.',
+          'The star changes as it ages. Young stars are far brighter while they contract, and the Sun started about 30 % fainter than today. A red dwarf like TRAPPIST-1 spends its first billion years so bright that a planet in its habitable zone today can boil off several oceans first; the page shows that loss, and the water coming back out of the rock afterwards.',
+          'Plates drift through time: ridges open new ocean floor, trenches swallow old floor, continents collide and raise mountain ranges that slowly wear down, and the plate boundaries are redrawn every 150–300 million years. Continents grow at volcanic arcs.',
+          'A carbon-dioxide thermostat keeps the climate in range: when the star is faint, CO₂ builds up; as it brightens, rain and rock pull CO₂ out of the air. Earth\'s history comes out at about 288 K and close to pre-industrial CO₂ today, with far more CO₂ early on, which is how it got past the faint young Sun.',
+          'Five small charts on one time axis show the starlight, temperature, CO₂, water and continents, with a list of key moments you can jump to. The past is labelled a reconstruction and anything after today a projection.',
+          'The disk, the impacts and the magma ocean are a sketch of planet-formation results, and the other coefficients were written from memory and are marked unverified. The history lands on today\'s star, water and continent area, but its plates have moved for billions of years, so its coastlines are its own.',
+      ],
+      links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-geology', date: '2026-11-30', pr: null,
       title: 'Exoplanet Simulator: continents, oceans and rivers that follow from rules', kind: 'simulation',
       section: 'deep-space', icon: 'planet',

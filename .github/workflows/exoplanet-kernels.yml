@@ -17,6 +17,10 @@
 #                         hotspot chains carried by their plate, the 1/g strength cap, erosion mass
 #                         conservation, the lapse rate keeping the mean, and the EMERGENT bimodal
 #                         hypsometry (with continents off as its control).
+#   exoplanet-history.mjs the time simulation: the star's luminosity history (anchored today, Gough's
+#                         0.716 L☉, the −2/3 Hayashi slope), the CO₂ greenhouse through its three
+#                         anchors (log law as control), the water ledger, the geology state/relief split
+#                         as an identity, plate drift, orogen decay, and Earth's history landing on today.
 #
 # The browser gate (tests/exoplanet.spec.js) reads only the baked file and is run locally.
 # The bake (scripts/build-exoplanet-catalog.mjs) needs the network and is run by hand.
@@ -31,6 +35,7 @@ on:
       - 'tests/exoplanet-transit.mjs'
       - 'tests/exoplanet-ebm.mjs'
       - 'tests/exoplanet-geology.mjs'
+      - 'tests/exoplanet-history.mjs'
       - 'js/seafloor/age.js'
       - 'exoplanet.html'
       - '.github/workflows/exoplanet-kernels.yml'
@@ -42,6 +47,7 @@ on:
       - 'tests/exoplanet-transit.mjs'
       - 'tests/exoplanet-ebm.mjs'
       - 'tests/exoplanet-geology.mjs'
+      - 'tests/exoplanet-history.mjs'
       - 'js/seafloor/age.js'
       - 'exoplanet.html'
       - '.github/workflows/exoplanet-kernels.yml'
@@ -71,3 +77,4 @@ jobs:
           node tests/exoplanet-transit.mjs
           node tests/exoplanet-ebm.mjs
           node tests/exoplanet-geology.mjs
+          node tests/exoplanet-history.mjs

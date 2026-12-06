@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Mon, 30 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sun, 06 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Exoplanet Simulator: watch a planet live its whole life</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-history</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-history</guid>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A new &amp;quot;Through time&amp;quot; panel grows any planet&amp;#39;s history, from the disk of gas and dust its star was born in to a billion years past today, and lets you scrub or play through it in 3D: the star brightening, the plates drifting, the oceans filling and the climate holding steady (or not).&lt;/p&gt;&lt;ul&gt;&lt;li&gt;It opens on the disk: dust and gas circling the young star, a planet assembling from it, giant impacts flashing, and a molten surface that freezes once the last impact is over.&lt;/li&gt;&lt;li&gt;The star changes as it ages. Young stars are far brighter while they contract, and the Sun started about 30 % fainter than today. A red dwarf like TRAPPIST-1 spends its first billion years so bright that a planet in its habitable zone today can boil off several oceans first; the page shows that loss, and the water coming back out of the rock afterwards.&lt;/li&gt;&lt;li&gt;Plates drift through time: ridges open new ocean floor, trenches swallow old floor, continents collide and raise mountain ranges that slowly wear down, and the plate boundaries are redrawn every 150–300 million years. Continents grow at volcanic arcs.&lt;/li&gt;&lt;li&gt;A carbon-dioxide thermostat keeps the climate in range: when the star is faint, CO₂ builds up; as it brightens, rain and rock pull CO₂ out of the air. Earth&amp;#39;s history comes out at about 288 K and close to pre-industrial CO₂ today, with far more CO₂ early on, which is how it got past the faint young Sun.&lt;/li&gt;&lt;li&gt;Five small charts on one time axis show the starlight, temperature, CO₂, water and continents, with a list of key moments you can jump to. The past is labelled a reconstruction and anything after today a projection.&lt;/li&gt;&lt;li&gt;The disk, the impacts and the magma ocean are a sketch of planet-formation results, and the other coefficients were written from memory and are marked unverified. The history lands on today&amp;#39;s star, water and continent area, but its plates have moved for billions of years, so its coastlines are its own.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Exoplanet Simulator: continents, oceans and rivers that follow from rules</title>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;Engines are built at their published sizes, each design flies its own optimised two-burn ascent at true scale with winds aloft, and the result card charts the climb.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/spaceship-designer.html&quot;&gt;Open Space Ship Designer&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Planetary Temperature Lab: 1991–2020 normals</title>
-      <link>https://parkersphysics.com/recent-development.html#temperature-lab-normals</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#temperature-lab-normals</guid>
-      <pubDate>Mon, 05 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Data set / feed</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Climate normals for every grid cell, so &amp;quot;unusually hot&amp;quot; can be measured against the calendar rather than against last month.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

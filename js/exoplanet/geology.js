@@ -224,7 +224,7 @@ export function latLonToXYZ(lat, lon) { const c = Math.cos(lat); return [c * Mat
 export function xyzToLatLon(x, y, z) { return [Math.asin(Math.max(-1, Math.min(1, y))), Math.atan2(-z, x)]; }
 
 // ── a binary heap of (key, value) ──────────────────────────────────────────
-class Heap {
+export class Heap {
     constructor(cap) { this.k = new Float64Array(cap); this.v = new Int32Array(cap); this.n = 0; }
     push(key, val) {
         if (this.n >= this.k.length) { const k = new Float64Array(this.k.length * 2); k.set(this.k); this.k = k; const v = new Int32Array(this.v.length * 2); v.set(this.v); this.v = v; }
@@ -247,6 +247,38 @@ class Heap {
         return val;
     }
 }
+
+/** The noisy cost field plates grow across (irregular, not Voronoi, outlines). */
+export function plateRoughness(grid, noise) {
+    const rough = new Float64Array(grid.n), { xyz } = grid;
+    for (let k = 0; k < grid.n; k++) rough[k] = Math.exp(0.9 * noise.fbm(xyz[3 * k] * 2.2, xyz[3 * k + 1] * 2.2, xyz[3 * k + 2] * 2.2, 4));
+    return rough;
+}
+
+/**
+ * Grow plates from their seed cells across the sphere (Dijkstra on a noisy
+ * cost; a faster-growing plate gets bigger). Writes plate ids into `plate`
+ * (Int32Array filled with −1). ≤ 64 plates.
+ */
+export function floodPlates(grid, plates, rough, plate) {
+    const { n, nb, nbAng } = grid;
+    const heap = new Heap(n * 2);
+    for (const pl of plates) heap.push(0, pl.seedCell * 64 + pl.id);
+    while (heap.n) {
+        const v = heap.pop(), cost = heap.lastKey;
+        const k = (v / 64) | 0, p = v % 64;
+        if (plate[k] >= 0) continue;
+        plate[k] = p;
+        for (let m = 0; m < 8; m++) {
+            const q = nb[8 * k + m]; if (q < 0 || plate[q] >= 0) continue;
+            heap.push(cost + nbAng[8 * k + m] * rough[q] / plates[p].growth, q * 64 + p);
+        }
+    }
+    return plate;
+}
+
+/** The soft strength cap on a construct's relief (km): ~linear below capKm, → capKm above. */
+export function capRelief(x, capKm) { return Number.isFinite(capKm) && x > 0 ? x / Math.pow(1 + (x / capKm) ** 6, 1 / 6) : x; }
 
 // Rotation of vector v about unit axis a by angle t (Rodrigues).
 export function rotate(v, a, t) {
@@ -357,27 +389,42 @@ export function defaultRegime({ massEarth, liquidWater, moltenFraction }) {
  *   width, height  grid
  *   options.cap    false disables the strength cap (the gate's negative control)
  */
-export function buildTectonics(o) {
+export function buildTectonics(o) { return reliefFromState(initialState(o), o); }
+
+/** The cell of the grid that holds a unit vector. */
+export function cellOfGrid(grid, x, y, z) {
+    const { width, height } = grid;
+    const [la, lo] = xyzToLatLon(x, y, z);
+    const j = Math.min(height - 1, Math.max(0, Math.floor((Math.PI / 2 - la) / Math.PI * height)));
+    const i = ((Math.floor((lo + Math.PI) / (2 * Math.PI) * width) % width) + width) % width;
+    return j * width + i;
+}
+
+/**
+ * The first half of the build: the plates and where the continental crust
+ * is. The history engine (evolution.js) moves this STATE through time and
+ * hands each instant back to `reliefFromState` — so a planet's past and its
+ * snapshot are drawn by the same code. `draws` counts the random numbers
+ * used, so the relief continues the SAME random sequence (bit-identity with
+ * the single-call build is gated).
+ */
+export function initialState(o) {
     const t0 = Date.now();
     const width = o.width || 360, height = o.height || 180;
     const grid = makeGrid(width, height);
-    const { n, xyz, nb, nbAng, area } = grid;
+    const { n, xyz, area } = grid;
     grid.radiusKm = (o.radiusEarth || 1) * R_EARTH_KM;
     const cellArea = k => area[(k / width) | 0];
     const R = (o.radiusEarth || 1) * R_EARTH_KM;
     const g = o.gravity || G_EARTH;
     const regime = o.regime || 'mobile';
     const seed = o.seed ?? 1;
-    const rand = rng(seed);
+    const r0 = rng(seed);
+    let draws = 0;
+    const rand = () => { draws++; return r0(); };
     const N1 = makeNoise(seed), N2 = makeNoise(seed + 71.3);
-    const capKm = o.cap === false ? Infinity : strengthCapKm(g);
     const P = k => [xyz[3 * k], xyz[3 * k + 1], xyz[3 * k + 2]];
-    const cellOf = (x, y, z) => {
-        const [la, lo] = xyzToLatLon(x, y, z);
-        const j = Math.min(height - 1, Math.max(0, Math.floor((Math.PI / 2 - la) / Math.PI * height)));
-        const i = ((Math.floor((lo + Math.PI) / (2 * Math.PI) * width) % width) + width) % width;
-        return j * width + i;
-    };
+    const cellOf = (x, y, z) => cellOfGrid(grid, x, y, z);
 
     // ── 1. plates ──
     const plate = new Int32Array(n).fill(-1);
@@ -399,22 +446,7 @@ export function buildTectonics(o) {
             continentBias: rand(),
         });
     }
-    {
-        const rough = new Float64Array(n);
-        for (let k = 0; k < n; k++) { const [x, y, z] = P(k); rough[k] = Math.exp(0.9 * N1.fbm(x * 2.2, y * 2.2, z * 2.2, 4)); }
-        const heap = new Heap(n * 2);
-        for (const pl of plates) heap.push(0, pl.seedCell * 64 + pl.id);
-        while (heap.n) {
-            const v = heap.pop(), cost = heap.lastKey;
-            const k = (v / 64) | 0, p = v % 64;
-            if (plate[k] >= 0) continue;
-            plate[k] = p;
-            for (let m = 0; m < 8; m++) {
-                const q = nb[8 * k + m]; if (q < 0 || plate[q] >= 0) continue;
-                heap.push(cost + nbAng[8 * k + m] * rough[q] / plates[p].growth, q * 64 + p);
-            }
-        }
-    }
+    floodPlates(grid, plates, plateRoughness(grid, N1), plate);
     const plateArea = new Float64Array(nPlates);
     for (let k = 0; k < n; k++) plateArea[plate[k]] += cellArea(k);
     plates.forEach((p, i) => { p.area = plateArea[i]; });
@@ -439,6 +471,27 @@ export function buildTectonics(o) {
         const thr = areaQuantile(f, grid, 1 - fc);
         for (let k = 0; k < n; k++) continental[k] = f[k] > thr ? 1 : 0;
     }
+    return { o, t0, width, height, grid, R, g, regime, seed, plate, plates, nPlates, fc, continental, draws };
+}
+
+/**
+ * The second half: boundaries, ocean-floor age, mountains, trenches,
+ * volcanoes, the dry surface. `carried` (from the history engine) may supply
+ * the ocean floor's AGE and the accumulated collisional thickening (OROGEN)
+ * that a single instant cannot know; without it both are derived here, as
+ * the snapshot always has. `stagnantAgeMyr` (in o) is how long a stagnant
+ * lid's volcanoes have been piling up.
+ */
+export function reliefFromState(st, o = st.o, carried = null) {
+    const tStart = Date.now();
+    const { width, height, grid, R, g, regime, seed, plate, plates, nPlates, fc, continental } = st;
+    const { n, xyz, nb, nbAng, area } = grid;
+    const rand = rng(seed);
+    for (let i = 0; i < st.draws; i++) rand();
+    const N1 = makeNoise(seed), N2 = makeNoise(seed + 71.3);
+    const capKm = o.cap === false ? Infinity : strengthCapKm(g);
+    const P = k => [xyz[3 * k], xyz[3 * k + 1], xyz[3 * k + 2]];
+    const cellOf = (x, y, z) => cellOfGrid(grid, x, y, z);
 
     // ── 2. boundaries ──
     const bKind = new Int8Array(n);           // 0 none, 1 convergent, 2 divergent, 3 transform
@@ -487,6 +540,8 @@ export function buildTectonics(o) {
 
     // ── 3b. ocean-floor age ──
     const age = new Float64Array(n).fill(NaN);
+    if (carried?.age) { for (let k = 0; k < n; k++) if (!continental[k]) age[k] = carried.age[k]; }
+    else {
     const ridge = distanceFrom(k => bKind[k] === 2 && !continental[k]);
     // A plate with no ridge of its own still has a youngest edge — the one it
     // is moving away from; without a ridge to measure from, its floor ages
@@ -502,6 +557,7 @@ export function buildTectonics(o) {
         }
         const halfRateKmPerMyr = Math.max(Math.abs(bRate[s]) / 2, 1) * 10;   // cm/yr → km/Myr
         age[k] = Math.min(180, ridge.dist[k] / halfRateKmPerMyr);
+    }
     }
 
     // ── 4. dry elevation (km relative to a zero-age ridge crest) ──
@@ -532,7 +588,7 @@ export function buildTectonics(o) {
                 const d = conv.dist[k], rate = Math.max(bRate[s], 0);
                 if (role[s] === 1) {                                         // collision: thickened crust, a range and a plateau
                     const W = 250 + 60 * rate;
-                    if (d < W) thick[k] += Math.min(40, 5 * rate) * (1 - d / W) ** 1.5;
+                    if (d < W && !carried?.orogen) thick[k] += Math.min(40, 5 * rate) * (1 - d / W) ** 1.5;
                 } else if (role[s] === 2) {                                  // overriding: an arc set back from the trench
                     thickArc[k] += Math.min(continental[k] ? 30 : 22, 4 * rate) * Math.exp(-(((d - 170) / 80) ** 2));
                 } else if (role[s] === 3) {                                  // subducting: bent down at the trench
@@ -569,7 +625,7 @@ export function buildTectonics(o) {
                 chain.push({ r, ageMyr: a, hKm });
             }
         } else {
-            const vol = fluxKm3yr * 1e9;                                      // a billion years on one spot
+            const vol = fluxKm3yr * (o.stagnantAgeMyr ?? 1000) * 1e6;          // a billion years on one spot (or the history's elapsed time)
             chain.push({ r: r0, ageMyr: 0, hKm: Math.min(coneHeightKm(vol), capKm), capped: coneHeightKm(vol) > capKm });
         }
         volcanoes.push({ lat: xyzToLatLon(...r0)[0], lon: xyzToLatLon(...r0)[1], plate: pl.id, fluxKm3yr, chain });
@@ -589,7 +645,7 @@ export function buildTectonics(o) {
     }
 
     // ── 4 (cont.), 6: assemble the dry surface; cap every construct ──
-    const capRelief = x => (Number.isFinite(capKm) && x > 0 ? x / Math.pow(1 + (x / capKm) ** 6, 1 / 6) : x);
+    const capRel = x => capRelief(x, capKm);
     const stagnantField = new Float64Array(n);
     const basins = [];
     if (regime === 'stagnant') {
@@ -623,27 +679,27 @@ export function buildTectonics(o) {
                 if (d < 1.6) h += d < 1 ? -depth * (1 - d * d) + 0.4 * depth * d ** 6 : 0.4 * depth * Math.exp(-(((d - 1) / 0.15) ** 2));
             }
         } else if (continental[k]) {
-            const t = CRUST_KM.continental + thick[k] - thin[k];
+            const t = CRUST_KM.continental + (carried?.orogen ? carried.orogen[k] : thick[k]) - thin[k];
             crust[k] = t;
             const iso = airyHeightKm(t, DENSITY.continental) - airyHeightKm(CRUST_KM.continental, DENSITY.continental);
-            h = oldFloorKm + contAboveOld + capRelief(iso) + capRelief(airyHeightKm(thickArc[k], DENSITY.continental));
+            h = oldFloorKm + contAboveOld + capRel(iso) + capRel(airyHeightKm(thickArc[k], DENSITY.continental));
         } else {
             crust[k] = CRUST_KM.oceanic + thickArc[k];
-            h = oceanFloorDryKm(age[k]) + capRelief(airyHeightKm(thickArc[k], DENSITY.oceanic)) + flex[k];
+            h = oceanFloorDryKm(age[k]) + capRel(airyHeightKm(thickArc[k], DENSITY.oceanic)) + flex[k];
         }
         // invented small-scale roughness: abyssal hills, uplands
         const rough = regime === 'magma' ? 0 : (continental[k] || regime === 'stagnant' ? 0.35 : 0.15);
         h += rough * N1.fbm(x * 9, y * 9, z * 9, 4);
-        h += swell[k] + capRelief(volc[k]);
+        h += swell[k] + capRel(volc[k]);
         elev[k] = h;
     }
-    const tectonicMaxKm = Math.max(...elev);
+    const tectonicMaxKm = elev.reduce((m, v) => (v > m ? v : m), -Infinity);
 
     return {
         o, regime, seed, width, height, grid, R, capKm,
         plate, plates, nPlates, fc, continental, age, crust, elev, bKind, boundaryKm,
-        thick, thin, thickArc, flex, volc, stagnantField, basins, volcanoes, tectonicMaxKm,
-        ms: Date.now() - t0,
+        thick: carried?.orogen ? Float64Array.from(carried.orogen) : thick, thin, thickArc, flex, volc, stagnantField, basins, volcanoes, tectonicMaxKm,
+        ms: Date.now() - (st.t0 ?? tStart),
     };
 }
 

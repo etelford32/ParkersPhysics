@@ -12,6 +12,8 @@ import { decodeCatalog, searchPlanets, modelInputs, findPlanet, sizeErrors } fro
 import * as TR from './transit.js';
 import { ICE } from './ebm.js';
 import * as GEO from './geology.js';
+import * as HI from './history.js';
+import * as HV from './history-view.js';
 
 const $ = id => document.getElementById(id);
 const S = {
@@ -50,8 +52,14 @@ const SURFACE_NAMES = ['Frozen', 'Liquid water possible', 'Dry', 'Hot rock', 'Mo
 const SURFACE_COLOURS = ['#cfe0f2', '#3987e5', '#c9a173', '#6b5446', '#ff6a2a', '#555'];
 
 // ── assessment ─────────────────────────────────────────────────────────────
-function assess() {
-    const { planet, star } = modelInputs(S.planet);
+function assess(ov = null) {
+    const { planet, star: star0 } = modelInputs(S.planet);
+    let star = star0;
+    if (ov?.starRadiusFactor) {
+        // the star at another age: its radius then, temperature and mass held (history.js)
+        const rs = M.resolveStar(star0);
+        star = { ...star0, massSun: rs.massSun, radiusSun: rs.radiusSun * ov.starRadiusFactor };
+    }
     const w = { ...planet };
     const whatIf = S.scale.a !== 1 || S.scale.m !== 1 || S.scale.r !== 1;
     if (S.scale.a !== 1) {
@@ -72,6 +80,12 @@ function assess() {
     opts.climateModel = o.climateModel;
     opts.climateStart = o.climateStart;
     opts.obliquityDeg = o.obliquityDeg ?? (known ? known.obliquityDeg : 0);
+    if (ov) {
+        if (ov.tau != null) opts.tau = ov.tau;
+        if (ov.water) opts.water = ov.water;
+        if (ov.locked != null) opts.locked = ov.locked;
+        if (ov.start) opts.climateStart = ov.start;
+    }
     const r = M.assessPlanet(w, star, opts);
     r.whatIf = whatIf;
     r.tuned = ['albedo', 'tau', 'epsilon', 'pressureBar', 'obliquityDeg'].some(k => o[k] != null);
@@ -80,6 +94,7 @@ function assess() {
 }
 
 function recompute({ restage = true } = {}) {
+    if (S.hist) leaveHistory({ stale: true, redraw: false });
     const r = assess();
     S.result = r;
     if (!r.ok) {
@@ -93,6 +108,7 @@ function recompute({ restage = true } = {}) {
     drawHz(r);
     renderNotes(r);
     const geo = geography(r);
+    S.geoInfo = geo;
     renderSurface(r, geo);
     renderGeography(r, geo);
     if (restage && S.stage) {
@@ -160,6 +176,152 @@ function geography(r) {
     const tempAt = GEO.lapseAdjust(r.climate.tempAt, geo, lapse.kPerKm);
     const fractions = M.surfaceFractions({ tempAt, boilK: r.climate.boilK, n: 90 }).fractions;
     return { geo, tempAt, lapse, regime, regimeDefault: def, gelM, fractions, stale: finKey !== S.finKey };
+}
+
+// ── the planet through time (js/exoplanet/history.js) ──────────────────────
+// The history is computed in slices (it yields progress) so the page stays
+// live; then a time slider reads it back. While a history is shown, the stage
+// draws the frame at the slider's time; any change to the planet or the
+// what-ifs drops back to the snapshot and asks for the history to be re-grown.
+function historyRun() {
+    const r = S.result;
+    if (!r?.ok || S.histRun) return;
+    const info = S.geoInfo;
+    const inputs = HI.historyInputs(r, {
+        seed: seedNow(), regime: info?.regime ?? 'stagnant', gelNowM: info?.gelM ?? 0,
+        continentalFraction: S.geoOpts.continentalFraction, nPlates: S.geoOpts.nPlates, nPlumes: S.geoOpts.nPlumes, clump: S.geoOpts.clump,
+        waterMode: $('xp-hist-water').value, gelStartM: info?.gelM ?? 0,
+    });
+    const gen = HI.runHistory(inputs);
+    const run = S.histRun = { cancelled: false };
+    $('xp-hist-run').disabled = true;
+    $('xp-hist-status').textContent = 'Growing the history…';
+    const slice = () => {
+        if (run.cancelled) return;
+        const t0 = performance.now();
+        let res;
+        while (performance.now() - t0 < 40) {
+            res = gen.next();
+            if (res.done) break;
+        }
+        if (!res.done) {
+            $('xp-hist-status').textContent = `Growing the history… ${Math.round(res.value.progress * 100)} % · ${res.value.label}`;
+            setTimeout(slice, 0);
+            return;
+        }
+        S.histRun = null;
+        $('xp-hist-run').disabled = false;
+        enterHistory(res.value, inputs);
+    };
+    setTimeout(slice, 0);
+}
+
+function enterHistory(h, inputs) {
+    S.hist = { h, inputs, t: h.tNowMyr, playing: false, tect: new Map(), axis: HI.timeAxis(h) };
+    $('xp-hist-body').hidden = false;
+    $('xp-hist-status').textContent = h.kind === 'gas'
+        ? 'A giant’s history: its star and the disk it formed in (no surface to evolve).'
+        : `Grown in slices · ${h.points.length} climate steps, ${h.snapshots.length} plate snapshots${h.evolutionStats ? `, ${h.evolutionStats.reorgs} plate reorganisations` : ''}.`;
+    S.hist.chart = HV.drawHistoryChart($('xp-hist-chart'), h, h.tNowMyr, t => seekHistory(t));
+    HV.renderEvents($('xp-hist-events'), h, t => seekHistory(t));
+    document.body.dataset.history = 'on';
+    seekHistory(h.tNowMyr);
+}
+
+function leaveHistory({ stale = false, redraw = true } = {}) {
+    if (S.histRun) { S.histRun.cancelled = true; S.histRun = null; $('xp-hist-run').disabled = false; }
+    if (!S.hist) { if (stale) $('xp-hist-status').textContent = ''; return; }
+    S.hist.playing = false;
+    S.hist = null;
+    $('xp-hist-body').hidden = true;
+    $('xp-hist-play').textContent = '▶ Play';
+    delete document.body.dataset.history;
+    $('xp-hist-status').textContent = stale ? 'The planet changed — grow its history again to see it.' : '';
+    S.stage?.setEpoch(null);
+    if (redraw) recompute();
+}
+
+function seekHistory(tMyr) {
+    const H = S.hist; if (!H) return;
+    H.t = Math.min(Math.max(tMyr, 0.1), H.h.tEndMyr);
+    $('xp-hist-t').value = String(Math.round(H.axis.toU(H.t) * 1000));
+    H.chart?.moveCursor(H.t);
+    drawHistoryFrame();
+}
+
+// Draw the frame at S.hist.t: the reader's planet at that age (its star's
+// radius then, the history's greenhouse, water and rotation), with the
+// history's surface. Heavy (a relief rebuild) only when the plate snapshot
+// changes; during play it is throttled by the caller.
+function drawHistoryFrame() {
+    const H = S.hist; if (!H) return;
+    const h = H.h, f = HI.frameAt(h, H.t);
+    H.frame = f;
+    const surface = f.phase === 'surface';
+    const water = surface && f.gelM > 0.5 && H.inputs.atm.water ? 'seas' : 'none';
+    const r = assess({ starRadiusFactor: f.starRadiusFactor ?? 1, tau: surface ? f.tau : null, water, locked: surface ? f.locked : null, start: f.snowball ? 'cold' : 'warm' });
+    $('xp-hist-when').textContent = `${HI.fmtAge(f.tMyr)} · ${f.future ? 'projection' : Math.abs(f.tMyr - h.tNowMyr) < 1 ? 'today' : 'reconstruction'}`;
+    HV.renderFrame($('xp-hist-frame'), h, f);
+    if (!r.ok || !S.stage) return;
+    let tempAt = r.climate.tempAt, g = null;
+    if (h.kind === 'rocky' && !surface) {
+        // between impacts the embryo is drawn at the solidus (schematic): molten, not white-hot
+        const hot = f.phase === 'magma' ? f.magmaK : HI.MAGMA.solidusK;
+        tempAt = () => hot;
+    }
+    if (h.kind === 'rocky' && surface) {
+        const key = h.regime === 'mobile' ? h.snapshots.filter(s => s.tMyr <= f.tMyr + 1e-6).pop()?.tMyr : Math.round(f.tMyr / 100);
+        let tect = H.tect.get(key);
+        if (!tect) { tect = HI.tectonicsAt(h, f.tMyr); H.tect.set(key, tect); if (H.tect.size > 4) H.tect.delete(H.tect.keys().next().value); }
+        const geo = GEO.finishGeology(tect, { gelM: f.gelM, erosionSteps: 0 });
+        const lapse = GEO.lapseRate({ gravity: r.size.gravity, pressureBar: r.atmosphere.pressureBar, mu: r.atmosphere.preset.mu, water: water !== 'none' });
+        tempAt = GEO.lapseAdjust(r.climate.tempAt, geo, lapse.kPerKm);
+        g = {
+            tex: GEO.geologyTextures(geo, (lat, lon) => M.surfaceClass(tempAt(lat, lon), r.climate.boilK)),
+            rivers: [],
+            hasOcean: geo.seaKm != null && geo.stats.oceanFraction > 0,
+        };
+    }
+    const tex = M.temperatureTexture({ tempAt, boilK: r.climate.boilK, solidSurface: r.climate.solidSurface, width: 256, height: 128 });
+    S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g });
+    S.stage.setEpoch({ disk: f.disk, radiusFactor: h.kind === 'rocky' ? f.radiusFraction : 1, flashKey: f.flash ? f.flash.tMyr : null, hideOthers: f.phase === 'disk' });
+}
+
+function historyTick() {
+    const H = S.hist;
+    if (!H?.playing) return;
+    const now = performance.now();
+    const dt = Math.min((now - (H.lastTick || now)) / 1000, 0.25);
+    H.lastTick = now;
+    // the whole axis in ~60 s, so the opening act and the billions of years get the same screen time per unit of the axis
+    const u = Math.min(1, H.axis.toU(H.t) + dt / 60);
+    H.t = H.axis.fromU(u);
+    $('xp-hist-t').value = String(Math.round(u * 1000));
+    H.chart?.moveCursor(H.t);
+    if (now - (H.lastDraw || 0) > 300) { H.lastDraw = now; drawHistoryFrame(); }
+    if (u >= 1) { H.playing = false; $('xp-hist-play').textContent = '▶ Play'; drawHistoryFrame(); return; }
+    requestAnimationFrame(historyTick);
+}
+
+function wireHistory() {
+    $('xp-hist-run').addEventListener('click', () => { if (S.hist) leaveHistory({ redraw: false }); historyRun(); });
+    $('xp-hist-exit').addEventListener('click', () => leaveHistory());
+    $('xp-hist-today').addEventListener('click', () => S.hist && seekHistory(S.hist.h.tNowMyr));
+    $('xp-hist-play').addEventListener('click', () => {
+        const H = S.hist; if (!H) return;
+        H.playing = !H.playing;
+        if (H.playing && H.axis.toU(H.t) >= 0.999) H.t = 0.1;
+        $('xp-hist-play').textContent = H.playing ? '❚❚ Pause' : '▶ Play';
+        H.lastTick = performance.now();
+        if (H.playing) requestAnimationFrame(historyTick);
+    });
+    let pend = false;
+    $('xp-hist-t').addEventListener('input', e => {
+        const H = S.hist; if (!H) return;
+        H.t = H.axis.fromU(+e.target.value / 1000);
+        H.chart?.moveCursor(H.t);
+        if (!pend) { pend = true; requestAnimationFrame(() => { pend = false; drawHistoryFrame(); }); }
+    });
 }
 
 function angularSizeDeg(r) {
@@ -623,6 +785,7 @@ async function boot() {
     renderFeatured();
     wireSearch();
     wireControls();
+    wireHistory();
     try {
         const { ExoStage } = await import('./stage.js');
         S.stage = new ExoStage($('xp-stage-host'));

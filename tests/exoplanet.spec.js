@@ -202,6 +202,40 @@ test('the reader controls the world: a world type, a typed seed, plate and plume
     expect(errors).toEqual([]);
 });
 
+test('through time: the history grows, scrubs from the disk to the future, and drops when the planet changes', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    await page.locator('#xp-hist-run').click();
+    await page.waitForSelector('body[data-history="on"]', { timeout: 200_000 });
+    // it opens on today, and today is the reader's planet: one ocean, ~288 K
+    await expect(page.locator('#xp-hist-when')).toContainText('today');
+    const today = await page.evaluate(() => window.__exo.hist.frame);
+    expect(today.phase).toBe('surface');
+    expect(Math.abs(today.meanK - 288)).toBeLessThan(5);
+    expect(Math.abs(today.gelM - 2620)).toBeLessThan(10);
+    expect(await page.locator('#xp-hist-chart svg path').count()).toBeGreaterThanOrEqual(5);
+    // scrub to the disk: the disk is drawn, the planet is a growing embryo
+    const seek = t => page.evaluate(t => { const S = window.__exo; const el = document.getElementById('xp-hist-t'); el.value = String(Math.round(S.hist.axis.toU(t) * 1000)); el.dispatchEvent(new Event('input')); }, t);
+    await seek(1);
+    await expect.poll(() => page.evaluate(() => window.__exo.hist.frame.phase)).toBe('disk');
+    expect(await page.evaluate(() => window.__exo.stage.disk?.visible)).toBe(true);
+    expect(await page.evaluate(() => window.__exo.hist.frame.radiusFraction)).toBeLessThan(1);
+    // the far future is a projection, and the star is brighter
+    await seek(5600);
+    await expect(page.locator('#xp-hist-when')).toContainText('projection');
+    expect(await page.evaluate(() => window.__exo.hist.frame.S)).toBeGreaterThan(1);
+    // an event jumps the clock
+    await page.locator('#xp-hist-events [data-ev]').first().click();
+    await expect.poll(() => page.evaluate(() => window.__exo.hist.frame.tMyr)).toBeLessThan(1);
+    // NEGATIVE CONTROL: change the planet ⇒ the history is dropped, not shown stale
+    await page.locator('#xp-sa').evaluate(el => { el.value = '0.5'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await expect(page.locator('#xp-hist-body')).toBeHidden();
+    await expect(page.locator('#xp-hist-status')).toContainText('grow its history again');
+    expect(await page.evaluate(() => window.__exo.stage.disk?.visible ?? false)).toBe(false);
+    expect(errors).toEqual([]);
+});
+
 test('negative control: no catalogue ⇒ the chip says so and nothing is drawn', async ({ page }) => {
     await page.route('**/data/exoplanets/catalog.json', (r) => r.fulfill({ status: 404, body: '' }));
     await page.goto('/exoplanet.html', { waitUntil: 'load' });

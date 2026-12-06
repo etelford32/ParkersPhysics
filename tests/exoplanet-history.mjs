@@ -1,0 +1,197 @@
+// tests/exoplanet-history.mjs — the planet-through-time kernels
+//   node tests/exoplanet-history.mjs
+//
+// stellar.js, carbon.js, formation.js, evolution.js, history.js and the
+// geology.js state/relief split. Identities and laws, each with a NEGATIVE
+// CONTROL where a plausible wrong version exists.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as ST from '../js/exoplanet/stellar.js';
+import * as CB from '../js/exoplanet/carbon.js';
+import * as FM from '../js/exoplanet/formation.js';
+import * as EV from '../js/exoplanet/evolution.js';
+import * as GEO from '../js/exoplanet/geology.js';
+import * as HI from '../js/exoplanet/history.js';
+import * as M from '../js/exoplanet/model.js';
+import { EBM_CALIBRATION, transportFor } from '../js/exoplanet/ebm.js';
+
+let passed = 0;
+const ok = (name, fn) => { fn(); passed++; console.log(`  ✓ ${name}`); };
+const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b} (±${tol})`);
+
+// ── stellar ──
+ok('the star is anchored on today: L(age now) = L now exactly', () => {
+    for (const [m, L, age] of [[1, 1, 4.57], [0.09, 5.53e-4, 7.6], [1.3, 2.4, 2]]) {
+        const h = ST.luminosityHistory({ massSun: m, luminosityNow: L, ageNowGyr: age });
+        assert.equal(h.at(age).L, L);
+    }
+});
+ok('the Sun starts the main sequence at 0.716 L☉ (Gough 1981)', () => {
+    const h = ST.luminosityHistory({});
+    near(h.LZams, 0.716, 0.002, 'L_ZAMS');
+});
+ok('the Hayashi track: L ∝ t^(−2/3), continuous at the ZAMS', () => {
+    const h = ST.luminosityHistory({ massSun: 0.3, luminosityNow: 0.012, ageNowGyr: 5 });
+    const a = h.at(h.tZams / 100).L, b = h.at(h.tZams / 10).L;
+    near(Math.log10(a / b), 2 / 3, 1e-9, 'slope per decade');
+    near(h.at(h.tZams * (1 - 1e-9)).L / h.at(h.tZams * (1 + 1e-9)).L, 1, 1e-6, 'join');
+});
+ok('the main sequence brightens; past its life the star leaves the model', () => {
+    const h = ST.luminosityHistory({});
+    for (let t = 0.1; t < 9; t += 0.5) assert.ok(h.at(t + 0.5).L > h.at(t).L);
+    assert.equal(h.at(10.5).phase, 'beyond');
+});
+
+// ── carbon ──
+const tauE = M.ATMOSPHERES.earth.tau, tauV = M.ATMOSPHERES.venus.tau;
+const law = CB.greenhouseLaw(tauE, tauV);
+ok('the CO₂ greenhouse passes through all three anchors', () => {
+    near(law.at(CB.P0_BAR), tauE, 1e-12, 'τ(p₀) = Earth');
+    near(law.at(92), tauV, 1e-6 * tauV, 'τ(92 bar) = Venus');
+    near(law.at(2 * CB.P0_BAR) - tauE, law.dTau2x, 1e-12, 'doubling = 5.35 ln 2 W m⁻²');
+});
+ok('the faint young Sun needs ~0.01–0.1 bar on the power law; the log law needs ~10³ (control)', () => {
+    // Δτ to hold 288 K at S = 0.75 with fixed albedo: (1+¾τ) × 1/0.75
+    const need = ((1 + 0.75 * tauE) / 0.75 - 1) / 0.75;
+    let lo = 1e-5, hi = 92; for (let i = 0; i < 80; i++) { const m = Math.sqrt(lo * hi); if (law.at(m) < need) lo = m; else hi = m; }
+    assert.ok(hi > 0.005 && hi < 0.2, `power law: ${hi} bar`);
+    const logLaw = p => tauE + law.dTau2x * Math.log2(p / CB.P0_BAR);
+    lo = 1e-5; hi = 1e6; for (let i = 0; i < 80; i++) { const m = Math.sqrt(lo * hi); if (logLaw(m) < need) lo = m; else hi = m; }
+    assert.ok(hi > 100, `log law: ${hi} bar`);
+});
+ok('weathering is 1 for Earth today and rises with CO₂ and warmth; ice stops the land term', () => {
+    near(CB.weathering({ p: CB.P0_BAR, meanK: 288 }), 1, 1e-12, 'W⊕');
+    assert.ok(CB.weathering({ p: 2 * CB.P0_BAR, meanK: 288 }) > 1);
+    assert.ok(CB.weathering({ p: CB.P0_BAR, meanK: 295 }) > 1);
+    near(CB.weathering({ p: CB.P0_BAR, meanK: 288, iceFraction: 1 }), 1 - CB.WEATHERING.landShare, 1e-12, 'sea floor only');
+    near(CB.outgassing(4.57), 1, 1e-12, 'V⊕');
+});
+
+// ── formation ──
+ok('assembly: ~50 Myr at 1 yr, under a Myr in a 6-day orbit; the last impact ends it', () => {
+    const e = FM.assembly({ periodDays: 365.25, seed: 3 }), t = FM.assembly({ periodDays: 6.1, seed: 3 });
+    near(e.tAssemblyMyr, 50, 1e-9, 'Earth'); assert.ok(t.tAssemblyMyr < 1);
+    assert.equal(e.impacts[e.impacts.length - 1].tMyr, e.tAssemblyMyr);
+    near(e.massFraction(e.tAssemblyMyr), 1, 1e-6, 'mass at the end');
+});
+ok('magma ocean: type I below the runaway limit, type II above (Hamano 2013)', () => {
+    assert.equal(FM.magmaOcean({ tImpactMyr: 50, S: () => 0.72, runawayS: 1.04 }).type, 'I');
+    assert.equal(FM.magmaOcean({ tImpactMyr: 1, S: () => 20, runawayS: 0.86 }).type, 'II');
+});
+ok('water: the calibrated ledger lands on today; nothing escapes below the runaway limit (control: above it, it does)', () => {
+    const times = Array.from({ length: 50 }, (_, i) => 50 + 100 * i);
+    const calm = FM.waterHistory({ times, solidMyr: 50, S: () => 0.9, runawayS: 1.0, gravity: 9.8, gelNowM: 2620, nowMyr: 4550 });
+    near(calm.at[45], 2620, 3, 'today'); near(calm.lostM, 0, 1e-9, 'no loss');
+    const hot = FM.waterHistory({ times, solidMyr: 50, S: t => (t < 1000 ? 3 : 0.9), runawayS: 1.0, gravity: 9.8, gelNowM: 2620, nowMyr: 4550 });
+    assert.ok(hot.lostM > 1000 && hot.totalM > calm.totalM, 'a bright youth costs water');
+    near(hot.at[45], 2620, 3, 'still lands on today');
+});
+
+// ── geology split ──
+const small = { seed: 7, width: 120, height: 60 };
+ok('the snapshot IS initialState + reliefFromState (one code path)', () => {
+    const a = GEO.buildTectonics(small), st = GEO.initialState(small), b = GEO.reliefFromState(st, small);
+    assert.deepEqual(Array.from(a.elev), Array.from(b.elev));
+});
+ok('carrying the relief’s own ocean ages changes nothing; carried mountains do (control)', () => {
+    const st = GEO.initialState(small), r0 = GEO.reliefFromState(st, small);
+    const r1 = GEO.reliefFromState(st, small, { age: r0.age });
+    assert.deepEqual(Array.from(r1.elev), Array.from(r0.elev));
+    const oro = new Float32Array(r0.elev.length).fill(20);
+    const r2 = GEO.reliefFromState(st, small, { age: r0.age, orogen: oro });
+    let moved = 0; for (let k = 0; k < r0.elev.length; k++) if (st.continental[k] && r2.elev[k] !== r0.elev[k]) moved++;
+    assert.ok(moved > 0);
+});
+
+// ── evolution ──
+ok('plates that do not move leave the state unchanged (bar cohesion and ageing)', () => {
+    const st = GEO.initialState({ ...small, continentalFraction: 0.3 });
+    const s = EV.startHistory(st);
+    for (const p of s.plates) { p.omega = 0; p.baseSpeedCm = 0; }
+    s.nextReorgMyr = 1e9;
+    const before = Uint8Array.from(s.plate);
+    const loss = EV.stepPlates(s, 10);
+    assert.deepEqual(Array.from(s.plate), Array.from(before));
+    assert.equal(loss.created, 0); assert.equal(loss.subducted, 0);
+});
+ok('moving plates open ridges and close trenches; continental area follows the growth curve', () => {
+    const st = GEO.initialState({ ...small, continentalFraction: 0.05 });
+    const s = EV.startHistory(st);
+    let created = 0, sub = 0;
+    for (let i = 0; i < 30; i++) { const l = EV.stepPlates(s, 20, { targetFraction: 0.3 }); created += l.created; sub += l.subducted; }
+    assert.ok(created > 0 && sub > 0);
+    near(EV.continentalShare(s), 0.3, 0.03, 'continental share');
+});
+ok('mountains wear down: an orogen with no collision decays as e^(−t/τ)', () => {
+    const st = GEO.initialState({ ...small, continentalFraction: 0.3 });
+    const s = EV.startHistory(st);
+    for (const p of s.plates) p.baseSpeedCm = 0;
+    for (const p of s.plates) p.omega = 0;
+    s.nextReorgMyr = 1e9;
+    const k = s.continental.findIndex((c, i) => c && s.continental[i + 1] && s.continental[i - 1]);
+    s.orogen[k] = 20;
+    EV.stepPlates(s, 50);
+    near(s.orogen[k], 20 * Math.exp(-50 / EV.OROGEN.decayMyr), 1e-4, 'decay');
+});
+ok('the growth curve is 1 today and only rises', () => {
+    near(EV.growthFraction(4.57, 4.57), 1, 1e-12, 'today');
+    for (let t = 0.1; t < 4.5; t += 0.2) assert.ok(EV.growthFraction(t + 0.2, 4.57) >= EV.growthFraction(t, 4.57));
+});
+
+// ── the whole history, on a small grid ──
+function earthInputs(over = {}) {
+    const hz = M.habitableZone(5772, 1);
+    return {
+        luminosityNow: 1, massSun: 1, ageNowGyr: 4.57, S_now: 1, runawayS: hz.seff.runaway, periodDays: 365.25,
+        gravity: 9.81, radiusEarth: 1, solidSurface: true, tLockYears: 1e15, obliquityDeg: 23.44,
+        atm: { key: 'earth', tau: tauE, openAlbedo: EBM_CALIBRATION.openAlbedo, D: transportFor(1, 29), water: true, tauEarth: tauE, tauVenus: tauV },
+        geo: { seed: 5, regime: 'mobile', gelNowM: 2620, continentalFraction: 0.3 }, waterMode: 'calibrated', ...over,
+    };
+}
+const run = (p, cfg) => { const g = HI.runHistory(p, cfg); let r; while (!(r = g.next()).done); return r.value; };
+const cfg = { width: 120, height: 60, futureGyr: 1 };
+const earth = run(earthInputs(), cfg);
+const today = earth.points.find(q => q.tMyr === earth.tNowMyr);
+ok('Earth’s history lands on today: ~288 K, ~pre-industrial CO₂, one ocean', () => {
+    near(today.meanK, 288, 4, 'mean K');
+    assert.ok(today.pCO2 > CB.P0_BAR / 3 && today.pCO2 < 3 * CB.P0_BAR, `pCO₂ ${today.pCO2}`);
+    near(today.gelM, 2620, 5, 'water');
+});
+ok('the thermostat: the faint young Earth held more CO₂ and stayed unfrozen (control: no cycle ⇒ colder)', () => {
+    const early = earth.points.find(q => q.phase === 'surface' && q.tMyr > 500);
+    assert.ok(early.pCO2 > 30 * today.pCO2, `early CO₂ ${early.pCO2}`);
+    assert.ok(!early.snowball && early.meanK > 280);
+    const noCycle = run(earthInputs({ geo: { seed: 5, regime: 'stagnant', gelNowM: 2620 } }), cfg);
+    const e2 = noCycle.points.find(q => q.phase === 'surface' && q.tMyr > 500);
+    assert.ok(e2.meanK < early.meanK - 10, `no cycle ${e2.meanK} vs ${early.meanK}`);
+});
+ok('the time line is ordered, reads back exactly, and its axis inverts', () => {
+    for (let i = 1; i < earth.points.length; i++) assert.ok(earth.points[i].tMyr > earth.points[i - 1].tMyr);
+    for (let i = 1; i < earth.events.length; i++) assert.ok(earth.events[i].tMyr >= earth.events[i - 1].tMyr);
+    const f = HI.frameAt(earth, earth.tNowMyr);
+    near(f.meanK, today.meanK, 1e-9, 'frame = point'); assert.equal(f.phase, 'surface');
+    assert.equal(HI.frameAt(earth, 1).phase, 'disk'); assert.ok(HI.frameAt(earth, 1).disk);
+    const ax = HI.timeAxis(earth);
+    for (const t of [0.1, 3, 40, 900, 4570, earth.tEndMyr]) near(ax.fromU(ax.toU(t)), t, 1e-6 * t, 'axis');
+});
+ok('a red dwarf’s bright youth: a TRAPPIST-1 e-like planet loses oceans before its star settles', () => {
+    const hz = M.habitableZone(2566, 5.53e-4);
+    const h = run(earthInputs({ luminosityNow: 5.53e-4, massSun: 0.09, ageNowGyr: 7.6, S_now: 0.66, runawayS: hz.seff.runaway, periodDays: 6.1, tLockYears: 1, obliquityDeg: 0 }), cfg);
+    assert.equal(h.magma.type, 'II');
+    assert.ok(h.water.lostM > 2 * GEO.EARTH_GEL_M, `lost ${h.water.lostM}`);
+    assert.ok(h.events.some(e => e.kind === 'dry'));
+});
+ok('a giant’s history has its disk and star, and no surface', () => {
+    const h = run(earthInputs({ solidSurface: false }), cfg);
+    assert.equal(h.kind, 'gas'); assert.equal(h.snapshots.length, 0);
+    assert.ok(h.points.every(q => q.phase === 'disk' || q.phase === 'envelope'));
+});
+ok('page.js and the history view compute no physics', () => {
+    for (const f of ['page.js', 'history-view.js']) {
+        const src = fs.readFileSync(new URL(`../js/exoplanet/${f}`, import.meta.url), 'utf8');
+        for (const banned of ['5.670', '** 0.25', 'Math.cbrt', 'solveEbm', 'stepPlates', 'cycleStep', 'greenhouseLaw', 'luminosityHistory']) assert.ok(!src.includes(banned), `${f} must not contain ${banned}`);
+    }
+});
+
+console.log(`${passed} passed`);

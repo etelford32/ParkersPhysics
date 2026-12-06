@@ -1,0 +1,309 @@
+// js/exoplanet/history.js — a planet's life, from its star's disk to the far future (PURE).
+//
+// No DOM, no three.js. `node tests/exoplanet-history.mjs` checks it.
+//
+// The orchestrator of the time simulation. It computes nothing of its own:
+// it runs the history kernels in order and keeps the time line —
+//
+//   stellar.js    the star's luminosity, contracting then brightening
+//   formation.js  the disk, the giant impacts, the magma ocean, the water ledger
+//   evolution.js  plates drifting, mountains rising and wearing down, continents growing
+//   carbon.js     the CO₂ thermostat against the brightening star
+//   ebm.js        the climate at every step, with the planet's own ice
+//   geology.js    the surface at any instant (`reliefFromState` + `finishGeology`)
+//
+// `runHistory` is a GENERATOR that yields progress (so a page can run it in
+// slices without freezing and show how far it has got) and returns the
+// history; `frameAt(h, tMyr)` reads any instant back. TIME is in Myr since
+// the star formed. The present is the reader's planet as the page shows it
+// (today's star, today's water, today's continental fraction — the history is
+// CALIBRATED to land there); before it is a reconstruction, after it a
+// PROJECTION, and every frame says which.
+//
+// THE HISTORY GROWS ITS OWN WORLD: it starts from the same seed, but plates
+// that have moved for billions of years do not end where the snapshot's plates
+// are drawn, so the coastlines of "today" in the history differ from the
+// snapshot's. That is the honest result of letting the plates move.
+
+import { luminosityHistory } from './stellar.js';
+import { assembly, magmaOcean, waterHistory, MAGMA, DISK } from './formation.js';
+import { greenhouseLaw, outgassing, cycleStep, P0_BAR } from './carbon.js';
+import { solveEbm } from './ebm.js';
+import { T_INTERNAL_K, ATMOSPHERES } from './model.js';
+import { transportFor } from './ebm.js';
+import * as GEO from './geology.js';
+import * as EV from './evolution.js';
+
+export const HISTORY = { dtMyr: 20, snapEveryMyr: 100, landEveryMyr: 250, futureGyr: 2, width: 240, height: 120, ebmCells: 45 };
+
+/**
+ * @param {object} p
+ *   luminosityNow, massSun, ageNowGyr   the star today
+ *   S_now                                starlight today (× Earth's)
+ *   runawayS                             the runaway-greenhouse limit for this star (× Earth's)
+ *   periodDays, gravity, radiusEarth, solidSurface, tLockYears, obliquityDeg
+ *   atm: { key, tau, openAlbedo, D, water (bool), tauEarth, tauVenus }
+ *   geo: { seed, regime, gelNowM, continentalFraction, nPlates, nPlumes, clump }
+ *   waterMode 'calibrated' | 'forward', gelStartM
+ */
+export function* runHistory(p, cfg = {}) {
+    const C = { ...HISTORY, ...cfg };
+    const tNow = p.ageNowGyr * 1000;
+    const star = luminosityHistory({ massSun: p.massSun, luminosityNow: p.luminosityNow, ageNowGyr: p.ageNowGyr });
+    const tEnd = Math.min(star.tMs * 1000, tNow + C.futureGyr * 1000);
+    const S = tMyr => { const a = star.at(tMyr / 1000); return a.L == null ? null : p.S_now * a.L / p.luminosityNow; };
+    const events = [];
+    const ev = (tMyr, kind, text) => events.push({ tMyr, kind, text });
+    const seed = p.geo.seed;
+
+    // ── the opening act ──
+    const asm = assembly({ periodDays: p.periodDays, seed, gasGiant: !p.solidSurface });
+    ev(0, 'disk', 'The star is born inside a disk of gas and dust');
+    if (!p.solidSurface) {
+        ev(asm.tAssemblyMyr, 'envelope', 'A core grabs a gas envelope before the disk disperses');
+        ev(3, 'disk-gone', 'The gas disk is gone');
+        const pts = [];
+        for (let t = 0.1; t <= tEnd; t *= 1.15) pts.push(pointGas(t));
+        if (pts[pts.length - 1].tMyr < tEnd) pts.push(pointGas(tEnd));
+        return { kind: 'gas', tNowMyr: tNow, tEndMyr: tEnd, star, asm, events, points: pts, snapshots: [] };
+    }
+    function pointGas(t) {
+        const a = star.at(t / 1000);
+        return { tMyr: t, L: a.L, S: S(t), phase: t < asm.tAssemblyMyr ? 'disk' : 'envelope', starPhase: a.phase };
+    }
+    for (const im of asm.impacts) ev(im.tMyr, 'impact', im.last ? 'The last giant impact melts the surface' : `A giant impact (${Math.round(im.massFraction * 100)} % of the planet's mass)`);
+    const lastImpact = asm.impacts[asm.impacts.length - 1].tMyr;
+    const magma = magmaOcean({ tImpactMyr: lastImpact, S, runawayS: p.runawayS });
+    const tSolid = magma.endMyr;
+    ev(tSolid, 'solid', magma.type === 'I'
+        ? 'The magma ocean freezes in a few Myr; the steam rains out'
+        : 'The magma ocean stays molten ~100 Myr under a steam blanket above the runaway limit');
+    if (star.tZams * 1000 < tEnd) ev(star.tZams * 1000, 'zams', 'The star settles onto the main sequence');
+    yield { progress: 0.03, label: 'Formation' };
+
+    // ── the geology: first crust, then plates through time ──
+    const W = C.width, H = C.height;
+    const geoBase = { seed, gravity: p.gravity, radiusEarth: p.radiusEarth, regime: p.geo.regime, nPlates: p.geo.nPlates, nPlumes: p.geo.nPlumes, continentClump: p.geo.clump, width: W, height: H };
+    const fcFinal = p.geo.regime === 'mobile' ? (p.geo.continentalFraction ?? GEO.initialState(geoBase).fc) : 0;
+    const geoO = { ...geoBase, continentalFraction: fcFinal * EV.GROWTH.startFraction };
+    const st0 = GEO.initialState(geoO);
+    const snapshots = [];
+    let hist = null;
+    if (p.geo.regime === 'mobile') {
+        const r0 = GEO.reliefFromState(st0, geoO);
+        hist = EV.startHistory(st0, { ageMyr: r0.age });
+        hist.tMyr = tSolid;
+        hist.nextReorgMyr += tSolid;
+        snapshots.push(EV.snapshotOf(hist));
+        const nSteps = Math.ceil((tEnd - tSolid) / C.dtMyr);
+        let lastSnap = tSolid, lastReorg = 0;
+        for (let i = 0; i < nSteps; i++) {
+            const dt = Math.min(C.dtMyr, tEnd - hist.tMyr);
+            if (dt <= 0) break;
+            const tg = fcFinal * EV.growthFraction((hist.tMyr + dt) / 1000, p.ageNowGyr);
+            EV.stepPlates(hist, dt, { targetFraction: tg });
+            if (hist.stats.reorgs > lastReorg) { lastReorg = hist.stats.reorgs; ev(hist.tMyr, 'reorg', 'The plates reorganise: new boundaries, new directions'); }
+            if (hist.tMyr - lastSnap >= C.snapEveryMyr - 1e-6 || i === nSteps - 1) { snapshots.push(EV.snapshotOf(hist)); lastSnap = hist.tMyr; }
+            if (i % 5 === 4) yield { progress: 0.03 + 0.5 * (i + 1) / nSteps, label: `Plates · ${fmtAge(hist.tMyr)}` };
+        }
+    } else {
+        snapshots.push({ tMyr: tSolid, stagnant: true });
+    }
+
+    // ── the climate time line ──
+    const times = [];
+    for (let t = tSolid; t < tSolid + 500 && t < tEnd; t += 25) times.push(t);
+    for (let t = Math.ceil((tSolid + 500) / 100) * 100; t < tEnd; t += 100) times.push(t);
+    if (!times.includes(tNow) && tNow > tSolid && tNow < tEnd) times.push(tNow);
+    times.push(tEnd);
+    times.sort((a, b) => a - b);
+    const water = waterHistory({
+        times, solidMyr: tSolid, S: t => S(t) ?? 0, runawayS: p.runawayS, gravity: p.gravity,
+        gelNowM: p.geo.gelNowM, gelStartM: p.gelStartM, mode: p.waterMode || 'calibrated', nowMyr: tNow,
+    });
+    if (water.lostBeforeSolidM > 1) ev(tSolid, 'water-loss', `The steam atmosphere loses ${fmtOceans(water.lostBeforeSolidM)} of water to space before the magma freezes`);
+
+    // land fraction for weathering, measured on the surface every landEveryMyr
+    const landAt = [];
+    const surfaceAt = (tMyr, gelM) => {
+        const tect = tectonicsAt({ st0, geoO, snapshots, tSolid, regime: p.geo.regime }, tMyr);
+        return GEO.finishGeology(tect, { gelM, erosionSteps: 0 }).stats;
+    };
+    for (let t = tSolid; t <= tEnd; t += C.landEveryMyr) {
+        const st = surfaceAt(t, interp(times, water.at, t));
+        landAt.push({ t, land: st.landFraction, ocean: st.oceanFraction, cont: st.continentalFraction });
+        yield { progress: 0.53 + 0.17 * (t - tSolid) / (tEnd - tSolid), label: `Oceans · ${fmtAge(t)}` };
+    }
+    const landF = t => interpObj(landAt, t, 'land'), oceanF = t => interpObj(landAt, t, 'ocean'), contF = t => interpObj(landAt, t, 'cont');
+
+    // carbon cycle: only for an Earth-like atmosphere with water and moving plates
+    // (the thermostat needs rain on exposed rock and crust recycled to the mantle)
+    const carbonOn = p.atm.key === 'earth' && p.atm.water && p.geo.regime === 'mobile';
+    const law = carbonOn ? greenhouseLaw(p.atm.tauEarth, p.atm.tauVenus) : null;
+    const points = [];
+    // the opening act's points (no climate)
+    for (let t = 0.1; t < tSolid; t *= 1.25) {
+        const a = star.at(t / 1000);
+        points.push({ tMyr: t, L: a.L, S: S(t), phase: t < lastImpact ? 'disk' : 'magma', starPhase: a.phase, massFraction: asm.massFraction(t), magmaK: magma.surfaceK(t) });
+    }
+    let prev = null, wasLocked = null, hadOcean = false, dried = false, prevRunaway = false;
+    for (let i = 0; i < times.length; i++) {
+        const t = times[i];
+        const a = star.at(t / 1000);
+        if (a.L == null) break;
+        const s = S(t);
+        const locked = p.tLockYears != null && p.tLockYears < t * 1e6;
+        const gelM = water.at[i];
+        const hasWater = p.atm.water && gelM > 0;
+        const climate = (pp, start) => solveEbm({
+            S: s, tau: law ? law.at(pp) : p.atm.tau, openAlbedo: p.atm.openAlbedo, water: hasWater, D: p.atm.D,
+            locked, obliquityDeg: locked ? 0 : p.obliquityDeg, start, internalK: T_INTERNAL_K, n: C.ebmCells,
+        });
+        let pt;
+        if (carbonOn && hasWater) {
+            const V = outgassing(t / 1000, p.gravity);
+            const r = cycleStep({ climate, prev, V, landFraction: landF(t), dtMyr: i ? t - times[i - 1] : 0 });
+            if (r.event === 'freeze') ev(t, 'snowball', 'The planet freezes over — a snowball');
+            if (r.event === 'thaw') ev(t, 'thaw', 'Volcanic CO₂ piles up under the ice until it melts');
+            prev = r;
+            pt = { pCO2: r.p, tau: law.at(r.p), sol: r.sol, snowball: r.snowball, V };
+        } else {
+            const sol = climate(null, prev?.snowball ? 'cold' : 'warm');
+            prev = { snowball: sol.snowball };
+            pt = { pCO2: null, tau: p.atm.tau, sol, snowball: sol.snowball };
+        }
+        const runaway = s > p.runawayS;
+        if (runaway && !prevRunaway && t > tSolid) ev(t, 'runaway', 'Starlight passes the runaway-greenhouse limit: oceans begin to boil away');
+        prevRunaway = runaway;
+        if (wasLocked === false && locked) ev(t, 'lock', 'Tides lock the planet: one side faces the star for good');
+        wasLocked = locked;
+        if (gelM > 1) { if (dried) { dried = false; ev(t, 'refill', 'Water returns: the mantle keeps degassing once the starlight falls below the runaway limit'); } hadOcean = true; }
+        else if (hadOcean && !dried) { dried = true; ev(t, 'dry', 'The last of the surface water is gone'); }
+        points.push({
+            tMyr: t, L: a.L, S: s, phase: 'surface', starPhase: a.phase, future: t > tNow + 1e-6,
+            meanK: pt.sol.meanK, iceFraction: pt.sol.iceFraction, snowball: pt.snowball, pCO2: pt.pCO2, tau: pt.tau,
+            gelM, landFraction: landF(t), oceanFraction: oceanF(t), contFraction: contF(t), locked, runaway,
+        });
+        yield { progress: 0.7 + 0.3 * (i + 1) / times.length, label: `Climate · ${fmtAge(t)}` };
+    }
+    events.sort((a, b) => a.tMyr - b.tMyr);
+    return {
+        kind: 'rocky', tNowMyr: tNow, tEndMyr: tEnd, tSolidMyr: tSolid, star, asm, magma, water, times,
+        carbonOn, law, events, points, snapshots, st0, geoO, regime: p.geo.regime, fcFinal,
+        evolutionStats: hist?.stats || null,
+    };
+}
+
+/** The geology state at an instant: the latest snapshot at or before it. */
+export function tectonicsAt(h, tMyr) {
+    const { st0, geoO, snapshots, tSolid, regime } = h;
+    if (regime !== 'mobile') {
+        const age = Math.max(0, tMyr - (tSolid ?? h.tSolidMyr));
+        return GEO.reliefFromState(st0, { ...geoO, stagnantAgeMyr: Math.max(1, age) });
+    }
+    let snap = snapshots[0];
+    for (const s of snapshots) if (s.tMyr <= tMyr + 1e-6) snap = s;
+    const st = EV.stateFromSnapshot(st0, snap);
+    const tect = GEO.reliefFromState(st, geoO, st.carried);
+    tect.snapshotMyr = snap.tMyr;
+    return tect;
+}
+
+/** The time line read at one instant (linear in time between points). */
+export function frameAt(h, tMyr) {
+    const t = Math.min(Math.max(tMyr, 0.1), h.tEndMyr);
+    const pts = h.points;
+    let i = 0;
+    while (i < pts.length - 1 && pts[i + 1].tMyr <= t) i++;
+    const a = pts[i], b = pts[Math.min(i + 1, pts.length - 1)];
+    const f = b.tMyr > a.tMyr ? Math.min(1, Math.max(0, (t - a.tMyr) / (b.tMyr - a.tMyr))) : 0;
+    const lerp = k => (a[k] == null || b[k] == null ? (a[k] ?? null) : a[k] + (b[k] - a[k]) * f);
+    const star = h.star.at(t / 1000);
+    const phase = h.kind === 'gas' ? (t < h.asm.tAssemblyMyr ? 'disk' : 'envelope')
+        : t < h.asm.impacts[h.asm.impacts.length - 1].tMyr ? 'disk' : t < h.tSolidMyr ? 'magma' : 'surface';
+    const mf = h.kind === 'gas' ? 1 : h.asm.massFraction(t);
+    const tA = h.asm.tAssemblyMyr;
+    const gas = Math.max(0, 1 - t / DISK.gasMyr);
+    const dust = t < tA ? 0.35 + 0.65 * (1 - mf) : Math.exp(-(t - tA) / Math.max(tA, 1));
+    const out = {
+        tMyr: t, phase, future: t > h.tNowMyr + 1e-6, past: t < h.tNowMyr - 1e-6,
+        L: star.L, starPhase: star.phase, S: lerp('S'),
+        // the star's radius at that age, its temperature held (stellar.js)
+        starRadiusFactor: star.L != null ? Math.sqrt(star.L / h.star.at(h.tNowMyr / 1000).L) : null,
+        massFraction: mf,
+        // a rocky body's radius goes as M^(1/3.7) (model.js rockyRadius)
+        radiusFraction: Math.max(0.08, mf) ** (1 / 3.7),
+        disk: gas > 0.01 || dust > 0.02 ? { gas, dust: Math.min(1, dust) } : null,
+        flash: h.kind === 'gas' ? null : h.asm.impacts.find(im => t >= im.tMyr && t - im.tMyr < Math.max(0.04 * im.tMyr, 0.05)) || null,
+    };
+    if (phase === 'magma') out.magmaK = h.magma.surfaceK(t);
+    if (phase === 'surface') {
+        // the climate fields at the point at or before t (they are states, not blends)
+        const c = pts[f > 0.5 && b.phase === 'surface' ? Math.min(i + 1, pts.length - 1) : i];
+        Object.assign(out, {
+            meanK: lerp('meanK'), iceFraction: lerp('iceFraction'), pCO2: lerp('pCO2'), tau: lerp('tau'), gelM: lerp('gelM'),
+            landFraction: lerp('landFraction'), oceanFraction: lerp('oceanFraction'), contFraction: lerp('contFraction'),
+            snowball: !!c.snowball, locked: !!c.locked, runaway: !!c.runaway,
+        });
+    }
+    return out;
+}
+
+/**
+ * The time axis every view of the history shares: LOGARITHMIC through the
+ * opening act (0.1 Myr to `tSplit`, the first 30 %), LINEAR after it — a
+ * disk lasts a few Myr and a planet billions of years, and one linear axis
+ * would give the disk a single pixel. u ∈ [0, 1].
+ */
+export function timeAxis(h) {
+    const t0 = 0.1, tEnd = h.tEndMyr;
+    const tSplit = Math.min(Math.max((h.tSolidMyr ?? h.asm.tAssemblyMyr) * 2, 50), tEnd / 4);
+    const uSplit = 0.3;
+    const toU = t => t <= tSplit ? uSplit * Math.log(Math.max(t, t0) / t0) / Math.log(tSplit / t0) : uSplit + (1 - uSplit) * (t - tSplit) / (tEnd - tSplit);
+    const fromU = u => u <= uSplit ? t0 * (tSplit / t0) ** (u / uSplit) : tSplit + (u - uSplit) / (1 - uSplit) * (tEnd - tSplit);
+    return { toU, fromU, tSplit, uSplit, t0, tEnd };
+}
+
+/**
+ * The history's inputs from one assessment (model.js `assessPlanet`) and the
+ * page's geology choices. Pure: it only reads the assessment.
+ */
+export function historyInputs(r, g) {
+    const preset = r.atmosphere.preset;
+    return {
+        luminosityNow: r.star.luminositySun, massSun: r.star.massSun, ageNowGyr: r.rotation.ageGyrUsed,
+        S_now: r.light.S, runawayS: r.light.hz?.seff?.runaway ?? Infinity, periodDays: r.orbit.periodDays,
+        gravity: r.size.gravity, radiusEarth: r.size.rE, solidSurface: r.climate.solidSurface,
+        // when the tides lock it: the model's time, or from the start / never when the reader forced it
+        tLockYears: r.rotation.locked === r.rotation.lockedModel ? r.rotation.tLockYears : r.rotation.locked ? 0 : null,
+        obliquityDeg: r.climate.obliquityDeg || 0,
+        atm: {
+            key: r.atmosphere.key, tau: r.atmosphere.tau, openAlbedo: r.climate.ebm?.openAlbedo ?? r.atmosphere.albedo,
+            D: r.climate.ebm?.D ?? transportFor(r.atmosphere.pressureBar || 0, preset.mu || 29), water: r.atmosphere.water !== 'none',
+            tauEarth: ATMOSPHERES.earth.tau, tauVenus: ATMOSPHERES.venus.tau,
+        },
+        geo: { seed: g.seed, regime: g.regime, gelNowM: g.gelNowM, continentalFraction: g.continentalFraction ?? null, nPlates: g.nPlates, nPlumes: g.nPlumes, clump: g.clump },
+        waterMode: g.waterMode || 'calibrated', gelStartM: g.gelStartM ?? null,
+    };
+}
+
+// ── small helpers ──
+function interp(xs, ys, x) {
+    if (x <= xs[0]) return ys[0];
+    for (let i = 0; i < xs.length - 1; i++) if (x <= xs[i + 1]) { const f = (x - xs[i]) / (xs[i + 1] - xs[i] || 1); return ys[i] + (ys[i + 1] - ys[i]) * f; }
+    return ys[ys.length - 1];
+}
+function interpObj(arr, x, k) {
+    if (!arr.length) return 0;
+    if (x <= arr[0].t) return arr[0][k];
+    for (let i = 0; i < arr.length - 1; i++) if (x <= arr[i + 1].t) { const f = (x - arr[i].t) / (arr[i + 1].t - arr[i].t || 1); return arr[i][k] + (arr[i + 1][k] - arr[i][k]) * f; }
+    return arr[arr.length - 1][k];
+}
+export function fmtAge(tMyr) {
+    if (tMyr < 0.001) return 'the star’s birth';
+    if (tMyr < 1) return `${Math.round(tMyr * 1000).toLocaleString('en-US')} thousand years`;
+    if (tMyr < 1000) return `${tMyr < 10 ? tMyr.toFixed(1) : Math.round(tMyr)} million years`;
+    return `${(tMyr / 1000).toFixed(tMyr < 10000 ? 2 : 1)} billion years`;
+}
+export function fmtOceans(m) { const o = m / GEO.EARTH_GEL_M; return o < 0.1 ? `${Math.round(m)} m` : `${o < 10 ? o.toFixed(1) : Math.round(o)} Earth oceans`; }
+export { MAGMA, P0_BAR };
