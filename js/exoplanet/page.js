@@ -94,7 +94,7 @@ function assess(ov = null) {
 }
 
 function recompute({ restage = true } = {}) {
-    if (S.hist) leaveHistory({ stale: true, redraw: false });
+    if (S.hist || S.histRun) leaveHistory({ stale: true, redraw: false });
     const r = assess();
     S.result = r;
     if (!r.ok) {
@@ -179,10 +179,18 @@ function geography(r) {
 }
 
 // ── the planet through time (js/exoplanet/history.js) ──────────────────────
-// The history is computed in slices (it yields progress) so the page stays
-// live; then a time slider reads it back. While a history is shown, the stage
-// draws the frame at the slider's time; any change to the planet or the
-// what-ifs drops back to the snapshot and asks for the history to be re-grown.
+// The history runs in a Web Worker (js/exoplanet/history-worker.js) so the
+// stage keeps turning while ~10⁴ climate solves and the plate steps run; it
+// posts progress and then the history as plain data, and `HI.fromPlain`
+// gives it back the kernels that carry functions (rebuilt from the same
+// inputs, deterministically). Where a Worker cannot be made — or fails —
+// the SAME generator runs here in 40 ms slices (`?histworker=0` forces it).
+// Then a time slider reads it back. While a history is shown, the stage draws
+// the frame at the slider's time; any change to the planet or the what-ifs
+// drops back to the snapshot and asks for the history to be re-grown.
+const HIST_WORKER_URL = new URL('./history-worker.js', import.meta.url);
+const histWorkerAllowed = () => typeof Worker === 'function' && new URLSearchParams(location.search).get('histworker') !== '0';
+
 function historyRun() {
     const r = S.result;
     if (!r?.ok || S.histRun) return;
@@ -192,28 +200,57 @@ function historyRun() {
         continentalFraction: S.geoOpts.continentalFraction, nPlates: S.geoOpts.nPlates, nPlumes: S.geoOpts.nPlumes, clump: S.geoOpts.clump,
         waterMode: $('xp-hist-water').value, gelStartM: info?.gelM ?? 0,
     });
-    const gen = HI.runHistory(inputs);
-    const run = S.histRun = { cancelled: false };
+    const run = S.histRun = { cancelled: false, id: (S.histSeq = (S.histSeq || 0) + 1), t0: performance.now() };
     $('xp-hist-run').disabled = true;
     $('xp-hist-status').textContent = 'Growing the history…';
-    const slice = () => {
-        if (run.cancelled) return;
-        const t0 = performance.now();
-        let res;
-        while (performance.now() - t0 < 40) {
-            res = gen.next();
-            if (res.done) break;
-        }
-        if (!res.done) {
-            $('xp-hist-status').textContent = `Growing the history… ${Math.round(res.value.progress * 100)} % · ${res.value.label}`;
-            setTimeout(slice, 0);
-            return;
-        }
+    const progress = (p, label) => { $('xp-hist-status').textContent = `Growing the history… ${Math.round(p * 100)} % · ${label}`; };
+    const finish = (h, mode, why) => {
         S.histRun = null;
         $('xp-hist-run').disabled = false;
-        enterHistory(res.value, inputs);
+        S.histMode = mode;
+        S.histFallback = why || null;
+        S.histMs = performance.now() - run.t0;
+        enterHistory(h, inputs);
     };
-    setTimeout(slice, 0);
+    const slices = why => {
+        if (run.cancelled) return;
+        run.mode = 'slices';
+        const gen = HI.runHistory(inputs);
+        const slice = () => {
+            if (run.cancelled) return;
+            const t0 = performance.now();
+            let res;
+            while (performance.now() - t0 < 40) {
+                res = gen.next();
+                if (res.done) break;
+            }
+            if (!res.done) { progress(res.value.progress, res.value.label); setTimeout(slice, 0); return; }
+            finish(res.value, 'slices', why);
+        };
+        setTimeout(slice, 0);
+    };
+    if (!histWorkerAllowed()) { slices('disabled'); return; }
+    let w;
+    try {
+        w = S.histWorker || (S.histWorker = new Worker(HIST_WORKER_URL, { type: 'module' }));
+    } catch (err) {
+        S.histWorker = null;
+        slices('worker-unavailable');
+        return;
+    }
+    run.mode = 'worker';
+    const drop = () => { try { w.terminate(); } catch { /* already gone */ } if (S.histWorker === w) S.histWorker = null; };
+    run.cancel = drop;
+    w.onmessage = e => {
+        const m = e.data || {};
+        if (m.id !== run.id || run.cancelled) return;
+        if (m.type === 'progress') progress(m.progress, m.label);
+        else if (m.type === 'done') finish(HI.fromPlain(m.plain, inputs), 'worker');
+        else if (m.type === 'error') { drop(); slices('worker-error'); }
+    };
+    // a module worker that fails to load (or throws outside the try) lands here
+    w.onerror = ev => { ev.preventDefault?.(); if (run.cancelled || S.histRun !== run) return; drop(); slices('worker-error'); };
+    w.postMessage({ type: 'run', id: run.id, inputs });
 }
 
 function enterHistory(h, inputs) {
@@ -221,7 +258,7 @@ function enterHistory(h, inputs) {
     $('xp-hist-body').hidden = false;
     $('xp-hist-status').textContent = h.kind === 'gas'
         ? 'A giant’s history: its star and the disk it formed in (no surface to evolve).'
-        : `Grown in slices · ${h.points.length} climate steps, ${h.snapshots.length} plate snapshots${h.evolutionStats ? `, ${h.evolutionStats.reorgs} plate reorganisations` : ''}.`;
+        : `Grown ${S.histMode === 'worker' ? 'in a background worker' : 'in slices on this page'} in ${(S.histMs / 1000).toFixed(1)} s · ${h.points.length} climate steps, ${h.snapshots.length} plate snapshots${h.evolutionStats ? `, ${h.evolutionStats.reorgs} plate reorganisations` : ''}.`;
     S.hist.chart = HV.drawHistoryChart($('xp-hist-chart'), h, h.tNowMyr, t => seekHistory(t));
     HV.renderEvents($('xp-hist-events'), h, t => seekHistory(t));
     document.body.dataset.history = 'on';
@@ -229,7 +266,7 @@ function enterHistory(h, inputs) {
 }
 
 function leaveHistory({ stale = false, redraw = true } = {}) {
-    if (S.histRun) { S.histRun.cancelled = true; S.histRun = null; $('xp-hist-run').disabled = false; }
+    if (S.histRun) { S.histRun.cancelled = true; S.histRun.cancel?.(); S.histRun = null; $('xp-hist-run').disabled = false; }
     if (!S.hist) { if (stale) $('xp-hist-status').textContent = ''; return; }
     S.hist.playing = false;
     S.hist = null;

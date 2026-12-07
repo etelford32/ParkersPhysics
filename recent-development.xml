@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Sun, 06 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Mon, 07 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Exoplanet Simulator: a planet&#39;s history grows in the background</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-history-worker</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-history-worker</guid>
+      <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;Growing a planet&amp;#39;s history (thousands of climate solves and billions of years of plate motion) now runs in a background thread, so the 3D planet keeps turning smoothly while it works and the history arrives a little sooner.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Measured on a test machine without a graphics card: the page held about 60 frames a second while the history grew, against about 20 before, with no stall longer than 33 ms (before: 350 ms). The history itself took 9.2 s instead of 11.1 s.&lt;/li&gt;&lt;li&gt;Changing the planet while its history is still growing now stops that run. Before, the old run could finish later and show a history for a planet that was no longer on screen.&lt;/li&gt;&lt;li&gt;Where a browser cannot run the background thread, the page grows the history itself, as it did before, and says which way it was done.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Exoplanet Simulator: watch a planet live its whole life</title>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Solar System</category>
       <description>&lt;p&gt;A clear way to deselect a planet, moon or asteroid and return to the free camera, with panels that no longer misjudge their own size.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Space Ship Designer: real-size engines and a guided ascent</title>
-      <link>https://parkersphysics.com/recent-development.html#spaceship-true-scale</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#spaceship-true-scale</guid>
-      <pubDate>Tue, 06 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Engines are built at their published sizes, each design flies its own optimised two-burn ascent at true scale with winds aloft, and the result card charts the climb.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/spaceship-designer.html&quot;&gt;Open Space Ship Designer&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

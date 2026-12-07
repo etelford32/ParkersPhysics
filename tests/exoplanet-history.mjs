@@ -187,8 +187,34 @@ ok('a giant’s history has its disk and star, and no surface', () => {
     assert.equal(h.kind, 'gas'); assert.equal(h.snapshots.length, 0);
     assert.ok(h.points.every(q => q.phase === 'disk' || q.phase === 'envelope'));
 });
+ok('a history crosses a Worker boundary and comes back the same (toPlain → structuredClone → fromPlain)', () => {
+    const inputs = earthInputs();
+    const plain = HI.toPlain(earth);
+    // negative control: the history itself carries functions and cannot be cloned
+    assert.throws(() => structuredClone(earth), /could not be cloned|DataCloneError/i);
+    // (toPlain shares the history's arrays — the worker hands its own over; here a copy does)
+    const sent = structuredClone(plain);
+    const bufs = HI.transferList(sent);
+    assert.ok(bufs.length > 0 && bufs.every(b => b instanceof ArrayBuffer), 'snapshots hand over their buffers');
+    const cloned = structuredClone(sent, { transfer: bufs });
+    assert.ok(bufs.every(b => b.byteLength === 0), 'transferred, not copied');
+    const back = HI.fromPlain(cloned, inputs);
+    for (const t of [0.5, 2, 30, 150, 1200, 3000, earth.tNowMyr, earth.tEndMyr - 1]) {
+        const a = HI.frameAt(earth, t), b = HI.frameAt(back, t);
+        assert.deepEqual(b, a, `frame at ${t} Myr`);
+    }
+    // the plates survive the trip: same relief at a snapshot
+    const snapT = earth.snapshots[Math.floor(earth.snapshots.length / 2)].tMyr;
+    const ra = HI.tectonicsAt(earth, snapT), rb = HI.tectonicsAt(back, snapT);
+    assert.deepEqual(Array.from(rb.heightKm ?? rb.height), Array.from(ra.heightKm ?? ra.height));
+    // the gas branch too
+    const gIn = earthInputs({ solidSurface: false });
+    const gas = run(gIn, cfg);
+    const gb = HI.fromPlain(structuredClone(HI.toPlain(gas)), gIn);
+    assert.deepEqual(HI.frameAt(gb, 2), HI.frameAt(gas, 2));
+});
 ok('page.js and the history view compute no physics', () => {
-    for (const f of ['page.js', 'history-view.js']) {
+    for (const f of ['page.js', 'history-view.js', 'history-worker.js']) {
         const src = fs.readFileSync(new URL(`../js/exoplanet/${f}`, import.meta.url), 'utf8');
         for (const banned of ['5.670', '** 0.25', 'Math.cbrt', 'solveEbm', 'stepPlates', 'cycleStep', 'greenhouseLaw', 'luminosityHistory']) assert.ok(!src.includes(banned), `${f} must not contain ${banned}`);
     }

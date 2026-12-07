@@ -181,6 +181,9 @@ export function makeNoise(seed) {
 }
 
 // ── the grid ───────────────────────────────────────────────────────────────
+/** A grid cell's area (the ONE copy; `makeGrid` and history.js `fromPlain` attach it). */
+export const cellAreaOf = (area, width) => k => area[(k / width) | 0];
+
 export function makeGrid(width = 360, height = 180) {
     const n = width * height;
     const lat = new Float64Array(height), lon = new Float64Array(width);
@@ -214,8 +217,7 @@ export function makeGrid(width = 360, height = 180) {
             m++;
         }
     }
-    const cellArea = k => area[(k / width) | 0];
-    return { width, height, n, lat, lon, area, xyz, nb, nbAng, cellArea, radiusKm: R_EARTH_KM };
+    return { width, height, n, lat, lon, area, xyz, nb, nbAng, cellArea: cellAreaOf(area, width), radiusKm: R_EARTH_KM };
 }
 
 // The page frame: scene (x, y, z) with +X at lon 0, +Y north, −Z at 90° E —

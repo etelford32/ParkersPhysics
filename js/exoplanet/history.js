@@ -49,15 +49,15 @@ export const HISTORY = { dtMyr: 20, snapEveryMyr: 100, landEveryMyr: 250, future
 export function* runHistory(p, cfg = {}) {
     const C = { ...HISTORY, ...cfg };
     const tNow = p.ageNowGyr * 1000;
-    const star = luminosityHistory({ massSun: p.massSun, luminosityNow: p.luminosityNow, ageNowGyr: p.ageNowGyr });
+    const K = historyKernels(p);
+    const { star, S } = K;
     const tEnd = Math.min(star.tMs * 1000, tNow + C.futureGyr * 1000);
-    const S = tMyr => { const a = star.at(tMyr / 1000); return a.L == null ? null : p.S_now * a.L / p.luminosityNow; };
     const events = [];
     const ev = (tMyr, kind, text) => events.push({ tMyr, kind, text });
     const seed = p.geo.seed;
 
     // ── the opening act ──
-    const asm = assembly({ periodDays: p.periodDays, seed, gasGiant: !p.solidSurface });
+    const asm = K.asm;
     ev(0, 'disk', 'The star is born inside a disk of gas and dust');
     if (!p.solidSurface) {
         ev(asm.tAssemblyMyr, 'envelope', 'A core grabs a gas envelope before the disk disperses');
@@ -73,7 +73,7 @@ export function* runHistory(p, cfg = {}) {
     }
     for (const im of asm.impacts) ev(im.tMyr, 'impact', im.last ? 'The last giant impact melts the surface' : `A giant impact (${Math.round(im.massFraction * 100)} % of the planet's mass)`);
     const lastImpact = asm.impacts[asm.impacts.length - 1].tMyr;
-    const magma = magmaOcean({ tImpactMyr: lastImpact, S, runawayS: p.runawayS });
+    const magma = K.magma;
     const tSolid = magma.endMyr;
     ev(tSolid, 'solid', magma.type === 'I'
         ? 'The magma ocean freezes in a few Myr; the steam rains out'
@@ -138,8 +138,7 @@ export function* runHistory(p, cfg = {}) {
 
     // carbon cycle: only for an Earth-like atmosphere with water and moving plates
     // (the thermostat needs rain on exposed rock and crust recycled to the mantle)
-    const carbonOn = p.atm.key === 'earth' && p.atm.water && p.geo.regime === 'mobile';
-    const law = carbonOn ? greenhouseLaw(p.atm.tauEarth, p.atm.tauVenus) : null;
+    const { carbonOn, law } = K;
     const points = [];
     // the opening act's points (no climate)
     for (let t = 0.1; t < tSolid; t *= 1.25) {
@@ -192,6 +191,63 @@ export function* runHistory(p, cfg = {}) {
         carbonOn, law, events, points, snapshots, st0, geoO, regime: p.geo.regime, fcFinal,
         evolutionStats: hist?.stats || null,
     };
+}
+
+/**
+ * The kernels a history is built on that carry FUNCTIONS (the star's
+ * luminosity track, the assembly curve, the magma ocean's cooling, the CO₂
+ * law). They are built from the inputs alone and are deterministic (the
+ * impacts come from the seed), so `runHistory` builds them HERE and a history
+ * shipped from a Web Worker (`toPlain`, which drops them so it can be
+ * structured-cloned) gets the very same ones back with `fromPlain`.
+ */
+export function historyKernels(p) {
+    const star = luminosityHistory({ massSun: p.massSun, luminosityNow: p.luminosityNow, ageNowGyr: p.ageNowGyr });
+    const S = tMyr => { const a = star.at(tMyr / 1000); return a.L == null ? null : p.S_now * a.L / p.luminosityNow; };
+    const asm = assembly({ periodDays: p.periodDays, seed: p.geo.seed, gasGiant: !p.solidSurface });
+    if (!p.solidSurface) return { star, S, asm, magma: null, law: null, carbonOn: false };
+    const lastImpact = asm.impacts[asm.impacts.length - 1].tMyr;
+    const magma = magmaOcean({ tImpactMyr: lastImpact, S, runawayS: p.runawayS });
+    // carbon cycle: only for an Earth-like atmosphere with water and moving plates
+    // (the thermostat needs rain on exposed rock and crust recycled to the mantle)
+    const carbonOn = p.atm.key === 'earth' && !!p.atm.water && p.geo.regime === 'mobile';
+    const law = carbonOn ? greenhouseLaw(p.atm.tauEarth, p.atm.tauVenus) : null;
+    return { star, S, asm, magma, law, carbonOn };
+}
+
+/**
+ * A history with its function-bearing kernels removed, so it can cross a
+ * Worker boundary (structured clone); everything else — the time line, the
+ * events, the plate snapshots, the starting state — is data and goes as is.
+ */
+export function toPlain(h) {
+    const out = { ...h, plain: true, star: null, magma: null, law: null };
+    if (h.st0) { const { cellArea, ...grid } = h.st0.grid; out.st0 = { ...h.st0, grid }; }
+    out.asm = { tAssemblyMyr: h.asm.tAssemblyMyr, impacts: h.asm.impacts, gasGiant: h.asm.gasGiant };
+    return out;
+}
+
+/** The typed-array buffers in a plain history, to hand over without copying. */
+export function transferList(plain) {
+    const seen = new Set();
+    const walk = (v, depth) => {
+        if (!v || typeof v !== 'object' || depth > 6) return;
+        if (ArrayBuffer.isView(v)) { seen.add(v.buffer); return; }
+        for (const k in v) walk(v[k], depth + 1);
+    };
+    walk(plain.snapshots, 0);
+    walk(plain.st0, 0);
+    return [...seen];
+}
+
+/** Rebuild a history posted by `toPlain` with the kernels its inputs give. */
+export function fromPlain(plain, p) {
+    if (!plain?.plain) return plain;
+    const K = historyKernels(p);
+    const h = { ...plain, star: K.star, asm: K.asm, magma: K.magma, law: K.law };
+    if (h.st0) h.st0 = { ...h.st0, grid: { ...h.st0.grid, cellArea: GEO.cellAreaOf(h.st0.grid.area, h.st0.grid.width) } };
+    delete h.plain;
+    return h;
 }
 
 /** The geology state at an instant: the latest snapshot at or before it. */

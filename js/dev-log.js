@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-history-worker', date: '2026-12-07', pr: null,
+      title: 'Exoplanet Simulator: a planet\'s history grows in the background', kind: 'fix',
+      section: 'deep-space', icon: 'planet',
+      summary: 'Growing a planet\'s history (thousands of climate solves and billions of years of plate motion) now runs in a background thread, '
+             + 'so the 3D planet keeps turning smoothly while it works and the history arrives a little sooner.',
+      highlights: [
+          'Measured on a test machine without a graphics card: the page held about 60 frames a second while the history grew, against about 20 before, with no stall longer than 33 ms (before: 350 ms). The history itself took 9.2 s instead of 11.1 s.',
+          'Changing the planet while its history is still growing now stops that run. Before, the old run could finish later and show a history for a planet that was no longer on screen.',
+          'Where a browser cannot run the background thread, the page grows the history itself, as it did before, and says which way it was done.',
+      ],
+      links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-history', date: '2026-12-06', pr: null,
       title: 'Exoplanet Simulator: watch a planet live its whole life', kind: 'layer',
       section: 'deep-space', icon: 'planet',

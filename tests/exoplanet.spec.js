@@ -208,6 +208,9 @@ test('through time: the history grows, scrubs from the disk to the future, and d
     await boot(page, '/exoplanet.html?planet=Earth');
     await page.locator('#xp-hist-run').click();
     await page.waitForSelector('body[data-history="on"]', { timeout: 200_000 });
+    // it was grown off the main thread, by the Web Worker
+    expect(await page.evaluate(() => window.__exo.histMode)).toBe('worker');
+    await expect(page.locator('#xp-hist-status')).toContainText('background worker');
     // it opens on today, and today is the reader's planet: one ocean, ~288 K
     await expect(page.locator('#xp-hist-when')).toContainText('today');
     const today = await page.evaluate(() => window.__exo.hist.frame);
@@ -234,6 +237,28 @@ test('through time: the history grows, scrubs from the disk to the future, and d
     await expect(page.locator('#xp-hist-status')).toContainText('grow its history again');
     expect(await page.evaluate(() => window.__exo.stage.disk?.visible ?? false)).toBe(false);
     expect(errors).toEqual([]);
+});
+
+test('through time without a worker: the same history grows on the page, and a run can be cancelled', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = recorder(page);
+    // NEGATIVE CONTROL for the worker path: its script fails to load ⇒ the page grows the history itself
+    await page.route('**/js/exoplanet/history-worker.js', r => r.fulfill({ status: 404, body: '' }));
+    await boot(page, '/exoplanet.html?planet=Earth');
+    await page.locator('#xp-hist-run').click();
+    await page.waitForSelector('body[data-history="on"]', { timeout: 200_000 });
+    expect(await page.evaluate(() => [window.__exo.histMode, window.__exo.histFallback])).toEqual(['slices', 'worker-error']);
+    await expect(page.locator('#xp-hist-status')).toContainText('in slices on this page');
+    const today = await page.evaluate(() => window.__exo.hist.frame);
+    expect(Math.abs(today.meanK - 288)).toBeLessThan(5);
+    // a change mid-run cancels it: nothing appears afterwards
+    await page.locator('#xp-hist-run').click();
+    await expect.poll(() => page.evaluate(() => !!window.__exo.histRun)).toBe(true);
+    await page.locator('#xp-sa').evaluate(el => { el.value = '0.5'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(await page.evaluate(() => window.__exo.histRun)).toBeNull();
+    await page.waitForTimeout(1500);
+    await expect(page.locator('#xp-hist-body')).toBeHidden();
+    expect(errors.filter(e => !/history-worker|404/.test(e))).toEqual([]);
 });
 
 test('negative control: no catalogue ⇒ the chip says so and nothing is drawn', async ({ page }) => {
