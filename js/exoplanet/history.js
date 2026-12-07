@@ -200,6 +200,9 @@ export function* runHistory(p, cfg = {}) {
  * impacts come from the seed), so `runHistory` builds them HERE and a history
  * shipped from a Web Worker (`toPlain`, which drops them so it can be
  * structured-cloned) gets the very same ones back with `fromPlain`.
+ * A LIGHT plain (`{ light: true }`, what the worker posts) also leaves the
+ * plate snapshots and the starting state behind — ~23 MB for Earth — and the
+ * page asks the worker for each frame's relief (`reliefAt`) instead.
  */
 export function historyKernels(p) {
     const star = luminosityHistory({ massSun: p.massSun, luminosityNow: p.luminosityNow, ageNowGyr: p.ageNowGyr });
@@ -220,9 +223,13 @@ export function historyKernels(p) {
  * Worker boundary (structured clone); everything else — the time line, the
  * events, the plate snapshots, the starting state — is data and goes as is.
  */
-export function toPlain(h) {
+export function toPlain(h, { light = false } = {}) {
     const out = { ...h, plain: true, star: null, magma: null, law: null };
-    if (h.st0) { const { cellArea, ...grid } = h.st0.grid; out.st0 = { ...h.st0, grid }; }
+    if (h.st0) { const { cellArea, ...grid } = h.st0.grid; out.st0 = light ? { grid } : { ...h.st0, grid }; }
+    // LIGHT: the plate snapshots stay where the relief is made (the worker);
+    // the page keeps only their times (for `reliefKey`) and the grid.
+    out.snapTimes = (h.snapshots || []).map(s => s.tMyr);
+    if (light) { out.snapshots = null; out.remoteRelief = true; }
     out.asm = { tAssemblyMyr: h.asm.tAssemblyMyr, impacts: h.asm.impacts, gasGiant: h.asm.gasGiant };
     return out;
 }
@@ -263,6 +270,51 @@ export function tectonicsAt(h, tMyr) {
     const tect = GEO.reliefFromState(st, geoO, st.carried);
     tect.snapshotMyr = snap.tMyr;
     return tect;
+}
+
+/**
+ * THE FRAME RELIEF — the surface drawn at one instant: the plates as they
+ * stood (`tectonicsAt`, ~100 ms, so cached per tectonic KEY) under that
+ * instant's water (`finishGeology`, a few ms, no erosion). ONE function
+ * whether the page or the history worker runs it, so a relief shipped from
+ * the worker is the one the page would have made (gated).
+ *
+ * The key is deterministic: a mobile lid is the latest snapshot at or before
+ * the instant; a stagnant lid's continuous age is bucketed to 100 Myr and the
+ * relief is built at the BUCKET's age (not at whichever instant asked first),
+ * so the same key always means the same surface. Water is rounded to 1 m.
+ */
+export function reliefKey(h, tMyr, gelM) {
+    let tk;
+    if (h.regime === 'mobile') {
+        const times = h.snapTimes || h.snapshots.map(s => s.tMyr);
+        tk = times[0];
+        for (const t of times) if (t <= tMyr + 1e-6) tk = t;
+    } else tk = 100 * Math.round(tMyr / 100);
+    return { tectKey: tk, gelM: Math.max(0, Math.round(gelM || 0)), key: `${tk}|${Math.max(0, Math.round(gelM || 0))}` };
+}
+
+export function reliefAt(h, tMyr, gelM, cache = null) {
+    const k = reliefKey(h, tMyr, gelM);
+    let tect = cache?.get(k.tectKey);
+    if (!tect) {
+        tect = tectonicsAt(h, h.regime === 'mobile' ? k.tectKey : Math.max(k.tectKey, h.tSolidMyr));
+        if (cache) { cache.set(k.tectKey, tect); if (cache.size > 4) cache.delete(cache.keys().next().value); }
+    }
+    const geo = GEO.finishGeology(tect, { gelM: k.gelM, erosionSteps: 0 });
+    geo.reliefKey = k.key;
+    return geo;
+}
+
+/** A relief without its grid (the grid carries a function and is the same every frame). */
+export function reliefToPlain(geo) {
+    const { grid, ...rest } = geo;
+    return rest;
+}
+
+/** Re-attach the grid the page already holds (`h.st0.grid` after `fromPlain`). */
+export function reliefFromPlain(plain, grid) {
+    return { ...plain, grid };
 }
 
 /** The time line read at one instant (linear in time between points). */

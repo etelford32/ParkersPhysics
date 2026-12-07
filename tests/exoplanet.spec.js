@@ -225,7 +225,15 @@ test('through time: the history grows, scrubs from the disk to the future, and d
     expect(await page.evaluate(() => window.__exo.stage.disk?.visible)).toBe(true);
     expect(await page.evaluate(() => window.__exo.hist.frame.radiusFraction)).toBeLessThan(1);
     // the far future is a projection, and the star is brighter
+    // the relief is drawn by the worker too: a frame on another plate snapshot gets ITS surface
+    expect(await page.evaluate(() => window.__exo.hist.relief.mode)).toBe('worker');
+    await seek(2500);
+    await expect.poll(() => page.evaluate(() => { const H = window.__exo.hist; return H.frame.phase === 'surface' && H.reliefShown === H.reliefWanted; }), { timeout: 60_000 }).toBe(true);
+    const k2500 = await page.evaluate(() => window.__exo.hist.reliefShown);
+    expect(await page.evaluate(() => window.__exo.hist.relief.ms)).toBeGreaterThan(0);
     await seek(5600);
+    await expect.poll(() => page.evaluate(() => { const H = window.__exo.hist; return H.reliefShown === H.reliefWanted; }), { timeout: 60_000 }).toBe(true);
+    expect(await page.evaluate(() => window.__exo.hist.reliefShown)).not.toBe(k2500);
     await expect(page.locator('#xp-hist-when')).toContainText('projection');
     expect(await page.evaluate(() => window.__exo.hist.frame.S)).toBeGreaterThan(1);
     // an event jumps the clock
@@ -248,6 +256,8 @@ test('through time without a worker: the same history grows on the page, and a r
     await page.locator('#xp-hist-run').click();
     await page.waitForSelector('body[data-history="on"]', { timeout: 200_000 });
     expect(await page.evaluate(() => [window.__exo.histMode, window.__exo.histFallback])).toEqual(['slices', 'worker-error']);
+    expect(await page.evaluate(() => window.__exo.hist.relief.mode)).toBe('page');
+    expect(await page.evaluate(() => { const H = window.__exo.hist; return H.reliefShown === H.reliefWanted; })).toBe(true);
     await expect(page.locator('#xp-hist-status')).toContainText('in slices on this page');
     const today = await page.evaluate(() => window.__exo.hist.frame);
     expect(Math.abs(today.meanK - 288)).toBeLessThan(5);

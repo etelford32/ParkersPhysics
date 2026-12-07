@@ -213,6 +213,44 @@ ok('a history crosses a Worker boundary and comes back the same (toPlain → str
     const gb = HI.fromPlain(structuredClone(HI.toPlain(gas)), gIn);
     assert.deepEqual(HI.frameAt(gb, 2), HI.frameAt(gas, 2));
 });
+ok('the frame relief made in the worker is the one the page would make (light history + reliefAt)', () => {
+    const inputs = earthInputs();
+    const light = HI.fromPlain(structuredClone(HI.toPlain(earth, { light: true })), inputs);
+    assert.equal(light.snapshots, null); assert.ok(light.remoteRelief);
+    assert.ok(!('carried' in light.st0) && light.st0.grid.cellArea, 'light keeps only the grid, with its function re-attached');
+    const full = structuredClone(HI.toPlain(earth));
+    const bytes = o => { let n = 0; const w = (v, d) => { if (!v || typeof v !== 'object' || d > 8) return; if (ArrayBuffer.isView(v)) { n += v.byteLength; return; } for (const k in v) w(v[k], d + 1); }; w(o, 0); return n; };
+    const ratio = bytes(HI.toPlain(earth, { light: true })) / bytes(full);
+    assert.ok(ratio < 0.25, `the light history is a small fraction of the full one (${ratio.toFixed(3)})`);
+    const cache = new Map();
+    for (const [t, gel] of [[1500, 1800.4], [3000, 2400], [earth.tNowMyr, 2620], [3000, 2400.2]]) {
+        const kFull = HI.reliefKey(earth, t, gel), kLight = HI.reliefKey(light, t, gel);
+        assert.equal(kLight.key, kFull.key, 'keys from snapshot times = keys from snapshots');
+        const inline = HI.reliefAt(earth, t, gel);                         // the page's own path
+        const shipped = HI.reliefFromPlain(structuredClone(HI.reliefToPlain(HI.reliefAt(earth, t, gel, cache))), light.st0.grid);
+        for (const k of ['surf', 'ocean', 'unit', 'elev', 'crust', 'age']) assert.deepEqual(shipped[k], inline[k], `${k} at ${t} Myr`);
+        assert.equal(shipped.seaKm, inline.seaKm); assert.deepEqual(shipped.stats, inline.stats);
+        assert.equal(shipped.reliefKey, kFull.key);
+        // what the page does with it: the lapse-adjusted temperature reads the same
+        const tA = GEO.lapseAdjust(() => 288, shipped, 6), tB = GEO.lapseAdjust(() => 288, inline, 6);
+        for (const [la, lo] of [[0.3, 1], [-0.8, -2], [1.2, 3]]) near(tA(la, lo), tB(la, lo), 1e-12, 'lapse');
+    }
+    assert.ok(cache.size <= 4);
+});
+ok('a stagnant lid’s relief depends on its bucket, not on which instant asked first', () => {
+    const inputs = earthInputs({ geo: { seed: 5, regime: 'stagnant', gelNowM: 300, continentalFraction: 0.3 } });
+    const h = run(inputs, cfg);
+    // just after the surface freezes the shield volcanoes are still growing (later they sit at the strength cap)
+    const t1 = h.tSolidMyr + 1, t2 = 140;
+    assert.equal(HI.reliefKey(h, t1, 300).key, HI.reliefKey(h, t2, 300).key, 'one bucket');
+    const a = new Map(), b = new Map();
+    const ra1 = HI.reliefAt(h, t1, 300, a), ra2 = HI.reliefAt(h, t2, 300, a);
+    const rb2 = HI.reliefAt(h, t2, 300, b), rb1 = HI.reliefAt(h, t1, 300, b);
+    assert.deepEqual(rb1.surf, ra1.surf); assert.deepEqual(rb2.surf, ra2.surf); assert.deepEqual(ra1.surf, ra2.surf);
+    // NEGATIVE CONTROL: built at the asking instant (the old page rule), the two instants disagree
+    const at = t => GEO.finishGeology(HI.tectonicsAt(h, t), { gelM: 300, erosionSteps: 0 }).surf;
+    assert.notDeepEqual(at(t1), at(t2));
+});
 ok('page.js and the history view compute no physics', () => {
     for (const f of ['page.js', 'history-view.js', 'history-worker.js']) {
         const src = fs.readFileSync(new URL(`../js/exoplanet/${f}`, import.meta.url), 'utf8');

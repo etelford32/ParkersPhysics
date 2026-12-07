@@ -185,6 +185,12 @@ function geography(r) {
 // gives it back the kernels that carry functions (rebuilt from the same
 // inputs, deterministically). Where a Worker cannot be made — or fails —
 // the SAME generator runs here in 40 ms slices (`?histworker=0` forces it).
+// The worker posts a LIGHT history (no plate snapshots) and KEEPS the full
+// one: each frame's relief (`HI.reliefAt` — the plates at that instant, the
+// ~100 ms part, under that instant's water) is asked of it, one request in
+// flight, the newest pending one replacing older ones; until the answer
+// arrives the stage keeps the last surface it had. In slices mode the page
+// runs the same `HI.reliefAt` itself.
 // Then a time slider reads it back. While a history is shown, the stage draws
 // the frame at the slider's time; any change to the planet or the what-ifs
 // drops back to the snapshot and asks for the history to be re-grown.
@@ -204,13 +210,13 @@ function historyRun() {
     $('xp-hist-run').disabled = true;
     $('xp-hist-status').textContent = 'Growing the history…';
     const progress = (p, label) => { $('xp-hist-status').textContent = `Growing the history… ${Math.round(p * 100)} % · ${label}`; };
-    const finish = (h, mode, why) => {
+    const finish = (h, mode, why, worker = null) => {
         S.histRun = null;
         $('xp-hist-run').disabled = false;
         S.histMode = mode;
         S.histFallback = why || null;
         S.histMs = performance.now() - run.t0;
-        enterHistory(h, inputs);
+        enterHistory(h, inputs, worker ? { worker, id: run.id } : null);
     };
     const slices = why => {
         if (run.cancelled) return;
@@ -245,7 +251,7 @@ function historyRun() {
         const m = e.data || {};
         if (m.id !== run.id || run.cancelled) return;
         if (m.type === 'progress') progress(m.progress, m.label);
-        else if (m.type === 'done') finish(HI.fromPlain(m.plain, inputs), 'worker');
+        else if (m.type === 'done') finish(HI.fromPlain(m.plain, inputs), 'worker', null, w);
         else if (m.type === 'error') { drop(); slices('worker-error'); }
     };
     // a module worker that fails to load (or throws outside the try) lands here
@@ -253,12 +259,17 @@ function historyRun() {
     w.postMessage({ type: 'run', id: run.id, inputs });
 }
 
-function enterHistory(h, inputs) {
-    S.hist = { h, inputs, t: h.tNowMyr, playing: false, tect: new Map(), axis: HI.timeAxis(h) };
+function enterHistory(h, inputs, remote = null) {
+    S.hist = {
+        h, inputs, t: h.tNowMyr, playing: false, tect: new Map(), axis: HI.timeAxis(h),
+        // where each frame's relief is made: 'worker' (asked of the history's own worker) or 'page'
+        relief: { mode: h.remoteRelief && remote ? 'worker' : 'page', remote, cache: new Map(), last: null, inflight: null, pending: null, seq: 0, failed: null, ms: null },
+    };
+    if (S.hist.relief.mode === 'worker') wireReliefWorker(S.hist);
     $('xp-hist-body').hidden = false;
     $('xp-hist-status').textContent = h.kind === 'gas'
         ? 'A giant’s history: its star and the disk it formed in (no surface to evolve).'
-        : `Grown ${S.histMode === 'worker' ? 'in a background worker' : 'in slices on this page'} in ${(S.histMs / 1000).toFixed(1)} s · ${h.points.length} climate steps, ${h.snapshots.length} plate snapshots${h.evolutionStats ? `, ${h.evolutionStats.reorgs} plate reorganisations` : ''}.`;
+        : `Grown ${S.histMode === 'worker' ? 'in a background worker' : 'in slices on this page'} in ${(S.histMs / 1000).toFixed(1)} s · ${h.points.length} climate steps, ${(h.snapTimes || h.snapshots).length} plate snapshots${h.evolutionStats ? `, ${h.evolutionStats.reorgs} plate reorganisations` : ''}.`;
     S.hist.chart = HV.drawHistoryChart($('xp-hist-chart'), h, h.tNowMyr, t => seekHistory(t));
     HV.renderEvents($('xp-hist-events'), h, t => seekHistory(t));
     document.body.dataset.history = 'on';
@@ -269,6 +280,9 @@ function leaveHistory({ stale = false, redraw = true } = {}) {
     if (S.histRun) { S.histRun.cancelled = true; S.histRun.cancel?.(); S.histRun = null; $('xp-hist-run').disabled = false; }
     if (!S.hist) { if (stale) $('xp-hist-status').textContent = ''; return; }
     S.hist.playing = false;
+    // the worker holds the full history (~23 MB for Earth): let it go with the view
+    const rw = S.hist.relief?.remote?.worker;
+    if (rw) { try { rw.terminate(); } catch { /* already gone */ } if (S.histWorker === rw) S.histWorker = null; }
     S.hist = null;
     $('xp-hist-body').hidden = true;
     $('xp-hist-play').textContent = '▶ Play';
@@ -307,21 +321,71 @@ function drawHistoryFrame() {
         tempAt = () => hot;
     }
     if (h.kind === 'rocky' && surface) {
-        const key = h.regime === 'mobile' ? h.snapshots.filter(s => s.tMyr <= f.tMyr + 1e-6).pop()?.tMyr : Math.round(f.tMyr / 100);
-        let tect = H.tect.get(key);
-        if (!tect) { tect = HI.tectonicsAt(h, f.tMyr); H.tect.set(key, tect); if (H.tect.size > 4) H.tect.delete(H.tect.keys().next().value); }
-        const geo = GEO.finishGeology(tect, { gelM: f.gelM, erosionSteps: 0 });
-        const lapse = GEO.lapseRate({ gravity: r.size.gravity, pressureBar: r.atmosphere.pressureBar, mu: r.atmosphere.preset.mu, water: water !== 'none' });
-        tempAt = GEO.lapseAdjust(r.climate.tempAt, geo, lapse.kPerKm);
-        g = {
-            tex: GEO.geologyTextures(geo, (lat, lon) => M.surfaceClass(tempAt(lat, lon), r.climate.boilK)),
-            rivers: [],
-            hasOcean: geo.seaKm != null && geo.stats.oceanFraction > 0,
-        };
+        const geo = frameRelief(H, f);
+        if (geo) {
+            const lapse = GEO.lapseRate({ gravity: r.size.gravity, pressureBar: r.atmosphere.pressureBar, mu: r.atmosphere.preset.mu, water: water !== 'none' });
+            tempAt = GEO.lapseAdjust(r.climate.tempAt, geo, lapse.kPerKm);
+            g = {
+                tex: GEO.geologyTextures(geo, (lat, lon) => M.surfaceClass(tempAt(lat, lon), r.climate.boilK)),
+                rivers: [],
+                hasOcean: geo.seaKm != null && geo.stats.oceanFraction > 0,
+            };
+        }
     }
     const tex = M.temperatureTexture({ tempAt, boilK: r.climate.boilK, solidSurface: r.climate.solidSurface, width: 256, height: 128 });
     S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g });
     S.stage.setEpoch({ disk: f.disk, radiusFactor: h.kind === 'rocky' ? f.radiusFraction : 1, flashKey: f.flash ? f.flash.tMyr : null, hideOthers: f.phase === 'disk' });
+}
+
+// The relief for a frame: made here in slices mode; asked of the worker
+// otherwise, drawing the LAST surface until the asked-for one arrives.
+function frameRelief(H, f) {
+    const R = H.relief, rk = HI.reliefKey(H.h, f.tMyr, f.gelM);
+    H.reliefWanted = rk.key;
+    if (R.mode === 'page') {
+        const geo = HI.reliefAt(H.h, f.tMyr, f.gelM, H.tect);
+        H.reliefShown = geo.reliefKey;
+        return geo;
+    }
+    const hit = R.cache.get(rk.key);
+    if (hit) { R.last = hit; H.reliefShown = rk.key; return hit; }
+    if (!R.failed) requestRelief(H, { tMyr: f.tMyr, gelM: f.gelM, key: rk.key });
+    H.reliefShown = R.last?.reliefKey ?? null;
+    return R.last;
+}
+
+function requestRelief(H, q) {
+    const R = H.relief;
+    if (R.inflight) { if (R.inflight.key !== q.key) R.pending = q; return; }
+    R.inflight = { ...q, seq: ++R.seq };
+    R.remote.worker.postMessage({ type: 'relief', id: R.remote.id, seq: R.inflight.seq, tMyr: q.tMyr, gelM: q.gelM });
+}
+
+function wireReliefWorker(H) {
+    const R = H.relief, w = R.remote.worker;
+    const fail = msg => {
+        if (S.hist !== H || R.failed) return;
+        R.failed = msg || 'the worker stopped';
+        R.inflight = R.pending = null;
+        $('xp-hist-status').textContent = `The surface can no longer be drawn through time (${R.failed}) — grow the history again.`;
+    };
+    w.onmessage = e => {
+        const m = e.data || {};
+        if (S.hist !== H || m.id !== R.remote.id) return;
+        if (m.type === 'relief-error') return fail(m.message);
+        if (m.type !== 'relief' || m.seq !== R.inflight?.seq) return;
+        R.inflight = null;
+        const geo = HI.reliefFromPlain(m.plain, H.h.st0.grid);
+        R.cache.set(m.key, geo);
+        if (R.cache.size > 6) R.cache.delete(R.cache.keys().next().value);
+        R.ms = m.ms;
+        const next = R.pending; R.pending = null;
+        if (next && !R.cache.has(next.key)) requestRelief(H, next);
+        // while playing, the next tick (≤ 300 ms) picks it up from the cache — a redraw
+        // here as well doubled the main thread's work per frame (measured: p95 33 → 50 ms)
+        if (m.key === H.reliefWanted && !H.playing) drawHistoryFrame();
+    };
+    w.onerror = ev => { ev.preventDefault?.(); fail('the worker stopped'); };
 }
 
 function historyTick() {
