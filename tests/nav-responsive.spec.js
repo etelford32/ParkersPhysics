@@ -427,7 +427,10 @@ test.describe('nav — desktop widths', () => {
 });
 
 test.describe('nav — touch', () => {
-    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    // Firefox has no `isMobile` emulation (Playwright throws); it still gets
+    // a touchscreen and the phone viewport, which is what these gates read.
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true,
+               isMobile: async ({ browserName }, use) => use(browserName !== 'firefox') });
 
     test('every dropdown opens on tap and shows all of its links', async ({ page }) => {
         await page.goto(PAGE, { waitUntil: 'domcontentloaded' });

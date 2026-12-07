@@ -44,6 +44,12 @@ export default defineConfig({
               'webgl.force-enabled': true, 'webgl.disabled': false, 'webgl.enable-webgl2': true,
           } } } },
         { name: 'webkit-visual',  use: { browserName: 'webkit'  }, testMatch: /launch-planner-render-health\.spec\.js/ },
+        // The nav is engine-sensitive too: hover/touch event order, :hover
+        // matching and transition timing all differ between engines, and the
+        // 2026-12 hover-flicker fix was first verified on Chromium alone. See
+        // .github/workflows/nav-browsers.yml.
+        { name: 'firefox-nav', use: { browserName: 'firefox' }, testMatch: /nav-responsive\.spec\.js/ },
+        { name: 'webkit-nav',  use: { browserName: 'webkit'  }, testMatch: /nav-responsive\.spec\.js/ },
     ],
     webServer: {
         command: 'PORT=8000 node dev-server.mjs',
