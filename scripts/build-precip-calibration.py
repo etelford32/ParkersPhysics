@@ -1,41 +1,54 @@
 """Bake the precipitation-outlook calibration (EARTHVIEW_PRECIP_OUTLOOK_PLAN.md P1).
 
-    python3 scripts/build-precip-calibration.py GEFSDIR GHCNDIR [--check]
+    python3 scripts/build-precip-calibration.py RFDIR GEFSDIR GHCNDIR [--check]
 
-GEFSDIR holds the spike's GEFS v12 ensemble-mean arrays (scripts/precip_skill_spike/
-fetch_gefs.py: YYYYMMDD_avg.npy, float16 [140, 361, 720] mm per 6 h), GHCNDIR the
-GHCN-Daily extracts (scripts/precip_skill_spike/ghcn_prcp.py + ghcnd-stations.txt).
+RFDIR    the GEFS v12 REFORECAST at the reforecast-era gauges:
+         scripts/precip_skill_spike/reforecast_stations.py -> stations.npy/.txt, obs.npy
+         scripts/precip_skill_spike/fetch_reforecast.py    -> fc/YYYYMMDD.npy
+         (float16 [5 members, 140 six-hour buckets, NS] mm; Wednesday 00Z inits 2000-2019)
+GEFSDIR  the spike's OPERATIONAL GEFS v12 ensemble-mean grids (fetch_gefs.py:
+         YYYYMMDD_avg.npy, float16 [140, 361, 720] mm per 6 h), 92 weekly inits 2025-26
+GHCNDIR  the GHCN-Daily extracts (ghcn_prcp.py) + ghcnd-stations.txt
 
 Writes
   data/precip/calibration.json                  the coefficients js/precip-outlook.js evaluates
   tests/fixtures/precip/calibration-check.json  inputs + THIS script's outputs (the JS gate)
 
-WHAT THIS IS, HONESTLY (it is printed in the JSON's `training` block too):
-  * the spike's model, unchanged in form — daily P(>=1 mm) and P(>=10 mm) are a logistic
-    on [1, log1p(ensemble-mean daily total), logit(the place's normal wet-day frequency)],
-    the daily amount is a quantile map of the ensemble mean onto the observed
-    distribution, weekly terciles are two logistics on the standardised log anomaly;
-  * fitted on GEFS v12 OPERATIONAL forecasts, 92 weekly 00Z inits 2025-01..2026-09,
-    against 837 GHCN gauges (one per 2-degree box). Twenty years of reforecasts is the
-    plan's target training set and is NOT this bake;
-  * the SHIPPED coefficients are fitted on both years; every SKILL number stored beside
-    them is the 2-fold OUT-OF-SAMPLE score (fit on one calendar year, score the other) —
-    never the in-sample one. A zone split is kept only where it wins out of sample.
-  * each gauge's reporting-day offset is fitted (the spike's rule) — at inference a
-    gridded forecast has no offset; the calibration was fitted on offset-corrected pairs
-    so it describes a calendar-day total.
+THE MODEL (unchanged in form from slice 1 — js/precip-outlook.js evaluates exactly this):
+  daily P(>=1 mm), P(>=10 mm) = sigma(w . [1, log1p(ensemble-mean daily total),
+  logit(the place's normal frequency)]), per lead day, per latitude zone where the
+  zone split wins out of sample; the daily amount is a quantile map; weekly terciles
+  are two logistics on log1p(ens week) - log1p(normal week mean).
+
+TWO CANDIDATE TRAINING SETS, AND HOW ONE IS CHOSEN (per lead day and per week):
+  "reforecast"   20 years (2000-2019) of the reforecast's 5-member mean at ~1460
+                 long-record gauges. Its own skill is 4-FOLD OUT OF SAMPLE by 5-year
+                 block — the normals, the gauge's reporting-day offset and every fit
+                 come from the other 15 years.
+  "operational"  slice 1: 2025-26 operational 31-member mean at 837 gauges, 2-fold by
+                 calendar year.
+  The product runs on OPERATIONAL forecasts, so the deciding score is each candidate
+  on the 2025-26 operational pairs, both out of sample there: the reforecast fit never
+  saw them; the operational fit is the 2-fold score. The better one per lead/week
+  ships and the skill_oos stored beside it is that operational-era score (the
+  reforecast's own 20-year score is kept in skill_reforecast). Choosing by the same
+  numbers that are reported is a mild optimism; both candidates' numbers are stored
+  so it can be judged.
+  A member-SPREAD term (share of the 5 members >= 1 mm) is MEASURED on the reforecast
+  only (skill_reforecast.spread_gain_oos) and NOT shipped: nothing at inference
+  supplies members yet.
 
 --check re-fits from the same inputs and fails unless both outputs are reproduced
-exactly (the inputs are identified by a digest of the sampled arrays, so a moved input
-is reported as such rather than as drift).
+exactly (the inputs are identified by a digest of the arrays read, so a moved input is
+reported as such rather than as drift).
 """
 import os, sys, json, glob, hashlib, numpy as np, pandas as pd
 
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 CHECK = "--check" in sys.argv
-if len(ARGS) != 2:
+if len(ARGS) != 3:
     sys.exit(__doc__)
-GEFS, GHCN = ARGS
+RF, GEFS, GHCN = ARGS
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "data", "precip", "calibration.json")
 FIX = os.path.join(ROOT, "tests", "fixtures", "precip", "calibration-check.json")
@@ -49,8 +62,187 @@ SHIFTS = [-24, -18, -12, -6, 0, 6, 12, 18]
 WET, HEAVY = 1.0, 10.0
 QGRID = np.round(np.linspace(0.01, 0.99, 99), 2)
 ZONES = {"tropics": (-23.5, 23.5), "nh_extratropics": (23.5, 90.1), "sh_extratropics": (-90.1, -23.5)}
+RF_FOLDS = [(2000, 2004), (2005, 2009), (2010, 2014), (2015, 2019)]
 
-# ── stations + climatology (the spike's selection, unchanged) ─────────────────
+
+# ── shared machinery ─────────────────────────────────────────────────────────
+def logit(p):
+    p = np.clip(p, 1e-3, 1 - 1e-3); return np.log(p / (1 - p))
+def sigm(z): return 1 / (1 + np.exp(-z))
+def fit_logistic(X, y, it=60):
+    w = np.zeros(X.shape[1])
+    for _ in range(it):
+        p = sigm(X @ w); g = X.T @ (y - p)
+        H = (X * (p * (1 - p))[:, None]).T @ X + 1e-6 * np.eye(len(w))
+        step = np.linalg.solve(H, g); w += step
+        if np.max(np.abs(step)) < 1e-12: break
+    return w
+def brier_ss(p, y, pc): return float(1 - np.mean((p - y) ** 2) / np.mean((pc - y) ** 2))
+def zone_of(la):
+    return np.select([np.abs(la) < 23.5, la >= 23.5], ["tropics", "nh_extratropics"], "sh_extratropics")
+def X_of(f, clim): return np.c_[np.ones(len(f)), np.log1p(f), logit(clim)]
+def wk_X(f, cm): return np.c_[np.ones(len(f)), np.log1p(f) - np.log1p(cm)]
+def terciles(Xv, wa, wb):
+    a, b = sigm(Xv @ wa), sigm(Xv @ wb)
+    P = np.c_[b, np.clip(1 - a - b, 0, 1), a]
+    return P / P.sum(1, keepdims=True)
+def rpss(P, cat):
+    O = np.eye(3)[cat]
+    r = np.mean(np.sum((np.cumsum(P, 1) - np.cumsum(O, 1)) ** 2, 1))
+    rc = np.mean(np.sum((np.cumsum(np.full_like(P, 1 / 3), 1) - np.cumsum(O, 1)) ** 2, 1))
+    return float(1 - r / rc)
+
+
+def climatology(CL, days, NS):
+    """Each gauge's normals by day of year, +-15 d: wet / heavy frequency, mean,
+    7-day-total mean and terciles. CL [days, NS] mm, NaN = missing."""
+    doy = days.dayofyear.values - 1
+    WETF = np.zeros((366, NS)); HVYF = np.zeros((366, NS)); MEAN = np.zeros((366, NS))
+    c = np.cumsum(np.nan_to_num(CL), 0); n = np.cumsum(~np.isnan(CL), 0)
+    s7 = c[6:] - np.vstack([np.zeros((1, NS)), c[:-7]]); n7 = n[6:] - np.vstack([np.zeros((1, NS)), n[:-7]])
+    WK = np.full((len(days), NS), np.nan); WK[:len(s7)] = np.where(n7 == 7, s7, np.nan)
+    # a 7-day window must be 7 CONSECUTIVE calendar days (a fold's training years have holes)
+    brk = np.r_[0, np.cumsum(np.diff(days.values).astype("timedelta64[D]").astype(int) != 1)]
+    jj = np.arange(len(days) - 6)
+    WK[jj[brk[jj + 6] != brk[jj]]] = np.nan
+    WKM = np.zeros((366, NS)); WKQ = np.zeros((366, 2, NS))
+    for d in range(366):
+        sel = np.abs(((doy - d + 183) % 366) - 183) <= 15
+        x = CL[sel]; cnt = np.maximum(np.sum(~np.isnan(x), 0), 1)
+        WETF[d] = np.nansum(x >= WET, 0) / cnt; HVYF[d] = np.nansum(x >= HEAVY, 0) / cnt
+        MEAN[d] = np.nanmean(x, 0)
+        w = WK[sel]; WKM[d] = np.nanmean(w, 0); WKQ[d] = np.nanquantile(w, [1 / 3, 2 / 3], 0)
+    return {"wet": WETF, "heavy": HVYF, "mean": MEAN, "wkm": WKM, "wkq": WKQ}
+
+
+def daily(f6, shift):
+    """6-h buckets [N, 140, S] -> calendar-day totals [N, NLEAD+1, S] for ONE shift."""
+    cc = np.concatenate([np.zeros((f6.shape[0], 1, f6.shape[2]), np.float32), np.cumsum(f6, 1, dtype=np.float32)], 1)
+    out = np.full((f6.shape[0], NLEAD + 1, f6.shape[2]), np.nan, np.float32)
+    for k in range(NLEAD + 1):
+        a = k * 24 + shift; b = a + 24
+        if 0 <= a and b <= STEPS_H:
+            out[:, k] = cc[:, b // 6] - cc[:, a // 6]
+    return out
+
+
+class Data:
+    """One verification set: forecasts at gauges + truth + per-gauge reporting shift."""
+    def __init__(self, F6, inits, OBS, obs_day0, lat, members=None):
+        self.inits, self.lat, self.members = inits, lat, members
+        self.NS = F6.shape[2]
+        self.year = np.array([t.year for t in inits])
+        self.D = {s: daily(F6, s) for s in SHIFTS}
+        di = np.array([[(t + pd.Timedelta(days=k) - obs_day0).days for k in range(NLEAD + 1)] for t in inits])
+        ok = (di >= 0) & (di < len(OBS))
+        self.OD = np.full((len(inits), NLEAD + 1, self.NS), np.nan, np.float32)
+        self.OD[ok] = OBS[di[ok]]
+        self.DOY = np.stack([[(t + pd.Timedelta(days=k)).dayofyear - 1 for t in inits] for k in range(NLEAD + 1)], 1)
+
+    def best_shift(self, train):
+        sc = []
+        for s in SHIFTS:
+            r = []
+            for k in (1, 2):
+                f = self.D[s][train, k]; o = self.OD[train, k]; f = np.where(np.isnan(o), np.nan, f)
+                fa = f - np.nanmean(f, 0); oa = o - np.nanmean(o, 0)
+                r.append(np.nansum(fa * oa, 0) / np.sqrt(np.nansum(fa ** 2, 0) * np.nansum(oa ** 2, 0) + 1e-9))
+            sc.append(np.mean(r, 0))
+        return np.array(SHIFTS)[np.argmax(np.array(sc), 0)]
+
+    def assemble(self, shift_of_init, members=True):
+        """Daily ensemble-mean totals [I, NLEAD+1, NS] and, with members, the share of
+        members >= WET at the same shift."""
+        FD = np.full((len(self.inits), NLEAD + 1, self.NS), np.nan, np.float32)
+        WF = None if self.members is None or not members else np.full_like(FD, np.nan)
+        for i in range(len(self.inits)):
+            sh = shift_of_init(i)
+            for s in SHIFTS:
+                sel = sh == s
+                if not sel.any(): continue
+                FD[i, :, sel] = self.D[s][i][:, sel].T
+                if WF is not None:
+                    dm = daily(self.members[i][:, :, sel].astype(np.float32), s)   # [5, NLEAD+1, nsel]
+                    WF[i, :, sel] = np.mean(dm >= WET, 0).T
+        return FD, WF
+
+
+class Pairs(dict):
+    """Flattened pairs at one lead; .lat is the gauge latitudes their 's' indexes."""
+    def sub(self, m):
+        p = Pairs({k: v[m] for k, v in self.items()}); p.lat = self.lat; return p
+
+
+def daily_pairs(dat, FD, WF, clim_of, k):
+    """(forecast, obs, normals, init idx, station idx[, wet share]) at lead k.
+    clim_of(i) -> the climatology dict for init i (fold-specific)."""
+    f, o, d = FD[:, k], dat.OD[:, k], dat.DOY[:, k]
+    cw = np.stack([clim_of(i)["wet"][d[i]] for i in range(len(dat.inits))])
+    ch = np.stack([clim_of(i)["heavy"][d[i]] for i in range(len(dat.inits))])
+    mn = np.stack([clim_of(i)["mean"][d[i]] for i in range(len(dat.inits))])
+    ok = ~np.isnan(f) & ~np.isnan(o)
+    ii = np.broadcast_to(np.arange(len(dat.inits))[:, None], f.shape)
+    ss = np.broadcast_to(np.arange(dat.NS)[None, :], f.shape)
+    r = Pairs({"f": f[ok], "o": o[ok], "cw": cw[ok], "ch": ch[ok], "mn": mn[ok], "i": ii[ok], "s": ss[ok]})
+    if WF is not None: r["wf"] = WF[:, k][ok]
+    r.lat = dat.lat
+    return r
+
+
+def weekly_pairs(dat, FD, clim_of, w):
+    ks = range(1 + 7 * (w - 1), 8 + 7 * (w - 1))
+    f = np.sum([FD[:, k] for k in ks], 0); o = np.sum([dat.OD[:, k] for k in ks], 0); d0 = dat.DOY[:, ks[0]]
+    cm = np.stack([clim_of(i)["wkm"][d0[i]] for i in range(len(dat.inits))])
+    q = np.stack([clim_of(i)["wkq"][d0[i]] for i in range(len(dat.inits))])
+    q1, q2 = q[:, 0], q[:, 1]
+    ok = ~np.isnan(f) & ~np.isnan(o) & ~np.isnan(cm) & ~np.isnan(q1)
+    ii = np.broadcast_to(np.arange(len(dat.inits))[:, None], f.shape)
+    ss = np.broadcast_to(np.arange(dat.NS)[None, :], f.shape)
+    cat = (o > q1).astype(int) + (o > q2)
+    return f[ok], cm[ok], cat[ok], ii[ok], ss[ok]
+
+
+def fit_daily(pr, zoned, which):
+    yv = (pr["o"] >= (WET if which == "wet" else HEAVY)).astype(float)
+    X = X_of(pr["f"], pr["cw" if which == "wet" else "ch"])
+    if not zoned: return {"all": fit_logistic(X, yv)}
+    z = zone_of(pr.lat[pr["s"]])
+    return {zn: fit_logistic(X[z == zn], yv[z == zn]) for zn in ZONES}
+def predict_daily(coef, pr, which):
+    X = X_of(pr["f"], pr["cw" if which == "wet" else "ch"])
+    if "all" in coef: return sigm(X @ coef["all"])
+    z = zone_of(pr.lat[pr["s"]]); p = np.zeros(len(X))
+    for zn, w in coef.items(): p[z == zn] = sigm(X[z == zn] @ w)
+    return p
+
+
+# ── 1. the reforecast ────────────────────────────────────────────────────────
+rf_ids = open(os.path.join(RF, "stations.txt")).read().split()
+rf_st = np.load(os.path.join(RF, "stations.npy")); rf_lat = rf_st[:, 0]
+rf_obs = np.load(os.path.join(RF, "obs.npy"))
+rf_days = pd.date_range("2000-01-01", "2019-12-31")
+assert rf_obs.shape == (len(rf_days), len(rf_ids)) and rf_st.shape == (len(rf_ids), 2)
+files = sorted(glob.glob(os.path.join(RF, "fc", "*.npy")))
+rf_inits = [pd.Timestamp(os.path.basename(f)[:8]) for f in files]
+RM = np.stack([np.load(f) for f in files])                       # [I, 5, 140, NS] float16
+RF6 = RM.mean(1, dtype=np.float32)
+print("reforecast", RM.shape, flush=True)
+rf = Data(RF6, rf_inits, rf_obs, rf_days[0], rf_lat, members=RM)
+del RF6
+fold_of = np.array([next(n for n, (a, b) in enumerate(RF_FOLDS) if a <= y <= b) for y in rf.year])
+CL_ALL = climatology(rf_obs, rf_days, rf.NS)
+CL_FOLD = []
+for a, b in RF_FOLDS:
+    keep = (rf_days.year < a) | (rf_days.year > b)
+    CL_FOLD.append(climatology(rf_obs[keep], rf_days[keep], rf.NS))
+print("reforecast climatology done", flush=True)
+SH_RF_ALL = rf.best_shift(np.ones(len(rf_inits), bool))
+SH_RF_FOLD = [rf.best_shift(fold_of != n) for n in range(len(RF_FOLDS))]
+RFD_ALL, _ = rf.assemble(lambda i: SH_RF_ALL, members=False)
+RFD_OOS, RWF_OOS = rf.assemble(lambda i: SH_RF_FOLD[fold_of[i]])
+print("reforecast assembled", flush=True)
+
+# ── 2. the operational archive (slice 1's data, unchanged) ───────────────────
 meta = pd.read_fwf(os.path.join(GHCN, "ghcnd-stations.txt"), colspecs=[(0, 11), (12, 20), (21, 30)],
                    names=["id", "lat", "lon"], header=None)
 def load(years):
@@ -66,208 +258,223 @@ covc = cl.groupby("id").size() / (9 * 365.25); cand = covc[covc >= 0.8].index
 m = meta.set_index("id").loc[cand].reset_index()
 m["box"] = (np.floor((m.lat + 90) / 2) * 1000 + np.floor((m.lon + 180) / 2)).astype(int)
 m = m.sample(frac=1, random_state=1).drop_duplicates("box").sort_values("id").reset_index(drop=True)
-ids = list(m.id); NS = len(ids); idx = {s: i for i, s in enumerate(ids)}
-lat, lon = m.lat.values, m.lon.values % 360
-print("stations", NS, flush=True)
-
+op_ids = list(m.id); op_idx = {s: i for i, s in enumerate(op_ids)}
+op_lat, op_lon = m.lat.values, m.lon.values % 360
 def matrix(df, days):
-    a = np.full((len(days), NS), np.nan, np.float32)
-    df = df[df.id.isin(idx)]
+    a = np.full((len(days), len(op_ids)), np.nan, np.float32)
+    df = df[df.id.isin(op_idx)]
     pos = ((pd.to_datetime(df.d, format="%Y%m%d") - days[0]).dt.days).values
     ok = (pos >= 0) & (pos < len(days))
-    a[pos[ok], df.id.map(idx).values[ok]] = df.v.values[ok]
+    a[pos[ok], df.id.map(op_idx).values[ok]] = df.v.values[ok]
     return a
-OBS = matrix(ver, days_v)
-days_c = pd.date_range("2016-01-01", "2024-12-31"); CL = matrix(cl, days_c)
-doy_c = days_c.dayofyear.values - 1
-WETF = np.zeros((366, NS)); HVYF = np.zeros((366, NS)); MEAN = np.zeros((366, NS))
-c = np.cumsum(np.nan_to_num(CL), 0); n = np.cumsum(~np.isnan(CL), 0)
-s7 = c[6:] - np.vstack([np.zeros((1, NS)), c[:-7]]); n7 = n[6:] - np.vstack([np.zeros((1, NS)), n[:-7]])
-WK = np.full((len(days_c), NS), np.nan); WK[:len(s7)] = np.where(n7 == 7, s7, np.nan)
-WKM = np.zeros((366, NS)); WKQ = np.zeros((366, 2, NS))
-for d in range(366):
-    sel = np.abs(((doy_c - d + 183) % 366) - 183) <= 15
-    x = CL[sel]; cnt = np.maximum(np.sum(~np.isnan(x), 0), 1)
-    WETF[d] = np.nansum(x >= WET, 0) / cnt; HVYF[d] = np.nansum(x >= HEAVY, 0) / cnt
-    MEAN[d] = np.nanmean(x, 0)
-    w = WK[sel]; WKM[d] = np.nanmean(w, 0); WKQ[d] = np.nanquantile(w, [1 / 3, 2 / 3], 0)
-print("climatology done", flush=True)
-
-# ── forecasts at the gauges ──────────────────────────────────────────────────
-fi = (90 - lat) / 0.5; fj = lon / 0.5
+OP_OBS = matrix(ver, days_v)
+days_c = pd.date_range("2016-01-01", "2024-12-31")
+OP_CL = climatology(matrix(cl, days_c), days_c, len(op_ids))
+del ver, cl
+fi = (90 - op_lat) / 0.5; fj = op_lon / 0.5
 i0 = np.clip(np.floor(fi).astype(int), 0, 359); j0 = np.floor(fj).astype(int) % 720; j1 = (j0 + 1) % 720
 wi = fi - i0; wj = fj - np.floor(fj)
 def sample(a):
     a = a.astype(np.float32)
     return ((1 - wi) * (1 - wj) * a[:, i0, j0] + (1 - wi) * wj * a[:, i0, j1]
             + wi * (1 - wj) * a[:, i0 + 1, j0] + wi * wj * a[:, i0 + 1, j1])
-files = sorted(glob.glob(os.path.join(GEFS, "*_avg.npy")))
-inits = [pd.Timestamp(os.path.basename(f)[:8]) for f in files]
-F6 = np.stack([sample(np.load(f, mmap_mode="r")) for f in files])
-yr = np.array([t.year for t in inits])
-digest = hashlib.sha256(F6.tobytes() + OBS.tobytes() + CL.tobytes()).hexdigest()
-print("forecasts", F6.shape, "inputs", digest[:16], flush=True)
+op_files = sorted(glob.glob(os.path.join(GEFS, "*_avg.npy")))
+op_inits = [pd.Timestamp(os.path.basename(f)[:8]) for f in op_files]
+OF6 = np.stack([sample(np.load(f, mmap_mode="r")) for f in op_files])
+op = Data(OF6, op_inits, OP_OBS, days_v[0], op_lat)
+SH_OP_ALL = op.best_shift(np.ones(len(op_inits), bool))
+SH_OP_FOLD = {y: op.best_shift(op.year != y) for y in (2025, 2026)}
+OFD_ALL, _ = op.assemble(lambda i: SH_OP_ALL)
+OFD_OOS, _ = op.assemble(lambda i: SH_OP_FOLD[op.year[i]])
+print("operational", OF6.shape, flush=True)
 
-def daily(f6, shift):
-    cc = np.concatenate([np.zeros((f6.shape[0], 1, NS), np.float32), np.cumsum(f6, 1)], 1)
-    out = np.full((f6.shape[0], NLEAD + 1, NS), np.nan, np.float32)
-    for k in range(NLEAD + 1):
-        a = k * 24 + shift; b = a + 24
-        if 0 <= a and b <= STEPS_H:
-            out[:, k] = cc[:, b // 6] - cc[:, a // 6]
-    return out
-def obs_for(k):
-    di = np.array([(t + pd.Timedelta(days=int(k)) - days_v[0]).days for t in inits])
-    ok = (di >= 0) & (di < len(days_v)); o = np.full((len(inits), NS), np.nan, np.float32); o[ok] = OBS[di[ok]]
-    return o
-D = {s: daily(F6, s) for s in SHIFTS}
-OD = np.stack([obs_for(k) for k in range(NLEAD + 1)], 1)
-DOY = np.stack([[(t + pd.Timedelta(days=k)).dayofyear - 1 for t in inits] for k in range(NLEAD + 1)], 1)
+h = hashlib.sha256()
+for a in (RM, rf_obs, OF6, OP_OBS, OP_CL["wkq"]): h.update(np.ascontiguousarray(a).data)
+h.update("\n".join(rf_ids).encode())
+digest = h.hexdigest()
+print("inputs", digest[:16], flush=True)
 
-def best_shift(train):
-    sc = []
-    for s in SHIFTS:
-        r = []
-        for k in (1, 2):
-            f = D[s][train, k]; o = OD[train, k]; f = np.where(np.isnan(o), np.nan, f)
-            fa = f - np.nanmean(f, 0); oa = o - np.nanmean(o, 0)
-            r.append(np.nansum(fa * oa, 0) / np.sqrt(np.nansum(fa ** 2, 0) * np.nansum(oa ** 2, 0) + 1e-9))
-        sc.append(np.mean(r, 0))
-    return np.array(SHIFTS)[np.argmax(np.array(sc), 0)]
-def assemble(shift_of_init):
-    FD = np.full((len(inits), NLEAD + 1, NS), np.nan, np.float32)
-    for i in range(len(inits)):
-        sh = shift_of_init(i)
-        for s in SHIFTS:
-            sel = sh == s; FD[i, :, sel] = D[s][i][:, sel].T
-    return FD
-SH_ALL = best_shift(np.ones(len(inits), bool))
-SH_FOLD = {y: best_shift(yr != y) for y in (2025, 2026)}
-FD_ALL = assemble(lambda i: SH_ALL)                 # the shipped fit's pairs
-FD_OOS = assemble(lambda i: SH_FOLD[yr[i]])         # the held-out scoring's pairs
+rf_clim_all = lambda i: CL_ALL
+rf_clim_oos = lambda i: CL_FOLD[fold_of[i]]
+op_clim = lambda i: OP_CL
 
-# ── fitting ──────────────────────────────────────────────────────────────────
-def logit(p):
-    p = np.clip(p, 1e-3, 1 - 1e-3); return np.log(p / (1 - p))
-def sigm(z): return 1 / (1 + np.exp(-z))
-def fit_logistic(X, y, it=60):
-    w = np.zeros(X.shape[1])
-    for _ in range(it):
-        p = sigm(X @ w); g = X.T @ (y - p)
-        H = (X * (p * (1 - p))[:, None]).T @ X + 1e-6 * np.eye(len(w))
-        w += np.linalg.solve(H, g)
-    return w
-def brier_ss(p, y, pc): return float(1 - np.mean((p - y) ** 2) / np.mean((pc - y) ** 2))
-def zone_of(la):
-    return np.select([np.abs(la) < 23.5, la >= 23.5], ["tropics", "nh_extratropics"], "sh_extratropics")
-ZONE = zone_of(lat)
-
-def daily_rows(FD, k):
-    f, o = FD[:, k], OD[:, k]; d = DOY[:, k]
-    cw, ch = WETF[d], HVYF[d]
-    ok = ~np.isnan(f) & ~np.isnan(o)
-    ii = np.broadcast_to(np.arange(len(inits))[:, None], f.shape)
-    ss = np.broadcast_to(np.arange(NS)[None, :], f.shape)
-    return f[ok], o[ok], cw[ok], ch[ok], ii[ok], ss[ok]
-def X_of(f, clim): return np.c_[np.ones(len(f)), np.log1p(f), logit(clim)]
-
-cal = {"version": 1, "daily": [], "weekly": []}
+# ── 3. daily ─────────────────────────────────────────────────────────────────
+cal = {"version": 2, "daily": [], "weekly": []}
 for k in SKILL_LEADS:
-    fa, oa, cwa, cha, _, sa = daily_rows(FD_ALL, k)
-    fo, oo, cwo, cho, io, so = daily_rows(FD_OOS, k)
-    yo, ho = (oo >= WET).astype(float), (oo >= HEAVY).astype(float)
-    # out of sample: pooled vs per-zone, for both thresholds
-    oos = {}
-    for name, yv, clim in (("wet", yo, cwo), ("heavy", ho, cho)):
-        X = X_of(fo, clim); pp = np.zeros_like(fo); pz = np.zeros_like(fo)
-        for y in (2025, 2026):
-            tr, te = yr[io] != y, yr[io] == y
-            pp[te] = sigm(X[te] @ fit_logistic(X[tr], yv[tr]))
-            for z in ZONES:
-                trz, tez = tr & (ZONE[so] == z), te & (ZONE[so] == z)
-                pz[tez] = sigm(X[tez] @ fit_logistic(X[trz], yv[trz]))
-        oos[name] = {"pooled": brier_ss(pp, yv, clim), "zoned": brier_ss(pz, yv, clim),
-                     "pooled_by_zone": {z: brier_ss(pp[ZONE[so] == z], yv[ZONE[so] == z], clim[ZONE[so] == z]) for z in ZONES},
-                     "zoned_by_zone": {z: brier_ss(pz[ZONE[so] == z], yv[ZONE[so] == z], clim[ZONE[so] == z]) for z in ZONES},
-                     "p": (pp, pz)}
-    qmo = np.zeros_like(fo)
-    for y in (2025, 2026):
-        tr, te = yr[io] != y, yr[io] == y
-        qmo[te] = np.interp(fo[te], np.quantile(fo[tr], QGRID), np.quantile(oo[tr], QGRID))
-    zoned = oos["wet"]["zoned"] > oos["wet"]["pooled"]
-    pw = oos["wet"]["p"][1 if zoned else 0]
-    row = {"lead_day": k, "n_oos": int(len(fo)), "obs_wet_freq": round(float(yo.mean()), 4),
-           "zoned": bool(zoned),
-           "skill_oos": {
-               "bss_wet": round(oos["wet"]["zoned" if zoned else "pooled"], 4),
-               "bss_wet_pooled": round(oos["wet"]["pooled"], 4),
-               "bss_wet_zoned": round(oos["wet"]["zoned"], 4),
-               "bss_wet_by_zone": {z: round(v, 4) for z, v in oos["wet"]["zoned_by_zone" if zoned else "pooled_by_zone"].items()},
-               "bss_heavy": round(oos["heavy"]["zoned" if zoned else "pooled"], 4),
-               "hit_rate_wet": round(float(np.mean((pw >= 0.5) == (yo > 0.5))), 4),
-               "hit_rate_wet_normal": round(float(np.mean((cwo >= 0.5) == (yo > 0.5))), 4),
-               "mae_amount_mm": round(float(np.mean(np.abs(qmo - oo))), 3),
-               "mae_normal_mm": round(float(np.mean(np.abs(MEAN[DOY[:, k]][~np.isnan(FD_OOS[:, k]) & ~np.isnan(OD[:, k])] - oo))), 3)}}
-    if k in DAILY_LEADS:
-        ya, ha = (oa >= WET).astype(float), (oa >= HEAVY).astype(float)
-        def coefs(yv, clim):
-            X = X_of(fa, clim)
-            if not zoned:
-                return {"all": [round(float(v), 6) for v in fit_logistic(X, yv)]}
-            return {z: [round(float(v), 6) for v in fit_logistic(X[ZONE[sa] == z], yv[ZONE[sa] == z])] for z in ZONES}
-        row["wet"] = coefs(ya, cwa); row["heavy"] = coefs(ha, cha)
-        row["amount_map"] = {"fcst_mm": [round(float(v), 3) for v in np.quantile(fa, QGRID)],
-                             "obs_mm": [round(float(v), 3) for v in np.quantile(oa, QGRID)]}
-    cal["daily"].append(row)
-    print("day", k, row["skill_oos"]["bss_wet"], "zoned" if zoned else "pooled", flush=True)
+    # 3a. the reforecast, 4-fold out of sample: pooled vs zoned, and the spread term
+    po = daily_pairs(rf, RFD_OOS, RWF_OOS, rf_clim_oos, k)
+    fo_ = fold_of[po["i"]]
+    yo = (po["o"] >= WET).astype(float); ho = (po["o"] >= HEAVY).astype(float)
+    res = {}
+    for zoned in (False, True):
+        pw = np.zeros(len(yo)); ph = np.zeros(len(yo))
+        for n in range(len(RF_FOLDS)):
+            tr, te = fo_ != n, fo_ == n
+            ptr, pte = po.sub(tr), po.sub(te)
+            pw[te] = predict_daily(fit_daily(ptr, zoned, "wet"), pte, "wet")
+            ph[te] = predict_daily(fit_daily(ptr, zoned, "heavy"), pte, "heavy")
+        res[zoned] = (brier_ss(pw, yo, po["cw"]), brier_ss(ph, ho, po["ch"]))
+    rf_zoned = res[True][0] > res[False][0]
+    # the spread term: [1, log1p f, logit normal, logit((share*5 + .5)/6)], pooled
+    Xs = np.c_[X_of(po["f"], po["cw"]), logit((po["wf"] * 5 + 0.5) / 6)]
+    ps = np.zeros(len(yo)); qmo = np.zeros(len(yo))
+    for n in range(len(RF_FOLDS)):
+        tr, te = fo_ != n, fo_ == n
+        ps[te] = sigm(Xs[te] @ fit_logistic(Xs[tr], yo[tr]))
+        qmo[te] = np.interp(po["f"][te], np.quantile(po["f"][tr], QGRID), np.quantile(po["o"][tr], QGRID))
+    skill_rf = {"bss_wet": round(res[rf_zoned][0], 4), "bss_heavy": round(res[rf_zoned][1], 4),
+                "zoned": bool(rf_zoned), "spread_gain_oos": round(brier_ss(ps, yo, po["cw"]) - res[False][0], 4),
+                "hit_rate_wet_normal": round(float(np.mean((po["cw"] >= 0.5) == (yo > 0.5))), 4),
+                "mae_amount_mm": round(float(np.mean(np.abs(qmo - po["o"]))), 3),
+                "mae_normal_mm": round(float(np.mean(np.abs(po["mn"] - po["o"]))), 3), "n": int(len(yo))}
 
-def weekly_rows(FD, w):
-    ks = range(1 + 7 * (w - 1), 8 + 7 * (w - 1))
-    f = np.sum([FD[:, k] for k in ks], 0); o = np.sum([OD[:, k] for k in ks], 0); d0 = DOY[:, ks[0]]
-    cm, q1, q2 = WKM[d0], WKQ[d0][:, 0], WKQ[d0][:, 1]
-    ok = ~np.isnan(f) & ~np.isnan(o) & ~np.isnan(cm) & ~np.isnan(q1)
-    ii = np.broadcast_to(np.arange(len(inits))[:, None], f.shape)
-    ss = np.broadcast_to(np.arange(NS)[None, :], f.shape)
-    cat = (o > q1).astype(int) + (o > q2)
-    return f[ok], cm[ok], cat[ok], ii[ok], ss[ok]
-def wk_X(f, cm): return np.c_[np.ones(len(f)), np.log1p(f) - np.log1p(cm)]
-def terciles(Xv, wa, wb):
-    a, b = sigm(Xv @ wa), sigm(Xv @ wb)
-    P = np.c_[b, np.clip(1 - a - b, 0, 1), a]
-    return P / P.sum(1, keepdims=True)
-def rpss(P, cat):
-    O = np.eye(3)[cat]
-    r = np.mean(np.sum((np.cumsum(P, 1) - np.cumsum(O, 1)) ** 2, 1))
-    rc = np.mean(np.sum((np.cumsum(np.full_like(P, 1 / 3), 1) - np.cumsum(O, 1)) ** 2, 1))
-    return float(1 - r / rc)
-for w in WEEKS:
-    fo, cmo, cato, io, so = weekly_rows(FD_OOS, w)
-    X = wk_X(fo, cmo); P = np.zeros((len(fo), 3))
+    # 3b. the reforecast fit on all 20 years, scored on 2025-26 operational pairs
+    pa = daily_pairs(rf, RFD_ALL, None, rf_clim_all, k)
+    rcoef = {w: fit_daily(pa, rf_zoned, w) for w in ("wet", "heavy")}
+    ramap = (np.quantile(pa["f"], QGRID), np.quantile(pa["o"], QGRID))
+    oo = daily_pairs(op, OFD_OOS, None, op_clim, k)
+    yop = (oo["o"] >= WET).astype(float); hop = (oo["o"] >= HEAVY).astype(float)
+    r_pw, r_ph = predict_daily(rcoef["wet"], oo, "wet"), predict_daily(rcoef["heavy"], oo, "heavy")
+    r_qa = np.interp(oo["f"], *ramap)
+
+    # 3c. the operational fit (slice 1), 2-fold by calendar year
+    oyr = op.year[oo["i"]]
+    best = None
+    for zoned in (False, True):
+        pw = np.zeros(len(yop)); ph = np.zeros(len(yop)); qa = np.zeros(len(yop))
+        for y in (2025, 2026):
+            tr, te = oyr != y, oyr == y
+            ptr, pte = oo.sub(tr), oo.sub(te)
+            pw[te] = predict_daily(fit_daily(ptr, zoned, "wet"), pte, "wet")
+            ph[te] = predict_daily(fit_daily(ptr, zoned, "heavy"), pte, "heavy")
+            qa[te] = np.interp(oo["f"][te], np.quantile(oo["f"][tr], QGRID), np.quantile(oo["o"][tr], QGRID))
+        s = brier_ss(pw, yop, oo["cw"])
+        if best is None or s > best[0]: best = (s, zoned, pw, ph, qa)
+    o_bss, o_zoned, o_pw, o_ph, o_qa = best
+    r_bss = brier_ss(r_pw, yop, oo["cw"])
+    src = "reforecast" if r_bss >= o_bss else "operational"
+    pw, ph = (r_pw, r_ph) if src == "reforecast" else (o_pw, o_ph)
+    r_mae = float(np.mean(np.abs(r_qa - oo["o"]))); o_mae = float(np.mean(np.abs(o_qa - oo["o"])))
+    # The amount map follows the probability model. NOT chosen by MAE: MAE rewards a map
+    # that leans dry (a scrambled forecast mapped onto the gauges' distribution "beat"
+    # the real one on MAE in the stub run) — it is reported, never used to choose.
+    amt_src = src
+    # The forecast-free control: [1, logit(normal)] fitted 2-fold on the same pairs. Its
+    # BSS is what a "forecast" scores from the normals being out of date alone.
+    Xc = np.c_[np.ones(len(yop)), logit(oo["cw"])]; pc = np.zeros(len(yop))
     for y in (2025, 2026):
-        tr, te = yr[io] != y, yr[io] == y
+        tr, te = oyr != y, oyr == y
+        pc[te] = sigm(Xc[te] @ fit_logistic(Xc[tr], yop[tr]))
+    zm = zone_of(op_lat[oo["s"]])
+    row = {"lead_day": k, "source": src, "amount_source": amt_src, "n_oos": int(len(yop)),
+           "obs_wet_freq": round(float(yop.mean()), 4),
+           "zoned": bool(rf_zoned if src == "reforecast" else o_zoned),
+           "skill_oos": {
+               "bss_wet": round(brier_ss(pw, yop, oo["cw"]), 4),
+               "bss_wet_reforecast_fit": round(r_bss, 4),
+               "bss_wet_operational_fit": round(o_bss, 4),
+               "bss_wet_by_zone": {z: round(brier_ss(pw[zm == z], yop[zm == z], oo["cw"][zm == z]), 4) for z in ZONES},
+               "bss_wet_no_forecast_control": round(brier_ss(pc, yop, oo["cw"]), 4),
+               "bss_heavy": round(brier_ss(ph, hop, oo["ch"]), 4),
+               "bss_heavy_reforecast_fit": round(brier_ss(r_ph, hop, oo["ch"]), 4),
+               "bss_heavy_operational_fit": round(brier_ss(o_ph, hop, oo["ch"]), 4),
+               "hit_rate_wet": round(float(np.mean((pw >= 0.5) == (yop > 0.5))), 4),
+               "hit_rate_wet_normal": round(float(np.mean((oo["cw"] >= 0.5) == (yop > 0.5))), 4),
+               "mae_amount_mm": round(r_mae if amt_src == "reforecast" else o_mae, 3),
+               "mae_amount_mm_reforecast_map": round(r_mae, 3),
+               "mae_amount_mm_operational_map": round(o_mae, 3),
+               "mae_normal_mm": round(float(np.mean(np.abs(oo["mn"] - oo["o"]))), 3)},
+           "skill_reforecast": skill_rf}
+    if k in DAILY_LEADS:
+        if src == "reforecast":
+            coef = rcoef
+        else:
+            ao = daily_pairs(op, OFD_ALL, None, op_clim, k)
+            coef = {w: fit_daily(ao, o_zoned, w) for w in ("wet", "heavy")}
+        row["wet"] = {z: [round(float(v), 6) for v in w] for z, w in coef["wet"].items()}
+        row["heavy"] = {z: [round(float(v), 6) for v in w] for z, w in coef["heavy"].items()}
+        if amt_src == "reforecast":
+            fq, oq = ramap
+        else:
+            ao = daily_pairs(op, OFD_ALL, None, op_clim, k)
+            fq, oq = np.quantile(ao["f"], QGRID), np.quantile(ao["o"], QGRID)
+        row["amount_map"] = {"fcst_mm": [round(float(v), 3) for v in fq], "obs_mm": [round(float(v), 3) for v in oq]}
+    cal["daily"].append(row)
+    print("day", k, src, "op-era bss", row["skill_oos"]["bss_wet"], "(rf fit", round(r_bss, 4), "op fit", round(o_bss, 4),
+          "control", row["skill_oos"]["bss_wet_no_forecast_control"], ") rf-oos", skill_rf["bss_wet"], "spread +", skill_rf["spread_gain_oos"],
+          "| mae rf", round(r_mae, 3), "op", round(o_mae, 3), flush=True)
+
+# ── 4. weekly ────────────────────────────────────────────────────────────────
+for w in WEEKS:
+    fo, cmo, cato, io, so = weekly_pairs(rf, RFD_OOS, rf_clim_oos, w)
+    X = wk_X(fo, cmo); P = np.zeros((len(fo), 3)); fo_ = fold_of[io]
+    for n in range(len(RF_FOLDS)):
+        tr, te = fo_ != n, fo_ == n
         P[te] = terciles(X[te], fit_logistic(X[tr], (cato[tr] == 2).astype(float)),
                          fit_logistic(X[tr], (cato[tr] == 0).astype(float)))
-    tilt = P.max(1) >= 0.40
-    fa, cma, cata, _, _ = weekly_rows(FD_ALL, w)
+    zr = zone_of(rf_lat[so])
+    skill_rf = {"rpss": round(rpss(P, cato), 4), "n": int(len(fo)),
+                "rpss_by_zone": {z: round(rpss(P[zr == z], cato[zr == z]), 4) for z in ZONES}}
+    fa, cma, cata, _, _ = weekly_pairs(rf, RFD_ALL, rf_clim_all, w)
     Xa = wk_X(fa, cma)
-    row = {"week": w, "days": f"{1 + 7 * (w - 1)}-{7 * w}", "n_oos": int(len(fo)),
-           "above": [round(float(v), 6) for v in fit_logistic(Xa, (cata == 2).astype(float))],
-           "below": [round(float(v), 6) for v in fit_logistic(Xa, (cata == 0).astype(float))],
+    r_ab = (fit_logistic(Xa, (cata == 2).astype(float)), fit_logistic(Xa, (cata == 0).astype(float)))
+    fo, cmo, cato, io, so = weekly_pairs(op, OFD_OOS, op_clim, w)
+    X = wk_X(fo, cmo); Po = np.zeros((len(fo), 3)); oyr = op.year[io]
+    for y in (2025, 2026):
+        tr, te = oyr != y, oyr == y
+        Po[te] = terciles(X[te], fit_logistic(X[tr], (cato[tr] == 2).astype(float)),
+                          fit_logistic(X[tr], (cato[tr] == 0).astype(float)))
+    Pr = terciles(X, *r_ab)
+    # the forecast-free control: intercepts only, 2-fold — the tercile odds the normals'
+    # drift alone earns (the 2016-2024 terciles are not 2025-26's)
+    Pc = np.zeros((len(fo), 3)); X1 = np.ones((len(fo), 1))
+    for y in (2025, 2026):
+        tr, te = oyr != y, oyr == y
+        Pc[te] = terciles(X1[te], fit_logistic(X1[tr], (cato[tr] == 2).astype(float)),
+                          fit_logistic(X1[tr], (cato[tr] == 0).astype(float)))
+    src = "reforecast" if rpss(Pr, cato) >= rpss(Po, cato) else "operational"
+    P = Pr if src == "reforecast" else Po
+    if src == "reforecast":
+        ab = r_ab
+    else:
+        fa, cma, cata, _, _ = weekly_pairs(op, OFD_ALL, op_clim, w)
+        Xa = wk_X(fa, cma)
+        ab = (fit_logistic(Xa, (cata == 2).astype(float)), fit_logistic(Xa, (cata == 0).astype(float)))
+    tilt = P.max(1) >= 0.40; zm = zone_of(op_lat[so])
+    row = {"week": w, "days": f"{1 + 7 * (w - 1)}-{7 * w}", "source": src, "n_oos": int(len(fo)),
+           "above": [round(float(v), 6) for v in ab[0]], "below": [round(float(v), 6) for v in ab[1]],
            "skill_oos": {"rpss": round(rpss(P, cato), 4),
-                         "rpss_by_zone": {z: round(rpss(P[ZONE[so] == z], cato[ZONE[so] == z]), 4) for z in ZONES},
+                         "rpss_reforecast_fit": round(rpss(Pr, cato), 4),
+                         "rpss_operational_fit": round(rpss(Po, cato), 4),
+                         "rpss_no_forecast_control": round(rpss(Pc, cato), 4),
+                         "rpss_by_zone": {z: round(rpss(P[zm == z], cato[zm == z]), 4) for z in ZONES},
                          "tercile_hit_rate": round(float(np.mean(np.argmax(P, 1) == cato)), 4),
                          "tilt_share": round(float(tilt.mean()), 4),
-                         "tilt_hit_rate": round(float(np.mean(np.argmax(P[tilt], 1) == cato[tilt])), 4) if tilt.any() else None}}
+                         "tilt_hit_rate": round(float(np.mean(np.argmax(P[tilt], 1) == cato[tilt])), 4) if tilt.any() else None},
+           "skill_reforecast": skill_rf}
     cal["weekly"].append(row)
-    print("week", w, row["skill_oos"], flush=True)
+    print("week", w, src, row["skill_oos"]["rpss"], "(rf fit", row["skill_oos"]["rpss_reforecast_fit"],
+          "op fit", row["skill_oos"]["rpss_operational_fit"], "control", row["skill_oos"]["rpss_no_forecast_control"], ") rf-oos", skill_rf["rpss"], flush=True)
 
 cal["training"] = {
-    "forecast": "GEFS v12 operational ensemble MEAN, 0.5 deg, 00Z, weekly inits",
-    "inits": [str(inits[0].date()), str(inits[-1].date())], "n_inits": len(inits),
-    "truth": "GHCN-Daily PRCP, QC-passed, one gauge per 2-degree box", "n_gauges": NS,
-    "normals": "each gauge's own 2016-2024, +-15 d", "wet_mm": WET, "heavy_mm": HEAVY,
-    "skill": "every skill_oos number is 2-fold out of sample by calendar year; coefficients are fitted on both years",
-    "not_yet": "GEFS reforecasts 2000-2019 (the plan's training set); ensemble spread; MJO/ENSO terms",
+    "forecast": "GEFS v12 ensemble MEAN, 0.5 deg, 00Z, weekly inits",
+    "candidates": {
+        "reforecast": {"inits": [str(rf_inits[0].date()), str(rf_inits[-1].date())], "n_inits": len(rf_inits),
+                       "members": "c00 + p01..p04 (5)", "n_gauges": rf.NS,
+                       "normals": "each gauge's own, from the training years only (+-15 d)",
+                       "skill": "4-fold out of sample by 5-year block " + ", ".join(f"{a}-{b}" for a, b in RF_FOLDS)},
+        "operational": {"inits": [str(op_inits[0].date()), str(op_inits[-1].date())], "n_inits": len(op_inits),
+                        "members": "31 (the published mean)", "n_gauges": op.NS,
+                        "normals": "each gauge's own 2016-2024 (+-15 d)",
+                        "skill": "2-fold out of sample by calendar year"}},
+    "inits": [str(op_inits[0].date()), str(op_inits[-1].date())],
+    "choice": "per lead day / week, the candidate that scores better ON THE OPERATIONAL 2025-26 PAIRS "
+              "(the product runs on operational forecasts); row.source says which",
+    "truth": "GHCN-Daily PRCP, QC-passed, one gauge per 2-degree box", "wet_mm": WET, "heavy_mm": HEAVY,
+    "skill": "skill_oos is the shipped coefficients' out of sample score on 2025-26 operational forecasts; "
+             "skill_reforecast is the reforecast fit's own 20-year out of sample score",
+    "not_yet": "ensemble spread (measured on the reforecast: skill_reforecast.spread_gain_oos - needs members "
+               "at inference); MJO/ENSO terms",
     "zones": {z: list(b) for z, b in ZONES.items()},
     "inputs_sha256": digest,
 }
@@ -282,9 +489,9 @@ for r in cal["daily"]:
         cw = float(np.round(rng.uniform(0.03, 0.7), 4)); ch = float(np.round(cw * rng.uniform(0.05, 0.4), 4))
         la = float(np.round(rng.uniform(-60, 70), 2))
         z = str(zone_of(np.array([la]))[0])
-        cw_key = z if r["zoned"] else "all"
-        pw = float(sigm(np.dot(r["wet"][cw_key], [1, np.log1p(f), logit(cw)])))
-        ph = float(sigm(np.dot(r["heavy"][cw_key], [1, np.log1p(f), logit(ch)])))
+        key = z if r["zoned"] else "all"
+        pw = float(sigm(np.dot(r["wet"][key], [1, np.log1p(f), logit(cw)])))
+        ph = float(sigm(np.dot(r["heavy"][key], [1, np.log1p(f), logit(ch)])))
         amt = float(np.interp(f, r["amount_map"]["fcst_mm"], r["amount_map"]["obs_mm"]))
         cases.append({"kind": "daily", "lead": r["lead_day"], "lat": la, "ensMeanMm": f, "climWet": cw,
                       "climHeavy": ch, "pWet": pw, "pHeavy": ph, "amountMm": amt})
