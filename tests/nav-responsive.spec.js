@@ -307,12 +307,23 @@ test.describe('nav — desktop widths', () => {
             await drops.nth(i).locator('.nav-drop-btn').hover();
             const menu = drops.nth(i).locator('.nav-drop-menu');
             await expect(menu).toBeVisible();
-            await page.waitForTimeout(250);
+            // Wait out the fade/slide-in: on a starved software renderer the
+            // .2s transition runs long, and a hover aimed at a still-moving
+            // panel lands on the page behind it and closes the menu.
+            await expect.poll(() => menu.evaluate(m => {
+                const cs = getComputedStyle(m);
+                const open = m.closest('.nav-drop').classList.contains('open');
+                return open && cs.opacity === '1' ? 'settled' : `open=${open} opacity=${cs.opacity}`;
+            }), { timeout: 15000, message: `panel ${i} never settled open` }).toBe('settled');
             const before = await menu.boundingBox();
             const links = menu.locator('.nav-drop-link:visible');
             const k = Math.min(await links.count(), 12);
             for (let j = 0; j < k; j++) {
-                await links.nth(j).hover();
+                // Move the pointer ourselves, in steps, so it travels inside
+                // the panel the way a hand does (no scroll-into-view retries).
+                const lb = await links.nth(j).boundingBox();
+                await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2, { steps: 4 });
+                await expect(drops.nth(i), `panel ${i} closed while hovering link ${j}`).toHaveClass(/open/);
                 const box = await menu.boundingBox();
                 expect(Math.abs(box.width - before.width),
                     `panel ${i} changed width hovering link ${j}`).toBeLessThan(0.5);
@@ -320,6 +331,8 @@ test.describe('nav — desktop widths', () => {
             }
             await page.mouse.move(20, 600);
             await expect(drops.nth(i)).not.toHaveClass(/open/);
+            // Let the close transition finish before aiming at the next chip.
+            await expect(menu).toBeHidden();
         }
     });
 
