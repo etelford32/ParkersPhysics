@@ -311,8 +311,15 @@ nav {
 .ndl-title { color: #c8c8c8; font-size: .82rem; font-weight: 500; line-height: 1.25; transition: color .15s; }
 .ndl-sub { color: #484e60; font-size: .70rem; line-height: 1.2; transition: color .15s; }
 
+/* The hover nudge is a TRANSFORM on the row's children, never padding: the
+   panel is shrink-to-fit, so padding on the widest row re-laid out the whole
+   panel 3px wider (and back) as the pointer crossed it — a visible jitter on
+   every hover. A transform moves pixels without touching layout. */
+.ndl-icon, .ndl-body { transition: opacity .15s, color .15s, transform .15s; }
 @media (hover: hover) and (pointer: fine) {
-    .nav-drop-link:hover { background: rgba(255,255,255,.07); padding-left: 19px; }
+    .nav-drop-link:hover { background: rgba(255,255,255,.07); }
+    .nav-drop-link:hover > .ndl-icon,
+    .nav-drop-link:hover > .ndl-body { transform: translateX(3px); }
     .nav-drop-link:hover .ndl-title { color: #fff; }
     .nav-drop-link:hover .ndl-sub { color: #7a8090; }
     .nav-drop-link:hover .ndl-icon { opacity: 1; }
@@ -345,9 +352,6 @@ nav {
 .nav-drop-link--child .ndl-icon { width: 15px; height: 15px; }
 .nav-drop-link--child .ndl-icon .pp-glyph { width: 15px; height: 15px; }
 .nav-drop-link--child .ndl-title { font-size: .76rem; color: #a7adbd; }
-@media (hover: hover) and (pointer: fine) {
-    .nav-drop-link--child:hover { padding-left: 50px; }
-}
 .nav-drop-all {
     display: block; margin: 6px 10px 0; padding: 8px 8px 4px;
     border-top: 1px solid rgba(255,255,255,.08);
@@ -605,10 +609,18 @@ html.theme-light .nav-drop-all:hover { color: var(--pl-blue-deep, #0b4aa8); }
    is instantaneous and cannot be mid-animation when a test or a user reads it. */
 @media (prefers-reduced-motion: reduce) {
     .nav-drop-menu, .nav-drop-inner, .nav-caret, .burger-line, .nav-item,
-    .nav-drop-btn, .nav-drop-toggle, .nav-drop-link, .nav-pro-promo {
+    .nav-drop-btn, .nav-drop-toggle, .nav-drop-link, .nav-pro-promo,
+    .ndl-icon, .ndl-body {
         transition: none !important;
     }
 }
+
+/* Set by initNav() for the frame in which it rebuilds the bar under an open
+   menu: the restored panel must appear AS IT WAS, not replay its fade-in from
+   opacity 0 (that replay is the flash a re-render used to cause). */
+nav.nav-no-anim .nav-drop-menu, nav.nav-no-anim .nav-drop-inner,
+nav.nav-no-anim .nav-caret, nav.nav-no-anim .nav-drop-btn,
+nav.nav-no-anim .nav-drop-toggle { transition: none !important; }
 
 /* ── Custom scrollbar for mobile menu ──────────────────────────────────── */
 .nav-menu::-webkit-scrollbar { width: 4px; }

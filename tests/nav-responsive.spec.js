@@ -243,6 +243,87 @@ test.describe('nav — desktop widths', () => {
     });
 
     /**
+     * HOVER FLICKER (2026-12). `auth-changed` fires several times per load and
+     * on every token refresh. Each one rebuilt the bar, and the open-state
+     * snapshot only covered the burger panel — so a desktop menu under the
+     * pointer vanished and, the pointer already being inside the new node, no
+     * `mouseenter` ever reopened it. Identical markup must not touch the DOM;
+     * different markup must keep the hovered menu open without replaying its
+     * fade from opacity 0.
+     */
+    test('a re-render cannot close the menu under the pointer', async ({ page }) => {
+        await page.setViewportSize({ width: 1600, height: 900 });
+        await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
+        await waitForNavStable(page);
+
+        const drop = page.locator('nav .nav-drop').nth(1);
+        await page.locator('nav .nav-drop-btn').nth(1).hover();
+        await expect(drop).toHaveClass(/open/);
+        await page.evaluate(() => { document.querySelector('nav .nav-drop.open').__marker = 1; });
+
+        // 1. Same markup ⇒ the very same DOM node survives.
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent('auth-changed')));
+        expect(await page.evaluate(() => document.querySelector('nav .nav-drop.open')?.__marker),
+            'an identical re-render replaced the open menu').toBe(1);
+
+        // 2. Different markup (a sign-in) ⇒ a new node, still open, no fade.
+        const seen = await page.evaluate(async () => {
+            localStorage.setItem('pp_auth', JSON.stringify({ signedIn: true, id: 't', email: 't@example.com', plan: 'free', role: 'user' }));
+            window.dispatchEvent(new CustomEvent('auth-changed'));
+            const d = document.querySelector('nav .nav-drop.open');
+            const op = d ? getComputedStyle(d.querySelector('.nav-drop-menu')).opacity : null;
+            return { open: !!d, replaced: d ? d.__marker !== 1 : null, opacity: op };
+        });
+        expect(seen.replaced, 'the markup changed, so the bar should have been rebuilt').toBe(true);
+        expect(seen.open, 'the rebuild closed the menu the pointer was resting in').toBe(true);
+        expect(seen.opacity, 'the restored menu replayed its fade-in').toBe('1');
+        await page.evaluate(() => localStorage.removeItem('pp_auth'));
+    });
+
+    test('clicking the caret right after hovering keeps the menu open', async ({ page }) => {
+        await page.setViewportSize({ width: 1600, height: 900 });
+        await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
+        await waitForNavStable(page);
+
+        const drop = page.locator('nav .nav-drop').nth(1);
+        // A real click: the pointer arrives (mouseenter opens), then clicks.
+        await drop.locator('.nav-drop-toggle').click();
+        await page.waitForTimeout(300);
+        await expect(drop, 'hover opened it and the click that followed closed it').toHaveClass(/open/);
+        // A deliberate second click still closes it.
+        await page.waitForTimeout(500);
+        await drop.locator('.nav-drop-toggle').click();
+        await expect(drop).not.toHaveClass(/open/);
+    });
+
+    test('hovering a link does not resize the panel', async ({ page }) => {
+        await page.setViewportSize({ width: 1600, height: 900 });
+        await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
+        await waitForNavStable(page);
+
+        const drops = page.locator('nav .nav-drop');
+        const n = await drops.count();
+        for (let i = 0; i < n; i++) {
+            await drops.nth(i).locator('.nav-drop-btn').hover();
+            const menu = drops.nth(i).locator('.nav-drop-menu');
+            await expect(menu).toBeVisible();
+            await page.waitForTimeout(250);
+            const before = await menu.boundingBox();
+            const links = menu.locator('.nav-drop-link:visible');
+            const k = Math.min(await links.count(), 12);
+            for (let j = 0; j < k; j++) {
+                await links.nth(j).hover();
+                const box = await menu.boundingBox();
+                expect(Math.abs(box.width - before.width),
+                    `panel ${i} changed width hovering link ${j}`).toBeLessThan(0.5);
+                expect(Math.abs(box.x - before.x)).toBeLessThan(0.5);
+            }
+            await page.mouse.move(20, 600);
+            await expect(drops.nth(i)).not.toHaveClass(/open/);
+        }
+    });
+
+    /**
      * The split chip: the label navigates, the caret opens.
      *
      * Both halves have to work, and each is a different failure. A label that

@@ -406,6 +406,7 @@ function _closeAll() {
     document.body.style.overflow = '';
     document.querySelectorAll('nav .nav-drop.open').forEach(d => {
         d.classList.remove('open');
+        delete d.dataset.pinned;
         d.querySelector('.nav-drop-toggle')?.setAttribute('aria-expanded', 'false');
     });
 }
@@ -675,13 +676,30 @@ export function initNav(activeId = '') {
     //
     // Snapshot before, restore after, keyed by dropdown id rather than index
     // so tier gating cannot shift the mapping.
+    //
+    // DESKTOP FLICKER (2026-12): `auth-changed` fires several times per load
+    // (initial session, profile fetch, every token refresh) and almost always
+    // produces the SAME bar. Each one used to rebuild it anyway, and the
+    // snapshot above only covered the burger panel — so a desktop menu the
+    // pointer was resting in vanished, and because the pointer was already
+    // inside the new element no `mouseenter` fired to bring it back. That is
+    // the "nav flickers on hover" report. Two fixes, both needed:
+    //   1. identical markup ⇒ do not touch the DOM at all;
+    //   2. a real rebuild restores a desktop menu that was PINNED by a click
+    //      or still under the pointer (`:hover` read on the OLD node, before
+    //      it is replaced), with transitions off for that frame so it does
+    //      not replay its fade-in from opacity 0.
+    if (nav._ppNavHtml === html && document.getElementById('nav-menu')) return;
+
     const _prevMenu = document.getElementById('nav-menu');
     const _wasOpen = !!_prevMenu?.classList.contains('open');
-    const _openDropIds = _wasOpen
-        ? [...nav.querySelectorAll('.nav-drop.open')].map(d => d.dataset.drop)
-        : [];
+    const _openDropIds = [...nav.querySelectorAll('.nav-drop.open')]
+        .filter(d => _wasOpen || d.dataset.pinned === '1' || d.matches(':hover'))
+        .map(d => ({ id: d.dataset.drop, pinned: d.dataset.pinned === '1' }));
 
+    if (_openDropIds.length) nav.classList.add('nav-no-anim');
     nav.innerHTML = html;
+    nav._ppNavHtml = html;
 
     if (_wasOpen) {
         const menuEl = document.getElementById('nav-menu');
@@ -690,12 +708,20 @@ export function initNav(activeId = '') {
         burgerEl?.classList.add('open');
         burgerEl?.setAttribute('aria-expanded', 'true');
         document.body.style.overflow = 'hidden';
-        for (const id of _openDropIds) {
-            const drop = nav.querySelector(`.nav-drop[data-drop="${id}"]`);
-            if (!drop) continue;
-            drop.classList.add('open');
-            drop.querySelector('.nav-drop-toggle')?.setAttribute('aria-expanded', 'true');
-        }
+    }
+    for (const { id, pinned } of _openDropIds) {
+        const drop = nav.querySelector(`.nav-drop[data-drop="${id}"]`);
+        if (!drop) continue;
+        drop.classList.add('open');
+        if (pinned) drop.dataset.pinned = '1';
+        drop.querySelector('.nav-drop-toggle')?.setAttribute('aria-expanded', 'true');
+        _fitPanel(drop.querySelector('.nav-drop-menu'));
+    }
+    if (_openDropIds.length) {
+        // Two frames: the first paints the restored state with no transition,
+        // the second hands transitions back for the user's next move.
+        requestAnimationFrame(() => requestAnimationFrame(
+            () => nav.classList.remove('nav-no-anim')));
     }
 
     // ── Event handlers ────────────────────────────────────────────────────
@@ -790,6 +816,12 @@ export function initNav(activeId = '') {
         const btn = drop.querySelector('.nav-drop-toggle');
         const dropMenu = drop.querySelector('.nav-drop-menu');
         let closeTimer = null;
+        // When hover last opened this menu. A pointer user who hovers a chip
+        // and then clicks its caret means "open", but the hover got there
+        // first and the click used to TOGGLE it shut — open, close, and open
+        // again on the next twitch of the mouse. A click this soon after a
+        // hover-open pins the menu instead of closing it.
+        let hoverOpenedAt = 0;
 
         function openDrop() {
             clearTimeout(closeTimer);
@@ -797,26 +829,37 @@ export function initNav(activeId = '') {
             nav.querySelectorAll('.nav-drop.open').forEach(d => {
                 if (d !== drop) {
                     d.classList.remove('open');
+                    delete d.dataset.pinned;
                     d.querySelector('.nav-drop-toggle')?.setAttribute('aria-expanded', 'false');
                 }
             });
+            const wasOpen = drop.classList.contains('open');
             drop.classList.add('open');
             btn?.setAttribute('aria-expanded', 'true');
-            _fitPanel(dropMenu);
+            // Re-fit only on the closed→open edge: re-entering an already
+            // open panel must not reset and re-measure its offset under the
+            // pointer.
+            if (!wasOpen) _fitPanel(dropMenu);
+        }
+
+        function closeDrop() {
+            clearTimeout(closeTimer);
+            drop.classList.remove('open');
+            delete drop.dataset.pinned;
+            btn?.setAttribute('aria-expanded', 'false');
         }
 
         function scheduleClose() {
             clearTimeout(closeTimer);
-            closeTimer = setTimeout(() => {
-                drop.classList.remove('open');
-                btn?.setAttribute('aria-expanded', 'false');
-            }, 250);
+            closeTimer = setTimeout(closeDrop, 250);
         }
 
         // Desktop: hover with 250ms grace period. _canHover() is what keeps
         // this entire path off touch devices and out of the burger menu.
         drop.addEventListener('mouseenter', () => {
-            if (_canHover()) openDrop();
+            if (!_canHover()) return;
+            if (!drop.classList.contains('open')) hoverOpenedAt = performance.now();
+            openDrop();
         });
         drop.addEventListener('mouseleave', () => {
             if (_canHover()) scheduleClose();
@@ -836,11 +879,13 @@ export function initNav(activeId = '') {
         btn?.addEventListener('click', e => {
             e.stopPropagation();
             e.preventDefault();
-            if (drop.classList.contains('open')) {
-                drop.classList.remove('open');
-                btn.setAttribute('aria-expanded', 'false');
+            const justHovered = _canHover() && performance.now() - hoverOpenedAt < 700;
+            if (drop.classList.contains('open') && !justHovered) {
+                closeDrop();
             } else {
                 openDrop();
+                drop.dataset.pinned = '1';
+                hoverOpenedAt = 0;
             }
         });
     });
