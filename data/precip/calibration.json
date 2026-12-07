@@ -1,25 +1,42 @@
 {
- "version": 1,
+ "version": 2,
  "daily": [
   {
    "lead_day": 1,
+   "source": "operational",
+   "amount_source": "operational",
    "n_oos": 75720,
    "obs_wet_freq": 0.2397,
    "zoned": true,
    "skill_oos": {
     "bss_wet": 0.3927,
-    "bss_wet_pooled": 0.3865,
-    "bss_wet_zoned": 0.3927,
+    "bss_wet_reforecast_fit": 0.3915,
+    "bss_wet_operational_fit": 0.3927,
     "bss_wet_by_zone": {
      "tropics": 0.2149,
      "nh_extratropics": 0.4055,
      "sh_extratropics": 0.4562
     },
+    "bss_wet_no_forecast_control": 0.0009,
     "bss_heavy": 0.3024,
+    "bss_heavy_reforecast_fit": 0.2988,
+    "bss_heavy_operational_fit": 0.3024,
     "hit_rate_wet": 0.8598,
     "hit_rate_wet_normal": 0.7691,
     "mae_amount_mm": 1.824,
+    "mae_amount_mm_reforecast_map": 1.78,
+    "mae_amount_mm_operational_map": 1.824,
     "mae_normal_mm": 3.049
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.3676,
+    "bss_heavy": 0.2823,
+    "zoned": true,
+    "spread_gain_oos": 0.0116,
+    "hit_rate_wet_normal": 0.7495,
+    "mae_amount_mm": 1.932,
+    "mae_normal_mm": 3.034,
+    "n": 1436043
    },
    "wet": {
     "tropics": [
@@ -262,56 +279,73 @@
   },
   {
    "lead_day": 2,
+   "source": "reforecast",
+   "amount_source": "reforecast",
    "n_oos": 75781,
    "obs_wet_freq": 0.2403,
    "zoned": true,
    "skill_oos": {
-    "bss_wet": 0.3315,
-    "bss_wet_pooled": 0.3258,
-    "bss_wet_zoned": 0.3315,
+    "bss_wet": 0.3325,
+    "bss_wet_reforecast_fit": 0.3325,
+    "bss_wet_operational_fit": 0.3315,
     "bss_wet_by_zone": {
-     "tropics": 0.1712,
-     "nh_extratropics": 0.3439,
-     "sh_extratropics": 0.3842
+     "tropics": 0.1693,
+     "nh_extratropics": 0.3455,
+     "sh_extratropics": 0.3825
     },
-    "bss_heavy": 0.2503,
-    "hit_rate_wet": 0.8455,
+    "bss_wet_no_forecast_control": 0.0003,
+    "bss_heavy": 0.2458,
+    "bss_heavy_reforecast_fit": 0.2458,
+    "bss_heavy_operational_fit": 0.2503,
+    "hit_rate_wet": 0.8462,
     "hit_rate_wet_normal": 0.7686,
-    "mae_amount_mm": 2.026,
+    "mae_amount_mm": 1.955,
+    "mae_amount_mm_reforecast_map": 1.955,
+    "mae_amount_mm_operational_map": 2.026,
     "mae_normal_mm": 3.092
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.3186,
+    "bss_heavy": 0.2314,
+    "zoned": true,
+    "spread_gain_oos": 0.0124,
+    "hit_rate_wet_normal": 0.7504,
+    "mae_amount_mm": 2.084,
+    "mae_normal_mm": 3.041,
+    "n": 1434739
    },
    "wet": {
     "tropics": [
-     -1.857277,
-     1.257914,
-     0.519
+     -1.8536,
+     1.135457,
+     0.524137
     ],
     "nh_extratropics": [
-     -2.605437,
-     2.048901,
-     0.406134
+     -2.132311,
+     1.840596,
+     0.553577
     ],
     "sh_extratropics": [
-     -2.468145,
-     2.44149,
-     0.492993
+     -2.041804,
+     2.1247,
+     0.634251
     ]
    },
    "heavy": {
     "tropics": [
-     -3.567908,
-     1.370896,
-     0.247495
+     -2.965046,
+     1.172308,
+     0.456212
     ],
     "nh_extratropics": [
-     -4.799861,
-     2.139981,
-     0.356773
+     -3.901951,
+     1.812523,
+     0.527062
     ],
     "sh_extratropics": [
-     -5.489829,
-     2.302529,
-     0.095225
+     -4.008283,
+     1.95601,
+     0.428038
     ]
    },
    "amount_map": {
@@ -338,89 +372,85 @@
      0.0,
      0.0,
      0.0,
-     0.0,
-     0.0,
-     0.0,
-     0.0,
-     0.0,
-     0.0,
-     0.0,
-     0.0,
-     0.006,
-     0.015,
+     0.001,
+     0.002,
+     0.005,
+     0.008,
+     0.012,
+     0.017,
+     0.021,
      0.027,
+     0.034,
      0.042,
-     0.057,
-     0.073,
-     0.089,
-     0.1,
-     0.106,
-     0.126,
+     0.051,
+     0.061,
+     0.072,
+     0.085,
+     0.099,
+     0.114,
+     0.13,
      0.148,
-     0.173,
-     0.197,
-     0.214,
-     0.242,
-     0.271,
-     0.3,
-     0.328,
-     0.362,
-     0.398,
-     0.434,
-     0.473,
-     0.511,
-     0.559,
-     0.601,
-     0.649,
-     0.699,
-     0.749,
-     0.805,
-     0.866,
-     0.929,
-     0.997,
-     1.067,
-     1.136,
-     1.214,
-     1.298,
+     0.167,
+     0.188,
+     0.211,
+     0.235,
+     0.261,
+     0.289,
+     0.318,
+     0.35,
+     0.383,
+     0.418,
+     0.456,
+     0.496,
+     0.537,
+     0.582,
+     0.63,
+     0.68,
+     0.733,
+     0.789,
+     0.848,
+     0.913,
+     0.98,
+     1.051,
+     1.126,
+     1.206,
+     1.291,
      1.381,
-     1.474,
-     1.578,
-     1.68,
-     1.79,
-     1.906,
-     2.029,
-     2.156,
-     2.297,
-     2.441,
-     2.598,
-     2.774,
-     2.966,
-     3.159,
-     3.351,
-     3.58,
-     3.824,
-     4.081,
-     4.384,
-     4.692,
-     5.059,
-     5.444,
-     5.857,
-     6.348,
-     6.903,
-     7.537,
-     8.312,
-     9.176,
-     10.291,
-     11.699,
-     13.633,
-     16.491,
-     22.018
+     1.476,
+     1.574,
+     1.682,
+     1.796,
+     1.916,
+     2.043,
+     2.177,
+     2.32,
+     2.472,
+     2.635,
+     2.806,
+     2.995,
+     3.191,
+     3.404,
+     3.637,
+     3.883,
+     4.151,
+     4.442,
+     4.764,
+     5.109,
+     5.489,
+     5.911,
+     6.38,
+     6.91,
+     7.518,
+     8.214,
+     9.046,
+     10.017,
+     11.224,
+     12.782,
+     14.909,
+     18.126,
+     24.28
     ],
     "obs_mm": [
-     0.0,
-     0.0,
-     0.0,
-     0.0,
      0.0,
      0.0,
      0.0,
@@ -490,87 +520,108 @@
      0.3,
      0.4,
      0.5,
+     0.5,
      0.6,
+     0.7,
      0.8,
+     0.9,
      1.0,
-     1.0,
+     1.2,
      1.3,
      1.5,
      1.8,
      2.0,
-     2.3,
+     2.2,
      2.5,
-     2.8,
-     3.2,
-     3.6,
+     2.6,
+     3.0,
+     3.3,
+     3.8,
      4.2,
      4.8,
-     5.3,
-     6.1,
-     7.0,
-     7.8,
-     9.0,
-     10.4,
-     12.3,
-     14.7,
+     5.2,
+     6.0,
+     6.8,
+     7.6,
+     8.9,
+     10.2,
+     12.0,
+     14.4,
      17.8,
-     22.9,
-     33.14
+     23.1,
+     34.0
     ]
    }
   },
   {
    "lead_day": 3,
+   "source": "reforecast",
+   "amount_source": "reforecast",
    "n_oos": 75744,
    "obs_wet_freq": 0.2414,
    "zoned": true,
    "skill_oos": {
-    "bss_wet": 0.2828,
-    "bss_wet_pooled": 0.2788,
-    "bss_wet_zoned": 0.2828,
+    "bss_wet": 0.2834,
+    "bss_wet_reforecast_fit": 0.2834,
+    "bss_wet_operational_fit": 0.2828,
     "bss_wet_by_zone": {
-     "tropics": 0.1748,
-     "nh_extratropics": 0.2836,
-     "sh_extratropics": 0.3786
+     "tropics": 0.1775,
+     "nh_extratropics": 0.2846,
+     "sh_extratropics": 0.3738
     },
-    "bss_heavy": 0.2152,
-    "hit_rate_wet": 0.8305,
+    "bss_wet_no_forecast_control": 0.0006,
+    "bss_heavy": 0.2111,
+    "bss_heavy_reforecast_fit": 0.2111,
+    "bss_heavy_operational_fit": 0.2152,
+    "hit_rate_wet": 0.8304,
     "hit_rate_wet_normal": 0.7674,
-    "mae_amount_mm": 2.174,
+    "mae_amount_mm": 2.088,
+    "mae_amount_mm_reforecast_map": 2.088,
+    "mae_amount_mm_operational_map": 2.174,
     "mae_normal_mm": 3.093
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.2591,
+    "bss_heavy": 0.1819,
+    "zoned": true,
+    "spread_gain_oos": 0.0137,
+    "hit_rate_wet_normal": 0.7513,
+    "mae_amount_mm": 2.24,
+    "mae_normal_mm": 3.039,
+    "n": 1432363
    },
    "wet": {
     "tropics": [
-     -1.959292,
-     1.249186,
-     0.502306
+     -1.776966,
+     1.058848,
+     0.545393
     ],
     "nh_extratropics": [
-     -2.429606,
-     1.828841,
-     0.414818
+     -1.931504,
+     1.608168,
+     0.57208
     ],
     "sh_extratropics": [
-     -2.577157,
-     2.286278,
-     0.398506
+     -1.96569,
+     1.921925,
+     0.634045
     ]
    },
    "heavy": {
     "tropics": [
-     -3.191357,
-     1.25986,
-     0.359725
+     -2.782658,
+     1.083358,
+     0.46897
     ],
     "nh_extratropics": [
-     -4.241084,
-     1.911797,
-     0.415975
+     -3.414352,
+     1.593424,
+     0.555216
     ],
     "sh_extratropics": [
-     -4.99629,
-     2.163036,
-     0.135275
+     -3.71437,
+     1.847004,
+     0.463314
     ]
    },
    "amount_map": {
@@ -595,85 +646,85 @@
      0.0,
      0.0,
      0.0,
-     0.0,
-     0.0,
-     0.0,
-     0.0,
-     0.0,
-     0.0,
-     0.007,
-     0.018,
-     0.032,
+     0.001,
+     0.003,
+     0.006,
+     0.01,
+     0.014,
+     0.019,
+     0.024,
+     0.031,
+     0.038,
      0.047,
-     0.063,
-     0.08,
-     0.097,
-     0.1,
-     0.114,
-     0.136,
+     0.056,
+     0.067,
+     0.079,
+     0.092,
+     0.106,
+     0.122,
+     0.139,
      0.158,
-     0.183,
-     0.2,
-     0.222,
-     0.25,
-     0.278,
-     0.301,
-     0.332,
-     0.362,
-     0.395,
-     0.424,
-     0.462,
-     0.499,
-     0.536,
-     0.579,
-     0.623,
-     0.673,
-     0.719,
-     0.767,
-     0.815,
-     0.87,
-     0.927,
-     0.987,
-     1.051,
-     1.116,
-     1.185,
-     1.257,
-     1.337,
-     1.42,
-     1.502,
-     1.592,
-     1.687,
-     1.779,
-     1.872,
-     1.982,
-     2.092,
-     2.212,
-     2.348,
-     2.474,
-     2.614,
-     2.763,
-     2.929,
-     3.104,
-     3.281,
-     3.481,
-     3.694,
-     3.919,
-     4.164,
-     4.446,
-     4.749,
-     5.07,
-     5.428,
-     5.845,
-     6.296,
-     6.807,
-     7.414,
-     8.16,
-     9.01,
-     10.084,
-     11.354,
-     13.177,
-     15.893,
-     21.073
+     0.177,
+     0.199,
+     0.221,
+     0.246,
+     0.272,
+     0.3,
+     0.329,
+     0.36,
+     0.392,
+     0.427,
+     0.464,
+     0.503,
+     0.544,
+     0.588,
+     0.633,
+     0.681,
+     0.732,
+     0.785,
+     0.84,
+     0.9,
+     0.962,
+     1.027,
+     1.096,
+     1.168,
+     1.245,
+     1.326,
+     1.411,
+     1.5,
+     1.595,
+     1.695,
+     1.801,
+     1.912,
+     2.03,
+     2.156,
+     2.288,
+     2.428,
+     2.577,
+     2.736,
+     2.904,
+     3.085,
+     3.277,
+     3.483,
+     3.705,
+     3.941,
+     4.198,
+     4.478,
+     4.782,
+     5.11,
+     5.465,
+     5.861,
+     6.302,
+     6.797,
+     7.366,
+     8.021,
+     8.796,
+     9.715,
+     10.856,
+     12.296,
+     14.286,
+     17.276,
+     23.178
     ],
     "obs_mm": [
      0.0,
@@ -739,64 +790,81 @@
      0.0,
      0.0,
      0.0,
-     0.0,
-     0.0,
-     0.0,
-     0.1,
      0.2,
      0.2,
+     0.3,
      0.3,
      0.4,
      0.4,
      0.5,
      0.6,
+     0.7,
      0.8,
+     0.9,
      1.0,
-     1.1,
+     1.2,
      1.3,
      1.5,
-     1.8,
+     1.7,
      2.0,
+     2.1,
      2.4,
-     2.5,
-     2.8,
-     3.2,
-     3.6,
-     4.1,
+     2.6,
+     3.0,
+     3.3,
+     3.8,
+     4.2,
      4.8,
      5.2,
      6.0,
-     6.913,
-     7.9,
-     9.2,
-     10.5,
-     12.6,
-     15.0,
-     18.0,
-     23.4,
+     6.8,
+     7.6,
+     8.8,
+     10.2,
+     11.9,
+     14.352,
+     17.8,
+     23.0,
      33.8
     ]
    }
   },
   {
    "lead_day": 4,
+   "source": "operational",
+   "amount_source": "operational",
    "n_oos": 75712,
    "obs_wet_freq": 0.243,
    "zoned": true,
    "skill_oos": {
     "bss_wet": 0.2472,
-    "bss_wet_pooled": 0.2432,
-    "bss_wet_zoned": 0.2472,
+    "bss_wet_reforecast_fit": 0.244,
+    "bss_wet_operational_fit": 0.2472,
     "bss_wet_by_zone": {
      "tropics": 0.18,
      "nh_extratropics": 0.2468,
      "sh_extratropics": 0.3162
     },
+    "bss_wet_no_forecast_control": 0.0001,
     "bss_heavy": 0.1886,
+    "bss_heavy_reforecast_fit": 0.1807,
+    "bss_heavy_operational_fit": 0.1886,
     "hit_rate_wet": 0.8193,
     "hit_rate_wet_normal": 0.7668,
     "mae_amount_mm": 2.343,
+    "mae_amount_mm_reforecast_map": 2.234,
+    "mae_amount_mm_operational_map": 2.343,
     "mae_normal_mm": 3.167
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.201,
+    "bss_heavy": 0.1407,
+    "zoned": true,
+    "spread_gain_oos": 0.0124,
+    "hit_rate_wet_normal": 0.7506,
+    "mae_amount_mm": 2.396,
+    "mae_normal_mm": 3.037,
+    "n": 1432351
    },
    "wet": {
     "tropics": [
@@ -1039,23 +1107,40 @@
   },
   {
    "lead_day": 5,
+   "source": "operational",
+   "amount_source": "operational",
    "n_oos": 75714,
    "obs_wet_freq": 0.2471,
    "zoned": true,
    "skill_oos": {
     "bss_wet": 0.1907,
-    "bss_wet_pooled": 0.1862,
-    "bss_wet_zoned": 0.1907,
+    "bss_wet_reforecast_fit": 0.1864,
+    "bss_wet_operational_fit": 0.1907,
     "bss_wet_by_zone": {
      "tropics": 0.1367,
      "nh_extratropics": 0.1859,
      "sh_extratropics": 0.2794
     },
+    "bss_wet_no_forecast_control": -0.0005,
     "bss_heavy": 0.1405,
+    "bss_heavy_reforecast_fit": 0.1333,
+    "bss_heavy_operational_fit": 0.1405,
     "hit_rate_wet": 0.8047,
     "hit_rate_wet_normal": 0.765,
     "mae_amount_mm": 2.568,
+    "mae_amount_mm_reforecast_map": 2.417,
+    "mae_amount_mm_operational_map": 2.568,
     "mae_normal_mm": 3.182
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.1483,
+    "bss_heavy": 0.1015,
+    "zoned": true,
+    "spread_gain_oos": 0.012,
+    "hit_rate_wet_normal": 0.7493,
+    "mae_amount_mm": 2.569,
+    "mae_normal_mm": 3.046,
+    "n": 1433532
    },
    "wet": {
     "tropics": [
@@ -1298,23 +1383,40 @@
   },
   {
    "lead_day": 6,
+   "source": "operational",
+   "amount_source": "operational",
    "n_oos": 75753,
    "obs_wet_freq": 0.2375,
    "zoned": true,
    "skill_oos": {
     "bss_wet": 0.1371,
-    "bss_wet_pooled": 0.1343,
-    "bss_wet_zoned": 0.1371,
+    "bss_wet_reforecast_fit": 0.1298,
+    "bss_wet_operational_fit": 0.1371,
     "bss_wet_by_zone": {
      "tropics": 0.1156,
      "nh_extratropics": 0.1308,
      "sh_extratropics": 0.2053
     },
+    "bss_wet_no_forecast_control": 0.0016,
     "bss_heavy": 0.1028,
+    "bss_heavy_reforecast_fit": 0.0956,
+    "bss_heavy_operational_fit": 0.1028,
     "hit_rate_wet": 0.7954,
     "hit_rate_wet_normal": 0.7718,
     "mae_amount_mm": 2.536,
+    "mae_amount_mm_reforecast_map": 2.368,
+    "mae_amount_mm_operational_map": 2.536,
     "mae_normal_mm": 3.065
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.1036,
+    "bss_heavy": 0.0703,
+    "zoned": true,
+    "spread_gain_oos": 0.0103,
+    "hit_rate_wet_normal": 0.749,
+    "mae_amount_mm": 2.713,
+    "mae_normal_mm": 3.044,
+    "n": 1435955
    },
    "wet": {
     "tropics": [
@@ -1557,23 +1659,40 @@
   },
   {
    "lead_day": 7,
+   "source": "operational",
+   "amount_source": "operational",
    "n_oos": 75766,
    "obs_wet_freq": 0.2355,
    "zoned": true,
    "skill_oos": {
     "bss_wet": 0.093,
-    "bss_wet_pooled": 0.092,
-    "bss_wet_zoned": 0.093,
+    "bss_wet_reforecast_fit": 0.0865,
+    "bss_wet_operational_fit": 0.093,
     "bss_wet_by_zone": {
      "tropics": 0.0765,
      "nh_extratropics": 0.0894,
      "sh_extratropics": 0.1382
     },
+    "bss_wet_no_forecast_control": 0.0017,
     "bss_heavy": 0.0728,
+    "bss_heavy_reforecast_fit": 0.0682,
+    "bss_heavy_operational_fit": 0.0728,
     "hit_rate_wet": 0.7873,
     "hit_rate_wet_normal": 0.7738,
     "mae_amount_mm": 2.625,
+    "mae_amount_mm_reforecast_map": 2.443,
+    "mae_amount_mm_operational_map": 2.625,
     "mae_normal_mm": 3.054
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.069,
+    "bss_heavy": 0.0479,
+    "zoned": true,
+    "spread_gain_oos": 0.0075,
+    "hit_rate_wet_normal": 0.7499,
+    "mae_amount_mm": 2.841,
+    "mae_normal_mm": 3.043,
+    "n": 1435188
    },
    "wet": {
     "tropics": [
@@ -1816,23 +1935,40 @@
   },
   {
    "lead_day": 8,
+   "source": "operational",
+   "amount_source": "operational",
    "n_oos": 75674,
    "obs_wet_freq": 0.2395,
    "zoned": true,
    "skill_oos": {
     "bss_wet": 0.0733,
-    "bss_wet_pooled": 0.0716,
-    "bss_wet_zoned": 0.0733,
+    "bss_wet_reforecast_fit": 0.0616,
+    "bss_wet_operational_fit": 0.0733,
     "bss_wet_by_zone": {
      "tropics": 0.0623,
      "nh_extratropics": 0.0703,
      "sh_extratropics": 0.1089
     },
+    "bss_wet_no_forecast_control": 0.001,
     "bss_heavy": 0.0537,
+    "bss_heavy_reforecast_fit": 0.0465,
+    "bss_heavy_operational_fit": 0.0537,
     "hit_rate_wet": 0.7804,
     "hit_rate_wet_normal": 0.769,
     "mae_amount_mm": 2.724,
+    "mae_amount_mm_reforecast_map": 2.5,
+    "mae_amount_mm_operational_map": 2.724,
     "mae_normal_mm": 3.049
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.0427,
+    "bss_heavy": 0.031,
+    "zoned": true,
+    "spread_gain_oos": 0.0056,
+    "hit_rate_wet_normal": 0.7495,
+    "mae_amount_mm": 2.944,
+    "mae_normal_mm": 3.035,
+    "n": 1434784
    },
    "wet": {
     "tropics": [
@@ -2075,23 +2211,40 @@
   },
   {
    "lead_day": 9,
+   "source": "operational",
+   "amount_source": "operational",
    "n_oos": 75739,
    "obs_wet_freq": 0.2409,
    "zoned": true,
    "skill_oos": {
     "bss_wet": 0.0435,
-    "bss_wet_pooled": 0.0434,
-    "bss_wet_zoned": 0.0435,
+    "bss_wet_reforecast_fit": 0.0347,
+    "bss_wet_operational_fit": 0.0435,
     "bss_wet_by_zone": {
      "tropics": 0.0544,
      "nh_extratropics": 0.0395,
      "sh_extratropics": 0.0675
     },
+    "bss_wet_no_forecast_control": 0.0002,
     "bss_heavy": 0.0274,
+    "bss_heavy_reforecast_fit": 0.0234,
+    "bss_heavy_operational_fit": 0.0274,
     "hit_rate_wet": 0.7741,
     "hit_rate_wet_normal": 0.7677,
     "mae_amount_mm": 2.897,
+    "mae_amount_mm_reforecast_map": 2.618,
+    "mae_amount_mm_operational_map": 2.897,
     "mae_normal_mm": 3.096
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.0259,
+    "bss_heavy": 0.0181,
+    "zoned": true,
+    "spread_gain_oos": 0.0037,
+    "hit_rate_wet_normal": 0.7503,
+    "mae_amount_mm": 3.051,
+    "mae_normal_mm": 3.041,
+    "n": 1433428
    },
    "wet": {
     "tropics": [
@@ -2118,7 +2271,7 @@
     ],
     "nh_extratropics": [
      -2.519688,
-     1.017074,
+     1.017075,
      0.525921
     ],
     "sh_extratropics": [
@@ -2334,23 +2487,40 @@
   },
   {
    "lead_day": 10,
+   "source": "operational",
+   "amount_source": "operational",
    "n_oos": 75688,
    "obs_wet_freq": 0.2416,
    "zoned": true,
    "skill_oos": {
     "bss_wet": 0.0278,
-    "bss_wet_pooled": 0.027,
-    "bss_wet_zoned": 0.0278,
+    "bss_wet_reforecast_fit": 0.0197,
+    "bss_wet_operational_fit": 0.0278,
     "bss_wet_by_zone": {
      "tropics": 0.0602,
      "nh_extratropics": 0.0208,
      "sh_extratropics": 0.0546
     },
+    "bss_wet_no_forecast_control": 0.0008,
     "bss_heavy": 0.0185,
+    "bss_heavy_reforecast_fit": 0.0155,
+    "bss_heavy_operational_fit": 0.0185,
     "hit_rate_wet": 0.7709,
     "hit_rate_wet_normal": 0.7664,
     "mae_amount_mm": 2.996,
+    "mae_amount_mm_reforecast_map": 2.686,
+    "mae_amount_mm_operational_map": 2.996,
     "mae_normal_mm": 3.098
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.0154,
+    "bss_heavy": 0.0117,
+    "zoned": true,
+    "spread_gain_oos": 0.0026,
+    "hit_rate_wet_normal": 0.7512,
+    "mae_amount_mm": 3.109,
+    "mae_normal_mm": 3.04,
+    "n": 1431059
    },
    "wet": {
     "tropics": [
@@ -2365,7 +2535,7 @@
     ],
     "sh_extratropics": [
      -2.051476,
-     1.309922,
+     1.309921,
      0.351479
     ]
    },
@@ -2593,86 +2763,154 @@
   },
   {
    "lead_day": 11,
+   "source": "operational",
+   "amount_source": "operational",
    "n_oos": 75661,
    "obs_wet_freq": 0.2428,
    "zoned": false,
    "skill_oos": {
     "bss_wet": 0.0215,
-    "bss_wet_pooled": 0.0215,
-    "bss_wet_zoned": 0.0206,
+    "bss_wet_reforecast_fit": 0.0143,
+    "bss_wet_operational_fit": 0.0215,
     "bss_wet_by_zone": {
      "tropics": 0.0545,
      "nh_extratropics": 0.0176,
      "sh_extratropics": 0.022
     },
+    "bss_wet_no_forecast_control": -0.0004,
     "bss_heavy": 0.0162,
+    "bss_heavy_reforecast_fit": 0.011,
+    "bss_heavy_operational_fit": 0.0162,
     "hit_rate_wet": 0.7697,
     "hit_rate_wet_normal": 0.7663,
     "mae_amount_mm": 3.137,
+    "mae_amount_mm_reforecast_map": 2.756,
+    "mae_amount_mm_operational_map": 3.137,
     "mae_normal_mm": 3.175
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.0098,
+    "bss_heavy": 0.0081,
+    "zoned": true,
+    "spread_gain_oos": 0.0017,
+    "hit_rate_wet_normal": 0.7506,
+    "mae_amount_mm": 3.15,
+    "mae_normal_mm": 3.038,
+    "n": 1431083
    }
   },
   {
    "lead_day": 12,
+   "source": "operational",
+   "amount_source": "operational",
    "n_oos": 75673,
    "obs_wet_freq": 0.2465,
    "zoned": false,
    "skill_oos": {
     "bss_wet": 0.0162,
-    "bss_wet_pooled": 0.0162,
-    "bss_wet_zoned": 0.015,
+    "bss_wet_reforecast_fit": 0.0096,
+    "bss_wet_operational_fit": 0.0162,
     "bss_wet_by_zone": {
      "tropics": 0.0379,
      "nh_extratropics": 0.0138,
      "sh_extratropics": 0.015
     },
+    "bss_wet_no_forecast_control": -0.0007,
     "bss_heavy": 0.0129,
+    "bss_heavy_reforecast_fit": 0.0083,
+    "bss_heavy_operational_fit": 0.0129,
     "hit_rate_wet": 0.7682,
     "hit_rate_wet_normal": 0.7655,
     "mae_amount_mm": 3.207,
+    "mae_amount_mm_reforecast_map": 2.778,
+    "mae_amount_mm_operational_map": 3.207,
     "mae_normal_mm": 3.179
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.0061,
+    "bss_heavy": 0.0047,
+    "zoned": true,
+    "spread_gain_oos": 0.0012,
+    "hit_rate_wet_normal": 0.7493,
+    "mae_amount_mm": 3.208,
+    "mae_normal_mm": 3.046,
+    "n": 1432230
    }
   },
   {
    "lead_day": 13,
+   "source": "operational",
+   "amount_source": "operational",
    "n_oos": 75702,
    "obs_wet_freq": 0.2375,
    "zoned": true,
    "skill_oos": {
     "bss_wet": 0.0111,
-    "bss_wet_pooled": 0.011,
-    "bss_wet_zoned": 0.0111,
+    "bss_wet_reforecast_fit": 0.0047,
+    "bss_wet_operational_fit": 0.0111,
     "bss_wet_by_zone": {
      "tropics": 0.0288,
      "nh_extratropics": 0.0102,
      "sh_extratropics": 0.0016
     },
+    "bss_wet_no_forecast_control": 0.0016,
     "bss_heavy": 0.0084,
+    "bss_heavy_reforecast_fit": 0.0044,
+    "bss_heavy_operational_fit": 0.0084,
     "hit_rate_wet": 0.7748,
     "hit_rate_wet_normal": 0.7721,
     "mae_amount_mm": 3.047,
+    "mae_amount_mm_reforecast_map": 2.686,
+    "mae_amount_mm_operational_map": 3.047,
     "mae_normal_mm": 3.065
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.0042,
+    "bss_heavy": 0.0033,
+    "zoned": true,
+    "spread_gain_oos": 0.0008,
+    "hit_rate_wet_normal": 0.749,
+    "mae_amount_mm": 3.227,
+    "mae_normal_mm": 3.044,
+    "n": 1434646
    }
   },
   {
    "lead_day": 14,
+   "source": "operational",
+   "amount_source": "operational",
    "n_oos": 75718,
    "obs_wet_freq": 0.2357,
    "zoned": false,
    "skill_oos": {
     "bss_wet": 0.0072,
-    "bss_wet_pooled": 0.0072,
-    "bss_wet_zoned": 0.0058,
+    "bss_wet_reforecast_fit": 0.0027,
+    "bss_wet_operational_fit": 0.0072,
     "bss_wet_by_zone": {
      "tropics": 0.0176,
      "nh_extratropics": 0.0062,
      "sh_extratropics": 0.0054
     },
+    "bss_wet_no_forecast_control": 0.0016,
     "bss_heavy": 0.0083,
+    "bss_heavy_reforecast_fit": 0.0036,
+    "bss_heavy_operational_fit": 0.0083,
     "hit_rate_wet": 0.7758,
     "hit_rate_wet_normal": 0.7737,
     "mae_amount_mm": 3.014,
+    "mae_amount_mm_reforecast_map": 2.672,
+    "mae_amount_mm_operational_map": 3.014,
     "mae_normal_mm": 3.055
+   },
+   "skill_reforecast": {
+    "bss_wet": 0.0029,
+    "bss_heavy": 0.0024,
+    "zoned": true,
+    "spread_gain_oos": 0.0005,
+    "hit_rate_wet_normal": 0.7499,
+    "mae_amount_mm": 3.248,
+    "mae_normal_mm": 3.043,
+    "n": 1433878
    }
   }
  ],
@@ -2680,6 +2918,7 @@
   {
    "week": 1,
    "days": "1-7",
+   "source": "operational",
    "n_oos": 72825,
    "above": [
     -0.676912,
@@ -2691,6 +2930,9 @@
    ],
    "skill_oos": {
     "rpss": 0.2543,
+    "rpss_reforecast_fit": 0.2537,
+    "rpss_operational_fit": 0.2543,
+    "rpss_no_forecast_control": 0.0161,
     "rpss_by_zone": {
      "tropics": 0.1951,
      "nh_extratropics": 0.246,
@@ -2699,11 +2941,21 @@
     "tercile_hit_rate": 0.5689,
     "tilt_share": 0.7946,
     "tilt_hit_rate": 0.6214
+   },
+   "skill_reforecast": {
+    "rpss": 0.2352,
+    "n": 1355979,
+    "rpss_by_zone": {
+     "tropics": 0.2011,
+     "nh_extratropics": 0.2314,
+     "sh_extratropics": 0.3056
+    }
    }
   },
   {
    "week": 2,
    "days": "8-14",
+   "source": "operational",
    "n_oos": 72780,
    "above": [
     -0.797193,
@@ -2715,6 +2967,9 @@
    ],
    "skill_oos": {
     "rpss": 0.0628,
+    "rpss_reforecast_fit": 0.0557,
+    "rpss_operational_fit": 0.0628,
+    "rpss_no_forecast_control": 0.0161,
     "rpss_by_zone": {
      "tropics": 0.0764,
      "nh_extratropics": 0.0518,
@@ -2723,11 +2978,21 @@
     "tercile_hit_rate": 0.458,
     "tilt_share": 0.721,
     "tilt_hit_rate": 0.4913
+   },
+   "skill_reforecast": {
+    "rpss": 0.0427,
+    "n": 1354783,
+    "rpss_by_zone": {
+     "tropics": 0.0821,
+     "nh_extratropics": 0.032,
+     "sh_extratropics": 0.0906
+    }
    }
   },
   {
    "week": 3,
    "days": "15-21",
+   "source": "operational",
    "n_oos": 72723,
    "above": [
     -0.801906,
@@ -2739,6 +3004,9 @@
    ],
    "skill_oos": {
     "rpss": 0.0252,
+    "rpss_reforecast_fit": 0.0202,
+    "rpss_operational_fit": 0.0252,
+    "rpss_no_forecast_control": 0.016,
     "rpss_by_zone": {
      "tropics": 0.0583,
      "nh_extratropics": 0.0147,
@@ -2747,11 +3015,21 @@
     "tercile_hit_rate": 0.4194,
     "tilt_share": 0.709,
     "tilt_hit_rate": 0.4337
+   },
+   "skill_reforecast": {
+    "rpss": 0.0132,
+    "n": 1353596,
+    "rpss_by_zone": {
+     "tropics": 0.0437,
+     "nh_extratropics": 0.0061,
+     "sh_extratropics": 0.0404
+    }
    }
   },
   {
    "week": 4,
    "days": "22-28",
+   "source": "operational",
    "n_oos": 72651,
    "above": [
     -0.781892,
@@ -2763,6 +3041,9 @@
    ],
    "skill_oos": {
     "rpss": 0.0181,
+    "rpss_reforecast_fit": 0.015,
+    "rpss_operational_fit": 0.0181,
+    "rpss_no_forecast_control": 0.0153,
     "rpss_by_zone": {
      "tropics": 0.0478,
      "nh_extratropics": 0.0091,
@@ -2771,23 +3052,54 @@
     "tercile_hit_rate": 0.4133,
     "tilt_share": 0.7757,
     "tilt_hit_rate": 0.4206
+   },
+   "skill_reforecast": {
+    "rpss": 0.0096,
+    "n": 1352406,
+    "rpss_by_zone": {
+     "tropics": 0.0381,
+     "nh_extratropics": 0.0031,
+     "sh_extratropics": 0.0332
+    }
    }
   }
  ],
  "training": {
-  "forecast": "GEFS v12 operational ensemble MEAN, 0.5 deg, 00Z, weekly inits",
+  "forecast": "GEFS v12 ensemble MEAN, 0.5 deg, 00Z, weekly inits",
+  "candidates": {
+   "reforecast": {
+    "inits": [
+     "2000-01-05",
+     "2019-12-25"
+    ],
+    "n_inits": 1043,
+    "members": "c00 + p01..p04 (5)",
+    "n_gauges": 1462,
+    "normals": "each gauge's own, from the training years only (+-15 d)",
+    "skill": "4-fold out of sample by 5-year block 2000-2004, 2005-2009, 2010-2014, 2015-2019"
+   },
+   "operational": {
+    "inits": [
+     "2025-01-01",
+     "2026-09-30"
+    ],
+    "n_inits": 92,
+    "members": "31 (the published mean)",
+    "n_gauges": 837,
+    "normals": "each gauge's own 2016-2024 (+-15 d)",
+    "skill": "2-fold out of sample by calendar year"
+   }
+  },
   "inits": [
    "2025-01-01",
    "2026-09-30"
   ],
-  "n_inits": 92,
+  "choice": "per lead day / week, the candidate that scores better ON THE OPERATIONAL 2025-26 PAIRS (the product runs on operational forecasts); row.source says which",
   "truth": "GHCN-Daily PRCP, QC-passed, one gauge per 2-degree box",
-  "n_gauges": 837,
-  "normals": "each gauge's own 2016-2024, +-15 d",
   "wet_mm": 1.0,
   "heavy_mm": 10.0,
-  "skill": "every skill_oos number is 2-fold out of sample by calendar year; coefficients are fitted on both years",
-  "not_yet": "GEFS reforecasts 2000-2019 (the plan's training set); ensemble spread; MJO/ENSO terms",
+  "skill": "skill_oos is the shipped coefficients' out of sample score on 2025-26 operational forecasts; skill_reforecast is the reforecast fit's own 20-year out of sample score",
+  "not_yet": "ensemble spread (measured on the reforecast: skill_reforecast.spread_gain_oos - needs members at inference); MJO/ENSO terms",
   "zones": {
    "tropics": [
     -23.5,
@@ -2802,6 +3114,6 @@
     -23.5
    ]
   },
-  "inputs_sha256": "6361a79392efef8947c3da96a59f03a1e9da381b62aaba4ca4136c43a08b9035"
+  "inputs_sha256": "7f7586bdcb9299fbbea6c64762caeb81ac0c5b1ef068c25230790e9742113fe5"
  }
 }

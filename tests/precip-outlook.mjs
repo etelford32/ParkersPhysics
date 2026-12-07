@@ -128,6 +128,32 @@ ok('tilt only at ≥ 40 %; tercile probabilities sum to 1');
     assert.ok(cal.weekly.every((r) => r.skill_oos.rpss > -0.02), 'no shipped week is worse than chance out of sample');
     ok(`skill falls with lead (BSS d1 ${d(1)}, d5 ${d(5)}, d10 ${d(10)}); week 4 trusts a signal less than week 1`);
 }
+// 5 ── the two-candidate rule (slice 2) ──────────────────────────────────────
+{
+    assert.ok(cal.training.candidates?.reforecast && cal.training.candidates?.operational, 'both candidates recorded');
+    for (const r of cal.daily) {
+        const s = r.skill_oos, best = Math.max(s.bss_wet_reforecast_fit, s.bss_wet_operational_fit);
+        assert.equal(s.bss_wet, best, `day ${r.lead_day}: the shipped score must be the better candidate's`);
+        assert.equal(r.source, s.bss_wet_reforecast_fit >= s.bss_wet_operational_fit ? 'reforecast' : 'operational');
+        assert.equal(r.amount_source, r.source, 'the amount map follows the probability model, never chosen by MAE');
+        if (r.lead_day <= DAILY_MAX_LEAD) {
+            assert.ok(s.bss_wet > s.bss_wet_no_forecast_control + 0.01,
+                `day ${r.lead_day}: shipped BSS ${s.bss_wet} must clear the forecast-free control ${s.bss_wet_no_forecast_control}`);
+        }
+        assert.ok(Number.isFinite(r.skill_reforecast.spread_gain_oos), 'spread gain measured');
+    }
+    for (const r of cal.weekly) {
+        const s = r.skill_oos;
+        assert.equal(s.rpss, Math.max(s.rpss_reforecast_fit, s.rpss_operational_fit));
+        assert.ok(Number.isFinite(s.rpss_no_forecast_control), 'the forecast-free control is recorded');
+    }
+    // The control is the honest floor: week 4's margin over it is small. If a re-bake
+    // ever shows week 4 far above its control, look for leakage before celebrating.
+    const w4 = cal.weekly.find((r) => r.week === 4).skill_oos;
+    assert.ok(w4.rpss - w4.rpss_no_forecast_control < 0.05, 'week 4 margin over the forecast-free control is implausibly large');
+    ok('shipped = better candidate on 2025–26; amount map follows it; controls recorded and cleared');
+}
+
 const chip = skillPhrase(skillFor(cal, { lead: 7 }));
 assert.match(chip, /^Day 7 · right about rain \d+ % of the time/);
 assert.match(skillPhrase(skillFor(cal, { week: 3 })), /^Week 3 · (weak|useful) signal/);

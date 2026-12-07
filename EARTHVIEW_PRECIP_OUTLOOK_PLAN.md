@@ -1,9 +1,10 @@
 # EarthView precipitation outlook — 1 to 35 days, with its accuracy measured
 
-*Written 2026-12-01..07. Status: **MEASURED; EarthView step E built; P1 started.** The
+*Written 2026-12-01..07. Status: **MEASURED; EarthView step E built; P1 slices 1–2 built (2026-12-07).** The
 numbers in §1 are real — GEFS forecasts scored against rain gauges — and reproduce
 with `scripts/precip_skill_spike/` (§9). §7 #1–#4, #6, #7 are built; the first P1
-slice (the baked calibration + the JS evaluator, §8) is built. Nothing is on a page
+slice (the baked calibration + the JS evaluator, §8) is built, and slice 2 fitted it
+on 20 years of reforecasts (§8 — it confirmed slice 1 and corrected item 4 below). Nothing is on a page
 yet: no route, no card, no strip.*
 
 The ask: a precipitation forecast on EarthView reaching a month out, daily and
@@ -26,6 +27,12 @@ because it decides what the product is allowed to say at each lead.
 4. **Weekly totals keep a little skill to week 4**: anomaly correlation
    **0.65 / 0.33 / 0.20 / 0.15** for weeks 1–4; tercile RPSS **0.25 / 0.06 /
    0.025 / 0.018**. Week 3–4 is "a tilt of the odds", strongest in the tropics.
+   **CORRECTED by slice 2 (2026-12-07):** a fit with NO forecast in it scores RPSS
+   **0.016** on 2025–26 at every week — the 2016–2024 normals have drifted — so
+   the forecast's own margin is 0.24 / 0.05 / **0.009 / 0.003**. With normals from
+   the same era (20 reforecast years, 4-fold) week 4 is **0.038 tropics, 0.033 SH,
+   0.003 NH extratropics**: weeks 3–4 are a tropics-and-south signal only, and the
+   normal must be kept current or its drift masquerades as skill.
 5. **The ceiling** (the model's own predictability, §1.3) is **0.91 → 0.43**:
    day 1 r = 0.91, week 2 0.54, weeks 3–4 ≈ 0.44. We realise ~80 % of it on
    day 1 and only ~35–45 % of it in weeks 3–4 — that gap is what calibration,
@@ -268,7 +275,7 @@ On a real GPU #4–#5 shrink a lot; #1–#3 and #6–#7 do not depend on the GPU
 | **P0** | spike (this doc) | `results-2026-12-01.json` reproduces |
 | **P1** | GEFS members in the Climalytix ingest; reforecast calibration bake (`scripts/build-precip-calibration.py`, sha-pinned, `--check`); PURE `js/precip-outlook.js` kernel (the logistic/quantile/tercile evaluators — JS mirror byte-pinned to the Python fit) | out-of-sample BSS/RPSS ≥ the spike's, by lead; node gate on the kernel |
 |  ↳ P1 slice 1 (2026-12-07) | `scripts/build-precip-calibration.py` bakes `data/precip/calibration.json` from the spike's archive (`--check` reproduces it byte-for-byte; inputs identified by a digest); `js/precip-outlook.js` evaluates it with the §5 refusals and wording; `node tests/precip-outlook.mjs` pins the JS to the Python's own evaluation (84 cases, worst 1.7e-16; a no-logit control misses by 0.32) | **TRAINED ON 2025–26 OPERATIONAL GEFS, NOT THE REFORECASTS** — the shipped skill is the 2-fold out-of-sample score. Zoned fits (tropics / NH / SH) won out of sample at every day 1–10 and ship (BSS d1 **0.393** vs the spike's pooled 0.387). Members exist for only 13 inits, too few to fit a spread term. |
-|  ↳ P1 slice 2 | the reforecast bake (2000–2019) on the same script; GEFS members in the ingest; a gauge-free gridded normal (the kernel takes `climWet` / `climWeekMm` as INPUTS — nothing supplies them at an arbitrary point yet) | out of sample ≥ slice 1 |
+|  ↳ P1 slice 2 (2026-12-07) | GEFS v12 REFORECAST, 1 043 Wednesday 00Z inits 2000–2019, 5 members (c00 + p01–p04; `fetch_reforecast.py` — days 1–10 are 0.25° and SUBSAMPLED onto the 0.5° nodes so every lead is sampled as the operational fields are), at 1 462 gauges ≥ 80 % complete 2000–2019, one per 2° box (`reforecast_stations.py`). The bake fits it 4-fold out of sample by 5-year block (normals, reporting offset and fits from the other 15 years) BESIDE slice 1's operational fit, and ships per lead/week whichever scores better on the 2025–26 operational pairs (`row.source`; both scores stored). Two forecast-free controls are stored beside every score. `--check` reproduces byte-for-byte (~5 min). | **MEASURED:** the reforecast fit, never shown a 2025–26 forecast, lands within 0.001–0.012 BSS of the operational fit on 2025–26 and ships for days 2–3 only (+0.001, noise-sized); it trails past day 4 (5-member vs 31-member mean). Its own 20-year out-of-sample BSS is 0.368 d1 / 0.148 d5 / 0.015 d10. **Spread** (share of the 5 members ≥ 1 mm) adds **+0.012 BSS days 1–5**, +0.003 by day 10 — measured, NOT shipped (no members at inference). The daily forecast-free control is ≤ 0.002; the WEEKLY one is 0.016 (item 4 corrected). MAE was dropped as the amount-map chooser: a scrambled forecast "beat" the real one on it (it rewards dry-leaning maps). Still open: members in the ingest (for the spread term), a current gridded normal. |
 | **P2** | `/api/precip/outlook` + verdict card day view (d1–10) + "Next 4 weeks" strip | browser gate with a synthetic outlook; dead feed ⇒ no numbers, says why |
 | **P3** | the ledger cron + skill card + status registration | `node tests/precip-ledger.mjs`; production probe workflow like `cme-ledger-daily.yml` |
 | **P4** | ECMWF open-data ENS blend; MJO/ENSO predictors for weeks 3–4; globe tercile layer | each kept ONLY if it beats P1 out of sample |
@@ -282,6 +289,15 @@ curl -o ghcn/ghcnd-stations.txt https://noaa-ghcn-pds.s3.amazonaws.com/ghcnd-sta
 python scripts/precip_skill_spike/fetch_gefs.py gefs avg $(dates every 7 d 20250101..20260930)   # ~6 min, 6.7 GB
 python scripts/precip_skill_spike/fetch_gefs.py members c00 <13 dates>   # and p01..p10, ~10 min, 10 GB
 python scripts/precip_skill_spike/spike.py gefs ghcn out.json members   # ~10 min
+```
+
+Slice 2's reforecast and the bake:
+
+```
+python scripts/precip_skill_spike/ghcn_prcp.py 2000 ghcn   # and 2001..2015 (~4 min with -P 4)
+python scripts/precip_skill_spike/reforecast_stations.py ghcn rf          # ~2 min: stations + obs.npy
+python scripts/precip_skill_spike/fetch_reforecast.py rf/fc rf/stations.npy $(Wednesdays 20000105..20191225)   # ~85 min, ~190 GB streamed, 1.3 GB kept
+python scripts/build-precip-calibration.py rf gefs ghcn [--check]        # ~5 min
 ```
 
 Exact inits are in `results-2026-12-01.json` (`init_range`, every 7 days; members
