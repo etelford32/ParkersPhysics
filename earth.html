@@ -2867,6 +2867,15 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 @media (min-width: 641px) {
     body #storm-watch-panel { top: max(130px, calc(var(--ev-timebar-bottom, 192px) + 10px)); }
 }
+/* The cookie-consent banner (js/cookie-consent.js, fixed bottom:0, z 9000)
+   sat ON TOP of the phone toolbar, so a first visit could reach none of
+   the dock buttons — Storm Watch included — until it was answered
+   (measured 2026-12 at 390x844). On phones it docks just above the
+   toolbar via the same measured --ev-sheet-bottom the Storm Watch sheet
+   uses. `body .…` beats the banner's mount-time injected rule. */
+@media (max-width: 768px) {
+    body .pp-consent-banner { bottom: var(--ev-sheet-bottom, 56px); max-height: 60vh; overflow-y: auto; }
+}
 @media (max-width: 640px) {
     /* Mirrors the card's own calc(100dvh - 120px), rebased on the new
        top: its 120 = 64 (old phone home) + 56, so 56 + 20 + the bar. */
@@ -6297,9 +6306,10 @@ _publishSheetBottom();
 // remembered and flown once it is (`_stormFlyPending`, replayed next to
 // the window.flyToLatLon assignment). Never call flyToLatLon directly here.
 let _stormFlyPending = null;
-const _stormFly = (lat, lon) => {
-    if (typeof window.flyToLatLon === 'function') window.flyToLatLon(lat, lon);
-    else _stormFlyPending = [lat, lon];
+const _stormFly = (lat, lon, dist) => {
+    const args = dist == null ? [lat, lon] : [lat, lon, dist];
+    if (typeof window.flyToLatLon === 'function') window.flyToLatLon(...args);
+    else _stormFlyPending = args;
 };
 const stormWatchPanel = new StormWatchPanel({
     onStormClick: _stormFly,
@@ -6334,6 +6344,105 @@ new ExtremesFeed().start();
 attachExtremesSection(stormWatchPanel.element, {
     onFly: _stormFly,
 });
+
+// The panel chrome (minimise, restore, drag, double-click reset) is wired
+// HERE, right after the Storm Watch mount, not at the end of the module:
+// there it waited on the IndexedDB `await` and ~10,000 lines of WebGL
+// setup, so on a slow renderer the panel was on screen for seconds with
+// a dead ▾ button and an undraggable header (measured, 2026-12). Every
+// panel it touches is static markup or already mounted above.
+// ═══════════════════════════════════════════════════════════════
+//  PANEL MINIMIZE
+// ═══════════════════════════════════════════════════════════════
+// Document-level delegation so dynamically-mounted panels (e.g.
+// StormWatchPanel, instantiated later in the script) also pick up the
+// minimise behaviour without us having to remember to re-bind.
+document.addEventListener('click', e => {
+    const btn = e.target.closest('[data-minimize-btn]');
+    if (!btn) return;
+    e.stopPropagation();
+    const id    = btn.dataset.minimizeBtn;
+    const panel = document.getElementById(id);
+    if (!panel) return;
+    const minimized = panel.classList.toggle('panel-minimized');
+    btn.textContent = minimized ? '▸' : '▾';
+    btn.title = minimized ? 'Expand' : 'Minimise';
+    btn.setAttribute('aria-expanded', String(!minimized));
+    btn.setAttribute('aria-label', `${minimized ? 'Expand' : 'Minimise'} ${panel.querySelector('h3')?.textContent?.trim() || 'panel'}`);
+    try { localStorage.setItem('earth-panel-min-' + id, minimized ? '1' : '0'); } catch {}
+});
+
+// The Storm Watch panel is built EARLY — right after the storm feed and
+// its track overlay, ~10,800 lines above where it used to be — so it is on
+// screen as soon as the first storm-update lands (see the block below
+// `window._stormTrackOverlay`). Its minimise state is restored here like
+// every other panel's.
+// Restore minimized states on load. Each panel can have an HTML default
+// (e.g. info-panel ships minimized so first-time visitors see the globe);
+// localStorage overrides the default in either direction once the user
+// explicitly toggles the panel.
+['layer-panel', 'info-panel', 'wx-panel', 'loc-panel', 'storm-watch-panel'].forEach(id => {
+    try {
+        const panel = document.getElementById(id);
+        if (!panel) return;
+        const stored = localStorage.getItem('earth-panel-min-' + id);
+        let minimized;
+        if (stored === '1')      minimized = true;
+        else if (stored === '0') minimized = false;
+        else                     minimized = panel.classList.contains('panel-minimized');
+        panel.classList.toggle('panel-minimized', minimized);
+        const btn = panel.querySelector('[data-minimize-btn]');
+        if (btn) {
+            btn.textContent = minimized ? '▸' : '▾';
+            btn.title = minimized ? 'Expand' : 'Minimise';
+            btn.setAttribute('aria-expanded', String(!minimized));
+            btn.setAttribute('aria-label', `${minimized ? 'Expand' : 'Minimise'} ${panel.querySelector('h3')?.textContent?.trim() || 'panel'}`);
+        }
+    } catch {}
+});
+
+// ═══════════════════════════════════════════════════════════════
+//  DRAGGABLE PANELS — every chrome panel responds to header drag
+// ═══════════════════════════════════════════════════════════════
+// The header doubles as a minimise click handler; draggable-panel.js
+// distinguishes drag-from-click via a 4 px movement threshold, so a
+// quick tap still toggles minimise as before. Stored positions are
+// re-clamped to the viewport on resize/orientation change so a phone
+// in portrait never strands a panel off-screen.
+// raiseOnGrab: these panels share corners with each other and with the
+// verdict card (which opts in from verdict-card.js) — grabbing any of
+// them brings it to the front of that stack for the session. Without
+// this, a panel buried under a taller neighbour stays buried.
+['layer-panel', 'info-panel', 'wx-panel', 'loc-panel', 'storm-watch-panel'].forEach(id => {
+    const panel = document.getElementById(id);
+    if (panel) makePanelDraggable(panel, { raiseOnGrab: true });
+});
+
+// Resize persistence — only the wx-panel currently advertises CSS
+// `resize:both` because it's the densest panel and the one users
+// reported as "needing to be bigger." Adding more panels here is a
+// CSS edit (resize:both + min/max) plus another id in this list.
+['wx-panel'].forEach(id => {
+    const panel = document.getElementById(id);
+    if (panel) makePanelResizable(panel);
+});
+
+// Convenience: double-clicking a panel header resets BOTH position and
+// size to their CSS defaults. The single gesture is intentional —
+// users who drag a panel into a corner OR resize it to something
+// useless want one undo, not two. resetPanelSize is a no-op for
+// panels without resize wired.
+document.querySelectorAll('.panel-header').forEach(hdr => {
+    hdr.addEventListener('dblclick', (ev) => {
+        // Don't reset when the user double-clicks a button inside the header.
+        if (ev.target.closest('.panel-btn')) return;
+        const panel = hdr.parentElement;
+        if (!panel) return;
+        resetPanelPosition(panel);
+        resetPanelSize(panel);
+    });
+});
+
 
 // Forecast-time scrubber → overlay scrubber dots. The Storm Watch
 // panel owns the slider; both surfaces update on the storm-scrub-change
@@ -6589,6 +6698,141 @@ const KP_QUIET_LABELS = ['Quiet','Quiet','Quiet','Unsettled','Active','G1 Minor'
 
 const swFeed = new SpaceWeatherFeed();
 swFeed.start();
+
+// ═══════════════════════════════════════════════════════════════
+//  EARTHVIEW VERDICT CARD — EARLY BOOT (2026-12)
+// ═══════════════════════════════════════════════════════════════
+// The card used to be built at the very END of this module, after the
+// top-level IndexedDB `await` and ~10,000 lines of WebGL setup: on a slow
+// renderer it appeared many seconds after the globe's first draw while
+// its own work costs ~2 ms (measured). It starts here instead, beside
+// the Storm Watch panel. TDZ: nwsAlerts and satTracker are `const`s
+// declared further down and flyToLatLon's fly state is `let` further
+// down — so the card reaches them LAZILY (window.__evNwsAlerts /
+// window.__evSatTracker, assigned where each is built; flights go through
+// _stormFly's pending queue). The card reads alerts and passes at render
+// time and re-renders on 'nws-alerts-update', so nothing is lost by
+// arriving before them. Never reference those names directly here.
+const EV_VERDICT_QUERY = new URLSearchParams(location.search).get('verdict');
+let EV_VERDICT_LS = null;
+try { EV_VERDICT_LS = localStorage.getItem('ev_verdict'); } catch {}
+const EV_VERDICT_ON = EV_VERDICT_QUERY !== '0'
+    && !(EV_VERDICT_QUERY === null && EV_VERDICT_LS === '0');
+// Fuses feeds this page already runs (swFeed, nwsAlerts, satTracker) plus
+// the per-location AirQualityFeed into one draggable, touch-friendly answer
+// card mounted at #verdict-host. Pure logic lives in js/verdict-engine.js
+// (unit-tested: tests/verdict-engine.mjs); DOM/wiring in js/verdict-card.js.
+//
+// DEFAULT ON. Opt out with ?verdict=0 (one visit) or localStorage
+// ev_verdict='0' (sticky) — the flag itself (EV_VERDICT_ON) is computed
+// up by the first-visit hint block, which also consumes it.
+//
+// The card is the ONE location panel on this page: it carries the
+// location editor (type / pick a saved place, ↵ to search, auto-fly +
+// zoom to the result), the Fly here / Clear buttons, and the sun / ISS /
+// clock stats that used to live in #loc-panel and #hud — both of which
+// are hidden via body.ev-verdict-solo while the card is active (and
+// restored on opt-out or card-boot failure). Everything else — the layer
+// system, research panels, forecast-validation suite — stays untouched;
+// "Explore ›" collapses the card to a draggable pill so the full
+// research UI stays one tap away.
+{
+    if (EV_VERDICT_ON) {
+        // Hide the superseded chrome immediately (not at load-complete)
+        // so #hud / #loc-panel never flash before the card mounts.
+        document.body.classList.add('ev-verdict-solo');
+        const startVerdict = () => {
+            try {
+                const evAirFeed = new AirQualityFeed();
+                const loc0 = loadUserLocation();
+                evAirFeed.start(loc0 || undefined);
+                // Flux-rope 3-day outlook (Phase 4): filled asynchronously by
+                // the shared forecast provider; null until then (no row).
+                let evFluxRope = null;
+                window.__verdictCard = new VerdictCard(document.getElementById('verdict-host'), {
+                    swpc:   swFeed,
+                    alerts: { get alerts() { return window.__evNwsAlerts?.alerts; } },
+                    air:    evAirFeed,
+                    getFluxRope: () => evFluxRope,
+                    getLocation: loadUserLocation,
+                    sunTimes,
+                    solarPos: solarPosition,
+                    // Location editor plumbing. saveUserLocation /
+                    // clearUserLocation dispatch 'user-location-changed',
+                    // which the rest of the page (globe pin, hidden legacy
+                    // panel, saved-locations card) already listens for.
+                    searchLocation: async (q) => {
+                        const loc = await geocodeQuery(q);
+                        saveUserLocation(loc);
+                        return loc;
+                    },
+                    setLocation:   saveUserLocation,
+                    clearLocation: clearUserLocation,
+                    getSavedLocations: listSavedLocations,
+                    // Auto-zoom target: same low tilt-band arrival as the
+                    // classic "Fly here" button; the fly pipeline flips
+                    // controls.autoRotate off on arrival so the globe stops
+                    // rotating under the framed location.
+                    flyTo: (loc) => _stormFly(loc.lat, loc.lon, 1.12),
+                    // ISS TLE comes from the 'stations' group satTracker already
+                    // loads for the globe; pass search runs off the first-paint
+                    // path (the card defers it to idle time internally).
+                    getIssPasses: (loc) => {
+                        const iss = window.__evSatTracker?.getSatellite?.(25544);
+                        if (!iss?.tle) return null;
+                        return nextPasses(iss.tle, { lat: loc.lat, lon: loc.lon },
+                            { horizonH: 48, minPeakDeg: 20, maxPasses: 10 });
+                    },
+                    flagSource: EV_VERDICT_QUERY === '1' ? 'query' : EV_VERDICT_LS === '1' ? 'ls' : 'default',
+                });
+                // 3-day outlook fill (fail-quiet, off the boot path): the
+                // shared flux-rope provider runs the ensemble engine; its
+                // summary feeds the card's outlook row via getFluxRope.
+                setTimeout(() => {
+                    import('./js/flux-rope-forecast.js')
+                        .then((m) => m.computeFluxRopeForecast({}))
+                        .then((fc) => {
+                            if (fc && !fc.idle) {
+                                evFluxRope = fc.summary;
+                                window.__verdictCard?.refresh?.(true);
+                            }
+                        })
+                        .catch((e) => console.info('[EarthView] flux-rope outlook unavailable:', e?.message ?? e));
+                }, 4000);
+            } catch (err) {
+                // The card must never take the globe down with it — and if
+                // it dies, give the classic location UX back.
+                document.body.classList.remove('ev-verdict-solo');
+                console.error('[EarthView] verdict card failed to start:', err);
+            }
+        };
+        // Start as soon as the module reaches this point — NOT on
+        // window 'load'. 'load' waits for every image in flight (the
+        // three-globe textures, GIBS snapshots that retry day by day), and
+        // was MEASURED at 18–28 s on SwiftShader (0.75 s once, when nothing
+        // had started yet): the card sat empty that whole time. The module
+        // reaches here right after the feeds start, so first paint is
+        // unaffected; a macrotask keeps the card's own boot off this frame.
+        setTimeout(() => {
+            startVerdict();
+            // A Storm Watch position SAVED before the panel's home moved
+            // beside the card (draggable-panel.js restores it inline) can
+            // now sit entirely under the card (z 70 > 60) — measured: every
+            // probe point landed on #ev-verdict-card, so returning users saw
+            // no Storm Watch at all. Re-home it when it is mostly covered.
+            requestAnimationFrame(() => {
+                const sw = document.getElementById('storm-watch-panel');
+                const card = document.getElementById('ev-verdict-card');
+                if (!sw || !card || !sw.style.left || matchMedia('(max-width: 768px)').matches) return;
+                const a = sw.getBoundingClientRect(), b = card.getBoundingClientRect();
+                const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+                const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+                const area = Math.max(1, a.width * Math.min(a.height, 200));
+                if (ix * Math.min(iy, 200) / area > 0.5) resetPanelPosition(sw);
+            });
+        }, 0);
+    }
+}
 
 // Cache last solar wind state for animate() loop
 let _lastSwState = {};
@@ -13448,6 +13692,7 @@ function _updateIssHud() {
 // the offset grows with time. Matches the pattern used by AlertMarkers,
 // EarthquakeMarkers, and the ISS marker.
 const satTracker = new SatelliteTracker(earthMesh, 1.0, { maxSatellites: 500, showOrbits: false });
+window.__evSatTracker = satTracker;   // the verdict card boots before this line
 
 // Auto-load space stations on startup
 satTracker.loadGroup('stations').then(() => {
@@ -14296,6 +14541,7 @@ function updateMagnetospherePanel() {
 // ── NWS ALERTS FEED ──────────────────────────────────────────────────────────
 const nwsAlerts = new NWSAlerts();
 nwsAlerts.start();
+window.__evNwsAlerts = nwsAlerts;   // the verdict card boots before this line
 
 let _tsunamiTimelineIsLive = true;
 let _latestTsunamiMeta = { count: 0, fetchTime: null };
@@ -15620,8 +15866,55 @@ function _exagDisclosure(exag) {
     if (el) el.textContent = AtmoScale.disclosureText(exag);
 }
 
+// ── MAIN-THREAD DUTY CYCLE (2026-12) ─────────────────────────────────────
+// On a slow renderer (software GL, weak integrated GPUs) one frame of this
+// loop is 0.8–0.95 s of main-thread work and rAF runs them back to back,
+// so a tap on a panel waited behind several frames: measured 1.3–6.9 s from
+// tap to the card / Storm Watch responding, while their own work was ~2 ms.
+// Two rules, both inert on a GPU that renders a frame in < EV_SLOW_FRAME_MS:
+//   1. after a frame that took W ms, the next one waits until W·EV_IDLE_SHARE
+//      ms have passed — the page keeps a third of the thread for input,
+//      layout and the feeds;
+//   2. a press in the page CHROME (anything but the globe's canvas) skips
+//      frames for EV_YIELD_MS, so pointerdown → pointerup → click is handled
+//      without a frame between. NOT on keydown: a keydown yield made the
+//      verdict day view's Escape read as not closing in
+//      tests/verdict-card-smoke.spec.js (reproducible, mechanism not pinned
+//      down) — keys are handled between frames already.
+// A drag on the globe itself is never deferred — that is the camera.
+// The resolution governor still sees the real frame interval.
+const EV_SLOW_FRAME_MS = 60;
+const EV_IDLE_SHARE    = 0.5;
+const EV_YIELD_MS      = 350;
+let _evYieldUntil = 0, _evLastWorkMs = 0, _evLastFrameEnd = 0;
+{
+    const _yieldForChrome = (e) => {
+        if (_evLastWorkMs < EV_SLOW_FRAME_MS) return;   // fast renderer: nothing to give back
+        if (e.target?.closest?.('canvas')) return;
+        _evYieldUntil = performance.now() + EV_YIELD_MS;
+    };
+    document.addEventListener('pointerdown', _yieldForChrome, { capture: true, passive: true });
+}
+// Test / A-B hook: ?evduty=0 renders back to back as before.
+const _evDutyOn = new URLSearchParams(location.search).get('evduty') !== '0';
+
 function animate() {
     requestAnimationFrame(animate);
+    const _frameStart = performance.now();
+    if (_evDutyOn) {
+        if (_frameStart < _evYieldUntil) return;
+        if (_evLastWorkMs >= EV_SLOW_FRAME_MS
+            && _frameStart - _evLastFrameEnd < _evLastWorkMs * EV_IDLE_SHARE) return;
+    }
+    try { _animateFrame(); }
+    finally {
+        _evLastFrameEnd = performance.now();
+        _evLastWorkMs = _evLastFrameEnd - _frameStart;
+    }
+}
+window.__evDuty = () => ({ on: _evDutyOn, lastWorkMs: _evLastWorkMs, yieldUntil: _evYieldUntil });
+
+function _animateFrame() {
     const t  = clock.getElapsedTime();
     const dt = Math.min(t - lastT, 0.1);  // cap dt at 100 ms (tab unfocus recovery)
     lastT = t;
@@ -16888,11 +17181,8 @@ window.addEventListener('user-location-changed', e => {
 // hint must not fire when the panel it points at is hidden) and the
 // card init at the bottom of this script. DEFAULT ON; opt out with
 // ?verdict=0 (one visit) or localStorage ev_verdict='0' (sticky).
-const EV_VERDICT_QUERY = new URLSearchParams(location.search).get('verdict');
-let EV_VERDICT_LS = null;
-try { EV_VERDICT_LS = localStorage.getItem('ev_verdict'); } catch {}
-const EV_VERDICT_ON = EV_VERDICT_QUERY !== '0'
-    && !(EV_VERDICT_QUERY === null && EV_VERDICT_LS === '0');
+// EV_VERDICT_QUERY / EV_VERDICT_LS / EV_VERDICT_ON are computed up by the
+// verdict card's early boot (next to swFeed) — it now starts there.
 
 // First-visit hint — dismissable toast that points at the new top-left
 // #loc-panel. Fires only when (a) the visitor has never dismissed it,
@@ -17019,97 +17309,8 @@ const EV_VERDICT_ON = EV_VERDICT_QUERY !== '0'
     if (el) el.dispatchEvent(new Event('change'));
 });
 
-// ═══════════════════════════════════════════════════════════════
-//  PANEL MINIMIZE
-// ═══════════════════════════════════════════════════════════════
-// Document-level delegation so dynamically-mounted panels (e.g.
-// StormWatchPanel, instantiated later in the script) also pick up the
-// minimise behaviour without us having to remember to re-bind.
-document.addEventListener('click', e => {
-    const btn = e.target.closest('[data-minimize-btn]');
-    if (!btn) return;
-    e.stopPropagation();
-    const id    = btn.dataset.minimizeBtn;
-    const panel = document.getElementById(id);
-    if (!panel) return;
-    const minimized = panel.classList.toggle('panel-minimized');
-    btn.textContent = minimized ? '▸' : '▾';
-    btn.title = minimized ? 'Expand' : 'Minimise';
-    btn.setAttribute('aria-expanded', String(!minimized));
-    btn.setAttribute('aria-label', `${minimized ? 'Expand' : 'Minimise'} ${panel.querySelector('h3')?.textContent?.trim() || 'panel'}`);
-    try { localStorage.setItem('earth-panel-min-' + id, minimized ? '1' : '0'); } catch {}
-});
-
-// The Storm Watch panel is built EARLY — right after the storm feed and
-// its track overlay, ~10,800 lines above where it used to be — so it is on
-// screen as soon as the first storm-update lands (see the block below
-// `window._stormTrackOverlay`). Its minimise state is restored here like
-// every other panel's.
-// Restore minimized states on load. Each panel can have an HTML default
-// (e.g. info-panel ships minimized so first-time visitors see the globe);
-// localStorage overrides the default in either direction once the user
-// explicitly toggles the panel.
-['layer-panel', 'info-panel', 'wx-panel', 'loc-panel', 'storm-watch-panel'].forEach(id => {
-    try {
-        const panel = document.getElementById(id);
-        if (!panel) return;
-        const stored = localStorage.getItem('earth-panel-min-' + id);
-        let minimized;
-        if (stored === '1')      minimized = true;
-        else if (stored === '0') minimized = false;
-        else                     minimized = panel.classList.contains('panel-minimized');
-        panel.classList.toggle('panel-minimized', minimized);
-        const btn = panel.querySelector('[data-minimize-btn]');
-        if (btn) {
-            btn.textContent = minimized ? '▸' : '▾';
-            btn.title = minimized ? 'Expand' : 'Minimise';
-            btn.setAttribute('aria-expanded', String(!minimized));
-            btn.setAttribute('aria-label', `${minimized ? 'Expand' : 'Minimise'} ${panel.querySelector('h3')?.textContent?.trim() || 'panel'}`);
-        }
-    } catch {}
-});
-
-// ═══════════════════════════════════════════════════════════════
-//  DRAGGABLE PANELS — every chrome panel responds to header drag
-// ═══════════════════════════════════════════════════════════════
-// The header doubles as a minimise click handler; draggable-panel.js
-// distinguishes drag-from-click via a 4 px movement threshold, so a
-// quick tap still toggles minimise as before. Stored positions are
-// re-clamped to the viewport on resize/orientation change so a phone
-// in portrait never strands a panel off-screen.
-// raiseOnGrab: these panels share corners with each other and with the
-// verdict card (which opts in from verdict-card.js) — grabbing any of
-// them brings it to the front of that stack for the session. Without
-// this, a panel buried under a taller neighbour stays buried.
-['layer-panel', 'info-panel', 'wx-panel', 'loc-panel', 'storm-watch-panel'].forEach(id => {
-    const panel = document.getElementById(id);
-    if (panel) makePanelDraggable(panel, { raiseOnGrab: true });
-});
-
-// Resize persistence — only the wx-panel currently advertises CSS
-// `resize:both` because it's the densest panel and the one users
-// reported as "needing to be bigger." Adding more panels here is a
-// CSS edit (resize:both + min/max) plus another id in this list.
-['wx-panel'].forEach(id => {
-    const panel = document.getElementById(id);
-    if (panel) makePanelResizable(panel);
-});
-
-// Convenience: double-clicking a panel header resets BOTH position and
-// size to their CSS defaults. The single gesture is intentional —
-// users who drag a panel into a corner OR resize it to something
-// useless want one undo, not two. resetPanelSize is a no-op for
-// panels without resize wired.
-document.querySelectorAll('.panel-header').forEach(hdr => {
-    hdr.addEventListener('dblclick', (ev) => {
-        // Don't reset when the user double-clicks a button inside the header.
-        if (ev.target.closest('.panel-btn')) return;
-        const panel = hdr.parentElement;
-        if (!panel) return;
-        resetPanelPosition(panel);
-        resetPanelSize(panel);
-    });
-});
+// PANEL MINIMIZE / restore / DRAGGABLE PANELS moved up beside the Storm
+// Watch mount (2026-12) so they work before the slow setup below runs.
 
 // ═══════════════════════════════════════════════════════════════
 //  LAYER SECTION COLLAPSE / EXPAND
@@ -17478,124 +17679,7 @@ const _layerRegistry = {
 };
 initDebugOverlay({ renderer, layerRegistry: _layerRegistry });
 
-// ═══════════════════════════════════════════════════════════════
-//  EARTHVIEW VERDICT CARD — default dashboard
-// ═══════════════════════════════════════════════════════════════
-// Fuses feeds this page already runs (swFeed, nwsAlerts, satTracker) plus
-// the per-location AirQualityFeed into one draggable, touch-friendly answer
-// card mounted at #verdict-host. Pure logic lives in js/verdict-engine.js
-// (unit-tested: tests/verdict-engine.mjs); DOM/wiring in js/verdict-card.js.
-//
-// DEFAULT ON. Opt out with ?verdict=0 (one visit) or localStorage
-// ev_verdict='0' (sticky) — the flag itself (EV_VERDICT_ON) is computed
-// up by the first-visit hint block, which also consumes it.
-//
-// The card is the ONE location panel on this page: it carries the
-// location editor (type / pick a saved place, ↵ to search, auto-fly +
-// zoom to the result), the Fly here / Clear buttons, and the sun / ISS /
-// clock stats that used to live in #loc-panel and #hud — both of which
-// are hidden via body.ev-verdict-solo while the card is active (and
-// restored on opt-out or card-boot failure). Everything else — the layer
-// system, research panels, forecast-validation suite — stays untouched;
-// "Explore ›" collapses the card to a draggable pill so the full
-// research UI stays one tap away.
-{
-    if (EV_VERDICT_ON) {
-        // Hide the superseded chrome immediately (not at load-complete)
-        // so #hud / #loc-panel never flash before the card mounts.
-        document.body.classList.add('ev-verdict-solo');
-        const startVerdict = () => {
-            try {
-                const evAirFeed = new AirQualityFeed();
-                const loc0 = loadUserLocation();
-                evAirFeed.start(loc0 || undefined);
-                // Flux-rope 3-day outlook (Phase 4): filled asynchronously by
-                // the shared forecast provider; null until then (no row).
-                let evFluxRope = null;
-                window.__verdictCard = new VerdictCard(document.getElementById('verdict-host'), {
-                    swpc:   swFeed,
-                    alerts: nwsAlerts,
-                    air:    evAirFeed,
-                    getFluxRope: () => evFluxRope,
-                    getLocation: loadUserLocation,
-                    sunTimes,
-                    solarPos: solarPosition,
-                    // Location editor plumbing. saveUserLocation /
-                    // clearUserLocation dispatch 'user-location-changed',
-                    // which the rest of the page (globe pin, hidden legacy
-                    // panel, saved-locations card) already listens for.
-                    searchLocation: async (q) => {
-                        const loc = await geocodeQuery(q);
-                        saveUserLocation(loc);
-                        return loc;
-                    },
-                    setLocation:   saveUserLocation,
-                    clearLocation: clearUserLocation,
-                    getSavedLocations: listSavedLocations,
-                    // Auto-zoom target: same low tilt-band arrival as the
-                    // classic "Fly here" button; the fly pipeline flips
-                    // controls.autoRotate off on arrival so the globe stops
-                    // rotating under the framed location.
-                    flyTo: (loc) => flyToLatLon(loc.lat, loc.lon, 1.12),
-                    // ISS TLE comes from the 'stations' group satTracker already
-                    // loads for the globe; pass search runs off the first-paint
-                    // path (the card defers it to idle time internally).
-                    getIssPasses: (loc) => {
-                        const iss = satTracker.getSatellite?.(25544);
-                        if (!iss?.tle) return null;
-                        return nextPasses(iss.tle, { lat: loc.lat, lon: loc.lon },
-                            { horizonH: 48, minPeakDeg: 20, maxPasses: 10 });
-                    },
-                    flagSource: EV_VERDICT_QUERY === '1' ? 'query' : EV_VERDICT_LS === '1' ? 'ls' : 'default',
-                });
-                // 3-day outlook fill (fail-quiet, off the boot path): the
-                // shared flux-rope provider runs the ensemble engine; its
-                // summary feeds the card's outlook row via getFluxRope.
-                setTimeout(() => {
-                    import('./js/flux-rope-forecast.js')
-                        .then((m) => m.computeFluxRopeForecast({}))
-                        .then((fc) => {
-                            if (fc && !fc.idle) {
-                                evFluxRope = fc.summary;
-                                window.__verdictCard?.refresh?.(true);
-                            }
-                        })
-                        .catch((e) => console.info('[EarthView] flux-rope outlook unavailable:', e?.message ?? e));
-                }, 4000);
-            } catch (err) {
-                // The card must never take the globe down with it — and if
-                // it dies, give the classic location UX back.
-                document.body.classList.remove('ev-verdict-solo');
-                console.error('[EarthView] verdict card failed to start:', err);
-            }
-        };
-        // Start as soon as the module reaches this point — NOT on
-        // window 'load'. 'load' waits for every image in flight (the
-        // three-globe textures, GIBS snapshots that retry day by day), and
-        // was MEASURED at 18–28 s on SwiftShader (0.75 s once, when nothing
-        // had started yet): the card sat empty that whole time. The module
-        // only gets here after the globe has drawn, so first paint is
-        // unaffected; a macrotask keeps the card's own boot off this frame.
-        setTimeout(() => {
-            startVerdict();
-            // A Storm Watch position SAVED before the panel's home moved
-            // beside the card (draggable-panel.js restores it inline) can
-            // now sit entirely under the card (z 70 > 60) — measured: every
-            // probe point landed on #ev-verdict-card, so returning users saw
-            // no Storm Watch at all. Re-home it when it is mostly covered.
-            requestAnimationFrame(() => {
-                const sw = document.getElementById('storm-watch-panel');
-                const card = document.getElementById('ev-verdict-card');
-                if (!sw || !card || !sw.style.left || matchMedia('(max-width: 768px)').matches) return;
-                const a = sw.getBoundingClientRect(), b = card.getBoundingClientRect();
-                const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
-                const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-                const area = Math.max(1, a.width * Math.min(a.height, 200));
-                if (ix * Math.min(iy, 200) / area > 0.5) resetPanelPosition(sw);
-            });
-        }, 0);
-    }
-}
+// The EARTHVIEW VERDICT CARD boots early — see its block next to swFeed.
 </script>
 
 <!-- ── Simulation description ──────────────────────────────────────────── -->

@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-taps-respond', date: '2026-12-07', pr: null,
+      title: 'EarthView answers taps faster on slow devices, and the cookie notice no longer hides the phone toolbar', kind: 'fix',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'On a slow computer or phone EarthView spent nearly all its time drawing the globe, so a tap on a panel could wait a second or two before anything happened. '
+             + 'The globe now leaves a gap between frames when it is slow and steps aside the moment you press a panel. The location card and the Storm Watch buttons are also ready earlier, before the rest of the page finishes setting up.',
+      highlights: [
+        'Measured on a test computer slowed six times: a panel click now responds in about 0.85 seconds instead of about 1.6, and the location card appears two seconds sooner. On a fast graphics card nothing changes.',
+        'On phones the cookie notice used to sit on top of the bottom toolbar on a first visit; it now sits just above it.',
+      ],
+      links: [{ href: 'earth.html', label: 'EarthView' }] },
     { id: 'earthview-card-sooner', date: '2026-12-06', pr: null,
       title: 'EarthView: the location card appears seconds sooner, and Storm Watch is never buried', kind: 'fix',
       section: 'earth-orbit', icon: 'earth',

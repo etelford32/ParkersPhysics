@@ -1,8 +1,10 @@
 # EarthView precipitation outlook — 1 to 35 days, with its accuracy measured
 
-*Written 2026-12-01..06. Status: **MEASURED + PLANNED, not built.** The numbers in §1
-are real — GEFS forecasts scored against rain gauges — and reproduce with
-`scripts/precip_skill_spike/` (§9). Nothing in §3–§7 exists yet.*
+*Written 2026-12-01..07. Status: **MEASURED; EarthView step E built; P1 started.** The
+numbers in §1 are real — GEFS forecasts scored against rain gauges — and reproduce
+with `scripts/precip_skill_spike/` (§9). §7 #1–#4, #6, #7 are built; the first P1
+slice (the baked calibration + the JS evaluator, §8) is built. Nothing is on a page
+yet: no route, no card, no strip.*
 
 The ask: a precipitation forecast on EarthView reaching a month out, daily and
 weekly dialled in as close to reality as we can get, and **a calculation of
@@ -216,6 +218,15 @@ Every value carries a **skill chip** read from the ledger (§6), seeded with
 The globe layer shows the week-N tercile map with the same rule (pale where
 no tercile reaches 40 %).
 
+**MEASURED 2026-12-07 (P1 slice 1, out of sample): the 40 % rule is too loose as
+written.** Some tercile reaches 40 % in **79 / 72 / 71 / 78 %** of weeks 1–4, and in
+week 4 that top tercile is right only **42 %** of the time (33 % by chance) — the
+probabilities are calibrated, so a 40 % call is a 40 % call, but "Odds tilt …" on
+three weeks in four reads as more signal than week 4 has. Before P2 draws the
+strip: pick the threshold from the reliability of the TOP tercile per week
+(out of sample), or show the three odds and drop the headline phrase past week 2.
+`tiltOf` in `js/precip-outlook.js` holds the rule in one place.
+
 ## 6. The ledger — accuracy measured forever, not once
 
 The CME ledger pattern (`js/cme-ledger-status.js`): a daily cron locks each
@@ -236,11 +247,16 @@ in 1–7 s would bury it.
 |---|---|---|
 | 1 | The verdict card started on `window 'load'`, which waits for every image in flight (three-globe textures, GIBS retries): card visible at **18–28 s** (desktop / phone) | **FIXED in this branch** — starts when the module reaches it (~7 s desktop on SwiftShader) |
 | 2 | A Storm Watch position saved before its home moved beside the card is restored inline **under** the card (z 70 > 60) — returning users see no Storm Watch at all | **FIXED in this branch** — re-homed when > 50 % covered (desktop only) |
-| 3 | The card block sits at the very end of the module, after the top-level `await wxGridHistory.open()` (earth.html ~10274) and ~7,000 lines of WebGL setup | planned: move it beside the Storm Watch mount (~6330) with the `_stormFlyPending` fallback for `flyTo` and a guard on `satTracker` — card at ~1–2 s |
-| 4 | The render loop runs the full composer (render, bloom, trail compositor, particles) every rAF with no idle throttle; on software GL ~0.8–0.95 s per frame back-to-back, so every tap waits **1.3–6.9 s** — this is "the panel is super slow" (the card's own refresh is 1.5–2.7 ms) | planned: frame budget + idle throttle (camera still ⇒ ≤ 15 fps, skip bloom on slow tiers), yield a frame on pointerdown inside a panel |
-| 5 | First frame compiles every shader on the main thread (one 4.4–5 s long task) | planned: `compileAsync`/staged programs after the first frame |
-| 6 | Storm Watch minimise/drag wiring (earth.html ~17030–17086) lands after the await (~7 s) | planned: move above the await |
-| 7 | Phone: the consent banner (z 9000) covers the dock button on a first visit | planned: lift the banner above the toolbar on ≤ 768 px |
+| 3 | The card block sits at the very end of the module, after the top-level `await wxGridHistory.open()` and ~7,000 lines of WebGL setup | **FIXED 2026-12-07** — boots next to `swFeed`; `nwsAlerts` / `satTracker` reached lazily (`window.__evNwsAlerts` / `__evSatTracker`), flights through `_stormFly`'s pending queue. Measured (sandbox, warm cache): card at 4.9 → 3.6 s; at 6× CPU throttle 10.8 → 8.8 s |
+| 4 | The render loop runs every rAF back to back; on a slow renderer every tap waits behind whole frames | **FIXED 2026-12-07** — main-thread duty cycle in `animate()`: after a frame ≥ 60 ms the next waits half its length, and a pointerdown on page chrome skips frames for 350 ms (inert on a GPU; `?evduty=0` is the A/B). Measured at 6× CPU throttle, 10 clicks each: median click round-trip ~1.6 s → ~0.85 s. A keydown yield was tried and REMOVED — it made the day view's Escape read as not closing in `verdict-card-smoke` (reproducible, mechanism not pinned) |
+| 5 | First frame compiles every shader on the main thread (one 4.4–5 s long task) | **still planned** — not attempted: three's `compileAsync` threw on disposed materials on the homepage hero (CLAUDE.md), so this needs its own measured pass |
+| 6 | Storm Watch minimise/drag wiring landed after the await (~7 s) | **FIXED 2026-12-07** — the panel chrome block (minimise, restore, drag, double-click reset) moved up beside the Storm Watch mount |
+| 7 | Phone: the consent banner (z 9000) covers the dock button on a first visit | **FIXED 2026-12-07** — ≤ 768 px it docks above the toolbar via the measured `--ev-sheet-bottom` |
+
+Gates: `storm-watch-visibility`, `verdict-card-smoke`, `storm-watch-earthview`,
+`earth-time-controls-position` green. `earth-smoke` fails the same three tests
+(console errors from blocked feeds, layer toggles, ≥ 25 fps) on the commit
+before this work in the sandbox — not caused by it.
 
 On a real GPU #4–#5 shrink a lot; #1–#3 and #6–#7 do not depend on the GPU.
 
@@ -248,9 +264,11 @@ On a real GPU #4–#5 shrink a lot; #1–#3 and #6–#7 do not depend on the GPU
 
 | Phase | Deliverable | Gate |
 |---|---|---|
-| **E** (now) | §7 #3–#7 | load + tap-latency numbers re-measured; existing earth gates green |
+| **E** | §7 #3–#7 | **done except #5** (2026-12-07) — numbers in §7 |
 | **P0** | spike (this doc) | `results-2026-12-01.json` reproduces |
 | **P1** | GEFS members in the Climalytix ingest; reforecast calibration bake (`scripts/build-precip-calibration.py`, sha-pinned, `--check`); PURE `js/precip-outlook.js` kernel (the logistic/quantile/tercile evaluators — JS mirror byte-pinned to the Python fit) | out-of-sample BSS/RPSS ≥ the spike's, by lead; node gate on the kernel |
+|  ↳ P1 slice 1 (2026-12-07) | `scripts/build-precip-calibration.py` bakes `data/precip/calibration.json` from the spike's archive (`--check` reproduces it byte-for-byte; inputs identified by a digest); `js/precip-outlook.js` evaluates it with the §5 refusals and wording; `node tests/precip-outlook.mjs` pins the JS to the Python's own evaluation (84 cases, worst 1.7e-16; a no-logit control misses by 0.32) | **TRAINED ON 2025–26 OPERATIONAL GEFS, NOT THE REFORECASTS** — the shipped skill is the 2-fold out-of-sample score. Zoned fits (tropics / NH / SH) won out of sample at every day 1–10 and ship (BSS d1 **0.393** vs the spike's pooled 0.387). Members exist for only 13 inits, too few to fit a spread term. |
+|  ↳ P1 slice 2 | the reforecast bake (2000–2019) on the same script; GEFS members in the ingest; a gauge-free gridded normal (the kernel takes `climWet` / `climWeekMm` as INPUTS — nothing supplies them at an arbitrary point yet) | out of sample ≥ slice 1 |
 | **P2** | `/api/precip/outlook` + verdict card day view (d1–10) + "Next 4 weeks" strip | browser gate with a synthetic outlook; dead feed ⇒ no numbers, says why |
 | **P3** | the ledger cron + skill card + status registration | `node tests/precip-ledger.mjs`; production probe workflow like `cme-ledger-daily.yml` |
 | **P4** | ECMWF open-data ENS blend; MJO/ENSO predictors for weeks 3–4; globe tercile layer | each kept ONLY if it beats P1 out of sample |
