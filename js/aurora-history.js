@@ -36,9 +36,9 @@ const STORE_NAME = 'samples';
 const RETENTION_MS = 30 * 24 * 3_600_000;     // 30 days
 const ROUND_BIN_MS = 5 * 60_000;              // 5-min cadence
 
-function openDB() {
+function openDB(name = DB_NAME) {
     return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        const req = indexedDB.open(name, DB_VERSION);
         req.onupgradeneeded = (e) => {
             const db = e.target.result;
             if (!db.objectStoreNames.contains(STORE_NAME)) {
@@ -90,7 +90,17 @@ function _binKey(t) {
 // ── AuroraHistory ──────────────────────────────────────────────────────────
 
 export class AuroraHistory {
-    constructor() {
+    /**
+     * @param {object} [opts]
+     * @param {string} [opts.dbName]  IndexedDB name. Default is the store
+     *   earth.html writes from js/swpc-feed.js. AurOracle passes its OWN name
+     *   ('auroracle_power_v2') because it ingests only SWPC's PUBLISHED power,
+     *   and the shared store holds swpc-feed's grid integrals, which read ~20×
+     *   high until 2026-12 (api/_lib/ovation-power.js) — fitting one model on
+     *   a mix of the two scales is meaningless.
+     */
+    constructor({ dbName = DB_NAME } = {}) {
+        this._dbName = dbName;
         /** @type {IDBDatabase | null} */
         this._db = null;
         this._ready = false;
@@ -103,7 +113,7 @@ export class AuroraHistory {
 
     async open() {
         try {
-            this._db = await openDB();
+            this._db = await openDB(this._dbName);
             const rows = await idbGetAll(this._db);
             rows.sort((a, b) => a.t - b.t);
             // Trim anything past retention on warm-up — keeps the in-mem

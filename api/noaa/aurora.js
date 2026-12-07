@@ -1,126 +1,101 @@
 /**
  * Vercel Edge Function: /api/noaa/aurora
  *
- * Source: OVATION Prime auroral nowcast
- *   ovation_aurora_latest.json   — 1° × 1° probability grid, 5-min cadence
+ * Hemispheric auroral power (GW) — the number AurOracle's live drivers and
+ * ensemble forecaster run on. The rules live in api/_lib/ovation-power.js
+ * (PURE, node-gated by tests/ovation-power.mjs); read its header first.
  *
- * Why this endpoint integrates the grid
- * ─────────────────────────────────────
- * Older docs (and a handful of mirrors) listed top-level "Hemispheric
- * Power North/South" fields in the OVATION JSON; the *live* SWPC payload
- * only carries the coordinates grid. The previous version of this
- * endpoint silently returned null hemispheric powers, which left the
- * earth-shader's aurora oval pinned at the default 2 GW even during
- * a Kp 8 storm. Fix: integrate the grid we already have in hand,
- * area-weighted by cos(lat), and apply an empirically-calibrated
- * scale factor to GW.
+ *   1. SWPC's PUBLISHED value (text/aurora-nowcast-hemi-power.txt) is the
+ *      authority, and its rows since 00:00 UT come back as `series` so a
+ *      client's forecaster has history on its first load instead of after an
+ *      hour with the tab open. Each row carries the OBSERVED planetary Kp of
+ *      its 3-hour block (null where none is observed yet — never invented).
+ *   2. Only when that file is down is the OVATION grid integrated, and the
+ *      result is labelled `source: 'grid-estimate'` + `freshness: 'stale'`:
+ *      it is a quiet-day empirical scale (the old one read ~20× high).
+ *   3. Both down ⇒ 503 (the clients keep their last value and say so).
+ *
+ *   data.current: { aurora_power_north_GW, aurora_power_south_GW,
+ *                   aurora_activity, source: 'swpc-published'|'grid-estimate',
+ *                   derived: bool }
+ *   data.series:  [[validMs, north, south, kp|null], …] oldest-first
  */
 import { jsonOk, jsonError, fetchWithTimeout, isoTag } from '../_lib/responses.js';
+import {
+    HEMI_POWER_URL, PLANETARY_K_URL, parseHemiPower, parsePlanetaryK, seriesWithKp,
+    gridIntegral, gridEstimateGw, activityFor,
+} from '../_lib/ovation-power.js';
 
 export const config = { runtime: 'edge' };
 
 const NOAA_AURORA = 'https://services.swpc.noaa.gov/json/ovation_aurora_latest.json';
 const CACHE_TTL   = 300;
 
-// Reverse-engineered calibration: empirical match between grid-integrated
-// "weighted probability sum" and the hemi-power values published in
-// SWPC's separate aurora-nowcast-hemi-power.txt. Tuned so quiet days
-// (sum ~250) → ~6 GW, Kp7 storms (sum ~3500) → ~85 GW. Re-fit if NOAA
-// rescales the OVATION model output. Keep this constant in lockstep
-// with js/swpc-feed.js _OVATION_PROB_TO_GW.
-const PROB_TO_GW = 0.025;
-
-function fillFloat(v) {
-    if (v == null) return null;
-    const n = parseFloat(v);
-    return Number.isFinite(n) ? n : null;
+async function getText(url) {
+    const r = await fetchWithTimeout(url, { headers: { Accept: 'text/plain' }, timeoutMs: 8000 });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.text();
 }
-
-// Rough activity classification based on hemispheric power (GW)
-function auroraActivity(powerGW) {
-    if (powerGW == null) return 'unknown';
-    if (powerGW >= 100)  return 'extreme';
-    if (powerGW >= 50)   return 'high';
-    if (powerGW >= 20)   return 'active';
-    if (powerGW >= 5)    return 'moderate';
-    return                      'quiet';
+async function getJson(url) {
+    const r = await fetchWithTimeout(url, { headers: { Accept: 'application/json' }, timeoutMs: 8000 });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
 }
-
-function integrateGrid(coordinates) {
-    if (!Array.isArray(coordinates) || coordinates.length === 0) return null;
-    let north = 0, south = 0, nN = 0, nS = 0;
-    for (const row of coordinates) {
-        if (!Array.isArray(row) || row.length < 3) continue;
-        const lat = parseFloat(row[1]);
-        const prob = parseFloat(row[2]);
-        if (!Number.isFinite(lat) || !Number.isFinite(prob)) continue;
-        const w = prob * Math.cos(lat * Math.PI / 180);
-        if (lat >= 0) { north += w; nN++; }
-        else          { south += w; nS++; }
-    }
-    if (nN === 0 && nS === 0) return null;
-    return { north_gw: north * PROB_TO_GW, south_gw: south * PROB_TO_GW };
-}
+const ageOf = (ms) => Number.isFinite(ms) ? Math.max(0, Math.floor((Date.now() - ms) / 1000)) : null;
 
 export default async function handler() {
+    const [hp, kp] = await Promise.allSettled([getText(HEMI_POWER_URL), getJson(PLANETARY_K_URL)]);
+    const rows   = hp.status === 'fulfilled' ? parseHemiPower(hp.value) : [];
+    const kpRows = kp.status === 'fulfilled' ? parsePlanetaryK(kp.value) : [];
+    const reasons = [];
+    if (hp.status !== 'fulfilled') reasons.push(`hemi-power: ${hp.reason?.message || 'failed'}`);
+    else if (!rows.length) reasons.push('hemi-power: no rows');
+    if (kp.status !== 'fulfilled') reasons.push(`planetary-k: ${kp.reason?.message || 'failed'}`);
+
+    if (rows.length) {
+        const last = rows[rows.length - 1];
+        return jsonOk({
+            source: 'NOAA SWPC aurora-nowcast-hemi-power (published) via Vercel Edge',
+            age_seconds: ageOf(last.obsMs),
+            ...(reasons.length ? { reasons } : {}),
+            data: {
+                updated: new Date(last.validMs).toISOString(),
+                observed: new Date(last.obsMs).toISOString(),
+                current: {
+                    aurora_power_north_GW: last.north,
+                    aurora_power_south_GW: last.south,
+                    aurora_activity: activityFor(last.north),
+                    source: 'swpc-published',
+                    derived: false,
+                },
+                series: seriesWithKp(rows, kpRows),
+            },
+            units: { power_GW: 'Gigawatts (hemispheric integrated power)', series: '[validMs, northGW, southGW, observedKp|null]' },
+        }, { maxAge: CACHE_TTL });
+    }
+
+    // Fallback: integrate the grid — an ESTIMATE, flagged as one.
     let raw;
-    try {
-        const res = await fetchWithTimeout(NOAA_AURORA, { headers: { Accept: 'application/json' } });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        raw = await res.json();
-    } catch (e) {
-        return jsonError('upstream_unavailable', e.message, { source: 'NOAA SWPC' });
-    }
-    if (!raw || typeof raw !== 'object') {
-        return jsonError('parse_error', 'Unexpected ovation_aurora format', { source: 'NOAA SWPC' });
-    }
-
-    // Try whatever pre-aggregated fields the payload carries first, then
-    // fall back to integrating the grid. If neither path yields a number
-    // we still return a 200 with nulls so clients can render "feed up,
-    // value unknown" instead of an outright failure.
-    let northPower = fillFloat(
-        raw['Hemispheric Power North'] ??
-        raw['hemispheric_power_north']  ??
-        raw.north_hemisphere_power      ?? null
-    );
-    let southPower = fillFloat(
-        raw['Hemispheric Power South'] ??
-        raw['hemispheric_power_south']  ??
-        raw.south_hemisphere_power      ?? null
-    );
-    let derived = false;
-    if ((northPower == null || southPower == null) && Array.isArray(raw.coordinates)) {
-        const integ = integrateGrid(raw.coordinates);
-        if (integ) {
-            if (northPower == null) northPower = integ.north_gw;
-            if (southPower == null) southPower = integ.south_gw;
-            derived = true;
-        }
-    }
-
-    const forecastTime = raw['Forecast Time'] ?? raw.forecast_time ?? null;
-    const updatedISO   = isoTag(forecastTime);
-    const updatedMs    = updatedISO ? new Date(updatedISO).getTime() : NaN;
-    const ageSeconds   = isNaN(updatedMs) ? null : Math.max(0, Math.floor((Date.now() - updatedMs) / 1000));
-
+    try { raw = await getJson(NOAA_AURORA); }
+    catch (e) { return jsonError('upstream_unavailable', [...reasons, `ovation: ${e.message}`].join('; '), { source: 'NOAA SWPC' }); }
+    const est = gridEstimateGw(gridIntegral(raw?.coordinates));
+    if (!est) return jsonError('parse_error', 'Unexpected ovation_aurora format', { source: 'NOAA SWPC' });
+    const updatedISO = isoTag(raw['Forecast Time'] ?? raw.forecast_time ?? null);
     return jsonOk({
-        source:      'NOAA SWPC OVATION Prime ovation_aurora_latest via Vercel Edge',
-        // Canonical freshness field — see xray.js for rationale. Aurora
-        // ships at 5-min cadence; anything older than ~1 hour is suspect.
-        age_seconds: ageSeconds,
+        source: 'NOAA SWPC OVATION grid (integrated estimate) via Vercel Edge',
+        freshness: 'stale',
+        reasons: [...reasons, 'grid-estimate'],
+        age_seconds: ageOf(updatedISO ? Date.parse(updatedISO) : NaN),
         data: {
             updated: updatedISO,
             current: {
-                aurora_power_north_GW: northPower,
-                aurora_power_south_GW: southPower,
-                aurora_activity:       auroraActivity(northPower),
-                // `derived: true` flags that we computed the GW total
-                // by integrating the coordinates grid rather than reading
-                // a pre-aggregated upstream field. Useful for clients
-                // that want to mark the value as "approx" in the UI.
-                derived,
+                aurora_power_north_GW: est.north,
+                aurora_power_south_GW: est.south,
+                aurora_activity: activityFor(est.north),
+                source: 'grid-estimate',
+                derived: true,
             },
+            series: [],
         },
         units: { power_GW: 'Gigawatts (hemispheric integrated power)' },
     }, { maxAge: CACHE_TTL });

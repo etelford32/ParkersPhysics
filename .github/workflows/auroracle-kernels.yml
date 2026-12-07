@@ -1,0 +1,61 @@
+# Node gates for AurOracle (auroracle.html).
+#
+#   ovation-power.mjs   api/_lib/ovation-power.js — hemispheric auroral power for
+#                       /api/noaa/aurora + /api/noaa/aurora-grid: SWPC's published
+#                       hemi-power file parsed on a REAL file, observed Kp joined by
+#                       the block CONTAINING an instant, and the grid-integral
+#                       fallback scale checked against SWPC's own number at the
+#                       same instant (the old 0.025 scale, ~20× high, is the
+#                       negative control)
+#   aurora-tiers.mjs    the tiered aurora-alert sender's rules
+#
+# Browser gate (tests/auroracle-gate.spec.js: access ladder per tier, the 30-day
+# provenance line, the model breakdown seeded from the published series, nights
+# read over their dark window, the globe drawing an oval rather than a white
+# wash — each with a negative control) runs with the Playwright suite.
+name: auroracle-kernels
+
+on:
+  push:
+    paths:
+      - 'api/_lib/ovation-power.js'
+      - 'api/noaa/aurora.js'
+      - 'api/noaa/aurora-grid.js'
+      - 'api/_lib/aurora-tiers.js'
+      - 'tests/ovation-power.mjs'
+      - 'tests/aurora-tiers.mjs'
+      - 'tests/fixtures/aurora/**'
+      - '.github/workflows/auroracle-kernels.yml'
+  pull_request:
+    paths:
+      - 'api/_lib/ovation-power.js'
+      - 'api/noaa/aurora.js'
+      - 'api/noaa/aurora-grid.js'
+      - 'api/_lib/aurora-tiers.js'
+      - 'tests/ovation-power.mjs'
+      - 'tests/aurora-tiers.mjs'
+      - 'tests/fixtures/aurora/**'
+      - '.github/workflows/auroracle-kernels.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auroracle-kernels-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernels:
+    name: AurOracle power + alert rules (node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: hemispheric power (real SWPC files)
+        run: node tests/ovation-power.mjs
+      - name: tiered aurora alerts
+        run: node tests/aurora-tiers.mjs
