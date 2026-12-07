@@ -353,16 +353,22 @@ function _getBurger() { return document.getElementById('nav-burger'); }
 function _getMenu()   { return document.getElementById('nav-menu');  }
 
 /**
- * May the hover-to-open dropdown behaviour run right now?
+ * May the hover-to-open dropdown behaviour run for this pointer event?
  *
  * THREE gates, and all three earned their place:
  *
  *  1. Not in burger mode. Below MOBILE_NAV_MAX the dropdowns are accordions
  *     inside a panel; hover has no meaning there.
- *  2. The device actually hovers. `(hover: hover) and (pointer: fine)` is
- *     false on phones and tablets, so the whole hover path is dead code on
- *     touch — which is the only way to be sure it cannot interfere.
- *  3. The last input was not a touch.
+ *  2. The event came from a MOUSE (`pointerType`). This replaced
+ *     `matchMedia('(hover: hover) and (pointer: fine)')` in 2026-12: that
+ *     query describes the PRIMARY input device, not the one in use, so it
+ *     was false on touchscreen laptops driven by a trackpad and in Firefox
+ *     configurations that report no hover — menus then never opened on hover
+ *     at all (measured: Firefox failed every hover gate in CI). A touch tap
+ *     fires pointer events with pointerType 'touch', so this gate keeps the
+ *     hover path off touch just as the media query did, per EVENT.
+ *  3. The last input was not a touch — the belt to gate 2's braces on
+ *     hybrid devices.
  *
  * Gate 3 alone used to be the whole check, and it did not work. After a tap,
  * browsers synthesize a compatibility `mousemove`, which set the flag back to
@@ -373,10 +379,12 @@ function _getMenu()   { return document.getElementById('nav-menu');  }
  * the mobile menu's dropdowns could not be opened at all. Hence the 800ms
  * quiet period in the touchstart/mousemove listeners below: a mousemove that
  * arrives on the heels of a touch is the browser talking, not the user.
+ * (The hover handlers now listen to pointer events, whose pointerType says
+ * 'touch' for a tap; the compatibility-mouse trap is still why gate 3 stays.)
  */
-function _canHover() {
+function _canHover(e) {
     if (window.innerWidth <= MOBILE_NAV_MAX) return false;
-    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return false;
+    if (!e || e.pointerType !== 'mouse') return false;
     return document.body.dataset.ppLastWasTouch !== 'true';
 }
 
@@ -856,22 +864,22 @@ export function initNav(activeId = '') {
 
         // Desktop: hover with 250ms grace period. _canHover() is what keeps
         // this entire path off touch devices and out of the burger menu.
-        drop.addEventListener('mouseenter', () => {
-            if (!_canHover()) return;
+        drop.addEventListener('pointerenter', e => {
+            if (!_canHover(e)) return;
             if (!drop.classList.contains('open')) hoverOpenedAt = performance.now();
             openDrop();
         });
-        drop.addEventListener('mouseleave', () => {
-            if (_canHover()) scheduleClose();
+        drop.addEventListener('pointerleave', e => {
+            if (_canHover(e)) scheduleClose();
         });
 
         // Keep open when hovering the dropdown menu itself
         if (dropMenu) {
-            dropMenu.addEventListener('mouseenter', () => {
-                if (_canHover()) clearTimeout(closeTimer);
+            dropMenu.addEventListener('pointerenter', e => {
+                if (_canHover(e)) clearTimeout(closeTimer);
             });
-            dropMenu.addEventListener('mouseleave', () => {
-                if (_canHover()) scheduleClose();
+            dropMenu.addEventListener('pointerleave', e => {
+                if (_canHover(e)) scheduleClose();
             });
         }
 
@@ -879,7 +887,9 @@ export function initNav(activeId = '') {
         btn?.addEventListener('click', e => {
             e.stopPropagation();
             e.preventDefault();
-            const justHovered = _canHover() && performance.now() - hoverOpenedAt < 700;
+            // hoverOpenedAt is only ever set by a MOUSE hover (gate 2 above),
+            // so a tap can never qualify.
+            const justHovered = hoverOpenedAt > 0 && performance.now() - hoverOpenedAt < 700;
             if (drop.classList.contains('open') && !justHovered) {
                 closeDrop();
             } else {
