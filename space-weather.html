@@ -5011,7 +5011,8 @@ window.addEventListener('helio-time-update', _updatePlanetTable);
             if (sub && hpi > 0) {
                 const base = sub.getAttribute('data-base') ?? sub.textContent;
                 if (!sub.getAttribute('data-base')) sub.setAttribute('data-base', base);
-                sub.textContent = `${sub.getAttribute('data-base')} · HPI ${hpi.toFixed(0)} GW`;
+                const approx = d.aurora_power_source === 'grid-estimate' ? '≈' : '';
+                sub.textContent = `${sub.getAttribute('data-base')} · HPI ${approx}${hpi.toFixed(0)} GW`;
             }
         });
 

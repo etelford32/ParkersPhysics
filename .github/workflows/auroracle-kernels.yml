@@ -1,6 +1,6 @@
 # Node gates for AurOracle (auroracle.html).
 #
-#   ovation-power.mjs   api/_lib/ovation-power.js — hemispheric auroral power for
+#   ovation-power.mjs   js/ovation-power.js — hemispheric auroral power for
 #                       /api/noaa/aurora + /api/noaa/aurora-grid: SWPC's published
 #                       hemi-power file parsed on a REAL file, observed Kp joined by
 #                       the block CONTAINING an instant, and the grid-integral
@@ -19,6 +19,9 @@ on:
   push:
     paths:
       - 'api/_lib/ovation-power.js'
+      - 'js/ovation-power.js'
+      - 'js/swpc-feed.js'
+      - 'js/aurora-history.js'
       - 'api/noaa/aurora.js'
       - 'api/noaa/aurora-grid.js'
       - 'api/_lib/aurora-tiers.js'
@@ -29,6 +32,9 @@ on:
   pull_request:
     paths:
       - 'api/_lib/ovation-power.js'
+      - 'js/ovation-power.js'
+      - 'js/swpc-feed.js'
+      - 'js/aurora-history.js'
       - 'api/noaa/aurora.js'
       - 'api/noaa/aurora-grid.js'
       - 'api/_lib/aurora-tiers.js'

@@ -6674,7 +6674,10 @@ window.addEventListener('swpc-update', e => {
     // bottom of this handler sees the freshest sample. The bin key is
     // 5-minute-rounded so a swpc burst of multiple updates inside a
     // single OVATION cadence collapses to one row in IDB.
-    if (Number.isFinite(sw.aurora_power_north) || Number.isFinite(sw.aurora_power_south)) {
+    // Only SWPC's PUBLISHED power is stored: a grid-estimate fallback is a
+    // different (fitted) number and must not train the forecaster.
+    if (sw.aurora_power_source === 'swpc-published'
+        && (Number.isFinite(sw.aurora_power_north) || Number.isFinite(sw.aurora_power_south))) {
         auroraHistory.ingest({
             t:              Date.now(),
             north_gw:       sw.aurora_power_north,
@@ -6773,14 +6776,17 @@ window.addEventListener('swpc-update', e => {
     // ── Aurora power (from feed, not derived)
     const aurNorth = sw.aurora_power_north ?? sw.aurora?.north_gw ?? null;
     if (aurNorth != null) {
+        // ≈ when the number is the grid-integral fallback, not SWPC's own.
         document.getElementById('ip-aurora').textContent =
-            `N ${Math.round(aurNorth)} GW`;
+            `N ${sw.aurora_power_source === 'grid-estimate' ? '≈' : ''}${Math.round(aurNorth)} GW`;
     }
 
     // ── Earth shader uniforms
     earthU.u_kp.value          = kp;
     earthU.u_xray.value        = xInt;
-    earthU.u_aurora_power.value = Math.min(1, (aurNorth ?? 2) / 600);
+    // js/ovation-power.js auroraPowerNorm, via the feed's derived block (log
+    // 2→200 GW). It was `gw / 600` on the ~20× grid number.
+    earthU.u_aurora_power.value = d.aurora_north_norm ?? 0;
     earthU.u_bz_south.value    = Math.max(0, Math.min(1, -(sw.solar_wind?.bz ?? 0) / 30));
     earthU.u_dst_norm.value    = Math.min(1, Math.max(0, -(sw.dst_index ?? -5) / 200));
 

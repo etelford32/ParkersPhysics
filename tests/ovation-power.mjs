@@ -1,17 +1,21 @@
 /**
- * tests/ovation-power.mjs — gate for api/_lib/ovation-power.js
- * (hemispheric auroral power for /api/noaa/aurora + /api/noaa/aurora-grid,
- * which AurOracle's drivers and ensemble run on).
+ * tests/ovation-power.mjs — gate for js/ovation-power.js
+ * (hemispheric auroral power for /api/noaa/aurora + /api/noaa/aurora-grid —
+ * AurOracle's drivers and ensemble — AND js/swpc-feed.js, which feeds
+ * earth.html, sun.html, solar-system.html and space-weather.html).
  *
  * Fixtures in tests/fixtures/aurora/ are REAL SWPC files fetched 2026-12-07 —
  * never hand-edit them. Run: node tests/ovation-power.mjs
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import {
-    parseHemiPower, parsePlanetaryK, kpAt, seriesWithKp, gridEstimateGw,
-    GRID_GW_PER_UNIT, activityFor,
-} from '../api/_lib/ovation-power.js';
+import * as K from '../js/ovation-power.js';
+import * as API_RE from '../api/_lib/ovation-power.js';
+const {
+    parseHemiPower, parsePlanetaryK, kpAt, seriesWithKp, gridEstimateGw, gridIntegral,
+    GRID_GW_PER_UNIT, activityFor, auroraPowerNorm, currentHemiPower,
+    POWER_NORM_FLOOR_GW, POWER_NORM_FULL_GW,
+} = K;
 
 const fx = (f) => new URL(`./fixtures/aurora/${f}`, import.meta.url);
 const hpText = readFileSync(fx('hemi-power-2026-12-07.txt'), 'utf8');
@@ -90,6 +94,71 @@ ok('series rows are [validMs, N, S, kp|null] and the tail after the last block h
 ok('the header-row table form of planetary-k parses the same', () => {
     const table = [['time_tag', 'Kp', 'a_running'], ...kpJson.map(r => [r.time_tag.replace('T', ' '), String(r.Kp), r.a_running])];
     assert.deepEqual(parsePlanetaryK(table), kpRows);
+});
+
+// 4. ONE copy: the routes' api/_lib module is a pure re-export of js/.
+ok('api/_lib/ovation-power.js re-exports the js/ kernel (same functions, nothing extra)', () => {
+    assert.deepEqual(Object.keys(API_RE).sort(), Object.keys(K).sort());
+    for (const k of Object.keys(K)) assert.equal(API_RE[k], K[k], k);
+});
+
+// 5. The current row is the newest OBSERVATION at or before now.
+ok('currentHemiPower takes the newest observation ≤ now, never a future one', () => {
+    const last = rows[rows.length - 1];
+    assert.equal(currentHemiPower(rows, last.obsMs + 60e3), last);
+    const prev = currentHemiPower(rows, last.obsMs - 1);
+    assert.ok(prev && prev.obsMs < last.obsMs);
+    assert.equal(currentHemiPower(rows, rows[0].obsMs - 1), null);
+    assert.equal(currentHemiPower(null, Date.now()), null);
+});
+
+// 6. Display brightness. The visuals were tuned on `grid_GW / 600` with the
+//    ~20× grid number; the replacement must keep a QUIET day in that range,
+//    stop saturating storms, and a naive linear /600 on REAL GW must fail.
+ok('auroraPowerNorm anchors: floor 0, full 1, 20 GW ≈ 0.5, monotone, null on unknown', () => {
+    assert.equal(auroraPowerNorm(POWER_NORM_FLOOR_GW), 0);
+    assert.equal(auroraPowerNorm(0), 0);
+    assert.equal(auroraPowerNorm(POWER_NORM_FULL_GW), 1);
+    assert.equal(auroraPowerNorm(900), 1);
+    assert.ok(Math.abs(auroraPowerNorm(20) - 0.5) < 1e-12);
+    let prev = -1;
+    for (let g = 2; g <= 200; g += 0.5) { const v = auroraPowerNorm(g); assert.ok(v > prev); prev = v; }
+    for (const bad of [null, undefined, NaN, 'x']) assert.equal(auroraPowerNorm(bad), null);
+});
+ok('a real quiet day lands where the old visuals sat; storms keep headroom', () => {
+    const pub = rows[rows.length - 1].north;                           // 11 GW
+    const oldNorm = Math.min(1, integ.sum_north * 0.025 / 600);        // what the shaders saw
+    const newNorm = auroraPowerNorm(pub);
+    assert.ok(newNorm > 0.25 && newNorm < 0.6, `quiet day ${newNorm.toFixed(2)}`);
+    assert.ok(oldNorm > 0.25, `old quiet-day norm ${oldNorm.toFixed(2)}`);
+    // The old pipeline saturated at grid 600 GW ≡ this many REAL GW:
+    const satReal = (600 / 0.025) * GRID_GW_PER_UNIT;
+    assert.ok(satReal < 40, `old saturation at ~${satReal.toFixed(0)} real GW`);
+    assert.ok(auroraPowerNorm(50) < 0.75 && auroraPowerNorm(100) < 0.9);
+});
+ok('NEGATIVE CONTROL: linear /600 on the real number makes a quiet oval vanish', () => {
+    assert.ok(rows[rows.length - 1].north / 600 < 0.05);
+});
+
+// 7. js/swpc-feed.js reads THIS kernel — no private scale, no /600 left.
+ok('swpc-feed reads the published file and the kernel, with no private scale', () => {
+    const src = readFileSync(new URL('../js/swpc-feed.js', import.meta.url), 'utf8');
+    assert.match(src, /from '\.\/ovation-power\.js'/);
+    assert.match(src, /fetchNoaa\(HEMI_POWER_URL, 'text'\)/);
+    assert.doesNotMatch(src, /aurora_power_(north|south)\s*\/\s*600/);
+    assert.doesNotMatch(src, /_OVATION_PROB_TO_GW|\* 0\.025/, 'no private grid scale');
+    assert.match(src, /auroraPowerNorm\(raw\.aurora_power_north\)/);
+    const pass = readFileSync(new URL('../api/noaa/passthrough.js', import.meta.url), 'utf8');
+    assert.ok(pass.includes("'text/aurora-nowcast-hemi-power.txt'"), 'mirror allows the file');
+    const earth = readFileSync(new URL('../earth.html', import.meta.url), 'utf8');
+    assert.doesNotMatch(earth, /aurNorth[^;\n]*\/ 600/, 'earth.html no longer divides power by 600');
+    assert.match(earth, /aurora_power_source === 'swpc-published'/, 'only published power is stored');
+});
+ok('the grid fallback estimate is positive per hemisphere', () => {
+    // a tiny real-shaped grid
+    const g = [[0, 65, 40], [10, 70, 20], [0, -68, 30]];
+    const est = gridEstimateGw(gridIntegral(g));
+    assert.ok(est.north > 0 && est.south > 0);
 });
 
 console.log(`ovation-power: ${n} checks passed`);

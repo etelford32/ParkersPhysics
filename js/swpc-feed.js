@@ -33,6 +33,10 @@
  */
 
 import { API, NOAA, INTERVALS, STORM, STORM_TRIGGERS, TIER, planToTier } from './config.js';
+import {
+    HEMI_POWER_URL, parseHemiPower, currentHemiPower, gridIntegral, gridEstimateGw,
+    activityFor, auroraPowerNorm,
+} from './ovation-power.js';
 import { parseStonyhurst } from './flare-geometry.js';
 
 // ── Lazy auth-derived tier ──────────────────────────────────────────────────
@@ -80,6 +84,7 @@ export const FALLBACK = {
     aurora_power_north: 2,
     aurora_power_south: 2,
     aurora_activity:    'quiet',
+    aurora_power_source: 'none',     // 'swpc-published' | 'grid-estimate' | 'none'
     active_alerts:      [],
     f107_flux:               150,    // sfu — moderate solar activity
     f107_adjusted_sfu:       null,
@@ -232,8 +237,10 @@ function derivedFields(raw) {
     d.proton_10mev_norm  = clamp01((Math.log10(Math.max(raw.proton_flux_10mev,  0.1)) + 1) / 6);
     d.proton_100mev_norm = clamp01((Math.log10(Math.max(raw.proton_flux_100mev, 0.01)) + 2) / 5);
     d.electron_2mev_norm = clamp01((Math.log10(Math.max(raw.electron_flux_2mev, 10)) - 1) / 5);
-    d.aurora_north_norm  = clamp01(raw.aurora_power_north / 600);
-    d.aurora_south_norm  = clamp01(raw.aurora_power_south / 600);
+    // Display brightness: js/ovation-power.js auroraPowerNorm (log 2→200 GW).
+    // It was `gw / 600` against the ~20× grid number — see that header.
+    d.aurora_north_norm  = auroraPowerNorm(raw.aurora_power_north) ?? 0;
+    d.aurora_south_norm  = auroraPowerNorm(raw.aurora_power_south) ?? 0;
     d.f107_norm          = clamp01((raw.f107_flux - 65) / 235);
     d.dst_norm           = clamp01(-raw.dst_index / 200);
     d.kp_1min_norm       = clamp01((raw.kp_1min ?? raw.kp) / 9);
@@ -274,7 +281,7 @@ function _logFetch(source, status, ms, extra) {
     console.info('[data]', source, status, Math.round(ms) + 'ms', extra ?? '');
 }
 
-async function _fetchWithRetry(url, label) {
+async function _fetchWithRetry(url, label, as = 'json') {
     const attempts = SWPC_RETRY_DELAYS_MS.length + 1;
     const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
     let lastErr;
@@ -287,6 +294,11 @@ async function _fetchWithRetry(url, label) {
                     throw new Error(`${label} HTTP ${res.status} — ${url}`);
                 }
                 throw new Error(`${label} HTTP ${res.status} — ${url}`);
+            }
+            if (as === 'text') {
+                const text = await res.text();
+                _logFetch(label, 'ok', ((typeof performance !== 'undefined' ? performance : Date).now()) - t0, url);
+                return text;
             }
             try {
                 const json = await res.json();
@@ -315,14 +327,14 @@ async function _fetchWithRetry(url, label) {
  *  only fires after direct retries are exhausted, and if NOAA's WAF also
  *  blocks our edge, it fails exactly like direct did (never worse). */
 const NOAA_ORIGIN = 'https://services.swpc.noaa.gov/';
-async function fetchNoaa(url) {
+async function fetchNoaa(url, as = 'json') {
     try {
-        return await _fetchWithRetry(url, 'NOAA');
+        return await _fetchWithRetry(url, 'NOAA', as);
     } catch (err) {
         if (typeof url === 'string' && url.startsWith(NOAA_ORIGIN)) {
             const path = url.slice(NOAA_ORIGIN.length);
             return _fetchWithRetry(
-                `/api/noaa/passthrough?path=${encodeURIComponent(path)}`, 'NOAA-mirror');
+                `/api/noaa/passthrough?path=${encodeURIComponent(path)}`, 'NOAA-mirror', as);
         }
         throw err;
     }
@@ -556,102 +568,63 @@ async function fetchElectrons(state) {
     if (latest2mev) state.electron_flux_2mev = latest2mev.flux;
 }
 
-// Calibration constant: weighted-probability sum → GW. Empirically tuned
-// against published OVATION nowcast hemispheric-power values: a quiet
-// day's grid sums to ~150-300 weighted units → ~4-8 GW; a Kp 7 storm
-// hits ~3500 → ~85 GW; an extreme event ~6000 → ~150 GW. The value is
-// not a published NOAA constant — it's reverse-engineered from the
-// relationship between the grid integral and the separately-published
-// hemi-power text file. Re-tune if NOAA changes the OVATION model
-// output range.
-const _OVATION_PROB_TO_GW = 0.025;
-
 /**
- * Integrate a 1°×1° OVATION probability grid into a per-hemisphere
- * power estimate (GW). Each cell's contribution is its probability
- * (0-100) multiplied by cos(lat) to area-weight, then summed and
- * scaled by the empirical calibration constant.
- *
- * Returns null if the grid is malformed — caller falls back to the
- * previous tick's value.
+ * OVATION grid → per-hemisphere GW ESTIMATE (fallback only). The rule is
+ * js/ovation-power.js (gridIntegral × GRID_GW_PER_UNIT, a quiet-day fit);
+ * the 0.025 scale that lived here read ~20× high (510 GW on a Kp 2.7 day
+ * while SWPC published 26). Kept under its old name for importers.
  */
 function _integrateOvationGrid(coordinates) {
-    if (!Array.isArray(coordinates) || coordinates.length === 0) return null;
-    let north = 0, south = 0;
-    let nN = 0, nS = 0;
-    for (const row of coordinates) {
-        if (!Array.isArray(row) || row.length < 3) continue;
-        const lat = parseFloat(row[1]);
-        const prob = parseFloat(row[2]);
-        if (!Number.isFinite(lat) || !Number.isFinite(prob)) continue;
-        // Area weight on a unit sphere: dA ∝ cos(lat) for equal-Δlat,Δlon.
-        const cosLat = Math.cos(lat * Math.PI / 180);
-        const weighted = prob * cosLat;
-        if (lat >= 0) { north += weighted; nN++; }
-        else          { south += weighted; nS++; }
-    }
-    if (nN === 0 && nS === 0) return null;
-    return {
-        north_gw: north * _OVATION_PROB_TO_GW,
-        south_gw: south * _OVATION_PROB_TO_GW,
-    };
+    const est = gridEstimateGw(gridIntegral(coordinates));
+    return est ? { north_gw: est.north, south_gw: est.south } : null;
 }
 
+/**
+ * Hemispheric power. THE PUBLISHED NUMBER WINS: SWPC's own
+ * text/aurora-nowcast-hemi-power.txt (browser-direct, mirror fallback). Only
+ * when that file is unreachable or empty does the OVATION grid integral
+ * stand in, flagged `aurora_power_source: 'grid-estimate'`. Both fail ⇒ the
+ * previous values stand and the source says 'none'. The grid is still
+ * fetched for its Forecast Time stamp.
+ */
 async function fetchAurora(state) {
-    const raw = await fetchNoaa(NOAA.aurora);
-    if (!raw || typeof raw !== 'object') return;
+    const [hpRes, gridRes] = await Promise.allSettled([
+        fetchNoaa(HEMI_POWER_URL, 'text'),
+        fetchNoaa(NOAA.aurora),
+    ]);
+    const grid = gridRes.status === 'fulfilled' && gridRes.value && typeof gridRes.value === 'object'
+        ? gridRes.value : null;
 
-    // OVATION's published JSON delivers a coordinates grid (1° × 1°,
-    // 64,800 points: [lon, lat, probability_0_100]). Pre-2024 docs and
-    // some mirrors mention top-level "Hemispheric Power" fields; the
-    // *live* services.swpc.noaa.gov payload doesn't carry them, so the
-    // earlier code silently returned null and the shader sat at the
-    // default-2-GW fallback even during major storms. Fix: derive
-    // hemi-power by integrating the grid we already have in hand,
-    // and fall back to whatever top-level keys are present (some
-    // mirrors and the .txt nowcast feed do publish them).
-    let north = noaaFill(
-        raw['Hemispheric Power North'] ??
-        raw['hemispheric_power_north'] ??
-        raw.north_power
-    );
-    let south = noaaFill(
-        raw['Hemispheric Power South'] ??
-        raw['hemispheric_power_south'] ??
-        raw.south_power
-    );
-    if ((north == null || south == null) && Array.isArray(raw.coordinates)) {
-        const integrated = _integrateOvationGrid(raw.coordinates);
-        if (integrated) {
-            if (north == null) north = integrated.north_gw;
-            if (south == null) south = integrated.south_gw;
+    let north = null, south = null, source = 'none';
+    if (hpRes.status === 'fulfilled') {
+        const cur = currentHemiPower(parseHemiPower(hpRes.value), Date.now());
+        if (cur) {
+            north = cur.north; south = cur.south; source = 'swpc-published';
+            state.aurora_power_observed_ms = cur.obsMs;
         }
+    }
+    if (north == null && south == null && grid && Array.isArray(grid.coordinates)) {
+        const est = gridEstimateGw(gridIntegral(grid.coordinates));
+        if (est) { north = est.north; south = est.south; source = 'grid-estimate'; }
     }
     if (north != null) state.aurora_power_north = north;
     if (south != null) state.aurora_power_south = south;
+    state.aurora_power_source = source;
 
-    // Stash the upstream forecast timestamp so the resolver / HUD can
-    // distinguish a stale grid from a fresh one. NOAA publishes the
-    // OVATION nowcast at 5-minute cadence; anything older than ~30 min
-    // is suspect and we tag the resolver source accordingly.
-    const ftime = raw['Forecast Time'] ?? raw.forecast_time;
+    // Upstream OVATION "Forecast Time" — lets the HUD tell a stale grid from
+    // a fresh one (5-min cadence; > ~30 min old is suspect).
+    const ftime = grid?.['Forecast Time'] ?? grid?.forecast_time;
     if (ftime) {
         const t = Date.parse(ftime);
         if (Number.isFinite(t)) state.aurora_forecast_ms = t;
     }
 
-    // Derive activity label from total hemispheric power.
-    const total = (north ?? 0) + (south ?? 0);
-    state.aurora_activity = total > 200 ? 'severe'
-        : total > 100 ? 'active'
-        : total > 40  ? 'moderate'
-        : total > 10  ? 'low'
-        : 'quiet';
+    // Activity on the published-GW scale — the same classes /api/noaa/aurora
+    // and AurOracle print (quiet · moderate · active · high · extreme).
+    if (source !== 'none') state.aurora_activity = activityFor(state.aurora_power_north);
 }
 
-// Surfaced for the AuroraHistory module and any direct tests — keeps
-// the integration logic in one place rather than a duplicate in the
-// edge function.
+// Surfaced for the AuroraHistory module and any direct tests.
 export { _integrateOvationGrid as integrateOvationGrid };
 
 async function fetchAlerts(state) {
@@ -1215,6 +1188,7 @@ export class SpaceWeatherFeed {
             aurora_power_north: raw.aurora_power_north,
             aurora_power_south: raw.aurora_power_south,
             aurora_activity:    raw.aurora_activity ?? 'quiet',
+            aurora_power_source: raw.aurora_power_source ?? 'none',
             active_alerts:      raw.active_alerts   ?? [],
             f107_flux:               raw.f107_flux,
             f107_adjusted_sfu:       raw.f107_adjusted_sfu       ?? null,
@@ -1264,6 +1238,7 @@ export class SpaceWeatherFeed {
                 north_gw:   raw.aurora_power_north,
                 south_gw:   raw.aurora_power_south,
                 activity:   raw.aurora_activity  ?? 'quiet',
+                source:     raw.aurora_power_source ?? 'none',
                 north_norm: d.aurora_north_norm,
                 south_norm: d.aurora_south_norm,
             },

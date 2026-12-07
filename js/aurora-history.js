@@ -2,8 +2,8 @@
  * aurora-history.js — append-only ring of OVATION hemispheric power
  *
  * Pairs with swpc-feed.js: every time the SWPC tick lands a fresh
- * `aurora_power_north` / `aurora_power_south` value (now correctly
- * derived from the OVATION grid integration), this module persists
+ * `aurora_power_north` / `aurora_power_south` value (SWPC's published
+ * hemispheric power — js/ovation-power.js; grid estimates are NOT stored), this module persists
  * the sample to IndexedDB. The forecaster (`aurora-forecast.js`)
  * consumes the resulting timeseries to produce 1/3/6/24-hour
  * predictions, validated against the same observations as they
@@ -30,7 +30,12 @@
  * tab doesn't accumulate years of polar quiet.
  */
 
-const DB_NAME    = 'aurora_history_v1';
+// v2 since 2026-12-07: v1 held js/swpc-feed.js's grid integrals on the old
+// 0.025 scale (~20× high, js/ovation-power.js). Mixing them with real GW
+// would fit the forecaster on two scales, so v1 is DELETED on open, never
+// migrated — there is no exact conversion from the old number.
+const DB_NAME    = 'aurora_history_v2';
+const RETIRED_DB_NAMES = ['aurora_history_v1'];
 const DB_VERSION = 1;
 const STORE_NAME = 'samples';
 const RETENTION_MS = 30 * 24 * 3_600_000;     // 30 days
@@ -94,10 +99,9 @@ export class AuroraHistory {
      * @param {object} [opts]
      * @param {string} [opts.dbName]  IndexedDB name. Default is the store
      *   earth.html writes from js/swpc-feed.js. AurOracle passes its OWN name
-     *   ('auroracle_power_v2') because it ingests only SWPC's PUBLISHED power,
-     *   and the shared store holds swpc-feed's grid integrals, which read ~20×
-     *   high until 2026-12 (api/_lib/ovation-power.js) — fitting one model on
-     *   a mix of the two scales is meaningless.
+     *   ('auroracle_power_v2') — it predates the shared store's v2 and keeps
+     *   its own history. Both now hold SWPC's PUBLISHED power only; the
+     *   shared v1 held ~20× grid integrals (js/ovation-power.js) and is gone.
      */
     constructor({ dbName = DB_NAME } = {}) {
         this._dbName = dbName;
@@ -112,6 +116,11 @@ export class AuroraHistory {
     }
 
     async open() {
+        if (this._dbName === DB_NAME && typeof indexedDB !== 'undefined') {
+            for (const old of RETIRED_DB_NAMES) {
+                try { indexedDB.deleteDatabase(old); } catch { /* best effort */ }
+            }
+        }
         try {
             this._db = await openDB(this._dbName);
             const rows = await idbGetAll(this._db);
