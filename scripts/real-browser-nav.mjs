@@ -147,6 +147,7 @@ async function main() {
         };
         const t0 = Date.now();
         const out = await runNavScenarios(adapter, { seed: Number(args.seed || 1), keepRecords: true, log: (s) => console.log(s) });
+        console.log(`viewport ${out.env.viewport.join('x')}`);
         verdict.ok = out.ok;
         verdict.env = out.env;
         verdict.results = out.results;

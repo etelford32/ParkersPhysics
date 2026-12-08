@@ -53,7 +53,13 @@ export async function runNavScenarios(ad, opts = {}) {
     const neutral = { x: Math.round(geo.vw * 0.5), y: geo.vh - 30 };
     let at = { x: 4, y: geo.vh - 4 };
     const go = async (to, o = {}) => {
-        const p = Array.isArray(to) ? pathThrough([at, ...to], { seed, ...o }) : humanPath(at, to, { seed, ...o });
+        // Clamp to the viewport: WebDriver REFUSES a move outside it ("move
+        // target out of bounds"), and a short window (a macOS runner's
+        // display gave Firefox 604 px) puts the bottom of a tall panel off
+        // screen; the bow and tremor can also push an edge point out.
+        const clampP = (q) => ({ ...q, x: Math.min(geo.vw - 2, Math.max(1, q.x)), y: Math.min(geo.vh - 2, Math.max(1, q.y)) });
+        if (Array.isArray(to)) to = to.map(clampP); else to = clampP(to);
+        const p = (Array.isArray(to) ? pathThrough([at, ...to], { seed, ...o }) : humanPath(at, to, { seed, ...o })).map(clampP);
         await ad.move(p);
         at = Array.isArray(to) ? to[to.length - 1] : to;
     };
