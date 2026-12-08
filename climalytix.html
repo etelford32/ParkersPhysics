@@ -337,6 +337,49 @@ label[for="cx-heat-alpha"]:has(input:disabled) { opacity:.55; }
 #cx-map-pick:not([hidden]) + #cx-map-tip { display:none; }   /* the offer replaces the hover readout */
 #cx-map-pick .cx-btn { font-family:inherit; min-height:34px; padding:4px 12px; }
 
+/* Rain outlook card (js/climalytix/precip-view.js). Probability bars are ONE hue
+   (the precip panel's ERA5 blue, --cx-s1); the week bar is drier / near / wetter:
+   amber, neutral, blue — the same blue, so "wetter" reads as the rain colour. */
+#cx-rain { grid-column:1 / -1; }
+#cx-rain h2 .cx-role { margin-left:8px; vertical-align:middle; }
+.cx-rn-lead { margin:0 0 8px; font-size:.86rem; line-height:1.5; }
+.cx-rn-wait, .cx-rn-down { margin:0; font-size:.84rem; color:var(--cx-muted); }
+.cx-rn-down { color:var(--cx-caution); }
+.cx-rn-stale { color:var(--cx-caution); }
+.cx-rn-h3 { margin:12px 0 6px; font-size:.78rem; font-weight:600; color:var(--cx-ink); }
+.cx-rn-h3 span { font-weight:400; color:var(--cx-faint); margin-left:6px; }
+.cx-rn-days { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(78px, 1fr)); gap:6px; }
+.cx-rn-day { display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 4px; border:1px solid var(--cx-line); border-radius:8px; font-size:.72rem; text-align:center; }
+.cx-rn-day[data-word="outlook"] { border-style:dashed; }
+.cx-rn-d { color:var(--cx-muted); }
+.cx-rn-bar { position:relative; width:14px; height:46px; background:rgba(150,190,240,.08); border-radius:3px; overflow:hidden; }
+.cx-rn-bar > span { position:absolute; left:0; right:0; bottom:0; background:var(--cx-s1); }
+.cx-rn-bar > i { position:absolute; left:-2px; right:-2px; height:2px; background:var(--cx-ink); opacity:.8; }
+.cx-rn-p { font-weight:600; font-size:.84rem; }
+.cx-rn-h, .cx-rn-a { color:var(--cx-faint); min-height:1em; white-space:nowrap; }
+.cx-rn-h small { font-size:.62rem; }
+.cx-rn-refuse { color:var(--cx-faint); font-size:.68rem; line-height:1.3; }
+.cx-rn-chip { margin:6px 0 0; font-size:.7rem; color:var(--cx-faint); }
+.cx-rn-weeks { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.cx-rn-week { display:grid; grid-template-columns:62px 118px minmax(120px, 1fr) auto; align-items:center; gap:4px 10px; font-size:.76rem; }
+.cx-rn-wk { font-weight:600; }
+.cx-rn-span, .cx-rn-normal, .cx-rn-nums { color:var(--cx-faint); }
+.cx-rn-tri { display:flex; height:12px; border-radius:3px; overflow:hidden; background:rgba(150,190,240,.08); }
+.cx-rn-t[data-t="below"] { background:var(--cx-s3); }
+.cx-rn-t[data-t="near"] { background:#566577; }
+.cx-rn-t[data-t="above"] { background:var(--cx-s1); }
+.cx-rn-phrase { grid-column:3; }
+.cx-rn-nums { grid-column:3; font-size:.68rem; }
+.cx-rn-normal { grid-column:4; grid-row:1; font-size:.7rem; }
+.cx-rn-week[data-state="refused"] .cx-rn-refuse { grid-column:3 / -1; }
+.cx-rn-more { margin-top:10px; font-size:.72rem; color:var(--cx-muted); max-width:920px; }
+.cx-rn-more p { line-height:1.5; }
+.cx-rn-raw { margin:4px 0 0; padding-left:18px; color:var(--cx-faint); }
+@media (max-width: 640px) {
+  .cx-rn-week { grid-template-columns:56px 1fr; }
+  .cx-rn-tri, .cx-rn-phrase, .cx-rn-nums, .cx-rn-normal, .cx-rn-week[data-state="refused"] .cx-rn-refuse { grid-column:1 / -1; grid-row:auto; }
+}
+
 /* Coast card */
 #cx-coast { grid-column:1 / -1; }
 #cx-coast[hidden] { display:none; }
@@ -694,6 +737,11 @@ label[for="cx-heat-alpha"]:has(input:disabled) { opacity:.55; }
     <h2>Datasets</h2>
     <div id="cx-catalog-list"></div>
   </aside>
+
+  <section id="cx-rain" class="cx-card" aria-label="Rain outlook" data-state="idle">
+    <h2>Rain outlook <span class="cx-role" data-role="archive" title="GEFS ingested and served by Climalytix’s own data engine">Our archive</span></h2>
+    <div id="cx-rain-body"></div>
+  </section>
 
   <section id="cx-coast" class="cx-card" aria-label="Coast" hidden>
     <h2>Coast <span class="cx-role" data-role="bootstrap" title="Sea state from a bootstrap source until the Climalytix data engine serves it">Bootstrap</span></h2>

@@ -36,7 +36,7 @@ async function boot(page, { mocks = {}, path = COAST_PATH } = {}) {
     }, BOULDER);
     await page.goto(path, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__climalytix && window.__climalytix.state.loading.length === 0
-        && Object.keys(window.__climalytix.state.datasets).length === 5, null, { timeout: 60_000 });
+        && Object.keys(window.__climalytix.state.datasets).length === 6, null, { timeout: 60_000 });
     await page.waitForFunction(() => { const c = window.__climalytix.state.coast; return c && c.shoreState !== 'loading' && c.marineState !== 'loading'; }, null, { timeout: 60_000 });
     return errors;
 }

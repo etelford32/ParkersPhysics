@@ -571,4 +571,82 @@ def _():
         os.environ.update(saved[2])
 
 
+@ok('GEFS worker end to end: real GEFS idx files, stubbed bytes — mean + 5 members, 6 h buckets, no resetting window accepted')
+def _():
+    """gefs.run_ingest on the REAL GEFS 2026-12-06 00z .idx sidecars (geavg, gec00,
+    gep01 at f006/f012 — p02..p04 reuse gep01's, which differ only in the ENS=
+    field), HTTP and the decoder stubbed. Each member decodes to its own closed-form
+    value, so a member written into the wrong var slot or lead fails. Negative
+    control: a GFS-style RESETTING window (f012 = "0-12 hour acc") must become a
+    gap with its reason — GEFS buckets are 6 h at every lead, and subtracting a
+    window the worker never planned for would be a guess."""
+    import os
+    import tempfile
+    import types
+    import gefs as W
+    gdir = FIX / 'gefs'
+    assert len(T.GEFS_VARS) == 6 and T.GEFS_VARS[0]['id'] == 'precipMm' and T.GEFS_VARS[0]['member'] == 'avg'
+    assert [v['id'] for v in T.GEFS_VARS[1:]] == ['precipMm_c00', 'precipMm_p01', 'precipMm_p02', 'precipMm_p03', 'precipMm_p04']
+    assert W.file_url(__import__('datetime').datetime(2026, 12, 6), 'avg', 840).endswith(
+        'gefs.20261206/00/atmos/pgrb2ap5/geavg.t00z.pgrb2a.0p50.f840')
+    member_ix = {m: i for i, m in enumerate(T.GEFS_MEMBERS)}
+
+    def idx_for(url, resetting=False):
+        name = url.rsplit('/', 1)[1].replace('.idx', '')
+        pre, _, rest = name.partition('.')
+        src = pre if pre in ('geavg', 'gec00') else 'gep01'
+        text = gzip.decompress((gdir / f'{src}.{rest}.idx.gz').read_bytes()).decode()
+        if resetting and rest.endswith('f012'):
+            text = text.replace('APCP:surface:6-12 hour acc', 'APCP:surface:0-12 hour acc')
+        return text
+
+    def make_get(resetting):
+        def http_get(url, rng=None, retries=4, timeout=60):
+            if rng is None:
+                return idx_for(url, resetting).encode()
+            name = url.rsplit('/', 1)[1]
+            mem = name.split('.')[0][2:]
+            L = int(name.split('.f')[-1])
+            return (member_ix[mem].to_bytes(1, 'little') + L.to_bytes(2, 'little')).ljust(64, b'\0')
+        return http_get
+
+    NI, NJ = 8, 5
+    meta = {'ni': NI, 'nj': NJ, 'lat0': 90.0, 'dlat': 45.0, 'lon0': 0.0, 'dlon': 45.0}
+
+    def decode(msg, ec):
+        k, L = msg[0], int.from_bytes(msg[1:3], 'little')
+        return np.full((NJ, NI), 1.0 + 10 * k + 0.25 * L, dtype=np.float32), dict(meta)
+
+    saved = (W.G0.http_get, W.G0.decode, {k: os.environ.pop(k) for k in list(os.environ) if k.startswith('R2_')})
+    W.G0.decode = decode
+    try:
+        for resetting in (False, True):
+            W.G0.http_get = make_get(resetting)
+            with tempfile.TemporaryDirectory() as out:
+                args = types.SimpleNamespace(run='2026120600', max_lead=12, tile=4, keep=2, workers=3,
+                                             upload_workers=2, max_missing_frac=0.6, out=out)
+                assert W.run_ingest(args) == 0
+                root = pathlib.Path(out) / W.ARCHIVE_ROOT / '0p50' / '20261206T00Z'
+                man = json.loads(gzip.decompress((root / 'manifest.json.gz').read_bytes()))
+                assert man['leadsH'] == [6, 12] and man['source'] == 'gefs' and man['grid'] == '0p50'
+                assert man['intervalH'] == {v['id']: 6 for v in T.GEFS_VARS}
+                assert man['members']['precipMm'] == 'avg' and man['members']['precipMm_p04'] == 'p04'
+                raw = np.frombuffer((root / 't' / 'r00-c00.i16').read_bytes(), dtype='<i2')
+                cell = T.dequantise(raw[:6 * 2].reshape(6, 2), 0.01, 0.0)
+                if not resetting:
+                    assert man['missing'] == []
+                    want = np.array([[1 + 10 * k + 0.25 * L for L in (6, 12)] for k in range(6)])
+                    assert np.allclose(cell, want, atol=0.005), cell
+                else:
+                    assert {(m['var'], m['leadH']) for m in man['missing']} == {(v['id'], 12) for v in T.GEFS_VARS}
+                    assert all(m['reason'].startswith('unexpected-window') for m in man['missing'])
+                    assert np.all(np.isnan(cell[:, 1])) and np.allclose(cell[:, 0], [1 + 10 * k + 1.5 for k in range(6)])
+        # a 06z run is refused: only 00z reaches 840 h
+        args.run = '2026120606'
+        assert W.run_ingest(args) == 3
+    finally:
+        W.G0.http_get, W.G0.decode = saved[0], saved[1]
+        os.environ.update(saved[2])
+
+
 print(f'\n{passed} passed')
