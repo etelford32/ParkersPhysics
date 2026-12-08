@@ -873,13 +873,21 @@ export function initNav(activeId = '') {
             if (_canHover(e)) scheduleClose();
         });
 
-        // Keep open when hovering the dropdown menu itself
+        // Keep open when hovering the dropdown menu itself.
+        //
+        // NO `pointerleave` on the menu (removed 2026-12): the menu is a
+        // DESCENDANT of the drop, so the drop's own pointerleave already
+        // fires when the pointer leaves both. A menu-level leave fired when
+        // the pointer moved from the panel back onto its own chip — and the
+        // panel's ::before hover bridge reaches 12px up INTO the chip row, so
+        // approaching a chip from below put the pointer on the freshly opened
+        // bridge first; the next pixel up "left the menu" and closed it 250ms
+        // later with the pointer resting on the chip. Found by the recorded
+        // gate (tests/nav-flicker.spec.js 'dwell on each chip'); every chip,
+        // every engine.
         if (dropMenu) {
             dropMenu.addEventListener('pointerenter', e => {
                 if (_canHover(e)) clearTimeout(closeTimer);
-            });
-            dropMenu.addEventListener('pointerleave', e => {
-                if (_canHover(e)) scheduleClose();
             });
         }
 

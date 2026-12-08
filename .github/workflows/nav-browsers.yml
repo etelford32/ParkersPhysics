@@ -12,6 +12,9 @@ on:
       - 'js/nav-styles.css'
       - 'js/theme-switch.js'
       - 'tests/nav-responsive.spec.js'
+      - 'tests/nav-flicker.spec.js'
+      - 'tests/nav-flicker.mjs'
+      - 'tests/helpers/nav-*.mjs'
       - 'playwright.config.js'
       - '.github/workflows/nav-browsers.yml'
   push:
@@ -20,6 +23,9 @@ on:
       - 'js/nav-styles.css'
       - 'js/theme-switch.js'
       - 'tests/nav-responsive.spec.js'
+      - 'tests/nav-flicker.spec.js'
+      - 'tests/nav-flicker.mjs'
+      - 'tests/helpers/nav-*.mjs'
       - 'playwright.config.js'
       - '.github/workflows/nav-browsers.yml'
   workflow_dispatch:
@@ -48,11 +54,12 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - run: node tests/nav-flicker.mjs
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - name: Nav browser gate
         run: >
           npx playwright test --project=${{ matrix.project }} --trace off --reporter=list
-          tests/nav-responsive.spec.js
+          tests/nav-responsive.spec.js tests/nav-flicker.spec.js
         env:
           CI: 'true'
       - name: Upload failures
