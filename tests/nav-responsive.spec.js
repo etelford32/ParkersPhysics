@@ -467,7 +467,12 @@ test.describe('nav — touch', () => {
             await expect.poll(async () => page.evaluate(i => {
                 const menu = document.querySelectorAll('.nav-drop')[i].querySelector('.nav-drop-menu');
                 const h = Math.round(menu.getBoundingClientRect().height);
-                const settled = menu.dataset.lastH === String(h);
+                // getAnimations() flushes style, so a transition the tap has
+                // queued but not yet started is counted as running: two equal
+                // reads taken BEFORE it starts (8px of padding, seen once on a
+                // starved WebKit runner) are not 'settled'.
+                const moving = menu.getAnimations({ subtree: true }).some(a => a.playState === 'running' || a.playState === 'pending');
+                const settled = !moving && menu.dataset.lastH === String(h);
                 menu.dataset.lastH = String(h);
                 return settled && h > 0;
             }, i), { timeout: 5000, intervals: [100, 100, 150, 200, 300] }).toBe(true);
