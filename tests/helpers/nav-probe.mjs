@@ -75,6 +75,10 @@ export const NAV_PROBE_SOURCE = String.raw`(function () {
     var d = e.target && e.target.closest ? e.target.closest('.nav-drop') : null;
     st.lastOver = idOf(d);
   }
+  document.addEventListener('pointerdown', function (e) {
+    var d = e.target && e.target.closest ? e.target.closest('.nav-drop') : null;
+    st.marks.push({ t: now() - st.t0, kind: 'pointerdown', extra: idOf(d) });
+  }, { capture: true, passive: true });
   document.addEventListener('pointerover', track, { capture: true, passive: true });
   document.addEventListener('pointermove', track, { capture: true, passive: true });
 
@@ -116,6 +120,7 @@ export const NAV_PROBE_SOURCE = String.raw`(function () {
 
   window.__navProbe = {
     mark: function (kind, extra) { st.marks.push({ t: now() - st.t0, kind: kind, extra: extra || null }); },
+    markAt: function (kind, t) { st.marks.push({ t: t, kind: kind, extra: 'retro' }); },
     reset: function () {
       st.events = []; st.samples = []; st.marks = []; st.rebuilds = 0; st.t0 = now();
       prevOpen = openIds();

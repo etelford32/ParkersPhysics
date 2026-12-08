@@ -201,7 +201,26 @@ export async function runNavScenarios(ad, opts = {}) {
         await ad.wait(120);
         await ad.click();
         await ad.wait(400);
-        await expectOpen(id, P, 'after hover + caret click');
+        // The nav PINS a caret click that lands within 700 ms of the hover
+        // that opened the menu, and TOGGLES (closes) one that lands later —
+        // both are the design. A remote driver can add hundreds of ms
+        // between the move and the click (real Edge on a macOS runner did),
+        // so the expectation follows the gap the page itself measured.
+        const rec = await read();
+        const down = rec.marks.filter(m => m.kind === 'pointerdown').pop();
+        const opened = down && rec.events.filter(e => e.open && e.id === id && e.t <= down.t).pop();
+        const gap = down && opened ? down.t - opened.t : null;
+        if (gap == null) P.push(`no pointerdown/open recorded (down ${!!down}, open ${!!opened})`);
+        else if (gap < 650) await expectOpen(id, P, `after hover + caret click ${Math.round(gap)} ms later`);
+        else {
+            log(`    (driver latency: the click landed ${Math.round(gap)} ms after the hover-open — past the 700 ms pin window, so it must CLOSE)`);
+            await expectClosed(id, P, `after a caret click ${Math.round(gap)} ms after the hover-open`);
+            await ad.exec(`window.__navProbe.markAt('click-close', ${down.t - 1})`);
+            await mark('click-close');
+            await ad.click();               // reopen, so the rest of the scenario holds
+            await ad.wait(400);
+            await expectOpen(id, P, 'after a second caret click');
+        }
         await mark('click-close');
         await ad.click();
         await ad.wait(450);
