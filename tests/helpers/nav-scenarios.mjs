@@ -68,7 +68,11 @@ export async function runNavScenarios(ad, opts = {}) {
         return { ok: false, env, results: [{ name: 'viewport', ok: false,
             problems: [`innerWidth ${geo.vw} ≤ 1280 — the nav is in burger mode, hover is not exercised`] }] };
     }
-    const neutral = { x: Math.round(geo.vw * 0.5), y: geo.vh - 30 };
+    // Where the pointer goes to LEAVE: the bottom-right corner, which no
+    // panel reaches (the widest ends at x ≈ 1133). The bottom-centre point
+    // used first lay INSIDE the tallest panels on a 477–604 px macOS window,
+    // so 'leaving' never left.
+    const neutral = { x: geo.vw - 40, y: geo.vh - 30 };
     let at = { x: 4, y: geo.vh - 4 };
     const go = async (to, o = {}) => {
         // Clamp to the viewport: WebDriver REFUSES a move outside it ("move
