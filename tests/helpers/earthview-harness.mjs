@@ -34,14 +34,19 @@ export const NORTH_OF = 40;
  * (the lighting checks need them); `gibs` collects every snapshot request.
  * Returns the array that collects shader / page errors.
  */
-export async function boot(page, query, { clouds = true, lights = false, gibs = [] } = {}) {
+export async function boot(page, query, { clouds = true, lights = false, gibs = [], routes = [] } = {}) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
         if (m.type() === 'error' && /WebGLProgram|Shader Error|ERROR: \d+:\d+/.test(m.text())) errors.push(m.text().slice(0, 400));
     });
+    // `routes`: [{ match: RegExp, handle(route) }] served BEFORE the abort-all
+    // below (e.g. a gate's own NOAA fixture). Same-origin URLs a gate wants
+    // to stub (the NOAA mirror) are routed here too.
+    for (const r of routes) await page.route(r.match, r.handle);
     await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => {
         const url = route.request().url();
+        if (routes.some((r) => r.match.test(url))) return route.fallback();
         const map = url.match(/three-globe@[^/]+\/example\/img\/([^?]+)/)?.[1];
         if (map && MAPS[map]) {
             return route.fulfill({ status: 200, contentType: 'image/webp', body: readFileSync(new URL(`../../${MAPS[map]}`, import.meta.url)) });

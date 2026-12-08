@@ -16203,11 +16203,12 @@ window.__evFrameStats = ({ x = 0, y = 0, w = 0, h = 0, lit = 60, white = 200 } =
     const W = w || size.x, H = h || size.y;
     const px = new Uint8Array(W * H * 4);
     gl.readPixels(x, y, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    let n = 0, nLit = 0, nWhite = 0, nBlue = 0, sumMax = 0;
+    let n = 0, nLit = 0, nWhite = 0, nBlue = 0, sumMax = 0, sumAll = 0, sumG = 0;
     for (let i = 0; i < px.length; i += 4) {
         const r = px[i], g = px[i + 1], b = px[i + 2];
         const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
         n++;
+        sumAll += mx; sumG += g;
         if (mx < lit) continue;
         nLit++; sumMax += mx;
         if (mn >= white) nWhite++;
@@ -16215,8 +16216,22 @@ window.__evFrameStats = ({ x = 0, y = 0, w = 0, h = 0, lit = 60, white = 200 } =
     }
     return { width: W, height: H, n, lit: nLit, white: nWhite, blue: nBlue,
              fracWhite: nLit ? nWhite / nLit : 0, fracBlue: nLit ? nBlue / nLit : 0,
-             meanMax: nLit ? sumMax / nLit : 0 };
+             meanMax: nLit ? sumMax / nLit : 0,
+             // Every pixel, lit or not: the total light in the rectangle
+             // (max channel) and its green — what the aurora gate differences.
+             sumAll, sumG };
 };
+// Test hook (inert): what the aurora uniforms hold and which feed state set
+// them — tests/aurora-power-pages.spec.js reads it to prove the globe takes
+// js/ovation-power.js auroraPowerNorm of SWPC's published number.
+window.__evAurora = () => ({
+    power: earthU.u_aurora_power.value, oval: auroraU.u_aurora_power.value,
+    on: auroraU.u_enabled.value,
+    gw: _lastSwState?.aurora_power_north ?? null,
+    source: _lastSwState?.aurora_power_source ?? null,
+    label: document.getElementById('ip-aurora')?.textContent ?? null,
+});
+window.__evLastSw = () => _lastSwState;
 
 // ═══════════════════════════════════════════════════════════════
 //  USER LOCATION BEACON  (must be declared before animate() runs)
