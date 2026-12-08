@@ -13,6 +13,7 @@ import * as FM from '../js/exoplanet/formation.js';
 import * as EV from '../js/exoplanet/evolution.js';
 import * as GEO from '../js/exoplanet/geology.js';
 import * as HI from '../js/exoplanet/history.js';
+import * as HF from '../js/exoplanet/history-frame.js';
 import * as M from '../js/exoplanet/model.js';
 import { EBM_CALIBRATION, transportFor } from '../js/exoplanet/ebm.js';
 
@@ -237,6 +238,47 @@ ok('the frame relief made in the worker is the one the page would make (light hi
     }
     assert.ok(cache.size <= 4);
 });
+ok('a frame made in the worker (climate solve + relief + textures) is the one the page would make', () => {
+    const inputs = earthInputs();
+    const known = M.KNOWN_ATMOSPHERES.Earth;
+    const base = {
+        planet: { name: 'Earth', massME: 1, radiusRE: 1, aAU: 1, periodDays: 365.25 },
+        star: { teffK: 5772, radiusSun: 1, massSun: 1 },
+        opts: { atmosphere: known.atmosphere, atmosphereKnown: true, water: known.water, climateModel: 'ebm', climateStart: 'auto', obliquityDeg: known.obliquityDeg },
+        whatIf: false, tuned: false, obliquityKnown: true,
+    };
+    // the base itself is plain data: it crosses to the worker unchanged
+    assert.deepEqual(structuredClone(base), base);
+    // with no overrides it IS the snapshot's assessment
+    const snap = HF.assessWith(base), direct = M.assessPlanet({ ...base.planet }, base.star, base.opts);
+    assert.equal(snap.climate.meanK, direct.climate.meanK);
+    const light = HI.fromPlain(structuredClone(HI.toPlain(earth, { light: true })), inputs);
+    const tect = new Map();
+    for (const t of [2, 60, 1500, earth.tNowMyr, 5000]) {
+        const inline = HF.frameBundle(earth, t, base, inputs, (tm, g) => HI.reliefAt(earth, tm, g));
+        // the worker's path: its own history and caches, then structured clone with the textures transferred
+        const made = HF.frameBundle(earth, t, base, inputs, (tm, g) => HI.reliefAt(earth, tm, g, tect));
+        // NEGATIVE CONTROL: the bundle as made carries the climate's closure and cannot be posted
+        if (made.ok) assert.throws(() => structuredClone(made), /could not be cloned|DataCloneError/);
+        const { plain, transfer } = HF.frameToPlain(made);
+        const shipped = structuredClone(plain, { transfer });
+        assert.equal(made.tex.data.byteLength, 0, 'the texture was handed over, not copied');
+        assert.deepEqual(shipped.tex, inline.tex, `temperature texture at ${t} Myr`);
+        assert.deepEqual(shipped.geo, inline.geo, `geology textures at ${t} Myr`);
+        assert.deepEqual(shipped.epoch, inline.epoch);
+        assert.equal(shipped.reliefKey, inline.reliefKey);
+        assert.deepEqual(shipped.r, HF.stripFunctions(inline.r));
+        assert.equal(shipped.r.climate.tempAt, undefined);
+        // the page can tell which frame it is from the light history alone
+        const f = HI.frameAt(light, t);
+        assert.equal(shipped.tMyr, f.tMyr);
+        if (f.phase === 'surface') assert.equal(shipped.reliefKey, HI.reliefKey(light, f.tMyr, f.gelM).key);
+        else assert.equal(shipped.geo, null);
+    }
+    // the history's own greenhouse is what the frame was assessed with, not the reader's planet's
+    const early = HF.frameBundle(earth, 1500, base, inputs, (tm, g) => HI.reliefAt(earth, tm, g, tect));
+    assert.notEqual(early.r.climate.meanK, snap.climate.meanK);
+});
 ok('a stagnant lid’s relief depends on its bucket, not on which instant asked first', () => {
     const inputs = earthInputs({ geo: { seed: 5, regime: 'stagnant', gelNowM: 300, continentalFraction: 0.3 } });
     const h = run(inputs, cfg);
@@ -252,7 +294,7 @@ ok('a stagnant lid’s relief depends on its bucket, not on which instant asked 
     assert.notDeepEqual(at(t1), at(t2));
 });
 ok('page.js and the history view compute no physics', () => {
-    for (const f of ['page.js', 'history-view.js', 'history-worker.js']) {
+    for (const f of ['page.js', 'history-view.js', 'history-worker.js', 'history-frame.js']) {
         const src = fs.readFileSync(new URL(`../js/exoplanet/${f}`, import.meta.url), 'utf8');
         for (const banned of ['5.670', '** 0.25', 'Math.cbrt', 'solveEbm', 'stepPlates', 'cycleStep', 'greenhouseLaw', 'luminosityHistory']) assert.ok(!src.includes(banned), `${f} must not contain ${banned}`);
     }

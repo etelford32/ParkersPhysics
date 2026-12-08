@@ -147,10 +147,10 @@ export const DEV_LOG = [
       title: 'Exoplanet Simulator: a planet\'s history grows in the background', kind: 'fix',
       section: 'deep-space', icon: 'planet',
       summary: 'Growing a planet\'s history (thousands of climate solves and billions of years of plate motion) now runs in a background thread, '
-             + 'and so does drawing its surface as you scrub or play through time, so the 3D planet keeps turning smoothly while it works.',
+             + 'and so does working out each moment\'s climate and surface as you scrub or play through time, so the 3D planet keeps turning smoothly while it works.',
       highlights: [
           'Measured on a test machine without a graphics card: the page held about 60 frames a second while the history grew, against about 20 before, with no stall longer than 33 ms (before: 350 ms). The history itself took 9.2 s instead of 11.1 s.',
-          'Drawing the surface at each moment of the history (where the plates stood then, under that moment\'s water) also happens in the background thread now. While the history plays, no frame took longer than 33 ms on the test machine, against 150 ms when the page draws the surface itself.',
+          'Everything the 3D view needs at each moment of the history is now worked out in the background thread too: the climate at that age, the surface (where the plates stood then, under that moment\'s water) and the maps drawn onto the globe. While the history plays, the test machine now draws a smooth 60 frames a second, with no frame longer than 33 ms. When the page does all of this itself, frames take up to 133 ms.',
           'Changing the planet while its history is still growing now stops that run. Before, the old run could finish later and show a history for a planet that was no longer on screen.',
           'Where a browser cannot run the background thread, the page grows the history itself, as it did before, and says which way it was done.',
       ],

@@ -1,0 +1,110 @@
+// js/exoplanet/history-frame.js — one frame of a planet's history, ready to draw.
+//
+// PURE. The ONE place a history frame becomes what the stage draws: the
+// reader's planet at that age (`assessWith` — model.js `assessPlanet` with
+// the star's radius then and the history's greenhouse, water, rotation and
+// climate start), its surface (history.js `reliefAt`, supplied by the
+// caller so the expensive tectonic state can be cached where the history
+// lives), the lapse-adjusted temperature (geology.js `lapseAdjust`) and the
+// textures the shaders read (geology.js `geologyTextures`, model.js
+// `temperatureTexture`).
+//
+// It runs in the history's Web Worker (js/exoplanet/history-worker.js) and,
+// where there is none, on the page — the SAME function either way, so a
+// frame drawn from the worker is the frame the page would have made (gated
+// in tests/exoplanet-history.mjs). Its result is PLAIN: `frameToPlain`
+// drops the climate's `tempAt` (a closure; the stage never reads it) and
+// lists the texture buffers to transfer.
+//
+// The page builds `base` once per history (`assessBase` there): the planet
+// and star as the reader set them, the model options, and the flags the
+// readouts print. A history is dropped whenever any of those change, so
+// one `base` serves every frame of it.
+
+import * as M from './model.js';
+import * as GEO from './geology.js';
+import * as HI from './history.js';
+
+/** The planet as model.js assesses it, with a history frame's overrides (or none). */
+export function assessWith(base, ov = null) {
+    let star = base.star;
+    if (ov?.starRadiusFactor) {
+        // the star at another age: its radius then, temperature and mass held (history.js)
+        const rs = M.resolveStar(base.star);
+        star = { ...base.star, massSun: rs.massSun, radiusSun: rs.radiusSun * ov.starRadiusFactor };
+    }
+    const opts = { ...base.opts };
+    if (ov) {
+        if (ov.tau != null) opts.tau = ov.tau;
+        if (ov.water) opts.water = ov.water;
+        if (ov.locked != null) opts.locked = ov.locked;
+        if (ov.start) opts.climateStart = ov.start;
+    }
+    const r = M.assessPlanet({ ...base.planet }, star, opts);
+    r.whatIf = base.whatIf;
+    r.tuned = base.tuned;
+    r.obliquityKnown = base.obliquityKnown;
+    return r;
+}
+
+/** A frame's overrides: what the history says that differs from the reader's planet. */
+export function frameOverrides(h, f, inputs) {
+    const surface = f.phase === 'surface';
+    const water = surface && f.gelM > 0.5 && inputs.atm.water ? 'seas' : 'none';
+    return { starRadiusFactor: f.starRadiusFactor ?? 1, tau: surface ? f.tau : null, water, locked: surface ? f.locked : null, start: f.snowball ? 'cold' : 'warm' };
+}
+
+/**
+ * Everything the stage needs for the frame at `tMyr`.
+ * `reliefFor(tMyr, gelM)` returns the surface (history.js `reliefAt`, cached
+ * by the caller) — asked only for a rocky planet's surface phase.
+ */
+export function frameBundle(h, tMyr, base, inputs, reliefFor) {
+    const f = HI.frameAt(h, tMyr);
+    const ov = frameOverrides(h, f, inputs);
+    const r = assessWith(base, ov);
+    const epoch = { disk: f.disk, radiusFactor: h.kind === 'rocky' ? f.radiusFraction : 1, flashKey: f.flash ? f.flash.tMyr : null, hideOthers: f.phase === 'disk' };
+    const out = { tMyr: f.tMyr, ok: !!r.ok, r, tex: null, geo: null, reliefKey: null, epoch };
+    if (!r.ok) return out;
+    const surface = f.phase === 'surface';
+    let tempAt = r.climate.tempAt;
+    if (h.kind === 'rocky' && !surface) {
+        // between impacts the embryo is drawn at the solidus (schematic): molten, not white-hot
+        const hot = f.phase === 'magma' ? f.magmaK : HI.MAGMA.solidusK;
+        tempAt = () => hot;
+    }
+    if (h.kind === 'rocky' && surface) {
+        const geo = reliefFor(f.tMyr, f.gelM);
+        if (geo) {
+            const lapse = GEO.lapseRate({ gravity: r.size.gravity, pressureBar: r.atmosphere.pressureBar, mu: r.atmosphere.preset.mu, water: ov.water !== 'none' });
+            tempAt = GEO.lapseAdjust(r.climate.tempAt, geo, lapse.kPerKm);
+            out.geo = {
+                tex: GEO.geologyTextures(geo, (lat, lon) => M.surfaceClass(tempAt(lat, lon), r.climate.boilK)),
+                rivers: [],
+                hasOcean: geo.seaKm != null && geo.stats.oceanFraction > 0,
+            };
+            out.reliefKey = geo.reliefKey ?? null;
+        }
+    }
+    out.tex = M.temperatureTexture({ tempAt, boilK: r.climate.boilK, solidSurface: r.climate.solidSurface, width: 256, height: 128 });
+    return out;
+}
+
+/** A deep copy without functions (typed arrays kept as they are). */
+export function stripFunctions(v) {
+    if (typeof v === 'function') return undefined;
+    if (v === null || typeof v !== 'object' || ArrayBuffer.isView(v)) return v;
+    if (Array.isArray(v)) return v.map(stripFunctions);
+    const o = {};
+    for (const k of Object.keys(v)) { const x = stripFunctions(v[k]); if (x !== undefined) o[k] = x; }
+    return o;
+}
+
+/** The bundle as structured-clone-safe data, and the buffers it may hand over. */
+export function frameToPlain(b) {
+    const plain = { ...b, r: stripFunctions(b.r) };
+    const transfer = [];
+    if (b.tex) transfer.push(b.tex.data.buffer);
+    if (b.geo) transfer.push(b.geo.tex.data.buffer, b.geo.tex.elevKm.buffer);
+    return { plain, transfer };
+}

@@ -14,6 +14,7 @@ import { ICE } from './ebm.js';
 import * as GEO from './geology.js';
 import * as HI from './history.js';
 import * as HV from './history-view.js';
+import * as HF from './history-frame.js';
 
 const $ = id => document.getElementById(id);
 const S = {
@@ -52,14 +53,10 @@ const SURFACE_NAMES = ['Frozen', 'Liquid water possible', 'Dry', 'Hot rock', 'Mo
 const SURFACE_COLOURS = ['#cfe0f2', '#3987e5', '#c9a173', '#6b5446', '#ff6a2a', '#555'];
 
 // ── assessment ─────────────────────────────────────────────────────────────
-function assess(ov = null) {
-    const { planet, star: star0 } = modelInputs(S.planet);
-    let star = star0;
-    if (ov?.starRadiusFactor) {
-        // the star at another age: its radius then, temperature and mass held (history.js)
-        const rs = M.resolveStar(star0);
-        star = { ...star0, massSun: rs.massSun, radiusSun: rs.radiusSun * ov.starRadiusFactor };
-    }
+// The reader's planet as model.js sees it, before any history frame touches
+// it: plain data, so one copy serves every frame of a history in the worker.
+function assessBase() {
+    const { planet, star } = modelInputs(S.planet);
     const w = { ...planet };
     const whatIf = S.scale.a !== 1 || S.scale.m !== 1 || S.scale.r !== 1;
     if (S.scale.a !== 1) {
@@ -80,18 +77,14 @@ function assess(ov = null) {
     opts.climateModel = o.climateModel;
     opts.climateStart = o.climateStart;
     opts.obliquityDeg = o.obliquityDeg ?? (known ? known.obliquityDeg : 0);
-    if (ov) {
-        if (ov.tau != null) opts.tau = ov.tau;
-        if (ov.water) opts.water = ov.water;
-        if (ov.locked != null) opts.locked = ov.locked;
-        if (ov.start) opts.climateStart = ov.start;
-    }
-    const r = M.assessPlanet(w, star, opts);
-    r.whatIf = whatIf;
-    r.tuned = ['albedo', 'tau', 'epsilon', 'pressureBar', 'obliquityDeg'].some(k => o[k] != null);
-    r.obliquityKnown = o.obliquityDeg == null && !!known;
-    return r;
+    return {
+        planet: w, star, opts, whatIf,
+        tuned: ['albedo', 'tau', 'epsilon', 'pressureBar', 'obliquityDeg'].some(k => o[k] != null),
+        obliquityKnown: o.obliquityDeg == null && !!known,
+    };
 }
+
+const assess = () => HF.assessWith(assessBase());
 
 function recompute({ restage = true } = {}) {
     if (S.hist || S.histRun) leaveHistory({ stale: true, redraw: false });
@@ -186,11 +179,12 @@ function geography(r) {
 // inputs, deterministically). Where a Worker cannot be made — or fails —
 // the SAME generator runs here in 40 ms slices (`?histworker=0` forces it).
 // The worker posts a LIGHT history (no plate snapshots) and KEEPS the full
-// one: each frame's relief (`HI.reliefAt` — the plates at that instant, the
-// ~100 ms part, under that instant's water) is asked of it, one request in
+// one: each FRAME is asked of it — `HF.frameBundle`, the planet assessed at
+// that age (the climate solve), its relief (`HI.reliefAt`, the plates at that
+// instant under that instant's water) and the textures — one request in
 // flight, the newest pending one replacing older ones; until the answer
-// arrives the stage keeps the last surface it had. In slices mode the page
-// runs the same `HI.reliefAt` itself.
+// arrives the stage keeps the last frame it had. The page only uploads what
+// comes back. In slices mode the page runs the same `HF.frameBundle` itself.
 // Then a time slider reads it back. While a history is shown, the stage draws
 // the frame at the slider's time; any change to the planet or the what-ifs
 // drops back to the snapshot and asks for the history to be re-grown.
@@ -262,10 +256,11 @@ function historyRun() {
 function enterHistory(h, inputs, remote = null) {
     S.hist = {
         h, inputs, t: h.tNowMyr, playing: false, tect: new Map(), axis: HI.timeAxis(h),
-        // where each frame's relief is made: 'worker' (asked of the history's own worker) or 'page'
-        relief: { mode: h.remoteRelief && remote ? 'worker' : 'page', remote, cache: new Map(), last: null, inflight: null, pending: null, seq: 0, failed: null, ms: null },
+        base: assessBase(),
+        // where each frame is made: 'worker' (asked of the history's own worker) or 'page'
+        frames: { mode: h.remoteRelief && remote ? 'worker' : 'page', remote, last: null, inflight: null, pending: null, seq: 0, failed: null, ms: null },
     };
-    if (S.hist.relief.mode === 'worker') wireReliefWorker(S.hist);
+    if (S.hist.frames.mode === 'worker') wireFrameWorker(S.hist);
     $('xp-hist-body').hidden = false;
     $('xp-hist-status').textContent = h.kind === 'gas'
         ? 'A giant’s history: its star and the disk it formed in (no surface to evolve).'
@@ -281,7 +276,7 @@ function leaveHistory({ stale = false, redraw = true } = {}) {
     if (!S.hist) { if (stale) $('xp-hist-status').textContent = ''; return; }
     S.hist.playing = false;
     // the worker holds the full history (~23 MB for Earth): let it go with the view
-    const rw = S.hist.relief?.remote?.worker;
+    const rw = S.hist.frames?.remote?.worker;
     if (rw) { try { rw.terminate(); } catch { /* already gone */ } if (S.histWorker === rw) S.histWorker = null; }
     S.hist = null;
     $('xp-hist-body').hidden = true;
@@ -302,88 +297,64 @@ function seekHistory(tMyr) {
 
 // Draw the frame at S.hist.t: the reader's planet at that age (its star's
 // radius then, the history's greenhouse, water and rotation), with the
-// history's surface. Heavy (a relief rebuild) only when the plate snapshot
-// changes; during play it is throttled by the caller.
+// history's surface. The readout is drawn at once from the time line; the
+// stage gets the frame when it is made — by the worker (the last one stays
+// on the stage until then) or, in slices mode, here.
 function drawHistoryFrame() {
     const H = S.hist; if (!H) return;
     const h = H.h, f = HI.frameAt(h, H.t);
     H.frame = f;
-    const surface = f.phase === 'surface';
-    const water = surface && f.gelM > 0.5 && H.inputs.atm.water ? 'seas' : 'none';
-    const r = assess({ starRadiusFactor: f.starRadiusFactor ?? 1, tau: surface ? f.tau : null, water, locked: surface ? f.locked : null, start: f.snowball ? 'cold' : 'warm' });
+    H.frameWanted = f.tMyr;
+    H.reliefWanted = h.kind === 'rocky' && f.phase === 'surface' ? HI.reliefKey(h, f.tMyr, f.gelM).key : null;
     $('xp-hist-when').textContent = `${HI.fmtAge(f.tMyr)} · ${f.future ? 'projection' : Math.abs(f.tMyr - h.tNowMyr) < 1 ? 'today' : 'reconstruction'}`;
     HV.renderFrame($('xp-hist-frame'), h, f);
-    if (!r.ok || !S.stage) return;
-    let tempAt = r.climate.tempAt, g = null;
-    if (h.kind === 'rocky' && !surface) {
-        // between impacts the embryo is drawn at the solidus (schematic): molten, not white-hot
-        const hot = f.phase === 'magma' ? f.magmaK : HI.MAGMA.solidusK;
-        tempAt = () => hot;
-    }
-    if (h.kind === 'rocky' && surface) {
-        const geo = frameRelief(H, f);
-        if (geo) {
-            const lapse = GEO.lapseRate({ gravity: r.size.gravity, pressureBar: r.atmosphere.pressureBar, mu: r.atmosphere.preset.mu, water: water !== 'none' });
-            tempAt = GEO.lapseAdjust(r.climate.tempAt, geo, lapse.kPerKm);
-            g = {
-                tex: GEO.geologyTextures(geo, (lat, lon) => M.surfaceClass(tempAt(lat, lon), r.climate.boilK)),
-                rivers: [],
-                hasOcean: geo.seaKm != null && geo.stats.oceanFraction > 0,
-            };
-        }
-    }
-    const tex = M.temperatureTexture({ tempAt, boilK: r.climate.boilK, solidSurface: r.climate.solidSurface, width: 256, height: 128 });
-    S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g });
-    S.stage.setEpoch({ disk: f.disk, radiusFactor: h.kind === 'rocky' ? f.radiusFraction : 1, flashKey: f.flash ? f.flash.tMyr : null, hideOthers: f.phase === 'disk' });
-}
-
-// The relief for a frame: made here in slices mode; asked of the worker
-// otherwise, drawing the LAST surface until the asked-for one arrives.
-function frameRelief(H, f) {
-    const R = H.relief, rk = HI.reliefKey(H.h, f.tMyr, f.gelM);
-    H.reliefWanted = rk.key;
+    const R = H.frames;
     if (R.mode === 'page') {
-        const geo = HI.reliefAt(H.h, f.tMyr, f.gelM, H.tect);
-        H.reliefShown = geo.reliefKey;
-        return geo;
+        const t0 = performance.now();
+        const b = HF.frameBundle(h, f.tMyr, H.base, H.inputs, (t, g) => HI.reliefAt(h, t, g, H.tect));
+        R.ms = performance.now() - t0;
+        showFrame(H, b);
+        return;
     }
-    const hit = R.cache.get(rk.key);
-    if (hit) { R.last = hit; H.reliefShown = rk.key; return hit; }
-    if (!R.failed) requestRelief(H, { tMyr: f.tMyr, gelM: f.gelM, key: rk.key });
-    H.reliefShown = R.last?.reliefKey ?? null;
-    return R.last;
+    if (!R.failed) requestFrame(H, f.tMyr);
 }
 
-function requestRelief(H, q) {
-    const R = H.relief;
-    if (R.inflight) { if (R.inflight.key !== q.key) R.pending = q; return; }
-    R.inflight = { ...q, seq: ++R.seq };
-    R.remote.worker.postMessage({ type: 'relief', id: R.remote.id, seq: R.inflight.seq, tMyr: q.tMyr, gelM: q.gelM });
+// Put a made frame on the stage. Nothing here is physics: upload and pose.
+function showFrame(H, b) {
+    H.frames.last = b;
+    H.frameShown = b.tMyr;
+    H.reliefShown = b.reliefKey;
+    if (!b.ok || !S.stage) return;
+    S.stage.setPlanet(b.r, b.tex, { seed: shaderSeed(seedNow()), geo: b.geo });
+    S.stage.setEpoch(b.epoch);
 }
 
-function wireReliefWorker(H) {
-    const R = H.relief, w = R.remote.worker;
+function requestFrame(H, tMyr) {
+    const R = H.frames;
+    if (R.inflight) { if (R.inflight.tMyr !== tMyr) R.pending = tMyr; return; }
+    R.inflight = { tMyr, seq: ++R.seq };
+    R.remote.worker.postMessage({ type: 'frame', id: R.remote.id, seq: R.inflight.seq, tMyr, base: H.base });
+}
+
+function wireFrameWorker(H) {
+    const R = H.frames, w = R.remote.worker;
     const fail = msg => {
         if (S.hist !== H || R.failed) return;
         R.failed = msg || 'the worker stopped';
         R.inflight = R.pending = null;
-        $('xp-hist-status').textContent = `The surface can no longer be drawn through time (${R.failed}) — grow the history again.`;
+        $('xp-hist-status').textContent = `The planet can no longer be drawn through time (${R.failed}) — grow the history again.`;
     };
     w.onmessage = e => {
         const m = e.data || {};
         if (S.hist !== H || m.id !== R.remote.id) return;
-        if (m.type === 'relief-error') return fail(m.message);
-        if (m.type !== 'relief' || m.seq !== R.inflight?.seq) return;
+        if (m.type === 'frame-error') return fail(m.message);
+        if (m.type !== 'frame' || m.seq !== R.inflight?.seq) return;
         R.inflight = null;
-        const geo = HI.reliefFromPlain(m.plain, H.h.st0.grid);
-        R.cache.set(m.key, geo);
-        if (R.cache.size > 6) R.cache.delete(R.cache.keys().next().value);
         R.ms = m.ms;
         const next = R.pending; R.pending = null;
-        if (next && !R.cache.has(next.key)) requestRelief(H, next);
-        // while playing, the next tick (≤ 300 ms) picks it up from the cache — a redraw
-        // here as well doubled the main thread's work per frame (measured: p95 33 → 50 ms)
-        if (m.key === H.reliefWanted && !H.playing) drawHistoryFrame();
+        if (next != null && next !== m.plain.tMyr) requestFrame(H, next);
+        // drawn on arrival — the newest made frame, even when a newer one is already asked for
+        showFrame(H, m.plain);
     };
     w.onerror = ev => { ev.preventDefault?.(); fail('the worker stopped'); };
 }
