@@ -28,11 +28,19 @@ const RECTS = `(function () {
   var nav = document.querySelector('body > nav') || document.querySelector('nav');
   var R = function (el) { if (!el) return null; var r = el.getBoundingClientRect();
     return { left: r.left, top: r.top, width: r.width, height: r.height }; };
+  // The panel a pointer can actually reach: the scrolling inner box,
+  // intersected with the viewport. On a short window (a macOS runner gave
+  // Firefox 604 px) the tallest panel runs past the bottom edge, and a
+  // target in the part you cannot see is not 'in the panel'.
+  var VIS = function (el) { var r = R(el); if (!r) return null;
+    var top = Math.max(r.top, 0), bottom = Math.min(r.top + r.height, innerHeight);
+    var left = Math.max(r.left, 0), right = Math.min(r.left + r.width, innerWidth);
+    return { left: left, top: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }; };
   var drops = [].map.call(nav.querySelectorAll('.nav-drop'), function (d) {
     var menu = d.querySelector('.nav-drop-menu');
     var links = menu ? [].slice.call(menu.querySelectorAll('a')).slice(0, 6).map(R) : [];
     return { id: d.getAttribute('data-drop'), chip: R(d), toggle: R(d.querySelector('.nav-drop-toggle')),
-             panel: d.classList.contains('open') ? R(menu) : null, links: links,
+             panel: d.classList.contains('open') ? VIS(d.querySelector('.nav-drop-inner') || menu) : null, links: links,
              open: d.classList.contains('open') };
   });
   return { drops: drops, vw: innerWidth, vh: innerHeight, nav: R(nav) };
@@ -46,6 +54,7 @@ export async function runNavScenarios(ad, opts = {}) {
     if (installed === 'no-nav') throw new Error('page has no <nav>');
     let geo = await ad.exec(RECTS);
     const env = { viewport: [geo.vw, geo.vh], drops: geo.drops.map(d => d.id) };
+    log(`viewport ${geo.vw}×${geo.vh}, ${geo.drops.length} menus`);
     if (geo.vw <= 1280) {
         return { ok: false, env, results: [{ name: 'viewport', ok: false,
             problems: [`innerWidth ${geo.vw} ≤ 1280 — the nav is in burger mode, hover is not exercised`] }] };
@@ -91,7 +100,15 @@ export async function runNavScenarios(ad, opts = {}) {
     const expectOpen = async (id, problems, when) => {
         const rec = await read();
         const last = rec.samples[rec.samples.length - 1];
-        if (!openAt(rec, id)) problems.push(`${id} not open+visible ${when} (open: ${JSON.stringify(last?.open)}, opacity ${last?.op?.[id] ?? 0})`);
+        if (!openAt(rec, id)) {
+            // Say WHY in the log: a CI artifact is not always reachable.
+            const close = [...rec.events].reverse().find(e => !e.open && e.id === id);
+            const atClose = close && [...rec.samples].reverse().find(x => x.t <= close.t);
+            problems.push(`${id} not open+visible ${when} (open: ${JSON.stringify(last?.open)}, opacity ${last?.op?.[id] ?? 0}; ` +
+                `pointer now ${Math.round(last?.x)},${Math.round(last?.y)} over ${last?.under}; ` +
+                (close ? `closed at ${Math.round(close.t)} ms with the pointer at ${Math.round(atClose?.x)},${Math.round(atClose?.y)} over ${close.under}; ` : 'never closed; ') +
+                `panel ${JSON.stringify(drop(id)?.panel && Object.values(drop(id).panel).map(Math.round))})`);
+        }
     };
     const expectClosed = async (id, problems, when) => {
         const rec = await read();
@@ -121,7 +138,8 @@ export async function runNavScenarios(ad, opts = {}) {
             await refresh();
             const d = drop(id);
             if (!d.panel) { P.push(`${id} did not open on hover`); continue; }
-            const links = d.links.filter(l => l && l.height > 0).slice(0, 4).map(centre);
+            const inView = (q) => q.y > d.panel.top + 4 && q.y < d.panel.top + d.panel.height - 4;
+            const links = d.links.filter(l => l && l.height > 0).map(centre).filter(inView).slice(0, 4);
             if (links.length) await go(links, { pxPerMs: 0.7 });
             await go(wiggleIn(d.panel, { seed: seed + id.length, points: 3 }), { pxPerMs: 0.6 });
             await ad.wait(300);
