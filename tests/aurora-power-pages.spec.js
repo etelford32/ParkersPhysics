@@ -86,37 +86,8 @@ test.describe('earth.html aurora brightness on the published scale', () => {
             window.addEventListener('swpc-update', (e) => { if (!e.detail?.__gate) e.stopImmediatePropagation(); }, { capture: true });
         });
 
-        const inject = (gw, norm) => page.evaluate(([gw, norm]) => {
-            // The page's own last state with ONLY the aurora power changed.
-            const b = window.__evGateBase;
-            window.dispatchEvent(new CustomEvent('swpc-update', { detail: {
-                ...b, __gate: true,
-                aurora_power_north: gw, aurora_power_south: gw, aurora_power_source: 'gate',
-                derived: { ...(b.derived ?? {}), aurora_north_norm: norm, aurora_south_norm: norm },
-            } }));
-        }, [gw, norm]);
-        const layer = (on) => page.evaluate((on) => {
-            const el = document.getElementById('lyr-aurora');
-            if (el.checked !== on) { el.checked = on; el.dispatchEvent(new Event('change', { bubbles: true })); }
-        }, on);
-        // Mean over several frames: the curtains flicker.
-        const light = async () => {
-            let sum = 0, g = 0;
-            for (let i = 0; i < 4; i++) {
-                await frames(page, 2);
-                const st = await page.evaluate(() => window.__evFrameStats());
-                sum += st.sumAll; g += st.sumG;
-            }
-            return { sum: sum / 4, g: g / 4 };
-        };
         const shots = SHOTS ? (mkdirSync(SHOTS, { recursive: true }), SHOTS) : null;
         const snap = async (name) => { if (shots) writeFileSync(`${shots}/${name}.png`, (await canvasShot(page)).png); };
-
-        await inject(11, auroraPowerNorm(11));
-        await layer(false);
-        const off = await light();
-        await snap('00-aurora-off');
-        await layer(true);
 
         const cases = {
             quietNew:   [11,  auroraPowerNorm(11)],
@@ -127,32 +98,87 @@ test.describe('earth.html aurora brightness on the published scale', () => {
             activeOld:  [40,  oldNorm(40)],           // CONTROL: saturated
             stormOld:   [150, oldNorm(150)],
         };
-        const d = {};
-        let k = 1;
-        for (const [name, [gw, norm]] of Object.entries(cases)) {
-            await inject(gw, norm);
-            const st = await page.evaluate(() => window.__evAurora());
-            expect(st.power).toBeCloseTo(norm, 6);
-            const m = await light();
-            d[name] = { norm, gw, add: m.sum - off.sum, addG: m.g - off.g };
-            await snap(`${String(k++).padStart(2, '0')}-${name}-${gw}GW-norm${norm.toFixed(2)}`);
+
+        // The curtains FLICKER (u_time; ~12 % frame to frame), so every case is
+        // measured inside ONE synchronous evaluate: the page's own swpc-update
+        // handler, the layer toggle and __evFrameStats (which renders) all run
+        // with u_time frozen — the cases differ ONLY in the power. Repeated at
+        // several time phases (frames run between them) and compared per phase.
+        const measurePhase = () => page.evaluate((cases) => {
+            const base = window.__evGateBase;
+            const inject = (gw, norm) => window.dispatchEvent(new CustomEvent('swpc-update', { detail: {
+                ...base, __gate: true,
+                aurora_power_north: gw, aurora_power_south: gw, aurora_power_source: 'gate',
+                derived: { ...(base.derived ?? {}), aurora_north_norm: norm, aurora_south_norm: norm },
+            } }));
+            const layer = (on) => {
+                const el = document.getElementById('lyr-aurora');
+                if (el.checked !== on) { el.checked = on; el.dispatchEvent(new Event('change', { bubbles: true })); }
+            };
+            inject(11, cases.quietNew[1]);
+            layer(false);
+            const off = window.__evFrameStats();
+            layer(true);
+            const out = {};
+            for (const [name, [gw, norm]] of Object.entries(cases)) {
+                inject(gw, norm);
+                const st = window.__evAurora();
+                const f = window.__evFrameStats();
+                out[name] = { power: st.power, add: f.sumAll - off.sumAll, addG: f.sumG - off.sumG };
+            }
+            return out;
+        }, cases);
+
+        const PHASES = 4;
+        const phases = [];
+        for (let i = 0; i < PHASES; i++) {
+            await frames(page, 3);
+            phases.push(await measurePhase());
         }
-        console.log('[aurora light added over the night cap]', JSON.stringify(d, null, 1));
+        const d = {};
+        for (const [name, [gw, norm]] of Object.entries(cases)) {
+            for (const ph of phases) expect(ph[name].power).toBeCloseTo(norm, 6);
+            d[name] = { gw, norm,
+                add: phases.reduce((a, p) => a + p[name].add, 0) / PHASES,
+                addG: phases.reduce((a, p) => a + p[name].addG, 0) / PHASES };
+        }
+        // Per-phase ratios: same instant, same curtains, only the power differs.
+        const ratio = (a, b) => phases.map((p) => p[a].add / p[b].add);
+
+        if (shots) {
+            const inject = (gw, norm) => page.evaluate(([gw, norm]) => {
+                const b = window.__evGateBase;
+                window.dispatchEvent(new CustomEvent('swpc-update', { detail: {
+                    ...b, __gate: true, aurora_power_north: gw, aurora_power_south: gw, aurora_power_source: 'gate',
+                    derived: { ...(b.derived ?? {}), aurora_north_norm: norm, aurora_south_norm: norm } } }));
+            }, [gw, norm]);
+            const layer = (on) => page.evaluate((on) => {
+                const el = document.getElementById('lyr-aurora');
+                if (el.checked !== on) { el.checked = on; el.dispatchEvent(new Event('change', { bubbles: true })); }
+            }, on);
+            await layer(false); await snap('00-aurora-off'); await layer(true);
+            let k = 1;
+            for (const [name, [gw, norm]] of Object.entries(cases)) {
+                await inject(gw, norm);
+                await snap(`${String(k++).padStart(2, '0')}-${name}-${gw}GW-norm${norm.toFixed(2)}`);
+            }
+        }
+        console.log('[aurora light added over the night cap]', JSON.stringify({ mean: d,
+            stormOverActiveOld: ratio('stormOld', 'activeOld'), stormOverActiveNew: ratio('stormNew', 'activeNew') }, null, 1));
 
         // The aurora is VISIBLE on a quiet day and its light is mostly green.
         expect(d.quietNew.add).toBeGreaterThan(0);
         expect(d.quietNew.addG).toBeGreaterThan(0.5 * d.quietNew.add);
         // A real quiet day looks about as it was tuned to look (old pipeline, same day)…
-        const ratioQuiet = d.quietNew.add / d.quietOld.add;
-        expect(ratioQuiet).toBeGreaterThan(0.8);
-        expect(ratioQuiet).toBeLessThan(2.0);
+        for (const r of ratio('quietNew', 'quietOld')) { expect(r).toBeGreaterThan(0.8); expect(r).toBeLessThan(2.0); }
         // …CONTROL: the naive linear /600 on the real number loses a big share of it.
-        expect(d.quietLin.add).toBeLessThan(0.8 * d.quietNew.add);
+        for (const r of ratio('quietLin', 'quietNew')) expect(r).toBeLessThan(0.8);
         // Storms keep brightening past where the old scale stopped…
-        expect(d.activeNew.add).toBeGreaterThan(1.1 * d.quietNew.add);
-        expect(d.stormNew.add).toBeGreaterThan(1.05 * d.activeNew.add);
-        // …CONTROL: the old pipeline drew 40 GW and 150 GW as the same picture.
-        expect(Math.abs(d.stormOld.add / d.activeOld.add - 1)).toBeLessThan(0.03);
+        for (const r of ratio('activeNew', 'quietNew')) expect(r).toBeGreaterThan(1.1);
+        for (const r of ratio('stormNew', 'activeNew')) expect(r).toBeGreaterThan(1.05);
+        // …CONTROL: the old pipeline drew 40 GW and 150 GW as the same picture
+        // (identical norm 1.00 at the same instant ⇒ the same frame).
+        for (const r of ratio('stormOld', 'activeOld')) expect(Math.abs(r - 1)).toBeLessThan(0.01);
 
         expect(errors).toEqual([]);
     });

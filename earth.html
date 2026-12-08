@@ -6774,7 +6774,10 @@ window.addEventListener('swpc-update', e => {
     hfEl.dataset.tone = xInt > 0.3 ? 'blackout' : 'normal';
 
     // ── Aurora power (from feed, not derived)
-    const aurNorth = sw.aurora_power_north ?? sw.aurora?.north_gw ?? null;
+    // Only a REAL source is printed: with aurora_power_source 'none' the feed
+    // still carries its 2 GW boot placeholder, which no instrument reported.
+    const aurNorth = sw.aurora_power_source === 'none' ? null
+        : (sw.aurora_power_north ?? sw.aurora?.north_gw ?? null);
     if (aurNorth != null) {
         // ≈ when the number is the grid-integral fallback, not SWPC's own.
         document.getElementById('ip-aurora').textContent =
@@ -16243,7 +16246,12 @@ window.__evLastSw = () => _lastSwState;
 // constructed on first _setUserPin call; null while no location is set.
 let _userBeacon = null;
 let _userLat = null, _userLon = null;
-let _currentKp = 2;
+// `var`, and it keeps a value set before this line: a fast feed's first
+// swpc-update can land while the module is still above here (it awaits
+// IndexedDB earlier), and `let` threw "Cannot access '_currentKp' before
+// initialization" from updateUserAuroraVis (tests/aurora-power-pages.spec.js
+// caught it with the NOAA fixture answering instantly).
+var _currentKp = _currentKp ?? 2;
 
 // Fly-to state
 let _flyTarget   = null;

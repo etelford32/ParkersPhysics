@@ -5030,7 +5030,8 @@ window.addEventListener('swpc-update', (e) => {
         // SWPC's published hemispheric power; '≈' marks the grid-integral
         // fallback (js/ovation-power.js). Classes are that module's
         // activityFor: quiet · moderate · active · high · extreme.
-        const aN = sw.aurora_power_north ?? null;
+        // 'none' = the feed's 2 GW boot placeholder, which no instrument reported.
+        const aN = sw.aurora_power_source === 'none' ? null : (sw.aurora_power_north ?? null);
         const aApprox = sw.aurora_power_source === 'grid-estimate' ? '≈' : '';
         auroraEl.textContent = aN != null
             ? `${aApprox}${aN.toFixed(0)} GW N · ${aApprox}${(sw.aurora_power_south ?? 0).toFixed(0)} GW S`

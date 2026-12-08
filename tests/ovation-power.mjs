@@ -154,6 +154,16 @@ ok('swpc-feed reads the published file and the kernel, with no private scale', (
     assert.doesNotMatch(earth, /aurNorth[^;\n]*\/ 600/, 'earth.html no longer divides power by 600');
     assert.match(earth, /aurora_power_source === 'swpc-published'/, 'only published power is stored');
 });
+// 8. The feed boots with a 2 GW PLACEHOLDER (aurora_power_source 'none');
+// no page may print it as a measurement (solar-system.html did, caught by
+// tests/aurora-power-pages.spec.js).
+ok('no readout prints the boot placeholder as a measured power', () => {
+    const rd = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+    assert.match(rd('js/swpc-feed.js'), /aurora_power_source: 'none'/);
+    assert.match(rd('earth.html'), /aurNorth = sw\.aurora_power_source === 'none' \? null/);
+    assert.match(rd('solar-system.html'), /aN = sw\.aurora_power_source === 'none' \? null/);
+    assert.match(rd('space-weather.html'), /hpi > 0 && d\.aurora_power_source !== 'none'/);
+});
 ok('the grid fallback estimate is positive per hemisphere', () => {
     // a tiny real-shaped grid
     const g = [[0, 65, 40], [10, 70, 20], [0, -68, 30]];
