@@ -62,6 +62,9 @@ WEEKS = range(1, 5)
 SHIFTS = [-24, -18, -12, -6, 0, 6, 12, 18]
 QGRID = np.round(np.linspace(0.01, 0.99, 99), 2)
 ZONES = {"tropics": (-23.5, 23.5), "nh_extratropics": (23.5, 90.1), "sh_extratropics": (-90.1, -23.5)}
+TILT_STEPS = [0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70]
+TILT_HIT_TARGET = 0.50   # the called tercile right at least half the time (chance is a third)
+TILT_SHARE_MIN = 0.05    # ... on at least one week in twenty, or the headline is a rarity, not a rule
 RF_FOLDS = [(2000, 2004), (2005, 2009), (2010, 2014), (2015, 2019)]
 
 
@@ -419,6 +422,17 @@ for w in WEEKS:
         Xa = wk_X(fa, cma)
         ab = (fit_logistic(Xa, (cata == 2).astype(float)), fit_logistic(Xa, (cata == 0).astype(float)))
     tilt = P.max(1) >= 0.40; zm = zone_of(op_lat[so])
+    # THE HEADLINE RULE, measured (plan §5): how often the most likely tercile is the one
+    # observed, by how likely it was called — out of sample, the same P scored above. A week
+    # gets a headline ("Odds tilt wetter") only from the smallest threshold at which the top
+    # tercile is right at least TILT_HIT_TARGET of the time on at least TILT_SHARE_MIN of the
+    # weeks; a week where no threshold earns that gets the three odds and no headline.
+    top, hit = P.max(1), np.argmax(P, 1) == cato
+    reliab = [{"p_min": t, "share": round(float(np.mean(top >= t)), 4),
+               "hit_rate": round(float(np.mean(hit[top >= t])), 4) if np.any(top >= t) else None}
+              for t in TILT_STEPS]
+    tilt_min = next((r["p_min"] for r in reliab if r["hit_rate"] is not None
+                     and r["hit_rate"] >= TILT_HIT_TARGET and r["share"] >= TILT_SHARE_MIN), None)
     row = {"week": w, "days": f"{1 + 7 * (w - 1)}-{7 * w}", "source": src, "n_oos": int(len(fo)),
            "above": [round(float(v), 6) for v in ab[0]], "below": [round(float(v), 6) for v in ab[1]],
            "skill_oos": {"rpss": round(rpss(P, cato), 4),
@@ -429,10 +443,31 @@ for w in WEEKS:
                          "tercile_hit_rate": round(float(np.mean(np.argmax(P, 1) == cato)), 4),
                          "tilt_share": round(float(tilt.mean()), 4),
                          "tilt_hit_rate": round(float(np.mean(np.argmax(P[tilt], 1) == cato[tilt])), 4) if tilt.any() else None},
+           "top_tercile_reliability": reliab, "tilt_min": tilt_min,
            "skill_reforecast": skill_rf}
     cal["weekly"].append(row)
     print("week", w, src, row["skill_oos"]["rpss"], "(rf fit", row["skill_oos"]["rpss_reforecast_fit"],
           "op fit", row["skill_oos"]["rpss_operational_fit"], "control", row["skill_oos"]["rpss_no_forecast_control"], ") rf-oos", skill_rf["rpss"], flush=True)
+
+# SKILL DOES NOT COME BACK WITH LEAD. Each week's threshold is read on the same pairs it is
+# scored on, and the pairs are spatially correlated, so a hit rate a point either side of
+# TILT_HIT_TARGET is noise (measured: week 3 at 0.45 → 49.7 %, week 4 → 51.4 %). A later week
+# may never be called more readily than an earlier one: thresholds are non-decreasing, and
+# after the first week that earns no headline no later week gets one.
+def monotone_tilts(rows):
+    floor, stopped = 0.0, False
+    for r in rows:
+        t = r["tilt_min"]
+        if stopped or t is None:
+            if t is not None:
+                r["tilt_min_measured"] = t
+            r["tilt_min"] = None
+            stopped = True
+            continue
+        if t < floor:
+            r["tilt_min_measured"], r["tilt_min"] = t, floor
+        floor = r["tilt_min"]
+monotone_tilts(cal["weekly"])
 
 cal["training"] = {
     "forecast": "GEFS v12 ensemble MEAN, 0.5 deg, 00Z, weekly inits",

@@ -24,9 +24,16 @@
  *     'beyond-daily-skill' — the measured calibrated BSS is ~0.03 at day 10 and
  *     zero by ~day 12, so a daily number there is the normal in disguise.
  *   - Days 1–5 are a "forecast", 6–10 an "outlook" (`leadWord`).
- *   - A week "tilts" only when one tercile reaches TILT_MIN (40 %); otherwise
- *     it is "close to normal — no strong signal". Calibrated probabilities shrink
- *     to ⅓ by themselves as skill fades; never truncate them by hand.
+ *   - A week gets a HEADLINE ("Odds tilt wetter") only when its top tercile
+ *     reaches that week's MEASURED threshold `row.tilt_min` — the smallest
+ *     probability at which, out of sample, the called tercile was right at least
+ *     half the time on at least one week in twenty (the bake's
+ *     `top_tercile_reliability` table). A week whose `tilt_min` is null has no
+ *     threshold that earns a headline: it shows the three odds and no phrase.
+ *     (A calibration without the field falls back to TILT_MIN 40 % — the rule
+ *     plan §5 measured as too loose: a tilt on 3 weeks in 4, right 42 % in week 4.)
+ *     Calibrated probabilities shrink to ⅓ by themselves as skill fades; never
+ *     truncate them by hand.
  *   - A missing input is a refusal with a reason, never a 0 (no rain ≠ no data).
  *   - Every value carries its OUT-OF-SAMPLE skill (`skillFor`), read from the
  *     bake; the plan's ledger replaces those numbers once it has its own.
@@ -139,20 +146,24 @@ export function weeklyOutlook(cal, q = {}) {
     const n = Math.min(1, Math.max(0, 1 - a - b));
     const s = a + b + n;
     const probs = { below: b / s, near: n / s, above: a / s };
-    return { ok: true, week, days: row.days, ...probs, normalMm: cm, ...tiltOf(probs),
+    const tiltMin = 'tilt_min' in row ? row.tilt_min : TILT_MIN;
+    return { ok: true, week, days: row.days, ...probs, normalMm: cm, tiltMin, ...tiltOf(probs, tiltMin),
              skill: skillFor(cal, { week }) };
 }
 
 /**
- * The §5 wording: a tilt only when one tercile reaches TILT_MIN.
- * Ties go to 'near' (the cautious reading).
+ * The §5 wording: a headline only when the top tercile reaches `tiltMin` (the
+ * week's measured threshold; null = this week never earns one). Ties go to
+ * 'near' (the cautious reading). `headline` says whether a phrase may lead.
  */
-export function tiltOf({ below, near, above }) {
+export const NO_HEADLINE_PHRASE = 'No call this far out — the three odds as measured';
+export function tiltOf({ below, near, above }, tiltMin = TILT_MIN) {
+    if (tiltMin === null) return { tilt: null, headline: false, phrase: NO_HEADLINE_PHRASE };
     const top = Math.max(below, near, above);
-    if (!(top >= TILT_MIN)) return { tilt: null, phrase: 'Close to normal — no strong signal' };
-    if (near === top) return { tilt: 'near', phrase: 'Odds favour near normal' };
-    if (above === top) return { tilt: 'wetter', phrase: 'Odds tilt wetter' };
-    return { tilt: 'drier', phrase: 'Odds tilt drier' };
+    if (!(top >= tiltMin)) return { tilt: null, headline: true, phrase: 'Close to normal — no strong signal' };
+    if (near === top) return { tilt: 'near', headline: true, phrase: 'Odds favour near normal' };
+    if (above === top) return { tilt: 'wetter', headline: true, phrase: 'Odds tilt wetter' };
+    return { tilt: 'drier', headline: true, phrase: 'Odds tilt drier' };
 }
 
 /** Out-of-sample skill for a lead day or a week, straight from the bake. */

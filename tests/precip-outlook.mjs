@@ -97,6 +97,31 @@ assert.equal(tiltOf({ below: 0.30, near: 0.30, above: 0.40 }).tilt, 'wetter');
 assert.equal(tiltOf({ below: 0.45, near: 0.30, above: 0.25 }).tilt, 'drier');
 assert.equal(tiltOf({ below: 0.20, near: 0.42, above: 0.38 }).tilt, 'near');
 assert.equal(tiltOf({ below: 0.30, near: 0.31, above: 0.39 }).phrase, 'Close to normal — no strong signal');
+// the week's MEASURED threshold (calibration `tilt_min`) replaces 40 %; null = no headline ever
+assert.equal(tiltOf({ below: 0.30, near: 0.25, above: 0.45 }, 0.50).tilt, null);
+assert.equal(tiltOf({ below: 0.30, near: 0.20, above: 0.50 }, 0.50).tilt, 'wetter');
+assert.equal(tiltOf({ below: 0.10, near: 0.10, above: 0.80 }, null).headline, false);
+assert.equal(tiltOf({ below: 0.10, near: 0.10, above: 0.80 }, null).tilt, null);
+assert.equal(tiltOf({ below: 0.30, near: 0.30, above: 0.40 }).headline, true);
+let tiltFloor = 0, tiltStopped = false;
+for (const row of cal.weekly) {
+    if (!('tilt_min' in row)) continue;
+    // skill does not come back with lead: thresholds never loosen, and none after the first null
+    if (tiltStopped) assert.equal(row.tilt_min, null, `week ${row.week}: no headline after a week that earned none`);
+    if (row.tilt_min !== null) assert.ok(row.tilt_min >= tiltFloor, `week ${row.week}: never called more readily than an earlier week`);
+    const ownNull = row.tilt_min === null && !tiltStopped && !('tilt_min_measured' in row);
+    tiltStopped ||= row.tilt_min === null; tiltFloor = row.tilt_min ?? tiltFloor;
+    const r = row.top_tercile_reliability;
+    assert.ok(Array.isArray(r) && r.length >= 3, `week ${row.week}: the reliability table the threshold was read from`);
+    const pick = r.find((x) => x.p_min === row.tilt_min);
+    if (ownNull) assert.ok(r.every((x) => x.hit_rate == null || x.hit_rate < 0.5 || x.share < 0.05), `week ${row.week}: null only when no threshold earns it`);
+    else if (row.tilt_min !== null && !('tilt_min_measured' in row)) {
+        assert.ok(pick && pick.hit_rate >= 0.5 && pick.share >= 0.05, `week ${row.week}: tilt_min ${row.tilt_min} must earn its headline`);
+        assert.ok(r.filter((x) => x.p_min < row.tilt_min).every((x) => x.hit_rate < 0.5 || x.share < 0.05), `week ${row.week}: the SMALLEST such threshold`);
+    }
+    const o = weeklyOutlook(cal, { week: row.week, ensWeekMm: 30, climWeekMm: 12 });
+    assert.equal(o.tiltMin, row.tilt_min);
+}
 for (const w of [1, 2, 3, 4]) {
     for (const f of [0, 2, 20, 200]) {
         const r = weeklyOutlook(cal, { week: w, ensWeekMm: f, climWeekMm: 20 });

@@ -1,12 +1,13 @@
 # EarthView precipitation outlook — 1 to 35 days, with its accuracy measured
 
-*Written 2026-12-01..08. Status: **MEASURED; EarthView step E built; P1 slices 1–3 built (2026-12-08).** The
+*Written 2026-12-01..08. Status: **MEASURED; EarthView step E built; P1 slices 1–3 + P2 slice 1 built (2026-12-08).** The
 numbers in §1 are real — GEFS forecasts scored against rain gauges — and reproduce
 with `scripts/precip_skill_spike/` (§9). §7 #1–#4, #6, #7 are built; the first P1
 slice (the baked calibration + the JS evaluator, §8) is built, slice 2 fitted it
 on 20 years of reforecasts (§8 — it confirmed slice 1 and corrected item 4 below), and
 slice 3 put it on a page: GEFS (mean + 5 members) in the Climalytix archive, baked gauge
-normals, and the Rain outlook card on climalytix.html. EarthView's strip is still to come.*
+normals, and the Rain outlook card on climalytix.html. P2 slice 1 put it on EarthView (the
+verdict card's Rain odds + a rain lane on the time strip) and settled the weekly headline rule (§5).*
 
 The ask: a precipitation forecast on EarthView reaching a month out, daily and
 weekly dialled in as close to reality as we can get, and **a calculation of
@@ -235,6 +236,26 @@ strip: pick the threshold from the reliability of the TOP tercile per week
 (out of sample), or show the three odds and drop the headline phrase past week 2.
 `tiltOf` in `js/precip-outlook.js` holds the rule in one place.
 
+**SETTLED 2026-12-08 (P2 slice 1), from the top tercile's own reliability, out of sample.**
+The bake now stores, per week, how often the most likely tercile was the one observed at
+each call strength (`top_tercile_reliability`, p ≥ 0.40 … 0.70) and the smallest threshold
+at which it is right **≥ 50 %** of the time on **≥ 5 %** of weeks (`tilt_min`):
+
+| Week | right at p ≥ 0.40 (share) | at ≥ 0.45 | at ≥ 0.50 | `tilt_min` |
+|---|---|---|---|---|
+| 1 | 62 % (79 %) | 66 % (67 %) | 69 % (56 %) | **0.40** |
+| 2 | 49 % (72 %) | 53 % (44 %) | 58 % (25 %) | **0.45** |
+| 3 | 43 % (71 %) | 50 % (23 %) | 60 % (4.7 %) | **none** |
+| 4 | 42 % (78 %) | 51 % (8.7 %) | 67 % (0.2 %) | **none** (measured 0.45, see below) |
+
+Week 4's 51 % at 0.45 against week 3's 49.7 % is noise: the threshold is read on the pairs
+it is scored on, and the pairs are spatially correlated. **Skill does not come back with
+lead**, so the bake makes the thresholds non-decreasing and gives no headline to any week
+after the first that earns none (`tilt_min_measured` keeps what was read). The result is
+the "drop the phrase past week 2" option, reached from data. Weeks 3–4 show their three
+odds with *"No call this far out — the three odds as measured"*; the odds are still the
+calibrated ones.
+
 ## 6. The ledger — accuracy measured forever, not once
 
 The CME ledger pattern (`js/cme-ledger-status.js`): a daily cron locks each
@@ -279,6 +300,7 @@ On a real GPU #4–#5 shrink a lot; #1–#3 and #6–#7 do not depend on the GPU
 |  ↳ P1 slice 2 (2026-12-07) | GEFS v12 REFORECAST, 1 043 Wednesday 00Z inits 2000–2019, 5 members (c00 + p01–p04; `fetch_reforecast.py` — days 1–10 are 0.25° and SUBSAMPLED onto the 0.5° nodes so every lead is sampled as the operational fields are), at 1 462 gauges ≥ 80 % complete 2000–2019, one per 2° box (`reforecast_stations.py`). The bake fits it 4-fold out of sample by 5-year block (normals, reporting offset and fits from the other 15 years) BESIDE slice 1's operational fit, and ships per lead/week whichever scores better on the 2025–26 operational pairs (`row.source`; both scores stored). Two forecast-free controls are stored beside every score. `--check` reproduces byte-for-byte (~5 min). | **MEASURED:** the reforecast fit, never shown a 2025–26 forecast, lands within 0.001–0.012 BSS of the operational fit on 2025–26 and ships for days 2–3 only (+0.001, noise-sized); it trails past day 4 (5-member vs 31-member mean). Its own 20-year out-of-sample BSS is 0.368 d1 / 0.148 d5 / 0.015 d10. **Spread** (share of the 5 members ≥ 1 mm) adds **+0.012 BSS days 1–5**, +0.003 by day 10 — measured, NOT shipped (no members at inference). The daily forecast-free control is ≤ 0.002; the WEEKLY one is 0.016 (item 4 corrected). MAE was dropped as the amount-map chooser: a scrambled forecast "beat" the real one on it (it rewards dry-leaning maps). Still open: members in the ingest (for the spread term), a current gridded normal. |
 |  ↳ P1 slice 3 (2026-12-08) | **GEFS in our archive + the first page.** `scripts/climalytix_ingest/gefs.py` (GitHub Actions job `gefs` in `climalytix-ingest.yml`, 04:41 + 10:41 UT) ingests the 00z GEFS v12 run — APCP only, the published 31-member mean (`geavg`, what the operational fit was trained on) and members c00 + p01–p04 (the five the reforecast carries), 6-hourly 6–840 h at 0.5° — into R2 point tiles under `climalytix/nwp/gefs/0p50/`, served by `/api/climalytix/nwp?source=gefs` (registered, own freshness limits). **Gauge normals**: `scripts/build-precip-normals.py` bakes `data/precip/normals/` — every GHCN gauge ≥ 80 % complete 2016–2024, one per 0.25° box, through `scripts/precip_climatology.py` (the SAME function and years the operational fit used, now ONE copy imported by both bakes), sampled every 5 days, `--check`-reproducible. `js/precip-normals.js` reads the nearest gauge within 75 km (none ⇒ no odds, said). `js/climalytix/precip-site.js` assembles local calendar days (to the nearest 6 h) and weeks and hands them to `js/precip-outlook.js`; `precip-view.js` is the card. | **MEASURED:** the ingest's tiles equal the spike's independently fetched 2026-09-30 `geavg` arrays to float16 precision (4.6e-4 relative) at five tiles × 8 leads. Only 00z reaches 840 h, and its f840 files land ~02:30 (members) / 03:30 (mean) UT the next day — the archive's newest run is always ~1 day old. Normals: 19 553 gauges pass coverage, 11 659 kept; the 5-day sampling error is p99 0.018 in wet-day frequency (published in `index.json`). Not yet: the spread term fitted on OPERATIONAL members (the members are now archived daily — a few months of them will fit it); the members' count is shown RAW and labelled so; a day is the local calendar day while the fit used each gauge's reporting day (disclosed). |
 | **P2** | `/api/precip/outlook` + verdict card day view (d1–10) + "Next 4 weeks" strip | browser gate with a synthetic outlook; dead feed ⇒ no numbers, says why |
+|  ↳ P2 slice 1 (2026-12-08) | **EarthView's rain odds.** The verdict card gains a "Rain odds" section (days 1–10 as calibrated chance of a ≥ 1 mm day with the date's normal as a tick, then weeks 1–4 as drier / near / wetter) and the time strip under the slider gains a 3 px **rain lane** on the slider's own axis: one cell per LOCAL day to day 10, then the week the remaining days belong to, coloured by its call. Both read ONE source (`js/verdict-rain.js`, imported after the card paints) over ONE loader shared with Climalytix (`js/precip-feed.js`); layout is the PURE `js/verdict-rain-model.js`. A tapped day moves the CLOCK to that day's local noon through the slider's own value + events, so clouds, wind and the Sun go with it. No new API route: the archive route already serves it (`/api/precip/outlook` was not needed). The headline rule is settled (§5). | `node tests/verdict-rain-model.mjs` (lane cells are local midnights on the strip's own axis; the rain falls in its own days; UTC-midnight control moves buckets; weeks only past day 10; a refusal draws nothing) + `tests/earth-rain-outlook.spec.js` (card and lane carry the source's own numbers; a tap sets the slider; no GEFS run ⇒ no odds, no lane, said). |
 | **P3** | the ledger cron + skill card + status registration | `node tests/precip-ledger.mjs`; production probe workflow like `cme-ledger-daily.yml` |
 | **P4** | ECMWF open-data ENS blend; MJO/ENSO predictors for weeks 3–4; globe tercile layer | each kept ONLY if it beats P1 out of sample |
 

@@ -16,9 +16,8 @@
  *   · Markup is rebuilt only when data or units change; there are no inputs inside.
  */
 
-import { nwpPath } from './point-tile.js';
-import { shardsNear, nearestGauge, NORMAL_MAX_KM } from '../precip-normals.js';
-import { buildPrecipOutlook, isoDate } from './precip-site.js';
+import { NORMAL_MAX_KM } from '../precip-normals.js';
+import { loadPrecipOutlook } from '../precip-feed.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pc = (p) => (p == null ? '—' : `${Math.round(p * 100)} %`);
@@ -36,26 +35,6 @@ const ARCHIVE_REASONS = {
     no_run_published: 'no GEFS run has been ingested yet',
 };
 
-const cache = new Map();
-function getJson(url) {
-    if (!cache.has(url)) {
-        cache.set(url, fetch(url, { headers: { Accept: 'application/json' } })
-            .then((r) => (r.ok ? r.json() : null)).catch(() => null)
-            .then((j) => { if (!j) cache.delete(url); return j; }));
-    }
-    return cache.get(url);
-}
-
-/** The nearest gauge's normals for a site: { gauge, samples, index } or { gauge: null }. */
-export async function loadNormals(site, base = 'data/precip') {
-    const index = await getJson(`${base}/normals/index.json`);
-    if (!index) return { gauge: null, samples: null, index: null, failed: true };
-    const names = shardsNear(site.lat, site.lon, { available: Object.keys(index.shards || {}) });
-    const shards = await Promise.all(names.map((n) => getJson(`${base}/normals/${n}.json`)));
-    if (shards.some((s) => !s)) return { gauge: null, samples: index.samples, index, failed: true };
-    return { gauge: nearestGauge(shards, site.lat, site.lon), samples: index.samples, index };
-}
-
 export function mountPrecipOutlook(root, deps) {
     const body = root.querySelector('#cx-rain-body');
     const P = { token: 0, site: null, state: 'idle', model: null, why: '', normalsFailed: false };
@@ -65,25 +44,15 @@ export function mountPrecipOutlook(root, deps) {
         Object.assign(P, { site, state: site ? 'loading' : 'idle', model: null, why: '', normalsFailed: false });
         render();
         if (!site) return;
-        const [nwp, normals, cal] = await Promise.all([
-            fetch(nwpPath({ ...site, source: 'gefs' }), { headers: { Accept: 'application/json' } })
-                .then((r) => (r.ok ? r.json() : null)).catch(() => null),
-            loadNormals(site),
-            getJson('data/precip/calibration.json'),
-        ]);
+        const { model, normalsFailed } = await loadPrecipOutlook(site, { utcOffsetS: deps.utcOffsetS?.() });
         if (token !== P.token) return;
-        const today = isoDate(Date.now() + localOffsetS(site) * 1000);
-        P.model = buildPrecipOutlook({ body: nwp, site, gauge: normals.gauge, samples: normals.samples, cal, today });
-        P.normalsFailed = !!normals.failed;
+        P.model = model;
+        P.normalsFailed = normalsFailed;
         P.state = P.model.state;
         P.why = P.model.state === 'down' ? (P.model.reasons || [])[0] || 'unavailable' : '';
         render();
     }
 
-    const localOffsetS = (site) => {
-        const o = deps.utcOffsetS?.();
-        return Number.isFinite(o) && o !== 0 ? o : Math.round(site.lon / 15) * 3600;
-    };
     const mm = (v) => (v == null ? '—' : deps.fmtText('precip', v));
 
     function dayCell(d) {

@@ -327,6 +327,7 @@ html.theme-light .tc-strip-tip {
 }
 html.theme-light .tc-strip-tip-head { color: #006a91; }
 html.theme-light .tc-strip-tip-src  { color: #5a6a7a; }
+html.theme-light .tc-strip-tip-rain { color: #1f6fd0; }
 html.theme-light .tc-strip-mark { background: rgba(255,255,255,.95); color: #3d6a7a; }
 html.theme-light .tc-strip-mark.ev-rain-start { color: #1f6fd0; }
 html.theme-light .tc-strip-mark.ev-rain-stop  { color: #4f6a90; }
@@ -2564,6 +2565,7 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 .tc-strip-tip[hidden] { display: none; }
 .tc-strip-tip-head { color: #0ee; font: 600 10px ui-monospace, monospace; margin-bottom: 2px; }
 .tc-strip-tip-src  { color: #8aa; font-size: 9.5px; margin-top: 2px; }
+.tc-strip-tip-rain { color: #8fc2ff; font-size: 10px; margin-top: 2px; }
 @media (max-width: 768px) { #tc-strip { height: 44px; } }
 /* Event markers ride a 13 px lane at the strip's top (js/time-strip.js
    MARK_LANE). Real buttons: tab-reachable, labelled, click = jump there. */
@@ -6784,6 +6786,19 @@ const EV_VERDICT_ON = EV_VERDICT_QUERY !== '0'
                             { horizonH: 48, minPeakDeg: 20, maxPasses: 10 });
                     },
                     flagSource: EV_VERDICT_QUERY === '1' ? 'query' : EV_VERDICT_LS === '1' ? 'ls' : 'default',
+                    // Rain odds (js/verdict-rain.js, lazy): a tapped day moves the CLOCK
+                    // through the slider's own value + events — the one way the time strip
+                    // scrubs too — so clouds, wind and the Sun follow; the time strip
+                    // draws the same outlook as a lane (getRain below).
+                    scrubTo: (t) => {
+                        const el = document.getElementById('tc-scrub');
+                        if (!el) return;
+                        const v = Math.max(+el.min, Math.min(+el.max, Math.round((t - Date.now()) / 60_000)));
+                        el.value = String(v);
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                        el.dispatchEvent(new Event('change', { bubbles: true }));
+                    },
+                    onRainOutlook: (r) => { window.__evRain = r; window.__evTimeStrip?.refresh?.(); },
                 });
                 // 3-day outlook fill (fail-quiet, off the boot path): the
                 // shared flux-rope provider runs the ensemble engine; its
@@ -15685,6 +15700,12 @@ try {
         scrubEl: _scrubEl,
         cube: wxCube,
         getKpRows: () => _lastSwState?.kp_forecast ?? null,
+        // The verdict card's rain outlook (js/verdict-rain.js), drawn as a lane on this
+        // strip only for the place it was fetched for.
+        getRain: () => {
+            const r = window.__evRain;
+            return r?.model && r.loc ? { model: r.model, offsetS: r.offsetS, lat: r.loc.lat, lon: r.loc.lon } : null;
+        },
         onLoopChange: (st) => {
             const b = document.getElementById('tc-loop');
             if (b) {

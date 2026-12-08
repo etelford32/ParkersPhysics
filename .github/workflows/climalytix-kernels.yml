@@ -122,6 +122,9 @@ on:
       - 'tests/fixtures/climalytix-mocks.mjs'
       - 'js/precip-outlook.js'
       - 'js/precip-normals.js'
+      - 'js/precip-feed.js'
+      - 'js/verdict-rain-model.js'
+      - 'tests/verdict-rain-model.mjs'
       - 'data/precip/**'
       - 'tests/precip-*.mjs'
       - 'tests/fixtures/precip/**'
@@ -146,6 +149,9 @@ on:
       - 'tests/fixtures/climalytix-mocks.mjs'
       - 'js/precip-outlook.js'
       - 'js/precip-normals.js'
+      - 'js/precip-feed.js'
+      - 'js/verdict-rain-model.js'
+      - 'tests/verdict-rain-model.mjs'
       - 'data/precip/**'
       - 'tests/precip-*.mjs'
       - 'tests/fixtures/precip/**'
@@ -186,6 +192,7 @@ jobs:
           node tests/precip-outlook.mjs
           node tests/precip-normals.mjs
           node tests/climalytix-precip-site.mjs
+          node tests/verdict-rain-model.mjs
       - name: timeline model
         run: node tests/climalytix-timeline.mjs
       - name: archive route
