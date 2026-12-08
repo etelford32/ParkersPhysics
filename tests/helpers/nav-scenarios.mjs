@@ -16,9 +16,10 @@
  *   click()             press + release the primary button where the pointer is
  *   wait(ms)
  *
- * `control: true` adds the NEGATIVE CONTROL — the 2026-12 bug put back by
- * rewriting the nav's innerHTML under a hovered menu. It must FAIL; a runner
- * that reports it passing has lost the ability to see a flicker.
+ * `control: true` adds the NEGATIVE CONTROLS — each a 2026-12 bug put back (a
+ * menu-level pointerleave, the caret click toggling a hovered menu shut, a raw
+ * innerHTML rebuild under a hovered menu). Each must FAIL; a runner that
+ * reports one passing has lost the ability to see a flicker.
  */
 import { NAV_PROBE_SOURCE } from './nav-probe.mjs';
 import { analyzeNavRecord, openAt } from './nav-flicker.mjs';
@@ -194,37 +195,26 @@ export async function runNavScenarios(ad, opts = {}) {
     });
 
     // 5. Hover then click the caret straight away: it must PIN, not toggle shut.
-    await scenario('hover then click the caret pins the menu', async (P) => {
+    await scenario('clicking the caret of a hovered menu never closes it', async (P) => {
         const id = ids[0];
         const d = drop(id);
         await go(centre(d.toggle));
-        await ad.wait(120);
-        await ad.click();
-        await ad.wait(400);
-        // The nav PINS a caret click that lands within 700 ms of the hover
-        // that opened the menu, and TOGGLES (closes) one that lands later —
-        // both are the design. A remote driver can add hundreds of ms
-        // between the move and the click (real Edge on a macOS runner did),
-        // so the expectation follows the gap the page itself measured.
-        const rec = await read();
-        const down = rec.marks.filter(m => m.kind === 'pointerdown').pop();
-        const opened = down && rec.events.filter(e => e.open && e.id === id && e.t <= down.t).pop();
-        const gap = down && opened ? down.t - opened.t : null;
-        if (gap == null) P.push(`no pointerdown/open recorded (down ${!!down}, open ${!!opened})`);
-        else if (gap < 650) await expectOpen(id, P, `after hover + caret click ${Math.round(gap)} ms later`);
-        else {
-            log(`    (driver latency: the click landed ${Math.round(gap)} ms after the hover-open — past the 700 ms pin window, so it must CLOSE)`);
-            await expectClosed(id, P, `after a caret click ${Math.round(gap)} ms after the hover-open`);
-            await ad.exec(`window.__navProbe.markAt('click-close', ${down.t - 1})`);
-            await mark('click-close');
-            await ad.click();               // reopen, so the rest of the scenario holds
+        // Owner, 2026-12: a menu the pointer is hovering must not close on a
+        // caret click, however long after the hover-open the click lands.
+        // Three clicks: at once, after a read-length pause, and once more —
+        // the menu stays open through all of them (no click-close mark is
+        // set, so a close here fails as 'closed under the pointer').
+        for (const pause of [120, 1100, 300]) {
+            await ad.wait(pause);
+            await ad.click();
             await ad.wait(400);
-            await expectOpen(id, P, 'after a second caret click');
+            await expectOpen(id, P, `after a caret click ${pause} ms into the hover`);
         }
-        await mark('click-close');
-        await ad.click();
-        await ad.wait(450);
-        await expectClosed(id, P, 'after a second, deliberate caret click');
+        // Leaving still closes it (the drop's pointerleave + 250 ms grace).
+        await mark('leave');
+        await go(neutral);
+        await ad.wait(600);
+        await expectClosed(id, P, 'after the pointer left the pinned menu');
     });
 
     // 6. The nav re-renders (auth-changed) under a hovered menu.
@@ -269,6 +259,25 @@ export async function runNavScenarios(ad, opts = {}) {
             await ad.wait(80);
             await go({ x: c.x, y: top + 4 }, { pxPerMs: 0.3, bow: 0 });
             await ad.wait(700);
+        }, { expectFail: true });
+    }
+
+    // 7c. NEGATIVE CONTROL: the caret TOGGLE put back — the pre-2026-12
+    //     behaviour that closed a hovered menu on a click landing more than
+    //     700 ms after the hover-open. It must be seen as a close under the
+    //     pointer.
+    if (opts.control !== false) {
+        await scenario('NEGATIVE CONTROL: caret click toggles a hovered menu shut', async (P) => {
+            const id = ids[0];
+            await ad.exec(`(function(){ var d = document.querySelector('.nav-drop[data-drop=${JSON.stringify(id)}]');
+              var t = d.querySelector('.nav-drop-toggle');
+              t.addEventListener('click', function (e) { if (d.classList.contains('open')) {
+                e.stopImmediatePropagation(); e.preventDefault(); d.classList.remove('open'); } }, true);
+              return 1; })()`);
+            await go(centre(drop(id).toggle));
+            await ad.wait(1100);
+            await ad.click();
+            await ad.wait(600);
         }, { expectFail: true });
     }
 

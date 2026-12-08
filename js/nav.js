@@ -824,12 +824,6 @@ export function initNav(activeId = '') {
         const btn = drop.querySelector('.nav-drop-toggle');
         const dropMenu = drop.querySelector('.nav-drop-menu');
         let closeTimer = null;
-        // When hover last opened this menu. A pointer user who hovers a chip
-        // and then clicks its caret means "open", but the hover got there
-        // first and the click used to TOGGLE it shut — open, close, and open
-        // again on the next twitch of the mouse. A click this soon after a
-        // hover-open pins the menu instead of closing it.
-        let hoverOpenedAt = 0;
 
         function openDrop() {
             clearTimeout(closeTimer);
@@ -866,7 +860,6 @@ export function initNav(activeId = '') {
         // this entire path off touch devices and out of the burger menu.
         drop.addEventListener('pointerenter', e => {
             if (!_canHover(e)) return;
-            if (!drop.classList.contains('open')) hoverOpenedAt = performance.now();
             openDrop();
         });
         drop.addEventListener('pointerleave', e => {
@@ -891,19 +884,33 @@ export function initNav(activeId = '') {
             });
         }
 
-        // Click/tap toggle — works on all devices
+        // Click/tap toggle — works on all devices, EXCEPT that a mouse click
+        // on the caret of a menu the pointer is HOVERING never closes it
+        // (owner, 2026-12: "i dont want it to close if its hovered"). It
+        // used to toggle unless the click landed within 700 ms of the hover
+        // that opened it, so a reader who hovered, read, then clicked the
+        // caret saw the menu vanish under the pointer — and a slow driver or
+        // a slow hand crossed that window (measured 720 ms on real macOS
+        // Chrome/Edge). The click PINS instead; leaving still closes (the
+        // drop's pointerleave), as do Esc and a click elsewhere. Taps
+        // (touch / pen, or the burger accordion) and the keyboard (detail 0
+        // — an Enter/Space on the focused caret) keep the plain toggle:
+        // :hover sticks after a tap on some phones and a keyboard user has
+        // no other way to close it.
         btn?.addEventListener('click', e => {
             e.stopPropagation();
             e.preventDefault();
-            // hoverOpenedAt is only ever set by a MOUSE hover (gate 2 above),
-            // so a tap can never qualify.
-            const justHovered = hoverOpenedAt > 0 && performance.now() - hoverOpenedAt < 700;
-            if (drop.classList.contains('open') && !justHovered) {
+            const hoveredByMouse = e.detail > 0
+                && window.innerWidth > MOBILE_NAV_MAX
+                && e.pointerType !== 'touch' && e.pointerType !== 'pen'
+                && document.body.dataset.ppLastWasTouch !== 'true'
+                && drop.matches(':hover');
+            if (drop.classList.contains('open') && !hoveredByMouse) {
                 closeDrop();
             } else {
+                clearTimeout(closeTimer);
                 openDrop();
                 drop.dataset.pinned = '1';
-                hoverOpenedAt = 0;
             }
         });
     });

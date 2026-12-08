@@ -280,7 +280,7 @@ test.describe('nav — desktop widths', () => {
         await page.evaluate(() => localStorage.removeItem('pp_auth'));
     });
 
-    test('clicking the caret right after hovering keeps the menu open', async ({ page }) => {
+    test('clicking the caret of a hovered menu keeps it open', async ({ page }) => {
         await page.setViewportSize({ width: 1600, height: 900 });
         await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
         await waitForNavStable(page);
@@ -290,9 +290,14 @@ test.describe('nav — desktop widths', () => {
         await drop.locator('.nav-drop-toggle').click();
         await page.waitForTimeout(300);
         await expect(drop, 'hover opened it and the click that followed closed it').toHaveClass(/open/);
-        // A deliberate second click still closes it.
-        await page.waitForTimeout(500);
+        // A second click while the pointer still hovers it does NOT close it
+        // (owner, 2026-12: a hovered menu never closes on a caret click,
+        // however late the click lands). Leaving the menu closes it.
+        await page.waitForTimeout(1100);
         await drop.locator('.nav-drop-toggle').click();
+        await page.waitForTimeout(400);
+        await expect(drop, 'a caret click closed the menu the pointer was hovering').toHaveClass(/open/);
+        await page.mouse.move(800, 700, { steps: 8 });
         await expect(drop).not.toHaveClass(/open/);
     });
 

@@ -10,7 +10,7 @@
  *
  * The SAME scenarios run in the real Safari, Chrome, Edge and Firefox through
  * scripts/real-browser-nav.mjs (.github/workflows/nav-real-browsers.yml).
- * Each run ends with a NEGATIVE CONTROL (the 2026-12 rebuild bug put back)
+ * Each run ends with NEGATIVE CONTROLS (the 2026-12 bugs put back)
  * that MUST be reported as a flicker, so a green run proves the recorder can
  * still see one.
  */
