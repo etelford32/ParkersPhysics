@@ -50,6 +50,15 @@ const RECTS = `(function () {
 export async function runNavScenarios(ad, opts = {}) {
     const seed = opts.seed ?? 1;
     const log = opts.log ?? (() => {});
+    // The cookie-consent banner is fixed to the bottom of every page and
+    // takes the pointer there. On a short window (a macOS runner gave 604 px)
+    // it covers the lower part of the taller panels, so a pointer 'in the
+    // panel' was really on the banner and the menu correctly closed — three
+    // browsers 'failed' on that. A first-time visitor sees the banner too;
+    // the gate is about the nav, so it is hidden for the run and says so.
+    await ad.exec(`(function(){ var st = document.createElement('style'); st.textContent = '.pp-consent-banner{display:none!important}';
+      document.head.appendChild(st); return 1; })()`);
+    log('cookie-consent banner hidden for the run');
     const installed = await ad.exec(NAV_PROBE_SOURCE);
     if (installed === 'no-nav') throw new Error('page has no <nav>');
     let geo = await ad.exec(RECTS);
