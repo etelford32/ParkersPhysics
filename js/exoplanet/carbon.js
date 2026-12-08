@@ -37,6 +37,15 @@
 // EPISODE with an end, and the solver keeps it as a state, not a steady
 // state: the warm branch is the one solved from a warm start, a snowball is
 // left only when a FROZEN start at the accumulated CO₂ melts.
+//
+// THE DRY HOTHOUSE (2026-12-08) is the same asymmetry with no end: once the
+// last surface water is gone there is no rain, so no weathering at all, and
+// the volcanoes' CO₂ piles up at the SAME accumulation rate the snowball uses
+// (`dryStep`) — the road Venus took. It is held at `DRY.capBar`, the Venus
+// anchor the greenhouse law is fitted through (beyond it τ would be an
+// extrapolation). NOT modelled, each making the real path FASTER: carbonate
+// rock breaking down as the crust heats, and a thick atmosphere's own heat
+// transport (the total pressure stays the preset's — see above).
 
 import { SIGMA } from './model.js';
 
@@ -44,6 +53,7 @@ export const P0_BAR = 280e-6;                // pre-industrial CO₂ (bar)
 export const WEATHERING = { landShare: 0.8, beta: 0.3, betaSeafloor: 0.25, Te: 13.7, landRef: 0.29 };
 export const OUTGASSING = { tauGyr: 2.5, earthAgeGyr: 4.57 };
 export const ACCUMULATION = 0.033;           // bar/Myr at today's Earth outgassing, no sink
+export const DRY = { capBar: 92 };          // the greenhouse law's Venus anchor
 export const SOURCES = {
     forcing: { cite: 'Myhre et al. 1998: ΔF = 5.35 ln(C/C₀) W m⁻²', verified: false },
     weathering: { cite: 'Walker, Hays & Kasting 1981 (β ≈ 0.3, T_e ≈ 13.7 K); sea-floor weathering after Sleep & Zahnle 2001 — exponents written from memory', verified: false },
@@ -76,6 +86,17 @@ export function weathering({ p, meanK, iceFraction = 0, landFraction = WEATHERIN
     const w = WEATHERING, x = Math.max(p, 1e-12) / P0_BAR;
     const land = w.landShare * (landFraction / w.landRef) * x ** w.beta * Math.exp((meanK - 288) / w.Te) * (1 - iceFraction);
     return land + (1 - w.landShare) * x ** w.betaSeafloor;
+}
+
+/**
+ * One time step on a planet with no surface water: no rain, no weathering,
+ * CO₂ accumulates at the outgassing rate (the snowball's own law) up to the
+ * Venus anchor. prev: { p } | null (null starts from today's Earth level).
+ */
+export function dryStep({ prev, V, dtMyr }) {
+    const p0 = prev?.p > 0 ? prev.p : P0_BAR;
+    const p = Math.min(DRY.capBar, p0 + ACCUMULATION * Math.max(V, 0) * Math.max(dtMyr, 0));
+    return { p, capped: p >= DRY.capBar, snowball: false, dry: true, V };
 }
 
 /**

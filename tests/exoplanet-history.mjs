@@ -15,7 +15,7 @@ import * as GEO from '../js/exoplanet/geology.js';
 import * as HI from '../js/exoplanet/history.js';
 import * as HF from '../js/exoplanet/history-frame.js';
 import * as M from '../js/exoplanet/model.js';
-import { EBM_CALIBRATION, transportFor } from '../js/exoplanet/ebm.js';
+import { EBM_CALIBRATION, transportFor, solveEbm } from '../js/exoplanet/ebm.js';
 
 let passed = 0;
 const ok = (name, fn) => { fn(); passed++; console.log(`  ✓ ${name}`); };
@@ -154,6 +154,15 @@ const run = (p, cfg) => { const g = HI.runHistory(p, cfg); let r; while (!(r = g
 const cfg = { width: 120, height: 60, futureGyr: 1 };
 const earth = run(earthInputs(), cfg);
 const today = earth.points.find(q => q.tMyr === earth.tNowMyr);
+ok('a dry planet keeps no thermostat: CO₂ piles up at the outgassing rate, held at the Venus anchor', () => {
+    const a = CB.dryStep({ prev: { p: 1e-3 }, V: 0.5, dtMyr: 100 });
+    near(a.p, 1e-3 + CB.ACCUMULATION * 0.5 * 100, 1e-12, 'accumulation');
+    const b = CB.dryStep({ prev: a, V: 0.5, dtMyr: 100 });
+    near(b.p - a.p, a.p - 1e-3, 1e-12, 'linear at constant outgassing');
+    const c = CB.dryStep({ prev: { p: 90 }, V: 1, dtMyr: 1000 });
+    assert.equal(c.p, CB.DRY.capBar); assert.ok(c.capped);
+    assert.equal(CB.dryStep({ prev: null, V: 0, dtMyr: 10 }).p, CB.P0_BAR, 'no outgassing ⇒ nothing added');
+});
 ok('Earth’s history lands on today: ~288 K, ~pre-industrial CO₂, one ocean', () => {
     near(today.meanK, 288, 4, 'mean K');
     assert.ok(today.pCO2 > CB.P0_BAR / 3 && today.pCO2 < 3 * CB.P0_BAR, `pCO₂ ${today.pCO2}`);
@@ -166,6 +175,22 @@ ok('the thermostat: the faint young Earth held more CO₂ and stayed unfrozen (c
     const noCycle = run(earthInputs({ geo: { seed: 5, regime: 'stagnant', gelNowM: 2620 } }), cfg);
     const e2 = noCycle.points.find(q => q.phase === 'surface' && q.tMyr > 500);
     assert.ok(e2.meanK < early.meanK - 10, `no cycle ${e2.meanK} vs ${early.meanK}`);
+});
+ok('Earth’s far future: the oceans go and a dry hothouse builds (control: the old rule held Earth’s greenhouse)', () => {
+    const long = run(earthInputs(), { ...cfg, futureGyr: 2 });
+    const dryAt = long.events.find(e => e.kind === 'dry')?.tMyr;
+    assert.ok(dryAt > long.tNowMyr && dryAt < long.tNowMyr + 1500, `dries at ${dryAt}`);
+    const hot = long.points.filter(q => q.hothouse);
+    assert.ok(hot.length >= 5 && hot.every(q => q.tMyr >= dryAt && q.gelM <= 1));
+    for (let i = 1; i < hot.length; i++) assert.ok(hot[i].pCO2 >= hot[i - 1].pCO2 && hot[i].meanK > hot[i - 1].meanK - 1e-6, 'CO₂ and heat only build');
+    const end = hot.at(-1);
+    assert.ok(end.meanK > 500 && end.pCO2 > 1 && end.pCO2 <= CB.DRY.capBar, `end ${end.meanK} K at ${end.pCO2} bar`);
+    // NEGATIVE CONTROL: Earth's own greenhouse held at the same starlight (the rule before) stays temperate
+    const old = solveEbm({ S: end.S, tau: tauE, openAlbedo: EBM_CALIBRATION.openAlbedo, water: false, D: transportFor(1, 29), locked: false, obliquityDeg: 23.44, start: 'warm', internalK: M.T_INTERNAL_K, n: 45 });
+    assert.ok(old.meanK < 340 && end.meanK - old.meanK > 150, `held greenhouse ${old.meanK} K`);
+    // the frame says so
+    const f = HI.frameAt(long, end.tMyr);
+    assert.ok(f.hothouse && !f.snowball);
 });
 ok('the time line is ordered, reads back exactly, and its axis inverts', () => {
     for (let i = 1; i < earth.points.length; i++) assert.ok(earth.points[i].tMyr > earth.points[i - 1].tMyr);

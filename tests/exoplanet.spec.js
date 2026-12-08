@@ -228,14 +228,20 @@ test('through time: the history grows, scrubs from the disk to the future, and d
     // the far future is a projection, and the star is brighter
     // the whole frame — climate solve, relief, textures — is made by the worker: a frame on another plate snapshot gets ITS surface
     expect(await page.evaluate(() => window.__exo.hist.frames.mode)).toBe('worker');
+    // poll on the frame asked FOR, not just shown === wanted (that is already true of the last frame)
+    const settled = t => page.evaluate(t => { const H = window.__exo.hist; return Math.abs(H.frameWanted - t) < 20 && H.frameShown === H.frameWanted && H.reliefShown === H.reliefWanted; }, t);
     await seek(2500);
-    await expect.poll(() => page.evaluate(() => { const H = window.__exo.hist; return H.frame.phase === 'surface' && H.frameShown === H.frameWanted && H.reliefShown === H.reliefWanted; }), { timeout: 60_000 }).toBe(true);
+    await expect.poll(() => settled(2500), { timeout: 60_000 }).toBe(true);
+    expect(await page.evaluate(() => window.__exo.hist.frame.phase)).toBe('surface');
     const k2500 = await page.evaluate(() => window.__exo.hist.reliefShown);
     expect(await page.evaluate(() => window.__exo.hist.frames.ms)).toBeGreaterThan(0);
     await seek(5600);
-    await expect.poll(() => page.evaluate(() => { const H = window.__exo.hist; return H.frameShown === H.frameWanted && H.reliefShown === H.reliefWanted; }), { timeout: 60_000 }).toBe(true);
+    await expect.poll(() => settled(5600), { timeout: 60_000 }).toBe(true);
     expect(await page.evaluate(() => window.__exo.hist.reliefShown)).not.toBe(k2500);
     await expect(page.locator('#xp-hist-when')).toContainText('projection');
+    // by then the oceans are gone and the CO₂ has nowhere to go: a dry hothouse, drawn hot
+    await expect(page.locator('#xp-hist-frame')).toContainText('dry hothouse');
+    expect(await page.evaluate(() => window.__exo.hist.frame.meanK)).toBeGreaterThan(450);
     expect(await page.evaluate(() => window.__exo.hist.frame.S)).toBeGreaterThan(1);
     // an event jumps the clock
     await page.locator('#xp-hist-events [data-ev]').first().click();

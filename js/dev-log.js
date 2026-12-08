@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-hothouse', date: '2026-12-08', pr: null,
+      title: 'Exoplanet Simulator: when the oceans are gone, the planet turns into Venus', kind: 'improvement',
+      section: 'deep-space', icon: 'planet',
+      summary: 'Far in a planet\'s future its brightening star boils the oceans away. The simulator used to stop there; now, with no rain left to remove volcanic carbon dioxide, the planet heats toward Venus.',
+      highlights: [
+        'Earth\'s own future, as this model sees it: the oceans are gone about 400 million years from now, and 2 billion years from now the air holds about 34 times Earth\'s whole atmosphere in carbon dioxide, with the surface near 746 K (470 °C).',
+        'The carbon dioxide builds up at the same rate the model already uses under a frozen "snowball" planet, through the same greenhouse law fitted to Earth and Venus. It stops at Venus\'s 92 bar, where that law ends.',
+        'While oceans are still boiling away, the temperature shown is marked as a lower bound: this climate model has no steam atmosphere, and the readout says so.',
+        'The real path is probably faster: hot rock releasing its stored carbon, and the heat-spreading of a thick atmosphere, are not modelled. The readout says this too.',
+      ],
+      links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-history-worker', date: '2026-12-07', pr: null,
       title: 'Exoplanet Simulator: a planet\'s history grows in the background', kind: 'fix',
       section: 'deep-space', icon: 'planet',

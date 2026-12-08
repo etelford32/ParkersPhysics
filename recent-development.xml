@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Mon, 07 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 08 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Exoplanet Simulator: when the oceans are gone, the planet turns into Venus</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-hothouse</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-hothouse</guid>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;Far in a planet&amp;#39;s future its brightening star boils the oceans away. The simulator used to stop there; now, with no rain left to remove volcanic carbon dioxide, the planet heats toward Venus.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Earth&amp;#39;s own future, as this model sees it: the oceans are gone about 400 million years from now, and 2 billion years from now the air holds about 34 times Earth&amp;#39;s whole atmosphere in carbon dioxide, with the surface near 746 K (470 °C).&lt;/li&gt;&lt;li&gt;The carbon dioxide builds up at the same rate the model already uses under a frozen &amp;quot;snowball&amp;quot; planet, through the same greenhouse law fitted to Earth and Venus. It stops at Venus&amp;#39;s 92 bar, where that law ends.&lt;/li&gt;&lt;li&gt;While oceans are still boiling away, the temperature shown is marked as a lower bound: this climate model has no steam atmosphere, and the readout says so.&lt;/li&gt;&lt;li&gt;The real path is probably faster: hot rock releasing its stored carbon, and the heat-spreading of a thick atmosphere, are not modelled. The readout says this too.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Exoplanet Simulator: a planet&#39;s history grows in the background</title>
@@ -506,16 +516,6 @@
       <category>Platform</category>
       <category>Platform</category>
       <description>&lt;p&gt;Updated privacy and terms pages covering location, analytics and retention, plus a Data Processing Agreement for organisations.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/privacy.html&quot;&gt;Open Privacy Policy&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/eula.html&quot;&gt;Open Terms of Service&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/dpa.html&quot;&gt;Open Data Processing Agreement&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Orrery: let go of a locked body</title>
-      <link>https://parkersphysics.com/recent-development.html#orrery-deselect</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#orrery-deselect</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Solar System</category>
-      <description>&lt;p&gt;A clear way to deselect a planet, moon or asteroid and return to the free camera, with panels that no longer misjudge their own size.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

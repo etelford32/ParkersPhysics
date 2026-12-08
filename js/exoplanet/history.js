@@ -27,7 +27,7 @@
 
 import { luminosityHistory } from './stellar.js';
 import { assembly, magmaOcean, waterHistory, MAGMA, DISK } from './formation.js';
-import { greenhouseLaw, outgassing, cycleStep, P0_BAR } from './carbon.js';
+import { greenhouseLaw, outgassing, cycleStep, dryStep, P0_BAR } from './carbon.js';
 import { solveEbm } from './ebm.js';
 import { T_INTERNAL_K, ATMOSPHERES } from './model.js';
 import { transportFor } from './ebm.js';
@@ -159,7 +159,18 @@ export function* runHistory(p, cfg = {}) {
             locked, obliquityDeg: locked ? 0 : p.obliquityDeg, start, internalK: T_INTERNAL_K, n: C.ebmCells,
         });
         let pt;
-        if (carbonOn && hasWater) {
+        const steam = s > p.runawayS && gelM > 1;
+        if (carbonOn && !hasWater && hadOcean) {
+            // the dry hothouse: no rain, no weathering — CO₂ piles up (carbon.js dryStep)
+            const V = outgassing(t / 1000, p.gravity);
+            // the ocean ran out somewhere inside the step that first finds it gone: count half of it
+            const dt = i ? t - times[i - 1] : 0;
+            const r = dryStep({ prev, V, dtMyr: prev?.dry ? dt : dt / 2 });
+            if (r.capped && !prev?.capped) ev(t, 'venus', 'The air holds as much CO₂ as Venus’s: the model stops adding more');
+            prev = r;
+            const tau = law.at(r.p);
+            pt = { pCO2: r.p, tau, sol: climate(r.p, 'warm'), snowball: false, V, hothouse: true };
+        } else if (carbonOn && hasWater) {
             const V = outgassing(t / 1000, p.gravity);
             const r = cycleStep({ climate, prev, V, landFraction: landF(t), dtMyr: i ? t - times[i - 1] : 0 });
             if (r.event === 'freeze') ev(t, 'snowball', 'The planet freezes over — a snowball');
@@ -177,11 +188,12 @@ export function* runHistory(p, cfg = {}) {
         if (wasLocked === false && locked) ev(t, 'lock', 'Tides lock the planet: one side faces the star for good');
         wasLocked = locked;
         if (gelM > 1) { if (dried) { dried = false; ev(t, 'refill', 'Water returns: the mantle keeps degassing once the starlight falls below the runaway limit'); } hadOcean = true; }
-        else if (hadOcean && !dried) { dried = true; ev(t, 'dry', 'The last of the surface water is gone'); }
+        else if (hadOcean && !dried) { dried = true; ev(t, 'dry', carbonOn ? 'The last of the surface water is gone: with no rain to remove it, volcanic CO₂ starts to pile up' : 'The last of the surface water is gone'); }
         points.push({
             tMyr: t, L: a.L, S: s, phase: 'surface', starPhase: a.phase, future: t > tNow + 1e-6,
             meanK: pt.sol.meanK, iceFraction: pt.sol.iceFraction, snowball: pt.snowball, pCO2: pt.pCO2, tau: pt.tau,
             gelM, landFraction: landF(t), oceanFraction: oceanF(t), contFraction: contF(t), locked, runaway,
+            steam: steam && t > tSolid, hothouse: !!pt.hothouse,
         });
         yield { progress: 0.7 + 0.3 * (i + 1) / times.length, label: `Climate · ${fmtAge(t)}` };
     }
@@ -351,7 +363,7 @@ export function frameAt(h, tMyr) {
         Object.assign(out, {
             meanK: lerp('meanK'), iceFraction: lerp('iceFraction'), pCO2: lerp('pCO2'), tau: lerp('tau'), gelM: lerp('gelM'),
             landFraction: lerp('landFraction'), oceanFraction: lerp('oceanFraction'), contFraction: lerp('contFraction'),
-            snowball: !!c.snowball, locked: !!c.locked, runaway: !!c.runaway,
+            snowball: !!c.snowball, locked: !!c.locked, runaway: !!c.runaway, steam: !!c.steam, hothouse: !!c.hothouse,
         });
     }
     return out;

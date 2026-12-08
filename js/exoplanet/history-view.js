@@ -107,13 +107,14 @@ export function renderFrame(host, h, f) {
     if (f.phase === 'disk') rows.push(['Planet assembled', `${Math.round(f.massFraction * 100)} % of its final mass`]);
     if (f.phase === 'magma') rows.push(['Surface', `molten, ~${sig(f.magmaK, 3)} K <small>(schematic cooling)</small>`]);
     if (f.phase === 'surface') {
-        rows.push(['Mean surface temperature', `${sig(f.meanK, 3)} K${f.snowball ? ' — a snowball' : ''}`]);
+        rows.push(['Mean surface temperature', `${f.steam ? '≥ ' : ''}${sig(f.meanK, 3)} K${f.snowball ? ' — a snowball' : ''}${f.hothouse ? ' — a dry hothouse' : ''}`]);
         rows.push(['Ice cover', `${Math.round((f.iceFraction ?? 0) * 100)} %`]);
-        if (f.pCO2 != null) rows.push(['CO₂ in the air', `${sig(f.pCO2 * 1e3, 2)} mbar <small>(${sig(f.pCO2 / 280e-6, 2)} × pre-industrial Earth)</small>`]);
+        if (f.pCO2 != null) rows.push(['CO₂ in the air', `${f.pCO2 >= 1 ? `${sig(f.pCO2, 2)} bar` : `${sig(f.pCO2 * 1e3, 2)} mbar`} <small>(${sig(f.pCO2 / 280e-6, 2)} × pre-industrial Earth)</small>`]);
         rows.push(['Surface water', f.gelM > 0.5 ? fmtOceans(f.gelM) : 'none']);
         rows.push(['Ocean / land', `${Math.round((f.oceanFraction ?? 0) * 100)} % / ${Math.round((f.landFraction ?? 0) * 100)} %`]);
         rows.push(['Continental crust', `${Math.round((f.contFraction ?? 0) * 100)} % of the surface`]);
-        if (f.runaway) rows.push(['', '<small>starlight above the runaway-greenhouse limit: water is escaping (the model does not draw the hothouse itself)</small>']);
+        if (f.steam) rows.push(['', '<small>starlight above the runaway-greenhouse limit: the oceans are boiling into a steam atmosphere and escaping. The temperature shown is a LOWER bound — this energy-balance model has no steam atmosphere</small>']);
+        if (f.hothouse) rows.push(['', '<small>a dry hothouse: with no rain, nothing removes volcanic CO₂, so it piles up — the road Venus took (modelled, capped at Venus’s 92 bar)</small>']);
     }
     host.innerHTML = `<table class="xp-table">${rows.map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('')}</table>`;
 }
