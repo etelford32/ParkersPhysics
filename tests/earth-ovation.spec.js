@@ -56,6 +56,13 @@ async function halves(page, phases = 3) {
     for (let i = 0; i < phases; i++) {
         await frames(page, 3);
         const r = await page.evaluate(() => {
+            // The live feed can still land between evaluates (today's real Kp
+            // 0.7 gates the Kp ring off entirely), so the gate's state is put
+            // back inside the same synchronous block that measures.
+            const base = window.__evLastSw?.() ?? {};
+            window.dispatchEvent(new CustomEvent('swpc-update', { detail: { ...base, __gate: true,
+                kp: 4, aurora_power_north: 40, aurora_power_south: 40, aurora_power_source: 'gate',
+                derived: { ...(base.derived ?? {}), aurora_north_norm: 0.7, aurora_south_norm: 0.7 } } }));
             const layer = (on) => {
                 const el = document.getElementById('lyr-aurora');
                 if (el.checked !== on) { el.checked = on; el.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -97,6 +104,15 @@ test.describe('EarthView aurora is NOAA\'s map', () => {
                 const el = document.getElementById('lyr-aurora');
                 if (!el.checked) { el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); }
             });
+            // A moderate night on the feed (Kp 4, 40 GW) so the Kp control has a
+            // ring to draw; only the gate's own states reach the handler after.
+            await page.evaluate(() => {
+                const base = window.__evLastSw?.() ?? {};
+                window.addEventListener('swpc-update', (e) => { if (!e.detail?.__gate) e.stopImmediatePropagation(); }, { capture: true });
+                window.dispatchEvent(new CustomEvent('swpc-update', { detail: { ...base, __gate: true,
+                    kp: 4, aurora_power_north: 40, aurora_power_south: 40, aurora_power_source: 'gate',
+                    derived: { ...(base.derived ?? {}), aurora_north_norm: 0.7, aurora_south_norm: 0.7 } } }));
+            });
             // Polar night from above the north pole (Sun at −22°, December).
             await page.evaluate(() => window.__evTestPose({ pos: [0, 3.6, 0.9], look: [0, 0, 0], up: [0, 0, -1] }));
             const s = [1, -0.4, 0], sl = Math.hypot(...s);
@@ -105,7 +121,8 @@ test.describe('EarthView aurora is NOAA\'s map', () => {
             const E = await measure(page, state, 'east');
             const W = await measure(page, state, 'west');
             const label = await page.locator('#lyr-aurora-src').textContent();
-            const dbl = (E.light.east / Math.max(E.light.west, 1)) / (W.light.east / Math.max(W.light.west, 1));
+            // +1 on every sum: an exactly empty half must not make 0/0 or x/0.
+            const dbl = ((E.light.east + 1) / (E.light.west + 1)) / ((W.light.east + 1) / (W.light.west + 1));
             console.log(`[ovation ${mode}]`, JSON.stringify({ label, E: E.light, W: W.light, doubleRatio: dbl,
                 on: [E.st.on, W.st.on], peak: E.st.peak }));
 
@@ -117,12 +134,12 @@ test.describe('EarthView aurora is NOAA\'s map', () => {
                 // The light goes where the probability is.
                 expect(E.light.east).toBeGreaterThan(0);
                 expect(W.light.west).toBeGreaterThan(0);
-                expect(dbl).toBeGreaterThan(10);
+                expect(dbl).toBeGreaterThan(100);
             } else {
                 expect(E.st.on).toBe(0);
                 expect(label).toMatch(/Kp model.*feed down/);
                 // The ring is drawn, and ignores the planting.
-                expect(E.light.east + E.light.west).toBeGreaterThan(0);
+                expect(E.light.east + E.light.west).toBeGreaterThan(1000);
                 expect(dbl).toBeGreaterThan(0.7);
                 expect(dbl).toBeLessThan(1.4);
             }

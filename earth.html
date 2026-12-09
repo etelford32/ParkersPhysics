@@ -6875,14 +6875,22 @@ window.addEventListener('swpc-update', e => {
     // SunEarthCoupling.start() listens to 'swpc-update' and calls
     // magnetosphere.update() with the L1-propagation-delay-corrected state.
     // We still need to call updateMagnetospherePanel() here for the panel values.
+    _swGeospaceTail(sw);
+});
+// The three objects below are declared thousands of lines further down, past
+// a top-level await, so a feed answer that lands early reached them in their
+// temporal dead zone ("Cannot access 'magnetosphere' before initialization",
+// seen 2026-12-09 when the aurora gate's fixture answered fast). Until they
+// exist the tail is skipped; `_swGeospaceReady()` replays the last state.
+var _swGeospaceUp = false;
+function _swGeospaceTail(sw) {
+    if (!_swGeospaceUp) return;
     updateMagnetospherePanel();
-
     // ── Exosphere / geocorona boundary (solar-wind pressure balance)
     exosphere.update(sw);
-
     // ── Solar wind particle stream params
     solarWindParticles.setParams(sw, magnetosphere.analysis);
-});
+}
 
 // ═══════════════════════════════════════════════════════════════
 //  LAYER TOGGLES
@@ -14376,6 +14384,9 @@ document.getElementById('lyr-geocorona').addEventListener('change', e =>
     exosphere.setLayerVisible('geocorona', e.target.checked));
 document.getElementById('lyr-chex').addEventListener('change', e =>
     exosphere.setLayerVisible('chex', e.target.checked));
+
+_swGeospaceUp = true;
+if (_lastSwState && _lastSwState.kp != null) _swGeospaceTail(_lastSwState);
 
 function updateMagnetospherePanel() {
     const a = magnetosphere.analysis;

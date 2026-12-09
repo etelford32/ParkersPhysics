@@ -42,6 +42,13 @@ function noaaRoutes({ hemiDown = false } = {}) {
     const grid = { 'Forecast Time': '2026-12-07T14:50:00Z',
         coordinates: [[0, 0, 100], [1, 0, 100], [0, -0.001, 100]] };
     return [{
+        // Since 2026-12-09 EarthView draws the oval FROM the OVATION grid when
+        // it has one, and that path deliberately ignores hemispheric power
+        // (tests/earth-ovation.spec.js). This gate measures the Kp ring's power
+        // scaling, so the grid route is down here and the page draws the ring.
+        match: /\/api\/noaa\/aurora-grid/,
+        handle: (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"gate: Kp path"}' }),
+    }, {
         match: /services\.swpc\.noaa\.gov|\/api\/noaa\/passthrough/,
         handle: (route) => {
             const u = decodeURIComponent(route.request().url());

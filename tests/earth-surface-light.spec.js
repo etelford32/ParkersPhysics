@@ -44,7 +44,11 @@ const MAPS = {
     'earth-topology.png':    'assets/earth/relief-2k.webp',
 };
 const OFF_LAYERS = ['lyr-clouds', 'lyr-obs-sst', 'lyr-isobars', 'lyr-wind', 'lyr-cities', 'lyr-atm',
-                    'lyr-obs-precip', 'lyr-obs-fires', 'lyr-obs-snow', 'lyr-rotate', 'lyr-weather'];
+                    'lyr-obs-precip', 'lyr-obs-fires', 'lyr-obs-snow', 'lyr-rotate', 'lyr-weather',
+                    // The aurora is an emitter, not surface light — and since 2026-12-09 it is
+                    // NOAA's OVATION map, which draws on any night (the Kp ring stayed dark
+                    // below Kp 1.5, so on quiet days it never entered this measurement).
+                    'lyr-aurora'];
 
 async function measure(page, query) {
     const errors = [];
