@@ -125,12 +125,17 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          # The default RAM let the tab die mid-run (Playwright: "Target page
+          # ... has been closed", no error in the page) — give Chrome room.
+          ram-size: 4096M
+          heap-size: 512M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             adb shell pm list packages | grep -i chrome || true
             adb shell dumpsys package com.android.chrome | grep -m1 versionName || true
-            node scripts/real-mobile-nav.mjs --platform android --base http://localhost:3000 --out real-mobile-results
+            adb logcat -c || true
+            node scripts/real-mobile-nav.mjs --platform android --base http://localhost:3000 --out real-mobile-results || { echo "--- logcat (chrome, memory, kills) ---"; adb logcat -d | grep -iE "chrome|lowmemory|lmkd|kill|crash|fatal" | tail -120; exit 1; }
       - name: Upload results
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
