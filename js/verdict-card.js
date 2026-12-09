@@ -246,7 +246,7 @@ const CSS = `
 .ev-verdict-rday:hover{border-color:rgba(77,219,255,.45)}
 .ev-verdict-rday[data-state="refused"]{opacity:.45;cursor:default}
 .ev-verdict-rdn{font-family:var(--font-display,'Orbitron',sans-serif);font-size:.42rem;letter-spacing:.06em;color:#5f7597;text-transform:uppercase}
-.ev-verdict-rbar{position:relative;display:block;height:30px;margin:4px auto 3px;width:8px;border-radius:3px;background:rgba(80,160,255,.10);overflow:hidden}
+.ev-verdict-rbar{position:relative;display:block;height:30px;margin:4px auto 3px;width:8px;border-radius:3px;background:rgba(80,155,235,.10);overflow:hidden}
 .ev-verdict-rbar span{position:absolute;left:0;right:0;bottom:0;background:#3b8cff}
 .ev-verdict-rbar i{position:absolute;left:-2px;right:-2px;height:1px;background:#c2d4ee;opacity:.75}
 .ev-verdict-rp{font-family:var(--font-mono,'JetBrains Mono',monospace);font-size:.5rem;color:#c2d4ee}

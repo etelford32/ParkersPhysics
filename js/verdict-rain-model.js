@@ -140,9 +140,9 @@ export function laneText(cell) {
 
 /** Lane cell fill — the strip's precip blue, opacity = the odds; weeks by their call. */
 export function laneColor(cell) {
-    if (cell.kind === 'day') return `rgba(80,160,255,${(0.12 + 0.78 * cell.p).toFixed(3)})`;
+    if (cell.kind === 'day') return `rgba(80,155,235,${(0.12 + 0.78 * cell.p).toFixed(3)})`;
     if (!cell.headline || !cell.tilt) return 'rgba(150,160,175,0.30)';
-    if (cell.tilt === 'wetter') return 'rgba(80,160,255,0.55)';
+    if (cell.tilt === 'wetter') return 'rgba(80,155,235,0.55)';
     if (cell.tilt === 'drier') return 'rgba(230,160,60,0.55)';
     return 'rgba(150,160,175,0.45)';
 }

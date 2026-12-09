@@ -649,4 +649,71 @@ def _():
         os.environ.update(saved[2])
 
 
+GWFIX = ROOT / 'tests' / 'fixtures' / 'precip' / 'gauge-weeks'
+
+
+def build_gauge_weeks_fixture():
+    """A synthetic GEFS cube on a coarse 15° grid, every lead 6..840 h, with planted gaps,
+    run through gauge_weeks.py for a spread of REAL gauges (every 211th, plus the ones
+    nearest the date line and the 6-h local-shift boundaries at 45° W and 135° W)."""
+    import gauge_weeks as GW
+    g = GW.load_gauges()
+    lon = np.array(g['lon'])
+    pick = set(range(0, len(lon), 211))
+    for target in (179.9, -179.9, -45.0, -135.0, 45.0, 135.0):
+        pick |= set(np.argsort(np.abs(lon - target))[:2].tolist())
+    pick = sorted(pick)
+    sub = {k: [g[k][i] for i in pick] for k in ('ids', 'lat', 'lon', 'wkm')} | {'samples': g['samples'], 'sha': g['sha']}
+    meta = {'ni': 24, 'nj': 13, 'lat0': 90.0, 'dlat': 15.0, 'lon0': 0.0, 'dlon': 15.0}
+    leads = list(range(6, 841, 6))
+    jj, ii, tt = np.meshgrid(np.arange(13), np.arange(24), np.arange(len(leads)), indexing='ij')
+    q = ((jj * 37 + ii * 101 + tt * 53 + jj * ii * tt) % 500).astype('<i2')     # 0 .. 4.99 mm per 6 h
+    cube = q[:, :, None, :].copy()
+    cube[6, 7, 0, 40] = T.NODATA              # one gap mid-month at one node
+    cube[3, 20, 0, 100] = T.NODATA            # and one in week 3 or 4
+    run_ms = 1_796_515_200_000                # 2026-12-06T00:00Z
+    prod = GW.gauge_weeks(cube, meta, leads, run_ms, sub)
+    man = T.manifest(source='gefs', grid_id='fixture15', run_iso='2026-12-06T00:00Z', run_ms=run_ms, meta=meta,
+                     n=24, vars_=[{'id': 'precipMm', 'unit': 'mm', 'quantity': 'precip', 'agg': 'sum', 'scale': 0.01,
+                                   'offset': 0.0, 'kind': 'acc', 'grib': ('APCP', 'surface')}],
+                     times_ms=[run_ms + L * 3_600_000 for L in leads], leads_h=leads, prefix='fixture',
+                     missing=[], clipped={}, generator='tests/climalytix_ingest_test.py',
+                     created_iso='2026-12-09T00:00:00Z')
+    man['intervalH'] = {'precipMm': 6}
+    return man, T.tile_bytes(cube, 0, 0, 24), prod
+
+
+@ok('gauge weeks: the committed cross-language fixture is exactly what gauge_weeks.py writes today')
+def _():
+    import gauge_weeks as GW
+    man, tile, prod = build_gauge_weeks_fixture()
+    if '--write' in sys.argv:
+        GWFIX.mkdir(parents=True, exist_ok=True)
+        (GWFIX / 'r00-c00.i16').write_bytes(tile)
+        (GWFIX / 'manifest.json').write_text(json.dumps(man, indent=1, sort_keys=True) + '\n')
+        (GWFIX / 'product.json').write_text(json.dumps(prod, sort_keys=True) + '\n')
+        print('    (gauge-weeks fixture written)')
+    assert (GWFIX / 'r00-c00.i16').read_bytes() == tile
+    assert json.loads((GWFIX / 'manifest.json').read_text()) == json.loads(json.dumps(man))
+    assert json.loads((GWFIX / 'product.json').read_text()) == json.loads(json.dumps(prod))
+    assert prod['n'] >= 60 and [w['from'] for w in prod['weeks']] == ['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28']
+    # the planted gaps make SOME weeks null (never 0), and only those
+    nulls = sum(x is None for row in prod['fc'] for x in row)
+    assert 0 < nulls < prod['n'], nulls
+    assert all(x is None or x > 0 for row in prod['fc'] for x in row)
+    # negative control: the shift rule matters — with every gauge on UTC days the totals move
+    lon = np.array(prod['lon'])
+    assert set(GW.local_shift_h(lon).tolist()) >= {-12, -6, 0, 6, 12}
+    saved = GW.local_shift_h
+    try:
+        GW.local_shift_h = lambda lon: np.zeros(len(lon), dtype=int)
+        _, _, utc = build_gauge_weeks_fixture()
+    finally:
+        GW.local_shift_h = saved
+    assert utc['fc'] != prod['fc'], 'UTC days must change some totals'
+    assert utc['clim'] == prod['clim']
+    # the last lead a week-4 total needs is inside 840 h
+    assert GW.last_lead_needed() <= 840
+
+
 print(f'\n{passed} passed')

@@ -715,7 +715,7 @@ body.ev-verdict-solo #mobile-toolbar .mtb-btn[data-panel="loc-panel"] { display:
 #coord-tip.show { opacity:1; }
 
 /* ─── City hover tooltip (major-city dots) ───────────────────── */
-#city-tip, #ocean-tip, #air-quality-tip, #pollution-tip, #wildfire-tip, #station-tip, #residual-tip, #volcano-tip, #glacier-tip, #rgi-tip {
+#city-tip, #ocean-tip, #air-quality-tip, #pollution-tip, #wildfire-tip, #station-tip, #residual-tip, #volcano-tip, #glacier-tip, #rgi-tip, #rain-tip {
     position:fixed; z-index:56; display:none; pointer-events:none;
     background:rgba(2,10,20,.9); border:1px solid rgba(77,219,255,.45);
     border-radius:8px; padding:7px 11px; white-space:nowrap;
@@ -749,6 +749,18 @@ body.ev-verdict-solo #mobile-toolbar .mtb-btn[data-panel="loc-panel"] { display:
 #glacier-tip .cty-hint { color:#7f93b3; font-size:9px; margin-top:4px; }
 #glacier-tip a { color:#8fd3ff; }
 #rgi-tip { border-color:rgba(109,167,236,.5); white-space:normal; max-width:280px; }
+#rain-tip { border-color:rgba(80,155,235,.5); white-space:normal; max-width:300px; }
+#rain-tip.pinned { pointer-events:auto; }
+#rain-tip .cty-name { color:#f0f6ff; font-size:12px; font-weight:700; }
+#rain-tip .cty-sub { color:#bfe3ff; font-size:10px; margin-top:1px; }
+#rain-tip .vt-row { color:#c6d4e8; font-size:10px; margin-top:2px; }
+#rain-tip .cty-hint { color:#7f93b3; font-size:9px; margin-top:4px; }
+#rain-tip .rain-bar { display:flex; height:7px; border-radius:3px; overflow:hidden; margin-top:4px; }
+#rain-tip .rain-bar span { display:block; height:100%; }
+.lyr-rain-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin:0 4px 0 2px; vertical-align:middle; box-shadow:0 0 0 1px rgba(3,8,16,.85); }
+#rain-note[hidden] { display:none; }
+#rain-week { margin-left:auto; background:#0b1322; color:#9ab; border:1px solid rgba(255,255,255,.12); border-radius:4px; font-size:10px; padding:1px 2px; }
+html.theme-light #rain-week { background:#fff; color:#234; border-color:rgba(0,40,90,.2); }
 #rgi-tip.pinned { pointer-events:auto; }
 #rgi-tip .cty-name { color:#f0f6ff; font-size:12px; font-weight:700; }
 #rgi-tip .cty-sub { color:#bfe3ff; font-size:10px; margin-top:1px; }
@@ -3224,6 +3236,15 @@ import './js/telemetry.js';
         <div class="vt-row" id="glacier-tip-mb">—</div>
         <div class="cty-hint" id="glacier-tip-hint">NASA ITS_LIVE · tap to pin</div>
     </div>
+    <div id="rain-tip" role="dialog" aria-label="Rain odds at a gauge">
+        <div class="cty-name" id="rain-tip-name">—</div>
+        <div class="cty-sub" id="rain-tip-sub">—</div>
+        <div class="rain-bar" id="rain-tip-bar"></div>
+        <div class="vt-row" id="rain-tip-odds">—</div>
+        <div class="vt-row" id="rain-tip-amounts">—</div>
+        <div class="cty-hint" id="rain-tip-hint">GEFS weekly odds, calibrated · tap to pin</div>
+    </div>
+
     <div id="rgi-tip" role="dialog" aria-label="Glacier (RGI 7.0)">
         <div class="cty-name" id="rgi-tip-name">—</div>
         <div class="cty-sub" id="rgi-tip-sub">—</div>
@@ -3577,9 +3598,26 @@ import './js/telemetry.js';
                 <div class="lyr"><input type="checkbox" id="lyr-isobars" checked><span class="lyr-status" data-layer="isobars" title="waiting"></span><label for="lyr-isobars">Isobars</label><label class="lyr-rd" for="rd-pressure" title="Show mean sea-level pressure (MSLP, hPa) on cursor hover"><input type="checkbox" id="rd-pressure"><span class="lyr-rd-badge">#</span></label></div>
                 <div class="lyr" title="Synoptic fronts detected from the temperature gradient and wind. Blue = cold front (cold air advancing into warm), red = warm front (warm air advancing into cold), grey = stationary. Mid-latitudes only (|lat| < 75°)."><input type="checkbox" id="lyr-fronts"><span class="lyr-status" data-layer="fronts" title="waiting"></span><label for="lyr-fronts">Fronts</label></div>
                 <div class="lyr" title="Column probe — click anywhere on the globe to pin a vertical-profile card for that point: wind at 10 m / 850 / 500 / 250 hPa, temperatures, cloud decks + estimated cloud-top height (IR), CAPE, and 850→500 shear. Every value is assembled from buffers already on this page (no new fetches), with per-source data ages in the footer."><input type="checkbox" id="lyr-probe"><label for="lyr-probe">Column Probe (click globe)</label></div>
+                <div class="lyr" title="Rain odds for a whole WEEK, 1 to 4 weeks out, at 11,659 long-record rain gauges: the NOAA GEFS ensemble's weekly total against that gauge's own 2016–2024 normal, through the calibration measured on 20 years of reforecasts (the same odds as the Rain odds card). Blue = odds tilt wetter, amber = drier, pale = near normal; small grey = no call (the odds are too weak to lead with — weeks 3–4 never earn one). Follows the time slider's week. Gauges only: between them nothing is filled in. ~280 KB, loaded on first enable."><input type="checkbox" id="lyr-rain"><span class="lyr-status" data-layer="rain" title="off — enable to load"></span><label for="lyr-rain">Rain odds (weeks)</label>
+                    <select id="rain-week" title="Which week: follow the time slider, or pick one">
+                        <option value="follow" selected>slider</option>
+                        <option value="1">wk 1</option>
+                        <option value="2">wk 2</option>
+                        <option value="3">wk 3</option>
+                        <option value="4">wk 4</option>
+                    </select>
+                </div>
                 <div class="lyr"><input type="checkbox" id="lyr-alerts"><span class="lyr-status" data-layer="alerts" title="waiting"></span><label for="lyr-alerts">Storm Alerts</label></div>
                 <div class="lyr" title="5-day kinematic extrapolation cone for every active tropical cyclone. NOT NHC's official forecast — this is a great-circle projection of current motion with NHC's published average track-error radii applied for the cone width. Click a storm card to focus its cone."><input type="checkbox" id="lyr-storm-tracks"><span class="lyr-status" data-layer="storm-tracks" title="waiting"></span><label for="lyr-storm-tracks">Storm Tracks (5-day)</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-earthquakes"><span class="lyr-status" data-layer="earthquakes" title="waiting"></span><label for="lyr-earthquakes">Earthquakes</label></div>
+            </div>
+            <div class="lyr-vol-note" id="rain-note" hidden>
+                <span class="lyr-rain-dot" style="background:rgb(80,155,235)"></span>wetter ·
+                <span class="lyr-rain-dot" style="background:rgb(230,160,60)"></span>drier ·
+                <span class="lyr-rain-dot" style="background:rgb(190,200,212)"></span>near normal ·
+                <span class="lyr-rain-dot" style="background:rgba(150,160,175,.55);width:5px;height:5px"></span>no call.
+                <span id="rain-note-line">Loading…</span>
+                Bigger dot = stronger odds. Clouds show the HOUR on the slider; these dots show the WEEK it falls in, from one GEFS run (about a day old when published). Weeks are counted in UTC days from the run; each gauge's own week is its local days (at most 12 h apart).
             </div>
             <!-- Atmospheric profile sub-group: derived overlays that share
                  the existing weather DataTextures (no new fetches). Keeping
@@ -4720,6 +4758,7 @@ import { WildfireLayer } from './js/wildfire-layer.js';
 import { EarthVolcanoLayer } from './js/earth-volcano-layer.js';
 import { EarthGlacierLayer, STATE_STYLE as GLACIER_STATE_STYLE } from './js/earth-glacier-layer.js';
 import { EarthGlacierCatalogLayer } from './js/earth-glacier-catalog-layer.js';
+import { EarthRainLayer } from './js/earth-rain-layer.js';
 import { AqiHeatmapLayer } from './js/aqi-heatmap-layer.js';
 import { IntlStationsLayer } from './js/intl-stations-layer.js';
 import { ResidualLayer } from './js/residual-layer.js';
@@ -9885,6 +9924,44 @@ document.getElementById('lyr-glacier-catalog')?.addEventListener('change', e => 
     glacierCatalogLayer.setVisible(e.target.checked);
     if (!e.target.checked) _setRgiHover(null);
 });
+// ── Rain odds at every gauge (js/earth-rain-layer.js over /api/climalytix/rain-gauges) ──
+// Calibrated GEFS week-N tercile odds at 11,659 rain gauges. Follows the time bus's
+// WEEK; off at boot, nothing fetched before the first enable.
+const _rainNote = document.getElementById('rain-note');
+const _rainNoteLine = document.getElementById('rain-note-line');
+const rainLayer = new EarthRainLayer(THREE, {
+    geoToXYZ,
+    toneExposure: HDR_ON ? TONE_EXPOSURE : null,   // the dots must come out of OutputPass as the key's colours
+    onStatus(state, detail = {}) {
+        if (_rainNoteLine) {
+            _rainNoteLine.textContent = state === 'fetching' ? 'Loading the GEFS run’s gauge weeks…'
+                : state === 'error' ? `Rain odds unavailable: ${detail.error ?? 'unknown'} — nothing drawn.`
+                : state === 'loaded' ? `${detail.line}${detail.freshness && detail.freshness !== 'fresh' ? ` (run is ${detail.freshness})` : ''}.` : '';
+        }
+        _setLayerPipById('rain',
+            state === 'loaded' ? 'loaded' : state === 'fetching' ? 'fetching' : state === 'error' ? 'error' : 'idle',
+            state === 'loaded' ? detail.line : state === 'error' ? `rain odds unavailable: ${detail.error ?? 'unknown'}`
+                : state === 'fetching' ? 'loading rain odds (~280 KB)…' : 'off — enable to load', { notify: state === 'error' });
+    },
+});
+earthMesh.add(rainLayer.group);
+window.__rainLayer = rainLayer;
+timeBus.subscribe(({ simTimeMs: rainTimeMs }) => rainLayer.setTime(rainTimeMs));
+document.getElementById('lyr-rain')?.addEventListener('change', e => {
+    rainLayer.setVisible(e.target.checked);
+    if (_rainNote) _rainNote.hidden = !e.target.checked;
+    if (!e.target.checked) _setRainHover(null);
+});
+document.getElementById('rain-week')?.addEventListener('change', e => {
+    rainLayer.setWeekMode(e.target.value);
+    _setRainHover(null);
+});
+// Test/console probe: screen position of a rain gauge by index.
+window.__rainAtIndex = (i) => {
+    if (!rainLayer.data) return null;
+    const w = rainLayer.worldPosition(i), ndc = w.clone().project(camera), r = renderer.domElement.getBoundingClientRect();
+    return { facing: w.clone().normalize().dot(camera.position.clone().normalize()), x: r.left + (ndc.x + 1) / 2 * r.width, y: r.top + (1 - ndc.y) / 2 * r.height };
+};
 // Test/console probe: screen position of an RGI glacier by row index.
 window.__rgiAtIndex = (i) => {
     if (!glacierCatalogLayer.cat) return null;
@@ -14683,7 +14760,7 @@ renderer.domElement.addEventListener('mousemove', e => {
         _setWildfireHover(null);
         _setPollutionHover(null);
         _setCityHover(null);
-        if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null);
+        if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
         return;
     } else {
         _hideEqPopup();
@@ -14699,7 +14776,7 @@ renderer.domElement.addEventListener('mousemove', e => {
         _setWildfireHover(null);
         _setPollutionHover(null);
         _setCityHover(null);
-    if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null);
+    if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
     } else {
         hideAlertTip();
         const oceanHovered = oceanStationsLayer.getHovered(alertRay);
@@ -14709,7 +14786,7 @@ renderer.domElement.addEventListener('mousemove', e => {
             _setWildfireHover(null);
             _setPollutionHover(null);
             _setCityHover(null);
-        if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null);
+        if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
         } else {
             _setOceanHover(null);
             const airHovered = airQualityLayer.getHovered(alertRay);
@@ -14718,7 +14795,7 @@ renderer.domElement.addEventListener('mousemove', e => {
                 _setWildfireHover(null);
                 _setPollutionHover(null);
                 _setCityHover(null);
-            if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null);
+            if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
             } else {
                 _setAirQualityHover(null);
                 // Volcanoes outrank the environment markers (a summit is a
@@ -14728,7 +14805,7 @@ renderer.domElement.addEventListener('mousemove', e => {
                 if (!_glacierPinned) _setGlacierHover(glacierHovered, e.clientX, e.clientY);
                 if (glacierHovered) {
                     if (!_volcanoPinned) _setVolcanoHover(null);
-                    if (!_rgiPinned) _setRgiHover(null);
+                    if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
                     _setStationHover(null); _setResidualHover(null);
                     _setWildfireHover(null); _setPollutionHover(null); _setCityHover(null);
                     return;
@@ -14736,7 +14813,7 @@ renderer.domElement.addEventListener('mousemove', e => {
                 const volcanoHovered = volcanoLayer.getHovered(alertRay);
                 if (!_volcanoPinned) _setVolcanoHover(volcanoHovered, e.clientX, e.clientY);
                 if (volcanoHovered) {
-                    if (!_rgiPinned) _setRgiHover(null);
+                    if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
                     _setStationHover(null); _setResidualHover(null);
                     _setWildfireHover(null); _setPollutionHover(null); _setCityHover(null);
                     return;
@@ -14746,6 +14823,15 @@ renderer.domElement.addEventListener('mousemove', e => {
                 const rgiHovered = glacierCatalogLayer.getHovered(alertRay);
                 if (!_rgiPinned) _setRgiHover(rgiHovered, e.clientX, e.clientY);
                 if (rgiHovered) {
+                    if (!_rainPinned) _setRainHover(null);
+                    _setStationHover(null); _setResidualHover(null);
+                    _setWildfireHover(null); _setPollutionHover(null); _setCityHover(null);
+                    return;
+                }
+                // Rain odds at a gauge: below the named places above, above stations/cities.
+                const rainHovered = rainLayer.getHovered(alertRay);
+                if (!_rainPinned) _setRainHover(rainHovered, e.clientX, e.clientY);
+                if (rainHovered) {
                     _setStationHover(null); _setResidualHover(null);
                     _setWildfireHover(null); _setPollutionHover(null); _setCityHover(null);
                     return;
@@ -14785,7 +14871,7 @@ renderer.domElement.addEventListener('mouseleave', () => {
     _setWildfireHover(null);
     _setPollutionHover(null);
     _setCityHover(null);
-    if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null);
+    if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
 });
 
 // ── Volcano hover: tooltip + glyph highlight ────────────────────────────────
@@ -14885,6 +14971,54 @@ function _setGlacierHover(hit, cx, cy, { pin = false } = {}) {
     tip.classList.toggle('pinned', pin);
     tip.style.left = Math.min(cx + 14, window.innerWidth - 300) + 'px';
     tip.style.top  = Math.min(cy + 12, window.innerHeight - 140) + 'px';
+}
+
+// ── Rain odds hover: tooltip + dot highlight ────────────────────────────────────
+// hit = rainLayer.describe(i) — the calibrated week odds at one gauge, as measured, plus
+// the two numbers they came from (the GEFS weekly total and the gauge's weekly normal).
+let _rainHoverKey = '';
+var _rainPinned = false;   // var: read by the mousemove handler registered above
+function _setRainHover(hit, cx, cy, { pin = false } = {}) {
+    const tip = document.getElementById('rain-tip');
+    if (!tip) return;
+    if (!hit) {
+        _rainPinned = false;
+        tip.classList.remove('pinned');
+        if (_rainHoverKey) {
+            _rainHoverKey = '';
+            rainLayer.setHighlight(-1);
+            tip.style.display = 'none';
+            renderer.domElement.style.cursor = '';
+        }
+        return;
+    }
+    const key = `${hit.index}/${hit.week}`;
+    if (key !== _rainHoverKey || pin) {
+        _rainHoverKey = key;
+        rainLayer.setHighlight(hit.index);
+        const o = hit.outlook, pct = (x) => `${Math.round(x * 100)}%`;
+        const mm = (x) => x == null ? '—' : x >= 100 ? `${Math.round(x)} mm` : `${x.toFixed(1)} mm`;
+        document.getElementById('rain-tip-name').textContent = o.ok
+            ? (o.headline ? o.phrase : 'No call this far out') : 'No odds for this week';
+        document.getElementById('rain-tip-sub').textContent =
+            `Week ${hit.week}${hit.from ? ` · ${hit.from} → ${hit.to}` : ''} · ${hit.lat.toFixed(2)}°, ${hit.lon.toFixed(2)}°`;
+        const bar = document.getElementById('rain-tip-bar');
+        bar.innerHTML = o.ok ? `<span style="width:${o.below * 100}%;background:rgb(230,160,60)"></span><span style="width:${o.near * 100}%;background:rgb(190,200,212)"></span><span style="width:${o.above * 100}%;background:rgb(80,155,235)"></span>` : '';
+        document.getElementById('rain-tip-odds').textContent = o.ok
+            ? `Drier ${pct(o.below)} · near ${pct(o.near)} · wetter ${pct(o.above)}${o.headline ? '' : ' (too weak to lead with)'}`
+            : `Refused: ${o.reason ?? 'no data'}`;
+        document.getElementById('rain-tip-amounts').textContent =
+            `GEFS week total ${mm(hit.ensWeekMm)} vs this gauge's normal ${mm(hit.normalMm)}`;
+        document.getElementById('rain-tip-hint').textContent = pin
+            ? `Gauge ${hit.id} (GHCN-Daily) · GEFS run ${hit.run ? hit.run.slice(0, 10) : '—'} · ${o.skill ? `week ${hit.week} skill measured out of sample` : ''}`
+            : `Gauge ${hit.id} · calibrated GEFS odds · tap to pin`;
+        tip.style.display = 'block';
+        renderer.domElement.style.cursor = 'pointer';
+    }
+    tip.classList.toggle('pinned', pin);
+    if (pin) _rainPinned = true;
+    tip.style.left = Math.min(cx + 14, window.innerWidth - 320) + 'px';
+    tip.style.top  = Math.min(cy + 12, window.innerHeight - 150) + 'px';
 }
 
 // ── RGI 7.0 hover: tooltip + dot highlight ─────────────────────────────────────
@@ -15124,6 +15258,7 @@ function _setWildfireHover(hit, cx, cy) {
         // one an earlier branch below handles (a quake, an alert…) — otherwise it lingers.
         if (_glacierPinned && !glacierLayer.getHovered(ray)) _setGlacierHover(null);
         if (_rgiPinned && !glacierCatalogLayer.getHovered(ray)) _setRgiHover(null);
+        if (_rainPinned && !rainLayer.getHovered(ray)) _setRainHover(null);
 
         // Earthquake first (higher priority to match hover)
         const q = eqMarkers.getHovered(ray);
@@ -15175,6 +15310,16 @@ function _setWildfireHover(hit, cx, cy) {
             return true;
         }
         if (_rgiPinned) _setRgiHover(null);
+
+        // Rain odds: tap pins the gauge's odds.
+        const rainTap = rainLayer.getHovered(ray);
+        if (rainTap) {
+            _setRainHover(rainTap, clientX, clientY, { pin: true });
+            _setStationHover(null); _setResidualHover(null);
+            _setWildfireHover(null); _setPollutionHover(null);
+            return true;
+        }
+        if (_rainPinned) _setRainHover(null);
 
         // Station / wildfire / pollution-center markers: tap pins their
         // hover tooltip at the tap point (the touch equivalent of hovering).
@@ -16197,6 +16342,7 @@ function _animateFrame() {
         volcanoLayer.tick(t, _envPixelScale);
         glacierLayer.tick(performance.now() / 1000, _envPixelScale);
         glacierCatalogLayer.tick(t, _envPixelScale);
+        rainLayer.tick(t, _envPixelScale);
         intlStationsLayer.tick(t, _envPixelScale);
         residualLayer.tick(t, _envPixelScale);
     }
@@ -17686,6 +17832,7 @@ const _layerRegistry = {
     'lyr-volcanoes':           () => volcanoLayer.group.visible,
     'lyr-glaciers':            () => glacierLayer.group.visible,
     'lyr-glacier-catalog':     () => glacierCatalogLayer.group.visible,
+    'lyr-rain':                () => rainLayer.group.visible,
     'lyr-aqi-heatmap':         () => aqiHeatmapLayer.group.visible,
     'lyr-intl-stations':       () => intlStationsLayer.group.visible,
     'lyr-aq-residuals':        () => residualLayer.group.visible,

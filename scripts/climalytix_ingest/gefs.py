@@ -41,6 +41,7 @@ import time
 
 import numpy as np
 
+import gauge_weeks as GW
 import gfs as G0
 import idx as I
 import store as S
@@ -186,6 +187,21 @@ def run_ingest(args):
             total += nbytes
     print(f'  {len(jobs)} tiles, {total / 1e6:.0f} MB written ({time.time() - t0:.0f}s)')
 
+    # The rain-gauge product (gauge_weeks.py): the four weekly totals and normals at every
+    # gauge, for EarthView's Rain odds layer. Only a run long enough to hold week 4.
+    products = {}
+    if leads[-1] >= GW.last_lead_needed():
+        gw = GW.gauge_weeks(cube, meta, leads, run_ms, GW.load_gauges(), var_k=var_index['precipMm'],
+                            scale=by_id['precipMm']['scale'], offset=by_id['precipMm']['offset'])
+        gw.update({'source': 'gefs', 'grid': GRID, 'run': run_iso, 'runMs': run_ms, 'generator': GENERATOR})
+        key = f'{prefix}/gauge-weeks.json.gz'
+        store.put(key, S.gz(T.dumps(gw)), 'application/gzip')
+        products['gaugeWeeks'] = key
+        nulls = sum(x is None for row in gw['fc'] for x in row)
+        print(f'  gauge weeks: {gw["n"]} gauges x {GW.WEEKS} weeks, {nulls} gaps → {key}')
+    else:
+        notes.append(f'no gauge-weeks product: the run stops at {leads[-1]} h, week 4 needs {GW.last_lead_needed()} h')
+
     notes.insert(0, f'every var at lead L is the {STEP_H} h amount over (L-{STEP_H}, L]; '
                     'readers stamp it at the interval START so day sums land in the right day')
     notes.insert(1, 'precipMm is the PUBLISHED 31-member ensemble mean (geavg); precipMm_c00 .. _p04 are the '
@@ -199,6 +215,7 @@ def run_ingest(args):
     )
     man['intervalH'] = {v['id']: STEP_H for v in T.GEFS_VARS}
     man['members'] = {v['id']: v['member'] for v in T.GEFS_VARS}
+    man['products'] = products
     man['upstream'] = f'{BUCKET_URL}/gefs.{run.strftime("%Y%m%d")}/00/atmos/pgrb2ap5 (NOAA ODP, public domain)'
     store.put(f'{prefix}/manifest.json.gz', S.gz(T.dumps(man)), 'application/gzip')
     pointer = {'schema': 'climalytix.latest.v1', 'run': run_iso, 'runMs': run_ms,

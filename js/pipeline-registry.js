@@ -385,6 +385,14 @@ export const PIPELINES = [
       warnAgeS: 54 * 3600, critAgeS: 78 * 3600,
       notes: 'Written daily by the gefs job of .github/workflows/climalytix-ingest.yml (scripts/climalytix_ingest/gefs.py). Feeds the Rain outlook (js/climalytix/precip-view.js). Graded stale >54 h / expired >78 h by the route (point-tile.js RUN_LIMITS.gefs); R2 unset / no run is 200 + freshness:expired + reasons, never a 5xx.' },
 
+    { id: 'climalytix-rain-gauges', label: 'Climalytix rain-gauge weeks (GEFS weekly totals + normals at 11,659 gauges)',
+      endpoint: '/api/climalytix/rain-gauges',
+      probeTimeoutMs: 20_000,
+      category: 'weather', upstream: 'NOAA GEFS v12 0.5° 00z → our R2 (gauge_weeks.py product)',
+      cadence_s: 86_400, prewarm: null,
+      warnAgeS: 54 * 3600, critAgeS: 78 * 3600,
+      notes: 'Written by the gefs ingest job beside the run (manifest products.gaugeWeeks). Feeds EarthView\'s Rain odds layer (js/earth-rain-layer.js). R2 unset / no run / a run without the product is 200 + freshness:expired + reasons, never a 5xx; graded by run age with the GEFS limits.' },
+
     { id: 'climalytix-nwp-field', label: 'Climalytix GFS field (heat-map window)',
       endpoint: '/api/climalytix/nwp-field',
       // Requires ?lat&lon. One R2 range per (row, tile) segment of the window.
