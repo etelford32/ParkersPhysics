@@ -134,39 +134,28 @@ async function runIos(verdict) {
         const finger = (list) => wd('POST', `${S}/actions`, { actions: [{ type: 'pointer', id: 'finger1',
             parameters: { pointerType: 'touch' }, actions: list }] });
         const at = (x, y) => ({ x: Math.max(1, Math.round(x)), y: Math.max(1, Math.round(y)) });
-        // THREE WAYS TO TAP, and the run picks one by measuring. On GitHub's
-        // macOS VM safaridriver delivered a chain's pointerDown at once and
-        // its pointerUp 7–12 s later (traced, on a light page too): a long
-        // press, which sends no click. Rather than guess at the cause:
         const chain = (x, y) => finger([{ type: 'pointerMove', origin: 'viewport', ...at(x, y), duration: 0 },
             { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]);
-        // The trace then showed WHERE the time goes: the finger-up is HELD
-        // until the next input arrives (it reached the page 70 ms before the
-        // next tap's finger-down, or after the next page load). So each mode
-        // below is the tap plus a harmless input that may push it through.
-        // Measured on iOS 18.6 (iPad): an empty action after the chain gave a
-        // 96 ms press, a move with no press 44 ms, Release Actions also works;
-        // the bare chain, a Shift key and Element Click each left a touchstart
-        // with no end, and safaridriver then hung the NEXT action for 5 min —
-        // so those are not offered.
-        const TAPS = {
-            'chain+hover': async (x, y) => { await chain(x, y); await finger([{ type: 'pointerMove', origin: 'viewport', ...at(x + 1, y), duration: 0 }]); },
-            'chain+pause': async (x, y) => { await chain(x, y); await finger([{ type: 'pause', duration: 30 }]); },
-            'chain+release': async (x, y) => { await chain(x, y); await wd('DELETE', `${S}/actions`); },
-        };
-        let tapMode = 'chain+hover';
+        // EVERY iOS input ends by lifting everything. Measured on iOS 18.6:
+        // safaridriver delivers a chain's finger-up only when the next input
+        // arrives, and a touch left held makes it block the NEXT command (an
+        // action or a script) for good — the iPad hung on its second tap, the
+        // iPhone on the script after a swipe. Release Actions (the W3C call
+        // for exactly this) and then an empty action deliver it: a 29–39 ms
+        // press with touchend and click (calibrated across three flushes; the
+        // bare chain, a Shift key and Element Click left a touchstart open).
+        const lift = async () => { await wd('DELETE', `${S}/actions`); await finger([{ type: 'pause', duration: 30 }]); };
         const adapter = {
             exec,
             reload: boot,
-            tap: (x, y) => TAPS[tapMode](x, y),
+            tap: async (x, y) => { await chain(x, y); await lift(); },
             // A real finger scroll: down, drag dy over 300 ms, lift.
             swipe: (x, y, dy) => finger([{ type: 'pointerMove', origin: 'viewport', ...at(x, y), duration: 0 },
                 { type: 'pointerDown', button: 0 },
                 { type: 'pointerMove', origin: 'viewport', ...at(x, y + dy), duration: 300 },
-                { type: 'pointerUp', button: 0 }]).then(() => finger([{ type: 'pause', duration: 30 }])), // flush the held finger-up
+                { type: 'pointerUp', button: 0 }]).then(lift),
             wait: sleep,
         };
-        verdict.tapCalibration = await calibrateTaps(adapter, TAPS, (m) => { tapMode = m; });
         await run(adapter, verdict);
         try {
             const png = await wd('GET', `${S}/screenshot`);
@@ -256,52 +245,6 @@ const TRACE_JS = `(function(){ if (window.__tapTrace) return 1; var t0 = perform
     document.addEventListener(k, function(e){ L.push(Math.round(performance.now() - t0) + ' ' + k + (e.pointerType ? ':' + e.pointerType : '') + ' ' + who(e.target)
       + ' open=' + [].map.call(document.querySelectorAll('body > nav .nav-drop.open'), function(d){ return d.getAttribute('data-drop'); }).join(',')); }, true); });
   return 1; })()`;
-// Tap the burger once per mode and measure what the page received: the
-// finger-down → finger-up gap and whether a touch AND a click arrived. The
-// fastest mode that delivers both wins, and the log says so.
-async function calibrateTaps(adapter, modes, choose) {
-    const out = {};
-    let best = null;
-    for (const name of Object.keys(modes)) {
-        try {
-            await adapter.reload();
-            await adapter.exec(TRACE_JS);
-            const b = await adapter.exec(`(function(){ var b = document.getElementById('nav-burger'); if (!b || !b.offsetParent) return null;
-              var r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-            if (!b) { out[name] = { error: 'no burger (bar layout)' }; continue; }
-            const t0 = Date.now();
-            await Promise.race([modes[name](b.x, b.y), new Promise((_, rej) => setTimeout(() => rej(new Error('tap call > 60 s')), 60_000))]);
-            const callMs = Date.now() - t0;
-            // Wait for the finger-up to reach the page (up to 6 s), then a beat for
-            // the click.
-            let L = [];
-            for (const t1 = Date.now(); Date.now() - t1 < 6_000;) {
-                await adapter.wait(250);
-                L = await adapter.exec('window.__tapTrace') || [];
-                if (L.some(x => / touchend /.test(x))) break;
-            }
-            await adapter.wait(1200);
-            L = await adapter.exec('window.__tapTrace') || [];
-            const tOf = (k) => { const l = L.find(x => x.split(' ')[1].startsWith(k)); return l ? +l.split(' ')[0] : null; };
-            const down = tOf('pointerdown'), up = tOf('pointerup'), click = tOf('click');
-            const open = await adapter.exec(`!!(document.getElementById('nav-menu') || {}).classList && document.getElementById('nav-menu').classList.contains('open')`);
-            const touch = L.some(x => / pointerdown:touch /.test(x)) && L.some(x => / touchend /.test(x));
-            out[name] = { callMs, pressMs: down != null && up != null ? up - down : null, touch, click: click != null, panelOpened: open };
-            console.log(`tap mode ${name}: ${JSON.stringify(out[name])}\n    ${L.filter(x => !/pointer(over|enter|leave)/.test(x)).join('\n    ')}`);
-            const ok = touch && click != null && open && out[name].pressMs != null && out[name].pressMs >= 0;
-            if (ok && (!best || out[name].pressMs < out[best].pressMs)) best = name;
-        } catch (e) { out[name] = { error: e.message }; console.log(`tap mode ${name}: ${e.message}`); }
-    }
-    await adapter.reload();
-    if (!best) {
-        console.log('no tap mode delivered a touch and a click — the scenarios will say what failed');
-        return { modes: out, chosen: null };
-    }
-    choose(best);
-    console.log(`tapping with: ${best}`);
-    return { modes: out, chosen: best };
-}
-
 async function traceTap(adapter) {
     try {
         await adapter.exec(TRACE_JS);
