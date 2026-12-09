@@ -22,7 +22,9 @@
 #                         anchors (log law as control), the water ledger, the geology state/relief split
 #                         as an identity, plate drift, orogen decay, and Earth's history landing on today.
 #
-# The browser gate (tests/exoplanet.spec.js) reads only the baked file and is run locally.
+# The browser gate (tests/exoplanet.spec.js, job `browser`) reads only the baked file and the
+# page's own modules — no network — so it runs here too (added 2026-12-09; until then it ran
+# only by hand and a page break could merge with every node gate green).
 # The bake (scripts/build-exoplanet-catalog.mjs) needs the network and is run by hand.
 name: exoplanet-kernels
 
@@ -36,8 +38,11 @@ on:
       - 'tests/exoplanet-ebm.mjs'
       - 'tests/exoplanet-geology.mjs'
       - 'tests/exoplanet-history.mjs'
+      - 'tests/exoplanet.spec.js'
       - 'js/seafloor/age.js'
       - 'exoplanet.html'
+      - 'playwright.config.js'
+      - 'dev-server.mjs'
       - '.github/workflows/exoplanet-kernels.yml'
   pull_request:
     paths:
@@ -48,8 +53,11 @@ on:
       - 'tests/exoplanet-ebm.mjs'
       - 'tests/exoplanet-geology.mjs'
       - 'tests/exoplanet-history.mjs'
+      - 'tests/exoplanet.spec.js'
       - 'js/seafloor/age.js'
       - 'exoplanet.html'
+      - 'playwright.config.js'
+      - 'dev-server.mjs'
       - '.github/workflows/exoplanet-kernels.yml'
   workflow_dispatch:
 
@@ -78,3 +86,35 @@ jobs:
           node tests/exoplanet-ebm.mjs
           node tests/exoplanet-geology.mjs
           node tests/exoplanet-history.mjs
+
+  browser:
+    name: Exoplanet page (Playwright, Chromium)
+    # Pinned for the same reason as e2e-auth.yml: Playwright 1.56 cannot
+    # install browsers on ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: exoplanet.html browser gates
+        # list reporter: one line per test as it finishes. The history tests grow a
+        # planet in a Web Worker on a software rasteriser (~10-15 s each locally).
+        run: >
+          npx playwright test --project=chromium --trace off --reporter=list
+          tests/exoplanet.spec.js
+        env:
+          CI: 'true'
+      - name: Upload failure artefacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: exoplanet-browser-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
