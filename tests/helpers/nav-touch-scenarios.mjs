@@ -93,7 +93,29 @@ export async function runNavTouchScenarios(ad, opts = {}) {
     const drop = (id) => geo.drops.find(d => d.id === id);
     const mark = (k) => ad.exec(`window.__navProbe.mark(${JSON.stringify(k)})`);
     const read = () => ad.exec('window.__navProbe.read()');
-    const tapAt = (p) => ad.tap(p.x, p.y);
+    // A slow device (the Android emulator: ~460 ms from touchstart to
+    // touchend for a 60 ms press) delivers a tap's click long after the
+    // driver marked a close it asked for; the analyzer's allowance is
+    // therefore the slowest tap MEASURED in this run, never under 400 ms.
+    let slowestTapMs = 0;
+    const tapAt = async (p) => { const t = Date.now(); await ad.tap(p.x, p.y); slowestTapMs = Math.max(slowestTapMs, Date.now() - t); };
+    // Wait for the nav to stop moving: the accordion's .28 s height
+    // transition takes over a second on a software-rendered emulator, and a
+    // tap aimed by coordinates read mid-transition lands on whatever the
+    // finished layout put there (measured: outside the nav, which closed the
+    // panel). Two identical reads 150 ms apart, at most 5 s.
+    const SHAPE = (g) => JSON.stringify([g.panel, g.panelOpen, g.drops.map(d => [d.toggle && Math.round(d.toggle.top), d.menu && Math.round(d.menu.height), d.open])]);
+    const settle = async (minMs = 0) => {
+        if (minMs) await ad.wait(minMs);
+        let last = SHAPE(await refresh());
+        for (const t0 = Date.now(); Date.now() - t0 < 5000;) {
+            await ad.wait(150);
+            const cur = SHAPE(await refresh());
+            if (cur === last) return geo;
+            last = cur;
+        }
+        return geo;
+    };
     const closeAll = () => ad.exec(`(window.__navProbe.mark('escape'), document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1)`);
 
     const results = [];
@@ -125,7 +147,7 @@ export async function runNavTouchScenarios(ad, opts = {}) {
             await ad.reload(); await prepare();
             rec = { events: [], marks: [], samples: [], open: [] };
         }
-        const a = analyzeNavRecord(rec);
+        const a = analyzeNavRecord(rec, { markSlackMs: Math.max(400, slowestTapMs + 400) });
         for (const f of a.flickers) problems.push(`flicker ${f.kind} on ${f.id} at ${Math.round(f.t)} ms${f.gapMs != null ? ` (reopened after ${f.gapMs} ms)` : ''}${f.detail ? ` (${f.detail})` : ''}`);
         // A menu a finger did not ask for: every open of a dropdown must
         // follow a pointerdown on that dropdown (the burger panel is opened
@@ -137,11 +159,23 @@ export async function runNavTouchScenarios(ad, opts = {}) {
             if (!asked && !restored) problems.push(`unrequested-open ${e.id} at ${Math.round(e.t)} ms (no tap on it)`);
         }
         const now = await refresh();
+        // An open accordion in the burger shows all of it (the panel scrolls,
+        // a menu never does) — read once the layout has stopped moving.
+        if (layout === 'burger' && now.href === startHref) {
+            await settle();
+            for (const d of geo.drops) if (d.open && d.menu && d.menu.height < d.content - 2) {
+                const msg = `${d.id} clips ${Math.round(d.content - d.menu.height)} px of its content`;
+                if (!problems.includes(msg)) problems.push(msg);
+            }
+        }
         if (now.href !== startHref && !problems.some(x => x.startsWith('a tap navigated away'))) problems.push(`a tap navigated away (${now.href})`);
         const failed = problems.length > 0;
         // A control is CAUGHT only by a measured problem: a driver that threw
         // never ran the bug, so a throw can never pass a control.
-        const threw = problems.some(x => x.startsWith('threw:'));
+        // (A tap that followed a link is itself measured; a driver throwing
+        // on the page it left is its consequence, not a driver error.)
+        const navigated = problems.some(x => x.startsWith('a tap navigated away'));
+        const threw = !navigated && problems.some(x => x.startsWith('threw:'));
         const ok = expectFail ? failed && !threw : !failed;
         results.push({ name, ok, expectFail, problems, stats: a.stats, record: opts.keepRecords ? rec : undefined });
         log(`${ok ? 'PASS' : 'FAIL'} ${name}${expectFail ? ' (negative control — must be caught)' : ''}${problems.length ? '\n    ' + problems.join('\n    ') : ''}`);
@@ -165,8 +199,7 @@ export async function runNavTouchScenarios(ad, opts = {}) {
     const tapCaret = async (id, P, settleMs = 650) => {
         const before = drop(id).toggle;
         await tapAt(CENTRE(before));
-        await ad.wait(settleMs);
-        await refresh();
+        await settle(settleMs);
         const after = drop(id).toggle;
         const dy = Math.round(after.top - before.top);
         if (Math.abs(dy) > JUMP_PX) P.push(`jump: ${id}'s caret moved ${dy} px under the finger`);
@@ -176,8 +209,7 @@ export async function runNavTouchScenarios(ad, opts = {}) {
     const rowToMiddle = async (id) => {
         await ad.exec(`(function(){ var d = document.querySelector('.nav-drop[data-drop=${JSON.stringify(id)}] .nav-drop-toggle');
           d.scrollIntoView({ block: 'center' }); return 1; })()`);
-        await ad.wait(250);
-        await refresh();
+        await settle(250);
     };
     const scrollPanel = async (dy) => {
         const p = geo.panel;
@@ -206,7 +238,7 @@ export async function runNavTouchScenarios(ad, opts = {}) {
     const ids = geo.drops.map(d => d.id);
 
     if (layout === 'burger') {
-        const openPanel = async () => { await tapAt(CENTRE(geo.burger)); await ad.wait(350); await refresh(); };
+        const openPanel = async () => { await tapAt(CENTRE(geo.burger)); await settle(350); };
 
         await scenario('the burger opens and closes the panel with its scroll lock', async (P) => {
             await openPanel();
@@ -223,6 +255,7 @@ export async function runNavTouchScenarios(ad, opts = {}) {
                 await rowToMiddle(id);
                 await tapCaret(id, P);
                 await expectOpen(id, P, 'after tapping its caret');
+                await settle();
                 const d = drop(id);
                 if (d.menu && d.menu.height < d.content - 2) P.push(`${id} clips ${Math.round(d.content - d.menu.height)} px of its content`);
             }
