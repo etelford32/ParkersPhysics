@@ -800,6 +800,17 @@ export function initNav(activeId = '') {
         document.addEventListener('click', e => {
             if (!e.target.closest('nav')) _closeAll();
         });
+        // …and on an outside TAP. WebKit (iPad / iOS Safari) sends no click
+        // for a tap on a part of the page that is not itself clickable, so on
+        // an iPad in landscape — the hover bar, driven by touch — a menu tapped
+        // open could not be tapped shut from the page (measured 2026-12,
+        // tests/nav-touch.spec.js on webkit-nav). A finger that SCROLLS ends in
+        // pointercancel, not pointerup, so swiping the page does not close it.
+        document.addEventListener('pointerup', e => {
+            if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+            if (!e.target.closest || e.target.closest('nav')) return;
+            _closeAll();
+        }, { passive: true });
 
         // Escape closes dropdowns and mobile menu — and moves focus ONLY when
         // the nav actually had something open. This used to focus the burger

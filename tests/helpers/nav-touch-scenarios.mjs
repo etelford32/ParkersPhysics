@@ -335,6 +335,20 @@ export async function runNavTouchScenarios(ad, opts = {}) {
             await expectClosed(id, P, 'after tapping the page outside it');
         });
 
+        await scenario('a tap outside closes it even when the page sends no click (WebKit)', async (P) => {
+            // WebKit sends no click for a tap on a non-clickable element; the
+            // pad swallows its click so every engine exercises that path.
+            const id = ids[Math.min(2, ids.length - 1)];
+            const quiet = await ad.exec(QUIET_POINT);
+            await ad.exec(`(document.getElementById('__nav_touch_pad').addEventListener('click', function (e) { e.stopPropagation(); }, { once: true }), 1)`);
+            await tapCaret(id, P, 450);
+            await expectOpen(id, P, 'after tapping its caret');
+            await mark('leave');
+            await tapAt(quiet);
+            await ad.wait(400);
+            await expectClosed(id, P, 'after a click-less tap on the page outside it');
+        });
+
         await scenario('a re-render under a tapped-open menu keeps it', async (P) => {
             const id = ids[Math.min(1, ids.length - 1)];
             await tapCaret(id, P, 450);
