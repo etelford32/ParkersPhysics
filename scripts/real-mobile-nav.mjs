@@ -84,7 +84,15 @@ async function runIos(verdict) {
     // (Re)start safaridriver. It can take a while to listen while a simulator
     // is booting, and may bind the IPv6 loopback only — try both for 60 s.
     const startDriver = async () => {
-        if (driver && !exited) { driver.kill(); await sleep(3000); }
+        if (driver) {
+            if (!exited) driver.kill();
+            // A dead session leaves Safari PAIRED ("already paired with
+            // another WebDriver session" on every new one, measured): quit
+            // Safari in the simulator so the next session gets a fresh one.
+            try { execFileSync('xcrun', ['simctl', 'terminate', process.env.UDID || 'booted', 'com.apple.mobilesafari']); console.log('Safari quit in the simulator'); }
+            catch (e) { console.log(`simctl terminate: ${String(e.message).split('\n')[0]}`); }
+            await sleep(4000);
+        }
         port = await freePort();
         exited = null;
         const proc = driver = spawn('/usr/bin/safaridriver', ['-p', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
