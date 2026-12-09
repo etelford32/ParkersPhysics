@@ -105,7 +105,10 @@ export async function runNavScenarios(ad, opts = {}) {
         const a = analyzeNavRecord(rec);
         for (const f of a.flickers) problems.push(`flicker ${f.kind} on ${f.id} at ${Math.round(f.t)} ms${f.opacity != null ? ` (opacity ${f.opacity})` : ''}${f.gapMs != null ? ` (reopened after ${f.gapMs} ms)` : ''}${f.detail ? ` (${f.detail})` : ''}`);
         const failed = problems.length > 0;
-        const ok = expectFail ? failed : !failed;
+        // A control is CAUGHT only by a measured problem: a driver that threw
+        // never ran the bug, so a throw can never pass a control.
+        const threw = problems.some(x => x.startsWith('threw:'));
+        const ok = expectFail ? failed && !threw : !failed;
         results.push({ name, ok, expectFail, problems, stats: a.stats, notes: a.notes, record: opts.keepRecords ? rec : undefined });
         log(`${ok ? 'PASS' : 'FAIL'} ${name}${expectFail ? ' (negative control — must see a flicker)' : ''}${problems.length ? '\n    ' + problems.join('\n    ') : ''}`);
         await mark('leave');
