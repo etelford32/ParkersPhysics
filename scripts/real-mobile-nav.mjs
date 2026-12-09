@@ -188,7 +188,36 @@ async function runAndroid(verdict) {
     }
 }
 
+// One instrumented tap before the scenarios: the real event sequence a
+// device delivers for a tap on a caret (types, pointerType, targets, times),
+// printed to the job log — artifacts cannot be read from every machine, and
+// a sequence is what explains a failure the scenarios only measure.
+const TRACE_JS = `(function(){ if (window.__tapTrace) return 1; var t0 = performance.now(), L = window.__tapTrace = [];
+  function who(n){ if (!n || !n.closest) return String(n && n.nodeName); var d = n.closest('.nav-drop');
+    return (n.className && typeof n.className === 'string' ? n.nodeName.toLowerCase() + '.' + n.className.trim().split(/\\s+/)[0] : n.nodeName.toLowerCase())
+      + (d ? '[' + d.getAttribute('data-drop') + ']' : '') + (n.closest('nav') ? '' : ' (outside nav)'); }
+  ['touchstart','touchend','touchcancel','pointerdown','pointerup','pointercancel','pointerover','pointerenter','pointerleave','mouseover','mousedown','mouseup','click'].forEach(function(k){
+    document.addEventListener(k, function(e){ L.push(Math.round(performance.now() - t0) + ' ' + k + (e.pointerType ? ':' + e.pointerType : '') + ' ' + who(e.target)
+      + ' open=' + [].map.call(document.querySelectorAll('body > nav .nav-drop.open'), function(d){ return d.getAttribute('data-drop'); }).join(',')); }, true); });
+  return 1; })()`;
+async function traceTap(adapter) {
+    try {
+        await adapter.exec(TRACE_JS);
+        const burger = await adapter.exec(`(function(){ var b = document.getElementById('nav-burger'); if (!b || !b.offsetParent) return null;
+          var r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        if (burger) { await adapter.tap(burger.x, burger.y); await adapter.wait(700); }
+        const c = await adapter.exec(`(function(){ var t = document.querySelector('body > nav .nav-drop-toggle'); if (!t) return null;
+          var r = t.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        if (c) { await adapter.tap(c.x, c.y); await adapter.wait(900); }
+        const lines = await adapter.exec('window.__tapTrace');
+        console.log(`tap trace (burger${burger ? '' : ' hidden'}, then the first caret at ${c ? Math.round(c.x) + ',' + Math.round(c.y) : '—'}):\n    ` + lines.join('\n    '));
+        return lines;
+    } catch (e) { console.log(`tap trace failed: ${e.message}`); return null; }
+    finally { await adapter.reload(); }
+}
+
 async function run(adapter, verdict) {
+    verdict.tapTrace = await traceTap(adapter);
     const t0 = Date.now();
     const out = await runNavTouchScenarios(adapter, { keepRecords: true, log: (s) => console.log(s) });
     verdict.ok = out.ok;

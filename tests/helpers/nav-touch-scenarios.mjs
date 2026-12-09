@@ -115,7 +115,16 @@ export async function runNavTouchScenarios(ad, opts = {}) {
         const problems = [];
         try { await fn(problems); } catch (e) { problems.push(`threw: ${e.message}`); }
         await ad.wait(150);
-        const rec = await read();
+        // A tap that followed a link leaves a new page with no probe on it:
+        // that is a measured problem (the scenario's own outcome), not a
+        // driver error, and the next scenario needs the probe back.
+        let rec = await ad.exec('window.__navProbe ? window.__navProbe.read() : null');
+        if (!rec) {
+            const href = await ad.exec('location.href').catch(() => '?');
+            problems.push(`a tap navigated away (${href}); the probe went with the page`);
+            await ad.reload(); await prepare();
+            rec = { events: [], marks: [], samples: [], open: [] };
+        }
         const a = analyzeNavRecord(rec);
         for (const f of a.flickers) problems.push(`flicker ${f.kind} on ${f.id} at ${Math.round(f.t)} ms${f.gapMs != null ? ` (reopened after ${f.gapMs} ms)` : ''}${f.detail ? ` (${f.detail})` : ''}`);
         // A menu a finger did not ask for: every open of a dropdown must
@@ -128,7 +137,7 @@ export async function runNavTouchScenarios(ad, opts = {}) {
             if (!asked && !restored) problems.push(`unrequested-open ${e.id} at ${Math.round(e.t)} ms (no tap on it)`);
         }
         const now = await refresh();
-        if (now.href !== startHref) problems.push(`a tap navigated away (${now.href})`);
+        if (now.href !== startHref && !problems.some(x => x.startsWith('a tap navigated away'))) problems.push(`a tap navigated away (${now.href})`);
         const failed = problems.length > 0;
         // A control is CAUGHT only by a measured problem: a driver that threw
         // never ran the bug, so a throw can never pass a control.
