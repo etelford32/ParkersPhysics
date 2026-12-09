@@ -198,7 +198,17 @@ export async function runNavTouchScenarios(ad, opts = {}) {
     // Tap a caret, then check it did not move out from under the finger.
     const tapCaret = async (id, P, settleMs = 650) => {
         const before = drop(id).toggle;
-        await tapAt(CENTRE(before));
+        const c = CENTRE(before);
+        if (c.y < 0 || c.y > geo.vh || c.x < 0 || c.x > geo.vw) {
+            // A row the runner could not bring on screen is one a thumb cannot
+            // reach either: report where it is and what the panel can scroll.
+            const m = await ad.exec(`(function(){ var p = document.getElementById('nav-menu'); if (!p) return null; var cs = getComputedStyle(p), r = p.getBoundingClientRect();
+              return { top: Math.round(r.top), height: Math.round(r.height), scrollTop: Math.round(p.scrollTop), scrollHeight: p.scrollHeight, clientHeight: p.clientHeight,
+                overflowY: cs.overflowY, position: cs.position, cssHeight: cs.height, maxHeight: cs.maxHeight, docScroll: Math.round(scrollY), vv: window.visualViewport ? [Math.round(visualViewport.offsetTop), Math.round(visualViewport.height)] : null }; })()`);
+            P.push(`unreachable: ${id}'s caret is off screen at (${Math.round(c.x)}, ${Math.round(c.y)}) in ${geo.vw}×${geo.vh}; panel ${JSON.stringify(m)}`);
+            return 0;
+        }
+        await tapAt(c);
         await settle(settleMs);
         const after = drop(id).toggle;
         const dy = Math.round(after.top - before.top);
