@@ -13,6 +13,7 @@ on:
       - 'js/theme-switch.js'
       - 'tests/nav-responsive.spec.js'
       - 'tests/nav-flicker.spec.js'
+      - 'tests/nav-touch.spec.js'
       - 'tests/nav-flicker.mjs'
       - 'tests/helpers/nav-*.mjs'
       - 'playwright.config.js'
@@ -24,6 +25,7 @@ on:
       - 'js/theme-switch.js'
       - 'tests/nav-responsive.spec.js'
       - 'tests/nav-flicker.spec.js'
+      - 'tests/nav-touch.spec.js'
       - 'tests/nav-flicker.mjs'
       - 'tests/helpers/nav-*.mjs'
       - 'playwright.config.js'
@@ -59,7 +61,7 @@ jobs:
       - name: Nav browser gate
         run: >
           npx playwright test --project=${{ matrix.project }} --trace off --reporter=list
-          tests/nav-responsive.spec.js tests/nav-flicker.spec.js
+          tests/nav-responsive.spec.js tests/nav-flicker.spec.js tests/nav-touch.spec.js
         env:
           CI: 'true'
       - name: Upload failures

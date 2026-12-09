@@ -827,9 +827,15 @@ export function initNav(activeId = '') {
 
         function openDrop() {
             clearTimeout(closeTimer);
-            // Close sibling dropdowns
+            // Close sibling dropdowns — on the BAR only. In the burger the
+            // menus are stacked accordions, and collapsing one ABOVE the row
+            // just tapped pulled that row up by the collapsed menu's height
+            // (measured 2026-12 at 390×844: 300–730 px, i.e. off the screen,
+            // tests/nav-touch.spec.js "jump"). There each accordion opens and
+            // closes on its own caret only.
+            const burger = window.innerWidth <= MOBILE_NAV_MAX;
             nav.querySelectorAll('.nav-drop.open').forEach(d => {
-                if (d !== drop) {
+                if (d !== drop && !burger) {
                     d.classList.remove('open');
                     delete d.dataset.pinned;
                     d.querySelector('.nav-drop-toggle')?.setAttribute('aria-expanded', 'false');

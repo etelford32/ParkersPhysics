@@ -48,8 +48,8 @@ export default defineConfig({
         // matching and transition timing all differ between engines, and the
         // 2026-12 hover-flicker fix was first verified on Chromium alone. See
         // .github/workflows/nav-browsers.yml.
-        { name: 'firefox-nav', use: { browserName: 'firefox' }, testMatch: /nav-(responsive|flicker)\.spec\.js/ },
-        { name: 'webkit-nav',  use: { browserName: 'webkit'  }, testMatch: /nav-(responsive|flicker)\.spec\.js/ },
+        { name: 'firefox-nav', use: { browserName: 'firefox' }, testMatch: /nav-(responsive|flicker|touch)\.spec\.js/ },
+        { name: 'webkit-nav',  use: { browserName: 'webkit'  }, testMatch: /nav-(responsive|flicker|touch)\.spec\.js/ },
     ],
     webServer: {
         command: 'PORT=8000 node dev-server.mjs',

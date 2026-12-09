@@ -119,6 +119,55 @@ t('pathThrough and wiggleIn stay where asked', () => {
     const r = rng(1); const v = [r(), r(), r()]; assert.ok(v.every(x => x >= 0 && x < 1));
 });
 
+// ── touch / burger rules (2026-12) ──────────────────────────────────────────
+t('an open burger panel holding the scroll lock passes; closing both together passes', () => {
+    const rec = record(800, (tt) => ({ open: tt < 500 ? ['__menu'] : [], op: {}, h: {}, under: null, lock: tt < 500 }),
+        [{ t: 500, id: '__menu', open: false, under: null }], [{ t: 495, kind: 'click-close' }]);
+    assert.equal(analyzeNavRecord(rec).ok, true, JSON.stringify(analyzeNavRecord(rec).flickers));
+});
+
+t('CONTROL: a scroll lock left on after the panel is gone is a lock-mismatch (the orphaned lock)', () => {
+    const rec = record(800, (tt) => ({ open: tt < 300 ? ['__menu'] : [], op: {}, h: {}, under: null, lock: true }),
+        [{ t: 300, id: '__menu', open: false, under: '__menu' }]);
+    const r = analyzeNavRecord(rec);
+    assert.ok(r.flickers.some(f => f.kind === 'lock-mismatch'), JSON.stringify(r.flickers));
+    assert.ok(r.flickers.some(f => f.kind === 'close-under-pointer' && f.id === '__menu'));
+});
+
+t('a one-frame lock/panel disagreement (handler order) is not a mismatch', () => {
+    const rec = record(400, (tt) => ({ open: tt >= 160 ? ['__menu'] : [], op: {}, h: {}, under: null, lock: tt >= 176 }));
+    assert.equal(analyzeNavRecord(rec).ok, true);
+});
+
+t('records without a lock field (desktop / pre-2026-12) skip the lock rule', () => {
+    const rec = record(400, () => ({ open: ['__menu'], op: {}, under: null }));
+    assert.equal(analyzeNavRecord(rec).ok, true);
+});
+
+t('an accordion growing open and staying settled passes', () => {
+    const rec = record(1200, (tt) => ({ open: ['a'], op: { a: 1 }, h: { a: Math.min(600, Math.round(tt * 2.2)) }, under: 'a' }),
+        [{ t: 0, id: 'a', open: true, under: 'a' }]);
+    assert.equal(analyzeNavRecord(rec).ok, true, JSON.stringify(analyzeNavRecord(rec).flickers));
+});
+
+t('CONTROL: a settled accordion shrinking while open is shrink-while-open', () => {
+    const rec = record(1200, (tt) => ({ open: ['a'], op: { a: 1 }, h: { a: tt < 600 ? 600 : 120 }, under: 'a' }),
+        [{ t: 0, id: 'a', open: true, under: 'a' }]);
+    const r = analyzeNavRecord(rec);
+    const f = r.flickers.filter(x => x.kind === 'shrink-while-open');
+    assert.equal(f.length, 1, JSON.stringify(r.flickers));        // reported once, not every frame
+    assert.match(f[0].detail, /600 → 120/);
+});
+
+t('collapsing an accordion on purpose is not a shrink (the class goes first, then the height)', () => {
+    // The nav removes .open and THEN the grid transition runs, so the probe
+    // stops recording h for that id at the instant it closes.
+    const rec = record(1200, (tt) => ({ open: tt < 600 ? ['a'] : [], op: { a: 1 }, h: tt < 600 ? { a: 600 } : {}, under: 'a' }),
+        [{ t: 600, id: 'a', open: false, under: 'a' }], [{ t: 596, kind: 'click-close' }]);
+    const r = analyzeNavRecord(rec);
+    assert.equal(r.ok, true, JSON.stringify(r.flickers));
+});
+
 t('the probe source is plain ES2017 an engine can eval (Safari runs it verbatim)', () => {
     assert.ok(!/=>|\bconst\b|\blet\b|`|\?\.|\?\?/.test(NAV_PROBE_SOURCE), 'probe must avoid arrows/let/const/template/optional chaining');
     new Function(`return ${NAV_PROBE_SOURCE}`); // parses

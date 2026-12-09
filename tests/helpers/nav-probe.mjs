@@ -30,6 +30,16 @@
  *   marks   — named instants the driver writes (`mark('click-close')`) so the
  *             analyzer can tell a deliberate close from a flicker.
  *
+ * TOUCH (2026-12, tests/nav-touch.spec.js): the burger PANEL is recorded as
+ * the pseudo-menu '__menu' in every open set; a '__menu' close is attributed
+ * to '__menu' when the last pointer event landed inside the panel (a finger
+ * in the panel that sees it vanish), else to whatever it landed on. Each
+ * sample also carries `lock` (body scroll lock on?) and `h` (the rendered
+ * height of every open dropdown panel) so the analyzer can see a scroll lock
+ * that outlives its panel and an accordion that shrinks while open. On a
+ * desktop bar '__menu' never opens and the lock is never set, so desktop
+ * records are unchanged.
+ *
  * The pointer position comes from the page's own `pointermove` events, so it
  * is where the BROWSER thinks the pointer is — the same thing the nav's
  * handlers see — not where the test harness meant to put it.
@@ -39,7 +49,7 @@ export const NAV_PROBE_SOURCE = String.raw`(function () {
   var nav = document.querySelector('body > nav') || document.querySelector('nav');
   if (!nav) return 'no-nav';
   var now = function () { return performance.now(); };
-  var st = { events: [], samples: [], marks: [], rebuilds: 0, x: -1, y: -1, ptype: '', lastOver: undefined, t0: now() };
+  var st = { events: [], samples: [], marks: [], rebuilds: 0, x: -1, y: -1, ptype: '', lastOver: undefined, lastInMenu: false, t0: now() };
   var MAX_SAMPLES = 20000;
 
   function idOf(el) { return el && el.getAttribute ? el.getAttribute('data-drop') : null; }
@@ -51,6 +61,8 @@ export const NAV_PROBE_SOURCE = String.raw`(function () {
   }
   function openIds() {
     var out = [];
+    var panel = document.getElementById('nav-menu');
+    if (panel && panel.classList.contains('open')) out.push('__menu');
     var list = nav.querySelectorAll('.nav-drop.open');
     for (var i = 0; i < list.length; i++) out.push(idOf(list[i]));
     return out;
@@ -74,10 +86,12 @@ export const NAV_PROBE_SOURCE = String.raw`(function () {
     st.x = e.clientX; st.y = e.clientY; st.ptype = e.pointerType || 'unknown';
     var d = e.target && e.target.closest ? e.target.closest('.nav-drop') : null;
     st.lastOver = idOf(d);
+    st.lastInMenu = !!(e.target && e.target.closest && e.target.closest('#nav-menu'));
   }
   document.addEventListener('pointerdown', function (e) {
     var d = e.target && e.target.closest ? e.target.closest('.nav-drop') : null;
     st.marks.push({ t: now() - st.t0, kind: 'pointerdown', extra: idOf(d) });
+    track(e);
   }, { capture: true, passive: true });
   document.addEventListener('pointerover', track, { capture: true, passive: true });
   document.addEventListener('pointermove', track, { capture: true, passive: true });
@@ -90,7 +104,8 @@ export const NAV_PROBE_SOURCE = String.raw`(function () {
     var cur = openIds();
     var t = now() - st.t0, under = st.lastOver !== undefined ? st.lastOver : underPointer();
     for (var a = 0; a < prevOpen.length; a++) {
-      if (cur.indexOf(prevOpen[a]) < 0) st.events.push({ t: t, id: prevOpen[a], open: false, under: under });
+      if (cur.indexOf(prevOpen[a]) < 0) st.events.push({ t: t, id: prevOpen[a], open: false,
+        under: prevOpen[a] === '__menu' && st.lastInMenu ? '__menu' : under });
     }
     for (var b = 0; b < cur.length; b++) {
       if (prevOpen.indexOf(cur[b]) < 0) st.events.push({ t: t, id: cur[b], open: true, under: under });
@@ -103,7 +118,7 @@ export const NAV_PROBE_SOURCE = String.raw`(function () {
   function frame() {
     if (!running) return;
     if (st.samples.length < MAX_SAMPLES) {
-      var op = {};
+      var op = {}, h = {};
       var list = nav.querySelectorAll('.nav-drop');
       for (var i = 0; i < list.length; i++) {
         var id = idOf(list[i]);
@@ -111,8 +126,10 @@ export const NAV_PROBE_SOURCE = String.raw`(function () {
         if (!menu) continue;
         var o = parseFloat(getComputedStyle(menu).opacity);
         if (o > 0) op[id] = Math.round(o * 1000) / 1000;
+        if (list[i].classList.contains('open')) h[id] = Math.round(menu.getBoundingClientRect().height);
       }
-      st.samples.push({ t: now() - st.t0, open: openIds(), op: op, under: underPointer(), x: st.x, y: st.y });
+      st.samples.push({ t: now() - st.t0, open: openIds(), op: op, h: h, under: underPointer(), x: st.x, y: st.y,
+                        lock: document.body.style.overflow === 'hidden' });
     }
     requestAnimationFrame(frame);
   }

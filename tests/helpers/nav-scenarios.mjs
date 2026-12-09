@@ -103,7 +103,7 @@ export async function runNavScenarios(ad, opts = {}) {
         await ad.wait(150);
         const rec = await read();
         const a = analyzeNavRecord(rec);
-        for (const f of a.flickers) problems.push(`flicker ${f.kind} on ${f.id} at ${Math.round(f.t)} ms${f.opacity != null ? ` (opacity ${f.opacity})` : ''}${f.gapMs != null ? ` (reopened after ${f.gapMs} ms)` : ''}`);
+        for (const f of a.flickers) problems.push(`flicker ${f.kind} on ${f.id} at ${Math.round(f.t)} ms${f.opacity != null ? ` (opacity ${f.opacity})` : ''}${f.gapMs != null ? ` (reopened after ${f.gapMs} ms)` : ''}${f.detail ? ` (${f.detail})` : ''}`);
         const failed = problems.length > 0;
         const ok = expectFail ? failed : !failed;
         results.push({ name, ok, expectFail, problems, stats: a.stats, notes: a.notes, record: opts.keepRecords ? rec : undefined });

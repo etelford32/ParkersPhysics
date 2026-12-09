@@ -18,6 +18,15 @@
  *        opacity and then dropped below `dipBelow` while the pointer stayed
  *        on it, with no close event (a restored panel replaying its fade-in
  *        from 0 is exactly this — its class never changed).
+ *   lock-mismatch      — (touch / burger) the body scroll lock and the burger
+ *        panel disagreed for longer than `lockSlackMs`: a lock with no panel
+ *        is a page that cannot scroll (the 2026-08 orphaned-lock bug), a panel
+ *        with no lock lets the page scroll away under it. Needs samples that
+ *        carry `lock` (nav-probe since 2026-12); older records skip it.
+ *   shrink-while-open  — an open dropdown whose rendered height had SETTLED
+ *        (3 samples within 1 px) later rendered below `shrinkBelow` of it
+ *        while still open, with no allowed mark — an accordion collapsing or
+ *        being clipped under the finger that is reading it.
  *   rebuild-while-open — the nav's children were replaced while a menu was
  *        open. Not itself visible, but it is what caused the first kind; a
  *        rebuild that restores correctly is reported as a NOTE, not a flicker.
@@ -31,6 +40,8 @@ export const DEFAULTS = Object.freeze({
     dipBelow: 0.9,
     fullAt: 0.99,
     markSlackMs: 400,
+    lockSlackMs: 120,
+    shrinkBelow: 0.9,
     allow: ['click-close', 'leave', 'escape'],
 });
 
@@ -94,7 +105,47 @@ export function analyzeNavRecord(rec, opts = {}) {
         }
     }
 
-    // 4. rebuilds while open
+    // 4. scroll lock vs the burger panel (only for samples that record it)
+    {
+        let since = null;
+        let reportedAt = null;
+        for (const s of samples) {
+            if (typeof s.lock !== 'boolean') continue;
+            const panel = (s.open || []).includes('__menu');
+            if (s.lock !== panel) {
+                if (since == null) since = s;
+                if (s.t - since.t >= o.lockSlackMs && reportedAt !== since.t) {
+                    reportedAt = since.t;
+                    flickers.push({ kind: 'lock-mismatch', id: '__menu', t: since.t,
+                        detail: s.lock ? 'scroll locked with the panel closed' : 'panel open without the scroll lock' });
+                }
+            } else since = null;
+        }
+    }
+
+    // 5. an open dropdown shrinking after it settled
+    {
+        const hist = new Map();     // id -> { settled: number|null, last: [h...] }
+        for (const s of samples) {
+            const hs = s.h || {};
+            for (const id of [...hist.keys()]) if (!(id in hs)) hist.delete(id);   // closed: forget
+            for (const [id, hv] of Object.entries(hs)) {
+                const e = hist.get(id) || { settled: null, last: [] };
+                e.last.push(hv); if (e.last.length > 3) e.last.shift();
+                if (e.last.length === 3 && Math.max(...e.last) - Math.min(...e.last) <= 1) {
+                    e.settled = Math.max(e.settled ?? 0, e.last[2]);
+                }
+                if (e.settled != null && hv < e.settled * o.shrinkBelow
+                    && !nearMark(s.t, marks, o.allow, o.markSlackMs)) {
+                    flickers.push({ kind: 'shrink-while-open', id, t: s.t, detail: `${e.settled} → ${hv} px` });
+                    e.settled = hv;     // report a collapse once, not every frame
+                }
+                hist.set(id, e);
+            }
+        }
+    }
+
+    // 6. rebuilds while open
     if ((rec.rebuilds || 0) > 0) {
         notes.push({ kind: 'rebuild', count: rec.rebuilds });
     }
