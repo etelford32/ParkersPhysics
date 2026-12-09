@@ -133,17 +133,21 @@ async function runIos(verdict) {
         // macOS VM safaridriver delivered a chain's pointerDown at once and
         // its pointerUp 7–12 s later (traced, on a light page too): a long
         // press, which sends no click. Rather than guess at the cause:
+        const chain = (x, y) => finger([{ type: 'pointerMove', origin: 'viewport', ...at(x, y), duration: 0 },
+            { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]);
+        // The trace then showed WHERE the time goes: the finger-up is HELD
+        // until the next input arrives (it reached the page 70 ms before the
+        // next tap's finger-down, or after the next page load). So each mode
+        // below is the tap plus a harmless input that may push it through.
         const TAPS = {
-            // one pointer action chain (the W3C way)
-            chain: (x, y) => finger([{ type: 'pointerMove', origin: 'viewport', ...at(x, y), duration: 0 },
-                { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]),
-            // the same two halves as two requests
-            split: async (x, y) => {
-                await finger([{ type: 'pointerMove', origin: 'viewport', ...at(x, y), duration: 0 }, { type: 'pointerDown', button: 0 }]);
-                await finger([{ type: 'pointerUp', button: 0 }]);
+            chain,
+            'chain+release': async (x, y) => { await chain(x, y); await wd('DELETE', `${S}/actions`); },
+            'chain+pause': async (x, y) => { await chain(x, y); await finger([{ type: 'pause', duration: 30 }]); },
+            'chain+hover': async (x, y) => { await chain(x, y); await finger([{ type: 'pointerMove', origin: 'viewport', ...at(x + 1, y), duration: 0 }]); },
+            'chain+shift': async (x, y) => {
+                await chain(x, y);
+                await wd('POST', `${S}/actions`, { actions: [{ type: 'key', id: 'kbd', actions: [{ type: 'keyDown', value: '\uE008' }, { type: 'keyUp', value: '\uE008' }] }] });
             },
-            // WebDriver Element Click on whatever is under the point (Safari
-            // synthesizes the tap itself, at the element's centre)
             element: async (x, y) => {
                 const el = await exec(`document.elementFromPoint(${Math.round(x)}, ${Math.round(y)})`);
                 if (!el) throw new Error(`no element at ${Math.round(x)},${Math.round(y)}`);
@@ -268,10 +272,10 @@ async function calibrateTaps(adapter, modes, choose) {
             const t0 = Date.now();
             await Promise.race([modes[name](b.x, b.y), new Promise((_, rej) => setTimeout(() => rej(new Error('tap call > 60 s')), 60_000))]);
             const callMs = Date.now() - t0;
-            // Wait for the finger-up to reach the page (up to 20 s — on a slow
-            // simulator it lags the call by seconds), then a beat for the click.
+            // Wait for the finger-up to reach the page (up to 6 s), then a beat for
+            // the click.
             let L = [];
-            for (const t1 = Date.now(); Date.now() - t1 < 20_000;) {
+            for (const t1 = Date.now(); Date.now() - t1 < 6_000;) {
                 await adapter.wait(250);
                 L = await adapter.exec('window.__tapTrace') || [];
                 if (L.some(x => / touchend /.test(x))) break;

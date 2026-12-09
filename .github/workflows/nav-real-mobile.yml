@@ -56,7 +56,10 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | node -e '
             const d = JSON.parse(require("fs").readFileSync(0)).devices;
             const want = process.argv[1];
-            const all = Object.entries(d).filter(([r]) => /iOS/.test(r)).sort().reverse()
+            // Prefer iOS 18 (lighter than 26 on a VM), else the newest iOS.
+            const rt = Object.keys(d).filter(r => /iOS/.test(r)).sort().reverse();
+            const pref = [...rt.filter(r => /iOS-18/.test(r)), ...rt.filter(r => !/iOS-18/.test(r))];
+            const all = pref.map(r => [r, d[r]])
               .flatMap(([, list]) => list);
             const hit = all.find(x => x.name.startsWith(want + " ") && x.isAvailable);
             if (!hit) { console.error("no " + want + " simulator"); process.exit(1); }
