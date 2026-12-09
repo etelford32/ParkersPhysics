@@ -19,13 +19,23 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: the first coefficients checked against their sources</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-sources-checked</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-sources-checked</guid>
+      <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;Six of the simulator&amp;#39;s 31 numbers that were written from memory have now been checked against published sources, and the page&amp;#39;s automated tests now run on every change.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Confirmed: the 282 W m⁻² steam limit, the CO₂ warming law (5.35 ln C/C₀), the faint young Sun&amp;#39;s brightening law, the weathering law&amp;#39;s two exponents, and the habitable-zone edges for a Sun-like star, which match the published values to the second decimal.&lt;/li&gt;&lt;li&gt;The steam surface temperature turned out to be a range: one source puts it near 1400 K, the other near 1600 K. The readout now says so instead of quoting a single number.&lt;/li&gt;&lt;li&gt;Still unchecked, and labelled that way: how the habitable zone shifts for cooler and hotter stars, the escape rate, and 25 other numbers. A list of all of them is kept with the code, and a test fails if that list and the code ever disagree.&lt;/li&gt;&lt;li&gt;The page&amp;#39;s 12 browser tests now run automatically on every change; until today they ran only by hand.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: oceans boil into a steam atmosphere, and you set how a planet starts</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-steam</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-steam</guid>
       <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
       <category>Improvement</category>
       <category>Deep Space</category>
-      <description>&lt;p&gt;When a brightening star pushes a planet past the runaway greenhouse, its oceans now boil into a thick steam atmosphere near 1500 K before escaping, and the air&amp;#39;s pressure follows what is in it.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Earth&amp;#39;s future in this model: about 400 million years from now the oceans become some 230 bar of steam, the surface sits near 1500 K for about 90 million years while the water escapes, and then the dry hothouse takes over.&lt;/li&gt;&lt;li&gt;The steam phase is shaded on the history chart, and the readout shows the air&amp;#39;s total pressure, how much of it is steam and CO₂, and how much heat it carries toward the poles compared with today.&lt;/li&gt;&lt;li&gt;The air&amp;#39;s pressure now follows its CO₂ and steam, and a thicker air evens out the planet&amp;#39;s temperatures. Earth today is unchanged.&lt;/li&gt;&lt;li&gt;New &amp;quot;Starting conditions&amp;quot; controls: start with a set amount of water, choose the background gas pressure, or start the planet frozen over.&lt;/li&gt;&lt;li&gt;The steam model&amp;#39;s numbers (the 282 W m⁻² limit, the 1500 K window) were written from memory and are marked unverified.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+      <description>&lt;p&gt;When a brightening star pushes a planet past the runaway greenhouse, its oceans now boil into a thick steam atmosphere near 1500 K before escaping, and the air&amp;#39;s pressure follows what is in it.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Earth&amp;#39;s future in this model: about 400 million years from now the oceans become some 230 bar of steam, the surface sits near 1500 K for about 90 million years while the water escapes, and then the dry hothouse takes over.&lt;/li&gt;&lt;li&gt;The steam phase is shaded on the history chart, and the readout shows the air&amp;#39;s total pressure, how much of it is steam and CO₂, and how much heat it carries toward the poles compared with today.&lt;/li&gt;&lt;li&gt;The air&amp;#39;s pressure now follows its CO₂ and steam, and a thicker air evens out the planet&amp;#39;s temperatures. Earth today is unchanged.&lt;/li&gt;&lt;li&gt;New &amp;quot;Starting conditions&amp;quot; controls: start with a set amount of water, choose the background gas pressure, or start the planet frozen over.&lt;/li&gt;&lt;li&gt;The steam model&amp;#39;s numbers (the 282 W m⁻² limit, the 1500 K window) were written from memory and marked unverified; both were checked the same day (see the next entry).&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
     <item>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Solar System</category>
       <description>&lt;p&gt;Asteroids are lit and sized from published photometry, become 3D rocks when they resolve on screen, and meteor showers are drawn as parallel streaks.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Space-weather notifications show NASA&#39;s real text</title>
-      <link>https://parkersphysics.com/recent-development.html#donki-notification-text</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#donki-notification-text</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;DONKI notifications were sometimes rendered as a bare &amp;quot;##&amp;quot; heading. They now show the message NASA actually published, or nothing at all.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/space-weather.html&quot;&gt;Open Space Weather&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

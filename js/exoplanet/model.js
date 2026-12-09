@@ -68,7 +68,8 @@ export const RE_PER_RJ = 1 / 0.091130294;     // 10.973
 // ── Sources (each fit, its paper, and whether it was checked) ──────────────
 export const SOURCES = {
     blackbody: { ref: 'Wyman, Sloan & Shirley 2013, JCGT 2(2) — analytic CIE 1931 fits', verified: false },
-    habitableZone: { ref: 'Kopparapu et al. 2013, ApJ 765, 131 (with erratum) — Seff(Teff) quartics, valid 2600–7200 K', verified: false },
+    habitableZone: { ref: 'Kopparapu et al. 2013, ApJ 765, 131 (with erratum) — Seff(Teff) quartics, valid 2600–7200 K', verified: 'search',
+        evidence: 'Sun-star terms READ in Kasting, Kopparapu, Ramirez & Harman 2014, PNAS 111, 12641 (PMC4156685): recent Venus 1.78, runaway 1.04, moist 1.01, maximum greenhouse 0.35, early Mars 0.32 — all five match. The a-terms of runaway (1.2456e-4) and recent Venus (1.4335e-4) were quoted in a search result reproducing Table 3; the b, c, d terms and the other a-terms are still UNCHECKED' },
     massRadius: { ref: 'Chen & Kipping 2017, ApJ 834, 17 — Forecaster mean relation (Terran / Neptunian / Jovian)', verified: false },
     rockyRadius: { ref: 'Zeng, Sasselov & Jacobsen 2016, ApJ 819, 127 — Earth-like R ≈ M^(1/3.7)', verified: false },
     redistribution: { ref: 'Cowan & Agol 2011, ApJ 729, 54 — ε, day/night temperatures', verified: false },

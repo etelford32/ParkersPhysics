@@ -7,6 +7,10 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import * as M from '../js/exoplanet/model.js';
+import { SOURCES as STEAM_SRC } from '../js/exoplanet/steam.js';
+import { SOURCES as CARBON_SRC } from '../js/exoplanet/carbon.js';
+import { SOURCES as STELLAR_SRC } from '../js/exoplanet/stellar.js';
+import { SOURCES as FORMATION_SRC } from '../js/exoplanet/formation.js';
 import { decodeCatalog, findPlanet, searchPlanets, modelInputs } from '../js/exoplanet/catalog.js';
 
 let n = 0;
@@ -226,8 +230,33 @@ ok('page.js computes no physics either', () => {
 ok('every unverified fit is flagged, and the flags are visible to the page', () => {
     for (const [k, s] of Object.entries(M.SOURCES)) {
         assert.equal(typeof s.ref, 'string', k);
-        assert.equal(typeof s.verified, 'boolean', k);
+        assert.ok([true, false, 'search'].includes(s.verified), k);
     }
+});
+// THE VERIFICATION LEDGER (EXOPLANET_PLAN.md §4): a flag may leave `false`
+// only with its evidence written beside it, and the ledger must say the
+// same thing the code does — one row moves in both places in one commit.
+ok('every checked coefficient carries its evidence, and the plan ledger agrees', () => {
+    const mods = { model: M.SOURCES, steam: STEAM_SRC, carbon: CARBON_SRC, stellar: STELLAR_SRC, formation: FORMATION_SRC };
+    const plan = fs.readFileSync(new URL('../EXOPLANET_PLAN.md', import.meta.url), 'utf8');
+    let checked = 0;
+    for (const [mod, src] of Object.entries(mods)) {
+        for (const [key, s] of Object.entries(src ?? {})) {
+            assert.ok([true, false, 'search'].includes(s.verified), `${mod}.${key}`);
+            if (s.verified === false) continue;
+            checked++;
+            assert.ok(typeof s.evidence === 'string' && s.evidence.length > 40, `${mod}.${key} is marked checked with no evidence`);
+        }
+    }
+    const ledgerChecked = (plan.match(/\| (search|true) \|/g) || []).length;
+    assert.equal(ledgerChecked, checked, `the plan ledger marks ${ledgerChecked} rows checked, the code ${checked}`);
+});
+ok('the habitable zone at a Sun-like star matches the published edges (Kasting, Kopparapu et al. 2014)', () => {
+    const hz = M.habitableZone(5780, 1);
+    const published = { recentVenus: 1.78, runaway: 1.04, moist: 1.01, maxGreenhouse: 0.35, earlyMars: 0.32 };
+    for (const [k, v] of Object.entries(published)) assert.ok(Math.abs(hz.seff[k] - v) <= 0.005 + 1e-12, `${k}: ${hz.seff[k]} vs ${v}`);
+    // negative control: Kasting et al. 1993's older edges (runaway 1.41, moist 1.10) must NOT pass
+    assert.ok(Math.abs(hz.seff.runaway - 1.41) > 0.005 && Math.abs(hz.seff.moist - 1.10) > 0.005);
 });
 
 console.log(`\n${n} checks passed`);

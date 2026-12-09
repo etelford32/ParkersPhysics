@@ -29,7 +29,8 @@
 export const SUN_AGE_GYR = 4.57;
 export const GOUGH = 0.4;
 export const SOURCES = {
-    gough: { cite: 'Gough 1981, Solar Physics 74, 21 — L(t) = L☉/(1 + 0.4(1 − t/t☉))', verified: false },
+    gough: { cite: 'Gough 1981, Solar Physics 74, 21 — L(t) = L☉/(1 + 0.4(1 − t/t☉))', verified: 'search',
+        evidence: 'the same form with β = 2/5 and t☉ = 4.57 Gyr quoted in search results from Feulner 2012 (Rev. Geophys., the faint-young-Sun review) and a helioseismology review, both citing Gough 1981; the 2/5 is itself a fit to stellar models' },
     zams: { cite: 't_ZAMS ≈ 40 Myr·M^−1.4, a fit to pre-main-sequence tracks (e.g. Baraffe et al. 2015) written from memory', verified: false },
     lifetime: { cite: 't_MS ≈ 10 Gyr·M^−2.5, the textbook main-sequence lifetime scaling', verified: false },
 };

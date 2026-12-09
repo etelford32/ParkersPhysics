@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-sources-checked', date: '2026-12-09', pr: null,
+      title: 'Exoplanet Simulator: the first coefficients checked against their sources', kind: 'improvement',
+      section: 'deep-space', icon: 'planet',
+      summary: 'Six of the simulator\'s 31 numbers that were written from memory have now been checked against published sources, and the page\'s automated tests now run on every change.',
+      highlights: [
+        'Confirmed: the 282 W m⁻² steam limit, the CO₂ warming law (5.35 ln C/C₀), the faint young Sun\'s brightening law, the weathering law\'s two exponents, and the habitable-zone edges for a Sun-like star, which match the published values to the second decimal.',
+        'The steam surface temperature turned out to be a range: one source puts it near 1400 K, the other near 1600 K. The readout now says so instead of quoting a single number.',
+        'Still unchecked, and labelled that way: how the habitable zone shifts for cooler and hotter stars, the escape rate, and 25 other numbers. A list of all of them is kept with the code, and a test fails if that list and the code ever disagree.',
+        'The page\'s 12 browser tests now run automatically on every change; until today they ran only by hand.',
+      ],
+      links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-steam', date: '2026-12-09', pr: null,
       title: 'Exoplanet Simulator: oceans boil into a steam atmosphere, and you set how a planet starts', kind: 'improvement',
       section: 'deep-space', icon: 'planet',
@@ -152,7 +163,7 @@ export const DEV_LOG = [
         'The steam phase is shaded on the history chart, and the readout shows the air\'s total pressure, how much of it is steam and CO₂, and how much heat it carries toward the poles compared with today.',
         'The air\'s pressure now follows its CO₂ and steam, and a thicker air evens out the planet\'s temperatures. Earth today is unchanged.',
         'New "Starting conditions" controls: start with a set amount of water, choose the background gas pressure, or start the planet frozen over.',
-        'The steam model\'s numbers (the 282 W m⁻² limit, the 1500 K window) were written from memory and are marked unverified.',
+        'The steam model\'s numbers (the 282 W m⁻² limit, the 1500 K window) were written from memory and marked unverified; both were checked the same day (see the next entry).',
       ],
       links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-hothouse', date: '2026-12-08', pr: null,

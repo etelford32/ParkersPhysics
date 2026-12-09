@@ -55,8 +55,10 @@ export const OUTGASSING = { tauGyr: 2.5, earthAgeGyr: 4.57 };
 export const ACCUMULATION = 0.033;           // bar/Myr at today's Earth outgassing, no sink
 export const DRY = { capBar: 92 };          // the greenhouse law's Venus anchor
 export const SOURCES = {
-    forcing: { cite: 'Myhre et al. 1998: ΔF = 5.35 ln(C/C₀) W m⁻²', verified: false },
-    weathering: { cite: 'Walker, Hays & Kasting 1981 (β ≈ 0.3, T_e ≈ 13.7 K); sea-floor weathering after Sleep & Zahnle 2001 — exponents written from memory', verified: false },
+    forcing: { cite: 'Myhre et al. 1998: ΔF = 5.35 ln(C/C₀) W m⁻²', verified: 'search',
+        evidence: 'IPCC TAR WG1 Table 6.2 (archive.ipcc.ch) lists ΔF = 5.35 ln(C/C₀) citing Myhre et al. 1998b, GRL 25, 2715 — quoted in search results 2026-12-09' },
+    weathering: { cite: 'Walker, Hays & Kasting 1981 (β ≈ 0.3, T_e ≈ 13.7 K); sea-floor weathering after Sleep & Zahnle 2001 — exponents written from memory', verified: 'search',
+        evidence: 'β = 0.3 (feldspar kinetics) and T_e = 13.7 K quoted in search results from later papers citing WHAK 1981; 13.7 K FOLDS the runoff term q ∝ e^((T−T₀)/60 K) into the temperature term (17.7 K without it). The original paper was not read; the sea-floor term (Sleep & Zahnle) is UNCHECKED' },
     outgassing: { cite: 'an exponential decline of mantle outgassing with a ~2.5 Gyr time scale — a common parameterisation, written from memory', verified: false },
     accumulation: { cite: '≈ 7×10¹² mol C/yr outgassing into an atmosphere where 1 bar of CO₂ ≈ 2×10²⁰ mol — written from memory', verified: false },
 };

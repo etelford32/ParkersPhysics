@@ -35,13 +35,16 @@
 export const STEAM = {
     limitW: 282,            // Simpson–Nakajima OLR limit, W m⁻²
     windowK: 1500,          // surface temperature at which the window reopens
+    windowRangeK: [1400, 1600], // what the two sources say (SOURCES) — the plateau's honest spread
     windowEmissivity: 0.5,  // ε_w: how much of σT⁴ above T_w escapes
     thickBar: 1,            // steam column below which the limit no longer holds
     muSteam: 18.015, muCO2: 44.01,
 };
 export const SOURCES = [
-    { what: 'Simpson–Nakajima limit 282 W m⁻²', ref: 'Goldblatt et al. 2013, Nature Geosci. 6, 661; Kopparapu et al. 2013, ApJ 765, 131', verified: false },
-    { what: 'post-runaway surface ~1500 K (near-IR window)', ref: 'Goldblatt et al. 2013', verified: false },
+    { what: 'Simpson–Nakajima limit 282 W m⁻²', ref: 'Goldblatt et al. 2013, Nature Geosci. 6, 661; Kopparapu et al. 2013, ApJ 765, 131', verified: 'search',
+      evidence: '282 W m⁻² quoted from the Nature Geosci. abstract in search results (2026-12-09); the paper\'s 294 W m⁻² max absorbed solar flux was corrected to 286 in the published version — not used here' },
+    { what: 'post-runaway surface ~1500 K (near-IR window), range 1400–1600 K', ref: 'Goldblatt & Watson 2012, Phil. Trans. R. Soc. A 370, 4197 (~1400 K); Goldblatt et al. 2013 (~1600 K)', verified: 'search',
+      evidence: 'search results quote "warming ceases only after the surface reaches approximately 1400 K" (2012) and a window transition near 1600 K (2013 text); the sources do not agree on one number, so 1500 K is the midpoint and the plateau moves ~1:1 with it — the page prints the range (STEAM.windowRangeK)' },
     { what: 'window emissivity 0.5, thick column 1 bar', ref: 'model choices (the plateau barely depends on them)', verified: false },
 ];
 

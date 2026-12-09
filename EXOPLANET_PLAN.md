@@ -82,16 +82,16 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 
 | # | Module · key | Value used | Source | Status | Evidence |
 |---|---|---|---|---|---|
-| 1 | steam · limit | 282 W m⁻² | Goldblatt et al. 2013; Kopparapu et al. 2013 | false | |
-| 2 | steam · window | T_w 1500 K | Goldblatt et al. 2013 | false | |
+| 1 | steam · limit | 282 W m⁻² | Goldblatt et al. 2013; Kopparapu et al. 2013 | search | the abstract's 282 W m⁻², quoted in search results; the paper's max absorbed flux 294 → 286 (published correction) is not used |
+| 2 | steam · window | T_w 1500 K (1400–1600) | Goldblatt & Watson 2012 (~1400 K); Goldblatt et al. 2013 (~1600 K) | search | the two sources disagree by 200 K; 1500 is the midpoint, the plateau moves ~1:1 with it and the page now prints the range |
 | 3 | steam · emissivity, thick column | 0.5, 1 bar | model choices | n/a (choices) | plateau insensitive: 100 W m⁻² moves T < 1 K (gated) |
-| 4 | model · habitableZone | Kopparapu Seff(Teff) quartics | Kopparapu et al. 2013 (+erratum) | false | |
+| 4 | model · habitableZone | Kopparapu Seff(Teff) quartics | Kopparapu et al. 2013 (+erratum) | search | Sun-star terms READ in Kasting, Kopparapu et al. 2014 (PNAS, PMC4156685): 1.78 / 1.04 / 1.01 / 0.35 / 0.32, all five match (gated); runaway and recent-Venus a-terms quoted from a reproduced Table 3; **b, c, d terms still unchecked** — the cool-star edges rest on them |
 | 5 | formation · escape | 26.2 m GEL Myr⁻¹ × S × g⊕/g | energy-limited escape | false | |
-| 6 | carbon · forcing | ΔF = 5.35 ln(C/C₀) | Myhre et al. 1998 | false | |
-| 7 | carbon · weathering | β ≈ 0.3, T_e ≈ 13.7 K | Walker, Hays & Kasting 1981 | false | |
+| 6 | carbon · forcing | ΔF = 5.35 ln(C/C₀) | Myhre et al. 1998 | search | IPCC TAR WG1 Table 6.2, citing Myhre et al. 1998b |
+| 7 | carbon · weathering | β ≈ 0.3, T_e ≈ 13.7 K | Walker, Hays & Kasting 1981 | search | both quoted by later papers citing WHAK; 13.7 K includes the runoff term (17.7 K without); original not read; sea-floor term unchecked |
 | 8 | carbon · outgassing | e-folding ~2.5 Gyr | parameterisation | false | |
 | 9 | carbon · accumulation | 7×10¹² mol C yr⁻¹; 1 bar ≈ 2×10²⁰ mol | | false | |
-| 10 | stellar · gough | L = L☉ / (1 + 0.4(1 − t/t☉)) | Gough 1981 | false | |
+| 10 | stellar · gough | L = L☉ / (1 + 0.4(1 − t/t☉)) | Gough 1981 | search | same form, β = 2/5, t☉ 4.57 Gyr in Feulner 2012 and a helioseismology review |
 | 11 | stellar · zams | 40 Myr · M^−1.4 | PMS track fit | false | |
 | 12 | stellar · lifetime | 10 Gyr · M^−2.5 | textbook | false | |
 | 13 | formation · disk | ~3 Myr | Haisch, Lada & Lada 2001 | false | |
@@ -114,6 +114,8 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 | 30 | evolution · orogen / growth / reorg | τ 150 Myr; growth curve; 150–300 Myr | schematic | false | |
 | 31 | transit · LIMB | u1 0.44, u2 0.23 | Sun-like visible | false | |
 
+Progress: 6 of 31 rows checked (2026-12-09: rows 1, 2, 4, 6, 7, 10 — all `search`; none needed its value changed). `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
+
 Order of work: rows 1, 2, 4, 5 (they set the runaway and steam phases), then
 6–12 (the carbon cycle and the star's history, which set the whole time line),
 then the rest.
@@ -121,8 +123,8 @@ then the rest.
 ## 5. Testing
 
 - **Node gates (CI `exoplanet-kernels.yml`, job `kernels`)**: `exoplanet-model`
-  27 · `exoplanet-ebm` 14 · `exoplanet-geology` 19 · `exoplanet-transit` 9 ·
-  `exoplanet-history` 35 — 104 checks.
+  29 · `exoplanet-ebm` 14 · `exoplanet-geology` 19 · `exoplanet-transit` 9 ·
+  `exoplanet-history` 35 — 106 checks.
 - **Browser (CI job `browser`, since 2026-12-09)**: `tests/exoplanet.spec.js`,
   12 tests, ~1.2 min on Chromium/SwiftShader. Until 2026-12-09 it ran only by
   hand.
