@@ -21,17 +21,13 @@ function touchAdapter(page, browserName) {
         reload: () => boot(page),
         exec: (expr) => page.evaluate(expr),
         tap: (x, y) => page.touchscreen.tap(x, y),
-        // A real touch scroll on Chromium (DevTools synthesises the gesture);
-        // elsewhere the runner scrolls the panel from the page and says so.
-        swipe: browserName === 'chromium'
-            ? async (x, y, dy) => {
-                const cdp = await page.context().newCDPSession(page);
-                await cdp.send('Input.synthesizeScrollGesture', {
-                    x, y, yDistance: dy, gestureSourceType: 'touch', speed: 900,
-                });
-                await cdp.detach();
-            }
-            : undefined,
+        // No swipe here: headless Chromium answers Input.synthesizeScrollGesture
+        // with a pointerdown + pointerup and no touchmove — a TAP, not a scroll
+        // (measured 2026-12: the panel never moved, and on the consent banner
+        // the "swipe" closed the menu). The runner scrolls the panel from the
+        // page and says so; the real finger scroll is in scripts/real-mobile-nav.mjs
+        // (Chrome on an Android emulator, Safari on an iOS simulator).
+        swipe: undefined,
         wait: (ms) => page.waitForTimeout(ms),
     };
 }

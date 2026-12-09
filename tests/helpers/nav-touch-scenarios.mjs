@@ -53,7 +53,8 @@ const RECTS = `(function () {
   });
   return { vw: innerWidth, vh: innerHeight, href: location.href, burger: R(document.getElementById('nav-burger')),
            panel: R(panel), panelOpen: !!(panel && panel.classList.contains('open')),
-           lock: document.body.style.overflow === 'hidden', drops: drops };
+           lock: document.body.style.overflow === 'hidden', drops: drops,
+           panelScroll: panel ? Math.round(panel.scrollTop) : 0, docScroll: Math.round(scrollY) };
 })()`;
 
 // A point on the page outside the nav that a tap cannot navigate from. The
@@ -217,17 +218,29 @@ export async function runNavTouchScenarios(ad, opts = {}) {
     };
     // Bring a burger row to the middle of the panel, where a thumb reaches it.
     const rowToMiddle = async (id) => {
+        // In the burger, scroll the PANEL by the row's offset: real Chrome on
+        // Android answered scrollIntoView by scrolling the document behind
+        // the locked panel and left the row off screen (measured).
         await ad.exec(`(function(){ var d = document.querySelector('.nav-drop[data-drop=${JSON.stringify(id)}] .nav-drop-toggle');
-          d.scrollIntoView({ block: 'center' }); return 1; })()`);
+          var p = document.getElementById('nav-menu');
+          if (p && p.classList.contains('open') && p.scrollHeight > p.clientHeight) {
+            var pr = p.getBoundingClientRect(), r = d.getBoundingClientRect();
+            p.scrollTop += (r.top + r.height / 2) - (pr.top + pr.height / 2);
+          } else d.scrollIntoView({ block: 'center' });
+          return 1; })()`);
         await settle(250);
     };
-    const scrollPanel = async (dy) => {
+    // A finger scroll in the open burger must move the PANEL and never the
+    // page behind it (the scroll lock): returns how far the panel moved.
+    const scrollPanel = async (dy, P) => {
         const p = geo.panel;
+        const before = { panel: geo.panelScroll, doc: geo.docScroll };
         const at = { x: Math.round(p.left + p.width * 0.35), y: Math.round(p.top + p.height * 0.6) };
         if (ad.swipe) await ad.swipe(at.x, at.y, dy);
         else await ad.exec(`(document.getElementById('nav-menu').scrollBy(0, ${-dy}), 1)`);
-        await ad.wait(400);
-        await refresh();
+        await settle(400);
+        if (P && geo.docScroll !== before.doc) P.push(`scroll leak: a finger scroll on the open panel moved the page behind it ${before.doc} → ${geo.docScroll} px`);
+        return geo.panelScroll - before.panel;
     };
     const rerender = async (n = 3) => {
         for (let i = 0; i < n; i++) { await mark('rerender'); await ad.exec(`(window.dispatchEvent(new Event('auth-changed')), 1)`); await ad.wait(120); }
@@ -292,9 +305,8 @@ export async function runNavTouchScenarios(ad, opts = {}) {
             await rowToMiddle(id);
             await tapCaret(id, P);
             await expectOpen(id, P, 'after opening it');
-            await scrollPanel(-260);
-            await scrollPanel(-260);
-            await scrollPanel(380);
+            const moved = [await scrollPanel(-260, P), await scrollPanel(-260, P), await scrollPanel(380, P)];
+            if (ad.swipe && moved.every(m => Math.abs(m) < 20)) P.push(`a finger scroll did not move the panel (moved ${moved.join(', ')} px)`);
             await expectOpen(id, P, 'after scrolling the panel');
             await expectPanel(true, P, 'after scrolling the panel');
         });

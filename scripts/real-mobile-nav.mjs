@@ -121,7 +121,10 @@ async function runIos(verdict) {
             exec,
             reload: boot,
             tap: (x, y) => finger([{ type: 'pointerMove', origin: 'viewport', ...at(x, y), duration: 0 },
-                { type: 'pointerDown', button: 0 }, { type: 'pause', duration: 60 }, { type: 'pointerUp', button: 0 }]),
+                // No pause: safaridriver's own dispatch already held the
+                // finger down ~900 ms with a 60 ms pause in the list (traced)
+                // — long-press territory, where a tap stops being a tap.
+                { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }]),
             // A real finger scroll: down, drag dy over 300 ms, lift.
             swipe: (x, y, dy) => finger([{ type: 'pointerMove', origin: 'viewport', ...at(x, y), duration: 0 },
                 { type: 'pointerDown', button: 0 },
@@ -205,9 +208,16 @@ async function traceTap(adapter) {
         await adapter.exec(TRACE_JS);
         const burger = await adapter.exec(`(function(){ var b = document.getElementById('nav-burger'); if (!b || !b.offsetParent) return null;
           var r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-        if (burger) { await adapter.tap(burger.x, burger.y); await adapter.wait(700); }
-        const c = await adapter.exec(`(function(){ var t = document.querySelector('body > nav .nav-drop-toggle'); if (!t) return null;
-          var r = t.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        if (burger) await adapter.tap(burger.x, burger.y);
+        // Wait (up to 6 s) for the caret to be laid out: on a slow simulator
+        // the burger's click lands a second after the tap.
+        let c = null;
+        for (let i = 0; i < 40 && !(c && c.w > 0); i++) {
+            await adapter.wait(150);
+            c = await adapter.exec(`(function(){ var t = document.querySelector('body > nav .nav-drop-toggle'); if (!t) return null;
+              var r = t.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; })()`);
+        }
+        await adapter.wait(400);
         if (c) { await adapter.tap(c.x, c.y); await adapter.wait(900); }
         const lines = await adapter.exec('window.__tapTrace');
         console.log(`tap trace (burger${burger ? '' : ' hidden'}, then the first caret at ${c ? Math.round(c.x) + ',' + Math.round(c.y) : '—'}):\n    ` + lines.join('\n    '));
