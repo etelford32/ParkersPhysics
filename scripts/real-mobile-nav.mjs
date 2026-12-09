@@ -60,14 +60,8 @@ function freePort() {
 
 // ── iOS: mobile Safari on the simulator, over safaridriver ───────────────
 async function runIos(verdict) {
-    const port = await freePort();
-    const driver = spawn('/usr/bin/safaridriver', ['-p', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
-    let dlog = '';
-    driver.stdout.on('data', (b) => { dlog += b; });
-    driver.stderr.on('data', (b) => { dlog += b; });
-    let exited = null;
-    driver.on('exit', (code, sig) => { exited = `exit ${code ?? sig}`; });
-    let D = `http://127.0.0.1:${port}`;
+    let driver = null, dlog = '', exited = null, port = 0;
+    let D = '';
     async function wd(method, path, body) {
         const r = await fetch(D + path, { method, headers: { 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body) });
@@ -77,16 +71,26 @@ async function runIos(verdict) {
         }
         return j.value;
     }
-    // safaridriver can take a while to listen while a simulator is booting,
-    // and may bind the IPv6 loopback only — try both for up to 60 s.
-    for (let i = 0; ; i++) {
-        D = `http://${i % 2 ? '[::1]' : '127.0.0.1'}:${port}`;
-        try { await wd('GET', '/status'); break; } catch (e) {
-            if (exited || i > 240) throw new Error(`safaridriver did not start (${exited || 'no answer in 60 s'}): ${e.cause?.code || e.message}\n${dlog}`);
-            await sleep(250);
+    // (Re)start safaridriver. It can take a while to listen while a simulator
+    // is booting, and may bind the IPv6 loopback only — try both for 60 s.
+    const startDriver = async () => {
+        if (driver && !exited) { driver.kill(); await sleep(3000); }
+        port = await freePort();
+        exited = null;
+        const proc = driver = spawn('/usr/bin/safaridriver', ['-p', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
+        proc.stdout.on('data', (b) => { dlog += b; });
+        proc.stderr.on('data', (b) => { dlog += b; });
+        proc.on('exit', (code, sig) => { if (driver === proc) exited = `exit ${code ?? sig}`; });
+        for (let i = 0; ; i++) {
+            D = `http://${i % 2 ? '[::1]' : '127.0.0.1'}:${port}`;
+            try { await wd('GET', '/status'); break; } catch (e) {
+                if (exited || i > 240) throw new Error(`safaridriver did not start (${exited || 'no answer in 60 s'}): ${e.cause?.code || e.message}\n${dlog}`);
+                await sleep(250);
+            }
         }
-    }
-    console.log(`safaridriver on ${D}`);
+        console.log(`safaridriver on ${D}`);
+    };
+    await startDriver();
     let sid = null;
     try {
         // safaridriver picks (and boots, if needed) a simulator of this type.
@@ -96,7 +100,15 @@ async function runIos(verdict) {
         for (let i = 0; i < 3 && !sess; i++) {
             // The first session on a cold simulator can time out while it boots.
             try { sess = await wd('POST', '/session', { capabilities: { alwaysMatch: caps } }); }
-            catch (e) { console.log(`session attempt ${i + 1}: ${e.message}`); if (i === 2) throw e; await sleep(10_000); }
+            catch (e) {
+                console.log(`session attempt ${i + 1}: ${e.message}`);
+                if (i === 2) throw e;
+                // A request whose reply was lost can still have paired Safari
+                // ("already paired with another WebDriver session", measured
+                // on the iPad): a fresh safaridriver drops that pairing.
+                await sleep(10_000);
+                await startDriver();
+            }
         }
         sid = sess.sessionId;
         verdict.capabilities = { browserName: sess.capabilities.browserName, browserVersion: sess.capabilities.browserVersion,
