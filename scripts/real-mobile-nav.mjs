@@ -169,14 +169,14 @@ async function runAndroid(verdict) {
         const adapter = {
             exec: (expr) => page.evaluate(expr),
             reload: boot,
-            // page.touchscreen refuses a context Playwright did not create
-            // with hasTouch; it is these two CDP calls underneath anyway.
-            async tap(x, y) {
-                const pt = [{ x: Math.round(x), y: Math.round(y), radiusX: 4, radiusY: 4, force: 1, id: 1 }];
-                await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt });
-                await page.waitForTimeout(60);
-                await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-            },
+            // A tap the BROWSER synthesizes: its own timing, a real touch
+            // gesture through the same input pipeline as a finger. Sending
+            // touchStart / touchEnd as two CDP calls held the finger down for
+            // ~460 ms on the software emulator (each call waits for a slow
+            // renderer) — near Chrome's long-press time, and a long press
+            // sends no click, so taps were silently lost. (page.touchscreen
+            // refuses a context Playwright did not create with hasTouch.)
+            tap: (x, y) => cdp.send('Input.synthesizeTapGesture', { x: Math.round(x), y: Math.round(y), duration: 50, tapCount: 1, gestureSourceType: 'touch' }),
             swipe: (x, y, dy) => cdp.send('Input.synthesizeScrollGesture', { x, y, yDistance: dy, gestureSourceType: 'touch', speed: 900 }),
             wait: (ms) => page.waitForTimeout(ms),
         };
