@@ -155,6 +155,25 @@ async function runAndroid(verdict) {
     execFileSync('adb', ['reverse', `tcp:${port}`, `tcp:${port}`]);   // again: adb root restarts adbd
     const [dev] = await _android.devices();
     if (!dev) throw new Error('no Android device visible to adb');
+    // The google_apis image updates Google Play Services on its own; when its
+    // persistent process restarts, Android kills Chrome too ("depends on
+    // provider …FontsProvider in dying proc", measured in logcat) and the
+    // run dies on a closed page. That is the emulator, not the nav: relaunch
+    // Chrome and run the whole set again, once, and say so.
+    try {
+        for (let attempt = 1; ; attempt++) {
+            try { await runAndroidOnce(verdict, dev); return; }
+            catch (e) {
+                if (attempt >= 2 || !/has been closed|Target closed|crashed/i.test(e.message)) throw e;
+                console.log(`Chrome was killed under the run (${e.message.split('\n')[0]}) — relaunching and running every scenario again`);
+                verdict.chromeKilledRetry = true;
+                await sleep(15000);
+            }
+        }
+    } finally { dev.close(); }
+}
+
+async function runAndroidOnce(verdict, dev) {
     await dev.shell('am force-stop com.android.chrome');
     const context = await dev.launchBrowser();
     try {
@@ -187,7 +206,6 @@ async function runAndroid(verdict) {
         try { await page.screenshot({ path: join(OUT, `${NAME}.png`) }); } catch (e) { console.log(`screenshot: ${e.message}`); }
     } finally {
         await context.close().catch(() => {});
-        dev.close();
     }
 }
 

@@ -134,6 +134,7 @@ jobs:
           script: |
             adb shell pm list packages | grep -i chrome || true
             adb shell dumpsys package com.android.chrome | grep -m1 versionName || true
+            echo "letting Google Play Services finish its first-boot updates"; sleep 60
             adb logcat -c || true
             node scripts/real-mobile-nav.mjs --platform android --base http://localhost:3000 --out real-mobile-results || { echo "--- logcat (chrome, memory, kills) ---"; adb logcat -d | grep -iE "chrome|lowmemory|lmkd|kill|crash|fatal" | tail -120; exit 1; }
       - name: Upload results
