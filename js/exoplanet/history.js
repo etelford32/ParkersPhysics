@@ -31,9 +31,12 @@ import { greenhouseLaw, outgassing, cycleStep, dryStep, P0_BAR } from './carbon.
 import { solveEbm } from './ebm.js';
 import { T_INTERNAL_K, ATMOSPHERES } from './model.js';
 import { transportFor } from './ebm.js';
+import { steamClimate, airColumn } from './steam.js';
 import * as GEO from './geology.js';
 import * as EV from './evolution.js';
 
+// the runaway's time line: one step every 10 Myr for 400 Myr after the crossing
+export const RUNAWAY_STEP_MYR = 10, RUNAWAY_WINDOW_MYR = 400;
 export const HISTORY = { dtMyr: 20, snapEveryMyr: 100, landEveryMyr: 250, futureGyr: 2, width: 240, height: 120, ebmCells: 45 };
 
 /**
@@ -115,8 +118,21 @@ export function* runHistory(p, cfg = {}) {
     for (let t = tSolid; t < tSolid + 500 && t < tEnd; t += 25) times.push(t);
     for (let t = Math.ceil((tSolid + 500) / 100) * 100; t < tEnd; t += 100) times.push(t);
     if (!times.includes(tNow) && tNow > tSolid && tNow < tEnd) times.push(tNow);
+    // the runaway: oceans boil and escape in ~100 Myr, so the time line
+    // steps every RUNAWAY_STEP_MYR from the first crossing (else the steam
+    // phase lives inside one 100 Myr step and is never seen)
+    if (p.atm.water) {
+        for (let t = tSolid; t < tEnd; t += RUNAWAY_STEP_MYR) {
+            if ((S(t) ?? 0) > p.runawayS) {
+                // from the last step BELOW the limit, so no coarse step escapes water it never saw
+                for (let u = Math.max(tSolid, Math.floor((t - RUNAWAY_STEP_MYR) / RUNAWAY_STEP_MYR) * RUNAWAY_STEP_MYR); u < Math.min(tEnd, t + RUNAWAY_WINDOW_MYR); u += RUNAWAY_STEP_MYR) times.push(u);
+                break;
+            }
+        }
+    }
     times.push(tEnd);
     times.sort((a, b) => a - b);
+    for (let i = times.length - 1; i > 0; i--) if (times[i] - times[i - 1] < 1e-6) times.splice(i, 1);
     const water = waterHistory({
         times, solidMyr: tSolid, S: t => S(t) ?? 0, runawayS: p.runawayS, gravity: p.gravity,
         gelNowM: p.geo.gelNowM, gelStartM: p.gelStartM, mode: p.waterMode || 'calibrated', nowMyr: tNow,
@@ -145,7 +161,17 @@ export function* runHistory(p, cfg = {}) {
         const a = star.at(t / 1000);
         points.push({ tMyr: t, L: a.L, S: S(t), phase: t < lastImpact ? 'disk' : 'magma', starPhase: a.phase, massFraction: asm.massFraction(t), magmaK: magma.surfaceK(t) });
     }
-    let prev = null, wasLocked = null, hadOcean = false, dried = false, prevRunaway = false;
+    // a STARTING CONDITION the reader may set: begin frozen (a cold start)
+    let prev = p.startCold ? { snowball: true, p: P0_BAR } : null, wasLocked = null, hadOcean = false, dried = false, prevRunaway = false, wasSteam = false;
+    if (p.startCold) ev(tSolid, 'snowball', 'The planet starts frozen over (your starting condition)');
+    // THE AIR FOLLOWS WHAT IS IN IT (steam.js airColumn): the background gas
+    // held, plus CO₂ beyond today's and any steam; the heat transport follows
+    // the total pressure. With CO₂ at today's level this is the reader's air
+    // exactly, and so is the transport (the identity the gate checks).
+    // (inputs without a background pressure keep the fixed transport and report no pressure)
+    const airKnown = p.atm.pressureBar != null && p.atm.mu > 0;
+    const airFor = (pp, steamBar = 0) => airKnown ? airColumn({ bgBar: p.atm.pressureBar, bgMu: p.atm.mu, pCO2: carbonOn ? pp : null, pCO2Ref: P0_BAR, steamBar }) : null;
+    const transportOf = air => !air || (air.bar === p.atm.pressureBar && air.mu === p.atm.mu) ? p.atm.D : transportFor(air.bar, air.mu);
     for (let i = 0; i < times.length; i++) {
         const t = times[i];
         const a = star.at(t / 1000);
@@ -155,24 +181,38 @@ export function* runHistory(p, cfg = {}) {
         const gelM = water.at[i];
         const hasWater = p.atm.water && gelM > 0;
         const climate = (pp, start) => solveEbm({
-            S: s, tau: law ? law.at(pp) : p.atm.tau, openAlbedo: p.atm.openAlbedo, water: hasWater, D: p.atm.D,
+            S: s, tau: law ? law.at(pp) : p.atm.tau, openAlbedo: p.atm.openAlbedo, water: hasWater, D: transportOf(airFor(pp)),
             locked, obliquityDeg: locked ? 0 : p.obliquityDeg, start, internalK: T_INTERNAL_K, n: C.ebmCells,
         });
         let pt;
-        const steam = s > p.runawayS && gelM > 1;
-        if (carbonOn && !hasWater && hadOcean) {
+        // the steam atmosphere (steam.js): a thick column holds the surface near the window temperature
+        const stm = p.atm.water && t > tSolid && gelM > 1 ? steamClimate({ S: s, runawayS: p.runawayS, gelM, gravity: p.gravity }) : null;
+        const thick = !!stm?.thick;
+        const dtStep = i ? t - times[i - 1] : 0;
+        if (thick) {
+            // no liquid water, no rain: nothing weathers, so CO₂ piles up as in the dry hothouse
+            if (carbonOn) {
+                const V = outgassing(t / 1000, p.gravity);
+                const r = dryStep({ prev, V, dtMyr: prev?.dry ? dtStep : dtStep / 2 });
+                prev = r;
+                pt = { pCO2: r.p, tau: law.at(r.p), sol: null, snowball: false, V };
+            } else {
+                prev = { snowball: false };
+                pt = { pCO2: null, tau: p.atm.tau, sol: null, snowball: false };
+            }
+        } else if (carbonOn && !hasWater && hadOcean) {
             // the dry hothouse: no rain, no weathering — CO₂ piles up (carbon.js dryStep)
             const V = outgassing(t / 1000, p.gravity);
             // the ocean ran out somewhere inside the step that first finds it gone: count half of it
-            const dt = i ? t - times[i - 1] : 0;
-            const r = dryStep({ prev, V, dtMyr: prev?.dry ? dt : dt / 2 });
+            const r = dryStep({ prev, V, dtMyr: prev?.dry ? dtStep : dtStep / 2 });
             if (r.capped && !prev?.capped) ev(t, 'venus', 'The air holds as much CO₂ as Venus’s: the model stops adding more');
             prev = r;
             const tau = law.at(r.p);
             pt = { pCO2: r.p, tau, sol: climate(r.p, 'warm'), snowball: false, V, hothouse: true };
         } else if (carbonOn && hasWater) {
             const V = outgassing(t / 1000, p.gravity);
-            const r = cycleStep({ climate, prev, V, landFraction: landF(t), dtMyr: i ? t - times[i - 1] : 0 });
+            // after a steam phase the climate starts again from the steady state (a hot start)
+            const r = cycleStep({ climate, prev: prev?.dry ? null : prev, V, landFraction: landF(t), dtMyr: dtStep });
             if (r.event === 'freeze') ev(t, 'snowball', 'The planet freezes over — a snowball');
             if (r.event === 'thaw') ev(t, 'thaw', 'Volcanic CO₂ piles up under the ice until it melts');
             prev = r;
@@ -185,15 +225,20 @@ export function* runHistory(p, cfg = {}) {
         const runaway = s > p.runawayS;
         if (runaway && !prevRunaway && t > tSolid) ev(t, 'runaway', 'Starlight passes the runaway-greenhouse limit: oceans begin to boil away');
         prevRunaway = runaway;
+        if (thick && !wasSteam) ev(t, 'steam', `The oceans boil into ${Math.round(stm.bar)} bar of steam: the surface heats to ~${Math.round(stm.surfaceK)} K`);
+        if (wasSteam && !thick) ev(t, 'steam-end', gelM > 1 ? 'The steam thins below the limit it can hold: the climate returns to the energy-balance model' : 'The last of the steam is gone to space');
+        wasSteam = thick;
         if (wasLocked === false && locked) ev(t, 'lock', 'Tides lock the planet: one side faces the star for good');
         wasLocked = locked;
         if (gelM > 1) { if (dried) { dried = false; ev(t, 'refill', 'Water returns: the mantle keeps degassing once the starlight falls below the runaway limit'); } hadOcean = true; }
         else if (hadOcean && !dried) { dried = true; ev(t, 'dry', carbonOn ? 'The last of the surface water is gone: with no rain to remove it, volcanic CO₂ starts to pile up' : 'The last of the surface water is gone'); }
+        const air = airFor(pt.pCO2, thick ? stm.bar : 0);
         points.push({
             tMyr: t, L: a.L, S: s, phase: 'surface', starPhase: a.phase, future: t > tNow + 1e-6,
-            meanK: pt.sol.meanK, iceFraction: pt.sol.iceFraction, snowball: pt.snowball, pCO2: pt.pCO2, tau: pt.tau,
-            gelM, landFraction: landF(t), oceanFraction: oceanF(t), contFraction: contF(t), locked, runaway,
-            steam: steam && t > tSolid, hothouse: !!pt.hothouse,
+            meanK: thick ? stm.surfaceK : pt.sol.meanK, iceFraction: thick ? 0 : pt.sol.iceFraction, snowball: pt.snowball, pCO2: pt.pCO2, tau: pt.tau,
+            gelM, landFraction: thick ? 1 : landF(t), oceanFraction: thick ? 0 : oceanF(t), contFraction: contF(t), locked, runaway,
+            steam: thick, steamThin: !thick && !!stm, steamBar: thick ? stm.bar : 0,
+            hothouse: !!pt.hothouse, pressureBar: air?.bar ?? null, mu: air?.mu ?? null, D: thick ? null : transportOf(airFor(pt.pCO2)),
         });
         yield { progress: 0.7 + 0.3 * (i + 1) / times.length, label: `Climate · ${fmtAge(t)}` };
     }
@@ -363,8 +408,11 @@ export function frameAt(h, tMyr) {
         Object.assign(out, {
             meanK: lerp('meanK'), iceFraction: lerp('iceFraction'), pCO2: lerp('pCO2'), tau: lerp('tau'), gelM: lerp('gelM'),
             landFraction: lerp('landFraction'), oceanFraction: lerp('oceanFraction'), contFraction: lerp('contFraction'),
-            snowball: !!c.snowball, locked: !!c.locked, runaway: !!c.runaway, steam: !!c.steam, hothouse: !!c.hothouse,
+            snowball: !!c.snowball, locked: !!c.locked, runaway: !!c.runaway, steam: !!c.steam, steamThin: !!c.steamThin, hothouse: !!c.hothouse,
+            // the air: a state like the flags (a steam column does not blend into dry air)
+            pressureBar: c.pressureBar ?? null, mu: c.mu ?? null, steamBar: c.steamBar ?? 0, D: c.D ?? null,
         });
+        if (c.steam) out.meanK = c.meanK;
     }
     return out;
 }
@@ -399,11 +447,15 @@ export function historyInputs(r, g) {
         obliquityDeg: r.climate.obliquityDeg || 0,
         atm: {
             key: r.atmosphere.key, tau: r.atmosphere.tau, openAlbedo: r.climate.ebm?.openAlbedo ?? r.atmosphere.albedo,
-            D: r.climate.ebm?.D ?? transportFor(r.atmosphere.pressureBar || 0, preset.mu || 29), water: r.atmosphere.water !== 'none',
+            D: g.backgroundBar != null ? transportFor(g.backgroundBar, preset.mu || 29) : r.climate.ebm?.D ?? transportFor(r.atmosphere.pressureBar || 0, preset.mu || 29),
+            water: r.atmosphere.water !== 'none',
+            // the background gas the history holds (a starting condition the reader may set)
+            pressureBar: g.backgroundBar ?? (r.atmosphere.pressureBar || 0), mu: preset.mu || 29,
             tauEarth: ATMOSPHERES.earth.tau, tauVenus: ATMOSPHERES.venus.tau,
         },
         geo: { seed: g.seed, regime: g.regime, gelNowM: g.gelNowM, continentalFraction: g.continentalFraction ?? null, nPlates: g.nPlates, nPlumes: g.nPlumes, clump: g.clump },
         waterMode: g.waterMode || 'calibrated', gelStartM: g.gelStartM ?? null,
+        startCold: !!g.startCold,
     };
 }
 

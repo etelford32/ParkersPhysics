@@ -511,7 +511,7 @@ export function temperatureTexture({ tempAt, meanK, epsilon, locked, boilK, soli
  * planet: { massME?, radiusRE?, massIsMinimum?, aAU?, periodDays?, e? }
  * star:   { teffK, massSun?, radiusSun?, ageGyr? }
  * opts:   { atmosphere?: key of ATMOSPHERES | 'auto', albedo?, tau?, epsilon?,
- *           pressureBar?, water?: 'none'|'seas'|'ocean', locked?: 'auto'|true|false }
+ *           pressureBar?, mu?, water?: 'none'|'seas'|'ocean', locked?: 'auto'|true|false }
  */
 export function assessPlanet(planet, starIn, opts = {}) {
     const prov = {};
@@ -579,6 +579,8 @@ export function assessPlanet(planet, starIn, opts = {}) {
     const tau = bulk.solidSurface ? (opts.tau ?? preset.tau) : 0;
     const epsilon = opts.epsilon ?? preset.epsilon;
     const pressureBar = bulk.solidSurface ? (opts.pressureBar ?? preset.pressureBar) : null;
+    // the mean molecular mass: the preset's, unless the caller's air is a mixture (history: CO₂ / steam added)
+    const mu = opts.mu ?? preset.mu;
     const water = bulk.solidSurface ? (opts.water ?? (atmKey === 'earth' ? 'seas' : 'none')) : 'none';
 
     const boilK = water !== 'none' ? boilingPointK(pressureBar || 0) : null;
@@ -595,14 +597,14 @@ export function assessPlanet(planet, starIn, opts = {}) {
     if (climateModel === 'ebm') {
         const openAlbedo = opts.albedo ?? (atmKey === 'earth' ? EBM_CALIBRATION.openAlbedo : preset.albedo);
         const both = solveBothStarts({
-            S, tau, openAlbedo, water: water !== 'none', D: transportFor(pressureBar, preset.mu),
+            S, tau, openAlbedo, water: water !== 'none', D: transportFor(pressureBar, mu),
             locked, obliquityDeg, internalK: T_INTERNAL_K,
         });
         const start = opts.climateStart === 'cold' ? 'cold' : 'warm';
         const sol = both[start];
         ebm = {
             start, bistable: both.bistable, sol, other: both[start === 'warm' ? 'cold' : 'warm'],
-            D: transportFor(pressureBar, preset.mu), openAlbedo, obliquityDeg,
+            D: transportFor(pressureBar, mu), openAlbedo, obliquityDeg,
         };
         tempAt = (lat, lon) => ebmTemperatureAt(sol, lat, lon);
         meanK = sol.meanK;
@@ -615,7 +617,7 @@ export function assessPlanet(planet, starIn, opts = {}) {
     const pattern = surfaceFractions({ tempAt, boilK, n: 90 });
     const dayK = locked ? tempAt(0, 0) : tempAt(0, 0);
     const nightK = locked ? tempAt(0, Math.PI) : tempAt(Math.PI / 2 - 1e-6, 0);
-    const H = scaleHeightKm(meanK, preset.mu, g);
+    const H = scaleHeightKm(meanK, mu, g);
 
     return {
         ok: true,
@@ -627,7 +629,7 @@ export function assessPlanet(planet, starIn, opts = {}) {
         atmosphere: {
             key: atmKey, preset, assumed: !opts.atmosphereKnown && (!opts.atmosphere || opts.atmosphere === 'auto'),
             known: !!opts.atmosphereKnown,
-            albedo, tau, epsilon, pressureBar, water, scaleHeightKm: H, shoreline: shore,
+            albedo, tau, epsilon, pressureBar, mu, water, scaleHeightKm: H, shoreline: shore,
         },
         climate: {
             teqK: teq, meanK, dayK, nightK, boilK, tempAt,

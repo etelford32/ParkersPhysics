@@ -122,6 +122,12 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-hist-scrub input[type=range] { flex:1 1 220px; accent-color:#ffd36b; min-height:30px; }
 .xp-hist-when { font-size:.95rem; font-weight:650; margin:8px 0 4px; color:var(--xp-gold); }
 .xp-hist-opt { font-size:.74rem; color:var(--xp-ink-3); }
+.xp-hist-init { margin-top:8px; font-size:.82rem; }
+.xp-hist-init summary { cursor:pointer; color:var(--xp-ink-2); min-height:30px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.xp-hist-init-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px 14px; margin-top:6px; }
+.xp-hist-init-grid label { display:flex; flex-direction:column; gap:3px; }
+.xp-hist-opt input[type=number] { font:inherit; font-size:.78rem; color:var(--xp-ink-2); background:#0b1120; border:1px solid var(--xp-line); border-radius:6px; padding:4px 8px; min-height:30px; }
+.xp-hist-opt input[disabled] { opacity:.5; }
 .xp-hist-opt select { font:inherit; font-size:.78rem; color:var(--xp-ink-2); background:#0b1120; border:1px solid var(--xp-line); border-radius:6px; padding:4px 8px; min-height:30px; }
 #xp-hist-chart { margin-top:6px; } .xp-hist-svg { width:100%; height:auto; display:block; cursor:crosshair; }
 .xp-hist-cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; margin-top:8px; }
@@ -175,14 +181,32 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
       <h2>Through time <small>from the disk its star was born in to a billion years past today — watch the star brighten, the plates drift and the oceans come and go</small></h2>
       <div class="xp-stagebar">
         <button class="xp-btn" type="button" id="xp-hist-run">▶ Grow this planet's history</button>
-        <label class="xp-hist-opt" for="xp-hist-water">Water
-          <select id="xp-hist-water">
-            <option value="calibrated">ends with today's amount</option>
-            <option value="forward">starts with today's amount</option>
-          </select>
-        </label>
         <span id="xp-hist-status" class="xp-note" role="status"></span>
       </div>
+      <details class="xp-hist-init" id="xp-hist-init">
+        <summary>Starting conditions <span id="xp-hist-init-sum" class="xp-note"></span></summary>
+        <div class="xp-hist-init-grid">
+          <label class="xp-hist-opt" for="xp-hist-water">Water
+            <select id="xp-hist-water">
+              <option value="calibrated">ends with today's amount</option>
+              <option value="forward">starts with the amount below</option>
+            </select>
+          </label>
+          <label class="xp-hist-opt" for="xp-hist-oceans">Water at the start (Earth oceans)
+            <input id="xp-hist-oceans" type="number" min="0" max="50" step="0.1" placeholder="today's" disabled>
+          </label>
+          <label class="xp-hist-opt" for="xp-hist-air">Background gas (bar)
+            <input id="xp-hist-air" type="number" min="0" max="100" step="0.1" placeholder="the planet's">
+          </label>
+          <label class="xp-hist-opt" for="xp-hist-start">First climate
+            <select id="xp-hist-start">
+              <option value="warm">warm (the steady state)</option>
+              <option value="cold">frozen over (a cold start)</option>
+            </select>
+          </label>
+        </div>
+        <p class="xp-note">These are what-ifs for the history only: the planet today is still the one above. With the water set to "ends with today's amount" the starting water is solved for; the background gas is the N₂-like air the history holds while CO₂ and steam come and go — the heat the air carries follows the total.</p>
+      </details>
       <div id="xp-hist-body" hidden>
         <div class="xp-hist-scrub">
           <button class="xp-btn" type="button" id="xp-hist-play">▶ Play</button>

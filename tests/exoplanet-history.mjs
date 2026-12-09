@@ -15,6 +15,7 @@ import * as GEO from '../js/exoplanet/geology.js';
 import * as HI from '../js/exoplanet/history.js';
 import * as HF from '../js/exoplanet/history-frame.js';
 import * as M from '../js/exoplanet/model.js';
+import * as STM from '../js/exoplanet/steam.js';
 import { EBM_CALIBRATION, transportFor, solveEbm } from '../js/exoplanet/ebm.js';
 
 let passed = 0;
@@ -146,7 +147,7 @@ function earthInputs(over = {}) {
     return {
         luminosityNow: 1, massSun: 1, ageNowGyr: 4.57, S_now: 1, runawayS: hz.seff.runaway, periodDays: 365.25,
         gravity: 9.81, radiusEarth: 1, solidSurface: true, tLockYears: 1e15, obliquityDeg: 23.44,
-        atm: { key: 'earth', tau: tauE, openAlbedo: EBM_CALIBRATION.openAlbedo, D: transportFor(1, 29), water: true, tauEarth: tauE, tauVenus: tauV },
+        atm: { key: 'earth', tau: tauE, openAlbedo: EBM_CALIBRATION.openAlbedo, D: transportFor(1, 29), water: true, tauEarth: tauE, tauVenus: tauV, pressureBar: 1, mu: 29 },
         geo: { seed: 5, regime: 'mobile', gelNowM: 2620, continentalFraction: 0.3 }, waterMode: 'calibrated', ...over,
     };
 }
@@ -297,7 +298,7 @@ ok('a frame made in the worker (climate solve + relief + textures) is the one th
         // the page can tell which frame it is from the light history alone
         const f = HI.frameAt(light, t);
         assert.equal(shipped.tMyr, f.tMyr);
-        if (f.phase === 'surface') assert.equal(shipped.reliefKey, HI.reliefKey(light, f.tMyr, f.gelM).key);
+        if (f.phase === 'surface') assert.equal(shipped.reliefKey, HI.reliefKey(light, f.tMyr, HF.reliefGel(f)).key, 'a steam frame is drawn with its ocean in the air');
         else assert.equal(shipped.geo, null);
     }
     // the history's own greenhouse is what the frame was assessed with, not the reader's planet's
@@ -317,6 +318,105 @@ ok('a stagnant lid’s relief depends on its bucket, not on which instant asked 
     // NEGATIVE CONTROL: built at the asking instant (the old page rule), the two instants disagree
     const at = t => GEO.finishGeology(HI.tectonicsAt(h, t), { gelM: 300, erosionSteps: 0 }).surf;
     assert.notDeepEqual(at(t1), at(t2));
+});
+
+// ── the steam atmosphere and the air that follows what is in it (steam.js) ──
+ok('steam: the albedo is derived so the limit holds exactly at the runaway S', () => {
+    for (const Sr of [0.9, 1.06, 1.4]) for (const Sx of [Sr, Sr * 1.05, Sr * 1.6]) {
+        const A = STM.steamAlbedo(Sr);
+        const absorbed = Sx * M.S_EARTH * (1 - A) / 4;
+        assert.ok(Math.abs(absorbed - STM.STEAM.limitW - STM.excessW(Sx, Sr)) < 1e-9);
+    }
+    assert.equal(STM.excessW(1, 1), 0);
+    assert.equal(STM.steamClimate({ S: 1.0, runawayS: 1.06, gelM: 2620, gravity: 9.80665 }), null, 'below the limit there is no steam atmosphere');
+});
+ok('steam: the surface sits where the window carries the excess away', () => {
+    assert.equal(STM.steamSurfaceK(0), STM.STEAM.windowK);
+    for (const ex of [1, 50, 300]) {
+        const T = STM.steamSurfaceK(ex);
+        const out = STM.STEAM.windowEmissivity * M.SIGMA * (T ** 4 - STM.STEAM.windowK ** 4);
+        assert.ok(Math.abs(out - ex) < 1e-6 * ex);
+    }
+    // the plateau: 100 W m⁻² of excess moves the surface by under a kelvin
+    assert.ok(STM.steamSurfaceK(100) - STM.STEAM.windowK < 1);
+});
+ok('steam: an ocean’s weight in the air', () => {
+    assert.ok(Math.abs(STM.columnBar(2620, 9.80665) - 256.93) < 0.01);
+    assert.ok(Math.abs(STM.columnBar(1000, 2 * 9.80665) - 2 * STM.columnBar(1000, 9.80665)) < 1e-9);
+    assert.equal(STM.steamClimate({ S: 1.2, runawayS: 1.06, gelM: 5, gravity: 9.80665 }).thick, false, 'half a bar is not a steam atmosphere');
+});
+ok('the air: CO₂ at today’s level is the background exactly; additions are mass-weighted', () => {
+    const a = STM.airColumn({ bgBar: 1, bgMu: 29, pCO2: 2.8e-4, pCO2Ref: 2.8e-4 });
+    assert.ok(Object.is(a.bar, 1) && Object.is(a.mu, 29));
+    const b = STM.airColumn({ bgBar: 1, bgMu: 29, pCO2: 1 + 2.8e-4, pCO2Ref: 2.8e-4 });
+    assert.ok(Math.abs(b.bar - 2) < 1e-12);
+    assert.ok(Math.abs(b.mu - 1 / (0.5 / 29 + 0.5 / STM.STEAM.muCO2)) < 1e-9);
+    const c = STM.airColumn({ bgBar: 1, bgMu: 29, steamBar: 99 });
+    assert.ok(c.mu < 19 && c.mu > 18, 'a steam-dominated air weighs like water');
+});
+ok('history: the oceans boil into a steam atmosphere before they escape', () => {
+    const h = run(earthInputs(), cfg);
+    const surf = h.points.filter(q => q.phase === 'surface');
+    const st = surf.filter(q => q.steam);
+    assert.ok(st.length >= 5, `steam phase seen (${st.length} steps)`);
+    for (const q of st) {
+        assert.ok(q.meanK >= STM.STEAM.windowK && q.meanK < STM.STEAM.windowK + 5);
+        assert.ok(Math.abs(q.steamBar - STM.columnBar(q.gelM, 9.81)) < 1e-9);
+        assert.ok(q.pressureBar > q.steamBar && q.mu < 21);
+        assert.equal(q.iceFraction, 0);
+        assert.equal(q.oceanFraction, 0, 'the ocean is in the air');
+    }
+    assert.ok(st[0].steamBar > 200, 'nearly the whole ocean is in the air at first');
+    for (let i = 1; i < st.length; i++) assert.ok(st[i].pCO2 >= st[i - 1].pCO2, 'no rain: CO₂ only piles up');
+    const kinds = h.events.map(e => e.kind);
+    const at = k => h.events.find(e => e.kind === k)?.tMyr;
+    for (const k of ['runaway', 'steam', 'steam-end', 'dry']) assert.ok(kinds.includes(k), k);
+    assert.ok(at('runaway') <= at('steam') && at('steam') < at('steam-end') && at('steam-end') <= at('dry'));
+    // the frame of a steam instant: no surface water, a uniform surface at the steam temperature
+    const f = HI.frameAt(h, st[1].tMyr);
+    assert.ok(f.steam && f.meanK === st[1].meanK);
+    const ov = HF.frameOverrides(h, f, earthInputs());
+    assert.equal(ov.water, 'none');
+    assert.equal(ov.pressureBar, st[1].pressureBar);
+    // NEGATIVE CONTROL: the energy-balance model at the same starlight (what was drawn before) stays far below
+    const ebm = solveEbm({ S: st[1].S, tau: st[1].tau, water: true, D: transportFor(1, 29), internalK: M.T_INTERNAL_K, n: 45 });
+    assert.ok(ebm.meanK < 600, `EBM lower bound ${ebm.meanK.toFixed(0)} K`);
+});
+ok('history: the heat transport follows the air (pressure and weight)', () => {
+    const h = run(earthInputs(), { ...cfg, futureGyr: 2 });
+    const surf = h.points.filter(q => q.phase === 'surface' && !q.steam);
+    for (const q of surf) {
+        if (q.pressureBar === 1 && q.mu === 29) assert.equal(q.D, transportFor(1, 29));
+        else assert.equal(q.D, transportFor(q.pressureBar, q.mu));
+    }
+    const today = surf.find(q => Math.abs(q.tMyr - h.tNowMyr) < 1e-6);
+    assert.ok(Math.abs(today.D / transportFor(1, 29) - 1) < 0.005, 'Earth today keeps its own transport');
+    const last = surf[surf.length - 1];
+    assert.ok(last.hothouse && last.pressureBar > 20 && last.D > 5 * today.D, `hothouse D ×${(last.D / today.D).toFixed(1)}`);
+    // what the transport buys: the hothouse's poles are within a few K of its equator
+    const tau = last.tau;
+    const thick = solveEbm({ S: last.S, tau, water: false, D: last.D, obliquityDeg: 23.44, internalK: M.T_INTERNAL_K, n: 45 });
+    // NEGATIVE CONTROL: the same air held at Earth's transport (the old rule) keeps a large contrast
+    const held = solveEbm({ S: last.S, tau, water: false, D: transportFor(1, 29), obliquityDeg: 23.44, internalK: M.T_INTERNAL_K, n: 45 });
+    const dT = s => s.equatorK - s.poleK;
+    assert.ok(dT(thick) < 0.4 * dT(held), `${dT(thick).toFixed(1)} K vs ${dT(held).toFixed(1)} K`);
+});
+ok('history: starting conditions — a frozen start, a different background, more water', () => {
+    const cold = run(earthInputs({ startCold: true }), cfg);
+    const first = cold.points.find(q => q.phase === 'surface');
+    assert.ok(first.snowball, 'starts frozen');
+    assert.ok(cold.events.some(e => e.kind === 'snowball' && e.tMyr === cold.tSolidMyr));
+    assert.ok(cold.events.some(e => e.kind === 'thaw'), 'volcanic CO₂ melts it');
+    const warm = run(earthInputs(), cfg);
+    assert.ok(!warm.points.find(q => q.phase === 'surface').snowball, 'NEGATIVE CONTROL: the default starts warm');
+    // background gas: the history holds it (and its transport), the reader's planet is untouched
+    const thin = run(earthInputs({ atm: { ...earthInputs().atm, pressureBar: 0.3, D: transportFor(0.3, 29) } }), cfg);
+    const tq = thin.points.find(q => q.phase === 'surface' && Math.abs(q.tMyr - thin.tNowMyr) < 1e-6);
+    assert.ok(Math.abs(tq.pressureBar - 0.3) < 0.01 && tq.D < 0.35 * transportFor(1, 29));
+    // more water at the start: the steam phase lasts longer
+    const wet = run(earthInputs({ waterMode: 'forward', gelStartM: 3 * 2620 }), cfg);
+    const n = h => h.points.filter(q => q.steam).length;
+    assert.ok(n(wet) > n(warm), `${n(wet)} vs ${n(warm)} steam steps`);
 });
 ok('page.js and the history view compute no physics', () => {
     for (const f of ['page.js', 'history-view.js', 'history-worker.js', 'history-frame.js']) {

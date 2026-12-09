@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 65 updates, logged sprint by sprint, last updated Dec 8, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: when the oceans are gone, the planet turns into Venus.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: when the oceans are gone, the planet turns into Venus.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 66 updates, logged sprint by sprint, last updated Dec 9, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: oceans boil into a steam atmosphere, and you set how a planet starts.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: oceans boil into a steam atmosphere, and you set how a planet starts.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>65</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 8, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>66</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 9, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>4</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>4</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>5</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="exoplanet-hothouse" data-kind="improvement" data-section="deep-space">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>4</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>5</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>5</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="exoplanet-steam" data-kind="improvement" data-section="deep-space">
+  <div class="rd-entry-date"><time datetime="2026-12-09">Dec 9</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-improvement">Improvement</span><span class="rd-section">Deep Space</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#exoplanet-steam" class="rd-anchor" title="Link to this update">Exoplanet Simulator: oceans boil into a steam atmosphere, and you set how a planet starts</a></h3>
+    <p class="rd-entry-summary">When a brightening star pushes a planet past the runaway greenhouse, its oceans now boil into a thick steam atmosphere near 1500 K before escaping, and the air&#39;s pressure follows what is in it.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(5)</span></summary><ul><li>Earth&#39;s future in this model: about 400 million years from now the oceans become some 230 bar of steam, the surface sits near 1500 K for about 90 million years while the water escapes, and then the dry hothouse takes over.</li><li>The steam phase is shaded on the history chart, and the readout shows the air&#39;s total pressure, how much of it is steam and CO₂, and how much heat it carries toward the poles compared with today.</li><li>The air&#39;s pressure now follows its CO₂ and steam, and a thicker air evens out the planet&#39;s temperatures. Earth today is unchanged.</li><li>New &quot;Starting conditions&quot; controls: start with a set amount of water, choose the background gas pressure, or start the planet frozen over.</li><li>The steam model&#39;s numbers (the 282 W m⁻² limit, the 1500 K window) were written from memory and are marked unverified.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="exoplanet.html">Open Exoplanet Simulator <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="exoplanet-hothouse" data-kind="improvement" data-section="deep-space">
   <div class="rd-entry-date"><time datetime="2026-12-08">Dec 8</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
   <div class="rd-entry-body">

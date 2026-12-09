@@ -269,6 +269,7 @@ export function giantPalette(teqK) { return GIANT_PALETTES.find(p => teqK <= p[0
 
 const HAZE_TINTS = {
     rayleigh: [0.35, 0.6, 1.0], dust: [0.85, 0.55, 0.35], sulfur: [0.95, 0.85, 0.55], hydrogen: [0.7, 0.8, 1.0],
+    steam: [0.9, 0.93, 0.98],   // a runaway greenhouse's steam air (history frames only)
 };
 
 export class ExoStage {

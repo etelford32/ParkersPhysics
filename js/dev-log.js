@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-steam', date: '2026-12-09', pr: null,
+      title: 'Exoplanet Simulator: oceans boil into a steam atmosphere, and you set how a planet starts', kind: 'improvement',
+      section: 'deep-space', icon: 'planet',
+      summary: 'When a brightening star pushes a planet past the runaway greenhouse, its oceans now boil into a thick steam atmosphere near 1500 K before escaping, and the air\'s pressure follows what is in it.',
+      highlights: [
+        'Earth\'s future in this model: about 400 million years from now the oceans become some 230 bar of steam, the surface sits near 1500 K for about 90 million years while the water escapes, and then the dry hothouse takes over.',
+        'The steam phase is shaded on the history chart, and the readout shows the air\'s total pressure, how much of it is steam and CO₂, and how much heat it carries toward the poles compared with today.',
+        'The air\'s pressure now follows its CO₂ and steam, and a thicker air evens out the planet\'s temperatures. Earth today is unchanged.',
+        'New "Starting conditions" controls: start with a set amount of water, choose the background gas pressure, or start the planet frozen over.',
+        'The steam model\'s numbers (the 282 W m⁻² limit, the 1500 K window) were written from memory and are marked unverified.',
+      ],
+      links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-hothouse', date: '2026-12-08', pr: null,
       title: 'Exoplanet Simulator: when the oceans are gone, the planet turns into Venus', kind: 'improvement',
       section: 'deep-space', icon: 'planet',

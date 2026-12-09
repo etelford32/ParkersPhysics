@@ -243,6 +243,17 @@ test('through time: the history grows, scrubs from the disk to the future, and d
     await expect(page.locator('#xp-hist-frame')).toContainText('dry hothouse');
     expect(await page.evaluate(() => window.__exo.hist.frame.meanK)).toBeGreaterThan(450);
     expect(await page.evaluate(() => window.__exo.hist.frame.S)).toBeGreaterThan(1);
+    // the air followed the CO₂: tens of bar, and the readout says what it is made of
+    expect(await page.evaluate(() => window.__exo.hist.frame.pressureBar)).toBeGreaterThan(5);
+    await expect(page.locator('#xp-hist-frame')).toContainText('Air pressure');
+    // before that, the oceans boiled into a steam atmosphere: a band on the chart and a hot, waterless frame
+    expect(await page.locator('#xp-hist-chart .xp-hist-steam').count()).toBeGreaterThan(0);
+    const tSteam = await page.evaluate(() => { const e = window.__exo.hist.h.events.find(x => x.kind === 'steam'); return e.tMyr + 15; });
+    await seek(tSteam);
+    await expect.poll(() => settled(tSteam), { timeout: 60_000 }).toBe(true);
+    await expect(page.locator('#xp-hist-frame')).toContainText('steam atmosphere');
+    await expect(page.locator('#xp-hist-frame')).toContainText('in the air as steam');
+    expect(await page.evaluate(() => window.__exo.hist.frame.meanK)).toBeGreaterThan(1400);
     // an event jumps the clock
     await page.locator('#xp-hist-events [data-ev]').first().click();
     await expect.poll(() => page.evaluate(() => window.__exo.hist.frame.tMyr)).toBeLessThan(1);
@@ -251,6 +262,33 @@ test('through time: the history grows, scrubs from the disk to the future, and d
     await expect(page.locator('#xp-hist-body')).toBeHidden();
     await expect(page.locator('#xp-hist-status')).toContainText('grow its history again');
     expect(await page.evaluate(() => window.__exo.stage.disk?.visible ?? false)).toBe(false);
+    expect(errors).toEqual([]);
+});
+
+test('through time: the starting conditions are the reader’s — a frozen start and a set amount of water', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    await page.locator('#xp-hist-init summary').click();
+    await expect(page.locator('#xp-hist-init-sum')).toContainText('the planet’s own');
+    // the water box is live only when the history starts from it
+    await expect(page.locator('#xp-hist-oceans')).toBeDisabled();
+    await page.locator('#xp-hist-water').selectOption('forward');
+    await expect(page.locator('#xp-hist-oceans')).toBeEnabled();
+    await page.locator('#xp-hist-oceans').fill('2');
+    await page.locator('#xp-hist-start').selectOption('cold');
+    await expect(page.locator('#xp-hist-init-sum')).toContainText('2.0 Earth oceans at the start');
+    await expect(page.locator('#xp-hist-init-sum')).toContainText('frozen start');
+    await page.locator('#xp-hist-run').click();
+    await page.waitForSelector('body[data-history="on"]', { timeout: 200_000 });
+    const h = await page.evaluate(() => { const h = window.__exo.hist.h; return { first: h.points.find(q => q.phase === 'surface'), water: h.water.totalM, events: h.events.map(e => e.kind) }; });
+    expect(h.first.snowball).toBe(true);
+    expect(h.events).toContain('thaw');
+    expect(Math.abs(h.water - 2 * 2620)).toBeLessThan(1);
+    await expect(page.locator('#xp-hist-events')).toContainText('starts frozen');
+    // changing a starting condition under a shown history says it needs growing again
+    await page.locator('#xp-hist-start').selectOption('warm');
+    await expect(page.locator('#xp-hist-status')).toContainText('grow the history again');
     expect(errors).toEqual([]);
 });
 

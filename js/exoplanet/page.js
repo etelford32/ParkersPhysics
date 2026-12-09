@@ -191,6 +191,31 @@ function geography(r) {
 const HIST_WORKER_URL = new URL('./history-worker.js', import.meta.url);
 const histWorkerAllowed = () => typeof Worker === 'function' && new URLSearchParams(location.search).get('histworker') !== '0';
 
+// The history's STARTING CONDITIONS (the "Starting conditions" fold): what
+// the reader typed, else the planet's own. Read only when a history is grown.
+function histStartConditions(info) {
+    const num = id => { const v = $(id).value.trim(); const x = Number(v); return v === '' || !Number.isFinite(x) || x < 0 ? null : x; };
+    const waterMode = $('xp-hist-water').value;
+    const oceans = num('xp-hist-oceans');
+    return {
+        waterMode,
+        gelStartM: waterMode === 'forward' && oceans != null ? oceans * GEO.EARTH_GEL_M : info?.gelM ?? 0,
+        backgroundBar: num('xp-hist-air'),
+        startCold: $('xp-hist-start').value === 'cold',
+    };
+}
+function syncStartConditions() {
+    const forward = $('xp-hist-water').value === 'forward';
+    $('xp-hist-oceans').disabled = !forward;
+    const c = histStartConditions(S.geoInfo);
+    const bits = [];
+    if (forward) bits.push(`${c.gelStartM >= 1 ? HI.fmtOceans(c.gelStartM) : 'no water'} at the start`);
+    if (c.backgroundBar != null) bits.push(`${c.backgroundBar} bar of background gas`);
+    if (c.startCold) bits.push('frozen start');
+    $('xp-hist-init-sum').textContent = bits.length ? `— ${bits.join(' · ')}` : '— the planet’s own';
+    if (S.hist) $('xp-hist-status').textContent = 'Starting conditions changed — grow the history again to apply them.';
+}
+
 function historyRun() {
     const r = S.result;
     if (!r?.ok || S.histRun) return;
@@ -198,7 +223,7 @@ function historyRun() {
     const inputs = HI.historyInputs(r, {
         seed: seedNow(), regime: info?.regime ?? 'stagnant', gelNowM: info?.gelM ?? 0,
         continentalFraction: S.geoOpts.continentalFraction, nPlates: S.geoOpts.nPlates, nPlumes: S.geoOpts.nPlumes, clump: S.geoOpts.clump,
-        waterMode: $('xp-hist-water').value, gelStartM: info?.gelM ?? 0,
+        ...histStartConditions(info),
     });
     const run = S.histRun = { cancelled: false, id: (S.histSeq = (S.histSeq || 0) + 1), t0: performance.now() };
     $('xp-hist-run').disabled = true;
@@ -305,7 +330,7 @@ function drawHistoryFrame() {
     const h = H.h, f = HI.frameAt(h, H.t);
     H.frame = f;
     H.frameWanted = f.tMyr;
-    H.reliefWanted = h.kind === 'rocky' && f.phase === 'surface' ? HI.reliefKey(h, f.tMyr, f.gelM).key : null;
+    H.reliefWanted = h.kind === 'rocky' && f.phase === 'surface' ? HI.reliefKey(h, f.tMyr, HF.reliefGel(f)).key : null;
     $('xp-hist-when').textContent = `${HI.fmtAge(f.tMyr)} · ${f.future ? 'projection' : Math.abs(f.tMyr - h.tNowMyr) < 1 ? 'today' : 'reconstruction'}`;
     HV.renderFrame($('xp-hist-frame'), h, f);
     const R = H.frames;
@@ -378,6 +403,10 @@ function historyTick() {
 function wireHistory() {
     $('xp-hist-run').addEventListener('click', () => { if (S.hist) leaveHistory({ redraw: false }); historyRun(); });
     $('xp-hist-exit').addEventListener('click', () => leaveHistory());
+    for (const id of ['xp-hist-water', 'xp-hist-oceans', 'xp-hist-air', 'xp-hist-start']) $(id).addEventListener('change', syncStartConditions);
+    $('xp-hist-oceans').addEventListener('input', syncStartConditions);
+    $('xp-hist-air').addEventListener('input', syncStartConditions);
+    syncStartConditions();
     $('xp-hist-today').addEventListener('click', () => S.hist && seekHistory(S.hist.h.tNowMyr));
     $('xp-hist-play').addEventListener('click', () => {
         const H = S.hist; if (!H) return;

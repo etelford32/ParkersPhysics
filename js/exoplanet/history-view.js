@@ -12,13 +12,15 @@ const sig = (v, n = 3) => (v == null || !Number.isFinite(v) ? '—' : Number(v.t
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Series colours: one fixed order that follows the QUANTITY (validated slots
-// on #0b1120): starlight gold, temperature coral, CO₂ violet, water blue, land green.
+// on #0b1120): starlight gold, temperature coral, CO₂ violet, water blue, land
+// green, and the air's total pressure a neutral grey (it is not a sixth hue).
 export const SERIES = [
     { key: 'S', label: 'Starlight', unit: '× Earth', colour: '#ffd36b', log: true },
     { key: 'meanK', label: 'Mean temperature', unit: 'K', colour: '#ff8a65' },
     { key: 'pCO2', label: 'CO₂', unit: 'bar', colour: '#b39dff', log: true },
     { key: 'gelM', label: 'Surface water', unit: 'm', colour: '#5aa9ff' },
     { key: 'contFraction', label: 'Continental crust', unit: '%', colour: '#7ed492', pct: true },
+    { key: 'pressureBar', label: 'Air pressure', unit: 'bar', colour: '#cfd8e6', log: true },
 ];
 
 const PHASE_TEXT = {
@@ -39,12 +41,21 @@ export function drawHistoryChart(host, h, tCur, onSeek) {
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.setAttribute('class', 'xp-hist-svg');
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', 'The planet’s history: starlight, temperature, carbon dioxide, water and continents against time');
+    svg.setAttribute('aria-label', 'The planet’s history: starlight, temperature, carbon dioxide, water, continents and air pressure against time');
     const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
     // phase bands
     const tImp = h.asm.impacts?.length ? h.asm.impacts[h.asm.impacts.length - 1].tMyr : h.asm.tAssemblyMyr;
     const bands = h.kind === 'gas' ? [[0.1, h.asm.tAssemblyMyr, '#2a2140']] : [[0.1, tImp, '#2a2140'], [tImp, h.tSolidMyr, '#3a1d14']];
     for (const [a, b, c] of bands) el('rect', { x: x(a), y: pad.t, width: Math.max(1, x(b) - x(a)), height: rows.length * rowH, fill: c, opacity: 0.55 });
+    // the steam atmosphere: a band over every row (the oceans are in the air)
+    const pts0 = h.points.filter(q => q.phase === 'surface');
+    for (let j = 0; j < pts0.length; j++) {
+        if (!pts0[j].steam) continue;
+        let k = j; while (k + 1 < pts0.length && pts0[k + 1].steam) k++;
+        const tb = k + 1 < pts0.length ? pts0[k + 1].tMyr : pts0[k].tMyr;
+        el('rect', { x: x(pts0[j].tMyr), y: pad.t, width: Math.max(2, x(tb) - x(pts0[j].tMyr)), height: rows.length * rowH, fill: '#ff9e80', opacity: 0.16, class: 'xp-hist-steam' });
+        j = k;
+    }
     // future shading
     el('rect', { x: x(h.tNowMyr), y: pad.t, width: Math.max(0, x(h.tEndMyr) - x(h.tNowMyr)), height: rows.length * rowH, fill: '#ffffff', opacity: 0.03 });
     rows.forEach((s, i) => {
@@ -107,13 +118,24 @@ export function renderFrame(host, h, f) {
     if (f.phase === 'disk') rows.push(['Planet assembled', `${Math.round(f.massFraction * 100)} % of its final mass`]);
     if (f.phase === 'magma') rows.push(['Surface', `molten, ~${sig(f.magmaK, 3)} K <small>(schematic cooling)</small>`]);
     if (f.phase === 'surface') {
-        rows.push(['Mean surface temperature', `${f.steam ? '≥ ' : ''}${sig(f.meanK, 3)} K${f.snowball ? ' — a snowball' : ''}${f.hothouse ? ' — a dry hothouse' : ''}`]);
+        rows.push(['Mean surface temperature', `${f.steamThin ? '≥ ' : ''}${sig(f.meanK, 3)} K${f.steam ? ' — under a steam atmosphere' : ''}${f.snowball ? ' — a snowball' : ''}${f.hothouse ? ' — a dry hothouse' : ''}`]);
         rows.push(['Ice cover', `${Math.round((f.iceFraction ?? 0) * 100)} %`]);
         if (f.pCO2 != null) rows.push(['CO₂ in the air', `${f.pCO2 >= 1 ? `${sig(f.pCO2, 2)} bar` : `${sig(f.pCO2 * 1e3, 2)} mbar`} <small>(${sig(f.pCO2 / 280e-6, 2)} × pre-industrial Earth)</small>`]);
-        rows.push(['Surface water', f.gelM > 0.5 ? fmtOceans(f.gelM) : 'none']);
+        if (f.pressureBar != null) {
+            const parts = [];
+            if (f.steamBar > 0) parts.push(`${sig(f.steamBar, 3)} bar of it steam`);
+            if (f.pCO2 != null && f.pCO2 >= 0.01) parts.push(`${sig(f.pCO2, 2)} bar CO₂`);
+            rows.push(['Air pressure', `${sig(f.pressureBar, 3)} bar${parts.length ? ` <small>(${parts.join(', ')}; mean molecular mass ${sig(f.mu, 3)})</small>` : ''}`]);
+        }
+        if (f.D != null && h.points.length) {
+            const today = h.points.find(q => q.phase === 'surface' && Math.abs(q.tMyr - h.tNowMyr) < 1e-6)?.D;
+            if (today > 0) rows.push(['Heat carried pole-ward', `${sig(f.D / today, 2)} × today's <small>(follows the air's pressure and weight)</small>`]);
+        }
+        rows.push(['Surface water', f.steam ? `none on the surface — ${fmtOceans(f.gelM)} is in the air as steam` : f.gelM > 0.5 ? fmtOceans(f.gelM) : 'none']);
         rows.push(['Ocean / land', `${Math.round((f.oceanFraction ?? 0) * 100)} % / ${Math.round((f.landFraction ?? 0) * 100)} %`]);
         rows.push(['Continental crust', `${Math.round((f.contFraction ?? 0) * 100)} % of the surface`]);
-        if (f.steam) rows.push(['', '<small>starlight above the runaway-greenhouse limit: the oceans are boiling into a steam atmosphere and escaping. The temperature shown is a LOWER bound — this energy-balance model has no steam atmosphere</small>']);
+        if (f.steam) rows.push(['', '<small>a runaway greenhouse: steam cannot radiate more than ~282 W m⁻², so the surface heats until heat leaks out through the near-infrared window, near 1500 K (modelled; coefficients from memory, unverified). The planet is drawn evenly hot — deep air evens the surface out — and the water escapes to space</small>']);
+        if (f.steamThin) rows.push(['', '<small>starlight above the runaway limit, but too little steam left to hold it: the temperature shown is a LOWER bound from the energy-balance model</small>']);
         if (f.hothouse) rows.push(['', '<small>a dry hothouse: with no rain, nothing removes volcanic CO₂, so it piles up — the road Venus took (modelled, capped at Venus’s 92 bar)</small>']);
     }
     host.innerHTML = `<table class="xp-table">${rows.map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('')}</table>`;

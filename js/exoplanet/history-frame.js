@@ -39,6 +39,9 @@ export function assessWith(base, ov = null) {
         if (ov.water) opts.water = ov.water;
         if (ov.locked != null) opts.locked = ov.locked;
         if (ov.start) opts.climateStart = ov.start;
+        // the air the history says was there: pressure and mean molecular mass (steam.js airColumn)
+        if (ov.pressureBar != null) opts.pressureBar = ov.pressureBar;
+        if (ov.mu != null) opts.mu = ov.mu;
     }
     const r = M.assessPlanet({ ...base.planet }, star, opts);
     r.whatIf = base.whatIf;
@@ -47,11 +50,18 @@ export function assessWith(base, ov = null) {
     return r;
 }
 
+/** The surface water a frame's relief is drawn with: none under a steam atmosphere (the ocean is in the air). */
+export const reliefGel = f => (f.steam ? 0 : f.gelM);
+
 /** A frame's overrides: what the history says that differs from the reader's planet. */
 export function frameOverrides(h, f, inputs) {
     const surface = f.phase === 'surface';
-    const water = surface && f.gelM > 0.5 && inputs.atm.water ? 'seas' : 'none';
-    return { starRadiusFactor: f.starRadiusFactor ?? 1, tau: surface ? f.tau : null, water, locked: surface ? f.locked : null, start: f.snowball ? 'cold' : 'warm' };
+    // in a steam atmosphere the ocean is in the air: no surface water
+    const water = surface && !f.steam && f.gelM > 0.5 && inputs.atm.water ? 'seas' : 'none';
+    return {
+        starRadiusFactor: f.starRadiusFactor ?? 1, tau: surface ? f.tau : null, water, locked: surface ? f.locked : null, start: f.snowball ? 'cold' : 'warm',
+        pressureBar: surface && f.pressureBar != null ? f.pressureBar : null, mu: surface && f.mu != null ? f.mu : null,
+    };
 }
 
 /**
@@ -73,11 +83,19 @@ export function frameBundle(h, tMyr, base, inputs, reliefFor) {
         const hot = f.phase === 'magma' ? f.magmaK : HI.MAGMA.solidusK;
         tempAt = () => hot;
     }
+    if (h.kind === 'rocky' && surface && f.steam) {
+        // a thick steam atmosphere: the deep, hot air evens the surface out — drawn uniform (steam.js)
+        const hot = f.meanK;
+        tempAt = () => hot;
+        // and its air is steam: drawn with a white haze (display only)
+        out.r = r.atmosphere ? { ...r, atmosphere: { ...r.atmosphere, preset: { ...r.atmosphere.preset, haze: 'steam' } } } : r;
+    }
     if (h.kind === 'rocky' && surface) {
-        const geo = reliefFor(f.tMyr, f.gelM);
+        const geo = reliefFor(f.tMyr, reliefGel(f));
         if (geo) {
-            const lapse = GEO.lapseRate({ gravity: r.size.gravity, pressureBar: r.atmosphere.pressureBar, mu: r.atmosphere.preset.mu, water: ov.water !== 'none' });
-            tempAt = GEO.lapseAdjust(r.climate.tempAt, geo, lapse.kPerKm);
+            const lapse = GEO.lapseRate({ gravity: r.size.gravity, pressureBar: r.atmosphere.pressureBar, mu: r.atmosphere.mu, water: ov.water !== 'none' });
+            const base = tempAt;
+            tempAt = f.steam ? base : GEO.lapseAdjust(r.climate.tempAt, geo, lapse.kPerKm);
             out.geo = {
                 tex: GEO.geologyTextures(geo, (lat, lon) => M.surfaceClass(tempAt(lat, lon), r.climate.boilK)),
                 rivers: [],
