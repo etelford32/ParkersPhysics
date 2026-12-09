@@ -101,6 +101,8 @@ async function runIos(verdict) {
         // safaridriver picks (and boots, if needed) a simulator of this type.
         const caps = { browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true,
             'safari:deviceType': DEVICE, ...(args.deviceName ? { 'safari:deviceName': args.deviceName } : {}) };
+        let S = '';
+        const openSession = async () => {
         let sess = null;
         for (let i = 0; i < 3 && !sess; i++) {
             // The first session on a cold simulator can time out while it boots.
@@ -120,7 +122,9 @@ async function runIos(verdict) {
             platformName: sess.capabilities.platformName, device: sess.capabilities['safari:deviceName'] || DEVICE,
             platformVersion: sess.capabilities['safari:platformVersion'] || null };
         console.log(`session: ${JSON.stringify(verdict.capabilities)}`);
-        const S = `/session/${sid}`;
+        S = `/session/${sid}`;
+        };
+        await openSession();
         const exec = (expr) => wd('POST', `${S}/execute/sync`, { script: `return (${expr});`, args: [] });
         const boot = async () => {
             await wd('POST', `${S}/url`, { url: BASE + PAGE });
@@ -144,7 +148,10 @@ async function runIos(verdict) {
         // for exactly this) and then an empty action deliver it: a 29–39 ms
         // press with touchend and click (calibrated across three flushes; the
         // bare chain, a Shift key and Element Click left a touchstart open).
-        const lift = async () => { await wd('DELETE', `${S}/actions`); await finger([{ type: 'pause', duration: 30 }]); };
+        // An empty action first (it delivers the held finger-up), then Release
+        // Actions (nothing left to release). Release FIRST hung on the first
+        // tap of a session on both devices.
+        const lift = async () => { await finger([{ type: 'pause', duration: 30 }]); await wd('DELETE', `${S}/actions`); };
         const adapter = {
             exec,
             reload: boot,
@@ -156,6 +163,25 @@ async function runIos(verdict) {
                 { type: 'pointerUp', button: 0 }]).then(lift),
             wait: sleep,
         };
+        // The FIRST touch of a session is the fragile one (measured: the
+        // first tap of a session hung safaridriver, or took 1.2 s, while later
+        // ones took 30-90 ms). Spend it on an empty spot; if it hangs, start
+        // safaridriver and the session again, once.
+        const warmUp = async () => {
+            const p = await exec(`({ x: Math.round(innerWidth / 2), y: Math.round(innerHeight - 40) })`);
+            await adapter.tap(p.x, p.y);
+            await sleep(800);
+            await boot();
+        };
+        try { await warmUp(); console.log('warm-up tap: ok'); }
+        catch (e) {
+            console.log(`warm-up tap: ${e.message} — restarting safaridriver and the session`);
+            await startDriver();
+            await openSession();
+            await boot();
+            await warmUp();
+            console.log('warm-up tap after restart: ok');
+        }
         await run(adapter, verdict);
         try {
             const png = await wd('GET', `${S}/screenshot`);
