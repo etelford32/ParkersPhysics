@@ -65,7 +65,9 @@ async function runIos(verdict) {
     let dlog = '';
     driver.stdout.on('data', (b) => { dlog += b; });
     driver.stderr.on('data', (b) => { dlog += b; });
-    const D = `http://127.0.0.1:${port}`;
+    let exited = null;
+    driver.on('exit', (code, sig) => { exited = `exit ${code ?? sig}`; });
+    let D = `http://127.0.0.1:${port}`;
     async function wd(method, path, body) {
         const r = await fetch(D + path, { method, headers: { 'content-type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body) });
@@ -75,12 +77,16 @@ async function runIos(verdict) {
         }
         return j.value;
     }
+    // safaridriver can take a while to listen while a simulator is booting,
+    // and may bind the IPv6 loopback only — try both for up to 60 s.
     for (let i = 0; ; i++) {
+        D = `http://${i % 2 ? '[::1]' : '127.0.0.1'}:${port}`;
         try { await wd('GET', '/status'); break; } catch (e) {
-            if (i > 60) throw new Error(`safaridriver did not start: ${e.message}\n${dlog}`);
+            if (exited || i > 240) throw new Error(`safaridriver did not start (${exited || 'no answer in 60 s'}): ${e.cause?.code || e.message}\n${dlog}`);
             await sleep(250);
         }
     }
+    console.log(`safaridriver on ${D}`);
     let sid = null;
     try {
         // safaridriver picks (and boots, if needed) a simulator of this type.
