@@ -63,8 +63,13 @@ async function runIos(verdict) {
     let driver = null, dlog = '', exited = null, port = 0;
     let D = '';
     async function wd(method, path, body) {
-        const r = await fetch(D + path, { method, headers: { 'content-type': 'application/json' },
-            body: body === undefined ? undefined : JSON.stringify(body) });
+        // 60 s per call: a hung safaridriver otherwise waits out Node's 5 min
+        // header timeout and reports only "fetch failed".
+        let r;
+        try {
+            r = await fetch(D + path, { method, headers: { 'content-type': 'application/json' },
+                body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(path === '/session' ? 300_000 : 60_000) });
+        } catch (e) { throw new Error(`${method} ${path} → ${e.name === 'TimeoutError' ? 'no answer from safaridriver in 60 s' : (e.cause?.code || e.message)}`); }
         const j = await r.json().catch(() => ({}));
         if (!r.ok || (j.value && j.value.error)) {
             throw new Error(`${method} ${path} → ${r.status} ${j.value?.error || ''}: ${String(j.value?.message || '').split('\n')[0]}`);
@@ -139,22 +144,17 @@ async function runIos(verdict) {
         // until the next input arrives (it reached the page 70 ms before the
         // next tap's finger-down, or after the next page load). So each mode
         // below is the tap plus a harmless input that may push it through.
+        // Measured on iOS 18.6 (iPad): an empty action after the chain gave a
+        // 96 ms press, a move with no press 44 ms, Release Actions also works;
+        // the bare chain, a Shift key and Element Click each left a touchstart
+        // with no end, and safaridriver then hung the NEXT action for 5 min —
+        // so those are not offered.
         const TAPS = {
-            chain,
-            'chain+release': async (x, y) => { await chain(x, y); await wd('DELETE', `${S}/actions`); },
-            'chain+pause': async (x, y) => { await chain(x, y); await finger([{ type: 'pause', duration: 30 }]); },
             'chain+hover': async (x, y) => { await chain(x, y); await finger([{ type: 'pointerMove', origin: 'viewport', ...at(x + 1, y), duration: 0 }]); },
-            'chain+shift': async (x, y) => {
-                await chain(x, y);
-                await wd('POST', `${S}/actions`, { actions: [{ type: 'key', id: 'kbd', actions: [{ type: 'keyDown', value: '\uE008' }, { type: 'keyUp', value: '\uE008' }] }] });
-            },
-            element: async (x, y) => {
-                const el = await exec(`document.elementFromPoint(${Math.round(x)}, ${Math.round(y)})`);
-                if (!el) throw new Error(`no element at ${Math.round(x)},${Math.round(y)}`);
-                await wd('POST', `${S}/element/${Object.values(el)[0]}/click`, {});
-            },
+            'chain+pause': async (x, y) => { await chain(x, y); await finger([{ type: 'pause', duration: 30 }]); },
+            'chain+release': async (x, y) => { await chain(x, y); await wd('DELETE', `${S}/actions`); },
         };
-        let tapMode = 'chain';
+        let tapMode = 'chain+hover';
         const adapter = {
             exec,
             reload: boot,
@@ -163,7 +163,7 @@ async function runIos(verdict) {
             swipe: (x, y, dy) => finger([{ type: 'pointerMove', origin: 'viewport', ...at(x, y), duration: 0 },
                 { type: 'pointerDown', button: 0 },
                 { type: 'pointerMove', origin: 'viewport', ...at(x, y + dy), duration: 300 },
-                { type: 'pointerUp', button: 0 }]),
+                { type: 'pointerUp', button: 0 }]).then(() => finger([{ type: 'pause', duration: 30 }])), // flush the held finger-up
             wait: sleep,
         };
         verdict.tapCalibration = await calibrateTaps(adapter, TAPS, (m) => { tapMode = m; });
@@ -288,12 +288,13 @@ async function calibrateTaps(adapter, modes, choose) {
             const touch = L.some(x => / pointerdown:touch /.test(x)) && L.some(x => / touchend /.test(x));
             out[name] = { callMs, pressMs: down != null && up != null ? up - down : null, touch, click: click != null, panelOpened: open };
             console.log(`tap mode ${name}: ${JSON.stringify(out[name])}\n    ${L.filter(x => !/pointer(over|enter|leave)/.test(x)).join('\n    ')}`);
-            if (touch && click != null && open && (!best || callMs < out[best].callMs)) best = name;
+            const ok = touch && click != null && open && out[name].pressMs != null && out[name].pressMs >= 0;
+            if (ok && (!best || out[name].pressMs < out[best].pressMs)) best = name;
         } catch (e) { out[name] = { error: e.message }; console.log(`tap mode ${name}: ${e.message}`); }
     }
     await adapter.reload();
     if (!best) {
-        console.log('no tap mode delivered a touch and a click — keeping the action chain; the scenarios will say what failed');
+        console.log('no tap mode delivered a touch and a click — the scenarios will say what failed');
         return { modes: out, chosen: null };
     }
     choose(best);
