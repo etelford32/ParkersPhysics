@@ -1163,6 +1163,8 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
    the pip shows the feed's last-known reason via title=.  Rendered
    between the checkbox and the label so a quick eye-scan picks up
    any red before the user reaches for a layer. */
+.lyr-src { margin-left: auto; padding-left: 6px; font-size: 10px; opacity: .72; white-space: nowrap; }
+.lyr-src[data-source="ovation"] { color: #6ee7a8; opacity: .9; }
 .lyr-status {
     display:inline-block; width:7px; height:7px; border-radius:50%;
     background: var(--c-status-idle);
@@ -3433,7 +3435,7 @@ import './js/telemetry.js';
                 <div class="lyr"><input type="checkbox" id="lyr-clouds" checked><span class="lyr-status" data-layer="clouds" title="waiting"></span><label for="lyr-clouds">Cloud Cover</label><label class="lyr-rd" for="rd-clouds" title="Show cloud cover (%) on cursor hover"><input type="checkbox" id="rd-clouds"><span class="lyr-rd-badge">#</span></label></div>
                 <div class="lyr" title="Disable procedural fill — show only measured cloud cover, with hatched no-data regions where the satellite mosaic didn't see (poles, between-disc gaps)."><input type="checkbox" id="lyr-research-mode"><label for="lyr-research-mode">Research Mode (measured-only)</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-atm"><label for="lyr-atm">Atmosphere</label></div>
-                <div class="lyr"><input type="checkbox" id="lyr-aurora"><span class="lyr-status" data-layer="aurora" title="waiting for SWPC"></span><label for="lyr-aurora">Aurora</label></div>
+                <div class="lyr"><input type="checkbox" id="lyr-aurora"><span class="lyr-status" data-layer="aurora" title="waiting for SWPC"></span><label for="lyr-aurora">Aurora</label><span class="lyr-src" id="lyr-aurora-src" title="Where the oval is drawn from">oval: —</span></div>
                 <div class="lyr" title="City lights as seen from orbit: emitted light, switched on after civil twilight (Sun 6° below the horizon)."><input type="checkbox" id="lyr-lights" checked><label for="lyr-lights">City Lights</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-grid"><label for="lyr-grid">Lat/Lon Grid</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-tropic"><label for="lyr-tropic">Tropics</label></div>
@@ -4647,6 +4649,7 @@ import { makeWeatherFlowForecasters, WindAdvectionRK2Forecaster,
          DEFAULT_HORIZONTAL_DIFFUSION } from './js/weather-flow.js';
 import { FocusFootprint }        from './js/focus-footprint.js';
 import { EarthTerrainPatch }     from './js/earth-terrain-patch.js';
+import { decodeBand, probabilityTexture, P_FULL as OVATION_P_FULL } from './js/ovation-grid.js';
 import { EarthDemInset }         from './js/earth-dem-inset.js';
 import { WeatherPatchFeed }      from './js/weather-patch.js';
 import { EarthDetailInset, stitchGlobalBase, GIBS_LAYERS } from './js/earth-detail-inset.js';
@@ -12002,8 +12005,104 @@ window.addEventListener('swpc-update', (e) => {
     const sw    = e.detail ?? {};
     const fresh = sw.updated ? _agoStr(sw.updated) : 'just now';
     _setLayerPipById('swpc',   'loaded', `NOAA SWPC · ${fresh}`);
-    _setLayerPipById('aurora', 'loaded', `Kp ${sw.kp?.toFixed?.(1) ?? '—'} · ${fresh}`);
+    _setLayerPipById('aurora', 'loaded', `Kp ${sw.kp?.toFixed?.(1) ?? '—'} · ${fresh} · ${_ovationSourceLine()}`);
 });
+
+// ── THE AURORA OVAL IS NOAA'S (js/ovation-grid.js) ─────────────────────────
+// Until 2026-12-09 both the oval shell and the surface glow were a Kp FORMULA
+// (boundary 72° − Kp·17/9, a fixed width, a ripple), so the drawn oval was a
+// model of the index, never the nowcast. It is now NOAA's OVATION Prime map:
+// /api/noaa/aurora-grid's COMPLETE `band` (never the capped `cells` list,
+// which drops a storm's dim equatorward edge first), as a probability
+// texture read by AURORA_FRAG and EARTH_FRAG_PHYSICAL, drawn √(p/P_FULL).
+// The Kp ring comes back — and the row SAYS so — when the feed is down, the
+// band is missing, the nowcast is stale, or the clock has been scrubbed more
+// than STALE away from the nowcast's own time (a nowcast is not a forecast
+// and not a replay).
+const OVATION_STALE_MS = 90 * 60_000;           // = js/hero-aurora.js STALE_S
+const OVATION_POLL_MS  = 5 * 60_000;            // OVATION's own cadence
+const _ovationTex = new THREE.DataTexture(new Uint8Array(360 * 180), 360, 180,
+    THREE.RedFormat, THREE.UnsignedByteType);
+_ovationTex.wrapS = THREE.RepeatWrapping;         // lon −180 / +180 meet
+_ovationTex.wrapT = THREE.ClampToEdgeWrapping;
+_ovationTex.minFilter = _ovationTex.magFilter = THREE.LinearFilter;
+_ovationTex.generateMipmaps = false;              // no mip ⇒ no antimeridian mip seam
+_ovationTex.needsUpdate = true;
+earthU.u_ovation.value  = _ovationTex;
+auroraU.u_ovation.value = _ovationTex;
+const _ovation = { have: false, updatedMs: NaN, reason: 'not loaded', peak: 0, dropped: 0, simMs: Date.now(), timer: 0 };
+function _ovationUsable() {
+    return _ovation.have && Number.isFinite(_ovation.updatedMs)
+        && Math.abs(_ovation.simMs - _ovation.updatedMs) <= OVATION_STALE_MS
+        && Math.abs(Date.now() - _ovation.updatedMs) <= OVATION_STALE_MS;
+}
+function _ovationSourceLine() {
+    if (_ovationUsable()) {
+        const t = new Date(_ovation.updatedMs).toISOString().slice(11, 16);
+        return `oval: NOAA OVATION ${t} UT`;
+    }
+    if (_ovation.have && Math.abs(_ovation.simMs - _ovation.updatedMs) > OVATION_STALE_MS
+        && Math.abs(Date.now() - _ovation.updatedMs) <= OVATION_STALE_MS) {
+        return 'oval: Kp model (clock is away from the nowcast)';
+    }
+    return `oval: Kp model (OVATION ${_ovation.reason})`;
+}
+function _applyOvation() {
+    const on = _ovationUsable() ? 1 : 0;
+    earthU.u_ovation_on.value  = on;
+    auroraU.u_ovation_on.value = on;
+    const el = document.getElementById('lyr-aurora-src');
+    if (el) {
+        el.textContent = _ovationSourceLine().replace(/^oval: /, 'oval: ');
+        el.dataset.source = on ? 'ovation' : 'kp';
+        el.title = on
+            ? `NOAA SWPC OVATION Prime nowcast — probability of visible aurora, drawn √(p/${OVATION_P_FULL} %) (full at ≥ ${OVATION_P_FULL} %). Peak ${_ovation.peak} %. Hue follows Kp; the shimmer is display only.`
+            : 'Parametric oval from Kp (72° − Kp·17/9) — a model of the index, not NOAA\'s map.';
+    }
+}
+async function _refreshOvation() {
+    clearTimeout(_ovation.timer);
+    try {
+        const r = await fetch('/api/noaa/aurora-grid');
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = await r.json();
+        const u8 = decodeBand(j?.data?.band);
+        const updatedMs = Date.parse(j?.data?.updated ?? '');
+        if (!u8) { _ovation.have = false; _ovation.reason = 'band missing'; }
+        else {
+            let peak = 0;
+            for (let i = 0; i < u8.length; i++) if (u8[i] > peak) peak = u8[i];
+            _ovationTex.image.data.set(probabilityTexture(u8));
+            _ovationTex.needsUpdate = true;
+            _ovation.have = true;
+            _ovation.updatedMs = updatedMs;
+            _ovation.peak = peak;
+            _ovation.dropped = +j?.data?.cells_dropped || 0;
+            _ovation.reason = Number.isFinite(updatedMs) ? 'stale' : 'undated';
+        }
+    } catch (err) {
+        _ovation.have = false;
+        _ovation.reason = 'feed down';
+    }
+    _applyOvation();
+    if (document.getElementById('lyr-aurora')?.checked) {
+        _ovation.timer = setTimeout(_refreshOvation, OVATION_POLL_MS);
+    }
+}
+timeBus.subscribe(({ simTimeMs: t }) => {
+    if (!Number.isFinite(t)) return;
+    const was = _ovationUsable();
+    _ovation.simMs = t;
+    if (_ovationUsable() !== was) _applyOvation();
+});
+document.getElementById('lyr-aurora').addEventListener('change', (e) => {
+    if (e.target.checked) _refreshOvation(); else clearTimeout(_ovation.timer);
+});
+if (document.getElementById('lyr-aurora')?.checked) _refreshOvation();
+else _applyOvation();
+window.__evOvation = () => ({ on: earthU.u_ovation_on.value, shellOn: auroraU.u_ovation_on.value,
+    have: _ovation.have, updatedMs: _ovation.updatedMs, peak: _ovation.peak, dropped: _ovation.dropped,
+    line: _ovationSourceLine(), refresh: _refreshOvation });
 
 // Default non-loaded rows (atm, grid, tropics, lights) get no pip; the
 // magnetosphere rows show grey "waiting" until SWPC lands.  First SWPC
@@ -16223,6 +16322,29 @@ window.__evFrameStats = ({ x = 0, y = 0, w = 0, h = 0, lit = 60, white = 200 } =
              // Every pixel, lit or not: the total light in the rectangle
              // (max channel) and its green — what the aurora gate differences.
              sumAll, sumG };
+};
+// Test hook (inert): the rendered frame on a strided grid — [ndcX, ndcY, max
+// channel] per sample — so a gate can pick each sample's lat/lon analytically
+// (__evPickMany) and ask WHERE light was drawn, not just how much
+// (tests/aurora-power-pages.spec.js, the OVATION placement gate).
+window.__evFrameGrid = (step = 8) => {
+    trailCompositor.render(renderer, camera);
+    if (cloudVolumeMesh?.visible && cloudVolumeCompositor) cloudVolumeCompositor.render(renderer, camera);
+    if (composer) composer.render(); else renderer.render(scene, camera);
+    const gl = renderer.getContext();
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const W = size.x, H = size.y;
+    const px = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const out = [];
+    for (let y = Math.floor(step / 2); y < H; y += step) {
+        for (let x = Math.floor(step / 2); x < W; x += step) {
+            const i = (y * W + x) * 4;
+            out.push([((x + 0.5) / W) * 2 - 1, ((y + 0.5) / H) * 2 - 1,
+                Math.max(px[i], px[i + 1], px[i + 2]), px[i + 1]]);
+        }
+    }
+    return out;
 };
 // Test hook (inert): what the aurora uniforms hold and which feed state set
 // them — tests/aurora-power-pages.spec.js reads it to prove the globe takes

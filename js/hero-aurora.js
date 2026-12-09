@@ -47,8 +47,10 @@ import { matrixToQuaternion } from './hero-earth.js';
 const DEG = Math.PI / 180;
 const RAD = 180 / Math.PI;
 
-/** Probability (%) drawn at full strength. */
-export const P_FULL = 30;
+/** Probability (%) drawn at full strength — the one copy lives in
+ *  js/ovation-grid.js (EarthView's OVATION layer and its legend read it too). */
+import { P_FULL } from './ovation-grid.js';
+export { P_FULL };
 /** Below this peak probability an azimuth has no oval to stand a curtain on. */
 export const P_VALID = 5;
 /** The feed is stale after this long past its forecast time. */

@@ -31,6 +31,7 @@ import { INSET_GLSL_HELPERS } from './geo/inset.glsl.js';
 import { buildTempLUTPixels, TEMP_RAMP_STOPS, TEMP_LUT_SIZE } from './temp-ramp.js';
 import { EARTH_LIGHT_GLSL } from './earth-surface-light.js';
 import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
+import { OVATION_DISPLAY_GLSL } from './ovation-grid.js';
 
 // ── Version-pinned CDN — avoids broken URLs from three-globe package updates ──
 const _CDN = 'https://unpkg.com/three-globe@2.31.0/example/img/';
@@ -303,6 +304,12 @@ ${TOPO_GLSL}
 
 #ifdef EARTH_PHYSICAL_LIGHT
 ${EARTH_LIGHT_GLSL}
+// NOAA OVATION nowcast probability (js/ovation-grid.js probabilityTexture:
+// r = p/100, row 0 north, col 0 lon -180 — the normalToUV layout). While
+// u_ovation_on the surface glow is the MEASURED-MODEL oval, not the Kp ring.
+uniform sampler2D u_ovation;
+uniform float u_ovation_on;
+${OVATION_DISPLAY_GLSL}
 #endif
 
 // ── Aurora curtains ────────────────────────────────────────────────────────────
@@ -482,7 +489,16 @@ void main() {
     if (u_weather_on > 0.5) {
         base = mix(base, weatherOverlay(vUv) * 0.60, 0.28);
     }
-    if (u_aurora_on > 0.5 && u_kp > 1.5) {
+    if (u_aurora_on > 0.5 && u_ovation_on > 0.5) {
+        // OVATION: WHERE comes from NOAA's grid (display weight √(p/P_FULL),
+        // js/ovation-grid.js); only the hue still follows Kp, as before.
+        float w      = ovationDisplay(texture2D(u_ovation, vUv).r);
+        float nightM = 1.0 - smoothstep(-0.20, 0.30, muS);
+        float kpEff  = u_kp + u_bz_south * 2.5;
+        float stormMix = clamp((kpEff - 3.0) / 6.0, 0.0, 1.0);
+        vec3  tint   = mix(vec3(0.05, 0.95, 0.15), vec3(0.90, 0.10, 0.80), stormMix);
+        base += tint * w * 0.90 * nightM * 0.35;
+    } else if (u_aurora_on > 0.5 && u_kp > 1.5) {
         vec3  nGeo   = uvToNormal(vUv);
         float sinAbs = absSinMagLat(nGeo, u_mag_pole);
         float lonRad = uvToLatLon(vUv).y;
@@ -1621,8 +1637,12 @@ uniform float u_enabled;
 uniform float u_bz_south;      // 0..1 normalised southward IMF Bz (1 = very -Bz)
 uniform float u_aurora_power;  // 0..1 hemispheric auroral power proxy
 uniform vec3  u_mag_pole;      // geomagnetic dipole pole (unit normal)
+uniform sampler2D u_ovation;   // NOAA OVATION probability (js/ovation-grid.js)
+uniform float u_ovation_on;    // 1 = draw the oval FROM the grid
 varying vec3 vNormalLocal;
 varying vec3 vWorldNormal;
+
+${OVATION_DISPLAY_GLSL}
 
 float hash21(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -1764,6 +1784,20 @@ void main() {
 
     float intensity = band * pulse * nightM * kpGate * rayGlow * powerBoost + substorm * band * nightM;
     float curtain   = 0.55 + 0.45 * eq;
+
+    // OVATION: the band IS NOAA's map. Position, width, reach and strength
+    // all come from the grid; the parametric boundary, the ripple, the
+    // Kp/quiet gates, the substorm kicker and the hemispheric-power boost
+    // (the hemispheric power is the integral of this same map — boosting by
+    // it counted the data twice) stand down. What stays is display texture:
+    // the ±12 % pulse and the rays, and the hue from Kp.
+    if (u_ovation_on > 0.5) {
+        float w = ovationDisplay(texture2D(u_ovation, vUv).r);
+        float pulseLite = 0.88 + 0.12 * sin(u_time * pulseHz + absLat * 0.18);
+        intensity = w * pulseLite * nightM * rayGlow;
+        curtain   = 1.0;
+        quietGate = 1.0;
+    }
 
     gl_FragColor = vec4(col * intensity * curtain * 1.8 * quietGate,
                         clamp(intensity * 0.85 * quietGate, 0.0, 1.0));
@@ -1961,6 +1995,11 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         // oval off the geographic pole (11° tilt at 2025 epoch). Shared with
         // the aurora mesh uniforms so oval + surface brightness agree.
         u_mag_pole:     { value: geo.magneticPoleNormal() },
+        // NOAA OVATION probability map (js/ovation-grid.js) — read only by
+        // EARTH_FRAG_PHYSICAL, and only while u_ovation_on; every other page
+        // keeps the Kp ring.
+        u_ovation:      { value: _blackTex() },
+        u_ovation_on:   { value: 0 },
     };
 }
 
@@ -1979,6 +2018,10 @@ export function createAuroraUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_aurora_power: { value: 0 },
         // See note in createEarthUniforms — same IGRF-2025 dipole pole.
         u_mag_pole:     { value: geo.magneticPoleNormal() },
+        // NOAA OVATION probability map (js/ovation-grid.js). Off by default:
+        // pages that never feed it keep the parametric Kp oval.
+        u_ovation:      { value: _blackTex() },
+        u_ovation_on:   { value: 0 },
     };
 }
 

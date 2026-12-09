@@ -8,6 +8,12 @@
 #                       same instant (the old 0.025 scale, ~20× high, is the
 #                       negative control)
 #   aurora-tiers.mjs    the tiered aurora-alert sender's rules
+#   ovation-grid.mjs    js/ovation-grid.js — the COMPLETE OVATION grid the
+#                       route ships as `band` and EarthView draws: exact
+#                       encode/decode, texture layout (flipped control), the
+#                       display rule shared with the hero, and on NOAA's REAL
+#                       file that the capped `cells` list loses the oval's edge
+#   hero-aurora.mjs     the hero's oval (shares P_FULL with the grid kernel)
 #
 # Browser gate (tests/auroracle-gate.spec.js: access ladder per tier, the 30-day
 # provenance line, the model breakdown seeded from the published series, nights
@@ -27,6 +33,10 @@ on:
       - 'api/_lib/aurora-tiers.js'
       - 'tests/ovation-power.mjs'
       - 'tests/aurora-tiers.mjs'
+      - 'js/ovation-grid.js'
+      - 'js/hero-aurora.js'
+      - 'tests/ovation-grid.mjs'
+      - 'tests/hero-aurora.mjs'
       - 'tests/fixtures/aurora/**'
       - '.github/workflows/auroracle-kernels.yml'
   pull_request:
@@ -40,6 +50,10 @@ on:
       - 'api/_lib/aurora-tiers.js'
       - 'tests/ovation-power.mjs'
       - 'tests/aurora-tiers.mjs'
+      - 'js/ovation-grid.js'
+      - 'js/hero-aurora.js'
+      - 'tests/ovation-grid.mjs'
+      - 'tests/hero-aurora.mjs'
       - 'tests/fixtures/aurora/**'
       - '.github/workflows/auroracle-kernels.yml'
   workflow_dispatch:
@@ -65,3 +79,7 @@ jobs:
         run: node tests/ovation-power.mjs
       - name: tiered aurora alerts
         run: node tests/aurora-tiers.mjs
+      - name: the complete OVATION grid (real NOAA file)
+        run: node tests/ovation-grid.mjs
+      - name: hero oval
+        run: node tests/hero-aurora.mjs

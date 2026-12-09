@@ -25,6 +25,7 @@ import { jsonOk, jsonError, fetchWithTimeout, isoTag } from '../_lib/responses.j
 import {
     HEMI_POWER_URL, parseHemiPower, gridIntegral, gridEstimateGw, activityFor,
 } from '../_lib/ovation-power.js';
+import { encodeBand } from '../../js/ovation-grid.js';
 
 export const config = { runtime: 'edge' };
 
@@ -79,6 +80,10 @@ export default async function handler() {
     // truncating the tail just thins the dim fringe of the oval.
     cells.sort((a, b) => b[2] - a[2]);
     const capped = cells.length > MAX_CELLS ? cells.slice(0, MAX_CELLS) : cells;
+    // The COMPLETE grid (every 1° cell of the planet, no floor, no cap) —
+    // the cap above drops a storm's dim equatorward edge first, so a map must
+    // be drawn from `band`, never from `cells` (js/ovation-grid.js).
+    const band = encodeBand(raw.coordinates);
 
     const rows = parseHemiPower(await hpP);
     const pub  = rows.length ? rows[rows.length - 1] : null;
@@ -104,6 +109,9 @@ export default async function handler() {
             // [lonEast(0..359), lat(-90..90), prob(0..100)], brightest first.
             cells:     capped,
             cell_count: capped.length,
+            // How many qualifying cells the 700 cap dropped (dimmest first).
+            cells_dropped: cells.length - capped.length,
+            band,
         },
         units: { power_GW: 'Gigawatts (hemispheric integrated power)', prob: 'percent chance of visible aurora' },
     }, { maxAge: CACHE_TTL });
