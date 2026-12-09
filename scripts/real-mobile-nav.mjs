@@ -165,7 +165,12 @@ async function runIos(verdict) {
         // An empty action first (it delivers the held finger-up), then Release
         // Actions (nothing left to release). Release FIRST hung on the first
         // tap of a session on both devices.
-        const lift = async () => { await finger([{ type: 'pause', duration: 30 }]); await wd('DELETE', `${S}/actions`); };
+        // The one configuration that ran three full scenarios (dozens of taps)
+        // on iOS 18.6: the session's FIRST input is a tap followed by a move
+        // with no press, and every later input ends with Release Actions
+        // alone. (Release as the first input, an empty-action flush, and a
+        // page load straight after the first tap each stalled the session.)
+        const lift = () => wd('DELETE', `${S}/actions`);
         const adapter = {
             exec,
             reload: boot,
@@ -182,10 +187,13 @@ async function runIos(verdict) {
         // ones took 30-90 ms). Spend it on an empty spot; if it hangs, start
         // safaridriver and the session again, once.
         const warmUp = async () => {
-            const p = await exec(`({ x: Math.round(innerWidth / 2), y: Math.round(innerHeight - 40) })`);
-            await adapter.tap(p.x, p.y);
-            await sleep(800);
-            await boot();
+            // Inside the burger (a tap there toggles the panel; the scenarios
+            // close it again before they start), so no link is followed.
+            const p = await exec(`(function(){ var b = document.getElementById('nav-burger'); var r = b && b.offsetParent ? b.getBoundingClientRect() : null;
+              return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: 6, y: 6 }; })()`);
+            await chain(p.x, p.y);
+            await finger([{ type: 'pointerMove', origin: 'viewport', ...at(p.x + 1, p.y), duration: 0 }]);
+            await sleep(1500);
         };
         // safaridriver on this simulator sometimes stops answering after a
         // touch (measured: a script call after a tap, an action after a tap,
