@@ -75,7 +75,12 @@ jobs:
       # once here, on the page under test, and let it settle.
       - name: Warm up Safari in the simulator
         run: |
-          xcrun simctl openurl "$UDID" http://localhost:3000/tools.html
+          # openurl itself timed out once on a simulator still busy after boot:
+          # retry, and never fail the job here — the session step reports.
+          for i in 1 2 3; do
+            xcrun simctl openurl "$UDID" http://localhost:3000/tools.html && break
+            echo "openurl attempt $i failed; retrying"; sleep 20
+          done
           sleep 25
           xcrun simctl terminate "$UDID" com.apple.mobilesafari || true
           sleep 3
