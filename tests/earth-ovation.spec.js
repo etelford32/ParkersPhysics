@@ -50,7 +50,7 @@ function gridRoute(state) {
     }];
 }
 
-/** Light added by the aurora layer in each half of the 72–86° N cap, averaged over phases. */
+/** Light added by the aurora layer in each half of the 58–88° N cap, averaged over phases. */
 async function halves(page, phases = 3) {
     const acc = { east: 0, west: 0 };
     for (let i = 0; i < phases; i++) {
@@ -67,7 +67,7 @@ async function halves(page, phases = 3) {
             const picks = window.__evPickMany(on.map(([x, y]) => [x, y]));
             const out = { east: 0, west: 0 };
             picks.forEach((p, k) => {
-                if (!p || p[0] < 72 || p[0] > 86) return;
+                if (!p || p[0] < 58 || p[0] > 88) return;
                 const add = on[k][2] - off[k][2];
                 if (p[1] >= 15 && p[1] <= 165) out.east += add;
                 else if (p[1] >= -165 && p[1] <= -15) out.west += add;
@@ -121,7 +121,8 @@ test.describe('EarthView aurora is NOAA\'s map', () => {
             } else {
                 expect(E.st.on).toBe(0);
                 expect(label).toMatch(/Kp model.*feed down/);
-                // The ring ignores the planting.
+                // The ring is drawn, and ignores the planting.
+                expect(E.light.east + E.light.west).toBeGreaterThan(0);
                 expect(dbl).toBeGreaterThan(0.7);
                 expect(dbl).toBeLessThan(1.4);
             }
