@@ -1,0 +1,216 @@
+#!/usr/bin/env node
+/**
+ * real-mobile-nav.mjs — the nav's touch scenarios on REAL mobile browsers:
+ * Safari on an iOS Simulator and Chrome on an Android emulator.
+ *
+ *   node scripts/real-mobile-nav.mjs --platform ios [--device iPhone|iPad]
+ *   node scripts/real-mobile-nav.mjs --platform android
+ *        [--base http://localhost:3000] [--page /simulations.html] [--out dir]
+ *
+ * WHY. tests/nav-touch.spec.js runs the touch scenarios in Playwright's
+ * emulated phones (desktop engines with a touch flag). Two real bugs it found
+ * were platform behaviour — WebKit sending no click for a tap on a
+ * non-clickable element, touch adjustment snapping a finger to a link — and
+ * that layer is exactly what an emulator approximates. So the SAME scenarios
+ * (tests/helpers/nav-touch-scenarios.mjs, controls included) run here on:
+ *
+ *   iOS     — MOBILE Safari (the real iOS WebKit) on the Xcode simulator,
+ *             driven by Apple's own safaridriver over W3C WebDriver; taps and
+ *             swipes are W3C `pointerType: 'touch'` actions, i.e. delivered as
+ *             touches by the browser's automation, not page-made events.
+ *   Android — the real Chrome APK on an emulator (google_apis image, so adb
+ *             can root it for Chrome's command-line file), driven by
+ *             Playwright's Android support over adb; taps are CDP touch events
+ *             and swipes CDP touch scroll gestures — the same input path
+ *             chromedriver uses on a device.
+ *
+ * The dev server runs on the host. The iOS simulator shares the host's
+ * network, so localhost works; for Android `adb reverse` maps the device's
+ * localhost:PORT to the host's.
+ *
+ * Writes <out>/<platform>-<device>.json (verdict + env + frame records) and a
+ * screenshot, appends a summary to $GITHUB_STEP_SUMMARY, exits non-zero on
+ * any failure. Nothing here is a dependency of the site.
+ */
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import net from 'node:net';
+import { runNavTouchScenarios } from '../tests/helpers/nav-touch-scenarios.mjs';
+
+const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) => {
+    if (a.startsWith('--')) acc.push([a.slice(2), arr[i + 1] && !arr[i + 1].startsWith('--') ? arr[i + 1] : true]);
+    return acc;
+}, []));
+const PLATFORM = args.platform || 'ios';
+const DEVICE = args.device || (PLATFORM === 'ios' ? 'iPhone' : 'phone');
+const BASE = args.base || 'http://localhost:3000';
+const PAGE = args.page || '/simulations.html';
+const OUT = args.out || 'real-mobile-results';
+const NAME = `${PLATFORM}-${String(DEVICE).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+function freePort() {
+    return new Promise((res, rej) => {
+        const s = net.createServer();
+        s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
+        s.on('error', rej);
+    });
+}
+
+// ── iOS: mobile Safari on the simulator, over safaridriver ───────────────
+async function runIos(verdict) {
+    const port = await freePort();
+    const driver = spawn('/usr/bin/safaridriver', ['-p', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let dlog = '';
+    driver.stdout.on('data', (b) => { dlog += b; });
+    driver.stderr.on('data', (b) => { dlog += b; });
+    const D = `http://127.0.0.1:${port}`;
+    async function wd(method, path, body) {
+        const r = await fetch(D + path, { method, headers: { 'content-type': 'application/json' },
+            body: body === undefined ? undefined : JSON.stringify(body) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || (j.value && j.value.error)) {
+            throw new Error(`${method} ${path} → ${r.status} ${j.value?.error || ''}: ${String(j.value?.message || '').split('\n')[0]}`);
+        }
+        return j.value;
+    }
+    for (let i = 0; ; i++) {
+        try { await wd('GET', '/status'); break; } catch (e) {
+            if (i > 60) throw new Error(`safaridriver did not start: ${e.message}\n${dlog}`);
+            await sleep(250);
+        }
+    }
+    let sid = null;
+    try {
+        // safaridriver picks (and boots, if needed) a simulator of this type.
+        const caps = { browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true,
+            'safari:deviceType': DEVICE, ...(args.deviceName ? { 'safari:deviceName': args.deviceName } : {}) };
+        let sess = null;
+        for (let i = 0; i < 3 && !sess; i++) {
+            // The first session on a cold simulator can time out while it boots.
+            try { sess = await wd('POST', '/session', { capabilities: { alwaysMatch: caps } }); }
+            catch (e) { console.log(`session attempt ${i + 1}: ${e.message}`); if (i === 2) throw e; await sleep(10_000); }
+        }
+        sid = sess.sessionId;
+        verdict.capabilities = { browserName: sess.capabilities.browserName, browserVersion: sess.capabilities.browserVersion,
+            platformName: sess.capabilities.platformName, device: sess.capabilities['safari:deviceName'] || DEVICE,
+            platformVersion: sess.capabilities['safari:platformVersion'] || null };
+        console.log(`session: ${JSON.stringify(verdict.capabilities)}`);
+        const S = `/session/${sid}`;
+        const exec = (expr) => wd('POST', `${S}/execute/sync`, { script: `return (${expr});`, args: [] });
+        const boot = async () => {
+            await wd('POST', `${S}/url`, { url: BASE + PAGE });
+            for (let i = 0; i < 120; i++) {
+                if (await exec(`!!document.querySelector('body > nav .nav-drop')`)) break;
+                await sleep(250);
+            }
+            await sleep(2000);
+        };
+        await boot();
+        const finger = (list) => wd('POST', `${S}/actions`, { actions: [{ type: 'pointer', id: 'finger1',
+            parameters: { pointerType: 'touch' }, actions: list }] });
+        const at = (x, y) => ({ x: Math.max(1, Math.round(x)), y: Math.max(1, Math.round(y)) });
+        const adapter = {
+            exec,
+            reload: boot,
+            tap: (x, y) => finger([{ type: 'pointerMove', origin: 'viewport', ...at(x, y), duration: 0 },
+                { type: 'pointerDown', button: 0 }, { type: 'pause', duration: 60 }, { type: 'pointerUp', button: 0 }]),
+            // A real finger scroll: down, drag dy over 300 ms, lift.
+            swipe: (x, y, dy) => finger([{ type: 'pointerMove', origin: 'viewport', ...at(x, y), duration: 0 },
+                { type: 'pointerDown', button: 0 },
+                { type: 'pointerMove', origin: 'viewport', ...at(x, y + dy), duration: 300 },
+                { type: 'pointerUp', button: 0 }]),
+            wait: sleep,
+        };
+        await run(adapter, verdict);
+        try {
+            const png = await wd('GET', `${S}/screenshot`);
+            writeFileSync(join(OUT, `${NAME}.png`), Buffer.from(png, 'base64'));
+        } catch (e) { console.log(`screenshot: ${e.message}`); }
+    } finally {
+        if (sid) await wd('DELETE', `/session/${sid}`).catch(() => {});
+        driver.kill();
+        if (!verdict.ok && dlog) verdict.driverLog = dlog.slice(-4000);
+    }
+}
+
+// ── Android: the Chrome APK on an emulator, over Playwright + adb ────────
+async function runAndroid(verdict) {
+    const { _android } = await import('playwright');
+    const port = new URL(BASE).port || '80';
+    execFileSync('adb', ['reverse', `tcp:${port}`, `tcp:${port}`]);
+    // Chrome reads its command-line file only on a rooted device or with the
+    // flag set; the google_apis emulator image roots with `adb root`.
+    try { execFileSync('adb', ['root']); await sleep(3000); execFileSync('adb', ['wait-for-device']); } catch (e) { console.log(`adb root: ${e.message}`); }
+    execFileSync('adb', ['reverse', `tcp:${port}`, `tcp:${port}`]);   // again: adb root restarts adbd
+    const [dev] = await _android.devices();
+    if (!dev) throw new Error('no Android device visible to adb');
+    await dev.shell('am force-stop com.android.chrome');
+    const context = await dev.launchBrowser();
+    try {
+        const page = context.pages()[0] || await context.newPage();
+        const boot = async () => {
+            await page.goto(BASE.replace(/\/\/[^/:]+/, '//localhost') + PAGE, { waitUntil: 'domcontentloaded', timeout: 90_000 });
+            await page.waitForSelector('body > nav .nav-drop', { state: 'attached', timeout: 60_000 });
+            await page.waitForTimeout(2000);
+        };
+        await boot();
+        verdict.capabilities = { browserName: 'chrome', platformName: 'Android',
+            device: dev.model(), browserVersion: await page.evaluate(() => (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1] || null) };
+        console.log(`session: ${JSON.stringify(verdict.capabilities)}`);
+        const cdp = await context.newCDPSession(page);
+        const adapter = {
+            exec: (expr) => page.evaluate(expr),
+            reload: boot,
+            tap: (x, y) => page.touchscreen.tap(x, y),
+            swipe: (x, y, dy) => cdp.send('Input.synthesizeScrollGesture', { x, y, yDistance: dy, gestureSourceType: 'touch', speed: 900 }),
+            wait: (ms) => page.waitForTimeout(ms),
+        };
+        await run(adapter, verdict);
+        try { await page.screenshot({ path: join(OUT, `${NAME}.png`) }); } catch (e) { console.log(`screenshot: ${e.message}`); }
+    } finally {
+        await context.close().catch(() => {});
+        dev.close();
+    }
+}
+
+async function run(adapter, verdict) {
+    const t0 = Date.now();
+    const out = await runNavTouchScenarios(adapter, { keepRecords: true, log: (s) => console.log(s) });
+    verdict.ok = out.ok;
+    verdict.env = out.env;
+    verdict.results = out.results;
+    verdict.seconds = Math.round((Date.now() - t0) / 1000);
+    verdict.ua = await adapter.exec('navigator.userAgent');
+    verdict.touch = await adapter.exec(`({ maxTouchPoints: navigator.maxTouchPoints, coarse: matchMedia('(pointer: coarse)').matches, dpr: devicePixelRatio })`);
+}
+
+async function main() {
+    mkdirSync(OUT, { recursive: true });
+    const verdict = { platform: PLATFORM, device: DEVICE, base: BASE, page: PAGE, startedAt: new Date().toISOString() };
+    try {
+        if (PLATFORM === 'ios') await runIos(verdict);
+        else if (PLATFORM === 'android') await runAndroid(verdict);
+        else throw new Error(`unknown --platform ${PLATFORM}`);
+    } catch (e) {
+        verdict.ok = false;
+        verdict.error = e.message;
+        console.error(`ERROR: ${e.stack || e.message}`);
+    }
+    writeFileSync(join(OUT, `${NAME}.json`), JSON.stringify(verdict, null, 1));
+    const c = verdict.capabilities || {};
+    const head = `${PLATFORM} ${c.device || DEVICE} · ${c.browserName || ''} ${c.browserVersion || ''}${c.platformVersion ? ` · iOS ${c.platformVersion}` : ''}`;
+    const summary = (verdict.results || []).map(r => `${r.ok ? 'PASS' : 'FAIL'}  ${r.name}`).join('\n');
+    console.log(`\n${head} — ${verdict.ok ? 'OK' : 'FAILED'}\n${summary}`);
+    if (process.env.GITHUB_STEP_SUMMARY) {
+        const md = `### ${head} — ${verdict.ok ? '✅' : '❌'}\n\n` +
+            (verdict.error ? `Error: \`${verdict.error}\`\n\n` : '') +
+            (verdict.env ? `Viewport ${verdict.env.viewport.join('×')} (${verdict.env.layout}), ${verdict.seconds}s\n\n` : '') +
+            (verdict.results || []).map(r => `- ${r.ok ? '✅' : '❌'} ${r.name}${r.problems.length && !r.expectFail ? `: ${r.problems.join('; ')}` : ''}`).join('\n') + '\n';
+        writeFileSync(process.env.GITHUB_STEP_SUMMARY, md, { flag: 'a' });
+    }
+    process.exit(verdict.ok ? 0 : 1);
+}
+
+main().catch((e) => { console.error(e); process.exit(2); });

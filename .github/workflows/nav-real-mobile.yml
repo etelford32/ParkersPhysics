@@ -1,0 +1,132 @@
+name: nav-real-mobile
+
+# The nav's TOUCH scenarios (tests/helpers/nav-touch-scenarios.mjs, the same
+# set tests/nav-touch.spec.js runs in Playwright's emulated phones) on REAL
+# mobile browsers, through scripts/real-mobile-nav.mjs:
+#   - mobile Safari on the iOS Simulator (iPhone + iPad), via safaridriver;
+#   - the Chrome APK on an Android emulator, via Playwright's adb support.
+# Two of the touch bugs found so far were platform behaviour (WebKit's missing
+# click on a non-clickable tap, touch adjustment), which an emulated phone
+# only approximates. Each run ends with the NEGATIVE CONTROLS, which must be
+# caught. Results (verdict + frame records + a screenshot) are uploaded.
+
+on:
+  pull_request:
+    paths:
+      - 'js/nav.js'
+      - 'js/nav-styles.css'
+      - 'tests/helpers/nav-*.mjs'
+      - 'scripts/real-mobile-nav.mjs'
+      - '.github/workflows/nav-real-mobile.yml'
+  push:
+    paths:
+      - 'js/nav.js'
+      - 'js/nav-styles.css'
+      - 'tests/helpers/nav-*.mjs'
+      - 'scripts/real-mobile-nav.mjs'
+      - '.github/workflows/nav-real-mobile.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    name: ios safari (${{ matrix.device }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Enable safaridriver
+        run: sudo safaridriver --enable
+      - name: Boot a simulator
+        run: |
+          xcrun simctl list runtimes
+          UDID=$(xcrun simctl list devices available -j | node -e '
+            const d = JSON.parse(require("fs").readFileSync(0)).devices;
+            const want = process.argv[1];
+            const all = Object.entries(d).filter(([r]) => /iOS/.test(r)).sort().reverse()
+              .flatMap(([, list]) => list);
+            const hit = all.find(x => x.name.startsWith(want + " ") && x.isAvailable);
+            if (!hit) { console.error("no " + want + " simulator"); process.exit(1); }
+            console.log(hit.udid);' "${{ matrix.device }}")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl list devices booted
+      - name: Start the dev server
+        run: |
+          PORT=3000 node dev-server.mjs > dev-server.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://localhost:3000/simulations.html && exit 0
+            sleep 1
+          done
+          cat dev-server.log; exit 1
+      - name: Real mobile Safari nav scenarios
+        run: >
+          node scripts/real-mobile-nav.mjs --platform ios --device ${{ matrix.device }}
+          --deviceName "$(xcrun simctl list devices booted -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices; console.log(Object.values(d).flat()[0].name)')"
+          --base http://localhost:3000 --out real-mobile-results
+      - name: Upload results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nav-real-ios-${{ matrix.device }}
+          path: |
+            real-mobile-results/
+            dev-server.log
+          retention-days: 14
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    name: android chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the dev server
+        run: |
+          PORT=3000 node dev-server.mjs > dev-server.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://localhost:3000/simulations.html && exit 0
+            sleep 1
+          done
+          cat dev-server.log; exit 1
+      - name: Real Android Chrome nav scenarios
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb shell pm list packages | grep -i chrome || true
+            adb shell dumpsys package com.android.chrome | grep -m1 versionName || true
+            node scripts/real-mobile-nav.mjs --platform android --base http://localhost:3000 --out real-mobile-results
+      - name: Upload results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nav-real-android
+          path: |
+            real-mobile-results/
+            dev-server.log
+          retention-days: 14
