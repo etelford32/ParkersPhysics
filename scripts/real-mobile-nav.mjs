@@ -175,11 +175,12 @@ async function runIos(verdict) {
             exec,
             reload: boot,
             tap: async (x, y) => { await chain(x, y); await lift(); },
-            // A real finger scroll: down, drag dy over 300 ms, lift.
-            swipe: (x, y, dy) => finger([{ type: 'pointerMove', origin: 'viewport', ...at(x, y), duration: 0 },
-                { type: 'pointerDown', button: 0 },
-                { type: 'pointerMove', origin: 'viewport', ...at(x, y + dy), duration: 300 },
-                { type: 'pointerUp', button: 0 }]).then(lift),
+            // No swipe on iOS: a finger-drag action stalled safaridriver for
+            // good on every attempt (iPad, iOS 18.6: the scenario before it
+            // passed three times out of three, the scroll scenario never got
+            // past its swipe). The runner scrolls the panel from the page and
+            // says so; a REAL finger scroll is covered on Android Chrome.
+            swipe: undefined,
             wait: sleep,
         };
         // The FIRST touch of a session is the fragile one (measured: the
