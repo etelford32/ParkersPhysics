@@ -268,8 +268,16 @@ async function calibrateTaps(adapter, modes, choose) {
             const t0 = Date.now();
             await Promise.race([modes[name](b.x, b.y), new Promise((_, rej) => setTimeout(() => rej(new Error('tap call > 60 s')), 60_000))]);
             const callMs = Date.now() - t0;
-            await adapter.wait(1500);
-            const L = await adapter.exec('window.__tapTrace') || [];
+            // Wait for the finger-up to reach the page (up to 20 s — on a slow
+            // simulator it lags the call by seconds), then a beat for the click.
+            let L = [];
+            for (const t1 = Date.now(); Date.now() - t1 < 20_000;) {
+                await adapter.wait(250);
+                L = await adapter.exec('window.__tapTrace') || [];
+                if (L.some(x => / touchend /.test(x))) break;
+            }
+            await adapter.wait(1200);
+            L = await adapter.exec('window.__tapTrace') || [];
             const tOf = (k) => { const l = L.find(x => x.split(' ')[1].startsWith(k)); return l ? +l.split(' ')[0] : null; };
             const down = tOf('pointerdown'), up = tOf('pointerup'), click = tOf('click');
             const open = await adapter.exec(`!!(document.getElementById('nav-menu') || {}).classList && document.getElementById('nav-menu').classList.contains('open')`);

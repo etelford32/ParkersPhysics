@@ -32,7 +32,11 @@ permissions:
 
 jobs:
   ios:
-    runs-on: macos-latest
+    # NOT macos-latest: its iOS 26.5 simulator delivered every finger-up
+    # 7-15 s after the finger-down (traced, on a light page, with every way of
+    # tapping safaridriver offers) — each tap became a long press, which sends
+    # no click. macOS 15 runners carry the lighter iOS 18 simulators.
+    runs-on: macos-15
     timeout-minutes: 40
     strategy:
       fail-fast: false
