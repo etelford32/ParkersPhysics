@@ -75,15 +75,19 @@ jobs:
       # once here, on the page under test, and let it settle.
       - name: Warm up Safari in the simulator
         run: |
-          xcrun simctl openurl "$UDID" http://localhost:3000/simulations.html
+          xcrun simctl openurl "$UDID" http://localhost:3000/tools.html
           sleep 25
           xcrun simctl terminate "$UDID" com.apple.mobilesafari || true
           sleep 3
+      # tools.html: the same nav on a small page (a section hub, no WebGL).
+      # The simulator on GitHub's macOS VM is slow enough that on the heavy
+      # catalogue page one tap's finger-down reached Safari 19 s late and its
+      # finger-up 12 s after that (traced) — a long press, so no click.
       - name: Real mobile Safari nav scenarios
         run: >
           node scripts/real-mobile-nav.mjs --platform ios --device ${{ matrix.device }}
           --deviceName "$(xcrun simctl list devices booted -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices; console.log(Object.values(d).flat()[0].name)')"
-          --base http://localhost:3000 --out real-mobile-results
+          --base http://localhost:3000 --page /tools.html --out real-mobile-results
       - name: Upload results
         if: ${{ always() }}
         uses: actions/upload-artifact@v4

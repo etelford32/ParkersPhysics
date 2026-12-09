@@ -14,7 +14,7 @@
 import { test, expect } from '@playwright/test';
 import { runNavTouchScenarios } from './helpers/nav-touch-scenarios.mjs';
 
-const PAGE = '/simulations.html';
+const PAGE = process.env.NAV_TOUCH_PAGE || '/simulations.html';
 
 function touchAdapter(page, browserName) {
     return {
