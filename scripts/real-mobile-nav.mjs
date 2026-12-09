@@ -62,14 +62,19 @@ function freePort() {
 async function runIos(verdict) {
     let driver = null, dlog = '', exited = null, port = 0;
     let D = '';
+    let stalled = false;   // set on the first unanswered call; cleared by a new session
     async function wd(method, path, body) {
         // 60 s per call: a hung safaridriver otherwise waits out Node's 5 min
         // header timeout and reports only "fetch failed".
+        if (stalled && path.startsWith('/session/')) throw new Error(`${method} ${path} → no answer from safaridriver (the session had already stalled)`);
         let r;
         try {
             r = await fetch(D + path, { method, headers: { 'content-type': 'application/json' },
                 body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(path === '/session' ? 300_000 : 60_000) });
-        } catch (e) { throw new Error(`${method} ${path} → ${e.name === 'TimeoutError' ? 'no answer from safaridriver in 60 s' : (e.cause?.code || e.message)}`); }
+        } catch (e) {
+            if (e.name === 'TimeoutError' && path.startsWith('/session/')) stalled = true;
+            throw new Error(`${method} ${path} → ${e.name === 'TimeoutError' ? 'no answer from safaridriver in 60 s' : (e.cause?.code || e.message)}`);
+        }
         const j = await r.json().catch(() => ({}));
         if (!r.ok || (j.value && j.value.error)) {
             throw new Error(`${method} ${path} → ${r.status} ${j.value?.error || ''}: ${String(j.value?.message || '').split('\n')[0]}`);
@@ -123,6 +128,7 @@ async function runIos(verdict) {
             platformVersion: sess.capabilities['safari:platformVersion'] || null };
         console.log(`session: ${JSON.stringify(verdict.capabilities)}`);
         S = `/session/${sid}`;
+        stalled = false;
         };
         await openSession();
         const exec = (expr) => wd('POST', `${S}/execute/sync`, { script: `return (${expr});`, args: [] });
@@ -173,16 +179,31 @@ async function runIos(verdict) {
             await sleep(800);
             await boot();
         };
-        try { await warmUp(); console.log('warm-up tap: ok'); }
-        catch (e) {
-            console.log(`warm-up tap: ${e.message} — restarting safaridriver and the session`);
-            await startDriver();
-            await openSession();
-            await boot();
-            await warmUp();
-            console.log('warm-up tap after restart: ok');
+        // safaridriver on this simulator sometimes stops answering after a
+        // touch (measured: a script call after a tap, an action after a tap,
+        // each on a run whose other taps all worked). That is the driver, not
+        // the page: restart safaridriver and the session and run the whole set
+        // again — at most three attempts, each restart logged and recorded.
+        verdict.driverRestarts = 0;
+        for (let attempt = 1; ; attempt++) {
+            try {
+                await warmUp();
+                console.log(`warm-up tap: ok (attempt ${attempt})`);
+                await run(adapter, verdict);
+                // A stall inside a scenario is recorded there as "threw"; it
+                // is the driver's, so it goes to the restart below.
+                const stall = (verdict.results || []).flatMap(r => r.problems).find(p => /no answer from safaridriver/.test(p));
+                if (stall) throw new Error(stall.replace(/^threw: /, ''));
+                break;
+            } catch (e) {
+                if (attempt >= 3 || !/no answer from safaridriver/.test(e.message)) throw e;
+                console.log(`safaridriver stopped answering (${e.message}) — restarting it and the session, running every scenario again`);
+                verdict.driverRestarts++;
+                await startDriver();
+                await openSession();
+                await boot();
+            }
         }
-        await run(adapter, verdict);
         try {
             const png = await wd('GET', `${S}/screenshot`);
             writeFileSync(join(OUT, `${NAME}.png`), Buffer.from(png, 'base64'));
