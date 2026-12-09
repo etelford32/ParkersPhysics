@@ -127,6 +127,8 @@ on:
       - 'tests/verdict-rain-model.mjs'
       - 'js/earth-rain-model.js'
       - 'tests/earth-rain-model.mjs'
+      - 'js/weather-derived.js'
+      - 'tests/weather-derived.mjs'
       - 'data/precip/**'
       - 'tests/precip-*.mjs'
       - 'tests/fixtures/precip/**'
@@ -156,6 +158,8 @@ on:
       - 'tests/verdict-rain-model.mjs'
       - 'js/earth-rain-model.js'
       - 'tests/earth-rain-model.mjs'
+      - 'js/weather-derived.js'
+      - 'tests/weather-derived.mjs'
       - 'data/precip/**'
       - 'tests/precip-*.mjs'
       - 'tests/fixtures/precip/**'
@@ -198,6 +202,7 @@ jobs:
           node tests/climalytix-precip-site.mjs
           node tests/verdict-rain-model.mjs
           node tests/earth-rain-model.mjs
+          node tests/weather-derived.mjs
       - name: timeline model
         run: node tests/climalytix-timeline.mjs
       - name: archive route

@@ -3463,6 +3463,7 @@ import './js/telemetry.js';
             <div class="lyr-section-hdr"><span>SURFACE &amp; ATMOSPHERE</span><span class="lyr-chevron">▾</span></div>
             <div class="lyr-section-body"><div class="lyr-grid">
                 <div class="lyr"><input type="checkbox" id="lyr-clouds" checked><span class="lyr-status" data-layer="clouds" title="waiting"></span><label for="lyr-clouds">Cloud Cover</label><label class="lyr-rd" for="rd-clouds" title="Show cloud cover (%) on cursor hover"><input type="checkbox" id="rd-clouds"><span class="lyr-rd-badge">#</span></label></div>
+                <div class="lyr" title="Rain and snow falling out of the clouds, from the weather frame at the slider's instant. Each shaft hangs from the cloud base (the lifting condensation level from 2 m temperature and humidity), leans with the wind (snow, falling slower, leans further), and ends where its median drop has evaporated: at the ground, or above it as VIRGA in dry air. Phase from the wet-bulb temperature: grey-blue rain, white snow. Derived physics on 5° fields — the cell-and-streak texture is invented (amount kept), and the clouds themselves are still drawn at fixed deck heights. Drawn automatically on GPUs that run the 3-D clouds; tick it to force it on."><input type="checkbox" id="lyr-shafts" checked><span class="lyr-status" data-layer="shafts" title="waiting"></span><label for="lyr-shafts">Rain shafts (3D)</label></div>
                 <div class="lyr" title="Disable procedural fill — show only measured cloud cover, with hatched no-data regions where the satellite mosaic didn't see (poles, between-disc gaps)."><input type="checkbox" id="lyr-research-mode"><label for="lyr-research-mode">Research Mode (measured-only)</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-atm"><label for="lyr-atm">Atmosphere</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-aurora"><span class="lyr-status" data-layer="aurora" title="waiting for SWPC"></span><label for="lyr-aurora">Aurora</label></div>
@@ -4663,6 +4664,7 @@ import { cloudTopHeightKm } from './js/cloud-mosaic-core.js';
 import * as AtmoScale from './js/atmo-scale.js';
 import { createVolumeUniforms, createVolumeMesh, marchLadder, writeFlowUniforms,
          VolumeCompositor, SAT_ADVECT_ALT_KM } from './js/cloud-volume.js';
+import { PrecipShafts, gpuMassProfile } from './js/precip-shafts.js';
 import { clampedLeadSec, windGainAt, AGE_FULL_SCALE_S as SAT_AGE_FULL_SCALE_S, R_EARTH_M as CLOUD_R_EARTH_M } from './js/cloud-time.js';
 import { WindColumns } from './js/wind-column.js';
 // Module singleton — already booted by the early telemetry side-effect
@@ -5561,6 +5563,90 @@ var cloudVolumeCompositor = null;
     scene.add(cloudVolumeCompositor.quad);
 }
 
+// ── Rain shafts + virga (js/precip-shafts.js over js/weather-derived.js) ──
+// A short march through the sub-cloud layer in its OWN half-res compositor,
+// quad at renderOrder 2.95 — under the cloud quad (3.0) and the decal shells,
+// so the cloud composites OVER the rain falling out of it, and under the
+// wind trails (3.31). Reads the SAME uniform entries as the clouds, so the
+// shafts follow the slider's frame with them. Drawn when the layer is on,
+// the clouds are on, research mode is off, and either the governor is at a
+// marching tier or the reader ticked the box by hand. `var` + the guard in
+// _updatePrecipShafts for the _updateCloudShellMode init-order reason above.
+var precipShafts = null;
+var _shaftsByHand = new URLSearchParams(location.search).get('shafts') === '1';
+{
+    precipShafts = new PrecipShafts(renderer, {
+        u_cloud_layers: cloudU.u_cloud_layers,
+        u_weather:      cloudU.u_weather,
+        u_wind:         cloudU.u_wind,
+        u_wind_max:     cloudU.u_wind_max,
+        u_sun_dir:      cloudU.u_sun_dir,
+    });
+    scene.add(precipShafts.quad);
+    // Test / capture hook: plant a column into the shafts' OWN inputs (the
+    // page's shared weather textures are never touched), run the kernel on
+    // the GPU, read the routing state.
+    window.__precipShafts = {
+        layer: precipShafts,
+        plant: (spec) => precipShafts.plant(spec),
+        gpuProfile: (spec) => gpuMassProfile(renderer, spec),
+        state: () => ({ visible: precipShafts.visible, byHand: _shaftsByHand,
+                        quality: cloudU.u_quality.value, exag: precipShafts.u.u_exag.value }),
+        refresh: () => _updatePrecipShafts(),
+        ndc: (v) => new THREE.Vector3(v[0], v[1], v[2]).project(camera).toArray(),
+        earthRot: () => earthMesh.rotation.y,
+        sharesCloudInputs: () => precipShafts.u.u_cloud_layers === cloudU.u_cloud_layers
+            && precipShafts.u.u_weather === cloudU.u_weather && precipShafts.u.u_wind === cloudU.u_wind
+            && cloudVolumeU.u_cloud_layers === cloudU.u_cloud_layers,
+        renderOrders: () => ({ shafts: precipShafts.quad.renderOrder,
+            cloudQuad: cloudVolumeCompositor?.quad.renderOrder ?? null,
+            cloudDecal: Math.min(cloudMesh.renderOrder, ...(cloudShellMeshes ?? []).map(m => m.renderOrder)),
+            trails: trailCompositor?.quad?.renderOrder ?? null }),
+        // Render the shafts ALONE into their half-res target and return, per
+        // target row (bottom → top), the largest alpha between columns
+        // [x0, x1) given as fractions of the width.
+        soloRows: ({ x0 = 0.45, x1 = 0.55, noEvap = false } = {}) => {
+            precipShafts.u.u_no_evap.value = noEvap ? 1 : 0;
+            precipShafts.update({ exag: cloudVolumeU?.u_exag.value ?? 10,
+                                  earthRot: earthMesh.rotation.y, simSec: 0 });
+            precipShafts.compositor.render(renderer, camera);
+            precipShafts.u.u_no_evap.value = 0;
+            const rt = precipShafts.compositor.rt;
+            const w = rt.width, h = rt.height, half = rt.texture.type === THREE.HalfFloatType;
+            const buf = half ? new Uint16Array(w * h * 4) : new Uint8Array(w * h * 4);
+            renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+            const a = (k) => half ? THREE.DataUtils.fromHalfFloat(buf[k]) : buf[k] / 255;
+            const rows = [];
+            for (let y = 0; y < h; y++) {
+                let m = 0;
+                for (let x = Math.floor(x0 * w); x < Math.ceil(x1 * w); x++) m = Math.max(m, a((y * w + x) * 4 + 3));
+                rows.push(m);
+            }
+            return { w, h, rows };
+        },
+    };
+}
+function _updatePrecipShafts() {
+    if (!precipShafts) return;
+    const box       = document.getElementById('lyr-shafts');
+    const want      = box?.checked ?? false;
+    const cloudsOn  = document.getElementById('lyr-clouds')?.checked ?? true;
+    const research  = cloudU.u_research_mode.value > 0.5;
+    const tierOk    = cloudU.u_quality.value > 0.45 && !_volumetricDisabled;
+    const on = want && cloudsOn && !research && (tierOk || _shaftsByHand);
+    precipShafts.setVisible(on);
+    const why = !want ? 'off'
+        : !cloudsOn ? 'clouds off'
+        : research ? 'research mode is measured-only — derived shafts hidden'
+        : on ? 'drawn — derived from the frame\'s T, RH and precipitation'
+        : 'waiting — drawn on GPUs that run the 3-D clouds; tick to force';
+    document.querySelectorAll('.lyr-status[data-layer="shafts"]').forEach(p => {
+        p.classList.remove('st-idle', 'st-fetching', 'st-loaded', 'st-error', 'st-fallback');
+        p.classList.add(on ? 'st-loaded' : 'st-idle');
+        p.title = why;
+    });
+}
+
 // Pick volumetric vs composite vs split per (clouds toggle × research mode ×
 // governor tier). Called from the lyr-clouds toggle, applyResearchMode, and
 // _setCloudQuality — all post-init callers; the guard covers the one
@@ -5595,7 +5681,7 @@ function _updateCloudShellMode() {
     if (cloudVolumeMesh) cloudVolumeMesh.visible = volumetric;
     if (cloudVolumeCompositor) cloudVolumeCompositor.quad.visible = volumetric;
     cloudMesh.visible = cloudsOn && !volumetric && !split;
-    for (const m of cloudShellMeshes) m.visible = split;
+    for (const m of cloudShellMeshes) m.visible = split;    _updatePrecipShafts();
 }
 
 // ── Volumetric arming ──────────────────────────────────────────────────
@@ -6965,7 +7051,22 @@ function _paintAuroraForecast() {
     wrap.innerHTML = chips.join('');
 }
 
+// The SWPC feed starts early (2026-12-07: the verdict card boots right after
+// swFeed.start()), so an update can arrive while this module is still
+// suspended at its top-level IndexedDB await — before `magnetosphere`,
+// `_currentKp` and the rest exist, and every one of them a TDZ throw
+// ("Cannot access 'magnetosphere' before initialization", caught by
+// tests/wind-trail-compositing.spec.js). The state is kept at once; the rest
+// of the handler runs for the NEWEST early update when the module finishes
+// (the end of this script sets _swpcHandlerReady and replays it).
+var _swpcHandlerReady = false;
+var _swpcPendingEvt = null;
 window.addEventListener('swpc-update', e => {
+    _lastSwState = e.detail;
+    if (!_swpcHandlerReady) { _swpcPendingEvt = e; return; }
+    _onSwpcUpdate(e);
+});
+function _onSwpcUpdate(e) {
     const sw = e.detail;           // e.detail IS the full state
     _lastSwState = sw;
     // Ingest into AuroraHistory FIRST so the forecaster painter at the
@@ -7168,13 +7269,19 @@ window.addEventListener('swpc-update', e => {
 
     // ── Solar wind particle stream params
     solarWindParticles.setParams(sw, magnetosphere.analysis);
-});
+}
 
 // ═══════════════════════════════════════════════════════════════
 //  LAYER TOGGLES
 // ═══════════════════════════════════════════════════════════════
 document.getElementById('lyr-clouds').addEventListener('change', () => {
     _updateCloudShellMode();   // routes to composite OR split shells
+});
+// A hand tick forces the shafts on below the marching governor tier (the
+// reader asked for them); unticking hides them at every tier.
+document.getElementById('lyr-shafts')?.addEventListener('change', (e) => {
+    if (e.isTrusted) _shaftsByHand = e.target.checked;
+    _updatePrecipShafts();
 });
 // Research mode: disable procedural fill, show measured cloud cover only
 // with hatched no-data regions. Persists across reloads via URL param so
@@ -16212,6 +16319,13 @@ function _animateFrame() {
         cloudVolumeU.u_earth_rot.value = earthMesh.rotation.y;
         cloudVolumeU.u_r_surface.value = R_EARTH;
     }
+    if (precipShafts?.visible) {
+        precipShafts.update({
+            exag:     cloudVolumeU?.u_exag.value ?? 10,
+            earthRot: earthMesh.rotation.y,
+            simSec:   (simTimeMs - _cloudEpochMs) / 1000,
+        });
+    }
 
     // ── Altitude display (camera distance → km equivalent). Write-on-change
     // only — a per-frame textContent write invalidates layout even when the
@@ -16439,6 +16553,8 @@ function _animateFrame() {
     if (cloudVolumeMesh?.visible && cloudVolumeCompositor) {
         cloudVolumeCompositor.render(renderer, camera);
     }
+    // Rain shafts march into their own half-res target; quad at 2.95.
+    precipShafts?.render(renderer, camera);
     // Wind trails sum into their own target (planet-occluded), kneed once,
     // composited by the quad at 3.31 during the main pass.
     trailCompositor.render(renderer, camera);
@@ -16651,6 +16767,7 @@ window.__evSetSunDir = (x, y, z) => {
 window.__evFrameStats = ({ x = 0, y = 0, w = 0, h = 0, lit = 60, white = 200 } = {}) => {
     trailCompositor.render(renderer, camera);
     if (cloudVolumeMesh?.visible && cloudVolumeCompositor) cloudVolumeCompositor.render(renderer, camera);
+    precipShafts?.render(renderer, camera);
     if (composer) composer.render(); else renderer.render(scene, camera);
     const gl = renderer.getContext();
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -16682,7 +16799,13 @@ window.__evFrameStats = ({ x = 0, y = 0, w = 0, h = 0, lit = 60, white = 200 } =
 // constructed on first _setUserPin call; null while no location is set.
 let _userBeacon = null;
 let _userLat = null, _userLon = null;
-let _currentKp = 2;
+// `var`, assigned only if still unset: the SWPC feed starts early (the
+// verdict card boots right after swFeed.start(), 2026-12-07) and its first
+// 'swpc-update' can reach updateUserAuroraVis before this line runs — a
+// `let` here threw "Cannot access '_currentKp' before initialization" and a
+// plain `var … = 2` would overwrite the Kp that update just stored.
+var _currentKp;
+if (_currentKp === undefined) _currentKp = 2;
 
 // Fly-to state
 let _flyTarget   = null;
@@ -16978,7 +17101,7 @@ window.__evLod = () => ({
 //  AURORA VISIBILITY FOR USER'S LOCATION
 // ═══════════════════════════════════════════════════════════════
 function updateUserAuroraVis(kp) {
-    _currentKp = kp ?? _currentKp;
+    _currentKp = kp ?? _currentKp ?? 2;
     const el  = document.getElementById('loc-aurora');
     if (!el) return;
     const loc = loadUserLocation();
@@ -17846,6 +17969,11 @@ const _layerRegistry = {
                                    ?? document.getElementById('lyr-obs-snow')?.checked ?? false,
 };
 initDebugOverlay({ renderer, layerRegistry: _layerRegistry });
+
+// Every binding the SWPC handler reads now exists: run it for the newest
+// update that arrived while the module was still evaluating.
+_swpcHandlerReady = true;
+if (_swpcPendingEvt) { const ev = _swpcPendingEvt; _swpcPendingEvt = null; _onSwpcUpdate(ev); }
 
 // The EARTHVIEW VERDICT CARD boots early — see its block next to swFeed.
 </script>

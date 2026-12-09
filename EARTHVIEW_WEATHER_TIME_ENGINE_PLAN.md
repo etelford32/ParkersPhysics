@@ -5,6 +5,29 @@ with the first slice of T4 (the strip under the slider) on top of it.**
 Author's direction for this work: consumer-oriented, UI-first, fast and easy.
 Everything else below is planned, not built.
 
+### 2026-12-09 — what shipped (T5: rain shafts + virga, task 9 without task 8)
+
+- **`js/weather-derived.js` (PURE)** — LCL (Espy, derived), Stull wet bulb →
+  phase, and a CLOSED-FORM evaporation depth for the Marshall–Palmer median
+  drop (Atlas–Ulbrich fall speed, Rogers & Yau growth, ventilation ∝ r^((1+b)/2),
+  sub-saturation linear below the base). Depth < base ⇒ virga. `tests/weather-derived.mjs`:
+  LCL 1250 m at 30/20 °C, the closed form against the exact ODE (every
+  virga/ground verdict agrees, depth within 29 % measured), the GLSL twin
+  transliterated and run against the JS, and a base-height-only rule as the
+  negative control.
+- **`js/precip-shafts.js`** — the "volumetric precipitation pass under the
+  cloud march" of §7: its own half-res `VolumeCompositor`, renderOrder 2.95
+  (under the clouds and the trails), the clouds' own weather entries, the lean
+  by wind × fall time, true-path optical depth. Layer "Rain shafts (3D)",
+  drawn at the marching tiers or by hand. `tests/earth-precip-volume.spec.js`:
+  routing, shared inputs, render order, the GPU kernel against the JS kernel,
+  and the drawn shaft seen side-on ending at the ground (humid) or at
+  base − evaporation depth (desert drizzle), with the no-evaporation control.
+- NOT built: task 8 (the cloud march's low deck at the LCL — the clouds are
+  still at fixed decks, so a high-LCL shaft starts inside the drawn cloud),
+  the freezing level / warm-nose phase (needs the levels source), snow-line on
+  terrain, the governor's per-tier shaft ladder.
+
 ### 2026-10-31 — what shipped (T1 + the T4.1/T4.2 strip)
 
 - **`js/weather-cube.js` (PURE)** — the facade over `WeatherHistory`
@@ -598,7 +621,7 @@ Endpoints and field names are **unverified from the build sandbox**
 | 6 | T6.1 primary selector (on the LOD-plan preset doc) | 2 days | LOD plan §10.5 | one clear picture per question |
 | 7 | T4.5 drawer: meteogram + time-height section | 2–3 days | 1 | the column over time at any point |
 | 8 | T5 derived fields + LCL cloud bases | 2–3 days | 2 | clouds at the right height |
-| 9 | T5 precipitation volume (shafts, virga, phase) | 3–4 days | 8, visual dial-in §5 | rain and snow falling out of the clouds |
+| 9 | T5 precipitation volume (shafts, virga, phase) — **SHIPPED 2026-12-09** (without task 8; see the status block) | 3–4 days | 8, visual dial-in §5 | rain and snow falling out of the clouds |
 | 10 | T6.2 accumulations + T6.3 tracked lows | 3 days | 2, 5 | storm totals and storm paths |
 | 11 | T6.4 aurora-through-clouds + markers | 2 days | 1, visual dial-in §8 | the product only we can make |
 | 12 | T4.5 cross-section curtain (3-D) | 3 days | 2, 8 | slice the atmosphere along any line |

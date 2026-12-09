@@ -1,0 +1,149 @@
+// tests/weather-derived.mjs — the rain-shaft kernel (js/weather-derived.js)
+//
+//   node tests/weather-derived.mjs
+//
+// Closed forms against textbook values and against a numerical integration
+// of the exact single-drop ODE; the GLSL twin transliterated back to JS and
+// run against the functions; and negative controls that must fail.
+import assert from 'node:assert/strict';
+import * as W from '../js/weather-derived.js';
+import { dewPointC } from '../js/composite-indices.js';
+
+let n = 0;
+const ok = (msg) => { n++; console.log(`  ✓ ${msg}`); };
+const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b} (±${tol})`);
+
+console.log('weather-derived');
+
+// ── 1. Cloud base ────────────────────────────────────────────────────────────
+near(W.ESPY_M_PER_K, 125, 1e-9, 'Espy 125 m/K is derived from the two lapse rates');
+near(W.lclKm(30, 20) * 1000, 1250, 1e-9, 'LCL at T=30, Td=20');
+near(W.lclKm(10, 10), 0, 0, 'saturated air: base on the ground');
+near(W.cloudBaseKm(25, 99.9), W.BASE_MIN_KM, 1e-12, 'base floored');
+near(W.cloudBaseKm(45, 5), W.BASE_MAX_KM, 1e-12, 'base capped');
+assert.ok(Number.isNaN(W.lclKm(NaN, 3)), 'a gap stays a gap');
+ok('LCL (Espy) — 1250 m at 30/20 °C, clamped to the drawable band, NaN in → NaN out');
+
+// ── 2. Wet bulb + phase ──────────────────────────────────────────────────────
+near(W.wetBulbC(20, 50), 13.7, 0.1, 'Stull 2011 worked example (20 °C, 50 % → 13.7 °C)');
+assert.ok(W.wetBulbC(2, 40) < 0, 'dry +2 °C air has a sub-zero wet bulb (snow can fall above freezing)');
+assert.equal(W.phaseOf(-2), 'snow'); assert.equal(W.phaseOf(0.7), 'mixed'); assert.equal(W.phaseOf(5), 'rain');
+assert.equal(W.phaseOf(W.wetBulbC(2, 40)), 'snow');
+ok('wet bulb and phase — snow at a dry +2 °C, the canonical case a 2 m T rule gets wrong');
+
+// ── 3. Drops ─────────────────────────────────────────────────────────────────
+near(W.medianDropMm(1), 3.67 / 4.1, 1e-12, 'Marshall–Palmer D0 at 1 mm/h');
+assert.ok(W.medianDropMm(25) > W.medianDropMm(1), 'heavier rain, bigger drops');
+near(W.fallSpeedMs(1), 3.778, 1e-12, 'Atlas–Ulbrich v(1 mm)');
+const G10 = W.growthG(10);
+assert.ok(G10 > 7e-11 && G10 < 1.1e-10, `G(10 °C) ≈ 0.9e-10 m²/s (Rogers & Yau), got ${G10}`);
+assert.ok(W.growthG(25) > W.growthG(0), 'G grows with temperature');
+const f1 = W.ventilation(1);
+assert.ok(f1 > 3 && f1 < 7, `ventilation of a 1 mm drop is several-fold, got ${f1}`);
+ok('drop size, fall speed, G, ventilation — on their textbook magnitudes');
+
+// ── 4. The closed form against the exact ODE ─────────────────────────────────
+// Cases chosen across the climate: humid tropics, temperate showers, a dry
+// desert afternoon. The VERDICT (ground vs virga) must agree everywhere and
+// the evaporation depth must agree within 35 % where both find one — MEASURED
+// (worst 29 %, the closed form evaporates a little slower: ventilation as a
+// pure power law of r drops the 0.78 floor, and S is the linear term).
+const CASES = [
+    [30, 40, 0.5], [35, 20, 0.2], [30, 40, 5], [20, 85, 2], [15, 60, 1],
+    [35, 15, 1], [25, 70, 10], [28, 30, 0.3], [32, 25, 2], [10, 70, 0.5], [38, 12, 4],
+];
+let worst = 0;
+for (const [t, rh, R] of CASES) {
+    const p = W.shaftProfile({ tC: t, rhPct: rh, rateMmH: R });
+    const num = W.evaporationByIntegration(t, rh, R, p.baseKm);
+    const numVirga = Number.isFinite(num.evapDepthKm);
+    assert.equal(p.virga, numVirga, `verdict at ${t}/${rh}/${R}: closed ${p.virga} vs exact ${numVirga}`);
+    if (numVirga) worst = Math.max(worst, Math.abs(p.evapDepthKm / num.evapDepthKm - 1));
+    else near(p.groundMassFrac, num.groundMassFrac, 0.15, `ground mass ${t}/${rh}/${R}`);
+}
+assert.ok(worst < 0.35, `evaporation depth within 35 % of the exact ODE (worst ${worst.toFixed(3)})`);
+ok(`closed form vs exact ODE: every virga/ground verdict agrees; depth worst ${(worst * 100).toFixed(0)} %`);
+
+// ── 5. Virga is decided by DRYNESS, and the profile is monotone ──────────────
+const dry   = W.shaftProfile({ tC: 35, rhPct: 15, rateMmH: 1 });
+const moist = W.shaftProfile({ tC: 22, rhPct: 85, rateMmH: 1 });
+assert.ok(dry.virga && !dry.reachesGround, 'dry desert light rain is virga');
+assert.ok(moist.reachesGround && moist.groundMassFrac > 0.9, 'humid rain reaches the ground almost intact');
+assert.equal(W.shaftProfile({ tC: 22, rhPct: 100, rateMmH: 1 }).evapDepthKm, Infinity, 'saturated: no evaporation');
+let prev = 1;
+for (let d = 0; d <= dry.evapDepthKm * 1.2; d += 0.05) {
+    const m = W.survivingMass(d, dry.evapDepthKm);
+    assert.ok(m <= prev + 1e-12 && m >= 0, 'mass falls monotonically');
+    prev = m;
+}
+near(W.survivingMass(0, 2), 1, 0, 'all mass at the base');
+near(W.survivingMass(2, 2), 0, 0, 'none at the evaporation depth');
+// Heavier rain survives deeper in the same air.
+assert.ok(W.evaporationDepthKm(30, 40, 5, 1.8) > W.evaporationDepthKm(30, 40, 0.5, 1.8), 'bigger drops last longer');
+// NEGATIVE CONTROL: any rule that decides virga from the cloud-base height
+// alone (the plan's first sketch, "evaporation length ∝ T − T_d") sees these
+// two columns as identical — same T, same RH, same base — and must get one
+// of them wrong. Drop size is what separates them.
+const heavyDry = W.shaftProfile({ tC: 35, rhPct: 15, rateMmH: 25 });
+near(heavyDry.baseKm, dry.baseKm, 0, 'same air, same base');
+assert.ok(dry.virga && heavyDry.reachesGround, 'a desert drizzle is virga; a downpour in the same air reaches the ground');
+for (const threshold of [0.5, 1, 2, 3, 4, 5]) {
+    const baseOnly = (p) => p.baseKm > threshold;
+    assert.ok(baseOnly(dry) !== dry.virga || baseOnly(heavyDry) !== heavyDry.virga,
+        `a base-height rule (virga above ${threshold} km) gets one of them wrong — control`);
+}
+ok('virga is decided by dryness AND drop size; mass falls monotonically; a base-height-only rule fails the control');
+
+// ── 6. Extinction ────────────────────────────────────────────────────────────
+near(W.EXTINCTION_MASS_EXP, (2 - W.DROP.vB) / 3, 1e-15, 'm^((2−b)/3) derived');
+assert.equal(W.extinctionPerKm(0.001), 0, 'below the floor nothing is drawn');
+assert.ok(W.extinctionPerKm(1, 1) > W.extinctionPerKm(1, 0), 'snow is more opaque than rain at one rate');
+assert.ok(W.shaftExtinctionPerKm(5, 0, 0.5) < W.extinctionPerKm(5, 0), 'evaporating rain thins');
+assert.equal(W.shaftExtinctionPerKm(5, 0, 0), 0, 'evaporated rain is invisible');
+assert.ok(W.hydrometeorFallMs(2, 1) < W.hydrometeorFallMs(2, 0), 'snow falls slower, so its shaft leans further');
+ok('extinction and fall speed by phase');
+
+// ── 7. The GLSL twin, transliterated ─────────────────────────────────────────
+let js = W.PRECIP_SHAFT_GLSL
+    .replace(/\bfloat\s+(\w+)\s*\(([^)]*)\)\s*\{/g, (_, name, args) =>
+        `function ${name}(${args.replace(/\bfloat\s+/g, '')}) {`)
+    .replace(/\bfloat\s+/g, 'let ')
+    .replace(/\b(log|exp|sqrt|pow|atan|max|min)\(/g, 'Math.$1(')
+    .replace(/\bclamp\(/g, '__clamp(');
+const names = [...W.PRECIP_SHAFT_GLSL.matchAll(/\bfloat\s+(pd\w+)\s*\(/g)].map((m) => m[1]);
+assert.ok(names.length >= 10, 'GLSL functions found');
+const G = new Function(`const __clamp = (x, a, b) => Math.min(Math.max(x, a), b);
+${js}; return { ${names.join(', ')} };`)();
+const rel = (a, b) => Math.abs(a - b) / Math.max(Math.abs(b), 1e-12);
+for (let i = 0; i < 300; i++) {
+    const t  = -15 + 50 * ((i * 0.6180339887) % 1);
+    const rh = 8 + 91 * ((i * 0.4142135623) % 1);
+    const R  = 0.05 + 30 * Math.pow((i * 0.7548776662) % 1, 2);
+    assert.ok(Math.abs(G.pdDewPointC(t, rh) - dewPointC(t, rh)) < 1e-9, 'dew point');
+    const base = W.cloudBaseKm(t, rh);
+    near(G.pdCloudBaseKm(t, rh), base, 1e-9, 'base');
+    near(G.pdWetBulbC(t, rh), W.wetBulbC(t, rh), 1e-9, 'wet bulb');
+    near(G.pdSnowFraction(W.wetBulbC(t, rh)), W.snowFraction(W.wetBulbC(t, rh)), 1e-12, 'snow fraction');
+    assert.ok(rel(G.pdMedianDropMm(R), W.medianDropMm(R)) < 1e-8, 'D0');
+    assert.ok(rel(G.pdGrowthG(t), W.growthG(t)) < 1e-7, 'G');
+    const e = W.evaporationDepthKm(t, rh, R, base);
+    if (Number.isFinite(e)) assert.ok(rel(G.pdEvapDepthKm(t, rh, R, base), e) < 1e-6, `evap depth ${t}/${rh}/${R}`);
+    else assert.ok(G.pdEvapDepthKm(t, rh, R, base) >= 1e5, 'saturated sentinel');
+    for (const d of [0, 0.3, 1, 2.5]) {
+        if (Number.isFinite(e)) near(G.pdSurvivingMass(d, e), W.survivingMass(d, e), 1e-7, 'mass');
+    }
+    const sf = W.snowFraction(W.wetBulbC(t, rh));
+    assert.ok(rel(G.pdFallMs(R, sf), W.hydrometeorFallMs(R, sf)) < 1e-7, 'fall speed');
+    assert.ok(rel(G.pdShaftExtinctionPerKm(R, sf, 0.4), W.shaftExtinctionPerKm(R, sf, 0.4)) < 1e-7, 'extinction');
+}
+// NEGATIVE CONTROL: a GLSL copy with a typed constant drifts and is caught.
+const drifted = new Function(`const __clamp = (x, a, b) => Math.min(Math.max(x, a), b);
+${js.replace('0.125000000', '0.130000000')}; return pdCloudBaseKm;`)();
+assert.ok(Math.abs(drifted(30, 40) - W.cloudBaseKm(30, 40)) > 1e-3, 'a retyped Espy constant is caught');
+ok('the shader kernel IS the JS kernel (300 samples); a drifted constant is caught');
+
+// ── 8. Provenance ────────────────────────────────────────────────────────────
+assert.ok(W.SOURCES.length >= 6 && W.SOURCES.every((s) => s.verified === false), 'every source unverified, said so');
+ok('every coefficient carries its source, unverified');
+
+console.log(`weather-derived: ${n} checks passed`);

@@ -1,0 +1,367 @@
+/**
+ * weather-derived.js — closed-form physics on the weather cube's own channels
+ * ═══════════════════════════════════════════════════════════════════════════
+ *
+ * PURE. No DOM, no three.js, no fetch, no ambient time. The EarthView rain
+ * shafts (js/precip-shafts.js) draw the numbers this module computes, and its
+ * GLSL twin `PRECIP_SHAFT_GLSL` is GENERATED here so the shader can never
+ * re-type a constant. `tests/weather-derived.mjs` transliterates that GLSL
+ * back to JS and runs it against the functions below.
+ *
+ * Plan: EARTHVIEW_WEATHER_TIME_ENGINE_PLAN.md §7 (T5), "Rain shafts + virga".
+ *
+ * WHAT IS COMPUTED, FROM WHAT
+ * ───────────────────────────
+ * Inputs are the three surface fields every weather frame already carries:
+ * 2 m temperature T, 2 m relative humidity RH, and the precipitation rate R
+ * (mm/h). Nothing here reads an upper-air level, so anything that needs one
+ * (a warm nose aloft, freezing rain) is NOT modelled and the page says so.
+ *
+ *  1. CLOUD BASE = the lifting condensation level. In a well-mixed layer the
+ *     parcel cools at the dry adiabatic rate (9.8 K/km) while its dew point
+ *     falls at ~1.8 K/km, so they meet (T − T_d) / 8 K/km above the ground:
+ *     ESPY_M_PER_K = 125 m per kelvin of dew-point depression. Derived from
+ *     those two rates, not typed.
+ *
+ *  2. HOW FAR THE RAIN FALLS BEFORE IT IS GONE. One drop of the median-volume
+ *     diameter of a Marshall–Palmer distribution, falling at its terminal
+ *     speed through the sub-cloud layer, evaporating by the diffusional law
+ *     r·dr/dt = G·f·S (Rogers & Yau ch. 7; f the ventilation factor):
+ *       • S, the sub-saturation, is 0 at cloud base (the air there is
+ *         saturated by definition) and grows LINEARLY to (1 − RH_sfc) at the
+ *         ground — the leading term of a well-mixed layer's profile.
+ *       • v(r) = c·r^b (Atlas & Ulbrich), f(r) = f0·(r/r0)^q with
+ *         q = (1 + b)/2 (f ∝ √Re at Re ≫ 1). Then r^p falls linearly in
+ *         ∫S dz with p = (3 + b)/2, and the depth below base where the drop
+ *         is gone is the closed form
+ *             d_evap² = 2·H·c·r0^(2+b) / (p·G·f0·(1 − RH))
+ *         with H the cloud-base height. The surviving MASS fraction at depth
+ *         d is (1 − (d/d_evap)²)^(3/p).
+ *       • d_evap < H ⇒ the shaft never reaches the ground: VIRGA.
+ *     The single-size drop, the linear sub-saturation profile, ventilation
+ *     taken as a power law of r, and the rain law applied to snow are all
+ *     approximations; the gate MEASURES the first three against a numerical
+ *     integration of the exact ODE and pins the error.
+ *
+ *  3. PHASE from the surface WET-BULB temperature (Stull 2011): snow at or
+ *     below 0 °C, rain at or above `PHASE.rainAtC`, a linear mix between.
+ *
+ *  4. HOW OPAQUE THE SHAFT IS: a visible-light extinction coefficient per
+ *     rain rate (and a larger one for snow, whose flakes are big and slow).
+ *
+ * Every coefficient below is FROM MEMORY of the cited source (`SOURCES`,
+ * all `verified: false`) — no paper host was reachable when this was built.
+ * Checking a row against its paper and flipping the flag is real work.
+ */
+
+import { dewPointC } from './composite-indices.js';
+
+export const SOURCES = Object.freeze([
+    { id: 'espy',        cite: 'Espy rule; dry adiabat 9.8 K/km, dew-point lapse ~1.8 K/km', verified: false },
+    { id: 'mp1948',      cite: 'Marshall & Palmer 1948: Λ = 4.1 R^−0.21 mm⁻¹, D0 = 3.67/Λ', verified: false },
+    { id: 'au1977',      cite: 'Atlas & Ulbrich 1977: v = 3.778 D^0.67 m/s (D in mm)', verified: false },
+    { id: 'ry1989',      cite: 'Rogers & Yau 1989 ch. 7: r dr/dt = G S, G = 1/(F_k + F_d)', verified: false },
+    { id: 'bp1971',      cite: 'Beard & Pruppacher 1971: f = 0.78 + 0.308 Sc^1/3 Re^1/2', verified: false },
+    { id: 'stull2011',   cite: 'Stull 2011: wet-bulb temperature from T and RH', verified: false },
+    { id: 'extinction',  cite: 'visible extinction in rain ~0.3 R^0.67 km⁻¹; snow several × denser', verified: false },
+]);
+
+// ── Constants ────────────────────────────────────────────────────────────────
+export const DRY_LAPSE_K_PER_KM = 9.8;
+export const DEW_LAPSE_K_PER_KM = 1.8;
+/** m of cloud-base height per K of dew-point depression — DERIVED. */
+export const ESPY_M_PER_K = 1000 / (DRY_LAPSE_K_PER_KM - DEW_LAPSE_K_PER_KM);
+
+/** Drop size distribution and fall speed. */
+export const DROP = Object.freeze({
+    mpLambdaA: 4.1,     // Λ = A·R^−B  (mm⁻¹)
+    mpLambdaB: 0.21,
+    d0PerInvLambda: 3.67,
+    vA: 3.778,          // v = vA·D^vB  (m/s, D in mm)
+    vB: 0.67,
+    snowFallMs: 1.0,    // aggregates, ~1 m/s
+    rateFloor: 0.02,    // mm/h below which nothing is drawn
+});
+
+/** Diffusional growth / evaporation (SI). */
+export const DIFFUSION = Object.freeze({
+    latent: 2.5e6,      // J/kg
+    rv: 461.5,          // J/(kg K)
+    rhoW: 1000,         // kg/m³
+    k: 2.4e-2,          // thermal conductivity of air, W/(m K)
+    dv0: 2.11e-5,       // vapour diffusivity at 273.15 K, 1013.25 hPa (m²/s)
+    dvExp: 1.94,
+    nuAir: 1.5e-5,      // kinematic viscosity, m²/s
+    schmidt: 0.71,
+    ventA: 0.78,
+    ventB: 0.308,
+});
+
+/** Wet-bulb phase thresholds (°C). */
+export const PHASE = Object.freeze({ snowAtC: 0.0, rainAtC: 1.5 });
+
+/** Visible extinction, km⁻¹ = A·R^B; snow multiplies by `snowGain`. */
+export const EXTINCTION = Object.freeze({ a: 0.31, b: 0.67, snowGain: 4.0 });
+
+/** Cloud base never drawn lower than this (fog is not a shaft). */
+export const BASE_MIN_KM = 0.15;
+/** …nor higher: past ~4.5 km a surface-based parcel is not the cloud the
+ *  rain falls from, and a deeper dry layer would be all virga anyway. */
+export const BASE_MAX_KM = 4.5;
+
+// ── Kernel ───────────────────────────────────────────────────────────────────
+
+/** Lifting condensation level above the ground, km (Espy). */
+export function lclKm(tC, tdC) {
+    if (!Number.isFinite(tC) || !Number.isFinite(tdC)) return NaN;
+    return Math.max(0, tC - tdC) * ESPY_M_PER_K / 1000;
+}
+
+/** The cloud base a shaft hangs from: LCL clamped to the drawable band. */
+export function cloudBaseKm(tC, rhPct) {
+    const l = lclKm(tC, dewPointC(tC, rhPct));
+    if (!Number.isFinite(l)) return NaN;
+    return Math.min(BASE_MAX_KM, Math.max(BASE_MIN_KM, l));
+}
+
+/** Stull (2011) wet-bulb temperature, °C. Valid ~−20…50 °C, 5…99 % RH. */
+export function wetBulbC(tC, rhPct) {
+    const rh = Math.max(5, Math.min(99, rhPct));
+    return tC * Math.atan(0.151977 * Math.sqrt(rh + 8.313659))
+        + Math.atan(tC + rh) - Math.atan(rh - 1.676331)
+        + 0.00391838 * Math.pow(rh, 1.5) * Math.atan(0.023101 * rh)
+        - 4.686035;
+}
+
+/** 0 = rain … 1 = snow, from the wet bulb. */
+export function snowFraction(twC) {
+    const s = (PHASE.rainAtC - twC) / (PHASE.rainAtC - PHASE.snowAtC);
+    return Math.max(0, Math.min(1, s));
+}
+
+export function phaseOf(twC) {
+    const s = snowFraction(twC);
+    return s >= 1 ? 'snow' : s <= 0 ? 'rain' : 'mixed';
+}
+
+/** Median-volume drop diameter, mm (Marshall–Palmer). */
+export function medianDropMm(rateMmH) {
+    const r = Math.max(DROP.rateFloor, rateMmH);
+    return DROP.d0PerInvLambda / (DROP.mpLambdaA * Math.pow(r, -DROP.mpLambdaB));
+}
+
+/** Terminal fall speed of a raindrop, m/s (Atlas & Ulbrich). */
+export function fallSpeedMs(dMm) {
+    return DROP.vA * Math.pow(Math.max(dMm, 1e-3), DROP.vB);
+}
+
+/** Saturation vapour pressure over water, Pa (the Magnus form composite-indices
+ *  inverts for the dew point, so the two stay consistent). */
+export function satVaporPa(tC) {
+    return 611.2 * Math.exp(17.62 * tC / (243.12 + tC));
+}
+
+/** Diffusional growth parameter G = 1/(F_k + F_d), m²/s, at 1000 hPa. */
+export function growthG(tC) {
+    const T = tC + 273.15;
+    const { latent: L, rv, rhoW, k, dv0, dvExp } = DIFFUSION;
+    const dv = dv0 * Math.pow(T / 273.15, dvExp);
+    const fk = (L / (rv * T) - 1) * L * rhoW / (k * T);
+    const fd = rhoW * rv * T / (dv * satVaporPa(tC));
+    return 1 / (fk + fd);
+}
+
+/** Ventilation factor of a drop of diameter dMm falling at its terminal speed. */
+export function ventilation(dMm) {
+    const re = fallSpeedMs(dMm) * dMm * 1e-3 / DIFFUSION.nuAir;
+    return DIFFUSION.ventA + DIFFUSION.ventB * Math.cbrt(DIFFUSION.schmidt) * Math.sqrt(re);
+}
+
+/**
+ * Depth below cloud base (km) at which the median drop has fully evaporated.
+ * Infinity in saturated air. `baseKm` is the sub-cloud depth H.
+ */
+export function evaporationDepthKm(tC, rhPct, rateMmH, baseKm) {
+    const deficit = 1 - Math.max(0, Math.min(100, rhPct)) / 100;
+    if (!(deficit > 1e-4)) return Infinity;
+    const b  = DROP.vB;
+    const p  = (3 + b) / 2;
+    const d0 = medianDropMm(rateMmH);
+    const r0 = d0 * 5e-4;                                   // radius, m
+    const c  = DROP.vA * Math.pow(2000, b);                 // v = c·r^b, r in m
+    // G at the middle of the sub-cloud layer (the parcel is warmer below).
+    const tMid = tC - DRY_LAPSE_K_PER_KM * baseKm * 0.5;
+    const G  = growthG(tMid);
+    const f0 = ventilation(d0);
+    const H  = baseKm * 1000;
+    const d2 = 2 * H * c * Math.pow(r0, 2 + b) / (p * G * f0 * deficit);
+    return Math.sqrt(d2) / 1000;
+}
+
+/** Surviving mass fraction at depth dKm below base. */
+export function survivingMass(dKm, evapKm) {
+    if (!Number.isFinite(evapKm)) return 1;
+    const x = 1 - (dKm / evapKm) * (dKm / evapKm);
+    if (x <= 0) return 0;
+    return Math.pow(x, 3 / ((3 + DROP.vB) / 2));
+}
+
+/** Visible extinction per km of the precipitation at the cloud base. */
+export function extinctionPerKm(rateMmH, snowFrac = 0) {
+    const r = Math.max(0, rateMmH);
+    if (r < DROP.rateFloor) return 0;
+    return EXTINCTION.a * Math.pow(r, EXTINCTION.b) * (1 + (EXTINCTION.snowGain - 1) * snowFrac);
+}
+
+/**
+ * How extinction falls as the drops shrink. Per unit volume it is
+ * (number density) × (cross-section): the number FLUX is conserved, so
+ * density ∝ 1/v ∝ r^−b, and the cross-section ∝ r². With the mass fraction
+ * m = (r/r0)³ that is m^((2 − b)/3) — DERIVED from the fall-speed law.
+ */
+export const EXTINCTION_MASS_EXP = (2 - DROP.vB) / 3;
+
+/** Extinction per km at a depth where a fraction `mass` of the base mass survives. */
+export function shaftExtinctionPerKm(rateMmH, snowFrac, mass) {
+    if (!(mass > 0)) return 0;
+    return extinctionPerKm(rateMmH, snowFrac) * Math.pow(mass, EXTINCTION_MASS_EXP);
+}
+
+/** Fall speed of the hydrometeors, m/s — raindrop speed mixed toward snow. */
+export function hydrometeorFallMs(rateMmH, snowFrac = 0) {
+    const vr = fallSpeedMs(medianDropMm(rateMmH));
+    return vr + (DROP.snowFallMs - vr) * Math.max(0, Math.min(1, snowFrac));
+}
+
+/**
+ * Everything the page says about one column.
+ * @returns {{ baseKm, lclKm, dewPointC, wetBulbC, snowFrac, phase,
+ *   evapDepthKm, reachesGround, virga, groundMassFrac, fallMs, extinctionPerKm }}
+ */
+export function shaftProfile({ tC, rhPct, rateMmH }) {
+    const td   = dewPointC(tC, rhPct);
+    const lcl  = lclKm(tC, td);
+    const base = cloudBaseKm(tC, rhPct);
+    const tw   = wetBulbC(tC, rhPct);
+    const sf   = snowFraction(tw);
+    const wet  = rateMmH >= DROP.rateFloor;
+    const evap = wet ? evaporationDepthKm(tC, rhPct, rateMmH, base) : 0;
+    const ground = wet ? survivingMass(base, evap) : 0;
+    return {
+        baseKm: base, lclKm: lcl, dewPointC: td, wetBulbC: tw,
+        snowFrac: sf, phase: phaseOf(tw),
+        evapDepthKm: evap,
+        reachesGround: wet && ground > 0,
+        virga: wet && !(ground > 0),
+        groundMassFrac: ground,
+        fallMs: wet ? hydrometeorFallMs(rateMmH, sf) : 0,
+        extinctionPerKm: extinctionPerKm(rateMmH, sf),
+    };
+}
+
+/**
+ * The exact single-drop ODE, integrated numerically: S(z) from the real
+ * saturation vapour pressures of a well-mixed layer (not the linear term),
+ * f from the full Beard–Pruppacher form at the CURRENT radius, G at the
+ * current temperature. The gate measures the closed form against this.
+ * Returns the depth below base (km) where the drop is gone, or Infinity if it
+ * reaches the ground; plus the surviving mass fraction at the ground.
+ */
+export function evaporationByIntegration(tC, rhPct, rateMmH, baseKm, nSteps = 4000) {
+    const td = dewPointC(tC, rhPct);
+    const H  = baseKm * 1000;
+    const d0 = medianDropMm(rateMmH);
+    let r = d0 * 5e-4;
+    const r0 = r;
+    // Parcel at depth d below base: T = T_base + Γd·d, T_d = T_dbase + Γdew·d,
+    // where at the base T = T_d (saturated).
+    const tBase = tC - DRY_LAPSE_K_PER_KM * baseKm;
+    const tdBase = td - DEW_LAPSE_K_PER_KM * baseKm;
+    const dz = H / nSteps;
+    for (let i = 0; i < nSteps; i++) {
+        const d = (i + 0.5) * dz;
+        const T  = tBase + DRY_LAPSE_K_PER_KM * d / 1000;
+        const Td = tdBase + DEW_LAPSE_K_PER_KM * d / 1000;
+        const S  = satVaporPa(Td) / satVaporPa(T) - 1;     // ≤ 0 below base
+        const dMm = 2000 * r;
+        const v  = fallSpeedMs(dMm);
+        const f  = ventilation(dMm);
+        const drdz = growthG(T) * f * S / (r * v);          // per metre of fall
+        r += drdz * dz;
+        if (r <= r0 * 1e-3) return { evapDepthKm: (i + 1) * dz / 1000, groundMassFrac: 0 };
+    }
+    return { evapDepthKm: Infinity, groundMassFrac: Math.pow(r / r0, 3) };
+}
+
+// ── GLSL twin ────────────────────────────────────────────────────────────────
+// Scalar-only, `float x = …;` declarations, so tests/weather-derived.mjs can
+// transliterate it back to JS. Every number is interpolated from the tables
+// above — never type one into the shader.
+const f = (x) => {
+    const s = Number(x).toPrecision(9);
+    return /[.eE]/.test(s) ? s : s + '.0';
+};
+
+export const PRECIP_SHAFT_GLSL = /* glsl */`
+float pdDewPointC(float tC, float rhPct) {
+    float rh = clamp(rhPct, 0.1, 100.0);
+    float g = log(rh / 100.0) + (17.62 * tC) / (243.12 + tC);
+    return (243.12 * g) / (17.62 - g);
+}
+float pdCloudBaseKm(float tC, float rhPct) {
+    float td = pdDewPointC(tC, rhPct);
+    float l = max(0.0, tC - td) * ${f(ESPY_M_PER_K / 1000)};
+    return clamp(l, ${f(BASE_MIN_KM)}, ${f(BASE_MAX_KM)});
+}
+float pdWetBulbC(float tC, float rhPct) {
+    float rh = clamp(rhPct, 5.0, 99.0);
+    return tC * atan(0.151977 * sqrt(rh + 8.313659)) + atan(tC + rh) - atan(rh - 1.676331)
+        + 0.00391838 * pow(rh, 1.5) * atan(0.023101 * rh) - 4.686035;
+}
+float pdSnowFraction(float twC) {
+    return clamp((${f(PHASE.rainAtC)} - twC) / ${f(PHASE.rainAtC - PHASE.snowAtC)}, 0.0, 1.0);
+}
+float pdMedianDropMm(float rate) {
+    float r = max(${f(DROP.rateFloor)}, rate);
+    return ${f(DROP.d0PerInvLambda / DROP.mpLambdaA)} * pow(r, ${f(DROP.mpLambdaB)});
+}
+float pdFallMs(float rate, float snowFrac) {
+    float vr = ${f(DROP.vA)} * pow(max(pdMedianDropMm(rate), 0.001), ${f(DROP.vB)});
+    return vr + (${f(DROP.snowFallMs)} - vr) * clamp(snowFrac, 0.0, 1.0);
+}
+float pdGrowthG(float tC) {
+    float T = tC + 273.15;
+    float dv = ${f(DIFFUSION.dv0)} * pow(T / 273.15, ${f(DIFFUSION.dvExp)});
+    float es = 611.2 * exp(17.62 * tC / (243.12 + tC));
+    float fk = (${f(DIFFUSION.latent / DIFFUSION.rv)} / T - 1.0) * ${f(DIFFUSION.latent * DIFFUSION.rhoW / DIFFUSION.k)} / T;
+    float fd = ${f(DIFFUSION.rhoW * DIFFUSION.rv)} * T / (dv * es);
+    return 1.0 / (fk + fd);
+}
+float pdEvapDepthKm(float tC, float rhPct, float rate, float baseKm) {
+    float deficit = 1.0 - clamp(rhPct, 0.0, 100.0) / 100.0;
+    if (deficit <= 0.0001) return 1.0e6;
+    float d0 = pdMedianDropMm(rate);
+    float v0 = ${f(DROP.vA)} * pow(d0, ${f(DROP.vB)});
+    float re = v0 * d0 * 0.001 / ${f(DIFFUSION.nuAir)};
+    float f0 = ${f(DIFFUSION.ventA)} + ${f(DIFFUSION.ventB * Math.cbrt(DIFFUSION.schmidt))} * sqrt(re);
+    float r0 = d0 * 0.0005;
+    float g = pdGrowthG(tC - ${f(DRY_LAPSE_K_PER_KM * 0.5)} * baseKm);
+    float d2 = 2.0 * baseKm * 1000.0 * ${f(DROP.vA * Math.pow(2000, DROP.vB))} * pow(r0, ${f(2 + DROP.vB)})
+             / (${f((3 + DROP.vB) / 2)} * g * f0 * deficit);
+    return sqrt(d2) * 0.001;
+}
+float pdSurvivingMass(float dKm, float evapKm) {
+    float q = dKm / evapKm;
+    float x = 1.0 - q * q;
+    if (x <= 0.0) return 0.0;
+    return pow(x, ${f(3 / ((3 + DROP.vB) / 2))});
+}
+float pdExtinctionPerKm(float rate, float snowFrac) {
+    if (rate < ${f(DROP.rateFloor)}) return 0.0;
+    return ${f(EXTINCTION.a)} * pow(rate, ${f(EXTINCTION.b)}) * (1.0 + ${f(EXTINCTION.snowGain - 1)} * snowFrac);
+}
+float pdShaftExtinctionPerKm(float rate, float snowFrac, float mass) {
+    if (mass <= 0.0) return 0.0;
+    return pdExtinctionPerKm(rate, snowFrac) * pow(mass, ${f(EXTINCTION_MASS_EXP)});
+}
+`;
