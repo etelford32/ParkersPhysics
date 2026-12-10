@@ -323,7 +323,7 @@ canvas { display:block; width:100% !important; height:100% !important; }
        After drag, JS sets explicit left/top and clears the transform. */
     transform: translateX(-50%);
     max-width: calc(100vw - 28px);
-    z-index: 100;
+    z-index: 116; /* keep zoom controls clickable beneath floating panels */
 }
 #zoom-bar.gp-positioned { transform: none; }   /* set by JS once dragged */
 #zoom-bar .gp-body {
@@ -489,8 +489,9 @@ canvas { display:block; width:100% !important; height:100% !important; }
 
 /* ─── Sun-orbit time-control panel ───────────────────────────── */
 #sun-time-panel {
-    left: 14px; top: 280px;
+    left: 14px; top: 302px;
     width: 274px;
+    z-index: 112;
     font-size: 11.5px; line-height: 1.4;
 }
 #sun-time-panel .gp-body { padding: var(--sp-4) var(--sp-6) var(--sp-5); }
@@ -547,11 +548,20 @@ canvas { display:block; width:100% !important; height:100% !important; }
     font-variant-numeric: tabular-nums;
 }
 
+.stp-context { margin: 0 0 7px; color: var(--c-text-muted); font-size: 10.5px; }
+.stp-state { color: var(--c-storm); }
+.stp-btnrow { flex-wrap: wrap; }
+.stp-row input[type=range], #sun-time-mini input[type=range] { min-width: 0; }
+:is(.stp-btn, .stm-btn, #stp-scrub, #stp-speed, #stm-scrub):focus-visible {
+    outline: 2px solid #ffd58a; outline-offset: 3px;
+}
+#sun-time-mini .stm-time { flex: 1; min-width: 0; }
+
 /* ─── Mini sun-time panel (mobile only) ─────────────────────── */
 #sun-time-mini {
     display:none;
     position:absolute; left:50%; transform:translateX(-50%);
-    bottom:60px; z-index:101;
+    bottom:60px; z-index:112;
     background:rgba(8,4,16,0.92); border:1px solid rgba(255,200,80,0.35);
     border-radius:8px; padding:6px 10px;
     color:#ddd; backdrop-filter:blur(6px);
@@ -572,7 +582,7 @@ canvas { display:block; width:100% !important; height:100% !important; }
                                     cursor:pointer; min-height:30px; }
 #sun-time-mini .stm-val {
     color:#ffcc66; font-weight:600; font-size:10px; flex-shrink:0;
-    font-variant-numeric:tabular-nums; min-width:64px; text-align:right;
+    font-variant-numeric:tabular-nums; white-space:nowrap; text-align:right;
 }
 
 /* ─── Tablet (≤768 px) ──────────────────────────────────────── */
@@ -598,8 +608,8 @@ canvas { display:block; width:100% !important; height:100% !important; }
     #coord-display { display:none; }
     /* Hide the full Sun-time panel; replace with the mini bar */
     #sun-time-panel { display:none; }
-    #sun-time-mini  { display:block; bottom:72px; width:calc(100vw - 110px);
-                      max-width:380px; left:auto; right:60px; transform:none; }
+    #sun-time-mini  { display:block; bottom:96px; width:calc(100vw - 96px);
+                      max-width:380px; left:auto; right:48px; transform:none; }
     /* HUD scales down further on phones; users can minimize via gp-min-btn */
     #hud { font-size:11px; max-width:calc(100vw - 70px); top:8px; left:8px; }
     /* Hide secondary "Weather" link on small phones (still in nav menu) */
@@ -617,8 +627,9 @@ canvas { display:block; width:100% !important; height:100% !important; }
                     bottom:72px; top:auto; transform:none; gap:4px; }
     .cam-btn { width:34px; height:34px; font-size:15px; }
     /* Bigger zoom-bar buttons; drop the Solar Sys label */
-    #zoom-bar { gap:4px; bottom:14px; }
-    #zoom-bar button { padding:8px 10px; font-size:11px; min-height:38px; }
+    #zoom-bar { gap:4px; bottom:14px; width:calc(100vw - 28px); }
+    #zoom-bar .gp-body { flex-wrap:nowrap; }
+    #zoom-bar button { padding:8px 10px; font-size:11px; min-height:38px; flex-shrink:0; white-space:nowrap; }
     #zoom-solar-system span:not([class]) { display:none; }   /* keep just the ☀️ */
     /* Object profile centred above the bottom toolbar stack */
     #object-profile { bottom:160px; }
@@ -629,7 +640,7 @@ canvas { display:block; width:100% !important; height:100% !important; }
     #hud { font-size:10px; }
     #hud h3 { font-size:12px; }
     #zoom-bar button { padding:7px 8px; font-size:10px; min-height:34px; }
-    #sun-time-mini { font-size:10px; padding:5px 8px; bottom:64px;
+    #sun-time-mini { font-size:10px; padding:5px 8px; bottom:91px;
                      width:calc(100vw - 100px); }
     #sun-time-mini .stm-btn { padding:5px 9px; font-size:10px; min-height:28px; }
     #cam-controls { bottom:64px; }
@@ -642,7 +653,6 @@ canvas { display:block; width:100% !important; height:100% !important; }
     #hud h3 { font-size:11px; }
     #zoom-bar { bottom:10px; gap:4px; }
     #zoom-bar button { padding:5px 9px; font-size:10px; min-height:28px; }
-    #sun-time-mini { display:none; }   /* not enough vertical room */
 }
 @media (max-width: 1024px) {
     #sun-time-panel {
@@ -651,7 +661,7 @@ canvas { display:block; width:100% !important; height:100% !important; }
     }
 }
 @media (max-width: 600px) {
-    #sun-time-panel { display: none; }   /* phone — too cramped, slider-only HUD instead */
+    #sun-time-panel { display: none; }   /* compact phone controls instead */
 }
 
 /* ─── Sidebar (right-anchored gp-panel) ──────────────────────── */
@@ -1121,7 +1131,7 @@ canvas { display:block; width:100% !important; height:100% !important; }
     #tour-panel {
         min-width: 0;
         left: 8px; right: 8px;
-        bottom: 122px;
+        bottom: 178px;
         width: auto; max-width: none;
         transform: none;
     }
@@ -1217,10 +1227,10 @@ import './js/telemetry.js';
                     <span class="label">Cam → Sun</span><span class="val" id="hud-view">—</span>
                 </div>
                 <div class="sep"></div>
-                <div class="hud-row" title="Simulation epoch offset — how far past or future the time-controls have scrubbed the Sun's orbit around Sgr A* from today. One full Galactic year ≈ 225 Myr.">
+                <div class="hud-row" title="Simulation epoch offset — how far past or future the time-controls have scrubbed the Sun's orbit around the Milky Way’s center from today. One full Galactic year ≈ 225 Myr.">
                     <span class="label">Galactic year</span><span class="val" id="hud-galactic-yr">—</span>
                 </div>
-                <div class="hud-row" title="Sun's orbital phase around Sgr A*. 0% / 100% places the Sun at the +x side of the galactic disk (current epoch reference).">
+                <div class="hud-row" title="Sun’s orbital phase around the galactic center. 0% / 100% places the Sun at the +x side of the galactic disk (current epoch reference).">
                     <span class="label">Orbital phase</span><span class="val" id="hud-galactic-phase">—</span>
                 </div>
             </div>
@@ -1236,46 +1246,41 @@ import './js/telemetry.js';
                         title="Minimize panel" aria-label="Minimize Sun orbit panel"></button>
             </div>
             <div class="gp-body">
+                <p class="stp-context">Approximate orbit around the Milky Way’s center, marked by Sgr A*. <span class="stp-state" id="stp-state">Today · paused</span></p>
                 <div class="stp-btnrow">
-                    <button id="stp-live"  class="stp-btn active"
-                            title="Snap the simulation back to t = 0 (today) and resume live advance at the current speed.">▶ Live</button>
-                    <button id="stp-pause" class="stp-btn"
-                            title="Pause the simulation clock at the current epoch. Scrubbing the Time slider also pauses.">⏸ Pause</button>
-                    <button id="stp-reset" class="stp-btn"
-                            title="Reset the epoch to today (t = 0) but stay paused — useful before stepping forward by hand.">⟲ Today</button>
+                    <button type="button" id="stp-live" class="stp-btn" aria-pressed="false">▶ Play</button>
+                    <button type="button" id="stp-reset" class="stp-btn" title="Return to the present and pause">Today</button>
+                    <button type="button" id="stp-view" class="stp-btn" title="Show the full orbit from above">View orbit</button>
                 </div>
-                <div class="stp-row" title="Time scrubber — galactic-year offset from the present epoch. Negative values rewind the Sun's orbit; positive values fast-forward. Range ±450 Myr ≈ ±2 full galactic years.">
-                    <span class="stp-label">Time</span>
+                <div class="stp-row" title="Negative ages are in the past; positive ages are in the future.">
+                    <label class="stp-label" for="stp-scrub">Epoch</label>
                     <input id="stp-scrub" type="range" min="-450" max="450" step="0.1" value="0">
-                    <span class="stp-val" id="stp-scrub-val">0 Myr</span>
+                    <span class="stp-val" id="stp-scrub-val">Today</span>
                 </div>
-                <div class="stp-row" title="Simulation speed — how many Myr of orbital evolution elapse per real second of wall-clock time. Log-scale slider: 0.01 → 100 Myr/s.">
-                    <span class="stp-label">Speed</span>
-                    <input id="stp-speed" type="range" min="-2" max="2" step="0.05" value="0.574">
+                <div class="stp-row" title="Millions of simulated years per real second.">
+                    <label class="stp-label" for="stp-speed">Speed</label>
+                    <input id="stp-speed" type="range" min="-2" max="2" step="any" value="0.5740312677">
                     <span class="stp-val" id="stp-speed-val">3.75 Myr/s</span>
                 </div>
                 <div class="stp-readout">
-                    <span title="Sun's instantaneous orbital speed around Sgr A* (Local Standard of Rest, ~220 km/s today)."><span class="stp-rk">v☉ </span><span class="stp-rv" id="stp-vel">220.0 km/s</span></span>
-                    <span title="Sun's vertical (Z) excursion above/below the galactic mid-plane, oscillating with the ~67 Myr 'bobble' period."><span class="stp-rk">Z </span><span class="stp-rv" id="stp-z">+65 ly</span></span>
-                    <span title="One full orbit of the Sun around Sgr A* — a Galactic year."><span class="stp-rk">period </span><span class="stp-rv">225 Myr</span></span>
-                    <span title="Vertical oscillation period of the Sun crossing the galactic disk."><span class="stp-rk">bobble </span><span class="stp-rv">67 Myr</span></span>
+                    <span title="Speed in this simplified orbit model"><span class="stp-rk">Speed </span><span class="stp-rv" id="stp-vel">—</span></span>
+                    <span title="Height above or below the galactic midplane"><span class="stp-rk">Height </span><span class="stp-rv" id="stp-z">—</span></span>
+                    <span title="One model orbit takes about 225 million years"><span class="stp-rk">Period </span><span class="stp-rv">225 Myr</span></span>
                 </div>
             </div>
         </div>
 
-        <!-- Mobile mini sun-time bar — replaces #sun-time-panel on phones -->
-        <div id="sun-time-mini" aria-label="Sun orbit time controls (compact)">
+        <!-- Compact orbit controls share the desktop timeline. -->
+        <div id="sun-time-mini" aria-label="Sun orbit controls">
             <div class="stm-row">
-                <button type="button" id="stm-live" class="stm-btn active"
-                        title="Snap back to today and resume live advance">▶ Live</button>
-                <input id="stm-scrub" type="range" min="-450" max="450"
-                       step="0.1" value="0" aria-label="Time scrub">
-                <span class="stm-val" id="stm-scrub-val">0 Myr</span>
+                <button type="button" id="stm-live" class="stm-btn" aria-pressed="false">▶ Play</button>
+                <button type="button" id="stm-reset" class="stm-btn">Today</button>
+                <button type="button" id="stm-view" class="stm-btn" title="Show the full orbit from above">View orbit</button>
             </div>
-            <div class="stm-row" style="font-size:10px; color:var(--c-text-muted); justify-content:space-between;">
-                <span>v☉ <span class="stm-val" id="stm-vel">220.0 km/s</span></span>
-                <span>Z <span class="stm-val" id="stm-z">+65 ly</span></span>
-                <span>t <span class="stm-val" id="stm-speed">3.75 Myr/s</span></span>
+            <div class="stm-row">
+                <input id="stm-scrub" class="stm-time" type="range" min="-450" max="450"
+                       step="0.1" value="0" aria-label="Orbit epoch">
+                <span class="stm-val" id="stm-scrub-val">Today</span>
             </div>
         </div>
 
@@ -1487,9 +1492,9 @@ import './js/telemetry.js';
                         <input type="checkbox" id="tog-plane" checked>
                         <label for="tog-plane">Galactic plane</label>
                     </div>
-                    <div class="tog-row" title="Animated Sun marker tracing its orbit around Sgr A* (one orbit ≈ 225 Myr).">
+                    <div class="tog-row" title="Show the modeled solar orbit at galactic scales (one orbit ≈ 225 Myr).">
                         <input type="checkbox" id="tog-sun-orbit" checked>
-                        <label for="tog-sun-orbit">☉ Sun's orbit around Sgr A*</label>
+                        <label for="tog-sun-orbit">☉ Sun’s galactic orbit</label>
                     </div>
                     <div class="tog-row" title="Custom 3D visuals for nebulae and supernova remnants (Orion, Crab, Eagle, Carina, η Car, Cas A).">
                         <input type="checkbox" id="tog-showpieces" checked>
@@ -1742,7 +1747,7 @@ function fmtCompression(real_ly, scene_ly) {
 //
 //  Key positions:
 //    Sgr A*   :  (0,       0,  0)  ly  — origin
-//    Sun      :  (26,673, 20,  0)  ly  — defined by GC distance 8.178 kpc
+//    Sun      :  (26,673, 65,  0)  ly  — defined by GC distance 8.178 kpc
 //
 //  Heliocentric galactic (l°, b°, d ly) → scene coords:
 //    HGC_x = d·cos(b)·cos(l)   [toward GC, l=0]
@@ -1753,7 +1758,7 @@ function fmtCompression(real_ly, scene_ly) {
 // ══════════════════════════════════════════════════════════════════════════
 
 // Sun's position in scene (= GCC); 26,673 ly = 8.178 kpc from Sgr A*
-const SUN_GC = new THREE.Vector3(26673, 20, 0);
+const SUN_GC = new THREE.Vector3(26673, 65, 0);
 
 function helioToGCC(l_deg, b_deg, dist_ly) {
     const l = l_deg * Math.PI / 180;
@@ -4377,7 +4382,16 @@ let currentZoom = 'galaxy';
 // Read-only handles for the homepage showcase capture recipe (scripts/
 // capture-home-showcase.mjs): synthetic drags do not reach the controls
 // headless, so a still is framed through the page's own camera and flights.
-window.__galaxyMap = { camera, controls, flyTo, flyToPos, ZOOM_PRESETS };
+window.__galaxyMap = {
+    camera, controls, flyTo, flyToPos, ZOOM_PRESETS,
+    get sunOrbit() {
+        return {
+            epochMyr: simGalacticYr, playing: liveMode,
+            visible: sunOrbitGroup.visible, catalogSunVisible: starMeshes.sun.visible,
+            position: orbitMarker.position.toArray(), present: SUN3.toArray(),
+        };
+    },
+};
 let flyRaf = null; // active fly animation handle
 // Auto-orbit state — set by cinematic landings, advanced in animate(),
 // cleared the moment the user grabs the camera.
@@ -6155,7 +6169,7 @@ scene.add(ringsGroup);
 });
 
 // ══════════════════════════════════════════════════════════════════════════
-//  SUN'S ORBIT AROUND SAGITTARIUS A*
+//  SUN'S ORBIT AROUND THE MILKY WAY'S CENTER (Sgr A* marks the center)
 //
 //  Real values:
 //    Galactocentric radius   R☉ = 26,673 ly  (8.178 kpc, GRAVITY 2019)
@@ -6163,7 +6177,7 @@ scene.add(ringsGroup);
 //    Orbital period           T ≈ 225 Myr     (one "Galactic year")
 //    Direction of motion     l = 90°  (toward +z in scene; rotation direction)
 //
-//  In the scene XZ plane the Sun starts at (R☉, 20, 0) and moves toward +z,
+//  In the scene XZ plane the Sun starts at (R☉, 65, 0) and moves toward +z,
 //  i.e. θ = 0 → +z → −x → −z → +x.  We animate one orbit every 60 wall-clock
 //  seconds (3.75 Myr per real second of viewing) so the user sees the motion.
 //  The phase reflects an arbitrary "now" reference (current epoch = θ₀).
@@ -6184,13 +6198,13 @@ scene.add(ringsGroup);
 //   about 6–7 times. This is the source of every "the Sun has crossed
 //   the galactic plane X times since the dinosaurs went extinct" trivia.
 //
-//   Phase tuned so at simGalacticYr = 0 (today, the "Live" reference)
-//   Z = +65 ly and W = +7.25 km/s, matching the modern measurements.
-const SUN_R               = 26673;           // ly
+//   Phase tuned so at simGalacticYr = 0 (today, the present reference)
+//   Z = +65 ly; the vertical velocity follows the illustrative sinusoid.
+const SUN_R               = SUN_GC.x;           // ly
 const SUN_PERIOD_MYR      = 225;             // Myr (full circular orbit)
 const SUN_VERT_PERIOD_MYR = 67;              // Myr (vertical oscillation)
 const SUN_VERT_AMP_LY     = 250;             // ly (peak |Z|)
-const SUN_VERT_PHASE0     = Math.asin(65 / 250);  // ≈ 0.264 rad (Z=+65 ly today)
+const SUN_VERT_PHASE0     = Math.asin(SUN_GC.y / SUN_VERT_AMP_LY);  // ≈ 0.264 rad (Z=+65 ly today)
 const KMS_PER_LY_PER_MYR  = 0.29979;         // 1 ly·Myr⁻¹ in km/s
 
 // Live-mode default speed: 1 wall-second = (225/60) Myr = 3.75 Myr/s.
@@ -6199,39 +6213,36 @@ const SUN_LIVE_MYR_PER_SEC_DEFAULT = SUN_PERIOD_MYR / 60;
 // Time-control state machine (driven by UI panel / live button)
 let sunOrbitEnabled = true;     // toggled via the existing "☉ Sun's orbit" toggle
 let simGalacticYr   = 0;        // current orbital epoch (Myr; 0 = today)
-let liveMode        = true;     // true → simGalacticYr advances each frame
+let liveMode        = false;    // Start at the present, advance only on Play.
 let simSpeedMyrPerSec = SUN_LIVE_MYR_PER_SEC_DEFAULT;
 const SUN_THETA0      = 0;      // orbital angle at simGalacticYr = 0
 const sunOrbitObjects = [];     // group of meshes scaled by zoom
 
 const sunOrbitGroup = new THREE.Group();
+sunOrbitGroup.name = 'Sun orbit overlay';
+sunOrbitGroup.visible = false;
 scene.add(sunOrbitGroup);
+let orbitMarker;
+const orbitFields = Object.fromEntries([
+    'tog-sun-orbit', 'tog-labels', 'hud-galactic-yr', 'hud-galactic-phase',
+    'stp-live', 'stp-reset', 'stp-view', 'stp-scrub', 'stp-scrub-val',
+    'stp-speed', 'stp-speed-val', 'stp-vel', 'stp-z', 'stp-state',
+    'stm-live', 'stm-reset', 'stm-view', 'stm-scrub', 'stm-scrub-val',
+].map(id => [id, document.getElementById(id)]));
+let lastOrbitReadout = '';
 
 (function buildSunOrbit() {
     // ── 1) Reference orbital ring — the actual Sun-GC circle ─────────────
     const ringPts = [];
     for (let i = 0; i <= 360; i++) {
         const a = i * Math.PI / 180;
-        ringPts.push(new THREE.Vector3(SUN_R * Math.cos(a), 20, SUN_R * Math.sin(a)));
+        ringPts.push(new THREE.Vector3(SUN_R * Math.cos(a), 0, SUN_R * Math.sin(a)));
     }
     const ringLine = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(ringPts),
-        new THREE.LineBasicMaterial({ color: 0xffcc66, transparent: true, opacity: 0.55 })
+        new THREE.LineBasicMaterial({ color: 0xd9a663, transparent: true, opacity: 0.54, depthWrite: false })
     );
     sunOrbitGroup.add(ringLine);
-
-    // ── 2) Outer / inner trace lines for a "track" feel ────────────────────
-    [SUN_R * 0.985, SUN_R * 1.015].forEach((r, i) => {
-        const pts = [];
-        for (let j = 0; j <= 360; j++) {
-            const a = j * Math.PI / 180;
-            pts.push(new THREE.Vector3(r * Math.cos(a), 20 + (i ? 30 : -30), r * Math.sin(a)));
-        }
-        sunOrbitGroup.add(new THREE.Line(
-            new THREE.BufferGeometry().setFromPoints(pts),
-            new THREE.LineBasicMaterial({ color: 0xaa7733, transparent: true, opacity: 0.18 })
-        ));
-    });
 
     // ── 3) Galactic-year tick marks every 25 Myr ───────────────────────────
     // 1 full orbit = 225 Myr → 9 ticks at multiples of 25 Myr (every 40°).
@@ -6240,8 +6251,8 @@ scene.add(sunOrbitGroup);
         const cx = SUN_R * Math.cos(a);
         const cz = SUN_R * Math.sin(a);
         const ux = Math.cos(a), uz = Math.sin(a);
-        const tickIn  = new THREE.Vector3(cx - ux * 350, 20, cz - uz * 350);
-        const tickOut = new THREE.Vector3(cx + ux * 350, 20, cz + uz * 350);
+        const tickIn  = new THREE.Vector3(cx - ux * 350, 0, cz - uz * 350);
+        const tickOut = new THREE.Vector3(cx + ux * 350, 0, cz + uz * 350);
         sunOrbitGroup.add(new THREE.Line(
             new THREE.BufferGeometry().setFromPoints([tickIn, tickOut]),
             new THREE.LineBasicMaterial({
@@ -6256,7 +6267,9 @@ scene.add(sunOrbitGroup);
         new THREE.SphereGeometry(60, 16, 16),
         new THREE.MeshBasicMaterial({ color: 0xfff0a0 })
     );
-    sunMarker.userData.isSunMarker = true;
+    sunMarker.name = 'Simulated Sun';
+    sunMarker.userData.starId = 'sun';
+    orbitMarker = sunMarker;
     sunOrbitGroup.add(sunMarker);
     sunOrbitObjects.push({ obj: sunMarker, role: 'sun', baseSize: 60 });
 
@@ -6274,9 +6287,9 @@ scene.add(sunOrbitGroup);
         map: new THREE.CanvasTexture(glowCv), transparent: true,
         depthWrite: false, blending: THREE.AdditiveBlending,
     }));
-    sunGlow.scale.setScalar(700);
+    sunGlow.scale.setScalar(420);
     sunOrbitGroup.add(sunGlow);
-    sunOrbitObjects.push({ obj: sunGlow, role: 'glow', baseSize: 700 });
+    sunOrbitObjects.push({ obj: sunGlow, role: 'glow', baseSize: 420 });
 
     // ── 6) Velocity arrow (direction of motion, length ~ 1.5 kly) ─────────
     const velLine = new THREE.Line(
@@ -6296,37 +6309,45 @@ scene.add(sunOrbitGroup);
     sunOrbitGroup.add(velArrow);
     sunOrbitObjects.push({ obj: velArrow, role: 'velArrow', baseSize: 320 });
 
-    // ── 7) Past trail — last ~80 Myr of trajectory (faint amber ribbon) ───
+    // ── 7) Past trail — last 45 Myr of trajectory (faint amber ribbon) ───
     const trailPts = [];
     for (let i = 0; i <= 60; i++) trailPts.push(new THREE.Vector3());
     const trailGeo = new THREE.BufferGeometry().setFromPoints(trailPts);
     const trail = new THREE.Line(trailGeo,
-        new THREE.LineBasicMaterial({ color: 0xff9944, transparent: true, opacity: 0.55 }));
+        new THREE.LineBasicMaterial({ color: 0xff9944, transparent: true, opacity: 0.86, depthWrite: false }));
     sunOrbitGroup.add(trail);
     sunOrbitObjects.push({ obj: trail, role: 'trail' });
 
-    // ── 8) "Sol" label sprite that follows the marker ─────────────────────
+    // Screen-aligned label anchored off the marker, including in edge-on view.
     const lblCv = document.createElement('canvas');
-    lblCv.width = 256; lblCv.height = 64;
+    lblCv.width = 192; lblCv.height = 64;
     const lctx = lblCv.getContext('2d');
-    lctx.font = 'bold 28px Segoe UI, sans-serif';
-    lctx.fillStyle = 'rgba(255,235,150,0.95)';
-    lctx.textBaseline = 'middle'; lctx.textAlign = 'left';
-    lctx.fillText('☉ Sol', 8, 32);
+    lctx.beginPath();
+    lctx.roundRect(5, 5, 182, 54, 14);
+    lctx.fillStyle = 'rgba(18,12,22,0.94)'; lctx.fill();
+    lctx.strokeStyle = '#c89552'; lctx.lineWidth = 2; lctx.stroke();
+    lctx.font = '600 30px system-ui, sans-serif';
+    lctx.fillStyle = '#ffe4ac';
+    lctx.textBaseline = 'middle'; lctx.textAlign = 'center';
+    lctx.fillText('Sun', 96, 32);
+    const tex = new THREE.CanvasTexture(lblCv);
+    tex.colorSpace = THREE.SRGBColorSpace;
     const sunLabel = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: new THREE.CanvasTexture(lblCv), transparent: true, depthWrite: false,
+        map: tex, transparent: true, depthWrite: false, depthTest: false,
     }));
-    sunLabel.scale.set(2200, 550, 1);
+    sunLabel.name = 'Simulated Sun label';
+    sunLabel.center.set(-0.12, -0.22);
+    sunLabel.renderOrder = 4;
     sunOrbitGroup.add(sunLabel);
-    sunOrbitObjects.push({ obj: sunLabel, role: 'label', baseW: 2200, baseH: 550 });
+    sunOrbitObjects.push({ obj: sunLabel, role: 'label' });
 })();
 
 // Returns the Sun's orbital state at a given galactic-year offset (Myr from
 // the current epoch; 0 = today, +ve = future, -ve = past).
 //
 // Combines the in-plane circular motion (220 km/s) with the disk-vertical
-// epicyclic "bobble" (67 Myr period, ±250 ly amplitude). The Z-phase is
-// tuned so today's Sun matches the measured values: Z = +65 ly, W = +7.25 km/s.
+// vertical oscillation (67 Myr period, ±250 ly amplitude). At the present
+// epoch it shares the fixed Sun catalog position at +65 ly.
 //
 // Returns:
 //   pos       Vector3 position in scene coords (ly)
@@ -9467,9 +9488,6 @@ document.getElementById('op-close-btn')?.addEventListener('click', (e) => {
     deselectStar();
 });
 
-// Select Sun initially (no fly — camera starts at galaxy view)
-selectStar('sun', false);
-
 // Deep link: ?focus=<catalog id> flies to that object (SkyView's "See it in the
 // Galaxy Map" uses it). Unknown ids are ignored, leaving the default view.
 {
@@ -9500,11 +9518,12 @@ renderer.domElement.addEventListener('pointerup', e => {
     mouse.y = -((e.clientY - rect.top)  / rect.height) * 2 + 1;
 
     raycaster.setFromCamera(mouse, camera);
-    const meshes = CATALOG.map(s => starMeshes[s.id]).filter(Boolean);
+    const meshes = CATALOG.map(s => starMeshes[s.id]).filter(m => m?.visible);
+    if (sunOrbitGroup.visible) meshes.push(orbitMarker);
     const hits   = raycaster.intersectObjects(meshes);
     if (hits.length > 0) {
         const id = hits[0].object.userData.starId;
-        if (id) selectStar(id, true); // true = fly to it
+        if (id) selectStar(id, hits[0].object !== orbitMarker);
     }
 });
 
@@ -9531,6 +9550,31 @@ document.getElementById('tog-labels').addEventListener('change', e => {
 });
 document.getElementById('tog-plane').addEventListener('change', e => {
     galPlane.visible = e.target.checked;
+});
+orbitFields['tog-sun-orbit'].addEventListener('change', e => {
+    sunOrbitEnabled = e.target.checked;
+});
+for (const prefix of ['stp', 'stm']) {
+    orbitFields[prefix + '-live'].addEventListener('click', () => {
+        if (!liveMode && simGalacticYr >= 450) simGalacticYr = 0;
+        liveMode = !liveMode;
+    });
+    orbitFields[prefix + '-reset'].addEventListener('click', () => {
+        liveMode = false;
+        simGalacticYr = 0;
+    });
+    orbitFields[prefix + '-scrub'].addEventListener('input', e => {
+        liveMode = false;
+        simGalacticYr = e.target.valueAsNumber;
+    });
+    orbitFields[prefix + '-view'].addEventListener('click', () => {
+        orbitFields['tog-sun-orbit'].checked = sunOrbitEnabled = true;
+        setIgmFocus(null);
+        flyTo('galaxy');
+    });
+}
+orbitFields['stp-speed'].addEventListener('input', e => {
+    simSpeedMyrPerSec = 10 ** e.target.valueAsNumber;
 });
 let constellationsEnabled = true;
 document.getElementById('tog-constellations').addEventListener('change', e => {
@@ -9605,6 +9649,7 @@ document.getElementById('igm-back-btn').addEventListener('click',  () => { setIg
         if (item && e.target.closest('.star-item')) {
             sidebar.classList.remove('is-open');
             toggle.classList.remove('is-active');
+            toggle.setAttribute('aria-expanded', 'false');
         }
     });
 })();
@@ -9671,6 +9716,9 @@ document.getElementById('igm-back-btn').addEventListener('click',  () => { setIg
 
         // ── Restore persisted state ────────────────────────────────
         const state = loadState(STORAGE_PREFIX, key);
+        if (!state && window.innerWidth <= 600 && (key === 'tour-panel' || panel.id === 'hud')) {
+            panel.classList.add('minimized');
+        }
         if (state) {
             if (state.minimized) panel.classList.add('minimized');
             if (typeof state.x === 'number' && typeof state.y === 'number') {
@@ -9981,16 +10029,17 @@ function updateLabelScales() {
     if (selectedId) {
         const sel = CATALOG.find(c => c.id === selectedId);
         if (sel && !sel.isHeader) {
-            const distToSel = camera.position.distanceTo(sel.pos3);
+            const selPos = sel.id === 'sun' && sunOrbitGroup.visible ? orbitMarker.position : sel.pos3;
+            const distToSel = camera.position.distanceTo(selPos);
             // Ring sized to ~6% of the apparent screen-space "radius" so it
             // sits comfortably outside the object's glow at every zoom.
             const ringSz = distToSel * 0.060;
             // Soft pulse — 0.92× → 1.10× over a ~1 s cycle
             const pulse  = 1.0 + 0.09 * Math.sin(performance.now() * 0.005);
-            selectionRing.position.copy(sel.pos3);
+            selectionRing.position.copy(selPos);
             selectionRing.scale.setScalar(ringSz * pulse);
             selectionRing.visible = true;
-            selectionHalo.position.copy(sel.pos3);
+            selectionHalo.position.copy(selPos);
             selectionHalo.scale.setScalar(ringSz * 1.45 * pulse);
             // Halo opacity varies opposite to ring scale for depth
             selectionHalo.material.opacity = 0.45 + 0.25 * Math.sin(performance.now() * 0.005);
@@ -10260,142 +10309,105 @@ function animate() {
 
 // ══════════════════════════════════════════════════════════════════════════
 //  SUN-ORBIT ANIMATION
-//  Drives the animated Sun marker around its orbit through Sgr A*.
-//  In LIVE MODE the simGalacticYr advances at simSpeedMyrPerSec; the user
-//  can override with the time-scrub slider, which sets liveMode=false.
-//  Visible only at galaxy zoom and inward (would clutter universe view).
+//  Keep the epoch independent of camera and overlay visibility.
 // ══════════════════════════════════════════════════════════════════════════
+let previousTrailEpoch;
+const orbitUp = new THREE.Vector3(0, 1, 0);
+const orbitTip = new THREE.Vector3();
+
 function updateSunOrbit(dt, camDistFromOrigin) {
-    // Hide entire orbit visualization beyond galaxy zoom or if user disabled
-    const showOrbit = sunOrbitEnabled
-                   && camDistFromOrigin > 1500       // hide at local/hood zoom
-                   && camDistFromOrigin < 140000;    // hide at universe zoom
-    sunOrbitGroup.visible = showOrbit;
-    if (!showOrbit) return;
-
-    // Advance galactic-year clock — only in live mode. Scrubbing sets the
-    // value directly and stays paused until "▶ Live" is hit again.
     if (liveMode) {
-        simGalacticYr += simSpeedMyrPerSec * dt;
-        // Wrap into the slider's range (±2 full orbits) so the indicator
-        // stays accurate even after very long live runs at high speed.
-        if (simGalacticYr >  450) simGalacticYr -= 900;
-        if (simGalacticYr < -450) simGalacticYr += 900;
+        simGalacticYr = Math.min(450, simGalacticYr + simSpeedMyrPerSec * dt);
+        // Do not wrap: the 67 Myr vertical cycle does not repeat with the scrubber.
+        if (simGalacticYr >= 450) liveMode = false;
     }
-
     const state = sunOrbitState(simGalacticYr);
-    const { pos, vel } = state;
-    const camDist = camera.position.distanceTo(pos);
-    const sizeBoost = Math.max(1, camDist / 8000);  // scale-up at galaxy zoom
+    const targetDistance = camera.position.distanceTo(controls.target);
+    const showOrbit = sunOrbitEnabled && targetDistance > 2500 && camDistFromOrigin < 140000;
+    const showLabels = orbitFields['tog-labels'].checked;
+    sunOrbitGroup.visible = showOrbit;
+    // The catalog Sun is fixed at the present-day heliocentric origin. Do not
+    // render it as a second Sun while the galactic-scale simulation is visible.
+    starMeshes.sun.visible = starGlows.sun.visible = !showOrbit;
+    starLabels.sun.visible = !showOrbit && showLabels;
+    if (showOrbit) {
+        const { pos, vel } = state;
+        const camDist = camera.position.distanceTo(pos);
+        const sizeBoost = THREE.MathUtils.clamp(camDist / 13500, 0.24, 9);
+        const lineLength = THREE.MathUtils.clamp(camDist * 0.022, 100, 1900);
+        const arrowScale = lineLength / 1700;
+        orbitTip.copy(pos).addScaledVector(vel, lineLength);
+        const redrawTrail = previousTrailEpoch !== simGalacticYr;
 
-    // Pulse for organic feel
-    const pulse = 1 + 0.10 * Math.sin(t * 2.7);
-
-    sunOrbitObjects.forEach(item => {
-        const { obj, role, baseSize } = item;
-        switch (role) {
-            case 'sun': {
-                obj.position.copy(pos);
-                obj.scale.setScalar(sizeBoost * pulse);
-                break;
-            }
-            case 'glow': {
-                obj.position.copy(pos);
-                obj.scale.setScalar(baseSize * sizeBoost * pulse);
-                break;
-            }
-            case 'velLine': {
-                const tip = pos.clone().add(vel.clone().multiplyScalar(1800 * sizeBoost));
-                const arr = obj.geometry.attributes.position.array;
-                arr[0] = pos.x; arr[1] = pos.y; arr[2] = pos.z;
-                arr[3] = tip.x; arr[4] = tip.y; arr[5] = tip.z;
-                obj.geometry.attributes.position.needsUpdate = true;
-                obj.geometry.computeBoundingSphere();
-                break;
-            }
-            case 'velArrow': {
-                // Cone (height 320) is centered on its origin with tip at +Y.
-                // Place cone center at line-end + vel*(height/2)*scale so its
-                // base sits flush with the line tip and tip extends beyond.
-                const lineEnd = pos.clone().add(vel.clone().multiplyScalar(1800 * sizeBoost));
-                const halfH   = 160 * sizeBoost;
-                obj.position.copy(lineEnd.clone().add(vel.clone().multiplyScalar(halfH)));
-                obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vel);
-                obj.scale.setScalar(sizeBoost);
-                break;
-            }
-            case 'label': {
-                obj.position.set(pos.x, pos.y + 700 * sizeBoost, pos.z);
-                obj.scale.set(item.baseW * sizeBoost, item.baseH * sizeBoost, 1);
-                break;
-            }
-            case 'trail': {
-                // Past trail: 60 segments covering last 80 Myr
-                const arr = obj.geometry.attributes.position.array;
-                const SEG = 60, BACK = 80;  // Myr
-                for (let i = 0; i <= SEG; i++) {
-                    const off = -BACK * (i / SEG);
-                    const { pos: tp } = sunOrbitState(simGalacticYr + off);
-                    arr[i*3]   = tp.x;
-                    arr[i*3+1] = tp.y;
-                    arr[i*3+2] = tp.z;
+        for (const { obj, role, baseSize } of sunOrbitObjects) {
+            switch (role) {
+                case 'sun':
+                    obj.position.copy(pos);
+                    obj.scale.setScalar(sizeBoost);
+                    break;
+                case 'glow':
+                    obj.position.copy(pos);
+                    obj.scale.setScalar(baseSize * sizeBoost);
+                    break;
+                case 'velLine': {
+                    const attr = obj.geometry.attributes.position;
+                    attr.setXYZ(0, pos.x, pos.y, pos.z);
+                    attr.setXYZ(1, orbitTip.x, orbitTip.y, orbitTip.z);
+                    attr.needsUpdate = true;
+                    obj.geometry.computeBoundingSphere();
+                    break;
                 }
-                obj.geometry.attributes.position.needsUpdate = true;
-                obj.geometry.computeBoundingSphere();
-                break;
+                case 'velArrow':
+                    obj.position.copy(orbitTip).addScaledVector(vel, 160 * arrowScale);
+                    obj.quaternion.setFromUnitVectors(orbitUp, vel);
+                    obj.scale.setScalar(arrowScale);
+                    break;
+                case 'label': {
+                    const width = camDist * 0.07;
+                    obj.position.copy(pos);
+                    obj.scale.set(width, width / 3, 1);
+                    obj.visible = showLabels;
+                    break;
+                }
+                case 'trail': {
+                    if (!redrawTrail) break;
+                    const attr = obj.geometry.attributes.position;
+                    for (let i = 0; i < attr.count; i++) {
+                        const tp = sunOrbitState(simGalacticYr - 45 * i / (attr.count - 1)).pos;
+                        attr.setXYZ(i, tp.x, tp.y, tp.z);
+                    }
+                    attr.needsUpdate = true;
+                    obj.geometry.computeBoundingSphere();
+                    break;
+                }
             }
         }
-    });
-
-    // ── Update HUD + time-control panel readouts every frame ──────────
-    const fmtMyr = (v) => {
-        if (Math.abs(v) < 0.01) return '0 Myr';
-        if (Math.abs(v) < 1)    return v.toFixed(2) + ' Myr';
-        return v.toFixed(1) + ' Myr';
-    };
-    // Reduce simGalacticYr to (-period/2, +period/2] ONLY for the orbital
-    // phase readout — leave the simulation clock free-running so the user
-    // can scrub deep past/future without wraparound surprises.
-    const phaseMyr = ((simGalacticYr % SUN_PERIOD_MYR) + SUN_PERIOD_MYR) % SUN_PERIOD_MYR;
-    const phasePct = (phaseMyr / SUN_PERIOD_MYR) * 100;
-    const phaseDeg = (phaseMyr / SUN_PERIOD_MYR) * 360;
-
-    const elGY = document.getElementById('hud-galactic-yr');
-    const elGP = document.getElementById('hud-galactic-phase');
-    if (elGY) elGY.textContent = (simGalacticYr >= 0 ? '+' : '') + fmtMyr(simGalacticYr)
-        + '  ·  ' + (liveMode ? '▶ live' : '⏸ scrub');
-    if (elGP) elGP.textContent = phasePct.toFixed(1) + '%  (θ = ' + phaseDeg.toFixed(0) + '°)';
-
-    // ── Time-control panel readouts (live velocity / Z / speed) ───────
-    const velStr = state.v_total.toFixed(1) + ' km/s';
-    const zStr   = (state.z >= 0 ? '+' : '') + state.z.toFixed(0) + ' ly';
-    const tStr   = (simGalacticYr >= 0 ? '+' : '') + simGalacticYr.toFixed(1) + ' Myr';
-    const spStr  = simSpeedMyrPerSec.toFixed(2) + ' Myr/s';
-    // Desktop / tablet panel
-    const elV  = document.getElementById('stp-vel');
-    const elZ  = document.getElementById('stp-z');
-    const elSV = document.getElementById('stp-scrub-val');
-    const elSP = document.getElementById('stp-speed-val');
-    const elScrub = document.getElementById('stp-scrub');
-    if (elV)  elV.textContent  = velStr;
-    if (elZ)  elZ.textContent  = zStr;
-    if (elSV) elSV.textContent = tStr;
-    if (elSP) elSP.textContent = spStr;
-    if (elScrub && liveMode && document.activeElement !== elScrub) {
-        elScrub.value = String(simGalacticYr);
+        previousTrailEpoch = simGalacticYr;
     }
-    // Mobile mini-bar mirrors the same readouts
-    const mV  = document.getElementById('stm-vel');
-    const mZ  = document.getElementById('stm-z');
-    const mSV = document.getElementById('stm-scrub-val');
-    const mSp = document.getElementById('stm-speed');
-    const mScrub = document.getElementById('stm-scrub');
-    if (mV)  mV.textContent  = velStr;
-    if (mZ)  mZ.textContent  = zStr;
-    if (mSV) mSV.textContent = tStr;
-    if (mSp) mSp.textContent = spStr;
-    if (mScrub && liveMode && document.activeElement !== mScrub) {
-        mScrub.value = String(simGalacticYr);
+
+    const rounded = Math.round(simGalacticYr * 10) / 10;
+    const phase = THREE.MathUtils.euclideanModulo(simGalacticYr, SUN_PERIOD_MYR) / SUN_PERIOD_MYR;
+    const age = rounded === 0 ? 'Today' : (rounded > 0 ? '+' : '−') + Math.abs(rounded).toFixed(1) + ' Myr';
+    const motion = liveMode ? 'Playing' : simGalacticYr === 450 ? 'End of timeline' : 'Paused';
+    const readoutKey = [age, motion, showOrbit, sunOrbitEnabled, simSpeedMyrPerSec].join('|');
+    if (readoutKey === lastOrbitReadout) return;
+    lastOrbitReadout = readoutKey;
+    orbitFields['hud-galactic-yr'].textContent = age + ' · ' + motion.toLowerCase();
+    orbitFields['hud-galactic-phase'].textContent = (phase * 100).toFixed(1) + '%';
+    orbitFields['stp-state'].textContent = showOrbit ? motion : sunOrbitEnabled ? 'Orbit shown at galaxy scale' : 'Orbit hidden';
+    orbitFields['stp-vel'].textContent = state.v_total.toFixed(1) + ' km/s';
+    orbitFields['stp-z'].textContent = (state.z >= 0 ? '+' : '−') + Math.abs(state.z).toFixed(0) + ' ly';
+    orbitFields['stp-speed-val'].textContent = simSpeedMyrPerSec.toFixed(2) + ' Myr/s';
+    orbitFields['stp-speed'].setAttribute('aria-valuetext', orbitFields['stp-speed-val'].textContent);
+    for (const prefix of ['stp', 'stm']) {
+        const button = orbitFields[prefix + '-live'];
+        const slider = orbitFields[prefix + '-scrub'];
+        button.textContent = liveMode ? 'Ⅱ Pause' : '▶ Play';
+        button.classList.toggle('active', liveMode);
+        button.setAttribute('aria-pressed', String(liveMode));
+        slider.value = String(rounded);
+        slider.setAttribute('aria-valuetext', age);
+        orbitFields[prefix + '-scrub-val'].textContent = age;
     }
 }
 
@@ -10880,7 +10892,7 @@ document.getElementById('zoom-solar-system').addEventListener('click', () => nav
 
 animate();
 console.log('%c[Galactic Map · Celestial Simulator]', 'color:#a060ff;font-weight:bold;font-size:13px');
-console.log('GCC: Sgr A* at (0,0,0). Sun at (26673, 20, 0) ly.');
+console.log('GCC: Sgr A* at (0,0,0). Sun at (26673, 65, 0) ly.');
 console.log('Orion arm aligned: ORION_OFFSET ≈ −7.111 rad, passes through Sun at 26,673 ly.');
 console.log(CATALOG.length + ' objects loaded. Click any star to fly to it.');
 </script>
