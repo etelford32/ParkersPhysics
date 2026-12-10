@@ -17,7 +17,13 @@
  *   3. the DRAWN shaft, seen side-on, ends where the kernel says: at the
  *      ground in humid air, at base − evaporation depth in dry air — and the
  *      no-evaporation control (u_no_evap) draws the dry shaft to the ground,
- *      which the virga assertion must reject.
+ *      which the virga assertion must reject;
+ *   4. THE LOW DECK STANDS ON THE LCL: the 3-D cloud march, rendered alone
+ *      side-on over a planted desert column (LCL 3.8 km) and a humid one
+ *      (0.9 km), puts the bottom of the low cloud at each column's LCL —
+ *      the same base the rain shafts hang from. NEGATIVE CONTROL: the fixed
+ *      deck (u_lcl_base 0, the `?cloudbase=fixed` A/B) draws both at the old
+ *      0.4–2.0 km étage, which the "tracks the LCL" probe must reject.
  */
 import { test, expect } from '@playwright/test';
 
@@ -168,6 +174,82 @@ test.describe('EarthView rain shafts', () => {
         // the ground, so both virga assertions above would reject it.
         expect(within(ctrl.lowest, ctrl.ground), `control reaches the ground (row ${ctrl.lowest} vs ${ctrl.ground})`).toBe(true);
         expect(ctrl.lowest - Math.max(...ctrl.ground)).toBeLessThan(0.15 * span);
+        expect(errors, 'no page errors').toEqual([]);
+    });
+
+    test('the cloud march\'s low deck stands on the LCL; the fixed deck is the control', async ({ page }) => {
+        const { errors } = await boot(page);
+        await page.waitForFunction(() => !!window.__cloudBase, null, { timeout: 60_000 });
+        expect((await page.evaluate(() => window.__cloudBase.state())).lcl, 'LCL bases are the default').toBe(1);
+
+        const LAT = 10, LON = 20;
+        await page.evaluate(({ LAT, LON }) => {
+            const rot = window.__precipShafts.earthRot();
+            const dir = (la, lo) => {
+                const a = la * Math.PI / 180, b = lo * Math.PI / 180;
+                const x = Math.cos(a) * Math.cos(b), y = Math.sin(a), z = -Math.cos(a) * Math.sin(b);
+                const c = Math.cos(rot), s = Math.sin(rot);
+                return [x * c + z * s, y, -x * s + z * c];
+            };
+            const n = dir(LAT, LON), m = dir(LAT, LON + 8);
+            const R = 1.025;
+            window.__evTestPose({ pos: m.map(v => v * R), look: n.map(v => v * R), up: m, fov: 40 });
+        }, { LAT, LON });
+        await page.waitForTimeout(2500);
+
+        const measure = async (col, lcl) => page.evaluate(async ({ LAT, LON, col, lcl }) => {
+            const W = await import('/js/weather-derived.js');
+            const A = await import('/js/atmo-scale.js');
+            const C = window.__cloudBase, P = window.__precipShafts;
+            C.setLcl(lcl);
+            C.plant({ lat: LAT, lon: LON, radiusDeg: 1.5, low: 0.95, rateMmH: 0, ...col });
+            const res = C.soloRows({ x0: 0.40, x1: 0.60 });
+            const exag = C.state().exag;
+            C.plant(null);
+            C.setLcl(true);
+            const rot = P.earthRot();
+            const dirW = (la, lo) => {
+                const a = la * Math.PI / 180, b = lo * Math.PI / 180;
+                const x = Math.cos(a) * Math.cos(b), y = Math.sin(a), z = -Math.cos(a) * Math.sin(b);
+                const c = Math.cos(rot), s = Math.sin(rot);
+                return [x * c + z * s, y, -x * s + z * c];
+            };
+            // A level across the column projects between its centre and its
+            // near edge (1.5° + the 1° texels' bilinear reach toward the camera).
+            const rowsOf = (altKm) => [0, 2.5].map((d) => {
+                const v = P.ndc(dirW(LAT, LON + d).map(q => q * A.radiusForAltitude(altKm, exag)));
+                return (v[1] * 0.5 + 0.5) * res.h;
+            });
+            let lowest = -1;
+            for (let i = 0; i < res.h; i++) if (res.rows[i] > 0.3) { lowest = i; break; }
+            const deck = W.lowDeckKm(col.tC, col.rhPct);
+            return { exag, h: res.h, lowest, maxAlpha: Math.max(...res.rows),
+                     lcl: deck.base, lclBand: [...rowsOf(deck.base), ...rowsOf(deck.base + 0.6)],
+                     fixedBand: [...rowsOf(A.DECK_ALTITUDE_KM.low.base), ...rowsOf(A.DECK_ALTITUDE_KM.low.top)],
+                     ground: rowsOf(0) };
+        }, { LAT, LON, col, lcl });
+
+        const DESERT = { tC: 35, rhPct: 15 }, HUMID = { tC: 26, rhPct: 65 };
+        const desert = await measure(DESERT, true);
+        const humid  = await measure(HUMID, true);
+        const ctrlD  = await measure(DESERT, false);
+        const ctrlH  = await measure(HUMID, false);
+        for (const [k, v] of Object.entries({ desert, humid, ctrlD, ctrlH })) console.log(k, JSON.stringify({ ...v, h: undefined }));
+
+        const tol = 3;
+        const inBand = (row, band) => row >= Math.min(...band) - tol && row <= Math.max(...band) + tol;
+        for (const [k, m] of [['desert', desert], ['humid', humid], ['ctrlD', ctrlD], ['ctrlH', ctrlH]]) {
+            expect(m.maxAlpha, `${k}: the planted deck is drawn`).toBeGreaterThan(0.5);
+        }
+        expect(Math.min(...desert.lclBand) - Math.max(...desert.fixedBand), 'the two laws are far apart on screen').toBeGreaterThan(10);
+        expect(inBand(desert.lowest, desert.lclBand), `desert deck bottom at its LCL (${desert.lcl.toFixed(2)} km): row ${desert.lowest} vs ${desert.lclBand.map(Math.round)}`).toBe(true);
+        expect(inBand(humid.lowest, humid.lclBand), `humid deck bottom at its LCL (${humid.lcl.toFixed(2)} km): row ${humid.lowest} vs ${humid.lclBand.map(Math.round)}`).toBe(true);
+        expect(desert.lowest - humid.lowest, 'the drier column has the higher base').toBeGreaterThan(10);
+        // NEGATIVE CONTROL: the fixed deck draws both columns in the old étage,
+        // and the desert one fails the "tracks the LCL" probe.
+        expect(inBand(ctrlD.lowest, ctrlD.fixedBand), `control: desert deck in the fixed étage (row ${ctrlD.lowest} vs ${ctrlD.fixedBand.map(Math.round)})`).toBe(true);
+        expect(inBand(ctrlD.lowest, ctrlD.lclBand), 'control: the fixed deck does NOT track the LCL').toBe(false);
+        expect(Math.abs(ctrlD.lowest - ctrlH.lowest), 'control: one base for both airmasses').toBeLessThanOrEqual(2 * tol);
         expect(errors, 'no page errors').toEqual([]);
     });
 });

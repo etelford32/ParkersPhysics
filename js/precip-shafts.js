@@ -280,30 +280,10 @@ export class PrecipShafts {
             this._planted = null;
             return null;
         }
-        const { lat, lon, radiusDeg = 4, tC, rhPct, rateMmH, low = 0.9, calm = true } = spec;
-        const W = 360, H = 180;
-        const wx = new Float32Array(W * H * 4), cl = new Float32Array(W * H * 4);
-        for (let j = 0; j < H; j++) {
-            const la = -89.5 + j;                 // row 0 = south (flipY)
-            for (let i = 0; i < W; i++) {
-                const lo = -179.5 + i;
-                const k = (j * W + i) * 4;
-                const dLon = ((lo - lon + 540) % 360) - 180;
-                const dd = Math.hypot(la - lat, dLon * Math.cos(lat * Math.PI / 180));
-                const inside = dd <= radiusDeg;
-                wx[k] = (tC + 60) / 110; wx[k + 1] = 0.5; wx[k + 2] = rhPct / 100; wx[k + 3] = 0;
-                cl[k] = inside ? low : 0; cl[k + 3] = inside ? Math.min(1, rateMmH / 10) : 0;
-            }
-        }
-        const mk = (data) => {
-            const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
-            t.magFilter = t.minFilter = THREE.LinearFilter;
-            t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
-            t.flipY = true; t.needsUpdate = true;
-            return t;
-        };
-        this.u.u_weather = { value: mk(wx) };
-        this.u.u_cloud_layers = { value: mk(cl) };
+        const { tC, rhPct, rateMmH, calm = true } = spec;
+        const { weather, cloudLayers } = plantedWeatherTextures(spec);
+        this.u.u_weather = { value: weather };
+        this.u.u_cloud_layers = { value: cloudLayers };
         // Calm air by default, so a gate reads the evaporation, not the lean.
         this.u.u_wind = calm ? { value: createNeutralWindTexture() } : this.shared.u_wind;
         this._planted = { ...spec, profile: shaftProfile({ tC, rhPct, rateMmH }) };
@@ -315,6 +295,37 @@ export class PrecipShafts {
         this.mesh.geometry.dispose();
         this.mesh.material.dispose();
     }
+}
+
+/**
+ * TEST/DEMO: a 360×180 weather + cloud-layer pair (the page's own layout:
+ * row 0 = south, flipY on upload) carrying uniform air (T, RH) everywhere
+ * and a disc of low cloud (`low`) + precipitation (`rateMmH`) at (lat, lon).
+ * Shared by the shafts' and the cloud march's plant hooks.
+ */
+export function plantedWeatherTextures({ lat, lon, radiusDeg = 4, tC, rhPct, rateMmH = 0, low = 0.9 }) {
+    const W = 360, H = 180;
+    const wx = new Float32Array(W * H * 4), cl = new Float32Array(W * H * 4);
+    for (let j = 0; j < H; j++) {
+        const la = -89.5 + j;                 // row 0 = south (flipY)
+        for (let i = 0; i < W; i++) {
+            const lo = -179.5 + i;
+            const k = (j * W + i) * 4;
+            const dLon = ((lo - lon + 540) % 360) - 180;
+            const dd = Math.hypot(la - lat, dLon * Math.cos(lat * Math.PI / 180));
+            const inside = dd <= radiusDeg;
+            wx[k] = (tC + 60) / 110; wx[k + 1] = 0.5; wx[k + 2] = rhPct / 100; wx[k + 3] = 0;
+            cl[k] = inside ? low : 0; cl[k + 3] = inside ? Math.min(1, rateMmH / 10) : 0;
+        }
+    }
+    const mk = (data) => {
+        const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
+        t.magFilter = t.minFilter = THREE.LinearFilter;
+        t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+        t.flipY = true; t.needsUpdate = true;
+        return t;
+    };
+    return { weather: mk(wx), cloudLayers: mk(cl) };
 }
 
 /**

@@ -109,10 +109,12 @@ let js = W.PRECIP_SHAFT_GLSL
         `function ${name}(${args.replace(/\bfloat\s+/g, '')}) {`)
     .replace(/\bfloat\s+/g, 'let ')
     .replace(/\b(log|exp|sqrt|pow|atan|max|min)\(/g, 'Math.$1(')
-    .replace(/\bclamp\(/g, '__clamp(');
+    .replace(/\bclamp\(/g, '__clamp(')
+    .replace(/\bsmoothstep\(/g, '__smooth(');
 const names = [...W.PRECIP_SHAFT_GLSL.matchAll(/\bfloat\s+(pd\w+)\s*\(/g)].map((m) => m[1]);
 assert.ok(names.length >= 10, 'GLSL functions found');
-const G = new Function(`const __clamp = (x, a, b) => Math.min(Math.max(x, a), b);
+const SMOOTH = 'const __smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };';
+const G = new Function(`const __clamp = (x, a, b) => Math.min(Math.max(x, a), b); ${SMOOTH}
 ${js}; return { ${names.join(', ')} };`)();
 const rel = (a, b) => Math.abs(a - b) / Math.max(Math.abs(b), 1e-12);
 for (let i = 0; i < 300; i++) {
@@ -135,12 +137,39 @@ for (let i = 0; i < 300; i++) {
     const sf = W.snowFraction(W.wetBulbC(t, rh));
     assert.ok(rel(G.pdFallMs(R, sf), W.hydrometeorFallMs(R, sf)) < 1e-7, 'fall speed');
     assert.ok(rel(G.pdShaftExtinctionPerKm(R, sf, 0.4), W.shaftExtinctionPerKm(R, sf, 0.4)) < 1e-7, 'extinction');
+    const deck = W.lowDeckKm(t, rh);
+    near(G.pdLowDeckTopKm(G.pdCloudBaseKm(t, rh)), deck.top, 1e-9, 'deck top');
+    for (const z of [0, deck.base - 0.05, deck.base + 0.03, deck.base + 0.5, deck.top - 0.2, deck.top + 0.1]) {
+        near(G.pdLowDeckProfile(z, deck.base, deck.top), W.lowDeckProfile(z, deck.base, deck.top), 1e-9, 'deck profile');
+    }
 }
 // NEGATIVE CONTROL: a GLSL copy with a typed constant drifts and is caught.
-const drifted = new Function(`const __clamp = (x, a, b) => Math.min(Math.max(x, a), b);
+const drifted = new Function(`const __clamp = (x, a, b) => Math.min(Math.max(x, a), b); ${SMOOTH}
 ${js.replace('0.125000000', '0.130000000')}; return pdCloudBaseKm;`)();
 assert.ok(Math.abs(drifted(30, 40) - W.cloudBaseKm(30, 40)) > 1e-3, 'a retyped Espy constant is caught');
+assert.ok(W.CLOUD_BASE_GLSL.length > 0 && W.PRECIP_SHAFT_GLSL.startsWith(W.CLOUD_BASE_GLSL),
+    'the shafts and the cloud march read ONE cloud-base GLSL');
 ok('the shader kernel IS the JS kernel (300 samples); a drifted constant is caught');
+
+// ── 7b. The low deck stands on the LCL ───────────────────────────────────────
+{
+    near(W.LOW_DECK_DEPTH_KM, 1.6, 1e-12, 'deck depth is the étage table\'s, not typed');
+    for (const [t, rh] of [[35, 15], [26, 65], [10, 95], [-5, 80]]) {
+        const d = W.lowDeckKm(t, rh);
+        near(d.base, W.cloudBaseKm(t, rh), 1e-12, 'deck base IS the shaft base');
+        assert.equal(W.lowDeckProfile(d.base - 0.01, d.base, d.top), 0, 'no low cloud below the LCL');
+        assert.equal(W.lowDeckProfile(d.base + W.BASE_EDGE_KM, d.base, d.top), 1, 'full deck just above the edge');
+        assert.equal(W.lowDeckProfile(d.top + 0.01, d.base, d.top), 0, 'nothing above the top');
+    }
+    // NEGATIVE CONTROL: the fixed 0.4–2.0 km deck in desert air (LCL 3.8 km)
+    // puts its whole body inside the dry sub-cloud layer the rain shaft
+    // evaporates through — cloud where the kernel says the air is clear.
+    const desert = W.lowDeckKm(35, 15);
+    const fixedMid = 1.2;
+    assert.ok(fixedMid < desert.base - 2, 'the fixed deck sits kilometres under the desert LCL');
+    assert.equal(W.lowDeckProfile(fixedMid, desert.base, desert.top), 0, 'the LCL deck is clear there');
+}
+ok('the low deck stands on the LCL; the fixed deck in desert air is the control');
 
 // ── 8. Provenance ────────────────────────────────────────────────────────────
 assert.ok(W.SOURCES.length >= 6 && W.SOURCES.every((s) => s.verified === false), 'every source unverified, said so');

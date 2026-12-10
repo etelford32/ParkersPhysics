@@ -4663,8 +4663,8 @@ import { cloudTopHeightKm } from './js/cloud-mosaic-core.js';
 // in ONE place (js/atmo-scale.js). Never hard-code a shell radius here again.
 import * as AtmoScale from './js/atmo-scale.js';
 import { createVolumeUniforms, createVolumeMesh, marchLadder, writeFlowUniforms,
-         VolumeCompositor, SAT_ADVECT_ALT_KM } from './js/cloud-volume.js';
-import { PrecipShafts, gpuMassProfile } from './js/precip-shafts.js';
+         VolumeCompositor, SAT_ADVECT_ALT_KM, createNeutralWindTexture } from './js/cloud-volume.js';
+import { PrecipShafts, gpuMassProfile, plantedWeatherTextures } from './js/precip-shafts.js';
 import { clampedLeadSec, windGainAt, AGE_FULL_SCALE_S as SAT_AGE_FULL_SCALE_S, R_EARTH_M as CLOUD_R_EARTH_M } from './js/cloud-time.js';
 import { WindColumns } from './js/wind-column.js';
 // Module singleton — already booted by the early telemetry side-effect
@@ -5562,6 +5562,62 @@ var cloudVolumeCompositor = null;
     cloudVolumeCompositor.quad.renderOrder = 3.0;
     scene.add(cloudVolumeCompositor.quad);
 }
+
+// ── The low deck stands on the LCL (EARTHVIEW_WEATHER_TIME_ENGINE_PLAN.md task 8)
+// The march draws the low deck from each column's lifting condensation level
+// (js/weather-derived.js, the SAME base the rain shafts hang from) rather
+// than the fixed 0.4 km étage. `?cloudbase=fixed` is the A/B — the old law,
+// bit for bit — and the browser gate's negative control.
+if (cloudVolumeU && new URLSearchParams(location.search).get('cloudbase') === 'fixed') {
+    cloudVolumeU.u_lcl_base.value = 0;
+}
+// Test / capture hook: plant a column into the MARCH's own inputs (the
+// decal shells and the surface keep the page's shared textures), render the
+// march alone and read its rows back.
+window.__cloudBase = (() => {
+    if (!cloudVolumeU || !cloudVolumeCompositor) return null;
+    const KEYS = ['u_cloud_layers', 'u_weather', 'u_wind', 'u_cloud_data_strength', 'u_satellite_on', 'u_sat_weight'];
+    const live = Object.fromEntries(KEYS.map(k => [k, cloudVolumeU[k]]));
+    return {
+        plant(spec) {
+            if (!spec) { for (const k of KEYS) cloudVolumeU[k] = live[k]; return null; }
+            const { weather, cloudLayers } = plantedWeatherTextures(spec);
+            cloudVolumeU.u_weather = { value: weather };
+            cloudVolumeU.u_cloud_layers = { value: cloudLayers };
+            cloudVolumeU.u_wind = { value: createNeutralWindTexture() };
+            cloudVolumeU.u_cloud_data_strength = { value: 1 };
+            cloudVolumeU.u_satellite_on = { value: 0 };
+            cloudVolumeU.u_sat_weight = { value: 0 };
+            return spec;
+        },
+        setLcl: (on) => { cloudVolumeU.u_lcl_base.value = on ? 1 : 0; return cloudVolumeU.u_lcl_base.value; },
+        state: () => ({ lcl: cloudVolumeU.u_lcl_base.value, exag: cloudVolumeU.u_exag.value,
+                        mode: window.__evCloudMode?.() ?? null }),
+        // Render the march ALONE (planted or live) and return, per target row
+        // (bottom → top), the largest alpha between columns [x0, x1).
+        soloRows: ({ x0 = 0.45, x1 = 0.55, steps = 48 } = {}) => {
+            const vis = cloudVolumeMesh.visible, st = cloudVolumeU.u_steps.value;
+            cloudVolumeMesh.visible = true;
+            cloudVolumeU.u_steps.value = steps;
+            cloudVolumeU.u_earth_rot.value = earthMesh.rotation.y;
+            cloudVolumeCompositor.render(renderer, camera);
+            cloudVolumeMesh.visible = vis;
+            cloudVolumeU.u_steps.value = st;
+            const rt = cloudVolumeCompositor.rt;
+            const w = rt.width, h = rt.height, half = rt.texture.type === THREE.HalfFloatType;
+            const buf = half ? new Uint16Array(w * h * 4) : new Uint8Array(w * h * 4);
+            renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+            const a = (k) => half ? THREE.DataUtils.fromHalfFloat(buf[k]) : buf[k] / 255;
+            const rows = [];
+            for (let y = 0; y < h; y++) {
+                let m = 0;
+                for (let x = Math.floor(x0 * w); x < Math.ceil(x1 * w); x++) m = Math.max(m, a((y * w + x) * 4 + 3));
+                rows.push(m);
+            }
+            return { w, h, rows };
+        },
+    };
+})();
 
 // ── Rain shafts + virga (js/precip-shafts.js over js/weather-derived.js) ──
 // A short march through the sub-cloud layer in its OWN half-res compositor,

@@ -49,12 +49,19 @@
  *  4. HOW OPAQUE THE SHAFT IS: a visible-light extinction coefficient per
  *     rain rate (and a larger one for snow, whose flakes are big and slow).
  *
+ *  5. THE LOW CLOUD DECK STANDS ON THE SAME BASE (`lowDeckKm`,
+ *     `lowDeckProfile`): the 3-D cloud march draws the low deck from the
+ *     LCL up, keeping the deck's nominal depth, with a sharp condensation
+ *     edge at the bottom and the old soft fade at the top. So the drawn
+ *     cloud base and the top of the rain shaft are ONE number.
+ *
  * Every coefficient below is FROM MEMORY of the cited source (`SOURCES`,
  * all `verified: false`) — no paper host was reachable when this was built.
  * Checking a row against its paper and flipping the flag is real work.
  */
 
 import { dewPointC } from './composite-indices.js';
+import { DECK_ALTITUDE_KM } from './atmo-scale.js';
 
 export const SOURCES = Object.freeze([
     { id: 'espy',        cite: 'Espy rule; dry adiabat 9.8 K/km, dew-point lapse ~1.8 K/km', verified: false },
@@ -122,6 +129,29 @@ export function cloudBaseKm(tC, rhPct) {
     const l = lclKm(tC, dewPointC(tC, rhPct));
     if (!Number.isFinite(l)) return NaN;
     return Math.min(BASE_MAX_KM, Math.max(BASE_MIN_KM, l));
+}
+
+/** The low deck's nominal depth (the WMO étage table in atmo-scale.js);
+ *  the LCL moves the deck, it does not change how deep it is. */
+export const LOW_DECK_DEPTH_KM = DECK_ALTITUDE_KM.low.top - DECK_ALTITUDE_KM.low.base;
+/** Width of the condensation edge at the base — a DISPLAY softening (a real
+ *  cumulus base is sharp to tens of metres; drawn that sharp it aliases). */
+export const BASE_EDGE_KM = 0.12;
+
+/** The low deck a column's cloud stands on: [LCL, LCL + nominal depth]. */
+export function lowDeckKm(tC, rhPct) {
+    const base = cloudBaseKm(tC, rhPct);
+    return { base, top: base + LOW_DECK_DEPTH_KM };
+}
+
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Vertical membership of the LCL-based deck: 0 below the base, a sharp
+ *  BASE_EDGE_KM condensation edge, 1 through the body, and the fixed-deck
+ *  law's soft fade over the top 35 % of the half-depth. */
+export function lowDeckProfile(altKm, baseKm, topKm) {
+    const half = Math.max(0.5 * (topKm - baseKm), 0.001);
+    const mid = 0.5 * (baseKm + topKm);
+    return smooth(baseKm, baseKm + BASE_EDGE_KM, altKm) * (1 - smooth(mid + 0.65 * half, topKm, altKm));
 }
 
 /** Stull (2011) wet-bulb temperature, °C. Valid ~−20…50 °C, 5…99 % RH. */
@@ -302,7 +332,9 @@ const f = (x) => {
     return /[.eE]/.test(s) ? s : s + '.0';
 };
 
-export const PRECIP_SHAFT_GLSL = /* glsl */`
+/** The cloud base, shared by the rain shafts AND the 3-D cloud march
+ *  (js/cloud-volume.js) — one copy, so the shaft hangs from the drawn base. */
+export const CLOUD_BASE_GLSL = /* glsl */`
 float pdDewPointC(float tC, float rhPct) {
     float rh = clamp(rhPct, 0.1, 100.0);
     float g = log(rh / 100.0) + (17.62 * tC) / (243.12 + tC);
@@ -313,6 +345,18 @@ float pdCloudBaseKm(float tC, float rhPct) {
     float l = max(0.0, tC - td) * ${f(ESPY_M_PER_K / 1000)};
     return clamp(l, ${f(BASE_MIN_KM)}, ${f(BASE_MAX_KM)});
 }
+float pdLowDeckTopKm(float baseKm) {
+    return baseKm + ${f(LOW_DECK_DEPTH_KM)};
+}
+float pdLowDeckProfile(float altKm, float baseKm, float topKm) {
+    float hs = max(0.5 * (topKm - baseKm), 0.001);
+    float md = 0.5 * (baseKm + topKm);
+    return smoothstep(baseKm, baseKm + ${f(BASE_EDGE_KM)}, altKm) * (1.0 - smoothstep(md + 0.65 * hs, topKm, altKm));
+}
+`;
+
+/** The rain shafts' kernel: the cloud base above, then the fall. */
+export const PRECIP_SHAFT_GLSL = CLOUD_BASE_GLSL + /* glsl */`
 float pdWetBulbC(float tC, float rhPct) {
     float rh = clamp(rhPct, 5.0, 99.0);
     return tC * atan(0.151977 * sqrt(rh + 8.313659)) + atan(tC + rh) - atan(rh - 1.676331)

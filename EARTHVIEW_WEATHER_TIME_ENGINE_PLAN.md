@@ -5,6 +5,36 @@ with the first slice of T4 (the strip under the slider) on top of it.**
 Author's direction for this work: consumer-oriented, UI-first, fast and easy.
 Everything else below is planned, not built.
 
+### 2026-12-10 — task 8 shipped: the low deck stands on the LCL
+
+- The 3-D cloud march (`js/cloud-volume.js`) draws the LOW deck from each
+  column's LCL — `pdCloudBaseKm` from `CLOUD_BASE_GLSL`, the SAME generated
+  GLSL the rain shafts hang from (`PRECIP_SHAFT_GLSL` now starts with it), so
+  the drawn cloud base and the top of the shaft are one number. The deck keeps
+  its nominal 1.6 km depth (`LOW_DECK_DEPTH_KM`, from the étage table), gets a
+  sharp condensation edge at the base (`BASE_EDGE_KM` 0.12 km, a display
+  softening) and the old soft fade at the top (`lowDeckProfile`); the wet
+  bridge (one storm tower) stands on the same base, and the thin-at-the-base
+  density ramp starts at the column's own base. Mid and high decks unchanged.
+- Gated on a LOADED weather frame (RH > 0 and the cloud data strength): before
+  the feed lands the buffer is zeros, which reads −60 °C / 0 % and would lift
+  every deck to the 4.5 km clamp. `atmo-scale.js` still owns the exaggeration
+  — the LCL is handed to the march in km.
+- `?cloudbase=fixed` (`u_lcl_base` 0) is the old law bit for bit, the A/B and
+  the negative control. `window.__cloudBase` plants a column into the MARCH's
+  own inputs and renders it alone.
+- Gates: `tests/weather-derived.mjs` §7/7b (the profile and deck top
+  transliterated against the JS; no low cloud below the LCL; the fixed deck in
+  desert air sits kilometres inside the dry sub-cloud layer — the control);
+  `tests/earth-precip-volume.spec.js` test 3: side-on over a planted desert
+  column (LCL 3.81 km) and a humid one (0.89 km) the march's lowest cloud row
+  lands in each LCL band (rows 212 in 203–253, 132 in 109–137); with the fixed
+  deck both land at row 109 in the old étage and the desert one fails the
+  "tracks the LCL" probe.
+- Still NOT done: the decal and split-shell paths (software GL, phones) have
+  no vertical structure and keep their fixed shells; the IR cloud-top is not
+  checked against the LCL (a top under the base caps the column to nothing).
+
 ### 2026-12-09 — what shipped (T5: rain shafts + virga, task 9 without task 8)
 
 - **`js/weather-derived.js` (PURE)** — LCL (Espy, derived), Stull wet bulb →
@@ -23,9 +53,7 @@ Everything else below is planned, not built.
   routing, shared inputs, render order, the GPU kernel against the JS kernel,
   and the drawn shaft seen side-on ending at the ground (humid) or at
   base − evaporation depth (desert drizzle), with the no-evaporation control.
-- NOT built: task 8 (the cloud march's low deck at the LCL — the clouds are
-  still at fixed decks, so a high-LCL shaft starts inside the drawn cloud),
-  the freezing level / warm-nose phase (needs the levels source), snow-line on
+- NOT built (at the time; task 8 shipped 2026-12-10, above): the freezing level / warm-nose phase (needs the levels source), snow-line on
   terrain, the governor's per-tier shaft ladder.
 
 ### 2026-10-31 — what shipped (T1 + the T4.1/T4.2 strip)
@@ -620,7 +648,7 @@ Endpoints and field names are **unverified from the build sandbox**
 | 5 | T4.4 brush / playback / snapping / J-K-L / A/B swipe / onion skin | 3 days | 2, 4 | an instrument, not a slider |
 | 6 | T6.1 primary selector (on the LOD-plan preset doc) | 2 days | LOD plan §10.5 | one clear picture per question |
 | 7 | T4.5 drawer: meteogram + time-height section | 2–3 days | 1 | the column over time at any point |
-| 8 | T5 derived fields + LCL cloud bases | 2–3 days | 2 | clouds at the right height |
+| 8 | T5 derived fields + LCL cloud bases — **SHIPPED 2026-12-10** (march only; decals keep fixed shells) | 2–3 days | 2 | clouds at the right height |
 | 9 | T5 precipitation volume (shafts, virga, phase) — **SHIPPED 2026-12-09** (without task 8; see the status block) | 3–4 days | 8, visual dial-in §5 | rain and snow falling out of the clouds |
 | 10 | T6.2 accumulations + T6.3 tracked lows | 3 days | 2, 5 | storm totals and storm paths |
 | 11 | T6.4 aurora-through-clouds + markers | 2 days | 1, visual dial-in §8 | the product only we can make |
