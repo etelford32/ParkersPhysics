@@ -5571,12 +5571,19 @@ var cloudVolumeCompositor = null;
 if (cloudVolumeU && new URLSearchParams(location.search).get('cloudbase') === 'fixed') {
     cloudVolumeU.u_lcl_base.value = 0;
 }
+// An observed IR top below the LCL lowers the base (weather-derived.js
+// reconcileLowBase); `?cloudobs=0` is the old cap-only rule, the A/B and the
+// browser gate's negative control.
+if (cloudVolumeU && new URLSearchParams(location.search).get('cloudobs') === '0') {
+    cloudVolumeU.u_obs_base.value = 0;
+}
 // Test / capture hook: plant a column into the MARCH's own inputs (the
 // decal shells and the surface keep the page's shared textures), render the
 // march alone and read its rows back.
 window.__cloudBase = (() => {
     if (!cloudVolumeU || !cloudVolumeCompositor) return null;
-    const KEYS = ['u_cloud_layers', 'u_weather', 'u_wind', 'u_cloud_data_strength', 'u_satellite_on', 'u_sat_weight'];
+    const KEYS = ['u_cloud_layers', 'u_weather', 'u_wind', 'u_cloud_data_strength', 'u_satellite_on', 'u_sat_weight',
+                  'u_satellite', 'u_sat_detail_on', 'u_sat_blend', 'u_sat_lead'];
     const live = Object.fromEntries(KEYS.map(k => [k, cloudVolumeU[k]]));
     return {
         plant(spec) {
@@ -5588,10 +5595,40 @@ window.__cloudBase = (() => {
             cloudVolumeU.u_cloud_data_strength = { value: 1 };
             cloudVolumeU.u_satellite_on = { value: 0 };
             cloudVolumeU.u_sat_weight = { value: 0 };
+            if (spec.sat) {
+                // A planted OBSERVATION over the same disc: full cover, full
+                // confidence, and the IR code whose decode (the march's own
+                // 26.85 − b·105 ramp at 6.5 K/km against the planted 2 m T)
+                // is the requested top.
+                const { lat, lon, tC } = spec;
+                const radiusDeg = spec.sat.radiusDeg ?? spec.radiusDeg ?? 4;
+                const W = 360, H = 180, d = new Float32Array(W * H * 4);
+                const b = (26.85 - (tC - 6.5 * spec.sat.topKm)) / 105;
+                for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+                    const la = -89.5 + j, lo = -179.5 + i, k = (j * W + i) * 4;
+                    const dLon = ((lo - lon + 540) % 360) - 180;
+                    const dd = Math.hypot(la - lat, dLon * Math.cos(lat * Math.PI / 180));
+                    const seen = dd <= radiusDeg, cloud = dd <= (spec.radiusDeg ?? 4);
+                    // Cover only where the planted cloud is; the IR top and
+                    // the confidence over the (possibly wider) observed disc.
+                    d[k] = cloud ? 1 : 0; d[k + 1] = 0; d[k + 2] = seen ? b : 0; d[k + 3] = seen ? (spec.sat.conf ?? 1) : 0;
+                }
+                const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.FloatType);
+                t.magFilter = t.minFilter = THREE.LinearFilter;
+                t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+                t.flipY = true; t.needsUpdate = true;
+                cloudVolumeU.u_satellite = { value: t };
+                cloudVolumeU.u_satellite_on = { value: 1 };
+                cloudVolumeU.u_sat_weight = { value: 1 };
+                cloudVolumeU.u_sat_detail_on = { value: 0 };
+                cloudVolumeU.u_sat_blend = { value: 0 };
+                cloudVolumeU.u_sat_lead = { value: 0 };
+            }
             return spec;
         },
+        setObs: (on) => { cloudVolumeU.u_obs_base.value = on ? 1 : 0; return cloudVolumeU.u_obs_base.value; },
         setLcl: (on) => { cloudVolumeU.u_lcl_base.value = on ? 1 : 0; return cloudVolumeU.u_lcl_base.value; },
-        state: () => ({ lcl: cloudVolumeU.u_lcl_base.value, exag: cloudVolumeU.u_exag.value,
+        state: () => ({ lcl: cloudVolumeU.u_lcl_base.value, obs: cloudVolumeU.u_obs_base.value, exag: cloudVolumeU.u_exag.value,
                         mode: window.__evCloudMode?.() ?? null }),
         // Render the march ALONE (planted or live) and return, per target row
         // (bottom → top), the largest alpha between columns [x0, x1).

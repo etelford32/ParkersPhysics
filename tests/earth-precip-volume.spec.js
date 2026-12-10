@@ -252,4 +252,76 @@ test.describe('EarthView rain shafts', () => {
         expect(Math.abs(ctrlD.lowest - ctrlH.lowest), 'control: one base for both airmasses').toBeLessThanOrEqual(2 * tol);
         expect(errors, 'no page errors').toEqual([]);
     });
+
+    test('an observed IR cloud top below the LCL lowers the base; cap-only is the control', async ({ page }) => {
+        const { errors } = await boot(page);
+        await page.waitForFunction(() => !!window.__cloudBase, null, { timeout: 60_000 });
+        expect((await page.evaluate(() => window.__cloudBase.state())).obs, 'reconciliation is the default').toBe(1);
+
+        const LAT = 10, LON = 20;
+        await page.evaluate(({ LAT, LON }) => {
+            const rot = window.__precipShafts.earthRot();
+            const dir = (la, lo) => {
+                const a = la * Math.PI / 180, b = lo * Math.PI / 180;
+                const x = Math.cos(a) * Math.cos(b), y = Math.sin(a), z = -Math.cos(a) * Math.sin(b);
+                const c = Math.cos(rot), s = Math.sin(rot);
+                return [x * c + z * s, y, -x * s + z * c];
+            };
+            const n = dir(LAT, LON), m = dir(LAT, LON + 8);
+            window.__evTestPose({ pos: m.map(v => v * 1.025), look: n.map(v => v * 1.025), up: m, fov: 40 });
+        }, { LAT, LON });
+        await page.waitForTimeout(2500);
+
+        const measure = async (topKm, obs) => page.evaluate(async ({ LAT, LON, topKm, obs }) => {
+            const W = await import('/js/weather-derived.js');
+            const A = await import('/js/atmo-scale.js');
+            const C = window.__cloudBase, P = window.__precipShafts;
+            const air = { tC: 35, rhPct: 15 };
+            C.setObs(obs);
+            C.plant({ lat: LAT, lon: LON, radiusDeg: 1.5, low: 0.95, rateMmH: 0, ...air, sat: { topKm, radiusDeg: 4 } });
+            // The observation is WIDER than the planted cloud, so every cloudy
+            // texel is fully observed — at a feathered edge the base relaxes to
+            // the LCL by design, which would blur the probe.
+            const res = C.soloRows({ x0: 0.40, x1: 0.60 });
+            const exag = C.state().exag;
+            C.plant(null); C.setObs(true);
+            const rot = P.earthRot();
+            const dirW = (la, lo) => {
+                const a = la * Math.PI / 180, b = lo * Math.PI / 180;
+                const x = Math.cos(a) * Math.cos(b), y = Math.sin(a), z = -Math.cos(a) * Math.sin(b);
+                const c = Math.cos(rot), s = Math.sin(rot);
+                return [x * c + z * s, y, -x * s + z * c];
+            };
+            const rowsOf = (altKm) => [0, 2.5].map((d) => {
+                const v = P.ndc(dirW(LAT, LON + d).map(q => q * A.radiusForAltitude(altKm, exag)));
+                return (v[1] * 0.5 + 0.5) * res.h;
+            });
+            let lowest = -1;
+            for (let i = 0; i < res.h; i++) if (res.rows[i] > 0.3) { lowest = i; break; }
+            const lcl = W.cloudBaseKm(air.tC, air.rhPct);
+            const base = W.reconcileLowBase(lcl, topKm, 1).base;
+            return { lowest, maxAlpha: Math.max(...res.rows), lcl, base, topKm,
+                     baseBand: [...rowsOf(base), ...rowsOf(base + 0.6)],
+                     underTop: [...rowsOf(base), ...rowsOf(topKm)] };
+        }, { LAT, LON, topKm, obs });
+
+        const low   = await measure(2.0, true);
+        const ctrl  = await measure(2.0, false);
+        const high  = await measure(6.0, true);
+        for (const [k, v] of Object.entries({ low, ctrl, high })) console.log(k, JSON.stringify(v));
+
+        const tol = 3;
+        const inBand = (row, band) => row >= Math.min(...band) - tol && row <= Math.max(...band) + tol;
+        expect(low.base, 'the kernel lowers the base under the 2 km top').toBeLessThan(low.lcl - 2);
+        expect(low.maxAlpha, 'the observed low cloud is drawn').toBeGreaterThan(0.5);
+        expect(inBand(low.lowest, low.baseBand), `its bottom sits ~0.9 km under the observed top (row ${low.lowest} vs ${low.baseBand.map(Math.round)})`).toBe(true);
+        // NEGATIVE CONTROL: cap only — the LCL deck sits above the observed
+        // top and is capped away; no cloud under the 2 km top.
+        const ctrlUnder = ctrl.maxAlpha > 0.5 && inBand(ctrl.lowest, ctrl.underTop);
+        expect(ctrlUnder, `control: cap-only draws no cloud under the observed top (row ${ctrl.lowest}, alpha ${ctrl.maxAlpha.toFixed(2)})`).toBe(false);
+        // A top well above the LCL deck leaves the base at the LCL.
+        expect(high.base).toBeCloseTo(high.lcl, 9);
+        expect(inBand(high.lowest, high.baseBand), `a 6 km top keeps the LCL base (row ${high.lowest} vs ${high.baseBand.map(Math.round)})`).toBe(true);
+        expect(errors, 'no page errors').toEqual([]);
+    });
 });

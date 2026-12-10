@@ -55,6 +55,19 @@
  *     edge at the bottom and the old soft fade at the top. So the drawn
  *     cloud base and the top of the rain shaft are ONE number.
  *
+ *  6. AN OBSERVED CLOUD TOP OUTRANKS THE LCL (`reconcileLowBase`). The IR
+ *     top (brightness temperature against 2 m T at 6.5 K/km — the march's
+ *     own decode) is a MEASUREMENT of this pixel; the LCL is an INFERENCE
+ *     from the 2 m air of a coarse weather cell. Where the observed top sits
+ *     below LCL + OBS_TOP_FADE_KM a surface parcel cannot have made that
+ *     cloud (fog or stratus under an inversion, or a semi-transparent top
+ *     that reads warm), and the fixed rule — cap the column at the top —
+ *     deleted the observed cloud. The base is lowered to sit
+ *     OBS_TOP_FADE_KM under the observed top, weighted by the observation's
+ *     confidence so a feathered disc edge relaxes back to the LCL. The
+ *     thickness under an observed top is a DISPLAY CHOICE (IR sees only the
+ *     top): it is the cap's own lower ramp, one number for both.
+ *
  * Every coefficient below is FROM MEMORY of the cited source (`SOURCES`,
  * all `verified: false`) — no paper host was reachable when this was built.
  * Checking a row against its paper and flipping the flag is real work.
@@ -137,6 +150,27 @@ export const LOW_DECK_DEPTH_KM = DECK_ALTITUDE_KM.low.top - DECK_ALTITUDE_KM.low
 /** Width of the condensation edge at the base — a DISPLAY softening (a real
  *  cumulus base is sharp to tens of metres; drawn that sharp it aliases). */
 export const BASE_EDGE_KM = 0.12;
+
+/** The observed-top cap fades the column in over this depth below the IR
+ *  top (js/cloud-volume.js reads it), and a reconciled base sits this far
+ *  under an observed top. A display choice: IR sees only the top. */
+export const OBS_TOP_FADE_KM = 0.9;
+
+/**
+ * The low deck's base where an IR cloud top was observed. `topKm` <= 0 or
+ * `conf` 0 => the LCL unchanged. Where the LCL leaves the observed top less
+ * than OBS_TOP_FADE_KM of cloud, the base comes down to top - fade (never
+ * below BASE_MIN_KM), weighted by `conf`. Returns { base, conflict } —
+ * `conflict` says the parcel and the observation disagreed.
+ */
+export function reconcileLowBase(lclBase, topKm, conf) {
+    if (!(topKm > 0) || !(conf > 0)) return { base: lclBase, conflict: false };
+    const ceiling = topKm - OBS_TOP_FADE_KM;
+    if (lclBase <= ceiling) return { base: lclBase, conflict: false };
+    const obsBase = Math.max(BASE_MIN_KM, ceiling);
+    const w = Math.min(1, conf);
+    return { base: lclBase + (obsBase - lclBase) * w, conflict: true };
+}
 
 /** The low deck a column's cloud stands on: [LCL, LCL + nominal depth]. */
 export function lowDeckKm(tC, rhPct) {
@@ -344,6 +378,13 @@ float pdCloudBaseKm(float tC, float rhPct) {
     float td = pdDewPointC(tC, rhPct);
     float l = max(0.0, tC - td) * ${f(ESPY_M_PER_K / 1000)};
     return clamp(l, ${f(BASE_MIN_KM)}, ${f(BASE_MAX_KM)});
+}
+float pdReconciledBaseKm(float lclBase, float topKm, float conf) {
+    if (topKm <= 0.0 || conf <= 0.0) return lclBase;
+    float ceil0 = topKm - ${f(OBS_TOP_FADE_KM)};
+    if (lclBase <= ceil0) return lclBase;
+    float obsBase = max(${f(BASE_MIN_KM)}, ceil0);
+    return lclBase + (obsBase - lclBase) * min(1.0, conf);
 }
 float pdLowDeckTopKm(float baseKm) {
     return baseKm + ${f(LOW_DECK_DEPTH_KM)};

@@ -171,6 +171,43 @@ ok('the shader kernel IS the JS kernel (300 samples); a drifted constant is caug
 }
 ok('the low deck stands on the LCL; the fixed deck in desert air is the control');
 
+// ── 7c. An observed cloud top outranks the LCL ───────────────────────────────
+{
+    const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+    // The march's cover in one column: the low deck times the observed-top cap.
+    const drawn = (base, top) => {
+        const deckTop = base + W.LOW_DECK_DEPTH_KM;
+        let peak = 0, lowest = null;
+        for (let z = 0; z <= 8; z += 0.01) {
+            const c = W.lowDeckProfile(z, base, deckTop) * (1 - smooth(top - W.OBS_TOP_FADE_KM, top + 0.35, z));
+            if (c > peak) peak = c;
+            if (lowest === null && c > 0.3) lowest = z;
+        }
+        return { peak, lowest };
+    };
+    const lcl = W.cloudBaseKm(35, 15);                       // desert, 3.81 km
+    assert.equal(W.reconcileLowBase(lcl, -1, 1).base, lcl, 'no IR top: the LCL');
+    assert.equal(W.reconcileLowBase(lcl, 2, 0).base, lcl, 'no confidence: the LCL');
+    const consistent = W.reconcileLowBase(lcl, 6, 1);
+    assert.ok(!consistent.conflict && consistent.base === lcl, 'a top above the LCL deck keeps the LCL');
+    const r = W.reconcileLowBase(lcl, 2, 1);
+    assert.ok(r.conflict, 'a 2 km top under a 3.8 km LCL is a conflict');
+    near(r.base, 2 - W.OBS_TOP_FADE_KM, 1e-12, 'base sits the fade under the observed top');
+    const half = W.reconcileLowBase(lcl, 2, 0.5).base;
+    assert.ok(half > r.base && half < lcl, 'a feathered edge relaxes toward the LCL');
+    near(W.reconcileLowBase(lcl, 0.6, 1).base, W.BASE_MIN_KM, 1e-12, 'fog: floored at the drawable minimum');
+    // The observed cloud is DRAWN once reconciled…
+    const rec = drawn(r.base, 2);
+    assert.ok(rec.peak > 0.5 && rec.lowest >= r.base && rec.lowest < 2, `reconciled: cloud under the 2 km top (lowest ${rec.lowest})`);
+    // …NEGATIVE CONTROL: the cap-only rule deletes it.
+    assert.ok(drawn(lcl, 2).peak < 1e-9, 'cap only: the LCL deck above the observed top draws nothing');
+    // The shader's copy is the kernel's.
+    for (const [b, t, c] of [[lcl, 2, 1], [lcl, 2, 0.3], [lcl, 6, 1], [0.5, 0.3, 1], [1.2, -1, 1], [2, 2.5, 0]]) {
+        near(G.pdReconciledBaseKm(b, t, c), W.reconcileLowBase(b, t, c).base, 1e-12, `GLSL reconcile ${b}/${t}/${c}`);
+    }
+}
+ok('an observed cloud top outranks the LCL; cap-only deletes the observed cloud (the control)');
+
 // ── 8. Provenance ────────────────────────────────────────────────────────────
 assert.ok(W.SOURCES.length >= 6 && W.SOURCES.every((s) => s.verified === false), 'every source unverified, said so');
 ok('every coefficient carries its source, unverified');

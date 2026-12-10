@@ -5,6 +5,36 @@ with the first slice of T4 (the strip under the slider) on top of it.**
 Author's direction for this work: consumer-oriented, UI-first, fast and easy.
 Everything else below is planned, not built.
 
+### 2026-12-10 — the observed cloud top outranks the LCL
+
+- The problem task 8 left: the march caps every column at the satellite's IR
+  cloud top, so where that top sat BELOW the LCL (desert air under a low
+  stratus the satellite sees) the cap deleted the low deck — an observed cloud
+  vanished. The IR top is a MEASUREMENT of this column; the LCL is inferred
+  from the 2 m air of a ~5° weather cell. The observation wins.
+- `reconcileLowBase(lclBase, topKm, conf)` in `js/weather-derived.js` (PURE,
+  GLSL twin `pdReconciledBaseKm` in `CLOUD_BASE_GLSL`): when the top leaves
+  less than `OBS_TOP_FADE_KM` (0.9 km — the cap's own lower fade, now one
+  constant) of cloud above the LCL, the base comes down to top − 0.9 (never
+  under the 0.15 km fog floor), weighted by the satellite confidence; a top
+  above the LCL + 0.9 changes nothing. The rule MOVES THE BASE, never the
+  top. The thin-at-the-base density ramp is no deeper than half the column the
+  observed top leaves (at its full 1.26 km a 0.9 km reconciled deck drew at
+  alpha 0.30 — measured); with no IR top it is the old ramp exactly.
+- `?cloudobs=0` (`u_obs_base` 0) is the cap-only rule, the A/B and the
+  negative control. `window.__cloudBase.plant({ …, sat: { topKm, radiusDeg,
+  conf } })` plants an observed IR top into the march's own satellite inputs.
+- Gates: `tests/weather-derived.mjs` §7c (the rule's cases, the GLSL twin
+  against the JS, and a drawn-profile check: the reconciled deck draws cloud
+  under a 2 km top where cap-only draws none); `tests/earth-precip-volume.spec.js`
+  test 5, side-on over desert air (LCL 3.81 km) under an observed 2 km top:
+  reconciled, the lowest cloud row lands in the 1.1–1.7 km band (row 130,
+  alpha 1.0); cap-only draws NOTHING (alpha 0); under a 6 km top the base stays
+  on the LCL (row 206 in 203–253).
+- Not reconciled: the rain shafts still hang from the raw LCL (they read no
+  satellite input), so in a conflicted column a shaft starts above the drawn
+  base; the decal/split-shell paths keep their fixed shells.
+
 ### 2026-12-10 — task 8 shipped: the low deck stands on the LCL
 
 - The 3-D cloud march (`js/cloud-volume.js`) draws the LOW deck from each
@@ -32,8 +62,8 @@ Everything else below is planned, not built.
   deck both land at row 109 in the old étage and the desert one fails the
   "tracks the LCL" probe.
 - Still NOT done: the decal and split-shell paths (software GL, phones) have
-  no vertical structure and keep their fixed shells; the IR cloud-top is not
-  checked against the LCL (a top under the base caps the column to nothing).
+  no vertical structure and keep their fixed shells. (The IR top vs the LCL
+  is reconciled — next entry.)
 
 ### 2026-12-09 — what shipped (T5: rain shafts + virga, task 9 without task 8)
 
