@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-co2-moles', date: '2026-12-10', pr: null,
+      title: 'Exoplanet Simulator: volcanic CO₂ now counted in moles, and a known flaw in the water-escape rate', kind: 'fix',
+      section: 'deep-space', icon: 'planet',
+      summary: 'Checking the next coefficients against their sources found one wrong number, now fixed, and one that does not hold, now marked as such.',
+      highlights: [
+        'Fixed: how much pressure the volcanoes\' CO₂ adds. The model now counts it in moles at the published global rate (6×10¹² mol a year) and turns that into pressure exactly. The old constant was right while CO₂ is rare but too slow once CO₂ fills the air, so Earth\'s far-future hothouse now reaches 787 K under 49 bar of CO₂ at +2 billion years (it was 740 K under 32 bar).',
+        'Found: the rate at which water escapes to space during the boiling phase is about 35 times faster than the standard energy-limited escape law gives for today\'s Sun, and it follows the wrong kind of starlight. It is flagged as unverified and is next on the list to rebuild; the roughly 90-million-year steam phase depends on it.',
+        'Searched without finding a quoted source: how fast volcanoes wind down over billions of years, how long a young star takes to settle, and how a star\'s lifetime scales with its mass. They stay marked as written from memory.',
+      ],
+      links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-sources-checked', date: '2026-12-09', pr: null,
       title: 'Exoplanet Simulator: the first coefficients checked against their sources', kind: 'improvement',
       section: 'deep-space', icon: 'planet',

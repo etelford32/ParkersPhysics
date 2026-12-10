@@ -155,11 +155,29 @@ const run = (p, cfg) => { const g = HI.runHistory(p, cfg); let r; while (!(r = g
 const cfg = { width: 120, height: 60, futureGyr: 1 };
 const earth = run(earthInputs(), cfg);
 const today = earth.points.find(q => q.tMyr === earth.tNowMyr);
+ok('a mole of CO₂ adds the pressure physics says: trace in air, then its own weight (ledger row 9)', () => {
+    const c = CB.CO2_INVENTORY, perMolTrace = c.muBg * c.g / (c.areaM2 * 1e5), perMolPure = c.muCO2 * c.g / (c.areaM2 * 1e5);
+    near(1 / perMolTrace, 1.796e20, 0.005e20, 'trace CO₂ in 1 bar of air');
+    near(1 / perMolPure, 1.182e20, 0.005e20, 'pure CO₂');
+    // the slope at both ends
+    const dn = 1e12;
+    near(CB.pressureFromMoles(dn, 1) / dn, perMolTrace, perMolTrace * 1e-6, 'trace slope');
+    const big = 1e23, sl = (CB.pressureFromMoles(big + 1e18, 1) - CB.pressureFromMoles(big, 1)) / 1e18;
+    near(sl, perMolPure, perMolPure * 0.01, 'CO₂-dominated slope');
+    near(CB.pressureFromMoles(5e21, 0), 5e21 * perMolPure, 1e-9, 'no background: its own weight');
+    // round trip, and today's Earth: 280 ppm is ~5.0e16 mol (~600 GtC)
+    for (const pp of [1e-6, 280e-6, 0.1, 3, 92]) near(CB.pressureFromMoles(CB.molesFromPressure(pp)), pp, pp * 1e-9, `round trip ${pp}`);
+    near(CB.molesFromPressure(CB.P0_BAR) * 12e-15, 600, 15, 'pre-industrial carbon in the air, GtC');
+    // negative control: the old constant was the trace value everywhere — it fills a CO₂ hothouse ~1.5× too slowly
+    const old = 0.033 * 100, exact = CB.accumulate(30, 1, 100) - 30;
+    assert.ok(exact / old > 1.35, `the exact law adds ${exact.toFixed(2)} bar, the old one ${old.toFixed(2)}`);
+});
 ok('a dry planet keeps no thermostat: CO₂ piles up at the outgassing rate, held at the Venus anchor', () => {
     const a = CB.dryStep({ prev: { p: 1e-3 }, V: 0.5, dtMyr: 100 });
-    near(a.p, 1e-3 + CB.ACCUMULATION * 0.5 * 100, 1e-12, 'accumulation');
+    const nAdded = CB.CO2_INVENTORY.molPerYr * 1e6 * 0.5 * 100;
+    near(CB.molesFromPressure(a.p) - CB.molesFromPressure(1e-3), nAdded, nAdded * 1e-9, 'the moles outgassed are the moles in the air');
     const b = CB.dryStep({ prev: a, V: 0.5, dtMyr: 100 });
-    near(b.p - a.p, a.p - 1e-3, 1e-12, 'linear at constant outgassing');
+    near(CB.molesFromPressure(b.p) - CB.molesFromPressure(a.p), nAdded, nAdded * 1e-9, 'linear in MOLES at constant outgassing');
     const c = CB.dryStep({ prev: { p: 90 }, V: 1, dtMyr: 1000 });
     assert.equal(c.p, CB.DRY.capBar); assert.ok(c.capped);
     assert.equal(CB.dryStep({ prev: null, V: 0, dtMyr: 10 }).p, CB.P0_BAR, 'no outgassing ⇒ nothing added');

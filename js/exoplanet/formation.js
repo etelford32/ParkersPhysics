@@ -41,7 +41,7 @@ export const SOURCES = {
     disk: { cite: 'protoplanetary gas disks disperse in ~3 Myr (Haisch, Lada & Lada 2001)', verified: false },
     assembly: { cite: 'terrestrial assembly by giant impacts in ~10–100 Myr at 1 AU (Chambers 2004), scaled ∝ orbital period — a schematic', verified: false },
     magma: { cite: 'Hamano, Abe & Genda 2013, Nature 497, 607 — type I ~Myr vs type II ~100 Myr magma oceans', verified: false },
-    escape: { cite: 'energy-limited escape; red-dwarf pre-main-sequence water loss after Luger & Barnes 2015 — order of magnitude', verified: false },
+    escape: { cite: 'energy-limited escape; red-dwarf pre-main-sequence water loss after Luger & Barnes 2015 — order of magnitude. CHECKED 2026-12-10 and it does NOT hold: the energy-limited law at today\'s solar XUV gives ~0.75 m/Myr (35× lower), and it should scale with the star\'s XUV, not S (EXOPLANET_PLAN.md ledger row 5)', verified: false },
     degassing: { cite: 'most water out of the mantle at solidification, the rest over ~0.5 Gyr — schematic', verified: false },
 };
 

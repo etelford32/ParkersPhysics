@@ -171,6 +171,8 @@ export function* runHistory(p, cfg = {}) {
     // (inputs without a background pressure keep the fixed transport and report no pressure)
     const airKnown = p.atm.pressureBar != null && p.atm.mu > 0;
     const airFor = (pp, steamBar = 0) => airKnown ? airColumn({ bgBar: p.atm.pressureBar, bgMu: p.atm.mu, pCO2: carbonOn ? pp : null, pCO2Ref: P0_BAR, steamBar }) : null;
+    // the CO₂ piles up on top of the reader's background gas (carbon.js accumulate)
+    const bgBar = airKnown ? p.atm.pressureBar : 1;
     const transportOf = air => !air || (air.bar === p.atm.pressureBar && air.mu === p.atm.mu) ? p.atm.D : transportFor(air.bar, air.mu);
     for (let i = 0; i < times.length; i++) {
         const t = times[i];
@@ -193,7 +195,7 @@ export function* runHistory(p, cfg = {}) {
             // no liquid water, no rain: nothing weathers, so CO₂ piles up as in the dry hothouse
             if (carbonOn) {
                 const V = outgassing(t / 1000, p.gravity);
-                const r = dryStep({ prev, V, dtMyr: prev?.dry ? dtStep : dtStep / 2 });
+                const r = dryStep({ prev, V, dtMyr: prev?.dry ? dtStep : dtStep / 2, bgBar });
                 prev = r;
                 pt = { pCO2: r.p, tau: law.at(r.p), sol: null, snowball: false, V };
             } else {
@@ -204,7 +206,7 @@ export function* runHistory(p, cfg = {}) {
             // the dry hothouse: no rain, no weathering — CO₂ piles up (carbon.js dryStep)
             const V = outgassing(t / 1000, p.gravity);
             // the ocean ran out somewhere inside the step that first finds it gone: count half of it
-            const r = dryStep({ prev, V, dtMyr: prev?.dry ? dtStep : dtStep / 2 });
+            const r = dryStep({ prev, V, dtMyr: prev?.dry ? dtStep : dtStep / 2, bgBar });
             if (r.capped && !prev?.capped) ev(t, 'venus', 'The air holds as much CO₂ as Venus’s: the model stops adding more');
             prev = r;
             const tau = law.at(r.p);
@@ -212,7 +214,7 @@ export function* runHistory(p, cfg = {}) {
         } else if (carbonOn && hasWater) {
             const V = outgassing(t / 1000, p.gravity);
             // after a steam phase the climate starts again from the steady state (a hot start)
-            const r = cycleStep({ climate, prev: prev?.dry ? null : prev, V, landFraction: landF(t), dtMyr: dtStep });
+            const r = cycleStep({ climate, prev: prev?.dry ? null : prev, V, landFraction: landF(t), dtMyr: dtStep, bgBar });
             if (r.event === 'freeze') ev(t, 'snowball', 'The planet freezes over — a snowball');
             if (r.event === 'thaw') ev(t, 'thaw', 'Volcanic CO₂ piles up under the ice until it melts');
             prev = r;

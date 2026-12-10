@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 67 updates, logged sprint by sprint, last updated Dec 9, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: the first coefficients checked against their sources.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: the first coefficients checked against their sources.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 68 updates, logged sprint by sprint, last updated Dec 10, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: volcanic CO₂ now counted in moles, and a known flaw in the water-escape rate.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: volcanic CO₂ now counted in moles, and a known flaw in the water-escape rate.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>67</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 9, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>68</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 10, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>4</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>6</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>5</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="exoplanet-sources-checked" data-kind="improvement" data-section="deep-space">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>4</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>6</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>6</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="exoplanet-co2-moles" data-kind="fix" data-section="deep-space">
+  <div class="rd-entry-date"><time datetime="2026-12-10">Dec 10</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-fix">Fix</span><span class="rd-section">Deep Space</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#exoplanet-co2-moles" class="rd-anchor" title="Link to this update">Exoplanet Simulator: volcanic CO₂ now counted in moles, and a known flaw in the water-escape rate</a></h3>
+    <p class="rd-entry-summary">Checking the next coefficients against their sources found one wrong number, now fixed, and one that does not hold, now marked as such.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(3)</span></summary><ul><li>Fixed: how much pressure the volcanoes&#39; CO₂ adds. The model now counts it in moles at the published global rate (6×10¹² mol a year) and turns that into pressure exactly. The old constant was right while CO₂ is rare but too slow once CO₂ fills the air, so Earth&#39;s far-future hothouse now reaches 787 K under 49 bar of CO₂ at +2 billion years (it was 740 K under 32 bar).</li><li>Found: the rate at which water escapes to space during the boiling phase is about 35 times faster than the standard energy-limited escape law gives for today&#39;s Sun, and it follows the wrong kind of starlight. It is flagged as unverified and is next on the list to rebuild; the roughly 90-million-year steam phase depends on it.</li><li>Searched without finding a quoted source: how fast volcanoes wind down over billions of years, how long a young star takes to settle, and how a star&#39;s lifetime scales with its mass. They stay marked as written from memory.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="exoplanet.html">Open Exoplanet Simulator <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="exoplanet-sources-checked" data-kind="improvement" data-section="deep-space">
   <div class="rd-entry-date"><time datetime="2026-12-09">Dec 9</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
   <div class="rd-entry-body">
@@ -195,7 +205,7 @@
   <div class="rd-entry-date"><time datetime="2026-11-25">Nov 25</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.6 8.2c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/><path d="M2.6 13.4c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/><path d="M2.6 18.6c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/></svg></div>
   <div class="rd-entry-body">
-    <div class="rd-entry-meta"><span class="rd-kind rd-kind-simulation">Simulation</span><span class="rd-section">Earth</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-simulation">Simulation</span><span class="rd-section">Earth</span></div>
     <h3 class="rd-entry-title"><a href="#sea-floor-sediment" class="rd-anchor" title="Link to this update">Sea Floor: the weight of the sediment taken off the plate</a></h3>
     <p class="rd-entry-summary">Sediment lying on a plate weighs it down, and a thick pile near a margin can look like bending. The page now removes that weight before fitting the two-thickness plate, as the published trench studies do.</p>
     <details class="rd-details"><summary>What changed <span class="rd-dim">(5)</span></summary><ul><li>Sediment thickness comes from GlobSed (Straume and others, 2019). The copy used is unofficial, so the page checks it against the sea-floor age map: the sediment thins toward young sea floor, as it should.</li><li>The weight is taken off with the densities in Zhang and others&#39; table, so each metre of sediment deepens the sea floor by 0.57 m.</li><li>Fewer sections now pin down both thicknesses (16 of 72 instead of 19). Only Philippine and Izu–Bonin are quoted; Japan and Middle America drop out.</li><li>Where a section is pinned down, Zhang and others&#39; numbers fall inside ours more often for every quantity. All three agree at 7 of 15 sections, up from 5 of 19.</li><li>Each section shows how much sediment it carries. If the sediment map cannot be loaded, the page says the sediment was not removed.</li></ul></details>
@@ -205,7 +215,7 @@
   <div class="rd-entry-date"><time datetime="2026-11-25">Nov 25</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.6 8.2c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/><path d="M2.6 13.4c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/><path d="M2.6 18.6c2.4-2.4 4.8-2.4 7.2 0s4.8 2.4 7.2 0 4-2 4.4-1.4"/></svg></div>
   <div class="rd-entry-body">
-    <div class="rd-entry-meta"><span class="rd-kind rd-kind-simulation">Simulation</span><span class="rd-section">Earth</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-simulation">Simulation</span><span class="rd-section">Earth</span></div>
     <h3 class="rd-entry-title"><a href="#sea-floor-age" class="rd-anchor" title="Link to this update">Sea Floor: the age of the sea floor, and the plate before it bends</a></h3>
     <p class="rd-entry-summary">The page now knows how old the sea floor under each trench is. As the published studies do, it removes the deepening that comes with age before fitting the two-thickness plate, and that is what lets the stiffer plate further from the trench show up.</p>
     <details class="rd-details"><summary>What changed <span class="rd-dim">(5)</span></summary><ul><li>Sea-floor ages come from the map of Seton and others (2020). Where it overlaps Garcia and others&#39; table, the ages agree to within about 2 million years.</li><li>On the old plates of the western Pacific, cooling explains almost none of the tilt the earlier fit had taken up. That tilt had been standing in for the stiffer plate further out.</li><li>With the cooling removed, both thicknesses are pinned down at 19 of 72 cross-sections instead of 8. Four trenches can now be quoted: Philippine, Izu–Bonin, Japan and Middle America.</li><li>At Izu–Bonin the plate is 30 km thick near the trench and at least 38–56 km before it bends. Zhang and others give 31 and 57.</li><li>Each section also shows how deep a cooling plate of its age stays below 600 °C. At 8 of the 19 sections the fit asks for more than that, and the page says to read those with care.</li></ul></details>

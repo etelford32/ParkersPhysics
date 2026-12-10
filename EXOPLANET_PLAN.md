@@ -20,7 +20,7 @@ their sources.
    the EBM's open albedo and transport from Earth, the steam albedo from the
    page's own runaway limit, the CO₂ law through three anchors.
 4. **Emergent results are measured, never targeted** — Earth's ~70 % ocean, the
-   bimodal hypsometry, the 746 K / 34 bar far future, the ~90 Myr steam phase.
+   bimodal hypsometry, the 787 K / 49 bar far future, the ~90 Myr steam phase.
    No parameter is tuned toward them.
 5. **A coefficient written from memory says so** (`verified: false`) until it is
    checked against its source (§4). Checking is real work, not a formality.
@@ -50,7 +50,8 @@ their sources.
 - Sun at ZAMS 0.716 L☉.
 - Earth's future: the runaway starts ~+0.42 Gyr; ~231 bar of steam at
   ~1500 K for ~90 Myr while the water escapes; then the dry hothouse,
-  ~735–746 K and 32–34 bar at +2 Gyr (the two numbers depend on the grid).
+  787 K and 49 bar at +2 Gyr on both grids (740 K / 32 bar until 2026-12-10,
+  when the moles-to-bar conversion was made exact — ledger row 9).
 - Pressure following: the hothouse carries > 10× today's heat pole-ward; held
   at today's transport (the negative control) the equator–pole contrast is
   > 2.5× larger. Earth today's transport moves < 0.5 %.
@@ -58,6 +59,9 @@ their sources.
 
 ## 3. Open (ranked)
 
+0. **Rebuild the escape model** (ledger row 5): an XUV history per star and the
+   energy-limited law, which today's constant overstates ~35× for the late Sun.
+   It sets how long the steam phase lasts, so §2's 90 Myr will move.
 1. **Check the coefficients (§4).** Start with the ones that set the newest
    phases: the steam limit and plateau, the runaway edge, the escape rate.
 2. **A steam atmosphere during the early magma ocean.** `formation.js`'s type-II
@@ -86,14 +90,14 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 | 2 | steam · window | T_w 1500 K (1400–1600) | Goldblatt & Watson 2012 (~1400 K); Goldblatt et al. 2013 (~1600 K) | search | the two sources disagree by 200 K; 1500 is the midpoint, the plateau moves ~1:1 with it and the page now prints the range |
 | 3 | steam · emissivity, thick column | 0.5, 1 bar | model choices | n/a (choices) | plateau insensitive: 100 W m⁻² moves T < 1 K (gated) |
 | 4 | model · habitableZone | Kopparapu Seff(Teff) quartics | Kopparapu et al. 2013 (+erratum) | search | Sun-star terms READ in Kasting, Kopparapu et al. 2014 (PNAS, PMC4156685): 1.78 / 1.04 / 1.01 / 0.35 / 0.32, all five match (gated); runaway and recent-Venus a-terms quoted from a reproduced Table 3; **b, c, d terms still unchecked** — the cool-star edges rest on them |
-| 5 | formation · escape | 26.2 m GEL Myr⁻¹ × S × g⊕/g | energy-limited escape | false | |
+| 5 | formation · escape | 26.2 m GEL Myr⁻¹ × S × g⊕/g | energy-limited escape | false — **checked, does not hold** | the energy-limited law (ε π R³ F_XUV / GM, the form Luger & Barnes 2015 use, ε 0.1–0.3) at today's solar XUV (~4.6 erg cm⁻² s⁻¹, from memory) gives ~0.75 m GEL Myr⁻¹ — 35× below the code; and it scales with the star's XUV, which FALLS with age, not with bolometric S. The 90 Myr steam phase rests on this number. Fixing it is a model change (XUV history per star), not a coefficient edit — open, §3 |
 | 6 | carbon · forcing | ΔF = 5.35 ln(C/C₀) | Myhre et al. 1998 | search | IPCC TAR WG1 Table 6.2, citing Myhre et al. 1998b |
 | 7 | carbon · weathering | β ≈ 0.3, T_e ≈ 13.7 K | Walker, Hays & Kasting 1981 | search | both quoted by later papers citing WHAK; 13.7 K includes the runoff term (17.7 K without); original not read; sea-floor term unchecked |
-| 8 | carbon · outgassing | e-folding ~2.5 Gyr | parameterisation | false | |
-| 9 | carbon · accumulation | 7×10¹² mol C yr⁻¹; 1 bar ≈ 2×10²⁰ mol | | false | |
+| 8 | carbon · outgassing | e-folding ~2.5 Gyr | parameterisation | false | searched 2026-12-10: later papers confirm the exponential-decline FORM anchored on today's rate, but no result quoted a time scale; Sleep & Zahnle 2001 itself not reached |
+| 9 | carbon · accumulation | 6×10¹² mol yr⁻¹ (was 7); moles→bar DERIVED | Marty & Tolstikhin 1998 | search | global magmatic CO₂ 6 (4–10)×10¹² mol/a quoted in search results; the remembered '1 bar ≈ 2×10²⁰ mol' was neither convention (1.80×10²⁰ trace in air, 1.18×10²⁰ pure CO₂) and is now exact (`pressureFromMoles`, gated with its round trip, both slopes and 280 ppm ≡ 603 GtC). **Value changed**: the dry hothouse fills ~1.5× faster — Earth at +2 Gyr 740 K / 32 bar → 787 K / 49 bar |
 | 10 | stellar · gough | L = L☉ / (1 + 0.4(1 − t/t☉)) | Gough 1981 | search | same form, β = 2/5, t☉ 4.57 Gyr in Feulner 2012 and a helioseismology review |
-| 11 | stellar · zams | 40 Myr · M^−1.4 | PMS track fit | false | |
-| 12 | stellar · lifetime | 10 Gyr · M^−2.5 | textbook | false | |
+| 11 | stellar · zams | 40 Myr · M^−1.4 | PMS track fit | false | searched 2026-12-10: Baraffe et al. 2015 (A&A 577, A42) has the tracks but its host and arXiv are blocked; no result quoted a contraction time |
+| 12 | stellar · lifetime | 10 Gyr · M^−2.5 | textbook | false | searched 2026-12-10: no result stated the scaling |
 | 13 | formation · disk | ~3 Myr | Haisch, Lada & Lada 2001 | false | |
 | 14 | formation · assembly | 10–100 Myr at 1 AU | Chambers 2004 | false | |
 | 15 | formation · magma | type I ~Myr, type II ~100 Myr | Hamano, Abe & Genda 2013 | false | |
@@ -114,7 +118,7 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 | 30 | evolution · orogen / growth / reorg | τ 150 Myr; growth curve; 150–300 Myr | schematic | false | |
 | 31 | transit · LIMB | u1 0.44, u2 0.23 | Sun-like visible | false | |
 
-Progress: 6 of 31 rows checked (2026-12-09: rows 1, 2, 4, 6, 7, 10 — all `search`; none needed its value changed). `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
+Progress: 7 of 31 rows checked (2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence). Row 5 was checked and FAILS: it stays `false` until the escape model is rebuilt. Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
 
 Order of work: rows 1, 2, 4, 5 (they set the runaway and steam phases), then
 6–12 (the carbon cycle and the star's history, which set the whole time line),
