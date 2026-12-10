@@ -16,8 +16,12 @@ import { createHash } from 'node:crypto';
 import {
     GRID_W, GRID_H, gridRow, rowLat, encodeBand, decodeBand,
     probabilityTexture, ovationDisplay, OVATION_DISPLAY_GLSL, P_FULL, capReport,
+    cellsFromBand, bandField,
 } from '../js/ovation-grid.js';
-import { P_FULL as HERO_P_FULL } from '../js/hero-aurora.js';
+import {
+    P_FULL as HERO_P_FULL, auroraProduct, dipoleFrame, curtainDirection, canonToLatLon,
+    sampleGrid, TH_MIN, TH_MAX, TH_STEP, P_VALID,
+} from '../js/hero-aurora.js';
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('  ✓', name); };
@@ -205,6 +209,87 @@ ok('EarthView draws the oval from `band` and the shader does not re-boost by hem
     const ifdef = skin.lastIndexOf('#ifdef EARTH_PHYSICAL_LIGHT', decl);
     const endif = skin.indexOf('#endif', ifdef);
     assert.ok(ifdef >= 0 && decl < endif, 'u_ovation is inside #ifdef EARTH_PHYSICAL_LIGHT');
+});
+
+// ── 2026-12-10: AurOracle's globe and the hero read `band` too ─────────────
+const REAL = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/aurora/ovation-latest-2026-12-09.json.gz', import.meta.url))).toString());
+const realBand = encodeBand(REAL.coordinates);
+/** Southernmost northern latitude with p ≥ 4 and the number of empty 2° northern longitudes. */
+function northEdge(cells) {
+    let edge = 90; const byLon = new Set();
+    for (const [lon, lat, p] of cells) if (lat > 0 && p >= 4) { edge = Math.min(edge, lat); byLon.add(lon); }
+    return { edge, lonsCovered: byLon.size };
+}
+
+ok('cellsFromBand keeps the real quiet day\'s equatorward edge the capped list lost', () => {
+    const all = cellsFromBand(realBand, { minProb: 4, lonStride: 1 });
+    const drawn = cellsFromBand(realBand, { minProb: 4, lonStride: 2 });
+    assert.ok(all && drawn);
+    const full = northEdge(drawn);
+    assert.equal(full.edge, 60, 'the band reaches 60° N');
+    assert.equal(full.lonsCovered, 180, 'no northern 2° longitude is empty');
+    assert.ok(all.length > drawn.length * 1.8, 'stride 2 is half the 1° list');
+    for (const [lon, lat, p] of drawn) assert.ok(lon % 2 === 0 && lat >= -90 && lat <= 90 && p >= 4);
+    // Negative control: the route's capped list (700 brightest, |lat| ≥ 40, 2° stride).
+    const capped = REAL.coordinates.filter(([lon, lat, p]) => lon % 2 === 0 && Math.abs(lat) >= 40 && p >= 4)
+        .sort((a, b) => b[2] - a[2]).slice(0, 700);
+    const c = northEdge(capped);
+    assert.ok(c.edge > full.edge + 4 && c.lonsCovered < 120, `capped edge ${c.edge}°, ${c.lonsCovered} lons`);
+});
+
+ok('cellsFromBand / bandField refuse a missing or malformed band', () => {
+    for (const bad of [null, undefined, {}, { w: 360, h: 181, lat0: -90, data: 'AAAA' }, 'x']) {
+        assert.equal(cellsFromBand(bad), null);
+        assert.equal(bandField(bad), null);
+    }
+    const f = bandField(realBand);
+    assert.equal(f.length, GRID_W * GRID_H);
+    const i = gridRow(65) * GRID_W + 100;
+    const want = REAL.coordinates.find(([lon, lat]) => lon === 100 && lat === 65)[2];
+    assert.equal(f[i], Math.round(want), 'field index = gridRow(lat)·360 + lonEast');
+});
+
+ok('the hero draws its oval on NOAA\'s crest from the band; the capped list misplaced it', () => {
+    const now = new Date(REAL['Observation Time']);
+    const updated = now.toISOString();
+    const capped = REAL.coordinates.filter(([lon, lat, p]) => lon % 2 === 0 && Math.abs(lat) >= 40 && p >= 4)
+        .sort((a, b) => b[2] - a[2]).slice(0, 700);
+    const withBand = auroraProduct({ data: { updated, band: realBand, cells: capped } }, now);
+    const cellsOnly = auroraProduct({ data: { updated, cells: capped } }, now);
+    assert.ok(withBand.ok && cellsOnly.ok);
+    assert.equal(withBand.source, 'band');
+    assert.equal(cellsOnly.source, 'cells', 'no band ⇒ the capped list');
+    // The truth: per magnetic azimuth, the colatitude of the brightest cell
+    // of the COMPLETE grid, averaged over azimuths that have an oval.
+    const f = bandField(realBand), frame = dipoleFrame(now);
+    let sum = 0, cnt = 0;
+    for (let k = 0; k < 180; k++) {
+        const phi = (k / 180) * 2 * Math.PI;
+        let best = -1, bt = 0;
+        for (let th = TH_MIN; th <= TH_MAX + 1e-9; th += TH_STEP) {
+            const { lat, lon } = canonToLatLon(curtainDirection(frame, phi, th, true));
+            const p = sampleGrid(f, lat, lon);
+            if (p > best) { best = p; bt = th; }
+        }
+        if (best >= P_VALID) { sum += bt; cnt++; }
+    }
+    const crest = sum / cnt;
+    const eb = Math.abs(withBand.north.meanColatDeg - crest);
+    const ec = Math.abs(cellsOnly.north.meanColatDeg - crest);
+    assert.ok(eb < 1, `band oval ${withBand.north.meanColatDeg.toFixed(2)}° vs crest ${crest.toFixed(2)}°`);
+    assert.ok(ec > 3, `negative control: capped oval ${cellsOnly.north.meanColatDeg.toFixed(2)}° misses the crest by > 3°`);
+    // A malformed band falls back rather than drawing nothing.
+    const fb = auroraProduct({ data: { updated, band: { data: 'zz' }, cells: capped } }, now);
+    assert.equal(fb.source, 'cells');
+});
+
+ok('AurOracle reads the band for its globe and city lookups', () => {
+    const a = src('js/auroracle.js');
+    assert.match(a, /cellsFromBand\(d\?\.band, \{ ?minProb: 4, lonStride: 1 ?\}\)/);
+    assert.match(a, /cellsFromBand\(d\?\.band, \{ ?minProb: 4, lonStride: 2 ?\}\)/);
+    assert.match(a, /state\.cells = full \?\? d\.cells/);
+    const h = src('js/hero-aurora.js');
+    assert.match(h, /bandField\(d\?\.band\)/);
 });
 
 console.log(`ovation-grid: ${n} checks passed`);

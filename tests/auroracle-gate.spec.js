@@ -27,6 +27,7 @@
  * Run: npx playwright test tests/auroracle-gate.spec.js
  */
 
+import { encodeBand } from '../js/ovation-grid.js';
 import { test, expect } from '@playwright/test';
 import { stubSupabaseSession } from './fixtures/supabase-session.mjs';
 
@@ -318,4 +319,41 @@ test.describe('AurOracle 3D globe', () => {
         await page.evaluate(() => { window.__auroracle.globe._pointsMat.uniforms.uSize.value *= 100; });
         expect(await cornerSky(page)).toBeGreaterThan(150);
     });
+});
+
+test.describe('AurOracle draws the COMPLETE OVATION grid', () => {
+    // A planted ring at 58–64° N, dim at its edge: the cells AurOracle uses
+    // must come from `band` (every 1° cell), not the capped `cells` list.
+    const coords = [];
+    for (let lon = 0; lon < 360; lon++) for (let lat = -90; lat <= 90; lat++) {
+        const p = lat >= 58 && lat <= 64 ? (lat === 58 ? 5 : 30) : 0;
+        coords.push([lon, lat, p]);
+    }
+    for (const withBand of [true, false]) {
+        test(withBand ? 'band ⇒ the 1° grid, edge cells included'
+                      : 'NEGATIVE CONTROL: no band ⇒ the capped list', async ({ page }) => {
+            await mockFeeds(page, { auroraBody: seriesBody(60) });
+            await page.unroute('**/api/noaa/aurora-grid');
+            await page.route('**/api/noaa/aurora-grid', r => r.fulfill({ status: 200, contentType: 'application/json',
+                body: JSON.stringify({ data: { updated: new Date().toISOString(), north_gw: 20, south_gw: 18,
+                    activity: 'moderate', power_source: 'swpc-published',
+                    cells: [[250, 62, 30], [252, 62, 30]], cell_count: 2,
+                    ...(withBand ? { band: encodeBand(coords) } : {}) } }) }));
+            await setAuth(page, 'basic');
+            await page.goto('/auroracle.html');
+            await page.waitForFunction(() => window.__auroracle?.state?.cellsSource, null, { timeout: 30_000 });
+            const r = await page.evaluate(() => {
+                const s = window.__auroracle.state;
+                return { src: s.cellsSource, n: s.cells.length, edge: s.cells.filter(c => c[1] === 58).length };
+            });
+            if (withBand) {
+                expect(r.src).toBe('band');
+                expect(r.edge).toBe(360);
+                expect(r.n).toBe(360 * 7);
+            } else {
+                expect(r.src).toBe('cells');
+                expect(r.edge).toBe(0);
+            }
+        });
+    }
 });

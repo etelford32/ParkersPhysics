@@ -31,6 +31,7 @@ import {
   removeLocationFromList, locationId,
 } from './user-location.js';
 import { solarPosition } from './sun-altitude.js';
+import { cellsFromBand } from './ovation-grid.js';
 import { openGate, consumeResume, hasProvisionalAccount } from './gate-modal.js';
 
 /* ════ lightweight physical odds model (identical to aurora.html sketch) ════ */
@@ -1101,11 +1102,20 @@ async function refreshAuroraGrid() {
     const r = await fetch('/api/noaa/aurora-grid', { mode: 'cors' });
     const j = await r.json();
     const d = j?.data;
-    if (!d || !Array.isArray(d.cells)) throw new Error('no cells');
-    state.cells = d.cells;
-    if (globe) { globe.setSubsolar(new Date()); globe.setAurora(d); }
+    // THE COMPLETE GRID (2026-12-10, js/ovation-grid.js cellsFromBand): the
+    // route's `cells` is capped at 700 and drops the oval's dim equatorward
+    // edge first, so the globe, "your sky" and the brightest-places list all
+    // read `band`. City lookups take every 1° cell; the globe draws every
+    // second longitude (the spacing its point size was tuned on). `cells`
+    // stays the fallback for a response without a band.
+    const full  = cellsFromBand(d?.band, { minProb: 4, lonStride: 1 });
+    const drawn = cellsFromBand(d?.band, { minProb: 4, lonStride: 2 });
+    if (!full && (!d || !Array.isArray(d.cells))) throw new Error('no cells');
+    state.cells = full ?? d.cells;
+    state.cellsSource = full ? 'band' : 'cells';
+    if (globe) { globe.setSubsolar(new Date()); globe.setAurora({ ...d, cells: drawn ?? d.cells }); }
     renderScopePower(d);
-    renderBrightest(d.cells);
+    renderBrightest(state.cells);
     const pip = document.getElementById('au-scope-pip'); if (pip) pip.classList.add('live');
   } catch (_) {
     state.cells = null;

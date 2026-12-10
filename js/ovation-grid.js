@@ -139,3 +139,37 @@ export function capReport(coordinates, { minLat = 40, minProb = 4, stride = 2, c
     }
     return { qualifying, kept: Math.min(cap, qualifying), dropped: Math.max(0, qualifying - cap) };
 }
+
+/**
+ * The COMPLETE grid as a cell list — what AurOracle's globe and city lookups
+ * read instead of the route's capped `cells` (2026-12-10). No latitude floor
+ * and no cap: a storm's dim equatorward edge is exactly what the cap dropped
+ * first. `lonStride` thins the DRAWN points only (2 matches the spacing the
+ * globe's point size was tuned on); city probabilities read stride 1.
+ * @param {object} band     the route's `band` (see encodeBand)
+ * @param {{minProb?: number, lonStride?: number}} [opts]
+ * @returns {Array<[number, number, number]>|null}  [lonEast, lat, prob %], or
+ *          null when the band is missing or malformed (caller falls back)
+ */
+export function cellsFromBand(band, { minProb = 4, lonStride = 1 } = {}) {
+    const u8 = decodeBand(band);
+    if (!u8) return null;
+    const out = [];
+    for (let r = 0; r < GRID_H; r++) {
+        const lat = rowLat(r);
+        for (let lon = 0; lon < GRID_W; lon += lonStride) {
+            const p = u8[r * GRID_W + lon];
+            if (p >= minProb) out.push([lon, lat, p]);
+        }
+    }
+    return out;
+}
+
+/**
+ * The complete grid as a dense Float32 field in the hero's layout (row =
+ * lat + 90, col = lonEast — identical to the band's), or null.
+ */
+export function bandField(band) {
+    const u8 = decodeBand(band);
+    return u8 ? Float32Array.from(u8) : null;
+}
