@@ -455,6 +455,16 @@ html.theme-light .nav-drop-all:hover { color: var(--pl-blue-deep, #0b4aa8); }
     .nav-burger { display: flex; }
     .nav-spacer, .nav-auth-sep { display: none; }
 
+    /* The OPEN burger panel is on top of the page, cookie banner included.
+     * The panel's own z-index (700) only ranks it inside the nav, whose
+     * sticky z-index 600 is the stacking context; the consent banner
+     * (js/cookie-consent.js) is fixed at 9000 on <body>, so it sat over the
+     * panel's bottom ~200px and a first visitor's tap there hit the banner
+     * and closed the menu. While the panel is open the whole bar rises above
+     * the banner (9000) and stays below the consent modal (9100), which a
+     * visitor opens from the banner itself. Closed, the bar is back at 600. */
+    body > nav:has(.nav-menu.open) { z-index: 9050; }
+
     /* Utility links — stack as a row inside the mobile menu */
     .nav-utility-links {
         flex-direction: row; flex-wrap: wrap; gap: 14px;

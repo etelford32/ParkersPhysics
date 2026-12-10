@@ -506,6 +506,80 @@ test.describe('nav — touch', () => {
         }
     });
 
+    test('the open menu is above the cookie banner, and a tap there reaches the menu', async ({ page }) => {
+        // A first visitor has made no consent choice, so the banner is up.
+        await page.addInitScript(() => { try { localStorage.removeItem('pp_consent_v1'); } catch {} });
+        await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
+        await waitForNavStable(page);
+        await expect(page.locator('.pp-consent-banner')).toBeVisible();
+
+        await tap(page, page.locator('#nav-burger'));
+        await expect(page.locator('#nav-menu')).toHaveClass(/open/);
+        await page.waitForTimeout(300);
+
+        // What is on top where the banner and the open panel OVERLAP? (The
+        // panel is only as tall as its content; below it the banner is
+        // rightly on top of the page.)
+        const probe = () => page.evaluate(() => {
+            const b = document.querySelector('.pp-consent-banner').getBoundingClientRect();
+            const m = document.querySelector('#nav-menu').getBoundingClientRect();
+            const top = Math.max(b.top, m.top), bottom = Math.min(b.bottom, m.bottom);
+            if (bottom - top < 20) return [];
+            const xs = [0.15, 0.5, 0.85].map(f => b.left + b.width * f);
+            const ys = [top + 6, (top + bottom) / 2, bottom - 6];
+            const hits = [];
+            for (const x of xs) for (const y of ys) {
+                const el = document.elementFromPoint(x, y);
+                hits.push(el?.closest('#nav-menu') ? 'menu'
+                        : el?.closest('.pp-consent-banner') ? 'banner' : (el?.tagName || 'none'));
+            }
+            return hits;
+        });
+        const hits = await probe();
+        expect(hits.filter(h => h === 'banner'),
+            `the banner covers the open menu at ${hits.filter(h => h === 'banner').length} of ${hits.length} points`)
+            .toHaveLength(0);
+        expect(hits.filter(h => h === 'menu').length,
+            'the open menu does not reach the banner area — the probe measured nothing').toBeGreaterThan(0);
+
+        // Closed, the bar drops back to its usual 600.
+        await tap(page, page.locator('#nav-burger'));
+        await expect(page.locator('#nav-menu')).not.toHaveClass(/open/);
+        expect(await page.evaluate(() => getComputedStyle(document.querySelector('body > nav')).zIndex)).toBe('600');
+
+        // NEGATIVE CONTROL: put the old stacking back (the bar at 600 while
+        // open) and the same probe must find the banner on top.
+        const legacyStyle = await page.addStyleTag({ content: 'body > nav { z-index: 600 !important; }' });
+        await tap(page, page.locator('#nav-burger'));
+        await expect(page.locator('#nav-menu')).toHaveClass(/open/);
+        await page.waitForTimeout(300);
+        const legacy = await probe();
+        expect(legacy.filter(h => h === 'banner').length,
+            'negative control: with the old z-index the probe should see the banner').toBeGreaterThan(0);
+        await legacyStyle.evaluate(el => el.remove());
+        await page.waitForTimeout(100);
+
+        // A real tap on a menu link inside the overlap must follow that link
+        // (before the fix it landed on the banner's text).
+        const link = await page.evaluate(() => {
+            const b = document.querySelector('.pp-consent-banner').getBoundingClientRect();
+            for (const a of document.querySelectorAll('#nav-menu a[href]')) {
+                const r = a.getBoundingClientRect();
+                const cy = (r.top + r.bottom) / 2, cx = (r.left + r.right) / 2;
+                if (r.height > 0 && cy > b.top + 4 && cy < b.bottom - 4
+                    && document.elementFromPoint(cx, cy)?.closest('a') === a) {
+                    return { x: cx, y: cy, href: a.href };
+                }
+            }
+            return null;
+        });
+        expect(link, 'no menu link sits in the banner area — nothing to tap').not.toBeNull();
+        await Promise.all([
+            page.waitForURL(u => u.href.split('#')[0] === link.href.split('#')[0], { timeout: 10000 }),
+            page.touchscreen.tap(link.x, link.y),
+        ]);
+    });
+
     test('no touch target in the menu is under 44px', async ({ page }) => {
         await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
         await waitForNavStable(page);
