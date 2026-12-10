@@ -167,9 +167,30 @@ near(coxMunkVariance(7), 0.003 + 0.00512 * 7, 1e-12, 'Cox & Munk 1954: σ² = 0.
     }
     const skin = readFileSync(new URL('../js/earth-skin.js', import.meta.url), 'utf8');
     ok(skin.includes("from './earth-surface-light.js'"), 'earth-skin imports the ONE lighting kernel');
-    ok(/#ifdef EARTH_PHYSICAL_LIGHT\n\$\{EARTH_LIGHT_GLSL\}\n#endif/.test(skin), 'the kernel GLSL compiles only on the opt-in path');
+    {
+        // The kernel must sit INSIDE an `#ifdef EARTH_PHYSICAL_LIGHT … #endif`
+        // block (the OVATION sampler joined that block on 2026-12-09, so the
+        // `#endif` no longer follows the kernel on the next line).
+        const at = skin.indexOf('#ifdef EARTH_PHYSICAL_LIGHT\n${EARTH_LIGHT_GLSL}\n');
+        const end = at < 0 ? -1 : skin.indexOf('#endif', at);
+        const between = at < 0 ? '' : skin.slice(at + 1, end);
+        ok(at >= 0 && end > at && !/#if|#else/.test(between), 'the kernel GLSL compiles only on the opt-in path');
+    }
     ok(skin.includes("'#define EARTH_PHYSICAL_LIGHT\\n#define GEO_SEAMLESS\\n' + EARTH_FRAG"),
         'EARTH_FRAG_PHYSICAL is EARTH_FRAG + the physical and seam-safe defines');
+    {
+        // The space-weather ground glows (X-ray flash, ring-current band,
+        // southward-Bz wash) are display cues, not light: on the physical path
+        // they ride the Aurora layer's switch. Ungated, a live active day lit
+        // 28-81 % of the night disc with every layer off (2026-12-10).
+        const phys = skin.slice(skin.indexOf('base += EL_LAMP * lamps'), skin.indexOf('#else\n    // ═══ LEGACY'));
+        const gate = phys.indexOf('if (u_aurora_on > 0.5) {\n        if (u_xray');
+        ok(gate >= 0, 'physical path: the space-weather glows sit under the Aurora switch');
+        for (const u of ['u_xray > 0.25', 'u_dst_norm > 0.08', 'u_bz_south > 0.15']) {
+            const i = phys.indexOf(u);
+            ok(i > gate && phys.lastIndexOf('if (u_aurora_on > 0.5) {', i) === gate, `physical path: ${u} is gated by u_aurora_on`);
+        }
+    }
     const page = readFileSync(new URL('../earth.html', import.meta.url), 'utf8');
     ok(/fragmentShader: EARTH_SURFACE_FRAG,\s*\n/.test(page) && (page.match(/fragmentShader: EARTH_SURFACE_FRAG/g) || []).length === 2,
         'earth.html hands the SAME shader text to the globe and the terrain patch');

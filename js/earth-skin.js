@@ -505,19 +505,32 @@ void main() {
         float nightM = 1.0 - smoothstep(-0.20, 0.30, muS);
         base += auroraColor(sinAbs, lonRad, u_kp) * nightM * 0.35;
     }
-    if (u_xray > 0.25 && dayMixS > 0.4) {
-        float flash = (u_xray - 0.25) / 0.75 * dayMixS;
-        base += vec3(0.3, 0.5, 1.0) * flash * 0.30 * 0.75;
-    }
-    if (u_dst_norm > 0.08) {
-        float absLat = abs(uvToLatLon(vUv).x);
-        float rcZone = smoothstep(0.0, 0.20, 0.55 - absLat) * (1.0 - dayMixS);
-        base += vec3(0.85, 0.25, 0.05) * rcZone * u_dst_norm * 0.28 * 0.35;
-    }
-    if (u_bz_south > 0.15) {
-        float bzGlow = (u_bz_south - 0.15) / 0.85;
-        float nightM = 1.0 - smoothstep(-0.25, 0.10, muS);
-        base += vec3(0.10, 0.35, 0.90) * bzGlow * nightM * 0.12 * 0.35;
+    // The three space-weather glows below are DISPLAY cues, not light a
+    // camera would record (no ground emission follows Dst or IMF Bz, and an
+    // X-ray flare does not brighten the visible disc). They ride the Aurora
+    // layer's switch (u_aurora_on) on this path, so with that layer off the
+    // surface carries only what the lighting model puts there: until
+    // 2026-12-10 they had no switch at all, and an ordinary active day
+    // (Bz < -4.5 nT or Dst < -16 nT, live) washed the night side blue and
+    // banded the low latitudes orange — measured as 28-81 % of the night
+    // disc lit in tests/earth-surface-light.spec.js, which now plants a
+    // storm to keep that from coming back. The legacy branch below is shared
+    // with five other pages and keeps its old, ungated glows.
+    if (u_aurora_on > 0.5) {
+        if (u_xray > 0.25 && dayMixS > 0.4) {
+            float flash = (u_xray - 0.25) / 0.75 * dayMixS;
+            base += vec3(0.3, 0.5, 1.0) * flash * 0.30 * 0.75;
+        }
+        if (u_dst_norm > 0.08) {
+            float absLat = abs(uvToLatLon(vUv).x);
+            float rcZone = smoothstep(0.0, 0.20, 0.55 - absLat) * (1.0 - dayMixS);
+            base += vec3(0.85, 0.25, 0.05) * rcZone * u_dst_norm * 0.28 * 0.35;
+        }
+        if (u_bz_south > 0.15) {
+            float bzGlow = (u_bz_south - 0.15) / 0.85;
+            float nightM = 1.0 - smoothstep(-0.25, 0.10, muS);
+            base += vec3(0.10, 0.35, 0.90) * bzGlow * nightM * 0.12 * 0.35;
+        }
     }
 
     gl_FragColor = vec4(base, 1.0);

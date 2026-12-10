@@ -50,7 +50,7 @@ const OFF_LAYERS = ['lyr-clouds', 'lyr-obs-sst', 'lyr-isobars', 'lyr-wind', 'lyr
                     // below Kp 1.5, so on quiet days it never entered this measurement).
                     'lyr-aurora'];
 
-async function measure(page, query) {
+async function measure(page, query, { storm = false } = {}) {
     const errors = [];
     page.on('pageerror', (err) => errors.push(err.message));
     page.on('console', (m) => {
@@ -61,6 +61,15 @@ async function measure(page, query) {
         const file = MAPS[name];
         if (!file) return route.abort();
         return route.fulfill({ status: 200, contentType: 'image/webp', body: readFileSync(new URL(`../${file}`, import.meta.url)) });
+    });
+    // On `window` the page's own swpc-update listener runs BEFORE any listener a
+    // test adds later (measured: a capture listener added after boot saw the
+    // live event and swallowed it, and the page had already applied it), so
+    // the swallow goes in ahead of every page script and arms on __gateHoldSw.
+    await page.addInitScript(() => {
+        window.addEventListener('swpc-update', (e) => {
+            if (window.__gateHoldSw && !e.detail?.__gate) e.stopImmediatePropagation();
+        }, { capture: true });
     });
     await page.goto('/earth.html' + query, { waitUntil: 'domcontentloaded', timeout: 120_000 });
     await page.waitForFunction(() => typeof window.__evFrameStats === 'function', null, { timeout: 120_000 });
@@ -89,6 +98,25 @@ async function measure(page, query) {
     await page.waitForFunction(() => !window.__evCamera().flying, null, { timeout: 120_000 });
     const views = {};
     for (const [name, sign] of [['day', 1], ['night', -1]]) {
+        // PLANTED SPACE WEATHER, so no number here depends on NOAA (the local dev
+        // server reaches it live). The space-weather ground glows — X-ray dayside
+        // flash, ring-current band, southward-Bz wash — are display cues: on the
+        // physical path they ride the Aurora switch since 2026-12-10 (before that
+        // an ordinary active day lit 28 % (Dst) to 81 % (Bz) of this night disc
+        // with every layer off), while the legacy path draws them ungated, and a
+        // live X-ray flash lifted legacy's noon to 146.8 against 124.7 recorded.
+        // So BOTH pages are measured under one QUIET state, and the physical night
+        // is re-measured under a STORM (Dst -200 nT, Bz -30 nT, X-ray flash full)
+        // that drives every glow to full — it must stay dark with the Aurora off.
+        // The swallow (addInitScript) keeps the live feed from replacing either.
+        await page.evaluate(({ stormy }) => {
+            window.__gateHoldSw = true;
+            const base = window.__evLastSw?.() ?? {};
+            window.dispatchEvent(new CustomEvent('swpc-update', { detail: { ...base, __gate: true,
+                dst_index: stormy ? -200 : 0,
+                derived: { ...(base.derived ?? {}), xray_intensity: stormy ? 1 : 0 },
+                solar_wind: { ...(base.solar_wind ?? {}), bz: stormy ? -30 : 0 } } }));
+        }, { stormy: name === 'night' && storm });
         views[name] = await page.evaluate(async (sign) => {
             const [x, y, z] = window.__evCamera().pos;
             // Day: the Sun 20° north of the camera (overhead light, the
@@ -113,14 +141,16 @@ async function measure(page, query) {
             const all  = window.__evFrameStats({ ...box, lit: 0 });   // meanMax over every pixel
             const seen = window.__evFrameStats({ ...box, lit: 8 });     // any ground visible at all
             const core = window.__evFrameStats({ ...box, lit: 150 });
-            return { meanMax: all.meanMax, fracSeen: seen.lit / seen.n, lampCores: core.lit, n: all.n };
+            const sw = window.__evLastSw?.() ?? {};
+            return { meanMax: all.meanMax, fracSeen: seen.lit / seen.n, lampCores: core.lit, n: all.n,
+                     planted: { dst: sw.dst_index, bz: sw.solar_wind?.bz, xray: sw.derived?.xray_intensity } };
         }, sign);
     }
     return { views, errors };
 }
 
 test('physical surface: dark night, emitted lamps, the map at noon — and legacy fails each', async ({ page, browser }) => {
-    const phys = await measure(page, '');
+    const phys = await measure(page, '', { storm: true });
     const legacyPage = await browser.newPage();
     const leg = await measure(legacyPage, '?earthlight=legacy');
     await legacyPage.close();
@@ -130,7 +160,10 @@ test('physical surface: dark night, emitted lamps, the map at noon — and legac
     for (const r of [phys, leg]) expect(r.views.day.meanMax, 'the day disc rendered at all').toBeGreaterThan(40);
 
     // 1. dark night (measured 2026-10-30 on SwiftShader, fixed place + held Sun: physical 0.091, legacy 0.862)
-    expect(phys.views.night.fracSeen, 'physical night side is dark but for the lamps').toBeLessThan(0.12);
+    expect(phys.views.night.planted, 'the planted storm held through the measurement').toEqual({ dst: -200, bz: -30, xray: 1 });
+    for (const v of [phys.views.day, leg.views.day, leg.views.night])
+        expect(v.planted, 'the planted quiet state held').toEqual({ dst: 0, bz: 0, xray: 0 });
+    expect(phys.views.night.fracSeen, 'physical night side is dark but for the lamps (under a planted storm)').toBeLessThan(0.12);
     expect(leg.views.night.fracSeen, 'NEGATIVE CONTROL: legacy painted the day photo on the night side').toBeGreaterThan(0.25);
 
     // 2. lamps are emitters (measured: physical 4214 core pixels, legacy 1408)
