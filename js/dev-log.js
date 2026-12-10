@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-xuv-escape', date: '2026-12-10', pr: null,
+      title: 'Exoplanet Simulator: water now escapes at the rate the star\'s X-ray and ultraviolet light allows', kind: 'fix',
+      section: 'deep-space', icon: 'planet',
+      summary: 'The water-escape rate found wrong last time is rebuilt on the physics it should follow, and Earth\'s far future changes with it.',
+      highlights: [
+        'Each star now has an X-ray and extreme-ultraviolet history: very active while young (about a thousandth of its light for the Sun\'s first ~60 million years, for billions of years around a red dwarf), then fading. The Sun\'s curve passes through today\'s measured value and the published fit of how it faded.',
+        'Water is driven off at the standard energy-limited rate set by that light, not by the star\'s total brightness. For today\'s Sun that is under a metre of ocean per million years, about 35 times slower than before.',
+        'What changes: when Earth\'s oceans boil in about 420 million years they now stay in the air as a hot steam atmosphere for billions of years; about 70 % is still there 2 billion years from now. A planet with little water, or around a red dwarf, still dries out and becomes a carbon-dioxide hothouse.',
+        'Not modelled, and said on the page: the oxygen the escaping hydrogen leaves behind.',
+      ],
+      links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-co2-moles', date: '2026-12-10', pr: null,
       title: 'Exoplanet Simulator: volcanic CO₂ now counted in moles, and a known flaw in the water-escape rate', kind: 'fix',
       section: 'deep-space', icon: 'planet',

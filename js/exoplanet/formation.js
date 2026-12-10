@@ -20,11 +20,17 @@
 //     above it the steam blanket keeps the surface molten for ~100 Myr while
 //     the water escapes to space (TYPE II, Venus's likely history);
 //   * water escapes ONLY while the starlight is above the runaway limit (a
-//     steam atmosphere reaches high enough to be photolysed); the rate is an
-//     energy-limited ORDER OF MAGNITUDE (`ESCAPE`), scaled by S and 1/g.
-//     Because red dwarfs spend their first ~Gyr far brighter than today, a
-//     planet in today's habitable zone of one can lose oceans before its star
-//     settles (Luger & Barnes 2015) — the page shows that, not hides it.
+//     steam atmosphere reaches high enough to be photolysed), at the ENERGY-
+//     LIMITED rate driven by the star's XUV (`escapeRate`):
+//         dM_H/dt = ε·π·R³·F_XUV/(G·M) = ε·π·R·F_XUV/g,
+//     the hydrogen of the water escaping and its oxygen left behind, so the
+//     water lost is 9× that mass; as a global layer that is 9·ε·F_XUV/(4ρ_w·g·R).
+//     F_XUV is the star's OWN XUV history (stellar.js `xuvHistory`): saturated
+//     early, then fading as t^−1.23 — so most of the loss happens young, and a
+//     red dwarf, saturated for Gyr, loses far more (Luger & Barnes 2015).
+//     Earth at today's solar XUV: ~0.8 m per Myr. Not modelled, and disclosed:
+//     the oxygen's fate (dragged along, or an abiotic O₂ atmosphere), a
+//     diffusion limit, and any tidal (Roche-lobe) enhancement.
 //
 // The water LEDGER (`waterHistory`) is calibrated by default: it finds the
 // starting inventory that leaves TODAY's chosen ocean (the reader's world),
@@ -35,13 +41,15 @@ import { rng } from './geology.js';
 
 export const DISK = { gasMyr: 3, assemblyMyrAt1yr: 50, assemblyMinMyr: 0.3, assemblyMaxMyr: 150 };
 export const MAGMA = { typeIMyr: 4, typeIIMyr: 100, surfaceK: 2400, solidusK: 1400 };
-export const ESCAPE = { gelMPerMyr: 26.2 };          // ≈ one Earth ocean (2620 m) per 100 Myr at S = 1, g = g⊕
+// solarConst is DERIVED from the same L☉ and AU stellar.js anchors the XUV on, so today's 4.64 lands exactly
+export const ESCAPE = { efficiency: 0.15, waterPerH: 18.015 / 2.016, rhoWater: 1000, solarConst: 3.828e26 / (4 * Math.PI * 1.495978707e11 ** 2) };
+const SEC_PER_MYR = 3.15576e13;
 export const DEGASSING = { atSolid: 0.6, tauGyr: 0.5 };
 export const SOURCES = {
     disk: { cite: 'protoplanetary gas disks disperse in ~3 Myr (Haisch, Lada & Lada 2001)', verified: false },
     assembly: { cite: 'terrestrial assembly by giant impacts in ~10–100 Myr at 1 AU (Chambers 2004), scaled ∝ orbital period — a schematic', verified: false },
     magma: { cite: 'Hamano, Abe & Genda 2013, Nature 497, 607 — type I ~Myr vs type II ~100 Myr magma oceans', verified: false },
-    escape: { cite: 'energy-limited escape; red-dwarf pre-main-sequence water loss after Luger & Barnes 2015 — order of magnitude. CHECKED 2026-12-10 and it does NOT hold: the energy-limited law at today\'s solar XUV gives ~0.75 m/Myr (35× lower), and it should scale with the star\'s XUV, not S (EXOPLANET_PLAN.md ledger row 5)', verified: false },
+    escape: { cite: 'energy-limited escape dM/dt = ε·π·R³·F_XUV/(G·M) with ε = 0.15, the form and default efficiency used by Luger & Barnes 2015 (Astrobiology 15, 119) for water loss around M dwarfs', verified: false },
     degassing: { cite: 'most water out of the mantle at solidification, the rest over ~0.5 Gyr — schematic', verified: false },
 };
 
@@ -84,9 +92,19 @@ export function magmaOcean({ tImpactMyr, S, runawayS }) {
     };
 }
 
-/** Water escape rate (m of global layer per Myr) while above the runaway limit. */
-export function escapeRate({ S, runawayS, gravity }) {
-    return S > runawayS ? ESCAPE.gelMPerMyr * S * (9.80665 / gravity) : 0;
+/**
+ * Water escape rate (m of global layer per Myr) while above the runaway limit.
+ *   S          starlight (× Earth's) at that moment
+ *   xuvRatio   the star's L_XUV/L_bol at that moment (stellar.js xuvHistory)
+ *   gravity    m/s², radiusEarth (R⊕)
+ */
+export function escapeRate({ S, runawayS, gravity, radiusEarth, xuvRatio }) {
+    if (!(S > runawayS) || !(xuvRatio > 0) || !(gravity > 0) || !(radiusEarth > 0)) return 0;
+    const fXuv = S * ESCAPE.solarConst * xuvRatio;                        // W m⁻²
+    const R = radiusEarth * 6.371e6;
+    // hydrogen mass flux per unit area, then the water it came from, as a layer
+    const mPerS = ESCAPE.waterPerH * ESCAPE.efficiency * fXuv / (4 * ESCAPE.rhoWater * gravity * R);
+    return mPerS * SEC_PER_MYR;
 }
 
 /**
@@ -95,7 +113,7 @@ export function escapeRate({ S, runawayS, gravity }) {
  * so the time `nowMyr` (default: the last) holds `gelNowM`; 'forward' starts from `gelStartM`.
  * Returns { totalM, at: Float64Array (m), lostM, lostBeforeSolidM, mode }.
  */
-export function waterHistory({ times, solidMyr, S, runawayS, gravity, gelNowM = 0, gelStartM = null, mode = 'calibrated', nowMyr = null }) {
+export function waterHistory({ times, solidMyr, S, runawayS, gravity, radiusEarth = 1, xuvRatio = () => 0, gelNowM = 0, gelStartM = null, mode = 'calibrated', nowMyr = null }) {
     let iNow = times.length - 1;
     if (nowMyr != null) { iNow = 0; for (let i = 0; i < times.length; i++) if (times[i] <= nowMyr) iNow = i; }
     const run = totalM => {
@@ -109,7 +127,7 @@ export function waterHistory({ times, solidMyr, S, runawayS, gravity, gelNowM = 
             w += totalM * Math.max(0, deg - prevDeg); prevDeg = deg;
             // before solidification the water sits in a steam atmosphere: it
             // escapes there too (that is the type-II magma ocean's fate)
-            const rate = escapeRate({ S: S(t), runawayS, gravity });
+            const rate = escapeRate({ S: S(t), runawayS, gravity, radiusEarth, xuvRatio: xuvRatio(t) });
             if (t < solidMyr && rate > 0 && dt > 0) { const l = Math.min(totalM - lostEarly, rate * dt); lostEarly += l; }
             else if (rate > 0 && dt > 0) { const l = Math.min(w, rate * dt); w -= l; lost += l; }
             at[i] = w;

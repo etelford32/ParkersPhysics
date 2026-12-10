@@ -85,7 +85,7 @@ ok('water: the calibrated ledger lands on today; nothing escapes below the runaw
     const times = Array.from({ length: 50 }, (_, i) => 50 + 100 * i);
     const calm = FM.waterHistory({ times, solidMyr: 50, S: () => 0.9, runawayS: 1.0, gravity: 9.8, gelNowM: 2620, nowMyr: 4550 });
     near(calm.at[45], 2620, 3, 'today'); near(calm.lostM, 0, 1e-9, 'no loss');
-    const hot = FM.waterHistory({ times, solidMyr: 50, S: t => (t < 1000 ? 3 : 0.9), runawayS: 1.0, gravity: 9.8, gelNowM: 2620, nowMyr: 4550 });
+    const hot = FM.waterHistory({ times, solidMyr: 50, S: t => (t < 1000 ? 3 : 0.9), runawayS: 1.0, gravity: 9.8, radiusEarth: 1, xuvRatio: () => 1e-3, gelNowM: 2620, nowMyr: 4550 });
     assert.ok(hot.lostM > 1000 && hot.totalM > calm.totalM, 'a bright youth costs water');
     near(hot.at[45], 2620, 3, 'still lands on today');
 });
@@ -151,6 +151,8 @@ function earthInputs(over = {}) {
         geo: { seed: 5, regime: 'mobile', gelNowM: 2620, continentalFraction: 0.3 }, waterMode: 'calibrated', ...over,
     };
 }
+// a desert Earth: 150 m of water, enough for a thick steam column, small enough to escape inside +2 Gyr
+function desertInputs(over = {}) { return earthInputs({ waterMode: 'forward', gelStartM: 150, ...over }); }
 const run = (p, cfg) => { const g = HI.runHistory(p, cfg); let r; while (!(r = g.next()).done); return r.value; };
 const cfg = { width: 120, height: 60, futureGyr: 1 };
 const earth = run(earthInputs(), cfg);
@@ -195,8 +197,17 @@ ok('the thermostat: the faint young Earth held more CO₂ and stayed unfrozen (c
     const e2 = noCycle.points.find(q => q.phase === 'surface' && q.tMyr > 500);
     assert.ok(e2.meanK < early.meanK - 10, `no cycle ${e2.meanK} vs ${early.meanK}`);
 });
-ok('Earth’s far future: the oceans go and a dry hothouse builds (control: the old rule held Earth’s greenhouse)', () => {
+ok('Earth’s far future: the oceans boil from ~+0.4 Gyr and are still mostly in the air at +2 Gyr (XUV-limited escape)', () => {
     const long = run(earthInputs(), { ...cfg, futureGyr: 2 });
+    const st = long.points.filter(q => q.steam);
+    const end = long.points.at(-1);
+    assert.ok(st.length >= 10 && end.steam, 'the steam phase runs to the end of the window');
+    assert.ok(!long.events.some(e => e.kind === 'dry'), 'no dry hothouse inside +2 Gyr');
+    assert.ok(end.gelM > 0.5 * 2620 && end.gelM < 0.95 * 2620, `water left at +2 Gyr: ${end.gelM.toFixed(0)} m`);
+    for (let i = 1; i < st.length; i++) assert.ok(st[i].gelM <= st[i - 1].gelM + 1e-9, 'the water only leaves');
+});
+ok('a desert Earth dries and a dry hothouse builds (control: the old rule held Earth’s greenhouse)', () => {
+    const long = run(desertInputs(), { ...cfg, futureGyr: 2 });
     const dryAt = long.events.find(e => e.kind === 'dry')?.tMyr;
     assert.ok(dryAt > long.tNowMyr && dryAt < long.tNowMyr + 1500, `dries at ${dryAt}`);
     const hot = long.points.filter(q => q.hothouse);
@@ -207,9 +218,33 @@ ok('Earth’s far future: the oceans go and a dry hothouse builds (control: the 
     // NEGATIVE CONTROL: Earth's own greenhouse held at the same starlight (the rule before) stays temperate
     const old = solveEbm({ S: end.S, tau: tauE, openAlbedo: EBM_CALIBRATION.openAlbedo, water: false, D: transportFor(1, 29), locked: false, obliquityDeg: 23.44, start: 'warm', internalK: M.T_INTERNAL_K, n: 45 });
     assert.ok(old.meanK < 340 && end.meanK - old.meanK > 150, `held greenhouse ${old.meanK} K`);
-    // the frame says so
     const f = HI.frameAt(long, end.tMyr);
     assert.ok(f.hothouse && !f.snowball);
+});
+ok('escape: the energy-limited law, as a closed form and from G and M (ledger row 5)', () => {
+    const G = 6.674e-11, R = 6.371e6, g = 9.80665, Mp = g * R * R / G, F = 4.64e-3;
+    const mH = FM.ESCAPE.efficiency * Math.PI * R ** 3 * F / (G * Mp);                 // kg/s of hydrogen
+    const expect = mH * (18.015 / 2.016) / (FM.ESCAPE.rhoWater * 4 * Math.PI * R * R) * 3.15576e13;
+    const xuvNow = F / FM.ESCAPE.solarConst;
+    const got = FM.escapeRate({ S: 1, runawayS: 0.5, gravity: g, radiusEarth: 1, xuvRatio: xuvNow });
+    near(got, expect, expect * 1e-9, 'identity');
+    near(got, 0.79, 0.04, 'Earth at today’s solar XUV, m per Myr');
+    near(FM.escapeRate({ S: 3, runawayS: 0.5, gravity: g, radiusEarth: 1, xuvRatio: xuvNow }), 3 * got, 1e-9, '∝ F_XUV');
+    near(FM.escapeRate({ S: 1, runawayS: 0.5, gravity: g / 2, radiusEarth: 2, xuvRatio: xuvNow }), got, 1e-9, '∝ 1/(gR)');
+    assert.equal(FM.escapeRate({ S: 1, runawayS: 1.1, gravity: g, radiusEarth: 1, xuvRatio: xuvNow }), 0, 'nothing below the runaway');
+    // NEGATIVE CONTROL: the old rule (26.2 m/Myr × S × g⊕/g) was ~35× faster and would empty Earth's ocean in ~100 Myr
+    assert.ok(26.2 / got > 20, `old/new ${(26.2 / got).toFixed(0)}×`);
+});
+ok('the star’s XUV: saturated young, the Sun’s measured t^−1.23 after, today’s 4.64 erg cm⁻² s⁻¹', () => {
+    const sun = ST.xuvHistory({ massSun: 1, luminosityNow: 1, ageNowGyr: ST.SUN_AGE_GYR });
+    const lum = ST.luminosityHistory({ massSun: 1, luminosityNow: 1, ageNowGyr: ST.SUN_AGE_GYR });
+    const f1au = t => sun.ratioAt(t) * lum.at(t).L * FM.ESCAPE.solarConst * 1e3;   // erg cm⁻² s⁻¹
+    near(f1au(ST.SUN_AGE_GYR), 4.64, 1e-6, 'today');
+    for (const t of [0.5, 1, 2, 3]) near(f1au(t) / (29.7 * t ** -1.23), 1, 0.02, `Ribas 2005 at ${t} Gyr`);
+    assert.ok(sun.tSatGyr > 0.03 && sun.tSatGyr < 0.15, `the Sun saturated ${(sun.tSatGyr * 1000).toFixed(0)} Myr (solved, not typed)`);
+    assert.equal(sun.ratioAt(0.01), ST.XUV.sat);
+    const rd = ST.xuvHistory({ massSun: 0.09, luminosityNow: 5.53e-4, ageNowGyr: 7.6 });
+    assert.ok(rd.tSatGyr > 1, `a red dwarf stays saturated ${rd.tSatGyr.toFixed(1)} Gyr`);
 });
 ok('the time line is ordered, reads back exactly, and its axis inverts', () => {
     for (let i = 1; i < earth.points.length; i++) assert.ok(earth.points[i].tMyr > earth.points[i - 1].tMyr);
@@ -386,10 +421,12 @@ ok('history: the oceans boil into a steam atmosphere before they escape', () => 
     }
     assert.ok(st[0].steamBar > 200, 'nearly the whole ocean is in the air at first');
     for (let i = 1; i < st.length; i++) assert.ok(st[i].pCO2 >= st[i - 1].pCO2, 'no rain: CO₂ only piles up');
-    const kinds = h.events.map(e => e.kind);
     const at = k => h.events.find(e => e.kind === k)?.tMyr;
-    for (const k of ['runaway', 'steam', 'steam-end', 'dry']) assert.ok(kinds.includes(k), k);
-    assert.ok(at('runaway') <= at('steam') && at('steam') < at('steam-end') && at('steam-end') <= at('dry'));
+    assert.ok(at('runaway') <= at('steam'), 'the runaway, then the steam');
+    // a desert Earth's smaller ocean escapes inside the window: steam, then dry
+    const d = run(desertInputs(), cfg), dAt = k => d.events.find(e => e.kind === k)?.tMyr;
+    for (const k of ['runaway', 'steam', 'steam-end', 'dry']) assert.ok(dAt(k) != null, k);
+    assert.ok(dAt('runaway') <= dAt('steam') && dAt('steam') < dAt('steam-end') && dAt('steam-end') <= dAt('dry'));
     // the frame of a steam instant: no surface water, a uniform surface at the steam temperature
     const f = HI.frameAt(h, st[1].tMyr);
     assert.ok(f.steam && f.meanK === st[1].meanK);
@@ -401,7 +438,7 @@ ok('history: the oceans boil into a steam atmosphere before they escape', () => 
     assert.ok(ebm.meanK < 600, `EBM lower bound ${ebm.meanK.toFixed(0)} K`);
 });
 ok('history: the heat transport follows the air (pressure and weight)', () => {
-    const h = run(earthInputs(), { ...cfg, futureGyr: 2 });
+    const h = run(desertInputs(), { ...cfg, futureGyr: 2 });
     const surf = h.points.filter(q => q.phase === 'surface' && !q.steam);
     for (const q of surf) {
         if (q.pressureBar === 1 && q.mu === 29) assert.equal(q.D, transportFor(1, 29));
@@ -432,9 +469,9 @@ ok('history: starting conditions — a frozen start, a different background, mor
     const tq = thin.points.find(q => q.phase === 'surface' && Math.abs(q.tMyr - thin.tNowMyr) < 1e-6);
     assert.ok(Math.abs(tq.pressureBar - 0.3) < 0.01 && tq.D < 0.35 * transportFor(1, 29));
     // more water at the start: the steam phase lasts longer
-    const wet = run(earthInputs({ waterMode: 'forward', gelStartM: 3 * 2620 }), cfg);
+    const wet = run(desertInputs({ gelStartM: 450 }), cfg), dry = run(desertInputs(), cfg);
     const n = h => h.points.filter(q => q.steam).length;
-    assert.ok(n(wet) > n(warm), `${n(wet)} vs ${n(warm)} steam steps`);
+    assert.ok(n(wet) > n(dry), `${n(wet)} vs ${n(dry)} steam steps`);
 });
 ok('page.js and the history view compute no physics', () => {
     for (const f of ['page.js', 'history-view.js', 'history-worker.js', 'history-frame.js']) {

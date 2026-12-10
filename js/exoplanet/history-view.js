@@ -134,7 +134,7 @@ export function renderFrame(host, h, f) {
         rows.push(['Surface water', f.steam ? `none on the surface — ${fmtOceans(f.gelM)} is in the air as steam` : f.gelM > 0.5 ? fmtOceans(f.gelM) : 'none']);
         rows.push(['Ocean / land', `${Math.round((f.oceanFraction ?? 0) * 100)} % / ${Math.round((f.landFraction ?? 0) * 100)} %`]);
         rows.push(['Continental crust', `${Math.round((f.contFraction ?? 0) * 100)} % of the surface`]);
-        if (f.steam) rows.push(['', '<small>a runaway greenhouse: steam cannot radiate more than ~282 W m⁻², so the surface heats until heat leaks out through the near-infrared window, near 1500 K (modelled; the two sources put it at 1400–1600 K, and this temperature moves with it). The planet is drawn evenly hot — deep air evens the surface out — and the water escapes to space</small>']);
+        if (f.steam) rows.push(['', '<small>a runaway greenhouse: steam cannot radiate more than ~282 W m⁻², so the surface heats until heat leaks out through the near-infrared window, near 1500 K (modelled; the two sources put it at 1400–1600 K, and this temperature moves with it). The planet is drawn evenly hot — deep air evens the surface out — and the water escapes to space as slowly as the star’s fading X-ray and ultraviolet light lets it: the hydrogen goes, the oxygen it leaves behind is not modelled</small>']);
         if (f.steamThin) rows.push(['', '<small>starlight above the runaway limit, but too little steam left to hold it: the temperature shown is a LOWER bound from the energy-balance model</small>']);
         if (f.hothouse) rows.push(['', '<small>a dry hothouse: with no rain, nothing removes volcanic CO₂, so it piles up — the road Venus took (modelled, capped at Venus’s 92 bar)</small>']);
     }

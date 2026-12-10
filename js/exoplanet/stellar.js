@@ -33,7 +33,52 @@ export const SOURCES = {
         evidence: 'the same form with β = 2/5 and t☉ = 4.57 Gyr quoted in search results from Feulner 2012 (Rev. Geophys., the faint-young-Sun review) and a helioseismology review, both citing Gough 1981; the 2/5 is itself a fit to stellar models' },
     zams: { cite: 't_ZAMS ≈ 40 Myr·M^−1.4, a fit to pre-main-sequence tracks (e.g. Baraffe et al. 2015) written from memory', verified: false },
     lifetime: { cite: 't_MS ≈ 10 Gyr·M^−2.5, the textbook main-sequence lifetime scaling', verified: false },
+    xuvSun: { cite: 'Ribas et al. 2005, ApJ 622, 680 — the Sun\'s 1–1200 Å flux at 1 AU, F(t) = 29.7·t^−1.23 erg cm⁻² s⁻¹ (t in Gyr), today 4.64', verified: 'search',
+        evidence: 'the fit F(t) = 29.7 t^-1.23 erg s^-1 cm^-2 (t in Gyr, 1-1200 A) and the adopted present-day 4.64 erg cm^-2 s^-1 quoted in search results from papers citing Ribas et al. 2005; 29.7/4.64 = 6.4 matches the normalised form 6.40 t^-1.23 in a 2006 MNRAS letter. The original paper was not read' },
+    xuvSaturation: { cite: 'saturated activity L_X/L_bol ≈ 10⁻³ for fast rotators (Jackson et al. 2012; Pizzolato et al. 2003) — applied here to the whole XUV band', verified: 'search',
+        evidence: 'search results citing Jackson et al. 2012 give a constant L_X/L_bol ~ 1e-3 for Ro < 0.1, and a solar-mass model using 10^(-3.2 +/- 0.3) from Pizzolato et al. 2003; applying the X-ray ratio to the whole 1-1200 A band is this model\'s own choice' },
+    xuvSatMass: { cite: 'the saturated phase lasts longer for lower-mass stars (~100 Myr FGK, ~Gyr for M dwarfs) — t_sat ∝ M^−1.4 is a fit written from memory', verified: false },
 };
+
+// ── THE STAR'S XUV (1–1200 Å) — what drives a planet's water to space ──────
+// L_XUV = XUV_SAT·L_bol while the star is saturated, then the Sun's measured
+// slope L_XUV ∝ t^−1.23 (Ribas 2005). The SUN's saturation time is NOT typed:
+// it is SOLVED so the curve passes through today's measured 4.64 erg cm⁻² s⁻¹
+// at 1 AU (`XUV_SUN_TSAT_GYR`, ~60 Myr). Other stars stretch it as M^−1.4
+// (an assumption, verified false) — so a red dwarf stays saturated for Gyr.
+export const XUV = { sat: 1e-3, slope: 1.23, sunNowErgCm2s: 4.64, satMassExp: 1.4 };
+const L_SUN_W = 3.828e26, AU_M = 1.495978707e11;
+/** today's solar XUV over today's solar luminosity */
+export const XUV_SUN_RATIO_NOW = XUV.sunNowErgCm2s * 1e-3 * 4 * Math.PI * AU_M * AU_M / L_SUN_W;
+export const XUV_SUN_TSAT_GYR = (() => {
+    const sun = luminosityHistory({ massSun: 1, luminosityNow: 1, ageNowGyr: SUN_AGE_GYR });
+    // XUV.sat · L(ts) · (t☉/ts)^−slope = ratio_now · 1, monotone in ts: bisect
+    const f = ts => XUV.sat * sun.at(ts).L * (SUN_AGE_GYR / ts) ** -XUV.slope - XUV_SUN_RATIO_NOW;
+    let lo = 1e-3, hi = 1;
+    for (let i = 0; i < 80; i++) { const m = Math.sqrt(lo * hi); if (f(m) < 0) lo = m; else hi = m; }
+    return Math.sqrt(lo * hi);
+})();
+/** how long this star stays saturated (Gyr) */
+export function xuvSaturationGyr(massSun) { return XUV_SUN_TSAT_GYR * Math.max(massSun, 0.08) ** -XUV.satMassExp; }
+
+/**
+ * A star's XUV through time, on its own luminosity track. Returns
+ * { ratioAt(ageGyr) → L_XUV/L_bol (null past the main sequence), tSatGyr }.
+ * The planet's XUV flux is then S(t) × 1361 W m⁻² × ratioAt(t).
+ */
+export function xuvHistory({ massSun = 1, luminosityNow = 1, ageNowGyr = SUN_AGE_GYR }) {
+    const lum = luminosityHistory({ massSun, luminosityNow, ageNowGyr });
+    const tSat = xuvSaturationGyr(massSun);
+    const Lsat = lum.at(tSat).L;
+    const ratioAt = ageGyr => {
+        const t = Math.max(ageGyr, 1e-4);
+        const a = lum.at(t);
+        if (a.L == null) return null;
+        if (t <= tSat || !(Lsat > 0)) return XUV.sat;
+        return XUV.sat * Lsat * (t / tSat) ** -XUV.slope / a.L;
+    };
+    return { ratioAt, tSatGyr: tSat };
+}
 
 /** Main-sequence lifetime (Gyr). */
 export function msLifetimeGyr(massSun) { return 10 * Math.max(massSun, 0.08) ** -2.5; }

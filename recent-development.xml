@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: water now escapes at the rate the star&#39;s X-ray and ultraviolet light allows</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-xuv-escape</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-xuv-escape</guid>
+      <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;The water-escape rate found wrong last time is rebuilt on the physics it should follow, and Earth&amp;#39;s far future changes with it.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each star now has an X-ray and extreme-ultraviolet history: very active while young (about a thousandth of its light for the Sun&amp;#39;s first ~60 million years, for billions of years around a red dwarf), then fading. The Sun&amp;#39;s curve passes through today&amp;#39;s measured value and the published fit of how it faded.&lt;/li&gt;&lt;li&gt;Water is driven off at the standard energy-limited rate set by that light, not by the star&amp;#39;s total brightness. For today&amp;#39;s Sun that is under a metre of ocean per million years, about 35 times slower than before.&lt;/li&gt;&lt;li&gt;What changes: when Earth&amp;#39;s oceans boil in about 420 million years they now stay in the air as a hot steam atmosphere for billions of years; about 70 % is still there 2 billion years from now. A planet with little water, or around a red dwarf, still dries out and becomes a carbon-dioxide hothouse.&lt;/li&gt;&lt;li&gt;Not modelled, and said on the page: the oxygen the escaping hydrogen leaves behind.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: volcanic CO₂ now counted in moles, and a known flaw in the water-escape rate</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-co2-moles</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-co2-moles</guid>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;Every panel over the 3D view is a movable, resizable window, and operational altitude bands (VLEO, station, constellation, SSO) are drawn as a ruler you can click.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/upper-atmosphere.html&quot;&gt;Open Upper Atmosphere&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>CME data restored after NASA moved DONKI</title>
-      <link>https://parkersphysics.com/recent-development.html#donki-host-move</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#donki-host-move</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;NASA moved its DONKI service and the old addresses began returning a web page instead of data. All CME, flare and notification feeds now use the new host with a fallback.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/space-weather.html&quot;&gt;Open Space Weather&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

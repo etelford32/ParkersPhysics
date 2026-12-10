@@ -25,7 +25,7 @@
 // are drawn, so the coastlines of "today" in the history differ from the
 // snapshot's. That is the honest result of letting the plates move.
 
-import { luminosityHistory } from './stellar.js';
+import { luminosityHistory, xuvHistory } from './stellar.js';
 import { assembly, magmaOcean, waterHistory, MAGMA, DISK } from './formation.js';
 import { greenhouseLaw, outgassing, cycleStep, dryStep, P0_BAR } from './carbon.js';
 import { solveEbm } from './ebm.js';
@@ -118,7 +118,7 @@ export function* runHistory(p, cfg = {}) {
     for (let t = tSolid; t < tSolid + 500 && t < tEnd; t += 25) times.push(t);
     for (let t = Math.ceil((tSolid + 500) / 100) * 100; t < tEnd; t += 100) times.push(t);
     if (!times.includes(tNow) && tNow > tSolid && tNow < tEnd) times.push(tNow);
-    // the runaway: oceans boil and escape in ~100 Myr, so the time line
+    // the runaway: oceans boil into steam within one step, so the time line
     // steps every RUNAWAY_STEP_MYR from the first crossing (else the steam
     // phase lives inside one 100 Myr step and is never seen)
     if (p.atm.water) {
@@ -135,6 +135,7 @@ export function* runHistory(p, cfg = {}) {
     for (let i = times.length - 1; i > 0; i--) if (times[i] - times[i - 1] < 1e-6) times.splice(i, 1);
     const water = waterHistory({
         times, solidMyr: tSolid, S: t => S(t) ?? 0, runawayS: p.runawayS, gravity: p.gravity,
+        radiusEarth: p.radiusEarth, xuvRatio: K.xuv,
         gelNowM: p.geo.gelNowM, gelStartM: p.gelStartM, mode: p.waterMode || 'calibrated', nowMyr: tNow,
     });
     if (water.lostBeforeSolidM > 1) ev(tSolid, 'water-loss', `The steam atmosphere loses ${fmtOceans(water.lostBeforeSolidM)} of water to space before the magma freezes`);
@@ -266,15 +267,17 @@ export function* runHistory(p, cfg = {}) {
 export function historyKernels(p) {
     const star = luminosityHistory({ massSun: p.massSun, luminosityNow: p.luminosityNow, ageNowGyr: p.ageNowGyr });
     const S = tMyr => { const a = star.at(tMyr / 1000); return a.L == null ? null : p.S_now * a.L / p.luminosityNow; };
+    const xuvStar = xuvHistory({ massSun: p.massSun, luminosityNow: p.luminosityNow, ageNowGyr: p.ageNowGyr });
+    const xuv = tMyr => xuvStar.ratioAt(tMyr / 1000) ?? 0;
     const asm = assembly({ periodDays: p.periodDays, seed: p.geo.seed, gasGiant: !p.solidSurface });
-    if (!p.solidSurface) return { star, S, asm, magma: null, law: null, carbonOn: false };
+    if (!p.solidSurface) return { star, S, xuv, xuvSatGyr: xuvStar.tSatGyr, asm, magma: null, law: null, carbonOn: false };
     const lastImpact = asm.impacts[asm.impacts.length - 1].tMyr;
     const magma = magmaOcean({ tImpactMyr: lastImpact, S, runawayS: p.runawayS });
     // carbon cycle: only for an Earth-like atmosphere with water and moving plates
     // (the thermostat needs rain on exposed rock and crust recycled to the mantle)
     const carbonOn = p.atm.key === 'earth' && !!p.atm.water && p.geo.regime === 'mobile';
     const law = carbonOn ? greenhouseLaw(p.atm.tauEarth, p.atm.tauVenus) : null;
-    return { star, S, asm, magma, law, carbonOn };
+    return { star, S, xuv, xuvSatGyr: xuvStar.tSatGyr, asm, magma, law, carbonOn };
 }
 
 /**

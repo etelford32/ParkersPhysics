@@ -239,12 +239,12 @@ test('through time: the history grows, scrubs from the disk to the future, and d
     await expect.poll(() => settled(5600), { timeout: 60_000 }).toBe(true);
     expect(await page.evaluate(() => window.__exo.hist.reliefShown)).not.toBe(k2500);
     await expect(page.locator('#xp-hist-when')).toContainText('projection');
-    // by then the oceans are gone and the CO₂ has nowhere to go: a dry hothouse, drawn hot
-    await expect(page.locator('#xp-hist-frame')).toContainText('dry hothouse');
-    expect(await page.evaluate(() => window.__exo.hist.frame.meanK)).toBeGreaterThan(450);
+    // by then the oceans have boiled, and the XUV-limited escape is slow: a Gyr on, most of the water is still in the air as steam
+    expect(await page.evaluate(() => window.__exo.hist.frame.steam)).toBe(true);
+    expect(await page.evaluate(() => window.__exo.hist.frame.meanK)).toBeGreaterThan(1400);
     expect(await page.evaluate(() => window.__exo.hist.frame.S)).toBeGreaterThan(1);
-    // the air followed the CO₂: tens of bar, and the readout says what it is made of
-    expect(await page.evaluate(() => window.__exo.hist.frame.pressureBar)).toBeGreaterThan(5);
+    // the air followed the steam: an ocean's weight, and the readout says what it is made of
+    expect(await page.evaluate(() => window.__exo.hist.frame.pressureBar)).toBeGreaterThan(100);
     await expect(page.locator('#xp-hist-frame')).toContainText('Air pressure');
     // before that, the oceans boiled into a steam atmosphere: a band on the chart and a hot, waterless frame
     expect(await page.locator('#xp-hist-chart .xp-hist-steam').count()).toBeGreaterThan(0);

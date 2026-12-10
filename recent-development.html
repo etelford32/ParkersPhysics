@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 68 updates, logged sprint by sprint, last updated Dec 10, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: volcanic CO₂ now counted in moles, and a known flaw in the water-escape rate.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: volcanic CO₂ now counted in moles, and a known flaw in the water-escape rate.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 69 updates, logged sprint by sprint, last updated Dec 10, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: water now escapes at the rate the star&#39;s X-ray and ultraviolet light allows.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: water now escapes at the rate the star&#39;s X-ray and ultraviolet light allows.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>68</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 10, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>69</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 10, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>4</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>6</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>6</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="exoplanet-co2-moles" data-kind="fix" data-section="deep-space">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>4</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>6</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>7</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="exoplanet-xuv-escape" data-kind="fix" data-section="deep-space">
+  <div class="rd-entry-date"><time datetime="2026-12-10">Dec 10</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-fix">Fix</span><span class="rd-section">Deep Space</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#exoplanet-xuv-escape" class="rd-anchor" title="Link to this update">Exoplanet Simulator: water now escapes at the rate the star&#39;s X-ray and ultraviolet light allows</a></h3>
+    <p class="rd-entry-summary">The water-escape rate found wrong last time is rebuilt on the physics it should follow, and Earth&#39;s far future changes with it.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(4)</span></summary><ul><li>Each star now has an X-ray and extreme-ultraviolet history: very active while young (about a thousandth of its light for the Sun&#39;s first ~60 million years, for billions of years around a red dwarf), then fading. The Sun&#39;s curve passes through today&#39;s measured value and the published fit of how it faded.</li><li>Water is driven off at the standard energy-limited rate set by that light, not by the star&#39;s total brightness. For today&#39;s Sun that is under a metre of ocean per million years, about 35 times slower than before.</li><li>What changes: when Earth&#39;s oceans boil in about 420 million years they now stay in the air as a hot steam atmosphere for billions of years; about 70 % is still there 2 billion years from now. A planet with little water, or around a red dwarf, still dries out and becomes a carbon-dioxide hothouse.</li><li>Not modelled, and said on the page: the oxygen the escaping hydrogen leaves behind.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="exoplanet.html">Open Exoplanet Simulator <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="exoplanet-co2-moles" data-kind="fix" data-section="deep-space">
   <div class="rd-entry-date"><time datetime="2026-12-10">Dec 10</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
   <div class="rd-entry-body">
