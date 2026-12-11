@@ -198,10 +198,14 @@ test.describe('EarthView aurora is NOAA\'s map', () => {
                 return { in: css(find(60, 120)), out: css(find(-120, -60)) };
             });
             const hover = async (t) => {
-                await page.mouse.move(t.x, t.y);
+                // A synthetic mousemove (page.mouse.move blocks on a starved
+                // software renderer); the page resolves it in its own frame loop.
+                await page.evaluate(({ x, y }) => document.getElementById('c').dispatchEvent(
+                    new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true })), t);
                 await frames(page, 2);
                 return page.locator('#ct-readouts [data-rd="aurora"]').textContent().catch(() => null);
             };
+            console.log(`[ovation-analysis ${mode}] measured; hovering`);
             const hIn = targets.in ? await hover(targets.in) : null;
             const hOut = targets.out ? await hover(targets.out) : null;
             console.log(`[ovation-analysis ${mode}]`, JSON.stringify({ contours: st.contours, contourPx,
