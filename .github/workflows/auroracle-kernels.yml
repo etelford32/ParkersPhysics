@@ -36,6 +36,8 @@ on:
       - 'js/ovation-grid.js'
       - 'js/hero-aurora.js'
       - 'tests/ovation-grid.mjs'
+      - 'js/ovation-analysis.js'
+      - 'tests/ovation-analysis.mjs'
       - 'tests/hero-aurora.mjs'
       - 'tests/fixtures/aurora/**'
       - '.github/workflows/auroracle-kernels.yml'
@@ -53,6 +55,8 @@ on:
       - 'js/ovation-grid.js'
       - 'js/hero-aurora.js'
       - 'tests/ovation-grid.mjs'
+      - 'js/ovation-analysis.js'
+      - 'tests/ovation-analysis.mjs'
       - 'tests/hero-aurora.mjs'
       - 'tests/fixtures/aurora/**'
       - '.github/workflows/auroracle-kernels.yml'
@@ -81,5 +85,7 @@ jobs:
         run: node tests/aurora-tiers.mjs
       - name: the complete OVATION grid (real NOAA file)
         run: node tests/ovation-grid.mjs
+      - name: OVATION analysis (contours, edge, areas)
+        run: node tests/ovation-analysis.mjs
       - name: hero oval
         run: node tests/hero-aurora.mjs

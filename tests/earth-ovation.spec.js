@@ -145,4 +145,93 @@ test.describe('EarthView aurora is NOAA\'s map', () => {
             }
         });
     }
+
+    // THE ANALYSIS LAYER (2026-12-11): contours, the layer row's numbers and the
+    // hover readout are js/ovation-analysis.js on the SAME bytes the globe
+    // draws. Planted: 60 % on 74–82° N, 10–170° E, 0 elsewhere — so the 10 %
+    // edge is the crossing between node 73 (0) and 74 (60): 73 + 10/60.
+    // CONTROL: the grid route down → no contours, no numbers, and the hover
+    // row says the oval is the Kp model instead of quoting a probability.
+    for (const mode of ['ovation', 'kp-control']) {
+        test(`contours, numbers and hover read NOAA's grid (${mode})`, async ({ page }) => {
+            const state = { down: mode === 'kp-control', plant: 'east' };
+            const errors = await boot(page, '?verdict=0', { clouds: false, routes: gridRoute(state) });
+            await page.evaluate(() => {
+                const el = document.getElementById('lyr-aurora');
+                if (!el.checked) { el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); }
+            });
+            await page.evaluate(() => window.__evOvation().refresh());
+            await page.evaluate(() => window.__evTestPose({ pos: [0, 3.6, 0.9], look: [0, 0, 0], up: [0, 0, -1] }));
+            await frames(page, 3);
+            const st = await page.evaluate(() => window.__evOvation());
+            const detailHidden = await page.locator('#lyr-aurora-detail').evaluate((el) => el.hidden);
+            const stats = await page.locator('#lyr-aurora-stats').textContent();
+
+            // Contour pixels: the frame with contours on minus contours off.
+            const contourPx = await page.evaluate(() => {
+                const iso = document.getElementById('lyr-aurora-iso');
+                const set = (on) => { iso.checked = on; iso.dispatchEvent(new Event('change', { bubbles: true })); };
+                set(false); const off = window.__evFrameGrid(3);
+                set(true);  const on = window.__evFrameGrid(3);
+                let n = 0;
+                on.forEach((v, k) => { if (Math.abs(v[2] - off[k][2]) > 24) n++; });
+                return n;
+            });
+
+            // Hover: find a screen point over the planted ring and one over the
+            // empty mirror ring, move the real mouse there, read #ct-readouts.
+            const targets = await page.evaluate(() => {
+                const pts = window.__evFrameGrid(6).map(([x, y]) => [x, y]);
+                const picks = window.__evPickMany(pts);
+                const find = (lonLo, lonHi) => {
+                    let best = null;
+                    picks.forEach((p, k) => {
+                        if (!p || p[0] < 76.5 || p[0] > 79.5 || p[1] < lonLo || p[1] > lonHi) return;
+                        const d = Math.abs(p[0] - 78) + Math.abs(p[1] - (lonLo + lonHi) / 2) / 10;
+                        if (!best || d < best.d) best = { d, ndc: pts[k], ll: p.slice(0, 2) };
+                    });
+                    return best;
+                };
+                const r = document.getElementById('c').getBoundingClientRect();
+                const css = (b) => b && { x: r.left + (b.ndc[0] + 1) / 2 * r.width,
+                    y: r.top + (1 - (b.ndc[1] + 1) / 2) * r.height, ll: b.ll };
+                return { in: css(find(60, 120)), out: css(find(-120, -60)) };
+            });
+            const hover = async (t) => {
+                await page.mouse.move(t.x, t.y);
+                await frames(page, 2);
+                return page.locator('#ct-readouts [data-rd="aurora"]').textContent().catch(() => null);
+            };
+            const hIn = targets.in ? await hover(targets.in) : null;
+            const hOut = targets.out ? await hover(targets.out) : null;
+            console.log(`[ovation-analysis ${mode}]`, JSON.stringify({ contours: st.contours, contourPx,
+                detailHidden, stats, edge: st.summary?.N?.edge10 && { median: st.summary.N.edge10.median,
+                    lat: st.summary.N.edge10.lat }, targets, hIn, hOut }));
+
+            expect(errors).toEqual([]);
+            expect(targets.in && targets.out).toBeTruthy();
+            if (mode === 'ovation') {
+                expect(st.contours.visible).toBe(true);
+                expect(st.contours.segments[10]).toBeGreaterThan(100);
+                expect(st.contours.segments[50]).toBeGreaterThan(100);
+                expect(contourPx).toBeGreaterThan(50);
+                expect(detailHidden).toBe(false);
+                expect(st.summary.N.peak.p).toBe(60);
+                expect(Math.abs(st.summary.N.edge10.median - (73 + 10 / 60))).toBeLessThan(1e-9);
+                expect(st.summary.S.peak).toBeNull();
+                expect(stats).toMatch(/N peak 60 % at 74\.0°N/);
+                expect(stats).toMatch(/S no aurora/);
+                expect(await page.evaluate(() => window.__evOvation().probabilityAt(78, 90))).toBe(60);
+                expect(await page.evaluate(() => window.__evOvation().probabilityAt(78, -90))).toBe(0);
+                expect(hIn).toMatch(/60 % aurora probability/);
+                expect(hOut).toMatch(/< 1 % aurora probability/);
+            } else {
+                expect(st.contours.visible).toBe(false);
+                expect(contourPx).toBe(0);
+                expect(detailHidden).toBe(true);
+                expect(hIn).toMatch(/Kp model — no probability/);
+                expect(hIn).not.toMatch(/%/);
+            }
+        });
+    }
 });

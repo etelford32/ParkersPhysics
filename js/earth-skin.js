@@ -31,7 +31,7 @@ import { INSET_GLSL_HELPERS } from './geo/inset.glsl.js';
 import { buildTempLUTPixels, TEMP_RAMP_STOPS, TEMP_LUT_SIZE } from './temp-ramp.js';
 import { EARTH_LIGHT_GLSL } from './earth-surface-light.js';
 import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
-import { OVATION_DISPLAY_GLSL } from './ovation-grid.js';
+import { OVATION_DISPLAY_GLSL_EARTH } from './ovation-grid.js';
 
 // ── Version-pinned CDN — avoids broken URLs from three-globe package updates ──
 const _CDN = 'https://unpkg.com/three-globe@2.31.0/example/img/';
@@ -309,7 +309,7 @@ ${EARTH_LIGHT_GLSL}
 // u_ovation_on the surface glow is the MEASURED-MODEL oval, not the Kp ring.
 uniform sampler2D u_ovation;
 uniform float u_ovation_on;
-${OVATION_DISPLAY_GLSL}
+${OVATION_DISPLAY_GLSL_EARTH}
 #endif
 
 // ── Aurora curtains ────────────────────────────────────────────────────────────
@@ -490,7 +490,8 @@ void main() {
         base = mix(base, weatherOverlay(vUv) * 0.60, 0.28);
     }
     if (u_aurora_on > 0.5 && u_ovation_on > 0.5) {
-        // OVATION: WHERE comes from NOAA's grid (display weight √(p/P_FULL),
+        // OVATION: WHERE comes from NOAA's grid (display weight p/P_FULL —
+        // linear on EarthView, OVATION_GAMMA_EARTH;
         // js/ovation-grid.js); only the hue still follows Kp, as before.
         float w      = ovationDisplay(texture2D(u_ovation, vUv).r);
         float nightM = 1.0 - smoothstep(-0.20, 0.30, muS);
@@ -1655,7 +1656,7 @@ uniform float u_ovation_on;    // 1 = draw the oval FROM the grid
 varying vec3 vNormalLocal;
 varying vec3 vWorldNormal;
 
-${OVATION_DISPLAY_GLSL}
+${OVATION_DISPLAY_GLSL_EARTH}
 
 float hash21(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));

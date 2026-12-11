@@ -15,7 +15,8 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import {
     GRID_W, GRID_H, gridRow, rowLat, encodeBand, decodeBand,
-    probabilityTexture, ovationDisplay, OVATION_DISPLAY_GLSL, P_FULL, capReport,
+    probabilityTexture, ovationDisplay, OVATION_DISPLAY_GLSL, OVATION_DISPLAY_GLSL_EARTH,
+    OVATION_GAMMA_EARTH, ovationDisplayGlsl, P_FULL, capReport,
     cellsFromBand, bandField,
 } from '../js/ovation-grid.js';
 import {
@@ -89,17 +90,36 @@ ok('display rule: √(p/P_FULL) clamped, ONE P_FULL shared with the hero', () =>
     assert.ok(ovationDisplay(5) < ovationDisplay(10) && ovationDisplay(10) < ovationDisplay(20));
 });
 
-ok('the generated GLSL computes the same display weight (transliterated back and run)', () => {
-    const body = OVATION_DISPLAY_GLSL.match(/\{([\s\S]*)\}/)[1]
+function runGlsl(text) {
+    const body = text.match(/\{([\s\S]*)\}/)[1]
         .replace(/float\s+/g, 'let ')
         .replace(/sqrt\(/g, 'Math.sqrt(')
+        .replace(/pow\(/g, 'Math.pow(')
         .replace(/clamp\(([^,]+),\s*([^,]+),\s*([^)]+)\)/g, 'Math.min(Math.max($1, $2), $3)');
-    const glsl = new Function('tex01', body);
-    for (let p = 0; p <= 100; p += 0.5) {
-        const tex01 = Math.round(p * 2.55) / 255;
-        assert.ok(Math.abs(glsl(tex01) - ovationDisplay(tex01 * 100)) < 1e-12, `p ${p}`);
+    return new Function('tex01', body);
+}
+
+ok('the generated GLSL computes the same display weight (transliterated back and run, every gamma)', () => {
+    for (const [text, gamma] of [[OVATION_DISPLAY_GLSL, 0.5], [OVATION_DISPLAY_GLSL_EARTH, OVATION_GAMMA_EARTH],
+                                 [ovationDisplayGlsl(0.7), 0.7]]) {
+        const glsl = runGlsl(text);
+        for (let p = 0; p <= 100; p += 0.5) {
+            const tex01 = Math.round(p * 2.55) / 255;
+            assert.ok(Math.abs(glsl(tex01) - ovationDisplay(tex01 * 100, gamma)) < 1e-6, `gamma ${gamma} p ${p}`);
+        }
+        assert.ok(text.includes(P_FULL.toFixed(1)), 'P_FULL is interpolated, not typed');
     }
-    assert.ok(OVATION_DISPLAY_GLSL.includes(P_FULL.toFixed(1)), 'P_FULL is interpolated, not typed');
+    // The hero's rule is byte-identical to the constant it was before gamma existed.
+    assert.match(OVATION_DISPLAY_GLSL, /return sqrt\(clamp\(pPct \/ 30\.0, 0\.0, 1\.0\)\);/);
+});
+
+ok('EarthView QUIET-DAY DIMMING: linear draws a 5–15 % oval at ≤ half √; storms unchanged', () => {
+    assert.equal(OVATION_GAMMA_EARTH, 1);
+    for (const p of [5, 10, 15]) {
+        const lin = ovationDisplay(p, OVATION_GAMMA_EARTH), sq = ovationDisplay(p);
+        assert.ok(lin < 0.71 * sq, `p ${p}: ${lin.toFixed(3)} vs √ ${sq.toFixed(3)}`);
+    }
+    for (const p of [P_FULL, 50, 100]) assert.equal(ovationDisplay(p, OVATION_GAMMA_EARTH), 1);
 });
 
 ok('STORM: the capped `cells` list loses the equatorward edge; `band` keeps it', () => {
@@ -140,6 +160,17 @@ ok('REAL grid: the fixture is NOAA\'s file byte for byte', () => {
     assert.equal(createHash('sha256').update(realRaw).digest('hex'),
         '0e82a800e3bae46b7a084fdffefffe0b660b9e058ada5d4c2bc7efa052793098');
     assert.equal(real.coordinates.length, 65160);
+});
+
+ok('REAL quiet day: EarthView\'s linear oval is dimmer than the hero\'s √ (the control)', () => {
+    // On NOAA's REAL quiet-day map: the oval's mean display weight over cells ≥ 4 %.
+    const band = decodeBand(encodeBand(real.coordinates));
+    let nLin = 0, nSq = 0, n = 0;
+    for (const p of band) if (p >= 4) { n++; nLin += ovationDisplay(p, 1); nSq += ovationDisplay(p); }
+    const mLin = nLin / n, mSq = nSq / n;
+    assert.ok(mLin < 0.75 * mSq, `real quiet oval: linear ${mLin.toFixed(3)} vs √ ${mSq.toFixed(3)}`);
+    // Negative control: the hero's √ rule is NOT dim (≥ 0.4 mean on the same map).
+    assert.ok(mSq > 0.4, `√ control ${mSq.toFixed(3)}`);
 });
 
 ok('REAL grid, a QUIET day: the cap still drops most of the oval and its equatorward edge', () => {
@@ -201,7 +232,8 @@ ok('EarthView draws the oval from `band` and the shader does not re-boost by hem
     const block = branch.slice(0, branch.indexOf('}') + 1);
     assert.match(block, /ovationDisplay\(texture2D\(u_ovation, vUv\)\.r\)/);
     assert.doesNotMatch(block, /powerBoost|u_aurora_power|kpGate|substorm/);
-    assert.match(skin, /\$\{OVATION_DISPLAY_GLSL\}/);
+    assert.match(skin, /\$\{OVATION_DISPLAY_GLSL_EARTH\}/);
+    assert.doesNotMatch(skin, /\$\{OVATION_DISPLAY_GLSL\}/, 'EarthView draws the linear rule, not the hero\'s √');
     assert.doesNotMatch(skin, /float ovationDisplay\(/, 'the GLSL is interpolated, never retyped');
     // The shared surface shader declares the sampler ONLY on the physical path
     // (earth.html); the six other pages that compile EARTH_FRAG are untouched.

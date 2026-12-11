@@ -24,7 +24,8 @@
  * OVATION is a PROBABILITY of visible aurora, not a brightness. It is drawn as
  * √(p / P_FULL) clamped to 1 — the hero's rule (P_FULL below is the one copy;
  * js/hero-aurora.js re-exports it) — so a quiet ~10 % night-side oval reads and a
- * storm (≥ 30 %) saturates. `OVATION_DISPLAY_GLSL` is GENERATED from it, never
+ * storm (≥ 30 %) saturates. EarthView draws it LINEAR (`OVATION_GAMMA_EARTH`) so a
+ * quiet oval reads quiet. `OVATION_DISPLAY_GLSL*` is GENERATED from it, never
  * retyped; the gate transliterates it back and runs it against the JS.
  */
 /** Probability (%) drawn at full strength — THE one copy (js/hero-aurora.js
@@ -111,21 +112,46 @@ export function probabilityTexture(u8, w = 360, h = 180) {
     return out;
 }
 
-/** Display weight of a probability (%): √(p / P_FULL), clamped to [0, 1]. */
-export function ovationDisplay(pPct) {
-    return Math.sqrt(Math.max(0, Math.min(1, pPct / P_FULL)));
+/**
+ * EarthView's display exponent: LINEAR in probability (2026-12-11, owner
+ * request). On a quiet day OVATION's night-side oval sits at 5–15 %, which the
+ * hero's √ draws at 0.41–0.71 of full — a broad, bright green band over a Kp 0.7
+ * sky. Linear draws it at 0.17–0.50 while every storm cell (≥ P_FULL) still
+ * saturates exactly as before. The HERO keeps √ (a small Earth on a dark stage
+ * needs the lift); EarthView is the analysis globe, so its brightness reads the
+ * probability directly. Disclosed in the layer row.
+ */
+export const OVATION_GAMMA_EARTH = 1;
+
+/** Display weight of a probability (%): (p / P_FULL)^gamma, clamped to [0, 1].
+ *  gamma 0.5 (the default) is the hero's √ rule. */
+export function ovationDisplay(pPct, gamma = 0.5) {
+    const x = Math.max(0, Math.min(1, pPct / P_FULL));
+    return gamma === 0.5 ? Math.sqrt(x) : gamma === 1 ? x : Math.pow(x, gamma);
 }
 
 /**
  * GLSL of `ovationDisplay` on the TEXTURE value (0..1 = 0..100 %), generated
- * from P_FULL so the shader cannot drift from the legend.
+ * from P_FULL and the exponent so the shader cannot drift from the legend.
+ * `name` lets one shader carry more than one rule.
  */
-export const OVATION_DISPLAY_GLSL = /* glsl */`
-float ovationDisplay(float tex01) {
+export function ovationDisplayGlsl(gamma = 0.5, name = 'ovationDisplay') {
+    const x = `clamp(pPct / ${P_FULL.toFixed(1)}, 0.0, 1.0)`;
+    const expr = gamma === 0.5 ? `sqrt(${x})` : gamma === 1 ? x
+        : `pow(${x}, ${Number(gamma).toFixed(4)})`;
+    return /* glsl */`
+float ${name}(float tex01) {
     float pPct = tex01 * 100.0;
-    return sqrt(clamp(pPct / ${P_FULL.toFixed(1)}, 0.0, 1.0));
+    return ${expr};
 }
 `;
+}
+
+/** The hero's √ rule (byte-identical to the pre-gamma constant). */
+export const OVATION_DISPLAY_GLSL = ovationDisplayGlsl(0.5);
+
+/** EarthView's rule — the ONE GLSL copy earth-skin.js interpolates. */
+export const OVATION_DISPLAY_GLSL_EARTH = ovationDisplayGlsl(OVATION_GAMMA_EARTH);
 
 /** How many cells the route's legacy cap dropped (the disclosure). */
 export function capReport(coordinates, { minLat = 40, minProb = 4, stride = 2, cap = 700 } = {}) {

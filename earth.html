@@ -1165,6 +1165,14 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
    any red before the user reaches for a layer. */
 .lyr-src { margin-left: auto; padding-left: 6px; font-size: 10px; opacity: .72; white-space: nowrap; }
 .lyr-src[data-source="ovation"] { color: #6ee7a8; opacity: .9; }
+/* OVATION analysis under the Aurora row (2026-12-11). An author display beats
+   the UA [hidden] rule, so it is restated (the mars.html scar). */
+.lyr-aurora-detail { grid-column: 1 / -1; display: block; margin: 0 0 4px 22px; font-size: 10.5px; line-height: 1.45; opacity: .9; }
+.lyr-aurora-detail[hidden] { display: none; }
+.lyr-ad-iso { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; margin-right: 8px; }
+.lyr-ad-key i { display: inline-block; width: 12px; height: 0; border-top: 2px solid var(--c); margin: 0 3px 2px 6px; vertical-align: middle; }
+.lyr-ad-stats { margin-top: 2px; font-variant-numeric: tabular-nums; opacity: .85; }
+.lyr-ad-stats b { font-weight: 600; }
 .lyr-status {
     display:inline-block; width:7px; height:7px; border-radius:50%;
     background: var(--c-status-idle);
@@ -3435,7 +3443,8 @@ import './js/telemetry.js';
                 <div class="lyr"><input type="checkbox" id="lyr-clouds" checked><span class="lyr-status" data-layer="clouds" title="waiting"></span><label for="lyr-clouds">Cloud Cover</label><label class="lyr-rd" for="rd-clouds" title="Show cloud cover (%) on cursor hover"><input type="checkbox" id="rd-clouds"><span class="lyr-rd-badge">#</span></label></div>
                 <div class="lyr" title="Disable procedural fill — show only measured cloud cover, with hatched no-data regions where the satellite mosaic didn't see (poles, between-disc gaps)."><input type="checkbox" id="lyr-research-mode"><label for="lyr-research-mode">Research Mode (measured-only)</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-atm"><label for="lyr-atm">Atmosphere</label></div>
-                <div class="lyr"><input type="checkbox" id="lyr-aurora"><span class="lyr-status" data-layer="aurora" title="waiting for SWPC"></span><label for="lyr-aurora">Aurora</label><span class="lyr-src" id="lyr-aurora-src" title="Where the oval is drawn from">oval: —</span></div>
+                <div class="lyr"><input type="checkbox" id="lyr-aurora"><span class="lyr-status" data-layer="aurora" title="waiting for SWPC"></span><label for="lyr-aurora">Aurora</label><span class="lyr-src" id="lyr-aurora-src" title="Where the oval is drawn from">oval: —</span><label class="lyr-rd" for="rd-aurora" title="Show NOAA's aurora probability (%) on cursor hover"><input type="checkbox" id="rd-aurora" checked><span class="lyr-rd-badge">#</span></label></div>
+                <div class="lyr-aurora-detail" id="lyr-aurora-detail" hidden><label class="lyr-ad-iso" title="Contours of NOAA's probability of visible aurora, drawn on the ground at the 1° grid's own resolution"><input type="checkbox" id="lyr-aurora-iso" checked> Contours</label><span class="lyr-ad-key" aria-label="contour key"><i style="--c:#9fd8ff"></i>10 %<i style="--c:#ffd166"></i>30 %<i style="--c:#ff5c8a"></i>50 %</span><div class="lyr-ad-stats" id="lyr-aurora-stats"></div></div>
                 <div class="lyr" title="City lights as seen from orbit: emitted light, switched on after civil twilight (Sun 6° below the horizon)."><input type="checkbox" id="lyr-lights" checked><label for="lyr-lights">City Lights</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-grid"><label for="lyr-grid">Lat/Lon Grid</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-tropic"><label for="lyr-tropic">Tropics</label></div>
@@ -4649,7 +4658,8 @@ import { makeWeatherFlowForecasters, WindAdvectionRK2Forecaster,
          DEFAULT_HORIZONTAL_DIFFUSION } from './js/weather-flow.js';
 import { FocusFootprint }        from './js/focus-footprint.js';
 import { EarthTerrainPatch }     from './js/earth-terrain-patch.js';
-import { decodeBand, probabilityTexture, P_FULL as OVATION_P_FULL } from './js/ovation-grid.js';
+import { decodeBand, probabilityTexture, P_FULL as OVATION_P_FULL, OVATION_GAMMA_EARTH } from './js/ovation-grid.js';
+import { ovalSummary, isolines as ovationIsolines, probabilityAt as ovationProbabilityAt, ISO_LEVELS as OVATION_ISO_LEVELS } from './js/ovation-analysis.js';
 import { EarthDemInset }         from './js/earth-dem-inset.js';
 import { WeatherPatchFeed }      from './js/weather-patch.js';
 import { EarthDetailInset, stitchGlobalBase, GIBS_LAYERS } from './js/earth-detail-inset.js';
@@ -6538,6 +6548,25 @@ function _renderHoverReadouts(lat, lon) {
                 `(${v5 >= 0 ? '+' : ''}${v5.toFixed(1)}×10⁻⁵ s⁻¹)</div>`);
         }
     }
+
+    // NOAA OVATION aurora probability at the cursor — the SAME bilinear rule
+    // the globe's texture uses (js/ovation-analysis.js probabilityAt). Shown
+    // only while the oval is NOAA's map; on the Kp fallback there is no
+    // probability to read, and the row says so instead of inventing one.
+    // try: the hover handler can fire before the OVATION block below has run
+    // (the page module awaits on the way there) — `_ovation` is then in its TDZ.
+    try { if (document.getElementById('rd-aurora')?.checked && document.getElementById('lyr-aurora')?.checked) {
+        if (earthU.u_ovation_on.value && _ovation.u8) {
+            const p = ovationProbabilityAt(_ovation.u8, lat, lon);
+            const t = new Date(_ovation.updatedMs).toISOString().slice(11, 16);
+            rows.push(`<div class="ct-readout" data-rd="aurora"><span class="ct-rd-icon">✦</span>` +
+                `<span class="ct-rd-val">${p < 1 ? '< 1' : p.toFixed(0)} %</span> aurora probability ` +
+                `<span style="opacity:.7">(OVATION ${t} UT)</span></div>`);
+        } else {
+            rows.push(`<div class="ct-readout" data-rd="aurora"><span class="ct-rd-icon">✦</span>` +
+                `<span style="opacity:.7">oval is the Kp model — no probability here</span></div>`);
+        }
+    } } catch { /* OVATION block not initialised yet */ }
 
     // ── Composite-index advisories ──
     // Always run regardless of which readouts are toggled — these are
@@ -12022,7 +12051,10 @@ window.addEventListener('swpc-update', (e) => {
 // model of the index, never the nowcast. It is now NOAA's OVATION Prime map:
 // /api/noaa/aurora-grid's COMPLETE `band` (never the capped `cells` list,
 // which drops a storm's dim equatorward edge first), as a probability
-// texture read by AURORA_FRAG and EARTH_FRAG_PHYSICAL, drawn √(p/P_FULL).
+// texture read by AURORA_FRAG and EARTH_FRAG_PHYSICAL, drawn LINEAR in p up to
+// P_FULL (OVATION_GAMMA_EARTH — the hero keeps √; a quiet ~10 % oval must read
+// quiet here). js/ovation-analysis.js measures the SAME bytes for the contours,
+// the layer row's numbers and the hover readout.
 // The Kp ring comes back — and the row SAYS so — when the feed is down, the
 // band is missing, the nowcast is stale, or the clock has been scrubbed more
 // than STALE away from the nowcast's own time (a nowcast is not a forecast
@@ -12038,7 +12070,59 @@ _ovationTex.generateMipmaps = false;              // no mip ⇒ no antimeridian 
 _ovationTex.needsUpdate = true;
 earthU.u_ovation.value  = _ovationTex;
 auroraU.u_ovation.value = _ovationTex;
-const _ovation = { have: false, updatedMs: NaN, reason: 'not loaded', peak: 0, dropped: 0, simMs: Date.now(), timer: 0 };
+const _ovation = { have: false, updatedMs: NaN, reason: 'not loaded', peak: 0, dropped: 0, simMs: Date.now(), timer: 0,
+    u8: null, summary: null, isoSegments: {} };
+// Contours of the probability, on the ground (just above the surface, below
+// the exaggerated aurora shell) — parented to earthMesh so they turn with the
+// map they were measured on. Built from js/ovation-analysis.js isolines: every
+// vertex lies exactly where NOAA's bilinear probability equals the level.
+const OVATION_ISO_COLORS = { 10: 0x9fd8ff, 30: 0xffd166, 50: 0xff5c8a };
+const OVATION_ISO_R = 1.004;
+const _ovationIso = new THREE.Group();
+_ovationIso.name = 'ovation-contours';
+_ovationIso.visible = false;
+_ovationIso.renderOrder = 5;
+earthMesh.add(_ovationIso);
+function _buildOvationContours(u8) {
+    for (const c of [..._ovationIso.children]) { c.geometry.dispose(); c.material.dispose(); _ovationIso.remove(c); }
+    _ovation.isoSegments = {};
+    const n = new THREE.Vector3();
+    for (const level of OVATION_ISO_LEVELS) {
+        const segs = ovationIsolines(u8, level);
+        _ovation.isoSegments[level] = segs.length;
+        if (!segs.length) continue;
+        const pos = new Float32Array(segs.length * 6);
+        let k = 0;
+        for (const seg of segs) for (const [la, lo] of seg) {
+            geo.deg.latLonToNormal(la, lo, n).multiplyScalar(OVATION_ISO_R);
+            pos[k++] = n.x; pos[k++] = n.y; pos[k++] = n.z;
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const m = new THREE.LineBasicMaterial({ color: OVATION_ISO_COLORS[level], transparent: true,
+            opacity: 0.9, depthWrite: false, toneMapped: false });
+        const line = new THREE.LineSegments(g, m);
+        line.userData.level = level;
+        line.renderOrder = 5;
+        _ovationIso.add(line);
+    }
+}
+const _fmtMkm2 = (a) => `${(a / 1e6).toFixed(a >= 1e7 ? 0 : 1)} M km²`;
+const _fmtLat = (v) => `${Math.abs(v).toFixed(1)}°${v >= 0 ? 'N' : 'S'}`;
+const _fmtLon = (e) => { const w = e > 180 ? e - 360 : e; return `${Math.abs(w)}°${w >= 0 ? 'E' : 'W'}`; };
+function _ovationStatsHtml(sm) {
+    const hemi = (h, H) => {
+        if (!H.peak || H.peak.p < 1) return `<div><b>${h}</b> no aurora in the nowcast</div>`;
+        const e = H.edge10;
+        const edge = e.covered
+            ? `10 % edge ${_fmtLat(e.median)} median, lowest ${_fmtLat(e.lat)} at ${_fmtLon(e.lon)}`
+            : 'nowhere ≥ 10 %';
+        return `<div><b>${h}</b> peak ${H.peak.p} % at ${_fmtLat(H.peak.lat)} · ${edge}`
+            + ` · ≥ 10 %: ${_fmtMkm2(H.area10)} · ≥ 30 %: ${_fmtMkm2(H.area30)}`
+            + ` · expected ${_fmtMkm2(H.expected)}</div>`;
+    };
+    return hemi('N', sm.N) + hemi('S', sm.S);
+}
 function _ovationUsable() {
     return _ovation.have && Number.isFinite(_ovation.updatedMs)
         && Math.abs(_ovation.simMs - _ovation.updatedMs) <= OVATION_STALE_MS
@@ -12059,12 +12143,23 @@ function _applyOvation() {
     const on = _ovationUsable() ? 1 : 0;
     earthU.u_ovation_on.value  = on;
     auroraU.u_ovation_on.value = on;
+    const auroraOn = !!document.getElementById('lyr-aurora')?.checked;
+    _ovationIso.visible = !!on && auroraOn && !!document.getElementById('lyr-aurora-iso')?.checked;
+    const detail = document.getElementById('lyr-aurora-detail');
+    if (detail) detail.hidden = !(on && auroraOn && _ovation.summary);
+    const stats = document.getElementById('lyr-aurora-stats');
+    if (stats) {
+        stats.innerHTML = on && _ovation.summary ? _ovationStatsHtml(_ovation.summary) : '';
+        stats.title = 'Measured on NOAA\'s OVATION Prime nowcast grid (a MODEL of the probability of '
+            + 'aurora visible overhead, given darkness and a clear sky). Edge = most equatorward crossing '
+            + 'of 10 %; areas use each 1° cell\'s true area; "expected" = Σ p × area.';
+    }
     const el = document.getElementById('lyr-aurora-src');
     if (el) {
         el.textContent = _ovationSourceLine().replace(/^oval: /, 'oval: ');
         el.dataset.source = on ? 'ovation' : 'kp';
         el.title = on
-            ? `NOAA SWPC OVATION Prime nowcast — probability of visible aurora, drawn √(p/${OVATION_P_FULL} %) (full at ≥ ${OVATION_P_FULL} %). Peak ${_ovation.peak} %. Hue follows Kp; the shimmer is display only.`
+            ? `NOAA SWPC OVATION Prime nowcast — probability of visible aurora, drawn ${OVATION_GAMMA_EARTH === 1 ? 'in proportion to p' : `as (p/${OVATION_P_FULL})^${OVATION_GAMMA_EARTH}`} (full at ≥ ${OVATION_P_FULL} %). Peak ${_ovation.peak} %. Hue follows Kp; the shimmer is display only.`
             : 'Parametric oval from Kp (72° − Kp·17/9) — a model of the index, not NOAA\'s map.';
     }
 }
@@ -12082,6 +12177,9 @@ async function _refreshOvation() {
             for (let i = 0; i < u8.length; i++) if (u8[i] > peak) peak = u8[i];
             _ovationTex.image.data.set(probabilityTexture(u8));
             _ovationTex.needsUpdate = true;
+            _ovation.u8 = u8;
+            _ovation.summary = ovalSummary(u8);
+            _buildOvationContours(u8);
             _ovation.have = true;
             _ovation.updatedMs = updatedMs;
             _ovation.peak = peak;
@@ -12104,13 +12202,16 @@ timeBus.subscribe(({ simTimeMs: t }) => {
     if (_ovationUsable() !== was) _applyOvation();
 });
 document.getElementById('lyr-aurora').addEventListener('change', (e) => {
-    if (e.target.checked) _refreshOvation(); else clearTimeout(_ovation.timer);
+    if (e.target.checked) _refreshOvation(); else { clearTimeout(_ovation.timer); _applyOvation(); }
 });
+document.getElementById('lyr-aurora-iso')?.addEventListener('change', _applyOvation);
 if (document.getElementById('lyr-aurora')?.checked) _refreshOvation();
 else _applyOvation();
 window.__evOvation = () => ({ on: earthU.u_ovation_on.value, shellOn: auroraU.u_ovation_on.value,
     have: _ovation.have, updatedMs: _ovation.updatedMs, peak: _ovation.peak, dropped: _ovation.dropped,
-    line: _ovationSourceLine(), refresh: _refreshOvation });
+    line: _ovationSourceLine(), refresh: _refreshOvation, summary: _ovation.summary,
+    contours: { visible: _ovationIso.visible, segments: { ..._ovation.isoSegments } },
+    probabilityAt: (lat, lon) => (_ovation.u8 ? ovationProbabilityAt(_ovation.u8, lat, lon) : null) });
 
 // Default non-loaded rows (atm, grid, tropics, lights) get no pip; the
 // magnetosphere rows show grey "waiting" until SWPC lands.  First SWPC
