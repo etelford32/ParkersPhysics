@@ -111,3 +111,82 @@ export function makeScreenRing(radius, { segments = 256, color = 0xffffff, opaci
     };
     return mesh;
 }
+
+/**
+ * Independent SEGMENTS (`positions`: x,y,z of A then B for every segment, in
+ * the parent's local frame), each drawn as a quad `widthPx` CSS pixels wide —
+ * the same clip-space construction as `makeScreenRing`, for a set of pieces
+ * that need not join (marching-squares contours: EarthView's OVATION lines,
+ * 2026-12-11 — as 1 px GL lines they vanished under the aurora's own glow).
+ * Each vertex carries the OTHER end of its segment, so the screen direction
+ * is exact per segment; adjoining segments overlap at their shared point.
+ */
+export function makeScreenSegments(positions, { color = 0xffffff, opacity = 1, widthPx = 2,
+    depthTest = true, toneMapped = false } = {}) {
+    const nSeg = Math.floor(positions.length / 6);
+    const pos = new Float32Array(nSeg * 4 * 3), oth = new Float32Array(nSeg * 4 * 3);
+    const side = new Float32Array(nSeg * 4), end = new Float32Array(nSeg * 4);
+    const index = new Uint32Array(nSeg * 6);
+    let r2 = 0;
+    for (let s = 0; s < nSeg; s++) {
+        const a = s * 6, b = a + 3;
+        for (let v = 0; v < 4; v++) {
+            const k = s * 4 + v, isB = v >= 2;
+            const self = isB ? b : a, other = isB ? a : b;
+            for (let c = 0; c < 3; c++) { pos[k * 3 + c] = positions[self + c]; oth[k * 3 + c] = positions[other + c]; }
+            side[k] = v % 2 ? 1 : -1;
+            end[k] = isB ? 1 : 0;
+            r2 = Math.max(r2, positions[self] ** 2 + positions[self + 1] ** 2 + positions[self + 2] ** 2);
+        }
+        const o = s * 4;
+        index.set([o, o + 1, o + 2, o + 1, o + 3, o + 2], s * 6);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aOther', new THREE.BufferAttribute(oth, 3));
+    g.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
+    g.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.sqrt(r2) * 1.01);
+
+    const uniforms = {
+        u_viewport: { value: new THREE.Vector2(1280, 720) },
+        u_halfPx:   { value: widthPx * 0.5 },
+        u_dpr:      { value: 1 },
+    };
+    const m = new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: false,
+        depthTest, toneMapped, side: THREE.DoubleSide });
+    m.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, uniforms);
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', `#include <common>
+    attribute vec3 aOther;
+    attribute float aSide;
+    attribute float aEnd;
+    uniform vec2 u_viewport;
+    uniform float u_halfPx;
+    uniform float u_dpr;`)
+            .replace('#include <project_vertex>', `
+    vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+    vec4 clipA = projectionMatrix * mvPosition;
+    vec4 clipB = projectionMatrix * (modelViewMatrix * vec4(aOther, 1.0));
+    vec2 sA = clipA.xy / max(abs(clipA.w), 1e-5) * u_viewport;
+    vec2 sB = clipB.xy / max(abs(clipB.w), 1e-5) * u_viewport;
+    vec2 dir = aEnd > 0.5 ? sA - sB : sB - sA;
+    dir = length(dir) > 1e-6 ? normalize(dir) : vec2(1.0, 0.0);
+    vec2 nrm = vec2(-dir.y, dir.x);
+    clipA.xy += nrm * aSide * (u_halfPx * u_dpr * 2.0 / u_viewport) * clipA.w;
+    gl_Position = clipA;`);
+    };
+    m.customProgramCacheKey = () => 'screen-segments-v1';
+    const mesh = new THREE.Mesh(g, m);
+    mesh.frustumCulled = false;
+    mesh.userData.screenWidthPx = widthPx;
+    mesh.userData.screenUniforms = uniforms;
+    mesh.onBeforeRender = (renderer) => {
+        renderer.getDrawingBufferSize(_size);
+        uniforms.u_viewport.value.copy(_size);
+        uniforms.u_dpr.value = renderer.getPixelRatio();
+    };
+    return mesh;
+}

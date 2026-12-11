@@ -5008,10 +5008,12 @@ window.addEventListener('helio-time-update', _updatePlanetTable);
             const d = e.detail || {};
             const hpi = (d.aurora_power_north ?? 0) + (d.aurora_power_south ?? 0);
             const sub = el('aurora-lat');
-            if (sub && hpi > 0) {
+            // 'none' = the feed's boot placeholder (2 + 2 GW), not a measurement.
+            if (sub && hpi > 0 && d.aurora_power_source !== 'none') {
                 const base = sub.getAttribute('data-base') ?? sub.textContent;
                 if (!sub.getAttribute('data-base')) sub.setAttribute('data-base', base);
-                sub.textContent = `${sub.getAttribute('data-base')} · HPI ${hpi.toFixed(0)} GW`;
+                const approx = d.aurora_power_source === 'grid-estimate' ? '≈' : '';
+                sub.textContent = `${sub.getAttribute('data-base')} · HPI ${approx}${hpi.toFixed(0)} GW`;
             }
         });
 

@@ -155,11 +155,12 @@ test.describe('home hero entrance', () => {
             return {
                 oval: !!e._auroraOval, segs: e._auroraOval?.north?.colatDeg?.length,
                 min: Math.min(...ints), max: Math.max(...ints), dot: up.dot(pole),
-                poleLat: h._dipole.poleLatDeg,
+                poleLat: h._dipole.poleLatDeg, src: h._auroraProduct?.source,
             };
         });
         expect(live.oval).toBe(true);
         expect(live.segs).toBe(181);
+        expect(live.src).toBe('band');   // the COMPLETE grid, not the capped 700-cell list
         // Observed, not parametric: bright at magnetic midnight, dark at noon.
         expect(live.max).toBeGreaterThan(0.7);
         expect(live.min).toBeLessThan(0.5);
