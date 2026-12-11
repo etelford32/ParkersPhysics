@@ -1,0 +1,209 @@
+/**
+ * earth-terrain-lod.js — the nested rings of EarthView's 3D terrain (a geometry clipmap). PURE.
+ * ═══════════════════════════════════════════════════════════════════════════════════════════
+ * Until 2026-12 the 3D terrain was ONE 128-cell grid laid over the camera's footprint: about
+ * 200 m a cell at the camera floor whatever the elevation source could give (GLO-30 is 30 m),
+ * and NOTHING past the footprint — from the floor the camera tilts to the horizon, 560 km away,
+ * and every mountain beyond ±12 km was the smooth globe. A mesh that is fine where you look and
+ * coarse far away is a CLIPMAP (Losasso & Hoppe 2004): L square grids of the same vertex count,
+ * each twice the cell and twice the span of the one inside it, all centred on the point under
+ * the camera. Distance and cell size grow together, so a cell subtends about the same angle at
+ * every ring. This module is the geometry of that arrangement; js/earth-terrain-patch.js draws
+ * it. Every rule here is gated in tests/earth-terrain-lod.mjs.
+ *
+ * THE GRID IS A LATTICE, NOT A WINDOW. Level k's vertices sit at integer multiples of its cell
+ * (lat = (I + i)·cellLat, lon = (J + j)·cellLon) and its origin index is EVEN, so every other
+ * vertex of level k is a vertex of level k+1. Consequences, each load-bearing:
+ *   · panning never slides the mesh under the ground: a level only ever moves by whole cells
+ *     (re-snaps), and a re-snapped vertex lands on the same lattice point another vertex held;
+ *   · a child's outer edge lies EXACTLY on its parent's grid lines, so the parent can cut a hole
+ *     for it out of whole quads (`holeFor`) — no fragment discard, no overlap, no z-fighting;
+ *   · the child's edge vertices are MORPHED to the parent's surface (`sampleParent`: exact at the
+ *     shared vertices, linear between them, which is the parent triangle's edge) — the seam is
+ *     closed by construction, and the skirts only hide T-junction slivers.
+ * The cell sizes are powers of two of ONE ARC-SECOND (GLO-30's own latitude posting), and the
+ * longitude cell is the latitude cell times a POWER OF TWO near 1/cos φ (`lonFactor`), so cells
+ * stay within √2 of square and the factor only changes at discrete latitudes (with hysteresis).
+ *
+ * HOW FINE: the finest cell is the smallest power-of-two arc-second cell that spans
+ * `PX_PER_CELL` screen pixels at the point under the camera (`pixelMetres`) and is never finer
+ * than the source (1″ ≈ 31 m). The rings reach the HORIZON (capped at `MAX_REACH_DEG`) or stop
+ * at `MAX_LEVELS`; a level that would cross ±`MAX_LAT` is not built (the tiles end at ±85°).
+ *
+ * WATER AND SHADOW CROSS THE RINGS. Each ring is routed and shadowed on its own grid, which on
+ * its own would make a great river vanish where it enters a finer ring (an inner ring counts only
+ * the area inside it) and cut every long shadow at a ring edge. So:
+ *   · `parentInflow` hands the area the parent ring routes ACROSS the child's edge to the child
+ *     vertex it enters at (parent cells strictly outside → the edge vertex inside, area converted
+ *     to child cells); the child adds it down its own flow path (js/earth-drainage.js `inflow`);
+ *   · the parent's light pass also runs with the child's area REMOVED AS AN OCCLUDER
+ *     (js/earth-terrain-light.js `externalShadow`), which is the shadow cast INTO the child by
+ *     terrain outside it; the child takes it (`inheritMask`) along with what the parent itself
+ *     inherited, so a shadow cast from the outermost ring reaches the innermost.
+ */
+
+export const ARCSEC = 1 / 3600;                 // degrees
+export const ARCSEC_M = 6371008.8 * Math.PI / 180 / 3600;   // metres of latitude in 1″ (30.92)
+export const SEGS = 256;                        // cells per side of every level (divisible by 4)
+export const PX_PER_CELL = 4;                   // finest cell ≈ this many pixels under the camera
+export const MIN_CELL_ARCSEC = 1;               // GLO-30's posting — nothing finer is drawn
+export const MAX_LEVELS = 8;
+export const MAX_REACH_DEG = 12;                // the rings stop here even if the horizon is farther
+export const MAX_LAT = 84.5;                    // the elevation tiles end at ±85°
+export const MORPH_BAND = SEGS / 8;             // cells over which a level blends into its parent
+const R_KM = 6371.0088;
+
+/** Ground metres per screen pixel straight below a camera `altKm` up (vertical fov in degrees). */
+export function pixelMetres(altKm, fovDeg, heightPx) {
+    return altKm * 1000 * 2 * Math.tan(fovDeg * Math.PI / 360) / Math.max(1, heightPx);
+}
+
+/**
+ * Longitude cell ÷ latitude cell: a power of two near 1/cos φ, in [1, 8]. Kept at `prev` while
+ * the ideal stays within 2^±0.65 of it (hysteresis: a camera parked on a threshold latitude
+ * must not rebuild every level on every frame).
+ */
+export function lonFactor(latDeg, prev = null) {
+    const ideal = 1 / Math.max(1e-6, Math.cos(latDeg * Math.PI / 180));
+    if (prev && Math.abs(Math.log2(ideal / prev)) <= 0.65) return prev;
+    return Math.min(8, Math.max(1, 2 ** Math.round(Math.log2(ideal))));
+}
+
+/** The finest cell (arc-seconds, a power of two ≥ MIN_CELL_ARCSEC), with hysteresis against `prev`. */
+export function finestCellArcsec(targetM, prev = null) {
+    if (prev && targetM / (prev * ARCSEC_M) > 0.4 && targetM / (prev * ARCSEC_M) <= 1.25) return prev;
+    const m = Math.max(0, Math.ceil(Math.log2(Math.max(1e-9, targetM / ARCSEC_M))));
+    return Math.max(MIN_CELL_ARCSEC, 2 ** m);
+}
+
+/** Great-circle angle (deg) from the point below a camera `altKm` up to its horizon. */
+export function horizonDeg(altKm) {
+    return Math.acos(R_KM / (R_KM + Math.max(0, altKm))) * 180 / Math.PI;
+}
+
+/**
+ * The rings for a camera above (lat, lon).
+ * @returns {{ c0Arcsec, lonFactor, reachDeg, pixelM, levels: Array<{k, cellLat, cellLon, I, J,
+ *            latMin, latMax, lonMin, lonSpan, segs, key}> }}
+ *   levels[0] is the finest; lonMin is UNWRAPPED (same convention as buildPatchArrays).
+ */
+export function planClipmap({
+    lat, lon, altKm, fovDeg = 40, heightPx = 900, segs = SEGS,
+    pxPerCell = PX_PER_CELL, maxLevels = MAX_LEVELS, maxReachDeg = MAX_REACH_DEG,
+    prev = null,
+}) {
+    const pixelM = pixelMetres(altKm, fovDeg, heightPx);
+    const c0Arcsec = finestCellArcsec(pxPerCell * pixelM, prev?.c0Arcsec ?? null);
+    const f = lonFactor(lat, prev?.lonFactor ?? null);
+    const reachDeg = Math.min(maxReachDeg, horizonDeg(altKm));
+    const levels = [];
+    for (let k = 0; k < maxLevels; k++) {
+        const cellLat = c0Arcsec * 2 ** k * ARCSEC, cellLon = cellLat * f;
+        const I = 2 * Math.round((lat / cellLat - segs / 2) / 2);
+        const J = 2 * Math.round((lon / cellLon - segs / 2) / 2);
+        const latMin = I * cellLat, latMax = (I + segs) * cellLat;
+        if (latMin < -MAX_LAT || latMax > MAX_LAT || segs * cellLon > 360) break;
+        levels.push({
+            k, cellLat, cellLon, I, J, latMin, latMax,
+            lonMin: J * cellLon, lonSpan: segs * cellLon, segs,
+            key: `${k}:${c0Arcsec}:${f}:${I}:${J}:${segs}`,
+        });
+        if (segs / 2 * cellLat >= reachDeg) break;
+    }
+    return { c0Arcsec, lonFactor: f, reachDeg, pixelM, levels };
+}
+
+/**
+ * Where a child level sits in its parent, in PARENT cells: rows [i0, i0+size), cols [j0, j0+size)
+ * are the parent's hole. Null when the two are not one ring apart on one lattice, or the child is
+ * not at least one parent cell inside the parent's edge.
+ */
+export function holeFor(parent, child) {
+    if (!parent || !child || parent.segs !== child.segs) return null;
+    if (Math.abs(parent.cellLat - 2 * child.cellLat) > 1e-12 * parent.cellLat) return null;
+    if (Math.abs(parent.cellLon - 2 * child.cellLon) > 1e-12 * parent.cellLon) return null;
+    const di = child.I - 2 * parent.I, dj = child.J - 2 * parent.J;
+    if (di % 2 || dj % 2) return null;
+    const i0 = di / 2, j0 = dj / 2, size = child.segs / 2;
+    if (i0 < 1 || j0 < 1 || i0 + size > parent.segs - 1 || j0 + size > parent.segs - 1) return null;
+    return { i0, j0, size };
+}
+
+/**
+ * A parent field read at the child's grid vertices: bilinear on the parent grid (patch order, row
+ * i = 0 SOUTH), which is EXACT at the vertices the two share and LINEAR along the parent's grid
+ * lines — the parent triangles' edges, so a child edge morphed to it meets the parent with no crack.
+ * `weights` (parent, 1 known): a child vertex is known only where all four parent nodes are.
+ * @returns {{ v: Float32Array, w: Float32Array }} per child grid vertex
+ */
+export function sampleParent(values, parent, child, { stride = 1, comp = 0, weights = null } = {}) {
+    const ps = parent.segs, pv = ps + 1, cv = child.segs + 1;
+    const v = new Float32Array(cv * cv), w = new Float32Array(cv * cv);
+    for (let i = 0; i < cv; i++) {
+        const fi = (child.I + i) / 2 - parent.I;
+        const i0 = Math.min(ps - 1, Math.max(0, Math.floor(fi))), ti = fi - i0;
+        for (let j = 0; j < cv; j++) {
+            const fj = (child.J + j) / 2 - parent.J;
+            const j0 = Math.min(ps - 1, Math.max(0, Math.floor(fj))), tj = fj - j0;
+            if (fi < 0 || fj < 0 || fi > ps || fj > ps) continue;
+            const a = i0 * pv + j0, b = a + 1, c = a + pv, d = c + 1;
+            if (weights && !(weights[a] > 0.5 && weights[b] > 0.5 && weights[c] > 0.5 && weights[d] > 0.5)) continue;
+            const at = (q) => values[q * stride + comp];
+            v[i * cv + j] = (at(a) * (1 - tj) + at(b) * tj) * (1 - ti) + (at(c) * (1 - tj) + at(d) * tj) * ti;
+            w[i * cv + j] = 1;
+        }
+    }
+    return { v, w };
+}
+
+/** A 0/1 parent mask read at the child's vertices (bilinear ≥ ½). */
+export function inheritMask(mask, parent, child) {
+    const { v } = sampleParent(mask, parent, child);
+    const out = new Float32Array(v.length);
+    for (let q = 0; q < v.length; q++) out[q] = v[q] >= 0.5 ? 1 : 0;
+    return out;
+}
+
+/** The viewer's position in a level's PATCH UV (east, north 0→1), longitude unwrapped near the level. */
+export function viewerUv(level, latDeg, lonDeg) {
+    const lonC = level.lonMin + level.lonSpan / 2;
+    const lon = lonDeg + 360 * Math.round((lonC - lonDeg) / 360);
+    return [(lon - level.lonMin) / level.lonSpan, (latDeg - level.latMin) / (level.latMax - level.latMin)];
+}
+
+/**
+ * How far a vertex has blended into its parent (the JS twin of TERRAIN_VERT's morph): 0 inside,
+ * rising over `band` cells to 1 at (segs/2 − 2) cells from the viewer (Chebyshev), and 1 on the
+ * level's own edge whatever the viewer does — the edge is what must meet the parent.
+ */
+export function morphAlpha(uv, view, segs = SEGS, band = MORPH_BAND) {
+    const edge = Math.min(uv[0], uv[1], 1 - uv[0], 1 - uv[1]) < 1e-6;
+    if (edge) return 1;
+    const d = Math.max(Math.abs(uv[0] - view[0]), Math.abs(uv[1] - view[1])) * segs;
+    return Math.min(1, Math.max(0, (d - (segs / 2 - 2 - band)) / band));
+}
+
+/**
+ * Area the parent routes INTO the child, per child grid vertex, in CHILD cells. `drain` is the
+ * parent's js/earth-drainage.js result (kernel order: row r = 0 NORTH; `acc` already includes
+ * whatever the parent itself was handed). A parent cell strictly outside the child whose D8
+ * receiver is inside it (edge included) hands its whole upstream area to the child vertex at that
+ * receiver — the vertex the two levels share there.
+ */
+export function parentInflow(drain, parent, child, childCellKm2) {
+    const cv = child.segs + 1, inflow = new Float32Array(cv * cv);
+    const hole = holeFor(parent, child);
+    if (!drain?.acc || !drain.downstream || !hole || !(childCellKm2 > 0)) return inflow;
+    const ps = parent.segs, pv = ps + 1, ratio = drain.cellKm2 / childCellKm2;
+    const inside = (i, j) => i >= hole.i0 && i <= hole.i0 + hole.size && j >= hole.j0 && j <= hole.j0 + hole.size;
+    for (let c = 0; c < pv * pv; c++) {
+        const d = drain.downstream[c];
+        if (d < 0) continue;
+        const ic = ps - Math.floor(c / pv), jc = c % pv;
+        if (inside(ic, jc)) continue;
+        const id = ps - Math.floor(d / pv), jd = d % pv;
+        if (!inside(id, jd)) continue;
+        inflow[(id - hole.i0) * 2 * cv + (jd - hole.j0) * 2] += drain.acc[c] * ratio;
+    }
+    return inflow;
+}

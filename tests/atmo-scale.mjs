@@ -34,6 +34,7 @@ import {
     RAMP_FAR_DIST, RAMP_NEAR_DIST, E_FAR, E_NEAR,
     exaggerationAt, radiusForAltitude, altitudeForRadius,
     shellRadii, outerShellRadii, cameraFloor, disclosureText, layerAtRadius,
+    terrainExaggerationAt, TERRAIN_MAX_KM, TERRAIN_HEADROOM, TERRAIN_E_MAX, TERRAIN_E_MIN,
 } from '../js/atmo-scale.js';
 
 let pass = 0, fail = 0;
@@ -226,6 +227,28 @@ check('altitude table is physically ordered and spans the troposphere', () => {
     assert.ok(VOLUME_BASE_KM < DECK_ALTITUDE_KM.low.base,
         'marched volume must reach below the low deck base (fog/stratus)');
     assert.equal(R_EARTH_KM, 6371);
+});
+
+
+// ── 7. The GROUND's factor never puts a peak at the camera ──────────────────
+check('terrain exaggeration keeps drawn Everest below the camera at every distance', () => {
+    for (let d = cameraFloor(E_NEAR); d < 4; d *= 1.003) {
+        const e = terrainExaggerationAt(d);
+        const peakR = 1 + TERRAIN_MAX_KM * e / R_EARTH_KM;
+        assert.ok(e >= TERRAIN_E_MIN && e <= TERRAIN_E_MAX, `factor ${e} outside its clamp at d=${d}`);
+        assert.ok(peakR < d, `drawn Everest (${peakR}) reaches the camera (${d})`);
+        if (e > TERRAIN_E_MIN) assert.ok(peakR - 1 <= TERRAIN_HEADROOM * (d - 1) + 1e-12, `headroom broken at d=${d}`);
+    }
+    // NEGATIVE CONTROL: the troposphere's own ramp would bury the camera.
+    const d = cameraFloor(E_NEAR);
+    assert.ok(1 + TERRAIN_MAX_KM * exaggerationAt(d) / R_EARTH_KM > d,
+        'control: the atmosphere factor at the floor must put Everest above the camera');
+    assert.ok(terrainExaggerationAt(d) < 2, 'near the floor the ground is within 2× of true scale');
+    assert.equal(terrainExaggerationAt(RAMP_FAR_DIST), TERRAIN_E_MAX);
+    assert.equal(TERRAIN_E_MAX, E_FAR, 'from orbit the ground and the decks share one factor');
+    // monotonic in distance
+    let prev = 0;
+    for (let x = 1.001; x < 3; x += 0.001) { const e = terrainExaggerationAt(x); assert.ok(e >= prev); prev = e; }
 });
 
 console.log('──────────────────────────────');
