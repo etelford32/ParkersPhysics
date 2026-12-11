@@ -571,4 +571,149 @@ def _():
         os.environ.update(saved[2])
 
 
+@ok('GEFS worker end to end: real GEFS idx files, stubbed bytes — mean + 5 members, 6 h buckets, no resetting window accepted')
+def _():
+    """gefs.run_ingest on the REAL GEFS 2026-12-06 00z .idx sidecars (geavg, gec00,
+    gep01 at f006/f012 — p02..p04 reuse gep01's, which differ only in the ENS=
+    field), HTTP and the decoder stubbed. Each member decodes to its own closed-form
+    value, so a member written into the wrong var slot or lead fails. Negative
+    control: a GFS-style RESETTING window (f012 = "0-12 hour acc") must become a
+    gap with its reason — GEFS buckets are 6 h at every lead, and subtracting a
+    window the worker never planned for would be a guess."""
+    import os
+    import tempfile
+    import types
+    import gefs as W
+    gdir = FIX / 'gefs'
+    assert len(T.GEFS_VARS) == 6 and T.GEFS_VARS[0]['id'] == 'precipMm' and T.GEFS_VARS[0]['member'] == 'avg'
+    assert [v['id'] for v in T.GEFS_VARS[1:]] == ['precipMm_c00', 'precipMm_p01', 'precipMm_p02', 'precipMm_p03', 'precipMm_p04']
+    assert W.file_url(__import__('datetime').datetime(2026, 12, 6), 'avg', 840).endswith(
+        'gefs.20261206/00/atmos/pgrb2ap5/geavg.t00z.pgrb2a.0p50.f840')
+    member_ix = {m: i for i, m in enumerate(T.GEFS_MEMBERS)}
+
+    def idx_for(url, resetting=False):
+        name = url.rsplit('/', 1)[1].replace('.idx', '')
+        pre, _, rest = name.partition('.')
+        src = pre if pre in ('geavg', 'gec00') else 'gep01'
+        text = gzip.decompress((gdir / f'{src}.{rest}.idx.gz').read_bytes()).decode()
+        if resetting and rest.endswith('f012'):
+            text = text.replace('APCP:surface:6-12 hour acc', 'APCP:surface:0-12 hour acc')
+        return text
+
+    def make_get(resetting):
+        def http_get(url, rng=None, retries=4, timeout=60):
+            if rng is None:
+                return idx_for(url, resetting).encode()
+            name = url.rsplit('/', 1)[1]
+            mem = name.split('.')[0][2:]
+            L = int(name.split('.f')[-1])
+            return (member_ix[mem].to_bytes(1, 'little') + L.to_bytes(2, 'little')).ljust(64, b'\0')
+        return http_get
+
+    NI, NJ = 8, 5
+    meta = {'ni': NI, 'nj': NJ, 'lat0': 90.0, 'dlat': 45.0, 'lon0': 0.0, 'dlon': 45.0}
+
+    def decode(msg, ec):
+        k, L = msg[0], int.from_bytes(msg[1:3], 'little')
+        return np.full((NJ, NI), 1.0 + 10 * k + 0.25 * L, dtype=np.float32), dict(meta)
+
+    saved = (W.G0.http_get, W.G0.decode, {k: os.environ.pop(k) for k in list(os.environ) if k.startswith('R2_')})
+    W.G0.decode = decode
+    try:
+        for resetting in (False, True):
+            W.G0.http_get = make_get(resetting)
+            with tempfile.TemporaryDirectory() as out:
+                args = types.SimpleNamespace(run='2026120600', max_lead=12, tile=4, keep=2, workers=3,
+                                             upload_workers=2, max_missing_frac=0.6, out=out)
+                assert W.run_ingest(args) == 0
+                root = pathlib.Path(out) / W.ARCHIVE_ROOT / '0p50' / '20261206T00Z'
+                man = json.loads(gzip.decompress((root / 'manifest.json.gz').read_bytes()))
+                assert man['leadsH'] == [6, 12] and man['source'] == 'gefs' and man['grid'] == '0p50'
+                assert man['intervalH'] == {v['id']: 6 for v in T.GEFS_VARS}
+                assert man['members']['precipMm'] == 'avg' and man['members']['precipMm_p04'] == 'p04'
+                raw = np.frombuffer((root / 't' / 'r00-c00.i16').read_bytes(), dtype='<i2')
+                cell = T.dequantise(raw[:6 * 2].reshape(6, 2), 0.01, 0.0)
+                if not resetting:
+                    assert man['missing'] == []
+                    want = np.array([[1 + 10 * k + 0.25 * L for L in (6, 12)] for k in range(6)])
+                    assert np.allclose(cell, want, atol=0.005), cell
+                else:
+                    assert {(m['var'], m['leadH']) for m in man['missing']} == {(v['id'], 12) for v in T.GEFS_VARS}
+                    assert all(m['reason'].startswith('unexpected-window') for m in man['missing'])
+                    assert np.all(np.isnan(cell[:, 1])) and np.allclose(cell[:, 0], [1 + 10 * k + 1.5 for k in range(6)])
+        # a 06z run is refused: only 00z reaches 840 h
+        args.run = '2026120606'
+        assert W.run_ingest(args) == 3
+    finally:
+        W.G0.http_get, W.G0.decode = saved[0], saved[1]
+        os.environ.update(saved[2])
+
+
+GWFIX = ROOT / 'tests' / 'fixtures' / 'precip' / 'gauge-weeks'
+
+
+def build_gauge_weeks_fixture():
+    """A synthetic GEFS cube on a coarse 15° grid, every lead 6..840 h, with planted gaps,
+    run through gauge_weeks.py for a spread of REAL gauges (every 211th, plus the ones
+    nearest the date line and the 6-h local-shift boundaries at 45° W and 135° W)."""
+    import gauge_weeks as GW
+    g = GW.load_gauges()
+    lon = np.array(g['lon'])
+    pick = set(range(0, len(lon), 211))
+    for target in (179.9, -179.9, -45.0, -135.0, 45.0, 135.0):
+        pick |= set(np.argsort(np.abs(lon - target))[:2].tolist())
+    pick = sorted(pick)
+    sub = {k: [g[k][i] for i in pick] for k in ('ids', 'lat', 'lon', 'wkm')} | {'samples': g['samples'], 'sha': g['sha']}
+    meta = {'ni': 24, 'nj': 13, 'lat0': 90.0, 'dlat': 15.0, 'lon0': 0.0, 'dlon': 15.0}
+    leads = list(range(6, 841, 6))
+    jj, ii, tt = np.meshgrid(np.arange(13), np.arange(24), np.arange(len(leads)), indexing='ij')
+    q = ((jj * 37 + ii * 101 + tt * 53 + jj * ii * tt) % 500).astype('<i2')     # 0 .. 4.99 mm per 6 h
+    cube = q[:, :, None, :].copy()
+    cube[6, 7, 0, 40] = T.NODATA              # one gap mid-month at one node
+    cube[3, 20, 0, 100] = T.NODATA            # and one in week 3 or 4
+    run_ms = 1_796_515_200_000                # 2026-12-06T00:00Z
+    prod = GW.gauge_weeks(cube, meta, leads, run_ms, sub)
+    man = T.manifest(source='gefs', grid_id='fixture15', run_iso='2026-12-06T00:00Z', run_ms=run_ms, meta=meta,
+                     n=24, vars_=[{'id': 'precipMm', 'unit': 'mm', 'quantity': 'precip', 'agg': 'sum', 'scale': 0.01,
+                                   'offset': 0.0, 'kind': 'acc', 'grib': ('APCP', 'surface')}],
+                     times_ms=[run_ms + L * 3_600_000 for L in leads], leads_h=leads, prefix='fixture',
+                     missing=[], clipped={}, generator='tests/climalytix_ingest_test.py',
+                     created_iso='2026-12-09T00:00:00Z')
+    man['intervalH'] = {'precipMm': 6}
+    return man, T.tile_bytes(cube, 0, 0, 24), prod
+
+
+@ok('gauge weeks: the committed cross-language fixture is exactly what gauge_weeks.py writes today')
+def _():
+    import gauge_weeks as GW
+    man, tile, prod = build_gauge_weeks_fixture()
+    if '--write' in sys.argv:
+        GWFIX.mkdir(parents=True, exist_ok=True)
+        (GWFIX / 'r00-c00.i16').write_bytes(tile)
+        (GWFIX / 'manifest.json').write_text(json.dumps(man, indent=1, sort_keys=True) + '\n')
+        (GWFIX / 'product.json').write_text(json.dumps(prod, sort_keys=True) + '\n')
+        print('    (gauge-weeks fixture written)')
+    assert (GWFIX / 'r00-c00.i16').read_bytes() == tile
+    assert json.loads((GWFIX / 'manifest.json').read_text()) == json.loads(json.dumps(man))
+    assert json.loads((GWFIX / 'product.json').read_text()) == json.loads(json.dumps(prod))
+    assert prod['n'] >= 60 and [w['from'] for w in prod['weeks']] == ['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28']
+    # the planted gaps make SOME weeks null (never 0), and only those
+    nulls = sum(x is None for row in prod['fc'] for x in row)
+    assert 0 < nulls < prod['n'], nulls
+    assert all(x is None or x > 0 for row in prod['fc'] for x in row)
+    # negative control: the shift rule matters — with every gauge on UTC days the totals move
+    lon = np.array(prod['lon'])
+    assert set(GW.local_shift_h(lon).tolist()) >= {-12, -6, 0, 6, 12}
+    saved = GW.local_shift_h
+    try:
+        GW.local_shift_h = lambda lon: np.zeros(len(lon), dtype=int)
+        _, _, utc = build_gauge_weeks_fixture()
+    finally:
+        GW.local_shift_h = saved
+    assert utc['fc'] != prod['fc'], 'UTC days must change some totals'
+    assert utc['clim'] == prod['clim']
+    # the last lead a week-4 total needs is inside 840 h
+    assert GW.last_lead_needed() <= 840
+
+
 print(f'\n{passed} passed')

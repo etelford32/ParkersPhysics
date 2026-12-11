@@ -58,6 +58,7 @@ import { telemetry } from './telemetry.js';
 import { AQI_STALE_AFTER_MS } from './air-quality-feed.js';
 import { AQI_POLLUTANTS } from './aqi-scale.js';
 import { DayView } from './verdict-day-view.js';
+import { rainCardView, dayNoonMs } from './verdict-rain-model.js';
 
 const STYLE_ID = 'ev-verdict-styles';
 const MIN_RENDER_MS = 5_000;          // throttle re-renders
@@ -237,6 +238,37 @@ const CSS = `
 .ev-verdict-best{margin-top:10px;padding:9px 13px;border-radius:10px;background:rgba(46,255,158,.06);
   border:1px solid rgba(46,255,158,.25);font-size:.73rem;color:#c2d4ee}
 .ev-verdict-best strong{color:#2eff9e}
+/* rain odds (js/verdict-rain-model.js) — calibrated GEFS, days 1–10 then weeks 1–4 */
+.ev-verdict-rain{padding:12px 20px 0}
+.ev-verdict-rgrid{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;margin-top:8px}
+.ev-verdict-rday{background:rgba(1,4,9,.5);border:1px solid rgba(77,219,255,.11);border-radius:8px;
+  padding:5px 0 4px;text-align:center;color:inherit;min-width:0;transition:border-color .2s}
+.ev-verdict-rday:hover{border-color:rgba(77,219,255,.45)}
+.ev-verdict-rday[data-state="refused"]{opacity:.45;cursor:default}
+.ev-verdict-rdn{font-family:var(--font-display,'Orbitron',sans-serif);font-size:.42rem;letter-spacing:.06em;color:#5f7597;text-transform:uppercase}
+.ev-verdict-rbar{position:relative;display:block;height:30px;margin:4px auto 3px;width:8px;border-radius:3px;background:rgba(80,155,235,.10);overflow:hidden}
+.ev-verdict-rbar span{position:absolute;left:0;right:0;bottom:0;background:#3b8cff}
+.ev-verdict-rbar i{position:absolute;left:-2px;right:-2px;height:1px;background:#c2d4ee;opacity:.75}
+.ev-verdict-rp{font-family:var(--font-mono,'JetBrains Mono',monospace);font-size:.5rem;color:#c2d4ee}
+.ev-verdict-rweeks{margin-top:9px;display:grid;gap:5px}
+.ev-verdict-rweek{display:grid;grid-template-columns:3.4rem 1fr;gap:2px 8px;align-items:center;font-size:.66rem;color:#c2d4ee}
+.ev-verdict-rwk{font-family:var(--font-mono,'JetBrains Mono',monospace);font-size:.56rem;color:#5f7597}
+.ev-verdict-rtri{display:flex;height:7px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.06)}
+.ev-verdict-rtri span[data-t="below"]{background:#e6a03c}
+.ev-verdict-rtri span[data-t="near"]{background:#566577}
+.ev-verdict-rtri span[data-t="above"]{background:#3b8cff}
+.ev-verdict-rph{grid-column:2;font-size:.62rem;color:#8ea3c4}
+.ev-verdict-rph b{color:#c2d4ee;font-weight:600}
+.ev-verdict-rph i{font-style:normal;color:#5f7597}
+.ev-verdict-rnote{margin-top:8px;font-size:.6rem;line-height:1.45;color:#5f7597}
+html.theme-light .ev-verdict-rday{background:#fff;border-color:rgba(0,90,150,.16)}
+html.theme-light .ev-verdict-rp,html.theme-light .ev-verdict-rweek,html.theme-light .ev-verdict-rph b{color:#1d2b3a}
+html.theme-light .ev-verdict-rbar{background:rgba(31,111,208,.10)}
+html.theme-light .ev-verdict-rbar span{background:#1f6fd0}
+html.theme-light .ev-verdict-rbar i{background:#1d2b3a}
+html.theme-light .ev-verdict-rtri span[data-t="above"]{background:#1f6fd0}
+html.theme-light .ev-verdict-rtri span[data-t="below"]{background:#c47f12}
+html.theme-light .ev-verdict-rph,html.theme-light .ev-verdict-rnote,html.theme-light .ev-verdict-rwk,html.theme-light .ev-verdict-rdn{color:#4a5d72}
 
 /* moon strip */
 .ev-verdict-moonseq{display:flex;justify-content:space-between;align-items:center;padding:9px 26px 0;opacity:.85}
@@ -540,6 +572,7 @@ export class VerdictCard {
         this._detailChip = null;     // open chip-detail graph id (session-only)
         this._collapsed = false;
         this._dayView = null;        // full-screen day forecast (lazy)
+        this._rain = null;           // RainOutlook (js/verdict-rain.js), imported after first paint
         try { this._collapsed = localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { /* default open */ }
 
         ensureStyles();
@@ -551,6 +584,11 @@ export class VerdictCard {
         // first-paint path, then fold the result into the next render.
         const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
         idle(() => { this._ensureIssPasses(); this.refresh(true); });
+        // The rain outlook costs three fetches (GEFS archive, gauge normals, calibration);
+        // it is imported and started only after the card has painted.
+        // A page that renders every frame may never be idle: give it a deadline.
+        if (window.requestIdleCallback) window.requestIdleCallback(() => this._startRain(), { timeout: 3000 });
+        else setTimeout(() => this._startRain(), 1500);
 
         this._clockTimer = setInterval(() => this._tickClock(), CLOCK_TICK_MS);
     }
@@ -783,6 +821,18 @@ export class VerdictCard {
     }
 
     /** Recompute + render. `force` skips the ≥5 s throttle (location change). */
+    _startRain() {
+        if (this._rain) return;
+        import('./verdict-rain.js').then(({ RainOutlook }) => {
+            if (this._rain) return;
+            this._rain = new RainOutlook({ onChange: (r) => {
+                this.refresh(true);
+                try { this._deps.onRainOutlook?.(r); } catch { /* best-effort */ }
+            } });
+            this._rain.setLoc(this._inputs?.loc || null);
+        }).catch((e) => console.warn('[EarthView] rain outlook unavailable:', e?.message ?? e));   // the card works without it
+    }
+
     refresh(force = false) {
         if (!this._card) return;
         if (!force && Date.now() - this._renderAt < MIN_RENDER_MS) { this._scheduleRefresh(); return; }
@@ -801,6 +851,7 @@ export class VerdictCard {
         }
         this._model = model;
         this._inputs = inputs;
+        this._rain?.setLoc(inputs.loc);
         this._render(model, inputs);
         this._dayView?.update(inputs);
         this._emitTelemetry(model, inputs);
@@ -975,6 +1026,12 @@ export class VerdictCard {
         if (model.week.some(d => d.hi != null)) {
             parts.push('<hr class="ev-verdict-divider">');
             parts.push(this._renderWeek(model, tz));
+        }
+
+        const rain = this._renderRain(inputs);
+        if (rain) {
+            parts.push('<hr class="ev-verdict-divider">');
+            parts.push(rain);
         }
 
         parts.push('<hr class="ev-verdict-divider">');
@@ -1336,6 +1393,48 @@ export class VerdictCard {
         </svg>`;
     }
 
+    /**
+     * Rain odds — calibrated GEFS from our archive against the nearest gauge's normal
+     * (js/verdict-rain-model.js lays it out; every number is precip-outlook.js). Daily
+     * odds for days 1–10, then weeks 1–4 as drier / near / wetter than normal. A day
+     * cell is a button that moves the CLOCK to that day's local noon (the page's scrub
+     * slider, so the clouds, wind and Sun follow).
+     */
+    _renderRain(inputs) {
+        if (!this._rain || !inputs.loc || this._rain.state === 'idle') return '';
+        const v = rainCardView(this._rain.model);
+        const head = `<div class="ev-verdict-mini">Rain odds · next 10 days, then 4 weeks</div>`;
+        if (v.state === 'loading') return `<div class="ev-verdict-rain" data-state="loading">${head}<div class="ev-verdict-rnote">Loading the GEFS ensemble and the local rain normal…</div></div>`;
+        if (v.state === 'down') return `<div class="ev-verdict-rain" data-state="down" data-why="${esc(v.why)}">${head}<div class="ev-verdict-rnote">No rain odds: ${esc(v.text)}. Nothing is shown in their place.</div></div>`;
+        const pcv = (p) => `${Math.round(p * 100)}%`;
+        const off = this._rain.offsetS;
+        const days = v.days.map((d) => {
+            if (!d.ok) return `<button class="ev-verdict-rday" data-state="refused" disabled title="${esc(`${d.label}: ${d.text}`)}"><div class="ev-verdict-rdn">${esc(d.label.split(' ')[0])}</div><span class="ev-verdict-rbar"></span><div class="ev-verdict-rp">—</div></button>`;
+            const title = `${d.label} · ${pcv(d.pWet)} chance of ≥ 1 mm${d.pHeavy != null ? ` · ${pcv(d.pHeavy)} of ≥ 10 mm` : ''}${d.amount ? ` · ~${d.amount} if it rains` : ''}`
+                + `${d.normalWet != null ? `\nNormal for the date: ${pcv(d.normalWet)}` : ''}\n${d.skillText}\nTap to move the clock to ${d.label}, noon`;
+            return `<button class="ev-verdict-rday" data-state="ok" data-ev-rain-day="${dayNoonMs(d.date, off)}" data-lead="${d.lead}" title="${esc(title)}" aria-label="${esc(title)}">`
+                + `<div class="ev-verdict-rdn">${esc(d.label.split(' ')[0])}</div>`
+                + `<span class="ev-verdict-rbar" aria-hidden="true"><span style="height:${Math.round(d.pWet * 100)}%"></span>`
+                + (d.normalWet != null ? `<i style="bottom:${Math.round(d.normalWet * 100)}%"></i>` : '') + `</span>`
+                + `<div class="ev-verdict-rp">${pcv(d.pWet)}</div></button>`;
+        }).join('');
+        const weeks = v.weeks.map((w) => {
+            if (!w.ok) return `<div class="ev-verdict-rweek" data-week="${w.week}" data-state="refused"><span class="ev-verdict-rwk">Week ${w.week}</span><span class="ev-verdict-rph">${esc(w.text)}</span></div>`;
+            const seg = (k, p) => `<span data-t="${k}" style="flex-basis:${(p * 100).toFixed(1)}%"></span>`;
+            const odds = `drier ${pcv(w.below)} · near ${pcv(w.near)} · wetter ${pcv(w.above)}`;
+            return `<div class="ev-verdict-rweek" data-week="${w.week}" data-state="ok" data-tilt="${w.tilt ?? 'none'}" data-headline="${w.headline}" title="${esc(`${w.span}\n${w.skillText}${w.normal ? `\nNormal week: ${w.normal}` : ''}`)}">`
+                + `<span class="ev-verdict-rwk">Week ${w.week}</span>`
+                + `<span class="ev-verdict-rtri" role="img" aria-label="${esc(odds)}">${seg('below', w.below)}${seg('near', w.near)}${seg('above', w.above)}</span>`
+                + `<span class="ev-verdict-rph">${w.headline ? `<b>${esc(w.phrase)}</b>` : `<i>${esc(w.phrase)}</i>`} · ${esc(odds)}</span></div>`;
+        }).join('');
+        const gauge = v.gauge ? `normal from rain gauge ${esc(v.gauge.id)} (${Math.round(v.gauge.km)} km)` : `no long-record rain gauge within 75 km — no odds`;
+        return `<div class="ev-verdict-rain" data-state="ok">${head}
+            <div class="ev-verdict-rgrid">${days}</div>
+            <div class="ev-verdict-rweeks">${weeks}</div>
+            <div class="ev-verdict-rnote">Chance of a ≥ 1 mm day from the GEFS ensemble, calibrated against rain gauges and scored out of sample (2025–26, checked on 20 years of reforecasts); the tick is the normal for the date. Past day 10 there is no daily skill, so only weekly odds against this place's normal, and past week 2 no call — just the odds. Our GEFS archive · ${gauge}.</div>
+        </div>`;
+    }
+
     _renderWeek(model, tz) {
         const bestIdx = model.bestNight
             ? model.week.findIndex(d => d.day === model.bestNight.day || model.bestNight.day === 'Tonight' && model.week.indexOf(d) === 0)
@@ -1519,6 +1618,13 @@ export class VerdictCard {
             this._detailChip = null;
             record('chip_detail_close');
             this._syncDetail();
+            return;
+        }
+        const rday = e.target.closest('[data-ev-rain-day]');
+        if (rday) {
+            const t = +rday.getAttribute('data-ev-rain-day');
+            record('rain_day_tap', { lead: +rday.getAttribute('data-lead') });
+            try { this._deps.scrubTo?.(t); } catch { /* the clock is the page's */ }
             return;
         }
         const day = e.target.closest('[data-ev-day]');

@@ -12,12 +12,17 @@ import { decodeCatalog, searchPlanets, modelInputs, findPlanet, sizeErrors } fro
 import * as TR from './transit.js';
 import { ICE } from './ebm.js';
 import * as GEO from './geology.js';
+import * as HI from './history.js';
+import * as HV from './history-view.js';
+import * as HF from './history-frame.js';
+import * as SK from './star.js';
 
 const $ = id => document.getElementById(id);
 const S = {
     cat: null, planet: null, display: null, result: null, stage: null,
     opts: { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm' },
     scale: { a: 1, m: 1, r: 1 },
+    swap: { id: null, mode: 'sunlight' },     // S3 · another star in the planet's place (what-if)
     geoOpts: { world: 'auto', regime: 'auto', gelM: null, continentalFraction: null, seed: null, nPlates: null, nPlumes: null, clump: 0 },
     geo: null, tect: null, tectKey: '', finKey: '', lastInput: 0,
 };
@@ -50,10 +55,29 @@ const SURFACE_NAMES = ['Frozen', 'Liquid water possible', 'Dry', 'Hot rock', 'Mo
 const SURFACE_COLOURS = ['#cfe0f2', '#3987e5', '#c9a173', '#6b5446', '#ff6a2a', '#555'];
 
 // ── assessment ─────────────────────────────────────────────────────────────
-function assess() {
-    const { planet, star } = modelInputs(S.planet);
+// The reader's planet as model.js sees it, before any history frame touches
+// it: plain data, so one copy serves every frame of a history in the worker.
+// S3 · the swapped-in star, or null. The kernel (star.js swapStar) does the
+// arithmetic; the preset star is the catalogue's own record, found by name.
+function swapped() {
+    if (!S.swap.id || !S.cat) return null;
+    const preset = SK.STAR_PRESETS.find(x => x.id === S.swap.id);
+    const host = preset && S.cat.stars.find(x => x.name === preset.name);
+    const res = host ? SK.swapStar(modelInputs(S.planet), host, S.swap.mode) : null;
+    return res && res.ok ? { ...res, host, preset } : null;
+}
+// The star the planet orbits on the page right now (the swapped one, with the
+// age the kernel chose, or the catalogue's own).
+function hostNow() {
+    const sw = swapped();
+    return sw ? { ...sw.host, ageGyr: sw.star.ageGyr, swapped: true } : (S.planet.host || {});
+}
+
+function assessBase() {
+    const sw = swapped();
+    const { planet, star } = sw || modelInputs(S.planet);
     const w = { ...planet };
-    const whatIf = S.scale.a !== 1 || S.scale.m !== 1 || S.scale.r !== 1;
+    const whatIf = !!sw || S.scale.a !== 1 || S.scale.m !== 1 || S.scale.r !== 1;
     if (S.scale.a !== 1) {
         const a0 = planet.aAU > 0 ? planet.aAU : M.semiMajorFromPeriod(planet.periodDays, M.resolveStar(star).massSun);
         w.aAU = a0 * S.scale.a; w.periodDays = null;       // Kepler III re-derives the period
@@ -72,14 +96,20 @@ function assess() {
     opts.climateModel = o.climateModel;
     opts.climateStart = o.climateStart;
     opts.obliquityDeg = o.obliquityDeg ?? (known ? known.obliquityDeg : 0);
-    const r = M.assessPlanet(w, star, opts);
-    r.whatIf = whatIf;
-    r.tuned = ['albedo', 'tau', 'epsilon', 'pressureBar', 'obliquityDeg'].some(k => o[k] != null);
-    r.obliquityKnown = o.obliquityDeg == null && !!known;
-    return r;
+    return {
+        planet: w, star, opts, whatIf,
+        tuned: ['albedo', 'tau', 'epsilon', 'pressureBar', 'obliquityDeg'].some(k => o[k] != null),
+        obliquityKnown: o.obliquityDeg == null && !!known,
+    };
 }
 
+const assess = () => HF.assessWith(assessBase());
+// How the star is drawn (star.js starLook): its limb law's temperature, its
+// modelled spin and the spot DISPLAY level for its activity at that age.
+const lookOf = (r, ageGyr) => SK.starLook(r.star, SK.describeStar(r.star, { ageGyr }));
+
 function recompute({ restage = true } = {}) {
+    if (S.hist || S.histRun) leaveHistory({ stale: true, redraw: false });
     const r = assess();
     S.result = r;
     if (!r.ok) {
@@ -87,12 +117,14 @@ function recompute({ restage = true } = {}) {
         return;
     }
     renderReadouts(r);
+    renderStar(r);
     renderClimate(r);
     renderTransit(r);
     renderControls(r);
     drawHz(r);
     renderNotes(r);
     const geo = geography(r);
+    S.geoInfo = geo;
     renderSurface(r, geo);
     renderGeography(r, geo);
     if (restage && S.stage) {
@@ -106,10 +138,10 @@ function recompute({ restage = true } = {}) {
             rivers: GEO.riverSegments(geo.geo),
             hasOcean: geo.geo.seaKm != null && geo.geo.stats.oceanFraction > 0,
         };
-        S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g });
+        S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g, starLook: lookOf(r, hostNow().ageGyr) });
         S.stage.selName = S.display || S.planet.name;
-        S.stage.setSiblings(S.siblings || []);
-        $('xp-scale-note').textContent = `System view: 1 grid unit = 1 % of the orbit's semi-major axis; the star is drawn at its true size, the planet ×${sig(S.stage.enlargement, 2)} enlarged so it can be seen. Planet view: the star is shown at its true angular size from the planet (${sig(angularSizeDeg(r), 2)}° across; the Sun from Earth is 0.53°).`;
+        S.stage.setSiblings(S.swap.id ? [] : (S.siblings || []));   // a swapped star: the siblings' orbits no longer belong to it
+        $('xp-scale-note').textContent = `System view: 1 grid unit = 1 % of the orbit's semi-major axis; the star is drawn at its true size, the planet ×${sig(S.stage.enlargement, 2)} enlarged so it can be seen. Planet view: the star is shown at its true angular size from the planet (${sig(angularSizeDeg(r), 2)}° across; the Sun from Earth is 0.53°). ${starDrawNote(r)}`;
     }
 }
 
@@ -162,6 +194,270 @@ function geography(r) {
     return { geo, tempAt, lapse, regime, regimeDefault: def, gelM, fractions, stale: finKey !== S.finKey };
 }
 
+// ── the planet through time (js/exoplanet/history.js) ──────────────────────
+// The history runs in a Web Worker (js/exoplanet/history-worker.js) so the
+// stage keeps turning while ~10⁴ climate solves and the plate steps run; it
+// posts progress and then the history as plain data, and `HI.fromPlain`
+// gives it back the kernels that carry functions (rebuilt from the same
+// inputs, deterministically). Where a Worker cannot be made — or fails —
+// the SAME generator runs here in 40 ms slices (`?histworker=0` forces it).
+// The worker posts a LIGHT history (no plate snapshots) and KEEPS the full
+// one: each FRAME is asked of it — `HF.frameBundle`, the planet assessed at
+// that age (the climate solve), its relief (`HI.reliefAt`, the plates at that
+// instant under that instant's water) and the textures — one request in
+// flight, the newest pending one replacing older ones; until the answer
+// arrives the stage keeps the last frame it had. The page only uploads what
+// comes back. In slices mode the page runs the same `HF.frameBundle` itself.
+// Then a time slider reads it back. While a history is shown, the stage draws
+// the frame at the slider's time; any change to the planet or the what-ifs
+// drops back to the snapshot and asks for the history to be re-grown.
+const HIST_WORKER_URL = new URL('./history-worker.js', import.meta.url);
+const histWorkerAllowed = () => typeof Worker === 'function' && new URLSearchParams(location.search).get('histworker') !== '0';
+
+// The history's STARTING CONDITIONS (the "Starting conditions" fold): what
+// the reader typed, else the planet's own. Read only when a history is grown.
+function histStartConditions(info) {
+    const num = id => { const v = $(id).value.trim(); const x = Number(v); return v === '' || !Number.isFinite(x) || x < 0 ? null : x; };
+    const waterMode = $('xp-hist-water').value;
+    const oceans = num('xp-hist-oceans');
+    return {
+        waterMode,
+        gelStartM: waterMode === 'forward' && oceans != null ? oceans * GEO.EARTH_GEL_M : info?.gelM ?? 0,
+        backgroundBar: num('xp-hist-air'),
+        startCold: $('xp-hist-start').value === 'cold',
+        impacts: $('xp-hist-impacts').value !== 'off',
+        migration: $('xp-hist-mig').value !== 'off',
+        impactSeed: num('xp-hist-iseed'),
+    };
+}
+function syncStartConditions() {
+    const forward = $('xp-hist-water').value === 'forward';
+    $('xp-hist-oceans').disabled = !forward;
+    const c = histStartConditions(S.geoInfo);
+    const bits = [];
+    if (forward) bits.push(`${c.gelStartM >= 1 ? HI.fmtOceans(c.gelStartM) : 'no water'} at the start`);
+    if (c.waterMode === 'accreted') bits.push('water delivered by its impacts');
+    if (c.backgroundBar != null) bits.push(`${c.backgroundBar} bar of background gas`);
+    if (c.startCold) bits.push('frozen start');
+    if (!c.migration) bits.push('no migration');
+    if (!c.impacts) bits.push('no late impacts');
+    else if (c.impactSeed != null) bits.push(`bombardment seed ${c.impactSeed}`);
+    $('xp-hist-iseed').disabled = !c.impacts; $('xp-hist-iroll').disabled = !c.impacts;
+    $('xp-hist-init-sum').textContent = bits.length ? `— ${bits.join(' · ')}` : '— the planet’s own';
+    if (S.hist) $('xp-hist-status').textContent = 'Starting conditions changed — grow the history again to apply them.';
+}
+
+function historyRun() {
+    const r = S.result;
+    if (!r?.ok || S.histRun) return;
+    const info = S.geoInfo;
+    const inputs = HI.historyInputs(r, {
+        seed: seedNow(), regime: info?.regime ?? 'stagnant', gelNowM: info?.gelM ?? 0,
+        continentalFraction: S.geoOpts.continentalFraction, nPlates: S.geoOpts.nPlates, nPlumes: S.geoOpts.nPlumes, clump: S.geoOpts.clump,
+        name: S.planet?.name ?? null, neighbours: (S.siblings || []).map(q => ({ name: q.name, periodDays: q.periodDays })),
+        ...histStartConditions(info),
+    });
+    const run = S.histRun = { cancelled: false, id: (S.histSeq = (S.histSeq || 0) + 1), t0: performance.now() };
+    $('xp-hist-run').disabled = true;
+    $('xp-hist-status').textContent = 'Growing the history…';
+    const progress = (p, label) => { $('xp-hist-status').textContent = `Growing the history… ${Math.round(p * 100)} % · ${label}`; };
+    const finish = (h, mode, why, worker = null) => {
+        S.histRun = null;
+        $('xp-hist-run').disabled = false;
+        S.histMode = mode;
+        S.histFallback = why || null;
+        S.histMs = performance.now() - run.t0;
+        enterHistory(h, inputs, worker ? { worker, id: run.id } : null);
+    };
+    const slices = why => {
+        if (run.cancelled) return;
+        run.mode = 'slices';
+        const gen = HI.runHistory(inputs);
+        const slice = () => {
+            if (run.cancelled) return;
+            const t0 = performance.now();
+            let res;
+            while (performance.now() - t0 < 40) {
+                res = gen.next();
+                if (res.done) break;
+            }
+            if (!res.done) { progress(res.value.progress, res.value.label); setTimeout(slice, 0); return; }
+            finish(res.value, 'slices', why);
+        };
+        setTimeout(slice, 0);
+    };
+    if (!histWorkerAllowed()) { slices('disabled'); return; }
+    let w;
+    try {
+        w = S.histWorker || (S.histWorker = new Worker(HIST_WORKER_URL, { type: 'module' }));
+    } catch (err) {
+        S.histWorker = null;
+        slices('worker-unavailable');
+        return;
+    }
+    run.mode = 'worker';
+    const drop = () => { try { w.terminate(); } catch { /* already gone */ } if (S.histWorker === w) S.histWorker = null; };
+    run.cancel = drop;
+    w.onmessage = e => {
+        const m = e.data || {};
+        if (m.id !== run.id || run.cancelled) return;
+        if (m.type === 'progress') progress(m.progress, m.label);
+        else if (m.type === 'done') finish(HI.fromPlain(m.plain, inputs), 'worker', null, w);
+        else if (m.type === 'error') { drop(); slices('worker-error'); }
+    };
+    // a module worker that fails to load (or throws outside the try) lands here
+    w.onerror = ev => { ev.preventDefault?.(); if (run.cancelled || S.histRun !== run) return; drop(); slices('worker-error'); };
+    w.postMessage({ type: 'run', id: run.id, inputs });
+}
+
+function enterHistory(h, inputs, remote = null) {
+    S.hist = {
+        h, inputs, t: h.tNowMyr, playing: false, tect: new Map(), axis: HI.timeAxis(h),
+        base: assessBase(),
+        // where each frame is made: 'worker' (asked of the history's own worker) or 'page'
+        frames: { mode: h.remoteRelief && remote ? 'worker' : 'page', remote, last: null, inflight: null, pending: null, seq: 0, failed: null, ms: null },
+    };
+    if (S.hist.frames.mode === 'worker') wireFrameWorker(S.hist);
+    $('xp-hist-body').hidden = false;
+    $('xp-hist-status').textContent = h.kind === 'gas'
+        ? 'A giant’s history: its star and the disk it formed in (no surface to evolve).'
+        : `Grown ${S.histMode === 'worker' ? 'in a background worker' : 'in slices on this page'} in ${(S.histMs / 1000).toFixed(1)} s · ${h.points.length} climate steps, ${(h.snapTimes || h.snapshots).length} plate snapshots${h.evolutionStats ? `, ${h.evolutionStats.reorgs} plate reorganisations` : ''}.`;
+    S.hist.chart = HV.drawHistoryChart($('xp-hist-chart'), h, h.tNowMyr, t => seekHistory(t));
+    HV.renderEvents($('xp-hist-events'), h, t => seekHistory(t));
+    document.body.dataset.history = 'on';
+    seekHistory(h.tNowMyr);
+}
+
+function leaveHistory({ stale = false, redraw = true } = {}) {
+    if (S.histRun) { S.histRun.cancelled = true; S.histRun.cancel?.(); S.histRun = null; $('xp-hist-run').disabled = false; }
+    if (!S.hist) { if (stale) $('xp-hist-status').textContent = ''; return; }
+    S.hist.playing = false;
+    // the worker holds the full history (~23 MB for Earth): let it go with the view
+    const rw = S.hist.frames?.remote?.worker;
+    if (rw) { try { rw.terminate(); } catch { /* already gone */ } if (S.histWorker === rw) S.histWorker = null; }
+    S.hist = null;
+    $('xp-hist-body').hidden = true;
+    $('xp-hist-play').textContent = '▶ Play';
+    delete document.body.dataset.history;
+    $('xp-hist-status').textContent = stale ? 'The planet changed — grow its history again to see it.' : '';
+    S.stage?.setEpoch(null);
+    if (redraw) recompute();
+}
+
+function seekHistory(tMyr) {
+    const H = S.hist; if (!H) return;
+    H.t = Math.min(Math.max(tMyr, 0.1), H.h.tEndMyr);
+    $('xp-hist-t').value = String(Math.round(H.axis.toU(H.t) * 1000));
+    H.chart?.moveCursor(H.t);
+    drawHistoryFrame();
+}
+
+// Draw the frame at S.hist.t: the reader's planet at that age (its star's
+// radius then, the history's greenhouse, water and rotation), with the
+// history's surface. The readout is drawn at once from the time line; the
+// stage gets the frame when it is made — by the worker (the last one stays
+// on the stage until then) or, in slices mode, here.
+function drawHistoryFrame() {
+    const H = S.hist; if (!H) return;
+    const h = H.h, f = HI.frameAt(h, H.t);
+    H.frame = f;
+    H.frameWanted = f.tMyr;
+    H.reliefWanted = h.kind === 'rocky' && f.phase === 'surface' ? HI.reliefKey(h, f.tMyr, HF.reliefGel(f)).key : null;
+    $('xp-hist-when').textContent = `${HI.fmtAge(f.tMyr)} · ${f.future ? 'projection' : Math.abs(f.tMyr - h.tNowMyr) < 1 ? 'today' : 'reconstruction'}`;
+    HV.renderFrame($('xp-hist-frame'), h, f);
+    const R = H.frames;
+    if (R.mode === 'page') {
+        const t0 = performance.now();
+        const b = HF.frameBundle(h, f.tMyr, H.base, H.inputs, (t, g) => HI.reliefAt(h, t, g, H.tect));
+        R.ms = performance.now() - t0;
+        showFrame(H, b);
+        return;
+    }
+    if (!R.failed) requestFrame(H, f.tMyr);
+}
+
+// Put a made frame on the stage. Nothing here is physics: upload and pose.
+function showFrame(H, b) {
+    H.frames.last = b;
+    H.frameShown = b.tMyr;
+    H.reliefShown = b.reliefKey;
+    if (!b.ok || !S.stage) return;
+    S.stage.setPlanet(b.r, b.tex, { seed: shaderSeed(seedNow()), geo: b.geo, starLook: lookOf(b.r, b.tMyr / 1000) });   // the star as it was then: a young star spins fast
+    S.stage.setEpoch(b.epoch);
+}
+
+function requestFrame(H, tMyr) {
+    const R = H.frames;
+    if (R.inflight) { if (R.inflight.tMyr !== tMyr) R.pending = tMyr; return; }
+    R.inflight = { tMyr, seq: ++R.seq };
+    R.remote.worker.postMessage({ type: 'frame', id: R.remote.id, seq: R.inflight.seq, tMyr, base: H.base });
+}
+
+function wireFrameWorker(H) {
+    const R = H.frames, w = R.remote.worker;
+    const fail = msg => {
+        if (S.hist !== H || R.failed) return;
+        R.failed = msg || 'the worker stopped';
+        R.inflight = R.pending = null;
+        $('xp-hist-status').textContent = `The planet can no longer be drawn through time (${R.failed}) — grow the history again.`;
+    };
+    w.onmessage = e => {
+        const m = e.data || {};
+        if (S.hist !== H || m.id !== R.remote.id) return;
+        if (m.type === 'frame-error') return fail(m.message);
+        if (m.type !== 'frame' || m.seq !== R.inflight?.seq) return;
+        R.inflight = null;
+        R.ms = m.ms;
+        const next = R.pending; R.pending = null;
+        if (next != null && next !== m.plain.tMyr) requestFrame(H, next);
+        // drawn on arrival — the newest made frame, even when a newer one is already asked for
+        showFrame(H, m.plain);
+    };
+    w.onerror = ev => { ev.preventDefault?.(); fail('the worker stopped'); };
+}
+
+function historyTick() {
+    const H = S.hist;
+    if (!H?.playing) return;
+    const now = performance.now();
+    const dt = Math.min((now - (H.lastTick || now)) / 1000, 0.25);
+    H.lastTick = now;
+    // the whole axis in ~60 s, so the opening act and the billions of years get the same screen time per unit of the axis
+    const u = Math.min(1, H.axis.toU(H.t) + dt / 60);
+    H.t = H.axis.fromU(u);
+    $('xp-hist-t').value = String(Math.round(u * 1000));
+    H.chart?.moveCursor(H.t);
+    if (now - (H.lastDraw || 0) > 300) { H.lastDraw = now; drawHistoryFrame(); }
+    if (u >= 1) { H.playing = false; $('xp-hist-play').textContent = '▶ Play'; drawHistoryFrame(); return; }
+    requestAnimationFrame(historyTick);
+}
+
+function wireHistory() {
+    $('xp-hist-run').addEventListener('click', () => { if (S.hist) leaveHistory({ redraw: false }); historyRun(); });
+    $('xp-hist-exit').addEventListener('click', () => leaveHistory());
+    for (const id of ['xp-hist-water', 'xp-hist-oceans', 'xp-hist-air', 'xp-hist-start', 'xp-hist-impacts', 'xp-hist-iseed', 'xp-hist-mig']) $(id).addEventListener('change', syncStartConditions);
+    $('xp-hist-iroll').addEventListener('click', () => { $('xp-hist-iseed').value = String(1 + Math.floor(Math.random() * 999998)); syncStartConditions(); });
+    $('xp-hist-oceans').addEventListener('input', syncStartConditions);
+    $('xp-hist-air').addEventListener('input', syncStartConditions);
+    syncStartConditions();
+    $('xp-hist-today').addEventListener('click', () => S.hist && seekHistory(S.hist.h.tNowMyr));
+    $('xp-hist-play').addEventListener('click', () => {
+        const H = S.hist; if (!H) return;
+        H.playing = !H.playing;
+        if (H.playing && H.axis.toU(H.t) >= 0.999) H.t = 0.1;
+        $('xp-hist-play').textContent = H.playing ? '❚❚ Pause' : '▶ Play';
+        H.lastTick = performance.now();
+        if (H.playing) requestAnimationFrame(historyTick);
+    });
+    let pend = false;
+    $('xp-hist-t').addEventListener('input', e => {
+        const H = S.hist; if (!H) return;
+        H.t = H.axis.fromU(+e.target.value / 1000);
+        H.chart?.moveCursor(H.t);
+        if (!pend) { pend = true; requestAnimationFrame(() => { pend = false; drawHistoryFrame(); }); }
+    });
+}
+
 function angularSizeDeg(r) {
     return 2 * Math.atan((r.star.radiusSun * M.R_SUN_M) / (r.orbit.aAU * M.AU_M)) * 180 / Math.PI;
 }
@@ -172,7 +468,7 @@ function row(label, value, kind, hint = '') {
 }
 
 function renderReadouts(r) {
-    const p = S.planet, h = p.host;
+    const p = S.planet, h = hostNow();
     const pv = r.provenance;
     const wi = r.whatIf ? 'whatif' : null;
     const err = sizeErrors(p);
@@ -184,8 +480,8 @@ function renderReadouts(r) {
     const shore = r.atmosphere.shoreline;
     const shoreTxt = { 'likely-retains': 'Likely to keep an atmosphere', marginal: 'Marginal', 'likely-stripped': 'Likely stripped bare' }[shore.verdict];
     const rows = [
-        `<tr class="xp-sec"><th colspan="3">Host star — ${esc(h.name)}${h.spectralType ? ` <small>${esc(h.spectralType)}</small>` : ''}</th></tr>`,
-        row('Temperature', `${sig(h.teffK, 4)} K`, 'measured'),
+        `<tr class="xp-sec"><th colspan="3">Host star — ${esc(h.name)}${h.spectralType ? ` <small>${esc(h.spectralType)}</small>` : ''}${h.swapped ? ' <small>swapped in (what-if)</small>' : ''}</th></tr>`,
+        row('Temperature', `${sig(h.teffK, 4)} K`, h.swapped ? 'whatif' : 'measured'),
         row('Radius / mass', `${sig(r.star.radiusSun, 3)} R☉ / ${sig(r.star.massSun, 3)} M☉`, r.star.estimated.length ? 'modelled' : 'measured', r.star.estimated.length ? `${r.star.estimated.join(', ')} from a main-sequence relation` : ''),
         row('Luminosity', `${sig(r.star.luminositySun, 3)} L☉`, pv.luminosity, 'R² T⁴'),
         h.distancePc ? row('Distance', `${sig(h.distancePc * 3.2616, 3)} light-years`, 'measured') : '',
@@ -397,6 +693,100 @@ function renderClimate(r) {
 }
 
 // ── transits and eclipses ──────────────────────────────────────────────────
+// ── the star, beside the Sun (js/exoplanet/star.js computes every number) ──
+const SUN_D = SK.SUN_DESCRIPTION();
+function starDrawNote(r) {
+    const look = lookOf(r, hostNow().ageGyr);
+    const spin = look.spinDays ? `it turns once every ${sig(look.spinDays, 2)} days (modelled)` : 'it is not spun — no spin law covers a star of this mass';
+    const spots = look.spots != null ? 'its spots are drawn in proportion to its modelled X-ray activity, in an invented pattern' : 'it is drawn without spots, because its activity cannot be computed';
+    return `The star’s limb darkening and colour come from a grey-atmosphere model at its temperature (a model that darkens the Sun’s limb ~9 % too much); ${spin}; ${spots}.`;
+}
+
+// ── S3 · swap the star ─────────────────────────────────────────────────────
+const SWAP_AGE_TEXT = {
+    system: 'kept at the system’s own age',
+    assumed: 'at the assumed 5 Gyr (the system’s age is not catalogued)',
+    star: 'at its own catalogued age — the system’s age is past the end of its life',
+    'half-life': 'halfway through its life — the system’s age is past the end of it',
+};
+function renderSwap(r) {
+    const sel = $('xp-swap'), sw = swapped();
+    if (!sel.options.length) {
+        sel.innerHTML = `<option value="">Its own star</option>` + SK.STAR_PRESETS.map(x => {
+            const h = S.cat.stars.find(s => s.name === x.name);
+            return h ? `<option value="${x.id}">${esc(x.kind)} — ${esc(x.name)}${h.spectralType ? ` (${esc(h.spectralType)})` : ''}</option>` : '';
+        }).join('');
+    }
+    sel.value = S.swap.id || '';
+    for (const b of document.querySelectorAll('[data-swapmode]')) {
+        b.setAttribute('aria-pressed', String(b.dataset.swapmode === S.swap.mode));
+        b.disabled = !S.swap.id;
+    }
+    const note = $('xp-swap-note');
+    if (!S.swap.id) { note.textContent = 'Put a different real star at the centre of this system. Its temperature, mass, radius and age are the catalogue’s own; the swap is a what-if and everything it changes is badged pink.'; return; }
+    if (!sw) { note.textContent = 'That swap cannot be made: not enough is known about one of the two stars, or the planet has no orbit.'; return; }
+    const ownName = S.planet.host?.name;
+    const own = ownName === 'Sun' ? 'the Sun' : (ownName || 'its own star');
+    const move = sw.mode === 'sunlight'
+        ? `The planet is moved to ${sig(sw.planet.aAU, 3)} AU (×${sig(sw.factor, 3)}) so it gets the same starlight it had around ${esc(own)} — what still changes is the light’s colour, the tides, the year (${sig(r.orbit.periodDays, 3)} days) and the star’s X-ray and ultraviolet history.`
+        : `The planet stays at ${sig(sw.planet.aAU, 3)} AU, so it now gets ×${sig(sw.sNew / sw.sOld, 3)} the starlight it had around ${esc(own)}; the year becomes ${sig(r.orbit.periodDays, 3)} days.`;
+    note.textContent = `${move} The star is ${SWAP_AGE_TEXT[sw.ageNote]}. The rest of the system is not drawn — its orbits belonged to the old star.`;
+}
+
+function renderStar(r) {
+    const h = hostNow();
+    renderSwap(r);
+    const d = SK.describeStar(r.star, { ageGyr: h.ageGyr });
+    const box = $('xp-star');
+    if (!d.ok) { box.innerHTML = '<p class="xp-empty">Not enough is known about this star to describe it.</p>'; return; }
+    const sp = d.spectral;
+    const cat = h.spectralType ? ` (catalogued as ${esc(h.spectralType)})` : '';
+    const isSun = h.name === 'Sun';
+    const lede = isSun
+        ? `The Sun is a yellow dwarf, class G2: the yardstick every other star here is measured against, ${sig(d.age.fraction * 100, 2)} % of the way through its ${sig(d.age.msLifetimeGyr, 2)}-billion-year life on the main sequence.`
+        : `${esc(h.name || 'This star')} is ${sp.text}, class ${sp.label}${cat}: `
+        + `${sig(r.star.massSun, 2)}× the Sun’s mass and ${sig(r.star.luminositySun, 2)}× as bright, `
+        + `${sig(d.age.fraction * 100, 2)} % of the way through its ${sig(d.age.msLifetimeGyr, 2)}-billion-year life on the main sequence${d.age.assumed ? ' (its age is not catalogued — 5 Gyr assumed)' : ''}.`;
+    const sci = v => {
+        if (!(v > 0)) return '—';
+        if (v >= 1e-2 && v < 1e4) return sig(v, 2);
+        const e = Math.floor(Math.log10(v)), m = v / 10 ** e;
+        return `${sig(m, 2)}×10<sup>${String(e).replace('-', '−')}</sup>`;
+    };
+    const ageKind = h.swapped ? 'whatif' : d.age.assumed ? 'assumed' : 'measured';
+    const R = (label, v, sun, kind, hint = '') =>
+        `<tr><th scope="row">${label}</th><td class="xp-v">${v}${hint ? ` <small>${hint}</small>` : ''}</td><td class="xp-sun">${sun}</td><td>${badge(kind)}</td></tr>`;
+    const rot = d.rotation, act = d.activity;
+    const rotTxt = rot.ok ? `${sig(rot.periodDays, 2)} days` : '—';
+    const rotHint = rot.ok ? `${sig(rot.rangeDays[0], 2)}–${sig(rot.rangeDays[1], 2)} d for a fast or slow starter` : esc(rot.reason);
+    const actTxt = act.ok ? (act.saturated ? 'saturated — as active as a star gets' : `Rossby ${sig(act.rossby, 2)}`) : '—';
+    const xTxt = act.ok ? `${sci(act.xrayRatio)} of its light` : '—';
+    const rows = [
+        `<tr><th scope="col"></th><th scope="col">This star</th><th scope="col">The Sun</th><th scope="col"></th></tr>`,
+        h.spectralType
+            ? R('Class', esc(h.spectralType), 'G2V', 'measured', `~${sp.label} from its temperature`)
+            : R('Class', sp.label, 'G2', 'derived', 'from its temperature'),
+        R('Surface temperature', `${sig(r.star.teffK, 4)} K`, `${sig(SK.SUN.teffK, 4)} K`, 'measured', `peak colour ${sig(d.peakNm, 3)} nm`),
+        R('Surface gravity', `${sig(d.gravityG, 2)} g`, `${sig(SUN_D.gravityG, 2)} g`, 'derived', `log g ${sig(d.logg, 3)}`),
+        R('Mean density', `${sig(d.densityGcc, 2)} g/cm³`, `${sig(SUN_D.densityGcc, 2)} g/cm³`, 'derived'),
+        R('Escape speed (surface)', `${sig(d.escapeKms, 3)} km/s`, `${sig(SUN_D.escapeKms, 3)} km/s`, 'derived'),
+        R('Age', `${sig(d.age.gyr, 2)} Gyr`, `${sig(SK.SUN.ageGyr, 3)} Gyr`, ageKind, `main sequence lasts ~${sig(d.age.msLifetimeGyr, 2)} Gyr`),
+        R('Where it gives Earth’s sunlight', `${sig(d.earthEquivalentAU, 2)} AU`, '1 AU', 'derived'),
+        R('Spin (equator)', rotTxt, `${sig(SUN_D.rotation.periodDays, 2)} d`, 'modelled', rotHint),
+        R('Magnetic activity', actTxt, `Rossby ${sig(SUN_D.activity.rossby, 2)}`, 'modelled', act.ok ? 'spin ÷ convective turnover time' : esc(act.reason || '')),
+        R('X-rays (from its spin)', xTxt, sci(SUN_D.activity.xrayRatio), 'modelled', act.ok ? `${sci(act.xrayErgS)} erg/s` : ''),
+        R('X-ray + extreme UV (drives water loss)', `${sci(d.xuvNowRatio)} of its light`, sci(SUN_D.xuvNowRatio), 'modelled',
+            d.age.gyr <= d.xuvSatGyr ? `still saturated — it stays so until ${fmtAge(d.xuvSatGyr)}` : `was saturated for its first ${fmtAge(d.xuvSatGyr)}`),
+    ];
+    const agree = d.rotationSatGyr != null
+        ? ` The two estimates of how long it stayed at its most active — from its spin (${fmtAge(d.rotationSatGyr)}) and from the X-ray history used for water loss (${fmtAge(d.xuvSatGyr)}) — come from independent studies and are shown as they fall.`
+        : '';
+    box.innerHTML = `<p class="xp-star-lede">${lede}</p>
+      <table class="xp-table xp-star-t">${rows.join('')}</table>
+      <p class="xp-note">Spin follows Barnes (2010) from a typical starting spin of 1.1 days; activity follows Wright et al. (2011). Both are calibrated on stars between about 0.15 and 1.25 solar masses, and outside that range they are not used.${agree} The Sun's own column is the same rules run on the IAU's nominal Sun.</p>`;
+}
+const fmtAge = g => (g >= 1 ? `${sig(g, 2)} Gyr` : `${sig(g * 1000, 2)} Myr`);
+
 function renderTransit(r) {
     const box = $('xp-transit');
     const p = S.planet;
@@ -480,6 +870,8 @@ function wireControls() {
     on('xp-sm', 'input', e => { S.scale.m = 2 ** +e.target.value; recompute(); });
     on('xp-sr', 'input', e => { S.scale.r = 2 ** +e.target.value; recompute(); });
     on('xp-reset', 'click', () => resetWhatIf(true));
+    on('xp-swap', 'change', e => { S.swap.id = e.target.value || null; swapUrl(); geoChanged(); });
+    for (const b of document.querySelectorAll('[data-swapmode]')) b.addEventListener('click', () => { S.swap.mode = b.dataset.swapmode; swapUrl(); geoChanged(); });
     on('xp-model', 'change', e => { S.opts.climateModel = e.target.value; recompute(); });
     on('xp-obl', 'input', e => { S.opts.obliquityDeg = +e.target.value; recompute(); });
     for (const b of document.querySelectorAll('[data-start]')) b.addEventListener('click', () => { S.opts.climateStart = b.dataset.start; recompute(); });
@@ -504,9 +896,17 @@ function wireControls() {
     document.addEventListener('input', () => { S.lastInput = performance.now(); }, true);
 }
 
+function swapUrl() {
+    const u = new URL(location.href);
+    if (S.swap.id) { u.searchParams.set('star', S.swap.id); u.searchParams.set('starmode', S.swap.mode); }
+    else { u.searchParams.delete('star'); u.searchParams.delete('starmode'); }
+    history.replaceState(null, '', u);
+}
+
 function resetWhatIf(redraw) {
     S.opts = { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm' };
     S.scale = { a: 1, m: 1, r: 1 };
+    S.swap = { id: null, mode: 'sunlight' };
     S.geoOpts = GEO_DEFAULTS();
     if (redraw) geoChanged();
 }
@@ -603,7 +1003,7 @@ function choose(p, display) {
     S.display = display || S.cat.featured.find(f => f.planet === p)?.display || p.name;
     resetWhatIf(false);
     for (const b of $('xp-featured').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.name === p.name));
-    const u = new URL(location.href); u.searchParams.set('planet', S.display); u.searchParams.delete('seed'); u.searchParams.delete('world'); history.replaceState(null, '', u);
+    const u = new URL(location.href); u.searchParams.set('planet', S.display); u.searchParams.delete('seed'); u.searchParams.delete('world'); u.searchParams.delete('star'); u.searchParams.delete('starmode'); history.replaceState(null, '', u);
     recompute();
 }
 
@@ -623,6 +1023,7 @@ async function boot() {
     renderFeatured();
     wireSearch();
     wireControls();
+    wireHistory();
     try {
         const { ExoStage } = await import('./stage.js');
         S.stage = new ExoStage($('xp-stage-host'));
@@ -652,7 +1053,10 @@ async function boot() {
     const qSeed = q.get('seed'), qWorld = q.get('world');
     if (qWorld && GEO.WORLD_TYPES.some(w => w.id === qWorld)) applyWorld(qWorld);
     if (qSeed != null && /^\d{1,6}$/.test(qSeed)) S.geoOpts.seed = +qSeed;
-    if ((qWorld && S.geoOpts.world !== 'auto') || S.geoOpts.seed != null) geoChanged();
+    // ?star= and ?starmode= reproduce a swapped star (unknown values are ignored)
+    const qStar = q.get('star'), qMode = q.get('starmode');
+    if (qStar && SK.STAR_PRESETS.some(x => x.id === qStar)) { S.swap.id = qStar; if (SK.SWAP_MODES.includes(qMode)) S.swap.mode = qMode; swapUrl(); }
+    if ((qWorld && S.geoOpts.world !== 'auto') || S.geoOpts.seed != null || S.swap.id) geoChanged();
     document.body.dataset.ready = '1';
 }
 

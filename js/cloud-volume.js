@@ -137,6 +137,7 @@ import {
     R_EARTH_KM, DECK_ALTITUDE_KM, VOLUME_TOP_KM, VOLUME_BASE_KM,
     SURFACE_CLEARANCE_R,
 } from './atmo-scale.js';
+import { CLOUD_BASE_GLSL, OBS_TOP_FADE_KM, MARCH_CAP } from './weather-derived.js';
 import { FLOW, R_EARTH_M, AGE_FULL_SCALE_S, windGainAt, flowPhase } from './cloud-time.js';
 
 /**
@@ -162,6 +163,82 @@ const MAX_LIGHT_STEPS   = 8;
  *  mid-troposphere gain rather than the surface wind. Stated approximation
  *  (see cloud-time.js windGainAt). */
 export const SAT_ADVECT_ALT_KM = 3.0;
+
+// ── Shared GLSL: the observed column ────────────────────────────────────────
+// ONE copy of how a march reads the satellite at a column: upstream by the
+// frame lead × wind, each disc by its own age, cross-faded with the previous
+// frame, confidence × the mode weight; and the IR top decoded against the
+// 2 m temperature. VOLUME_FRAG and the rain shafts (js/precip-shafts.js)
+// interpolate these strings — a shaft hangs from the base the march draws.
+// SAT_COLUMN_GLSL requires GEO_GLSL, INSET_GLSL_HELPERS, SAT_DETAIL_GLSL,
+// SAT_CONSTS_GLSL, ADVECT_DIR_GLSL, R_EARTH_M_C and the uniforms u_satellite,
+// u_sat_prev, u_sat_lead, u_sat_prev_lead, u_sat_blend, u_sat_weight,
+// u_flow_gain. NO BACKTICKS in here.
+export const SAT_CONSTS_GLSL = /* glsl */`
+const float SAT_WIND_GAIN  = ${windGainAt(SAT_ADVECT_ALT_KM).toFixed(4)};
+// Seconds a FULL G code (255) adds to the frame lead: the mosaic's G channel
+// is each disc's age behind the newest disc (cloud-time.js encodeAgeCode,
+// MOSAIC.ageCodeMin minutes per code), so every disc is advected by its own
+// lead — Phase 0.6, "EVERY DISC HAS ITS OWN TIME" in cloud-time.js.
+const float SAT_AGE_S      = ${AGE_FULL_SCALE_S.toFixed(1)};
+`;
+
+export const ADVECT_DIR_GLSL = /* glsl */`
+// ── Wind advection (mirrors cloud-time.js tangentFrame / advectDirection) ───
+// Local east / north at unit direction n in the Earth-fixed frame (spin axis
+// +Y, lon 0 at +X, 90°E at −Z — js/geo/coords.js). Displace UPSTREAM by the
+// wind for dtSec: the material at n now was at the returned direction dtSec
+// ago. First-order semi-Lagrangian; the leads are clamped on the JS side.
+vec3 advectDir(vec3 n, vec2 wind, float dtSec, float gain) {
+    vec3  east = vec3(n.z, 0.0, -n.x);
+    float el   = length(east);
+    east = el < 1e-6 ? vec3(1.0, 0.0, 0.0) : east / el;
+    vec3  north = cross(n, east);
+    float k = dtSec * gain * u_flow_gain / R_EARTH_M_C;
+    return normalize(n - (east * wind.x + north * wind.y) * k);
+}
+`;
+
+export const SAT_COLUMN_GLSL = /* glsl */`
+// The observed sample at column nObj (Earth-fixed unit direction) with the
+// 10 m wind there; .a is the confidence already times u_sat_weight. Call only
+// while u_satellite_on > 0.5 && u_sat_weight > 0.001.
+vec4 satColumn(vec3 nObj, vec2 wind) {
+    // The observed frame is sampled UPSTREAM of the sample point by the
+    // lead × wind: a frame stands in for an instant it was not taken
+    // at, and the cloud that is here now was there then. The same tap
+    // with an hours-long lead is the nowcast (see header).
+    vec3 nSat = advectDir(nObj, wind, u_sat_lead, SAT_WIND_GAIN);
+    vec4 sat  = sampleSat(nSat);   // seam-safe global + regional window (SAT_DETAIL_GLSL)
+    // Per-disc lead: an older disc is advected further by exactly its
+    // age behind the newest (G). The newest disc (g = 0) pays no second
+    // fetch; the branch is uniform within a disc.
+    if (sat.g > 0.001) {
+        nSat = advectDir(nObj, wind, u_sat_lead + sat.g * SAT_AGE_S, SAT_WIND_GAIN);
+        sat  = sampleSat(nSat);
+    }
+    if (u_sat_blend > 0.001) {
+        vec3 nPrev = advectDir(nObj, wind, u_sat_prev_lead, SAT_WIND_GAIN);
+        vec4 prev  = texture2D(u_sat_prev, normalToUVMip(nPrev));
+        if (prev.g > 0.001) {
+            nPrev = advectDir(nObj, wind, u_sat_prev_lead + prev.g * SAT_AGE_S, SAT_WIND_GAIN);
+            prev  = texture2D(u_sat_prev, normalToUVMip(nPrev));
+        }
+        sat = mix(sat, prev, u_sat_blend);
+    }
+    sat.a *= u_sat_weight;
+    return sat;
+}
+// IR cloud-top height (km) from the observed sample against the 2 m
+// temperature; -1 where the frame carries no IR top. Keep the
+// 26.85 - b*105 ramp in lockstep with IR_BT_WARM_K / IR_BT_COLD_K in
+// cloud-mosaic-core.js and with CLOUD_FRAG's copy.
+float satTopKm(vec4 sat, float t2mC) {
+    if (sat.b <= 0.02) return -1.0;
+    float btC = 26.85 - sat.b * 105.0;
+    return clamp((t2mC - btC) / 6.5, 0.0, 17.0);
+}
+`;
 
 export const VOLUME_VERT = /* glsl */`
 varying vec3 vWorldPos;
@@ -200,6 +277,8 @@ uniform float u_r_top;              // volume outer radius, world units
 uniform float u_r_surface;          // planet sphere, for shadow + clipping
 uniform float u_satellite_on;
 uniform float u_cloud_data_strength;
+uniform float u_lcl_base;           // 1 = low deck stands on the LCL, 0 = fixed deck (A/B, negative control)
+uniform float u_obs_base;           // 1 = an observed IR top below the LCL lowers the base, 0 = it only caps (A/B)
 ${INSET_GLSL_HELPERS}
 ${SAT_DETAIL_GLSL}
 uniform float u_density;            // global optical-depth scale (tuning knob)
@@ -217,17 +296,17 @@ const float MID_BASE_KM    = ${DECK_ALTITUDE_KM.mid.base.toFixed(2)};
 const float MID_TOP_KM     = ${DECK_ALTITUDE_KM.mid.top.toFixed(2)};
 const float HIGH_BASE_KM   = ${DECK_ALTITUDE_KM.high.base.toFixed(2)};
 const float HIGH_TOP_KM    = ${DECK_ALTITUDE_KM.high.top.toFixed(2)};
+const float OBS_TOP_FADE_KM = ${OBS_TOP_FADE_KM.toFixed(2)};
+// Depth of the thin-at-the-base density ramp: 9 % of the marched volume, as before.
+const float BASE_RAMP_KM = ${(0.09 * (VOLUME_TOP_KM - VOLUME_BASE_KM)).toFixed(4)};
+// The LCL cloud base — generated by js/weather-derived.js, the rain shafts' own copy.
+${CLOUD_BASE_GLSL}
 // Timing constants — interpolated from js/cloud-time.js FLOW, never typed.
 const float FLOW_PERIOD_S  = ${FLOW.periodSec.toFixed(1)};
 const float MORPH_RATE     = ${FLOW.morphRatePerSec.toExponential(6)};
 const float WIND_GAIN_ALOFT = ${FLOW.windGainAloft.toFixed(3)};
 const float WIND_GAIN_TOP_KM = ${FLOW.windGainTopKm.toFixed(2)};
-const float SAT_WIND_GAIN  = ${windGainAt(SAT_ADVECT_ALT_KM).toFixed(4)};
-// Seconds a FULL G code (255) adds to the frame lead: the mosaic's G channel
-// is each disc's age behind the newest disc (cloud-time.js encodeAgeCode,
-// MOSAIC.ageCodeMin minutes per code), so every disc is advected by its own
-// lead — Phase 0.6, "EVERY DISC HAS ITS OWN TIME" in cloud-time.js.
-const float SAT_AGE_S      = ${AGE_FULL_SCALE_S.toFixed(1)};
+${SAT_CONSTS_GLSL}
 
 // ── Noise ────────────────────────────────────────────────────────────────────
 // Same hash/value-noise construction as CLOUD_FRAG so the two paths share a
@@ -289,20 +368,7 @@ vec3 rotateY(vec3 p, float a) {
     return vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
 }
 
-// ── Wind advection (mirrors cloud-time.js tangentFrame / advectDirection) ───
-// Local east / north at unit direction n in the Earth-fixed frame (spin axis
-// +Y, lon 0 at +X, 90°E at −Z — js/geo/coords.js). Displace UPSTREAM by the
-// wind for dtSec: the material at n now was at the returned direction dtSec
-// ago. First-order semi-Lagrangian; the leads are clamped on the JS side.
-vec3 advectDir(vec3 n, vec2 wind, float dtSec, float gain) {
-    vec3  east = vec3(n.z, 0.0, -n.x);
-    float el   = length(east);
-    east = el < 1e-6 ? vec3(1.0, 0.0, 0.0) : east / el;
-    vec3  north = cross(n, east);
-    float k = dtSec * gain * u_flow_gain / R_EARTH_M_C;
-    return normalize(n - (east * wind.x + north * wind.y) * k);
-}
-
+${ADVECT_DIR_GLSL}
 // Surface → aloft wind gain (cloud-time.js windGainAt).
 float windGain(float altKm) {
     float x = clamp(altKm / WIND_GAIN_TOP_KM, 0.0, 1.0);
@@ -355,8 +421,12 @@ struct Column {
     float topKm;      // observed cloud-top height, < 0 when no IR estimate
     float conf;       // satellite observation confidence (× mode weight)
     vec2  wind;       // 10 m wind, m/s east/north — drives every advection
+    float lowBaseKm;  // the low deck's base: the column's LCL (weather-derived.js)
+    float lowTopKm;   //   …and its top, base + the deck's nominal depth
+    float lclW;       // 1 where the LCL deck is drawn, 0 = the fixed deck law
 };
 
+${SAT_COLUMN_GLSL}
 Column columnAt(vec3 nObj) {
     Column c;
     vec2 uv   = normalToUV(nObj);
@@ -373,30 +443,25 @@ Column columnAt(vec3 nObj) {
     c.conf    = 0.0;
     c.wind    = windAt(uv);
 
+    // LOW DECK ON THE LCL. The base is the lifting condensation level from
+    // this cell's 2 m T and RH — the SAME function the rain shafts hang from
+    // (CLOUD_BASE_GLSL, generated by js/weather-derived.js), so the drawn
+    // cloud base and the top of the shaft are one number. Gated on a loaded
+    // weather frame: before the feed lands the buffer is all zeros, which
+    // reads as −60 °C / 0 % and would lift every deck to the 4.5 km clamp.
+    vec4 wx0 = texture2D(u_weather, uv);
+    c.lclW      = u_lcl_base * step(0.0005, wx0.b) * g;
+    c.lowBaseKm = LOW_BASE_KM;
+    c.lowTopKm  = LOW_TOP_KM;
+    if (c.lclW > 0.0) {
+        c.lowBaseKm = pdCloudBaseKm(wx0.r * 110.0 - 60.0, wx0.b * 100.0);
+    }
+
     if (u_satellite_on > 0.5 && u_sat_weight > 0.001) {
-        // The observed frame is sampled UPSTREAM of the sample point by the
-        // lead × wind: a frame stands in for an instant it was not taken
-        // at, and the cloud that is here now was there then. The same tap
-        // with an hours-long lead is the nowcast (see header).
-        vec3 nSat = advectDir(nObj, c.wind, u_sat_lead, SAT_WIND_GAIN);
-        vec4 sat  = sampleSat(nSat);   // seam-safe global + regional window (SAT_DETAIL_GLSL)
-        // Per-disc lead: an older disc is advected further by exactly its
-        // age behind the newest (G). The newest disc (g = 0) pays no second
-        // fetch; the branch is uniform within a disc.
-        if (sat.g > 0.001) {
-            nSat = advectDir(nObj, c.wind, u_sat_lead + sat.g * SAT_AGE_S, SAT_WIND_GAIN);
-            sat  = sampleSat(nSat);
-        }
-        if (u_sat_blend > 0.001) {
-            vec3 nPrev = advectDir(nObj, c.wind, u_sat_prev_lead, SAT_WIND_GAIN);
-            vec4 prev  = texture2D(u_sat_prev, normalToUVMip(nPrev));
-            if (prev.g > 0.001) {
-                nPrev = advectDir(nObj, c.wind, u_sat_prev_lead + prev.g * SAT_AGE_S, SAT_WIND_GAIN);
-                prev  = texture2D(u_sat_prev, normalToUVMip(nPrev));
-            }
-            sat = mix(sat, prev, u_sat_blend);
-        }
-        c.conf   = sat.a * u_sat_weight;
+        // The observed column (SAT_COLUMN_GLSL — the rain shafts read the
+        // SAME function, so the base they hang from is the base drawn here).
+        vec4 sat = satColumn(nObj, c.wind);
+        c.conf   = sat.a;
         float satShape = smoothstep(0.14, 0.86, sat.r);
         // The mosaic is the dominant coverage signal where it actually saw
         // the pixel; the feathered alpha keeps the handoff a gradient.
@@ -404,15 +469,17 @@ Column columnAt(vec3 nObj) {
         c.covLow  = mix(c.covLow,  satShape,        infl);
         c.covMid  = mix(c.covMid,  satShape * 0.85, infl * 0.8);
         c.covHigh = mix(c.covHigh, satShape * 0.70, infl * 0.7);
-
-        // IR cloud-top height → the column's real top. Keep the
-        // 26.85 − b·105 ramp in lockstep with IR_BT_WARM_K / IR_BT_COLD_K
-        // in cloud-mosaic-core.js and with CLOUD_FRAG's copy.
-        if (sat.b > 0.02) {
-            float t2mC = texture2D(u_weather, uv).r * 110.0 - 60.0;
-            float btC  = 26.85 - sat.b * 105.0;
-            c.topKm    = clamp((t2mC - btC) / 6.5, 0.0, 17.0);
-        }
+        c.topKm   = satTopKm(sat, wx0.r * 110.0 - 60.0);
+    }
+    if (c.lclW > 0.0) {
+        // AN OBSERVED TOP OUTRANKS THE LCL (weather-derived.js
+        // reconcileLowBase): where the IR top leaves less than
+        // OBS_TOP_FADE_KM of cloud above the LCL, the base comes down under
+        // the observed top, weighted by the observation's confidence.
+        // Capped at the top, an LCL deck above it deleted the cloud the
+        // satellite saw.
+        if (u_obs_base > 0.5) c.lowBaseKm = pdReconciledBaseKm(c.lowBaseKm, c.topKm, c.conf);
+        c.lowTopKm = pdLowDeckTopKm(c.lowBaseKm);
     }
     return c;
 }
@@ -428,6 +495,10 @@ float densityAt(vec3 pWorld, Column col, bool cheap) {
 
     // Vertical coverage: each deck contributes over its own extent.
     float pLow  = deckProfile(altKm, LOW_BASE_KM,  LOW_TOP_KM);
+    if (col.lclW > 0.0) {
+        // A sharp condensation edge at the LCL, the old soft fade at the top.
+        pLow = mix(pLow, pdLowDeckProfile(altKm, col.lowBaseKm, col.lowTopKm), col.lclW);
+    }
     float pMid  = deckProfile(altKm, MID_BASE_KM,  MID_TOP_KM);
     float pHigh = deckProfile(altKm, HIGH_BASE_KM, HIGH_TOP_KM);
     float cov   = col.covLow * pLow + col.covMid * pMid + col.covHigh * pHigh;
@@ -440,6 +511,10 @@ float densityAt(vec3 pWorld, Column col, bool cheap) {
     float wet = smoothstep(0.02, 0.30, col.precip);
     if (wet > 0.0) {
         float bridge = deckProfile(altKm, LOW_BASE_KM, MID_TOP_KM);
+        if (col.lclW > 0.0) {
+            // The storm tower stands on the same base as the deck it grows from.
+            bridge = mix(bridge, pdLowDeckProfile(altKm, col.lowBaseKm, max(MID_TOP_KM, col.lowTopKm)), col.lclW);
+        }
         cov = max(cov, bridge * wet * 0.95);
     }
 
@@ -447,12 +522,15 @@ float densityAt(vec3 pWorld, Column col, bool cheap) {
     // it BUILD up to that height. Confidence-weighted, so a feathered disc
     // edge relaxes back to the model's nominal decks instead of snapping.
     if (col.topKm > 0.0) {
-        float capped = 1.0 - smoothstep(col.topKm - 0.9, col.topKm + 0.35, altKm);
+        // (MARCH_CAP: the ONE copy — the flat path's mid/high shells stand
+        // at the centroid of exactly this cap + anvil, weather-derived
+        // deckShellAltKm.)
+        float capped = 1.0 - smoothstep(col.topKm - OBS_TOP_FADE_KM, col.topKm + ${MARCH_CAP.aboveKm.toFixed(2)}, altKm);
         cov = mix(cov, cov * capped, col.conf);
         // Tall observed tops thicken the column they belong to — this is the
         // anvil, and it is measured, not invented.
-        float anvil = smoothstep(7.0, 13.0, col.topKm) * col.conf;
-        cov += anvil * deckProfile(altKm, col.topKm - 3.0, col.topKm) * 0.35;
+        float anvil = smoothstep(${MARCH_CAP.anvilFromKm.toFixed(1)}, ${MARCH_CAP.anvilFullKm.toFixed(1)}, col.topKm) * col.conf;
+        cov += anvil * deckProfile(altKm, col.topKm - ${MARCH_CAP.anvilDepthKm.toFixed(1)}, col.topKm) * ${MARCH_CAP.anvilGain.toFixed(2)};
     }
 
     cov = clamp(cov, 0.0, 1.0);
@@ -462,7 +540,22 @@ float densityAt(vec3 pWorld, Column col, bool cheap) {
     // the top. This is what gives cumulus a flat dark bottom and a piled
     // bright crown instead of a symmetric blob.
     float hFrac = clamp((altKm - VOL_BASE_KM) / (VOL_TOP_KM - VOL_BASE_KM), 0.0, 1.0);
-    float grad  = smoothstep(0.0, 0.09, hFrac) * (1.0 - smoothstep(0.55, 1.0, hFrac));
+    // The thin-at-the-base ramp starts at the column's OWN base (the LCL), so
+    // a high desert deck gets its flat dark bottom where it actually is — and
+    // under an OBSERVED top it is no deeper than half the column the top
+    // leaves: at its full 1.26 km a 0.9 km deck reconciled under a low IR
+    // top lost nearly all its density to the ramp (alpha 0.30, measured).
+    float grad;
+    if (col.lclW > 0.0) {
+        float b0 = mix(VOL_BASE_KM, col.lowBaseKm, col.lclW);
+        float rampKm = BASE_RAMP_KM;
+        if (col.topKm > 0.0) {
+            rampKm = mix(rampKm, min(rampKm, 0.5 * max(col.topKm - b0, 0.1)), col.conf);
+        }
+        grad = smoothstep(0.0, rampKm, altKm - b0) * (1.0 - smoothstep(0.55, 1.0, hFrac));
+    } else {
+        grad = smoothstep(0.0, 0.09, hFrac) * (1.0 - smoothstep(0.55, 1.0, hFrac));
+    }
     // Cirrus is a veil, not a mass — flatten its gradient so it doesn't get a
     // cumulus crown.
     grad = mix(grad, 0.55, clamp(pHigh, 0.0, 1.0));
@@ -812,6 +905,8 @@ export function createVolumeUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_r_surface:    { value: 1.0 },
         u_satellite_on: { value: 0 },
         u_cloud_data_strength: { value: 0.5 },
+        u_lcl_base:     { value: 1 },
+        u_obs_base:     { value: 1 },
         // Optical-depth scale. Tuned so a fully-covered low deck reads as
         // solid overcast without the limb going to a white wall; exposed as a
         // knob because it is the one number that trades "dramatic" against

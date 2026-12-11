@@ -66,6 +66,7 @@ import {
 import { glanceFromNwp, glancePlan, glanceReason, compass, GLANCE_TTL_MS } from './places-glance.js';
 import { nwpPath } from './point-tile.js';
 import { mountCoast } from './coast-view.js';
+import { mountPrecipOutlook } from './precip-view.js';
 import {
     openPlaces, placesDoc, placesStatus, rememberVisit, savePlace, forget, clearRecent, PLACES_EVENT,
     dismissPitch, setSaveIntent, renamePlace,
@@ -694,6 +695,7 @@ function loadAll({ only = null } = {}) {
 function loadMapField(site, signal) {
     S.map?.setSite(site);
     S.coast?.setSite(site);
+    S.rain?.setSite(site);
     S.field = { state: 'loading', body: null, note: 'Loading the temperature field…' };
     S.map?.setField('loading', null, S.field.note);
     loadField(site, { signal, win: fieldWin(site) }).then((r) => {
@@ -1882,6 +1884,7 @@ function wireControls() {
         renderPanels();
         renderGlance();
         S.coast?.refresh();
+        S.rain?.refresh();
         renderHeatTicks();
         syncMapKey();                     // the on-map key's title carries the unit (it kept the old one)
         S.map?.unitsChanged();            // isotherm levels + tip + rail re-format in the new unit
@@ -1949,6 +1952,10 @@ export function boot() {
         utcOffsetS: () => S.utcOffsetS,
         windNow: siteWindNow,
     });
+    S.rain = mountPrecipOutlook($('#cx-rain'), {
+        fmtText: (q, v, o) => fmtText(q, v, S.units, o),
+        utcOffsetS: () => S.utcOffsetS,
+    });
     loadAll();
     startSync();
     // Test + console hook (inert unless read).
@@ -1958,6 +1965,7 @@ export function boot() {
             return {
                 site: S.site,
                 coast: S.coast?.state ?? null,
+                rain: S.rain?.state ?? null,
                 pitch: currentPitch(),
                 glance: glanceRows().map((r) => ({ ...r, ...(GL.cache.get(r.id)?.glance || { state: 'loading' }) })),
                 places: { ...placesStatus(), saved: savedPlaces(placesDoc()).map((p) => p.city), recent: recentPlaces(placesDoc()).map((p) => p.city) },

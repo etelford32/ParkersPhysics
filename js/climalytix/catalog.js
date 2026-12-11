@@ -90,6 +90,19 @@ export const DATASETS = Object.freeze([
         ],
     },
     {
+        // GEFS (scripts/climalytix_ingest/gefs.py): the published 31-member mean and
+        // five members, 6-hourly to 35 days. Its main reader is the Rain outlook card
+        // (precip-view.js); here the ensemble mean is offered on the timeline, off by
+        // default — a raw 35-day ensemble mean is not a forecast of any one day past ~10.
+        id: 'gefs', label: 'GEFS 0.5° ensemble (our archive)', kind: 'forecast', role: 'archive',
+        route: '/api/climalytix/nwp?source=gefs',
+        source: 'NOAA GEFS v12 0.5° (00z, 35 days), ingested daily into Climalytix point tiles',
+        resKm: 55,
+        variables: [
+            { key: 'precipMm', label: '6-hourly, ensemble mean (GEFS)', panel: 'precip', quantity: 'precip', agg: 'sum', slot: 3, defaultOn: false },
+        ],
+    },
+    {
         id: 'era5', label: 'ERA5 reanalysis (daily)', kind: 'reanalysis', role: 'bootstrap',
         route: '/api/climalytix/archive',
         source: 'Open-Meteo historical API (ERA5 / ERA5-Land) — bootstrap source',
@@ -215,10 +228,10 @@ export function adaptStation(obs, fetchedAt) {
  * point-tile.js toSiteSeries; this only names the series and maps the route's
  * freshness ('fresh' | 'stale' | 'expired') onto the page's ('live' | …).
  */
-export function adaptNwp(j, fetchedAt) {
+export function adaptNwp(j, fetchedAt, datasetId = 'gfs') {
     if (!j || !Array.isArray(j.times) || !j.series) return { series: [] };
-    const d = DATASET_BY_ID.get('gfs');
-    const specs = d.variables.map((v) => ({ id: `gfs.${v.key}`, key: v.key, label: v.label, quantity: v.quantity, agg: v.agg }));
+    const d = DATASET_BY_ID.get(datasetId);
+    const specs = d.variables.map((v) => ({ id: `${datasetId}.${v.key}`, key: v.key, label: v.label, quantity: v.quantity, agg: v.agg }));
     const freshness = j.freshness === 'fresh' ? 'live' : (j.freshness || 'live');
     const series = toSiteSeries(j, specs, { fetchedAt, freshness, spatial: { kind: 'cell', resKm: d.resKm, distanceKm: null } });
     return { series, run: j.run ?? null, runMs: num(j.runMs), ageS: num(j.age_seconds) };

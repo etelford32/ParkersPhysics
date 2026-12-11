@@ -42,6 +42,7 @@ const ALLOW = new Set([
     'json/solar_regions.json',
     'json/f107_cm_flux.json',
     'text/daily-geomagnetic-indices.txt',
+    'text/aurora-nowcast-hemi-power.txt',
 ]);
 
 export default async function handler(request) {

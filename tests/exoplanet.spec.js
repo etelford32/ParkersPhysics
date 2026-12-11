@@ -202,10 +202,189 @@ test('the reader controls the world: a world type, a typed seed, plate and plume
     expect(errors).toEqual([]);
 });
 
+test('through time: the history grows, scrubs from the disk to the future, and drops when the planet changes', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    await page.locator('#xp-hist-run').click();
+    await page.waitForSelector('body[data-history="on"]', { timeout: 200_000 });
+    // it was grown off the main thread, by the Web Worker
+    expect(await page.evaluate(() => window.__exo.histMode)).toBe('worker');
+    await expect(page.locator('#xp-hist-status')).toContainText('background worker');
+    // it opens on today, and today is the reader's planet: one ocean, ~288 K
+    await expect(page.locator('#xp-hist-when')).toContainText('today');
+    const today = await page.evaluate(() => window.__exo.hist.frame);
+    expect(today.phase).toBe('surface');
+    expect(Math.abs(today.meanK - 288)).toBeLessThan(5);
+    expect(Math.abs(today.gelM - 2620)).toBeLessThan(10);
+    expect(await page.locator('#xp-hist-chart svg path').count()).toBeGreaterThanOrEqual(5);
+    // scrub to the disk: the disk is drawn, the planet is a growing embryo
+    const seek = t => page.evaluate(t => { const S = window.__exo; const el = document.getElementById('xp-hist-t'); el.value = String(Math.round(S.hist.axis.toU(t) * 1000)); el.dispatchEvent(new Event('input')); }, t);
+    await seek(1);
+    await expect.poll(() => page.evaluate(() => window.__exo.hist.frame.phase)).toBe('disk');
+    // the frame is made in the worker and lands on the stage a moment later
+    await expect.poll(() => page.evaluate(() => { const H = window.__exo.hist; return H.frameShown === H.frameWanted && window.__exo.stage.disk?.visible; })).toBe(true);
+    expect(await page.evaluate(() => window.__exo.hist.frame.radiusFraction)).toBeLessThan(1);
+    // F5: in the gas era the stage draws the migration track (where it formed, the snow line, the drift)
+    expect(await page.evaluate(() => window.__exo.stage.migGroup.children.length)).toBe(3);
+    // at a giant impact the stage draws the impactor's incoming path
+    await page.locator('#xp-hist-events button', { hasText: 'giant impact' }).first().click();
+    await expect.poll(() => page.evaluate(() => { const H = window.__exo.hist; return H.frameShown === H.frameWanted && window.__exo.stage.trajLine.visible; }), { timeout: 60_000 }).toBe(true);
+    await expect(page.locator('#xp-hist-frame')).toContainText('Incoming path');
+    // the far future is a projection, and the star is brighter
+    // the whole frame — climate solve, relief, textures — is made by the worker: a frame on another plate snapshot gets ITS surface
+    expect(await page.evaluate(() => window.__exo.hist.frames.mode)).toBe('worker');
+    // poll on the frame asked FOR, not just shown === wanted (that is already true of the last frame)
+    const settled = t => page.evaluate(t => { const H = window.__exo.hist; return Math.abs(H.frameWanted - t) < 20 && H.frameShown === H.frameWanted && H.reliefShown === H.reliefWanted; }, t);
+    await seek(2500);
+    await expect.poll(() => settled(2500), { timeout: 60_000 }).toBe(true);
+    expect(await page.evaluate(() => window.__exo.hist.frame.phase)).toBe('surface');
+    const k2500 = await page.evaluate(() => window.__exo.hist.reliefShown);
+    expect(await page.evaluate(() => window.__exo.hist.frames.ms)).toBeGreaterThan(0);
+    await seek(5600);
+    await expect.poll(() => settled(5600), { timeout: 60_000 }).toBe(true);
+    expect(await page.evaluate(() => window.__exo.hist.reliefShown)).not.toBe(k2500);
+    await expect(page.locator('#xp-hist-when')).toContainText('projection');
+    // by then the oceans have boiled, and the XUV-limited escape is slow: a Gyr on, most of the water is still in the air as steam
+    expect(await page.evaluate(() => window.__exo.hist.frame.steam)).toBe(true);
+    expect(await page.evaluate(() => window.__exo.hist.frame.meanK)).toBeGreaterThan(1400);
+    expect(await page.evaluate(() => window.__exo.hist.frame.S)).toBeGreaterThan(1);
+    // the air followed the steam: an ocean's weight, and the readout says what it is made of
+    expect(await page.evaluate(() => window.__exo.hist.frame.pressureBar)).toBeGreaterThan(100);
+    await expect(page.locator('#xp-hist-frame')).toContainText('Air pressure');
+    // before that, the oceans boiled into a steam atmosphere: a band on the chart and a hot, waterless frame
+    expect(await page.locator('#xp-hist-chart .xp-hist-steam').count()).toBeGreaterThan(0);
+    const tSteam = await page.evaluate(() => { const e = window.__exo.hist.h.events.find(x => x.kind === 'steam'); return e.tMyr + 15; });
+    await seek(tSteam);
+    await expect.poll(() => settled(tSteam), { timeout: 60_000 }).toBe(true);
+    await expect(page.locator('#xp-hist-frame')).toContainText('steam atmosphere');
+    await expect(page.locator('#xp-hist-frame')).toContainText('in the air as steam');
+    expect(await page.evaluate(() => window.__exo.hist.frame.meanK)).toBeGreaterThan(1400);
+    // an event jumps the clock
+    await page.locator('#xp-hist-events [data-ev]').first().click();
+    await expect.poll(() => page.evaluate(() => window.__exo.hist.frame.tMyr)).toBeLessThan(1);
+    // NEGATIVE CONTROL: change the planet ⇒ the history is dropped, not shown stale
+    await page.locator('#xp-sa').evaluate(el => { el.value = '0.5'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await expect(page.locator('#xp-hist-body')).toBeHidden();
+    await expect(page.locator('#xp-hist-status')).toContainText('grow its history again');
+    expect(await page.evaluate(() => window.__exo.stage.disk?.visible ?? false)).toBe(false);
+    expect(errors).toEqual([]);
+});
+
+test('through time: the starting conditions are the reader’s — a frozen start and a set amount of water', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    await page.locator('#xp-hist-init summary').click();
+    await expect(page.locator('#xp-hist-init-sum')).toContainText('the planet’s own');
+    // the water box is live only when the history starts from it
+    await expect(page.locator('#xp-hist-oceans')).toBeDisabled();
+    await page.locator('#xp-hist-water').selectOption('forward');
+    await expect(page.locator('#xp-hist-oceans')).toBeEnabled();
+    await page.locator('#xp-hist-oceans').fill('2');
+    await page.locator('#xp-hist-start').selectOption('cold');
+    await page.locator('#xp-hist-iseed').fill('4242');
+    await page.locator('#xp-hist-iseed').dispatchEvent('change');
+    await expect(page.locator('#xp-hist-init-sum')).toContainText('bombardment seed 4242');
+    await page.locator('#xp-hist-mig').selectOption('off');
+    await expect(page.locator('#xp-hist-init-sum')).toContainText('no migration');
+    await page.locator('#xp-hist-mig').selectOption('on');
+    await expect(page.locator('#xp-hist-init-sum')).toContainText('2.0 Earth oceans at the start');
+    await expect(page.locator('#xp-hist-init-sum')).toContainText('frozen start');
+    await page.locator('#xp-hist-run').click();
+    await page.waitForSelector('body[data-history="on"]', { timeout: 200_000 });
+    const h = await page.evaluate(() => { const h = window.__exo.hist.h; return { first: h.points.find(q => q.phase === 'surface'), water: h.water.totalM, events: h.events.map(e => e.kind) }; });
+    expect(h.first.snowball).toBe(true);
+    expect(h.events).toContain('thaw');
+    expect(Math.abs(h.water - 2 * 2620)).toBeLessThan(1);
+    await expect(page.locator('#xp-hist-events')).toContainText('starts frozen');
+    // the late bombardment: seeded as typed, drawn as a chart row, read out at an instant
+    const imp = await page.evaluate(() => ({ seed: window.__exo.hist.h.impacts?.seed, n: window.__exo.hist.h.impacts?.listed.length }));
+    expect(imp.seed).toBe(4242);
+    expect(imp.n).toBeGreaterThan(50);
+    await expect(page.locator('#xp-hist-chart .xp-hist-impacts')).toHaveCount(1);
+    await expect(page.locator('#xp-hist-chart')).toContainText('Large impacts');
+    // F1 + F3: the giant impacts carry numbers, and where it formed is an event
+    await expect(page.locator('#xp-hist-events')).toContainText('km/s');
+    await expect(page.locator('#xp-hist-events')).toContainText('snow line');
+    await page.locator('#xp-hist-events button', { hasText: 'last basin-sized impact before today' }).click();
+    await expect(page.locator('#xp-hist-frame')).toContainText('Latest large impact');
+    // changing a starting condition under a shown history says it needs growing again
+    await page.locator('#xp-hist-start').selectOption('warm');
+    await expect(page.locator('#xp-hist-status')).toContainText('grow the history again');
+    expect(errors).toEqual([]);
+});
+
+test('through time without a worker: the same history grows on the page, and a run can be cancelled', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = recorder(page);
+    // NEGATIVE CONTROL for the worker path: its script fails to load ⇒ the page grows the history itself
+    await page.route('**/js/exoplanet/history-worker.js', r => r.fulfill({ status: 404, body: '' }));
+    await boot(page, '/exoplanet.html?planet=Earth');
+    await page.locator('#xp-hist-run').click();
+    await page.waitForSelector('body[data-history="on"]', { timeout: 200_000 });
+    expect(await page.evaluate(() => [window.__exo.histMode, window.__exo.histFallback])).toEqual(['slices', 'worker-error']);
+    expect(await page.evaluate(() => window.__exo.hist.frames.mode)).toBe('page');
+    expect(await page.evaluate(() => { const H = window.__exo.hist; return H.frameShown === H.frameWanted && H.reliefShown === H.reliefWanted; })).toBe(true);
+    await expect(page.locator('#xp-hist-status')).toContainText('in slices on this page');
+    const today = await page.evaluate(() => window.__exo.hist.frame);
+    expect(Math.abs(today.meanK - 288)).toBeLessThan(5);
+    // a change mid-run cancels it: nothing appears afterwards
+    await page.locator('#xp-hist-run').click();
+    await expect.poll(() => page.evaluate(() => !!window.__exo.histRun)).toBe(true);
+    await page.locator('#xp-sa').evaluate(el => { el.value = '0.5'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(await page.evaluate(() => window.__exo.histRun)).toBeNull();
+    await page.waitForTimeout(1500);
+    await expect(page.locator('#xp-hist-body')).toBeHidden();
+    expect(errors.filter(e => !/history-worker|404/.test(e))).toEqual([]);
+});
+
 test('negative control: no catalogue ⇒ the chip says so and nothing is drawn', async ({ page }) => {
     await page.route('**/data/exoplanets/catalog.json', (r) => r.fulfill({ status: 404, body: '' }));
     await page.goto('/exoplanet.html', { waitUntil: 'load' });
     await expect(page.locator('#xp-chip-cat')).toHaveAttribute('data-state', 'down');
     await expect(page.locator('#xp-title')).toHaveText('—');
     expect(await page.evaluate(() => window.__exo.result)).toBeNull();
+});
+
+test('the star card: the Sun through the kernel, an M dwarf refused a spin it cannot be given', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    const card = page.locator('#xp-star');
+    await expect(card).toContainText('yellow dwarf, class G2');
+    const spin = page.locator('#xp-star tr', { has: page.locator('th', { hasText: /^Spin/ }) }).first();
+    await expect(spin).toContainText(/2[5-7](\.\d)? d/);
+    // the stage draws the kernel's star: the Sun's temperature, spots at its low activity, its 26-day spin
+    const sunLook = await page.evaluate(() => { const st = window.__exo.stage; const u = st.starMat.uniforms; return { teff: u.uTeff.value, spots: u.uSpots.value, spin: st.starSpinDays }; });
+    expect(sunLook.teff).toBeGreaterThan(5700);
+    expect(sunLook.spots).toBeGreaterThan(0.1); expect(sunLook.spots).toBeLessThan(0.4);
+    expect(sunLook.spin).toBeGreaterThan(25); expect(sunLook.spin).toBeLessThan(27);
+    await boot(page, '/exoplanet.html?planet=Proxima%20Centauri%20b');
+    await expect(card).toContainText('below the lightest star');
+    // negative control: no activity law reaches it, so it is drawn without spots or spin
+    const pLook = await page.evaluate(() => { const st = window.__exo.stage; return { spots: st.starMat.uniforms.uSpots.value, spin: st.starSpinDays }; });
+    expect(pLook.spots).toBe(-1); expect(pLook.spin).toBeNull();
+    expect(errors).toEqual([]);
+});
+
+test('swap the star: keep the sunlight moves the planet, keep the orbit changes the light; a link reproduces it', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=TRAPPIST-1%20e');
+    await expect(page.locator('.xp-label:not(.xp-label-sel)')).toHaveCount(6);
+    await page.selectOption('#xp-swap', 'sun');
+    await expect(page.locator('#xp-swap-note')).toContainText('same starlight');
+    await expect(rowText(page, 'Temperature').locator('.xp-badge')).toHaveAttribute('data-kind', 'whatif');
+    await expect(page.locator('.xp-label:not(.xp-label-sel)')).toHaveCount(0);   // the siblings' orbits belonged to the old star
+    expect(page.url()).toContain('star=sun');
+    await page.click('[data-swapmode="orbit"]');
+    await expect(page.locator('#xp-swap-note')).toContainText('the starlight it had');
+    // the link reproduces the swap
+    await boot(page, '/exoplanet.html?planet=Earth&star=m-late&starmode=orbit');
+    await expect(page.locator('#xp-swap')).toHaveValue('m-late');
+    await expect(page.locator('#xp-star')).toContainText('TRAPPIST-1');
+    // negative control: its own star again ⇒ measured, no note of a move
+    await page.selectOption('#xp-swap', '');
+    await expect(rowText(page, 'Temperature').locator('.xp-badge')).toHaveAttribute('data-kind', 'measured');
+    expect(page.url()).not.toContain('star=');
+    expect(errors).toEqual([]);
 });

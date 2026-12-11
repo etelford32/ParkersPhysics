@@ -37,6 +37,14 @@ name: climalytix-ingest
 # GitHub emails the repository owner when a scheduled run fails; that email is
 # the alert. status.html's "Climalytix GFS archive" row is the second one.
 #
+# GEFS (second job, 2026-12-08): the 00z GEFS v12 run — precipitation only, the
+# published 31-member mean + members c00 and p01..p04, 6-hourly to 840 h at 0.5° —
+# for the Rain outlook (EARTHVIEW_PRECIP_OUTLOOK_PLAN.md; scripts/climalytix_ingest/
+# gefs.py). Only 00z reaches 840 h and its last files land ~02:30 (members) /
+# 03:30 (mean) UT the NEXT day (measured 2026-12-08), so its schedule is 04:41 UT
+# with a 10:41 catch-up, each --skip-if-current. ~840 messages, ~480 MB of tiles.
+# Same secrets, same guards, same exit codes, its own production probe.
+#
 # TWO SCHEDULES, ONE IDEMPOTENT WORKER. 05:23 UT takes the 00z run, 17:23 UT
 # the 12z. Each picks the NEWEST COMPLETE run and passes --skip-if-current, so
 # a schedule GitHub drops or delays (it does, under load) is caught up by the
@@ -48,6 +56,9 @@ on:
     # GFS 00z / 12z are complete on AWS ~4.5–5 h after run time; off the hour on purpose.
     - cron: '23 5 * * *'
     - cron: '23 17 * * *'
+    # GEFS 00z is complete ~27.5 h after run time; 10:41 catches a dropped 04:41.
+    - cron: '41 4 * * *'
+    - cron: '41 10 * * *'
   # A change to the worker is proved by RUNNING it: a pull request that touches
   # the ingest (same-repository branches only — a fork gets no secrets and is
   # skipped by the job's `if`) ingests and publishes the newest run, then the
@@ -60,6 +71,10 @@ on:
       - '.github/workflows/climalytix-ingest.yml'
   workflow_dispatch:
     inputs:
+      source:
+        description: 'gfs | gefs | both'
+        required: false
+        default: 'gfs'
       run:
         description: 'GFS run YYYYMMDDHH (blank = newest complete)'
         required: false
@@ -92,7 +107,10 @@ concurrency:
 jobs:
   ingest:
     name: GFS → R2 point tiles
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      && (github.event_name != 'schedule' || github.event.schedule == '23 5 * * *' || github.event.schedule == '23 17 * * *')
+      && (github.event_name != 'workflow_dispatch' || inputs.source != 'gefs')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -168,3 +186,67 @@ jobs:
       - name: Production is serving this run
         if: steps.ingest.outputs.store == 'r2'
         run: node scripts/check-climalytix-nwp.mjs --expect-run "${{ steps.ingest.outputs.run }}"
+
+  gefs:
+    name: GEFS precipitation → R2 point tiles
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      && (github.event_name != 'schedule' || github.event.schedule == '41 4 * * *' || github.event.schedule == '41 10 * * *')
+      && (github.event_name != 'workflow_dispatch' || inputs.source == 'gefs' || inputs.source == 'both')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install (eccodes ships its own binary library)
+        run: pip install 'eccodes==2.50.0' 'numpy>=2' boto3
+      - name: Gate first (real GFS + GEFS idx fixtures, tile round trip)
+        run: python3 tests/climalytix_ingest_test.py
+      - name: Ingest
+        id: ingest
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID || vars.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID || vars.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY || vars.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET || vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT || vars.R2_ENDPOINT }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+          SKIP_FLAG: ${{ github.event_name == 'schedule' && '--skip-if-current' || '' }}
+          # A GFS-style run id (e.g. 2026120612) is not a GEFS 00z run; only an explicit 00 is passed on.
+          RUN_ARG: ${{ endsWith(inputs.run, '00') && format('--run {0}', inputs.run) || '' }}
+        run: |
+          set -o pipefail
+          if [ -n "$DRY_RUN" ]; then
+            unset R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET R2_ENDPOINT
+            REQUIRE=""
+          else
+            REQUIRE="--require-r2"
+          fi
+          set +e
+          python3 scripts/climalytix_ingest/gefs.py --keep "${{ inputs.keep || '2' }}" $RUN_ARG \
+            $REQUIRE $SKIP_FLAG --out "$RUNNER_TEMP/climalytix" 2>&1 | tee "$RUNNER_TEMP/ingest.log"
+          code=$?
+          set -e
+          case "$code" in
+            0) ;;
+            2) echo "::error title=GEFS ingest refused to publish::Too much of the run was unreadable; the previous run stays as latest." ;;
+            3) echo "::error title=GEFS ingest found no 00z run::No complete GEFS 00z run (every stored member to 840 h) on noaa-gefs-pds in the last 3 days." ;;
+            4) echo "::error title=GEFS ingest cannot write to R2::$(grep -oE 'EMPTY in this job: [^(]*\([0-9] of 4 received\)|store_preflight_failed: .{0,200}' "$RUNNER_TEMP/ingest.log" | tail -1) — the same four repository secrets as the GFS job." ;;
+            5) echo "::error title=GEFS ingest could not read its run back::The previous run was not pruned." ;;
+            *) echo "::error title=GEFS ingest crashed::exit $code — see the log." ;;
+          esac
+          [ "$code" -eq 0 ] || exit "$code"
+          last="$(grep -E '^\{"status"' "$RUNNER_TEMP/ingest.log" | tail -1)"
+          for k in status run store; do
+            echo "$k=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])[sys.argv[2]])' "$last" "$k")" >> "$GITHUB_OUTPUT"
+          done
+          echo "### Climalytix GEFS ingest: $last" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v4
+        if: steps.ingest.outputs.store == 'r2'
+        with:
+          node-version: '22'
+      - name: Production is serving this run
+        if: steps.ingest.outputs.store == 'r2'
+        run: node scripts/check-climalytix-nwp.mjs --source gefs --expect-run "${{ steps.ingest.outputs.run }}"

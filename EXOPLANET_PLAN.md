@@ -1,0 +1,426 @@
+# EXOPLANET_PLAN.md — the Exoplanet Simulator (exoplanet.html)
+
+Status as of 2026-12-11 (snapshot in §0b, roadmap in §3). The code's own headers are the detailed record (start
+with `js/exoplanet/model.js`); CLAUDE.md's Exoplanet row lists the
+load-bearing rules. This file is the PLAN: what is built, what was measured,
+what is open, and the ledger of numbers that still have to be checked against
+their sources.
+
+---
+
+## 0. Decisions (the page's contract)
+
+1. **Every readout carries a kind badge** — measured · minimum (msini) · derived
+   · modelled · assumed · what-if. No small exoplanet has a measured atmosphere,
+   so a default atmosphere is ALWAYS labelled assumed.
+2. **Kernels are PURE and node-gated; the page and stage compute no physics**
+   (source-text gated: `page.js`, `history-view.js`, `history-worker.js`,
+   `history-frame.js` may not contain the solver names or σ).
+3. **Calibrate, never type** — the greenhouse τ is SOLVED from Venus/Earth/Mars,
+   the EBM's open albedo and transport from Earth, the steam albedo from the
+   page's own runaway limit, the CO₂ law through three anchors.
+4. **Emergent results are measured, never targeted** — Earth's ~70 % ocean, the
+   bimodal hypsometry, the 787 K / 49 bar far future, the ~90 Myr steam phase.
+   No parameter is tuned toward them.
+5. **A coefficient written from memory says so** (`verified: false`) until it is
+   checked against its source (§4). Checking is real work, not a formality.
+6. **Every gate that can carry a negative control does** — the old or wrong
+   behaviour is run and must FAIL the gate.
+
+## 0b. Where we are (snapshot, 2026-12-11)
+
+**The page today.** Pick any catalogued planet (or a featured one) and the
+simulator gives: its host star described beside the Sun (S1) and drawn from
+the same model (S2), with a what-if that swaps in one of seven real stars
+(S3); the planet's size, orbit, tides and lock; a climate from the
+energy-balance model with the calibrated grey greenhouse (and the steam limit
+above the runaway); a surface grown by plate tectonics, isostasy, water and
+erosion; the transit and eclipse; and a 4.5-billion-year history run in a
+worker — the star's brightening and XUV, formation with migration and giant
+impacts, the magma ocean, the water ledger with XUV-driven escape, the carbon
+thermostat, snowballs, the steam phase and the dry hothouse, tidal orbit
+evolution and the late bombardment — every frame drawable on the stage, with
+the reader's starting conditions.
+
+**Kernels** (all PURE, all node-gated): model, ebm, transit, geology,
+evolution, stellar, formation, carbon, steam, orbit, impacts, accretion,
+migration, trajectory, star, history (+ history-frame, history-worker).
+**Gates:** 11 node test files (model 29, transit 9, ebm 14, geology 19,
+history 46, orbit 6, impacts 7, accretion 5, migration 4, trajectory 3,
+star 17) and 14 browser tests, all in CI (`exoplanet-kernels.yml`, both jobs).
+
+**The ledger** (§4): 31 of 49 coefficient rows checked against a source
+(`'search'` or `true`). The rest are written from memory and labelled so.
+
+**Where the sources stand** (this environment, 2026-12-11): arxiv.org and
+vizier's front page answer; vizier's table service, iopscience, aanda and
+PubMed Central refuse automated reads (the publishers' own bot walls — no
+environment setting changes that). So a paper is read when it has an arXiv
+preprint; a table that lives only on VizieR (Claret's limb darkening) or
+behind a publisher cannot be read from here.
+
+**Known weak spots, in the order they matter:**
+1. 18 ledger rows still unchecked — several drive the newest features (the
+   tidal k₂/Q, migration efficiencies, impactor speeds, the energy share that
+   boils water, crater survival, giant-impact atmosphere loss).
+2. The transit uses ONE Sun-like limb law for every star; the drawn star's
+   grey law over-darkens the Sun ~9 %. Real per-star coefficients are needed.
+3. Late M dwarfs (TRAPPIST-1, Proxima — the page's headline systems) get no
+   spin and no activity: the Barnes and Wright laws stop at 0.15 / 0.09 M☉.
+4. The main-sequence lifetime is 10·M^−2.5 — rough below ~0.75 M☉ (late M
+   dwarfs read thousands of Gyr).
+5. Migration rates overshoot (TRAPPIST-1 e "forms" at ~2.4 AU): the starting
+   distances are upper bounds.
+6. Every visual has been judged on a software renderer only.
+
+## 1. What is built
+
+| Piece | Module | Since |
+|---|---|---|
+| Catalogue bake (Open Exoplanet Catalogue, sha-pinned) | `scripts/build-exoplanet-catalog.mjs`, `catalog.js` | 2026-11 |
+| Planet assessment: orbit, size, light, HZ, lock, atmosphere presets, grey greenhouse | `model.js` | 2026-11 |
+| Energy-balance climate (rotating + locked, ice, bistability) | `ebm.js` | 2026-11-30 |
+| Transits (limb-darkened ring integral) | `transit.js` | 2026-11 |
+| Geology grown from plates (isostasy, trenches, hotspots, erosion, sea level) | `geology.js` | 2026-11-30 |
+| Reader-set seed, plates, plumes, clumping, world types | `geology.js`, `page.js` | 2026-12-01 |
+| The planet through time: star, formation, magma ocean, water ledger, carbon cycle, plates | `history.js`, `stellar.js`, `formation.js`, `carbon.js`, `evolution.js` | 2026-12-06 |
+| History in a Web Worker; frame relief, then the whole frame, in the worker | `history-worker.js`, `history-frame.js` | 2026-12-07/08 |
+| The dry hothouse (CO₂ piles up once the oceans are gone) | `carbon.js dryStep` | 2026-12-08 |
+| The steam atmosphere; air pressure that follows CO₂ and steam; starting conditions | `steam.js`, `history.js` | 2026-12-09 |
+| Water escape driven by each star's XUV history (energy-limited) | `stellar.js xuvHistory`, `formation.js escapeRate` | 2026-12-10 |
+| F2 · tidal orbital evolution: e(t), a(t) at fixed a(1−e²), orbit-averaged flux, tidal heating | `orbit.js` | 2026-12-11 |
+| F1 · giant impacts with physics (speeds, energies, melt, atmosphere loss) and the water they deliver | `accretion.js` | 2026-12-11 |
+| F3 · migration in the gas disk (type I/II, ending on today's orbit), resonances read off today's periods | `migration.js` | 2026-12-11 |
+| F5 · the dynamics drawn: the orbit at each epoch, the migration track + where it formed + the snow line, an impact's incoming conic | `trajectory.js`, `history-frame.js epochDynamics`, `stage.js` | 2026-12-11 |
+| F4 · late impacts: seeded bombardment from the Moon's record, ocean boiling + rain-out, craters on the relief | `impacts.js` | 2026-12-11 |
+| S2 · the star drawn from the kernel: grey-atmosphere limb darkening per channel, its modelled spin, spots as a display of its activity | `star.js starLook`, `stage.js` | 2026-12-11 |
+| S3 · swap the star (seven real catalogue stars; keep the sunlight or keep the orbit) | `star.js swapStar` | 2026-12-11 |
+| S1 · the host star beside the Sun: class, gravity, density, escape speed, age, spin (Barnes 2010), activity and X-rays (Wright et al. 2011), the two saturation estimates side by side | `star.js` | 2026-12-11 |
+
+## 2. Measured (pinned in the gates — do not tune toward or away)
+
+- Earth today: 288 K, equator–pole 44 K, ice edge 70° (unasked), ~70 % ocean.
+- EBM warm/frozen loop: a warm Earth freezes between S 0.80 and 0.79; a
+  snowball melts between 1.00 and 1.02.
+- Sun at ZAMS 0.716 L☉.
+- Earth's future: the runaway starts ~+0.42 Gyr and ~256 bar of steam rises
+  at ~1500 K. Since 2026-12-10 the water escapes at the XUV-driven energy-
+  limited rate (ledger row 5): 0.6–0.7 m Myr⁻¹, so ~70 % of the ocean is still
+  in the air at +2 Gyr and there is NO dry hothouse inside the window (it was
+  ~90 Myr of steam, then 787 K / 49 bar at +2 Gyr, under the old rule ~35×
+  too fast). A desert Earth (150 m of water) still dries, at ~+0.63 Gyr, and
+  its hothouse is the gate's: 765 K / 41 bar at +2 Gyr.
+- The Sun's XUV: saturated at 10⁻³ L_bol for 59 Myr (SOLVED from Ribas 2005's
+  slope and today's 4.64 erg cm⁻² s⁻¹), then t^−1.23; within 2 % of the
+  Ribas fit from 0.5 to 3 Gyr.
+- Pressure following: the hothouse carries > 10× today's heat pole-ward; held
+  at today's transport (the negative control) the equator–pole contrast is
+  > 2.5× larger. Earth today's transport moves < 0.5 %.
+- F2 tides (constant Q, `TIDAL` k₂/Q from model.js, unverified): Earth's
+  e-damping time is ~1e11 Myr — its 0.0167 moves the flux < 1e-6 and heats
+  nothing; TRAPPIST-1 b is FORCED (its free past e would exceed 0.5 within
+  0.8 Myr) and heated at ~127 W m⁻² (T_int ~218 K); TRAPPIST-1 e forced at
+  ~0.05 W m⁻²; Proxima b (e 0.1) free with τ_e ~4.8 Gyr, born at e ~0.27,
+  flux ×0.91 at 100 Myr. Heat ≡ the orbital energy lost to O(e²) (the kernel
+  holds τ at today's orbit while a moves by O(e²) — bounded at 8e² in the gate).
+- F4 late impacts (Earth, seed 5, 120×60 grid): ~6300 basin-sized impacts
+  (≥ 300 km as a lunar crater) after the surface freezes at 54 Myr, > 90 %
+  before 1 Gyr; 8 boil the whole ocean, the first at 57 Myr (a ~355 km body),
+  the last at ~280 Myr (~500 km); each rains back out in ~1–3 thousand years
+  (the steam's net loss below the runaway limit). Earth/Moon impacts per km²:
+  1.40 from focusing alone (v∞ 17 km/s, not tuned). The relief at 300 Myr is
+  47 % ocean with the basins (93 % without — the basins swallow the water)
+  and back to ~70 % by today (the 200 Myr survival time). Hadean basins on a
+  hot planet relax faster than this model lets them — not modelled.
+- F1 giant impacts (Earth, seed 5): four impacts of 3–14 % of the target's
+  mass at 8.4–9.5 km/s, just above the mutual escape speed (v∞ ≈ 1 km/s at
+  1 AU), 8×10³⁰–1.9×10³¹ J each, melting 28–79 % of the mantle (magma oceans
+  530–1820 km deep); a Mars into a 0.9 Earth gives 2.2×10³¹ J and 76 % melt.
+  Delivered surface water: ~1.1 Earth oceans for a planet formed dry with no
+  wet impactor; ~43 % of assemblies draw one from beyond the snow line and
+  end with up to ~34 oceans (the range IS the result).
+- F3 migration (type I efficiency 0.1, α 10⁻³ — both assumed): Earth formed at
+  ~1.13 AU (it barely moves); TRAPPIST-1 e at ~2.4 AU and b at ~4 AU, far
+  beyond their star's 0.06 AU snow line, so built wet; a 51 Peg b-like hot
+  Jupiter from ~37 AU and Jupiter from ~49 AU (pure type II, no Grand Tack).
+  These starting distances are probably too far out — the type I/II rates
+  are known to overshoot, and the published TRAPPIST-1 picture forms them
+  near the snow line — so the numbers are an upper bound, and the page says
+  "modelled". TRAPPIST-1 d–e and e–f read 3:2, f–g 4:3, c–d 5:3.
+- Worker playback: p95 16.7 ms, worst 33 ms over 20 s on SwiftShader.
+- The Sun through `star.js` (the check: the same rules on the IAU 2015 nominal Sun):
+  G2, log g 4.438, 1.41 g/cm³, escape 617.7 km/s, rotation 26.1 d (fast–slow
+  starts 25.7–26.5 d), Rossby 1.80, L_X 2.3×10²⁷ erg/s (observed range
+  10²⁷–10²⁸; the β = −2 control over-predicts). The two independent saturation
+  ends (spin route vs Johnstone's XUV) agree within 1.6× for 0.3–1.0 M☉:
+  0.35 M☉ 1.05 vs 1.12 Gyr, 0.6 M☉ 0.23 vs 0.31, 1 M☉ 44 vs 59 Myr; at 0.15 M☉
+  the spin route is about half (1.45 vs 2.73) — shown, not reconciled.
+
+## 3. Open (ranked roadmap, rewritten 2026-12-11)
+
+Done since the last ranking: the escape rebuild, the M-dwarf XUV saturation
+(0b-a), F1–F5 (formation and dynamics, §3a), S1–S3 (the star, §3b), the
+browser spec in CI. The old item list is kept in git history.
+
+**Near term — correctness first**
+1. **Finish the ledger (§4).** Read the arXiv preprint for each remaining
+   row, newest features first: `TIDAL` k₂/Q (row 35), the impact rows (36),
+   accretion / Schlichting 2015 (37), migration C_TYPE_I and α (38), the
+   ε pattern finding (row 21, 0b-b). A row that fails gets REBUILT the way
+   the escape was, not nudged.
+2. **Per-star limb darkening for transits.** Claret's tables (TESS 2017,
+   Kepler 2011) are the source; fetch on a networked machine into a baked,
+   sha-pinned file under `data/exoplanets/`, read by `transit.js` per star
+   (interpolated in Teff, log g), with today's `LIMB` as the fallback and the
+   gate's control. Then compare the drawn star's grey law against it.
+3. **Spin and activity below 0.15 M☉.** A fully-convective spin-down law
+   (e.g. Matt et al. 2015 / Garraffo et al. 2018 — check on arXiv) so
+   TRAPPIST-1 and Proxima get a modelled spin, Rossby number and spots.
+4. **A better main-sequence lifetime** for M dwarfs (a published fit, or
+   stellar-track ages from Baraffe 2015 on arXiv), replacing 10·M^−2.5 below
+   ~0.75 M☉.
+5. **Initial rotation as a reader's choice** (slow / medium / fast rotator)
+   feeding BOTH the spin card and Johnstone's XUV curve — they are the same
+   physical choice and should move together.
+
+**The star, continued (§3b)**
+6. **Flares** — a flare-frequency distribution scaled with activity (a
+   published one, read and checked), drawn on the stage and fed to the
+   atmosphere's erosion; until a law is read, no flares are drawn.
+7. **S4 · Beyond the main sequence** — subgiant brightening, the red-giant
+   branch with Reimers mass loss, orbits widening as the star loses mass,
+   engulfment, the white dwarf; extends the history's future window.
+8. **S5 · The star's wind at the planet** — a Parker wind from the star's
+   mass, radius and coronal temperature, its pressure at the planet, a dipole
+   magnetopause standoff, CME rate with flare rate; connects to the site's
+   space-weather kernels (reuse, never fork: `js/geomag/geospace.js`'s Shue
+   boundary, the flux-rope work).
+
+**The planet, continued**
+9. **One steam model** — the early magma ocean above the runaway uses
+   `steam.js`, so both steam phases are one physics.
+10. **Abiotic oxygen** — the O₂ the escaping hydrogen leaves (Luger & Barnes
+    2015), a diffusion limit at low XUV, an efficiency falling at high flux.
+11. **Carbonate breakdown in a hot crust** — the last "not modelled" item on
+    the hothouse path.
+12. **Clouds and vegetation from the climate** — replacing the invented
+    clouds; plants where it is wet and temperate; both labelled modelled.
+13. **Impactor water and CO₂** delivered and eroded by the late bombardment.
+14. **Spin evolution** (despinning, not just the lock time).
+
+**Look and feel**
+15. **A real-GPU look check** of the planet, the star close-up, the history
+    playback and the dynamics drawing — none has been seen off SwiftShader.
+16. **The star in the planet view** — spots and limb on the sky-star at its
+    true angular size, and the planet lit by the star's limb-darkened disc
+    (matters for close-in M-dwarf planets, where the star is degrees across).
+
+### 3a. Formation and dynamics (designed 2026-12-10, not built)
+
+Today `formation.js` `assembly()` draws 2–5 random giant impacts with random
+mass fractions and a period-scaled assembly time; nothing moves the orbit and
+nothing hits the planet after the last giant impact. Five phases, each a PURE
+kernel with a node gate, identities as the oracle and a negative control, and
+each feeding the existing history through ONE seam (no physics in the page):
+
+- **F1 · Accretion as events with physics — BUILT 2026-12-11** (`accretion.js`).
+  formation.js still decides WHEN the giant impacts fall and each impactor's
+  share; this kernel gives each one a target (the planet as assembled by
+  then), a speed (mutual escape + v∞ = e·v_K), a sin 2θ angle, an energy
+  (½μv²), a melt fraction and magma-ocean depth, and an atmosphere loss
+  (Schlichting et al. 2015, recalled). The WATER the planet is built with is
+  an output: wet if it formed beyond the snow line (F3 decides), plus any
+  impactor drawn from beyond it — a wide range, printed. The calibrated
+  water ledger stays the default; "what its impacts delivered" is a new
+  starting condition. NOT changed: the magma ocean's duration (still the
+  schematic; only its depth is now computed). Gate `tests/exoplanet-accretion.mjs`.
+- **F2 · Orbital evolution — BUILT 2026-12-11** (`orbit.js`). Constant-Q tides
+  damp e at fixed a(1−e²) (the planet's spin is assumed synchronous, so the
+  orbit's angular momentum is conserved alone); the history's S(t) carries the
+  orbit-averaged factor [(1−e²)/(1−e_now²)]^{3/2} (exactly 1 for a circular
+  orbit); tidal heating enters the climate as an extra internal flux once the
+  planet is locked. A free past e above 0.5 means today's e is FORCED (held,
+  something keeps pumping it — not modelled). The spin evolution (lock time as
+  a consequence) is NOT built: the existing lock time is kept. Gate
+  `tests/exoplanet-orbit.mjs` (+ two history checks: e = 0 is bit for bit,
+  heating off is the negative control).
+- **F3 · Migration — BUILT 2026-12-11** (`migration.js`). Type I
+  (Tanaka et al. 2002 on a minimum-mass disk, efficiency 0.1) or type II
+  (viscous, α 10⁻³, slowed by the planet's inertia) once Crida et al. 2006's
+  gap criterion holds; integrated BACKWARD from today's orbit while the gas
+  lasts, so the catalogue is never moved and the starting distance decides
+  the water (F1). S(t) in the gas era carries (a_now/a(t))² — after the gas
+  is gone the history is bit-identical to the no-migration one (gated).
+  Resonances are an INTERPRETATION of today's period ratios. NOT modelled:
+  the disk's inner edge, outward migration, scattering. Gate
+  `tests/exoplanet-migration.mjs` (the backward drift re-integrated forward
+  lands on today's orbit).
+- **F4 · Late impacts through time — BUILT 2026-12-11** (`impacts.js`). The
+  Moon page's chronology (`chronologyN1`, from the system's birth) and
+  production function (continued past 200 km by its own slope, cut at SPA's
+  2500 km) give the flux; each lunar crater is turned back into its impactor
+  and that impactor hits the planet through the Chicxulub page's laws (D_c
+  rescaled by 1/g exactly; Earth's craters ARE the Chicxulub page's); per-area
+  focusing (1 + v_esc²/v∞²); a quarter of the energy boils water, which rains
+  back out at the steam limit's net loss (never above the runaway). Seeded
+  (reader's seed + 🎲, or off); basins ≥ 300 km lunar are listed, 100–300 km
+  counted; craters are stamped on the relief with saturation (deepest cavity /
+  highest rim wins) and fade with an assumed survival time. NOT modelled:
+  water/CO₂ delivered or air eroded, Hadean basin relaxation, another star's
+  debris (the Solar System's is applied — disclosed). Gate
+  `tests/exoplanet-impacts.mjs` + a history check with impacts off as the
+  negative control.
+- **F5 · Seeing it — BUILT 2026-12-11** (`trajectory.js` PURE → `history-frame.js
+  epochDynamics` → `stage.js`, which computes nothing). Each frame carries the
+  orbit's size and shape then (k = a(t)/a_drawn, e(t) — migration in the gas
+  era, tidal rounding after it; the planet rides that ellipse), in the gas era
+  the migration track (gold dashed ring where it formed, blue dashed snow line,
+  a gold spiral whose RADII are the kernel's a(t) and whose few turns are a
+  display choice, disclosed), and at an impact the incoming two-body conic
+  (60 contact radii, speed and angle at contact gated; its ORIENTATION is
+  illustrative). The stage frames the whole track with a one-shot flight when
+  the needed extent changes (never held). The chart's impacts row was F4.
+  Gate `tests/exoplanet-trajectory.mjs` + a frame check in the history gate +
+  the browser spec (track drawn in the gas era, path drawn at a giant impact).
+All five built 2026-12-11 (F2, F4, F1, F3, F5 in that order).
+
+### 3b. The star (designed 2026-12-11; S1–S3 built, S4–S5 open)
+
+The host star becomes part of the simulation. Every phase keeps the rule that
+the Sun is the check: anything the star kernel says about a star, it says about
+the Sun too, and the Sun's column must come out as the Sun.
+
+- **S1 · The star card — BUILT 2026-12-11** (`star.js` PURE → page "The star"
+  panel). Class (Harvard bands from Teff; the catalogue's type shown when it
+  has one), gravity, density, escape speed, age and main-sequence fraction,
+  where it gives Earth's sunlight, spin, Rossby number, X-ray ratio and
+  luminosity, and the XUV ratio the water escape uses. TWO TURNOVER TIMES ON
+  PURPOSE: spin-down reads Barnes & Kim 2010's global τc (the one Barnes 2010
+  was fitted with), activity reads Wright 2011's eq. 11 (the one their
+  Ro–R_X fit used). Refused, never extrapolated: spin below 0.15 M☉ or above
+  1.25 M☉ (outside the τc table), activity outside 0.09–1.36 M☉. Gate
+  `tests/exoplanet-star.mjs` (9) + the browser spec (the Sun's card; Proxima
+  refused).
+- **S2 · Draw the star from the kernel — BUILT 2026-12-11** (`star.js`
+  `limbRGB` / `STAR_LIMB_GLSL` / `starLook` → `stage.js` STAR_FS). Limb
+  darkening is sun.html's grey-atmosphere Eddington–Barbier law
+  (`js/sun-disc.js limbDarkeningEB`, IMPORTED) per colour channel at the
+  star's own temperature, its GLSL GENERATED from sun-disc's constants and
+  transliterated back by the gate — so a cool star darkens more and reddens
+  at the limb. MEASURED on the Sun it over-darkens by ~9 % at μ = 0.5 / 550 nm
+  (0.667 vs Neckel & Labs 0.731, pinned), so it only DRAWS the star: the
+  transit keeps `LIMB` (Claret's tables via VizieR were refused on
+  2026-12-11 — open). The star turns at its MODELLED spin period, and spots
+  are a disclosed DISPLAY of its X-ray activity (log scale from a decade below
+  the Sun's level to saturation; the Sun ~0.25; invented pattern at ±10–40°);
+  a star outside the spin/activity laws (A stars, TRAPPIST-1, Proxima) is
+  drawn without spin or spots — the browser gate's negative control. History
+  frames draw the star AT THAT AGE (a young Sun spins fast and is spotty).
+  The stage's star gain is 1 (×1.6 clipped the limb and the spots white).
+  Not built: flares (no verified rate law yet).
+- **S3 · Swap the star — BUILT 2026-12-11** (`star.js` `STAR_PRESETS` +
+  `swapStar` → the star panel's "Swap the star" row, `?star=&starmode=`).
+  Seven presets, each a REAL catalogue star read BY NAME (the Sun, KELT-19 A
+  A8 V, υ And A F8 V, HD 219134 K3 V, GJ 887 M1 V, Proxima M5.5 V, TRAPPIST-1
+  M8 V) — no value typed. KEEP THE SUNLIGHT moves the planet to a·√(L/L₀) so
+  S is EXACTLY unchanged (gated identity); KEEP THE ORBIT holds a and the
+  light changes. The year is re-derived (Kepler III, new mass). The system
+  keeps its own age unless that is past the new star's main-sequence life
+  (an A star at 4.57 Gyr is dead), then the star's own catalogued age, else
+  half its life — and the panel says which. Everything downstream (climate,
+  tides, XUV escape, the history) follows because the swapped star is the
+  kernel's INPUT; temperature and age are badged what-if and the siblings
+  are hidden (their orbits belonged to the old star). Gates: 4 node checks
+  (keep-orbit around TRAPPIST-1 is the negative control) + the browser spec.
+- **S4 · Beyond the main sequence.** Subgiant brightening, the red-giant
+  branch, mass loss (Reimers), orbits widening as the star loses mass, and
+  engulfment where the star's radius reaches the planet; then the white dwarf
+  and its cooling. The history's future window extends past +2 Gyr for stars
+  near the end of their lives.
+- **S5 · The star's wind at the planet.** A Parker wind from the star's mass,
+  radius and activity (coronal temperature from the X-ray ratio), the pressure
+  it puts on the planet, a magnetopause standoff for a dipole field, and CME
+  rate scaled with flare rate — the space-weather side of habitability.
+- Open for S1: spin for stars below 0.15 M☉ (TRAPPIST-1, Proxima) needs a
+  fully-convective spin-down law; the main-sequence lifetime is 10·M^−2.5 and
+  is rough outside ~0.75–3 M☉ (late M dwarfs read thousands of Gyr).
+
+## 4. Verification ledger
+
+Status: `false` = written from memory; `search` = confirmed in a search result
+that quotes the source (the Chicxulub convention); `true` = read from the
+source itself. A row moves only with its evidence written here and the flag
+changed in the code in the SAME commit. A number that turns out wrong is fixed
+in the code, the gates re-run, and the measured results in §2 re-measured.
+
+Paper hosts reachable from the build sandbox (2026-12-09): core.ac.uk and
+pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
+
+| # | Module · key | Value used | Source | Status | Evidence |
+|---|---|---|---|---|---|
+| 1 | steam · limit | 282 W m⁻² | Goldblatt et al. 2013; Kopparapu et al. 2013 | search | the abstract's 282 W m⁻², quoted in search results; the paper's max absorbed flux 294 → 286 (published correction) is not used |
+| 2 | steam · window | T_w 1500 K (1400–1600) | Goldblatt & Watson 2012 (~1400 K); Goldblatt et al. 2013 (~1600 K) | search | the two sources disagree by 200 K; 1500 is the midpoint, the plateau moves ~1:1 with it and the page now prints the range |
+| 3 | steam · emissivity, thick column | 0.5, 1 bar | model choices | n/a (choices) | plateau insensitive: 100 W m⁻² moves T < 1 K (gated) |
+| 4 | model · habitableZone | Kopparapu Seff(Teff) quartics | Kopparapu et al. 2013 (+erratum) | search | Sun-star terms READ in Kasting, Kopparapu et al. 2014 (PNAS, PMC4156685): 1.78 / 1.04 / 1.01 / 0.35 / 0.32, all five match (gated); runaway and recent-Venus a-terms quoted from a reproduced Table 3; **b, c, d terms still unchecked** — the cool-star edges rest on them |
+| 5 | formation · escape | energy-limited 9·ε·F_XUV/(4ρ_w g R), ε 0.15; F_XUV from the star's own XUV history (rows 32–34) | Luger & Barnes 2015 form | false (ε, and the H-only loss, are from memory) | **REBUILT 2026-12-10** after the check failed: the old 26.2 m Myr⁻¹ × S rule was ~35× fast and followed the wrong light. The new law is gated as a closed form against ε π R³ F/(GM) built from G and M, gives 0.79 m Myr⁻¹ for Earth at today's solar XUV, and the old rule is its negative control. Consequence (emergent, not tuned): Earth's oceans boil from ~+0.42 Gyr and ~70 % are still in the air at +2 Gyr; no dry hothouse inside the window. Not modelled: the oxygen left behind (abiotic O₂), a diffusion limit, ε varying with flux |
+| 6 | carbon · forcing | ΔF = 5.35 ln(C/C₀) | Myhre et al. 1998 | search | IPCC TAR WG1 Table 6.2, citing Myhre et al. 1998b |
+| 7 | carbon · weathering | β ≈ 0.3, T_e ≈ 13.7 K | Walker, Hays & Kasting 1981 | search | both quoted by later papers citing WHAK; 13.7 K includes the runoff term (17.7 K without); original not read; sea-floor term unchecked |
+| 8 | carbon · outgassing | e-folding ~2.5 Gyr | parameterisation | false | searched 2026-12-10: later papers confirm the exponential-decline FORM anchored on today's rate, but no result quoted a time scale; Sleep & Zahnle 2001 itself not reached |
+| 9 | carbon · accumulation | 6×10¹² mol yr⁻¹ (was 7); moles→bar DERIVED | Marty & Tolstikhin 1998 | search | global magmatic CO₂ 6 (4–10)×10¹² mol/a quoted in search results; the remembered '1 bar ≈ 2×10²⁰ mol' was neither convention (1.80×10²⁰ trace in air, 1.18×10²⁰ pure CO₂) and is now exact (`pressureFromMoles`, gated with its round trip, both slopes and 280 ppm ≡ 603 GtC). **Value changed**: the dry hothouse fills ~1.5× faster — Earth at +2 Gyr 740 K / 32 bar → 787 K / 49 bar |
+| 10 | stellar · gough | L = L☉ / (1 + 0.4(1 − t/t☉)) | Gough 1981 | search | same form, β = 2/5, t☉ 4.57 Gyr in Feulner 2012 and a helioseismology review |
+| 11 | stellar · zams | 40 Myr · M^−1.4 | PMS track fit | false | searched 2026-12-10: Baraffe et al. 2015 (A&A 577, A42) has the tracks but its host and arXiv are blocked; no result quoted a contraction time; 2026-12-11: ~40 Myr for the Sun is a common estimate (25–50 Myr by ZAMS definition) — the M^−1.4 scaling is still unchecked |
+| 12 | stellar · lifetime | 10 Gyr · M^−2.5 | textbook | search | 2026-12-11: τ* ≈ 1.0×10¹⁰ yr (m/M☉)^−2.5 quoted for 0.75–3 M☉ (arXiv 1606.08448); other slopes below 0.75 and 0.25 M☉ — an approximation there |
+| 13 | formation · disk | ~3 Myr | Haisch, Lada & Lada 2001 | search | 2026-12-11: reviews attribute a mean disk lifetime ~3 Myr (large dispersion) and a ~6 Myr maximum to Haisch, Lada & Lada 2001 |
+| 14 | formation · assembly | 10–100 Myr at 1 AU | Chambers 2004 | search | 2026-12-11: Earth’s last giant impact ~30–150 Myr after CAIs; 56 % of N-body Earth analogues within 50 Myr, 75 % within 100 Myr (arXiv 1511.03663). The ∝-period scaling is ours, unchecked |
+| 15 | formation · magma | type I ~Myr, type II ~100 Myr | Hamano, Abe & Genda 2013 | search | 2026-12-11: the abstract — type I solidify within several Myr and keep their water; type II last up to ~100 Myr; split near 0.75 AU |
+| 16 | formation · degassing | most at solidification, rest ~0.5 Gyr | schematic | false | |
+| 17 | ebm · calibration targets | 288 K, 44 K contrast | | false | |
+| 18 | model · calibration | Bond albedo + mean T of Venus/Earth/Mars | NASA fact sheets | search | 2026-12-11: NASA — Venus 737 K, Earth 15 °C, Mars −65 °C = 208 K (CORRECTED from 210); Bond albedo Earth 0.306, Mars 0.250; Venus 0.76 lies between two fact-sheet copies (0.75, 0.77) |
+| 19 | model · massRadius | Forecaster mean relation | Chen & Kipping 2017 | false 2026-12-11: the 2.0 (+0.7/−0.6) M⊕ Terran break is quoted; the exponents were not (arXiv blocked) |
+| 20 | model · rockyRadius | R ∝ M^(1/3.7) | Zeng, Sasselov & Jacobsen 2016 | search | 2026-12-11: R/R⊕ = (1.07 − 0.21 CMF)(M/M⊕)^(1/3.7), 1–8 M⊕; prefactor 1.00 at Earth’s CMF; Valencia 2006 gives M^0.267–0.272 |
+| 21 | model · redistribution | ε, day/night | Cowan & Agol 2011 | false | 2026-12-11: FINDING — Cowan & Agol’s day-side law T_d ∝ (2/3 − 5/12 ε)^¼ was confirmed, but the page does NOT use it: its ε pattern T⁴ = T_s⁴(ε + (1 − ε)w) is its own area-mean-preserving law. The citation was relabelled to say so; the pattern itself has no source |
+| 22 | model · tidalLock | despinning timescale | Gladman et al. 1996 | search | 2026-12-11: τ_lock = ω a⁶ I Q/(3 G M² k₂ R⁵) attributed to Gladman 1996 (arXiv 1407.1214) — the form used; TIDAL’s k₂, Q, α and spin are unchecked |
+| 23 | model · shoreline | I ∝ v_esc⁴ | Zahnle & Catling 2017 | search | 2026-12-11: I ∝ v_esc⁴ quoted — drawn by eye on Solar System bodies (energy-limited would be v_esc³√ρ); a 2025 test finds p ≈ 5.9 |
+| 24 | model · stellarMR | R ∝ M^0.8 / M^0.57 | textbook | search | 2026-12-11: exponents 0.80 below 1 M☉ and 0.57 above, quoted in arXiv 1407.2281 from Kippenhahn & Weigert / Salaris & Cassisi |
+| 25 | model · rockMelt | basalt solidus ~1400 K | | search | 2026-12-11: Hirschmann 2000 peridotite solidus 1120.7 °C = 1394 K at the surface (a later fit lowers it ~35 K). The label said basalt; it is mantle rock — relabelled |
+| 26 | model · blackbody | CIE 1931 analytic fits | Wyman, Sloan & Shirley 2013 | false 2026-12-11: the paper (JCGT 2(2), 2013) exists and fits CIE XYZ with multi-lobe Gaussians; its hosts are blocked, so the coefficients are unread |
+| 27 | model · giantColours | cloud classes by T | Sudarsky et al. 2000/2003 | false (colours illustrative) | |
+| 28 | geology · DENSITY | 3.3 / 2.8 / 2.9 / 1.03 g cm⁻³ | | search | 2026-12-11: the standard Airy teaching set 2.8 / 2.9 / 3.3 / 1.03 g cm⁻³ (oceanic 2.89 ± 0.04, Nature 1984); published averages span 2.6–3.4 — a simplification |
+| 29 | geology · STRENGTH_CAP | 10 km × g⊕/g | rock strength / ρg | false | |
+| 30 | evolution · orogen / growth / reorg | τ 150 Myr; growth curve; 150–300 Myr | schematic | false | |
+| 31 | transit · LIMB | u1 0.44, u2 0.23 | Sun-like visible | false 2026-12-11: no search result printed a solar quadratic pair; Claret 2011 / Sing 2010 are the tables to read (blocked) |
+| 32 | stellar · xuvSun | F(t) = 29.7 t^−1.23 erg cm⁻² s⁻¹ at 1 AU; today 4.64 | Ribas et al. 2005 | search | fit and present-day value quoted in search results citing Ribas 2005; 29.7/4.64 = 6.4 matches the normalised 6.40 t^−1.23 of a 2006 MNRAS letter; original not read. The model passes through 4.64 exactly and within 2 % of the fit 0.5–3 Gyr (gated) |
+| 33 | stellar · xuvSaturation | L_XUV/L_bol = 10⁻³ while saturated | Jackson et al. 2012; Pizzolato et al. 2003 | search | ~10⁻³ for Ro < 0.1 and 10^(−3.2±0.3) quoted in search results; applying the X-ray ratio to the whole 1–1200 Å band is the model's choice. The Sun's saturation time is SOLVED from rows 32–33 (59 Myr), not typed |
+| 34 | stellar · xuvSatMass | medium-rotator saturation age, digitised: 4.48 Gyr at 0.1 M☉, 1.12 at 0.35, 0.505 at 0.5, 0.305 at 0.6; log-log to the Sun's solved 59 Myr; M^−1.4 above 1 M☉ | Johnstone, Bartel & Güdel 2021 (A&A 649, A96), Fig. 10 | true | 2026-12-11: READ — the arXiv preprint (2009.07695) became reachable; its Fig. 10 green curve was digitised from a 200 dpi render with the axis ticks located in pixels (the axis is log below 1000 Myr, linear above). The text agrees: "by 1 Gyr most stars > 0.4 M☉ … are unsaturated; by 5 Gyr almost all … except ~0.1 M☉". FIXED: the old M^−1.4 law gave 0.26 Gyr at 0.35 M☉ (the gate's negative control). Ours, not the paper's: the Sun's 59 Myr (the paper's medium 1 M☉ is 23 Myr), the 0.6–1 M☉ join, the >1 M☉ slope, and a single (median) rotator — slow/fast span ~0.6–1.3× at 0.35 M☉ and ~0.25–1.7× at 0.5 M☉ |
+| 35 | orbit · tides | constant-Q e-damping and heating (Goldreich & Soter 1966 form) with model.js k₂/Q | from memory | search | 2026-12-11: Goldreich & Soter’s (21/2) n (k₂/Q)(M*/Mp)(R/a)⁵ confirmed via arXiv 2110.05628’s τ_e = (4/63)(Q′/n)(Mp/M*)(a/R)⁵, Q′ = 3Q/2k₂ — first order in e. The 0.5 free/forced threshold is ours |
+| 36 | impacts · bombardment | v∞ 17 km/s at 1 AU ∝ orbital speed; 25 % of the energy boils water; survival 200 / 1000 / 4000 Myr; impactor density 2500 | from memory (Sleep et al. 1989 for the ocean-boiling scale) | false | the Earth/Moon ratio 1.40 it implies is the textbook ~1.4 (also from memory); nothing searched yet 2026-12-11: published Earth/Moon per-area factors span 1.3–1.8 (arXiv 0907.4104, 1503.03885, 1402.5490) — 1.40 is inside, not quoted |
+| 37 | accretion · giant impacts and water | e 0.03; 30 % of the energy heats the mantle; water 5×10⁻⁴ / 10 %; 15 % of impactors from beyond the snow line; half the water at the surface | from memory | false | nothing searched; the Moon-forming energy 10³¹–10³² J is the only cross-check (also from memory) |
+| 38 | migration · disk and rates | h/a 0.033 a^¼; Tanaka 2002 type I with efficiency 0.1; α 10⁻³; disk edge 50 AU × M* | from memory | false | nothing searched; the efficiency and α are free choices the result depends on |
+| 39 | accretion · atmosphere loss | 0.4x + 1.4x² − 0.8x³ | Schlichting, Sari & Yalinewich 2015 | search | 2026-12-11: the arXiv 1406.6435 abstract — isothermal atmosphere (0.4x + 1.8x² − 1.2x³ adiabatic) |
+| 40 | accretion · snow line | 2.7 AU √(L/L☉) | Hayashi 1981 | search | 2026-12-11: a_ice = 2.7 (L*/L☉)^½ AU quoted (the 170 K line); later disk models put the Sun’s nearer 1–2 AU |
+| 41 | migration · MMSN | Σ = 1700 (a/AU)^−1.5 g cm⁻² | Hayashi 1981 | search | 2026-12-11: quoted as Hayashi’s minimum-mass nebula (Weidenschilling 1977 ~4200); later models are more massive |
+| 42 | migration · gap | (3/4)H/R_H + 50/(qRe) ≤ 1 | Crida, Morbidelli & Masset 2006 | search | 2026-12-11: written so by Malik et al. 2015; it neglects migration |
+| 43 | star · IAU nominal Sun | R 6.957e8 m, L 3.828e26 W, Teff 5772 K, GM 1.3271244e20 | IAU 2015 Resolution B3 (Prša et al. 2016) | true | 2026-12-11: READ on arXiv 1510.07674 (the resolution's constants block and endnotes 4–5) |
+| 44 | star · turnover (spin-down) | global τc per mass, 0.15–1.25 M☉ | Barnes & Kim 2010, Table 1 | true | 2026-12-11: READ on arXiv 1104.2350; column "Global τc (d)" copied (`TURNOVER_BK10`) |
+| 45 | star · spin-down law | t = (τ/kC)ln(P/P0) + (kI/2τ)(P² − P0²), kC 0.646, kI 452, P0 0.12/1.1/3.4 d | Barnes 2010 | search | 2026-12-11: form and constants quoted by later papers (CoRoT 2012 Eq. 6, M48 2015); Barnes & Kim (read) give kC 0.65 at solar mass; the 2010 paper was not reachable |
+| 46 | star · turnover (activity) | log τ = 1.16 − 1.49 log M − 0.54 log² M, 0.09–1.36 M☉ | Wright et al. 2011, eq. 11 | true | 2026-12-11: READ on arXiv 1109.4634 §5 |
+| 47 | star · activity law | log R_X,sat −3.13 at Ro ≤ 0.13; R_X ∝ Ro^−2.70 | Wright et al. 2011 | true | 2026-12-11: READ on arXiv 1109.4634 (§3, §3.1.1); their −2.18 all-sample fit over-predicts the Sun 2–3× (the gate's negative control uses −2) |
+| 48 | star · spectral bands | Harvard class by Teff (O > 30 000 K … M 2400–3700 K) | textbook | false | from memory; the subclass is a linear position in the band, approximate |
+| 49 | star · Sun's rotation | ~25 d equator to ~35 d poles, Carrington 25.38 d | textbook | false | from memory; used only as the Sun's comparison band |
+
+Progress: 31 of 49 rows checked (2026-12-11: rows 12–15, 18, 20, 22–25, 28, 35, 39–42 — row 18 DID change (Mars 210 → 208 K), rows 21 and 34 are recorded FINDINGS; 2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
+
+Order of work: rows 1, 2, 4, 5 (they set the runaway and steam phases), then
+6–12 (the carbon cycle and the star's history, which set the whole time line),
+then the rest.
+
+## 5. Testing
+
+- **Node gates (CI `exoplanet-kernels.yml`, job `kernels`)**: `exoplanet-model`
+  29 · `exoplanet-ebm` 14 · `exoplanet-geology` 19 · `exoplanet-transit` 9 ·
+  `exoplanet-history` 35 — 106 checks.
+- **Browser (CI job `browser`, since 2026-12-09)**: `tests/exoplanet.spec.js`,
+  12 tests, ~1.2 min on Chromium/SwiftShader. Until 2026-12-09 it ran only by
+  hand.
+- Not covered: real-GPU rendering; the coefficients themselves (the gates prove
+  self-consistency, not that a recalled number is right — that is §4).

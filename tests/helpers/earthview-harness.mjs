@@ -34,14 +34,34 @@ export const NORTH_OF = 40;
  * (the lighting checks need them); `gibs` collects every snapshot request.
  * Returns the array that collects shader / page errors.
  */
-export async function boot(page, query, { clouds = true, lights = false, gibs = [] } = {}) {
+export async function boot(page, query, { clouds = true, lights = false, gibs = [], routes = [], quietSw = false } = {}) {
     const errors = [];
+    // `quietSw`: hold the page on a planted QUIET space-weather state. The
+    // feed's same-origin mirror (/api/noaa/passthrough) is not aborted below,
+    // so wherever the dev server reaches NOAA the page gets LIVE values — and
+    // the legacy surface branch draws its X-ray flash, ring-current band and
+    // Bz wash with no switch (measured 2026-12-11: a live day moved legacy's
+    // noon 124.7 -> 146.8 and the noon-ratio check failed at 0.818). The
+    // swallow must be in place before the page's own listener (on `window`
+    // the page's listener runs before any added later), hence addInitScript.
+    if (quietSw) {
+        await page.addInitScript(() => {
+            window.addEventListener('swpc-update', (e) => {
+                if (window.__gateHoldSw && !e.detail?.__gate) e.stopImmediatePropagation();
+            }, { capture: true });
+        });
+    }
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
         if (m.type() === 'error' && /WebGLProgram|Shader Error|ERROR: \d+:\d+/.test(m.text())) errors.push(m.text().slice(0, 400));
     });
+    // `routes`: [{ match: RegExp, handle(route) }] served BEFORE the abort-all
+    // below (e.g. a gate's own NOAA fixture). Same-origin URLs a gate wants
+    // to stub (the NOAA mirror) are routed here too.
+    for (const r of routes) await page.route(r.match, r.handle);
     await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => {
         const url = route.request().url();
+        if (routes.some((r) => r.match.test(url))) return route.fallback();
         const map = url.match(/three-globe@[^/]+\/example\/img\/([^?]+)/)?.[1];
         if (map && MAPS[map]) {
             return route.fulfill({ status: 200, contentType: 'image/webp', body: readFileSync(new URL(`../../${MAPS[map]}`, import.meta.url)) });
@@ -81,7 +101,21 @@ export async function boot(page, query, { clouds = true, lights = false, gibs = 
         set('lyr-clouds', clouds);
         set('lyr-lights', lights);
     }, { quiet: QUIET, clouds, lights });
+    if (quietSw) await plantSpaceWeather(page, { dst: 0, bz: 0, xray: 0 });
     return errors;
+}
+
+/** Hold the page on a planted space-weather state (needs boot's `quietSw`). Returns what the page then holds. */
+export async function plantSpaceWeather(page, { dst, bz, xray }) {
+    return page.evaluate(({ dst, bz, xray }) => {
+        window.__gateHoldSw = true;
+        const base = window.__evLastSw?.() ?? {};
+        window.dispatchEvent(new CustomEvent('swpc-update', { detail: { ...base, __gate: true, dst_index: dst,
+            derived: { ...(base.derived ?? {}), xray_intensity: xray },
+            solar_wind: { ...(base.solar_wind ?? {}), bz } } }));
+        const sw = window.__evLastSw?.() ?? {};
+        return { dst: sw.dst_index, bz: sw.solar_wind?.bz, xray: sw.derived?.xray_intensity };
+    }, { dst, bz, xray });
 }
 
 /** Let the page's own loop run `n` frames (where the sun override and the camera pose are applied). */

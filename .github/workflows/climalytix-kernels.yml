@@ -5,6 +5,9 @@
 #                            stay gaps, agg is required, never upsample, sparse
 #                            buckets are gaps, station-local day buckets,
 #                            alignment by instant
+#   precip-outlook.mjs / precip-normals.mjs / climalytix-precip-site.mjs  the Rain
+#                            outlook: the baked calibration and gauge normals read
+#                            exactly as the bakes read them, local days summed
 #   climalytix-catalog.mjs   the dataset table and the four pure adapters (the
 #                            station adapter is fed the Climate Lab's OWN fixture
 #                            through the lab's OWN normaliser), the workspace
@@ -151,6 +154,18 @@ on:
       - 'tests/glo30.mjs'
       - 'tests/earth-climalytix-link.mjs'
       - 'tests/atmo-scale.mjs'
+      - 'js/precip-outlook.js'
+      - 'js/precip-normals.js'
+      - 'js/precip-feed.js'
+      - 'js/verdict-rain-model.js'
+      - 'tests/verdict-rain-model.mjs'
+      - 'js/earth-rain-model.js'
+      - 'tests/earth-rain-model.mjs'
+      - 'js/weather-derived.js'
+      - 'tests/weather-derived.mjs'
+      - 'data/precip/**'
+      - 'tests/precip-*.mjs'
+      - 'tests/fixtures/precip/**'
       - '.github/workflows/climalytix-kernels.yml'
   pull_request:
     paths:
@@ -200,6 +215,18 @@ on:
       - 'tests/glo30.mjs'
       - 'tests/earth-climalytix-link.mjs'
       - 'tests/atmo-scale.mjs'
+      - 'js/precip-outlook.js'
+      - 'js/precip-normals.js'
+      - 'js/precip-feed.js'
+      - 'js/verdict-rain-model.js'
+      - 'tests/verdict-rain-model.mjs'
+      - 'js/earth-rain-model.js'
+      - 'tests/earth-rain-model.mjs'
+      - 'js/weather-derived.js'
+      - 'tests/weather-derived.mjs'
+      - 'data/precip/**'
+      - 'tests/precip-*.mjs'
+      - 'tests/fixtures/precip/**'
       - '.github/workflows/climalytix-kernels.yml'
   workflow_dispatch:
 
@@ -232,6 +259,14 @@ jobs:
         run: node tests/climalytix-series.mjs
       - name: catalogue + adapters + workspace
         run: node tests/climalytix-catalog.mjs
+      - name: precipitation outlook — calibration evaluator, gauge normals, the site assembly
+        run: |
+          node tests/precip-outlook.mjs
+          node tests/precip-normals.mjs
+          node tests/climalytix-precip-site.mjs
+          node tests/verdict-rain-model.mjs
+          node tests/earth-rain-model.mjs
+          node tests/weather-derived.mjs
       - name: timeline model
         run: node tests/climalytix-timeline.mjs
       - name: archive route
@@ -282,6 +317,8 @@ jobs:
         run: node tests/sun-precise.mjs
       - name: nwp route (fake R2)
         run: node tests/climalytix-nwp-route.mjs
+      - name: rain-gauges route (fake R2)
+        run: node tests/climalytix-rain-gauges-route.mjs
       - name: Climate Lab (unchanged by the lift)
         run: node tests/climate-lab.mjs
       - name: pipeline registry

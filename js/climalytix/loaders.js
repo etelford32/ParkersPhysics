@@ -91,6 +91,19 @@ async function loadGfs(site, _ws, signal) {
     return { ...out, state, note };
 }
 
+async function loadGefs(site, _ws, signal) {
+    const j = await getJson(nwpPath({ ...site, source: 'gefs' }), signal);
+    const out = adaptNwp(j, Date.now(), 'gefs');
+    if (j?.freshness === 'expired' && !out.series.length) {
+        const why = (j.reasons || []).map((r) => (r === 'no_run_published' ? 'no GEFS run has been ingested yet' : reasonText(r))).join(', ') || 'unavailable';
+        return { ...out, state: 'down', note: `Our archive: ${why}. Nothing is substituted for it.` };
+    }
+    const state = !out.series.length ? 'down' : j.freshness === 'fresh' ? 'live' : 'stale';
+    const leads = j.leadsH?.length ? `${j.leadsH[0]}–${j.leadsH[j.leadsH.length - 1]} h` : '';
+    const gaps = j.missing ? ` · ${j.missing} missing field-leads` : '';
+    return { ...out, state, note: `Run ${j.run} (${ageText(j.age_seconds)}) · ${leads} 6-hourly · 31-member mean · bilinear from 4 grid nodes${gaps}` };
+}
+
 async function loadStation(site, _ws, signal) {
     const { obs, fetchedAt } = await fetchLabStation(site.lat, site.lon, { signal });
     const out = adaptStation(obs, fetchedAt);
@@ -115,6 +128,7 @@ async function loadGeomag(_site, _ws, signal) {
 
 export const LOADERS = Object.freeze({
     gfs: loadGfs,
+    gefs: loadGefs,
     era5: loadEra5,
     station: loadStation,
     drivers: loadDrivers,

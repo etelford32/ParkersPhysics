@@ -31,6 +31,8 @@ import { INSET_GLSL_HELPERS } from './geo/inset.glsl.js';
 import { buildTempLUTPixels, TEMP_RAMP_STOPS, TEMP_LUT_SIZE } from './temp-ramp.js';
 import { EARTH_LIGHT_GLSL } from './earth-surface-light.js';
 import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
+import { OVATION_DISPLAY_GLSL_EARTH } from './ovation-grid.js';
+import { CLOUD_BASE_GLSL, CLOUD_UNDERSIDE_GLSL, DECK_SHELL_GLSL } from './weather-derived.js';
 
 // ── Version-pinned CDN — avoids broken URLs from three-globe package updates ──
 const _CDN = 'https://unpkg.com/three-globe@2.31.0/example/img/';
@@ -344,6 +346,12 @@ ${TOPO_GLSL}
 
 #ifdef EARTH_PHYSICAL_LIGHT
 ${EARTH_LIGHT_GLSL}
+// NOAA OVATION nowcast probability (js/ovation-grid.js probabilityTexture:
+// r = p/100, row 0 north, col 0 lon -180 — the normalToUV layout). While
+// u_ovation_on the surface glow is the MEASURED-MODEL oval, not the Kp ring.
+uniform sampler2D u_ovation;
+uniform float u_ovation_on;
+${OVATION_DISPLAY_GLSL_EARTH}
 #endif
 
 // ── Aurora curtains ────────────────────────────────────────────────────────────
@@ -551,26 +559,49 @@ void main() {
     if (u_weather_on > 0.5) {
         base = mix(base, weatherOverlay(vUv) * 0.60, 0.28);
     }
-    if (u_aurora_on > 0.5 && u_kp > 1.5) {
+    if (u_aurora_on > 0.5 && u_ovation_on > 0.5) {
+        // OVATION: WHERE comes from NOAA's grid (display weight p/P_FULL —
+        // linear on EarthView, OVATION_GAMMA_EARTH;
+        // js/ovation-grid.js); only the hue still follows Kp, as before.
+        float w      = ovationDisplay(texture2D(u_ovation, vUv).r);
+        float nightM = 1.0 - smoothstep(-0.20, 0.30, muS);
+        float kpEff  = u_kp + u_bz_south * 2.5;
+        float stormMix = clamp((kpEff - 3.0) / 6.0, 0.0, 1.0);
+        vec3  tint   = mix(vec3(0.05, 0.95, 0.15), vec3(0.90, 0.10, 0.80), stormMix);
+        base += tint * w * 0.90 * nightM * 0.35;
+    } else if (u_aurora_on > 0.5 && u_kp > 1.5) {
         vec3  nGeo   = uvToNormal(vUv);
         float sinAbs = absSinMagLat(nGeo, u_mag_pole);
         float lonRad = uvToLatLon(vUv).y;
         float nightM = 1.0 - smoothstep(-0.20, 0.30, muS);
         base += auroraColor(sinAbs, lonRad, u_kp) * nightM * 0.35;
     }
-    if (u_xray > 0.25 && dayMixS > 0.4) {
-        float flash = (u_xray - 0.25) / 0.75 * dayMixS;
-        base += vec3(0.3, 0.5, 1.0) * flash * 0.30 * 0.75;
-    }
-    if (u_dst_norm > 0.08) {
-        float absLat = abs(uvToLatLon(vUv).x);
-        float rcZone = smoothstep(0.0, 0.20, 0.55 - absLat) * (1.0 - dayMixS);
-        base += vec3(0.85, 0.25, 0.05) * rcZone * u_dst_norm * 0.28 * 0.35;
-    }
-    if (u_bz_south > 0.15) {
-        float bzGlow = (u_bz_south - 0.15) / 0.85;
-        float nightM = 1.0 - smoothstep(-0.25, 0.10, muS);
-        base += vec3(0.10, 0.35, 0.90) * bzGlow * nightM * 0.12 * 0.35;
+    // The three space-weather glows below are DISPLAY cues, not light a
+    // camera would record (no ground emission follows Dst or IMF Bz, and an
+    // X-ray flare does not brighten the visible disc). They ride the Aurora
+    // layer's switch (u_aurora_on) on this path, so with that layer off the
+    // surface carries only what the lighting model puts there: until
+    // 2026-12-10 they had no switch at all, and an ordinary active day
+    // (Bz < -4.5 nT or Dst < -16 nT, live) washed the night side blue and
+    // banded the low latitudes orange — measured as 28-81 % of the night
+    // disc lit in tests/earth-surface-light.spec.js, which now plants a
+    // storm to keep that from coming back. The legacy branch below is shared
+    // with five other pages and keeps its old, ungated glows.
+    if (u_aurora_on > 0.5) {
+        if (u_xray > 0.25 && dayMixS > 0.4) {
+            float flash = (u_xray - 0.25) / 0.75 * dayMixS;
+            base += vec3(0.3, 0.5, 1.0) * flash * 0.30 * 0.75;
+        }
+        if (u_dst_norm > 0.08) {
+            float absLat = abs(uvToLatLon(vUv).x);
+            float rcZone = smoothstep(0.0, 0.20, 0.55 - absLat) * (1.0 - dayMixS);
+            base += vec3(0.85, 0.25, 0.05) * rcZone * u_dst_norm * 0.28 * 0.35;
+        }
+        if (u_bz_south > 0.15) {
+            float bzGlow = (u_bz_south - 0.15) / 0.85;
+            float nightM = 1.0 - smoothstep(-0.25, 0.10, muS);
+            base += vec3(0.10, 0.35, 0.90) * bzGlow * nightM * 0.12 * 0.35;
+        }
     }
 
     gl_FragColor = vec4(base, 1.0);
@@ -666,15 +697,74 @@ export const EARTH_FRAG_PHYSICAL = '#define EARTH_PHYSICAL_LIGHT\n#define GEO_SE
 //  CLOUD LAYER SHADERS  (with cyclonic storm swirl)
 // ═══════════════════════════════════════════════════════════════════════════════
 
+// DECAL_BEND (opt-in, EarthView only; its value is the mode: 0 = the split
+// low shell, 1 = the composite shell) displaces each vertex to the altitude
+// js/weather-derived.js decalShellAltKm gives that column — the flat clouds
+// stand on the cloud base instead of a fixed 1.2 / 4.5 km sphere. The world
+// radius is the atmo-scale law at u_exag; it is divided by the mesh's own
+// scale (rotation about +Y and a uniform scale, so column 0's length IS it),
+// so u_decal_bend 0 reproduces the unbent shell exactly. GEO_SEAMLESS is
+// undefined here: its normalToUVMip uses fwidth, which a vertex shader has not.
+// Every page without the define compiles the old shader.
 export const CLOUD_VERT = /* glsl */`
+#ifdef DECAL_BEND
+#ifdef GEO_SEAMLESS
+#undef GEO_SEAMLESS
+#endif
+${GEO_GLSL}
+${CLOUD_BASE_GLSL}
+${DECK_SHELL_GLSL}
+uniform sampler2D u_weather;
+uniform sampler2D u_cloud_layers;
+uniform float u_decal_bend;
+uniform float u_exag;
+#if DECAL_BEND >= 2
+// The mid (2) / high (3) shells follow the observed IR cloud top. These are
+// the fragment's own uniforms — declared mediump here because CLOUD_FRAG is
+// mediump and a uniform shared by both stages must agree in precision.
+uniform sampler2D u_satellite;
+uniform mediump float u_satellite_on;
+uniform mediump float u_sat_weight;
+#endif
+#endif
 varying vec3 vNormalLocal;     // object-space unit direction (sphere normal)
 varying vec3 vWorldNormal;
-varying vec3 vWorldPos;        // world-space position — view dir for parallax/scatter
+varying vec3 vWorldPos;        // world-space position — view dir for scatter
+// The view vector in the SHELL'S OWN frame, for the parallax offset, which is
+// applied to the object-space sample normal. w * mat3(M) = Mᵀw turns a world
+// vector into the local frame (M = rotation × uniform scale; the scale only
+// lengthens it and the fragment normalises). Linear in the vertex position,
+// so interpolating it is exact.
+varying vec3 vViewLocal;
 void main() {
-    vNormalLocal = normalize(position);
+    vec3 pos = position;
+#ifdef DECAL_BEND
+    vec3 dirB = normalize(position);
+    vec2 uvB = normalToUV(dirB);
+    vec4 wxB = texture2D(u_weather, uvB);
+    vec4 clB = texture2D(u_cloud_layers, uvB);
+#if DECAL_BEND >= 2
+    // The deck's centroid under the observed top (weather-derived
+    // deckShellAltKm), the IR top decoded as the march decodes it (26.85 −
+    // b·105 against the 2 m T at 6.5 K/km, capped at 17 km). Sampled at the
+    // vertex without the fragment's advection: vertices are ~500 km apart
+    // and a lead moves the mosaic tens of km.
+    vec4 satB = texture2D(u_satellite, uvB);
+    float confB = u_satellite_on > 0.5 ? satB.a * u_sat_weight : 0.0;
+    // No loaded frame (an empty buffer reads −60 °C / 0 %) ⇒ no decode.
+    float topB = (satB.b > 0.02 && wxB.b * 100.0 >= 0.05) ? clamp((wxB.r * 110.0 - 60.0 - (26.85 - satB.b * 105.0)) / 6.5, 0.0, 17.0) : -1.0;
+    float altB = pdDeckShellAltKm(float(DECAL_BEND) - 1.0, topB, confB, u_decal_bend);
+#else
+    float altB = pdDecalShellAltKm(wxB.r * 110.0 - 60.0, wxB.b * 100.0, clB.r, clB.g, clB.b,
+                                   float(DECAL_BEND), u_decal_bend);
+#endif
+    pos = dirB * (pdDecalRadius(altB, u_exag) / length(modelMatrix[0].xyz));
+#endif
+    vNormalLocal = normalize(pos);
     vWorldNormal = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
-    vWorldPos    = (modelMatrix * vec4(position, 1.0)).xyz;
-    gl_Position  = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vWorldPos    = (modelMatrix * vec4(pos, 1.0)).xyz;
+    vViewLocal   = (cameraPosition - vWorldPos) * mat3(modelMatrix);
+    gl_Position  = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
 }`;
 
 export const CLOUD_FRAG = /* glsl */`
@@ -765,6 +855,20 @@ uniform int  u_storm_count;
 varying vec3 vNormalLocal;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
+varying vec3 vViewLocal;
+
+#ifdef DECAL_BEND
+// THE UNDERSIDE (2026-12-11): the bent shells are DoubleSide, and a back
+// face is drawn ONLY while the camera is beneath the shell at that point —
+// from outside the picture is the front faces alone, exactly as before. Seen
+// from below, each deck is darkened by its two-stream T/R (weather-derived
+// cloudBaseDimming) and the decks composite low-over-high. u_decal_under 0
+// (?cloudunder=0) discards every back face: the old shell, and the gate's
+// negative control. 2 draws the underside WITHOUT the dimming (test hook
+// only: the same pixels with and without it isolate T/R exactly).
+uniform float u_decal_under;
+${CLOUD_UNDERSIDE_GLSL}
+#endif
 
 ${INSET_GLSL_HELPERS}
 ${PATCH_GLSL_CORE}
@@ -1017,6 +1121,13 @@ vec3 shadeDeck(float a, float NdotLd, float NdotLbD, float selfShD, float veilD,
 }
 
 void main() {
+    float underside = 0.0;
+#ifdef DECAL_BEND
+    if (!gl_FrontFacing) {
+        if (u_decal_under < 0.5 || dot(cameraPosition, cameraPosition) > dot(vWorldPos, vWorldPos)) discard;
+        underside = 1.0;
+    }
+#endif
     // UV reconstructed from the interpolated surface normal — kills the
     // pole-fan wedge artifact that stock SphereGeometry produces and the
     // antimeridian seam that IcosahedronGeometry's auto-UVs would produce.
@@ -1039,7 +1150,15 @@ void main() {
     // "this looks 3-D now" cue, and it costs no extra noise taps because the
     // offset is folded into the sample normal *before* the FBM lookups.
     vec3 V    = normalize(cameraPosition - vWorldPos);
-    vec3 Vt   = V - N_sphere * dot(V, N_sphere);   // 0 at sub-view point, max at limb
+    // Tangential view in the SHELL'S frame: N_sphere is object-space, so the
+    // view must be too. Until 2026-12-11 this took the WORLD V against the
+    // LOCAL normal; on a rotated shell (every page turns it with the Earth)
+    // the radial part of V leaked into "tangential" as sin(rotation) — the
+    // whole field slid by up to 0.018/0.045/0.075 rad as the camera moved,
+    // and the leak flipped sign under the bent shell, which then showed a
+    // different patch of cloud from below than from above (measured).
+    vec3 Vl   = normalize(vViewLocal);
+    vec3 Vt   = Vl - N_sphere * dot(Vl, N_sphere);   // 0 at sub-view point, max at limb
 
     // ── Sample-normal advection ──────────────────────────────────────────────
     // Apply cyclonic swirl + slow eastward drift directly to the 3-D sampling
@@ -1528,6 +1647,23 @@ void main() {
     A += alphaMid * (1.0 - A);
     C += colLow * alphaLow * (1.0 - A);
     A += alphaLow * (1.0 - A);
+#ifdef DECAL_BEND
+    if (underside > 0.5) {
+        float dimOn = u_decal_under < 1.5 ? 1.0 : 0.0;
+        // From beneath: each deck's BASE (darker by its own T/R), and the
+        // stack composited from the viewer up — cumulus over altostratus
+        // over cirrus.
+        colLow  *= mix(1.0, pdCloudBaseDimming(alphaLow),  dimOn);
+        colMid  *= mix(1.0, pdCloudBaseDimming(alphaMid),  dimOn);
+        colHigh *= mix(1.0, pdCloudBaseDimming(alphaHigh), dimOn);
+        A = alphaLow;
+        C = colLow * alphaLow;
+        C += colMid * alphaMid * (1.0 - A);
+        A += alphaMid * (1.0 - A);
+        C += colHigh * alphaHigh * (1.0 - A);
+        A += alphaHigh * (1.0 - A);
+    }
+#endif
     vec3  col   = C / max(A, 1e-4);
     float alpha = min(A, 0.95);
 
@@ -1690,8 +1826,12 @@ uniform float u_enabled;
 uniform float u_bz_south;      // 0..1 normalised southward IMF Bz (1 = very -Bz)
 uniform float u_aurora_power;  // 0..1 hemispheric auroral power proxy
 uniform vec3  u_mag_pole;      // geomagnetic dipole pole (unit normal)
+uniform sampler2D u_ovation;   // NOAA OVATION probability (js/ovation-grid.js)
+uniform float u_ovation_on;    // 1 = draw the oval FROM the grid
 varying vec3 vNormalLocal;
 varying vec3 vWorldNormal;
+
+${OVATION_DISPLAY_GLSL_EARTH}
 
 float hash21(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -1833,6 +1973,20 @@ void main() {
 
     float intensity = band * pulse * nightM * kpGate * rayGlow * powerBoost + substorm * band * nightM;
     float curtain   = 0.55 + 0.45 * eq;
+
+    // OVATION: the band IS NOAA's map. Position, width, reach and strength
+    // all come from the grid; the parametric boundary, the ripple, the
+    // Kp/quiet gates, the substorm kicker and the hemispheric-power boost
+    // (the hemispheric power is the integral of this same map — boosting by
+    // it counted the data twice) stand down. What stays is display texture:
+    // the ±12 % pulse and the rays, and the hue from Kp.
+    if (u_ovation_on > 0.5) {
+        float w = ovationDisplay(texture2D(u_ovation, vUv).r);
+        float pulseLite = 0.88 + 0.12 * sin(u_time * pulseHz + absLat * 0.18);
+        intensity = w * pulseLite * nightM * rayGlow;
+        curtain   = 1.0;
+        quietGate = 1.0;
+    }
 
     gl_FragColor = vec4(col * intensity * curtain * 1.8 * quietGate,
                         clamp(intensity * 0.85 * quietGate, 0.0, 1.0));
@@ -2031,6 +2185,11 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         // oval off the geographic pole (11° tilt at 2025 epoch). Shared with
         // the aurora mesh uniforms so oval + surface brightness agree.
         u_mag_pole:     { value: geo.magneticPoleNormal() },
+        // NOAA OVATION probability map (js/ovation-grid.js) — read only by
+        // EARTH_FRAG_PHYSICAL, and only while u_ovation_on; every other page
+        // keeps the Kp ring.
+        u_ovation:      { value: _blackTex() },
+        u_ovation_on:   { value: 0 },
     };
 }
 
@@ -2049,6 +2208,10 @@ export function createAuroraUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_aurora_power: { value: 0 },
         // See note in createEarthUniforms — same IGRF-2025 dipole pole.
         u_mag_pole:     { value: geo.magneticPoleNormal() },
+        // NOAA OVATION probability map (js/ovation-grid.js). Off by default:
+        // pages that never feed it keep the parametric Kp oval.
+        u_ovation:      { value: _blackTex() },
+        u_ovation_on:   { value: 0 },
     };
 }
 
@@ -2090,6 +2253,11 @@ export function createCloudUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         // in-shader constants — and overridden per altitude by the split
         // shells via their own uniform entry.
         u_shell_lift:    { value: 0 },
+        // DECAL_BEND shells only (see CLOUD_VERT): bend on/off and the
+        // troposphere exaggeration the shell radius is drawn at.
+        u_decal_under:  { value: 0 },
+        u_decal_bend:    { value: 0 },
+        u_exag:          { value: 10 },
         u_storms:        { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 1)) },
         u_storm_count:   { value: 0 },
     };

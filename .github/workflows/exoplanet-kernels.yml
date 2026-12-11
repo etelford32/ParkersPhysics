@@ -7,6 +7,12 @@
 #                         the shoreline on its own calibration bodies, mass–radius continuity and
 #                         its refused inverse, tidal locking (Earth no, Moon yes), the glow
 #                         normalisation identity, and "no physics in the renderer or the page".
+#   exoplanet-accretion.mjs giant impacts: mass/energy closed, the Moon-forming impact, sin 2θ vs uniform
+#   exoplanet-migration.mjs type I/II drift ends on today's orbit, Crida gaps, resonances
+#   exoplanet-star.mjs     the host star beside the Sun: IAU Sun identities, spin-down, activity, refusals
+#   exoplanet-trajectory.mjs the drawn incoming conic (speed, angle at contact), the migration spiral
+#   exoplanet-impacts.mjs late impacts: the Moon's chronology + the Chicxulub laws, round trips, saturation
+#   exoplanet-orbit.mjs   tidal heat ≡ the orbital energy lost, a(1−e²) conserved, circular ⇒ nothing moves
 #   exoplanet-transit.mjs the ring integral against the EXACT two-circle overlap, Earth's 13 h
 #                         transit, symmetry, eclipse identities, HD 189733 b from the catalogue.
 #   exoplanet-ebm.mjs     the energy-balance climate against model.js at both transport limits,
@@ -17,8 +23,14 @@
 #                         hotspot chains carried by their plate, the 1/g strength cap, erosion mass
 #                         conservation, the lapse rate keeping the mean, and the EMERGENT bimodal
 #                         hypsometry (with continents off as its control).
+#   exoplanet-history.mjs the time simulation: the star's luminosity history (anchored today, Gough's
+#                         0.716 L☉, the −2/3 Hayashi slope), the CO₂ greenhouse through its three
+#                         anchors (log law as control), the water ledger, the geology state/relief split
+#                         as an identity, plate drift, orogen decay, and Earth's history landing on today.
 #
-# The browser gate (tests/exoplanet.spec.js) reads only the baked file and is run locally.
+# The browser gate (tests/exoplanet.spec.js, job `browser`) reads only the baked file and the
+# page's own modules — no network — so it runs here too (added 2026-12-09; until then it ran
+# only by hand and a page break could merge with every node gate green).
 # The bake (scripts/build-exoplanet-catalog.mjs) needs the network and is run by hand.
 name: exoplanet-kernels
 
@@ -29,10 +41,23 @@ on:
       - 'data/exoplanets/**'
       - 'tests/exoplanet-model.mjs'
       - 'tests/exoplanet-transit.mjs'
+      - 'tests/exoplanet-orbit.mjs'
+      - 'tests/exoplanet-impacts.mjs'
+      - 'tests/exoplanet-accretion.mjs'
+      - 'tests/exoplanet-migration.mjs'
+      - 'tests/exoplanet-trajectory.mjs'
+      - 'tests/exoplanet-star.mjs'
+      - 'js/moon-craters.js'
+      - 'js/sun-disc.js'
+      - 'js/chicxulub/impact-model.js'
       - 'tests/exoplanet-ebm.mjs'
       - 'tests/exoplanet-geology.mjs'
+      - 'tests/exoplanet-history.mjs'
+      - 'tests/exoplanet.spec.js'
       - 'js/seafloor/age.js'
       - 'exoplanet.html'
+      - 'playwright.config.js'
+      - 'dev-server.mjs'
       - '.github/workflows/exoplanet-kernels.yml'
   pull_request:
     paths:
@@ -40,10 +65,23 @@ on:
       - 'data/exoplanets/**'
       - 'tests/exoplanet-model.mjs'
       - 'tests/exoplanet-transit.mjs'
+      - 'tests/exoplanet-orbit.mjs'
+      - 'tests/exoplanet-impacts.mjs'
+      - 'tests/exoplanet-accretion.mjs'
+      - 'tests/exoplanet-migration.mjs'
+      - 'tests/exoplanet-trajectory.mjs'
+      - 'tests/exoplanet-star.mjs'
+      - 'js/moon-craters.js'
+      - 'js/sun-disc.js'
+      - 'js/chicxulub/impact-model.js'
       - 'tests/exoplanet-ebm.mjs'
       - 'tests/exoplanet-geology.mjs'
+      - 'tests/exoplanet-history.mjs'
+      - 'tests/exoplanet.spec.js'
       - 'js/seafloor/age.js'
       - 'exoplanet.html'
+      - 'playwright.config.js'
+      - 'dev-server.mjs'
       - '.github/workflows/exoplanet-kernels.yml'
   workflow_dispatch:
 
@@ -69,5 +107,44 @@ jobs:
           set -eo pipefail
           node tests/exoplanet-model.mjs
           node tests/exoplanet-transit.mjs
+          node tests/exoplanet-orbit.mjs
+          node tests/exoplanet-impacts.mjs
+          node tests/exoplanet-accretion.mjs
+          node tests/exoplanet-migration.mjs
+          node tests/exoplanet-trajectory.mjs
+          node tests/exoplanet-star.mjs
           node tests/exoplanet-ebm.mjs
           node tests/exoplanet-geology.mjs
+          node tests/exoplanet-history.mjs
+
+  browser:
+    name: Exoplanet page (Playwright, Chromium)
+    # Pinned for the same reason as e2e-auth.yml: Playwright 1.56 cannot
+    # install browsers on ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: exoplanet.html browser gates
+        # list reporter: one line per test as it finishes. The history tests grow a
+        # planet in a Web Worker on a software rasteriser (~10-15 s each locally).
+        run: >
+          npx playwright test --project=chromium --trace off --reporter=list
+          tests/exoplanet.spec.js
+        env:
+          CI: 'true'
+      - name: Upload failure artefacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: exoplanet-browser-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
