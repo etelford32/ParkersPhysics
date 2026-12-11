@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 72 updates, logged sprint by sprint, last updated Dec 11, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: how a planet was built — giant impacts with real numbers, and the drift that brought it to its orbit.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: how a planet was built — giant impacts with real numbers, and the drift that brought it to its orbit.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 73 updates, logged sprint by sprint, last updated Dec 11, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: watch a planet drift in through its disk, and see where impactors came from.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: watch a planet drift in through its disk, and see where impactors came from.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>72</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 11, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>73</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 11, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>4</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>9</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>7</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="exoplanet-formation-migration" data-kind="improvement" data-section="deep-space">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>4</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>10</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>7</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="exoplanet-dynamics-drawn" data-kind="improvement" data-section="deep-space">
+  <div class="rd-entry-date"><time datetime="2026-12-11">Dec 11</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-improvement">Improvement</span><span class="rd-section">Deep Space</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#exoplanet-dynamics-drawn" class="rd-anchor" title="Link to this update">Exoplanet Simulator: watch a planet drift in through its disk, and see where impactors came from</a></h3>
+    <p class="rd-entry-summary">The system view now draws a planet&#39;s orbit as it was at each moment of its history, the track it drifted along while the gas disk lasted, and the path of each big impactor.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(4)</span></summary><ul><li>Scrub into the gas-disk era and the planet sits where it was then: a gold dashed ring marks where it formed, a blue one the snow line, and a gold spiral the drift so far. The spiral&#39;s distances are the model&#39;s; its few turns are only a picture of a track that really ran for thousands of orbits.</li><li>At a giant or late impact, the impactor&#39;s final approach is drawn beside the planet: the curved path that arrives at the impact&#39;s speed and angle. Its direction in space is illustrative, and the readout says so.</li><li>After the disk is gone the orbit keeps changing where the tides round it off, and the planet follows that ellipse.</li><li>When the planet&#39;s track reaches far beyond today&#39;s orbit, as for TRAPPIST-1&#39;s planets, the view zooms out once to show all of it. Any drag still moves the camera freely.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="exoplanet.html">Open Exoplanet Simulator <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="exoplanet-formation-migration" data-kind="improvement" data-section="deep-space">
   <div class="rd-entry-date"><time datetime="2026-12-11">Dec 11</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
   <div class="rd-entry-body">

@@ -24,6 +24,7 @@
 import * as M from './model.js';
 import * as GEO from './geology.js';
 import * as HI from './history.js';
+import { incomingConic, migrationSpiral, epochOrbit } from './trajectory.js';
 
 /** The planet as model.js assesses it, with a history frame's overrides (or none). */
 export function assessWith(base, ov = null) {
@@ -75,13 +76,36 @@ export function frameOverrides(h, f, inputs) {
  * `reliefFor(tMyr, gelM)` returns the surface (history.js `reliefAt`, cached
  * by the caller) — asked only for a rocky planet's surface phase.
  */
+/**
+ * What the stage draws of the planet's dynamics at this instant (trajectory.js):
+ * the orbit's size and shape relative to the one drawn, the migration track
+ * so far (in the gas era), and the incoming path of an impact happening now.
+ * Plain data, in the stage's units (the drawn orbit's semi-major axis = 1; the
+ * conic in PLANET radii).
+ */
+export function epochDynamics(h, f, r) {
+    const out = { draw: epochOrbit(f.aAU, f.e, r.orbit.aAU, r.orbit.e), migration: null, trajectory: null };
+    const m = h.migration;
+    if (m && (f.phase === 'disk' || f.phase === 'envelope') && m.aFormAU / m.aNowAU > 1.05) {
+        const samples = m.samples.filter(q => q.tMyr <= f.tMyr);
+        if (samples.length && f.aAU != null) samples.push({ tMyr: f.tMyr, aAU: f.aAU });
+        out.migration = { formK: m.aFormAU / r.orbit.aAU, snowK: m.snowLineAU / r.orbit.aAU, spiral: samples.length > 1 ? migrationSpiral(samples, r.orbit.aAU) : [] };
+    }
+    if (f.impactNow) {
+        const c = incomingConic({ ...f.impactNow, reach: 60 });          // 60 contact radii: long enough to read at system scale
+        out.trajectory = { kind: f.impactNow.kind, e: c.e, points: c.points.map(q => ({ x: q.x * f.impactNow.contactRadiusP, y: q.y * f.impactNow.contactRadiusP })) };
+    }
+    return out;
+}
+
 export function frameBundle(h, tMyr, base, inputs, reliefFor) {
     const f = HI.frameAt(h, tMyr);
     const ov = frameOverrides(h, f, inputs);
     const r = assessWith(base, ov);
-    const epoch = { disk: f.disk, radiusFactor: h.kind === 'rocky' ? f.radiusFraction : 1, flashKey: f.flash ? f.flash.tMyr : null, hideOthers: f.phase === 'disk' };
+    const epoch = { disk: f.disk, radiusFactor: h.kind === 'rocky' ? f.radiusFraction : 1, flashKey: f.flash ? f.flash.tMyr : f.impactNow ? f.impactNow.tMyr : null, hideOthers: f.phase === 'disk' };
     const out = { tMyr: f.tMyr, ok: !!r.ok, r, tex: null, geo: null, reliefKey: null, epoch };
     if (!r.ok) return out;
+    Object.assign(epoch, epochDynamics(h, f, r));
     const surface = f.phase === 'surface';
     let tempAt = r.climate.tempAt;
     if (h.kind === 'rocky' && !surface) {

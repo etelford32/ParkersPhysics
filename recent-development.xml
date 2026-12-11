@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: watch a planet drift in through its disk, and see where impactors came from</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-dynamics-drawn</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-dynamics-drawn</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;The system view now draws a planet&amp;#39;s orbit as it was at each moment of its history, the track it drifted along while the gas disk lasted, and the path of each big impactor.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Scrub into the gas-disk era and the planet sits where it was then: a gold dashed ring marks where it formed, a blue one the snow line, and a gold spiral the drift so far. The spiral&amp;#39;s distances are the model&amp;#39;s; its few turns are only a picture of a track that really ran for thousands of orbits.&lt;/li&gt;&lt;li&gt;At a giant or late impact, the impactor&amp;#39;s final approach is drawn beside the planet: the curved path that arrives at the impact&amp;#39;s speed and angle. Its direction in space is illustrative, and the readout says so.&lt;/li&gt;&lt;li&gt;After the disk is gone the orbit keeps changing where the tides round it off, and the planet follows that ellipse.&lt;/li&gt;&lt;li&gt;When the planet&amp;#39;s track reaches far beyond today&amp;#39;s orbit, as for TRAPPIST-1&amp;#39;s planets, the view zooms out once to show all of it. Any drag still moves the camera freely.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: how a planet was built — giant impacts with real numbers, and the drift that brought it to its orbit</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-formation-migration</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-formation-migration</guid>
@@ -506,16 +516,6 @@
       <category>New layer / feature</category>
       <category>Space Weather</category>
       <description>&lt;p&gt;The chance of an Earth-arriving CME on each of the next seven days, from eruptions that have not happened yet — each visible region&amp;#39;s flare odds flown through the flux-rope engine.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Days three and beyond are lower bounds, and say so.&lt;/li&gt;&lt;li&gt;Scored daily against what actually arrives.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>TIGA: Sun and Moon geospace layer</title>
-      <link>https://parkersphysics.com/recent-development.html#tiga-geospace</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#tiga-geospace</guid>
-      <pubDate>Wed, 14 Oct 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;The magnetopause and bow shock drawn on the live L1 solar wind, with the Moon&amp;#39;s monthly passage through Earth&amp;#39;s magnetotail.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/tiga.html&quot;&gt;Open TIGA · Geomagnetic&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

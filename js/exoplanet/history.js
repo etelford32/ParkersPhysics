@@ -172,7 +172,7 @@ export function* runHistory(p, cfg = {}) {
     // the opening act's points (no climate)
     for (let t = 0.1; t < tSolid; t *= 1.25) {
         const a = star.at(t / 1000);
-        points.push({ tMyr: t, L: a.L, S: S(t), phase: t < lastImpact ? 'disk' : 'magma', starPhase: a.phase, massFraction: asm.massFraction(t), magmaK: magma.surfaceK(t), aAU: K.mig ? K.mig.aAt(t) : K.orbit.aAt(t) });
+        points.push({ tMyr: t, L: a.L, S: S(t), phase: t < lastImpact ? 'disk' : 'magma', starPhase: a.phase, massFraction: asm.massFraction(t), magmaK: magma.surfaceK(t), aAU: K.mig ? K.mig.aAt(t) : K.orbit.aAt(t), e: K.orbit.eAt(t) });
     }
     // a STARTING CONDITION the reader may set: begin frozen (a cold start)
     let prev = p.startCold ? { snowball: true, p: P0_BAR } : null, wasLocked = null, hadOcean = false, dried = false, prevRunaway = false, wasSteam = false;
@@ -527,7 +527,7 @@ export function frameAt(h, tMyr) {
         // the star's radius at that age, its temperature held (stellar.js)
         starRadiusFactor: star.L != null ? Math.sqrt(star.L / h.star.at(h.tNowMyr / 1000).L) : null,
         massFraction: mf,
-        aAU: lerp('aAU'),
+        aAU: lerp('aAU'), e: lerp('e'),
         // a rocky body's radius goes as M^(1/3.7) (model.js rockyRadius)
         radiusFraction: Math.max(0.08, mf) ** (1 / 3.7),
         disk: gas > 0.01 || dust > 0.02 ? { gas, dust: Math.min(1, dust) } : null,
@@ -537,6 +537,15 @@ export function frameAt(h, tMyr) {
     if (h.accretion?.list?.length) {
         let g = null; for (const x of h.accretion.list) if (x.tMyr <= t) g = x;
         out.giantImpact = g;
+        // an impact happening NOW (the flash window): its incoming path is drawn (trajectory.js)
+        if (g && t - g.tMyr < Math.max(0.04 * g.tMyr, 0.05)) out.impactNow = { kind: 'giant', tMyr: g.tMyr, vInfKms: g.vInfKms, vImpKms: g.vImpKms, angleDeg: g.angleDeg, contactRadiusP: g.contactRadiusP, impactorEarth: g.impactorEarth };
+    }
+    const LL = h.impacts?.listed;
+    if (!out.impactNow && LL?.length) {
+        let lo = 0, hi = LL.length;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (LL[m].tMyr <= t) lo = m + 1; else hi = m; }
+        const x = LL[lo - 1];
+        if (x && t - x.tMyr <= 0.01 * t) out.impactNow = { kind: 'late', tMyr: x.tMyr, vInfKms: h.impacts.vInfKms, vImpKms: x.speedKms, angleDeg: x.angleDeg, contactRadiusP: 1, impactorKm: x.impactorKm };
     }
     if (phase === 'magma') out.magmaK = h.magma.surfaceK(t);
     if (phase === 'surface') {

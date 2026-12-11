@@ -45,6 +45,7 @@ their sources.
 | F2 · tidal orbital evolution: e(t), a(t) at fixed a(1−e²), orbit-averaged flux, tidal heating | `orbit.js` | 2026-12-11 |
 | F1 · giant impacts with physics (speeds, energies, melt, atmosphere loss) and the water they deliver | `accretion.js` | 2026-12-11 |
 | F3 · migration in the gas disk (type I/II, ending on today's orbit), resonances read off today's periods | `migration.js` | 2026-12-11 |
+| F5 · the dynamics drawn: the orbit at each epoch, the migration track + where it formed + the snow line, an impact's incoming conic | `trajectory.js`, `history-frame.js epochDynamics`, `stage.js` | 2026-12-11 |
 | F4 · late impacts: seeded bombardment from the Moon's record, ocean boiling + rain-out, craters on the relief | `impacts.js` | 2026-12-11 |
 
 ## 2. Measured (pinned in the gates — do not tune toward or away)
@@ -172,13 +173,19 @@ each feeding the existing history through ONE seam (no physics in the page):
   debris (the Solar System's is applied — disclosed). Gate
   `tests/exoplanet-impacts.mjs` + a history check with impacts off as the
   negative control.
-- **F5 · Seeing it.** The system view draws the migration track and a(t)/e(t)
-  over the time slider; the history chart gains an impacts row; a selected
-  impact shows its incoming trajectory as the Kepler conic it arrived on
-  (computed in the kernel, drawn by the stage).
-
-Order: F2 first (small, self-contained, and it changes S(t) for every eccentric
-catalogued planet), then F4 (reuses two gated kernels), then F1, F3, F5.
+- **F5 · Seeing it — BUILT 2026-12-11** (`trajectory.js` PURE → `history-frame.js
+  epochDynamics` → `stage.js`, which computes nothing). Each frame carries the
+  orbit's size and shape then (k = a(t)/a_drawn, e(t) — migration in the gas
+  era, tidal rounding after it; the planet rides that ellipse), in the gas era
+  the migration track (gold dashed ring where it formed, blue dashed snow line,
+  a gold spiral whose RADII are the kernel's a(t) and whose few turns are a
+  display choice, disclosed), and at an impact the incoming two-body conic
+  (60 contact radii, speed and angle at contact gated; its ORIENTATION is
+  illustrative). The stage frames the whole track with a one-shot flight when
+  the needed extent changes (never held). The chart's impacts row was F4.
+  Gate `tests/exoplanet-trajectory.mjs` + a frame check in the history gate +
+  the browser spec (track drawn in the gas era, path drawn at a giant impact).
+All five built 2026-12-11 (F2, F4, F1, F3, F5 in that order).
 
 ## 4. Verification ledger
 

@@ -346,6 +346,24 @@ ok('F3: migration changes only the gas-disk era, ends on today\'s orbit, and dec
     assert.ok(t1.accretion.gelM > 50 * t0.accretion.gelM);
     assert.ok(t1.events.filter(e => e.kind === 'resonance').length === 2, 'the 3:2s with d and f');
 });
+ok('F5: each frame carries what the stage draws — the orbit then, the migration track, an impact\'s incoming path', () => {
+    const h = run(earthInputs({ aAU: 1, massEarth: 1, name: 'Earth' }), cfg);
+    const r = { orbit: { aAU: 1, e: 0 } };
+    // in the gas era: the planet was farther out, and the track ends where it is then
+    const fd = HI.frameAt(h, 1);
+    const dd = HF.epochDynamics(h, fd, r);
+    assert.ok(dd.draw.k > 1 && dd.migration && dd.migration.formK > dd.draw.k * 0.999);
+    near(dd.migration.spiral[dd.migration.spiral.length - 1].r, dd.draw.k, 1e-9, 'the track ends at the planet');
+    // after the gas: no track, the orbit is today's
+    const fs = HI.frameAt(h, 2000), ds = HF.epochDynamics(h, fs, r);
+    assert.equal(ds.migration, null); near(ds.draw.k, 1, 1e-9, 'today\'s orbit');
+    // at a giant impact: its incoming path, ending on the contact radius (in planet radii)
+    const g = h.accretion.list[0], fi = HI.frameAt(h, g.tMyr), di = HF.epochDynamics(h, fi, r);
+    assert.equal(di.trajectory.kind, 'giant');
+    const end = di.trajectory.points[di.trajectory.points.length - 1];
+    near(Math.hypot(end.x, end.y), g.contactRadiusP, 1e-9, 'contact');
+    assert.equal(HF.epochDynamics(h, HI.frameAt(h, 2000), r).trajectory, null);
+});
 ok('a giant’s history has its disk and star, and no surface', () => {
     const h = run(earthInputs({ solidSurface: false }), cfg);
     assert.equal(h.kind, 'gas'); assert.equal(h.snapshots.length, 0);

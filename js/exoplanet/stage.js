@@ -341,6 +341,15 @@ export class ExoStage {
         this.system.add(this.orbitLine);
         this.hzGroup = new THREE.Group();
         this.system.add(this.hzGroup);
+        // the planet's dynamics through time (trajectory.js geometry, drawn here and computed nowhere here):
+        // the migration track + where it formed + the snow line, and an impactor's incoming path
+        this.migGroup = new THREE.Group();
+        this.migGroup.name = 'migration';
+        this.system.add(this.migGroup);
+        this.trajLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffb27a, transparent: true, opacity: 0.9, depthWrite: false }));
+        this.trajLine.name = 'impact-trajectory';
+        this.trajLine.visible = false;
+        this.system.add(this.trajLine);
 
         // sky star for planet view (true angular size)
         this.skyStar = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), this.starMat);
@@ -416,13 +425,8 @@ export class ExoStage {
         this.enlargement = this.planetScaleSystem / trueR;
 
         // orbit ellipse (kernel geometry), focus at the star
-        const pts = [];
-        for (let i = 0; i < 256; i++) {
-            const o = orbitPosition(i / 256, a.e);
-            pts.push(new THREE.Vector3(o.x * U, 0, -o.y * U));
-        }
-        this.orbitLine.geometry.dispose();
-        this.orbitLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+        this._drawKey = null;
+        this._buildOrbitLine(1, a.e);
 
         // habitable zone annuli (kernel edges), in the same units
         this.hzGroup.clear();
@@ -576,7 +580,7 @@ export class ExoStage {
         if (view === 'system') {
             const a = this.state?.orbit;
             // fit the selected orbit and every sibling within 6× of it
-            const extent = Math.max(a ? 100 * (1 + a.e) : 100, this.systemExtent || 0);
+            const extent = Math.max(a ? 100 * (1 + a.e) : 100, this.systemExtent || 0, this.epochExtent || 0);
             target.set(0, 0, 0);
             const d = extent / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 0.95;
             pos = new THREE.Vector3(0, d * 0.55, d * 0.85);
@@ -608,10 +612,16 @@ export class ExoStage {
         const P = r.orbit.periodDays;
         if (!this.paused) this.simDays += dt * this.rate * P / 20;     // `rate` orbits per 20 s
         const phase = this.simDays / P;
-        const o = orbitPosition(phase, r.orbit.e);
-        const ppos = new THREE.Vector3(o.x * 100, 0, -o.y * 100);
-        this.planet.position.copy(ppos);
         const ep = this.epoch;
+        const dk = ep?.draw?.k ?? 1;
+        const o = orbitPosition(phase, ep?.draw?.e ?? r.orbit.e);
+        const ppos = new THREE.Vector3(o.x * 100 * dk, 0, -o.y * 100 * dk);
+        this.planet.position.copy(ppos);
+        if (this.trajLine.visible) {
+            // the incoming path, in planet radii about the planet (its orientation is illustrative)
+            this.trajLine.position.copy(ppos);
+            this.trajLine.scale.setScalar(this.planetScaleSystem * (ep?.radiusFactor ?? 1));
+        }
         this.planet.scale.setScalar(this.planetScaleSystem * (ep?.radiusFactor ?? 1));
         this._tickDisk(now, ppos);
 
@@ -634,7 +644,7 @@ export class ExoStage {
 
         // planet view: the star at its TRUE angular size from here, along its true direction
         const inPlanet = this.view === 'planet';
-        this.star.visible = this.starGlow.visible = this.orbitLine.visible = this.hzGroup.visible = !inPlanet;
+        this.star.visible = this.starGlow.visible = this.orbitLine.visible = this.hzGroup.visible = this.migGroup.visible = !inPlanet;
         this.skyStar.visible = this.skyGlow.visible = inPlanet;
         if (inPlanet) {
             const dist = 900;
@@ -679,9 +689,9 @@ export class ExoStage {
         }
         const s = this.planetScaleSystem;
         this.controls.minDistance = inPlanet ? s * 1.15 : 5;
-        this.controls.maxDistance = inPlanet ? s * 40 : Math.max(4000, 6 * (this.systemExtent || 0));
+        this.controls.maxDistance = inPlanet ? s * 40 : Math.max(4000, 6 * this._extent());
         this.camera.near = inPlanet ? s * 0.02 : 0.5;
-        this.camera.far = inPlanet ? 5000 : Math.max(20000, 20 * (this.systemExtent || 0));
+        this.camera.far = inPlanet ? 5000 : Math.max(20000, 20 * this._extent());
         this.camera.updateProjectionMatrix();
         this.stars.position.copy(this.camera.position);
         this.controls.update();
@@ -711,9 +721,63 @@ export class ExoStage {
      * itself comes in through setPlanet, at its radius at that age) or null for the present-day view. Nothing here is physics:
      * the factors are the kernel's, the disk's look is a display.
      */
+    _extent() { return Math.max(this.systemExtent || 0, this.epochExtent || 0); }
+
+    _buildOrbitLine(k, e) {
+        const key = `${k.toFixed(6)}|${(e || 0).toFixed(6)}`;
+        if (key === this._drawKey) return;
+        this._drawKey = key;
+        const pts = [];
+        for (let i = 0; i < 256; i++) {
+            const o = orbitPosition(i / 256, e || 0);
+            pts.push(new THREE.Vector3(o.x * 100 * k, 0, -o.y * 100 * k));
+        }
+        this.orbitLine.geometry.dispose();
+        this.orbitLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    }
+
+    /** The migration track, the ring where it formed and the snow line (units: the drawn orbit = 1). */
+    _setMigration(m) {
+        for (const c of [...this.migGroup.children]) { c.geometry?.dispose(); c.material?.dispose(); this.migGroup.remove(c); }
+        if (!m) return;
+        const U = 100;
+        const ring = (k, colour, opacity, dashed) => {
+            const pts = [];
+            for (let i = 0; i <= 192; i++) { const a = 2 * Math.PI * i / 192; pts.push(new THREE.Vector3(Math.cos(a) * k * U, 0, -Math.sin(a) * k * U)); }
+            const mat = dashed ? new THREE.LineDashedMaterial({ color: colour, transparent: true, opacity, dashSize: 4 * k, gapSize: 3 * k }) : new THREE.LineBasicMaterial({ color: colour, transparent: true, opacity });
+            const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat);
+            if (dashed) l.computeLineDistances();
+            this.migGroup.add(l);
+        };
+        ring(m.formK, 0xffd36b, 0.5, true);         // where it formed
+        ring(m.snowK, 0x9fdcff, 0.35, true);        // the snow line
+        if (m.spiral.length > 1) {
+            const pts = m.spiral.map(q => new THREE.Vector3(q.x * U, 0, -q.y * U));
+            this.migGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.8 })));
+        }
+    }
+
     setEpoch(e) {
         this.epoch = e || null;
-        if (e?.disk && this.disk && this.disk.userData.extent !== this.systemExtent) {
+        const d = e?.draw;
+        this._buildOrbitLine(d?.k ?? 1, d?.e ?? this.state?.orbit.e ?? 0);
+        this._setMigration(e?.migration || null);
+        const tr = e?.trajectory;
+        this.trajLine.visible = !!tr;
+        if (tr) {
+            this.trajLine.geometry.dispose();
+            this.trajLine.geometry = new THREE.BufferGeometry().setFromPoints(tr.points.map(q => new THREE.Vector3(q.x, 0, -q.y)));
+            this.trajLine.material.color.set(tr.kind === 'giant' ? 0xffb27a : 0xff6b6b);
+        }
+        // keep the planet and its migration track in frame: a one-shot flight when the extent the epoch
+        // needs changes a lot (the page may START a flight; any drag still takes the camera)
+        const need = e?.migration ? 105 * e.migration.formK : e?.draw ? 100 * e.draw.k * (1 + (e.draw.e || 0)) : 0;
+        const had = this.epochExtent || 0;
+        if (Math.abs(need - had) > 0.2 * Math.max(need, had, 100)) {
+            this.epochExtent = need;
+            if (this.view === 'system' && this.state) this.applyView('system');
+        }
+        if (e?.disk && this.disk && this.disk.userData.extent !== this._extent()) {
             for (const c of this.disk.children) { c.geometry.dispose(); c.material.dispose(); }
             this.system.remove(this.disk); this.disk = null;
         }
@@ -729,7 +793,7 @@ export class ExoStage {
         // of the planet's orbit out past the outermost sibling; inner grains
         // drawn hot (display).
         const U = 100, N = 9000, NG = 900;
-        const outer = Math.max(2.6 * U, 1.3 * (this.systemExtent || 0));
+        const outer = Math.max(2.6 * U, 1.3 * this._extent());
         const rng = (() => { let a = 1234567; return () => ((a = (a * 1103515245 + 12345) >>> 0) / 4294967296); })();
         const make = (n, size, opacity, hot) => {
             const pos = new Float32Array(3 * n), col = new Float32Array(3 * n), rad = new Float32Array(n), th = new Float32Array(n), hgt = new Float32Array(n);
@@ -752,7 +816,7 @@ export class ExoStage {
         this.diskDust = make(N, 5, 0.8, true);
         this.diskGas = make(NG, 46, 0.10, false);
         this.disk.add(this.diskDust, this.diskGas);
-        this.disk.userData.extent = this.systemExtent;
+        this.disk.userData.extent = this._extent();
         this.system.add(this.disk);
         if (!this.flash) this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffd6a0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
         this.system.add(this.flash);

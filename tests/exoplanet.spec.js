@@ -225,6 +225,12 @@ test('through time: the history grows, scrubs from the disk to the future, and d
     // the frame is made in the worker and lands on the stage a moment later
     await expect.poll(() => page.evaluate(() => { const H = window.__exo.hist; return H.frameShown === H.frameWanted && window.__exo.stage.disk?.visible; })).toBe(true);
     expect(await page.evaluate(() => window.__exo.hist.frame.radiusFraction)).toBeLessThan(1);
+    // F5: in the gas era the stage draws the migration track (where it formed, the snow line, the drift)
+    expect(await page.evaluate(() => window.__exo.stage.migGroup.children.length)).toBe(3);
+    // at a giant impact the stage draws the impactor's incoming path
+    await page.locator('#xp-hist-events button', { hasText: 'giant impact' }).first().click();
+    await expect.poll(() => page.evaluate(() => { const H = window.__exo.hist; return H.frameShown === H.frameWanted && window.__exo.stage.trajLine.visible; }), { timeout: 60_000 }).toBe(true);
+    await expect(page.locator('#xp-hist-frame')).toContainText('Incoming path');
     // the far future is a projection, and the star is brighter
     // the whole frame — climate solve, relief, textures — is made by the worker: a frame on another plate snapshot gets ITS surface
     expect(await page.evaluate(() => window.__exo.hist.frames.mode)).toBe('worker');

@@ -119,7 +119,7 @@ export function giantImpacts({ asm, planet, aFormAU = null, seed = 1 }) {
             tMyr: im.tMyr, last: !!im.last, impactorEarth: mi / M_EARTH_KG, targetEarth: mt / M_EARTH_KG, massRatio: mi / mt,
             vEscKms: ve / 1000, vInfKms: vInf / 1000, vImpKms: vImp / 1000, angleDeg, energyJ, melt,
             magmaDepthKm: magmaDepthKm(melt, radiusOf(mt + mi)), atmosphereLoss: atmosphereLoss(vImp, ve, mi, mt),
-            fromOuter, waterKg: w * mi,
+            fromOuter, waterKg: w * mi, contactRadiusP: (radiusOf(mt) + radiusOf(mi)) / R,
         };
     });
     const localWater = wLocal * Math.max(M - impactorMass, 0);

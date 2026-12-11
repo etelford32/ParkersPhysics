@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-dynamics-drawn', date: '2026-12-11', pr: null,
+      title: 'Exoplanet Simulator: watch a planet drift in through its disk, and see where impactors came from', kind: 'improvement',
+      section: 'deep-space', icon: 'planet',
+      summary: 'The system view now draws a planet\'s orbit as it was at each moment of its history, the track it drifted along while the gas disk lasted, and the path of each big impactor.',
+      highlights: [
+        'Scrub into the gas-disk era and the planet sits where it was then: a gold dashed ring marks where it formed, a blue one the snow line, and a gold spiral the drift so far. The spiral\'s distances are the model\'s; its few turns are only a picture of a track that really ran for thousands of orbits.',
+        'At a giant or late impact, the impactor\'s final approach is drawn beside the planet: the curved path that arrives at the impact\'s speed and angle. Its direction in space is illustrative, and the readout says so.',
+        'After the disk is gone the orbit keeps changing where the tides round it off, and the planet follows that ellipse.',
+        'When the planet\'s track reaches far beyond today\'s orbit, as for TRAPPIST-1\'s planets, the view zooms out once to show all of it. Any drag still moves the camera freely.',
+      ],
+      links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-formation-migration', date: '2026-12-11', pr: null,
       title: 'Exoplanet Simulator: how a planet was built — giant impacts with real numbers, and the drift that brought it to its orbit', kind: 'improvement',
       section: 'deep-space', icon: 'planet',

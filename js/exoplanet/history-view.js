@@ -137,7 +137,11 @@ export function renderFrame(host, h, f) {
     if (f.phase === 'disk') rows.push(['Planet assembled', `${Math.round(f.massFraction * 100)} % of its final mass`]);
     if (h.migration && (f.phase === 'disk' || f.phase === 'envelope') && f.aAU != null) {
         const m = h.migration, drifting = f.tMyr < (m.samples[m.samples.length - 1]?.tMyr ?? 0) && m.aFormAU / m.aNowAU > 1.05;
-        rows.push(['Distance from the star', `${sig(f.aAU, 3)} AU${drifting ? ` — drifting inward through the gas (formed at ${sig(m.aFormAU, 2)} AU; today ${sig(m.aNowAU, 3)} AU)` : ''} <small>(the snow line is at ${sig(m.snowLineAU, 2)} AU; type ${m.regime} migration, assumed disk; modelled)</small>`]);
+        rows.push(['Distance from the star', `${sig(f.aAU, 3)} AU${drifting ? ` — drifting inward through the gas (formed at ${sig(m.aFormAU, 2)} AU; today ${sig(m.aNowAU, 3)} AU)` : ''} <small>(the snow line is at ${sig(m.snowLineAU, 2)} AU; type ${m.regime} migration, assumed disk; modelled. Drawn: the gold dashed ring is where it formed, the blue one the snow line, and the gold spiral its drift so far — the real track is thousands of orbits, the spiral's few turns are only a picture)</small>`]);
+    }
+    if (f.impactNow) {
+        const x = f.impactNow;
+        rows.push(['Incoming path', `${x.kind === 'giant' ? 'the impactor' : `a ${sig(x.impactorKm, 2)} km body`} arrives at ${sig(x.vImpKms, 2)} km/s, ${Math.round(x.angleDeg)}° from the horizontal, on a ${x.vInfKms / x.vImpKms < 0.2 ? 'hyperbola barely faster than escape' : 'fast hyperbola'} <small>(drawn beside the planet: its shape is the two-body path for that speed and angle; its orientation in space is illustrative)</small>`]);
     }
     if (f.giantImpact && f.phase !== 'surface') {
         const g = f.giantImpact;
