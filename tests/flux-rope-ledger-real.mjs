@@ -246,5 +246,66 @@ check('§16 evidence: followers early, wake makes it worse (ON vs OFF)',
         && dropped.resolved === 2 && dropped.postdiction === 2, JSON.stringify(dropped));
 }
 
+// ── 7. Where the early bias comes from (measured 2026-12-11) ────────────────
+// The −17.9 h bias above looked like a physics problem (drag too weak). It
+// is mostly a TRUTH-ASSOCIATION problem, and more drag makes it worse:
+//   · resolveEventTruth (js/validation-scoring.js) resolves each CME on its
+//     own — the nearest Pdyn step within MATCH_H of ANY model's lock — so
+//     nothing stops one step being credited to several CMEs. Production
+//     (cme_l1_observations, none human-confirmed) credits the 09-09 04:30
+//     step to THREE CMEs launched Sep 2, 5 and 6, and 09-16 11:00 to two.
+//   · On the three scored events whose step belongs to them alone the
+//     flux rope is within ±12 h every time; on the shared step it is
+//     −26…−34 h — beyond MATCH_H, i.e. the step was found near ANOTHER
+//     model's prediction and charged to all of them.
+//   · Scaling Γ by the inversion's own retrieved ratio, learned
+//     LEAVE-ONE-OUT, takes MAE 18.1 → 21.9 h: half the scored CMEs are
+//     SLOW (v0 < w_eff) and drag only speeds those up.
+// n is tiny (3 + 3). This pins what was measured; it is NOT a reason to
+// change Γ, and the association rule is an open decision (plan §4).
+{
+    const claims = new Map();
+    for (const o of fx.observations) if (o.arrived) {
+        claims.set(o.shock_arrival_utc, (claims.get(o.shock_arrival_utc) ?? 0) + 1);
+    }
+    check('association: one Pdyn step is credited to 3 CMEs, another to 2',
+        claims.get('2026-09-09T04:30:00+00:00') === 3 && claims.get('2026-09-16T11:00:00+00:00') === 2
+        && [...claims.values()].reduce((a, b) => a + b, 0) === 8 && claims.size === 5,
+        JSON.stringify(Object.fromEntries(claims)));
+    const shockOf = new Map(fx.observations.map((o) => [o.event_id, o.shock_arrival_utc]));
+    const scored = honest.filter((s) => s.arrived);
+    const uniq = scored.filter((s) => claims.get(shockOf.get(s.event_id)) === 1);
+    const shared = scored.filter((s) => claims.get(shockOf.get(s.event_id)) > 1);
+    const mae = (a) => a.reduce((t, s) => t + Math.abs(s.arrivalErrH), 0) / a.length;
+    const bias = (a) => a.reduce((t, s) => t + s.arrivalErrH, 0) / a.length;
+    check('association: on its own steps the flux rope is within ±12 h (3/3)',
+        uniq.length === 3 && uniq.every((s) => s.hit12) && near(mae(uniq), 6.67, 0.05),
+        `MAE ${mae(uniq).toFixed(2)} h, bias ${bias(uniq).toFixed(2)} h`);
+    check('association: the shared 09-09 step carries the early bias, beyond MATCH_H',
+        shared.length === 3 && near(mae(shared), 29.61, 0.05)
+        && shared.every((s) => Math.abs(s.arrivalErrH) > 18),
+        `MAE ${mae(shared).toFixed(2)} h, errors ${shared.map((s) => s.arrivalErrH.toFixed(1)).join('/')}`);
+
+    // More drag does not fix it: Γ × the OTHER events' median retrieved ratio.
+    const ratioOf = new Map(scored.map((s) => [s.event_id,
+        s.inversion?.ok ? s.inversion.gammaPerKm / s.inversion.lockedGammaPerKm : NaN]));
+    const med = (a) => { a = a.filter(Number.isFinite).sort((x, y) => x - y);
+        return a.length ? (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 : 1; };
+    const looErr = scored.map((s) => {
+        const f = med(scored.filter((o) => o !== s).map((o) => ratioOf.get(o.event_id)));
+        const l = selectScorableLock(locksByEvent.get(s.event_id), truth.get(s.event_id)).lock;
+        const i = l.inputs, ep = Date.parse(i.epoch);
+        const w = ropeArrivalWindow({
+            launchOffsetS: (Date.parse(i.launch) - ep) / 1000, v0Kms: i.v0_kms,
+            wEffKms: i.w_eff_kms, gammaEffPerKm: i.gamma_eff_per_km * f, sigV0Kms: i.sig_v0_kms,
+        });
+        return (ep + w.arrivalS * 1e3 - truth.get(s.event_id).shockMs) / 3.6e6;
+    });
+    const looMae = looErr.reduce((t, e) => t + Math.abs(e), 0) / looErr.length;
+    check('drag: the leave-one-out Γ correction makes arrivals WORSE (MAE 18.1 → 21.9 h)',
+        near(looMae, 21.89, 0.05) && looMae > H.maeHours,
+        `MAE ${looMae.toFixed(2)} h vs shipped ${H.maeHours.toFixed(2)} h`);
+}
+
 console.log(failures ? `\n${failures} failure(s)` : '\nall real-ledger flux-rope checks passed');
 process.exit(failures ? 1 : 0);

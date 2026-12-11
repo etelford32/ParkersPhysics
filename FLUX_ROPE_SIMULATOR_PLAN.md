@@ -393,6 +393,21 @@ the same crate.
   record: the resolver attributed ONE shock (09-09 04:30) to three CMEs,
   and for the 873 km/s Sep 5 CME no drag law reaches an 86 h transit —
   attribution, not drag, is that miss.
+  WHERE THE EARLY BIAS COMES FROM (2026-12-11, measured, section 7 of
+  tests/flux-rope-ledger-real.mjs): the 8 resolved arrivals claim only 5
+  distinct Pdyn steps — resolveEventTruth resolves each event alone, so
+  the 09-09 04:30 step is credited to three CMEs and 09-16 11:00 to two.
+  On the 3 scored events that have a step of their own the flux rope is
+  within ±12 h on all 3 (MAE 6.7 h); on the 3 sharing the 09-09 step it
+  is 26–34 h early, past MATCH_H — the step was found near ANOTHER model's
+  prediction. And the drag signal above does NOT survive out of sample:
+  scaling Γ by the other events' median retrieved ratio (leave-one-out)
+  makes arrivals WORSE (MAE 18.1 → 21.9 h), because slow CMEs (v0 < w)
+  are accelerated harder. So the Γ prior stays; the open decision is the
+  ASSOCIATION rule (one step, one CME — or shared steps marked ambiguous
+  and kept out of timing skill). It changes what the ledger scores, so it
+  is the author's call. Confirming the 09-09 step needs the R2-archived
+  L1 minutes for Sep 7–9 (no longer in Postgres).
   NEW GATES (now in CI — .github/workflows/flux-rope-validation.yml; no
   flux-rope node gate ran in CI before): tests/flux-rope-ledger-real.mjs,
   tests/validation-rerun-ledger.mjs (the cron end-to-end vs a fake
@@ -422,7 +437,8 @@ On the 30 REAL locked forecasts (Aug–Sep 2026) the worst member p95 is
 2.09 e-folds and ≤ 1 % of members cross — measured and gated (§9 of the
 instability test); the live Compounding Watch carries the layer as a
 filter-weighted panel. The ledger's systematic EARLY arrivals are the
-accuracy lever, not the kink.
+accuracy lever, not the kink — and they turned out to be mostly truth
+ASSOCIATION, not drag (see the ledger note above).
 Open: the rope density law is recalled (`DENSITY.verified: false`); the
 2026 paper's ζ (Lorentz-force) parameterisation is not reproduced because
 its definition could not be read; q > 4 is held by the table; the GH
