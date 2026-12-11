@@ -188,3 +188,56 @@ test('3D terrain casts shadows across flat ground (light-off control)', async ({
     expect(Math.abs(off.lit - off.shaded), 'control: without the terrain light the plain reads alike').toBeLessThan((on.lit - on.shaded) / 2);
     expect(errors).toEqual([]);
 });
+
+// ── 5. DRAINAGE (js/earth-drainage.js, the Mars flow code on the patch's heights) ──
+// A north–south V-valley on the synthetic DEM, falling to the south: the model must draw ONE
+// channel down its floor, as water, and nothing on the valley walls. NEGATIVE CONTROL: the same
+// frame with the drainage off — the valley floor is then no bluer than the walls beside it.
+const VALLEY = { lon: -105, base: 1200, wallPerDeg: 6000, fallPerDeg: 800 };
+const valleyAt = (lat, lon) => VALLEY.base + VALLEY.wallPerDeg * Math.abs(lon - VALLEY.lon) + VALLEY.fallPerDeg * (lat - 38);
+test('3D terrain carries modelled drainage down a valley floor (drainage-off control)', async ({ page }) => {
+    await mockDem(page, { heightAt: valleyAt });
+    const errors = await boot(page, '?terrain3d=1', { clouds: false });
+    await flyAndSettle(page, LAT, LON, DIST);
+    await page.waitForFunction(() => window.__evTerrain().rivers?.state, null, { timeout: 120_000 });
+    await page.evaluate(() => window.__evTerrain().setGlobalBump(0));
+    const { p } = await cameraFrame(page);
+    await setSun(page, p);                                   // Sun overhead: colour, not shading
+    const rv = (await page.evaluate(() => window.__evTerrain())).rivers;
+    expect(rv.state).toBe('ok');
+    expect(rv.segments, 'the valley has a channel').toBeGreaterThan(20);
+    // Screen columns along the middle row: the floor (lon −105) and the walls 0.08° either side.
+    const cols = await page.evaluate(() => {
+        const c = document.getElementById('c'), W = c.clientWidth;
+        const pts = Array.from({ length: W }, (_, x) => [2 * (x + 0.5) / W - 1, 0]);
+        return { W, lon: window.__evPickMany(pts).map((r) => (r ? r[1] : null)) };
+    });
+    const colAt = (lon) => cols.lon.reduce((b, v, x) => (v != null && Math.abs(v - lon) < Math.abs(cols.lon[b] - lon) ? x : b), cols.lon.findIndex((v) => v != null));
+    const at = { floor: colAt(VALLEY.lon), east: colAt(VALLEY.lon + 0.08), west: colAt(VALLEY.lon - 0.08) };
+    const blue = (img, x) => {                                // (B − R) over a 5×21 block on the middle row
+        let s = 0, n = 0;
+        const k = img.width / cols.W, cx = Math.round(x * k), cy = Math.round(img.height / 2);
+        for (let dy = -10; dy <= 10; dy++) for (let dx = -2; dx <= 2; dx++) {
+            const o = ((cy + dy) * img.width + cx + dx) * 4; s += img.data[o + 2] - img.data[o]; n++;
+        }
+        return s / n;
+    };
+    const read = (img) => Object.fromEntries(Object.entries(at).map(([k, x]) => [k, blue(img, x)]));
+    await expect.poll(() => page.evaluate(() => window.__evLod().text), { timeout: 10_000 })
+        .toMatch(/Modelled drainage: channels draining ≥ \d+ km² inside the view/);
+    const shotOn = await canvasShot(page), on = read(shotOn.img);
+    await page.evaluate(() => window.__evTerrain().setRivers(false));
+    await page.waitForTimeout(800);
+    const shotOff = await canvasShot(page), off = read(shotOff.img);
+    if (process.env.TERRAIN_SHOTS) {
+        const fs = await import('node:fs');
+        fs.writeFileSync(`${process.env.TERRAIN_SHOTS}/drainage-on.png`, shotOn.png);
+        fs.writeFileSync(`${process.env.TERRAIN_SHOTS}/drainage-off.png`, shotOff.png);
+    }
+    const f = (o) => Object.entries(o).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ');
+    console.log(`  drainage on (B−R):  ${f(on)}\n  drainage off (B−R): ${f(off)}  (${rv.segments} segments, ≥ ${Math.round(rv.minAreaKm2)} km²)`);
+    const wall = (o) => (o.east + o.west) / 2;
+    expect(on.floor - wall(on), 'the valley floor is drawn as water').toBeGreaterThan(15);
+    expect(Math.abs(off.floor - wall(off)), 'control: without drainage the floor is the walls\' colour').toBeLessThan((on.floor - wall(on)) / 3);
+    expect(errors).toEqual([]);
+});

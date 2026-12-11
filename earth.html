@@ -5408,6 +5408,9 @@ try {
         // Climalytix's slope + cast shadows on the real heights; ?terrainlight=0
         // is the A/B (the globe's bump shading on the raised mesh).
         light: new URLSearchParams(location.search).get('terrainlight') !== '0',
+        // Modelled drainage on the patch's heights (js/earth-drainage.js, the
+        // Mars flow code); ?rivers=0 is the A/B.
+        rivers: new URLSearchParams(location.search).get('rivers') !== '0',
     });
     // Real elevation per vertex, through the shared tile store. A dead tile
     // route leaves the calibrated global map standing in — never fatal.
@@ -5426,6 +5429,8 @@ window.__evTerrain = () => ({
     dem: terrainPatch?.demState ?? null,
     light: terrainPatch ? { enabled: terrainPatch.lightEnabled, ...(terrainPatch.lightState || {}) } : null,
     setLight: (on) => terrainPatch?.setLightEnabled(on),
+    rivers: terrainPatch ? { enabled: terrainPatch.riversEnabled, ...(terrainPatch.riverState || {}) } : null,
+    setRivers: (on) => terrainPatch?.setRiversEnabled(on),
     // Test hook: the globe's OWN relief shading (u_topology's bump). A scene built
     // on a synthetic elevation route zeroes it so the synthetic DEM is the only
     // terrain on screen — otherwise the real SRTM15+ relief under it shows through
@@ -16568,6 +16573,13 @@ function _tickLodReadout(nowMs) {
         const lightTxt = !ls ? '' : ls.night ? '; true-slope shading, night'
             : `; true-slope shading, ${Math.round(100 * ls.shaded / Math.max(1, ls.shaded + ls.lit))} % in ridge shadow`;
         parts.push(dz ? `3D terrain every ${fmtM(resM)} (${exTxt}${lightTxt})` : `3D terrain: loading elevation… (${exTxt})`);
+        // Drainage is a MODEL of where the elevation sends water — say so, and its threshold.
+        const rv = terrainPatch.riversEnabled ? terrainPatch.riverState : null;
+        if (rv?.state === 'ok' && rv.segments > 0) {
+            const a = rv.minAreaKm2 < 100 ? Math.round(rv.minAreaKm2) : Math.round(rv.minAreaKm2 / 10) * 10;
+            parts.push(`Modelled drainage: channels draining ≥ ${a} km² inside the view`);
+        } else if (rv?.state === 'holes') parts.push('Modelled drainage: waiting for complete elevation');
+
     }
     _setLod('sources', parts.length ? `Detail: ${parts.join(' · ')}` : '');
     // Hand the place to Climalytix once the view IS a place (regional tier inward).

@@ -64,6 +64,7 @@
 
 import { GEO_GLSL } from './geo/coords.glsl.js';
 import { lightAttributes, sunMoved } from './earth-terrain-light.js';
+import { drainageNetwork, segmentWidthPx } from './earth-drainage.js';
 
 const DEG = Math.PI / 180;
 
@@ -73,6 +74,9 @@ const DEG = Math.PI / 180;
  * Terrain Tiles at the map's own 0.176° resolution; see the header).
  */
 export const TOPO_M_PER_UNIT = 6411;
+
+/** Pixels per side of the drainage texture painted over the patch. */
+export const RIVER_TEX = 1024;
 
 /** Shortest interval between two terrain-light passes (ms). */
 export const LIGHT_MIN_MS = 250;
@@ -109,6 +113,7 @@ export function buildPatchArrays({ latMin, latMax, lonMinDeg, lonSpanDeg, segs =
     const positions = new Float32Array(total * 3);
     const normals   = new Float32Array(total * 3);
     const skirt     = new Float32Array(total);
+    const patchUv   = new Float32Array(total * 2);   // (east 0→1, NORTH 0→1) over the footprint; skirts copy their edge
     const latLon    = new Float64Array(gCount * 2);   // grid vertices only (skirts take no height)
     const index     = [];
 
@@ -124,6 +129,7 @@ export function buildPatchArrays({ latMin, latMax, lonMinDeg, lonSpanDeg, segs =
         for (let j = 0; j < nv; j++) {
             const lon = lonMinDeg + lonSpanDeg * (j / segs);
             put(i * nv + j, latLonToLocal(lat, lon), false);
+            patchUv[2 * (i * nv + j)] = j / segs; patchUv[2 * (i * nv + j) + 1] = i / segs;
             latLon[2 * (i * nv + j)] = lat; latLon[2 * (i * nv + j) + 1] = lon;
         }
     }
@@ -146,6 +152,7 @@ export function buildPatchArrays({ latMin, latMax, lonMinDeg, lonSpanDeg, segs =
             const gi = edgeIdx(k);
             const vi = sBase + k;
             put(vi, [positions[gi*3], positions[gi*3+1], positions[gi*3+2]], true);
+            patchUv[2 * vi] = patchUv[2 * gi]; patchUv[2 * vi + 1] = patchUv[2 * gi + 1];
             twin[k] = vi;
         }
         for (let k = 0; k < segs; k++) {
@@ -160,7 +167,7 @@ export function buildPatchArrays({ latMin, latMax, lonMinDeg, lonSpanDeg, segs =
     addSkirtEdge(k => k * nv + segs);     // east edge   (j = segs)
 
     return {
-        positions, normals, skirt, latLon, gridCount: gCount,
+        positions, normals, skirt, latLon, patchUv, gridCount: gCount,
         index: new Uint32Array(index),
         vertexCount: total,
         triCount: index.length / 3,
@@ -184,6 +191,9 @@ attribute float aDem;              // real elevation at this vertex (m), js/eart
 attribute float aDemW;             // 1 where aDem is known, 0 where the tiles have a hole / are loading
 attribute vec3  aDemGrad;          // (rise toward east, rise toward north, weight), m per m — js/earth-terrain-light.js
 attribute float aShadow;           // 1 where a ridge blocks the Sun (Climalytix shadowGrid)
+attribute vec2  aPatchUv;          // (east, north) 0→1 over the footprint — the drainage texture's address
+
+varying vec2  vPatchUv;
 
 varying vec3  vDemN;
 varying float vDemGW;
@@ -223,6 +233,7 @@ void main() {
     vDemN       = normalize((modelMatrix * vec4(nLoc, 0.0)).xyz);
     vDemGW      = aDemGrad.z * (1.0 - aSkirt);
     vTerrShadow = aShadow * (1.0 - aSkirt);
+    vPatchUv    = aPatchUv;
 
     vec3 dpos = position * (1.0 + disp);
     vWorldPos = (modelMatrix * vec4(dpos, 1.0)).xyz;
@@ -241,7 +252,7 @@ export class EarthTerrainPatch {
         THREE, earthMesh, earthUniforms, fragmentShader,
         segs = 128, activateSpanDeg = 18,
         exaggeration = 1, skirtDepth = 0.02,
-        heightSource = null, light = true,
+        heightSource = null, light = true, rivers = true,
     }) {
         this._THREE   = THREE;
         this._parent  = earthMesh;
@@ -262,7 +273,12 @@ export class EarthTerrainPatch {
             u_topo_m:        { value: TOPO_M_PER_UNIT },
             u_terrain_skirt: { value: skirtDepth },
             u_terrain_light: { value: light ? 1 : 0 },
+            // Modelled drainage (js/earth-drainage.js): channel coverage in .a, painted as lit water.
+            u_river:         { value: (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })() },
+            u_river_on:      { value: rivers ? 1 : 0 },
         });
+        this.riverState = null;            // last drainage pass (gates / LOD readout)
+        this._riverCanvas = null;
 
         this._mat = new THREE.ShaderMaterial({
             vertexShader:   TERRAIN_VERT,
@@ -306,6 +322,9 @@ export class EarthTerrainPatch {
     /** DEM normal + cast shadows on (1) or the globe's bump shading (0) — the A/B. */
     setLightEnabled(on) { this._uniforms.u_terrain_light.value = on ? 1 : 0; }
     get lightEnabled() { return this._uniforms.u_terrain_light.value > 0.5; }
+    /** Modelled drainage drawn (1) or not (0) — the A/B. */
+    setRiversEnabled(on) { this._uniforms.u_river_on.value = on ? 1 : 0; }
+    get riversEnabled() { return this._uniforms.u_river_on.value > 0.5; }
     get exaggeration() { return this._uniforms.u_terrain_exag.value; }
     get visible() { return this._mesh.visible; }
     get segs() { return this._segs; }
@@ -327,7 +346,7 @@ export class EarthTerrainPatch {
     }
 
     _rebuild(fp) {
-        const { positions, normals, skirt, index, latLon, gridCount } = buildPatchArrays({
+        const { positions, normals, skirt, index, latLon, patchUv, gridCount } = buildPatchArrays({
             latMin: fp.latMin, latMax: fp.latMax,
             lonMinDeg: fp.lonMin, lonSpanDeg: fp.spanLonDeg,
             segs: this._segs,
@@ -337,6 +356,7 @@ export class EarthTerrainPatch {
         g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         g.setAttribute('normal',   new THREE.BufferAttribute(normals, 3));
         g.setAttribute('aSkirt',   new THREE.BufferAttribute(skirt, 1));
+        g.setAttribute('aPatchUv', new THREE.BufferAttribute(patchUv, 2));
         const n = positions.length / 3;
         const dem = new Float32Array(n), demW = new Float32Array(n);
         g.setAttribute('aDem',  new THREE.BufferAttribute(dem, 1));
@@ -344,6 +364,7 @@ export class EarthTerrainPatch {
         g.setAttribute('aDemGrad', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
         g.setAttribute('aShadow',  new THREE.BufferAttribute(new Float32Array(n), 1));
         this._light = null; this.lightState = null;
+        this.riverState = null; this._clearRivers();
         g.setIndex(new THREE.BufferAttribute(index, 1));
         g.attributes.position.needsUpdate = true;
         this.demState = null;
@@ -367,6 +388,7 @@ export class EarthTerrainPatch {
                 box: { latMin: fp.latMin, latMax: fp.latMax, lonMin: fp.lonMin, lonSpan: fp.spanLonDeg, segs: this._segs },
             };
             this._lightSun = null;          // new heights: relight at once
+            this._drawRivers(this._light);
             this._lightAt = -Infinity;
             document.dispatchEvent(new CustomEvent('earth-terrain-dem', { detail: this.demState }));
         }).catch(() => { /* the global map stands in — never fatal */ });
@@ -399,6 +421,48 @@ export class EarthTerrainPatch {
         } catch (e) {
             this._lightSun = sun; this._lightAt = now;   // the bump shading stands in — never fatal
         }
+    }
+
+    _clearRivers() {
+        const c = this._riverCanvas;
+        if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height);
+        if (this._riverTex) this._riverTex.needsUpdate = true;
+    }
+
+    /**
+     * Run the drainage model on the new heights and paint its channels into the
+     * patch's own texture (canvas top row = the footprint's NORTH edge; the
+     * CanvasTexture's flipY puts it at v = 1, where aPatchUv puts north).
+     */
+    _drawRivers(L) {
+        const t0 = performance.now();
+        let r;
+        try { r = drainageNetwork(L.h, L.w, L.box); } catch (e) { this.riverState = { state: 'error' }; return; }
+        const S = RIVER_TEX;
+        if (!this._riverCanvas) {
+            if (typeof document === 'undefined') return;
+            this._riverCanvas = document.createElement('canvas');
+            this._riverCanvas.width = this._riverCanvas.height = S;
+            this._riverTex = new this._THREE.CanvasTexture(this._riverCanvas);
+            this._riverTex.minFilter = this._THREE.LinearMipmapLinearFilter;
+            this._uniforms.u_river.value = this._riverTex;
+        }
+        const ctx = this._riverCanvas.getContext('2d');
+        ctx.clearRect(0, 0, S, S);
+        ctx.strokeStyle = '#fff'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        for (const sg of r.segments) {
+            ctx.lineWidth = segmentWidthPx(sg, r.minAreaKm2, S);
+            ctx.beginPath();
+            ctx.moveTo(sg.a[0] * S, (1 - sg.a[1]) * S);
+            ctx.lineTo(sg.b[0] * S, (1 - sg.b[1]) * S);
+            ctx.stroke();
+        }
+        this._riverTex.needsUpdate = true;
+        this.riverState = {
+            state: r.state, segments: r.segments.length, channelCells: r.channelCells,
+            minAreaKm2: r.minAreaKm2 ?? null, maxAreaKm2: r.maxAreaKm2 ?? null,
+            resolutionKm: r.resolutionKm ?? null, ms: performance.now() - t0,
+        };
     }
 
     dispose() {

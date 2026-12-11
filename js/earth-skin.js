@@ -313,6 +313,12 @@ uniform float u_terrain_light;     // 1 = DEM light on, 0 = the globe's bump (A/
 varying vec3  vDemN;               // world-space slope normal
 varying float vDemGW;              // 1 where the vertex has a real-elevation slope
 varying float vTerrShadow;         // 1 where a ridge blocks the Sun
+// Modelled drainage (js/earth-drainage.js: the Mars flow code on the patch's heights),
+// channel coverage in .a over the footprint. Drawn as WATER: river albedo + the glint path.
+uniform sampler2D u_river;
+uniform float u_river_on;
+varying vec2  vPatchUv;
+const vec3 RIVER_ALBEDO = vec3(0.06, 0.20, 0.42);   // a display colour for modelled water, disclosed
 #endif
 
 ${INSET_GLSL_HELPERS}
@@ -471,6 +477,11 @@ void main() {
     vec3 albedo = texture2D(u_day, vUvT).rgb;
     albedo = mix(albedo, EL_DEEP_OCEAN, EL_SEAFLOOR_FADE * water);
     albedo = detailBlendDay(albedo, vUv);
+#ifdef EARTH_TERRAIN_DEM
+    float river = texture2D(u_river, vPatchUv).a * u_river_on;
+    albedo = mix(albedo, RIVER_ALBEDO, river);
+    water  = max(water, river);
+#endif
 
     float block = 1.0 - EL_CLOUD_SHADOW * cloudShadowShade(N_sphere);
 #ifdef EARTH_TERRAIN_DEM
