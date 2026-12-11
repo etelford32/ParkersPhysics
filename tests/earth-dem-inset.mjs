@@ -1,97 +1,125 @@
 /**
- * earth-dem-inset.mjs — pure-math sanity for js/earth-dem-inset.js (T1b DEM inset)
+ * earth-dem-inset.mjs — real elevation at EarthView's 3D-terrain vertices (js/earth-dem-inset.js)
  * ═══════════════════════════════════════════════════════════════════════════════
- * The DEM inset fetches Web-Mercator terrain-RGB tiles and resamples them into an
- * equirectangular window the terrain-patch vertex shader displaces by. Wrong tile
- * math would fetch the wrong ground (terrain misaligned with the map) or request
- * out-of-range tiles (404 → no inset); a wrong Terrarium decode would scale every
- * mountain wrong. The fetch/resample is browser-only, but the tile selection and
- * the elevation decode are pure functions and are checked here.
- *
  * Checks:
- *   1. slippy lon↔tileX and lat↔tileY round-trip
- *   2. Terrarium decode matches the spec on known anchors (0 m, Everest, Dead Sea)
- *   3. the GLSL decode constants match the JS decode (drift guard)
- *   4. pickZoom is monotonic (smaller footprint → higher zoom) and clamped
- *   5. planDemTiles covers the footprint corners and stays within the tile grid
- *   6. an antimeridian-straddling footprint wraps tile columns into [0, 2^z)
+ *   1. it carries NO private tile math or decode — the planner and sampler are
+ *      Climalytix's (js/climalytix/terrain.js) and tiles come through the shared
+ *      store (js/dem-tiles.js), i.e. through /api/climalytix/dem, never S3
+ *   2. the zoom puts a tile pixel at ≤ half a mesh cell, and finer is not chosen
+ *      when it would not be (one step coarser fails that bound)
+ *   3. the tile budget is honoured, and the padded window covers every vertex's
+ *      bilinear stencil (no edge vertex silently falls back)
+ *   4. heights are the real ones: a planted ridge comes back at its metres, with
+ *      bilinear interpolation BETWEEN tile pixels (the nearest-neighbour RGB
+ *      canvas it replaced is the negative control — it reads steps)
+ *   5. a missing tile is a hole: weight 0, never a height
+ *   6. the latest request wins (a superseded one resolves null)
  *
  * Run: node tests/earth-dem-inset.mjs
  */
-
-import {
-    lon2tileX, lat2tileY, tileX2lon, tileY2lat,
-    decodeTerrarium, pickZoom, planDemTiles,
-} from '../js/earth-dem-inset.js';
-
 import { readFileSync } from 'node:fs';
+import { patchBox, padBox, planDemZoom, sampleHeights, EarthDemSource, DEM_MAX_TILES } from '../js/earth-dem-inset.js';
+import { DemTileStore } from '../js/dem-tiles.js';
+import { terrariumEncode, terrariumDecode, tileXY, tileLatLon, TILE_PX } from '../js/climalytix/terrain.js';
 
-let checks = 0;
-function assert(cond, msg) {
-    checks++;
-    if (!cond) { console.error(`  ✗ ${msg}`); process.exitCode = 1; return false; }
-    console.log(`  ✓ ${msg}`);
-    return true;
-}
-const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+let checks = 0, failed = 0;
+function ok(cond, msg) { checks++; if (!cond) { failed++; console.error(`  ✗ ${msg}`); } else console.log(`  ✓ ${msg}`); }
 
-// 1. Slippy round-trips
-for (const z of [6, 9, 12]) {
-    for (const lon of [-179, -40, 0, 84.2, 179]) {
-        const rt = tileX2lon(lon2tileX(lon, z), z);
-        assert(near(rt, lon, 1e-4), `lon round-trip z${z} lon=${lon} → ${rt.toFixed(4)}`);
+console.log('earth-dem-inset: real elevation for the 3D terrain patch');
+
+// 1. one copy
+const src = readFileSync(new URL('../js/earth-dem-inset.js', import.meta.url), 'utf8');
+ok(!/s3\.amazonaws|elevation-tiles-prod/.test(src), 'no direct S3 URL — tiles go through the shared route');
+ok(!/function\s+(lon2tileX|lat2tileY|decodeTerrarium)|getImageData|NearestFilter/.test(src),
+    'no private tile math, decode or nearest-neighbour canvas');
+ok(/from '\.\/climalytix\/terrain\.js'/.test(src) && /from '\.\/dem-tiles\.js'/.test(src),
+    "uses Climalytix's terrain kernel and the shared tile store");
+
+// 2. zoom vs mesh spacing
+const fp = { latMin: 45.5, latMax: 47.5, lonMin: 6.5, spanLonDeg: 3, spanLatDeg: 2 };
+const box = patchBox(fp);
+const segs = 128;
+const { z, tiles } = planDemZoom(box, segs, { maxTiles: 64 });
+const cellDeg = 3 / segs, pixDeg = (zz) => 360 / (TILE_PX * 2 ** zz);
+ok(pixDeg(z) <= cellDeg / 2 + 1e-12, `z${z}: tile pixel ${pixDeg(z).toFixed(4)}° ≤ half a cell (${(cellDeg / 2).toFixed(4)}°)`);
+ok(pixDeg(z - 1) > cellDeg / 2, 'and one zoom coarser would not be');
+
+// 3. budget + coverage
+const tight = planDemZoom(box, segs);
+ok(tight.tiles.length <= DEM_MAX_TILES, `default budget honoured (${tight.tiles.length} ≤ ${DEM_MAX_TILES} tiles at z${tight.z})`);
+const have = new Set(tight.tiles.map((t) => `${t.x}/${t.y}`));
+let covered = true;
+for (const [la, lo] of [[box.north, box.west], [box.north, box.east], [box.south, box.west], [box.south, box.east]]) {
+    const t = tileXY(la, lo, tight.z);
+    const fx = t.x * TILE_PX - 0.5, fy = t.y * TILE_PX - 0.5;
+    for (const [px, py] of [[Math.floor(fx), Math.floor(fy)], [Math.floor(fx) + 1, Math.floor(fy) + 1]]) {
+        if (!have.has(`${Math.floor(px / TILE_PX)}/${Math.floor(py / TILE_PX)}`)) covered = false;
     }
-    for (const lat of [-70, -12, 0, 27.98, 70]) {
-        const rt = tileY2lat(lat2tileY(lat, z), z);
-        assert(near(rt, lat, 1e-4), `lat round-trip z${z} lat=${lat} → ${rt.toFixed(4)}`);
+}
+ok(covered, 'the padded window holds every corner vertex\'s bilinear stencil');
+const pb = padBox(box, tight.z);
+ok(pb.north > box.north && pb.west < box.west, 'padBox grows the window');
+
+// 4. real heights, interpolated
+// A planted surface: height = 1000 + 2000·(lon − 6.5)/3 (a ramp eastward), encoded per tile pixel CENTRE.
+const ramp = (lat, lon) => 1000 + 2000 * (lon - 6.5) / 3;
+function rampTile(zz, x, y) {
+    const d = new Uint8ClampedArray(TILE_PX * TILE_PX * 4);
+    for (let py = 0; py < TILE_PX; py++) for (let px = 0; px < TILE_PX; px++) {
+        const ll = tileLatLon(x + (px + 0.5) / TILE_PX, y + (py + 0.5) / TILE_PX, zz);
+        const [r, g, b] = terrariumEncode(ramp(ll.lat, ll.lon));
+        const o = (py * TILE_PX + px) * 4; d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = 255;
     }
+    return d;
 }
+const mkStore = (missing = () => false) => new DemTileStore({
+    fetchBytes: async (path) => { const q = new URLSearchParams(path.split('?')[1]); return missing(q) ? null : new TextEncoder().encode(path).buffer; },
+    decode: async (buf) => { const q = new URLSearchParams(new TextDecoder().decode(buf).split('?')[1]); return rampTile(+q.get('z'), +q.get('x'), +q.get('y')); },
+});
+const latLon = [];
+for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) latLon.push(45.5 + 2 * i / 8, 6.5 + 3 * j / 8);
+const source = new EarthDemSource({ store: mkStore(), maxTiles: 16 });
+const r = await source.heightsFor(box, new Float64Array(latLon), 8);
+let worst = 0;
+for (let i = 0; i < latLon.length / 2; i++) worst = Math.max(worst, Math.abs(r.h[i] - ramp(latLon[2 * i], latLon[2 * i + 1])));
+ok(r && r.valid === latLon.length / 2, `every vertex got a height (${r?.valid}/${latLon.length / 2})`);
+ok(worst < 0.05, `heights match the planted surface within 5 cm (worst ${worst.toFixed(4)} m)`);
+// negative control: nearest tile pixel (what the RGB canvas sampled) misses by a pixel's slope
+const sNear = (lat, lon) => {
+    const t = tileXY(lat, lon, r.z), px = Math.floor(t.x * TILE_PX), py = Math.floor(t.y * TILE_PX);
+    const ll = tileLatLon((px + 0.5) / TILE_PX, (py + 0.5) / TILE_PX, r.z);
+    return ramp(ll.lat, ll.lon);
+};
+let worstNear = 0;
+for (let i = 0; i < latLon.length / 2; i++) worstNear = Math.max(worstNear, Math.abs(sNear(latLon[2 * i], latLon[2 * i + 1]) - ramp(latLon[2 * i], latLon[2 * i + 1])));
+ok(worstNear > 20 * Math.max(worst, 1e-3), `control: nearest-pixel sampling misses by ${worstNear.toFixed(2)} m`);
+ok(terrariumDecode(...terrariumEncode(8848)) === 8848, 'Terrarium round trip at Everest');
 
-// 2. Terrarium decode anchors — encoding = (R·256 + G + B/256) − 32768 metres.
-assert(decodeTerrarium(128, 0, 0) === 0, `sea level (128,0,0) → 0 m`);
-// 8848 m (Everest): 32768 + 8848 = 41616 = 162·256 + 144 → (162,144,0)
-assert(decodeTerrarium(162, 144, 0) === 8848, `Everest (162,144,0) → 8848 m`);
-// −430 m (Dead Sea): 32768 − 430 = 32338 = 126·256 + 82 → (126,82,0)
-assert(decodeTerrarium(126, 82, 0) === -430, `Dead Sea (126,82,0) → −430 m (bathy/depression)`);
-// fractional metre via blue channel
-assert(near(decodeTerrarium(128, 0, 128), 0.5, 1e-9), `blue channel gives sub-metre (128,0,128) → 0.5 m`);
+// 5. holes
+const plan8 = planDemZoom(box, 128, { maxTiles: 16 });
+const xs = plan8.tiles.map((t) => t.x), xMax = Math.max(...xs);
+const holey = new EarthDemSource({ store: mkStore((q) => +q.get('x') === xMax), maxTiles: 16 });
+const rh = await holey.heightsFor(box, new Float64Array(latLon), 128);
+const holes = rh ? rh.n - rh.valid : latLon.length / 2;
+let holeHeights = true;
+if (rh) for (let i = 0; i < rh.n; i++) if (!rh.w[i] && rh.h[i] !== 0) holeHeights = false;
+ok(holes > 0 && rh && rh.valid > 0 && holeHeights, `a missing tile leaves ${holes} vertices at weight 0 with no height`);
+const s0 = sampleHeights([1, 2, 3, 4], () => null);
+ok(s0.valid === 0 && s0.maxM === null, 'nothing known ⇒ no height and no maximum');
 
-// 3. Drift guard: the GLSL decode in earth-terrain-patch.js must use the same
-// constants (·256, /256, −32768) as the JS decode.
-const vertSrc = readFileSync(new URL('../js/earth-terrain-patch.js', import.meta.url), 'utf8');
-assert(/c\.r \* 256\.0 \+ c\.g \+ c\.b \/ 256\.0\) - 32768\.0/.test(vertSrc),
-    `GLSL demMetres matches JS decodeTerrarium constants`);
-assert(/\* 255\.0/.test(vertSrc), `GLSL scales the 0..1 sample back to 0..255 before decode`);
+// 6. latest wins
+const slow = new EarthDemSource({ store: mkStore(), maxTiles: 16 });
+const p1 = slow.heightsFor(box, new Float64Array(latLon), 8);
+const p2 = slow.heightsFor(box, new Float64Array(latLon), 8);
+ok((await p1) === null && (await p2)?.valid > 0, 'a superseded request resolves null; the latest resolves');
+// The nested terrain rings ask on their own channels: one ring never cancels another.
+const rings = new EarthDemSource({ store: mkStore(), maxTiles: 16 });
+const q0 = rings.heightsFor(box, new Float64Array(latLon), 8, { channel: 'ring0' });
+const q1 = rings.heightsFor(box, new Float64Array(latLon), 8, { channel: 'ring1' });
+const q1b = rings.heightsFor(box, new Float64Array(latLon), 8, { channel: 'ring1' });
+const [r0, r1, r1b] = [await q0, await q1, await q1b];
+ok(r0?.valid > 0 && r1 === null && r1b?.valid > 0 && rings.lastBy.size === 2,
+    'per-channel latest-wins: two channels both resolve; a newer request on ring1 supersedes only ring1');
 
-// 4. pickZoom monotonic + clamped
-const zWide = pickZoom(20), zMid = pickZoom(5), zTight = pickZoom(1);
-assert(zWide <= zMid && zMid <= zTight, `pickZoom monotonic: ${zWide} ≤ ${zMid} ≤ ${zTight}`);
-assert(pickZoom(0.001) <= 12 && pickZoom(400) >= 6, `pickZoom clamped to [6,12]`);
-
-// 5. planDemTiles covers the footprint (Himalaya window) and stays in-grid
-const fp = { latMin: 27, latMax: 30, lonMin: 84, spanLonDeg: 3, spanLatDeg: 3 };
-const plan = planDemTiles(fp);
-const n = 1 << plan.z;
-let inGrid = true;
-for (const t of plan.tiles) if (t.x < 0 || t.x >= n || t.y < 0 || t.y >= n) inGrid = false;
-assert(inGrid, `all ${plan.tiles.length} tiles within [0, 2^${plan.z}) grid`);
-// the tile covering the SW corner must be in the plan
-const cx = ((Math.floor(lon2tileX(fp.lonMin, plan.z)) % n) + n) % n;
-const cy = Math.floor(lat2tileY(fp.latMax, plan.z));   // north = top row
-assert(plan.tiles.some(t => t.x === cx && t.y === cy), `plan includes the NW-corner tile (${cx},${cy})`);
-assert(near(plan.bounds.lonSpan, fp.spanLonDeg) && near(plan.bounds.latSpan, fp.latMax - fp.latMin),
-    `equirect output bounds equal the footprint`);
-
-// 6. Antimeridian straddle wraps columns
-const fpAM = { latMin: -1, latMax: 2, lonMin: 179, spanLonDeg: 3, spanLatDeg: 3 };
-const planAM = planDemTiles(fpAM);
-const nAM = 1 << planAM.z;
-let wrapped = true;
-for (const t of planAM.tiles) if (t.x < 0 || t.x >= nAM) wrapped = false;
-assert(wrapped, `antimeridian footprint wraps tile columns into [0, 2^${planAM.z})`);
-
-if (process.exitCode) {
-    console.error('\nearth-dem-inset: FAILED');
-} else {
-    console.log(`\nearth-dem-inset: ${checks} checks passed`);
-}
+console.log(failed ? `\nearth-dem-inset: ${failed} of ${checks} FAILED` : `\nearth-dem-inset: ${checks} checks passed`);
+if (failed) process.exitCode = 1;

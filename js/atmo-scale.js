@@ -217,6 +217,32 @@ export function cameraFloor(_exag) {
     return SURFACE_CLEARANCE_R + 0.0010;   // 1.0040
 }
 
+// ── Terrain (EarthView's displaced 3D ground, js/earth-terrain-patch.js) ─────
+// The GROUND is not on the troposphere ramp, and must not be: at E_NEAR (×55)
+// Everest would stand 485 km tall while the camera floor is 25 km up — the
+// viewer would sit inside the Himalaya. The ground's factor is therefore
+// bounded by the CAMERA'S OWN HEIGHT: the tallest relief on Earth, drawn,
+// stays below TERRAIN_HEADROOM of the camera's altitude, so no peak can ever
+// reach the camera wherever it looks. It is a pure function of camera
+// DISTANCE (never of the ground beneath it — the Mars AGL feedback trap),
+// ×1 at most down there and up to TERRAIN_E_MAX from orbit, where relief
+// would otherwise be invisible. Disclosed beside the atmosphere's factor.
+export const TERRAIN_MAX_KM    = 8.849;   // Everest — the bound, not a typical peak
+export const TERRAIN_HEADROOM  = 0.6;     // drawn Everest ≤ 60 % of the camera's altitude
+export const TERRAIN_E_MAX     = 10;      // = E_FAR: from orbit, ground and decks agree
+export const TERRAIN_E_MIN     = 1;       // never flatten below true scale
+
+/**
+ * Vertical exaggeration of the GROUND for a camera at `dist` globe radii.
+ * TERRAIN_HEADROOM · altitude / TERRAIN_MAX_KM, clamped to [E_MIN, E_MAX].
+ */
+export function terrainExaggerationAt(dist) {
+    if (!Number.isFinite(dist)) return TERRAIN_E_MAX;
+    const altKm = Math.max(0, dist - 1) * R_EARTH_KM;
+    const e = TERRAIN_HEADROOM * altKm / TERRAIN_MAX_KM;
+    return Math.max(TERRAIN_E_MIN, Math.min(TERRAIN_E_MAX, e));
+}
+
 /**
  * One-line disclosure for the HUD. The exaggeration is never allowed to be
  * silent — a viewer reading altitude off this globe must be told the column
