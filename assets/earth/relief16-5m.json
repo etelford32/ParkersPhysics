@@ -1,0 +1,29 @@
+{
+ "file": "relief16-5m.bin.gz",
+ "encoding": "q-delta-rows-shuffled",
+ "quant_m": 1,
+ "step_deg": 0.08333333333333333,
+ "nx": 4320,
+ "ny": 2160,
+ "north": 90,
+ "west": -180,
+ "cell": "centre",
+ "rows": "north-to-south",
+ "polar_cap_deg": null,
+ "content": "mean elevation of the 15\u2033 cells in each 5\u2032 cell, below-sea-level cells counted as 0 (m)",
+ "source": {
+  "name": "SRTM15+ V2.7",
+  "citation": "Tozer et al. 2019, Earth and Space Science 6, doi:10.1029/2019EA000658",
+  "url": "https://topex.ucsd.edu/pub/srtm15_plus/SRTM15_V2.7.nc",
+  "bytes": 6558708000,
+  "sha256": "d8d1c2bbec955919ef585a3f25f653eb2d79136d074d7a065a38cb5352784772",
+  "licence": "public domain (SRTM15+ README)"
+ },
+ "stats": {
+  "max_m": 6567,
+  "land_cells": 3228826,
+  "mean_land_m": 1095.3
+ },
+ "bytes": 3215567,
+ "sha256": "ac517ea0fdacc8bf430740ca438f65fbbffbd9eb3371576522bf623072bca49e"
+}

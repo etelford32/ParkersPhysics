@@ -64,7 +64,7 @@ function compare(grid, flipRows) {
 }
 const same = compare(g, false), ctrl = compare(g, true);
 // world's 10 m quantum rounds by ≤ 5 m, ours by ≤ 0.5 m; a cell rimmed by a below-sea-level lake
-// can carry a little more, which is what the p99/max bounds allow for.
+// (the Dead Sea, the Caspian shore) carries more — the clamp — which is why the bound is the p99.
 assert.ok(same.med <= 3 && same.p99 <= 5.6, `matches world.bin (median ${same.med}, p99 ${same.p99})`);
 assert.ok(ctrl.med > 200, `control (south-first rows) must miss: median ${ctrl.med}`);
 ok(`3×3 means match the sea-floor bake on ${same.n} all-land 0.25° cells: median ${same.med.toFixed(2)} m, p99 ${same.p99.toFixed(2)} m, max ${same.max.toFixed(1)} m (rows south-first: median ${ctrl.med.toFixed(0)} m)`);
@@ -96,7 +96,7 @@ ok(`Sahara neighbour steps that are exactly flat: ${(100 * z16).toFixed(0)} % at
 // ── 5. units + shader ─────────────────────────────────────────────────────────
 const tx = reliefTexels(g);
 const k = Math.floor(g.z.length / 2) + 1234;
-assert.equal(tx[k], Math.max(0, g.z[k]) / TOPO_M_PER_UNIT);
+assert.equal(tx[k], Math.fround(Math.max(0, g.z[k]) / TOPO_M_PER_UNIT));
 assert.deepEqual(reliefTexel(g), [1 / 4320, 1 / 2160]);
 assert.deepEqual([...TOPO_TEXEL_8BIT], [1 / 2048, 1 / 1024]);
 const skin = String(read('js/earth-skin.js'));

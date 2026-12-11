@@ -5426,6 +5426,11 @@ window.__evTerrain = () => ({
     dem: terrainPatch?.demState ?? null,
     light: terrainPatch ? { enabled: terrainPatch.lightEnabled, ...(terrainPatch.lightState || {}) } : null,
     setLight: (on) => terrainPatch?.setLightEnabled(on),
+    // Test hook: the globe's OWN relief shading (u_topology's bump). A scene built
+    // on a synthetic elevation route zeroes it so the synthetic DEM is the only
+    // terrain on screen — otherwise the real SRTM15+ relief under it shows through
+    // the light-off control.
+    setGlobalBump: (v) => { earthU.u_bump_strength.value = v; },
     source: demSource?.last ?? null,
     store: { size: getDemTileStore().size, ...getDemTileStore().stats },
 });

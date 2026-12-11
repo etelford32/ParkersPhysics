@@ -111,6 +111,10 @@ async function lightScene(page, heightAt, sunAltDeg) {
     const errors = await boot(page, '?terrain3d=1', { clouds: false });
     await flyAndSettle(page, LAT, LON, DIST);
     await page.waitForFunction(() => window.__evTerrain().dem, null, { timeout: 120_000 });
+    // The elevation here is SYNTHETIC; the globe's own relief under it is REAL (SRTM15+ since
+    // 2026-12-11, sharp enough that the light-off control read the Front Range's own slopes
+    // between the two bands: 61 vs 51). Zero the global bump so only the synthetic terrain exists.
+    await page.evaluate(() => window.__evTerrain().setGlobalBump(0));
     const { p, north } = await cameraFrame(page);
     const alt = sunAltDeg * Math.PI / 180;            // due SOUTH of the view centre
     await setSun(page, p.map((v, i) => Math.sin(alt) * v - Math.cos(alt) * north[i]));

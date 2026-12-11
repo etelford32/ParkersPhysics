@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { regionById, regionView } from '../js/earth-regions.js';
+import { gunzipSync } from 'node:zlib';
+import { decodeRelief, reliefAt } from '../js/earth-relief.js';
 import {
     boot, frames, setSun, cameraFrame, flyAndSettle, canvasShot, lum,
     transitions, seamColumn, cropPng, NORTH_OF,
@@ -192,10 +194,30 @@ test('relief: terrain shading without texel hatching at a low Sun', async ({ bro
     const check = newCheck('relief', 'Clean terrain relief at a low Sun',
         'The relief is SRTM15+ at 16 bits and 5′ (js/earth-relief.js), its slope a Sobel gradient: a low Sun shades real terrain without drawing height steps or compression-block edges as ridges.',
         '?relief=forward&relief16=0 — the one-texel forward difference on the 8-bit map, as the shader was before');
-    // The Sahara under a low Sun (the lighting check's terminator view):
-    // texel-scale ROUGHNESS (1-px second differences) must fall, and
-    // terrain at a 4-px scale must survive — a blur would pass the first
-    // and fail the second.
+    // The Sahara under a low Sun (the lighting check's terminator view).
+    // Measured against the GROUND, not against another picture: the 16-bit map
+    // resolves real ranges the 8-bit one could not, so plain pixel roughness
+    // rises with it and stops meaning "hatching". Each pixel's TRUE slope comes
+    // from the relief grid itself (5′ central differences): texel-scale
+    // ROUGHNESS on the flattest third of the ground is hatching by definition
+    // (there is nothing there to shade), and the correlation of 4-px relief
+    // with the true slope says the shading follows the terrain.
+    const relief = (() => {
+        const meta = JSON.parse(readFileSync(new URL('../assets/earth/relief16-5m.json', import.meta.url)));
+        return decodeRelief(meta, gunzipSync(readFileSync(new URL('../assets/earth/relief16-5m.bin.gz', import.meta.url))));
+    })();
+    const trueSlope = (lat, lon) => {
+        const d = 1 / 12, km = 111.195;
+        const gx = (reliefAt(relief, lat, lon + d) - reliefAt(relief, lat, lon - d)) / (2 * d * km * Math.cos(lat * Math.PI / 180));
+        const gy = (reliefAt(relief, lat + d, lon) - reliefAt(relief, lat - d, lon)) / (2 * d * km);
+        return Math.hypot(gx, gy);   // m per km
+    };
+    const corr = (a, b) => {
+        const n = a.length, ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n;
+        let sab = 0, saa = 0, sbb = 0;
+        for (let i = 0; i < n; i++) { sab += (a[i] - ma) * (b[i] - mb); saa += (a[i] - ma) ** 2; sbb += (b[i] - mb) ** 2; }
+        return sab / Math.sqrt(saa * sbb);
+    };
     const runs = {};
     for (const [mode, query] of [['shipped', ''], ['sobel8', '?relief16=0'], ['forward', '?relief=forward&relief16=0']]) {
         const page = await newPage(browser);
@@ -217,19 +239,26 @@ test('relief: terrain shading without texel hatching at a low Sun', async ({ bro
                 if (!h) return null;
                 const [lat, lon, nx, ny, nz] = h;
                 const mu0 = nx * sun[0] + ny * sun[1] + nz * sun[2];
-                return (lat > 15 && lat < 31 && lon > -12 && lon < 30 && mu0 > 0.1 && mu0 < 0.6) ? px[k] : null;
+                return (lat > 15 && lat < 31 && lon > -12 && lon < 30 && mu0 > 0.1 && mu0 < 0.6) ? [...px[k], lat, lon] : null;
             }).filter(Boolean);
         }, { W: img.width, H: img.height, sun });
         let rough = 0, coarse = 0, mean = 0, cx = 0, cy = 0;
-        for (const [x, y] of pts) {
+        const per = [];
+        for (const [x, y, lat, lon] of pts) {
             const L = lum(img, x, y);
-            rough += (Math.abs(lum(img, x - 1, y) - 2 * L + lum(img, x + 1, y)) + Math.abs(lum(img, x, y - 1) - 2 * L + lum(img, x, y + 1))) / 2;
+            const r1 = (Math.abs(lum(img, x - 1, y) - 2 * L + lum(img, x + 1, y)) + Math.abs(lum(img, x, y - 1) - 2 * L + lum(img, x, y + 1))) / 2;
             const xs = Math.min(img.width - 1, x + 4), ys = Math.min(img.height - 1, y + 4);
-            coarse += (Math.abs(lum(img, xs, y) - L) + Math.abs(lum(img, x, ys) - L)) / 2;
-            mean += L; cx += x; cy += y;
+            const c4 = (Math.abs(lum(img, xs, y) - L) + Math.abs(lum(img, x, ys) - L)) / 2;
+            rough += r1; coarse += c4; mean += L; cx += x; cy += y;
+            per.push({ r1, c4, slope: trueSlope(lat, lon) });
         }
         const n = Math.max(1, pts.length);
-        runs[mode] = { n: pts.length, roughness: rough / n, relief4px: coarse / n, meanL: mean / n, cx: cx / n, cy: cy / n, img, png, errors, reliefState };
+        const bySlope = [...per].sort((a, b) => a.slope - b.slope);
+        const flat = bySlope.slice(0, Math.floor(per.length / 3));
+        const flatRough = flat.reduce((t, p) => t + p.r1, 0) / Math.max(1, flat.length);
+        const slopeCorr = corr(per.map((p) => p.c4), per.map((p) => p.slope));
+        runs[mode] = { n: pts.length, roughness: rough / n, relief4px: coarse / n, meanL: mean / n, cx: cx / n, cy: cy / n, img, png, errors, reliefState,
+            flatRough, flatSlope: flat.at(-1)?.slope ?? null, slopeCorr };
         check.frames.push({ file: save(`relief-${mode}.png`, png), mode });
         await page.close();
     }
@@ -237,15 +266,23 @@ test('relief: terrain shading without texel hatching at a low Sun', async ({ bro
     for (const mode of ['shipped', 'sobel8', 'forward']) {
         check.frames.push({ file: save(`relief-${mode}-crop.png`, cropPng(runs[mode].img, at.cx - 150, at.cy - 70, 300, 140, 3)), mode, crop: true });
         const r = runs[mode];
-        check.metrics[mode] = { pixels: r.n, roughness: r3(r.roughness), relief4px: r3(r.relief4px), meanL: r3(r.meanL), relief: r.reliefState };
+        check.metrics[mode] = { pixels: r.n, roughness: r3(r.roughness), relief4px: r3(r.relief4px), meanL: r3(r.meanL), relief: r.reliefState,
+            flatRoughness: r3(r.flatRough), flatBelowMperKm: r3(r.flatSlope), reliefSlopeCorr: r3(r.slopeCorr) };
         gate(check, `no shader / page errors (${mode})`, r.errors.length, '=', 0);
     }
     gate(check, 'Sahara pixels measured', runs.shipped.n, '>', 2000);
     gate(check, 'the 16-bit SRTM15+ relief is live (shipped)', runs.shipped.reliefState === 'live' ? 1 : 0, '=', 1);
     gate(check, 'the 8-bit map is what the controls draw', (runs.sobel8.reliefState === 'off' && runs.forward.reliefState === 'off') ? 1 : 0, '=', 1);
-    // Measured 2026-10-30 (SwiftShader): roughness 0.30, 4-px relief 0.68 of the control's.
-    gate(check, 'texel-scale roughness, Sobel ÷ forward (control draws the hatching)', runs.shipped.roughness / runs.forward.roughness, '<', 0.5, { control: true });
-    gate(check, 'terrain relief at 4 px, Sobel ÷ forward (not blurred away)', runs.shipped.relief4px / runs.forward.relief4px, '>', 0.6);
+    // Until 2026-12-11 (8-bit map) these were whole-view ratios: roughness 0.30, 4-px relief 0.68 of
+    // the control's. On the 16-bit map the whole-view roughness RISES (real ranges, 0.61 of the
+    // control's) — which is why hatching is now measured only where the ground is flat.
+    gate(check, 'roughness on the flattest third of the ground, shipped ÷ forward (control draws the hatching)', runs.shipped.flatRough / runs.forward.flatRough, '<', 0.5, { control: true });
+    gate(check, 'terrain relief at 4 px, shipped ÷ forward (not blurred away)', runs.shipped.relief4px / runs.forward.relief4px, '>', 0.6);
+    // The 8-bit map's Sobel bought its clean flats by averaging the relief away (12.3 vs the
+    // control's 18.2); the 16-bit map keeps the flats as clean (2.8 vs 3.6) and the relief (18.0).
+    // The correlation of 4-px relief with the true slope is RECORDED, not gated: it is 0.31–0.32
+    // on both maps, because at this framing pixel contrast is mostly the day map's own albedo.
+    gate(check, 'terrain relief at 4 px, shipped ÷ the 8-bit map with the same Sobel (detail the old map lacked)', runs.shipped.relief4px / runs.sobel8.relief4px, '>', 1.25);
     finish(check);
 });
 
