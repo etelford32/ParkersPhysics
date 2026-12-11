@@ -8,28 +8,32 @@
  */
 import { getGzText } from './r2-archive.js';
 import { getSignedUrl } from './r2-client.js';
-import { SCHEMA } from '../../js/climalytix/point-tile.js';
+import { SCHEMA, NWP_SOURCES } from '../../js/climalytix/point-tile.js';
 
-export const NWP_ROOT = 'climalytix/nwp/gfs';
+export const NWP_ROOT = NWP_SOURCES.gfs.root;
 export const GRIDS = new Set(['0p25', '0p50', '1p00']);
 const MANIFEST_TTL_MS = 10 * 60_000;
 export const CACHE_TTL = 1800;
 export const CACHE_SWR = 3600;
 
-let cache = null;   // { grid, at, man }
+const cache = new Map();   // `${source}/${grid}` → { at, man }
 
-export function _resetCache() { cache = null; }
+export function _resetCache() { cache.clear(); }
 
-export async function manifestFor(grid, now) {
-    if (cache && cache.grid === grid && now - cache.at < MANIFEST_TTL_MS) return cache.man;
-    const ptr = await getGzText(`${NWP_ROOT}/${grid}/latest.json.gz`);
+export async function manifestFor(grid, now, source = 'gfs') {
+    const ck = `${source}/${grid}`;
+    const hit = cache.get(ck);
+    if (hit && now - hit.at < MANIFEST_TTL_MS) return hit.man;
+    const root = NWP_SOURCES[source]?.root;
+    if (!root) throw new Error(`unknown source ${source}`);
+    const ptr = await getGzText(`${root}/${grid}/latest.json.gz`);
     if (!ptr) return null;
     const { manifest } = JSON.parse(ptr);
     const text = await getGzText(manifest);
     if (!text) throw new Error(`manifest ${manifest} missing`);
     const man = JSON.parse(text);
     if (man.schema !== SCHEMA) throw new Error(`unknown tile schema ${man.schema}`);
-    cache = { grid, at: now, man };
+    cache.set(ck, { at: now, man });
     return man;
 }
 

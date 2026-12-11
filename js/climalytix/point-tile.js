@@ -101,10 +101,29 @@ export function readStencil(man, loc, topBytes, bottomBytes) {
 /** Age-based freshness of a run, for the route and the registry. */
 export const RUN_FRESH_S = 30 * 3600;
 export const RUN_STALE_S = 54 * 3600;
-export function runFreshness(runMs, nowMs) {
+/**
+ * Per SOURCE, because the two archives age differently. GFS: a run is on AWS
+ * ~5 h after its time and two runs a day are ingested. GEFS: only the 00z run
+ * reaches 840 h, and its f840 files land ~27 h after run time (measured
+ * 2026-12-08: members 02:26, geavg 03:27 UT the next day) — so a just-published
+ * GEFS run is already older than GFS's whole "fresh" window. Its limits are one
+ * day later than its own publication lag, plus a dropped schedule.
+ */
+export const RUN_LIMITS = Object.freeze({
+    gfs: Object.freeze({ fresh: RUN_FRESH_S, stale: RUN_STALE_S }),
+    gefs: Object.freeze({ fresh: 54 * 3600, stale: 78 * 3600 }),
+});
+export function runFreshness(runMs, nowMs, source = 'gfs') {
+    const lim = RUN_LIMITS[source] || RUN_LIMITS.gfs;
     const age = Math.max(0, Math.round((nowMs - runMs) / 1000));
-    return { age_seconds: age, freshness: age <= RUN_FRESH_S ? 'fresh' : age <= RUN_STALE_S ? 'stale' : 'expired' };
+    return { age_seconds: age, freshness: age <= lim.fresh ? 'fresh' : age <= lim.stale ? 'stale' : 'expired' };
 }
+
+/** The archive's sources: R2 root, default grid, and what a site read needs. */
+export const NWP_SOURCES = Object.freeze({
+    gfs: Object.freeze({ root: 'climalytix/nwp/gfs', grids: Object.freeze(['0p25', '0p50', '1p00']), grid: '0p25' }),
+    gefs: Object.freeze({ root: 'climalytix/nwp/gefs', grids: Object.freeze(['0p50']), grid: '0p50' }),
+});
 
 /**
  * The route's wire body for one site. Derived variables are computed HERE,
@@ -130,7 +149,7 @@ export function siteBody(man, loc, values, { lat, lon, nowMs }) {
     return {
         source: `climalytix-${man.source}`, role: 'archive', schema: man.schema,
         run: man.run, runMs: man.runMs, grid: man.grid,
-        ...runFreshness(man.runMs, nowMs),
+        ...runFreshness(man.runMs, nowMs, man.source),
         // The four grid nodes the value was interpolated from (box edges).
         site: { lat, lon, interpolation: 'bilinear', stencil: {
             north: loc.nodeLat, south: Math.round((loc.nodeLat - man.dlat) * 1e6) / 1e6,
@@ -166,7 +185,7 @@ export function toSiteSeries(body, specs, { fetchedAt = body?.runMs, freshness =
             t: body.times.map((t) => t - shift), v,
             issuedAt: body.runMs,
             provenance: { source: body.source, version: body.run, fetchedAt, freshness,
-                          note: `${body.grid} GFS run ${body.run}, bilinear to the site from four grid nodes` },
+                          note: `${body.grid} ${String(body.source ?? 'climalytix-gfs').replace('climalytix-', '').toUpperCase()} run ${body.run}, bilinear to the site from four grid nodes` },
             spatial,
         }));
     }
@@ -186,19 +205,23 @@ export function parseSite({ lat, lon }) {
 
 /** The ONE path builder for /api/climalytix/nwp: the same 0.01° rounding as
  *  parseSite, so the page and the route share one CDN cache key. */
-export function nwpPath({ lat, lon, grid = '0p25' }) {
+export function nwpPath({ lat, lon, grid = null, source = 'gfs' }) {
     const q = parseSite({ lat, lon });
     if (q.error) throw new RangeError(q.error);
-    return `/api/climalytix/nwp?lat=${q.lat.toFixed(2)}&lon=${q.lon.toFixed(2)}${grid === '0p25' ? '' : `&grid=${grid}`}`;
+    const src = NWP_SOURCES[source];
+    if (!src) throw new RangeError(`unknown source ${source}`);
+    const g = grid ?? src.grid;
+    return `/api/climalytix/nwp?lat=${q.lat.toFixed(2)}&lon=${q.lon.toFixed(2)}`
+        + (source === 'gfs' ? '' : `&source=${source}`) + (g === src.grid ? '' : `&grid=${g}`);
 }
 
 /** The route's degraded answer (200 + expired + reasons, series null). One
  *  copy, so the browser mocks and the route cannot disagree on its shape. */
-export function degradedNwp(site, grid, reason, nowMs) {
+export function degradedNwp(site, grid, reason, nowMs, source = 'gfs') {
     return {
-        source: 'climalytix-gfs', role: 'archive', grid, freshness: 'expired', reasons: [reason],
+        source: `climalytix-${source}`, role: 'archive', grid, freshness: 'expired', reasons: [reason],
         generated_at: new Date(nowMs).toISOString(), site, series: null,
-        note: 'Our own GFS archive is unavailable for this request; nothing is substituted.',
+        note: `Our own ${source.toUpperCase()} archive is unavailable for this request; nothing is substituted.`,
     };
 }
 
@@ -213,7 +236,7 @@ export function degradedNwp(site, grid, reason, nowMs) {
  *     and no_run_published are not (waiting cannot fix a missing secret or a
  *     worker that wrote to a different bucket than the site reads).
  */
-export function checkNwpProbe(body, { expectRun = null } = {}) {
+export function checkNwpProbe(body, { expectRun = null, needVar = 'tempC' } = {}) {
     const problems = [];
     let retry = false;
     if (!body || typeof body !== 'object') return { problems: ['the route did not answer JSON'], retry: true };
@@ -226,7 +249,9 @@ export function checkNwpProbe(body, { expectRun = null } = {}) {
         return { problems: [`no series: ${reason ?? 'no reason given'}${hint}`], retry };
     }
     if (body.freshness !== 'fresh') problems.push(`freshness is ${body.freshness} (run ${body.run}, ${Math.round((body.age_seconds ?? 0) / 3600)} h old)`);
-    if (!body.series.tempC?.some((x) => Number.isFinite(x))) problems.push('the series has no finite temperature');
+    if (!body.series[needVar]?.some((x) => Number.isFinite(x))) {
+        problems.push(needVar === 'tempC' ? 'the series has no finite temperature' : `the series has no finite ${needVar}`);
+    }
     if (expectRun && body.run !== expectRun) {
         problems.push(`serving run ${body.run}, the ingest published ${expectRun}`);
         retry = true;
@@ -408,7 +433,7 @@ export function fieldBody(man, plan, varId, values, { nowMs, site, extra = null 
     return {
         ...(fields ? { vars: Object.keys(fields), fields } : {}),
         source: `climalytix-${man.source}`, role: 'archive', schema: man.schema,
-        run: man.run, runMs: man.runMs, grid: man.grid, ...runFreshness(man.runMs, nowMs),
+        run: man.run, runMs: man.runMs, grid: man.grid, ...runFreshness(man.runMs, nowMs, man.source),
         site, var: varId, unit: v?.unit ?? null,
         latN: plan.latN, lonW: plan.lonW, dlat: man.dlat, dlon: man.dlon,
         nRows: plan.nRows, nCols: plan.nCols, times: man.times, leadsH: man.leadsH,

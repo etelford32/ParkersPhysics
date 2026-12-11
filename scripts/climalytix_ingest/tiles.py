@@ -75,6 +75,19 @@ GFS_VARS = [
 ]
 
 
+# The GEFS worker's table (scripts/climalytix_ingest/gefs.py) — a SEPARATE run under
+# climalytix/nwp/gefs/0p50/, so it never shifts a GFS var index. 6-hourly precipitation
+# to 840 h: the PUBLISHED 31-member mean (`precipMm`, what data/precip/calibration.json's
+# operational fit was trained on) and the five members the GEFS v12 reforecast carries
+# every day (c00 + p01..p04 — the spread term's input). Order is the on-disk var index —
+# append only. ±327 mm per 6 h at 0.01 mm.
+GEFS_MEMBERS = ('avg', 'c00', 'p01', 'p02', 'p03', 'p04')
+GEFS_VARS = [
+    {'id': 'precipMm' if m == 'avg' else f'precipMm_{m}', 'member': m, 'grib': ('APCP', 'surface'), 'kind': 'acc',
+     'unit': 'mm', 'quantity': 'precip', 'agg': 'sum', 'scale': 0.01, 'offset': 0.0, 'convert': None, 'floor': 0.0}
+    for m in GEFS_MEMBERS
+]
+
 def convert(field, how):
     if how is None:
         return field

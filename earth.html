@@ -327,6 +327,7 @@ html.theme-light .tc-strip-tip {
 }
 html.theme-light .tc-strip-tip-head { color: #006a91; }
 html.theme-light .tc-strip-tip-src  { color: #5a6a7a; }
+html.theme-light .tc-strip-tip-rain { color: #1f6fd0; }
 html.theme-light .tc-strip-mark { background: rgba(255,255,255,.95); color: #3d6a7a; }
 html.theme-light .tc-strip-mark.ev-rain-start { color: #1f6fd0; }
 html.theme-light .tc-strip-mark.ev-rain-stop  { color: #4f6a90; }
@@ -714,7 +715,7 @@ body.ev-verdict-solo #mobile-toolbar .mtb-btn[data-panel="loc-panel"] { display:
 #coord-tip.show { opacity:1; }
 
 /* ─── City hover tooltip (major-city dots) ───────────────────── */
-#city-tip, #ocean-tip, #air-quality-tip, #pollution-tip, #wildfire-tip, #station-tip, #residual-tip, #volcano-tip, #glacier-tip, #rgi-tip {
+#city-tip, #ocean-tip, #air-quality-tip, #pollution-tip, #wildfire-tip, #station-tip, #residual-tip, #volcano-tip, #glacier-tip, #rgi-tip, #rain-tip {
     position:fixed; z-index:56; display:none; pointer-events:none;
     background:rgba(2,10,20,.9); border:1px solid rgba(77,219,255,.45);
     border-radius:8px; padding:7px 11px; white-space:nowrap;
@@ -748,6 +749,18 @@ body.ev-verdict-solo #mobile-toolbar .mtb-btn[data-panel="loc-panel"] { display:
 #glacier-tip .cty-hint { color:#7f93b3; font-size:9px; margin-top:4px; }
 #glacier-tip a { color:#8fd3ff; }
 #rgi-tip { border-color:rgba(109,167,236,.5); white-space:normal; max-width:280px; }
+#rain-tip { border-color:rgba(80,155,235,.5); white-space:normal; max-width:300px; }
+#rain-tip.pinned { pointer-events:auto; }
+#rain-tip .cty-name { color:#f0f6ff; font-size:12px; font-weight:700; }
+#rain-tip .cty-sub { color:#bfe3ff; font-size:10px; margin-top:1px; }
+#rain-tip .vt-row { color:#c6d4e8; font-size:10px; margin-top:2px; }
+#rain-tip .cty-hint { color:#7f93b3; font-size:9px; margin-top:4px; }
+#rain-tip .rain-bar { display:flex; height:7px; border-radius:3px; overflow:hidden; margin-top:4px; }
+#rain-tip .rain-bar span { display:block; height:100%; }
+.lyr-rain-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin:0 4px 0 2px; vertical-align:middle; box-shadow:0 0 0 1px rgba(3,8,16,.85); }
+#rain-note[hidden] { display:none; }
+#rain-week { margin-left:auto; background:#0b1322; color:#9ab; border:1px solid rgba(255,255,255,.12); border-radius:4px; font-size:10px; padding:1px 2px; }
+html.theme-light #rain-week { background:#fff; color:#234; border-color:rgba(0,40,90,.2); }
 #rgi-tip.pinned { pointer-events:auto; }
 #rgi-tip .cty-name { color:#f0f6ff; font-size:12px; font-weight:700; }
 #rgi-tip .cty-sub { color:#bfe3ff; font-size:10px; margin-top:1px; }
@@ -2564,6 +2577,7 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 .tc-strip-tip[hidden] { display: none; }
 .tc-strip-tip-head { color: #0ee; font: 600 10px ui-monospace, monospace; margin-bottom: 2px; }
 .tc-strip-tip-src  { color: #8aa; font-size: 9.5px; margin-top: 2px; }
+.tc-strip-tip-rain { color: #8fc2ff; font-size: 10px; margin-top: 2px; }
 @media (max-width: 768px) { #tc-strip { height: 44px; } }
 /* Event markers ride a 13 px lane at the strip's top (js/time-strip.js
    MARK_LANE). Real buttons: tab-reachable, labelled, click = jump there. */
@@ -2866,6 +2880,15 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
    floating column. */
 @media (min-width: 641px) {
     body #storm-watch-panel { top: max(130px, calc(var(--ev-timebar-bottom, 192px) + 10px)); }
+}
+/* The cookie-consent banner (js/cookie-consent.js, fixed bottom:0, z 9000)
+   sat ON TOP of the phone toolbar, so a first visit could reach none of
+   the dock buttons — Storm Watch included — until it was answered
+   (measured 2026-12 at 390x844). On phones it docks just above the
+   toolbar via the same measured --ev-sheet-bottom the Storm Watch sheet
+   uses. `body .…` beats the banner's mount-time injected rule. */
+@media (max-width: 768px) {
+    body .pp-consent-banner { bottom: var(--ev-sheet-bottom, 56px); max-height: 60vh; overflow-y: auto; }
 }
 @media (max-width: 640px) {
     /* Mirrors the card's own calc(100dvh - 120px), rebased on the new
@@ -3213,6 +3236,15 @@ import './js/telemetry.js';
         <div class="vt-row" id="glacier-tip-mb">—</div>
         <div class="cty-hint" id="glacier-tip-hint">NASA ITS_LIVE · tap to pin</div>
     </div>
+    <div id="rain-tip" role="dialog" aria-label="Rain odds at a gauge">
+        <div class="cty-name" id="rain-tip-name">—</div>
+        <div class="cty-sub" id="rain-tip-sub">—</div>
+        <div class="rain-bar" id="rain-tip-bar"></div>
+        <div class="vt-row" id="rain-tip-odds">—</div>
+        <div class="vt-row" id="rain-tip-amounts">—</div>
+        <div class="cty-hint" id="rain-tip-hint">GEFS weekly odds, calibrated · tap to pin</div>
+    </div>
+
     <div id="rgi-tip" role="dialog" aria-label="Glacier (RGI 7.0)">
         <div class="cty-name" id="rgi-tip-name">—</div>
         <div class="cty-sub" id="rgi-tip-sub">—</div>
@@ -3431,6 +3463,7 @@ import './js/telemetry.js';
             <div class="lyr-section-hdr"><span>SURFACE &amp; ATMOSPHERE</span><span class="lyr-chevron">▾</span></div>
             <div class="lyr-section-body"><div class="lyr-grid">
                 <div class="lyr"><input type="checkbox" id="lyr-clouds" checked><span class="lyr-status" data-layer="clouds" title="waiting"></span><label for="lyr-clouds">Cloud Cover</label><label class="lyr-rd" for="rd-clouds" title="Show cloud cover (%) on cursor hover"><input type="checkbox" id="rd-clouds"><span class="lyr-rd-badge">#</span></label></div>
+                <div class="lyr" title="Rain and snow falling out of the clouds, from the weather frame at the slider's instant. Each shaft hangs from the cloud base (the lifting condensation level from 2 m temperature and humidity), leans with the wind (snow, falling slower, leans further), and ends where its median drop has evaporated: at the ground, or above it as VIRGA in dry air. Phase from the wet-bulb temperature: grey-blue rain, white snow. Derived physics on 5° fields — the cell-and-streak texture is invented (amount kept). With 3-D clouds the shafts hang from the cloud base; where this device draws flat cloud layers instead (software rendering, phones) they leave the drawn layer and evaporate from the cloud base below it."><input type="checkbox" id="lyr-shafts" checked><span class="lyr-status" data-layer="shafts" title="waiting"></span><label for="lyr-shafts">Rain shafts (3D)</label></div>
                 <div class="lyr" title="Disable procedural fill — show only measured cloud cover, with hatched no-data regions where the satellite mosaic didn't see (poles, between-disc gaps)."><input type="checkbox" id="lyr-research-mode"><label for="lyr-research-mode">Research Mode (measured-only)</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-atm"><label for="lyr-atm">Atmosphere</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-aurora"><span class="lyr-status" data-layer="aurora" title="waiting for SWPC"></span><label for="lyr-aurora">Aurora</label></div>
@@ -3566,9 +3599,26 @@ import './js/telemetry.js';
                 <div class="lyr"><input type="checkbox" id="lyr-isobars" checked><span class="lyr-status" data-layer="isobars" title="waiting"></span><label for="lyr-isobars">Isobars</label><label class="lyr-rd" for="rd-pressure" title="Show mean sea-level pressure (MSLP, hPa) on cursor hover"><input type="checkbox" id="rd-pressure"><span class="lyr-rd-badge">#</span></label></div>
                 <div class="lyr" title="Synoptic fronts detected from the temperature gradient and wind. Blue = cold front (cold air advancing into warm), red = warm front (warm air advancing into cold), grey = stationary. Mid-latitudes only (|lat| < 75°)."><input type="checkbox" id="lyr-fronts"><span class="lyr-status" data-layer="fronts" title="waiting"></span><label for="lyr-fronts">Fronts</label></div>
                 <div class="lyr" title="Column probe — click anywhere on the globe to pin a vertical-profile card for that point: wind at 10 m / 850 / 500 / 250 hPa, temperatures, cloud decks + estimated cloud-top height (IR), CAPE, and 850→500 shear. Every value is assembled from buffers already on this page (no new fetches), with per-source data ages in the footer."><input type="checkbox" id="lyr-probe"><label for="lyr-probe">Column Probe (click globe)</label></div>
+                <div class="lyr" title="Rain odds for a whole WEEK, 1 to 4 weeks out, at 11,659 long-record rain gauges: the NOAA GEFS ensemble's weekly total against that gauge's own 2016–2024 normal, through the calibration measured on 20 years of reforecasts (the same odds as the Rain odds card). Blue = odds tilt wetter, amber = drier, pale = near normal; small grey = no call (the odds are too weak to lead with — weeks 3–4 never earn one). Follows the time slider's week. Gauges only: between them nothing is filled in. ~280 KB, loaded on first enable."><input type="checkbox" id="lyr-rain"><span class="lyr-status" data-layer="rain" title="off — enable to load"></span><label for="lyr-rain">Rain odds (weeks)</label>
+                    <select id="rain-week" title="Which week: follow the time slider, or pick one">
+                        <option value="follow" selected>slider</option>
+                        <option value="1">wk 1</option>
+                        <option value="2">wk 2</option>
+                        <option value="3">wk 3</option>
+                        <option value="4">wk 4</option>
+                    </select>
+                </div>
                 <div class="lyr"><input type="checkbox" id="lyr-alerts"><span class="lyr-status" data-layer="alerts" title="waiting"></span><label for="lyr-alerts">Storm Alerts</label></div>
                 <div class="lyr" title="5-day kinematic extrapolation cone for every active tropical cyclone. NOT NHC's official forecast — this is a great-circle projection of current motion with NHC's published average track-error radii applied for the cone width. Click a storm card to focus its cone."><input type="checkbox" id="lyr-storm-tracks"><span class="lyr-status" data-layer="storm-tracks" title="waiting"></span><label for="lyr-storm-tracks">Storm Tracks (5-day)</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-earthquakes"><span class="lyr-status" data-layer="earthquakes" title="waiting"></span><label for="lyr-earthquakes">Earthquakes</label></div>
+            </div>
+            <div class="lyr-vol-note" id="rain-note" hidden>
+                <span class="lyr-rain-dot" style="background:rgb(80,155,235)"></span>wetter ·
+                <span class="lyr-rain-dot" style="background:rgb(230,160,60)"></span>drier ·
+                <span class="lyr-rain-dot" style="background:rgb(190,200,212)"></span>near normal ·
+                <span class="lyr-rain-dot" style="background:rgba(150,160,175,.55);width:5px;height:5px"></span>no call.
+                <span id="rain-note-line">Loading…</span>
+                Bigger dot = stronger odds. Clouds show the HOUR on the slider; these dots show the WEEK it falls in, from one GEFS run (about a day old when published). Weeks are counted in UTC days from the run; each gauge's own week is its local days (at most 12 h apart).
             </div>
             <!-- Atmospheric profile sub-group: derived overlays that share
                  the existing weather DataTextures (no new fetches). Keeping
@@ -4613,7 +4663,9 @@ import { cloudTopHeightKm } from './js/cloud-mosaic-core.js';
 // in ONE place (js/atmo-scale.js). Never hard-code a shell radius here again.
 import * as AtmoScale from './js/atmo-scale.js';
 import { createVolumeUniforms, createVolumeMesh, marchLadder, writeFlowUniforms,
-         VolumeCompositor, SAT_ADVECT_ALT_KM } from './js/cloud-volume.js';
+         VolumeCompositor, SAT_ADVECT_ALT_KM, createNeutralWindTexture } from './js/cloud-volume.js';
+import { PrecipShafts, gpuMassProfile, plantedWeatherTextures } from './js/precip-shafts.js';
+import { decalShellAltKm as W_decalAlt, decalRadius as W_decalRadius } from './js/weather-derived.js';
 import { clampedLeadSec, windGainAt, AGE_FULL_SCALE_S as SAT_AGE_FULL_SCALE_S, R_EARTH_M as CLOUD_R_EARTH_M } from './js/cloud-time.js';
 import { WindColumns } from './js/wind-column.js';
 // Module singleton — already booted by the early telemetry side-effect
@@ -4709,6 +4761,7 @@ import { WildfireLayer } from './js/wildfire-layer.js';
 import { EarthVolcanoLayer } from './js/earth-volcano-layer.js';
 import { EarthGlacierLayer, STATE_STYLE as GLACIER_STATE_STYLE } from './js/earth-glacier-layer.js';
 import { EarthGlacierCatalogLayer } from './js/earth-glacier-catalog-layer.js';
+import { EarthRainLayer } from './js/earth-rain-layer.js';
 import { AqiHeatmapLayer } from './js/aqi-heatmap-layer.js';
 import { IntlStationsLayer } from './js/intl-stations-layer.js';
 import { ResidualLayer } from './js/residual-layer.js';
@@ -5409,9 +5462,32 @@ const cloudMat = new THREE.ShaderMaterial({
     vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG,
     uniforms: cloudU, transparent: true, depthWrite: false,
     // Seam-safe mosaic taps — see normalToUVMip in js/geo/coords.glsl.js.
-    defines: { ...SEAMLESS_DEFINES }, extensions: { derivatives: true },
+    // DECAL_BEND 1: the composite shell sinks toward the column's cloud base
+    // by its low-cloud share (CLOUD_VERT; weather-derived decalShellAltKm).
+    defines: { ...SEAMLESS_DEFINES, DECAL_BEND: 1 }, extensions: { derivatives: true },
+    // DoubleSide for the UNDERSIDE: CLOUD_FRAG draws a back face only while
+    // the camera is beneath the shell there (darkened by the deck's T/R);
+    // from outside every back face is discarded and the picture is unchanged.
+    side: THREE.DoubleSide,
 });
+// THE FLAT CLOUDS STAND ON THE CLOUD BASE (2026-12-11): the decal shells
+// (composite + the split LOW shell) are bent per column to where the 3-D
+// march draws the low deck. `?cloudbend=0` is the old fixed shells (the A/B
+// and the gates' negative control); research mode never bends (derived
+// vertical structure is not a measurement).
+var _decalBendWanted = new URLSearchParams(location.search).get('cloudbend') !== '0';
+cloudU.u_decal_bend.value = _decalBendWanted ? 1 : 0;
+// The underside of the bent shells (2026-12-11): `?cloudunder=0` is the old
+// front-faces-only shell (the A/B and the gate's negative control); research
+// mode never shades one (the dimming is derived, not measured).
+var _decalUnderWanted = new URLSearchParams(location.search).get('cloudunder') !== '0';
+cloudU.u_decal_under.value = _decalUnderWanted ? 1 : 0;
 const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
+// The vertex shader moves this shell OFF the sphere its bounding volume was
+// built for (bent up to 4.2 km, at ×55 well outside it), so three's frustum
+// test on the unbent sphere would drop it whenever that sphere left the view
+// — measured: a camera under a bent deck looking up saw nothing. Never cull.
+cloudMesh.frustumCulled = false;
 cloudMesh.renderOrder = 3;   // after atmosphere glow, so clouds alpha-blend on top
 scene.add(cloudMesh);
 
@@ -5436,16 +5512,18 @@ scene.add(cloudMesh);
 // _updateCloudShellMode stays TDZ-safe.
 var cloudShellMeshes = null;
 {
-    const mkShell = (radius, layer, lift, order) => {
+    const mkShell = (radius, layer, lift, order, bend = null) => {
         const geo = new THREE.IcosahedronGeometry(radius, ICO_LEVEL);
         const mat = new THREE.ShaderMaterial({
             vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG,
             uniforms: Object.assign({}, cloudU, { u_shell_lift: { value: lift } }),
             transparent: true, depthWrite: false,
-            defines: { SHELL_SPLIT: 1, SHELL_LAYER: layer, ...SEAMLESS_DEFINES },
+            side: bend != null ? THREE.DoubleSide : THREE.FrontSide,
+            defines: { SHELL_SPLIT: 1, SHELL_LAYER: layer, ...SEAMLESS_DEFINES, ...(bend != null ? { DECAL_BEND: bend } : {}) },
             extensions: { derivatives: true },
         });
         const mesh = new THREE.Mesh(geo, mat);
+        if (bend != null) mesh.frustumCulled = false;   // bent off its bounding sphere (see cloudMesh)
         mesh.renderOrder = order;
         mesh.visible = false;
         scene.add(mesh);
@@ -5456,9 +5534,12 @@ var cloudShellMeshes = null;
     // its u_shell_lift is 0) — change them together or the aggregate and
     // split renders drift apart at the terminator.
     cloudShellMeshes = [
-        mkShell(R_CLOUD_LOW,  0, -0.04, 3.0),   // low decks darken first…
-        mkShell(R_CLOUD_MID,  1,  0.04, 3.1),
-        mkShell(R_CLOUD_HIGH, 2,  0.14, 3.2),   // …cirrus keeps the alpenglow
+        // DECAL_BEND 0: the low shell on the LCL; 2 / 3: the mid / high shells
+        // at the centroid of the march's own deck under the OBSERVED IR top
+        // (weather-derived deckShellAltKm) — fixed where nothing was observed.
+        mkShell(R_CLOUD_LOW,  0, -0.04, 3.0, 0),   // low decks darken first… (bent to the LCL)
+        mkShell(R_CLOUD_MID,  1,  0.04, 3.1, 2),
+        mkShell(R_CLOUD_HIGH, 2,  0.14, 3.2, 3),   // …cirrus keeps the alpenglow
     ];
 }
 
@@ -5511,6 +5592,341 @@ var cloudVolumeCompositor = null;
     scene.add(cloudVolumeCompositor.quad);
 }
 
+// ── The low deck stands on the LCL (EARTHVIEW_WEATHER_TIME_ENGINE_PLAN.md task 8)
+// The march draws the low deck from each column's lifting condensation level
+// (js/weather-derived.js, the SAME base the rain shafts hang from) rather
+// than the fixed 0.4 km étage. `?cloudbase=fixed` is the A/B — the old law,
+// bit for bit — and the browser gate's negative control.
+if (cloudVolumeU && new URLSearchParams(location.search).get('cloudbase') === 'fixed') {
+    cloudVolumeU.u_lcl_base.value = 0;
+}
+// An observed IR top below the LCL lowers the base (weather-derived.js
+// reconcileLowBase); `?cloudobs=0` is the old cap-only rule, the A/B and the
+// browser gate's negative control.
+if (cloudVolumeU && new URLSearchParams(location.search).get('cloudobs') === '0') {
+    cloudVolumeU.u_obs_base.value = 0;
+}
+// Test / capture hook: plant a column into the MARCH's own inputs (the
+// decal shells and the surface keep the page's shared textures), render the
+// march alone and read its rows back.
+window.__cloudBase = (() => {
+    if (!cloudVolumeU || !cloudVolumeCompositor) return null;
+    const KEYS = ['u_cloud_layers', 'u_weather', 'u_wind', 'u_cloud_data_strength', 'u_satellite_on', 'u_sat_weight',
+                  'u_satellite', 'u_sat_detail_on', 'u_sat_blend', 'u_sat_lead'];
+    const live = Object.fromEntries(KEYS.map(k => [k, cloudVolumeU[k]]));
+    return {
+        plant(spec) {
+            if (!spec) { for (const k of KEYS) cloudVolumeU[k] = live[k]; return null; }
+            const { weather, cloudLayers } = plantedWeatherTextures(spec);
+            cloudVolumeU.u_weather = { value: weather };
+            cloudVolumeU.u_cloud_layers = { value: cloudLayers };
+            cloudVolumeU.u_wind = { value: createNeutralWindTexture() };
+            cloudVolumeU.u_cloud_data_strength = { value: 1 };
+            cloudVolumeU.u_satellite_on = { value: 0 };
+            cloudVolumeU.u_sat_weight = { value: 0 };
+            if (spec.sat) {
+                // A planted OBSERVATION over the same disc (plantedSatTexture).
+                const t = plantedSatTexture(spec);
+                cloudVolumeU.u_satellite = { value: t };
+                cloudVolumeU.u_satellite_on = { value: 1 };
+                cloudVolumeU.u_sat_weight = { value: 1 };
+                cloudVolumeU.u_sat_detail_on = { value: 0 };
+                cloudVolumeU.u_sat_blend = { value: 0 };
+                cloudVolumeU.u_sat_lead = { value: 0 };
+            }
+            return spec;
+        },
+        setObs: (on) => { cloudVolumeU.u_obs_base.value = on ? 1 : 0; return cloudVolumeU.u_obs_base.value; },
+        setLcl: (on) => { cloudVolumeU.u_lcl_base.value = on ? 1 : 0; return cloudVolumeU.u_lcl_base.value; },
+        state: () => ({ lcl: cloudVolumeU.u_lcl_base.value, obs: cloudVolumeU.u_obs_base.value, exag: cloudVolumeU.u_exag.value,
+                        mode: window.__evCloudMode?.() ?? null }),
+        // Render the march ALONE (planted or live) and return, per target row
+        // (bottom → top), the largest alpha between columns [x0, x1).
+        soloRows: ({ x0 = 0.45, x1 = 0.55, steps = 48 } = {}) => {
+            const vis = cloudVolumeMesh.visible, st = cloudVolumeU.u_steps.value;
+            cloudVolumeMesh.visible = true;
+            cloudVolumeU.u_steps.value = steps;
+            cloudVolumeU.u_earth_rot.value = earthMesh.rotation.y;
+            cloudVolumeCompositor.render(renderer, camera);
+            cloudVolumeMesh.visible = vis;
+            cloudVolumeU.u_steps.value = st;
+            const rt = cloudVolumeCompositor.rt;
+            const w = rt.width, h = rt.height, half = rt.texture.type === THREE.HalfFloatType;
+            const buf = half ? new Uint16Array(w * h * 4) : new Uint8Array(w * h * 4);
+            renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+            const a = (k) => half ? THREE.DataUtils.fromHalfFloat(buf[k]) : buf[k] / 255;
+            const rows = [];
+            for (let y = 0; y < h; y++) {
+                let m = 0;
+                for (let x = Math.floor(x0 * w); x < Math.ceil(x1 * w); x++) m = Math.max(m, a((y * w + x) * 4 + 3));
+                rows.push(m);
+            }
+            return { w, h, rows };
+        },
+    };
+})();
+
+// A planted satellite OBSERVATION over a planted disc: full cover inside the
+// cloud disc, the IR top + confidence over the (possibly wider) observed
+// disc, the IR code whose decode (26.85 − b·105 at 6.5 K/km against the
+// planted 2 m T) is the requested top. Shared by __cloudBase (the march) and
+// __cloudDecal (the flat shells), so both are given the same observation.
+function plantedSatTexture(spec) {
+    const { lat, lon, tC } = spec;
+    const radiusDeg = spec.sat.radiusDeg ?? spec.radiusDeg ?? 4;
+    const W = 360, H = 180, d = new Float32Array(W * H * 4);
+    const b = (26.85 - (tC - 6.5 * spec.sat.topKm)) / 105;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+        const la = -89.5 + j, lo = -179.5 + i, k = (j * W + i) * 4;
+        const dLon = ((lo - lon + 540) % 360) - 180;
+        const dd = Math.hypot(la - lat, dLon * Math.cos(lat * Math.PI / 180));
+        const seen = dd <= radiusDeg, cloud = dd <= (spec.radiusDeg ?? 4);
+        d[k] = cloud ? 1 : 0; d[k + 1] = 0; d[k + 2] = seen ? b : 0; d[k + 3] = seen ? (spec.sat.conf ?? 1) : 0;
+    }
+    const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.FloatType);
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+    t.flipY = true; t.needsUpdate = true;
+    return t;
+}
+
+// Test hook: WHERE the bent decal shell stands over a column. Renders the
+// page's own CLOUD_VERT (same defines, same mesh scale + rotation as the
+// shell it stands in for) over planted textures with a fragment shader that
+// writes the vertex shader's OWN world radius, and reads the column's pixel
+// back. Inert unless called; the drawn shells are untouched.
+window.__cloudDecal = {
+    // mode 'composite' | 'split' (the low shell) | 'mid' | 'high'; `sat`
+    // ({ topKm, conf, radiusDeg }) plants an observed IR top over the column.
+    probeAlt({ lat, lon, mode = 'composite', bend = 1, tC, rhPct, low = 0.9, radiusDeg = 15, sat = null }) {
+        const DB = { split: 0, composite: 1, mid: 2, high: 3 }[mode];
+        const ref = DB === 1 ? cloudMesh : cloudShellMeshes[DB === 0 ? 0 : DB - 1];
+        const { weather, cloudLayers } = plantedWeatherTextures({ lat, lon, radiusDeg, tC, rhPct, rateMmH: 0, low });
+        const satTex = sat ? plantedSatTexture({ lat, lon, tC, radiusDeg, sat }) : null;
+        const mat = new THREE.ShaderMaterial({
+            vertexShader: CLOUD_VERT,
+            fragmentShader: 'varying vec3 vWorldPos; void main(){ gl_FragColor = vec4(length(vWorldPos), 0.0, 0.0, 1.0); }',
+            uniforms: { u_weather: { value: weather }, u_cloud_layers: { value: cloudLayers },
+                        u_decal_bend: { value: bend }, u_exag: { value: cloudU.u_exag.value },
+                        u_satellite: { value: satTex }, u_satellite_on: { value: satTex ? 1 : 0 },
+                        u_sat_weight: { value: satTex ? 1 : 0 } },
+            defines: { ...SEAMLESS_DEFINES, DECAL_BEND: DB },
+        });
+        const mesh = new THREE.Mesh(ref.geometry, mat);
+        mesh.frustumCulled = ref.frustumCulled;
+        mesh.scale.copy(ref.scale); mesh.rotation.copy(ref.rotation); mesh.position.copy(ref.position);
+        mesh.updateMatrixWorld(true);
+        const sc = new THREE.Scene(); sc.add(mesh);
+        const a = lat * Math.PI / 180, b = lon * Math.PI / 180;
+        const local = new THREE.Vector3(Math.cos(a) * Math.cos(b), Math.sin(a), -Math.cos(a) * Math.sin(b));
+        const dir = local.applyEuler(ref.rotation).normalize();
+        const cam = new THREE.PerspectiveCamera(2, 1, 0.5, 10);
+        cam.position.copy(dir).multiplyScalar(3); cam.up.set(0, 1, 0);
+        if (Math.abs(dir.y) > 0.99) cam.up.set(1, 0, 0);
+        cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
+        const rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.FloatType, depthBuffer: true });
+        const prevRt = renderer.getRenderTarget(), prevClear = renderer.getClearAlpha(), prevCol = renderer.getClearColor(new THREE.Color());
+        renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear();
+        renderer.render(sc, cam);
+        const px = new Float32Array(4);
+        renderer.readRenderTargetPixels(rt, 4, 4, 1, 1, px);
+        renderer.setRenderTarget(prevRt); renderer.setClearColor(prevCol, prevClear);
+        rt.dispose(); mat.dispose(); weather.dispose(); cloudLayers.dispose(); satTex?.dispose();
+        return { radius: px[0], exag: cloudU.u_exag.value, meshScale: ref.scale.x };
+    },
+    // The same column seen from ABOVE and from BELOW through the split low
+    // shell's own CLOUD_VERT + CLOUD_FRAG (raw colour and alpha, no
+    // blending), the Sun 60° off the local vertical. `under` 0 is the old
+    // front-faces-only shell (nothing from below).
+    // The same column seen from ABOVE and from BELOW through the split low
+    // shell's own CLOUD_VERT + CLOUD_FRAG (raw colour and alpha, no
+    // blending), the Sun 60° off the local vertical, at the approach
+    // exaggeration (×55 — a few km from a shell the fragment's mediump view
+    // vector is noise). Returns N×N pixels: `above`, `below` (underside on),
+    // `belowRaw` (underside drawn WITHOUT the dimming — the same pixels, so
+    // their ratio is exactly the dimming) and `belowOff` (front faces only).
+    // `geometryOnly` draws the world radius + facing instead of the cloud.
+    probeUnder({ lat, lon, tC = 35, rhPct = 15, low = 0.9, radiusDeg = 15, exag = 55, n = 24, fov = 30, gap = null, geometryOnly = false }) {
+        const ref = cloudShellMeshes[0];
+        const { weather, cloudLayers } = plantedWeatherTextures({ lat, lon, radiusDeg, tC, rhPct, rateMmH: 0, low });
+        const a = lat * Math.PI / 180, b = lon * Math.PI / 180;
+        const local = new THREE.Vector3(Math.cos(a) * Math.cos(b), Math.sin(a), -Math.cos(a) * Math.sin(b));
+        const dir = local.clone().applyEuler(ref.rotation).normalize();
+        const side = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
+        if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+        const sun = dir.clone().multiplyScalar(Math.cos(Math.PI / 3)).addScaledVector(side, Math.sin(Math.PI / 3)).normalize();
+        const under = { value: 1 };
+        const mat = new THREE.ShaderMaterial({
+            vertexShader: ref.material.vertexShader,
+            fragmentShader: geometryOnly
+                ? 'varying vec3 vWorldPos; void main(){ gl_FragColor = vec4(length(vWorldPos), gl_FrontFacing ? 1.0 : -1.0, length(cameraPosition), 1.0); }'
+                : ref.material.fragmentShader,
+            defines: { ...ref.material.defines }, extensions: { derivatives: true },
+            side: THREE.DoubleSide, blending: THREE.NoBlending, transparent: false, depthWrite: true,
+            uniforms: Object.assign({}, ref.material.uniforms, {
+                u_weather: { value: weather }, u_cloud_layers: { value: cloudLayers },
+                u_weather_on: { value: 1 }, u_satellite_on: { value: 0 }, u_sat_weight: { value: 0 },
+                u_storm_count: { value: 0 }, u_sun_dir: { value: sun },
+                u_decal_under: under, u_decal_bend: { value: 1 }, u_exag: { value: exag },
+            }),
+        });
+        const mesh = new THREE.Mesh(ref.geometry, mat);
+        mesh.frustumCulled = ref.frustumCulled;
+        mesh.scale.copy(ref.scale); mesh.rotation.copy(ref.rotation); mesh.position.copy(ref.position);
+        mesh.updateMatrixWorld(true);
+        const sc = new THREE.Scene(); sc.add(mesh);
+        // At ×55 a high-based deck stands ~100 km (drawn) off the ground,
+        // where the page's camera floor can be under it.
+        const shellR = W_decalRadius(W_decalAlt({ tC, rhPct, low, mode: 'split' }), exag);
+        const rt = new THREE.WebGLRenderTarget(n, n, { type: THREE.FloatType, depthBuffer: true });
+        const prevRt = renderer.getRenderTarget(), prevClear = renderer.getClearAlpha(), prevCol = renderer.getClearColor(new THREE.Color());
+        const read = (camR, lookSign, u) => {
+            under.value = u;
+            const cam = new THREE.PerspectiveCamera(fov, 1, 0.0005, 10);
+            cam.position.copy(dir).multiplyScalar(camR);
+            cam.up.copy(side);
+            cam.lookAt(dir.clone().multiplyScalar(camR + lookSign));
+            cam.updateMatrixWorld(true);
+            renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear();
+            renderer.render(sc, cam);
+            const px = new Float32Array(4 * n * n);
+            renderer.readRenderTargetPixels(rt, 0, 0, n, n, px);
+            return Array.from(px);
+        };
+        // Both cameras the SAME distance from the shell (equal footprints).
+        if (gap == null) gap = 0.5 * (shellR - 1.003);
+        const above    = read(shellR + gap, -1, 1);
+        const below    = read(shellR - gap, +1, 1);
+        const belowRaw = read(shellR - gap, +1, 2);
+        const belowOff = read(shellR - gap, +1, 0);
+        renderer.setRenderTarget(prevRt); renderer.setClearColor(prevCol, prevClear);
+        rt.dispose(); mat.dispose(); weather.dispose(); cloudLayers.dispose();
+        return { above, below, belowRaw, belowOff, shellR, n };
+    },
+};
+
+// ── Rain shafts + virga (js/precip-shafts.js over js/weather-derived.js) ──
+// A short march through the sub-cloud layer in its OWN half-res compositor,
+// quad at renderOrder 2.95 — under the cloud quad (3.0) and the decal shells,
+// so the cloud composites OVER the rain falling out of it, and under the
+// wind trails (3.31). Reads the SAME uniform entries as the clouds, so the
+// shafts follow the slider's frame with them. Drawn when the layer is on,
+// the clouds are on, research mode is off, and either the governor is at a
+// marching tier or the reader ticked the box by hand. `var` + the guard in
+// _updatePrecipShafts for the _updateCloudShellMode init-order reason above.
+var precipShafts = null;
+var _shaftsByHand = new URLSearchParams(location.search).get('shafts') === '1';
+var _shaftMode = 'volume';
+// The decal path's march is shorter (it spans only the drawn shell's height)
+// and is what software GL pays for, so it takes fewer steps.
+const SHAFT_VOLUME_STEPS = 20, SHAFT_DECAL_STEPS = 10;
+// …and at QUARTER resolution (measured on SwiftShader, whole-globe view:
+// +95 ms/frame at half res, 258 → 360; the shafts are soft, a quarter-res
+// target upsampled by the compositor's quad is the cheap rung).
+const SHAFT_VOLUME_SCALE = 0.5, SHAFT_DECAL_SCALE = 0.25;
+function _setShaftRung(decal) {
+    precipShafts.u.u_steps.value = decal ? SHAFT_DECAL_STEPS : SHAFT_VOLUME_STEPS;
+    precipShafts.compositor.setScale(decal ? SHAFT_DECAL_SCALE : SHAFT_VOLUME_SCALE);
+}
+// Which shell the decal path's shafts leave: the shell that draws the low
+// deck — the split low shell (mode 0) or the composite shell, which carries
+// every deck (mode 1); each is bent per column to the cloud base by the SAME
+// pdDecalShellAltKm the shafts evaluate. −1 under the 3-D march.
+function _shaftDecalMode() {
+    if (cloudVolumeMesh?.visible) return -1;
+    if (cloudShellMeshes?.[0]?.visible) return 0;
+    return 1;
+}
+{
+    precipShafts = new PrecipShafts(renderer, {
+        u_cloud_layers: cloudU.u_cloud_layers,
+        u_weather:      cloudU.u_weather,
+        u_wind:         cloudU.u_wind,
+        u_wind_max:     cloudU.u_wind_max,
+        u_sun_dir:      cloudU.u_sun_dir,
+    }, { satSource: cloudVolumeU });
+    scene.add(precipShafts.quad);
+    // Test / capture hook: plant a column into the shafts' OWN inputs (the
+    // page's shared weather textures are never touched), run the kernel on
+    // the GPU, read the routing state.
+    window.__precipShafts = {
+        layer: precipShafts,
+        plant: (spec) => precipShafts.plant(spec),
+        gpuProfile: (spec) => gpuMassProfile(renderer, spec),
+        state: () => ({ visible: precipShafts.visible, byHand: _shaftsByHand, mode: _shaftMode,
+                        decalMode: _shaftDecalMode(), decalBend: cloudU.u_decal_bend.value,
+                        steps: precipShafts.u.u_steps.value,
+                        scale: precipShafts.compositor.scale,
+                        quality: cloudU.u_quality.value, exag: precipShafts.u.u_exag.value }),
+        refresh: () => _updatePrecipShafts(),
+        ndc: (v) => new THREE.Vector3(v[0], v[1], v[2]).project(camera).toArray(),
+        earthRot: () => earthMesh.rotation.y,
+        sharesCloudInputs: () => precipShafts.u.u_cloud_layers === cloudU.u_cloud_layers
+            && precipShafts.u.u_weather === cloudU.u_weather && precipShafts.u.u_wind === cloudU.u_wind
+            && cloudVolumeU.u_cloud_layers === cloudU.u_cloud_layers,
+        renderOrders: () => ({ shafts: precipShafts.quad.renderOrder,
+            cloudQuad: cloudVolumeCompositor?.quad.renderOrder ?? null,
+            cloudDecal: Math.min(cloudMesh.renderOrder, ...(cloudShellMeshes ?? []).map(m => m.renderOrder)),
+            trails: trailCompositor?.quad?.renderOrder ?? null }),
+        // Render the shafts ALONE into their half-res target and return, per
+        // target row (bottom → top), the largest alpha between columns
+        // [x0, x1) given as fractions of the width.
+        // decal: null (default) renders the 3-D path's law, 'split' /
+        // 'composite' the decal path's from that shell (bent unless
+        // bend:false — the old fixed shells), 'page' what the page draws.
+        soloRows: ({ x0 = 0.45, x1 = 0.55, noEvap = false, obsRh = true, decal = null, bend = true } = {}) => {
+            const dm = decal === 'page' ? _shaftDecalMode() : decal === 'split' ? 0 : decal === 'composite' ? 1 : -1;
+            _setShaftRung(dm >= 0);
+            precipShafts.u.u_no_evap.value = noEvap ? 1 : 0;
+            precipShafts.u.u_obs_rh.value = obsRh ? 1 : 0;
+            precipShafts.update({ exag: cloudVolumeU?.u_exag.value ?? 10,
+                                  earthRot: earthMesh.rotation.y, simSec: 0,
+                                  decalMode: dm, decalBend: bend ? cloudU.u_decal_bend.value : 0 });
+            precipShafts.compositor.render(renderer, camera);
+            precipShafts.u.u_no_evap.value = 0;
+            precipShafts.u.u_obs_rh.value = 1;
+            _setShaftRung(_shaftMode === 'decal');
+            const rt = precipShafts.compositor.rt;
+            const w = rt.width, h = rt.height, half = rt.texture.type === THREE.HalfFloatType;
+            const buf = half ? new Uint16Array(w * h * 4) : new Uint8Array(w * h * 4);
+            renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+            const a = (k) => half ? THREE.DataUtils.fromHalfFloat(buf[k]) : buf[k] / 255;
+            const rows = [];
+            for (let y = 0; y < h; y++) {
+                let m = 0;
+                for (let x = Math.floor(x0 * w); x < Math.ceil(x1 * w); x++) m = Math.max(m, a((y * w + x) * 4 + 3));
+                rows.push(m);
+            }
+            return { w, h, rows };
+        },
+    };
+}
+function _updatePrecipShafts() {
+    if (!precipShafts) return;
+    const box       = document.getElementById('lyr-shafts');
+    const want      = box?.checked ?? false;
+    const cloudsOn  = document.getElementById('lyr-clouds')?.checked ?? true;
+    const research  = cloudU.u_research_mode.value > 0.5;
+    // Shafts follow whichever renderer draws the clouds: under the 3-D march
+    // they hang from its LCL/observed base; on the decal paths (software GL,
+    // phones, a GPU still arming) they leave the drawn shell (_shaftDrawnBaseKm).
+    const on = want && cloudsOn && !research;
+    _shaftMode = _shaftDecalMode() >= 0 ? 'decal' : 'volume';
+    precipShafts.setVisible(on);
+    _setShaftRung(_shaftMode === 'decal');
+    const why = !want ? 'off'
+        : !cloudsOn ? 'clouds off'
+        : research ? 'research mode is measured-only — derived shafts hidden'
+        : _shaftMode === 'decal'
+            ? 'drawn from the flat cloud shell (this device draws 2-D clouds) — derived from the frame\'s T, RH and precipitation'
+            : 'drawn — derived from the frame\'s T, RH and precipitation';
+    document.querySelectorAll('.lyr-status[data-layer="shafts"]').forEach(p => {
+        p.classList.remove('st-idle', 'st-fetching', 'st-loaded', 'st-error', 'st-fallback');
+        p.classList.add(on ? 'st-loaded' : 'st-idle');
+        p.title = why;
+    });
+}
+
 // Pick volumetric vs composite vs split per (clouds toggle × research mode ×
 // governor tier). Called from the lyr-clouds toggle, applyResearchMode, and
 // _setCloudQuality — all post-init callers; the guard covers the one
@@ -5545,7 +5961,7 @@ function _updateCloudShellMode() {
     if (cloudVolumeMesh) cloudVolumeMesh.visible = volumetric;
     if (cloudVolumeCompositor) cloudVolumeCompositor.quad.visible = volumetric;
     cloudMesh.visible = cloudsOn && !volumetric && !split;
-    for (const m of cloudShellMeshes) m.visible = split;
+    for (const m of cloudShellMeshes) m.visible = split;    _updatePrecipShafts();
 }
 
 // ── Volumetric arming ──────────────────────────────────────────────────
@@ -6297,9 +6713,10 @@ _publishSheetBottom();
 // remembered and flown once it is (`_stormFlyPending`, replayed next to
 // the window.flyToLatLon assignment). Never call flyToLatLon directly here.
 let _stormFlyPending = null;
-const _stormFly = (lat, lon) => {
-    if (typeof window.flyToLatLon === 'function') window.flyToLatLon(lat, lon);
-    else _stormFlyPending = [lat, lon];
+const _stormFly = (lat, lon, dist) => {
+    const args = dist == null ? [lat, lon] : [lat, lon, dist];
+    if (typeof window.flyToLatLon === 'function') window.flyToLatLon(...args);
+    else _stormFlyPending = args;
 };
 const stormWatchPanel = new StormWatchPanel({
     onStormClick: _stormFly,
@@ -6334,6 +6751,105 @@ new ExtremesFeed().start();
 attachExtremesSection(stormWatchPanel.element, {
     onFly: _stormFly,
 });
+
+// The panel chrome (minimise, restore, drag, double-click reset) is wired
+// HERE, right after the Storm Watch mount, not at the end of the module:
+// there it waited on the IndexedDB `await` and ~10,000 lines of WebGL
+// setup, so on a slow renderer the panel was on screen for seconds with
+// a dead ▾ button and an undraggable header (measured, 2026-12). Every
+// panel it touches is static markup or already mounted above.
+// ═══════════════════════════════════════════════════════════════
+//  PANEL MINIMIZE
+// ═══════════════════════════════════════════════════════════════
+// Document-level delegation so dynamically-mounted panels (e.g.
+// StormWatchPanel, instantiated later in the script) also pick up the
+// minimise behaviour without us having to remember to re-bind.
+document.addEventListener('click', e => {
+    const btn = e.target.closest('[data-minimize-btn]');
+    if (!btn) return;
+    e.stopPropagation();
+    const id    = btn.dataset.minimizeBtn;
+    const panel = document.getElementById(id);
+    if (!panel) return;
+    const minimized = panel.classList.toggle('panel-minimized');
+    btn.textContent = minimized ? '▸' : '▾';
+    btn.title = minimized ? 'Expand' : 'Minimise';
+    btn.setAttribute('aria-expanded', String(!minimized));
+    btn.setAttribute('aria-label', `${minimized ? 'Expand' : 'Minimise'} ${panel.querySelector('h3')?.textContent?.trim() || 'panel'}`);
+    try { localStorage.setItem('earth-panel-min-' + id, minimized ? '1' : '0'); } catch {}
+});
+
+// The Storm Watch panel is built EARLY — right after the storm feed and
+// its track overlay, ~10,800 lines above where it used to be — so it is on
+// screen as soon as the first storm-update lands (see the block below
+// `window._stormTrackOverlay`). Its minimise state is restored here like
+// every other panel's.
+// Restore minimized states on load. Each panel can have an HTML default
+// (e.g. info-panel ships minimized so first-time visitors see the globe);
+// localStorage overrides the default in either direction once the user
+// explicitly toggles the panel.
+['layer-panel', 'info-panel', 'wx-panel', 'loc-panel', 'storm-watch-panel'].forEach(id => {
+    try {
+        const panel = document.getElementById(id);
+        if (!panel) return;
+        const stored = localStorage.getItem('earth-panel-min-' + id);
+        let minimized;
+        if (stored === '1')      minimized = true;
+        else if (stored === '0') minimized = false;
+        else                     minimized = panel.classList.contains('panel-minimized');
+        panel.classList.toggle('panel-minimized', minimized);
+        const btn = panel.querySelector('[data-minimize-btn]');
+        if (btn) {
+            btn.textContent = minimized ? '▸' : '▾';
+            btn.title = minimized ? 'Expand' : 'Minimise';
+            btn.setAttribute('aria-expanded', String(!minimized));
+            btn.setAttribute('aria-label', `${minimized ? 'Expand' : 'Minimise'} ${panel.querySelector('h3')?.textContent?.trim() || 'panel'}`);
+        }
+    } catch {}
+});
+
+// ═══════════════════════════════════════════════════════════════
+//  DRAGGABLE PANELS — every chrome panel responds to header drag
+// ═══════════════════════════════════════════════════════════════
+// The header doubles as a minimise click handler; draggable-panel.js
+// distinguishes drag-from-click via a 4 px movement threshold, so a
+// quick tap still toggles minimise as before. Stored positions are
+// re-clamped to the viewport on resize/orientation change so a phone
+// in portrait never strands a panel off-screen.
+// raiseOnGrab: these panels share corners with each other and with the
+// verdict card (which opts in from verdict-card.js) — grabbing any of
+// them brings it to the front of that stack for the session. Without
+// this, a panel buried under a taller neighbour stays buried.
+['layer-panel', 'info-panel', 'wx-panel', 'loc-panel', 'storm-watch-panel'].forEach(id => {
+    const panel = document.getElementById(id);
+    if (panel) makePanelDraggable(panel, { raiseOnGrab: true });
+});
+
+// Resize persistence — only the wx-panel currently advertises CSS
+// `resize:both` because it's the densest panel and the one users
+// reported as "needing to be bigger." Adding more panels here is a
+// CSS edit (resize:both + min/max) plus another id in this list.
+['wx-panel'].forEach(id => {
+    const panel = document.getElementById(id);
+    if (panel) makePanelResizable(panel);
+});
+
+// Convenience: double-clicking a panel header resets BOTH position and
+// size to their CSS defaults. The single gesture is intentional —
+// users who drag a panel into a corner OR resize it to something
+// useless want one undo, not two. resetPanelSize is a no-op for
+// panels without resize wired.
+document.querySelectorAll('.panel-header').forEach(hdr => {
+    hdr.addEventListener('dblclick', (ev) => {
+        // Don't reset when the user double-clicks a button inside the header.
+        if (ev.target.closest('.panel-btn')) return;
+        const panel = hdr.parentElement;
+        if (!panel) return;
+        resetPanelPosition(panel);
+        resetPanelSize(panel);
+    });
+});
+
 
 // Forecast-time scrubber → overlay scrubber dots. The Storm Watch
 // panel owns the slider; both surfaces update on the storm-scrub-change
@@ -6590,6 +7106,154 @@ const KP_QUIET_LABELS = ['Quiet','Quiet','Quiet','Unsettled','Active','G1 Minor'
 const swFeed = new SpaceWeatherFeed();
 swFeed.start();
 
+// ═══════════════════════════════════════════════════════════════
+//  EARTHVIEW VERDICT CARD — EARLY BOOT (2026-12)
+// ═══════════════════════════════════════════════════════════════
+// The card used to be built at the very END of this module, after the
+// top-level IndexedDB `await` and ~10,000 lines of WebGL setup: on a slow
+// renderer it appeared many seconds after the globe's first draw while
+// its own work costs ~2 ms (measured). It starts here instead, beside
+// the Storm Watch panel. TDZ: nwsAlerts and satTracker are `const`s
+// declared further down and flyToLatLon's fly state is `let` further
+// down — so the card reaches them LAZILY (window.__evNwsAlerts /
+// window.__evSatTracker, assigned where each is built; flights go through
+// _stormFly's pending queue). The card reads alerts and passes at render
+// time and re-renders on 'nws-alerts-update', so nothing is lost by
+// arriving before them. Never reference those names directly here.
+const EV_VERDICT_QUERY = new URLSearchParams(location.search).get('verdict');
+let EV_VERDICT_LS = null;
+try { EV_VERDICT_LS = localStorage.getItem('ev_verdict'); } catch {}
+const EV_VERDICT_ON = EV_VERDICT_QUERY !== '0'
+    && !(EV_VERDICT_QUERY === null && EV_VERDICT_LS === '0');
+// Fuses feeds this page already runs (swFeed, nwsAlerts, satTracker) plus
+// the per-location AirQualityFeed into one draggable, touch-friendly answer
+// card mounted at #verdict-host. Pure logic lives in js/verdict-engine.js
+// (unit-tested: tests/verdict-engine.mjs); DOM/wiring in js/verdict-card.js.
+//
+// DEFAULT ON. Opt out with ?verdict=0 (one visit) or localStorage
+// ev_verdict='0' (sticky) — the flag itself (EV_VERDICT_ON) is computed
+// up by the first-visit hint block, which also consumes it.
+//
+// The card is the ONE location panel on this page: it carries the
+// location editor (type / pick a saved place, ↵ to search, auto-fly +
+// zoom to the result), the Fly here / Clear buttons, and the sun / ISS /
+// clock stats that used to live in #loc-panel and #hud — both of which
+// are hidden via body.ev-verdict-solo while the card is active (and
+// restored on opt-out or card-boot failure). Everything else — the layer
+// system, research panels, forecast-validation suite — stays untouched;
+// "Explore ›" collapses the card to a draggable pill so the full
+// research UI stays one tap away.
+{
+    if (EV_VERDICT_ON) {
+        // Hide the superseded chrome immediately (not at load-complete)
+        // so #hud / #loc-panel never flash before the card mounts.
+        document.body.classList.add('ev-verdict-solo');
+        const startVerdict = () => {
+            try {
+                const evAirFeed = new AirQualityFeed();
+                const loc0 = loadUserLocation();
+                evAirFeed.start(loc0 || undefined);
+                // Flux-rope 3-day outlook (Phase 4): filled asynchronously by
+                // the shared forecast provider; null until then (no row).
+                let evFluxRope = null;
+                window.__verdictCard = new VerdictCard(document.getElementById('verdict-host'), {
+                    swpc:   swFeed,
+                    alerts: { get alerts() { return window.__evNwsAlerts?.alerts; } },
+                    air:    evAirFeed,
+                    getFluxRope: () => evFluxRope,
+                    getLocation: loadUserLocation,
+                    sunTimes,
+                    solarPos: solarPosition,
+                    // Location editor plumbing. saveUserLocation /
+                    // clearUserLocation dispatch 'user-location-changed',
+                    // which the rest of the page (globe pin, hidden legacy
+                    // panel, saved-locations card) already listens for.
+                    searchLocation: async (q) => {
+                        const loc = await geocodeQuery(q);
+                        saveUserLocation(loc);
+                        return loc;
+                    },
+                    setLocation:   saveUserLocation,
+                    clearLocation: clearUserLocation,
+                    getSavedLocations: listSavedLocations,
+                    // Auto-zoom target: same low tilt-band arrival as the
+                    // classic "Fly here" button; the fly pipeline flips
+                    // controls.autoRotate off on arrival so the globe stops
+                    // rotating under the framed location.
+                    flyTo: (loc) => _stormFly(loc.lat, loc.lon, 1.12),
+                    // ISS TLE comes from the 'stations' group satTracker already
+                    // loads for the globe; pass search runs off the first-paint
+                    // path (the card defers it to idle time internally).
+                    getIssPasses: (loc) => {
+                        const iss = window.__evSatTracker?.getSatellite?.(25544);
+                        if (!iss?.tle) return null;
+                        return nextPasses(iss.tle, { lat: loc.lat, lon: loc.lon },
+                            { horizonH: 48, minPeakDeg: 20, maxPasses: 10 });
+                    },
+                    flagSource: EV_VERDICT_QUERY === '1' ? 'query' : EV_VERDICT_LS === '1' ? 'ls' : 'default',
+                    // Rain odds (js/verdict-rain.js, lazy): a tapped day moves the CLOCK
+                    // through the slider's own value + events — the one way the time strip
+                    // scrubs too — so clouds, wind and the Sun follow; the time strip
+                    // draws the same outlook as a lane (getRain below).
+                    scrubTo: (t) => {
+                        const el = document.getElementById('tc-scrub');
+                        if (!el) return;
+                        const v = Math.max(+el.min, Math.min(+el.max, Math.round((t - Date.now()) / 60_000)));
+                        el.value = String(v);
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                        el.dispatchEvent(new Event('change', { bubbles: true }));
+                    },
+                    onRainOutlook: (r) => { window.__evRain = r; window.__evTimeStrip?.refresh?.(); },
+                });
+                // 3-day outlook fill (fail-quiet, off the boot path): the
+                // shared flux-rope provider runs the ensemble engine; its
+                // summary feeds the card's outlook row via getFluxRope.
+                setTimeout(() => {
+                    import('./js/flux-rope-forecast.js')
+                        .then((m) => m.computeFluxRopeForecast({}))
+                        .then((fc) => {
+                            if (fc && !fc.idle) {
+                                evFluxRope = fc.summary;
+                                window.__verdictCard?.refresh?.(true);
+                            }
+                        })
+                        .catch((e) => console.info('[EarthView] flux-rope outlook unavailable:', e?.message ?? e));
+                }, 4000);
+            } catch (err) {
+                // The card must never take the globe down with it — and if
+                // it dies, give the classic location UX back.
+                document.body.classList.remove('ev-verdict-solo');
+                console.error('[EarthView] verdict card failed to start:', err);
+            }
+        };
+        // Start as soon as the module reaches this point — NOT on
+        // window 'load'. 'load' waits for every image in flight (the
+        // three-globe textures, GIBS snapshots that retry day by day), and
+        // was MEASURED at 18–28 s on SwiftShader (0.75 s once, when nothing
+        // had started yet): the card sat empty that whole time. The module
+        // reaches here right after the feeds start, so first paint is
+        // unaffected; a macrotask keeps the card's own boot off this frame.
+        setTimeout(() => {
+            startVerdict();
+            // A Storm Watch position SAVED before the panel's home moved
+            // beside the card (draggable-panel.js restores it inline) can
+            // now sit entirely under the card (z 70 > 60) — measured: every
+            // probe point landed on #ev-verdict-card, so returning users saw
+            // no Storm Watch at all. Re-home it when it is mostly covered.
+            requestAnimationFrame(() => {
+                const sw = document.getElementById('storm-watch-panel');
+                const card = document.getElementById('ev-verdict-card');
+                if (!sw || !card || !sw.style.left || matchMedia('(max-width: 768px)').matches) return;
+                const a = sw.getBoundingClientRect(), b = card.getBoundingClientRect();
+                const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+                const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+                const area = Math.max(1, a.width * Math.min(a.height, 200));
+                if (ix * Math.min(iy, 200) / area > 0.5) resetPanelPosition(sw);
+            });
+        }, 0);
+    }
+}
+
 // Cache last solar wind state for animate() loop
 let _lastSwState = {};
 
@@ -6667,7 +7331,22 @@ function _paintAuroraForecast() {
     wrap.innerHTML = chips.join('');
 }
 
+// The SWPC feed starts early (2026-12-07: the verdict card boots right after
+// swFeed.start()), so an update can arrive while this module is still
+// suspended at its top-level IndexedDB await — before `magnetosphere`,
+// `_currentKp` and the rest exist, and every one of them a TDZ throw
+// ("Cannot access 'magnetosphere' before initialization", caught by
+// tests/wind-trail-compositing.spec.js). The state is kept at once; the rest
+// of the handler runs for the NEWEST early update when the module finishes
+// (the end of this script sets _swpcHandlerReady and replays it).
+var _swpcHandlerReady = false;
+var _swpcPendingEvt = null;
 window.addEventListener('swpc-update', e => {
+    _lastSwState = e.detail;
+    if (!_swpcHandlerReady) { _swpcPendingEvt = e; return; }
+    _onSwpcUpdate(e);
+});
+function _onSwpcUpdate(e) {
     const sw = e.detail;           // e.detail IS the full state
     _lastSwState = sw;
     // Ingest into AuroraHistory FIRST so the forecaster painter at the
@@ -6870,13 +7549,19 @@ window.addEventListener('swpc-update', e => {
 
     // ── Solar wind particle stream params
     solarWindParticles.setParams(sw, magnetosphere.analysis);
-});
+}
 
 // ═══════════════════════════════════════════════════════════════
 //  LAYER TOGGLES
 // ═══════════════════════════════════════════════════════════════
 document.getElementById('lyr-clouds').addEventListener('change', () => {
     _updateCloudShellMode();   // routes to composite OR split shells
+});
+// The shafts draw on every cloud path now (decal included); the hand flag is
+// kept only as a record the state hook reports.
+document.getElementById('lyr-shafts')?.addEventListener('change', (e) => {
+    if (e.isTrusted) _shaftsByHand = e.target.checked;
+    _updatePrecipShafts();
 });
 // Research mode: disable procedural fill, show measured cloud cover only
 // with hatched no-data regions. Persists across reloads via URL param so
@@ -6885,6 +7570,8 @@ document.getElementById('lyr-clouds').addEventListener('change', () => {
     const researchToggle = document.getElementById('lyr-research-mode');
     function applyResearchMode(on) {
         cloudU.u_research_mode.value = on ? 1.0 : 0.0;
+        cloudU.u_decal_bend.value = (_decalBendWanted && !on) ? 1 : 0;
+    cloudU.u_decal_under.value = (_decalUnderWanted && !on) ? 1 : 0;
         // Research mode collapses to the single composite shell (2.6): the
         // three-shell render is a presentation tier, and measured-only mode
         // must stay visually unambiguous about what was observed.
@@ -9626,6 +10313,44 @@ document.getElementById('lyr-glacier-catalog')?.addEventListener('change', e => 
     glacierCatalogLayer.setVisible(e.target.checked);
     if (!e.target.checked) _setRgiHover(null);
 });
+// ── Rain odds at every gauge (js/earth-rain-layer.js over /api/climalytix/rain-gauges) ──
+// Calibrated GEFS week-N tercile odds at 11,659 rain gauges. Follows the time bus's
+// WEEK; off at boot, nothing fetched before the first enable.
+const _rainNote = document.getElementById('rain-note');
+const _rainNoteLine = document.getElementById('rain-note-line');
+const rainLayer = new EarthRainLayer(THREE, {
+    geoToXYZ,
+    toneExposure: HDR_ON ? TONE_EXPOSURE : null,   // the dots must come out of OutputPass as the key's colours
+    onStatus(state, detail = {}) {
+        if (_rainNoteLine) {
+            _rainNoteLine.textContent = state === 'fetching' ? 'Loading the GEFS run’s gauge weeks…'
+                : state === 'error' ? `Rain odds unavailable: ${detail.error ?? 'unknown'} — nothing drawn.`
+                : state === 'loaded' ? `${detail.line}${detail.freshness && detail.freshness !== 'fresh' ? ` (run is ${detail.freshness})` : ''}.` : '';
+        }
+        _setLayerPipById('rain',
+            state === 'loaded' ? 'loaded' : state === 'fetching' ? 'fetching' : state === 'error' ? 'error' : 'idle',
+            state === 'loaded' ? detail.line : state === 'error' ? `rain odds unavailable: ${detail.error ?? 'unknown'}`
+                : state === 'fetching' ? 'loading rain odds (~280 KB)…' : 'off — enable to load', { notify: state === 'error' });
+    },
+});
+earthMesh.add(rainLayer.group);
+window.__rainLayer = rainLayer;
+timeBus.subscribe(({ simTimeMs: rainTimeMs }) => rainLayer.setTime(rainTimeMs));
+document.getElementById('lyr-rain')?.addEventListener('change', e => {
+    rainLayer.setVisible(e.target.checked);
+    if (_rainNote) _rainNote.hidden = !e.target.checked;
+    if (!e.target.checked) _setRainHover(null);
+});
+document.getElementById('rain-week')?.addEventListener('change', e => {
+    rainLayer.setWeekMode(e.target.value);
+    _setRainHover(null);
+});
+// Test/console probe: screen position of a rain gauge by index.
+window.__rainAtIndex = (i) => {
+    if (!rainLayer.data) return null;
+    const w = rainLayer.worldPosition(i), ndc = w.clone().project(camera), r = renderer.domElement.getBoundingClientRect();
+    return { facing: w.clone().normalize().dot(camera.position.clone().normalize()), x: r.left + (ndc.x + 1) / 2 * r.width, y: r.top + (1 - ndc.y) / 2 * r.height };
+};
 // Test/console probe: screen position of an RGI glacier by row index.
 window.__rgiAtIndex = (i) => {
     if (!glacierCatalogLayer.cat) return null;
@@ -13450,6 +14175,7 @@ function _updateIssHud() {
 // the offset grows with time. Matches the pattern used by AlertMarkers,
 // EarthquakeMarkers, and the ISS marker.
 const satTracker = new SatelliteTracker(earthMesh, 1.0, { maxSatellites: 500, showOrbits: false });
+window.__evSatTracker = satTracker;   // the verdict card boots before this line
 
 // Auto-load space stations on startup
 satTracker.loadGroup('stations').then(() => {
@@ -14298,6 +15024,7 @@ function updateMagnetospherePanel() {
 // ── NWS ALERTS FEED ──────────────────────────────────────────────────────────
 const nwsAlerts = new NWSAlerts();
 nwsAlerts.start();
+window.__evNwsAlerts = nwsAlerts;   // the verdict card boots before this line
 
 let _tsunamiTimelineIsLive = true;
 let _latestTsunamiMeta = { count: 0, fetchTime: null };
@@ -14424,7 +15151,7 @@ renderer.domElement.addEventListener('mousemove', e => {
         _setWildfireHover(null);
         _setPollutionHover(null);
         _setCityHover(null);
-        if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null);
+        if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
         return;
     } else {
         _hideEqPopup();
@@ -14440,7 +15167,7 @@ renderer.domElement.addEventListener('mousemove', e => {
         _setWildfireHover(null);
         _setPollutionHover(null);
         _setCityHover(null);
-    if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null);
+    if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
     } else {
         hideAlertTip();
         const oceanHovered = oceanStationsLayer.getHovered(alertRay);
@@ -14450,7 +15177,7 @@ renderer.domElement.addEventListener('mousemove', e => {
             _setWildfireHover(null);
             _setPollutionHover(null);
             _setCityHover(null);
-        if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null);
+        if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
         } else {
             _setOceanHover(null);
             const airHovered = airQualityLayer.getHovered(alertRay);
@@ -14459,7 +15186,7 @@ renderer.domElement.addEventListener('mousemove', e => {
                 _setWildfireHover(null);
                 _setPollutionHover(null);
                 _setCityHover(null);
-            if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null);
+            if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
             } else {
                 _setAirQualityHover(null);
                 // Volcanoes outrank the environment markers (a summit is a
@@ -14469,7 +15196,7 @@ renderer.domElement.addEventListener('mousemove', e => {
                 if (!_glacierPinned) _setGlacierHover(glacierHovered, e.clientX, e.clientY);
                 if (glacierHovered) {
                     if (!_volcanoPinned) _setVolcanoHover(null);
-                    if (!_rgiPinned) _setRgiHover(null);
+                    if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
                     _setStationHover(null); _setResidualHover(null);
                     _setWildfireHover(null); _setPollutionHover(null); _setCityHover(null);
                     return;
@@ -14477,7 +15204,7 @@ renderer.domElement.addEventListener('mousemove', e => {
                 const volcanoHovered = volcanoLayer.getHovered(alertRay);
                 if (!_volcanoPinned) _setVolcanoHover(volcanoHovered, e.clientX, e.clientY);
                 if (volcanoHovered) {
-                    if (!_rgiPinned) _setRgiHover(null);
+                    if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
                     _setStationHover(null); _setResidualHover(null);
                     _setWildfireHover(null); _setPollutionHover(null); _setCityHover(null);
                     return;
@@ -14487,6 +15214,15 @@ renderer.domElement.addEventListener('mousemove', e => {
                 const rgiHovered = glacierCatalogLayer.getHovered(alertRay);
                 if (!_rgiPinned) _setRgiHover(rgiHovered, e.clientX, e.clientY);
                 if (rgiHovered) {
+                    if (!_rainPinned) _setRainHover(null);
+                    _setStationHover(null); _setResidualHover(null);
+                    _setWildfireHover(null); _setPollutionHover(null); _setCityHover(null);
+                    return;
+                }
+                // Rain odds at a gauge: below the named places above, above stations/cities.
+                const rainHovered = rainLayer.getHovered(alertRay);
+                if (!_rainPinned) _setRainHover(rainHovered, e.clientX, e.clientY);
+                if (rainHovered) {
                     _setStationHover(null); _setResidualHover(null);
                     _setWildfireHover(null); _setPollutionHover(null); _setCityHover(null);
                     return;
@@ -14526,7 +15262,7 @@ renderer.domElement.addEventListener('mouseleave', () => {
     _setWildfireHover(null);
     _setPollutionHover(null);
     _setCityHover(null);
-    if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null);
+    if (!_volcanoPinned) _setVolcanoHover(null); if (!_glacierPinned) _setGlacierHover(null); if (!_rgiPinned) _setRgiHover(null); if (!_rainPinned) _setRainHover(null);
 });
 
 // ── Volcano hover: tooltip + glyph highlight ────────────────────────────────
@@ -14626,6 +15362,54 @@ function _setGlacierHover(hit, cx, cy, { pin = false } = {}) {
     tip.classList.toggle('pinned', pin);
     tip.style.left = Math.min(cx + 14, window.innerWidth - 300) + 'px';
     tip.style.top  = Math.min(cy + 12, window.innerHeight - 140) + 'px';
+}
+
+// ── Rain odds hover: tooltip + dot highlight ────────────────────────────────────
+// hit = rainLayer.describe(i) — the calibrated week odds at one gauge, as measured, plus
+// the two numbers they came from (the GEFS weekly total and the gauge's weekly normal).
+let _rainHoverKey = '';
+var _rainPinned = false;   // var: read by the mousemove handler registered above
+function _setRainHover(hit, cx, cy, { pin = false } = {}) {
+    const tip = document.getElementById('rain-tip');
+    if (!tip) return;
+    if (!hit) {
+        _rainPinned = false;
+        tip.classList.remove('pinned');
+        if (_rainHoverKey) {
+            _rainHoverKey = '';
+            rainLayer.setHighlight(-1);
+            tip.style.display = 'none';
+            renderer.domElement.style.cursor = '';
+        }
+        return;
+    }
+    const key = `${hit.index}/${hit.week}`;
+    if (key !== _rainHoverKey || pin) {
+        _rainHoverKey = key;
+        rainLayer.setHighlight(hit.index);
+        const o = hit.outlook, pct = (x) => `${Math.round(x * 100)}%`;
+        const mm = (x) => x == null ? '—' : x >= 100 ? `${Math.round(x)} mm` : `${x.toFixed(1)} mm`;
+        document.getElementById('rain-tip-name').textContent = o.ok
+            ? (o.headline ? o.phrase : 'No call this far out') : 'No odds for this week';
+        document.getElementById('rain-tip-sub').textContent =
+            `Week ${hit.week}${hit.from ? ` · ${hit.from} → ${hit.to}` : ''} · ${hit.lat.toFixed(2)}°, ${hit.lon.toFixed(2)}°`;
+        const bar = document.getElementById('rain-tip-bar');
+        bar.innerHTML = o.ok ? `<span style="width:${o.below * 100}%;background:rgb(230,160,60)"></span><span style="width:${o.near * 100}%;background:rgb(190,200,212)"></span><span style="width:${o.above * 100}%;background:rgb(80,155,235)"></span>` : '';
+        document.getElementById('rain-tip-odds').textContent = o.ok
+            ? `Drier ${pct(o.below)} · near ${pct(o.near)} · wetter ${pct(o.above)}${o.headline ? '' : ' (too weak to lead with)'}`
+            : `Refused: ${o.reason ?? 'no data'}`;
+        document.getElementById('rain-tip-amounts').textContent =
+            `GEFS week total ${mm(hit.ensWeekMm)} vs this gauge's normal ${mm(hit.normalMm)}`;
+        document.getElementById('rain-tip-hint').textContent = pin
+            ? `Gauge ${hit.id} (GHCN-Daily) · GEFS run ${hit.run ? hit.run.slice(0, 10) : '—'} · ${o.skill ? `week ${hit.week} skill measured out of sample` : ''}`
+            : `Gauge ${hit.id} · calibrated GEFS odds · tap to pin`;
+        tip.style.display = 'block';
+        renderer.domElement.style.cursor = 'pointer';
+    }
+    tip.classList.toggle('pinned', pin);
+    if (pin) _rainPinned = true;
+    tip.style.left = Math.min(cx + 14, window.innerWidth - 320) + 'px';
+    tip.style.top  = Math.min(cy + 12, window.innerHeight - 150) + 'px';
 }
 
 // ── RGI 7.0 hover: tooltip + dot highlight ─────────────────────────────────────
@@ -14865,6 +15649,7 @@ function _setWildfireHover(hit, cx, cy) {
         // one an earlier branch below handles (a quake, an alert…) — otherwise it lingers.
         if (_glacierPinned && !glacierLayer.getHovered(ray)) _setGlacierHover(null);
         if (_rgiPinned && !glacierCatalogLayer.getHovered(ray)) _setRgiHover(null);
+        if (_rainPinned && !rainLayer.getHovered(ray)) _setRainHover(null);
 
         // Earthquake first (higher priority to match hover)
         const q = eqMarkers.getHovered(ray);
@@ -14916,6 +15701,16 @@ function _setWildfireHover(hit, cx, cy) {
             return true;
         }
         if (_rgiPinned) _setRgiHover(null);
+
+        // Rain odds: tap pins the gauge's odds.
+        const rainTap = rainLayer.getHovered(ray);
+        if (rainTap) {
+            _setRainHover(rainTap, clientX, clientY, { pin: true });
+            _setStationHover(null); _setResidualHover(null);
+            _setWildfireHover(null); _setPollutionHover(null);
+            return true;
+        }
+        if (_rainPinned) _setRainHover(null);
 
         // Station / wildfire / pollution-center markers: tap pins their
         // hover tooltip at the tap point (the touch equivalent of hovering).
@@ -15441,6 +16236,12 @@ try {
         scrubEl: _scrubEl,
         cube: wxCube,
         getKpRows: () => _lastSwState?.kp_forecast ?? null,
+        // The verdict card's rain outlook (js/verdict-rain.js), drawn as a lane on this
+        // strip only for the place it was fetched for.
+        getRain: () => {
+            const r = window.__evRain;
+            return r?.model && r.loc ? { model: r.model, offsetS: r.offsetS, lat: r.loc.lat, lon: r.loc.lon } : null;
+        },
         onLoopChange: (st) => {
             const b = document.getElementById('tc-loop');
             if (b) {
@@ -15571,6 +16372,9 @@ function _applyAtmoScale() {
     const R = _atmoRadii = AtmoScale.shellRadii(exag);
 
     // Cloud decks. Built at the far-view radii, so the scale is a ratio.
+    // The bent decal shells draw their radius from u_exag themselves (and
+    // divide by this scale), so they follow the same ramp.
+    cloudU.u_exag.value = exag;
     cloudMesh.scale.setScalar(R.deckMid / R_CLOUDS);
     if (cloudShellMeshes) {
         cloudShellMeshes[0].scale.setScalar(R.deckLow  / R_CLOUD_LOW);
@@ -15622,8 +16426,55 @@ function _exagDisclosure(exag) {
     if (el) el.textContent = AtmoScale.disclosureText(exag);
 }
 
+// ── MAIN-THREAD DUTY CYCLE (2026-12) ─────────────────────────────────────
+// On a slow renderer (software GL, weak integrated GPUs) one frame of this
+// loop is 0.8–0.95 s of main-thread work and rAF runs them back to back,
+// so a tap on a panel waited behind several frames: measured 1.3–6.9 s from
+// tap to the card / Storm Watch responding, while their own work was ~2 ms.
+// Two rules, both inert on a GPU that renders a frame in < EV_SLOW_FRAME_MS:
+//   1. after a frame that took W ms, the next one waits until W·EV_IDLE_SHARE
+//      ms have passed — the page keeps a third of the thread for input,
+//      layout and the feeds;
+//   2. a press in the page CHROME (anything but the globe's canvas) skips
+//      frames for EV_YIELD_MS, so pointerdown → pointerup → click is handled
+//      without a frame between. NOT on keydown: a keydown yield made the
+//      verdict day view's Escape read as not closing in
+//      tests/verdict-card-smoke.spec.js (reproducible, mechanism not pinned
+//      down) — keys are handled between frames already.
+// A drag on the globe itself is never deferred — that is the camera.
+// The resolution governor still sees the real frame interval.
+const EV_SLOW_FRAME_MS = 60;
+const EV_IDLE_SHARE    = 0.5;
+const EV_YIELD_MS      = 350;
+let _evYieldUntil = 0, _evLastWorkMs = 0, _evLastFrameEnd = 0;
+{
+    const _yieldForChrome = (e) => {
+        if (_evLastWorkMs < EV_SLOW_FRAME_MS) return;   // fast renderer: nothing to give back
+        if (e.target?.closest?.('canvas')) return;
+        _evYieldUntil = performance.now() + EV_YIELD_MS;
+    };
+    document.addEventListener('pointerdown', _yieldForChrome, { capture: true, passive: true });
+}
+// Test / A-B hook: ?evduty=0 renders back to back as before.
+const _evDutyOn = new URLSearchParams(location.search).get('evduty') !== '0';
+
 function animate() {
     requestAnimationFrame(animate);
+    const _frameStart = performance.now();
+    if (_evDutyOn) {
+        if (_frameStart < _evYieldUntil) return;
+        if (_evLastWorkMs >= EV_SLOW_FRAME_MS
+            && _frameStart - _evLastFrameEnd < _evLastWorkMs * EV_IDLE_SHARE) return;
+    }
+    try { _animateFrame(); }
+    finally {
+        _evLastFrameEnd = performance.now();
+        _evLastWorkMs = _evLastFrameEnd - _frameStart;
+    }
+}
+window.__evDuty = () => ({ on: _evDutyOn, lastWorkMs: _evLastWorkMs, yieldUntil: _evYieldUntil });
+
+function _animateFrame() {
     const t  = clock.getElapsedTime();
     const dt = Math.min(t - lastT, 0.1);  // cap dt at 100 ms (tab unfocus recovery)
     lastT = t;
@@ -15755,6 +16606,15 @@ function animate() {
         cloudVolumeU.u_earth_rot.value = earthMesh.rotation.y;
         cloudVolumeU.u_r_surface.value = R_EARTH;
     }
+    if (precipShafts?.visible) {
+        precipShafts.update({
+            exag:     cloudVolumeU?.u_exag.value ?? 10,
+            earthRot: earthMesh.rotation.y,
+            simSec:   (simTimeMs - _cloudEpochMs) / 1000,
+            decalMode: _shaftDecalMode(),
+            decalBend: cloudU.u_decal_bend.value,
+        });
+    }
 
     // ── Altitude display (camera distance → km equivalent). Write-on-change
     // only — a per-frame textContent write invalidates layout even when the
@@ -15885,6 +16745,7 @@ function animate() {
         volcanoLayer.tick(t, _envPixelScale);
         glacierLayer.tick(performance.now() / 1000, _envPixelScale);
         glacierCatalogLayer.tick(t, _envPixelScale);
+        rainLayer.tick(t, _envPixelScale);
         intlStationsLayer.tick(t, _envPixelScale);
         residualLayer.tick(t, _envPixelScale);
     }
@@ -15981,6 +16842,8 @@ function animate() {
     if (cloudVolumeMesh?.visible && cloudVolumeCompositor) {
         cloudVolumeCompositor.render(renderer, camera);
     }
+    // Rain shafts march into their own half-res target; quad at 2.95.
+    precipShafts?.render(renderer, camera);
     // Wind trails sum into their own target (planet-occluded), kneed once,
     // composited by the quad at 3.31 during the main pass.
     trailCompositor.render(renderer, camera);
@@ -16193,6 +17056,7 @@ window.__evSetSunDir = (x, y, z) => {
 window.__evFrameStats = ({ x = 0, y = 0, w = 0, h = 0, lit = 60, white = 200 } = {}) => {
     trailCompositor.render(renderer, camera);
     if (cloudVolumeMesh?.visible && cloudVolumeCompositor) cloudVolumeCompositor.render(renderer, camera);
+    precipShafts?.render(renderer, camera);
     if (composer) composer.render(); else renderer.render(scene, camera);
     const gl = renderer.getContext();
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -16224,7 +17088,13 @@ window.__evFrameStats = ({ x = 0, y = 0, w = 0, h = 0, lit = 60, white = 200 } =
 // constructed on first _setUserPin call; null while no location is set.
 let _userBeacon = null;
 let _userLat = null, _userLon = null;
-let _currentKp = 2;
+// `var`, assigned only if still unset: the SWPC feed starts early (the
+// verdict card boots right after swFeed.start(), 2026-12-07) and its first
+// 'swpc-update' can reach updateUserAuroraVis before this line runs — a
+// `let` here threw "Cannot access '_currentKp' before initialization" and a
+// plain `var … = 2` would overwrite the Kp that update just stored.
+var _currentKp;
+if (_currentKp === undefined) _currentKp = 2;
 
 // Fly-to state
 let _flyTarget   = null;
@@ -16520,7 +17390,7 @@ window.__evLod = () => ({
 //  AURORA VISIBILITY FOR USER'S LOCATION
 // ═══════════════════════════════════════════════════════════════
 function updateUserAuroraVis(kp) {
-    _currentKp = kp ?? _currentKp;
+    _currentKp = kp ?? _currentKp ?? 2;
     const el  = document.getElementById('loc-aurora');
     if (!el) return;
     const loc = loadUserLocation();
@@ -16890,11 +17760,8 @@ window.addEventListener('user-location-changed', e => {
 // hint must not fire when the panel it points at is hidden) and the
 // card init at the bottom of this script. DEFAULT ON; opt out with
 // ?verdict=0 (one visit) or localStorage ev_verdict='0' (sticky).
-const EV_VERDICT_QUERY = new URLSearchParams(location.search).get('verdict');
-let EV_VERDICT_LS = null;
-try { EV_VERDICT_LS = localStorage.getItem('ev_verdict'); } catch {}
-const EV_VERDICT_ON = EV_VERDICT_QUERY !== '0'
-    && !(EV_VERDICT_QUERY === null && EV_VERDICT_LS === '0');
+// EV_VERDICT_QUERY / EV_VERDICT_LS / EV_VERDICT_ON are computed up by the
+// verdict card's early boot (next to swFeed) — it now starts there.
 
 // First-visit hint — dismissable toast that points at the new top-left
 // #loc-panel. Fires only when (a) the visitor has never dismissed it,
@@ -17021,97 +17888,8 @@ const EV_VERDICT_ON = EV_VERDICT_QUERY !== '0'
     if (el) el.dispatchEvent(new Event('change'));
 });
 
-// ═══════════════════════════════════════════════════════════════
-//  PANEL MINIMIZE
-// ═══════════════════════════════════════════════════════════════
-// Document-level delegation so dynamically-mounted panels (e.g.
-// StormWatchPanel, instantiated later in the script) also pick up the
-// minimise behaviour without us having to remember to re-bind.
-document.addEventListener('click', e => {
-    const btn = e.target.closest('[data-minimize-btn]');
-    if (!btn) return;
-    e.stopPropagation();
-    const id    = btn.dataset.minimizeBtn;
-    const panel = document.getElementById(id);
-    if (!panel) return;
-    const minimized = panel.classList.toggle('panel-minimized');
-    btn.textContent = minimized ? '▸' : '▾';
-    btn.title = minimized ? 'Expand' : 'Minimise';
-    btn.setAttribute('aria-expanded', String(!minimized));
-    btn.setAttribute('aria-label', `${minimized ? 'Expand' : 'Minimise'} ${panel.querySelector('h3')?.textContent?.trim() || 'panel'}`);
-    try { localStorage.setItem('earth-panel-min-' + id, minimized ? '1' : '0'); } catch {}
-});
-
-// The Storm Watch panel is built EARLY — right after the storm feed and
-// its track overlay, ~10,800 lines above where it used to be — so it is on
-// screen as soon as the first storm-update lands (see the block below
-// `window._stormTrackOverlay`). Its minimise state is restored here like
-// every other panel's.
-// Restore minimized states on load. Each panel can have an HTML default
-// (e.g. info-panel ships minimized so first-time visitors see the globe);
-// localStorage overrides the default in either direction once the user
-// explicitly toggles the panel.
-['layer-panel', 'info-panel', 'wx-panel', 'loc-panel', 'storm-watch-panel'].forEach(id => {
-    try {
-        const panel = document.getElementById(id);
-        if (!panel) return;
-        const stored = localStorage.getItem('earth-panel-min-' + id);
-        let minimized;
-        if (stored === '1')      minimized = true;
-        else if (stored === '0') minimized = false;
-        else                     minimized = panel.classList.contains('panel-minimized');
-        panel.classList.toggle('panel-minimized', minimized);
-        const btn = panel.querySelector('[data-minimize-btn]');
-        if (btn) {
-            btn.textContent = minimized ? '▸' : '▾';
-            btn.title = minimized ? 'Expand' : 'Minimise';
-            btn.setAttribute('aria-expanded', String(!minimized));
-            btn.setAttribute('aria-label', `${minimized ? 'Expand' : 'Minimise'} ${panel.querySelector('h3')?.textContent?.trim() || 'panel'}`);
-        }
-    } catch {}
-});
-
-// ═══════════════════════════════════════════════════════════════
-//  DRAGGABLE PANELS — every chrome panel responds to header drag
-// ═══════════════════════════════════════════════════════════════
-// The header doubles as a minimise click handler; draggable-panel.js
-// distinguishes drag-from-click via a 4 px movement threshold, so a
-// quick tap still toggles minimise as before. Stored positions are
-// re-clamped to the viewport on resize/orientation change so a phone
-// in portrait never strands a panel off-screen.
-// raiseOnGrab: these panels share corners with each other and with the
-// verdict card (which opts in from verdict-card.js) — grabbing any of
-// them brings it to the front of that stack for the session. Without
-// this, a panel buried under a taller neighbour stays buried.
-['layer-panel', 'info-panel', 'wx-panel', 'loc-panel', 'storm-watch-panel'].forEach(id => {
-    const panel = document.getElementById(id);
-    if (panel) makePanelDraggable(panel, { raiseOnGrab: true });
-});
-
-// Resize persistence — only the wx-panel currently advertises CSS
-// `resize:both` because it's the densest panel and the one users
-// reported as "needing to be bigger." Adding more panels here is a
-// CSS edit (resize:both + min/max) plus another id in this list.
-['wx-panel'].forEach(id => {
-    const panel = document.getElementById(id);
-    if (panel) makePanelResizable(panel);
-});
-
-// Convenience: double-clicking a panel header resets BOTH position and
-// size to their CSS defaults. The single gesture is intentional —
-// users who drag a panel into a corner OR resize it to something
-// useless want one undo, not two. resetPanelSize is a no-op for
-// panels without resize wired.
-document.querySelectorAll('.panel-header').forEach(hdr => {
-    hdr.addEventListener('dblclick', (ev) => {
-        // Don't reset when the user double-clicks a button inside the header.
-        if (ev.target.closest('.panel-btn')) return;
-        const panel = hdr.parentElement;
-        if (!panel) return;
-        resetPanelPosition(panel);
-        resetPanelSize(panel);
-    });
-});
+// PANEL MINIMIZE / restore / DRAGGABLE PANELS moved up beside the Storm
+// Watch mount (2026-12) so they work before the slow setup below runs.
 
 // ═══════════════════════════════════════════════════════════════
 //  LAYER SECTION COLLAPSE / EXPAND
@@ -17466,6 +18244,7 @@ const _layerRegistry = {
     'lyr-volcanoes':           () => volcanoLayer.group.visible,
     'lyr-glaciers':            () => glacierLayer.group.visible,
     'lyr-glacier-catalog':     () => glacierCatalogLayer.group.visible,
+    'lyr-rain':                () => rainLayer.group.visible,
     'lyr-aqi-heatmap':         () => aqiHeatmapLayer.group.visible,
     'lyr-intl-stations':       () => intlStationsLayer.group.visible,
     'lyr-aq-residuals':        () => residualLayer.group.visible,
@@ -17480,102 +18259,12 @@ const _layerRegistry = {
 };
 initDebugOverlay({ renderer, layerRegistry: _layerRegistry });
 
-// ═══════════════════════════════════════════════════════════════
-//  EARTHVIEW VERDICT CARD — default dashboard
-// ═══════════════════════════════════════════════════════════════
-// Fuses feeds this page already runs (swFeed, nwsAlerts, satTracker) plus
-// the per-location AirQualityFeed into one draggable, touch-friendly answer
-// card mounted at #verdict-host. Pure logic lives in js/verdict-engine.js
-// (unit-tested: tests/verdict-engine.mjs); DOM/wiring in js/verdict-card.js.
-//
-// DEFAULT ON. Opt out with ?verdict=0 (one visit) or localStorage
-// ev_verdict='0' (sticky) — the flag itself (EV_VERDICT_ON) is computed
-// up by the first-visit hint block, which also consumes it.
-//
-// The card is the ONE location panel on this page: it carries the
-// location editor (type / pick a saved place, ↵ to search, auto-fly +
-// zoom to the result), the Fly here / Clear buttons, and the sun / ISS /
-// clock stats that used to live in #loc-panel and #hud — both of which
-// are hidden via body.ev-verdict-solo while the card is active (and
-// restored on opt-out or card-boot failure). Everything else — the layer
-// system, research panels, forecast-validation suite — stays untouched;
-// "Explore ›" collapses the card to a draggable pill so the full
-// research UI stays one tap away.
-{
-    if (EV_VERDICT_ON) {
-        // Hide the superseded chrome immediately (not at load-complete)
-        // so #hud / #loc-panel never flash before the card mounts.
-        document.body.classList.add('ev-verdict-solo');
-        const startVerdict = () => {
-            try {
-                const evAirFeed = new AirQualityFeed();
-                const loc0 = loadUserLocation();
-                evAirFeed.start(loc0 || undefined);
-                // Flux-rope 3-day outlook (Phase 4): filled asynchronously by
-                // the shared forecast provider; null until then (no row).
-                let evFluxRope = null;
-                window.__verdictCard = new VerdictCard(document.getElementById('verdict-host'), {
-                    swpc:   swFeed,
-                    alerts: nwsAlerts,
-                    air:    evAirFeed,
-                    getFluxRope: () => evFluxRope,
-                    getLocation: loadUserLocation,
-                    sunTimes,
-                    solarPos: solarPosition,
-                    // Location editor plumbing. saveUserLocation /
-                    // clearUserLocation dispatch 'user-location-changed',
-                    // which the rest of the page (globe pin, hidden legacy
-                    // panel, saved-locations card) already listens for.
-                    searchLocation: async (q) => {
-                        const loc = await geocodeQuery(q);
-                        saveUserLocation(loc);
-                        return loc;
-                    },
-                    setLocation:   saveUserLocation,
-                    clearLocation: clearUserLocation,
-                    getSavedLocations: listSavedLocations,
-                    // Auto-zoom target: same low tilt-band arrival as the
-                    // classic "Fly here" button; the fly pipeline flips
-                    // controls.autoRotate off on arrival so the globe stops
-                    // rotating under the framed location.
-                    flyTo: (loc) => flyToLatLon(loc.lat, loc.lon, 1.12),
-                    // ISS TLE comes from the 'stations' group satTracker already
-                    // loads for the globe; pass search runs off the first-paint
-                    // path (the card defers it to idle time internally).
-                    getIssPasses: (loc) => {
-                        const iss = satTracker.getSatellite?.(25544);
-                        if (!iss?.tle) return null;
-                        return nextPasses(iss.tle, { lat: loc.lat, lon: loc.lon },
-                            { horizonH: 48, minPeakDeg: 20, maxPasses: 10 });
-                    },
-                    flagSource: EV_VERDICT_QUERY === '1' ? 'query' : EV_VERDICT_LS === '1' ? 'ls' : 'default',
-                });
-                // 3-day outlook fill (fail-quiet, off the boot path): the
-                // shared flux-rope provider runs the ensemble engine; its
-                // summary feeds the card's outlook row via getFluxRope.
-                setTimeout(() => {
-                    import('./js/flux-rope-forecast.js')
-                        .then((m) => m.computeFluxRopeForecast({}))
-                        .then((fc) => {
-                            if (fc && !fc.idle) {
-                                evFluxRope = fc.summary;
-                                window.__verdictCard?.refresh?.(true);
-                            }
-                        })
-                        .catch((e) => console.info('[EarthView] flux-rope outlook unavailable:', e?.message ?? e));
-                }, 4000);
-            } catch (err) {
-                // The card must never take the globe down with it — and if
-                // it dies, give the classic location UX back.
-                document.body.classList.remove('ev-verdict-solo');
-                console.error('[EarthView] verdict card failed to start:', err);
-            }
-        };
-        // Lazy-init after first paint so the globe's LCP is unaffected.
-        if (document.readyState === 'complete') setTimeout(startVerdict, 0);
-        else window.addEventListener('load', () => setTimeout(startVerdict, 0), { once: true });
-    }
-}
+// Every binding the SWPC handler reads now exists: run it for the newest
+// update that arrived while the module was still evaluating.
+_swpcHandlerReady = true;
+if (_swpcPendingEvt) { const ev = _swpcPendingEvt; _swpcPendingEvt = null; _onSwpcUpdate(ev); }
+
+// The EARTHVIEW VERDICT CARD boots early — see its block next to swFeed.
 </script>
 
 <!-- ── Simulation description ──────────────────────────────────────────── -->

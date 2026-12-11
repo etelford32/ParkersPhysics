@@ -32,10 +32,12 @@ import { solarPosition } from './sun-altitude.js';
 import { detectEvents, kpLookup } from './weather-events.js';
 import { sunAltitudeDeg, magneticLatitude } from './verdict-engine.js';
 import { loopWindow, loopStep, loopRate, DEFAULT_LOOP } from './time-loop.js';
+import { rainLane, laneAt, laneText, laneColor } from './verdict-rain-model.js';
 
 const SERIES_VARS = ['t2m', 'precip', 'cloudTotal', 'wind'];
 const MARK_LANE = 13;                 // px reserved at the top for event markers
 const MARK_SEP_PX = 15;
+const RAIN_LANE_H = 3;                 // px: the calibrated rain-odds lane under the marker lane
 
 // 24×24 currentColor stroke glyphs (the js/glyphs.js convention — no emoji).
 const GLYPH = {
@@ -61,7 +63,8 @@ const SUNSET_ALT_DEG = -0.833;        // refraction + semi-diameter
  * @param {() => number} [o.now]
  */
 export function mountTimeStrip({ host, scrubEl, cube, getPlace, now = () => Date.now(),
-                                getKpRows = () => null, onLoopChange = () => {} }) {
+                                getKpRows = () => null, onLoopChange = () => {},
+                                getRain = () => null }) {
     if (!host || !scrubEl || !cube) return null;
 
     const canvas = document.createElement('canvas');
@@ -88,6 +91,7 @@ export function mountTimeStrip({ host, scrubEl, cube, getPlace, now = () => Date
         model: null, domain: null, placeKey: '', version: -1, nowPx: NaN,
         lastPoll: 0, lastNowRepaint: 0, pending: false, dragging: false, cursorX: NaN,
         series: null, events: [], markers: [],
+        rain: [], rainRef: null,  // rain-odds lane (verdict-rain-model.js) and the outlook it came from
         // Loop playback (§6.4): `id` is a time-loop.js preset or 'custom'.
         loop: { active: false, id: DEFAULT_LOOP, custom: null, lastWall: 0, t: NaN },
         brush: null,          // { t0, t1 } while a Shift-drag is selecting a custom window
@@ -133,6 +137,13 @@ export function mountTimeStrip({ host, scrubEl, cube, getPlace, now = () => Date
             dayStart: (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); },
         });
         S.model = model; S.domain = domain; S.series = series;
+        // The calibrated rain odds share the slider's axis: daily cells to day 10, then the
+        // week the remaining days belong to — the same nowcast → model-only ladder the
+        // clouds follow, set by measured skill. Only for the place the outlook is FOR.
+        const r = safeRain();
+        S.rainRef = r?.model ?? null;
+        S.rain = r && p && Math.abs(r.lat - p.lat) < 0.01 && Math.abs(r.lon - p.lon) < 0.01
+            ? rainLane(r.model, domain, x0, x1, r.offsetS) : [];
         S.events = p && series ? detectEvents(series, {
             dayStart: (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); },
             sunAltDeg: (t) => sunAltitudeDeg(p.lat, p.lon, t),
@@ -168,6 +179,10 @@ export function mountTimeStrip({ host, scrubEl, cube, getPlace, now = () => Date
         };
     }
 
+    function safeRain() {
+        try { const r = getRain(); return r?.model && Number.isFinite(r.lat) ? r : null; } catch { return null; }
+    }
+
     function draw(m, dpr, p) {
         const g = canvas.getContext('2d');
         const k = ink();
@@ -181,6 +196,11 @@ export function mountTimeStrip({ host, scrubEl, cube, getPlace, now = () => Date
         for (const c of m.cloud) {
             g.fillStyle = `rgba(${k.cloudRgb},${(0.10 + 0.32 * c.a).toFixed(3)})`;
             g.fillRect(c.x, m.plotTop, c.w + 0.5, veilH * c.a);
+        }
+        // calibrated rain odds lane (one cell per local day, then the week)
+        for (const c of S.rain) {
+            g.fillStyle = laneColor(c);
+            g.fillRect(c.x0 + 0.5, m.plotTop, Math.max(1, c.x1 - c.x0 - 1), RAIN_LANE_H);
         }
         // day boundaries + labels
         g.strokeStyle = k.grid;
@@ -237,7 +257,9 @@ export function mountTimeStrip({ host, scrubEl, cube, getPlace, now = () => Date
             S.lastPoll = n;
             const p = getPlace();
             const key = p ? `${p.lat.toFixed(2)},${p.lon.toFixed(2)}` : '';
-            if (cube.version !== S.version || key !== S.placeKey || n - S.lastNowRepaint > NOW_REPAINT_MS) schedule();
+            const rainNow = safeRain()?.model ?? null;
+            if (cube.version !== S.version || key !== S.placeKey || rainNow !== S.rainRef
+                || n - S.lastNowRepaint > NOW_REPAINT_MS) schedule();
         }
         if (!S.model || !S.domain) { if (!S.pending) schedule(); return; }
         const x = timeToX(simMs, domainNow(), S.model.trackX0, S.model.trackX1);
@@ -420,6 +442,13 @@ export function mountTimeStrip({ host, scrubEl, cube, getPlace, now = () => Date
         const body = document.createElement('div');
         body.textContent = line;
         tip.append(head, body);
+        const rl = laneText(laneAt(S.rain, t));
+        if (rl) {
+            const rain = document.createElement('div');
+            rain.className = 'tc-strip-tip-rain';
+            rain.textContent = rl;
+            tip.append(rain);
+        }
         if (src) {
             const foot = document.createElement('div');
             foot.className = 'tc-strip-tip-src';
@@ -449,7 +478,7 @@ export function mountTimeStrip({ host, scrubEl, cube, getPlace, now = () => Date
         get loop() { return loopState(); },
         /** Test / debug hook: the last model and what fed it. */
         debug: () => ({ model: S.model, domain: S.domain, version: S.version, place: getPlace(),
-                        events: S.events, markers: S.markers, loop: loopState() }),
+                        events: S.events, markers: S.markers, loop: loopState(), rain: S.rain }),
     };
 }
 

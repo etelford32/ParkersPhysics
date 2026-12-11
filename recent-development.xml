@@ -11,12 +11,52 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Mon, 30 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Fri, 11 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>EarthView: clouds stand on their real cloud base, and rain falls out of them</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-clouds-cloud-base</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-clouds-cloud-base</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;EarthView used to draw every low cloud at the same fixed height. Each cloud now starts where the air at that spot would form one, worked out from the temperature and humidity at the ground, and rain or snow hangs from its base. In dry air the rain dries up before it reaches the ground, as virga.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Where a weather satellite measured a cloud top lower than the air suggests, the satellite wins and the cloud is drawn beneath it.&lt;/li&gt;&lt;li&gt;The mid and high cloud layers move to the height the satellite measured, and stay at their usual heights where it measured nothing.&lt;/li&gt;&lt;li&gt;Rain falls through drier air at the ground and evaporates faster in it; how far it falls comes from drop physics, checked against a step-by-step calculation of the same physics.&lt;/li&gt;&lt;li&gt;Seen from beneath, a thick cloud deck is darker than a thin wisp. Phones and computers without 3-D clouds get the same cloud bases and rain on their simpler flat cloud layers.&lt;/li&gt;&lt;li&gt;Fixed along the way: the clouds&amp;#39; depth effect slid sideways as you turned the globe, on every page that draws these cloud layers.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Rain odds for the next month: daily for ten days, then weekly</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-rain-odds</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-rain-odds</guid>
+      <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;EarthView and Climalytix now show the chance of rain where you are: a daily outlook for the next ten days and weekly odds of a wetter, normal or drier week out to four weeks. Every number is calibrated against real rain gauges and says how often it has been right.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Daily forecasts stop at day 10 because past that, on our measurements, they are no better than the usual weather for the time of year.&lt;/li&gt;&lt;li&gt;Weeks three and four show their three odds but no headline: on our measurements they are not reliable enough to call.&lt;/li&gt;&lt;li&gt;A strip under EarthView&amp;#39;s time slider shows each day&amp;#39;s odds; tap a day and the clouds, wind and Sun move to it.&lt;/li&gt;&lt;li&gt;A new Rain odds layer on the globe colours over eleven thousand rain gauges by whether that week looks wetter or drier than usual.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>EarthView answers taps faster on slow devices, and the cookie notice no longer hides the phone toolbar</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-taps-respond</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-taps-respond</guid>
+      <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;On a slow computer or phone EarthView spent nearly all its time drawing the globe, so a tap on a panel could wait a second or two before anything happened. The globe now leaves a gap between frames when it is slow and steps aside the moment you press a panel.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The location card and the Storm Watch buttons are also ready earlier, before the rest of the page finishes setting up.&lt;/li&gt;&lt;li&gt;Measured on a test computer slowed six times: a panel click now responds in about 0.85 seconds instead of about 1.6, and the location card appears two seconds sooner. On a fast graphics card nothing changes.&lt;/li&gt;&lt;li&gt;On phones the cookie notice used to sit on top of the bottom toolbar on a first visit; it now sits just above it.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>EarthView: the location card appears seconds sooner, and Storm Watch is never buried</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-card-sooner</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-card-sooner</guid>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;EarthView&amp;#39;s location card used to wait until every image on the page had finished loading, which on a slow connection or phone could be 20 seconds or more. It now starts as soon as the globe is up. Visitors who had once dragged the Storm Watch panel could find it hidden under the card for good; a panel left mostly covered is now moved back beside the card.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Measured before the change: the card showed after 18 to 28 seconds in a test browser. It now shows when the page&amp;#39;s own code is ready, without waiting for the satellite images still downloading.&lt;/li&gt;&lt;li&gt;We also measured how accurate a month-long rain forecast can be, against real rain gauges: useful daily for about ten days, weekly odds with a small edge out to four weeks. That work comes next.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Exoplanet Simulator: continents, oceans and rivers that follow from rules</title>
@@ -476,46 +516,6 @@
       <category>New layer / feature</category>
       <category>Space Weather</category>
       <description>&lt;p&gt;The magnetopause and bow shock drawn on the live L1 solar wind, with the Moon&amp;#39;s monthly passage through Earth&amp;#39;s magnetotail.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/tiga.html&quot;&gt;Open TIGA · Geomagnetic&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Boötes Void: galaxy tracker, N-body forecast, force probe</title>
-      <link>https://parkersphysics.com/recent-development.html#bootes-dynamics</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#bootes-dynamics</guid>
-      <pubDate>Mon, 12 Oct 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;Probe the void&amp;#39;s gravity at any point, follow its galaxies through cosmic time, and run a 35,000-particle N-body forecast and reconstruction in your browser.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/bootes-void.html&quot;&gt;Open Boötes Void&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Flux-rope forecasts scored on real arrivals</title>
-      <link>https://parkersphysics.com/recent-development.html#flux-rope-ledger</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#flux-rope-ledger</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Data set / feed</category>
-      <category>Research</category>
-      <description>&lt;p&gt;The daily CME forecast ledger is scored only on forecasts locked before each shock arrived, against real L1 data — the published skill numbers are now an honest record.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Upper Atmosphere: a stage you can arrange</title>
-      <link>https://parkersphysics.com/recent-development.html#stage-rebuild</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#stage-rebuild</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Every panel over the 3D view is a movable, resizable window, and operational altitude bands (VLEO, station, constellation, SSO) are drawn as a ruler you can click.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/upper-atmosphere.html&quot;&gt;Open Upper Atmosphere&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>CME data restored after NASA moved DONKI</title>
-      <link>https://parkersphysics.com/recent-development.html#donki-host-move</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#donki-host-move</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;NASA moved its DONKI service and the old addresses began returning a web page instead of data. All CME, flare and notification feeds now use the new host with a fallback.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/space-weather.html&quot;&gt;Open Space Weather&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>
