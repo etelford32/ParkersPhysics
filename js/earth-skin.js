@@ -164,6 +164,9 @@ uniform sampler2D u_topo_detail;          // stitched GIBS shaded-relief window
 uniform highp vec4  u_topo_detail_bounds; // lonMin, latMin, lonSpan, latSpan (degrees)
 uniform float u_topo_detail_on;
 uniform vec2  u_topo_detail_texel;        // (1/canvasW, 1/canvasH)
+// Texel of u_topology (u, v). 0 / unset ⇒ the 8-bit 2048×1024 map. earth.html sets it when the
+// 16-bit SRTM15+ map arrives (js/earth-relief.js); every other page keeps the old map bit for bit.
+uniform vec2  u_topo_texel;
 
 // Height-field gradient at uv, in the units the 85.0 bump gain downstream
 // was tuned for: change per GLOBAL texel step (0.176° on both axes),
@@ -186,17 +189,24 @@ vec2 topoGradient(vec2 uv) {
     // tests/earthview-validation.spec.js, check 'relief', whose control is
     // ?relief=forward). The hero globe hit the same wall and moved to
     // central differences (CLAUDE.md, homepage hero row).
+    // With the 16-bit map (u_topo_texel set) the same 2-texel Sobel runs on ITS texel, and the
+    // result is rescaled to the old 0.176° step (× old texel / new texel) so the 85 bump gain keeps
+    // its meaning: a slope is a slope, the finer map only resolves more of it.
     const float RS = 2.0;
-    const vec2 tx = vec2(RS / 2048.0, 0.0), ty = vec2(0.0, RS / 1024.0);
+    vec2 tt = u_topo_texel.x > 0.0 ? u_topo_texel : vec2(1.0 / 2048.0, 1.0 / 1024.0);
+    vec2 tk = vec2(1.0 / 2048.0, 1.0 / 1024.0) / tt;
+    vec2 tx = vec2(RS * tt.x, 0.0), ty = vec2(0.0, RS * tt.y);
     float hNW = texture2D(u_topology, uv - tx - ty).r, hN = texture2D(u_topology, uv - ty).r, hNE = texture2D(u_topology, uv + tx - ty).r;
     float hW  = texture2D(u_topology, uv - tx).r,                                            hE  = texture2D(u_topology, uv + tx).r;
     float hSW = texture2D(u_topology, uv - tx + ty).r, hS = texture2D(u_topology, uv + ty).r, hSE = texture2D(u_topology, uv + tx + ty).r;
-    float hDx = ((hNE + 2.0 * hE + hSE) - (hNW + 2.0 * hW + hSW)) * (0.125 / RS);
-    float hDy = ((hSW + 2.0 * hS + hSE) - (hNW + 2.0 * hN + hNE)) * (0.125 / RS);   // +v is southward
+    float hDx = ((hNE + 2.0 * hE + hSE) - (hNW + 2.0 * hW + hSW)) * (0.125 / RS) * tk.x;
+    float hDy = ((hSW + 2.0 * hS + hSE) - (hNW + 2.0 * hN + hNE)) * (0.125 / RS) * tk.y;   // +v is southward
 #else
+    vec2 tt = u_topo_texel.x > 0.0 ? u_topo_texel : vec2(1.0 / 2048.0, 1.0 / 1024.0);
+    vec2 tk = vec2(1.0 / 2048.0, 1.0 / 1024.0) / tt;
     float hC  = texture2D(u_topology, uv).r;
-    float hDx = texture2D(u_topology, uv + vec2(1.0 / 2048.0, 0.0)).r - hC;
-    float hDy = texture2D(u_topology, uv + vec2(0.0, 1.0 / 1024.0)).r - hC;
+    float hDx = (texture2D(u_topology, uv + vec2(tt.x, 0.0)).r - hC) * tk.x;
+    float hDy = (texture2D(u_topology, uv + vec2(0.0, tt.y)).r - hC) * tk.y;
 #endif
     if (u_topo_detail_on > 0.5) {
         vec2 uvT = insetUV(uv, u_topo_detail_bounds);
@@ -1951,6 +1961,7 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_topo_detail:        { value: _blackTex() },
         u_topo_detail_bounds: { value: new THREE.Vector4(0, 0, 1, 1) },
         u_topo_detail_on:     { value: 0 },
+        u_topo_texel:         { value: new THREE.Vector2(0, 0) },   // 0 ⇒ the 8-bit map's texel (see TOPO_GLSL)
         u_topo_detail_texel:  { value: new THREE.Vector2(1 / 512, 1 / 512) },
         u_sun_dir:      { value: sunDir.clone() },
         // Cloud-shadow inputs (see EARTH_FRAG). Defaults keep every

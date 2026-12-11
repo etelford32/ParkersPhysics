@@ -190,16 +190,18 @@ test('lighting: Lambert falloff, a dark night, emitted lamps, the map at noon', 
 // ── 1b. RELIEF ──────────────────────────────────────────────────────────────
 test('relief: terrain shading without texel hatching at a low Sun', async ({ browser }) => {
     const check = newCheck('relief', 'Clean terrain relief at a low Sun',
-        'The relief slope is a Sobel gradient of the height map: a low Sun shades real terrain without drawing every 8-bit height step and compression-block edge as a ridge.',
-        '?relief=forward — the one-texel forward difference the shader used before');
+        'The relief is SRTM15+ at 16 bits and 5′ (js/earth-relief.js), its slope a Sobel gradient: a low Sun shades real terrain without drawing height steps or compression-block edges as ridges.',
+        '?relief=forward&relief16=0 — the one-texel forward difference on the 8-bit map, as the shader was before');
     // The Sahara under a low Sun (the lighting check's terminator view):
     // texel-scale ROUGHNESS (1-px second differences) must fall, and
     // terrain at a 4-px scale must survive — a blur would pass the first
     // and fail the second.
     const runs = {};
-    for (const [mode, query] of [['shipped', ''], ['forward', '?relief=forward']]) {
+    for (const [mode, query] of [['shipped', ''], ['sobel8', '?relief16=0'], ['forward', '?relief=forward&relief16=0']]) {
         const page = await newPage(browser);
         const errors = await boot(page, query, { clouds: false });
+        await page.waitForFunction(() => window.__evRelief && window.__evRelief().state !== 'loading', null, { timeout: 60_000 });
+        const reliefState = await page.evaluate(() => window.__evRelief().state);
         await flyAndSettle(page, 35, 15, 3.0);
         const f = await cameraFrame(page);
         await page.evaluate((pose) => window.__evTestPose(pose), { pos: f.p.map((v) => v * 3), look: [0, 0, 0], fov: 40 });
@@ -227,18 +229,20 @@ test('relief: terrain shading without texel hatching at a low Sun', async ({ bro
             mean += L; cx += x; cy += y;
         }
         const n = Math.max(1, pts.length);
-        runs[mode] = { n: pts.length, roughness: rough / n, relief4px: coarse / n, meanL: mean / n, cx: cx / n, cy: cy / n, img, png, errors };
+        runs[mode] = { n: pts.length, roughness: rough / n, relief4px: coarse / n, meanL: mean / n, cx: cx / n, cy: cy / n, img, png, errors, reliefState };
         check.frames.push({ file: save(`relief-${mode}.png`, png), mode });
         await page.close();
     }
     const at = runs.shipped;   // the SAME crop window for both
-    for (const mode of ['shipped', 'forward']) {
+    for (const mode of ['shipped', 'sobel8', 'forward']) {
         check.frames.push({ file: save(`relief-${mode}-crop.png`, cropPng(runs[mode].img, at.cx - 150, at.cy - 70, 300, 140, 3)), mode, crop: true });
         const r = runs[mode];
-        check.metrics[mode] = { pixels: r.n, roughness: r3(r.roughness), relief4px: r3(r.relief4px), meanL: r3(r.meanL) };
+        check.metrics[mode] = { pixels: r.n, roughness: r3(r.roughness), relief4px: r3(r.relief4px), meanL: r3(r.meanL), relief: r.reliefState };
         gate(check, `no shader / page errors (${mode})`, r.errors.length, '=', 0);
     }
     gate(check, 'Sahara pixels measured', runs.shipped.n, '>', 2000);
+    gate(check, 'the 16-bit SRTM15+ relief is live (shipped)', runs.shipped.reliefState === 'live' ? 1 : 0, '=', 1);
+    gate(check, 'the 8-bit map is what the controls draw', (runs.sobel8.reliefState === 'off' && runs.forward.reliefState === 'off') ? 1 : 0, '=', 1);
     // Measured 2026-10-30 (SwiftShader): roughness 0.30, 4-px relief 0.68 of the control's.
     gate(check, 'texel-scale roughness, Sobel ÷ forward (control draws the hatching)', runs.shipped.roughness / runs.forward.roughness, '<', 0.5, { control: true });
     gate(check, 'terrain relief at 4 px, Sobel ÷ forward (not blurred away)', runs.shipped.relief4px / runs.forward.relief4px, '>', 0.6);

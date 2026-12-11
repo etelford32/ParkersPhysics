@@ -6115,8 +6115,49 @@ const IS_MOBILE_UA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent
 const EARTH_TEX_ANISO = IS_MOBILE_UA
     ? Math.min(4, renderer.capabilities.getMaxAnisotropy())
     : renderer.capabilities.getMaxAnisotropy();
+// ── 16-bit global relief (SRTM15+, 5′) ──────────────────────────────────────
+// js/earth-relief.js: the same u_topology units (metres / TOPO_M_PER_UNIT) at
+// 16-bit precision and twice the resolution of the 8-bit earth-topology.png,
+// uploaded as a HALF-FLOAT texture. Fetched IN PARALLEL with the base set but
+// applied only after it (the 8-bit loader's callback would otherwise overwrite
+// it), and skipped where the GPU cannot hold a 4320-wide texture. Any failure
+// keeps the 8-bit map. ?relief16=0 is the A/B.
+const RELIEF16_ON = new URLSearchParams(location.search).get('relief16') !== '0'
+    && renderer.capabilities.isWebGL2 && renderer.capabilities.maxTextureSize >= 4320;
+var _relief = { state: RELIEF16_ON ? 'loading' : 'off', source: '8-bit earth-topology.png (2048×1024)', ms: null, error: null };
+const _reliefLoad = RELIEF16_ON
+    ? import('./js/earth-relief.js').then(m => m.loadRelief().then(r => ({ m, ...r })))
+        .catch(e => { _relief.state = 'failed'; _relief.error = String(e?.message || e); return null; })
+    : Promise.resolve(null);
+function _applyRelief16(r) {
+    if (!r) return;
+    const t0 = performance.now();
+    const f = r.m.reliefTexels(r.grid);
+    const half = new Uint16Array(f.length);
+    for (let i = 0; i < f.length; i++) half[i] = THREE.DataUtils.toHalfFloat(f[i]);
+    const tex = new THREE.DataTexture(half, r.grid.nx, r.grid.ny, THREE.RedFormat, THREE.HalfFloatType);
+    tex.wrapS = THREE.RepeatWrapping;           // the antimeridian, as the 8-bit map
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    tex.flipY = false;                          // row 0 = north = v 0
+    tex.anisotropy = EARTH_TEX_ANISO;
+    tex.needsUpdate = true;
+    const old = earthU.u_topology.value;
+    earthU.u_topology.value = tex;
+    earthU.u_topo_texel.value.set(...r.m.reliefTexel(r.grid));
+    old?.dispose?.();
+    _relief.state = 'live';
+    _relief.source = `SRTM15+ V2.7, ${r.grid.nx}×${r.grid.ny} (5′), 16-bit`;
+    _relief.ms = Math.round(performance.now() - t0);
+    _relief.max_m = r.meta?.stats?.max_m ?? null;
+}
+window.__evRelief = () => ({ ..._relief, texel: earthU.u_topo_texel.value.toArray() });
+
 loadEarthTextures(earthU, cloudU, { anisotropy: EARTH_TEX_ANISO }).then(() => {
     document.getElementById('loading').classList.add('done');
+    _reliefLoad.then(_applyRelief16).catch(e => { _relief.state = 'failed'; _relief.error = String(e?.message || e); });
     _scheduleBaseUpgrade();
 });
 
@@ -16507,6 +16548,7 @@ function _tickLodReadout(nowMs) {
     else if (c?.status === 'loading' || c?.status === 'waiting') parts.push('Clouds: loading regional detail…');
     if (_lodSources.imagery) parts.push(`Imagery ${formatScale(_lodSources.imagery.kmPerPx)}`);
     if (_lodSources.weather) parts.push(`Weather ${_lodSources.weather.stepDeg}°`);
+    if (_relief.state === 'live' && tier.id !== 'global') parts.push('Relief SRTM15+ 9 km');
     if (terrainPatch?.visible) {
         const dz = terrainPatch.demState;
         const ex = terrainPatch.exaggeration;
