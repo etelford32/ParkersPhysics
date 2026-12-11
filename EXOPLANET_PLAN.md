@@ -107,10 +107,11 @@ their sources.
    O₂ atmosphere, Luger & Barnes 2015), a diffusion limit at low XUV, and an
    efficiency that falls at high flux.
 0b. **Two findings from the 2026-12-11 ledger pass, not yet acted on.**
-   (a) DONE 2026-12-11: the XUV saturation time now runs through Johnstone et
-   al. 2021's M-dwarf figures (row 34) — ~1 Gyr at 0.35 M☉, ~4 Gyr at 0.1 M☉
-   — where the old M^−1.4 law gave 0.26 / 1.5 Gyr. Still open: the paper's
-   own tracks (aanda.org blocked), and its dependence on initial rotation.
+   (a) DONE 2026-12-11: the XUV saturation time now follows Johnstone et
+   al. 2021's Fig. 10 medium-rotator curve, digitised from the paper (row 34)
+   — 1.12 Gyr at 0.35 M☉, 4.48 Gyr at 0.1 M☉ — where the old M^−1.4 law gave
+   0.26 / 1.5 Gyr. Still open: the star's initial rotation (slow/fast
+   rotators differ by up to ~4× at 0.5 M☉) as a reader's choice.
    (b) The ε redistribution pattern has no source (row 21): it was cited as
    Cowan & Agol, whose formula it is not. Either adopt their day/night law
    for the pattern's two ends or keep ours and say it is ours (done for now).
@@ -245,7 +246,7 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 | 31 | transit · LIMB | u1 0.44, u2 0.23 | Sun-like visible | false 2026-12-11: no search result printed a solar quadratic pair; Claret 2011 / Sing 2010 are the tables to read (blocked) |
 | 32 | stellar · xuvSun | F(t) = 29.7 t^−1.23 erg cm⁻² s⁻¹ at 1 AU; today 4.64 | Ribas et al. 2005 | search | fit and present-day value quoted in search results citing Ribas 2005; 29.7/4.64 = 6.4 matches the normalised 6.40 t^−1.23 of a 2006 MNRAS letter; original not read. The model passes through 4.64 exactly and within 2 % of the fit 0.5–3 Gyr (gated) |
 | 33 | stellar · xuvSaturation | L_XUV/L_bol = 10⁻³ while saturated | Jackson et al. 2012; Pizzolato et al. 2003 | search | ~10⁻³ for Ro < 0.1 and 10^(−3.2±0.3) quoted in search results; applying the X-ray ratio to the whole 1–1200 Å band is the model's choice. The Sun's saturation time is SOLVED from rows 32–33 (59 Myr), not typed |
-| 34 | stellar · xuvSatMass | M-dwarf saturation ≈1 Gyr at 0.35 M☉, ≈4 Gyr+ at 0.1 M☉; log-log to the Sun's solved 59 Myr; M^−1.4 above 1 M☉ | Johnstone, Bartel & Güdel 2021 (A&A 649, A96) | search | 2026-12-11: search results quote Johnstone et al. 2021 — M4 (≈0.35 M☉) ≈1 Gyr, M8 (≈0.1 M☉) ≈4 Gyr or more; a review (arXiv 2607.27531) gives ≥1 Gyr for the lowest masses, ~100 Myr solar-type. FIXED: the old single M^−1.4 law gave 0.26 Gyr at 0.35 M☉ (kept as the gate's negative control). Paper not read; the interpolation and the >1 M☉ slope are ours; below 0.1 M☉ held at 4 Gyr (a lower bound) |
+| 34 | stellar · xuvSatMass | medium-rotator saturation age, digitised: 4.48 Gyr at 0.1 M☉, 1.12 at 0.35, 0.505 at 0.5, 0.305 at 0.6; log-log to the Sun's solved 59 Myr; M^−1.4 above 1 M☉ | Johnstone, Bartel & Güdel 2021 (A&A 649, A96), Fig. 10 | true | 2026-12-11: READ — the arXiv preprint (2009.07695) became reachable; its Fig. 10 green curve was digitised from a 200 dpi render with the axis ticks located in pixels (the axis is log below 1000 Myr, linear above). The text agrees: "by 1 Gyr most stars > 0.4 M☉ … are unsaturated; by 5 Gyr almost all … except ~0.1 M☉". FIXED: the old M^−1.4 law gave 0.26 Gyr at 0.35 M☉ (the gate's negative control). Ours, not the paper's: the Sun's 59 Myr (the paper's medium 1 M☉ is 23 Myr), the 0.6–1 M☉ join, the >1 M☉ slope, and a single (median) rotator — slow/fast span ~0.6–1.3× at 0.35 M☉ and ~0.25–1.7× at 0.5 M☉ |
 | 35 | orbit · tides | constant-Q e-damping and heating (Goldreich & Soter 1966 form) with model.js k₂/Q | from memory | search | 2026-12-11: Goldreich & Soter’s (21/2) n (k₂/Q)(M*/Mp)(R/a)⁵ confirmed via arXiv 2110.05628’s τ_e = (4/63)(Q′/n)(Mp/M*)(a/R)⁵, Q′ = 3Q/2k₂ — first order in e. The 0.5 free/forced threshold is ours |
 | 36 | impacts · bombardment | v∞ 17 km/s at 1 AU ∝ orbital speed; 25 % of the energy boils water; survival 200 / 1000 / 4000 Myr; impactor density 2500 | from memory (Sleep et al. 1989 for the ocean-boiling scale) | false | the Earth/Moon ratio 1.40 it implies is the textbook ~1.4 (also from memory); nothing searched yet 2026-12-11: published Earth/Moon per-area factors span 1.3–1.8 (arXiv 0907.4104, 1503.03885, 1402.5490) — 1.40 is inside, not quoted |
 | 37 | accretion · giant impacts and water | e 0.03; 30 % of the energy heats the mantle; water 5×10⁻⁴ / 10 %; 15 % of impactors from beyond the snow line; half the water at the surface | from memory | false | nothing searched; the Moon-forming energy 10³¹–10³² J is the only cross-check (also from memory) |

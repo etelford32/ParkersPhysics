@@ -246,11 +246,11 @@ ok('the star’s XUV: saturated young, the Sun’s measured t^−1.23 after, tod
     const rd = ST.xuvHistory({ massSun: 0.09, luminosityNow: 5.53e-4, ageNowGyr: 7.6 });
     assert.ok(rd.tSatGyr > 1, `a red dwarf stays saturated ${rd.tSatGyr.toFixed(1)} Gyr`);
 });
-ok('red dwarfs stay saturated for Gyr: Johnstone et al. 2021’s M-dwarf figures, the Sun unchanged', () => {
+ok('red dwarfs stay saturated for Gyr: Johnstone et al. 2021’s Fig. 10 medium rotator, the Sun unchanged', () => {
     for (const a of ST.XUV_SAT_ANCHORS) near(ST.xuvSaturationGyr(a.massSun), a.tSatGyr, 1e-12, `anchor ${a.massSun} M☉`);
     near(ST.xuvSaturationGyr(1), ST.XUV_SUN_TSAT_GYR, 1e-12, 'the Sun keeps its solved t_sat');
     near(ST.xuvSaturationGyr(1.2), ST.xuvSaturationGyrPowerLaw(1.2), 1e-12, 'above 1 M☉ the old law');
-    near(ST.xuvSaturationGyr(0.05), 4, 1e-12, 'held below 0.1 M☉ (a lower bound)');
+    near(ST.xuvSaturationGyr(0.05), ST.XUV_SAT_ANCHORS[0].tSatGyr, 1e-12, 'held below the figure\'s 0.1 M☉ edge');
     let prev = Infinity;   // monotone: lighter stars stay saturated longer
     for (let m = 0.08; m <= 1.5; m += 0.01) { const t = ST.xuvSaturationGyr(m); assert.ok(t <= prev + 1e-12, `monotone at ${m.toFixed(2)}`); prev = t; }
     for (const m of [0.15, 0.25, 0.5, 0.8]) {   // continuous across every anchor's interval

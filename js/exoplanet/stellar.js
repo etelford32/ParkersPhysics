@@ -38,26 +38,27 @@ export const SOURCES = {
         evidence: 'the fit F(t) = 29.7 t^-1.23 erg s^-1 cm^-2 (t in Gyr, 1-1200 A) and the adopted present-day 4.64 erg cm^-2 s^-1 quoted in search results from papers citing Ribas et al. 2005; 29.7/4.64 = 6.4 matches the normalised form 6.40 t^-1.23 in a 2006 MNRAS letter. The original paper was not read' },
     xuvSaturation: { cite: 'saturated activity L_X/L_bol ≈ 10⁻³ for fast rotators (Jackson et al. 2012; Pizzolato et al. 2003) — applied here to the whole XUV band', verified: 'search',
         evidence: 'search results citing Jackson et al. 2012 give a constant L_X/L_bol ~ 1e-3 for Ro < 0.1, and a solar-mass model using 10^(-3.2 +/- 0.3) from Pizzolato et al. 2003; applying the X-ray ratio to the whole 1-1200 A band is this model\'s own choice' },
-    xuvSatMass: { cite: 'M-dwarf saturation times from Johnstone, Bartel & Güdel 2021 (A&A 649, A96): ≈1 Gyr at M4 (≈0.35 M☉), ≈4 Gyr or more at M8 (≈0.1 M☉); log-log interpolation to the Sun\'s solved t_sat between them; above 1 M☉ the old M^−1.4 (from memory)', verified: 'search',
-        evidence: 'search results 2026-12-11 quote Johnstone et al. 2021: M4 stars (~0.35 Msun) have saturation times of ~1 Gyr and M8 stars (~0.1 Msun) ~4 Gyr or more; a review (arXiv 2607.27531) says the saturated phase lasts at least 1 Gyr for the lowest-mass stars and ~100 Myr for solar-type stars. The paper itself (aanda.org) was not read; the interpolation between anchors and the >1 Msun slope are this model\'s' },
+    xuvSatMass: { cite: 'Johnstone, Bartel & Güdel 2021 (A&A 649, A96), Fig. 10: the age a MEDIUM (median) rotator leaves X-ray saturation, 0.1–0.6 M☉; log-log from 0.6 M☉ to the Sun\'s solved t_sat; above 1 M☉ the old M^−1.4 (from memory)', verified: true,
+        evidence: 'digitised 2026-12-11 from the green (medium-rotator) curve of Fig. 10 in the arXiv preprint (2009.07695, page 13, rendered at 200 dpi; axis ticks located in pixels, log axis below 1000 Myr and linear above as the caption says): 4480 Myr at 0.1, 1120 at 0.35, 505 at 0.5, 305 at 0.6 Msun. The paper\'s own 1 Msun median is 23 Myr; ours is solved from today\'s solar flux (59 Myr) and kept, so the join between 0.6 and 1 Msun is this model\'s. Slow/fast rotators span ~0.3–2x the median at 0.35 Msun and are not modelled' },
 };
 
 // ── THE STAR'S XUV (1–1200 Å) — what drives a planet's water to space ──────
 // L_XUV = XUV_SAT·L_bol while the star is saturated, then the Sun's measured
 // slope L_XUV ∝ t^−1.23 (Ribas 2005). The SUN's saturation time is NOT typed:
 // it is SOLVED so the curve passes through today's measured 4.64 erg cm⁻² s⁻¹
-// at 1 AU (`XUV_SUN_TSAT_GYR`, ~60 Myr). Below the Sun, t_sat runs through
-// Johnstone et al. 2021's M-dwarf figures (`XUV_SAT_ANCHORS`: ~1 Gyr at
-// 0.35 M☉, ~4 Gyr at 0.1 M☉) by log-log interpolation; below 0.1 M☉ it is
-// HELD at 4 Gyr (the source says "or more" — a lower bound); above 1 M☉ it
-// keeps the old M^−1.4 (from memory). The single M^−1.4 law it replaced gave
-// ~0.2 Gyr at 0.35 M☉, five times short (the gate's negative control).
+// at 1 AU (`XUV_SUN_TSAT_GYR`, ~60 Myr). Below the Sun, t_sat follows
+// Johnstone et al. 2021's Fig. 10 MEDIUM-rotator curve (`XUV_SAT_ANCHORS`,
+// digitised: ~4.5 Gyr at 0.1 M☉, ~1.1 Gyr at 0.35 M☉, 0.3 Gyr at 0.6 M☉) by
+// log-log interpolation, then log-log from 0.6 M☉ to the Sun; below 0.1 M☉
+// (the figure's edge) it is HELD; above 1 M☉ it keeps the old M^−1.4 (from
+// memory). The single M^−1.4 law it replaced gave ~0.26 Gyr at 0.35 M☉,
+// four times short (the gate's negative control).
 export const XUV = { sat: 1e-3, slope: 1.23, sunNowErgCm2s: 4.64, satMassExp: 1.4 };
-/** red-dwarf saturation times (Gyr), increasing mass — Johnstone et al. 2021 as quoted */
+/** medium-rotator saturation times (Gyr), increasing mass — Johnstone et al. 2021 Fig. 10, digitised */
 export const XUV_SAT_ANCHORS = Object.freeze([
-    Object.freeze({ massSun: 0.1, tSatGyr: 4.0 }),
-    Object.freeze({ massSun: 0.35, tSatGyr: 1.0 }),
-]);
+    [0.10, 4.48], [0.12, 3.93], [0.15, 2.73], [0.20, 2.04], [0.25, 1.70], [0.30, 1.47],
+    [0.35, 1.12], [0.40, 0.83], [0.45, 0.64], [0.50, 0.505], [0.60, 0.305],
+].map(([massSun, tSatGyr]) => Object.freeze({ massSun, tSatGyr })));
 const L_SUN_W = 3.828e26, AU_M = 1.495978707e11;
 /** today's solar XUV over today's solar luminosity */
 export const XUV_SUN_RATIO_NOW = XUV.sunNowErgCm2s * 1e-3 * 4 * Math.PI * AU_M * AU_M / L_SUN_W;

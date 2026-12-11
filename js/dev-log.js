@@ -146,10 +146,10 @@ export const DEV_LOG = [
     { id: 'exoplanet-mdwarf-xuv', date: '2026-12-11', pr: null,
       title: 'Exoplanet Simulator: red dwarfs stay at their most active for longer', kind: 'fix',
       section: 'deep-space', icon: 'planet',
-      summary: 'A red dwarf now keeps its strongest X-ray and extreme-ultraviolet output for about a billion years at a third of the Sun\'s mass, and about four billion at a tenth, following Johnstone et al. 2021. The old rule cut that to a few hundred million years, so planets around red dwarfs were losing their water to space too slowly. Sun-like stars are unchanged.',
+      summary: 'A red dwarf now keeps its strongest X-ray and extreme-ultraviolet output for about a billion years at a third of the Sun\'s mass, and four and a half billion at a tenth, read off the published curve in Johnstone et al. 2021. Sun-like stars are unchanged.',
       highlights: [
-        'This fixes the problem the last check of the simulator\'s numbers found; the source is now recorded as checked.',
-        'Below a tenth of the Sun\'s mass the active phase is held at four billion years, because the source gives that as a minimum.',
+        'The old rule cut that phase to a few hundred million years, so planets around red dwarfs were losing their water to space too slowly. This fixes the problem the last check of the simulator\'s numbers found.',
+        'The values come from the paper\'s own figure for a star of typical spin, measured from the image; stars born spinning slower or faster can differ by up to about four times, and the simulator does not yet let you choose.',
       ],
       links: [{ href: 'exoplanet.html' }],
     },
