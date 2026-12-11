@@ -71,6 +71,16 @@ TLE **history** needs a Space-Track account (`gp_history`); CelesTrak serves
 only the latest set. Use the data for analysis; do not republish raw element
 sets (check the Space-Track user agreement).
 
+**Update 2026-12-01 — a first B fit WITHOUT history shipped** (`js/decay/ballistic-fit.js`,
+used by the operations console's 72 h outlook): the element set's own
+MEAN_MOTION_DOT (ṅ/2) is the decay the tracking saw, and because ȧ is linear
+in B the fit is closed-form over the observed drivers of the day before
+epoch. On six real element sets (2026-12-01, F10.7 ≈ 103) the B*-derived B
+reproduced only 30–60 % of that decay (×1.66–3.33). This does NOT replace the
+history fit above: a single ṅ has an unpublished error (assumed ±20 %), and a
+manoeuvre inside its span corrupts it. The history fit is still how σ_B gets
+measured, and the backtest below is still the gate.
+
 ### Gap C — no evidence it works
 
 We must not send a lifetime number to a flight-dynamics professor without a

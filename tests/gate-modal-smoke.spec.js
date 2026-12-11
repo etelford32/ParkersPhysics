@@ -25,6 +25,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { stubSupabaseSession } from './fixtures/supabase-session.mjs';
 
 const GATE_API = '**/api/auth/gate-signup';
 
@@ -276,8 +277,10 @@ test.describe('auroracle outlook gates', () => {
     });
 
     test('free account reaching for the month gets the PAID 30-day gate', async ({ page }) => {
-        await page.goto('/');
-        await page.evaluate((a) => localStorage.setItem('pp_auth', JSON.stringify(a)), mockAuth('free', 'user'));
+        // A real (stubbed) supabase-js session: the pp_auth mock stopped applying
+        // once supabase-js was self-hosted (it initialises offline, finds no
+        // session, and this page stayed on the signed-out teaser).
+        await stubSupabaseSession(page, { plan: 'free', role: 'user' });
         await page.goto('/auroracle.html');
 
         await expect(page.locator('body')).toHaveClass(/au-week/, { timeout: 20_000 });

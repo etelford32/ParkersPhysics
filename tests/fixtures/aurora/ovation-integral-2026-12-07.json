@@ -1,0 +1,8 @@
+{
+ "note": "REAL OVATION grid ovation_aurora_latest.json fetched 2026-12-07; stored as its exact cos-lat integrals (the 65k-cell grid is ~1.5 MB). Never hand-edit.",
+ "observation_time": "2026-12-07T14:02:00Z",
+ "forecast_time": "2026-12-07T14:50:00Z",
+ "sum_north": 7011.748396505888,
+ "sum_south": 9543.509066788234,
+ "cells": 65160
+}

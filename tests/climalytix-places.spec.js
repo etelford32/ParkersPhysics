@@ -64,7 +64,7 @@ async function boot(page, { session = null, signedIn = null, path = '/climalytix
 }
 
 const settled = (page) => page.waitForFunction(() => window.__climalytix && window.__climalytix.state.loading.length === 0
-    && Object.keys(window.__climalytix.state.datasets).length === 5, null, { timeout: 60_000 });
+    && Object.keys(window.__climalytix.state.datasets).length === 6, null, { timeout: 60_000 });
 const places = (page) => page.evaluate(() => window.__climalytix.state.places);
 
 test('suggestions need no network; arrows + Enter pick one; the visit is remembered for the session', async ({ page }) => {

@@ -212,6 +212,25 @@ export function frostRisk(tempC, dewC) {
  */
 
 /**
+ * Advisories for a sample WHOSE PROVENANCE IS KNOWN. An advisory is a claim
+ * about real weather at a real place ("fire weather 98 here, now"), so it is
+ * computed ONLY from a measured or forecast frame — never from a synthetic
+ * stand-in. EarthView's weather feed falls back to a procedural circulation
+ * when the grid is unreachable (`meta.demo`), and until 2026-12-11 its hover
+ * still ran these indices on that field: a fire-weather index of 98 at 68° N
+ * in polar night. The caller passes the frame's own flag; a synthetic frame
+ * returns no advisories and `withheld: 'synthetic'`, so the UI can say why.
+ *
+ * @param {WeatherSample} wx
+ * @param {{ synthetic?: boolean }} [source]
+ * @returns {{ advisories: Advisory[], withheld: null|'synthetic' }}
+ */
+export function advisoriesFor(wx, { synthetic = false } = {}) {
+    if (synthetic) return { advisories: [], withheld: 'synthetic' };
+    return { advisories: computeAdvisories(wx), withheld: null };
+}
+
+/**
  * Compute the active advisories for the given sample. Returns only
  * entries above the index's "info" threshold so callers can render
  * everything indiscriminately.

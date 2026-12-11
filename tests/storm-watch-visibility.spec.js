@@ -54,6 +54,26 @@ test.describe('storm watch panel visibility', () => {
         expect(probe.headerHitsPanel).toBe(true);
     });
 
+    // 2026-12: a position SAVED before the panel's home moved beside the
+    // card is restored inline right under it (measured: every probe point
+    // landed on the card — returning users saw no Storm Watch at all).
+    // The page re-homes a panel that is mostly covered once the card mounts.
+    test('desktop: a stale saved position under the card is re-homed', async ({ page }) => {
+        await page.addInitScript(() => {
+            localStorage.setItem('earth-panel-pos-storm-watch-panel', JSON.stringify({ left: 10, top: 300 }));
+        });
+        await page.goto('/earth.html', { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#ev-verdict-card', { timeout: 60_000 });
+        await expect.poll(() => page.evaluate(() => {
+            const panel = document.getElementById('storm-watch-panel');
+            const card = document.getElementById('ev-verdict-card').getBoundingClientRect();
+            const h = panel.querySelector('.panel-header').getBoundingClientRect();
+            const hit = document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2);
+            return panel.contains(hit) && panel.getBoundingClientRect().left >= card.right - 1;
+        }), { timeout: 30_000 }).toBe(true);
+        expect(await page.evaluate(() => localStorage.getItem('earth-panel-pos-storm-watch-panel'))).toBeNull();
+    });
+
     test('desktop: grabbing the storm panel raises it above the verdict card', async ({ page }) => {
         await page.goto('/earth.html', { waitUntil: 'load' });
         await page.waitForSelector(PANEL, { timeout: 30_000 });

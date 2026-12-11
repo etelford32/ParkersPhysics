@@ -34,6 +34,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const DEG = Math.PI / 180;
 const R = 1;                       // Earth radius in scene units
+const CARD_BG = 0x050914;          // ≈ .au-scope-card surface over the page bg
+
+// Labels: world-height of a text sprite (≈ px tall on the 300-px card at the
+// default distance: 0.13 → ~16 px, 0.10 → ~12 px). They were 0.24 / 0.165 —
+// ~30 px tags that ran off the card and stacked on each other near the pole.
+const LABEL_CURRENT = 0.13;
+const LABEL_CITY    = 0.10;
+const LABEL_GAP_PX  = 3;           // declutter margin between label boxes
 
 /** Geographic (lat°, lonEast°) → scene vector. The single source of truth:
  *  the Earth shader inverts this exact mapping for its graticule/terminator. */
@@ -141,7 +149,12 @@ function auroraPointsMaterial(pixelRatio) {
             void main() {
                 vProb = aProb;
                 vec4 mv = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = uSize * uPixelRatio * (0.55 + aProb) * (300.0 / max(-mv.z, 0.1));
+                // Perspective size: uSize px at 3 scene units, so ~4–9 px at the
+                // default camera (z ≈ 3.6). This was (300.0 / z) — points 330–930 px
+                // wide; ~700 ADDITIVE discs each covering the whole card summed to a
+                // white wash and the oval was never visible (measured: hiding the
+                // points took the sky from 255,255,255 to 8,20,33).
+                gl_PointSize = uSize * uPixelRatio * (0.55 + aProb) * (3.0 / max(-mv.z, 0.1));
                 gl_Position = projectionMatrix * mv;
             }`,
         fragmentShader: /* glsl */`
@@ -268,7 +281,12 @@ export class AuroraGlobe {
         this._refDots = [];        // [{ city, dot }] — recoloured as the oval moves
 
         const pr = Math.min(window.devicePixelRatio || 1, 2);
-        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        // OPAQUE on purpose. With a transparent buffer the additive atmosphere
+        // and aurora layers write colour with near-zero alpha, and premultiplied
+        // compositing turned the card's sky WHITE around the globe (measured on
+        // the 2026-12 probe). The clear colour is the card surface's own.
+        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+        this.renderer.setClearColor(CARD_BG, 1);
         this.renderer.setPixelRatio(pr);
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
@@ -372,8 +390,9 @@ export class AuroraGlobe {
             this._refDots.push({ city, dot });
             if (city.marquee) {
                 // Depth-tested so only near-side labels show (no back-side clutter).
-                const lbl = makeLabel(' ' + city.name.split(',')[0] + ' ', '#a8cfe4', 0.165, true);
+                const lbl = makeLabel(' ' + city.name.split(',')[0] + ' ', '#a8cfe4', LABEL_CITY, true);
                 lbl.position.copy(latLonToVec3(city.lat, city.lon, R * 1.075));
+                lbl.userData.label = { prio: 1, city, anchor: latLonToVec3(city.lat, city.lon, R) };
                 this._refGroup.add(lbl);
             }
         }
@@ -453,8 +472,9 @@ export class AuroraGlobe {
                 ring.position.copy(surf);
                 ring.lookAt(surf.clone().multiplyScalar(2));
                 this._pinGroup.add(ring);
-                const lbl = makeLabel(' ' + (loc.name || 'You').split(',')[0] + ' ', '#bafff0', 0.24);
+                const lbl = makeLabel(' ' + (loc.name || 'You').split(',')[0] + ' ', '#bafff0', LABEL_CURRENT);
                 lbl.position.copy(tip.clone().multiplyScalar(1.04));
+                lbl.userData.label = { prio: 0, anchor: surf.clone() };
                 this._pinGroup.add(lbl);
             }
         }
@@ -471,7 +491,44 @@ export class AuroraGlobe {
         if (!this._raf) this._renderOnce();
     }
 
-    _renderOnce() { this.controls.update(); this.renderer.render(this.scene, this.camera); }
+    _renderOnce() { this.controls.update(); this._declutter(); this.renderer.render(this.scene, this.camera); }
+
+    /** Screen-space label declutter, every frame (≤ ~20 sprites). A label shows
+     *  only if its anchor faces the camera, its box lies inside the canvas, and
+     *  it does not overlap a label already placed. Order: the current location,
+     *  then cities under the live oval, then the rest. */
+    _declutter() {
+        const labels = [];
+        for (const g of [this._pinGroup, this._refGroup]) {
+            if (!g) continue;
+            for (const o of g.children) if (o.isSprite && o.userData.label) labels.push(o);
+        }
+        if (!labels.length) return;
+        const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 300;
+        const camPos = this.camera.position;
+        const unitsToPx = h / (2 * Math.tan(this.camera.fov * DEG / 2));
+        const lit = new Set((this._refDots || []).filter(r => r.lit).map(r => r.city));
+        const rank = (o) => { const L = o.userData.label; return L.prio === 0 ? 0 : (lit.has(L.city) ? 1 : 2); };
+        labels.sort((a, b) => rank(a) - rank(b));
+        const placed = [];
+        const v = new THREE.Vector3();
+        for (const o of labels) {
+            const a = o.userData.label.anchor;
+            // far side of the globe ⇒ hidden (normal · view direction)
+            const facing = a.dot(v.copy(camPos).sub(a)) > 0;
+            v.copy(o.position).project(this.camera);
+            const dist = camPos.distanceTo(o.position);
+            const pxH = o.scale.y * unitsToPx / Math.max(dist, 1e-6);
+            const pxW = o.scale.x * unitsToPx / Math.max(dist, 1e-6);
+            const cx = (v.x * 0.5 + 0.5) * w, cy = (-v.y * 0.5 + 0.5) * h;
+            const box = [cx - pxW / 2, cy - pxH / 2, cx + pxW / 2, cy + pxH / 2];
+            const inside = box[0] >= 0 && box[1] >= 0 && box[2] <= w && box[3] <= h && v.z < 1;
+            const clash = placed.some(p => !(box[2] + LABEL_GAP_PX < p[0] || p[2] + LABEL_GAP_PX < box[0] ||
+                                             box[3] + LABEL_GAP_PX < p[1] || p[3] + LABEL_GAP_PX < box[1]));
+            o.visible = facing && inside && !clash;
+            if (o.visible) placed.push(box);
+        }
+    }
 
     start() {
         if (this._raf) return this;
@@ -487,6 +544,7 @@ export class AuroraGlobe {
                 for (const ref of this._refDots) if (ref.lit) ref.dot.material.opacity = o;
             }
             this.controls.update();
+            this._declutter();
             this.renderer.render(this.scene, this.camera);
         };
         this._raf = requestAnimationFrame(loop);

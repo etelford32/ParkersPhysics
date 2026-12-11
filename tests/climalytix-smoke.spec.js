@@ -5,7 +5,7 @@
  * outbound network. What it pins:
  *   · boot with no uncaught exception; the site is the CURRENT VIEW
  *     (ppx_user_location), the one location store
- *   · all five datasets load and say so; the expected panels render; OUR
+ *   · all six datasets load and say so; the expected panels render; OUR
  *     archive (GFS) is listed first and badged, the bootstrap ones badged too
  *   · our archive down/unpublished is ONE red chip that says why, and the
  *     bootstrap NWP is NOT substituted for it (its series stay their own)
@@ -40,23 +40,23 @@ async function boot(page, { mocks = {}, device = BOULDER, account = null, ws = n
     }, { device, account, ws });
     await page.goto(path, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__climalytix && window.__climalytix.state.loading.length === 0
-        && Object.keys(window.__climalytix.state.datasets).length === 5, null, { timeout: 60_000 });
+        && Object.keys(window.__climalytix.state.datasets).length === 6, null, { timeout: 60_000 });
     return errors;
 }
 
 const state = (page) => page.evaluate(() => window.__climalytix.state);
 
-test('boots at the current view, loads all five datasets and draws the panels', async ({ page }) => {
+test('boots at the current view, loads all six datasets and draws the panels', async ({ page }) => {
     const errors = await boot(page);
     await expect(page.locator('#cx-site-name')).toHaveText('Boulder, CO');
     const s = await state(page);
-    for (const id of ['gfs', 'era5', 'station', 'drivers', 'geomag']) {
+    for (const id of ['gfs', 'gefs', 'era5', 'station', 'drivers', 'geomag']) {
         expect(s.datasets[id].state, `${id} loads`).toBe('live');
     }
     expect(s.datasets.geomag.series).toEqual(['geomag.apObs', 'geomag.apPred']);
     expect(s.panels.map((p) => p.id)).toEqual(['temp', 'precip', 'wind', 'pressure', 'drivers', 'geomag']);
     expect(s.panels.every((p) => p.hasData)).toBe(true);
-    await expect(page.locator('.cx-chip[data-state="live"]')).toHaveCount(5);
+    await expect(page.locator('.cx-chip[data-state="live"]')).toHaveCount(6);
     // Our archive is listed first and says whose it is; the bootstrap feeds say so too.
     await expect(page.locator('.cx-ds').first()).toHaveAttribute('data-dataset', 'gfs');
     await expect(page.locator('[data-dataset="gfs"] .cx-role')).toHaveText('Our archive');
@@ -86,7 +86,7 @@ test('long windows aggregate by each series’ rule and say so; the workspace pe
     await expect(page.locator('[data-panel="temp"] .cx-key[data-series="gfs.tempC"] .cx-agg-note')).toContainText(/only \d+ days — zoom in/);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__climalytix?.state.loading.length === 0
-        && Object.keys(window.__climalytix.state.datasets).length === 5);
+        && Object.keys(window.__climalytix.state.datasets).length === 6);
     await expect(page.locator('[data-range="all"]')).toHaveAttribute('aria-pressed', 'true');
     expect((await state(page)).workspace.range).toBe('all');
 });
@@ -163,7 +163,7 @@ test('NEGATIVE CONTROL: every feed down is an outage, and nothing is drawn', asy
     await expect(page.locator('#cx-banner')).toBeVisible();
     await expect(page.locator('#cx-banner')).toContainText('outage, not a quiet day');
     await expect(page.locator('.cx-panel')).toHaveCount(0);
-    await expect(page.locator('.cx-chip[data-state="down"]')).toHaveCount(5);
+    await expect(page.locator('.cx-chip[data-state="down"]')).toHaveCount(6);
     expect(errors).toEqual([]);
 });
 

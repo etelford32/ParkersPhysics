@@ -153,6 +153,27 @@ export function getScenario() {
 }
 
 export function onScenario(fn) { _scenSubs.add(fn); return () => _scenSubs.delete(fn); }
+
+/**
+ * The active scenario's Ap as a 3-hourly series over [startMs, startMs +
+ * slots·slotMs) — the storm-driven fleet outlook splices it over the SWPC
+ * forecast (js/decay/fleet-drag-outlook.js). Slots before onset are the
+ * quiet climatology the storm shape rises from, so a series that starts
+ * before onset never pretends the scenario lowers anything (the outlook
+ * takes max(scenario, forecast) per slot). Null when no scenario is set.
+ * Ap only: the presets' F10.7 lift is not spliced (disclosed on the page).
+ */
+export function scenarioApSeries({ startMs, slots = 25, slotMs = 3 * HOUR_MS } = {}) {
+    if (!_scenario || !Number.isFinite(startMs)) return null;
+    const s0 = Math.floor(startMs / slotMs) * slotMs;
+    const ap = [];
+    for (let k = 0; k < slots; k++) {
+        // Evaluate at the slot centre, as the 3-hourly index represents it.
+        const st = stormState(_scenario.preset, (s0 + (k + 0.5) * slotMs - _scenario.onsetMs) / HOUR_MS);
+        ap.push(st ? st.ap : AP_CLIMO);
+    }
+    return { name: _scenario.preset.label, startMs: s0, ap };
+}
 function _emitScenario() {
     const s = getScenario();
     for (const fn of _scenSubs) { try { fn(s); } catch (_) {} }

@@ -265,6 +265,31 @@ export function nwpFixture(nowMs, site, { ageH = 7 } = {}) {
 }
 
 /**
+ * Our GEFS archive's body for one site (source=gefs): the newest COMPLETE 00z run
+ * (~30 h before now, as production publishes it), 6–840 h every 6 h. The ensemble
+ * mean is DRY except a wet spell of 4 mm every 6 h (16 mm a day) on lead days 3–4
+ * in UTC terms; members are the mean scaled 0, ½, 1, 1½, 2 — so on the wet days
+ * four of five members reach 1 mm and on dry days none do.
+ */
+export const GEFS_WET_LEAD_H = Object.freeze([72, 120]);     // bucket STARTS in [72, 120) are wet
+export function gefsFixture(nowMs, site, { ageH = 30 } = {}) {
+    const H = 3_600_000;
+    const runMs = Math.floor((nowMs - ageH * H) / (24 * H)) * 24 * H;
+    const leadsH = Array.from({ length: 140 }, (_, i) => 6 * (i + 1));
+    const times = leadsH.map((h) => runMs + h * H);
+    const ids = ['precipMm', 'precipMm_c00', 'precipMm_p01', 'precipMm_p02', 'precipMm_p03', 'precipMm_p04'];
+    const man = {
+        schema: SCHEMA, source: 'gefs', grid: '0p50', run: new Date(runMs).toISOString().slice(0, 16) + 'Z', runMs,
+        dlat: 0.5, dlon: 0.5, vars: ids.map((id) => ({ id, unit: 'mm' })), times, leadsH,
+        intervalH: Object.fromEntries(ids.map((id) => [id, 6])), missing: [], notes: [],
+    };
+    const mean = leadsH.map((L) => (L - 6 >= GEFS_WET_LEAD_H[0] && L - 6 < GEFS_WET_LEAD_H[1] ? 4 : 0));
+    const v = { precipMm: mean };
+    ids.slice(1).forEach((id, j) => { v[id] = mean.map((x) => x * 0.5 * j); });
+    return siteBody(man, { nodeLat: Math.ceil(site.lat * 2) / 2, nodeLon: Math.floor(site.lon * 2) / 2 + 360 }, v, { ...site, nowMs });
+}
+
+/**
  * Closed-form PM2.5 for the mock air-quality field: a background that is
  * DIRTY when the mock site wind (nwpFixture) blows from the north (v < 0) and
  * clean from the south, plus a LINEAR spatial gradient — bilinear on the
@@ -363,7 +388,7 @@ export function marineUpstreamFixture(nowMs, site, { drop = [] } = {}) {
     return { latitude: site.lat, longitude: site.lon - 0.08, hourly };
 }
 
-export async function installClimalytixMocks(page, { marine = 'none', dem = 'up', demHeight, windFn = null, cloudFn, cloud = 'up', thermal = 'up', updraft = 'up', convection = 'up', onDem, down = null, archiveExpired = false, nwp = 'fresh', gibs = 'up', earth = 'up', aq = 'up', monitors = 'up', modelZ = null, onTile, onRequest } = {}) {
+export async function installClimalytixMocks(page, { gefs = 'fresh', marine = 'none', dem = 'up', demHeight, windFn = null, cloudFn, cloud = 'up', thermal = 'up', updraft = 'up', convection = 'up', onDem, down = null, archiveExpired = false, nwp = 'fresh', gibs = 'up', earth = 'up', aq = 'up', monitors = 'up', modelZ = null, onTile, onRequest } = {}) {
     const nwpOpt = nwp;   // a string, or a function read per request (an archive that comes up mid-session)
     const isDown = (id) => down === 'all' || (down instanceof Set && down.has(id));
     await page.route('**/*', async (route) => {
@@ -381,6 +406,12 @@ export async function installClimalytixMocks(page, { marine = 'none', dem = 'up'
                 if (cloud === 'missing' && vars.includes('cloudPct')) return route.fulfill({ json: { ...degradedNwp(q, '0p25', 'no variable cloudPct in this run', now), vars, fields: null, values: null } });
                 if (nwp === 'nowind' && vars.includes('uMs')) return route.fulfill({ json: { ...degradedNwp(q, '0p25', 'no variable uMs in this run', now), vars, fields: null, values: null } });
                 return route.fulfill({ json: nwpFieldFixture(now, q, { ageH: nwp === 'old' ? 40 : 7, half: Number(url.searchParams.get('half')) || 3, halfLon: Number(url.searchParams.get('halfLon')) || null, vars, windFn, thermal: thermal !== 'missing', updraft: updraft !== 'missing', convection: convection !== 'missing', modelZ, ...(cloudFn ? { cloudFn } : {}) }) });
+            }
+            if (p === '/api/climalytix/nwp' && url.searchParams.get('source') === 'gefs') {
+                if (isDown('gefs')) return route.fulfill({ status: 503, json: { error: 'upstream_unavailable' } });
+                const q = parseSite(Object.fromEntries(url.searchParams));
+                if (gefs === 'unpublished') return route.fulfill({ json: degradedNwp(q, '0p50', 'no_run_published', now, 'gefs') });
+                return route.fulfill({ json: gefsFixture(now, q) });
             }
             if (p === '/api/climalytix/nwp') {
                 if (isDown('gfs')) return route.fulfill({ status: 503, json: { error: 'upstream_unavailable' } });

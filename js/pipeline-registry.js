@@ -374,6 +374,25 @@ export const PIPELINES = [
       warnAgeS: 30 * 3600, critAgeS: 54 * 3600,
       notes: 'Written daily by .github/workflows/climalytix-ingest.yml (scripts/climalytix_ingest/gfs.py). R2 unset / no run / unreadable tile is 200 + freshness:expired + reasons, never a 5xx; the route grades an old run stale (>30 h) / expired (>54 h) itself.' },
 
+    { id: 'climalytix-gefs', label: 'Climalytix GEFS precipitation archive (ensemble mean + 5 members)',
+      endpoint: '/api/climalytix/nwp?source=gefs',
+      // Same route, the GEFS archive. Its run is ~27 h old the moment it is
+      // complete (only 00z reaches 840 h), so its limits are its own.
+      probePath: '/api/climalytix/nwp?lat=40.00&lon=-105.25&source=gefs',
+      probeTimeoutMs: 15_000,
+      category: 'weather', upstream: 'NOAA GEFS v12 0.5° 00z (AWS Open Data) → our R2 point tiles',
+      cadence_s: 86_400, prewarm: null,
+      warnAgeS: 54 * 3600, critAgeS: 78 * 3600,
+      notes: 'Written daily by the gefs job of .github/workflows/climalytix-ingest.yml (scripts/climalytix_ingest/gefs.py). Feeds the Rain outlook (js/climalytix/precip-view.js). Graded stale >54 h / expired >78 h by the route (point-tile.js RUN_LIMITS.gefs); R2 unset / no run is 200 + freshness:expired + reasons, never a 5xx.' },
+
+    { id: 'climalytix-rain-gauges', label: 'Climalytix rain-gauge weeks (GEFS weekly totals + normals at 11,659 gauges)',
+      endpoint: '/api/climalytix/rain-gauges',
+      probeTimeoutMs: 20_000,
+      category: 'weather', upstream: 'NOAA GEFS v12 0.5° 00z → our R2 (gauge_weeks.py product)',
+      cadence_s: 86_400, prewarm: null,
+      warnAgeS: 54 * 3600, critAgeS: 78 * 3600,
+      notes: 'Written by the gefs ingest job beside the run (manifest products.gaugeWeeks). Feeds EarthView\'s Rain odds layer (js/earth-rain-layer.js). R2 unset / no run / a run without the product is 200 + freshness:expired + reasons, never a 5xx; graded by run age with the GEFS limits.' },
+
     { id: 'climalytix-nwp-field', label: 'Climalytix GFS field (heat-map window)',
       endpoint: '/api/climalytix/nwp-field',
       // Requires ?lat&lon. One R2 range per (row, tile) segment of the window.
@@ -383,6 +402,13 @@ export const PIPELINES = [
       cadence_s: 86_400, prewarm: null,
       warnAgeS: 30 * 3600, critAgeS: 54 * 3600,
       notes: 'Same archive and degradation rules as climalytix-nwp; our archive only — no third-party grid stands in for it.' },
+
+    { id: 'seafloor-srtm15', label: 'Sea floor 15″ archive (SRTM15+ V2.7 in R2)',
+      endpoint: '/api/seafloor/tile',
+      category: 'ocean', upstream: 'SRTM15+ V2.7 (Scripps, topex.ucsd.edu) → our R2 tiles',
+      cadence_s: 365 * 86_400, prewarm: null, probeTimeoutMs: 15_000, freshnessExempt: true,
+      warnAgeS: 400 * 86_400, critAgeS: 800 * 86_400,
+      notes: 'Capability probe: the no-coordinate form reads the archive manifest. Baked once per SRTM15+ release by .github/workflows/seafloor-srtm15.yml (scripts/build-seafloor-srtm15.py). R2 unset / no manifest is 200 + freshness:expired + reasons; sea-floor.html then dives on ETOPO1 Terrain Tiles and says so.' },
 
     { id: 'climalytix-dem', label: 'Climalytix elevation tiles (Terrain Tiles)',
       endpoint: '/api/climalytix/dem',

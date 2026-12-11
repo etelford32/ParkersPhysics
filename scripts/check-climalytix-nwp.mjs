@@ -10,7 +10,10 @@
 // the page said "no GFS run has been ingested yet".
 //
 //   node scripts/check-climalytix-nwp.mjs [--base https://www.parkersphysics.com]
-//        [--expect-run 2026-11-16T00:00Z] [--wait-s 780]
+//        [--expect-run 2026-11-16T00:00Z] [--wait-s 780] [--source gfs|gefs]
+//
+// --source gefs probes the GEFS precipitation archive (scripts/climalytix_ingest/gefs.py)
+// and requires a finite ensemble-mean precipitation series instead of temperature.
 //
 // The rule is checkNwpProbe (js/climalytix/point-tile.js, gated by
 // tests/climalytix-nwp-route.mjs). An OLDER run than --expect-run is retried
@@ -25,6 +28,9 @@ const arg = (name, fallback) => {
 };
 const base = arg('--base', 'https://www.parkersphysics.com').replace(/\/$/, '');
 const expectRun = arg('--expect-run', null);
+const source = arg('--source', 'gfs');
+if (!['gfs', 'gefs'].includes(source)) { console.error('--source must be gfs or gefs'); process.exit(2); }
+const needVar = source === 'gefs' ? 'precipMm' : 'tempC';
 const deadline = Date.now() + Number(arg('--wait-s', '780')) * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -32,14 +38,14 @@ let last = { problems: ['never probed'], retry: true };
 let unreachable = false;
 for (let attempt = 1; ; attempt += 1) {
     // Cache-buster: a fresh answer is CDN-cached 30 min by URL.
-    const url = `${base}/api/climalytix/nwp?lat=40.00&lon=-105.25&probe=${Date.now()}`;
+    const url = `${base}/api/climalytix/nwp?lat=40.00&lon=-105.25${source === 'gfs' ? '' : `&source=${source}`}&probe=${Date.now()}`;
     try {
         const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'parkersphysics-climalytix-probe' },
             signal: AbortSignal.timeout(30_000) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const body = await res.json();
         unreachable = false;
-        last = checkNwpProbe(body, { expectRun });
+        last = checkNwpProbe(body, { expectRun, needVar });
         console.log(`attempt ${attempt}: run ${body.run ?? '—'}  freshness ${body.freshness ?? '—'}  `
             + `age ${body.age_seconds != null ? `${Math.round(body.age_seconds / 3600)} h` : '—'}  ${body.reasons?.join(', ') ?? ''}`);
     } catch (e) {
@@ -55,4 +61,4 @@ if (last.problems.length) {
     for (const p of last.problems) console.error(`::error title=Climalytix archive not served::${p}`);
     process.exit(unreachable ? 2 : 1);
 }
-console.log(`climalytix probe: production is serving ${expectRun ?? 'a fresh run'}`);
+console.log(`climalytix probe: production is serving ${source.toUpperCase()} ${expectRun ?? 'a fresh run'}`);

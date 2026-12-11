@@ -192,10 +192,20 @@ operations.html
 - **P2 — Maneuver model is linearised.** Assumes |Δr| << |r_chief|. Fine until Δr ~100 km (1.5 % of orbit radius). Bigger maneuvers should run a fresh screen, not a what-if.
 - **~~P3 — Drag model is a King-Hele surrogate.~~ SHIPPED 2026-07: decay is now an NRLMSISE-00 orbit-averaged integration** (`js/operations/msis-drag.js`) reading the TLE's own B* (roadmap items #13 + #14). The King-Hele surrogate remains as the no-WASM fallback; results carry `model: 'msis' | 'surrogate'` and the inspector/provenance label which ran. Residual caveat: TLE B* is an SGP4 fit parameter that can sit a factor ~2 from physical C_D·A/m — σ carries ±35 % (TLE) / ±60 % (default-B fallback). Gate: `node tests/operations-msis-drag.mjs`.
 - **P3 — GMST is simplified.** TEME→ECEF rotation uses GMST without nutation/precession (≤1 km error). Fine for visualisation; insufficient for production conjunction screening.
-- **P2 — 6/24/72-hour altitude is a local-rate sensitivity projection.** It
-  holds the current orbit-averaged ȧ constant instead of integrating a changing
-  density forecast and changing elements through the horizon. It is useful for
-  fleet ranking; it is not a propagated ephemeris or reentry prediction.
+- **~~P2 — 6/24/72-hour altitude is a local-rate sensitivity projection.~~
+  SHIPPED 2026-12-01**: the Fleet risk outlook integrates NRLMSISE-00 through
+  the next 72 h of NOAA drivers (observed Ap → SWPC 3-day Kp → 45-day Ap/F10.7,
+  what-if scenario spliced in) and reports perigee at 24/72 h plus ALONG-TRACK
+  DRIFT vs holding today's space weather, banded by B* (±35/60 %) and an
+  assumed ±1 Kp forecast spread (`js/decay/fleet-drag-outlook.js`). The
+  constant-rate projection remains only as the labelled fallback when feeds or
+  the WASM fail. Since the same day the outlook's drag coefficient is FITTED
+  to each element set's own reported decay rate (ṅ) under the observed
+  drivers of its fit window — B* alone under-predicted 6 of 6 real objects
+  ×1.7–3.3 (`js/decay/ballistic-fit.js`). Still not a propagated ephemeris:
+  equatorial day/night-averaged density (the fit absorbs its level bias),
+  an assumed ±20 % on the fitted B, no operator covariance. **Decay Watch and
+  the orbit inspector still use B*, so they still read low** — next.
 - **P2 — Vehicle action branches are comparative approximations.** Vehicle drag
   scales the current TLE-derived rate by configured C_D·A/m; raise uses a
   circular Hohmann approximation; maneuver uses first-order tangential orbital

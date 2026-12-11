@@ -109,6 +109,16 @@
     </item>
 
     <item>
+      <title>EarthView: clouds stand on their real cloud base, and rain falls out of them</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-clouds-cloud-base</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-clouds-cloud-base</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;EarthView used to draw every low cloud at the same fixed height. Each cloud now starts where the air at that spot would form one, worked out from the temperature and humidity at the ground, and rain or snow hangs from its base. In dry air the rain dries up before it reaches the ground, as virga.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Where a weather satellite measured a cloud top lower than the air suggests, the satellite wins and the cloud is drawn beneath it.&lt;/li&gt;&lt;li&gt;The mid and high cloud layers move to the height the satellite measured, and stay at their usual heights where it measured nothing.&lt;/li&gt;&lt;li&gt;Rain falls through drier air at the ground and evaporates faster in it; how far it falls comes from drop physics, checked against a step-by-step calculation of the same physics.&lt;/li&gt;&lt;li&gt;Seen from beneath, a thick cloud deck is darker than a thin wisp. Phones and computers without 3-D clouds get the same cloud bases and rain on their simpler flat cloud layers.&lt;/li&gt;&lt;li&gt;Fixed along the way: the clouds&amp;#39; depth effect slid sideways as you turned the globe, on every page that draws these cloud layers.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: water now escapes at the rate the star&#39;s X-ray and ultraviolet light allows</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-xuv-escape</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-xuv-escape</guid>
@@ -149,6 +159,16 @@
     </item>
 
     <item>
+      <title>Rain odds for the next month: daily for ten days, then weekly</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-rain-odds</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-rain-odds</guid>
+      <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;EarthView and Climalytix now show the chance of rain where you are: a daily outlook for the next ten days and weekly odds of a wetter, normal or drier week out to four weeks. Every number is calibrated against real rain gauges and says how often it has been right.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Daily forecasts stop at day 10 because past that, on our measurements, they are no better than the usual weather for the time of year.&lt;/li&gt;&lt;li&gt;Weeks three and four show their three odds but no headline: on our measurements they are not reliable enough to call.&lt;/li&gt;&lt;li&gt;A strip under EarthView&amp;#39;s time slider shows each day&amp;#39;s odds; tap a day and the clouds, wind and Sun move to it.&lt;/li&gt;&lt;li&gt;A new Rain odds layer on the globe colours over eleven thousand rain gauges by whether that week looks wetter or drier than usual.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: when the oceans are gone, the planet turns into Venus</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-hothouse</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-hothouse</guid>
@@ -169,6 +189,16 @@
     </item>
 
     <item>
+      <title>EarthView answers taps faster on slow devices, and the cookie notice no longer hides the phone toolbar</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-taps-respond</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-taps-respond</guid>
+      <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;On a slow computer or phone EarthView spent nearly all its time drawing the globe, so a tap on a panel could wait a second or two before anything happened. The globe now leaves a gap between frames when it is slow and steps aside the moment you press a panel.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The location card and the Storm Watch buttons are also ready earlier, before the rest of the page finishes setting up.&lt;/li&gt;&lt;li&gt;Measured on a test computer slowed six times: a panel click now responds in about 0.85 seconds instead of about 1.6, and the location card appears two seconds sooner. On a fast graphics card nothing changes.&lt;/li&gt;&lt;li&gt;On phones the cookie notice used to sit on top of the bottom toolbar on a first visit; it now sits just above it.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: watch a planet live its whole life</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-history</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-history</guid>
@@ -176,6 +206,16 @@
       <category>New layer / feature</category>
       <category>Deep Space</category>
       <description>&lt;p&gt;A new &amp;quot;Through time&amp;quot; panel grows any planet&amp;#39;s history, from the disk of gas and dust its star was born in to a billion years past today, and lets you scrub or play through it in 3D: the star brightening, the plates drifting, the oceans filling and the climate holding steady (or not).&lt;/p&gt;&lt;ul&gt;&lt;li&gt;It opens on the disk: dust and gas circling the young star, a planet assembling from it, giant impacts flashing, and a molten surface that freezes once the last impact is over.&lt;/li&gt;&lt;li&gt;The star changes as it ages. Young stars are far brighter while they contract, and the Sun started about 30 % fainter than today. A red dwarf like TRAPPIST-1 spends its first billion years so bright that a planet in its habitable zone today can boil off several oceans first; the page shows that loss, and the water coming back out of the rock afterwards.&lt;/li&gt;&lt;li&gt;Plates drift through time: ridges open new ocean floor, trenches swallow old floor, continents collide and raise mountain ranges that slowly wear down, and the plate boundaries are redrawn every 150–300 million years. Continents grow at volcanic arcs.&lt;/li&gt;&lt;li&gt;A carbon-dioxide thermostat keeps the climate in range: when the star is faint, CO₂ builds up; as it brightens, rain and rock pull CO₂ out of the air. Earth&amp;#39;s history comes out at about 288 K and close to pre-industrial CO₂ today, with far more CO₂ early on, which is how it got past the faint young Sun.&lt;/li&gt;&lt;li&gt;Five small charts on one time axis show the starlight, temperature, CO₂, water and continents, with a list of key moments you can jump to. The past is labelled a reconstruction and anything after today a projection.&lt;/li&gt;&lt;li&gt;The disk, the impacts and the magma ocean are a sketch of planet-formation results, and the other coefficients were written from memory and are marked unverified. The history lands on today&amp;#39;s star, water and continent area, but its plates have moved for billions of years, so its coastlines are its own.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>EarthView: the location card appears seconds sooner, and Storm Watch is never buried</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-card-sooner</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-card-sooner</guid>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;EarthView&amp;#39;s location card used to wait until every image on the page had finished loading, which on a slow connection or phone could be 20 seconds or more. It now starts as soon as the globe is up. Visitors who had once dragged the Storm Watch panel could find it hidden under the card for good; a panel left mostly covered is now moved back beside the card.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Measured before the change: the card showed after 18 to 28 seconds in a test browser. It now shows when the page&amp;#39;s own code is ready, without waiting for the satellite images still downloading.&lt;/li&gt;&lt;li&gt;We also measured how accurate a month-long rain forecast can be, against real rain gauges: useful daily for about ten days, weekly odds with a small edge out to four weeks. That work comes next.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
     <item>
@@ -196,6 +236,66 @@
       <category>New simulation</category>
       <category>Deep Space</category>
       <description>&lt;p&gt;Pick any of 4,563 confirmed exoplanets and see it in 3D beside its star: how much starlight it gets, whether it sits in the habitable zone, whether tides have locked one face to its star, whether its gravity can hold air, and a map of where its surface would be frozen, temperate, dry or molten.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The star, the orbit and the planet&amp;#39;s mass or radius come from the Open Exoplanet Catalogue. Nobody has measured the atmosphere of a small exoplanet, so the page assumes one, says so, and lets you change it.&lt;/li&gt;&lt;li&gt;The greenhouse is calibrated on Venus, Earth and Mars: each of those atmospheres reproduces its own planet&amp;#39;s temperature exactly. Putting Earth&amp;#39;s on TRAPPIST-1 e is a what-if, not a prediction.&lt;/li&gt;&lt;li&gt;Every number carries a badge: measured, minimum, derived, modelled, assumed, or what-if.&lt;/li&gt;&lt;li&gt;A hot world glows on the same exposure as the starlight it reflects, so a lava planet&amp;#39;s day side glows only as brightly as Planck&amp;#39;s law allows.&lt;/li&gt;&lt;li&gt;Close-up, the planet&amp;#39;s star hangs in its sky at its true angular size. TRAPPIST-1 looks about four times as wide from planet e as the Sun does from Earth.&lt;/li&gt;&lt;li&gt;A climate model with heat transport and ice: tuned only on Earth&amp;#39;s average temperature and its equator-to-pole difference, it puts Earth&amp;#39;s ice edge at 70° on its own. Tidally locked worlds come out as &amp;quot;eyeballs&amp;quot;, open water under the star and ice on the night side.&lt;/li&gt;&lt;li&gt;Some planets can hold two climates under the same starlight, warm or frozen solid. The page shows both, and you can switch the globe between them (TRAPPIST-1 f is one).&lt;/li&gt;&lt;li&gt;The whole planetary system is drawn, and you can click any other planet of the star to open it.&lt;/li&gt;&lt;li&gt;A transit chart: the dip in starlight as the planet crosses its star, how long the crossing takes, whether it can be seen from Earth at all, and how deep the eclipse is when the planet goes behind the star.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/exoplanet.html?planet=55%20Cancri%20e&quot;&gt;Open Exoplanet Simulator: 55 Cancri e, a lava world&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Storm Watch gets its own page, and the EarthView panel is readable again by day</title>
+      <link>https://parkersphysics.com/recent-development.html#storm-watch-page</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#storm-watch-page</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Every active hurricane, typhoon and cyclone on Earth now has a full page: ranked by wind, on a map that zooms to the storms, with each storm&amp;#39;s projected 5-day track, a scrubber, and a table of which ocean basins the feeds can currently see.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The Storm Watch panel on EarthView was unreadable in the daytime light theme: storm names were drawn in pale peach on white. Every colour on its cards now has a light-theme version.&lt;/li&gt;&lt;li&gt;The page and the panel read the same feed and print the same sentences. A dead feed is never shown as a quiet ocean, and a basin whose feed is down reads &amp;quot;unknown&amp;quot;, never zero.&lt;/li&gt;&lt;li&gt;Select a storm for its details and a table of projected positions with valid times. The projection follows the storm&amp;#39;s current motion; it is not NHC&amp;#39;s or JTWC&amp;#39;s official forecast, and the page links to theirs.&lt;/li&gt;&lt;li&gt;The panel on EarthView now lists every active storm. It used to stop at five, even when its header counted more.&lt;/li&gt;&lt;li&gt;On phones the Storm Watch panel, and every button in the bottom bar, now work about two seconds into a visit instead of ten.&lt;/li&gt;&lt;li&gt;The phone sheet now sits on top of the bottom bar instead of sliding behind it, so the last storms in the list can be reached.&lt;/li&gt;&lt;li&gt;The panel on EarthView has a new ⤢ button that opens the full page, and the page links each storm back to the globe.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/storm-watch.html&quot;&gt;Open Storm Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Sea Floor: zoom straight down to the sea floor from space</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-globe-zoom</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-globe-zoom</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The sea-floor globe now zooms toward whatever is under your cursor, smoothly, from the whole planet down to 25 km above the waves, and finer depth data fades in as you come down instead of the view stopping at 1,400 km.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Scroll over a trench, a seamount or a ridge and the camera closes in on that spot; each notch eases in over a few frames.&lt;/li&gt;&lt;li&gt;Below 1,500 km a finer grid of the same data a dive uses fades in over the 25 km overview, down to a few hundred metres up close; hovering says which grid you are reading.&lt;/li&gt;&lt;li&gt;The 30× relief eases toward true scale as you come down, so the sea floor never towers over the camera, and the page prints the exaggeration in use at every height.&lt;/li&gt;&lt;li&gt;Dragging turns the globe exactly as before.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor: the globe&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Sea Floor: how long would it take to map the rest?</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-survey-plan</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-survey-plan</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;A survey simulator now works out how many ship-years it would take to map the sea floor nobody has measured. It uses the swath widths real ships actually achieved rather than a sonar&amp;#39;s rated maximum, and every assumption is a slider.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;With the default assumptions the deep ocean (below 200 m) needs about 1,550 ship-years; with no overlap, no transit and surveying all year, about 610. The often-quoted figure of about 350 is shown beside ours for comparison, not fitted to it.&lt;/li&gt;&lt;li&gt;The page says where its answer is weakest: 80 % of that ship time falls in shallower water than any of the cruises sailed, where the swath width is held rather than measured.&lt;/li&gt;&lt;li&gt;Add research ships and robot boats and watch the measured share grow year by year, then paint the plan onto the globe for any year.&lt;/li&gt;&lt;li&gt;A priority map shows where a ship would most improve on the satellite estimate: deep, unmeasured, and where the gravity data is noisiest.&lt;/li&gt;&lt;li&gt;Click twice on the globe to draw a survey line and see how many days it takes and how much never-measured sea floor it would cover.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: the plan to measure the rest&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Sea Floor: real survey ships, replayed beam by beam</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-ship-instrument</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-ship-instrument</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Twelve sites now carry a real research cruise from NOAA&amp;#39;s multibeam archive: 58.5 million soundings that you can replay as the ship maps the sea floor swath by swath. Each cruise is the one the modern global grid itself credits for that sea floor, and every file was checked against the processing software&amp;#39;s own summary before it was used.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Press Replay to watch the cruise sail its track and paint the cells its sonar reached, with the depth under the ship and the swath width live.&lt;/li&gt;&lt;li&gt;One real ping is drawn with its beams, and with the rays bent through the site&amp;#39;s own temperature cast. It also shows where the echoes would land if the sound-speed profile were ignored, which is tens of metres off at the outer beams.&lt;/li&gt;&lt;li&gt;The ship and the grid are compared cell by cell. Where the grid is built from this cruise they agree to a metre or two. Where the grid marks cells as never measured but the ship did map them, they still agree on average but scatter more.&lt;/li&gt;&lt;li&gt;A textbook model of how wide a sonar can see was tested on 8 cruises and does not predict them; the operator&amp;#39;s settings decide. The page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: the ship instrument&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Sea Floor: measuring the ocean floor from space, and scoring it honestly</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-from-space</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-from-space</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Most of the sea floor has never been reached by a ship, so its depth comes from satellites that measure the shape of the sea surface. The page now does that itself from the satellite gravity map, then checks the result against ship soundings it was never shown.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;For each of 27 sites you see three maps side by side: the gravity the satellites measured, the depth we predict from it, and where ships actually measured.&lt;/li&gt;&lt;li&gt;The test is strict: each one-degree block of ship-measured sea floor is hidden and predicted by a model that never saw it. Across 75,560 hidden cells the typical error is 525 m, against 747 m from the ship soundings alone.&lt;/li&gt;&lt;li&gt;Continuing the gravity back down to the sea floor helps for small seamounts, but in these trench-sized windows it comes out level with not doing it. The page says so.&lt;/li&gt;&lt;li&gt;In the Argentine Basin gravity adds nothing, because thick sediment buries the relief.&lt;/li&gt;&lt;li&gt;A new slider asks whether a seamount of a given height, width and depth would show up in the satellite data at all.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=ne-pacific&quot;&gt;Open Sea Floor: measuring from space&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Sea Floor: how much of the ocean floor has anyone actually measured?</title>
+      <link>https://parkersphysics.com/recent-development.html#sea-floor-measured</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-measured</guid>
+      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The globe and every dive now use SRTM15+ V2.7, the 15-arc-second grid GEBCO is built on, instead of the 2008 ETOPO1 grid. Every cell of it says whether a ship measured that depth or a satellite predicted it, and the page now adds that up.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;13.2 % of the ocean floor has had its depth fixed by a ship or a survey when counted in 460 m cells. The rest is predicted from the shape of the sea surface measured by satellites.&lt;/li&gt;&lt;li&gt;The same soundings count as 32 % in 1.9 km cells and 65 % in 9 km cells, because a coarse cell counts as measured if any sounding touched it. The page shows all three.&lt;/li&gt;&lt;li&gt;The deep trenches are the best-surveyed sea floor (28 % below 6 km); the shelves are the least (7 %), and the Southern and Arctic oceans lag at about 6–7 %.&lt;/li&gt;&lt;li&gt;A new globe layer colours the ocean by what measured it: multibeam, single-beam tracks, charts and other surveys.&lt;/li&gt;&lt;li&gt;Dives anywhere read the finer grid and say what share of the window a ship measured. If the new archive cannot be reached, a dive uses the old grid and says so.&lt;/li&gt;&lt;li&gt;The 28 named sites still use the old grid for now; a table compares their deepest points (Mariana: 10,822 m before, 11,058 m now).&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
     <item>
@@ -416,106 +516,6 @@
       <category>Data set / feed</category>
       <category>Solar System</category>
       <description>&lt;p&gt;A catalogue of Jupiter&amp;#39;s Trojan asteroids integrated under the Sun, Jupiter and Saturn, with frequency-analysed proper elements validated against AstDyS.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Earth–Moon gravity layer on Near-Earth Watch</title>
-      <link>https://parkersphysics.com/recent-development.html#neo-watch-gravity</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#neo-watch-gravity</guid>
-      <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Lagrange points, Jacobi constants and a zero-velocity map in the live Earth–Moon frame, plus an acceleration budget for every tracked object.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/neo-watch.html&quot;&gt;Open Near-Earth Watch&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Live JPL Horizons positions actually load now</title>
-      <link>https://parkersphysics.com/recent-development.html#horizons-frame-fix</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#horizons-frame-fix</guid>
-      <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Solar System</category>
-      <description>&lt;p&gt;Every Horizons query had used a parameter the API rejects, so the orrery and space-weather pages had always fallen back to analytic positions. They now get the real ephemeris.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/space-weather.html&quot;&gt;Open Space Weather&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Space Missions: the live fleet map</title>
-      <link>https://parkersphysics.com/recent-development.html#space-missions</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#space-missions</guid>
-      <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Solar System</category>
-      <description>&lt;p&gt;Every active mission drawn from the best source available — JPL Horizons state vectors, then SGP4, then a labelled model — with upcoming launches and recent rocket bodies alongside.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each marker says which source placed it.&lt;/li&gt;&lt;li&gt;L1 sentinels are visible for the first time — they used to sit inside the drawn Earth.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/missions.html&quot;&gt;Open Space Missions&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Launch Planner: a floodlit night pad</title>
-      <link>https://parkersphysics.com/recent-development.html#launch-planner-night-pad</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#launch-planner-night-pad</guid>
-      <pubDate>Sun, 01 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The 3D vehicle view is now a floodlit night launch pad with simulated exhaust and deluge steam, bloom, and a camera that adapts to your screen shape.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/launch-planner.html&quot;&gt;Open Launch Planner&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView time scrubber: meteogram strip and smooth scrubbing</title>
-      <link>https://parkersphysics.com/recent-development.html#weather-time-engine</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#weather-time-engine</guid>
-      <pubDate>Sun, 01 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;A meteogram strip under the time slider with event markers, loop playback, and isobar contouring moved off the main thread — a scrub repaint went from 68 ms to 7 ms.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView: a physically lit globe and regional detail</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-physical-light</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-physical-light</guid>
-      <pubDate>Fri, 30 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Sunlight now reddens through the real atmospheric path, the night side is dark, oceans glint with the live wind, and zooming into a region streams 2 km satellite cloud imagery.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Fixed: hovering or double-clicking the globe used to pick the point on the opposite side of the Earth.&lt;/li&gt;&lt;li&gt;&amp;quot;Go to a region&amp;quot; and shareable ?region= links.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Wind colour: one palette across every altitude</title>
-      <link>https://parkersphysics.com/recent-development.html#wind-palette</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#wind-palette</guid>
-      <pubDate>Tue, 27 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Brighter means faster and deeper means lower, on the globe and in every legend alike; dense wind no longer washes out to white.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView&#39;s live weather data is back</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-data-restored</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-data-restored</guid>
-      <pubDate>Tue, 27 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The primary weather feed had been rejecting our requests for a month and every frame was a coarse fallback. Requests are now sized correctly, pressure is sea-level throughout, and stale data shows an amber marker.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Star Collider: gas drawn as kernels, HDR bloom</title>
-      <link>https://parkersphysics.com/recent-development.html#star-collider-hd</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#star-collider-hd</guid>
-      <pubDate>Sun, 25 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;Merger gas is now rendered as the SPH kernels themselves, with HDR bloom and new velocity, compression, mixing and shock views read straight from the engine.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/star-collider.html&quot;&gt;Open Star Collider Lab&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView: tap a weekday for the whole day</title>
-      <link>https://parkersphysics.com/recent-development.html#verdict-day-view</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#verdict-day-view</guid>
-      <pubDate>Sun, 25 Oct 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The verdict card&amp;#39;s week strip opens a full-screen day view: hour-by-hour conditions, dayparts, and that night&amp;#39;s sky and aurora odds.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

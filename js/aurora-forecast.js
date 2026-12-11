@@ -151,6 +151,20 @@ function _fitKpBlendChannel(samples, key) {
         y.push(Math.log1p(Math.max(0, v)));
     }
     if (y.length < 12) return null;
+    // No Bz signal in the history (every row stored bz = null, or never
+    // southward) leaves the third column all zeros: the 3×3 system is
+    // singular and the model used to return null EVERY time — AurOracle's
+    // Kp-blend column read "—" for every visitor. Drop the Bz term and fit
+    // [a, b] instead (c = 0); a Kp column with no spread is still refused.
+    if (!x2.some(v => v > 0)) {
+        const m = y.length;
+        let sx = 0, sy0 = 0, sxx = 0, sxy = 0;
+        for (let i = 0; i < m; i++) { sx += x1[i]; sy0 += y[i]; sxx += x1[i] * x1[i]; sxy += x1[i] * y[i]; }
+        const det = m * sxx - sx * sx;
+        if (Math.abs(det) < 1e-9 * m * m) return null;
+        const b = (m * sxy - sx * sy0) / det;
+        return [(sy0 - b * sx) / m, b, 0];
+    }
     // Simple normal-equations OLS for [a, b, c].
     let n = y.length;
     let s0 = 0, s1 = 0, s2 = 0, sy = 0;

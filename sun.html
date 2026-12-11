@@ -2563,8 +2563,8 @@ const uniforms = {
     u_f107_norm:         { value: 0.30 },  // (f107-65)/235 [0-1]; 0=solar min, 1=solar max
 
     // ── OVATION Prime auroral power — polar coronal-hole / open-field brightness ──
-    u_aurora_north:      { value: 0.0  },  // GW/600 [0-1] north hemisphere
-    u_aurora_south:      { value: 0.0  },  // GW/600 [0-1] south hemisphere
+    u_aurora_north:      { value: 0.0  },  // js/ovation-power.js auroraPowerNorm [0-1] (log 2→200 GW)
+    u_aurora_south:      { value: 0.0  },  // same, south
 
     // ── GOES energetic particle fluxes ──
     u_electron_norm:     { value: 0.0  },  // >2 MeV electron flux log-norm [0-1]

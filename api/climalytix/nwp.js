@@ -1,5 +1,5 @@
 /**
- * Vercel Edge Function: /api/climalytix/nwp?lat=&lon=[&grid=0p25]
+ * Vercel Edge Function: /api/climalytix/nwp?lat=&lon=[&grid=0p25][&source=gfs|gefs]
  *
  * One site's forecast from OUR OWN archive — the newest GFS run the ingest
  * worker (scripts/climalytix_ingest/gfs.py, on GitHub Actions) wrote to R2 as
@@ -16,31 +16,41 @@
  * `series: null` and `reasons`; an old run is `stale`/`expired` by AGE
  * (`age_seconds` = now − run time, which status.html reads as the ingest lag).
  * Bad input is a 400.
+ *
+ * `source=gefs` reads the GEFS precipitation archive (scripts/climalytix_ingest/gefs.py:
+ * the 31-member mean + five members, 6-hourly to 840 h, 0.5°) through the SAME
+ * reader — the precipitation outlook's input. Its freshness limits are its own
+ * (point-tile.js RUN_LIMITS: a GEFS 00z run is ~27 h old when it is complete).
  */
 import { jsonOk, jsonError } from '../_lib/responses.js';
 import { R2_CONFIGURED } from '../_lib/r2-archive.js';
 import { GRIDS, CACHE_TTL, CACHE_SWR, manifestFor, getRange } from '../_lib/climalytix-r2.js';
-import { locate, tileKey, stencilRanges, readStencil, siteBody, parseSite, degradedNwp } from '../../js/climalytix/point-tile.js';
+import { locate, tileKey, stencilRanges, readStencil, siteBody, parseSite, degradedNwp, NWP_SOURCES } from '../../js/climalytix/point-tile.js';
 
 export const config = { runtime: 'edge' };
 
 export { NWP_ROOT, _resetCache } from '../_lib/climalytix-r2.js';
 
-const degraded = degradedNwp;
 
 export default async function handler(req) {
     const url = new URL(req.url);
     const q = parseSite({ lat: url.searchParams.get('lat'), lon: url.searchParams.get('lon') });
     if (q.error) return jsonError('bad_request', q.error, { status: 400 });
-    const grid = url.searchParams.get('grid') || '0p25';
-    if (!GRIDS.has(grid)) return jsonError('bad_request', 'grid must be 0p25, 0p50 or 1p00', { status: 400 });
+    const source = url.searchParams.get('source') || 'gfs';
+    const src = NWP_SOURCES[source];
+    if (!src) return jsonError('bad_request', 'source must be gfs or gefs', { status: 400 });
+    const grid = url.searchParams.get('grid') || src.grid;
+    if (!GRIDS.has(grid) || !src.grids.includes(grid)) {
+        return jsonError('bad_request', `grid must be one of ${src.grids.join(', ')} for ${source}`, { status: 400 });
+    }
     const now = Date.now();
+    const degraded = (site, g, reason, t) => degradedNwp(site, g, reason, t, source);
     const short = { maxAge: 120, swr: 0 };
     if (!R2_CONFIGURED) return jsonOk(degraded(q, grid, 'r2_not_configured', now), short);
 
     let man;
     try {
-        man = await manifestFor(grid, now);
+        man = await manifestFor(grid, now, source);
     } catch (e) {
         return jsonOk(degraded(q, grid, `manifest_read_failed: ${String(e?.message || e).slice(0, 120)}`, now), short);
     }

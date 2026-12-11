@@ -5,6 +5,279 @@ with the first slice of T4 (the strip under the slider) on top of it.**
 Author's direction for this work: consumer-oriented, UI-first, fast and easy.
 Everything else below is planned, not built.
 
+### 2026-12-11 — the mid and high shells follow the observed cloud top
+
+The low shell stands on the LCL because the 2 m air gives it a physical base.
+The mid and high decks have none the page can compute — their base needs the
+humidity ALOFT, which is not loaded — so they were fixed at 4.5 / 9.5 km
+everywhere. What the page does have is the satellite's IR cloud top, and the
+3-D march already uses it (caps every deck at the observed top, thickens an
+anvil under a tall one). So on the flat path:
+
+- **The split mid (`DECAL_BEND` 2) and high (3) shells stand at the centroid
+  of the march's own deck under the observed top** (`weather-derived.js`
+  `deckShellAltKm`, GLSL twin `DECK_SHELL_GLSL` `pdDeckShellAltKm`): the
+  deck's profile at unit cover, capped as the march caps it (and for the
+  high deck with the march's anvil), integrated by a fixed 96-point midpoint
+  rule in both languages, and the shell is SHIFTED from its fixed altitude by
+  how far that moves the centroid from the free deck's (`DECK_FREE`). Nothing
+  observed / no confidence / `?cloudbend=0` ⇒ exactly 4.5 / 9.5 km; a deck
+  the cap removes (< `DECK_VANISH`, 1 % of its mass) eases back to fixed.
+  Measured: a 3.5 km top brings the mid shell to 3.09 km, an 8 km top
+  brings the cirrus shell to 7.45 km, a 13 km top lifts it to 9.85 km.
+- **The march's cap and anvil constants are now `MARCH_CAP`** in
+  weather-derived, interpolated into `js/cloud-volume.js` (same numbers, so
+  the march is unchanged); the node gate fails on a retyped one.
+- The vertex shader samples `u_satellite` at the vertex (no advection —
+  vertices are ~500 km apart, a lead moves the mosaic tens of km) and decodes
+  the IR top as the march does; `u_satellite_on`/`u_sat_weight` are declared
+  `mediump` there because CLOUD_FRAG is mediump (a shared uniform must agree
+  in precision). Gated on a loaded frame.
+- Both shells are now DoubleSide with culling off, so they too have the
+  darker underside from beneath (the previous entry's "still" item).
+- Coverage weighting is NOT in the centroid (each deck at unit cover, the
+  anvil at the march's 0.35) — disclosed in the kernel.
+- NOT done: the COMPOSITE shell (the software-GL path) still bends by the
+  low share only, and the decal LOW shell does not reconcile with the IR top
+  (the march's does), so under a low observed top in dry air the decal's low
+  shell can stand above its mid shell. Both are next.
+- Gates: `node tests/weather-derived.mjs` block 7i (identities, convergence,
+  the GLSL twin, the source-text check on the march, the fixed shell as the
+  control) and `tests/earth-precip-volume.spec.js` test 10 (the page's own
+  CLOUD_VERT over a planted IR top, read back: net of the facet sag within
+  0.001 km of the kernel; the fixed shells are the control).
+
+### 2026-12-11 — the bent shells have an underside (and the parallax frame bug)
+
+A camera under the bent low deck used to see nothing: the shells were
+FrontSide, and three.js frustum-culled them by the UNBENT bounding sphere
+(the bend carries the shell outside it). Now:
+
+- **Both decal shells that bend are `DoubleSide`, with `frustumCulled = false`.**
+  A back face is drawn only when the camera is INSIDE the shell
+  (|camera| < |fragment|) — i.e. from beneath, never the far side of the
+  globe through the planet. `?cloudunder=0` (`u_decal_under` 0) discards
+  every back face: the old front-faces-only shell, and the gate's control.
+- **A cloud seen from below is darker than from above by its own two-stream
+  T/R** (`weather-derived.js` `cloudBaseDimming`, generated GLSL
+  `CLOUD_UNDERSIDE_GLSL`): conservative scattering, T = 1/(1 + ¾(1 − g)τ),
+  R = 1 − T, τ = 30 × the deck's drawn alpha, g = 0.85 (both from memory,
+  `verified: false`); the base is darkened by min(1, T/R). A wisp (T ≥ ½)
+  is not dimmed; a full deck is 0.30. Alpha is untouched, and from beneath
+  the decks composite low-over-mid-over-high. Fragment-only (the cloud
+  fragment shader is mediump, the vertex highp — a shared uniform must not
+  differ in precision).
+- **THE PARALLAX WAS TAKEN IN THE WRONG FRAME — ON EVERY PAGE.** The
+  per-deck parallax offset (`Vt × 0.018/0.045/0.075`) projected the WORLD view
+  vector onto the OBJECT-space sphere normal; on a shell turned with the Earth
+  the radial part of V leaked into the "tangential" offset as sin(rotation),
+  so the field slid sideways as the camera moved, and the leak flipped sign
+  from beneath — the probe saw a different patch of cloud from below than
+  from above (mean alpha 0.08 vs 0.22 at every camera distance). `CLOUD_VERT`
+  now passes the view in the shell's own frame (`vViewLocal` = Mᵀ(cam − p)),
+  and the two views are pixel-for-pixel mirror images. This changes the
+  decal clouds' parallax on every page that uses `CLOUD_VERT` (EarthView and
+  `EarthSkin` consumers).
+- Gate: `tests/earth-precip-volume.spec.js` test 11 (`__cloudDecal.probeUnder`):
+  every pixel drawn from beneath, the mirror match, alpha unchanged by the
+  dimming, luminance below/raw = `cloudBaseDimming(alpha)` to 0.01, and
+  front-faces-only draws nothing. `node tests/weather-derived.mjs` block 7h
+  pins the law (a constant dimming is the control).
+- Still: the fixed mid/high shells (unbent, FrontSide) vanish from beneath,
+  as they always did.
+
+### 2026-12-11 — the decal shells are bent to the cloud base
+
+- The flat cloud path (software GL, phones, a GPU still arming the march)
+  drew its composite shell at a fixed 4.5 km and the split low shell at
+  1.2 km whatever the air. `CLOUD_VERT` now takes a `DECAL_BEND` define
+  (opt-in — the other five pages that share it compile the old shader) and
+  moves each vertex to `decalShellAltKm`: the split LOW shell at LCL + half
+  the 1.6 km low deck (the 3-D march's deck centre), capped at 4.2 km so it
+  stays under the mid shell; the composite shell from 4.5 km toward that by
+  the column's low-cloud share. No data loaded ⇒ the fixed heights exactly.
+- The rain shafts on that path hang from the same bent shell, evaluated per
+  march sample from the same GLSL (`pdDecalShellAltKm`), so a fog day's
+  rain falls from ~1 km, not 4.5.
+- Measured on the page's own vertex shader (render, read the world radius
+  back): the bend moves the shell exactly as the kernel says (net of a
+  0.21 km facet sag at ×10 that the fixed shells always had — a flat
+  triangle between vertices ~4.5° apart sits below its vertices).
+- Limits: the mesh interpolates the bend between vertices ~4.5° apart (a
+  ~500 km scale — the weather grid is 5°, so little is lost); the mid and
+  high split shells stay at their fixed heights; `?cloudbend=0` is the A/B.
+
+### 2026-12-11 — rain shafts on the decal path (software GL, phones)
+
+- Until now the shafts were drawn only under the 3-D cloud march (or after a
+  hand tick), so every software renderer and phone — the devices that draw
+  the clouds as flat shells at fixed heights — saw no rain at all.
+- On those paths the shaft is drawn FROM THE DRAWN SHELL: the split low
+  shell (1.2 km) or the composite shell, which carries every deck at the
+  mid-deck centroid (4.5 km). Hung from the LCL instead it would start in
+  clear air above or below the cloud the reader sees. It falls through cloud
+  (saturated, no loss) to min(shell, LCL) and evaporates from there — under a
+  shell BELOW the LCL in the layer saturated at the shell, the lowered-base
+  rule of the entry below. No satellite read: a decal has no vertical
+  structure to reconcile. `shaftProfile({ drawnBaseKm })` is the kernel
+  (`drawnTopKm` beside `baseKm`), `u_drawn_base_km` the shader.
+- Cost, measured on SwiftShader at the whole-globe view: the 3-D path's rung
+  (20 steps, half resolution) took a frame from ~270 to ~360 ms; the decal
+  rung is 10 steps at QUARTER resolution with the march bounded by the shell
+  (~275 → ~315 ms).
+- Gate: test 7 of `tests/earth-precip-volume.spec.js` — humid rain from the
+  4.5 km shell to the ground, desert drizzle from the shell to virga at
+  LCL − evaporation depth, the split shell's drizzle from 1.2 km; the 3-D
+  law's top (the LCL) is the control, its drawn top 10.7 rows lower against
+  12.8 predicted. `tests/weather-derived.mjs` 7f pins the kernel.
+- (Done in the entry above: the decal shells are bent.) The composite shell at 4.5 km was a display choice of the decal
+  path, so a fog day's rain fell from 4.5 km there; moving decal decks to
+  the LCL would need per-column displaced shells.
+
+### 2026-12-11 — under a lowered base the rain evaporates in air saturated at it
+
+- The problem the previous entry disclosed: under a base the observation
+  lowered below the LCL, the shafts still evaporated on the measured 2 m RH.
+  That is INCONSISTENT with the model's own physics, not just a guess about
+  the air: the closed form assumes the air at the base is saturated (S = 0)
+  and its reference integration is a well-mixed layer, and a well-mixed layer
+  with the 2 m RH is saturated at the LCL, not at the lower base — in desert
+  air under a 2 km top it is 76 % sub-saturated at the drawn base. Measured on
+  172 conflicted columns: the closed form missed its own ODE by up to 157 %
+  (it is within ~30 % everywhere else).
+- `subCloudRhPct(tC, rh, base, lclBase)` (PURE, GLSL twin `pdSubCloudRhPct`)
+  is the humidity of the well-mixed layer saturated exactly at the drawn base
+  — the inverse of the Espy base on the same Magnus pair `dewPointC` inverts
+  — never drier than the 2 m air, and EXACTLY the 2 m RH when the base is on
+  the LCL. `shaftProfile` reports it as `evapRhPct`; the shafts evaporate on
+  it. Desert air under a 2.8 km top: 41 % instead of 15 %.
+- What it is: the least moisture the observed cloud implies for the column
+  (the 2 m RH is a ~500 km cell's; the cloud says this column is moister).
+  It still assumes a well-mixed layer, it inherits the base's display choice
+  (`OBS_TOP_FADE_KM` sets how far under the top the base sits), and phase
+  still comes from the measured 2 m wet bulb.
+- `u_obs_rh` 0 on the shafts (`__precipShafts.soloRows({ obsRh: false })`)
+  is the old law, the A/B and the browser control.
+- Gates: `tests/weather-derived.mjs` §7e — S = 0 at the drawn base (control:
+  −0.76 on the 2 m RH), the Espy inverse round-trips, closed form vs ODE on
+  172 conflicted columns worst 21 % (control 157 %), 9 marginal verdicts all
+  within 20 % of the base; the GLSL twin matches. `tests/earth-precip-volume.spec.js`
+  test 7: 0.5 mm/h under a 2.8 km top in desert air — the drizzle ends in the
+  saturated layer's band (row 98) and on the 2 m RH 8 rows higher (row 106),
+  the shift the two laws predict (8.3) within 3 rows.
+
+### 2026-12-11 — the rain shafts hang from the reconciled base
+
+- How the march reads the satellite at a column is now ONE GLSL copy,
+  exported from `js/cloud-volume.js`: `SAT_COLUMN_GLSL` (`satColumn` — the
+  upstream tap by frame lead × wind, each disc by its own age, the previous
+  frame's cross-fade, confidence × mode weight; `satTopKm` — the IR top
+  decoded against the 2 m temperature), with `SAT_CONSTS_GLSL` and
+  `ADVECT_DIR_GLSL` beside it. `columnAt` calls it (same arithmetic, moved
+  not changed) and `js/precip-shafts.js` interpolates the same strings.
+- The shafts hang from `pdReconciledBaseKm(LCL, satTopKm, conf)`: the drawn
+  cloud bottom and the top of the shaft are one number again in a column
+  where the observation and the LCL disagree. The satellite is read only
+  below the raw LCL (the reconciled base is never higher), so a dry column
+  pays nothing.
+- The observed column is the CLOUD MARCH's: `PrecipShafts({ satSource })`
+  copies the volume uniforms' satellite entries (and `u_obs_base`,
+  `u_flow_gain`) BY REFERENCE every `update()`, so a planted or swapped entry
+  there reaches the shafts; with no source the satellite is off and the
+  shafts hang from the LCL. `?cloudobs=0` switches both.
+- `shaftProfile({ …, topKm, conf })` (PURE) gives the same base
+  (`reconcileLowBase`), with `lclBaseKm` and `obsConflict` beside it; the
+  evaporation then runs over the SHORTER column with the same linear-S law —
+  replaced the next day (entry above): under a lowered base the layer is the
+  one saturated at it.
+- Gates: `tests/weather-derived.mjs` §7d (no observation ⇒ the LCL exactly; a
+  2 km top ⇒ 1.1 km, equal to `reconcileLowBase`; a 6 km top ⇒ unchanged);
+  `tests/earth-precip-volume.spec.js` test 6 — desert air (LCL 3.81 km)
+  raining 4 mm/h under an observed 2 km top planted into the MARCH's inputs
+  only: the shaft's top row lands at the reconciled 1.1 km (row 126 in
+  121–126); with the reconciliation off it starts at the LCL (row 216 in
+  203–223), which the first assertion rejects.
+
+### 2026-12-10 — the observed cloud top outranks the LCL
+
+- The problem task 8 left: the march caps every column at the satellite's IR
+  cloud top, so where that top sat BELOW the LCL (desert air under a low
+  stratus the satellite sees) the cap deleted the low deck — an observed cloud
+  vanished. The IR top is a MEASUREMENT of this column; the LCL is inferred
+  from the 2 m air of a ~5° weather cell. The observation wins.
+- `reconcileLowBase(lclBase, topKm, conf)` in `js/weather-derived.js` (PURE,
+  GLSL twin `pdReconciledBaseKm` in `CLOUD_BASE_GLSL`): when the top leaves
+  less than `OBS_TOP_FADE_KM` (0.9 km — the cap's own lower fade, now one
+  constant) of cloud above the LCL, the base comes down to top − 0.9 (never
+  under the 0.15 km fog floor), weighted by the satellite confidence; a top
+  above the LCL + 0.9 changes nothing. The rule MOVES THE BASE, never the
+  top. The thin-at-the-base density ramp is no deeper than half the column the
+  observed top leaves (at its full 1.26 km a 0.9 km reconciled deck drew at
+  alpha 0.30 — measured); with no IR top it is the old ramp exactly.
+- `?cloudobs=0` (`u_obs_base` 0) is the cap-only rule, the A/B and the
+  negative control. `window.__cloudBase.plant({ …, sat: { topKm, radiusDeg,
+  conf } })` plants an observed IR top into the march's own satellite inputs.
+- Gates: `tests/weather-derived.mjs` §7c (the rule's cases, the GLSL twin
+  against the JS, and a drawn-profile check: the reconciled deck draws cloud
+  under a 2 km top where cap-only draws none); `tests/earth-precip-volume.spec.js`
+  test 5, side-on over desert air (LCL 3.81 km) under an observed 2 km top:
+  reconciled, the lowest cloud row lands in the 1.1–1.7 km band (row 130,
+  alpha 1.0); cap-only draws NOTHING (alpha 0); under a 6 km top the base stays
+  on the LCL (row 206 in 203–253).
+- The rain shafts now hang from the same reconciled base (next entry). The
+  decal/split-shell paths keep their fixed shells.
+
+### 2026-12-10 — task 8 shipped: the low deck stands on the LCL
+
+- The 3-D cloud march (`js/cloud-volume.js`) draws the LOW deck from each
+  column's LCL — `pdCloudBaseKm` from `CLOUD_BASE_GLSL`, the SAME generated
+  GLSL the rain shafts hang from (`PRECIP_SHAFT_GLSL` now starts with it), so
+  the drawn cloud base and the top of the shaft are one number. The deck keeps
+  its nominal 1.6 km depth (`LOW_DECK_DEPTH_KM`, from the étage table), gets a
+  sharp condensation edge at the base (`BASE_EDGE_KM` 0.12 km, a display
+  softening) and the old soft fade at the top (`lowDeckProfile`); the wet
+  bridge (one storm tower) stands on the same base, and the thin-at-the-base
+  density ramp starts at the column's own base. Mid and high decks unchanged.
+- Gated on a LOADED weather frame (RH > 0 and the cloud data strength): before
+  the feed lands the buffer is zeros, which reads −60 °C / 0 % and would lift
+  every deck to the 4.5 km clamp. `atmo-scale.js` still owns the exaggeration
+  — the LCL is handed to the march in km.
+- `?cloudbase=fixed` (`u_lcl_base` 0) is the old law bit for bit, the A/B and
+  the negative control. `window.__cloudBase` plants a column into the MARCH's
+  own inputs and renders it alone.
+- Gates: `tests/weather-derived.mjs` §7/7b (the profile and deck top
+  transliterated against the JS; no low cloud below the LCL; the fixed deck in
+  desert air sits kilometres inside the dry sub-cloud layer — the control);
+  `tests/earth-precip-volume.spec.js` test 3: side-on over a planted desert
+  column (LCL 3.81 km) and a humid one (0.89 km) the march's lowest cloud row
+  lands in each LCL band (rows 212 in 203–253, 132 in 109–137); with the fixed
+  deck both land at row 109 in the old étage and the desert one fails the
+  "tracks the LCL" probe.
+- Still NOT done: the decal and split-shell paths (software GL, phones) have
+  no vertical structure and keep their fixed shells. (The IR top vs the LCL
+  is reconciled — next entry.)
+
+### 2026-12-09 — what shipped (T5: rain shafts + virga, task 9 without task 8)
+
+- **`js/weather-derived.js` (PURE)** — LCL (Espy, derived), Stull wet bulb →
+  phase, and a CLOSED-FORM evaporation depth for the Marshall–Palmer median
+  drop (Atlas–Ulbrich fall speed, Rogers & Yau growth, ventilation ∝ r^((1+b)/2),
+  sub-saturation linear below the base). Depth < base ⇒ virga. `tests/weather-derived.mjs`:
+  LCL 1250 m at 30/20 °C, the closed form against the exact ODE (every
+  virga/ground verdict agrees, depth within 29 % measured), the GLSL twin
+  transliterated and run against the JS, and a base-height-only rule as the
+  negative control.
+- **`js/precip-shafts.js`** — the "volumetric precipitation pass under the
+  cloud march" of §7: its own half-res `VolumeCompositor`, renderOrder 2.95
+  (under the clouds and the trails), the clouds' own weather entries, the lean
+  by wind × fall time, true-path optical depth. Layer "Rain shafts (3D)",
+  drawn at the marching tiers or by hand. `tests/earth-precip-volume.spec.js`:
+  routing, shared inputs, render order, the GPU kernel against the JS kernel,
+  and the drawn shaft seen side-on ending at the ground (humid) or at
+  base − evaporation depth (desert drizzle), with the no-evaporation control.
+- NOT built (at the time; task 8 shipped 2026-12-10, above): the freezing level / warm-nose phase (needs the levels source), snow-line on
+  terrain, the governor's per-tier shaft ladder.
+
 ### 2026-10-31 — what shipped (T1 + the T4.1/T4.2 strip)
 
 - **`js/weather-cube.js` (PURE)** — the facade over `WeatherHistory`
@@ -597,8 +870,8 @@ Endpoints and field names are **unverified from the build sandbox**
 | 5 | T4.4 brush / playback / snapping / J-K-L / A/B swipe / onion skin | 3 days | 2, 4 | an instrument, not a slider |
 | 6 | T6.1 primary selector (on the LOD-plan preset doc) | 2 days | LOD plan §10.5 | one clear picture per question |
 | 7 | T4.5 drawer: meteogram + time-height section | 2–3 days | 1 | the column over time at any point |
-| 8 | T5 derived fields + LCL cloud bases | 2–3 days | 2 | clouds at the right height |
-| 9 | T5 precipitation volume (shafts, virga, phase) | 3–4 days | 8, visual dial-in §5 | rain and snow falling out of the clouds |
+| 8 | T5 derived fields + LCL cloud bases — **SHIPPED 2026-12-10** (march only; decals keep fixed shells) | 2–3 days | 2 | clouds at the right height |
+| 9 | T5 precipitation volume (shafts, virga, phase) — **SHIPPED 2026-12-09** (without task 8; see the status block) | 3–4 days | 8, visual dial-in §5 | rain and snow falling out of the clouds |
 | 10 | T6.2 accumulations + T6.3 tracked lows | 3 days | 2, 5 | storm totals and storm paths |
 | 11 | T6.4 aurora-through-clouds + markers | 2 days | 1, visual dial-in §8 | the product only we can make |
 | 12 | T4.5 cross-section curtain (3-D) | 3 days | 2, 8 | slice the atmosphere along any line |

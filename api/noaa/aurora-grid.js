@@ -17,18 +17,24 @@
  * pulling that every 5 minutes for a 300×400 widget, so this route
  * downsamples server-side to the auroral band (|lat| ≥ 40°), drops cells
  * below a visibility floor, strides longitude, sorts by probability and
- * caps the result — a few KB of "bright cells" plus the same
- * hemispheric-power integration aurora.js does. One fetch, two products.
+ * caps the result — a few KB of "bright cells" plus hemispheric power
+ * (SWPC's published value; the grid integral only as a flagged estimate —
+ * `power_source` says which).
  */
 import { jsonOk, jsonError, fetchWithTimeout, isoTag } from '../_lib/responses.js';
+import {
+    HEMI_POWER_URL, parseHemiPower, gridIntegral, gridEstimateGw, activityFor,
+} from '../_lib/ovation-power.js';
+import { encodeBand } from '../../js/ovation-grid.js';
 
 export const config = { runtime: 'edge' };
 
 const NOAA_AURORA = 'https://services.swpc.noaa.gov/json/ovation_aurora_latest.json';
 const CACHE_TTL   = 300;   // 5 min — matches OVATION cadence
 
-// Keep this in lockstep with api/noaa/aurora.js PROB_TO_GW (same calibration).
-const PROB_TO_GW = 0.025;
+// Hemispheric power: SWPC's PUBLISHED value when the hemi-power file answers,
+// else the grid integral as a flagged ESTIMATE — api/_lib/ovation-power.js is
+// the one copy of both (the old private 0.025 scale read ~20× high).
 
 // Downsample knobs. The auroral oval lives poleward of ~55° mag-lat; 40°
 // geographic is a generous floor that still excludes the quiet mid-lats
@@ -38,16 +44,10 @@ const MIN_PROB    = 4;     // drop near-zero cells (percent)
 const LON_STRIDE  = 2;     // keep every Nth longitude column
 const MAX_CELLS   = 700;   // hard cap on returned cells (payload guard)
 
-function auroraActivity(powerGW) {
-    if (powerGW == null) return 'unknown';
-    if (powerGW >= 100)  return 'extreme';
-    if (powerGW >= 50)   return 'high';
-    if (powerGW >= 20)   return 'active';
-    if (powerGW >= 5)    return 'moderate';
-    return                      'quiet';
-}
-
 export default async function handler() {
+    // The published power file is ~10 KB; fetch it beside the grid.
+    const hpP = fetchWithTimeout(HEMI_POWER_URL, { headers: { Accept: 'text/plain' }, timeoutMs: 8000 })
+        .then(r => (r.ok ? r.text() : null)).catch(() => null);
     let raw;
     try {
         const res = await fetchWithTimeout(NOAA_AURORA, { headers: { Accept: 'application/json' } });
@@ -60,9 +60,7 @@ export default async function handler() {
         return jsonError('parse_error', 'Unexpected ovation_aurora format', { source: 'NOAA SWPC' });
     }
 
-    // Single pass: integrate hemispheric power (cos-lat weighted, full grid)
-    // AND collect the downsampled bright cells for the auroral band.
-    let north = 0, south = 0;
+    // Collect the downsampled bright cells for the auroral band.
     const cells = [];
     for (const row of raw.coordinates) {
         if (!Array.isArray(row) || row.length < 3) continue;
@@ -70,9 +68,6 @@ export default async function handler() {
         const lat  = parseFloat(row[1]);     // -90..90
         const prob = parseFloat(row[2]);     // 0..100 (percent)
         if (!Number.isFinite(lat) || !Number.isFinite(prob)) continue;
-
-        const w = prob * Math.cos(lat * Math.PI / 180);
-        if (lat >= 0) north += w; else south += w;
 
         if (Math.abs(lat) < MIN_LAT) continue;
         if (prob < MIN_PROB) continue;
@@ -85,9 +80,17 @@ export default async function handler() {
     // truncating the tail just thins the dim fringe of the oval.
     cells.sort((a, b) => b[2] - a[2]);
     const capped = cells.length > MAX_CELLS ? cells.slice(0, MAX_CELLS) : cells;
+    // The COMPLETE grid (every 1° cell of the planet, no floor, no cap) —
+    // the cap above drops a storm's dim equatorward edge first, so a map must
+    // be drawn from `band`, never from `cells` (js/ovation-grid.js).
+    const band = encodeBand(raw.coordinates);
 
-    const northPower = north * PROB_TO_GW;
-    const southPower = south * PROB_TO_GW;
+    const rows = parseHemiPower(await hpP);
+    const pub  = rows.length ? rows[rows.length - 1] : null;
+    const est  = pub ? null : gridEstimateGw(gridIntegral(raw.coordinates));
+    const northPower = pub ? pub.north : est?.north ?? null;
+    const southPower = pub ? pub.south : est?.south ?? null;
+    const powerSource = pub ? 'swpc-published' : 'grid-estimate';
 
     const forecastTime = raw['Forecast Time'] ?? raw.forecast_time ?? null;
     const updatedISO   = isoTag(forecastTime);
@@ -101,10 +104,14 @@ export default async function handler() {
             updated:   updatedISO,
             north_gw:  northPower,
             south_gw:  southPower,
-            activity:  auroraActivity(northPower),
+            activity:  activityFor(northPower),
+            power_source: powerSource,
             // [lonEast(0..359), lat(-90..90), prob(0..100)], brightest first.
             cells:     capped,
             cell_count: capped.length,
+            // How many qualifying cells the 700 cap dropped (dimmest first).
+            cells_dropped: cells.length - capped.length,
+            band,
         },
         units: { power_GW: 'Gigawatts (hemispheric integrated power)', prob: 'percent chance of visible aurora' },
     }, { maxAge: CACHE_TTL });

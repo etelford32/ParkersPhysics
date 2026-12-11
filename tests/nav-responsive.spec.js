@@ -243,6 +243,105 @@ test.describe('nav — desktop widths', () => {
     });
 
     /**
+     * HOVER FLICKER (2026-12). `auth-changed` fires several times per load and
+     * on every token refresh. Each one rebuilt the bar, and the open-state
+     * snapshot only covered the burger panel — so a desktop menu under the
+     * pointer vanished and, the pointer already being inside the new node, no
+     * `mouseenter` ever reopened it. Identical markup must not touch the DOM;
+     * different markup must keep the hovered menu open without replaying its
+     * fade from opacity 0.
+     */
+    test('a re-render cannot close the menu under the pointer', async ({ page }) => {
+        await page.setViewportSize({ width: 1600, height: 900 });
+        await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
+        await waitForNavStable(page);
+
+        const drop = page.locator('nav .nav-drop').nth(1);
+        await page.locator('nav .nav-drop-btn').nth(1).hover();
+        await expect(drop).toHaveClass(/open/);
+        await page.evaluate(() => { document.querySelector('nav .nav-drop.open').__marker = 1; });
+
+        // 1. Same markup ⇒ the very same DOM node survives.
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent('auth-changed')));
+        expect(await page.evaluate(() => document.querySelector('nav .nav-drop.open')?.__marker),
+            'an identical re-render replaced the open menu').toBe(1);
+
+        // 2. Different markup (a sign-in) ⇒ a new node, still open, no fade.
+        const seen = await page.evaluate(async () => {
+            localStorage.setItem('pp_auth', JSON.stringify({ signedIn: true, id: 't', email: 't@example.com', plan: 'free', role: 'user' }));
+            window.dispatchEvent(new CustomEvent('auth-changed'));
+            const d = document.querySelector('nav .nav-drop.open');
+            const op = d ? getComputedStyle(d.querySelector('.nav-drop-menu')).opacity : null;
+            return { open: !!d, replaced: d ? d.__marker !== 1 : null, opacity: op };
+        });
+        expect(seen.replaced, 'the markup changed, so the bar should have been rebuilt').toBe(true);
+        expect(seen.open, 'the rebuild closed the menu the pointer was resting in').toBe(true);
+        expect(seen.opacity, 'the restored menu replayed its fade-in').toBe('1');
+        await page.evaluate(() => localStorage.removeItem('pp_auth'));
+    });
+
+    test('clicking the caret of a hovered menu keeps it open', async ({ page }) => {
+        await page.setViewportSize({ width: 1600, height: 900 });
+        await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
+        await waitForNavStable(page);
+
+        const drop = page.locator('nav .nav-drop').nth(1);
+        // A real click: the pointer arrives (mouseenter opens), then clicks.
+        await drop.locator('.nav-drop-toggle').click();
+        await page.waitForTimeout(300);
+        await expect(drop, 'hover opened it and the click that followed closed it').toHaveClass(/open/);
+        // A second click while the pointer still hovers it does NOT close it
+        // (owner, 2026-12: a hovered menu never closes on a caret click,
+        // however late the click lands). Leaving the menu closes it.
+        await page.waitForTimeout(1100);
+        await drop.locator('.nav-drop-toggle').click();
+        await page.waitForTimeout(400);
+        await expect(drop, 'a caret click closed the menu the pointer was hovering').toHaveClass(/open/);
+        await page.mouse.move(800, 700, { steps: 8 });
+        await expect(drop).not.toHaveClass(/open/);
+    });
+
+    test('hovering a link does not resize the panel', async ({ page }) => {
+        await page.setViewportSize({ width: 1600, height: 900 });
+        await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
+        await waitForNavStable(page);
+
+        const drops = page.locator('nav .nav-drop');
+        const n = await drops.count();
+        for (let i = 0; i < n; i++) {
+            await drops.nth(i).locator('.nav-drop-btn').hover();
+            const menu = drops.nth(i).locator('.nav-drop-menu');
+            await expect(menu).toBeVisible();
+            // Wait out the fade/slide-in: on a starved software renderer the
+            // .2s transition runs long, and a hover aimed at a still-moving
+            // panel lands on the page behind it and closes the menu.
+            await expect.poll(() => menu.evaluate(m => {
+                const cs = getComputedStyle(m);
+                const open = m.closest('.nav-drop').classList.contains('open');
+                return open && cs.opacity === '1' ? 'settled' : `open=${open} opacity=${cs.opacity}`;
+            }), { timeout: 15000, message: `panel ${i} never settled open` }).toBe('settled');
+            const before = await menu.boundingBox();
+            const links = menu.locator('.nav-drop-link:visible');
+            const k = Math.min(await links.count(), 12);
+            for (let j = 0; j < k; j++) {
+                // Move the pointer ourselves, in steps, so it travels inside
+                // the panel the way a hand does (no scroll-into-view retries).
+                const lb = await links.nth(j).boundingBox();
+                await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2, { steps: 4 });
+                await expect(drops.nth(i), `panel ${i} closed while hovering link ${j}`).toHaveClass(/open/);
+                const box = await menu.boundingBox();
+                expect(Math.abs(box.width - before.width),
+                    `panel ${i} changed width hovering link ${j}`).toBeLessThan(0.5);
+                expect(Math.abs(box.x - before.x)).toBeLessThan(0.5);
+            }
+            await page.mouse.move(20, 600);
+            await expect(drops.nth(i)).not.toHaveClass(/open/);
+            // Let the close transition finish before aiming at the next chip.
+            await expect(menu).toBeHidden();
+        }
+    });
+
+    /**
      * The split chip: the label navigates, the caret opens.
      *
      * Both halves have to work, and each is a different failure. A label that
@@ -333,7 +432,10 @@ test.describe('nav — desktop widths', () => {
 });
 
 test.describe('nav — touch', () => {
-    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    // Firefox has no `isMobile` emulation (Playwright throws); it still gets
+    // a touchscreen and the phone viewport, which is what these gates read.
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true,
+               isMobile: async ({ browserName }, use) => use(browserName !== 'firefox') });
 
     test('every dropdown opens on tap and shows all of its links', async ({ page }) => {
         await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
@@ -365,7 +467,12 @@ test.describe('nav — touch', () => {
             await expect.poll(async () => page.evaluate(i => {
                 const menu = document.querySelectorAll('.nav-drop')[i].querySelector('.nav-drop-menu');
                 const h = Math.round(menu.getBoundingClientRect().height);
-                const settled = menu.dataset.lastH === String(h);
+                // getAnimations() flushes style, so a transition the tap has
+                // queued but not yet started is counted as running: two equal
+                // reads taken BEFORE it starts (8px of padding, seen once on a
+                // starved WebKit runner) are not 'settled'.
+                const moving = menu.getAnimations({ subtree: true }).some(a => a.playState === 'running' || a.playState === 'pending');
+                const settled = !moving && menu.dataset.lastH === String(h);
                 menu.dataset.lastH = String(h);
                 return settled && h > 0;
             }, i), { timeout: 5000, intervals: [100, 100, 150, 200, 300] }).toBe(true);
@@ -397,6 +504,80 @@ test.describe('nav — touch', () => {
                 `"${result.label}" hides ${result.total - result.reachable} of ${result.total} links`)
                 .toBe(result.total);
         }
+    });
+
+    test('the open menu is above the cookie banner, and a tap there reaches the menu', async ({ page }) => {
+        // A first visitor has made no consent choice, so the banner is up.
+        await page.addInitScript(() => { try { localStorage.removeItem('pp_consent_v1'); } catch {} });
+        await page.goto(PAGE, { waitUntil: 'domcontentloaded' });
+        await waitForNavStable(page);
+        await expect(page.locator('.pp-consent-banner')).toBeVisible();
+
+        await tap(page, page.locator('#nav-burger'));
+        await expect(page.locator('#nav-menu')).toHaveClass(/open/);
+        await page.waitForTimeout(300);
+
+        // What is on top where the banner and the open panel OVERLAP? (The
+        // panel is only as tall as its content; below it the banner is
+        // rightly on top of the page.)
+        const probe = () => page.evaluate(() => {
+            const b = document.querySelector('.pp-consent-banner').getBoundingClientRect();
+            const m = document.querySelector('#nav-menu').getBoundingClientRect();
+            const top = Math.max(b.top, m.top), bottom = Math.min(b.bottom, m.bottom);
+            if (bottom - top < 20) return [];
+            const xs = [0.15, 0.5, 0.85].map(f => b.left + b.width * f);
+            const ys = [top + 6, (top + bottom) / 2, bottom - 6];
+            const hits = [];
+            for (const x of xs) for (const y of ys) {
+                const el = document.elementFromPoint(x, y);
+                hits.push(el?.closest('#nav-menu') ? 'menu'
+                        : el?.closest('.pp-consent-banner') ? 'banner' : (el?.tagName || 'none'));
+            }
+            return hits;
+        });
+        const hits = await probe();
+        expect(hits.filter(h => h === 'banner'),
+            `the banner covers the open menu at ${hits.filter(h => h === 'banner').length} of ${hits.length} points`)
+            .toHaveLength(0);
+        expect(hits.filter(h => h === 'menu').length,
+            'the open menu does not reach the banner area — the probe measured nothing').toBeGreaterThan(0);
+
+        // Closed, the bar drops back to its usual 600.
+        await tap(page, page.locator('#nav-burger'));
+        await expect(page.locator('#nav-menu')).not.toHaveClass(/open/);
+        expect(await page.evaluate(() => getComputedStyle(document.querySelector('body > nav')).zIndex)).toBe('600');
+
+        // NEGATIVE CONTROL: put the old stacking back (the bar at 600 while
+        // open) and the same probe must find the banner on top.
+        const legacyStyle = await page.addStyleTag({ content: 'body > nav { z-index: 600 !important; }' });
+        await tap(page, page.locator('#nav-burger'));
+        await expect(page.locator('#nav-menu')).toHaveClass(/open/);
+        await page.waitForTimeout(300);
+        const legacy = await probe();
+        expect(legacy.filter(h => h === 'banner').length,
+            'negative control: with the old z-index the probe should see the banner').toBeGreaterThan(0);
+        await legacyStyle.evaluate(el => el.remove());
+        await page.waitForTimeout(100);
+
+        // A real tap on a menu link inside the overlap must follow that link
+        // (before the fix it landed on the banner's text).
+        const link = await page.evaluate(() => {
+            const b = document.querySelector('.pp-consent-banner').getBoundingClientRect();
+            for (const a of document.querySelectorAll('#nav-menu a[href]')) {
+                const r = a.getBoundingClientRect();
+                const cy = (r.top + r.bottom) / 2, cx = (r.left + r.right) / 2;
+                if (r.height > 0 && cy > b.top + 4 && cy < b.bottom - 4
+                    && document.elementFromPoint(cx, cy)?.closest('a') === a) {
+                    return { x: cx, y: cy, href: a.href };
+                }
+            }
+            return null;
+        });
+        expect(link, 'no menu link sits in the banner area — nothing to tap').not.toBeNull();
+        await Promise.all([
+            page.waitForURL(u => u.href.split('#')[0] === link.href.split('#')[0], { timeout: 10000 }),
+            page.touchscreen.tap(link.x, link.y),
+        ]);
     });
 
     test('no touch target in the menu is under 44px', async ({ page }) => {

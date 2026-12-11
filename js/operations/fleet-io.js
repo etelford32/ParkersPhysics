@@ -173,7 +173,8 @@ export function buildFleetReport({
         limitations: [
             'Public GP/OMM screening is triage-grade and is not a maneuver command.',
             'Public GP/OMM records do not include operator covariance; displayed uncertainty may be synthetic.',
-            'Altitude horizons hold the current local drag rate constant and are sensitivity projections, not high-fidelity propagated ephemerides.',
+            'Altitude horizons marked forecast-drivers integrate NRLMSISE-00 through NOAA observed and forecast F10.7/Ap for 72 h from export; rows marked constant-rate hold the current local drag rate. Neither is a high-fidelity propagated ephemeris.',
+            'Along-track drift is relative to a prediction that holds the space weather at export time; its band combines the drag-coefficient doubt (±20 % assumed when fitted to the element set\'s ṅ, ±35 % from B*, ±60 % default) with an assumed ±1 Kp forecast spread.',
             'Spacecraft design templates are illustrative assumptions; replace them with operator-controlled mass, area, attitude, and propulsion values.',
             'Verify candidate actions with the operator flight-dynamics system and current tracking data.',
         ],
@@ -218,6 +219,16 @@ export function buildFleetReport({
                 perigeeForecast24hKm: finiteOrNull(horizon(24)?.perigeeKm),
                 perigeeForecast72hKm: finiteOrNull(horizon(72)?.perigeeKm),
                 projectedLoss72hM: finiteOrNull(horizon(72)?.lossM),
+                forecastBasis: risk?.forecast?.basis ?? null,
+                alongTrackDrift24hKm: finiteOrNull(horizon(24)?.driftKm),
+                alongTrackDrift72hKm: finiteOrNull(horizon(72)?.driftKm),
+                alongTrackDrift72hLowKm: finiteOrNull(horizon(72)?.driftLowKm),
+                alongTrackDrift72hHighKm: finiteOrNull(horizon(72)?.driftHighKm),
+                peakDragRateRatio: finiteOrNull(risk?.forecast?.peakRateRatio),
+                peakDragRateAtH: finiteOrNull(risk?.forecast?.peakRateAtH),
+                dragCoefficientSource: risk?.forecast?.fit?.source ?? risk?.forecast?.bcSource ?? null,
+                dragCoefficientFitRatio: finiteOrNull(risk?.forecast?.fit?.ratio),
+                dragCoefficientFitRefused: risk?.forecast?.fit?.reason ?? null,
                 dragVsQuiet: finiteOrNull(risk?.forecast?.dragVsQuiet),
                 vehicleProfileId: vehicle?.profileId ?? null,
                 vehicleAttitude: vehicle?.attitude ?? null,
@@ -259,6 +270,10 @@ export function fleetReportToCsv(report) {
         'highest_combined_synthetic_sigma_km', 'highest_debris_family',
         'highest_estimated_impact_energy_mj',
         'scenario', 'valid_at', 'scenario_hash',
+        'forecast_basis', 'along_track_drift_24h_km', 'along_track_drift_72h_km',
+        'along_track_drift_72h_low_km', 'along_track_drift_72h_high_km',
+        'peak_drag_rate_ratio', 'peak_drag_rate_at_h',
+        'drag_coefficient_source', 'drag_coefficient_fit_ratio', 'drag_coefficient_fit_refused',
     ];
     const rows = (report?.assets ?? []).map(a => [
         a.noradId, a.name, a.status, a.perigeeKm, a.apogeeKm,
@@ -273,6 +288,10 @@ export function fleetReportToCsv(report) {
         a.highestCombinedSyntheticSigmaKm, a.highestDebrisFamily,
         a.highestEstimatedImpactEnergyMJ,
         report.scenarioLabel, report.validAt, report.scenarioHash,
+        a.forecastBasis, a.alongTrackDrift24hKm, a.alongTrackDrift72hKm,
+        a.alongTrackDrift72hLowKm, a.alongTrackDrift72hHighKm,
+        a.peakDragRateRatio, a.peakDragRateAtH,
+        a.dragCoefficientSource, a.dragCoefficientFitRatio, a.dragCoefficientFitRefused,
     ]);
     return [columns, ...rows].map(row => row.map(csvEscape).join(',')).join('\n') + '\n';
 }
