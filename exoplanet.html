@@ -126,6 +126,9 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-hist-init summary { cursor:pointer; color:var(--xp-ink-2); min-height:30px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .xp-hist-init-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px 14px; margin-top:6px; }
 .xp-hist-init-grid label { display:flex; flex-direction:column; gap:3px; }
+.xp-hist-init-grid span.xp-hist-opt { display:flex; flex-direction:column; gap:3px; }
+.xp-hist-seedrow { display:flex; gap:6px; }
+.xp-hist-seedrow input { flex:1; min-width:0; }
 .xp-hist-opt input[type=number] { font:inherit; font-size:.78rem; color:var(--xp-ink-2); background:#0b1120; border:1px solid var(--xp-line); border-radius:6px; padding:4px 8px; min-height:30px; }
 .xp-hist-opt input[disabled] { opacity:.5; }
 .xp-hist-opt select { font:inherit; font-size:.78rem; color:var(--xp-ink-2); background:#0b1120; border:1px solid var(--xp-line); border-radius:6px; padding:4px 8px; min-height:30px; }
@@ -204,8 +207,17 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
               <option value="cold">frozen over (a cold start)</option>
             </select>
           </label>
+          <label class="xp-hist-opt" for="xp-hist-impacts">Late impacts
+            <select id="xp-hist-impacts">
+              <option value="on">the Moon's record (assumed)</option>
+              <option value="off">none</option>
+            </select>
+          </label>
+          <span class="xp-hist-opt">Bombardment seed
+            <span class="xp-hist-seedrow"><input id="xp-hist-iseed" type="number" min="0" max="999999" step="1" placeholder="the planet's" aria-label="Bombardment seed"><button class="xp-btn" type="button" id="xp-hist-iroll" title="Roll another bombardment">🎲</button></span>
+          </span>
         </div>
-        <p class="xp-note">These are what-ifs for the history only: the planet today is still the one above. With the water set to "ends with today's amount" the starting water is solved for; the background gas is the N₂-like air the history holds while CO₂ and steam come and go — the heat the air carries follows the total.</p>
+        <p class="xp-note">These are what-ifs for the history only: the planet today is still the one above. With the water set to "ends with today's amount" the starting water is solved for; the background gas is the N₂-like air the history holds while CO₂ and steam come and go — the heat the air carries follows the total. Late impacts follow the Solar System's bombardment as the Moon recorded it, scaled to this planet's size, gravity and orbital speed — another star's debris is unknown; the seed decides when and where each one falls.</p>
       </details>
       <div id="xp-hist-body" hidden>
         <div class="xp-hist-scrub">

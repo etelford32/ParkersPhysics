@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: late impacts — asteroids keep hitting after the surface forms, and the big ones boil the oceans</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-late-impacts</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-late-impacts</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A planet&amp;#39;s history now includes its bombardment: thousands of basin-sized impacts, most in the first billion years, drawn on the time line and on the globe.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;How many and how big come from the Moon&amp;#39;s crater record (the same one the Moon page uses), scaled to each planet&amp;#39;s size, gravity and orbital speed. Each impact&amp;#39;s crater uses the same physics as the Chicxulub page, so on Earth the craters match it exactly.&lt;/li&gt;&lt;li&gt;The largest impacts boil the whole ocean. Earth&amp;#39;s history shows several in its first 300 million years, each raining back out within a few thousand years. Above the runaway-greenhouse limit the water stays in the air.&lt;/li&gt;&lt;li&gt;Craters appear on the globe and fade over time. Early on, the giant basins hold so much water that much more land shows; by today they are gone.&lt;/li&gt;&lt;li&gt;A new &amp;quot;Large impacts&amp;quot; row on the chart marks every basin-sized impact, with ocean-boiling ones in red. The readout names the latest impact at any moment. In Starting conditions you can turn impacts off or roll another bombardment.&lt;/li&gt;&lt;li&gt;Assumed and said on the page: another star&amp;#39;s asteroids are unknown, so the Solar System&amp;#39;s bombardment is applied. Not modelled yet: the water and carbon dioxide impactors bring or blow away.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: eccentric orbits now round off over time, and close-in planets are heated by tides</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-tidal-orbits</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-tidal-orbits</guid>
@@ -506,16 +516,6 @@
       <category>New layer / feature</category>
       <category>Deep Space</category>
       <description>&lt;p&gt;Probe the void&amp;#39;s gravity at any point, follow its galaxies through cosmic time, and run a 35,000-particle N-body forecast and reconstruction in your browser.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/bootes-void.html&quot;&gt;Open Boötes Void&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Flux-rope forecasts scored on real arrivals</title>
-      <link>https://parkersphysics.com/recent-development.html#flux-rope-ledger</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#flux-rope-ledger</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Data set / feed</category>
-      <category>Research</category>
-      <description>&lt;p&gt;The daily CME forecast ledger is scored only on forecasts locked before each shock arrived, against real L1 data — the published skill numbers are now an honest record.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

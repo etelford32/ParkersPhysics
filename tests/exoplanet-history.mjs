@@ -287,6 +287,33 @@ ok('F2: a forced close-in orbit (TRAPPIST-1 b-like) is tidally heated, and the h
     const f = HI.frameAt(hot, hot.tNowMyr);
     assert.ok(f.orbitMoves && f.e === 0.006 && f.internalK > 150);
 });
+ok('F4: late impacts — seeded, on the time line and the relief; switched off they change nothing else', () => {
+    const off = run(earthInputs({ impacts: false }), cfg);
+    assert.equal(off.impacts, null);
+    // the climate time line does not depend on the bombardment (impacts are transients and relief only)
+    assert.equal(off.points.length, earth.points.length);
+    off.points.forEach((q, i) => assert.ok(Object.is(q.meanK, earth.points[i].meanK)));
+    const im = earth.impacts;
+    assert.ok(im.listed.length > 100, `${im.listed.length} basins`);
+    assert.ok(im.listed.every(x => x.tMyr >= earth.tSolidMyr && x.tMyr <= earth.tEndMyr));
+    assert.ok(earth.events.some(e => e.kind === 'impact-boil'), 'Earth\'s Hadean has ocean-boiling impacts');
+    assert.ok(!off.events.some(e => e.kind.startsWith('impact-')));
+    // another seed, another bombardment; the same seed, the same one
+    const other = run(earthInputs({ impactSeed: 99 }), cfg);
+    assert.notDeepEqual(other.impacts.listed.slice(0, 5).map(x => x.tMyr), im.listed.slice(0, 5).map(x => x.tMyr));
+    assert.deepEqual(run(earthInputs({ impactSeed: 99 }), cfg).impacts.listed, other.impacts.listed);
+    // a frame knows the latest large impact
+    const f = HI.frameAt(earth, 400);
+    assert.ok(f.impactsSoFar > 0 && f.lastImpact && f.lastImpact.ageMyr >= 0);
+    // the relief: early basins hold water (less ocean area), and they are gone by today; the impacts-off control has none
+    const early = HI.reliefAt(earth, 300, 2620), early0 = HI.reliefAt(off, 300, 2620);
+    assert.ok(early.stats.oceanFraction < early0.stats.oceanFraction - 0.1, `${early.stats.oceanFraction} vs ${early0.stats.oceanFraction}`);
+    const now = HI.reliefAt(earth, earth.tNowMyr, 2620), now0 = HI.reliefAt(off, off.tNowMyr, 2620);
+    assert.ok(Math.abs(now.stats.oceanFraction - now0.stats.oceanFraction) < 0.02);
+    // and it crosses the worker boundary as data
+    const back = HI.fromPlain(structuredClone(HI.toPlain(earth, { light: true })), earthInputs());
+    assert.deepEqual(back.impacts, earth.impacts);
+});
 ok('a giant’s history has its disk and star, and no surface', () => {
     const h = run(earthInputs({ solidSurface: false }), cfg);
     assert.equal(h.kind, 'gas'); assert.equal(h.snapshots.length, 0);

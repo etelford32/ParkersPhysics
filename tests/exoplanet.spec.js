@@ -277,6 +277,9 @@ test('through time: the starting conditions are the reader’s — a frozen star
     await expect(page.locator('#xp-hist-oceans')).toBeEnabled();
     await page.locator('#xp-hist-oceans').fill('2');
     await page.locator('#xp-hist-start').selectOption('cold');
+    await page.locator('#xp-hist-iseed').fill('4242');
+    await page.locator('#xp-hist-iseed').dispatchEvent('change');
+    await expect(page.locator('#xp-hist-init-sum')).toContainText('bombardment seed 4242');
     await expect(page.locator('#xp-hist-init-sum')).toContainText('2.0 Earth oceans at the start');
     await expect(page.locator('#xp-hist-init-sum')).toContainText('frozen start');
     await page.locator('#xp-hist-run').click();
@@ -286,6 +289,14 @@ test('through time: the starting conditions are the reader’s — a frozen star
     expect(h.events).toContain('thaw');
     expect(Math.abs(h.water - 2 * 2620)).toBeLessThan(1);
     await expect(page.locator('#xp-hist-events')).toContainText('starts frozen');
+    // the late bombardment: seeded as typed, drawn as a chart row, read out at an instant
+    const imp = await page.evaluate(() => ({ seed: window.__exo.hist.h.impacts?.seed, n: window.__exo.hist.h.impacts?.listed.length }));
+    expect(imp.seed).toBe(4242);
+    expect(imp.n).toBeGreaterThan(50);
+    await expect(page.locator('#xp-hist-chart .xp-hist-impacts')).toHaveCount(1);
+    await expect(page.locator('#xp-hist-chart')).toContainText('Large impacts');
+    await page.locator('#xp-hist-events button', { hasText: 'last basin-sized impact before today' }).click();
+    await expect(page.locator('#xp-hist-frame')).toContainText('Latest large impact');
     // changing a starting condition under a shown history says it needs growing again
     await page.locator('#xp-hist-start').selectOption('warm');
     await expect(page.locator('#xp-hist-status')).toContainText('grow the history again');

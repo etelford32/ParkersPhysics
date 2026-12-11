@@ -43,6 +43,7 @@ their sources.
 | The steam atmosphere; air pressure that follows CO₂ and steam; starting conditions | `steam.js`, `history.js` | 2026-12-09 |
 | Water escape driven by each star's XUV history (energy-limited) | `stellar.js xuvHistory`, `formation.js escapeRate` | 2026-12-10 |
 | F2 · tidal orbital evolution: e(t), a(t) at fixed a(1−e²), orbit-averaged flux, tidal heating | `orbit.js` | 2026-12-11 |
+| F4 · late impacts: seeded bombardment from the Moon's record, ocean boiling + rain-out, craters on the relief | `impacts.js` | 2026-12-11 |
 
 ## 2. Measured (pinned in the gates — do not tune toward or away)
 
@@ -70,6 +71,15 @@ their sources.
   ~0.05 W m⁻²; Proxima b (e 0.1) free with τ_e ~4.8 Gyr, born at e ~0.27,
   flux ×0.91 at 100 Myr. Heat ≡ the orbital energy lost to O(e²) (the kernel
   holds τ at today's orbit while a moves by O(e²) — bounded at 8e² in the gate).
+- F4 late impacts (Earth, seed 5, 120×60 grid): ~6300 basin-sized impacts
+  (≥ 300 km as a lunar crater) after the surface freezes at 54 Myr, > 90 %
+  before 1 Gyr; 8 boil the whole ocean, the first at 57 Myr (a ~355 km body),
+  the last at ~280 Myr (~500 km); each rains back out in ~1–3 thousand years
+  (the steam's net loss below the runaway limit). Earth/Moon impacts per km²:
+  1.40 from focusing alone (v∞ 17 km/s, not tuned). The relief at 300 Myr is
+  47 % ocean with the basins (93 % without — the basins swallow the water)
+  and back to ~70 % by today (the 200 Myr survival time). Hadean basins on a
+  hot planet relax faster than this model lets them — not modelled.
 - Worker playback: p95 16.7 ms, worst 33 ms over 20 s on SwiftShader.
 
 ## 3. Open (ranked)
@@ -126,14 +136,21 @@ each feeding the existing history through ONE seam (no physics in the page):
   ends where the catalogue says the planet is. Gate: the drift rate scales as
   the published Tanaka 2002 form (to be checked), and a no-disk control does
   not move.
-- **F4 · Late impacts through time.** An impact flux N(t) ∝ e^(−t/τ) + const,
-  scaled from the lunar chronology the Moon page already gates
-  (`js/moon-craters.js` `chronologyN1` — imported, never copied). Large
-  impactors vaporise the ocean for years to millennia (an extra transient on
-  the water ledger), deliver or erode CO₂ and water, and leave craters on the
-  history's relief; their consequences reuse the Chicxulub scaling laws
-  (`js/chicxulub/impact-model.js`, imported). Seeded, so a planet's
-  bombardment is reproducible; the reader can re-roll it.
+- **F4 · Late impacts through time — BUILT 2026-12-11** (`impacts.js`). The
+  Moon page's chronology (`chronologyN1`, from the system's birth) and
+  production function (continued past 200 km by its own slope, cut at SPA's
+  2500 km) give the flux; each lunar crater is turned back into its impactor
+  and that impactor hits the planet through the Chicxulub page's laws (D_c
+  rescaled by 1/g exactly; Earth's craters ARE the Chicxulub page's); per-area
+  focusing (1 + v_esc²/v∞²); a quarter of the energy boils water, which rains
+  back out at the steam limit's net loss (never above the runaway). Seeded
+  (reader's seed + 🎲, or off); basins ≥ 300 km lunar are listed, 100–300 km
+  counted; craters are stamped on the relief with saturation (deepest cavity /
+  highest rim wins) and fade with an assumed survival time. NOT modelled:
+  water/CO₂ delivered or air eroded, Hadean basin relaxation, another star's
+  debris (the Solar System's is applied — disclosed). Gate
+  `tests/exoplanet-impacts.mjs` + a history check with impacts off as the
+  negative control.
 - **F5 · Seeing it.** The system view draws the migration track and a(t)/e(t)
   over the time slider; the history chart gains an impacts row; a selected
   impact shows its incoming trajectory as the Kepler conic it arrived on
@@ -190,8 +207,9 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 | 33 | stellar · xuvSaturation | L_XUV/L_bol = 10⁻³ while saturated | Jackson et al. 2012; Pizzolato et al. 2003 | search | ~10⁻³ for Ro < 0.1 and 10^(−3.2±0.3) quoted in search results; applying the X-ray ratio to the whole 1–1200 Å band is the model's choice. The Sun's saturation time is SOLVED from rows 32–33 (59 Myr), not typed |
 | 34 | stellar · xuvSatMass | t_sat ∝ M^−1.4 | from memory (~100 Myr FGK, ~Gyr M dwarfs) | false | the ~100 Myr FGK figure was quoted in search results; the mass exponent was not |
 | 35 | orbit · tides | constant-Q e-damping and heating (Goldreich & Soter 1966 form) with model.js k₂/Q | from memory | false | not yet searched; the 21/2 coefficient and the free/forced 0.5 threshold are both unchecked |
+| 36 | impacts · bombardment | v∞ 17 km/s at 1 AU ∝ orbital speed; 25 % of the energy boils water; survival 200 / 1000 / 4000 Myr; impactor density 2500 | from memory (Sleep et al. 1989 for the ocean-boiling scale) | false | the Earth/Moon ratio 1.40 it implies is the textbook ~1.4 (also from memory); nothing searched yet |
 
-Progress: 9 of 35 rows checked (2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
+Progress: 9 of 36 rows checked (2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
 
 Order of work: rows 1, 2, 4, 5 (they set the runaway and steam phases), then
 6–12 (the carbon cycle and the star's history, which set the whole time line),

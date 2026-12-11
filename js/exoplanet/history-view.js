@@ -5,7 +5,7 @@
 // kernel's `timeAxis`: logarithmic through the opening act, linear after) —
 // the events, and the readout of one instant. page.js owns the wiring.
 
-import { timeAxis, fmtAge, fmtOceans } from './history.js';
+import { timeAxis, fmtAge, fmtOceans, fmtSpan } from './history.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const sig = (v, n = 3) => (v == null || !Number.isFinite(v) ? '—' : Number(v.toPrecision(n)).toLocaleString('en-US', { maximumSignificantDigits: n }));
@@ -35,7 +35,9 @@ export function drawHistoryChart(host, h, tCur, onSeek) {
     const ax = timeAxis(h);
     const W = Math.max(320, host.clientWidth || 640), rowH = 54, pad = { l: 118, r: 10, t: 18, b: 26 };
     const rows = h.kind === 'gas' ? SERIES.slice(0, 1) : SERIES;
-    const H = pad.t + rows.length * rowH + pad.b;
+    const imp = h.kind === 'rocky' ? h.impacts?.listed : null;
+    const nRows = rows.length + (imp?.length ? 1 : 0);
+    const H = pad.t + nRows * rowH + pad.b;
     const x = t => pad.l + ax.toU(t) * (W - pad.l - pad.r);
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -46,18 +48,18 @@ export function drawHistoryChart(host, h, tCur, onSeek) {
     // phase bands
     const tImp = h.asm.impacts?.length ? h.asm.impacts[h.asm.impacts.length - 1].tMyr : h.asm.tAssemblyMyr;
     const bands = h.kind === 'gas' ? [[0.1, h.asm.tAssemblyMyr, '#2a2140']] : [[0.1, tImp, '#2a2140'], [tImp, h.tSolidMyr, '#3a1d14']];
-    for (const [a, b, c] of bands) el('rect', { x: x(a), y: pad.t, width: Math.max(1, x(b) - x(a)), height: rows.length * rowH, fill: c, opacity: 0.55 });
+    for (const [a, b, c] of bands) el('rect', { x: x(a), y: pad.t, width: Math.max(1, x(b) - x(a)), height: nRows * rowH, fill: c, opacity: 0.55 });
     // the steam atmosphere: a band over every row (the oceans are in the air)
     const pts0 = h.points.filter(q => q.phase === 'surface');
     for (let j = 0; j < pts0.length; j++) {
         if (!pts0[j].steam) continue;
         let k = j; while (k + 1 < pts0.length && pts0[k + 1].steam) k++;
         const tb = k + 1 < pts0.length ? pts0[k + 1].tMyr : pts0[k].tMyr;
-        el('rect', { x: x(pts0[j].tMyr), y: pad.t, width: Math.max(2, x(tb) - x(pts0[j].tMyr)), height: rows.length * rowH, fill: '#ff9e80', opacity: 0.16, class: 'xp-hist-steam' });
+        el('rect', { x: x(pts0[j].tMyr), y: pad.t, width: Math.max(2, x(tb) - x(pts0[j].tMyr)), height: nRows * rowH, fill: '#ff9e80', opacity: 0.16, class: 'xp-hist-steam' });
         j = k;
     }
     // future shading
-    el('rect', { x: x(h.tNowMyr), y: pad.t, width: Math.max(0, x(h.tEndMyr) - x(h.tNowMyr)), height: rows.length * rowH, fill: '#ffffff', opacity: 0.03 });
+    el('rect', { x: x(h.tNowMyr), y: pad.t, width: Math.max(0, x(h.tEndMyr) - x(h.tNowMyr)), height: nRows * rowH, fill: '#ffffff', opacity: 0.03 });
     rows.forEach((s, i) => {
         const y0 = pad.t + i * rowH, y1 = y0 + rowH - 10;
         el('line', { x1: pad.l, x2: W - pad.r, y1: y1, y2: y1, stroke: 'rgba(140,190,255,.14)' });
@@ -79,9 +81,26 @@ export function drawHistoryChart(host, h, tCur, onSeek) {
             for (const p of h.points) if (p.snowball) el('circle', { cx: x(p.tMyr), cy: y(v(p)), r: 2.5, fill: '#cfe0f2' });
         }
     });
+    // the late bombardment: one tick per basin-sized impact, height by log energy; ocean-boiling ones in red
+    if (imp?.length) {
+        const y0 = pad.t + rows.length * rowH, y1 = y0 + rowH - 10;
+        el('line', { x1: pad.l, x2: W - pad.r, y1: y1, y2: y1, stroke: 'rgba(140,190,255,.14)' });
+        el('text', { x: 6, y: y0 + 16, fill: '#e8b38a', 'font-size': 11 }, 'Large impacts');
+        el('text', { x: 6, y: y0 + 30, fill: '#7e8ba3', 'font-size': 10 }, `${imp.length} basins · seed ${h.impacts.seed}`);
+        const lE = imp.map(q => Math.log10(q.energyJ));
+        const lo = Math.min(...lE), hi = Math.max(lo + 1, ...lE);
+        let dn = '', db = '';
+        imp.forEach((q, j) => {
+            const xx = x(q.tMyr).toFixed(1), yy = (y1 - 2 - (lE[j] - lo) / (hi - lo) * (rowH - 18)).toFixed(1);
+            const seg = `M${xx},${y1}L${xx},${yy}`;
+            if (q.boiledAll) db += seg; else dn += seg;
+        });
+        el('path', { d: dn, fill: 'none', stroke: '#e8b38a', 'stroke-width': 1, opacity: 0.55, class: 'xp-hist-impacts' });
+        if (db) el('path', { d: db, fill: 'none', stroke: '#ff5a5a', 'stroke-width': 1.6, class: 'xp-hist-boils' });
+    }
     // axis ticks
     const ticks = [0.1, 1, 10, 100, 1000, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 12000].filter(t => t <= h.tEndMyr && (t <= ax.tSplit ? [0.1, 1, 10, 100].includes(t) : true));
-    const yb = pad.t + rows.length * rowH;
+    const yb = pad.t + nRows * rowH;
     for (const t of ticks) {
         el('line', { x1: x(t), x2: x(t), y1: yb - 6, y2: yb - 2, stroke: '#7e8ba3' });
         el('text', { x: x(t), y: yb + 10, fill: '#9aa7bd', 'font-size': 10, 'text-anchor': 'middle' }, t < 1 ? '0.1 Myr' : t < 1000 ? `${t} Myr` : `${t / 1000} Gyr`);
@@ -133,6 +152,12 @@ export function renderFrame(host, h, f) {
         }
         if (f.orbitMoves) rows.push(['Orbit', `eccentricity ${sig(f.e, 2)}, ${sig(f.aAU, 4)} AU on average <small>(${h.orbit.mode === 'forced' ? 'held by something that keeps pumping it' : 'being rounded off by the tides'}; modelled)</small>`]);
         if (f.heatWm2 > 0.001) rows.push(['Tidal heating', `${sig(f.heatWm2, 2)} W m⁻² <small>(${sig(f.heatWm2 / 0.09, 2)} × Earth’s geothermal flow; assumed k₂ and Q)</small>`]);
+        if (f.impactsSoFar > 0 && f.lastImpact) {
+            const x = f.lastImpact;
+            const boil = x.boiledAll ? 'boiled the whole ocean' : x.boiledM >= 1 ? `boiled ${fmtOceans(x.boiledM)} of ocean` : 'found no ocean to boil';
+            const rain = x.boiledM >= 1 ? (Number.isFinite(x.rainYears) ? `, which rained back out over ~${fmtSpan(x.rainYears / 1e6)}` : ', which stays in the air') : '';
+            rows.push(['Latest large impact', `${fmtSpan(x.ageMyr)} earlier: a ${sig(x.impactorKm, 2)} km body at ${sig(x.speedKms, 2)} km/s left a ${sig(x.craterKm, 3)} km basin and ${boil}${rain} <small>(${f.impactsSoFar} basin-sized impacts since the surface froze; the Solar System's bombardment as the Moon recorded it — assumed for this planet; modelled)</small>`]);
+        }
         rows.push(['Surface water', f.steam ? `none on the surface — ${fmtOceans(f.gelM)} is in the air as steam` : f.gelM > 0.5 ? fmtOceans(f.gelM) : 'none']);
         rows.push(['Ocean / land', `${Math.round((f.oceanFraction ?? 0) * 100)} % / ${Math.round((f.landFraction ?? 0) * 100)} %`]);
         rows.push(['Continental crust', `${Math.round((f.contFraction ?? 0) * 100)} % of the surface`]);

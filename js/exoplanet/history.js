@@ -27,6 +27,7 @@
 
 import { luminosityHistory, xuvHistory } from './stellar.js';
 import { orbitHistory } from './orbit.js';
+import { bombardment, stampCraters, survivalMyr } from './impacts.js';
 import { assembly, magmaOcean, waterHistory, MAGMA, DISK } from './formation.js';
 import { greenhouseLaw, outgassing, cycleStep, dryStep, P0_BAR } from './carbon.js';
 import { solveEbm } from './ebm.js';
@@ -256,13 +257,72 @@ export function* runHistory(p, cfg = {}) {
         });
         yield { progress: 0.7 + 0.3 * (i + 1) / times.length, label: `Climate · ${fmtAge(t)}` };
     }
+    // ── late impacts (impacts.js): a seeded bombardment from the frozen surface on ──
+    const impacts = p.impacts === false ? null : lateImpacts(p, K, points, times, tSolid, tEnd, ev);
     events.sort((a, b) => a.tMyr - b.tMyr);
     return {
-        kind: 'rocky', tNowMyr: tNow, tEndMyr: tEnd, tSolidMyr: tSolid, star, asm, magma, water, times,
+        kind: 'rocky', impacts, tNowMyr: tNow, tEndMyr: tEnd, tSolidMyr: tSolid, star, asm, magma, water, times,
         carbonOn, law, events, points, snapshots, st0, geoO, regime: p.geo.regime, fcFinal,
         orbit: { mode: K.orbit.mode, tauEMyr: K.orbit.tauEMyr, e0: K.orbit.e0, eNow: p.e || 0 },
         evolutionStats: hist?.stats || null,
     };
+}
+
+/** The semi-major axis (AU) the inputs give, or from the period by Kepler III when absent. */
+function semiMajorAU(p) {
+    if (p.aAU > 0) return p.aAU;
+    const yr = (p.periodDays || 365.25) / 365.25;
+    return Math.cbrt((p.massSun || 1) * yr * yr);
+}
+
+/**
+ * The seeded late bombardment (impacts.js) on this history's time line: the
+ * water each impact finds is the surface water then (none under a steam
+ * atmosphere — it is already in the air), the rain-out uses the starlight
+ * then. Plain data. Adds the events a reader should find.
+ */
+function lateImpacts(p, K, points, times, tSolid, tEnd, ev) {
+    const surf = points.filter(q => q.phase === 'surface');
+    const waterAt = t => {
+        let i = 0; while (i + 1 < surf.length && surf[i + 1].tMyr <= t) i++;
+        const a = surf[i], b = surf[Math.min(i + 1, surf.length - 1)];
+        if (!a || a.steam) return 0;
+        const f = b.tMyr > a.tMyr ? Math.min(1, Math.max(0, (t - a.tMyr) / (b.tMyr - a.tMyr))) : 0;
+        return (a.gelM ?? 0) + ((b.steam ? a.gelM : b.gelM) - a.gelM) * f;
+    };
+    const seed = p.impactSeed ?? p.geo.seed;
+    const planet = { aAU: semiMajorAU(p), starMassSun: p.massSun, gravity: p.gravity, radiusEarth: p.radiusEarth };
+    const b = bombardment({ seed, planet, tStart: tSolid, tEnd, steps: times, waterAt, sAt: K.S, runawayS: p.runawayS });
+    const wet = !!p.atm?.water || surf.some(q => (q.gelM ?? 0) > 1);
+    const out = {
+        seed, listed: b.listed, counts: b.counts, expectedListed: b.expectedListed, focus: b.focus,
+        vImpactKms: b.enc.vImpactKms, vInfKms: b.enc.vInfKms, gravity: p.gravity, survivalMyr: survivalMyr({ regime: p.geo.regime, wet }),
+    };
+    const L = b.listed;
+    const boils = L.filter(x => x.boiledAll);
+    const km = x => x.impactorKm >= 10 ? Math.round(x.impactorKm) : x.impactorKm.toPrecision(2);
+    const rain = y => !Number.isFinite(y) ? 'it stays in the air (above the runaway limit)' : `it rains back out over ~${fmtSpan(y / 1e6)}`;
+    if (boils.length) {
+        ev(boils[0].tMyr, 'impact-boil', `A ${km(boils[0])} km impactor boils the whole ocean; ${rain(boils[0].rainYears)} (modelled)`);
+        if (boils.length > 1) ev(boils[boils.length - 1].tMyr, 'impact-boil', `The last ocean-boiling impact (${boils.length} in all): a ${km(boils[boils.length - 1])} km body`);
+    }
+    if (L.length) {
+        const big = L.reduce((m, x) => (x.energyJ > m.energyJ ? x : m), L[0]);
+        if (!big.boiledAll) ev(big.tMyr, 'impact-big', `The largest late impact: a ${km(big)} km body leaves a ${Math.round(big.craterKm)} km basin`);
+        const past = L.filter(x => x.tMyr <= p.ageNowGyr * 1000);
+        if (past.length) ev(past[past.length - 1].tMyr, 'impact-last', `The last basin-sized impact before today (${past.length} since the surface froze, at the rate the Moon recorded)`);
+    }
+    return out;
+}
+
+/** A crater list's survivors on the relief at tMyr (impacts.js stampCraters), in place. */
+export function applyCraters(h, tect, tMyr) {
+    const im = h.impacts;
+    if (!im?.listed?.length) return tect;
+    const elev = Float64Array.from(tect.elev);
+    const radiusKm = (tect.R ?? GEO.R_EARTH_KM);
+    const n = stampCraters(elev, tect.grid, radiusKm, im.listed, tMyr, im.gravity, im.survivalMyr);
+    return n ? { ...tect, elev } : tect;
 }
 
 /**
@@ -377,7 +437,8 @@ export function reliefAt(h, tMyr, gelM, cache = null) {
         tect = tectonicsAt(h, h.regime === 'mobile' ? k.tectKey : Math.max(k.tectKey, h.tSolidMyr));
         if (cache) { cache.set(k.tectKey, tect); if (cache.size > 4) cache.delete(cache.keys().next().value); }
     }
-    const geo = GEO.finishGeology(tect, { gelM: k.gelM, erosionSteps: 0 });
+    // the craters still visible at the key's own time (so a key always means one surface)
+    const geo = GEO.finishGeology(applyCraters(h, tect, k.tectKey), { gelM: k.gelM, erosionSteps: 0 });
     geo.reliefKey = k.key;
     return geo;
 }
@@ -435,6 +496,17 @@ export function frameAt(h, tMyr) {
             orbitMoves: h.orbit?.mode === 'free' || h.orbit?.mode === 'forced',
         });
         if (c.steam) out.meanK = c.meanK;
+        // the bombardment so far (impacts.js): the latest large impact and how many there have been
+        const L = h.impacts?.listed;
+        if (L?.length) {
+            let lo = 0, hi = L.length;
+            while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].tMyr <= t) lo = m + 1; else hi = m; }
+            out.impactsSoFar = lo;
+            if (lo > 0) {
+                const x = L[lo - 1];
+                out.lastImpact = { ageMyr: t - x.tMyr, impactorKm: x.impactorKm, craterKm: x.craterKm, speedKms: x.speedKms, energyJ: x.energyJ, boiledM: x.boiledM, boiledAll: x.boiledAll, rainYears: x.rainYears };
+            }
+        }
     }
     return out;
 }
@@ -479,6 +551,7 @@ export function historyInputs(r, g) {
         geo: { seed: g.seed, regime: g.regime, gelNowM: g.gelNowM, continentalFraction: g.continentalFraction ?? null, nPlates: g.nPlates, nPlumes: g.nPlumes, clump: g.clump },
         waterMode: g.waterMode || 'calibrated', gelStartM: g.gelStartM ?? null,
         startCold: !!g.startCold,
+        impacts: g.impacts !== false, impactSeed: g.impactSeed ?? null,
     };
 }
 
@@ -496,6 +569,7 @@ function interpObj(arr, x, k) {
 }
 export function fmtAge(tMyr) {
     if (tMyr < 0.001) return 'the star’s birth';
+    if (tMyr < 0.001) return `${Math.max(1, Math.round(tMyr * 1e6)).toLocaleString('en-US')} years`;
     if (tMyr < 1) return `${Math.round(tMyr * 1000).toLocaleString('en-US')} thousand years`;
     if (tMyr < 1000) return `${tMyr < 10 ? tMyr.toFixed(1) : Math.round(tMyr)} million years`;
     return `${(tMyr / 1000).toFixed(tMyr < 10000 ? 2 : 1)} billion years`;
@@ -504,6 +578,7 @@ export function fmtAge(tMyr) {
 export function fmtSpan(tMyr) {
     if (!(tMyr > 0)) return '—';
     if (tMyr >= 1e6) return 'far longer than the age of the universe';
+    if (tMyr < 0.001) return `${Math.max(1, Math.round(tMyr * 1e6)).toLocaleString('en-US')} years`;
     if (tMyr < 1) return `${Math.round(tMyr * 1000).toLocaleString('en-US')} thousand years`;
     if (tMyr < 1000) return `${tMyr < 10 ? tMyr.toFixed(1) : Math.round(tMyr)} million years`;
     return `${(tMyr / 1000).toFixed(tMyr < 10000 ? 1 : 0)} billion years`;

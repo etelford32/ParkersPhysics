@@ -202,6 +202,8 @@ function histStartConditions(info) {
         gelStartM: waterMode === 'forward' && oceans != null ? oceans * GEO.EARTH_GEL_M : info?.gelM ?? 0,
         backgroundBar: num('xp-hist-air'),
         startCold: $('xp-hist-start').value === 'cold',
+        impacts: $('xp-hist-impacts').value !== 'off',
+        impactSeed: num('xp-hist-iseed'),
     };
 }
 function syncStartConditions() {
@@ -212,6 +214,9 @@ function syncStartConditions() {
     if (forward) bits.push(`${c.gelStartM >= 1 ? HI.fmtOceans(c.gelStartM) : 'no water'} at the start`);
     if (c.backgroundBar != null) bits.push(`${c.backgroundBar} bar of background gas`);
     if (c.startCold) bits.push('frozen start');
+    if (!c.impacts) bits.push('no late impacts');
+    else if (c.impactSeed != null) bits.push(`bombardment seed ${c.impactSeed}`);
+    $('xp-hist-iseed').disabled = !c.impacts; $('xp-hist-iroll').disabled = !c.impacts;
     $('xp-hist-init-sum').textContent = bits.length ? `— ${bits.join(' · ')}` : '— the planet’s own';
     if (S.hist) $('xp-hist-status').textContent = 'Starting conditions changed — grow the history again to apply them.';
 }
@@ -403,7 +408,8 @@ function historyTick() {
 function wireHistory() {
     $('xp-hist-run').addEventListener('click', () => { if (S.hist) leaveHistory({ redraw: false }); historyRun(); });
     $('xp-hist-exit').addEventListener('click', () => leaveHistory());
-    for (const id of ['xp-hist-water', 'xp-hist-oceans', 'xp-hist-air', 'xp-hist-start']) $(id).addEventListener('change', syncStartConditions);
+    for (const id of ['xp-hist-water', 'xp-hist-oceans', 'xp-hist-air', 'xp-hist-start', 'xp-hist-impacts', 'xp-hist-iseed']) $(id).addEventListener('change', syncStartConditions);
+    $('xp-hist-iroll').addEventListener('click', () => { $('xp-hist-iseed').value = String(1 + Math.floor(Math.random() * 999998)); syncStartConditions(); });
     $('xp-hist-oceans').addEventListener('input', syncStartConditions);
     $('xp-hist-air').addEventListener('input', syncStartConditions);
     syncStartConditions();

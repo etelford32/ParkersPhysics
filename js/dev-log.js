@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-late-impacts', date: '2026-12-11', pr: null,
+      title: 'Exoplanet Simulator: late impacts — asteroids keep hitting after the surface forms, and the big ones boil the oceans', kind: 'improvement',
+      section: 'deep-space', icon: 'planet',
+      summary: 'A planet\'s history now includes its bombardment: thousands of basin-sized impacts, most in the first billion years, drawn on the time line and on the globe.',
+      highlights: [
+        'How many and how big come from the Moon\'s crater record (the same one the Moon page uses), scaled to each planet\'s size, gravity and orbital speed. Each impact\'s crater uses the same physics as the Chicxulub page, so on Earth the craters match it exactly.',
+        'The largest impacts boil the whole ocean. Earth\'s history shows several in its first 300 million years, each raining back out within a few thousand years. Above the runaway-greenhouse limit the water stays in the air.',
+        'Craters appear on the globe and fade over time. Early on, the giant basins hold so much water that much more land shows; by today they are gone.',
+        'A new "Large impacts" row on the chart marks every basin-sized impact, with ocean-boiling ones in red. The readout names the latest impact at any moment. In Starting conditions you can turn impacts off or roll another bombardment.',
+        'Assumed and said on the page: another star\'s asteroids are unknown, so the Solar System\'s bombardment is applied. Not modelled yet: the water and carbon dioxide impactors bring or blow away.',
+      ],
+      links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-tidal-orbits', date: '2026-12-11', pr: null,
       title: 'Exoplanet Simulator: eccentric orbits now round off over time, and close-in planets are heated by tides', kind: 'improvement',
       section: 'deep-space', icon: 'planet',
