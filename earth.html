@@ -4665,6 +4665,7 @@ import * as AtmoScale from './js/atmo-scale.js';
 import { createVolumeUniforms, createVolumeMesh, marchLadder, writeFlowUniforms,
          VolumeCompositor, SAT_ADVECT_ALT_KM, createNeutralWindTexture } from './js/cloud-volume.js';
 import { PrecipShafts, gpuMassProfile, plantedWeatherTextures } from './js/precip-shafts.js';
+import { decalShellAltKm as W_decalAlt, decalRadius as W_decalRadius } from './js/weather-derived.js';
 import { clampedLeadSec, windGainAt, AGE_FULL_SCALE_S as SAT_AGE_FULL_SCALE_S, R_EARTH_M as CLOUD_R_EARTH_M } from './js/cloud-time.js';
 import { WindColumns } from './js/wind-column.js';
 // Module singleton — already booted by the early telemetry side-effect
@@ -5464,6 +5465,10 @@ const cloudMat = new THREE.ShaderMaterial({
     // DECAL_BEND 1: the composite shell sinks toward the column's cloud base
     // by its low-cloud share (CLOUD_VERT; weather-derived decalShellAltKm).
     defines: { ...SEAMLESS_DEFINES, DECAL_BEND: 1 }, extensions: { derivatives: true },
+    // DoubleSide for the UNDERSIDE: CLOUD_FRAG draws a back face only while
+    // the camera is beneath the shell there (darkened by the deck's T/R);
+    // from outside every back face is discarded and the picture is unchanged.
+    side: THREE.DoubleSide,
 });
 // THE FLAT CLOUDS STAND ON THE CLOUD BASE (2026-12-11): the decal shells
 // (composite + the split LOW shell) are bent per column to where the 3-D
@@ -5472,7 +5477,17 @@ const cloudMat = new THREE.ShaderMaterial({
 // vertical structure is not a measurement).
 var _decalBendWanted = new URLSearchParams(location.search).get('cloudbend') !== '0';
 cloudU.u_decal_bend.value = _decalBendWanted ? 1 : 0;
+// The underside of the bent shells (2026-12-11): `?cloudunder=0` is the old
+// front-faces-only shell (the A/B and the gate's negative control); research
+// mode never shades one (the dimming is derived, not measured).
+var _decalUnderWanted = new URLSearchParams(location.search).get('cloudunder') !== '0';
+cloudU.u_decal_under.value = _decalUnderWanted ? 1 : 0;
 const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
+// The vertex shader moves this shell OFF the sphere its bounding volume was
+// built for (bent up to 4.2 km, at ×55 well outside it), so three's frustum
+// test on the unbent sphere would drop it whenever that sphere left the view
+// — measured: a camera under a bent deck looking up saw nothing. Never cull.
+cloudMesh.frustumCulled = false;
 cloudMesh.renderOrder = 3;   // after atmosphere glow, so clouds alpha-blend on top
 scene.add(cloudMesh);
 
@@ -5503,10 +5518,12 @@ var cloudShellMeshes = null;
             vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG,
             uniforms: Object.assign({}, cloudU, { u_shell_lift: { value: lift } }),
             transparent: true, depthWrite: false,
+            side: bend ? THREE.DoubleSide : THREE.FrontSide,
             defines: { SHELL_SPLIT: 1, SHELL_LAYER: layer, ...SEAMLESS_DEFINES, ...(bend ? { DECAL_BEND: 0 } : {}) },
             extensions: { derivatives: true },
         });
         const mesh = new THREE.Mesh(geo, mat);
+        if (bend) mesh.frustumCulled = false;   // bent off its bounding sphere (see cloudMesh)
         mesh.renderOrder = order;
         mesh.visible = false;
         scene.add(mesh);
@@ -5683,6 +5700,7 @@ window.__cloudDecal = {
             defines: { ...SEAMLESS_DEFINES, DECAL_BEND: split ? 0 : 1 },
         });
         const mesh = new THREE.Mesh(ref.geometry, mat);
+        mesh.frustumCulled = ref.frustumCulled;
         mesh.scale.copy(ref.scale); mesh.rotation.copy(ref.rotation); mesh.position.copy(ref.position);
         mesh.updateMatrixWorld(true);
         const sc = new THREE.Scene(); sc.add(mesh);
@@ -5702,6 +5720,75 @@ window.__cloudDecal = {
         renderer.setRenderTarget(prevRt); renderer.setClearColor(prevCol, prevClear);
         rt.dispose(); mat.dispose(); weather.dispose(); cloudLayers.dispose();
         return { radius: px[0], exag: cloudU.u_exag.value };
+    },
+    // The same column seen from ABOVE and from BELOW through the split low
+    // shell's own CLOUD_VERT + CLOUD_FRAG (raw colour and alpha, no
+    // blending), the Sun 60° off the local vertical. `under` 0 is the old
+    // front-faces-only shell (nothing from below).
+    // The same column seen from ABOVE and from BELOW through the split low
+    // shell's own CLOUD_VERT + CLOUD_FRAG (raw colour and alpha, no
+    // blending), the Sun 60° off the local vertical, at the approach
+    // exaggeration (×55 — a few km from a shell the fragment's mediump view
+    // vector is noise). Returns N×N pixels: `above`, `below` (underside on),
+    // `belowRaw` (underside drawn WITHOUT the dimming — the same pixels, so
+    // their ratio is exactly the dimming) and `belowOff` (front faces only).
+    // `geometryOnly` draws the world radius + facing instead of the cloud.
+    probeUnder({ lat, lon, tC = 35, rhPct = 15, low = 0.9, radiusDeg = 15, exag = 55, n = 24, fov = 30, gap = null, geometryOnly = false }) {
+        const ref = cloudShellMeshes[0];
+        const { weather, cloudLayers } = plantedWeatherTextures({ lat, lon, radiusDeg, tC, rhPct, rateMmH: 0, low });
+        const a = lat * Math.PI / 180, b = lon * Math.PI / 180;
+        const local = new THREE.Vector3(Math.cos(a) * Math.cos(b), Math.sin(a), -Math.cos(a) * Math.sin(b));
+        const dir = local.clone().applyEuler(ref.rotation).normalize();
+        const side = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
+        if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+        const sun = dir.clone().multiplyScalar(Math.cos(Math.PI / 3)).addScaledVector(side, Math.sin(Math.PI / 3)).normalize();
+        const under = { value: 1 };
+        const mat = new THREE.ShaderMaterial({
+            vertexShader: ref.material.vertexShader,
+            fragmentShader: geometryOnly
+                ? 'varying vec3 vWorldPos; void main(){ gl_FragColor = vec4(length(vWorldPos), gl_FrontFacing ? 1.0 : -1.0, length(cameraPosition), 1.0); }'
+                : ref.material.fragmentShader,
+            defines: { ...ref.material.defines }, extensions: { derivatives: true },
+            side: THREE.DoubleSide, blending: THREE.NoBlending, transparent: false, depthWrite: true,
+            uniforms: Object.assign({}, ref.material.uniforms, {
+                u_weather: { value: weather }, u_cloud_layers: { value: cloudLayers },
+                u_weather_on: { value: 1 }, u_satellite_on: { value: 0 }, u_sat_weight: { value: 0 },
+                u_storm_count: { value: 0 }, u_sun_dir: { value: sun },
+                u_decal_under: under, u_decal_bend: { value: 1 }, u_exag: { value: exag },
+            }),
+        });
+        const mesh = new THREE.Mesh(ref.geometry, mat);
+        mesh.frustumCulled = ref.frustumCulled;
+        mesh.scale.copy(ref.scale); mesh.rotation.copy(ref.rotation); mesh.position.copy(ref.position);
+        mesh.updateMatrixWorld(true);
+        const sc = new THREE.Scene(); sc.add(mesh);
+        // At ×55 a high-based deck stands ~100 km (drawn) off the ground,
+        // where the page's camera floor can be under it.
+        const shellR = W_decalRadius(W_decalAlt({ tC, rhPct, low, mode: 'split' }), exag);
+        const rt = new THREE.WebGLRenderTarget(n, n, { type: THREE.FloatType, depthBuffer: true });
+        const prevRt = renderer.getRenderTarget(), prevClear = renderer.getClearAlpha(), prevCol = renderer.getClearColor(new THREE.Color());
+        const read = (camR, lookSign, u) => {
+            under.value = u;
+            const cam = new THREE.PerspectiveCamera(fov, 1, 0.0005, 10);
+            cam.position.copy(dir).multiplyScalar(camR);
+            cam.up.copy(side);
+            cam.lookAt(dir.clone().multiplyScalar(camR + lookSign));
+            cam.updateMatrixWorld(true);
+            renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear();
+            renderer.render(sc, cam);
+            const px = new Float32Array(4 * n * n);
+            renderer.readRenderTargetPixels(rt, 0, 0, n, n, px);
+            return Array.from(px);
+        };
+        // Both cameras the SAME distance from the shell (equal footprints).
+        if (gap == null) gap = 0.5 * (shellR - 1.003);
+        const above    = read(shellR + gap, -1, 1);
+        const below    = read(shellR - gap, +1, 1);
+        const belowRaw = read(shellR - gap, +1, 2);
+        const belowOff = read(shellR - gap, +1, 0);
+        renderer.setRenderTarget(prevRt); renderer.setClearColor(prevCol, prevClear);
+        rt.dispose(); mat.dispose(); weather.dispose(); cloudLayers.dispose();
+        return { above, below, belowRaw, belowOff, shellR, n };
     },
 };
 
@@ -7471,6 +7558,7 @@ document.getElementById('lyr-shafts')?.addEventListener('change', (e) => {
     function applyResearchMode(on) {
         cloudU.u_research_mode.value = on ? 1.0 : 0.0;
         cloudU.u_decal_bend.value = (_decalBendWanted && !on) ? 1 : 0;
+    cloudU.u_decal_under.value = (_decalUnderWanted && !on) ? 1 : 0;
         // Research mode collapses to the single composite shell (2.6): the
         // three-shell render is a presentation tier, and measured-only mode
         // must stay visually unambiguous about what was observed.

@@ -31,7 +31,7 @@ import { INSET_GLSL_HELPERS } from './geo/inset.glsl.js';
 import { buildTempLUTPixels, TEMP_RAMP_STOPS, TEMP_LUT_SIZE } from './temp-ramp.js';
 import { EARTH_LIGHT_GLSL } from './earth-surface-light.js';
 import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
-import { CLOUD_BASE_GLSL } from './weather-derived.js';
+import { CLOUD_BASE_GLSL, CLOUD_UNDERSIDE_GLSL } from './weather-derived.js';
 
 // ── Version-pinned CDN — avoids broken URLs from three-globe package updates ──
 const _CDN = 'https://unpkg.com/three-globe@2.31.0/example/img/';
@@ -621,7 +621,13 @@ uniform float u_exag;
 #endif
 varying vec3 vNormalLocal;     // object-space unit direction (sphere normal)
 varying vec3 vWorldNormal;
-varying vec3 vWorldPos;        // world-space position — view dir for parallax/scatter
+varying vec3 vWorldPos;        // world-space position — view dir for scatter
+// The view vector in the SHELL'S OWN frame, for the parallax offset, which is
+// applied to the object-space sample normal. w * mat3(M) = Mᵀw turns a world
+// vector into the local frame (M = rotation × uniform scale; the scale only
+// lengthens it and the fragment normalises). Linear in the vertex position,
+// so interpolating it is exact.
+varying vec3 vViewLocal;
 void main() {
     vec3 pos = position;
 #ifdef DECAL_BEND
@@ -636,6 +642,7 @@ void main() {
     vNormalLocal = normalize(pos);
     vWorldNormal = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
     vWorldPos    = (modelMatrix * vec4(pos, 1.0)).xyz;
+    vViewLocal   = (cameraPosition - vWorldPos) * mat3(modelMatrix);
     gl_Position  = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
 }`;
 
@@ -727,6 +734,20 @@ uniform int  u_storm_count;
 varying vec3 vNormalLocal;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
+varying vec3 vViewLocal;
+
+#ifdef DECAL_BEND
+// THE UNDERSIDE (2026-12-11): the bent shells are DoubleSide, and a back
+// face is drawn ONLY while the camera is beneath the shell at that point —
+// from outside the picture is the front faces alone, exactly as before. Seen
+// from below, each deck is darkened by its two-stream T/R (weather-derived
+// cloudBaseDimming) and the decks composite low-over-high. u_decal_under 0
+// (?cloudunder=0) discards every back face: the old shell, and the gate's
+// negative control. 2 draws the underside WITHOUT the dimming (test hook
+// only: the same pixels with and without it isolate T/R exactly).
+uniform float u_decal_under;
+${CLOUD_UNDERSIDE_GLSL}
+#endif
 
 ${INSET_GLSL_HELPERS}
 ${PATCH_GLSL_CORE}
@@ -979,6 +1000,13 @@ vec3 shadeDeck(float a, float NdotLd, float NdotLbD, float selfShD, float veilD,
 }
 
 void main() {
+    float underside = 0.0;
+#ifdef DECAL_BEND
+    if (!gl_FrontFacing) {
+        if (u_decal_under < 0.5 || dot(cameraPosition, cameraPosition) > dot(vWorldPos, vWorldPos)) discard;
+        underside = 1.0;
+    }
+#endif
     // UV reconstructed from the interpolated surface normal — kills the
     // pole-fan wedge artifact that stock SphereGeometry produces and the
     // antimeridian seam that IcosahedronGeometry's auto-UVs would produce.
@@ -1001,7 +1029,15 @@ void main() {
     // "this looks 3-D now" cue, and it costs no extra noise taps because the
     // offset is folded into the sample normal *before* the FBM lookups.
     vec3 V    = normalize(cameraPosition - vWorldPos);
-    vec3 Vt   = V - N_sphere * dot(V, N_sphere);   // 0 at sub-view point, max at limb
+    // Tangential view in the SHELL'S frame: N_sphere is object-space, so the
+    // view must be too. Until 2026-12-11 this took the WORLD V against the
+    // LOCAL normal; on a rotated shell (every page turns it with the Earth)
+    // the radial part of V leaked into "tangential" as sin(rotation) — the
+    // whole field slid by up to 0.018/0.045/0.075 rad as the camera moved,
+    // and the leak flipped sign under the bent shell, which then showed a
+    // different patch of cloud from below than from above (measured).
+    vec3 Vl   = normalize(vViewLocal);
+    vec3 Vt   = Vl - N_sphere * dot(Vl, N_sphere);   // 0 at sub-view point, max at limb
 
     // ── Sample-normal advection ──────────────────────────────────────────────
     // Apply cyclonic swirl + slow eastward drift directly to the 3-D sampling
@@ -1490,6 +1526,23 @@ void main() {
     A += alphaMid * (1.0 - A);
     C += colLow * alphaLow * (1.0 - A);
     A += alphaLow * (1.0 - A);
+#ifdef DECAL_BEND
+    if (underside > 0.5) {
+        float dimOn = u_decal_under < 1.5 ? 1.0 : 0.0;
+        // From beneath: each deck's BASE (darker by its own T/R), and the
+        // stack composited from the viewer up — cumulus over altostratus
+        // over cirrus.
+        colLow  *= mix(1.0, pdCloudBaseDimming(alphaLow),  dimOn);
+        colMid  *= mix(1.0, pdCloudBaseDimming(alphaMid),  dimOn);
+        colHigh *= mix(1.0, pdCloudBaseDimming(alphaHigh), dimOn);
+        A = alphaLow;
+        C = colLow * alphaLow;
+        C += colMid * alphaMid * (1.0 - A);
+        A += alphaMid * (1.0 - A);
+        C += colHigh * alphaHigh * (1.0 - A);
+        A += alphaHigh * (1.0 - A);
+    }
+#endif
     vec3  col   = C / max(A, 1e-4);
     float alpha = min(A, 0.95);
 
@@ -2053,6 +2106,7 @@ export function createCloudUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_shell_lift:    { value: 0 },
         // DECAL_BEND shells only (see CLOUD_VERT): bend on/off and the
         // troposphere exaggeration the shell radius is drawn at.
+        u_decal_under:  { value: 0 },
         u_decal_bend:    { value: 0 },
         u_exag:          { value: 10 },
         u_storms:        { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 1)) },

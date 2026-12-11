@@ -365,6 +365,59 @@ ok('the decal path draws from the shell and evaporates from the cloud base');
 }
 ok('the decal shells stand on the cloud base (split at its centroid, composite by low share); bend off is the old shells exactly');
 
+// ── 7h. The underside of a deck ─────────────────────────────────────────────
+{
+    // Two-stream identities: T(0) = 1, T falls monotonically, T + R = 1 by
+    // construction, and the large-τ limit is 1/(¾(1−g)τ).
+    near(W.diffuseTransmission(0), 1, 0, 'a clear slab transmits everything');
+    let prev = 2;
+    for (let tau = 0; tau <= 200; tau += 0.5) {
+        const T = W.diffuseTransmission(tau);
+        assert.ok(T < prev && T > 0, 'T falls monotonically and stays positive');
+        prev = T;
+    }
+    const big = 1e5;
+    assert.ok(Math.abs(W.diffuseTransmission(big) * 0.75 * (1 - W.DECK_OPTICS.g) * big - 1) < 1e-3, 'large-τ limit');
+    // The dimming is min(1, T/R): a wisp is not dimmed, an overcast deck is,
+    // and it is continuous where T = R (τ at which T = ½).
+    assert.equal(W.cloudBaseDimming(0), 1);
+    assert.equal(W.cloudBaseDimming(0.1), 1, 'a wisp keeps its colour');
+    const full = W.cloudBaseDimming(1);
+    const T1 = W.diffuseTransmission(W.DECK_OPTICS.tauFull);
+    near(full, T1 / (1 - T1), 1e-12, 'an overcast deck is darker by T/R');
+    assert.ok(full > 0.2 && full < 0.4, `overcast base ~0.3 of its top (${full})`);
+    const tauHalf = 1 / (0.75 * (1 - W.DECK_OPTICS.g));            // T = ½ exactly
+    const cHalf = tauHalf / W.DECK_OPTICS.tauFull;
+    near(W.cloudBaseDimming(cHalf - 1e-9), 1, 1e-6, 'continuous at T = R (below)');
+    near(W.cloudBaseDimming(cHalf + 1e-9), 1, 1e-6, 'continuous at T = R (above)');
+    let p2 = 2;
+    for (let c = 0; c <= 1.0001; c += 0.01) {
+        const d = W.cloudBaseDimming(c);
+        assert.ok(d <= p2 + 1e-15 && d > 0 && d <= 1, 'dimming never brightens and falls with cover');
+        p2 = d;
+    }
+    // NEGATIVE CONTROL: a constant darkening (the "just make the base
+    // darker" rule) dims a wisp as much as an overcast deck; the two-stream
+    // law tells them apart by a factor > 3.
+    const constant = () => 0.5;
+    assert.equal(constant(0.1), constant(1), 'a constant rule cannot tell thin from thick');
+    assert.ok(W.cloudBaseDimming(0.1) / W.cloudBaseDimming(1) > 3, 'the law can');
+    // The GLSL twin, transliterated.
+    const gjs = W.CLOUD_UNDERSIDE_GLSL
+        .replace(/\bfloat\s+(\w+)\s*\(([^)]*)\)\s*\{/g, (_, name, args) =>
+            `function ${name}(${args.replace(/\bfloat\s+/g, '')}) {`)
+        .replace(/\bfloat\s+/g, 'let ')
+        .replace(/\bclamp\(/g, '__clamp(');
+    const GU = new Function(`const __clamp = (x, a, b) => Math.min(Math.max(x, a), b);
+${gjs}; return pdCloudBaseDimming;`)();
+    for (let i = 0; i <= 400; i++) {
+        const c = -0.1 + 1.2 * i / 400;
+        near(GU(c), W.cloudBaseDimming(c), 1e-9, `GLSL dimming at ${c}`);
+    }
+    assert.ok(!/\bpdCloudBaseKm\b/.test(W.CLOUD_UNDERSIDE_GLSL), 'the fragment twin carries no LCL code');
+}
+ok('a deck seen from below is darker by its two-stream T/R; a wisp is not');
+
 // ── 8. Provenance ────────────────────────────────────────────────────────────
 assert.ok(W.SOURCES.length >= 6 && W.SOURCES.every((s) => s.verified === false), 'every source unverified, said so');
 ok('every coefficient carries its source, unverified');

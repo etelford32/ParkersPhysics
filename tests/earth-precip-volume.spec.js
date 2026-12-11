@@ -601,4 +601,56 @@ test.describe('EarthView rain shafts', () => {
         expect(humidFixed.gotKm - humidBent.gotKm).toBeGreaterThan(2);
         expect(errors, 'no page errors').toEqual([]);
     });
+    test('seen from beneath, the bent low shell is drawn and its base is darker by the deck\'s T/R; front-faces-only is the control', async ({ page }) => {
+        const { errors } = await boot(page);
+        const r = await page.evaluate(async () => {
+            const W = await import('/js/weather-derived.js');
+            const p = window.__cloudDecal.probeUnder({ lat: 10, lon: 20, low: 1.0 });
+            const lum = (a, k) => 0.2126 * a[k] + 0.7152 * a[k + 1] + 0.0722 * a[k + 2];
+            const N = p.n * p.n;
+            let worst = 0, dimmed = 0, minDim = 1, sumA = 0, sumB = 0, drawnAbove = 0, drawnBelow = 0, offDrawn = 0, alphaSame = true;
+            for (let i = 0; i < N; i++) {
+                const k = 4 * i;
+                if (p.above[k + 3] > 0) { drawnAbove++; sumA += p.above[k + 3]; }
+                if (p.below[k + 3] > 0) { drawnBelow++; sumB += p.below[k + 3]; }
+                if (p.belowOff[k + 3] > 0) offDrawn++;
+                if (p.below[k + 3] !== p.belowRaw[k + 3]) alphaSame = false;
+                const aRaw = p.belowRaw[k + 3];
+                if (aRaw < 0.02) continue;
+                const want = W.cloudBaseDimming(aRaw);
+                const got = lum(p.below, k) / lum(p.belowRaw, k);
+                worst = Math.max(worst, Math.abs(got - want));
+                if (want < 0.9) dimmed++;
+                minDim = Math.min(minDim, want);
+            }
+            // The below camera looks UP with the same `up`, so its image is
+            // the above image mirrored in x: the same patch of cloud, seen
+            // from the other side. (With the parallax taken in the wrong
+            // frame they were two different patches — mean alpha 0.08 vs 0.22.)
+            let mirror = 0;
+            for (let y = 0; y < p.n; y++) for (let x = 0; x < p.n; x++) {
+                const kb = 4 * (y * p.n + x) + 3, ka = 4 * (y * p.n + (p.n - 1 - x)) + 3;
+                mirror = Math.max(mirror, Math.abs(p.belowRaw[kb] - p.above[ka]));
+            }
+            return { N, worst, dimmed, minDim, alphaSame, drawnAbove, drawnBelow, offDrawn, mirror,
+                     meanAbove: sumA / Math.max(1, drawnAbove), meanBelow: sumB / Math.max(1, drawnBelow) };
+        });
+        console.log(JSON.stringify(r));
+        // The same deck from both sides: pixel for pixel, the mirror image.
+        expect(r.mirror).toBeLessThan(0.08);
+        // From beneath the bent shell is drawn — the old front-faces-only
+        // shell (the NEGATIVE CONTROL) draws nothing there at all.
+        expect(r.drawnBelow, 'the underside is drawn').toBe(r.N);
+        expect(r.offDrawn, 'front faces only: nothing from below').toBe(0);
+        // …with the deck's own cover (same patch, same footprint; the noise
+        // is sampled a little differently through the fragment's mediump
+        // view vector, so this is a patch mean, not a pixel identity)…
+        expect(Math.abs(r.meanBelow - r.meanAbove) / r.meanAbove, `mean alpha below ${r.meanBelow} vs above ${r.meanAbove}`).toBeLessThan(0.25);
+        // …and every pixel darker by EXACTLY the two-stream T/R of its own
+        // alpha (the dimming leaves alpha alone).
+        expect(r.alphaSame, 'the dimming touches colour, never alpha').toBe(true);
+        expect(r.worst, 'pixel colour ratio = cloudBaseDimming(alpha)').toBeLessThan(0.01);
+        expect(r.dimmed, 'some of the patch is thick enough to be dimmed').toBeGreaterThan(0);
+        expect(errors, 'no page errors').toEqual([]);
+    });
 });

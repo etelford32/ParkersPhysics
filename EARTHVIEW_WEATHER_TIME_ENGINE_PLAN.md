@@ -5,6 +5,45 @@ with the first slice of T4 (the strip under the slider) on top of it.**
 Author's direction for this work: consumer-oriented, UI-first, fast and easy.
 Everything else below is planned, not built.
 
+### 2026-12-11 — the bent shells have an underside (and the parallax frame bug)
+
+A camera under the bent low deck used to see nothing: the shells were
+FrontSide, and three.js frustum-culled them by the UNBENT bounding sphere
+(the bend carries the shell outside it). Now:
+
+- **Both decal shells that bend are `DoubleSide`, with `frustumCulled = false`.**
+  A back face is drawn only when the camera is INSIDE the shell
+  (|camera| < |fragment|) — i.e. from beneath, never the far side of the
+  globe through the planet. `?cloudunder=0` (`u_decal_under` 0) discards
+  every back face: the old front-faces-only shell, and the gate's control.
+- **A cloud seen from below is darker than from above by its own two-stream
+  T/R** (`weather-derived.js` `cloudBaseDimming`, generated GLSL
+  `CLOUD_UNDERSIDE_GLSL`): conservative scattering, T = 1/(1 + ¾(1 − g)τ),
+  R = 1 − T, τ = 30 × the deck's drawn alpha, g = 0.85 (both from memory,
+  `verified: false`); the base is darkened by min(1, T/R). A wisp (T ≥ ½)
+  is not dimmed; a full deck is 0.30. Alpha is untouched, and from beneath
+  the decks composite low-over-mid-over-high. Fragment-only (the cloud
+  fragment shader is mediump, the vertex highp — a shared uniform must not
+  differ in precision).
+- **THE PARALLAX WAS TAKEN IN THE WRONG FRAME — ON EVERY PAGE.** The
+  per-deck parallax offset (`Vt × 0.018/0.045/0.075`) projected the WORLD view
+  vector onto the OBJECT-space sphere normal; on a shell turned with the Earth
+  the radial part of V leaked into the "tangential" offset as sin(rotation),
+  so the field slid sideways as the camera moved, and the leak flipped sign
+  from beneath — the probe saw a different patch of cloud from below than
+  from above (mean alpha 0.08 vs 0.22 at every camera distance). `CLOUD_VERT`
+  now passes the view in the shell's own frame (`vViewLocal` = Mᵀ(cam − p)),
+  and the two views are pixel-for-pixel mirror images. This changes the
+  decal clouds' parallax on every page that uses `CLOUD_VERT` (EarthView and
+  `EarthSkin` consumers).
+- Gate: `tests/earth-precip-volume.spec.js` test 10 (`__cloudDecal.probeUnder`):
+  every pixel drawn from beneath, the mirror match, alpha unchanged by the
+  dimming, luminance below/raw = `cloudBaseDimming(alpha)` to 0.01, and
+  front-faces-only draws nothing. `node tests/weather-derived.mjs` block 7h
+  pins the law (a constant dimming is the control).
+- Still: the fixed mid/high shells (unbent, FrontSide) vanish from beneath,
+  as they always did.
+
 ### 2026-12-11 — the decal shells are bent to the cloud base
 
 - The flat cloud path (software GL, phones, a GPU still arming the march)

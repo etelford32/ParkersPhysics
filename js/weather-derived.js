@@ -84,6 +84,8 @@ export const SOURCES = Object.freeze([
     { id: 'bp1971',      cite: 'Beard & Pruppacher 1971: f = 0.78 + 0.308 Sc^1/3 Re^1/2', verified: false },
     { id: 'stull2011',   cite: 'Stull 2011: wet-bulb temperature from T and RH', verified: false },
     { id: 'extinction',  cite: 'visible extinction in rain ~0.3 R^0.67 km⁻¹; snow several × denser', verified: false },
+    { id: 'twostream',   cite: 'two-stream conservative scattering: diffuse T = 1 / (1 + 0.75 (1 − g) τ), R = 1 − T', verified: false },
+    { id: 'deck-tau',    cite: 'overcast stratocumulus / nimbostratus visible optical depth ~ 10–50; full cover drawn as τ = 30', verified: false },
 ]);
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -236,6 +238,32 @@ export function decalShellAltKm({ tC, rhPct, low = 0, mid = 0, high = 0, mode = 
 /** Drawn radius of an altitude (atmo-scale's radiusForAltitude, the one law). */
 export function decalRadius(altKm, exag) {
     return SURFACE_CLEARANCE_R + (altKm / R_EARTH_KM) * exag;
+}
+
+// ── The underside of a deck ──────────────────────────────────────────────────
+// A cloud lit from above sends back the light it does not let through: in the
+// two-stream approximation for conservative scattering (no absorption) the
+// diffuse transmission of a slab of optical depth τ is T = 1/(1 + ¾(1 − g)τ)
+// and its reflectance R = 1 − T. Seen from below, a deck's base is lit by T,
+// its top (seen from above) by R — so the BASE IS DARKER THAN THE TOP BY
+// T/R, which is 1 for a thin wisp and ~0.3 for an overcast deck (τ 30). That
+// ratio, capped at 1 (a wisp's base is not brighter than it is drawn), is
+// what the decal shells multiply into their colour where the camera sees a
+// deck from beneath. The drawn deck alpha stands in for the optical depth,
+// scaled so a full deck is `DECK_OPTICS.tauFull` — a DISCLOSED display
+// mapping (the data carry cover, not τ). Both numbers are from memory.
+export const DECK_OPTICS = Object.freeze({ g: 0.85, tauFull: 30, verified: false });
+
+/** Two-stream diffuse transmission of a conservative slab. */
+export function diffuseTransmission(tau, g = DECK_OPTICS.g) {
+    return 1 / (1 + 0.75 * (1 - g) * Math.max(0, tau));
+}
+
+/** How much darker a deck of drawn alpha `cover` is from below than from
+ *  above: min(1, T/R). 1 = no dimming (thin), → 0 for an opaque deck. */
+export function cloudBaseDimming(cover, { tauFull = DECK_OPTICS.tauFull, g = DECK_OPTICS.g } = {}) {
+    const T = diffuseTransmission(tauFull * Math.min(1, Math.max(0, cover)), g);
+    return T >= 0.5 ? 1 : T / (1 - T);
 }
 
 /** The low deck a column's cloud stands on: [LCL, LCL + nominal depth]. */
@@ -553,5 +581,17 @@ float pdExtinctionPerKm(float rate, float snowFrac) {
 float pdShaftExtinctionPerKm(float rate, float snowFrac, float mass) {
     if (mass <= 0.0) return 0.0;
     return pdExtinctionPerKm(rate, snowFrac) * pow(mass, ${f(EXTINCTION_MASS_EXP)});
+}
+`;
+
+/** The underside dimming for the decal FRAGMENT shader (earth-skin.js
+ *  CLOUD_FRAG under DECAL_BEND). Kept apart from CLOUD_BASE_GLSL so the
+ *  fragment stage does not compile the LCL code it never calls. */
+export const CLOUD_UNDERSIDE_GLSL = /* glsl */`
+float pdCloudBaseDimming(float cover) {
+    float tau = ${f(DECK_OPTICS.tauFull)} * clamp(cover, 0.0, 1.0);
+    float T = 1.0 / (1.0 + 0.75 * (1.0 - ${f(DECK_OPTICS.g)}) * tau);
+    if (T >= 0.5) return 1.0;
+    return T / (1.0 - T);
 }
 `;
