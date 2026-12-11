@@ -203,6 +203,7 @@ function histStartConditions(info) {
         backgroundBar: num('xp-hist-air'),
         startCold: $('xp-hist-start').value === 'cold',
         impacts: $('xp-hist-impacts').value !== 'off',
+        migration: $('xp-hist-mig').value !== 'off',
         impactSeed: num('xp-hist-iseed'),
     };
 }
@@ -212,8 +213,10 @@ function syncStartConditions() {
     const c = histStartConditions(S.geoInfo);
     const bits = [];
     if (forward) bits.push(`${c.gelStartM >= 1 ? HI.fmtOceans(c.gelStartM) : 'no water'} at the start`);
+    if (c.waterMode === 'accreted') bits.push('water delivered by its impacts');
     if (c.backgroundBar != null) bits.push(`${c.backgroundBar} bar of background gas`);
     if (c.startCold) bits.push('frozen start');
+    if (!c.migration) bits.push('no migration');
     if (!c.impacts) bits.push('no late impacts');
     else if (c.impactSeed != null) bits.push(`bombardment seed ${c.impactSeed}`);
     $('xp-hist-iseed').disabled = !c.impacts; $('xp-hist-iroll').disabled = !c.impacts;
@@ -228,6 +231,7 @@ function historyRun() {
     const inputs = HI.historyInputs(r, {
         seed: seedNow(), regime: info?.regime ?? 'stagnant', gelNowM: info?.gelM ?? 0,
         continentalFraction: S.geoOpts.continentalFraction, nPlates: S.geoOpts.nPlates, nPlumes: S.geoOpts.nPlumes, clump: S.geoOpts.clump,
+        name: S.planet?.name ?? null, neighbours: (S.siblings || []).map(q => ({ name: q.name, periodDays: q.periodDays })),
         ...histStartConditions(info),
     });
     const run = S.histRun = { cancelled: false, id: (S.histSeq = (S.histSeq || 0) + 1), t0: performance.now() };
@@ -408,7 +412,7 @@ function historyTick() {
 function wireHistory() {
     $('xp-hist-run').addEventListener('click', () => { if (S.hist) leaveHistory({ redraw: false }); historyRun(); });
     $('xp-hist-exit').addEventListener('click', () => leaveHistory());
-    for (const id of ['xp-hist-water', 'xp-hist-oceans', 'xp-hist-air', 'xp-hist-start', 'xp-hist-impacts', 'xp-hist-iseed']) $(id).addEventListener('change', syncStartConditions);
+    for (const id of ['xp-hist-water', 'xp-hist-oceans', 'xp-hist-air', 'xp-hist-start', 'xp-hist-impacts', 'xp-hist-iseed', 'xp-hist-mig']) $(id).addEventListener('change', syncStartConditions);
     $('xp-hist-iroll').addEventListener('click', () => { $('xp-hist-iseed').value = String(1 + Math.floor(Math.random() * 999998)); syncStartConditions(); });
     $('xp-hist-oceans').addEventListener('input', syncStartConditions);
     $('xp-hist-air').addEventListener('input', syncStartConditions);

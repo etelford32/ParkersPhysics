@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: how a planet was built — giant impacts with real numbers, and the drift that brought it to its orbit</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-formation-migration</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-formation-migration</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;The opening act of a planet&amp;#39;s history now has physics: how fast its building blocks collided, how much each impact melted, where the planet formed, and the water that left it with.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each giant impact now has a speed, an energy and an angle. Earth&amp;#39;s arrive at about 9 km/s with roughly 10³¹ joules, enough to melt up to four-fifths of the mantle into a magma ocean over a thousand kilometres deep. The readout shows the latest one while you scrub.&lt;/li&gt;&lt;li&gt;Planets drift inward through the gas disk while it lasts, and the model works out where each one started so that it always ends on its catalogued orbit. Earth barely moved; TRAPPIST-1&amp;#39;s planets started far beyond their star&amp;#39;s snow line, so they were built from icy, water-rich material. These starting distances are likely too far out, and the page labels them as modelled.&lt;/li&gt;&lt;li&gt;How much water a planet was built with is now an output, and a wide range: rock from beyond the snow line is wet, and one impactor from out there can bring dozens of oceans to a dry planet. A new starting condition, &amp;quot;what its impacts delivered&amp;quot;, runs the history from that water.&lt;/li&gt;&lt;li&gt;Neighbouring planets whose orbits are in step, like TRAPPIST-1&amp;#39;s 3:2 pairs, are noted as likely caught in step while they migrated. That is a reading of today&amp;#39;s orbits, not a simulation, and the page says so. Migration can be switched off in Starting conditions.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: late impacts — asteroids keep hitting after the surface forms, and the big ones boil the oceans</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-late-impacts</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-late-impacts</guid>
@@ -506,16 +516,6 @@
       <category>New layer / feature</category>
       <category>Space Weather</category>
       <description>&lt;p&gt;The magnetopause and bow shock drawn on the live L1 solar wind, with the Moon&amp;#39;s monthly passage through Earth&amp;#39;s magnetotail.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/tiga.html&quot;&gt;Open TIGA · Geomagnetic&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Boötes Void: galaxy tracker, N-body forecast, force probe</title>
-      <link>https://parkersphysics.com/recent-development.html#bootes-dynamics</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#bootes-dynamics</guid>
-      <pubDate>Mon, 12 Oct 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;Probe the void&amp;#39;s gravity at any point, follow its galaxies through cosmic time, and run a 35,000-particle N-body forecast and reconstruction in your browser.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/bootes-void.html&quot;&gt;Open Boötes Void&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -193,6 +193,7 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
             <select id="xp-hist-water">
               <option value="calibrated">ends with today's amount</option>
               <option value="forward">starts with the amount below</option>
+              <option value="accreted">starts with what its impacts delivered</option>
             </select>
           </label>
           <label class="xp-hist-opt" for="xp-hist-oceans">Water at the start (Earth oceans)
@@ -207,6 +208,12 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
               <option value="cold">frozen over (a cold start)</option>
             </select>
           </label>
+          <label class="xp-hist-opt" for="xp-hist-mig">Migration in the gas disk
+            <select id="xp-hist-mig">
+              <option value="on">drifts in to today's orbit (modelled)</option>
+              <option value="off">forms where it is today</option>
+            </select>
+          </label>
           <label class="xp-hist-opt" for="xp-hist-impacts">Late impacts
             <select id="xp-hist-impacts">
               <option value="on">the Moon's record (assumed)</option>
@@ -217,7 +224,7 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
             <span class="xp-hist-seedrow"><input id="xp-hist-iseed" type="number" min="0" max="999999" step="1" placeholder="the planet's" aria-label="Bombardment seed"><button class="xp-btn" type="button" id="xp-hist-iroll" title="Roll another bombardment">🎲</button></span>
           </span>
         </div>
-        <p class="xp-note">These are what-ifs for the history only: the planet today is still the one above. With the water set to "ends with today's amount" the starting water is solved for; the background gas is the N₂-like air the history holds while CO₂ and steam come and go — the heat the air carries follows the total. Late impacts follow the Solar System's bombardment as the Moon recorded it, scaled to this planet's size, gravity and orbital speed — another star's debris is unknown; the seed decides when and where each one falls.</p>
+        <p class="xp-note">These are what-ifs for the history only: the planet today is still the one above. With the water set to "ends with today's amount" the starting water is solved for; "what its impacts delivered" starts from the water the giant impacts brought (wet if the planet formed beyond the snow line, or if a wet impactor came from there — modelled, and a wide range); the background gas is the N₂-like air the history holds while CO₂ and steam come and go — the heat the air carries follows the total. Late impacts follow the Solar System's bombardment as the Moon recorded it, scaled to this planet's size, gravity and orbital speed — another star's debris is unknown; the seed decides when and where each one falls.</p>
       </details>
       <div id="xp-hist-body" hidden>
         <div class="xp-hist-scrub">

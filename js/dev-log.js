@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-formation-migration', date: '2026-12-11', pr: null,
+      title: 'Exoplanet Simulator: how a planet was built — giant impacts with real numbers, and the drift that brought it to its orbit', kind: 'improvement',
+      section: 'deep-space', icon: 'planet',
+      summary: 'The opening act of a planet\'s history now has physics: how fast its building blocks collided, how much each impact melted, where the planet formed, and the water that left it with.',
+      highlights: [
+        'Each giant impact now has a speed, an energy and an angle. Earth\'s arrive at about 9 km/s with roughly 10³¹ joules, enough to melt up to four-fifths of the mantle into a magma ocean over a thousand kilometres deep. The readout shows the latest one while you scrub.',
+        'Planets drift inward through the gas disk while it lasts, and the model works out where each one started so that it always ends on its catalogued orbit. Earth barely moved; TRAPPIST-1\'s planets started far beyond their star\'s snow line, so they were built from icy, water-rich material. These starting distances are likely too far out, and the page labels them as modelled.',
+        'How much water a planet was built with is now an output, and a wide range: rock from beyond the snow line is wet, and one impactor from out there can bring dozens of oceans to a dry planet. A new starting condition, "what its impacts delivered", runs the history from that water.',
+        'Neighbouring planets whose orbits are in step, like TRAPPIST-1\'s 3:2 pairs, are noted as likely caught in step while they migrated. That is a reading of today\'s orbits, not a simulation, and the page says so. Migration can be switched off in Starting conditions.',
+      ],
+      links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-late-impacts', date: '2026-12-11', pr: null,
       title: 'Exoplanet Simulator: late impacts — asteroids keep hitting after the surface forms, and the big ones boil the oceans', kind: 'improvement',
       section: 'deep-space', icon: 'planet',

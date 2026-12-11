@@ -7,6 +7,8 @@
 #                         the shoreline on its own calibration bodies, mass–radius continuity and
 #                         its refused inverse, tidal locking (Earth no, Moon yes), the glow
 #                         normalisation identity, and "no physics in the renderer or the page".
+#   exoplanet-accretion.mjs giant impacts: mass/energy closed, the Moon-forming impact, sin 2θ vs uniform
+#   exoplanet-migration.mjs type I/II drift ends on today's orbit, Crida gaps, resonances
 #   exoplanet-impacts.mjs late impacts: the Moon's chronology + the Chicxulub laws, round trips, saturation
 #   exoplanet-orbit.mjs   tidal heat ≡ the orbital energy lost, a(1−e²) conserved, circular ⇒ nothing moves
 #   exoplanet-transit.mjs the ring integral against the EXACT two-circle overlap, Earth's 13 h
@@ -39,6 +41,8 @@ on:
       - 'tests/exoplanet-transit.mjs'
       - 'tests/exoplanet-orbit.mjs'
       - 'tests/exoplanet-impacts.mjs'
+      - 'tests/exoplanet-accretion.mjs'
+      - 'tests/exoplanet-migration.mjs'
       - 'js/moon-craters.js'
       - 'js/chicxulub/impact-model.js'
       - 'tests/exoplanet-ebm.mjs'
@@ -58,6 +62,8 @@ on:
       - 'tests/exoplanet-transit.mjs'
       - 'tests/exoplanet-orbit.mjs'
       - 'tests/exoplanet-impacts.mjs'
+      - 'tests/exoplanet-accretion.mjs'
+      - 'tests/exoplanet-migration.mjs'
       - 'js/moon-craters.js'
       - 'js/chicxulub/impact-model.js'
       - 'tests/exoplanet-ebm.mjs'
@@ -95,6 +101,8 @@ jobs:
           node tests/exoplanet-transit.mjs
           node tests/exoplanet-orbit.mjs
           node tests/exoplanet-impacts.mjs
+          node tests/exoplanet-accretion.mjs
+          node tests/exoplanet-migration.mjs
           node tests/exoplanet-ebm.mjs
           node tests/exoplanet-geology.mjs
           node tests/exoplanet-history.mjs

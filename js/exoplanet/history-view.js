@@ -5,7 +5,7 @@
 // kernel's `timeAxis`: logarithmic through the opening act, linear after) —
 // the events, and the readout of one instant. page.js owns the wiring.
 
-import { timeAxis, fmtAge, fmtOceans, fmtSpan } from './history.js';
+import { timeAxis, fmtAge, fmtOceans, fmtSpan, fmtSci } from './history.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const sig = (v, n = 3) => (v == null || !Number.isFinite(v) ? '—' : Number(v.toPrecision(n)).toLocaleString('en-US', { maximumSignificantDigits: n }));
@@ -135,6 +135,15 @@ export function renderFrame(host, h, f) {
         ['Starlight on the planet', f.S == null ? '—' : `${sig(f.S, 3)} × Earth's`],
     ];
     if (f.phase === 'disk') rows.push(['Planet assembled', `${Math.round(f.massFraction * 100)} % of its final mass`]);
+    if (h.migration && (f.phase === 'disk' || f.phase === 'envelope') && f.aAU != null) {
+        const m = h.migration, drifting = f.tMyr < (m.samples[m.samples.length - 1]?.tMyr ?? 0) && m.aFormAU / m.aNowAU > 1.05;
+        rows.push(['Distance from the star', `${sig(f.aAU, 3)} AU${drifting ? ` — drifting inward through the gas (formed at ${sig(m.aFormAU, 2)} AU; today ${sig(m.aNowAU, 3)} AU)` : ''} <small>(the snow line is at ${sig(m.snowLineAU, 2)} AU; type ${m.regime} migration, assumed disk; modelled)</small>`]);
+    }
+    if (f.giantImpact && f.phase !== 'surface') {
+        const g = f.giantImpact;
+        rows.push(['Latest giant impact', `${fmtSpan(f.tMyr - g.tMyr) === '—' ? 'just now' : `${fmtSpan(f.tMyr - g.tMyr)} earlier`}: a body of ${sig(g.impactorEarth, 2)} Earth masses hit one of ${sig(g.targetEarth, 2)} at ${sig(g.vImpKms, 2)} km/s (${fmtSci(g.energyJ)} J, ${Math.round(g.angleDeg)}° from the horizontal) <small>(modelled; speeds just above the two bodies' escape speed)</small>`]);
+        rows.push(['Melted', `${Math.round(g.melt * 100)} % of the mantle — a magma ocean ~${Math.round(g.magmaDepthKm)} km deep; ${Math.round(g.atmosphereLoss * 100)} % of the air blown off by the ground's motion <small>(assumed shares of the energy; modelled)</small>`]);
+    }
     if (f.phase === 'magma') rows.push(['Surface', `molten, ~${sig(f.magmaK, 3)} K <small>(schematic cooling)</small>`]);
     if (f.phase === 'surface') {
         rows.push(['Mean surface temperature', `${f.steamThin ? '≥ ' : ''}${sig(f.meanK, 3)} K${f.steam ? ' — under a steam atmosphere' : ''}${f.snowball ? ' — a snowball' : ''}${f.hothouse ? ' — a dry hothouse' : ''}`]);
@@ -157,6 +166,10 @@ export function renderFrame(host, h, f) {
             const boil = x.boiledAll ? 'boiled the whole ocean' : x.boiledM >= 1 ? `boiled ${fmtOceans(x.boiledM)} of ocean` : 'found no ocean to boil';
             const rain = x.boiledM >= 1 ? (Number.isFinite(x.rainYears) ? `, which rained back out over ~${fmtSpan(x.rainYears / 1e6)}` : ', which stays in the air') : '';
             rows.push(['Latest large impact', `${fmtSpan(x.ageMyr)} earlier: a ${sig(x.impactorKm, 2)} km body at ${sig(x.speedKms, 2)} km/s left a ${sig(x.craterKm, 3)} km basin and ${boil}${rain} <small>(${f.impactsSoFar} basin-sized impacts since the surface froze; the Solar System's bombardment as the Moon recorded it — assumed for this planet; modelled)</small>`]);
+        }
+        if (h.accretion) {
+            const a = h.accretion, rg = a.range;
+            rows.push(['Water it was built with', `${fmtOceans(a.gelM)} at the surface <small>(${a.formedWet ? 'formed beyond the snow line — wet rock' : 'formed inside the snow line'}${a.list.some(x => x.fromOuter) ? ', plus a wet impactor from beyond it' : ''}; other assemblies give ${fmtOceans(rg.p05)} to ${fmtOceans(rg.p95)}; modelled)</small>`]);
         }
         rows.push(['Surface water', f.steam ? `none on the surface — ${fmtOceans(f.gelM)} is in the air as steam` : f.gelM > 0.5 ? fmtOceans(f.gelM) : 'none']);
         rows.push(['Ocean / land', `${Math.round((f.oceanFraction ?? 0) * 100)} % / ${Math.round((f.landFraction ?? 0) * 100)} %`]);

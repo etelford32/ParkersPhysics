@@ -280,6 +280,9 @@ test('through time: the starting conditions are the reader’s — a frozen star
     await page.locator('#xp-hist-iseed').fill('4242');
     await page.locator('#xp-hist-iseed').dispatchEvent('change');
     await expect(page.locator('#xp-hist-init-sum')).toContainText('bombardment seed 4242');
+    await page.locator('#xp-hist-mig').selectOption('off');
+    await expect(page.locator('#xp-hist-init-sum')).toContainText('no migration');
+    await page.locator('#xp-hist-mig').selectOption('on');
     await expect(page.locator('#xp-hist-init-sum')).toContainText('2.0 Earth oceans at the start');
     await expect(page.locator('#xp-hist-init-sum')).toContainText('frozen start');
     await page.locator('#xp-hist-run').click();
@@ -295,6 +298,9 @@ test('through time: the starting conditions are the reader’s — a frozen star
     expect(imp.n).toBeGreaterThan(50);
     await expect(page.locator('#xp-hist-chart .xp-hist-impacts')).toHaveCount(1);
     await expect(page.locator('#xp-hist-chart')).toContainText('Large impacts');
+    // F1 + F3: the giant impacts carry numbers, and where it formed is an event
+    await expect(page.locator('#xp-hist-events')).toContainText('km/s');
+    await expect(page.locator('#xp-hist-events')).toContainText('snow line');
     await page.locator('#xp-hist-events button', { hasText: 'last basin-sized impact before today' }).click();
     await expect(page.locator('#xp-hist-frame')).toContainText('Latest large impact');
     // changing a starting condition under a shown history says it needs growing again

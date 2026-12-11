@@ -28,6 +28,8 @@
 import { luminosityHistory, xuvHistory } from './stellar.js';
 import { orbitHistory } from './orbit.js';
 import { bombardment, stampCraters, survivalMyr } from './impacts.js';
+import { giantImpacts, waterRange, snowLineAU } from './accretion.js';
+import { migrationHistory, resonances } from './migration.js';
 import { assembly, magmaOcean, waterHistory, MAGMA, DISK } from './formation.js';
 import { greenhouseLaw, outgassing, cycleStep, dryStep, P0_BAR } from './carbon.js';
 import { solveEbm } from './ebm.js';
@@ -64,19 +66,26 @@ export function* runHistory(p, cfg = {}) {
     // ── the opening act ──
     const asm = K.asm;
     ev(0, 'disk', 'The star is born inside a disk of gas and dust');
+    migrationEvents(p, K.mig, ev);
     if (!p.solidSurface) {
         ev(asm.tAssemblyMyr, 'envelope', 'A core grabs a gas envelope before the disk disperses');
         ev(3, 'disk-gone', 'The gas disk is gone');
         const pts = [];
         for (let t = 0.1; t <= tEnd; t *= 1.15) pts.push(pointGas(t));
         if (pts[pts.length - 1].tMyr < tEnd) pts.push(pointGas(tEnd));
-        return { kind: 'gas', tNowMyr: tNow, tEndMyr: tEnd, star, asm, events, points: pts, snapshots: [] };
+        return { kind: 'gas', tNowMyr: tNow, tEndMyr: tEnd, star, asm, events, points: pts, snapshots: [], migration: migrationPlain(K.mig, p) };
     }
     function pointGas(t) {
         const a = star.at(t / 1000);
-        return { tMyr: t, L: a.L, S: S(t), phase: t < asm.tAssemblyMyr ? 'disk' : 'envelope', starPhase: a.phase };
+        return { tMyr: t, L: a.L, S: S(t), phase: t < asm.tAssemblyMyr ? 'disk' : 'envelope', starPhase: a.phase, aAU: K.mig ? K.mig.aAt(t) : semiMajorAU(p) };
     }
-    for (const im of asm.impacts) ev(im.tMyr, 'impact', im.last ? 'The last giant impact melts the surface' : `A giant impact (${Math.round(im.massFraction * 100)} % of the planet's mass)`);
+    // the giant impacts with numbers (accretion.js): speeds, energies, melt, the water each brings
+    const accretion = accretionOf(p, asm, K.mig?.aFormAU ?? null);
+    for (const g of accretion.list) {
+        const who = `${g.impactorEarth >= 0.1 ? sig(g.impactorEarth, 2) : sig(g.impactorEarth * 100, 2) + ' %'} ${g.impactorEarth >= 0.1 ? 'Earth masses' : 'of an Earth mass'}`;
+        const what = `at ${sig(g.vImpKms, 2)} km/s (${fmtSci(g.energyJ)} J) melts ${Math.round(g.melt * 100)} % of the mantle — a magma ocean ${Math.round(g.magmaDepthKm)} km deep${g.fromOuter ? '; it came from beyond the snow line and brings water' : ''}`;
+        ev(g.tMyr, 'impact', g.last ? `The last giant impact: ${who} ${what}` : `A giant impact: ${who} ${what}`);
+    }
     const lastImpact = asm.impacts[asm.impacts.length - 1].tMyr;
     const magma = K.magma;
     const tSolid = magma.endMyr;
@@ -138,7 +147,8 @@ export function* runHistory(p, cfg = {}) {
     const water = waterHistory({
         times, solidMyr: tSolid, S: t => S(t) ?? 0, runawayS: p.runawayS, gravity: p.gravity,
         radiusEarth: p.radiusEarth, xuvRatio: K.xuv,
-        gelNowM: p.geo.gelNowM, gelStartM: p.gelStartM, mode: p.waterMode || 'calibrated', nowMyr: tNow,
+        gelNowM: p.geo.gelNowM, gelStartM: p.waterMode === 'accreted' ? accretion.gelM : p.gelStartM,
+        mode: p.waterMode === 'accreted' ? 'forward' : (p.waterMode || 'calibrated'), nowMyr: tNow,
     });
     if (water.lostBeforeSolidM > 1) ev(tSolid, 'water-loss', `The steam atmosphere loses ${fmtOceans(water.lostBeforeSolidM)} of water to space before the magma freezes`);
 
@@ -162,7 +172,7 @@ export function* runHistory(p, cfg = {}) {
     // the opening act's points (no climate)
     for (let t = 0.1; t < tSolid; t *= 1.25) {
         const a = star.at(t / 1000);
-        points.push({ tMyr: t, L: a.L, S: S(t), phase: t < lastImpact ? 'disk' : 'magma', starPhase: a.phase, massFraction: asm.massFraction(t), magmaK: magma.surfaceK(t) });
+        points.push({ tMyr: t, L: a.L, S: S(t), phase: t < lastImpact ? 'disk' : 'magma', starPhase: a.phase, massFraction: asm.massFraction(t), magmaK: magma.surfaceK(t), aAU: K.mig ? K.mig.aAt(t) : K.orbit.aAt(t) });
     }
     // a STARTING CONDITION the reader may set: begin frozen (a cold start)
     let prev = p.startCold ? { snowball: true, p: P0_BAR } : null, wasLocked = null, hadOcean = false, dried = false, prevRunaway = false, wasSteam = false;
@@ -261,11 +271,47 @@ export function* runHistory(p, cfg = {}) {
     const impacts = p.impacts === false ? null : lateImpacts(p, K, points, times, tSolid, tEnd, ev);
     events.sort((a, b) => a.tMyr - b.tMyr);
     return {
-        kind: 'rocky', impacts, tNowMyr: tNow, tEndMyr: tEnd, tSolidMyr: tSolid, star, asm, magma, water, times,
+        kind: 'rocky', impacts, accretion, migration: migrationPlain(K.mig, p), tNowMyr: tNow, tEndMyr: tEnd, tSolidMyr: tSolid, star, asm, magma, water, times,
         carbonOn, law, events, points, snapshots, st0, geoO, regime: p.geo.regime, fcFinal,
         orbit: { mode: K.orbit.mode, tauEMyr: K.orbit.tauEMyr, e0: K.orbit.e0, eNow: p.e || 0 },
         evolutionStats: hist?.stats || null,
     };
+}
+
+/** The migration as plain data (samples for drawing; the function stays in the kernels). */
+function migrationPlain(mig, p) {
+    if (!mig) return null;
+    return { aFormAU: mig.aFormAU, aNowAU: semiMajorAU(p), regime: mig.regime, capped: mig.capped, samples: mig.samples, snowLineAU: snowLineAU(p.luminosityNow),
+        resonances: resonances([{ name: p.name || 'this planet', p: p.periodDays }, ...(p.neighbours || []).map(q => ({ name: q.name, p: q.periodDays }))]).filter(r => r.inner === (p.name || 'this planet') || r.outer === (p.name || 'this planet')) };
+}
+
+/** The migration's events: where it formed, and any resonance it sits in (an interpretation). */
+function migrationEvents(p, mig, ev) {
+    if (!mig) return;
+    const snow = snowLineAU(p.luminosityNow), aNow = semiMajorAU(p);
+    const side = mig.aFormAU >= snow ? `beyond the snow line (${sig(snow, 2)} AU) — icy, water-rich material` : `inside the snow line (${sig(snow, 2)} AU) — dry rock`;
+    const moved = mig.aFormAU / aNow > 1.05;
+    ev(0.1, 'formed', moved ? `It begins forming at ~${sig(mig.aFormAU, 2)} AU, ${side}${mig.capped ? ' (at the disk\'s edge: the model would start it farther out still)' : ''} (modelled)`
+        : `It forms close to where it is today, ${side} (modelled)`);
+    if (moved) ev(DISK.gasMyr, 'migrated', `The gas is gone: the planet has drifted in from ${sig(mig.aFormAU, 2)} AU to ${sig(aNow, 3)} AU (type ${mig.regime} migration, modelled)`);
+    const me = p.name || 'this planet';
+    for (const r of resonances([{ name: me, p: p.periodDays }, ...(p.neighbours || []).map(q => ({ name: q.name, p: q.periodDays }))])) {
+        if (r.inner !== me && r.outer !== me) continue;
+        ev(DISK.gasMyr, 'resonance', `Its period sits within ${sig(r.off * 100, 2)} % of a ${r.label} resonance with ${r.inner === me ? r.outer : r.inner} — likely captured while the two migrated (an interpretation of today's orbits)`);
+    }
+}
+
+/**
+ * The giant impacts with numbers and the water they deliver (accretion.js),
+ * plus the spread of that water over other assemblies (plain data). The
+ * planet's own material formed at `p.aFormAU` (migration.js) — today's orbit
+ * when there is no migration.
+ */
+function accretionOf(p, asm, aFormAU) {
+    const planet = { massEarth: p.massEarth ?? 1, radiusEarth: p.radiusEarth, aAU: semiMajorAU(p), starMassSun: p.massSun, luminositySun: p.luminosityNow };
+    const g = giantImpacts({ asm, planet, aFormAU, seed: p.geo.seed });
+    const range = waterRange({ assemblyOf: s => assembly({ periodDays: p.periodDays, seed: s, gasGiant: false }), planet, aFormAU, n: 120 });
+    return { ...g, range };
 }
 
 /** The semi-major axis (AU) the inputs give, or from the period by Kepler III when absent. */
@@ -340,18 +386,23 @@ export function historyKernels(p) {
     const star = luminosityHistory({ massSun: p.massSun, luminosityNow: p.luminosityNow, ageNowGyr: p.ageNowGyr });
     // the orbit through time (orbit.js): a circular one has fluxFactor ≡ 1, so S is the old law exactly
     const orbit = orbitHistory({ aAU: p.aAU, e: p.e || 0, starMassSun: p.massSun, mE: p.massEarth, rE: p.radiusEarth, solidSurface: p.solidSurface, tNowMyr: p.ageNowGyr * 1000 });
-    const S = tMyr => { const a = star.at(tMyr / 1000); return a.L == null ? null : p.S_now * a.L / p.luminosityNow * orbit.fluxFactor(tMyr); };
+    const asm = assembly({ periodDays: p.periodDays, seed: p.geo.seed, gasGiant: !p.solidSurface });
+    // where it formed and how it drifted in (migration.js): integrated BACKWARD from today's orbit, so it ends there
+    const aNow = semiMajorAU(p);
+    const mig = p.migration === false || !(p.massEarth > 0) ? null
+        : migrationHistory({ aNowAU: aNow, massEarthAt: t => p.massEarth * asm.massFraction(t), starMassSun: p.massSun, luminositySun: p.luminosityNow });
+    const migFactor = tMyr => (mig && tMyr < DISK.gasMyr ? (aNow / mig.aAt(tMyr)) ** 2 : 1);
+    const S = tMyr => { const a = star.at(tMyr / 1000); return a.L == null ? null : p.S_now * a.L / p.luminosityNow * orbit.fluxFactor(tMyr) * migFactor(tMyr); };
     const xuvStar = xuvHistory({ massSun: p.massSun, luminosityNow: p.luminosityNow, ageNowGyr: p.ageNowGyr });
     const xuv = tMyr => xuvStar.ratioAt(tMyr / 1000) ?? 0;
-    const asm = assembly({ periodDays: p.periodDays, seed: p.geo.seed, gasGiant: !p.solidSurface });
-    if (!p.solidSurface) return { star, S, xuv, xuvSatGyr: xuvStar.tSatGyr, orbit, asm, magma: null, law: null, carbonOn: false };
+    if (!p.solidSurface) return { star, S, xuv, xuvSatGyr: xuvStar.tSatGyr, orbit, mig, asm, magma: null, law: null, carbonOn: false };
     const lastImpact = asm.impacts[asm.impacts.length - 1].tMyr;
     const magma = magmaOcean({ tImpactMyr: lastImpact, S, runawayS: p.runawayS });
     // carbon cycle: only for an Earth-like atmosphere with water and moving plates
     // (the thermostat needs rain on exposed rock and crust recycled to the mantle)
     const carbonOn = p.atm.key === 'earth' && !!p.atm.water && p.geo.regime === 'mobile';
     const law = carbonOn ? greenhouseLaw(p.atm.tauEarth, p.atm.tauVenus) : null;
-    return { star, S, xuv, xuvSatGyr: xuvStar.tSatGyr, orbit, asm, magma, law, carbonOn };
+    return { star, S, xuv, xuvSatGyr: xuvStar.tSatGyr, orbit, mig, asm, magma, law, carbonOn };
 }
 
 /**
@@ -476,11 +527,17 @@ export function frameAt(h, tMyr) {
         // the star's radius at that age, its temperature held (stellar.js)
         starRadiusFactor: star.L != null ? Math.sqrt(star.L / h.star.at(h.tNowMyr / 1000).L) : null,
         massFraction: mf,
+        aAU: lerp('aAU'),
         // a rocky body's radius goes as M^(1/3.7) (model.js rockyRadius)
         radiusFraction: Math.max(0.08, mf) ** (1 / 3.7),
         disk: gas > 0.01 || dust > 0.02 ? { gas, dust: Math.min(1, dust) } : null,
         flash: h.kind === 'gas' ? null : h.asm.impacts.find(im => t >= im.tMyr && t - im.tMyr < Math.max(0.04 * im.tMyr, 0.05)) || null,
     };
+    // the latest giant impact so far (accretion.js), for the opening act's readout
+    if (h.accretion?.list?.length) {
+        let g = null; for (const x of h.accretion.list) if (x.tMyr <= t) g = x;
+        out.giantImpact = g;
+    }
     if (phase === 'magma') out.magmaK = h.magma.surfaceK(t);
     if (phase === 'surface') {
         // the climate fields at the point at or before t (they are states, not blends)
@@ -552,6 +609,7 @@ export function historyInputs(r, g) {
         waterMode: g.waterMode || 'calibrated', gelStartM: g.gelStartM ?? null,
         startCold: !!g.startCold,
         impacts: g.impacts !== false, impactSeed: g.impactSeed ?? null,
+        migration: g.migration !== false, name: g.name ?? null, neighbours: g.neighbours || [],
     };
 }
 
@@ -582,6 +640,13 @@ export function fmtSpan(tMyr) {
     if (tMyr < 1) return `${Math.round(tMyr * 1000).toLocaleString('en-US')} thousand years`;
     if (tMyr < 1000) return `${tMyr < 10 ? tMyr.toFixed(1) : Math.round(tMyr)} million years`;
     return `${(tMyr / 1000).toFixed(tMyr < 10000 ? 1 : 0)} billion years`;
+}
+const SUP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+/** 1.9×10³¹ style. */
+export function fmtSci(x, n = 2) {
+    if (!(x > 0)) return '0';
+    const e = Math.floor(Math.log10(x)), m = x / 10 ** e;
+    return `${sig(m, n)}×10${String(e).split('').map(c => SUP[c]).join('')}`;
 }
 function sig(x, n) { return Number(x).toPrecision(n).replace(/\.?0+$/, m => m.includes('.') ? '' : m); }
 export function fmtOceans(m) { const o = m / GEO.EARTH_GEL_M; return o < 0.1 ? `${Math.round(m)} m` : `${o < 10 ? o.toFixed(1) : Math.round(o)} Earth oceans`; }

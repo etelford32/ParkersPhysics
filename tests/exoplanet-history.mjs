@@ -263,11 +263,11 @@ ok('a red dwarf’s bright youth: a TRAPPIST-1 e-like planet loses oceans before
     assert.ok(h.events.some(e => e.kind === 'dry'));
 });
 ok('F2: a circular orbit is today\'s history bit for bit; Earth\'s 0.0167 moves nothing measurable', () => {
-    const circ = run(earthInputs({ aAU: 1, e: 0, massEarth: 1 }), cfg);
+    const circ = run(earthInputs({ aAU: 1, e: 0, massEarth: 1, migration: false }), cfg);
     assert.equal(circ.orbit.mode, 'circular');
     assert.equal(circ.points.length, earth.points.length);
     circ.points.forEach((q, i) => { assert.ok(Object.is(q.meanK, earth.points[i].meanK)); assert.ok(Object.is(q.S, earth.points[i].S)); });
-    const ecc = run(earthInputs({ aAU: 1, e: 0.0167, massEarth: 1 }), cfg);
+    const ecc = run(earthInputs({ aAU: 1, e: 0.0167, massEarth: 1, migration: false }), cfg);
     assert.equal(ecc.orbit.mode, 'free');
     ecc.points.forEach((q, i) => near(q.S, earth.points[i].S, 1e-6 * earth.points[i].S, `S at ${q.tMyr}`));
 });
@@ -313,6 +313,38 @@ ok('F4: late impacts — seeded, on the time line and the relief; switched off t
     // and it crosses the worker boundary as data
     const back = HI.fromPlain(structuredClone(HI.toPlain(earth, { light: true })), earthInputs());
     assert.deepEqual(back.impacts, earth.impacts);
+});
+ok('F1: the giant impacts carry numbers, and "what its impacts delivered" starts the water ledger', () => {
+    const acc = earth.accretion;
+    assert.equal(acc.list.length, earth.asm.impacts.length);
+    assert.ok(acc.list.every(g => g.energyJ > 1e29 && g.vImpKms > g.vEscKms));
+    assert.ok(earth.events.filter(e => e.kind === 'impact').every(e => /km\/s/.test(e.text)));
+    const a = run(earthInputs({ waterMode: 'accreted' }), cfg);
+    near(a.water.totalM, a.accretion.gelM, 1e-9 * a.accretion.gelM, 'the ledger starts from the delivered water');
+    // the calibrated default ignores it (today's ocean is the reader's)
+    near(earth.water.at[earth.times.indexOf(earth.times.filter(t => t <= earth.tNowMyr).pop())], 2620, 1, 'calibrated today');
+    const f = HI.frameAt(earth, earth.asm.impacts[0].tMyr + 0.01);
+    assert.equal(f.giantImpact.tMyr, earth.asm.impacts[0].tMyr);
+});
+ok('F3: migration changes only the gas-disk era, ends on today\'s orbit, and decides the water it was built with', () => {
+    const base = { aAU: 1, massEarth: 1, name: 'Earth' };
+    const mig = run(earthInputs(base), cfg), still = run(earthInputs({ ...base, migration: false }), cfg);
+    assert.ok(mig.migration && still.migration === null);
+    assert.ok(mig.migration.aFormAU > 1 && mig.migration.aFormAU < 2, `Earth formed at ${mig.migration.aFormAU}`);
+    // after the gas is gone the history is the no-migration one, bit for bit
+    mig.points.forEach((q, i) => { if (q.tMyr >= 3) assert.ok(Object.is(q.S, still.points[i].S), `S at ${q.tMyr}`); });
+    // in the disk the planet was farther out, so dimmer
+    const early = mig.points.find(q => q.tMyr < 1 && q.phase === 'disk'), early0 = still.points[mig.points.indexOf(early)];
+    assert.ok(early.aAU > 1 && early.S < early0.S);
+    assert.ok(mig.events.some(e => e.kind === 'formed'));
+    // a TRAPPIST-1 e-like planet: formed beyond its tiny star's snow line, so it was built wet
+    const hz = M.habitableZone(2566, 5.53e-4);
+    const tr = { luminosityNow: 5.53e-4, massSun: 0.0898, ageNowGyr: 7.6, S_now: 0.66, runawayS: hz.seff.runaway, periodDays: 6.1, tLockYears: 1, obliquityDeg: 0, aAU: 0.029, massEarth: 0.69, radiusEarth: 0.92, gravity: 7.9,
+        name: 'TRAPPIST-1 e', neighbours: [{ name: 'TRAPPIST-1 d', periodDays: 4.04961 }, { name: 'TRAPPIST-1 f', periodDays: 9.20669 }] };
+    const t1 = run(earthInputs({ ...tr, periodDays: 6.09962 }), cfg), t0 = run(earthInputs({ ...tr, periodDays: 6.09962, migration: false }), cfg);
+    assert.ok(t1.accretion.formedWet && !t0.accretion.formedWet);
+    assert.ok(t1.accretion.gelM > 50 * t0.accretion.gelM);
+    assert.ok(t1.events.filter(e => e.kind === 'resonance').length === 2, 'the 3:2s with d and f');
 });
 ok('a giant’s history has its disk and star, and no surface', () => {
     const h = run(earthInputs({ solidSurface: false }), cfg);

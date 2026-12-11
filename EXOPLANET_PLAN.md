@@ -43,6 +43,8 @@ their sources.
 | The steam atmosphere; air pressure that follows CO₂ and steam; starting conditions | `steam.js`, `history.js` | 2026-12-09 |
 | Water escape driven by each star's XUV history (energy-limited) | `stellar.js xuvHistory`, `formation.js escapeRate` | 2026-12-10 |
 | F2 · tidal orbital evolution: e(t), a(t) at fixed a(1−e²), orbit-averaged flux, tidal heating | `orbit.js` | 2026-12-11 |
+| F1 · giant impacts with physics (speeds, energies, melt, atmosphere loss) and the water they deliver | `accretion.js` | 2026-12-11 |
+| F3 · migration in the gas disk (type I/II, ending on today's orbit), resonances read off today's periods | `migration.js` | 2026-12-11 |
 | F4 · late impacts: seeded bombardment from the Moon's record, ocean boiling + rain-out, craters on the relief | `impacts.js` | 2026-12-11 |
 
 ## 2. Measured (pinned in the gates — do not tune toward or away)
@@ -80,6 +82,21 @@ their sources.
   47 % ocean with the basins (93 % without — the basins swallow the water)
   and back to ~70 % by today (the 200 Myr survival time). Hadean basins on a
   hot planet relax faster than this model lets them — not modelled.
+- F1 giant impacts (Earth, seed 5): four impacts of 3–14 % of the target's
+  mass at 8.4–9.5 km/s, just above the mutual escape speed (v∞ ≈ 1 km/s at
+  1 AU), 8×10³⁰–1.9×10³¹ J each, melting 28–79 % of the mantle (magma oceans
+  530–1820 km deep); a Mars into a 0.9 Earth gives 2.2×10³¹ J and 76 % melt.
+  Delivered surface water: ~1.1 Earth oceans for a planet formed dry with no
+  wet impactor; ~43 % of assemblies draw one from beyond the snow line and
+  end with up to ~34 oceans (the range IS the result).
+- F3 migration (type I efficiency 0.1, α 10⁻³ — both assumed): Earth formed at
+  ~1.13 AU (it barely moves); TRAPPIST-1 e at ~2.4 AU and b at ~4 AU, far
+  beyond their star's 0.06 AU snow line, so built wet; a 51 Peg b-like hot
+  Jupiter from ~37 AU and Jupiter from ~49 AU (pure type II, no Grand Tack).
+  These starting distances are probably too far out — the type I/II rates
+  are known to overshoot, and the published TRAPPIST-1 picture forms them
+  near the snow line — so the numbers are an upper bound, and the page says
+  "modelled". TRAPPIST-1 d–e and e–f read 3:2, f–g 4:3, c–d 5:3.
 - Worker playback: p95 16.7 ms, worst 33 ms over 20 s on SwiftShader.
 
 ## 3. Open (ranked)
@@ -108,16 +125,17 @@ nothing hits the planet after the last giant impact. Five phases, each a PURE
 kernel with a node gate, identities as the oracle and a negative control, and
 each feeding the existing history through ONE seam (no physics in the page):
 
-- **F1 · Accretion as events with physics.** Embryos and giant impacts drawn
-  with impactor/target mass ratios, impact speeds v_imp² = v_esc² + v_∞²
-  (v_∞ from the local Keplerian shear), and impact angles (the sin 2θ
-  distribution, Shoemaker). Each impact's energy sets a melt fraction (the
-  magma ocean's depth instead of today's one schematic) and a local
-  atmosphere loss (Schlichting et al. 2015, from memory, `verified: false`).
-  Water arrives with impactors from beyond the snow line, so the starting
-  inventory becomes an OUTPUT with a range, while 'calibrated' stays the
-  default. Gate: energy and mass conserved per impact; the Moon-forming
-  impact's ~10³¹–10³² J as a sanity bound; uniform-angle draws as the control.
+- **F1 · Accretion as events with physics — BUILT 2026-12-11** (`accretion.js`).
+  formation.js still decides WHEN the giant impacts fall and each impactor's
+  share; this kernel gives each one a target (the planet as assembled by
+  then), a speed (mutual escape + v∞ = e·v_K), a sin 2θ angle, an energy
+  (½μv²), a melt fraction and magma-ocean depth, and an atmosphere loss
+  (Schlichting et al. 2015, recalled). The WATER the planet is built with is
+  an output: wet if it formed beyond the snow line (F3 decides), plus any
+  impactor drawn from beyond it — a wide range, printed. The calibrated
+  water ledger stays the default; "what its impacts delivered" is a new
+  starting condition. NOT changed: the magma ocean's duration (still the
+  schematic; only its depth is now computed). Gate `tests/exoplanet-accretion.mjs`.
 - **F2 · Orbital evolution — BUILT 2026-12-11** (`orbit.js`). Constant-Q tides
   damp e at fixed a(1−e²) (the planet's spin is assumed synchronous, so the
   orbit's angular momentum is conserved alone); the history's S(t) carries the
@@ -128,14 +146,17 @@ each feeding the existing history through ONE seam (no physics in the page):
   a consequence) is NOT built: the existing lock time is kept. Gate
   `tests/exoplanet-orbit.mjs` (+ two history checks: e = 0 is bit for bit,
   heating off is the negative control).
-- **F3 · Migration.** Type I drift of a growing embryo while the gas disk lives
-  (the 3 Myr disk already modelled), a gas giant's type II migration, and
-  resonance capture for compact chains (TRAPPIST-1). The planet's formation
-  distance becomes a model input with a range, which decides its water (inside
-  or beyond the snow line). Never re-places today's catalogued orbit: migration
-  ends where the catalogue says the planet is. Gate: the drift rate scales as
-  the published Tanaka 2002 form (to be checked), and a no-disk control does
-  not move.
+- **F3 · Migration — BUILT 2026-12-11** (`migration.js`). Type I
+  (Tanaka et al. 2002 on a minimum-mass disk, efficiency 0.1) or type II
+  (viscous, α 10⁻³, slowed by the planet's inertia) once Crida et al. 2006's
+  gap criterion holds; integrated BACKWARD from today's orbit while the gas
+  lasts, so the catalogue is never moved and the starting distance decides
+  the water (F1). S(t) in the gas era carries (a_now/a(t))² — after the gas
+  is gone the history is bit-identical to the no-migration one (gated).
+  Resonances are an INTERPRETATION of today's period ratios. NOT modelled:
+  the disk's inner edge, outward migration, scattering. Gate
+  `tests/exoplanet-migration.mjs` (the backward drift re-integrated forward
+  lands on today's orbit).
 - **F4 · Late impacts through time — BUILT 2026-12-11** (`impacts.js`). The
   Moon page's chronology (`chronologyN1`, from the system's birth) and
   production function (continued past 200 km by its own slope, cut at SPA's
@@ -208,8 +229,10 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 | 34 | stellar · xuvSatMass | t_sat ∝ M^−1.4 | from memory (~100 Myr FGK, ~Gyr M dwarfs) | false | the ~100 Myr FGK figure was quoted in search results; the mass exponent was not |
 | 35 | orbit · tides | constant-Q e-damping and heating (Goldreich & Soter 1966 form) with model.js k₂/Q | from memory | false | not yet searched; the 21/2 coefficient and the free/forced 0.5 threshold are both unchecked |
 | 36 | impacts · bombardment | v∞ 17 km/s at 1 AU ∝ orbital speed; 25 % of the energy boils water; survival 200 / 1000 / 4000 Myr; impactor density 2500 | from memory (Sleep et al. 1989 for the ocean-boiling scale) | false | the Earth/Moon ratio 1.40 it implies is the textbook ~1.4 (also from memory); nothing searched yet |
+| 37 | accretion · giant impacts and water | e 0.03; 30 % of the energy heats the mantle; Schlichting 2015 loss fit; water 5×10⁻⁴ / 10 %; 15 % of impactors from beyond the snow line; half the water at the surface; snow line 2.7 AU √L | from memory | false | nothing searched; the Moon-forming energy 10³¹–10³² J is the only cross-check (also from memory) |
+| 38 | migration · disk and rates | Σ = 1700 (a/AU)^−1.5 g cm⁻², h/a 0.033 a^¼; Tanaka 2002 type I with efficiency 0.1; α 10⁻³; Crida 2006 gap; disk edge 50 AU × M* | from memory | false | nothing searched; the efficiency and α are free choices the result depends on |
 
-Progress: 9 of 36 rows checked (2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
+Progress: 9 of 38 rows checked (2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
 
 Order of work: rows 1, 2, 4, 5 (they set the runaway and steam phases), then
 6–12 (the carbon cycle and the star's history, which set the whole time line),
