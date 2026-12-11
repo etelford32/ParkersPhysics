@@ -47,6 +47,7 @@ their sources.
 | F3 · migration in the gas disk (type I/II, ending on today's orbit), resonances read off today's periods | `migration.js` | 2026-12-11 |
 | F5 · the dynamics drawn: the orbit at each epoch, the migration track + where it formed + the snow line, an impact's incoming conic | `trajectory.js`, `history-frame.js epochDynamics`, `stage.js` | 2026-12-11 |
 | F4 · late impacts: seeded bombardment from the Moon's record, ocean boiling + rain-out, craters on the relief | `impacts.js` | 2026-12-11 |
+| S1 · the host star beside the Sun: class, gravity, density, escape speed, age, spin (Barnes 2010), activity and X-rays (Wright et al. 2011), the two saturation estimates side by side | `star.js` | 2026-12-11 |
 
 ## 2. Measured (pinned in the gates — do not tune toward or away)
 
@@ -99,6 +100,13 @@ their sources.
   near the snow line — so the numbers are an upper bound, and the page says
   "modelled". TRAPPIST-1 d–e and e–f read 3:2, f–g 4:3, c–d 5:3.
 - Worker playback: p95 16.7 ms, worst 33 ms over 20 s on SwiftShader.
+- The Sun through `star.js` (the check: the same rules on the IAU 2015 nominal Sun):
+  G2, log g 4.438, 1.41 g/cm³, escape 617.7 km/s, rotation 26.1 d (fast–slow
+  starts 25.7–26.5 d), Rossby 1.80, L_X 2.3×10²⁷ erg/s (observed range
+  10²⁷–10²⁸; the β = −2 control over-predicts). The two independent saturation
+  ends (spin route vs Johnstone's XUV) agree within 1.6× for 0.3–1.0 M☉:
+  0.35 M☉ 1.05 vs 1.12 Gyr, 0.6 M☉ 0.23 vs 0.31, 1 M☉ 44 vs 59 Myr; at 0.15 M☉
+  the spin route is about half (1.45 vs 2.73) — shown, not reconciled.
 
 ## 3. Open (ranked)
 
@@ -200,6 +208,47 @@ each feeding the existing history through ONE seam (no physics in the page):
   the browser spec (track drawn in the gas era, path drawn at a giant impact).
 All five built 2026-12-11 (F2, F4, F1, F3, F5 in that order).
 
+### 3b. The star (designed 2026-12-11; S1 built)
+
+The host star becomes part of the simulation. Every phase keeps the rule that
+the Sun is the check: anything the star kernel says about a star, it says about
+the Sun too, and the Sun's column must come out as the Sun.
+
+- **S1 · The star card — BUILT 2026-12-11** (`star.js` PURE → page "The star"
+  panel). Class (Harvard bands from Teff; the catalogue's type shown when it
+  has one), gravity, density, escape speed, age and main-sequence fraction,
+  where it gives Earth's sunlight, spin, Rossby number, X-ray ratio and
+  luminosity, and the XUV ratio the water escape uses. TWO TURNOVER TIMES ON
+  PURPOSE: spin-down reads Barnes & Kim 2010's global τc (the one Barnes 2010
+  was fitted with), activity reads Wright 2011's eq. 11 (the one their
+  Ro–R_X fit used). Refused, never extrapolated: spin below 0.15 M☉ or above
+  1.25 M☉ (outside the τc table), activity outside 0.09–1.36 M☉. Gate
+  `tests/exoplanet-star.mjs` (9) + the browser spec (the Sun's card; Proxima
+  refused).
+- **S2 · Draw the star from the kernel.** Limb darkening per Teff (replacing
+  transit.js's one Sun-like law), a colour from the Planck peak, starspot
+  coverage and flare rate scaled by the activity S1 computes; reuse the sun.html
+  pieces that are already PURE (flare-dem, sun-disc limb colour) rather than a
+  second copy. Flares are illustrative in timing, measured in rate.
+- **S3 · Swap the star (what-if).** Presets Sun / K dwarf / early M / late M /
+  F / A, each a real catalogue star or a main-sequence relation (stated), and
+  two modes: KEEP THE ORBIT (the planet's distance holds, its light changes) or
+  KEEP THE SUNLIGHT (the orbit moves to √L·a so S holds — the spectrum, tides,
+  XUV and lock time still change). Badged pink like the world types; the
+  history re-grows under the new star.
+- **S4 · Beyond the main sequence.** Subgiant brightening, the red-giant
+  branch, mass loss (Reimers), orbits widening as the star loses mass, and
+  engulfment where the star's radius reaches the planet; then the white dwarf
+  and its cooling. The history's future window extends past +2 Gyr for stars
+  near the end of their lives.
+- **S5 · The star's wind at the planet.** A Parker wind from the star's mass,
+  radius and activity (coronal temperature from the X-ray ratio), the pressure
+  it puts on the planet, a magnetopause standoff for a dipole field, and CME
+  rate scaled with flare rate — the space-weather side of habitability.
+- Open for S1: spin for stars below 0.15 M☉ (TRAPPIST-1, Proxima) needs a
+  fully-convective spin-down law; the main-sequence lifetime is 10·M^−2.5 and
+  is rough outside ~0.75–3 M☉ (late M dwarfs read thousands of Gyr).
+
 ## 4. Verification ledger
 
 Status: `false` = written from memory; `search` = confirmed in a search result
@@ -255,8 +304,15 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 | 40 | accretion · snow line | 2.7 AU √(L/L☉) | Hayashi 1981 | search | 2026-12-11: a_ice = 2.7 (L*/L☉)^½ AU quoted (the 170 K line); later disk models put the Sun’s nearer 1–2 AU |
 | 41 | migration · MMSN | Σ = 1700 (a/AU)^−1.5 g cm⁻² | Hayashi 1981 | search | 2026-12-11: quoted as Hayashi’s minimum-mass nebula (Weidenschilling 1977 ~4200); later models are more massive |
 | 42 | migration · gap | (3/4)H/R_H + 50/(qRe) ≤ 1 | Crida, Morbidelli & Masset 2006 | search | 2026-12-11: written so by Malik et al. 2015; it neglects migration |
+| 43 | star · IAU nominal Sun | R 6.957e8 m, L 3.828e26 W, Teff 5772 K, GM 1.3271244e20 | IAU 2015 Resolution B3 (Prša et al. 2016) | true | 2026-12-11: READ on arXiv 1510.07674 (the resolution's constants block and endnotes 4–5) |
+| 44 | star · turnover (spin-down) | global τc per mass, 0.15–1.25 M☉ | Barnes & Kim 2010, Table 1 | true | 2026-12-11: READ on arXiv 1104.2350; column "Global τc (d)" copied (`TURNOVER_BK10`) |
+| 45 | star · spin-down law | t = (τ/kC)ln(P/P0) + (kI/2τ)(P² − P0²), kC 0.646, kI 452, P0 0.12/1.1/3.4 d | Barnes 2010 | search | 2026-12-11: form and constants quoted by later papers (CoRoT 2012 Eq. 6, M48 2015); Barnes & Kim (read) give kC 0.65 at solar mass; the 2010 paper was not reachable |
+| 46 | star · turnover (activity) | log τ = 1.16 − 1.49 log M − 0.54 log² M, 0.09–1.36 M☉ | Wright et al. 2011, eq. 11 | true | 2026-12-11: READ on arXiv 1109.4634 §5 |
+| 47 | star · activity law | log R_X,sat −3.13 at Ro ≤ 0.13; R_X ∝ Ro^−2.70 | Wright et al. 2011 | true | 2026-12-11: READ on arXiv 1109.4634 (§3, §3.1.1); their −2.18 all-sample fit over-predicts the Sun 2–3× (the gate's negative control uses −2) |
+| 48 | star · spectral bands | Harvard class by Teff (O > 30 000 K … M 2400–3700 K) | textbook | false | from memory; the subclass is a linear position in the band, approximate |
+| 49 | star · Sun's rotation | ~25 d equator to ~35 d poles, Carrington 25.38 d | textbook | false | from memory; used only as the Sun's comparison band |
 
-Progress: 26 of 42 rows checked (2026-12-11: rows 12–15, 18, 20, 22–25, 28, 35, 39–42 — row 18 DID change (Mars 210 → 208 K), rows 21 and 34 are recorded FINDINGS; 2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
+Progress: 31 of 49 rows checked (2026-12-11: rows 12–15, 18, 20, 22–25, 28, 35, 39–42 — row 18 DID change (Mars 210 → 208 K), rows 21 and 34 are recorded FINDINGS; 2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
 
 Order of work: rows 1, 2, 4, 5 (they set the runaway and steam phases), then
 6–12 (the carbon cycle and the star's history, which set the whole time line),

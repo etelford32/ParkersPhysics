@@ -346,3 +346,15 @@ test('negative control: no catalogue ⇒ the chip says so and nothing is drawn',
     await expect(page.locator('#xp-title')).toHaveText('—');
     expect(await page.evaluate(() => window.__exo.result)).toBeNull();
 });
+
+test('the star card: the Sun through the kernel, an M dwarf refused a spin it cannot be given', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    const card = page.locator('#xp-star');
+    await expect(card).toContainText('yellow dwarf, class G2');
+    const spin = page.locator('#xp-star tr', { has: page.locator('th', { hasText: /^Spin/ }) }).first();
+    await expect(spin).toContainText(/2[5-7](\.\d)? d/);
+    await boot(page, '/exoplanet.html?planet=Proxima%20Centauri%20b');
+    await expect(card).toContainText('below the lightest star');
+    expect(errors).toEqual([]);
+});

@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: meet the planet&#39;s star, side by side with the Sun</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-star-card</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-star-card</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A new panel describes each planet&amp;#39;s star — its class, gravity, age, how fast it spins and how active that makes it — next to the Sun, worked out by the same rules.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Spin comes from how stars slow down as they age, and X-ray activity from that spin; run on the Sun, the rules give its real 26-day spin and X-ray output.&lt;/li&gt;&lt;li&gt;Stars too small or too large for those rules, like TRAPPIST-1 and Proxima Centauri, are shown without a spin and say why, rather than given a guess.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: red dwarfs stay at their most active for longer</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-mdwarf-xuv</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-mdwarf-xuv</guid>
@@ -506,16 +516,6 @@
       <category>Platform</category>
       <category>Platform</category>
       <description>&lt;p&gt;Sign-up is open for testers, with simplified pricing and routing by what you came to do.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/pricing.html&quot;&gt;Open Pricing&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/signup.html&quot;&gt;Open Sign up&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Orbital decay with time-varying solar drivers</title>
-      <link>https://parkersphysics.com/recent-development.html#decay-time-varying</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#decay-time-varying</guid>
-      <pubDate>Thu, 15 Oct 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Decay forecasts now step through a day-by-day F10.7 and Ap schedule instead of holding today&amp;#39;s values constant for the whole lifetime.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/operations.html&quot;&gt;Open Operations&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

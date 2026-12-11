@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-star-card', date: '2026-12-11', pr: null,
+      title: 'Exoplanet Simulator: meet the planet\'s star, side by side with the Sun', kind: 'layer',
+      section: 'deep-space', icon: 'planet',
+      summary: 'A new panel describes each planet\'s star — its class, gravity, age, how fast it spins and how active that makes it — next to the Sun, worked out by the same rules.',
+      highlights: [
+        'Spin comes from how stars slow down as they age, and X-ray activity from that spin; run on the Sun, the rules give its real 26-day spin and X-ray output.',
+        'Stars too small or too large for those rules, like TRAPPIST-1 and Proxima Centauri, are shown without a spin and say why, rather than given a guess.',
+      ],
+      links: [{ href: 'exoplanet.html' }],
+    },
     { id: 'exoplanet-mdwarf-xuv', date: '2026-12-11', pr: null,
       title: 'Exoplanet Simulator: red dwarfs stay at their most active for longer', kind: 'fix',
       section: 'deep-space', icon: 'planet',

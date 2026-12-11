@@ -15,6 +15,7 @@ import * as GEO from './geology.js';
 import * as HI from './history.js';
 import * as HV from './history-view.js';
 import * as HF from './history-frame.js';
+import * as SK from './star.js';
 
 const $ = id => document.getElementById(id);
 const S = {
@@ -95,6 +96,7 @@ function recompute({ restage = true } = {}) {
         return;
     }
     renderReadouts(r);
+    renderStar(r);
     renderClimate(r);
     renderTransit(r);
     renderControls(r);
@@ -670,6 +672,61 @@ function renderClimate(r) {
 }
 
 // ── transits and eclipses ──────────────────────────────────────────────────
+// ── the star, beside the Sun (js/exoplanet/star.js computes every number) ──
+const SUN_D = SK.SUN_DESCRIPTION();
+function renderStar(r) {
+    const h = S.planet.host || {};
+    const d = SK.describeStar(r.star, { ageGyr: h.ageGyr });
+    const box = $('xp-star');
+    if (!d.ok) { box.innerHTML = '<p class="xp-empty">Not enough is known about this star to describe it.</p>'; return; }
+    const sp = d.spectral;
+    const cat = h.spectralType ? ` (catalogued as ${esc(h.spectralType)})` : '';
+    const isSun = h.name === 'Sun';
+    const lede = isSun
+        ? `The Sun is a yellow dwarf, class G2: the yardstick every other star here is measured against, ${sig(d.age.fraction * 100, 2)} % of the way through its ${sig(d.age.msLifetimeGyr, 2)}-billion-year life on the main sequence.`
+        : `${esc(h.name || 'This star')} is ${sp.text}, class ${sp.label}${cat}: `
+        + `${sig(r.star.massSun, 2)}× the Sun’s mass and ${sig(r.star.luminositySun, 2)}× as bright, `
+        + `${sig(d.age.fraction * 100, 2)} % of the way through its ${sig(d.age.msLifetimeGyr, 2)}-billion-year life on the main sequence${d.age.assumed ? ' (its age is not catalogued — 5 Gyr assumed)' : ''}.`;
+    const sci = v => {
+        if (!(v > 0)) return '—';
+        if (v >= 1e-2 && v < 1e4) return sig(v, 2);
+        const e = Math.floor(Math.log10(v)), m = v / 10 ** e;
+        return `${sig(m, 2)}×10<sup>${String(e).replace('-', '−')}</sup>`;
+    };
+    const ageKind = d.age.assumed ? 'assumed' : 'measured';
+    const R = (label, v, sun, kind, hint = '') =>
+        `<tr><th scope="row">${label}</th><td class="xp-v">${v}${hint ? ` <small>${hint}</small>` : ''}</td><td class="xp-sun">${sun}</td><td>${badge(kind)}</td></tr>`;
+    const rot = d.rotation, act = d.activity;
+    const rotTxt = rot.ok ? `${sig(rot.periodDays, 2)} days` : '—';
+    const rotHint = rot.ok ? `${sig(rot.rangeDays[0], 2)}–${sig(rot.rangeDays[1], 2)} d for a fast or slow starter` : esc(rot.reason);
+    const actTxt = act.ok ? (act.saturated ? 'saturated — as active as a star gets' : `Rossby ${sig(act.rossby, 2)}`) : '—';
+    const xTxt = act.ok ? `${sci(act.xrayRatio)} of its light` : '—';
+    const rows = [
+        `<tr><th scope="col"></th><th scope="col">This star</th><th scope="col">The Sun</th><th scope="col"></th></tr>`,
+        h.spectralType
+            ? R('Class', esc(h.spectralType), 'G2V', 'measured', `~${sp.label} from its temperature`)
+            : R('Class', sp.label, 'G2', 'derived', 'from its temperature'),
+        R('Surface temperature', `${sig(r.star.teffK, 4)} K`, `${sig(SK.SUN.teffK, 4)} K`, 'measured', `peak colour ${sig(d.peakNm, 3)} nm`),
+        R('Surface gravity', `${sig(d.gravityG, 2)} g`, `${sig(SUN_D.gravityG, 2)} g`, 'derived', `log g ${sig(d.logg, 3)}`),
+        R('Mean density', `${sig(d.densityGcc, 2)} g/cm³`, `${sig(SUN_D.densityGcc, 2)} g/cm³`, 'derived'),
+        R('Escape speed (surface)', `${sig(d.escapeKms, 3)} km/s`, `${sig(SUN_D.escapeKms, 3)} km/s`, 'derived'),
+        R('Age', `${sig(d.age.gyr, 2)} Gyr`, `${sig(SK.SUN.ageGyr, 3)} Gyr`, ageKind, `main sequence lasts ~${sig(d.age.msLifetimeGyr, 2)} Gyr`),
+        R('Where it gives Earth’s sunlight', `${sig(d.earthEquivalentAU, 2)} AU`, '1 AU', 'derived'),
+        R('Spin (equator)', rotTxt, `${sig(SUN_D.rotation.periodDays, 2)} d`, 'modelled', rotHint),
+        R('Magnetic activity', actTxt, `Rossby ${sig(SUN_D.activity.rossby, 2)}`, 'modelled', act.ok ? 'spin ÷ convective turnover time' : esc(act.reason || '')),
+        R('X-rays (from its spin)', xTxt, sci(SUN_D.activity.xrayRatio), 'modelled', act.ok ? `${sci(act.xrayErgS)} erg/s` : ''),
+        R('X-ray + extreme UV (drives water loss)', `${sci(d.xuvNowRatio)} of its light`, sci(SUN_D.xuvNowRatio), 'modelled',
+            d.age.gyr <= d.xuvSatGyr ? `still saturated — it stays so until ${fmtAge(d.xuvSatGyr)}` : `was saturated for its first ${fmtAge(d.xuvSatGyr)}`),
+    ];
+    const agree = d.rotationSatGyr != null
+        ? ` The two estimates of how long it stayed at its most active — from its spin (${fmtAge(d.rotationSatGyr)}) and from the X-ray history used for water loss (${fmtAge(d.xuvSatGyr)}) — come from independent studies and are shown as they fall.`
+        : '';
+    box.innerHTML = `<p class="xp-star-lede">${lede}</p>
+      <table class="xp-table xp-star-t">${rows.join('')}</table>
+      <p class="xp-note">Spin follows Barnes (2010) from a typical starting spin of 1.1 days; activity follows Wright et al. (2011). Both are calibrated on stars between about 0.15 and 1.25 solar masses, and outside that range they are not used.${agree} The Sun's own column is the same rules run on the IAU's nominal Sun.</p>`;
+}
+const fmtAge = g => (g >= 1 ? `${sig(g, 2)} Gyr` : `${sig(g * 1000, 2)} Myr`);
+
 function renderTransit(r) {
     const box = $('xp-transit');
     const p = S.planet;

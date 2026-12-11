@@ -83,6 +83,11 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-table td:last-child { text-align:right; white-space:nowrap; }
 .xp-table tr.xp-sec th { text-align:left; color:var(--xp-ink); font-weight:650; padding-top:10px; border-bottom:1px solid var(--xp-line); }
 .xp-table tr.xp-sec th small { color:var(--xp-ink-3); font-weight:400; }
+.xp-star-lede { font-size:.86rem; line-height:1.45; margin:0 0 8px; }
+.xp-star-t th[scope="col"] { text-align:right; color:var(--xp-ink-3); font-weight:500; font-size:.72rem; padding:2px 4px; }
+.xp-star-t th[scope="col"]:first-child { text-align:left; }
+.xp-star-t td.xp-sun { color:var(--xp-ink-3); text-align:right; white-space:nowrap; }
+.xp-star-t td.xp-v { text-align:right; white-space:nowrap; }
 .xp-badge { font-size:.62rem; border:1px solid var(--xp-line); border-radius:4px; padding:0 5px; color:var(--xp-ink-2); }
 .xp-badge[data-kind="measured"] { border-color:rgba(63,191,127,.6); color:#8fe0b6; }
 .xp-badge[data-kind="minimum"] { border-color:rgba(63,191,127,.6); color:#8fe0b6; border-style:dotted; }
@@ -280,6 +285,11 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
         <div class="xp-ctl"><label for="xp-sr">Planet radius <output id="xp-sr-v"></output></label><input id="xp-sr" type="range" min="-2" max="2" step="0.01"></div>
       </div>
       <div class="xp-stagebar"><button class="xp-btn" type="button" id="xp-reset">Reset to the catalogue planet</button></div>
+    </section>
+
+    <section class="xp-panel" id="xp-star-panel">
+      <h2>The star <small>what kind of star it is, how fast it spins and how active that makes it — set beside the Sun, computed by the same rules</small></h2>
+      <div id="xp-star"></div>
     </section>
 
     <section class="xp-panel">

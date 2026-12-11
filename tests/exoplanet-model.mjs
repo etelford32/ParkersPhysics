@@ -16,6 +16,7 @@ import { SOURCES as IMPACT_SRC } from '../js/exoplanet/impacts.js';
 import { SOURCES as ACCRETION_SRC } from '../js/exoplanet/accretion.js';
 import { SOURCES as MIGRATION_SRC } from '../js/exoplanet/migration.js';
 import { DENSITY as GEO_DENSITY } from '../js/exoplanet/geology.js';
+import { SOURCES as STAR_SRC } from '../js/exoplanet/star.js';
 import { decodeCatalog, findPlanet, searchPlanets, modelInputs } from '../js/exoplanet/catalog.js';
 
 let n = 0;
@@ -243,7 +244,7 @@ ok('every unverified fit is flagged, and the flags are visible to the page', () 
 // same thing the code does — one row moves in both places in one commit.
 ok('every checked coefficient carries its evidence, and the plan ledger agrees', () => {
     const mods = { model: M.SOURCES, steam: STEAM_SRC, carbon: CARBON_SRC, stellar: STELLAR_SRC, formation: FORMATION_SRC,
-        orbit: ORBIT_SRC, impacts: IMPACT_SRC, accretion: ACCRETION_SRC, migration: MIGRATION_SRC, geology: { density: GEO_DENSITY } };
+        orbit: ORBIT_SRC, impacts: IMPACT_SRC, accretion: ACCRETION_SRC, migration: MIGRATION_SRC, geology: { density: GEO_DENSITY }, star: STAR_SRC };
     const plan = fs.readFileSync(new URL('../EXOPLANET_PLAN.md', import.meta.url), 'utf8');
     let checked = 0;
     for (const [mod, src] of Object.entries(mods)) {
