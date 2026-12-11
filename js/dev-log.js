@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-mdwarf-xuv', date: '2026-12-11', pr: null,
+      title: 'Exoplanet Simulator: red dwarfs stay at their most active for longer', kind: 'fix',
+      section: 'deep-space', icon: 'planet',
+      summary: 'A red dwarf now keeps its strongest X-ray and extreme-ultraviolet output for about a billion years at a third of the Sun\'s mass, and about four billion at a tenth, following Johnstone et al. 2021. The old rule cut that to a few hundred million years, so planets around red dwarfs were losing their water to space too slowly. Sun-like stars are unchanged.',
+      highlights: [
+        'This fixes the problem the last check of the simulator\'s numbers found; the source is now recorded as checked.',
+        'Below a tenth of the Sun\'s mass the active phase is held at four billion years, because the source gives that as a minimum.',
+      ],
+      links: [{ href: 'exoplanet.html' }],
+    },
     { id: 'exoplanet-ledger-pass-2', date: '2026-12-11', pr: null,
       title: 'Exoplanet Simulator: 16 more of its numbers checked against published sources', kind: 'fix',
       section: 'deep-space', icon: 'planet',

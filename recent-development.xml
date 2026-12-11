@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: red dwarfs stay at their most active for longer</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-mdwarf-xuv</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-mdwarf-xuv</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A red dwarf now keeps its strongest X-ray and extreme-ultraviolet output for about a billion years at a third of the Sun&amp;#39;s mass, and about four billion at a tenth, following Johnstone et al. 2021. The old rule cut that to a few hundred million years, so planets around red dwarfs were losing their water to space too slowly. Sun-like stars are unchanged.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;This fixes the problem the last check of the simulator&amp;#39;s numbers found; the source is now recorded as checked.&lt;/li&gt;&lt;li&gt;Below a tenth of the Sun&amp;#39;s mass the active phase is held at four billion years, because the source gives that as a minimum.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: 16 more of its numbers checked against published sources</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-ledger-pass-2</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-ledger-pass-2</guid>
@@ -506,16 +516,6 @@
       <category>New layer / feature</category>
       <category>Earth</category>
       <description>&lt;p&gt;Decay forecasts now step through a day-by-day F10.7 and Ap schedule instead of holding today&amp;#39;s values constant for the whole lifetime.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/operations.html&quot;&gt;Open Operations&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Storm-Season Fleet Assessment</title>
-      <link>https://parkersphysics.com/recent-development.html#fleet-assessment</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#fleet-assessment</guid>
-      <pubDate>Thu, 15 Oct 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;A sample assessment for satellite operators, with an interactive simulator of drag exposure across a storm season.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sample-fleet-assessment.html&quot;&gt;Open Sample Fleet Assessment&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

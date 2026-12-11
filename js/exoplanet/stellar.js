@@ -38,16 +38,26 @@ export const SOURCES = {
         evidence: 'the fit F(t) = 29.7 t^-1.23 erg s^-1 cm^-2 (t in Gyr, 1-1200 A) and the adopted present-day 4.64 erg cm^-2 s^-1 quoted in search results from papers citing Ribas et al. 2005; 29.7/4.64 = 6.4 matches the normalised form 6.40 t^-1.23 in a 2006 MNRAS letter. The original paper was not read' },
     xuvSaturation: { cite: 'saturated activity L_X/L_bol ≈ 10⁻³ for fast rotators (Jackson et al. 2012; Pizzolato et al. 2003) — applied here to the whole XUV band', verified: 'search',
         evidence: 'search results citing Jackson et al. 2012 give a constant L_X/L_bol ~ 1e-3 for Ro < 0.1, and a solar-mass model using 10^(-3.2 +/- 0.3) from Pizzolato et al. 2003; applying the X-ray ratio to the whole 1-1200 A band is this model\'s own choice' },
-    xuvSatMass: { cite: 'the saturated phase lasts longer for lower-mass stars (~100 Myr FGK, ~Gyr for M dwarfs) — t_sat ∝ M^−1.4 is a fit written from memory', verified: false },
+    xuvSatMass: { cite: 'M-dwarf saturation times from Johnstone, Bartel & Güdel 2021 (A&A 649, A96): ≈1 Gyr at M4 (≈0.35 M☉), ≈4 Gyr or more at M8 (≈0.1 M☉); log-log interpolation to the Sun\'s solved t_sat between them; above 1 M☉ the old M^−1.4 (from memory)', verified: 'search',
+        evidence: 'search results 2026-12-11 quote Johnstone et al. 2021: M4 stars (~0.35 Msun) have saturation times of ~1 Gyr and M8 stars (~0.1 Msun) ~4 Gyr or more; a review (arXiv 2607.27531) says the saturated phase lasts at least 1 Gyr for the lowest-mass stars and ~100 Myr for solar-type stars. The paper itself (aanda.org) was not read; the interpolation between anchors and the >1 Msun slope are this model\'s' },
 };
 
 // ── THE STAR'S XUV (1–1200 Å) — what drives a planet's water to space ──────
 // L_XUV = XUV_SAT·L_bol while the star is saturated, then the Sun's measured
 // slope L_XUV ∝ t^−1.23 (Ribas 2005). The SUN's saturation time is NOT typed:
 // it is SOLVED so the curve passes through today's measured 4.64 erg cm⁻² s⁻¹
-// at 1 AU (`XUV_SUN_TSAT_GYR`, ~60 Myr). Other stars stretch it as M^−1.4
-// (an assumption, verified false) — so a red dwarf stays saturated for Gyr.
+// at 1 AU (`XUV_SUN_TSAT_GYR`, ~60 Myr). Below the Sun, t_sat runs through
+// Johnstone et al. 2021's M-dwarf figures (`XUV_SAT_ANCHORS`: ~1 Gyr at
+// 0.35 M☉, ~4 Gyr at 0.1 M☉) by log-log interpolation; below 0.1 M☉ it is
+// HELD at 4 Gyr (the source says "or more" — a lower bound); above 1 M☉ it
+// keeps the old M^−1.4 (from memory). The single M^−1.4 law it replaced gave
+// ~0.2 Gyr at 0.35 M☉, five times short (the gate's negative control).
 export const XUV = { sat: 1e-3, slope: 1.23, sunNowErgCm2s: 4.64, satMassExp: 1.4 };
+/** red-dwarf saturation times (Gyr), increasing mass — Johnstone et al. 2021 as quoted */
+export const XUV_SAT_ANCHORS = Object.freeze([
+    Object.freeze({ massSun: 0.1, tSatGyr: 4.0 }),
+    Object.freeze({ massSun: 0.35, tSatGyr: 1.0 }),
+]);
 const L_SUN_W = 3.828e26, AU_M = 1.495978707e11;
 /** today's solar XUV over today's solar luminosity */
 export const XUV_SUN_RATIO_NOW = XUV.sunNowErgCm2s * 1e-3 * 4 * Math.PI * AU_M * AU_M / L_SUN_W;
@@ -59,8 +69,23 @@ export const XUV_SUN_TSAT_GYR = (() => {
     for (let i = 0; i < 80; i++) { const m = Math.sqrt(lo * hi); if (f(m) < 0) lo = m; else hi = m; }
     return Math.sqrt(lo * hi);
 })();
+/** the law this replaced — one power law from the Sun (kept as the gate's negative control) */
+export function xuvSaturationGyrPowerLaw(massSun) { return XUV_SUN_TSAT_GYR * Math.max(massSun, 0.08) ** -XUV.satMassExp; }
 /** how long this star stays saturated (Gyr) */
-export function xuvSaturationGyr(massSun) { return XUV_SUN_TSAT_GYR * Math.max(massSun, 0.08) ** -XUV.satMassExp; }
+export function xuvSaturationGyr(massSun) {
+    const m = Number.isFinite(massSun) ? massSun : 1;
+    if (m >= 1) return xuvSaturationGyrPowerLaw(m);
+    const pts = [...XUV_SAT_ANCHORS, { massSun: 1, tSatGyr: XUV_SUN_TSAT_GYR }];
+    if (m <= pts[0].massSun) return pts[0].tSatGyr;
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        if (m <= b.massSun) {
+            const f = Math.log(m / a.massSun) / Math.log(b.massSun / a.massSun);
+            return Math.exp(Math.log(a.tSatGyr) + f * Math.log(b.tSatGyr / a.tSatGyr));
+        }
+    }
+    return XUV_SUN_TSAT_GYR;
+}
 
 /**
  * A star's XUV through time, on its own luminosity track. Returns
