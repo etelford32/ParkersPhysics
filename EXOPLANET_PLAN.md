@@ -1,6 +1,6 @@
 # EXOPLANET_PLAN.md — the Exoplanet Simulator (exoplanet.html)
 
-Status as of 2026-12-09. The code's own headers are the detailed record (start
+Status as of 2026-12-11 (snapshot in §0b, roadmap in §3). The code's own headers are the detailed record (start
 with `js/exoplanet/model.js`); CLAUDE.md's Exoplanet row lists the
 load-bearing rules. This file is the PLAN: what is built, what was measured,
 what is open, and the ledger of numbers that still have to be checked against
@@ -26,6 +26,52 @@ their sources.
    checked against its source (§4). Checking is real work, not a formality.
 6. **Every gate that can carry a negative control does** — the old or wrong
    behaviour is run and must FAIL the gate.
+
+## 0b. Where we are (snapshot, 2026-12-11)
+
+**The page today.** Pick any catalogued planet (or a featured one) and the
+simulator gives: its host star described beside the Sun (S1) and drawn from
+the same model (S2), with a what-if that swaps in one of seven real stars
+(S3); the planet's size, orbit, tides and lock; a climate from the
+energy-balance model with the calibrated grey greenhouse (and the steam limit
+above the runaway); a surface grown by plate tectonics, isostasy, water and
+erosion; the transit and eclipse; and a 4.5-billion-year history run in a
+worker — the star's brightening and XUV, formation with migration and giant
+impacts, the magma ocean, the water ledger with XUV-driven escape, the carbon
+thermostat, snowballs, the steam phase and the dry hothouse, tidal orbit
+evolution and the late bombardment — every frame drawable on the stage, with
+the reader's starting conditions.
+
+**Kernels** (all PURE, all node-gated): model, ebm, transit, geology,
+evolution, stellar, formation, carbon, steam, orbit, impacts, accretion,
+migration, trajectory, star, history (+ history-frame, history-worker).
+**Gates:** 11 node test files (model 29, transit 9, ebm 14, geology 19,
+history 46, orbit 6, impacts 7, accretion 5, migration 4, trajectory 3,
+star 17) and 14 browser tests, all in CI (`exoplanet-kernels.yml`, both jobs).
+
+**The ledger** (§4): 31 of 49 coefficient rows checked against a source
+(`'search'` or `true`). The rest are written from memory and labelled so.
+
+**Where the sources stand** (this environment, 2026-12-11): arxiv.org and
+vizier's front page answer; vizier's table service, iopscience, aanda and
+PubMed Central refuse automated reads (the publishers' own bot walls — no
+environment setting changes that). So a paper is read when it has an arXiv
+preprint; a table that lives only on VizieR (Claret's limb darkening) or
+behind a publisher cannot be read from here.
+
+**Known weak spots, in the order they matter:**
+1. 18 ledger rows still unchecked — several drive the newest features (the
+   tidal k₂/Q, migration efficiencies, impactor speeds, the energy share that
+   boils water, crater survival, giant-impact atmosphere loss).
+2. The transit uses ONE Sun-like limb law for every star; the drawn star's
+   grey law over-darkens the Sun ~9 %. Real per-star coefficients are needed.
+3. Late M dwarfs (TRAPPIST-1, Proxima — the page's headline systems) get no
+   spin and no activity: the Barnes and Wright laws stop at 0.15 / 0.09 M☉.
+4. The main-sequence lifetime is 10·M^−2.5 — rough below ~0.75 M☉ (late M
+   dwarfs read thousands of Gyr).
+5. Migration rates overshoot (TRAPPIST-1 e "forms" at ~2.4 AU): the starting
+   distances are upper bounds.
+6. Every visual has been judged on a software renderer only.
 
 ## 1. What is built
 
@@ -110,36 +156,64 @@ their sources.
   0.35 M☉ 1.05 vs 1.12 Gyr, 0.6 M☉ 0.23 vs 0.31, 1 M☉ 44 vs 59 Myr; at 0.15 M☉
   the spin route is about half (1.45 vs 2.73) — shown, not reconciled.
 
-## 3. Open (ranked)
+## 3. Open (ranked roadmap, rewritten 2026-12-11)
 
-0. ~~Rebuild the escape model~~ — done 2026-12-10 (ledger rows 5, 32–34).
-   Left open there: the oxygen the escaping hydrogen leaves behind (an abiotic
-   O₂ atmosphere, Luger & Barnes 2015), a diffusion limit at low XUV, and an
-   efficiency that falls at high flux.
-0b. **Two findings from the 2026-12-11 ledger pass, not yet acted on.**
-   (a) DONE 2026-12-11: the XUV saturation time now follows Johnstone et
-   al. 2021's Fig. 10 medium-rotator curve, digitised from the paper (row 34)
-   — 1.12 Gyr at 0.35 M☉, 4.48 Gyr at 0.1 M☉ — where the old M^−1.4 law gave
-   0.26 / 1.5 Gyr. Still open: the star's initial rotation (slow/fast
-   rotators differ by up to ~4× at 0.5 M☉) as a reader's choice.
-   (b) The ε redistribution pattern has no source (row 21): it was cited as
-   Cowan & Agol, whose formula it is not. Either adopt their day/night law
-   for the pattern's two ends or keep ours and say it is ours (done for now).
-   The papers still unread because their hosts are blocked: Chen & Kipping
-   2017's table, Tanaka 2002, Claret 2011 / Sing 2010, Wyman et al. 2013
-   (arxiv.org, iopscience, jcgt.org, vizier) — allowing any of them would
-   settle rows 19, 26, 31 and part of 38.
-1. **Check the coefficients (§4).** Start with the ones that set the newest
-   phases: the steam limit and plateau, the runaway edge, the escape rate.
-2. **A steam atmosphere during the early magma ocean.** `formation.js`'s type-II
-   magma ocean has its own schematic cooling; it should use `steam.js` above the
-   runaway limit so both steam phases are one model.
-3. **Clouds and vegetation driven by the climate** — today clouds are invented
-   and nothing grows. Both would be labelled modelled.
-4. **Carbonate breakdown in a hot crust** — the last "not modelled" item on the
-   hothouse path (it makes the real path faster).
-5. **Real-GPU look check** — every visual was judged on SwiftShader.
-6. **Formation and dynamics** — designed below (§3a), not built.
+Done since the last ranking: the escape rebuild, the M-dwarf XUV saturation
+(0b-a), F1–F5 (formation and dynamics, §3a), S1–S3 (the star, §3b), the
+browser spec in CI. The old item list is kept in git history.
+
+**Near term — correctness first**
+1. **Finish the ledger (§4).** Read the arXiv preprint for each remaining
+   row, newest features first: `TIDAL` k₂/Q (row 35), the impact rows (36),
+   accretion / Schlichting 2015 (37), migration C_TYPE_I and α (38), the
+   ε pattern finding (row 21, 0b-b). A row that fails gets REBUILT the way
+   the escape was, not nudged.
+2. **Per-star limb darkening for transits.** Claret's tables (TESS 2017,
+   Kepler 2011) are the source; fetch on a networked machine into a baked,
+   sha-pinned file under `data/exoplanets/`, read by `transit.js` per star
+   (interpolated in Teff, log g), with today's `LIMB` as the fallback and the
+   gate's control. Then compare the drawn star's grey law against it.
+3. **Spin and activity below 0.15 M☉.** A fully-convective spin-down law
+   (e.g. Matt et al. 2015 / Garraffo et al. 2018 — check on arXiv) so
+   TRAPPIST-1 and Proxima get a modelled spin, Rossby number and spots.
+4. **A better main-sequence lifetime** for M dwarfs (a published fit, or
+   stellar-track ages from Baraffe 2015 on arXiv), replacing 10·M^−2.5 below
+   ~0.75 M☉.
+5. **Initial rotation as a reader's choice** (slow / medium / fast rotator)
+   feeding BOTH the spin card and Johnstone's XUV curve — they are the same
+   physical choice and should move together.
+
+**The star, continued (§3b)**
+6. **Flares** — a flare-frequency distribution scaled with activity (a
+   published one, read and checked), drawn on the stage and fed to the
+   atmosphere's erosion; until a law is read, no flares are drawn.
+7. **S4 · Beyond the main sequence** — subgiant brightening, the red-giant
+   branch with Reimers mass loss, orbits widening as the star loses mass,
+   engulfment, the white dwarf; extends the history's future window.
+8. **S5 · The star's wind at the planet** — a Parker wind from the star's
+   mass, radius and coronal temperature, its pressure at the planet, a dipole
+   magnetopause standoff, CME rate with flare rate; connects to the site's
+   space-weather kernels (reuse, never fork: `js/geomag/geospace.js`'s Shue
+   boundary, the flux-rope work).
+
+**The planet, continued**
+9. **One steam model** — the early magma ocean above the runaway uses
+   `steam.js`, so both steam phases are one physics.
+10. **Abiotic oxygen** — the O₂ the escaping hydrogen leaves (Luger & Barnes
+    2015), a diffusion limit at low XUV, an efficiency falling at high flux.
+11. **Carbonate breakdown in a hot crust** — the last "not modelled" item on
+    the hothouse path.
+12. **Clouds and vegetation from the climate** — replacing the invented
+    clouds; plants where it is wet and temperate; both labelled modelled.
+13. **Impactor water and CO₂** delivered and eroded by the late bombardment.
+14. **Spin evolution** (despinning, not just the lock time).
+
+**Look and feel**
+15. **A real-GPU look check** of the planet, the star close-up, the history
+    playback and the dynamics drawing — none has been seen off SwiftShader.
+16. **The star in the planet view** — spots and limb on the sky-star at its
+    true angular size, and the planet lit by the star's limb-darkened disc
+    (matters for close-in M-dwarf planets, where the star is degrees across).
 
 ### 3a. Formation and dynamics (designed 2026-12-10, not built)
 
@@ -210,7 +284,7 @@ each feeding the existing history through ONE seam (no physics in the page):
   the browser spec (track drawn in the gas era, path drawn at a giant impact).
 All five built 2026-12-11 (F2, F4, F1, F3, F5 in that order).
 
-### 3b. The star (designed 2026-12-11; S1 built)
+### 3b. The star (designed 2026-12-11; S1–S3 built, S4–S5 open)
 
 The host star becomes part of the simulation. Every phase keeps the rule that
 the Sun is the check: anything the star kernel says about a star, it says about
