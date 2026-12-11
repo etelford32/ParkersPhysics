@@ -223,8 +223,8 @@ test.describe('EarthView aurora is NOAA\'s map', () => {
                 expect(st.summary.N.peak.p).toBe(60);
                 expect(Math.abs(st.summary.N.edge10.median - (73 + 10 / 60))).toBeLessThan(1e-9);
                 expect(st.summary.S.peak).toBeNull();
-                expect(stats).toMatch(/N peak 60 % at 74\.0°N/);
-                expect(stats).toMatch(/S no aurora/);
+                expect(stats).toMatch(/N\s*peak 60 % at 74\.0°N/);
+                expect(stats).toMatch(/S\s*no aurora/);
                 expect(await page.evaluate(() => window.__evOvation().probabilityAt(78, 90))).toBe(60);
                 expect(await page.evaluate(() => window.__evOvation().probabilityAt(78, -90))).toBe(0);
                 expect(hIn).toMatch(/60 % aurora probability/);

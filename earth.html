@@ -391,6 +391,10 @@ html.theme-light .aq-heat-row output { color: #2c4a63; }
 /* Layer-row labels were a hard-coded dark-theme #b0c8d8 (≈1.6:1 on the
    light panel — the AQ rows read as disabled). */
 html.theme-light .lyr label { color: #2c3a4a; }
+/* An active row's label is #e1f8ff for the dark panel — on the light panel
+   it was white on pale blue. */
+html.theme-light .lyr.is-active > label:not(.lyr-rd) { color: #0b4a66; }
+html.theme-light .lyr-src[data-source="ovation"] { color: #0a7a4a; }
 /* The G-scale badge's colour is written INLINE from the Kp palette (a
    neon pick for a dark panel). Keep the hue, darken the rendering. */
 /* LIGHT: info-panel tones. updateSpaceWeather() writes neon colours
@@ -1173,6 +1177,12 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 .lyr-ad-key i { display: inline-block; width: 12px; height: 0; border-top: 2px solid var(--c); margin: 0 3px 2px 6px; vertical-align: middle; }
 .lyr-ad-stats { margin-top: 2px; font-variant-numeric: tabular-nums; opacity: .85; }
 .lyr-ad-stats b { font-weight: 600; }
+.lyr-ad-h { display: grid; grid-template-columns: 14px 1fr; column-gap: 4px; margin-top: 3px; }
+.lyr-ad-h > span { grid-column: 2; }
+/* The source line wraps under the label instead of overlapping it (the
+   label is flex:1 / min-width:0 and the source is nowrap). */
+.lyr:has(> .lyr-src) { flex-wrap: wrap; }
+.lyr:has(> .lyr-src) > .lyr-src { order: 9; flex-basis: 100%; margin-left: 0; padding-left: 38px; white-space: normal; }
 .lyr-status {
     display:inline-block; width:7px; height:7px; border-radius:50%;
     background: var(--c-status-idle);
@@ -4659,6 +4669,7 @@ import { makeWeatherFlowForecasters, WindAdvectionRK2Forecaster,
 import { FocusFootprint }        from './js/focus-footprint.js';
 import { EarthTerrainPatch }     from './js/earth-terrain-patch.js';
 import { decodeBand, probabilityTexture, P_FULL as OVATION_P_FULL, OVATION_GAMMA_EARTH } from './js/ovation-grid.js';
+import { makeScreenSegments } from './js/screen-line.js';
 import { ovalSummary, isolines as ovationIsolines, probabilityAt as ovationProbabilityAt, ISO_LEVELS as OVATION_ISO_LEVELS } from './js/ovation-analysis.js';
 import { EarthDemInset }         from './js/earth-dem-inset.js';
 import { WeatherPatchFeed }      from './js/weather-patch.js';
@@ -12097,11 +12108,9 @@ function _buildOvationContours(u8) {
             geo.deg.latLonToNormal(la, lo, n).multiplyScalar(OVATION_ISO_R);
             pos[k++] = n.x; pos[k++] = n.y; pos[k++] = n.z;
         }
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        const m = new THREE.LineBasicMaterial({ color: OVATION_ISO_COLORS[level], transparent: true,
-            opacity: 0.9, depthWrite: false, toneMapped: false });
-        const line = new THREE.LineSegments(g, m);
+        // 2 CSS px ribbons (js/screen-line.js): 1 px GL lines were measured
+        // invisible under the oval's own additive glow on a live night.
+        const line = makeScreenSegments(pos, { color: OVATION_ISO_COLORS[level], widthPx: 2, opacity: 0.95 });
         line.userData.level = level;
         line.renderOrder = 5;
         _ovationIso.add(line);
@@ -12111,15 +12120,20 @@ const _fmtMkm2 = (a) => `${(a / 1e6).toFixed(a >= 1e7 ? 0 : 1)} M km²`;
 const _fmtLat = (v) => `${Math.abs(v).toFixed(1)}°${v >= 0 ? 'N' : 'S'}`;
 const _fmtLon = (e) => { const w = e > 180 ? e - 360 : e; return `${Math.abs(w)}°${w >= 0 ? 'E' : 'W'}`; };
 function _ovationStatsHtml(sm) {
+    // One block per hemisphere, one fact per line; a zero area prints "—"
+    // (never "0.0 M km²", which reads as a measured sliver).
+    const area = (a) => (a > 0 ? _fmtMkm2(a) : '—');
+    const nb = (t) => `<span style="white-space:nowrap">${t}</span>`;   // never break inside a value
     const hemi = (h, H) => {
-        if (!H.peak || H.peak.p < 1) return `<div><b>${h}</b> no aurora in the nowcast</div>`;
+        if (!H.peak || H.peak.p < 1) return `<div class="lyr-ad-h"><b>${h}</b><span>no aurora in the nowcast</span></div>`;
         const e = H.edge10;
         const edge = e.covered
-            ? `10 % edge ${_fmtLat(e.median)} median, lowest ${_fmtLat(e.lat)} at ${_fmtLon(e.lon)}`
+            ? `${_fmtLat(e.median)} median · ${nb(`lowest ${_fmtLat(e.lat)} at ${_fmtLon(e.lon)}`)}`
             : 'nowhere ≥ 10 %';
-        return `<div><b>${h}</b> peak ${H.peak.p} % at ${_fmtLat(H.peak.lat)} · ${edge}`
-            + ` · ≥ 10 %: ${_fmtMkm2(H.area10)} · ≥ 30 %: ${_fmtMkm2(H.area30)}`
-            + ` · expected ${_fmtMkm2(H.expected)}</div>`;
+        return `<div class="lyr-ad-h"><b>${h}</b><span>peak <b>${H.peak.p} %</b> at ${_fmtLat(H.peak.lat)}</span>`
+            + `<span>10 % edge ${edge}</span>`
+            + `<span>area ${nb('≥ 10 % ' + area(H.area10))} · ${nb('≥ 30 % ' + area(H.area30))}</span>`
+            + `<span>expected (Σ p·A) ${area(H.expected)}</span></div>`;
     };
     return hemi('N', sm.N) + hemi('S', sm.S);
 }
