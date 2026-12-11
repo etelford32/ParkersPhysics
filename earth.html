@@ -4651,7 +4651,7 @@ import { WeatherForecastValidator, rankBySkill } from './js/weather-forecast-val
 import { mountModelsPanel } from './js/models-panel.js';
 import { ProbabilityPicker } from './js/probability-picker.js';
 import { mountRenewablesPanel } from './js/renewables-panel.js';
-import { computeAdvisories, advisoriesToHtmlRows } from './js/composite-indices.js';
+import { advisoriesFor, advisoriesToHtmlRows } from './js/composite-indices.js';
 import { PrecipClimatology }        from './js/precip-climatology.js';
 import { PrecipBiasTracker }        from './js/precip-bias-tracker.js';
 import { NasaPrecipExtractor }      from './js/nasa-precip-extractor.js';
@@ -6584,16 +6584,28 @@ function _renderHoverReadouts(lat, lon) {
     // safety/operational alerts, not optional display fields. Reuses
     // already-sampled wx / wind buffers when available so the cost on
     // mousemove is just the index arithmetic (microseconds).
+    // Never on a SYNTHETIC frame (composite-indices.js advisoriesFor): a
+    // fire-weather or heat warning computed from the procedural stand-in is
+    // a warning about weather that does not exist. The weather rows above
+    // are kept but tagged, so the user still sees what the globe draws.
     {
         const _wx = wx || _sampleWeatherAt(lat, lon);
         const _w  = windParticles?.lookupWind?.(lat, lon) || null;
         if (_wx) {
-            const advs = computeAdvisories({
+            const { advisories, withheld } = advisoriesFor({
                 tempC:  _wx.tempC,
                 rhPct:  _wx.rhPct,
                 windMs: _w?.speedMs,
-            });
-            if (advs.length) rows.push(...advisoriesToHtmlRows(advs));
+            }, { synthetic: _lastWeatherSynthetic });
+            if (withheld === 'synthetic') {
+                // Said only beside a weather value it qualifies; with no
+                // weather readout on there is nothing synthetic on screen.
+                const wxShown = wantTemp || wantPres || wantRh || wantMist || wantClouds || wantPrecip
+                    || wantConv || document.getElementById('rd-wind')?.checked;
+                if (wxShown) rows.push(`<div class="ct-readout" data-rd="wx-synthetic">` +
+                    `<span class="ct-rd-icon">⚠</span><span style="opacity:.75">weather feed down — ` +
+                    `values are synthetic; fire, heat and cold advisories withheld</span></div>`);
+            } else if (advisories.length) rows.push(...advisoriesToHtmlRows(advisories));
         }
     }
 
@@ -8529,6 +8541,11 @@ function _updateWindColumns() {
 // through the WeatherFeed event payload. Rewritten in the weather-update
 // handler. null until the first feed lands; samplers must guard for that.
 let _lastWeatherBuf = null;   // R=T-norm, G=P-norm, B=RH-norm, A=speed-norm
+// The frame in _lastWeatherBuf is the feed's procedural stand-in
+// (WeatherFeed meta.demo), not weather. Starts TRUE: until the first frame
+// lands nothing in the buffer is a measurement. The hover tags its weather
+// rows and withholds the safety advisories while it is set.
+let _lastWeatherSynthetic = true;
 let _lastCloudBuf   = null;   // R=cl_low, G=cl_mid, B=cl_high, A=precip/10
 let _lastUpliftBuf  = null;   // R=signed convergence [-1,1], A=|magnitude|
 // Hidden-layer staleness flag. The weather-update handler skips the
@@ -12594,6 +12611,7 @@ document.addEventListener('weather-update', e => {
     // refresh, so these are stable references — no clone needed.
     _lastWeatherBuf = weatherBuffer;
     _lastCloudBuf   = cloudBuffer;
+    _lastWeatherSynthetic = !!meta?.demo;
 
     // Lift the "no data yet" guard on the derived weather overlays
     // (humidity / precip-rate / mist). Skip when the feed flags itself
