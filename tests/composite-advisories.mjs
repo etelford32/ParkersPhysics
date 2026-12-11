@@ -35,9 +35,27 @@ ok('a synthetic frame gets NONE and says why; the ungated call is the control', 
 ok('EarthView hover gates on the frame\'s own demo flag (source check)', () => {
     const html = readFileSync(new URL('../earth.html', import.meta.url), 'utf8');
     assert.doesNotMatch(html, /computeAdvisories\s*\(/, 'the hover must not call the ungated kernel');
-    assert.match(html, /advisoriesFor\(\{[\s\S]{0,200}\}, \{ synthetic: _lastWeatherSynthetic \}\)/);
+    assert.match(html, /advisoriesFor\(\{[\s\S]{0,200}\}, \{ synthetic: wxSyn \}\)/);
+    assert.match(html, /try \{ wxSyn = _lastWeatherSynthetic; \}/);
     assert.match(html, /_lastWeatherSynthetic = !!meta\?\.demo;/);
     assert.match(html, /let _lastWeatherSynthetic = true;/, 'nothing is a measurement before the first frame');
+});
+
+ok('every EarthView weather readout goes through the SIM label; no synthetic warning row', () => {
+    const html = readFileSync(new URL('../earth.html', import.meta.url), 'utf8');
+    const a = html.indexOf('function _renderHoverReadouts(');
+    const fn = html.slice(a, html.indexOf('\n}\n', a));
+    // A weather row written by hand would skip the label (the bug this replaces).
+    for (const icon of ['🌬', '🌡', '📊', '💧', '☁︎', '🌧', '🌫', '⇅']) {
+        assert.doesNotMatch(fn, new RegExp(`class="ct-readout"><span class="ct-rd-icon">${icon}`),
+            `${icon} row bypasses wxRow()`);
+        assert.match(fn, new RegExp(`wxRow\\('${icon}'\\)`), `${icon} row missing`);
+    }
+    // The old "⚠ … advisories withheld" row is gone: a synthetic frame shows no
+    // warning-styled row at all, only the neutral SIMULATED WEATHER header.
+    assert.doesNotMatch(fn, /withheld/);
+    assert.doesNotMatch(fn, /⚠/);
+    assert.match(fn, /SIMULATED WEATHER/);
 });
 
 console.log(`composite-advisories: ${n} checks passed`);
