@@ -1861,7 +1861,7 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 #wx-status-dot { width:7px; height:7px; border-radius:50%; background:#888;
     display:inline-block; margin-right:5px; flex-shrink:0; }
 #wx-status-dot.live    { background:#4dff80; box-shadow:0 0 5px #4dff80; }
-#wx-status-dot.fetch   { background:#ffaa44; box-shadow:0 0 4px #ffaa44; }
+#wx-status-dot.fetch, #wx-status-dot.fallback { background:#ffaa44; box-shadow:0 0 4px #ffaa44; }
 #wx-status-dot.offline { background:#555; }
 /* Data staleness — set on #wx-age via data-staleness attribute.
    fresh (age < 90 min) inherits default colour; warn/stale stand out
@@ -12591,9 +12591,10 @@ let _wxWasLoaded = false;
 document.addEventListener('weather-update', (e) => {
     const meta = e.detail?.meta ?? {};
     if (meta.loaded) {
-        if (meta.freshness === 'stale') {
+        if (meta.freshness === 'stale' || meta.freshness === 'expired') {
             _setLayerPipGroup(_WEATHER_PIPS, 'fallback',
-                `${meta.source ?? 'fallback upstream'} · fallback upstream, not the primary grid`
+                `${meta.source ?? 'weather grid'} · ${meta.freshness === 'expired'
+                    ? 'expired weather data' : 'fallback upstream, not the primary grid'}`
                 + (meta.freshnessNote ? ` — ${meta.freshnessNote}` : '')
                 + ` · ${_agoStr(meta.fetchTime)}`,
                 { notify: false });
@@ -13142,7 +13143,8 @@ document.addEventListener('weather-update', e => {
     // Weather analysis panel
     const dot  = document.getElementById('wx-status-dot');
     const live = meta.loaded && !meta.demo;
-    dot.className = live ? 'live' : 'offline';
+    const degraded = meta.freshness === 'stale' || meta.freshness === 'expired';
+    dot.className = live ? (degraded ? 'fallback' : 'live') : 'offline';
     document.getElementById('wx-src').textContent  = meta.source;
     document.getElementById('wx-upd').textContent  = meta.fetchTime
         ? meta.fetchTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) : '—';

@@ -115,6 +115,7 @@ jobs:
         run: |
           node tests/flux-rope-forecast.mjs
           node tests/flux-rope-live.mjs
+          node tests/swpc-rtsw.mjs
           node tests/flux-rope-noise.mjs
       - name: verification math + inversion + scoring (synthetic)
         run: |

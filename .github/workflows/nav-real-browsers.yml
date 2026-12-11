@@ -1,0 +1,91 @@
+name: nav-real-browsers
+
+# The nav's hover behaviour in the REAL browsers people use — Safari, Google
+# Chrome, Microsoft Edge and Firefox on macOS and Windows — driven over W3C
+# WebDriver by scripts/real-browser-nav.mjs. nav-browsers.yml covers
+# Playwright's bundled engines on Linux; its WebKit is not Safari, and its
+# Chromium/Firefox are driven over their own protocols. The 2026-12 flicker
+# lived in exactly the layer those differ on (pointer/compat-mouse event
+# order, :hover, transition timing), so "works in Safari" needs Safari.
+#
+# Each run records every frame of human-like pointer paths and fails on any
+# flicker, and ends with a NEGATIVE CONTROL (the old rebuild bug put back)
+# that must be caught — a green run proves the recorder can still see one.
+# Results (verdict + frame records + a screenshot) are uploaded per browser
+# and summarised on the run page.
+
+on:
+  pull_request:
+    paths:
+      - 'js/nav.js'
+      - 'js/nav-styles.css'
+      - 'js/theme-switch.js'
+      - 'tests/helpers/nav-*.mjs'
+      - 'scripts/real-browser-nav.mjs'
+      - '.github/workflows/nav-real-browsers.yml'
+  push:
+    paths:
+      - 'js/nav.js'
+      - 'js/nav-styles.css'
+      - 'js/theme-switch.js'
+      - 'tests/helpers/nav-*.mjs'
+      - 'scripts/real-browser-nav.mjs'
+      - '.github/workflows/nav-real-browsers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real:
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macOS: headed, on the runner's own display.
+          - { os: macos-latest,   browser: safari }
+          - { os: macos-latest,   browser: chrome }
+          - { os: macos-latest,   browser: edge }
+          - { os: macos-latest,   browser: firefox }
+          # Windows: the runner's display is 1024×768, narrower than the
+          # 1280 px burger breakpoint, so the real browsers run headless
+          # (the same binary) at a 1600×1000 window.
+          - { os: windows-latest, browser: chrome,  flags: --headless }
+          - { os: windows-latest, browser: edge,    flags: --headless }
+          - { os: windows-latest, browser: firefox, flags: --headless }
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.browser }} (${{ matrix.os }})
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Enable safaridriver
+        if: ${{ matrix.browser == 'safari' }}
+        run: sudo safaridriver --enable
+      - name: Start the dev server
+        run: |
+          PORT=3000 node dev-server.mjs > dev-server.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://localhost:3000/simulations.html && exit 0
+            sleep 1
+          done
+          cat dev-server.log; exit 1
+      - name: Display
+        if: ${{ runner.os == 'macOS' }}
+        run: system_profiler SPDisplaysDataType | grep -i resolution || true
+      - name: Real-browser nav scenarios
+        run: node scripts/real-browser-nav.mjs --browser ${{ matrix.browser }} ${{ matrix.flags }} --base http://localhost:3000 --out real-browser-results
+      - name: Upload results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nav-real-${{ matrix.browser }}-${{ runner.os }}
+          path: |
+            real-browser-results/
+            dev-server.log
+          retention-days: 14

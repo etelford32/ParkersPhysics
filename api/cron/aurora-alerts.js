@@ -94,7 +94,7 @@ async function fetchKpForecast() {
  */
 async function fluxRopeSummary() {
     try {
-        const [{ computeFluxRopeForecast }, { parseRtsw, rtswDriver }] = await Promise.all([
+        const [{ computeFluxRopeForecast }, { rtswDriver }] = await Promise.all([
             import('../../js/flux-rope-forecast.js'),
             import('../../js/flux-rope-live.js'),
         ]);
@@ -127,7 +127,7 @@ async function fluxRopeSummary() {
         let rtsw = null;
         try {
             const [mag, wind] = await Promise.all([getJson(NOAA_RTSW_MAG), getJson(NOAA_RTSW_WIND)]);
-            rtsw = rtswDriver(parseRtsw(mag, wind));
+            rtsw = rtswDriver(mag, wind);
         } catch { /* prior-only is fine */ }
 
         const fc = await computeFluxRopeForecast({ sources: { cmes, rtsw, wasm } });
