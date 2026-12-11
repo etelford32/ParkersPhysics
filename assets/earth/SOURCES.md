@@ -38,3 +38,29 @@ they really are right now.
 
 Rebuild after changing the builder: `npm pack three-globe@2.31.0`, extract
 `package/example/img`, then `python3 scripts/build-hero-earth-textures.py <dir>`.
+
+## `relief16-5m.bin.gz` + `relief16-5m.json` — EarthView's global relief (SRTM15+)
+
+Built by `scripts/build-earth-relief-srtm15.py` from **SRTM15+ V2.7** (Tozer, B., Sandwell, D. T.,
+Smith, W. H. F., et al. 2019, *Earth and Space Science* 6, doi:10.1029/2019EA000658), the same
+pinned file the sea-floor bake reads (`scripts/build-seafloor-srtm15.py`), public domain per its
+README. 4320×2160 cells of 5′; each is the mean of its 20×20 15″ cells with every cell below sea
+level counted as 0 (the convention of the 8-bit `earth-topology.png` it replaces on `earth.html`),
+in whole metres, rows north to south. Read by `js/earth-relief.js`; only `earth.html` loads it
+(the hero and every other page keep the 8-bit maps above). Rebuild:
+`python3 scripts/build-earth-relief-srtm15.py --raw <dir with SRTM15_V2.7.nc> [--download]`;
+`--check` reproduces both files byte for byte.
+
+## Close-up elevation — Copernicus DEM GLO-30 (not baked; read live)
+
+EarthView's 3D terrain takes its heights from **Copernicus DEM GLO-30** at tile zoom 8 and finer
+(`js/glo30.js` through `/api/elevation/glo30`), read by HTTP range straight from the public
+cloud-optimised GeoTIFFs on `copernicus-dem-30m.s3.amazonaws.com` — nothing is stored in this
+repository except the test fixture `tests/fixtures/glo30/` (the first 597,064 bytes of one real file).
+Where a 1° square has no file (open sea, withheld areas) the AWS Terrain Tiles fill in, and the
+readout says how many vertices each source drew. Heights are GLO-30's own (EGM2008 geoid, a
+surface model: tree canopy and buildings included).
+
+Credit (shown in the readout, in full on hover): *produced using Copernicus WorldDEM-30 © DLR e.V.
+2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European
+Union and ESA; all rights reserved.*

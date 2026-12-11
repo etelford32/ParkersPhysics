@@ -20,7 +20,7 @@
  * Run: node tests/earth-terrain-patch.mjs
  */
 
-import { buildPatchArrays, latLonToLocal } from '../js/earth-terrain-patch.js';
+import { buildPatchArrays, latLonToLocal, TERRAIN_VERT, TOPO_M_PER_UNIT } from '../js/earth-terrain-patch.js';
 
 let checks = 0;
 function assert(cond, msg) {
@@ -121,6 +121,26 @@ assert(finite, `antimeridian-straddling patch has all-finite positions`);
 const wEdge = latLonToLocal(0, 176), eEdge = latLonToLocal(0, 184);
 assert(near(Math.hypot(...wEdge), 1) && near(Math.hypot(...eEdge), 1),
     `antimeridian edges resolve on the sphere (cos/sin periodic)`);
+
+
+// 8. Heights are METRES and the per-vertex lat/lon is the vertex's own.
+const L = buildPatchArrays({ latMin: 30, latMax: 32, lonMinDeg: 80, lonSpanDeg: 3, segs: 12 });
+let llOk = L.latLon.length === L.gridCount * 2;
+for (let v = 0; v < L.gridCount && llOk; v++) {
+    const p = latLonToLocal(L.latLon[2 * v], L.latLon[2 * v + 1]);
+    if (!near(p[0], L.positions[3 * v], 1e-6) || !near(p[1], L.positions[3 * v + 1], 1e-6) || !near(p[2], L.positions[3 * v + 2], 1e-6)) llOk = false;
+}
+assert(llOk, 'latLon[] names each grid vertex\'s own position (heights land where they belong)');
+assert(Math.abs(TOPO_M_PER_UNIT - 25.14 * 255) < 5,
+    `global relief scale is the MEASURED 25.14 m/level × 255 (${TOPO_M_PER_UNIT} m)`);
+assert(!/sealevel/.test(TERRAIN_VERT) && /u_topology, uv\)\.r \* u_topo_m/.test(TERRAIN_VERT),
+    'the global map is read with sea level at 0 (the old 0.5 flattened all land below ~3.2 km)');
+assert(/mix\(metres, max\(0\.0, aDem\), aDemW\)/.test(TERRAIN_VERT) && /u_terrain_exag \* metres \/ EARTH_RADIUS_M/.test(TERRAIN_VERT),
+    'real per-vertex metres replace the map where known; displacement = exaggeration × metres / R');
+// Negative control: under the old law (exag·max(0, h − 0.5)), Denver's 71/255 is flat.
+const denverLevel = 71 / 255;
+assert(Math.max(0, denverLevel - 0.5) === 0 && denverLevel * TOPO_M_PER_UNIT > 1700,
+    `control: Denver (${Math.round(denverLevel * TOPO_M_PER_UNIT)} m) was flat under the old sea level`);
 
 if (process.exitCode) {
     console.error('\nearth-terrain-patch: FAILED');

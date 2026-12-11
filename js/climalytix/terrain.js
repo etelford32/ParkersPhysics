@@ -47,10 +47,12 @@ export function terrariumDecode(r, g, b) {
 
 /** Inverse, for the gate's fixtures and the mock tiles: metres → [r, g, b]. */
 export function terrariumEncode(h) {
-    const v = h + 32768;
-    const r = Math.floor(v / 256), g = Math.floor(v - r * 256);
-    const b = Math.round((v - r * 256 - g) * 256);
-    return b === 256 ? [r, g + 1, 0] : [r, g, b];
+    // In whole 1/256 m steps, so a rounding carry ripples through EVERY byte.
+    // (The first version carried b → g only: a height whose g was 255 and
+    // whose fraction rounded up came out 256 m LOW — found when GLO-30 tiles
+    // started going through this, js/glo30.js; tests/climalytix-terrain.mjs.)
+    const q = Math.min(0xffffff, Math.max(0, Math.round((h + 32768) * 256)));
+    return [q >>> 16, (q >>> 8) & 255, q & 255];
 }
 
 /** Fractional Web-Mercator tile coordinates of (lat, lon) at zoom z. */
@@ -258,6 +260,9 @@ export function tileSampler(z, getTile) {
         const d = getTile(z, tx, ty);
         if (!d) return null;
         const o = ((gy - ty * size) * size + (X - tx * size)) * 4;
+        // ALPHA 0 is a hole (js/glo30.js writes it where its source has no
+        // file); the AWS tiles are opaque, so for them nothing changes.
+        if (d[o + 3] === 0) return null;
         return terrariumDecode(d[o], d[o + 1], d[o + 2]);
     };
     return (lat, lon) => {

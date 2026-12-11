@@ -57,7 +57,10 @@ section('carousel: one slide per simulation, newest first, derived from the buil
         if (s.fresh !== false) fail('fresh must be false when no clock is handed in');
     }
     // The newest simulation-bearing log entry leads.
-    const lead = [...DEV_LOG].sort((a, b) => (a.date < b.date ? 1 : -1)).find((e) => e.kind !== 'platform' && M.carouselEligible(M.simForEntry(e)?.sim));
+    // Same-day entries keep the log's own order (newest first, as written) — a
+    // comparator that answers -1 on a tie is inconsistent and its order is the
+    // engine's, not the log's (two 2026-12-11 entries disagreed this way).
+    const lead = [...DEV_LOG].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).find((e) => e.kind !== 'platform' && M.carouselEligible(M.simForEntry(e)?.sim));
     for (const s of slides) if (!M.carouselEligible(s.sim)) fail(`${s.sim.id} fronts a slide without a cinematic capture`);
     if (slides[0].entry !== lead) fail(`lead slide is ${slides[0].entry.id}, newest eligible entry is ${lead.id}`);
 });

@@ -245,6 +245,10 @@ side, and the URL arithmetic is the same.
 - Footprint-driven insets (`js/focus-footprint.js`): weather patch < 32° span,
   VIIRS imagery inset < 45°, shaded-relief bump < 25°, terrain mesh < 18° and
   DEM < 6° (both behind `?terrain3d=1`, never on mobile).
+  **Update 2026-12-11:** the 3D terrain mesh (< 18°) is now ON by default on
+  desktop GPUs, raised by real metres per vertex from the tiles Climalytix
+  reads (one shared store, `js/dem-tiles.js`), with its own camera-bounded
+  exaggeration — see the CLAUDE.md "EarthView 3D terrain" row.
 - `body[data-ev-alt]` is set to orbit / regional / low every frame
   (`earth.html:14786-14787`) and **nothing reads it**.
 - One reactive governor (`_governResolution`, `earth.html:4640-4688`): pixel
@@ -661,8 +665,9 @@ sparkline from the ring + forecast ring, and "Fly here".
   but no explicit surface mode.
 - A one-time hint when a layer gains a finer tier: "Regional cloud detail
   loaded — GOES ABI 2 km" (dismissable, once per session).
-- Terrain relief on by default where the DEM source is verified (today
-  behind `?terrain3d=1`), governed off on weak GPUs.
+- ~~Terrain relief on by default where the DEM source is verified~~ — DONE
+  2026-12-11 (the route was verified; on by default on desktop GPUs, off on
+  phones and software renderers). Still open: tie it to `_governResolution`.
 
 ### 10.5 The layer panel
 

@@ -166,6 +166,9 @@ uniform sampler2D u_topo_detail;          // stitched GIBS shaded-relief window
 uniform highp vec4  u_topo_detail_bounds; // lonMin, latMin, lonSpan, latSpan (degrees)
 uniform float u_topo_detail_on;
 uniform vec2  u_topo_detail_texel;        // (1/canvasW, 1/canvasH)
+// Texel of u_topology (u, v). 0 / unset ⇒ the 8-bit 2048×1024 map. earth.html sets it when the
+// 16-bit SRTM15+ map arrives (js/earth-relief.js); every other page keeps the old map bit for bit.
+uniform vec2  u_topo_texel;
 
 // Height-field gradient at uv, in the units the 85.0 bump gain downstream
 // was tuned for: change per GLOBAL texel step (0.176° on both axes),
@@ -188,17 +191,24 @@ vec2 topoGradient(vec2 uv) {
     // tests/earthview-validation.spec.js, check 'relief', whose control is
     // ?relief=forward). The hero globe hit the same wall and moved to
     // central differences (CLAUDE.md, homepage hero row).
+    // With the 16-bit map (u_topo_texel set) the same 2-texel Sobel runs on ITS texel, and the
+    // result is rescaled to the old 0.176° step (× old texel / new texel) so the 85 bump gain keeps
+    // its meaning: a slope is a slope, the finer map only resolves more of it.
     const float RS = 2.0;
-    const vec2 tx = vec2(RS / 2048.0, 0.0), ty = vec2(0.0, RS / 1024.0);
+    vec2 tt = u_topo_texel.x > 0.0 ? u_topo_texel : vec2(1.0 / 2048.0, 1.0 / 1024.0);
+    vec2 tk = vec2(1.0 / 2048.0, 1.0 / 1024.0) / tt;
+    vec2 tx = vec2(RS * tt.x, 0.0), ty = vec2(0.0, RS * tt.y);
     float hNW = texture2D(u_topology, uv - tx - ty).r, hN = texture2D(u_topology, uv - ty).r, hNE = texture2D(u_topology, uv + tx - ty).r;
     float hW  = texture2D(u_topology, uv - tx).r,                                            hE  = texture2D(u_topology, uv + tx).r;
     float hSW = texture2D(u_topology, uv - tx + ty).r, hS = texture2D(u_topology, uv + ty).r, hSE = texture2D(u_topology, uv + tx + ty).r;
-    float hDx = ((hNE + 2.0 * hE + hSE) - (hNW + 2.0 * hW + hSW)) * (0.125 / RS);
-    float hDy = ((hSW + 2.0 * hS + hSE) - (hNW + 2.0 * hN + hNE)) * (0.125 / RS);   // +v is southward
+    float hDx = ((hNE + 2.0 * hE + hSE) - (hNW + 2.0 * hW + hSW)) * (0.125 / RS) * tk.x;
+    float hDy = ((hSW + 2.0 * hS + hSE) - (hNW + 2.0 * hN + hNE)) * (0.125 / RS) * tk.y;   // +v is southward
 #else
+    vec2 tt = u_topo_texel.x > 0.0 ? u_topo_texel : vec2(1.0 / 2048.0, 1.0 / 1024.0);
+    vec2 tk = vec2(1.0 / 2048.0, 1.0 / 1024.0) / tt;
     float hC  = texture2D(u_topology, uv).r;
-    float hDx = texture2D(u_topology, uv + vec2(1.0 / 2048.0, 0.0)).r - hC;
-    float hDy = texture2D(u_topology, uv + vec2(0.0, 1.0 / 1024.0)).r - hC;
+    float hDx = (texture2D(u_topology, uv + vec2(tt.x, 0.0)).r - hC) * tk.x;
+    float hDy = (texture2D(u_topology, uv + vec2(0.0, tt.y)).r - hC) * tk.y;
 #endif
     if (u_topo_detail_on > 0.5) {
         vec2 uvT = insetUV(uv, u_topo_detail_bounds);
@@ -296,6 +306,37 @@ uniform vec3  u_sun_dir_obj;       // sun dir in the mesh's OBJECT space —
 varying vec3 vNormalLocal;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
+
+#ifdef EARTH_TERRAIN_DEM
+// The 3D terrain patch only (js/earth-terrain-patch.js prepends the define):
+// the real-elevation slope normal and cast shadow from js/earth-terrain-light.js
+// (Climalytix's slopeAspect + shadowGrid on the patch's vertex heights).
+uniform float u_terrain_light;     // 1 = DEM light on, 0 = the globe's bump (A/B, control)
+varying vec3  vDemN;               // world-space slope normal
+varying float vDemGW;              // 1 where the vertex has a real-elevation slope
+varying float vTerrShadow;         // 1 where a ridge blocks the Sun
+// Modelled drainage (js/earth-drainage.js: the Mars flow code on the patch's heights),
+// channel coverage in .a over the footprint. Drawn as WATER: river albedo + the glint path.
+uniform sampler2D u_river;
+uniform float u_river_on;
+varying vec2  vPatchUv;
+// THE PER-RING DETAIL SLOPE (js/earth-terrain-detail.js): the ring's slope at TWICE the mesh's
+// resolution, (rise east, rise north, weight) per texel, read per PIXEL so the light is finer
+// than the triangles. Near the ring's outer edge it blends into the PARENT ring's texture by the
+// same alpha the geometry morphs with (vMorph), so the light meets the next ring with no seam.
+// detailTexel() is js/earth-terrain-detail.js DETAIL_GLSL, which the patch prepends.
+uniform sampler2D u_tdet;         // this ring's slope texture
+uniform float u_tdet_cells;       // its cells per side (texels − 1)
+uniform float u_tdet_on;          // 1 = this ring has its texture AND detail is switched on
+uniform sampler2D u_tdet_p;       // the parent ring's
+uniform float u_tdet_pcells;
+uniform vec4  u_tdet_pa;          // child uv → parent uv: (sx, sy, ox, oy)
+uniform float u_tdet_pon;         // 1 = the parent's texture is there to blend into
+varying float vMorph;               // TERRAIN_VERT's morph alpha (0 at the viewer, 1 on the ring's edge)
+varying vec3  vTEastW;              // world east / north tangents (the vertex normal's own frame)
+varying vec3  vTNorthW;
+const vec3 RIVER_ALBEDO = vec3(0.06, 0.20, 0.42);   // a display colour for modelled water, disclosed
+#endif
 
 ${INSET_GLSL_HELPERS}
 ${PATCH_GLSL_CORE}
@@ -432,6 +473,24 @@ void main() {
     float slLen = length(slope);
     if (slLen > SLOPE_MAX) slope *= SLOPE_MAX / slLen;
     vec3  N = normalize(N_base - slope);
+#ifdef EARTH_TERRAIN_DEM
+    // The patch's real slope REPLACES the global map's bump where it exists
+    // (adding both would count the same slope twice at the mesh's scale).
+    // Per pixel where the detail texture has a slope: the GLSL twin of terrainNormal again,
+    // n = normalize(up − gx·east − gy·north) — the TRUE slope, at the texture's resolution.
+    vec3  demN = normalize(vDemN);
+    if (u_tdet_on > 0.5) {
+        vec4  gO = texture2D(u_tdet, detailTexel(vPatchUv, u_tdet_cells));
+        vec4  gP = texture2D(u_tdet_p, detailTexel(vPatchUv * u_tdet_pa.xy + u_tdet_pa.zw, u_tdet_pcells));
+        vec3  g  = mix(gO.xyz, gP.xyz, vMorph * u_tdet_pon);
+        // No parent texture yet: hand the band over to the (morphing) vertex slope instead, so the
+        // ring's edge still matches the ring outside it.
+        g.z *= 1.0 - vMorph * (1.0 - u_tdet_pon);
+        vec3  nD = normalize(N_base - g.x * normalize(vTEastW) - g.y * normalize(vTNorthW));
+        demN = normalize(mix(demN, nD, clamp(g.z, 0.0, 1.0)));
+    }
+    N = normalize(mix(N, demN, vDemGW * u_terrain_light));
+#endif
 
 #ifdef EARTH_PHYSICAL_LIGHT
     // ═══ PHYSICAL LIGHTING (earth.html) — js/earth-surface-light.js ═══════
@@ -454,8 +513,18 @@ void main() {
     vec3 albedo = texture2D(u_day, vUvT).rgb;
     albedo = mix(albedo, EL_DEEP_OCEAN, EL_SEAFLOOR_FADE * water);
     albedo = detailBlendDay(albedo, vUv);
+#ifdef EARTH_TERRAIN_DEM
+    float river = texture2D(u_river, vPatchUv).a * u_river_on;
+    albedo = mix(albedo, RIVER_ALBEDO, river);
+    water  = max(water, river);
+#endif
 
     float block = 1.0 - EL_CLOUD_SHADOW * cloudShadowShade(N_sphere);
+#ifdef EARTH_TERRAIN_DEM
+    // A ridge between this ground and the Sun takes the direct beam (and the
+    // glint on a shaded lake); the sky still lights it.
+    block *= 1.0 - vTerrShadow * u_terrain_light;
+#endif
     vec3  beam  = elBeamRel(muS);
     vec3  sky   = elSkyIrradiance(muS);
     vec3  base  = albedo * (beam * mu0 * block + sky);
@@ -2085,6 +2154,7 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_topo_detail:        { value: _blackTex() },
         u_topo_detail_bounds: { value: new THREE.Vector4(0, 0, 1, 1) },
         u_topo_detail_on:     { value: 0 },
+        u_topo_texel:         { value: new THREE.Vector2(0, 0) },   // 0 ⇒ the 8-bit map's texel (see TOPO_GLSL)
         u_topo_detail_texel:  { value: new THREE.Vector2(1 / 512, 1 / 512) },
         u_sun_dir:      { value: sunDir.clone() },
         // Cloud-shadow inputs (see EARTH_FRAG). Defaults keep every

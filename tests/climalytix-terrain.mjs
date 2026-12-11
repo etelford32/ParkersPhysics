@@ -41,6 +41,24 @@ ok('Terrarium decode/encode round-trips to 1/256 m', () => {
     }
 });
 
+ok('Terrarium encode carries a rounding through EVERY byte (the b → g-only carry wrote 255.999 m as −0.001 m: control)', () => {
+    // heights whose fraction rounds up to the next whole metre at a g = 255 boundary
+    for (const h of [255.999, 511.9995, -0.0001, 1023.9999, 8191.999]) {
+        const [r, g, b] = terrariumEncode(h);
+        assert.ok(Math.abs(terrariumDecode(r, g, b) - h) <= 1 / 512, `${h} → ${terrariumDecode(r, g, b)}`);
+    }
+    const old = (h) => {                                  // the shipped-until-2026-12 encoder
+        const v = h + 32768, r = Math.floor(v / 256), g = Math.floor(v - r * 256);
+        const b = Math.round((v - r * 256 - g) * 256);
+        return b === 256 ? [r, (g + 1) & 255, 0] : [r, g, b];
+    };
+    const [r, g, b] = old(255.999);
+    assert.ok(Math.abs(terrariumDecode(r, g, b) - 255.999) > 200, 'the old carry must miss by 256 m');
+    let worst = 0;
+    for (let h = -500; h < 9000; h += 0.0013) { const e = terrariumEncode(h); worst = Math.max(worst, Math.abs(terrariumDecode(...e) - h)); }
+    assert.ok(worst <= 1 / 512 + 1e-9, `worst ${worst}`);
+});
+
 ok('Web-Mercator: corners exact, round trip exact, tilesFor covers a box and wraps the dateline', () => {
     assert.deepEqual(tileXY(0, -180, 3), { x: 0, y: 4 });
     const c = tileLatLon(0, 0, 0);
