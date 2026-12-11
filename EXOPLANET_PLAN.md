@@ -47,6 +47,7 @@ their sources.
 | F3 · migration in the gas disk (type I/II, ending on today's orbit), resonances read off today's periods | `migration.js` | 2026-12-11 |
 | F5 · the dynamics drawn: the orbit at each epoch, the migration track + where it formed + the snow line, an impact's incoming conic | `trajectory.js`, `history-frame.js epochDynamics`, `stage.js` | 2026-12-11 |
 | F4 · late impacts: seeded bombardment from the Moon's record, ocean boiling + rain-out, craters on the relief | `impacts.js` | 2026-12-11 |
+| S2 · the star drawn from the kernel: grey-atmosphere limb darkening per channel, its modelled spin, spots as a display of its activity | `star.js starLook`, `stage.js` | 2026-12-11 |
 | S3 · swap the star (seven real catalogue stars; keep the sunlight or keep the orbit) | `star.js swapStar` | 2026-12-11 |
 | S1 · the host star beside the Sun: class, gravity, density, escape speed, age, spin (Barnes 2010), activity and X-rays (Wright et al. 2011), the two saturation estimates side by side | `star.js` | 2026-12-11 |
 
@@ -226,11 +227,23 @@ the Sun too, and the Sun's column must come out as the Sun.
   1.25 M☉ (outside the τc table), activity outside 0.09–1.36 M☉. Gate
   `tests/exoplanet-star.mjs` (9) + the browser spec (the Sun's card; Proxima
   refused).
-- **S2 · Draw the star from the kernel.** Limb darkening per Teff (replacing
-  transit.js's one Sun-like law), a colour from the Planck peak, starspot
-  coverage and flare rate scaled by the activity S1 computes; reuse the sun.html
-  pieces that are already PURE (flare-dem, sun-disc limb colour) rather than a
-  second copy. Flares are illustrative in timing, measured in rate.
+- **S2 · Draw the star from the kernel — BUILT 2026-12-11** (`star.js`
+  `limbRGB` / `STAR_LIMB_GLSL` / `starLook` → `stage.js` STAR_FS). Limb
+  darkening is sun.html's grey-atmosphere Eddington–Barbier law
+  (`js/sun-disc.js limbDarkeningEB`, IMPORTED) per colour channel at the
+  star's own temperature, its GLSL GENERATED from sun-disc's constants and
+  transliterated back by the gate — so a cool star darkens more and reddens
+  at the limb. MEASURED on the Sun it over-darkens by ~9 % at μ = 0.5 / 550 nm
+  (0.667 vs Neckel & Labs 0.731, pinned), so it only DRAWS the star: the
+  transit keeps `LIMB` (Claret's tables via VizieR were refused on
+  2026-12-11 — open). The star turns at its MODELLED spin period, and spots
+  are a disclosed DISPLAY of its X-ray activity (log scale from a decade below
+  the Sun's level to saturation; the Sun ~0.25; invented pattern at ±10–40°);
+  a star outside the spin/activity laws (A stars, TRAPPIST-1, Proxima) is
+  drawn without spin or spots — the browser gate's negative control. History
+  frames draw the star AT THAT AGE (a young Sun spins fast and is spotty).
+  The stage's star gain is 1 (×1.6 clipped the limb and the spots white).
+  Not built: flares (no verified rate law yet).
 - **S3 · Swap the star — BUILT 2026-12-11** (`star.js` `STAR_PRESETS` +
   `swapStar` → the star panel's "Swap the star" row, `?star=&starmode=`).
   Seven presets, each a REAL catalogue star read BY NAME (the Sun, KELT-19 A

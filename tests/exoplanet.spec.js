@@ -354,8 +354,16 @@ test('the star card: the Sun through the kernel, an M dwarf refused a spin it ca
     await expect(card).toContainText('yellow dwarf, class G2');
     const spin = page.locator('#xp-star tr', { has: page.locator('th', { hasText: /^Spin/ }) }).first();
     await expect(spin).toContainText(/2[5-7](\.\d)? d/);
+    // the stage draws the kernel's star: the Sun's temperature, spots at its low activity, its 26-day spin
+    const sunLook = await page.evaluate(() => { const st = window.__exo.stage; const u = st.starMat.uniforms; return { teff: u.uTeff.value, spots: u.uSpots.value, spin: st.starSpinDays }; });
+    expect(sunLook.teff).toBeGreaterThan(5700);
+    expect(sunLook.spots).toBeGreaterThan(0.1); expect(sunLook.spots).toBeLessThan(0.4);
+    expect(sunLook.spin).toBeGreaterThan(25); expect(sunLook.spin).toBeLessThan(27);
     await boot(page, '/exoplanet.html?planet=Proxima%20Centauri%20b');
     await expect(card).toContainText('below the lightest star');
+    // negative control: no activity law reaches it, so it is drawn without spots or spin
+    const pLook = await page.evaluate(() => { const st = window.__exo.stage; return { spots: st.starMat.uniforms.uSpots.value, spin: st.starSpinDays }; });
+    expect(pLook.spots).toBe(-1); expect(pLook.spin).toBeNull();
     expect(errors).toEqual([]);
 });
 

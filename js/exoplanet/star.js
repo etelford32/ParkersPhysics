@@ -47,6 +47,7 @@
 
 import { R_SUN_M, M_SUN_KG, G, T_SUN_K, AU_M, habitableZone, resolveStar, semiMajorFromPeriod, instellation } from './model.js';
 import { SUN_AGE_GYR, msLifetimeGyr, zamsAgeGyr, xuvHistory } from './stellar.js';
+import { limbDarkeningEB, LAMBDA_RGB_M, C2_M_K, MU_FLOOR } from '../sun-disc.js';
 
 const L_SUN_W = 3.828e26;
 const ERG_PER_J = 1e7;
@@ -284,3 +285,55 @@ export function swapStar({ planet, star }, newHost, mode = 'sunlight') {
         sNew: instellation(nu.luminositySun, aAU, planet.e),
     };
 }
+
+// ── S2 · HOW THE STAR IS DRAWN ─────────────────────────────────────────────
+// LIMB DARKENING is the Eddington–Barbier law of a GREY atmosphere, per colour
+// channel: the intensity at μ is the Planck function at the temperature found
+// at optical depth τ = μ, T⁴ = ¾·T_eff⁴(τ + ⅔), divided by the same at disc
+// centre. It is sun.html's law (`limbDarkeningEB` in js/sun-disc.js, imported,
+// never retyped) evaluated at THIS star's temperature, so a cool star darkens
+// more and goes redder at the limb than a hot one — the trend real stars show
+// in visible light. It is a MODEL, and a rough one: MEASURED on the Sun at
+// 550 nm it gives 0.667 at μ = 0.5 where Neckel & Labs' observed law gives
+// 0.731 (it over-darkens by ~9 %, pinned in the gate), and real M-dwarf
+// atmospheres are not grey. So it DRAWS the star; the transit's depth keeps
+// its own disclosed law (transit.js `LIMB`) until published coefficients can
+// be read (Claret's tables sit behind VizieR, which refused this machine).
+export const LIMB_MODEL = Object.freeze({ lambdaM: LAMBDA_RGB_M, measuredSun550: { mu: 0.5, model: 0.667, observed: 0.731 } });
+
+/** Per-channel [r, g, b] intensity at μ relative to disc centre. */
+export function limbRGB(mu, teffK) { return LAMBDA_RGB_M.map(l => limbDarkeningEB(mu, l, teffK)); }
+
+const glf = x => x.toExponential(9);
+/** The same law in GLSL, generated from sun-disc.js's own constants (scalar-only, transliterable). */
+export const STAR_LIMB_GLSL = `
+float ebRatio(float mu, float lam, float teff) {
+  float m = max(mu, ${glf(MU_FLOOR)});
+  float t1 = teff * pow(0.75 * (1.0 + 2.0 / 3.0), 0.25);
+  float tm = teff * pow(0.75 * (m + 2.0 / 3.0), 0.25);
+  float x1 = ${glf(C2_M_K)} / (lam * t1);
+  float xm = ${glf(C2_M_K)} / (lam * tm);
+  return (exp(x1) - 1.0) / (exp(xm) - 1.0);
+}
+vec3 limbRGB(float mu, float teff) {
+  return vec3(ebRatio(mu, ${glf(LAMBDA_RGB_M[0])}, teff), ebRatio(mu, ${glf(LAMBDA_RGB_M[1])}, teff), ebRatio(mu, ${glf(LAMBDA_RGB_M[2])}, teff));
+}`;
+
+// SPOTS are a DISPLAY of the activity the card computes, not a measured
+// coverage: their level runs on a log scale from a decade below the Sun's
+// X-ray level (0) to a saturated star's (1) — the Sun sits at ~0.25 — their pattern and latitudes are invented, and a
+// star whose activity cannot be computed (outside the laws' mass ranges) is
+// drawn WITHOUT spots rather than with guessed ones. They turn with the
+// star's own modelled spin, so a young K dwarf's spots visibly race round
+// while the Sun's crawl. The page says all of this beside the stage.
+export function starLook(star, d) {
+    const look = { teffK: star.teffK, spinDays: null, spots: null };
+    if (!d || !d.ok) return look;
+    if (d.rotation.ok) look.spinDays = d.rotation.periodDays;
+    if (d.activity.ok) {
+        const lo = Math.log10(xrayRatio(SUN_ROSSBY_W11)) - 1, hi = ACTIVITY.logRxSat;
+        look.spots = Math.min(Math.max((Math.log10(d.activity.xrayRatio) - lo) / (hi - lo), 0), 1);
+    }
+    return look;
+}
+const SUN_ROSSBY_W11 = (() => { const rot = rotation(1, SUN_AGE_GYR); return rot.periodDays / turnoverW11(1); })();

@@ -154,4 +154,47 @@ ok('MEASURED: rotation and the escape\'s XUV model agree on when saturation ends
     });
 }
 
+// ── S2 · how the star is drawn ────────────────────────────────────────────
+{
+    const D = await import('../js/sun-disc.js');
+    // transliterate the generated GLSL back to JS and run it against the kernel
+    const js = ST.STAR_LIMB_GLSL
+        .replace(/vec3 limbRGB[\s\S]*$/, '')
+        .replace(/float (\w+)\(float (\w+), float (\w+), float (\w+)\)/, 'function $1($2, $3, $4)')
+        .replace(/float /g, 'let ').replace(/\bexp\(/g, 'Math.exp(').replace(/\bpow\(/g, 'Math.pow(').replace(/\bmax\(/g, 'Math.max(');
+    const ebRatio = new Function(`${js}; return ebRatio;`)();
+
+    ok('the drawn limb law IS sun-disc.js\'s Eddington–Barbier law (GLSL transliterated and run)', () => {
+        for (const T of [2516, 3200, 4700, 5772, 7500]) for (const l of D.LAMBDA_RGB_M) for (const mu of [0.02, 0.1, 0.3, 0.6, 1]) {
+            const a = ebRatio(mu, l, T), b = D.limbDarkeningEB(mu, l, T);
+            assert.ok(Math.abs(a / b - 1) < 1e-9, `${T} K ${l} μ=${mu}: ${a} vs ${b}`);
+        }
+        assert.deepEqual(ST.limbRGB(0.5, 5772), D.LAMBDA_RGB_M.map(l => D.limbDarkeningEB(0.5, l, 5772)));
+    });
+
+    ok('a cooler star darkens more and reddens at the limb; a uniform disc is the control', () => {
+        const sun = ST.limbRGB(0.4, 5772), m = ST.limbRGB(0.4, 3000);
+        assert.ok(m[1] < sun[1], 'an M dwarf is darker at μ = 0.4 than the Sun');
+        assert.ok(sun[0] > sun[2] && m[0] > m[2], 'red holds up better than blue toward the limb');
+        const flat = [1, 1, 1];
+        assert.ok(!(flat[1] < sun[1]), 'negative control: an undarkened disc fails the first test');
+    });
+
+    ok('MEASURED: on the Sun the grey law over-darkens the limb ~9 % at μ = 0.5 (550 nm) — recorded, not tuned', () => {
+        const model = D.limbDarkeningEB(0.5, 550e-9, 5772), obs = D.limbLuminanceNL(0.5);
+        assert.ok(Math.abs(model - ST.LIMB_MODEL.measuredSun550.model) < 0.001, `model ${model}`);
+        assert.ok(Math.abs(obs - ST.LIMB_MODEL.measuredSun550.observed) < 0.001, `observed ${obs}`);
+        assert.ok(model < obs && obs / model < 1.12);
+    });
+
+    ok('starLook: spin and spots only where the laws reach; the Sun sits low, a young K dwarf high', () => {
+        const look = (t, m, r, a) => { const st = M.resolveStar({ teffK: t, massSun: m, radiusSun: r }); return ST.starLook(st, ST.describeStar(st, { ageGyr: a })); };
+        const sun = look(5772, 1, 1, 4.57), k = look(4699, 0.81, 0.78, 0.3), A = look(7500, 1.62, 1.83, 1), T1 = look(2516, 0.089, 0.121, 7.6);
+        assert.ok(Math.abs(sun.spinDays - 26.08) < 0.1 && sun.spots > 0.15 && sun.spots < 0.35, JSON.stringify(sun));
+        assert.ok(k.spinDays < 10 && k.spots > 0.6, JSON.stringify(k));
+        assert.equal(A.spinDays, null); assert.equal(A.spots, null);
+        assert.equal(T1.spinDays, null); assert.equal(T1.spots, null);
+    });
+}
+
 console.log(`${n} passed`);

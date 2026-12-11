@@ -30,6 +30,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { orbitPosition, blackbodyRGB, decodeTemp, TEMP_TEX_RANGE, HC_OVER_LK_600, glowNormalisation, SURFACE_CLASS_GLSL, WATER } from './model.js';
 import { UNITS } from './geology.js';
+import { STAR_LIMB_GLSL } from './star.js';
 
 const NOISE_GLSL = /* glsl */ `
 vec3 hash3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)), dot(p,vec3(269.5,183.3,246.1)), dot(p,vec3(113.5,271.9,124.6)));
@@ -221,12 +222,30 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
+// The star's surface: limb darkening is star.js's grey-atmosphere law per
+// colour channel at THIS star's temperature (STAR_LIMB_GLSL, generated from
+// sun-disc.js's constants — never retype it here), and the spots are star.js
+// starLook's DISPLAY level (invented pattern, latitudes ±10–40°), turning
+// with the mesh at the kernel's spin period. uSpots < 0 ⇒ no spots drawn.
 const STAR_FS = /* glsl */ `
-uniform vec3 uColour; varying vec3 vNormalW; varying vec3 vPosW;
+uniform vec3 uColour; uniform float uTeff; uniform float uSpots; uniform float uSeed;
+varying vec3 vNormalW; varying vec3 vPosW; varying vec3 vLocal;
+${NOISE_GLSL}
+${STAR_LIMB_GLSL}
 void main(){
   float mu = max(dot(normalize(vNormalW), normalize(cameraPosition - vPosW)), 0.0);
-  float limb = 1.0 - 0.6 * (1.0 - mu);   // linear limb darkening, u = 0.6 (display)
-  gl_FragColor = vec4(uColour * limb * 1.6, 1.0);
+  vec3 col = uColour * limbRGB(mu, uTeff);
+  if (uSpots >= 0.0) {
+    vec3 q = normalize(vLocal);
+    float lat = abs(q.y);
+    float belt = smoothstep(0.12, 0.2, lat) * (1.0 - smoothstep(0.55, 0.7, lat));
+    float n = fbm(q * 7.0 + vec3(uSeed)) * 0.5 + 0.5;
+    float th = 0.68 - 0.16 * uSpots;
+    float umbra = smoothstep(th, th + 0.03, n) * belt;
+    float pen = smoothstep(th - 0.05, th, n) * belt;
+    col *= 1.0 - 0.35 * pen - 0.5 * umbra;
+  }
+  gl_FragColor = vec4(col, 1.0);           // centre at the colour pick: a brighter gain clipped the limb law and the spots white
   #include <colorspace_fragment>
 }`;
 
@@ -296,7 +315,7 @@ export class ExoStage {
         this.glowTex = glowTexture();
 
         // star
-        this.starMat = new THREE.ShaderMaterial({ uniforms: { uColour: { value: new THREE.Color(1, 1, 1) } }, vertexShader: PLANET_VS, fragmentShader: STAR_FS });
+        this.starMat = new THREE.ShaderMaterial({ uniforms: { uColour: { value: new THREE.Color(1, 1, 1) }, uTeff: { value: 5772 }, uSpots: { value: -1 }, uSeed: { value: 0 } }, vertexShader: PLANET_VS, fragmentShader: STAR_FS });
         this.star = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), this.starMat);
         this.system.add(this.star);
         this.starGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
@@ -406,8 +425,15 @@ export class ExoStage {
      * `geo` is the geology's textures + river segments (js/exoplanet/geology.js
      * geologyTextures / riverSegments), or null for the plain noise terrain.
      */
-    setPlanet(r, tex, { seed = 0, drawnScale, geo = null } = {}) {
+    setPlanet(r, tex, { seed = 0, drawnScale, geo = null, starLook = null } = {}) {
         this.state = r;
+        // the star's look (star.js starLook): temperature for the limb law, the
+        // spot DISPLAY level (null ⇒ none drawn), and its modelled spin period
+        const su = this.starMat.uniforms;
+        su.uTeff.value = r.star.teffK;
+        su.uSpots.value = starLook && starLook.spots != null ? starLook.spots : -1;
+        su.uSeed.value = seed;
+        this.starSpinDays = starLook ? starLook.spinDays : null;
         const a = r.orbit;
         const U = 100;                                    // 1 unit = 1 % of a
         const starR = U / a.aOverRstar;
@@ -612,6 +638,8 @@ export class ExoStage {
         const P = r.orbit.periodDays;
         if (!this.paused) this.simDays += dt * this.rate * P / 20;     // `rate` orbits per 20 s
         const phase = this.simDays / P;
+        const spin = this.starSpinDays > 0 ? (this.simDays / this.starSpinDays) * 2 * Math.PI : 0;
+        this.star.rotation.y = this.skyStar.rotation.y = spin;
         const ep = this.epoch;
         const dk = ep?.draw?.k ?? 1;
         const o = orbitPosition(phase, ep?.draw?.e ?? r.orbit.e);

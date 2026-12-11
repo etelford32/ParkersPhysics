@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-star-drawn', date: '2026-12-11', pr: null,
+      title: 'Exoplanet Simulator: each star now looks like itself', kind: 'improvement',
+      section: 'deep-space', icon: 'planet',
+      summary: 'The star on the stage is drawn from the same model as its card: its edge darkens and reddens for its temperature, it turns at its own spin, and it carries spots in proportion to how active it is.',
+      highlights: [
+        'A red dwarf is darker and redder toward its edge than the Sun; a hot A star is white and unspotted.',
+        'Scrub back through a planet\'s history and its young star spins faster and shows more spots. The spot pattern itself is invented, and the page says so.',
+      ],
+      links: [{ href: 'exoplanet.html' }],
+    },
     { id: 'exoplanet-swap-star', date: '2026-12-11', pr: null,
       title: 'Exoplanet Simulator: put a different star at the centre of any planet\'s system', kind: 'improvement',
       section: 'deep-space', icon: 'planet',

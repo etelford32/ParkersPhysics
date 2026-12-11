@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: each star now looks like itself</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-star-drawn</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-star-drawn</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;The star on the stage is drawn from the same model as its card: its edge darkens and reddens for its temperature, it turns at its own spin, and it carries spots in proportion to how active it is.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;A red dwarf is darker and redder toward its edge than the Sun; a hot A star is white and unspotted.&lt;/li&gt;&lt;li&gt;Scrub back through a planet&amp;#39;s history and its young star spins faster and shows more spots. The spot pattern itself is invented, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: put a different star at the centre of any planet&#39;s system</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-swap-star</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-swap-star</guid>
@@ -506,16 +516,6 @@
       <category>New layer / feature</category>
       <category>Earth</category>
       <description>&lt;p&gt;The verdict card&amp;#39;s week strip opens a full-screen day view: hour-by-hour conditions, dayparts, and that night&amp;#39;s sky and aurora odds.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Orrery planets placed from the ephemeris</title>
-      <link>https://parkersphysics.com/recent-development.html#orrery-ephemeris</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#orrery-ephemeris</guid>
-      <pubDate>Tue, 20 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Solar System</category>
-      <description>&lt;p&gt;Planets were placed on circles that were only right at page load — Mercury drifted 41° in a month. They now sit on their real ellipses at the simulation date.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

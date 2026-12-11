@@ -104,6 +104,9 @@ function assessBase() {
 }
 
 const assess = () => HF.assessWith(assessBase());
+// How the star is drawn (star.js starLook): its limb law's temperature, its
+// modelled spin and the spot DISPLAY level for its activity at that age.
+const lookOf = (r, ageGyr) => SK.starLook(r.star, SK.describeStar(r.star, { ageGyr }));
 
 function recompute({ restage = true } = {}) {
     if (S.hist || S.histRun) leaveHistory({ stale: true, redraw: false });
@@ -135,10 +138,10 @@ function recompute({ restage = true } = {}) {
             rivers: GEO.riverSegments(geo.geo),
             hasOcean: geo.geo.seaKm != null && geo.geo.stats.oceanFraction > 0,
         };
-        S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g });
+        S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g, starLook: lookOf(r, hostNow().ageGyr) });
         S.stage.selName = S.display || S.planet.name;
         S.stage.setSiblings(S.swap.id ? [] : (S.siblings || []));   // a swapped star: the siblings' orbits no longer belong to it
-        $('xp-scale-note').textContent = `System view: 1 grid unit = 1 % of the orbit's semi-major axis; the star is drawn at its true size, the planet ×${sig(S.stage.enlargement, 2)} enlarged so it can be seen. Planet view: the star is shown at its true angular size from the planet (${sig(angularSizeDeg(r), 2)}° across; the Sun from Earth is 0.53°).`;
+        $('xp-scale-note').textContent = `System view: 1 grid unit = 1 % of the orbit's semi-major axis; the star is drawn at its true size, the planet ×${sig(S.stage.enlargement, 2)} enlarged so it can be seen. Planet view: the star is shown at its true angular size from the planet (${sig(angularSizeDeg(r), 2)}° across; the Sun from Earth is 0.53°). ${starDrawNote(r)}`;
     }
 }
 
@@ -379,7 +382,7 @@ function showFrame(H, b) {
     H.frameShown = b.tMyr;
     H.reliefShown = b.reliefKey;
     if (!b.ok || !S.stage) return;
-    S.stage.setPlanet(b.r, b.tex, { seed: shaderSeed(seedNow()), geo: b.geo });
+    S.stage.setPlanet(b.r, b.tex, { seed: shaderSeed(seedNow()), geo: b.geo, starLook: lookOf(b.r, b.tMyr / 1000) });   // the star as it was then: a young star spins fast
     S.stage.setEpoch(b.epoch);
 }
 
@@ -692,6 +695,13 @@ function renderClimate(r) {
 // ── transits and eclipses ──────────────────────────────────────────────────
 // ── the star, beside the Sun (js/exoplanet/star.js computes every number) ──
 const SUN_D = SK.SUN_DESCRIPTION();
+function starDrawNote(r) {
+    const look = lookOf(r, hostNow().ageGyr);
+    const spin = look.spinDays ? `it turns once every ${sig(look.spinDays, 2)} days (modelled)` : 'it is not spun — no spin law covers a star of this mass';
+    const spots = look.spots != null ? 'its spots are drawn in proportion to its modelled X-ray activity, in an invented pattern' : 'it is drawn without spots, because its activity cannot be computed';
+    return `The star’s limb darkening and colour come from a grey-atmosphere model at its temperature (a model that darkens the Sun’s limb ~9 % too much); ${spin}; ${spots}.`;
+}
+
 // ── S3 · swap the star ─────────────────────────────────────────────────────
 const SWAP_AGE_TEXT = {
     system: 'kept at the system’s own age',
