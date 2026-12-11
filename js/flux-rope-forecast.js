@@ -55,6 +55,7 @@ import {
 import { measureBzNoise, sheathDeltaFromNoise, assimSigmaFromNoise }
     from './flux-rope-noise.js';
 import { fromArrays } from './solar-wind-driver.js';
+import { ensembleStability } from './flux-rope-stability.js';
 
 const AU_KM = 1.495978707e8;
 
@@ -143,6 +144,10 @@ export function summarizeForecast(fan, prior, launchMs, extras = {}) {
         minBzP5: Number.isFinite(minP5) ? minP5 : null,
         ...extras,
     };
+}
+
+function safeStability(ens, ropes, weights) {
+    try { return ensembleStability(ens, ropes, { weights }); } catch { return null; }
 }
 
 /**
@@ -298,6 +303,10 @@ export async function computeFluxRopeForecast(opts = {}) {
         sigmaNt,                     // the filter σ actually used
         driver,
         sourcePriors,                // null unless cfg.sourcePrior (per rope, launch-ascending)
+        // Spec §22 instability layer — DIAGNOSTIC: how far each rope's kink
+        // grows before 1 AU, over the (assimilated) members. Never feeds
+        // back into the fan. null if it could not be computed.
+        stability: safeStability(prior, preset.ropes, fan.weights),
         summary: summarizeForecast(fan, prior, launchMs, { nRopes }),
     };
 }

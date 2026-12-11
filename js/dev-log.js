@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'flux-rope-kink-stability', date: '2026-12-11', pr: null,
+      title: 'Flux Rope Simulator: will this CME twist itself out of shape before it reaches Earth?', kind: 'improvement',
+      section: 'space-weather', icon: 'flux-rope',
+      summary: 'Every CME forecast now says how far the rope\'s kink instability can grow on the way to Earth. A twisted magnetic rope can buckle into a corkscrew and turn, which would change the magnetic field it brings; the forecast assumes it arrives intact, and now checks that.',
+      highlights: [
+          'Built on recent research from NASA Goddard (Capellas Coderque, Balmaceda and Nieves-Chinchilla, 2026, and the 2020 study it extends): the growth rate of every way a twisted rope can buckle, worked out from the rope\'s own magnetic structure. Our solver reproduces the published equations exactly and a classic threshold from 1962.',
+          'The answer for the CMEs we have fitted so far: the buckling grows too slowly in the solar wind to matter before Earth (at most about one e-folding against the 4–5 it needs). The forecast flags any ensemble member where that stops being true.',
+          'The Flux Rope Simulator has a new Kink stability panel: turn the twist and field up and watch the rope cross into the regime where its predicted orientation can no longer be trusted.',
+          'It is a check, not a change: the forecast fans and probabilities are exactly what they were. The rope density it assumes is recalled from the literature and the panel says so.',
+      ],
+      links: [{ href: 'flux-rope.html' }, { href: 'flux-rope-live.html' }] },
     { id: 'earthview-3d-terrain', date: '2026-12-11', pr: null,
       title: 'EarthView: real 3D mountains when you zoom in, and one click to analyse the place in Climalytix', kind: 'simulation',
       section: 'earth-orbit', icon: 'earth',

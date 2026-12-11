@@ -258,7 +258,9 @@ export async function loadFluxRopeKernel(source) {
                 minBz: copyF32(x.fr_ens_minbz_ptr(), members),
                 // Per-member sampled params for envelope rendering:
                 // [lonDeg, latDeg, tiltDeg, v0Kms, gammaPerKm, sigma1AuAu,
-                //  handedness] × (members × ropesPerMember), member-major —
+                //  handedness, twistTurns, b1AuNt] × (members ×
+                //  ropesPerMember), member-major — the last two appended in
+                //  v1.7 (spec §22) for the instability layer —
                 // record (m, r) at (m·ropesPerMember + r)·stride.
                 memberStride: stride,
                 memberParams: copyF32(x.fr_ens_member_params_ptr(), members * ropesPerMember * stride),

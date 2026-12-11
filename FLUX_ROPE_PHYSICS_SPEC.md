@@ -896,3 +896,95 @@ Members apply the same corrections to their OWN sampled directions
 validation ledger's Brier/reliability scores on P(hit) justify fitted
 values — deflection is exactly the mechanism single-event hindcasts
 cannot constrain but a per-flare ledger can.
+
+## 22. Instability growth (v1.7 — a diagnostic layer, measured before it was coupled)
+
+Source: Capellas Coderque, Balmaceda & Nieves-Chinchilla (Sol. Phys.
+2026, doi:10.1007/s11207-026-02778-z) generalise the kink growth-rate
+analysis of Florido-Llinas, Nieves-Chinchilla & Linton (Sol. Phys. 295,
+118, 2020; method of Linton, Longcope & Fisher 1996) to instabilities of
+ANY azimuthal order on the circular-cylindrical model. The 2026 paper was
+NOT readable from the build machine (Springer is egress-blocked; no
+arXiv preprint) — its findings are quoted from search results and carry
+`verified: 'search'` (`PAPER_FINDINGS` in js/flux-rope-instability.js).
+The 2020 paper was read in full and is the equation oracle.
+
+**Solver** (`js/flux-rope-instability.js`, PURE). Straight cylinder of
+radius R, B = Bθ(r)θ̂ + Bz(r)ẑ, uniform density, INCOMPRESSIBLE
+displacement ξ ∝ exp(i(mθ + kz) + γt), FREE boundary, field-free plasma
+of the same density outside. With λ = ργ² (μ0 = 1), F = kBz + mBθ/r,
+D = λ + F², M = m² + k²r²:
+
+```
+(f ξ')' = g ξ,   f = r³D/M
+g = rD[1 + (k²r² − m²)/M²] − k²r²(|B|²)'/M
+    − 2k²r[Bθ²(m² − k²r²) + 2kmrBθBz]/M² − 4k²rBθ²F²/(MD)
+𝔇(λ) = R D ξ'(R) + [λ + k²|B(R)|² + λ M K_m(κ)/(κ(−K_m'(κ)))] ξ(R),  κ = |k|R
+```
+
+derived symbolically (linearised incompressible momentum; ξθ, ξz and the
+total-pressure perturbation eliminated) and EXACT to the 2020 paper's
+eqs. 10–11 at m = 1 (gate: |Δ| < 1e-12). Growth γ = √λ̃ · v_A0/R. Roots
+are bracketed on a log λ scan and found by Brent; the k search is DENSE
+beside the boundary resonance k_R = −mBθ(R)/(RBz(R)) plus a coarse sweep
+— the unstable bands are narrow (Δk̃ ≈ 0.05 for Lundquist).
+
+**Measured (pinned in `tests/flux-rope-instability.mjs`).**
+- Lundquist in a rigid wall: threshold α ∈ (3.165, 3.19) — Voslamber &
+  Callebaut's 3.176. Free boundary: α ∈ (3.165, 3.21) (2020 paper: 3.2,
+  by extrapolation). NEGATIVE CONTROL: a 0.25-step uniform k grid steps over
+  the band and calls α = 3.19 stable — which is how the first build of
+  this solver got 3.22.
+- The kernel's Lundquist rope (ασ = 2.405) is always kink-stable.
+- Gold–Hoyle (the kernel default): growth rises steeply but continuously
+  with q = TR — λ̃ = 2e-5 at q 0.6, 5.9e-4 at 1.0, 1.6e-3 at 1.2, 1.3e-2
+  at 2.0. The 2020 paper's q_crit = 1.2 (an exponential fit to λ̃ ∈
+  1e-10…1e-8, extrapolated to zero) is NOT a zero of growth here: a band
+  at k̃ ≈ −(0.75…1)q is unstable below it. Recorded as a disagreement,
+  not tuned. An INFINITE twisted cylinder is unstable at any twist
+  (Kruskal–Shafranov read for L → ∞), so the physical cut is length: only
+  |k̃| ≥ 2πR/L fits in the rope (L = πd ⇒ |k̃| ≥ q/τ), and a rope of ≤ 1
+  turn cannot host the kink (Φ ≤ 2π, recovered).
+- Force-free ropes: m = 1 is the fastest mode (GH q 2, Lundquist α 3.6).
+  Non-force-free CC[1,1] τ 2, C̃ 0.6: λ̃ = 5.4e-3 / 9.5e-3 / 1.3e-2 for
+  m = 1 / 2 / 3 — the 2026 paper's "Lorentz forces let elliptical and
+  higher modes outgrow the kink", reproduced qualitatively.
+
+**Rope layer** (`js/flux-rope-stability.js`, PURE). Along the kernel's
+OWN §4–§5 laws (DBM d(t), σ(d), B(d)): q(d) = 2τσ(d)/d — growing as
+d^(n_σ−1), so a rope is MORE kink-prone at 1 AU than at 21.5 R☉ —
+growth from the baked table `GH_KINK_GROWTH[1/τ][q]`
+(`scripts/bake-flux-rope-instability.mjs`, `--check`; q > 4 is HELD, so
+past it N is a lower bound), γ = growth · v_A/σ with v_A from the rope density
+n = 8 cm⁻³ (d/AU)^−2.4 (`DENSITY`, FROM MEMORY, `verified: false`), and
+the e-fold count N(t) = ∫γ dt. A ~1 % seed perturbation reaches order
+unity at N = ln 100 = 4.6 (`EFOLD_NONLINEAR`).
+
+**The finding that decided the coupling.** No fitted preset (16 ropes)
+reaches 4.6 e-folds before 1 AU: N = 0.09–1.07 (St. Patrick v1, τ 7,
+q₁AU 2.03, is the most twisted: N 1.07, growth time ~190 h at 1 AU
+against a 60 h transit). Kink growth is slow in the heliosphere because
+v_A/σ is small; a rope launched at 21.5 R☉ arrives as the coherent tube
+the kernel assumes, with its twist and orientation intact. A kernel
+"twist relaxation" knob would therefore be inert on every event we can
+score, so it was NOT built. What it takes to cross the line (measured): τ 15,
+σ 0.2 AU and a slow launch still stop at 3.1 e-folds with B₁AU 30 nT and
+reach 6.2 with 60 nT (N ∝ B exactly — v_A ∝ B). What ships instead:
+
+- the kernel's per-member record gained `twist_turns` and `b_1au_nt`
+  (`MEMBER_STRIDE` 7 → 9, APPENDED — every stride-reading consumer is
+  unchanged);
+- the shared provider (`js/flux-rope-forecast.js`) returns `stability`
+  — per rope, the (assimilation-weighted) e-fold median / p95, q at
+  1 AU and the fraction of members past the nonlinear line. It is a
+  DIAGNOSTIC: it never feeds back into the fan. A member or fit that
+  crosses 4.6 is a rope whose sampled twist the kernel cannot honestly
+  carry to Earth unchanged (twist → writhe → axis rotation), and the
+  forecast says so instead of silently flying it.
+
+**Not modelled, stated.** The rope is straight, uniformly twisted and
+isolated (no ambient field or flow shear); growth is linear and
+quasi-static; the corona below 21.5 R☉ — where eruption-time kinking
+actually happens — is outside the kernel; a kinked rope's rotation
+(sense set by chirality, Green et al. 2007 — unverified here) is not
+applied. Lundquist ropes are skipped (always stable at ασ = 2.405).

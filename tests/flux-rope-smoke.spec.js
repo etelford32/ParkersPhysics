@@ -129,4 +129,25 @@ test.describe('flux-rope simulator', () => {
         await expect(page.locator('#fr-assim-status')).toHaveText(/no observed data/);
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
+
+    test('kink stability panel (spec §22): follows the active rope, flags a nonlinear one', async ({ page }) => {
+        await expect(page.locator('#fr-s-phit')).not.toHaveText('—', { timeout: 20_000 });
+        const panel = page.locator('#fr-kink-panel');
+        // Default event: a fitted rope that arrives coherent.
+        await expect(page.locator('#fr-kink-n')).toHaveText(/^\d+\.\d\d$/, { timeout: 10_000 });
+        await expect(page.locator('#fr-kink-frac')).toHaveText(/%$/);
+        expect(['quiet', 'growing']).toContain(await panel.getAttribute('data-verdict'));
+        const n0 = parseFloat(await panel.getAttribute('data-efolds'));
+        // Twist up, field up, slow it down → the kink has time to go nonlinear.
+        await page.locator('#p-twistTurns').fill('12');
+        await page.locator('#p-sigma1AuAu').fill('0.2');
+        await page.locator('#p-b1AuNt').fill('60');
+        await page.locator('#p-v0Kms').fill('400');
+        await expect(panel).toHaveAttribute('data-verdict', 'nonlinear', { timeout: 10_000 });
+        expect(parseFloat(await panel.getAttribute('data-efolds'))).toBeGreaterThan(n0);
+        // Lundquist ropes sit below the threshold — classed stable.
+        await page.locator('#p-profile').selectOption('lundquist');
+        await expect(panel).toHaveAttribute('data-verdict', 'stable', { timeout: 10_000 });
+        expect(errors, errors.join('\n')).toHaveLength(0);
+    });
 });

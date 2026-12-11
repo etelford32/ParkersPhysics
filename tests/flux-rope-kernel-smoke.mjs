@@ -90,8 +90,9 @@ const arrivals = Array.from(ens.arrivalH).filter(Number.isFinite);
 check('arrival distribution populated', arrivals.length > 500,
     `${arrivals.length} hits, median ≈ ${arrivals.sort((a, b) => a - b)[arrivals.length >> 1].toFixed(1)} h`);
 check('member params exported for envelope rendering',
-    ens.memberStride === 7 && ens.memberParams.length === 7 * ens.members
-    && Math.abs(ens.memberParams[6]) === 1, // handedness slot is ±1
+    ens.memberStride === 9 && ens.memberParams.length === 9 * ens.members
+    && Math.abs(ens.memberParams[6]) === 1 // handedness slot is ±1
+    && ens.memberParams[7] >= 0.1 && ens.memberParams[8] > 0, // §22 twist, B₁AU appended
     `stride ${ens.memberStride}, ${ens.memberParams.length} floats`);
 
 // ── St. Patrick's 2015 validation (spec §8) ──────────────────────────────────
@@ -284,7 +285,7 @@ k.setRopes(GANNON_FIT.ropes);
 k.setSpreads({});
 const gEns = k.ensembleRun(2024, 500, gT0S, gStepS, gN, L1_OBSERVER);
 check('gannon ensemble: joint train sampling', gEns.ropesPerMember === 2
-    && gEns.memberParams.length === 2 * 7 * gEns.members);
+    && gEns.memberParams.length === 2 * gEns.memberStride * gEns.members);
 check('gannon ensemble: P(hit) strong', gEns.pHit > 0.6, `${gEns.pHit.toFixed(2)}`);
 check('gannon ensemble: P(min Bz < −20 nT) calls a severe storm',
     gEns.pMinBzBelow(-20) > 0.5, `${gEns.pMinBzBelow(-20).toFixed(2)}`);

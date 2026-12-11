@@ -399,6 +399,30 @@ the same crate.
   PostgREST with the 1000-row cap + kind CHECK and an HTML gateway; the
   pre-fix cron fails 8/9).
 
+### v1.7 — instability growth (2026-12-11, spec §22) — a DIAGNOSTIC, measured before coupling
+
+Adapted from Capellas Coderque, Balmaceda & Nieves-Chinchilla (Sol. Phys.
+2026 — not readable from the build machine; findings `verified: 'search'`)
+on the method of Florido-Llinas, Nieves-Chinchilla & Linton (2020, read in
+full). Built: `js/flux-rope-instability.js` (general-m linear ideal-MHD
+growth solver, free boundary; reduces exactly to the 2020 paper at m = 1;
+reproduces Voslamber & Callebaut's wall threshold 3.176), the baked
+Gold–Hoyle kink table (`scripts/bake-flux-rope-instability.mjs`), the rope
+layer `js/flux-rope-stability.js` (e-folds along the kernel's own §4–§5
+laws), the kernel's member record extended with twist + B₁AU (stride 9),
+`stability` on the shared provider, and readouts on flux-rope.html (Kink
+stability panel) and the dashboard forecast panel.
+
+**Decision on record:** the kernel is NOT coupled to the kink. Every
+fitted preset reaches 0.09–1.07 e-folds before 1 AU (nonlinear ≈ 4.6), so a
+twist-relaxation / rotation knob would be inert on every event we can
+score. Revisit only if the ledger produces events whose posterior members
+cross the line (the provider's `stability[*].fracNonlinear` says when).
+Open: the rope density law is recalled (`DENSITY.verified: false`); the
+2026 paper's ζ (Lorentz-force) parameterisation is not reproduced because
+its definition could not be read; q > 4 is held by the table; the GH
+disagreement with the 2020 paper's q_crit = 1.2 is recorded, not resolved.
+
 ## 5. Data inputs
 
 Launch parameters seeded from NASA DONKI CME analyses (manual entry is the v1

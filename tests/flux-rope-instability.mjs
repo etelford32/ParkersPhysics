@@ -1,0 +1,204 @@
+// flux-rope-instability.mjs — gate for the spec §22 instability layer:
+// the general-m linear growth solver (js/flux-rope-instability.js), the
+// baked kink table (js/flux-rope-instability-table.js) and the rope /
+// ensemble assessment (js/flux-rope-stability.js). Pure node, no network:
+//
+//   node tests/flux-rope-instability.mjs
+//
+// The solver is held to INDEPENDENT oracles, never to itself:
+//   – Florido-Llinas, Nieves-Chinchilla & Linton 2020 eq. 10 (m = 1, read
+//     from the arXiv text) — the general form must reduce to it exactly;
+//   – Voslamber & Callebaut 1962: a Lundquist rope in a rigid wall goes
+//     kink-unstable at α = 3.176 (quoted by the 2020 paper);
+//   – the 2020 paper's free-boundary Lundquist α ≈ 3.2;
+//   – Abramowitz & Stegun values of K₀, K₁, K₂ and the first zero of J₀.
+// Each threshold check carries a NEGATIVE CONTROL: the coarse uniform k grid
+// the first build used steps over the narrow unstable band.
+
+import * as I from '../js/flux-rope-instability.js';
+import { GH_KINK_Q, GH_KINK_INV_TAU, GH_KINK_GROWTH } from '../js/flux-rope-instability-table.js';
+import * as S from '../js/flux-rope-stability.js';
+import * as P from '../js/flux-rope-presets.js';
+
+let failures = 0;
+function check(label, ok, detail = '') {
+    if (ok) console.log(`  ok  ${label}${detail ? ` — ${detail}` : ''}`);
+    else { failures++; console.error(`FAIL  ${label}${detail ? ` — ${detail}` : ''}`); }
+}
+const rel = (a, b) => Math.abs(a - b) / Math.max(1e-300, Math.abs(b));
+
+// ── 1. Special functions ─────────────────────────────────────────────────
+{
+    const K = [[0, 1, 0.4210244382407083], [1, 1, 0.6019072301972346], [2, 2, 0.2537597545660559],
+        [1, 0.1, 9.853844780870606]];
+    const worst = Math.max(...K.map(([n, x, v]) => rel(I.besselK(n, x), v)));
+    check('besselK matches tabulated K_ν(x)', worst < 1e-9, `worst rel ${worst.toExponential(1)}`);
+    // Recurrence K_{n+1} = K_{n−1} + (2n/x) K_n — independent of any table.
+    let wr = 0;
+    for (const x of [0.02, 0.7, 3, 9]) for (const n of [1, 2, 3]) {
+        wr = Math.max(wr, rel(I.besselK(n + 1, x), I.besselK(n - 1, x) + (2 * n / x) * I.besselK(n, x)));
+    }
+    check('besselK obeys the three-term recurrence', wr < 1e-10, `worst rel ${wr.toExponential(1)}`);
+    const j0z = I.besselJ(0, 2.404825557695773);
+    check('besselJ: first zero of J₀ at 2.404826', Math.abs(j0z) < 1e-13, `J₀ = ${j0z.toExponential(1)}`);
+    check('besselJ: J₁(1) = 0.4400505857', rel(I.besselJ(1, 1), 0.44005058574493355) < 1e-13);
+}
+
+// ── 2. The general-m equations reduce EXACTLY to the 2020 paper at m = 1 ──
+{
+    let worst = 0;
+    const profiles = [I.goldHoyle(1.3), I.lundquist(3.4), I.circularCylindrical(1, 0, 1.5, 0.7),
+        I.circularCylindrical(2, 1, 2.0, 1.1)];
+    for (const p of profiles) {
+        for (const [k, lam, r] of [[-0.8, 0.01, 0.3], [1.7, 0.2, 0.9], [-3.1, 1e-4, 0.55], [0.4, 2.5, 0.99]]) {
+            const a = I.coefficients(p, 1, k, lam, r), b = I.coefficientsFL2020(p, k, lam, r);
+            worst = Math.max(worst, rel(a.f, b.f), Math.abs(a.g - b.g) / (Math.abs(b.g) + Math.abs(b.f) + 1e-12));
+        }
+    }
+    check('general-m (f, g) ≡ Florido-Llinas et al. 2020 eq. 10 at m = 1', worst < 1e-12,
+        `worst ${worst.toExponential(1)} over 4 profiles × 4 points`);
+    // Self-adjointness is built in: the ODE is (f ξ')' = g ξ. A mode-m
+    // profile's f must scale as 1/(m²+k²r²) — checked at m = 2 against m = 1.
+    const p = I.goldHoyle(1.0);
+    const c1 = I.coefficients(p, 1, -0.5, 0.05, 0.6), c2 = I.coefficients(p, 2, -0.5, 0.05, 0.6);
+    const F2 = -0.5 * c2.bz + 2 * c2.bt / 0.6;
+    const expect = 0.6 ** 3 * (0.05 + F2 * F2) / (4 + 0.25 * 0.36);
+    check('mode-m f = r³(λ + F²)/(m² + k²r²)', rel(c2.f, expect) < 1e-14 && c1.f > 0);
+}
+
+// ── 3. Thresholds against published values ───────────────────────────────
+const FLOOR = 1e-9;
+const unstable = (p, opts = {}) => I.fastestGrowth(p, 1, { lamMin: FLOOR * 0.5, ...opts }).lam >= FLOOR;
+{
+    const lo = unstable(I.lundquist(3.165), { boundary: 'wall' });
+    const hi = unstable(I.lundquist(3.19), { boundary: 'wall' });
+    check('Lundquist in a rigid wall: stable at α 3.165, unstable at 3.19 (Voslamber & Callebaut 3.176)',
+        !lo && hi);
+    const coarse = { kMin: -4, kMax: 4, nCoarse: 32, nCluster: 0 };
+    const missed = unstable(I.lundquist(3.19), { boundary: 'wall', ...coarse });
+    check('NEGATIVE CONTROL: a 0.25-step uniform k grid steps over the band', !missed,
+        'it calls α = 3.19 stable');
+    const freeLo = unstable(I.lundquist(3.165)), freeHi = unstable(I.lundquist(3.21));
+    check('Lundquist free boundary: stable 3.165, unstable 3.21 (2020 paper: 3.2, extrapolated)',
+        !freeLo && freeHi);
+}
+{
+    // The kernel's Lundquist ropes sit at ασ = 2.405 — always stable.
+    check('the kernel\'s Lundquist rope (ασ = 2.405) is kink-stable', !unstable(I.lundquist(2.405)));
+}
+{
+    // Gold–Hoyle: MEASURED disagreement with the 2020 paper's q_crit = 1.2 —
+    // a narrow band at k ≈ −(0.75…1)q is unstable well below it. Pinned so a
+    // change that loses (or invents) the band fails here.
+    const g12 = I.fastestGrowth(I.goldHoyle(1.2), 1);
+    check('Gold–Hoyle q = 1.2: λ̃ = 1.6e-3 (the 2020 paper\'s threshold is not a zero of growth)',
+        rel(g12.lam, 1.605e-3) < 0.03 && g12.k < -0.85 * 1.2 * 0.9 && g12.k > -1.2,
+        `λ̃ ${g12.lam.toExponential(3)} at k̃ ${g12.k.toFixed(3)}`);
+    const seq = [0.6, 1.0, 1.5, 2.0].map((q) => I.fastestGrowth(I.goldHoyle(q), 1).lam);
+    check('Gold–Hoyle growth rises monotonically with twist', seq.every((v, i) => i === 0 || v > seq[i - 1]),
+        seq.map((v) => v.toExponential(2)).join(' < '));
+    // Finite length: only |k̃| ≥ q/τ fits in the rope; at τ = 1 turn the band
+    // (|k̃| < q) is excluded — the Kruskal–Shafranov limit Φ = 2π, recovered.
+    const oneTurn = I.fastestGrowth(I.goldHoyle(2.0), 1, { kAbsMin: 2.0 });
+    check('one-turn rope cannot host the kink (Φ ≤ 2π)', oneTurn.lam === 0);
+}
+
+// ── 4. Which mode wins (the 2026 paper's finding, reproduced) ─────────────
+{
+    const ff = [I.goldHoyle(2.0), I.lundquist(3.6)].map((p) => I.modeSpectrum(p, { mMax: 3 }));
+    check('force-free ropes: the kink (m = 1) is the fastest mode', ff.every((s) => s.dominant === 1),
+        ff.map((s) => s.modes.map((m) => `${m.m}:${m.lam.toExponential(1)}`).join(' ')).join(' | '));
+    const nff = I.modeSpectrum(I.circularCylindrical(1, 1, 2.0, 0.6), { mMax: 3 });
+    const [l1, l2, l3] = nff.modes.map((m) => m.lam);
+    check('non-force-free CC[1,1] (Lorentz forces): m = 2 and 3 outgrow the kink',
+        l2 > 1.3 * l1 && l3 > l2 && nff.dominant !== 1,
+        `λ̃ ${l1.toExponential(2)} / ${l2.toExponential(2)} / ${l3.toExponential(2)}`);
+}
+
+// ── 5. The baked table is the solver's ────────────────────────────────────
+{
+    const picks = [[0, 3], [3, 10], [4, 12]];
+    let worst = 0;
+    for (const [i, j] of picks) {
+        const q = GH_KINK_Q[j], it = GH_KINK_INV_TAU[i];
+        const g = I.fastestGrowth(I.goldHoyle(q), 1, { kAbsMin: it * q, lamMin: 1e-9 }).growth;
+        worst = Math.max(worst, rel(Number(g.toPrecision(6)), GH_KINK_GROWTH[i][j]));
+    }
+    check('table rows re-derive from fastestGrowth (3 sampled cells)', worst < 1e-9,
+        `worst ${worst.toExponential(1)} — full check: node scripts/bake-flux-rope-instability.mjs --check`);
+    let nodes = 0;
+    for (let i = 0; i < GH_KINK_INV_TAU.length; i++) {
+        for (let j = 0; j < GH_KINK_Q.length; j++) {
+            const tau = GH_KINK_INV_TAU[i] > 0 ? 1 / GH_KINK_INV_TAU[i] : 1e9;
+            if (rel(S.kinkGrowth(GH_KINK_Q[j], tau), GH_KINK_GROWTH[i][j]) > 1e-12 && GH_KINK_GROWTH[i][j] > 0) nodes++;
+        }
+    }
+    check('kinkGrowth interpolates exactly through every node', nodes === 0, `${nodes} off`);
+    check('kinkGrowth holds above q = 4 and vanishes below 0.3',
+        S.kinkGrowth(9, 5) === S.kinkGrowth(4, 5) && S.kinkGrowth(0.25, 5) === 0);
+}
+
+// ── 6. Rope assessment along the kernel's own laws ─────────────────────────
+{
+    const rope = { ...P.ST_PATRICK_FIT.rope };
+    const a = S.assessRope(rope);
+    check('twist angle q = 2τσ/d grows as d^(n_σ−1) in transit', a.q1 > a.q0
+        && rel(a.q1 / a.q0, Math.pow(a.track.at(-1).d / a.track[0].d, 0.14)) < 1e-9,
+        `q ${a.q0.toFixed(2)} → ${a.q1.toFixed(2)}`);
+    const fine = S.assessRope(rope, { steps: 4000 });
+    check('e-fold quadrature converged (400 vs 4000 nodes)', rel(a.efolds, fine.efolds) < 0.01,
+        `${a.efolds.toFixed(4)} vs ${fine.efolds.toFixed(4)}`);
+    // γ ∝ v_A ∝ n^−1/2 at every distance ⇒ N scales EXACTLY as √(n_ref/n).
+    const dense = S.assessRope(rope, { density: { ...S.DENSITY, n1AuCm3: 4 * S.DENSITY.n1AuCm3 } });
+    check('e-folds scale as n^−1/2 (density identity)', rel(dense.efolds, a.efolds / 2) < 1e-9);
+    check('Lundquist ropes are classed stable', S.assessRope({ ...rope, profile: 'lundquist' }).efolds === 0);
+
+    // THE MEASURED FINDING: no fitted preset's kink reaches the nonlinear
+    // line (ln 100 = 4.6 e-folds) before 1 AU. Pinned — if a re-fit crosses
+    // it, the kernel's "rope keeps its twist and orientation" assumption no
+    // longer holds for that event, and this gate says so.
+    const all = [];
+    (function walk(o, path) {
+        for (const [k, v] of Object.entries(o)) {
+            if (!v || typeof v !== 'object') continue;
+            if (v.twistTurns !== undefined && v.sigma1AuAu !== undefined) all.push([path + k, S.assessRope(v)]);
+            else walk(v, path + k + '.');
+        }
+    })(P, '');
+    const worst = all.reduce((m, x) => (x[1].efolds > m[1].efolds ? x : m));
+    check(`every preset rope stays below ${S.EFOLD_NONLINEAR.toFixed(1)} e-folds before 1 AU`,
+        all.length >= 10 && worst[1].efolds < S.EFOLD_NONLINEAR,
+        `${all.length} ropes, most twisted ${worst[0]}: N ${worst[1].efolds.toFixed(2)}`);
+    check('St. Patrick v1 fit (τ = 7, q₁AU 2.03): ~1.1 e-folds, growth time ~190 h at 1 AU',
+        rel(a.efolds, 1.07) < 0.05 && a.growthTimeH1Au > 150 && a.growthTimeH1Au < 240,
+        `N ${a.efolds.toFixed(2)}, ${a.growthTimeH1Au.toFixed(0)} h`);
+    // What it TAKES (measured): twist alone is not enough — τ 15, σ 0.2 AU,
+    // a slow rope still stops at ~3 e-folds with 30 nT; it needs a STRONG
+    // field too (v_A ∝ B). q > 4 is held by the table, so these are lower
+    // bounds.
+    const twisted = S.assessRope({ ...rope, twistTurns: 15, sigma1AuAu: 0.2, v0Kms: 450, b1AuNt: 30 });
+    const strong = S.assessRope({ ...rope, twistTurns: 15, sigma1AuAu: 0.2, v0Kms: 450, b1AuNt: 60 });
+    check('τ 15 / σ 0.2 AU / slow: linear at 30 nT, nonlinear at 60 nT (N ∝ B)',
+        twisted.verdict.id === 'growing' && strong.verdict.id === 'nonlinear'
+        && rel(strong.efolds, 2 * twisted.efolds) < 1e-9,
+        `N ${twisted.efolds.toFixed(2)} → ${strong.efolds.toFixed(2)}`);
+}
+
+// ── 7. Ensemble layer over a kernel-shaped member record ──────────────────
+{
+    const M = 4, S9 = 9, rope = P.ST_PATRICK_FIT.rope;
+    const mp = new Float32Array(M * S9);
+    const twists = [3, 5, 7, 15];
+    twists.forEach((tw, m) => mp.set([0, 0, 0, 450, 0.3e-7, 0.2, 1, tw, 60], m * S9));
+    const ens = { members: M, memberStride: S9, ropesPerMember: 1, memberParams: mp };
+    const st = S.ensembleStability(ens, [rope]);
+    check('ensembleStability: one entry per rope, fraction nonlinear counts members',
+        st.length === 1 && st[0].fracNonlinear === 0.25, `nonlinear ${st[0].fracNonlinear}`);
+    const wst = S.ensembleStability(ens, [rope], { weights: new Float32Array([0, 0, 0, 1]) });
+    check('assimilation weights carry through', wst[0].fracNonlinear === 1 && wst[0].efoldsP50 > S.EFOLD_NONLINEAR);
+    check('a pre-§22 member record (stride 7) yields null, never a guess',
+        S.ensembleStability({ ...ens, memberStride: 7 }, [rope]) === null);
+}
+
+console.log(failures ? `\n${failures} failure(s)` : '\nall flux-rope instability checks passed');
+process.exit(failures ? 1 : 0);

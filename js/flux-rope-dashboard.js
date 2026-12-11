@@ -53,6 +53,23 @@ const GRID_HOURS = 120;
 const MEMBERS = 500;
 const SEED = 6180;              // fixed → the panel is deterministic per event
 
+/**
+ * The spec §22 instability diagnostic as one line: the most kink-prone rope
+ * of the train. Never changes the fan — it says whether the kernel's
+ * "the rope keeps its twist and orientation to Earth" assumption holds.
+ */
+function kinkLine(stability) {
+    if (!Array.isArray(stability) || !stability.length) return '';
+    const worst = stability.reduce((a, b) => (b.efoldsP50 > a.efoldsP50 ? b : a));
+    const nl = Math.round(100 * Math.max(...stability.map((s) => s.fracNonlinear)));
+    const ok = worst.verdict.id !== 'nonlinear' && nl < 10;
+    return `<div class="frd-event frd-kink" data-verdict="${worst.verdict.id}"
+        style="color:${ok ? '#7fe6c3' : '#ffb36b'}" title="Linear ideal-MHD kink growth along each member's own twist and kinematics (Florido-Llinas et al. 2020; Capellas Coderque et al. 2026). Straight isolated rope, assumed density — a diagnostic, not part of the forecast.">
+        Kink stability · ${worst.efoldsP50.toFixed(1)} e-folds before 1 AU (median member; ~4.6 = nonlinear)
+        · ${nl}% of members past it — ${ok ? 'the rope should arrive as a coherent tube' : 'twist and orientation are suspect for those members'}
+    </div>`;
+}
+
 export async function mountFluxRopeDashboard(containerId) {
     const host = document.getElementById(containerId);
     if (!host) return;
@@ -156,6 +173,7 @@ export async function mountFluxRopeDashboard(containerId) {
                     <div class="frd-stat"><div class="v">${arrTxt}</div><div class="k">arrival window (P10–P90, UTC)</div></div>
                 </div>
             </div>
+            ${kinkLine(fc.stability)}
             <div class="frd-foot">
                 <span>Fan: ensemble 5–95% / 25–75% Bz at L1 · amber = observed DSCOVR/ACE · magnetic config is a wide prior (cone fits don't constrain it)</span>
                 <a href="flux-rope.html">Open in the Flux Rope Simulator →</a>
