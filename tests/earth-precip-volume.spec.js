@@ -6,9 +6,9 @@
  *     npx playwright test tests/earth-precip-volume.spec.js --workers=1 --trace off
  *
  * The arithmetic is node-gated (tests/weather-derived.mjs). This pins, in the page:
- *   1. routing: the layer is ticked by default but drawn only at a marching
- *      governor tier (a software rasteriser is not one) or when the reader
- *      ticks it by hand; it reads the SAME weather/cloud/wind entries as the
+ *   1. routing: the layer is ticked by default and drawn on every cloud
+ *      path — on a software rasteriser the decal one, from the composite
+ *      shell, 10 steps at quarter resolution; it reads the SAME weather/cloud/wind entries as the
  *      clouds; it sits under the clouds (2.95 < 3.0) and under the wind trails;
  *   2. the shader's kernel, run ON THE GPU for a planted column, gives the JS
  *      kernel's surviving mass at every depth (dry desert drizzle → virga;
@@ -51,7 +51,12 @@ test.describe('EarthView rain shafts', () => {
         const { errors } = await boot(page);
         await expect(page.locator('#lyr-shafts')).toBeChecked();
         const st0 = await page.evaluate(() => window.__precipShafts.state());
-        expect(st0.visible, 'drawn by default only at a marching governor tier').toBe(st0.quality > 0.45);
+        expect(st0.visible, 'drawn by default on every cloud path').toBe(true);
+        // A software rasteriser draws the decal clouds: the shafts follow them.
+        expect(st0.mode, 'decal mode on the 2-D cloud path').toBe('decal');
+        expect(st0.drawnBaseKm, 'from the composite shell (mid-deck centroid)').toBeCloseTo(4.5, 6);
+        expect(st0.steps, 'the cheaper decal march').toBe(10);
+        expect(st0.scale, '…at quarter resolution').toBe(0.25);
 
         const shared = await page.evaluate(() => window.__precipShafts.sharesCloudInputs());
         expect(shared, 'shafts read the clouds\' own weather, cloud and wind entries').toBe(true);
@@ -61,13 +66,13 @@ test.describe('EarthView rain shafts', () => {
         expect(ro.shafts).toBeLessThan(ro.cloudDecal);
         expect(ro.shafts).toBeLessThan(ro.trails);
 
-        // A hand tick forces them on below the marching tier; unticking hides them.
+        // Unticking hides them; ticking draws them again.
         await page.evaluate(() => { const s = document.querySelector('[data-lyr-section="surface"]'); s?.classList.remove('collapsed'); });
         await page.locator('#lyr-shafts').uncheck();
         expect((await page.evaluate(() => window.__precipShafts.state())).visible).toBe(false);
         await page.locator('#lyr-shafts').check();
         const st1 = await page.evaluate(() => window.__precipShafts.state());
-        expect(st1.byHand && st1.visible, 'a hand tick draws them').toBe(true);
+        expect(st1.visible, 'a tick draws them').toBe(true);
         await expect(page.locator('.lyr-status[data-layer="shafts"]')).toHaveClass(/st-loaded/);
 
         // The GPU runs the shader's own kernel; compare with the JS kernel.
@@ -468,6 +473,92 @@ test.describe('EarthView rain shafts', () => {
         // rain's end moves down by the rows the two laws' bottoms are apart.
         const predicted = fix.oldBand[0] - fix.newBand[0];
         expect(Math.abs((ctrl.lowest - fix.lowest) - predicted), `shift ${ctrl.lowest - fix.lowest} rows vs predicted ${predicted.toFixed(1)}`).toBeLessThanOrEqual(3);
+        expect(errors, 'no page errors').toEqual([]);
+    });
+    test('on the decal path the shaft leaves the DRAWN shell and evaporates from the cloud base; the 3-D law is the control', async ({ page }) => {
+        const { errors } = await boot(page);
+        await page.evaluate(() => window.__precipShafts.layer.setVisible(true));
+        const LAT = 10, LON = 20;
+        await page.evaluate(({ LAT, LON }) => {
+            const rot = window.__precipShafts.earthRot();
+            const dir = (la, lo) => {
+                const a = la * Math.PI / 180, b = lo * Math.PI / 180;
+                const x = Math.cos(a) * Math.cos(b), y = Math.sin(a), z = -Math.cos(a) * Math.sin(b);
+                const c = Math.cos(rot), s = Math.sin(rot);
+                return [x * c + z * s, y, -x * s + z * c];
+            };
+            const n = dir(LAT, LON), m = dir(LAT, LON + 8);
+            const R = 1.025;
+            window.__evTestPose({ pos: m.map(v => v * R), look: n.map(v => v * R), up: m, fov: 40 });
+        }, { LAT, LON });
+        await page.waitForTimeout(2500);
+
+        const measure = async (col, drawnBaseKm) => page.evaluate(async ({ LAT, LON, col, drawnBaseKm }) => {
+            const W = await import('/js/weather-derived.js');
+            const A = await import('/js/atmo-scale.js');
+            const P = window.__precipShafts;
+            P.plant({ lat: LAT, lon: LON, radiusDeg: 1.0, ...col });
+            const res = P.soloRows({ x0: 0.42, x1: 0.58, drawnBaseKm });
+            const exag = P.state().exag;
+            const rot = P.earthRot();
+            const dirW = (la, lo) => {
+                const a = la * Math.PI / 180, b = lo * Math.PI / 180;
+                const x = Math.cos(a) * Math.cos(b), y = Math.sin(a), z = -Math.cos(a) * Math.sin(b);
+                const c = Math.cos(rot), s = Math.sin(rot);
+                return [x * c + z * s, y, -x * s + z * c];
+            };
+            const rowOf = (altKm, dLon = 0) => {
+                const r = A.radiusForAltitude(altKm, exag);
+                const v = P.ndc(dirW(LAT, LON + dLon).map(q => q * r));
+                return (v[1] * 0.5 + 0.5) * res.h;
+            };
+            const dbk = drawnBaseKm === 'page' ? P.state().drawnBaseKm : drawnBaseKm;
+            const prof = W.shaftProfile({ ...col, drawnBaseKm: dbk });
+            let lowest = -1, highest = -1;
+            for (let i = 0; i < res.h; i++) if (res.rows[i] > 0.5) { if (lowest < 0) lowest = i; highest = i; }
+            const bottomKm = prof.virga ? prof.baseKm - prof.evapDepthKm : 0;
+            P.plant(null);
+            return { exag, h: res.h, lowest, highest, prof,
+                     ground: [rowOf(0, 2), rowOf(0, 0)],
+                     top: [rowOf(prof.drawnTopKm, 2), rowOf(prof.drawnTopKm, 0)],
+                     shell: rowOf(4.5), lcl: rowOf(prof.lclBaseKm),
+                     predicted: [rowOf(bottomKm, 2), rowOf(bottomKm, 0)] };
+        }, { LAT, LON, col, drawnBaseKm });
+
+        const DRIZZLE = { tC: 35, rhPct: 15, rateMmH: 1 };
+        const moist = await measure(MOIST, 'page');          // composite shell, 4.5 km
+        const dry   = await measure(DRIZZLE, 'page');
+        const split = await measure(DRIZZLE, 1.2);           // the split low shell
+        const ctrl  = await measure(DRIZZLE, -1);            // the 3-D law: from the LCL
+        for (const [k, v] of Object.entries({ moist, dry, split, ctrl })) console.log(k, JSON.stringify({ ...v, prof: undefined, base: v.prof.baseKm, top: v.prof.drawnTopKm, evap: v.prof.evapDepthKm, rh: v.prof.evapRhPct }));
+
+        const span = dry.shell - dry.ground[1];
+        expect(span, 'the shell stands rows above the ground').toBeGreaterThan(40);
+        const tol = Math.max(3, 0.06 * span);
+        const within = (row, [a, b]) => row >= Math.min(a, b) - tol && row <= Math.max(a, b) + tol;
+        // The shaft's TOP is the drawn shell, in humid and in desert air.
+        expect(within(moist.highest, moist.top), `humid: top at the shell (row ${moist.highest} vs ${moist.top})`).toBe(true);
+        expect(within(moist.lowest, moist.ground), `humid: reaches the ground (row ${moist.lowest})`).toBe(true);
+        expect(within(dry.highest, dry.top), `desert: top at the shell (row ${dry.highest} vs ${dry.top})`).toBe(true);
+        // …and it evaporates from the LCL below the shell (virga at LCL − evap).
+        expect(dry.prof.virga).toBe(true);
+        expect(within(dry.lowest, dry.predicted), `desert: ends where the kernel says (row ${dry.lowest} vs ${dry.predicted})`).toBe(true);
+        // The low split shell: drawn from 1.2 km.
+        expect(within(split.highest, split.top), `split shell: top at 1.2 km (row ${split.highest} vs ${split.top})`).toBe(true);
+        expect(within(split.lowest, split.prof.virga ? split.predicted : split.ground), `split shell: bottom (row ${split.lowest})`).toBe(true);
+        // NEGATIVE CONTROL: the 3-D law hangs the same drizzle from its LCL.
+        // The 2° column smears both tops over ~25 rows, so the bands touch —
+        // the probe is the SHIFT between the two tops, which must be the
+        // shell-minus-LCL rows the geometry predicts (and clearly not zero).
+        // (The control renders at the 3-D path's half resolution, the decal
+        // at quarter: both are put in the decal target's rows.)
+        const k = dry.h / ctrl.h;
+        const predShift = dry.top[0] - ctrl.top[0] * k;
+        const shift = dry.highest - ctrl.highest * k;
+        console.log('shift', shift, 'predicted', predShift);
+        expect(predShift, 'the shell stands visibly above the LCL').toBeGreaterThan(8);
+        expect(Math.abs(shift - predShift), `the drawn top moved by the shell-minus-LCL rows (${shift} vs ${predShift.toFixed(1)})`)
+            .toBeLessThanOrEqual(Math.max(3, 0.3 * predShift));
         expect(errors, 'no page errors').toEqual([]);
     });
 });

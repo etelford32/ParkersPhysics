@@ -3463,7 +3463,7 @@ import './js/telemetry.js';
             <div class="lyr-section-hdr"><span>SURFACE &amp; ATMOSPHERE</span><span class="lyr-chevron">▾</span></div>
             <div class="lyr-section-body"><div class="lyr-grid">
                 <div class="lyr"><input type="checkbox" id="lyr-clouds" checked><span class="lyr-status" data-layer="clouds" title="waiting"></span><label for="lyr-clouds">Cloud Cover</label><label class="lyr-rd" for="rd-clouds" title="Show cloud cover (%) on cursor hover"><input type="checkbox" id="rd-clouds"><span class="lyr-rd-badge">#</span></label></div>
-                <div class="lyr" title="Rain and snow falling out of the clouds, from the weather frame at the slider's instant. Each shaft hangs from the cloud base (the lifting condensation level from 2 m temperature and humidity), leans with the wind (snow, falling slower, leans further), and ends where its median drop has evaporated: at the ground, or above it as VIRGA in dry air. Phase from the wet-bulb temperature: grey-blue rain, white snow. Derived physics on 5° fields — the cell-and-streak texture is invented (amount kept), and the clouds themselves are still drawn at fixed deck heights. Drawn automatically on GPUs that run the 3-D clouds; tick it to force it on."><input type="checkbox" id="lyr-shafts" checked><span class="lyr-status" data-layer="shafts" title="waiting"></span><label for="lyr-shafts">Rain shafts (3D)</label></div>
+                <div class="lyr" title="Rain and snow falling out of the clouds, from the weather frame at the slider's instant. Each shaft hangs from the cloud base (the lifting condensation level from 2 m temperature and humidity), leans with the wind (snow, falling slower, leans further), and ends where its median drop has evaporated: at the ground, or above it as VIRGA in dry air. Phase from the wet-bulb temperature: grey-blue rain, white snow. Derived physics on 5° fields — the cell-and-streak texture is invented (amount kept). With 3-D clouds the shafts hang from the cloud base; where this device draws flat cloud layers instead (software rendering, phones) they leave the drawn layer and evaporate from the cloud base below it."><input type="checkbox" id="lyr-shafts" checked><span class="lyr-status" data-layer="shafts" title="waiting"></span><label for="lyr-shafts">Rain shafts (3D)</label></div>
                 <div class="lyr" title="Disable procedural fill — show only measured cloud cover, with hatched no-data regions where the satellite mosaic didn't see (poles, between-disc gaps)."><input type="checkbox" id="lyr-research-mode"><label for="lyr-research-mode">Research Mode (measured-only)</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-atm"><label for="lyr-atm">Atmosphere</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-aurora"><span class="lyr-status" data-layer="aurora" title="waiting for SWPC"></span><label for="lyr-aurora">Aurora</label></div>
@@ -5667,6 +5667,26 @@ window.__cloudBase = (() => {
 // _updatePrecipShafts for the _updateCloudShellMode init-order reason above.
 var precipShafts = null;
 var _shaftsByHand = new URLSearchParams(location.search).get('shafts') === '1';
+var _shaftMode = 'volume';
+// The decal path's march is shorter (it spans only the drawn shell's height)
+// and is what software GL pays for, so it takes fewer steps.
+const SHAFT_VOLUME_STEPS = 20, SHAFT_DECAL_STEPS = 10;
+// …and at QUARTER resolution (measured on SwiftShader, whole-globe view:
+// +95 ms/frame at half res, 258 → 360; the shafts are soft, a quarter-res
+// target upsampled by the compositor's quad is the cheap rung).
+const SHAFT_VOLUME_SCALE = 0.5, SHAFT_DECAL_SCALE = 0.25;
+function _setShaftRung(decal) {
+    precipShafts.u.u_steps.value = decal ? SHAFT_DECAL_STEPS : SHAFT_VOLUME_STEPS;
+    precipShafts.compositor.setScale(decal ? SHAFT_DECAL_SCALE : SHAFT_VOLUME_SCALE);
+}
+// Where the decal path's shafts leave the cloud: the shell that draws the low
+// deck — the split low shell (1.2 km) or the composite shell, which carries
+// every deck at the mid-deck centroid (4.5 km). −1 under the 3-D march.
+function _shaftDrawnBaseKm() {
+    if (cloudVolumeMesh?.visible) return -1;
+    if (cloudShellMeshes?.[0]?.visible) return AtmoScale.DECK_ALTITUDE_KM.low.mid;
+    return AtmoScale.DECK_ALTITUDE_KM.mid.mid;
+}
 {
     precipShafts = new PrecipShafts(renderer, {
         u_cloud_layers: cloudU.u_cloud_layers,
@@ -5683,7 +5703,9 @@ var _shaftsByHand = new URLSearchParams(location.search).get('shafts') === '1';
         layer: precipShafts,
         plant: (spec) => precipShafts.plant(spec),
         gpuProfile: (spec) => gpuMassProfile(renderer, spec),
-        state: () => ({ visible: precipShafts.visible, byHand: _shaftsByHand,
+        state: () => ({ visible: precipShafts.visible, byHand: _shaftsByHand, mode: _shaftMode,
+                        drawnBaseKm: _shaftDrawnBaseKm(), steps: precipShafts.u.u_steps.value,
+                        scale: precipShafts.compositor.scale,
                         quality: cloudU.u_quality.value, exag: precipShafts.u.u_exag.value }),
         refresh: () => _updatePrecipShafts(),
         ndc: (v) => new THREE.Vector3(v[0], v[1], v[2]).project(camera).toArray(),
@@ -5698,14 +5720,21 @@ var _shaftsByHand = new URLSearchParams(location.search).get('shafts') === '1';
         // Render the shafts ALONE into their half-res target and return, per
         // target row (bottom → top), the largest alpha between columns
         // [x0, x1) given as fractions of the width.
-        soloRows: ({ x0 = 0.45, x1 = 0.55, noEvap = false, obsRh = true } = {}) => {
+        // drawnBaseKm: −1 (default) renders the 3-D path's law, a number the
+        // decal path's from a shell at that altitude, 'page' whatever the
+        // page is drawing now.
+        soloRows: ({ x0 = 0.45, x1 = 0.55, noEvap = false, obsRh = true, drawnBaseKm = -1 } = {}) => {
+            const dbk = drawnBaseKm === 'page' ? _shaftDrawnBaseKm() : drawnBaseKm;
+            _setShaftRung(dbk >= 0);
             precipShafts.u.u_no_evap.value = noEvap ? 1 : 0;
             precipShafts.u.u_obs_rh.value = obsRh ? 1 : 0;
             precipShafts.update({ exag: cloudVolumeU?.u_exag.value ?? 10,
-                                  earthRot: earthMesh.rotation.y, simSec: 0 });
+                                  earthRot: earthMesh.rotation.y, simSec: 0,
+                                  drawnBaseKm: dbk });
             precipShafts.compositor.render(renderer, camera);
             precipShafts.u.u_no_evap.value = 0;
             precipShafts.u.u_obs_rh.value = 1;
+            _setShaftRung(_shaftMode === 'decal');
             const rt = precipShafts.compositor.rt;
             const w = rt.width, h = rt.height, half = rt.texture.type === THREE.HalfFloatType;
             const buf = half ? new Uint16Array(w * h * 4) : new Uint8Array(w * h * 4);
@@ -5727,14 +5756,19 @@ function _updatePrecipShafts() {
     const want      = box?.checked ?? false;
     const cloudsOn  = document.getElementById('lyr-clouds')?.checked ?? true;
     const research  = cloudU.u_research_mode.value > 0.5;
-    const tierOk    = cloudU.u_quality.value > 0.45 && !_volumetricDisabled;
-    const on = want && cloudsOn && !research && (tierOk || _shaftsByHand);
+    // Shafts follow whichever renderer draws the clouds: under the 3-D march
+    // they hang from its LCL/observed base; on the decal paths (software GL,
+    // phones, a GPU still arming) they leave the drawn shell (_shaftDrawnBaseKm).
+    const on = want && cloudsOn && !research;
+    _shaftMode = _shaftDrawnBaseKm() >= 0 ? 'decal' : 'volume';
     precipShafts.setVisible(on);
+    _setShaftRung(_shaftMode === 'decal');
     const why = !want ? 'off'
         : !cloudsOn ? 'clouds off'
         : research ? 'research mode is measured-only — derived shafts hidden'
-        : on ? 'drawn — derived from the frame\'s T, RH and precipitation'
-        : 'waiting — drawn on GPUs that run the 3-D clouds; tick to force';
+        : _shaftMode === 'decal'
+            ? 'drawn from the flat cloud shell (this device draws 2-D clouds) — derived from the frame\'s T, RH and precipitation'
+            : 'drawn — derived from the frame\'s T, RH and precipitation';
     document.querySelectorAll('.lyr-status[data-layer="shafts"]').forEach(p => {
         p.classList.remove('st-idle', 'st-fetching', 'st-loaded', 'st-error', 'st-fallback');
         p.classList.add(on ? 'st-loaded' : 'st-idle');
@@ -7372,8 +7406,8 @@ function _onSwpcUpdate(e) {
 document.getElementById('lyr-clouds').addEventListener('change', () => {
     _updateCloudShellMode();   // routes to composite OR split shells
 });
-// A hand tick forces the shafts on below the marching governor tier (the
-// reader asked for them); unticking hides them at every tier.
+// The shafts draw on every cloud path now (decal included); the hand flag is
+// kept only as a record the state hook reports.
 document.getElementById('lyr-shafts')?.addEventListener('change', (e) => {
     if (e.isTrusted) _shaftsByHand = e.target.checked;
     _updatePrecipShafts();
@@ -16419,6 +16453,7 @@ function _animateFrame() {
             exag:     cloudVolumeU?.u_exag.value ?? 10,
             earthRot: earthMesh.rotation.y,
             simSec:   (simTimeMs - _cloudEpochMs) / 1000,
+            drawnBaseKm: _shaftDrawnBaseKm(),
         });
     }
 

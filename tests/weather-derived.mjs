@@ -288,6 +288,31 @@ ok('the shaft profile hangs from the reconciled base');
 }
 ok('the GLSL sub-cloud humidity matches the JS');
 
+// ── 7f. The decal path: shafts leave the DRAWN shell, evaporate from the cloud base ─
+{
+    const dry = { tC: 35, rhPct: 15, rateMmH: 1 }, moist = { tC: 26, rhPct: 65, rateMmH: 8 };
+    // A shell ABOVE the LCL: drawn from the shell, falls through cloud, and
+    // evaporates exactly as the 3-D path's shaft does from the LCL.
+    for (const c of [dry, moist]) {
+        const vol = W.shaftProfile(c), dec = W.shaftProfile({ ...c, drawnBaseKm: 4.5 });
+        assert.ok(vol.lclBaseKm < 4.5, 'the composite shell sits above both bases');
+        assert.equal(dec.drawnTopKm, 4.5, 'drawn from the shell');
+        assert.equal(dec.baseKm, vol.baseKm, 'evaporates from the LCL below the shell');
+        assert.equal(dec.evapDepthKm, vol.evapDepthKm, 'with the 3-D path\'s evaporation');
+        assert.equal(dec.virga, vol.virga);
+        assert.equal(vol.drawnTopKm, vol.baseKm, 'the 3-D path draws from its base');
+    }
+    // A shell BELOW the LCL (the split low shell under desert air): the layer
+    // is saturated at the shell — the volumetric path's lowered-base rule.
+    const low = W.shaftProfile({ ...dry, drawnBaseKm: 1.2 });
+    assert.equal(low.baseKm, 1.2);
+    assert.ok(Math.abs(low.evapRhPct - W.subCloudRhPct(35, 15, 1.2, low.lclBaseKm)) < 1e-12);
+    assert.ok(low.evapRhPct > 15, 'never the dry 2 m air under a low shell');
+    // NEGATIVE CONTROL: the 3-D law's top (the LCL) is not the drawn shell.
+    assert.ok(Math.abs(W.shaftProfile(dry).drawnTopKm - 4.5) > 0.5, 'control: the LCL top misses the shell');
+}
+ok('the decal path draws from the shell and evaporates from the cloud base');
+
 // ── 8. Provenance ────────────────────────────────────────────────────────────
 assert.ok(W.SOURCES.length >= 6 && W.SOURCES.every((s) => s.verified === false), 'every source unverified, said so');
 ok('every coefficient carries its source, unverified');

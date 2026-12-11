@@ -330,7 +330,7 @@ export function hydrometeorFallMs(rateMmH, snowFrac = 0) {
  * @returns {{ baseKm, lclKm, dewPointC, wetBulbC, snowFrac, phase,
  *   evapDepthKm, reachesGround, virga, groundMassFrac, fallMs, extinctionPerKm }}
  */
-export function shaftProfile({ tC, rhPct, rateMmH, topKm = -1, conf = 0 }) {
+export function shaftProfile({ tC, rhPct, rateMmH, topKm = -1, conf = 0, drawnBaseKm = -1 }) {
     const td   = dewPointC(tC, rhPct);
     const lcl  = lclKm(tC, td);
     // An observed IR top below the LCL brings the base down (reconcileLowBase,
@@ -339,8 +339,18 @@ export function shaftProfile({ tC, rhPct, rateMmH, topKm = -1, conf = 0 }) {
     // SHORTER column in the well-mixed layer saturated at that base
     // (subCloudRhPct) — the measured 2 m air would leave the drawn base dry.
     const lclBase = cloudBaseKm(tC, rhPct);
-    const rec  = reconcileLowBase(lclBase, topKm, conf);
+    // THE DECAL PATH (software GL, phones): the clouds are drawn as flat
+    // shells at a FIXED altitude, so the shaft is drawn from THAT shell
+    // (`drawnBaseKm`) — rain must leave the cloud the reader sees. It falls
+    // through cloud (saturated, no loss) down to the LCL and evaporates from
+    // the lower of the two; under a shell BELOW the LCL it evaporates in the
+    // layer saturated at the shell, the volumetric path's rule. No satellite
+    // read: a decal draws no vertical structure to reconcile.
+    const decal = drawnBaseKm >= 0;
+    const rec  = decal ? { base: Math.min(drawnBaseKm, lclBase), conflict: false }
+                       : reconcileLowBase(lclBase, topKm, conf);
     const base = rec.base;
+    const drawnTop = decal ? drawnBaseKm : base;
     const evapRh = subCloudRhPct(tC, rhPct, base, lclBase);
     const tw   = wetBulbC(tC, rhPct);
     const sf   = snowFraction(tw);
@@ -348,7 +358,7 @@ export function shaftProfile({ tC, rhPct, rateMmH, topKm = -1, conf = 0 }) {
     const evap = wet ? evaporationDepthKm(tC, evapRh, rateMmH, base) : 0;
     const ground = wet ? survivingMass(base, evap) : 0;
     return {
-        baseKm: base, lclBaseKm: lclBase, obsConflict: rec.conflict, evapRhPct: evapRh, lclKm: lcl, dewPointC: td, wetBulbC: tw,
+        baseKm: base, drawnTopKm: drawnTop, lclBaseKm: lclBase, obsConflict: rec.conflict, evapRhPct: evapRh, lclKm: lcl, dewPointC: td, wetBulbC: tw,
         snowFrac: sf, phase: phaseOf(tw),
         evapDepthKm: evap,
         reachesGround: wet && ground > 0,

@@ -5,6 +5,33 @@ with the first slice of T4 (the strip under the slider) on top of it.**
 Author's direction for this work: consumer-oriented, UI-first, fast and easy.
 Everything else below is planned, not built.
 
+### 2026-12-11 — rain shafts on the decal path (software GL, phones)
+
+- Until now the shafts were drawn only under the 3-D cloud march (or after a
+  hand tick), so every software renderer and phone — the devices that draw
+  the clouds as flat shells at fixed heights — saw no rain at all.
+- On those paths the shaft is drawn FROM THE DRAWN SHELL: the split low
+  shell (1.2 km) or the composite shell, which carries every deck at the
+  mid-deck centroid (4.5 km). Hung from the LCL instead it would start in
+  clear air above or below the cloud the reader sees. It falls through cloud
+  (saturated, no loss) to min(shell, LCL) and evaporates from there — under a
+  shell BELOW the LCL in the layer saturated at the shell, the lowered-base
+  rule of the entry below. No satellite read: a decal has no vertical
+  structure to reconcile. `shaftProfile({ drawnBaseKm })` is the kernel
+  (`drawnTopKm` beside `baseKm`), `u_drawn_base_km` the shader.
+- Cost, measured on SwiftShader at the whole-globe view: the 3-D path's rung
+  (20 steps, half resolution) took a frame from ~270 to ~360 ms; the decal
+  rung is 10 steps at QUARTER resolution with the march bounded by the shell
+  (~275 → ~315 ms).
+- Gate: test 7 of `tests/earth-precip-volume.spec.js` — humid rain from the
+  4.5 km shell to the ground, desert drizzle from the shell to virga at
+  LCL − evaporation depth, the split shell's drizzle from 1.2 km; the 3-D
+  law's top (the LCL) is the control, its drawn top 10.7 rows lower against
+  12.8 predicted. `tests/weather-derived.mjs` 7f pins the kernel.
+- Not done: the composite shell at 4.5 km is a display choice of the decal
+  path, so a fog day's rain falls from 4.5 km there; moving decal decks to
+  the LCL would need per-column displaced shells.
+
 ### 2026-12-11 — under a lowered base the rain evaporates in air saturated at it
 
 - The problem the previous entry disclosed: under a base the observation

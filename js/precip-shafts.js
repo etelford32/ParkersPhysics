@@ -97,6 +97,7 @@ uniform float u_sat_prev_lead;
 uniform float u_sat_blend;
 uniform float u_flow_gain;
 uniform float u_obs_base;           // 1 = an observed IR top below the LCL lowers the base (A/B: 0)
+uniform float u_drawn_base_km;      // ≥ 0: the DECAL path — shafts leave the drawn shell at this altitude (km); < 0: the 3-D march's base
 uniform float u_obs_rh;             // 1 = evaporate in the layer saturated at the lowered base; 0 = the 2 m RH (A/B, control)
 
 const float R_EARTH_KM_C = ${R_EARTH_KM.toFixed(1)};
@@ -183,9 +184,20 @@ void main() {
         // Under a base the observation lowered, the rain evaporates in the
         // well-mixed layer saturated at THAT base (pdSubCloudRhPct) — the
         // measured 2 m air would leave the drawn base dry.
+        // topKm is where the shaft is DRAWN from; baseKm where it starts to
+        // evaporate. They are one altitude on the 3-D path; on the decal path
+        // the shaft leaves the drawn shell and evaporates from min(shell, LCL)
+        // (shaftProfile's drawnBaseKm — read its comment).
         vec2  wind = vec2(0.0);
         float rhEvap = rh;
-        if (altKm < baseKm && altKm >= 0.0) {
+        float topKm = baseKm;
+        if (u_drawn_base_km >= 0.0) {
+            topKm = u_drawn_base_km;
+            float lclB = baseKm;
+            baseKm = min(u_drawn_base_km, lclB);
+            rhEvap = pdSubCloudRhPct(tC, rh, baseKm, lclB);
+            if (altKm < topKm && altKm >= 0.0) wind = (texture2D(u_wind, uv).rg * 2.0 - 1.0) * u_wind_max;
+        } else if (altKm < baseKm && altKm >= 0.0) {
             wind = (texture2D(u_wind, uv).rg * 2.0 - 1.0) * u_wind_max;
             if (u_obs_base > 0.5 && u_satellite_on > 0.5 && u_sat_weight > 0.001) {
                 vec4 sat = satColumn(nObj, wind);
@@ -193,9 +205,10 @@ void main() {
                 if (u_obs_rh > 0.5) rhEvap = pdSubCloudRhPct(tC, rh, recBase, baseKm);
                 baseKm = recBase;
             }
+            topKm = baseKm;
         }
-        if (altKm < baseKm && altKm >= 0.0) {
-            float depthKm = baseKm - altKm;
+        if (altKm < topKm && altKm >= 0.0) {
+            float depthKm = topKm - altKm;
             float sf = pdSnowFraction(pdWetBulbC(tC, rh));
             // Rate at the column straight above, for the fall speed; then the
             // precipitation that is HERE fell from the base upwind.
@@ -208,7 +221,7 @@ void main() {
                 float mass = 1.0;
                 if (u_no_evap < 0.5) {
                     float evap = pdEvapDepthKm(tC, rhEvap, rate, baseKm);
-                    mass = pdSurvivingMass(depthKm, evap);
+                    mass = pdSurvivingMass(max(baseKm - altKm, 0.0), evap);
                 }
                 float ext = pdShaftExtinctionPerKm(rate, sf, mass);
                 if (ext > 0.0) {
@@ -274,6 +287,7 @@ export class PrecipShafts {
             u_gain:         { value: 1 },
             u_no_evap:      { value: 0 },
             u_obs_rh:       { value: 1 },
+            u_drawn_base_km: { value: -1 },
             u_steps:        { value: steps },
         };
         // The observed column is the CLOUD MARCH's: these entries are copied
@@ -308,14 +322,17 @@ export class PrecipShafts {
     }
 
     /** Per-frame state. exag from atmo-scale; earthRot the planet spin. */
-    update({ exag, earthRot, simSec }) {
+    update({ exag, earthRot, simSec, drawnBaseKm = -1 }) {
         const u = this.u;
         u.u_exag.value = exag;
         u.u_earth_rot.value = earthRot;
         u.u_sim_time.value = simSec;
         u.u_frame.value = (u.u_frame.value + 1) % 4096;
         if (this.satSource) for (const k of SAT_KEYS) u[k] = this.satSource[k];
-        u.u_r_top.value = radiusForAltitude(BASE_MAX_KM, exag);
+        u.u_drawn_base_km.value = drawnBaseKm;
+        // On the decal path the march is bounded by the drawn shell — no ray
+        // pays for the empty air above it.
+        u.u_r_top.value = radiusForAltitude(drawnBaseKm >= 0 ? drawnBaseKm : BASE_MAX_KM, exag);
         this.mesh.scale.setScalar(u.u_r_top.value * 1.01);
     }
 
