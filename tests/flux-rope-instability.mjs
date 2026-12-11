@@ -19,6 +19,10 @@ import * as I from '../js/flux-rope-instability.js';
 import { GH_KINK_Q, GH_KINK_INV_TAU, GH_KINK_GROWTH } from '../js/flux-rope-instability-table.js';
 import * as S from '../js/flux-rope-stability.js';
 import * as P from '../js/flux-rope-presets.js';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { loadFluxRopeKernel } from '../js/flux-rope-kernel.js';
+import { donkiToPreset } from '../js/flux-rope-live.js';
 
 let failures = 0;
 function check(label, ok, detail = '') {
@@ -198,6 +202,52 @@ const unstable = (p, opts = {}) => I.fastestGrowth(p, 1, { lamMin: FLOOR * 0.5, 
     check('assimilation weights carry through', wst[0].fracNonlinear === 1 && wst[0].efoldsP50 > S.EFOLD_NONLINEAR);
     check('a pre-§22 member record (stride 7) yields null, never a guess',
         S.ensembleStability({ ...ens, memberStride: 7 }, [rope]) === null);
+}
+
+// ── 8. The live page's split (efolds once, re-weight cheaply) ─────────────
+{
+    const M = 6, S9 = 9, rope = P.ST_PATRICK_FIT.rope;
+    const mp = new Float32Array(M * S9);
+    [2, 4, 6, 9, 12, 15].forEach((tw, m) => mp.set([0, 0, 0, 500, 0.3e-7, 0.18, 1, tw, 45], m * S9));
+    const ens = { members: M, memberStride: S9, ropesPerMember: 1, memberParams: mp };
+    const w = new Float32Array([1, 0, 2, 0, 1, 3]);
+    const a = S.ensembleStability(ens, [rope], { weights: w })[0];
+    const b = S.summarizeStability(S.ensembleEfolds(ens, [rope]), [rope], w)[0];
+    check('ensembleEfolds + summarizeStability ≡ ensembleStability (same weights)',
+        Object.keys(a).every((k) => k === 'verdict' ? a.verdict.id === b.verdict.id : Object.is(a[k], b[k])));
+    check('ensembleEfolds refuses a stride-7 record', S.ensembleEfolds({ ...ens, memberStride: 7 }, [rope]) === null);
+}
+
+// ── 9. The REAL ledger: every forecast locked Aug–Sep 2026 ────────────────
+// tests/fixtures/flux-rope-ledger-2026-09.json is production data (never
+// hand-edit). Each lock froze the DONKI kinematics it ran on; re-seeding
+// the live page's DONKI preset from them and running the REAL kernel
+// ensemble puts the kink layer on exactly the population the daily loop
+// scores. MEASURED 2026-12-11: no lock's ensemble came near the nonlinear
+// line (most extreme member ≈ 2 e-folds, ≤ 1 % of members past 4.6), so a
+// kink-based filter or relaxation would not have moved one scored
+// forecast. If this ever fails the decision in spec §22 must be revisited
+// — do not loosen it to pass.
+{
+    const fx = JSON.parse(await readFile(fileURLToPath(new URL('./fixtures/flux-rope-ledger-2026-09.json', import.meta.url))));
+    const k = await loadFluxRopeKernel(await readFile(fileURLToPath(new URL('../js/flux-rope-wasm/flux_rope_core.wasm', import.meta.url))));
+    let worstP95 = 0, worstFrac = 0, n = 0;
+    for (const lock of fx.locks) {
+        const i = lock.inputs;
+        const pre = donkiToPreset({ id: lock.event_id, timeIso: i.launch, speedKms: i.v0_kms,
+            halfAngleDeg: i.half_deg, lonDeg: i.lon_deg, latDeg: i.lat_deg, earthDirected: true });
+        const rope = { ...pre.rope, wKms: i.w_eff_kms, gammaPerKm: i.gamma_eff_per_km };
+        k.setRopes([rope]);
+        k.setSpreads({ ...pre.spreads, sigV0Kms: i.sig_v0_kms });
+        const ens = k.ensembleRun(i.seed >>> 0, 200, 0, 3600, 120);
+        const st = S.ensembleStability(ens, [rope])[0];
+        worstP95 = Math.max(worstP95, st.efoldsP95);
+        worstFrac = Math.max(worstFrac, st.fracNonlinear);
+        n++;
+    }
+    check(`real ledger (${n} locks): every ensemble stays far below the nonlinear line`,
+        n === 30 && worstP95 < 3 && worstFrac <= 0.02,
+        `worst 95th-pct ${worstP95.toFixed(2)} e-folds · worst share past ${S.EFOLD_NONLINEAR.toFixed(1)}: ${(worstFrac * 100).toFixed(1)}%`);
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall flux-rope instability checks passed');

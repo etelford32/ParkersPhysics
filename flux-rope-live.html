@@ -226,6 +226,20 @@ body {
             <div id="frl-eq"></div>
         </div>
 
+        <div class="frl-panel" id="frl-kink-panel" data-verdict="">
+            <h2>Kink stability <span style="float:right;color:#68718a;text-transform:none;letter-spacing:0;">spec §22 · diagnostic</span></h2>
+            <div id="frl-kink"><p class="frl-fine">waiting for the first ensemble…</p></div>
+            <p class="frl-fine">How far each rope's helical kink grows on its way to
+            1 AU, in e-folds (×2.7 each), summed over every ensemble member's own
+            twist, field, radius and speed and weighted by the particle filter.
+            ≈ 4.6 e-folds turns a 1 % wobble into a full deformation. This layer
+            does <b>not</b> move the forecast: across all 30 forecasts the ledger
+            locked in Aug–Sep 2026 no rope came near that line (the most extreme
+            member ≈ 2 e-folds), so the model's assumption that a rope keeps its
+            twist in transit held for every event it was scored on. Density
+            law assumed (8 cm⁻³ at 1 AU, d⁻²·⁴, unverified).</p>
+        </div>
+
         <div class="frl-panel">
             <h2>Background noise</h2>
             <div id="frl-noise"><p class="frl-fine">measuring…</p></div>
@@ -305,6 +319,7 @@ import { GANNON_FIT } from './js/flux-rope-presets.js';
 import { HeliosphereView } from './js/flux-rope/view.js';
 import { drawBzChart, drawArrivalHist, drawTrainMap } from './js/flux-rope/charts.js';
 import { fromReplayBundle } from './js/solar-wind-driver.js';
+import { ensembleEfolds, summarizeStability, EFOLD_NONLINEAR } from './js/flux-rope-stability.js';
 import { fetchDonkiCmes, fetchRtswDriver, selectTrainCmes, donkiToTrainPreset }
     from './js/flux-rope-live.js';
 import { measureBzNoise, sheathDeltaFromNoise, assimSigmaFromNoise }
@@ -591,6 +606,9 @@ function recompute() {
     $('frl-ens-ms').textContent =
         `${MEMBERS} members ×3 (on/off/final) in ${(performance.now() - t0).toFixed(0)} ms`;
     view.setEnsemble(state.ens);
+    // Spec §22: each member's kink e-folds, computed ONCE per ensemble; the
+    // particle filter only re-weights them (renderKink). Never fatal.
+    try { state.kinkRaw = ensembleEfolds(state.ens, state.ropes); } catch { state.kinkRaw = null; }
     state.trainMap = buildTrainMap();
 
     state.obsAligned = (() => {
@@ -613,6 +631,7 @@ function recompute() {
     state._eqKey = null;
     renderLiveEq(state.cursorH * 3600);
     renderNoise();
+    renderKink();
     updateStats();
     drawCharts();
 }
@@ -650,6 +669,7 @@ function maybeAssimilate(force = false) {
             + ` · σ ${state.sigmaNt.toFixed(1)} nT`
             + (state.noise.ok ? ` (bg ${state.noise.sigmaNt.toFixed(1)} measured)` : ' (spec default)');
     }
+    renderKink();
     updateStats();
     drawCharts();
 }
@@ -782,6 +802,37 @@ function renderLiveEq(tS) {
                     ? ` → sheath, X ${f(kernel.compressionX(mSh), 2)}` : ' → no shock in the wake'}
             </div>`;
         }).join('');
+}
+
+function renderKink() {
+    const box = $('frl-kink'), panel = $('frl-kink-panel');
+    if (!state.kinkRaw || !state.ropes.length) {
+        box.innerHTML = '<p class="frl-fine">unavailable — this engine build does not export member twist (stride &lt; 9)</p>';
+        panel.dataset.verdict = 'unavailable';
+        return;
+    }
+    const st = summarizeStability(state.kinkRaw, state.ropes, state.assim?.weights ?? null);
+    const rank = { stable: 0, quiet: 1, growing: 2, nonlinear: 3 };
+    let worst = st[0];
+    for (const r of st) if ((r.fracNonlinear > worst.fracNonlinear)
+        || (r.fracNonlinear === worst.fracNonlinear && r.efoldsP95 > worst.efoldsP95)) worst = r;
+    panel.dataset.verdict = st.reduce((a, r) => (rank[r.verdict.id] > rank[a] ? r.verdict.id : a), 'stable');
+    panel.dataset.efoldsP95 = worst.efoldsP95.toFixed(3);
+    panel.dataset.fracNonlinear = worst.fracNonlinear.toFixed(4);
+    const f = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '—');
+    const pct = (v) => (v > 0 && v < 0.005 ? '&lt;1%' : `${Math.round(v * 100)}%`);
+    box.innerHTML = st.map((r, i) => `<div class="frl-cme">
+            <div class="frl-cme-head">
+                <span>Rope ${i + 1}</span>
+                <span class="frl-role ${r.fracNonlinear > 0.05 ? 'follower' : 'solo'}">${r.verdict.id.toUpperCase()}</span>
+            </div>
+            <div class="frl-cme-sub">
+                e-folds to 1 AU: median <b>${f(r.efoldsP50)}</b> · 95th pct ${f(r.efoldsP95)}
+                · twist at 1 AU q ${f(r.q1AuP50)}<br>
+                members past ${EFOLD_NONLINEAR.toFixed(1)} (nonlinear): <b>${pct(r.fracNonlinear)}</b>
+                · growing: ${pct(r.fracGrowing)}${state.assim ? ' · filter-weighted' : ' · prior'}
+            </div>
+        </div>`).join('');
 }
 
 function renderNoise() {

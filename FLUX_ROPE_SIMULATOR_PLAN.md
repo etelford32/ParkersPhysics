@@ -418,6 +418,11 @@ fitted preset reaches 0.09–1.07 e-folds before 1 AU (nonlinear ≈ 4.6), so a
 twist-relaxation / rotation knob would be inert on every event we can
 score. Revisit only if the ledger produces events whose posterior members
 cross the line (the provider's `stability[*].fracNonlinear` says when).
+On the 30 REAL locked forecasts (Aug–Sep 2026) the worst member p95 is
+2.09 e-folds and ≤ 1 % of members cross — measured and gated (§9 of the
+instability test); the live Compounding Watch carries the layer as a
+filter-weighted panel. The ledger's systematic EARLY arrivals are the
+accuracy lever, not the kink.
 Open: the rope density law is recalled (`DENSITY.verified: false`); the
 2026 paper's ζ (Lorentz-force) parameterisation is not reproduced because
 its definition could not be read; q > 4 is held by the table; the GH

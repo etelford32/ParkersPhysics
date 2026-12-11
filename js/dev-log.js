@@ -152,6 +152,7 @@ export const DEV_LOG = [
           'The answer for the CMEs we have fitted so far: the buckling grows too slowly in the solar wind to matter before Earth (at most about one e-folding against the 4–5 it needs). The forecast flags any ensemble member where that stops being true.',
           'The Flux Rope Simulator has a new Kink stability panel: turn the twist and field up and watch the rope cross into the regime where its predicted orientation can no longer be trusted.',
           'It is a check, not a change: the forecast fans and probabilities are exactly what they were. The rope density it assumes is recalled from the literature and the panel says so.',
+          'The live Compounding Watch carries it too: for every CME in flight, how far the kink can grow, re-weighted as real solar-wind data arrives. We checked it against all 30 forecasts our daily ledger has locked: none came close to the line, so it confirms those forecasts rather than changing them.',
       ],
       links: [{ href: 'flux-rope.html' }, { href: 'flux-rope-live.html' }] },
     { id: 'earthview-3d-terrain', date: '2026-12-11', pr: null,

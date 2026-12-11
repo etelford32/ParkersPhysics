@@ -982,6 +982,20 @@ reach 6.2 with 60 nT (N ∝ B exactly — v_A ∝ B). What ships instead:
   carry to Earth unchanged (twist → writhe → axis rotation), and the
   forecast says so instead of silently flying it.
 
+**Measured on the scored population (2026-12-11).** The 30 forecasts the
+daily loop LOCKED in Aug–Sep 2026 (`tests/fixtures/flux-rope-ledger-2026-09.json`,
+production data) were re-seeded from their frozen DONKI kinematics through
+the live preset (`donkiToPreset`: twist 4 ± 1.5 turns, B₁AU 20 nT × e^±0.4)
+and run through the REAL kernel ensemble: the worst 95th-percentile member
+reaches 2.09 e-folds and at most 1 % of any lock's members cross 4.6.
+Dropping or relaxing those members cannot move a scored forecast; the
+ledger's arrival errors (mostly 8–50 h EARLY) are kinematic. Gated in
+`tests/flux-rope-instability.mjs` §9 — a failure there means this section's
+decision must be revisited, not the bound loosened. The live page
+(`flux-rope-live.html`, "Kink stability") computes members' e-folds ONCE
+per ensemble (`ensembleEfolds`) and re-weights them on every particle-filter
+update (`summarizeStability`).
+
 **Not modelled, stated.** The rope is straight, uniformly twisted and
 isolated (no ambient field or flow shear); growth is linear and
 quasi-static; the corona below 21.5 R☉ — where eruption-time kinking

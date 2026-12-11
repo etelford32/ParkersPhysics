@@ -168,13 +168,24 @@ function wQuantile(vals, ws, p) {
  * or null when the member record predates §22 (stride < 9).
  */
 export function ensembleStability(ens, ropes, { weights = null, steps = 140, density = DENSITY } = {}) {
+    const raw = ensembleEfolds(ens, ropes, { steps, density });
+    return raw ? summarizeStability(raw, ropes, weights) : null;
+}
+
+/**
+ * The expensive half of ensembleStability: each member's e-folds and
+ * 1 AU twist, per rope, UNWEIGHTED. A page whose particle filter re-weights
+ * the same ensemble many times (flux-rope-live.html moves the now-line)
+ * computes this ONCE per ensemble and re-runs only summarizeStability.
+ * → { members, perRope: [{ N: Float64Array, q1: Float64Array }] } or null.
+ */
+export function ensembleEfolds(ens, ropes, { steps = 140, density = DENSITY } = {}) {
     if (!ens?.memberParams || !(ens.memberStride >= 9) || !ens.members) return null;
     const S = ens.memberStride, R = ens.ropesPerMember || 1, M = ens.members;
-    const w = weights && weights.length === M ? Array.from(weights) : new Array(M).fill(1);
-    const out = [];
+    const perRope = [];
     for (let r = 0; r < R; r++) {
         const base = ropes[r] ?? ropes[0] ?? {};
-        const N = new Array(M), q1 = new Array(M);
+        const N = new Float64Array(M), q1 = new Float64Array(M);
         for (let m = 0; m < M; m++) {
             const o = (m * R + r) * S, p = ens.memberParams;
             const rope = {
@@ -185,20 +196,31 @@ export function ensembleStability(ens, ropes, { weights = null, steps = 140, den
             const a = assessRope(rope, { steps, density });
             N[m] = a.efolds; q1[m] = a.q1;
         }
+        perRope.push({ N, q1 });
+    }
+    return { members: M, perRope };
+}
+
+/** The cheap half: weight the members (null ⇒ equal) and classify. */
+export function summarizeStability(raw, ropes, weights = null) {
+    const M = raw.members;
+    const w = weights && weights.length === M ? Array.from(weights) : new Array(M).fill(1);
+    return raw.perRope.map(({ N, q1 }, r) => {
+        const base = ropes[r] ?? ropes[0] ?? {};
+        const Na = Array.from(N), qa = Array.from(q1);
         let tot = 0, nl = 0, gr = 0;
         for (let m = 0; m < M; m++) {
             tot += w[m];
-            if (N[m] >= EFOLD_NONLINEAR) nl += w[m]; else if (N[m] > 0.5) gr += w[m];
+            if (Na[m] >= EFOLD_NONLINEAR) nl += w[m]; else if (Na[m] > 0.5) gr += w[m];
         }
-        const efoldsP50 = wQuantile(N, w, 0.5);
-        out.push({
+        const efoldsP50 = wQuantile(Na, w, 0.5);
+        return {
             efoldsP50,
-            efoldsP95: wQuantile(N, w, 0.95),
-            q1AuP50: wQuantile(q1, w, 0.5),
+            efoldsP95: wQuantile(Na, w, 0.95),
+            q1AuP50: wQuantile(qa, w, 0.5),
             fracNonlinear: tot > 0 ? nl / tot : 0,
             fracGrowing: tot > 0 ? gr / tot : 0,
             verdict: classify(efoldsP50, base),
-        });
-    }
-    return out;
+        };
+    });
 }
