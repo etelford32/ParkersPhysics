@@ -313,6 +313,58 @@ ok('the GLSL sub-cloud humidity matches the JS');
 }
 ok('the decal path draws from the shell and evaporates from the cloud base');
 
+// ── 7g. The decal shells are BENT to the cloud base ─────────────────────────
+{
+    const A = await import('../js/atmo-scale.js');
+    const L = A.DECK_ALTITUDE_KM;
+    // With the LCL at the fixed deck's base, the bent split shell IS the old shell.
+    const air = [[35, 15], [26, 65], [5, 90], [-10, 70], [30, 40]];
+    for (const [t, rh] of air) {
+        const lcl = W.cloudBaseKm(t, rh);
+        const split = W.decalShellAltKm({ tC: t, rhPct: rh, mode: 'split' });
+        near(split, Math.min(lcl + W.LOW_DECK_DEPTH_KM / 2, W.DECAL_LOW_CEIL_KM), 1e-12, 'split shell = deck centroid on the LCL');
+        assert.ok(split < L.mid.mid, 'the split low shell stays under the mid shell');
+        // Composite: all-low cover sinks to the low height; no low cover stays at 4.5.
+        near(W.decalShellAltKm({ tC: t, rhPct: rh, low: 0.8 }), split, 1e-12, 'all-low composite = the low height');
+        near(W.decalShellAltKm({ tC: t, rhPct: rh, mid: 0.5, high: 0.5 }), L.mid.mid, 0, 'no low cover: the mid centroid');
+        const half = W.decalShellAltKm({ tC: t, rhPct: rh, low: 0.5, mid: 0.5 });
+        near(half, 0.5 * (L.mid.mid + split), 1e-12, 'half low: halfway');
+        // The faded EDGE of a rain area: cover → 0 but still raining (a rain
+        // rate at the 0.02 mm/h floor rides cover ~0.002). The share is a
+        // ratio and holds there; a 0.02 cover cut-off dropped that edge back
+        // to 4.5 km and hung its rain from the old shell (caught by the
+        // browser gate) — kept here as the negative control.
+        near(W.decalShellAltKm({ tC: t, rhPct: rh, low: 0.002 }), split, 1e-12, 'thin all-low cover still bends');
+        if (rh >= 40) assert.ok(L.mid.mid - split > 1, 'control: a 0.02 cut-off would have stood that edge kilometres up, at 4.5 km');
+        // bend off and an empty buffer are the old fixed shells exactly.
+        near(W.decalShellAltKm({ tC: t, rhPct: rh, mode: 'split', bend: false }), L.low.mid, 0, 'bend off: 1.2 km');
+        near(W.decalShellAltKm({ tC: t, rhPct: rh, low: 1, bend: false }), L.mid.mid, 0, 'bend off: 4.5 km');
+        // The shafts on the decal path hang from the same shell.
+        const p = W.shaftProfile({ tC: t, rhPct: rh, rateMmH: 2, decal: { mode: 'split' } });
+        near(p.drawnTopKm, split, 1e-12, 'shaft top = the bent shell');
+    }
+    near(W.decalShellAltKm({ tC: 20, rhPct: 0, low: 1 }), L.mid.mid, 0, 'empty buffer: fixed');
+    near(W.decalShellAltKm({ tC: 20, rhPct: 0, mode: 'split' }), L.low.mid, 0, 'empty buffer: fixed');
+    near(W.decalShellAltKm({ tC: 12, rhPct: 100, mode: 'split' }), L.low.mid - 0.4 + W.BASE_MIN_KM, 1e-12, 'saturated: base at the fog floor');
+    // The radius law is atmo-scale's.
+    for (const [a, e] of [[1.2, 10], [4.5, 55], [0.3, 30]]) near(W.decalRadius(a, e), A.radiusForAltitude(a, e), 1e-15, 'radius law');
+    // NEGATIVE CONTROL: the fixed split shell in desert air sits km below the
+    // cloud base, inside the dry layer the rain evaporates in.
+    const lclDry = W.cloudBaseKm(35, 15);
+    assert.ok(lclDry - L.low.mid > 2, `control: the fixed shell is ${(lclDry - L.low.mid).toFixed(1)} km under the desert cloud base`);
+    // GLSL twin.
+    for (let i = 0; i < 400; i++) {
+        const t = -20 + 55 * ((i * 0.618) % 1), rh = 100 * ((i * 0.414) % 1);
+        const lo = (i * 0.754) % 1, mi = (i * 0.31) % 1 * (i % 3 === 0 ? 0 : 1), hi = (i * 0.17) % 1 * (i % 5 === 0 ? 0 : 1);
+        for (const [mode, m] of [['split', 0], ['composite', 1]]) for (const bend of [0, 1]) {
+            near(G.pdDecalShellAltKm(t, rh, lo, mi, hi, m, bend),
+                W.decalShellAltKm({ tC: t, rhPct: rh, low: lo, mid: mi, high: hi, mode, bend: !!bend }), 1e-9, 'GLSL decal shell');
+        }
+    }
+    near(G.pdDecalRadius(2.1, 33), W.decalRadius(2.1, 33), 1e-12, 'GLSL radius');
+}
+ok('the decal shells stand on the cloud base (split at its centroid, composite by low share); bend off is the old shells exactly');
+
 // ── 8. Provenance ────────────────────────────────────────────────────────────
 assert.ok(W.SOURCES.length >= 6 && W.SOURCES.every((s) => s.verified === false), 'every source unverified, said so');
 ok('every coefficient carries its source, unverified');

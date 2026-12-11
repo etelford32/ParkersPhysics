@@ -31,6 +31,7 @@ import { INSET_GLSL_HELPERS } from './geo/inset.glsl.js';
 import { buildTempLUTPixels, TEMP_RAMP_STOPS, TEMP_LUT_SIZE } from './temp-ramp.js';
 import { EARTH_LIGHT_GLSL } from './earth-surface-light.js';
 import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
+import { CLOUD_BASE_GLSL } from './weather-derived.js';
 
 // ── Version-pinned CDN — avoids broken URLs from three-globe package updates ──
 const _CDN = 'https://unpkg.com/three-globe@2.31.0/example/img/';
@@ -597,15 +598,45 @@ export const EARTH_FRAG_PHYSICAL = '#define EARTH_PHYSICAL_LIGHT\n#define GEO_SE
 //  CLOUD LAYER SHADERS  (with cyclonic storm swirl)
 // ═══════════════════════════════════════════════════════════════════════════════
 
+// DECAL_BEND (opt-in, EarthView only; its value is the mode: 0 = the split
+// low shell, 1 = the composite shell) displaces each vertex to the altitude
+// js/weather-derived.js decalShellAltKm gives that column — the flat clouds
+// stand on the cloud base instead of a fixed 1.2 / 4.5 km sphere. The world
+// radius is the atmo-scale law at u_exag; it is divided by the mesh's own
+// scale (rotation about +Y and a uniform scale, so column 0's length IS it),
+// so u_decal_bend 0 reproduces the unbent shell exactly. GEO_SEAMLESS is
+// undefined here: its normalToUVMip uses fwidth, which a vertex shader has not.
+// Every page without the define compiles the old shader.
 export const CLOUD_VERT = /* glsl */`
+#ifdef DECAL_BEND
+#ifdef GEO_SEAMLESS
+#undef GEO_SEAMLESS
+#endif
+${GEO_GLSL}
+${CLOUD_BASE_GLSL}
+uniform sampler2D u_weather;
+uniform sampler2D u_cloud_layers;
+uniform float u_decal_bend;
+uniform float u_exag;
+#endif
 varying vec3 vNormalLocal;     // object-space unit direction (sphere normal)
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;        // world-space position — view dir for parallax/scatter
 void main() {
-    vNormalLocal = normalize(position);
+    vec3 pos = position;
+#ifdef DECAL_BEND
+    vec3 dirB = normalize(position);
+    vec2 uvB = normalToUV(dirB);
+    vec4 wxB = texture2D(u_weather, uvB);
+    vec4 clB = texture2D(u_cloud_layers, uvB);
+    float altB = pdDecalShellAltKm(wxB.r * 110.0 - 60.0, wxB.b * 100.0, clB.r, clB.g, clB.b,
+                                   float(DECAL_BEND), u_decal_bend);
+    pos = dirB * (pdDecalRadius(altB, u_exag) / length(modelMatrix[0].xyz));
+#endif
+    vNormalLocal = normalize(pos);
     vWorldNormal = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
-    vWorldPos    = (modelMatrix * vec4(position, 1.0)).xyz;
-    gl_Position  = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vWorldPos    = (modelMatrix * vec4(pos, 1.0)).xyz;
+    gl_Position  = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
 }`;
 
 export const CLOUD_FRAG = /* glsl */`
@@ -2020,6 +2051,10 @@ export function createCloudUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         // in-shader constants — and overridden per altitude by the split
         // shells via their own uniform entry.
         u_shell_lift:    { value: 0 },
+        // DECAL_BEND shells only (see CLOUD_VERT): bend on/off and the
+        // troposphere exaggeration the shell radius is drawn at.
+        u_decal_bend:    { value: 0 },
+        u_exag:          { value: 10 },
         u_storms:        { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 1)) },
         u_storm_count:   { value: 0 },
     };

@@ -5,6 +5,27 @@ with the first slice of T4 (the strip under the slider) on top of it.**
 Author's direction for this work: consumer-oriented, UI-first, fast and easy.
 Everything else below is planned, not built.
 
+### 2026-12-11 — the decal shells are bent to the cloud base
+
+- The flat cloud path (software GL, phones, a GPU still arming the march)
+  drew its composite shell at a fixed 4.5 km and the split low shell at
+  1.2 km whatever the air. `CLOUD_VERT` now takes a `DECAL_BEND` define
+  (opt-in — the other five pages that share it compile the old shader) and
+  moves each vertex to `decalShellAltKm`: the split LOW shell at LCL + half
+  the 1.6 km low deck (the 3-D march's deck centre), capped at 4.2 km so it
+  stays under the mid shell; the composite shell from 4.5 km toward that by
+  the column's low-cloud share. No data loaded ⇒ the fixed heights exactly.
+- The rain shafts on that path hang from the same bent shell, evaluated per
+  march sample from the same GLSL (`pdDecalShellAltKm`), so a fog day's
+  rain falls from ~1 km, not 4.5.
+- Measured on the page's own vertex shader (render, read the world radius
+  back): the bend moves the shell exactly as the kernel says (net of a
+  0.21 km facet sag at ×10 that the fixed shells always had — a flat
+  triangle between vertices ~4.5° apart sits below its vertices).
+- Limits: the mesh interpolates the bend between vertices ~4.5° apart (a
+  ~500 km scale — the weather grid is 5°, so little is lost); the mid and
+  high split shells stay at their fixed heights; `?cloudbend=0` is the A/B.
+
 ### 2026-12-11 — rain shafts on the decal path (software GL, phones)
 
 - Until now the shafts were drawn only under the 3-D cloud march (or after a
@@ -28,8 +49,8 @@ Everything else below is planned, not built.
   LCL − evaporation depth, the split shell's drizzle from 1.2 km; the 3-D
   law's top (the LCL) is the control, its drawn top 10.7 rows lower against
   12.8 predicted. `tests/weather-derived.mjs` 7f pins the kernel.
-- Not done: the composite shell at 4.5 km is a display choice of the decal
-  path, so a fog day's rain falls from 4.5 km there; moving decal decks to
+- (Done in the entry above: the decal shells are bent.) The composite shell at 4.5 km was a display choice of the decal
+  path, so a fog day's rain fell from 4.5 km there; moving decal decks to
   the LCL would need per-column displaced shells.
 
 ### 2026-12-11 — under a lowered base the rain evaporates in air saturated at it

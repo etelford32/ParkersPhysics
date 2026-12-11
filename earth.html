@@ -5461,8 +5461,17 @@ const cloudMat = new THREE.ShaderMaterial({
     vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG,
     uniforms: cloudU, transparent: true, depthWrite: false,
     // Seam-safe mosaic taps — see normalToUVMip in js/geo/coords.glsl.js.
-    defines: { ...SEAMLESS_DEFINES }, extensions: { derivatives: true },
+    // DECAL_BEND 1: the composite shell sinks toward the column's cloud base
+    // by its low-cloud share (CLOUD_VERT; weather-derived decalShellAltKm).
+    defines: { ...SEAMLESS_DEFINES, DECAL_BEND: 1 }, extensions: { derivatives: true },
 });
+// THE FLAT CLOUDS STAND ON THE CLOUD BASE (2026-12-11): the decal shells
+// (composite + the split LOW shell) are bent per column to where the 3-D
+// march draws the low deck. `?cloudbend=0` is the old fixed shells (the A/B
+// and the gates' negative control); research mode never bends (derived
+// vertical structure is not a measurement).
+var _decalBendWanted = new URLSearchParams(location.search).get('cloudbend') !== '0';
+cloudU.u_decal_bend.value = _decalBendWanted ? 1 : 0;
 const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
 cloudMesh.renderOrder = 3;   // after atmosphere glow, so clouds alpha-blend on top
 scene.add(cloudMesh);
@@ -5488,13 +5497,13 @@ scene.add(cloudMesh);
 // _updateCloudShellMode stays TDZ-safe.
 var cloudShellMeshes = null;
 {
-    const mkShell = (radius, layer, lift, order) => {
+    const mkShell = (radius, layer, lift, order, bend = false) => {
         const geo = new THREE.IcosahedronGeometry(radius, ICO_LEVEL);
         const mat = new THREE.ShaderMaterial({
             vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG,
             uniforms: Object.assign({}, cloudU, { u_shell_lift: { value: lift } }),
             transparent: true, depthWrite: false,
-            defines: { SHELL_SPLIT: 1, SHELL_LAYER: layer, ...SEAMLESS_DEFINES },
+            defines: { SHELL_SPLIT: 1, SHELL_LAYER: layer, ...SEAMLESS_DEFINES, ...(bend ? { DECAL_BEND: 0 } : {}) },
             extensions: { derivatives: true },
         });
         const mesh = new THREE.Mesh(geo, mat);
@@ -5508,7 +5517,7 @@ var cloudShellMeshes = null;
     // its u_shell_lift is 0) — change them together or the aggregate and
     // split renders drift apart at the terminator.
     cloudShellMeshes = [
-        mkShell(R_CLOUD_LOW,  0, -0.04, 3.0),   // low decks darken first…
+        mkShell(R_CLOUD_LOW,  0, -0.04, 3.0, true),   // low decks darken first… (bent to the LCL)
         mkShell(R_CLOUD_MID,  1,  0.04, 3.1),
         mkShell(R_CLOUD_HIGH, 2,  0.14, 3.2),   // …cirrus keeps the alpenglow
     ];
@@ -5656,6 +5665,46 @@ window.__cloudBase = (() => {
     };
 })();
 
+// Test hook: WHERE the bent decal shell stands over a column. Renders the
+// page's own CLOUD_VERT (same defines, same mesh scale + rotation as the
+// shell it stands in for) over planted textures with a fragment shader that
+// writes the vertex shader's OWN world radius, and reads the column's pixel
+// back. Inert unless called; the drawn shells are untouched.
+window.__cloudDecal = {
+    probeAlt({ lat, lon, mode = 'composite', bend = 1, tC, rhPct, low = 0.9, radiusDeg = 15 }) {
+        const split = mode === 'split';
+        const ref = split ? cloudShellMeshes[0] : cloudMesh;
+        const { weather, cloudLayers } = plantedWeatherTextures({ lat, lon, radiusDeg, tC, rhPct, rateMmH: 0, low });
+        const mat = new THREE.ShaderMaterial({
+            vertexShader: CLOUD_VERT,
+            fragmentShader: 'varying vec3 vWorldPos; void main(){ gl_FragColor = vec4(length(vWorldPos), 0.0, 0.0, 1.0); }',
+            uniforms: { u_weather: { value: weather }, u_cloud_layers: { value: cloudLayers },
+                        u_decal_bend: { value: bend }, u_exag: { value: cloudU.u_exag.value } },
+            defines: { ...SEAMLESS_DEFINES, DECAL_BEND: split ? 0 : 1 },
+        });
+        const mesh = new THREE.Mesh(ref.geometry, mat);
+        mesh.scale.copy(ref.scale); mesh.rotation.copy(ref.rotation); mesh.position.copy(ref.position);
+        mesh.updateMatrixWorld(true);
+        const sc = new THREE.Scene(); sc.add(mesh);
+        const a = lat * Math.PI / 180, b = lon * Math.PI / 180;
+        const local = new THREE.Vector3(Math.cos(a) * Math.cos(b), Math.sin(a), -Math.cos(a) * Math.sin(b));
+        const dir = local.applyEuler(ref.rotation).normalize();
+        const cam = new THREE.PerspectiveCamera(2, 1, 0.5, 10);
+        cam.position.copy(dir).multiplyScalar(3); cam.up.set(0, 1, 0);
+        if (Math.abs(dir.y) > 0.99) cam.up.set(1, 0, 0);
+        cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
+        const rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.FloatType, depthBuffer: true });
+        const prevRt = renderer.getRenderTarget(), prevClear = renderer.getClearAlpha(), prevCol = renderer.getClearColor(new THREE.Color());
+        renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear();
+        renderer.render(sc, cam);
+        const px = new Float32Array(4);
+        renderer.readRenderTargetPixels(rt, 4, 4, 1, 1, px);
+        renderer.setRenderTarget(prevRt); renderer.setClearColor(prevCol, prevClear);
+        rt.dispose(); mat.dispose(); weather.dispose(); cloudLayers.dispose();
+        return { radius: px[0], exag: cloudU.u_exag.value };
+    },
+};
+
 // ── Rain shafts + virga (js/precip-shafts.js over js/weather-derived.js) ──
 // A short march through the sub-cloud layer in its OWN half-res compositor,
 // quad at renderOrder 2.95 — under the cloud quad (3.0) and the decal shells,
@@ -5679,13 +5728,14 @@ function _setShaftRung(decal) {
     precipShafts.u.u_steps.value = decal ? SHAFT_DECAL_STEPS : SHAFT_VOLUME_STEPS;
     precipShafts.compositor.setScale(decal ? SHAFT_DECAL_SCALE : SHAFT_VOLUME_SCALE);
 }
-// Where the decal path's shafts leave the cloud: the shell that draws the low
-// deck — the split low shell (1.2 km) or the composite shell, which carries
-// every deck at the mid-deck centroid (4.5 km). −1 under the 3-D march.
-function _shaftDrawnBaseKm() {
+// Which shell the decal path's shafts leave: the shell that draws the low
+// deck — the split low shell (mode 0) or the composite shell, which carries
+// every deck (mode 1); each is bent per column to the cloud base by the SAME
+// pdDecalShellAltKm the shafts evaluate. −1 under the 3-D march.
+function _shaftDecalMode() {
     if (cloudVolumeMesh?.visible) return -1;
-    if (cloudShellMeshes?.[0]?.visible) return AtmoScale.DECK_ALTITUDE_KM.low.mid;
-    return AtmoScale.DECK_ALTITUDE_KM.mid.mid;
+    if (cloudShellMeshes?.[0]?.visible) return 0;
+    return 1;
 }
 {
     precipShafts = new PrecipShafts(renderer, {
@@ -5704,7 +5754,8 @@ function _shaftDrawnBaseKm() {
         plant: (spec) => precipShafts.plant(spec),
         gpuProfile: (spec) => gpuMassProfile(renderer, spec),
         state: () => ({ visible: precipShafts.visible, byHand: _shaftsByHand, mode: _shaftMode,
-                        drawnBaseKm: _shaftDrawnBaseKm(), steps: precipShafts.u.u_steps.value,
+                        decalMode: _shaftDecalMode(), decalBend: cloudU.u_decal_bend.value,
+                        steps: precipShafts.u.u_steps.value,
                         scale: precipShafts.compositor.scale,
                         quality: cloudU.u_quality.value, exag: precipShafts.u.u_exag.value }),
         refresh: () => _updatePrecipShafts(),
@@ -5720,17 +5771,17 @@ function _shaftDrawnBaseKm() {
         // Render the shafts ALONE into their half-res target and return, per
         // target row (bottom → top), the largest alpha between columns
         // [x0, x1) given as fractions of the width.
-        // drawnBaseKm: −1 (default) renders the 3-D path's law, a number the
-        // decal path's from a shell at that altitude, 'page' whatever the
-        // page is drawing now.
-        soloRows: ({ x0 = 0.45, x1 = 0.55, noEvap = false, obsRh = true, drawnBaseKm = -1 } = {}) => {
-            const dbk = drawnBaseKm === 'page' ? _shaftDrawnBaseKm() : drawnBaseKm;
-            _setShaftRung(dbk >= 0);
+        // decal: null (default) renders the 3-D path's law, 'split' /
+        // 'composite' the decal path's from that shell (bent unless
+        // bend:false — the old fixed shells), 'page' what the page draws.
+        soloRows: ({ x0 = 0.45, x1 = 0.55, noEvap = false, obsRh = true, decal = null, bend = true } = {}) => {
+            const dm = decal === 'page' ? _shaftDecalMode() : decal === 'split' ? 0 : decal === 'composite' ? 1 : -1;
+            _setShaftRung(dm >= 0);
             precipShafts.u.u_no_evap.value = noEvap ? 1 : 0;
             precipShafts.u.u_obs_rh.value = obsRh ? 1 : 0;
             precipShafts.update({ exag: cloudVolumeU?.u_exag.value ?? 10,
                                   earthRot: earthMesh.rotation.y, simSec: 0,
-                                  drawnBaseKm: dbk });
+                                  decalMode: dm, decalBend: bend ? cloudU.u_decal_bend.value : 0 });
             precipShafts.compositor.render(renderer, camera);
             precipShafts.u.u_no_evap.value = 0;
             precipShafts.u.u_obs_rh.value = 1;
@@ -5760,7 +5811,7 @@ function _updatePrecipShafts() {
     // they hang from its LCL/observed base; on the decal paths (software GL,
     // phones, a GPU still arming) they leave the drawn shell (_shaftDrawnBaseKm).
     const on = want && cloudsOn && !research;
-    _shaftMode = _shaftDrawnBaseKm() >= 0 ? 'decal' : 'volume';
+    _shaftMode = _shaftDecalMode() >= 0 ? 'decal' : 'volume';
     precipShafts.setVisible(on);
     _setShaftRung(_shaftMode === 'decal');
     const why = !want ? 'off'
@@ -7419,6 +7470,7 @@ document.getElementById('lyr-shafts')?.addEventListener('change', (e) => {
     const researchToggle = document.getElementById('lyr-research-mode');
     function applyResearchMode(on) {
         cloudU.u_research_mode.value = on ? 1.0 : 0.0;
+        cloudU.u_decal_bend.value = (_decalBendWanted && !on) ? 1 : 0;
         // Research mode collapses to the single composite shell (2.6): the
         // three-shell render is a presentation tier, and measured-only mode
         // must stay visually unambiguous about what was observed.
@@ -16217,6 +16269,9 @@ function _applyAtmoScale() {
     const R = _atmoRadii = AtmoScale.shellRadii(exag);
 
     // Cloud decks. Built at the far-view radii, so the scale is a ratio.
+    // The bent decal shells draw their radius from u_exag themselves (and
+    // divide by this scale), so they follow the same ramp.
+    cloudU.u_exag.value = exag;
     cloudMesh.scale.setScalar(R.deckMid / R_CLOUDS);
     if (cloudShellMeshes) {
         cloudShellMeshes[0].scale.setScalar(R.deckLow  / R_CLOUD_LOW);
@@ -16453,7 +16508,8 @@ function _animateFrame() {
             exag:     cloudVolumeU?.u_exag.value ?? 10,
             earthRot: earthMesh.rotation.y,
             simSec:   (simTimeMs - _cloudEpochMs) / 1000,
-            drawnBaseKm: _shaftDrawnBaseKm(),
+            decalMode: _shaftDecalMode(),
+            decalBend: cloudU.u_decal_bend.value,
         });
     }
 

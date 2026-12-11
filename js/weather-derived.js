@@ -74,7 +74,7 @@
  */
 
 import { dewPointC } from './composite-indices.js';
-import { DECK_ALTITUDE_KM } from './atmo-scale.js';
+import { DECK_ALTITUDE_KM, SURFACE_CLEARANCE_R, R_EARTH_KM } from './atmo-scale.js';
 
 export const SOURCES = Object.freeze([
     { id: 'espy',        cite: 'Espy rule; dry adiabat 9.8 K/km, dew-point lapse ~1.8 K/km', verified: false },
@@ -198,6 +198,44 @@ export function saturatedAtBaseRhPct(tC, baseKm) {
 export function subCloudRhPct(tC, rhPct, baseKm, lclBaseKm) {
     if (!(baseKm < lclBaseKm)) return rhPct;
     return Math.max(rhPct, Math.min(100, saturatedAtBaseRhPct(tC, baseKm)));
+}
+
+/**
+ * THE DECAL PATH'S SHELLS, BENT TO THE CLOUD BASE (2026-12-11). Where the
+ * page cannot afford the 3-D march (software GL, phones, a GPU still arming)
+ * the clouds are drawn on flat shells; this is the altitude each shell is
+ * drawn at, PER COLUMN, so the flat path stands on the same cloud base the
+ * march draws and the rain shafts leave:
+ *   - 'split' (the low deck's own shell): its centroid on the LCL deck —
+ *     LCL + half the deck depth. With the LCL at the fixed deck's 0.4 km base
+ *     this IS the old 1.2 km shell, so nothing changed where the air says so.
+ *     Capped at DECAL_LOW_CEIL_KM to stay under the mid shell (the shells are
+ *     drawn in altitude order; one crossing another would composite them in
+ *     the wrong order).
+ *   - 'composite' (ONE shell carrying every deck, at the mid-deck centroid):
+ *     it sinks from 4.5 km toward that low height by the share of the
+ *     column's MEASURED cover that is low cloud. Where the data have no cover
+ *     it stays at 4.5 km.
+ * Gated on a loaded frame (an empty buffer reads 0 % RH) and on `bend`
+ * (0 = the old fixed shells, the A/B and the gates' negative control). The
+ * shell is drawn from vertices ~4.5° apart, so between vertices the drawn
+ * surface is this function interpolated, not evaluated — the shafts evaluate
+ * it per sample. Derived structure, so research mode turns it off.
+ */
+export const DECAL_LOW_CEIL_KM = DECK_ALTITUDE_KM.mid.mid - 0.3;
+export const DECAL_FIXED_KM = Object.freeze({ split: DECK_ALTITUDE_KM.low.mid, composite: DECK_ALTITUDE_KM.mid.mid });
+export function decalShellAltKm({ tC, rhPct, low = 0, mid = 0, high = 0, mode = 'composite', bend = true }) {
+    const fixed = mode === 'split' ? DECAL_FIXED_KM.split : DECAL_FIXED_KM.composite;
+    if (!bend || !(rhPct >= 0.05)) return fixed;
+    const lowAlt = Math.min(cloudBaseKm(tC, rhPct) + 0.5 * LOW_DECK_DEPTH_KM, DECAL_LOW_CEIL_KM);
+    if (mode === 'split') return lowAlt;
+    const sum = low + mid + high;
+    if (!(sum > 1e-4)) return fixed;
+    return fixed + (lowAlt - fixed) * (low / sum);
+}
+/** Drawn radius of an altitude (atmo-scale's radiusForAltitude, the one law). */
+export function decalRadius(altKm, exag) {
+    return SURFACE_CLEARANCE_R + (altKm / R_EARTH_KM) * exag;
 }
 
 /** The low deck a column's cloud stands on: [LCL, LCL + nominal depth]. */
@@ -330,7 +368,10 @@ export function hydrometeorFallMs(rateMmH, snowFrac = 0) {
  * @returns {{ baseKm, lclKm, dewPointC, wetBulbC, snowFrac, phase,
  *   evapDepthKm, reachesGround, virga, groundMassFrac, fallMs, extinctionPerKm }}
  */
-export function shaftProfile({ tC, rhPct, rateMmH, topKm = -1, conf = 0, drawnBaseKm = -1 }) {
+export function shaftProfile({ tC, rhPct, rateMmH, topKm = -1, conf = 0, drawnBaseKm = -1, decal = null }) {
+    // `decal` ({ mode, low, mid, high, bend }) is the decal path's drawn shell
+    // at this column (decalShellAltKm); a number in drawnBaseKm pins it.
+    if (decal) drawnBaseKm = decalShellAltKm({ tC, rhPct, ...decal });
     const td   = dewPointC(tC, rhPct);
     const lcl  = lclKm(tC, td);
     // An observed IR top below the LCL brings the base down (reconcileLowBase,
@@ -346,11 +387,11 @@ export function shaftProfile({ tC, rhPct, rateMmH, topKm = -1, conf = 0, drawnBa
     // the lower of the two; under a shell BELOW the LCL it evaporates in the
     // layer saturated at the shell, the volumetric path's rule. No satellite
     // read: a decal draws no vertical structure to reconcile.
-    const decal = drawnBaseKm >= 0;
-    const rec  = decal ? { base: Math.min(drawnBaseKm, lclBase), conflict: false }
+    const onDecal = drawnBaseKm >= 0;
+    const rec  = onDecal ? { base: Math.min(drawnBaseKm, lclBase), conflict: false }
                        : reconcileLowBase(lclBase, topKm, conf);
     const base = rec.base;
-    const drawnTop = decal ? drawnBaseKm : base;
+    const drawnTop = onDecal ? drawnBaseKm : base;
     const evapRh = subCloudRhPct(tC, rhPct, base, lclBase);
     const tw   = wetBulbC(tC, rhPct);
     const sf   = snowFraction(tw);
@@ -437,6 +478,18 @@ float pdSubCloudRhPct(float tC, float rhPct, float baseKm, float lclBaseKm) {
     float td = tC - max(0.0, baseKm) * ${f(1000 / ESPY_M_PER_K)};
     float rs = 100.0 * exp(17.62 * td / (243.12 + td)) / exp(17.62 * tC / (243.12 + tC));
     return max(rhPct, min(100.0, rs));
+}
+float pdDecalShellAltKm(float tC, float rhPct, float low, float mid, float high, float mode, float bend) {
+    float fixedKm = mode < 0.5 ? ${f(DECAL_FIXED_KM.split)} : ${f(DECAL_FIXED_KM.composite)};
+    if (bend < 0.5 || rhPct < 0.05) return fixedKm;
+    float lowAlt = min(pdCloudBaseKm(tC, rhPct) + ${f(0.5 * LOW_DECK_DEPTH_KM)}, ${f(DECAL_LOW_CEIL_KM)});
+    if (mode < 0.5) return lowAlt;
+    float sum = low + mid + high;
+    if (sum <= 0.0001) return fixedKm;
+    return fixedKm + (lowAlt - fixedKm) * (low / sum);
+}
+float pdDecalRadius(float altKm, float exag) {
+    return ${f(SURFACE_CLEARANCE_R)} + altKm / ${f(R_EARTH_KM)} * exag;
 }
 float pdLowDeckTopKm(float baseKm) {
     return baseKm + ${f(LOW_DECK_DEPTH_KM)};

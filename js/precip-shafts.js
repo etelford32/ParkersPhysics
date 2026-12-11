@@ -52,7 +52,7 @@ import { VolumeCompositor, createNeutralWindTexture,
 import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
 import { INSET_GLSL_HELPERS } from './geo/inset.glsl.js';
 import { SURFACE_CLEARANCE_R, R_EARTH_KM, radiusForAltitude } from './atmo-scale.js';
-import { PRECIP_SHAFT_GLSL, BASE_MAX_KM, DROP, shaftProfile } from './weather-derived.js';
+import { PRECIP_SHAFT_GLSL, BASE_MAX_KM, DROP, DECAL_FIXED_KM, shaftProfile } from './weather-derived.js';
 import { R_EARTH_M } from './cloud-time.js';
 
 const MAX_STEPS = 32;
@@ -97,7 +97,8 @@ uniform float u_sat_prev_lead;
 uniform float u_sat_blend;
 uniform float u_flow_gain;
 uniform float u_obs_base;           // 1 = an observed IR top below the LCL lowers the base (A/B: 0)
-uniform float u_drawn_base_km;      // ≥ 0: the DECAL path — shafts leave the drawn shell at this altitude (km); < 0: the 3-D march's base
+uniform float u_decal_mode;         // ≥ 0: the DECAL path — shafts leave the drawn shell (0 split low shell, 1 composite); < 0: the 3-D march's base
+uniform float u_decal_bend;         // the shells' own bend switch (decalShellAltKm): 1 = on the cloud base, 0 = the fixed 1.2 / 4.5 km shells
 uniform float u_obs_rh;             // 1 = evaporate in the layer saturated at the lowered base; 0 = the 2 m RH (A/B, control)
 
 const float R_EARTH_KM_C = ${R_EARTH_KM.toFixed(1)};
@@ -191,10 +192,13 @@ void main() {
         vec2  wind = vec2(0.0);
         float rhEvap = rh;
         float topKm = baseKm;
-        if (u_drawn_base_km >= 0.0) {
-            topKm = u_drawn_base_km;
+        if (u_decal_mode >= 0.0) {
+            // The shell this column is drawn on: the SAME function the
+            // shell's vertex shader displaces by (pdDecalShellAltKm).
+            vec4 clT = texture2D(u_cloud_layers, uv);
+            topKm = pdDecalShellAltKm(tC, rh, clT.r, clT.g, clT.b, u_decal_mode, u_decal_bend);
             float lclB = baseKm;
-            baseKm = min(u_drawn_base_km, lclB);
+            baseKm = min(topKm, lclB);
             rhEvap = pdSubCloudRhPct(tC, rh, baseKm, lclB);
             if (altKm < topKm && altKm >= 0.0) wind = (texture2D(u_wind, uv).rg * 2.0 - 1.0) * u_wind_max;
         } else if (altKm < baseKm && altKm >= 0.0) {
@@ -287,7 +291,8 @@ export class PrecipShafts {
             u_gain:         { value: 1 },
             u_no_evap:      { value: 0 },
             u_obs_rh:       { value: 1 },
-            u_drawn_base_km: { value: -1 },
+            u_decal_mode:   { value: -1 },
+            u_decal_bend:   { value: 1 },
             u_steps:        { value: steps },
         };
         // The observed column is the CLOUD MARCH's: these entries are copied
@@ -322,17 +327,18 @@ export class PrecipShafts {
     }
 
     /** Per-frame state. exag from atmo-scale; earthRot the planet spin. */
-    update({ exag, earthRot, simSec, drawnBaseKm = -1 }) {
+    update({ exag, earthRot, simSec, decalMode = -1, decalBend = 1 }) {
         const u = this.u;
         u.u_exag.value = exag;
         u.u_earth_rot.value = earthRot;
         u.u_sim_time.value = simSec;
         u.u_frame.value = (u.u_frame.value + 1) % 4096;
         if (this.satSource) for (const k of SAT_KEYS) u[k] = this.satSource[k];
-        u.u_drawn_base_km.value = drawnBaseKm;
-        // On the decal path the march is bounded by the drawn shell — no ray
-        // pays for the empty air above it.
-        u.u_r_top.value = radiusForAltitude(drawnBaseKm >= 0 ? drawnBaseKm : BASE_MAX_KM, exag);
+        u.u_decal_mode.value = decalMode;
+        u.u_decal_bend.value = decalBend;
+        // On the decal path the march is bounded by the highest a drawn shell
+        // can stand (the composite's 4.5 km; a bent shell only sinks).
+        u.u_r_top.value = radiusForAltitude(decalMode >= 0 ? DECAL_FIXED_KM.composite : BASE_MAX_KM, exag);
         this.mesh.scale.setScalar(u.u_r_top.value * 1.01);
     }
 
