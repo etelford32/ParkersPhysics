@@ -1,0 +1,89 @@
+name: earthview-boot
+
+# EarthView (earth.html) browser gates. Until 2026-12-11 NO workflow ran any
+# EarthView spec, which is how a page error every live visitor hit
+# ("Cannot access '_currentKp' before initialization": an SWPC update landing
+# while the page module was suspended at its top-level IndexedDB await) went
+# unseen while every gate passed locally on offline feeds.
+#
+# Every spec here is hermetic for the thing it measures — it mocks or plants
+# the feeds it reads, or swallows the live ones — so a GitHub runner's live
+# network cannot change its answer:
+#   earth-swpc-early        SWPC + every other early-reachable event fired INSIDE
+#                           the held IndexedDB await; the old code is its control
+#   earth-surface-light     the physically lit globe, planted quiet/storm states,
+#                           ?earthlight=legacy as the control
+#   verdict-card-smoke      the verdict card + day view (Open-Meteo mocked)
+#   earth-advisories        no advisory from a synthetic weather frame
+#   storm-watch-earthview   the early-mounted Storm Watch panel + phone sheet
+#   storm-watch-visibility  where the panel homes beside the card
+#
+# NOT here: earth-smoke.spec.js (its "no console errors" check counts every
+# unreachable external host, so it is not hermetic yet) and the long visual
+# suites (earthview-validation, earth-regional-lod), which outlast a CI budget
+# on a software rasteriser.
+on:
+  pull_request:
+    paths:
+      - 'earth.html'
+      - 'js/**'
+      - 'dev-server.mjs'
+      - 'playwright.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tests/earth-swpc-early.spec.js'
+      - 'tests/earth-surface-light.spec.js'
+      - 'tests/verdict-card-smoke.spec.js'
+      - 'tests/earth-advisories.spec.js'
+      - 'tests/storm-watch-earthview.spec.js'
+      - 'tests/storm-watch-visibility.spec.js'
+      - '.github/workflows/earthview-boot.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'earth.html'
+      - 'js/**'
+  workflow_dispatch:
+
+concurrency:
+  group: earthview-boot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: EarthView boot gates (Playwright, Chromium)
+    # Pinned for the same reason as e2e-auth.yml: Playwright 1.56 cannot
+    # install browsers on ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: EarthView browser gates
+        # One worker: every test boots the full page on SwiftShader, and two at
+        # once starve each other's frames (the storm-watch specs carry 150 s
+        # per-test budgets for that reason). list reporter: one line per test.
+        run: >
+          npx playwright test --project=chromium --trace off --reporter=list --workers=1
+          tests/earth-swpc-early.spec.js
+          tests/earth-surface-light.spec.js
+          tests/verdict-card-smoke.spec.js
+          tests/earth-advisories.spec.js
+          tests/storm-watch-earthview.spec.js
+          tests/storm-watch-visibility.spec.js
+        env:
+          CI: 'true'
+      - name: Upload failure artefacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: earthview-boot-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

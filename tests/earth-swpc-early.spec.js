@@ -23,6 +23,16 @@
  * await, is still undefined). Every later 'swpc-update' (the real feed) is
  * swallowed in the capture phase so the planted Kp is the one the page keeps.
  *
+ * The SAME held window then receives every OTHER event a listener above the
+ * await can hear and something outside the module can send early (`EARLY_EVENTS`:
+ * the storm feed and its scrubber, the pressure-level feed, the DEM inset) —
+ * probed 2026-12-11, all clean, so this is insurance for the next listener
+ * moved up beside the verdict card. A listener added above the await whose
+ * event can fire before the module finishes belongs in that list.
+ * `weather-validation-residual` is deliberately absent: its only sender is
+ * built BELOW the await, so it cannot arrive early (and a synthetic detail
+ * without `model_id` throws in `_refreshProvRows` for reasons of its own).
+ *
  * The NEGATIVE CONTROL serves earth.html with the old code put back (a
  * `let`, and no deferral in the handler) — a text patch that THROWS if it no
  * longer applies — and must produce a "before initialization" page error.
@@ -37,9 +47,23 @@ const PLANT_KP = 8;
 // lat 61: Kp 8 ⇒ "Likely visible now"; the default Kp 2 ⇒ "Needs Kp ≥ 6".
 const HOME = { lat: 61.2, lon: -149.9, city: 'Anchorage' };
 
-function initScript({ holdMs, kp, home }) {
+// [target, event, detail] — fired, in order, inside the held await after the
+// planted SWPC update. Details are the senders' real shapes (minimal).
+const EARLY_EVENTS = [
+    ['window',   'storm-update', { status: 'live', storms: [
+        { id: 'early-a', name: 'EARLY A', basin: 'ATLANTIC', classification: 'HU',
+          lat: 15, lon: -60, intensityKt: 100, pressureHpa: 960, movementDir: 300,
+          movementKt: 10, hemisphere: 'N', source: 'nhc', lastUpdate: '2026-12-11T00:00:00Z' },
+    ] }],
+    ['window',   'storm-scrub-change', { hours: 12 }],
+    ['document', 'temp-volume-update', {}],
+    ['document', 'temp-volume-error',  {}],
+    ['document', 'earth-dem-clear',    {}],
+];
+
+function initScript({ holdMs, kp, home, early }) {
     localStorage.setItem('ppx_user_location', JSON.stringify(home));
-    window.__early = { dispatched: false, moduleFinishedAtDispatch: null, held: 0 };
+    window.__early = { dispatched: false, moduleFinishedAtDispatch: null, held: 0, fired: [] };
 
     // Swallow every swpc-update except the planted one (capture listener on
     // window, registered before the page's own — the harness scar).
@@ -54,6 +78,12 @@ function initScript({ holdMs, kp, home }) {
             __planted: true, kp, updated: Date.now(),
             solar_wind: { bz: -20, speed: 750, density: 12, bt: 25 },
         } }));
+        for (const [target, name, detail] of early) {
+            const midBoot = typeof window.__evLastSw !== 'function';
+            (target === 'window' ? window : document)
+                .dispatchEvent(new CustomEvent(name, { detail }));
+            window.__early.fired.push({ name, midBoot });
+        }
     };
 
     const realOpen = IDBFactory.prototype.open;
@@ -81,7 +111,7 @@ function initScript({ holdMs, kp, home }) {
     };
 }
 
-async function boot(page, { patchHtml = null } = {}) {
+async function boot(page, { patchHtml = null, early = [] } = {}) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     if (patchHtml) {
@@ -90,7 +120,7 @@ async function boot(page, { patchHtml = null } = {}) {
             route.fulfill({ response: res, body: patchHtml(await res.text()) });
         });
     }
-    await page.addInitScript(initScript, { holdMs: HOLD_MS, kp: PLANT_KP, home: HOME });
+    await page.addInitScript(initScript, { holdMs: HOLD_MS, kp: PLANT_KP, home: HOME, early });
     await page.goto('/earth.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__early?.dispatched === true, null, { timeout: 60_000 });
     return errors;
@@ -127,4 +157,16 @@ test('NEGATIVE CONTROL: the old let + undeferred handler throws a TDZ error', as
     const errors = await boot(page, { patchHtml: patch });
     await expect.poll(() => errors.some((m) => /before initialization/.test(m)),
         { timeout: 30_000 }).toBe(true);
+});
+
+test('every other early-reachable event during the IndexedDB await throws nothing', async ({ page }) => {
+    const errors = await boot(page, { early: EARLY_EVENTS });
+    await page.waitForFunction(() => typeof window.__evLastSw === 'function', null, { timeout: 120_000 });
+    const early = await page.evaluate(() => window.__early);
+    // Every event was really delivered while the module was still suspended.
+    expect(early.fired.map((f) => f.name)).toEqual(EARLY_EVENTS.map((e) => e[1]));
+    expect(early.fired.every((f) => f.midBoot)).toBe(true);
+    // Let the deferred SWPC replay and the first frames run before judging.
+    await page.waitForTimeout(3000);
+    expect(errors).toEqual([]);
 });
