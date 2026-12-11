@@ -143,12 +143,38 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-clouds-cloud-base', date: '2026-12-11', pr: 1102,
+      title: 'EarthView: clouds stand on their real cloud base, and rain falls out of them', kind: 'layer',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'EarthView used to draw every low cloud at the same fixed height. Each cloud now starts where the air at that spot would form one, worked out from the temperature and humidity at the ground, '
+             + 'and rain or snow hangs from its base. In dry air the rain dries up before it reaches the ground, as virga.',
+      highlights: [
+        'Where a weather satellite measured a cloud top lower than the air suggests, the satellite wins and the cloud is drawn beneath it.',
+        'The mid and high cloud layers move to the height the satellite measured, and stay at their usual heights where it measured nothing.',
+        'Rain falls through drier air at the ground and evaporates faster in it; how far it falls comes from drop physics, checked against a step-by-step calculation of the same physics.',
+        'Seen from beneath, a thick cloud deck is darker than a thin wisp. Phones and computers without 3-D clouds get the same cloud bases and rain on their simpler flat cloud layers.',
+        'Fixed along the way: the clouds\' depth effect slid sideways as you turned the globe, on every page that draws these cloud layers.',
+      ],
+      links: [{ href: 'earth.html', label: 'EarthView' }] },
+    { id: 'earthview-rain-odds', date: '2026-12-09', pr: null,
+      title: 'Rain odds for the next month: daily for ten days, then weekly', kind: 'layer',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'EarthView and Climalytix now show the chance of rain where you are: a daily outlook for the next ten days and weekly odds of a wetter, normal or drier week out to four weeks. '
+             + 'Every number is calibrated against real rain gauges and says how often it has been right.',
+      highlights: [
+        'Daily forecasts stop at day 10 because past that, on our measurements, they are no better than the usual weather for the time of year.',
+        'Weeks three and four show their three odds but no headline: on our measurements they are not reliable enough to call.',
+        'A strip under EarthView\'s time slider shows each day\'s odds; tap a day and the clouds, wind and Sun move to it.',
+        'A new Rain odds layer on the globe colours over eleven thousand rain gauges by whether that week looks wetter or drier than usual.',
+      ],
+      links: [{ href: 'earth.html', label: 'EarthView' }, { href: 'climalytix.html', label: 'Climalytix' }] },
     { id: 'earthview-taps-respond', date: '2026-12-07', pr: null,
       title: 'EarthView answers taps faster on slow devices, and the cookie notice no longer hides the phone toolbar', kind: 'fix',
       section: 'earth-orbit', icon: 'earth',
       summary: 'On a slow computer or phone EarthView spent nearly all its time drawing the globe, so a tap on a panel could wait a second or two before anything happened. '
-             + 'The globe now leaves a gap between frames when it is slow and steps aside the moment you press a panel. The location card and the Storm Watch buttons are also ready earlier, before the rest of the page finishes setting up.',
+             + 'The globe now leaves a gap between frames when it is slow and steps aside the moment you press a panel.',
       highlights: [
+        'The location card and the Storm Watch buttons are also ready earlier, before the rest of the page finishes setting up.',
         'Measured on a test computer slowed six times: a panel click now responds in about 0.85 seconds instead of about 1.6, and the location card appears two seconds sooner. On a fast graphics card nothing changes.',
         'On phones the cookie notice used to sit on top of the bottom toolbar on a first visit; it now sits just above it.',
       ],
