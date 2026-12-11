@@ -48,11 +48,22 @@
  * function — buildPatchArrays — unit-tested by tests/earth-terrain-patch.mjs.
  * The displacement + depth tuning are GPU-only and documented above.
  *
+ * LIGHT (2026-12): the patch is lit by its OWN elevation, not the globe's
+ * bump pass — js/earth-terrain-light.js runs Climalytix's slopeAspect and
+ * shadowGrid on the vertex heights and the patch uploads aDemGrad (east/north
+ * rise + weight) and aShadow. TERRAIN_VERT builds the slope normal (the GLSL
+ * twin of terrainNormal, gated against Climalytix's incidence()) and EARTH_FRAG
+ * reads it under `#define EARTH_TERRAIN_DEM`, which ONLY this material sets —
+ * the globe and every other page sharing EARTH_FRAG compile the same text as
+ * before. Shadows are recomputed from the globe's own Sun (u_sun_dir_obj) when
+ * it moves > 0.1°, at most every LIGHT_MIN_MS. u_terrain_light 0 is the A/B.
+ *
  * Events consumed: 'focus-footprint-change' (document). Never throws into the
  * page: a rebuild failure just hides the patch and leaves the globe untouched.
  */
 
 import { GEO_GLSL } from './geo/coords.glsl.js';
+import { lightAttributes, sunMoved } from './earth-terrain-light.js';
 
 const DEG = Math.PI / 180;
 
@@ -62,6 +73,9 @@ const DEG = Math.PI / 180;
  * Terrain Tiles at the map's own 0.176° resolution; see the header).
  */
 export const TOPO_M_PER_UNIT = 6411;
+
+/** Shortest interval between two terrain-light passes (ms). */
+export const LIGHT_MIN_MS = 250;
 
 // Geographic → unit position, byte-identical to geo.latLonToNormal
 // (js/geo/coords.js): the fragment shader's normalToUV() is the inverse, so a
@@ -168,7 +182,12 @@ uniform float u_terrain_skirt;     // skirt tuck-under depth (globe radii)
 attribute float aSkirt;
 attribute float aDem;              // real elevation at this vertex (m), js/earth-dem-inset.js
 attribute float aDemW;             // 1 where aDem is known, 0 where the tiles have a hole / are loading
+attribute vec3  aDemGrad;          // (rise toward east, rise toward north, weight), m per m — js/earth-terrain-light.js
+attribute float aShadow;           // 1 where a ridge blocks the Sun (Climalytix shadowGrid)
 
+varying vec3  vDemN;
+varying float vDemGW;
+varying float vTerrShadow;
 varying vec3 vNormalLocal;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
@@ -194,6 +213,17 @@ void main() {
     // the globe so the patch boundary never shows a floating cliff edge.
     disp = mix(disp, -u_terrain_skirt, aSkirt);
 
+    // The real slope's normal — the GLSL twin of earth-terrain-light.js
+    // terrainNormal: n = normalize(up − gx·east − gy·north), TRUE slope (the
+    // drawn ×N exaggeration lifts the geometry, it does not move the light).
+    vec3  e0    = vec3(dir.z, 0.0, -dir.x);
+    vec3  tEast = length(e0) > 1e-6 ? normalize(e0) : vec3(1.0, 0.0, 0.0);
+    vec3  tNorth = cross(dir, tEast);
+    vec3  nLoc  = normalize(dir - aDemGrad.x * tEast - aDemGrad.y * tNorth);
+    vDemN       = normalize((modelMatrix * vec4(nLoc, 0.0)).xyz);
+    vDemGW      = aDemGrad.z * (1.0 - aSkirt);
+    vTerrShadow = aShadow * (1.0 - aSkirt);
+
     vec3 dpos = position * (1.0 + disp);
     vWorldPos = (modelMatrix * vec4(dpos, 1.0)).xyz;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(dpos, 1.0);
@@ -211,7 +241,7 @@ export class EarthTerrainPatch {
         THREE, earthMesh, earthUniforms, fragmentShader,
         segs = 128, activateSpanDeg = 18,
         exaggeration = 1, skirtDepth = 0.02,
-        heightSource = null,
+        heightSource = null, light = true,
     }) {
         this._THREE   = THREE;
         this._parent  = earthMesh;
@@ -222,16 +252,23 @@ export class EarthTerrainPatch {
         this._heights = heightSource;      // (box, latLon, segs) → Promise<{h, w, …}|null>
         this._seq     = 0;
         this.demState = null;              // last applied DEM summary (gates / LOD readout)
+        this.lightState = null;            // last terrain-light pass (gates / LOD readout)
+        this._light = null;                // { h, w, box, geo } the light pass reads
+        this._lightSun = null;
+        this._lightAt = -Infinity;
 
         this._uniforms = Object.assign({}, earthUniforms, {
             u_terrain_exag:  { value: exaggeration },
             u_topo_m:        { value: TOPO_M_PER_UNIT },
             u_terrain_skirt: { value: skirtDepth },
+            u_terrain_light: { value: light ? 1 : 0 },
         });
 
         this._mat = new THREE.ShaderMaterial({
             vertexShader:   TERRAIN_VERT,
-            fragmentShader,                     // the composed EARTH_FRAG, verbatim
+            // The composed EARTH_FRAG, verbatim, plus the one define that turns
+            // on its terrain-light hook (normal + cast shadow) for this mesh only.
+            fragmentShader: '#define EARTH_TERRAIN_DEM\n' + fragmentShader,
             extensions:     { derivatives: true },   // the page's text may use normalToUVMip (fwidth)
             uniforms:       this._uniforms,
             side:           THREE.DoubleSide,   // skirt wall + winding-agnostic (blind-safe)
@@ -251,6 +288,9 @@ export class EarthTerrainPatch {
         this._mesh.frustumCulled = false;       // displaced verts exceed the base bounds
         this._mesh.visible = false;
         this._parent.add(this._mesh);
+        // The Sun moves on the page's clock; the shadows follow it, only while
+        // the patch is drawn (onBeforeRender runs for visible meshes only).
+        this._mesh.onBeforeRender = () => this._tickLight();
 
         this._onFootprint = this._onFootprint.bind(this);
         document.addEventListener('focus-footprint-change', this._onFootprint);
@@ -263,6 +303,9 @@ export class EarthTerrainPatch {
     }
 
     setExaggeration(v) { this._uniforms.u_terrain_exag.value = v; }
+    /** DEM normal + cast shadows on (1) or the globe's bump shading (0) — the A/B. */
+    setLightEnabled(on) { this._uniforms.u_terrain_light.value = on ? 1 : 0; }
+    get lightEnabled() { return this._uniforms.u_terrain_light.value > 0.5; }
     get exaggeration() { return this._uniforms.u_terrain_exag.value; }
     get visible() { return this._mesh.visible; }
     get segs() { return this._segs; }
@@ -298,6 +341,9 @@ export class EarthTerrainPatch {
         const dem = new Float32Array(n), demW = new Float32Array(n);
         g.setAttribute('aDem',  new THREE.BufferAttribute(dem, 1));
         g.setAttribute('aDemW', new THREE.BufferAttribute(demW, 1));
+        g.setAttribute('aDemGrad', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+        g.setAttribute('aShadow',  new THREE.BufferAttribute(new Float32Array(n), 1));
+        this._light = null; this.lightState = null;
         g.setIndex(new THREE.BufferAttribute(index, 1));
         g.attributes.position.needsUpdate = true;
         this.demState = null;
@@ -316,8 +362,43 @@ export class EarthTerrainPatch {
             g.attributes.aDem.needsUpdate = true;
             g.attributes.aDemW.needsUpdate = true;
             this.demState = { z: r.z, valid: r.valid, n: r.n, tiles: r.tiles, loaded: r.loaded, maxM: r.maxM };
+            this._light = {
+                h: dem.subarray(0, gridCount), w: demW.subarray(0, gridCount), geo: g,
+                box: { latMin: fp.latMin, latMax: fp.latMax, lonMin: fp.lonMin, lonSpan: fp.spanLonDeg, segs: this._segs },
+            };
+            this._lightSun = null;          // new heights: relight at once
+            this._lightAt = -Infinity;
             document.dispatchEvent(new CustomEvent('earth-terrain-dem', { detail: this.demState }));
         }).catch(() => { /* the global map stands in — never fatal */ });
+    }
+
+    /**
+     * Recompute slope + cast shadows when the heights are new or the Sun has
+     * moved > 0.1° (rate-limited: under time warp the Sun moves every frame).
+     * A full pass on the 128-segment mesh is ~7 ms (tests/earth-terrain-light.mjs).
+     */
+    _tickLight(force = false) {
+        const L = this._light;
+        if (!L || L.geo !== this._geo) return;
+        const sv = this._uniforms.u_sun_dir_obj?.value;
+        if (!sv) return;
+        const sun = [sv.x, sv.y, sv.z];
+        const now = performance.now();
+        if (!force && this._lightSun && (!sunMoved(this._lightSun, sun) || now - this._lightAt < LIGHT_MIN_MS)) return;
+        const t0 = now;
+        try {
+            const r = lightAttributes(L.h, L.w, L.box, sun);
+            const gA = L.geo.attributes.aDemGrad, sA = L.geo.attributes.aShadow;
+            gA.array.set(r.grad); sA.array.set(r.shadow);
+            gA.needsUpdate = true; sA.needsUpdate = true;
+            this._lightSun = sun; this._lightAt = now;
+            this.lightState = {
+                sun: r.sun, night: r.night, shaded: r.shaded, lit: r.lit,
+                withSlope: r.withSlope, ms: performance.now() - t0,
+            };
+        } catch (e) {
+            this._lightSun = sun; this._lightAt = now;   // the bump shading stands in — never fatal
+        }
     }
 
     dispose() {

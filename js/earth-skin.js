@@ -295,6 +295,16 @@ varying vec3 vNormalLocal;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
 
+#ifdef EARTH_TERRAIN_DEM
+// The 3D terrain patch only (js/earth-terrain-patch.js prepends the define):
+// the real-elevation slope normal and cast shadow from js/earth-terrain-light.js
+// (Climalytix's slopeAspect + shadowGrid on the patch's vertex heights).
+uniform float u_terrain_light;     // 1 = DEM light on, 0 = the globe's bump (A/B, control)
+varying vec3  vDemN;               // world-space slope normal
+varying float vDemGW;              // 1 where the vertex has a real-elevation slope
+varying float vTerrShadow;         // 1 where a ridge blocks the Sun
+#endif
+
 ${INSET_GLSL_HELPERS}
 ${PATCH_GLSL_CORE}
 ${SAT_DETAIL_GLSL}
@@ -424,6 +434,11 @@ void main() {
     float slLen = length(slope);
     if (slLen > SLOPE_MAX) slope *= SLOPE_MAX / slLen;
     vec3  N = normalize(N_base - slope);
+#ifdef EARTH_TERRAIN_DEM
+    // The patch's real slope REPLACES the global map's bump where it exists
+    // (adding both would count the same slope twice at the mesh's scale).
+    N = normalize(mix(N, normalize(vDemN), vDemGW * u_terrain_light));
+#endif
 
 #ifdef EARTH_PHYSICAL_LIGHT
     // ═══ PHYSICAL LIGHTING (earth.html) — js/earth-surface-light.js ═══════
@@ -448,6 +463,11 @@ void main() {
     albedo = detailBlendDay(albedo, vUv);
 
     float block = 1.0 - EL_CLOUD_SHADOW * cloudShadowShade(N_sphere);
+#ifdef EARTH_TERRAIN_DEM
+    // A ridge between this ground and the Sun takes the direct beam (and the
+    // glint on a shaded lake); the sky still lights it.
+    block *= 1.0 - vTerrShadow * u_terrain_light;
+#endif
     vec3  beam  = elBeamRel(muS);
     vec3  sky   = elSkyIrradiance(muS);
     vec3  base  = albedo * (beam * mu0 * block + sky);

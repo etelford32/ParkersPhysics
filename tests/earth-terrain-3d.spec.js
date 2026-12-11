@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { boot, flyAndSettle } from './helpers/earthview-harness.mjs';
+import { boot, flyAndSettle, cameraFrame, setSun, canvasShot, lum } from './helpers/earthview-harness.mjs';
 import { demTilePng, MOCK_RIDGE } from './fixtures/climalytix-mocks.mjs';
 import { terrainExaggerationAt } from '../js/atmo-scale.js';
 
@@ -18,6 +18,12 @@ import { terrainExaggerationAt } from '../js/atmo-scale.js';
  *   global map stands in) and the readout says elevation is still loading —
  *   never a fabricated surface.
  *   DEFAULT: off on a software renderer without ?terrain3d=1 (this sandbox is one).
+ *   4. LIGHT (js/earth-terrain-light.js): with a low Sun in the south the
+ *      ridge's south flank is brighter than its north flank (slope), and a
+ *      cliff's shadow darkens FLAT plain that faces the Sun like the plain
+ *      beyond it (cast shadow). NEGATIVE CONTROL for both: the same frame
+ *      with the terrain light off (the globe's bump on the raised mesh) shows
+ *      no such contrast — the global relief map has never heard of either.
  *
  * Hermetic (helpers/earthview-harness.mjs aborts every external host; the DEM
  * route is fulfilled here). Run with --workers=1 on the sandbox.
@@ -26,13 +32,13 @@ test.describe.configure({ timeout: 420_000 });
 
 const LAT = MOCK_RIDGE.lat, LON = -105, DIST = 1 + 300 / 6371;
 
-async function mockDem(page, { dead = false, seen = [] } = {}) {
+async function mockDem(page, { dead = false, seen = [], heightAt } = {}) {
     await page.route(/\/api\/climalytix\/dem\?/, (route) => {
         const u = new URL(route.request().url());
         seen.push(u.pathname + u.search);
         if (dead) return route.fulfill({ status: 503, body: 'down' });
         const [z, x, y] = ['z', 'x', 'y'].map((k) => Number(u.searchParams.get(k)));
-        return route.fulfill({ status: 200, contentType: 'image/png', body: demTilePng(z, x, y) });
+        return route.fulfill({ status: 200, contentType: 'image/png', body: demTilePng(z, x, y, heightAt) });
     });
 }
 
@@ -62,7 +68,7 @@ test('3D terrain: real heights through the shared route, bounded exaggeration, a
         cxHidden: document.getElementById('ev-lod-cx').hidden,
         cxHref: document.getElementById('ev-lod-cx').getAttribute('href'),
     }));
-    expect(lod.text, 'the readout names the terrain resolution and its exaggeration').toMatch(/3D terrain every [\d.]+ (m|km) \(×[\d.]+ height\)/);
+    expect(lod.text, 'the readout names the terrain resolution and its exaggeration').toMatch(/3D terrain every [\d.]+ (m|km) \(×[\d.]+ height(; [^)]*)?\)/);
     expect(lod.cxHidden, 'the Climalytix hand-off is offered at this zoom').toBe(false);
     const q = new URLSearchParams(lod.cxHref.split('?')[1]);
     expect(lod.cxHref.startsWith('climalytix.html?')).toBe(true);
@@ -91,4 +97,90 @@ test('3D terrain is off by default on a software renderer', async ({ page }) => 
     const t = await page.evaluate(() => window.__evTerrain());
     test.skip(!t.softwareGL, 'this browser has a GPU — the default there is ON');
     expect(t.enabled).toBe(false);
+});
+
+// A mesa: a 4000 m plateau SOUTH of the line, a ~1 km cliff, a 1000 m plain
+// north of it. With the Sun due south at 20° the cliff's shadow runs
+// 3000 / tan 20° ≈ 8.2 km (0.074° of latitude) over FLAT plain that faces the
+// Sun exactly like the plain beyond it — only a cast shadow can tell them apart.
+const MESA = { lat: 40.0, top: 4000, plain: 1000, cliffDeg: 0.01 };
+const mesaAt = (lat) => MESA.plain + (MESA.top - MESA.plain) * Math.min(1, Math.max(0, (MESA.lat + MESA.cliffDeg - lat) / MESA.cliffDeg));
+
+async function lightScene(page, heightAt, sunAltDeg) {
+    await mockDem(page, { heightAt });
+    const errors = await boot(page, '?terrain3d=1', { clouds: false });
+    await flyAndSettle(page, LAT, LON, DIST);
+    await page.waitForFunction(() => window.__evTerrain().dem, null, { timeout: 120_000 });
+    const { p, north } = await cameraFrame(page);
+    const alt = sunAltDeg * Math.PI / 180;            // due SOUTH of the view centre
+    await setSun(page, p.map((v, i) => Math.sin(alt) * v - Math.cos(alt) * north[i]));
+    await page.waitForFunction((a) => {
+        const l = window.__evTerrain().light;
+        return l && l.sun && Math.abs(l.sun.altitudeDeg - a) < 1.5 && Math.abs(l.sun.azimuthDeg - 180) < 3;
+    }, sunAltDeg, { timeout: 60_000 });
+    const rows = await page.evaluate(() => {
+        const c = document.getElementById('c'), H = c.clientHeight;
+        const pts = Array.from({ length: H }, (_, y) => [0, 1 - 2 * (y + 0.5) / H]);
+        return window.__evPickMany(pts).map((r) => (r ? r[0] : null));
+    });
+    const rowAt = (lat) => rows.reduce((best, v, y) => (v != null && Math.abs(v - lat) < Math.abs(rows[best] - lat) ? y : best), rows.findIndex((v) => v != null));
+    const band = (img, y) => {
+        let s = 0, n = 0;
+        const W = img.width, k = img.height / rows.length;   // CSS rows → screenshot pixels
+        const yy = Math.round(y * k), x0 = Math.round(W * 0.42), x1 = Math.round(W * 0.58);
+        for (let dy = -2; dy <= 2; dy++) for (let x = x0; x < x1; x++) { s += lum(img, x, yy + dy); n++; }
+        return s / n;
+    };
+    /** Mean luminance at each named latitude, terrain light on and then off (the control). */
+    const measure = async (lats, tag) => {
+        const at = Object.fromEntries(Object.entries(lats).map(([k, lat]) => [k, rowAt(lat)]));
+        const read = (img) => Object.fromEntries(Object.entries(at).map(([k, y]) => [k, band(img, y)]));
+        const light = (await page.evaluate(() => window.__evTerrain())).light;
+        const shotOn = await canvasShot(page), on = read(shotOn.img);
+        await page.evaluate(() => window.__evTerrain().setLight(false));
+        await page.waitForTimeout(800);
+        const shotOff = await canvasShot(page), off = read(shotOff.img);
+        await page.evaluate(() => window.__evTerrain().setLight(true));
+        if (process.env.TERRAIN_SHOTS) {
+            const fs = await import('node:fs');
+            fs.writeFileSync(`${process.env.TERRAIN_SHOTS}/${tag}-on.png`, shotOn.png);
+            fs.writeFileSync(`${process.env.TERRAIN_SHOTS}/${tag}-off.png`, shotOff.png);
+        }
+        const f = (o) => Object.entries(o).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ');
+        console.log(`  ${tag} light on:  ${f(on)}\n  ${tag} light off: ${f(off)}`);
+        return { at, on, off, light };
+    };
+    return { errors, measure };
+}
+
+test('3D terrain is shaded by its own slope (light-off control)', async ({ page }) => {
+    // The planted ridge's flanks slope ~10°: with the Sun 8° up in the south the
+    // south flank sees it at ~18°, the north flank not at all.
+    const { errors, measure } = await lightScene(page, undefined, 8);
+    const { at, on, off, light } = await measure({ south: LAT - 0.05, north: LAT + 0.05 }, 'ridge');
+    expect(light.enabled).toBe(true);
+    expect(at.south, 'south is lower on screen').toBeGreaterThan(at.north);
+    // Display levels (0–255 luminance). The control's difference is the real
+    // Blue Marble under a flat light; at this Sun most of the light is sky and
+    // haze, which both flanks get alike.
+    expect(on.south - on.north, 'the sunward flank is brighter than the lee flank').toBeGreaterThan(4);
+    expect(Math.abs(off.south - off.north), 'control: without the terrain light the flanks read alike').toBeLessThan((on.south - on.north) / 2);
+    await page.waitForTimeout(1_200);
+    const text = await page.evaluate(() => document.getElementById('ev-lod-sources').textContent);
+    expect(text).toMatch(/true-slope shading, \d+ % in ridge shadow/);
+    expect(errors).toEqual([]);
+});
+
+test('3D terrain casts shadows across flat ground (light-off control)', async ({ page }) => {
+    const { errors, measure } = await lightScene(page, mesaAt, 20);
+    const shadowEnd = MESA.lat + MESA.cliffDeg + (MESA.top - MESA.plain) / Math.tan(20 * Math.PI / 180) / 111_195;
+    const { at, on, off, light } = await measure({
+        shaded: (MESA.lat + MESA.cliffDeg + shadowEnd) / 2,   // flat plain, inside the cliff's shadow
+        lit: shadowEnd + 0.12,                                 // the same flat plain, beyond it
+    }, 'mesa');
+    expect(light.shaded, 'the cliff shades part of the patch').toBeGreaterThan(0);
+    expect(at.shaded).toBeGreaterThan(at.lit);
+    expect(on.lit - on.shaded, 'the plain in the cliff\'s shadow is darker than the plain beyond it').toBeGreaterThan(4);
+    expect(Math.abs(off.lit - off.shaded), 'control: without the terrain light the plain reads alike').toBeLessThan((on.lit - on.shaded) / 2);
+    expect(errors).toEqual([]);
 });

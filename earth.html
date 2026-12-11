@@ -5405,6 +5405,9 @@ let demSource = null;
 try {
     terrainPatch = new EarthTerrainPatch({
         THREE, earthMesh, earthUniforms: earthU, fragmentShader: EARTH_SURFACE_FRAG,
+        // Climalytix's slope + cast shadows on the real heights; ?terrainlight=0
+        // is the A/B (the globe's bump shading on the raised mesh).
+        light: new URLSearchParams(location.search).get('terrainlight') !== '0',
     });
     // Real elevation per vertex, through the shared tile store. A dead tile
     // route leaves the calibrated global map standing in — never fatal.
@@ -5421,6 +5424,8 @@ window.__evTerrain = () => ({
     visible: !!terrainPatch?.visible,
     exaggeration: terrainPatch?.exaggeration ?? null,
     dem: terrainPatch?.demState ?? null,
+    light: terrainPatch ? { enabled: terrainPatch.lightEnabled, ...(terrainPatch.lightState || {}) } : null,
+    setLight: (on) => terrainPatch?.setLightEnabled(on),
     source: demSource?.last ?? null,
     store: { size: getDemTileStore().size, ...getDemTileStore().stats },
 });
@@ -16511,7 +16516,11 @@ function _tickLodReadout(nowMs) {
         const cellM = fp.spanLonDeg / terrainPatch.segs * 111_320 * cosLat;
         const resM = dz ? Math.max(cellM, 40_075_016 / (256 * 2 ** dz.z) * cosLat) : null;
         const fmtM = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
-        parts.push(dz ? `3D terrain every ${fmtM(resM)} (${exTxt})` : `3D terrain: loading elevation… (${exTxt})`);
+        // The light is the TRUE slope's, the height is exaggerated — say both.
+        const ls = terrainPatch.lightEnabled ? terrainPatch.lightState : null;
+        const lightTxt = !ls ? '' : ls.night ? '; true-slope shading, night'
+            : `; true-slope shading, ${Math.round(100 * ls.shaded / Math.max(1, ls.shaded + ls.lit))} % in ridge shadow`;
+        parts.push(dz ? `3D terrain every ${fmtM(resM)} (${exTxt}${lightTxt})` : `3D terrain: loading elevation… (${exTxt})`);
     }
     _setLod('sources', parts.length ? `Detail: ${parts.join(' · ')}` : '');
     // Hand the place to Climalytix once the view IS a place (regional tier inward).

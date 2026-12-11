@@ -145,7 +145,7 @@ export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
     { id: 'earthview-3d-terrain', date: '2026-12-11', pr: null,
       title: 'EarthView: real 3D mountains when you zoom in, and one click to analyse the place in Climalytix', kind: 'simulation',
-      section: 'earth-orbit', icon: 'globe',
+      section: 'earth-orbit', icon: 'earth',
       summary: 'Zoom in on EarthView and the ground now rises: mountain ranges stand up from the globe and break the horizon, built from real elevation measured from space (SRTM radar on land). '
              + 'Once the view is a region, a link opens Climalytix at the same place, and Climalytix can send you back to the globe.',
       highlights: [
@@ -153,6 +153,7 @@ export const DEV_LOG = [
           'Mountains are stretched upward so they can be seen, and the page says by how much. The stretch shrinks as you get closer and never makes a peak taller than the camera is high: near the ground the mountains are within 2× of their true height.',
           'Fixed: the old experimental 3D terrain read the global height map with sea level in the wrong place, so every place lower than about 3,200 m (Denver, the Great Plains, the foothills of the Alps) was drawn completely flat.',
           'Faster: both pages now share one elevation-tile cache and decode tiles in the background instead of on the page, so a place you open in one is already loaded in the other.',
+          'The mountains are lit by the real Sun on their own slopes, and ridges cast shadows across the valleys beside them. This uses the same shadow calculation as Climalytix, including the curve of the Earth. Sunward slopes brighten, lee slopes and the ground in a ridge\'s shadow darken, and the shadows move as the Sun does. The light follows the true slope; only the height is stretched.',
           'If the elevation service is down, nothing is invented: the globe keeps its coarse built-in relief and the readout says the detailed elevation is still loading.',
           'It is on by default on computers with a graphics card. Phones and software graphics keep the flat globe for now (add ?terrain3d=1 to try it).',
       ],
