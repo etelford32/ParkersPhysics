@@ -182,9 +182,10 @@ assert.ok(!sunMoved([1, 0, 0], [Math.cos(0.05 * D2R), Math.sin(0.05 * D2R), 0]),
 assert.ok(sunMoved([1, 0, 0], [Math.cos(0.2 * D2R), Math.sin(0.2 * D2R), 0]), '0.2° is a move');
 ok('shadows recompute only when the Sun moves > 0.1°');
 
-// ── 8. Cost at the shipped mesh (128 segs, a mountain range at low sun) ────
+// ── 8. Cost at the shipped ring (SEGS cells, a mountain range at low sun) ──
 {
-    const s = 128, n = s + 1;
+    const { SEGS } = await import('../js/earth-terrain-lod.js');
+    const s = SEGS, n = s + 1;
     const b = { latMin: 45, latMax: 47, lonMin: 7, lonSpan: 2.9, segs: s };
     const h = new Float32Array(n * n), w = new Float32Array(n * n).fill(1);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++)
@@ -195,7 +196,7 @@ ok('shadows recompute only when the Sun moves > 0.1°');
         const a = 6 * D2R; return [0, 1, 2].map(k => Math.sin(a) * up[k] + Math.cos(a) * east[k]);
     })());
     const ms = performance.now() - t0;
-    console.log(`    (128-seg patch, Sun 6° up: ${ms.toFixed(1)} ms, ${r.shaded} of ${n * n} vertices shaded)`);
+    console.log(`    (${s}-cell ring, Sun 6° up: ${ms.toFixed(1)} ms, ${r.shaded} of ${n * n} vertices shaded)`);
     assert.ok(r.shaded > 0, 'a range at low sun shades something');
 }
 ok('cost at the shipped mesh measured');
@@ -211,9 +212,11 @@ ok('cost at the shipped mesh measured');
     // … which only the patch material sets: the globe and the six other pages compile the same text as before.
     assert.ok(!/#define EARTH_TERRAIN_DEM/.test(skin), 'earth-skin.js never defines it');
     assert.ok(!/EARTH_TERRAIN_DEM/.test(page), 'earth.html never defines it');
-    assert.ok(/'#define EARTH_TERRAIN_DEM\\n' \+ fragmentShader/.test(patch), 'the patch material prepends it');
-    // The vertex shader's normal is terrainNormal's expression (up − gx·east − gy·north, east from (z, 0, −x)).
-    assert.ok(/normalize\(dir - aDemGrad\.x \* tEast - aDemGrad\.y \* tNorth\)/.test(patch), 'GLSL twin of terrainNormal');
+    assert.ok(/'#define EARTH_TERRAIN_DEM\\n' \+ this\._frag/.test(patch), 'the patch material prepends it');
+    // The vertex shader's normal is terrainNormal's expression (up − gx·east − gy·north, east from (z, 0, −x)),
+    // on the ring's own slope blended toward its parent ring's over the morph band (the nested rings).
+    assert.ok(/vec3  grad  = mix\(aDemGrad, aDemGradC, alpha\);/.test(patch), 'the slope morphs with the height');
+    assert.ok(/normalize\(dir - grad\.x \* tEast - grad\.y \* tNorth\)/.test(patch), 'GLSL twin of terrainNormal');
     assert.ok(/vec3\(dir\.z, 0\.0, -dir\.x\)/.test(patch) && /cross\(dir, tEast\)/.test(patch), 'GLSL frame = localFrame');
     // and (z, 0, −x) / dir × east really are localFrame's east / north:
     for (const [lat, lon] of [[46.5, 8], [-33, 151]]) {

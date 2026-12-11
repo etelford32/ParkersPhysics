@@ -17,7 +17,7 @@
 #                            is 200 + expired (never a 5xx), bad input 400
 #   dem-tiles.mjs            the ONE elevation-tile store both engines share
 #                            (dedupe, LRU, newest-first queue, holes are holes);
-#                            earth-dem-inset / earth-terrain-patch / earth-terrain-light / earth-relief / earth-drainage / glo30 / atmo-scale /
+#                            earth-dem-inset / earth-terrain-patch / earth-terrain-light / earth-terrain-lod / earth-relief / earth-drainage / glo30 / atmo-scale /
 #                            earth-climalytix-link: EarthView's 3D terrain on it
 #   climalytix-point-tile.mjs  the tile READER against the fixture the Python
 #                            WRITER produced from a real GFS message — same bytes,
@@ -126,6 +126,8 @@ on:
       - 'js/earth-dem-inset.js'
       - 'js/earth-terrain-patch.js'
       - 'js/earth-terrain-light.js'
+      - 'js/earth-terrain-lod.js'
+      - 'js/earth-terrain-worker.js'
       - 'js/earth-relief.js'
       - 'js/earth-drainage.js'
       - 'js/glo30.js'
@@ -141,6 +143,7 @@ on:
       - 'tests/earth-dem-inset.mjs'
       - 'tests/earth-terrain-patch.mjs'
       - 'tests/earth-terrain-light.mjs'
+      - 'tests/earth-terrain-lod.mjs'
       - 'tests/earth-relief.mjs'
       - 'tests/earth-drainage.mjs'
       - 'tests/glo30.mjs'
@@ -170,6 +173,8 @@ on:
       - 'js/earth-dem-inset.js'
       - 'js/earth-terrain-patch.js'
       - 'js/earth-terrain-light.js'
+      - 'js/earth-terrain-lod.js'
+      - 'js/earth-terrain-worker.js'
       - 'js/earth-relief.js'
       - 'js/earth-drainage.js'
       - 'js/glo30.js'
@@ -185,6 +190,7 @@ on:
       - 'tests/earth-dem-inset.mjs'
       - 'tests/earth-terrain-patch.mjs'
       - 'tests/earth-terrain-light.mjs'
+      - 'tests/earth-terrain-lod.mjs'
       - 'tests/earth-relief.mjs'
       - 'tests/earth-drainage.mjs'
       - 'tests/glo30.mjs'
@@ -241,7 +247,7 @@ jobs:
       - name: shared elevation-tile store (one cache for Climalytix + EarthView)
         run: node tests/dem-tiles.mjs
       - name: EarthView 3D terrain (real heights per vertex, metres, bounded exaggeration)
-        run: node tests/earth-dem-inset.mjs && node tests/earth-terrain-patch.mjs && node tests/earth-terrain-light.mjs && node tests/earth-relief.mjs && node tests/earth-drainage.mjs && node tests/glo30.mjs && node tests/atmo-scale.mjs
+        run: node tests/earth-dem-inset.mjs && node tests/earth-terrain-patch.mjs && node tests/earth-terrain-light.mjs && node tests/earth-terrain-lod.mjs && node tests/earth-relief.mjs && node tests/earth-drainage.mjs && node tests/glo30.mjs && node tests/atmo-scale.mjs
       - name: EarthView ↔ Climalytix hand-off
         run: node tests/earth-climalytix-link.mjs
       - name: orographic lift

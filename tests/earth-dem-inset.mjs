@@ -112,6 +112,14 @@ const slow = new EarthDemSource({ store: mkStore(), maxTiles: 16 });
 const p1 = slow.heightsFor(box, new Float64Array(latLon), 8);
 const p2 = slow.heightsFor(box, new Float64Array(latLon), 8);
 ok((await p1) === null && (await p2)?.valid > 0, 'a superseded request resolves null; the latest resolves');
+// The nested terrain rings ask on their own channels: one ring never cancels another.
+const rings = new EarthDemSource({ store: mkStore(), maxTiles: 16 });
+const q0 = rings.heightsFor(box, new Float64Array(latLon), 8, { channel: 'ring0' });
+const q1 = rings.heightsFor(box, new Float64Array(latLon), 8, { channel: 'ring1' });
+const q1b = rings.heightsFor(box, new Float64Array(latLon), 8, { channel: 'ring1' });
+const [r0, r1, r1b] = [await q0, await q1, await q1b];
+ok(r0?.valid > 0 && r1 === null && r1b?.valid > 0 && rings.lastBy.size === 2,
+    'per-channel latest-wins: two channels both resolve; a newer request on ring1 supersedes only ring1');
 
 console.log(failed ? `\nearth-dem-inset: ${failed} of ${checks} FAILED` : `\nearth-dem-inset: ${checks} checks passed`);
 if (failed) process.exitCode = 1;

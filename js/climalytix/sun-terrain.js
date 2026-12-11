@@ -60,10 +60,15 @@ function gridMax(g) {
  *   255 = no terrain here. `night` (Sun at or below the horizon) shades
  *   nothing: night is not a shadow.
  */
-export function shadowGrid(g, sun, { curvature = true } = {}) {
+export function shadowGrid(g, sun, { curvature = true, occluders = null } = {}) {
     const n = g.nRows * g.nCols, mask = new Uint8Array(n);
     if (!(sun?.altitudeDeg > 0)) return { mask, lit: 0, shaded: 0, night: true };
-    const at = sampler(g), zMax = gridMax(g);
+    // `occluders` (optional, same layout as g.values, NaN = casts nothing): the ground that may
+    // BLOCK the Sun, when it is not the ground being lit — EarthView's nested terrain rings ask
+    // "what does the terrain OUTSIDE the inner ring cast into it" this way. Omitted, it is g
+    // itself and nothing changes.
+    const og = occluders ? { ...g, values: occluders } : g;
+    const at = sampler(og), zMax = gridMax(og);
     const tanA = Math.tan(sun.altitudeDeg * D2R), sAz = Math.sin(sun.azimuthDeg * D2R), cAz = Math.cos(sun.azimuthDeg * D2R);
     let lit = 0, shaded = 0;
     for (let i = 0; i < g.nRows; i++) {

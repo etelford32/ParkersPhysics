@@ -63,8 +63,13 @@
  */
 
 import { GEO_GLSL } from './geo/coords.glsl.js';
-import { lightAttributes, sunMoved } from './earth-terrain-light.js';
-import { drainageNetwork, segmentWidthPx } from './earth-drainage.js';
+import { sunMoved } from './earth-terrain-light.js';
+import { segmentWidthPx } from './earth-drainage.js';
+import {
+    SEGS, PX_PER_CELL, MAX_LEVELS, MORPH_BAND, planClipmap, holeFor, sampleParent,
+    inheritMask, viewerUv,
+} from './earth-terrain-lod.js';
+import { runTerrainJob } from './earth-terrain-worker.js';
 
 const DEG = Math.PI / 180;
 
@@ -88,6 +93,43 @@ export function latLonToLocal(latDeg, lonDeg) {
     const lat = latDeg * DEG, lon = lonDeg * DEG;
     const cl = Math.cos(lat);
     return [cl * Math.cos(lon), Math.sin(lat), -cl * Math.sin(lon)];
+}
+
+/** The four skirt edges in vertex-layout order: grid index of the k-th vertex along each. */
+const SKIRT_EDGES = (segs) => {
+    const nv = segs + 1;
+    return [
+        (k) => k,                   // i = 0 (the SOUTH edge — rows run south → north)
+        (k) => segs * nv + k,       // i = segs (north)
+        (k) => k * nv,              // j = 0 (west)
+        (k) => k * nv + segs,       // j = segs (east)
+    ];
+};
+
+/**
+ * The triangles of a (segs+1)² grid + its four skirts (the vertex layout buildPatchArrays
+ * builds), with an optional HOLE of whole quads cut out — rows [i0, i0+size), cols [j0, j0+size):
+ * where the next finer terrain ring sits (js/earth-terrain-lod.js holeFor). The hole's edge lies
+ * on this grid's lines, so what is left meets the finer ring along whole grid edges.
+ */
+export function gridIndex(segs, hole = null) {
+    const nv = segs + 1, gCount = nv * nv, index = [];
+    for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < segs; j++) {
+            if (hole && i >= hole.i0 && i < hole.i0 + hole.size && j >= hole.j0 && j < hole.j0 + hole.size) continue;
+            const a = i*nv + j, b = i*nv + j+1, c = (i+1)*nv + j, d = (i+1)*nv + j+1;
+            index.push(a, c, b,  b, c, d);
+        }
+    }
+    let sBase = gCount;
+    for (const edgeIdx of SKIRT_EDGES(segs)) {
+        for (let k = 0; k < segs; k++) {
+            const g0 = edgeIdx(k), g1 = edgeIdx(k + 1), s0 = sBase + k, s1 = sBase + k + 1;
+            index.push(g0, s0, g1,  g1, s0, s1);
+        }
+        sBase += nv;
+    }
+    return new Uint32Array(index);
 }
 
 /**
@@ -115,7 +157,6 @@ export function buildPatchArrays({ latMin, latMax, lonMinDeg, lonSpanDeg, segs =
     const skirt     = new Float32Array(total);
     const patchUv   = new Float32Array(total * 2);   // (east 0→1, NORTH 0→1) over the footprint; skirts copy their edge
     const latLon    = new Float64Array(gCount * 2);   // grid vertices only (skirts take no height)
-    const index     = [];
 
     const put = (vi, p, isSkirt) => {
         positions[vi*3] = p[0]; positions[vi*3+1] = p[1]; positions[vi*3+2] = p[2];
@@ -133,42 +174,24 @@ export function buildPatchArrays({ latMin, latMax, lonMinDeg, lonSpanDeg, segs =
             latLon[2 * (i * nv + j)] = lat; latLon[2 * (i * nv + j) + 1] = lon;
         }
     }
-    // Two triangles per quad.
-    for (let i = 0; i < segs; i++) {
-        for (let j = 0; j < segs; j++) {
-            const a = i*nv + j, b = i*nv + j+1, c = (i+1)*nv + j, d = (i+1)*nv + j+1;
-            index.push(a, c, b,  b, c, d);
-        }
-    }
-
     // ── Perimeter skirt ─────────────────────────────────────────────────────
-    // For each edge, duplicate its grid vertices (skirt=1) and stitch a wall of
-    // quads between the edge and its twins. The shader pushes skirt verts inward
-    // so the wall drops below the globe, hiding the step at the patch boundary.
+    // For each edge, duplicate its grid vertices (skirt=1); gridIndex stitches a
+    // wall of quads between the edge and its twins. The shader pushes skirt verts
+    // inward so the wall drops below the globe, hiding the step at the boundary.
     let sBase = gCount;
-    const addSkirtEdge = (edgeIdx) => {
-        const twin = new Array(nv);
+    for (const edgeIdx of SKIRT_EDGES(segs)) {
         for (let k = 0; k < nv; k++) {
-            const gi = edgeIdx(k);
-            const vi = sBase + k;
+            const gi = edgeIdx(k), vi = sBase + k;
             put(vi, [positions[gi*3], positions[gi*3+1], positions[gi*3+2]], true);
             patchUv[2 * vi] = patchUv[2 * gi]; patchUv[2 * vi + 1] = patchUv[2 * gi + 1];
-            twin[k] = vi;
-        }
-        for (let k = 0; k < segs; k++) {
-            const g0 = edgeIdx(k), g1 = edgeIdx(k + 1), s0 = twin[k], s1 = twin[k + 1];
-            index.push(g0, s0, g1,  g1, s0, s1);
         }
         sBase += nv;
-    };
-    addSkirtEdge(k => 0 * nv + k);        // north edge  (i = 0)
-    addSkirtEdge(k => segs * nv + k);     // south edge  (i = segs)
-    addSkirtEdge(k => k * nv + 0);        // west edge   (j = 0)
-    addSkirtEdge(k => k * nv + segs);     // east edge   (j = segs)
+    }
+    const index = gridIndex(segs, null);
 
     return {
         positions, normals, skirt, latLon, patchUv, gridCount: gCount,
-        index: new Uint32Array(index),
+        index,
         vertexCount: total,
         triCount: index.length / 3,
     };
@@ -191,7 +214,15 @@ attribute float aDem;              // real elevation at this vertex (m), js/eart
 attribute float aDemW;             // 1 where aDem is known, 0 where the tiles have a hole / are loading
 attribute vec3  aDemGrad;          // (rise toward east, rise toward north, weight), m per m — js/earth-terrain-light.js
 attribute float aShadow;           // 1 where a ridge blocks the Sun (Climalytix shadowGrid)
-attribute vec2  aPatchUv;          // (east, north) 0→1 over the footprint — the drainage texture's address
+attribute vec2  aPatchUv;          // (east, north) 0→1 over the ring — the drainage texture's address
+// THE NESTED RINGS (js/earth-terrain-lod.js): near its outer edge a ring blends into the ring
+// outside it, so the two meet with no crack. aDemC / aDemGradC are the PARENT ring's height
+// (+ weight) and slope read at this vertex (sampleParent: exact at shared vertices, linear along
+// the parent's grid lines); u_morph = (viewer u, viewer v, 1 if this ring has a parent).
+attribute vec2  aDemC;
+attribute vec3  aDemGradC;
+uniform vec3 u_morph;
+uniform vec2 u_morph_cfg;          // (cells per side, blend band in cells)
 
 varying vec2  vPatchUv;
 
@@ -214,9 +245,16 @@ void main() {
 
     // Base: the global relief map in metres (land only).
     float metres = texture2D(u_topology, uv).r * u_topo_m * (1.0 - ocean);
+    float baseM  = metres;
     // The real elevation wherever this vertex has it. Bathymetry is not drawn:
     // the ocean's surface is sea level.
     metres = mix(metres, max(0.0, aDem), aDemW);
+    // Blend toward the parent ring: 0 at the viewer, 1 on this ring's own edge (always — the edge
+    // is what must meet the parent), rising over the band in between (morphAlpha's twin).
+    float edge  = min(min(aPatchUv.x, aPatchUv.y), min(1.0 - aPatchUv.x, 1.0 - aPatchUv.y)) < 1e-6 ? 1.0 : 0.0;
+    float dCell = max(abs(aPatchUv.x - u_morph.x), abs(aPatchUv.y - u_morph.y)) * u_morph_cfg.x;
+    float alpha = u_morph.z * max(edge, clamp((dCell - (0.5 * u_morph_cfg.x - 2.0 - u_morph_cfg.y)) / u_morph_cfg.y, 0.0, 1.0));
+    metres = mix(metres, mix(baseM, max(0.0, aDemC.x), aDemC.y), alpha);
     float disp = u_terrain_exag * metres / EARTH_RADIUS_M;
 
     // Skirt-ring vertices ignore the height field and drop straight down under
@@ -229,9 +267,10 @@ void main() {
     vec3  e0    = vec3(dir.z, 0.0, -dir.x);
     vec3  tEast = length(e0) > 1e-6 ? normalize(e0) : vec3(1.0, 0.0, 0.0);
     vec3  tNorth = cross(dir, tEast);
-    vec3  nLoc  = normalize(dir - aDemGrad.x * tEast - aDemGrad.y * tNorth);
+    vec3  grad  = mix(aDemGrad, aDemGradC, alpha);
+    vec3  nLoc  = normalize(dir - grad.x * tEast - grad.y * tNorth);
     vDemN       = normalize((modelMatrix * vec4(nLoc, 0.0)).xyz);
-    vDemGW      = aDemGrad.z * (1.0 - aSkirt);
+    vDemGW      = grad.z * (1.0 - aSkirt);
     vTerrShadow = aShadow * (1.0 - aSkirt);
     vPatchUv    = aPatchUv;
 
@@ -241,234 +280,543 @@ void main() {
 }
 `;
 
+
+/** Inline stand-in for the worker (no Worker, or it failed): the same functions, same results. */
+const inlineJobs = { run: (job) => Promise.resolve().then(() => runTerrainJob(job).result) };
+
+/** Ground metres of one cell of a ring, the coarser axis (what the mesh resolves there). */
+function ringCellM(l) {
+    const midLat = (l.latMin + l.latMax) / 2;
+    return Math.max(l.cellLat, l.cellLon * Math.cos(midLat * DEG)) * 111_195;
+}
+
 /**
- * Runtime driver: subscribes to focus-footprint-change, rebuilds the patch
- * geometry over the current footprint when zoomed in past activateSpanDeg, and
- * keeps a single mesh parented to earthMesh. Disabled by default; the page
- * enables it behind a flag + governor gate.
+ * Runtime driver: the NESTED RINGS (js/earth-terrain-lod.js). Up to MAX_LEVELS meshes of
+ * (segs+1)² vertices, the finest under the camera and each next one twice as coarse and twice
+ * as wide, out to the horizon. Each ring cuts a hole of whole quads where the next finer one
+ * sits (gridIndex) and morphs its outer band to the ring outside it (TERRAIN_VERT), so the rings
+ * meet with no crack. Each ring reads its own elevation (heightSource, its own channel so the
+ * rings' tile requests never cancel each other) at a tile zoom matched to its own cell.
+ *
+ * Re-layout is GENERATIONAL: when the camera moves far enough that a ring re-snaps (whole cells,
+ * on the same lattice), the rings that change are rebuilt off screen and swapped in TOGETHER
+ * once all of their heights have landed — so a hole and the ring that fills it always change in
+ * the same frame. The first layout (nothing on screen yet) is drawn at once on the global relief
+ * map and each ring takes its heights as they land. One generation in flight at a time.
+ *
+ * Light and drainage run per ring, coarse → fine, in a Worker (js/earth-terrain-worker.js;
+ * inline when no Worker can be made — the same functions): each ring hands the next its
+ * outside shadow and the water it routes across the next ring's edge.
+ *
+ * Events consumed: 'focus-footprint-change' (document) — the switch on/off by zoom and the first
+ * layout; every frame a ring is drawn re-checks the layout against the camera. Never throws into
+ * the page: a failure hides the terrain and leaves the globe untouched.
  */
 export class EarthTerrainPatch {
     constructor({
         THREE, earthMesh, earthUniforms, fragmentShader,
-        segs = 128, activateSpanDeg = 18,
+        segs = SEGS, activateSpanDeg = 18, maxLevels = MAX_LEVELS, pxPerCell = PX_PER_CELL,
         exaggeration = 1, skirtDepth = 0.02,
-        heightSource = null, light = true, rivers = true,
+        heightSource = null, light = true, rivers = true, worker = true,
     }) {
         this._THREE   = THREE;
         this._parent  = earthMesh;
+        this._earthUniforms = earthUniforms;
+        this._frag    = fragmentShader;
         this._segs    = segs;
         this._activate = activateSpanDeg;
+        this._maxLevels = maxLevels;
+        this._pxPerCell = pxPerCell;
         this._enabled = false;
+        this._active  = false;           // enabled AND zoomed in past activateSpanDeg
         this._fp      = null;
-        this._heights = heightSource;      // (box, latLon, segs) → Promise<{h, w, …}|null>
-        this._seq     = 0;
-        this.demState = null;              // last applied DEM summary (gates / LOD readout)
-        this.lightState = null;            // last terrain-light pass (gates / LOD readout)
-        this._light = null;                // { h, w, box, geo } the light pass reads
+        this._heights = heightSource;    // (box, latLon, segs, { channel }) → Promise<{h, w, …}|null>
+        this._plan    = null;            // last plan laid out (its rings are on screen or in flight)
+        this._gen     = null;            // the generation in flight
+        this._genId   = 0;
+        this._topo    = 0;               // bumps on every swap — async passes check it
+        this._frameId = -1;
+        this._checkAt = 0;
+        this.demState = null;
+        this.lightState = null;
+        this.riverState = null;
         this._lightSun = null;
         this._lightAt = -Infinity;
+        this._lightDirty = false;
+        this._lightBusy = false;
+        this._drainDirty = false;
+        this._drainBusy = false;
 
-        this._uniforms = Object.assign({}, earthUniforms, {
+        this._shared = {
             u_terrain_exag:  { value: exaggeration },
             u_topo_m:        { value: TOPO_M_PER_UNIT },
             u_terrain_skirt: { value: skirtDepth },
             u_terrain_light: { value: light ? 1 : 0 },
-            // Modelled drainage (js/earth-drainage.js): channel coverage in .a, painted as lit water.
-            u_river:         { value: (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })() },
             u_river_on:      { value: rivers ? 1 : 0 },
-        });
-        this.riverState = null;            // last drainage pass (gates / LOD readout)
-        this._riverCanvas = null;
+        };
+        this._slots = [];
+        for (let k = 0; k < maxLevels; k++) this._slots.push(this._makeSlot(k));
 
-        this._mat = new THREE.ShaderMaterial({
-            vertexShader:   TERRAIN_VERT,
-            // The composed EARTH_FRAG, verbatim, plus the one define that turns
-            // on its terrain-light hook (normal + cast shadow) for this mesh only.
-            fragmentShader: '#define EARTH_TERRAIN_DEM\n' + fragmentShader,
-            extensions:     { derivatives: true },   // the page's text may use normalToUVMip (fwidth)
-            uniforms:       this._uniforms,
-            side:           THREE.DoubleSide,   // skirt wall + winding-agnostic (blind-safe)
-            polygonOffset:  true,               // sit just above the coincident globe
-            polygonOffsetFactor: -1,
-            polygonOffsetUnits:  -1,
-        });
-
-        this._geo  = new THREE.BufferGeometry();
-        this._mesh = new THREE.Mesh(this._geo, this._mat);
-        // Drawn BEFORE the globe (2026-12): the patch is opaque and wins the
-        // depth test over the sphere beneath it (lifted, or coplanar with the
-        // negative polygon offset), so the GPU's early depth test rejects the
-        // globe's fragments under it instead of shading the footprint twice
-        // with the full surface shader. Correctness never depended on order.
-        this._mesh.renderOrder   = -1;
-        this._mesh.frustumCulled = false;       // displaced verts exceed the base bounds
-        this._mesh.visible = false;
-        this._parent.add(this._mesh);
-        // The Sun moves on the page's clock; the shadows follow it, only while
-        // the patch is drawn (onBeforeRender runs for visible meshes only).
-        this._mesh.onBeforeRender = () => this._tickLight();
+        this._jobs = inlineJobs;
+        if (worker && typeof Worker !== 'undefined') {
+            try { this._jobs = this._startWorker(); } catch (e) { this._jobs = inlineJobs; }
+        }
 
         this._onFootprint = this._onFootprint.bind(this);
         document.addEventListener('focus-footprint-change', this._onFootprint);
     }
 
-    setEnabled(on) {
-        this._enabled = !!on;
-        if (!this._enabled) { this._mesh.visible = false; return; }
-        if (this._fp) this._onFootprint({ detail: this._fp });
+    _makeSlot(k) {
+        const THREE = this._THREE;
+        const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
+        const uniforms = Object.assign({}, this._earthUniforms, this._shared, {
+            u_river:     { value: blank },
+            u_morph:     { value: new THREE.Vector3(0.5, 0.5, 0) },
+            u_morph_cfg: { value: new THREE.Vector2(this._segs, MORPH_BAND * this._segs / SEGS) },
+        });
+        const mat = new THREE.ShaderMaterial({
+            vertexShader:   TERRAIN_VERT,
+            // The composed EARTH_FRAG, verbatim, plus the one define that turns
+            // on its terrain-light hook (normal + cast shadow) for this mesh only.
+            fragmentShader: '#define EARTH_TERRAIN_DEM\n' + this._frag,
+            extensions:     { derivatives: true },
+            uniforms,
+            side:           THREE.DoubleSide,   // skirt wall + winding-agnostic (blind-safe)
+            polygonOffset:  true,               // sit just above the coincident globe
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits:  -1,
+        });
+        const geo = new THREE.BufferGeometry();
+        const mesh = new THREE.Mesh(geo, mat);
+        // Drawn BEFORE the globe: opaque, wins the depth test over the sphere beneath, so the
+        // GPU's early depth test rejects the globe's fragments under it (2026-12).
+        mesh.renderOrder = -1;
+        mesh.frustumCulled = false;             // displaced verts exceed the base bounds
+        mesh.visible = false;
+        mesh.onBeforeRender = (renderer, scene, camera) => this._frame(renderer, camera);
+        this._parent.add(mesh);
+        return {
+            k, mesh, geo, mat, uniforms, plan: null, latLon: null, gridCount: 0, hole: undefined,
+            dem: null, landed: false, light: null, inherited: null, drain: null,
+            riverCanvas: null, riverTex: null,
+        };
     }
 
-    setExaggeration(v) { this._uniforms.u_terrain_exag.value = v; }
+    _startWorker() {
+        const w = new Worker(new URL('./earth-terrain-worker.js', import.meta.url), { type: 'module' });
+        const waiting = new Map();
+        let seq = 0, dead = false;
+        const fail = () => {
+            dead = true;
+            for (const [, p] of waiting) inlineJobs.run(p.job).then(p.resolve, p.reject);
+            waiting.clear();
+        };
+        w.onmessage = (ev) => {
+            const p = waiting.get(ev.data.id);
+            if (!p) return;
+            waiting.delete(ev.data.id);
+            if (ev.data.error) p.reject(new Error(ev.data.error)); else p.resolve(ev.data.result);
+        };
+        w.onerror = fail;
+        this._worker = w;
+        return {
+            run: (job) => dead ? inlineJobs.run(job) : new Promise((resolve, reject) => {
+                const id = ++seq;
+                waiting.set(id, { job, resolve, reject });
+                w.postMessage({ id, job });
+            }),
+        };
+    }
+
+    // ── public API (earth.html + the gates) ─────────────────────────────────
+    setEnabled(on) {
+        this._enabled = !!on;
+        if (!this._enabled) { this._deactivate(); return; }
+        if (this._fp) this._onFootprint({ detail: this._fp });
+    }
+    setExaggeration(v) { this._shared.u_terrain_exag.value = v; }
     /** DEM normal + cast shadows on (1) or the globe's bump shading (0) — the A/B. */
-    setLightEnabled(on) { this._uniforms.u_terrain_light.value = on ? 1 : 0; }
-    get lightEnabled() { return this._uniforms.u_terrain_light.value > 0.5; }
+    setLightEnabled(on) { this._shared.u_terrain_light.value = on ? 1 : 0; }
+    get lightEnabled() { return this._shared.u_terrain_light.value > 0.5; }
     /** Modelled drainage drawn (1) or not (0) — the A/B. */
-    setRiversEnabled(on) { this._uniforms.u_river_on.value = on ? 1 : 0; }
-    get riversEnabled() { return this._uniforms.u_river_on.value > 0.5; }
-    get exaggeration() { return this._uniforms.u_terrain_exag.value; }
-    get visible() { return this._mesh.visible; }
+    setRiversEnabled(on) { this._shared.u_river_on.value = on ? 1 : 0; }
+    get riversEnabled() { return this._shared.u_river_on.value > 0.5; }
+    get exaggeration() { return this._shared.u_terrain_exag.value; }
+    get visible() { return this._slots.some((s) => s.mesh.visible); }
     get segs() { return this._segs; }
+    /** No re-layout in flight and every ring on screen has had its elevation answer. */
+    get settled() { return this._active && !this._gen && this._slots.some((s) => s.plan) && this._slots.every((s) => !s.plan || s.landed); }
+    /** The rings on screen, finest first: what each resolves and where its heights came from. */
+    get levels() {
+        return this._slots.filter((s) => s.plan).map((s) => ({
+            k: s.k, cellM: ringCellM(s.plan), halfSpanKm: s.plan.segs / 2 * s.plan.cellLat * 111.195,
+            z: s.dem?.z ?? null, valid: s.dem?.valid ?? 0, n: s.gridCount, sources: s.dem?.sources ?? null,
+            maxM: s.dem?.maxM ?? null, lonMin: s.plan.lonMin, lonSpan: s.plan.lonSpan,
+            hole: !!s.hole,
+        }));
+    }
+    /** Finest cell under the camera (coarser of mesh cell and tile pixel), the reach, the ring count. */
+    get resolution() {
+        const on = this._slots.filter((s) => s.plan);
+        if (!on.length) return null;
+        const f = on[0], c = on[on.length - 1];
+        const cosLat = Math.cos((f.plan.latMin + f.plan.latMax) / 2 * DEG);
+        const tileM = f.dem?.z != null ? 40_075_016 / (256 * 2 ** f.dem.z) * cosLat : null;
+        return {
+            nearM: Math.max(ringCellM(f.plan), tileM ?? 0), meshM: ringCellM(f.plan), tileM,
+            reachKm: c.plan.segs / 2 * c.plan.cellLat * 111.195, levels: on.length,
+        };
+    }
 
     /** Where real heights come from (js/earth-dem-inset.js EarthDemSource.heightsFor). */
-    setHeightSource(fn) { this._heights = fn; if (this._fp && this._mesh.visible) this._rebuild(this._fp); }
+    setHeightSource(fn) {
+        this._heights = fn;
+        if (this._active) { this._dropLayout(); this._relayoutFrom(this._fp); }
+    }
 
+    // ── layout ──────────────────────────────────────────────────────────────
     _onFootprint(ev) {
         const fp = ev.detail;
         this._fp = fp;
-        if (!this._enabled || !fp) { this._mesh.visible = false; return; }
-        if (fp.spanLatDeg > this._activate) { this._mesh.visible = false; return; }
-        try {
-            this._rebuild(fp);
-            this._mesh.visible = true;
-        } catch (e) {
-            this._mesh.visible = false;         // never break the globe
-        }
+        if (!this._enabled || !fp || fp.spanLatDeg > this._activate) { this._deactivate(); return; }
+        this._active = true;
+        try { this._relayoutFrom(fp); } catch (e) { this._deactivate(); }
     }
 
-    _rebuild(fp) {
-        const { positions, normals, skirt, index, latLon, patchUv, gridCount } = buildPatchArrays({
-            latMin: fp.latMin, latMax: fp.latMax,
-            lonMinDeg: fp.lonMin, lonSpanDeg: fp.spanLonDeg,
-            segs: this._segs,
+    _deactivate() {
+        this._active = false;
+        this._dropLayout();
+    }
+
+    _dropLayout() {
+        this._genId++; this._gen = null; this._plan = null;
+        for (const s of this._slots) {
+            s.mesh.visible = false; s.plan = null; s.dem = null; s.landed = false;
+            s.light = null; s.inherited = null; s.drain = null; s.hole = undefined;
+        }
+        this.demState = null; this.lightState = null; this.riverState = null;
+        this._topo++;
+    }
+
+    _relayoutFrom(fp) {
+        if (!fp) return;
+        const altKm = Math.max(0.5, (fp.distance - 1) * 6371.0088);
+        this._relayout(fp.centerLat, fp.centerLon, altKm, this._camFov ?? 40, this._viewH ?? 900);
+    }
+
+    _relayout(lat, lon, altKm, fovDeg, heightPx) {
+        if (!this._active) return;
+        if (this._gen) { this._pendingView = [lat, lon, altKm, fovDeg, heightPx]; return; }
+        const plan = planClipmap({
+            lat, lon, altKm, fovDeg, heightPx, segs: this._segs,
+            pxPerCell: this._pxPerCell, maxLevels: this._maxLevels, prev: this._plan,
         });
+        if (!plan.levels.length) { this._dropLayout(); return; }
+        const changed = plan.levels.filter((l) => this._slots[l.k].plan?.key !== l.key);
+        const extra = this._slots.some((s) => s.plan && s.k >= plan.levels.length);
+        this._plan = plan;
+        if (!changed.length && !extra) return;
+
+        const immediate = !this._slots.some((s) => s.plan);
+        const gen = { id: ++this._genId, plan, immediate, items: new Map(), left: changed.length, t0: performance.now() };
+        this._gen = gen;
+        if (!changed.length) { this._finishGen(gen); return; }
+        // Finest first: the shared tile store serves the NEWEST request first, so the coarse
+        // rings (few tiles, the whole view) land first.
+        for (const l of changed) {
+            const arrays = buildPatchArrays({ latMin: l.latMin, latMax: l.latMax, lonMinDeg: l.lonMin, lonSpanDeg: l.lonSpan, segs: l.segs });
+            gen.items.set(l.k, { l, arrays, res: null, done: false });
+        }
+        if (immediate) { this._swapAll(gen); }
+        for (const l of changed) this._fetch(gen, l);
+        // A generation never waits forever on a stuck tile: after 20 s it lands with what it has.
+        setTimeout(() => { if (this._gen === gen) this._finishGen(gen); }, 20_000);
+    }
+
+    _fetch(gen, l) {
+        const it = gen.items.get(l.k);
+        const box = { north: Math.min(84.5, l.latMax), south: Math.max(-84.5, l.latMin), west: l.lonMin, east: l.lonMin + l.lonSpan };
+        const p = this._heights ? Promise.resolve(this._heights(box, it.arrays.latLon, l.segs, { channel: `ring${l.k}` })) : Promise.resolve(null);
+        p.catch(() => null).then((r) => {
+            if (it.done) return;
+            it.res = r || null; it.done = true; gen.left--;
+            const s = this._slots[l.k];
+            if (this._gen === gen) {
+                if (gen.immediate && s.plan?.key === l.key) { this._applyHeights(s, it.res); this._afterChange(); }
+                if (gen.left <= 0) this._finishGen(gen);
+            } else if (r && s.plan?.key === l.key && !s.landed) {
+                // Landed after its generation gave up waiting: the ring is still on screen, take it.
+                // (A null here is a request a NEWER generation superseded — it says nothing about
+                // the ground, so it must never mark the ring as "no elevation".)
+                this._applyHeights(s, it.res); this._afterChange();
+            }
+        });
+    }
+
+    _finishGen(gen) {
+        if (this._gen !== gen) return;
+        if (!gen.immediate) this._swapAll(gen);
+        this._gen = null;
+        this._afterChange();
+        const v = this._pendingView; this._pendingView = null;
+        if (v) this._relayout(...v);
+    }
+
+    /** Put a generation's rings on screen together, with their holes and morph targets. */
+    _swapAll(gen) {
+        const n = gen.plan.levels.length;
+        for (const s of this._slots) if (s.k >= n && s.plan) { s.plan = null; s.mesh.visible = false; s.dem = null; s.light = null; s.drain = null; s.inherited = null; }
+        for (const [, it] of gen.items) {
+            const s = this._slots[it.l.k];
+            this._setGeometry(s, it.l, it.arrays);
+            if (it.done) this._applyHeights(s, it.res);
+        }
+        this._topo++;
+    }
+
+    _setGeometry(s, l, arrays) {
         const THREE = this._THREE;
-        const g = this._geo;
+        const { positions, normals, skirt, latLon, patchUv, gridCount } = arrays;
+        const g = new THREE.BufferGeometry();
+        const n = positions.length / 3;
         g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         g.setAttribute('normal',   new THREE.BufferAttribute(normals, 3));
         g.setAttribute('aSkirt',   new THREE.BufferAttribute(skirt, 1));
         g.setAttribute('aPatchUv', new THREE.BufferAttribute(patchUv, 2));
-        const n = positions.length / 3;
-        const dem = new Float32Array(n), demW = new Float32Array(n);
-        g.setAttribute('aDem',  new THREE.BufferAttribute(dem, 1));
-        g.setAttribute('aDemW', new THREE.BufferAttribute(demW, 1));
+        g.setAttribute('aDem',     new THREE.BufferAttribute(new Float32Array(n), 1));
+        g.setAttribute('aDemW',    new THREE.BufferAttribute(new Float32Array(n), 1));
+        g.setAttribute('aDemC',    new THREE.BufferAttribute(new Float32Array(n * 2), 2));
         g.setAttribute('aDemGrad', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+        g.setAttribute('aDemGradC', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
         g.setAttribute('aShadow',  new THREE.BufferAttribute(new Float32Array(n), 1));
-        this._light = null; this.lightState = null;
-        this.riverState = null; this._clearRivers();
-        g.setIndex(new THREE.BufferAttribute(index, 1));
-        g.attributes.position.needsUpdate = true;
-        this.demState = null;
-
-        if (!this._heights) return;
-        const seq = ++this._seq;
-        const box = {
-            north: Math.min(84.5, fp.latMax), south: Math.max(-84.5, fp.latMin),
-            west: fp.lonMin, east: fp.lonMin + fp.spanLonDeg,
-        };
-        Promise.resolve(this._heights(box, latLon, this._segs)).then((r) => {
-            if (!r || seq !== this._seq || g !== this._geo) return;
-            // Grid vertices are the first gridCount; skirts keep weight 0.
-            dem.set(r.h.subarray(0, gridCount));
-            demW.set(r.w.subarray(0, gridCount));
-            g.attributes.aDem.needsUpdate = true;
-            g.attributes.aDemW.needsUpdate = true;
-            this.demState = { z: r.z, valid: r.valid, n: r.n, tiles: r.tiles, loaded: r.loaded, maxM: r.maxM, sources: r.sources ?? null };
-            this._light = {
-                h: dem.subarray(0, gridCount), w: demW.subarray(0, gridCount), geo: g,
-                box: { latMin: fp.latMin, latMax: fp.latMax, lonMin: fp.lonMin, lonSpan: fp.spanLonDeg, segs: this._segs },
-            };
-            this._lightSun = null;          // new heights: relight at once
-            this._drawRivers(this._light);
-            this._lightAt = -Infinity;
-            document.dispatchEvent(new CustomEvent('earth-terrain-dem', { detail: this.demState }));
-        }).catch(() => { /* the global map stands in — never fatal */ });
+        g.setIndex(new THREE.BufferAttribute(gridIndex(l.segs, null), 1));
+        const old = s.geo;
+        s.mesh.geometry = g; s.geo = g;
+        old?.dispose();
+        s.plan = l; s.latLon = latLon; s.gridCount = gridCount; s.hole = undefined;
+        s.dem = null; s.landed = false; s.light = null; s.inherited = null; s.drain = null;
+        this._clearRivers(s);
+        s.mesh.visible = this._active;
     }
 
-    /**
-     * Recompute slope + cast shadows when the heights are new or the Sun has
-     * moved > 0.1° (rate-limited: under time warp the Sun moves every frame).
-     * A full pass on the 128-segment mesh is ~7 ms (tests/earth-terrain-light.mjs).
-     */
-    _tickLight(force = false) {
-        const L = this._light;
-        if (!L || L.geo !== this._geo) return;
-        const sv = this._uniforms.u_sun_dir_obj?.value;
+    _applyHeights(s, r) {
+        s.landed = true;
+        if (!r) { s.dem = null; return; }
+        const n = s.gridCount;
+        const h = Float32Array.from(r.h.subarray(0, n)), w = Float32Array.from(r.w.subarray(0, n));
+        s.geo.attributes.aDem.array.set(h); s.geo.attributes.aDemW.array.set(w);
+        s.geo.attributes.aDem.needsUpdate = true; s.geo.attributes.aDemW.needsUpdate = true;
+        s.dem = { h, w, z: r.z, valid: r.valid, n: r.n, tiles: r.tiles, loaded: r.loaded, maxM: r.maxM, sources: r.sources ?? null };
+    }
+
+    /** After any swap or landing: holes, morph targets, the aggregate DEM summary, and new passes. */
+    _afterChange() {
+        const on = this._slots.filter((s) => s.plan);
+        for (let i = 0; i < on.length; i++) {
+            const s = on[i], child = on[i - 1] && on[i - 1].k === s.k - 1 ? on[i - 1] : null;
+            const parent = on[i + 1] && on[i + 1].k === s.k + 1 ? on[i + 1] : null;
+            const hole = child ? holeFor(s.plan, child.plan) : null;
+            const hk = hole ? `${hole.i0},${hole.j0},${hole.size}` : '';
+            if (s.hole !== hk) { s.geo.setIndex(new this._THREE.BufferAttribute(gridIndex(s.plan.segs, hole), 1)); s.hole = hk; }
+            s.uniforms.u_morph.value.z = parent && holeFor(parent.plan, s.plan) ? 1 : 0;
+            this._morphTargets(s, parent);
+        }
+        this._summariseDem(on);
+        this._topo++;
+        this._lightDirty = true; this._drainDirty = true;
+        this._runDrain();
+    }
+
+    _morphTargets(s, parent) {
+        const n = s.gridCount, C = s.geo.attributes.aDemC;
+        C.array.fill(0);
+        if (parent?.dem && holeFor(parent.plan, s.plan)) {
+            const { v, w } = sampleParent(parent.dem.h, parent.plan, s.plan, { weights: parent.dem.w });
+            for (let q = 0; q < n; q++) { C.array[2 * q] = v[q]; C.array[2 * q + 1] = w[q]; }
+        }
+        C.needsUpdate = true;
+    }
+
+    _summariseDem(on) {
+        const prev = this.demState;
+        if (!on.length || on.some((s) => !s.landed) || !on.some((s) => s.dem)) {
+            this.demState = null;
+        } else {
+            const withH = on.filter((s) => s.dem);
+            const sum = (f) => withH.reduce((a, s) => a + (f(s) || 0), 0);
+            const src = withH.every((s) => s.dem.sources) ? {
+                glo30: sum((s) => s.dem.sources.glo30), aws: sum((s) => s.dem.sources.aws), holes: sum((s) => s.dem.sources.holes),
+                glo30Tiles: sum((s) => s.dem.sources.glo30Tiles), awsTiles: sum((s) => s.dem.sources.awsTiles),
+            } : null;
+            this.demState = {
+                // n counts EVERY ring on screen: a ring left without heights is vertices without heights.
+                z: withH[0].dem.z, valid: sum((s) => s.dem.valid), n: on.reduce((a, s) => a + s.gridCount, 0),
+                tiles: sum((s) => s.dem.tiles), loaded: sum((s) => s.dem.loaded),
+                maxM: Math.max(...withH.map((s) => s.dem.maxM ?? -Infinity)), sources: src,
+                rings: on.length, missingRings: on.length - withH.length, levels: this.levels,
+            };
+        }
+        if (this.demState && this.demState !== prev) document.dispatchEvent(new CustomEvent('earth-terrain-dem', { detail: this.demState }));
+    }
+
+    // ── per frame ───────────────────────────────────────────────────────────
+    _frame(renderer, camera) {
+        const fid = renderer?.info?.render?.frame;
+        if (fid != null && fid === this._frameId) return;
+        this._frameId = fid;
+        if (!this._active) return;
+        this._camFov = camera?.fov ?? 40;
+        this._viewH = renderer?.domElement?.clientHeight || 900;
+        const v = camera.position.clone();
+        this._parent.worldToLocal(v);
+        const r = v.length();
+        if (r <= 1) return;
+        const lat = Math.asin(Math.max(-1, Math.min(1, v.y / r))) / DEG, lon = Math.atan2(-v.z, v.x) / DEG;
+        for (const s of this._slots) {
+            if (!s.plan) continue;
+            const [u, w] = viewerUv(s.plan, lat, lon);
+            s.uniforms.u_morph.value.x = u; s.uniforms.u_morph.value.y = w;
+        }
+        const now = performance.now();
+        if (now - this._checkAt > 200) {
+            this._checkAt = now;
+            try { this._relayout(lat, lon, (r - 1) * 6371.0088, this._camFov, this._viewH); } catch (e) { /* keep what is drawn */ }
+        }
+        this._tickLight(now);
+    }
+
+    // ── light: per ring, coarse → fine, each ring handing the next its outside shadow ───────
+    _tickLight(now = performance.now()) {
+        if (this._lightBusy) return;
+        const sv = this._earthUniforms.u_sun_dir_obj?.value;
         if (!sv) return;
         const sun = [sv.x, sv.y, sv.z];
-        const now = performance.now();
-        if (!force && this._lightSun && (!sunMoved(this._lightSun, sun) || now - this._lightAt < LIGHT_MIN_MS)) return;
-        const t0 = now;
-        try {
-            const r = lightAttributes(L.h, L.w, L.box, sun);
-            const gA = L.geo.attributes.aDemGrad, sA = L.geo.attributes.aShadow;
-            gA.array.set(r.grad); sA.array.set(r.shadow);
-            gA.needsUpdate = true; sA.needsUpdate = true;
-            this._lightSun = sun; this._lightAt = now;
-            this.lightState = {
-                sun: r.sun, night: r.night, shaded: r.shaded, lit: r.lit,
-                withSlope: r.withSlope, ms: performance.now() - t0,
-            };
-        } catch (e) {
-            this._lightSun = sun; this._lightAt = now;   // the bump shading stands in — never fatal
-        }
+        if (!this._lightDirty && this._lightSun && (!sunMoved(this._lightSun, sun) || now - this._lightAt < LIGHT_MIN_MS)) return;
+        const on = this._slots.filter((s) => s.plan && s.dem).reverse();      // coarsest first
+        if (!on.length) return;
+        this._lightBusy = true; this._lightDirty = false;
+        const topo = this._topo, t0 = performance.now();
+        (async () => {
+            const res = await this._jobs.run({ kind: 'lightRings', sun, rings: on.map((s) => {
+                const child = this._slots[s.k - 1];
+                return { h: s.dem.h, w: s.dem.w, box: this._box(s.plan), hole: child?.plan ? holeFor(s.plan, child.plan) : null };
+            }) });
+            if (topo !== this._topo) return false;
+            on.forEach((s, i) => { s.light = res.rings[i]; });
+            // The outside shadow passes inward ring by ring (coarsest first): each ring takes what
+            // its parent's terrain casts into it AND what the parent itself was handed.
+            for (const s of on) {
+                const parent = this._slots[s.k + 1];
+                s.inherited = null;
+                if (parent?.plan && parent.light && holeFor(parent.plan, s.plan)) {
+                    const pm = parent.light.ext ? Float32Array.from(parent.light.ext) : new Float32Array(parent.light.shadow.length);
+                    if (parent.inherited) for (let q = 0; q < pm.length; q++) pm[q] = Math.max(pm[q], parent.inherited[q]);
+                    s.inherited = inheritMask(pm, parent.plan, s.plan);
+                }
+            }
+            return true;
+        })().then((ok) => {
+            this._lightBusy = false;
+            if (!ok) { this._lightDirty = true; return; }
+            let shaded = 0, lit = 0, withSlope = 0, sunAA = null, night = false;
+            for (const s of on) {
+                const L = s.light, n = s.gridCount, parent = this._slots[s.k + 1];
+                const gA = s.geo.attributes.aDemGrad, gC = s.geo.attributes.aDemGradC, sA = s.geo.attributes.aShadow;
+                gA.array.set(L.grad);
+                gC.array.fill(0);
+                if (parent?.light && parent.plan && holeFor(parent.plan, s.plan)) {
+                    for (let c = 0; c < 3; c++) {
+                        const { v } = sampleParent(parent.light.grad, parent.plan, s.plan, { stride: 3, comp: c });
+                        for (let q = 0; q < n; q++) gC.array[3 * q + c] = v[q];
+                    }
+                }
+                for (let q = 0; q < n; q++) {
+                    const sh = Math.max(L.shadow[q], s.inherited ? s.inherited[q] : 0);
+                    sA.array[q] = sh;
+                    if (!night && s.dem.w[q] > 0.5) { if (sh) shaded++; else lit++; }
+                }
+                gA.needsUpdate = true; gC.needsUpdate = true; sA.needsUpdate = true;
+                withSlope += L.withSlope; night = L.night; sunAA = L.sun;
+            }
+            if (night) { shaded = 0; lit = 0; }
+            this._lightSun = sun; this._lightAt = performance.now();
+            this.lightState = { sun: sunAA, night, shaded, lit, withSlope, rings: on.length, ms: performance.now() - t0 };
+        }).catch(() => { this._lightBusy = false; this._lightSun = sun; this._lightAt = performance.now(); });
     }
 
-    _clearRivers() {
-        const c = this._riverCanvas;
+    _box(l) { return { latMin: l.latMin, latMax: l.latMax, lonMin: l.lonMin, lonSpan: l.lonSpan, segs: l.segs }; }
+
+    // ── drainage: per ring, coarse → fine, each ring handing the next the water it routes in ──
+    _runDrain() {
+        if (this._drainBusy || !this._drainDirty) return;
+        const on = this._slots.filter((s) => s.plan && s.dem).reverse();
+        if (!on.length) return;
+        this._drainBusy = true; this._drainDirty = false;
+        const topo = this._topo, t0 = performance.now();
+        (async () => {
+            // Coarsest first and only consecutive rings: the worker hands each the water its
+            // parent routes across its edge (parentInflow).
+            const res = await this._jobs.run({ kind: 'drainRings', rings: on.map((s) => ({ h: s.dem.h, w: s.dem.w, box: this._box(s.plan), plan: s.plan })) });
+            if (topo !== this._topo) return false;
+            on.forEach((s, i) => { s.drain = res.rings[i]; this._drawRivers(s, s.drain); });
+            return true;
+        })().then((ok) => {
+            this._drainBusy = false;
+            if (!ok) { this._drainDirty = true; this._runDrain(); return; }
+            const rs = on.map((s) => s.drain);
+            const fine = on[on.length - 1].drain;
+            this.riverState = {
+                state: rs.every((r) => r.state === 'ok') ? 'ok' : rs.some((r) => r.state === 'holes') ? 'holes' : 'error',
+                segments: rs.reduce((a, r) => a + (r.segments?.length || 0), 0),
+                channelCells: rs.reduce((a, r) => a + (r.channelCells || 0), 0),
+                minAreaKm2: fine.minAreaKm2 ?? null,
+                maxAreaKm2: Math.max(...rs.map((r) => r.maxAreaKm2 ?? 0)),
+                resolutionKm: fine.resolutionKm ?? null, rings: on.length, ms: performance.now() - t0,
+            };
+            if (this._drainDirty) this._runDrain();
+        }).catch(() => { this._drainBusy = false; this.riverState = { state: 'error' }; });
+    }
+
+    _clearRivers(s) {
+        const c = s.riverCanvas;
         if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height);
-        if (this._riverTex) this._riverTex.needsUpdate = true;
+        if (s.riverTex) s.riverTex.needsUpdate = true;
     }
 
     /**
-     * Run the drainage model on the new heights and paint its channels into the
-     * patch's own texture (canvas top row = the footprint's NORTH edge; the
-     * CanvasTexture's flipY puts it at v = 1, where aPatchUv puts north).
+     * Paint one ring's channels into its own texture (canvas top row = the ring's NORTH edge;
+     * the CanvasTexture's flipY puts it at v = 1, where aPatchUv puts north). The two finest rings
+     * get RIVER_TEX pixels a side, the rest half of it (each ring is one ring-width of screen).
      */
-    _drawRivers(L) {
-        const t0 = performance.now();
-        let r;
-        try { r = drainageNetwork(L.h, L.w, L.box); } catch (e) { this.riverState = { state: 'error' }; return; }
-        const S = RIVER_TEX;
-        if (!this._riverCanvas) {
-            if (typeof document === 'undefined') return;
-            this._riverCanvas = document.createElement('canvas');
-            this._riverCanvas.width = this._riverCanvas.height = S;
-            this._riverTex = new this._THREE.CanvasTexture(this._riverCanvas);
-            this._riverTex.minFilter = this._THREE.LinearMipmapLinearFilter;
-            this._uniforms.u_river.value = this._riverTex;
+    _drawRivers(s, r) {
+        if (typeof document === 'undefined') return;
+        const S = s.k < 2 ? RIVER_TEX : RIVER_TEX / 2;
+        if (!s.riverCanvas) {
+            s.riverCanvas = document.createElement('canvas');
+            s.riverCanvas.width = s.riverCanvas.height = S;
+            s.riverTex = new this._THREE.CanvasTexture(s.riverCanvas);
+            s.riverTex.minFilter = this._THREE.LinearMipmapLinearFilter;
+            s.uniforms.u_river.value = s.riverTex;
         }
-        const ctx = this._riverCanvas.getContext('2d');
+        const ctx = s.riverCanvas.getContext('2d');
         ctx.clearRect(0, 0, S, S);
         ctx.strokeStyle = '#fff'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        for (const sg of r.segments) {
+        for (const sg of r.segments || []) {
             ctx.lineWidth = segmentWidthPx(sg, r.minAreaKm2, S);
             ctx.beginPath();
             ctx.moveTo(sg.a[0] * S, (1 - sg.a[1]) * S);
             ctx.lineTo(sg.b[0] * S, (1 - sg.b[1]) * S);
             ctx.stroke();
         }
-        this._riverTex.needsUpdate = true;
-        this.riverState = {
-            state: r.state, segments: r.segments.length, channelCells: r.channelCells,
-            minAreaKm2: r.minAreaKm2 ?? null, maxAreaKm2: r.maxAreaKm2 ?? null,
-            resolutionKm: r.resolutionKm ?? null, ms: performance.now() - t0,
-        };
+        s.riverTex.needsUpdate = true;
     }
 
     dispose() {
         document.removeEventListener('focus-footprint-change', this._onFootprint);
-        this._parent.remove(this._mesh);
-        this._geo.dispose();
-        this._mat.dispose();
+        this._worker?.terminate();
+        for (const s of this._slots) {
+            this._parent.remove(s.mesh);
+            s.geo.dispose(); s.mat.dispose(); s.riverTex?.dispose();
+        }
     }
 }

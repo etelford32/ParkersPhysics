@@ -155,6 +155,32 @@ export function lightAttributes(h, w, box, sunObj, { curvature = true, shadows =
 }
 
 /**
+ * The shadow cast INTO a hole of this grid by the terrain OUTSIDE it (EarthView's nested rings,
+ * js/earth-terrain-lod.js): the same Climalytix shadowGrid, with every node of the hole — its
+ * edge included, which the inner ring draws — removed as an OCCLUDER but kept as a receiver.
+ * @param hole {i0, j0, size} in patch rows (south → north) and columns
+ * @returns {Float32Array} 1 where the outside terrain blocks the Sun, in PATCH vertex order
+ */
+export function externalShadow(h, w, box, sunObj, hole, { curvature = true } = {}) {
+    const g = patchGrid(h, w, box);
+    const nv = box.segs + 1, out = new Float32Array(nv * nv);
+    const latC = (box.latMin + box.latMax) / 2, lonC = box.lonMin + box.lonSpan / 2;
+    const sun = sunAltAz(sunObj, latC, lonC);
+    if (!hole || !(sun.altitudeDeg > 0)) return out;
+    const occ = Float32Array.from(g.values);
+    for (let i = hole.i0; i <= hole.i0 + hole.size; i++) {
+        const r = box.segs - i;
+        for (let j = hole.j0; j <= hole.j0 + hole.size; j++) occ[r * nv + j] = NaN;
+    }
+    const s = shadowGrid(g, sun, { curvature, occluders: occ });
+    for (let i = 0; i < nv; i++) {
+        const r = box.segs - i;
+        for (let j = 0; j < nv; j++) if (s.mask[r * nv + j] === 1) out[i * nv + j] = 1;
+    }
+    return out;
+}
+
+/**
  * When the shadows must be recomputed: the Sun has moved more than `minDeg`
  * (one mesh cell's worth of shadow edge at low sun is far below this; at
  * 0.1° the Sun crosses it in 24 s of real time, every frame under warp — so

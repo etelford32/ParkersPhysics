@@ -66,7 +66,7 @@ test('3D terrain: real heights through the shared route, bounded exaggeration, a
     await mockDem(page, { seen });
     const errors = await boot(page, '?terrain3d=1', { clouds: false });
     await flyAndSettle(page, LAT, LON, DIST);
-    await page.waitForFunction(() => window.__evTerrain().dem, null, { timeout: 120_000 });
+    await page.waitForFunction(() => window.__evTerrain().dem && window.__evTerrain().settled, null, { timeout: 120_000 });
     await page.waitForTimeout(1_200);   // two LOD-readout ticks
 
     const t = await page.evaluate(() => window.__evTerrain());
@@ -86,7 +86,7 @@ test('3D terrain: real heights through the shared route, bounded exaggeration, a
         cxHidden: document.getElementById('ev-lod-cx').hidden,
         cxHref: document.getElementById('ev-lod-cx').getAttribute('href'),
     }));
-    expect(lod.text, 'the readout names the terrain resolution and its exaggeration').toMatch(/3D terrain every [\d.]+ (m|km)(, [^(]+)? \(×[\d.]+ height(; [^)]*)?\)/);
+    expect(lod.text, 'the readout names the terrain resolution and its exaggeration').toMatch(/3D terrain every [\d.]+ (m|km) under the view, coarser outward to \d+ km in \d+ rings(, [^(]+)? \(×[\d.]+ height(; [^)]*)?\)/);
     expect(lod.cxHidden, 'the Climalytix hand-off is offered at this zoom').toBe(false);
     const q = new URLSearchParams(lod.cxHref.split('?')[1]);
     expect(lod.cxHref.startsWith('climalytix.html?')).toBe(true);
@@ -128,7 +128,7 @@ async function lightScene(page, heightAt, sunAltDeg) {
     await mockDem(page, { heightAt });
     const errors = await boot(page, '?terrain3d=1', { clouds: false });
     await flyAndSettle(page, LAT, LON, DIST);
-    await page.waitForFunction(() => window.__evTerrain().dem, null, { timeout: 120_000 });
+    await page.waitForFunction(() => window.__evTerrain().dem && window.__evTerrain().settled, null, { timeout: 120_000 });
     // The elevation here is SYNTHETIC; the globe's own relief under it is REAL (SRTM15+ since
     // 2026-12-11, sharp enough that the light-off control read the Front Range's own slopes
     // between the two bands: 61 vs 51). Zero the global bump so only the synthetic terrain exists.
@@ -273,14 +273,23 @@ test('3D terrain up close is Copernicus GLO-30; its holes take the Terrain Tiles
     await mockDem(page, { seen: awsSeen, heightAt: mockRidgeAt, glo: { heightAt: gloAt, missing: (z, x) => westOf(z, x), seen: gloSeen } });
     const errors = await boot(page, '?terrain3d=1', { clouds: false });
     await flyAndSettle(page, LAT, LON, CLOSE);
-    await page.waitForFunction(() => window.__evTerrain().dem?.sources, null, { timeout: 120_000 });
+    await page.waitForFunction(() => window.__evTerrain().dem?.sources && window.__evTerrain().settled, null, { timeout: 120_000 });
     await page.waitForTimeout(1_200);
     const t = await page.evaluate(() => window.__evTerrain());
     console.log(`      z ${t.dem.z}: GLO-30 ${t.dem.sources.glo30} vertices, Terrain Tiles ${t.dem.sources.aws}, holes ${t.dem.sources.holes}; crest ${t.dem.maxM.toFixed(0)} m`);
     expect(t.dem.z, `the close-up zoom is in GLO-30's range`).toBeGreaterThanOrEqual(GLO30_MIN_Z);
     expect(gloSeen.length, 'GLO-30 was asked first').toBeGreaterThan(0);
-    expect(t.dem.sources.glo30, 'GLO-30 drew the vertices it has a file for').toBeGreaterThan(0.2 * t.dem.n);
-    expect(t.dem.sources.aws, 'the Terrain Tiles filled the squares GLO-30 has no file for').toBeGreaterThan(0.2 * t.dem.n);
+    // The FINEST ring is the close-up; the outer rings read tiles below GLO-30's zooms.
+    const f = t.dem.levels[0];
+    console.log(`      finest ring z ${f.z}: GLO-30 ${f.sources.glo30}, Terrain Tiles ${f.sources.aws} of ${f.n}`);
+    // GLO-30 "has no file" west of the tile that holds LON: the finest ring's share west of that
+    // tile's west edge is exactly what the Terrain Tiles must fill.
+    const xT = Math.floor((LON + 180) / 360 * 2 ** f.z), B = tileLatLon(xT, 0, f.z).lon;
+    const expectAws = Math.min(1, Math.max(0, (B - f.lonMin) / f.lonSpan));
+    console.log(`      expected Terrain-Tiles share ${(100 * expectAws).toFixed(1)} %, drawn ${(100 * f.sources.aws / f.n).toFixed(1)} %`);
+    expect(expectAws, 'the planted gap falls inside the finest ring').toBeGreaterThan(0.02);
+    expect(f.sources.glo30, 'GLO-30 drew the vertices it has a file for').toBeGreaterThan(0.5 * f.n);
+    expect(Math.abs(f.sources.aws / f.n - expectAws), 'the Terrain Tiles filled exactly the squares GLO-30 has no file for').toBeLessThan(0.01);
     expect(t.dem.sources.holes).toBe(0);
     expect(t.dem.maxM, 'the GLO-30 crest (planted 200 m above the Terrain Tiles\') is drawn').toBeGreaterThan(MOCK_RIDGE.base + MOCK_RIDGE.rise + GLO_LIFT * 0.8);
     const text = await page.evaluate(() => document.getElementById('ev-lod-sources').textContent);
@@ -295,12 +304,50 @@ test('3D terrain with ?glo30=0 reads the Terrain Tiles only (control)', async ({
     await mockDem(page, { heightAt: mockRidgeAt, glo: { heightAt: gloAt, seen: gloSeen } });
     const errors = await boot(page, '?terrain3d=1&glo30=0', { clouds: false });
     await flyAndSettle(page, LAT, LON, CLOSE);
-    await page.waitForFunction(() => window.__evTerrain().dem?.sources, null, { timeout: 120_000 });
+    await page.waitForFunction(() => window.__evTerrain().dem?.sources && window.__evTerrain().settled, null, { timeout: 120_000 });
     const t = await page.evaluate(() => window.__evTerrain());
     expect(gloSeen, 'GLO-30 never asked').toEqual([]);
     expect(t.dem.sources.glo30).toBe(0);
     expect(t.dem.maxM, 'the Terrain Tiles\' crest').toBeLessThanOrEqual(MOCK_RIDGE.base + MOCK_RIDGE.rise + 1);
     const text = await page.evaluate(() => document.getElementById('ev-lod-sources').textContent);
     expect(text).toMatch(/, Terrain Tiles \(/);
+    expect(errors).toEqual([]);
+});
+
+// ── The nested rings reach the horizon ───────────────────────────────────────
+// A 3000 m ridge 4° east of the view: far outside the footprint the single patch used to cover
+// (±1.2° from 300 km), well inside the horizon (17°, capped at 12°).
+const FAR_LON = LON + 4;
+const farAt = (lat, lon) => 1000 + (Math.abs(lon - FAR_LON) < 0.25 ? 3000 : 0);
+test('3D terrain reaches the horizon in nested rings, each twice the last (one-ring control)', async ({ page }) => {
+    await mockDem(page, { heightAt: farAt });
+    const errors = await boot(page, '?terrain3d=1', { clouds: false });
+    await flyAndSettle(page, LAT, LON, DIST);
+    await page.waitForFunction(() => window.__evTerrain().dem && window.__evTerrain().settled, null, { timeout: 180_000 });
+    const t = await page.evaluate(() => window.__evTerrain());
+    const L = t.levels;
+    console.log(`      ${L.length} rings: ${L.map((l) => `${(l.cellM / 1000).toFixed(2)} km z${l.z} max ${Math.round(l.maxM)}`).join(' · ')}; reach ${Math.round(t.resolution.reachKm)} km`);
+    expect(L.length, 'several rings').toBeGreaterThan(2);
+    for (let k = 1; k < L.length; k++) {
+        expect(Math.abs(L[k].cellM / L[k - 1].cellM - 2), `ring ${k} is twice ring ${k - 1}`).toBeLessThan(0.02);
+        expect(L[k].hole, `ring ${k} has a hole cut for ring ${k - 1}`).toBe(true);
+    }
+    expect(L[0].hole, 'the finest ring is whole').toBe(false);
+    expect(t.dem.valid, 'every vertex of every ring has a real height').toBe(t.dem.n);
+    const covering = L.filter((l) => FAR_LON > l.lonMin && FAR_LON < l.lonMin + l.lonSpan);
+    expect(covering.length, 'the far ridge is inside the outer rings').toBeGreaterThan(0);
+    expect(Math.max(...covering.map((l) => l.maxM)), 'and it is raised there').toBeGreaterThan(3900);
+    expect(t.resolution.reachKm, 'the rings reach ≥ 1000 km').toBeGreaterThan(1000);
+    expect(errors).toEqual([]);
+});
+
+test('3D terrain with ?terrainrings=1 is one ring and misses the far ridge (control)', async ({ page }) => {
+    await mockDem(page, { heightAt: farAt });
+    const errors = await boot(page, '?terrain3d=1&terrainrings=1', { clouds: false });
+    await flyAndSettle(page, LAT, LON, DIST);
+    await page.waitForFunction(() => window.__evTerrain().dem && window.__evTerrain().settled, null, { timeout: 180_000 });
+    const t = await page.evaluate(() => window.__evTerrain());
+    expect(t.levels.length).toBe(1);
+    expect(t.dem.maxM, 'one ring never reaches the far ridge').toBeLessThan(1100);
     expect(errors).toEqual([]);
 });

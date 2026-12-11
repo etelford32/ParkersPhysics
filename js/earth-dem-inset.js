@@ -122,28 +122,40 @@ export class EarthDemSource {
         this.store = store;
         this.maxTiles = maxTiles;
         this.glo30 = glo30;
-        this._seq = 0;
+        this._seqs = new Map();    // channel → latest request number
+        this._keys = new Map();    // channel → the tile keys its latest request needs
         this.last = null;          // { z, tiles, loaded, valid, n, ms, sources } — read by the LOD readout + gates
+        this.lastBy = new Map();   // channel → the same, per channel
     }
 
-    /** Resolves to { h, w, z, … } or null when superseded / nothing loaded. */
-    async heightsFor(box, latLon, segs) {
-        const seq = ++this._seq;
+    /**
+     * Resolves to { h, w, z, … } or null when superseded / nothing loaded. "Latest request wins"
+     * holds PER CHANNEL: the nested terrain rings (js/earth-terrain-lod.js) each ask on their own
+     * channel, so one ring's request never cancels another's, and the queue keeps the tiles every
+     * channel's latest request needs (one channel's retain used to drop the others' queued loads).
+     */
+    async heightsFor(box, latLon, segs, { channel = 'main' } = {}) {
+        const seq = (this._seqs.get(channel) || 0) + 1;
+        this._seqs.set(channel, seq);
+        const current = () => this._seqs.get(channel) === seq;
         const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const { z, tiles } = planDemZoom(box, segs, { maxTiles: this.maxTiles });
         const useGlo = this.glo30 && z >= GLO30_MIN_Z;
         const keys = new Set(tiles.map((t) => tileKey(t.z, t.x, t.y, 'aws')));
         if (useGlo) for (const t of tiles) keys.add(tileKey(t.z, t.x, t.y, 'glo30'));
-        this.store.retain(keys);
+        this._keys.set(channel, keys);
+        const all = new Set();
+        for (const ks of this._keys.values()) for (const k of ks) all.add(k);
+        this.store.retain(all);
         let out, loaded, sources;
         if (useGlo) {
             const gLoaded = await this.store.loadAll(tiles, 'glo30');
-            if (seq !== this._seq) return null;
+            if (!current()) return null;
             const first = sampleHeights(latLon, this.store.sampler(z, 'glo30'));
             let aLoaded = 0, fb = null;
             if (first.valid < first.n) {
                 aLoaded = await this.store.loadAll(tiles, 'aws');
-                if (seq !== this._seq) return null;
+                if (!current()) return null;
                 fb = this.store.sampler(z, 'aws');
             }
             out = fillHeights(latLon, first, fb);
@@ -151,12 +163,13 @@ export class EarthDemSource {
             sources = { glo30: out.primary, aws: out.fallback, holes: out.n - out.valid, glo30Tiles: gLoaded, awsTiles: aLoaded };
         } else {
             loaded = await this.store.loadAll(tiles);
-            if (seq !== this._seq) return null;
+            if (!current()) return null;
             out = sampleHeights(latLon, this.store.sampler(z));
             sources = { glo30: 0, aws: out.valid, holes: out.n - out.valid, glo30Tiles: 0, awsTiles: loaded };
         }
         const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
-        this.last = { z, tiles: tiles.length, loaded, valid: out.valid, n: out.n, maxM: out.maxM, ms, sources };
+        this.last = { z, tiles: tiles.length, loaded, valid: out.valid, n: out.n, maxM: out.maxM, ms, sources, channel };
+        this.lastBy.set(channel, this.last);
         return out.valid ? { ...out, z, tiles: tiles.length, loaded, sources } : null;
     }
 }
