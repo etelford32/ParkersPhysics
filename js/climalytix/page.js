@@ -30,6 +30,7 @@
  *   · UNITS CONVERT ONCE, at display, through lab-units `fmt`.
  */
 
+import { earthViewUrl } from '../earth-climalytix-link.js';
 import { DATASETS, PANELS, ROLES, variableSpec, normalizeWorkspace, RANGE_IDS } from './catalog.js';
 import {
     RANGES, chooseStep, windowFor, panelModel, panelSvg, timeTicks, readoutAt, msAtX, tickDecimals,
@@ -150,6 +151,11 @@ function renderSiteBar() {
     badge.dataset.kind = home ? 'home' : 'visit';
     $('#cx-home-btn').hidden = !(S.home && s && !home);
     $('#cx-share-btn').hidden = !s;
+    const earth = $('#cx-earth-link');
+    if (earth) {
+        earth.hidden = !s;
+        if (s) earth.setAttribute('href', earthViewUrl({ lat: s.lat, lon: s.lon }));
+    }
     disarmSetHome();
     $('#cx-sethome-btn').hidden = !s || home;
     renderSiteTime();

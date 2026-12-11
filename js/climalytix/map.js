@@ -91,13 +91,14 @@ import { contourLines, isothermLevels, labelAnchor } from './contours.js';
 import { GIBS_LAYERS, buildTileUrl } from '../earth-detail-inset.js';
 import { UNDERLAY_TIERS, RELIEF_SRC, underlayTier, underlayRects, hillshade, cityLabels } from './basemap.js';
 import { MAJOR_CITIES } from '../data/major-cities.js';
+import { getDemTileStore } from '../dem-tiles.js';
 import { createFlow, streamlines, windAt, fieldBox, fromDirection, compressionFor, compressionLabel, SECTOR_NAMES_16 } from './airflow.js';
 import { windColor } from '../wind-palette.js';
 import { pm25Paint, pm25Aqi, residuals, residualSummary } from './aq-field.js';
 import { categoryForAqi } from '../aqi-scale.js';
 import {
-    demZoomFor, tilesFor, tileSampler, sampleGrid, slopeAspect, exposureGrid, exposurePaint, elevationLevels,
-    demPath, compass16, DEM_MIN_Z,
+    demZoomFor, tilesFor, sampleGrid, slopeAspect, exposureGrid, exposurePaint, elevationLevels,
+    compass16, DEM_MIN_Z,
 } from './terrain.js';
 import { orographicGrid, orographicExtremes, orographicPaint, windSide, formatW } from './orographic.js';
 import { thermalAt, thermalPaint, windowAt } from './thermals.js';
@@ -119,6 +120,7 @@ import { nightSamples, nightFraction, relativeHeight, coldPoolGrid } from './col
 const BASE = GIBS_LAYERS.blueMarble;
 const TERRAIN_ALPHA = 0.7;
 const DEM_MAX_TILES = 48;
+const demStore = getDemTileStore();
 const DEM_GRID_PX = 4;               // one DEM grid node per 4×4 CSS px of the view
 const FLOW_ALT_KM = 0.01;            // the wind palette's shade for a 10 m field
 const FLOW_FADE = 0.965;             // trail persistence per frame at 60 fps (half-life ≈ 0.33 s)
@@ -166,7 +168,7 @@ export function mountMap(root, deps) {
         view: null, site: null, field: null, fieldState: 'loading', fieldNote: '',
         timeMs: null, layers: { temperature: true, tempdetail: true, tempsun: true, temppool: true, shadow: false, sunpath: false, isotherms: true, extremes: true, terrain: true, labels: true, airflow: true, airquality: false, monitors: true, elevation: false, exposure: false, orographic: false, slopewind: false, thermals: false, updraft: false, convection: false },
         exposureMode: 'today',
-        dem: { tiles: new Map(), z: null, grid: null, sa: null, key: '', state: 'idle', note: '', exp: null, expKey: '', iso: null, isoKey: '', timer: 0 },
+        dem: { z: null, grid: null, sa: null, key: '', state: 'idle', note: '', exp: null, expKey: '', iso: null, isoKey: '', timer: 0 },
         aq: null, aqState: 'loading', aqNote: '', monitors: [], monState: 'idle', monNote: '', heatAlpha: HEAT_ALPHA_DEFAULT, heatScaleMode: storedScaleMode(), heatView: 'temp', windows: [],
         tiles: new Map(), w: 0, h: 0, dpr: 1, raf: 0, hover: null,
         underlay: new Map(), relief: { state: 'idle', canvas: null, ms: null },
@@ -617,27 +619,17 @@ export function mountMap(root, deps) {
             || (L.temperature && L.tempdetail && detailPossible())) && M.view && M.w;
     }
 
+    /**
+     * One tile, from the page's shared store (js/dem-tiles.js): the same URL,
+     * HTTP cache and decoded-tile LRU EarthView's 3D terrain uses, decoded off
+     * the main thread. The entry is live — { state: 'loading'|'ok'|'err', data }.
+     */
     function demTile(z, x, y) {
-        const key = `${z}/${x}/${y}`;
-        let e = D.tiles.get(key);
-        if (e) return e;
-        e = { state: 'loading', data: null };
-        D.tiles.set(key, e);
-        const img = new Image();
-        img.onload = () => {
-            try {
-                const c = document.createElement('canvas');
-                c.width = img.naturalWidth; c.height = img.naturalHeight;
-                const cx = c.getContext('2d', { willReadFrequently: true });
-                cx.drawImage(img, 0, 0);
-                e.data = cx.getImageData(0, 0, c.width, c.height).data;
-                e.state = c.width === 256 && c.height === 256 ? 'ok' : 'err';
-            } catch { e.state = 'err'; }
-            scheduleDem();
-        };
-        img.onerror = () => { e.state = 'err'; scheduleDem(); };
-        img.src = demPath({ z, x, y });
-        if (D.tiles.size > 400) D.tiles.delete(D.tiles.keys().next().value);
+        // A cached tile answers synchronously — that must NOT schedule another
+        // rebuild (rebuildDem asks for every tile again: it would loop forever).
+        let sync = true;
+        const e = demStore.entry(z, x, y, () => { if (!sync) scheduleDem(); });
+        sync = false;
         return e;
     }
 
@@ -666,7 +658,7 @@ export function mountMap(root, deps) {
         if (!ok) { D.state = 'down'; D.note = 'Elevation tiles unavailable — nothing is drawn in their place.'; D.grid = null; requestDraw(); deps.onDem?.(demInfo()); return; }
         const key = `${z}|${box.north.toFixed(4)}|${box.west.toFixed(4)}|${M.view.span}|${M.w}|${M.h}|${ok}`;
         if (D.key !== key) {
-            const sampler = tileSampler(z, (zz, x, y) => { const e = D.tiles.get(`${zz}/${x}/${y}`); return e?.state === 'ok' ? e.data : null; });
+            const sampler = demStore.sampler(z);
             const nCols = Math.max(3, Math.ceil(M.w / DEM_GRID_PX)), nRows = Math.max(3, Math.ceil(M.h / DEM_GRID_PX));
             D.grid = sampleGrid(box, nCols, nRows, sampler);
             D.sa = slopeAspect(D.grid);

@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Mon, 30 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Fri, 11 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>EarthView: real 3D mountains when you zoom in, and one click to analyse the place in Climalytix</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-3d-terrain</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-3d-terrain</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Zoom in on EarthView and the ground now rises: mountain ranges stand up from the globe and break the horizon, built from real elevation measured from space (SRTM radar on land). Once the view is a region, a link opens Climalytix at the same place, and Climalytix can send you back to the globe.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Heights are real metres. Up close every point of the 3D surface uses the same 30 m-class elevation tiles Climalytix uses for its terrain, shadows and slope winds, so the two pages now agree about the ground.&lt;/li&gt;&lt;li&gt;Mountains are stretched upward so they can be seen, and the page says by how much. The stretch shrinks as you get closer and never makes a peak taller than the camera is high: near the ground the mountains are within 2× of their true height.&lt;/li&gt;&lt;li&gt;Fixed: the old experimental 3D terrain read the global height map with sea level in the wrong place, so every place lower than about 3,200 m (Denver, the Great Plains, the foothills of the Alps) was drawn completely flat.&lt;/li&gt;&lt;li&gt;Faster: both pages now share one elevation-tile cache and decode tiles in the background instead of on the page, so a place you open in one is already loaded in the other.&lt;/li&gt;&lt;li&gt;If the elevation service is down, nothing is invented: the globe keeps its coarse built-in relief and the readout says the detailed elevation is still loading.&lt;/li&gt;&lt;li&gt;It is on by default on computers with a graphics card. Phones and software graphics keep the flat globe for now (add ?terrain3d=1 to try it).&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html?at=46.55,8.0,250&quot;&gt;Open EarthView: the Bernese Alps in 3D&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/climalytix.html?lat=46.55&amp;amp;lon=8&amp;amp;name=Bernese%20Alps&quot;&gt;Open Climalytix: the same place&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Exoplanet Simulator: continents, oceans and rivers that follow from rules</title>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;Every panel over the 3D view is a movable, resizable window, and operational altitude bands (VLEO, station, constellation, SSO) are drawn as a ruler you can click.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/upper-atmosphere.html&quot;&gt;Open Upper Atmosphere&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>CME data restored after NASA moved DONKI</title>
-      <link>https://parkersphysics.com/recent-development.html#donki-host-move</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#donki-host-move</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;NASA moved its DONKI service and the old addresses began returning a web page instead of data. All CME, flare and notification feeds now use the new host with a fallback.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/space-weather.html&quot;&gt;Open Space Weather&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

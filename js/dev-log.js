@@ -143,6 +143,20 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-3d-terrain', date: '2026-12-11', pr: null,
+      title: 'EarthView: real 3D mountains when you zoom in, and one click to analyse the place in Climalytix', kind: 'simulation',
+      section: 'earth-orbit', icon: 'globe',
+      summary: 'Zoom in on EarthView and the ground now rises: mountain ranges stand up from the globe and break the horizon, built from real elevation measured from space (SRTM radar on land). '
+             + 'Once the view is a region, a link opens Climalytix at the same place, and Climalytix can send you back to the globe.',
+      highlights: [
+          'Heights are real metres. Up close every point of the 3D surface uses the same 30 m-class elevation tiles Climalytix uses for its terrain, shadows and slope winds, so the two pages now agree about the ground.',
+          'Mountains are stretched upward so they can be seen, and the page says by how much. The stretch shrinks as you get closer and never makes a peak taller than the camera is high: near the ground the mountains are within 2× of their true height.',
+          'Fixed: the old experimental 3D terrain read the global height map with sea level in the wrong place, so every place lower than about 3,200 m (Denver, the Great Plains, the foothills of the Alps) was drawn completely flat.',
+          'Faster: both pages now share one elevation-tile cache and decode tiles in the background instead of on the page, so a place you open in one is already loaded in the other.',
+          'If the elevation service is down, nothing is invented: the globe keeps its coarse built-in relief and the readout says the detailed elevation is still loading.',
+          'It is on by default on computers with a graphics card. Phones and software graphics keep the flat globe for now (add ?terrain3d=1 to try it).',
+      ],
+      links: [{ href: 'earth.html?at=46.55,8.0,250', label: 'EarthView: the Bernese Alps in 3D' }, { href: 'climalytix.html?lat=46.55&lon=8&name=Bernese%20Alps', label: 'Climalytix: the same place' }] },
     { id: 'exoplanet-geology', date: '2026-11-30', pr: null,
       title: 'Exoplanet Simulator: continents, oceans and rivers that follow from rules', kind: 'simulation',
       section: 'deep-space', icon: 'planet',

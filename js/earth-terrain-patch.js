@@ -24,17 +24,23 @@
  * only thing that changes is the geometry itself (and vWorldPos), which is
  * exactly the silhouette we want.
  *
- * Elevation source (T1a): the global height texture already loaded into
- * earthU.u_topology (sampled with a vertex texture fetch). Land only — ocean is
- * held flat via the u_specular ocean mask, matching the bump pass. A high-res
- * SRTM/Terrarium DEM inset for extreme zoom is the T1b follow-up; it slots in as
- * a second sampler exactly like topoGradient swaps the global gradient for the
- * inset one, no change to this module's geometry pipeline.
- *
- * Tuning knobs (uniforms, defaults chosen conservatively — a real-GPU pass
- * should dial these against the actual height-map encoding):
- *   u_terrain_exag     radial gain on (height − sea level). Vertical exaggeration.
- *   u_terrain_sealevel height value the map uses for sea level (land = h above it)
+ * EVERYTHING IS IN METRES (2026-12). Two sources, one unit:
+ *   · the GLOBAL relief map earthU.u_topology (vertex texture fetch), land only
+ *     via the u_specular ocean mask. It is LINEAR with SEA LEVEL AT 0 and
+ *     TOPO_M_PER_UNIT metres at full scale — MEASURED against AWS Terrain Tiles
+ *     at the map's own resolution (scripts/calibrate-earth-relief.py: 25.14 m
+ *     per 8-bit level over 323 112 land pixels, rms 108 m; the slope is the
+ *     same in every height band). The first version assumed sea level at 0.5,
+ *     which drew every square kilometre of land below ~3.2 km — Denver, the
+ *     Great Plains, the Alpine forelands — completely flat.
+ *   · the REAL elevation per vertex (aDem, weight aDemW) from
+ *     js/earth-dem-inset.js, which reads the tiles Climalytix reads. Where a
+ *     vertex has it, it replaces the global map; where it does not (tiles still
+ *     loading, a hole) the global map stands in.
+ * Radial displacement = u_terrain_exag · metres / Earth radius — u_terrain_exag
+ * is a pure vertical-exaggeration factor, set by the page from
+ * js/atmo-scale.js `terrainExaggerationAt` (bounded by the camera's own height,
+ * so no drawn peak can reach the camera) and disclosed beside the atmosphere's.
  *   u_terrain_skirt    how far the boundary skirt tucks under the globe to hide
  *                      the gap between the lifted patch edge and the smooth sphere
  *
@@ -47,18 +53,15 @@
  */
 
 import { GEO_GLSL } from './geo/coords.glsl.js';
-import { INSET_GLSL_HELPERS } from './geo/inset.glsl.js';
 
 const DEG = Math.PI / 180;
 
-// 1×1 "sea level" placeholder so the u_dem sampler is never null before the DEM
-// inset delivers a real tile canvas. Terrarium sea level (0 m) encodes as
-// R=128,G=0,B=0 → (128·256)−32768 = 0, so this displaces nothing.
-function _placeholderTex(THREE) {
-    const t = new THREE.DataTexture(new Uint8Array([128, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
-    t.needsUpdate = true;
-    return t;
-}
+/**
+ * Metres at u_topology = 1 (the global relief map, sea level at 0). MEASURED:
+ * 25.14 m per 8-bit level × 255 (scripts/calibrate-earth-relief.py against AWS
+ * Terrain Tiles at the map's own 0.176° resolution; see the header).
+ */
+export const TOPO_M_PER_UNIT = 6411;
 
 // Geographic → unit position, byte-identical to geo.latLonToNormal
 // (js/geo/coords.js): the fragment shader's normalToUV() is the inverse, so a
@@ -92,6 +95,7 @@ export function buildPatchArrays({ latMin, latMax, lonMinDeg, lonSpanDeg, segs =
     const positions = new Float32Array(total * 3);
     const normals   = new Float32Array(total * 3);
     const skirt     = new Float32Array(total);
+    const latLon    = new Float64Array(gCount * 2);   // grid vertices only (skirts take no height)
     const index     = [];
 
     const put = (vi, p, isSkirt) => {
@@ -106,6 +110,7 @@ export function buildPatchArrays({ latMin, latMax, lonMinDeg, lonSpanDeg, segs =
         for (let j = 0; j < nv; j++) {
             const lon = lonMinDeg + lonSpanDeg * (j / segs);
             put(i * nv + j, latLonToLocal(lat, lon), false);
+            latLon[2 * (i * nv + j)] = lat; latLon[2 * (i * nv + j) + 1] = lon;
         }
     }
     // Two triangles per quad.
@@ -141,7 +146,7 @@ export function buildPatchArrays({ latMin, latMax, lonMinDeg, lonSpanDeg, segs =
     addSkirtEdge(k => k * nv + segs);     // east edge   (j = segs)
 
     return {
-        positions, normals, skirt,
+        positions, normals, skirt, latLon, gridCount: gCount,
         index: new Uint32Array(index),
         vertexCount: total,
         triCount: index.length / 3,
@@ -154,33 +159,21 @@ export function buildPatchArrays({ latMin, latMax, lonMinDeg, lonSpanDeg, segs =
 // what keeps the patch's shading seam-free. GEO_GLSL supplies normalToUV().
 export const TERRAIN_VERT = /* glsl */`
 ${GEO_GLSL}
-${INSET_GLSL_HELPERS}
-uniform sampler2D u_topology;      // shared with EARTH_FRAG: normalised height (r)
+uniform sampler2D u_topology;      // shared with EARTH_FRAG: linear relief, sea level = 0
 uniform sampler2D u_specular;      // shared: ocean mask (r = ocean)
-uniform float u_terrain_exag;      // vertical exaggeration on the normalised global map
-uniform float u_terrain_sealevel;  // height value that maps to sea level
+uniform float u_terrain_exag;      // vertical exaggeration (unitless) on real metres
+uniform float u_topo_m;            // metres at u_topology = 1 (TOPO_M_PER_UNIT, measured)
 uniform float u_terrain_skirt;     // skirt tuck-under depth (globe radii)
 
-// ── High-res DEM inset (T1b, js/earth-dem-inset.js) ─────────────────────────
-uniform sampler2D u_dem;           // Terrarium terrain-RGB, resampled to equirect
-uniform highp vec4 u_dem_bounds;   // lonMin, latMin, lonSpan, latSpan (degrees)
-uniform float u_dem_on;
-uniform float u_dem_exag;          // UNITLESS vertical exaggeration on real metres
-
 attribute float aSkirt;
+attribute float aDem;              // real elevation at this vertex (m), js/earth-dem-inset.js
+attribute float aDemW;             // 1 where aDem is known, 0 where the tiles have a hole / are loading
 
 varying vec3 vNormalLocal;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
 
 const float EARTH_RADIUS_M = 6371000.0;
-
-// Terrarium decode: metres = (R·256 + G + B/256) − 32768, RGB in 0..1 → ·255.
-// Mirrors decodeTerrarium in js/earth-dem-inset.js — keep them in lockstep.
-float demMetres(vec2 uvD) {
-    vec3 c = texture2D(u_dem, uvD).rgb * 255.0;
-    return (c.r * 256.0 + c.g + c.b / 256.0) - 32768.0;
-}
 
 void main() {
     vec3 dir = normalize(position);
@@ -190,21 +183,12 @@ void main() {
     vec2  uv    = normalToUV(dir);
     float ocean = texture2D(u_specular, uv).r;
 
-    // Base: global normalised height (T1a) — continental swells.
-    float h    = texture2D(u_topology, uv).r;
-    float disp = u_terrain_exag * max(0.0, h - u_terrain_sealevel) * (1.0 - ocean);
-
-    // Inside the DEM footprint, blend to real-metre elevation (T1b). Physically
-    // grounded: metres / Earth radius = elevation in globe radii, so u_dem_exag
-    // is a pure vertical-exaggeration factor. Bathymetry (negative) clamps to 0.
-    if (u_dem_on > 0.5) {
-        vec2  uvD = insetUV(uv, u_dem_bounds);
-        float wgt = insetWeight(uvD);
-        if (wgt > 0.001) {
-            float dispDem = u_dem_exag * max(0.0, demMetres(uvD)) / EARTH_RADIUS_M;
-            disp = mix(disp, dispDem, wgt);
-        }
-    }
+    // Base: the global relief map in metres (land only).
+    float metres = texture2D(u_topology, uv).r * u_topo_m * (1.0 - ocean);
+    // The real elevation wherever this vertex has it. Bathymetry is not drawn:
+    // the ocean's surface is sea level.
+    metres = mix(metres, max(0.0, aDem), aDemW);
+    float disp = u_terrain_exag * metres / EARTH_RADIUS_M;
 
     // Skirt-ring vertices ignore the height field and drop straight down under
     // the globe so the patch boundary never shows a floating cliff edge.
@@ -225,9 +209,9 @@ void main() {
 export class EarthTerrainPatch {
     constructor({
         THREE, earthMesh, earthUniforms, fragmentShader,
-        segs = 96, activateSpanDeg = 18,
-        exaggeration = 0.035, seaLevel = 0.5, skirtDepth = 0.02,
-        demExaggeration = 22,
+        segs = 128, activateSpanDeg = 18,
+        exaggeration = 1, skirtDepth = 0.02,
+        heightSource = null,
     }) {
         this._THREE   = THREE;
         this._parent  = earthMesh;
@@ -235,16 +219,14 @@ export class EarthTerrainPatch {
         this._activate = activateSpanDeg;
         this._enabled = false;
         this._fp      = null;
+        this._heights = heightSource;      // (box, latLon, segs) → Promise<{h, w, …}|null>
+        this._seq     = 0;
+        this.demState = null;              // last applied DEM summary (gates / LOD readout)
 
         this._uniforms = Object.assign({}, earthUniforms, {
-            u_terrain_exag:     { value: exaggeration },
-            u_terrain_sealevel: { value: seaLevel },
-            u_terrain_skirt:    { value: skirtDepth },
-            // DEM inset (T1b) — off until earth-dem-inset feeds a texture.
-            u_dem:        { value: _placeholderTex(THREE) },
-            u_dem_bounds: { value: new THREE.Vector4(0, 0, 1, 1) },
-            u_dem_on:     { value: 0 },
-            u_dem_exag:   { value: demExaggeration },
+            u_terrain_exag:  { value: exaggeration },
+            u_topo_m:        { value: TOPO_M_PER_UNIT },
+            u_terrain_skirt: { value: skirtDepth },
         });
 
         this._mat = new THREE.ShaderMaterial({
@@ -260,7 +242,12 @@ export class EarthTerrainPatch {
 
         this._geo  = new THREE.BufferGeometry();
         this._mesh = new THREE.Mesh(this._geo, this._mat);
-        this._mesh.renderOrder   = 1;           // draw after the globe (occlude where lifted)
+        // Drawn BEFORE the globe (2026-12): the patch is opaque and wins the
+        // depth test over the sphere beneath it (lifted, or coplanar with the
+        // negative polygon offset), so the GPU's early depth test rejects the
+        // globe's fragments under it instead of shading the footprint twice
+        // with the full surface shader. Correctness never depended on order.
+        this._mesh.renderOrder   = -1;
         this._mesh.frustumCulled = false;       // displaced verts exceed the base bounds
         this._mesh.visible = false;
         this._parent.add(this._mesh);
@@ -276,31 +263,12 @@ export class EarthTerrainPatch {
     }
 
     setExaggeration(v) { this._uniforms.u_terrain_exag.value = v; }
-    setSeaLevel(v)     { this._uniforms.u_terrain_sealevel.value = v; }
-    setDemExaggeration(v) { this._uniforms.u_dem_exag.value = v; }
+    get exaggeration() { return this._uniforms.u_terrain_exag.value; }
+    get visible() { return this._mesh.visible; }
+    get segs() { return this._segs; }
 
-    /**
-     * Feed a resampled DEM tile canvas (from js/earth-dem-inset.js) as the
-     * high-res elevation inset. NearestFilter — the packed terrain-RGB encoding
-     * must not be linearly interpolated.
-     * @param {{canvas:HTMLCanvasElement, bounds:{lonMin,latMin,lonSpan,latSpan}}} d
-     */
-    setDemInset({ canvas, bounds }) {
-        if (!canvas || !bounds) return;
-        const THREE = this._THREE;
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.magFilter = THREE.NearestFilter;
-        tex.minFilter = THREE.NearestFilter;
-        tex.generateMipmaps = false;
-        tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-        const old = this._uniforms.u_dem.value;
-        this._uniforms.u_dem.value = tex;
-        this._uniforms.u_dem_bounds.value.set(bounds.lonMin, bounds.latMin, bounds.lonSpan, bounds.latSpan);
-        this._uniforms.u_dem_on.value = 1;
-        if (old && old.dispose) old.dispose();
-    }
-
-    clearDemInset() { this._uniforms.u_dem_on.value = 0; }
+    /** Where real heights come from (js/earth-dem-inset.js EarthDemSource.heightsFor). */
+    setHeightSource(fn) { this._heights = fn; if (this._fp && this._mesh.visible) this._rebuild(this._fp); }
 
     _onFootprint(ev) {
         const fp = ev.detail;
@@ -316,7 +284,7 @@ export class EarthTerrainPatch {
     }
 
     _rebuild(fp) {
-        const { positions, normals, skirt, index } = buildPatchArrays({
+        const { positions, normals, skirt, index, latLon, gridCount } = buildPatchArrays({
             latMin: fp.latMin, latMax: fp.latMax,
             lonMinDeg: fp.lonMin, lonSpanDeg: fp.spanLonDeg,
             segs: this._segs,
@@ -326,8 +294,30 @@ export class EarthTerrainPatch {
         g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         g.setAttribute('normal',   new THREE.BufferAttribute(normals, 3));
         g.setAttribute('aSkirt',   new THREE.BufferAttribute(skirt, 1));
+        const n = positions.length / 3;
+        const dem = new Float32Array(n), demW = new Float32Array(n);
+        g.setAttribute('aDem',  new THREE.BufferAttribute(dem, 1));
+        g.setAttribute('aDemW', new THREE.BufferAttribute(demW, 1));
         g.setIndex(new THREE.BufferAttribute(index, 1));
         g.attributes.position.needsUpdate = true;
+        this.demState = null;
+
+        if (!this._heights) return;
+        const seq = ++this._seq;
+        const box = {
+            north: Math.min(84.5, fp.latMax), south: Math.max(-84.5, fp.latMin),
+            west: fp.lonMin, east: fp.lonMin + fp.spanLonDeg,
+        };
+        Promise.resolve(this._heights(box, latLon, this._segs)).then((r) => {
+            if (!r || seq !== this._seq || g !== this._geo) return;
+            // Grid vertices are the first gridCount; skirts keep weight 0.
+            dem.set(r.h.subarray(0, gridCount));
+            demW.set(r.w.subarray(0, gridCount));
+            g.attributes.aDem.needsUpdate = true;
+            g.attributes.aDemW.needsUpdate = true;
+            this.demState = { z: r.z, valid: r.valid, n: r.n, tiles: r.tiles, loaded: r.loaded, maxM: r.maxM };
+            document.dispatchEvent(new CustomEvent('earth-terrain-dem', { detail: this.demState }));
+        }).catch(() => { /* the global map stands in — never fatal */ });
     }
 
     dispose() {

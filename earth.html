@@ -993,6 +993,9 @@ body.theme-light .layer-tools {
 #ev-lod-where { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #ev-lod-sources:empty { display:none; }
 #ev-lod-sources { color:var(--c-text-muted); opacity:.9; }
+#ev-lod-cx { display:inline-block; margin-top:3px; color:var(--c-accent); text-decoration:none; font-weight:600; }
+#ev-lod-cx:hover, #ev-lod-cx:focus-visible { text-decoration:underline; }
+#ev-lod-cx[hidden] { display:none; }
 #layer-feedback {
     /* Sticks just under the sticky .layer-tools, whose height is MEASURED
        (--layer-tools-h, published by a ResizeObserver beside the region
@@ -3276,6 +3279,8 @@ import './js/telemetry.js';
                     <div id="ev-lod-line"><span id="ev-lod-tier">Global view</span><span id="ev-lod-where"></span></div>
                     <div id="ev-lod-meta"><span id="ev-lod-alt">—</span> · <span id="ev-lod-scale">—</span></div>
                     <div id="ev-lod-sources"></div>
+                    <a id="ev-lod-cx" href="climalytix.html" hidden
+                       title="Open Climalytix on the place at the centre of this view: its terrain, sun and shade, winds and the site's own forecasts. It reads the same elevation tiles, so the terrain is already loaded.">Analyse this place in Climalytix ↗</a>
                 </div>
             </div>
         </div>
@@ -4647,7 +4652,9 @@ import { makeWeatherFlowForecasters, WindAdvectionRK2Forecaster,
          DEFAULT_HORIZONTAL_DIFFUSION } from './js/weather-flow.js';
 import { FocusFootprint }        from './js/focus-footprint.js';
 import { EarthTerrainPatch }     from './js/earth-terrain-patch.js';
-import { EarthDemInset }         from './js/earth-dem-inset.js';
+import { EarthDemSource }        from './js/earth-dem-inset.js';
+import { getDemTileStore }       from './js/dem-tiles.js';
+import { climalytixUrl, offerClimalytix } from './js/earth-climalytix-link.js';
 import { WeatherPatchFeed }      from './js/weather-patch.js';
 import { EarthDetailInset, stitchGlobalBase, GIBS_LAYERS } from './js/earth-detail-inset.js';
 import { TracerSkillTracker } from './js/tracer-skill-tracker.js';
@@ -5362,47 +5369,61 @@ scene.add(earthMesh);
 
 // ── 3D displaced terrain patch (T1 of the LOD plan) ─────────────────────────
 // A high-subdivision grid mesh over the camera footprint whose vertices are
-// displaced radially by the elevation map, so real ridgelines break the limb
-// (bump mapping can shade a slope but never change the silhouette). It parents
-// to earthMesh and SHARES earthU + EARTH_SURFACE_FRAG, so it shades identically to the
-// globe beneath — no seam (see js/earth-terrain-patch.js).
+// displaced radially by REAL elevation, so ridgelines break the limb (bump
+// mapping can shade a slope but never change the silhouette). It parents to
+// earthMesh and SHARES earthU + EARTH_SURFACE_FRAG, so it shades identically
+// to the globe beneath — no seam (see js/earth-terrain-patch.js).
 //
-// Behind a flag until it can be tuned on a real GPU: opt in with ?terrain3d=1
-// or localStorage ev_terrain3d='1'. Desktop-first — it's a vertex/fill-heavy
-// deep feature, so it stays off on mobile even when flagged. Never fatal: a
-// construction failure just leaves the smooth globe.
+// ON BY DEFAULT on desktop GPUs since 2026-12 (it was behind ?terrain3d=1):
+// heights are metres — the calibrated global map first, then the real tiles
+// per vertex from js/earth-dem-inset.js, the SAME tiles (and HTTP cache)
+// Climalytix reads — and the vertical exaggeration is bounded by the camera's
+// own height (js/atmo-scale.js terrainExaggerationAt), disclosed in the LOD
+// readout. Off on phones and on SOFTWARE renderers (SwiftShader / llvmpipe:
+// the patch re-shades the footprint with the full surface shader), where
+// ?terrain3d=1 still opts in. ?terrain3d=0 or localStorage ev_terrain3d='0'
+// opts out. Never fatal: a construction failure leaves the smooth globe.
+const _softwareGL = (() => {
+    try {
+        const gl = renderer.getContext();
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+        return /swiftshader|llvmpipe|software|basic render/i.test(name);
+    } catch (_) { return false; }
+})();
 const TERRAIN3D_ON = (() => {
     const q = new URLSearchParams(location.search).get('terrain3d');
     if (q === '1' || q === 'on')  return true;
     if (q === '0' || q === 'off') return false;
-    return localStorage.getItem('ev_terrain3d') === '1';
+    const ls = localStorage.getItem('ev_terrain3d');
+    if (ls === '1') return true;
+    if (ls === '0') return false;
+    return !_isMobileUA && !_softwareGL;
 })();
 let terrainPatch = null;
+let demSource = null;
 try {
     terrainPatch = new EarthTerrainPatch({
         THREE, earthMesh, earthUniforms: earthU, fragmentShader: EARTH_SURFACE_FRAG,
     });
-    terrainPatch.setEnabled(TERRAIN3D_ON && !_isMobileUA);
+    // Real elevation per vertex, through the shared tile store. A dead tile
+    // route leaves the calibrated global map standing in — never fatal.
+    demSource = new EarthDemSource({ store: getDemTileStore() });
+    terrainPatch.setHeightSource((box, latLon, segs) => demSource.heightsFor(box, latLon, segs));
+    terrainPatch.setEnabled(TERRAIN3D_ON);
 } catch (e) {
     terrainPatch = null;
 }
-
-// High-res DEM inset (T1b): fetches real-elevation tiles over the footprint at
-// close zoom and feeds them to the terrain patch as a second sampler, which
-// blends real-metre displacement over the global-height base (see
-// js/earth-dem-inset.js). Shares the terrain flag; if the tile source is
-// unreachable it silently degrades to T1a (global height) — never fatal.
-let demInset = null;
-if (terrainPatch) {
-    try {
-        demInset = new EarthDemInset();
-        document.addEventListener('earth-dem-inset', (ev) => terrainPatch.setDemInset(ev.detail));
-        document.addEventListener('earth-dem-clear', () => terrainPatch.clearDemInset());
-        demInset.setEnabled(TERRAIN3D_ON && !_isMobileUA);
-    } catch (e) {
-        demInset = null;
-    }
-}
+// Test / debug probe: what the 3D terrain is doing right now.
+window.__evTerrain = () => ({
+    enabled: TERRAIN3D_ON && !!terrainPatch,
+    softwareGL: _softwareGL,
+    visible: !!terrainPatch?.visible,
+    exaggeration: terrainPatch?.exaggeration ?? null,
+    dem: terrainPatch?.demState ?? null,
+    source: demSource?.last ?? null,
+    store: { size: getDemTileStore().size, ...getDemTileStore().stats },
+});
 
 const cloudGeo = new THREE.IcosahedronGeometry(R_CLOUDS, ICO_LEVEL);
 const cloudMat = new THREE.ShaderMaterial({
@@ -15555,6 +15576,9 @@ window.getVerticalExaggeration = () => _atmoExag;
 
 let _atmoSeeded = false;
 function _applyAtmoScale() {
+    // The GROUND's factor is its own (bounded by the camera's height so no
+    // drawn peak can reach the camera) — set before the atmosphere's deadband.
+    if (terrainPatch) terrainPatch.setExaggeration(AtmoScale.terrainExaggerationAt(camera.position.length()));
     const exag = _exagOverride ?? AtmoScale.exaggerationAt(camera.position.length());
     // Sub-1% moves are invisible and would churn 10+ matrix updates a frame
     // for nothing; the ramp is smooth, so a deadband costs no visible easing.
@@ -16445,6 +16469,7 @@ const _lodEls = {
     alt:     document.getElementById('ev-lod-alt'),
     scale:   document.getElementById('ev-lod-scale'),
     sources: document.getElementById('ev-lod-sources'),
+    cx:      document.getElementById('ev-lod-cx'),
 };
 const _lodLast = {};
 // `var` + the ready flag ON PURPOSE: animate() runs its first frame
@@ -16477,7 +16502,28 @@ function _tickLodReadout(nowMs) {
     else if (c?.status === 'loading' || c?.status === 'waiting') parts.push('Clouds: loading regional detail…');
     if (_lodSources.imagery) parts.push(`Imagery ${formatScale(_lodSources.imagery.kmPerPx)}`);
     if (_lodSources.weather) parts.push(`Weather ${_lodSources.weather.stepDeg}°`);
+    if (terrainPatch?.visible) {
+        const dz = terrainPatch.demState;
+        const ex = terrainPatch.exaggeration;
+        const exTxt = `×${ex < 3 ? ex.toFixed(1) : Math.round(ex)} height`;
+        // What the mesh RESOLVES is the coarser of the tile pixel and the mesh cell.
+        const cosLat = Math.cos(fp.centerLat * Math.PI / 180);
+        const cellM = fp.spanLonDeg / terrainPatch.segs * 111_320 * cosLat;
+        const resM = dz ? Math.max(cellM, 40_075_016 / (256 * 2 ** dz.z) * cosLat) : null;
+        const fmtM = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+        parts.push(dz ? `3D terrain every ${fmtM(resM)} (${exTxt})` : `3D terrain: loading elevation… (${exTxt})`);
+    }
     _setLod('sources', parts.length ? `Detail: ${parts.join(' · ')}` : '');
+    // Hand the place to Climalytix once the view IS a place (regional tier inward).
+    const cx = _lodEls.cx;
+    if (cx) {
+        const offer = !!fp && offerClimalytix(tier.id);
+        if (offer) {
+            const href = climalytixUrl({ lat: fp.centerLat, lon: fp.centerLon, name: labelRegion(fp.centerLat, fp.centerLon) });
+            if (cx.getAttribute('href') !== href) cx.setAttribute('href', href);
+        }
+        if (cx.hidden === offer) cx.hidden = !offer;
+    }
 }
 _lodReady = true;
 // Test probe: what the pointer at NDC (x, y) is over — the analytic hit the
