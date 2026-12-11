@@ -46,9 +46,12 @@ export const ESCAPE = { efficiency: 0.15, waterPerH: 18.015 / 2.016, rhoWater: 1
 const SEC_PER_MYR = 3.15576e13;
 export const DEGASSING = { atSolid: 0.6, tauGyr: 0.5 };
 export const SOURCES = {
-    disk: { cite: 'protoplanetary gas disks disperse in ~3 Myr (Haisch, Lada & Lada 2001)', verified: false },
-    assembly: { cite: 'terrestrial assembly by giant impacts in ~10–100 Myr at 1 AU (Chambers 2004), scaled ∝ orbital period — a schematic', verified: false },
-    magma: { cite: 'Hamano, Abe & Genda 2013, Nature 497, 607 — type I ~Myr vs type II ~100 Myr magma oceans', verified: false },
+    disk: { cite: 'protoplanetary gas disks disperse in ~3 Myr (Haisch, Lada & Lada 2001)', verified: 'search',
+        evidence: 'search results 2026-12-11: later reviews attribute a mean disk lifetime of ~3 Myr with a large dispersion to Haisch, Lada & Lada 2001 (ApJ 553, 153), and a maximum near 6 Myr; the fraction lost by 3 Myr was not quoted' },
+    assembly: { cite: 'terrestrial assembly by giant impacts in ~10–100 Myr at 1 AU (Chambers 2004), scaled ∝ orbital period — a schematic', verified: 'search',
+        evidence: 'search results 2026-12-11: simulations and radiometric dating put Earth’s last giant impact ~30–150 Myr after CAIs; in one N-body set 56 % of Earth analogues have it within 50 Myr and 75 % within 100 Myr (arXiv 1511.03663) — the ∝-period scaling to other orbits is ours and unchecked' },
+    magma: { cite: 'Hamano, Abe & Genda 2013, Nature 497, 607 — type I ~Myr vs type II ~100 Myr magma oceans', verified: 'search',
+        evidence: 'search results 2026-12-11 quote the abstract: type I planets (such as Earth) solidify within several million years and retain most of their water; type II magma oceans last up to ~100 Myr if formed with about an Earth ocean, the split near 0.75 AU for the Sun' },
     escape: { cite: 'energy-limited escape dM/dt = ε·π·R³·F_XUV/(G·M) with ε = 0.15, the form and default efficiency used by Luger & Barnes 2015 (Astrobiology 15, 119) for water loss around M dwarfs', verified: false },
     degassing: { cite: 'most water out of the mantle at solidification, the rest over ~0.5 Gyr — schematic', verified: false },
 };

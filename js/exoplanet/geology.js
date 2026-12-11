@@ -65,7 +65,8 @@ import { subsidenceDepth, SUBSIDENCE } from '../seafloor/age.js';
 export const G_EARTH = 9.80665;
 export const R_EARTH_KM = 6371.0;
 /** Densities (kg m⁻³ / 1000), typical textbook values written from memory. */
-export const DENSITY = Object.freeze({ mantle: 3.3, continental: 2.8, oceanic: 2.9, water: 1.03, verified: false });
+export const DENSITY = Object.freeze({ mantle: 3.3, continental: 2.8, oceanic: 2.9, water: 1.03, verified: 'search',
+    evidence: 'search results 2026-12-11: the standard teaching set for Airy isostasy — continental 2.8, oceanic 2.9 (Nature 1984: 2.89 ± 0.04), mantle 3.3, seawater ~1.03 g cm⁻³; published averages range 2.6–3.4, so it is a simplification' });
 /** Crust thicknesses (km): continental and oceanic, Earth's typical values. */
 export const CRUST_KM = Object.freeze({ continental: 35, oceanic: 7, stagnant: 45 });
 /** The tallest a landform can stand on Earth's gravity; scales as 1/g. From memory. */

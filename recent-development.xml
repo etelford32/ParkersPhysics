@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: 16 more of its numbers checked against published sources</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-ledger-pass-2</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-ledger-pass-2</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A second pass through the simulator&amp;#39;s list of numbers written from memory: 25 of 42 are now checked, two values were corrected, and two problems are recorded for fixing.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Confirmed in quoted sources: how long gas disks last (~3 Myr), when Earth-like planets finish growing, how long magma oceans last, a rocky planet&amp;#39;s radius from its mass, the star&amp;#39;s mass–radius and lifetime laws, the tidal-locking and orbit-rounding formulas, the &amp;quot;cosmic shoreline&amp;quot;, the snow line, the planet-forming disk&amp;#39;s density, when a planet clears a gap, how much air a giant impact blows off, and the rock densities behind the landscape.&lt;/li&gt;&lt;li&gt;Corrected: Mars&amp;#39;s mean temperature in the calibration is now NASA&amp;#39;s 208 K (it was 210 K), and the rock-melting temperature is now labelled as mantle rock, which is what 1400 K is, rather than basalt.&lt;/li&gt;&lt;li&gt;Found, not yet fixed: the model has smaller red dwarfs leaving their most active X-ray phase too early, so their planets&amp;#39; early water loss is probably underestimated. And the way the page spreads heat from day to night is its own rule, not the published one it cited; the citation now says so.&lt;/li&gt;&lt;li&gt;Still unchecked because the papers can&amp;#39;t be reached from here: the mass–radius exponents, the disk-migration rate, the star&amp;#39;s limb darkening and the colour-matching fit.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: watch a planet drift in through its disk, and see where impactors came from</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-dynamics-drawn</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-dynamics-drawn</guid>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Platform</category>
       <description>&lt;p&gt;A sample assessment for satellite operators, with an interactive simulator of drag exposure across a storm season.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sample-fleet-assessment.html&quot;&gt;Open Sample Fleet Assessment&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>CME Outlook: seven-day eruption probability</title>
-      <link>https://parkersphysics.com/recent-development.html#cme-outlook</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#cme-outlook</guid>
-      <pubDate>Thu, 15 Oct 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;The chance of an Earth-arriving CME on each of the next seven days, from eruptions that have not happened yet — each visible region&amp;#39;s flare odds flown through the flux-rope engine.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Days three and beyond are lower bounds, and say so.&lt;/li&gt;&lt;li&gt;Scored daily against what actually arrives.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -45,9 +45,12 @@ export const RES_TOL = 0.015;
 const AU = 1.495978707e11, M_SUN = 1.98892e30, YR = 3.15576e7;
 export const SOURCES = [
     { what: 'type I rate τ = (2.7 + 1.1β)⁻¹ (M*/m)(M*/Σa²)(h/a)² Ω⁻¹', ref: 'Tanaka, Takeuchi & Ward 2002, ApJ 565, 1257', verified: false },
-    { what: 'minimum-mass nebula Σ = 1700 (a/AU)^−1.5 g cm⁻², h/a = 0.033 (a/AU)^¼', ref: 'Hayashi 1981', verified: false },
+    { what: 'minimum-mass nebula Σ = 1700 (a/AU)^−1.5 g cm⁻²', ref: 'Hayashi 1981', verified: 'search',
+      evidence: 'search results 2026-12-11 quote Σ(r) = 1700 (r/1 AU)^−3/2 g cm⁻² as Hayashi 1981’s minimum-mass solar nebula (Weidenschilling 1977 was higher, ~4200), and note later models are much more massive' },
+    { what: 'disk aspect ratio h/a = 0.033 (a/AU)^¼ for the Sun', ref: 'Hayashi 1981 (recalled)', verified: false },
     { what: 'type I efficiency 0.1, α = 10⁻³', verified: false },
-    { what: 'gap opening (3/4)H/R_H + 50/(qRe) ≤ 1', ref: 'Crida, Morbidelli & Masset 2006, Icarus 181, 587', verified: false },
+    { what: 'gap opening (3/4)H/R_H + 50/(qRe) ≤ 1', ref: 'Crida, Morbidelli & Masset 2006, Icarus 181, 587', verified: 'search',
+      evidence: 'search results 2026-12-11: Malik et al. 2015 write the Crida et al. 2006 criterion as 3/4 (H/R_H) + 50ν/(qΩR_p²) ≤ 1, which is 50/(q·Re); it neglects migration, and migrating planets can fail to open gaps even when it holds' },
     { what: 'type II slowed by the planet’s inertia, × (1 + m/4πΣa²)', ref: 'Syer & Clarke 1995', verified: false },
 ];
 

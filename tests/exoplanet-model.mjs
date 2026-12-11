@@ -11,6 +11,11 @@ import { SOURCES as STEAM_SRC } from '../js/exoplanet/steam.js';
 import { SOURCES as CARBON_SRC } from '../js/exoplanet/carbon.js';
 import { SOURCES as STELLAR_SRC } from '../js/exoplanet/stellar.js';
 import { SOURCES as FORMATION_SRC } from '../js/exoplanet/formation.js';
+import { SOURCES as ORBIT_SRC } from '../js/exoplanet/orbit.js';
+import { SOURCES as IMPACT_SRC } from '../js/exoplanet/impacts.js';
+import { SOURCES as ACCRETION_SRC } from '../js/exoplanet/accretion.js';
+import { SOURCES as MIGRATION_SRC } from '../js/exoplanet/migration.js';
+import { DENSITY as GEO_DENSITY } from '../js/exoplanet/geology.js';
 import { decodeCatalog, findPlanet, searchPlanets, modelInputs } from '../js/exoplanet/catalog.js';
 
 let n = 0;
@@ -123,7 +128,7 @@ ok('each greenhouse preset reproduces the planet it is calibrated on, exactly', 
 ok('the catalogue Earth, Venus and Mars come out at their own temperatures', () => {
     near(assessByName('Earth').climate.meanK, 288, 1.5, 'Earth');
     near(assessByName('Venus').climate.meanK, 737, 5, 'Venus');
-    near(assessByName('Mars').climate.meanK, 210, 4, 'Mars');
+    near(assessByName('Mars').climate.meanK, 208, 4, 'Mars');
     assert.equal(assessByName('Earth').atmosphere.assumed, false, 'Earth’s atmosphere is known, not assumed');
     assert.equal(assessByName('TRAPPIST-1 e').atmosphere.assumed, true, 'TRAPPIST-1 e’s is assumed');
 });
@@ -237,7 +242,8 @@ ok('every unverified fit is flagged, and the flags are visible to the page', () 
 // only with its evidence written beside it, and the ledger must say the
 // same thing the code does — one row moves in both places in one commit.
 ok('every checked coefficient carries its evidence, and the plan ledger agrees', () => {
-    const mods = { model: M.SOURCES, steam: STEAM_SRC, carbon: CARBON_SRC, stellar: STELLAR_SRC, formation: FORMATION_SRC };
+    const mods = { model: M.SOURCES, steam: STEAM_SRC, carbon: CARBON_SRC, stellar: STELLAR_SRC, formation: FORMATION_SRC,
+        orbit: ORBIT_SRC, impacts: IMPACT_SRC, accretion: ACCRETION_SRC, migration: MIGRATION_SRC, geology: { density: GEO_DENSITY } };
     const plan = fs.readFileSync(new URL('../EXOPLANET_PLAN.md', import.meta.url), 'utf8');
     let checked = 0;
     for (const [mod, src] of Object.entries(mods)) {

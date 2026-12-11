@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-ledger-pass-2', date: '2026-12-11', pr: null,
+      title: 'Exoplanet Simulator: 16 more of its numbers checked against published sources', kind: 'fix',
+      section: 'deep-space', icon: 'planet',
+      summary: 'A second pass through the simulator\'s list of numbers written from memory: 25 of 42 are now checked, two values were corrected, and two problems are recorded for fixing.',
+      highlights: [
+        'Confirmed in quoted sources: how long gas disks last (~3 Myr), when Earth-like planets finish growing, how long magma oceans last, a rocky planet\'s radius from its mass, the star\'s mass–radius and lifetime laws, the tidal-locking and orbit-rounding formulas, the "cosmic shoreline", the snow line, the planet-forming disk\'s density, when a planet clears a gap, how much air a giant impact blows off, and the rock densities behind the landscape.',
+        'Corrected: Mars\'s mean temperature in the calibration is now NASA\'s 208 K (it was 210 K), and the rock-melting temperature is now labelled as mantle rock, which is what 1400 K is, rather than basalt.',
+        'Found, not yet fixed: the model has smaller red dwarfs leaving their most active X-ray phase too early, so their planets\' early water loss is probably underestimated. And the way the page spreads heat from day to night is its own rule, not the published one it cited; the citation now says so.',
+        'Still unchecked because the papers can\'t be reached from here: the mass–radius exponents, the disk-migration rate, the star\'s limb darkening and the colour-matching fit.',
+      ],
+      links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-dynamics-drawn', date: '2026-12-11', pr: null,
       title: 'Exoplanet Simulator: watch a planet drift in through its disk, and see where impactors came from', kind: 'improvement',
       section: 'deep-space', icon: 'planet',

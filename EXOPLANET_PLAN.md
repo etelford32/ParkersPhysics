@@ -106,6 +106,18 @@ their sources.
    Left open there: the oxygen the escaping hydrogen leaves behind (an abiotic
    O₂ atmosphere, Luger & Barnes 2015), a diffusion limit at low XUV, and an
    efficiency that falls at high flux.
+0b. **Two findings from the 2026-12-11 ledger pass, not yet acted on.**
+   (a) The XUV saturation time ∝ M^−1.4 from the Sun's 59 Myr gives ~0.2 Gyr
+   at 0.4 M☉, but stars below 0.4 M☉ reportedly stay saturated ≥ 1 Gyr (row
+   34) — early M dwarfs' water loss is probably UNDER-estimated here; a law
+   that fits both ends needs a source (Johnstone et al. 2021's tracks).
+   (b) The ε redistribution pattern has no source (row 21): it was cited as
+   Cowan & Agol, whose formula it is not. Either adopt their day/night law
+   for the pattern's two ends or keep ours and say it is ours (done for now).
+   The papers still unread because their hosts are blocked: Chen & Kipping
+   2017's table, Tanaka 2002, Claret 2011 / Sing 2010, Wyman et al. 2013
+   (arxiv.org, iopscience, jcgt.org, vizier) — allowing any of them would
+   settle rows 19, 26, 31 and part of 38.
 1. **Check the coefficients (§4).** Start with the ones that set the newest
    phases: the steam limit and plateau, the runaway edge, the escape rate.
 2. **A steam atmosphere during the early magma ocean.** `formation.js`'s type-II
@@ -210,36 +222,40 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 | 8 | carbon · outgassing | e-folding ~2.5 Gyr | parameterisation | false | searched 2026-12-10: later papers confirm the exponential-decline FORM anchored on today's rate, but no result quoted a time scale; Sleep & Zahnle 2001 itself not reached |
 | 9 | carbon · accumulation | 6×10¹² mol yr⁻¹ (was 7); moles→bar DERIVED | Marty & Tolstikhin 1998 | search | global magmatic CO₂ 6 (4–10)×10¹² mol/a quoted in search results; the remembered '1 bar ≈ 2×10²⁰ mol' was neither convention (1.80×10²⁰ trace in air, 1.18×10²⁰ pure CO₂) and is now exact (`pressureFromMoles`, gated with its round trip, both slopes and 280 ppm ≡ 603 GtC). **Value changed**: the dry hothouse fills ~1.5× faster — Earth at +2 Gyr 740 K / 32 bar → 787 K / 49 bar |
 | 10 | stellar · gough | L = L☉ / (1 + 0.4(1 − t/t☉)) | Gough 1981 | search | same form, β = 2/5, t☉ 4.57 Gyr in Feulner 2012 and a helioseismology review |
-| 11 | stellar · zams | 40 Myr · M^−1.4 | PMS track fit | false | searched 2026-12-10: Baraffe et al. 2015 (A&A 577, A42) has the tracks but its host and arXiv are blocked; no result quoted a contraction time |
-| 12 | stellar · lifetime | 10 Gyr · M^−2.5 | textbook | false | searched 2026-12-10: no result stated the scaling |
-| 13 | formation · disk | ~3 Myr | Haisch, Lada & Lada 2001 | false | |
-| 14 | formation · assembly | 10–100 Myr at 1 AU | Chambers 2004 | false | |
-| 15 | formation · magma | type I ~Myr, type II ~100 Myr | Hamano, Abe & Genda 2013 | false | |
+| 11 | stellar · zams | 40 Myr · M^−1.4 | PMS track fit | false | searched 2026-12-10: Baraffe et al. 2015 (A&A 577, A42) has the tracks but its host and arXiv are blocked; no result quoted a contraction time; 2026-12-11: ~40 Myr for the Sun is a common estimate (25–50 Myr by ZAMS definition) — the M^−1.4 scaling is still unchecked |
+| 12 | stellar · lifetime | 10 Gyr · M^−2.5 | textbook | search | 2026-12-11: τ* ≈ 1.0×10¹⁰ yr (m/M☉)^−2.5 quoted for 0.75–3 M☉ (arXiv 1606.08448); other slopes below 0.75 and 0.25 M☉ — an approximation there |
+| 13 | formation · disk | ~3 Myr | Haisch, Lada & Lada 2001 | search | 2026-12-11: reviews attribute a mean disk lifetime ~3 Myr (large dispersion) and a ~6 Myr maximum to Haisch, Lada & Lada 2001 |
+| 14 | formation · assembly | 10–100 Myr at 1 AU | Chambers 2004 | search | 2026-12-11: Earth’s last giant impact ~30–150 Myr after CAIs; 56 % of N-body Earth analogues within 50 Myr, 75 % within 100 Myr (arXiv 1511.03663). The ∝-period scaling is ours, unchecked |
+| 15 | formation · magma | type I ~Myr, type II ~100 Myr | Hamano, Abe & Genda 2013 | search | 2026-12-11: the abstract — type I solidify within several Myr and keep their water; type II last up to ~100 Myr; split near 0.75 AU |
 | 16 | formation · degassing | most at solidification, rest ~0.5 Gyr | schematic | false | |
 | 17 | ebm · calibration targets | 288 K, 44 K contrast | | false | |
-| 18 | model · calibration | Bond albedo + mean T of Venus/Earth/Mars | NASA fact sheets | false | |
-| 19 | model · massRadius | Forecaster mean relation | Chen & Kipping 2017 | false | |
-| 20 | model · rockyRadius | R ∝ M^(1/3.7) | Zeng, Sasselov & Jacobsen 2016 | false | |
-| 21 | model · redistribution | ε, day/night | Cowan & Agol 2011 | false | |
-| 22 | model · tidalLock | despinning timescale | Gladman et al. 1996 | false | |
-| 23 | model · shoreline | I ∝ v_esc⁴ | Zahnle & Catling 2017 | false | |
-| 24 | model · stellarMR | R ∝ M^0.8 / M^0.57 | textbook | false | |
-| 25 | model · rockMelt | basalt solidus ~1400 K | | false | |
-| 26 | model · blackbody | CIE 1931 analytic fits | Wyman, Sloan & Shirley 2013 | false | |
+| 18 | model · calibration | Bond albedo + mean T of Venus/Earth/Mars | NASA fact sheets | search | 2026-12-11: NASA — Venus 737 K, Earth 15 °C, Mars −65 °C = 208 K (CORRECTED from 210); Bond albedo Earth 0.306, Mars 0.250; Venus 0.76 lies between two fact-sheet copies (0.75, 0.77) |
+| 19 | model · massRadius | Forecaster mean relation | Chen & Kipping 2017 | false 2026-12-11: the 2.0 (+0.7/−0.6) M⊕ Terran break is quoted; the exponents were not (arXiv blocked) |
+| 20 | model · rockyRadius | R ∝ M^(1/3.7) | Zeng, Sasselov & Jacobsen 2016 | search | 2026-12-11: R/R⊕ = (1.07 − 0.21 CMF)(M/M⊕)^(1/3.7), 1–8 M⊕; prefactor 1.00 at Earth’s CMF; Valencia 2006 gives M^0.267–0.272 |
+| 21 | model · redistribution | ε, day/night | Cowan & Agol 2011 | false | 2026-12-11: FINDING — Cowan & Agol’s day-side law T_d ∝ (2/3 − 5/12 ε)^¼ was confirmed, but the page does NOT use it: its ε pattern T⁴ = T_s⁴(ε + (1 − ε)w) is its own area-mean-preserving law. The citation was relabelled to say so; the pattern itself has no source |
+| 22 | model · tidalLock | despinning timescale | Gladman et al. 1996 | search | 2026-12-11: τ_lock = ω a⁶ I Q/(3 G M² k₂ R⁵) attributed to Gladman 1996 (arXiv 1407.1214) — the form used; TIDAL’s k₂, Q, α and spin are unchecked |
+| 23 | model · shoreline | I ∝ v_esc⁴ | Zahnle & Catling 2017 | search | 2026-12-11: I ∝ v_esc⁴ quoted — drawn by eye on Solar System bodies (energy-limited would be v_esc³√ρ); a 2025 test finds p ≈ 5.9 |
+| 24 | model · stellarMR | R ∝ M^0.8 / M^0.57 | textbook | search | 2026-12-11: exponents 0.80 below 1 M☉ and 0.57 above, quoted in arXiv 1407.2281 from Kippenhahn & Weigert / Salaris & Cassisi |
+| 25 | model · rockMelt | basalt solidus ~1400 K | | search | 2026-12-11: Hirschmann 2000 peridotite solidus 1120.7 °C = 1394 K at the surface (a later fit lowers it ~35 K). The label said basalt; it is mantle rock — relabelled |
+| 26 | model · blackbody | CIE 1931 analytic fits | Wyman, Sloan & Shirley 2013 | false 2026-12-11: the paper (JCGT 2(2), 2013) exists and fits CIE XYZ with multi-lobe Gaussians; its hosts are blocked, so the coefficients are unread |
 | 27 | model · giantColours | cloud classes by T | Sudarsky et al. 2000/2003 | false (colours illustrative) | |
-| 28 | geology · DENSITY | 3.3 / 2.8 / 2.9 / 1.03 g cm⁻³ | | false | |
+| 28 | geology · DENSITY | 3.3 / 2.8 / 2.9 / 1.03 g cm⁻³ | | search | 2026-12-11: the standard Airy teaching set 2.8 / 2.9 / 3.3 / 1.03 g cm⁻³ (oceanic 2.89 ± 0.04, Nature 1984); published averages span 2.6–3.4 — a simplification |
 | 29 | geology · STRENGTH_CAP | 10 km × g⊕/g | rock strength / ρg | false | |
 | 30 | evolution · orogen / growth / reorg | τ 150 Myr; growth curve; 150–300 Myr | schematic | false | |
-| 31 | transit · LIMB | u1 0.44, u2 0.23 | Sun-like visible | false | |
+| 31 | transit · LIMB | u1 0.44, u2 0.23 | Sun-like visible | false 2026-12-11: no search result printed a solar quadratic pair; Claret 2011 / Sing 2010 are the tables to read (blocked) |
 | 32 | stellar · xuvSun | F(t) = 29.7 t^−1.23 erg cm⁻² s⁻¹ at 1 AU; today 4.64 | Ribas et al. 2005 | search | fit and present-day value quoted in search results citing Ribas 2005; 29.7/4.64 = 6.4 matches the normalised 6.40 t^−1.23 of a 2006 MNRAS letter; original not read. The model passes through 4.64 exactly and within 2 % of the fit 0.5–3 Gyr (gated) |
 | 33 | stellar · xuvSaturation | L_XUV/L_bol = 10⁻³ while saturated | Jackson et al. 2012; Pizzolato et al. 2003 | search | ~10⁻³ for Ro < 0.1 and 10^(−3.2±0.3) quoted in search results; applying the X-ray ratio to the whole 1–1200 Å band is the model's choice. The Sun's saturation time is SOLVED from rows 32–33 (59 Myr), not typed |
-| 34 | stellar · xuvSatMass | t_sat ∝ M^−1.4 | from memory (~100 Myr FGK, ~Gyr M dwarfs) | false | the ~100 Myr FGK figure was quoted in search results; the mass exponent was not |
-| 35 | orbit · tides | constant-Q e-damping and heating (Goldreich & Soter 1966 form) with model.js k₂/Q | from memory | false | not yet searched; the 21/2 coefficient and the free/forced 0.5 threshold are both unchecked |
-| 36 | impacts · bombardment | v∞ 17 km/s at 1 AU ∝ orbital speed; 25 % of the energy boils water; survival 200 / 1000 / 4000 Myr; impactor density 2500 | from memory (Sleep et al. 1989 for the ocean-boiling scale) | false | the Earth/Moon ratio 1.40 it implies is the textbook ~1.4 (also from memory); nothing searched yet |
-| 37 | accretion · giant impacts and water | e 0.03; 30 % of the energy heats the mantle; Schlichting 2015 loss fit; water 5×10⁻⁴ / 10 %; 15 % of impactors from beyond the snow line; half the water at the surface; snow line 2.7 AU √L | from memory | false | nothing searched; the Moon-forming energy 10³¹–10³² J is the only cross-check (also from memory) |
-| 38 | migration · disk and rates | Σ = 1700 (a/AU)^−1.5 g cm⁻², h/a 0.033 a^¼; Tanaka 2002 type I with efficiency 0.1; α 10⁻³; Crida 2006 gap; disk edge 50 AU × M* | from memory | false | nothing searched; the efficiency and α are free choices the result depends on |
+| 34 | stellar · xuvSatMass | t_sat ∝ M^−1.4 | from memory (~100 Myr FGK, ~Gyr M dwarfs) | false | the ~100 Myr FGK figure was quoted in search results; the mass exponent was not 2026-12-11: FINDING — results say stars below 0.4 M☉ stay saturated ≥ 1 Gyr (Johnstone et al. 2021, via a review) and FGK ~10^7.8–10^8.3 yr; M^−1.4 from the Sun’s 59 Myr gives only ~0.2 Gyr at 0.4 M☉ — too short. Not yet changed (no single law found) |
+| 35 | orbit · tides | constant-Q e-damping and heating (Goldreich & Soter 1966 form) with model.js k₂/Q | from memory | search | 2026-12-11: Goldreich & Soter’s (21/2) n (k₂/Q)(M*/Mp)(R/a)⁵ confirmed via arXiv 2110.05628’s τ_e = (4/63)(Q′/n)(Mp/M*)(a/R)⁵, Q′ = 3Q/2k₂ — first order in e. The 0.5 free/forced threshold is ours |
+| 36 | impacts · bombardment | v∞ 17 km/s at 1 AU ∝ orbital speed; 25 % of the energy boils water; survival 200 / 1000 / 4000 Myr; impactor density 2500 | from memory (Sleep et al. 1989 for the ocean-boiling scale) | false | the Earth/Moon ratio 1.40 it implies is the textbook ~1.4 (also from memory); nothing searched yet 2026-12-11: published Earth/Moon per-area factors span 1.3–1.8 (arXiv 0907.4104, 1503.03885, 1402.5490) — 1.40 is inside, not quoted |
+| 37 | accretion · giant impacts and water | e 0.03; 30 % of the energy heats the mantle; water 5×10⁻⁴ / 10 %; 15 % of impactors from beyond the snow line; half the water at the surface | from memory | false | nothing searched; the Moon-forming energy 10³¹–10³² J is the only cross-check (also from memory) |
+| 38 | migration · disk and rates | h/a 0.033 a^¼; Tanaka 2002 type I with efficiency 0.1; α 10⁻³; disk edge 50 AU × M* | from memory | false | nothing searched; the efficiency and α are free choices the result depends on |
+| 39 | accretion · atmosphere loss | 0.4x + 1.4x² − 0.8x³ | Schlichting, Sari & Yalinewich 2015 | search | 2026-12-11: the arXiv 1406.6435 abstract — isothermal atmosphere (0.4x + 1.8x² − 1.2x³ adiabatic) |
+| 40 | accretion · snow line | 2.7 AU √(L/L☉) | Hayashi 1981 | search | 2026-12-11: a_ice = 2.7 (L*/L☉)^½ AU quoted (the 170 K line); later disk models put the Sun’s nearer 1–2 AU |
+| 41 | migration · MMSN | Σ = 1700 (a/AU)^−1.5 g cm⁻² | Hayashi 1981 | search | 2026-12-11: quoted as Hayashi’s minimum-mass nebula (Weidenschilling 1977 ~4200); later models are more massive |
+| 42 | migration · gap | (3/4)H/R_H + 50/(qRe) ≤ 1 | Crida, Morbidelli & Masset 2006 | search | 2026-12-11: written so by Malik et al. 2015; it neglects migration |
 
-Progress: 9 of 38 rows checked (2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
+Progress: 25 of 42 rows checked (2026-12-11: rows 12–15, 18, 20, 22–25, 28, 35, 39–42 — row 18 DID change (Mars 210 → 208 K), rows 21 and 34 are recorded FINDINGS; 2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
 
 Order of work: rows 1, 2, 4, 5 (they set the runaway and steam phases), then
 6–12 (the carbon cycle and the star's history, which set the whole time line),

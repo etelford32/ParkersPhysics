@@ -40,7 +40,8 @@ import { G, AU_M, M_SUN_KG, M_EARTH_KG, R_EARTH_M, YEAR_DAYS, DAY_S, TIDAL, T_IN
 
 export const E_FREE_MAX = 0.5;     // a past e above this ⇒ today's e is forced, not primordial (an assumption)
 export const SOURCES = {
-    tides: { cite: 'constant-Q tidal damping of eccentricity and tidal heating of a synchronously rotating planet, de/dt = −(21/2)(k₂/Q)(M*/M_p)(R_p/a)⁵ n e (Goldreich & Soter 1966; Peale, Cassen & Reynolds 1979 for Io) — written from memory', verified: false },
+    tides: { cite: 'constant-Q tidal damping of eccentricity and tidal heating of a synchronously rotating planet, de/dt = −(21/2)(k₂/Q)(M*/M_p)(R_p/a)⁵ n e (Goldreich & Soter 1966; Peale, Cassen & Reynolds 1979 for Io) — written from memory', verified: 'search',
+        evidence: 'search results 2026-12-11: Goldreich & Soter’s rate (21/2) n (k₂/Q)(M*/Mp)(R/a)⁵ for a body tidally distorted by its star; arXiv 2110.05628 writes τ_e = (4/63)(Q′/n)(Mp/M*)(a/R)⁵ with Q′ = 3Q/2k₂, which is the same — first order in e only' },
 };
 const SEC_PER_MYR = 1e6 * YEAR_DAYS * DAY_S;
 

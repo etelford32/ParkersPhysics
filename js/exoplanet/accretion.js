@@ -49,9 +49,11 @@ export const SOURCES = [
     { what: 'giant impacts arrive just above the mutual escape speed (v∞ ≈ e·v_K, e ~ 0.03)', verified: false },
     { what: 'impact angles P ∝ sin 2θ', ref: 'Shoemaker 1962', verified: false },
     { what: '30 % of the impact energy heats the mantle; cp 1200, ΔT 1500 K, L 4×10⁵ J/kg', verified: false },
-    { what: 'atmosphere loss by ground motion: 0.4x + 1.4x² − 0.8x³, x = v_imp m/(v_esc M)', ref: 'Schlichting, Sari & Yalinewich 2015, Icarus 247, 81', verified: false },
+    { what: 'atmosphere loss by ground motion: 0.4x + 1.4x² − 0.8x³, x = v_imp m/(v_esc M)', ref: 'Schlichting, Sari & Yalinewich 2015, Icarus 247, 81', verified: 'search',
+      evidence: 'search results 2026-12-11 quote the arXiv 1406.6435 abstract: X_loss ≈ 0.4x + 1.4x² − 0.8x³ for an ISOTHERMAL atmosphere (0.4x + 1.8x² − 1.2x³ adiabatic), x = v_imp·m/(v_esc·M) — the isothermal form is the one used' },
     { what: 'water: 5×10⁻⁴ inside / 10 % beyond the snow line; 15 % of impactors from beyond; half at the surface', verified: false },
-    { what: 'snow line 2.7 AU × √(L/L☉)', ref: 'Hayashi 1981', verified: false },
+    { what: 'snow line 2.7 AU × √(L/L☉)', ref: 'Hayashi 1981', verified: 'search',
+      evidence: 'search results 2026-12-11 quote a_ice = 2.7 (L*/L☉)^½ AU attributed to Hayashi 1981 (the 170 K line of an optically thin disk); later disk models put it nearer 1–2 AU for the Sun, which this simple law does not capture' },
 ];
 
 /** The snow line (AU) for a star of luminosity L (L☉). */
