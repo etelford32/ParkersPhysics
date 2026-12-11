@@ -4653,6 +4653,7 @@ import { makeWeatherFlowForecasters, WindAdvectionRK2Forecaster,
 import { FocusFootprint }        from './js/focus-footprint.js';
 import { EarthTerrainPatch }     from './js/earth-terrain-patch.js';
 import { EarthDemSource }        from './js/earth-dem-inset.js';
+import { GLO30_ATTRIBUTION }     from './js/glo30.js';
 import { getDemTileStore }       from './js/dem-tiles.js';
 import { climalytixUrl, offerClimalytix } from './js/earth-climalytix-link.js';
 import { WeatherPatchFeed }      from './js/weather-patch.js';
@@ -5414,7 +5415,10 @@ try {
     });
     // Real elevation per vertex, through the shared tile store. A dead tile
     // route leaves the calibrated global map standing in — never fatal.
-    demSource = new EarthDemSource({ store: getDemTileStore() });
+    // Close-up heights come from Copernicus GLO-30 (js/glo30.js through
+    // /api/elevation/glo30) wherever it has a file; the Terrain Tiles fill the
+    // rest. ?glo30=0 is the A/B (Terrain Tiles only).
+    demSource = new EarthDemSource({ store: getDemTileStore(), glo30: new URLSearchParams(location.search).get('glo30') !== '0' });
     terrainPatch.setHeightSource((box, latLon, segs) => demSource.heightsFor(box, latLon, segs));
     terrainPatch.setEnabled(TERRAIN3D_ON);
 } catch (e) {
@@ -16572,7 +16576,13 @@ function _tickLodReadout(nowMs) {
         const ls = terrainPatch.lightEnabled ? terrainPatch.lightState : null;
         const lightTxt = !ls ? '' : ls.night ? '; true-slope shading, night'
             : `; true-slope shading, ${Math.round(100 * ls.shaded / Math.max(1, ls.shaded + ls.lit))} % in ridge shadow`;
-        parts.push(dz ? `3D terrain every ${fmtM(resM)} (${exTxt}${lightTxt})` : `3D terrain: loading elevation… (${exTxt})`);
+        // Which elevation drew it: GLO-30 up close, the Terrain Tiles where it has no file.
+        const sv = dz?.sources;
+        // GLO-30's licence asks for its credit wherever it is shown: short here, in full on hover.
+        const srcTxt = !sv ? '' : sv.glo30 && sv.aws ? `, Copernicus GLO-30 © DLR/Airbus ${Math.round(100 * sv.glo30 / (sv.glo30 + sv.aws))} % + Terrain Tiles`
+            : sv.glo30 ? ', Copernicus GLO-30 © DLR/Airbus' : ', Terrain Tiles';
+        if (_lodEls.sources) _lodEls.sources.title = sv?.glo30 ? GLO30_ATTRIBUTION : '';
+        parts.push(dz ? `3D terrain every ${fmtM(resM)}${srcTxt} (${exTxt}${lightTxt})` : `3D terrain: loading elevation… (${exTxt})`);
         // Drainage is a MODEL of where the elevation sends water — say so, and its threshold.
         const rv = terrainPatch.riversEnabled ? terrainPatch.riverState : null;
         if (rv?.state === 'ok' && rv.segments > 0) {

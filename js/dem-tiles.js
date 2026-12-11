@@ -31,8 +31,18 @@
  */
 
 import { demPath, tileSampler, TILE_PX } from './climalytix/terrain.js';
+import { glo30Path } from './glo30.js';
 
-const key = (z, x, y) => `${z}/${x}/${y}`;
+/**
+ * TWO SOURCES, ONE STORE (2026-12): 'aws' — the Terrain Tiles through
+ * /api/climalytix/dem (the default, and what Climalytix reads) — and 'glo30',
+ * Copernicus GLO-30 through /api/elevation/glo30 (js/glo30.js), in the same
+ * Terrarium encoding with ALPHA 0 for holes. A tile's key carries its source,
+ * so the two never alias; the AWS key is unchanged (`z/x/y`).
+ */
+export const DEM_SOURCES = Object.freeze({ aws: demPath, glo30: glo30Path });
+export const tileKey = (z, x, y, src = 'aws') => (src === 'aws' ? `${z}/${x}/${y}` : `${src}:${z}/${x}/${y}`);
+const key = tileKey;
 
 export class DemTileStore {
     /**
@@ -58,8 +68,9 @@ export class DemTileStore {
      * the load on first ask. `onSettle(entry)` fires once when it settles (at
      * once, synchronously, if it already has).
      */
-    entry(z, x, y, onSettle) {
-        const k = key(z, x, y);
+    entry(z, x, y, onSettle, src = 'aws') {
+        if (!DEM_SOURCES[src]) throw new Error(`unknown elevation source ${src}`);
+        const k = key(z, x, y, src);
         this.stats.requests++;
         let e = this._map.get(k);
         if (e) {
@@ -75,7 +86,7 @@ export class DemTileStore {
             }
             return e;
         }
-        e = { z, x, y, key: k, state: 'loading', data: null, waiters: onSettle ? [onSettle] : [] };
+        e = { z, x, y, src, key: k, state: 'loading', data: null, waiters: onSettle ? [onSettle] : [] };
         this._map.set(k, e);
         this._queue.push(e);
         this._evict();
@@ -84,25 +95,25 @@ export class DemTileStore {
     }
 
     /** Promise of a tile's RGBA (null for a hole). */
-    load(z, x, y) {
-        return new Promise((resolve) => this.entry(z, x, y, (e) => resolve(e.data)));
+    load(z, x, y, src = 'aws') {
+        return new Promise((resolve) => this.entry(z, x, y, (e) => resolve(e.data), src));
     }
 
     /** Promise of every tile in a list ({z,x,y}); resolves to the count that loaded. */
-    async loadAll(tiles) {
-        const got = await Promise.all(tiles.map((t) => this.load(t.z, t.x, t.y)));
+    async loadAll(tiles, src = 'aws') {
+        const got = await Promise.all(tiles.map((t) => this.load(t.z, t.x, t.y, t.src || src)));
         return got.filter(Boolean).length;
     }
 
     /** Decoded RGBA if the tile is loaded, else null — never starts a load. */
-    peek(z, x, y) {
-        const e = this._map.get(key(z, x, y));
+    peek(z, x, y, src = 'aws') {
+        const e = this._map.get(key(z, x, y, src));
         return e && e.state === 'ok' ? e.data : null;
     }
 
     /** A height sampler (metres or null) over what is loaded at zoom z. */
-    sampler(z) {
-        return tileSampler(z, (zz, x, y) => this.peek(zz, x, y));
+    sampler(z, src = 'aws') {
+        return tileSampler(z, (zz, x, y) => this.peek(zz, x, y, src));
     }
 
     /** Drop QUEUED (not yet started) loads whose key is not in `keep`. */
@@ -139,7 +150,7 @@ export class DemTileStore {
     async _run(e) {
         let data = null;
         try {
-            const buf = await this._fetch(demPath(e));
+            const buf = await this._fetch(DEM_SOURCES[e.src || 'aws'](e));
             if (buf) {
                 this.stats.bytes += buf.byteLength || 0;
                 const t0 = now();

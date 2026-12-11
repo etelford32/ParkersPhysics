@@ -382,7 +382,7 @@ export class EarthTerrainPatch {
             demW.set(r.w.subarray(0, gridCount));
             g.attributes.aDem.needsUpdate = true;
             g.attributes.aDemW.needsUpdate = true;
-            this.demState = { z: r.z, valid: r.valid, n: r.n, tiles: r.tiles, loaded: r.loaded, maxM: r.maxM };
+            this.demState = { z: r.z, valid: r.valid, n: r.n, tiles: r.tiles, loaded: r.loaded, maxM: r.maxM, sources: r.sources ?? null };
             this._light = {
                 h: dem.subarray(0, gridCount), w: demW.subarray(0, gridCount), geo: g,
                 box: { latMin: fp.latMin, latMax: fp.latMax, lonMin: fp.lonMin, lonSpan: fp.spanLonDeg, segs: this._segs },

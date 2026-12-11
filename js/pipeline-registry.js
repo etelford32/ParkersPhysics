@@ -398,6 +398,13 @@ export const PIPELINES = [
       warnAgeS: 24 * 3600, critAgeS: 72 * 3600,
       notes: 'Capability probe, not a data feed: the no-coordinate form reports which candidate host answered (hosts UNVERIFIED from the build sandbox — record the winner in js/climalytix/terrain.js DEM_CANDIDATES). Amber = no host answered and the Elevation / Sun-exposure layers draw nothing. Tiles are archival, cached immutable for a year.' },
 
+    { id: 'glo30-elevation', label: 'Close-up elevation (Copernicus GLO-30)',
+      endpoint: '/api/elevation/glo30',
+      category: 'weather', upstream: 'Copernicus DEM GLO-30 COGs (copernicus-dem-30m.s3.amazonaws.com)',
+      cadence_s: 86_400, prewarm: null, probeTimeoutMs: 20_000,
+      warnAgeS: 24 * 3600, critAgeS: 72 * 3600,
+      notes: 'Capability probe, not a data feed: the no-coordinate form range-reads one file header (46°N 7°E) and reports its levels and raster type. Amber = the bucket did not answer; EarthView\'s 3D terrain then falls back to the Terrain Tiles on every vertex and says so. Tiles are archival, cached immutable for a year.' },
+
     { id: 'climalytix-aq-field', label: 'Climalytix air-quality field (CAMS, bootstrap)',
       endpoint: '/api/climalytix/aq-field',
       // Requires ?lat&lon. One Open-Meteo request of 289 locations through js/open-meteo-request.js.

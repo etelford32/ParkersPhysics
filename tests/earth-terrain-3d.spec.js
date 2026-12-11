@@ -1,7 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { boot, flyAndSettle, cameraFrame, setSun, canvasShot, lum } from './helpers/earthview-harness.mjs';
-import { demTilePng, MOCK_RIDGE } from './fixtures/climalytix-mocks.mjs';
+import { demTilePng, MOCK_RIDGE, mockDem as mockRidgeAt } from './fixtures/climalytix-mocks.mjs';
 import { terrainExaggerationAt } from '../js/atmo-scale.js';
+import { GLO30_MIN_Z } from '../js/glo30.js';
+import { tileLatLon } from '../js/climalytix/terrain.js';
+
+const tileLatLonEast = (z, x) => tileLatLon(x + 1, 0, z).lon;
 
 /**
  * earth-terrain-3d.spec.js — EarthView's 3D terrain on the SHARED elevation tiles.
@@ -32,7 +36,21 @@ test.describe.configure({ timeout: 420_000 });
 
 const LAT = MOCK_RIDGE.lat, LON = -105, DIST = 1 + 300 / 6371;
 
-async function mockDem(page, { dead = false, seen = [], heightAt } = {}) {
+// GLO-30 (/api/elevation/glo30) is the close-up source since 2026-12-11. By
+// default the mock answers 404 everywhere — "no GLO-30 file here" — so the
+// Terrain Tiles fill every vertex exactly as before; `glo` plants its own field.
+async function mockGlo(page, { heightAt = null, missing = () => false, seen = [] } = {}) {
+    await page.route(/\/api\/elevation\/glo30\?/, (route) => {
+        const u = new URL(route.request().url());
+        seen.push(u.pathname + u.search);
+        const [z, x, y] = ['z', 'x', 'y'].map((k) => Number(u.searchParams.get(k)));
+        if (!heightAt || missing(z, x, y)) return route.fulfill({ status: 404, body: '' });
+        return route.fulfill({ status: 200, contentType: 'image/png', body: demTilePng(z, x, y, heightAt) });
+    });
+}
+
+async function mockDem(page, { dead = false, seen = [], heightAt, glo = {} } = {}) {
+    await mockGlo(page, glo);
     await page.route(/\/api\/climalytix\/dem\?/, (route) => {
         const u = new URL(route.request().url());
         seen.push(u.pathname + u.search);
@@ -68,7 +86,7 @@ test('3D terrain: real heights through the shared route, bounded exaggeration, a
         cxHidden: document.getElementById('ev-lod-cx').hidden,
         cxHref: document.getElementById('ev-lod-cx').getAttribute('href'),
     }));
-    expect(lod.text, 'the readout names the terrain resolution and its exaggeration').toMatch(/3D terrain every [\d.]+ (m|km) \(×[\d.]+ height(; [^)]*)?\)/);
+    expect(lod.text, 'the readout names the terrain resolution and its exaggeration').toMatch(/3D terrain every [\d.]+ (m|km)(, [^(]+)? \(×[\d.]+ height(; [^)]*)?\)/);
     expect(lod.cxHidden, 'the Climalytix hand-off is offered at this zoom').toBe(false);
     const q = new URLSearchParams(lod.cxHref.split('?')[1]);
     expect(lod.cxHref.startsWith('climalytix.html?')).toBe(true);
@@ -239,5 +257,50 @@ test('3D terrain carries modelled drainage down a valley floor (drainage-off con
     const wall = (o) => (o.east + o.west) / 2;
     expect(on.floor - wall(on), 'the valley floor is drawn as water').toBeGreaterThan(15);
     expect(Math.abs(off.floor - wall(off)), 'control: without drainage the floor is the walls\' colour').toBeLessThan((on.floor - wall(on)) / 3);
+    expect(errors).toEqual([]);
+});
+
+// ── GLO-30 up close, the Terrain Tiles where it has no file ──────────────────
+// Two DIFFERENT synthetic fields so every vertex says where it came from: the
+// GLO-30 ridge is 200 m higher than the Terrain Tiles' one. GLO-30 "has no
+// file" for tiles west of LON, so those vertices must take the Terrain Tiles.
+const GLO_LIFT = 200;
+const gloAt = (lat, lon) => mockRidgeAt(lat) + GLO_LIFT;
+const CLOSE = 1 + 40 / 6371;
+test('3D terrain up close is Copernicus GLO-30; its holes take the Terrain Tiles; ?glo30=0 is Terrain Tiles only (control)', async ({ page }) => {
+    const gloSeen = [], awsSeen = [];
+    const westOf = (z, x) => tileLatLonEast(z, x) <= LON;
+    await mockDem(page, { seen: awsSeen, heightAt: mockRidgeAt, glo: { heightAt: gloAt, missing: (z, x) => westOf(z, x), seen: gloSeen } });
+    const errors = await boot(page, '?terrain3d=1', { clouds: false });
+    await flyAndSettle(page, LAT, LON, CLOSE);
+    await page.waitForFunction(() => window.__evTerrain().dem?.sources, null, { timeout: 120_000 });
+    await page.waitForTimeout(1_200);
+    const t = await page.evaluate(() => window.__evTerrain());
+    console.log(`      z ${t.dem.z}: GLO-30 ${t.dem.sources.glo30} vertices, Terrain Tiles ${t.dem.sources.aws}, holes ${t.dem.sources.holes}; crest ${t.dem.maxM.toFixed(0)} m`);
+    expect(t.dem.z, `the close-up zoom is in GLO-30's range`).toBeGreaterThanOrEqual(GLO30_MIN_Z);
+    expect(gloSeen.length, 'GLO-30 was asked first').toBeGreaterThan(0);
+    expect(t.dem.sources.glo30, 'GLO-30 drew the vertices it has a file for').toBeGreaterThan(0.2 * t.dem.n);
+    expect(t.dem.sources.aws, 'the Terrain Tiles filled the squares GLO-30 has no file for').toBeGreaterThan(0.2 * t.dem.n);
+    expect(t.dem.sources.holes).toBe(0);
+    expect(t.dem.maxM, 'the GLO-30 crest (planted 200 m above the Terrain Tiles\') is drawn').toBeGreaterThan(MOCK_RIDGE.base + MOCK_RIDGE.rise + GLO_LIFT * 0.8);
+    const text = await page.evaluate(() => document.getElementById('ev-lod-sources').textContent);
+    expect(text).toMatch(/Copernicus GLO-30 © DLR\/Airbus \d+ % \+ Terrain Tiles/);
+    const title = await page.evaluate(() => document.getElementById('ev-lod-sources').title);
+    expect(title, 'the full Copernicus credit on hover').toMatch(/WorldDEM-30 © DLR e\.V\. 2010-2014 and © Airbus/);
+    expect(errors).toEqual([]);
+});
+
+test('3D terrain with ?glo30=0 reads the Terrain Tiles only (control)', async ({ page }) => {
+    const gloSeen = [];
+    await mockDem(page, { heightAt: mockRidgeAt, glo: { heightAt: gloAt, seen: gloSeen } });
+    const errors = await boot(page, '?terrain3d=1&glo30=0', { clouds: false });
+    await flyAndSettle(page, LAT, LON, CLOSE);
+    await page.waitForFunction(() => window.__evTerrain().dem?.sources, null, { timeout: 120_000 });
+    const t = await page.evaluate(() => window.__evTerrain());
+    expect(gloSeen, 'GLO-30 never asked').toEqual([]);
+    expect(t.dem.sources.glo30).toBe(0);
+    expect(t.dem.maxM, 'the Terrain Tiles\' crest').toBeLessThanOrEqual(MOCK_RIDGE.base + MOCK_RIDGE.rise + 1);
+    const text = await page.evaluate(() => document.getElementById('ev-lod-sources').textContent);
+    expect(text).toMatch(/, Terrain Tiles \(/);
     expect(errors).toEqual([]);
 });

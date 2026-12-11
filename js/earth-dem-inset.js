@@ -30,7 +30,8 @@
  */
 
 import { tilesFor, demZoomFor, DEM_MIN_Z, DEM_MAX_Z, TILE_PX } from './climalytix/terrain.js';
-import { getDemTileStore } from './dem-tiles.js';
+import { getDemTileStore, tileKey } from './dem-tiles.js';
+import { GLO30_MIN_Z } from './glo30.js';
 
 export const DEM_MAX_TILES = 16;
 const MERC_LAT = 84.5;
@@ -85,13 +86,44 @@ export function sampleHeights(latLon, sample) {
     return { h, w, valid, n, maxM: valid ? maxM : null };
 }
 
-/** Async runtime: plan → load through the shared store → sample. Latest request wins. */
+/**
+ * Fill the holes of a first sampling from a second sampler. Returns the same
+ * shape as sampleHeights plus `from`: per-vertex source (1 first, 2 second,
+ * 0 hole) and the counts `primary` / `fallback`. A vertex the first source
+ * knows is NEVER replaced (GLO-30 wins wherever it has a file).
+ */
+export function fillHeights(latLon, first, sample) {
+    const n = first.n, from = new Uint8Array(n);
+    let primary = 0, fallback = 0, maxM = first.maxM ?? -Infinity;
+    for (let i = 0; i < n; i++) {
+        if (first.w[i]) { from[i] = 1; primary++; continue; }
+        if (!sample) continue;
+        const v = sample(latLon[2 * i], latLon[2 * i + 1]);
+        if (v == null || !Number.isFinite(v)) continue;
+        first.h[i] = v; first.w[i] = 1; from[i] = 2; fallback++;
+        if (v > maxM) maxM = v;
+    }
+    const valid = primary + fallback;
+    return { h: first.h, w: first.w, from, valid, n, maxM: valid ? maxM : null, primary, fallback };
+}
+
+/**
+ * Async runtime: plan → load through the shared store → sample. Latest request wins.
+ *
+ * CLOSE-UP SOURCE (2026-12): at z ≥ GLO30_MIN_Z (`glo30: true`, the default;
+ * `?glo30=0` is the A/B) the heights come from Copernicus GLO-30
+ * (/api/elevation/glo30, js/glo30.js) and only the vertices it has no file
+ * for — open sea, withheld areas, a failed tile — are filled from the Terrain
+ * Tiles, which are fetched ONLY when there is such a vertex. `last.sources`
+ * says how many vertices each source supplied; the LOD readout prints it.
+ */
 export class EarthDemSource {
-    constructor({ store = getDemTileStore(), maxTiles = DEM_MAX_TILES } = {}) {
+    constructor({ store = getDemTileStore(), maxTiles = DEM_MAX_TILES, glo30 = true } = {}) {
         this.store = store;
         this.maxTiles = maxTiles;
+        this.glo30 = glo30;
         this._seq = 0;
-        this.last = null;          // { z, tiles, loaded, valid, n, ms } — read by the LOD readout + gates
+        this.last = null;          // { z, tiles, loaded, valid, n, ms, sources } — read by the LOD readout + gates
     }
 
     /** Resolves to { h, w, z, … } or null when superseded / nothing loaded. */
@@ -99,12 +131,32 @@ export class EarthDemSource {
         const seq = ++this._seq;
         const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const { z, tiles } = planDemZoom(box, segs, { maxTiles: this.maxTiles });
-        this.store.retain(new Set(tiles.map((t) => `${t.z}/${t.x}/${t.y}`)));
-        const loaded = await this.store.loadAll(tiles);
-        if (seq !== this._seq) return null;
-        const out = sampleHeights(latLon, this.store.sampler(z));
+        const useGlo = this.glo30 && z >= GLO30_MIN_Z;
+        const keys = new Set(tiles.map((t) => tileKey(t.z, t.x, t.y, 'aws')));
+        if (useGlo) for (const t of tiles) keys.add(tileKey(t.z, t.x, t.y, 'glo30'));
+        this.store.retain(keys);
+        let out, loaded, sources;
+        if (useGlo) {
+            const gLoaded = await this.store.loadAll(tiles, 'glo30');
+            if (seq !== this._seq) return null;
+            const first = sampleHeights(latLon, this.store.sampler(z, 'glo30'));
+            let aLoaded = 0, fb = null;
+            if (first.valid < first.n) {
+                aLoaded = await this.store.loadAll(tiles, 'aws');
+                if (seq !== this._seq) return null;
+                fb = this.store.sampler(z, 'aws');
+            }
+            out = fillHeights(latLon, first, fb);
+            loaded = gLoaded + aLoaded;
+            sources = { glo30: out.primary, aws: out.fallback, holes: out.n - out.valid, glo30Tiles: gLoaded, awsTiles: aLoaded };
+        } else {
+            loaded = await this.store.loadAll(tiles);
+            if (seq !== this._seq) return null;
+            out = sampleHeights(latLon, this.store.sampler(z));
+            sources = { glo30: 0, aws: out.valid, holes: out.n - out.valid, glo30Tiles: 0, awsTiles: loaded };
+        }
         const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
-        this.last = { z, tiles: tiles.length, loaded, valid: out.valid, n: out.n, maxM: out.maxM, ms };
-        return out.valid ? { ...out, z, tiles: tiles.length, loaded } : null;
+        this.last = { z, tiles: tiles.length, loaded, valid: out.valid, n: out.n, maxM: out.maxM, ms, sources };
+        return out.valid ? { ...out, z, tiles: tiles.length, loaded, sources } : null;
     }
 }
