@@ -19,6 +19,12 @@
 #                        real N46E007 crop), real pixel centres exact, the sampled position on a plane, which
 #                        file owns a point, the strips between files — the old −0.5 rule as negative control
 #
+#   glacier_velocity_test.py  the ITS_LIVE velocity bake, offline: its pieces (granule names, the pair cap, int16,
+#                        smoothing, RK2 streamline), sample_pair on the REAL pair crop + the 3×3 majority rule, and
+#                        bake() END TO END on a synthetic glacier (ITS_LIVE stubbed, GLO-30 through the real TileSet):
+#                        flowline, climatology, field + surface, kept / rejected pairs, the JS engine decoding it,
+#                        the incremental reuse; below-detection / lagoon-seed / named-seed rules with controls
+#
 #   glacier-catalog.mjs  the RGI 7.0 catalogue (data/glaciers/catalog): file hashes, the official region
 #                        tables reproduced from the quantised points, ids, picking ≡ brute force, detail
 #                        offsets, search, the ice-sheet rule, EarthView's pick geometry
@@ -42,6 +48,7 @@ on:
       - 'tests/glacier-engine.mjs'
       - 'tests/glacier-catalog.mjs'
       - 'tests/glacier_elevation_test.py'
+      - 'tests/glacier_velocity_test.py'
       - 'tests/fixtures/glaciers/**'
       - '.github/workflows/glacier-kernels.yml'
   pull_request:
@@ -57,6 +64,7 @@ on:
       - 'tests/glacier-engine.mjs'
       - 'tests/glacier-catalog.mjs'
       - 'tests/glacier_elevation_test.py'
+      - 'tests/glacier_velocity_test.py'
       - 'tests/fixtures/glaciers/**'
       - '.github/workflows/glacier-kernels.yml'
   workflow_dispatch:
@@ -93,5 +101,7 @@ jobs:
           python-version: '3.12'
       - name: GLO-30 sampler (PixelIsPoint) — the elevation / surface baker
         run: |
-          pip install -q numpy tifffile imagecodecs
+          pip install -q numpy tifffile imagecodecs numcodecs h5py
           python3 tests/glacier_elevation_test.py
+      - name: velocity bake, offline (synthetic glacier end to end + the real pair crop)
+        run: python3 tests/glacier_velocity_test.py
