@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: put a different star at the centre of any planet&#39;s system</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-swap-star</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-swap-star</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;Swap a planet&amp;#39;s star for one of seven real stars, from a hot A star to a tiny red dwarf, and see what the planet becomes.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Keep the sunlight and the planet moves so it gets exactly the light it had; what still changes is the colour of that light, the tides, the year and the star&amp;#39;s X-rays.&lt;/li&gt;&lt;li&gt;Keep the orbit and the planet stays put while the light changes — Earth around TRAPPIST-1 gets a thousandth of its sunlight.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: meet the planet&#39;s star, side by side with the Sun</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-star-card</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-star-card</guid>
@@ -506,16 +516,6 @@
       <category>Correctness fix</category>
       <category>Solar System</category>
       <description>&lt;p&gt;Planets were placed on circles that were only right at page load — Mercury drifted 41° in a month. They now sit on their real ellipses at the simulation date.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/solar-system.html&quot;&gt;Open Solar System&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Public test sign-up and two-plan pricing</title>
-      <link>https://parkersphysics.com/recent-development.html#public-test-signup</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#public-test-signup</guid>
-      <pubDate>Thu, 15 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Platform</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;Sign-up is open for testers, with simplified pricing and routing by what you came to do.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/pricing.html&quot;&gt;Open Pricing&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/signup.html&quot;&gt;Open Sign up&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

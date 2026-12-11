@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import * as ST from '../js/exoplanet/star.js';
 import * as M from '../js/exoplanet/model.js';
-import { xuvSaturationGyr } from '../js/exoplanet/stellar.js';
+import { xuvSaturationGyr, msLifetimeGyr } from '../js/exoplanet/stellar.js';
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('  ✓', name); };
@@ -106,5 +106,52 @@ ok('MEASURED: rotation and the escape\'s XUV model agree on when saturation ends
     const lo = ST.saturationEndGyr(0.15) / xuvSaturationGyr(0.15);
     assert.ok(lo < 0.7, `at 0.15 M☉ the rotation route ends saturation earlier (×${lo.toFixed(2)}) — recorded, not tuned`);
 });
+
+// ── S3 · swap the star ─────────────────────────────────────────────────────
+{
+    const { readFileSync } = await import('node:fs');
+    const C = await import('../js/exoplanet/catalog.js');
+    const cat = C.decodeCatalog(JSON.parse(readFileSync(new URL('../data/exoplanets/catalog.json', import.meta.url))));
+    const earth = C.modelInputs(C.findPlanet(cat, 'Earth'));
+    const hostOf = name => cat.stars.find(s => s.name === name);
+
+    ok('swap presets: every preset is a real catalogue star with temperature, mass and radius', () => {
+        for (const p of ST.STAR_PRESETS) {
+            const h = hostOf(p.name);
+            assert.ok(h && h.teffK > 0 && h.massSun > 0 && h.radiusSun > 0, p.name);
+        }
+        const t = ST.STAR_PRESETS.map(p => hostOf(p.name).teffK);
+        assert.ok(new Set(ST.STAR_PRESETS.map(p => p.id)).size === ST.STAR_PRESETS.length, 'ids unique');
+        assert.ok(Math.max(...t) > 7000 && Math.min(...t) < 2700, 'the presets span A to late M');
+    });
+
+    ok('keep the sunlight: the instellation is EXACTLY what it was (an identity), and the planet moves by √(L ratio)', () => {
+        for (const p of ST.STAR_PRESETS) {
+            const r = ST.swapStar(earth, hostOf(p.name), 'sunlight');
+            assert.ok(r.ok, p.name);
+            assert.ok(Math.abs(r.sNew / r.sOld - 1) < 1e-12, `${p.name}: S ${r.sNew} vs ${r.sOld}`);
+            assert.equal(r.planet.periodDays, null, 'the year is re-derived by Kepler III from the new mass');
+        }
+        // negative control: keeping the orbit around a red dwarf is NOT the same light
+        const orb = ST.swapStar(earth, hostOf('TRAPPIST-1'), 'orbit');
+        assert.ok(orb.sNew / orb.sOld < 0.01 && orb.planet.aAU === earth.planet.aAU, 'keep-orbit keeps a and changes S');
+    });
+
+    ok('swapping the Sun for the catalogue Sun changes nothing but the period re-derivation', () => {
+        const r = ST.swapStar(earth, hostOf('Sun'), 'sunlight');
+        assert.ok(Math.abs(r.factor - 1) < 1e-12 && Math.abs(r.planet.aAU - earth.planet.aAU) < 1e-12);
+        const a = M.assessPlanet(earth.planet, earth.star), b = M.assessPlanet(r.planet, r.star);
+        assert.ok(Math.abs(a.climate.meanK - b.climate.meanK) < 1e-6, `${a.climate.meanK} vs ${b.climate.meanK}`);
+    });
+
+    ok('the age: the system keeps its own, unless that is past the new star\'s lifetime', () => {
+        const k = ST.swapStar(earth, hostOf('HD 219134'), 'sunlight');
+        assert.equal(k.star.ageGyr, 4.57); assert.equal(k.ageNote, 'system');
+        const a = ST.swapStar(earth, hostOf('KELT-19 A'), 'sunlight');
+        assert.ok(a.star.ageGyr < msLifetimeGyr(a.star.massSun), 'an A star is never older than its own life');
+        assert.ok(['star', 'half-life'].includes(a.ageNote));
+        assert.throws(() => ST.swapStar(earth, hostOf('Sun'), 'teleport'), /unknown swap mode/);
+    });
+}
 
 console.log(`${n} passed`);

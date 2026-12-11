@@ -45,7 +45,7 @@
 // envelope vanishes and such stars stay fast; below 0.15 M☉ there is no
 // row), no Rossby number outside 0.09–1.36 M☉.
 
-import { R_SUN_M, M_SUN_KG, G, T_SUN_K, AU_M, habitableZone } from './model.js';
+import { R_SUN_M, M_SUN_KG, G, T_SUN_K, AU_M, habitableZone, resolveStar, semiMajorFromPeriod, instellation } from './model.js';
 import { SUN_AGE_GYR, msLifetimeGyr, zamsAgeGyr, xuvHistory } from './stellar.js';
 
 const L_SUN_W = 3.828e26;
@@ -223,3 +223,64 @@ export function describeStar(star, { ageGyr = null, ageAssumedGyr = 5 } = {}) {
 
 export const SUN_DESCRIPTION = () => describeStar(SUN, { ageGyr: SUN.ageGyr });
 export const UNITS = Object.freeze({ L_SUN_W, AU_M });
+
+// ── S3 · SWAP THE STAR (a what-if) ─────────────────────────────────────────
+// The reader puts a different star at the centre of the planet's system.
+// Every preset is a REAL star read from the baked catalogue BY NAME (its
+// temperature, mass, radius and age are the catalogue's own numbers — no
+// value is typed here), so a swapped star is as measured as the planet's own.
+// Two modes, and the difference between them is the point of the feature:
+//   * 'orbit'    — the planet stays at its distance; the light changes by
+//                  L_new / L_old. The year changes too (Kepler III, new mass).
+//   * 'sunlight' — the planet moves to a·√(L_new / L_old), so the starlight
+//                  it receives is EXACTLY what it had (gated as an identity);
+//                  what still changes is the star's colour, its tides (a
+//                  closer orbit locks sooner), its year and its X-ray /
+//                  extreme-UV history — which is why a planet in the same
+//                  light around a red dwarf is a different world.
+// THE AGE. The system keeps its own age (the planet's, catalogued or the
+// assumed 5 Gyr), because the planet's history is told at that age — UNLESS
+// that age is past the new star's main-sequence lifetime (an A star at the
+// Earth's 4.57 Gyr is already dead), in which case the new star's own
+// catalogued age is used, else half its lifetime, and `ageNote` says which.
+export const STAR_PRESETS = Object.freeze([
+    { id: 'sun', name: 'Sun', kind: 'G dwarf', blurb: 'the yardstick' },
+    { id: 'a', name: 'KELT-19 A', kind: 'A dwarf', blurb: 'hot, white and short-lived' },
+    { id: 'f', name: 'Upsilon Andromedae A', kind: 'F dwarf', blurb: 'a little hotter and brighter than the Sun' },
+    { id: 'k', name: 'HD 219134', kind: 'K dwarf', blurb: 'cooler, orange, long-lived' },
+    { id: 'm-early', name: 'GJ 887', kind: 'early M dwarf', blurb: 'a bright red dwarf' },
+    { id: 'm-mid', name: 'Proxima Centauri', kind: 'mid M dwarf', blurb: 'the nearest star, small and flaring' },
+    { id: 'm-late', name: 'TRAPPIST-1', kind: 'late M dwarf', blurb: 'barely a star' },
+]);
+export const SWAP_MODES = Object.freeze(['sunlight', 'orbit']);
+
+/**
+ * planet: model inputs { aAU?, periodDays?, e? }; star: { teffK, massSun?,
+ * radiusSun?, ageGyr? } — the planet's own; newHost: a catalogue host record.
+ * Returns { ok, planet, star, factor, ageNote, sOld, sNew } or { ok:false, reason }.
+ */
+export function swapStar({ planet, star }, newHost, mode = 'sunlight') {
+    if (!SWAP_MODES.includes(mode)) throw new Error(`unknown swap mode ${mode}`);
+    if (!newHost || !(newHost.teffK > 0)) return { ok: false, reason: 'that star is not in the catalogue' };
+    const old = resolveStar(star);
+    const nu = resolveStar({ teffK: newHost.teffK, massSun: newHost.massSun, radiusSun: newHost.radiusSun });
+    if (!(old.luminositySun > 0) || !(nu.luminositySun > 0) || !(nu.massSun > 0)) return { ok: false, reason: 'not enough is known about one of the two stars' };
+    const a0 = planet.aAU > 0 ? planet.aAU : semiMajorFromPeriod(planet.periodDays, old.massSun);
+    if (!(a0 > 0)) return { ok: false, reason: 'the planet has no orbit to keep' };
+    const factor = mode === 'sunlight' ? Math.sqrt(nu.luminositySun / old.luminositySun) : 1;
+    const aAU = a0 * factor;
+    const sysAge = star.ageGyr > 0 ? star.ageGyr : null;
+    const life = msLifetimeGyr(nu.massSun);
+    let ageGyr = sysAge, ageNote = sysAge ? 'system' : 'assumed';
+    if ((sysAge ?? 5) > life) {
+        ageGyr = newHost.ageGyr > 0 && newHost.ageGyr < life ? newHost.ageGyr : life / 2;
+        ageNote = newHost.ageGyr > 0 && newHost.ageGyr < life ? 'star' : 'half-life';
+    }
+    return {
+        ok: true, factor, ageNote, mode,
+        planet: { ...planet, aAU, periodDays: null },
+        star: { teffK: newHost.teffK, massSun: nu.massSun, radiusSun: nu.radiusSun, ageGyr },
+        sOld: instellation(old.luminositySun, a0, planet.e),
+        sNew: instellation(nu.luminositySun, aAU, planet.e),
+    };
+}

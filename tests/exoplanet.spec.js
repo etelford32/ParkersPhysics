@@ -358,3 +358,25 @@ test('the star card: the Sun through the kernel, an M dwarf refused a spin it ca
     await expect(card).toContainText('below the lightest star');
     expect(errors).toEqual([]);
 });
+
+test('swap the star: keep the sunlight moves the planet, keep the orbit changes the light; a link reproduces it', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=TRAPPIST-1%20e');
+    await expect(page.locator('.xp-label:not(.xp-label-sel)')).toHaveCount(6);
+    await page.selectOption('#xp-swap', 'sun');
+    await expect(page.locator('#xp-swap-note')).toContainText('same starlight');
+    await expect(rowText(page, 'Temperature').locator('.xp-badge')).toHaveAttribute('data-kind', 'whatif');
+    await expect(page.locator('.xp-label:not(.xp-label-sel)')).toHaveCount(0);   // the siblings' orbits belonged to the old star
+    expect(page.url()).toContain('star=sun');
+    await page.click('[data-swapmode="orbit"]');
+    await expect(page.locator('#xp-swap-note')).toContainText('the starlight it had');
+    // the link reproduces the swap
+    await boot(page, '/exoplanet.html?planet=Earth&star=m-late&starmode=orbit');
+    await expect(page.locator('#xp-swap')).toHaveValue('m-late');
+    await expect(page.locator('#xp-star')).toContainText('TRAPPIST-1');
+    // negative control: its own star again ⇒ measured, no note of a move
+    await page.selectOption('#xp-swap', '');
+    await expect(rowText(page, 'Temperature').locator('.xp-badge')).toHaveAttribute('data-kind', 'measured');
+    expect(page.url()).not.toContain('star=');
+    expect(errors).toEqual([]);
+});

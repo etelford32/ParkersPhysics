@@ -47,6 +47,7 @@ their sources.
 | F3 · migration in the gas disk (type I/II, ending on today's orbit), resonances read off today's periods | `migration.js` | 2026-12-11 |
 | F5 · the dynamics drawn: the orbit at each epoch, the migration track + where it formed + the snow line, an impact's incoming conic | `trajectory.js`, `history-frame.js epochDynamics`, `stage.js` | 2026-12-11 |
 | F4 · late impacts: seeded bombardment from the Moon's record, ocean boiling + rain-out, craters on the relief | `impacts.js` | 2026-12-11 |
+| S3 · swap the star (seven real catalogue stars; keep the sunlight or keep the orbit) | `star.js swapStar` | 2026-12-11 |
 | S1 · the host star beside the Sun: class, gravity, density, escape speed, age, spin (Barnes 2010), activity and X-rays (Wright et al. 2011), the two saturation estimates side by side | `star.js` | 2026-12-11 |
 
 ## 2. Measured (pinned in the gates — do not tune toward or away)
@@ -230,12 +231,20 @@ the Sun too, and the Sun's column must come out as the Sun.
   coverage and flare rate scaled by the activity S1 computes; reuse the sun.html
   pieces that are already PURE (flare-dem, sun-disc limb colour) rather than a
   second copy. Flares are illustrative in timing, measured in rate.
-- **S3 · Swap the star (what-if).** Presets Sun / K dwarf / early M / late M /
-  F / A, each a real catalogue star or a main-sequence relation (stated), and
-  two modes: KEEP THE ORBIT (the planet's distance holds, its light changes) or
-  KEEP THE SUNLIGHT (the orbit moves to √L·a so S holds — the spectrum, tides,
-  XUV and lock time still change). Badged pink like the world types; the
-  history re-grows under the new star.
+- **S3 · Swap the star — BUILT 2026-12-11** (`star.js` `STAR_PRESETS` +
+  `swapStar` → the star panel's "Swap the star" row, `?star=&starmode=`).
+  Seven presets, each a REAL catalogue star read BY NAME (the Sun, KELT-19 A
+  A8 V, υ And A F8 V, HD 219134 K3 V, GJ 887 M1 V, Proxima M5.5 V, TRAPPIST-1
+  M8 V) — no value typed. KEEP THE SUNLIGHT moves the planet to a·√(L/L₀) so
+  S is EXACTLY unchanged (gated identity); KEEP THE ORBIT holds a and the
+  light changes. The year is re-derived (Kepler III, new mass). The system
+  keeps its own age unless that is past the new star's main-sequence life
+  (an A star at 4.57 Gyr is dead), then the star's own catalogued age, else
+  half its life — and the panel says which. Everything downstream (climate,
+  tides, XUV escape, the history) follows because the swapped star is the
+  kernel's INPUT; temperature and age are badged what-if and the siblings
+  are hidden (their orbits belonged to the old star). Gates: 4 node checks
+  (keep-orbit around TRAPPIST-1 is the negative control) + the browser spec.
 - **S4 · Beyond the main sequence.** Subgiant brightening, the red-giant
   branch, mass loss (Reimers), orbits widening as the star loses mass, and
   engulfment where the star's radius reaches the planet; then the white dwarf

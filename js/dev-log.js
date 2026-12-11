@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-swap-star', date: '2026-12-11', pr: null,
+      title: 'Exoplanet Simulator: put a different star at the centre of any planet\'s system', kind: 'improvement',
+      section: 'deep-space', icon: 'planet',
+      summary: 'Swap a planet\'s star for one of seven real stars, from a hot A star to a tiny red dwarf, and see what the planet becomes.',
+      highlights: [
+        'Keep the sunlight and the planet moves so it gets exactly the light it had; what still changes is the colour of that light, the tides, the year and the star\'s X-rays.',
+        'Keep the orbit and the planet stays put while the light changes — Earth around TRAPPIST-1 gets a thousandth of its sunlight.',
+      ],
+      links: [{ href: 'exoplanet.html' }],
+    },
     { id: 'exoplanet-star-card', date: '2026-12-11', pr: null,
       title: 'Exoplanet Simulator: meet the planet\'s star, side by side with the Sun', kind: 'layer',
       section: 'deep-space', icon: 'planet',

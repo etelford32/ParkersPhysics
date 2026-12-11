@@ -22,6 +22,7 @@ const S = {
     cat: null, planet: null, display: null, result: null, stage: null,
     opts: { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm' },
     scale: { a: 1, m: 1, r: 1 },
+    swap: { id: null, mode: 'sunlight' },     // S3 · another star in the planet's place (what-if)
     geoOpts: { world: 'auto', regime: 'auto', gelM: null, continentalFraction: null, seed: null, nPlates: null, nPlumes: null, clump: 0 },
     geo: null, tect: null, tectKey: '', finKey: '', lastInput: 0,
 };
@@ -56,10 +57,27 @@ const SURFACE_COLOURS = ['#cfe0f2', '#3987e5', '#c9a173', '#6b5446', '#ff6a2a', 
 // ── assessment ─────────────────────────────────────────────────────────────
 // The reader's planet as model.js sees it, before any history frame touches
 // it: plain data, so one copy serves every frame of a history in the worker.
+// S3 · the swapped-in star, or null. The kernel (star.js swapStar) does the
+// arithmetic; the preset star is the catalogue's own record, found by name.
+function swapped() {
+    if (!S.swap.id || !S.cat) return null;
+    const preset = SK.STAR_PRESETS.find(x => x.id === S.swap.id);
+    const host = preset && S.cat.stars.find(x => x.name === preset.name);
+    const res = host ? SK.swapStar(modelInputs(S.planet), host, S.swap.mode) : null;
+    return res && res.ok ? { ...res, host, preset } : null;
+}
+// The star the planet orbits on the page right now (the swapped one, with the
+// age the kernel chose, or the catalogue's own).
+function hostNow() {
+    const sw = swapped();
+    return sw ? { ...sw.host, ageGyr: sw.star.ageGyr, swapped: true } : (S.planet.host || {});
+}
+
 function assessBase() {
-    const { planet, star } = modelInputs(S.planet);
+    const sw = swapped();
+    const { planet, star } = sw || modelInputs(S.planet);
     const w = { ...planet };
-    const whatIf = S.scale.a !== 1 || S.scale.m !== 1 || S.scale.r !== 1;
+    const whatIf = !!sw || S.scale.a !== 1 || S.scale.m !== 1 || S.scale.r !== 1;
     if (S.scale.a !== 1) {
         const a0 = planet.aAU > 0 ? planet.aAU : M.semiMajorFromPeriod(planet.periodDays, M.resolveStar(star).massSun);
         w.aAU = a0 * S.scale.a; w.periodDays = null;       // Kepler III re-derives the period
@@ -119,7 +137,7 @@ function recompute({ restage = true } = {}) {
         };
         S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g });
         S.stage.selName = S.display || S.planet.name;
-        S.stage.setSiblings(S.siblings || []);
+        S.stage.setSiblings(S.swap.id ? [] : (S.siblings || []));   // a swapped star: the siblings' orbits no longer belong to it
         $('xp-scale-note').textContent = `System view: 1 grid unit = 1 % of the orbit's semi-major axis; the star is drawn at its true size, the planet ×${sig(S.stage.enlargement, 2)} enlarged so it can be seen. Planet view: the star is shown at its true angular size from the planet (${sig(angularSizeDeg(r), 2)}° across; the Sun from Earth is 0.53°).`;
     }
 }
@@ -447,7 +465,7 @@ function row(label, value, kind, hint = '') {
 }
 
 function renderReadouts(r) {
-    const p = S.planet, h = p.host;
+    const p = S.planet, h = hostNow();
     const pv = r.provenance;
     const wi = r.whatIf ? 'whatif' : null;
     const err = sizeErrors(p);
@@ -459,8 +477,8 @@ function renderReadouts(r) {
     const shore = r.atmosphere.shoreline;
     const shoreTxt = { 'likely-retains': 'Likely to keep an atmosphere', marginal: 'Marginal', 'likely-stripped': 'Likely stripped bare' }[shore.verdict];
     const rows = [
-        `<tr class="xp-sec"><th colspan="3">Host star — ${esc(h.name)}${h.spectralType ? ` <small>${esc(h.spectralType)}</small>` : ''}</th></tr>`,
-        row('Temperature', `${sig(h.teffK, 4)} K`, 'measured'),
+        `<tr class="xp-sec"><th colspan="3">Host star — ${esc(h.name)}${h.spectralType ? ` <small>${esc(h.spectralType)}</small>` : ''}${h.swapped ? ' <small>swapped in (what-if)</small>' : ''}</th></tr>`,
+        row('Temperature', `${sig(h.teffK, 4)} K`, h.swapped ? 'whatif' : 'measured'),
         row('Radius / mass', `${sig(r.star.radiusSun, 3)} R☉ / ${sig(r.star.massSun, 3)} M☉`, r.star.estimated.length ? 'modelled' : 'measured', r.star.estimated.length ? `${r.star.estimated.join(', ')} from a main-sequence relation` : ''),
         row('Luminosity', `${sig(r.star.luminositySun, 3)} L☉`, pv.luminosity, 'R² T⁴'),
         h.distancePc ? row('Distance', `${sig(h.distancePc * 3.2616, 3)} light-years`, 'measured') : '',
@@ -674,8 +692,40 @@ function renderClimate(r) {
 // ── transits and eclipses ──────────────────────────────────────────────────
 // ── the star, beside the Sun (js/exoplanet/star.js computes every number) ──
 const SUN_D = SK.SUN_DESCRIPTION();
+// ── S3 · swap the star ─────────────────────────────────────────────────────
+const SWAP_AGE_TEXT = {
+    system: 'kept at the system’s own age',
+    assumed: 'at the assumed 5 Gyr (the system’s age is not catalogued)',
+    star: 'at its own catalogued age — the system’s age is past the end of its life',
+    'half-life': 'halfway through its life — the system’s age is past the end of it',
+};
+function renderSwap(r) {
+    const sel = $('xp-swap'), sw = swapped();
+    if (!sel.options.length) {
+        sel.innerHTML = `<option value="">Its own star</option>` + SK.STAR_PRESETS.map(x => {
+            const h = S.cat.stars.find(s => s.name === x.name);
+            return h ? `<option value="${x.id}">${esc(x.kind)} — ${esc(x.name)}${h.spectralType ? ` (${esc(h.spectralType)})` : ''}</option>` : '';
+        }).join('');
+    }
+    sel.value = S.swap.id || '';
+    for (const b of document.querySelectorAll('[data-swapmode]')) {
+        b.setAttribute('aria-pressed', String(b.dataset.swapmode === S.swap.mode));
+        b.disabled = !S.swap.id;
+    }
+    const note = $('xp-swap-note');
+    if (!S.swap.id) { note.textContent = 'Put a different real star at the centre of this system. Its temperature, mass, radius and age are the catalogue’s own; the swap is a what-if and everything it changes is badged pink.'; return; }
+    if (!sw) { note.textContent = 'That swap cannot be made: not enough is known about one of the two stars, or the planet has no orbit.'; return; }
+    const ownName = S.planet.host?.name;
+    const own = ownName === 'Sun' ? 'the Sun' : (ownName || 'its own star');
+    const move = sw.mode === 'sunlight'
+        ? `The planet is moved to ${sig(sw.planet.aAU, 3)} AU (×${sig(sw.factor, 3)}) so it gets the same starlight it had around ${esc(own)} — what still changes is the light’s colour, the tides, the year (${sig(r.orbit.periodDays, 3)} days) and the star’s X-ray and ultraviolet history.`
+        : `The planet stays at ${sig(sw.planet.aAU, 3)} AU, so it now gets ×${sig(sw.sNew / sw.sOld, 3)} the starlight it had around ${esc(own)}; the year becomes ${sig(r.orbit.periodDays, 3)} days.`;
+    note.textContent = `${move} The star is ${SWAP_AGE_TEXT[sw.ageNote]}. The rest of the system is not drawn — its orbits belonged to the old star.`;
+}
+
 function renderStar(r) {
-    const h = S.planet.host || {};
+    const h = hostNow();
+    renderSwap(r);
     const d = SK.describeStar(r.star, { ageGyr: h.ageGyr });
     const box = $('xp-star');
     if (!d.ok) { box.innerHTML = '<p class="xp-empty">Not enough is known about this star to describe it.</p>'; return; }
@@ -693,7 +743,7 @@ function renderStar(r) {
         const e = Math.floor(Math.log10(v)), m = v / 10 ** e;
         return `${sig(m, 2)}×10<sup>${String(e).replace('-', '−')}</sup>`;
     };
-    const ageKind = d.age.assumed ? 'assumed' : 'measured';
+    const ageKind = h.swapped ? 'whatif' : d.age.assumed ? 'assumed' : 'measured';
     const R = (label, v, sun, kind, hint = '') =>
         `<tr><th scope="row">${label}</th><td class="xp-v">${v}${hint ? ` <small>${hint}</small>` : ''}</td><td class="xp-sun">${sun}</td><td>${badge(kind)}</td></tr>`;
     const rot = d.rotation, act = d.activity;
@@ -810,6 +860,8 @@ function wireControls() {
     on('xp-sm', 'input', e => { S.scale.m = 2 ** +e.target.value; recompute(); });
     on('xp-sr', 'input', e => { S.scale.r = 2 ** +e.target.value; recompute(); });
     on('xp-reset', 'click', () => resetWhatIf(true));
+    on('xp-swap', 'change', e => { S.swap.id = e.target.value || null; swapUrl(); geoChanged(); });
+    for (const b of document.querySelectorAll('[data-swapmode]')) b.addEventListener('click', () => { S.swap.mode = b.dataset.swapmode; swapUrl(); geoChanged(); });
     on('xp-model', 'change', e => { S.opts.climateModel = e.target.value; recompute(); });
     on('xp-obl', 'input', e => { S.opts.obliquityDeg = +e.target.value; recompute(); });
     for (const b of document.querySelectorAll('[data-start]')) b.addEventListener('click', () => { S.opts.climateStart = b.dataset.start; recompute(); });
@@ -834,9 +886,17 @@ function wireControls() {
     document.addEventListener('input', () => { S.lastInput = performance.now(); }, true);
 }
 
+function swapUrl() {
+    const u = new URL(location.href);
+    if (S.swap.id) { u.searchParams.set('star', S.swap.id); u.searchParams.set('starmode', S.swap.mode); }
+    else { u.searchParams.delete('star'); u.searchParams.delete('starmode'); }
+    history.replaceState(null, '', u);
+}
+
 function resetWhatIf(redraw) {
     S.opts = { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm' };
     S.scale = { a: 1, m: 1, r: 1 };
+    S.swap = { id: null, mode: 'sunlight' };
     S.geoOpts = GEO_DEFAULTS();
     if (redraw) geoChanged();
 }
@@ -933,7 +993,7 @@ function choose(p, display) {
     S.display = display || S.cat.featured.find(f => f.planet === p)?.display || p.name;
     resetWhatIf(false);
     for (const b of $('xp-featured').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.name === p.name));
-    const u = new URL(location.href); u.searchParams.set('planet', S.display); u.searchParams.delete('seed'); u.searchParams.delete('world'); history.replaceState(null, '', u);
+    const u = new URL(location.href); u.searchParams.set('planet', S.display); u.searchParams.delete('seed'); u.searchParams.delete('world'); u.searchParams.delete('star'); u.searchParams.delete('starmode'); history.replaceState(null, '', u);
     recompute();
 }
 
@@ -983,7 +1043,10 @@ async function boot() {
     const qSeed = q.get('seed'), qWorld = q.get('world');
     if (qWorld && GEO.WORLD_TYPES.some(w => w.id === qWorld)) applyWorld(qWorld);
     if (qSeed != null && /^\d{1,6}$/.test(qSeed)) S.geoOpts.seed = +qSeed;
-    if ((qWorld && S.geoOpts.world !== 'auto') || S.geoOpts.seed != null) geoChanged();
+    // ?star= and ?starmode= reproduce a swapped star (unknown values are ignored)
+    const qStar = q.get('star'), qMode = q.get('starmode');
+    if (qStar && SK.STAR_PRESETS.some(x => x.id === qStar)) { S.swap.id = qStar; if (SK.SWAP_MODES.includes(qMode)) S.swap.mode = qMode; swapUrl(); }
+    if ((qWorld && S.geoOpts.world !== 'auto') || S.geoOpts.seed != null || S.swap.id) geoChanged();
     document.body.dataset.ready = '1';
 }
 
