@@ -184,6 +184,7 @@ test.describe('earth.html smoke', () => {
         await waitForSceneReady(page);
         await expect.poll(() => pipClass(page, 'isobars'), { timeout: 15_000 }).toMatch(/st-loaded/);
         expect(await pipClass(page, 'isobars')).not.toMatch(/st-fallback|st-error/);
+        await expect(page.locator('#wx-status-dot')).toHaveClass('live');
         // Hold the line for the full 10 s window from navigation.
         const remaining = 10_000 - (Date.now() - t0);
         if (remaining > 0) await page.waitForTimeout(remaining);
@@ -204,6 +205,7 @@ test.describe('earth.html smoke', () => {
             expect(await pipClass(page, layer)).not.toMatch(/st-loaded|st-error/);
         }
         const title = await page.locator('.lyr-status[data-layer="isobars"]').first().getAttribute('title');
+        await expect(page.locator('#wx-status-dot')).toHaveClass('fallback');
         expect(title).toMatch(/met-norway:72x36/);
         expect(title).toMatch(/fallback upstream/);
         await page.waitForTimeout(3_000);

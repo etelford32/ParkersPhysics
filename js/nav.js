@@ -353,16 +353,22 @@ function _getBurger() { return document.getElementById('nav-burger'); }
 function _getMenu()   { return document.getElementById('nav-menu');  }
 
 /**
- * May the hover-to-open dropdown behaviour run right now?
+ * May the hover-to-open dropdown behaviour run for this pointer event?
  *
  * THREE gates, and all three earned their place:
  *
  *  1. Not in burger mode. Below MOBILE_NAV_MAX the dropdowns are accordions
  *     inside a panel; hover has no meaning there.
- *  2. The device actually hovers. `(hover: hover) and (pointer: fine)` is
- *     false on phones and tablets, so the whole hover path is dead code on
- *     touch — which is the only way to be sure it cannot interfere.
- *  3. The last input was not a touch.
+ *  2. The event came from a MOUSE (`pointerType`). This replaced
+ *     `matchMedia('(hover: hover) and (pointer: fine)')` in 2026-12: that
+ *     query describes the PRIMARY input device, not the one in use, so it
+ *     was false on touchscreen laptops driven by a trackpad and in Firefox
+ *     configurations that report no hover — menus then never opened on hover
+ *     at all (measured: Firefox failed every hover gate in CI). A touch tap
+ *     fires pointer events with pointerType 'touch', so this gate keeps the
+ *     hover path off touch just as the media query did, per EVENT.
+ *  3. The last input was not a touch — the belt to gate 2's braces on
+ *     hybrid devices.
  *
  * Gate 3 alone used to be the whole check, and it did not work. After a tap,
  * browsers synthesize a compatibility `mousemove`, which set the flag back to
@@ -373,10 +379,12 @@ function _getMenu()   { return document.getElementById('nav-menu');  }
  * the mobile menu's dropdowns could not be opened at all. Hence the 800ms
  * quiet period in the touchstart/mousemove listeners below: a mousemove that
  * arrives on the heels of a touch is the browser talking, not the user.
+ * (The hover handlers now listen to pointer events, whose pointerType says
+ * 'touch' for a tap; the compatibility-mouse trap is still why gate 3 stays.)
  */
-function _canHover() {
+function _canHover(e) {
     if (window.innerWidth <= MOBILE_NAV_MAX) return false;
-    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return false;
+    if (!e || e.pointerType !== 'mouse') return false;
     return document.body.dataset.ppLastWasTouch !== 'true';
 }
 
@@ -406,6 +414,7 @@ function _closeAll() {
     document.body.style.overflow = '';
     document.querySelectorAll('nav .nav-drop.open').forEach(d => {
         d.classList.remove('open');
+        delete d.dataset.pinned;
         d.querySelector('.nav-drop-toggle')?.setAttribute('aria-expanded', 'false');
     });
 }
@@ -675,13 +684,30 @@ export function initNav(activeId = '') {
     //
     // Snapshot before, restore after, keyed by dropdown id rather than index
     // so tier gating cannot shift the mapping.
+    //
+    // DESKTOP FLICKER (2026-12): `auth-changed` fires several times per load
+    // (initial session, profile fetch, every token refresh) and almost always
+    // produces the SAME bar. Each one used to rebuild it anyway, and the
+    // snapshot above only covered the burger panel — so a desktop menu the
+    // pointer was resting in vanished, and because the pointer was already
+    // inside the new element no `mouseenter` fired to bring it back. That is
+    // the "nav flickers on hover" report. Two fixes, both needed:
+    //   1. identical markup ⇒ do not touch the DOM at all;
+    //   2. a real rebuild restores a desktop menu that was PINNED by a click
+    //      or still under the pointer (`:hover` read on the OLD node, before
+    //      it is replaced), with transitions off for that frame so it does
+    //      not replay its fade-in from opacity 0.
+    if (nav._ppNavHtml === html && document.getElementById('nav-menu')) return;
+
     const _prevMenu = document.getElementById('nav-menu');
     const _wasOpen = !!_prevMenu?.classList.contains('open');
-    const _openDropIds = _wasOpen
-        ? [...nav.querySelectorAll('.nav-drop.open')].map(d => d.dataset.drop)
-        : [];
+    const _openDropIds = [...nav.querySelectorAll('.nav-drop.open')]
+        .filter(d => _wasOpen || d.dataset.pinned === '1' || d.matches(':hover'))
+        .map(d => ({ id: d.dataset.drop, pinned: d.dataset.pinned === '1' }));
 
+    if (_openDropIds.length) nav.classList.add('nav-no-anim');
     nav.innerHTML = html;
+    nav._ppNavHtml = html;
 
     if (_wasOpen) {
         const menuEl = document.getElementById('nav-menu');
@@ -690,12 +716,20 @@ export function initNav(activeId = '') {
         burgerEl?.classList.add('open');
         burgerEl?.setAttribute('aria-expanded', 'true');
         document.body.style.overflow = 'hidden';
-        for (const id of _openDropIds) {
-            const drop = nav.querySelector(`.nav-drop[data-drop="${id}"]`);
-            if (!drop) continue;
-            drop.classList.add('open');
-            drop.querySelector('.nav-drop-toggle')?.setAttribute('aria-expanded', 'true');
-        }
+    }
+    for (const { id, pinned } of _openDropIds) {
+        const drop = nav.querySelector(`.nav-drop[data-drop="${id}"]`);
+        if (!drop) continue;
+        drop.classList.add('open');
+        if (pinned) drop.dataset.pinned = '1';
+        drop.querySelector('.nav-drop-toggle')?.setAttribute('aria-expanded', 'true');
+        _fitPanel(drop.querySelector('.nav-drop-menu'));
+    }
+    if (_openDropIds.length) {
+        // Two frames: the first paints the restored state with no transition,
+        // the second hands transitions back for the user's next move.
+        requestAnimationFrame(() => requestAnimationFrame(
+            () => nav.classList.remove('nav-no-anim')));
     }
 
     // ── Event handlers ────────────────────────────────────────────────────
@@ -766,6 +800,17 @@ export function initNav(activeId = '') {
         document.addEventListener('click', e => {
             if (!e.target.closest('nav')) _closeAll();
         });
+        // …and on an outside TAP. WebKit (iPad / iOS Safari) sends no click
+        // for a tap on a part of the page that is not itself clickable, so on
+        // an iPad in landscape — the hover bar, driven by touch — a menu tapped
+        // open could not be tapped shut from the page (measured 2026-12,
+        // tests/nav-touch.spec.js on webkit-nav). A finger that SCROLLS ends in
+        // pointercancel, not pointerup, so swiping the page does not close it.
+        document.addEventListener('pointerup', e => {
+            if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+            if (!e.target.closest || e.target.closest('nav')) return;
+            _closeAll();
+        }, { passive: true });
 
         // Escape closes dropdowns and mobile menu — and moves focus ONLY when
         // the nav actually had something open. This used to focus the burger
@@ -793,54 +838,96 @@ export function initNav(activeId = '') {
 
         function openDrop() {
             clearTimeout(closeTimer);
-            // Close sibling dropdowns
+            // Close sibling dropdowns — on the BAR only. In the burger the
+            // menus are stacked accordions, and collapsing one ABOVE the row
+            // just tapped pulled that row up by the collapsed menu's height
+            // (measured 2026-12 at 390×844: 300–730 px, i.e. off the screen,
+            // tests/nav-touch.spec.js "jump"). There each accordion opens and
+            // closes on its own caret only.
+            const burger = window.innerWidth <= MOBILE_NAV_MAX;
             nav.querySelectorAll('.nav-drop.open').forEach(d => {
-                if (d !== drop) {
+                if (d !== drop && !burger) {
                     d.classList.remove('open');
+                    delete d.dataset.pinned;
                     d.querySelector('.nav-drop-toggle')?.setAttribute('aria-expanded', 'false');
                 }
             });
+            const wasOpen = drop.classList.contains('open');
             drop.classList.add('open');
             btn?.setAttribute('aria-expanded', 'true');
-            _fitPanel(dropMenu);
+            // Re-fit only on the closed→open edge: re-entering an already
+            // open panel must not reset and re-measure its offset under the
+            // pointer.
+            if (!wasOpen) _fitPanel(dropMenu);
+        }
+
+        function closeDrop() {
+            clearTimeout(closeTimer);
+            drop.classList.remove('open');
+            delete drop.dataset.pinned;
+            btn?.setAttribute('aria-expanded', 'false');
         }
 
         function scheduleClose() {
             clearTimeout(closeTimer);
-            closeTimer = setTimeout(() => {
-                drop.classList.remove('open');
-                btn?.setAttribute('aria-expanded', 'false');
-            }, 250);
+            closeTimer = setTimeout(closeDrop, 250);
         }
 
         // Desktop: hover with 250ms grace period. _canHover() is what keeps
         // this entire path off touch devices and out of the burger menu.
-        drop.addEventListener('mouseenter', () => {
-            if (_canHover()) openDrop();
+        drop.addEventListener('pointerenter', e => {
+            if (!_canHover(e)) return;
+            openDrop();
         });
-        drop.addEventListener('mouseleave', () => {
-            if (_canHover()) scheduleClose();
+        drop.addEventListener('pointerleave', e => {
+            if (_canHover(e)) scheduleClose();
         });
 
-        // Keep open when hovering the dropdown menu itself
+        // Keep open when hovering the dropdown menu itself.
+        //
+        // NO `pointerleave` on the menu (removed 2026-12): the menu is a
+        // DESCENDANT of the drop, so the drop's own pointerleave already
+        // fires when the pointer leaves both. A menu-level leave fired when
+        // the pointer moved from the panel back onto its own chip — and the
+        // panel's ::before hover bridge reaches 12px up INTO the chip row, so
+        // approaching a chip from below put the pointer on the freshly opened
+        // bridge first; the next pixel up "left the menu" and closed it 250ms
+        // later with the pointer resting on the chip. Found by the recorded
+        // gate (tests/nav-flicker.spec.js 'dwell on each chip'); every chip,
+        // every engine.
         if (dropMenu) {
-            dropMenu.addEventListener('mouseenter', () => {
-                if (_canHover()) clearTimeout(closeTimer);
-            });
-            dropMenu.addEventListener('mouseleave', () => {
-                if (_canHover()) scheduleClose();
+            dropMenu.addEventListener('pointerenter', e => {
+                if (_canHover(e)) clearTimeout(closeTimer);
             });
         }
 
-        // Click/tap toggle — works on all devices
+        // Click/tap toggle — works on all devices, EXCEPT that a mouse click
+        // on the caret of a menu the pointer is HOVERING never closes it
+        // (owner, 2026-12: "i dont want it to close if its hovered"). It
+        // used to toggle unless the click landed within 700 ms of the hover
+        // that opened it, so a reader who hovered, read, then clicked the
+        // caret saw the menu vanish under the pointer — and a slow driver or
+        // a slow hand crossed that window (measured 720 ms on real macOS
+        // Chrome/Edge). The click PINS instead; leaving still closes (the
+        // drop's pointerleave), as do Esc and a click elsewhere. Taps
+        // (touch / pen, or the burger accordion) and the keyboard (detail 0
+        // — an Enter/Space on the focused caret) keep the plain toggle:
+        // :hover sticks after a tap on some phones and a keyboard user has
+        // no other way to close it.
         btn?.addEventListener('click', e => {
             e.stopPropagation();
             e.preventDefault();
-            if (drop.classList.contains('open')) {
-                drop.classList.remove('open');
-                btn.setAttribute('aria-expanded', 'false');
+            const hoveredByMouse = e.detail > 0
+                && window.innerWidth > MOBILE_NAV_MAX
+                && e.pointerType !== 'touch' && e.pointerType !== 'pen'
+                && document.body.dataset.ppLastWasTouch !== 'true'
+                && drop.matches(':hover');
+            if (drop.classList.contains('open') && !hoveredByMouse) {
+                closeDrop();
             } else {
+                clearTimeout(closeTimer);
                 openDrop();
+                drop.dataset.pinned = '1';
             }
         });
     });

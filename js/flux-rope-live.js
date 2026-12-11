@@ -217,35 +217,46 @@ function noaaFill(v) {
 
 /**
  * Merge RTSW mag + wind product arrays into SolarWindDriver samples
- * (by time_tag minute; either side may be missing — honest NaN channels).
+ * by native UTC timestamp. Explicitly inactive spacecraft are not a
+ * fallback for the operational primary. Rows without an active flag are
+ * accepted for older payloads; an explicitly active row wins on overlap.
  */
 export function parseRtsw(magRows, windRows) {
     const byT = new Map();
     const at = (iso) => {
-        const t = Date.parse(iso.endsWith('Z') ? iso : iso + 'Z');
-        if (!byT.has(t)) byT.set(t, { t, n: NaN, v: NaN, bx: NaN, by: NaN, bz: NaN });
+        if (typeof iso !== 'string' || !iso) return null;
+        const t = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : iso + 'Z');
+        if (!Number.isFinite(t)) return null;
+        if (!byT.has(t)) byT.set(t, { t, mag: null, wind: null });
         return byT.get(t);
     };
-    for (const r of Array.isArray(magRows) ? magRows : []) {
-        if (!r?.time_tag) continue;
-        const s = at(r.time_tag);
-        s.bx = noaaFill(r.bx_gsm) ?? NaN;
-        s.by = noaaFill(r.by_gsm) ?? NaN;
-        s.bz = noaaFill(r.bz_gsm ?? r.bz ?? r.bz_gse);
-    }
-    for (const r of Array.isArray(windRows) ? windRows : []) {
-        if (!r?.time_tag) continue;
-        const s = at(r.time_tag);
-        s.v = noaaFill(r.proton_speed ?? r.speed);
-        s.n = noaaFill(r.proton_density ?? r.density);
-    }
-    return [...byT.values()].sort((a, b) => a.t - b.t);
+    const collect = (rows, key, read) => {
+        for (const row of Array.isArray(rows) ? rows : []) {
+            if (row?.active === false) continue;
+            const sample = at(row?.time_tag);
+            if (!sample) continue;
+            const values = read(row);
+            const rank = (row.active === true ? 4 : 0) + values.filter(Number.isFinite).length;
+            if (!sample[key] || rank > sample[key].rank) sample[key] = { rank, values };
+        }
+    };
+    collect(magRows, 'mag', r => [
+        noaaFill(r.bx_gsm), noaaFill(r.by_gsm),
+        // Unqualified bz is the legacy GSM key. Never label explicit GSE as GSM.
+        noaaFill(r.bz_gsm ?? r.bz),
+    ]);
+    collect(windRows, 'wind', r => [noaaFill(r.proton_speed ?? r.speed), noaaFill(r.proton_density ?? r.density)]);
+    return [...byT.values()].sort((a, b) => a.t - b.t).map(({ t, mag, wind }) => {
+        const [bx, by, bz] = mag?.values ?? [NaN, NaN, NaN];
+        const [v, n] = wind?.values ?? [NaN, NaN];
+        return { t, bx, by, bz, v, n };
+    });
 }
 
 /** Build the 'observed' L1 driver from parsed RTSW samples. */
 export function rtswDriver(magRows, windRows) {
     return new SolarWindDriver(parseRtsw(magRows, windRows), {
-        source: 'observed', frame: 'gsm', label: 'DSCOVR/ACE RTSW',
+        source: 'observed', frame: 'gsm', label: 'NOAA operational RTSW',
     });
 }
 

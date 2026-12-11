@@ -1,0 +1,73 @@
+name: nav-browsers
+
+# The navigation's browser gate (tests/nav-responsive.spec.js) on all three
+# engines. Added 2026-12 with the hover-flicker fix: hover/touch event order,
+# :hover matching and CSS transition timing differ between Chromium, Firefox
+# and WebKit, and until then the nav had only ever been tested on Chromium.
+
+on:
+  pull_request:
+    paths:
+      - 'js/nav.js'
+      - 'js/nav-styles.css'
+      - 'js/theme-switch.js'
+      - 'tests/nav-responsive.spec.js'
+      - 'tests/nav-flicker.spec.js'
+      - 'tests/nav-touch.spec.js'
+      - 'tests/nav-flicker.mjs'
+      - 'tests/helpers/nav-*.mjs'
+      - 'playwright.config.js'
+      - '.github/workflows/nav-browsers.yml'
+  push:
+    paths:
+      - 'js/nav.js'
+      - 'js/nav-styles.css'
+      - 'js/theme-switch.js'
+      - 'tests/nav-responsive.spec.js'
+      - 'tests/nav-flicker.spec.js'
+      - 'tests/nav-touch.spec.js'
+      - 'tests/nav-flicker.mjs'
+      - 'tests/helpers/nav-*.mjs'
+      - 'playwright.config.js'
+      - '.github/workflows/nav-browsers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nav:
+    # Pinned for the same reason as e2e-auth.yml: Playwright 1.56 cannot
+    # install browsers on ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: chromium, project: chromium }
+          - { browser: firefox,  project: firefox-nav }
+          - { browser: webkit,   project: webkit-nav }
+    name: nav (${{ matrix.browser }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node tests/nav-flicker.mjs
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Nav browser gate
+        run: >
+          npx playwright test --project=${{ matrix.project }} --trace off --reporter=list
+          tests/nav-responsive.spec.js tests/nav-flicker.spec.js tests/nav-touch.spec.js
+        env:
+          CI: 'true'
+      - name: Upload failures
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nav-${{ matrix.browser }}-results
+          path: test-results/
+          retention-days: 7

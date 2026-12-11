@@ -78,7 +78,7 @@ async function signIn(page, log, { plan = 'free', dashboards = null } = {}) {
 
 async function settled(page) {
     await page.waitForFunction(() => window.__climalytix && window.__climalytix.state.loading.length === 0
-        && Object.keys(window.__climalytix.state.datasets).length === 5, null, { timeout: 60_000 });
+        && Object.keys(window.__climalytix.state.datasets).length === 6, null, { timeout: 60_000 });
     await page.locator('.pp-consent-banner').evaluateAll((els) => els.forEach((e) => e.remove()));
 }
 const st = (page) => page.evaluate(() => window.__climalytix.state);

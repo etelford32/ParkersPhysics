@@ -1,0 +1,164 @@
+name: nav-real-mobile
+
+# The nav's TOUCH scenarios (tests/helpers/nav-touch-scenarios.mjs, the same
+# set tests/nav-touch.spec.js runs in Playwright's emulated phones) on REAL
+# mobile browsers, through scripts/real-mobile-nav.mjs:
+#   - mobile Safari on the iOS Simulator (iPhone + iPad), via safaridriver;
+#   - the Chrome APK on an Android emulator, via Playwright's adb support.
+# Two of the touch bugs found so far were platform behaviour (WebKit's missing
+# click on a non-clickable tap, touch adjustment), which an emulated phone
+# only approximates. Each run ends with the NEGATIVE CONTROLS, which must be
+# caught. Results (verdict + frame records + a screenshot) are uploaded.
+
+on:
+  pull_request:
+    paths:
+      - 'js/nav.js'
+      - 'js/nav-styles.css'
+      - 'tests/helpers/nav-*.mjs'
+      - 'scripts/real-mobile-nav.mjs'
+      - '.github/workflows/nav-real-mobile.yml'
+  push:
+    paths:
+      - 'js/nav.js'
+      - 'js/nav-styles.css'
+      - 'tests/helpers/nav-*.mjs'
+      - 'scripts/real-mobile-nav.mjs'
+      - '.github/workflows/nav-real-mobile.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    # NOT macos-latest: its iOS 26.5 simulator delivered every finger-up
+    # 7-15 s after the finger-down (traced, on a light page, with every way of
+    # tapping safaridriver offers) — each tap became a long press, which sends
+    # no click. macOS 15 runners carry the lighter iOS 18 simulators.
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    name: ios safari (${{ matrix.device }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Enable safaridriver
+        run: sudo safaridriver --enable
+      - name: Boot a simulator
+        run: |
+          xcrun simctl list runtimes
+          UDID=$(xcrun simctl list devices available -j | node -e '
+            const d = JSON.parse(require("fs").readFileSync(0)).devices;
+            const want = process.argv[1];
+            // Prefer iOS 18 (lighter than 26 on a VM), else the newest iOS.
+            const rt = Object.keys(d).filter(r => /iOS/.test(r)).sort().reverse();
+            const pref = [...rt.filter(r => /iOS-18/.test(r)), ...rt.filter(r => !/iOS-18/.test(r))];
+            const all = pref.map(r => [r, d[r]])
+              .flatMap(([, list]) => list);
+            const hit = all.find(x => x.name.startsWith(want + " ") && x.isAvailable);
+            if (!hit) { console.error("no " + want + " simulator"); process.exit(1); }
+            console.log(hit.udid);' "${{ matrix.device }}")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl list devices booted
+      - name: Start the dev server
+        run: |
+          PORT=3000 node dev-server.mjs > dev-server.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://localhost:3000/simulations.html && exit 0
+            sleep 1
+          done
+          cat dev-server.log; exit 1
+      # A freshly booted simulator's FIRST Safari launch is slow (onboarding,
+      # data migration): safaridriver timed out "finding or launching a
+      # compatible remote Safari" on the iPad three times in a row. Launch it
+      # once here, on the page under test, and let it settle.
+      - name: Warm up Safari in the simulator
+        run: |
+          # openurl itself timed out once on a simulator still busy after boot:
+          # retry, and never fail the job here — the session step reports.
+          for i in 1 2 3; do
+            xcrun simctl openurl "$UDID" http://localhost:3000/tools.html && break
+            echo "openurl attempt $i failed; retrying"; sleep 20
+          done
+          sleep 25
+          xcrun simctl terminate "$UDID" com.apple.mobilesafari || true
+          sleep 3
+      # tools.html: the same nav on a small page (a section hub, no WebGL).
+      # The simulator on GitHub's macOS VM is slow enough that on the heavy
+      # catalogue page one tap's finger-down reached Safari 19 s late and its
+      # finger-up 12 s after that (traced) — a long press, so no click.
+      - name: Real mobile Safari nav scenarios
+        run: >
+          node scripts/real-mobile-nav.mjs --platform ios --device ${{ matrix.device }}
+          --deviceName "$(xcrun simctl list devices booted -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices; console.log(Object.values(d).flat()[0].name)')"
+          --base http://localhost:3000 --page /tools.html --out real-mobile-results
+      - name: Upload results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nav-real-ios-${{ matrix.device }}
+          path: |
+            real-mobile-results/
+            dev-server.log
+          retention-days: 14
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    name: android chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the dev server
+        run: |
+          PORT=3000 node dev-server.mjs > dev-server.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://localhost:3000/simulations.html && exit 0
+            sleep 1
+          done
+          cat dev-server.log; exit 1
+      - name: Real Android Chrome nav scenarios
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          # The default RAM let the tab die mid-run (Playwright: "Target page
+          # ... has been closed", no error in the page) — give Chrome room.
+          ram-size: 4096M
+          heap-size: 512M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb shell pm list packages | grep -i chrome || true
+            adb shell dumpsys package com.android.chrome | grep -m1 versionName || true
+            echo "letting Google Play Services finish its first-boot updates"; sleep 60
+            adb logcat -c || true
+            node scripts/real-mobile-nav.mjs --platform android --base http://localhost:3000 --out real-mobile-results || { echo "--- logcat (chrome, memory, kills) ---"; adb logcat -d | grep -iE "chrome|lowmemory|lmkd|kill|crash|fatal" | tail -120; exit 1; }
+      - name: Upload results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nav-real-android
+          path: |
+            real-mobile-results/
+            dev-server.log
+          retention-days: 14

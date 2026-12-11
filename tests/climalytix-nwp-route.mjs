@@ -244,4 +244,38 @@ await ok('the production probe: a served run passes; every way of not serving on
     assert.equal(checkNwpProbe(null).problems.length, 1);
 });
 
+await ok('source=gefs reads the GEFS archive (its own pointer, its own freshness limits); a wrong source/grid is a 400', async () => {
+    const { RUN_LIMITS } = await import('../js/climalytix/point-tile.js');
+    const runMs = Date.now() - 40 * 3600_000;      // a normal GEFS age: stale for GFS, fresh for GEFS
+    resetBucket({ runMs, publish: false });
+    const m = { ...man, runMs, source: 'gefs', grid: '0p50' };
+    objects.set('fixture/manifest.json.gz', gzipSync(JSON.stringify(m)));
+    objects.set('climalytix/nwp/gefs/0p50/latest.json.gz',
+        gzipSync(JSON.stringify({ schema: 'climalytix.latest.v1', run: m.run, runMs, manifest: 'fixture/manifest.json.gz' })));
+    const g = await call('lat=40.00&lon=-105.25&source=gefs');
+    assert.equal(g.status, 200);
+    assert.ok(g.body.series, 'served from the gefs pointer');
+    assert.equal(g.body.source, 'climalytix-gefs');
+    assert.equal(g.body.freshness, 'fresh', `40 h is inside GEFS's ${RUN_LIMITS.gefs.fresh / 3600} h`);
+    assert.ok(requests.some((r) => r.key === 'climalytix/nwp/gefs/0p50/latest.json.gz'));
+    assert.ok(!requests.some((r) => r.key.startsWith('climalytix/nwp/gfs/')), 'never touches the GFS archive');
+    // GFS has no run here: the default source says so, and never borrows the GEFS one
+    const f = await call('lat=40.00&lon=-105.25&grid=1p00');
+    assert.equal(f.body.series, null);
+    assert.match(f.body.reasons[0], /^no_run_published/);
+    // the same age read as GFS would be stale
+    resetBucket({ runMs });
+    assert.equal((await call('lat=40.00&lon=-105.25&grid=1p00')).body.freshness, 'stale');
+    // gefs with nothing published: degraded, and named as the GEFS archive
+    resetBucket({ publish: false });
+    const d = (await call('lat=40&lon=-105&source=gefs')).body;
+    assert.equal(d.source, 'climalytix-gefs');
+    assert.match(d.note, /GEFS archive/);
+    assert.equal((await call('lat=40&lon=-105&source=gefs&grid=0p25')).status, 400, 'GEFS is 0.5° only');
+    assert.equal((await call('lat=40&lon=-105&source=ecmwf')).status, 400);
+    const { nwpPath } = await import('../js/climalytix/point-tile.js');
+    assert.equal(nwpPath({ lat: 40, lon: -105.25, source: 'gefs' }), '/api/climalytix/nwp?lat=40.00&lon=-105.25&source=gefs');
+    assert.equal(nwpPath({ lat: 40, lon: -105.25 }), '/api/climalytix/nwp?lat=40.00&lon=-105.25', 'the GFS URL is unchanged');
+});
+
 console.log(`\n${passed} passed`);

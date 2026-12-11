@@ -366,45 +366,37 @@ const noaaFill = v => (v == null || Number(v) <= -9990 || Number(v) > 1e20) ? nu
 
 // ── T1 fetchers ───────────────────────────────────────────────────────────────
 
-async function fetchWind(state) {
-    const raw = await fetchNoaa(NOAA.wind);
-    // Format: array of objects {time_tag, speed, density, temperature, bt, bz_gsm, bx_gsm, by_gsm}
-    // Rows are 1-minute samples; last non-fill entry is current.
-    if (!Array.isArray(raw) || raw.length === 0) return;
-
-    // Walk backwards to find the most recent ACTIVE row with a valid speed.
-    // Rows with active=false may be from an inactive instrument or data gap.
-    // Prefer DSCOVR proton_* fields; apply noaaFill to each independently.
-    for (let i = raw.length - 1; i >= 0; i--) {
-        const r   = raw[i];
-        // Skip inactive rows (instrument offline or data gap)
-        if (r.active === false) continue;
-        const spd = noaaFill(r.proton_speed) ?? noaaFill(r.speed);
-        if (spd == null) continue;
-        if (spd > 0)     state.speed = spd;
-        const den = noaaFill(r.proton_density) ?? noaaFill(r.density);
-        if (den != null && den > 0) state.density = den;
-        const tmp = noaaFill(r.proton_temperature) ?? noaaFill(r.temperature);
-        if (tmp != null && tmp > 0) state.temperature = tmp;
-        // IMF data: rtsw_wind_1m.json may NOT include bt/bz — those are in
-        // rtsw_mag_1m.json.  Try all known field name variants.
-        const bt  = noaaFill(r.bt) ?? noaaFill(r.bt_gsm);
-        if (bt  != null) state.bt = Math.abs(bt);
-        const bz  = noaaFill(r.bz_gsm) ?? noaaFill(r.bz) ?? noaaFill(r.bz_gse);
-        if (bz  != null) state.bz = bz;
-        const bx  = noaaFill(r.bx_gsm) ?? noaaFill(r.bx) ?? noaaFill(r.bx_gse);
-        if (bx  != null) state.bx = bx;
-        const by  = noaaFill(r.by_gsm) ?? noaaFill(r.by) ?? noaaFill(r.by_gse);
-        if (by  != null) state.by = by;
-        if (r.time_tag) state.wind_timestamp = new Date(r.time_tag);
-        break;
+/** Select by measurement time, not payload order (RTSW can be newest first). */
+export function latestOperationalRtswRow(raw, usable) {
+    let best = null;
+    for (const row of Array.isArray(raw) ? raw : []) {
+        if (row?.active === false || typeof row?.time_tag !== 'string' || !usable(row)) continue;
+        const iso = row.time_tag;
+        const t = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : iso + 'Z');
+        if (!Number.isFinite(t)) continue;
+        if (!best || t > best.t || (t === best.t && row.active === true && best.row.active !== true)) {
+            best = { row, t };
+        }
     }
+    return best;
 }
 
-// ── IMF magnetometer data (separate NOAA endpoint) ──────────────────────────
-// rtsw_wind_1m.json contains PLASMA data only (speed, density, temperature).
-// IMF Bt/Bz/Bx/By come from the MAGNETOMETER on a separate endpoint.
-// This was previously assumed to be in the same file but NOAA splits them.
+async function fetchWind(state) {
+    const raw = await fetchNoaa(NOAA.wind);
+    const speedOf = r => noaaFill(r.proton_speed) ?? noaaFill(r.speed);
+    const sample = latestOperationalRtswRow(raw, r => speedOf(r) > 0);
+    if (!sample) return;
+    const { row: r, t } = sample;
+    state.speed = speedOf(r);
+    const den = noaaFill(r.proton_density) ?? noaaFill(r.density);
+    if (den != null && den > 0) state.density = den;
+    const tmp = noaaFill(r.proton_temperature) ?? noaaFill(r.temperature);
+    if (tmp != null && tmp > 0) state.temperature = tmp;
+    state.wind_timestamp = new Date(t);
+}
+
+// NOAA serves magnetic field and plasma separately. Pick a complete set of
+// available field components from the latest operational magnetic row.
 async function fetchMag(state) {
     const MAG_URL = 'https://services.swpc.noaa.gov/json/rtsw/rtsw_mag_1m.json';
     let raw;
@@ -413,24 +405,18 @@ async function fetchMag(state) {
     } catch {
         return;  // mag data unavailable — retain previous values
     }
-    if (!Array.isArray(raw) || raw.length === 0) return;
-
-    for (let i = raw.length - 1; i >= 0; i--) {
-        const r = raw[i];
-        if (r.active === false) continue;
-        // Try all known IMF field name variants
-        const bt = noaaFill(r.bt) ?? noaaFill(r.bt_gsm);
-        if (bt == null) continue;
-        state.bt = Math.abs(bt);
-        const bz = noaaFill(r.bz_gsm) ?? noaaFill(r.bz) ?? noaaFill(r.bz_gse);
-        if (bz != null) state.bz = bz;
-        const bx = noaaFill(r.bx_gsm) ?? noaaFill(r.bx) ?? noaaFill(r.bx_gse);
-        if (bx != null) state.bx = bx;
-        const by = noaaFill(r.by_gsm) ?? noaaFill(r.by) ?? noaaFill(r.by_gse);
-        if (by != null) state.by = by;
-        if (r.time_tag) state.mag_timestamp = new Date(r.time_tag);
-        break;
-    }
+    const strengthOf = r => noaaFill(r.bt) ?? noaaFill(r.bt_gsm);
+    const sample = latestOperationalRtswRow(raw, r => Number.isFinite(strengthOf(r)));
+    if (!sample) return;
+    const { row: r, t } = sample;
+    state.bt = Math.abs(strengthOf(r));
+    const bz = noaaFill(r.bz_gsm) ?? noaaFill(r.bz);
+    const bx = noaaFill(r.bx_gsm) ?? noaaFill(r.bx);
+    const by = noaaFill(r.by_gsm) ?? noaaFill(r.by);
+    if (Number.isFinite(bz)) state.bz = bz;
+    if (Number.isFinite(bx)) state.bx = bx;
+    if (Number.isFinite(by)) state.by = by;
+    state.mag_timestamp = new Date(t);
 }
 
 async function fetchKp1m(state) {
