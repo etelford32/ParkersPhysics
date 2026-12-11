@@ -97,7 +97,7 @@ test('lighting: Lambert falloff, a dark night, emitted lamps, the map at noon', 
     const BINS = [[0.0, 0.1], [0.1, 0.2], [0.2, 0.35], [0.35, 0.5], [0.5, 0.65], [0.65, 0.8], [0.8, 0.95]];
     const run = async (mode, query) => {
         const page = await newPage(browser);
-        const errors = await boot(page, query, { clouds: false, lights: true });
+        const errors = await boot(page, query, { clouds: false, lights: true, quietSw: true });
         // ONE fixed place, the camera posed exactly on it, the Sun held
         // relative to it: nothing here depends on the hour the gate runs.
         await flyAndSettle(page, 35, 15, 3.0);

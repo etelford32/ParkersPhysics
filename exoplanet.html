@@ -83,6 +83,16 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-table td:last-child { text-align:right; white-space:nowrap; }
 .xp-table tr.xp-sec th { text-align:left; color:var(--xp-ink); font-weight:650; padding-top:10px; border-bottom:1px solid var(--xp-line); }
 .xp-table tr.xp-sec th small { color:var(--xp-ink-3); font-weight:400; }
+.xp-star-lede { font-size:.86rem; line-height:1.45; margin:0 0 8px; }
+.xp-swap { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 10px; align-items:center; margin:0 0 12px; padding:10px; border:1px solid rgba(255,120,190,.35); border-radius:8px; }
+.xp-swap label small { color:#ff9fd0; font-size:.72rem; margin-left:4px; }
+.xp-swap select { min-width:0; }
+.xp-swap-modes { grid-column:1 / -1; display:flex; gap:6px; flex-wrap:wrap; }
+.xp-swap .xp-star-lede { grid-column:1 / -1; margin:0; }
+.xp-star-t th[scope="col"] { text-align:right; color:var(--xp-ink-3); font-weight:500; font-size:.72rem; padding:2px 4px; }
+.xp-star-t th[scope="col"]:first-child { text-align:left; }
+.xp-star-t td.xp-sun { color:var(--xp-ink-3); text-align:right; white-space:nowrap; }
+.xp-star-t td.xp-v { text-align:right; white-space:nowrap; }
 .xp-badge { font-size:.62rem; border:1px solid var(--xp-line); border-radius:4px; padding:0 5px; color:var(--xp-ink-2); }
 .xp-badge[data-kind="measured"] { border-color:rgba(63,191,127,.6); color:#8fe0b6; }
 .xp-badge[data-kind="minimum"] { border-color:rgba(63,191,127,.6); color:#8fe0b6; border-style:dotted; }
@@ -118,6 +128,27 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-empty { color:var(--xp-ink-3); font-size:.8rem; padding:18px 0; }
 .xp-method { font-size:.76rem; color:var(--xp-ink-2); line-height:1.6; }
 .xp-method p + p { margin-top:7px; } .xp-method b { color:var(--xp-ink); }
+.xp-hist-scrub { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+.xp-hist-scrub input[type=range] { flex:1 1 220px; accent-color:#ffd36b; min-height:30px; }
+.xp-hist-when { font-size:.95rem; font-weight:650; margin:8px 0 4px; color:var(--xp-gold); }
+.xp-hist-opt { font-size:.74rem; color:var(--xp-ink-3); }
+.xp-hist-init { margin-top:8px; font-size:.82rem; }
+.xp-hist-init summary { cursor:pointer; color:var(--xp-ink-2); min-height:30px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.xp-hist-init-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px 14px; margin-top:6px; }
+.xp-hist-init-grid label { display:flex; flex-direction:column; gap:3px; }
+.xp-hist-init-grid span.xp-hist-opt { display:flex; flex-direction:column; gap:3px; }
+.xp-hist-seedrow { display:flex; gap:6px; }
+.xp-hist-seedrow input { flex:1; min-width:0; }
+.xp-hist-opt input[type=number] { font:inherit; font-size:.78rem; color:var(--xp-ink-2); background:#0b1120; border:1px solid var(--xp-line); border-radius:6px; padding:4px 8px; min-height:30px; }
+.xp-hist-opt input[disabled] { opacity:.5; }
+.xp-hist-opt select { font:inherit; font-size:.78rem; color:var(--xp-ink-2); background:#0b1120; border:1px solid var(--xp-line); border-radius:6px; padding:4px 8px; min-height:30px; }
+#xp-hist-chart { margin-top:6px; } .xp-hist-svg { width:100%; height:auto; display:block; cursor:crosshair; }
+.xp-hist-cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; margin-top:8px; }
+@media (max-width: 640px) { .xp-hist-cols { grid-template-columns:minmax(0,1fr); } }
+.xp-events { list-style:none; display:flex; flex-direction:column; gap:4px; max-height:280px; overflow:auto; }
+.xp-events .xp-btn { width:100%; text-align:left; font-size:.74rem; min-height:28px; }
+.xp-events b { color:var(--xp-ink); font-weight:600; margin-right:4px; }
+#xp-hist-body[hidden] { display:none; }
 .xp-legend { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:.7rem; color:var(--xp-ink-3); margin-top:8px; align-items:center; }
 </style>
 </head>
@@ -158,6 +189,65 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
         <span>drag to orbit · scroll to zoom · click another planet of the system to open it (their positions along their orbits are illustrative; their periods are real)</span>
       </div>
       <p class="xp-note" id="xp-scale-note"></p>
+    </section>
+    <section class="xp-panel" id="xp-history">
+      <h2>Through time <small>from the disk its star was born in to a billion years past today — watch the star brighten, the plates drift and the oceans come and go</small></h2>
+      <div class="xp-stagebar">
+        <button class="xp-btn" type="button" id="xp-hist-run">▶ Grow this planet's history</button>
+        <span id="xp-hist-status" class="xp-note" role="status"></span>
+      </div>
+      <details class="xp-hist-init" id="xp-hist-init">
+        <summary>Starting conditions <span id="xp-hist-init-sum" class="xp-note"></span></summary>
+        <div class="xp-hist-init-grid">
+          <label class="xp-hist-opt" for="xp-hist-water">Water
+            <select id="xp-hist-water">
+              <option value="calibrated">ends with today's amount</option>
+              <option value="forward">starts with the amount below</option>
+              <option value="accreted">starts with what its impacts delivered</option>
+            </select>
+          </label>
+          <label class="xp-hist-opt" for="xp-hist-oceans">Water at the start (Earth oceans)
+            <input id="xp-hist-oceans" type="number" min="0" max="50" step="0.1" placeholder="today's" disabled>
+          </label>
+          <label class="xp-hist-opt" for="xp-hist-air">Background gas (bar)
+            <input id="xp-hist-air" type="number" min="0" max="100" step="0.1" placeholder="the planet's">
+          </label>
+          <label class="xp-hist-opt" for="xp-hist-start">First climate
+            <select id="xp-hist-start">
+              <option value="warm">warm (the steady state)</option>
+              <option value="cold">frozen over (a cold start)</option>
+            </select>
+          </label>
+          <label class="xp-hist-opt" for="xp-hist-mig">Migration in the gas disk
+            <select id="xp-hist-mig">
+              <option value="on">drifts in to today's orbit (modelled)</option>
+              <option value="off">forms where it is today</option>
+            </select>
+          </label>
+          <label class="xp-hist-opt" for="xp-hist-impacts">Late impacts
+            <select id="xp-hist-impacts">
+              <option value="on">the Moon's record (assumed)</option>
+              <option value="off">none</option>
+            </select>
+          </label>
+          <span class="xp-hist-opt">Bombardment seed
+            <span class="xp-hist-seedrow"><input id="xp-hist-iseed" type="number" min="0" max="999999" step="1" placeholder="the planet's" aria-label="Bombardment seed"><button class="xp-btn" type="button" id="xp-hist-iroll" title="Roll another bombardment">🎲</button></span>
+          </span>
+        </div>
+        <p class="xp-note">These are what-ifs for the history only: the planet today is still the one above. With the water set to "ends with today's amount" the starting water is solved for; "what its impacts delivered" starts from the water the giant impacts brought (wet if the planet formed beyond the snow line, or if a wet impactor came from there — modelled, and a wide range); the background gas is the N₂-like air the history holds while CO₂ and steam come and go — the heat the air carries follows the total. Late impacts follow the Solar System's bombardment as the Moon recorded it, scaled to this planet's size, gravity and orbital speed — another star's debris is unknown; the seed decides when and where each one falls.</p>
+      </details>
+      <div id="xp-hist-body" hidden>
+        <div class="xp-hist-scrub">
+          <button class="xp-btn" type="button" id="xp-hist-play">▶ Play</button>
+          <input id="xp-hist-t" type="range" min="0" max="1000" step="1" aria-label="Time since the star formed">
+          <button class="xp-btn" type="button" id="xp-hist-today">Today</button>
+          <button class="xp-btn" type="button" id="xp-hist-exit">Back to the snapshot</button>
+        </div>
+        <div id="xp-hist-when" class="xp-hist-when"></div>
+        <div id="xp-hist-chart"></div>
+        <div class="xp-hist-cols"><div id="xp-hist-frame"></div><div id="xp-hist-events"></div></div>
+        <p class="xp-note">Time runs on a logarithmic axis through the opening act (shaded: violet, the disk and the giant impacts; red, the magma ocean) and linearly after it; the lightly shaded right end is a projection. The disk, the impacts and the magma ocean are a <b>schematic</b> of planet-formation results; the star's brightening, the carbon cycle, the water's escape and the plates are <b>models</b> whose coefficients were written from memory (flagged unverified in the code). The history is calibrated to land on today's star, today's water and today's continental fraction — but its plates have moved for billions of years, so its coastlines are its own, not the snapshot's.</p>
+      </div>
     </section>
 
     <section class="xp-panel">
@@ -200,6 +290,20 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
         <div class="xp-ctl"><label for="xp-sr">Planet radius <output id="xp-sr-v"></output></label><input id="xp-sr" type="range" min="-2" max="2" step="0.01"></div>
       </div>
       <div class="xp-stagebar"><button class="xp-btn" type="button" id="xp-reset">Reset to the catalogue planet</button></div>
+    </section>
+
+    <section class="xp-panel" id="xp-star-panel">
+      <h2>The star <small>what kind of star it is, how fast it spins and how active that makes it — set beside the Sun, computed by the same rules</small></h2>
+      <div class="xp-swap">
+        <label for="xp-swap">Swap the star <small>what-if</small></label>
+        <select id="xp-swap"></select>
+        <div class="xp-swap-modes" role="group" aria-label="What to keep when the star is swapped">
+          <button class="xp-btn" type="button" data-swapmode="sunlight" aria-pressed="true">Keep the sunlight</button>
+          <button class="xp-btn" type="button" data-swapmode="orbit" aria-pressed="false">Keep the orbit</button>
+        </div>
+        <p id="xp-swap-note" class="xp-star-lede"></p>
+      </div>
+      <div id="xp-star"></div>
     </section>
 
     <section class="xp-panel">
@@ -282,6 +386,7 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
     <p><b>Keeping an atmosphere.</b> Small, strongly lit planets lose their air. The "cosmic shoreline" (Zahnle &amp; Catling 2017) separates Solar System bodies with atmospheres from those without by starlight against escape velocity⁴; the line here is calibrated on Mercury, the Moon, Venus, Earth, Mars and Titan. Red dwarfs blast young planets with far more X-rays than their total light suggests, so around them it is optimistic.</p>
     <p><b>Mass and radius.</b> Most planets have only one of the two measured. The other comes from the Chen &amp; Kipping (2017) mean mass–radius relation, and the planet's bulk class (rocky, water-rich, gas envelope, giant) from its size compared with an Earth-like rock of the same mass. A radial-velocity mass is a minimum.</p>
     <p><b>Geography.</b> No exoplanet's surface has been seen, so the landscape is GROWN from a seed by simple versions of the processes that shape real planets. The seed places the plates (and the way each one turns), the patches of continental crust and the mantle plumes; everything after that follows from rules. Where plates meet, their relative motion makes collision ranges, volcanic arcs over sinking plates, deep trenches (bent down like an elastic plate under a load), ridges where they part and rifts where a continent splits. Heights come from floating crust (Airy isostasy: thick, light continental crust stands high, thin dense ocean crust low), ocean floor that sinks as it cools and ages away from its ridge (the GDH1 law the Sea Floor page uses), and volcanoes that grow until rock can bear no more — the tallest anything can stand is taken as 10 km × Earth's gravity ÷ the planet's, which is why Mars can carry a 22-km Olympus Mons. On a moving plate a plume leaves a chain of volcanoes older downstream, like Hawaii; under a single rigid shell (a "stagnant lid", like Mars or Venus) it piles one giant shield. Whether a planet has moving plates is an open question: the default (plates where there is liquid water on a planet bigger than Mars) is an assumption you can change. The water you set is poured in, the sea level is found so the oceans hold exactly that much (with the floor pressed down by the water's weight), and where the climate says rain falls as liquid, rivers route downhill, cut by stream power, and every bit of rock removed is laid down offshore. Mountains are colder by a lapse rate tied to the air. The units (ridge, trench, shelf, fold mountains…) name the process that made each place. Coefficients written from memory are flagged unverified in the code; the river cutting is a sketch of tens of millions of years, not a calibrated age; relief on the globe is shaded at ×12; sub-grid roughness is invented; no vegetation is drawn.</p>
+    <p><b>Through time.</b> The history runs the planet from its star's birth. The star's brightness comes from two laws joined where it settles down: a young star contracting at constant surface temperature (brightness falling as age<sup>−2/3</sup>, which follows from its contraction time) and the Sun's slow brightening on the main sequence (Gough 1981: 72 % of today's light at the start), stretched to the star's own lifetime. The disk lasts about 3 Myr; a rocky planet assembles by giant impacts in a time that grows with its orbital period (about 50 Myr at one year); the last impact melts the surface, which freezes in a few Myr if the starlight is below the runaway-greenhouse limit and stays molten for about 100 Myr above it (Hamano et al. 2013). Water escapes only while the starlight is above that limit: the hydrogen of the steam is driven off by the star's X-ray and extreme-ultraviolet light at the energy-limited rate (Luger &amp; Barnes 2015), and that light is not the star's total — a young star is saturated near a thousandth of its light for its first ~60 Myr (Gyr for a red dwarf), then fades as age<sup>−1.23</sup> (Ribas et al. 2005), so the late Sun drives off well under a metre of ocean per million years. The water comes out of the mantle over about half a billion years; by default the starting inventory is solved so the planet ends with today's water. The plates move as rigid caps on their own poles; where they part new ocean floor appears, where they meet the older, denser floor sinks and the other side grows a volcanic arc, and where continents collide the crust thickens into mountains that wear down over about 150 Myr. Continental area follows a growth curve that ends at today's amount (an assumption: how fast continents grew is debated), and the boundaries are redrawn every 150–300 Myr. For an Earth-like atmosphere with water and moving plates, the carbon dioxide in the air is set at every step by the balance between volcanoes and rock weathering (Walker, Hays &amp; Kasting 1981), with the greenhouse strength of CO₂ fitted through Earth's, Venus's and the CO₂-doubling forcing; a snowball keeps its ice until volcanic CO₂ builds up enough to melt it. Past the limit the oceans boil into a steam atmosphere near 1500 K, which on Earth lasts billions of years at that slow escape; a planet that does lose its water becomes a dry hothouse as volcanic CO₂ piles up. The history is drawn on a coarser grid than the snapshot, so its coastlines are blockier.</p>
     <p><b>What is invented.</b> The geography's seed and fine roughness, the cloud swirls, a giant's band pattern and its colour family, and the spin rate of a planet that is not locked. The colours follow the model's surface classes, temperatures and geologic units. Fits marked "modelled" were written from the cited papers' published forms without access to the papers at build time and are flagged unverified in the code.</p>
     <p><b>Data.</b> Open Exoplanet Catalogue (Rein 2012), baked 2026-11-30; planets around two stars at once (circumbinary) and hosts without a temperature are not included.</p>
   </section>

@@ -31,6 +31,7 @@ import {
   removeLocationFromList, locationId,
 } from './user-location.js';
 import { solarPosition } from './sun-altitude.js';
+import { cellsFromBand } from './ovation-grid.js';
 import { openGate, consumeResume, hasProvisionalAccount } from './gate-modal.js';
 
 /* ════ lightweight physical odds model (identical to aurora.html sketch) ════ */
@@ -98,13 +99,26 @@ function peakText(lon) { const c = magMidnightMin(lon); return { center: fmtHM(c
  * mark solar midnight (deepest sun) as the substorm-peak proxy. Times are in
  * the LOCATION's local clock (lon/15h offset — solar, not political, which is
  * the right frame for "when to look up"). */
-function tonightWindow(lat, lon) {
+function tonightWindow(lat, lon, dayOffset = 0) {
   const offMs = (lon / 15) * 3600e3;                    // location-local = UTC + offMs
   const now = new Date();
   const loc = new Date(now.getTime() + offMs);          // location-local "now"
-  // Anchor the 24h scan at the location's local noon today so the whole night
-  // (which straddles UTC midnight) is covered in one pass.
-  const noonLocalUTC = Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate(), 12, 0, 0) - offMs;
+  // Anchor the 24h scan at a local noon so the whole night (which straddles
+  // UTC midnight) is covered in one pass. "Tonight" is the night that starts
+  // at TODAY's noon — except between local midnight and noon, when it is the
+  // night still in progress (yesterday's noon anchor): checking at 01:00 used
+  // to show the NEXT evening. dayOffset n gives the n-th night after tonight.
+  // Morning after the night has ended ⇒ "tonight" is the coming evening.
+  let base = 0;
+  if (loc.getUTCHours() < 12) {
+    const prev = nightScan(lat, lon, Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate() - 1, 12, 0, 0) - offMs, offMs);
+    if (prev.darkEndMs > now.getTime()) base = -1;
+  }
+  return nightScan(lat, lon, Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate() + base + dayOffset, 12, 0, 0) - offMs, offMs);
+}
+
+/** One local-noon-to-noon scan: the nautical-dark window and solar midnight. */
+function nightScan(lat, lon, noonLocalUTC, offMs) {
   const N = 144, stepMs = 600000;                        // 24h @ 10 min
   let minAlt = 99, minI = 0;
   const alt = new Array(N + 1);
@@ -120,7 +134,10 @@ function tonightWindow(lat, lon) {
   };
   if (minAlt >= DARK) {
     // Never gets dark enough tonight — high-summer / midnight-sun latitudes.
-    return { hasDark: false, twilightOnly: minAlt < -6, peak: fmt(minI), minAlt };
+    // Still report the darkest stretch (±3 h about solar midnight) so the
+    // week's Kp can be read over the right hours.
+    return { hasDark: false, twilightOnly: minAlt < -6, peak: fmt(minI), minAlt,
+             darkStartMs: noonLocalUTC + (minI - 18) * stepMs, darkEndMs: noonLocalUTC + (minI + 18) * stepMs };
   }
   // Walk out from the darkest sample to the nautical-dark boundaries.
   let s = minI, e = minI;
@@ -171,15 +188,26 @@ function buildWeek() {
 
 /** Override nights 1–3 with the live SWPC 3-day Kp peak (freshest signal for
  *  the near term). Shared by patchOperational and the outlook re-apply so the
- *  two async fetches converge regardless of arrival order. */
+ *  two async fetches converge regardless of arrival order.
+ *
+ *  A night is THAT NIGHT'S DARK WINDOW at the selected location — never a
+ *  fixed "6–30 h from now" slice, which late in the evening skipped the rest of
+ *  tonight and called tomorrow night "Tonight". Location-dependent, so it is
+ *  re-run by selectLocation. A 3-hour SWPC block counts when it overlaps the
+ *  window's still-to-come part. */
 function patchNearTerm() {
   const e = state.kpEntries; if (!Array.isArray(e) || !e.length) return;
+  const nowH = 0;
   for (let n = 0; n < 3; n++) {
     if (!state.week[n]) continue;
-    const lo = n * 24 + 6, hi = n * 24 + 30;
-    const pk = e.filter(x => x.t_hours_from_now >= lo && x.t_hours_from_now < hi)
-                .reduce((a, x) => Math.max(a, x.kp || 0), 0);
-    if (pk > 0) { state.week[n].med = clampKp(pk); state.week[n].lo = clampKp(pk - 0.4); state.week[n].hi = clampKp(pk + 0.5); state.week[n].driver = 'noaa-3day'; }
+    const w = tonightWindow(state.user.lat, state.user.lon, n);
+    const lo = Math.max(nowH, (w.darkStartMs - Date.now()) / 3600e3);
+    const hi = (w.darkEndMs - Date.now()) / 3600e3;
+    if (!(hi > lo)) continue;
+    const blocks = e.filter(x => Number.isFinite(x.t_hours_from_now) && x.t_hours_from_now < hi && x.t_hours_from_now + 3 > lo);
+    if (!blocks.length) continue;
+    const pk = blocks.reduce((a, x) => Math.max(a, x.kp || 0), 0);
+    state.week[n].med = clampKp(pk); state.week[n].lo = clampKp(pk - 0.4); state.week[n].hi = clampKp(pk + 0.5); state.week[n].driver = 'noaa-3day';
   }
 }
 
@@ -298,9 +326,14 @@ function renderOutlookStatus() {
 async function fetchSkill() {
   try {
     const r = await fetch('/api/aurora/skill', { mode: 'cors' });
-    const j = await r.json();
-    if (j?.data) renderSkill(j.data);
-  } catch (_) { /* no track record yet */ }
+    const j = await r.json().catch(() => null);
+    if (r.ok && j?.data) { renderSkill(j.data); return; }
+    throw new Error(j?.error || `HTTP ${r.status}`);
+  } catch (_) {
+    // Say so instead of leaving an empty slot under the chart.
+    const host = document.getElementById('au-skill');
+    if (host) host.innerHTML = `<span class="au-sk-h">Track record</span><span class="au-sk-pending">unavailable right now — the scoring service isn't answering.</span>`;
+  }
 }
 
 function renderSkill(s) {
@@ -322,14 +355,19 @@ function renderSkill(s) {
   host.innerHTML = html;
 }
 
-/** Forecast Kp at `h` hours from now, nearest 3-hourly SWPC block (null if
- *  the 3-day feed hasn't landed yet). Shared by the ensemble map + the
- *  hourly tonight curve so both read the same profile. */
+/** Forecast Kp at `h` hours from now: the 3-hourly SWPC block CONTAINING
+ *  that instant (an entry's t_hours_from_now is its block START). It used to
+ *  take the block whose START was nearest, which is the NEXT block for the
+ *  second half of every interval — the tonight curve's best hour ran up to
+ *  1.5 h early. null when the 3-day feed hasn't landed or h is outside it.
+ *  Shared by the ensemble map + the hourly tonight curve. */
 function kpAtHours(h) {
   const e = state.kpEntries; if (!Array.isArray(e) || !e.length) return null;
-  let best = null, bd = Infinity;
-  for (const x of e) { const d = Math.abs((x.t_hours_from_now || 0) - h); if (d < bd) { bd = d; best = x; } }
-  return best ? clampKp(best.kp || 0) : null;
+  for (const x of e) {
+    const t = x.t_hours_from_now;
+    if (Number.isFinite(t) && h >= t && h < t + 3) return clampKp(x.kp || 0);
+  }
+  return null;
 }
 
 /* ════ RENDER ════ */
@@ -446,7 +484,9 @@ function renderHero() {
   const host = document.getElementById('hero'); if (!host) return;
   host.innerHTML =
     tile('Tonight', 'Tonight · ' + fmt(t, { month: 'short', day: 'numeric' }), pT, vT, t.med, t.hi - t.med, false) +
-    tile('Best night this week', fmt(best, { weekday: 'long', month: 'short', day: 'numeric' }), bp, vB, best.med, best.hi - best.med, true);
+    tile('Best night this week', best === t
+      ? 'Tonight is the best of the week'
+      : fmt(best, { weekday: 'long', month: 'short', day: 'numeric' }), bp, vB, best.med, best.hi - best.med, true);
 }
 
 function renderWeek() {
@@ -692,7 +732,10 @@ async function hydrateLive() {
   if (state.hydrated) return;
   state.hydrated = true;
   try {
-    history = new AuroraHistory();
+    // AurOracle's OWN store: only SWPC's published power goes in (see the
+    // AuroraHistory constructor note — the shared store carries a different,
+    // ~20×-high scale written by earth.html).
+    history = new AuroraHistory({ dbName: 'auroracle_power_v2' });
     await history.open();
   } catch (_) { history = null; }
 
@@ -717,12 +760,22 @@ async function refreshLive() {
   const pn = cur.aurora_power_north_GW ?? cur.north_gw ?? null;
   const ps = cur.aurora_power_south_GW ?? cur.south_gw ?? null;
   const hole = (holes?.data?.holes || []).slice().sort((a, b) => Math.abs(b.lat_deg) - Math.abs(a.lat_deg))[0] || null;
-  state.live = { power_n: pn, power_s: ps, activity: cur.aurora_activity || null, bz, hole, updated: ovation?.data?.updated || null };
+  // 'swpc-published' (NOAA's own number) or 'grid-estimate' (route fallback,
+  // a quiet-day scale — shown with ≈ and never written into the history).
+  const powerSource = cur.source || (cur.derived ? 'grid-estimate' : null);
+  state.live = { power_n: pn, power_s: ps, activity: cur.aurora_activity || null, powerSource, bz, hole, updated: ovation?.data?.updated || null };
 
-  // Seed the 30-day history ring with this observation so AR(3)/Kp-blend has
-  // an anchor; returning visitors accumulate a real series across sessions.
-  if (history && Number.isFinite(pn)) {
-    try { history.ingest({ t: Date.now(), north_gw: pn, south_gw: ps, kp: state.kpForecast?.[0] ?? null, bz }); } catch (_) {}
+  // Seed the history from SWPC's published series (today since 00:00 UT, each
+  // row with the OBSERVED Kp of its block), so AR(3) and Kp-blend can fit on
+  // the first load instead of after an hour with the tab open. Returning
+  // visitors keep accumulating across days. Re-ingesting a row is an upsert.
+  const series = ovation?.data?.series;
+  if (history && powerSource === 'swpc-published' && Array.isArray(series)) {
+    for (const r of series) {
+      if (!Array.isArray(r)) continue;
+      const [t, n, s, kp] = r;
+      try { history.ingest({ t, north_gw: n, south_gw: s, kp }); } catch (_) {}
+    }
   }
 
   // Run the real ensemble forecaster (AR(3) + Kp-blend + persistence).
@@ -786,11 +839,30 @@ function renderEnsemble() {
   });
   blendRow += `</div>`; spreadRow += `</div>`;
 
-  const agree = maxCv < 0.18 ? ['Tight', COL('--c-status-live')] : maxCv < 0.4 ? ['Moderate', COL('--c-storm')] : ['Wide', COL('--c-status-error')];
-  host.innerHTML = rows + blendRow + spreadRow +
-    `<div class="au-agree" style="color:${agree[1]}"><span class="pip" style="background:${agree[1]}"></span>
-      Ensemble agreement: <b>${agree[0]}</b> — the three models ${agree[0] === 'Tight' ? 'concur' : agree[0] === 'Wide' ? 'disagree (low confidence)' : 'broadly agree'} on hemispheric power.</div>
-     <div class="au-ml-note">Hemispheric auroral power (GW), north. AR(3) sharpens with every 5-minute OVATION sample while this page is open.</div>`;
+  // Agreement needs at least two models with numbers. With one, the spread is
+  // ±0 by construction — it used to read "Tight — the three models concur"
+  // while AR(3) and Kp-blend were both blank.
+  const live = members.filter(([, c]) => HZ.some(h => memberVal(c, h) != null));
+  const cov = history?.coverage?.() || { n: 0 };
+  const withKp = (history?.all?.() || []).filter(r => Number.isFinite(r.north_gw) && Number.isFinite(r.kp)).length;
+  const why = [];
+  if (!ens.components?.ar) why.push(`AR(3) needs 15 samples of published power — ${cov.n} so far`);
+  if (!ens.components?.kp) why.push(withKp >= 12
+    ? 'Kp-blend found no Kp spread to fit yet'
+    : `Kp-blend needs 12 samples with an observed Kp — ${withKp} so far`);
+  let agreeHtml;
+  if (live.length < 2) {
+    agreeHtml = `<div class="au-agree" style="color:${COL('--c-text-muted')}"><span class="pip" style="background:${COL('--c-text-muted')}"></span>
+      Ensemble agreement: <b>not yet</b> — only ${live.length === 1 ? live[0][0] : 'no model'} has data.</div>`;
+  } else {
+    const agree = maxCv < 0.18 ? ['Tight', COL('--c-status-live')] : maxCv < 0.4 ? ['Moderate', COL('--c-storm')] : ['Wide', COL('--c-status-error')];
+    const who = live.length === 3 ? 'the three models' : `${live.map(m => m[0]).join(' and ')}`;
+    agreeHtml = `<div class="au-agree" style="color:${agree[1]}"><span class="pip" style="background:${agree[1]}"></span>
+      Ensemble agreement: <b>${agree[0]}</b> — ${who} ${agree[0] === 'Tight' ? 'concur' : agree[0] === 'Wide' ? 'disagree (low confidence)' : 'broadly agree'} on hemispheric power.</div>`;
+  }
+  host.innerHTML = rows + blendRow + spreadRow + agreeHtml +
+    (why.length ? `<div class="au-ml-note">${why.join(' · ')}.</div>` : '') +
+    `<div class="au-ml-note">Hemispheric auroral power (GW), north, as published by NOAA SWPC from OVATION. History is seeded from today's published series and grows every 5 minutes.</div>`;
 }
 
 function renderProbability() {
@@ -822,7 +894,9 @@ function renderDrivers() {
   if (L?.power_n != null) {
     const act = L.activity ? L.activity : (L.power_n >= 50 ? 'high' : L.power_n >= 20 ? 'active' : 'quiet');
     const col = L.power_n >= 50 ? COL('--c-status-error') : L.power_n >= 20 ? COL('--c-storm') : COL('--c-status-live');
-    html += chip('Hemispheric power (N)', `${L.power_n.toFixed(0)} GW · ${act}`, col);
+    const approx = L.powerSource === 'grid-estimate';
+    html += chip(approx ? 'Hemispheric power (N) · estimate' : 'Hemispheric power (N)',
+      `${approx ? '≈' : ''}${L.power_n.toFixed(0)} GW · ${act}`, col);
   }
   if (L && Number.isFinite(L.bz)) {
     const col = L.bz <= -5 ? COL('--c-status-error') : L.bz < 0 ? COL('--c-storm') : COL('--c-status-live');
@@ -914,7 +988,7 @@ function selectLocation(loc) {
     name: loc.name || loc.city || loc.displayName || 'your location',
     lat:  loc.lat, lon: loc.lon,
   };
-  buildMonth(); render();
+  buildWeek(); patchNearTerm(); buildMonth(); render();
   const slider = document.getElementById('au-prob-kp');
   if (slider) slider.value = Math.min(9, Math.max(1, threshold())).toFixed(1);
   renderProbability();
@@ -1028,11 +1102,20 @@ async function refreshAuroraGrid() {
     const r = await fetch('/api/noaa/aurora-grid', { mode: 'cors' });
     const j = await r.json();
     const d = j?.data;
-    if (!d || !Array.isArray(d.cells)) throw new Error('no cells');
-    state.cells = d.cells;
-    if (globe) { globe.setSubsolar(new Date()); globe.setAurora(d); }
+    // THE COMPLETE GRID (2026-12-10, js/ovation-grid.js cellsFromBand): the
+    // route's `cells` is capped at 700 and drops the oval's dim equatorward
+    // edge first, so the globe, "your sky" and the brightest-places list all
+    // read `band`. City lookups take every 1° cell; the globe draws every
+    // second longitude (the spacing its point size was tuned on). `cells`
+    // stays the fallback for a response without a band.
+    const full  = cellsFromBand(d?.band, { minProb: 4, lonStride: 1 });
+    const drawn = cellsFromBand(d?.band, { minProb: 4, lonStride: 2 });
+    if (!full && (!d || !Array.isArray(d.cells))) throw new Error('no cells');
+    state.cells = full ?? d.cells;
+    state.cellsSource = full ? 'band' : 'cells';
+    if (globe) { globe.setSubsolar(new Date()); globe.setAurora({ ...d, cells: drawn ?? d.cells }); }
     renderScopePower(d);
-    renderBrightest(d.cells);
+    renderBrightest(state.cells);
     const pip = document.getElementById('au-scope-pip'); if (pip) pip.classList.add('live');
   } catch (_) {
     state.cells = null;
@@ -1214,6 +1297,9 @@ function initSignedInPanel() {
   window.addEventListener('auth-changed', syncSignedIn);
   syncSignedIn();
 }
+
+/* ════ test/debug hook (read-only handles; nothing reads it in production) ════ */
+window.__auroracle = { state, get globe() { return globe; }, get history() { return history; } };
 
 /* ════ boot ════ */
 buildWeek(); buildMonth(); buildChips(); initGeo(); initProbSlider(); render();

@@ -5027,12 +5027,18 @@ window.addEventListener('swpc-update', (e) => {
         sepEl.style.color = sLevel >= 3 ? '#ff3300' : sLevel >= 1 ? '#ffd700' : '#aaa';
 
         // Aurora power from OVATION
-        const aN = sw.aurora_power_north ?? null;
+        // SWPC's published hemispheric power; '≈' marks the grid-integral
+        // fallback (js/ovation-power.js). Classes are that module's
+        // activityFor: quiet · moderate · active · high · extreme.
+        // 'none' = the feed's 2 GW boot placeholder, which no instrument reported.
+        const aN = sw.aurora_power_source === 'none' ? null : (sw.aurora_power_north ?? null);
+        const aApprox = sw.aurora_power_source === 'grid-estimate' ? '≈' : '';
         auroraEl.textContent = aN != null
-            ? `${aN.toFixed(0)} GW N · ${(sw.aurora_power_south ?? 0).toFixed(0)} GW S`
+            ? `${aApprox}${aN.toFixed(0)} GW N · ${aApprox}${(sw.aurora_power_south ?? 0).toFixed(0)} GW S`
             : '—';
         const aAct = sw.aurora_activity ?? 'quiet';
-        auroraEl.style.color = aAct === 'storm' ? '#ff8800' : aAct === 'active' ? '#ffd700' : '#4eff91';
+        auroraEl.style.color = (aAct === 'high' || aAct === 'extreme') ? '#ff8800'
+            : aAct === 'active' ? '#ffd700' : '#4eff91';
 
         // HF radio status from X-ray class
         const xClass = sw.xray_class ?? 'A1.0';

@@ -68,15 +68,22 @@ export const RE_PER_RJ = 1 / 0.091130294;     // 10.973
 // ── Sources (each fit, its paper, and whether it was checked) ──────────────
 export const SOURCES = {
     blackbody: { ref: 'Wyman, Sloan & Shirley 2013, JCGT 2(2) — analytic CIE 1931 fits', verified: false },
-    habitableZone: { ref: 'Kopparapu et al. 2013, ApJ 765, 131 (with erratum) — Seff(Teff) quartics, valid 2600–7200 K', verified: false },
+    habitableZone: { ref: 'Kopparapu et al. 2013, ApJ 765, 131 (with erratum) — Seff(Teff) quartics, valid 2600–7200 K', verified: 'search',
+        evidence: 'Sun-star terms READ in Kasting, Kopparapu, Ramirez & Harman 2014, PNAS 111, 12641 (PMC4156685): recent Venus 1.78, runaway 1.04, moist 1.01, maximum greenhouse 0.35, early Mars 0.32 — all five match. The a-terms of runaway (1.2456e-4) and recent Venus (1.4335e-4) were quoted in a search result reproducing Table 3; the b, c, d terms and the other a-terms are still UNCHECKED' },
     massRadius: { ref: 'Chen & Kipping 2017, ApJ 834, 17 — Forecaster mean relation (Terran / Neptunian / Jovian)', verified: false },
-    rockyRadius: { ref: 'Zeng, Sasselov & Jacobsen 2016, ApJ 819, 127 — Earth-like R ≈ M^(1/3.7)', verified: false },
-    redistribution: { ref: 'Cowan & Agol 2011, ApJ 729, 54 — ε, day/night temperatures', verified: false },
-    tidalLock: { ref: 'Gladman et al. 1996, Icarus 122, 166 — despinning timescale', verified: false },
-    shoreline: { ref: 'Zahnle & Catling 2017, ApJ 843, 122 — the cosmic shoreline (I ∝ v_esc⁴), here on BOLOMETRIC instellation, calibrated on Solar System bodies', verified: false },
-    calibration: { ref: 'NASA planetary fact sheets — Bond albedo and mean surface temperature of Venus, Earth, Mars', verified: false },
-    stellarMR: { ref: 'main-sequence R ∝ M^0.8 (M < 1 M☉), M^0.57 above — textbook approximation', verified: false },
-    rockMelt: { ref: 'basalt solidus ≈ 1400 K at low pressure (approximate)', verified: false },
+    rockyRadius: { ref: 'Zeng, Sasselov & Jacobsen 2016, ApJ 819, 127 — Earth-like R ≈ M^(1/3.7)', verified: 'search',
+        evidence: 'search results 2026-12-11 quote R/R⊕ = (1.07 − 0.21·CMF)(M/M⊕)^(1/3.7), valid 1–8 M⊕; at Earth’s core fraction (0.33) the prefactor is 1.00; Valencia et al. 2006 independently give R ∝ M^0.267–0.272' },
+    redistribution: { ref: 'Cowan & Agol 2011, ApJ 729, 54 — the MEANING of ε (0 none, 1 full); the pattern here, T⁴ = T_s⁴(ε + (1 − ε)w), is this page’s own area-mean-preserving law, NOT their formula', verified: false },
+    tidalLock: { ref: 'Gladman et al. 1996, Icarus 122, 166 — despinning timescale', verified: 'search',
+        evidence: 'search results 2026-12-11 quote τ_lock = ω a⁶ I Q / (3 G M² k₂ R⁵) attributed to Gladman et al. 1996 (arXiv 1407.1214) — the form tidalLockTimeYears uses; the k₂, Q, initial spin and α in TIDAL are separate and unchecked' },
+    shoreline: { ref: 'Zahnle & Catling 2017, ApJ 843, 122 — the cosmic shoreline (I ∝ v_esc⁴), here on BOLOMETRIC instellation, calibrated on Solar System bodies', verified: 'search',
+        evidence: 'search results 2026-12-11 quote the I ∝ v_esc⁴ power law, which the paper says is drawn by eye on Solar System bodies (an energy-limited line would go as v_esc³√ρ); a 2025 test finds a steeper index, p ≈ 5.9' },
+    calibration: { ref: 'NASA planetary fact sheets — Bond albedo and mean surface temperature of Venus, Earth, Mars', verified: 'search',
+        evidence: 'search results 2026-12-11: NASA fact sheets give Venus 737 K (464 °C) and Earth 15 °C mean; Mars −65 °C = 208 K (was 210 here — corrected); Bond albedo Earth 0.306 and Mars 0.250 confirmed; Venus 0.76 sits between the 0.75 and 0.77 of two fact-sheet copies' },
+    stellarMR: { ref: 'main-sequence R ∝ M^0.8 (M < 1 M☉), M^0.57 above — textbook approximation', verified: 'search',
+        evidence: 'search results 2026-12-11: arXiv 1407.2281 gives R as a piecewise power law with exponent 0.80 below 1 M☉ and 0.57 above, citing Kippenhahn & Weigert and Salaris & Cassisi — a statistical relation, not exact for any one star' },
+    rockMelt: { ref: 'mantle-rock (peridotite) solidus at the surface ≈ 1400 K (Hirschmann 2000)', verified: 'search',
+        evidence: 'search results 2026-12-11 quote Hirschmann 2000’s fit T(°C) = −5.104P² + 132.899P + 1120.661 (P in GPa): 1120.7 °C = 1394 K at the surface; a later analysis would lower it ~35 K. The old label said basalt, which was not what 1400 K is' },
     giantColours: { ref: 'Sudarsky, Burrows & Hubeny 2000/2003 — cloud classes by temperature (colours are illustrative)', verified: false },
 };
 
@@ -286,7 +293,7 @@ export function transitDepth(rE, starRadiusSun) {
 // t = ω a⁶ I Q / (3 G M*² k₂ R⁵), I = α M_p R². Initial spin, Q and k₂ are
 // ASSUMED per bulk kind; the answer is an order of magnitude and is quoted
 // as one.
-const TIDAL = {
+export const TIDAL = {
     solid: { spinH: 12, Q: 100, k2: 0.3, alpha: 0.33 },
     giant: { spinH: 10, Q: 1e5, k2: 0.5, alpha: 0.25 },
 };
@@ -306,7 +313,7 @@ export function tidalLockTimeYears({ aAU, starMassSun, mE, rE, solidSurface }) {
 export const CALIBRATION = {
     venus: { S: 1.911, albedo: 0.76, surfaceK: 737 },
     earth: { S: 1.000, albedo: 0.306, surfaceK: 288 },
-    mars:  { S: 0.431, albedo: 0.25, surfaceK: 210 },
+    mars:  { S: 0.431, albedo: 0.25, surfaceK: 208 },
 };
 export function greenhouseTauFor({ S, albedo, surfaceK }) {
     const teq = equilibriumTemperature(S, albedo);
@@ -546,7 +553,7 @@ export function temperatureTexture({ tempAt, meanK, epsilon, locked, boilK, soli
  * planet: { massME?, radiusRE?, massIsMinimum?, aAU?, periodDays?, e? }
  * star:   { teffK, massSun?, radiusSun?, ageGyr? }
  * opts:   { atmosphere?: key of ATMOSPHERES | 'auto', albedo?, tau?, epsilon?,
- *           pressureBar?, water?: 'none'|'seas'|'ocean', locked?: 'auto'|true|false }
+ *           pressureBar?, mu?, water?: 'none'|'seas'|'ocean', locked?: 'auto'|true|false }
  */
 export function assessPlanet(planet, starIn, opts = {}) {
     const prov = {};
@@ -614,6 +621,8 @@ export function assessPlanet(planet, starIn, opts = {}) {
     const tau = bulk.solidSurface ? (opts.tau ?? preset.tau) : 0;
     const epsilon = opts.epsilon ?? preset.epsilon;
     const pressureBar = bulk.solidSurface ? (opts.pressureBar ?? preset.pressureBar) : null;
+    // the mean molecular mass: the preset's, unless the caller's air is a mixture (history: CO₂ / steam added)
+    const mu = opts.mu ?? preset.mu;
     const water = bulk.solidSurface ? (opts.water ?? (atmKey === 'earth' ? 'seas' : 'none')) : 'none';
 
     const boilK = water !== 'none' ? boilingPointK(pressureBar || 0) : null;
@@ -630,14 +639,14 @@ export function assessPlanet(planet, starIn, opts = {}) {
     if (climateModel === 'ebm') {
         const openAlbedo = opts.albedo ?? (atmKey === 'earth' ? EBM_CALIBRATION.openAlbedo : preset.albedo);
         const both = solveBothStarts({
-            S, tau, openAlbedo, water: water !== 'none', D: transportFor(pressureBar, preset.mu),
-            locked, obliquityDeg, internalK: T_INTERNAL_K,
+            S, tau, openAlbedo, water: water !== 'none', D: transportFor(pressureBar, mu),
+            locked, obliquityDeg, internalK: opts.internalK ?? T_INTERNAL_K,
         });
         const start = opts.climateStart === 'cold' ? 'cold' : 'warm';
         const sol = both[start];
         ebm = {
             start, bistable: both.bistable, sol, other: both[start === 'warm' ? 'cold' : 'warm'],
-            D: transportFor(pressureBar, preset.mu), openAlbedo, obliquityDeg,
+            D: transportFor(pressureBar, mu), openAlbedo, obliquityDeg,
         };
         tempAt = (lat, lon) => ebmTemperatureAt(sol, lat, lon);
         meanK = sol.meanK;
@@ -650,7 +659,7 @@ export function assessPlanet(planet, starIn, opts = {}) {
     const pattern = surfaceFractions({ tempAt, boilK, n: 90 });
     const dayK = locked ? tempAt(0, 0) : tempAt(0, 0);
     const nightK = locked ? tempAt(0, Math.PI) : tempAt(Math.PI / 2 - 1e-6, 0);
-    const H = scaleHeightKm(meanK, preset.mu, g);
+    const H = scaleHeightKm(meanK, mu, g);
 
     return {
         ok: true,
@@ -662,7 +671,7 @@ export function assessPlanet(planet, starIn, opts = {}) {
         atmosphere: {
             key: atmKey, preset, assumed: !opts.atmosphereKnown && (!opts.atmosphere || opts.atmosphere === 'auto'),
             known: !!opts.atmosphereKnown,
-            albedo, tau, epsilon, pressureBar, water, scaleHeightKm: H, shoreline: shore,
+            albedo, tau, epsilon, pressureBar, mu, water, scaleHeightKm: H, shoreline: shore,
         },
         climate: {
             teqK: teq, meanK, dayK, nightK, boilK, tempAt,

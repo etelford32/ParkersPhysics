@@ -5,6 +5,7 @@ name: weather-time-kernels
 # touches them — seconds, no browser, no npm install (the tests import only
 # node:* and the repo's own ES modules):
 #
+#   composite-advisories.mjs   advisories never run on EarthView's synthetic frame
 #   weather-cube.mjs            the shared store: stencil geometry, PARITY with
 #                               the real WeatherFrameResolver across observed →
 #                               nowcast → seam → NWP (with a negative control),
@@ -46,6 +47,7 @@ on:
       - 'js/composite-indices.js'
       - 'js/temp-ramp.js'
       - 'tests/weather-cube.mjs'
+      - 'tests/composite-advisories.mjs'
       - 'tests/time-strip-model.mjs'
       - '.github/workflows/weather-time-kernels.yml'
   pull_request:
@@ -70,6 +72,7 @@ on:
       - 'js/composite-indices.js'
       - 'js/temp-ramp.js'
       - 'tests/weather-cube.mjs'
+      - 'tests/composite-advisories.mjs'
       - 'tests/time-strip-model.mjs'
       - '.github/workflows/weather-time-kernels.yml'
   workflow_dispatch:
@@ -104,3 +107,5 @@ jobs:
         run: node tests/weather-forecast-smoke.mjs
       - name: decode identity
         run: node tests/weather-decode-identity.mjs
+      - name: no advisories on a synthetic weather frame
+        run: node tests/composite-advisories.mjs

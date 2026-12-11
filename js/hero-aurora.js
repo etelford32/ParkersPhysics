@@ -47,8 +47,10 @@ import { matrixToQuaternion } from './hero-earth.js';
 const DEG = Math.PI / 180;
 const RAD = 180 / Math.PI;
 
-/** Probability (%) drawn at full strength. */
-export const P_FULL = 30;
+/** Probability (%) drawn at full strength — the one copy lives in
+ *  js/ovation-grid.js (EarthView's OVATION layer and its legend read it too). */
+import { P_FULL, bandField } from './ovation-grid.js';
+export { P_FULL };
 /** Below this peak probability an azimuth has no oval to stand a curtain on. */
 export const P_VALID = 5;
 /** The feed is stale after this long past its forecast time. */
@@ -233,7 +235,7 @@ export function footprintTexture(g, w = 360, h = 180) {
 
 /**
  * Everything the hero needs from one /api/noaa/aurora-grid response.
- * @param {object} json   the route's body ({ data: { cells, updated, north_gw, south_gw } })
+ * @param {object} json   the route's body ({ data: { band, cells, updated, north_gw, south_gw } })
  * @param {Date}   now
  * @returns {{ ok: true, north, south, footprint: Uint8Array, updatedMs: number,
  *             northGw: number, southGw: number, frame }
@@ -241,12 +243,20 @@ export function footprintTexture(g, w = 360, h = 180) {
  */
 export function auroraProduct(json, now) {
     const d = json?.data;
-    if (!d || !Array.isArray(d.cells)) return { ok: false, reason: 'malformed' };
-    if (!d.cells.length) return { ok: false, reason: 'empty' };
+    // THE COMPLETE GRID FIRST (2026-12-10, js/ovation-grid.js): the route's
+    // `band` is every 1° cell, while `cells` is capped at 700 and drops the
+    // DIMMEST cells first — the oval's equatorward edge (on NOAA's real
+    // quiet-day file the capped edge sat at 67° N where the grid's is 60°).
+    // `cells` is only the fallback for a response without a band.
+    const field = bandField(d?.band);
+    if (!field) {
+        if (!d || !Array.isArray(d.cells)) return { ok: false, reason: 'malformed' };
+        if (!d.cells.length) return { ok: false, reason: 'empty' };
+    }
     const updatedMs = Date.parse(d.updated ?? '');
     if (Number.isFinite(updatedMs) && (now.getTime() - updatedMs) / 1000 > STALE_S) return { ok: false, reason: 'stale' };
     const frame = dipoleFrame(now);
-    const g = ovationGrid(d.cells);
+    const g = field ?? ovationGrid(d.cells);
     const north = ovalFromGrid(g, frame, true);
     const south = ovalFromGrid(g, frame, false);
     if (!north && !south) return { ok: false, reason: 'no-oval' };
@@ -255,5 +265,6 @@ export function auroraProduct(json, now) {
         footprint: footprintTexture(g),
         updatedMs: Number.isFinite(updatedMs) ? updatedMs : NaN,
         northGw: +d.north_gw || 0, southGw: +d.south_gw || 0,
+        source: field ? 'band' : 'cells',
     };
 }
