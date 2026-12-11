@@ -252,6 +252,15 @@ tooltips at 90+) so grabbing a buried panel surfaces it. Gate:
   through `_stormFly`'s pending queue — a direct reference is a TDZ throw that
   takes the card down. The panel chrome (minimise, restore, drag, double-click
   reset) moved up beside the Storm Watch mount for the same reason.
+  The SWPC feed therefore runs EARLY too: on a live network its first
+  `swpc-update` can land while the module is suspended at that IndexedDB
+  `await`. The handler keeps `_lastSwState` at once and REPLAYS the newest
+  early update at the end of the module (`_swpcHandlerReady`), and
+  `_currentKp` is a `var` assigned only if unset — undeferred, the handler
+  threw "Cannot access '_currentKp' before initialization" for every live
+  visitor while every hermetic gate passed. Gate:
+  `tests/earth-swpc-early.spec.js` (holds the IndexedDB open, fires a Kp 8
+  update inside it; the old code put back is its negative control).
 - **`animate()` is a MAIN-THREAD DUTY CYCLE around `_animateFrame()`**: after a
   frame ≥ 60 ms the next waits half its length, and a pointerdown on page
   chrome (not the canvas) skips frames for 350 ms — inert on a GPU, `?evduty=0`
