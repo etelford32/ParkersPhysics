@@ -164,6 +164,82 @@ const MAX_LIGHT_STEPS   = 8;
  *  (see cloud-time.js windGainAt). */
 export const SAT_ADVECT_ALT_KM = 3.0;
 
+// ── Shared GLSL: the observed column ────────────────────────────────────────
+// ONE copy of how a march reads the satellite at a column: upstream by the
+// frame lead × wind, each disc by its own age, cross-faded with the previous
+// frame, confidence × the mode weight; and the IR top decoded against the
+// 2 m temperature. VOLUME_FRAG and the rain shafts (js/precip-shafts.js)
+// interpolate these strings — a shaft hangs from the base the march draws.
+// SAT_COLUMN_GLSL requires GEO_GLSL, INSET_GLSL_HELPERS, SAT_DETAIL_GLSL,
+// SAT_CONSTS_GLSL, ADVECT_DIR_GLSL, R_EARTH_M_C and the uniforms u_satellite,
+// u_sat_prev, u_sat_lead, u_sat_prev_lead, u_sat_blend, u_sat_weight,
+// u_flow_gain. NO BACKTICKS in here.
+export const SAT_CONSTS_GLSL = /* glsl */`
+const float SAT_WIND_GAIN  = ${windGainAt(SAT_ADVECT_ALT_KM).toFixed(4)};
+// Seconds a FULL G code (255) adds to the frame lead: the mosaic's G channel
+// is each disc's age behind the newest disc (cloud-time.js encodeAgeCode,
+// MOSAIC.ageCodeMin minutes per code), so every disc is advected by its own
+// lead — Phase 0.6, "EVERY DISC HAS ITS OWN TIME" in cloud-time.js.
+const float SAT_AGE_S      = ${AGE_FULL_SCALE_S.toFixed(1)};
+`;
+
+export const ADVECT_DIR_GLSL = /* glsl */`
+// ── Wind advection (mirrors cloud-time.js tangentFrame / advectDirection) ───
+// Local east / north at unit direction n in the Earth-fixed frame (spin axis
+// +Y, lon 0 at +X, 90°E at −Z — js/geo/coords.js). Displace UPSTREAM by the
+// wind for dtSec: the material at n now was at the returned direction dtSec
+// ago. First-order semi-Lagrangian; the leads are clamped on the JS side.
+vec3 advectDir(vec3 n, vec2 wind, float dtSec, float gain) {
+    vec3  east = vec3(n.z, 0.0, -n.x);
+    float el   = length(east);
+    east = el < 1e-6 ? vec3(1.0, 0.0, 0.0) : east / el;
+    vec3  north = cross(n, east);
+    float k = dtSec * gain * u_flow_gain / R_EARTH_M_C;
+    return normalize(n - (east * wind.x + north * wind.y) * k);
+}
+`;
+
+export const SAT_COLUMN_GLSL = /* glsl */`
+// The observed sample at column nObj (Earth-fixed unit direction) with the
+// 10 m wind there; .a is the confidence already times u_sat_weight. Call only
+// while u_satellite_on > 0.5 && u_sat_weight > 0.001.
+vec4 satColumn(vec3 nObj, vec2 wind) {
+    // The observed frame is sampled UPSTREAM of the sample point by the
+    // lead × wind: a frame stands in for an instant it was not taken
+    // at, and the cloud that is here now was there then. The same tap
+    // with an hours-long lead is the nowcast (see header).
+    vec3 nSat = advectDir(nObj, wind, u_sat_lead, SAT_WIND_GAIN);
+    vec4 sat  = sampleSat(nSat);   // seam-safe global + regional window (SAT_DETAIL_GLSL)
+    // Per-disc lead: an older disc is advected further by exactly its
+    // age behind the newest (G). The newest disc (g = 0) pays no second
+    // fetch; the branch is uniform within a disc.
+    if (sat.g > 0.001) {
+        nSat = advectDir(nObj, wind, u_sat_lead + sat.g * SAT_AGE_S, SAT_WIND_GAIN);
+        sat  = sampleSat(nSat);
+    }
+    if (u_sat_blend > 0.001) {
+        vec3 nPrev = advectDir(nObj, wind, u_sat_prev_lead, SAT_WIND_GAIN);
+        vec4 prev  = texture2D(u_sat_prev, normalToUVMip(nPrev));
+        if (prev.g > 0.001) {
+            nPrev = advectDir(nObj, wind, u_sat_prev_lead + prev.g * SAT_AGE_S, SAT_WIND_GAIN);
+            prev  = texture2D(u_sat_prev, normalToUVMip(nPrev));
+        }
+        sat = mix(sat, prev, u_sat_blend);
+    }
+    sat.a *= u_sat_weight;
+    return sat;
+}
+// IR cloud-top height (km) from the observed sample against the 2 m
+// temperature; -1 where the frame carries no IR top. Keep the
+// 26.85 - b*105 ramp in lockstep with IR_BT_WARM_K / IR_BT_COLD_K in
+// cloud-mosaic-core.js and with CLOUD_FRAG's copy.
+float satTopKm(vec4 sat, float t2mC) {
+    if (sat.b <= 0.02) return -1.0;
+    float btC = 26.85 - sat.b * 105.0;
+    return clamp((t2mC - btC) / 6.5, 0.0, 17.0);
+}
+`;
+
 export const VOLUME_VERT = /* glsl */`
 varying vec3 vWorldPos;
 void main() {
@@ -230,12 +306,7 @@ const float FLOW_PERIOD_S  = ${FLOW.periodSec.toFixed(1)};
 const float MORPH_RATE     = ${FLOW.morphRatePerSec.toExponential(6)};
 const float WIND_GAIN_ALOFT = ${FLOW.windGainAloft.toFixed(3)};
 const float WIND_GAIN_TOP_KM = ${FLOW.windGainTopKm.toFixed(2)};
-const float SAT_WIND_GAIN  = ${windGainAt(SAT_ADVECT_ALT_KM).toFixed(4)};
-// Seconds a FULL G code (255) adds to the frame lead: the mosaic's G channel
-// is each disc's age behind the newest disc (cloud-time.js encodeAgeCode,
-// MOSAIC.ageCodeMin minutes per code), so every disc is advected by its own
-// lead — Phase 0.6, "EVERY DISC HAS ITS OWN TIME" in cloud-time.js.
-const float SAT_AGE_S      = ${AGE_FULL_SCALE_S.toFixed(1)};
+${SAT_CONSTS_GLSL}
 
 // ── Noise ────────────────────────────────────────────────────────────────────
 // Same hash/value-noise construction as CLOUD_FRAG so the two paths share a
@@ -297,20 +368,7 @@ vec3 rotateY(vec3 p, float a) {
     return vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
 }
 
-// ── Wind advection (mirrors cloud-time.js tangentFrame / advectDirection) ───
-// Local east / north at unit direction n in the Earth-fixed frame (spin axis
-// +Y, lon 0 at +X, 90°E at −Z — js/geo/coords.js). Displace UPSTREAM by the
-// wind for dtSec: the material at n now was at the returned direction dtSec
-// ago. First-order semi-Lagrangian; the leads are clamped on the JS side.
-vec3 advectDir(vec3 n, vec2 wind, float dtSec, float gain) {
-    vec3  east = vec3(n.z, 0.0, -n.x);
-    float el   = length(east);
-    east = el < 1e-6 ? vec3(1.0, 0.0, 0.0) : east / el;
-    vec3  north = cross(n, east);
-    float k = dtSec * gain * u_flow_gain / R_EARTH_M_C;
-    return normalize(n - (east * wind.x + north * wind.y) * k);
-}
-
+${ADVECT_DIR_GLSL}
 // Surface → aloft wind gain (cloud-time.js windGainAt).
 float windGain(float altKm) {
     float x = clamp(altKm / WIND_GAIN_TOP_KM, 0.0, 1.0);
@@ -368,6 +426,7 @@ struct Column {
     float lclW;       // 1 where the LCL deck is drawn, 0 = the fixed deck law
 };
 
+${SAT_COLUMN_GLSL}
 Column columnAt(vec3 nObj) {
     Column c;
     vec2 uv   = normalToUV(nObj);
@@ -399,29 +458,10 @@ Column columnAt(vec3 nObj) {
     }
 
     if (u_satellite_on > 0.5 && u_sat_weight > 0.001) {
-        // The observed frame is sampled UPSTREAM of the sample point by the
-        // lead × wind: a frame stands in for an instant it was not taken
-        // at, and the cloud that is here now was there then. The same tap
-        // with an hours-long lead is the nowcast (see header).
-        vec3 nSat = advectDir(nObj, c.wind, u_sat_lead, SAT_WIND_GAIN);
-        vec4 sat  = sampleSat(nSat);   // seam-safe global + regional window (SAT_DETAIL_GLSL)
-        // Per-disc lead: an older disc is advected further by exactly its
-        // age behind the newest (G). The newest disc (g = 0) pays no second
-        // fetch; the branch is uniform within a disc.
-        if (sat.g > 0.001) {
-            nSat = advectDir(nObj, c.wind, u_sat_lead + sat.g * SAT_AGE_S, SAT_WIND_GAIN);
-            sat  = sampleSat(nSat);
-        }
-        if (u_sat_blend > 0.001) {
-            vec3 nPrev = advectDir(nObj, c.wind, u_sat_prev_lead, SAT_WIND_GAIN);
-            vec4 prev  = texture2D(u_sat_prev, normalToUVMip(nPrev));
-            if (prev.g > 0.001) {
-                nPrev = advectDir(nObj, c.wind, u_sat_prev_lead + prev.g * SAT_AGE_S, SAT_WIND_GAIN);
-                prev  = texture2D(u_sat_prev, normalToUVMip(nPrev));
-            }
-            sat = mix(sat, prev, u_sat_blend);
-        }
-        c.conf   = sat.a * u_sat_weight;
+        // The observed column (SAT_COLUMN_GLSL — the rain shafts read the
+        // SAME function, so the base they hang from is the base drawn here).
+        vec4 sat = satColumn(nObj, c.wind);
+        c.conf   = sat.a;
         float satShape = smoothstep(0.14, 0.86, sat.r);
         // The mosaic is the dominant coverage signal where it actually saw
         // the pixel; the feathered alpha keeps the handoff a gradient.
@@ -429,15 +469,7 @@ Column columnAt(vec3 nObj) {
         c.covLow  = mix(c.covLow,  satShape,        infl);
         c.covMid  = mix(c.covMid,  satShape * 0.85, infl * 0.8);
         c.covHigh = mix(c.covHigh, satShape * 0.70, infl * 0.7);
-
-        // IR cloud-top height → the column's real top. Keep the
-        // 26.85 − b·105 ramp in lockstep with IR_BT_WARM_K / IR_BT_COLD_K
-        // in cloud-mosaic-core.js and with CLOUD_FRAG's copy.
-        if (sat.b > 0.02) {
-            float t2mC = wx0.r * 110.0 - 60.0;
-            float btC  = 26.85 - sat.b * 105.0;
-            c.topKm    = clamp((t2mC - btC) / 6.5, 0.0, 17.0);
-        }
+        c.topKm   = satTopKm(sat, wx0.r * 110.0 - 60.0);
     }
     if (c.lclW > 0.0) {
         // AN OBSERVED TOP OUTRANKS THE LCL (weather-derived.js

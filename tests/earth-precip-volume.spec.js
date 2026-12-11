@@ -324,4 +324,72 @@ test.describe('EarthView rain shafts', () => {
         expect(inBand(high.lowest, high.baseBand), `a 6 km top keeps the LCL base (row ${high.lowest} vs ${high.baseBand.map(Math.round)})`).toBe(true);
         expect(errors, 'no page errors').toEqual([]);
     });
+
+    test('the rain shafts hang from the reconciled base; the LCL is the control', async ({ page }) => {
+        const { errors } = await boot(page);
+        await page.waitForFunction(() => !!window.__cloudBase && !!window.__precipShafts, null, { timeout: 60_000 });
+        await page.evaluate(() => { window.__precipShafts.layer.setVisible(true); });
+
+        const LAT = 10, LON = 20;
+        await page.evaluate(({ LAT, LON }) => {
+            const rot = window.__precipShafts.earthRot();
+            const dir = (la, lo) => {
+                const a = la * Math.PI / 180, b = lo * Math.PI / 180;
+                const x = Math.cos(a) * Math.cos(b), y = Math.sin(a), z = -Math.cos(a) * Math.sin(b);
+                const c = Math.cos(rot), s = Math.sin(rot);
+                return [x * c + z * s, y, -x * s + z * c];
+            };
+            const n = dir(LAT, LON), m = dir(LAT, LON + 8);
+            window.__evTestPose({ pos: m.map(v => v * 1.025), look: n.map(v => v * 1.025), up: m, fov: 40 });
+        }, { LAT, LON });
+        await page.waitForTimeout(2500);
+
+        // Desert air (LCL 3.81 km) raining 4 mm/h under an observed 2 km top.
+        // The observation goes into the CLOUD MARCH's inputs only; the shafts
+        // read it through their by-reference sync — that is the claim.
+        const measure = async (obs) => page.evaluate(async ({ LAT, LON, obs }) => {
+            const W = await import('/js/weather-derived.js');
+            const A = await import('/js/atmo-scale.js');
+            const C = window.__cloudBase, P = window.__precipShafts;
+            const col = { tC: 35, rhPct: 15, rateMmH: 4 };
+            const sat = { topKm: 2.0, radiusDeg: 4 };
+            C.setObs(obs);
+            C.plant({ lat: LAT, lon: LON, radiusDeg: 1.0, low: 0.95, ...col, sat });
+            P.plant({ lat: LAT, lon: LON, radiusDeg: 1.0, ...col, sat });
+            const res = P.soloRows({ x0: 0.42, x1: 0.58 });
+            const exag = P.state().exag;
+            const prof = P.layer._planted.profile;
+            P.plant(null); C.plant(null); C.setObs(true);
+            const rot = P.earthRot();
+            const dirW = (la, lo) => {
+                const a = la * Math.PI / 180, b = lo * Math.PI / 180;
+                const x = Math.cos(a) * Math.cos(b), y = Math.sin(a), z = -Math.cos(a) * Math.sin(b);
+                const c = Math.cos(rot), s = Math.sin(rot);
+                return [x * c + z * s, y, -x * s + z * c];
+            };
+            const rowOf = (altKm, dLon = 0) => (P.ndc(dirW(LAT, LON + dLon).map(q => q * A.radiusForAltitude(altKm, exag)))[1] * 0.5 + 0.5) * res.h;
+            let highest = -1;
+            for (let i = res.h - 1; i >= 0; i--) if (res.rows[i] > 0.05) { highest = i; break; }
+            const lcl = W.cloudBaseKm(col.tC, col.rhPct);
+            return { highest, maxAlpha: Math.max(...res.rows), lcl, profBase: prof.baseKm,
+                     recBand: [rowOf(prof.baseKm, 0), rowOf(prof.baseKm, 2)],
+                     lclBand: [rowOf(lcl, 0), rowOf(lcl, 2)] };
+        }, { LAT, LON, obs });
+
+        const rec  = await measure(true);
+        const ctrl = await measure(false);
+        console.log('rec', JSON.stringify(rec));
+        console.log('ctrl', JSON.stringify(ctrl));
+
+        const tol = 3;
+        const inBand = (row, band) => row >= Math.min(...band) - tol && row <= Math.max(...band) + tol;
+        expect(rec.profBase, 'the kernel lowers the shaft base under the observed top').toBeLessThan(rec.lcl - 2);
+        expect(rec.maxAlpha, 'the shaft is drawn').toBeGreaterThan(0.3);
+        expect(inBand(rec.highest, rec.recBand), `the shaft starts at the reconciled base (row ${rec.highest} vs ${rec.recBand.map(Math.round)})`).toBe(true);
+        // NEGATIVE CONTROL: with the reconciliation off the shaft starts at
+        // the LCL, kilometres above the observed cloud's bottom.
+        expect(inBand(ctrl.highest, rec.recBand), `control: the LCL shaft does not start at the reconciled base (row ${ctrl.highest})`).toBe(false);
+        expect(inBand(ctrl.highest, ctrl.lclBand), `control starts at the LCL (row ${ctrl.highest} vs ${ctrl.lclBand.map(Math.round)})`).toBe(true);
+        expect(errors, 'no page errors').toEqual([]);
+    });
 });

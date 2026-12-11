@@ -5674,7 +5674,7 @@ var _shaftsByHand = new URLSearchParams(location.search).get('shafts') === '1';
         u_wind:         cloudU.u_wind,
         u_wind_max:     cloudU.u_wind_max,
         u_sun_dir:      cloudU.u_sun_dir,
-    });
+    }, { satSource: cloudVolumeU });
     scene.add(precipShafts.quad);
     // Test / capture hook: plant a column into the shafts' OWN inputs (the
     // page's shared weather textures are never touched), run the kernel on

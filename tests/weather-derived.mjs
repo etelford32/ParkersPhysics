@@ -208,6 +208,25 @@ ok('the low deck stands on the LCL; the fixed deck in desert air is the control'
 }
 ok('an observed cloud top outranks the LCL; cap-only deletes the observed cloud (the control)');
 
+// ── 7d. The shaft profile hangs from the reconciled base ─────────────────────
+{
+    const col = { tC: 35, rhPct: 15, rateMmH: 4 };
+    const plain = W.shaftProfile(col);
+    assert.equal(plain.baseKm, plain.lclBaseKm, 'no observation: the shaft hangs from the LCL exactly');
+    assert.equal(plain.obsConflict, false);
+    const obs = W.shaftProfile({ ...col, topKm: 2.0, conf: 1 });
+    assert.ok(Math.abs(obs.baseKm - 1.1) < 1e-12, `under a 2 km top the base is 1.1 km (${obs.baseKm})`);
+    assert.equal(obs.lclBaseKm, plain.lclBaseKm);
+    assert.equal(obs.obsConflict, true);
+    // The base is the one reconcileLowBase draws — one rule for cloud and shaft.
+    assert.equal(obs.baseKm, W.reconcileLowBase(plain.lclBaseKm, 2.0, 1).base);
+    // The evaporation runs over the shorter column with the same law.
+    assert.equal(obs.evapDepthKm, W.evaporationDepthKm(col.tC, col.rhPct, col.rateMmH, obs.baseKm));
+    const high = W.shaftProfile({ ...col, topKm: 6.0, conf: 1 });
+    assert.equal(high.baseKm, plain.baseKm, 'a top above the LCL deck leaves the shaft on the LCL');
+}
+ok('the shaft profile hangs from the reconciled base');
+
 // ── 8. Provenance ────────────────────────────────────────────────────────────
 assert.ok(W.SOURCES.length >= 6 && W.SOURCES.every((s) => s.verified === false), 'every source unverified, said so');
 ok('every coefficient carries its source, unverified');

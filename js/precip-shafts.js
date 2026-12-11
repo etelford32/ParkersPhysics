@@ -47,7 +47,10 @@
 
 import * as THREE from 'three';
 import { GEO_GLSL } from './geo/coords.glsl.js';
-import { VolumeCompositor, createNeutralWindTexture } from './cloud-volume.js';
+import { VolumeCompositor, createNeutralWindTexture,
+         SAT_CONSTS_GLSL, ADVECT_DIR_GLSL, SAT_COLUMN_GLSL } from './cloud-volume.js';
+import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
+import { INSET_GLSL_HELPERS } from './geo/inset.glsl.js';
 import { SURFACE_CLEARANCE_R, R_EARTH_KM, radiusForAltitude } from './atmo-scale.js';
 import { PRECIP_SHAFT_GLSL, BASE_MAX_KM, DROP, shaftProfile } from './weather-derived.js';
 import { R_EARTH_M } from './cloud-time.js';
@@ -82,11 +85,28 @@ uniform float u_frame;
 uniform float u_gain;               // display opacity gain (1 = the extinction law)
 uniform float u_no_evap;            // 1 = the gate's negative control: rain never evaporates
 uniform int   u_steps;
+// The observed column — the cloud march's OWN entries (synced by reference
+// every frame from the volume uniforms), read through SAT_COLUMN_GLSL so a
+// shaft hangs from the base the march draws.
+uniform sampler2D u_satellite;
+uniform sampler2D u_sat_prev;
+uniform float u_satellite_on;
+uniform float u_sat_weight;
+uniform float u_sat_lead;
+uniform float u_sat_prev_lead;
+uniform float u_sat_blend;
+uniform float u_flow_gain;
+uniform float u_obs_base;           // 1 = an observed IR top below the LCL lowers the base (A/B: 0)
 
 const float R_EARTH_KM_C = ${R_EARTH_KM.toFixed(1)};
 const float R_EARTH_M_C  = ${R_EARTH_M.toFixed(1)};
 
 ${PRECIP_SHAFT_GLSL}
+${INSET_GLSL_HELPERS}
+${SAT_DETAIL_GLSL}
+${SAT_CONSTS_GLSL}
+${ADVECT_DIR_GLSL}
+${SAT_COLUMN_GLSL}
 
 float sh_hash(vec3 p) {
     p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -156,10 +176,20 @@ void main() {
         float tC = wx.r * 110.0 - 60.0;
         float rh = wx.b * 100.0;
         float baseKm = pdCloudBaseKm(tC, rh);
+        // The reconciled base can only be LOWER than the LCL, so a sample
+        // above the LCL is above the base either way — the satellite read is
+        // paid only below it.
+        vec2  wind = vec2(0.0);
+        if (altKm < baseKm && altKm >= 0.0) {
+            wind = (texture2D(u_wind, uv).rg * 2.0 - 1.0) * u_wind_max;
+            if (u_obs_base > 0.5 && u_satellite_on > 0.5 && u_sat_weight > 0.001) {
+                vec4 sat = satColumn(nObj, wind);
+                baseKm = pdReconciledBaseKm(baseKm, satTopKm(sat, tC), sat.a);
+            }
+        }
         if (altKm < baseKm && altKm >= 0.0) {
             float depthKm = baseKm - altKm;
             float sf = pdSnowFraction(pdWetBulbC(tC, rh));
-            vec2  wind = (texture2D(u_wind, uv).rg * 2.0 - 1.0) * u_wind_max;
             // Rate at the column straight above, for the fall speed; then the
             // precipitation that is HERE fell from the base upwind.
             float rate0 = texture2D(u_cloud_layers, uv).a * 10.0;
@@ -206,11 +236,21 @@ void main() {
     gl_FragColor = vec4(scattered, alpha);   // premultiplied, as the cloud march
 }`;
 
+/** The cloud march's observed-column entries the shafts read (by reference). */
+export const SAT_KEYS = ['u_satellite', 'u_sat_prev', 'u_satellite_on', 'u_sat_weight', 'u_sat_lead',
+    'u_sat_prev_lead', 'u_sat_blend', 'u_flow_gain', 'u_obs_base',
+    'u_sat_detail', 'u_sat_detail_bounds', 'u_sat_detail_on'];
+function satDefault(k) {
+    if (k === 'u_sat_detail_bounds') return new THREE.Vector4(0, 0, 1, 1);
+    if (k === 'u_satellite' || k === 'u_sat_prev' || k === 'u_sat_detail') return null;
+    return k === 'u_flow_gain' || k === 'u_obs_base' ? 1 : 0;
+}
+
 /** Build the layer. `shared` holds the page's live uniform entries
  *  (u_cloud_layers, u_weather, u_wind, u_wind_max, u_sun_dir) — shared by
  *  reference so the shafts read the same frame as the clouds. */
 export class PrecipShafts {
-    constructor(renderer, shared, { scale = 0.5, steps = 20 } = {}) {
+    constructor(renderer, shared, { scale = 0.5, steps = 20, satSource = null } = {}) {
         this.shared = shared;
         this.u = {
             u_cloud_layers: shared.u_cloud_layers,
@@ -228,8 +268,16 @@ export class PrecipShafts {
             u_no_evap:      { value: 0 },
             u_steps:        { value: steps },
         };
+        // The observed column is the CLOUD MARCH's: these entries are copied
+        // by reference from `satSource` (the volume uniforms) every update(),
+        // so a planted or swapped entry there reaches the shafts too. With no
+        // source the satellite is off and the shafts hang from the LCL.
+        this.satSource = satSource;
+        for (const k of SAT_KEYS) this.u[k] = satSource?.[k] ?? { value: satDefault(k) };
         const mat = new THREE.ShaderMaterial({
             vertexShader: VERT, fragmentShader: SHAFT_FRAG, uniforms: this.u,
+            // The observed tap reads the seam-safe UV, as the cloud march does.
+            defines: { GEO_SEAMLESS: 1 }, extensions: { derivatives: true },
             transparent: true, depthWrite: false, depthTest: false, side: THREE.BackSide,
             blending: THREE.CustomBlending,
             blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -258,6 +306,7 @@ export class PrecipShafts {
         u.u_earth_rot.value = earthRot;
         u.u_sim_time.value = simSec;
         u.u_frame.value = (u.u_frame.value + 1) % 4096;
+        if (this.satSource) for (const k of SAT_KEYS) u[k] = this.satSource[k];
         u.u_r_top.value = radiusForAltitude(BASE_MAX_KM, exag);
         this.mesh.scale.setScalar(u.u_r_top.value * 1.01);
     }
@@ -286,7 +335,11 @@ export class PrecipShafts {
         this.u.u_cloud_layers = { value: cloudLayers };
         // Calm air by default, so a gate reads the evaporation, not the lean.
         this.u.u_wind = calm ? { value: createNeutralWindTexture() } : this.shared.u_wind;
-        this._planted = { ...spec, profile: shaftProfile({ tC, rhPct, rateMmH }) };
+        // The planted column's own profile; an observed top planted into the
+        // MARCH (window.__cloudBase.plant({ sat })) reaches the shader through
+        // satSource — pass the same `sat` here for the matching JS profile.
+        const obs = spec.sat ? { topKm: spec.sat.topKm, conf: spec.sat.conf ?? 1 } : {};
+        this._planted = { ...spec, profile: shaftProfile({ tC, rhPct, rateMmH, ...obs }) };
         return this._planted;
     }
 

@@ -5,6 +5,38 @@ with the first slice of T4 (the strip under the slider) on top of it.**
 Author's direction for this work: consumer-oriented, UI-first, fast and easy.
 Everything else below is planned, not built.
 
+### 2026-12-11 — the rain shafts hang from the reconciled base
+
+- How the march reads the satellite at a column is now ONE GLSL copy,
+  exported from `js/cloud-volume.js`: `SAT_COLUMN_GLSL` (`satColumn` — the
+  upstream tap by frame lead × wind, each disc by its own age, the previous
+  frame's cross-fade, confidence × mode weight; `satTopKm` — the IR top
+  decoded against the 2 m temperature), with `SAT_CONSTS_GLSL` and
+  `ADVECT_DIR_GLSL` beside it. `columnAt` calls it (same arithmetic, moved
+  not changed) and `js/precip-shafts.js` interpolates the same strings.
+- The shafts hang from `pdReconciledBaseKm(LCL, satTopKm, conf)`: the drawn
+  cloud bottom and the top of the shaft are one number again in a column
+  where the observation and the LCL disagree. The satellite is read only
+  below the raw LCL (the reconciled base is never higher), so a dry column
+  pays nothing.
+- The observed column is the CLOUD MARCH's: `PrecipShafts({ satSource })`
+  copies the volume uniforms' satellite entries (and `u_obs_base`,
+  `u_flow_gain`) BY REFERENCE every `update()`, so a planted or swapped entry
+  there reaches the shafts; with no source the satellite is off and the
+  shafts hang from the LCL. `?cloudobs=0` switches both.
+- `shaftProfile({ …, topKm, conf })` (PURE) gives the same base
+  (`reconcileLowBase`), with `lclBaseKm` and `obsConflict` beside it; the
+  evaporation then runs over the SHORTER column with the same linear-S law —
+  an approximation, said in the kernel: the 2 m air that put the LCL higher is
+  the air the rain falls through.
+- Gates: `tests/weather-derived.mjs` §7d (no observation ⇒ the LCL exactly; a
+  2 km top ⇒ 1.1 km, equal to `reconcileLowBase`; a 6 km top ⇒ unchanged);
+  `tests/earth-precip-volume.spec.js` test 6 — desert air (LCL 3.81 km)
+  raining 4 mm/h under an observed 2 km top planted into the MARCH's inputs
+  only: the shaft's top row lands at the reconciled 1.1 km (row 126 in
+  121–126); with the reconciliation off it starts at the LCL (row 216 in
+  203–223), which the first assertion rejects.
+
 ### 2026-12-10 — the observed cloud top outranks the LCL
 
 - The problem task 8 left: the march caps every column at the satellite's IR
@@ -31,9 +63,8 @@ Everything else below is planned, not built.
   reconciled, the lowest cloud row lands in the 1.1–1.7 km band (row 130,
   alpha 1.0); cap-only draws NOTHING (alpha 0); under a 6 km top the base stays
   on the LCL (row 206 in 203–253).
-- Not reconciled: the rain shafts still hang from the raw LCL (they read no
-  satellite input), so in a conflicted column a shaft starts above the drawn
-  base; the decal/split-shell paths keep their fixed shells.
+- The rain shafts now hang from the same reconciled base (next entry). The
+  decal/split-shell paths keep their fixed shells.
 
 ### 2026-12-10 — task 8 shipped: the low deck stands on the LCL
 

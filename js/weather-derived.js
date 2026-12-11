@@ -302,17 +302,24 @@ export function hydrometeorFallMs(rateMmH, snowFrac = 0) {
  * @returns {{ baseKm, lclKm, dewPointC, wetBulbC, snowFrac, phase,
  *   evapDepthKm, reachesGround, virga, groundMassFrac, fallMs, extinctionPerKm }}
  */
-export function shaftProfile({ tC, rhPct, rateMmH }) {
+export function shaftProfile({ tC, rhPct, rateMmH, topKm = -1, conf = 0 }) {
     const td   = dewPointC(tC, rhPct);
     const lcl  = lclKm(tC, td);
-    const base = cloudBaseKm(tC, rhPct);
+    // An observed IR top below the LCL brings the base down (reconcileLowBase,
+    // the same rule the cloud march draws with); with no observation this is
+    // the LCL base exactly. The sub-cloud evaporation then runs over the
+    // SHORTER column with the same linear-S law — an approximation: the 2 m
+    // air that put the LCL higher is the air the rain falls through.
+    const lclBase = cloudBaseKm(tC, rhPct);
+    const rec  = reconcileLowBase(lclBase, topKm, conf);
+    const base = rec.base;
     const tw   = wetBulbC(tC, rhPct);
     const sf   = snowFraction(tw);
     const wet  = rateMmH >= DROP.rateFloor;
     const evap = wet ? evaporationDepthKm(tC, rhPct, rateMmH, base) : 0;
     const ground = wet ? survivingMass(base, evap) : 0;
     return {
-        baseKm: base, lclKm: lcl, dewPointC: td, wetBulbC: tw,
+        baseKm: base, lclBaseKm: lclBase, obsConflict: rec.conflict, lclKm: lcl, dewPointC: td, wetBulbC: tw,
         snowFrac: sf, phase: phaseOf(tw),
         evapDepthKm: evap,
         reachesGround: wet && ground > 0,
