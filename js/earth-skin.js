@@ -318,6 +318,21 @@ varying float vTerrShadow;         // 1 where a ridge blocks the Sun
 uniform sampler2D u_river;
 uniform float u_river_on;
 varying vec2  vPatchUv;
+// THE PER-RING DETAIL SLOPE (js/earth-terrain-detail.js): the ring's slope at TWICE the mesh's
+// resolution, (rise east, rise north, weight) per texel, read per PIXEL so the light is finer
+// than the triangles. Near the ring's outer edge it blends into the PARENT ring's texture by the
+// same alpha the geometry morphs with (vMorph), so the light meets the next ring with no seam.
+// detailTexel() is js/earth-terrain-detail.js DETAIL_GLSL, which the patch prepends.
+uniform sampler2D u_tdet;         // this ring's slope texture
+uniform float u_tdet_cells;       // its cells per side (texels − 1)
+uniform float u_tdet_on;          // 1 = this ring has its texture AND detail is switched on
+uniform sampler2D u_tdet_p;       // the parent ring's
+uniform float u_tdet_pcells;
+uniform vec4  u_tdet_pa;          // child uv → parent uv: (sx, sy, ox, oy)
+uniform float u_tdet_pon;         // 1 = the parent's texture is there to blend into
+varying float vMorph;               // TERRAIN_VERT's morph alpha (0 at the viewer, 1 on the ring's edge)
+varying vec3  vTEastW;              // world east / north tangents (the vertex normal's own frame)
+varying vec3  vTNorthW;
 const vec3 RIVER_ALBEDO = vec3(0.06, 0.20, 0.42);   // a display colour for modelled water, disclosed
 #endif
 
@@ -453,7 +468,20 @@ void main() {
 #ifdef EARTH_TERRAIN_DEM
     // The patch's real slope REPLACES the global map's bump where it exists
     // (adding both would count the same slope twice at the mesh's scale).
-    N = normalize(mix(N, normalize(vDemN), vDemGW * u_terrain_light));
+    // Per pixel where the detail texture has a slope: the GLSL twin of terrainNormal again,
+    // n = normalize(up − gx·east − gy·north) — the TRUE slope, at the texture's resolution.
+    vec3  demN = normalize(vDemN);
+    if (u_tdet_on > 0.5) {
+        vec4  gO = texture2D(u_tdet, detailTexel(vPatchUv, u_tdet_cells));
+        vec4  gP = texture2D(u_tdet_p, detailTexel(vPatchUv * u_tdet_pa.xy + u_tdet_pa.zw, u_tdet_pcells));
+        vec3  g  = mix(gO.xyz, gP.xyz, vMorph * u_tdet_pon);
+        // No parent texture yet: hand the band over to the (morphing) vertex slope instead, so the
+        // ring's edge still matches the ring outside it.
+        g.z *= 1.0 - vMorph * (1.0 - u_tdet_pon);
+        vec3  nD = normalize(N_base - g.x * normalize(vTEastW) - g.y * normalize(vTNorthW));
+        demN = normalize(mix(demN, nD, clamp(g.z, 0.0, 1.0)));
+    }
+    N = normalize(mix(N, demN, vDemGW * u_terrain_light));
 #endif
 
 #ifdef EARTH_PHYSICAL_LIGHT

@@ -70,6 +70,7 @@ import {
     inheritMask, viewerUv,
 } from './earth-terrain-lod.js';
 import { runTerrainJob } from './earth-terrain-worker.js';
+import { DETAIL, DETAIL_GLSL, parentUvAffine } from './earth-terrain-detail.js';
 
 const DEG = Math.PI / 180;
 
@@ -225,6 +226,9 @@ uniform vec3 u_morph;
 uniform vec2 u_morph_cfg;          // (cells per side, blend band in cells)
 
 varying vec2  vPatchUv;
+varying float vMorph;              // the morph alpha, for the per-pixel detail slope's blend (EARTH_FRAG)
+varying vec3  vTEastW;             // world east / north tangents of this vertex's frame
+varying vec3  vTNorthW;
 
 varying vec3  vDemN;
 varying float vDemGW;
@@ -273,6 +277,9 @@ void main() {
     vDemGW      = grad.z * (1.0 - aSkirt);
     vTerrShadow = aShadow * (1.0 - aSkirt);
     vPatchUv    = aPatchUv;
+    vMorph      = alpha;
+    vTEastW     = (modelMatrix * vec4(tEast, 0.0)).xyz;
+    vTNorthW    = (modelMatrix * vec4(tNorth, 0.0)).xyz;
 
     vec3 dpos = position * (1.0 + disp);
     vWorldPos = (modelMatrix * vec4(dpos, 1.0)).xyz;
@@ -317,7 +324,7 @@ export class EarthTerrainPatch {
         THREE, earthMesh, earthUniforms, fragmentShader,
         segs = SEGS, activateSpanDeg = 18, maxLevels = MAX_LEVELS, pxPerCell = PX_PER_CELL,
         exaggeration = 1, skirtDepth = 0.02,
-        heightSource = null, light = true, rivers = true, worker = true,
+        heightSource = null, light = true, rivers = true, worker = true, detail = true,
     }) {
         this._THREE   = THREE;
         this._parent  = earthMesh;
@@ -346,6 +353,9 @@ export class EarthTerrainPatch {
         this._lightBusy = false;
         this._drainDirty = false;
         this._drainBusy = false;
+        this._detailOn = !!detail;     // the per-pixel detail slope (js/earth-terrain-detail.js)
+        this._detailBusy = false;
+        this.detailState = null;
 
         this._shared = {
             u_terrain_exag:  { value: exaggeration },
@@ -373,12 +383,19 @@ export class EarthTerrainPatch {
             u_river:     { value: blank },
             u_morph:     { value: new THREE.Vector3(0.5, 0.5, 0) },
             u_morph_cfg: { value: new THREE.Vector2(this._segs, MORPH_BAND * this._segs / SEGS) },
+            u_tdet:       { value: blank },
+            u_tdet_cells: { value: 1 },
+            u_tdet_on:    { value: 0 },
+            u_tdet_p:     { value: blank },
+            u_tdet_pcells: { value: 1 },
+            u_tdet_pa:    { value: new THREE.Vector4(1, 1, 0, 0) },
+            u_tdet_pon:   { value: 0 },
         });
         const mat = new THREE.ShaderMaterial({
             vertexShader:   TERRAIN_VERT,
             // The composed EARTH_FRAG, verbatim, plus the one define that turns
             // on its terrain-light hook (normal + cast shadow) for this mesh only.
-            fragmentShader: '#define EARTH_TERRAIN_DEM\n' + this._frag,
+            fragmentShader: '#define EARTH_TERRAIN_DEM\n' + this._detailFrag(),
             extensions:     { derivatives: true },
             uniforms,
             side:           THREE.DoubleSide,   // skirt wall + winding-agnostic (blind-safe)
@@ -398,8 +415,16 @@ export class EarthTerrainPatch {
         return {
             k, mesh, geo, mat, uniforms, plan: null, latLon: null, gridCount: 0, hole: undefined,
             dem: null, landed: false, light: null, inherited: null, drain: null,
-            riverCanvas: null, riverTex: null,
+            riverCanvas: null, riverTex: null, blank,
+            detailTex: null, detailFor: null, detailWant: null,
         };
+    }
+
+    /** EARTH_FRAG with the detail lookup (DETAIL_GLSL, one copy) placed inside its terrain hook. */
+    _detailFrag() {
+        const anchor = 'const vec3 RIVER_ALBEDO';
+        if (!this._frag.includes(anchor)) throw new Error('EARTH_FRAG terrain hook moved: the detail lookup has no anchor');
+        return this._frag.replace(anchor, DETAIL_GLSL + anchor);
     }
 
     _startWorker() {
@@ -449,7 +474,7 @@ export class EarthTerrainPatch {
     /** The rings on screen, finest first: what each resolves and where its heights came from. */
     get levels() {
         return this._slots.filter((s) => s.plan).map((s) => ({
-            k: s.k, cellM: ringCellM(s.plan), halfSpanKm: s.plan.segs / 2 * s.plan.cellLat * 111.195,
+            k: s.k, cellM: ringCellM(s.plan), cellLat: s.plan.cellLat, halfSpanKm: s.plan.segs / 2 * s.plan.cellLat * 111.195,
             z: s.dem?.z ?? null, valid: s.dem?.valid ?? 0, n: s.gridCount, sources: s.dem?.sources ?? null,
             maxM: s.dem?.maxM ?? null, lonMin: s.plan.lonMin, lonSpan: s.plan.lonSpan,
             hole: !!s.hole,
@@ -462,8 +487,12 @@ export class EarthTerrainPatch {
         const f = on[0], c = on[on.length - 1];
         const cosLat = Math.cos((f.plan.latMin + f.plan.latMax) / 2 * DEG);
         const tileM = f.dem?.z != null ? 40_075_016 / (256 * 2 ** f.dem.z) * cosLat : null;
+        // The LIGHT resolves the detail texel (half a cell) where the texture is drawn — never
+        // finer than the elevation tile's own pixel; the GEOMETRY stays the mesh's.
+        const texelM = f.detailTex && this._detailOn ? ringCellM(f.plan) / DETAIL : null;
         return {
             nearM: Math.max(ringCellM(f.plan), tileM ?? 0), meshM: ringCellM(f.plan), tileM,
+            shadeM: Math.max(texelM ?? ringCellM(f.plan), tileM ?? 0), detail: texelM != null,
             reachKm: c.plan.segs / 2 * c.plan.cellLat * 111.195, levels: on.length,
         };
     }
@@ -493,8 +522,9 @@ export class EarthTerrainPatch {
         for (const s of this._slots) {
             s.mesh.visible = false; s.plan = null; s.dem = null; s.landed = false;
             s.light = null; s.inherited = null; s.drain = null; s.hole = undefined;
+            this._clearDetail(s);
         }
-        this.demState = null; this.lightState = null; this.riverState = null;
+        this.demState = null; this.lightState = null; this.riverState = null; this.detailState = null;
         this._topo++;
     }
 
@@ -565,7 +595,7 @@ export class EarthTerrainPatch {
     /** Put a generation's rings on screen together, with their holes and morph targets. */
     _swapAll(gen) {
         const n = gen.plan.levels.length;
-        for (const s of this._slots) if (s.k >= n && s.plan) { s.plan = null; s.mesh.visible = false; s.dem = null; s.light = null; s.drain = null; s.inherited = null; }
+        for (const s of this._slots) if (s.k >= n && s.plan) { s.plan = null; s.mesh.visible = false; s.dem = null; s.light = null; s.drain = null; s.inherited = null; this._clearDetail(s); }
         for (const [, it] of gen.items) {
             const s = this._slots[it.l.k];
             this._setGeometry(s, it.l, it.arrays);
@@ -596,6 +626,7 @@ export class EarthTerrainPatch {
         s.plan = l; s.latLon = latLon; s.gridCount = gridCount; s.hole = undefined;
         s.dem = null; s.landed = false; s.light = null; s.inherited = null; s.drain = null;
         this._clearRivers(s);
+        this._clearDetail(s);
         s.mesh.visible = this._active;
     }
 
@@ -607,6 +638,7 @@ export class EarthTerrainPatch {
         s.geo.attributes.aDem.array.set(h); s.geo.attributes.aDemW.array.set(w);
         s.geo.attributes.aDem.needsUpdate = true; s.geo.attributes.aDemW.needsUpdate = true;
         s.dem = { h, w, z: r.z, valid: r.valid, n: r.n, tiles: r.tiles, loaded: r.loaded, maxM: r.maxM, sources: r.sources ?? null };
+        s.detailWant = r.detailTiles ? { dem: s.dem, tiles: r.detailTiles } : null;
     }
 
     /** After any swap or landing: holes, morph targets, the aggregate DEM summary, and new passes. */
@@ -625,7 +657,76 @@ export class EarthTerrainPatch {
         this._topo++;
         this._lightDirty = true; this._drainDirty = true;
         this._runDrain();
+        this._syncDetail();
+        this._runDetail();
     }
+
+    // ── detail: each ring's slope at twice its mesh resolution, drawn per pixel ──────────────
+    /** One ring at a time, FINEST first (it is what the camera stands on); in the worker. */
+    _runDetail() {
+        if (this._detailBusy || !this._detailOn) return;
+        const s = this._slots.find((x) => x.plan && x.dem && x.detailWant && x.detailWant.dem === x.dem && x.detailFor !== x.dem);
+        if (!s) return;
+        const want = s.detailWant, plan = s.plan;
+        let tiles;
+        try { tiles = want.tiles(); } catch (e) { s.detailWant = null; return; }
+        this._detailBusy = true;
+        const t0 = performance.now();
+        this._jobs.run({ kind: 'detail', box: this._box(plan), tiles }).then((res) => {
+            this._detailBusy = false;
+            if (s.plan !== plan || s.dem !== want.dem) { this._runDetail(); return; }
+            s.detailFor = want.dem;
+            if (res.valid) this._setDetailTexture(s, res);
+            this._detailMs = performance.now() - t0;
+            this._syncDetail();
+            this._runDetail();
+        }).catch(() => { this._detailBusy = false; s.detailWant = null; this._runDetail(); });
+    }
+
+    _setDetailTexture(s, res) {
+        const THREE = this._THREE;
+        const tex = new THREE.DataTexture(res.tex, res.size, res.size, THREE.RGBAFormat, THREE.HalfFloatType);
+        tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
+        tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.generateMipmaps = false; tex.flipY = false;
+        tex.needsUpdate = true;
+        s.detailTex?.dispose();
+        s.detailTex = tex; s.detailCells = res.cells; s.detailInfo = { valid: res.valid, n: res.n, withSlope: res.withSlope };
+    }
+
+    _clearDetail(s) {
+        s.detailTex?.dispose();
+        s.detailTex = null; s.detailFor = null; s.detailWant = null; s.detailInfo = null;
+    }
+
+    /** Each ring's own texture and its PARENT's (the blend in the morph band), and the summary. */
+    _syncDetail() {
+        let rings = 0, finest = null;
+        for (const s of this._slots) {
+            const U = s.uniforms;
+            const has = !!(s.plan && s.detailTex);
+            U.u_tdet.value = has ? s.detailTex : s.blank;
+            U.u_tdet_cells.value = has ? s.detailCells : 1;
+            U.u_tdet_on.value = has && this._detailOn ? 1 : 0;
+            const parent = this._slots[s.k + 1];
+            const link = has && parent?.plan && parent.detailTex && holeFor(parent.plan, s.plan);
+            U.u_tdet_p.value = link ? parent.detailTex : s.blank;
+            U.u_tdet_pcells.value = link ? parent.detailCells : 1;
+            U.u_tdet_pon.value = link ? 1 : 0;
+            if (link) U.u_tdet_pa.value.fromArray(parentUvAffine(parent.plan, s.plan));
+            if (has) { rings++; if (!finest) finest = s; }
+        }
+        const on = this._slots.filter((s) => s.plan).length;
+        this.detailState = finest ? {
+            rings, of: on, on: this._detailOn,
+            texelM: ringCellM(finest.plan) / DETAIL, cells: finest.detailCells,
+            withSlope: finest.detailInfo?.withSlope ?? 0, n: finest.detailInfo?.n ?? 0,
+            ms: this._detailMs ?? null,
+        } : (on ? { rings: 0, of: on, on: this._detailOn } : null);
+    }
+
+    /** The A/B: per-pixel detail slope on (default) or the per-vertex slope alone. */
+    setDetailEnabled(on) { this._detailOn = !!on; this._syncDetail(); if (on) this._runDetail(); }
 
     _morphTargets(s, parent) {
         const n = s.gridCount, C = s.geo.attributes.aDemC;

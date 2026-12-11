@@ -5415,6 +5415,9 @@ try {
         // Nested rings to the horizon (js/earth-terrain-lod.js); ?terrainrings=1 draws only the
         // finest one — the A/B and the browser gate's control.
         maxLevels: Math.max(1, Math.min(8, Number(new URLSearchParams(location.search).get('terrainrings')) || 8)),
+        // Each ring's slope at twice its mesh resolution, lit per pixel (js/earth-terrain-detail.js);
+        // ?terraindetail=0 is the A/B (the per-vertex slope alone).
+        detail: new URLSearchParams(location.search).get('terraindetail') !== '0',
     });
     // Real elevation per vertex, through the shared tile store. A dead tile
     // route leaves the calibrated global map standing in — never fatal.
@@ -5442,6 +5445,9 @@ window.__evTerrain = () => ({
     settled: !!terrainPatch?.settled,
     resolution: terrainPatch?.resolution ?? null,
     setRivers: (on) => terrainPatch?.setRiversEnabled(on),
+    // The per-pixel detail slope (js/earth-terrain-detail.js): rings with a texture, texel size.
+    detail: terrainPatch?.detailState ?? null,
+    setDetail: (on) => terrainPatch?.setDetailEnabled(on),
     // Test hook: the globe's OWN relief shading (u_topology's bump). A scene built
     // on a synthetic elevation route zeroes it so the synthetic DEM is the only
     // terrain on screen — otherwise the real SRTM15+ relief under it shows through
@@ -16583,8 +16589,11 @@ function _tickLodReadout(nowMs) {
         const reachTxt = res ? `, coarser outward to ${Math.round(res.reachKm)} km in ${res.levels} rings` : '';
         // The light is the TRUE slope's, the height is exaggerated — say both.
         const ls = terrainPatch.lightEnabled ? terrainPatch.lightState : null;
-        const lightTxt = !ls ? '' : ls.night ? '; true-slope shading, night'
-            : `; true-slope shading, ${Math.round(100 * ls.shaded / Math.max(1, ls.shaded + ls.lit))} % in ridge shadow`;
+        // The light resolves the per-ring detail texel (half a mesh cell, never finer than the
+        // tile's own pixel) where it is drawn; the geometry and the cast shadows stay the mesh's.
+        const shadeTxt = ls && res?.detail ? `, slope every ${fmtM(res.shadeM)}` : '';
+        const lightTxt = !ls ? '' : ls.night ? `; true-slope shading${shadeTxt}, night`
+            : `; true-slope shading${shadeTxt}, ${Math.round(100 * ls.shaded / Math.max(1, ls.shaded + ls.lit))} % in ridge shadow`;
         // Which elevation drew it: GLO-30 up close, the Terrain Tiles where it has no file.
         const sv = dz?.sources;
         // GLO-30's licence asks for its credit wherever it is shown: short here, in full on hover.

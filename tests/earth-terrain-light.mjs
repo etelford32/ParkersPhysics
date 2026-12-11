@@ -212,7 +212,7 @@ ok('cost at the shipped mesh measured');
     // … which only the patch material sets: the globe and the six other pages compile the same text as before.
     assert.ok(!/#define EARTH_TERRAIN_DEM/.test(skin), 'earth-skin.js never defines it');
     assert.ok(!/EARTH_TERRAIN_DEM/.test(page), 'earth.html never defines it');
-    assert.ok(/'#define EARTH_TERRAIN_DEM\\n' \+ this\._frag/.test(patch), 'the patch material prepends it');
+    assert.ok(/'#define EARTH_TERRAIN_DEM\\n' \+ this\._detailFrag\(\)/.test(patch) && /return this\._frag\.replace\(anchor, DETAIL_GLSL \+ anchor\)/.test(patch), 'the patch material prepends it (EARTH_FRAG + the detail lookup)');
     // The vertex shader's normal is terrainNormal's expression (up − gx·east − gy·north, east from (z, 0, −x)),
     // on the ring's own slope blended toward its parent ring's over the morph band (the nested rings).
     assert.ok(/vec3  grad  = mix\(aDemGrad, aDemGradC, alpha\);/.test(patch), 'the slope morphs with the height');

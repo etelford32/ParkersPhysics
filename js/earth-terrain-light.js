@@ -110,18 +110,13 @@ export function patchGrid(h, w, { latMin, latMax, lonMin, lonSpan, segs }) {
 }
 
 /**
- * The per-vertex light inputs for the patch, in PATCH vertex order.
- * @returns {{ grad:Float32Array, shadow:Float32Array, sun:{altitudeDeg,azimuthDeg},
- *             night:boolean, shaded:number, lit:number, withSlope:number }}
- *   grad   (gx, gy, weight) per vertex — weight 0 where Sobel has no slope
- *   shadow 1 where a ridge blocks the Sun, else 0 (night: all 0 — night is not a shadow)
+ * The real-elevation slope per vertex, in PATCH vertex order: Climalytix's slopeAspect (Sobel on
+ * a 2-node baseline, cos φ east spacing) on the grid. Shared by lightAttributes (the mesh's
+ * vertices) and js/earth-terrain-detail.js (the finer per-ring detail grid) — one copy.
+ * @returns {{ grad:Float32Array, withSlope:number }} grad (gx, gy, weight) per vertex
  */
-export function lightAttributes(h, w, box, sunObj, { curvature = true, shadows = true } = {}) {
-    const g = patchGrid(h, w, box);
+export function slopeGradient(h, w, box, g = patchGrid(h, w, box)) {
     const nv = box.segs + 1, n = nv * nv;
-    const latC = (box.latMin + box.latMax) / 2, lonC = box.lonMin + box.lonSpan / 2;
-    const sun = sunAltAz(sunObj, latC, lonC);
-
     const { dzdx, dzdy } = slopeAspect(g);
     const grad = new Float32Array(n * 3);
     let withSlope = 0;
@@ -138,6 +133,22 @@ export function lightAttributes(h, w, box, sunObj, { curvature = true, shadows =
             }
         }
     }
+    return { grad, withSlope };
+}
+
+/**
+ * The per-vertex light inputs for the patch, in PATCH vertex order.
+ * @returns {{ grad:Float32Array, shadow:Float32Array, sun:{altitudeDeg,azimuthDeg},
+ *             night:boolean, shaded:number, lit:number, withSlope:number }}
+ *   grad   (gx, gy, weight) per vertex — weight 0 where Sobel has no slope
+ *   shadow 1 where a ridge blocks the Sun, else 0 (night: all 0 — night is not a shadow)
+ */
+export function lightAttributes(h, w, box, sunObj, { curvature = true, shadows = true } = {}) {
+    const g = patchGrid(h, w, box);
+    const nv = box.segs + 1, n = nv * nv;
+    const latC = (box.latMin + box.latMax) / 2, lonC = box.lonMin + box.lonSpan / 2;
+    const sun = sunAltAz(sunObj, latC, lonC);
+    const { grad, withSlope } = slopeGradient(h, w, box, g);
 
     const shadow = new Float32Array(n);
     let shaded = 0, lit = 0, night = !(sun.altitudeDeg > 0);

@@ -189,7 +189,7 @@ test('3D terrain is shaded by its own slope (light-off control)', async ({ page 
     expect(Math.abs(off.south - off.north), 'control: without the terrain light the flanks read alike').toBeLessThan((on.south - on.north) / 2);
     await page.waitForTimeout(1_200);
     const text = await page.evaluate(() => document.getElementById('ev-lod-sources').textContent);
-    expect(text).toMatch(/true-slope shading, \d+ % in ridge shadow/);
+    expect(text).toMatch(/true-slope shading(, slope every [\d.]+ k?m)?, \d+ % in ridge shadow/);
     expect(errors).toEqual([]);
 });
 
@@ -349,5 +349,65 @@ test('3D terrain with ?terrainrings=1 is one ring and misses the far ridge (cont
     const t = await page.evaluate(() => window.__evTerrain());
     expect(t.levels.length).toBe(1);
     expect(t.dem.maxM, 'one ring never reaches the far ridge').toBeLessThan(1100);
+    expect(errors).toEqual([]);
+});
+
+// ── 8. THE LIGHT IS FINER THAN THE MESH (js/earth-terrain-detail.js) ───────────────────────
+// East–west ridges exactly TWO mesh cells apart, phased so every vertex of the finest ring sits on
+// a zero crossing: the mesh is flat and its per-vertex slope is zero (a Sobel straddling a whole
+// wavelength), so without the detail texture the ground reads smooth. The detail texture samples
+// the same tiles at half a cell and draws the ridges per pixel. NEGATIVE CONTROL: detail off.
+const CORR = { base: 2000, amp: 60 };
+test('3D terrain is lit finer than its mesh: sub-cell ridges show per pixel (detail-off control)', async ({ page }) => {
+    const { planClipmap } = await import('../js/earth-terrain-lod.js');
+    const vp = page.viewportSize();
+    const plan = planClipmap({ lat: LAT, lon: LON, altKm: (DIST - 1) * 6371.0088, fovDeg: 40, heightPx: vp.height });
+    const lam = 2 * plan.levels[0].cellLat;
+    const corrAt = (lat) => CORR.base + CORR.amp * Math.sin(2 * Math.PI * lat / lam);
+    await mockDem(page, { heightAt: corrAt });
+    const errors = await boot(page, '?terrain3d=1', { clouds: false });
+    await flyAndSettle(page, LAT, LON, DIST);
+    await page.waitForFunction(() => {
+        const t = window.__evTerrain();
+        return t.dem && t.settled && t.detail && t.detail.rings >= 1;
+    }, null, { timeout: 180_000 });
+    await page.evaluate(() => window.__evTerrain().setGlobalBump(0));
+    const t = await page.evaluate(() => window.__evTerrain());
+    expect(t.levels[0].cellLat, 'the planted ridges are two cells of the ring actually drawn').toBeCloseTo(plan.levels[0].cellLat, 12);
+    // (bilinear between tile pixels leaves a few metres; the ridges themselves are ±60 m)
+    expect(t.levels[0].maxM, 'every vertex sits on a zero crossing: the mesh is all but flat').toBeLessThan(CORR.base + 0.1 * CORR.amp);
+    expect(t.detail.texelM).toBeCloseTo(t.levels[0].cellM / 2, 6);
+    // A low Sun from the south lights the ridges' south faces.
+    const { p, north } = await cameraFrame(page);
+    const alt = 15 * Math.PI / 180;
+    await setSun(page, p.map((v, i) => Math.sin(alt) * v - Math.cos(alt) * north[i]));
+    await page.waitForFunction(() => { const l = window.__evTerrain().light; return l && l.sun && Math.abs(l.sun.altitudeDeg - 15) < 1.5; }, null, { timeout: 60_000 });
+    /** Row-to-row texture in the screen's middle: the largest mean |row(y) − row(y + lag)|. */
+    const texture = (img) => {
+        const W = img.width, H = img.height, x0 = Math.round(W * 0.42), x1 = Math.round(W * 0.58);
+        const row = [];
+        for (let y = Math.round(H * 0.3); y < Math.round(H * 0.7); y++) { let s = 0; for (let x = x0; x < x1; x++) s += lum(img, x, y); row.push(s / (x1 - x0)); }
+        let best = 0;
+        for (let lag = 1; lag <= 8; lag++) { let d = 0; for (let y = 0; y + lag < row.length; y++) d += Math.abs(row[y] - row[y + lag]); best = Math.max(best, d / (row.length - lag)); }
+        return best;
+    };
+    const on = await canvasShot(page);
+    await page.evaluate(() => window.__evTerrain().setDetail(false));
+    await page.waitForTimeout(800);
+    const off = await canvasShot(page);
+    await page.evaluate(() => window.__evTerrain().setDetail(true));
+    if (process.env.TERRAIN_SHOTS) {
+        const fs = await import('node:fs');
+        fs.writeFileSync(`${process.env.TERRAIN_SHOTS}/detail-on.png`, on.png);
+        fs.writeFileSync(`${process.env.TERRAIN_SHOTS}/detail-off.png`, off.png);
+    }
+    const tOn = texture(on.img), tOff = texture(off.img);
+    console.log(`  sub-cell ridges: row-to-row texture ${tOn.toFixed(2)} with detail, ${tOff.toFixed(2)} without (control)`);
+    // MEASURED (2026-12-11, SwiftShader, a dim test scene under a 15° Sun): 1.66 vs 0.13 levels.
+    expect(tOn, 'the ridges show per pixel').toBeGreaterThan(1);
+    expect(tOff, 'control: the per-vertex light cannot see them').toBeLessThan(tOn / 5);
+    await page.waitForTimeout(1_200);
+    const text = await page.evaluate(() => document.getElementById('ev-lod-sources').textContent);
+    expect(text).toMatch(/true-slope shading, slope every \d+ m/);
     expect(errors).toEqual([]);
 });

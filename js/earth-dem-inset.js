@@ -170,6 +170,17 @@ export class EarthDemSource {
         const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
         this.last = { z, tiles: tiles.length, loaded, valid: out.valid, n: out.n, maxM: out.maxM, ms, sources, channel };
         this.lastBy.set(channel, this.last);
-        return out.valid ? { ...out, z, tiles: tiles.length, loaded, sources } : null;
+        // The SAME tiles, handed on for the per-ring detail slope (js/earth-terrain-detail.js):
+        // read from the store when asked (the pixels are copied to the worker then), so nothing
+        // is downloaded twice and a ring that never asks costs nothing.
+        const tileSet = { z, tiles, glo: useGlo, aws: !useGlo || (sources.awsTiles > 0) };
+        const detailTiles = () => this.tileData(tileSet);
+        return out.valid ? { ...out, z, tiles: tiles.length, loaded, sources, detailTiles } : null;
+    }
+
+    /** { z, glo, aws } with each the [{ x, y, data }] the store still holds (an evicted tile is simply absent). */
+    tileData({ z, tiles, glo, aws }) {
+        const pick = (src) => tiles.map((t) => ({ x: t.x, y: t.y, data: this.store.peek(t.z, t.x, t.y, src) })).filter((t) => t.data);
+        return { z, glo: glo ? pick('glo30') : null, aws: aws ? pick('aws') : null };
     }
 }

@@ -12,6 +12,7 @@
 import { lightAttributes, externalShadow } from './earth-terrain-light.js';
 import { drainageNetwork, cellAreaKm2 } from './earth-drainage.js';
 import { parentInflow, holeFor } from './earth-terrain-lod.js';
+import { detailTexture } from './earth-terrain-detail.js';
 
 /** One job → its result and the buffers to transfer. Shared with the inline fallback. */
 export function runTerrainJob(job) {
@@ -49,6 +50,13 @@ export function runTerrainJob(job) {
         }
         for (const res of out) if (res.acc) transfer.push(res.acc.buffer, res.downstream.buffer);
         return { result: { rings: out }, transfer };
+    }
+    // THE PER-RING DETAIL SLOPE (js/earth-terrain-detail.js): sample the ring's own tiles on a
+    // grid twice as fine as its mesh (~90 ms for 513² — measured — too much for the page's
+    // thread), take Climalytix's slope on it, pack it as half floats.
+    if (job.kind === 'detail') {
+        const r = detailTexture(job.box, job.tiles);
+        return { result: r, transfer: [r.tex.buffer] };
     }
     throw new Error(`unknown terrain job ${job.kind}`);
 }
