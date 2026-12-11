@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // tests/weather-derived.mjs — the rain-shaft kernel (js/weather-derived.js)
 //
 //   node tests/weather-derived.mjs
@@ -417,6 +418,64 @@ ${gjs}; return pdCloudBaseDimming;`)();
     assert.ok(!/\bpdCloudBaseKm\b/.test(W.CLOUD_UNDERSIDE_GLSL), 'the fragment twin carries no LCL code');
 }
 ok('a deck seen from below is darker by its two-stream T/R; a wisp is not');
+
+// ── 7i. The mid / high shells follow the observed top ───────────────────────
+{
+    const A = await import('../js/atmo-scale.js');
+    // Nothing observed (or no confidence, or bend off) ⇒ EXACTLY the fixed altitude.
+    for (const deck of ['mid', 'high']) {
+        assert.equal(W.deckShellAltKm({ deck }), A.DECK_ALTITUDE_KM[deck].mid);
+        assert.equal(W.deckShellAltKm({ deck, topKm: 4, conf: 0 }), A.DECK_ALTITUDE_KM[deck].mid);
+        assert.equal(W.deckShellAltKm({ deck, topKm: 4, conf: 1, bend: false }), A.DECK_ALTITUDE_KM[deck].mid);
+        // A top far above the deck does not touch it (the cap is above it).
+        near(W.deckShellAltKm({ deck: 'mid', topKm: 12, conf: 1 }), A.DECK_ALTITUDE_KM.mid.mid, 1e-9, 'mid under a high top');
+    }
+    // The free centroid is the deck's own symmetric profile's centre.
+    near(W.DECK_FREE.mid.km, 0.5 * (A.DECK_ALTITUDE_KM.mid.base + A.DECK_ALTITUDE_KM.mid.top), 1e-3, 'mid free centroid');
+    near(W.DECK_FREE.high.km, 0.5 * (A.DECK_ALTITUDE_KM.high.base + A.DECK_ALTITUDE_KM.high.top), 1e-3, 'high free centroid');
+    // A cap inside the deck pulls the shell UNDER the observed top, and it
+    // follows the top as it rises; the shell never stands above the cap's
+    // top edge while the deck is substantial.
+    let prev = -Infinity;
+    for (const t of [3.5, 4, 4.5, 5, 5.5, 6]) {
+        const z = W.deckShellAltKm({ deck: 'mid', topKm: t, conf: 1 });
+        assert.ok(z < t && z > prev, `mid shell under and following a ${t} km top (${z})`);
+        prev = z;
+    }
+    assert.ok(W.deckShellAltKm({ deck: 'high', topKm: 8, conf: 1 }) < 8, 'cirrus comes down to an 8 km top');
+    // The quadrature converges: the centroid at n = 96 matches a fine reference.
+    const fine = (deck, top) => { let m = 0, mz = 0; const N = 20000, a = W.DECK_QUAD.fromKm, b = W.DECK_QUAD.toKm;
+        for (let i = 0; i < N; i++) { const z = a + (i + 0.5) * (b - a) / N, p = W.marchDeckDensity(z, deck, top, 1); m += p; mz += p * z; }
+        return mz / m; };
+    for (const [deck, top] of [['mid', 4], ['mid', 5.5], ['high', 9], ['high', 12]])
+        near(W.deckCentroid(deck, top, 1).km, fine(deck, top), 0.01, `${deck} centroid at ${top} km converged`);
+    // NEGATIVE CONTROL: the fixed shell ignores the observation — at a
+    // 3.5 km top it stands > 1 km above the cloud the march draws.
+    assert.ok(A.DECK_ALTITUDE_KM.mid.mid - W.deckShellAltKm({ deck: 'mid', topKm: 3.5, conf: 1 }) > 1, 'the fixed mid shell is the control');
+    // The march reads the SAME cap + anvil constants (source text).
+    const cv = readFileSync(new URL('../js/cloud-volume.js', import.meta.url), 'utf8');
+    assert.ok(/MARCH_CAP\.aboveKm/.test(cv) && /MARCH_CAP\.anvilFromKm/.test(cv) && /MARCH_CAP\.anvilGain/.test(cv), 'the march interpolates MARCH_CAP');
+    assert.ok(!/col\.topKm \+ 0\.35|smoothstep\(7\.0, 13\.0/.test(cv), 'no retyped cap/anvil constants in the march');
+    // The GLSL twin (loops over a fixed count), transliterated.
+    const djs = W.DECK_SHELL_GLSL
+        .replace(/\bfloat\s+(\w+)\s*\(([^)]*)\)\s*\{/g, (_, name, args) => `function ${name}(${args.replace(/\bfloat\s+/g, '')}) {`)
+        .replace(/\bint\s+/g, 'let ')
+        .replace(/\bfloat\(/g, 'Number(')
+        .replace(/\bfloat\s+/g, 'let ')
+        .replace(/\b(abs|max|min)\(/g, 'Math.$1(')
+        .replace(/\bclamp\(/g, '__clamp(')
+        .replace(/\bsmoothstep\(/g, '__smooth(');
+    const GD = new Function(`const __clamp = (x, a, b) => Math.min(Math.max(x, a), b); ${SMOOTH}
+${djs}; return pdDeckShellAltKm;`)();
+    for (let i = 0; i <= 300; i++) {
+        const top = 1 + 16 * i / 300;
+        for (const [deck, code] of [['mid', 1], ['high', 2]])
+            for (const conf of [1, 0.4]) near(GD(code, top, conf, 1), W.deckShellAltKm({ deck, topKm: top, conf }), 1e-6, `GLSL ${deck} at ${top} km, conf ${conf}`);
+    }
+    near(GD(1, -1, 1, 1), A.DECK_ALTITUDE_KM.mid.mid, 0, 'GLSL: nothing observed');
+    near(GD(2, 8, 1, 0), A.DECK_ALTITUDE_KM.high.mid, 0, 'GLSL: bend off');
+}
+ok('the mid and high shells stand where the march draws their deck under an observed top');
 
 // ── 8. Provenance ────────────────────────────────────────────────────────────
 assert.ok(W.SOURCES.length >= 6 && W.SOURCES.every((s) => s.verified === false), 'every source unverified, said so');

@@ -5,6 +5,48 @@ with the first slice of T4 (the strip under the slider) on top of it.**
 Author's direction for this work: consumer-oriented, UI-first, fast and easy.
 Everything else below is planned, not built.
 
+### 2026-12-11 — the mid and high shells follow the observed cloud top
+
+The low shell stands on the LCL because the 2 m air gives it a physical base.
+The mid and high decks have none the page can compute — their base needs the
+humidity ALOFT, which is not loaded — so they were fixed at 4.5 / 9.5 km
+everywhere. What the page does have is the satellite's IR cloud top, and the
+3-D march already uses it (caps every deck at the observed top, thickens an
+anvil under a tall one). So on the flat path:
+
+- **The split mid (`DECAL_BEND` 2) and high (3) shells stand at the centroid
+  of the march's own deck under the observed top** (`weather-derived.js`
+  `deckShellAltKm`, GLSL twin `DECK_SHELL_GLSL` `pdDeckShellAltKm`): the
+  deck's profile at unit cover, capped as the march caps it (and for the
+  high deck with the march's anvil), integrated by a fixed 96-point midpoint
+  rule in both languages, and the shell is SHIFTED from its fixed altitude by
+  how far that moves the centroid from the free deck's (`DECK_FREE`). Nothing
+  observed / no confidence / `?cloudbend=0` ⇒ exactly 4.5 / 9.5 km; a deck
+  the cap removes (< `DECK_VANISH`, 1 % of its mass) eases back to fixed.
+  Measured: a 3.5 km top brings the mid shell to 3.09 km, an 8 km top
+  brings the cirrus shell to 7.45 km, a 13 km top lifts it to 9.85 km.
+- **The march's cap and anvil constants are now `MARCH_CAP`** in
+  weather-derived, interpolated into `js/cloud-volume.js` (same numbers, so
+  the march is unchanged); the node gate fails on a retyped one.
+- The vertex shader samples `u_satellite` at the vertex (no advection —
+  vertices are ~500 km apart, a lead moves the mosaic tens of km) and decodes
+  the IR top as the march does; `u_satellite_on`/`u_sat_weight` are declared
+  `mediump` there because CLOUD_FRAG is mediump (a shared uniform must agree
+  in precision). Gated on a loaded frame.
+- Both shells are now DoubleSide with culling off, so they too have the
+  darker underside from beneath (the previous entry's "still" item).
+- Coverage weighting is NOT in the centroid (each deck at unit cover, the
+  anvil at the march's 0.35) — disclosed in the kernel.
+- NOT done: the COMPOSITE shell (the software-GL path) still bends by the
+  low share only, and the decal LOW shell does not reconcile with the IR top
+  (the march's does), so under a low observed top in dry air the decal's low
+  shell can stand above its mid shell. Both are next.
+- Gates: `node tests/weather-derived.mjs` block 7i (identities, convergence,
+  the GLSL twin, the source-text check on the march, the fixed shell as the
+  control) and `tests/earth-precip-volume.spec.js` test 10 (the page's own
+  CLOUD_VERT over a planted IR top, read back: net of the facet sag within
+  0.001 km of the kernel; the fixed shells are the control).
+
 ### 2026-12-11 — the bent shells have an underside (and the parallax frame bug)
 
 A camera under the bent low deck used to see nothing: the shells were
@@ -36,7 +78,7 @@ FrontSide, and three.js frustum-culled them by the UNBENT bounding sphere
   and the two views are pixel-for-pixel mirror images. This changes the
   decal clouds' parallax on every page that uses `CLOUD_VERT` (EarthView and
   `EarthSkin` consumers).
-- Gate: `tests/earth-precip-volume.spec.js` test 10 (`__cloudDecal.probeUnder`):
+- Gate: `tests/earth-precip-volume.spec.js` test 11 (`__cloudDecal.probeUnder`):
   every pixel drawn from beneath, the mirror match, alpha unchanged by the
   dimming, luminance below/raw = `cloudBaseDimming(alpha)` to 0.01, and
   front-faces-only draws nothing. `node tests/weather-derived.mjs` block 7h

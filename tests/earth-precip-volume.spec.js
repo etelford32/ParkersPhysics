@@ -601,6 +601,49 @@ test.describe('EarthView rain shafts', () => {
         expect(humidFixed.gotKm - humidBent.gotKm).toBeGreaterThan(2);
         expect(errors, 'no page errors').toEqual([]);
     });
+    test('the mid and high shells stand where the march draws their deck under an observed top; the fixed shells are the control', async ({ page }) => {
+        const { errors } = await boot(page);
+        const r = await page.evaluate(async () => {
+            const W = await import('/js/weather-derived.js');
+            const A = await import('/js/atmo-scale.js');
+            const D = window.__cloudDecal;
+            const air = { tC: 20, rhPct: 50 };
+            const out = [];
+            for (const mode of ['mid', 'high']) {
+                // No observation: the sag reading (the shell stands at its fixed altitude).
+                const free = D.probeAlt({ lat: 10, lon: 20, mode, ...air });
+                out.push({ mode, topKm: null, bend: 1, gotKm: A.altitudeForRadius(free.radius, free.exag),
+                           wantKm: W.deckShellAltKm({ deck: mode }) });
+                for (const topKm of [3.5, 5, 8, 10, 13]) for (const bend of [1, 0]) {
+                    const got = D.probeAlt({ lat: 10, lon: 20, mode, bend, ...air, sat: { topKm, conf: 1 } });
+                    out.push({ mode, topKm, bend, gotKm: A.altitudeForRadius(got.radius, got.exag),
+                               wantKm: W.deckShellAltKm({ deck: mode, topKm, conf: 1, bend: !!bend }) });
+                }
+            }
+            return out;
+        });
+        for (const row of r) console.log(JSON.stringify(row));
+        // Net of the flat-facet sag, read off the shell with nothing observed.
+        const sag = {};
+        for (const row of r) if (row.topKm === null) sag[row.mode] = row.wantKm - row.gotKm;
+        console.log('facet sag km', JSON.stringify(sag));
+        for (const m of ['mid', 'high']) expect(Math.abs(sag[m]), `${m}: sag`).toBeLessThan(0.5);
+        for (const row of r) {
+            if (row.topKm === null) continue;
+            const net = row.gotKm + sag[row.mode];
+            expect(Math.abs(net - row.wantKm), `${row.mode} top ${row.topKm} bend ${row.bend}: ${net.toFixed(3)} vs ${row.wantKm.toFixed(3)} km`).toBeLessThan(0.03);
+        }
+        // The observation MOVES them: a 3.5 km top brings the mid shell down
+        // under it, an 8 km top brings the cirrus shell down to the anvil.
+        const at = (mode, topKm, bend) => r.find(x => x.mode === mode && x.topKm === topKm && x.bend === bend);
+        expect(at('mid', 3.5, 1).wantKm).toBeLessThan(3.5);
+        expect(at('high', 8, 1).wantKm).toBeLessThan(8);
+        // NEGATIVE CONTROL: the fixed shells ignore the observation — the mid
+        // shell stays at 4.5 km above a 3.5 km top, the high at 9.5 above 8.
+        expect(at('mid', 3.5, 0).gotKm - at('mid', 3.5, 1).gotKm).toBeGreaterThan(1);
+        expect(at('high', 8, 0).gotKm - at('high', 8, 1).gotKm).toBeGreaterThan(1.5);
+        expect(errors, 'no page errors').toEqual([]);
+    });
     test('seen from beneath, the bent low shell is drawn and its base is darker by the deck\'s T/R; front-faces-only is the control', async ({ page }) => {
         const { errors } = await boot(page);
         const r = await page.evaluate(async () => {

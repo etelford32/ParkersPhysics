@@ -137,7 +137,7 @@ import {
     R_EARTH_KM, DECK_ALTITUDE_KM, VOLUME_TOP_KM, VOLUME_BASE_KM,
     SURFACE_CLEARANCE_R,
 } from './atmo-scale.js';
-import { CLOUD_BASE_GLSL, OBS_TOP_FADE_KM } from './weather-derived.js';
+import { CLOUD_BASE_GLSL, OBS_TOP_FADE_KM, MARCH_CAP } from './weather-derived.js';
 import { FLOW, R_EARTH_M, AGE_FULL_SCALE_S, windGainAt, flowPhase } from './cloud-time.js';
 
 /**
@@ -522,12 +522,15 @@ float densityAt(vec3 pWorld, Column col, bool cheap) {
     // it BUILD up to that height. Confidence-weighted, so a feathered disc
     // edge relaxes back to the model's nominal decks instead of snapping.
     if (col.topKm > 0.0) {
-        float capped = 1.0 - smoothstep(col.topKm - OBS_TOP_FADE_KM, col.topKm + 0.35, altKm);
+        // (MARCH_CAP: the ONE copy — the flat path's mid/high shells stand
+        // at the centroid of exactly this cap + anvil, weather-derived
+        // deckShellAltKm.)
+        float capped = 1.0 - smoothstep(col.topKm - OBS_TOP_FADE_KM, col.topKm + ${MARCH_CAP.aboveKm.toFixed(2)}, altKm);
         cov = mix(cov, cov * capped, col.conf);
         // Tall observed tops thicken the column they belong to — this is the
         // anvil, and it is measured, not invented.
-        float anvil = smoothstep(7.0, 13.0, col.topKm) * col.conf;
-        cov += anvil * deckProfile(altKm, col.topKm - 3.0, col.topKm) * 0.35;
+        float anvil = smoothstep(${MARCH_CAP.anvilFromKm.toFixed(1)}, ${MARCH_CAP.anvilFullKm.toFixed(1)}, col.topKm) * col.conf;
+        cov += anvil * deckProfile(altKm, col.topKm - ${MARCH_CAP.anvilDepthKm.toFixed(1)}, col.topKm) * ${MARCH_CAP.anvilGain.toFixed(2)};
     }
 
     cov = clamp(cov, 0.0, 1.0);

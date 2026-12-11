@@ -74,7 +74,7 @@
  */
 
 import { dewPointC } from './composite-indices.js';
-import { DECK_ALTITUDE_KM, SURFACE_CLEARANCE_R, R_EARTH_KM } from './atmo-scale.js';
+import { DECK_ALTITUDE_KM, SURFACE_CLEARANCE_R, R_EARTH_KM, VOLUME_TOP_KM } from './atmo-scale.js';
 
 export const SOURCES = Object.freeze([
     { id: 'espy',        cite: 'Espy rule; dry adiabat 9.8 K/km, dew-point lapse ~1.8 K/km', verified: false },
@@ -238,6 +238,76 @@ export function decalShellAltKm({ tC, rhPct, low = 0, mid = 0, high = 0, mode = 
 /** Drawn radius of an altitude (atmo-scale's radiusForAltitude, the one law). */
 export function decalRadius(altKm, exag) {
     return SURFACE_CLEARANCE_R + (altKm / R_EARTH_KM) * exag;
+}
+
+/**
+ * THE MID AND HIGH SHELLS FOLLOW THE OBSERVED TOP (2026-12-11). The low
+ * shell has a physical base to stand on (the LCL, from the 2 m air); the mid
+ * and high decks do not — their base would need the humidity ALOFT, which
+ * the page does not load. What the page DOES have about where they are is
+ * the satellite's IR cloud top, and the 3-D march already uses it: it caps
+ * every deck at the observed top (fading over OBS_TOP_FADE_KM below it,
+ * MARCH_CAP.aboveKm above) and thickens an anvil under a tall top. So on the
+ * flat path the mid and high shells stand where the march draws that deck's
+ * cloud — the CENTROID of the deck's profile as the march draws it at unit
+ * cover, under the observed cap (and, for the high deck, with the anvil) —
+ * SHIFTED by how far the observation moves that centroid from the free one.
+ * With no IR top (or no confidence, or `bend` off) the shell is exactly its
+ * fixed altitude; a deck the cap removes entirely (mass below DECK_VANISH, 1 %, of
+ * the free deck's) eases back to its fixed altitude, because the march draws none
+ * of it there. Coverage weighting is NOT in it (each deck at unit cover;
+ * the anvil at the march's own 0.35) — disclosed. The march's cap and anvil
+ * constants are interpolated from MARCH_CAP into js/cloud-volume.js, so the
+ * two cannot drift. The integral is a fixed midpoint rule (DECK_QUAD) in
+ * both languages; DECK_FREE carries the free deck's centroid and mass from
+ * the SAME rule, so the GLSL compares like with like.
+ */
+export const MARCH_CAP = Object.freeze({ aboveKm: 0.35, anvilFromKm: 7.0, anvilFullKm: 13.0, anvilDepthKm: 3.0, anvilGain: 0.35 });
+export const DECK_QUAD = Object.freeze({ fromKm: DECK_ALTITUDE_KM.mid.base, toKm: VOLUME_TOP_KM, n: 96 });
+const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** The march's deckProfile (js/cloud-volume.js), the one shape of a deck. */
+export function marchDeckProfile(altKm, base, top) {
+    const mid = 0.5 * (base + top);
+    const hs = Math.max(0.5 * (top - base), 0.001);
+    return 1 - smooth01(0.65, 1, Math.abs(altKm - mid) / hs);
+}
+/** One deck's density as the march draws it at unit cover under an observed top. */
+export function marchDeckDensity(altKm, deck, topKm = -1, conf = 0) {
+    const d = DECK_ALTITUDE_KM[deck];
+    let p = marchDeckProfile(altKm, d.base, d.top);
+    if (topKm > 0 && conf > 0) {
+        const capped = 1 - smooth01(topKm - OBS_TOP_FADE_KM, topKm + MARCH_CAP.aboveKm, altKm);
+        p += (p * capped - p) * conf;
+        if (deck === 'high') {
+            const anvil = smooth01(MARCH_CAP.anvilFromKm, MARCH_CAP.anvilFullKm, topKm) * conf;
+            p += anvil * marchDeckProfile(altKm, topKm - MARCH_CAP.anvilDepthKm, topKm) * MARCH_CAP.anvilGain;
+        }
+    }
+    return p;
+}
+export function deckCentroid(deck, topKm = -1, conf = 0) {
+    const { fromKm, toKm, n } = DECK_QUAD;
+    const dz = (toKm - fromKm) / n;
+    let m = 0, mz = 0;
+    for (let i = 0; i < n; i++) {
+        const z = fromKm + (i + 0.5) * dz;
+        const p = marchDeckDensity(z, deck, topKm, conf);
+        m += p; mz += p * z;
+    }
+    return { km: m > 0 ? mz / m : NaN, mass: m * dz };
+}
+/** Below this share of the free deck's mass the march draws ~none of the
+ *  deck, and the shell eases back to its fixed altitude. */
+export const DECK_VANISH = 0.01;
+export const DECK_FREE = Object.freeze({ mid: Object.freeze(deckCentroid('mid')), high: Object.freeze(deckCentroid('high')) });
+export function deckShellAltKm({ deck, topKm = -1, conf = 0, bend = true }) {
+    const nominal = DECK_ALTITUDE_KM[deck].mid;
+    if (!bend || !(topKm > 0) || !(conf > 0)) return nominal;
+    const free = DECK_FREE[deck];
+    const obs = deckCentroid(deck, topKm, conf);
+    if (!(obs.mass > 0)) return nominal;
+    const w = smooth01(0, DECK_VANISH, obs.mass / free.mass);
+    return nominal + (obs.km - free.km) * w;
 }
 
 // ── The underside of a deck ──────────────────────────────────────────────────
@@ -593,5 +663,47 @@ float pdCloudBaseDimming(float cover) {
     float T = 1.0 / (1.0 + 0.75 * (1.0 - ${f(DECK_OPTICS.g)}) * tau);
     if (T >= 0.5) return 1.0;
     return T / (1.0 - T);
+}
+`;
+
+/** The mid/high shells' altitude (deckShellAltKm), for CLOUD_VERT. Loops over
+ *  a fixed count; `deck` 1 = mid, 2 = high. Kept apart from CLOUD_BASE_GLSL
+ *  (whose transliteration is scalar-only). */
+export const DECK_SHELL_GLSL = /* glsl */`
+float pdDeckProfile(float altKm, float base, float top) {
+    float md = 0.5 * (base + top);
+    float hs = max(0.5 * (top - base), 0.001);
+    return 1.0 - smoothstep(0.65, 1.0, abs(altKm - md) / hs);
+}
+float pdDeckDensity(float altKm, float deck, float topKm, float conf) {
+    float base = deck < 1.5 ? ${f(DECK_ALTITUDE_KM.mid.base)} : ${f(DECK_ALTITUDE_KM.high.base)};
+    float top = deck < 1.5 ? ${f(DECK_ALTITUDE_KM.mid.top)} : ${f(DECK_ALTITUDE_KM.high.top)};
+    float p = pdDeckProfile(altKm, base, top);
+    if (topKm > 0.0 && conf > 0.0) {
+        float capped = 1.0 - smoothstep(topKm - ${f(OBS_TOP_FADE_KM)}, topKm + ${f(MARCH_CAP.aboveKm)}, altKm);
+        p = p + (p * capped - p) * conf;
+        if (deck > 1.5) {
+            float anvil = smoothstep(${f(MARCH_CAP.anvilFromKm)}, ${f(MARCH_CAP.anvilFullKm)}, topKm) * conf;
+            p = p + anvil * pdDeckProfile(altKm, topKm - ${f(MARCH_CAP.anvilDepthKm)}, topKm) * ${f(MARCH_CAP.anvilGain)};
+        }
+    }
+    return p;
+}
+float pdDeckShellAltKm(float deck, float topKm, float conf, float bend) {
+    float nominal = deck < 1.5 ? ${f(DECK_ALTITUDE_KM.mid.mid)} : ${f(DECK_ALTITUDE_KM.high.mid)};
+    if (bend < 0.5 || topKm <= 0.0 || conf <= 0.0) return nominal;
+    float m = 0.0;
+    float mz = 0.0;
+    for (int i = 0; i < ${DECK_QUAD.n}; i++) {
+        float z = ${f(DECK_QUAD.fromKm)} + (float(i) + 0.5) * ${f((DECK_QUAD.toKm - DECK_QUAD.fromKm) / DECK_QUAD.n)};
+        float p = pdDeckDensity(z, deck, topKm, conf);
+        m = m + p;
+        mz = mz + p * z;
+    }
+    if (m <= 0.0) return nominal;
+    float freeKm = deck < 1.5 ? ${f(DECK_FREE.mid.km)} : ${f(DECK_FREE.high.km)};
+    float freeMass = deck < 1.5 ? ${f(DECK_FREE.mid.mass)} : ${f(DECK_FREE.high.mass)};
+    float w = smoothstep(0.0, ${f(DECK_VANISH)}, m * ${f((DECK_QUAD.toKm - DECK_QUAD.fromKm) / DECK_QUAD.n)} / freeMass);
+    return nominal + (mz / m - freeKm) * w;
 }
 `;

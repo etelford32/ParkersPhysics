@@ -31,7 +31,7 @@ import { INSET_GLSL_HELPERS } from './geo/inset.glsl.js';
 import { buildTempLUTPixels, TEMP_RAMP_STOPS, TEMP_LUT_SIZE } from './temp-ramp.js';
 import { EARTH_LIGHT_GLSL } from './earth-surface-light.js';
 import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
-import { CLOUD_BASE_GLSL, CLOUD_UNDERSIDE_GLSL } from './weather-derived.js';
+import { CLOUD_BASE_GLSL, CLOUD_UNDERSIDE_GLSL, DECK_SHELL_GLSL } from './weather-derived.js';
 
 // ── Version-pinned CDN — avoids broken URLs from three-globe package updates ──
 const _CDN = 'https://unpkg.com/three-globe@2.31.0/example/img/';
@@ -614,10 +614,19 @@ export const CLOUD_VERT = /* glsl */`
 #endif
 ${GEO_GLSL}
 ${CLOUD_BASE_GLSL}
+${DECK_SHELL_GLSL}
 uniform sampler2D u_weather;
 uniform sampler2D u_cloud_layers;
 uniform float u_decal_bend;
 uniform float u_exag;
+#if DECAL_BEND >= 2
+// The mid (2) / high (3) shells follow the observed IR cloud top. These are
+// the fragment's own uniforms — declared mediump here because CLOUD_FRAG is
+// mediump and a uniform shared by both stages must agree in precision.
+uniform sampler2D u_satellite;
+uniform mediump float u_satellite_on;
+uniform mediump float u_sat_weight;
+#endif
 #endif
 varying vec3 vNormalLocal;     // object-space unit direction (sphere normal)
 varying vec3 vWorldNormal;
@@ -635,8 +644,21 @@ void main() {
     vec2 uvB = normalToUV(dirB);
     vec4 wxB = texture2D(u_weather, uvB);
     vec4 clB = texture2D(u_cloud_layers, uvB);
+#if DECAL_BEND >= 2
+    // The deck's centroid under the observed top (weather-derived
+    // deckShellAltKm), the IR top decoded as the march decodes it (26.85 −
+    // b·105 against the 2 m T at 6.5 K/km, capped at 17 km). Sampled at the
+    // vertex without the fragment's advection: vertices are ~500 km apart
+    // and a lead moves the mosaic tens of km.
+    vec4 satB = texture2D(u_satellite, uvB);
+    float confB = u_satellite_on > 0.5 ? satB.a * u_sat_weight : 0.0;
+    // No loaded frame (an empty buffer reads −60 °C / 0 %) ⇒ no decode.
+    float topB = (satB.b > 0.02 && wxB.b * 100.0 >= 0.05) ? clamp((wxB.r * 110.0 - 60.0 - (26.85 - satB.b * 105.0)) / 6.5, 0.0, 17.0) : -1.0;
+    float altB = pdDeckShellAltKm(float(DECAL_BEND) - 1.0, topB, confB, u_decal_bend);
+#else
     float altB = pdDecalShellAltKm(wxB.r * 110.0 - 60.0, wxB.b * 100.0, clB.r, clB.g, clB.b,
                                    float(DECAL_BEND), u_decal_bend);
+#endif
     pos = dirB * (pdDecalRadius(altB, u_exag) / length(modelMatrix[0].xyz));
 #endif
     vNormalLocal = normalize(pos);

@@ -5512,18 +5512,18 @@ scene.add(cloudMesh);
 // _updateCloudShellMode stays TDZ-safe.
 var cloudShellMeshes = null;
 {
-    const mkShell = (radius, layer, lift, order, bend = false) => {
+    const mkShell = (radius, layer, lift, order, bend = null) => {
         const geo = new THREE.IcosahedronGeometry(radius, ICO_LEVEL);
         const mat = new THREE.ShaderMaterial({
             vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG,
             uniforms: Object.assign({}, cloudU, { u_shell_lift: { value: lift } }),
             transparent: true, depthWrite: false,
-            side: bend ? THREE.DoubleSide : THREE.FrontSide,
-            defines: { SHELL_SPLIT: 1, SHELL_LAYER: layer, ...SEAMLESS_DEFINES, ...(bend ? { DECAL_BEND: 0 } : {}) },
+            side: bend != null ? THREE.DoubleSide : THREE.FrontSide,
+            defines: { SHELL_SPLIT: 1, SHELL_LAYER: layer, ...SEAMLESS_DEFINES, ...(bend != null ? { DECAL_BEND: bend } : {}) },
             extensions: { derivatives: true },
         });
         const mesh = new THREE.Mesh(geo, mat);
-        if (bend) mesh.frustumCulled = false;   // bent off its bounding sphere (see cloudMesh)
+        if (bend != null) mesh.frustumCulled = false;   // bent off its bounding sphere (see cloudMesh)
         mesh.renderOrder = order;
         mesh.visible = false;
         scene.add(mesh);
@@ -5534,9 +5534,12 @@ var cloudShellMeshes = null;
     // its u_shell_lift is 0) — change them together or the aggregate and
     // split renders drift apart at the terminator.
     cloudShellMeshes = [
-        mkShell(R_CLOUD_LOW,  0, -0.04, 3.0, true),   // low decks darken first… (bent to the LCL)
-        mkShell(R_CLOUD_MID,  1,  0.04, 3.1),
-        mkShell(R_CLOUD_HIGH, 2,  0.14, 3.2),   // …cirrus keeps the alpenglow
+        // DECAL_BEND 0: the low shell on the LCL; 2 / 3: the mid / high shells
+        // at the centroid of the march's own deck under the OBSERVED IR top
+        // (weather-derived deckShellAltKm) — fixed where nothing was observed.
+        mkShell(R_CLOUD_LOW,  0, -0.04, 3.0, 0),   // low decks darken first… (bent to the LCL)
+        mkShell(R_CLOUD_MID,  1,  0.04, 3.1, 2),
+        mkShell(R_CLOUD_HIGH, 2,  0.14, 3.2, 3),   // …cirrus keeps the alpenglow
     ];
 }
 
@@ -5622,27 +5625,8 @@ window.__cloudBase = (() => {
             cloudVolumeU.u_satellite_on = { value: 0 };
             cloudVolumeU.u_sat_weight = { value: 0 };
             if (spec.sat) {
-                // A planted OBSERVATION over the same disc: full cover, full
-                // confidence, and the IR code whose decode (the march's own
-                // 26.85 − b·105 ramp at 6.5 K/km against the planted 2 m T)
-                // is the requested top.
-                const { lat, lon, tC } = spec;
-                const radiusDeg = spec.sat.radiusDeg ?? spec.radiusDeg ?? 4;
-                const W = 360, H = 180, d = new Float32Array(W * H * 4);
-                const b = (26.85 - (tC - 6.5 * spec.sat.topKm)) / 105;
-                for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-                    const la = -89.5 + j, lo = -179.5 + i, k = (j * W + i) * 4;
-                    const dLon = ((lo - lon + 540) % 360) - 180;
-                    const dd = Math.hypot(la - lat, dLon * Math.cos(lat * Math.PI / 180));
-                    const seen = dd <= radiusDeg, cloud = dd <= (spec.radiusDeg ?? 4);
-                    // Cover only where the planted cloud is; the IR top and
-                    // the confidence over the (possibly wider) observed disc.
-                    d[k] = cloud ? 1 : 0; d[k + 1] = 0; d[k + 2] = seen ? b : 0; d[k + 3] = seen ? (spec.sat.conf ?? 1) : 0;
-                }
-                const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.FloatType);
-                t.magFilter = t.minFilter = THREE.LinearFilter;
-                t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
-                t.flipY = true; t.needsUpdate = true;
+                // A planted OBSERVATION over the same disc (plantedSatTexture).
+                const t = plantedSatTexture(spec);
                 cloudVolumeU.u_satellite = { value: t };
                 cloudVolumeU.u_satellite_on = { value: 1 };
                 cloudVolumeU.u_sat_weight = { value: 1 };
@@ -5682,22 +5666,51 @@ window.__cloudBase = (() => {
     };
 })();
 
+// A planted satellite OBSERVATION over a planted disc: full cover inside the
+// cloud disc, the IR top + confidence over the (possibly wider) observed
+// disc, the IR code whose decode (26.85 − b·105 at 6.5 K/km against the
+// planted 2 m T) is the requested top. Shared by __cloudBase (the march) and
+// __cloudDecal (the flat shells), so both are given the same observation.
+function plantedSatTexture(spec) {
+    const { lat, lon, tC } = spec;
+    const radiusDeg = spec.sat.radiusDeg ?? spec.radiusDeg ?? 4;
+    const W = 360, H = 180, d = new Float32Array(W * H * 4);
+    const b = (26.85 - (tC - 6.5 * spec.sat.topKm)) / 105;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+        const la = -89.5 + j, lo = -179.5 + i, k = (j * W + i) * 4;
+        const dLon = ((lo - lon + 540) % 360) - 180;
+        const dd = Math.hypot(la - lat, dLon * Math.cos(lat * Math.PI / 180));
+        const seen = dd <= radiusDeg, cloud = dd <= (spec.radiusDeg ?? 4);
+        d[k] = cloud ? 1 : 0; d[k + 1] = 0; d[k + 2] = seen ? b : 0; d[k + 3] = seen ? (spec.sat.conf ?? 1) : 0;
+    }
+    const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.FloatType);
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+    t.flipY = true; t.needsUpdate = true;
+    return t;
+}
+
 // Test hook: WHERE the bent decal shell stands over a column. Renders the
 // page's own CLOUD_VERT (same defines, same mesh scale + rotation as the
 // shell it stands in for) over planted textures with a fragment shader that
 // writes the vertex shader's OWN world radius, and reads the column's pixel
 // back. Inert unless called; the drawn shells are untouched.
 window.__cloudDecal = {
-    probeAlt({ lat, lon, mode = 'composite', bend = 1, tC, rhPct, low = 0.9, radiusDeg = 15 }) {
-        const split = mode === 'split';
-        const ref = split ? cloudShellMeshes[0] : cloudMesh;
+    // mode 'composite' | 'split' (the low shell) | 'mid' | 'high'; `sat`
+    // ({ topKm, conf, radiusDeg }) plants an observed IR top over the column.
+    probeAlt({ lat, lon, mode = 'composite', bend = 1, tC, rhPct, low = 0.9, radiusDeg = 15, sat = null }) {
+        const DB = { split: 0, composite: 1, mid: 2, high: 3 }[mode];
+        const ref = DB === 1 ? cloudMesh : cloudShellMeshes[DB === 0 ? 0 : DB - 1];
         const { weather, cloudLayers } = plantedWeatherTextures({ lat, lon, radiusDeg, tC, rhPct, rateMmH: 0, low });
+        const satTex = sat ? plantedSatTexture({ lat, lon, tC, radiusDeg, sat }) : null;
         const mat = new THREE.ShaderMaterial({
             vertexShader: CLOUD_VERT,
             fragmentShader: 'varying vec3 vWorldPos; void main(){ gl_FragColor = vec4(length(vWorldPos), 0.0, 0.0, 1.0); }',
             uniforms: { u_weather: { value: weather }, u_cloud_layers: { value: cloudLayers },
-                        u_decal_bend: { value: bend }, u_exag: { value: cloudU.u_exag.value } },
-            defines: { ...SEAMLESS_DEFINES, DECAL_BEND: split ? 0 : 1 },
+                        u_decal_bend: { value: bend }, u_exag: { value: cloudU.u_exag.value },
+                        u_satellite: { value: satTex }, u_satellite_on: { value: satTex ? 1 : 0 },
+                        u_sat_weight: { value: satTex ? 1 : 0 } },
+            defines: { ...SEAMLESS_DEFINES, DECAL_BEND: DB },
         });
         const mesh = new THREE.Mesh(ref.geometry, mat);
         mesh.frustumCulled = ref.frustumCulled;
@@ -5718,8 +5731,8 @@ window.__cloudDecal = {
         const px = new Float32Array(4);
         renderer.readRenderTargetPixels(rt, 4, 4, 1, 1, px);
         renderer.setRenderTarget(prevRt); renderer.setClearColor(prevCol, prevClear);
-        rt.dispose(); mat.dispose(); weather.dispose(); cloudLayers.dispose();
-        return { radius: px[0], exag: cloudU.u_exag.value };
+        rt.dispose(); mat.dispose(); weather.dispose(); cloudLayers.dispose(); satTex?.dispose();
+        return { radius: px[0], exag: cloudU.u_exag.value, meshScale: ref.scale.x };
     },
     // The same column seen from ABOVE and from BELOW through the split low
     // shell's own CLOUD_VERT + CLOUD_FRAG (raw colour and alpha, no
