@@ -131,6 +131,8 @@ export function renderFrame(host, h, f) {
             const today = h.points.find(q => q.phase === 'surface' && Math.abs(q.tMyr - h.tNowMyr) < 1e-6)?.D;
             if (today > 0) rows.push(['Heat carried pole-ward', `${sig(f.D / today, 2)} × today's <small>(follows the air's pressure and weight)</small>`]);
         }
+        if (f.orbitMoves) rows.push(['Orbit', `eccentricity ${sig(f.e, 2)}, ${sig(f.aAU, 4)} AU on average <small>(${h.orbit.mode === 'forced' ? 'held by something that keeps pumping it' : 'being rounded off by the tides'}; modelled)</small>`]);
+        if (f.heatWm2 > 0.001) rows.push(['Tidal heating', `${sig(f.heatWm2, 2)} W m⁻² <small>(${sig(f.heatWm2 / 0.09, 2)} × Earth’s geothermal flow; assumed k₂ and Q)</small>`]);
         rows.push(['Surface water', f.steam ? `none on the surface — ${fmtOceans(f.gelM)} is in the air as steam` : f.gelM > 0.5 ? fmtOceans(f.gelM) : 'none']);
         rows.push(['Ocean / land', `${Math.round((f.oceanFraction ?? 0) * 100)} % / ${Math.round((f.landFraction ?? 0) * 100)} %`]);
         rows.push(['Continental crust', `${Math.round((f.contFraction ?? 0) * 100)} % of the surface`]);

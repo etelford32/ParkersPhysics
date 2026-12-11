@@ -287,7 +287,7 @@ export function transitDepth(rE, starRadiusSun) {
 // t = ω a⁶ I Q / (3 G M*² k₂ R⁵), I = α M_p R². Initial spin, Q and k₂ are
 // ASSUMED per bulk kind; the answer is an order of magnitude and is quoted
 // as one.
-const TIDAL = {
+export const TIDAL = {
     solid: { spinH: 12, Q: 100, k2: 0.3, alpha: 0.33 },
     giant: { spinH: 10, Q: 1e5, k2: 0.5, alpha: 0.25 },
 };
@@ -599,7 +599,7 @@ export function assessPlanet(planet, starIn, opts = {}) {
         const openAlbedo = opts.albedo ?? (atmKey === 'earth' ? EBM_CALIBRATION.openAlbedo : preset.albedo);
         const both = solveBothStarts({
             S, tau, openAlbedo, water: water !== 'none', D: transportFor(pressureBar, mu),
-            locked, obliquityDeg, internalK: T_INTERNAL_K,
+            locked, obliquityDeg, internalK: opts.internalK ?? T_INTERNAL_K,
         });
         const start = opts.climateStart === 'cold' ? 'cold' : 'warm';
         const sol = both[start];

@@ -41,6 +41,8 @@ their sources.
 | History in a Web Worker; frame relief, then the whole frame, in the worker | `history-worker.js`, `history-frame.js` | 2026-12-07/08 |
 | The dry hothouse (CO₂ piles up once the oceans are gone) | `carbon.js dryStep` | 2026-12-08 |
 | The steam atmosphere; air pressure that follows CO₂ and steam; starting conditions | `steam.js`, `history.js` | 2026-12-09 |
+| Water escape driven by each star's XUV history (energy-limited) | `stellar.js xuvHistory`, `formation.js escapeRate` | 2026-12-10 |
+| F2 · tidal orbital evolution: e(t), a(t) at fixed a(1−e²), orbit-averaged flux, tidal heating | `orbit.js` | 2026-12-11 |
 
 ## 2. Measured (pinned in the gates — do not tune toward or away)
 
@@ -61,6 +63,13 @@ their sources.
 - Pressure following: the hothouse carries > 10× today's heat pole-ward; held
   at today's transport (the negative control) the equator–pole contrast is
   > 2.5× larger. Earth today's transport moves < 0.5 %.
+- F2 tides (constant Q, `TIDAL` k₂/Q from model.js, unverified): Earth's
+  e-damping time is ~1e11 Myr — its 0.0167 moves the flux < 1e-6 and heats
+  nothing; TRAPPIST-1 b is FORCED (its free past e would exceed 0.5 within
+  0.8 Myr) and heated at ~127 W m⁻² (T_int ~218 K); TRAPPIST-1 e forced at
+  ~0.05 W m⁻²; Proxima b (e 0.1) free with τ_e ~4.8 Gyr, born at e ~0.27,
+  flux ×0.91 at 100 Myr. Heat ≡ the orbital energy lost to O(e²) (the kernel
+  holds τ at today's orbit while a moves by O(e²) — bounded at 8e² in the gate).
 - Worker playback: p95 16.7 ms, worst 33 ms over 20 s on SwiftShader.
 
 ## 3. Open (ranked)
@@ -99,12 +108,16 @@ each feeding the existing history through ONE seam (no physics in the page):
   inventory becomes an OUTPUT with a range, while 'calibrated' stays the
   default. Gate: energy and mass conserved per impact; the Moon-forming
   impact's ~10³¹–10³² J as a sanity bound; uniform-angle draws as the control.
-- **F2 · Orbital evolution.** Constant-Q tides on a(t), e(t) and spin (the
-  existing tidal-lock time becomes a consequence); the orbit-averaged flux
-  S ∝ L/(a²√(1−e²)) replaces S ∝ L/a² everywhere the history reads S (ONE
-  function); tidal heating as an extra internal flux. Gate: angular momentum
-  conserved planet+orbit; circularisation time against its closed form;
-  e = 0 reproduces today's history bit for bit.
+- **F2 · Orbital evolution — BUILT 2026-12-11** (`orbit.js`). Constant-Q tides
+  damp e at fixed a(1−e²) (the planet's spin is assumed synchronous, so the
+  orbit's angular momentum is conserved alone); the history's S(t) carries the
+  orbit-averaged factor [(1−e²)/(1−e_now²)]^{3/2} (exactly 1 for a circular
+  orbit); tidal heating enters the climate as an extra internal flux once the
+  planet is locked. A free past e above 0.5 means today's e is FORCED (held,
+  something keeps pumping it — not modelled). The spin evolution (lock time as
+  a consequence) is NOT built: the existing lock time is kept. Gate
+  `tests/exoplanet-orbit.mjs` (+ two history checks: e = 0 is bit for bit,
+  heating off is the negative control).
 - **F3 · Migration.** Type I drift of a growing embryo while the gas disk lives
   (the 3 Myr disk already modelled), a gas giant's type II migration, and
   resonance capture for compact chains (TRAPPIST-1). The planet's formation
@@ -176,8 +189,9 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 | 32 | stellar · xuvSun | F(t) = 29.7 t^−1.23 erg cm⁻² s⁻¹ at 1 AU; today 4.64 | Ribas et al. 2005 | search | fit and present-day value quoted in search results citing Ribas 2005; 29.7/4.64 = 6.4 matches the normalised 6.40 t^−1.23 of a 2006 MNRAS letter; original not read. The model passes through 4.64 exactly and within 2 % of the fit 0.5–3 Gyr (gated) |
 | 33 | stellar · xuvSaturation | L_XUV/L_bol = 10⁻³ while saturated | Jackson et al. 2012; Pizzolato et al. 2003 | search | ~10⁻³ for Ro < 0.1 and 10^(−3.2±0.3) quoted in search results; applying the X-ray ratio to the whole 1–1200 Å band is the model's choice. The Sun's saturation time is SOLVED from rows 32–33 (59 Myr), not typed |
 | 34 | stellar · xuvSatMass | t_sat ∝ M^−1.4 | from memory (~100 Myr FGK, ~Gyr M dwarfs) | false | the ~100 Myr FGK figure was quoted in search results; the mass exponent was not |
+| 35 | orbit · tides | constant-Q e-damping and heating (Goldreich & Soter 1966 form) with model.js k₂/Q | from memory | false | not yet searched; the 21/2 coefficient and the free/forced 0.5 threshold are both unchecked |
 
-Progress: 9 of 34 rows checked (2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
+Progress: 9 of 35 rows checked (2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
 
 Order of work: rows 1, 2, 4, 5 (they set the runaway and steam phases), then
 6–12 (the carbon cycle and the star's history, which set the whole time line),

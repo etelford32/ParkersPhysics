@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Thu, 10 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Fri, 11 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Exoplanet Simulator: eccentric orbits now round off over time, and close-in planets are heated by tides</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-tidal-orbits</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-tidal-orbits</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A planet&amp;#39;s orbit is no longer frozen at today&amp;#39;s shape: the star&amp;#39;s tides round it off, and the energy they take out heats the planet from inside.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Running a planet&amp;#39;s history now evolves its orbit: an eccentric orbit was more stretched in the past and rounds off on a timescale set by tides, keeping the same orbital angular momentum. The starlight the planet received through time follows the orbit&amp;#39;s shape.&lt;/li&gt;&lt;li&gt;Close-in planets are heated by the tides once they keep one face to their star. TRAPPIST-1 b gets about 127 W per square metre from this, far more than Earth&amp;#39;s internal heat, and the climate warms with it. The readout shows the eccentricity, the orbit, and the tidal heat.&lt;/li&gt;&lt;li&gt;When a planet&amp;#39;s orbit could not have stayed this eccentric on its own (its past orbit would have been wildly stretched), the page says something must keep pumping it, likely its neighbours, and holds the eccentricity instead of inventing a past.&lt;/li&gt;&lt;li&gt;Earth&amp;#39;s orbit is unchanged by this, as it should be. Not modelled yet: the planet&amp;#39;s spin slowing down, and the neighbours that pump eccentricity.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Exoplanet Simulator: water now escapes at the rate the star&#39;s X-ray and ultraviolet light allows</title>
@@ -506,16 +516,6 @@
       <category>Data set / feed</category>
       <category>Research</category>
       <description>&lt;p&gt;The daily CME forecast ledger is scored only on forecasts locked before each shock arrived, against real L1 data — the published skill numbers are now an honest record.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Upper Atmosphere: a stage you can arrange</title>
-      <link>https://parkersphysics.com/recent-development.html#stage-rebuild</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#stage-rebuild</guid>
-      <pubDate>Sun, 11 Oct 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Every panel over the 3D view is a movable, resizable window, and operational altitude bands (VLEO, station, constellation, SSO) are drawn as a ruler you can click.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/upper-atmosphere.html&quot;&gt;Open Upper Atmosphere&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -262,6 +262,31 @@ ok('a red dwarf’s bright youth: a TRAPPIST-1 e-like planet loses oceans before
     assert.ok(h.water.lostM > 2 * GEO.EARTH_GEL_M, `lost ${h.water.lostM}`);
     assert.ok(h.events.some(e => e.kind === 'dry'));
 });
+ok('F2: a circular orbit is today\'s history bit for bit; Earth\'s 0.0167 moves nothing measurable', () => {
+    const circ = run(earthInputs({ aAU: 1, e: 0, massEarth: 1 }), cfg);
+    assert.equal(circ.orbit.mode, 'circular');
+    assert.equal(circ.points.length, earth.points.length);
+    circ.points.forEach((q, i) => { assert.ok(Object.is(q.meanK, earth.points[i].meanK)); assert.ok(Object.is(q.S, earth.points[i].S)); });
+    const ecc = run(earthInputs({ aAU: 1, e: 0.0167, massEarth: 1 }), cfg);
+    assert.equal(ecc.orbit.mode, 'free');
+    ecc.points.forEach((q, i) => near(q.S, earth.points[i].S, 1e-6 * earth.points[i].S, `S at ${q.tMyr}`));
+});
+ok('F2: a forced close-in orbit (TRAPPIST-1 b-like) is tidally heated, and the heat warms it', () => {
+    const hz = M.habitableZone(2566, 5.53e-4);
+    const base = { luminosityNow: 5.53e-4, massSun: 0.0898, ageNowGyr: 7.6, S_now: 4.15, runawayS: hz.seff.runaway, periodDays: 1.51, tLockYears: 1, obliquityDeg: 0,
+        aAU: 0.01154, massEarth: 1.374, radiusEarth: 1.116, gravity: 10.8, waterMode: 'forward', gelStartM: 0 };
+    const hot = run(earthInputs({ ...base, e: 0.006 }), cfg);
+    const cold = run(earthInputs({ ...base, e: 0 }), cfg);                       // negative control: no tides
+    assert.equal(hot.orbit.mode, 'forced');
+    const now = hot.points.find(q => q.tMyr === hot.tNowMyr), now0 = cold.points.find(q => q.tMyr === cold.tNowMyr);
+    assert.ok(now.heatWm2 > 1, `heat ${now.heatWm2}`);
+    assert.ok(now.internalK > 150, `T_int ${now.internalK}`);
+    assert.equal(now0.heatWm2, 0);
+    assert.ok(now.meanK > now0.meanK, `heated ${now.meanK} vs ${now0.meanK}`);
+    assert.ok(hot.events.some(e => e.kind === 'tidal-heat') && !cold.events.some(e => e.kind === 'tidal-heat'));
+    const f = HI.frameAt(hot, hot.tNowMyr);
+    assert.ok(f.orbitMoves && f.e === 0.006 && f.internalK > 150);
+});
 ok('a giant’s history has its disk and star, and no surface', () => {
     const h = run(earthInputs({ solidSurface: false }), cfg);
     assert.equal(h.kind, 'gas'); assert.equal(h.snapshots.length, 0);

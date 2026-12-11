@@ -26,10 +26,11 @@
 // snapshot's. That is the honest result of letting the plates move.
 
 import { luminosityHistory, xuvHistory } from './stellar.js';
+import { orbitHistory } from './orbit.js';
 import { assembly, magmaOcean, waterHistory, MAGMA, DISK } from './formation.js';
 import { greenhouseLaw, outgassing, cycleStep, dryStep, P0_BAR } from './carbon.js';
 import { solveEbm } from './ebm.js';
-import { T_INTERNAL_K, ATMOSPHERES } from './model.js';
+import { T_INTERNAL_K, ATMOSPHERES, GEOTHERMAL_W_M2 } from './model.js';
 import { transportFor } from './ebm.js';
 import { steamClimate, airColumn } from './steam.js';
 import * as GEO from './geology.js';
@@ -165,6 +166,11 @@ export function* runHistory(p, cfg = {}) {
     // a STARTING CONDITION the reader may set: begin frozen (a cold start)
     let prev = p.startCold ? { snowball: true, p: P0_BAR } : null, wasLocked = null, hadOcean = false, dried = false, prevRunaway = false, wasSteam = false;
     if (p.startCold) ev(tSolid, 'snowball', 'The planet starts frozen over (your starting condition)');
+    // the orbit (orbit.js): a forced eccentricity is held; a free one is rounded off by the tides
+    const orb = K.orbit;
+    if (orb.mode === 'forced') ev(tSolid, 'orbit', `The orbit stays eccentric (e ${sig(p.e, 2)}): tides would round it off in ~${fmtSpan(orb.tauEMyr)}, so something — a sibling planet or an unseen companion — must keep pumping it`);
+    else if (orb.mode === 'free' && orb.e0 > 1.2 * p.e) ev(tSolid, 'orbit', `The orbit starts more eccentric (e ${sig(orb.e0, 2)}, farther out on average and less lit); tides round it off over ~${fmtSpan(orb.tauEMyr)}`);
+    let heatNoted = false;
     // THE AIR FOLLOWS WHAT IS IN IT (steam.js airColumn): the background gas
     // held, plus CO₂ beyond today's and any steam; the heat transport follows
     // the total pressure. With CO₂ at today's level this is the reader's air
@@ -183,9 +189,13 @@ export function* runHistory(p, cfg = {}) {
         const locked = p.tLockYears != null && p.tLockYears < t * 1e6;
         const gelM = water.at[i];
         const hasWater = p.atm.water && gelM > 0;
+        // tidal heating (orbit.js) is the synchronous-rotation formula: counted once the planet is locked
+        const heatWm2 = locked ? K.orbit.heatWm2(t) : 0;
+        const internalK = heatWm2 > 0 ? K.orbit.internalKAt(t) : T_INTERNAL_K;
+        if (!heatNoted && heatWm2 > GEOTHERMAL_W_M2) { heatNoted = true; ev(t, 'tidal-heat', `Tides heat the interior with ${sig(heatWm2, 2)} W m⁻², more than Earth’s whole geothermal flow`); }
         const climate = (pp, start) => solveEbm({
             S: s, tau: law ? law.at(pp) : p.atm.tau, openAlbedo: p.atm.openAlbedo, water: hasWater, D: transportOf(airFor(pp)),
-            locked, obliquityDeg: locked ? 0 : p.obliquityDeg, start, internalK: T_INTERNAL_K, n: C.ebmCells,
+            locked, obliquityDeg: locked ? 0 : p.obliquityDeg, start, internalK, n: C.ebmCells,
         });
         let pt;
         // the steam atmosphere (steam.js): a thick column holds the surface near the window temperature
@@ -242,6 +252,7 @@ export function* runHistory(p, cfg = {}) {
             gelM, landFraction: thick ? 1 : landF(t), oceanFraction: thick ? 0 : oceanF(t), contFraction: contF(t), locked, runaway,
             steam: thick, steamThin: !thick && !!stm, steamBar: thick ? stm.bar : 0,
             hothouse: !!pt.hothouse, pressureBar: air?.bar ?? null, mu: air?.mu ?? null, D: thick ? null : transportOf(airFor(pt.pCO2)),
+            e: K.orbit.eAt(t), aAU: K.orbit.aAt(t), heatWm2, internalK,
         });
         yield { progress: 0.7 + 0.3 * (i + 1) / times.length, label: `Climate · ${fmtAge(t)}` };
     }
@@ -249,6 +260,7 @@ export function* runHistory(p, cfg = {}) {
     return {
         kind: 'rocky', tNowMyr: tNow, tEndMyr: tEnd, tSolidMyr: tSolid, star, asm, magma, water, times,
         carbonOn, law, events, points, snapshots, st0, geoO, regime: p.geo.regime, fcFinal,
+        orbit: { mode: K.orbit.mode, tauEMyr: K.orbit.tauEMyr, e0: K.orbit.e0, eNow: p.e || 0 },
         evolutionStats: hist?.stats || null,
     };
 }
@@ -266,18 +278,20 @@ export function* runHistory(p, cfg = {}) {
  */
 export function historyKernels(p) {
     const star = luminosityHistory({ massSun: p.massSun, luminosityNow: p.luminosityNow, ageNowGyr: p.ageNowGyr });
-    const S = tMyr => { const a = star.at(tMyr / 1000); return a.L == null ? null : p.S_now * a.L / p.luminosityNow; };
+    // the orbit through time (orbit.js): a circular one has fluxFactor ≡ 1, so S is the old law exactly
+    const orbit = orbitHistory({ aAU: p.aAU, e: p.e || 0, starMassSun: p.massSun, mE: p.massEarth, rE: p.radiusEarth, solidSurface: p.solidSurface, tNowMyr: p.ageNowGyr * 1000 });
+    const S = tMyr => { const a = star.at(tMyr / 1000); return a.L == null ? null : p.S_now * a.L / p.luminosityNow * orbit.fluxFactor(tMyr); };
     const xuvStar = xuvHistory({ massSun: p.massSun, luminosityNow: p.luminosityNow, ageNowGyr: p.ageNowGyr });
     const xuv = tMyr => xuvStar.ratioAt(tMyr / 1000) ?? 0;
     const asm = assembly({ periodDays: p.periodDays, seed: p.geo.seed, gasGiant: !p.solidSurface });
-    if (!p.solidSurface) return { star, S, xuv, xuvSatGyr: xuvStar.tSatGyr, asm, magma: null, law: null, carbonOn: false };
+    if (!p.solidSurface) return { star, S, xuv, xuvSatGyr: xuvStar.tSatGyr, orbit, asm, magma: null, law: null, carbonOn: false };
     const lastImpact = asm.impacts[asm.impacts.length - 1].tMyr;
     const magma = magmaOcean({ tImpactMyr: lastImpact, S, runawayS: p.runawayS });
     // carbon cycle: only for an Earth-like atmosphere with water and moving plates
     // (the thermostat needs rain on exposed rock and crust recycled to the mantle)
     const carbonOn = p.atm.key === 'earth' && !!p.atm.water && p.geo.regime === 'mobile';
     const law = carbonOn ? greenhouseLaw(p.atm.tauEarth, p.atm.tauVenus) : null;
-    return { star, S, xuv, xuvSatGyr: xuvStar.tSatGyr, asm, magma, law, carbonOn };
+    return { star, S, xuv, xuvSatGyr: xuvStar.tSatGyr, orbit, asm, magma, law, carbonOn };
 }
 
 /**
@@ -416,6 +430,9 @@ export function frameAt(h, tMyr) {
             snowball: !!c.snowball, locked: !!c.locked, runaway: !!c.runaway, steam: !!c.steam, steamThin: !!c.steamThin, hothouse: !!c.hothouse,
             // the air: a state like the flags (a steam column does not blend into dry air)
             pressureBar: c.pressureBar ?? null, mu: c.mu ?? null, steamBar: c.steamBar ?? 0, D: c.D ?? null,
+            // the orbit then (orbit.js): e and a blend, the heat follows them
+            e: lerp('e'), aAU: lerp('aAU'), heatWm2: lerp('heatWm2'), internalK: lerp('internalK'),
+            orbitMoves: h.orbit?.mode === 'free' || h.orbit?.mode === 'forced',
         });
         if (c.steam) out.meanK = c.meanK;
     }
@@ -446,6 +463,7 @@ export function historyInputs(r, g) {
     return {
         luminosityNow: r.star.luminositySun, massSun: r.star.massSun, ageNowGyr: r.rotation.ageGyrUsed,
         S_now: r.light.S, runawayS: r.light.hz?.seff?.runaway ?? Infinity, periodDays: r.orbit.periodDays,
+        aAU: r.orbit.aAU, e: r.orbit.e || 0, massEarth: r.size.mE,
         gravity: r.size.gravity, radiusEarth: r.size.rE, solidSurface: r.climate.solidSurface,
         // when the tides lock it: the model's time, or from the start / never when the reader forced it
         tLockYears: r.rotation.locked === r.rotation.lockedModel ? r.rotation.tLockYears : r.rotation.locked ? 0 : null,
@@ -482,5 +500,14 @@ export function fmtAge(tMyr) {
     if (tMyr < 1000) return `${tMyr < 10 ? tMyr.toFixed(1) : Math.round(tMyr)} million years`;
     return `${(tMyr / 1000).toFixed(tMyr < 10000 ? 2 : 1)} billion years`;
 }
+/** a span of time (Myr) in words: a duration, not an age */
+export function fmtSpan(tMyr) {
+    if (!(tMyr > 0)) return '—';
+    if (tMyr >= 1e6) return 'far longer than the age of the universe';
+    if (tMyr < 1) return `${Math.round(tMyr * 1000).toLocaleString('en-US')} thousand years`;
+    if (tMyr < 1000) return `${tMyr < 10 ? tMyr.toFixed(1) : Math.round(tMyr)} million years`;
+    return `${(tMyr / 1000).toFixed(tMyr < 10000 ? 1 : 0)} billion years`;
+}
+function sig(x, n) { return Number(x).toPrecision(n).replace(/\.?0+$/, m => m.includes('.') ? '' : m); }
 export function fmtOceans(m) { const o = m / GEO.EARTH_GEL_M; return o < 0.1 ? `${Math.round(m)} m` : `${o < 10 ? o.toFixed(1) : Math.round(o)} Earth oceans`; }
 export { MAGMA, P0_BAR };

@@ -7,6 +7,7 @@
 #                         the shoreline on its own calibration bodies, mass–radius continuity and
 #                         its refused inverse, tidal locking (Earth no, Moon yes), the glow
 #                         normalisation identity, and "no physics in the renderer or the page".
+#   exoplanet-orbit.mjs   tidal heat ≡ the orbital energy lost, a(1−e²) conserved, circular ⇒ nothing moves
 #   exoplanet-transit.mjs the ring integral against the EXACT two-circle overlap, Earth's 13 h
 #                         transit, symmetry, eclipse identities, HD 189733 b from the catalogue.
 #   exoplanet-ebm.mjs     the energy-balance climate against model.js at both transport limits,
@@ -35,6 +36,7 @@ on:
       - 'data/exoplanets/**'
       - 'tests/exoplanet-model.mjs'
       - 'tests/exoplanet-transit.mjs'
+      - 'tests/exoplanet-orbit.mjs'
       - 'tests/exoplanet-ebm.mjs'
       - 'tests/exoplanet-geology.mjs'
       - 'tests/exoplanet-history.mjs'
@@ -50,6 +52,7 @@ on:
       - 'data/exoplanets/**'
       - 'tests/exoplanet-model.mjs'
       - 'tests/exoplanet-transit.mjs'
+      - 'tests/exoplanet-orbit.mjs'
       - 'tests/exoplanet-ebm.mjs'
       - 'tests/exoplanet-geology.mjs'
       - 'tests/exoplanet-history.mjs'
@@ -83,6 +86,7 @@ jobs:
           set -eo pipefail
           node tests/exoplanet-model.mjs
           node tests/exoplanet-transit.mjs
+          node tests/exoplanet-orbit.mjs
           node tests/exoplanet-ebm.mjs
           node tests/exoplanet-geology.mjs
           node tests/exoplanet-history.mjs

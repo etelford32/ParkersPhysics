@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-tidal-orbits', date: '2026-12-11', pr: null,
+      title: 'Exoplanet Simulator: eccentric orbits now round off over time, and close-in planets are heated by tides', kind: 'improvement',
+      section: 'deep-space', icon: 'planet',
+      summary: 'A planet\'s orbit is no longer frozen at today\'s shape: the star\'s tides round it off, and the energy they take out heats the planet from inside.',
+      highlights: [
+        'Running a planet\'s history now evolves its orbit: an eccentric orbit was more stretched in the past and rounds off on a timescale set by tides, keeping the same orbital angular momentum. The starlight the planet received through time follows the orbit\'s shape.',
+        'Close-in planets are heated by the tides once they keep one face to their star. TRAPPIST-1 b gets about 127 W per square metre from this, far more than Earth\'s internal heat, and the climate warms with it. The readout shows the eccentricity, the orbit, and the tidal heat.',
+        'When a planet\'s orbit could not have stayed this eccentric on its own (its past orbit would have been wildly stretched), the page says something must keep pumping it, likely its neighbours, and holds the eccentricity instead of inventing a past.',
+        'Earth\'s orbit is unchanged by this, as it should be. Not modelled yet: the planet\'s spin slowing down, and the neighbours that pump eccentricity.',
+      ],
+      links: [{ href: 'exoplanet.html', label: 'Exoplanet Simulator' }] },
     { id: 'exoplanet-xuv-escape', date: '2026-12-10', pr: null,
       title: 'Exoplanet Simulator: water now escapes at the rate the star\'s X-ray and ultraviolet light allows', kind: 'fix',
       section: 'deep-space', icon: 'planet',

@@ -42,8 +42,12 @@ export function assessWith(base, ov = null) {
         // the air the history says was there: pressure and mean molecular mass (steam.js airColumn)
         if (ov.pressureBar != null) opts.pressureBar = ov.pressureBar;
         if (ov.mu != null) opts.mu = ov.mu;
+        // the orbit then (orbit.js): tides change a and e at fixed angular momentum, and heat the interior
+        if (ov.internalK != null) opts.internalK = ov.internalK;
     }
-    const r = M.assessPlanet({ ...base.planet }, star, opts);
+    const planet = { ...base.planet };
+    if (ov?.aAU != null) { planet.aAU = ov.aAU; planet.e = ov.e ?? planet.e; }
+    const r = M.assessPlanet(planet, star, opts);
     r.whatIf = base.whatIf;
     r.tuned = base.tuned;
     r.obliquityKnown = base.obliquityKnown;
@@ -61,6 +65,8 @@ export function frameOverrides(h, f, inputs) {
     return {
         starRadiusFactor: f.starRadiusFactor ?? 1, tau: surface ? f.tau : null, water, locked: surface ? f.locked : null, start: f.snowball ? 'cold' : 'warm',
         pressureBar: surface && f.pressureBar != null ? f.pressureBar : null, mu: surface && f.mu != null ? f.mu : null,
+        // only an orbit the tides actually change overrides the reader's (a circular one is the planet as given)
+        aAU: f.orbitMoves ? f.aAU : null, e: f.orbitMoves ? f.e : null, internalK: surface && f.heatWm2 > 0 ? f.internalK : null,
     };
 }
 
