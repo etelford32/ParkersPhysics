@@ -172,6 +172,34 @@ export function reconcileLowBase(lclBase, topKm, conf) {
     return { base: lclBase + (obsBase - lclBase) * w, conflict: true };
 }
 
+/**
+ * The 2 m relative humidity (%) of the WELL-MIXED layer that is saturated
+ * exactly at `baseKm` — the inverse of the Espy base: its dew point sits
+ * baseKm·1000/ESPY_M_PER_K below tC (the same Magnus pair dewPointC inverts,
+ * so subCloudRhPct(t, cloudBaseKm(t, rh)) === rh to rounding inside the
+ * drawable band).
+ */
+export function saturatedAtBaseRhPct(tC, baseKm) {
+    const td = tC - Math.max(0, baseKm) * 1000 / ESPY_M_PER_K;
+    return 100 * satVaporPa(td) / satVaporPa(tC);
+}
+
+/**
+ * The humidity the sub-cloud evaporation runs on. With the base on the LCL it
+ * IS the measured 2 m RH. Where an observed top brought the base BELOW the
+ * LCL (`reconcileLowBase` conflict), the measured 2 m air would leave the air
+ * at the drawn base unsaturated — the closed form assumes S = 0 there and its
+ * own reference ODE (`evaporationByIntegration`, a well-mixed layer) would
+ * start the drop evaporating at the base — so the layer is taken to be the
+ * well-mixed one saturated at the drawn base: RH = saturatedAtBaseRhPct, never
+ * drier than measured. The observation says the column is moister than the
+ * 2 m air of its ~500 km weather cell; this is the least it can be.
+ */
+export function subCloudRhPct(tC, rhPct, baseKm, lclBaseKm) {
+    if (!(baseKm < lclBaseKm)) return rhPct;
+    return Math.max(rhPct, Math.min(100, saturatedAtBaseRhPct(tC, baseKm)));
+}
+
 /** The low deck a column's cloud stands on: [LCL, LCL + nominal depth]. */
 export function lowDeckKm(tC, rhPct) {
     const base = cloudBaseKm(tC, rhPct);
@@ -308,18 +336,19 @@ export function shaftProfile({ tC, rhPct, rateMmH, topKm = -1, conf = 0 }) {
     // An observed IR top below the LCL brings the base down (reconcileLowBase,
     // the same rule the cloud march draws with); with no observation this is
     // the LCL base exactly. The sub-cloud evaporation then runs over the
-    // SHORTER column with the same linear-S law — an approximation: the 2 m
-    // air that put the LCL higher is the air the rain falls through.
+    // SHORTER column in the well-mixed layer saturated at that base
+    // (subCloudRhPct) — the measured 2 m air would leave the drawn base dry.
     const lclBase = cloudBaseKm(tC, rhPct);
     const rec  = reconcileLowBase(lclBase, topKm, conf);
     const base = rec.base;
+    const evapRh = subCloudRhPct(tC, rhPct, base, lclBase);
     const tw   = wetBulbC(tC, rhPct);
     const sf   = snowFraction(tw);
     const wet  = rateMmH >= DROP.rateFloor;
-    const evap = wet ? evaporationDepthKm(tC, rhPct, rateMmH, base) : 0;
+    const evap = wet ? evaporationDepthKm(tC, evapRh, rateMmH, base) : 0;
     const ground = wet ? survivingMass(base, evap) : 0;
     return {
-        baseKm: base, lclBaseKm: lclBase, obsConflict: rec.conflict, lclKm: lcl, dewPointC: td, wetBulbC: tw,
+        baseKm: base, lclBaseKm: lclBase, obsConflict: rec.conflict, evapRhPct: evapRh, lclKm: lcl, dewPointC: td, wetBulbC: tw,
         snowFrac: sf, phase: phaseOf(tw),
         evapDepthKm: evap,
         reachesGround: wet && ground > 0,
@@ -392,6 +421,12 @@ float pdReconciledBaseKm(float lclBase, float topKm, float conf) {
     if (lclBase <= ceil0) return lclBase;
     float obsBase = max(${f(BASE_MIN_KM)}, ceil0);
     return lclBase + (obsBase - lclBase) * min(1.0, conf);
+}
+float pdSubCloudRhPct(float tC, float rhPct, float baseKm, float lclBaseKm) {
+    if (baseKm >= lclBaseKm) return rhPct;
+    float td = tC - max(0.0, baseKm) * ${f(1000 / ESPY_M_PER_K)};
+    float rs = 100.0 * exp(17.62 * td / (243.12 + td)) / exp(17.62 * tC / (243.12 + tC));
+    return max(rhPct, min(100.0, rs));
 }
 float pdLowDeckTopKm(float baseKm) {
     return baseKm + ${f(LOW_DECK_DEPTH_KM)};

@@ -5698,12 +5698,14 @@ var _shaftsByHand = new URLSearchParams(location.search).get('shafts') === '1';
         // Render the shafts ALONE into their half-res target and return, per
         // target row (bottom → top), the largest alpha between columns
         // [x0, x1) given as fractions of the width.
-        soloRows: ({ x0 = 0.45, x1 = 0.55, noEvap = false } = {}) => {
+        soloRows: ({ x0 = 0.45, x1 = 0.55, noEvap = false, obsRh = true } = {}) => {
             precipShafts.u.u_no_evap.value = noEvap ? 1 : 0;
+            precipShafts.u.u_obs_rh.value = obsRh ? 1 : 0;
             precipShafts.update({ exag: cloudVolumeU?.u_exag.value ?? 10,
                                   earthRot: earthMesh.rotation.y, simSec: 0 });
             precipShafts.compositor.render(renderer, camera);
             precipShafts.u.u_no_evap.value = 0;
+            precipShafts.u.u_obs_rh.value = 1;
             const rt = precipShafts.compositor.rt;
             const w = rt.width, h = rt.height, half = rt.texture.type === THREE.HalfFloatType;
             const buf = half ? new Uint16Array(w * h * 4) : new Uint8Array(w * h * 4);

@@ -392,4 +392,82 @@ test.describe('EarthView rain shafts', () => {
         expect(inBand(ctrl.highest, ctrl.lclBand), `control starts at the LCL (row ${ctrl.highest} vs ${ctrl.lclBand.map(Math.round)})`).toBe(true);
         expect(errors, 'no page errors').toEqual([]);
     });
+
+    test('under a lowered base the rain evaporates in air saturated at it; the 2 m RH is the control', async ({ page }) => {
+        const { errors } = await boot(page);
+        await page.waitForFunction(() => !!window.__cloudBase && !!window.__precipShafts, null, { timeout: 60_000 });
+        await page.evaluate(() => { window.__precipShafts.layer.setVisible(true); });
+
+        const LAT = 10, LON = 20;
+        await page.evaluate(({ LAT, LON }) => {
+            const rot = window.__precipShafts.earthRot();
+            const dir = (la, lo) => {
+                const a = la * Math.PI / 180, b = lo * Math.PI / 180;
+                const x = Math.cos(a) * Math.cos(b), y = Math.sin(a), z = -Math.cos(a) * Math.sin(b);
+                const c = Math.cos(rot), s = Math.sin(rot);
+                return [x * c + z * s, y, -x * s + z * c];
+            };
+            const n = dir(LAT, LON), m = dir(LAT, LON + 8);
+            window.__evTestPose({ pos: m.map(v => v * 1.025), look: n.map(v => v * 1.025), up: m, fov: 40 });
+        }, { LAT, LON });
+        await page.waitForTimeout(2500);
+
+        // Desert air (LCL 3.81 km), drizzle 0.5 mm/h, under an observed 2.8 km
+        // top: the base comes down to 1.9 km. In the layer saturated at that
+        // base (RH 41 %) the drizzle is gone 0.18 km above the ground; on the
+        // 2 m RH (15 %) it would be gone 0.46 km up.
+        const measure = async (obsRh) => page.evaluate(async ({ LAT, LON, obsRh }) => {
+            const W = await import('/js/weather-derived.js');
+            const A = await import('/js/atmo-scale.js');
+            const C = window.__cloudBase, P = window.__precipShafts;
+            const col = { tC: 35, rhPct: 15, rateMmH: 0.5 };
+            const sat = { topKm: 2.8, radiusDeg: 4 };
+            C.plant({ lat: LAT, lon: LON, radiusDeg: 1.0, low: 0.95, ...col, sat });
+            P.plant({ lat: LAT, lon: LON, radiusDeg: 1.0, ...col, sat });
+            const res = P.soloRows({ x0: 0.42, x1: 0.58, obsRh });
+            const exag = P.state().exag;
+            const prof = P.layer._planted.profile;
+            P.plant(null); C.plant(null);
+            const rot = P.earthRot();
+            const dirW = (la, lo) => {
+                const a = la * Math.PI / 180, b = lo * Math.PI / 180;
+                const x = Math.cos(a) * Math.cos(b), y = Math.sin(a), z = -Math.cos(a) * Math.sin(b);
+                const c = Math.cos(rot), s = Math.sin(rot);
+                return [x * c + z * s, y, -x * s + z * c];
+            };
+            const rowOf = (altKm, dLon = 0) => (P.ndc(dirW(LAT, LON + dLon).map(q => q * A.radiusForAltitude(altKm, exag)))[1] * 0.5 + 0.5) * res.h;
+            let lowest = -1;
+            for (let i = 0; i < res.h; i++) if (res.rows[i] > 0.5) { lowest = i; break; }
+            const oldEvap = W.evaporationDepthKm(col.tC, col.rhPct, col.rateMmH, prof.baseKm);
+            const bottomNew = prof.baseKm - prof.evapDepthKm, bottomOld = prof.baseKm - oldEvap;
+            return { lowest, maxAlpha: Math.max(...res.rows), base: prof.baseKm, evapRh: prof.evapRhPct,
+                     bottomNew, bottomOld,
+                     newBand: [rowOf(bottomNew, 0), rowOf(bottomNew, 2)],
+                     oldBand: [rowOf(bottomOld, 0), rowOf(bottomOld, 2)],
+                     ground: [rowOf(0, 0), rowOf(0, 2)] };
+        }, { LAT, LON, obsRh });
+
+        const fix  = await measure(true);
+        const ctrl = await measure(false);
+        console.log('fix', JSON.stringify(fix));
+        console.log('ctrl', JSON.stringify(ctrl));
+
+        const tol = 3;
+        const inBand = (row, band) => row >= Math.min(...band) - tol && row <= Math.max(...band) + tol;
+        expect(fix.evapRh, 'the sub-cloud layer is moister than the 2 m air').toBeGreaterThan(30);
+        expect(fix.bottomNew, 'still virga, ending lower').toBeGreaterThan(0.1);
+        expect(fix.bottomOld - fix.bottomNew).toBeGreaterThan(0.2);
+        expect(fix.maxAlpha, 'the drizzle is drawn').toBeGreaterThan(0.5);
+        expect(inBand(fix.lowest, fix.newBand), `the drizzle ends where the saturated layer says (row ${fix.lowest} vs ${fix.newBand.map(Math.round)})`).toBe(true);
+        // NEGATIVE CONTROL: on the 2 m RH the same drizzle ends higher, where
+        // the old law says — and the first assertion rejects it.
+        expect(inBand(ctrl.lowest, fix.newBand), `control: the 2 m RH does not end there (row ${ctrl.lowest})`).toBe(false);
+        expect(inBand(ctrl.lowest, fix.oldBand), `control ends where the 2 m RH says (row ${ctrl.lowest} vs ${fix.oldBand.map(Math.round)})`).toBe(true);
+        // The two bands overlap at their near edges, so the sharp claim is the
+        // SHIFT: same column, same camera, only the humidity differs — the
+        // rain's end moves down by the rows the two laws' bottoms are apart.
+        const predicted = fix.oldBand[0] - fix.newBand[0];
+        expect(Math.abs((ctrl.lowest - fix.lowest) - predicted), `shift ${ctrl.lowest - fix.lowest} rows vs predicted ${predicted.toFixed(1)}`).toBeLessThanOrEqual(3);
+        expect(errors, 'no page errors').toEqual([]);
+    });
 });

@@ -220,12 +220,73 @@ ok('an observed cloud top outranks the LCL; cap-only deletes the observed cloud 
     assert.equal(obs.obsConflict, true);
     // The base is the one reconcileLowBase draws — one rule for cloud and shaft.
     assert.equal(obs.baseKm, W.reconcileLowBase(plain.lclBaseKm, 2.0, 1).base);
-    // The evaporation runs over the shorter column with the same law.
-    assert.equal(obs.evapDepthKm, W.evaporationDepthKm(col.tC, col.rhPct, col.rateMmH, obs.baseKm));
+    // The evaporation runs over the shorter column in the layer saturated at
+    // that base (7e), not on the 2 m RH.
+    assert.equal(obs.evapRhPct, W.subCloudRhPct(col.tC, col.rhPct, obs.baseKm, obs.lclBaseKm));
+    assert.equal(obs.evapDepthKm, W.evaporationDepthKm(col.tC, obs.evapRhPct, col.rateMmH, obs.baseKm));
+    assert.equal(plain.evapRhPct, col.rhPct, 'no observation: the measured 2 m RH');
     const high = W.shaftProfile({ ...col, topKm: 6.0, conf: 1 });
     assert.equal(high.baseKm, plain.baseKm, 'a top above the LCL deck leaves the shaft on the LCL');
 }
 ok('the shaft profile hangs from the reconciled base');
+
+// ── 7e. Under a lowered base the rain evaporates in air saturated AT it ────────
+{
+    // The closed form assumes S = 0 at the base; its reference ODE is a
+    // well-mixed layer. Both hold only if the layer is saturated at the drawn
+    // base — subCloudRhPct is that humidity. S at the base of that layer:
+    const sBase = (t, rh, base) => {
+        const td = dewPointC(t, rh);
+        return W.satVaporPa(td - W.DEW_LAPSE_K_PER_KM * base) / W.satVaporPa(t - W.DRY_LAPSE_K_PER_KM * base) - 1;
+    };
+    const lcl = W.cloudBaseKm(35, 15);
+    const rhFix = W.subCloudRhPct(35, 15, 1.1, lcl);
+    assert.ok(Math.abs(sBase(35, rhFix, 1.1)) < 1e-9, `the layer is saturated at the drawn base (S ${sBase(35, rhFix, 1.1)})`);
+    // NEGATIVE CONTROL: the 2 m RH leaves the drawn base 76 % sub-saturated.
+    assert.ok(sBase(35, 15, 1.1) < -0.5, `control: the 2 m air is dry at the drawn base (S ${sBase(35, 15, 1.1).toFixed(2)})`);
+    // Identities: no conflict ⇒ the measured RH; the inverse of the Espy base;
+    // never drier than measured.
+    assert.equal(W.subCloudRhPct(25, 50, W.cloudBaseKm(25, 50), W.cloudBaseKm(25, 50)), 50);
+    for (const [t, rh] of [[25, 50], [10, 80], [30, 30], [0, 60]]) {
+        near(W.saturatedAtBaseRhPct(t, W.cloudBaseKm(t, rh)), rh, 1e-9, `Espy inverse ${t}/${rh}`);
+    }
+    assert.ok(W.subCloudRhPct(25, 99, 0.15, 0.2) >= 99, 'never drier than measured');
+
+    // Closed form vs its exact ODE on CONFLICTED columns (an observed top
+    // below the LCL): depth within the section-4 bound everywhere; verdicts
+    // agree except where the closed form puts the evaporation depth within
+    // 20 % of the base (the marginal cases, measured 3–15 %).
+    let n = 0, worstFix = 0, worstOld = 0, marginal = 0;
+    for (const t of [5, 15, 25, 35]) for (const rh of [10, 20, 35, 50]) for (const R of [0.3, 1, 4, 15]) for (const top of [1.2, 2, 2.8]) {
+        const lb = W.cloudBaseKm(t, rh), rec = W.reconcileLowBase(lb, top, 1);
+        if (!rec.conflict) continue;
+        n++;
+        const b = rec.base, rhN = W.subCloudRhPct(t, rh, b, lb);
+        const cf = W.evaporationDepthKm(t, rhN, R, b), od = W.evaporationByIntegration(t, rhN, R, b);
+        if (Number.isFinite(od.evapDepthKm)) worstFix = Math.max(worstFix, Math.abs(cf / od.evapDepthKm - 1));
+        if ((cf < b) !== Number.isFinite(od.evapDepthKm)) {
+            assert.ok(Math.abs(cf / b - 1) < 0.2, `verdict differs only at the margin (${t}/${rh}/${R}/${top}: ${cf.toFixed(2)} vs base ${b.toFixed(2)})`);
+            marginal++;
+        }
+        const cfO = W.evaporationDepthKm(t, rh, R, b), odO = W.evaporationByIntegration(t, rh, R, b);
+        if (Number.isFinite(odO.evapDepthKm)) worstOld = Math.max(worstOld, Math.abs(cfO / odO.evapDepthKm - 1));
+    }
+    assert.ok(n > 100, `conflicted columns swept (${n})`);
+    assert.ok(worstFix < 0.35, `fixed: closed form within 35 % of its ODE (worst ${(worstFix * 100).toFixed(0)} %)`);
+    // NEGATIVE CONTROL: the 2 m RH under the lowered base misses its own ODE
+    // by more than the closed form's known error (measured 157 %).
+    assert.ok(worstOld > 1.0, `control: the 2 m RH misses its own ODE (worst ${(worstOld * 100).toFixed(0)} %)`);
+    ok(`under a lowered base the layer is saturated at it: closed form vs ODE worst ${(worstFix * 100).toFixed(0)} % (2 m RH: ${(worstOld * 100).toFixed(0)} %), ${marginal}/${n} marginal verdicts`);
+}
+
+// GLSL twin of the sub-cloud humidity.
+{
+    const lcl = W.cloudBaseKm(35, 15);
+    for (const [t, rh, b, l] of [[35, 15, 1.1, lcl], [35, 15, lcl, lcl], [5, 40, 0.3, 1.0], [20, 90, 0.2, 0.25]]) {
+        assert.ok(Math.abs(G.pdSubCloudRhPct(t, rh, b, l) - W.subCloudRhPct(t, rh, b, l)) < 1e-9, `GLSL sub-cloud RH ${t}/${rh}/${b}`);
+    }
+}
+ok('the GLSL sub-cloud humidity matches the JS');
 
 // ── 8. Provenance ────────────────────────────────────────────────────────────
 assert.ok(W.SOURCES.length >= 6 && W.SOURCES.every((s) => s.verified === false), 'every source unverified, said so');

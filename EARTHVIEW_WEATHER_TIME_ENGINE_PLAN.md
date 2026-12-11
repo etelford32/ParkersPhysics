@@ -5,6 +5,38 @@ with the first slice of T4 (the strip under the slider) on top of it.**
 Author's direction for this work: consumer-oriented, UI-first, fast and easy.
 Everything else below is planned, not built.
 
+### 2026-12-11 — under a lowered base the rain evaporates in air saturated at it
+
+- The problem the previous entry disclosed: under a base the observation
+  lowered below the LCL, the shafts still evaporated on the measured 2 m RH.
+  That is INCONSISTENT with the model's own physics, not just a guess about
+  the air: the closed form assumes the air at the base is saturated (S = 0)
+  and its reference integration is a well-mixed layer, and a well-mixed layer
+  with the 2 m RH is saturated at the LCL, not at the lower base — in desert
+  air under a 2 km top it is 76 % sub-saturated at the drawn base. Measured on
+  172 conflicted columns: the closed form missed its own ODE by up to 157 %
+  (it is within ~30 % everywhere else).
+- `subCloudRhPct(tC, rh, base, lclBase)` (PURE, GLSL twin `pdSubCloudRhPct`)
+  is the humidity of the well-mixed layer saturated exactly at the drawn base
+  — the inverse of the Espy base on the same Magnus pair `dewPointC` inverts
+  — never drier than the 2 m air, and EXACTLY the 2 m RH when the base is on
+  the LCL. `shaftProfile` reports it as `evapRhPct`; the shafts evaporate on
+  it. Desert air under a 2.8 km top: 41 % instead of 15 %.
+- What it is: the least moisture the observed cloud implies for the column
+  (the 2 m RH is a ~500 km cell's; the cloud says this column is moister).
+  It still assumes a well-mixed layer, it inherits the base's display choice
+  (`OBS_TOP_FADE_KM` sets how far under the top the base sits), and phase
+  still comes from the measured 2 m wet bulb.
+- `u_obs_rh` 0 on the shafts (`__precipShafts.soloRows({ obsRh: false })`)
+  is the old law, the A/B and the browser control.
+- Gates: `tests/weather-derived.mjs` §7e — S = 0 at the drawn base (control:
+  −0.76 on the 2 m RH), the Espy inverse round-trips, closed form vs ODE on
+  172 conflicted columns worst 21 % (control 157 %), 9 marginal verdicts all
+  within 20 % of the base; the GLSL twin matches. `tests/earth-precip-volume.spec.js`
+  test 7: 0.5 mm/h under a 2.8 km top in desert air — the drizzle ends in the
+  saturated layer's band (row 98) and on the 2 m RH 8 rows higher (row 106),
+  the shift the two laws predict (8.3) within 3 rows.
+
 ### 2026-12-11 — the rain shafts hang from the reconciled base
 
 - How the march reads the satellite at a column is now ONE GLSL copy,
@@ -27,8 +59,8 @@ Everything else below is planned, not built.
 - `shaftProfile({ …, topKm, conf })` (PURE) gives the same base
   (`reconcileLowBase`), with `lclBaseKm` and `obsConflict` beside it; the
   evaporation then runs over the SHORTER column with the same linear-S law —
-  an approximation, said in the kernel: the 2 m air that put the LCL higher is
-  the air the rain falls through.
+  replaced the next day (entry above): under a lowered base the layer is the
+  one saturated at it.
 - Gates: `tests/weather-derived.mjs` §7d (no observation ⇒ the LCL exactly; a
   2 km top ⇒ 1.1 km, equal to `reconcileLowBase`; a 6 km top ⇒ unchanged);
   `tests/earth-precip-volume.spec.js` test 6 — desert air (LCL 3.81 km)

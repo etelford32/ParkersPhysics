@@ -97,6 +97,7 @@ uniform float u_sat_prev_lead;
 uniform float u_sat_blend;
 uniform float u_flow_gain;
 uniform float u_obs_base;           // 1 = an observed IR top below the LCL lowers the base (A/B: 0)
+uniform float u_obs_rh;             // 1 = evaporate in the layer saturated at the lowered base; 0 = the 2 m RH (A/B, control)
 
 const float R_EARTH_KM_C = ${R_EARTH_KM.toFixed(1)};
 const float R_EARTH_M_C  = ${R_EARTH_M.toFixed(1)};
@@ -179,12 +180,18 @@ void main() {
         // The reconciled base can only be LOWER than the LCL, so a sample
         // above the LCL is above the base either way — the satellite read is
         // paid only below it.
+        // Under a base the observation lowered, the rain evaporates in the
+        // well-mixed layer saturated at THAT base (pdSubCloudRhPct) — the
+        // measured 2 m air would leave the drawn base dry.
         vec2  wind = vec2(0.0);
+        float rhEvap = rh;
         if (altKm < baseKm && altKm >= 0.0) {
             wind = (texture2D(u_wind, uv).rg * 2.0 - 1.0) * u_wind_max;
             if (u_obs_base > 0.5 && u_satellite_on > 0.5 && u_sat_weight > 0.001) {
                 vec4 sat = satColumn(nObj, wind);
-                baseKm = pdReconciledBaseKm(baseKm, satTopKm(sat, tC), sat.a);
+                float recBase = pdReconciledBaseKm(baseKm, satTopKm(sat, tC), sat.a);
+                if (u_obs_rh > 0.5) rhEvap = pdSubCloudRhPct(tC, rh, recBase, baseKm);
+                baseKm = recBase;
             }
         }
         if (altKm < baseKm && altKm >= 0.0) {
@@ -200,7 +207,7 @@ void main() {
             if (rate >= ${DROP.rateFloor.toFixed(3)}) {
                 float mass = 1.0;
                 if (u_no_evap < 0.5) {
-                    float evap = pdEvapDepthKm(tC, rh, rate, baseKm);
+                    float evap = pdEvapDepthKm(tC, rhEvap, rate, baseKm);
                     mass = pdSurvivingMass(depthKm, evap);
                 }
                 float ext = pdShaftExtinctionPerKm(rate, sf, mass);
@@ -266,6 +273,7 @@ export class PrecipShafts {
             u_frame:        { value: 0 },
             u_gain:         { value: 1 },
             u_no_evap:      { value: 0 },
+            u_obs_rh:       { value: 1 },
             u_steps:        { value: steps },
         };
         // The observed column is the CLOUD MARCH's: these entries are copied
