@@ -209,8 +209,8 @@ test('benchmark markers: the 8 April 2024 eclipse, jumping, and markers over the
     for (const m of await page.locator('#tl-events .ev').all()) {
         const b = await m.boundingBox(), e = await m.evaluate(el => el.event.t);
         await page.mouse.click(b.x + b.width / 2, box.y + box.height / 2);
-        const at = (await state(page)).index;
-        expect(Math.abs(at - e / (s.step * 86400))).toBeLessThanOrEqual(1);
+        const at = (await state(page)).index, want = e / (s.step * 86400);
+        expect(Math.abs(at - want), `${await m.getAttribute('aria-label')}: marker x ${(b.x + b.width / 2 - box.x).toFixed(1)} of ${box.width.toFixed(1)} px, landed on sample ${at}, event at ${want.toFixed(2)}`).toBeLessThanOrEqual(1);
     }
 });
 

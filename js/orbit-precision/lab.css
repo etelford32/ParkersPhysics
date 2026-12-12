@@ -181,7 +181,10 @@ summary {cursor:pointer;font-size:16px}
 /* Six camera buttons: full names beside the stage, short ones in the phone's
    single row (two-line labels made the row tall enough to cover the Sun's label). */
 .views .vn {display:none}
-@media(max-width:740px) {.views .vw {display:none} .views .vn {display:inline} #lab .views button {white-space:nowrap;font-size:11px}}
+@media(max-width:740px) {.views .vw {display:none} .views .vn {display:inline}
+    /* A FIXED height: the ☾/☉ glyphs come from a fallback font whose line box is
+       taller on Linux CI, and the row sat 1 px above the readout below it. */
+    #lab .views button {white-space:nowrap;font-size:11px;height:30px;min-height:0;line-height:1;overflow:hidden}}
 .views .scale {font-size:12px;color:#adbbd6;display:flex;align-items:center;gap:6px;cursor:pointer;background:#0b1526d9;border:1px solid #354663;border-radius:8px;padding:5px 9px}
 .tides small {text-shadow:0 0 4px #000}
 #lab .transport.live-only {padding:8px 18px;gap:10px;flex-wrap:wrap}
@@ -203,7 +206,7 @@ summary {cursor:pointer;font-size:16px}
     #lab #lv-more {display:block;position:absolute;right:8px;top:6px;min-height:26px;padding:2px 9px;font-size:11px;background:#0b1526}
     .live-hud:not(.open) dd {padding-right:84px}
     #lab .tides.live-only {display:none}
-    .views {top:auto;bottom:74px;left:10px;right:10px;flex-direction:row;justify-content:center;flex-wrap:wrap}
+    .views {top:auto;bottom:80px;left:10px;right:10px;flex-direction:row;justify-content:center;flex-wrap:wrap}
     #lab .views button {flex:1;min-width:0;padding:4px 6px}
     .views .scale {display:none}
     #lab .transport .tl {flex:1 1 100%;order:-1;margin:0 4px}
