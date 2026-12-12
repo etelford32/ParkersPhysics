@@ -402,6 +402,7 @@ export function createScene(host, labels) {
             moonLine.geometry.setFromPoints([new THREE.Vector3(), moonPos]);
             if (!framedOnce) { framedOnce = true; api.view('sun', true); }
             if (mode === 'follow') { camera.position.add(moonPos.clone().sub(lastMoon)); controls.target.copy(moonPos); }
+            holdSun();
             if (mode === 'telescope') aimTelescope();
             lastMoon.copy(moonPos);
             dirty = true;
@@ -452,19 +453,7 @@ export function createScene(host, labels) {
                 const side = new THREE.Vector3(0, 1, 0).cross(away).normalize();
                 fly(moonPos.clone().add(away.multiplyScalar(28 * bodyScale)).add(side.multiplyScalar(18 * bodyScale)).add(new THREE.Vector3(0, 10 * bodyScale, 0)), moonPos.clone(), instant);
             } else if (name === 'sun') {
-                // The opening view. Stand off Earth's night side, up to 20° off the
-                // Sun line, looking at Earth: the Sun sits beside it, far behind.
-                const s = sunPos.clone().normalize(), up = new THREE.Vector3(0, 1, 0);
-                const side = up.clone().cross(s).normalize();
-                // The Sun sits a fixed share of the frame's half-width beside Earth,
-                // so it stays in frame on a portrait phone too.
-                const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect);
-                const a = Math.max(6 * Math.PI / 180, Math.min(20 * Math.PI / 180, .6 * half));
-                const D = Math.max(1150, moonPos.length() * 2.6) / Math.min(1, camera.aspect);
-                // Sun to the right of Earth and a little below it: the readouts
-                // sit top-left and the camera buttons top-right.
-                const pos = s.clone().multiplyScalar(-Math.cos(a) * D).add(side.multiplyScalar(-Math.sin(a) * D)).add(up.multiplyScalar(-D * .07));
-                fly(pos, new THREE.Vector3(), instant);
+                fly(sunPose(), new THREE.Vector3(), instant);
             } else if (name === 'telescope') {
                 controls.enabled = false;
                 aimTelescope();
@@ -492,6 +481,7 @@ export function createScene(host, labels) {
             if (!width || !height) return;
             renderer.setSize(width, height, false);
             camera.aspect = width / height; camera.updateProjectionMatrix(); dirty = true;
+            holdSun();
         },
         render() { dirty = true; },
         /** Draw now, synchronously: a test can read the frame back in the same task (the buffer is not preserved). */
@@ -512,6 +502,32 @@ export function createScene(host, labels) {
     }
 
     let flight = null;
+    // The Sun view (the page's opening view). Stand off Earth's night side, up
+    // to 20° off the Sun line, looking at Earth: the Sun sits beside it, far
+    // behind, a fixed share of the frame's half-width to the right of Earth and
+    // a little below it (the readouts sit top-left, the camera buttons
+    // top-right), so it stays in frame on a portrait phone too. The pose is a
+    // function of the Sun's CURRENT direction and the frame's aspect, and the
+    // view HOLDS it: as the clock runs the Sun moves ~1°/day around Earth, and a
+    // pose taken once at load let the Sun slide out of frame within seconds of
+    // the benchmark's auto-play (2026-12-12: "I want to see the Sun in the
+    // default view"). Any drag, zoom or pinch releases it (mode → 'orbit'),
+    // like the Moon-follow view — the page may hold this framing only until the
+    // user takes the camera. The distance is fixed (the Moon's apogee × 2.6
+    // < 1150), so the frame does not breathe with the Moon's distance.
+    function sunPose() {
+        const s = sunPos.clone().normalize(), up = new THREE.Vector3(0, 1, 0);
+        const side = up.clone().cross(s).normalize();
+        const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect);
+        const a = Math.max(6 * Math.PI / 180, Math.min(20 * Math.PI / 180, .6 * half));
+        const D = 1150 / Math.min(1, camera.aspect);
+        return s.clone().multiplyScalar(-Math.cos(a) * D).add(side.multiplyScalar(-Math.sin(a) * D)).add(up.multiplyScalar(-D * .07));
+    }
+    function holdSun() {
+        if (mode !== 'sun') return;
+        if (flight) { flight.p1 = sunPose(); return; }
+        camera.position.copy(sunPose()); controls.target.set(0, 0, 0); controls.update();
+    }
     function fly(pos, target, instant) {
         if (instant) { camera.position.copy(pos); controls.target.copy(target); controls.update(); return; }
         flight = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: target, start: performance.now() };
@@ -519,7 +535,11 @@ export function createScene(host, labels) {
     controls.addEventListener('start', () => {
         flight = null;
         if (mode === 'telescope') api.view('overview');
-        else if (mode === 'follow') mode = 'orbit';
+        else if (mode === 'follow' || mode === 'sun') {
+            mode = 'orbit';
+            // The page's view buttons follow: no preset is pressed once the user holds the camera.
+            canvas.dispatchEvent(new CustomEvent('viewchange', { bubbles: true, detail: mode }));
+        }
     });
     controls.addEventListener('change', () => { dirty = true; });
 

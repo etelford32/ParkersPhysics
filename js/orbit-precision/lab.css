@@ -26,6 +26,11 @@ body {margin:0;background:#050611;color:#f1f5ff;color-scheme:dark;font:14px/1.5 
 .stage {display:flex;flex-direction:column;padding:0;overflow:hidden}
 .space {position:relative;flex:1;min-height:360px;background:#040812}
 #lab canvas {display:block;position:absolute;inset:0;width:100%;height:100%}
+/* LOAD-BEARING: the author display:block above beats the UA [hidden] rule, so the
+   hidden 2D fallback canvas (#orbit) stayed in the stage ON TOP of the 3D canvas,
+   transparent, and took every drag, wheel and pinch — the 3D camera could not be
+   moved by hand until 2026-12-12 (the mars.html [hidden] scar). */
+#lab canvas[hidden] {display:none}
 .hud,.tides {position:absolute;left:22px;right:22px}
 .hud {top:18px;align-items:flex-start}
 #distance {font-size:24px;font-weight:540;letter-spacing:-.03em}

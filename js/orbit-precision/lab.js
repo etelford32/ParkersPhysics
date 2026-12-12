@@ -115,6 +115,9 @@ for (const b of document.querySelectorAll('[data-view]')) b.onclick=()=>{
     for (const o of document.querySelectorAll('[data-view]')) o.setAttribute('aria-pressed',String(o===b));
 };
 $('sun-edge').onclick=()=>document.querySelector('[data-view=sun]')?.click();
+$('orbit3d').addEventListener('viewchange',e=>{
+    for (const o of document.querySelectorAll('[data-view]')) o.setAttribute('aria-pressed',String(o.dataset.view===e.detail));
+});
 $('guides').onchange=()=>scene3d?.setGuides($('guides').checked);
 $('bigger').onchange=()=>scene3d?.setBodyScale($('bigger').checked?8:1);
 

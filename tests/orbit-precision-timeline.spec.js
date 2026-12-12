@@ -54,16 +54,69 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['pho
             expect(sun.onScreen).toBe(true);
             await expect(page.locator('#lbl-sun')).toBeVisible();
             await expect(page.locator('#sun-edge')).toBeHidden();
-            // Nothing drawn over it: the topmost element there is the canvas.
+            // Nothing drawn over it: the topmost element there is the 3D canvas itself
+            // (until 2026-12-12 it was the hidden 2D fallback canvas, which took every drag).
             const top = await page.evaluate(({ x, y }) => {
                 const r = document.querySelector('#orbit3d canvas').getBoundingClientRect();
-                return document.elementFromPoint(r.left + x, r.top + y)?.tagName;
+                const e = document.elementFromPoint(r.left + x, r.top + y);
+                return e?.tagName + (e?.parentElement?.id === 'orbit3d' ? ' in #orbit3d' : ' elsewhere');
             }, sun);
-            expect(top).toBe('CANVAS');
+            expect(top).toBe('CANVAS in #orbit3d');
             // And it is drawn: the disc is near white.
             expect(await pixels(page, sun.x, sun.y)).toBeGreaterThan(200);
             expect(errors).toEqual([]);
         }
+    });
+}
+
+// The Sun view HOLDS the Sun in frame while the clock runs: the benchmark
+// auto-plays and the Sun moves ~1°/day around Earth, and a pose taken once at
+// load lost it within seconds (2026-12-12, "I want to see the Sun in the
+// default view" — the test above waited 1.5 s and never saw it go). A drag
+// releases the hold, and then the same stretch of time moves the Sun across
+// the frame: that is the control showing the hold is what keeps it there.
+for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+    test(`the Sun stays in the default view as the clock runs, until the user takes the camera (${name})`, async ({ page }) => {
+        const errors = await bench(page, viewport);
+        await expect(page.locator('.space.has-3d')).toHaveCount(1);
+        const seek = day => page.evaluate(d => {
+            const t = document.getElementById('time'); t.value = String(d * 4); t.dispatchEvent(new Event('input'));
+        }, day);
+        const look = async () => {
+            const sun = await page.evaluate(() => window.__orbitLab.scene3d.sunScreen());
+            expect(sun.onScreen).toBe(true);
+            await expect(page.locator('#sun-edge')).toBeHidden();
+            expect(await pixels(page, sun.x, sun.y)).toBeGreaterThan(200);
+            return sun;
+        };
+        const seen = [];
+        for (const day of [0, 8, 16, 24, 30]) { await seek(day); seen.push(await look()); }
+        // Held at one place in the frame (it moves only with the label declutter's pixel or two).
+        for (const p of seen) expect(Math.hypot(p.x - seen[0].x, p.y - seen[0].y)).toBeLessThan(3);
+        // Switching to live mode (another date, another Sun direction) keeps it too.
+        await page.click('#mode-live');
+        await expect(page.locator('#lv-source')).toContainText('Started from DE440', { timeout: 60_000 });
+        await page.waitForTimeout(300);
+        await look();
+        await page.click('#mode-bench');
+        await seek(0);
+        const before = await look();
+        // Take the camera: a drag on the canvas releases the hold and un-presses the Sun button.
+        const box = await page.locator('#orbit3d canvas').boundingBox();
+        const cx = box.x + box.width * .3, cy = box.y + box.height * .6;
+        await page.mouse.move(cx, cy); await page.mouse.down();
+        await page.mouse.move(cx + 3, cy + 1, { steps: 2 }); await page.mouse.up();
+        await expect(page.locator('[data-view=sun]')).toHaveAttribute('aria-pressed', 'false');
+        const held = await page.evaluate(() => window.__orbitLab.scene3d.sunScreen());
+        await seek(25);
+        const after = await page.evaluate(() => window.__orbitLab.scene3d.sunScreen());
+        expect(Math.hypot(after.x - held.x, after.y - held.y), 'released: 25 days move the Sun across the frame').toBeGreaterThan(60);
+        // And the Sun button brings the held view back.
+        await page.click('[data-view=sun]');
+        await page.waitForTimeout(1200);
+        const back = await look();
+        expect(Math.hypot(back.x - before.x, back.y - before.y)).toBeLessThan(3);
+        expect(errors).toEqual([]);
     });
 }
 
