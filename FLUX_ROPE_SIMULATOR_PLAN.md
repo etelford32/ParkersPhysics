@@ -447,8 +447,8 @@ the same crate.
   density ×0.39; 12-04 09:15 (×2) weak, +50 km/s, n ×1.23, B ×0.91. The
   detector (one Pdyn sample ≥ 2× the prior median) has no speed or
   compression test, so several "arrivals" are not fast-forward shocks.
-  The column is `supabase-cme-shock-signature-migration.sql` — NOT
-  APPLIED; without it speed + min Bz still land and the run says
+  The column is `supabase-cme-shock-signature-migration.sql` — APPLIED
+  2026-12-12; without it (other environments) speed + min Bz still land and the run says
   signature_column_missing. `/api/cme/skill` serves `truth.signature`
   (soft read); cme-forecast.html prints it. OPEN (owner's call): whether
   a 'none' signature should leave the timing score or tighten the

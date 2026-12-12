@@ -1,5 +1,5 @@
--- supabase-cme-shock-signature-migration.sql — written 2026-12-12, NOT APPLIED
--- (author's go). Additive and idempotent: one nullable column.
+-- supabase-cme-shock-signature-migration.sql — written 2026-12-12, APPLIED 2026-12-12
+-- (author's go; migration name cme_shock_signature). Additive and idempotent: one nullable column.
 --
 -- Each detected "shock" is a dynamic-pressure step (validation-scoring.js
 -- detectShockArrivals); nothing checked that the plasma behind it is a
@@ -21,4 +21,4 @@ ALTER TABLE public.cme_l1_observations
     ADD COLUMN IF NOT EXISTS shock_signature jsonb;
 
 COMMENT ON COLUMN public.cme_l1_observations.shock_signature IS
-    'Measured plasma signature of the detected step (validation-scoring.js shockSignature): {kind, vUpKms, vDownKms, dvKms, densityRatio, fieldRatio}. Description only, never scored.';
+    'Measured plasma signature of the detected step (validation-scoring.js shockSignature): {kind, vUpKms, vDownKms, dvKms, densityRatio, fieldRatio, truth}. truth = resolved | pending | insufficient (an old shock with too little data is never re-read). Description only, never scored.';
