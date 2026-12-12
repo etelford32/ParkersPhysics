@@ -8,9 +8,13 @@
  */
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import { arrivalTruthPatch } from '../js/flux-rope-validation.js';
 import {
     detectShockArrivals, scoreCmeArrivals, CME_SCORE,
     rtEventId, needsNewIssue, resolveEventTruth, uniformBatch,
+    shockAssociation, SHARED_SHOCK_TOL_H, shockSignature, SHOCK_SIGNATURE,
 } from '../js/validation-scoring.js';
 
 let n = 0;
@@ -142,6 +146,110 @@ const H = 3.6e6;
     assert.equal(mixed[2].predicted_dst_min_nt, -16);
     assert.deepEqual(uniformBatch([]), []);
     ok('uniformBatch: mixed model rows become one PostgREST-legal key set');
+}
+
+// ── 7. Shared shocks: one step credited to several CMEs is ambiguous ─────────
+{
+    const t = (h) => new Date(Date.UTC(2026, 8, 9) + h * H).toISOString();
+    const rows = [
+        { event_id: 'A', arrived: true, shock_arrival_utc: t(0) },
+        { event_id: 'B', arrived: true, shock_arrival_utc: t(0) },
+        { event_id: 'C', arrived: true, shock_arrival_utc: t(0.9) },     // same step, another run
+        { event_id: 'D', arrived: true, shock_arrival_utc: t(4) },       // a different step (≥ 3 h)
+        { event_id: 'E', arrived: false, shock_arrival_utc: null },      // false alarm: ignored
+        { event_id: 'F', arrived: true, shock_arrival_utc: null },       // no time: ignored
+        { event_id: 'G', arrived: false, shock_arrival_utc: t(4) },      // not an arrival: ignored
+    ];
+    assert.equal(SHARED_SHOCK_TOL_H, 1);
+    const r = shockAssociation(rows);
+    assert.deepEqual([...r.ambiguous].sort(), ['A', 'B', 'C']);
+    assert.equal(r.report.arrivals, 4);
+    assert.equal(r.report.distinctShocks, 2);
+    assert.equal(r.report.sharedShocks, 1);
+    assert.equal(r.report.surplusClaims, 2);
+    assert.deepEqual(r.report.claimsPerShock, { 1: 1, 3: 1 });
+    assert.deepEqual(r.report.shared[0].events, ['A', 'B', 'C']);
+    // Edge: 1 h apart is the same step; 1 h + 1 min is not.
+    const edge = (dh) => shockAssociation([
+        { event_id: 'X', arrived: true, shock_arrival_utc: t(0) },
+        { event_id: 'Y', arrived: true, shock_arrival_utc: t(dh) },
+    ]).ambiguous.size;
+    assert.equal(edge(1), 2);
+    assert.equal(edge(1 + 1 / 60), 0);
+    // A confirmed row is never ambiguous; its partners still are.
+    const c = shockAssociation(rows.map((o) => (o.event_id === 'B' ? { ...o, confirmed_by_human: true } : o)));
+    assert.deepEqual([...c.ambiguous].sort(), ['A', 'C']);
+    assert.equal(c.report.confirmedArrivals, 1);
+    assert.deepEqual(c.report.shared[0].confirmed, ['B']);
+    // Nothing shared ⇒ nothing ambiguous; empty input is a report of zeros.
+    assert.equal(shockAssociation([rows[0], rows[3]]).ambiguous.size, 0);
+    assert.equal(shockAssociation(null).report.arrivals, 0);
+    ok('shockAssociation: shared steps flagged, 1 h tolerance edge, confirmed rows exempt');
+}
+
+// ── 8. Shock signature: is a Pdyn step a fast-forward shock in the plasma? ──
+{
+    const T = Date.parse('2026-10-01T12:00:00Z');
+    const series = (fn) => Array.from({ length: 180 }, (_, i) => {
+        const tMs = T + (i - 90) * 60e3, after = tMs >= T;
+        return { tMs, ...fn(after) };
+    });
+    const sig = (fn) => shockSignature({ rows: series(fn), shockMs: T });
+    assert.equal(sig((a) => ({ v: a ? 520 : 400, n: a ? 12 : 5, b: a ? 12 : 5 })).kind, 'shock');
+    assert.equal(sig((a) => ({ v: a ? 520 : 400, n: a ? 12 : 5 })).kind, 'shock', 'no field data is not held against it');
+    assert.equal(sig((a) => ({ v: a ? 520 : 400, n: a ? 12 : 5, b: a ? 4 : 5 })).kind, 'weak', 'field falls');
+    assert.equal(sig((a) => ({ v: a ? 520 : 400, n: a ? 5.5 : 5, b: 5 })).kind, 'weak', 'little compression');
+    assert.equal(sig((a) => ({ v: a ? 405 : 400, n: a ? 12 : 5, b: a ? 12 : 5 })).kind, 'none', 'a density step with no speed jump');
+    assert.equal(sig((a) => ({ v: a ? 520 : 400, n: a ? 2 : 5, b: 5 })).kind, 'none', 'density FALLS: a rarefaction, not a shock');
+    const s = sig((a) => ({ v: a ? 520 : 400, n: a ? 12 : 5, b: a ? 12 : 5 }));
+    assert.deepEqual([s.vUpKms, s.vDownKms, s.dvKms, s.densityRatio, s.fieldRatio], [400, 520, 120, 2.4, 2.4]);
+    // The minutes around the step are skipped: junk within ±10 min does not move it.
+    const junk = series((a) => ({ v: a ? 520 : 400, n: a ? 12 : 5 }))
+        .map((r) => Math.abs(r.tMs - T) < 10 * 60e3 ? { ...r, v: 5000, n: 0.01 } : r);
+    assert.equal(shockSignature({ rows: junk, shockMs: T }).dvKms, 120);
+    // Too few samples on a side is 'unknown', never a verdict.
+    const sparse = shockSignature({ rows: series((a) => ({ v: 400, n: 5 })).filter((r) => r.tMs > T), shockMs: T });
+    assert.equal(sparse.kind, 'unknown');
+    assert.equal(SHOCK_SIGNATURE.verified, false, 'thresholds are from memory until checked');
+    ok('shockSignature: shock / weak / none / unknown on planted steps');
+
+    // REAL: the production ledger's own September steps, read from the
+    // committed archive of sw_geomag_dataset (never hand-edited).
+    const a = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('../data/bz/l1-dst-archive.json.gz', import.meta.url))));
+    const t0 = Date.parse(a.t0), f = (x) => x === null ? NaN : x;
+    const rows = a.speed_kms.map((v, i) => ({ tMs: t0 + i * a.step_s * 1e3, v: f(v), n: f(a.density_cc[i]) }));
+    const at = (iso) => shockSignature({ rows, shockMs: Date.parse(iso) });
+    // Shared by three CMEs: a small speed step with some compression.
+    assert.deepEqual([at('2026-09-09T04:30Z').dvKms, at('2026-09-09T04:30Z').densityRatio], [25, 1.4]);
+    // Shared by two CMEs: no speed jump and the density FALLS — not a shock.
+    const s0916 = at('2026-09-16T11:00Z');
+    assert.equal(s0916.kind, 'none');
+    assert.ok(s0916.dvKms < 0 && s0916.densityRatio < 0.5, JSON.stringify(s0916));
+    // The one sharp jump on record.
+    const s0915 = at('2026-09-15T18:30Z');
+    assert.equal(s0915.kind, 'shock');
+    assert.ok(s0915.dvKms > 250, JSON.stringify(s0915));
+    ok('shockSignature on the real September steps (09-16 11:00 is no shock)');
+
+    // arrivalTruthPatch: dataset-shaped rows, flags honoured, a short window pending.
+    const ds = (hours, flag = () => 'ok') => Array.from({ length: hours * 60 + 90 }, (_, i) => {
+        const tMs = T + (i - 90) * 60e3, after = tMs >= T;
+        return { t: new Date(tMs).toISOString(), sw_v_km_s: after ? 520 : 400, sw_n_cc: after ? 12 : 5,
+                 sw_bt_nt: after ? 12 : 5, sw_bz_nt: after ? -9 : 1, sw_flag: flag(i) };
+    });
+    const full = arrivalTruthPatch(ds(48), T);
+    assert.equal(full.resolved, true);
+    assert.deepEqual(full.patch, { observed_bz_min_nt: -9, observed_speed_kms: 520 });
+    assert.equal(full.signature.kind, 'shock');
+    const short = arrivalTruthPatch(ds(12), T);
+    assert.equal(short.resolved, false, 'a 12 h window stays pending');
+    assert.equal(short.patch, null);
+    // Plasma flagged bad is not read as plasma (mag_only keeps the field).
+    const magOnly = arrivalTruthPatch(ds(48, () => 'mag_only'), T);
+    assert.equal(magOnly.signature.kind, 'unknown');
+    assert.equal(magOnly.patch.observed_speed_kms, null);
+    assert.equal(magOnly.patch.observed_bz_min_nt, -9);
+    ok('arrivalTruthPatch: patch, pending window, flags');
 }
 
 console.log(`\nvalidation-scoring: all ${n} test groups passed`);

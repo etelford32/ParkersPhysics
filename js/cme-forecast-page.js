@@ -272,15 +272,50 @@ function relativeClock(targetMs, nowMs = Date.now()) {
     return `${delta >= 0 ? 'T−' : 'T+'}${parts.join(' ')}`;
 }
 
+// A shock credited to several CMEs (js/validation-scoring.js shockAssociation)
+// is AMBIGUOUS until a human confirms it: it stays in the record, but leaves
+// every timing score. null = the server could not tell — never shown as clean.
+export function sharedShock(event) {
+    if (!event?.truth || event.truth.arrived === false) return null;
+    if (event.truth.ambiguous !== true) return null;
+    const partners = Array.isArray(event.truth.shared_with) ? event.truth.shared_with.map(String) : [];
+    return { partners };
+}
+
+// What the L1 plasma did at the detected step (validation-scoring.js
+// shockSignature): a description beside the arrival, never a score.
+export function signatureNote(event) {
+    const g = event?.truth?.arrived === false ? null : event?.truth?.signature;
+    if (!g || typeof g !== 'object') return '';
+    const dv = Number.isFinite(g.dvKms) ? `${g.dvKms >= 0 ? '+' : '\u2212'}${Math.abs(g.dvKms)} km/s` : null;
+    const dn = Number.isFinite(g.densityRatio) ? `density \u00d7${g.densityRatio.toFixed(2)}` : null;
+    const db = Number.isFinite(g.fieldRatio) ? `field \u00d7${g.fieldRatio.toFixed(2)}` : null;
+    const parts = [dv, dn, db].filter(Boolean).join(', ');
+    const label = { shock: 'Shock signature', weak: 'Weak shock signature',
+        none: 'No shock signature', unknown: 'Shock signature not measured' }[g.kind];
+    if (!label) return '';
+    return parts ? `${label} (${parts})` : label;
+}
+
+function sharedNote(event) {
+    const s = sharedShock(event);
+    if (!s) return '';
+    const names = s.partners.length ? ` with ${s.partners.map((p) => p.length > 22 ? `${p.slice(0, 19)}…` : p).join(', ')}` : ' with another CME';
+    return `Shock shared${names} \u00b7 not in the timing score until checked`;
+}
+
 function eventStatus(event, nowMs = Date.now()) {
-    if (event.truth) return event.truth.arrived === false ? 'No arrival' : 'Verified at L1';
+    if (event.truth) {
+        if (event.truth.arrived === false) return 'No arrival';
+        return sharedShock(event) ? 'Shared shock at L1' : 'Verified at L1';
+    }
     if (event.lateMs < nowMs) return 'Awaiting L1 resolution';
     if (event.earlyMs <= nowMs) return 'Arrival window open';
     return 'In flight';
 }
 
 function statusClass(event, nowMs = Date.now()) {
-    if (event.truth) return event.truth.arrived === false ? 'miss' : 'verified';
+    if (event.truth) return event.truth.arrived === false ? 'miss' : sharedShock(event) ? 'shared' : 'verified';
     if (event.earlyMs <= nowMs && event.lateMs >= nowMs) return 'window';
     return 'pending';
 }
@@ -608,7 +643,7 @@ function renderEvents() {
             ? event.truth.arrived === false
                 ? 'no L1 arrival'
                 : Number.isFinite(errorHours)
-                    ? `L1 error ${errorHours >= 0 ? '+' : ''}${errorHours.toFixed(1)} h`
+                    ? `L1 error ${errorHours >= 0 ? '+' : ''}${errorHours.toFixed(1)} h${sharedShock(event) ? ' \u00b7 shared shock, not timed' : ''}${event.truth?.signature?.kind === 'none' ? ' \u00b7 no shock signature' : ''}`
                     : 'resolved at L1'
             : 'Outcome pending';
         return `<button class="cmef-ledger-card ${selected ? 'is-selected' : ''}" type="button"
@@ -700,7 +735,7 @@ function renderCalendarDetail(dayStartMs, events) {
         const truthText = event.truth
             ? event.truth.arrived === false
                 ? 'Resolved \u00b7 no L1 arrival'
-                : `L1 truth ${formatTimeOnlyUtc(event.truthShockMs)}${Number.isFinite(errorHours) ? ` \u00b7 error ${errorHours >= 0 ? '+' : ''}${errorHours.toFixed(1)} h` : ''}`
+                : `L1 truth ${formatTimeOnlyUtc(event.truthShockMs)}${Number.isFinite(errorHours) ? ` \u00b7 error ${errorHours >= 0 ? '+' : ''}${errorHours.toFixed(1)} h` : ''}${sharedShock(event) ? ` \u00b7 ${sharedNote(event)}` : ''}${signatureNote(event) ? ` \u00b7 ${signatureNote(event)}` : ''}`
             : 'Outcome pending \u00b7 forecast remains locked';
         return `<article class="cmef-day-event ${event.id === state.selectedId ? 'is-selected' : ''}">
             <div class="cmef-day-event-top">
@@ -916,11 +951,16 @@ function renderSkill() {
     panel.innerHTML = `${hasParkerScore ? '' : maturing}${realtime.map((row) => {
         const model = row.model_id ?? row.model ?? 'forecast model';
         const n = modelMetric(row, ['n_scored', 'n', 'sample_size']);
+        // Timing (MAE, bias, \u226412 h) is over arrivals with a shock of their
+        // own; shared-shock arrivals are counted and shown, never timed.
+        const nTimed = modelMetric(row, ['n_timed']);
+        const nAmbiguous = modelMetric(row, ['n_ambiguous']);
         const mae = modelMetric(row, ['mae_hours', 'mae_h']);
         const bias = modelMetric(row, ['bias_hours', 'bias_h']);
         const directHitRate = modelMetric(row, ['hit_rate', 'hits_12h_rate']);
         const hits12h = modelMetric(row, ['hits_12h']);
-        const hitRate = directHitRate ?? (n > 0 && hits12h !== null ? hits12h / n : null);
+        const timedDen = nTimed ?? n;
+        const hitRate = directHitRate ?? (timedDen > 0 && hits12h !== null ? hits12h / timedDen : null);
         return `<article class="cmef-skill-row ${model === 'flux-rope-v1' ? 'primary' : ''}">
             <div class="cmef-skill-name"><strong>${esc(model)}</strong><span>${model === 'flux-rope-v1' ? 'PARKERS PHYSICS' : 'BASELINE'}</span></div>
             <div class="cmef-skill-vals">
@@ -928,7 +968,8 @@ function renderSkill() {
                 <span><b>${bias === null ? '\u2014' : `${bias >= 0 ? '+' : ''}${bias.toFixed(1)} h`}</b>bias</span>
                 <span><b>${hitRate === null ? '\u2014' : `${Math.round(hitRate <= 1 ? hitRate * 100 : hitRate)}%`}</b>\u226412 h</span>
                 <span><b>${n === null ? '\u2014' : n.toFixed(0)}</b>scored</span>
-            </div>
+            </div>${nTimed === null ? '' : `
+            <div class="cmef-skill-timed" data-timed="${nTimed}" data-ambiguous="${nAmbiguous ?? 0}">Timing over ${nTimed.toFixed(0)} ${nTimed === 1 ? 'arrival' : 'arrivals'} with a shock of their own${nAmbiguous ? ` \u00b7 ${nAmbiguous.toFixed(0)} shared-shock ${nAmbiguous === 1 ? 'arrival' : 'arrivals'} excluded until checked` : ''}</div>`}
         </article>`;
     }).join('')}`;
 }

@@ -227,6 +227,29 @@ body {
             </div>
         </div>
 
+        <div class="fr-panel" id="fr-kink-panel">
+            <h2>Kink stability <small style="font-weight:400;color:#68718a;">(spec §22)</small></h2>
+            <div class="fr-row2" style="font-size:.78rem;line-height:1.6;">
+                <div>twist q at 21.5 R☉ → 1 AU<br><b id="fr-kink-q">—</b></div>
+                <div>kink e-folds before 1 AU<br><b id="fr-kink-n">—</b></div>
+                <div>growth time at 1 AU<br><b id="fr-kink-tg">—</b></div>
+                <div>members past nonlinear<br><b id="fr-kink-frac">—</b></div>
+            </div>
+            <p id="fr-kink-verdict" style="font-size:.72rem;color:#cdd5e4;line-height:1.45;margin:.4em 0 .2em;"></p>
+            <details style="font-size:.68rem;color:#68718a;line-height:1.45;">
+                <summary style="cursor:pointer;">What this is</summary>
+                Linear ideal-MHD growth of the m = 1 kink for this rope's own
+                twist q = 2τσ/d, integrated along its kinematics
+                (Florido-Llinas, Nieves-Chinchilla &amp; Linton 2020; generalised to
+                any mode by Capellas Coderque, Balmaceda &amp; Nieves-Chinchilla
+                2026). A straight, isolated, uniformly twisted cylinder; rope
+                density 8 cm⁻³ at 1 AU falling as d<sup>−2.4</sup> (assumed,
+                unverified). ~4.6 e-folds takes a 1 % seed to order unity. A
+                DIAGNOSTIC: it never changes the forecast above. Lundquist
+                ropes here (ασ = 2.405) sit below the kink threshold.
+            </details>
+        </div>
+
         <div class="fr-panel">
             <h2>Ensemble</h2>
             <div class="fr-row2">
@@ -319,6 +342,7 @@ import { loadFluxRopeKernel, ROPE_DEFAULTS, SPREAD_DEFAULTS } from './js/flux-ro
 import { GANNON_FIT, OSSE_STA, ST_PATRICK_FIT, SCENARIOS } from './js/flux-rope-presets.js';
 import { HeliosphereView } from './js/flux-rope/view.js';
 import { drawBzChart, drawArrivalHist } from './js/flux-rope/charts.js';
+import { assessRope, ensembleStability, EFOLD_NONLINEAR } from './js/flux-rope-stability.js';
 import { fromArrays, fromReplayBundle } from './js/solar-wind-driver.js';
 import { fetchDonkiCmes, donkiToPreset, fetchRtswDriver, fetchStereoBeaconDriver, staPositionApprox } from './js/flux-rope-live.js';
 
@@ -621,6 +645,7 @@ function recompute() {
         GRID.t0S, GRID.dtS, GRID.n);
     $('fr-ens-ms').textContent = `${state.ens.members} members in ${(performance.now() - t0).toFixed(0)} ms`;
     view.setEnsemble(state.ens);
+    renderKink();
 
     // Observed series aligned to the ensemble grid (assimilation input +
     // chart overlay). Built from the SolarWindDriver so hindcast bundles
@@ -644,6 +669,30 @@ function recompute() {
     maybeAssimilate(true);
     updateStats();
     drawCharts();
+}
+
+// ── Kink stability (spec §22) — a diagnostic; never feeds the fan ─────────────
+function renderKink() {
+    try {
+        const rope = activeRope();
+        const a = assessRope(rope);
+        const st = ensembleStability(state.ens, state.ropes);
+        const lund = rope.profile === 'lundquist';
+        $('fr-kink-q').textContent = lund ? 'Lundquist' : `${a.q0.toFixed(2)} → ${a.q1.toFixed(2)}`;
+        $('fr-kink-n').textContent = lund ? '0 (stable)' : a.efolds.toFixed(2);
+        $('fr-kink-tg').textContent = Number.isFinite(a.growthTimeH1Au)
+            ? (a.growthTimeH1Au > 1e4 ? '> 10⁴ h' : `${a.growthTimeH1Au.toFixed(0)} h`) : '∞';
+        const s = st?.[state.active];
+        $('fr-kink-frac').textContent = s ? `${(100 * s.fracNonlinear).toFixed(1)} %` : '—';
+        $('fr-kink-verdict').textContent = a.verdict.text
+            + (a.reached ? '' : ' (rope does not reach 1 AU in 12 days)');
+        $('fr-kink-verdict').style.color = a.verdict.id === 'nonlinear' ? '#ffb36b'
+            : a.verdict.id === 'growing' ? '#ffe08a' : '#7fe6c3';
+        $('fr-kink-panel').dataset.verdict = a.verdict.id;
+        $('fr-kink-panel').dataset.efolds = a.efolds.toFixed(4);
+    } catch (e) {
+        $('fr-kink-verdict').textContent = 'stability layer unavailable';
+    }
 }
 
 // ── Assimilation loop (spec §11): the scrub cursor IS the now-line ───────────

@@ -350,6 +350,149 @@ export function resolveEventTruth({ predictedMsList, shocks, nowMs,
     return { status: 'pending' };
 }
 
+/**
+ * ONE detected shock credited to SEVERAL CMEs — measured, and kept out of
+ * the timing score until a person checks it (owner decision 2026-12-12).
+ *
+ * resolveEventTruth resolves each CME on its own (the nearest Pdyn step to
+ * ANY model's lock within MATCH_H), so nothing stops one step being charged
+ * to several CMEs. On the 2026-09 production ledger 8 arrivals claimed only
+ * 5 steps: 09-09 04:30 was credited to three CMEs and 09-16 11:00 to two,
+ * and the three scored claims on 09-09 carried the whole early bias
+ * (tests/flux-rope-ledger-real.mjs §7). Which of the claimants (if any)
+ * the step belongs to is not knowable from the step alone.
+ *
+ * An arrival is AMBIGUOUS when another arrived row's shock lies within
+ * `toleranceH` of its own (pairwise — the same test the SQL view uses) and
+ * it is not `confirmed_by_human`. A confirmed row is never ambiguous; the
+ * other claimants of its shock stay ambiguous until they are checked too.
+ * The tolerance is 1 h because detectShockArrivals collapses steps closer
+ * than 3 h, so two claims within an hour are the same step read by two
+ * runs, while two DIFFERENT steps are always ≥ 3 h apart.
+ *
+ * What it does NOT decide: it never re-assigns a step to the "right" CME
+ * and never drops the arrival from the record. Ambiguous arrivals still
+ * count as arrivals; they leave only the TIMING statistics (MAE, bias,
+ * ±12 h hits, arrival CRPS, the drag inversion). The report measures the
+ * association space so the size of the problem is visible run to run.
+ *
+ * @param {Array<{event_id, arrived, shock_arrival_utc, confirmed_by_human?}>} rows
+ * @returns {{ ambiguous: Set<string>, groups: Array, report: object }}
+ */
+export const SHARED_SHOCK_TOL_H = 1;
+export function shockAssociation(rows, { toleranceH = SHARED_SHOCK_TOL_H } = {}) {
+    const tolMs = toleranceH * 3.6e6;
+    const arr = (rows ?? [])
+        .filter((r) => r && r.arrived === true && r.shock_arrival_utc)
+        .map((r) => ({ id: r.event_id, t: Date.parse(r.shock_arrival_utc),
+                       confirmed: r.confirmed_by_human === true }))
+        .filter((r) => Number.isFinite(r.t))
+        .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+    const ambiguous = new Set();
+    for (let i = 0; i < arr.length; i++) {
+        if (arr[i].confirmed) continue;
+        const shared = arr.some((o, j) => j !== i && Math.abs(o.t - arr[i].t) <= tolMs);
+        if (shared) ambiguous.add(arr[i].id);
+    }
+    // Groups for the REPORT: chain claims within the tolerance.
+    const groups = [];
+    for (const r of arr) {
+        const g = groups.at(-1);
+        if (g && r.t - g.lastMs <= tolMs) { g.claims.push(r); g.lastMs = r.t; }
+        else groups.push({ firstMs: r.t, lastMs: r.t, claims: [r] });
+    }
+    const claimsPerShock = {};
+    for (const g of groups) {
+        const k = String(g.claims.length);
+        claimsPerShock[k] = (claimsPerShock[k] ?? 0) + 1;
+    }
+    const shared = groups.filter((g) => g.claims.length > 1);
+    const report = {
+        toleranceH,
+        arrivals: arr.length,
+        distinctShocks: groups.length,
+        sharedShocks: shared.length,
+        ambiguousArrivals: ambiguous.size,
+        uniqueArrivals: arr.filter((r) => !ambiguous.has(r.id)).length,
+        confirmedArrivals: arr.filter((r) => r.confirmed).length,
+        claimsPerShock,
+        // Extra claims beyond one per shock: the arrivals the record holds
+        // that no step can account for on its own.
+        surplusClaims: arr.length - groups.length,
+        shared: shared.map((g) => ({
+            shock: new Date(g.firstMs).toISOString(),
+            events: g.claims.map((c) => c.id),
+            confirmed: g.claims.filter((c) => c.confirmed).map((c) => c.id),
+        })),
+    };
+    return { ambiguous, groups, report };
+}
+
+/**
+ * Does a detected "shock" look like one in the plasma? (2026-12-12)
+ *
+ * detectShockArrivals fires on a dynamic-pressure step alone (one sample ≥
+ * 2× the preceding median), so a density pile-up, a stream interface or a
+ * single noisy sample counts the same as an interplanetary shock. A FAST
+ * FORWARD shock — what a CME drives ahead of it — makes the wind faster,
+ * denser and its field stronger, all at once and in a few minutes. MEASURED
+ * on the production ledger's own steps (2026-09 archive + 2026-12 rows):
+ * the three steps credited to several CMEs were 09-09 04:30 (+25 km/s,
+ * density ×1.4), 09-16 11:00 (−4 km/s, density ×0.25 — no compression at
+ * all) and 12-04 09:15 (+8 km/s); the one sharp jump on record is 09-15
+ * 18:30 (+294 km/s).
+ *
+ * This MEASURES the jump from the medians of two windows that skip the
+ * minutes around the step (upstream [t − skip − win, t − skip], downstream
+ * [t + skip, t + skip + win]) and classifies it. It is a DESCRIPTION shown
+ * beside the arrival, NOT a filter: nothing here changes what is scored
+ * (that is the owner's call). Thresholds are the usual automated
+ * shock-list criteria, written from memory — `SHOCK_SIGNATURE.verified`
+ * is false until checked against a published shock list.
+ *
+ *   'shock'    speed up ≥ dvMin AND density ×≥ ratioMin AND (|B| ×≥ ratioMin
+ *              or no field data)
+ *   'weak'     speed up ≥ dvMin with only part of the compression
+ *   'none'     speed up < dvMin, or density FALLS (ratio < 1)
+ *   'unknown'  too few samples on either side
+ *
+ * @param {{ rows: Array<{tMs, v?, n?, b?}>, shockMs: number }} q
+ */
+export const SHOCK_SIGNATURE = Object.freeze({
+    winMin: 30, skipMin: 10, minSamples: 10,
+    dvMin: 20, ratioMin: 1.2,
+    verified: false,
+});
+export function shockSignature({ rows, shockMs, cfg = SHOCK_SIGNATURE }) {
+    if (!Number.isFinite(shockMs)) return { kind: 'unknown', reason: 'no-shock' };
+    const up0 = shockMs - (cfg.skipMin + cfg.winMin) * 60e3, up1 = shockMs - cfg.skipMin * 60e3;
+    const dn0 = shockMs + cfg.skipMin * 60e3, dn1 = shockMs + (cfg.skipMin + cfg.winMin) * 60e3;
+    const side = (a, b, key) => (rows ?? [])
+        .filter((r) => r.tMs >= a && r.tMs <= b && Number.isFinite(r[key]))
+        .map((r) => r[key]).sort((x, y) => x - y);
+    const median = (xs) => xs.length < cfg.minSamples ? NaN
+        : (xs.length % 2 ? xs[xs.length >> 1] : 0.5 * (xs[xs.length / 2 - 1] + xs[xs.length / 2]));
+    const m = (key) => ({ up: median(side(up0, up1, key)), dn: median(side(dn0, dn1, key)) });
+    const v = m('v'), n = m('n'), b = m('b');
+    const r2 = (x) => Math.round(x * 100) / 100;
+    const out = {
+        vUpKms: Number.isFinite(v.up) ? Math.round(v.up) : null,
+        vDownKms: Number.isFinite(v.dn) ? Math.round(v.dn) : null,
+        dvKms: Number.isFinite(v.up) && Number.isFinite(v.dn) ? Math.round(v.dn - v.up) : null,
+        densityRatio: Number.isFinite(n.up) && Number.isFinite(n.dn) && n.up > 0 ? r2(n.dn / n.up) : null,
+        fieldRatio: Number.isFinite(b.up) && Number.isFinite(b.dn) && b.up > 0 ? r2(b.dn / b.up) : null,
+    };
+    if (out.dvKms === null || out.densityRatio === null) return { kind: 'unknown', reason: 'coverage', ...out };
+    const fast = out.dvKms >= cfg.dvMin;
+    const dense = out.densityRatio >= cfg.ratioMin;
+    const field = out.fieldRatio === null ? null : out.fieldRatio >= cfg.ratioMin;
+    let kind;
+    if (!fast || out.densityRatio < 1) kind = 'none';
+    else if (dense && field !== false) kind = 'shock';
+    else kind = 'weak';
+    return { kind, ...out };
+}
+
 // Re-exported so consumers of the scoring module get the constants they
 // need to build inputs without importing the model directly.
 export { SOLAR, PHYS, carringtonL0, sunDepartureMs };

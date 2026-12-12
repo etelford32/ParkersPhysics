@@ -104,11 +104,16 @@ pub fn sample_member(fit: &RopeParams, sp: &Spreads, rng: &mut Rng) -> RopeParam
 pub const PCTS: [f64; 5] = [5.0, 25.0, 50.0, 75.0, 95.0];
 
 /// Per-member sampled-parameter record stride (see `MEMBER_PARAM_FIELDS`).
-pub const MEMBER_STRIDE: usize = 7;
+pub const MEMBER_STRIDE: usize = 9;
 /// Field order inside each member record: the page's heliosphere view draws
-/// true member rope geometry from these (DBM + axis circle in JS).
-pub const MEMBER_PARAM_FIELDS: [&str; MEMBER_STRIDE] =
-    ["lon_deg", "lat_deg", "tilt_deg", "v0_kms", "gamma_per_km", "sigma_1au_au", "handedness"];
+/// true member rope geometry from these (DBM + axis circle in JS). The last
+/// two (v1.7, spec §22) were APPENDED so every stride-reading consumer is
+/// unchanged: the instability layer (js/flux-rope-stability.js) needs each
+/// member's own twist and field to integrate its kink growth.
+pub const MEMBER_PARAM_FIELDS: [&str; MEMBER_STRIDE] = [
+    "lon_deg", "lat_deg", "tilt_deg", "v0_kms", "gamma_per_km", "sigma_1au_au", "handedness",
+    "twist_turns", "b_1au_nt",
+];
 
 pub struct EnsembleResult {
     pub n_members: usize,
@@ -245,6 +250,8 @@ pub fn run(
                 member.gamma_per_km as f32,
                 member.sigma_1au_au as f32,
                 member.handedness as f32,
+                member.twist_turns as f32,
+                member.b_1au_nt as f32,
             ]);
             train.push(RopeEntry::new(member, fit.t_launch_s));
         }

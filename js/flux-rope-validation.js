@@ -43,6 +43,7 @@ import { crpsFromQuantiles, brierScore, amplificationFactor }
     from './forecast-verification.js';
 import { dbmApexKm, dbmSpeedKms, invertGammaW, invertGamma, AU_KM, RSUN_KM }
     from './flux-rope-inversion.js';
+import { shockSignature } from './validation-scoring.js';
 
 export const FLUX_ROPE_MODEL_ID = 'flux-rope-v1';
 /** Arrival-quantile levels locked in `inputs.arrivalQ` (CRPS-scorable). */
@@ -424,6 +425,48 @@ export function resolveBzTruth({ rows, shockMs, windowH = 48, minCoverage = 0.6 
     };
 }
 
+/**
+ * ONE shock's truth record from its minute rows (sw_geomag_dataset shape:
+ * {t, sw_v_km_s, sw_n_cc, sw_bt_nt, sw_bz_nt, sw_flag}) — what the daily job
+ * writes onto EVERY arrival credited to that shock. Plasma (speed, density)
+ * counts only where sw_flag is 'ok'; the field also where it is
+ * 'mag_only'. `bz` is null while the 48 h window is short of coverage
+ * (resolveBzTruth's own rule — a gap stays pending), and the signature is
+ * a DESCRIPTION (shockSignature), never a score input.
+ *
+ * Until 2026-12-12 this enrichment ran only inside the flux-rope scoring
+ * step, for events with a flux-rope lock issued in the last 20 days: the
+ * September arrivals left that window while a paging bug still kept them
+ * 'pending', and CMEs screened out of the flux-rope population (the two
+ * of 12-04) never entered it — all 10 production arrivals had no speed and
+ * no min Bz (measured 2026-12-12).
+ */
+export function arrivalTruthPatch(rows, shockMs) {
+    const mapped = (rows ?? []).map((r) => {
+        const plasma = r.sw_flag === 'ok';
+        const field = plasma || r.sw_flag === 'mag_only';
+        const num = (x) => (x === null || x === undefined || x === '') ? NaN : Number(x);
+        return {
+            tMs: Date.parse(r.t),
+            v: plasma ? num(r.sw_v_km_s) : NaN,
+            n: plasma ? num(r.sw_n_cc) : NaN,
+            b: field ? num(r.sw_bt_nt) : NaN,
+            bz: field ? num(r.sw_bz_nt) : NaN,
+        };
+    }).filter((r) => Number.isFinite(r.tMs));
+    const bt = resolveBzTruth({ rows: mapped, shockMs });
+    const sig = shockSignature({ rows: mapped, shockMs });
+    return {
+        resolved: bt.status === 'resolved',
+        coverage: bt.coverage ?? null,
+        patch: bt.status === 'resolved' ? {
+            observed_bz_min_nt: bt.minBzNt,
+            observed_speed_kms: Number.isFinite(bt.vAtShockKms) ? Math.round(bt.vAtShockKms) : null,
+        } : null,
+        signature: sig,
+    };
+}
+
 // ── Per-event scoring (arrival + probabilistic + inversion) ──────────────────
 
 /**
@@ -570,31 +613,47 @@ export function scoreFluxRopeEvent({ forecast, truth, launchIso }) {
  *  the header's COMPOUNDING SCORING note for how to read the biases. */
 export function aggregateFluxRopeScores(events) {
     const scored = (events ?? []).filter((e) => e && e.arrived && Number.isFinite(e.arrivalErrH));
+    // TIMING is scored only on arrivals whose shock is theirs alone
+    // (`ambiguous` is set by the caller from validation-scoring.js
+    // shockAssociation): a step credited to several CMEs says nothing about
+    // when any one of them arrived. The Bz terms (brier10/20, min-Bz) keep
+    // every arrival — the field at that step was measured either way.
+    // `allArrivals` keeps the old all-claims timing beside it, so the gap
+    // the rule makes is on the record.
+    const timed = scored.filter((e) => !e.ambiguous);
     const n = scored.length;
     const mean = (vals) => {
         const v = vals.filter(Number.isFinite);
         return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
     };
-    const cps = scored.map((e) => e.compounding).filter(Boolean);
+    const cps = timed.map((e) => e.compounding).filter(Boolean);
     const followers = cps.filter((c) => c.follower);
     const gains = cps.map((c) => c.arrivalGainH).filter(Number.isFinite);
     return {
         n_forecasts: (events ?? []).length,
-        hits: scored.filter((e) => e.hit12).length,
-        maeHours: mean(scored.map((e) => Math.abs(e.arrivalErrH))),
-        biasHours: mean(scored.map((e) => e.arrivalErrH)),
-        meanLeadH: mean(scored.map((e) => e.leadH)),
-        crpsArrivalH: mean(scored.map((e) => e.crpsArrivalH)),
+        timedN: timed.length,
+        ambiguousN: scored.length - timed.length,
+        hits: timed.filter((e) => e.hit12).length,
+        maeHours: mean(timed.map((e) => Math.abs(e.arrivalErrH))),
+        biasHours: mean(timed.map((e) => e.arrivalErrH)),
+        meanLeadH: mean(timed.map((e) => e.leadH)),
+        crpsArrivalH: mean(timed.map((e) => e.crpsArrivalH)),
+        allArrivals: {
+            n,
+            hits: scored.filter((e) => e.hit12).length,
+            maeHours: mean(scored.map((e) => Math.abs(e.arrivalErrH))),
+            biasHours: mean(scored.map((e) => e.arrivalErrH)),
+        },
         brierHit: mean((events ?? []).map((e) => e?.brierHit)),
         brier10: mean(scored.map((e) => e.brier10)),
         brier20: mean(scored.map((e) => e.brier20)),
         minBzMaeNt: mean(scored.map((e) => Math.abs(e.minBzErrNt))),
-        inversions: scored.map((e) => e.inversion).filter((r) => r?.ok),
+        inversions: timed.map((e) => e.inversion).filter((r) => r?.ok),
         // Median of Γ_retrieved / Γ_locked over the ok-retrievals: > 1 = the
         // real CMEs felt MORE drag than the ensemble flew with (the early-
         // arrival direction). Geometric (log) median — Γ is log-normal.
         dragRatioMedian: (() => {
-            const lr = scored.map((e) => e.inversion)
+            const lr = timed.map((e) => e.inversion)
                 .filter((r) => r?.ok && r.lockedGammaPerKm > 0 && r.gammaPerKm > 0)
                 .map((r) => Math.log(r.gammaPerKm / r.lockedGammaPerKm))
                 .sort((a, b) => a - b);
