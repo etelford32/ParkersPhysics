@@ -478,8 +478,29 @@ async function sbPatch(path, body) {
    (supabase-cme-shock-signature-migration.sql): without it the speed and
    min Bz still land and the summary says signature_column_missing. */
 const ENRICH_MAX_SHOCKS = 6;
-async function enrichArrivalTruth(nowMs) {
-    const summary = { shocks: 0, resolved: 0, pending: 0, failed: 0, reasons: [], signatures: 0 };
+// The whole cron has 60 s and already spends ~37 s (measured on production,
+// 2026-12-12). An old shock is read from three sealed R2 days, so this step
+// gets a wall-clock BUDGET: no new shock is started past it, and what is left
+// is counted in `remaining` for the next run. The backfill finishes over a
+// few runs instead of risking the whole ledger on one.
+const ENRICH_BUDGET_MS = 12_000;
+// A shock older than this can get no more data (the day is sealed); if it is
+// still unresolved it is marked `truth: 'insufficient'` in its signature and
+// never re-read. Without the column such a shock IS re-read, so it is kept
+// from starving the rest by the rotation below.
+const ENRICH_FINAL_AGE_MS = 3 * 86_400_000;
+export function enrichOrder(shockTimes, nowMs, max = ENRICH_MAX_SHOCKS) {
+    // PURE. Shocks still gathering data first, newest first; then the older
+    // ones ROTATED by the day number, so a shock that never resolves cannot
+    // hold a slot every run and leave the rest unvisited.
+    const recent = shockTimes.filter((t) => t >= nowMs - ENRICH_FINAL_AGE_MS).sort((a, b) => b - a);
+    const old = shockTimes.filter((t) => t < nowMs - ENRICH_FINAL_AGE_MS).sort((a, b) => b - a);
+    const k = old.length ? Math.floor(nowMs / 86_400_000) % old.length : 0;
+    return [...recent, ...old.slice(k), ...old.slice(0, k)].slice(0, max);
+}
+export async function enrichArrivalTruth(nowMs, { budgetMs = ENRICH_BUDGET_MS, clock = Date.now } = {}) {
+    const started = clock();
+    const summary = { shocks: 0, resolved: 0, pending: 0, insufficient: 0, failed: 0, reasons: [], signatures: 0 };
     let sigColumn = true;
     let rows;
     try {
@@ -493,16 +514,19 @@ async function enrichArrivalTruth(nowMs) {
     if (!sigColumn) summary.reasons.push('signature_column_missing');
     const byShock = new Map();
     for (const r of rows) {
-        const need = !Number.isFinite(r.observed_bz_min_nt) || (sigColumn && !r.shock_signature);
+        const finalNoBz = r.shock_signature?.truth === 'insufficient';
+        const need = (!Number.isFinite(r.observed_bz_min_nt) && !finalNoBz)
+            || (sigColumn && !r.shock_signature);
         if (!need) continue;
         const t = Date.parse(r.shock_arrival_utc);
         if (!Number.isFinite(t) || t > nowMs - 60 * 60e3) continue;
         if (!byShock.has(t)) byShock.set(t, []);
         byShock.get(t).push(r);
     }
-    // Newest first: an old shock whose data never arrived must not hold the
-    // cap against this week's arrivals.
-    for (const [t, claims] of [...byShock].sort((a, b) => b[0] - a[0]).slice(0, ENRICH_MAX_SHOCKS)) {
+    const order = enrichOrder([...byShock.keys()], nowMs);
+    for (const t of order) {
+        if (clock() - started > budgetMs) { summary.reasons.push('budget'); break; }
+        const claims = byShock.get(t);
         summary.shocks++;
         try {
             const { rows: ds } = await readSwGeomag({
@@ -510,20 +534,26 @@ async function enrichArrivalTruth(nowMs) {
                 select: 't,sw_v_km_s,sw_n_cc,sw_bt_nt,sw_bz_nt,sw_flag', nowMs,
             });
             const res = arrivalTruthPatch(ds, t);
+            const final = t < nowMs - ENRICH_FINAL_AGE_MS;
+            const truthState = res.resolved ? 'resolved' : (final ? 'insufficient' : 'pending');
             for (const c of claims) {
                 const body = {};
                 if (res.patch && !Number.isFinite(c.observed_bz_min_nt)) Object.assign(body, res.patch);
-                // 'unknown' is written only once its data can no longer arrive
-                // (3 days on), so a permanent gap is not re-read every run.
-                if (sigColumn && !c.shock_signature
-                    && (res.signature.kind !== 'unknown' || t < nowMs - 3 * 86_400_000)) {
-                    body.shock_signature = res.signature;
+                // A signature is written once it is measured, or once its data
+                // can no longer arrive ('unknown' then) — and it carries the
+                // truth state, so an old shock with too little data stops
+                // being re-read.
+                if (sigColumn && (res.signature.kind !== 'unknown' || final)
+                    && (!c.shock_signature || c.shock_signature.truth !== truthState)) {
+                    body.shock_signature = { ...res.signature, truth: truthState };
                 }
                 if (Object.keys(body).length) {
                     await sbPatch(`cme_l1_observations?event_id=eq.${encodeURIComponent(c.event_id)}`, body);
                 }
             }
-            if (res.resolved) summary.resolved++; else summary.pending++;
+            if (res.resolved) summary.resolved++;
+            else if (final) summary.insufficient++;
+            else summary.pending++;
             if (res.signature.kind !== 'unknown') summary.signatures++;
         } catch (e) {
             summary.failed++;
@@ -531,6 +561,7 @@ async function enrichArrivalTruth(nowMs) {
         }
     }
     summary.remaining = Math.max(0, byShock.size - summary.shocks);
+    summary.ms = clock() - started;
     return summary;
 }
 

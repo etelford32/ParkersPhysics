@@ -174,7 +174,7 @@ const realLog = console.log, realErr = console.error;
 console.log = (...a) => { if (String(a[0]).startsWith('validation-rerun')) logs.push(a.join(' ')); else realLog(...a); };
 console.error = (...a) => { if (String(a[0]).startsWith('validation-rerun')) logs.push(a.join(' ')); else realErr(...a); };
 
-const { default: handler } = await import('../api/cron/validation-rerun.js');
+const { default: handler, enrichOrder, enrichArrivalTruth } = await import('../api/cron/validation-rerun.js');
 let out;
 await handler({ headers: { authorization: 'Bearer secret' } },
     { status(c) { this.code = c; return this; }, json(b) { out = b; return this; } });
@@ -240,7 +240,7 @@ check('truth enrichment: every shock resolved, none failed, counted',
     JSON.stringify(tr));
 const sigPatches = patched.filter((p) => 'shock_signature' in p.body);
 check('truth enrichment: a shock signature is written once measured (or the shock is old)',
-    sigPatches.length >= 1 && sigPatches.every((p) => typeof p.body.shock_signature?.kind === 'string'),
+    sigPatches.length >= 1 && sigPatches.every((p) => typeof p.body.shock_signature?.kind === 'string' && ['resolved', 'pending', 'insufficient'].includes(p.body.shock_signature?.truth)),
     `${sigPatches.length} signature patch(es)`);
 
 // Negative path: the migration not applied. The read falls back, bz/speed are
@@ -259,6 +259,36 @@ check('column missing: falls back, writes Bz, sends no signature, says why',
     && p2.some((p) => Number.isFinite(p.body.observed_bz_min_nt))
     && p2.every((p) => !('shock_signature' in p.body)),
     JSON.stringify(out2?.truthEnrichment));
+
+
+// Order of work: shocks still gathering data come first (newest first), then
+// the older ones ROTATED by the day, so a shock that never resolves cannot
+// hold a slot every run. Newest-first alone is the negative control: with
+// more old shocks than slots it never visits the oldest.
+{
+    const D = 86_400_000, now0 = Date.parse('2026-12-12T07:00:00Z');
+    const recent = [now0 - 2 * 3.6e6, now0 - 30 * 3.6e6];
+    const old = Array.from({ length: 10 }, (_, i) => now0 - (5 + i) * D);
+    const o0 = enrichOrder([...old, ...recent], now0, 6);
+    check('enrich order: recent shocks first, newest first',
+        o0[0] === recent[0] && o0[1] === recent[1], JSON.stringify(o0.slice(0, 2)));
+    const seen = new Set();
+    for (let d = 0; d < old.length; d++) enrichOrder([...old, ...recent], now0 + d * D, 6).forEach((t) => seen.add(t));
+    const naive = new Set([...old].sort((a, b) => b - a).slice(0, 4));
+    check('enrich order: every old shock is visited within as many days as there are old shocks',
+        old.every((t) => seen.has(t)) && !old.every((t) => naive.has(t)),
+        `${old.filter((t) => seen.has(t)).length}/${old.length} visited (newest-first alone: ${naive.size})`);
+}
+
+// The time budget: the cron has 60 s and already spends ~37 s, so no new
+// shock is started past the budget and the rest is left for the next run.
+{
+    const nb = inserted.patches.length;
+    const over = await enrichArrivalTruth(NOW, { budgetMs: -1 });
+    check('truth enrichment: past its time budget it starts nothing and counts what is left',
+        over.shocks === 0 && over.remaining >= 3 && over.reasons.includes('budget')
+        && inserted.patches.length === nb, JSON.stringify(over));
+}
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall validation-rerun ledger checks passed');
 process.exit(failures ? 1 : 0);

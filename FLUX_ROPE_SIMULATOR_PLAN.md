@@ -453,6 +453,16 @@ the same crate.
   (soft read); cme-forecast.html prints it. OPEN (owner's call): whether
   a 'none' signature should leave the timing score or tighten the
   detector.
+  COST (measured on production 2026-12-12): one shock's 49 h window is
+  ~2 900 rows / ~146 KB from Postgres, or three sealed R2 days for older
+  shocks (151 days archived back to 2026-07-12). The cron has 60 s and
+  already used ~37 s, so the step has a 12 s wall-clock BUDGET (no new
+  shock started past it, the rest counted in `remaining`); shocks still
+  gathering data go first and older ones ROTATE by the day
+  (`enrichOrder`), so one that never resolves cannot hold a slot; and with
+  the column a shock older than 3 days and still unresolved is marked
+  `truth: 'insufficient'` and never re-read. In steady state the step reads
+  a new arrival for at most 3 days, then never again.
   NEW GATES (now in CI — .github/workflows/flux-rope-validation.yml; no
   flux-rope node gate ran in CI before): tests/flux-rope-ledger-real.mjs,
   tests/validation-rerun-ledger.mjs (the cron end-to-end vs a fake
