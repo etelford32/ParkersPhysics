@@ -48,6 +48,54 @@ Display choices, disclosed on the page:
 - **Atmosphere:** a glow about 140 km deep, faded by each sight-line's tangent height so the shell's silhouette is never drawn.
 - **Sun halo:** decorative.
 
+## Measurement: where the error goes, and what each force does (2026-12-12)
+
+`js/orbit-precision/measure.js` (PURE) turns an error vector into what would
+actually be measured. Error = model − reference throughout, geocentric, SI.
+
+- **Radial / along-track / cross-track** in the RTN frame of the REFERENCE
+  orbit (R = r̂, N ∥ r × v, T = N × R). R² + T² + N² = |Δr|² exactly (gated).
+- **Range**: |r_model| − |r_ref|, what lunar laser ranging measures. The CSV
+  also carries the round trip 2·range/c. This is centre to centre. Station
+  and reflector positions are NOT modelled.
+- **Angle seen from Earth's centre**: atan2(|a×b|, a·b). The gate shows
+  that acos of the dot product cannot resolve 1 mas; that is its negative
+  control.
+- **Timing**: along-track error ÷ along-track speed, in seconds; positive
+  means the model Moon is ahead. On an exact Kepler orbit, a pure time shift
+  δ comes back as δ to 2e-4 (gated).
+
+**The force budget** (`forceBudget` in benchmark.js) integrates nothing. It
+differences the stored DOP853 solutions, rung k minus rung k−1, at every
+sample: rungs 0–1 come from moon.f64 and rungs 2–6 from ladder.f32. DE440
+cancels exactly, and the six contributions telescope back to the full
+model's error minus the point-mass error, component by component (gated).
+Rung 1 → 2 mixes the two bakers. Their own numerical error is at the
+millimetre level (the refinement column).
+
+Measured, and pinned as measured (not physics to tune toward):
+
+- Over 30 days, relativity's effect is ~99.8 % along-track: the Newtonian
+  Moon runs ~0.30 s ahead of the relativistic one.
+- Over 30 days, Earth's J₂ moves the Moon by up to 1.13 km, against 64 m
+  for the planets, 312 m for relativity, and 29 m / 20 m for the Moon's J₂
+  and C₂₂.
+- The full model's remaining 30-day error ends at ~0.1 ms of timing and
+  0.06 mas of angle.
+
+The page shows the budget as six small multiples, one per force, because
+six series cannot be kept apart on one plot. Each panel has its own
+symmetric scale, and the table follows the timeline. Live mode adds:
+
+- range rate, the radial velocity Doppler ranging would see;
+- angular diameter, using the IAU mean radius of 1737.4 km;
+- the centre-to-centre round trip;
+- a model uncertainty, which is the measured one-week gap to DE440.
+
+Run `node tests/orbit-precision-ladder.mjs` (the measurement section) and
+the browser spec's measurement test after ANY edit to `measure.js`,
+`forceBudget` or the panel.
+
 ## What the curves measure
 
 The benchmark begins at JD 2460401.5 TDB, 1 April 2024. A module worker evolves three free bodies in their barycentric frame with J2000 equatorial axes. All quantities in the integrator are SI. Gravity is Newtonian with the option of a fixed-axis Earth quadrupole (J₂ = 0.00108263, equatorial radius 6,378,137 m) including the reaction on Earth. No softening, relativity, other planets, time-dependent tides, pole motion or lunar harmonics are included. The solar tide diagnostic describes differential gravity, without any body deformation.

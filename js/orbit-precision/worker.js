@@ -1,4 +1,4 @@
-import {benchmark, decode, decodeLadder, METHODS, SPANS} from './benchmark.js';
+import {benchmark, decode, decodeLadder, forceBudget, METHODS, SPANS} from './benchmark.js';
 
 const cache = {};
 async function read(name) {
@@ -28,8 +28,10 @@ function gaps(table, meta) {
 self.onmessage = async ({data:settings}) => {
     try {
         const [epoch, table, meta] = await Promise.all([read('epoch.json'), read('moon.f64'), read('ladder.json')]);
-        const ladder = settings.model >= 2 ? { meta, resid: await read('ladder.f32') } : null;
+        const resid = await read('ladder.f32');
+        const ladder = settings.model >= 2 ? { meta, resid } : null;
         const runs = METHODS.map((_, i) => benchmark(epoch, table, settings, i, ladder));
-        self.postMessage({runs, epoch, gaps: gaps(table, meta)});
+        const budget = forceBudget(table, resid, settings.days);
+        self.postMessage({runs, epoch, gaps: gaps(table, meta), budget});
     } catch (error) { self.postMessage({error: error.message}); }
 };

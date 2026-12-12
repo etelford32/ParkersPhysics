@@ -54,7 +54,7 @@ body {margin:0;background:#050611;color:#f1f5ff;color-scheme:dark;font:14px/1.5 
 #goal {font-size:12px;color:var(--c-storm)}
 #goal.good {color:var(--c-loc)}
 .compare,.peaks,#method {margin-top:16px}
-#lab :is(.compare,.peaks,details) p {font-size:13px;margin-top:8px;max-width:95ch}
+#lab :is(.compare,.peaks,.budget,details) p {font-size:13px;margin-top:8px;max-width:95ch}
 #legend {display:flex;gap:18px;flex-wrap:wrap;margin:14px 0 6px}
 #legend span,th span {display:inline-flex;align-items:center;gap:7px;font-size:13px;white-space:nowrap;font-weight:550}
 #legend span:before,th span:before {content:"";width:10px;height:10px;background:var(--line);border-radius:50%}
@@ -139,3 +139,18 @@ summary {cursor:pointer;font-size:16px}
     .views {top:auto;bottom:52px;right:10px}
     .views .scale {display:none}
 }
+
+/* Measurement: chart controls and the per-force budget (small multiples) */
+.chart-controls {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.toggle {display:inline-flex;align-items:center;gap:6px;color:#c8d4ea;font-size:13px}
+.toggle:has(input:disabled) {opacity:.5}
+.budget-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin:12px 0}
+.budget-grid figure {margin:0;border:1px solid #1d2940;border-radius:10px;padding:8px 10px;background:#0a0f1c}
+.budget-grid figcaption {display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:#dbe6fa}
+.budget-grid figcaption small {color:#8e9bb6;font:11px ui-monospace,monospace}
+#lab .budget-grid canvas {display:block;position:static;width:100%;height:96px}
+.budget-key {display:flex;gap:18px;font-size:12.5px;color:#c8d4ea;flex-wrap:wrap}
+.budget-key span::before {content:'';display:inline-block;width:22px;height:0;border-top:2px solid var(--line);vertical-align:middle;margin-right:6px}
+.budget-key span.dash::before {border-top-style:dashed}
+.budget-key span.dot::before {border-top-style:dotted}
+#budget-note {color:#b5c2da;font-size:13px}

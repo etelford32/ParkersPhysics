@@ -2,6 +2,7 @@ import {METHODS, SPANS, STEPS, TOLS} from './benchmark.js';
 import {RUNGS, FULL_MODEL} from './forces.js';
 import {viewer, project, surface} from './view.js';
 import {gmstRad} from '../neo-space.js';
+import {ARCSEC, rangeRate, angularDiameter} from './measure.js';
 
 const $=id=>document.getElementById(id);
 const colors=['#59dcff','#ffba68','#c09aff'];
@@ -14,28 +15,41 @@ const hints={
     solarJerk:'How fast does the solar tide vector change? A change of direction counts even when the magnitude stays constant.',
     energy:'Fractional change in total energy, including the J₂ potential when enabled. Lower is better.',
     angular:'Fractional change in angular momentum along the fixed Earth spin axis. Lower is better.',
+    radial:'Error along the line from Earth’s centre to DE440’s Moon (model minus DE440). Positive: the model Moon is farther out.',
+    along:'Error along the direction of motion. Positive: the model Moon is ahead on its orbit. Orbit errors usually grow fastest here.',
+    cross:'Error perpendicular to the orbit plane: how far the model’s plane is tilted from DE440’s at the Moon.',
+    range:'Earth-centre distance of the model Moon minus DE440’s. This is what lunar laser ranging measures, after station and reflector corrections.',
+    angle:'Angle between the model and DE440 directions to the Moon, seen from Earth’s centre. At the Moon’s distance one milliarcsecond spans about 1.9 m.',
+    timing:'How many seconds the model Moon is ahead (+) or behind (−) DE440’s along its orbit: along-track error divided by orbital speed.',
 };
 const noInvariant='This force model has no Newtonian invariant to check: the pole precesses, the Moon’s orientation is prescribed in time, and relativity conserves a different energy. Choose the point-mass or J₂ rung to see the drift.';
 const metric=()=>$('metric').value;
-const peak=(run,key)=>Math.max(...run.map(f=>f[key]));
+const peak=(run,key)=>Math.max(...run.map(f=>Math.abs(f[key])));
 const invariant=key=>key==='energy'||key==='angular';
+const SIGNED=new Set(['radial','along','cross','range','timing']);
+const scaled=(x,steps)=>{
+    const a=Math.abs(x);
+    for (const [f,u] of steps) if (a>=f||f===steps.at(-1)[0]) return String(Number((x/f).toPrecision(4))).replace('-','−')+' '+u;
+};
+const LEN=[[1000,'km'],[1,'m'],[1e-3,'mm'],[1e-6,'µm']];
 const fmt=(x,key)=>{
     if (x==null) return '—';
     if (key==='solarAcceleration') return (x*1e6).toFixed(2)+' µm/s²';
     if (key==='solarJerk') return (x*1e12).toFixed(2)+' pm/s³';
     if (invariant(key)) return x.toExponential(2);
-    const v=key==='velocity'||key.endsWith('V');
-    const [value,unit]=v ? (x<1?[1000*x,'mm/s']:[x,'m/s'])
-        : x>=1000?[x/1000,'km']:x>=1?[x,'m']:x>=1e-3?[1000*x,'mm']:[1e6*x,'µm'];
-    return Number(value.toPrecision(4))+' '+unit;
+    if (key==='angle') return scaled(x/ARCSEC,[[1,'″'],[1e-3,'mas'],[1e-6,'µas']]);
+    if (key==='timing') return scaled(x,[[1,'s'],[1e-3,'ms'],[1e-6,'µs'],[1e-9,'ns']]);
+    if (key==='velocity'||key.endsWith('V')) return scaled(x,[[1,'m/s'],[1e-3,'mm/s'],[1e-6,'µm/s']]);
+    return scaled(x,LEN);
 };
+const sig=(x,key)=>x===0?'0':(x>0&&SIGNED.has(key)?'+':'')+fmt(x,key);
 const label=i=>'<span style="--line:'+colors[i]+'">'+METHODS[i]+'</span>';
 const DAY=86400;
 const clock=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'});
 const clockSec=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'UTC'});
 // UTC calendar arithmetic is only a formatter for the uniform TDB clock.
 function date(t) {return new Date(Date.UTC(2024,3,1)+Math.round(t)*1000);}
-let runs, paths, settings, worker, graph, gaps, epoch;
+let runs, paths, settings, worker, graph, gaps, epoch, budget;
 let index=0, playing=false, last=0, animation;
 let scene3d=null, tracks=null, magnify=0, mode='bench';
 const renderOrbit=viewer($('orbit'),render);
@@ -154,18 +168,45 @@ function render() {
     c.strokeStyle='#d4eaff8c'; c.beginPath(); c.moveTo(x(n),8); c.lineTo(x(n),H-26); c.stroke();
     runs.forEach((run,j)=>{
         const v=run[n][key];
-        $('value'+j).textContent=fmt(v,key);
+        $('value'+j).textContent=sig(v,key);
         if (v==null) return;
         c.fillStyle=colors[j]; c.strokeStyle='#081221'; c.beginPath();
         c.arc(x(n),y(v),4,0,Math.PI*2); c.fill(); c.stroke();
     });
     $('readout').textContent='Sample at day '+n*step()+' · Select the graph to pause and inspect a sample.';
+    renderBudget(n);
+}
+// Linear axes include zero (signed quantities get both sides); the log axis
+// is offered only for magnitudes, and starts at the first sample above zero.
+function axis(key,h) {
+    const vals=runs.flatMap(r=>r.map(f=>f[key]));
+    const log=$('logy').checked&&!SIGNED.has(key)&&!invariant(key);
+    const top=26, bottom=h-26;
+    if (log) {
+        const pos=vals.filter(v=>v>0);
+        const hi=Math.max(...pos,1e-30), lo=Math.max(Math.min(...pos,hi),hi*1e-9);
+        const d0=Math.floor(Math.log10(lo)), d1=Math.ceil(Math.log10(hi));
+        const y=v=>bottom-(Math.log10(Math.max(v,10**d0))-d0)/(d1-d0||1)*(bottom-top+12);
+        const step=Math.max(1,Math.ceil((d1-d0)/5));
+        const ticks=[]; for(let d=d0;d<=d1;d+=step) ticks.push(10**d);
+        return {y,ticks,log};
+    }
+    let lo=Math.min(0,...vals), hi=Math.max(0,...vals);
+    if (lo===hi) hi=1;
+    // round-number ticks (1, 2, 5 × 10ⁿ) that always include zero
+    const raw=(hi-lo)/4, mag=10**Math.floor(Math.log10(raw));
+    const stp=[1,2,5,10].map(m=>m*mag).find(v=>v>=raw);
+    lo=Math.floor(lo/stp-1e-9)*stp; hi=Math.ceil(hi/stp-1e-9)*stp;
+    const y=v=>bottom-(v-lo)/(hi-lo)*(bottom-top+12);
+    const ticks=[]; for (let v=lo; v<=hi+stp/2; v+=stp) ticks.push(Math.abs(v)<stp*1e-6?0:v);
+    return {y,ticks,log};
 }
 function plot() {
     if (!runs) return;
     const key=metric();
     const missing=runs[0][0][key]==null;
     $('hint').textContent=missing?noInvariant:hints[key];
+    $('logy').disabled=SIGNED.has(key)||invariant(key);
     $('legend').innerHTML=METHODS.map((_,i)=>label(i).replace('</span>',' <b id="value'+i+'"></b></span>')).join('');
     const canvas=$('chart'), {w,h}=surface(canvas);
     const base=document.createElement('canvas');
@@ -173,32 +214,33 @@ function plot() {
     const c=base.getContext('2d');
     c.scale(base.width/w,base.height/h);
     c.font='11px ui-monospace, monospace';
-    const max=missing?1:Math.max(...runs.map(r=>peak(r,key)))||1;
-    const labels=Array.from({length:5},(_,i)=>missing?'':fmt(max*i/4,key));
-    const left=Math.ceil(Math.max(...labels.map(s=>c.measureText(s).width)))+12;
+    const {y,ticks,log}=missing?{y:()=>h-26,ticks:[],log:false}:axis(key,h);
+    const labels=ticks.map(v=>sig(v,key));
+    const left=Math.ceil(Math.max(0,...labels.map(s=>c.measureText(s).width)))+12;
     const right=w-23;
     const x=i=>left+(right-left)*i/(runs[0].length-1);
-    const y=v=>h-26-v/max*(h-40);
     graph={base,x,y,left,right};
-    c.textAlign='right'; c.fillStyle='#a2afc9'; c.strokeStyle='#25324b';
-    labels.forEach((s,i)=>{
-        const py=y(max*i/4);
-        c.fillText(s,left-10,py+4);
+    c.textAlign='right'; c.fillStyle='#a2afc9';
+    ticks.forEach((v,i)=>{
+        const py=y(v);
+        c.strokeStyle=v===0?'#4a5b7a':'#25324b';
+        c.fillText(labels[i],left-10,py+4);
         c.beginPath(); c.moveTo(left,py); c.lineTo(right,py); c.stroke();
     });
-    const ticks=w<500?3:6;
+    const nt=w<500?3:6;
     c.textAlign='center';
-    for(let i=0;i<=ticks;i++) {
-        const t=Math.round(settings.days*i/ticks);
+    for(let i=0;i<=nt;i++) {
+        const t=Math.round(settings.days*i/nt);
         c.fillText(t+'d',x(t/step()),h-6);
     }
     if (!missing) runs.forEach((run,j)=>{
         c.strokeStyle=colors[j]; c.lineWidth=1.9;
         c.setLineDash(j===1?[7,4]:j===2?[3,3]:[]);
         c.beginPath();
-        run.forEach((f,i)=>c.lineTo(x(i),y(f[key])));
+        run.forEach((f,i)=>{ if (!log||f[key]>0) c.lineTo(x(i),y(f[key])); });
         c.stroke();
     });
+    c.setLineDash([]);
     render();
 }
 
@@ -224,7 +266,7 @@ function summary() {
     $('refinement').textContent=change==null?'':'Halving the DOP853 maximum step from 12 h to 6 h changed sampled positions by up to '+fmt(change,'numerical')+' in this run.';
     $('sampling').textContent=runs[0].length.toLocaleString('en-US')+' samples · Every '+step()*24+' h';
     $('results').innerHTML=runs.map((run,i)=>'<tr><th scope="row">'+label(i)+'</th>'+
-        ['position','velocity','numerical','energy','angular'].map(k=>'<td>'+fmt(run[0][k]==null?null:peak(run,k),k)+'</td>').join('')+
+        ['position','angle','timing','velocity','numerical','energy','angular'].map(k=>'<td>'+fmt(run[0][k]==null?null:peak(run,k),k)+'</td>').join('')+
         '<td>'+run.at(-1).steps.toLocaleString('en-US')+'</td></tr>').join('');
     const best=key=>runs.map(r=>peak(r,key)).reduce((a,b,i,arr)=>b<arr[a]?i:a,0);
     const total=best('position'), numerical=best('numerical');
@@ -233,6 +275,60 @@ function summary() {
         (total===numerical?METHODS[total]+' has the smallest peak position error in both comparisons.':
         METHODS[total]+' comes closest to DE440, while '+METHODS[numerical]+' best reproduces the chosen physics. Numerical and model errors can partially cancel.')+
         (model>=4&&Math.max(...runs.map(r=>peak(r,'numerical')))>gap?' With this much physics, the integrator’s own error is now larger than the model’s for at least one method.':'');
+}
+
+
+// ─── What each force does: small multiples, one per force, R/T/N lines ───
+// Six forces exceed what a palette can keep apart on one plot, so each force
+// gets its own panel and the three lines are the frame components (three
+// validated slots). Every panel has its own symmetric scale, printed on it.
+const RTN=[['radial','#338ced',[]],['along','#e76624',[6,3]],['cross','#00a888',[2,3]]];
+let budgetPanels=[];
+function buildBudget() {
+    if (!budget) return;
+    const grid=$('budget-grid');
+    grid.innerHTML=RUNGS.slice(1).map((r,k)=>'<figure><figcaption>'+r.label.replace(/^\+ /,'')+' <small id="bmax'+k+'"></small></figcaption><canvas id="bud'+k+'" aria-label="'+r.label+': radial, along-track and cross-track effect over time"></canvas></figure>').join('');
+    budgetPanels=budget.map((frames,k)=>{
+        const canvas=$('bud'+k), {w,h}=surface(canvas);
+        const base=document.createElement('canvas'); base.width=canvas.width; base.height=canvas.height;
+        const c=base.getContext('2d'); c.scale(base.width/w,base.height/h);
+        const m=Math.max(1e-12,...frames.flatMap(f=>RTN.map(([key])=>Math.abs(f[key]))));
+        const x=i=>6+(w-12)*i/(frames.length-1), y=v=>h/2-v/m*(h/2-8);
+        c.strokeStyle='#25324b'; c.beginPath(); c.moveTo(6,h/2); c.lineTo(w-6,h/2); c.stroke();
+        for (const [key,col,dash] of RTN) {
+            c.strokeStyle=col; c.lineWidth=1.6; c.setLineDash(dash); c.beginPath();
+            frames.forEach((f,i)=>c.lineTo(x(i),y(f[key]))); c.stroke();
+        }
+        $('bmax'+k).textContent='±'+fmt(m,'model');
+        return {base,x,canvas,w,h};
+    });
+    const end=budget.map(f=>f.at(-1)), mags=end.map(f=>f.magnitude), top=mags.indexOf(Math.max(...mags));
+    const along=end.map(f=>Math.abs(f.along)/f.magnitude);
+    $('budget-note').textContent='At day '+settings.days+' the largest single effect is '+RUNGS[top+1].label.replace(/^\+ /,'')+
+        ' ('+fmt(mags[top],'model')+'). '+along.filter(a=>a>0.9).length+' of the 6 act mostly along-track at the end, the usual signature of a force that changes the orbital period: the Moon arrives early or late rather than off course. '+
+        'The rows add up exactly: the six contributions sum, component by component, to the full model’s error minus the point-mass model’s.';
+}
+function renderBudget(n) {
+    if (!budget||!budgetPanels.length) return;
+    budgetPanels.forEach((p,k)=>{
+        const c=p.canvas.getContext('2d'), r=p.canvas.width/p.w;
+        c.setTransform(r,0,0,r,0,0); c.clearRect(0,0,p.w,p.h); c.drawImage(p.base,0,0,p.w,p.h);
+        c.strokeStyle='#d4eaff8c'; c.beginPath(); c.moveTo(p.x(n),4); c.lineTo(p.x(n),p.h-4); c.stroke();
+    });
+    $('budget-rows').innerHTML=budget.map((frames,k)=>{
+        const f=frames[n], pk=Math.max(...frames.map(g=>g.magnitude));
+        return '<tr><th scope="row">'+RUNGS[k+1].label.replace(/^\+ /,'')+'</th>'+
+            ['radial','along','cross','range','angle','timing'].map(key=>'<td>'+sig(f[key],key)+'</td>').join('')+'<td>'+fmt(pk,'model')+'</td></tr>';
+    }).join('');
+}
+function downloadBudget() {
+    const rows=['date_tdb,elapsed_s,force,radial_m,along_track_m,cross_track_m,magnitude_m,range_m,round_trip_s,angle_rad,timing_s'];
+    budget.forEach((frames,k)=>frames.forEach(f=>rows.push([date(f.t).toISOString().slice(0,19),f.t,RUNGS[k+1].id,f.radial,f.along,f.cross,f.magnitude,f.range,f.roundTrip,f.angle,f.timing].join(','))));
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'],{type:'text/csv'}));
+    a.download='orbit-force-budget-'+settings.days+'d.csv';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
 
 let meta=null;
@@ -247,8 +343,9 @@ function run() {
     index=Math.round(Math.min(previousDay,days)/step());
     play(false);
     worker?.terminate();
-    graph=runs=paths=tracks=null;
-    $('export').disabled=document.querySelector('.transport').disabled=true;
+    graph=runs=paths=tracks=budget=null;
+    $('budget-grid').innerHTML=''; $('budget-rows').innerHTML=''; $('budget-note').textContent='';
+    $('export').disabled=$('export-budget').disabled=document.querySelector('.transport').disabled=true;
     $('status').textContent='Computing trajectories…';
     for(const id of ['gap','goal','interpretation','sampling','results','takeaway','legend','readout','refinement','distance','date','tide','jerk','arrow-note']) $(id).textContent='';
     surface($('chart'));
@@ -265,15 +362,16 @@ function run() {
         if (worker!==task) return;
         if (data.error) return fail(data.error);
         task.terminate();
-        runs=data.runs; epoch=data.epoch; gaps=data.gaps;
+        runs=data.runs; epoch=data.epoch; gaps=data.gaps; budget=data.budget;
         meta??=await fetch(new URL('../../data/orbit-precision/ladder.json',import.meta.url)).then(r=>r.json()).catch(()=>null);
         if (model>=2&&meta) settings.refinement=meta.refinementMeters[model-2][SPANS.indexOf(days)];
         paths=runs.map(run=>run.map(project));
         if (mode==='bench') $('status').textContent='';
         $('time').max=runs[0].length-1;
-        $('export').disabled=document.querySelector('.transport').disabled=false;
+        $('export').disabled=$('export-budget').disabled=document.querySelector('.transport').disabled=false;
         summary();
         buildTracks();
+        buildBudget();
         plot();
         if (initial&&mode==='bench'&&!matchMedia('(prefers-reduced-motion: reduce)').matches) play(true);
     };
@@ -282,10 +380,10 @@ function run() {
 
 function download() {
     const {days,model,level}=settings;
-    const csv=['date_tdb,elapsed_s,method,force_model,fixed_step_s,adaptive_tol,accepted_steps,moon_x_m,moon_y_m,moon_z_m,moon_vx_m_s,moon_vy_m_s,moon_vz_m_s,sun_x_m,sun_y_m,sun_z_m,sun_vx_m_s,sun_vy_m_s,sun_vz_m_s,solar_tide_x_m_s2,solar_tide_y_m_s2,solar_tide_z_m_s2,solar_jerk_x_m_s3,solar_jerk_y_m_s3,solar_jerk_z_m_s3,vs_de440_m,vs_de440_m_s,numerical_m,numerical_m_s,model_gap_m,model_gap_m_s,abs_relative_energy_drift,abs_relative_Lz_drift'];
+    const csv=['date_tdb,elapsed_s,method,force_model,fixed_step_s,adaptive_tol,accepted_steps,moon_x_m,moon_y_m,moon_z_m,moon_vx_m_s,moon_vy_m_s,moon_vz_m_s,sun_x_m,sun_y_m,sun_z_m,sun_vx_m_s,sun_vy_m_s,sun_vz_m_s,solar_tide_x_m_s2,solar_tide_y_m_s2,solar_tide_z_m_s2,solar_jerk_x_m_s3,solar_jerk_y_m_s3,solar_jerk_z_m_s3,vs_de440_m,vs_de440_m_s,numerical_m,numerical_m_s,model_gap_m,model_gap_m_s,radial_m,along_track_m,cross_track_m,range_m,angle_rad,timing_s,abs_relative_energy_drift,abs_relative_Lz_drift'];
     runs.forEach((run,i)=>run.forEach(f=>csv.push([
         date(f.t).toISOString().slice(0,19),f.t,METHODS[i],RUNGS[model].id,i===1?'':STEPS[level],i===1?TOLS[level]:'',
-        f.steps,...f.moon,...f.sun,...f.tide,f.position,f.velocity,f.numerical,f.numericalV,f.model,f.modelV,f.energy??'',f.angular??''
+        f.steps,...f.moon,...f.sun,...f.tide,f.position,f.velocity,f.numerical,f.numericalV,f.model,f.modelV,f.radial,f.along,f.cross,f.range,f.angle,f.timing,f.energy??'',f.angular??''
     ].join(','))));
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([csv.join('\r\n')+'\r\n'],{type:'text/csv'}));
@@ -377,7 +475,11 @@ function liveTick(now) {
     $('lv-radec').textContent=dms(rd.ra,true)+'  '+dms(rd.dec,false);
     const sub=liveMod.subPoint(s.moon,gmstRad(jdUt1),jdTdb);
     $('lv-sub').textContent=Math.abs(sub.lat*180/Math.PI).toFixed(2)+'° '+(sub.lat<0?'S':'N')+', '+Math.abs(sub.lon*180/Math.PI).toFixed(2)+'° '+(sub.lon<0?'W':'E');
-    $('lv-light').textContent=(r/299792458).toFixed(4)+' s';
+    $('lv-light').textContent=(r/299792458).toFixed(6)+' s · '+(2*r/299792458).toFixed(6)+' s';
+    const rr=rangeRate(s.moon);
+    $('lv-rate').textContent=(rr>=0?'+':'−')+Math.abs(rr).toFixed(3)+' m/s '+(rr>=0?'receding':'approaching');
+    $('lv-size').textContent=(angularDiameter(s.moon,1737400)*180/Math.PI*60).toFixed(3)+'′';
+    $('lv-unc').textContent=weekCheck?'≈ '+fmt(weekCheck.meters,'model')+' after a week':'—';
     const q=liveMod.meeusMoonJ2000(jdTdb), off=Math.hypot(q[0]-s.moon[0],q[1]-s.moon[1],q[2]-s.moon[2]);
     const hours=s.integratedS/3600;
     $('lv-source').textContent='Started from DE440 '+(hours<48?hours.toFixed(1)+' h':(hours/24).toFixed(1)+' d')+' earlier, then integrated with the full force model.'+
@@ -409,6 +511,7 @@ $('rate').onchange=()=>liveTrack(true);
 
 document.querySelector('.settings').addEventListener('change',run);
 $('metric').onchange=plot;
+$('logy').onchange=plot;
 $('solver').onchange=()=>{ interpretation(); showTrack(); render(); };
 $('reset').onclick=()=>seek(0);
 $('play').onclick=()=>play(!playing);
@@ -417,9 +520,15 @@ $('chart').onclick=e=>{
     if (graph) seek((e.offsetX-graph.left)/(graph.right-graph.left)*(runs[0].length-1));
 };
 $('export').onclick=download;
+$('export-budget').onclick=downloadBudget;
 $('explain').onclick=()=>{ $('method').open=true; };
 if (location.hash==='#method') $('method').open=true;
 new ResizeObserver(plot).observe($('chart'));
+let budgetWidth=0;
+new ResizeObserver(([e])=>{
+    const w=Math.round(e.contentRect.width);
+    if (budget&&w!==budgetWidth) { budgetWidth=w; buildBudget(); render(); }
+}).observe($('budget-grid'));
 rungList();
 run();
 if (new URLSearchParams(location.search).get('mode')==='live') setMode('live');

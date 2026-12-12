@@ -118,3 +118,37 @@ test('a lunar eclipse darkens the Moon where the model puts Earth\'s umbra', asy
     expect(before.lum).toBeGreaterThan(60);
     expect(total.lum).toBeLessThan(before.lum / 3);
 });
+
+test('measurement: error geometry metrics, the per-force budget and the live observables', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto('/orbit-precision.html');
+    await expect(page.locator('#budget-rows tr')).toHaveCount(6, { timeout: 60000 });
+    // every new chart quantity plots and fills the legend
+    for (const key of ['radial', 'along', 'cross', 'range', 'angle', 'timing']) {
+        await page.selectOption('#metric', key);
+        await expect(page.locator('#value1')).not.toHaveText('');
+        await expect(page.locator('#value1')).not.toHaveText('—');
+    }
+    // the log axis is offered for magnitudes only
+    await page.selectOption('#metric', 'timing');
+    await expect(page.locator('#logy')).toBeDisabled();
+    await page.selectOption('#metric', 'angle');
+    await expect(page.locator('#logy')).toBeEnabled();
+    await page.check('#logy');
+    await expect(page.locator('#value1')).toContainText(/as|″/);
+    // the budget table follows the timeline, and relativity reads ~0.3 s behind at 30 days
+    await page.locator('#time').evaluate(el => { el.value = el.max; el.dispatchEvent(new Event('input')); });
+    const rel = page.locator('#budget-rows tr').nth(3);
+    await expect(rel.locator('th')).toContainText('relativity');
+    await expect(rel.locator('td').nth(5)).toHaveText(/^−29\d\.\d+ ms$/);
+    await expect(page.locator('#budget-grid canvas')).toHaveCount(6);
+    // the peak table carries angle and timing
+    await expect(page.locator('#results tr').first().locator('td').nth(1)).toContainText(/as/);
+    // live readouts: range rate, angular size, uncertainty
+    await page.click('#mode-live');
+    await expect(page.locator('#lv-rate')).toHaveText(/m\/s (receding|approaching)/, { timeout: 30000 });
+    await expect(page.locator('#lv-size')).toHaveText(/^(2[89]|3[0-4])\.\d{3}′$/);
+    await expect(page.locator('#lv-unc')).toHaveText(/after a week/);
+    expect(errors).toEqual([]);
+});

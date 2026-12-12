@@ -61,7 +61,10 @@
             <div><dt>Phase</dt><dd id="lv-phase">—</dd></div>
             <div><dt>Moon RA / Dec (J2000)</dt><dd id="lv-radec">—</dd></div>
             <div><dt>Overhead at</dt><dd id="lv-sub">—</dd></div>
-            <div><dt>Light time</dt><dd id="lv-light">—</dd></div>
+            <div><dt>Light time · round trip</dt><dd id="lv-light">—</dd></div>
+            <div><dt>Range rate</dt><dd id="lv-rate">—</dd></div>
+            <div><dt>Angular diameter</dt><dd id="lv-size">—</dd></div>
+            <div><dt>Model uncertainty</dt><dd id="lv-unc">—</dd></div>
           </dl>
         </div>
         <div class="tides bench-only">
@@ -121,16 +124,31 @@
   <section class="panel compare">
     <div class="row">
       <h2>Orbit diagnostics</h2>
+      <div class="chart-controls">
       <select id="metric" aria-label="Chart quantity">
+        <optgroup label="Error to DE440">
         <option value="position">Position vs DE440</option>
-        <option value="numerical">Position vs same physics</option>
         <option value="velocity">Velocity vs DE440</option>
+        <option value="radial">Radial error</option>
+        <option value="along">Along-track error</option>
+        <option value="cross">Cross-track error</option>
+        <option value="range">Range error from Earth</option>
+        <option value="angle">Angle seen from Earth</option>
+        <option value="timing">Timing: ahead or behind</option>
+        </optgroup>
+        <optgroup label="Numerical error">
+        <option value="numerical">Position vs same physics</option>
         <option value="numericalV">Velocity vs same physics</option>
-        <option value="solarAcceleration">Solar tide</option>
-        <option value="solarJerk">Solar tidal jerk</option>
         <option value="energy">Relative energy drift</option>
         <option value="angular">Axial angular momentum drift</option>
+        </optgroup>
+        <optgroup label="Solar forcing">
+        <option value="solarAcceleration">Solar tide</option>
+        <option value="solarJerk">Solar tidal jerk</option>
+        </optgroup>
       </select>
+      <label class="toggle"><input type="checkbox" id="logy"> Log scale</label>
+      </div>
     </div>
     <p id="hint"></p>
     <div id="legend"></div>
@@ -141,11 +159,24 @@
     <div class="row"><h2>Peak errors</h2><small id="sampling"></small></div>
     <div class="scroll" tabindex="0" role="region" aria-label="Peak errors by method">
       <table>
-        <thead><tr><th>Integrator</th><th>vs DE440</th><th>Velocity vs DE440</th><th>Numerical position</th><th>|ΔE / E₀|</th><th>|ΔLz / Lz₀|</th><th>Steps</th></tr></thead>
+        <thead><tr><th>Integrator</th><th>vs DE440</th><th>Angle from Earth</th><th>Timing</th><th>Velocity vs DE440</th><th>Numerical position</th><th>|ΔE / E₀|</th><th>|ΔLz / Lz₀|</th><th>Steps</th></tr></thead>
         <tbody id="results"></tbody>
       </table>
     </div>
     <p id="takeaway"></p>
+  </section>
+  <section class="panel budget" id="budget">
+    <div class="row"><h2>What each force does to the orbit</h2><button type="button" id="export-budget" disabled>Export budget CSV</button></div>
+    <p>Each panel is one force’s effect on the Moon: the solution with it minus the solution without it, both computed by the independent DOP853 integrator and read from the stored files. The three lines split that effect into radial (out from Earth), along-track (along the motion) and cross-track (out of the orbit plane), in the frame of DE440’s orbit. Each panel has its own scale. The table follows the timeline.</p>
+    <div class="budget-key" aria-hidden="true"><span style="--line:#338ced">Radial</span><span style="--line:#e76624" class="dash">Along-track</span><span style="--line:#00a888" class="dot">Cross-track</span></div>
+    <div id="budget-grid" class="budget-grid"></div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Force budget at the selected time">
+      <table>
+        <thead><tr><th>Force</th><th>Radial</th><th>Along-track</th><th>Cross-track</th><th>Range</th><th>Angle</th><th>Timing</th><th>Peak |Δr|</th></tr></thead>
+        <tbody id="budget-rows"></tbody>
+      </table>
+    </div>
+    <p id="budget-note"></p>
   </section>
   <details class="panel" id="method">
     <summary>Method, assumptions &amp; sources</summary>
@@ -154,9 +185,17 @@
     <p><b>Error budget.</b> An independent DOP853 calculation uses the same forces in Earth-relative coordinates. Its separation from each solver estimates numerical error. Its separation from DE440 estimates the model gap. These differences add as vectors and can cancel. Their magnitudes and peaks need not add. <span id="refinement"></span></p>
     <p><b>Integrators.</b> RK4 and symplectic Yoshida 4 use the displayed fixed step. Adaptive Fehlberg 7/8 adjusts the step to a scaled tolerance and lands on sample times. Precision changes both settings. A step costs a different number of force evaluations for each method.</p>
     <p><b>Diagnostics.</b> Relative energy and axial angular momentum drift cover the whole barycentric system. A fixed J₂ axis conserves the axial component. The 100 m target applies to peak sampled lunar position discrepancy over 30 days. Peaks between samples can be missed.</p>
+    <p><b>Error geometry.</b> The error to DE440 can also be read as an observer would measure it:</p>
+      <ul>
+        <li><b>Radial, along-track and cross-track:</b> the three components in the frame of DE440’s orbit (out from Earth, along the motion, out of the orbit plane).</li>
+        <li><b>Range:</b> the difference in Earth-centre distance. Lunar laser ranging measures this, after station and reflector corrections that this lab does not model.</li>
+        <li><b>Angle:</b> the angle between the two directions seen from Earth’s centre, computed as atan2 because acos cannot resolve a milliarcsecond.</li>
+        <li><b>Timing:</b> how many seconds the model Moon is ahead (+) or behind (−) on its orbit, which is the along-track error divided by the orbital speed.</li>
+      </ul>
+    <p><b>What each force does.</b> Each panel differences two of the stored DOP853 solutions: with a force, minus without it. The reference cancels, so no integrator choice enters. The six contributions add back exactly to the full model’s error minus the point-mass model’s. Each panel has its own scale.</p>
     <p><b>Solar tide and jerk.</b> The tide is the Sun’s acceleration of the Moon minus its acceleration of Earth. Jerk is the time derivative of that vector in inertial axes. We show their magnitudes at the nearest sample for the displayed orbit. The CSV also contains the six signed components in SI units.</p>
     <p><b>Force model ladder.</b> Each rung adds one effect to the last, in this order: Earth’s J₂–J₄ zonal harmonics about the IAU 1976 pole of date; Mercury to Pluto as point masses at their DE440 system barycentres; general relativity as the Einstein–Infeld–Hoffmann first post-Newtonian equations (β = γ = 1); the Moon’s J₂ about the IAU 2009 lunar pole; and its C₂₂ in the IAU 2009 body frame. The Earth and Moon orientations are prescribed by those IAU models, not integrated, so the torques on them are not modelled. Not included: asteroids, Earth tides and their lag, nutation, higher lunar harmonics and integrated lunar librations. The numbers beside each rung are the peak sampled gap of an independent DOP853 solution to DE440 over the chosen duration. The order matters: the same terms added in a different order would be credited differently.</p>
-    <p><b>Live mode.</b> Weekly DE440 states for 2025–2035 are stored with the page. The model starts from the latest stored week and integrates the full force ladder to the current second. At the 2024 benchmark the full model stays within about 0.11 m of DE440 over 30 days, so a week-long integration adds only centimetres. The page converts UTC to TDB with 69.184 s plus the 1.7 ms annual term. It treats UT1 as UTC for Earth’s rotation. The quick lunar series used elsewhere on the site, Meeus chapter 47 top terms, is shown for comparison. Nothing in this mode comes from a live data feed. Only the clock is live.</p>
+    <p><b>Live mode.</b> Weekly DE440 states for 2025–2035 are stored with the page. The model starts from the latest stored week and integrates the full force ladder to the current second. At the 2024 benchmark the full model stays within about 0.11 m of DE440 over 30 days, so a week-long integration adds only centimetres. The page converts UTC to TDB with 69.184 s plus the 1.7 ms annual term. It treats UT1 as UTC for Earth’s rotation. The quick lunar series used elsewhere on the site, Meeus chapter 47 top terms, is shown for comparison. The range rate is the Moon’s radial velocity from Earth’s centre. The angular diameter uses the IAU mean lunar radius of 1737.4 km. The round trip is centre to centre, not station to reflector. The model uncertainty is the measured gap after a week-long integration against DE440’s next weekly state. Nothing in this mode comes from a live data feed. Only the clock is live.</p>
     <p><b>View.</b> The 3D view is geocentric, with ecliptic north up, in true scale (1 unit = 1,000 km). Earth turns at the real sidereal angle. The Moon is oriented by the IAU 2009 model, which also orients the C₂₂ force. Sunlight comes from the integrated Sun direction. The optional ×8 enlarges only the radii. The pink arrow points from the computed Moon to DE440’s, magnified by the printed factor. The Sun is at its true distance, so in most framings it is off screen. A marker on the edge points to it, and the Sun view frames it beside Earth. Shadows are computed: each point on Earth and the Moon works out how much of the solar disc it can see past the other body, at true radii. So the umbra, penumbra and eclipses fall where and when the model puts them, with no shadow painted on. The faint cones are those shadows drawn as guides: Earth’s umbra (copper) and penumbra (blue), and the Moon’s umbra toward Earth. Some display choices are disclosed here. During totality the Moon’s copper is drawn 4× brighter than the real 1.2 % transmission. Earthshine is drawn far above its real level. Earth’s night lights are a composite NASA map, not tonight’s. The atmosphere is a glow about 140 km deep, and the Sun’s halo is decorative. Eclipse readouts in live mode use the classical shadow geometry, without the ~2 % atmospheric enlargement of Earth’s shadow. The star background is decorative. Without WebGL the page falls back to a 2D projection onto an inclined ecliptic view that rotates with the Sun’s projected direction. The timeline interpolates with cubic Hermite polynomials for display only. CSV and error diagnostics use computed samples.</p>
   </details>
   <noscript>This simulation requires JavaScript.</noscript>

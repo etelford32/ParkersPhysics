@@ -4,7 +4,8 @@
 // the numpy implementation of the same formulas, and against closed-form physics.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {benchmark, decode, decodeLadder, METHODS, SPANS} from '../js/orbit-precision/benchmark.js';
+import {benchmark, decode, decodeLadder, forceBudget, METHODS, SPANS} from '../js/orbit-precision/benchmark.js';
+import {rtnFrame, decompose, observables, forceContributions, rangeRate, angularDiameter, ARCSEC} from '../js/orbit-precision/measure.js';
 import {RUNGS, FULL_MODEL, makeModel, propagate, moonAxes, precessionMatrix, precessionPole} from '../js/orbit-precision/forces.js';
 import {gmstRad} from '../js/neo-space.js';
 import {decodeLive, createLive, liveRange, tdbFromUtcMs, utcMsToJd, meeusMoonJ2000, phase, eclipse, subPoint} from '../js/orbit-precision/live.js';
@@ -175,3 +176,88 @@ for (const ms of [Date.UTC(2025,0,1),Date.UTC(2026,6,1),Date.UTC(2035,11,31)])
     }
 }
 console.log('force ladder, relativity, orientation, live and eclipse checks passed');
+
+// ─── The measurement kernel (measure.js) ───
+// Exact two-body state, so a pure time shift has a known answer.
+function kepler(t,{a,e,i,O,w,mu}) {
+    const n=Math.sqrt(mu/a**3), M=n*t; let E=M;
+    for (let k=0;k<30;k++) E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));
+    const c=Math.cos(E), s=Math.sin(E), r=a*(1-e*c), f=Math.sqrt(1-e*e);
+    const p=[a*(c-e),a*f*s], v=[-a*n*s/(1-e*c),a*n*f*c/(1-e*c)];
+    const rot=([x,y])=>{
+        const cw=Math.cos(w),sw=Math.sin(w),cO=Math.cos(O),sO=Math.sin(O),ci=Math.cos(i),si=Math.sin(i);
+        const X=cw*x-sw*y, Y=sw*x+cw*y;
+        return [cO*X-sO*ci*Y, sO*X+cO*ci*Y, si*Y];
+    };
+    return [...rot(p),...rot(v)];
+}
+{
+    const orbit={a:384400e3,e:.0549,i:.09,O:.4,w:1.1,mu:4.035e14};
+    for (const t of [0,3e5,1.1e6,2e6]) {
+        const ref=kepler(t,orbit);
+        // the frame is orthonormal and right-handed, and R²+T²+N² = |Δr|²
+        const {R,T,N}=rtnFrame(ref);
+        const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+        for (const [a,b,want] of [[R,R,1],[T,T,1],[N,N,1],[R,T,0],[T,N,0],[R,N,0]]) between(Math.abs(dot(a,b)-want),0,1e-14,'rtn');
+        const d=[123.4,-56.7,890.1], q=decompose(d,ref);
+        between(Math.abs(q.radial**2+q.along**2+q.cross**2-dot(d,d))/dot(d,d),0,1e-13,'rtn norm');
+        // a pure time shift δ comes back as timing δ, almost all along-track
+        for (const delta of [1e-3,0.5,20]) {
+            const o=observables(kepler(t+delta,orbit),ref);
+            between(Math.abs(o.timing/delta-1),0,2e-4,'timing '+delta);
+            between(Math.abs(o.cross),0,1e-6*Math.abs(o.along)+1e-12,'time shift cross');
+        }
+        // a pure radial stretch is range, at zero angle
+        const eps=1e-9, s=ref.map((x,k)=>k<3?x*(1+eps):x), o=observables(s,ref);
+        between(Math.abs(o.range-eps*Math.hypot(ref[0],ref[1],ref[2]))/(eps*384400e3),0,1e-6,'range');
+        between(o.angle,0,1e-15,'radial angle');
+        between(Math.abs(o.roundTrip-2*o.range/299792458),0,1e-20,'round trip');
+        // one milliarcsecond of rotation is read as one milliarcsecond — and
+        // acos of the dot product (the negative control) cannot see it.
+        const th=1e-3*ARCSEC, rot=[ref[0]*Math.cos(th)-ref[1]*Math.sin(th),ref[0]*Math.sin(th)+ref[1]*Math.cos(th),ref[2]];
+        const r0=Math.hypot(ref[0],ref[1]), r3=Math.hypot(ref[0],ref[1],ref[2]);
+        const expect=Math.asin(r0/r3*Math.sin(th));   // the rotation is about z, so the angle shrinks by r_xy/r
+        const got=observables([...rot,0,0,0],ref).angle;
+        between(Math.abs(got/expect-1),0,1e-6,'mas angle');
+        const naive=Math.acos(Math.min(1,dot(rot,ref)/(r3*Math.hypot(...rot))));
+        assert.ok(Math.abs(naive/expect-1)>0.01,'acos should fail at a milliarcsecond (control): '+naive/expect);
+        // range rate is the radial velocity; angular diameter of the Moon ~0.5°
+        between(Math.abs(rangeRate(ref)-dot(ref,ref.slice(3))/r3),0,1e-9,'range rate');
+        between(angularDiameter(ref,1738e3)*180/Math.PI,0.45,0.6,'angular diameter');
+    }
+}
+// The force budget telescopes: the six contributions add back exactly to the
+// full model's error minus the point-mass error, component by component.
+{
+    for (const days of SPANS) {
+        const b=forceBudget(table,ladder.resid,days);
+        assert.equal(b.length,6);
+        let row=0;
+        for (let i=0;i<table.length&&table[i]<=days*86400;i+=19) {
+            if (days===3652&&table[i]%86400) continue;
+            const jpl=Array.from(table.subarray(i+1,i+7));
+            const r0=[0,1,2].map(k=>table[i+7+k]-jpl[k]);
+            const r6=Array.from(ladder.resid.subarray((i/19*5+4)*6,(i/19*5+4)*6+3));
+            const want=decompose(r6.map((v,k)=>v-r0[k]),jpl);
+            for (const c of ['radial','along','cross']) {
+                const sum=b.reduce((acc,force)=>acc+force[row][c],0);
+                between(Math.abs(sum-want[c]),0,1e-6+1e-9*Math.abs(want[c]),days+'d telescope '+c);
+            }
+            row++;
+        }
+        assert.equal(row,b[0].length);
+    }
+    // Measured on the bake, pinned as measured (not physics claims to tune toward):
+    // over 30 days relativity's effect on the Moon is almost purely along-track
+    // (the Moon runs ~0.3 s behind where Newton puts it), and the full model's
+    // remaining gap to DE440 ends at ~0.1 ms of timing.
+    const b30=forceBudget(table,ladder.resid,30), rel=b30[3].at(-1);
+    between(Math.abs(rel.along)/rel.magnitude,0.99,1,'relativity along-track share');
+    between(rel.timing,-0.31,-0.29,'relativity timing (s)');
+    const run=benchmark(epoch,table,{days:30,level:1,model:FULL_MODEL},1,ladder), end=run.at(-1);
+    between(Math.abs(end.timing),0,2e-4,'full-model timing at 30 d');
+    between(end.angle/ARCSEC*1e3,0,0.2,'full-model angle (mas) at 30 d');
+    between(Math.abs(end.radial**2+end.along**2+end.cross**2-end.position**2)/end.position**2,0,1e-10,'frame rtn identity');
+}
+console.log('measurement kernel: RTN, timing, range, milliarcsecond angle and force budget checks passed');
+

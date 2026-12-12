@@ -1,4 +1,5 @@
 // All coordinates are J2000 equatorial, in SI. Only the renderer projects them.
+import { observables, forceContributions } from './measure.js';
 import { makeModel, rk4Step as rk4Model, yoshida4Step as yoshidaModel, rkf78Step as rkfModel, rungFlags } from './forces.js';
 import {
     G_SI, gravityDerivative, yoshida4Step, rkf78Step, shiftToBarycenter,
@@ -127,6 +128,7 @@ export function benchmark(epoch, table, settings, method, ladder) {
             model:distance(fine,jpl,0), modelV:distance(fine,jpl,3),
             energy:Math.abs((energy()-e0)/e0), angular:Math.abs((axial()-l0)/l0),
         };
+        addObservables(f,moon,jpl);
         f.solarAcceleration=Math.hypot(...f.tide.slice(0,3));
         f.solarJerk=Math.hypot(...f.tide.slice(3));
         if (![f.solarAcceleration,f.solarJerk,f.position,f.velocity,f.energy,f.angular,f.numerical].every(Number.isFinite))
@@ -177,6 +179,7 @@ function ladderBenchmark(epoch, table, ladder, {days, level, model}, method) {
             err:[0,1,2].map(k=>moon[k]-jpl[k]),
             energy:null, angular:null,
         };
+        addObservables(f,moon,jpl);
         f.solarAcceleration=Math.hypot(...f.tide.slice(0,3));
         f.solarJerk=Math.hypot(...f.tide.slice(3));
         if (![f.solarAcceleration,f.solarJerk,f.position,f.velocity,f.numerical].every(Number.isFinite))
@@ -187,3 +190,32 @@ function ladderBenchmark(epoch, table, ladder, {days, level, model}, method) {
     return frames;
 }
 export { rungFlags };
+
+// The error to DE440 expressed as what would be measured (measure.js).
+const OBS_KEYS=['radial','along','cross','range','angle','timing'];
+export const OBSERVABLE_METRICS=OBS_KEYS;
+function addObservables(f,moon,jpl) {
+    const o=observables(moon,jpl);
+    for (const k of OBS_KEYS) f[k]=o[k];
+}
+
+/**
+ * What each force does to the Moon's orbit, read off the baked DOP853
+ * solutions (no integration here): rung k's state minus rung k−1's at every
+ * sample the runs use. Rungs 0 and 1 come from moon.f64's own columns,
+ * rungs 2..6 from ladder.f32. Returns one array of frames per force k = 1..6.
+ */
+export function forceBudget(table, resid, days) {
+    const out=Array.from({length:6},()=>[]);
+    for (let i=0; i<table.length && table[i]<=days*DAY; i+=ROW) {
+        if (days===3652 && table[i]%DAY) continue;
+        const row=i/ROW, jpl=table.subarray(i+1,i+7);
+        const res=[
+            Array.from({length:6},(_,k)=>table[i+7+k]-jpl[k]),
+            Array.from({length:6},(_,k)=>table[i+13+k]-jpl[k]),
+        ];
+        for (let c=0;c<LADDER_RUNGS;c++) res.push(Array.from(resid.subarray((row*LADDER_RUNGS+c)*6,(row*LADDER_RUNGS+c)*6+6)));
+        forceContributions(Array.from(jpl),res).forEach((o,k)=>out[k].push({t:table[i],...o}));
+    }
+    return out;
+}
