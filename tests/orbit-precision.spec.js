@@ -175,7 +175,16 @@ test('laser ranging: a station-to-reflector round trip with its delays and error
     await expect(ut1Row).toContainText('Bulletin A');
     const ut1 = parseFloat((await ut1Row.locator('td').first().textContent()).replace(/[^\d.]/g, ''));
     expect(ut1).toBeLessThan(5);
-    await expect(page.locator('#rg-note')).toContainText('The largest term now is the Moon’s orientation');
+    // JPL DE440's own lunar orientation and nutation: the budget is about a metre.
+    await expect(page.locator('#rg-budget')).toContainText('DE440 librations', { timeout: 15_000 });
+    await expect(page.locator('#rg-src')).toContainText('DE440’s own lunar librations');
+    const total = await page.locator('#rg-budget tr.total td').textContent();
+    expect(total).toMatch(/^\d\.\d+ m$/);
+    expect(parseFloat(total)).toBeLessThan(3);
+    // The live readout measures the model against DE440's Moon at this instant.
+    await expect(page.locator('#lv-gap')).toContainText('from DE440’s Moon');
+    const gap = await page.locator('#lv-gap').textContent();
+    expect(gap).toMatch(/^\d+(\.\d+)? (mm|cm|m) from/);
     // An entered value overrides the table.
     await page.fill('#rg-ut1', '0.05');
     await expect(page.locator('#rg-budget tr').first()).toContainText('as entered', { timeout: 5_000 });
@@ -198,6 +207,20 @@ test('laser ranging without Bulletin A: says so and falls back to UT1 unknown (c
     await expect(page.locator('#rg-trip')).toHaveText(/^2\.6\d{8} s$/, { timeout: 60_000 });
     await expect(page.locator('#rg-eop')).toContainText('did not load', { timeout: 10_000 });
     await expect(page.locator('#rg-note')).toContainText('The largest term now is Earth’s rotation');
+    // DE440's Moon still loads here, so the reflector is placed with its librations.
+    await expect(page.locator('#rg-budget')).toContainText('DE440 librations');
     const ut1 = parseFloat((await page.locator('#rg-budget tr').first().locator('td').first().textContent()).replace(/[^\d.]/g, ''));
     expect(ut1).toBeGreaterThan(20);
+});
+
+test('laser ranging without DE440 Moon data: back to the IAU 2009 axes, and it says so (control)', async ({ page }) => {
+    await page.route('**/data/moon/de440-moon.*', r => r.fulfill({ status: 404, body: '' }));
+    await page.addInitScript(pin('2026-12-12T00:00:00Z'));
+    await page.goto('/orbit-precision.html?mode=live');
+    await noBanner(page);
+    await expect(page.locator('#rg-trip')).toHaveText(/^2\.6\d{8} s$/, { timeout: 60_000 });
+    await expect(page.locator('#lv-gap')).toContainText('did not load', { timeout: 10_000 });
+    await expect(page.locator('#rg-budget')).toContainText('IAU 2009 vs mean-Earth');
+    await expect(page.locator('#rg-note')).toContainText('The largest term now is the Moon’s orientation');
+    await expect(page.locator('#rg-src')).toContainText('DE440 Moon did not load');
 });

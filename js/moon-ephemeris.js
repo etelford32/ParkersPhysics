@@ -32,6 +32,15 @@
  * lands within a few tenths of a degree, the terminator within a pixel at
  * any zoom the page offers.
  *
+ * ── THE DE440 PATH (2026-12-12) ─────────────────────────────────────────
+ * `lunarGeometry(when, { de })` with a js/de440-moon.js evaluator covering
+ * the instant uses JPL DE440's OWN Moon instead: its geocentric position
+ * (no 16-term series — the series is up to ~500 km off), and the lunar
+ * mantle's actual orientation (the TOTAL libration, optical + physical),
+ * turned from DE440's principal-axis frame into the mean-Earth frame the
+ * maps and landmarks use. The Sun stays VSOP87D, moved to J2000 (arcseconds).
+ * `source` says which path answered. Outside 2025–2035 nothing changes.
+ *
  * Selenographic longitude is EAST-positive (toward Mare Crisium), latitude
  * north-positive — the same convention as js/artemis-data.js latLonToXYZ,
  * which `bodyVector` mirrors exactly (x = cosφ cosλ, y = sinφ, z = −cosφ sinλ)
@@ -39,6 +48,8 @@
  */
 
 import { moonGeocentric, earthHeliocentric, jdFromDate } from './horizons.js';
+import { earthHelioJ2000 } from './neo-space.js';
+import { paToMe, icrfToPa } from './de440-moon.js';
 
 const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
@@ -135,8 +146,11 @@ export function phaseName(ageDays) {
  *   ageDays, phase, waxing,
  * }}
  */
-export function lunarGeometry(when) {
+export function lunarGeometry(when, opts = {}) {
     const jd = toJd(when);
+    // TDB ≈ UTC + 69.184 s (no leap second announced through the data's end).
+    const jdTdb = jd + 69.184 / 86400;
+    if (opts.de?.covers(jdTdb)) return de440Geometry(jd, jdTdb, opts.de);
     const m = moonGeocentric(jd);
     const e = earthHeliocentric(jd);
     const sunLonDeg = norm360(e.lon + 180);
@@ -177,6 +191,55 @@ export function lunarGeometry(when) {
         ageDays,
         phase: phaseName(ageDays),
         waxing: elongationDeg < 180,
+        source: 'meeus',
+    };
+}
+
+const EPS_J2000 = 84381.448 / 3600 * D2R;   // IAU 1976 mean obliquity at J2000
+const AU_KM = 149597870.7;
+
+/** ICRF unit/any vector → J2000 ecliptic longitude/latitude (deg). */
+function eclipticLonLat(v) {
+    const c = Math.cos(EPS_J2000), s = Math.sin(EPS_J2000);
+    const x = v[0], y = v[1] * c + v[2] * s, z = -v[1] * s + v[2] * c;
+    return { lonDeg: norm360(Math.atan2(y, x) * R2D), latDeg: Math.atan2(z, Math.hypot(x, y)) * R2D };
+}
+/** A direction in the ICRF → selenographic (mean-Earth) lat/lon through DE440's own lunar orientation. */
+function selenographic(R, v) {
+    const me = paToMe(icrfToPa(R, v)), r = Math.hypot(me[0], me[1], me[2]);
+    return { latDeg: Math.asin(me[2] / r) * R2D, lonDeg: norm180(Math.atan2(me[1], me[0]) * R2D) };
+}
+
+function de440Geometry(jd, jdTdb, de) {
+    const m = de.moon(jdTdb).pos;                       // km, geocentric ICRF
+    const e = earthHelioJ2000(jd);                       // AU, ecliptic J2000 (VSOP87D)
+    const c = Math.cos(EPS_J2000), s = Math.sin(EPS_J2000);
+    const sun = [-e.x * AU_KM, (-e.y * c - e.z * s) * AU_KM, (-e.y * s + e.z * c) * AU_KM];   // geocentric Sun, ICRF km
+    const R = de.paMatrix(jdTdb);
+    const subEarth = selenographic(R, [-m[0], -m[1], -m[2]]);
+    const subSolar = selenographic(R, [sun[0] - m[0], sun[1] - m[1], sun[2] - m[2]]);
+    const earthDir = bodyVector(subEarth.latDeg, subEarth.lonDeg);
+    const sunDir = bodyVector(subSolar.latDeg, subSolar.lonDeg);
+    const cosI = Math.max(-1, Math.min(1, earthDir.x * sunDir.x + earthDir.y * sunDir.y + earthDir.z * sunDir.z));
+    const moonEc = eclipticLonLat(m), sunEc = eclipticLonLat(sun);
+    const distanceKm = Math.hypot(m[0], m[1], m[2]);
+    const elongationDeg = norm360(moonEc.lonDeg - sunEc.lonDeg);
+    const ageDays = elongationDeg / 360 * SYNODIC_MONTH_DAYS;
+    return {
+        jd,
+        distanceKm,
+        apparentDiameterArcmin: 2 * Math.atan(MOON_RADIUS_KM / distanceKm) * R2D * 60,
+        moon: moonEc,                                    // J2000 ecliptic (the Meeus path gives of-date)
+        sun: { lonDeg: sunEc.lonDeg },
+        subEarth, subSolar,
+        colongitudeDeg: norm360(90 - subSolar.lonDeg),
+        earthDir, sunDir,
+        phaseAngleDeg: Math.acos(cosI) * R2D,
+        illumination: (1 + cosI) / 2,
+        elongationDeg, ageDays,
+        phase: phaseName(ageDays),
+        waxing: elongationDeg < 180,
+        source: 'de440',
     };
 }
 

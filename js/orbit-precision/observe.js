@@ -39,6 +39,8 @@
 import { moonAxes, precessionMatrix } from './forces.js';
 import { nutation } from '../sun-precise.js';
 import { gmstRad } from '../neo-space.js';
+import { paToIcrf, PA_TO_ME, paToMe } from '../de440-moon.js';
+export { PA_TO_ME, paToMe };
 
 export const C = 299792458;
 const ARCSEC = Math.PI / 648000;
@@ -89,7 +91,7 @@ export const STATIONS = Object.freeze([
 // are copied from Pavlov et al. 2016 §5.2.1 (DE430's δx = 0.285″, δy =
 // 78.580″); the z angle, 67.573″ (DE430), is FROM MEMORY — at the Moon's
 // radius 1″ is 8.4 m, so it is carried in the budget at ±0.1″.
-export const PA_TO_ME = Object.freeze({ x: 0.285, y: 78.580, z: 67.573, verifiedXY: true, verifiedZ: false });
+// PA_TO_ME and paToMe live in js/de440-moon.js (one copy, shared with the Moon page).
 const PA_REF = 'Pavlov, Williams & Suvorkin 2016, Table 8 (Solution III), PA frame';
 export const REFLECTORS = Object.freeze([
     { id: 'a15', name: 'Apollo 15', pa: [1554678.39, 98095.26, 765005.17], sigma: 0.06 },
@@ -102,10 +104,6 @@ export const REFLECTORS = Object.freeze([
     return Object.freeze({ ...r, me, r: rr, lat: Math.asin(me[2] / rr) / D2R, lon: Math.atan2(me[1], me[0]) / D2R, verified: true, source: PA_REF });
 }));
 
-/** Lunar principal-axis → mean-Earth: active rotations about z, then y, then x (`dz` arcsec adds to the z angle, for the budget). */
-export function paToMe(v, dz = 0) {
-    return rotX(rotY(rotZ(v, (PA_TO_ME.z + dz) * ARCSEC), PA_TO_ME.y * ARCSEC), PA_TO_ME.x * ARCSEC);
-}
 
 /** A published station's Earth-fixed position (m) at TDB/UTC Julian date `jd`, plate motion included. */
 export function publishedEcef(pub, jd) {
@@ -162,12 +160,15 @@ export function geodeticToEcef(latDeg, lonDeg, h) {
  * motion (IERS Bulletin A's values in the prediction).
  */
 export function earthToJ2000(v, jdUt1, jdTdb, opts = {}) {
-    const { nutation: useNut = true, dPsi = 0, dEps = 0, polar = null } = opts;
+    const { nutation: useNut = true, dPsi = 0, dEps = 0, polar = null, lunar = null } = opts;
     let w = v;
     if (polar) w = polarMotion(w, polar[0], polar[1]);
     if (!useNut) return mulT(precessionMatrix(jdTdb), rotZ(w, gmstRad(jdUt1)));
     const n = nutation((jdTdb - 2451545) / 36525);
-    const dp = n.dPsi + dPsi, eps = n.eps + dEps;
+    // DE440's own nutation (the full IAU 1980 series it was fitted with) when
+    // the lunar data covers the instant; the 4-term series otherwise.
+    const dn = lunar?.covers(jdTdb) ? lunar.nutation(jdTdb) : null;
+    const dp = (dn ? dn.dPsi : n.dPsi) + dPsi, eps = (dn ? n.eps0 + dn.dEps : n.eps) + dEps;
     const gast = gmstRad(jdUt1) + dp * Math.cos(eps);
     return mulT(precessionMatrix(jdTdb), trueToMean(rotZ(w, gast), n.eps0, dp, eps));
 }
@@ -270,8 +271,15 @@ export function eopAt(eop, mjd) {
 /**
  * Reflector offset from the Moon's centre in J2000, at TDB. `tilt` (rad, [x,y,z])
  * rotates the body frame and `meDz` (arcsec) the PA → ME z angle, for the budget.
+ * With `lunar` (js/de440-moon.js) covering the instant, a published reflector
+ * is placed in DE440's own principal-axis frame — no IAU axes, no PA → ME step.
  */
-export function reflectorOffset(refl, jdTdb, tilt = null, meDz = 0) {
+export function reflectorOffset(refl, jdTdb, tilt = null, meDz = 0, lunar = null) {
+    if (lunar && refl.pa && lunar.covers(jdTdb)) {
+        let b = refl.pa;
+        if (tilt) b = rotZ(rotY(rotX(b, tilt[0]), tilt[1]), tilt[2]);
+        return paToIcrf(lunar.paMatrix(jdTdb), b);
+    }
     const A = moonAxes(jdTdb);
     const p = refl.lat * D2R, l = refl.lon * D2R;
     let b = refl.pa ? (meDz ? paToMe(refl.pa, meDz) : refl.me)
@@ -338,7 +346,7 @@ export function quadraticBodies(bary) {
 export function roundTrip({ bary, jdTdb, jdUtc, site, refl }, opts = {}) {
     const bodies = quadraticBodies(bary);
     const ut1 = (opts.ut1MinusUtc ?? 0) / DAY;
-    const eOpts = { dPsi: opts.dPsi, dEps: opts.dEps, polar: opts.polar, nutation: opts.nutation, plate: opts.plate };
+    const eOpts = { dPsi: opts.dPsi, dEps: opts.dEps, polar: opts.polar, nutation: opts.nutation, plate: opts.plate, lunar: opts.lunar };
     const latRad = site.lat * D2R, tideK = opts.tide === false ? 0 : (opts.tideScale ?? 1);
     const stationBary = dt => {
         const [S, E, M] = bodies(dt);
@@ -350,7 +358,7 @@ export function roundTrip({ bary, jdTdb, jdUtc, site, refl }, opts = {}) {
     };
     const reflBary = dt => {
         const [, , M] = bodies(dt);
-        const off = reflectorOffset(refl, jdTdb + dt / DAY, opts.tilt, opts.meDz);
+        const off = reflectorOffset(refl, jdTdb + dt / DAY, opts.tilt, opts.meDz, opts.lunar);
         return add(add(M, off), opts.moonShift ?? [0, 0, 0]);
     };
     const s0 = stationBary(0);
@@ -404,7 +412,7 @@ export function roundTrip({ bary, jdTdb, jdUtc, site, refl }, opts = {}) {
         // The reflector sees Earth only on the near side: the angle between the
         // local vertical at the reflector and the direction to the station.
         reflectorZenith: Math.acos(Math.max(-1, Math.min(1,
-            dot(scale(reflectorOffset(refl, jdTdb + t1 / DAY), 1 / refl.r), scale(sub(s0.pos, R1), 1 / norm(sub(s0.pos, R1))))))),
+            dot(scale(reflectorOffset(refl, jdTdb + t1 / DAY, null, 0, opts.lunar), 1 / refl.r), scale(sub(s0.pos, R1), 1 / norm(sub(s0.pos, R1))))))),
     };
 }
 
@@ -419,6 +427,8 @@ export const BUDGET_INPUTS = Object.freeze({
     polar: 0.3 * ARCSEC,                              // typical |x_p|, |y_p|, when no table value applies
     nutationPsi: 0.5 * ARCSEC, nutationEps: 0.1 * ARCSEC,   // truncation of the 4-term series (Meeus' stated accuracy)
     lunarFrame: 150 / 1737400,                        // IAU 2009 axes vs the mean-Earth frame, ~150 m at the surface (from memory)
+    lunarFrameDE: 0.1 * ARCSEC,                       // Pavlov's (EPM) PA frame vs DE440's: ASSUMED ±0.1″ (≈ 0.85 m), not measured
+    nutationDEPsi: 0.06 * ARCSEC, nutationDEEps: 0.01 * ARCSEC,   // IAU 1980/1976 vs the observed pole: tens of mas (from memory)
     meZ: 0.1,                                         // arcsec, the PA → ME z angle written from memory
     plateRate: 0.001,                                 // m/yr, velocity uncertainty carried from each station's epoch
     tideLove: 0.05,                                   // fractional, the Love and Shida numbers
@@ -432,7 +442,7 @@ export const BUDGET_NOT_MODELLED = Object.freeze([
     { term: 'Ocean and atmospheric loading at the station', size: 'mm to a few cm' },
     { term: 'Lunar solid-body tide at the reflector', size: '~0.1 m' },
     { term: 'Station frame transformation (GCRS → BCRS)', size: 'a few cm' },
-    { term: 'Celestial pole offsets dX, dY (we use a 4-term nutation instead)', size: 'inside the nutation row' },
+    { term: 'Celestial pole offsets dX, dY (Bulletin A gives them against IAU 2000A, not the IAU 1980 series used here)', size: 'inside the nutation row' },
 ]);
 
 /**
@@ -459,10 +469,14 @@ export function errorBudget(shot, opts = {}) {
     rows.push({ id: 'polar', short: 'polar motion',
         label: eop ? 'Polar motion (Bulletin A, ' + ahead + ', ±' + (Math.max(sx, sy) / ARCSEC * 1e3).toFixed(2) + ' mas)' : 'Polar motion (±0.3″, not applied: outside the table)',
         m: Math.hypot(both(s => dm({ polar: [p0[0] + s * sx, p0[1]] })), both(s => dm({ polar: [p0[0], p0[1] + s * sy] }))) });
-    rows.push({ id: 'nutation', short: 'the nutation series', label: 'Nutation series (4 terms; ±0.5″ / ±0.1″)',
-        m: Math.hypot(both(s => dm({ dPsi: s * B.nutationPsi })), both(s => dm({ dEps: s * B.nutationEps }))) });
-    rows.push({ id: 'lunarFrame', short: 'the Moon’s orientation', label: 'Lunar orientation (IAU 2009 vs mean-Earth, ~150 m)',
-        m: Math.hypot(...[0, 1, 2].map(k => both(s => dm({ tilt: [0, 1, 2].map(j => j === k ? s * B.lunarFrame : 0) })))) });
+    const de = !!(opts.lunar?.covers(shot.jdTdb) && refl.pa);
+    const nPsi = de ? B.nutationDEPsi : B.nutationPsi, nEps = de ? B.nutationDEEps : B.nutationEps, tiltS = de ? B.lunarFrameDE : B.lunarFrame;
+    rows.push({ id: 'nutation', short: 'the nutation series',
+        label: de ? 'Nutation (DE440’s IAU 1980 series vs the observed pole, ±0.06″ / ±0.01″, from memory)' : 'Nutation series (4 terms; ±0.5″ / ±0.1″)',
+        m: Math.hypot(both(s => dm({ dPsi: s * nPsi })), both(s => dm({ dEps: s * nEps }))) });
+    rows.push({ id: 'lunarFrame', short: 'the Moon’s orientation',
+        label: de ? 'Lunar orientation (DE440 librations; the reflectors’ PA frame vs DE440’s, assumed ±0.1″)' : 'Lunar orientation (IAU 2009 vs mean-Earth, ~150 m)',
+        m: Math.hypot(...[0, 1, 2].map(k => both(s => dm({ tilt: [0, 1, 2].map(j => j === k ? s * tiltS : 0) })))) });
     // A coordinate error moves the range by at most its own size (along the line of sight).
     const years = site.published ? Math.abs((shot.jdTdb - site.published.epochJd) / 365.25) : 0;
     const stSigma = site.published ? Math.hypot(site.sigma, B.plateRate * years) : (site.sigma ?? B.memoryCoord);
@@ -471,8 +485,10 @@ export function errorBudget(shot, opts = {}) {
             : site.user ? 'Station coordinates (your location, no height: ±' + stSigma + ' m)' : 'Station coordinates (from memory, ±' + stSigma + ' m)',
         m: stSigma });
     rows.push({ id: 'reflector', short: 'the reflector coordinates',
-        label: refl.pa ? 'Reflector coordinates (published ±' + (refl.sigma * 100).toFixed(0) + ' cm; PA → ME z angle ±' + B.meZ + '″)' : 'Reflector coordinates (from memory, ±100 m)',
-        m: refl.pa ? Math.hypot(refl.sigma, both(s => dm({ meDz: s * B.meZ }))) : 100 });
+        label: !refl.pa ? 'Reflector coordinates (from memory, ±100 m)'
+            : de ? 'Reflector coordinates (published ±' + (refl.sigma * 100).toFixed(0) + ' cm, in the PA frame)'
+            : 'Reflector coordinates (published ±' + (refl.sigma * 100).toFixed(0) + ' cm; PA → ME z angle ±' + B.meZ + '″)',
+        m: !refl.pa ? 100 : de ? refl.sigma : Math.hypot(refl.sigma, both(s => dm({ meDz: s * B.meZ }))) });
     rows.push({ id: 'tide', short: 'the solid-Earth tide model', label: 'Solid-Earth tide (Love numbers ±5 %, step 2 omitted ±1.3 cm)',
         m: Math.hypot(both(s => dm({ tideScale: 1 + s * B.tideLove })), TIDE.step2) });
     rows.push({ id: 'tropo', short: 'the troposphere', label: 'Troposphere (±20 hPa, ±5 % mapping)',

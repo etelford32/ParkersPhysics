@@ -52,6 +52,7 @@ function date(t) {return new Date(Date.UTC(2024,3,1)+Math.round(t)*1000);}
 let runs, paths, settings, worker, graph, gaps, epoch, budget;
 let index=0, playing=false, last=0, animation;
 let scene3d=null, tracks=null, magnify=0, mode='bench';
+const LIVE_MAGNIFY=1e8;          // live mode: a 0.1 m gap draws as 10,000 km
 const renderOrbit=viewer($('orbit'),render);
 const step=()=>settings.days===3652?1:.25;
 const DENSE=step=>Math.round(step*24/1.5);          // display samples per stored interval
@@ -393,7 +394,7 @@ function download() {
 }
 
 // ─── Live mode: the full model from the latest weekly DE440 state to the present second ───
-let live=null, liveMod=null, obsMod=null, eopTable=null, eopState='loading', lastRanging=0, simMs=0, liveFrame=0, liveLast=0, trackSpan=null, lastReadout=0, weekCheck=null;
+let live=null, liveMod=null, obsMod=null, eopTable=null, eopState='loading', deMoon=null, deState='loading', lastRanging=0, simMs=0, liveFrame=0, liveLast=0, trackSpan=null, lastReadout=0, weekCheck=null;
 async function startLive() {
     $('status').textContent='Loading the weekly DE440 states…';
     try {
@@ -404,6 +405,12 @@ async function startLive() {
             // old assumptions (UT1 unknown, no polar motion) and it says so.
             fetch(new URL('../../data/orbit-precision/eop.json',import.meta.url)).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); })
                 .then(e=>{ eopTable=e; eopState='ok'; lastRanging=0; }).catch(()=>{ eopState='failed'; lastRanging=0; });
+            // JPL DE440's own Moon (position, librations, nutation), 2025–2036. It
+            // replaces the IAU 2009 lunar axes in the 3D view and the laser shot,
+            // and gives a continuous measured gap. Missing ⇒ the old path, said so.
+            import('../de440-moon.js').then(m=>m.loadDe440Moon(new URL('../../data/moon/',import.meta.url)))
+                .then(d=>{ deMoon=d; deState='ok'; lastRanging=0; scene3d?.setMoonAxes(jd=>d.covers(jd)?d.paMatrix(jd):null); })
+                .catch(()=>{ deState='failed'; lastRanging=0; });
         }
         if (!live) {
             const base=new URL('../../data/orbit-precision/',import.meta.url);
@@ -441,7 +448,6 @@ function liveTrack(force) {
     trackSpan=[from,to];
     scene3d.setTrack(new Float32Array(pts),'#7dffb0');
     scene3d.setTrackWindow(0,pts.length/3-1);
-    scene3d.setError(null);
 }
 const dms=(rad,hours)=>{
     let v=rad*180/Math.PI/(hours?15:1); const sign=v<0?'−':hours?'':'+'; v=Math.abs(v);
@@ -467,6 +473,9 @@ function liveTick(now) {
     }
     $('status').textContent='';
     scene3d?.setInstant({jdTdb,jdUt1,moon:s.moon,sun:s.sun});
+    // The live gap to DE440's own Moon at this instant (its Chebyshev records, not the weekly seed).
+    const dm=deMoon?.moon(jdTdb), gap=dm?[0,1,2].map(k=>s.moon[k]-dm.pos[k]*1000):null;
+    if (scene3d) { scene3d.setError(gap,LIVE_MAGNIFY); $('arrow-note').textContent=gap?'Pink arrow: gap to DE440 now ×'+big(LIVE_MAGNIFY):''; }
     liveTrack(false);
     $('clock').textContent=clockSec.format(new Date(simMs))+' UTC';
     if (now-lastReadout<250) return;
@@ -487,6 +496,7 @@ function liveTick(now) {
     $('lv-rate').textContent=(rr>=0?'+':'−')+Math.abs(rr).toFixed(3)+' m/s '+(rr>=0?'receding':'approaching');
     $('lv-size').textContent=(angularDiameter(s.moon,1737400)*180/Math.PI*60).toFixed(3)+'′';
     $('lv-unc').textContent=weekCheck?'≈ '+fmt(weekCheck.meters,'model')+' after a week':'—';
+    $('lv-gap').textContent=gap?fmt(Math.hypot(...gap),'model')+' from DE440’s Moon':deState==='loading'?'loading DE440…':deState==='failed'?'DE440 Moon did not load':'outside DE440 data (2025–2035)';
     if (now-lastRanging>=1000) { lastRanging=now; renderRanging(s,jdTdb,liveMod.utcMsToJd(simMs)); }
     const q=liveMod.meeusMoonJ2000(jdTdb), off=Math.hypot(q[0]-s.moon[0],q[1]-s.moon[1],q[2]-s.moon[2]);
     const hours=s.integratedS/3600;
@@ -520,7 +530,8 @@ function renderRanging(s,jdTdb,jdUtc) {
     const eop=eopTable?obsMod.eopAt(eopTable,jdUtc-2400000.5):null;
     $('rg-ut1').placeholder=eop?(eop.ut1>=0?'+':'')+eop.ut1.toFixed(5):'unknown';
     $('rg-ut1').title=eop?'Empty: IERS Bulletin A’s value is used. Type a value to override it.':'Enter UT1 − UTC from IERS Bulletin A.';
-    const opts={ut1MinusUtc:ut1Known?ut1:eop?eop.ut1:0,ut1Known,eop,polar:eop?[eop.xp,eop.yp]:null,moonModel:weekCheck?.meters??null};
+    const dm=deMoon?.moon(jdTdb), moonGap=dm?Math.hypot(...[0,1,2].map(k=>s.moon[k]-dm.pos[k]*1000)):weekCheck?.meters??null;
+    const opts={ut1MinusUtc:ut1Known?ut1:eop?eop.ut1:0,ut1Known,eop,polar:eop?[eop.xp,eop.yp]:null,lunar:deMoon,moonModel:moonGap};
     const shot={bary:s.bary,jdTdb,jdUtc,site,refl};
     const r=obsMod.roundTrip(shot,opts);
     const deg=x=>(x*180/Math.PI).toFixed(2)+'°';
@@ -536,7 +547,7 @@ function renderRanging(s,jdTdb,jdUtc) {
         :eopState==='failed'?'Bulletin A table did not load: UT1 unknown, polar motion not applied'
         :'outside the baked Bulletin A table (2025-01 to '+new Date(((eopTable.mjd0+eopTable.n-1)-40587)*864e5).toISOString().slice(0,7)+'): UT1 unknown, polar motion not applied';
     $('rg-src').textContent=(site.published?site.name.split(',')[0]+': '+site.source:site.user?'Your location: no height on file, sea level assumed':site.name.split(',')[0]+': written from memory (±100 m)')
-        +' · '+refl.name+': '+refl.source+', turned to the mean-Earth frame';
+        +' · '+refl.name+': '+refl.source+(deMoon?.covers(jdTdb)?', placed with DE440’s own lunar librations':', turned to the mean-Earth frame and placed with the IAU 2009 axes'+(deState==='failed'?' (DE440 Moon did not load)':''));
     const P=r.pieces, rows=[
         ['Station → reflector distance at firing',P.instant],
         ['Motion during the flight (light time)',P.lightTime],

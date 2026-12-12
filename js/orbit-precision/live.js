@@ -44,12 +44,12 @@ export function liveRange(meta) {
  * clock ticking forward costs a step or two per frame. A jump of more than a
  * week re-seeds from DE440 instead of integrating the whole way.
  */
-export function createLive(ladder, table) {
+export function createLive(ladder, table, opts = {}) {
     const { first, last, stepDays } = liveRange(ladder);
     let model = null, y = null, t = 0, seedRow = -1, h = 3600;
     function seed(row) {
         const jd = first + row * stepDays;
-        model = makeModel(ladder, FULL_MODEL, jd);
+        model = makeModel(ladder, FULL_MODEL, jd, opts);
         y = Float64Array.from(table.subarray(row * ROW, (row + 1) * ROW));
         t = 0; seedRow = row; h = 3600;
     }

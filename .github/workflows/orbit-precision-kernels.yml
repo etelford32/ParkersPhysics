@@ -11,6 +11,8 @@
 #                               against moon.f64, week-long live integrations
 #   gravity-lab                 the shared integrators the lab steps with
 #   bake-orbit-eop.py --check   eop.json re-baked from the sha-pinned PyPI wheel
+#   de440-moon.mjs              JPL DE440's own Moon (data/moon/) vs testpo.440 and live.f64
+#   bake-de440-moon.py --check  data/moon re-baked from JPL's sha-pinned ASCII files
 #
 # Browser gate (tests/orbit-precision.spec.js) runs with the Playwright suite.
 name: orbit-precision-kernels
@@ -19,6 +21,10 @@ on:
   push:
     paths:
       - 'js/orbit-precision/**'
+      - 'js/de440-moon.js'
+      - 'js/moon-ephemeris.js'
+      - 'data/moon/**'
+      - 'tests/de440-moon.mjs'
       - 'js/gravity-lab/physics.js'
       - 'data/orbit-precision/**'
       - 'scripts/bake-orbit-*.py'
@@ -27,6 +33,10 @@ on:
   pull_request:
     paths:
       - 'js/orbit-precision/**'
+      - 'js/de440-moon.js'
+      - 'js/moon-ephemeris.js'
+      - 'data/moon/**'
+      - 'tests/de440-moon.mjs'
       - 'js/gravity-lab/physics.js'
       - 'data/orbit-precision/**'
       - 'scripts/bake-orbit-*.py'
@@ -59,3 +69,12 @@ jobs:
         run: node js/gravity-lab/test/run.mjs
       - name: IERS Bulletin A table reproduces from the pinned wheel
         run: python3 scripts/bake-orbit-eop.py --check
+      - name: JPL DE440 Moon (librations, nutation, position) vs testpo.440 and the SPK
+        run: node tests/de440-moon.mjs
+      - name: DE440 Moon bake reproduces from JPL's pinned ASCII files
+        run: |
+          mkdir -p "$RUNNER_TEMP/de440" && cd "$RUNNER_TEMP/de440"
+          for f in header.440 ascp01950.440 testpo.440; do
+            curl -fsS --retry 5 --retry-all-errors -o "$f" "https://ssd.jpl.nasa.gov/ftp/eph/planets/ascii/de440/$f"
+          done
+          cd "$GITHUB_WORKSPACE" && python3 scripts/bake-de440-moon.py "$RUNNER_TEMP/de440" --check

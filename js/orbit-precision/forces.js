@@ -109,7 +109,10 @@ export function moonAxes(jdTdb, out = new Float64Array(9)) {
  * Build the derivative for one rung. `ladder` is ladder.json. Returns
  * { n, mu, jd0, deriv(t, y, out) } with all scratch preallocated.
  */
-export function makeModel(ladder, rung, jd0 = ladder.jd) {
+export function makeModel(ladder, rung, jd0 = ladder.jd, opts = {}) {
+    // opts.moonAxes(jd, out) replaces the IAU 2009 axes (live mode passes
+    // DE440's own librations); the benchmark ladder never does.
+    const axesOf = opts.moonAxes ?? moonAxes;
     if (!(rung >= 2 && rung <= FULL_MODEL)) throw new Error('makeModel covers rungs 2 to ' + FULL_MODEL + '.');
     const flags = FLAGS[rung];
     const n = flags.planets ? ladder.gm.length : 3;
@@ -206,7 +209,7 @@ export function makeModel(ladder, rung, jd0 = ladder.jd) {
             }
         }
         if (flags.moon) {
-            moonAxes(jd0 + t / DAY, axes);
+            axesOf(jd0 + t / DAY, axes);
             const c22 = flags.moon > 1 ? C22M : 0;
             for (const j of [1, 0]) {
                 degree2(y[6 * j] - y[12], y[6 * j + 1] - y[13], y[6 * j + 2] - y[14], mu[2], c22);

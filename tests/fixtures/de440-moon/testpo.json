@@ -1,0 +1,118 @@
+{
+"AU_km": 149597870.7,
+"note": "JPL testpo.440 rows inside the baked window: target 10 centre 3 (geocentric Moon, AU and AU/day), 14 (nutation, rad and rad/day), 15 (libration, rad and rad/day). Values are the strings JPL printed.",
+"rows": [
+{
+"jd": 2460676.5,
+"target": 15,
+"center": 0,
+"coord": 3,
+"value": "4664.19033120261883595958"
+},
+{
+"jd": 2460766.5,
+"target": 15,
+"center": 0,
+"coord": 6,
+"value": "0.22949300601817804179"
+},
+{
+"jd": 2460796.5,
+"target": 15,
+"center": 0,
+"coord": 1,
+"value": "0.00690936113100206785"
+},
+{
+"jd": 2460888.5,
+"target": 15,
+"center": 0,
+"coord": 1,
+"value": "0.01430895584549877336"
+},
+{
+"jd": 2460949.5,
+"target": 14,
+"center": 0,
+"coord": 4,
+"value": "0.00000012518417239181"
+},
+{
+"jd": 2461345.5,
+"target": 14,
+"center": 0,
+"coord": 4,
+"value": "0.00000013474533000783"
+},
+{
+"jd": 2462714.5,
+"target": 14,
+"center": 0,
+"coord": 2,
+"value": "-0.00001257209748090726"
+},
+{
+"jd": 2463110.5,
+"target": 14,
+"center": 0,
+"coord": 3,
+"value": "-0.00000052346573044144"
+},
+{
+"jd": 2463232.5,
+"target": 15,
+"center": 0,
+"coord": 4,
+"value": "0.00036446234175071315"
+},
+{
+"jd": 2463414.5,
+"target": 15,
+"center": 0,
+"coord": 5,
+"value": "0.00023005047174178087"
+},
+{
+"jd": 2463657.5,
+"target": 15,
+"center": 0,
+"coord": 2,
+"value": "0.43322162378172951458"
+},
+{
+"jd": 2463871.5,
+"target": 14,
+"center": 0,
+"coord": 4,
+"value": "-0.00000002763797863140"
+},
+{
+"jd": 2463902.5,
+"target": 15,
+"center": 0,
+"coord": 5,
+"value": "-0.00002195952893065069"
+},
+{
+"jd": 2463932.5,
+"target": 15,
+"center": 0,
+"coord": 5,
+"value": "0.00004850875373725405"
+},
+{
+"jd": 2464236.5,
+"target": 15,
+"center": 0,
+"coord": 5,
+"value": "0.00003134488489820591"
+},
+{
+"jd": 2464509.5,
+"target": 15,
+"center": 0,
+"coord": 2,
+"value": "0.43399922874649299320"
+}
+]
+}

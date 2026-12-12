@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'moon-de440', date: '2026-12-12', pr: null,
+      title: 'The Moon page now uses JPL\'s own Moon: exact distance, phase and libration', kind: 'improvement',
+      section: 'local-space', icon: 'moon',
+      summary: 'The Moon page\'s distance, phase, the sunrise line and the tilt of the face toward Earth now come from JPL\'s DE440 ephemeris for 2025 to 2035, instead of a short textbook formula. The formula was up to 478 km off in distance and missed the Moon\'s real wobble on its axis.',
+      highlights: [
+          'The libration (how much of the far side peeks over the edge) now includes the Moon\'s physical wobble, not only the geometric part, because it is read from the Moon\'s actual orientation as JPL models it.',
+          'The data is copied unchanged from JPL\'s published ephemeris files and checked against JPL\'s own test values, and against a second, independent reading of the same ephemeris to a few hundredths of a millimetre.',
+          'The sources list at the bottom of the page says which model drew what you see. Outside 2025–2035 the page falls back to the formula and says so.',
+      ],
+      links: [{ href: 'moon.html' }, { href: 'orbit-precision.html?mode=live', label: 'Orbit Precision Lab, live' }] },
     { id: 'orbit-precision-lab', date: '2026-12-12', pr: null,
       title: 'Orbit Precision Lab: the Moon\'s orbit to 11 cm over a month, in 3D and live', kind: 'simulation',
       section: 'local-space', icon: 'gravity',
@@ -155,6 +165,7 @@ export const DEV_LOG = [
           'Measurement tools: the error can be split into radial, along-track and cross-track parts, or read as an observer would measure it: the range from Earth, the angle on the sky (milliarcseconds), and how many seconds the Moon runs ahead or behind. A new panel shows what each force does to the orbit on its own. Over a month general relativity holds the Moon 0.3 s back along its path, and Earth\'s bulge moves it by over a kilometre. The six effects add up exactly to the full model\'s error, and both tables export as CSV.',
           'Laser ranging from an observatory: in live mode, pick a station (APOLLO in New Mexico, Grasse, McDonald, Matera, Wettzell, Kunming or your own location) and an Apollo or Lunokhod reflector, and the lab predicts the round trip of a laser pulse to nine decimals of a second. It moves the station, Earth and Moon during the 2.6 s flight, and adds the Sun\'s and Earth\'s relativistic (Shapiro) delays and the air. An error budget beside it re-solves the shot for each uncertain input. Earth\'s rotation, the dominant term at about 200 m, is now removed: polar motion and UT1 − UTC come from IERS Bulletin A (observed days, then its own predictions, with their stated errors).',
           'The station and reflector coordinates are now copied from a published laser-ranging solution (Pavlov, Williams & Suvorkin 2016) instead of written from memory, and the stations move along their published plate velocities: Grasse has drifted about 60 cm since 2000. The ground under each station also rises and falls with the solid-Earth tide (IERS 2010), by up to about 20 cm. With all three in place, the prediction\'s budget falls from about ±260 m to about ±60 m, and the largest remaining term is the Moon\'s orientation model (the IAU 2009 axes), which the page names.',
+          'The Moon is now placed with JPL\'s own orientation for it: DE440\'s lunar librations and Earth\'s nutation, copied from JPL\'s published ephemeris files and checked against JPL\'s own test values. The laser-ranging prediction\'s error budget falls from about ±58 m to about ±1 m. The orbit itself does not change: the Moon\'s shape forces pointed by JPL\'s orientation instead of the approximate one move a week\'s Moon by under 3 mm, and the page says so. A new live readout measures the simulated Moon against JPL\'s at this instant, and the 3D arrow shows that gap as it happens.',
           'Live mode starts from DE440\'s state at the start of this week and integrates to the current second. The page prints how far a whole week of integration lands from DE440: centimetres. It also prints how far the quick lunar formula used elsewhere on the site is from the model: tens of kilometres.',
           'Every number is reproducible: the reference is baked from the JPL kernel by scripts in the repository and checked by tests. One check recovers Einstein\'s 43″ per century for Mercury from the relativity code.',
       ],

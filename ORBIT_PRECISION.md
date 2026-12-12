@@ -218,3 +218,38 @@ At standard precision (1 h fixed or 1e-12 adaptive tolerance), peak 30-day posit
 | Yoshida 4 | 295.55 | 18.32 |
 
 The independent model differs from DE440 by up to 313.72 m with J₂ and 844.12 m without it. The 100 m goal is still open. The 365-day and 3,652-day J₂ gaps are about 4.65 km and 64.3 km. Compare the same dates and sampling when introducing new forces. For each addition, regenerate the matching independent solution before attributing any improvement to the physics.
+
+## JPL DE440's own Moon: orientation, nutation, position (2026-12-12)
+
+`scripts/bake-de440-moon.py` copies DE440's Chebyshev records VERBATIM from
+JPL's ASCII ephemeris (ssd.jpl.nasa.gov, `header.440`, `ascp01950.440`,
+`testpo.440`, sha-pinned; stdlib; `--check`) for 2025-01 to 2036-01 into
+`data/moon/de440-moon.f64` + `.json`: item 10 (the geocentric Moon), item 12
+(Earth's nutation, the IAU 1980 series DE440 was fitted with) and item 13
+(the Euler angles of the lunar mantle's principal-axis frame — what the binary
+de440s.bsp lacks). `js/de440-moon.js` (PURE) reads them; `tests/de440-moon.mjs`
+gates it against JPL's own testpo.440 values (1e-13) and against the lab's
+SPK decoding (live.f64, a different file and decoder): 29 µm at 523 weekly rows.
+
+What it changed, measured:
+- **The laser shot** places Pavlov's principal-axis reflectors with DE440's
+  librations (no IAU axes, no PA → ME step) and uses DE440's nutation. The
+  budget falls from ±58 m to about ±0.75 m at 20° elevation (≤ 2.9 m over 125
+  shots, the worst at 0.5° where the air dominates). The switch moves the
+  predicted range by up to 40 m — always inside the old IAU-path budget, which
+  was therefore honest. Remaining assumed terms: the reflectors' (EPM) PA frame
+  vs DE440's, ±0.1″; IAU 1980 nutation vs the observed pole, ±0.06″ / ±0.01″
+  (from memory). Without the data the old path runs and the page says so.
+- **The orbit** does NOT improve, and the gate pins why: the Moon's J₂/C₂₂
+  forces oriented by DE440 instead of IAU 2009 move a week's Moon by under 3 mm
+  (the weekly gap is ~9 cm either way). Live integration stays on the IAU axes
+  the ladder pins.
+- **Live readouts**: "Model vs DE440 now" measures the integrated Moon against
+  DE440's at the current instant (not only at the weekly seeds), and the 3D
+  pink arrow shows that gap live (×10⁸). The 3D Moon is turned by DE440's
+  librations in live mode.
+- **The Moon page** (`js/moon-ephemeris.js`, `lunarGeometry(when, { de })`):
+  distance, phase and the sub-Earth / sub-solar points now come from DE440's
+  Moon and orientation (TOTAL libration, turned to mean-Earth), Sun VSOP87D.
+  Against the old Meeus path over 2025–2035: up to 478 km in distance, 0.08° in
+  the libration point, 0.05° at the sub-solar point, 0.0005 in illumination.

@@ -233,6 +233,9 @@ test('live ephemeris, crater report, species chips and Monte-Carlo atoms respond
     await expect(page.locator('#h-illum')).toContainText('%');
     await expect(page.locator('#h-libr')).toContainText('°');
     await expect(page.locator('#h-dist')).not.toHaveText('384,400 km');
+    // JPL DE440's own Moon takes over once its data loads (2025–2035), and the sources line says so.
+    await expect.poll(() => page.evaluate(() => window.__moonLab.geometry().source), { timeout: 20_000 }).toBe('de440');
+    await expect(page.locator('#src-ephem')).toContainText('JPL DE440');
     const geo = await page.evaluate(() => {
         const g = window.__moonLab.geometry();
         return { dist: g.distanceKm, k: g.illumination, libLon: g.subEarth.lonDeg, libLat: g.subEarth.latDeg };

@@ -364,13 +364,21 @@ export function createScene(host, labels) {
         atmoU.u_R.value = R_EARTH / 1000 * bodyScale; atmoU.u_Rs.value = R_EARTH / 1000 * bodyScale * ATMO_K;
     }
 
+    // The Moon's orientation: the IAU 2009 axes by default; live mode hands in
+    // DE440's own librations (rows = PA axes in J2000), null outside its data.
+    let moonAxesSrc = null;
+    const moonAxesFor = jd => {
+        const R = moonAxesSrc?.(jd);
+        return R ? Float64Array.of(...R[0], ...R[1], ...R[2]) : moonAxes(jd);
+    };
     const api = {
         renderer, camera, controls, scene,
+        setMoonAxes(fn) { moonAxesSrc = fn; dirty = true; },
         /** jdTdb, jdUt1 and geocentric J2000 Moon / Sun vectors (m). */
         setInstant({ jdTdb, jdUt1, moon: m, sun: s }) {
             toScene(m, moonPos); toScene(s, sunPos);
             bodyMatrix(earthAxes(jdUt1, jdTdb), tmpM); applyScale();
-            bodyMatrix(moonAxes(jdTdb), moon.matrix);
+            bodyMatrix(moonAxesFor(jdTdb), moon.matrix);
             moon.matrix.multiply(tmpS.makeScale(bodyScale, bodyScale, bodyScale)).setPosition(moonPos);
             moon.matrixWorldNeedsUpdate = true;
             sunGroup.position.copy(sunPos);
