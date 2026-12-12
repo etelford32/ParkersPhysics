@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'orbit-precision-lab', date: '2026-12-12', pr: null,
+      title: 'Orbit Precision Lab: the Moon\'s orbit to 11 cm over a month, in 3D and live', kind: 'simulation',
+      section: 'local-space', icon: 'gravity',
+      summary: 'A new lab that simulates the Sun, Earth and Moon and measures every result against JPL\'s DE440 ephemeris. Add the physics one force at a time and watch the error fall: from 844 m after 30 days with point masses to 11 cm with the planets, general relativity and the Moon\'s own shape.',
+      highlights: [
+          'The force ladder lists the measured gap to DE440 beside each step, for 30 days, a year and ten years. General relativity alone removes over 200 m in a month. The Moon\'s slightly egg-shaped figure, pointing at Earth, removes the last 20 m.',
+          'With the full model, the integrator\'s own error matters: at a one-hour step Yoshida-4 is 19 m off where RKF 7/8 is 11 cm. Under the old physics, that difference was hidden behind a 314 m model gap.',
+          'A 3D view in true scale: Earth turns at its real sidereal angle, the Moon is oriented by the same model its shape is pulled by, and both are lit by the computed Sun. A pink arrow shows the error to DE440, magnified by a printed factor, and a "From Earth" view shows the phase and libration.',
+          'Live mode starts from DE440\'s state at the start of this week and integrates to the current second. The page prints how far a whole week of integration lands from DE440: centimetres. It also prints how far the quick lunar formula used elsewhere on the site is from the model: tens of kilometres.',
+          'Every number is reproducible: the reference is baked from the JPL kernel by scripts in the repository and checked by tests. One check recovers Einstein\'s 43″ per century for Mercury from the relativity code.',
+      ],
+      links: [{ href: 'orbit-precision.html' }, { href: 'orbit-precision.html?mode=live', label: 'The Moon right now' }] },
     { id: 'earthview-3d-terrain', date: '2026-12-11', pr: null,
       title: 'EarthView: real 3D mountains when you zoom in, and one click to analyse the place in Climalytix', kind: 'simulation',
       section: 'earth-orbit', icon: 'earth',

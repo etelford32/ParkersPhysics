@@ -3,7 +3,35 @@
 Run `node dev-server.mjs` and open [/orbit-precision.html](http://localhost:3000/orbit-precision.html).
 No scientific packages or live data connections are required by the page.
 Run `node tests/orbit-precision.mjs` for the 54 combinations and the analytic jerk check.
+Run `node tests/orbit-precision-ladder.mjs` for the force ladder, relativity and live mode.
 Run `node js/gravity-lab/test/run.mjs` for the shared integrators.
+The browser gate is `npx playwright test tests/orbit-precision.spec.js` (CI: `orbit-precision-kernels.yml` runs the node gates).
+
+## The force-model ladder (2026-12-12)
+
+The original benchmark's 313.72 m gap was reproduced exactly in a separate harness. Then one force at a time was added and the gap measured again. The ladder is cumulative and in this order. Peak sampled Moon position gap to DE440, from the independent numpy DOP853 solution:
+
+| Rung | 30 days | 1 year | 10 years |
+| --- | ---: | ---: | ---: |
+| Point masses | 844.12 m | 13.60 km | 144.4 km |
+| + Earth J₂, J2000 pole | 313.72 m | 4.647 km | 64.29 km |
+| Earth J₂–J₄, pole of date | 313.78 m | 4.643 km | 64.01 km |
+| + Planets (Mercury–Pluto barycentres) | 264.45 m | 3.747 km | 37.92 km |
+| + General relativity (EIH 1PN) | 47.82 m | 688.1 m | 6.731 km |
+| + Moon J₂ (IAU 2009 pole) | 19.92 m | 287.9 m | 2.726 km |
+| + Moon C₂₂ (IAU 2009 body frame) | **0.108 m** | **4.42 m** | **267.8 m** |
+
+What was measured not to matter at this level: J₃, J₄ and the precession of Earth's pole (0.06 m in 30 days), and the Sun acting on the Moon's figure. The remaining 10-year gap is what is not modelled. That includes the tidal acceleration of the Moon (about 25″/century² in longitude, a few hundred metres over ten years), integrated lunar librations instead of the IAU orientation model, asteroids, and higher lunar harmonics. Each is the next candidate rung. Measure it before claiming it.
+
+`js/orbit-precision/forces.js` is the browser model. `scripts/bake-orbit-ladder.py` transcribes the same formulas in numpy. They share a derivation, so they are independent implementations, not independent physics. DE440 is the physics check. The JS integration reproduces the numpy one to ≤ 3 cm over 30 days at standard precision (`tests/orbit-precision-ladder.mjs`). A planted sign error in a relativity term reads 1.6 m and fails. The EIH code reproduces Einstein's 42.98″/century perihelion advance for a Sun–Mercury two-body orbit, and the Newtonian rung shows none.
+
+With the full model, integrator error is no longer hidden. At the 1 h step Yoshida-4 is 19 m off and RK4 0.75 m, while RKF 7/8 stays at the model's 0.11 m. With J₂-only physics all three sat under a 314 m model gap.
+
+## Live mode
+
+`data/orbit-precision/live.f64` holds DE440 barycentric states of the eleven bodies weekly from 2025-01-01 to 2035-12-27 TDB (523 rows × 66 float64). The page seeds the full model at the latest row ≤ now and integrates to the current second. UTC→TDB is 69.184 s (37 leap seconds) plus the 1.657 ms annual term. UT1 is taken as UTC for Earth's rotation. A whole-week integration lands within 0.5 m of the next DE440 row everywhere in the table (gated; typically centimetres). The quick lunar series in `js/horizons.js` (Meeus ch. 47 top terms) is printed for comparison. It is up to 490 km from DE440 over 2025–2035 (measured).
+
+Regenerate with `python3 scripts/bake-orbit-ladder.py ../de440s.bsp` (about 10 minutes). `--check` rebuilds and compares bytes, and `--live` rebuilds only the live table.
 
 ## What the curves measure
 

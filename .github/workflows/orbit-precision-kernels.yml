@@ -1,0 +1,58 @@
+# orbit-precision-kernels — the Orbit Precision Lab's integrators, force ladder and live mode
+#
+#   orbit-precision.mjs         the original 54 runs: three integrators × three
+#                               spans × point/J2 physics against DE440 and the
+#                               independent DOP853 solution, plus the solar jerk
+#   orbit-precision-ladder.mjs  forces.js against the numpy implementation of the
+#                               same formulas (ladder.f32) for every rung, the
+#                               measured ladder pinned, the EIH perihelion advance
+#                               (Mercury, 43″/century; Newtonian control), the IAU
+#                               lunar frame against the DE440 Moon, live.f64
+#                               against moon.f64, week-long live integrations
+#   gravity-lab                 the shared integrators the lab steps with
+#
+# Browser gate (tests/orbit-precision.spec.js) runs with the Playwright suite.
+name: orbit-precision-kernels
+
+on:
+  push:
+    paths:
+      - 'js/orbit-precision/**'
+      - 'js/gravity-lab/physics.js'
+      - 'data/orbit-precision/**'
+      - 'scripts/bake-orbit-*.py'
+      - 'tests/orbit-precision*.mjs'
+      - '.github/workflows/orbit-precision-kernels.yml'
+  pull_request:
+    paths:
+      - 'js/orbit-precision/**'
+      - 'js/gravity-lab/physics.js'
+      - 'data/orbit-precision/**'
+      - 'scripts/bake-orbit-*.py'
+      - 'tests/orbit-precision*.mjs'
+      - '.github/workflows/orbit-precision-kernels.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orbit-precision-kernels-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernels:
+    name: Orbit Precision Lab kernels (node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: integrators vs DE440
+        run: node tests/orbit-precision.mjs
+      - name: force ladder, relativity, live mode
+        run: node tests/orbit-precision-ladder.mjs
+      - name: gravity-lab integrators
+        run: node js/gravity-lab/test/run.mjs

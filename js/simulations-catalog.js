@@ -248,7 +248,7 @@ export const SIMULATIONS = [
     { id: 'orbit-precision', href: 'orbit-precision.html', title: 'Orbit Precision Lab',
       category: 'local-space', group: 'orbital-mechanics',
       tier: 'public', icon: 'gravity', badge: 'NEW',
-      blurb: 'Compare three Sun–Earth–Moon integrators against JPL DE440.' },
+      blurb: 'Build the Moon’s orbit one force at a time, in 3D or live, and measure it against JPL DE440.' },
     { id: 'time-machine', href: 'time-machine.html', title: 'Orbital Time Machine',
       category: 'local-space', group: 'orbital-mechanics',
       tier: 'public', icon: 'hourglass', badge: 'IN DEV',

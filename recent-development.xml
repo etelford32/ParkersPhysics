@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Fri, 11 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sat, 12 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Orbit Precision Lab: the Moon&#39;s orbit to 11 cm over a month, in 3D and live</title>
+      <link>https://parkersphysics.com/recent-development.html#orbit-precision-lab</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#orbit-precision-lab</guid>
+      <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Solar System</category>
+      <description>&lt;p&gt;A new lab that simulates the Sun, Earth and Moon and measures every result against JPL&amp;#39;s DE440 ephemeris. Add the physics one force at a time and watch the error fall: from 844 m after 30 days with point masses to 11 cm with the planets, general relativity and the Moon&amp;#39;s own shape.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The force ladder lists the measured gap to DE440 beside each step, for 30 days, a year and ten years. General relativity alone removes over 200 m in a month. The Moon&amp;#39;s slightly egg-shaped figure, pointing at Earth, removes the last 20 m.&lt;/li&gt;&lt;li&gt;With the full model, the integrator&amp;#39;s own error matters: at a one-hour step Yoshida-4 is 19 m off where RKF 7/8 is 11 cm. Under the old physics, that difference was hidden behind a 314 m model gap.&lt;/li&gt;&lt;li&gt;A 3D view in true scale: Earth turns at its real sidereal angle, the Moon is oriented by the same model its shape is pulled by, and both are lit by the computed Sun. A pink arrow shows the error to DE440, magnified by a printed factor, and a &amp;quot;From Earth&amp;quot; view shows the phase and libration.&lt;/li&gt;&lt;li&gt;Live mode starts from DE440&amp;#39;s state at the start of this week and integrates to the current second. The page prints how far a whole week of integration lands from DE440: centimetres. It also prints how far the quick lunar formula used elsewhere on the site is from the model: tens of kilometres.&lt;/li&gt;&lt;li&gt;Every number is reproducible: the reference is baked from the JPL kernel by scripts in the repository and checked by tests. One check recovers Einstein&amp;#39;s 43″ per century for Mercury from the relativity code.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/orbit-precision.html&quot;&gt;Open Orbit Precision Lab&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/orbit-precision.html?mode=live&quot;&gt;Open The Moon right now&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>EarthView: real 3D mountains when you zoom in, and one click to analyse the place in Climalytix</title>
@@ -506,16 +516,6 @@
       <category>New layer / feature</category>
       <category>Solar System</category>
       <description>&lt;p&gt;The Moon page now runs on a live lunar ephemeris — phase, libration and terminator are today&amp;#39;s — and gains a stagnant-lid mantle, a Monte-Carlo exosphere, and a Neukum crater field.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Phase, synodic age and distance in the HUD come from the same geometry that draws the terminator.&lt;/li&gt;&lt;li&gt;&amp;quot;Earth&amp;#39;s view&amp;quot; puts the camera where you are standing tonight.&lt;/li&gt;&lt;li&gt;The interior reproduces the measured moment of inertia (0.3930 vs 0.3931).&lt;/li&gt;&lt;li&gt;Exosphere atoms hop, escape, photoionise and cold-trap — argon piles up before dawn, as observed.&lt;/li&gt;&lt;li&gt;Proposed colony sites and Earth-launch windows link straight into the Mission Planner.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/moon.html&quot;&gt;Open The Moon&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/colony.html&quot;&gt;Open Lunar Colony&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/mission-planner.html&quot;&gt;Open Mission Planner&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Homepage Sun: flares, prominences, EUV waves — and the ten nearest NEOs</title>
-      <link>https://parkersphysics.com/recent-development.html#hero-sun-neo-board</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#hero-sun-neo-board</guid>
-      <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;Flares on the homepage Sun now release a field-aligned flow and launch EUV waves, prominences come from observed filament detections, and a new board lists the ten nearest near-Earth objects right now.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Every visual exaggeration on the Sun is printed in its legend.&lt;/li&gt;&lt;li&gt;The NEO board uses the same catalogue and propagator as the orrery and Near-Earth Watch.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/index.html&quot;&gt;Open Homepage&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>
