@@ -172,4 +172,5 @@ summary {cursor:pointer;font-size:16px}
 .ranging-tables tr.not :is(th,td) {color:#8e9bb6}
 .ranging-tables td {white-space:nowrap}
 #rg-note {color:#b5c2da;font-size:13px}
+.rg-src {color:#8fa0bd;font-size:12px;margin-top:-6px}
 @media (max-width:700px){.ranging-out{grid-template-columns:1fr}}

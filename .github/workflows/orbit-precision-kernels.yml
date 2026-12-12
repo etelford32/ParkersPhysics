@@ -10,6 +10,7 @@
 #                               lunar frame against the DE440 Moon, live.f64
 #                               against moon.f64, week-long live integrations
 #   gravity-lab                 the shared integrators the lab steps with
+#   bake-orbit-eop.py --check   eop.json re-baked from the sha-pinned PyPI wheel
 #
 # Browser gate (tests/orbit-precision.spec.js) runs with the Playwright suite.
 name: orbit-precision-kernels
@@ -56,3 +57,5 @@ jobs:
         run: node tests/orbit-precision-ladder.mjs
       - name: gravity-lab integrators
         run: node js/gravity-lab/test/run.mjs
+      - name: IERS Bulletin A table reproduces from the pinned wheel
+        run: python3 scripts/bake-orbit-eop.py --check

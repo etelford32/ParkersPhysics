@@ -163,17 +163,22 @@ test('laser ranging: a station-to-reflector round trip with its delays and error
     await expect(page.locator('#ranging')).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('#rg-trip')).toHaveText(/^2\.6\d{8} s$/, { timeout: 30_000 });
     await expect(page.locator('#rg-altaz')).toContainText('altitude');
-    await expect(page.locator('#rg-pieces tr')).toHaveCount(6);
+    // IERS Bulletin A is applied: UT1 and polar motion are printed, predicted past the last observation.
+    await expect(page.locator('#rg-eop')).toContainText('UT1 − UTC', { timeout: 10_000 });
+    await expect(page.locator('#rg-eop')).toContainText('predicted');
+    await expect(page.locator('#rg-pieces tr')).toHaveCount(9);
+    await expect(page.locator('#rg-pieces')).toContainText('Included above: solid-Earth tide');
     await expect(page.locator('#rg-pieces')).toContainText('Shapiro delay, Sun');
-    // Unknown UT1: Earth's rotation dominates the budget at hundreds of metres.
-    await expect(page.locator('#rg-note')).toContainText('The largest term now is Earth’s rotation');
-    const ut1Row = page.locator('#rg-budget tr').first().locator('td').first();
-    const unknown = parseFloat((await ut1Row.textContent()).replace(/[^\d.]/g, ''));
-    expect(unknown).toBeGreaterThan(20);
-    // Entering UT1 − UTC removes it (re-solved within a second).
+    await expect(page.locator('#rg-src')).toContainText('Pavlov');
+    // Earth's rotation is now metres or less, not hundreds of metres; the Moon's orientation leads.
+    const ut1Row = page.locator('#rg-budget tr').first();
+    await expect(ut1Row).toContainText('Bulletin A');
+    const ut1 = parseFloat((await ut1Row.locator('td').first().textContent()).replace(/[^\d.]/g, ''));
+    expect(ut1).toBeLessThan(5);
+    await expect(page.locator('#rg-note')).toContainText('The largest term now is the Moon’s orientation');
+    // An entered value overrides the table.
     await page.fill('#rg-ut1', '0.05');
     await expect(page.locator('#rg-budget tr').first()).toContainText('as entered', { timeout: 5_000 });
-    await expect(page.locator('#rg-note')).not.toContainText('Earth’s rotation');
     // A station where the Moon is down says so instead of predicting a shot.
     await page.selectOption('#rg-station', 'grasse');
     await page.selectOption('#rg-reflector', 'l2');
@@ -183,4 +188,16 @@ test('laser ranging: a station-to-reflector round trip with its delays and error
     await page.click('#mode-bench');
     await expect(page.locator('#ranging')).toBeHidden();
     expect(errors).toEqual([]);
+});
+
+test('laser ranging without Bulletin A: says so and falls back to UT1 unknown (control)', async ({ page }) => {
+    await page.route('**/data/orbit-precision/eop.json', r => r.fulfill({ status: 404, body: '' }));
+    await page.addInitScript(pin('2026-12-12T00:00:00Z'));
+    await page.goto('/orbit-precision.html?mode=live');
+    await noBanner(page);
+    await expect(page.locator('#rg-trip')).toHaveText(/^2\.6\d{8} s$/, { timeout: 60_000 });
+    await expect(page.locator('#rg-eop')).toContainText('did not load', { timeout: 10_000 });
+    await expect(page.locator('#rg-note')).toContainText('The largest term now is Earth’s rotation');
+    const ut1 = parseFloat((await page.locator('#rg-budget tr').first().locator('td').first().textContent()).replace(/[^\d.]/g, ''));
+    expect(ut1).toBeGreaterThan(20);
 });

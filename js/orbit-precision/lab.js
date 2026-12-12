@@ -393,12 +393,18 @@ function download() {
 }
 
 // ─── Live mode: the full model from the latest weekly DE440 state to the present second ───
-let live=null, liveMod=null, obsMod=null, lastRanging=0, simMs=0, liveFrame=0, liveLast=0, trackSpan=null, lastReadout=0, weekCheck=null;
+let live=null, liveMod=null, obsMod=null, eopTable=null, eopState='loading', lastRanging=0, simMs=0, liveFrame=0, liveLast=0, trackSpan=null, lastReadout=0, weekCheck=null;
 async function startLive() {
     $('status').textContent='Loading the weekly DE440 states…';
     try {
         liveMod??=await import('./live.js');
-        if (!obsMod) { obsMod=await import('./observe.js'); setupRanging(); }
+        if (!obsMod) {
+            obsMod=await import('./observe.js'); setupRanging();
+            // IERS Bulletin A, baked. A failed load leaves the panel working on the
+            // old assumptions (UT1 unknown, no polar motion) and it says so.
+            fetch(new URL('../../data/orbit-precision/eop.json',import.meta.url)).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); })
+                .then(e=>{ eopTable=e; eopState='ok'; lastRanging=0; }).catch(()=>{ eopState='failed'; lastRanging=0; });
+        }
         if (!live) {
             const base=new URL('../../data/orbit-precision/',import.meta.url);
             const [m,buf]=await Promise.all([meta??fetch(new URL('ladder.json',base)).then(r=>r.json()),
@@ -496,7 +502,7 @@ function setupRanging() {
     try {
         const u=JSON.parse(localStorage.getItem('ppx_user_location')||'null');
         if (u&&Number.isFinite(+u.lat)&&Number.isFinite(+u.lon))
-            rgSites.push({id:'you',name:'Your location'+(u.city?' ('+u.city+')':''),lat:+u.lat,lon:+u.lon,h:0,user:true});
+            rgSites.push({id:'you',name:'Your location'+(u.city?' ('+u.city+')':''),lat:+u.lat,lon:+u.lon,h:0,user:true,sigma:100});
     } catch {}
     const opt=(x)=>{ const o=document.createElement('option'); o.value=x.id; o.textContent=x.name; return o; };
     $('rg-station').replaceChildren(...rgSites.map(opt));
@@ -511,7 +517,10 @@ function renderRanging(s,jdTdb,jdUtc) {
     const refl=obsMod.REFLECTORS.find(x=>x.id===$('rg-reflector').value)??obsMod.REFLECTORS[0];
     const u=$('rg-ut1').value.trim(), ut1=u===''?null:Number(u);
     const ut1Known=ut1!=null&&Number.isFinite(ut1)&&Math.abs(ut1)<=0.9;
-    const opts={ut1MinusUtc:ut1Known?ut1:0,ut1Known,moonModel:weekCheck?.meters??null};
+    const eop=eopTable?obsMod.eopAt(eopTable,jdUtc-2400000.5):null;
+    $('rg-ut1').placeholder=eop?(eop.ut1>=0?'+':'')+eop.ut1.toFixed(5):'unknown';
+    $('rg-ut1').title=eop?'Empty: IERS Bulletin A’s value is used. Type a value to override it.':'Enter UT1 − UTC from IERS Bulletin A.';
+    const opts={ut1MinusUtc:ut1Known?ut1:eop?eop.ut1:0,ut1Known,eop,polar:eop?[eop.xp,eop.yp]:null,moonModel:weekCheck?.meters??null};
     const shot={bary:s.bary,jdTdb,jdUtc,site,refl};
     const r=obsMod.roundTrip(shot,opts);
     const deg=x=>(x*180/Math.PI).toFixed(2)+'°';
@@ -519,11 +528,22 @@ function renderRanging(s,jdTdb,jdUtc) {
     $('rg-range').textContent=meters(r.topoRange);
     $('rg-legs').textContent=r.bounce.toFixed(9)+' s up · '+(r.vacuum-r.bounce).toFixed(9)+' s down';
     $('rg-zen').textContent=deg(r.reflectorZenith)+' from the reflector’s zenith';
+    const mas=x=>(x/Math.PI*648000*1e3).toFixed(1)+' mas';
+    $('rg-eop').textContent=eop
+        ?'UT1 − UTC '+(opts.ut1MinusUtc>=0?'+':'')+opts.ut1MinusUtc.toFixed(5)+' s'+(ut1Known?' (entered)':'')+' · x_p '+mas(eop.xp)+' · y_p '+mas(eop.yp)
+            +(eop.predicted?' · predicted, '+Math.round(eop.daysAhead)+' d past the last observation':' · observed')
+        :eopState==='loading'?'loading IERS Bulletin A…'
+        :eopState==='failed'?'Bulletin A table did not load: UT1 unknown, polar motion not applied'
+        :'outside the baked Bulletin A table (2025-01 to '+new Date(((eopTable.mjd0+eopTable.n-1)-40587)*864e5).toISOString().slice(0,7)+'): UT1 unknown, polar motion not applied';
+    $('rg-src').textContent=(site.published?site.name.split(',')[0]+': '+site.source:site.user?'Your location: no height on file, sea level assumed':site.name.split(',')[0]+': written from memory (±100 m)')
+        +' · '+refl.name+': '+refl.source+', turned to the mean-Earth frame';
     const P=r.pieces, rows=[
         ['Station → reflector distance at firing',P.instant],
         ['Motion during the flight (light time)',P.lightTime],
         ['Shapiro delay, Sun',P.shapiroSun],['Shapiro delay, Earth',P.shapiroEarth],['Shapiro delay, Moon',P.shapiroMoon],
         ['Troposphere (532 nm)',r.visible?P.troposphere:null]];
+    const c=r.visible?obsMod.contributions(shot,opts):null;
+    if (c) rows.push(['Included above: solid-Earth tide',c.tide],['Included above: polar motion',eop?c.polar:null],['Included above: plate motion since the published epoch',site.published?c.plate:null]);
     $('rg-pieces').innerHTML=rows.map(([t,m])=>'<tr><th scope="row">'+t+'</th><td>'+(m==null?'—':meters(m))+'</td><td>'+(m==null?'—':ns(2*m/obsMod.C))+'</td></tr>').join('');
     if (!r.visible) {
         $('rg-trip').textContent='No shot';
@@ -540,9 +560,8 @@ function renderRanging(s,jdTdb,jdUtc) {
         +b.notModelled.map(x=>'<tr class="not"><th scope="row">Not modelled: '+x.term+'</th><td>'+x.size+'</td></tr>').join('');
     const top=b.rows.reduce((a,x)=>x.m>a.m?x:a);
     $('rg-note').textContent='The largest term now is '+top.short+'.'
-        +(ut1Known?'':' Entering UT1 − UTC from IERS Bulletin A removes the Earth-rotation term, which is hundreds of metres.')
-        +(site.user?' Your location has no height on file, so sea level is assumed.':'')
-        +' Station and reflector coordinates were written from memory, not copied from the ILRS logs; the budget carries them.';
+        +(ut1Known||eop?'':' Without Bulletin A the Earth-rotation term is hundreds of metres.')
+        +(site.published?'':' This station is not in the published solution, so its coordinates carry ±100 m.');
 }
 
 function setMode(next) {

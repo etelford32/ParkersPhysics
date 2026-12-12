@@ -270,7 +270,7 @@ console.log('measurement kernel: RTN, timing, range, milliarcsecond angle and fo
     const jdUtc=2461022.3, jdTdb=jdUtc+69.184/86400;
     // (a) Without nutation the station chain is EXACTLY live.js subPoint's inverse.
     for (const st of O.STATIONS) {
-        const v=O.stationAt({...st,h:0},jdUtc,jdTdb,{nutation:false}).r;
+        const v=O.stationAt({lat:st.lat,lon:st.lon,h:0},jdUtc,jdTdb,{nutation:false}).r;
         const sp=subPoint(v,gmstRad(jdUtc),jdTdb), g=O.geodeticToEcef(st.lat,st.lon,0).r;
         between(Math.abs(sp.lat-Math.atan2(g[2],Math.hypot(g[0],g[1]))),0,1e-12,st.id+' station latitude identity');
         between(Math.abs(sp.lon-st.lon*Math.PI/180),0,1e-12,st.id+' station longitude identity');
@@ -314,7 +314,7 @@ console.log('measurement kernel: RTN, timing, range, milliarcsecond angle and fo
             const ju=jdUtc+h/24, jt=ju+69.184/86400, st=live.advanceTo(jt);
             for (const site of O.STATIONS) {
                 const shot={bary:st.bary,jdTdb:jt,jdUtc:ju,site,refl:O.REFLECTORS[0]};
-                const r=O.roundTrip(shot);
+                const r=O.roundTrip(shot,{tide:false});        // the re-measurement below has no tide
                 if (r.visible) shots.push({shot,r});
             }
         }
@@ -345,7 +345,7 @@ console.log('measurement kernel: RTN, timing, range, milliarcsecond angle and fo
         // (g) The budget's Earth-rotation term is the station's rotational speed
         //     along the line of sight times 0.9 s (the definitional UT1 − UTC bound).
         const {shot,r:mid}=shots[Math.floor(shots.length/2)];
-        const b=O.errorBudget(shot), ut1=b.rows.find(x=>x.id==='ut1').m;
+        const b=O.errorBudget(shot,{tide:false}), ut1=b.rows.find(x=>x.id==='ut1').m;
         const st=O.stationAt(shot.site,shot.jdUtc,shot.jdTdb), w=7.2921150e-5;
         const vel=[-w*st.r[1],w*st.r[0],0];                     // ω × r about (near) the J2000 pole
         const B=O.quadraticBodies(shot.bary), M=B(mid.bounce)[2], E=B(0)[1];
@@ -358,3 +358,120 @@ console.log('measurement kernel: RTN, timing, range, milliarcsecond angle and fo
     }
     console.log('observatory: station frame identity, nutation, Shapiro, troposphere, light-time closure and budget checks passed');
 }
+
+// 10. Published coordinates, polar motion, the solid-Earth tide and the baked
+//     IERS Bulletin A table (2026-12-12). Identities and closed forms, each
+//     with a control.
+{
+    const O=await import('../js/orbit-precision/observe.js');
+    const AS=Math.PI/648000;
+    // (a) Polar motion: W carries the celestial intermediate pole, (x_p, −y_p, 1)
+    //     in the ITRS, onto the z axis. The y_p sign flipped (the IERS 'y toward
+    //     90° W' convention misread as east) misses it by 2·y_p — the control.
+    {
+        const xp=0.25*AS, yp=0.38*AS, cip=[xp,-yp,1], n=Math.hypot(...cip), u=cip.map(x=>x/n);
+        const w=O.polarMotion(u,xp,yp);
+        between(Math.hypot(w[0],w[1]),0,1e-12,'polar motion: CIP → z');
+        const rx=(v,a)=>[v[0],Math.cos(a)*v[1]-Math.sin(a)*v[2],Math.sin(a)*v[1]+Math.cos(a)*v[2]];
+        const ry=(v,a)=>[Math.cos(a)*v[0]+Math.sin(a)*v[2],v[1],-Math.sin(a)*v[0]+Math.cos(a)*v[2]];
+        const bad=ry(rx(u,yp),-xp);
+        assert.ok(Math.hypot(bad[0],bad[1])>1.9*yp,'control: y_p with the wrong sign misses the CIP');
+    }
+    // (b) Published stations reproduce the printed numbers at their epoch, and
+    //     move by exactly velocity × time; geodetic ↔ Earth-fixed round-trips.
+    {
+        for (const st of O.STATIONS.filter(x=>x.published)) {
+            const P=st.published, r=O.publishedEcef(P,P.epochJd);
+            between(Math.abs(Math.hypot(r[0],r[1])-P.rcos),0,1e-6,st.id+' r cos φ as printed');
+            between(Math.abs(r[2]-P.rsin),0,1e-6,st.id+' r sin φ as printed');
+            between(Math.abs((((Math.atan2(r[1],r[0])*180/Math.PI-P.lonDeg)%360)+540)%360-180),0,1e-10,st.id+' longitude as printed');
+            const g=O.geodeticToEcef(st.lat,st.lon,st.h).r;
+            between(dist(g,r),0,1e-6,st.id+' geodetic round trip (m)');
+            const later=O.publishedEcef(P,P.epochJd+3652.5);
+            if (P.cart) between(Math.abs(dist(later,r)-10*Math.hypot(...P.cart)),0,1e-6,st.id+' plate motion over 10 yr');
+            else between(Math.abs(Math.hypot(later[0],later[1])-P.rcos-10*P.rcosRate),0,1e-6,st.id+' r cos φ rate over 10 yr');
+        }
+        assert.ok(O.STATIONS.filter(x=>!x.published).every(x=>x.verified===false&&x.sigma===100),'stations not in the publication stay flagged at ±100 m');
+    }
+    // (c) Reflectors: the PA → ME rotation preserves length, and it lands on the
+    //     mean-Earth coordinates this module carried (from memory) before the
+    //     published ones; WITHOUT the rotation they miss by ~0.6 km (the control).
+    //     Lunokhod 1 is excluded: the remembered value was the pre-2010 one.
+    {
+        const old={a15:[26.1333,3.6284,1735476],a11:[0.6734,23.4729,1735474],a14:[-3.6442,-17.4788,1736338],l2:[25.8322,30.9221,1734640]};
+        const xyz=([la,lo,r])=>{ const p=la*Math.PI/180,l=lo*Math.PI/180; return [r*Math.cos(p)*Math.cos(l),r*Math.cos(p)*Math.sin(l),r*Math.sin(p)]; };
+        for (const rf of O.REFLECTORS) {
+            between(Math.abs(Math.hypot(...rf.me)-Math.hypot(...rf.pa)),0,1e-6,rf.id+' PA → ME keeps length');
+            if (!old[rf.id]) continue;
+            between(dist(rf.me,xyz(old[rf.id])),0,15,rf.id+' published ME vs remembered ME (m)');
+            assert.ok(dist(rf.pa,xyz(old[rf.id]))>400,rf.id+' control: unrotated PA misses');
+        }
+    }
+    // (d) The solid-Earth tide, degree 2, against its closed forms: a body
+    //     overhead raises the station by h₂(φ), one on the horizon lowers it by
+    //     h₂/2, and at 45° the horizontal shift is 3·l₂/2 (in units of the
+    //     equilibrium tide). A body so far away that degree 3 vanishes.
+    {
+        const T=O.TIDE, R=1e17, gm=O.GM.earth*R**3/T.re**4;   // f₂ = 1 exactly
+        for (const latDeg of [0,35,90]) {
+            const p=latDeg*Math.PI/180, r=[6.37e6*Math.cos(p),0,6.37e6*Math.sin(p)], u=r.map(x=>x/6.37e6);
+            const p2=(3*Math.sin(p)**2-1)/2, h2=T.h20+T.h22*p2, l2=T.l20+T.l22*p2;
+            const up=O.solidTide(r,p,[{pos:u.map(x=>x*R),gm}]);
+            between(Math.abs(up[0]*u[0]+up[2]*u[2]-h2),0,1e-9,'tide overhead = h₂ at '+latDeg+'°');
+            between(Math.hypot(up[0]-h2*u[0],up[1],up[2]-h2*u[2]),0,1e-9,'no horizontal shift overhead');
+            const side=O.solidTide(r,p,[{pos:[0,R,0],gm}]);
+            between(Math.abs(side[0]*u[0]+side[2]*u[2]+h2/2),0,1e-9,'tide on the horizon = −h₂/2');
+            const d45=[(u[0]+0)/Math.SQRT2,1/Math.SQRT2,u[2]/Math.SQRT2];
+            const t=O.solidTide(r,p,[{pos:d45.map(x=>x*R),gm}]), rad=t[0]*u[0]+t[2]*u[2];
+            between(Math.abs(Math.hypot(t[0]-rad*u[0],t[1],t[2]-rad*u[2])-1.5*l2),0,1e-9,'horizontal at 45° = 3l₂/2');
+        }
+        // The real Moon overhead at mean distance: h₂ × the 0.36 m equilibrium tide ≈ 0.22 m up.
+        const up=O.solidTide([6.378e6,0,0],0,[{pos:[384400e3,0,0],gm:O.GM.moon}]);
+        between(up[0],0.2,0.24,'lunar tide overhead (m)');
+    }
+    // (e) The baked IERS Bulletin A table: daily, no leap second inside, values
+    //     in their physical ranges, read back exactly at each row and linearly
+    //     between, predictions flagged after the last observation.
+    {
+        const E=JSON.parse(readFileSync(new URL('../data/orbit-precision/eop.json',import.meta.url),'utf8'));
+        assert.equal(E.mjd0,60676,'table starts 2025-01-01');
+        for (const k of ['xp','yp','exp','eyp','ut1','eut1']) assert.equal(E[k].length,E.n,k+' length');
+        for (let i=0;i<E.n;i++) {
+            assert.ok(Math.abs(E.ut1[i])<0.9e7&&Math.abs(E.xp[i])<6e5&&Math.abs(E.yp[i])<6e5,'row '+i+' in range');
+            if (i) assert.ok(Math.abs(E.ut1[i]-E.ut1[i-1])<5e4,'no leap second at row '+i);
+        }
+        const k=Math.floor(E.n/2), at=O.eopAt(E,E.mjd0+k);
+        between(Math.abs(at.ut1-E.ut1[k]*1e-7),0,1e-15,'eopAt reads the row');
+        const mid=O.eopAt(E,E.mjd0+k+0.5);
+        between(Math.abs(mid.xp-(E.xp[k]+E.xp[k+1])/2*1e-6*AS),0,1e-18,'eopAt interpolates');
+        assert.equal(O.eopAt(E,E.mjd0-1),null,'before the table: null');
+        assert.equal(O.eopAt(E,E.mjd0+E.n),null,'after the table: null');
+        assert.ok(O.eopAt(E,E.lastObservedMjd-2).predicted===false&&O.eopAt(E,E.lastObservedMjd+3).predicted===true,'observed vs predicted flag');
+        assert.ok(E.eut1[E.n-1]>E.eut1[0]*10,'prediction error grows with lead');
+        // (f) In a real shot: the tide is decimetres, polar motion metres, plate motion
+        //     decimetres, and with Bulletin A's UT1 the Earth-rotation term is
+        //     centimetres where it was hundreds of metres.
+        const live=createLive(meta,decodeLive(file('live.f64'),meta));
+        const mjd=E.lastObservedMjd-10, jdUtc=mjd+2400000.5;
+        let done=0;
+        for (let h=0;h<24&&done<3;h+=1) {
+            const ju=jdUtc+h/24, jt=ju+69.184/86400, s=live.advanceTo(jt), e=O.eopAt(E,mjd+h/24);
+            const site=O.STATIONS.find(x=>x.id==='grasse'), shot={bary:s.bary,jdTdb:jt,jdUtc:ju,site,refl:O.REFLECTORS[0]};
+            const opts={ut1MinusUtc:e.ut1,polar:[e.xp,e.yp],eop:e};
+            const c=O.contributions(shot,opts); if (!c) continue;
+            between(Math.abs(c.tide),0,0.45,'tide in a shot (m)');
+            between(Math.abs(c.polar),0,0.6*AS*6.4e6,'polar motion in a shot (m)');
+            const moved=dist(O.publishedEcef(site.published,jt),O.publishedEcef(site.published,site.published.epochJd));
+            between(moved,0.4,0.8,'Grasse has moved since 2000 (m)');
+            between(Math.abs(c.plate),0,moved+1e-3,'plate motion in a shot ≤ the displacement (m)');
+            const b=O.errorBudget(shot,opts), row=id=>b.rows.find(x=>x.id===id).m;
+            between(row('ut1'),0,0.05,'UT1 term with Bulletin A (m)');
+            between(row('station'),0,0.1,'published station term (m)');
+            between(row('reflector'),0,2,'published reflector term (m)');
+            done++;
+        }
+        assert.ok(done>0,'a Grasse shot on an observed day');
+    }
+    console.log('published coordinates, polar motion, solid tide and Bulletin A checks passed');
+}
+

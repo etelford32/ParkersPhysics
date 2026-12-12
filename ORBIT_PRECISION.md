@@ -109,7 +109,7 @@ turning Earth to a retroreflector on the turning Moon. Live mode only, in the
   EXACTLY the inverse of live.js `subPoint` (gated to 1e-12 rad at six
   stations). The nutation step is gated on the equation of the equinoxes
   (the true equinox lands at RA −Δψ cos ε in mean coordinates), with the
-  reversed rotation as the negative control. Polar motion is not applied.
+  reversed rotation as the negative control. Polar motion: see the next section (applied since 2026-12-12).
 - **Reflector**: selenographic → the IAU 2009 body axes (`moonAxes`, the
   same that orient the C₂₂ force) at the bounce time. Gate: selenographic
   (0, 0) faces Earth within 10° (libration).
@@ -145,6 +145,46 @@ budget. Checking the station and reflector coordinates against the ILRS site
 logs and the published reflector solutions is the next step that would
 shrink it.
 
+
+## Published coordinates, Earth orientation and the solid tide (2026-12-12)
+
+- **Coordinates are COPIED, not remembered.** Stations: Pavlov, Williams &
+  Suvorkin 2016 (Celest. Mech. Dyn. Astr. 126, 61; arXiv:1606.08376) Table 9,
+  Solution III — east longitude, r·cos φ, r·sin φ at each station's own epoch
+  (MLRS2 1991, CERGA 2000, Matera 2008, Apache 2009-06) — moved along Table 6's
+  velocities (fitted to LLR for McDonald and CERGA, GNSS for Apache and Matera).
+  Reflectors: Table 8, metres in the lunar PRINCIPAL-AXIS frame, turned to
+  mean-Earth with DE430's angles (δx 0.285″, δy 78.580″ quoted in the paper;
+  δz 67.573″ FROM MEMORY, budget ±0.1″). Wettzell and Yunnan are not in that
+  solution and stay from memory at ±100 m. Gates: each station reproduces the
+  printed numbers to 1 µm and moves by exactly velocity × time; PA → ME keeps
+  length and lands within 15 m of the mean-Earth values this module carried from
+  memory before, while the UNROTATED PA vectors miss by > 400 m (control).
+- **Earth orientation is IERS Bulletin A**, baked by `scripts/bake-orbit-eop.py`
+  (finals2000A.all via the astropy-iers-data wheel on PyPI, sha-pinned; stdlib;
+  `--check` re-downloads and compares byte for byte) into `eop.json`: daily
+  x_p, y_p, UT1 − UTC with Bulletin A's own errors and I/P flags, 2025-01-01 to
+  the end of its predictions (Dec 2027). `eopAt` interpolates linearly and
+  refuses outside the table; the bake refuses a leap second inside it. Polar
+  motion is W = R3(−s′)R2(x_p)R1(y_p) (s′ dropped), gated by carrying the CIP
+  (x_p, −y_p, 1) onto z, with y_p sign-flipped as the control. An entered
+  UT1 − UTC still overrides the table. **Refresh the table** by bumping the
+  wheel URL/sha in the script once a year — past its last prediction the
+  page honestly falls back to "UT1 unknown".
+- **Solid-Earth tide**: IERS 2010 §7.1.1 step 1 (degree 2 with the latitude
+  dependence of h₂ and l₂, plus degree 3), applied in full because the ITRF is
+  tide-free. Love numbers FROM MEMORY (`TIDE.verified: false`); step 2 (K1
+  ~1.3 cm) is in the budget. Gated on its closed forms: overhead = h₂(φ), on the
+  horizon −h₂/2, horizontal at 45° = 3l₂/2, the real Moon overhead 0.22 m.
+
+Measured, same shot (12 Dec 2026 00:00 UTC, APOLLO → Apollo 15, 20° up,
+Bulletin A predicted 16 d past its last observation): round trip
+2.684150579 s; polar motion moves it 4.9 m, plate motion since 2009 −0.18 m,
+the tide 1.4 cm (the Moon is low). Budget **±58.5 m**, of which the lunar
+orientation (IAU 2009 vs mean-Earth) is 58.4 m, the 4-term nutation 3.7 m,
+UT1 (±1.8 ms predicted) 0.42 m, troposphere 0.28 m; coordinates are now
+centimetres. The next step is therefore the Moon's orientation (DE440's own
+librations) and the full IAU 2000A nutation.
 ## What the curves measure
 
 The benchmark begins at JD 2460401.5 TDB, 1 April 2024. A module worker evolves three free bodies in their barycentric frame with J2000 equatorial axes. All quantities in the integrator are SI. Gravity is Newtonian with the option of a fixed-axis Earth quadrupole (J₂ = 0.00108263, equatorial radius 6,378,137 m) including the reaction on Earth. No softening, relativity, other planets, time-dependent tides, pole motion or lunar harmonics are included. The solar tide diagnostic describes differential gravity, without any body deformation.
