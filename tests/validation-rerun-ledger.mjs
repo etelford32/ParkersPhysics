@@ -110,6 +110,7 @@ for (const l of fx.locks) {
     });
 }
 const calls = { nasaHtml: 0, ccmc: 0, rtsw: 0 };
+let noSigColumn = false;
 globalThis.fetch = async (url, init = {}) => {
     const u = new URL(url);
     if (u.host === 'api.nasa.gov' || u.host === 'kauai.ccmc.gsfc.nasa.gov') {
@@ -135,6 +136,9 @@ globalThis.fetch = async (url, init = {}) => {
         if (table.startsWith('rpc/')) return json([]);
         const method = init.method ?? 'GET';
         if (method === 'GET') {
+            if (noSigColumn && table === 'cme_l1_observations' && (u.searchParams.get('select') ?? '').includes('shock_signature')) {
+                return json({ code: '42703', message: 'column cme_l1_observations.shock_signature does not exist' }, 400);
+            }
             const rows = applyFilters(db[table] ?? [], u.searchParams);
             const order = u.searchParams.get('order');
             if (order) {
@@ -225,6 +229,36 @@ check('lock guard: no flux-rope row predicts an arrival before NOW, none for a r
     `${newLocks.length} locked, dropped ${fr.droppedPostdiction} postdiction / ${fr.droppedResolved} resolved`);
 check('telemetry: one structured ledger line was logged',
     logs.some((l) => l.startsWith('validation-rerun ledger {')), `${logs.length} line(s)`);
+
+// Truth enrichment is its OWN step now (it used to live inside the flux-rope
+// scorer, gated on a lock < 20 days old, behind a bare catch — production's
+// 10 arrivals all had null speed and min Bz). It reports what it did.
+const tr = out?.truthEnrichment ?? {};
+const shockTimes = new Set(db.cme_l1_observations.filter((o) => o.arrived).map((o) => o.shock_arrival_utc));
+check('truth enrichment: every shock resolved, none failed, counted',
+    tr.shocks === Math.min(6, shockTimes.size) && tr.resolved === tr.shocks && tr.failed === 0,
+    JSON.stringify(tr));
+const sigPatches = patched.filter((p) => 'shock_signature' in p.body);
+check('truth enrichment: a shock signature is written once measured (or the shock is old)',
+    sigPatches.length >= 1 && sigPatches.every((p) => typeof p.body.shock_signature?.kind === 'string'),
+    `${sigPatches.length} signature patch(es)`);
+
+// Negative path: the migration not applied. The read falls back, bz/speed are
+// still written, no signature is sent, and the reason SAYS why.
+noSigColumn = true; inserted.patches.length = 0;
+for (const o of db.cme_l1_observations) { o.observed_bz_min_nt = null; o.observed_speed_kms = null; }
+Date.now = () => NOW;
+let out2;
+console.log = () => {}; console.error = () => {};
+await handler({ headers: { authorization: 'Bearer secret' } },
+    { status(c) { this.code = c; return this; }, json(b) { out2 = b; return this; } });
+console.log = realLog; console.error = realErr; Date.now = realNow;
+const p2 = inserted.patches.filter((p) => p.table === 'cme_l1_observations');
+check('column missing: falls back, writes Bz, sends no signature, says why',
+    (out2?.truthEnrichment?.reasons ?? []).includes('signature_column_missing')
+    && p2.some((p) => Number.isFinite(p.body.observed_bz_min_nt))
+    && p2.every((p) => !('shock_signature' in p.body)),
+    JSON.stringify(out2?.truthEnrichment));
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall validation-rerun ledger checks passed');
 process.exit(failures ? 1 : 0);

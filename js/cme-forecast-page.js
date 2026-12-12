@@ -282,6 +282,21 @@ export function sharedShock(event) {
     return { partners };
 }
 
+// What the L1 plasma did at the detected step (validation-scoring.js
+// shockSignature): a description beside the arrival, never a score.
+export function signatureNote(event) {
+    const g = event?.truth?.arrived === false ? null : event?.truth?.signature;
+    if (!g || typeof g !== 'object') return '';
+    const dv = Number.isFinite(g.dvKms) ? `${g.dvKms >= 0 ? '+' : '\u2212'}${Math.abs(g.dvKms)} km/s` : null;
+    const dn = Number.isFinite(g.densityRatio) ? `density \u00d7${g.densityRatio.toFixed(2)}` : null;
+    const db = Number.isFinite(g.fieldRatio) ? `field \u00d7${g.fieldRatio.toFixed(2)}` : null;
+    const parts = [dv, dn, db].filter(Boolean).join(', ');
+    const label = { shock: 'Shock signature', weak: 'Weak shock signature',
+        none: 'No shock signature', unknown: 'Shock signature not measured' }[g.kind];
+    if (!label) return '';
+    return parts ? `${label} (${parts})` : label;
+}
+
 function sharedNote(event) {
     const s = sharedShock(event);
     if (!s) return '';
@@ -628,7 +643,7 @@ function renderEvents() {
             ? event.truth.arrived === false
                 ? 'no L1 arrival'
                 : Number.isFinite(errorHours)
-                    ? `L1 error ${errorHours >= 0 ? '+' : ''}${errorHours.toFixed(1)} h${sharedShock(event) ? ' \u00b7 shared shock, not timed' : ''}`
+                    ? `L1 error ${errorHours >= 0 ? '+' : ''}${errorHours.toFixed(1)} h${sharedShock(event) ? ' \u00b7 shared shock, not timed' : ''}${event.truth?.signature?.kind === 'none' ? ' \u00b7 no shock signature' : ''}`
                     : 'resolved at L1'
             : 'Outcome pending';
         return `<button class="cmef-ledger-card ${selected ? 'is-selected' : ''}" type="button"
@@ -720,7 +735,7 @@ function renderCalendarDetail(dayStartMs, events) {
         const truthText = event.truth
             ? event.truth.arrived === false
                 ? 'Resolved \u00b7 no L1 arrival'
-                : `L1 truth ${formatTimeOnlyUtc(event.truthShockMs)}${Number.isFinite(errorHours) ? ` \u00b7 error ${errorHours >= 0 ? '+' : ''}${errorHours.toFixed(1)} h` : ''}${sharedShock(event) ? ` \u00b7 ${sharedNote(event)}` : ''}`
+                : `L1 truth ${formatTimeOnlyUtc(event.truthShockMs)}${Number.isFinite(errorHours) ? ` \u00b7 error ${errorHours >= 0 ? '+' : ''}${errorHours.toFixed(1)} h` : ''}${sharedShock(event) ? ` \u00b7 ${sharedNote(event)}` : ''}${signatureNote(event) ? ` \u00b7 ${signatureNote(event)}` : ''}`
             : 'Outcome pending \u00b7 forecast remains locked';
         return `<article class="cmef-day-event ${event.id === state.selectedId ? 'is-selected' : ''}">
             <div class="cmef-day-event-top">

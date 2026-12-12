@@ -427,6 +427,32 @@ the same crate.
   (APPLIED 2026-12-12: view gained n_timed / n_ambiguous; cme-forecast.html
   shows shared-shock arrivals and the timed/excluded counts). Still open: the eruption-outlook resolver and
   the catalogue 'cme' study match shocks on their own and are not ported.
+  WHY THE TIMING IS FRAGILE, AND THE TRUTH IT LACKED (2026-12-12): each
+  model is timed on 2–3 unique arrivals (7 of 10 ambiguous, 0 confirmed),
+  and ALL 10 production arrivals had null observed_speed_kms and
+  observed_bz_min_nt — the cron filled them only inside the flux-rope
+  scorer, for events with a lock < 20 days old, behind a bare catch, so
+  the September arrivals aged out while the 1000-row bug kept them pending
+  and the Dec 4 CMEs (no flux-rope lock) were never filled. Fix:
+  `enrichArrivalTruth` (validation-rerun.js) runs every arrival on its
+  own, newest shock first, ≤ 6 per run, through `readSwGeomag` (R2 for
+  old days) and `arrivalTruthPatch` (flux-rope-validation.js), and
+  reports {shocks, resolved, pending, failed, reasons}. NEW: a SHOCK
+  SIGNATURE per arrival (`shockSignature`, validation-scoring.js: 30-min
+  medians either side with a 10-min skip; shock = Δv ≥ 20 km/s, n ×≥ 1.2,
+  |B| ×≥ 1.2; thresholds from memory, verified:false) — a DESCRIPTION,
+  never a filter. MEASURED on the archive: 09-15 18:30 (unique) shock
+  +294 km/s ×1.61; 09-09 04:30 (×3) marginal +25 km/s ×1.40; 09-16 00:15
+  none; 09-16 11:00 (×2) none, −4 km/s, density ×0.27; 09-17 01:30 none,
+  density ×0.39; 12-04 09:15 (×2) weak, +50 km/s, n ×1.23, B ×0.91. The
+  detector (one Pdyn sample ≥ 2× the prior median) has no speed or
+  compression test, so several "arrivals" are not fast-forward shocks.
+  The column is `supabase-cme-shock-signature-migration.sql` — NOT
+  APPLIED; without it speed + min Bz still land and the run says
+  signature_column_missing. `/api/cme/skill` serves `truth.signature`
+  (soft read); cme-forecast.html prints it. OPEN (owner's call): whether
+  a 'none' signature should leave the timing score or tighten the
+  detector.
   NEW GATES (now in CI — .github/workflows/flux-rope-validation.yml; no
   flux-rope node gate ran in CI before): tests/flux-rope-ledger-real.mjs,
   tests/validation-rerun-ledger.mjs (the cron end-to-end vs a fake

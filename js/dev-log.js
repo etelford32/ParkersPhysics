@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'cme-arrival-shock-signature', date: '2026-12-12', pr: null,
+      title: 'CME Forecast: every observed arrival now carries its measured speed, magnetic field and shock signature', kind: 'fix',
+      section: 'space-weather', icon: 'flux-rope',
+      summary: 'Each CME arrival in our forecast ledger is now filled in with what the solar wind actually did: the speed it arrived at, its strongest southward magnetic field, and whether the jump looks like a real shock driven by a CME.',
+      highlights: [
+          'Fixed: every one of the ten arrivals on record was missing its arrival speed and its southward-field reading. They were filled in only while our own flux-rope forecast was still being scored, so older arrivals and CMEs we did not forecast were never filled in. That now runs on its own every day, and says what it did.',
+          'New: a shock signature beside each arrival, measured from the half hour either side of it: the speed jump, how much the density and field were compressed, and a plain verdict (shock, weak shock, or no shock signature).',
+          'What it already shows: the shared arrivals set aside last update are all weak or no shock. On 16 September the arrival claimed by two CMEs shows no speed jump and the density falling, so it may not be a CME arrival at all.',
+          'The verdict is a description, not a filter: it does not change any score. Its thresholds are from memory and are marked unchecked.',
+      ],
+      links: [{ href: 'cme-forecast.html' }] },
     { id: 'cme-shared-shock-scoring', date: '2026-12-12', pr: null,
       title: 'CME Forecast: one shock, one score: arrivals claimed by several CMEs are now set aside until checked', kind: 'fix',
       section: 'space-weather', icon: 'flux-rope',

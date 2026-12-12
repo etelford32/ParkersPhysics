@@ -67,7 +67,8 @@ test.describe('CME Forecast public page', () => {
                             p_hit: .55, min_bz_p50: -8, min_bz_p5: -19,
                             flare: { class: 'M2.1', region: 14102 },
                         } },
-                        truth: { arrived: true, shock: iso(-150), min_bz_nt: -9, v_kms: 520, ambiguous: true, shared_with: ['PP-OTHER-CME'] },
+                        truth: { arrived: true, shock: iso(-150), min_bz_nt: -9, v_kms: 520, ambiguous: true, shared_with: ['PP-OTHER-CME'],
+                            signature: { kind: 'none', vUpKms: 540, vDownKms: 536, dvKms: -4, densityRatio: 0.27, fieldRatio: 0.9 } },
                     },
                 ],
             } }),
@@ -93,6 +94,9 @@ test.describe('CME Forecast public page', () => {
         const shared = page.locator('#cmef-event-list .cmef-ledger-card[data-event-id="PP-SHARED-M21"]');
         await expect(shared).toContainText('Shared shock at L1');
         await expect(shared).toContainText('shared shock, not timed');
+        // The measured plasma at the shared step: no speed jump, density FELL.
+        await expect(shared).toContainText('no shock signature');
+        await expect(page.locator('#cmef-event-list .cmef-ledger-card[data-event-id="PP-SCORED-M84"]')).not.toContainText('shock signature');
         await expect(page.locator('#cmef-event-list .cmef-ledger-card[data-event-id="PP-SCORED-M84"]')).toContainText('Verified at L1');
         const timed = page.locator('#cmef-skill-grid .cmef-skill-timed').first();
         await expect(timed).toContainText('Timing over 3 arrivals');

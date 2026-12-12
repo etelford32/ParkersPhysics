@@ -71,7 +71,7 @@ import { cmeTransit } from '../../js/ring-current-model.js';
 import { CmeEvent } from '../../js/cme-propagation.js';
 import {
     parseDonkiFlares, fluxRopeForecastRows, arrivalQuantilesH,
-    resolveBzTruth, scoreFluxRopeEvent, aggregateFluxRopeScores,
+    resolveBzTruth, scoreFluxRopeEvent, aggregateFluxRopeScores, arrivalTruthPatch,
     selectScorableLock, filterLockableRows, pairedArrivalSkill,
     FLUX_ROPE_MODEL_ID, ARRIVAL_Q_LEVELS,
 } from '../../js/flux-rope-validation.js';
@@ -462,6 +462,76 @@ async function sbPatch(path, body) {
         body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`patch ${path.split('?')[0]} ${res.status}`);
+}
+
+/* ── Arrival truth enrichment — EVERY arrival, any model, any age ─────────
+   Each detected shock's measured truth (first-hour speed, 48 h min Bz) and
+   its plasma SIGNATURE (validation-scoring.js shockSignature: is the step a
+   fast-forward shock at all?) are written onto every arrival credited to
+   it. Until 2026-12-12 only the flux-rope scoring step did this, for its
+   own 20-day window, inside a bare catch — all 10 production arrivals had
+   neither number (arrivalTruthPatch header). Shocks are processed oldest
+   first, at most MAX per run (old days come from R2 through the ONE
+   minute-history reader); a short window stays pending and is retried; a
+   failure is COUNTED and its reason kept in the run line, never swallowed.
+   `shock_signature` is written only once the column exists
+   (supabase-cme-shock-signature-migration.sql): without it the speed and
+   min Bz still land and the summary says signature_column_missing. */
+const ENRICH_MAX_SHOCKS = 6;
+async function enrichArrivalTruth(nowMs) {
+    const summary = { shocks: 0, resolved: 0, pending: 0, failed: 0, reasons: [], signatures: 0 };
+    let sigColumn = true;
+    let rows;
+    try {
+        rows = await sbGetAll('cme_l1_observations?arrived=eq.true&shock_arrival_utc=not.is.null' +
+            '&select=event_id,shock_arrival_utc,observed_bz_min_nt,shock_signature&order=shock_arrival_utc.asc');
+    } catch {
+        sigColumn = false;
+        rows = await sbGetAll('cme_l1_observations?arrived=eq.true&shock_arrival_utc=not.is.null' +
+            '&select=event_id,shock_arrival_utc,observed_bz_min_nt&order=shock_arrival_utc.asc');
+    }
+    if (!sigColumn) summary.reasons.push('signature_column_missing');
+    const byShock = new Map();
+    for (const r of rows) {
+        const need = !Number.isFinite(r.observed_bz_min_nt) || (sigColumn && !r.shock_signature);
+        if (!need) continue;
+        const t = Date.parse(r.shock_arrival_utc);
+        if (!Number.isFinite(t) || t > nowMs - 60 * 60e3) continue;
+        if (!byShock.has(t)) byShock.set(t, []);
+        byShock.get(t).push(r);
+    }
+    // Newest first: an old shock whose data never arrived must not hold the
+    // cap against this week's arrivals.
+    for (const [t, claims] of [...byShock].sort((a, b) => b[0] - a[0]).slice(0, ENRICH_MAX_SHOCKS)) {
+        summary.shocks++;
+        try {
+            const { rows: ds } = await readSwGeomag({
+                startMs: t - 60 * 60e3, endMs: t + 48 * 3.6e6, endInclusive: true,
+                select: 't,sw_v_km_s,sw_n_cc,sw_bt_nt,sw_bz_nt,sw_flag', nowMs,
+            });
+            const res = arrivalTruthPatch(ds, t);
+            for (const c of claims) {
+                const body = {};
+                if (res.patch && !Number.isFinite(c.observed_bz_min_nt)) Object.assign(body, res.patch);
+                // 'unknown' is written only once its data can no longer arrive
+                // (3 days on), so a permanent gap is not re-read every run.
+                if (sigColumn && !c.shock_signature
+                    && (res.signature.kind !== 'unknown' || t < nowMs - 3 * 86_400_000)) {
+                    body.shock_signature = res.signature;
+                }
+                if (Object.keys(body).length) {
+                    await sbPatch(`cme_l1_observations?event_id=eq.${encodeURIComponent(c.event_id)}`, body);
+                }
+            }
+            if (res.resolved) summary.resolved++; else summary.pending++;
+            if (res.signature.kind !== 'unknown') summary.signatures++;
+        } catch (e) {
+            summary.failed++;
+            summary.reasons.push(`${new Date(t).toISOString().slice(0, 16)}: ${String(e?.message || e).slice(0, 80)}`);
+        }
+    }
+    summary.remaining = Math.max(0, byShock.size - summary.shocks);
+    return summary;
 }
 
 /* ── flux-rope-v1: per-flare compounding-train lock + Bz truth + scoring ──
@@ -1067,6 +1137,13 @@ async function runValidation(req) {
         // was, for four weeks).
         console.error('validation-rerun:', cmeProgram.reason);
     }
+    let truthEnrichment = { reason: 'not_run' };
+    try {
+        truthEnrichment = await enrichArrivalTruth(Date.now());
+    } catch (e) {
+        truthEnrichment = { reason: `enrich_failed: ${String(e?.message || e).slice(0, 160)}` };
+        console.error('validation-rerun:', truthEnrichment.reason);
+    }
     let fluxRope = { reason: 'not_run' };
     try {
         if (catalog.length) fluxRope = await lockAndScoreFluxRope(catalog, flares, Date.now());
@@ -1087,13 +1164,13 @@ async function runValidation(req) {
     if (outlook.reason === 'table_missing') {
         console.error('validation-rerun: cme_outlook_issues missing — apply supabase-cme-outlook-migration.sql');
     }
-    const ledger = { cmeProgram, fluxRope, outlook, donkiSources };
+    const ledger = { cmeProgram, truthEnrichment, fluxRope, outlook, donkiSources };
     // ONE structured line per run, success or not: which DONKI host
     // answered, what was locked / dropped / scored. Before this the only
     // trace of an 11-day outage was a JSON parse error, and a month of
     // rejected flux-rope inserts was visible only to someone grepping.
     console.log('validation-rerun ledger ' + JSON.stringify({
-        catalog: catalog.length, donki: donkiSources, cme: cmeProgram, fluxRope, outlook,
+        catalog: catalog.length, donki: donkiSources, cme: cmeProgram, truth: truthEnrichment, fluxRope, outlook,
     }));
     // The DAILY-RUN RECORD (js/cme-ledger-status.js). Until 2026-11-09 a run
     // that locked nothing left no trace at all, so a quiet Sun and a dead

@@ -43,6 +43,7 @@ import { crpsFromQuantiles, brierScore, amplificationFactor }
     from './forecast-verification.js';
 import { dbmApexKm, dbmSpeedKms, invertGammaW, invertGamma, AU_KM, RSUN_KM }
     from './flux-rope-inversion.js';
+import { shockSignature } from './validation-scoring.js';
 
 export const FLUX_ROPE_MODEL_ID = 'flux-rope-v1';
 /** Arrival-quantile levels locked in `inputs.arrivalQ` (CRPS-scorable). */
@@ -421,6 +422,48 @@ export function resolveBzTruth({ rows, shockMs, windowH = 48, minCoverage = 0.6 
             ? vFirstHour[vFirstHour.length >> 1]
             : NaN,
         coverage,
+    };
+}
+
+/**
+ * ONE shock's truth record from its minute rows (sw_geomag_dataset shape:
+ * {t, sw_v_km_s, sw_n_cc, sw_bt_nt, sw_bz_nt, sw_flag}) — what the daily job
+ * writes onto EVERY arrival credited to that shock. Plasma (speed, density)
+ * counts only where sw_flag is 'ok'; the field also where it is
+ * 'mag_only'. `bz` is null while the 48 h window is short of coverage
+ * (resolveBzTruth's own rule — a gap stays pending), and the signature is
+ * a DESCRIPTION (shockSignature), never a score input.
+ *
+ * Until 2026-12-12 this enrichment ran only inside the flux-rope scoring
+ * step, for events with a flux-rope lock issued in the last 20 days: the
+ * September arrivals left that window while a paging bug still kept them
+ * 'pending', and CMEs screened out of the flux-rope population (the two
+ * of 12-04) never entered it — all 10 production arrivals had no speed and
+ * no min Bz (measured 2026-12-12).
+ */
+export function arrivalTruthPatch(rows, shockMs) {
+    const mapped = (rows ?? []).map((r) => {
+        const plasma = r.sw_flag === 'ok';
+        const field = plasma || r.sw_flag === 'mag_only';
+        const num = (x) => (x === null || x === undefined || x === '') ? NaN : Number(x);
+        return {
+            tMs: Date.parse(r.t),
+            v: plasma ? num(r.sw_v_km_s) : NaN,
+            n: plasma ? num(r.sw_n_cc) : NaN,
+            b: field ? num(r.sw_bt_nt) : NaN,
+            bz: field ? num(r.sw_bz_nt) : NaN,
+        };
+    }).filter((r) => Number.isFinite(r.tMs));
+    const bt = resolveBzTruth({ rows: mapped, shockMs });
+    const sig = shockSignature({ rows: mapped, shockMs });
+    return {
+        resolved: bt.status === 'resolved',
+        coverage: bt.coverage ?? null,
+        patch: bt.status === 'resolved' ? {
+            observed_bz_min_nt: bt.minBzNt,
+            observed_speed_kms: Number.isFinite(bt.vAtShockKms) ? Math.round(bt.vAtShockKms) : null,
+        } : null,
+        signature: sig,
     };
 }
 

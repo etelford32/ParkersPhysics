@@ -56,10 +56,10 @@ export default async function handler(request) {
     const soft = (path) => get(path).catch(() => null);
     const sinceDay = new Date(Date.now() - OUTLOOK_LOOKBACK_DAYS * 86400e3).toISOString().slice(0, 10);
 
-    let skill, events, heartbeat, outlookRows, arrivals;
+    let skill, events, heartbeat, outlookRows, arrivals, signatures;
     try {
         // PostgREST embeds forecasts + truth through the FKs in one call.
-        [skill, events, heartbeat, outlookRows, arrivals] = await Promise.all([
+        [skill, events, heartbeat, outlookRows, arrivals, signatures] = await Promise.all([
             get('cme_model_skill?select=*'),
             get('cme_events?is_hindcast=eq.false' +
                 '&select=event_id,donki_id,launch_time_utc,speed_kms_3d,' +
@@ -81,6 +81,12 @@ export default async function handler(request) {
             soft('cme_l1_observations?arrived=eq.true' +
                 '&select=event_id,arrived,shock_arrival_utc,confirmed_by_human' +
                 '&order=shock_arrival_utc.desc&limit=1000'),
+            // The measured plasma signature of each step (shockSignature).
+            // Its own SOFT read: the column arrives with
+            // supabase-cme-shock-signature-migration.sql, and its absence
+            // must not cost the page the association above.
+            soft('cme_l1_observations?arrived=eq.true&shock_signature=not.is.null' +
+                '&select=event_id,shock_signature&limit=1000'),
         ]);
     } catch (e) {
         return jsonError('upstream_unavailable', e.message, { source: 'supabase' });
@@ -102,6 +108,7 @@ export default async function handler(request) {
     for (const g of assoc?.report.shared ?? []) {
         for (const e of g.events) sharedWith.set(e, g.events.filter((x) => x !== e));
     }
+    const signatureOf = new Map((signatures ?? []).map((r) => [r.event_id, r.shock_signature]));
     const trimmed = (events ?? []).map(ev => {
         const truth = (ev.cme_l1_observations ?? [])[0]
             ?? (ev.cme_l1_observations && !Array.isArray(ev.cme_l1_observations)
@@ -169,6 +176,9 @@ export default async function handler(request) {
                 // event is not in the timing score; null = unknown.
                 ambiguous: assoc ? assoc.ambiguous.has(ev.event_id) : null,
                 shared_with: sharedWith.get(ev.event_id) ?? [],
+                // Is the step a fast-forward shock in the plasma? A
+                // description, never a score input; null = not measured yet.
+                signature: signatureOf.get(ev.event_id) ?? null,
             } : null,
         };
     });

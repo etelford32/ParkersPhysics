@@ -428,6 +428,71 @@ export function shockAssociation(rows, { toleranceH = SHARED_SHOCK_TOL_H } = {})
     return { ambiguous, groups, report };
 }
 
+/**
+ * Does a detected "shock" look like one in the plasma? (2026-12-12)
+ *
+ * detectShockArrivals fires on a dynamic-pressure step alone (one sample ≥
+ * 2× the preceding median), so a density pile-up, a stream interface or a
+ * single noisy sample counts the same as an interplanetary shock. A FAST
+ * FORWARD shock — what a CME drives ahead of it — makes the wind faster,
+ * denser and its field stronger, all at once and in a few minutes. MEASURED
+ * on the production ledger's own steps (2026-09 archive + 2026-12 rows):
+ * the three steps credited to several CMEs were 09-09 04:30 (+25 km/s,
+ * density ×1.4), 09-16 11:00 (−4 km/s, density ×0.25 — no compression at
+ * all) and 12-04 09:15 (+8 km/s); the one sharp jump on record is 09-15
+ * 18:30 (+294 km/s).
+ *
+ * This MEASURES the jump from the medians of two windows that skip the
+ * minutes around the step (upstream [t − skip − win, t − skip], downstream
+ * [t + skip, t + skip + win]) and classifies it. It is a DESCRIPTION shown
+ * beside the arrival, NOT a filter: nothing here changes what is scored
+ * (that is the owner's call). Thresholds are the usual automated
+ * shock-list criteria, written from memory — `SHOCK_SIGNATURE.verified`
+ * is false until checked against a published shock list.
+ *
+ *   'shock'    speed up ≥ dvMin AND density ×≥ ratioMin AND (|B| ×≥ ratioMin
+ *              or no field data)
+ *   'weak'     speed up ≥ dvMin with only part of the compression
+ *   'none'     speed up < dvMin, or density FALLS (ratio < 1)
+ *   'unknown'  too few samples on either side
+ *
+ * @param {{ rows: Array<{tMs, v?, n?, b?}>, shockMs: number }} q
+ */
+export const SHOCK_SIGNATURE = Object.freeze({
+    winMin: 30, skipMin: 10, minSamples: 10,
+    dvMin: 20, ratioMin: 1.2,
+    verified: false,
+});
+export function shockSignature({ rows, shockMs, cfg = SHOCK_SIGNATURE }) {
+    if (!Number.isFinite(shockMs)) return { kind: 'unknown', reason: 'no-shock' };
+    const up0 = shockMs - (cfg.skipMin + cfg.winMin) * 60e3, up1 = shockMs - cfg.skipMin * 60e3;
+    const dn0 = shockMs + cfg.skipMin * 60e3, dn1 = shockMs + (cfg.skipMin + cfg.winMin) * 60e3;
+    const side = (a, b, key) => (rows ?? [])
+        .filter((r) => r.tMs >= a && r.tMs <= b && Number.isFinite(r[key]))
+        .map((r) => r[key]).sort((x, y) => x - y);
+    const median = (xs) => xs.length < cfg.minSamples ? NaN
+        : (xs.length % 2 ? xs[xs.length >> 1] : 0.5 * (xs[xs.length / 2 - 1] + xs[xs.length / 2]));
+    const m = (key) => ({ up: median(side(up0, up1, key)), dn: median(side(dn0, dn1, key)) });
+    const v = m('v'), n = m('n'), b = m('b');
+    const r2 = (x) => Math.round(x * 100) / 100;
+    const out = {
+        vUpKms: Number.isFinite(v.up) ? Math.round(v.up) : null,
+        vDownKms: Number.isFinite(v.dn) ? Math.round(v.dn) : null,
+        dvKms: Number.isFinite(v.up) && Number.isFinite(v.dn) ? Math.round(v.dn - v.up) : null,
+        densityRatio: Number.isFinite(n.up) && Number.isFinite(n.dn) && n.up > 0 ? r2(n.dn / n.up) : null,
+        fieldRatio: Number.isFinite(b.up) && Number.isFinite(b.dn) && b.up > 0 ? r2(b.dn / b.up) : null,
+    };
+    if (out.dvKms === null || out.densityRatio === null) return { kind: 'unknown', reason: 'coverage', ...out };
+    const fast = out.dvKms >= cfg.dvMin;
+    const dense = out.densityRatio >= cfg.ratioMin;
+    const field = out.fieldRatio === null ? null : out.fieldRatio >= cfg.ratioMin;
+    let kind;
+    if (!fast || out.densityRatio < 1) kind = 'none';
+    else if (dense && field !== false) kind = 'shock';
+    else kind = 'weak';
+    return { kind, ...out };
+}
+
 // Re-exported so consumers of the scoring module get the constants they
 // need to build inputs without importing the model directly.
 export { SOLAR, PHYS, carringtonL0, sunDepartureMs };
