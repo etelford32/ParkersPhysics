@@ -21,6 +21,7 @@
 
 import { jsonOk, jsonError, fetchWithTimeout } from '../_lib/responses.js';
 import { selectScorableLock } from '../../js/flux-rope-validation.js';
+import { shockAssociation } from '../../js/validation-scoring.js';
 import { LEDGER_PIPELINE, ledgerFreshness, outlookByDay } from '../../js/cme-ledger-status.js';
 
 const OUTLOOK_MODEL = 'cme-outlook-v0';
@@ -55,10 +56,10 @@ export default async function handler(request) {
     const soft = (path) => get(path).catch(() => null);
     const sinceDay = new Date(Date.now() - OUTLOOK_LOOKBACK_DAYS * 86400e3).toISOString().slice(0, 10);
 
-    let skill, events, heartbeat, outlookRows;
+    let skill, events, heartbeat, outlookRows, arrivals;
     try {
         // PostgREST embeds forecasts + truth through the FKs in one call.
-        [skill, events, heartbeat, outlookRows] = await Promise.all([
+        [skill, events, heartbeat, outlookRows, arrivals] = await Promise.all([
             get('cme_model_skill?select=*'),
             get('cme_events?is_hindcast=eq.false' +
                 '&select=event_id,donki_id,launch_time_utc,speed_kms_3d,' +
@@ -74,6 +75,12 @@ export default async function handler(request) {
             soft(`cme_outlook_issues?model_id=eq.${OUTLOOK_MODEL}&valid_day=gte.${sinceDay}` +
                 '&select=issue_day,valid_day,lead_days,p_arrival,p_geo,lower_bound,' +
                 'obs_arrival,obs_geo,resolved_at,issued_at&order=issued_at.desc&limit=1000'),
+            // EVERY arrival, not only the events shown: a shock shared with
+            // an event outside the window is still shared. A few hundred
+            // rows at most for years (one per arrived CME).
+            soft('cme_l1_observations?arrived=eq.true' +
+                '&select=event_id,arrived,shock_arrival_utc,confirmed_by_human' +
+                '&order=shock_arrival_utc.desc&limit=1000'),
         ]);
     } catch (e) {
         return jsonError('upstream_unavailable', e.message, { source: 'supabase' });
@@ -86,6 +93,15 @@ export default async function handler(request) {
     // here, and the daily re-run kept locking after the CME had hit: on the
     // 2026-09 ledger 4 of 8 arrived events displayed a row issued AFTER the
     // shock as the model's forecast (tests/flux-rope-ledger-real.mjs).
+    // One shock credited to several CMEs (validation-scoring.js
+    // shockAssociation): such an arrival is AMBIGUOUS — kept in the record,
+    // left out of the timing score until a person confirms it. A failed
+    // read flags nothing and the response says the association is unknown.
+    const assoc = Array.isArray(arrivals) ? shockAssociation(arrivals) : null;
+    const sharedWith = new Map();
+    for (const g of assoc?.report.shared ?? []) {
+        for (const e of g.events) sharedWith.set(e, g.events.filter((x) => x !== e));
+    }
     const trimmed = (events ?? []).map(ev => {
         const truth = (ev.cme_l1_observations ?? [])[0]
             ?? (ev.cme_l1_observations && !Array.isArray(ev.cme_l1_observations)
@@ -149,6 +165,10 @@ export default async function handler(request) {
                 shock: truth.shock_arrival_utc ?? null,
                 min_bz_nt: truth.observed_bz_min_nt ?? null,
                 v_kms: truth.observed_speed_kms ?? null,
+                // true = this shock is also credited to other CMEs and the
+                // event is not in the timing score; null = unknown.
+                ambiguous: assoc ? assoc.ambiguous.has(ev.event_id) : null,
+                shared_with: sharedWith.get(ev.event_id) ?? [],
             } : null,
         };
     });
@@ -194,6 +214,9 @@ export default async function handler(request) {
             ledger,
             outlook: { model: OUTLOOK_MODEL, ...outlook },
             models: skill ?? [],
+            // The association space: arrivals, distinct shocks, how many
+            // share one, which, and how many a person has confirmed.
+            association: assoc ? assoc.report : { error: 'arrivals_unavailable' },
             events: trimmed,
         },
     }, { maxAge: 600, swr: 120 });

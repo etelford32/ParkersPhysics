@@ -194,10 +194,30 @@ const runs = inserted.validation_runs.filter((r) => r.kind === 'flux-rope');
 check('scored run inserted as kind=flux-rope (the CHECK now admits it)', runs.length === 1);
 const m = runs[0]?.metrics ?? {};
 check('scored run: leakage refused, lead time and paired skill recorded',
-    m.rejected?.afterShock >= 1 && m.meanLeadH > 24 && m.paired?.events?.length >= 3,
+    m.rejected?.afterShock >= 1 && m.meanLeadH > 24 && m.paired?.events?.length >= 1,
     `rejected ${JSON.stringify(m.rejected)} lead ${m.meanLeadH?.toFixed?.(1)} h paired ${m.paired?.events?.length}`);
-check('scored run: the drag inversion now retrieves on real events',
-    m.inversionN >= 1 && m.dragRatioMedian > 1, `n ${m.inversionN} ratio ${m.dragRatioMedian?.toFixed?.(2)}`);
+// The shared-shock rule (validation-scoring.js shockAssociation): the 09-09
+// step claimed by three CMEs is measured, its claims leave the timing
+// score, and the all-claims timing is kept beside it.
+const as = m.association ?? {};
+const shared = new Set(as.shared?.[0]?.events ?? []);
+check('scored run: the association space is measured (09-09 step claimed by 3 CMEs)',
+    as.sharedShocks === 1 && as.ambiguousArrivals === 3 && shared.size === 3
+    && as.shared[0].shock === '2026-09-09T04:30:00.000Z' && as.claimsPerShock?.['3'] === 1,
+    JSON.stringify({ ...as, shared: as.shared?.length }));
+check('scored run: timing scores only the unique arrivals; all-claims timing kept',
+    m.timedN === 2 && m.ambiguousN === 3 && m.allArrivals?.n === 5
+    && m.maeHours < m.allArrivals.maeHours
+    && (m.paired?.events ?? []).every((e) => !shared.has(e)),
+    `timed ${m.timedN} MAE ${m.maeHours?.toFixed?.(1)} h vs all ${m.allArrivals?.maeHours?.toFixed?.(1)} h`);
+const det = runs[0]?.detail?.events ?? [];
+check('scored run: ambiguous events stay in the record, flagged',
+    det.filter((e) => e.ambiguous).length === 3
+    && det.filter((e) => e.ambiguous).every((e) => shared.has(e.event_id)));
+// The upstream-wind fallback still retrieves Γ on real events (here only on
+// the shared-step arrivals, which now leave the drag statistics too).
+check('scored run: the drag inversion still retrieves on real events',
+    det.some((e) => e.inversion?.ok), `${det.filter((e) => e.inversion?.ok).length} retrieved`);
 const newLocks = inserted.cme_arrival_forecasts.filter((r) => r.model_id === 'flux-rope-v1');
 check('lock guard: no flux-rope row predicts an arrival before NOW, none for a resolved event',
     newLocks.every((r) => Date.parse(r.predicted_arrival_utc) > NOW)

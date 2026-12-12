@@ -350,6 +350,84 @@ export function resolveEventTruth({ predictedMsList, shocks, nowMs,
     return { status: 'pending' };
 }
 
+/**
+ * ONE detected shock credited to SEVERAL CMEs — measured, and kept out of
+ * the timing score until a person checks it (owner decision 2026-12-12).
+ *
+ * resolveEventTruth resolves each CME on its own (the nearest Pdyn step to
+ * ANY model's lock within MATCH_H), so nothing stops one step being charged
+ * to several CMEs. On the 2026-09 production ledger 8 arrivals claimed only
+ * 5 steps: 09-09 04:30 was credited to three CMEs and 09-16 11:00 to two,
+ * and the three scored claims on 09-09 carried the whole early bias
+ * (tests/flux-rope-ledger-real.mjs §7). Which of the claimants (if any)
+ * the step belongs to is not knowable from the step alone.
+ *
+ * An arrival is AMBIGUOUS when another arrived row's shock lies within
+ * `toleranceH` of its own (pairwise — the same test the SQL view uses) and
+ * it is not `confirmed_by_human`. A confirmed row is never ambiguous; the
+ * other claimants of its shock stay ambiguous until they are checked too.
+ * The tolerance is 1 h because detectShockArrivals collapses steps closer
+ * than 3 h, so two claims within an hour are the same step read by two
+ * runs, while two DIFFERENT steps are always ≥ 3 h apart.
+ *
+ * What it does NOT decide: it never re-assigns a step to the "right" CME
+ * and never drops the arrival from the record. Ambiguous arrivals still
+ * count as arrivals; they leave only the TIMING statistics (MAE, bias,
+ * ±12 h hits, arrival CRPS, the drag inversion). The report measures the
+ * association space so the size of the problem is visible run to run.
+ *
+ * @param {Array<{event_id, arrived, shock_arrival_utc, confirmed_by_human?}>} rows
+ * @returns {{ ambiguous: Set<string>, groups: Array, report: object }}
+ */
+export const SHARED_SHOCK_TOL_H = 1;
+export function shockAssociation(rows, { toleranceH = SHARED_SHOCK_TOL_H } = {}) {
+    const tolMs = toleranceH * 3.6e6;
+    const arr = (rows ?? [])
+        .filter((r) => r && r.arrived === true && r.shock_arrival_utc)
+        .map((r) => ({ id: r.event_id, t: Date.parse(r.shock_arrival_utc),
+                       confirmed: r.confirmed_by_human === true }))
+        .filter((r) => Number.isFinite(r.t))
+        .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1));
+    const ambiguous = new Set();
+    for (let i = 0; i < arr.length; i++) {
+        if (arr[i].confirmed) continue;
+        const shared = arr.some((o, j) => j !== i && Math.abs(o.t - arr[i].t) <= tolMs);
+        if (shared) ambiguous.add(arr[i].id);
+    }
+    // Groups for the REPORT: chain claims within the tolerance.
+    const groups = [];
+    for (const r of arr) {
+        const g = groups.at(-1);
+        if (g && r.t - g.lastMs <= tolMs) { g.claims.push(r); g.lastMs = r.t; }
+        else groups.push({ firstMs: r.t, lastMs: r.t, claims: [r] });
+    }
+    const claimsPerShock = {};
+    for (const g of groups) {
+        const k = String(g.claims.length);
+        claimsPerShock[k] = (claimsPerShock[k] ?? 0) + 1;
+    }
+    const shared = groups.filter((g) => g.claims.length > 1);
+    const report = {
+        toleranceH,
+        arrivals: arr.length,
+        distinctShocks: groups.length,
+        sharedShocks: shared.length,
+        ambiguousArrivals: ambiguous.size,
+        uniqueArrivals: arr.filter((r) => !ambiguous.has(r.id)).length,
+        confirmedArrivals: arr.filter((r) => r.confirmed).length,
+        claimsPerShock,
+        // Extra claims beyond one per shock: the arrivals the record holds
+        // that no step can account for on its own.
+        surplusClaims: arr.length - groups.length,
+        shared: shared.map((g) => ({
+            shock: new Date(g.firstMs).toISOString(),
+            events: g.claims.map((c) => c.id),
+            confirmed: g.claims.filter((c) => c.confirmed).map((c) => c.id),
+        })),
+    };
+    return { ambiguous, groups, report };
+}
+
 // Re-exported so consumers of the scoring module get the constants they
 // need to build inputs without importing the model directly.
 export { SOLAR, PHYS, carringtonL0, sunDepartureMs };

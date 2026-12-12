@@ -65,6 +65,7 @@ import {
     backmapRows, backmapScore, runHindcast, BACKMAP,
     detectShockArrivals, scoreCmeArrivals,
     rtEventId, needsNewIssue, resolveEventTruth, uniformBatch,
+    shockAssociation, SHARED_SHOCK_TOL_H,
 } from '../../js/validation-scoring.js';
 import { cmeTransit } from '../../js/ring-current-model.js';
 import { CmeEvent } from '../../js/cme-propagation.js';
@@ -657,6 +658,27 @@ async function lockAndScoreFluxRope(catalog, flares, nowMs) {
         sbGet(`cme_events?event_id=${evIn}&select=event_id,launch_time_utc`),
     ]);
     const launchByEvent = new Map(events.map(e => [e.event_id, e.launch_time_utc]));
+    // One detected shock credited to several CMEs is AMBIGUOUS and stays out
+    // of the timing score until a person checks it (validation-scoring.js
+    // shockAssociation). Every arrival near these shocks is read — not only
+    // this window's events — so a claimant outside the 20-day window still
+    // makes its partner ambiguous. A failed read scores nothing as
+    // ambiguous and SAYS so (association.error), never silently.
+    let association = { ambiguous: new Set(), report: null };
+    try {
+        const shockTs = obs.filter((o) => o.arrived && o.shock_arrival_utc)
+            .map((o) => Date.parse(o.shock_arrival_utc)).filter(Number.isFinite);
+        if (shockTs.length) {
+            const pad = SHARED_SHOCK_TOL_H * 3.6e6 + 60e3;
+            const near = await sbGetAll('cme_l1_observations?arrived=eq.true' +
+                `&shock_arrival_utc=gte.${encodeURIComponent(iso(Math.min(...shockTs) - pad))}` +
+                `&shock_arrival_utc=lte.${encodeURIComponent(iso(Math.max(...shockTs) + pad))}` +
+                '&select=event_id,arrived,shock_arrival_utc,confirmed_by_human&order=shock_arrival_utc.asc');
+            association = shockAssociation(near);
+        }
+    } catch (e) {
+        association = { ambiguous: new Set(), report: { error: String(e?.message ?? e).slice(0, 120) } };
+    }
     const scores = [];
     const rejected = { postdiction: 0, afterShock: 0, unscorable: 0 };
     const truthByEvent = new Map();
@@ -726,9 +748,11 @@ async function lockAndScoreFluxRope(catalog, flares, nowMs) {
             rejected.postdiction += sel.rejected.postdiction;
             rejected.afterShock += sel.rejected.afterShock;
             if (!sel.lock) { rejected.unscorable++; continue; }
-            scores.push(scoreFluxRopeEvent({
+            const sc = scoreFluxRopeEvent({
                 forecast: sel.lock, truth, launchIso: launchByEvent.get(o.event_id),
-            }));
+            });
+            if (association.ambiguous.has(o.event_id)) sc.ambiguous = true;
+            scores.push(sc);
         }
     }
     summary.rejected = rejected;
@@ -740,7 +764,10 @@ async function lockAndScoreFluxRope(catalog, flares, nowMs) {
         try {
             const allLocks = await sbGetAll(`cme_arrival_forecasts?event_id=${evIn}` +
                 '&select=event_id,model_id,issued_at,predicted_arrival_utc&order=id.asc');
-            paired = pairedArrivalSkill(allLocks, truthByEvent);
+            // Timing comparison on arrivals whose shock is theirs alone.
+            const timedTruth = new Map([...truthByEvent]
+                .filter(([eid]) => !association.ambiguous.has(eid)));
+            paired = pairedArrivalSkill(allLocks, timedTruth);
         } catch { paired = null; }
         // Shadow (flux-rope-v1-src) on the SAME truth under the SAME
         // selection rule, restricted to events it was locked for — the
@@ -786,11 +813,21 @@ async function lockAndScoreFluxRope(catalog, flares, nowMs) {
             window_end: iso(nowMs),
             n_forecasts: agg.n_forecasts,
             hits: agg.hits,
-            hit_rate: agg.n_forecasts ? agg.hits / agg.n_forecasts : null,
+            // Ambiguous arrivals leave the timing denominator too.
+            hit_rate: (agg.n_forecasts - agg.ambiguousN) > 0
+                ? agg.hits / (agg.n_forecasts - agg.ambiguousN) : null,
             mae_days: agg.maeHours != null ? agg.maeHours / 24 : null,
-            skill: agg.n_forecasts ? agg.hits / agg.n_forecasts : null,
+            skill: (agg.n_forecasts - agg.ambiguousN) > 0
+                ? agg.hits / (agg.n_forecasts - agg.ambiguousN) : null,
             metrics: {
                 maeHours: agg.maeHours,
+                // The association space, measured every run: how many
+                // arrivals share a shock, which ones, and what the timing
+                // read with every claim counted (allArrivals).
+                timedN: agg.timedN,
+                ambiguousN: agg.ambiguousN,
+                allArrivals: agg.allArrivals,
+                association: association.report,
                 biasHours: agg.biasHours,
                 // How far ahead the scored locks were issued, and how many
                 // were refused as leaked / postdictions (telemetry for the
@@ -820,6 +857,7 @@ async function lockAndScoreFluxRope(catalog, flares, nowMs) {
             detail: { events: scores },
         });
         summary.scored = scores.length;
+        summary.ambiguous = association.report?.ambiguousArrivals ?? null;
     }
     return summary;
 }

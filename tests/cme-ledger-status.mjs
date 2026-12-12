@@ -224,6 +224,32 @@ r = await call();
 check('probe FAILS when today\'s outlook issue is missing',
     checkLedgerPayload(r.body, NOW).some((p) => /newest outlook issue is 2026-11-07/.test(p)));
 
+// Shared shocks: one step credited to two CMEs — one of them OUTSIDE the
+// events shown — is flagged on the event that is shown, and measured.
+{
+    const shown = { ...EVENTS[1], event_id: 'PP-RT-S1',
+        cme_l1_observations: [{ arrived: true, shock_arrival_utc: '2026-10-15T04:30:00Z' }] };
+    db = { cme_model_skill: [], cme_events: [EVENTS[0], shown], pipeline_heartbeat: [HB],
+        cme_outlook_issues: OUTLOOK_ROWS, cme_l1_observations: [
+            { event_id: 'PP-RT-S1', arrived: true, shock_arrival_utc: '2026-10-15T04:30:00Z' },
+            { event_id: 'PP-RT-OLD', arrived: true, shock_arrival_utc: '2026-10-15T04:30:00Z' },
+            { event_id: 'PP-RT-U', arrived: true, shock_arrival_utc: '2026-10-20T10:00:00Z' }] };
+    r = await call();
+    const ev = r.body.data.events.find((e) => e.event_id === 'PP-RT-S1');
+    const a = r.body.data.association;
+    check('shared shock: the shown event is flagged, naming its unseen partner',
+        ev.truth.ambiguous === true && ev.truth.shared_with.join() === 'PP-RT-OLD',
+        JSON.stringify(ev.truth));
+    check('shared shock: the association space is served (3 arrivals, 2 shocks, 2 ambiguous)',
+        a.arrivals === 3 && a.distinctShocks === 2 && a.ambiguousArrivals === 2 && a.sharedShocks === 1,
+        JSON.stringify(a));
+    db.fail = ['cme_l1_observations'];
+    r = await call();
+    check('arrivals unreadable: ledger still served, ambiguity UNKNOWN (null), never "false"',
+        r.status === 200 && r.body.data.association.error === 'arrivals_unavailable'
+        && r.body.data.events.find((e) => e.event_id === 'PP-RT-S1').truth.ambiguous === null);
+}
+
 Date.now = realNow; globalThis.fetch = realFetch;
 
 // ── 6. The daily probe is actually scheduled, after the cron ─────────────────

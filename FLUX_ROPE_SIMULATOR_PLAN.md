@@ -408,6 +408,24 @@ the same crate.
   and kept out of timing skill). It changes what the ledger scores, so it
   is the author's call. Confirming the 09-09 step needs the R2-archived
   L1 minutes for Sep 7–9 (no longer in Postgres).
+  DECIDED 2026-12-12 (owner): a shock credited to several CMEs is
+  AMBIGUOUS and stays out of the TIMING score until a person checks it
+  (`confirmed_by_human`). `js/validation-scoring.js` `shockAssociation`
+  is the one rule (pairwise, 1 h — detected steps are ≥ 3 h apart);
+  the cron flags ambiguous scores and records `metrics.association`
+  (arrivals, distinct shocks, claims per shock, which events) plus the
+  all-claims timing as `metrics.allArrivals`; `/api/cme/skill` flags each
+  event's truth (`ambiguous`, `shared_with`) and serves `association`.
+  Arrivals and the Bz scores keep every claim. MEASURED: on the fixture,
+  timing on the 3 unique arrivals is MAE 6.7 h (3/3 within ±12 h) vs
+  18.1 h over all claims, and the "3.9× more drag" signal falls to
+  ×1.08 on the two unique retrievals — the drag excess was the shared
+  step. Production (read 2026-12-12): 10 arrivals on 6 shocks, THREE
+  shared (09-09 ×3, 09-16 11:00 ×2, and 12-04 09:15 ×2 — new), 7
+  ambiguous; the leaderboard view under the rule reads flux-rope 6.7 h
+  on 3 timed. The view's twin is `supabase-cme-shared-shock-migration.sql`
+  (WRITTEN, NOT APPLIED). Still open: the eruption-outlook resolver and
+  the catalogue 'cme' study match shocks on their own and are not ported.
   NEW GATES (now in CI — .github/workflows/flux-rope-validation.yml; no
   flux-rope node gate ran in CI before): tests/flux-rope-ledger-real.mjs,
   tests/validation-rerun-ledger.mjs (the cron end-to-end vs a fake

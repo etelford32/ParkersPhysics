@@ -1103,7 +1103,9 @@ async function loadLedger() {
     const models = (data?.models ?? []).filter((m) => m.is_hindcast === false);
     const fr = models.find((m) => m.model_id === 'flux-rope-v1');
     $('frl-skill-chip').textContent = fr?.mae_hours != null
-        ? `MAE ${fr.mae_hours.toFixed(1)} h · n ${fr.n_scored}` : '';
+        // n is the arrivals the MAE is over (n_timed: shared-shock claims
+        // excluded) once the view carries it; n_scored counts every lock.
+        ? `MAE ${fr.mae_hours.toFixed(1)} h · n ${fr.n_timed ?? fr.n_scored}` : '';
     const evs = (data?.events ?? []).filter((e) => e.forecasts?.['flux-rope-v1']).slice(0, 6);
     if (!evs.length) {
         const base = models.length

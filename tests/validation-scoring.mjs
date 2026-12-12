@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {
     detectShockArrivals, scoreCmeArrivals, CME_SCORE,
     rtEventId, needsNewIssue, resolveEventTruth, uniformBatch,
+    shockAssociation, SHARED_SHOCK_TOL_H,
 } from '../js/validation-scoring.js';
 
 let n = 0;
@@ -142,6 +143,45 @@ const H = 3.6e6;
     assert.equal(mixed[2].predicted_dst_min_nt, -16);
     assert.deepEqual(uniformBatch([]), []);
     ok('uniformBatch: mixed model rows become one PostgREST-legal key set');
+}
+
+// ── 7. Shared shocks: one step credited to several CMEs is ambiguous ─────────
+{
+    const t = (h) => new Date(Date.UTC(2026, 8, 9) + h * H).toISOString();
+    const rows = [
+        { event_id: 'A', arrived: true, shock_arrival_utc: t(0) },
+        { event_id: 'B', arrived: true, shock_arrival_utc: t(0) },
+        { event_id: 'C', arrived: true, shock_arrival_utc: t(0.9) },     // same step, another run
+        { event_id: 'D', arrived: true, shock_arrival_utc: t(4) },       // a different step (≥ 3 h)
+        { event_id: 'E', arrived: false, shock_arrival_utc: null },      // false alarm: ignored
+        { event_id: 'F', arrived: true, shock_arrival_utc: null },       // no time: ignored
+        { event_id: 'G', arrived: false, shock_arrival_utc: t(4) },      // not an arrival: ignored
+    ];
+    assert.equal(SHARED_SHOCK_TOL_H, 1);
+    const r = shockAssociation(rows);
+    assert.deepEqual([...r.ambiguous].sort(), ['A', 'B', 'C']);
+    assert.equal(r.report.arrivals, 4);
+    assert.equal(r.report.distinctShocks, 2);
+    assert.equal(r.report.sharedShocks, 1);
+    assert.equal(r.report.surplusClaims, 2);
+    assert.deepEqual(r.report.claimsPerShock, { 1: 1, 3: 1 });
+    assert.deepEqual(r.report.shared[0].events, ['A', 'B', 'C']);
+    // Edge: 1 h apart is the same step; 1 h + 1 min is not.
+    const edge = (dh) => shockAssociation([
+        { event_id: 'X', arrived: true, shock_arrival_utc: t(0) },
+        { event_id: 'Y', arrived: true, shock_arrival_utc: t(dh) },
+    ]).ambiguous.size;
+    assert.equal(edge(1), 2);
+    assert.equal(edge(1 + 1 / 60), 0);
+    // A confirmed row is never ambiguous; its partners still are.
+    const c = shockAssociation(rows.map((o) => (o.event_id === 'B' ? { ...o, confirmed_by_human: true } : o)));
+    assert.deepEqual([...c.ambiguous].sort(), ['A', 'C']);
+    assert.equal(c.report.confirmedArrivals, 1);
+    assert.deepEqual(c.report.shared[0].confirmed, ['B']);
+    // Nothing shared ⇒ nothing ambiguous; empty input is a report of zeros.
+    assert.equal(shockAssociation([rows[0], rows[3]]).ambiguous.size, 0);
+    assert.equal(shockAssociation(null).report.arrivals, 0);
+    ok('shockAssociation: shared steps flagged, 1 h tolerance edge, confirmed rows exempt');
 }
 
 console.log(`\nvalidation-scoring: all ${n} test groups passed`);

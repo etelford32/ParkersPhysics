@@ -570,31 +570,47 @@ export function scoreFluxRopeEvent({ forecast, truth, launchIso }) {
  *  the header's COMPOUNDING SCORING note for how to read the biases. */
 export function aggregateFluxRopeScores(events) {
     const scored = (events ?? []).filter((e) => e && e.arrived && Number.isFinite(e.arrivalErrH));
+    // TIMING is scored only on arrivals whose shock is theirs alone
+    // (`ambiguous` is set by the caller from validation-scoring.js
+    // shockAssociation): a step credited to several CMEs says nothing about
+    // when any one of them arrived. The Bz terms (brier10/20, min-Bz) keep
+    // every arrival — the field at that step was measured either way.
+    // `allArrivals` keeps the old all-claims timing beside it, so the gap
+    // the rule makes is on the record.
+    const timed = scored.filter((e) => !e.ambiguous);
     const n = scored.length;
     const mean = (vals) => {
         const v = vals.filter(Number.isFinite);
         return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
     };
-    const cps = scored.map((e) => e.compounding).filter(Boolean);
+    const cps = timed.map((e) => e.compounding).filter(Boolean);
     const followers = cps.filter((c) => c.follower);
     const gains = cps.map((c) => c.arrivalGainH).filter(Number.isFinite);
     return {
         n_forecasts: (events ?? []).length,
-        hits: scored.filter((e) => e.hit12).length,
-        maeHours: mean(scored.map((e) => Math.abs(e.arrivalErrH))),
-        biasHours: mean(scored.map((e) => e.arrivalErrH)),
-        meanLeadH: mean(scored.map((e) => e.leadH)),
-        crpsArrivalH: mean(scored.map((e) => e.crpsArrivalH)),
+        timedN: timed.length,
+        ambiguousN: scored.length - timed.length,
+        hits: timed.filter((e) => e.hit12).length,
+        maeHours: mean(timed.map((e) => Math.abs(e.arrivalErrH))),
+        biasHours: mean(timed.map((e) => e.arrivalErrH)),
+        meanLeadH: mean(timed.map((e) => e.leadH)),
+        crpsArrivalH: mean(timed.map((e) => e.crpsArrivalH)),
+        allArrivals: {
+            n,
+            hits: scored.filter((e) => e.hit12).length,
+            maeHours: mean(scored.map((e) => Math.abs(e.arrivalErrH))),
+            biasHours: mean(scored.map((e) => e.arrivalErrH)),
+        },
         brierHit: mean((events ?? []).map((e) => e?.brierHit)),
         brier10: mean(scored.map((e) => e.brier10)),
         brier20: mean(scored.map((e) => e.brier20)),
         minBzMaeNt: mean(scored.map((e) => Math.abs(e.minBzErrNt))),
-        inversions: scored.map((e) => e.inversion).filter((r) => r?.ok),
+        inversions: timed.map((e) => e.inversion).filter((r) => r?.ok),
         // Median of Γ_retrieved / Γ_locked over the ok-retrievals: > 1 = the
         // real CMEs felt MORE drag than the ensemble flew with (the early-
         // arrival direction). Geometric (log) median — Γ is log-normal.
         dragRatioMedian: (() => {
-            const lr = scored.map((e) => e.inversion)
+            const lr = timed.map((e) => e.inversion)
                 .filter((r) => r?.ok && r.lockedGammaPerKm > 0 && r.gammaPerKm > 0)
                 .map((r) => Math.log(r.gammaPerKm / r.lockedGammaPerKm))
                 .sort((a, b) => a - b);
