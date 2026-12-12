@@ -1,5 +1,12 @@
-"""Run from the repository with Python 3, NumPy and SciPy. SI, J2000 axes."""
+"""Run with Python 3, NumPy and SciPy. SI, J2000 axes.
+
+Optional level 3: pip install spiceypy and run
+python scripts/orbit-tides.py /path/to/pck00011.tpc
+https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc
+Only the J2 axis changes. The IAU pole is not a principal-axis gravity solution.
+"""
 import json
+import sys
 from pathlib import Path
 import numpy as np
 from scipy.integrate import solve_ivp
@@ -24,13 +31,17 @@ def field(t, flat, level):
     y = flat.reshape(3, 6)
     x = y[:, :3]
     a = np.zeros_like(x)
+    # Optional NAIF text PCK pole, evaluated at each integrator stage.
+    if level == 3:
+        et = (meta["jd"] - 2451545.)*86400 + t
+        lunar_axis = spice.pxform("IAU_MOON", "J2000", et)[:, 2]
     for i, k in ((0, 1), (0, 2), (1, 2)):
         d = x[k] - x[i]
         r2 = d @ d
         g = -d / r2**1.5
         for body in (i, k):
             if 0 < body <= level:
-                n = axes[body-1]
+                n = lunar_axis if level == 3 and body == 2 else axes[body-1]
                 z = d @ n
                 g += 1.5*strength[body-1]/r2**2.5*((5*z*z/r2-1)*d-2*z*n)
         a[k] += gm[i]*g
@@ -51,13 +62,15 @@ def rk4(level, h):
     assert 21600 % h == 0
     y = initial.ravel().copy()
     rows = [y]
+    t = 0.0
     for _ in times[1:]:
         for _ in range(21600//h):
-            k1 = field(0, y, level)
-            k2 = field(0, y+h*k1/2, level)
-            k3 = field(0, y+h*k2/2, level)
-            k4 = field(0, y+h*k3, level)
+            k1 = field(t, y, level)
+            k2 = field(t+h/2, y+h*k1/2, level)
+            k3 = field(t+h/2, y+h*k2/2, level)
+            k4 = field(t+h, y+h*k3, level)
             y = y+h*(k1+2*k2+2*k3+k4)/6
+            t += h
         rows.append(y)
     return np.array(rows)
 
@@ -76,7 +89,10 @@ if __name__ == "__main__":
     fd = (tide(initial+60*dy)[0]-tide(initial-60*dy)[0])/120
     print("Solar tide and jerk", a, j)
     np.testing.assert_allclose(fd, j, rtol=1e-6, atol=1e-19)
-    for level in range(3):
+    if len(sys.argv) > 1:
+        import spiceypy as spice
+        spice.furnsh(sys.argv[1])
+    for level in range(4 if len(sys.argv) > 1 else 3):
         sol = solve_ivp(field, (0, times[-1]), initial.ravel(), args=(level,),
                         method="DOP853", t_eval=times, max_step=21600,
                         rtol=3e-14, atol=1e-10)
@@ -88,3 +104,4 @@ if __name__ == "__main__":
         errors = [peak(relative(rk4(level, h))-d) for h in (7200, 3600, 1800)]
         print(level, "DE440s peak (m)", peak(d-ref[:, 1:4]), "RK4 peaks (m)", errors)
         assert errors[1] < 1 and 12 < errors[0]/errors[1] < 20
+
