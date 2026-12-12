@@ -261,3 +261,100 @@ function kepler(t,{a,e,i,O,w,mu}) {
 }
 console.log('measurement kernel: RTN, timing, range, milliarcsecond angle and force budget checks passed');
 
+
+// 9. From an observatory (js/orbit-precision/observe.js): a laser shot from a
+//    station to a reflector. Identities and independent physics, each with a
+//    control where one exists.
+{
+    const O=await import('../js/orbit-precision/observe.js');
+    const jdUtc=2461022.3, jdTdb=jdUtc+69.184/86400;
+    // (a) Without nutation the station chain is EXACTLY live.js subPoint's inverse.
+    for (const st of O.STATIONS) {
+        const v=O.stationAt({...st,h:0},jdUtc,jdTdb,{nutation:false}).r;
+        const sp=subPoint(v,gmstRad(jdUtc),jdTdb), g=O.geodeticToEcef(st.lat,st.lon,0).r;
+        between(Math.abs(sp.lat-Math.atan2(g[2],Math.hypot(g[0],g[1]))),0,1e-12,st.id+' station latitude identity');
+        between(Math.abs(sp.lon-st.lon*Math.PI/180),0,1e-12,st.id+' station longitude identity');
+    }
+    // (b) Nutation: the true equinox, in mean coordinates, sits at RA −Δψ cos ε, Dec −Δψ sin ε
+    //     (first order). The sign-flipped rotation (the control) lands on the other side.
+    {
+        const {nutation}=await import('../js/sun-precise.js');
+        const n=nutation((jdTdb-2451545)/36525), m=O.trueToMean([1,0,0],n.eps0,n.dPsi,n.eps);
+        between(Math.atan2(m[1],m[0])/(-n.dPsi*Math.cos(n.eps)),0.999,1.001,'equation of the equinoxes');
+        between(Math.asin(m[2])/(-n.dPsi*Math.sin(n.eps)),0.99,1.01,'equinox declination shift');
+        const bad=O.trueToMean([1,0,0],-n.eps0,-n.dPsi,-n.eps);
+        assert.ok(Math.atan2(bad[1],bad[0])/(-n.dPsi*Math.cos(n.eps))<0,'control: reversed nutation must fail');
+    }
+    // (c) Shapiro: the closed form is the integral of 2GM/(c³r) along the straight path.
+    {
+        const a=[6.4e6,1e5,0], b=[-3.2e8,2.4e8,1e7], c=[0,0,0];
+        let sum=0; const N=200000;
+        for (let i=0;i<N;i++) { const t=(i+0.5)/N, p=a.map((x,k)=>x+t*(b[k]-x)); sum+=1/Math.hypot(...p); }
+        const numeric=2*O.GM.earth/O.C**3*sum*Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])/N;
+        between(Math.abs(O.shapiro(O.GM.earth,a,b,c)/numeric-1),0,1e-6,'Shapiro closed form vs integral');
+    }
+    // (d) Troposphere: zenith = Saastamoinen × the wavelength ratio; the mapping is 1 at the zenith
+    //     and below 1/sin e (the flat-atmosphere bound) near the horizon.
+    {
+        const st=O.STATIONS[0], P=O.pressureAt(st.h), z=O.troposphere(Math.PI/2,st);
+        between(Math.abs(z/(0.0022768*P/(1-0.00266*Math.cos(2*st.lat*Math.PI/180)-0.00028*st.h/1000)*O.wavelengthFactor(0.532)/0.965)-1),0,1e-3,'zenith delay');
+        between(O.troposphere(10*Math.PI/180,st)/z,4,1/Math.sin(10*Math.PI/180),'mapping at 10°');
+        between(z,1.6,1.9,'Apache Point zenith delay (m)');
+    }
+    // (e) The reflector at selenographic (0, 0) faces Earth within the libration (< 10°).
+    {
+        const live=createLive(meta,decodeLive(file('live.f64'),meta)), s=live.advanceTo(jdTdb);
+        const off=O.reflectorOffset({lat:0,lon:0,r:1737400},jdTdb), rm=Math.hypot(...s.moon);
+        const cosA=-(off[0]*s.moon[0]+off[1]*s.moon[1]+off[2]*s.moon[2])/(1737400*rm);
+        between(cosA,Math.cos(10*Math.PI/180),1,'sub-Earth point near (0,0)');
+        // (f) A shot that sees the Moon: every leg is solved, so re-measuring the
+        //     geometry from the exported pieces closes to micrometres.
+        const shots=[];
+        for (let h=0;h<24;h+=0.5) {
+            const ju=jdUtc+h/24, jt=ju+69.184/86400, st=live.advanceTo(jt);
+            for (const site of O.STATIONS) {
+                const shot={bary:st.bary,jdTdb:jt,jdUtc:ju,site,refl:O.REFLECTORS[0]};
+                const r=O.roundTrip(shot);
+                if (r.visible) shots.push({shot,r});
+            }
+        }
+        assert.ok(shots.length>20,'some shots see the Moon');
+        for (const {shot,r} of shots.slice(0,40)) {
+            const B=O.quadraticBodies(shot.bary);
+            const S=dt=>{ const [,E]=B(dt); const s=O.stationAt(shot.site,shot.jdUtc+dt/86400,shot.jdTdb+dt/86400).r; return [E[0]+s[0],E[1]+s[1],E[2]+s[2]]; };
+            const R=dt=>{ const [,,M]=B(dt); const o=O.reflectorOffset(shot.refl,shot.jdTdb+dt/86400); return [M[0]+o[0],M[1]+o[1],M[2]+o[2]]; };
+            const shap=(r.pieces.shapiroSun+r.pieces.shapiroEarth+r.pieces.shapiroMoon)*2/O.C;
+            const geom=dist(R(r.bounce),S(0))+dist(S(r.vacuum),R(r.bounce));
+            between(Math.abs(geom/O.C+shap-r.vacuum)*O.C,0,1e-3,'light-time closure (m)');
+            // The flight correction, from first principles: the mean of the two legs is the
+            // station–reflector distance AT THE BOUNCE plus the transverse wander of the
+            // station during each leg, |Δ⊥|²/2ρ per leg, plus half the legs' inequality (Earth's 30 km/s barycentric
+            // motion makes that ~2 m — it is why the solve is done in this frame).
+            const f=dt=>dist(R(dt),S(dt)), Rb=R(r.bounce), u0=S(r.bounce).map((x,k)=>Rb[k]-x), rho=Math.hypot(...u0);
+            const perp2=d=>{ const p=(d[0]*u0[0]+d[1]*u0[1]+d[2]*u0[2])/rho; return d[0]**2+d[1]**2+d[2]**2-p*p; };
+            const d1=S(r.bounce).map((x,k)=>x-S(0)[k]), d2=S(r.vacuum).map((x,k)=>x-S(r.bounce)[k]);
+            const half=((d1[0]-d2[0])*u0[0]+(d1[1]-d2[1])*u0[1]+(d1[2]-d2[2])*u0[2])/(2*rho);   // the legs are unequal: ½ û·(Δ₁ − Δ₂)
+            const expect=f(r.bounce)+half+(perp2(d1)+perp2(d2))/(4*rho)-f(0);
+            between(Math.abs(r.pieces.lightTime-expect),0,0.05,'light-time correction vs bounce geometry (m)');
+            const rate=f(0.5)-f(-0.5);
+            assert.ok(Math.abs(r.pieces.lightTime-rate*r.bounce)>0.5||Math.abs(rate)<1,'control: the first-order ρ̇·t₁ alone misses the transverse term');
+            between(r.pieces.shapiroSun,7,9,'solar Shapiro (m)');
+            between(r.pieces.shapiroEarth,0.03,0.1,'Earth Shapiro (m)');
+            between(r.reflectorZenith,0,Math.PI/4,'reflector sees Earth');
+        }
+        // (g) The budget's Earth-rotation term is the station's rotational speed
+        //     along the line of sight times 0.9 s (the definitional UT1 − UTC bound).
+        const {shot,r:mid}=shots[Math.floor(shots.length/2)];
+        const b=O.errorBudget(shot), ut1=b.rows.find(x=>x.id==='ut1').m;
+        const st=O.stationAt(shot.site,shot.jdUtc,shot.jdTdb), w=7.2921150e-5;
+        const vel=[-w*st.r[1],w*st.r[0],0];                     // ω × r about (near) the J2000 pole
+        const B=O.quadraticBodies(shot.bary), M=B(mid.bounce)[2], E=B(0)[1];
+        const los=[0,1,2].map(k=>M[k]-E[k]-st.r[k]), L=Math.hypot(...los);
+        const along=Math.abs(vel[0]*los[0]+vel[1]*los[1]+vel[2]*los[2])/L;
+        between(ut1/(along*0.9),0.95,1.05,'UT1 budget = rotation speed × 0.9 s');
+        const known=O.errorBudget(shot,{ut1Known:true}).rows.find(x=>x.id==='ut1').m;
+        between(known,0,0.05,'UT1 term once entered (m)');
+        between(b.total,ut1,1e4,'total is at least the largest term');
+    }
+    console.log('observatory: station frame identity, nutation, Shapiro, troposphere, light-time closure and budget checks passed');
+}

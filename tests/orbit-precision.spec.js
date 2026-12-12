@@ -152,3 +152,35 @@ test('measurement: error geometry metrics, the per-force budget and the live obs
     await expect(page.locator('#lv-unc')).toHaveText(/after a week/);
     expect(errors).toEqual([]);
 });
+
+test('laser ranging: a station-to-reflector round trip with its delays and error budget', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    // 00:00 UTC on 12 Dec 2026 the Moon is ~20° up at Apache Point (measured by the kernel).
+    await page.addInitScript(pin('2026-12-12T00:00:00Z'));
+    await page.goto('/orbit-precision.html?mode=live');
+    await noBanner(page);
+    await expect(page.locator('#ranging')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('#rg-trip')).toHaveText(/^2\.6\d{8} s$/, { timeout: 30_000 });
+    await expect(page.locator('#rg-altaz')).toContainText('altitude');
+    await expect(page.locator('#rg-pieces tr')).toHaveCount(6);
+    await expect(page.locator('#rg-pieces')).toContainText('Shapiro delay, Sun');
+    // Unknown UT1: Earth's rotation dominates the budget at hundreds of metres.
+    await expect(page.locator('#rg-note')).toContainText('The largest term now is Earth’s rotation');
+    const ut1Row = page.locator('#rg-budget tr').first().locator('td').first();
+    const unknown = parseFloat((await ut1Row.textContent()).replace(/[^\d.]/g, ''));
+    expect(unknown).toBeGreaterThan(20);
+    // Entering UT1 − UTC removes it (re-solved within a second).
+    await page.fill('#rg-ut1', '0.05');
+    await expect(page.locator('#rg-budget tr').first()).toContainText('as entered', { timeout: 5_000 });
+    await expect(page.locator('#rg-note')).not.toContainText('Earth’s rotation');
+    // A station where the Moon is down says so instead of predicting a shot.
+    await page.selectOption('#rg-station', 'grasse');
+    await page.selectOption('#rg-reflector', 'l2');
+    await expect(page.locator('#rg-trip')).toHaveText('No shot', { timeout: 5_000 });
+    await expect(page.locator('#rg-altaz')).toContainText('below the horizon');
+    // The panel does not exist in benchmark mode.
+    await page.click('#mode-bench');
+    await expect(page.locator('#ranging')).toBeHidden();
+    expect(errors).toEqual([]);
+});

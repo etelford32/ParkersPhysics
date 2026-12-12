@@ -393,11 +393,12 @@ function download() {
 }
 
 // ─── Live mode: the full model from the latest weekly DE440 state to the present second ───
-let live=null, liveMod=null, simMs=0, liveFrame=0, liveLast=0, trackSpan=null, lastReadout=0, weekCheck=null;
+let live=null, liveMod=null, obsMod=null, lastRanging=0, simMs=0, liveFrame=0, liveLast=0, trackSpan=null, lastReadout=0, weekCheck=null;
 async function startLive() {
     $('status').textContent='Loading the weekly DE440 states…';
     try {
         liveMod??=await import('./live.js');
+        if (!obsMod) { obsMod=await import('./observe.js'); setupRanging(); }
         if (!live) {
             const base=new URL('../../data/orbit-precision/',import.meta.url);
             const [m,buf]=await Promise.all([meta??fetch(new URL('ladder.json',base)).then(r=>r.json()),
@@ -480,11 +481,68 @@ function liveTick(now) {
     $('lv-rate').textContent=(rr>=0?'+':'−')+Math.abs(rr).toFixed(3)+' m/s '+(rr>=0?'receding':'approaching');
     $('lv-size').textContent=(angularDiameter(s.moon,1737400)*180/Math.PI*60).toFixed(3)+'′';
     $('lv-unc').textContent=weekCheck?'≈ '+fmt(weekCheck.meters,'model')+' after a week':'—';
+    if (now-lastRanging>=1000) { lastRanging=now; renderRanging(s,jdTdb,liveMod.utcMsToJd(simMs)); }
     const q=liveMod.meeusMoonJ2000(jdTdb), off=Math.hypot(q[0]-s.moon[0],q[1]-s.moon[1],q[2]-s.moon[2]);
     const hours=s.integratedS/3600;
     $('lv-source').textContent='Started from DE440 '+(hours<48?hours.toFixed(1)+' h':(hours/24).toFixed(1)+' d')+' earlier, then integrated with the full force model.'+
         (weekCheck?' Over the last whole week the same integration landed '+fmt(weekCheck.meters,'model')+' from DE440.':'')+
         ' The quick lunar formula used elsewhere on the site is '+Math.round(off/1000).toLocaleString('en-US')+' km away.';
+}
+
+// ─── Laser ranging: a station on the turning Earth to a reflector on the turning Moon ───
+let rgSites=[];
+function setupRanging() {
+    rgSites=obsMod.STATIONS.slice();
+    try {
+        const u=JSON.parse(localStorage.getItem('ppx_user_location')||'null');
+        if (u&&Number.isFinite(+u.lat)&&Number.isFinite(+u.lon))
+            rgSites.push({id:'you',name:'Your location'+(u.city?' ('+u.city+')':''),lat:+u.lat,lon:+u.lon,h:0,user:true});
+    } catch {}
+    const opt=(x)=>{ const o=document.createElement('option'); o.value=x.id; o.textContent=x.name; return o; };
+    $('rg-station').replaceChildren(...rgSites.map(opt));
+    $('rg-reflector').replaceChildren(...obsMod.REFLECTORS.map(opt));
+    for (const id of ['rg-station','rg-reflector','rg-ut1']) $(id).addEventListener('input',()=>{ lastRanging=0; });
+}
+const ns=x=>(x*1e9).toLocaleString('en-US',{maximumFractionDigits:1});
+const meters=x=>Math.abs(x)>=1000?(x/1000).toLocaleString('en-US',{maximumFractionDigits:3})+' km':x.toFixed(Math.abs(x)<1?3:2)+' m';
+function renderRanging(s,jdTdb,jdUtc) {
+    if (!obsMod||!s.bary) return;
+    const site=rgSites.find(x=>x.id===$('rg-station').value)??rgSites[0];
+    const refl=obsMod.REFLECTORS.find(x=>x.id===$('rg-reflector').value)??obsMod.REFLECTORS[0];
+    const u=$('rg-ut1').value.trim(), ut1=u===''?null:Number(u);
+    const ut1Known=ut1!=null&&Number.isFinite(ut1)&&Math.abs(ut1)<=0.9;
+    const opts={ut1MinusUtc:ut1Known?ut1:0,ut1Known,moonModel:weekCheck?.meters??null};
+    const shot={bary:s.bary,jdTdb,jdUtc,site,refl};
+    const r=obsMod.roundTrip(shot,opts);
+    const deg=x=>(x*180/Math.PI).toFixed(2)+'°';
+    $('rg-altaz').textContent='altitude '+deg(r.elevation)+' · azimuth '+deg(r.azimuth)+(r.visible?'':' · below the horizon');
+    $('rg-range').textContent=meters(r.topoRange);
+    $('rg-legs').textContent=r.bounce.toFixed(9)+' s up · '+(r.vacuum-r.bounce).toFixed(9)+' s down';
+    $('rg-zen').textContent=deg(r.reflectorZenith)+' from the reflector’s zenith';
+    const P=r.pieces, rows=[
+        ['Station → reflector distance at firing',P.instant],
+        ['Motion during the flight (light time)',P.lightTime],
+        ['Shapiro delay, Sun',P.shapiroSun],['Shapiro delay, Earth',P.shapiroEarth],['Shapiro delay, Moon',P.shapiroMoon],
+        ['Troposphere (532 nm)',r.visible?P.troposphere:null]];
+    $('rg-pieces').innerHTML=rows.map(([t,m])=>'<tr><th scope="row">'+t+'</th><td>'+(m==null?'—':meters(m))+'</td><td>'+(m==null?'—':ns(2*m/obsMod.C))+'</td></tr>').join('');
+    if (!r.visible) {
+        $('rg-trip').textContent='No shot';
+        $('rg-sigma').textContent='The Moon is below this station’s horizon. The light time through the Earth would be '+r.vacuum.toFixed(9)+' s.';
+        $('rg-budget').innerHTML='<tr><th scope="row" colspan="2">No budget: no shot from here now.</th></tr>';
+        $('rg-note').textContent='';
+        return;
+    }
+    const b=obsMod.errorBudget(shot,opts);
+    $('rg-trip').textContent=r.roundTrip.toFixed(9)+' s';
+    $('rg-sigma').textContent='± '+meters(b.total)+' one-way · ± '+ns(2*b.total/obsMod.C)+' ns round trip';
+    $('rg-budget').innerHTML=b.rows.map(x=>'<tr><th scope="row">'+x.label+'</th><td>'+meters(x.m)+'</td></tr>').join('')
+        +'<tr class="total"><th scope="row">Total (root sum of squares)</th><td>'+meters(b.total)+'</td></tr>'
+        +b.notModelled.map(x=>'<tr class="not"><th scope="row">Not modelled: '+x.term+'</th><td>'+x.size+'</td></tr>').join('');
+    const top=b.rows.reduce((a,x)=>x.m>a.m?x:a);
+    $('rg-note').textContent='The largest term now is '+top.short+'.'
+        +(ut1Known?'':' Entering UT1 − UTC from IERS Bulletin A removes the Earth-rotation term, which is hundreds of metres.')
+        +(site.user?' Your location has no height on file, so sea level is assumed.':'')
+        +' Station and reflector coordinates were written from memory, not copied from the ILRS logs; the budget carries them.';
 }
 
 function setMode(next) {

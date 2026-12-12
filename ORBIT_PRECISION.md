@@ -96,6 +96,55 @@ Run `node tests/orbit-precision-ladder.mjs` (the measurement section) and
 the browser spec's measurement test after ANY edit to `measure.js`,
 `forceBudget` or the panel.
 
+## From an observatory: predicting a laser-ranging round trip (2026-12-12)
+
+`js/orbit-precision/observe.js` (PURE) predicts what a lunar-laser-ranging
+station records: the round trip of a 532 nm pulse from a telescope on the
+turning Earth to a retroreflector on the turning Moon. Live mode only, in the
+"Laser ranging from an observatory" panel.
+
+- **Station**: WGS84 geodetic → Earth-fixed → GAST (GMST of UT1 + the
+  equation of the equinoxes) → nutation transposed (sun-precise.js's 4-term
+  series) → precession transposed into J2000. With nutation off the chain is
+  EXACTLY the inverse of live.js `subPoint` (gated to 1e-12 rad at six
+  stations). The nutation step is gated on the equation of the equinoxes
+  (the true equinox lands at RA −Δψ cos ε in mean coordinates), with the
+  reversed rotation as the negative control. Polar motion is not applied.
+- **Reflector**: selenographic → the IAU 2009 body axes (`moonAxes`, the
+  same that orient the C₂₂ force) at the bounce time. Gate: selenographic
+  (0, 0) faces Earth within 10° (libration).
+- **Light time** is solved in the BARYCENTRIC frame the dynamics are
+  integrated in, both legs iterated to 1e-14 s. Bodies move on
+  r + v·dt + ½a·dt² (three point masses; jerk over 2.6 s is µm). This needs
+  `bary` (Sun, Earth, Moon 6-states) from `createLive().state()`. Gate:
+  re-measuring the legs from the exported pieces closes to 1 mm; the light-time
+  correction equals the bounce geometry plus ½ û·(Δ₁ − Δ₂) plus the
+  transverse wander |Δ⊥|²/2ρ per leg. The control shows first-order ρ̇·t₁
+  alone misses it by metres: Earth's 30 km/s barycentric motion is why the
+  solve is barycentric.
+- **Shapiro** (γ = 1) for Sun (~8 m one-way), Earth (~4–8 cm) and Moon (mm),
+  closed form gated against a numerical integral to 1e-6.
+- **Troposphere**: Saastamoinen zenith hydrostatic delay at standard-atmosphere
+  pressure × the Marini–Murray wavelength factor at 532 nm ÷ its radio limit
+  × Chao's mapping. ~1.75 m zenith at Apache Point. All coefficients are FROM
+  MEMORY (`TROPO.verified: false`).
+- **Error budget**: each input is perturbed by its stated uncertainty and the
+  shot re-solved (`errorBudget`). UT1 − UTC unknown (±0.9 s) dominates at
+  ~200 m; it is gated against ω × r along the line of sight × 0.9 s (within
+  5 %), and once entered (±0.1 ms) it drops to centimetres. Then the station
+  and reflector coordinates (written from memory, ±100 m each, an upper
+  bound) and the IAU 2009 vs mean-Earth lunar frame (~150 m at the surface,
+  from memory) dominate. Tides, loading, GCRS→BCRS and plate motion are
+  listed with typical sizes, not computed (`BUDGET_NOT_MODELLED`).
+
+Measured on 12 Dec 2026 00:00 UTC, APOLLO → Apollo 15 at 20° elevation:
+2.684 s round trip, light-time correction +293 m, solar Shapiro 8.08 m,
+troposphere 4.97 m, budget ± 261 m one-way with UT1 unknown. A real LLR
+analysis reaches millimetres; this prediction is good to the size of its
+budget. Checking the station and reflector coordinates against the ILRS site
+logs and the published reflector solutions is the next step that would
+shrink it.
+
 ## What the curves measure
 
 The benchmark begins at JD 2460401.5 TDB, 1 April 2024. A module worker evolves three free bodies in their barycentric frame with J2000 equatorial axes. All quantities in the integrator are SI. Gravity is Newtonian with the option of a fixed-axis Earth quadrupole (J₂ = 0.00108263, equatorial radius 6,378,137 m) including the reaction on Earth. No softening, relativity, other planets, time-dependent tides, pole motion or lunar harmonics are included. The solar tide diagnostic describes differential gravity, without any body deformation.

@@ -121,6 +121,37 @@
       </div>
     </section>
   </div>
+  <section class="panel ranging live-panel" id="ranging" aria-label="Laser ranging prediction">
+    <h2>Laser ranging from an observatory</h2>
+    <p>The live numbers above are measured from Earth’s centre to the Moon’s. A lunar laser-ranging station fires a pulse from a telescope on the turning Earth at a reflector left on the Moon, and records the round trip. This panel predicts that number from the integrated states, with every delay the lab models listed and an error budget computed by perturbing each input and solving again.</p>
+    <div class="ranging-controls">
+      <label>Station <select id="rg-station"></select></label>
+      <label>Reflector <select id="rg-reflector"></select></label>
+      <label>UT1 − UTC (s) <input id="rg-ut1" type="number" step="0.0001" min="-0.9" max="0.9" placeholder="unknown" inputmode="decimal"></label>
+    </div>
+    <div class="ranging-out">
+      <div class="result"><div class="kicker">Predicted round trip</div><div class="value"><strong id="rg-trip">—</strong></div><small id="rg-sigma"></small></div>
+      <dl class="ranging-facts">
+        <div><dt>Moon seen from the station</dt><dd id="rg-altaz">—</dd></div>
+        <div><dt>Station → reflector now</dt><dd id="rg-range">—</dd></div>
+        <div><dt>Pulse leaves → bounces → returns</dt><dd id="rg-legs">—</dd></div>
+        <div><dt>Earth from the reflector</dt><dd id="rg-zen">—</dd></div>
+      </dl>
+    </div>
+    <div class="ranging-tables">
+      <div class="scroll" tabindex="0" role="region" aria-label="What makes up the round trip">
+        <table><caption>What makes up the round trip <small>(one-way equivalent)</small></caption>
+          <thead><tr><th>Term</th><th>Metres</th><th>ns, round trip</th></tr></thead>
+          <tbody id="rg-pieces"></tbody></table>
+      </div>
+      <div class="scroll" tabindex="0" role="region" aria-label="Error budget of the prediction">
+        <table><caption>Error budget <small>(one-way, 1σ-like)</small></caption>
+          <thead><tr><th>Source</th><th>Metres</th></tr></thead>
+          <tbody id="rg-budget"></tbody></table>
+      </div>
+    </div>
+    <p id="rg-note"></p>
+  </section>
   <section class="panel compare">
     <div class="row">
       <h2>Orbit diagnostics</h2>
@@ -196,6 +227,7 @@
     <p><b>Solar tide and jerk.</b> The tide is the Sun’s acceleration of the Moon minus its acceleration of Earth. Jerk is the time derivative of that vector in inertial axes. We show their magnitudes at the nearest sample for the displayed orbit. The CSV also contains the six signed components in SI units.</p>
     <p><b>Force model ladder.</b> Each rung adds one effect to the last, in this order: Earth’s J₂–J₄ zonal harmonics about the IAU 1976 pole of date; Mercury to Pluto as point masses at their DE440 system barycentres; general relativity as the Einstein–Infeld–Hoffmann first post-Newtonian equations (β = γ = 1); the Moon’s J₂ about the IAU 2009 lunar pole; and its C₂₂ in the IAU 2009 body frame. The Earth and Moon orientations are prescribed by those IAU models, not integrated, so the torques on them are not modelled. Not included: asteroids, Earth tides and their lag, nutation, higher lunar harmonics and integrated lunar librations. The numbers beside each rung are the peak sampled gap of an independent DOP853 solution to DE440 over the chosen duration. The order matters: the same terms added in a different order would be credited differently.</p>
     <p><b>Live mode.</b> Weekly DE440 states for 2025–2035 are stored with the page. The model starts from the latest stored week and integrates the full force ladder to the current second. At the 2024 benchmark the full model stays within about 0.11 m of DE440 over 30 days, so a week-long integration adds only centimetres. The page converts UTC to TDB with 69.184 s plus the 1.7 ms annual term. It treats UT1 as UTC for Earth’s rotation. The quick lunar series used elsewhere on the site, Meeus chapter 47 top terms, is shown for comparison. The range rate is the Moon’s radial velocity from Earth’s centre. The angular diameter uses the IAU mean lunar radius of 1737.4 km. The round trip is centre to centre, not station to reflector. The model uncertainty is the measured gap after a week-long integration against DE440’s next weekly state. Nothing in this mode comes from a live data feed. Only the clock is live.</p>
+    <p><b>Laser ranging.</b> The station’s WGS84 position is turned into J2000 by Greenwich apparent sidereal time (GMST of UT1 plus the equation of the equinoxes), a four-term nutation series and IAU 1976 precession. Polar motion is not applied. The reflector is placed on the Moon with the IAU 2009 body axes, the same ones that orient the C₂₂ force, at the bounce time. The light travel is solved in the barycentric frame that the dynamics are integrated in. The station, Earth and Moon move during the 2.6 s flight, and each leg is iterated until it converges. The Shapiro delays of the Sun (about 8 m), Earth (about 5 cm) and Moon are added in the closed form for a straight path. The troposphere is Saastamoinen’s zenith delay at a standard-atmosphere pressure, scaled to the 532 nm laser with the Marini–Murray wavelength factor, with Chao’s mapping function. The error budget re-solves the shot with each input moved by its stated uncertainty. Earth’s rotation dominates until UT1 − UTC is entered from IERS Bulletin A. Station and reflector coordinates and the tropospheric coefficients were written from memory and are not checked against the ILRS site logs or the papers. The 100 m coordinate term is an upper bound, since only the part along the line of sight moves the range. The terms listed as not modelled are typical sizes, not computed. A real LLR analysis reaches millimetres; this prediction is good to the size of its budget, and it says so.</p>
     <p><b>View.</b> The 3D view is geocentric, with ecliptic north up, in true scale (1 unit = 1,000 km). Earth turns at the real sidereal angle. The Moon is oriented by the IAU 2009 model, which also orients the C₂₂ force. Sunlight comes from the integrated Sun direction. The optional ×8 enlarges only the radii. The pink arrow points from the computed Moon to DE440’s, magnified by the printed factor. The Sun is at its true distance, so in most framings it is off screen. A marker on the edge points to it, and the Sun view frames it beside Earth. Shadows are computed: each point on Earth and the Moon works out how much of the solar disc it can see past the other body, at true radii. So the umbra, penumbra and eclipses fall where and when the model puts them, with no shadow painted on. The faint cones are those shadows drawn as guides: Earth’s umbra (copper) and penumbra (blue), and the Moon’s umbra toward Earth. Some display choices are disclosed here. During totality the Moon’s copper is drawn 4× brighter than the real 1.2 % transmission. Earthshine is drawn far above its real level. Earth’s night lights are a composite NASA map, not tonight’s. The atmosphere is a glow about 140 km deep, and the Sun’s halo is decorative. Eclipse readouts in live mode use the classical shadow geometry, without the ~2 % atmospheric enlargement of Earth’s shadow. The star background is decorative. Without WebGL the page falls back to a 2D projection onto an inclined ecliptic view that rotates with the Sun’s projected direction. The timeline interpolates with cubic Hermite polynomials for display only. CSV and error diagnostics use computed samples.</p>
   </details>
   <noscript>This simulation requires JavaScript.</noscript>

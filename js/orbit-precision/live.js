@@ -68,6 +68,8 @@ export function createLive(ladder, table) {
                 jdTdb, seedJd: first + seedRow * stepDays, integratedS: t,
                 moon: [y[12] - y[6], y[13] - y[7], y[14] - y[8], y[15] - y[9], y[16] - y[10], y[17] - y[11]],
                 sun: [y[0] - y[6], y[1] - y[7], y[2] - y[8], y[3] - y[9], y[4] - y[10], y[5] - y[11]],
+                // Barycentric Sun, Earth, Moon 6-states (observe.js solves light time in this frame).
+                bary: Array.from(y.subarray(0, 18)),
             };
         },
         /** DE440's own geocentric Moon at table row `row` (for checks). */

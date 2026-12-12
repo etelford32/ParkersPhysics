@@ -54,7 +54,7 @@ body {margin:0;background:#050611;color:#f1f5ff;color-scheme:dark;font:14px/1.5 
 #goal {font-size:12px;color:var(--c-storm)}
 #goal.good {color:var(--c-loc)}
 .compare,.peaks,#method {margin-top:16px}
-#lab :is(.compare,.peaks,.budget,details) p {font-size:13px;margin-top:8px;max-width:95ch}
+#lab :is(.compare,.peaks,.budget,.ranging,details) p {font-size:13px;margin-top:8px;max-width:95ch}
 #legend {display:flex;gap:18px;flex-wrap:wrap;margin:14px 0 6px}
 #legend span,th span {display:inline-flex;align-items:center;gap:7px;font-size:13px;white-space:nowrap;font-weight:550}
 #legend span:before,th span:before {content:"";width:10px;height:10px;background:var(--line);border-radius:50%}
@@ -154,3 +154,22 @@ summary {cursor:pointer;font-size:16px}
 .budget-key span.dash::before {border-top-style:dashed}
 .budget-key span.dot::before {border-top-style:dotted}
 #budget-note {color:#b5c2da;font-size:13px}
+
+/* Laser ranging (live mode only) */
+#lab:has(.space[data-mode=bench]) .live-panel {display:none}
+.ranging-controls {display:flex;flex-wrap:wrap;gap:12px 18px;margin:12px 0}
+.ranging-controls label {display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#adbbd6}
+.ranging-controls input {width:9em}
+.ranging-out {display:grid;grid-template-columns:minmax(220px,auto) 1fr;gap:18px;align-items:start}
+.ranging-facts {margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 18px}
+.ranging-facts dt {color:#a7b7d2;letter-spacing:.12em;text-transform:uppercase;font:600 9.5px/1.4 system-ui}
+.ranging-facts dd {margin:0;font:500 13px ui-monospace,monospace;color:#e6f3ff}
+.ranging-tables {display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:14px}
+.ranging-tables caption {text-align:left;font-weight:600;color:#dbe6fa;padding-bottom:6px}
+.ranging-tables caption small {color:#8e9bb6;font-weight:400}
+.ranging-tables th[scope=row] {white-space:normal;font-weight:400;color:#dbe6fa;padding-right:12px}
+.ranging-tables tr.total :is(th,td) {font-weight:700;border-top:1px solid #354663}
+.ranging-tables tr.not :is(th,td) {color:#8e9bb6}
+.ranging-tables td {white-space:nowrap}
+#rg-note {color:#b5c2da;font-size:13px}
+@media (max-width:700px){.ranging-out{grid-template-columns:1fr}}

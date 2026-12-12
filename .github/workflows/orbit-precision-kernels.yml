@@ -3,7 +3,7 @@
 #   orbit-precision.mjs         the original 54 runs: three integrators × three
 #                               spans × point/J2 physics against DE440 and the
 #                               independent DOP853 solution, plus the solar jerk
-#   orbit-precision-ladder.mjs  forces.js against the numpy implementation of the
+#   orbit-precision-ladder.mjs  (also observe.js: the laser-ranging shot) forces.js against the numpy implementation of the
 #                               same formulas (ladder.f32) for every rung, the
 #                               measured ladder pinned, the EIH perihelion advance
 #                               (Mercury, 43″/century; Newtonian control), the IAU
