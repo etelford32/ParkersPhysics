@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'cme-shared-shock-scoring', date: '2026-12-12', pr: null,
+      title: 'CME Forecast: one shock, one score: arrivals claimed by several CMEs are now set aside until checked', kind: 'fix',
+      section: 'space-weather', icon: 'flux-rope',
+      summary: 'Our forecast ledger matches each CME to the solar-wind shock seen at L1, one CME at a time, so a single shock could be credited to two or three CMEs at once. Those shared arrivals are now marked on the page and kept out of every arrival-time score until a person confirms which CME it was.',
+      highlights: [
+          'Fixed: the leaderboard averaged every claim, so one shock on 9 September, credited to three different CMEs, made our flux-rope model look about a day early on average. On arrivals with a shock of their own it is within 12 hours on all three, with a mean error of 6.7 hours.',
+          'Nothing is hidden: shared-shock arrivals stay in the record, are labelled "Shared shock at L1" with the CMEs they share it with, and still count for the magnetic-field scores. Each model on the leaderboard says how many arrivals were timed and how many were set aside.',
+          'The samples are small (two or three unique arrivals per model so far), so these timing numbers are still fragile. The count of shared arrivals is shown so you can judge that yourself.',
+      ],
+      links: [{ href: 'cme-forecast.html' }, { href: 'flux-rope-live.html' }] },
     { id: 'flux-rope-kink-stability', date: '2026-12-11', pr: null,
       title: 'Flux Rope Simulator: will this CME twist itself out of shape before it reaches Earth?', kind: 'improvement',
       section: 'space-weather', icon: 'flux-rope',

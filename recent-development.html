@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 90 updates, logged sprint by sprint, last updated Dec 11, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Flux Rope Simulator: will this CME twist itself out of shape before it reaches Earth?.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Flux Rope Simulator: will this CME twist itself out of shape before it reaches Earth?.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 91 updates, logged sprint by sprint, last updated Dec 12, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: CME Forecast: one shock, one score: arrivals claimed by several CMEs are now set aside until checked.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: CME Forecast: one shock, one score: arrivals claimed by several CMEs are now set aside until checked.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>90</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 11, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>91</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 12, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>20</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>7</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>11</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="flux-rope-kink-stability" data-kind="improvement" data-section="space-weather">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>20</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>7</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>12</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="cme-shared-shock-scoring" data-kind="fix" data-section="space-weather">
+  <div class="rd-entry-date"><time datetime="2026-12-12">Dec 12</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 2.8c0 4.6 10 5.6 10 9.2s-10 4.6-10 9.2"/><path d="M17 2.8c0 4.6-10 5.6-10 9.2s10 4.6 10 9.2"/><path d="M8.8 8h6.4M8.8 16h6.4"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-fix">Fix</span><span class="rd-section">Space Weather</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#cme-shared-shock-scoring" class="rd-anchor" title="Link to this update">CME Forecast: one shock, one score: arrivals claimed by several CMEs are now set aside until checked</a></h3>
+    <p class="rd-entry-summary">Our forecast ledger matches each CME to the solar-wind shock seen at L1, one CME at a time, so a single shock could be credited to two or three CMEs at once. Those shared arrivals are now marked on the page and kept out of every arrival-time score until a person confirms which CME it was.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(3)</span></summary><ul><li>Fixed: the leaderboard averaged every claim, so one shock on 9 September, credited to three different CMEs, made our flux-rope model look about a day early on average. On arrivals with a shock of their own it is within 12 hours on all three, with a mean error of 6.7 hours.</li><li>Nothing is hidden: shared-shock arrivals stay in the record, are labelled &quot;Shared shock at L1&quot; with the CMEs they share it with, and still count for the magnetic-field scores. Each model on the leaderboard says how many arrivals were timed and how many were set aside.</li><li>The samples are small (two or three unique arrivals per model so far), so these timing numbers are still fragile. The count of shared arrivals is shown so you can judge that yourself.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="cme-forecast.html">Open CME Forecast <span aria-hidden="true">&rarr;</span></a><a class="rd-open" href="flux-rope-live.html">Open Compounding Watch <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="flux-rope-kink-stability" data-kind="improvement" data-section="space-weather">
   <div class="rd-entry-date"><time datetime="2026-12-11">Dec 11</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 2.8c0 4.6 10 5.6 10 9.2s-10 4.6-10 9.2"/><path d="M17 2.8c0 4.6-10 5.6-10 9.2s10 4.6 10 9.2"/><path d="M8.8 8h6.4M8.8 16h6.4"/></svg></div>
   <div class="rd-entry-body">

@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Fri, 11 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sat, 12 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>CME Forecast: one shock, one score: arrivals claimed by several CMEs are now set aside until checked</title>
+      <link>https://parkersphysics.com/recent-development.html#cme-shared-shock-scoring</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#cme-shared-shock-scoring</guid>
+      <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Space Weather</category>
+      <description>&lt;p&gt;Our forecast ledger matches each CME to the solar-wind shock seen at L1, one CME at a time, so a single shock could be credited to two or three CMEs at once. Those shared arrivals are now marked on the page and kept out of every arrival-time score until a person confirms which CME it was.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Fixed: the leaderboard averaged every claim, so one shock on 9 September, credited to three different CMEs, made our flux-rope model look about a day early on average. On arrivals with a shock of their own it is within 12 hours on all three, with a mean error of 6.7 hours.&lt;/li&gt;&lt;li&gt;Nothing is hidden: shared-shock arrivals stay in the record, are labelled &amp;quot;Shared shock at L1&amp;quot; with the CMEs they share it with, and still count for the magnetic-field scores. Each model on the leaderboard says how many arrivals were timed and how many were set aside.&lt;/li&gt;&lt;li&gt;The samples are small (two or three unique arrivals per model so far), so these timing numbers are still fragile. The count of shared arrivals is shown so you can judge that yourself.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Flux Rope Simulator: will this CME twist itself out of shape before it reaches Earth?</title>
@@ -506,16 +516,6 @@
       <category>Platform</category>
       <category>Platform</category>
       <description>&lt;p&gt;Weather frames and sealed days of geomagnetic minute data are archived to R2, and the hourly temperature-extremes pass now runs in 0.04 s instead of 31–36 s.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>The Moon, lit by today&#39;s Sun</title>
-      <link>https://parkersphysics.com/recent-development.html#moon-live</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#moon-live</guid>
-      <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Solar System</category>
-      <description>&lt;p&gt;The Moon page now runs on a live lunar ephemeris — phase, libration and terminator are today&amp;#39;s — and gains a stagnant-lid mantle, a Monte-Carlo exosphere, and a Neukum crater field.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Phase, synodic age and distance in the HUD come from the same geometry that draws the terminator.&lt;/li&gt;&lt;li&gt;&amp;quot;Earth&amp;#39;s view&amp;quot; puts the camera where you are standing tonight.&lt;/li&gt;&lt;li&gt;The interior reproduces the measured moment of inertia (0.3930 vs 0.3931).&lt;/li&gt;&lt;li&gt;Exosphere atoms hop, escape, photoionise and cold-trap — argon piles up before dawn, as observed.&lt;/li&gt;&lt;li&gt;Proposed colony sites and Earth-launch windows link straight into the Mission Planner.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/moon.html&quot;&gt;Open The Moon&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/colony.html&quot;&gt;Open Lunar Colony&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/mission-planner.html&quot;&gt;Open Mission Planner&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

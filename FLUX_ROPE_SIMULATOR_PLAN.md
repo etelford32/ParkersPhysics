@@ -424,7 +424,8 @@ the same crate.
   shared (09-09 ×3, 09-16 11:00 ×2, and 12-04 09:15 ×2 — new), 7
   ambiguous; the leaderboard view under the rule reads flux-rope 6.7 h
   on 3 timed. The view's twin is `supabase-cme-shared-shock-migration.sql`
-  (WRITTEN, NOT APPLIED). Still open: the eruption-outlook resolver and
+  (APPLIED 2026-12-12: view gained n_timed / n_ambiguous; cme-forecast.html
+  shows shared-shock arrivals and the timed/excluded counts). Still open: the eruption-outlook resolver and
   the catalogue 'cme' study match shocks on their own and are not ported.
   NEW GATES (now in CI — .github/workflows/flux-rope-validation.yml; no
   flux-rope node gate ran in CI before): tests/flux-rope-ledger-real.mjs,

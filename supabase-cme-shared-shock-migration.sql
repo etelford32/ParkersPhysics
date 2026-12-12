@@ -1,5 +1,6 @@
--- supabase-cme-shared-shock-migration.sql — written 2026-12-12, NOT APPLIED
--- (author's go). Idempotent: CREATE OR REPLACE VIEW, new columns APPENDED
+-- supabase-cme-shared-shock-migration.sql — written 2026-12-12, APPLIED
+-- 2026-12-12 on the author's go (migration `cme_shared_shock_ambiguity`;
+-- after it flux-rope-v1 reads MAE 6.7 h on 3 timed, 3 ambiguous). Idempotent: CREATE OR REPLACE VIEW, new columns APPENDED
 -- (Postgres requires the existing columns keep their names, types, order).
 --
 -- One detected shock credited to SEVERAL CMEs is AMBIGUOUS and leaves the

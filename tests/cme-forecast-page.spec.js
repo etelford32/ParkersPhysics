@@ -36,7 +36,7 @@ test.describe('CME Forecast public page', () => {
             body: JSON.stringify({ data: {
                 updated: iso(-.25),
                 models: [
-                    { model_id: 'flux-rope-v1', is_hindcast: false, n_scored: 5, mae_hours: 7.6, bias_hours: -1.4, hits_12h: 4 },
+                    { model_id: 'flux-rope-v1', is_hindcast: false, n_scored: 5, mae_hours: 7.6, bias_hours: -1.4, hits_12h: 3, n_timed: 3, n_ambiguous: 2 },
                     { model_id: 'dbm-v1', is_hindcast: false, n_scored: 12, mae_hours: 10.2, bias_hours: 2.3, hits_12h: 7 },
                 ],
                 events: [
@@ -56,7 +56,18 @@ test.describe('CME Forecast public page', () => {
                             p_hit: .71, min_bz_p50: -11, min_bz_p5: -24,
                             flare: { class: 'M8.4', region: 14111 },
                         } },
-                        truth: { arrived: true, shock: iso(-130), min_bz_nt: -14, v_kms: 690 },
+                        truth: { arrived: true, shock: iso(-130), min_bz_nt: -14, v_kms: 690, ambiguous: false, shared_with: [] },
+                    },
+                    {
+                        // Its shock is also credited to another CME: kept in the
+                        // record, shown as shared, and out of the timing score.
+                        event_id: 'PP-SHARED-M21', donki_id: '2026-08-09T02:00-CME-002', launch: iso(-220), speed_kms: 610,
+                        forecasts: { 'flux-rope-v1': {
+                            issued_at: iso(-219), predicted: iso(-180), early: iso(-188), late: iso(-172),
+                            p_hit: .55, min_bz_p50: -8, min_bz_p5: -19,
+                            flare: { class: 'M2.1', region: 14102 },
+                        } },
+                        truth: { arrived: true, shock: iso(-150), min_bz_nt: -9, v_kms: 520, ambiguous: true, shared_with: ['PP-OTHER-CME'] },
                     },
                 ],
             } }),
@@ -73,11 +84,21 @@ test.describe('CME Forecast public page', () => {
         await expect(page.locator('#cmef-active-count')).toHaveText('1');
         await expect(page.locator('#cmef-next-phit')).toHaveText('82%');
         await expect(page.locator('#cmef-bz')).toHaveText('-17 nT');
-        await expect(page.locator('#cmef-event-list .cmef-ledger-card')).toHaveCount(2);
+        await expect(page.locator('#cmef-event-list .cmef-ledger-card')).toHaveCount(3);
         await expect(page.locator('#cmef-event-list')).toContainText('X1.2 · AR14126');
         await expect(page.locator('#cmef-event-list')).toContainText('Outcome pending');
         await expect(page.locator('#cmef-event-list')).toContainText('L1 error +2.0 h');
         await expect(page.locator('#cmef-skill-grid')).toContainText('7.6 h');
+        // Shared-shock arrivals: counted, named, and kept out of the timing.
+        const shared = page.locator('#cmef-event-list .cmef-ledger-card[data-event-id="PP-SHARED-M21"]');
+        await expect(shared).toContainText('Shared shock at L1');
+        await expect(shared).toContainText('shared shock, not timed');
+        await expect(page.locator('#cmef-event-list .cmef-ledger-card[data-event-id="PP-SCORED-M84"]')).toContainText('Verified at L1');
+        const timed = page.locator('#cmef-skill-grid .cmef-skill-timed').first();
+        await expect(timed).toContainText('Timing over 3 arrivals');
+        await expect(timed).toContainText('2 shared-shock arrivals excluded');
+        // ≤12 h rate is over the TIMED arrivals (3 of 3), never 3 of 5.
+        await expect(page.locator('#cmef-skill-grid .cmef-skill-row.primary')).toContainText('100%');
         await expect(page.locator('#cmef-timeline')).toHaveAttribute('data-ready', 'true');
 
         // A real month calendar: six weeks of cells, Sunday-first, with the
