@@ -38,3 +38,19 @@ At standard precision (1 h fixed or 1e-12 adaptive tolerance), peak 30-day posit
 | Yoshida 4 | 295.55 | 18.32 |
 
 The independent model differs from DE440 by up to 313.72 m with J₂ and 844.12 m without it. The 100 m goal is still open. The 365-day and 3,652-day J₂ gaps are about 4.65 km and 64.3 km. Compare the same dates and sampling when introducing new forces. For each addition, regenerate the matching independent solution before attributing any improvement to the physics.
+
+## Phase 2 sensitivity experiment
+
+Run `python scripts/orbit-tides.py` with NumPy and SciPy. No kernel download is
+needed. Levels 0, 1 and 2 are point masses, Earth J₂, and both J₂ terms.
+Both integrators share a force function. Levels 0 and 1 additionally check
+the independent relative-coordinate tracks to 1 cm. The jerk test uses
+a centered derivative along the instantaneous velocity.
+
+The lunar term uses an illustrative unnormalized J₂ of 0.0002033 at 1738 km
+and fixed approximate ecliptic north. See [GRAIL degree-two research](https://doi.org/10.1002/2013JE004559).
+This is a sensitivity test without a measured pole or C₂₂. Sampled peaks
+over the first 30 days are 844.12, 313.72 and 343.49 m. Do not infer the
+sign of a full lunar figure correction from the change in peak norm.
+Before browser adoption, test a matching principal-axis orientation and
+degree-two field against an independent force implementation and other epochs.
