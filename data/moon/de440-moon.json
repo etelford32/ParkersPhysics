@@ -1,0 +1,47 @@
+{
+ "source": {
+  "what": "JPL DE440, ASCII Chebyshev records copied verbatim (items 10 Moon geocentric, 12 nutation, 13 lunar mantle libration)",
+  "from": "https://ssd.jpl.nasa.gov/ftp/eph/planets/ascii/de440/",
+  "sha256": {
+   "header.440": "0f4636b663e6f00af9efa2b605ef23635489f56b23dd1a5e3821d3acc6ac3359",
+   "ascp01950.440": "e24f6356225f7d912e35af2ebc5f9bcf6fb0425c53aa92b5d7243cb063477286",
+   "testpo.440": "45084a7f406b8e41032e7d99dd8042d4df97a9f752a68c06d1a27af16693429f"
+  }
+ },
+ "jdFrom": 2460656.5,
+ "jdTo": 2464720.5,
+ "records": 127,
+ "width": 514,
+ "intervalDays": 32.0,
+ "order": [
+  "moon",
+  "nutation",
+  "libration"
+ ],
+ "layout": {
+  "moon": {
+   "item": 10,
+   "start": 441,
+   "ncoef": 13,
+   "nsub": 8,
+   "ncomp": 3
+  },
+  "nutation": {
+   "item": 12,
+   "start": 819,
+   "ncoef": 10,
+   "nsub": 4,
+   "ncomp": 2
+  },
+  "libration": {
+   "item": 13,
+   "start": 899,
+   "ncoef": 10,
+   "nsub": 4,
+   "ncomp": 3
+  }
+ },
+ "units": "moon km (geocentric, ICRF); nutation and libration radians; time TDB Julian date",
+ "AU_km": 149597870.7,
+ "EMRAT": 81.30056822149722
+}

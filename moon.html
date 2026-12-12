@@ -605,7 +605,7 @@ body { width:100%; min-height:100vh; overflow-x:hidden; background:#000; color:#
                 <div>Smith et al. (1999) — the Leonid-storm sodium tail spike</div>
                 <div>IAU Gazetteer of Planetary Nomenclature — landmark positions</div>
                 <div>Relief — LRO-derived height raster (Wikimedia); displaced geometry drawn at 4×, gray levels mapped to the nominal ±10 km lunar span</div>
-                <div>Sun, Earth, phase, libration, distance — Meeus ch. 47/53 on the site's lunar ephemeris (js/moon-ephemeris.js), optical libration only</div>
+                <div id="src-ephem">Sun, Earth, phase, libration, distance — Meeus ch. 47/53 on the site's lunar ephemeris (js/moon-ephemeris.js), optical libration only</div>
                 <div>Craters — Neukum, Ivanov &amp; Hartmann 2001 · Hartmann 1984 · Pike 1977</div>
                 <div>Exosphere transport — Hodges 1973 / Butler 1997 class Monte-Carlo, toy resolution</div>
             </div>
@@ -761,10 +761,22 @@ onResize();
 const DEG = Math.PI / 180;
 let geo = lunarGeometry(new Date());
 let _geoAt = Date.now();
+// JPL DE440's OWN Moon (js/de440-moon.js, 2025–2035): its geocentric position
+// and the TOTAL libration from the mantle's real orientation. Loaded after
+// first paint; until it lands (or if it fails, or outside its years) the
+// Meeus path answers and the sources line says which.
+let deMoon = null;
+import('./js/de440-moon.js').then(m => m.loadDe440Moon(new URL('./data/moon/', location.href)))
+    .then(d => { deMoon = d; _geoAt = -Infinity; })
+    .catch(() => {});
 function refreshGeometry(nowMs) {
     if (nowMs - _geoAt < 10_000) return geo;
-    geo = lunarGeometry(new Date(nowMs));
+    geo = lunarGeometry(new Date(nowMs), { de: deMoon });
     _geoAt = nowMs;
+    const src = document.getElementById('src-ephem');
+    if (src) src.textContent = geo.source === 'de440'
+        ? 'Sun, Earth, phase, libration, distance — JPL DE440: the Moon’s own position and orientation (total libration, optical + physical), 2025–2035; Sun from VSOP87D'
+        : 'Sun, Earth, phase, libration, distance — Meeus ch. 47/53 on the site’s lunar ephemeris (js/moon-ephemeris.js), optical libration only';
     return geo;
 }
 const sunBody = new THREE.Vector3(geo.sunDir.x, geo.sunDir.y, geo.sunDir.z);

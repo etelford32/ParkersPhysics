@@ -734,3 +734,9 @@ export function stateToElements(r, v, mu) {
 // Expose the existing SI packed-state derivative for independent integrators.
 // Callers supply their own output and acceleration scratch arrays.
 export { _deriv as gravityDerivative };
+
+// The Fehlberg 7(8) tableau and Yoshida-4 coefficients, read-only, for the
+// Orbit Precision Lab's time-dependent force models (js/orbit-precision/
+// forces.js), so the lab steps with these exact coefficients, not a copy.
+export const RKF78_TABLEAU = Object.freeze({ stages: RK_S, beta: RK_BETA, c8: RK_C8, errW: RK_ERR_W });
+export const YOSHIDA4_COEFFS = Object.freeze({ drift: C_COEF, kick: D_COEF });

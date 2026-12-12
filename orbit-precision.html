@@ -4,19 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orbit Precision Lab · Parkers Physics</title>
-<meta name="description" content="Simulate the Sun, Earth and Moon. Compare three orbital integrators to JPL DE440 and isolate numerical error from the effects of simplified gravity.">
+<meta name="description" content="Simulate the Sun, Earth and Moon in 3D, live or from a fixed benchmark. Add planets, relativity and the Moon’s shape one force at a time and measure the Moon’s orbit and Earth’s orbit around the Sun against JPL DE440.">
 <link rel="canonical" href="https://parkersphysics.com/orbit-precision.html">
 <link rel="icon" href="/icons/favicon-32x32.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Parkers Physics">
 <meta property="og:url" content="https://parkersphysics.com/orbit-precision.html">
 <meta property="og:title" content="Orbit Precision Lab · Parkers Physics">
-<meta property="og:description" content="How closely can three bodies predict the Moon’s orbit? Test your model against JPL DE440.">
+<meta property="og:description" content="How closely can a simulation predict the Moon’s orbit and Earth’s orbit around the Sun? Test it against JPL DE440.">
 <meta property="og:image" content="https://parkersphysics.com/static/og/moon.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="js/design-tokens.css">
 <link rel="stylesheet" href="js/nav-styles.css">
 <link rel="stylesheet" href="js/orbit-precision/lab.css">
+<script type="importmap">
+{"imports":{
+    "three":         "/js/vendor/three-0.160.0/three.module.js",
+    "three/addons/": "/js/vendor/three-0.160.0/jsm/"
+}}
+</script>
 </head>
 <body>
 <nav aria-label="Primary navigation"></nav>
@@ -26,7 +32,7 @@
     <div>
       <div class="kicker"><a href="local-space.html">Solar system</a> / Orbital mechanics</div>
       <h1>Orbit Precision Lab</h1>
-      <p>How closely can a three-body simulation predict the Moon’s orbit?</p>
+      <p>How closely can a simulation predict the Moon’s orbit around Earth, and Earth’s around the Sun? Add the physics one force at a time and measure both against JPL DE440.</p>
     </div>
     <div class="actions">
       <a href="#method" id="explain">Method</a>
@@ -35,31 +41,92 @@
   </header>
   <div class="layout">
     <section class="stage panel" aria-label="Orbit viewer">
-      <div class="space">
+      <div class="modes" role="tablist" aria-label="Simulation clock">
+        <button role="tab" id="mode-bench" aria-selected="true">Benchmark · 1 Apr 2024</button>
+        <button role="tab" id="mode-live" aria-selected="false"><span class="dot" aria-hidden="true"></span>Live · now</button>
+      </div>
+      <div class="space" data-mode="bench">
+        <div id="orbit3d" aria-label="3D view of the Sun, Earth and Moon in true positions. Drag to orbit, scroll to zoom."></div>
         <canvas id="orbit" aria-label="Computed lunar track in a rotating Earth-centered view with the Sun to the left."></canvas>
+        <div class="labels" aria-hidden="true"><span id="lbl-earth">Earth</span><span id="lbl-moon">Moon</span><span id="lbl-sun">Sun</span></div>
+        <button type="button" id="sun-edge" class="sun-edge" hidden title="The Sun is out of frame — show it"><span class="arrow" aria-hidden="true">➜</span> Sun <small id="sun-dist"></small></button>
         <div class="hud">
-          <div><div class="kicker">Earth–Moon distance</div><strong id="distance">—</strong></div>
-          <label><span class="sr">Orbit to display</span><select id="solver">
+          <div><div class="kicker" id="distance-label">Earth–Moon distance</div><strong id="distance">—</strong></div>
+          <label class="bench-only"><span class="sr">Orbit to display</span><select id="solver">
             <option>RK4</option><option>RKF 7/8</option><option>Yoshida 4</option>
           </select></label>
         </div>
-        <div class="tides">
+        <div class="live-hud live-only" aria-live="off">
+          <button id="lv-more" type="button" aria-expanded="false" aria-controls="lv-list">All readouts</button>
+          <dl id="lv-list">
+            <div><dt>Phase</dt><dd id="lv-phase">—</dd></div>
+            <div><dt>Moon RA / Dec (J2000)</dt><dd id="lv-radec">—</dd></div>
+            <div><dt>Overhead at</dt><dd id="lv-sub">—</dd></div>
+            <div><dt>Light time · round trip</dt><dd id="lv-light">—</dd></div>
+            <div><dt>Range rate</dt><dd id="lv-rate">—</dd></div>
+            <div><dt>Angular diameter</dt><dd id="lv-size">—</dd></div>
+            <div><dt>Model uncertainty</dt><dd id="lv-unc">—</dd></div>
+            <div><dt>Model vs DE440 now</dt><dd id="lv-gap">—</dd></div>
+            <div><dt>Earth–Sun distance</dt><dd id="lv-au">—</dd></div>
+            <div><dt>Earth’s orbital speed</dt><dd id="lv-vorb">—</dd></div>
+            <div><dt>Sun’s longitude (of date)</dt><dd id="lv-season">—</dd></div>
+            <div><dt>Earth’s orbit, model uncertainty</dt><dd id="lv-earth-unc">—</dd></div>
+            <div><dt>Earth’s rotation</dt><dd id="lv-earthrot">—</dd></div>
+            <div><dt>Sun’s rotation (seen from Earth)</dt><dd id="lv-sunrot">—</dd></div>
+            <div><dt>Active regions</dt><dd id="lv-regions">—</dd></div>
+          </dl>
+        </div>
+        <div class="tides bench-only">
           <div><span class="kicker">Solar tide</span><strong id="tide">—</strong></div>
-          <small>Sizes off scale</small>
+          <small id="arrow-note"></small>
           <div><span class="kicker">Solar tidal jerk</span><strong id="jerk">—</strong></div>
+        </div>
+        <div class="tides live-only"><small id="lv-source"></small></div>
+        <div class="views" role="group" aria-label="Camera">
+          <button data-view="overview" aria-pressed="false" title="Whole Earth–Moon system">Overview</button>
+          <button data-view="follow" aria-pressed="false" title="Ride along beside the Moon">Moon</button>
+          <button data-view="sun" aria-pressed="true" title="Earth and Moon with the Sun behind them, at its true distance">Sun</button>
+          <button data-view="telescope" aria-pressed="false" title="The Moon from Earth, with today’s phase and libration"><span class="vw">Moon from Earth</span><span class="vn">☾ scope</span></button>
+          <button data-view="sunscope" aria-pressed="false" title="The Sun from Earth: its rotation and, in live mode, today’s active regions"><span class="vw">Sun from Earth</span><span class="vn">☉ scope</span></button>
+          <label class="scale"><input type="checkbox" id="guides" checked> Guides</label>
+          <label class="scale"><input type="checkbox" id="bigger" checked> Bodies ×8</label>
         </div>
         <div id="status" role="status">Computing trajectories…</div>
       </div>
-      <fieldset class="transport" disabled>
+      <fieldset class="transport bench-only" disabled>
         <button id="play" aria-label="Play"></button>
         <button id="reset" aria-label="Return to start" title="Return to start"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8a7 7 0 1 1 1 7M3 3v5h5"/></svg></button>
-        <input type="range" id="time" min="0" max="120" value="0" aria-label="Elapsed simulation time">
+        <div class="tl" id="tl">
+          <div class="tl-events" id="tl-events" role="group" aria-label="Moon events: select one to jump to it"></div>
+          <input type="range" id="time" min="0" max="120" value="0" aria-label="Elapsed simulation time" aria-keyshortcuts="Space Comma Period" title="Space plays or pauses · , and . jump to the previous or next event">
+          <div class="tl-ticks" id="tl-ticks" aria-hidden="true"></div>
+        </div>
         <select id="speed" aria-label="Playback in simulated days per second"><option value="1">1 d/s</option><option value="10">10 d/s</option><option value="100">100 d/s</option></select>
         <output id="date" for="time">1 Apr 2024 · TDB</output>
       </fieldset>
+      <div class="transport live-only">
+        <button id="now" title="Back to the present moment">Now</button>
+        <select id="rate" aria-label="Clock rate">
+          <option value="0">Paused</option><option value="1">Real time</option><option value="60">1 min/s</option><option value="3600">1 h/s</option><option value="86400">1 d/s</option><option value="-86400">−1 d/s</option>
+        </select>
+        <div class="tl" id="ltl">
+          <div class="tl-events" id="ltl-events" role="group" aria-label="Moon events in the next and last two weeks: select one to jump to it"></div>
+          <input type="range" id="ltime" min="-21600" max="21600" step="1" value="0" aria-label="Time from the window centre, in minutes" aria-keyshortcuts="Comma Period" title="Drag to move the clock · , and . jump to the previous or next event">
+          <i class="tl-now" hidden title="The present moment"></i>
+          <div class="tl-ticks" id="ltl-ticks" aria-hidden="true"></div>
+        </div>
+        <span class="row-break" aria-hidden="true"></span>
+        <label class="goto"><span class="sr">Go to a date and time (UTC)</span><input type="datetime-local" id="goto" step="60"><span class="utc">UTC</span><button id="goto-go" type="button">Go</button></label>
+        <output id="clock">—</output>
+        <small id="goto-note" role="status"></small>
+      </div>
     </section>
     <section class="panel settings">
       <h2>Simulation settings</h2>
+      <fieldset id="body"><legend>Orbit measured</legend>
+        <label><input type="radio" name="body" value="moon" checked>The Moon around Earth</label>
+        <label><input type="radio" name="body" value="earth">Earth around the Sun</label>
+      </fieldset>
       <fieldset id="span"><legend>Duration</legend>
         <label><input type="radio" name="days" value="30" checked>30 days</label>
         <label><input type="radio" name="days" value="365">1 year</label>
@@ -71,7 +138,9 @@
         <label><input type="radio" name="level" value="2">Fine</label>
       </fieldset>
       <small id="tuning"></small>
-      <label class="switch">Earth oblateness (J₂)<input type="checkbox" id="j2" role="switch" checked></label>
+      <fieldset id="forces" class="ladder"><legend>Force model <small>peak gap to DE440</small></legend>
+        <div id="rungs"></div>
+      </fieldset>
       <div class="result" aria-live="polite">
         <div class="kicker">Peak model gap to DE440</div>
         <div class="value"><strong id="gap">—</strong><span id="goal"></span></div>
@@ -79,19 +148,67 @@
       </div>
     </section>
   </div>
+  <section class="panel ranging live-panel" id="ranging" aria-label="Laser ranging prediction">
+    <h2>Laser ranging from an observatory</h2>
+    <p>The live numbers above are measured from Earth’s centre to the Moon’s. A lunar laser-ranging station fires a pulse from a telescope on the turning Earth at a reflector left on the Moon, and records the round trip. This panel predicts that number from the integrated states, with every delay the lab models listed and an error budget computed by perturbing each input and solving again.</p>
+    <div class="ranging-controls">
+      <label>Station <select id="rg-station"></select></label>
+      <label>Reflector <select id="rg-reflector"></select></label>
+      <label>UT1 − UTC (s) <input id="rg-ut1" type="number" step="0.0001" min="-0.9" max="0.9" placeholder="unknown" inputmode="decimal"></label>
+    </div>
+    <div class="ranging-out">
+      <div class="result"><div class="kicker">Predicted round trip</div><div class="value"><strong id="rg-trip">—</strong></div><small id="rg-sigma"></small></div>
+      <dl class="ranging-facts">
+        <div><dt>Moon seen from the station</dt><dd id="rg-altaz">—</dd></div>
+        <div><dt>Station → reflector now</dt><dd id="rg-range">—</dd></div>
+        <div><dt>Pulse leaves → bounces → returns</dt><dd id="rg-legs">—</dd></div>
+        <div><dt>Earth from the reflector</dt><dd id="rg-zen">—</dd></div>
+        <div><dt>Earth orientation (IERS Bulletin A)</dt><dd id="rg-eop">—</dd></div>
+      </dl>
+    </div>
+    <div class="ranging-tables">
+      <div class="scroll" tabindex="0" role="region" aria-label="What makes up the round trip">
+        <table><caption>What makes up the round trip <small>(one-way equivalent)</small></caption>
+          <thead><tr><th>Term</th><th>Metres</th><th>ns, round trip</th></tr></thead>
+          <tbody id="rg-pieces"></tbody></table>
+      </div>
+      <div class="scroll" tabindex="0" role="region" aria-label="Error budget of the prediction">
+        <table><caption>Error budget <small>(one-way, 1σ-like)</small></caption>
+          <thead><tr><th>Source</th><th>Metres</th></tr></thead>
+          <tbody id="rg-budget"></tbody></table>
+      </div>
+    </div>
+    <p id="rg-note"></p>
+    <p class="rg-src" id="rg-src"></p>
+  </section>
   <section class="panel compare">
     <div class="row">
       <h2>Orbit diagnostics</h2>
+      <div class="chart-controls">
       <select id="metric" aria-label="Chart quantity">
+        <optgroup label="Error to DE440">
         <option value="position">Position vs DE440</option>
-        <option value="numerical">Position vs same physics</option>
         <option value="velocity">Velocity vs DE440</option>
+        <option value="radial">Radial error</option>
+        <option value="along">Along-track error</option>
+        <option value="cross">Cross-track error</option>
+        <option value="range" id="opt-range">Range error from Earth</option>
+        <option value="angle" id="opt-angle">Angle seen from Earth</option>
+        <option value="timing">Timing: ahead or behind</option>
+        </optgroup>
+        <optgroup label="Numerical error">
+        <option value="numerical">Position vs same physics</option>
         <option value="numericalV">Velocity vs same physics</option>
-        <option value="solarAcceleration">Solar tide</option>
-        <option value="solarJerk">Solar tidal jerk</option>
         <option value="energy">Relative energy drift</option>
         <option value="angular">Axial angular momentum drift</option>
+        </optgroup>
+        <optgroup label="Solar forcing">
+        <option value="solarAcceleration">Solar tide</option>
+        <option value="solarJerk">Solar tidal jerk</option>
+        </optgroup>
       </select>
+      <label class="toggle"><input type="checkbox" id="logy"> Log scale</label>
+      </div>
     </div>
     <p id="hint"></p>
     <div id="legend"></div>
@@ -102,21 +219,47 @@
     <div class="row"><h2>Peak errors</h2><small id="sampling"></small></div>
     <div class="scroll" tabindex="0" role="region" aria-label="Peak errors by method">
       <table>
-        <thead><tr><th>Integrator</th><th>vs DE440</th><th>Velocity vs DE440</th><th>Numerical position</th><th>|ΔE / E₀|</th><th>|ΔLz / Lz₀|</th><th>Steps</th></tr></thead>
+        <thead><tr><th>Integrator</th><th>vs DE440</th><th id="th-angle">Angle from Earth</th><th>Timing</th><th>Velocity vs DE440</th><th>Numerical position</th><th>|ΔE / E₀|</th><th>|ΔLz / Lz₀|</th><th>Steps</th></tr></thead>
         <tbody id="results"></tbody>
       </table>
     </div>
     <p id="takeaway"></p>
   </section>
+  <section class="panel budget" id="budget">
+    <div class="row"><h2>What each force does to the orbit</h2><button type="button" id="export-budget" disabled>Export budget CSV</button></div>
+    <p id="budget-intro">Each panel is one force’s effect on the Moon: the solution with it minus the solution without it, both computed by the independent DOP853 integrator and read from the stored files. The three lines split that effect into radial (out from Earth), along-track (along the motion) and cross-track (out of the orbit plane), in the frame of DE440’s orbit. Each panel has its own scale. The table follows the timeline.</p>
+    <div class="budget-key" aria-hidden="true"><span style="--line:#338ced">Radial</span><span style="--line:#e76624" class="dash">Along-track</span><span style="--line:#00a888" class="dot">Cross-track</span></div>
+    <div id="budget-grid" class="budget-grid"></div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Force budget at the selected time">
+      <table>
+        <thead><tr><th>Force</th><th>Radial</th><th>Along-track</th><th>Cross-track</th><th>Range</th><th>Angle</th><th>Timing</th><th>Peak |Δr|</th></tr></thead>
+        <tbody id="budget-rows"></tbody>
+      </table>
+    </div>
+    <p id="budget-note"></p>
+  </section>
   <details class="panel" id="method">
     <summary>Method, assumptions &amp; sources</summary>
-    <p>All runs start at 1 April 2024, 00:00 TDB (JD 2460401.5). The Sun, Earth and Moon interact freely in 3D under Newtonian gravity. The J₂ switch adds Earth’s fixed equatorial bulge and its reaction force. The Sun and Moon remain point masses. Other planets, tides, higher harmonics, axis precession and relativistic corrections are omitted.</p>
+    <p>All runs start at 1 April 2024, 00:00 TDB (JD 2460401.5). The first two rungs are the lab’s original physics. The Sun, Earth and Moon interact freely in 3D under Newtonian gravity, and the J₂ rung adds Earth’s equatorial bulge about a fixed J2000 axis with its reaction force. The higher rungs are described below.</p>
     <p><b>Reference.</b> Initial states and comparison samples come from <a href="https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440s.bsp">JPL DE440s (32 MB)</a> with <a href="https://ssd.jpl.nasa.gov/astro_par.html">JPL gravitational parameters</a>. DE440 is a fitted ephemeris. We compare geometric Moon minus Earth vectors in J2000 equatorial axes, without light-time corrections. Only the initial state enters the browser integration.</p>
     <p><b>Error budget.</b> An independent DOP853 calculation uses the same forces in Earth-relative coordinates. Its separation from each solver estimates numerical error. Its separation from DE440 estimates the model gap. These differences add as vectors and can cancel. Their magnitudes and peaks need not add. <span id="refinement"></span></p>
     <p><b>Integrators.</b> RK4 and symplectic Yoshida 4 use the displayed fixed step. Adaptive Fehlberg 7/8 adjusts the step to a scaled tolerance and lands on sample times. Precision changes both settings. A step costs a different number of force evaluations for each method.</p>
     <p><b>Diagnostics.</b> Relative energy and axial angular momentum drift cover the whole barycentric system. A fixed J₂ axis conserves the axial component. The 100 m target applies to peak sampled lunar position discrepancy over 30 days. Peaks between samples can be missed.</p>
+    <p><b>Error geometry.</b> The error to DE440 can also be read as an observer would measure it:</p>
+      <ul>
+        <li><b>Radial, along-track and cross-track:</b> the three components in the frame of DE440’s orbit (out from Earth, along the motion, out of the orbit plane).</li>
+        <li><b>Range:</b> the difference in Earth-centre distance. Lunar laser ranging measures this, after station and reflector corrections that this lab does not model.</li>
+        <li><b>Angle:</b> the angle between the two directions seen from Earth’s centre, computed as atan2 because acos cannot resolve a milliarcsecond.</li>
+        <li><b>Timing:</b> how many seconds the model Moon is ahead (+) or behind (−) on its orbit, which is the along-track error divided by the orbital speed.</li>
+      </ul>
+    <p><b>What each force does.</b> Each panel differences two of the stored DOP853 solutions: with a force, minus without it. The reference cancels, so no integrator choice enters. The six contributions add back exactly to the full model’s error minus the point-mass model’s. Each panel has its own scale.</p>
     <p><b>Solar tide and jerk.</b> The tide is the Sun’s acceleration of the Moon minus its acceleration of Earth. Jerk is the time derivative of that vector in inertial axes. We show their magnitudes at the nearest sample for the displayed orbit. The CSV also contains the six signed components in SI units.</p>
-    <p><b>View.</b> The display projects the lunar track onto an inclined ecliptic view, rotating with the Sun’s projected direction. The Sun is off scale. Body artwork is illustrative. The timeline interpolates for display only. CSV and error diagnostics use computed samples.</p>
+    <p><b>Force model ladder.</b> Each rung adds one effect to the last, in this order: Earth’s J₂–J₄ zonal harmonics about the IAU 1976 pole of date; Mercury to Pluto as point masses at their DE440 system barycentres; general relativity as the Einstein–Infeld–Hoffmann first post-Newtonian equations (β = γ = 1); the Moon’s J₂ about the IAU 2009 lunar pole; and its C₂₂ in the IAU 2009 body frame. The Earth and Moon orientations are prescribed by those IAU models, not integrated, so the torques on them are not modelled. Not included: asteroids, Earth tides and their lag, nutation, higher lunar harmonics and integrated lunar librations. The numbers beside each rung are the peak sampled gap of an independent DOP853 solution to DE440 over the chosen duration. The order matters: the same terms added in a different order would be credited differently.</p>
+    <p><b>Live mode.</b> Weekly DE440 states for 2025–2035 are stored with the page. The model starts from the latest stored week and integrates the full force ladder to the current second. At the 2024 benchmark the full model stays within about 0.11 m of DE440’s Moon and 0.55 m of its Earth–Sun vector over 30 days; across 2025–2035 a week-long integration lands a median 1.2 cm from DE440’s next Moon and 19 cm from its next Earth–Sun vector. The page converts UTC to TDB with 69.184 s plus the 1.7 ms annual term. Earth’s rotation in the view uses UT1 − UTC and polar motion from IERS Bulletin A (see Laser ranging). The quick lunar series used elsewhere on the site, Meeus chapter 47 top terms, is shown for comparison. The range rate is the Moon’s radial velocity from Earth’s centre. The angular diameter uses the IAU mean lunar radius of 1737.4 km. The round trip is centre to centre, not station to reflector. The model uncertainty is the measured gap after a week-long integration against DE440’s next weekly state. Apart from today’s NOAA active regions on the Sun (see View), nothing in this mode comes from a live data feed: the clock is live, and the orbit is computed.</p>
+    <p><b>Laser ranging.</b> The station’s WGS84 position is turned into J2000 by Greenwich apparent sidereal time (GMST of UT1 plus the equation of the equinoxes), a four-term nutation series and IAU 1976 precession. Polar motion and UT1 − UTC come from IERS Bulletin A (finals2000A, baked from the astropy-iers-data package on PyPI, pinned by its hash), interpolated linearly between daily values; after the last observed day they are Bulletin A’s own predictions, and the budget uses its stated errors, which grow with the lead time. Station coordinates are copied from Pavlov, Williams &amp; Suvorkin 2016 (Table 9, Solution III) and moved along their published velocities; Wettzell and Yunnan are not in that solution and stay written from memory at ±100 m. The solid-Earth tide is the IERS 2010 step-1 model (degree 2 with its latitude dependence, plus degree 3); its Love numbers were written from memory, and the frequency-dependent step 2 (about 1.3 cm) is carried in the budget. The reflector coordinates are copied from Pavlov et al. 2016 (Table 8), which gives them in the lunar principal-axis frame. In live mode, between 2025 and 2035, they are placed with JPL DE440’s own lunar librations, the orientation the ephemeris itself was fitted with, and Earth’s nutation is DE440’s IAU 1980 series; both are copied verbatim from JPL’s ASCII ephemeris and checked against JPL’s own test values. That leaves two assumed terms in the budget: the reflectors’ principal-axis frame against DE440’s (±0.1″), and the IAU 1980 nutation against the observed pole (±0.06″). Without that data the older path below runs, and the page says so. They are turned into the mean-Earth frame with DE430’s angles: the x and y angles are quoted in that paper, while the 67.573″ about z is written from memory and carried at ±0.1″. The reflector is then placed on the Moon with the IAU 2009 body axes, the same ones that orient the C₂₂ force, at the bounce time. The light travel is solved in the barycentric frame that the dynamics are integrated in. The station, Earth and Moon move during the 2.6 s flight, and each leg is iterated until it converges. The Shapiro delays of the Sun (about 8 m), Earth (about 5 cm) and Moon are added in the closed form for a straight path. The troposphere is Saastamoinen’s zenith delay at a standard-atmosphere pressure, scaled to the 532 nm laser with the Marini–Murray wavelength factor, with Chao’s mapping function. The error budget re-solves the shot with each input moved by its stated uncertainty. With the Bulletin A values applied, the largest remaining term is the Moon’s orientation: the IAU 2009 axes approximate the mean-Earth frame only to about 150 m at the surface. The tropospheric coefficients were written from memory. A coordinate term is an upper bound, since only the part along the line of sight moves the range. The terms listed as not modelled are typical sizes, not computed. A real LLR analysis reaches millimetres; this prediction is good to the size of its budget, and it says so.</p>
+    <p><b>View.</b> The 3D view is geocentric, with ecliptic north up, in true scale (1 unit = 1,000 km). Earth is turned by the same chain as the laser-ranging station: polar motion, Greenwich apparent sidereal time, nutation and precession. In live mode UT1 − UTC and polar motion come from IERS Bulletin A and nutation from DE440 where its data is loaded; the readout names what was used. The 2024 benchmark is before the baked Bulletin A table, so there UT1 is taken as UTC with no polar motion and the four-term nutation; that is up to about 0.9 s of rotation, 0.4 km at the equator. Before December 2026 the view turned Earth by mean sidereal time with UT1 = UTC; that drew the map 3–8″ (100–240 m) off the station’s frame. The Sun is turned by the IAU rotation model, whose prime meridian is the Carrington zero, at the moment its light left. Its Carrington central meridian (L0), tilt (B0) and pole angle (P) agree with Meeus’s independent formulae to 0.06°, 0.003° and 0.16°. In live mode the Sun shows today’s NOAA active regions at their reported positions (Stonyhurst, west-positive), carried forward from the 00 UTC report by the Sun’s differential rotation, and drawn for up to 7 days either side of it. Each region is one dark disc holding its reported total spot area, with a darker core and a faint bright ring; the shapes are schematic, the positions and areas are NOAA’s. If the feed is down, no regions are drawn and the readout says so. The ‘Sun from Earth’ view is a telescope on Earth’s surface, ecliptic north up, with solar west on the right. The Moon is oriented by the IAU 2009 model, which also orients the C₂₂ force; in live mode it is turned by JPL DE440’s own librations instead, and the pink arrow shows the integrated Moon’s gap to DE440’s at that instant, magnified ×10⁸. (Orienting the C₂₂ force by DE440 instead was measured and moves a week’s Moon by under 3 mm, so the integration keeps the IAU axes.) Sunlight comes from the integrated Sun direction. The ×8 switch, on by default, enlarges the drawn radii of Earth, the Moon and the Sun; at true size the Sun is 0.53° across, a few pixels. Every shadow and eclipse is still computed at the true radii. The pink arrow points from the computed Moon to DE440’s, magnified by the printed factor. The page opens on the Sun view: the camera stands off Earth’s night side and looks back past Earth, with the Sun beside it in the frame at its true distance and direction. In the other framings the Sun is usually off screen, so a marker on the edge points to it. Shadows are computed: each point on Earth and the Moon works out how much of the solar disc it can see past the other body, at true radii. So the umbra, penumbra and eclipses fall where and when the model puts them, with no shadow painted on. The faint cones are those shadows drawn as guides: Earth’s umbra (copper) and penumbra (blue), and the Moon’s umbra toward Earth. Some display choices are disclosed here. During totality the Moon’s copper is drawn 4× brighter than the real 1.2 % transmission. Earthshine is drawn far above its real level. Earth’s night lights are a composite NASA map, not tonight’s. The atmosphere is a glow about 140 km deep, and the Sun’s halo is decorative. Eclipse readouts in live mode use the classical shadow geometry, without the ~2 % atmospheric enlargement of Earth’s shadow. The star background is decorative. Without WebGL the page falls back to a 2D projection onto an inclined ecliptic view that rotates with the Sun’s projected direction. The timeline interpolates with cubic Hermite polynomials for display only. CSV and error diagnostics use computed samples.</p>
+    <p><b>Earth around the Sun.</b> The integration moves the Sun, Earth and Moon (and from the fourth model the planets) as one system, so Earth’s orbit comes out of every run. With “Earth around the Sun” selected, the page scores Earth’s centre relative to the Sun’s against DE440, with the same charts, tables, force budget and export. Radial, along-track and cross-track are then taken in the frame of DE440’s Earth–Sun orbit; the range is the Sun–Earth distance; the angle is seen from the Sun, which is the same as the error in the Sun’s direction seen from Earth (1 milliarcsecond is about 725 m at 1 AU). The independent DOP853 solutions for Earth come from the same stored-solution program as the Moon’s. Over a year the planets and general relativity each improve Earth’s orbit more than a hundredfold; the full model is then 174 m from DE440. What remains is not modelled; the asteroids are the likely next term, not yet measured. The slider marks perihelion and aphelion (the zeros of the radial velocity of Earth’s centre, not of the Earth–Moon barycentre, which can be an hour or more away) and the equinoxes and solstices (the Sun’s apparent longitude of date crossing 0°, 90°, 180° and 270°, with precession and nutation). Against USNO’s published times for 2025–2027 they agree within a minute.</p>
+    <p><b>Timeline.</b> The marks above each time slider are found in the same integrated states the page draws, interpolated with the same cubic Hermite polynomials. Moon phases are the instants when the Moon’s apparent ecliptic longitude minus the Sun’s is 0° (new), 90°, 180° (full) or 270°. Apparent here means corrected for light time with the geocentric velocity, which moves a phase by about 40 s. The smallest Sun–Moon angle is not used, because it can be half an hour from new Moon. Perigee and apogee are the zeros of the Moon’s radial velocity. At the benchmark’s 6-hour spacing they are good to about 20 s; phases and eclipses are good to a fraction of a second. Greatest eclipse is the closest approach of the Moon to the axis of Earth’s shadow (lunar), or of the Moon’s shadow axis to Earth’s centre (solar). The type uses the same classical shadow geometry as the live readout. Checked against NASA’s and USNO’s published times for 2025–2026, the marks agree to within about 30 s. The benchmark slider shows every event for 30 days, the new and full Moons and eclipses for a year, and only eclipses for ten years. The live slider spans 15 days either side of the clock, and moves with it. Select a mark to go to it. On a slider, the comma and full-stop keys step to the previous or next mark, and on the benchmark slider the space bar plays and pauses. Going to an event or a typed date pauses the live clock.</p>
   </details>
   <noscript>This simulation requires JavaScript.</noscript>
 </main>

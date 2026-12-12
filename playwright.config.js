@@ -50,6 +50,12 @@ export default defineConfig({
         // .github/workflows/nav-browsers.yml.
         { name: 'firefox-nav', use: { browserName: 'firefox' }, testMatch: /nav-(responsive|flicker|touch)\.spec\.js/ },
         { name: 'webkit-nav',  use: { browserName: 'webkit'  }, testMatch: /nav-(responsive|flicker|touch)\.spec\.js/ },
+        // The Orbit Precision Lab's time sliders draw their markers over a
+        // styled range thumb, which each engine renders differently. Only the
+        // slider tests run here (they need no WebGL: without it the page falls
+        // back to its 2D view). See .github/workflows/orbit-precision-kernels.yml.
+        { name: 'firefox-orbit', use: { browserName: 'firefox' }, testMatch: /orbit-precision-timeline\.spec\.js/, grep: /slider|markers|readout panel/ },
+        { name: 'webkit-orbit',  use: { browserName: 'webkit'  }, testMatch: /orbit-precision-timeline\.spec\.js/, grep: /slider|markers|readout panel/ },
     ],
     webServer: {
         command: 'PORT=8000 node dev-server.mjs',
