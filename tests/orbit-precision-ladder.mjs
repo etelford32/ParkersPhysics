@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {benchmark, decode, decodeLadder, METHODS, SPANS} from '../js/orbit-precision/benchmark.js';
 import {RUNGS, FULL_MODEL, makeModel, propagate, moonAxes, precessionMatrix, precessionPole} from '../js/orbit-precision/forces.js';
-import {decodeLive, createLive, liveRange, tdbFromUtcMs, utcMsToJd, meeusMoonJ2000, phase} from '../js/orbit-precision/live.js';
+import {gmstRad} from '../js/neo-space.js';
+import {decodeLive, createLive, liveRange, tdbFromUtcMs, utcMsToJd, meeusMoonJ2000, phase, eclipse, subPoint} from '../js/orbit-precision/live.js';
 
 const file=name=>Uint8Array.from(readFileSync(new URL('../data/orbit-precision/'+name,import.meta.url))).buffer;
 const epoch=JSON.parse(readFileSync(new URL('../data/orbit-precision/epoch.json',import.meta.url)));
@@ -139,4 +140,38 @@ for (const ms of [Date.UTC(2025,0,1),Date.UTC(2026,6,1),Date.UTC(2035,11,31)])
     const q=phase([0,3.84e8,0],[1.5e11,0,0]);
     assert.ok(q.waxing); between(q.illuminated,.49,.51);
 }
-console.log('force ladder, relativity, orientation and live checks passed');
+// Eclipses from the integrated geometry, against the published circumstances
+// (NASA/Espenak catalogues): every type in 2025–2027, plus the contacts of the
+// 7 Sep 2025 total lunar eclipse (P1 15:28, U1 16:27, U2 17:31, U3 18:53 UT)
+// sampled clear of the edges, and an ordinary day as the negative control.
+{
+    const p=createLive(meta,live);
+    const at=iso=>{ const s=p.advanceTo(tdbFromUtcMs(Date.parse(iso))); return eclipse(s.moon,s.sun); };
+    const cases=[
+        ['2025-09-07T15:10Z',null,null],['2025-09-07T16:00Z','penumbral',null],['2025-09-07T16:50Z','partial',null],
+        ['2025-09-07T17:45Z','total',null],['2025-09-07T18:40Z','total',null],['2025-09-07T19:10Z','partial',null],
+        ['2026-03-03T11:33Z','total',null],['2026-08-28T04:13Z','partial',null],
+        ['2025-09-21T19:41Z',null,'partial'],['2026-02-17T12:12Z',null,'annular'],
+        ['2026-08-12T17:46Z',null,'total'],['2027-08-02T10:07Z',null,'total'],['2026-08-12T12:00Z',null,null],
+    ];
+    for (const [iso,lunar,solar] of cases) {
+        const e=at(iso);
+        assert.equal(e.lunar,lunar,iso+' lunar');
+        assert.equal(e.solar,solar,iso+' solar');
+    }
+}
+// Where the Moon's shadow axis meets Earth at greatest eclipse — the same
+// vectors the 3D view shades Earth with — against NASA's published points.
+{
+    const p=createLive(meta,live);
+    for (const [iso,lat,lon] of [['2026-08-12T17:46:06Z',65.2,-25.2],['2027-08-02T10:06:47Z',25.5,33.2]]) {
+        const ms=Date.parse(iso), jd=tdbFromUtcMs(ms), s=p.advanceTo(jd), m=s.moon;
+        const ax=m.map((x,i)=>x-s.sun[i]), D=Math.hypot(...ax), u=ax.map(x=>x/D), R=6371000;
+        const b=m[0]*u[0]+m[1]*u[1]+m[2]*u[2], t=-b-Math.sqrt(b*b-(m[0]**2+m[1]**2+m[2]**2-R*R));
+        const sp=subPoint(m.map((x,i)=>x+t*u[i]),gmstRad(utcMsToJd(ms)),jd);
+        // Spherical Earth and geocentric latitude here, geodetic there: ~1°.
+        between(Math.abs(sp.lat*180/Math.PI-lat),0,1.5,iso+' shadow latitude');
+        between(Math.abs(sp.lon*180/Math.PI-lon),0,1.5,iso+' shadow longitude');
+    }
+}
+console.log('force ladder, relativity, orientation, live and eclipse checks passed');

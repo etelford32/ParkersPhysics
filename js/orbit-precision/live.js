@@ -123,3 +123,36 @@ export function subPoint(v, gmst, jdTdb) {
     lon = ((lon + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
     return { lat: Math.asin(d[2] / r), lon };
 }
+
+// ── Eclipses, from the integrated geometry ────────────────────────────────────
+// Lunar: the Moon's disc against Earth's shadow at the Moon's distance, in the
+// classical parallax form (Meeus ch. 54): umbra radius π☾ + π☉ − s☉, penumbra
+// π☾ + π☉ + s☉. The ~2 % atmospheric enlargement of the real shadow is NOT
+// applied, so contacts read a minute or two early/late at the edges.
+// Solar: whether the Moon's penumbra (any eclipse) or umbra/antumbra (central:
+// total or annular) reaches Earth's sphere, from the shadow axis's closest
+// approach to Earth's centre.
+const R_EQ = 6378137, R_SUN_M = 695700e3, R_MOON_M = 1737400;
+const asinC = x => Math.asin(Math.max(-1, Math.min(1, x)));
+export function eclipse(moon, sun) {
+    const rm = Math.hypot(...moon), rs = Math.hypot(...sun);
+    const piM = asinC(R_EQ / rm), piS = asinC(R_EQ / rs), sS = asinC(R_SUN_M / rs), sM = asinC(R_MOON_M / rm);
+    const anti = sun.map(x => -x / rs);
+    const th = Math.atan2(Math.hypot(
+        moon[1] * anti[2] - moon[2] * anti[1], moon[2] * anti[0] - moon[0] * anti[2], moon[0] * anti[1] - moon[1] * anti[0]),
+        moon[0] * anti[0] + moon[1] * anti[1] + moon[2] * anti[2]);
+    const umbra = piM + piS - sS, pen = piM + piS + sS;
+    const lunar = th < umbra - sM ? 'total' : th < umbra + sM ? 'partial' : th < pen + sM ? 'penumbral' : null;
+    // Solar: the axis from the Moon away from the Sun.
+    const ms = moon.map((x, i) => x - sun[i]), D = Math.hypot(...ms), ax = ms.map(x => x / D);
+    const t = -(moon[0] * ax[0] + moon[1] * ax[1] + moon[2] * ax[2]);
+    let solar = null;
+    if (t > 0) {
+        const dist = Math.hypot(moon[0] + t * ax[0], moon[1] + t * ax[1], moon[2] + t * ax[2]);
+        const rPen = R_MOON_M + t * (R_SUN_M + R_MOON_M) / D;
+        const rUmb = R_MOON_M - t * (R_SUN_M - R_MOON_M) / D;     // < 0 beyond the umbra's tip: antumbra
+        if (dist < R_EQ + Math.abs(rUmb)) solar = rUmb > 0 ? 'total' : 'annular';
+        else if (dist < R_EQ + rPen) solar = 'partial';
+    }
+    return { lunar, solar, shadowSepRad: th, umbraRad: umbra, penumbraRad: pen };
+}

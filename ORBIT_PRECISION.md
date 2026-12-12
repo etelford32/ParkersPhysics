@@ -33,6 +33,21 @@ With the full model, integrator error is no longer hidden. At the 1 h step Yoshi
 
 Regenerate with `python3 scripts/bake-orbit-ladder.py ../de440s.bsp` (about 10 minutes). `--check` rebuilds and compares bytes, and `--live` rebuilds only the live table.
 
+## The 3D view: the Sun, shadows and eclipses
+
+The view is geocentric and in true scale, so the Sun is 1,500 Moon distances away. In most framings it is off screen. A marker on the frame's edge points to it, and the **Sun** view frames it about 20° beside Earth.
+
+Shadows are computed per fragment, not painted. Each point on Earth and the Moon finds how much of the solar disc it can see past the other body. This uses the `occultedFraction` mirror in `js/airless-body.js` at TRUE radii: a fragment on an enlarged (×8) body is first mapped back onto the true sphere. Earth's umbra and penumbra, and the Moon's umbra, are also drawn as faint guide cones.
+
+Live mode names eclipses from the integrated vectors (`live.js` `eclipse`). Lunar eclipses use the classical parallax form for the shadow radii (Meeus ch. 54, no atmospheric enlargement). Solar eclipses use the Moon's shadow axis against Earth's sphere. `tests/orbit-precision-ladder.mjs` checks every eclipse type in 2025–2027 against the published catalogue, including the contacts of the 7 Sep 2025 total lunar eclipse. It also checks the shadow-axis ground point at greatest eclipse against NASA's: 2026-08-12 lands at 65.2°N 26.1°W against 65.2°N 25.2°W. The browser gate reads the Moon's centre at totality against the same Moon five hours earlier. With the shadow term removed it fails at 210 vs < 68.
+
+Display choices, disclosed on the page:
+- **Umbral copper:** 4× the real 1.2 % transmission.
+- **Earthshine:** far above its real ~10⁻⁴ level.
+- **Night lights:** a composite NASA map.
+- **Atmosphere:** a glow about 140 km deep, faded by each sight-line's tangent height so the shell's silhouette is never drawn.
+- **Sun halo:** decorative.
+
 ## What the curves measure
 
 The benchmark begins at JD 2460401.5 TDB, 1 April 2024. A module worker evolves three free bodies in their barycentric frame with J2000 equatorial axes. All quantities in the integrator are SI. Gravity is Newtonian with the option of a fixed-axis Earth quadrupole (J₂ = 0.00108263, equatorial radius 6,378,137 m) including the reaction on Earth. No softening, relativity, other planets, time-dependent tides, pole motion or lunar harmonics are included. The solar tide diagnostic describes differential gravity, without any body deformation.

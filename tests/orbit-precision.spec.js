@@ -36,7 +36,7 @@ test('3D view draws the system and the camera presets switch', async ({ page }) 
     await noBanner(page);
     await expect(page.locator('.space.has-3d')).toHaveCount(1, { timeout: 30_000 });
     await expect(page.locator('#arrow-note')).toContainText('error to DE440 ×', { timeout: 60_000 });
-    for (const view of ['follow', 'telescope', 'overview']) {
+    for (const view of ['follow', 'sun', 'telescope', 'overview']) {
         await page.click(`[data-view=${view}]`);
         await expect(page.locator(`[data-view=${view}]`)).toHaveAttribute('aria-pressed', 'true');
     }
@@ -72,4 +72,49 @@ test('live mode refuses outside the stored DE440 range (negative control)', asyn
     await page.goto('/orbit-precision.html?mode=live');
     await expect(page.locator('#status')).toContainText('Live mode covers 2025 to 2035', { timeout: 60_000 });
     await expect(page.locator('#lv-phase')).toHaveText('—');
+});
+
+test('the Sun: off screen in the overview the edge marker points to it, and the Sun view frames it', async ({ page }) => {
+    await page.goto('/orbit-precision.html');
+    await noBanner(page);
+    await expect(page.locator('.space.has-3d')).toHaveCount(1, { timeout: 30_000 });
+    await expect(page.locator('#arrow-note')).toContainText('error to DE440 ×', { timeout: 60_000 });
+    await page.click('[data-view=overview]');
+    await page.waitForTimeout(1500);
+    expect((await page.evaluate(() => window.__orbitLab.scene3d.sunScreen())).onScreen).toBe(false);
+    await expect(page.locator('#sun-edge')).toBeVisible();
+    await expect(page.locator('#sun-dist')).toHaveText(/^1[45]\d\.\d million km$/);
+    await page.click('#sun-edge');
+    await expect(page.locator('[data-view=sun]')).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(1500);
+    expect((await page.evaluate(() => window.__orbitLab.scene3d.sunScreen())).onScreen).toBe(true);
+    await expect(page.locator('#sun-edge')).toBeHidden();
+});
+
+// Totality of the 7 Sep 2025 lunar eclipse, seen through the telescope view,
+// against the same Moon five hours earlier, before the umbra reached it.
+test('a lunar eclipse darkens the Moon where the model puts Earth\'s umbra', async ({ page }) => {
+    const centre = async iso => {
+        await page.addInitScript(pin(iso));
+        await page.goto('/orbit-precision.html?mode=live');
+        await noBanner(page);
+        await expect(page.locator('#lv-source')).toContainText('Started from DE440', { timeout: 60_000 });
+        await page.click('[data-view=telescope]');
+        await page.waitForTimeout(2000);
+        const phaseText = await page.locator('#lv-phase').textContent();
+        const lum = await page.evaluate(() => new Promise(done => requestAnimationFrame(() => {
+            const c = document.querySelector('#orbit3d canvas'), g = c.getContext('webgl2') || c.getContext('webgl');
+            const px = new Uint8Array(4 * 16 * 16);
+            g.readPixels((c.width >> 1) - 8, (c.height >> 1) - 8, 16, 16, g.RGBA, g.UNSIGNED_BYTE, px);
+            let s = 0; for (let i = 0; i < px.length; i += 4) s += .2126 * px[i] + .7152 * px[i + 1] + .0722 * px[i + 2];
+            done(s / 256);
+        })));
+        return { lum, phaseText };
+    };
+    const total = await centre('2025-09-07T18:12:00Z');
+    expect(total.phaseText).toContain('total lunar eclipse');
+    const before = await centre('2025-09-07T13:00:00Z');
+    expect(before.phaseText).not.toContain('eclipse');
+    expect(before.lum).toBeGreaterThan(60);
+    expect(total.lum).toBeLessThan(before.lum / 3);
 });

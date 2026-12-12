@@ -13,11 +13,24 @@
 //    and the lunar libration you see are the model's, not a texture trick.
 //  · The only exaggeration is the optional body scale (radii only, labelled
 //    on the page) and the error arrow's magnification (printed beside it).
+//  · Shadows are computed, not painted: every fragment of Earth and Moon asks
+//    how much of the SOLAR DISC it can see past the other body (eclipse-
+//    geometry's occultedFraction, at TRUE radii — a fragment of an enlarged
+//    body is mapped back onto the true sphere first), so penumbra, umbra and
+//    the Moon's shadow on Earth fall where and when they really do.
+//  · Display choices, all disclosed on the page: a soft glow around the Sun,
+//    Earth's night lights (a composite NASA map, not tonight's), the Moon's
+//    umbral copper drawn ×4 brighter than the 1.2 % transmission
+//    (UMBRAL_TRANSMISSION) and earthshine drawn far above its real ~10⁻⁴ level.
+//  · The Sun is at its true distance, so in most framings it is off screen;
+//    an edge marker points to it and the "Sun" view frames it behind Earth.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { precessionMatrix, moonAxes } from './forces.js';
 import { gmstRad } from '../neo-space.js';
 import { MOON_TEXTURES } from '../moon-skin.js';
+import { AIRLESS_GLSL } from '../airless-body.js';
+import { UMBRAL_TRANSMISSION, UMBRAL_TINT } from '../eclipse-geometry.js';
 
 const UNIT = 1e6;                                  // metres per scene unit
 const EPS = 23.43928 * Math.PI / 180;             // J2000 mean obliquity
@@ -53,10 +66,152 @@ export function earthAxes(jdUt1, jdTdb) {
     return out;
 }
 
+
+// Fraction of the solar disc visible from p past an occulter. atan2 of
+// |a×b| and a·b keeps the separation exact at the few-arcminute scale where
+// acos of a float32 dot product loses it.
+const LIT_GLSL = /* glsl */`
+${AIRLESS_GLSL}
+float litFrom(vec3 p, vec3 sunC, float rS, vec3 occC, float rO) {
+    vec3 a = sunC - p, b = occC - p;
+    float da = length(a), db = length(b);
+    if (db >= da || db <= 0.0) return 1.0;
+    float sA = asin(clamp(rS / da, 0.0, 1.0));
+    float oA = db <= rO ? 1.5707963 : asin(clamp(rO / db, 0.0, 1.0));
+    float sep = atan(length(cross(a, b)), dot(a, b));
+    return 1.0 - occultedFraction(sA, oA, sep);
+}`;
+const BODY_VS = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_vertex>
+varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+void main() {
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vUv = uv;
+    gl_Position = projectionMatrix * viewMatrix * w;
+    #include <logdepthbuf_vertex>
+}`;
+const EARTH_FS = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform sampler2D u_day, u_lights, u_water;
+uniform float u_hasDay, u_hasNight, u_scale, u_rSun, u_rMoon;
+uniform vec3 u_sun, u_moon;
+varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+${LIT_GLSL}
+void main() {
+    #include <logdepthbuf_fragment>
+    vec3 N = normalize(vN), L = normalize(u_sun - vW), V = normalize(cameraPosition - vW);
+    float mu = dot(N, L);
+    float lit = litFrom(vW / u_scale, u_sun, u_rSun, u_moon, u_rMoon);
+    vec3 day = u_hasDay > 0.5 ? texture2D(u_day, vUv).rgb : vec3(0.06, 0.16, 0.36);
+    float water = u_hasDay > 0.5 ? texture2D(u_water, vUv).r : 1.0;
+    vec3 col = day * max(mu, 0.0) * lit;
+    // Twilight: a thin band of scattered light just past the terminator.
+    col += day * 0.05 * smoothstep(-0.12, 0.0, mu) * (1.0 - smoothstep(0.0, 0.2, mu)) * lit;
+    // Sun glint on water (Blinn lobe, Schlick Fresnel).
+    vec3 H = normalize(L + V);
+    float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+    col += vec3(1.0, 0.93, 0.82) * water * pow(max(dot(N, H), 0.0), 320.0) * (0.25 + fres) * 0.8 * step(0.0, mu) * lit;
+    // Night lights where the Sun is down — or hidden by the Moon.
+    float dark = 1.0 - smoothstep(-0.08, 0.1, mu * lit);
+    if (u_hasNight > 0.5) col += texture2D(u_lights, vUv).r * vec3(1.0, 0.72, 0.38) * 0.9 * dark;
+    gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
+}`;
+const ATMO_FS = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform vec3 u_sun;
+uniform float u_R, u_Rs;
+varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+void main() {
+    #include <logdepthbuf_fragment>
+    // Each pixel's sight-line is characterised by its closest approach b to
+    // Earth's centre: above the limb (b > R) the glow falls off with the
+    // tangent height and is zero at the shell, so the shell's own silhouette is
+    // never drawn; over the disc a thin haze thickens toward the limb.
+    vec3 d = normalize(vW - cameraPosition);
+    vec3 P = cameraPosition + d * dot(-cameraPosition, d);       // closest point to the centre
+    float b = length(P);
+    float a;
+    if (b > u_R) {
+        float t = clamp((b - u_R) / (u_Rs - u_R), 0.0, 1.0);
+        a = exp(-4.5 * t) * (1.0 - t) * 0.85;
+    } else {
+        float x = b / u_R;
+        a = 0.06 + 0.5 * pow(x, 10.0);
+    }
+    float mu = dot(normalize(P), normalize(u_sun));
+    float day = smoothstep(-0.18, 0.12, mu);
+    vec3 sky = mix(vec3(1.0, 0.42, 0.16), vec3(0.32, 0.6, 1.0), smoothstep(-0.02, 0.3, mu));
+    a *= day;
+    gl_FragColor = vec4(sky * a, a);
+    #include <colorspace_fragment>
+}`;
+const CONE_VS = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_vertex>
+varying float vAlong; varying vec3 vW; varying vec3 vN;
+void main() {
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vAlong = uv.y;
+    gl_Position = projectionMatrix * viewMatrix * w;
+    #include <logdepthbuf_vertex>
+}`;
+const CONE_FS = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform vec3 u_color; uniform float u_opacity, u_fadeIn;
+varying float vAlong; varying vec3 vW; varying vec3 vN;
+void main() {
+    #include <logdepthbuf_fragment>
+    // A guide, not a wall: brightest at its silhouette, faded near the body
+    // that casts it so a close-up of Earth or the Moon is not washed over.
+    float edge = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
+    float a = u_opacity * (0.25 + 0.75 * pow(edge, 3.0)) * smoothstep(0.0, u_fadeIn, vAlong) * (1.0 - 0.6 * vAlong);
+    gl_FragColor = vec4(u_color * a, a);
+    #include <colorspace_fragment>
+}`;
+const MOON_FS = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform sampler2D u_map;
+uniform float u_hasMap, u_scale, u_rSun, u_rEarth, u_earthshine, u_umbral;
+uniform vec3 u_sun, u_center, u_tint;
+varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+${LIT_GLSL}
+void main() {
+    #include <logdepthbuf_fragment>
+    vec3 N = normalize(vN), L = normalize(u_sun - vW), V = normalize(cameraPosition - vW);
+    vec3 p = u_center + (vW - u_center) / u_scale;            // the TRUE-radius point
+    float mu0 = dot(N, L), mu = dot(N, V);
+    float lit = litFrom(p, u_sun, u_rSun, vec3(0.0), u_rEarth);
+    float alpha = atan(length(cross(normalize(u_sun - u_center), V)), dot(normalize(u_sun - u_center), V));
+    vec3 alb = u_hasMap > 0.5 ? texture2D(u_map, vUv).rgb : vec3(0.55, 0.55, 0.53);
+    float sun = lommelSeeliger(mu0, mu) * oppositionSurge(alpha, 0.35, 0.07) * step(0.0, mu0) * 0.85;
+    vec3 col = alb * (sun * lit + u_tint * u_umbral * max(mu0, 0.0) * (1.0 - lit));
+    col += alb * max(dot(N, normalize(-u_center)), 0.0) * u_earthshine;
+    gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
+}`;
+const SUN_FS = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_fragment>
+varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+void main() {
+    #include <logdepthbuf_fragment>
+    float m = max(dot(normalize(vN), normalize(cameraPosition - vW)), 0.0);
+    // Limb darkening, Eddington approximation (0.4 + 0.6 mu), warmer at the limb.
+    vec3 col = mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.96, 0.86), sqrt(m)) * (0.4 + 0.6 * m) * 1.6;
+    gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
+}`;
+
 function glowTexture() {
     const c = document.createElement('canvas'); c.width = c.height = 128;
     const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    for (const [k, v] of [[0, '#fff8e0'], [.12, '#ffe7a0'], [.3, '#ffb34a66'], [1, '#ff700000']]) r.addColorStop(k, v);
+    for (const [k, v] of [[0, '#fff8e0'], [.07, '#ffe7a0'], [.16, '#ffb34a88'], [.4, '#ff8a3a22'], [1, '#ff700000']]) r.addColorStop(k, v);
     g.fillStyle = r; g.fillRect(0, 0, 128, 128);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     return t;
@@ -95,34 +250,97 @@ export function createScene(host, labels) {
         scene.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true })));
     }
 
-    const sunLight = new THREE.DirectionalLight('#fff6ea', 3.2);
-    scene.add(sunLight, sunLight.target, new THREE.AmbientLight('#8aa4ff', .045));
-
-    const earthMat = new THREE.MeshStandardMaterial({ color: '#3d6fb4', roughness: .9, metalness: 0 });
-    loader.load(new URL('../../assets/earth/day-2k.webp', import.meta.url).href, t => {
-        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-        earthMat.map = t; earthMat.color.set('#ffffff'); earthMat.needsUpdate = true;
-        dirty = true;
-    });
-    const earth = new THREE.Mesh(new THREE.SphereGeometry(R_EARTH / 1000, 96, 64), earthMat);
-    earth.matrixAutoUpdate = false;
-    const moonMat = new THREE.MeshStandardMaterial({ color: '#a7a7a3', roughness: 1, metalness: 0 });
-    // TextureLoader requests CORS by default. Without the map the plain sphere
-    // still shows the phase; only the libration needs the surface to be seen.
-    loader.load(MOON_TEXTURES.surface, t => {
-        t.colorSpace = THREE.SRGBColorSpace; moonMat.map = t; moonMat.color.set('#ffffff'); moonMat.needsUpdate = true;
-        dirty = true;
+    const tex = (url, srgb, done) => loader.load(url, t => {
+        t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4;
+        done(t); dirty = true;
     }, undefined, () => {});
-    const moon = new THREE.Mesh(new THREE.SphereGeometry(R_MOON / 1000, 64, 48), moonMat);
+    const shared = { u_sun: { value: new THREE.Vector3(1, 0, 0) }, u_rSun: { value: R_SUN / 1000 }, u_scale: { value: 1 } };
+    const earthMat = new THREE.ShaderMaterial({
+        vertexShader: BODY_VS, fragmentShader: EARTH_FS,
+        uniforms: {
+            ...shared, u_moon: { value: new THREE.Vector3(384, 0, 0) }, u_rMoon: { value: R_MOON / 1000 },
+            u_day: { value: null }, u_lights: { value: null }, u_water: { value: null },
+            u_hasDay: { value: 0 }, u_hasNight: { value: 0 },
+        },
+    });
+    const eu = earthMat.uniforms;
+    const earthUrl = f => new URL(`../../assets/earth/${f}`, import.meta.url).href;
+    // The day map and water mask arrive together or the oceans glint as grey land.
+    let dayT = null, waterT = null;
+    const both = () => { if (dayT && waterT) { eu.u_day.value = dayT; eu.u_water.value = waterT; eu.u_hasDay.value = 1; } };
+    tex(earthUrl('day-2k.webp'), true, t => { dayT = t; both(); });
+    tex(earthUrl('water-2k.webp'), false, t => { waterT = t; both(); });
+    tex(earthUrl('lights-2k.webp'), true, t => { eu.u_lights.value = t; eu.u_hasNight.value = 1; });
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(R_EARTH / 1000, 128, 96), earthMat);
+    earth.matrixAutoUpdate = false;
+    // The drawn atmosphere is ~140 km deep (1.022 R), about twice the air that
+    // matters to the eye, so the limb reads at planetary scale.
+    const ATMO_K = 1.022;
+    const atmoU = { u_sun: shared.u_sun, u_R: { value: R_EARTH / 1000 }, u_Rs: { value: R_EARTH / 1000 * ATMO_K } };
+    const atmo = new THREE.Mesh(new THREE.SphereGeometry(R_EARTH / 1000 * ATMO_K, 96, 64), new THREE.ShaderMaterial({
+        vertexShader: BODY_VS, fragmentShader: ATMO_FS, uniforms: atmoU,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    earth.add(atmo);
+    const moonMat = new THREE.ShaderMaterial({
+        vertexShader: BODY_VS, fragmentShader: MOON_FS,
+        uniforms: {
+            u_sun: shared.u_sun, u_rSun: shared.u_rSun, u_scale: shared.u_scale,
+            u_center: { value: new THREE.Vector3() }, u_rEarth: { value: R_EARTH / 1000 },
+            u_map: { value: null }, u_hasMap: { value: 0 }, u_earthshine: { value: 0 },
+            u_umbral: { value: UMBRAL_TRANSMISSION * 4 },
+            u_tint: { value: new THREE.Vector3(UMBRAL_TINT.r, UMBRAL_TINT.g, UMBRAL_TINT.b) },
+        },
+    });
+    const mu = moonMat.uniforms;
+    // TextureLoader requests CORS by default. Without the map the plain sphere
+    // still shows the phase and eclipses; only the libration needs the surface.
+    tex(MOON_TEXTURES.surface, true, t => { mu.u_map.value = t; mu.u_hasMap.value = 1; });
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(R_MOON / 1000, 96, 64), moonMat);
     moon.matrixAutoUpdate = false;
     scene.add(earth, moon);
 
     const sunGroup = new THREE.Group();
-    sunGroup.add(new THREE.Mesh(new THREE.SphereGeometry(R_SUN / 1000, 32, 16), new THREE.MeshBasicMaterial({ color: '#fff3cf' })));
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), depthWrite: false, transparent: true }));
-    glow.scale.setScalar(R_SUN / 1000 * 14);
+    sunGroup.add(new THREE.Mesh(new THREE.SphereGeometry(R_SUN / 1000, 64, 32),
+        new THREE.ShaderMaterial({ vertexShader: BODY_VS, fragmentShader: SUN_FS })));
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTexture(), depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
+    }));
+    glow.scale.setScalar(R_SUN / 1000 * 22);
     sunGroup.add(glow);
     scene.add(sunGroup);
+
+    // Shadow cones at TRUE scale: Earth's umbra (converging, ~1.38 million km
+    // long) and penumbra (diverging), and the Moon's umbra toward Earth. They
+    // are where the eclipse shading above comes from, drawn faint as guides.
+    const coneMat = (color, opacity, fadeIn) => new THREE.ShaderMaterial({
+        vertexShader: CONE_VS, fragmentShader: CONE_FS,
+        uniforms: { u_color: { value: new THREE.Color(color) }, u_opacity: { value: opacity }, u_fadeIn: { value: fadeIn } },
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    });
+    const makeCone = (mat) => { const m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.frustumCulled = false; scene.add(m); return m; };
+    const earthUmbra = makeCone(coneMat('#d06a40', .09, .35)), earthPenumbra = makeCone(coneMat('#7487d6', .05, .35));
+    const moonUmbra = makeCone(coneMat('#d06a40', .14, .12));
+    // A truncated cone from radius r0 at the body to r1 at length len, along -dir.
+    function setCone(mesh, origin, dir, r0, r1, len) {
+        mesh.geometry.dispose();
+        const g = new THREE.CylinderGeometry(Math.max(r1, 1e-3), r0, len, 48, 1, true);
+        g.translate(0, len / 2, 0);
+        mesh.geometry = g;
+        mesh.position.copy(origin);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().negate());
+    }
+    function updateCones() {
+        const d = sunPos.length(), s = sunPos.clone().normalize();
+        const rS = R_SUN / 1000, rE = R_EARTH / 1000, rM = R_MOON / 1000;
+        const lu = rE * d / (rS - rE);                                   // Earth's umbra length
+        const reach = Math.min(lu, moonPos.length() * 1.5);
+        setCone(earthUmbra, new THREE.Vector3(), s, rE, rE * (1 - reach / lu), reach);
+        setCone(earthPenumbra, new THREE.Vector3(), s, rE, rE + reach * (rS + rE) / d, reach);
+        const toSun = sunPos.clone().sub(moonPos), dm = toSun.length();
+        const lm = rM * dm / (rS - rM);                                  // the Moon's umbra, ~374 000 km
+        setCone(moonUmbra, moonPos, toSun.normalize(), rM, 0, lm);
+    }
 
     const sunLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
         new THREE.LineDashedMaterial({ color: '#ffb072', dashSize: 8, gapSize: 10, transparent: true, opacity: .55 }));
@@ -142,6 +360,8 @@ export function createScene(host, labels) {
     function applyScale() {
         earth.matrix.copy(tmpM).multiply(tmpS.makeScale(bodyScale, bodyScale, bodyScale));
         earth.matrixWorldNeedsUpdate = true;
+        shared.u_scale.value = bodyScale;
+        atmoU.u_R.value = R_EARTH / 1000 * bodyScale; atmoU.u_Rs.value = R_EARTH / 1000 * bodyScale * ATMO_K;
     }
 
     const api = {
@@ -154,8 +374,14 @@ export function createScene(host, labels) {
             moon.matrix.multiply(tmpS.makeScale(bodyScale, bodyScale, bodyScale)).setPosition(moonPos);
             moon.matrixWorldNeedsUpdate = true;
             sunGroup.position.copy(sunPos);
-            sunLight.position.copy(sunPos).normalize().multiplyScalar(2000);
-            sunLight.target.position.set(0, 0, 0);
+            shared.u_sun.value.copy(sunPos);
+            eu.u_moon.value.copy(moonPos);
+            mu.u_center.value.copy(moonPos);
+            // Earthshine follows Earth's phase as seen from the Moon (full at new Moon).
+            const cosE = sunPos.clone().normalize().dot(moonPos.clone().normalize());
+            mu.u_earthshine.value = .035 * (1 - cosE) / 2;
+            updateCones();
+            if (labels.sunDist) labels.sunDist.textContent = `${(sunPos.length() / 1000).toFixed(1)} million km`;
             const dir = sunPos.clone().normalize();
             sunLine.geometry.setFromPoints([new THREE.Vector3(), dir.multiplyScalar(700)]);
             sunLine.computeLineDistances();
@@ -208,16 +434,37 @@ export function createScene(host, labels) {
                 const away = moonPos.clone().normalize();
                 const side = new THREE.Vector3(0, 1, 0).cross(away).normalize();
                 fly(moonPos.clone().add(away.multiplyScalar(28 * bodyScale)).add(side.multiplyScalar(18 * bodyScale)).add(new THREE.Vector3(0, 10 * bodyScale, 0)), moonPos.clone(), instant);
+            } else if (name === 'sun') {
+                // Stand off Earth's night side, 20° off the Sun line, looking at
+                // Earth: the Sun sits 20° beside it, far behind.
+                const s = sunPos.clone().normalize(), up = new THREE.Vector3(0, 1, 0);
+                const side = up.clone().cross(s).normalize();
+                const D = Math.max(1150, moonPos.length() * 2.6);
+                const a = 20 * Math.PI / 180;
+                const pos = s.clone().multiplyScalar(-Math.cos(a) * D).add(side.multiplyScalar(Math.sin(a) * D)).add(up.multiplyScalar(D * .06));
+                fly(pos, new THREE.Vector3(), instant);
             } else if (name === 'telescope') {
                 controls.enabled = false;
                 aimTelescope();
             }
             // Through the telescope only the Moon is in view; the guide lines would cross it.
             if (name === 'telescope') arrow.visible = false;
-            for (const o of [track, sunLine, moonLine]) if (o) o.layers.set(name === 'telescope' ? 1 : 0);
+            for (const o of [track, sunLine, moonLine, earthUmbra, earthPenumbra, moonUmbra]) if (o) o.layers.set(name === 'telescope' ? 1 : 0);
             camera.updateProjectionMatrix(); dirty = true;
         },
         get mode() { return mode; },
+        /** Guides (orbit lines, shadow cones) on or off. */
+        setGuides(on) {
+            for (const o of [sunLine, moonLine, earthUmbra, earthPenumbra, moonUmbra]) o.visible = on;
+            dirty = true;
+        },
+        /** Where the Sun is on screen, for the page and its tests: { onScreen, x, y } in CSS px. */
+        sunScreen() {
+            camera.updateMatrixWorld();
+            tmp.copy(sunPos).project(camera);
+            const w = canvas.clientWidth, h = canvas.clientHeight;
+            return { onScreen: tmp.z < 1 && Math.abs(tmp.x) <= 1 && Math.abs(tmp.y) <= 1, x: (tmp.x + 1) / 2 * w, y: (1 - tmp.y) / 2 * h };
+        },
         resize() {
             const { width, height } = host.getBoundingClientRect();
             if (!width || !height) return;
@@ -265,6 +512,39 @@ export function createScene(host, labels) {
             const d = camera.position.distanceTo(obj), px = r / d / Math.tan(camera.fov * Math.PI / 360) * h / 2;
             el.style.transform = `translate(${(tmp.x + 1) / 2 * w}px, ${(1 - tmp.y) / 2 * h + Math.max(px, 4) + 6}px) translate(-50%, 0)`;
         }
+        // The Sun's edge marker: where to turn to find it when it is out of frame.
+        const edge = labels.sunEdge;
+        if (!edge) return;
+        const v = tmp.copy(sunPos).applyMatrix4(camera.matrixWorldInverse);    // view space, -z ahead
+        const ndc = sunPos.clone().project(camera);
+        const inFrame = v.z < 0 && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1;
+        edge.hidden = inFrame || mode === 'telescope';
+        if (edge.hidden) return;
+        let dx = v.x, dy = v.y;
+        if (v.z < 0) { dx = ndc.x * camera.aspect; dy = ndc.y; }
+        const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+        // Keep clear of the camera buttons on the right and the readouts at the top.
+        const left = 90, right = w - (w > 700 ? 230 : 90), top = 70, bottom = h - 70;
+        const cx = (left + right) / 2, cy = (top + bottom) / 2;
+        const k = Math.min((right - left) / 2 / Math.max(Math.abs(dx), 1e-6), (bottom - top) / 2 / Math.max(Math.abs(dy), 1e-6));
+        let x = cx + dx * k, y = cy - dy * k;
+        // Slide off any readout it would cover (the page's own panels).
+        const host0 = canvas.getBoundingClientRect(), bw = edge.offsetWidth / 2 + 6, bh = edge.offsetHeight / 2 + 6;
+        for (const r of avoidRects()) {
+            const l = r.left - host0.left, t = r.top - host0.top, rr = l + r.width, bb = t + r.height;
+            if (x + bw < l || x - bw > rr || y + bh < t || y - bh > bb) continue;
+            if (Math.abs(dx) >= Math.abs(dy)) y = (y < (t + bb) / 2 && t - bh > 0) ? t - bh : bb + bh;
+            else x = (x < (l + rr) / 2 && l - bw > 0) ? l - bw : rr + bw;
+        }
+        edge.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+        edge.style.setProperty('--ang', `${Math.atan2(-dy, dx)}rad`);
+    }
+
+    function avoidRects() {
+        const root = host.parentElement;
+        if (!root) return [];
+        return [...root.querySelectorAll('.hud, .live-hud, .views, .tides')]
+            .filter(e => e.offsetParent !== null).map(e => e.getBoundingClientRect()).filter(r => r.width > 0);
     }
 
     function loop(now) {

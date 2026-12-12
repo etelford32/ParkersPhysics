@@ -43,11 +43,12 @@ const step=()=>settings.days===3652?1:.25;
 const DENSE=step=>Math.round(step*24/1.5);          // display samples per stored interval
 
 // ─── 3D view, with the 2D projection as the no-WebGL fallback ───
-const labels={earth:$('lbl-earth'),moon:$('lbl-moon'),sun:$('lbl-sun')};
+const labels={earth:$('lbl-earth'),moon:$('lbl-moon'),sun:$('lbl-sun'),sunEdge:$('sun-edge'),sunDist:$('sun-dist')};
 const ready3d=import('./scene3d.js').then(m=>{
     scene3d=m.createScene($('orbit3d'),labels);
     scene3d.toScene=m.toScene;
     scene3d.setBodyScale($('bigger').checked?8:1);
+    window.__orbitLab={scene3d};   // test/capture hook, inert otherwise
     $('orbit').hidden=true;
     document.querySelector('.space').classList.add('has-3d');
     if (runs) { buildTracks(); render(); }
@@ -62,6 +63,8 @@ for (const b of document.querySelectorAll('[data-view]')) b.onclick=()=>{
     scene3d?.view(b.dataset.view);
     for (const o of document.querySelectorAll('[data-view]')) o.setAttribute('aria-pressed',String(o===b));
 };
+$('sun-edge').onclick=()=>document.querySelector('[data-view=sun]')?.click();
+$('guides').onchange=()=>scene3d?.setGuides($('guides').checked);
 $('bigger').onchange=()=>scene3d?.setBodyScale($('bigger').checked?8:1);
 
 // Cubic Hermite between two stored samples (position + velocity), for display only.
@@ -366,7 +369,10 @@ function liveTick(now) {
     const r=Math.hypot(s.moon[0],s.moon[1],s.moon[2]);
     $('distance').textContent=(r/1000).toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3})+' km';
     const ph=liveMod.phase(s.moon,s.sun);
-    $('lv-phase').textContent=phaseName(ph)+' · '+(100*ph.illuminated).toFixed(1)+' % lit';
+    const ec=liveMod.eclipse(s.moon,s.sun);
+    const ecText=ec.lunar?' · '+{total:'total',partial:'partial',penumbral:'penumbral'}[ec.lunar]+' lunar eclipse'
+        :ec.solar?' · '+ec.solar+' solar eclipse on Earth':'';
+    $('lv-phase').textContent=phaseName(ph)+' · '+(100*ph.illuminated).toFixed(1)+' % lit'+ecText;
     const rd=liveMod.raDec(s.moon);
     $('lv-radec').textContent=dms(rd.ra,true)+'  '+dms(rd.dec,false);
     const sub=liveMod.subPoint(s.moon,gmstRad(jdUt1),jdTdb);

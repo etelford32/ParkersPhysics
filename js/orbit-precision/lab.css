@@ -105,6 +105,12 @@ summary {cursor:pointer;font-size:16px}
 .labels span {position:absolute;left:0;top:0;font:600 11.5px system-ui;color:#eff7ff;text-shadow:0 0 4px #000,0 0 2px #000;pointer-events:none;white-space:nowrap}
 #lbl-sun {color:#ffd19b}
 #lbl-moon {color:#bde3ff}
+.sun-edge {position:absolute;left:0;top:0;z-index:2;display:flex;align-items:center;gap:6px;font:600 12px system-ui;color:#ffd9a8;background:#1b1208d9;border:1px solid #7a4f22;border-radius:999px;padding:4px 10px 4px 7px;cursor:pointer;white-space:nowrap}
+#lab .sun-edge[hidden] {display:none}
+.sun-edge:hover {border-color:#ffb36b}
+.sun-edge .arrow {display:inline-block;transform:rotate(var(--ang,0rad));color:#ffb36b}
+.sun-edge small {font-weight:500;color:#c9a57f}
+.space:not(.has-3d) .sun-edge {display:none}
 #lab .space[data-mode=bench] .live-only,#lab .space[data-mode=live] .bench-only,
 #lab .stage:has(.space[data-mode=bench]) .transport.live-only,#lab .stage:has(.space[data-mode=live]) .transport.bench-only {display:none}
 .hud {pointer-events:none}
