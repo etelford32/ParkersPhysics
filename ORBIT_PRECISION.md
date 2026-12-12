@@ -82,7 +82,7 @@ gate keeps the early stop as its negative control.
 
 ## Live mode
 
-`data/orbit-precision/live.f64` holds DE440 barycentric states of the eleven bodies weekly from 2025-01-01 to 2035-12-27 TDB (523 rows × 66 float64). The page seeds the full model at the latest row ≤ now and integrates to the current second. UTC→TDB is 69.184 s (37 leap seconds) plus the 1.657 ms annual term. UT1 is taken as UTC for Earth's rotation. A whole-week integration lands within 6 cm of the next DE440 row for the Moon and 40 cm for the Earth–Sun vector everywhere in the table (gated; median 1.2 cm and 19 cm). The quick lunar series in `js/horizons.js` (Meeus ch. 47 top terms) is printed for comparison. It is up to 490 km from DE440 over 2025–2035 (measured).
+`data/orbit-precision/live.f64` holds DE440 barycentric states of the eleven bodies weekly from 2025-01-01 to 2035-12-27 TDB (523 rows × 66 float64). The page seeds the full model at the latest row ≤ now and integrates to the current second. UTC→TDB is 69.184 s (37 leap seconds) plus the 1.657 ms annual term. Earth's rotation in the view uses Bulletin A's UT1 − UTC and polar motion (see below). A whole-week integration lands within 6 cm of the next DE440 row for the Moon and 40 cm for the Earth–Sun vector everywhere in the table (gated; median 1.2 cm and 19 cm). The quick lunar series in `js/horizons.js` (Meeus ch. 47 top terms) is printed for comparison. It is up to 490 km from DE440 over 2025–2035 (measured).
 
 Regenerate with `python3 scripts/bake-orbit-ladder.py ../de440s.bsp` (about 10 minutes). `--check` rebuilds and compares bytes, and `--live` rebuilds only the live table.
 
@@ -100,6 +100,16 @@ Display choices, disclosed on the page:
 - **Night lights:** a composite NASA map.
 - **Atmosphere:** a glow about 140 km deep, faded by each sight-line's tangent height so the shell's silhouette is never drawn.
 - **Sun halo:** decorative.
+
+## Earth and the Sun turn in real time (2026-12-12)
+
+`js/orbit-precision/orient.js` (PURE) owns both orientations and the 3D view only draws them.
+
+- **Earth** is turned by the laser-ranging chain itself (`observe.js earthToJ2000`, now on `siderealAngle`): polar motion → GAST → nutation → precession, with Bulletin A's UT1 − UTC and polar motion and DE440's nutation in live mode. The view used GMST + precession with UT1 = UTC until now. That is 3–8″ (1.5–3.7e-5 rad, 100–240 m at the surface) off the station's frame, measured in the browser. The gate (`tests/orbit-precision.spec.js`) reads the day map's (lat, lon) back through the drawn mesh at five places and holds it to the chain within 1e-6 rad (measured ≤ 3e-8, float32 matrix). The old formula is the negative control, and so are the antipode and the east/west mirror. The benchmark (2024) is before the Bulletin A table, so UT1 = UTC there and the page says so. GAST is checked against Meeus 12.a: GMST to 0.0000 s, GAST 4.5 ms off with the 4-term nutation.
+- **The Sun** is turned by the IAU/WGCCRE elements (`SUN_IAU`: pole 286.13°/63.87°, W = 84.176° + 14.1844°·d, written from memory, `verified: false`) at the instant its light left. The RESULT is checked against Meeus ch. 29 (`sun-observed.js solarEphemeris`, an independent derivation) at seven dates 1992–2030: L0 to 0.06°, B0 to 0.003°, P to 0.16°, and against Meeus's worked example 29.a. P is from J2000 north, his is from north of date.
+- **Today's NOAA regions** (`/api/noaa/regions` → `hero-sun-model latestRegions` / `regionAt`, the differential-rotation law every Sun on the site uses) are drawn on the disc in live mode at their Stonyhurst positions. They are drawn within 7 days of the 00 UTC report, one cap per region holding its reported area (cos ρ = 1 − A·1e-6). `stonyhurstToJ2000` builds Stonyhurst from the integrated Sun vector and the IAU pole. A W60 region has a smaller RA than the Sun's centre (node gate, with the east-positive mirror as control), and the browser gate finds W62 right and E58 left of the disc centre through the "Sun from Earth" telescope, dark against the mirrored photosphere point. Removing the regions is its control. A dead feed draws nothing and says so (gated).
+- **The live readout panel** now scrolls inside the stage on desktop: eighteen rows were taller than the stage and ran under the source note. On phones the camera row uses short labels so the six buttons stay one row high.
+- **Found, not fixed:** on 2026-12-12 SWPC's `carrington_longitude` for today's regions implies L0 ≈ 52° at 00 UTC, while Meeus and the IAU model both give ≈ 65°. That is about one day of rotation. The lab does not read that field. The orrery converts it (`carrington_longitude` → Stonyhurst), so its regions may sit ~13° east of NOAA's own Stonyhurst positions. Measure before changing anything.
 
 ## Time sliders and their events (2026-12-12)
 

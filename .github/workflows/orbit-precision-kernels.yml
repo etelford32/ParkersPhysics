@@ -17,6 +17,9 @@
 #                               earth.f64 vs live.f64, the browser integrators vs
 #                               the baked DOP853 Earth, the force budget, and
 #                               seasons / perihelion / aphelion vs published times
+#   orbit-precision-orient.mjs  how the 3D view turns Earth (the ranging chain,
+#                               GAST vs Meeus 12.a) and the Sun (IAU model vs
+#                               Meeus ch. 29; Stonyhurst west-positive)
 #   orbit-precision-timeline.mjs the slider events (phases, apsides, eclipses) vs
 #                               closed forms, a 15-min reference and published times
 #
@@ -28,6 +31,8 @@ on:
   push:
     paths:
       - 'js/orbit-precision/**'
+      - 'js/hero-sun-model.js'
+      - 'js/sun-observed.js'
       - 'js/de440-moon.js'
       - 'js/moon-ephemeris.js'
       - 'data/moon/**'
@@ -42,6 +47,8 @@ on:
   pull_request:
     paths:
       - 'js/orbit-precision/**'
+      - 'js/hero-sun-model.js'
+      - 'js/sun-observed.js'
       - 'js/de440-moon.js'
       - 'js/moon-ephemeris.js'
       - 'data/moon/**'
@@ -84,6 +91,8 @@ jobs:
         run: node tests/orbit-precision-timeline.mjs
       - name: Earth's orbit around the Sun (reference, scoring, budget, seasons)
         run: node tests/orbit-precision-earth.mjs
+      - name: Earth and Sun orientation (GAST, ranging frame, IAU Sun vs Meeus, Stonyhurst)
+        run: node tests/orbit-precision-orient.mjs
       - name: JPL DE440 Moon (librations, nutation, position) vs testpo.440 and the SPK
         run: node tests/de440-moon.mjs
       - name: DE440 Moon bake reproduces from JPL's pinned ASCII files

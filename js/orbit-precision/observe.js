@@ -160,17 +160,28 @@ export function geodeticToEcef(latDeg, lonDeg, h) {
  * motion (IERS Bulletin A's values in the prediction).
  */
 export function earthToJ2000(v, jdUt1, jdTdb, opts = {}) {
-    const { nutation: useNut = true, dPsi = 0, dEps = 0, polar = null, lunar = null } = opts;
+    const { nutation: useNut = true, polar = null } = opts;
     let w = v;
     if (polar) w = polarMotion(w, polar[0], polar[1]);
     if (!useNut) return mulT(precessionMatrix(jdTdb), rotZ(w, gmstRad(jdUt1)));
+    const g = siderealAngle(jdUt1, jdTdb, opts);
+    return mulT(precessionMatrix(jdTdb), trueToMean(rotZ(w, g.gast), g.eps0, g.dPsi, g.eps));
+}
+
+/**
+ * Greenwich APPARENT sidereal time (rad) = GMST + the equation of the
+ * equinoxes Δψ·cos ε, with the nutation it used: DE440's own (the full IAU
+ * 1980 series it was fitted with) when `opts.lunar` covers the instant,
+ * the 4-term series otherwise (`source` says which). `opts.dPsi`/`dEps`
+ * add offsets (rad) for the budget. earthToJ2000 is built on this.
+ */
+export function siderealAngle(jdUt1, jdTdb, opts = {}) {
+    const { dPsi = 0, dEps = 0, lunar = null } = opts;
     const n = nutation((jdTdb - 2451545) / 36525);
-    // DE440's own nutation (the full IAU 1980 series it was fitted with) when
-    // the lunar data covers the instant; the 4-term series otherwise.
     const dn = lunar?.covers(jdTdb) ? lunar.nutation(jdTdb) : null;
     const dp = (dn ? dn.dPsi : n.dPsi) + dPsi, eps = (dn ? n.eps0 + dn.dEps : n.eps) + dEps;
-    const gast = gmstRad(jdUt1) + dp * Math.cos(eps);
-    return mulT(precessionMatrix(jdTdb), trueToMean(rotZ(w, gast), n.eps0, dp, eps));
+    const gmst = gmstRad(jdUt1);
+    return { gmst, gast: gmst + dp * Math.cos(eps), dPsi: dp, eps, eps0: n.eps0, source: dn ? 'de440' : 'iau1980-4term' };
 }
 
 /**

@@ -4,9 +4,14 @@
 //  · Frame: geocentric, J2000 axes turned to the ECLIPTIC (scene +Y = ecliptic
 //    north), then to three's axes as (x, z, −y) — a rotation, never a mirror.
 //    One scene unit = 1000 km. Distances are TRUE.
-//  · Earth turns at the real sidereal angle: Earth-fixed → J2000 is the
-//    transpose of the IAU 1976 precession matrix times GMST (nutation, ≤ 17″,
-//    and polar motion are not drawn). UT1 is taken as UTC.
+//  · Earth turns by the SAME chain the laser-ranging prediction uses
+//    (orient.js earthAxes over observe.js earthToJ2000): polar motion, GAST,
+//    nutation, precession, with UT1 from IERS Bulletin A where the page has
+//    it. The page passes those inputs and says which were available.
+//  · The Sun turns by the IAU rotation model (orient.js sunAxes, whose
+//    prime meridian is the Carrington zero) at the instant its light left,
+//    and live mode draws today's NOAA active regions on it at their reported
+//    Stonyhurst positions, carried by differential rotation.
 //  · The Moon is oriented by the IAU 2009 model — the SAME axes the force
 //    model's C22 term uses, so what you see is the shape that pulls.
 //  · Lighting comes from the integrated Sun direction, so phase, terminator
@@ -26,8 +31,8 @@
 //    an edge marker points to it and the "Sun" view frames it behind Earth.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { precessionMatrix, moonAxes } from './forces.js';
-import { gmstRad } from '../neo-space.js';
+import { moonAxes } from './forces.js';
+import { earthAxes, sunAxes } from './orient.js';
 import { MOON_TEXTURES } from '../moon-skin.js';
 import { AIRLESS_GLSL } from '../airless-body.js';
 import { UMBRAL_TRANSMISSION, UMBRAL_TINT } from '../eclipse-geometry.js';
@@ -56,15 +61,9 @@ function bodyMatrix(cols, out) {
     return out.set(e[0], e[3], e[6], 0, e[1], e[4], e[7], 0, e[2], e[5], e[8], 0, 0, 0, 0, 1);
 }
 
-/** Earth-fixed axes in J2000 as a column list (x | y | z), for bodyMatrix. */
-export function earthAxes(jdUt1, jdTdb) {
-    const g = gmstRad(jdUt1), cg = Math.cos(g), sg = Math.sin(g), P = precessionMatrix(jdTdb);
-    // Earth-fixed x, y in the of-date frame, then J2000 = Pᵀ · v.
-    const date = [[cg, sg, 0], [-sg, cg, 0], [0, 0, 1]];
-    const out = [];
-    for (const v of date) for (let k = 0; k < 3; k++) out.push(P[0][k] * v[0] + P[1][k] * v[1] + P[2][k] * v[2]);
-    return out;
-}
+export { earthAxes };
+/** The textured sphere's mesh matrix for body axes `cols` (J2000), unscaled. */
+export function meshMatrix(cols, out = new THREE.Matrix4()) { return bodyMatrix(cols, out); }
 
 
 // Fraction of the solar disc visible from p past an occulter. atan2 of
@@ -195,15 +194,36 @@ void main() {
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
 }`;
+export const MAX_SPOTS = 12;
 const SUN_FS = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_fragment>
 varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+// Active regions: xyz = unit direction from the Sun's centre (scene axes),
+// w = angular radius of the cap holding the region's reported spot area.
+uniform vec4 u_spots[${MAX_SPOTS}];
+uniform int u_nSpots;
+uniform float u_gain;
 void main() {
     #include <logdepthbuf_fragment>
-    float m = max(dot(normalize(vN), normalize(cameraPosition - vW)), 0.0);
+    vec3 N = normalize(vN);
+    float m = max(dot(N, normalize(cameraPosition - vW)), 0.0);
     // Limb darkening, Eddington approximation (0.4 + 0.6 mu), warmer at the limb.
-    vec3 col = mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.96, 0.86), sqrt(m)) * (0.4 + 0.6 * m) * 1.6;
+    vec3 col = mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.96, 0.86), sqrt(m)) * (0.4 + 0.6 * m) * u_gain;
+    // One dark cap per region (penumbra), a darker core (umbra ~ a fifth of
+    // the area, the usual ratio), and a faint facular ring that shows near the limb.
+    float shade = 1.0, fac = 0.0;
+    for (int i = 0; i < ${MAX_SPOTS}; i++) {
+        if (i >= u_nSpots) break;
+        vec4 sp = u_spots[i];
+        float d = acos(clamp(dot(N, sp.xyz), -1.0, 1.0));
+        float pen = 1.0 - smoothstep(sp.w * 0.85, sp.w * 1.05, d);
+        float umb = 1.0 - smoothstep(sp.w * 0.38, sp.w * 0.5, d);
+        shade *= 1.0 - 0.42 * pen - 0.4 * umb;
+        fac += (1.0 - smoothstep(sp.w * 1.05, sp.w * 3.0, d)) * (1.0 - pen) * (1.0 - m);
+    }
+    col *= shade;
+    col += vec3(1.0, 0.9, 0.7) * 0.35 * min(fac, 1.0);
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
 }`;
@@ -304,8 +324,13 @@ export function createScene(host, labels) {
     // The drawn Sun follows "Bodies ×8" like Earth and the Moon (at true size it
     // is 0.53° across, a few pixels in the opening view). Shadows and eclipses
     // still use its true radius (u_rSun).
-    const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(R_SUN / 1000, 64, 32),
-        new THREE.ShaderMaterial({ vertexShader: BODY_VS, fragmentShader: SUN_FS }));
+    // u_gain: 1.6 is the glare of the wide views; through the Sun telescope 1.0, so
+    // the disc is not clipped to white and the limb darkening and regions show.
+    const spotU = { u_spots: { value: Array.from({ length: MAX_SPOTS }, () => new THREE.Vector4()) }, u_nSpots: { value: 0 }, u_gain: { value: 1.6 } };
+    const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(R_SUN / 1000, 96, 48),
+        new THREE.ShaderMaterial({ vertexShader: BODY_VS, fragmentShader: SUN_FS, uniforms: spotU }));
+    sunDisc.matrixAutoUpdate = false;
+    const sunM = new THREE.Matrix4();
     sunGroup.add(sunDisc);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
         map: glowTexture(), depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
@@ -360,14 +385,15 @@ export function createScene(host, labels) {
     scene.add(arrow);
 
     const moonPos = new THREE.Vector3(), sunPos = new THREE.Vector3(), lastMoon = new THREE.Vector3();
-    const tmpM = new THREE.Matrix4(), tmpS = new THREE.Matrix4();
+    const tmpM = new THREE.Matrix4(), tmpS = new THREE.Matrix4(), tmpV = new THREE.Vector3();
 
     function applyScale() {
         earth.matrix.copy(tmpM).multiply(tmpS.makeScale(bodyScale, bodyScale, bodyScale));
         earth.matrixWorldNeedsUpdate = true;
         shared.u_scale.value = bodyScale;
         atmoU.u_R.value = R_EARTH / 1000 * bodyScale; atmoU.u_Rs.value = R_EARTH / 1000 * bodyScale * ATMO_K;
-        sunDisc.scale.setScalar(bodyScale); glow.scale.setScalar(glowScale(bodyScale));
+        sunDisc.matrix.copy(sunM).multiply(tmpS.makeScale(bodyScale, bodyScale, bodyScale)); sunDisc.matrixWorldNeedsUpdate = true;
+        glow.scale.setScalar(glowScale(bodyScale));
     }
 
     // The Moon's orientation: the IAU 2009 axes by default; live mode hands in
@@ -380,10 +406,25 @@ export function createScene(host, labels) {
     const api = {
         renderer, camera, controls, scene,
         setMoonAxes(fn) { moonAxesSrc = fn; dirty = true; },
-        /** jdTdb, jdUt1 and geocentric J2000 Moon / Sun vectors (m). */
-        setInstant({ jdTdb, jdUt1, moon: m, sun: s }) {
+        /** Active regions: [{ dir: unit J2000 from the Sun's centre, rad }], or [] for none. */
+        setSpots(list) {
+            const n = Math.min(list?.length ?? 0, MAX_SPOTS);
+            for (let i = 0; i < n; i++) {
+                const v = toScene(list[i].dir, tmpV).normalize();
+                spotU.u_spots.value[i].set(v.x, v.y, v.z, list[i].rad);
+            }
+            spotU.u_nSpots.value = n; dirty = true;
+        },
+        /**
+         * jdTdb, jdUt1 and geocentric J2000 Moon / Sun vectors (m). `earth` =
+         * earthToJ2000's options (polar motion, DE440 nutation) where known.
+         */
+        setInstant({ jdTdb, jdUt1, moon: m, sun: s, earth: eo = {} }) {
             toScene(m, moonPos); toScene(s, sunPos);
-            bodyMatrix(earthAxes(jdUt1, jdTdb), tmpM); applyScale();
+            bodyMatrix(earthAxes(jdUt1, jdTdb, eo), tmpM);
+            // The Sun as it was when the light now arriving left it (~499 s).
+            bodyMatrix(sunAxes(jdTdb - Math.hypot(s[0], s[1], s[2]) / 299792458 / 86400), sunM);
+            applyScale();
             bodyMatrix(moonAxesFor(jdTdb), moon.matrix);
             moon.matrix.multiply(tmpS.makeScale(bodyScale, bodyScale, bodyScale)).setPosition(moonPos);
             moon.matrixWorldNeedsUpdate = true;
@@ -403,7 +444,7 @@ export function createScene(host, labels) {
             if (!framedOnce) { framedOnce = true; api.view('sun', true); }
             if (mode === 'follow') { camera.position.add(moonPos.clone().sub(lastMoon)); controls.target.copy(moonPos); }
             holdSun();
-            if (mode === 'telescope') aimTelescope();
+            if (mode === 'telescope' || mode === 'sunscope') aimTelescope();
             lastMoon.copy(moonPos);
             dirty = true;
         },
@@ -415,7 +456,7 @@ export function createScene(host, labels) {
             trackMat.color.set(color);
             track = new THREE.Line(g, trackMat);
             track.frustumCulled = false;
-            if (mode === 'telescope') track.layers.set(1);
+            if (mode === 'telescope' || mode === 'sunscope') track.layers.set(1);
             scene.add(track); dirty = true;
         },
         setTrackWindow(lo, hi) { if (track) { track.geometry.setDrawRange(lo, Math.max(0, hi - lo + 1)); dirty = true; } },
@@ -424,7 +465,7 @@ export function createScene(host, labels) {
             if (!err || !(magnify > 0)) { arrow.visible = false; dirty = true; return; }
             const v = toScene(err.map(x => -x), new THREE.Vector3()).multiplyScalar(UNIT);   // metres, toward the reference
             const len = v.length() * magnify / UNIT;
-            arrow.visible = len > .05 && mode !== 'telescope';
+            arrow.visible = len > .05 && mode !== 'telescope' && mode !== 'sunscope';
             // Earth's orbit is measured about the Sun; in this geocentric scene its
             // error is drawn at Earth (a shift of Earth is the same as an opposite
             // shift of the Sun seen from it).
@@ -440,7 +481,7 @@ export function createScene(host, labels) {
             moon.matrix.compose(p, q, new THREE.Vector3(k, k, k)); moon.matrixWorldNeedsUpdate = true;
             controls.minDistance = 12 * Math.max(1, k * .5); dirty = true;
         },
-        /** 'overview' | 'follow' | 'telescope'. The page may START a view, the user's drag ends a held one. */
+        /** 'overview' | 'follow' | 'sun' | 'telescope' | 'sunscope'. The page may START a view, the user's drag ends a held one. */
         view(name, instant) {
             mode = name;
             camera.fov = 38; controls.enabled = true;
@@ -454,13 +495,17 @@ export function createScene(host, labels) {
                 fly(moonPos.clone().add(away.multiplyScalar(28 * bodyScale)).add(side.multiplyScalar(18 * bodyScale)).add(new THREE.Vector3(0, 10 * bodyScale, 0)), moonPos.clone(), instant);
             } else if (name === 'sun') {
                 fly(sunPose(), new THREE.Vector3(), instant);
-            } else if (name === 'telescope') {
+            } else if (name === 'telescope' || name === 'sunscope') {
                 controls.enabled = false;
                 aimTelescope();
             }
             // Through the telescope only the Moon is in view; the guide lines would cross it.
-            if (name === 'telescope') arrow.visible = false;
-            for (const o of [track, sunLine, moonLine, earthUmbra, earthPenumbra, moonUmbra]) if (o) o.layers.set(name === 'telescope' ? 1 : 0);
+            const scope = name === 'telescope' || name === 'sunscope';
+            if (scope) arrow.visible = false;
+            glow.visible = name !== 'sunscope';
+            spotU.u_gain.value = name === 'sunscope' ? 1 : 1.6;
+            if (!scope) camera.clearViewOffset();
+            for (const o of [track, sunLine, moonLine, earthUmbra, earthPenumbra, moonUmbra]) if (o) o.layers.set(scope ? 1 : 0);
             camera.updateProjectionMatrix(); dirty = true;
         },
         get mode() { return mode; },
@@ -469,6 +514,26 @@ export function createScene(host, labels) {
             for (const o of [sunLine, moonLine, earthUmbra, earthPenumbra, moonUmbra]) o.visible = on;
             dirty = true;
         },
+        /**
+         * Test hooks. `earthTexturePoint`: where the day map's (lat, lon) lands in
+         * the scene (three's SphereGeometry uv convention, through the drawn mesh)
+         * — the gate holds it to the geographic point turned by the ranging chain.
+         * `sunSurfaceScreen`: CSS px of the drawn Sun's surface point in J2000
+         * direction `dir` from its centre, and whether it faces the camera.
+         */
+        earthTexturePoint(latDeg, lonDeg) {
+            const phi = (lonDeg + 180) / 360 * 2 * Math.PI, th = (90 - latDeg) / 180 * Math.PI, r = R_EARTH / 1000;
+            const v = new THREE.Vector3(-r * Math.cos(phi) * Math.sin(th), r * Math.cos(th), r * Math.sin(phi) * Math.sin(th)).applyMatrix4(earth.matrix);
+            return [v.x, v.y, v.z];
+        },
+        sunSurfaceScreen(dir) {
+            const n = toScene(dir, new THREE.Vector3()).normalize();
+            const p = n.clone().multiplyScalar(R_SUN / 1000 * bodyScale).add(sunPos);
+            const facing = n.dot(camera.position.clone().sub(p)) > 0;
+            p.project(camera);
+            return { x: (p.x + 1) / 2 * canvas.clientWidth, y: (1 - p.y) / 2 * canvas.clientHeight, facing };
+        },
+        toSceneDir(dir) { const v = toScene(dir, new THREE.Vector3()).normalize(); return [v.x, v.y, v.z]; },
         /** Where the Sun is on screen, for the page and its tests: { onScreen, x, y } in CSS px. */
         sunScreen() {
             camera.updateMatrixWorld();
@@ -481,6 +546,7 @@ export function createScene(host, labels) {
             if (!width || !height) return;
             renderer.setSize(width, height, false);
             camera.aspect = width / height; camera.updateProjectionMatrix(); dirty = true;
+            if (mode === 'telescope' || mode === 'sunscope') aimTelescope();
             holdSun();
         },
         render() { dirty = true; },
@@ -490,14 +556,21 @@ export function createScene(host, labels) {
         get canvas() { return canvas; },
     };
 
-    // A telescope at the sub-lunar point on Earth's surface, framing the Moon.
+    // The telescopes stand on Earth's surface under the target, ecliptic north
+    // up. 'telescope' frames the Moon, 'sunscope' the Sun (its glow sprite is
+    // hidden there: it would wash out the disc it is centred on).
     function aimTelescope() {
-        const dir = moonPos.clone().normalize();
+        const sun = mode === 'sunscope', target = sun ? sunPos : moonPos, r = (sun ? R_SUN : R_MOON) / 1000;
+        const dir = target.clone().normalize();
         camera.position.copy(dir.clone().multiplyScalar(R_EARTH / 1000 * bodyScale * 1.001));
-        camera.lookAt(moonPos);
+        camera.lookAt(target);
         // Frame the disc at about 45 % of the view height.
-        const dist = camera.position.distanceTo(moonPos);
-        camera.fov = 2 * Math.atan(R_MOON / 1000 * bodyScale / dist) * 180 / Math.PI / .45;
+        const dist = camera.position.distanceTo(target);
+        camera.fov = 2 * Math.atan(r * bodyScale / dist) * 180 / Math.PI / .45;
+        // On a wide frame the readouts cover the left third: put the disc's
+        // centre a little right of the middle, clear of them and of the buttons.
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        if (w > 1.2 * h) camera.setViewOffset(w, h, -0.12 * w, 0, w, h); else camera.clearViewOffset();
         camera.updateProjectionMatrix();
     }
 
@@ -534,7 +607,7 @@ export function createScene(host, labels) {
     }
     controls.addEventListener('start', () => {
         flight = null;
-        if (mode === 'telescope') api.view('overview');
+        if (mode === 'telescope' || mode === 'sunscope') api.view('overview');
         else if (mode === 'follow' || mode === 'sun') {
             mode = 'orbit';
             // The page's view buttons follow: no preset is pressed once the user holds the camera.
@@ -551,7 +624,7 @@ export function createScene(host, labels) {
             [labels.moon, moonPos, R_MOON / 1000 * bodyScale], [labels.sun, sunPos, R_SUN / 1000 * bodyScale]]) {
             if (!el) continue;
             tmp.copy(obj).project(camera);
-            const visible = tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 && mode !== 'telescope';
+            const visible = tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 && mode !== 'telescope' && mode !== 'sunscope';
             el.hidden = !visible;
             if (!visible) continue;
             const d = camera.position.distanceTo(obj), px = Math.max(r / d / Math.tan(camera.fov * Math.PI / 360) * h / 2, 4);
@@ -568,7 +641,7 @@ export function createScene(host, labels) {
         const v = tmp.copy(sunPos).applyMatrix4(camera.matrixWorldInverse);    // view space, -z ahead
         const ndc = sunPos.clone().project(camera);
         const inFrame = v.z < 0 && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1;
-        edge.hidden = inFrame || mode === 'telescope';
+        edge.hidden = inFrame || mode === 'telescope' || mode === 'sunscope';
         if (edge.hidden) return;
         let dx = v.x, dy = v.y;
         if (v.z < 0) { dx = ndc.x * camera.aspect; dy = ndc.y; }

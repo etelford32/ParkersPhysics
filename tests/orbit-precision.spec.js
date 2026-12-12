@@ -294,3 +294,115 @@ test('?orbit=earth opens on Earth\'s orbit, and live mode reads Earth out too', 
     expect(unc).toMatch(/mm after a week/);
     await expect(page.locator('#lv-source')).toContainText('from its Earth–Sun vector');
 });
+
+test('Earth and the Sun turn in real time: the day map follows the ranging chain, and today\'s regions sit where NOAA reports them', async ({ page }) => {
+    const { synthRegions } = await import('./fixtures/sun-outlook-synthetic.mjs');
+    const T = Date.parse('2026-12-12T00:30:00Z');
+    await page.route('**/api/noaa/regions', r => r.fulfill({ json: synthRegions(T) }));
+    await page.addInitScript(pin('2026-12-12T00:30:00Z'));
+    await page.goto('/orbit-precision.html?mode=live');
+    await noBanner(page);
+    await expect(page.locator('#lv-source')).toContainText('Started from DE440', { timeout: 60_000 });
+    // Earth: Bulletin A UT1 and polar motion, and the nutation in use, are named.
+    await expect(page.locator('#lv-earthrot')).toContainText(/GAST \d\dh \d\dm \d\d\.\d{3}s · UT1 − UTC [+−]0\.\d{4} s \(Bulletin A/, { timeout: 20_000 });
+    await expect(page.locator('#lv-earthrot')).toContainText('polar motion applied');
+    await expect(page.locator('#lv-earthrot')).toContainText('DE440 nutation', { timeout: 30_000 });
+    // Pause the clock so the drawn frame and the check share one instant.
+    await page.selectOption('#rate', '0');
+    await page.waitForTimeout(600);
+    // The drawn day map: geographic (lat, lon) through the mesh lands on the
+    // direction the laser-ranging chain gives the same point, to < 1e-4 rad,
+    // at five places — and is NOT the antipode or the mirror (controls).
+    const fit = await page.evaluate(async () => {
+        const O = await import('/js/orbit-precision/observe.js');
+        const lab = window.__orbitLab, s3 = lab.scene3d, er = lab.earthRotation(), st = lab.state();
+        const jdTdb = st.jdTdb, jdUt1 = st.simMs / 864e5 + 2440587.5 + er.ut1MinusUtc / 86400;
+        const out = [], opt = { polar: [er.xp, er.yp], lunar: lab.deMoon?.() };
+        for (const [la, lo] of [[0, 0], [51.48, 0], [34.2, -118.17], [-33.9, 18.4], [64.1, -21.9]]) {
+            const c = Math.cos(la * Math.PI / 180);
+            const u = [c * Math.cos(lo * Math.PI / 180), c * Math.sin(lo * Math.PI / 180), Math.sin(la * Math.PI / 180)];
+            const want = s3.toSceneDir(O.earthToJ2000(u, jdUt1, jdTdb, opt));
+            // The view's formula until 2026-12-12: GMST, precession, UT1 = UTC.
+            const old = s3.toSceneDir(O.earthToJ2000(u, st.simMs / 864e5 + 2440587.5, jdTdb, { nutation: false }));
+            const got = s3.earthTexturePoint(la, lo), n = Math.hypot(...got);
+            const g = got.map(v => v / n);
+            const ang = v => Math.acos(Math.max(-1, Math.min(1, v[0] * g[0] + v[1] * g[1] + v[2] * g[2])));
+            out.push({ err: ang(want), old: ang(old), mirror: ang(s3.toSceneDir(O.earthToJ2000([u[0], -u[1], u[2]], jdUt1, jdTdb))),
+                anti: ang(want.map(v => -v)) });
+        }
+        return { out, polar: er.polar };
+    });
+    expect(fit.polar).toBe(true);
+    console.log('day map vs ranging chain (rad):', fit.out.map(f => f.err.toExponential(1)).join(' '), '· old view:', fit.out.map(f => f.old.toExponential(1)).join(' '));
+    for (const f of fit.out) {
+        // float32 mesh matrix: ~1e-7. The old GMST/UT1=UTC view is the control (nutation alone is ~5e-5).
+        expect(f.err).toBeLessThan(1e-6);
+        expect(f.old).toBeGreaterThan(5e-6);
+        expect(f.anti).toBeGreaterThan(3);
+    }
+    expect(Math.max(...fit.out.map(f => f.mirror))).toBeGreaterThan(0.5);
+
+    // The Sun: orientation readout, and NOAA's regions on the disc.
+    await expect(page.locator('#lv-sunrot')).toContainText(/Carrington L0 \d+\.\d\d° · B0 [+−]\d\.\d\d° · P [+−]\d+\.\d\d°/);
+    await expect(page.locator('#lv-regions')).toContainText('facing Earth', { timeout: 20_000 });
+    await expect(page.locator('#lv-regions')).toContainText('largest AR 4233');
+    const info = await page.evaluate(() => window.__orbitLab.sun());
+    // The superseded history row is dropped, the newest report kept.
+    expect(info.spots.map(s => s.region).sort()).toEqual(['4230', '4231', '4232', '4233', '4234', '4235']);
+    const ar = id => info.spots.find(s => s.region === id);
+    // Half an hour of differential rotation from the 00 UTC report: W62 has drifted ~0.27° west.
+    expect(ar('4230').lonDeg - 62).toBeGreaterThan(0.2);
+    expect(ar('4230').lonDeg - 62).toBeLessThan(0.35);
+
+    // Through the Sun telescope: the drawn regions are dark, on the right side.
+    await page.click('[data-view=sunscope]');
+    await page.waitForTimeout(1500);
+    const read = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => {
+        const lab = window.__orbitLab, s3 = lab.scene3d, info = lab.sun();
+        const c = document.querySelector('#orbit3d canvas'), g = c.getContext('webgl2') || c.getContext('webgl');
+        const k = c.width / c.clientWidth;
+        const lum = (x, y) => { const px = new Uint8Array(4 * 9); g.readPixels(Math.round(x * k) - 1, c.height - Math.round(y * k) - 1, 3, 3, g.RGBA, g.UNSIGNED_BYTE, px);
+            let s = 0; for (let i = 0; i < px.length; i += 4) s += .2126 * px[i] + .7152 * px[i + 1] + .0722 * px[i + 2]; return s / 9; };
+        const out = {};
+        for (const id of ['4233', '4230', '4231']) {
+            const sp = info.spots.find(s => s.region === id), at = s3.sunSurfaceScreen(sp.dir);
+            // Reference: the same Stonyhurst latitude mirrored across the central meridian is plain photosphere.
+            const ref = s3.sunSurfaceScreen(window.__ppStony(sp.latDeg, -sp.lonDeg));
+            out[id] = { x: at.x, facing: at.facing, spot: lum(at.x, at.y), ref: lum(ref.x, ref.y) };
+        }
+        out.centre = s3.sunScreen();
+        done(out);
+    })));
+    await page.evaluate(async () => {
+        const OR = await import('/js/orbit-precision/orient.js');
+        window.__ppStony = (la, lo) => {
+            const sun = window.__ppSun; return OR.stonyhurstToJ2000(la, lo, sun);
+        };
+    });
+    // The Stonyhurst helper needs the Sun vector the page used: rebuild it from a spot (lon 0 direction).
+    await page.evaluate(() => { window.__ppSun = window.__orbitLab.sunVector(); });
+    const on = await read();
+    console.log('regions through the Sun telescope:', JSON.stringify(on));
+    for (const id of ['4233', '4231']) {
+        expect(on[id].facing).toBe(true);
+        expect(on[id].spot).toBeLessThan(on[id].ref * 0.85);
+    }
+    // West-positive: W62 (AR 4230) right of the disc centre, E58 (AR 4233) left.
+    expect(on['4230'].x).toBeGreaterThan(on.centre.x);
+    expect(on['4233'].x).toBeLessThan(on.centre.x);
+    // Negative control: with the spots removed the same pixels read as photosphere.
+    await page.evaluate(() => { window.__orbitLab.scene3d.setSpots([]); window.__orbitLab.freezeSpots = true; });
+    const off = await read();
+    expect(off['4233'].spot).toBeGreaterThan(off['4233'].ref * 0.9);
+});
+
+test('a dead NOAA region feed draws no regions and says so (control)', async ({ page }) => {
+    await page.route('**/api/noaa/regions', r => r.fulfill({ status: 503, body: '' }));
+    await page.addInitScript(pin('2026-12-12T00:30:00Z'));
+    await page.goto('/orbit-precision.html?mode=live');
+    await noBanner(page);
+    await expect(page.locator('#lv-source')).toContainText('Started from DE440', { timeout: 60_000 });
+    await expect(page.locator('#lv-regions')).toContainText('did not load — no regions drawn', { timeout: 20_000 });
+    expect((await page.evaluate(() => window.__orbitLab.sun())).spots).toEqual([]);
+    await expect(page.locator('#lv-sunrot')).toContainText('Carrington L0');
+});

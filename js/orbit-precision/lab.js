@@ -4,6 +4,7 @@ import {viewer, project, surface} from './view.js';
 import {gmstRad} from '../neo-space.js';
 import {ARCSEC, rangeRate, angularDiameter} from './measure.js';
 import * as TL from './timeline.js';
+import * as OR from './orient.js';
 
 const $=id=>document.getElementById(id);
 const colors=['#59dcff','#ffba68','#c09aff'];
@@ -88,6 +89,7 @@ const hook=window.__orbitLab={scene3d:null,
     state:()=>({mode,index,playing,samples:runs?runs[0].length:0,step:runs?step():null,
         jdTdb:mode==='bench'?(epoch?epoch.jd+index*step():null):(live?liveMod.tdbFromUtcMs(simMs):null),
         simMs,rate:Number($('rate').value),body:body(),window:lwin?{from:lwin.from,to:lwin.to,anchorMs}:null}),
+    deMoon:()=>deMoon, sun:()=>sunInfo, earthRotation:()=>earthInfo, sunVector:()=>lastSun&&[...lastSun], freezeSpots:false,
     events:()=>(mode==='bench'?benchEvents:lwin?.events??[]).map(e=>({kind:e.kind,label:e.label,type:e.type,t:e.t,
         utcMs:mode==='bench'?Date.UTC(2024,3,1)+(e.t-69.184)*1000:utcMsFromTdb(lwin.from+e.t/DAY)}))};
 const step=()=>settings.days===3652?1:.25;
@@ -268,7 +270,8 @@ function render() {
         const moon=hermite(f.moon,next.moon,u,h), sun=hermite(f.sun,next.sun,u,h);
         if (scene3d) {
             const jdTdb=epoch.jd+index*step();
-            scene3d.setInstant({jdTdb,jdUt1:jdTdb-69.184/DAY,moon:[...moon,0,0,0],sun:[...sun,0,0,0]});
+            // 2024: before the baked Bulletin A table, so UT1 = UTC and no polar motion (the Method section says so).
+            scene3d.setInstant({jdTdb,jdUt1:jdTdb-69.184/DAY,moon:[...moon,0,0,0],sun:[...sun,0,0,0],earth:{}});
             const n=DENSE(step()), at=Math.round(index*n), span=Math.round(30/step()*n);
             const lo=Math.max(0,Math.min(at-span/2,tracks[m].length/3-1-span));
             scene3d.setTrackWindow(lo,Math.min(at,tracks[m].length/3-1));
@@ -527,6 +530,7 @@ function download() {
 }
 
 // ─── Live mode: the full model from the latest weekly DE440 state to the present second ───
+let sunInfo=null, earthInfo=null, lastSun=null, regions=null, regionsState='idle', regionsAt=0, sunModel=null;
 let live=null, liveMod=null, obsMod=null, eopTable=null, eopState='loading', deMoon=null, deState='loading', lastRanging=0, simMs=0, liveFrame=0, liveLast=0, trackSpan=null, lastReadout=0, weekCheck=null;
 async function startLive() {
     $('status').textContent='Loading the weekly DE440 states…';
@@ -545,6 +549,7 @@ async function startLive() {
                 .then(d=>{ deMoon=d; deState='ok'; lastRanging=0; scene3d?.setMoonAxes(jd=>d.covers(jd)?d.paMatrix(jd):null); })
                 .catch(()=>{ deState='failed'; lastRanging=0; });
         }
+        if (regionsState==='idle') loadRegions();
         if (!live) {
             const base=new URL('../../data/orbit-precision/',import.meta.url);
             const [m,buf]=await Promise.all([meta??fetch(new URL('ladder.json',base)).then(r=>r.json()),
@@ -671,14 +676,14 @@ function liveTick(now) {
     liveFrame=requestAnimationFrame(liveTick);
     const dt=Math.min(now-liveLast,250); liveLast=now;
     simMs+=dt*Number($('rate').value);
-    const jdTdb=liveMod.tdbFromUtcMs(simMs), jdUt1=liveMod.utcMsToJd(simMs);
+    const jdTdb=liveMod.tdbFromUtcMs(simMs), ef=earthFrame(simMs), jdUt1=ef.jdUt1;
     const s=live.advanceTo(jdTdb);
     if (!s) {
         $('status').textContent='Live mode covers 2025 to 2035, the range of the stored DE440 states.';
         $('rate').value='1'; simMs=Date.now(); return;
     }
     $('status').textContent='';
-    scene3d?.setInstant({jdTdb,jdUt1,moon:s.moon,sun:s.sun});
+    scene3d?.setInstant({jdTdb,jdUt1,moon:s.moon,sun:s.sun,earth:ef.earth});
     // The live gap to DE440's own Moon at this instant (its Chebyshev records, not the weekly seed).
     const dm=deMoon?.moon(jdTdb), gap=dm?[0,1,2].map(k=>s.moon[k]-dm.pos[k]*1000):null;
     if (scene3d) { scene3d.setError(gap,LIVE_MAGNIFY); $('arrow-note').textContent=gap?'Pink arrow: gap to DE440 now ×'+big(LIVE_MAGNIFY):''; }
@@ -687,6 +692,9 @@ function liveTick(now) {
     $('clock').textContent=clockSec.format(new Date(simMs))+' UTC'+(ev?' · '+ev.label:'');
     if (now-lastReadout<250) return;
     lastReadout=now;
+    if (regionsState!=='loading'&&Date.now()-regionsAt>REGIONS_REFRESH_MS) loadRegions();
+    renderSun(s.sun,jdTdb);
+    renderEarthRotation(ef,jdTdb);
     const r=Math.hypot(s.moon[0],s.moon[1],s.moon[2]);
     $('distance').textContent=(r/1000).toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3})+' km';
     const ph=liveMod.phase(s.moon,s.sun);
@@ -715,6 +723,65 @@ function liveTick(now) {
     $('lv-source').textContent='Started from DE440 '+(hours<48?hours.toFixed(1)+' h':(hours/24).toFixed(1)+' d')+' earlier, then integrated with the full force model.'+
         (weekCheck?' Over the last whole week the same integration landed '+fmt(weekCheck.meters,'model')+' from DE440’s Moon and '+fmt(weekCheck.earthMeters,'model')+' from its Earth–Sun vector.':'')+
         ' The quick lunar formula used elsewhere on the site is '+Math.round(off/1000).toLocaleString('en-US')+' km away.';
+}
+
+// ─── Earth's and the Sun's orientation in live mode (orient.js) ───
+// Earth: UT1 and polar motion from the baked IERS Bulletin A where it covers
+// the instant (UT1 = UTC and no polar motion otherwise), DE440's nutation
+// where its lunar data is loaded. The readout says which inputs were used.
+function earthFrame(utcMs) {
+    const eop=eopTable&&obsMod?obsMod.eopAt(eopTable,utcMs/864e5+40587):null;
+    const jdUtc=utcMs/864e5+2440587.5;
+    return {jdUt1:jdUtc+(eop?eop.ut1:0)/DAY,eop,earth:{polar:eop?[eop.xp,eop.yp]:null,lunar:deMoon}};
+}
+const hms=rad=>{ const h=(((rad/(2*Math.PI))%1+1)%1)*24, H=Math.floor(h), m=(h-H)*60, M=Math.floor(m), sec=(m-M)*60;
+    return String(H).padStart(2,'0')+'h '+String(M).padStart(2,'0')+'m '+sec.toFixed(3).padStart(6,'0')+'s'; };
+function renderEarthRotation(ef,jdTdb) {
+    const g=obsMod?obsMod.siderealAngle(ef.jdUt1,jdTdb,{lunar:deMoon}):null;
+    const e=ef.eop;
+    earthInfo={ut1MinusUtc:e?e.ut1:null,predicted:e?e.predicted:null,polar:!!e,xp:e?e.xp:null,yp:e?e.yp:null,nutation:g?.source??null,gastRad:g?g.gast:null};
+    $('lv-earthrot').textContent=(g?'GAST '+hms(g.gast)+' · ':'')
+        +(e?'UT1 − UTC '+(e.ut1>=0?'+':'−')+Math.abs(e.ut1).toFixed(4)+' s ('+(e.predicted?'Bulletin A prediction':'Bulletin A, observed')+') · polar motion applied'
+            :eopState==='loading'?'loading IERS Bulletin A…':'UT1 taken as UTC, no polar motion (no Bulletin A value)')
+        +(g?' · '+(g.source==='de440'?'DE440 nutation':'4-term nutation'):'');
+}
+// The Sun: orientation from the IAU model, and today's NOAA active regions
+// at their reported Stonyhurst positions, carried by differential rotation
+// (hero-sun-model's regionAt — the same law every Sun on the site uses).
+const REGIONS_REFRESH_MS=30*60e3, SPOT_HOLD_DAYS=7;
+function loadRegions() {
+    regionsState='loading'; regionsAt=Date.now();
+    Promise.all([import('../hero-sun-model.js'),
+        fetch('/api/noaa/regions').then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); })])
+        .then(([m,j])=>{ sunModel=m; regions=m.latestRegions(j?.data?.regions??[]); regionsState=regions.length?'ok':'empty'; })
+        .catch(()=>{ regionsState='failed'; });
+}
+const helio=(lat,lon)=>(lat<0?'S':'N')+String(Math.round(Math.abs(lat))).padStart(2,'0')+(lon<0?'E':'W')+String(Math.round(Math.abs(lon))).padStart(2,'0');
+function renderSun(sun,jdTdb) {
+    const lt=Math.hypot(sun[0],sun[1],sun[2])/299792458/DAY;
+    const a=OR.sunAspect(sun,jdTdb-lt);
+    const spots=[];
+    let report=null, stale=0;
+    for (const r of regionsState==='ok'?regions:[]) {
+        if (Math.abs(simMs-r.anchorMs)>SPOT_HOLD_DAYS*864e5) { stale++; continue; }
+        const p=sunModel.regionAt(r,simMs), rad=OR.spotRadiusRad(r.area);
+        report=Math.max(report??-Infinity,r.anchorMs);
+        if (!(rad>0)) continue;
+        spots.push({region:r.region,latDeg:p.latDeg,lonDeg:p.lonDeg,area:r.area,rad,facing:p.earthFacing,
+            dir:OR.stonyhurstToJ2000(p.latDeg,p.lonDeg,sun)});
+    }
+    lastSun=sun.slice(0,3);
+    if (!hook.freezeSpots) scene3d?.setSpots(spots);
+    sunInfo={l0Deg:a.l0Deg,b0Deg:a.b0Deg,pDeg:a.pDeg,regions:regionsState,spots:spots.map(({dir,...q})=>({...q,dir:[...dir]}))};
+    $('lv-sunrot').textContent='Carrington L0 '+a.l0Deg.toFixed(2)+'° · B0 '+(a.b0Deg<0?'−':'+')+Math.abs(a.b0Deg).toFixed(2)+'° · P '+(a.pDeg<0?'−':'+')+Math.abs(a.pDeg).toFixed(2)+'°';
+    const facing=spots.filter(q=>q.facing), big=facing.slice().sort((x,y)=>y.area-x.area)[0];
+    $('lv-regions').textContent=regionsState==='loading'&&!regions?'loading NOAA regions…'
+        :regionsState==='failed'?'NOAA region feed did not load — no regions drawn'
+        :regionsState==='empty'?'NOAA lists no numbered regions'
+        :!spots.length?(stale?'none within '+SPOT_HOLD_DAYS+' days of NOAA’s report — none drawn':'no spotted regions')
+        :facing.length+' facing Earth'+(spots.length>facing.length?', '+(spots.length-facing.length)+' carried past the limb':'')
+            +(big?' · largest AR '+big.region+' '+helio(big.latDeg,big.lonDeg)+', '+big.area+' MSH':'')
+            +' · NOAA report of '+new Date(report).toISOString().slice(0,10)+' 00 UTC';
 }
 
 // The Sun's apparent longitude of date and the next equinox or solstice in the live window.
@@ -808,6 +875,7 @@ function setMode(next) {
         startLive();
     } else {
         cancelAnimationFrame(liveFrame);
+        scene3d?.setSpots([]); sunInfo=null; earthInfo=null;
         $('status').textContent=runs?'':'Computing trajectories…';
         showTrack();
         render();
