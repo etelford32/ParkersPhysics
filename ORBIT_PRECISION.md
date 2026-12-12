@@ -35,7 +35,7 @@ Regenerate with `python3 scripts/bake-orbit-ladder.py ../de440s.bsp` (about 10 m
 
 ## The 3D view: the Sun, shadows and eclipses
 
-The view is geocentric and in true scale, so the Sun is 1,500 Moon distances away. In most framings it is off screen. A marker on the frame's edge points to it, and the **Sun** view frames it about 20° beside Earth.
+The view is geocentric and in true scale, so the Sun is 1,500 Moon distances away. **The page OPENS on the Sun view (2026-12-12, after "I still don't see the Sun")**: the camera stands off Earth's night side, looking back past Earth, with the Sun beside it (to the right and slightly low, clear of the readouts top-left and the camera buttons top-right) at 0.6 × the frame's horizontal half-angle, capped at 20°, so it stays in frame on a portrait phone. In the other framings it is usually off screen and a marker on the frame's edge points to it. At true size the Sun is 0.53° across, a few pixels in that shot, so the "Bodies ×8" switch (on by default) now enlarges the drawn Sun as well as Earth and the Moon; shadows still use `u_rSun`, the true radius. The browser gate requires the Sun on screen, uncovered (`elementFromPoint` is the canvas) and drawn near-white, at 1440 and 390 px in both modes.
 
 Shadows are computed per fragment, not painted. Each point on Earth and the Moon finds how much of the solar disc it can see past the other body. This uses the `occultedFraction` mirror in `js/airless-body.js` at TRUE radii: a fragment on an enlarged (×8) body is first mapped back onto the true sphere. Earth's umbra and penumbra, and the Moon's umbra, are also drawn as faint guide cones.
 
@@ -47,6 +47,17 @@ Display choices, disclosed on the page:
 - **Night lights:** a composite NASA map.
 - **Atmosphere:** a glow about 140 km deep, faded by each sight-line's tangent height so the shell's silhouette is never drawn.
 - **Sun halo:** decorative.
+
+## Time sliders and their events (2026-12-12)
+
+Both sliders carry marks for the Moon's events, found by `js/orbit-precision/timeline.js` (PURE) in the SAME states the page draws, interpolated with the same cubic Hermite polynomial (positions and velocities) and refined by bisection / golden section to 0.1 s:
+- **Phases**: apparent geocentric ecliptic longitude of the Moon minus the Sun's at 0/90/180/270°. Apparent = light time with the geocentric relative velocity (r − v·r/c), the Sun's 20.5″ of aberration, ~40 s of phase. Longitudes on the J2000 ecliptic: precession and nutation are common to both and cancel in the difference.
+- **Perigee / apogee**: zeros of r·v. At the bench's 6 h spacing the Hermite VELOCITY is O(h³), so these are good to ~16 s (measured); phases and eclipses to 0.05 s.
+- **Greatest eclipse**: minimum of the Moon's angle from Earth's shadow axis (lunar) or of the Moon's shadow axis from Earth's centre (solar, `eclipse().axisM`, additive), within ±6 h of each full/new Moon; type from `live.js eclipse()`.
+
+`tests/orbit-precision-timeline.mjs` checks closed forms (two circular orbits, a Kepler ellipse), the 6 h bench spacing against 15 min, 14 NASA/USNO times for 2025–2026 written from memory (±2 min, worst 32 s), and three controls: linear interpolation (phases 1.6 s vs 0.04 s), geometric longitudes (45 s), the Sun–Moon angle's minimum as "new Moon" (34 min off).
+
+The thumb is styled 16 px in every engine and marks/ticks sit at `8px + f·(100% − 16px)` — the thumb centre's own formula — so the browser gate clicks the bare track under every mark and reads back that event's sample. Spans: 30 d all events, 1 yr new/full + eclipses, 10 yr eclipses only. Live: ±15 d around an anchor, integrated once at 1.5 h (the drawn orbit and the events share it), moved when the clock leaves it, Now is pressed or a date is typed; a picked mark or a typed date PAUSES the clock (rate 0). `,`/`.` step between marks; Space plays the bench. `window.__orbitLab.state()` / `.events()` are the test hooks. `tests/orbit-precision-timeline.spec.js` runs on Chromium and (slider tests only) Firefox + WebKit in `orbit-precision-kernels.yml`; it also pins zero overlap between the stage's panels at 1440/1024/390 px, with the old phone layout as its negative control.
 
 ## Measurement: where the error goes, and what each force does (2026-12-12)
 

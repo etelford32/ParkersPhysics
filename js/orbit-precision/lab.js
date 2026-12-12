@@ -3,6 +3,7 @@ import {RUNGS, FULL_MODEL} from './forces.js';
 import {viewer, project, surface} from './view.js';
 import {gmstRad} from '../neo-space.js';
 import {ARCSEC, rangeRate, angularDiameter} from './measure.js';
+import * as TL from './timeline.js';
 
 const $=id=>document.getElementById(id);
 const colors=['#59dcff','#ffba68','#c09aff'];
@@ -51,9 +52,16 @@ const clockSec=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year
 function date(t) {return new Date(Date.UTC(2024,3,1)+Math.round(t)*1000);}
 let runs, paths, settings, worker, graph, gaps, epoch, budget;
 let index=0, playing=false, last=0, animation;
-let scene3d=null, tracks=null, magnify=0, mode='bench';
+let scene3d=null, tracks=null, magnify=0, mode='bench', benchEvents=[], marked=null;
 const LIVE_MAGNIFY=1e8;          // live mode: a 0.1 m gap draws as 10,000 km
 const renderOrbit=viewer($('orbit'),render);
+// Test/capture hook, inert otherwise: what the page is showing, in its own units.
+const hook=window.__orbitLab={scene3d:null,
+    state:()=>({mode,index,playing,samples:runs?runs[0].length:0,step:runs?step():null,
+        jdTdb:mode==='bench'?(epoch?epoch.jd+index*step():null):(live?liveMod.tdbFromUtcMs(simMs):null),
+        simMs,rate:Number($('rate').value),window:lwin?{from:lwin.from,to:lwin.to,anchorMs}:null}),
+    events:()=>(mode==='bench'?benchEvents:lwin?.events??[]).map(e=>({kind:e.kind,label:e.label,type:e.type,t:e.t,
+        utcMs:mode==='bench'?Date.UTC(2024,3,1)+(e.t-69.184)*1000:utcMsFromTdb(lwin.from+e.t/DAY)}))};
 const step=()=>settings.days===3652?1:.25;
 const DENSE=step=>Math.round(step*24/1.5);          // display samples per stored interval
 
@@ -63,7 +71,7 @@ const ready3d=import('./scene3d.js').then(m=>{
     scene3d=m.createScene($('orbit3d'),labels);
     scene3d.toScene=m.toScene;
     scene3d.setBodyScale($('bigger').checked?8:1);
-    window.__orbitLab={scene3d};   // test/capture hook, inert otherwise
+    hook.scene3d=scene3d;
     $('orbit').hidden=true;
     document.querySelector('.space').classList.add('has-3d');
     if (runs) { buildTracks(); render(); }
@@ -108,6 +116,86 @@ function showTrack() {
     magnify=30e6/Math.max(peak(runs[m],'position'),1e-6);
 }
 
+// ─── Time sliders: event markers and a date scale over each range input ───
+// The thumb is styled 16 px wide in lab.css, so a value's thumb centre is at
+// 8 px + f·(width − 16 px) in every engine; markers and ticks use the same
+// expression, which is what keeps them over the thumb (the browser gate clicks
+// the bare track at a marker's x and reads the value back).
+const THUMB=16;
+const at=f=>`calc(${THUMB/2}px + ${Math.max(0,Math.min(1,f))} * (100% - ${THUMB}px))`;
+const utcMsFromTdb=jd=>(jd-2440587.5)*864e5-69184;
+const short=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+const hm=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'UTC'});
+function drawMarks(box,events,t0,t1,when,pick) {
+    box.replaceChildren(...events.map(e=>{
+        const b=document.createElement('button');
+        b.type='button'; b.className='ev ev-'+e.kind; b.dataset.kind=e.kind;
+        b.style.left=at((e.t-t0)/(t1-t0));
+        const text=e.label+', '+when(e)+(e.distanceM?', '+Math.round(e.distanceM/1000).toLocaleString('en-US')+' km':'');
+        b.title=text; b.setAttribute('aria-label',text);
+        b.onclick=()=>pick(e);
+        b.event=e;
+        return b;
+    }));
+    box.parentElement.classList.toggle('has-apsides',events.some(e=>e.kind==='perigee'||e.kind==='apogee'));
+}
+function drawTicks(box,ticks) {
+    box.replaceChildren(...ticks.map(k=>{
+        const s=document.createElement('span');
+        s.style.left=at(k.f); s.textContent=k.text;
+        if (k.f<=0.001) s.className='first'; else if (k.f>=0.999) s.className='last';
+        return s;
+    }));
+    declutter(box);
+}
+// Labels that would touch the one before them are hidden, so a narrow slider never prints over itself.
+function declutter(box) {
+    for (const s of box.children) s.hidden=false;
+    let right=-Infinity;
+    for (const s of box.children) {
+        const r=s.getBoundingClientRect();
+        if (!r.width) continue;
+        if (r.left<right+6) s.hidden=true; else right=r.right;
+    }
+}
+function markCurrent(box,ev) {
+    for (const b of box.children) {
+        const on=b.event===ev;
+        if (b.classList.contains('on')!==on) { b.classList.toggle('on',on); if (on) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current'); }
+    }
+}
+const tdbLabel=t=>clock.format(date(t))+' TDB ('+hm.format(date(t-69.184))+' UTC)';
+function benchTimeline() {
+    if (!runs) return;
+    const run=runs[$('solver').selectedIndex], t1=run[run.length-1].t;
+    benchEvents=TL.findEvents(run,{kinds:TL.kindsForSpan(settings.days)});
+    drawMarks($('tl-events'),benchEvents,0,t1,e=>tdbLabel(e.t),e=>seek(e.t/(step()*DAY),true));
+    const e0=Date.UTC(2024,3,1), ticks=[{f:0,text:short.format(e0)+' 2024'}];
+    if (settings.days<=62) for (let d=5;d<=settings.days;d+=5) ticks.push({f:d*DAY/t1,text:short.format(e0+d*864e5)});
+    else for (let y=2024,m=4;;m++) {
+        const ms=Date.UTC(y,m,1), f=(ms-e0)/1000/t1;
+        if (f>1) break;
+        const d=new Date(ms);
+        if (settings.days>400) { if (d.getUTCMonth()===0) ticks.push({f,text:String(d.getUTCFullYear())}); }
+        else ticks.push({f,text:d.getUTCMonth()===0?String(d.getUTCFullYear()):d.toLocaleString('en-GB',{month:'short',timeZone:'UTC'})});
+    }
+    drawTicks($('tl-ticks'),ticks);
+}
+function jumpEvent(events,t,dir,go) {
+    const e=TL.stepEvent(events,t,dir);
+    if (e) go(e);
+    return e;
+}
+$('tl').addEventListener('keydown',e=>{
+    if (!runs) return;
+    if (e.key===' '&&e.target===$('time')) { e.preventDefault(); play(!playing); }
+    else if (e.key===','||e.key==='.') {
+        e.preventDefault();
+        jumpEvent(benchEvents,index*step()*DAY,e.key==='.'?1:-1,ev=>seek(ev.t/(step()*DAY),true));
+    }
+});
+{ const ro=new ResizeObserver(()=>{ declutter($('tl-ticks')); declutter($('ltl-ticks')); }); ro.observe($('tl')); ro.observe($('ltl')); }
+
 function play(on) {
     playing=on;
     cancelAnimationFrame(animation);
@@ -132,10 +220,11 @@ function tick(now) {
     }
     animation=requestAnimationFrame(tick);
 }
-function seek(i) {
+function seek(i,exact) {
     if (!runs) return;
     play(false);
-    index=Math.max(0,Math.min(Math.round(i),runs[0].length-1));
+    i=Math.max(0,Math.min(i,runs[0].length-1));
+    index=exact?i:Math.round(i);
     render();
 }
 const big=n=>n>=1e6?Number((n/1e6).toPrecision(3))+' million':Math.round(n).toLocaleString('en-US');
@@ -157,10 +246,13 @@ function render() {
         } else renderOrbit(paths[m],index,step(),colors[m]);
         $('distance').textContent=Math.round(Math.hypot(...moon)/1000).toLocaleString('en-US')+' km';
     }
-    const stamp=clock.format(date(index*step()*DAY))+' TDB';
+    const ev=TL.eventNear(benchEvents,index*step()*DAY,1800);
+    const stamp=clock.format(date(index*step()*DAY))+' TDB'+(ev?' · '+ev.label:'');
     $('date').textContent=stamp;
     $('time').value=Math.round(index);
     $('time').setAttribute('aria-valuetext',stamp);
+    $('time').style.setProperty('--p',at(index/(runs[0].length-1)));
+    markCurrent($('tl-events'),ev);
     const n=Math.round(index), key=metric(), {base,x,y}=graph;
     $('tide').textContent=fmt(runs[m][n].solarAcceleration,'solarAcceleration');
     $('jerk').textContent=fmt(runs[m][n].solarJerk,'solarJerk');
@@ -346,6 +438,7 @@ function run() {
     worker?.terminate();
     graph=runs=paths=tracks=budget=null;
     $('budget-grid').innerHTML=''; $('budget-rows').innerHTML=''; $('budget-note').textContent='';
+    benchEvents=[]; $('tl-events').replaceChildren(); $('tl-ticks').replaceChildren();
     $('export').disabled=$('export-budget').disabled=document.querySelector('.transport').disabled=true;
     $('status').textContent='Computing trajectories…';
     for(const id of ['gap','goal','interpretation','sampling','results','takeaway','legend','readout','refinement','distance','date','tide','jerk','arrow-note']) $(id).textContent='';
@@ -372,6 +465,7 @@ function run() {
         $('export').disabled=$('export-budget').disabled=document.querySelector('.transport').disabled=false;
         summary();
         buildTracks();
+        benchTimeline();
         buildBudget();
         plot();
         if (initial&&mode==='bench'&&!matchMedia('(prefers-reduced-motion: reduce)').matches) play(true);
@@ -421,11 +515,14 @@ async function startLive() {
             live=liveMod.createLive(m,table);
             live.make=()=>liveMod.createLive(m,table);
             weekCheck=checkThisWeek(m,table);
+            $('goto').min=isoMinute(utcMsFromTdb(live.range.first)+6e4);
+            $('goto').max=isoMinute(utcMsFromTdb(live.range.last));
         }
     } catch (error) { $('status').textContent=error.message; return; }
     if (mode!=='live') return;
     $('status').textContent='';
     simMs=Date.now(); $('rate').value='1';
+    $('goto').value=isoMinute(simMs);
     liveTrack(true);
     liveLast=performance.now();
     cancelAnimationFrame(liveFrame);
@@ -439,16 +536,85 @@ function checkThisWeek(m,table) {
     const s=p.advanceTo(first+(row+1)*m.live.stepDays-1e-9), ref=p.reference(row+1);
     return {meters:Math.hypot(s.moon[0]-ref[0],s.moon[1]-ref[1],s.moon[2]-ref[2]),days:m.live.stepDays};
 }
+// The live slider spans ±15 days around an anchor instant. The window is
+// integrated once at 1.5 h spacing (the drawn orbit and the event finder both
+// read it); it moves only when the clock leaves it, Now is pressed, or a date
+// is typed — scrubbing inside it costs nothing.
+const HALF_DAYS=15;
+let lwin=null, anchorMs=0, ltDragging=false;
 function liveTrack(force) {
-    if (!scene3d||!live) return;
+    if (!live) return;
     const jd=liveMod.tdbFromUtcMs(simMs);
-    if (!force&&trackSpan&&jd>trackSpan[0]+1&&jd<trackSpan[1]-3) return;
-    const p=live.make(), pts=[], from=Math.max(live.range.first,jd-3), to=Math.min(live.range.last,jd+27);
-    for (let t=from;t<=to;t+=1/16) { const s=p.advanceTo(t); if (!s) break; const q=scene3d.toScene(s.moon); pts.push(q.x,q.y,q.z); }
-    trackSpan=[from,to];
-    scene3d.setTrack(new Float32Array(pts),'#7dffb0');
-    scene3d.setTrackWindow(0,pts.length/3-1);
+    if (!force&&lwin&&jd>=lwin.from&&jd<=lwin.to) return;
+    anchorMs=simMs;
+    const from=Math.max(live.range.first,jd-HALF_DAYS), to=Math.min(live.range.last,jd+HALF_DAYS);
+    if (!(to>from)) { lwin=null; return; }
+    const p=live.make(), pts=[], samples=[], n=Math.round((to-from)*16);
+    for (let k=0;k<=n;k++) {
+        const t=from+(to-from)*k/n, s=p.advanceTo(t);
+        if (!s) break;
+        samples.push({t:(t-from)*DAY,moon:s.moon,sun:s.sun});
+        if (scene3d) { const q=scene3d.toScene(s.moon); pts.push(q.x,q.y,q.z); }
+    }
+    lwin={from,to,samples,events:TL.findEvents(samples)};
+    if (scene3d) { scene3d.setTrack(new Float32Array(pts),'#7dffb0'); scene3d.setTrackWindow(0,pts.length/3-1); }
+    const lt=$('ltime');
+    lt.min=String(Math.ceil((utcMsFromTdb(from)-anchorMs)/6e4));
+    lt.max=String(Math.floor((utcMsFromTdb(to)-anchorMs)/6e4));
+    const fromMs=utcMsFromTdb(from), toMs=utcMsFromTdb(to), span=toMs-fromMs;
+    drawMarks($('ltl-events'),lwin.events,0,(to-from)*DAY,e=>{ const ms=utcMsFromTdb(from+e.t/DAY); return clock.format(new Date(ms))+' UTC'; },e=>{
+        simMs=utcMsFromTdb(lwin.from+e.t/DAY); $('rate').value='0'; lastReadout=0; lastRanging=0;
+    });
+    const ticks=[];
+    for (let d=Math.ceil(fromMs/864e5)*864e5;d<=toMs;d+=864e5) {
+        const day=new Date(d).getUTCDate();
+        if (day%5===0||d===Math.ceil(fromMs/864e5)*864e5) ticks.push({f:(d-fromMs)/span,text:short.format(d)});
+    }
+    drawTicks($('ltl-ticks'),ticks);
+    const now=Date.now(), nowMark=$('ltl').querySelector('.tl-now');
+    nowMark.hidden=!(now>=fromMs&&now<=toMs);
+    nowMark.style.left=at((now-fromMs)/span);
 }
+function liveSlider() {
+    if (!lwin) return;
+    const lt=$('ltime'), v=(simMs-anchorMs)/6e4;
+    if (!ltDragging) lt.value=String(Math.round(v));
+    lt.style.setProperty('--p',at((v-Number(lt.min))/(Number(lt.max)-Number(lt.min))));
+    const jd=liveMod.tdbFromUtcMs(simMs), ev=TL.eventNear(lwin.events,(jd-lwin.from)*DAY,1800);
+    markCurrent($('ltl-events'),ev);
+    lt.setAttribute('aria-valuetext',clockSec.format(new Date(simMs))+' UTC'+(ev?' · '+ev.label:''));
+    return ev;
+}
+$('ltime').addEventListener('input',()=>{
+    simMs=anchorMs+Number($('ltime').value)*6e4; lastReadout=0; lastRanging=0;
+});
+$('ltime').addEventListener('pointerdown',()=>{ ltDragging=true; });
+addEventListener('pointerup',()=>{ ltDragging=false; });
+$('ltl').addEventListener('keydown',e=>{
+    if (!lwin||(e.key!==','&&e.key!=='.')) return;
+    e.preventDefault();
+    const jd=liveMod.tdbFromUtcMs(simMs);
+    jumpEvent(lwin.events,(jd-lwin.from)*DAY,e.key==='.'?1:-1,ev=>{
+        simMs=utcMsFromTdb(lwin.from+ev.t/DAY); $('rate').value='0'; lastReadout=0; lastRanging=0;
+    });
+});
+const isoMinute=ms=>new Date(ms).toISOString().slice(0,16);
+function goTo() {
+    const v=$('goto').value, ms=Date.parse(v.length===16?v+':00Z':v+'Z');
+    const note=$('goto-note');
+    if (!Number.isFinite(ms)) { note.textContent='Type a date and time.'; return; }
+    const jd=liveMod.tdbFromUtcMs(ms);
+    if (!(jd>=live.range.first&&jd<=live.range.last)) {
+        note.textContent='Live mode covers '+clock.format(new Date(utcMsFromTdb(live.range.first)))+' to '+clock.format(new Date(utcMsFromTdb(live.range.last)))+' UTC, the stored DE440 states.';
+        $('goto').setAttribute('aria-invalid','true');
+        return;
+    }
+    note.textContent=''; $('goto').removeAttribute('aria-invalid');
+    simMs=ms; $('rate').value='0'; lastReadout=0; lastRanging=0;
+    liveTrack(true);
+}
+$('goto-go').onclick=goTo;
+$('goto').addEventListener('keydown',e=>{ if (e.key==='Enter') { e.preventDefault(); goTo(); } });
 const dms=(rad,hours)=>{
     let v=rad*180/Math.PI/(hours?15:1); const sign=v<0?'−':hours?'':'+'; v=Math.abs(v);
     const a=Math.floor(v), b=Math.floor((v-a)*60), c=((v-a)*60-b)*60;
@@ -477,7 +643,8 @@ function liveTick(now) {
     const dm=deMoon?.moon(jdTdb), gap=dm?[0,1,2].map(k=>s.moon[k]-dm.pos[k]*1000):null;
     if (scene3d) { scene3d.setError(gap,LIVE_MAGNIFY); $('arrow-note').textContent=gap?'Pink arrow: gap to DE440 now ×'+big(LIVE_MAGNIFY):''; }
     liveTrack(false);
-    $('clock').textContent=clockSec.format(new Date(simMs))+' UTC';
+    const ev=liveSlider();
+    $('clock').textContent=clockSec.format(new Date(simMs))+' UTC'+(ev?' · '+ev.label:'');
     if (now-lastReadout<250) return;
     lastReadout=now;
     const r=Math.hypot(s.moon[0],s.moon[1],s.moon[2]);
@@ -592,15 +759,20 @@ function setMode(next) {
         render();
     }
 }
+$('lv-more').onclick=()=>{
+    const open=!document.querySelector('.live-hud').classList.toggle('open')?false:true;
+    $('lv-more').setAttribute('aria-expanded',String(open));
+    $('lv-more').textContent=open?'Fewer':'All readouts';
+};
 $('mode-bench').onclick=()=>setMode('bench');
 $('mode-live').onclick=()=>setMode('live');
 $('now').onclick=()=>{ simMs=Date.now(); $('rate').value='1'; liveTrack(true); };
-$('rate').onchange=()=>liveTrack(true);
+$('rate').onchange=()=>{ lastReadout=0; };
 
 document.querySelector('.settings').addEventListener('change',run);
 $('metric').onchange=plot;
 $('logy').onchange=plot;
-$('solver').onchange=()=>{ interpretation(); showTrack(); render(); };
+$('solver').onchange=()=>{ interpretation(); showTrack(); benchTimeline(); render(); };
 $('reset').onclick=()=>seek(0);
 $('play').onclick=()=>play(!playing);
 $('time').oninput=()=>seek(Number($('time').value));

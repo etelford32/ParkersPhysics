@@ -301,12 +301,17 @@ export function createScene(host, labels) {
     scene.add(earth, moon);
 
     const sunGroup = new THREE.Group();
-    sunGroup.add(new THREE.Mesh(new THREE.SphereGeometry(R_SUN / 1000, 64, 32),
-        new THREE.ShaderMaterial({ vertexShader: BODY_VS, fragmentShader: SUN_FS })));
+    // The drawn Sun follows "Bodies ×8" like Earth and the Moon (at true size it
+    // is 0.53° across, a few pixels in the opening view). Shadows and eclipses
+    // still use its true radius (u_rSun).
+    const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(R_SUN / 1000, 64, 32),
+        new THREE.ShaderMaterial({ vertexShader: BODY_VS, fragmentShader: SUN_FS }));
+    sunGroup.add(sunDisc);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
         map: glowTexture(), depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
     }));
-    glow.scale.setScalar(R_SUN / 1000 * 22);
+    const glowScale = k => R_SUN / 1000 * (14 + 7 * k);
+    glow.scale.setScalar(glowScale(1));
     sunGroup.add(glow);
     scene.add(sunGroup);
 
@@ -362,6 +367,7 @@ export function createScene(host, labels) {
         earth.matrixWorldNeedsUpdate = true;
         shared.u_scale.value = bodyScale;
         atmoU.u_R.value = R_EARTH / 1000 * bodyScale; atmoU.u_Rs.value = R_EARTH / 1000 * bodyScale * ATMO_K;
+        sunDisc.scale.setScalar(bodyScale); glow.scale.setScalar(glowScale(bodyScale));
     }
 
     // The Moon's orientation: the IAU 2009 axes by default; live mode hands in
@@ -394,7 +400,7 @@ export function createScene(host, labels) {
             sunLine.geometry.setFromPoints([new THREE.Vector3(), dir.multiplyScalar(700)]);
             sunLine.computeLineDistances();
             moonLine.geometry.setFromPoints([new THREE.Vector3(), moonPos]);
-            if (!framedOnce) { framedOnce = true; api.view('overview', true); }
+            if (!framedOnce) { framedOnce = true; api.view('sun', true); }
             if (mode === 'follow') { camera.position.add(moonPos.clone().sub(lastMoon)); controls.target.copy(moonPos); }
             if (mode === 'telescope') aimTelescope();
             lastMoon.copy(moonPos);
@@ -443,13 +449,18 @@ export function createScene(host, labels) {
                 const side = new THREE.Vector3(0, 1, 0).cross(away).normalize();
                 fly(moonPos.clone().add(away.multiplyScalar(28 * bodyScale)).add(side.multiplyScalar(18 * bodyScale)).add(new THREE.Vector3(0, 10 * bodyScale, 0)), moonPos.clone(), instant);
             } else if (name === 'sun') {
-                // Stand off Earth's night side, 20° off the Sun line, looking at
-                // Earth: the Sun sits 20° beside it, far behind.
+                // The opening view. Stand off Earth's night side, up to 20° off the
+                // Sun line, looking at Earth: the Sun sits beside it, far behind.
                 const s = sunPos.clone().normalize(), up = new THREE.Vector3(0, 1, 0);
                 const side = up.clone().cross(s).normalize();
-                const D = Math.max(1150, moonPos.length() * 2.6);
-                const a = 20 * Math.PI / 180;
-                const pos = s.clone().multiplyScalar(-Math.cos(a) * D).add(side.multiplyScalar(Math.sin(a) * D)).add(up.multiplyScalar(D * .06));
+                // The Sun sits a fixed share of the frame's half-width beside Earth,
+                // so it stays in frame on a portrait phone too.
+                const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect);
+                const a = Math.max(6 * Math.PI / 180, Math.min(20 * Math.PI / 180, .6 * half));
+                const D = Math.max(1150, moonPos.length() * 2.6) / Math.min(1, camera.aspect);
+                // Sun to the right of Earth and a little below it: the readouts
+                // sit top-left and the camera buttons top-right.
+                const pos = s.clone().multiplyScalar(-Math.cos(a) * D).add(side.multiplyScalar(-Math.sin(a) * D)).add(up.multiplyScalar(-D * .07));
                 fly(pos, new THREE.Vector3(), instant);
             } else if (name === 'telescope') {
                 controls.enabled = false;
@@ -480,6 +491,8 @@ export function createScene(host, labels) {
             camera.aspect = width / height; camera.updateProjectionMatrix(); dirty = true;
         },
         render() { dirty = true; },
+        /** Draw now, synchronously: a test can read the frame back in the same task (the buffer is not preserved). */
+        renderNow() { placeLabels(); renderer.render(scene, camera); },
         dispose() { running = false; renderer.dispose(); canvas.remove(); },
         get canvas() { return canvas; },
     };
@@ -510,15 +523,21 @@ export function createScene(host, labels) {
     const tmp = new THREE.Vector3();
     function placeLabels() {
         const w = canvas.clientWidth, h = canvas.clientHeight;
+        const placed = [];
         for (const [el, obj, r] of [[labels.earth, new THREE.Vector3(), R_EARTH / 1000 * bodyScale],
-            [labels.moon, moonPos, R_MOON / 1000 * bodyScale], [labels.sun, sunPos, R_SUN / 1000]]) {
+            [labels.moon, moonPos, R_MOON / 1000 * bodyScale], [labels.sun, sunPos, R_SUN / 1000 * bodyScale]]) {
             if (!el) continue;
             tmp.copy(obj).project(camera);
             const visible = tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 && mode !== 'telescope';
             el.hidden = !visible;
             if (!visible) continue;
-            const d = camera.position.distanceTo(obj), px = r / d / Math.tan(camera.fov * Math.PI / 360) * h / 2;
-            el.style.transform = `translate(${(tmp.x + 1) / 2 * w}px, ${(1 - tmp.y) / 2 * h + Math.max(px, 4) + 6}px) translate(-50%, 0)`;
+            const d = camera.position.distanceTo(obj), px = Math.max(r / d / Math.tan(camera.fov * Math.PI / 360) * h / 2, 4);
+            const x = (tmp.x + 1) / 2 * w, cy = (1 - tmp.y) / 2 * h, lw = el.offsetWidth + 8, lh = el.offsetHeight + 2;
+            // Below the body, unless that lands on a label already placed: then above it.
+            let y = cy + px + 6;
+            if (placed.some(q => Math.abs(q.x - x) < (lw + q.w) / 2 && Math.abs(q.y - y) < lh)) y = cy - px - 6 - lh;
+            placed.push({ x, y, w: lw });
+            el.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0)`;
         }
         // The Sun's edge marker: where to turn to find it when it is out of frame.
         const edge = labels.sunEdge;
@@ -532,7 +551,7 @@ export function createScene(host, labels) {
         if (v.z < 0) { dx = ndc.x * camera.aspect; dy = ndc.y; }
         const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
         // Keep clear of the camera buttons on the right and the readouts at the top.
-        const left = 90, right = w - (w > 700 ? 230 : 90), top = 70, bottom = h - 70;
+        const left = 90, right = w - 90, top = 70, bottom = h - 70;
         const cx = (left + right) / 2, cy = (top + bottom) / 2;
         const k = Math.min((right - left) / 2 / Math.max(Math.abs(dx), 1e-6), (bottom - top) / 2 / Math.max(Math.abs(dy), 1e-6));
         let x = cx + dx * k, y = cy - dy * k;

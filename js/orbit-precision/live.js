@@ -148,13 +148,15 @@ export function eclipse(moon, sun) {
     // Solar: the axis from the Moon away from the Sun.
     const ms = moon.map((x, i) => x - sun[i]), D = Math.hypot(...ms), ax = ms.map(x => x / D);
     const t = -(moon[0] * ax[0] + moon[1] * ax[1] + moon[2] * ax[2]);
-    let solar = null;
+    let solar = null, axisM = Infinity;
     if (t > 0) {
-        const dist = Math.hypot(moon[0] + t * ax[0], moon[1] + t * ax[1], moon[2] + t * ax[2]);
+        const dist = axisM = Math.hypot(moon[0] + t * ax[0], moon[1] + t * ax[1], moon[2] + t * ax[2]);
         const rPen = R_MOON_M + t * (R_SUN_M + R_MOON_M) / D;
         const rUmb = R_MOON_M - t * (R_SUN_M - R_MOON_M) / D;     // < 0 beyond the umbra's tip: antumbra
         if (dist < R_EQ + Math.abs(rUmb)) solar = rUmb > 0 ? 'total' : 'annular';
         else if (dist < R_EQ + rPen) solar = 'partial';
     }
-    return { lunar, solar, shadowSepRad: th, umbraRad: umbra, penumbraRad: pen };
+    // axisM: how far the Moon's shadow axis passes from Earth's centre (∞ when it
+    // points away); its minimum is greatest solar eclipse, as th's is lunar.
+    return { lunar, solar, shadowSepRad: th, umbraRad: umbra, penumbraRad: pen, axisM };
 }

@@ -13,8 +13,11 @@
 #   bake-orbit-eop.py --check   eop.json re-baked from the sha-pinned PyPI wheel
 #   de440-moon.mjs              JPL DE440's own Moon (data/moon/) vs testpo.440 and live.f64
 #   bake-de440-moon.py --check  data/moon re-baked from JPL's sha-pinned ASCII files
+#   orbit-precision-timeline.mjs the slider events (phases, apsides, eclipses) vs
+#                               closed forms, a 15-min reference and published times
 #
-# Browser gate (tests/orbit-precision.spec.js) runs with the Playwright suite.
+# Browser job: tests/orbit-precision.spec.js + tests/orbit-precision-timeline.spec.js
+# on Chromium, and the slider tests alone on Firefox and WebKit.
 name: orbit-precision-kernels
 
 on:
@@ -28,7 +31,9 @@ on:
       - 'js/gravity-lab/physics.js'
       - 'data/orbit-precision/**'
       - 'scripts/bake-orbit-*.py'
-      - 'tests/orbit-precision*.mjs'
+      - 'tests/orbit-precision*'
+      - 'orbit-precision.html'
+      - 'playwright.config.js'
       - '.github/workflows/orbit-precision-kernels.yml'
   pull_request:
     paths:
@@ -40,7 +45,9 @@ on:
       - 'js/gravity-lab/physics.js'
       - 'data/orbit-precision/**'
       - 'scripts/bake-orbit-*.py'
-      - 'tests/orbit-precision*.mjs'
+      - 'tests/orbit-precision*'
+      - 'orbit-precision.html'
+      - 'playwright.config.js'
       - '.github/workflows/orbit-precision-kernels.yml'
   workflow_dispatch:
 
@@ -69,6 +76,8 @@ jobs:
         run: node js/gravity-lab/test/run.mjs
       - name: IERS Bulletin A table reproduces from the pinned wheel
         run: python3 scripts/bake-orbit-eop.py --check
+      - name: timeline events (phases, perigee/apogee, eclipses)
+        run: node tests/orbit-precision-timeline.mjs
       - name: JPL DE440 Moon (librations, nutation, position) vs testpo.440 and the SPK
         run: node tests/de440-moon.mjs
       - name: DE440 Moon bake reproduces from JPL's pinned ASCII files
@@ -78,3 +87,37 @@ jobs:
             curl -fsS --retry 5 --retry-all-errors -o "$f" "https://ssd.jpl.nasa.gov/ftp/eph/planets/ascii/de440/$f"
           done
           cd "$GITHUB_WORKSPACE" && python3 scripts/bake-de440-moon.py "$RUNNER_TEMP/de440" --check
+
+  browser:
+    name: Orbit Precision Lab page (Playwright)
+    # Pinned like exoplanet-kernels.yml: Playwright cannot install browsers on ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: orbit-precision.html on Chromium (3D, sliders, layout, live mode)
+        run: >
+          npx playwright test --project=chromium --trace off --reporter=list
+          tests/orbit-precision.spec.js tests/orbit-precision-timeline.spec.js
+        env:
+          CI: 'true'
+      - name: the time sliders on Firefox and WebKit
+        if: ${{ !cancelled() }}
+        run: npx playwright test --project=firefox-orbit --project=webkit-orbit --trace off --reporter=list
+        env:
+          CI: 'true'
+      - name: Upload failure artefacts
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-precision-browser-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
