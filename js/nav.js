@@ -200,6 +200,7 @@ const NAV_ITEMS = {
         { column: true },
         { section: 'Play with gravity' },
         { href: 'gravity-lab.html',    label: 'Gravity Lab',          sub: 'Live N-body · moons and resonances', tier: 'public', icon: 'gravity', badge: 'NEW', id: 'gravity-lab' },
+        { href: 'orbit-precision.html', label: 'Orbit Precision Lab', sub: 'Track the Moon against JPL DE440', tier: 'public', icon: 'gravity', badge: 'NEW', id: 'orbit-precision' },
         { href: 'time-machine.html',   label: 'Orbital Time Machine', sub: 'The solar system ±1 million years', tier: 'public', icon: 'hourglass', badge: 'IN DEV', id: 'time-machine' },
         { href: 'accretion-disc.html', label: 'Accretion Disc',       sub: 'How planets form in a disc',   tier: 'public', icon: 'accretion', badge: 'NEW', id: 'accretion-disc' },
     ],

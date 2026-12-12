@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit Precision Lab · Parkers Physics</title>
+<meta name="description" content="Simulate the Sun, Earth and Moon. Compare three orbital integrators to JPL DE440 and isolate numerical error from the effects of simplified gravity.">
+<link rel="canonical" href="https://parkersphysics.com/orbit-precision.html">
+<link rel="icon" href="/icons/favicon-32x32.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Parkers Physics">
+<meta property="og:url" content="https://parkersphysics.com/orbit-precision.html">
+<meta property="og:title" content="Orbit Precision Lab · Parkers Physics">
+<meta property="og:description" content="How closely can three bodies predict the Moon’s orbit? Test your model against JPL DE440.">
+<meta property="og:image" content="https://parkersphysics.com/static/og/moon.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="js/design-tokens.css">
+<link rel="stylesheet" href="js/nav-styles.css">
+<link rel="stylesheet" href="js/orbit-precision/lab.css">
+</head>
+<body>
+<nav aria-label="Primary navigation"></nav>
+<script type="module">import { initNav } from "./js/nav.js?v=20260502b"; initNav("orbit-precision");</script>
+<main id="lab">
+  <header>
+    <div>
+      <div class="kicker"><a href="local-space.html">Solar system</a> / Orbital mechanics</div>
+      <h1>Orbit Precision Lab</h1>
+      <p>How closely can a three-body simulation predict the Moon’s orbit?</p>
+    </div>
+    <div class="actions">
+      <a href="#method" id="explain">Method</a>
+      <button id="export" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg>Export CSV</button>
+    </div>
+  </header>
+  <div class="layout">
+    <section class="stage panel" aria-label="Orbit viewer">
+      <div class="space">
+        <canvas id="orbit" aria-label="Computed lunar track in a rotating Earth-centered view with the Sun to the left."></canvas>
+        <div class="hud">
+          <div><div class="kicker">Earth–Moon distance</div><strong id="distance">—</strong></div>
+          <label><span class="sr">Orbit to display</span><select id="solver">
+            <option>RK4</option><option>RKF 7/8</option><option>Yoshida 4</option>
+          </select></label>
+        </div>
+        <div class="tides">
+          <div><span class="kicker">Solar tide</span><strong id="tide">—</strong></div>
+          <small>Sizes off scale</small>
+          <div><span class="kicker">Solar tidal jerk</span><strong id="jerk">—</strong></div>
+        </div>
+        <div id="status" role="status">Computing trajectories…</div>
+      </div>
+      <fieldset class="transport" disabled>
+        <button id="play" aria-label="Play"></button>
+        <button id="reset" aria-label="Return to start" title="Return to start"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8a7 7 0 1 1 1 7M3 3v5h5"/></svg></button>
+        <input type="range" id="time" min="0" max="120" value="0" aria-label="Elapsed simulation time">
+        <select id="speed" aria-label="Playback in simulated days per second"><option value="1">1 d/s</option><option value="10">10 d/s</option><option value="100">100 d/s</option></select>
+        <output id="date" for="time">1 Apr 2024 · TDB</output>
+      </fieldset>
+    </section>
+    <section class="panel settings">
+      <h2>Simulation settings</h2>
+      <fieldset id="span"><legend>Duration</legend>
+        <label><input type="radio" name="days" value="30" checked>30 days</label>
+        <label><input type="radio" name="days" value="365">1 year</label>
+        <label><input type="radio" name="days" value="3652">10 years</label>
+      </fieldset>
+      <fieldset id="precision"><legend>Integration precision</legend>
+        <label><input type="radio" name="level" value="0">Coarse</label>
+        <label><input type="radio" name="level" value="1" checked>Standard</label>
+        <label><input type="radio" name="level" value="2">Fine</label>
+      </fieldset>
+      <small id="tuning"></small>
+      <label class="switch">Earth oblateness (J₂)<input type="checkbox" id="j2" role="switch" checked></label>
+      <div class="result" aria-live="polite">
+        <div class="kicker">Peak model gap to DE440</div>
+        <div class="value"><strong id="gap">—</strong><span id="goal"></span></div>
+        <small id="interpretation"></small>
+      </div>
+    </section>
+  </div>
+  <section class="panel compare">
+    <div class="row">
+      <h2>Orbit diagnostics</h2>
+      <select id="metric" aria-label="Chart quantity">
+        <option value="position">Position vs DE440</option>
+        <option value="numerical">Position vs same physics</option>
+        <option value="velocity">Velocity vs DE440</option>
+        <option value="numericalV">Velocity vs same physics</option>
+        <option value="solarAcceleration">Solar tide</option>
+        <option value="solarJerk">Solar tidal jerk</option>
+        <option value="energy">Relative energy drift</option>
+        <option value="angular">Axial angular momentum drift</option>
+      </select>
+    </div>
+    <p id="hint"></p>
+    <div id="legend"></div>
+    <div class="plot"><canvas id="chart" aria-label="Error over elapsed days. Select a time here or use the timeline above. Peak values follow in the table."></canvas></div>
+    <small id="readout"></small>
+  </section>
+  <section class="panel peaks">
+    <div class="row"><h2>Peak errors</h2><small id="sampling"></small></div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Peak errors by method">
+      <table>
+        <thead><tr><th>Integrator</th><th>vs DE440</th><th>Velocity vs DE440</th><th>Numerical position</th><th>|ΔE / E₀|</th><th>|ΔLz / Lz₀|</th><th>Steps</th></tr></thead>
+        <tbody id="results"></tbody>
+      </table>
+    </div>
+    <p id="takeaway"></p>
+  </section>
+  <details class="panel" id="method">
+    <summary>Method, assumptions &amp; sources</summary>
+    <p>All runs start at 1 April 2024, 00:00 TDB (JD 2460401.5). The Sun, Earth and Moon interact freely in 3D under Newtonian gravity. The J₂ switch adds Earth’s fixed equatorial bulge and its reaction force. The Sun and Moon remain point masses. Other planets, tides, higher harmonics, axis precession and relativistic corrections are omitted.</p>
+    <p><b>Reference.</b> Initial states and comparison samples come from <a href="https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440s.bsp">JPL DE440s (32 MB)</a> with <a href="https://ssd.jpl.nasa.gov/astro_par.html">JPL gravitational parameters</a>. DE440 is a fitted ephemeris. We compare geometric Moon minus Earth vectors in J2000 equatorial axes, without light-time corrections. Only the initial state enters the browser integration.</p>
+    <p><b>Error budget.</b> An independent DOP853 calculation uses the same forces in Earth-relative coordinates. Its separation from each solver estimates numerical error. Its separation from DE440 estimates the model gap. These differences add as vectors and can cancel. Their magnitudes and peaks need not add. <span id="refinement"></span></p>
+    <p><b>Integrators.</b> RK4 and symplectic Yoshida 4 use the displayed fixed step. Adaptive Fehlberg 7/8 adjusts the step to a scaled tolerance and lands on sample times. Precision changes both settings. A step costs a different number of force evaluations for each method.</p>
+    <p><b>Diagnostics.</b> Relative energy and axial angular momentum drift cover the whole barycentric system. A fixed J₂ axis conserves the axial component. The 100 m target applies to peak sampled lunar position discrepancy over 30 days. Peaks between samples can be missed.</p>
+    <p><b>Solar tide and jerk.</b> The tide is the Sun’s acceleration of the Moon minus its acceleration of Earth. Jerk is the time derivative of that vector in inertial axes. We show their magnitudes at the nearest sample for the displayed orbit. The CSV also contains the six signed components in SI units.</p>
+    <p><b>View.</b> The display projects the lunar track onto an inclined ecliptic view, rotating with the Sun’s projected direction. The Sun is off scale. Body artwork is illustrative. The timeline interpolates for display only. CSV and error diagnostics use computed samples.</p>
+  </details>
+  <noscript>This simulation requires JavaScript.</noscript>
+</main>
+<script type="module" src="./js/orbit-precision/lab.js"></script>
+</body>
+</html>
