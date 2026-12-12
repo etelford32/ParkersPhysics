@@ -224,3 +224,73 @@ test('laser ranging without DE440 Moon data: back to the IAU 2009 axes, and it s
     await expect(page.locator('#rg-note')).toContainText('The largest term now is the Moon’s orientation');
     await expect(page.locator('#rg-src')).toContainText('DE440 Moon did not load');
 });
+
+// Earth's orbit around the Sun is the lab's second measured orbit
+// (2026-12-12): the same ladder, charts, budget, export and timeline, scored
+// against DE440's Earth–Sun vector (data/orbit-precision/earth.f64).
+test('Earth around the Sun: the ladder, labels, budget, export and seasons follow the switch', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto('/orbit-precision.html');
+    await noBanner(page);
+    await expect(page.locator('#rungs label').last()).toContainText('107.8 mm', { timeout: 60_000 });
+    await page.locator('label:has(input[name=body][value=earth])').click();
+    // The ladder's gaps are Earth's, measured by the baker.
+    await expect(page.locator('#rungs label').first()).toContainText('216.3 km', { timeout: 60_000 });
+    await expect(page.locator('#rungs label').nth(3)).toContainText('604.7 m');
+    await expect(page.locator('#rungs label').nth(4)).toContainText('604.2 mm');
+    await expect(page.locator('#gap')).toHaveText('544.9 mm');
+    expect(await page.evaluate(() => window.__orbitLab.state().body)).toBe('earth');
+    await expect(page.locator('#distance-label')).toHaveText('Earth–Sun distance');
+    await expect(page.locator('#distance')).toContainText('AU');
+    await expect(page.locator('#opt-angle')).toHaveText('Angle seen from the Sun');
+    await expect(page.locator('#th-angle')).toHaveText('Angle from the Sun');
+    await page.selectOption('#metric', 'along');
+    await expect(page.locator('#hint')).toContainText('Earth’s direction of motion around the Sun');
+    await expect(page.locator('#budget-intro')).toContainText('Earth’s orbit around the Sun');
+    await expect(page.locator('#budget-note')).toContainText('Planets');
+    // The CSV says which orbit its errors are for.
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
+    expect(dl.suggestedFilename()).toMatch(/^orbit-earth-30d-/);
+    const csv = await (await dl.createReadStream()).toArray().then(b => Buffer.concat(b).toString());
+    expect(csv.split('\r\n')[0]).toMatch(/,measured_orbit$/);
+    expect(csv.split('\r\n')[1]).toMatch(/,earth-sun$/);
+    // One year: the seasons and apsides are on the slider at the published times (from memory, ±2 min).
+    await page.locator('label:has(input[name=days][value="365"])').click();
+    await page.waitForFunction(() => window.__orbitLab.state().samples === 1461, null, { timeout: 90_000 });
+    const ev = await page.evaluate(() => window.__orbitLab.events());
+    const find = label => ev.find(e => e.label === label);
+    for (const [label, iso] of [['June solstice', '2024-06-20T20:51Z'], ['Aphelion', '2024-07-05T05:06Z'],
+        ['September equinox', '2024-09-22T12:44Z'], ['Perihelion', '2025-01-04T13:28Z']]) {
+        expect(find(label), label).toBeTruthy();
+        expect(Math.abs(find(label).utcMs - Date.parse(iso)), label).toBeLessThan(120_000);
+    }
+    await expect(page.locator('#tl-events .ev-perihelion')).toHaveCount(1);
+    await expect(page.locator('#tl-events .ev-june-solstice')).toHaveCount(1);
+    // Back to the Moon: its numbers return.
+    await page.locator('label:has(input[name=body][value=moon])').click();
+    await expect(page.locator('#distance-label')).toHaveText('Earth–Moon distance', { timeout: 60_000 });
+    await expect(page.locator('#rungs label').last()).toContainText('4.419 m', { timeout: 90_000 });
+    expect(errors).toEqual([]);
+});
+
+test('?orbit=earth opens on Earth\'s orbit, and live mode reads Earth out too', async ({ page }) => {
+    await page.addInitScript(pin('2026-12-12T12:00:00Z'));
+    await page.goto('/orbit-precision.html?orbit=earth');
+    await noBanner(page);
+    await expect(page.locator('input[name=body][value=earth]')).toBeChecked();
+    await expect(page.locator('#gap')).toHaveText('544.9 mm', { timeout: 60_000 });
+    await page.click('#mode-live');
+    await expect(page.locator('#lv-au')).toContainText(' AU', { timeout: 60_000 });
+    // The live headline stays the Moon's distance, and says so.
+    await expect(page.locator('#distance-label')).toHaveText('Earth–Moon distance');
+    await expect(page.locator('#distance')).toHaveText(/^\d{3},\d{3}\.\d{3} km$/);
+    const au = Number((await page.locator('#lv-au').textContent()).match(/([\d.]+) AU/)[1]);
+    expect(au).toBeGreaterThan(0.983); expect(au).toBeLessThan(0.986);      // mid-December, near perihelion
+    await expect(page.locator('#lv-vorb')).toHaveText(/^30\.\d{4} km\/s$/);
+    await expect(page.locator('#lv-season')).toContainText('December solstice in');
+    // A week of integration against DE440's next weekly Earth–Sun state: decimetres, not metres.
+    const unc = await page.locator('#lv-earth-unc').textContent();
+    expect(unc).toMatch(/mm after a week/);
+    await expect(page.locator('#lv-source')).toContainText('from its Earth–Sun vector');
+});

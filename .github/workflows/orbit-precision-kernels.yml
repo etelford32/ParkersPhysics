@@ -13,6 +13,10 @@
 #   bake-orbit-eop.py --check   eop.json re-baked from the sha-pinned PyPI wheel
 #   de440-moon.mjs              JPL DE440's own Moon (data/moon/) vs testpo.440 and live.f64
 #   bake-de440-moon.py --check  data/moon re-baked from JPL's sha-pinned ASCII files
+#   orbit-precision-earth.mjs   Earth's orbit around the Sun as a measured orbit:
+#                               earth.f64 vs live.f64, the browser integrators vs
+#                               the baked DOP853 Earth, the force budget, and
+#                               seasons / perihelion / aphelion vs published times
 #   orbit-precision-timeline.mjs the slider events (phases, apsides, eclipses) vs
 #                               closed forms, a 15-min reference and published times
 #
@@ -78,6 +82,8 @@ jobs:
         run: python3 scripts/bake-orbit-eop.py --check
       - name: timeline events (phases, perigee/apogee, eclipses)
         run: node tests/orbit-precision-timeline.mjs
+      - name: Earth's orbit around the Sun (reference, scoring, budget, seasons)
+        run: node tests/orbit-precision-earth.mjs
       - name: JPL DE440 Moon (librations, nutation, position) vs testpo.440 and the SPK
         run: node tests/de440-moon.mjs
       - name: DE440 Moon bake reproduces from JPL's pinned ASCII files

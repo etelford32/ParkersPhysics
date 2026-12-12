@@ -23,6 +23,34 @@ const hints={
     angle:'Angle between the model and DE440 directions to the Moon, seen from Earth’s centre. At the Moon’s distance one milliarcsecond spans about 1.9 m.',
     timing:'How many seconds the model Moon is ahead (+) or behind (−) DE440’s along its orbit: along-track error divided by orbital speed.',
 };
+// Earth's orbit around the Sun (the second measured orbit): the same
+// quantities, read in the frame of DE440's Earth–Sun orbit.
+const earthHints={
+    position:'Distance from JPL’s position of Earth’s centre relative to the Sun’s.',
+    velocity:'Magnitude of the difference between the model’s and JPL’s velocity of Earth relative to the Sun.',
+    numerical:'Earth’s distance from an independent DOP853 solution with identical forces. Smaller values indicate a closer numerical match.',
+    numericalV:'Earth’s velocity difference from an independent DOP853 solution with identical forces.',
+    radial:'Error along the line from the Sun to DE440’s Earth (model minus DE440). Positive: the model Earth is farther from the Sun.',
+    along:'Error along Earth’s direction of motion around the Sun. Positive: the model Earth is ahead on its orbit.',
+    cross:'Error perpendicular to Earth’s orbit plane: how far the model’s ecliptic is tilted from DE440’s at Earth.',
+    range:'Sun–Earth distance of the model minus DE440’s: what radar and spacecraft ranging to the planets pin down. One astronomical unit is 149,597,870,700 m exactly.',
+    angle:'Angle between the model and DE440 directions from the Sun to Earth — equally, the error in the Sun’s direction seen from Earth. At 1 AU one milliarcsecond spans about 725 m.',
+    timing:'How many seconds the model Earth is ahead (+) or behind (−) DE440’s along its orbit: along-track error divided by Earth’s orbital speed (about 30 km/s).',
+};
+const body=()=>settings?.body??'moon';
+const hintFor=key=>(body()==='earth'&&earthHints[key])||hints[key];
+// The labels that name the body or the centre it is measured from.
+function bodyLabels() {
+    const earth=body()==='earth';
+    $('opt-range').textContent=earth?'Range error from the Sun':'Range error from Earth';
+    $('opt-angle').textContent=earth?'Angle seen from the Sun':'Angle seen from Earth';
+    $('th-angle').textContent=earth?'Angle from the Sun':'Angle from Earth';
+    // Live mode's headline is always the Moon's distance (Earth's is in its readouts).
+    $('distance-label').textContent=earth&&mode==='bench'?'Earth–Sun distance':'Earth–Moon distance';
+    $('budget-intro').textContent=earth
+        ?'Each panel is one force’s effect on Earth’s orbit around the Sun: the solution with it minus the solution without it, both computed by the independent DOP853 integrator and read from the stored files. The three lines split that effect into radial (out from the Sun), along-track (along Earth’s motion) and cross-track (out of the orbit plane), in the frame of DE440’s orbit. Each panel has its own scale. The table follows the timeline.'
+        :'Each panel is one force’s effect on the Moon: the solution with it minus the solution without it, both computed by the independent DOP853 integrator and read from the stored files. The three lines split that effect into radial (out from Earth), along-track (along the motion) and cross-track (out of the orbit plane), in the frame of DE440’s orbit. Each panel has its own scale. The table follows the timeline.';
+}
 const noInvariant='This force model has no Newtonian invariant to check: the pole precesses, the Moon’s orientation is prescribed in time, and relativity conserves a different energy. Choose the point-mass or J₂ rung to see the drift.';
 const metric=()=>$('metric').value;
 const peak=(run,key)=>Math.max(...run.map(f=>Math.abs(f[key])));
@@ -59,7 +87,7 @@ const renderOrbit=viewer($('orbit'),render);
 const hook=window.__orbitLab={scene3d:null,
     state:()=>({mode,index,playing,samples:runs?runs[0].length:0,step:runs?step():null,
         jdTdb:mode==='bench'?(epoch?epoch.jd+index*step():null):(live?liveMod.tdbFromUtcMs(simMs):null),
-        simMs,rate:Number($('rate').value),window:lwin?{from:lwin.from,to:lwin.to,anchorMs}:null}),
+        simMs,rate:Number($('rate').value),body:body(),window:lwin?{from:lwin.from,to:lwin.to,anchorMs}:null}),
     events:()=>(mode==='bench'?benchEvents:lwin?.events??[]).map(e=>({kind:e.kind,label:e.label,type:e.type,t:e.t,
         utcMs:mode==='bench'?Date.UTC(2024,3,1)+(e.t-69.184)*1000:utcMsFromTdb(lwin.from+e.t/DAY)}))};
 const step=()=>settings.days===3652?1:.25;
@@ -113,7 +141,8 @@ function showTrack() {
     if (!scene3d||!tracks||mode!=='bench') return;
     const m=$('solver').selectedIndex;
     scene3d.setTrack(tracks[m],colors[m]);
-    magnify=30e6/Math.max(peak(runs[m],'position'),1e-6);
+    // Earth's arrow starts at Earth's centre, so it is drawn longer to clear the (×8) globe.
+    magnify=(body()==='earth'?150e6:30e6)/Math.max(peak(runs[m],'position'),1e-6);
 }
 
 // ─── Time sliders: event markers and a date scale over each range input ───
@@ -137,7 +166,7 @@ function drawMarks(box,events,t0,t1,when,pick) {
         b.event=e;
         return b;
     }));
-    box.parentElement.classList.toggle('has-apsides',events.some(e=>e.kind==='perigee'||e.kind==='apogee'));
+    box.parentElement.classList.toggle('has-apsides',events.some(e=>['perigee','apogee','perihelion','aphelion'].includes(e.kind)));
 }
 function drawTicks(box,ticks) {
     box.replaceChildren(...ticks.map(k=>{
@@ -168,7 +197,7 @@ const tdbLabel=t=>clock.format(date(t))+' TDB ('+hm.format(date(t-69.184))+' UTC
 function benchTimeline() {
     if (!runs) return;
     const run=runs[$('solver').selectedIndex], t1=run[run.length-1].t;
-    benchEvents=TL.findEvents(run,{kinds:TL.kindsForSpan(settings.days)});
+    benchEvents=TL.findEvents(run,{kinds:TL.kindsForSpan(settings.days,body()),jd0:epoch.jd});
     drawMarks($('tl-events'),benchEvents,0,t1,e=>tdbLabel(e.t),e=>seek(e.t/(step()*DAY),true));
     const e0=Date.UTC(2024,3,1), ticks=[{f:0,text:short.format(e0)+' 2024'}];
     if (settings.days<=62) for (let d=5;d<=settings.days;d+=5) ticks.push({f:d*DAY/t1,text:short.format(e0+d*864e5)});
@@ -241,10 +270,12 @@ function render() {
             const lo=Math.max(0,Math.min(at-span/2,tracks[m].length/3-1-span));
             scene3d.setTrackWindow(lo,Math.min(at,tracks[m].length/3-1));
             const err=f.err.map((e,k)=>e+u*(next.err[k]-e));
-            scene3d.setError(err,magnify);
+            scene3d.setError(err,magnify,body());
             $('arrow-note').textContent='Pink arrow: error to DE440 ×'+big(magnify);
         } else renderOrbit(paths[m],index,step(),colors[m]);
-        $('distance').textContent=Math.round(Math.hypot(...moon)/1000).toLocaleString('en-US')+' km';
+        $('distance').textContent=body()==='earth'
+            ?(Math.hypot(...sun)/1e9).toFixed(4)+' million km · '+(Math.hypot(...sun)/149597870700).toFixed(6)+' AU'
+            :Math.round(Math.hypot(...moon)/1000).toLocaleString('en-US')+' km';
     }
     const ev=TL.eventNear(benchEvents,index*step()*DAY,1800);
     const stamp=clock.format(date(index*step()*DAY))+' TDB'+(ev?' · '+ev.label:'');
@@ -298,7 +329,7 @@ function plot() {
     if (!runs) return;
     const key=metric();
     const missing=runs[0][0][key]==null;
-    $('hint').textContent=missing?noInvariant:hints[key];
+    $('hint').textContent=missing?noInvariant:hintFor(key);
     $('logy').disabled=SIGNED.has(key)||invariant(key);
     $('legend').innerHTML=METHODS.map((_,i)=>label(i).replace('</span>',' <b id="value'+i+'"></b></span>')).join('');
     const canvas=$('chart'), {w,h}=surface(canvas);
@@ -355,7 +386,7 @@ function summary() {
     $('goal').classList.toggle('good',days===30&&gap<=100);
     rungList();
     interpretation();
-    const change=model>=2?settings.refinement:epoch.refinementMeters[Number(model===1)][SPANS.indexOf(days)];
+    const change=settings.body==='earth'||model>=2?settings.refinement:epoch.refinementMeters[Number(model===1)][SPANS.indexOf(days)];
     $('refinement').textContent=change==null?'':'Halving the DOP853 maximum step from 12 h to 6 h changed sampled positions by up to '+fmt(change,'numerical')+' in this run.';
     $('sampling').textContent=runs[0].length.toLocaleString('en-US')+' samples · Every '+step()*24+' h';
     $('results').innerHTML=runs.map((run,i)=>'<tr><th scope="row">'+label(i)+'</th>'+
@@ -396,9 +427,10 @@ function buildBudget() {
         return {base,x,canvas,w,h};
     });
     const end=budget.map(f=>f.at(-1)), mags=end.map(f=>f.magnitude), top=mags.indexOf(Math.max(...mags));
-    const along=end.map(f=>Math.abs(f.along)/f.magnitude);
+    const along=end.map(f=>Math.abs(f.along)/f.magnitude), nAlong=along.filter(a=>a>0.9).length;
     $('budget-note').textContent='At day '+settings.days+' the largest single effect is '+RUNGS[top+1].label.replace(/^\+ /,'')+
-        ' ('+fmt(mags[top],'model')+'). '+along.filter(a=>a>0.9).length+' of the 6 act mostly along-track at the end, the usual signature of a force that changes the orbital period: the Moon arrives early or late rather than off course. '+
+        ' ('+fmt(mags[top],'model')+'). '+(nAlong?nAlong+' of the 6 act mostly along-track at the end, the usual signature of a force that changes the orbital period: '+(body()==='earth'?'Earth':'the Moon')+' arrives early or late rather than off course. '
+            :'None of the 6 acts mostly along-track yet: over this span the radial and cross-track parts still dominate, and the along-track drift that changes the timing builds up over longer runs. ')+
         'The rows add up exactly: the six contributions sum, component by component, to the full model’s error minus the point-mass model’s.';
 }
 function renderBudget(n) {
@@ -419,7 +451,7 @@ function downloadBudget() {
     budget.forEach((frames,k)=>frames.forEach(f=>rows.push([date(f.t).toISOString().slice(0,19),f.t,RUNGS[k+1].id,f.radial,f.along,f.cross,f.magnitude,f.range,f.roundTrip,f.angle,f.timing].join(','))));
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'],{type:'text/csv'}));
-    a.download='orbit-force-budget-'+settings.days+'d.csv';
+    a.download='orbit-force-budget-'+body()+'-'+settings.days+'d.csv';
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
@@ -431,8 +463,11 @@ function run() {
     const days=Number(document.querySelector('[name=days]:checked').value);
     const level=Number(document.querySelector('[name=level]:checked').value);
     const model=Number(document.querySelector('[name=model]:checked')?.value??FULL_MODEL);
+    const bodyName=document.querySelector('[name=body]:checked')?.value==='earth'?'earth':'moon';
     if (settings?.days!==days) $('speed').value=String([1,10,100][SPANS.indexOf(days)]);
-    settings={days,level,model};
+    settings={days,level,model,body:bodyName};
+    bodyLabels();
+    gaps=null; rungList();
     index=Math.round(Math.min(previousDay,days)/step());
     play(false);
     worker?.terminate();
@@ -458,7 +493,8 @@ function run() {
         task.terminate();
         runs=data.runs; epoch=data.epoch; gaps=data.gaps; budget=data.budget;
         meta??=await fetch(new URL('../../data/orbit-precision/ladder.json',import.meta.url)).then(r=>r.json()).catch(()=>null);
-        if (model>=2&&meta) settings.refinement=meta.refinementMeters[model-2][SPANS.indexOf(days)];
+        if (data.refinement) settings.refinement=data.refinement[model][SPANS.indexOf(days)];
+        else if (model>=2&&meta) settings.refinement=meta.refinementMeters[model-2][SPANS.indexOf(days)];
         paths=runs.map(run=>run.map(project));
         if (mode==='bench') $('status').textContent='';
         $('time').max=runs[0].length-1;
@@ -475,14 +511,14 @@ function run() {
 
 function download() {
     const {days,model,level}=settings;
-    const csv=['date_tdb,elapsed_s,method,force_model,fixed_step_s,adaptive_tol,accepted_steps,moon_x_m,moon_y_m,moon_z_m,moon_vx_m_s,moon_vy_m_s,moon_vz_m_s,sun_x_m,sun_y_m,sun_z_m,sun_vx_m_s,sun_vy_m_s,sun_vz_m_s,solar_tide_x_m_s2,solar_tide_y_m_s2,solar_tide_z_m_s2,solar_jerk_x_m_s3,solar_jerk_y_m_s3,solar_jerk_z_m_s3,vs_de440_m,vs_de440_m_s,numerical_m,numerical_m_s,model_gap_m,model_gap_m_s,radial_m,along_track_m,cross_track_m,range_m,angle_rad,timing_s,abs_relative_energy_drift,abs_relative_Lz_drift'];
+    const csv=['date_tdb,elapsed_s,method,force_model,fixed_step_s,adaptive_tol,accepted_steps,moon_x_m,moon_y_m,moon_z_m,moon_vx_m_s,moon_vy_m_s,moon_vz_m_s,sun_x_m,sun_y_m,sun_z_m,sun_vx_m_s,sun_vy_m_s,sun_vz_m_s,solar_tide_x_m_s2,solar_tide_y_m_s2,solar_tide_z_m_s2,solar_jerk_x_m_s3,solar_jerk_y_m_s3,solar_jerk_z_m_s3,vs_de440_m,vs_de440_m_s,numerical_m,numerical_m_s,model_gap_m,model_gap_m_s,radial_m,along_track_m,cross_track_m,range_m,angle_rad,timing_s,abs_relative_energy_drift,abs_relative_Lz_drift,measured_orbit'];
     runs.forEach((run,i)=>run.forEach(f=>csv.push([
         date(f.t).toISOString().slice(0,19),f.t,METHODS[i],RUNGS[model].id,i===1?'':STEPS[level],i===1?TOLS[level]:'',
-        f.steps,...f.moon,...f.sun,...f.tide,f.position,f.velocity,f.numerical,f.numericalV,f.model,f.modelV,f.radial,f.along,f.cross,f.range,f.angle,f.timing,f.energy??'',f.angular??''
+        f.steps,...f.moon,...f.sun,...f.tide,f.position,f.velocity,f.numerical,f.numericalV,f.model,f.modelV,f.radial,f.along,f.cross,f.range,f.angle,f.timing,f.energy??'',f.angular??'',settings.body==='earth'?'earth-sun':'moon-earth'
     ].join(','))));
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([csv.join('\r\n')+'\r\n'],{type:'text/csv'}));
-    a.download='orbit-'+days+'d-'+RUNGS[model].id+'-'+STEPS[level]+'s.csv';
+    a.download='orbit-'+body()+'-'+days+'d-'+RUNGS[model].id+'-'+STEPS[level]+'s.csv';
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
@@ -533,8 +569,9 @@ function checkThisWeek(m,table) {
     const {first,last}=liveMod.liveRange(m), jd=liveMod.tdbFromUtcMs(Date.now());
     if (!(jd>=first&&jd<=last)) return null;
     const row=Math.max(0,Math.floor((jd-first)/m.live.stepDays)-1), p=live.make();
-    const s=p.advanceTo(first+(row+1)*m.live.stepDays-1e-9), ref=p.reference(row+1);
-    return {meters:Math.hypot(s.moon[0]-ref[0],s.moon[1]-ref[1],s.moon[2]-ref[2]),days:m.live.stepDays};
+    const s=p.endOfStep(row), ref=p.reference(row+1), sun=p.referenceSun(row+1);
+    return {meters:Math.hypot(s.moon[0]-ref[0],s.moon[1]-ref[1],s.moon[2]-ref[2]),
+        earthMeters:Math.hypot(s.sun[0]-sun[0],s.sun[1]-sun[1],s.sun[2]-sun[2]),days:m.live.stepDays};
 }
 // The live slider spans ±15 days around an anchor instant. The window is
 // integrated once at 1.5 h spacing (the drawn orbit and the event finder both
@@ -556,7 +593,7 @@ function liveTrack(force) {
         samples.push({t:(t-from)*DAY,moon:s.moon,sun:s.sun});
         if (scene3d) { const q=scene3d.toScene(s.moon); pts.push(q.x,q.y,q.z); }
     }
-    lwin={from,to,samples,events:TL.findEvents(samples)};
+    lwin={from,to,samples,events:TL.findEvents(samples,{kinds:[...TL.KINDS,...TL.EARTH_KINDS],jd0:from})};
     if (scene3d) { scene3d.setTrack(new Float32Array(pts),'#7dffb0'); scene3d.setTrackWindow(0,pts.length/3-1); }
     const lt=$('ltime');
     lt.min=String(Math.ceil((utcMsFromTdb(from)-anchorMs)/6e4));
@@ -663,13 +700,26 @@ function liveTick(now) {
     $('lv-rate').textContent=(rr>=0?'+':'−')+Math.abs(rr).toFixed(3)+' m/s '+(rr>=0?'receding':'approaching');
     $('lv-size').textContent=(angularDiameter(s.moon,1737400)*180/Math.PI*60).toFixed(3)+'′';
     $('lv-unc').textContent=weekCheck?'≈ '+fmt(weekCheck.meters,'model')+' after a week':'—';
+    const au=Math.hypot(s.sun[0],s.sun[1],s.sun[2]), vorb=Math.hypot(s.sun[3],s.sun[4],s.sun[5]);
+    $('lv-au').textContent=(au/1e3).toLocaleString('en-US',{maximumFractionDigits:0})+' km · '+(au/149597870700).toFixed(7)+' AU';
+    $('lv-vorb').textContent=(vorb/1000).toFixed(4)+' km/s';
+    $('lv-season').textContent=seasonText(s.sun,jdTdb);
+    $('lv-earth-unc').textContent=weekCheck?'≈ '+fmt(weekCheck.earthMeters,'model')+' after a week':'—';
     $('lv-gap').textContent=gap?fmt(Math.hypot(...gap),'model')+' from DE440’s Moon':deState==='loading'?'loading DE440…':deState==='failed'?'DE440 Moon did not load':'outside DE440 data (2025–2035)';
     if (now-lastRanging>=1000) { lastRanging=now; renderRanging(s,jdTdb,liveMod.utcMsToJd(simMs)); }
     const q=liveMod.meeusMoonJ2000(jdTdb), off=Math.hypot(q[0]-s.moon[0],q[1]-s.moon[1],q[2]-s.moon[2]);
     const hours=s.integratedS/3600;
     $('lv-source').textContent='Started from DE440 '+(hours<48?hours.toFixed(1)+' h':(hours/24).toFixed(1)+' d')+' earlier, then integrated with the full force model.'+
-        (weekCheck?' Over the last whole week the same integration landed '+fmt(weekCheck.meters,'model')+' from DE440.':'')+
+        (weekCheck?' Over the last whole week the same integration landed '+fmt(weekCheck.meters,'model')+' from DE440’s Moon and '+fmt(weekCheck.earthMeters,'model')+' from its Earth–Sun vector.':'')+
         ' The quick lunar formula used elsewhere on the site is '+Math.round(off/1000).toLocaleString('en-US')+' km away.';
+}
+
+// The Sun's apparent longitude of date and the next equinox or solstice in the live window.
+function seasonText(sun,jdTdb) {
+    const deg=((TL.solarLongitudeOfDate(sun,jdTdb)*180/Math.PI)%360+360)%360;
+    const t=(jdTdb-(lwin?.from??jdTdb))*DAY;
+    const next=lwin?.events.find(e=>e.t>t&&TL.EARTH_KINDS.includes(e.kind)&&!e.kind.startsWith('peri')&&!e.kind.startsWith('aph'));
+    return deg.toFixed(4)+'°'+(next?' · '+next.label+' in '+((next.t-t)/DAY).toFixed(2)+' d':'');
 }
 
 // ─── Laser ranging: a station on the turning Earth to a reflector on the turning Moon ───
@@ -746,6 +796,7 @@ function setMode(next) {
     if (mode===next) return;
     mode=next;
     document.querySelector('.space').dataset.mode=next;
+    bodyLabels();
     $('mode-bench').setAttribute('aria-selected',String(next==='bench'));
     $('mode-live').setAttribute('aria-selected',String(next==='live'));
     if (next==='live') {
@@ -789,6 +840,8 @@ new ResizeObserver(([e])=>{
     const w=Math.round(e.contentRect.width);
     if (budget&&w!==budgetWidth) { budgetWidth=w; buildBudget(); render(); }
 }).observe($('budget-grid'));
+{ const q=new URLSearchParams(location.search).get('orbit');
+  if (q==='earth') document.querySelector('[name=body][value=earth]').checked=true; }
 rungList();
 run();
 if (new URLSearchParams(location.search).get('mode')==='live') setMode('live');

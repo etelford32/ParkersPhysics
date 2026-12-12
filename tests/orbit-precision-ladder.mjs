@@ -112,11 +112,17 @@ assert.equal(range.first,epoch.jd+275);
     between(dist(row0,table.subarray(1100*19+1,1100*19+4)),0,1e-4,'live row 0 vs moon.f64 day 275');
     between(dist(p.reference(1),table.subarray(1128*19+1,1128*19+4)),0,1e-4,'live row 1 vs moon.f64 day 282');
     // A week of full-model integration lands within centimetres of DE440's
-    // next weekly state, at rows spread over the whole table.
+    // next weekly state (the Moon) and decimetres (Earth about the Sun), at rows
+    // spread over the whole table. Measured 2026-12-12: Moon median 1.2 cm,
+    // worst 3.8 cm; Earth median 19 cm, worst 29 cm.
     for (const row of [0,100,200,300,400,520]) {
-        const q=createLive(meta,live);
-        const s=q.advanceTo(range.first+(row+1)*7-1e-9);
-        between(dist(s.moon,q.reference(row+1)),0,.5,'one week from row '+row);
+        const q=createLive(meta,live), s=q.endOfStep(row);
+        between(dist(s.moon,q.reference(row+1)),0,.06,'Moon one week from row '+row);
+        between(dist(s.sun,q.referenceSun(row+1)),0,.4,'Earth–Sun one week from row '+row);
+        // Negative control: the old check stopped 1e-9 day short of the row,
+        // 86 µs of motion — metres for Earth. It must read clearly worse.
+        const early=createLive(meta,live).advanceTo(range.first+(row+1)*7-1e-9);
+        between(dist(early.sun,q.referenceSun(row+1)),2,3,'1e-9 day short reads Earth ~2.5 m off, row '+row);
     }
     assert.equal(p.advanceTo(range.first-1),null);
     assert.equal(p.advanceTo(range.last+1),null);

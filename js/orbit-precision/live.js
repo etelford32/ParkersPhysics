@@ -72,6 +72,24 @@ export function createLive(ladder, table, opts = {}) {
                 bary: Array.from(y.subarray(0, 18)),
             };
         },
+        /**
+         * Seed at table row `row` and integrate EXACTLY one table step: the state
+         * to compare with reference(row + 1). (advanceTo() at the boundary would
+         * re-seed from the next row, and stopping 1e-9 day short — what the check
+         * did until 2026-12-12 — leaves 86 µs of motion: 8.8 cm for the Moon at
+         * 1 km/s, 2.6 m for Earth at 30 km/s, which was most of the "gap" it read.)
+         */
+        endOfStep(row) {
+            seed(row);
+            h = propagate(model, 0, y, stepDays * DAY, 1e-13, h);
+            t = stepDays * DAY;
+            return this.state(first + (row + 1) * stepDays);
+        },
+        /** DE440's own Sun minus Earth at table row `row` (Earth's orbit, for checks). */
+        referenceSun(row) {
+            const r = table.subarray(row * ROW, (row + 1) * ROW);
+            return [r[0] - r[6], r[1] - r[7], r[2] - r[8], r[3] - r[9], r[4] - r[10], r[5] - r[11]];
+        },
         /** DE440's own geocentric Moon at table row `row` (for checks). */
         reference(row) {
             const r = table.subarray(row * ROW, (row + 1) * ROW);

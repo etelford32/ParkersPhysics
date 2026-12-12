@@ -70,6 +70,37 @@ export function solarTide(sun,moon,mu) {
     return diff(field(diff(sun,moon)),field(sun));
 }
 
+// earth.f64 (scripts/bake-orbit-earth.py): per moon.f64 row, DE440's
+// Earth-minus-Sun state, then rungs 0..6 × (DOP853 Earth − DE440 Earth), 48
+// little-endian float64. It is what makes EARTH'S ORBIT AROUND THE SUN a
+// measured orbit: the integrator has always moved Earth around the Sun, but
+// until 2026-12-12 only the Moon was scored.
+export const EARTH_ROW = 48;
+export function decodeEarth(buffer) {
+    const src = new DataView(buffer), n = 4748 * EARTH_ROW;
+    if (src.byteLength !== 8 * n) throw new Error('Incomplete Earth reference.');
+    const out = Float64Array.from({ length: n }, (_, i) => src.getFloat64(8 * i, true));
+    if (!out.every(Number.isFinite)) throw new Error('Invalid Earth reference.');
+    return out;
+}
+
+// Score Earth's heliocentric orbit instead of the Moon's: the same fields,
+// so every chart, table and export reads it unchanged. `sun` is the
+// integrated Sun − Earth state; Earth − Sun is its negative.
+function scoreEarth(f, sun, helio, row, rung) {
+    const earth = sun.map(x => -x), o = row * EARTH_ROW;
+    const jpl = helio.subarray(o, o + 6), r = helio.subarray(o + 6 + 6 * rung, o + 12 + 6 * rung);
+    const fine = Array.from(jpl, (v, k) => v + r[k]);
+    Object.assign(f, {
+        body: 'earth', earth,
+        position: distance(earth, jpl, 0), velocity: distance(earth, jpl, 3),
+        numerical: distance(earth, fine, 0), numericalV: distance(earth, fine, 3),
+        model: Math.hypot(r[0], r[1], r[2]), modelV: Math.hypot(r[3], r[4], r[5]),
+        err: [0, 1, 2].map(k => earth[k] - jpl[k]),
+    });
+    addObservables(f, earth, jpl);
+}
+
 // ladder.f32: per moon.f64 row, rungs 2..6 × (DOP853 Moon − DE440 Moon), 6 SI values.
 export const LADDER_RUNGS = 5;
 export function decodeLadder(buffer) {
@@ -85,11 +116,13 @@ export function decodeLadder(buffer) {
  * original { days, level, j2 }. Rungs 0 and 1 run the original gravity-lab
  * path; rungs 2..6 need `ladder` = { meta: ladder.json, resid: decodeLadder(...) }.
  */
-export function benchmark(epoch, table, settings, method, ladder) {
+export function benchmark(epoch, table, settings, method, ladder, helio) {
     const {days, level} = settings;
     const model = settings.model ?? (settings.j2 ? 1 : 0);
     if (!SPANS.includes(days) || !STEPS[level] || !METHODS[method] || !(model >= 0 && model <= 6)) throw new Error('Unknown run settings.');
-    if (model >= 2) return ladderBenchmark(epoch, table, ladder, {days, level, model}, method);
+    const earthBody = settings.body === 'earth';
+    if (earthBody && !helio) throw new Error('Earth reference not loaded.');
+    if (model >= 2) return ladderBenchmark(epoch, table, ladder, {days, level, model}, method, earthBody ? helio : null);
     const j2 = model === 1;
     const bodies = initialBodies(epoch);
     const opts = { ctrl:{errPrev:1}, J2:j2 ? {
@@ -129,6 +162,7 @@ export function benchmark(epoch, table, settings, method, ladder) {
             energy:Math.abs((energy()-e0)/e0), angular:Math.abs((axial()-l0)/l0),
         };
         addObservables(f,moon,jpl);
+        if (earthBody) scoreEarth(f,sun,helio,i/ROW,model);
         f.solarAcceleration=Math.hypot(...f.tide.slice(0,3));
         f.solarJerk=Math.hypot(...f.tide.slice(3));
         if (![f.solarAcceleration,f.solarJerk,f.position,f.velocity,f.energy,f.angular,f.numerical].every(Number.isFinite))
@@ -143,7 +177,7 @@ export function benchmark(epoch, table, settings, method, ladder) {
 // and axial angular momentum are reported as null: a precessing pole and a
 // librating Moon are prescribed in time, and 1PN conserves a different
 // energy, so none of these models has the Newtonian invariants to check.
-function ladderBenchmark(epoch, table, ladder, {days, level, model}, method) {
+function ladderBenchmark(epoch, table, ladder, {days, level, model}, method, helio) {
     if (!ladder) throw new Error('Force-model reference not loaded.');
     const m = makeModel(ladder.meta, model);
     const y = Float64Array.from(ladder.meta.initial.slice(0, 6*m.n));
@@ -180,6 +214,7 @@ function ladderBenchmark(epoch, table, ladder, {days, level, model}, method) {
             energy:null, angular:null,
         };
         addObservables(f,moon,jpl);
+        if (helio) scoreEarth(f,sun,helio,row,model);
         f.solarAcceleration=Math.hypot(...f.tide.slice(0,3));
         f.solarJerk=Math.hypot(...f.tide.slice(3));
         if (![f.solarAcceleration,f.solarJerk,f.position,f.velocity,f.numerical].every(Number.isFinite))
@@ -205,11 +240,18 @@ function addObservables(f,moon,jpl) {
  * sample the runs use. Rungs 0 and 1 come from moon.f64's own columns,
  * rungs 2..6 from ladder.f32. Returns one array of frames per force k = 1..6.
  */
-export function forceBudget(table, resid, days) {
+export function forceBudget(table, resid, days, helio = null) {
     const out=Array.from({length:6},()=>[]);
     for (let i=0; i<table.length && table[i]<=days*DAY; i+=ROW) {
         if (days===3652 && table[i]%DAY) continue;
-        const row=i/ROW, jpl=table.subarray(i+1,i+7);
+        const row=i/ROW;
+        if (helio) {
+            const o=row*EARTH_ROW, ref=Array.from(helio.subarray(o,o+6));
+            const res=Array.from({length:7},(_,k)=>Array.from(helio.subarray(o+6+6*k,o+12+6*k)));
+            forceContributions(ref,res).forEach((c,k)=>out[k].push({t:table[i],...c}));
+            continue;
+        }
+        const jpl=table.subarray(i+1,i+7);
         const res=[
             Array.from({length:6},(_,k)=>table[i+7+k]-jpl[k]),
             Array.from({length:6},(_,k)=>table[i+13+k]-jpl[k]),

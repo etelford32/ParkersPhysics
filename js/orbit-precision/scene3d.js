@@ -419,12 +419,15 @@ export function createScene(host, labels) {
         },
         setTrackWindow(lo, hi) { if (track) { track.geometry.setDrawRange(lo, Math.max(0, hi - lo + 1)); dirty = true; } },
         /** err: model − reference (m, J2000), or null; magnify: drawn length per metre. */
-        setError(err, magnify) {
+        setError(err, magnify, target = 'moon') {
             if (!err || !(magnify > 0)) { arrow.visible = false; dirty = true; return; }
             const v = toScene(err.map(x => -x), new THREE.Vector3()).multiplyScalar(UNIT);   // metres, toward the reference
             const len = v.length() * magnify / UNIT;
             arrow.visible = len > .05 && mode !== 'telescope';
-            arrow.position.copy(moonPos);
+            // Earth's orbit is measured about the Sun; in this geocentric scene its
+            // error is drawn at Earth (a shift of Earth is the same as an opposite
+            // shift of the Sun seen from it).
+            if (target === 'earth') arrow.position.set(0, 0, 0); else arrow.position.copy(moonPos);
             arrow.setDirection(v.normalize());
             arrow.setLength(Math.max(len, .05), Math.min(3, len * .3), Math.min(1.6, len * .16));
             dirty = true;

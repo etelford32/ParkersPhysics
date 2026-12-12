@@ -24,10 +24,25 @@
 //    axis of Earth's shadow (lunar) or of the Moon's shadow axis from Earth's
 //    centre (solar), searched within ±6 h of each full or new moon; the type is
 //    live.js eclipse() at that instant (classical shadows, no 2 % enlargement).
+//  · EARTH'S ORBIT (2026-12-12): perihelion and aphelion are zeros of the
+//    radial velocity of Earth's CENTRE about the Sun (the Sun-minus-Earth state
+//    the samples carry; r·v is the same for its negative). That is the
+//    almanac's convention, and it is not the Earth–Moon barycentre's: the
+//    monthly wobble moves the centre's perihelion by up to ~1.5 days.
+//    Equinoxes and solstices are the Sun's APPARENT geocentric longitude OF
+//    DATE reaching 0°, 90°, 180°, 270°: light time with the relative velocity
+//    (the aberration), then IAU 1976 precession to the mean equator of date
+//    (forces.js precessionMatrix, the one the force model uses), the mean
+//    obliquity of date, and sun-precise.js's 4-term nutation in longitude
+//    (good to ~0.5″, ~12 s of time). Without precession the season moves by
+//    ~9 h by 2026 — the gate's control. Needs opts.jd0, the TDB Julian day at
+//    t = 0.
 //
 // Times are whatever the samples carry (seconds), so the bench (TDB seconds
 // from its epoch) and live mode (TDB seconds from the window start) share it.
 import { eclipse } from './live.js';
+import { precessionMatrix } from './forces.js';
+import { nutation } from '../sun-precise.js';
 
 export const C_LIGHT = 299792458;
 export const OBLIQUITY_J2000 = 84381.406 * Math.PI / 648000;   // IAU 2006
@@ -87,6 +102,28 @@ export const PHASES = [
     { kind: 'last', angle: -Math.PI / 2, label: 'Last quarter' },
 ];
 export const KINDS = ['new', 'first', 'full', 'last', 'perigee', 'apogee', 'solar-eclipse', 'lunar-eclipse'];
+export const SEASONS = [
+    { kind: 'march-equinox', angle: 0, label: 'March equinox' },
+    { kind: 'june-solstice', angle: Math.PI / 2, label: 'June solstice' },
+    { kind: 'september-equinox', angle: Math.PI, label: 'September equinox' },
+    { kind: 'december-solstice', angle: -Math.PI / 2, label: 'December solstice' },
+];
+export const EARTH_KINDS = ['perihelion', 'aphelion', ...SEASONS.map(s => s.kind)];
+
+/**
+ * The Sun's apparent geocentric ecliptic longitude of date (rad, [−π, π)) for a
+ * Sun-minus-Earth J2000 state at TDB Julian day jd. opts.precess === false
+ * (the gate's control) skips precession and nutation (J2000 ecliptic).
+ */
+export function solarLongitudeOfDate(sun, jd, opts = {}) {
+    const v = opts.geometric ? sun : apparent(sun);
+    if (opts.precess === false) return eclipticLongitude(v);
+    const P = precessionMatrix(jd);
+    const d = [0, 1, 2].map(i => P[i][0] * v[0] + P[i][1] * v[1] + P[i][2] * v[2]);
+    const n = nutation((jd - 2451545) / 36525);
+    const c = Math.cos(n.eps0), s = Math.sin(n.eps0);
+    return wrap(Math.atan2(d[1] * c + d[2] * s, d[0]) + n.dPsi);
+}
 
 function bisect(f, a, b, fa, tol) {
     for (let i = 0; i < 80 && b - a > tol; i++) {
@@ -144,6 +181,32 @@ export function findEvents(samples, opts = {}) {
             out.push({ kind, t, label: kind === 'perigee' ? 'Perigee' : 'Apogee', distanceM: Math.hypot(s.moon[0], s.moon[1], s.moon[2]) });
         }
     }
+    if (kinds.has('perihelion') || kinds.has('aphelion')) {
+        const rdot = s => s.sun[0] * s.sun[3] + s.sun[1] * s.sun[4] + s.sun[2] * s.sun[5];
+        const f = t => rdot(at(t));
+        for (let i = 0; i < n - 1; i++) {
+            const a = rdot(samples[i]), b = rdot(samples[i + 1]);
+            if ((a < 0) === (b < 0) || a === 0) continue;
+            const kind = a < 0 ? 'perihelion' : 'aphelion';
+            if (!kinds.has(kind)) continue;
+            const t = bisect(f, samples[i].t, samples[i + 1].t, a, tol), s = at(t);
+            out.push({ kind, t, label: kind === 'perihelion' ? 'Perihelion' : 'Aphelion', distanceM: Math.hypot(s.sun[0], s.sun[1], s.sun[2]) });
+        }
+    }
+    const seasons = SEASONS.filter(p => kinds.has(p.kind));
+    if (seasons.length) {
+        if (!Number.isFinite(opts.jd0)) throw new Error('Seasons need opts.jd0.');
+        const lam = (s, t) => solarLongitudeOfDate(s.sun, opts.jd0 + t / 86400, opts);
+        const L = samples.map(s => lam(s, s.t));
+        for (const p of seasons) {
+            const g = t => wrap(lam(at(t), t) - p.angle);
+            for (let i = 0; i < n - 1; i++) {
+                const a = wrap(L[i] - p.angle), b = wrap(L[i + 1] - p.angle);
+                if (!(a < 0 && b >= 0 && b - a < Math.PI / 2)) continue;
+                out.push({ kind: p.kind, t: a === 0 ? samples[i].t : bisect(g, samples[i].t, samples[i + 1].t, a, tol), label: p.label });
+            }
+        }
+    }
     for (const z of syzygies) {
         const lunar = z.kind === 'full';
         if (!kinds.has(lunar ? 'lunar-eclipse' : 'solar-eclipse')) continue;
@@ -159,7 +222,8 @@ export function findEvents(samples, opts = {}) {
 }
 
 /** Which events the slider shows for a span: everything for a month, the main phases for a year, eclipses only for a decade. */
-export function kindsForSpan(days) {
+export function kindsForSpan(days, body = 'moon') {
+    if (body === 'earth') return days <= 400 ? [...EARTH_KINDS, 'solar-eclipse', 'lunar-eclipse'] : ['perihelion', 'aphelion', ...EARTH_KINDS.slice(2)];
     if (days <= 62) return KINDS;
     if (days <= 400) return ['new', 'full', 'solar-eclipse', 'lunar-eclipse'];
     return ['solar-eclipse', 'lunar-eclipse'];
@@ -171,7 +235,7 @@ export function eventNear(events, t, tol) {
     for (const e of events) {
         const d = Math.abs(e.t - t);
         if (d > tol) continue;
-        const rank = e.kind.endsWith('eclipse') ? 0 : 1;
+        const rank = e.kind.endsWith('eclipse') ? 0 : EARTH_KINDS.includes(e.kind) ? 1 : 2;
         if (!best || rank < best.rank || (rank === best.rank && d < best.d)) best = { e, d, rank };
     }
     return best?.e ?? null;

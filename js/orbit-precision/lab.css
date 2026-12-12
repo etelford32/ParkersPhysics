@@ -229,3 +229,11 @@ summary {cursor:pointer;font-size:16px}
 #rg-note {color:#b5c2da;font-size:13px}
 .rg-src {color:#8fa0bd;font-size:12px;margin-top:-6px}
 @media (max-width:700px){.ranging-out{grid-template-columns:1fr}}
+/* Earth's orbit (2026-12-12): perihelion/aphelion on the apsides row in the Sun's gold, seasons as gold marks on the phase row. */
+#lab .tl-events .ev-perihelion,#lab .tl-events .ev-aphelion {top:14px}
+#lab .tl-events .ev-perihelion:before,#lab .tl-events .ev-aphelion:before {width:0;height:0;border-radius:0;border:5px solid transparent}
+.ev-perihelion:before {border-top-color:#ffcf7a!important;border-bottom-width:0!important;border-top-width:7px!important}
+.ev-aphelion:before {border-bottom-color:#ffa04d!important;border-top-width:0!important;border-bottom-width:7px!important}
+.ev-march-equinox:before,.ev-september-equinox:before {background:linear-gradient(#ffcf7a 50%,#0b1120 50%);border:1px solid #ffcf7a}
+#lab .tl-events .ev-june-solstice:before,#lab .tl-events .ev-december-solstice:before {width:8px;height:8px;border-radius:1px;transform:rotate(45deg);background:#ffcf7a;box-shadow:0 0 5px #ffb34d88}
+#lab .tl-events .ev-december-solstice:before {background:#0b1120;border:1.5px solid #ffcf7a}

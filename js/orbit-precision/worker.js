@@ -1,4 +1,4 @@
-import {benchmark, decode, decodeLadder, forceBudget, METHODS, SPANS} from './benchmark.js';
+import {benchmark, decode, decodeLadder, decodeEarth, forceBudget, METHODS, SPANS} from './benchmark.js';
 
 const cache = {};
 async function read(name) {
@@ -7,6 +7,7 @@ async function read(name) {
     if (!response.ok) throw new Error('Reference request failed ('+response.status+').');
     const value = name.endsWith('.json') ? await response.json()
         : name.endsWith('.f32') ? decodeLadder(await response.arrayBuffer())
+        : name === 'earth.f64' ? decodeEarth(await response.arrayBuffer())
         : decode(await response.arrayBuffer());
     return cache[name] = value;
 }
@@ -30,8 +31,12 @@ self.onmessage = async ({data:settings}) => {
         const [epoch, table, meta] = await Promise.all([read('epoch.json'), read('moon.f64'), read('ladder.json')]);
         const resid = await read('ladder.f32');
         const ladder = settings.model >= 2 ? { meta, resid } : null;
-        const runs = METHODS.map((_, i) => benchmark(epoch, table, settings, i, ladder));
-        const budget = forceBudget(table, resid, settings.days);
-        self.postMessage({runs, epoch, gaps: gaps(table, meta), budget});
+        // Earth's orbit: its own reference, fetched only when it is measured.
+        const earth = settings.body === 'earth';
+        const [helio, emeta] = earth ? await Promise.all([read('earth.f64'), read('earth.json')]) : [null, null];
+        const runs = METHODS.map((_, i) => benchmark(epoch, table, settings, i, ladder, helio));
+        const budget = forceBudget(table, resid, settings.days, helio);
+        self.postMessage({runs, epoch, gaps: earth ? emeta.peakGap : gaps(table, meta), budget,
+            refinement: earth ? emeta.refinementMeters : null});
     } catch (error) { self.postMessage({error: error.message}); }
 };

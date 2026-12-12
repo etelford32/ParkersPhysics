@@ -27,9 +27,62 @@ What was measured not to matter at this level: J₃, J₄ and the precession of 
 
 With the full model, integrator error is no longer hidden. At the 1 h step Yoshida-4 is 19 m off and RK4 0.75 m, while RKF 7/8 stays at the model's 0.11 m. With J₂-only physics all three sat under a 314 m model gap.
 
+## Earth's orbit around the Sun (2026-12-12)
+
+The lab integrates the Sun, Earth and Moon (and from rung 3 the planets) as one
+system, so Earth's heliocentric orbit has always come out of every run; until
+2026-12-12 only the Moon's was scored. The settings' **Orbit measured** switch
+(`?orbit=earth`) scores Earth's centre relative to the Sun's against DE440 with
+the same quantities: radial / along / cross in the frame of DE440's Earth–Sun
+orbit, the Sun–Earth range, the heliocentric angle (equally the error in the
+Sun's direction seen from Earth; 1 mas ≈ 725 m at 1 AU), and the timing.
+
+`scripts/bake-orbit-earth.py` writes `earth.f64` (per moon.f64 row: DE440's
+Earth − Sun, then each rung's DOP853 Earth − DE440's, 48 float64 — float32 would
+leave a ~6 m floor on the 10⁸ m point-mass error) and `earth.json`. It IMPORTS the
+two other bakers' equations of motion (rungs 0–1 from bake-orbit-precision.py,
+2–6 from bake-orbit-ladder.py), so each rung has one implementation. The page
+fetches it only when Earth is measured. `--check` reproduces it byte for byte.
+
+| Force model | 30 days | 1 year | 10 years |
+|---|---:|---:|---:|
+| Sun, Earth, Moon point masses | 216.3 km | 12,377 km | 55,489 km |
+| + Earth J₂ (J2000 pole) | 216.3 km | 12,376 km | 55,489 km |
+| Earth J₂–J₄, pole of date | 216.3 km | 12,376 km | 55,489 km |
+| + Planets | 604.7 m | 56.82 km | 575.5 km |
+| + General relativity (EIH 1PN) | 0.604 m | 179.8 m | 1.486 km |
+| + Moon J₂ | 0.502 m | 176.0 m | 1.438 km |
+| + Moon C₂₂ | **0.545 m** | **173.8 m** | **1.410 km** |
+
+For Earth the planets and relativity are each worth more than ×100 over a year.
+Earth's own figure and the Moon's shape act on Earth only through the Moon
+(tens of centimetres). The remaining 174 m a year is what the ladder does not
+model; the leading suspect is the asteroids (DE440 integrates 343 of them, and
+Ceres, Vesta and Pallas pull Earth and the Sun differently), but that is NOT yet
+measured — it is the next rung to try, and it needs asteroid states the lab does
+not have (JPL's sb441-n16 file). The browser integrators reproduce the baked
+DOP853 Earth to under 1 cm in 30 days at every rung (`tests/orbit-precision-earth.mjs`).
+
+The timeline marks Earth's events too: perihelion and aphelion are zeros of
+r·v for Earth's CENTRE (the almanac's convention; the Earth–Moon barycentre's
+are an hour or more away — the gate's control), and equinoxes and solstices
+are the Sun's apparent geocentric longitude of date crossing 0°/90°/180°/270°
+(aberration, IAU 1976 precession, sun-precise.js's 4-term nutation). 18
+published times for 2025–2027 (USNO, from memory, ±2 min) agree within 49 s;
+without precession the seasons are 8.5 h late (control). Live mode prints the
+Earth–Sun distance, Earth's orbital speed, the Sun's longitude of date with the
+next equinox or solstice, and the week-long Earth check.
+
+**The week-long check read metres too high until 2026-12-12.** It stopped 1e-9
+day (86 µs) short of the next weekly row so as not to re-seed from it: 8.8 cm of
+the Moon's motion and 2.6 m of Earth's. `createLive().endOfStep(row)` now
+integrates exactly one step. Measured over the table: the Moon lands a median
+1.2 cm (worst 3.8 cm) from DE440's next row, Earth 19 cm (worst 29 cm). The
+gate keeps the early stop as its negative control.
+
 ## Live mode
 
-`data/orbit-precision/live.f64` holds DE440 barycentric states of the eleven bodies weekly from 2025-01-01 to 2035-12-27 TDB (523 rows × 66 float64). The page seeds the full model at the latest row ≤ now and integrates to the current second. UTC→TDB is 69.184 s (37 leap seconds) plus the 1.657 ms annual term. UT1 is taken as UTC for Earth's rotation. A whole-week integration lands within 0.5 m of the next DE440 row everywhere in the table (gated; typically centimetres). The quick lunar series in `js/horizons.js` (Meeus ch. 47 top terms) is printed for comparison. It is up to 490 km from DE440 over 2025–2035 (measured).
+`data/orbit-precision/live.f64` holds DE440 barycentric states of the eleven bodies weekly from 2025-01-01 to 2035-12-27 TDB (523 rows × 66 float64). The page seeds the full model at the latest row ≤ now and integrates to the current second. UTC→TDB is 69.184 s (37 leap seconds) plus the 1.657 ms annual term. UT1 is taken as UTC for Earth's rotation. A whole-week integration lands within 6 cm of the next DE440 row for the Moon and 40 cm for the Earth–Sun vector everywhere in the table (gated; median 1.2 cm and 19 cm). The quick lunar series in `js/horizons.js` (Meeus ch. 47 top terms) is printed for comparison. It is up to 490 km from DE440 over 2025–2035 (measured).
 
 Regenerate with `python3 scripts/bake-orbit-ladder.py ../de440s.bsp` (about 10 minutes). `--check` rebuilds and compares bytes, and `--live` rebuilds only the live table.
 
@@ -253,7 +306,8 @@ What it changed, measured:
   (from memory). Without the data the old path runs and the page says so.
 - **The orbit** does NOT improve, and the gate pins why: the Moon's J₂/C₂₂
   forces oriented by DE440 instead of IAU 2009 move a week's Moon by under 3 mm
-  (the weekly gap is ~9 cm either way). Live integration stays on the IAU axes
+  (the weekly gap is ~1 cm either way; the ~9 cm read at the time was the
+  week-check's own 86 µs early stop, fixed later the same day). Live integration stays on the IAU axes
   the ladder pins.
 - **Live readouts**: "Model vs DE440 now" measures the integrated Moon against
   DE440's at the current instant (not only at the weekly seeds), and the 3D
