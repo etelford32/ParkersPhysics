@@ -180,6 +180,12 @@ test.describe('EarthView verdict card', () => {
     });
 
     test('drags by the header and persists position', async ({ page }) => {
+        // Pointer work on a WebGL page that is still booting: under software
+        // GL in CI each action waits on frames, and these ran out of the
+        // 60 s budget mid-sequence (measured 24–40 s locally, timeouts on the
+        // runner). Same slow-test multiplier as the factor-chip test below —
+        // a budget, never fewer assertions.
+        test.slow();
         await bootWithCard(page);
         const card = page.locator('#ev-verdict-card');
         await expect(card).toBeVisible({ timeout: 30_000 });
@@ -202,31 +208,43 @@ test.describe('EarthView verdict card', () => {
     });
 
     test('Explore collapses to pill; pill restores', async ({ page }) => {
+        // Pointer work on a WebGL page that is still booting: under software
+        // GL in CI each action waits on frames, and these ran out of the
+        // 60 s budget mid-sequence (measured 24–40 s locally, timeouts on the
+        // runner). Same slow-test multiplier as the factor-chip test below —
+        // a budget, never fewer assertions.
+        test.slow();
         await bootWithCard(page);
         const card = page.locator('#ev-verdict-card');
         await expect(card.locator('.ev-verdict-explore')).toBeVisible({ timeout: 30_000 });
 
         await card.locator('.ev-verdict-explore').click();
-        await expect(card).toHaveClass(/ev-collapsed/);
-        await expect(card.locator('[data-ev="pill"]')).toBeVisible();
-        await expect(card.locator('.ev-verdict-scroll')).toBeHidden();
+        await expect(card).toHaveClass(/ev-collapsed/, { timeout: 15_000 });
+        await expect(card.locator('[data-ev="pill"]')).toBeVisible({ timeout: 15_000 });
+        await expect(card.locator('.ev-verdict-scroll')).toBeHidden({ timeout: 15_000 });
 
         // Collapsed state persists the choice.
         expect(await page.evaluate(() => localStorage.getItem('ev_verdict_collapsed'))).toBe('1');
 
         await card.locator('[data-ev="pill"]').click();
-        await expect(card).not.toHaveClass(/ev-collapsed/);
-        await expect(card.locator('.ev-verdict-word')).toBeVisible();
+        await expect(card).not.toHaveClass(/ev-collapsed/, { timeout: 15_000 });
+        await expect(card.locator('.ev-verdict-word')).toBeVisible({ timeout: 15_000 });
     });
 
     test('collapsed pill is a drag handle — the minimised card stays movable', async ({ page }) => {
+        // Pointer work on a WebGL page that is still booting: under software
+        // GL in CI each action waits on frames, and these ran out of the
+        // 60 s budget mid-sequence (measured 24–40 s locally, timeouts on the
+        // runner). Same slow-test multiplier as the factor-chip test below —
+        // a budget, never fewer assertions.
+        test.slow();
         await bootWithCard(page);
         const card = page.locator('#ev-verdict-card');
         await expect(card.locator('.ev-verdict-explore')).toBeVisible({ timeout: 30_000 });
         await card.locator('.ev-verdict-explore').click();
 
         const pill = card.locator('[data-ev="pill"]');
-        await expect(pill).toBeVisible();
+        await expect(pill).toBeVisible({ timeout: 15_000 });
         // The Explore click may have auto-scrolled the window (the button
         // sits near the card's bottom edge); raw mouse coordinates below
         // need the pill actually inside the viewport.
@@ -246,10 +264,16 @@ test.describe('EarthView verdict card', () => {
 
         // A drag must not eat the pill's click-to-expand for good.
         await pill.click();
-        await expect(card).not.toHaveClass(/ev-collapsed/);
+        await expect(card).not.toHaveClass(/ev-collapsed/, { timeout: 15_000 });
     });
 
     test('typing a location personalises the card, flies, and stops rotation', async ({ page }) => {
+        // Pointer work on a WebGL page that is still booting: under software
+        // GL in CI each action waits on frames, and these ran out of the
+        // 60 s budget mid-sequence (measured 24–40 s locally, timeouts on the
+        // runner). Same slow-test multiplier as the factor-chip test below —
+        // a budget, never fewer assertions.
+        test.slow();
         await page.route('**/nominatim.openstreetmap.org/**', r => r.fulfill({
             json: [{
                 lat: '40.7128', lon: '-74.0060',
@@ -266,11 +290,13 @@ test.describe('EarthView verdict card', () => {
         await input.fill('New York');
         await input.press('Enter');
 
-        await expect(card.locator('[data-ev="loc-name"]')).toHaveText('New York', { timeout: 15_000 });
+        await expect(card.locator('[data-ev="loc-name"]')).toHaveText('New York', { timeout: 30_000 });
         await expect(card.locator('[data-ev="loc-coords"]')).toContainText('40.71°N');
         // Auto-fly landed → the fly pipeline turns auto-rotation off (and
         // syncs the Layers checkbox), so the framed location stays framed.
-        await expect(page.locator('#lyr-rotate')).not.toBeChecked({ timeout: 15_000 });
+        // The fly is time-based and lands on the page's own frames; on a
+        // software renderer that is tens of seconds, not the 15 s it was.
+        await expect(page.locator('#lyr-rotate')).not.toBeChecked({ timeout: 60_000 });
     });
 
     test('factor chips expand predictive detail graphs', async ({ page }) => {

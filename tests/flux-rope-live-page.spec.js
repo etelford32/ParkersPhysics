@@ -63,6 +63,15 @@ test.describe('compounding flux rope simulator (flux-rope-live.html)', () => {
         await expect(page.locator('#frl-analyzer .frl-pair')).toHaveText(/rides Rope 1's wake/);
         await expect(page.locator('#frl-analyzer .frl-pair')).toHaveText(/wake wind \d+ vs ambient \d+ km\/s/);
 
+        // Spec §22 kink layer: one row per rope, a verdict, and on the
+        // validated Gannon ropes nowhere near the nonlinear line.
+        await expect(page.locator('#frl-kink .frl-cme')).toHaveCount(2);
+        await expect(page.locator('#frl-kink')).toHaveText(/e-folds to 1 AU: median \d/);
+        await expect(page.locator('#frl-kink-panel')).toHaveAttribute('data-verdict', /^(stable|quiet|growing)$/);
+        const kinkPrior = Number(await page.locator('#frl-kink-panel').getAttribute('data-efolds-p95'));
+        expect(kinkPrior).toBeGreaterThan(0);
+        expect(kinkPrior).toBeLessThan(Math.log(100));
+
         // Background noise measured from the replay archive (storm-robust).
         await expect(page.locator('#frl-noise')).toHaveText(/background σ|unmeasured/);
 
@@ -74,6 +83,8 @@ test.describe('compounding flux rope simulator (flux-rope-live.html)', () => {
         await page.locator('#frl-play').click();
         await page.locator('#frl-time').fill('49');
         await expect(page.locator('#frl-assim-status')).toHaveText(/ESS \d+\/\d+/, { timeout: 10_000 });
+        // The filter's weights reach the kink layer (re-weighted, not recomputed).
+        await expect(page.locator('#frl-kink')).toHaveText(/filter-weighted/);
         await expect(page.locator('#frl-hud-status')).toHaveText(/crossing|overlap|sheath/);
 
         // WebGL2 heliosphere initialized.

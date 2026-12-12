@@ -34,6 +34,7 @@ import {
     selectScorableLock, filterLockableRows, pairedArrivalSkill, FLUX_ROPE_MODEL_ID,
 } from '../js/flux-rope-validation.js';
 import { retrievedPopulation } from '../js/flux-rope-inversion.js';
+import { shockAssociation } from '../js/validation-scoring.js';
 
 let failures = 0;
 function check(label, ok, detail = '') {
@@ -244,6 +245,122 @@ check('§16 evidence: followers early, wake makes it worse (ON vs OFF)',
         day.length === 5 && kept.length === 1
         && kept[0].event_id === 'PP-RT-2026-09-14T11:08:00-CME-001'
         && dropped.resolved === 2 && dropped.postdiction === 2, JSON.stringify(dropped));
+}
+
+// ── 7. Where the early bias comes from (measured 2026-12-11) ────────────────
+// The −17.9 h bias above looked like a physics problem (drag too weak). It
+// is mostly a TRUTH-ASSOCIATION problem, and more drag makes it worse:
+//   · resolveEventTruth (js/validation-scoring.js) resolves each CME on its
+//     own — the nearest Pdyn step within MATCH_H of ANY model's lock — so
+//     nothing stops one step being credited to several CMEs. Production
+//     (cme_l1_observations, none human-confirmed) credits the 09-09 04:30
+//     step to THREE CMEs launched Sep 2, 5 and 6, and 09-16 11:00 to two.
+//   · On the three scored events whose step belongs to them alone the
+//     flux rope is within ±12 h every time; on the shared step it is
+//     −26…−34 h — beyond MATCH_H, i.e. the step was found near ANOTHER
+//     model's prediction and charged to all of them.
+//   · Scaling Γ by the inversion's own retrieved ratio, learned
+//     LEAVE-ONE-OUT, takes MAE 18.1 → 21.9 h: half the scored CMEs are
+//     SLOW (v0 < w_eff) and drag only speeds those up.
+// n is tiny (3 + 3). This pins what was measured; it is NOT a reason to
+// change Γ. The association rule was decided 2026-12-12: see §8.
+{
+    const claims = new Map();
+    for (const o of fx.observations) if (o.arrived) {
+        claims.set(o.shock_arrival_utc, (claims.get(o.shock_arrival_utc) ?? 0) + 1);
+    }
+    check('association: one Pdyn step is credited to 3 CMEs, another to 2',
+        claims.get('2026-09-09T04:30:00+00:00') === 3 && claims.get('2026-09-16T11:00:00+00:00') === 2
+        && [...claims.values()].reduce((a, b) => a + b, 0) === 8 && claims.size === 5,
+        JSON.stringify(Object.fromEntries(claims)));
+    const shockOf = new Map(fx.observations.map((o) => [o.event_id, o.shock_arrival_utc]));
+    const scored = honest.filter((s) => s.arrived);
+    const uniq = scored.filter((s) => claims.get(shockOf.get(s.event_id)) === 1);
+    const shared = scored.filter((s) => claims.get(shockOf.get(s.event_id)) > 1);
+    const mae = (a) => a.reduce((t, s) => t + Math.abs(s.arrivalErrH), 0) / a.length;
+    const bias = (a) => a.reduce((t, s) => t + s.arrivalErrH, 0) / a.length;
+    check('association: on its own steps the flux rope is within ±12 h (3/3)',
+        uniq.length === 3 && uniq.every((s) => s.hit12) && near(mae(uniq), 6.67, 0.05),
+        `MAE ${mae(uniq).toFixed(2)} h, bias ${bias(uniq).toFixed(2)} h`);
+    check('association: the shared 09-09 step carries the early bias, beyond MATCH_H',
+        shared.length === 3 && near(mae(shared), 29.61, 0.05)
+        && shared.every((s) => Math.abs(s.arrivalErrH) > 18),
+        `MAE ${mae(shared).toFixed(2)} h, errors ${shared.map((s) => s.arrivalErrH.toFixed(1)).join('/')}`);
+
+    // More drag does not fix it: Γ × the OTHER events' median retrieved ratio.
+    const ratioOf = new Map(scored.map((s) => [s.event_id,
+        s.inversion?.ok ? s.inversion.gammaPerKm / s.inversion.lockedGammaPerKm : NaN]));
+    const med = (a) => { a = a.filter(Number.isFinite).sort((x, y) => x - y);
+        return a.length ? (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 : 1; };
+    const looErr = scored.map((s) => {
+        const f = med(scored.filter((o) => o !== s).map((o) => ratioOf.get(o.event_id)));
+        const l = selectScorableLock(locksByEvent.get(s.event_id), truth.get(s.event_id)).lock;
+        const i = l.inputs, ep = Date.parse(i.epoch);
+        const w = ropeArrivalWindow({
+            launchOffsetS: (Date.parse(i.launch) - ep) / 1000, v0Kms: i.v0_kms,
+            wEffKms: i.w_eff_kms, gammaEffPerKm: i.gamma_eff_per_km * f, sigV0Kms: i.sig_v0_kms,
+        });
+        return (ep + w.arrivalS * 1e3 - truth.get(s.event_id).shockMs) / 3.6e6;
+    });
+    const looMae = looErr.reduce((t, e) => t + Math.abs(e), 0) / looErr.length;
+    check('drag: the leave-one-out Γ correction makes arrivals WORSE (MAE 18.1 → 21.9 h)',
+        near(looMae, 21.89, 0.05) && looMae > H.maeHours,
+        `MAE ${looMae.toFixed(2)} h vs shipped ${H.maeHours.toFixed(2)} h`);
+}
+
+// ── 8. The rule: a shared shock is AMBIGUOUS and leaves the timing score ────
+// (owner decision 2026-12-12; validation-scoring.js shockAssociation). The
+// arrivals stay in the record; only the timing statistics skip them until a
+// person confirms one. Sections 1–7 above are the all-claims record and
+// stay pinned as it was measured.
+{
+    const A = shockAssociation(fx.observations);
+    const r = A.report;
+    check('association report: 8 arrivals on 5 shocks, 5 ambiguous, 3 unique, none confirmed',
+        r.arrivals === 8 && r.distinctShocks === 5 && r.sharedShocks === 2
+        && r.ambiguousArrivals === 5 && r.uniqueArrivals === 3 && r.surplusClaims === 3
+        && r.confirmedArrivals === 0 && r.claimsPerShock['1'] === 3
+        && r.claimsPerShock['2'] === 1 && r.claimsPerShock['3'] === 1,
+        JSON.stringify({ ...r, shared: undefined }));
+    const flagged = honest.map((s) => (A.ambiguous.has(s.event_id) ? { ...s, ambiguous: true } : s));
+    const T = aggregateFluxRopeScores(flagged);
+    check('rule: timing is scored on the 3 unique arrivals — MAE 6.67 h, 3/3 within ±12 h',
+        T.timedN === 3 && T.ambiguousN === 3 && T.hits === 3 && near(T.maeHours, 6.67, 0.05),
+        `n ${T.timedN} MAE ${T.maeHours?.toFixed(2)} h bias ${T.biasHours?.toFixed(2)} h`);
+    check('rule: allArrivals keeps the all-claims timing exactly (18.1 h, the record above)',
+        T.allArrivals.n === 6 && T.allArrivals.maeHours === H.maeHours
+        && T.allArrivals.biasHours === H.biasHours && T.allArrivals.hits === H.hits);
+    check('rule: Bz scores keep every arrival (the field at the step was measured either way)',
+        T.brier20 === H.brier20 && T.minBzMaeNt === H.minBzMaeNt);
+    // The §4 drag signal ("~3.9× more drag") was carried by the shared
+    // 09-09 step: on the two retrievals from unique arrivals the real CMEs
+    // felt the drag the locks flew with (×1.08). Two events — a pin, not
+    // a calibration.
+    check('finding: on unique arrivals the drag ratio is ~1 (3.87 → 1.08)',
+        H.inversions.length === 3 && T.inversions.length === 2
+        && near(T.dragRatioMedian, 1.08, 0.01),
+        `${H.inversions.length} → ${T.inversions.length}, median Γ_ret/Γ_lock `
+        + `${H.dragRatioMedian?.toFixed(2)} → ${T.dragRatioMedian?.toFixed(2)}`);
+    // NEGATIVE CONTROL: a confirmed claimant leaves the shared step, and
+    // only it — its partners stay ambiguous until they are checked too.
+    const conf = fx.observations.map((o) => (o.event_id === 'PP-RT-2026-09-06T10:53:00-CME-001'
+        ? { ...o, confirmed_by_human: true } : o));
+    const C = shockAssociation(conf);
+    check('confirmed_by_human exempts that row only; its partners stay ambiguous',
+        !C.ambiguous.has('PP-RT-2026-09-06T10:53:00-CME-001')
+        && C.ambiguous.has('PP-RT-2026-09-02T10:24:00-CME-001')
+        && C.ambiguous.has('PP-RT-2026-09-05T11:09:00-CME-001') && C.ambiguous.size === 4);
+    // Paired timing comparison on unique arrivals only.
+    const all = [...fx.locks.map((l) => ({ ...l, model_id: FLUX_ROPE_MODEL_ID })), ...fx.baselines];
+    const timedTruth = new Map([...truth].filter(([eid]) => !A.ambiguous.has(eid)));
+    const P = pairedArrivalSkill(all, timedTruth);
+    const pm = P.paired.models;
+    check('rule: paired timing on the 2 events every model has on a unique shock',
+        P.paired.events.length === 2 && P.paired.events.every((e) => !A.ambiguous.has(e))
+        && near(pm['flux-rope-v1'].maeH, 9.7, 0.05) && near(pm['ballistic-v1'].maeH, 4.4, 0.05)
+        && near(pm['dbm-v1'].maeH, 23.6, 0.05) && near(pm.enlil.maeH, 24.0, 0.05),
+        `${P.paired.events.length} event(s): ` + Object.entries(P.paired.models)
+            .map(([m, x]) => `${m} ${x.maeH?.toFixed(1)} h`).join(' · '));
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall real-ledger flux-rope checks passed');

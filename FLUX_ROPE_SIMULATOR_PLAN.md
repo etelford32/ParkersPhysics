@@ -393,11 +393,111 @@ the same crate.
   record: the resolver attributed ONE shock (09-09 04:30) to three CMEs,
   and for the 873 km/s Sep 5 CME no drag law reaches an 86 h transit —
   attribution, not drag, is that miss.
+  WHERE THE EARLY BIAS COMES FROM (2026-12-11, measured, section 7 of
+  tests/flux-rope-ledger-real.mjs): the 8 resolved arrivals claim only 5
+  distinct Pdyn steps — resolveEventTruth resolves each event alone, so
+  the 09-09 04:30 step is credited to three CMEs and 09-16 11:00 to two.
+  On the 3 scored events that have a step of their own the flux rope is
+  within ±12 h on all 3 (MAE 6.7 h); on the 3 sharing the 09-09 step it
+  is 26–34 h early, past MATCH_H — the step was found near ANOTHER model's
+  prediction. And the drag signal above does NOT survive out of sample:
+  scaling Γ by the other events' median retrieved ratio (leave-one-out)
+  makes arrivals WORSE (MAE 18.1 → 21.9 h), because slow CMEs (v0 < w)
+  are accelerated harder. So the Γ prior stays; the open decision is the
+  ASSOCIATION rule (one step, one CME — or shared steps marked ambiguous
+  and kept out of timing skill). It changes what the ledger scores, so it
+  is the author's call. Confirming the 09-09 step needs the R2-archived
+  L1 minutes for Sep 7–9 (no longer in Postgres).
+  DECIDED 2026-12-12 (owner): a shock credited to several CMEs is
+  AMBIGUOUS and stays out of the TIMING score until a person checks it
+  (`confirmed_by_human`). `js/validation-scoring.js` `shockAssociation`
+  is the one rule (pairwise, 1 h — detected steps are ≥ 3 h apart);
+  the cron flags ambiguous scores and records `metrics.association`
+  (arrivals, distinct shocks, claims per shock, which events) plus the
+  all-claims timing as `metrics.allArrivals`; `/api/cme/skill` flags each
+  event's truth (`ambiguous`, `shared_with`) and serves `association`.
+  Arrivals and the Bz scores keep every claim. MEASURED: on the fixture,
+  timing on the 3 unique arrivals is MAE 6.7 h (3/3 within ±12 h) vs
+  18.1 h over all claims, and the "3.9× more drag" signal falls to
+  ×1.08 on the two unique retrievals — the drag excess was the shared
+  step. Production (read 2026-12-12): 10 arrivals on 6 shocks, THREE
+  shared (09-09 ×3, 09-16 11:00 ×2, and 12-04 09:15 ×2 — new), 7
+  ambiguous; the leaderboard view under the rule reads flux-rope 6.7 h
+  on 3 timed. The view's twin is `supabase-cme-shared-shock-migration.sql`
+  (APPLIED 2026-12-12: view gained n_timed / n_ambiguous; cme-forecast.html
+  shows shared-shock arrivals and the timed/excluded counts). Still open: the eruption-outlook resolver and
+  the catalogue 'cme' study match shocks on their own and are not ported.
+  WHY THE TIMING IS FRAGILE, AND THE TRUTH IT LACKED (2026-12-12): each
+  model is timed on 2–3 unique arrivals (7 of 10 ambiguous, 0 confirmed),
+  and ALL 10 production arrivals had null observed_speed_kms and
+  observed_bz_min_nt — the cron filled them only inside the flux-rope
+  scorer, for events with a lock < 20 days old, behind a bare catch, so
+  the September arrivals aged out while the 1000-row bug kept them pending
+  and the Dec 4 CMEs (no flux-rope lock) were never filled. Fix:
+  `enrichArrivalTruth` (validation-rerun.js) runs every arrival on its
+  own, newest shock first, ≤ 6 per run, through `readSwGeomag` (R2 for
+  old days) and `arrivalTruthPatch` (flux-rope-validation.js), and
+  reports {shocks, resolved, pending, failed, reasons}. NEW: a SHOCK
+  SIGNATURE per arrival (`shockSignature`, validation-scoring.js: 30-min
+  medians either side with a 10-min skip; shock = Δv ≥ 20 km/s, n ×≥ 1.2,
+  |B| ×≥ 1.2; thresholds from memory, verified:false) — a DESCRIPTION,
+  never a filter. MEASURED on the archive: 09-15 18:30 (unique) shock
+  +294 km/s ×1.61; 09-09 04:30 (×3) marginal +25 km/s ×1.40; 09-16 00:15
+  none; 09-16 11:00 (×2) none, −4 km/s, density ×0.27; 09-17 01:30 none,
+  density ×0.39; 12-04 09:15 (×2) weak, +50 km/s, n ×1.23, B ×0.91. The
+  detector (one Pdyn sample ≥ 2× the prior median) has no speed or
+  compression test, so several "arrivals" are not fast-forward shocks.
+  The column is `supabase-cme-shock-signature-migration.sql` — APPLIED
+  2026-12-12; without it (other environments) speed + min Bz still land and the run says
+  signature_column_missing. `/api/cme/skill` serves `truth.signature`
+  (soft read); cme-forecast.html prints it. OPEN (owner's call): whether
+  a 'none' signature should leave the timing score or tighten the
+  detector.
+  COST (measured on production 2026-12-12): one shock's 49 h window is
+  ~2 900 rows / ~146 KB from Postgres, or three sealed R2 days for older
+  shocks (151 days archived back to 2026-07-12). The cron has 60 s and
+  already used ~37 s, so the step has a 12 s wall-clock BUDGET (no new
+  shock started past it, the rest counted in `remaining`); shocks still
+  gathering data go first and older ones ROTATE by the day
+  (`enrichOrder`), so one that never resolves cannot hold a slot; and with
+  the column a shock older than 3 days and still unresolved is marked
+  `truth: 'insufficient'` and never re-read. In steady state the step reads
+  a new arrival for at most 3 days, then never again.
   NEW GATES (now in CI — .github/workflows/flux-rope-validation.yml; no
   flux-rope node gate ran in CI before): tests/flux-rope-ledger-real.mjs,
   tests/validation-rerun-ledger.mjs (the cron end-to-end vs a fake
   PostgREST with the 1000-row cap + kind CHECK and an HTML gateway; the
   pre-fix cron fails 8/9).
+
+### v1.7 — instability growth (2026-12-11, spec §22) — a DIAGNOSTIC, measured before coupling
+
+Adapted from Capellas Coderque, Balmaceda & Nieves-Chinchilla (Sol. Phys.
+2026 — not readable from the build machine; findings `verified: 'search'`)
+on the method of Florido-Llinas, Nieves-Chinchilla & Linton (2020, read in
+full). Built: `js/flux-rope-instability.js` (general-m linear ideal-MHD
+growth solver, free boundary; reduces exactly to the 2020 paper at m = 1;
+reproduces Voslamber & Callebaut's wall threshold 3.176), the baked
+Gold–Hoyle kink table (`scripts/bake-flux-rope-instability.mjs`), the rope
+layer `js/flux-rope-stability.js` (e-folds along the kernel's own §4–§5
+laws), the kernel's member record extended with twist + B₁AU (stride 9),
+`stability` on the shared provider, and readouts on flux-rope.html (Kink
+stability panel) and the dashboard forecast panel.
+
+**Decision on record:** the kernel is NOT coupled to the kink. Every
+fitted preset reaches 0.09–1.07 e-folds before 1 AU (nonlinear ≈ 4.6), so a
+twist-relaxation / rotation knob would be inert on every event we can
+score. Revisit only if the ledger produces events whose posterior members
+cross the line (the provider's `stability[*].fracNonlinear` says when).
+On the 30 REAL locked forecasts (Aug–Sep 2026) the worst member p95 is
+2.09 e-folds and ≤ 1 % of members cross — measured and gated (§9 of the
+instability test); the live Compounding Watch carries the layer as a
+filter-weighted panel. The ledger's systematic EARLY arrivals are the
+accuracy lever, not the kink — and they turned out to be mostly truth
+ASSOCIATION, not drag (see the ledger note above).
+Open: the rope density law is recalled (`DENSITY.verified: false`); the
+2026 paper's ζ (Lorentz-force) parameterisation is not reproduced because
+its definition could not be read; q > 4 is held by the table; the GH
+disagreement with the 2020 paper's q_crit = 1.2 is recorded, not resolved.
 
 ## 5. Data inputs
 

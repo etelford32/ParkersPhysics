@@ -110,6 +110,7 @@ for (const l of fx.locks) {
     });
 }
 const calls = { nasaHtml: 0, ccmc: 0, rtsw: 0 };
+let noSigColumn = false;
 globalThis.fetch = async (url, init = {}) => {
     const u = new URL(url);
     if (u.host === 'api.nasa.gov' || u.host === 'kauai.ccmc.gsfc.nasa.gov') {
@@ -135,6 +136,9 @@ globalThis.fetch = async (url, init = {}) => {
         if (table.startsWith('rpc/')) return json([]);
         const method = init.method ?? 'GET';
         if (method === 'GET') {
+            if (noSigColumn && table === 'cme_l1_observations' && (u.searchParams.get('select') ?? '').includes('shock_signature')) {
+                return json({ code: '42703', message: 'column cme_l1_observations.shock_signature does not exist' }, 400);
+            }
             const rows = applyFilters(db[table] ?? [], u.searchParams);
             const order = u.searchParams.get('order');
             if (order) {
@@ -170,7 +174,7 @@ const realLog = console.log, realErr = console.error;
 console.log = (...a) => { if (String(a[0]).startsWith('validation-rerun')) logs.push(a.join(' ')); else realLog(...a); };
 console.error = (...a) => { if (String(a[0]).startsWith('validation-rerun')) logs.push(a.join(' ')); else realErr(...a); };
 
-const { default: handler } = await import('../api/cron/validation-rerun.js');
+const { default: handler, enrichOrder, enrichArrivalTruth } = await import('../api/cron/validation-rerun.js');
 let out;
 await handler({ headers: { authorization: 'Bearer secret' } },
     { status(c) { this.code = c; return this; }, json(b) { out = b; return this; } });
@@ -194,10 +198,30 @@ const runs = inserted.validation_runs.filter((r) => r.kind === 'flux-rope');
 check('scored run inserted as kind=flux-rope (the CHECK now admits it)', runs.length === 1);
 const m = runs[0]?.metrics ?? {};
 check('scored run: leakage refused, lead time and paired skill recorded',
-    m.rejected?.afterShock >= 1 && m.meanLeadH > 24 && m.paired?.events?.length >= 3,
+    m.rejected?.afterShock >= 1 && m.meanLeadH > 24 && m.paired?.events?.length >= 1,
     `rejected ${JSON.stringify(m.rejected)} lead ${m.meanLeadH?.toFixed?.(1)} h paired ${m.paired?.events?.length}`);
-check('scored run: the drag inversion now retrieves on real events',
-    m.inversionN >= 1 && m.dragRatioMedian > 1, `n ${m.inversionN} ratio ${m.dragRatioMedian?.toFixed?.(2)}`);
+// The shared-shock rule (validation-scoring.js shockAssociation): the 09-09
+// step claimed by three CMEs is measured, its claims leave the timing
+// score, and the all-claims timing is kept beside it.
+const as = m.association ?? {};
+const shared = new Set(as.shared?.[0]?.events ?? []);
+check('scored run: the association space is measured (09-09 step claimed by 3 CMEs)',
+    as.sharedShocks === 1 && as.ambiguousArrivals === 3 && shared.size === 3
+    && as.shared[0].shock === '2026-09-09T04:30:00.000Z' && as.claimsPerShock?.['3'] === 1,
+    JSON.stringify({ ...as, shared: as.shared?.length }));
+check('scored run: timing scores only the unique arrivals; all-claims timing kept',
+    m.timedN === 2 && m.ambiguousN === 3 && m.allArrivals?.n === 5
+    && m.maeHours < m.allArrivals.maeHours
+    && (m.paired?.events ?? []).every((e) => !shared.has(e)),
+    `timed ${m.timedN} MAE ${m.maeHours?.toFixed?.(1)} h vs all ${m.allArrivals?.maeHours?.toFixed?.(1)} h`);
+const det = runs[0]?.detail?.events ?? [];
+check('scored run: ambiguous events stay in the record, flagged',
+    det.filter((e) => e.ambiguous).length === 3
+    && det.filter((e) => e.ambiguous).every((e) => shared.has(e.event_id)));
+// The upstream-wind fallback still retrieves Γ on real events (here only on
+// the shared-step arrivals, which now leave the drag statistics too).
+check('scored run: the drag inversion still retrieves on real events',
+    det.some((e) => e.inversion?.ok), `${det.filter((e) => e.inversion?.ok).length} retrieved`);
 const newLocks = inserted.cme_arrival_forecasts.filter((r) => r.model_id === 'flux-rope-v1');
 check('lock guard: no flux-rope row predicts an arrival before NOW, none for a resolved event',
     newLocks.every((r) => Date.parse(r.predicted_arrival_utc) > NOW)
@@ -205,6 +229,66 @@ check('lock guard: no flux-rope row predicts an arrival before NOW, none for a r
     `${newLocks.length} locked, dropped ${fr.droppedPostdiction} postdiction / ${fr.droppedResolved} resolved`);
 check('telemetry: one structured ledger line was logged',
     logs.some((l) => l.startsWith('validation-rerun ledger {')), `${logs.length} line(s)`);
+
+// Truth enrichment is its OWN step now (it used to live inside the flux-rope
+// scorer, gated on a lock < 20 days old, behind a bare catch — production's
+// 10 arrivals all had null speed and min Bz). It reports what it did.
+const tr = out?.truthEnrichment ?? {};
+const shockTimes = new Set(db.cme_l1_observations.filter((o) => o.arrived).map((o) => o.shock_arrival_utc));
+check('truth enrichment: every shock resolved, none failed, counted',
+    tr.shocks === Math.min(6, shockTimes.size) && tr.resolved === tr.shocks && tr.failed === 0,
+    JSON.stringify(tr));
+const sigPatches = patched.filter((p) => 'shock_signature' in p.body);
+check('truth enrichment: a shock signature is written once measured (or the shock is old)',
+    sigPatches.length >= 1 && sigPatches.every((p) => typeof p.body.shock_signature?.kind === 'string' && ['resolved', 'pending', 'insufficient'].includes(p.body.shock_signature?.truth)),
+    `${sigPatches.length} signature patch(es)`);
+
+// Negative path: the migration not applied. The read falls back, bz/speed are
+// still written, no signature is sent, and the reason SAYS why.
+noSigColumn = true; inserted.patches.length = 0;
+for (const o of db.cme_l1_observations) { o.observed_bz_min_nt = null; o.observed_speed_kms = null; }
+Date.now = () => NOW;
+let out2;
+console.log = () => {}; console.error = () => {};
+await handler({ headers: { authorization: 'Bearer secret' } },
+    { status(c) { this.code = c; return this; }, json(b) { out2 = b; return this; } });
+console.log = realLog; console.error = realErr; Date.now = realNow;
+const p2 = inserted.patches.filter((p) => p.table === 'cme_l1_observations');
+check('column missing: falls back, writes Bz, sends no signature, says why',
+    (out2?.truthEnrichment?.reasons ?? []).includes('signature_column_missing')
+    && p2.some((p) => Number.isFinite(p.body.observed_bz_min_nt))
+    && p2.every((p) => !('shock_signature' in p.body)),
+    JSON.stringify(out2?.truthEnrichment));
+
+
+// Order of work: shocks still gathering data come first (newest first), then
+// the older ones ROTATED by the day, so a shock that never resolves cannot
+// hold a slot every run. Newest-first alone is the negative control: with
+// more old shocks than slots it never visits the oldest.
+{
+    const D = 86_400_000, now0 = Date.parse('2026-12-12T07:00:00Z');
+    const recent = [now0 - 2 * 3.6e6, now0 - 30 * 3.6e6];
+    const old = Array.from({ length: 10 }, (_, i) => now0 - (5 + i) * D);
+    const o0 = enrichOrder([...old, ...recent], now0, 6);
+    check('enrich order: recent shocks first, newest first',
+        o0[0] === recent[0] && o0[1] === recent[1], JSON.stringify(o0.slice(0, 2)));
+    const seen = new Set();
+    for (let d = 0; d < old.length; d++) enrichOrder([...old, ...recent], now0 + d * D, 6).forEach((t) => seen.add(t));
+    const naive = new Set([...old].sort((a, b) => b - a).slice(0, 4));
+    check('enrich order: every old shock is visited within as many days as there are old shocks',
+        old.every((t) => seen.has(t)) && !old.every((t) => naive.has(t)),
+        `${old.filter((t) => seen.has(t)).length}/${old.length} visited (newest-first alone: ${naive.size})`);
+}
+
+// The time budget: the cron has 60 s and already spends ~37 s, so no new
+// shock is started past the budget and the rest is left for the next run.
+{
+    const nb = inserted.patches.length;
+    const over = await enrichArrivalTruth(NOW, { budgetMs: -1 });
+    check('truth enrichment: past its time budget it starts nothing and counts what is left',
+        over.shocks === 0 && over.remaining >= 3 && over.reasons.includes('budget')
+        && inserted.patches.length === nb, JSON.stringify(over));
+}
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall validation-rerun ledger checks passed');
 process.exit(failures ? 1 : 0);

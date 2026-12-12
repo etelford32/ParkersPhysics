@@ -65,12 +65,13 @@ import {
     backmapRows, backmapScore, runHindcast, BACKMAP,
     detectShockArrivals, scoreCmeArrivals,
     rtEventId, needsNewIssue, resolveEventTruth, uniformBatch,
+    shockAssociation, SHARED_SHOCK_TOL_H,
 } from '../../js/validation-scoring.js';
 import { cmeTransit } from '../../js/ring-current-model.js';
 import { CmeEvent } from '../../js/cme-propagation.js';
 import {
     parseDonkiFlares, fluxRopeForecastRows, arrivalQuantilesH,
-    resolveBzTruth, scoreFluxRopeEvent, aggregateFluxRopeScores,
+    resolveBzTruth, scoreFluxRopeEvent, aggregateFluxRopeScores, arrivalTruthPatch,
     selectScorableLock, filterLockableRows, pairedArrivalSkill,
     FLUX_ROPE_MODEL_ID, ARRIVAL_Q_LEVELS,
 } from '../../js/flux-rope-validation.js';
@@ -463,6 +464,107 @@ async function sbPatch(path, body) {
     if (!res.ok) throw new Error(`patch ${path.split('?')[0]} ${res.status}`);
 }
 
+/* ── Arrival truth enrichment — EVERY arrival, any model, any age ─────────
+   Each detected shock's measured truth (first-hour speed, 48 h min Bz) and
+   its plasma SIGNATURE (validation-scoring.js shockSignature: is the step a
+   fast-forward shock at all?) are written onto every arrival credited to
+   it. Until 2026-12-12 only the flux-rope scoring step did this, for its
+   own 20-day window, inside a bare catch — all 10 production arrivals had
+   neither number (arrivalTruthPatch header). Shocks are processed oldest
+   first, at most MAX per run (old days come from R2 through the ONE
+   minute-history reader); a short window stays pending and is retried; a
+   failure is COUNTED and its reason kept in the run line, never swallowed.
+   `shock_signature` is written only once the column exists
+   (supabase-cme-shock-signature-migration.sql): without it the speed and
+   min Bz still land and the summary says signature_column_missing. */
+const ENRICH_MAX_SHOCKS = 6;
+// The whole cron has 60 s and already spends ~37 s (measured on production,
+// 2026-12-12). An old shock is read from three sealed R2 days, so this step
+// gets a wall-clock BUDGET: no new shock is started past it, and what is left
+// is counted in `remaining` for the next run. The backfill finishes over a
+// few runs instead of risking the whole ledger on one.
+const ENRICH_BUDGET_MS = 12_000;
+// A shock older than this can get no more data (the day is sealed); if it is
+// still unresolved it is marked `truth: 'insufficient'` in its signature and
+// never re-read. Without the column such a shock IS re-read, so it is kept
+// from starving the rest by the rotation below.
+const ENRICH_FINAL_AGE_MS = 3 * 86_400_000;
+export function enrichOrder(shockTimes, nowMs, max = ENRICH_MAX_SHOCKS) {
+    // PURE. Shocks still gathering data first, newest first; then the older
+    // ones ROTATED by the day number, so a shock that never resolves cannot
+    // hold a slot every run and leave the rest unvisited.
+    const recent = shockTimes.filter((t) => t >= nowMs - ENRICH_FINAL_AGE_MS).sort((a, b) => b - a);
+    const old = shockTimes.filter((t) => t < nowMs - ENRICH_FINAL_AGE_MS).sort((a, b) => b - a);
+    const k = old.length ? Math.floor(nowMs / 86_400_000) % old.length : 0;
+    return [...recent, ...old.slice(k), ...old.slice(0, k)].slice(0, max);
+}
+export async function enrichArrivalTruth(nowMs, { budgetMs = ENRICH_BUDGET_MS, clock = Date.now } = {}) {
+    const started = clock();
+    const summary = { shocks: 0, resolved: 0, pending: 0, insufficient: 0, failed: 0, reasons: [], signatures: 0 };
+    let sigColumn = true;
+    let rows;
+    try {
+        rows = await sbGetAll('cme_l1_observations?arrived=eq.true&shock_arrival_utc=not.is.null' +
+            '&select=event_id,shock_arrival_utc,observed_bz_min_nt,shock_signature&order=shock_arrival_utc.asc');
+    } catch {
+        sigColumn = false;
+        rows = await sbGetAll('cme_l1_observations?arrived=eq.true&shock_arrival_utc=not.is.null' +
+            '&select=event_id,shock_arrival_utc,observed_bz_min_nt&order=shock_arrival_utc.asc');
+    }
+    if (!sigColumn) summary.reasons.push('signature_column_missing');
+    const byShock = new Map();
+    for (const r of rows) {
+        const finalNoBz = r.shock_signature?.truth === 'insufficient';
+        const need = (!Number.isFinite(r.observed_bz_min_nt) && !finalNoBz)
+            || (sigColumn && !r.shock_signature);
+        if (!need) continue;
+        const t = Date.parse(r.shock_arrival_utc);
+        if (!Number.isFinite(t) || t > nowMs - 60 * 60e3) continue;
+        if (!byShock.has(t)) byShock.set(t, []);
+        byShock.get(t).push(r);
+    }
+    const order = enrichOrder([...byShock.keys()], nowMs);
+    for (const t of order) {
+        if (clock() - started > budgetMs) { summary.reasons.push('budget'); break; }
+        const claims = byShock.get(t);
+        summary.shocks++;
+        try {
+            const { rows: ds } = await readSwGeomag({
+                startMs: t - 60 * 60e3, endMs: t + 48 * 3.6e6, endInclusive: true,
+                select: 't,sw_v_km_s,sw_n_cc,sw_bt_nt,sw_bz_nt,sw_flag', nowMs,
+            });
+            const res = arrivalTruthPatch(ds, t);
+            const final = t < nowMs - ENRICH_FINAL_AGE_MS;
+            const truthState = res.resolved ? 'resolved' : (final ? 'insufficient' : 'pending');
+            for (const c of claims) {
+                const body = {};
+                if (res.patch && !Number.isFinite(c.observed_bz_min_nt)) Object.assign(body, res.patch);
+                // A signature is written once it is measured, or once its data
+                // can no longer arrive ('unknown' then) — and it carries the
+                // truth state, so an old shock with too little data stops
+                // being re-read.
+                if (sigColumn && (res.signature.kind !== 'unknown' || final)
+                    && (!c.shock_signature || c.shock_signature.truth !== truthState)) {
+                    body.shock_signature = { ...res.signature, truth: truthState };
+                }
+                if (Object.keys(body).length) {
+                    await sbPatch(`cme_l1_observations?event_id=eq.${encodeURIComponent(c.event_id)}`, body);
+                }
+            }
+            if (res.resolved) summary.resolved++;
+            else if (final) summary.insufficient++;
+            else summary.pending++;
+            if (res.signature.kind !== 'unknown') summary.signatures++;
+        } catch (e) {
+            summary.failed++;
+            summary.reasons.push(`${new Date(t).toISOString().slice(0, 16)}: ${String(e?.message || e).slice(0, 80)}`);
+        }
+    }
+    summary.remaining = Math.max(0, byShock.size - summary.shocks);
+    summary.ms = clock() - started;
+    return summary;
+}
+
 /* ── flux-rope-v1: per-flare compounding-train lock + Bz truth + scoring ──
    The flux-rope engine joins the SAME issue-time-locked ledger as enlil /
    ballistic-v1 / dbm-v1 — but as a compounding-TRAIN model with
@@ -657,6 +759,27 @@ async function lockAndScoreFluxRope(catalog, flares, nowMs) {
         sbGet(`cme_events?event_id=${evIn}&select=event_id,launch_time_utc`),
     ]);
     const launchByEvent = new Map(events.map(e => [e.event_id, e.launch_time_utc]));
+    // One detected shock credited to several CMEs is AMBIGUOUS and stays out
+    // of the timing score until a person checks it (validation-scoring.js
+    // shockAssociation). Every arrival near these shocks is read — not only
+    // this window's events — so a claimant outside the 20-day window still
+    // makes its partner ambiguous. A failed read scores nothing as
+    // ambiguous and SAYS so (association.error), never silently.
+    let association = { ambiguous: new Set(), report: null };
+    try {
+        const shockTs = obs.filter((o) => o.arrived && o.shock_arrival_utc)
+            .map((o) => Date.parse(o.shock_arrival_utc)).filter(Number.isFinite);
+        if (shockTs.length) {
+            const pad = SHARED_SHOCK_TOL_H * 3.6e6 + 60e3;
+            const near = await sbGetAll('cme_l1_observations?arrived=eq.true' +
+                `&shock_arrival_utc=gte.${encodeURIComponent(iso(Math.min(...shockTs) - pad))}` +
+                `&shock_arrival_utc=lte.${encodeURIComponent(iso(Math.max(...shockTs) + pad))}` +
+                '&select=event_id,arrived,shock_arrival_utc,confirmed_by_human&order=shock_arrival_utc.asc');
+            association = shockAssociation(near);
+        }
+    } catch (e) {
+        association = { ambiguous: new Set(), report: { error: String(e?.message ?? e).slice(0, 120) } };
+    }
     const scores = [];
     const rejected = { postdiction: 0, afterShock: 0, unscorable: 0 };
     const truthByEvent = new Map();
@@ -726,9 +849,11 @@ async function lockAndScoreFluxRope(catalog, flares, nowMs) {
             rejected.postdiction += sel.rejected.postdiction;
             rejected.afterShock += sel.rejected.afterShock;
             if (!sel.lock) { rejected.unscorable++; continue; }
-            scores.push(scoreFluxRopeEvent({
+            const sc = scoreFluxRopeEvent({
                 forecast: sel.lock, truth, launchIso: launchByEvent.get(o.event_id),
-            }));
+            });
+            if (association.ambiguous.has(o.event_id)) sc.ambiguous = true;
+            scores.push(sc);
         }
     }
     summary.rejected = rejected;
@@ -740,7 +865,10 @@ async function lockAndScoreFluxRope(catalog, flares, nowMs) {
         try {
             const allLocks = await sbGetAll(`cme_arrival_forecasts?event_id=${evIn}` +
                 '&select=event_id,model_id,issued_at,predicted_arrival_utc&order=id.asc');
-            paired = pairedArrivalSkill(allLocks, truthByEvent);
+            // Timing comparison on arrivals whose shock is theirs alone.
+            const timedTruth = new Map([...truthByEvent]
+                .filter(([eid]) => !association.ambiguous.has(eid)));
+            paired = pairedArrivalSkill(allLocks, timedTruth);
         } catch { paired = null; }
         // Shadow (flux-rope-v1-src) on the SAME truth under the SAME
         // selection rule, restricted to events it was locked for — the
@@ -786,11 +914,21 @@ async function lockAndScoreFluxRope(catalog, flares, nowMs) {
             window_end: iso(nowMs),
             n_forecasts: agg.n_forecasts,
             hits: agg.hits,
-            hit_rate: agg.n_forecasts ? agg.hits / agg.n_forecasts : null,
+            // Ambiguous arrivals leave the timing denominator too.
+            hit_rate: (agg.n_forecasts - agg.ambiguousN) > 0
+                ? agg.hits / (agg.n_forecasts - agg.ambiguousN) : null,
             mae_days: agg.maeHours != null ? agg.maeHours / 24 : null,
-            skill: agg.n_forecasts ? agg.hits / agg.n_forecasts : null,
+            skill: (agg.n_forecasts - agg.ambiguousN) > 0
+                ? agg.hits / (agg.n_forecasts - agg.ambiguousN) : null,
             metrics: {
                 maeHours: agg.maeHours,
+                // The association space, measured every run: how many
+                // arrivals share a shock, which ones, and what the timing
+                // read with every claim counted (allArrivals).
+                timedN: agg.timedN,
+                ambiguousN: agg.ambiguousN,
+                allArrivals: agg.allArrivals,
+                association: association.report,
                 biasHours: agg.biasHours,
                 // How far ahead the scored locks were issued, and how many
                 // were refused as leaked / postdictions (telemetry for the
@@ -820,6 +958,7 @@ async function lockAndScoreFluxRope(catalog, flares, nowMs) {
             detail: { events: scores },
         });
         summary.scored = scores.length;
+        summary.ambiguous = association.report?.ambiguousArrivals ?? null;
     }
     return summary;
 }
@@ -1029,6 +1168,13 @@ async function runValidation(req) {
         // was, for four weeks).
         console.error('validation-rerun:', cmeProgram.reason);
     }
+    let truthEnrichment = { reason: 'not_run' };
+    try {
+        truthEnrichment = await enrichArrivalTruth(Date.now());
+    } catch (e) {
+        truthEnrichment = { reason: `enrich_failed: ${String(e?.message || e).slice(0, 160)}` };
+        console.error('validation-rerun:', truthEnrichment.reason);
+    }
     let fluxRope = { reason: 'not_run' };
     try {
         if (catalog.length) fluxRope = await lockAndScoreFluxRope(catalog, flares, Date.now());
@@ -1049,13 +1195,13 @@ async function runValidation(req) {
     if (outlook.reason === 'table_missing') {
         console.error('validation-rerun: cme_outlook_issues missing — apply supabase-cme-outlook-migration.sql');
     }
-    const ledger = { cmeProgram, fluxRope, outlook, donkiSources };
+    const ledger = { cmeProgram, truthEnrichment, fluxRope, outlook, donkiSources };
     // ONE structured line per run, success or not: which DONKI host
     // answered, what was locked / dropped / scored. Before this the only
     // trace of an 11-day outage was a JSON parse error, and a month of
     // rejected flux-rope inserts was visible only to someone grepping.
     console.log('validation-rerun ledger ' + JSON.stringify({
-        catalog: catalog.length, donki: donkiSources, cme: cmeProgram, fluxRope, outlook,
+        catalog: catalog.length, donki: donkiSources, cme: cmeProgram, truth: truthEnrichment, fluxRope, outlook,
     }));
     // The DAILY-RUN RECORD (js/cme-ledger-status.js). Until 2026-11-09 a run
     // that locked nothing left no trace at all, so a quiet Sun and a dead

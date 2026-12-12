@@ -39,6 +39,36 @@
     </item>
 
     <item>
+      <title>CME Forecast: every observed arrival now carries its measured speed, magnetic field and shock signature</title>
+      <link>https://parkersphysics.com/recent-development.html#cme-arrival-shock-signature</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#cme-arrival-shock-signature</guid>
+      <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Space Weather</category>
+      <description>&lt;p&gt;Each CME arrival in our forecast ledger is now filled in with what the solar wind actually did: the speed it arrived at, its strongest southward magnetic field, and whether the jump looks like a real shock driven by a CME.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Fixed: every one of the ten arrivals on record was missing its arrival speed and its southward-field reading. They were filled in only while our own flux-rope forecast was still being scored, so older arrivals and CMEs we did not forecast were never filled in. That now runs on its own every day, and says what it did.&lt;/li&gt;&lt;li&gt;New: a shock signature beside each arrival, measured from the half hour either side of it: the speed jump, how much the density and field were compressed, and a plain verdict (shock, weak shock, or no shock signature).&lt;/li&gt;&lt;li&gt;What it already shows: the shared arrivals set aside last update are all weak or no shock. On 16 September the arrival claimed by two CMEs shows no speed jump and the density falling, so it may not be a CME arrival at all.&lt;/li&gt;&lt;li&gt;The verdict is a description, not a filter: it does not change any score. Its thresholds are from memory and are marked unchecked.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>CME Forecast: one shock, one score: arrivals claimed by several CMEs are now set aside until checked</title>
+      <link>https://parkersphysics.com/recent-development.html#cme-shared-shock-scoring</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#cme-shared-shock-scoring</guid>
+      <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Space Weather</category>
+      <description>&lt;p&gt;Our forecast ledger matches each CME to the solar-wind shock seen at L1, one CME at a time, so a single shock could be credited to two or three CMEs at once. Those shared arrivals are now marked on the page and kept out of every arrival-time score until a person confirms which CME it was.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Fixed: the leaderboard averaged every claim, so one shock on 9 September, credited to three different CMEs, made our flux-rope model look about a day early on average. On arrivals with a shock of their own it is within 12 hours on all three, with a mean error of 6.7 hours.&lt;/li&gt;&lt;li&gt;Nothing is hidden: shared-shock arrivals stay in the record, are labelled &amp;quot;Shared shock at L1&amp;quot; with the CMEs they share it with, and still count for the magnetic-field scores. Each model on the leaderboard says how many arrivals were timed and how many were set aside.&lt;/li&gt;&lt;li&gt;The samples are small (two or three unique arrivals per model so far), so these timing numbers are still fragile. The count of shared arrivals is shown so you can judge that yourself.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Flux Rope Simulator: will this CME twist itself out of shape before it reaches Earth?</title>
+      <link>https://parkersphysics.com/recent-development.html#flux-rope-kink-stability</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#flux-rope-kink-stability</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Space Weather</category>
+      <description>&lt;p&gt;Every CME forecast now says how far the rope&amp;#39;s kink instability can grow on the way to Earth. A twisted magnetic rope can buckle into a corkscrew and turn, which would change the magnetic field it brings; the forecast assumes it arrives intact, and now checks that.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Built on recent research from NASA Goddard (Capellas Coderque, Balmaceda and Nieves-Chinchilla, 2026, and the 2020 study it extends): the growth rate of every way a twisted rope can buckle, worked out from the rope&amp;#39;s own magnetic structure. Our solver reproduces the published equations exactly and a classic threshold from 1962.&lt;/li&gt;&lt;li&gt;The answer for the CMEs we have fitted so far: the buckling grows too slowly in the solar wind to matter before Earth (at most about one e-folding against the 4–5 it needs). The forecast flags any ensemble member where that stops being true.&lt;/li&gt;&lt;li&gt;The Flux Rope Simulator has a new Kink stability panel: turn the twist and field up and watch the rope cross into the regime where its predicted orientation can no longer be trusted.&lt;/li&gt;&lt;li&gt;It is a check, not a change: the forecast fans and probabilities are exactly what they were. The rope density it assumes is recalled from the literature and the panel says so.&lt;/li&gt;&lt;li&gt;The live Compounding Watch carries it too: for every CME in flight, how far the kink can grow, re-weighted as real solar-wind data arrives. We checked it against all 30 forecasts our daily ledger has locked: none came close to the line, so it confirms those forecasts rather than changing them.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/flux-rope.html&quot;&gt;Open Flux Rope Simulator&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>EarthView: real 3D mountains when you zoom in, and one click to analyse the place in Climalytix</title>
       <link>https://parkersphysics.com/recent-development.html#earthview-3d-terrain</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-3d-terrain</guid>
@@ -486,36 +516,6 @@
       <category>Correctness fix</category>
       <category>Earth</category>
       <description>&lt;p&gt;Every hourly weather update had been rejected for sending requests too fast, so EarthView fell back to a coarse 10° field. Requests are now paced across a few minutes and the full-resolution grid returns.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Launch Planner: the 3D stage no longer goes black</title>
-      <link>https://parkersphysics.com/recent-development.html#launch-planner-black-stage</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#launch-planner-black-stage</guid>
-      <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;On some graphics cards a single invalid pixel spread through the glow effect and blacked out the whole vehicle view. Those pixels are now filtered out, and the stage watches its own output and steps down its effects if a frame ever comes out black.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Links straight to a Falcon 9 or Starship launch now show that vehicle, not the Shuttle.&lt;/li&gt;&lt;li&gt;The &amp;quot;Next launches&amp;quot; strip fills in even when the launch feed arrives before the 3D view.&lt;/li&gt;&lt;li&gt;Now tested in Firefox and Safari&amp;#39;s engine as well as Chrome.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/launch-planner.html&quot;&gt;Open Launch Planner&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Earth Volcanoes lab</title>
-      <link>https://parkersphysics.com/recent-development.html#earth-volcanoes</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earth-volcanoes</guid>
-      <pubDate>Wed, 04 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;All 2,661 Smithsonian GVP volcanoes on one page and as an EarthView layer, with live eruption status from USGS and NASA EONET, eruption odds, and a Monte-Carlo of volcanic climate forcing.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Status is a rule on the record — erupting, recent, historical, dormant, unconfirmed, inactive — never a guess.&lt;/li&gt;&lt;li&gt;Eruption odds are an empirical-Bayes onset rate fitted over every Holocene volcano, including the quiet ones.&lt;/li&gt;&lt;li&gt;A VEI-to-climate consequence calculator: Pinatubo through it gives −3.05 W m⁻² and −0.34 K.&lt;/li&gt;&lt;li&gt;If a live feed is down the page says &amp;quot;live status unavailable&amp;quot; — never a quiet planet.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/volcanoes.html&quot;&gt;Open Earth Volcanoes&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView · Volcanoes layer&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Bulk weather and geomagnetic history moved to object storage</title>
-      <link>https://parkersphysics.com/recent-development.html#supabase-r2-offload</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#supabase-r2-offload</guid>
-      <pubDate>Tue, 03 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Platform</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;Weather frames and sealed days of geomagnetic minute data are archived to R2, and the hourly temperature-extremes pass now runs in 0.04 s instead of 31–36 s.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

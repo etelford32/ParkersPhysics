@@ -2,7 +2,7 @@
 // and browser-independent; cme-forecast-page.spec.js covers the rendered UI.
 
 import assert from 'node:assert/strict';
-import { addUtcMonths, cmeEventsForUtcDay, monthGridDays, normalizeCmePayload, utcMonthStart } from '../js/cme-forecast-page.js';
+import { addUtcMonths, cmeEventsForUtcDay, monthGridDays, normalizeCmePayload, sharedShock, utcMonthStart } from '../js/cme-forecast-page.js';
 
 const row = (overrides = {}) => ({
     issued_at: '2026-08-19T01:00:00Z',
@@ -114,6 +114,20 @@ const row = (overrides = {}) => ({
         const m = addUtcMonths(dec, i);
         assert.equal(addUtcMonths(addUtcMonths(m, 1), -1), m);
     }
+}
+
+{
+    // A shared shock is flagged ONLY when the server says ambiguous === true;
+    // unknown (null) and clean (false) are not shared, and a non-arrival never is.
+    assert.deepEqual(sharedShock({ truth: { arrived: true, ambiguous: true, shared_with: ['A', 'B'] } }), { partners: ['A', 'B'] });
+    assert.deepEqual(sharedShock({ truth: { arrived: true, ambiguous: true } }), { partners: [] });
+    assert.equal(sharedShock({ truth: { arrived: true, ambiguous: false } }), null);
+    assert.equal(sharedShock({ truth: { arrived: true, ambiguous: null } }), null);
+    assert.equal(sharedShock({ truth: { arrived: false, ambiguous: true } }), null);
+    assert.equal(sharedShock({ truth: null }), null);
+    const n = normalizeCmePayload({ data: { events: [{ event_id: 'E', forecasts: { 'flux-rope-v1': { predicted: '2026-12-01T00:00:00Z' } },
+        truth: { arrived: true, shock: '2026-12-01T03:00:00Z', ambiguous: true, shared_with: ['F'] } }] } });
+    assert.deepEqual(sharedShock(n.events[0]), { partners: ['F'] });
 }
 
 console.log('✓ CME Forecast payload + calendar contract');
