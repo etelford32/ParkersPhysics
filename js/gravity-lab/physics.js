@@ -730,3 +730,7 @@ export function stateToElements(r, v, mu) {
         r_mag, v_mag: Math.sqrt(v2),
     };
 }
+
+// Expose the existing SI packed-state derivative for independent integrators.
+// Callers supply their own output and acceleration scratch arrays.
+export { _deriv as gravityDerivative };
