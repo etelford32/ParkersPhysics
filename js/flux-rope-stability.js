@@ -31,7 +31,8 @@
  *   – Lundquist ropes are skipped on purpose: the kernel fixes ασ = 2.405,
  *     below the measured threshold 3.18 — always stable.
  */
-import { GH_KINK_Q, GH_KINK_INV_TAU, GH_KINK_GROWTH } from './flux-rope-instability-table.js';
+import { GH_KINK_Q, GH_KINK_INV_TAU, GH_KINK_GROWTH, GH_KINK_K } from './flux-rope-instability-table.js';
+import { goldHoyle, largestEigenvalue, eigenmode } from './flux-rope-instability.js';
 
 export const AU_KM = 1.495978707e8;
 export const RSUN_KM = 695700;
@@ -53,16 +54,30 @@ export function alfvenKms(bNt, nCm3) {
  * extrapolated); τ ≤ 1 turn cannot host the kink in a rope of its length.
  */
 export function kinkGrowth(q, tau) {
+    return tableAt(GH_KINK_GROWTH, q, tau, (row0, qq) => (qq <= 0.3 ? 0 : row0 * (qq - 0.3) / (GH_KINK_Q[0] - 0.3)));
+}
+
+/**
+ * The fastest kink's axial wavenumber k̃ = kR at (q, τ), bilinear on the
+ * baked GH_KINK_K (same grid, same holds as kinkGrowth). Below the first q
+ * node it scales ∝ q — the band sits at k̃ ≈ −0.97 q there (the table's own
+ * first column). 0 where nothing grows (τ ≤ 1). Its wavelength is 2πR/|k̃|.
+ */
+export function kinkK(q, tau) {
+    return tableAt(GH_KINK_K, q, tau, (row0, qq) => row0 * qq / GH_KINK_Q[0]);
+}
+
+function tableAt(G, q, tau, below) {
     if (!(q > 0) || !(tau > 0)) return 0;
     const it = Math.min(1, 1 / tau);
-    const Q = GH_KINK_Q, T = GH_KINK_INV_TAU, G = GH_KINK_GROWTH;
+    const Q = GH_KINK_Q, T = GH_KINK_INV_TAU;
     // Row interpolation in 1/τ.
     let j = 0;
     while (j < T.length - 2 && it > T[j + 1]) j++;
     const wt = (it - T[j]) / (T[j + 1] - T[j]);
     const rowAt = (row) => {
         const qq = Math.min(q, Q[Q.length - 1]);
-        if (qq < Q[0]) return qq <= 0.3 ? 0 : row[0] * (qq - 0.3) / (Q[0] - 0.3);
+        if (qq < Q[0]) return below(row[0], qq);
         let i = 0;
         while (i < Q.length - 2 && qq > Q[i + 1]) i++;
         const w = (qq - Q[i]) / (Q[i + 1] - Q[i]);
@@ -223,4 +238,93 @@ export function summarizeStability(raw, ropes, weights = null) {
             verdict: classify(efoldsP50, base),
         };
     });
+}
+
+// ── What the kink LOOKS like, and how far the rope is from it ─────────────
+
+/**
+ * The seed perturbation the e-fold count is measured against: 1 % of the
+ * rope's radius — the SAME assumption that puts the nonlinear line at
+ * ln(1/0.01) = 4.6 (EFOLD_NONLINEAR). One number, two uses.
+ */
+export const SEED_FRACTION = 0.01;
+
+/**
+ * Linear kink amplitude as a fraction of the rope radius after N e-folds:
+ * SEED_FRACTION · e^N. Past EFOLD_NONLINEAR it reaches 1 and the linear
+ * picture no longer applies — `linear: false` says so and the amplitude is
+ * held at 1 (never extrapolated into a 'kink 40× the rope').
+ */
+export function kinkAmplitude(N) {
+    const a = SEED_FRACTION * Math.exp(Math.max(0, N || 0));
+    return { amplitude: Math.min(1, a), linear: a < 1 };
+}
+
+/**
+ * The fastest kink's SHAPE for a Gold–Hoyle rope of twist q and τ turns:
+ * k̃ from the baked table, then the eigenvalue at that k̃ solved for THIS q
+ * (the table's growth is at grid nodes; the eigenvalue here is exact for
+ * the rope's own q, so ξ(r) is a true eigenfunction — `residual` ≈ 0) and
+ * the radial eigenfunction from js/flux-rope-instability.js `eigenmode`.
+ * ~15 ms. null for a rope that hosts no kink (τ ≤ 1, Lundquist, q < 0.3).
+ *   → { q, tau, k, lam, growth, wavelengthR: 2π/|k̃|, r, xi, nodes, residual }
+ */
+export function kinkShape(q, tau, { n = 49, profile = 'gold-hoyle' } = {}) {
+    if (profile === 'lundquist') return null;
+    const k = kinkK(q, tau);
+    if (!(Math.abs(k) > 1e-6) || !(q > 0.3)) return null;
+    const prof = goldHoyle(q);
+    const lam = largestEigenvalue(prof, 1, k, { lamMin: 1e-10 });
+    if (!(lam > 0)) return null;
+    const mode = eigenmode(prof, 1, k, lam, { n });
+    if (!mode) return null;
+    return { q, tau, k, lam, growth: Math.sqrt(lam), wavelengthR: 2 * Math.PI / Math.abs(k), ...mode };
+}
+
+/** Linear interpolation of an assessRope track at time tS [s] after launch. */
+export function trackAt(track, tS) {
+    if (!track?.length) return null;
+    if (!(tS > track[0].t)) return { ...track[0] };
+    const last = track[track.length - 1];
+    if (tS >= last.t) return { ...last, beyond: tS > last.t };
+    let i = 1;
+    while (track[i].t < tS) i++;
+    const a = track[i - 1], b = track[i], w = (tS - a.t) / (b.t - a.t);
+    const out = {};
+    for (const key of ['t', 'd', 'v', 'sigma', 'b', 'n', 'q', 'vA', 'tauA', 'growth', 'gamma', 'N']) {
+        out[key] = a[key] * (1 - w) + b[key] * w;
+    }
+    out.tau = a.tau;
+    return out;
+}
+
+/**
+ * How far a rope is from a kink that matters before 1 AU.
+ *   bFactor      e-folds are EXACTLY ∝ B (v_A ∝ B; q and the growth √λ̃ do
+ *                not depend on B), so the field that reaches the line is
+ *                B · EFOLD_NONLINEAR / N — closed form, gated as an identity.
+ *   tauNeeded    the twist (turns) that reaches it with everything else
+ *                held, by bisection on assessRope — null when even
+ *                `tauMax` turns does not (q is held past 4: a lower bound).
+ * Lundquist ropes return { stable: true } — they sit below the threshold.
+ */
+export function kinkMargin(rope, { tauMax = 40, steps = 140, density = DENSITY } = {}) {
+    if (rope.profile === 'lundquist') return { stable: true };
+    const base = assessRope(rope, { steps, density });
+    const N = base.efolds;
+    const bFactor = N > 0 ? EFOLD_NONLINEAR / N : Infinity;
+    const crosses = (tau) => assessRope({ ...rope, twistTurns: tau }, { steps, density }).efolds >= EFOLD_NONLINEAR;
+    let tauNeeded = null;
+    const tau0 = Math.abs(rope.twistTurns ?? 4);
+    if (N >= EFOLD_NONLINEAR) tauNeeded = tau0;
+    else if (crosses(tauMax)) {
+        let lo = tau0, hi = tauMax;
+        for (let i = 0; i < 30; i++) { const mid = 0.5 * (lo + hi); if (crosses(mid)) hi = mid; else lo = mid; }
+        tauNeeded = hi;
+    }
+    return {
+        stable: false, efolds: N, bFactor,
+        b1AuNeededNt: (rope.b1AuNt ?? 20) * bFactor,
+        tauNeeded, tauMax,
+    };
 }

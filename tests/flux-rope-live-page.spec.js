@@ -71,6 +71,9 @@ test.describe('compounding flux rope simulator (flux-rope-live.html)', () => {
         const kinkPrior = Number(await page.locator('#frl-kink-panel').getAttribute('data-efolds-p95'));
         expect(kinkPrior).toBeGreaterThan(0);
         expect(kinkPrior).toBeLessThan(Math.log(100));
+        // The stability map carries every rope; each row names its margin.
+        await expect(page.locator('#frl-kink-map')).toHaveAttribute('data-ropes', '2');
+        await expect(page.locator('#frl-kink')).toHaveText(/to cross before 1 AU: B₁AU ≈ \d+ nT/);
 
         // Background noise measured from the replay archive (storm-robust).
         await expect(page.locator('#frl-noise')).toHaveText(/background σ|unmeasured/);

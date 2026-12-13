@@ -65,6 +65,13 @@ body {
     background:rgba(13,16,38,.72); border:1px solid rgba(90,110,160,.22);
     border-radius:12px; padding:12px 14px;
 }
+.fr-kink-cv { display:block; width:100%; margin:.35em 0 .1em; background:#0f1626; border-radius:8px; }
+#fr-kink-tube { cursor:grab; touch-action:none; }
+.fr-kink-cap { font-size:.66rem; color:#68718a; line-height:1.4; margin:.1em 0 .3em; }
+.fr-kink-head { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:.72rem; color:#cdd5e4; margin-top:.5em; font-variant-numeric:tabular-nums; }
+.fr-kink-seg { display:inline-flex; border:1px solid rgba(79,195,247,.35); border-radius:6px; overflow:hidden; flex-shrink:0; }
+.fr-kink-seg button { background:transparent; color:#8b94ad; border:0; padding:3px 8px; font-size:.68rem; cursor:pointer; }
+.fr-kink-seg button[aria-pressed="true"] { background:rgba(79,195,247,.22); color:#cdd5e4; }
 .fr-panel h2 { font-size:.78rem; letter-spacing:.1em; text-transform:uppercase; color:#8b94ad; margin-bottom:8px; }
 
 .fr-stage { position:relative; height:440px; border-radius:12px; overflow:hidden; border:1px solid rgba(90,110,160,.22); background:#04021a; }
@@ -236,6 +243,22 @@ body {
                 <div>members past nonlinear<br><b id="fr-kink-frac">—</b></div>
             </div>
             <p id="fr-kink-verdict" style="font-size:.72rem;color:#cdd5e4;line-height:1.45;margin:.4em 0 .2em;"></p>
+            <div class="fr-kink-head">
+                <span id="fr-kink-now">—</span>
+                <span class="fr-kink-seg" role="group" aria-label="kink amplitude scale">
+                    <button type="button" id="fr-kink-exag" aria-pressed="true">exaggerated</button>
+                    <button type="button" id="fr-kink-true" aria-pressed="false">true size</button>
+                </span>
+            </div>
+            <canvas id="fr-kink-tube" class="fr-kink-cv" style="height:170px" aria-label="the rope's kink mode, drawn in 3D"></canvas>
+            <p class="fr-kink-cap" id="fr-kink-tube-cap"></p>
+            <canvas id="fr-kink-xs" class="fr-kink-cv" style="height:118px" aria-label="cross-section and radial eigenfunction"></canvas>
+            <canvas id="fr-kink-track" class="fr-kink-cv" style="height:160px" aria-label="kink e-folds and twist along the transit"></canvas>
+            <canvas id="fr-kink-map" class="fr-kink-cv" style="height:178px" aria-label="kink growth over twist and length"></canvas>
+            <p class="fr-kink-cap" id="fr-kink-map-cap">Kink growth per Alfvén time over twist q and length (turns τ),
+            from the solver's baked table; the arrow is this rope from 21.5 R☉ to 1 AU, dots are its
+            ensemble members at 1 AU. Hatched: q &gt; 4, held (the rope layer does not extrapolate).</p>
+            <p id="fr-kink-margin" style="font-size:.72rem;color:#cdd5e4;line-height:1.45;margin:.4em 0 .2em;"></p>
             <details style="font-size:.68rem;color:#68718a;line-height:1.45;">
                 <summary style="cursor:pointer;">What this is</summary>
                 Linear ideal-MHD growth of the m = 1 kink for this rope's own
@@ -247,6 +270,16 @@ body {
                 unverified). ~4.6 e-folds takes a 1 % seed to order unity. A
                 DIAGNOSTIC: it never changes the forecast above. Lundquist
                 ropes here (ασ = 2.405) sit below the kink threshold.
+                <br><br>The pictures are the solver's own eigenfunction ξ(r) at the
+                rope's twist, to FIRST order: each flux surface shifts by
+                ε ξ(r), so the axis (amber) winds into a helix of one kink
+                wavelength while the outer boundary barely moves — a
+                free-boundary kink is mostly internal. Field lines are the
+                Gold–Hoyle lines carried by that shift. Lengths are in units of
+                the rope radius R; the segment is two wavelengths of a straight
+                rope. "Exaggerated" multiplies the amplitude by the printed
+                factor so the 1 AU shape fills a third of the radius; "true
+                size" draws 1 % × e<sup>N</sup>. Drag the tube to turn it.
             </details>
         </div>
 
@@ -342,7 +375,8 @@ import { loadFluxRopeKernel, ROPE_DEFAULTS, SPREAD_DEFAULTS } from './js/flux-ro
 import { GANNON_FIT, OSSE_STA, ST_PATRICK_FIT, SCENARIOS } from './js/flux-rope-presets.js';
 import { HeliosphereView } from './js/flux-rope/view.js';
 import { drawBzChart, drawArrivalHist } from './js/flux-rope/charts.js';
-import { assessRope, ensembleStability, EFOLD_NONLINEAR } from './js/flux-rope-stability.js';
+import { assessRope, summarizeStability, ensembleEfolds, EFOLD_NONLINEAR, kinkShape, kinkAmplitude, kinkMargin, kinkGrowth, trackAt } from './js/flux-rope-stability.js';
+import { drawKinkTube, drawCrossSection, drawGrowthTrack, drawStabilityMap, mapPick } from './js/flux-rope/kink-view.js';
 import { fromArrays, fromReplayBundle } from './js/solar-wind-driver.js';
 import { fetchDonkiCmes, donkiToPreset, fetchRtswDriver, fetchStereoBeaconDriver, staPositionApprox } from './js/flux-rope-live.js';
 
@@ -676,7 +710,9 @@ function renderKink() {
     try {
         const rope = activeRope();
         const a = assessRope(rope);
-        const st = ensembleStability(state.ens, state.ropes);
+        // Members' e-folds ONCE (the costly half), then the summary.
+        const raw = ensembleEfolds(state.ens, state.ropes);
+        const st = raw ? summarizeStability(raw, state.ropes) : null;
         const lund = rope.profile === 'lundquist';
         $('fr-kink-q').textContent = lund ? 'Lundquist' : `${a.q0.toFixed(2)} → ${a.q1.toFixed(2)}`;
         $('fr-kink-n').textContent = lund ? '0 (stable)' : a.efolds.toFixed(2);
@@ -690,9 +726,134 @@ function renderKink() {
             : a.verdict.id === 'growing' ? '#ffe08a' : '#7fe6c3';
         $('fr-kink-panel').dataset.verdict = a.verdict.id;
         $('fr-kink-panel').dataset.efolds = a.efolds.toFixed(4);
+        kinkVis.assess = a;
+        kinkVis.rope = rope;
+        kinkVis.shapeQ = NaN;                 // force a new eigenmode
+        // Members at 1 AU on the map: each member's own twist τ and q₁AU.
+        kinkVis.members = [];
+        try {
+            const S9 = state.ens?.memberStride, R = state.ens?.ropesPerMember || 1;
+            if (raw && S9 >= 9) {
+                const q1 = raw.perRope[state.active]?.q1;
+                for (let m = 0; m < Math.min(raw.members, 400); m++) {
+                    kinkVis.members.push([q1[m], Math.abs(state.ens.memberParams[(m * R + state.active) * S9 + 7])]);
+                }
+            }
+        } catch { /* map draws the path alone */ }
+        // How far from a kink that matters, in the rope's own knobs.
+        const mg = kinkMargin(rope);
+        $('fr-kink-margin').textContent = mg.stable
+            ? 'Lundquist ropes here sit below the kink threshold at any field strength.'
+            : a.efolds >= EFOLD_NONLINEAR
+                ? 'This rope crosses the nonlinear line before 1 AU: its twist would turn into writhe in transit, and the fitted orientation would not survive to L1.'
+                : `To reach ${EFOLD_NONLINEAR.toFixed(1)} e-folds before 1 AU this rope would need B₁AU ≈ ${mg.b1AuNeededNt.toFixed(0)} nT `
+                  + `(×${mg.bFactor.toFixed(1)}, exact: e-folds ∝ B)`
+                  + (mg.tauNeeded ? ` or about ${mg.tauNeeded.toFixed(1)} turns of twist with everything else held.`
+                      : `; no twist up to ${mg.tauMax} turns gets there alone (q is held at 4, so that is a lower bound).`);
+        $('fr-kink-panel').dataset.bNeeded = Number.isFinite(mg.b1AuNeededNt) ? mg.b1AuNeededNt.toFixed(2) : '';
+        drawKinkMap();
+        kinkVis.dirty = true;
     } catch (e) {
         $('fr-kink-verdict').textContent = 'stability layer unavailable';
     }
+}
+
+// ── Kink visuals: a renderer over the stability kernel's numbers ─────────────
+// `var` on purpose: renderKink() can run (first ensemble) before this line.
+var kinkVis = { assess: null, rope: null, shape: null, shapeQ: NaN, members: [], exag: true,
+    yaw: 0.6, dirty: true, lastH: -1, lastDraw: 0, hoverH: null };
+function drawKinkMap() {
+    const a = kinkVis.assess;
+    if (!a) return;
+    const lund = kinkVis.rope?.profile === 'lundquist';
+    drawStabilityMap($('fr-kink-map'), {
+        growthAt: kinkGrowth,
+        ropes: lund ? [] : [{ label: `rope ${state.active + 1}`, q0: a.q0, q1: a.q1, tau: a.track[0].tau, members: kinkVis.members }],
+    });
+}
+function drawKinkFrame(force = false) {
+    const a = kinkVis.assess;
+    if (!a) return;
+    const now = performance.now();
+    const hRope = Math.max(0, state.cursorH - (kinkVis.rope.launchOffsetS || 0) / 3600);
+    if (!force && !kinkVis.dirty && Math.abs(hRope - kinkVis.lastH) < 0.25) return;
+    if (!force && now - kinkVis.lastDraw < 90) return;
+    kinkVis.lastDraw = now; kinkVis.lastH = hRope; kinkVis.dirty = false;
+    const lund = kinkVis.rope.profile === 'lundquist';
+    const st = trackAt(a.track, hRope * 3600);
+    // A new eigenmode only when the twist has moved — ~15 ms each.
+    if (!lund && !(Math.abs(st.q - kinkVis.shapeQ) <= 0.04)) {   // NaN-safe: shapeQ starts NaN
+        kinkVis.shape = kinkShape(st.q, st.tau);
+        kinkVis.shapeQ = st.q;
+    }
+    const shape = lund ? null : kinkVis.shape;
+    const amp = kinkAmplitude(lund ? 0 : st.N);
+    const amp1 = kinkAmplitude(lund ? 0 : a.efolds).amplitude;
+    const exagF = Math.max(1, 0.33 / Math.max(amp1, 1e-6));
+    const factor = kinkVis.exag ? exagF : 1;
+    const eps = Math.min(0.6, amp.amplitude * factor);
+    drawKinkTube($('fr-kink-tube'), { shape, q: st.q, eps, yaw: kinkVis.yaw });
+    drawCrossSection($('fr-kink-xs'), { shape, eps });
+    drawGrowthTrack($('fr-kink-track'), { track: a.track, nowH: hRope, nonlinear: EFOLD_NONLINEAR, hoverH: kinkVis.hoverH });
+    const beyond = st.beyond ? ' (past 1 AU)' : '';
+    $('fr-kink-now').textContent = lund ? 'Lundquist — no kink'
+        : `+${hRope.toFixed(1)} h · ${(st.d / AU_KM).toFixed(2)} AU · N ${st.N.toFixed(2)} · amplitude ${(100 * amp.amplitude).toFixed(1)} % of R${beyond}`;
+    $('fr-kink-tube-cap').textContent = !shape ? ''
+        : `Kink mode at q ${st.q.toFixed(2)}: wavelength ${shape.wavelengthR.toFixed(1)} R `
+          + `(${(shape.wavelengthR * st.sigma / AU_KM).toFixed(2)} AU here), growth time `
+          + `${(1 / Math.max(st.gamma, 1e-30) / 3600).toFixed(0)} h. `
+          + (kinkVis.exag ? `Amplitude drawn ×${exagF >= 10 ? exagF.toFixed(0) : exagF.toFixed(1)}.` : 'Amplitude drawn at true size.')
+          + (amp.linear ? '' : ' Past the linear regime: this is the linear mode, not the saturated rope.');
+    view.setKink(shape ? {
+        rope: state.active, eps, kTilde: shape.k,
+        sigmaAu: kernel.sigmaApexKmAt(state.active, state.cursorH * 3600) / AU_KM,
+        label: `kinked axis ${kinkVis.exag ? `×${exagF >= 10 ? exagF.toFixed(0) : exagF.toFixed(1)}` : '(true size)'}`,
+    } : null);
+    const panel = $('fr-kink-panel');
+    panel.dataset.amplitude = amp.amplitude.toExponential(4);
+    panel.dataset.drawnEps = eps.toFixed(5);
+    panel.dataset.wavelengthR = shape ? shape.wavelengthR.toFixed(4) : '';
+}
+for (const [id, ex] of [['fr-kink-exag', true], ['fr-kink-true', false]]) {
+    $(id).addEventListener('click', () => {
+        kinkVis.exag = ex;
+        $('fr-kink-exag').setAttribute('aria-pressed', String(ex));
+        $('fr-kink-true').setAttribute('aria-pressed', String(!ex));
+        drawKinkFrame(true);
+    });
+}
+{
+    const tube = $('fr-kink-tube');
+    let drag = null;
+    tube.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, yaw: kinkVis.yaw }; tube.setPointerCapture(e.pointerId); });
+    tube.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        kinkVis.yaw = drag.yaw + (e.clientX - drag.x) * 0.012;
+        drawKinkFrame(true);
+    });
+    const end = () => { drag = null; };
+    tube.addEventListener('pointerup', end); tube.addEventListener('pointercancel', end);
+    const track = $('fr-kink-track');
+    track.addEventListener('pointermove', (e) => {
+        const a = kinkVis.assess;
+        if (!a) return;
+        const r = track.getBoundingClientRect(), x0 = 34, x1 = r.width - 8;
+        const tEnd = a.track[a.track.length - 1].t / 3600;
+        const hh = (e.clientX - r.left - x0) / (x1 - x0) * tEnd;
+        if (hh < 0 || hh > tEnd) { kinkVis.hoverH = null; track.title = ''; drawKinkFrame(true); return; }
+        kinkVis.hoverH = hh;
+        const s = trackAt(a.track, hh * 3600);
+        track.title = `+${hh.toFixed(1)} h · ${(s.d / AU_KM).toFixed(2)} AU · N ${s.N.toFixed(2)} · q ${s.q.toFixed(2)}`;
+        drawKinkFrame(true);
+    });
+    track.addEventListener('pointerleave', () => { kinkVis.hoverH = null; drawKinkFrame(true); });
+    const map = $('fr-kink-map');
+    map.addEventListener('pointermove', (e) => {
+        const r = map.getBoundingClientRect();
+        const p = mapPick(map, e.clientX - r.left, e.clientY - r.top);
+        map.title = p ? `q ${p.q.toFixed(2)} · τ ${Number.isFinite(p.tau) ? p.tau.toFixed(1) : '∞'} turns · growth ${kinkGrowth(p.q, p.tau).toExponential(1)} per Alfvén time${p.held ? ' (held at q 4)' : ''}` : '';
+    });
+    window.addEventListener('resize', () => { drawKinkMap(); drawKinkFrame(true); });
 }
 
 // ── Assimilation loop (spec §11): the scrub cursor IS the now-line ───────────
@@ -850,6 +1011,7 @@ function tick() {
         drawCharts();
         state._chartDirty = false;
     }
+    drawKinkFrame();
     requestAnimationFrame(tick);
 }
 

@@ -523,6 +523,19 @@ export class HeliosphereView {
         this.weights = w;
     }
 
+    /**
+     * The kink overlay (spec §22, display only): the active rope's kinked
+     * AXIS, drawn inside the raymarched tube. `k` is {rope, eps, kTilde,
+     * q, tau, sigmaAu} from js/flux-rope-stability.js kinkShape/kinkAmplitude
+     * (the page's numbers — nothing is derived here), or null to hide.
+     * Only the axis is drawn because a free-boundary kink is INTERNAL: the
+     * eigenfunction's edge value is a few per cent of its axis value, so the
+     * raymarched boundary correctly stays where it is.
+     */
+    setKink(k) {
+        this.kink = k;
+    }
+
     /** Auxiliary-observer marker (STEREO-A): world [x,y,z] AU, or null. */
     setStaMarker(p) {
         this.staPos = p;
@@ -683,6 +696,52 @@ export class HeliosphereView {
             ctx.lineWidth = 1.5 * dpr;
             ctx.stroke();
         });
+
+        // The kinked axis of the active rope (spec §22). Along the axis
+        // circle (radius d/2, arc s = ψ d/2) the axis is displaced by
+        // ε σ(ψ) in the local normal plane, rotating as −(k̃/σ_apex) s: the
+        // apex mode's wavelength carried along the whole rope (uniform twist
+        // T = 2τ/d is the same everywhere on a Gold–Hoyle rope), so the rope
+        // carries |k̃|·d/(2σ_apex) = |k̃|τ/q helix turns — never fewer than
+        // one (the finite-length cut). σ(ψ) = σ_apex sin²(ψ/2) is the
+        // kernel's own taper (spec §3), which also pins the kink at the
+        // Sun-anchored feet.
+        const K = this.kink;
+        if (K && this.ropes[K.rope] && K.eps > 0 && K.sigmaAu > 0) {
+            const rope = this.ropes[K.rope], fr = this.frames[K.rope];
+            const dt = tS - (rope.launchOffsetS || 0);
+            if (dt > 0) {
+                const dAu = dbmApexKm(rope.d0Rsun * RSUN_KM, rope.v0Kms, rope.wKms, rope.gammaPerKm, dt) / AU_KM;
+                const half = dAu / 2;
+                const nTurns = Math.abs(K.kTilde) * dAu / (2 * K.sigmaAu);
+                ctx.beginPath();
+                let pen = false;
+                const NS = Math.max(240, Math.round(nTurns * 48));
+                for (let i = 0; i <= NS; i++) {
+                    const psi = i / NS * 2 * Math.PI;
+                    const c = Math.cos(psi), sn = Math.sin(psi);
+                    // Axis point and its in-plane normal (toward the circle's centre).
+                    const ax = [0, 1, 2].map((j) => half * (1 - c) * fr.eDir[j] + half * sn * fr.eP[j]);
+                    const n1 = [0, 1, 2].map((j) => c * fr.eDir[j] - sn * fr.eP[j]);
+                    const phi = -Math.sign(K.kTilde || 1) * 2 * Math.PI * nTurns * i / NS;
+                    const sh = Math.sin(psi / 2);
+                    const a = K.eps * K.sigmaAu * sh * sh;
+                    const p = [0, 1, 2].map((j) => ax[j] + a * (Math.cos(phi) * n1[j] + Math.sin(phi) * fr.nHat[j]));
+                    const sp = this._project(p, cam);
+                    if (!sp) { pen = false; continue; }
+                    if (!pen) { ctx.moveTo(sp[0], sp[1]); pen = true; } else ctx.lineTo(sp[0], sp[1]);
+                }
+                ctx.strokeStyle = 'rgba(242, 166, 0, 0.9)';
+                ctx.lineWidth = 1.6 * dpr;
+                ctx.stroke();
+                const top = this._project([0, 1, 2].map((j) => dAu * fr.eDir[j]), cam);
+                if (top && K.label) {
+                    ctx.font = `${10 * dpr}px system-ui, sans-serif`;
+                    ctx.fillStyle = 'rgba(242, 166, 0, 0.9)';
+                    ctx.fillText(K.label, top[0] + 10 * dpr, top[1] + 14 * dpr);
+                }
+            }
+        }
 
         // Labels through the same camera.
         ctx.font = `${11 * dpr}px system-ui, sans-serif`;

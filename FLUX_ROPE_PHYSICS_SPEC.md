@@ -996,6 +996,41 @@ decision must be revisited, not the bound loosened. The live page
 per ensemble (`ensembleEfolds`) and re-weights them on every particle-filter
 update (`summarizeStability`).
 
+**What the kink looks like, and how far a rope is from it (2026-12-13).**
+The layer now draws its own numbers (`js/flux-rope/kink-view.js`, a renderer):
+- `eigenmode(profile, m, k, λ)` (js/flux-rope-instability.js) records the
+  SAME Euler–Lagrange integration (`integrate`'s additive `record` — bit-
+  identical when unused, gated with `Object.is`) at rtol 1e-11 and resamples
+  ξ(r) by cubic Hermite with the ODE's own slope. Gated against an
+  independent fixed-step RK4 (2e-9), against its own free boundary (𝔇 ≈
+  1e-12 at the eigenvalue; 0.22 at 1.3 λ — the NEGATIVE CONTROL), nodeless
+  for the fastest m = 1, ξ(0) → 0 for m = 2.
+- The bake now also writes `GH_KINK_K` — the fastest k̃ per cell — and
+  `kinkShape(q, τ)` solves the eigenvalue at the rope's OWN q at that k̃, so
+  the drawn ξ(r) is an exact eigenfunction, not a grid node's (~15 ms).
+- MEASURED: the Gold–Hoyle free-boundary kink is INTERNAL — ξ(R)/ξ(0) is
+  2 % at q 0.9 and 5 % at q 5. To first order each flux surface shifts by
+  ε ξ(r): the axis winds into a helix of wavelength 2πR/|k̃| (8.3 R at
+  q 0.9, 2.9 R at q 5.5) while the boundary the kernel and the shader use
+  barely moves. That is why the 3-D stage draws only the KINKED AXIS
+  (`view.setKink`, the kernel's sin²(ψ/2) taper pins it at the feet; |k̃|τ/q
+  ≥ 1 helix turns along the rope by the finite-length cut) and never warps
+  the raymarched tube.
+- `kinkAmplitude(N)` = 1 % × e^N — the same seed as the 4.6 line
+  (`SEED_FRACTION`, one number for both) — held at the radius past the line.
+  Every fitted rope's true amplitude is ≤ 3 % of R, so the pages offer an
+  "exaggerated" scale whose multiplier is printed; "true size" is gated to
+  draw exactly the kernel's amplitude (pixel spread < ⅓ of the exaggerated
+  one — the browser control).
+- `kinkMargin(rope)`: e-folds are EXACTLY ∝ B, so the field that reaches the
+  line is B·4.6/N (gated as an identity); the twist that reaches it is a
+  bisection, null when even 40 turns does not (q held at 4 — a lower
+  bound). MEASURED: St. Patrick v1 needs B₁AU ≈ 154 nT (×4.3) and no twist
+  alone gets there; the default sandbox rope ~390 nT. The kink needs a field
+  no observed ICME carries, which restates the coupling decision above.
+- The stability MAP (both pages) is the baked growth over (q, 1/τ) with each
+  rope's transit path q₀ → q₁ and its members at 1 AU — ≤ 3 ropes in colour.
+
 **Not modelled, stated.** The rope is straight, uniformly twisted and
 isolated (no ambient field or flow shear); growth is linear and
 quasi-static; the corona below 21.5 R☉ — where eruption-time kinking

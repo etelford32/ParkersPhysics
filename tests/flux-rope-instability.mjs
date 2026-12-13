@@ -16,7 +16,7 @@
 // the first build used steps over the narrow unstable band.
 
 import * as I from '../js/flux-rope-instability.js';
-import { GH_KINK_Q, GH_KINK_INV_TAU, GH_KINK_GROWTH } from '../js/flux-rope-instability-table.js';
+import { GH_KINK_Q, GH_KINK_INV_TAU, GH_KINK_GROWTH, GH_KINK_K } from '../js/flux-rope-instability-table.js';
 import * as S from '../js/flux-rope-stability.js';
 import * as P from '../js/flux-rope-presets.js';
 import { readFile } from 'node:fs/promises';
@@ -248,6 +248,92 @@ const unstable = (p, opts = {}) => I.fastestGrowth(p, 1, { lamMin: FLOOR * 0.5, 
     check(`real ledger (${n} locks): every ensemble stays far below the nonlinear line`,
         n === 30 && worstP95 < 3 && worstFrac <= 0.02,
         `worst 95th-pct ${worstP95.toFixed(2)} e-folds · worst share past ${S.EFOLD_NONLINEAR.toFixed(1)}: ${(worstFrac * 100).toFixed(1)}%`);
+}
+
+
+// ── 10. The kink's SHAPE and MARGIN (what the visuals draw) ───────────────
+// The eigenfunction is held to an INDEPENDENT fixed-step RK4 of the same
+// Euler–Lagrange ODE (built here from the exported coefficients, not the
+// solver's adaptive integrator), to its own boundary condition, and to the
+// structure every kink has; the margin to the identity N ∝ B.
+{
+    const q = 1.37, k = -1.0, prof = I.goldHoyle(q);
+    const lam = I.largestEigenvalue(prof, 1, k, { lamMin: 1e-10 });
+    const mode = I.eigenmode(prof, 1, k, lam, { n: 49 });
+    check('eigenmode at an eigenvalue satisfies the free boundary (𝔇 ≈ 0)', Math.abs(mode.residual) < 1e-8,
+        `𝔇 ${mode.residual.toExponential(1)}`);
+    const off = I.eigenmode(prof, 1, k, lam * 1.3, { n: 49 });
+    check('NEGATIVE CONTROL: off the eigenvalue the boundary is violated', Math.abs(off.residual) > 1e-2,
+        `𝔇 ${off.residual.toExponential(1)}`);
+    check('the fastest m = 1 kink is nodeless and moves the axis (ξ(0) = max)',
+        mode.nodes === 0 && Math.abs(mode.xi[0] - 1) < 1e-12);
+    // Independent RK4, 24 000 fixed steps from the same regular start.
+    const R0 = 1e-3, N = 48 * 500, h = (1 - R0) / N; // a multiple of the 48 intervals: samples land ON RK4 nodes
+    const fdot = (r, y) => { const c = I.coefficients(prof, 1, k, lam, r); return [y[1] / c.f, c.g * y[0]]; };
+    let y = [1, 0], r = R0;
+    const ref = [[r, y[0]]];
+    for (let i = 0; i < N; i++) {
+        const k1 = fdot(r, y), k2 = fdot(r + h / 2, [y[0] + h / 2 * k1[0], y[1] + h / 2 * k1[1]]);
+        const k3 = fdot(r + h / 2, [y[0] + h / 2 * k2[0], y[1] + h / 2 * k2[1]]);
+        const k4 = fdot(r + h, [y[0] + h * k3[0], y[1] + h * k3[1]]);
+        y = [y[0] + h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]), y[1] + h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1])];
+        r += h; ref.push([r, y[0]]);
+    }
+    const mx = Math.max(...ref.map((e) => Math.abs(e[1])));
+    const sg = ref.at(-1)[1] < 0 ? -1 : 1;
+    let worstXi = 0;
+    for (let i = 0; i < mode.r.length; i++) {
+        const j = Math.round((mode.r[i] - R0) / h);
+        worstXi = Math.max(worstXi, Math.abs(mode.xi[i] - sg * ref[j][1] / mx));
+    }
+    check('eigenfunction matches an independent fixed-step RK4 of the ODE', worstXi < 1e-6,
+        `max |Δξ| ${worstXi.toExponential(1)}`);
+    // Recording is additive: the integrator's answer is bit-identical.
+    const a1 = I.integrate(prof, 1, k, lam), a2 = I.integrate(prof, 1, k, lam, { record: [] });
+    check('integrate(record) leaves the solution bit-identical', Object.is(a1.xi, a2.xi) && Object.is(a1.P, a2.P));
+    // An m = 2 mode does not move the axis (ξ ~ r^{m−1} → 0).
+    const cc = I.circularCylindrical(1, 1, 2.0, 0.6);
+    const f2 = I.fastestGrowth(cc, 2);
+    const m2 = I.eigenmode(cc, 2, f2.k, f2.lam);
+    check('an m = 2 mode leaves the axis in place (ξ(0) → 0)', Math.abs(m2.xi[0]) < 0.01, `ξ(0) ${m2.xi[0].toExponential(1)}`);
+
+    // The baked wavenumber table is the solver's, and kinkK interpolates it.
+    let worstK = 0;
+    for (const [i, j] of [[0, 3], [3, 10]]) {
+        const qq = GH_KINK_Q[j], it = GH_KINK_INV_TAU[i];
+        const f = I.fastestGrowth(I.goldHoyle(qq), 1, { kAbsMin: it * qq, lamMin: 1e-9 });
+        worstK = Math.max(worstK, rel(Number(f.k.toPrecision(6)), GH_KINK_K[i][j]));
+    }
+    check('k̃ table re-derives from fastestGrowth (2 sampled cells)', worstK < 1e-9, `worst ${worstK.toExponential(1)}`);
+    check('kinkK passes through a node; the finite-length cut |k̃| ≥ q/τ holds in every cell',
+        S.kinkK(GH_KINK_Q[10], 1 / GH_KINK_INV_TAU[3]) === GH_KINK_K[3][10]
+        && GH_KINK_INV_TAU.every((it, i) => GH_KINK_Q.every((qq, j) => GH_KINK_K[i][j] === 0 || Math.abs(GH_KINK_K[i][j]) >= it * qq - 1e-9)));
+    const shape = S.kinkShape(1.5, 6);
+    check('kinkShape: an exact eigenfunction at the rope\'s own q (not a grid node)',
+        shape && Math.abs(shape.residual) < 1e-8 && shape.nodes === 0 && shape.wavelengthR > 2 * Math.PI / 2,
+        shape ? `k̃ ${shape.k.toFixed(3)}, wavelength ${shape.wavelengthR.toFixed(2)} R` : 'null');
+    check('kinkShape refuses Lundquist ropes and ropes of ≤ 1 turn',
+        S.kinkShape(1.5, 6, { profile: 'lundquist' }) === null && S.kinkShape(1.5, 0.9) === null);
+
+    // Amplitude: the seed and the nonlinear line are ONE assumption.
+    check('kinkAmplitude reaches the rope radius exactly at EFOLD_NONLINEAR',
+        Math.abs(S.SEED_FRACTION * Math.exp(S.EFOLD_NONLINEAR) - 1) < 1e-12
+        && S.kinkAmplitude(S.EFOLD_NONLINEAR + 1).linear === false && S.kinkAmplitude(6).amplitude === 1);
+
+    // Margin: N ∝ B exactly, so the field it names reaches the line exactly.
+    const rope = { ...P.ST_PATRICK_FIT.rope };
+    const mg = S.kinkMargin(rope);
+    const atB = S.assessRope({ ...rope, b1AuNt: mg.b1AuNeededNt }, { steps: 140 }).efolds;
+    check('kinkMargin: the named B₁AU reaches 4.6 e-folds exactly (N ∝ B)', rel(atB, S.EFOLD_NONLINEAR) < 1e-9,
+        `B₁AU ${rope.b1AuNt} → ${mg.b1AuNeededNt.toFixed(1)} nT (×${mg.bFactor.toFixed(2)})`);
+    const weak = { ...rope, b1AuNt: 60, sigma1AuAu: 0.2, twistTurns: 4, v0Kms: 400 };
+    const mw = S.kinkMargin(weak);
+    const atTau = mw.tauNeeded ? S.assessRope({ ...weak, twistTurns: mw.tauNeeded }, { steps: 140 }).efolds : NaN;
+    check('kinkMargin: the named twist reaches the line (bisection)', mw.tauNeeded > 4 && Math.abs(atTau - S.EFOLD_NONLINEAR) < 1e-3,
+        `τ ${weak.twistTurns} → ${mw.tauNeeded?.toFixed(2)} turns, N ${atTau.toFixed(4)}`);
+    const tr = S.assessRope(rope).track;
+    const mid = S.trackAt(tr, tr[200].t);
+    check('trackAt reproduces a track node', rel(mid.N, tr[200].N) < 1e-12 && rel(mid.q, tr[200].q) < 1e-12);
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall flux-rope instability checks passed');

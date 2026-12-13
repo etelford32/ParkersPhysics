@@ -1,0 +1,412 @@
+/**
+ * flux-rope/kink-view.js — the kink-instability visuals of the Flux Rope
+ * Simulator and the Compounding Watch (FLUX_ROPE_PHYSICS_SPEC.md §22).
+ *
+ * A RENDERER: it draws numbers the PURE kernels computed and derives none.
+ *   – the eigenfunction ξ(r), its wavenumber k̃ and the twist q come from
+ *     js/flux-rope-stability.js `kinkShape` (an exact eigenfunction of
+ *     js/flux-rope-instability.js at the rope's own q);
+ *   – the amplitude comes from `kinkAmplitude` (1 % seed × e^N, the same
+ *     assumption as the 4.6 e-fold line);
+ *   – the growth track is `assessRope(...).track`, the map is `kinkGrowth`
+ *     handed in as a function.
+ *
+ * THE GEOMETRY IS FIRST ORDER AND SAYS SO. To first order in the amplitude
+ * ε the flux surface of radius r₀ moves radially by ε ξ(r₀) cos(θ + k z),
+ * which for the m = 1 kink is the circle SHIFTED by ε ξ(r₀) toward the
+ * angle −k z: the axis becomes a helix of radius ε ξ(0) and wavelength
+ * 2πR/|k̃|, inner surfaces follow it, and — the free-boundary result this
+ * page makes visible — the rope's OUTER boundary barely moves (ξ(R) is a
+ * few per cent of ξ(0) for Gold–Hoyle). The tangential part of the
+ * displacement slides points along each surface and does not change its
+ * shape at first order, so ξ_r alone draws the deformed rope. Field lines
+ * are the unperturbed Gold–Hoyle lines (dθ/dz = q, uniform twist) carried
+ * by the same displacement.
+ *
+ * DISPLAY CHOICES (each printed by the page beside the picture): a straight
+ * segment of the rope two kink wavelengths long, lengths in units of the
+ * rope radius R; an optional, PRINTED amplitude multiplier, because the
+ * true linear amplitude of every rope we can score is ≤ 3 % of R.
+ */
+
+const TAU = Math.PI * 2;
+
+// Rope colours on the map — the validated dark-surface categorical slots
+// 2, 3, 7 (orange, aqua, violet: all-pairs CVD ΔE ≥ 12.8 on #0f1626). Past
+// three ropes fold to a neutral.
+export const ROPE_COLORS = ['#e76624', '#00a888', '#9887ef'];
+export const ROPE_OTHER = '#8b94ad';
+const INK = '#cdd5e4', INK_DIM = '#68718a', GRID_INK = 'rgba(139,148,173,0.18)';
+const AXIS_COL = '#f2a600';
+
+function setup(canvas) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    return { ctx, w, h };
+}
+
+/** ξ at radius r (linear on the eigenmode's uniform samples). */
+function xiAt(shape, r) {
+    const R = shape.r, X = shape.xi, n = R.length;
+    if (r <= R[0]) return X[0];
+    if (r >= R[n - 1]) return X[n - 1];
+    const f = (r - R[0]) / (R[n - 1] - R[0]) * (n - 1);
+    const i = Math.min(n - 2, Math.floor(f)), w = f - i;
+    return X[i] * (1 - w) + X[i + 1] * w;
+}
+
+// ── 1. The tube ──────────────────────────────────────────────────────────
+
+/**
+ * Draw a straight segment of the rope with its kink.
+ * opts: { shape, eps (display amplitude, fraction of R, applied to ξ/ξmax),
+ *         yaw (rad, turn about the rope axis), pitch (rad), note }
+ * shape null ⇒ a straight, labelled "no kink" tube (Lundquist, τ ≤ 1).
+ */
+export function drawKinkTube(canvas, { shape, q = 1, eps = 0, yaw = 0.6, pitch = 0.42 } = {}) {
+    const { ctx, w, h } = setup(canvas);
+    const k = shape ? shape.k : 0;
+    const lam = shape ? shape.wavelengthR : 8;
+    const Lz = Math.min(18, 2 * lam);                       // two wavelengths
+    const scale = Math.min((w - 24) / Lz, (h - 30) / 3.4);  // px per R
+    const cx = w / 2, cy = h / 2 - 4;
+    const cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const proj = (x, y, z) => {
+        const xr = x * cy_ - y * sy_, yr = x * sy_ + y * cy_;
+        return {
+            X: cx + (z - Lz / 2) * scale,
+            Y: cy - (yr * cp + xr * sp) * scale,
+            depth: xr * cp - yr * sp,                  // + toward the viewer
+        };
+    };
+    const shift = (r0, z) => {
+        if (!shape) return [0, 0];
+        const a = eps * xiAt(shape, r0);
+        return [a * Math.cos(-k * z), a * Math.sin(-k * z)];
+    };
+    const light = (() => { const v = [0.55, 0.65, 0.52]; const n = Math.hypot(...v); return v.map((c) => c / n); })();
+
+    // Boundary surface r = 1 as shaded quads, painter-sorted.
+    const NT = 36, NZ = Math.max(48, Math.round(Lz * 6));
+    const quads = [];
+    for (let iz = 0; iz < NZ; iz++) {
+        const z0 = Lz * iz / NZ, z1 = Lz * (iz + 1) / NZ;
+        const s0 = shift(1, z0), s1 = shift(1, z1);
+        for (let it = 0; it < NT; it++) {
+            const t0 = TAU * it / NT, t1 = TAU * (it + 1) / NT;
+            const pts = [
+                proj(Math.cos(t0) + s0[0], Math.sin(t0) + s0[1], z0),
+                proj(Math.cos(t1) + s0[0], Math.sin(t1) + s0[1], z0),
+                proj(Math.cos(t1) + s1[0], Math.sin(t1) + s1[1], z1),
+                proj(Math.cos(t0) + s1[0], Math.sin(t0) + s1[1], z1),
+            ];
+            const tm = 0.5 * (t0 + t1);
+            // Normal in view space (radial, rotated like the points).
+            const nx = Math.cos(tm), ny = Math.sin(tm);
+            const xr = nx * cy_ - ny * sy_, yr = nx * sy_ + ny * cy_;
+            const nv = [0, yr * cp + xr * sp, xr * cp - yr * sp];
+            const lam_ = Math.max(0, nv[1] * light[1] + nv[2] * light[2] + nv[0] * light[0]);
+            quads.push({ pts, depth: pts.reduce((s, p) => s + p.depth, 0) / 4, lam: lam_, front: nv[2] > 0 });
+        }
+    }
+    quads.sort((a, b) => a.depth - b.depth);
+
+    // Field lines, split into the half behind the axis and the half in front.
+    const lines = [];
+    const surfaces = [0.45, 0.8, 1.0];
+    for (const r0 of surfaces) {
+        const nLines = r0 < 0.6 ? 3 : 5;
+        for (let j = 0; j < nLines; j++) {
+            const th0 = TAU * j / nLines + r0 * 1.3;
+            const seg = [];
+            const NZL = NZ * 2;
+            for (let i = 0; i <= NZL; i++) {
+                const z = Lz * i / NZL, th = th0 + q * z, s = shift(r0, z);
+                seg.push(proj(r0 * Math.cos(th) + s[0], r0 * Math.sin(th) + s[1], z));
+            }
+            lines.push({ r0, seg });
+        }
+    }
+    const strokeLines = (front) => {
+        for (const L of lines) {
+            const alpha = L.r0 >= 1 ? 0.85 : 0.55;
+            ctx.lineWidth = L.r0 >= 1 ? 1.4 : 1.1;
+            for (let i = 1; i < L.seg.length; i++) {
+                const a = L.seg[i - 1], b = L.seg[i];
+                const isFront = (a.depth + b.depth) > 0;
+                if (isFront !== front) continue;
+                ctx.strokeStyle = front ? `rgba(170,235,255,${alpha})` : `rgba(120,150,190,${alpha * 0.35})`;
+                ctx.beginPath(); ctx.moveTo(a.X, a.Y); ctx.lineTo(b.X, b.Y); ctx.stroke();
+            }
+        }
+    };
+
+    // Unperturbed axis for reference.
+    const a0 = proj(0, 0, 0), a1 = proj(0, 0, Lz);
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(139,148,173,0.55)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(a0.X, a0.Y); ctx.lineTo(a1.X, a1.Y); ctx.stroke(); ctx.setLineDash([]);
+
+    strokeLines(false);
+    for (const qd of quads) {
+        const c = 0.25 + 0.75 * qd.lam;
+        ctx.fillStyle = qd.front
+            ? `rgba(${Math.round(40 + 60 * c)},${Math.round(90 + 90 * c)},${Math.round(140 + 100 * c)},0.20)`
+            : `rgba(30,50,90,0.16)`;
+        ctx.beginPath();
+        ctx.moveTo(qd.pts[0].X, qd.pts[0].Y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(qd.pts[i].X, qd.pts[i].Y);
+        ctx.closePath(); ctx.fill();
+    }
+    // The kinked axis — the helix of radius ε ξ(0).
+    ctx.strokeStyle = AXIS_COL; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i <= NZ * 2; i++) {
+        const z = Lz * i / (NZ * 2), s = shift(0, z), p = proj(s[0], s[1], z);
+        if (i === 0) ctx.moveTo(p.X, p.Y); else ctx.lineTo(p.X, p.Y);
+    }
+    ctx.stroke();
+    strokeLines(true);
+
+    // Wavelength ruler under the tube.
+    if (shape) {
+        const yR = h - 12, xA = cx - Lz / 2 * scale, xB = xA + lam * scale;
+        ctx.strokeStyle = INK_DIM; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(xA, yR - 4); ctx.lineTo(xA, yR + 4); ctx.moveTo(xA, yR); ctx.lineTo(xB, yR);
+        ctx.moveTo(xB, yR - 4); ctx.lineTo(xB, yR + 4); ctx.stroke();
+        ctx.fillStyle = INK_DIM; ctx.font = '10px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+        ctx.fillText(`one kink wavelength = ${lam.toFixed(1)} R`, xB + 6, yR);
+    } else {
+        ctx.fillStyle = INK_DIM; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('no kink mode — this rope cannot host one', cx, h - 12);
+        ctx.textAlign = 'left';
+    }
+    return { Lz, scale };
+}
+
+// ── 2. The cross-section and the eigenfunction ────────────────────────────
+
+/**
+ * Left: nested flux surfaces r₀ = 0.1 … 1 at z = 0, each shifted by ε ξ(r₀)
+ * (dashed: unperturbed boundary). Right: ξ(r)/ξ(0), the mode itself.
+ */
+export function drawCrossSection(canvas, { shape, eps = 0 } = {}) {
+    const { ctx, w, h } = setup(canvas);
+    const half = Math.min(h, w * 0.45);
+    const cx = half / 2 + 6, cy = h / 2, R = half / 2 - 12;
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(139,148,173,0.5)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    for (let i = 10; i >= 1; i--) {
+        const r0 = i / 10, s = shape ? eps * xiAt(shape, r0) : 0;
+        ctx.strokeStyle = `rgba(170,235,255,${0.25 + 0.5 * (1 - r0)})`;
+        ctx.lineWidth = i === 10 ? 1.6 : 1;
+        ctx.beginPath(); ctx.arc(cx + s * R, cy, r0 * R, 0, TAU); ctx.stroke();
+    }
+    const s0 = shape ? eps * xiAt(shape, 0) : 0;
+    ctx.fillStyle = AXIS_COL; ctx.beginPath(); ctx.arc(cx + s0 * R, cy, 3.2, 0, TAU); ctx.fill();
+    ctx.strokeStyle = INK_DIM; ctx.beginPath(); ctx.arc(cx, cy, 2, 0, TAU); ctx.stroke();
+    ctx.fillStyle = INK_DIM; ctx.font = '10px system-ui, sans-serif';
+    ctx.fillText('cross-section', 6, 12);
+
+    // ξ(r) profile.
+    const x0 = half + 34, x1 = w - 10, y0 = 14, y1 = h - 26;
+    ctx.strokeStyle = GRID_INK; ctx.lineWidth = 1;
+    for (const v of [0, 0.5, 1]) {
+        const y = y1 - v * (y1 - y0);
+        ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+        ctx.fillStyle = INK_DIM; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.fillText(v.toFixed(1), x0 - 4, y);
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (const v of [0, 0.5, 1]) ctx.fillText(v.toFixed(1), x0 + v * (x1 - x0), y1 + 4);
+    ctx.fillText('r / R', (x0 + x1) / 2, y1 + 14);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText('ξ(r) / ξ(0) — the mode', x0, 10);
+    if (shape) {
+        ctx.strokeStyle = AXIS_COL; ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < shape.r.length; i++) {
+            const X = x0 + shape.r[i] * (x1 - x0), Y = y1 - Math.max(-0.1, shape.xi[i]) * (y1 - y0);
+            if (i === 0) ctx.moveTo(X, Y); else ctx.lineTo(X, Y);
+        }
+        ctx.stroke();
+        const xe = shape.xi[shape.xi.length - 1];
+        ctx.fillStyle = INK; ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'right';
+        ctx.fillText(`edge ${(100 * xe).toFixed(0)} %`, x1, y1 - xe * (y1 - y0) - 6);
+        ctx.textAlign = 'left';
+    }
+}
+
+// ── 3. The growth track ──────────────────────────────────────────────────
+
+/**
+ * Two small multiples on one time axis (hours since the rope's launch):
+ * top the kink's e-folds N(t) with the nonlinear line, bottom the twist
+ * q(t) = 2τσ/d. One y scale each — never a dual axis.
+ * opts: { track, nowH, nonlinear, hoverH }
+ */
+export function drawGrowthTrack(canvas, { track, nowH = null, nonlinear = Math.log(100), hoverH = null } = {}) {
+    const { ctx, w, h } = setup(canvas);
+    if (!track?.length) return null;
+    const tEnd = track[track.length - 1].t / 3600;
+    const x0 = 34, x1 = w - 8;
+    const panels = [
+        { key: 'N', label: 'kink e-folds N', top: 14, bot: h * 0.5 - 6,
+          max: Math.max(nonlinear * 1.15, ...track.map((s) => s.N)), fmt: (v) => v.toFixed(1) },
+        { key: 'q', label: 'twist q = 2τσ/d', top: h * 0.5 + 12, bot: h - 22,
+          max: Math.max(1, ...track.map((s) => s.q)) * 1.1, fmt: (v) => v.toFixed(1) },
+    ];
+    const X = (hh) => x0 + Math.min(1, hh / tEnd) * (x1 - x0);
+    ctx.font = '10px system-ui, sans-serif';
+    for (const P of panels) {
+        const Y = (v) => P.bot - v / P.max * (P.bot - P.top);
+        ctx.strokeStyle = GRID_INK; ctx.lineWidth = 1;
+        for (const v of [0, P.max / 2, P.max]) {
+            ctx.beginPath(); ctx.moveTo(x0, Y(v)); ctx.lineTo(x1, Y(v)); ctx.stroke();
+            ctx.fillStyle = INK_DIM; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+            ctx.fillText(P.fmt(v), x0 - 4, Y(v));
+        }
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = INK_DIM;
+        ctx.fillText(P.label, x0, P.top - 3);
+        if (P.key === 'N') {
+            ctx.setLineDash([5, 4]); ctx.strokeStyle = '#ffb36b'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(x0, Y(nonlinear)); ctx.lineTo(x1, Y(nonlinear)); ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillStyle = '#ffb36b'; ctx.textAlign = 'right';
+            ctx.fillText(`nonlinear: 1 % seed → full radius (${nonlinear.toFixed(1)})`, x1, Y(nonlinear) - 4);
+            ctx.textAlign = 'left';
+        }
+        ctx.strokeStyle = P.key === 'N' ? AXIS_COL : '#9dc8f7'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        track.forEach((s, i) => { const xx = X(s.t / 3600), yy = Y(s[P.key]); if (i) ctx.lineTo(xx, yy); else ctx.moveTo(xx, yy); });
+        ctx.stroke();
+    }
+    ctx.fillStyle = INK_DIM; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (let i = 0; i <= 4; i++) {
+        ctx.textAlign = i === 0 ? 'left' : i === 4 ? 'right' : 'center';
+        ctx.fillText(`${(tEnd * i / 4).toFixed(0)} h`, X(tEnd * i / 4), h - 14);
+    }
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    const mark = (hh, col, dash) => {
+        if (hh == null || !(hh >= 0)) return;
+        ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash(dash);
+        ctx.beginPath(); ctx.moveTo(X(hh), 10); ctx.lineTo(X(hh), h - 20); ctx.stroke(); ctx.setLineDash([]);
+    };
+    mark(nowH, 'rgba(79,195,247,0.9)', []);
+    mark(hoverH, 'rgba(205,213,228,0.6)', [2, 3]);
+    return { x0, x1, tEnd };
+}
+
+// ── 4. The stability map ─────────────────────────────────────────────────
+
+/**
+ * The kink growth √λ̃ (per Alfvén time R/v_A) over twist q and length 1/τ,
+ * from the baked table (handed in as `growthAt(q, tau)`), on a dark-surface
+ * sequential blue ramp (near zero recedes into the surface). Each rope is
+ * drawn as its transit path q₀ → q₁ at its own τ, plus its ensemble
+ * members' (q at 1 AU, τ) as dots — ≤ 3 ropes in colour, the rest neutral.
+ * opts: { growthAt, ropes: [{ label, q0, q1, tau, members: [[q, tau], …] }] }
+ */
+const QMIN = 0.3, QMAX = 4.6, GMIN = -3.2, GMAX = -0.55;
+const BLUES = ['#0f1626', '#0e3d7e', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'];
+function rampAt(f) {
+    const x = Math.max(0, Math.min(1, f)) * (BLUES.length - 1);
+    const i = Math.min(BLUES.length - 2, Math.floor(x)), w = x - i;
+    const a = BLUES[i], b = BLUES[i + 1];
+    const c = (s, o) => parseInt(s.slice(o, o + 2), 16);
+    return [1, 3, 5].map((o) => Math.round(c(a, o) * (1 - w) + c(b, o) * w));
+}
+export function mapLayout(w, h) {
+    return { x0: 34, x1: w - 64, y0: 8, y1: h - 30 };
+}
+export function drawStabilityMap(canvas, { growthAt, ropes = [] } = {}) {
+    const { ctx, w, h } = setup(canvas);
+    const L = mapLayout(w, h);
+    const X = (q) => L.x0 + (q - QMIN) / (QMAX - QMIN) * (L.x1 - L.x0);
+    const Y = (it) => L.y0 + it * (L.y1 - L.y0);            // 1/τ: 0 (top, long) → 1
+    const nx = Math.max(2, Math.round((L.x1 - L.x0) / 3)), ny = Math.max(2, Math.round((L.y1 - L.y0) / 3));
+    const img = ctx.createImageData(nx, ny);
+    for (let j = 0; j < ny; j++) {
+        const it = (j + 0.5) / ny, tau = it > 0 ? 1 / it : 1e9;
+        for (let i = 0; i < nx; i++) {
+            const q = QMIN + (i + 0.5) / nx * (QMAX - QMIN);
+            const g = growthAt(q, tau);
+            const f = g > 0 ? (Math.log10(g) - GMIN) / (GMAX - GMIN) : 0;
+            const [r, gg, b] = rampAt(f);
+            const o = 4 * (j * nx + i);
+            img.data[o] = r; img.data[o + 1] = gg; img.data[o + 2] = b; img.data[o + 3] = 255;
+        }
+    }
+    const off = document.createElement('canvas'); off.width = nx; off.height = ny;
+    off.getContext('2d').putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(off, L.x0, L.y0, L.x1 - L.x0, L.y1 - L.y0);
+    // q > 4 is HELD by the rope layer — hatched, not extrapolated.
+    ctx.save(); ctx.beginPath(); ctx.rect(X(4), L.y0, L.x1 - X(4), L.y1 - L.y0); ctx.clip();
+    ctx.strokeStyle = 'rgba(15,22,38,0.55)'; ctx.lineWidth = 1;
+    for (let d = -h; d < w; d += 6) { ctx.beginPath(); ctx.moveTo(X(4) + d, L.y1); ctx.lineTo(X(4) + d + (L.y1 - L.y0), L.y0); ctx.stroke(); }
+    ctx.restore();
+    // Axes.
+    ctx.font = '10px system-ui, sans-serif'; ctx.fillStyle = INK_DIM;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (const q of [0.5, 1, 2, 3, 4]) ctx.fillText(q.toString(), X(q), L.y1 + 3);
+    ctx.fillText('twist q = T·R (radians across the radius)', (L.x0 + L.x1) / 2, L.y1 + 15);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (const [lab, it] of [['∞', 0], ['4', 0.25], ['2', 0.5], ['1.3', 0.75], ['1', 1]]) ctx.fillText(lab, L.x0 - 4, Y(it));
+    ctx.save(); ctx.translate(9, (L.y0 + L.y1) / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center';
+    ctx.fillText('turns τ', 0, 0); ctx.restore();
+    // Colour key.
+    const kx = L.x1 + 12, kw = 10;
+    for (let j = 0; j < L.y1 - L.y0; j++) {
+        const [r, g, b] = rampAt(1 - j / (L.y1 - L.y0));
+        ctx.fillStyle = `rgb(${r},${g},${b})`; ctx.fillRect(kx, L.y0 + j, kw, 1);
+    }
+    ctx.fillStyle = INK_DIM; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    for (const e of [-3, -2, -1]) {
+        const f = (e - GMIN) / (GMAX - GMIN);
+        ctx.fillText(`1e${e}`, kx + kw + 3, L.y1 - f * (L.y1 - L.y0));
+    }
+    ctx.textBaseline = 'top'; ctx.fillText('growth', kx - 2, L.y1 + 3); ctx.fillText('/ t_A', kx - 2, L.y1 + 14);
+    // Ropes: members (dots, 2 px surface ring) then the path arrow, labelled.
+    ropes.forEach((rp, i) => {
+        const col = i < ROPE_COLORS.length ? ROPE_COLORS[i] : ROPE_OTHER;
+        const itOf = (tau) => Math.min(1, 1 / Math.max(1, tau));
+        for (const [q, tau] of rp.members || []) {
+            if (!(q > 0)) continue;
+            const px = X(Math.min(QMAX, Math.max(QMIN, q))), py = Y(itOf(tau));
+            ctx.fillStyle = col; ctx.globalAlpha = 0.55;
+            ctx.beginPath(); ctx.arc(px, py, 2.2, 0, TAU); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        if (rp.q0 > 0 && rp.q1 > 0) {
+            const py = Y(itOf(rp.tau)), xa = X(Math.max(QMIN, rp.q0)), xb = X(Math.min(QMAX, rp.q1));
+            // The path in INK over a 2 px surface ring, so it reads on top
+            // of its own members' dots (which carry the rope's colour).
+            ctx.strokeStyle = '#0f1626'; ctx.lineWidth = 6;
+            ctx.beginPath(); ctx.moveTo(xa, py); ctx.lineTo(xb, py); ctx.stroke();
+            ctx.strokeStyle = INK; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(xa, py); ctx.lineTo(xb, py); ctx.stroke();
+            ctx.fillStyle = INK; ctx.strokeStyle = '#0f1626'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(xb + 7, py); ctx.lineTo(xb - 2, py - 5.5); ctx.lineTo(xb - 2, py + 5.5); ctx.closePath(); ctx.stroke(); ctx.fill();
+            ctx.fillStyle = col; ctx.beginPath(); ctx.arc(xa, py, 3.5, 0, TAU); ctx.stroke(); ctx.fill();
+            // Alternate above / below so ropes at similar τ do not collide.
+            ctx.fillStyle = INK; ctx.textAlign = 'left';
+            ctx.textBaseline = i % 2 ? 'top' : 'bottom';
+            ctx.fillText(rp.label, Math.min(xa, L.x1 - 60), i % 2 ? py + 8 : py - 7);
+        }
+    });
+    return L;
+}
+
+/** The map's inverse, for hover: pixel → (q, τ) or null outside the plot. */
+export function mapPick(canvas, px, py) {
+    const L = mapLayout(canvas.clientWidth, canvas.clientHeight);
+    if (px < L.x0 || px > L.x1 || py < L.y0 || py > L.y1) return null;
+    const q = QMIN + (px - L.x0) / (L.x1 - L.x0) * (QMAX - QMIN);
+    const it = (py - L.y0) / (L.y1 - L.y0);
+    return { q, tau: it > 0 ? 1 / it : Infinity, held: q > 4 };
+}

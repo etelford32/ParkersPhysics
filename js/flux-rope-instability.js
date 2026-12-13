@@ -253,9 +253,13 @@ function rhs(profile, mm, k, lam, r, y) {
  * Dormand–Prince 5(4) with error control, r from R0 to 1. Returns
  * { xi, P, f, D, bt, bz } at r = 1, or null if the step size collapsed.
  */
-export function integrate(profile, mm, k, lam, { rtol = 1e-8, atol = 1e-14 } = {}) {
+export function integrate(profile, mm, k, lam, { rtol = 1e-8, atol = 1e-14, record = null } = {}) {
     let r = R0, y = startValues(profile, mm, k, lam);
     let h = 1e-3;
+    // `record` (optional, additive): an array that receives [r, ξ, P] at the
+    // start and after every accepted step, rescaled with the solution so the
+    // samples stay ONE function (eigenmode() below). Unused ⇒ unchanged.
+    if (record) record.push([r, y[0], y[1]]);
     const a21 = 1 / 5, a31 = 3 / 40, a32 = 9 / 40,
         a41 = 44 / 45, a42 = -56 / 15, a43 = 32 / 9,
         a51 = 19372 / 6561, a52 = -25360 / 2187, a53 = 64448 / 6561, a54 = -212 / 729,
@@ -292,7 +296,11 @@ export function integrate(profile, mm, k, lam, { rtol = 1e-8, atol = 1e-14 } = {
             r += h; y = yn; k1 = k7;
             // Rescale: only ξ(R)'s RATIO to P(R) matters, so overflow is avoidable.
             const s = Math.max(Math.abs(y[0]), Math.abs(y[1]));
-            if (s > 1e100) { y = [y[0] / s, y[1] / s]; k1 = [k1[0] / s, k1[1] / s]; }
+            if (s > 1e100) {
+                y = [y[0] / s, y[1] / s]; k1 = [k1[0] / s, k1[1] / s];
+                if (record) for (const e of record) { e[1] /= s; e[2] /= s; }
+            }
+            if (record) record.push([r, y[0], y[1]]);
         }
         h *= Math.min(5, Math.max(0.2, 0.9 * Math.pow(err || 1e-10, -0.2)));
         if (h < 1e-14) return null;
@@ -441,6 +449,54 @@ export function fastestGrowth(profile, mm, {
     }
     for (const [l, k] of [[fc, c], [fd, d]]) if (l > best.lam) best = { lam: l, k };
     return { lam: best.lam, k: best.k, growth: Math.sqrt(best.lam) };
+}
+
+/**
+ * The radial eigenfunction ξ(r) of mode m at (k, λ) — what an unstable mode
+ * LOOKS like. Integrates the same Euler–Lagrange ODE once, recording every
+ * accepted step, and resamples it on `n` uniform radii with cubic Hermite
+ * interpolation (ξ' = P/f from the ODE itself, so the interpolant carries
+ * the solution's own slope). Normalised to max |ξ| = 1 with the sign that
+ * makes ξ(R) ≥ 0.
+ *
+ * Meaning, to first order in the amplitude ε: the flux surface of radius r
+ * is displaced radially by ε ξ(r) cos(mθ + kz) — so a cross-section is the
+ * nested circles shifted (m = 1) or squeezed (m = 2) by ε ξ(r), and the
+ * rope's boundary is r = R + ε ξ(R) cos(mθ + kz). The tangential part of the
+ * displacement slides points ALONG each surface and does not change its
+ * shape at first order, which is why ξ_r alone draws the deformed rope.
+ *
+ * Returns { r, xi, nodes, residual } — `nodes` the sign changes of ξ inside
+ * (0, R) (the fastest mode is the nodeless one), `residual` the normalised
+ * dispersion 𝔇 at λ (≈ 0 when λ is an eigenvalue — the caller's check).
+ */
+export function eigenmode(profile, mm, k, lam, { n = 49, boundary = 'free' } = {}) {
+    const rec = [];
+    // Tight tolerance: the samples are drawn, and Hermite between adaptive
+    // steps is only as good as the step density (rtol 1e-8 left 2e-5).
+    const end = integrate(profile, mm, k, lam, { record: rec, rtol: 1e-11, atol: 1e-16 });
+    if (!end || rec.length < 2) return null;
+    const rs = new Float64Array(n), xs = new Float64Array(n);
+    let j = 0;
+    for (let i = 0; i < n; i++) {
+        const r = R0 + (1 - R0) * i / (n - 1);
+        while (j < rec.length - 2 && rec[j + 1][0] < r) j++;
+        const [r0, x0, p0] = rec[j], [r1, x1, p1] = rec[j + 1];
+        const hh = r1 - r0, t = hh > 0 ? Math.min(1, Math.max(0, (r - r0) / hh)) : 0;
+        const d0 = p0 / coefficients(profile, mm, k, lam, r0).f;
+        const d1 = p1 / coefficients(profile, mm, k, lam, r1).f;
+        const t2 = t * t, t3 = t2 * t;
+        rs[i] = r;
+        xs[i] = (2 * t3 - 3 * t2 + 1) * x0 + (t3 - 2 * t2 + t) * hh * d0
+            + (-2 * t3 + 3 * t2) * x1 + (t3 - t2) * hh * d1;
+    }
+    let mx = 0;
+    for (const v of xs) mx = Math.max(mx, Math.abs(v));
+    const sgn = xs[n - 1] < 0 ? -1 : 1;
+    for (let i = 0; i < n; i++) xs[i] = sgn * xs[i] / (mx || 1);
+    let nodes = 0;
+    for (let i = 1; i < n - 1; i++) if (xs[i] * xs[i + 1] < 0) nodes++;
+    return { m: mm, k, lam, r: rs, xi: xs, nodes, residual: dispersion(profile, mm, k, lam, { boundary }) };
 }
 
 /** Growth of modes 1…mMax; `dominant` is the fastest. */

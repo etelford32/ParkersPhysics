@@ -150,4 +150,51 @@ test.describe('flux-rope simulator', () => {
         await expect(panel).toHaveAttribute('data-verdict', 'stable', { timeout: 10_000 });
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
+
+    test('kink visuals (spec §22): the mode is drawn, its amplitude scale is honest', async ({ page }) => {
+        await expect(page.locator('#fr-s-phit')).not.toHaveText('—', { timeout: 20_000 });
+        const panel = page.locator('#fr-kink-panel');
+        await page.locator('#fr-play').click();                       // freeze the clock
+        await page.locator('#fr-time').fill('24');
+        await expect(panel).toHaveAttribute('data-wavelength-r', /^\d+\.\d+$/, { timeout: 10_000 });
+        await expect(page.locator('#fr-kink-tube-cap')).toHaveText(/wavelength \d+\.\d R .* Amplitude drawn ×\d/);
+        await expect(page.locator('#fr-kink-margin')).toHaveText(/B₁AU ≈ \d+ nT \(×\d+\.\d, exact/);
+        // The amber kinked axis on the tube canvas: its vertical spread in
+        // pixels. Exaggerated it winds visibly; at TRUE size (1 % × e^N on a
+        // quiet fitted rope) it is a straight line — the negative control.
+        const axisSpread = () => page.evaluate(() => {
+            const c = document.getElementById('fr-kink-tube');
+            const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+            let lo = Infinity, hi = -Infinity;
+            for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+                const o = 4 * (y * c.width + x);
+                if (d[o] > 200 && d[o + 1] > 120 && d[o + 1] < 200 && d[o + 2] < 80 && d[o + 3] > 200) { lo = Math.min(lo, y); hi = Math.max(hi, y); }
+            }
+            return (hi - lo) / (window.devicePixelRatio || 1);
+        });
+        const exag = await axisSpread();
+        const epsExag = parseFloat(await panel.getAttribute('data-drawn-eps'));
+        await page.locator('#fr-kink-true').click();
+        await expect(page.locator('#fr-kink-tube-cap')).toHaveText(/true size/);
+        const truth = await axisSpread();
+        const epsTrue = parseFloat(await panel.getAttribute('data-drawn-eps'));
+        expect(epsExag).toBeGreaterThan(5 * epsTrue);
+        expect(exag).toBeGreaterThan(15);
+        expect(truth).toBeLessThan(exag / 3);
+        // The drawn amplitude IS the kernel's: 1 % × e^N, never more.
+        expect(epsTrue).toBeCloseTo(parseFloat(await panel.getAttribute('data-amplitude')), 4);
+        // Push it past the line: the caption says the picture is the linear mode.
+        await page.locator('#p-twistTurns').fill('12');
+        await page.locator('#p-sigma1AuAu').fill('0.2');
+        await page.locator('#p-b1AuNt').fill('60');
+        await page.locator('#p-v0Kms').fill('400');
+        await page.locator('#fr-time').fill('90');
+        await expect(panel).toHaveAttribute('data-verdict', 'nonlinear', { timeout: 10_000 });
+        await expect(page.locator('#fr-kink-tube-cap')).toHaveText(/Past the linear regime/, { timeout: 10_000 });
+        // Lundquist: no kink mode to draw.
+        await page.locator('#p-profile').selectOption('lundquist');
+        await expect(panel).toHaveAttribute('data-wavelength-r', '', { timeout: 10_000 });
+        await expect(page.locator('#fr-kink-margin')).toHaveText(/Lundquist/);
+        expect(errors, errors.join('\n')).toHaveLength(0);
+    });
 });
