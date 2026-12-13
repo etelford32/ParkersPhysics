@@ -204,6 +204,53 @@ const NO_DISTORTION: Distortion = Distortion { shape: 1.0, boost: 1.0 };
 /// flattening g(θ) = 1/√(A·cos²θ + sin²θ/A). Returns the identity when all
 /// mechanisms are off, on-axis, or in the (unphysical) degenerate
 /// geometries near the footpoints.
+/// cos θ of point `p` in the rope's cross-section, θ measured from the
+/// anti-Sunward direction ô projected into the cross-section plane (θ = 0
+/// the rope's leading edge, θ = π its trailing edge). None in the
+/// degenerate geometries (on-axis, near the footpoints).
+#[allow(clippy::too_many_arguments)]
+fn cross_section_cos(
+    frame: &Frame,
+    half_d: f64,
+    psi: f64,
+    qu: f64,
+    w: f64,
+    rho_ip: f64,
+    p: V3,
+    s: f64,
+) -> Option<f64> {
+    if s < 1e-6 {
+        return None;
+    }
+    let t_hat = [
+        psi.sin() * frame.e_dir[0] + psi.cos() * frame.e_p[0],
+        psi.sin() * frame.e_dir[1] + psi.cos() * frame.e_p[1],
+        psi.sin() * frame.e_dir[2] + psi.cos() * frame.e_p[2],
+    ];
+    let q_hat_u = qu / rho_ip;
+    let q_hat_w = w / rho_ip;
+    let n_pt = add3(
+        scale(frame.e_dir, half_d + half_d * q_hat_u),
+        scale(frame.e_p, half_d * q_hat_w),
+        [0.0, 0.0, 0.0],
+    );
+    let n_norm = dot(n_pt, n_pt).sqrt();
+    if n_norm < 1e-3 {
+        return None;
+    }
+    let r_hat = scale([p[0] - n_pt[0], p[1] - n_pt[1], p[2] - n_pt[2]], 1.0 / s);
+    let u_hat = scale(n_pt, 1.0 / n_norm);
+    // Anti-Sunward direction projected into the cross-section plane (⊥ t̂).
+    let ut = dot(u_hat, t_hat);
+    let mut o = [u_hat[0] - ut * t_hat[0], u_hat[1] - ut * t_hat[1], u_hat[2] - ut * t_hat[2]];
+    let on = dot(o, o).sqrt();
+    if on < 1e-9 {
+        return None;
+    }
+    o = scale(o, 1.0 / on);
+    Some(dot(r_hat, o))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn boundary_distortion(
     front_c: f64,
@@ -221,35 +268,16 @@ fn boundary_distortion(
     if (front_c <= 0.0 && rear_c <= 0.0 && pancake_a <= 1.0) || s < 1e-6 {
         return NO_DISTORTION;
     }
-    let t_hat = [
-        psi.sin() * frame.e_dir[0] + psi.cos() * frame.e_p[0],
-        psi.sin() * frame.e_dir[1] + psi.cos() * frame.e_p[1],
-        psi.sin() * frame.e_dir[2] + psi.cos() * frame.e_p[2],
-    ];
-    let q_hat_u = qu / rho_ip;
-    let q_hat_w = w / rho_ip;
-    let n_pt = add3(
-        scale(frame.e_dir, half_d + half_d * q_hat_u),
-        scale(frame.e_p, half_d * q_hat_w),
-        [0.0, 0.0, 0.0],
-    );
-    let n_norm = dot(n_pt, n_pt).sqrt();
-    if n_norm < 1e-3 {
+    let Some(cos_th) = cross_section_cos(frame, half_d, psi, qu, w, rho_ip, p, s) else {
         return NO_DISTORTION;
-    }
-    let r_hat = scale([p[0] - n_pt[0], p[1] - n_pt[1], p[2] - n_pt[2]], 1.0 / s);
-    let u_hat = scale(n_pt, 1.0 / n_norm);
-    // Anti-Sunward direction projected into the cross-section plane (⊥ t̂).
-    let ut = dot(u_hat, t_hat);
-    let mut o = [u_hat[0] - ut * t_hat[0], u_hat[1] - ut * t_hat[1], u_hat[2] - ut * t_hat[2]];
-    let on = dot(o, o).sqrt();
-    if on < 1e-9 {
-        return NO_DISTORTION;
-    }
-    o = scale(o, 1.0 / on);
-    let cos_th = dot(r_hat, o);
+    };
     let f = 1.0 - front_c.clamp(0.0, 0.6) * (1.0 + cos_th) * 0.5
         - rear_c.clamp(0.0, 0.75) * (1.0 - cos_th) * 0.5;
+    distortion_from(f, pancake_a, cos_th)
+}
+
+/// §18 flattening composed with an odd-lobe factor f.
+fn distortion_from(f: f64, pancake_a: f64, cos_th: f64) -> Distortion {
     // §18 even flattening: 1/√(A·cos²θ + sin²θ/A) — thinned along ô (θ = 0
     // and θ = π), widened transverse (θ = ±π/2). Area-preserving.
     let g = if pancake_a > 1.0 {
@@ -260,6 +288,34 @@ fn boundary_distortion(
         1.0
     };
     Distortion { shape: g * f, boost: 1.0 / f }
+}
+
+/// `boundary_distortion` with the combined §19.3 lobes: both amplitudes
+/// already composed and capped by the caller at `cap`.
+#[allow(clippy::too_many_arguments)]
+fn boundary_distortion_capped(
+    front_c: f64,
+    rear_c: f64,
+    cap: f64,
+    pancake_a: f64,
+    frame: &Frame,
+    half_d: f64,
+    psi: f64,
+    qu: f64,
+    w: f64,
+    rho_ip: f64,
+    p: V3,
+    s: f64,
+) -> Distortion {
+    if s < 1e-6 {
+        return NO_DISTORTION;
+    }
+    let Some(cos_th) = cross_section_cos(frame, half_d, psi, qu, w, rho_ip, p, s) else {
+        return NO_DISTORTION;
+    };
+    let f = 1.0 - front_c.clamp(0.0, cap) * (1.0 + cos_th) * 0.5
+        - rear_c.clamp(0.0, cap) * (1.0 - cos_th) * 0.5;
+    distortion_from(f.max(1e-3), pancake_a, cos_th)
 }
 
 /// Evaluate the rope field at heliocentric point `p` [km], `t_s` seconds
@@ -281,6 +337,30 @@ pub fn field_at_dyn(
     p: V3,
     dbm: &SegDbm,
     rear_c: f64,
+) -> FieldSample {
+    field_at_eroded(params, frame, t_s, p, dbm, rear_c, 0.0, 0.0, 0.0, 0.0)
+}
+
+/// §19.3: `field_at_dyn` with the rope's outer shell PEELED by interface
+/// reconnection — `erode_front` / `erode_rear` are the peeled depths at the
+/// leading / trailing pole as fractions of the boundary radius, on the
+/// same odd-lobe shape as §15/§16: the boundary at angle θ moves in to
+/// σ·(1 − e_f(1+cosθ)/2 − e_r(1−cosθ)/2). The field inside is UNCHANGED
+/// (no boost — reconnected flux has LEFT the rope, unlike compressed flux);
+/// the peeled shell is simply no longer this rope's. Both 0 is
+/// `field_at_dyn` bit-for-bit.
+#[allow(clippy::too_many_arguments)]
+pub fn field_at_eroded(
+    params: &RopeParams,
+    frame: &Frame,
+    t_s: f64,
+    p: V3,
+    dbm: &SegDbm,
+    rear_c: f64,
+    erode_front: f64,
+    erode_rear: f64,
+    press_front: f64,
+    press_rear: f64,
 ) -> FieldSample {
     let d = dbm.apex_km(t_s);
     if d <= 0.0 {
@@ -316,15 +396,34 @@ pub fn field_at_dyn(
     // σ_eff = σ·f, field structure mapped to the reference profile via
     // ŝ = s/f with a flux-conservation boost 1/f. f = 1 when both are off —
     // bit-identical v1 path.
-    let dist = boundary_distortion(
-        params.front_c, rear_c, params.pancake_a, frame, half_d, psi, qu, w, rho_ip, p, s,
-    );
+    // §19.3 contact squeeze composes with the §15 front / §16 rear lobes
+    // multiplicatively (1 − c) = (1 − c_lobe)(1 − c_press); both 0 leaves
+    // the call — and every pin — exactly as before.
+    let dist = if press_front > 0.0 || press_rear > 0.0 {
+        let fc = 1.0 - (1.0 - params.front_c.clamp(0.0, 0.6)) * (1.0 - press_front.clamp(0.0, PRESS_CAP));
+        let rcc = 1.0 - (1.0 - rear_c.clamp(0.0, 0.75)) * (1.0 - press_rear.clamp(0.0, PRESS_CAP));
+        boundary_distortion_capped(fc, rcc, 0.9375, params.pancake_a, frame, half_d, psi, qu, w, rho_ip, p, s)
+    } else {
+        boundary_distortion(
+            params.front_c, rear_c, params.pancake_a, frame, half_d, psi, qu, w, rho_ip, p, s,
+        )
+    };
     let sigma_eff = sigma * dist.shape;
     if s >= sigma_eff {
         return FieldSample::default();
     }
     let s_ref = s / dist.shape;
     let boost = dist.boost;
+    if erode_front > 0.0 || erode_rear > 0.0 {
+        if let Some(c) = cross_section_cos(frame, half_d, psi, qu, w, rho_ip, p, s) {
+            let cut = 1.0
+                - erode_front.clamp(0.0, ERO_MAX) * (1.0 + c) * 0.5
+                - erode_rear.clamp(0.0, ERO_MAX) * (1.0 - c) * 0.5;
+            if s_ref >= sigma * cut {
+                return FieldSample::default();
+            }
+        }
+    }
 
     // Local field frame: tangent, radial, poloidal.
     let t_hat = [
@@ -515,6 +614,16 @@ pub struct TrainCfg {
     /// §21 east–west drag drift amplitude [deg]: Δφ = this ·
     /// clamp((v₀−w)/w, −1, 1). 0 = off.
     pub defl_ew_deg: f64,
+    /// §19.3 interface reconnection rate M (inflow / Alfvén speed) between
+    /// ropes MERGED by an ε = 0 contact. 0 = off (bit-identical). Needs
+    /// `momentum_enabled` with restitution 0 — only merged pairs share a
+    /// lasting interface.
+    pub recon_m: f64,
+    /// §19.3 contact pressure between MERGED ropes: each merged pair is
+    /// squeezed at its interface until the two boundaries just touch, the
+    /// squeeze split so the compressed fields balance (|B| equal across the
+    /// interface). false = merged ropes overlap and are summed (legacy).
+    pub merge_contact: bool,
 }
 
 impl Default for TrainCfg {
@@ -529,6 +638,8 @@ impl Default for TrainCfg {
             wake_refresh_h: 0.0,
             defl_pair: 0.0,
             defl_ew_deg: 0.0,
+            recon_m: 0.0,
+            merge_contact: false,
         }
     }
 }
@@ -559,6 +670,67 @@ pub struct RopeDyn {
     /// §19.2: this follower's contact merged it with its leader (ε = 0 and
     /// closing) — the two fly on as one co-moving body.
     pub merged: bool,
+    /// §19.3: magnetic shear [deg] across the interface with the leader at
+    /// contact (NaN = no merged interface / reconnection off).
+    pub shear_deg: f64,
+    /// §19.3: how deep reconnection has peeled this rope, front and rear.
+    pub ero: Erosion,
+    /// §19.3: the contact squeeze on this rope's front and rear (fractions
+    /// of the pole radius, flux-conserving like §15/§16).
+    pub press: Erosion,
+    /// §19.3: first time the contact squeeze on this follower's interface
+    /// hit PRESS_CAP and the two still overlapped (NaN = never).
+    pub press_capped_s: f64,
+}
+
+/// §19.3 erosion tracks: the peeled depth of a rope's FRONT (eaten by the
+/// leader it merged with) and REAR (eaten by the follower that merged with
+/// it), as fractions of the local boundary radius, sampled every
+/// `ERO_DT_S` from `t0_s` (s after epoch). Depths are monotone; before
+/// `t0_s` and with reconnection off they are 0.
+#[derive(Clone, Copy, Debug)]
+pub struct Erosion {
+    pub t0_s: f64,
+    pub n: usize,
+    pub front: [f32; ERO_N],
+    pub rear: [f32; ERO_N],
+}
+
+/// Contact squeeze ceiling — the §16 rear_c ceiling (X ≤ 4).
+pub const PRESS_CAP: f64 = 0.75;
+/// Erosion track length and step: 20 days at 1 h.
+pub const ERO_N: usize = 480;
+pub const ERO_DT_S: f64 = 3600.0;
+/// A rope peeled past this fraction of its radius is treated as consumed
+/// at that side (the profile there is all guide field anyway).
+pub const ERO_MAX: f64 = 0.9;
+/// ICME proton density n = N1AU·(r/1 AU)^(−EXP) [cm⁻³] for the interface
+/// Alfvén speed — the SAME recalled law the §22 stability layer uses
+/// (`js/flux-rope-stability.js` DENSITY; a JS gate pins the two equal).
+/// verified: false.
+pub const RECON_N1AU_CM3: f64 = 8.0;
+pub const RECON_N_EXP: f64 = 2.4;
+/// Alfvén speed [km/s] for 1 nT and 1 cm⁻³ of protons.
+pub const VA_PER_NT: f64 = 21.8122;
+
+impl Erosion {
+    pub const NONE: Erosion = Erosion { t0_s: 0.0, n: 0, front: [0.0; ERO_N], rear: [0.0; ERO_N] };
+
+    /// (front, rear) peeled fractions at train time t — linear between
+    /// samples, held after the last one.
+    pub fn at(&self, t_s: f64) -> (f64, f64) {
+        if self.n == 0 || t_s <= self.t0_s {
+            return (0.0, 0.0);
+        }
+        let x = (t_s - self.t0_s) / ERO_DT_S;
+        let i = x.floor() as usize;
+        if i + 1 >= self.n {
+            return (self.front[self.n - 1] as f64, self.rear[self.n - 1] as f64);
+        }
+        let f = x - i as f64;
+        let lerp = |a: &[f32; ERO_N]| a[i] as f64 + (a[i + 1] as f64 - a[i] as f64) * f;
+        (lerp(&self.front), lerp(&self.rear))
+    }
 }
 
 #[inline]
@@ -641,6 +813,10 @@ pub fn train_dyn(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut Vec<RopeDyn>) {
             frame: r.frame,
             contact_s: f64::NAN,
             merged: false,
+            shear_deg: f64::NAN,
+            ero: Erosion::NONE,
+            press: Erosion::NONE,
+            press_capped_s: f64::NAN,
         });
     }
     if !cfg.enabled || ropes.len() < 2 {
@@ -797,6 +973,10 @@ pub fn train_dyn(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut Vec<RopeDyn>) {
             }
         }
     }
+    // Pass 3 — §19.3 interface reconnection between MERGED ropes.
+    if (cfg.recon_m > 0.0 || cfg.merge_contact) && cfg.momentum_enabled && cfg.restitution <= 0.0 {
+        merge_interfaces(ropes, cfg, out);
+    }
 }
 
 /// The co-moving body rope `k` belongs to (spec §19.2 pile-ups): `k` plus
@@ -826,6 +1006,218 @@ fn merged_body(out: &[RopeDyn], k: usize, other: usize, e: f64) -> Vec<usize> {
         }
     }
     body
+}
+
+/// Boundary shape factor at the leading (cos θ = +1) or trailing (−1)
+/// pole: the §15/§16 odd lobe times the §18 flattening — exactly
+/// `boundary_distortion` evaluated on the apex line.
+fn pole_shape(params: &RopeParams, rear_c: f64, cos_th: f64) -> f64 {
+    let f = 1.0 - params.front_c.clamp(0.0, 0.6) * (1.0 + cos_th) * 0.5
+        - rear_c.clamp(0.0, 0.75) * (1.0 - cos_th) * 0.5;
+    let g = if params.pancake_a > 1.0 { 1.0 / params.pancake_a.min(6.0).sqrt() } else { 1.0 };
+    g * f
+}
+
+/// Interface field of one rope: B [nT] at its pole, `depth` (peeled
+/// fraction) inside the boundary along the apex line, evaluated with the
+/// UNERODED field (the peeled shell is what the reconnection consumed;
+/// what it meets next is the field that was underneath it).
+fn pole_field(
+    r: &RopeEntry,
+    dy: &RopeDyn,
+    rear_c: f64,
+    t_s: f64,
+    front: bool,
+    depth: f64,
+) -> Option<(V3, f64)> {
+    let age = t_s - r.t_launch_s;
+    if age <= 0.0 {
+        return None;
+    }
+    let d = dy.dbm.apex_km(age);
+    let sig = sigma_apex_km(r.params.sigma_1au_au * AU_KM, d, r.params.n_sigma);
+    let c = if front { 1.0 } else { -1.0 };
+    let shape = pole_shape(&r.params, rear_c, c);
+    let s = sig * shape * (1.0 - depth.clamp(0.0, ERO_MAX)) * (1.0 - 1e-6);
+    let p = scale(dy.frame.e_dir, d + c * s);
+    let fs = field_at_dyn(&r.params, &dy.frame, age, p, &dy.dbm, rear_c);
+    if !fs.inside {
+        return None;
+    }
+    Some((fs.b, sig * shape))
+}
+
+/// §19.3 contact squeeze for one merged interface: remove the overlap `o`
+/// [km] between pole radii `ai` (leader rear) and `aj` (follower front),
+/// split so the COMPRESSED fields balance, b_i/(1−c_i) = b_j/(1−c_j) (low
+/// β: magnetic pressure carries the interface), with a_i c_i + a_j c_j = o.
+/// The weaker side gives way more. Each c is capped at PRESS_CAP; what the
+/// caps cannot remove is returned as the leftover overlap [km].
+pub fn contact_squeeze(o: f64, ai: f64, aj: f64, bi: f64, bj: f64) -> (f64, f64, f64) {
+    if !(o > 0.0) || ai <= 0.0 || aj <= 0.0 {
+        return (0.0, 0.0, 0.0);
+    }
+    let r = bj / bi.max(1e-12);
+    let mut ci = (o - aj * (1.0 - r)) / (ai + aj * r);
+    let mut cj;
+    if ci <= 0.0 {
+        ci = 0.0;
+        cj = o / aj;
+    } else {
+        cj = 1.0 - r * (1.0 - ci);
+        if cj < 0.0 {
+            cj = 0.0;
+            ci = o / ai;
+        }
+    }
+    // Caps: a side at its cap passes the rest to the other, once.
+    if ci > PRESS_CAP {
+        ci = PRESS_CAP;
+        cj = ((o - ai * ci) / aj).max(cj);
+    }
+    if cj > PRESS_CAP {
+        cj = PRESS_CAP;
+        ci = ((o - aj * cj) / ai).max(ci).min(PRESS_CAP);
+    }
+    let left = (o - ai * ci - aj * cj).max(0.0);
+    (ci, cj, left)
+}
+
+/// §19.3 what happens at the interface of two MERGED ropes (spec FLUX_ROPE_
+/// PHYSICS_SPEC.md §19.3). A merged pair co-moves, but both keep expanding,
+/// so without this they flew INTO each other and were summed (measured: two
+/// merged ropes overlapped by ~half a radius by 1 AU). For each follower j
+/// merged into leader i, from the contact on, every ERO_DT_S:
+///   1. CONTACT (cfg.merge_contact): the overlap of the two pole radii
+///      (each already peeled) is removed by squeezing both sides —
+///      `contact_squeeze`, flux-conserving like §15/§16, split by magnetic
+///      pressure balance, capped at PRESS_CAP (the leftover is reported);
+///   2. RECONNECTION (cfg.recon_m > 0): the fields that meet are the
+///      leader's at its TRAILING pole and the follower's at its LEADING
+///      pole, at their peeled depths, boosted by the squeeze; shear θ between
+///      them; reconnecting component |B|·sin(θ/2) each; E = M·v_A·B̄ with
+///      B̄ = 2b_i b_j/(b_i+b_j) and v_A from B̄ and the recalled ICME
+///      density; each side peeled at E/b_k (the sheet consumes the SAME flux
+///      per unit length from both). In reference coordinates the squeeze
+///      cancels out of the depth rate except through E — compression drives
+///      reconnection by strengthening the field it brings together.
+/// The interface is taken on each rope's own apex line. Nothing here
+/// changes the kinematics (mass, drag): disclosed.
+fn merge_interfaces(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut [RopeDyn]) {
+    let pairs: Vec<(usize, usize, f64)> = (0..ropes.len())
+        .filter(|&j| out[j].merged && out[j].lead >= 0 && out[j].contact_s.is_finite())
+        .map(|j| (out[j].lead as usize, j, out[j].contact_s))
+        .collect();
+    if pairs.is_empty() {
+        return;
+    }
+    let t0 = pairs.iter().map(|p| p.2).fold(f64::INFINITY, f64::min);
+    let m = cfg.recon_m.clamp(0.0, 1.0);
+    let n_steps = ERO_N;
+    let n = ropes.len();
+    let (mut ef, mut er) = (vec![[0.0f32; ERO_N]; n], vec![[0.0f32; ERO_N]; n]);
+    let (mut pf, mut pr) = (vec![[0.0f32; ERO_N]; n], vec![[0.0f32; ERO_N]; n]);
+    for &(i, j, tc) in &pairs {
+        let (mut ei, mut ej) = (0.0f64, 0.0f64);
+        let mut shear_at_contact = f64::NAN;
+        let mut capped = f64::NAN;
+        for k in 0..n_steps {
+            let t = t0 + k as f64 * ERO_DT_S;
+            let (mut ci, mut cj) = (0.0f64, 0.0f64);
+            if t > tc {
+                let rc_i = rear_c_at(ropes, out, cfg, i, t);
+                let rc_j = rear_c_at(ropes, out, cfg, j, t);
+                let fi = pole_field(&ropes[i], &out[i], rc_i, t, false, ei);
+                let fj = pole_field(&ropes[j], &out[j], rc_j, t, true, ej);
+                if let (Some((bi, ai)), Some((bj, aj))) = (fi, fj) {
+                    let (mi, mj) = (norm(bi), norm(bj));
+                    if cfg.merge_contact {
+                        let di = out[i].dbm.apex_km(t - ropes[i].t_launch_s);
+                        let dj = out[j].dbm.apex_km(t - ropes[j].t_launch_s);
+                        let (ai_p, aj_p) = (ai * (1.0 - ei), aj * (1.0 - ej));
+                        let o = (dj + aj_p) - (di - ai_p);
+                        let (a, b, left) = contact_squeeze(o, ai_p, aj_p, mi, mj);
+                        ci = a;
+                        cj = b;
+                        if left > 1e-6 * (ai_p + aj_p) && capped.is_nan() {
+                            capped = t;
+                        }
+                    }
+                    if m > 0.0 && mi > 0.0 && mj > 0.0 && ei < ERO_MAX && ej < ERO_MAX {
+                        let cos = (dot(bi, bj) / (mi * mj)).clamp(-1.0, 1.0);
+                        let th = cos.acos();
+                        if shear_at_contact.is_nan() {
+                            shear_at_contact = th.to_degrees();
+                        }
+                        let half = (0.5 * th).sin();
+                        // Reconnecting components at the SQUEEZED boundary.
+                        let (ri_b, rj_b) = (mi * half / (1.0 - ci), mj * half / (1.0 - cj));
+                        if ri_b > 1e-9 && rj_b > 1e-9 {
+                            let b_bar = 2.0 * ri_b * rj_b / (ri_b + rj_b);
+                            let age_i = t - ropes[i].t_launch_s;
+                            let x = out[i].dbm.apex_km(age_i) / AU_KM;
+                            let n_cm3 = RECON_N1AU_CM3 * x.powf(-RECON_N_EXP);
+                            let va = VA_PER_NT * b_bar / n_cm3.sqrt();
+                            let e_field = m * va * b_bar; // km/s · nT
+                            // Physical peel speed E/b_comp over the squeezed
+                            // radius a(1−c): in reference depth that is
+                            // E·dt/(b_rec·a) — the squeeze cancels.
+                            ei = (ei + e_field / (mi * half) * ERO_DT_S / ai).min(ERO_MAX);
+                            ej = (ej + e_field / (mj * half) * ERO_DT_S / aj).min(ERO_MAX);
+                        }
+                    }
+                }
+            }
+            er[i][k] = er[i][k].max(ei as f32);
+            ef[j][k] = ef[j][k].max(ej as f32);
+            pr[i][k] = pr[i][k].max(ci as f32);
+            pf[j][k] = pf[j][k].max(cj as f32);
+        }
+        out[j].shear_deg = shear_at_contact;
+        out[j].press_capped_s = capped;
+    }
+    let nz = |a: &[f32; ERO_N]| a.iter().any(|&v| v > 0.0);
+    for (k, d) in out.iter_mut().enumerate() {
+        if nz(&ef[k]) || nz(&er[k]) {
+            d.ero = Erosion { t0_s: t0, n: n_steps, front: ef[k], rear: er[k] };
+        }
+        if nz(&pf[k]) || nz(&pr[k]) {
+            d.press = Erosion { t0_s: t0, n: n_steps, front: pf[k], rear: pr[k] };
+        }
+    }
+}
+
+/// Poloidal (azimuthal) flux removed from rope k at one pole, as a fraction
+/// of the flux that pole carried — the flux-per-length integral ∫B_φ ds
+/// from the peeled boundary out to the original one (Lundquist: 1 − J0(αs);
+/// Gold–Hoyle: ln(1 + T²s²)), at train time t.
+pub fn eroded_flux_fraction(r: &RopeEntry, dy: &RopeDyn, t_s: f64, front: bool) -> f64 {
+    let (ef, er) = dy.ero.at(t_s);
+    let e = if front { ef } else { er };
+    if e <= 0.0 {
+        return 0.0;
+    }
+    let age = t_s - r.t_launch_s;
+    if age <= 0.0 {
+        return 0.0;
+    }
+    let keep = 1.0 - e.clamp(0.0, ERO_MAX);
+    match r.params.profile {
+        Profile::Lundquist => {
+            let full = 1.0 - j0(J0_ZERO1);
+            1.0 - (1.0 - j0(J0_ZERO1 * keep)) / full
+        }
+        Profile::GoldHoyle => {
+            let d = dy.dbm.apex_km(age);
+            let sig = sigma_apex_km(r.params.sigma_1au_au * AU_KM, d, r.params.n_sigma);
+            let ts = 2.0 * r.params.twist_turns / d * sig;
+            let full = (1.0 + ts * ts).ln();
+            if full <= 0.0 {
+                return 0.0;
+            }
+            1.0 - (1.0 + ts * ts * keep * keep).ln() / full
+        }
+    }
 }
 
 /// Rear-compression amplitude on rope k at train time t (spec §16): the
@@ -922,7 +1314,9 @@ pub fn field_at_train(
             continue; // not launched yet — DBM is undefined for dt < 0
         }
         let rc = rear_c_at(ropes, dyns, cfg, k, t_s);
-        let fs = field_at_dyn(&r.params, &dyns[k].frame, dt, p, &dyns[k].dbm, rc);
+        let (ef, er) = dyns[k].ero.at(t_s);
+        let (pf, pr) = dyns[k].press.at(t_s);
+        let fs = field_at_eroded(&r.params, &dyns[k].frame, dt, p, &dyns[k].dbm, rc, ef, er, pf, pr);
         if fs.inside {
             count += 1;
             b[0] += fs.b[0];
@@ -1751,6 +2145,268 @@ mod tests {
         let mut de = Vec::new();
         train_dyn(&train, &cfg_e, &mut de);
         assert!(!de[1].merged && !de[2].merged);
+    }
+
+    /// Two aligned ropes that merge (follower much faster), §19 ε = 0.
+    fn merging_pair(lead: RopeParams, foll: RopeParams) -> [RopeEntry; 2] {
+        [
+            RopeEntry::new(RopeParams { v0_kms: 600.0, ..lead }, 0.0),
+            RopeEntry::new(RopeParams { v0_kms: 1600.0, ..foll }, 12.0 * 3600.0),
+        ]
+    }
+    fn rcfg(m: f64) -> TrainCfg {
+        TrainCfg { momentum_enabled: true, restitution: 0.0, recon_m: m, ..icfg() }
+    }
+
+    #[test]
+    fn reconnection_off_leaves_every_rope_uneroded_and_the_field_bitwise() {
+        let base = RopeParams { profile: Profile::Lundquist, tilt_deg: 90.0, ..Default::default() };
+        let train = merging_pair(base, base);
+        let mut off = Vec::new();
+        train_dyn(&train, &rcfg(0.0), &mut off);
+        assert!(off[1].merged);
+        assert!(off.iter().all(|d| d.ero.n == 0 && d.shear_deg.is_nan()));
+        // field_at_eroded with zero depths IS field_at_dyn, bit for bit.
+        let t = off[1].contact_s + 6.0 * 3600.0;
+        for k in 0..2 {
+            let age = t - train[k].t_launch_s;
+            let d = off[k].dbm.apex_km(age);
+            let sig = sigma_apex_km(train[k].params.sigma_1au_au * AU_KM, d, train[k].params.n_sigma);
+            for f in [-0.9, -0.5, 0.0, 0.3, 0.8] {
+                let p = [d + f * sig, 0.13 * sig, -0.07 * sig];
+                let a = field_at_dyn(&train[k].params, &off[k].frame, age, p, &off[k].dbm, 0.2);
+                let b = field_at_eroded(&train[k].params, &off[k].frame, age, p, &off[k].dbm, 0.2, 0.0, 0.0, 0.0, 0.0);
+                assert_eq!(a.inside, b.inside);
+                for c in 0..3 {
+                    assert_eq!(a.b[c].to_bits(), b.b[c].to_bits());
+                }
+            }
+        }
+        // Momentum off, or ε > 0: nothing is merged, so nothing reconnects.
+        let mut d = Vec::new();
+        train_dyn(&train, &TrainCfg { momentum_enabled: false, ..rcfg(0.1) }, &mut d);
+        assert!(d.iter().all(|x| x.ero.n == 0));
+        train_dyn(&train, &TrainCfg { restitution: 0.5, ..rcfg(0.1) }, &mut d);
+        assert!(d.iter().all(|x| x.ero.n == 0));
+    }
+
+    #[test]
+    fn the_shear_at_the_interface_decides_whether_merged_ropes_reconnect() {
+        // Lundquist: at the boundary the field is PURELY poloidal. Two
+        // ropes stacked on one apex line with the same axis and the same
+        // handedness meet with OPPOSITE poloidal fields (parallel axial
+        // currents — the coalescence geometry): shear 180°, they reconnect.
+        // Opposite handedness: the poloidal fields are parallel — shear 0,
+        // nothing reconnects. Turning the follower's axis over as well
+        // brings the shear back to 180°.
+        let base = RopeParams { profile: Profile::Lundquist, tilt_deg: 90.0, ..Default::default() };
+        let run = |foll: RopeParams| {
+            let train = merging_pair(base, foll);
+            let mut d = Vec::new();
+            train_dyn(&train, &rcfg(0.05), &mut d);
+            assert!(d[1].merged);
+            let t = d[1].contact_s + 5.0 * 86_400.0;
+            (d[1].shear_deg, d[0].ero.at(t).1, d[1].ero.at(t).0)
+        };
+        let (sh_same, er_same, ef_same) = run(base);
+        assert!(sh_same > 175.0, "same handedness, same axis: {}", sh_same);
+        assert!(er_same > 0.02 && ef_same > 0.02, "it reconnects: {} {}", er_same, ef_same);
+        let (sh_opp, er_opp, ef_opp) = run(RopeParams { handedness: -1.0, ..base });
+        assert!(sh_opp < 5.0, "opposite handedness: {}", sh_opp);
+        assert!(er_opp < 0.1 * er_same && ef_opp < 0.1 * ef_same, "barely: {} {}", er_opp, ef_opp);
+        let (sh_flip, er_flip, _) = run(RopeParams { handedness: -1.0, tilt_deg: 270.0, ..base });
+        assert!(sh_flip > 175.0, "flipped axis + opposite handedness: {}", sh_flip);
+        assert!(er_flip > 0.02);
+    }
+
+    #[test]
+    fn the_sheet_takes_the_same_flux_from_both_sides() {
+        // E = M·v_A·B̄ consumes the same flux per unit length from each
+        // side, so over one step depth·radius·b_rec is equal on both — the
+        // WEAKER rope loses more depth. A 3× stronger follower makes the
+        // asymmetry plain. Also: the rate is LINEAR in M.
+        let lead = RopeParams { profile: Profile::Lundquist, tilt_deg: 90.0, ..Default::default() };
+        let foll = RopeParams { b_1au_nt: 3.0 * lead.b_1au_nt, ..lead };
+        let train = merging_pair(lead, foll);
+        let mut d = Vec::new();
+        train_dyn(&train, &rcfg(0.05), &mut d);
+        let tc = d[1].contact_s;
+        let ero = d[0].ero;
+        let k = ((tc - ero.t0_s) / ERO_DT_S).floor() as usize + 1; // first step after contact
+        let t = ero.t0_s + k as f64 * ERO_DT_S;
+        let (bi, ri) = pole_field(&train[0], &d[0], 0.0, t, false, 0.0).unwrap();
+        let (bj, rj) = pole_field(&train[1], &d[1], 0.0, t, true, 0.0).unwrap();
+        let half = (0.5 * (dot(bi, bj) / (norm(bi) * norm(bj))).clamp(-1.0, 1.0).acos()).sin();
+        let (de_i, de_j) = (d[0].ero.rear[k] as f64, d[1].ero.front[k] as f64);
+        assert!(de_i > 0.0 && de_j > 0.0);
+        let flux_i = de_i * ri * norm(bi) * half;
+        let flux_j = de_j * rj * norm(bj) * half;
+        assert!((flux_i / flux_j - 1.0).abs() < 1e-4, "equal flux: {} {}", flux_i, flux_j);
+        assert!(de_i > 2.0 * de_j, "the weaker leader loses more depth: {} {}", de_i, de_j);
+        let mut d2 = Vec::new();
+        train_dyn(&train, &rcfg(0.10), &mut d2);
+        let r = d2[0].ero.rear[k] as f64 / de_i;
+        assert!((r - 2.0).abs() < 1e-4, "linear in M: {}", r);
+    }
+
+    #[test]
+    fn a_peeled_rope_is_cut_at_its_new_boundary_with_no_boost() {
+        let p = RopeParams { profile: Profile::Lundquist, ..Default::default() };
+        let f = Frame::new(0.0, 0.0, 90.0);
+        let dbm = SegDbm::single(p.dbm());
+        let t = 2.0 * 86_400.0;
+        let d = dbm.apex_km(t);
+        let sig = sigma_apex_km(p.sigma_1au_au * AU_KM, d, p.n_sigma);
+        let at = |x: f64, er: f64| field_at_eroded(&p, &f, t, [d + x * sig, 0.0, 0.0], &dbm, 0.0, 0.0, er, 0.0, 0.0);
+        // Rear peeled by 0.3: the trailing pole ends at 0.7σ…
+        assert!(!at(-0.75, 0.3).inside && at(-0.65, 0.3).inside);
+        // …the field that remains is the uneroded field, bit for bit…
+        let (a, b) = (at(-0.65, 0.3), at(-0.65, 0.0));
+        for c in 0..3 {
+            assert_eq!(a.b[c].to_bits(), b.b[c].to_bits());
+        }
+        // …and the leading pole is untouched.
+        assert!(at(0.95, 0.3).inside);
+    }
+
+    #[test]
+    fn the_eroded_flux_is_the_profile_integral() {
+        // eroded_flux_fraction against a direct quadrature of B_φ(s).
+        for profile in [Profile::Lundquist, Profile::GoldHoyle] {
+            let p = RopeParams { profile, ..Default::default() };
+            let mut dy = RopeDyn {
+                dbm: SegDbm::single(p.dbm()),
+                lead: -1,
+                frame: Frame::new(0.0, 0.0, 0.0),
+                contact_s: f64::NAN,
+                merged: false,
+                shear_deg: f64::NAN,
+                ero: Erosion::NONE,
+                press: Erosion::NONE,
+                press_capped_s: f64::NAN,
+            };
+            dy.ero.n = 2;
+            dy.ero.front = [0.35; ERO_N];
+            let r = RopeEntry::new(p, 0.0);
+            let t = 3.0 * 86_400.0;
+            let got = eroded_flux_fraction(&r, &dy, t, true);
+            let d = dy.dbm.apex_km(t);
+            let sig = sigma_apex_km(p.sigma_1au_au * AU_KM, d, p.n_sigma);
+            let bphi = |s: f64| match profile {
+                Profile::Lundquist => j1(J0_ZERO1 * s / sig),
+                Profile::GoldHoyle => {
+                    let tw = 2.0 * p.twist_turns / d;
+                    tw * s / (1.0 + tw * tw * s * s)
+                }
+            };
+            let quad = |a: f64, b: f64| {
+                let n = 4000;
+                let h = (b - a) / n as f64;
+                (0..n).map(|i| bphi(a + (i as f64 + 0.5) * h) * h).sum::<f64>()
+            };
+            let want = quad(0.65 * sig, sig) / quad(0.0, sig);
+            assert!((got - want).abs() < 1e-5, "{:?}: {} vs {}", profile, got, want);
+            assert_eq!(eroded_flux_fraction(&r, &dy, t, false), 0.0);
+        }
+    }
+
+    #[test]
+    fn the_contact_squeeze_removes_the_overlap_and_balances_the_fields() {
+        // Uncapped: the geometry closes exactly and the compressed fields
+        // are equal; the weaker side (here the leader, b 10 vs 20) gives
+        // way more.
+        let (ai, aj, bi, bj, o) = (1.0e7, 0.8e7, 10.0, 12.0, 2.0e6);
+        let (ci, cj, left) = contact_squeeze(o, ai, aj, bi, bj);
+        assert!((ai * ci + aj * cj + left - o).abs() < 1e-6 * o);
+        assert!(left < 1e-9 * o);
+        assert!((bi / (1.0 - ci) - bj / (1.0 - cj)).abs() < 1e-9, "{} {}", bi / (1.0 - ci), bj / (1.0 - cj));
+        assert!(ci > cj);
+        // When even the whole overlap cannot bring the weak side up to the
+        // strong one, the weak side takes it all (a side never EXPANDS).
+        let bj = 20.0;
+        let (ci, cj, _) = contact_squeeze(1.0e5, ai, aj, bi, bj);
+        assert!(ci > 0.0 && cj == 0.0 && (ai * ci - 1.0e5).abs() < 1e-3);
+        // Too much overlap: both sides at the cap, the rest is reported.
+        let (ci, cj, left) = contact_squeeze(2.0e7, ai, aj, bi, bj);
+        assert_eq!((ci, cj), (PRESS_CAP, PRESS_CAP));
+        assert!((left - (2.0e7 - PRESS_CAP * (ai + aj))).abs() < 1e-3);
+        // No overlap, nothing.
+        assert_eq!(contact_squeeze(-5.0, ai, aj, bi, bj), (0.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn merged_ropes_touch_instead_of_flying_into_each_other() {
+        // Two merged ropes co-move but keep expanding. Without the contact
+        // squeeze they overlap (the kernel sums them — the negative
+        // control); with it their boundaries meet along the apex line and
+        // no point there is inside both.
+        let base = RopeParams { profile: Profile::Lundquist, tilt_deg: 90.0, ..Default::default() };
+        let train = merging_pair(base, base);
+        let along = |dyns: &[RopeDyn], cfg: &TrainCfg, t: f64| -> (u32, u32) {
+            let d0 = dyns[0].dbm.apex_km(t);
+            let d1 = dyns[1].dbm.apex_km(t - train[1].t_launch_s);
+            let (mut both, mut inside) = (0u32, 0u32);
+            for q in 0..400 {
+                let x = d1 - 0.3 * AU_KM + (d0 - d1 + 0.6 * AU_KM) * q as f64 / 400.0;
+                let (_, c) = field_at_train(&train, dyns, cfg, t, [x, 0.0, 0.0]);
+                if c >= 2 { both += 1; }
+                if c >= 1 { inside += 1; }
+            }
+            (both, inside)
+        };
+        let off = TrainCfg { momentum_enabled: true, restitution: 0.0, ..icfg() };
+        let on = TrainCfg { merge_contact: true, ..off };
+        let (mut d_off, mut d_on) = (Vec::new(), Vec::new());
+        train_dyn(&train, &off, &mut d_off);
+        train_dyn(&train, &on, &mut d_on);
+        assert!(d_on[1].merged);
+        // The pair co-moves while both keep expanding, so the overlap the
+        // squeeze must take GROWS; past the cap (here ~41 h after contact)
+        // what is left is reported, not hidden.
+        let capped_h = (d_on[1].press_capped_s - d_on[1].contact_s) / 3600.0;
+        assert!(capped_h > 30.0 && capped_h < 60.0, "cap reached at +{} h", capped_h);
+        for h in [6.0, 24.0] {
+            let t = d_on[1].contact_s + h * 3600.0;
+            let (b_off, _) = along(&d_off, &off, t);
+            let (b_on, in_on) = along(&d_on, &on, t);
+            assert!(b_off > 5, "+{} h: without contact they overlap ({} samples)", h, b_off);
+            assert!(b_on <= 1, "+{} h: with contact they touch ({} samples in both)", h, b_on);
+            let (_, in_off) = along(&d_off, &off, t);
+            assert!(in_on as f64 > 0.5 * in_off as f64, "and both are still there: {} vs {}", in_on, in_off);
+            let (_, pr) = d_on[0].press.at(t);
+            let (pf, _) = d_on[1].press.at(t);
+            assert!(pr > 0.0 && pf >= 0.0);
+        }
+        let t = d_on[1].contact_s + 72.0 * 3600.0;
+        let (b_off, _) = along(&d_off, &off, t);
+        let (b_on, _) = along(&d_on, &on, t);
+        assert!(b_on > 0 && b_on < b_off / 2, "past the cap a smaller overlap remains: {} vs {}", b_on, b_off);
+        // Squeezed flux is CONSERVED (a boost), not removed: the leader's
+        // trailing-pole field just inside the boundary is stronger pressed.
+        let t = d_on[1].contact_s + 24.0 * 3600.0;
+        let d0 = d_on[0].dbm.apex_km(t);
+        let sig = sigma_apex_km(base.sigma_1au_au * AU_KM, d0, base.n_sigma);
+        let (_, pr) = d_on[0].press.at(t);
+        let near = |dy: &[RopeDyn], cfg: &TrainCfg, frac: f64| {
+            let fs = field_at_eroded(&train[0].params, &dy[0].frame, t, [d0 - frac * sig, 0.0, 0.0],
+                &dy[0].dbm, rear_c_at(&train, dy, cfg, 0, t), 0.0, 0.0, dy[0].press.at(t).0, dy[0].press.at(t).1);
+            norm(fs.b)
+        };
+        let pressed = near(&d_on, &on, 0.98 * (1.0 - pr));
+        let free = near(&d_off, &off, 0.98);
+        assert!((pressed / free - 1.0 / (1.0 - pr)).abs() < 0.02 * pressed / free, "boost 1/(1−c): {} vs {}", pressed / free, 1.0 / (1.0 - pr));
+    }
+
+    #[test]
+    fn pressing_merged_ropes_together_speeds_their_reconnection() {
+        let base = RopeParams { profile: Profile::Lundquist, tilt_deg: 90.0, ..Default::default() };
+        let train = merging_pair(base, base);
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        train_dyn(&train, &rcfg(0.05), &mut a);
+        train_dyn(&train, &TrainCfg { merge_contact: true, ..rcfg(0.05) }, &mut b);
+        let t = a[1].contact_s + 3.0 * 86_400.0;
+        let (free, pressed) = (a[0].ero.at(t).1, b[0].ero.at(t).1);
+        assert!(pressed > 1.2 * free, "compression drives reconnection: {} vs {}", pressed, free);
     }
 
     #[test]

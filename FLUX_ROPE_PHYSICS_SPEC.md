@@ -904,6 +904,84 @@ smoke test pins this measurement as a tripwire; and the per-flare daily
 ledger — where no hand fit absorbs anything — is where ε, the refresh
 cadence, and the §21 knobs get fitted against fresh events.
 
+### 19.3 Merging: contact pressure and interface reconnection (2026-12-13)
+
+**Why.** With ε = 0 a contacted pair co-moves (§19.2), but both ropes keep
+expanding, so the two flew INTO each other: the merged pair of the
+`merge-pair` scenario overlapped by ~half a radius before 1 AU and the
+kernel SUMMED the two fields there. Where the fields are opposed the sum
+CANCELS them — the L1 |B| peak read 21 nT where the two ropes carry 20 and
+24 nT. Real merging ropes do two things instead: they PRESS on each other
+(the interface is a pressure balance, not an overlap) and, where their
+fields meet at an angle, they RECONNECT. Both are now modelled, default
+OFF (`TrainCfg::merge_contact`, `recon_m`; ABI `fr_set_merge_contact`,
+`fr_set_reconnection`), and act only on MERGED pairs (momentum on, ε = 0):
+nothing else shares a lasting interface. Every earlier pin is bit-identical
+(`field_at_eroded` with zero depths IS `field_at_dyn`; gated with
+`to_bits`).
+
+**Contact squeeze** (`contact_squeeze`, every ERO_DT_S = 1 h from the
+contact). The overlap of the two pole radii along the apex line,
+o = (d_j + a_j) − (d_i − a_i) with a = σ̂·shape·(1 − peel), is removed by
+squeezing the leader's trailing pole by c_i and the follower's leading pole
+by c_j with a_i c_i + a_j c_j = o, split so the COMPRESSED fields balance,
+b_i/(1 − c_i) = b_j/(1 − c_j) (low β: magnetic pressure carries the
+interface). The weaker field gives way more; a side never expands (if the
+balance would need it, the weaker side takes the whole overlap). Each c is
+capped at PRESS_CAP = 0.75 (the §16 ×4 ceiling); the leftover is reported
+(`fr_pair_press_capped_s`) and summed as before. The squeeze is
+flux-conserving and rides the §15/§16 odd-lobe machinery, composed
+multiplicatively: 1 − c = (1 − c_lobe)(1 − c_press).
+
+**Interface reconnection.** The fields that meet are the leader's at its
+trailing pole and the follower's at its leading pole, each at its current
+peeled depth and boosted by its squeeze. With shear θ between them the
+reconnecting component of each is |B|·sin(θ/2) (the rest is guide field).
+The sheet's electric field is E = M·v_A·B̄ with B̄ = 2b_i b_j/(b_i + b_j)
+and v_A = 21.81·B̄/√n, n = 8 (r/AU)^−2.4 cm⁻³ — the §22 stability layer's
+recalled ICME density, pinned equal by `tests/flux-rope-train-health.mjs`.
+The sheet consumes the SAME flux per unit length from both sides, so each
+side is peeled at E/b_k (the weaker rope loses more depth). The peel is a
+second odd lobe applied in the reference coordinates: the boundary at θ
+moves in to σ·shape·(1 − e_f(1+cosθ)/2 − e_r(1−cosθ)/2) and the field
+inside is UNCHANGED — reconnected flux has LEFT the rope (no boost, unlike
+compression). In reference depth the squeeze cancels out of the peel rate
+except through E: compression drives reconnection by strengthening the
+field it brings together. `fr_eroded_flux_at` gives the share of the pole's
+poloidal flux removed (Lundquist 1 − J0(αs), Gold–Hoyle ln(1 + T²s²)),
+gated against quadrature. M is a CHOICE (0.01–0.1, the fast-reconnection
+range); the density law is recalled — both `verified: false`.
+
+**Measured (pinned in `tests/flux-rope-train-health.mjs` §6 and the cargo
+gates, each with a negative control).** `merge-pair` (leader 20 nT, the
+follower's axis turned over with opposite chirality, merged at +22 h):
+
+| | L1 overlap | L1 |B| peak | min Bz | flux reconnected by 1.1 AU (rear / front) |
+|---|---|---|---|---|
+| pile-ups, summed | 49 % | 21.0 nT | −15.6 | — |
+| merging, M = 0 (pressed) | 0 | 64.7 nT | −31.3 | 0 / 0 (squeezed 72 % / 61 %) |
+| merging, M = 0.05 | 0 | 48.7 nT | −20.8 | 47 % / 41 % (shear 177°) |
+| merging, M = 0.1 | 0 | 38.4 nT | −14.1 | 70 % / 63 % |
+
+The same pair with the follower's axis turned back (same axis, opposite
+chirality) meets at 3°: almost nothing reconnects. Flipping only the
+chirality is NOT the parallel case — the axial fields stay opposed (107°).
+On the five-rope cascade with merging at M = 0.05 the four interfaces meet
+at 29–39°, are squeezed 39–71 % and lose 6–12 % of their flux by 1.1 AU;
+the L1 overlap goes from 60 % to 0 and no squeeze hits its cap before
+1.1 AU. THE FINDING: summing a pile-up both double-counts where fields are
+parallel and cancels where they are opposed; pressing doubles or triples
+the interface field (min Bz −32 → −57 nT on a pair with crossed axes), and
+reconnection then takes back what the shear allows.
+
+**Not modelled, said on the page:** the merged body does not STRETCH — it
+co-moves while both ropes keep expanding, so the overlap the squeeze must
+take grows and past the cap it returns (on `merge-pair` ~41 h after
+contact, beyond 1 AU); the reconnected flux is removed from both ropes but
+forms no common envelope field; the interface is taken on each rope's own
+apex line; reconnection changes no kinematics (mass, drag); only the
+first-contact pairs reconnect (no multi-body sheet).
+
 ## 20. Evolving wake (v1.6 — releasing the frozen-at-launch approximation)
 
 §16 froze a follower's ambient at its launch (`w_eff = v_i(t_launch,j)`)

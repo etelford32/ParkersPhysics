@@ -286,7 +286,16 @@ body {
                 <span class="fr-kink-seg" role="group" aria-label="train physics">
                     <button type="button" id="fr-train-fitted" data-phys="fitted" aria-pressed="true" title="§16 wake + rear squeeze, as every fitted preset flies">as fitted (§16)</button>
                     <button type="button" id="fr-train-pileup" data-phys="pileup" aria-pressed="false" title="§19 momentum exchange (ε = 0: ropes that meet fly on as one body) + §20 evolving wake (3 h)">+ pile-ups (§19–20)</button>
+                    <button type="button" id="fr-train-recon" data-phys="recon" aria-pressed="false" title="pile-ups + §19.3 merging: merged ropes press together until they touch, and their interface reconnects">+ merging (§19.3)</button>
                 </span>
+                <label id="fr-recon-rate-wrap" hidden>reconnection M
+                    <select id="fr-recon-rate" aria-label="reconnection rate">
+                        <option value="0">0 (pressed only)</option>
+                        <option value="0.01">0.01 (slow)</option>
+                        <option value="0.05" selected>0.05</option>
+                        <option value="0.1">0.1 (fast)</option>
+                    </select>
+                </label>
             </div>
             <canvas id="fr-train-map" class="fr-kink-cv" style="height:200px" aria-label="every rope's distance from the Sun against time"></canvas>
             <p class="fr-kink-cap" id="fr-train-map-cap">Each rope from its rear to its nose (band) with its apex (line),
@@ -296,6 +305,24 @@ body {
             white dot: the two merge into one body (§19 pile-ups). Numbers name the ropes; the vertical line
             is the scrubber.</p>
             <ul class="fr-train-health" id="fr-train-health"></ul>
+            <div id="fr-recon" data-pairs="0">
+                <h3 style="font-size:.74rem;color:#cdd5e4;margin:.7em 0 .1em;font-weight:600;">The merged interface (§19.3)</h3>
+                <canvas id="fr-recon-cut" class="fr-kink-cv" style="height:230px" aria-label="a cut through two merged ropes at their apexes"></canvas>
+                <canvas id="fr-recon-track" class="fr-kink-cv" style="height:104px" aria-label="the share of each side's flux reconnected, over time"></canvas>
+                <p class="fr-kink-cap" id="fr-recon-cap">A cut through the two ropes at their apexes, the Sun below, drawn from the
+                kernel's own field at the scrubber time: brightness |B|, white streaks the field in the cut. A merged
+                pair flies at one speed but both ropes keep expanding, so they press into each other: each is
+                squeezed at the interface (dashed: where its boundary would be if free; solid: where it is) until
+                the two just touch, the weaker field giving way more so the squeezed fields balance — flux is kept
+                and the field there strengthens. Where they meet, the part of each field that points AGAINST the
+                other reconnects: the sheet eats the same flux from both sides at an inflow speed of M × the
+                Alfvén speed (the weaker rope loses more depth), and that flux leaves both ropes — the pink band.
+                The squeeze is capped (×4 compression); past it the two overlap again (amber) and are summed, said
+                in the list above. Below: the share of each side's poloidal flux reconnected, over time. Away
+                from the poles the squeeze follows the kernel's lobe shape; the circles are drawn at the apex σ̂.
+                M is a choice (0.01–0.1 spans the published fast-reconnection range) and the density behind the
+                Alfvén speed is the recalled ICME law (8 cm⁻³ at 1 AU, r⁻²·⁴) — both unverified.</p>
+            </div>
             <canvas id="fr-kink-map" class="fr-kink-cv" style="height:178px" aria-label="growth over twist and length for the selected mode"></canvas>
             <p class="fr-kink-cap" id="fr-kink-map-cap">Growth per Alfvén time of the selected mode over twist q and length (turns τ),
             from the solver's baked table; arrows are the ropes from 21.5 R☉ to 1 AU, dots their
@@ -446,6 +473,7 @@ import { drawKinkTube, drawCrossSection, drawGrowthTrack, drawStabilityMap, draw
 import { fromArrays, fromReplayBundle } from './js/solar-wind-driver.js';
 import { trainHealth, growthBeyond } from './js/flux-rope-train-health.js';
 import { trainMapData, renderHealthList } from './js/flux-rope/train-map.js';
+import { interfaceSlice, drawInterface, drawReconTrack, pickPair, RECON_COLOR } from './js/flux-rope/interface-view.js';
 import { fetchDonkiCmes, donkiToPreset, fetchRtswDriver, fetchStereoBeaconDriver, staPositionApprox } from './js/flux-rope-live.js';
 
 const AU_KM = 1.495978707e8;
@@ -503,6 +531,7 @@ const state = {
     // Train physics on top of §16: 'fitted' (§19–§20 off, as every preset
     // was fitted) or 'pileup' (§19 momentum ε = 0 + §20 3-h evolving wake).
     trainPhysics: 'fitted',
+    reconM: 0.05,
 };
 const clock = new TauClock(parseFloat($('fr-speed').value));
 const activeRope = () => state.ropes[state.active];
@@ -530,6 +559,10 @@ const PRESET_NOTES = {
         '§16 interaction on. As fitted (frozen wake, no momentum) three followers fly straight through the ' +
         'rope ahead — see “How the train model holds up” in the stability panel; switch on pile-ups there ' +
         'and the cascade merges into one body instead.',
+    'merge-pair': 'Synthetic: a fast CME catches a slow one 14 h ahead of it. In “How the train model holds up” ' +
+        'switch on “+ merging”: the two merge into one body, press together until they touch, and, because the ' +
+        'follower’s axis is turned over, their fields meet almost head-on (≈177°) and the interface eats into both. Set rope 2’s ' +
+        'tilt back to 0° and they meet nearly parallel instead — almost nothing reconnects.',
     'slow-glancing': 'Synthetic: a slow flank launch — most ensemble members miss; the fan is wide and shallow.',
     'custom': 'Free play: every slider redraws the active rope; add ropes to build a train.',
     'donki': 'Live NASA DONKI cone fit: launch epoch and speed are measured at 21.5 R☉ (the ' +
@@ -726,9 +759,11 @@ function recompute() {
     kernel.setInteraction(state.interaction ?? { enabled: false });
     // Train physics (spec §19–§20): the fitted presets fly with both OFF
     // (their pins); "+ pile-ups" is a what-if on top of §16.
-    const pile = state.trainPhysics === 'pileup';
+    const pile = state.trainPhysics !== 'fitted';
     kernel.setMomentum(pile ? { enabled: true, restitution: 0 } : { enabled: false });
     kernel.setWakeRefresh(pile ? 3 : 0);
+    kernel.setReconnection({ enabled: state.trainPhysics === 'recon' && state.reconM > 0, rate: state.reconM });
+    kernel.setMergeContact(state.trainPhysics === 'recon');
     // The view mirrors the kernel's EFFECTIVE kinematics (§16 wake for
     // followers) via the kernel getters — identical to the raw params while
     // interaction is off. The rear-compression field distortion is NOT
@@ -801,7 +836,8 @@ function renderKink() {
         kinkVis.summary = kinkVis.raw ? summarizeStability(kinkVis.raw, state.ropes) : null;
         kinkVis.train = assessTrain(kernel, state.ropes);
         kinkVis.health = trainHealth(kernel, {
-            requested: state.ropes.length, frozenWake: state.trainPhysics !== 'pileup',
+            requested: state.ropes.length, frozenWake: state.trainPhysics === 'fitted',
+            reconM: state.trainPhysics === 'recon' ? state.reconM : 0,
         });
         kinkVis.beyond = kinkVis.train.map((x, i) => growthBeyond(x.train.track, kinkVis.health.ropes[i]?.validUntilS));
         kinkVis.margins = state.ropes.map((r) => kinkMargin(r));
@@ -926,6 +962,48 @@ function renderTrainHealth() {
     box.dataset.merged = String(H.pairs.filter((p) => p.mergedS != null).length);
     box.dataset.overlap = H.l1 ? H.l1.overlapFrac.toFixed(3) : '';
     box.dataset.physics = state.trainPhysics;
+    box.dataset.reconnected = H.pairs.filter((p) => p.recon).map((p) => p.recon.leaderRear.toFixed(4)).join(',');
+    drawReconPanel();
+}
+// The merged interface (§19.3): a cut through the pair at the scrubber time
+// and the reconnected share over time — kernel numbers only.
+function drawReconPanel() {
+    const H = kinkVis.health, box = $('fr-recon');
+    if (!H || !box) return;
+    const pair = state.trainPhysics === 'recon' ? pickPair(H, state.active) : null;
+    box.dataset.pairs = String(H.pairs.filter((p) => p.recon).length);
+    if (!pair) {
+        box.dataset.pair = '';
+        const note = state.trainPhysics !== 'recon'
+            ? 'switch on “+ merging” to see merged interfaces'
+            : (state.ropes.length > 1 ? 'no two ropes merge in this train' : 'one rope: nothing to merge with');
+        drawInterface($('fr-recon-cut'), null, { note });
+        drawReconTrack($('fr-recon-track'), null);
+        return;
+    }
+    box.dataset.pair = `${pair.follower}-${pair.leader}`;
+    const cols = [ropeColor(pair.leader), ropeColor(pair.follower)];
+    const labels = [`rope ${pair.leader + 1}`, `rope ${pair.follower + 1}`];
+    const tS = Math.max(state.cursorH * 3600, pair.mergedS + 3600);
+    const slice = interfaceSlice(kernel, state.ropes, pair, tS);
+    const e = kernel.erodedFluxAt;
+    const fl = e(pair.leader, tS).rear, ff = e(pair.follower, tS).front;
+    const note = `${labels[1]} merged into ${labels[0]} at +${(pair.mergedS / 3600).toFixed(0)} h\n`
+        + `shown at +${(tS / 3600).toFixed(0)} h${tS > state.cursorH * 3600 + 1 ? ' (after the merge)' : ''}\n`
+        + (Number.isFinite(pair.recon.shearDeg) ? `shear at contact ${pair.recon.shearDeg.toFixed(0)}° · M = ${state.reconM}\n` : 'reconnection off (M = 0)\n')
+        + `squeezed ${(100 * kernel.pressAt(pair.leader, tS).rear).toFixed(0)} % / ${(100 * kernel.pressAt(pair.follower, tS).front).toFixed(0)} % at the interface\n`
+        + `reconnected: ${(100 * fl).toFixed(0)} % of the rear, ${(100 * ff).toFixed(0)} % of the front`;
+    drawInterface($('fr-recon-cut'), slice, { colors: cols, labels, note });
+    box.dataset.shown = (100 * fl).toFixed(2);
+    // Track: hourly from the merge to 6 days.
+    const tH = [], lr = [], ff2 = [];
+    for (let t = Math.floor(pair.mergedS / 3600) - 2; t <= 144; t++) {
+        tH.push(t);
+        lr.push(e(pair.leader, t * 3600).rear);
+        ff2.push(e(pair.follower, t * 3600).front);
+    }
+    drawReconTrack($('fr-recon-track'), { tH, leaderRear: lr, followerFront: ff2, colors: cols, labels,
+        cursorH: state.cursorH, mergedH: pair.mergedS / 3600 });
 }
 function drawTrainHealthMap() {
     if (!kinkVis.health) return;
@@ -937,8 +1015,10 @@ function drawTrainHealthMap() {
 function setTrainPhysics(phys, run = true) {
     state.trainPhysics = phys;
     for (const b of document.querySelectorAll('[data-phys]')) b.setAttribute('aria-pressed', String(b.dataset.phys === phys));
+    $('fr-recon-rate-wrap').hidden = phys !== 'recon';
     if (run) recompute();
 }
+$('fr-recon-rate').addEventListener('change', (ev) => { state.reconM = +ev.target.value; recompute(); });
 for (const b of document.querySelectorAll('[data-phys]')) b.addEventListener('click', () => setTrainPhysics(b.dataset.phys));
 
 function drawModes() {
@@ -1004,6 +1084,7 @@ function drawKinkFrame(force = false) {
         })),
     });
     drawTrainHealthMap();
+    drawReconPanel();
     $('fr-kink-track-cap').textContent = T.length > 1
         ? `Every rope on one clock (hours after the first launch), each in its own colour; the selected rope is the thick line. The vertical line is the scrubber.`
         : '';
@@ -1218,6 +1299,8 @@ function tick() {
         apexKm: kernel.apexKmAt(r, tS),
         sigmaApexKm: kernel.sigmaApexKmAt(r, tS),
         rearC: kernel.rearCAt(r, tS),
+        ...(kernel.erosionAt ? (({ front, rear }) => ({ erodeFront: front, erodeRear: rear }))(kernel.erosionAt(r, tS)) : {}),
+        ...(kernel.pressAt ? (({ front, rear }) => ({ pressFront: front, pressRear: rear }))(kernel.pressAt(r, tS)) : {}),
         apexVKms: kernel.apexVKmsAt(r, tS),
         upstreamKms: kernel.upstreamKmsAt(r, tS),
     }));

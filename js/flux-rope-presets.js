@@ -316,6 +316,28 @@ export const SCENARIOS = Object.freeze([
             launchOffsetS: [0, 10, 20, 28, 36][i] * 3600,
         }))),
     }),
+    // Two CMEs that MERGE and RECONNECT (spec §19.3, 2026-12-13). The
+    // follower is launched with its axis turned over (tilt 180°) and the
+    // opposite chirality: where the two press together their fields point
+    // nearly opposite (shear ≈ 177°), so with pile-ups + reconnection on the
+    // interface eats both. Turn the follower's axis back (tilt 0°, keeping
+    // its opposite chirality) and the fields at the interface run nearly
+    // parallel instead — they barely reconnect (measured 3°). Flipping only
+    // the chirality to +1 is NOT the parallel case: the axial fields stay
+    // opposed (107°). Synthetic — no validation claim.
+    Object.freeze({
+        id: 'merge-pair',
+        label: 'Two CMEs merge and reconnect',
+        launchIso: null,
+        interaction: Object.freeze({}),
+        get ropes() { return this.interactionRopes; },
+        interactionRopes: Object.freeze([
+            Object.freeze({ lonDeg: 0, latDeg: 0, tiltDeg: 0, handedness: 1, twistTurns: 4,
+                b1AuNt: 20, sigma1AuAu: 0.11, v0Kms: 700, gammaPerKm: 0.2e-7, wKms: 400, launchOffsetS: 0 }),
+            Object.freeze({ lonDeg: 0, latDeg: 0, tiltDeg: 180, handedness: -1, twistTurns: 4,
+                b1AuNt: 24, sigma1AuAu: 0.10, v0Kms: 1500, gammaPerKm: 0.2e-7, wKms: 400, launchOffsetS: 14 * 3600 }),
+        ]),
+    }),
     Object.freeze({
         id: 'slow-glancing',
         label: 'Slow CME, glancing flank',

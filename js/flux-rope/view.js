@@ -151,6 +151,8 @@ uniform float u_bScale;
 uniform float u_frontC[${MAX_VIEW_ROPES}];   // static §15 lobe [0, 0.6]
 uniform float u_rearC[${MAX_VIEW_ROPES}];    // LIVE §16 squeeze via fr_rear_c_at [0, 0.75]
 uniform float u_pancakeA[${MAX_VIEW_ROPES}]; // §18 aspect (1 = circular)
+uniform float u_erodeF[${MAX_VIEW_ROPES}];   // §19.3 peeled depth, leading pole (fr_erosion_at)
+uniform float u_erodeR[${MAX_VIEW_ROPES}];   // §19.3 peeled depth, trailing pole
 uniform float u_shK[${MAX_VIEW_ROPES}];      // §14 fixed-k thickness (0 = off/η mode)
 uniform float u_shEta[${MAX_VIEW_ROPES}];    // §17 η·FR(M), precooked (0 = off/k mode)
 uniform float u_shX[${MAX_VIEW_ROPES}];      // §14 X(M) compression — sheath brightness
@@ -175,10 +177,15 @@ float j1poly(float x) {
 //   outer = σ_eff·(1+k)  or  σ_eff + η·FR(M)·√(σ_eff·d/2).
 // shape/boost feed the field sample; shellFrac ∈ (0,1] is the fractional
 // depth into the sheath (1 = at the shock front), 0 = not in the shell.
+// §19.3 reconnection peel (rope.rs field_at_eroded): the boundary at θ
+// moves in to σ·shape·cut, cut = 1 − e_f(1+cosθ)/2 − e_r(1−cosθ)/2, with
+// the field inside UNCHANGED (no boost, ŝ = s/shape as before). A peeled
+// rope is a merged one, and a merged follower has no shock (it co-moves
+// with its leader), so the peel and the sheath never share a side.
 float ropeSdf(int r, vec3 p, out float psi, out float s, out float sig,
-              out float shape, out float boost, out float shellFrac) {
+              out float shape, out float boost, out float shellFrac, out float cut) {
     float dAu = u_dAu[r];
-    psi = 0.0; s = 1e9; sig = 0.0; shape = 1.0; boost = 1.0; shellFrac = 0.0;
+    psi = 0.0; s = 1e9; sig = 0.0; shape = 1.0; boost = 1.0; shellFrac = 0.0; cut = 1.0;
     if (dAu <= 0.0) return 1e9;
     float halfD = 0.5 * dAu;
     float u = dot(p, u_eDir[r]);
@@ -196,7 +203,8 @@ float ropeSdf(int r, vec3 p, out float psi, out float s, out float sig,
     vec3 tHat = sin(psi) * u_eDir[r] + cos(psi) * u_eP[r];
     vec3 nPt = u_eDir[r] * (halfD + halfD * qu / rho) + u_eP[r] * (halfD * w / rho);
 
-    if ((u_frontC[r] > 0.0 || u_rearC[r] > 0.0 || u_pancakeA[r] > 1.0) && s > 1e-6) {
+    if ((u_frontC[r] > 0.0 || u_rearC[r] > 0.0 || u_pancakeA[r] > 1.0
+         || u_erodeF[r] > 0.0 || u_erodeR[r] > 0.0) && s > 1e-6) {
         float nn = length(nPt);
         if (nn > 1e-6) {
             vec3 uHat = nPt / nn;
@@ -214,10 +222,12 @@ float ropeSdf(int r, vec3 p, out float psi, out float s, out float sig,
                 }
                 shape = g * f;
                 boost = 1.0 / f;
+                cut = 1.0 - min(u_erodeF[r], 0.9) * (1.0 + cosTh) * 0.5
+                          - min(u_erodeR[r], 0.9) * (1.0 - cosTh) * 0.5;
             }
         }
     }
-    float sigEff = sig * shape;
+    float sigEff = sig * shape * cut;
 
     // Sheath shell (shock on: k or η·FR precooked non-zero), front side only.
     float outer = sigEff;
@@ -311,19 +321,19 @@ void main() {
         vec3 p = ro + rd * t;
         float dMin = 1e9;
         int rHit = -1;
-        float psiH; float sH; float sigH; float shapeH; float boostH; float shellH;
+        float psiH; float sH; float sigH; float shapeH; float boostH; float shellH; float cutH;
         for (int r = 0; r < ${MAX_VIEW_ROPES}; r++) {
             if (r >= u_ropeCount) break;
-            float psi_; float s_; float sig_; float shp_; float bst_; float shl_;
-            float d = ropeSdf(r, p, psi_, s_, sig_, shp_, bst_, shl_);
+            float psi_; float s_; float sig_; float shp_; float bst_; float shl_; float cut_;
+            float d = ropeSdf(r, p, psi_, s_, sig_, shp_, bst_, shl_, cut_);
             if (d < dMin) {
                 dMin = d; rHit = r; psiH = psi_; sH = s_; sigH = sig_;
-                shapeH = shp_; boostH = bst_; shellH = shl_;
+                shapeH = shp_; boostH = bst_; shellH = shl_; cutH = cut_;
             }
         }
         if (dMin < 0.002) {
             firstHitT = min(firstHitT, t);
-            float sigEff = max(sigH * shapeH, 1e-6);
+            float sigEff = max(sigH * shapeH * cutH, 1e-6);
             if (sH >= sigEff) {
                 // §14/§17 SHEATH: the SHOCK FRONT is the bright surface (rim
                 // at the outer edge, brightness ∝ X(M)); the shell interior
@@ -348,6 +358,9 @@ void main() {
                 // squeeze glow where a lobe is actively compressing (boost>1).
                 float rim = smoothstep(0.85, 1.0, sH / sigEff);
                 fieldCol += vec3(0.55, 0.7, 0.9) * rim * 0.35;
+                // §19.3: the reconnection front — where the peel has moved
+                // the boundary in, its new edge glows pink (the 2D interface view's reconnection colour).
+                fieldCol += vec3(1.0, 0.45, 0.8) * rim * clamp((1.0 - cutH) * 6.0, 0.0, 1.0) * 0.6;
                 fieldCol += vec3(1.0, 0.62, 0.25) * clamp(boostH - 1.0, 0.0, 1.5) * 0.30;
                 float a = 0.42 * (1.0 - alpha);
                 acc += fieldCol * a;
@@ -437,7 +450,7 @@ export class HeliosphereView {
             'u_tanHalfFov', 'u_ropeCount', 'u_bScale',
             'u_eDir', 'u_eP', 'u_nHat', 'u_dAu', 'u_sigApexAu', 'u_tPerAu',
             'u_bAxis', 'u_hand', 'u_profile',
-            'u_frontC', 'u_rearC', 'u_pancakeA', 'u_shK', 'u_shEta', 'u_shX']) {
+            'u_frontC', 'u_rearC', 'u_pancakeA', 'u_erodeF', 'u_erodeR', 'u_shK', 'u_shEta', 'u_shX']) {
             this.u[name] = gl.getUniformLocation(prog, name);
         }
     }
@@ -557,6 +570,8 @@ export class HeliosphereView {
      * truth PER ROPE, aligned with setRopes order:
      *   { apexKm, sigmaApexKm,          — position + size (required)
      *     rearC?,                       — LIVE §16 squeeze (fr_rear_c_at)
+     *     erodeFront?, erodeRear?,      — §19.3 reconnection peel (fr_erosion_at)
+     *     pressFront?, pressRear?,      — §19.3 contact squeeze (fr_press_at)
      *     apexVKms?, upstreamKms? }     — wake-conditioned shock Mach inputs
      * The optional fields default to the legacy circular, sheathless view.
      */
@@ -571,6 +586,7 @@ export class HeliosphereView {
             const dAu = new Float32Array(N), sig = new Float32Array(N), tPer = new Float32Array(N);
             const bAx = new Float32Array(N), hand = new Float32Array(N), prof = new Float32Array(N);
             const frontC = new Float32Array(N), rearC = new Float32Array(N);
+            const erodeF = new Float32Array(N), erodeR = new Float32Array(N);
             const pancake = new Float32Array(N).fill(1), shX = new Float32Array(N).fill(1);
             const shK = new Float32Array(N), shEta = new Float32Array(N);
             let bScale = 1;
@@ -591,7 +607,17 @@ export class HeliosphereView {
                 // §15/§16/§18 boundary distortion (clamps mirror the kernel's).
                 frontC[r] = Math.min(Math.max(rope.frontC ?? 0, 0), 0.6);
                 rearC[r] = launched ? Math.min(Math.max(pr.rearC ?? 0, 0), 0.75) : 0;
+                // §19.3 contact squeeze composes multiplicatively with the
+                // lobes (rope.rs field_at_eroded): 1 − c = (1 − c_lobe)(1 − c_press).
+                if (launched && ((pr.pressFront ?? 0) > 0 || (pr.pressRear ?? 0) > 0)) {
+                    const cap = (x) => Math.min(Math.max(x ?? 0, 0), 0.75);
+                    frontC[r] = 1 - (1 - frontC[r]) * (1 - cap(pr.pressFront));
+                    rearC[r] = 1 - (1 - rearC[r]) * (1 - cap(pr.pressRear));
+                }
                 pancake[r] = Math.max(rope.pancakeA ?? 1, 1);
+                // §19.3 reconnection peel (kernel fr_erosion_at), clamp mirrors ERO_MAX.
+                erodeF[r] = launched ? Math.min(Math.max(pr.erodeFront ?? 0, 0), 0.9) : 0;
+                erodeR[r] = launched ? Math.min(Math.max(pr.erodeRear ?? 0, 0), 0.9) : 0;
                 // §14/§17 sheath: exists only with δ > 0, a thickness model,
                 // and a super-magnetosonic apex against its (wake) upstream.
                 const deltaNt = rope.sheathDeltaNt ?? 0;
@@ -623,6 +649,8 @@ export class HeliosphereView {
             gl.uniform1fv(this.u.u_frontC, frontC);
             gl.uniform1fv(this.u.u_rearC, rearC);
             gl.uniform1fv(this.u.u_pancakeA, pancake);
+            gl.uniform1fv(this.u.u_erodeF, erodeF);
+            gl.uniform1fv(this.u.u_erodeR, erodeR);
             gl.uniform1fv(this.u.u_shK, shK);
             gl.uniform1fv(this.u.u_shEta, shEta);
             gl.uniform1fv(this.u.u_shX, shX);

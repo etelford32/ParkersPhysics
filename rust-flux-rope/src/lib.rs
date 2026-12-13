@@ -34,7 +34,7 @@ pub mod rope;
 
 use ensemble::{EnsembleResult, Spreads, PCTS};
 use rope::{
-    field_at_train, observer_pos, rear_c_at, synth_series, train_dyn, upstream_kms, Profile,
+    eroded_flux_fraction, field_at_train, observer_pos, rear_c_at, synth_series, train_dyn, upstream_kms, Profile,
     RopeDyn, RopeEntry, RopeParams, TrainCfg,
 };
 
@@ -326,6 +326,103 @@ pub extern "C" fn fr_set_deflection(pair_frac: f64, ew_deg: f64) {
     e.cfg.defl_ew_deg = ew_deg.clamp(-30.0, 30.0);
     e.ens = None;
     e.dyns_dirty = true;
+}
+
+/// §19.3 interface reconnection between ropes merged by an ε = 0 contact:
+/// rate M = inflow / Alfvén speed (0 = off, bit-identical). Takes effect
+/// only with momentum exchange on and restitution 0.
+#[no_mangle]
+pub extern "C" fn fr_set_reconnection(rate_m: f64) {
+    let e = engine();
+    e.cfg.recon_m = rate_m.clamp(0.0, 1.0);
+    e.ens = None;
+    e.dyns_dirty = true;
+}
+
+/// §19.3 contact pressure between merged ropes (on = 1): each merged pair is
+/// squeezed until its two boundaries just touch, split by magnetic
+/// pressure balance. Off (default) = merged ropes overlap and are summed.
+#[no_mangle]
+pub extern "C" fn fr_set_merge_contact(on: f64) {
+    let e = engine();
+    e.cfg.merge_contact = on >= 0.5;
+    e.ens = None;
+    e.dyns_dirty = true;
+}
+
+/// §19.3 contact squeeze on rope `idx` at train time t (side 0 front, 1
+/// rear), fraction of the pole radius. NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_press_at(idx: u32, t_s: f64, side: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    match e.dyns.get(idx as usize) {
+        Some(d) => {
+            let (f, r) = d.press.at(t_s);
+            if side == 0 { f } else { r }
+        }
+        None => f64::NAN,
+    }
+}
+
+/// §19.3 first time follower `idx`'s merged interface hit the squeeze cap
+/// with the two ropes still overlapping [s after epoch] (NaN = never).
+#[no_mangle]
+pub extern "C" fn fr_pair_press_capped_s(idx: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    match e.dyns.get(idx as usize) {
+        Some(d) => d.press_capped_s,
+        None => f64::NAN,
+    }
+}
+
+/// §19.3 peeled depth of rope `idx` at train time t — side 0 its leading
+/// edge (eaten by its leader), 1 its trailing edge (eaten by its
+/// follower) — as a fraction of the pole radius. NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_erosion_at(idx: u32, t_s: f64, side: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    match e.dyns.get(idx as usize) {
+        Some(d) => {
+            let (f, r) = d.ero.at(t_s);
+            if side == 0 { f } else { r }
+        }
+        None => f64::NAN,
+    }
+}
+
+/// §19.3 poloidal flux removed at that pole, as a fraction of what it
+/// carried (profile-exact flux-per-length integral). NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_eroded_flux_at(idx: u32, t_s: f64, side: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    let i = idx as usize;
+    if i >= e.ropes.len() || i >= e.dyns.len() {
+        return f64::NAN;
+    }
+    eroded_flux_fraction(&e.ropes[i], &e.dyns[i], t_s, side == 0)
+}
+
+/// §19.3 magnetic shear [deg] across follower `idx`'s merged interface at
+/// contact (NaN = not merged, or reconnection off).
+#[no_mangle]
+pub extern "C" fn fr_pair_shear_deg(idx: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    match e.dyns.get(idx as usize) {
+        Some(d) => d.shear_deg,
+        None => f64::NAN,
+    }
+}
+
+/// The recalled ICME density law the interface Alfvén speed uses:
+/// which = 0 → n at 1 AU [cm⁻³], 1 → the falloff exponent.
+#[no_mangle]
+pub extern "C" fn fr_recon_density(which: u32) -> f64 {
+    if which == 0 { crate::rope::RECON_N1AU_CM3 } else { crate::rope::RECON_N_EXP }
 }
 
 /// Refresh the engine's effective-dynamics cache from the current ropes +

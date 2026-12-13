@@ -263,4 +263,35 @@ test.describe('flux-rope simulator', () => {
         await expect(health).toHaveAttribute('data-physics', 'fitted', { timeout: 30_000 });
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
+
+    test('merging: merged ropes press together and their interface reconnects (spec §19.3)', async ({ page }) => {
+        await expect(page.locator('#fr-s-phit')).not.toHaveText('—', { timeout: 20_000 });
+        await page.locator('#fr-preset').selectOption('merge-pair');
+        const health = page.locator('#fr-train-health');
+        const recon = page.locator('#fr-recon');
+        await expect(health).toHaveAttribute('data-flown', '2', { timeout: 30_000 });
+        // As fitted nothing merges and the interface panel says how to see one.
+        await expect(recon).toHaveAttribute('data-pair', '');
+        // Pile-ups alone: merged, but the pair overlaps at L1 and is summed —
+        // the negative control for the contact squeeze.
+        await page.locator('#fr-train-pileup').click();
+        await expect(health).toHaveAttribute('data-merged', '1', { timeout: 30_000 });
+        const overlapSum = +(await health.getAttribute('data-overlap'));
+        expect(overlapSum).toBeGreaterThan(0.3);
+        // Merging: pressed until they touch (no L1 overlap), the interface reconnects.
+        await page.locator('#fr-train-recon').click();
+        await expect(health).toHaveAttribute('data-physics', 'recon', { timeout: 30_000 });
+        await expect(health).toHaveAttribute('data-overlap', '0.000', { timeout: 30_000 });
+        await expect(recon).toHaveAttribute('data-pair', '1-0');
+        await expect(health.locator('li[data-kind="reconnect"]')).toContainText(/meet at 17\d° and the interface reconnects/);
+        const at05 = (await health.getAttribute('data-reconnected')).split(',').map(Number)[0];
+        expect(at05).toBeGreaterThan(0.2);
+        // A faster rate takes more; M = 0 presses without reconnecting.
+        await page.locator('#fr-recon-rate').selectOption('0.1');
+        await expect.poll(async () => +(await health.getAttribute('data-reconnected')).split(',')[0], { timeout: 30_000 }).toBeGreaterThan(at05);
+        await page.locator('#fr-recon-rate').selectOption('0');
+        await expect.poll(async () => +(await health.getAttribute('data-reconnected')).split(',')[0], { timeout: 30_000 }).toBe(0);
+        await expect(health).toHaveAttribute('data-overlap', '0.000');
+        expect(errors, errors.join('\n')).toHaveLength(0);
+    });
 });

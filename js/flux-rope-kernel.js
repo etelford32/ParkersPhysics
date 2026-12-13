@@ -165,6 +165,33 @@ export async function loadFluxRopeKernel(source) {
         /** §19 predicted contact time [s after epoch] of follower i with
          *  its leader (NaN = none / momentum off / no leader). */
         pairContactS(i) { return x.fr_pair_contact_s(i); },
+        /** §19.3 interface reconnection between ropes MERGED by an ε = 0
+         *  contact: rate M = inflow / Alfvén speed (0 = off). Needs
+         *  momentum on with restitution 0. */
+        setReconnection({ enabled = false, rate = 0.05 } = {}) {
+            x.fr_set_reconnection(enabled ? rate : 0);
+        },
+        /** §19.3 contact pressure between merged ropes: squeeze each merged
+         *  interface until the two boundaries just touch (off = the merged
+         *  ropes overlap and are summed). */
+        setMergeContact(on = false) { x.fr_set_merge_contact(on ? 1 : 0); },
+        /** §19.3 contact squeeze on rope i at tS: { front, rear }. */
+        pressAt(i, tS) { return { front: x.fr_press_at(i, tS, 0), rear: x.fr_press_at(i, tS, 1) }; },
+        /** §19.3 first time follower i's interface hit the squeeze cap still overlapping (NaN = never). */
+        pairPressCappedS(i) { return x.fr_pair_press_capped_s(i); },
+        /** §19.3 peeled depth of rope i at tS, fraction of the pole radius:
+         *  { front (eaten by its leader), rear (eaten by its follower) }. */
+        erosionAt(i, tS) {
+            return { front: x.fr_erosion_at(i, tS, 0), rear: x.fr_erosion_at(i, tS, 1) };
+        },
+        /** §19.3 poloidal flux removed at each pole, fraction of what it carried. */
+        erodedFluxAt(i, tS) {
+            return { front: x.fr_eroded_flux_at(i, tS, 0), rear: x.fr_eroded_flux_at(i, tS, 1) };
+        },
+        /** §19.3 shear [deg] across follower i's merged interface at contact (NaN = none). */
+        pairShearDeg(i) { return x.fr_pair_shear_deg(i); },
+        /** The recalled ICME density law the interface v_A uses. */
+        reconDensity() { return { n1AuCm3: x.fr_recon_density(0), exponent: x.fr_recon_density(1) }; },
 
         // ── §16 compounding-analyzer probes (read-only) ─────────────────────
         /** Index of rope i's §16 leader (−1 = none; NaN out of range). */

@@ -29,12 +29,14 @@ function check(label, ok, detail = '') {
 }
 const k = await loadFluxRopeKernel(await readFile(fileURLToPath(new URL('../js/flux-rope-wasm/flux_rope_core.wasm', import.meta.url))));
 const C5 = P.SCENARIOS.find((s) => s.id === 'cascade-5');
-const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true } = {}) => {
+const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true, merge = false, M = 0 } = {}) => {
     k.setRopes(ropes);
     k.setInteraction({ enabled, ...inter });
-    k.setMomentum({ enabled: pile, restitution });
-    k.setWakeRefresh(pile ? 3 : 0);
-    return H.trainHealth(k, { requested: ropes.length, frozenWake: !pile, restitution });
+    k.setMomentum({ enabled: pile || merge, restitution });
+    k.setWakeRefresh(pile || merge ? 3 : 0);
+    k.setMergeContact(merge);
+    k.setReconnection({ enabled: M > 0, rate: M });
+    return H.trainHealth(k, { requested: ropes.length, frozenWake: !(pile || merge), restitution, reconM: M });
 };
 
 // ── 1. A fitted two-rope train stays inside the model ────────────────────
@@ -140,6 +142,65 @@ const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true 
     check('growthBeyond: no horizon → nothing after; horizon at 0 → everything after',
         none.share === 0 && Math.abs(all.share - 1) < 1e-12);
     check('growthBeyond at a track point returns that point’s N exactly', Math.abs(atMid.before - mid.N) < 1e-12);
+}
+
+// ── 6. Merging (§19.3): contact squeeze + interface reconnection ─────────
+// The Rust gates hold the physics (cargo test: the_shear_at_the_interface_…,
+// the_sheet_takes_the_same_flux_…, merged_ropes_touch_…, pressing_merged_…,
+// each with a negative control); this holds the COMMITTED binary and the
+// health/flags to them, on the page's own scenario.
+{
+    const MP = P.SCENARIOS.find((s) => s.id === 'merge-pair');
+    check('the interface Alfvén speed uses the stability layer’s density law (one law, two copies pinned)',
+        k.reconDensity().n1AuCm3 === S.DENSITY.n1AuCm3 && k.reconDensity().exponent === S.DENSITY.exponent,
+        JSON.stringify(k.reconDensity()));
+    const sum = fly(MP.interactionRopes, { pile: true });
+    check('pile-ups alone: the merged pair overlaps at L1 and is summed (the negative control)',
+        sum.pairs[0].mergedS != null && sum.pairs[0].recon == null && sum.l1.overlapFrac > 0.3,
+        `overlap ${sum.l1.overlapFrac.toFixed(2)}`);
+    const pressed = fly(MP.interactionRopes, { merge: true });
+    check('merging, M = 0: pressed until they touch — no L1 overlap, nothing reconnected',
+        pressed.l1.overlapFrac === 0 && pressed.pairs[0].recon.leaderPress > 0
+        && pressed.pairs[0].recon.leaderRear === 0 && !Number.isFinite(pressed.pairs[0].recon.shearDeg),
+        `squeeze ${pressed.pairs[0].recon.leaderPress.toFixed(2)} / ${pressed.pairs[0].recon.followerPress.toFixed(2)}`);
+    check('the weaker field gives way more (leader 20 nT vs follower 24 nT at 1 AU)',
+        pressed.pairs[0].recon.leaderPress > pressed.pairs[0].recon.followerPress);
+    const m = fly(MP.interactionRopes, { merge: true, M: 0.05 });
+    const r = m.pairs[0].recon;
+    check('turned-over axis + opposite chirality: the fields meet almost head-on', r.shearDeg > 170, `${r.shearDeg.toFixed(1)}°`);
+    check('…and the interface reconnects, the weaker leader losing more', r.leaderRear > r.followerFront && r.followerFront > 0.1,
+        `${(100 * r.leaderRear).toFixed(0)} % / ${(100 * r.followerFront).toFixed(0)} %`);
+    check('the flag says so', m.flags.some((f) => f.kind === 'reconnect' && /reconnects \(M = 0\.05\)/.test(f.text)));
+    const fast = fly(MP.interactionRopes, { merge: true, M: 0.1 });
+    check('a faster rate reconnects more', fast.pairs[0].recon.leaderRear > r.leaderRear);
+    // Turn the follower's axis back (tilt 0) keeping its opposite chirality:
+    // same axis, opposite chirality ⇒ the poloidal fields at the interface
+    // run PARALLEL (and at the Gold–Hoyle edge so do the axial ones).
+    const par = fly(MP.interactionRopes.map((x, i) => (i ? { ...x, tiltDeg: 0 } : x)), { merge: true, M: 0.05 });
+    check('turn the follower’s axis back: the fields meet nearly parallel and it reconnects only weakly',
+        par.pairs[0].recon.shearDeg < H.LOW_SHEAR_DEG && par.pairs[0].recon.leaderRear < 0.25 * r.leaderRear
+        && par.flags.some((f) => /only weakly/.test(f.text)), `${par.pairs[0].recon.shearDeg.toFixed(1)}°`);
+    // L1 consequence: the sum CANCELS opposite fields in the overlap; pressed
+    // ropes keep (and compress) them.
+    const peak = () => {
+        const s = k.series(0, 600, 1440);
+        let bt = 0;
+        for (let i = 0; i < s.inside.length; i++) if (s.inside[i] >= 1) bt = Math.max(bt, Math.hypot(s.bx[i], s.by[i], s.bz[i]));
+        return bt;
+    };
+    fly(MP.interactionRopes, { pile: true });
+    const btSum = peak();
+    fly(MP.interactionRopes, { merge: true });
+    const btPressed = peak();
+    fly(MP.interactionRopes, { merge: true, M: 0.1 });
+    const btRecon = peak();
+    check('L1 |B| peak: summed (opposite fields cancel) < reconnected < pressed',
+        btSum < btRecon && btRecon < btPressed, `${btSum.toFixed(1)} < ${btRecon.toFixed(1)} < ${btPressed.toFixed(1)} nT`);
+    // Fitted physics is untouched by the new switches being OFF.
+    const fitted = fly(C5.interactionRopes);
+    check('merging off (as fitted): no erosion, no squeeze anywhere',
+        [0, 1, 2, 3, 4].every((i) => k.erosionAt(i, 3 * 86400).rear === 0 && k.pressAt(i, 3 * 86400).rear === 0)
+        && fitted.pairs.every((p) => p.recon == null));
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall flux-rope train-health checks passed');

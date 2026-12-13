@@ -43,6 +43,13 @@
  *                  ropes are superposed (§10's containment count): field
  *                  that is the SUM of two ropes, not a measured state.
  *
+ *   · reconnection (§19.3, 2026-12-13) — with pile-ups AND interface
+ *                  reconnection on, a merged pair's interface peels both
+ *                  ropes: the shear the fields meet at (kernel
+ *                  fr_pair_shear_deg) and the share of each side's poloidal
+ *                  flux reconnected by the time the leader reaches
+ *                  `untilAu` (kernel fr_eroded_flux_at).
+ *
  * Every number is derived from kernel probes, so a kernel change (a v1.6
  * knob switched on) is followed for free. Thresholds are stated constants.
  */
@@ -52,6 +59,7 @@ export const REAR_C_CAP = 0.75;          // spec §16 rear_c ceiling (X ≤ 4)
 export const SATURATED_FRACTION = 0.9;   // "at the cap" = ≥ 90 % of it
 export const STALE_WAKE_KMS = 100;       // a frozen wind this far above the leader's live speed is flagged
 export const SATURATED_MIN_S = 2 * 3600; // a squeeze at the cap for less than this is not flagged
+export const LOW_SHEAR_DEG = 30;         // fields this close to parallel barely reconnect
 
 /**
  * Sample every flown rope on one train-time grid.
@@ -68,20 +76,24 @@ export function sampleTrain(kernel, { horizonS = 6 * 86400, stepS = 900 } = {}) 
     for (let i = 0; i < n; i++) {
         const launchS = kernel.ropeLaunchS(i);
         const d = new Float64Array(nT), sigma = new Float64Array(nT),
-            v = new Float64Array(nT), rc = new Float64Array(nT);
+            v = new Float64Array(nT), rc = new Float64Array(nT),
+            ef = new Float64Array(nT), er = new Float64Array(nT);
         for (let k = 0; k < nT; k++) {
             const t = tS[k];
-            if (t <= launchS) { d[k] = sigma[k] = v[k] = rc[k] = NaN; continue; }
+            if (t <= launchS) { d[k] = sigma[k] = v[k] = rc[k] = ef[k] = er[k] = NaN; continue; }
             d[k] = kernel.apexKmAt(i, t) / AU_KM;
             sigma[k] = kernel.sigmaApexKmAt(i, t) / AU_KM;
             v[k] = kernel.apexVKmsAt(i, t);
             rc[k] = kernel.rearCAt ? kernel.rearCAt(i, t) : 0;
+            const e = kernel.erosionAt ? kernel.erosionAt(i, t) : null;
+            ef[k] = e ? e.front : 0;
+            er[k] = e ? e.rear : 0;
         }
         const leader = kernel.ropeLeader ? kernel.ropeLeader(i) : -1;
         ropes.push({
             i, launchS, leader: Number.isFinite(leader) ? leader : -1,
             wEff: kernel.ropeWEffKms ? kernel.ropeWEffKms(i) : NaN,
-            d, sigma, v, rc,
+            d, sigma, v, rc, ef, er,
         });
     }
     return { tS, ropes };
@@ -113,7 +125,7 @@ function firstCross(tS, f, k0 = 0) {
  * @param opts.restitution the §19 ε the kernel was set with (0 = contacts merge)
  */
 export function trainHealth(kernel, {
-    requested = null, untilAu = 1.1, frozenWake = true, restitution = 0,
+    requested = null, untilAu = 1.1, frozenWake = true, restitution = 0, reconM = 0,
     horizonS = 6 * 86400, stepS = 900, observer, sample,
 } = {}) {
     const S = sample ?? sampleTrain(kernel, { horizonS, stepS });
@@ -146,6 +158,28 @@ export function trainHealth(kernel, {
             }
         }
         const at = (r, hit) => hit ? r.d[Math.min(hit.k, tS.length - 1)] : null;
+        // §19.3: the reconnected share of each side, read when the leader's
+        // apex reaches untilAu (else at the end of the sample).
+        let recon = null;
+        const shear = kernel.pairShearDeg ? kernel.pairShearDeg(f.i) : NaN;
+        const kU = L.d.findIndex((x) => Number.isFinite(x) && x >= untilAu);
+        const tU = kU < 0 ? tS[tS.length - 1] : tS[kU];
+        const press = kernel.pressAt && Number.isFinite(kc) ? { l: kernel.pressAt(L.i, tU).rear, f: kernel.pressAt(f.i, tU).front } : null;
+        const pressed = press && (press.l > 0 || press.f > 0);
+        if ((Number.isFinite(shear) || pressed) && kernel.erodedFluxAt) {
+            const capS = kernel.pairPressCappedS ? kernel.pairPressCappedS(f.i) : NaN;
+            recon = {
+                shearDeg: shear, atS: tU,
+                leaderRear: kernel.erodedFluxAt(L.i, tU).rear,
+                followerFront: kernel.erodedFluxAt(f.i, tU).front,
+                leaderPeel: kernel.erosionAt(L.i, tU).rear,
+                followerPeel: kernel.erosionAt(f.i, tU).front,
+                leaderPress: press ? press.l : 0,
+                followerPress: press ? press.f : 0,
+                // Only inside the forecast question (before the leader reaches untilAu).
+                pressCappedS: Number.isFinite(capS) && capS <= tU ? capS : null,
+            };
+        }
         pairs.push({
             follower: f.i, leader: L.i,
             contactS: contact?.tS ?? null, contactAu: at(L, contact),
@@ -156,6 +190,7 @@ export function trainHealth(kernel, {
             mergedS: Number.isFinite(kc) && restitution === 0 ? kc : null,
             struckS: Number.isFinite(kc) ? kc : null,
             staleWakeKms: frozenWake ? Math.max(0, staleKms) : null,
+            recon,
         });
     }
     // Per rope: the trust horizon is the earliest pass it takes part in.
@@ -188,11 +223,12 @@ export function trainHealth(kernel, {
     }
     const dropped = requested != null ? Math.max(0, requested - flown) : 0;
     return { flown, requested: requested ?? flown, dropped, maxRopes: kernel.maxRopes ?? null,
-        untilAu, frozenWake, pairs, ropes: perRope, l1, sample: S, flags: flagsOf(pairs, perRope, l1, dropped, frozenWake) };
+        untilAu, frozenWake, reconM, pairs, ropes: perRope, l1, sample: S,
+        flags: flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM, untilAu }) };
 }
 
 /** Plain-language flags, most serious first. */
-export function flagsOf(pairs, perRope, l1, dropped, frozenWake) {
+export function flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM = 0, untilAu = 1.1 } = {}) {
     const out = [];
     const h = (s) => `+${(s / 3600).toFixed(0)} h`;
     const n = (i) => `rope ${i + 1}`;
@@ -203,13 +239,27 @@ export function flagsOf(pairs, perRope, l1, dropped, frozenWake) {
             text: `${n(p.follower)} passes through ${n(p.leader)} at ${h(p.passS)} (${p.passAu.toFixed(2)} AU) — the two are superposed from there; merging is not modelled` });
     }
     if (l1 && l1.overlapSteps > 0) out.push({ kind: 'overlap', level: 'out', tS: l1.firstOverlapS,
-        text: `at L1, ${(100 * l1.overlapFrac).toFixed(0)} % of the in-rope time is two ropes summed (from ${h(l1.firstOverlapS)})` });
+        text: `at L1, ${(100 * l1.overlapFrac).toFixed(0)} % of the in-rope time is two ropes summed (from ${h(l1.firstOverlapS)})`
+            + (reconM > 0 ? ' — what reconnection has peeled is no longer in either rope; what overlaps is still a sum' : '') });
     for (const p of pairs) {
         if (p.saturatedS >= SATURATED_MIN_S) out.push({ kind: 'saturated', level: 'warn', ropes: [p.leader], tS: p.saturatedFromS,
             text: `${n(p.leader)}’s rear squeeze sits at the cap for ${(p.saturatedS / 3600).toFixed(0)} h — the model no longer tells a hard push from a harder one` });
         if (frozenWake && p.staleWakeKms != null && p.staleWakeKms >= STALE_WAKE_KMS) out.push({ kind: 'stale', level: 'warn', ropes: [p.follower],
             text: `${n(p.follower)} rides a wake frozen ${p.staleWakeKms.toFixed(0)} km/s faster than ${n(p.leader)} is by then moving` });
-        if (p.mergedS != null && p.passS == null) out.push({ kind: 'merged', level: 'ok', ropes: [p.follower, p.leader], tS: p.mergedS,
+        if (p.mergedS != null && p.passS == null && p.recon) {
+            const r = p.recon;
+            const pc = (x) => `${(100 * x).toFixed(0)} %`;
+            const pressTxt = (r.leaderPress > 0 || r.followerPress > 0)
+                ? `; pressed together, the boundaries touch (squeezed ${pc(r.leaderPress)} / ${pc(r.followerPress)} at the interface by ${untilAu} AU)` : '';
+            const recTxt = !Number.isFinite(r.shearDeg) ? ''
+                : r.shearDeg < LOW_SHEAR_DEG
+                    ? `; their fields meet nearly parallel (${r.shearDeg.toFixed(0)}°), so the interface reconnects only weakly (${pc(r.leaderRear)} / ${pc(r.followerFront)} of the flux there by ${untilAu} AU)`
+                    : `; their fields meet at ${r.shearDeg.toFixed(0)}° and the interface reconnects (M = ${reconM}): by ${untilAu} AU ${pc(r.leaderRear)} of ${n(p.leader)}’s rear flux and ${pc(r.followerFront)} of ${n(p.follower)}’s front have been peeled away`;
+            out.push({ kind: 'reconnect', level: 'ok', ropes: [p.follower, p.leader], tS: p.mergedS,
+                text: `${n(p.follower)} strikes ${n(p.leader)} at ${h(p.mergedS)} and they fly on as one body${pressTxt}${recTxt}` });
+            if (r.pressCappedS != null) out.push({ kind: 'press-cap', level: 'warn', ropes: [p.follower, p.leader], tS: r.pressCappedS,
+                text: `from ${h(r.pressCappedS)} the squeeze between ${n(p.leader)} and ${n(p.follower)} is at its cap and they overlap again — the pair co-moves while both keep expanding, and the engine’s kinematics do not stretch the merged body; the overlap is summed` });
+        } else if (p.mergedS != null && p.passS == null) out.push({ kind: 'merged', level: 'ok', ropes: [p.follower, p.leader], tS: p.mergedS,
             text: `${n(p.follower)} strikes ${n(p.leader)} at ${h(p.mergedS)} and the two fly on as one body (§19 momentum) — inside the model, the merged field is still a sum` });
         else if (p.contactS != null && p.passS == null) out.push({ kind: 'contact', level: 'ok', ropes: [p.follower, p.leader], tS: p.contactS,
             text: `${n(p.follower)} reaches ${n(p.leader)}’s rear at ${h(p.contactS)} and stays behind it — inside the model` });
