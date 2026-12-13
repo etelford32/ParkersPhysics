@@ -2,7 +2,7 @@
 
 Status (2026-12-13): **P0 BUILT** (measurement — §3 P0). P1 was **withdrawn
 after measurement** (§3 P1): the pipelines it targeted never connect to
-Supabase. P2 items 1 (pepper fails closed) and 2 (new Supabase keys — code) BUILT 2026-12-13; the rest of P2 and P3–P4 not started. Every live number in §2 was MEASURED on 2026-12-13 against production
+Supabase. P2 items 1 (pepper fails closed) and 2 (new Supabase keys — code) BUILT 2026-12-13; P2 item 3 (weak Postgres ciphers) TICKET DRAFTED 2026-12-13, to be filed by the owner; the rest of P2 and P3–P4 not started. Every live number in §2 was MEASURED on 2026-12-13 against production
 (Supabase project `aijsboodkivnhzfstvdq`) or this repository; every claim in §1
 is from search-result summaries of the published statements. The primary pages
 (supabase.com, neon.com, csoonline.com, eweek.com) were outside the build
@@ -237,7 +237,20 @@ own services; that channel becomes post-quantum in P3 and is tracked by P0
    legacy keys in the dashboard (reversible there). Supabase retires the
    legacy keys at the end of 2026 regardless.
 3. Ask Supabase support to drop `MEDIUM:+3DES` and confirm their TLS 1.3 plan
-   for Postgres (C6). This is their setting, not ours.
+   for Postgres (C6). This is their setting, not ours. **TICKET DRAFTED
+   2026-12-13** (Appendix A) — the owner files it from the dashboard
+   (Support → new ticket); only a project member can. Re-measured that day:
+   `ssl_ciphers = HIGH:MEDIUM:+3DES:!aNULL`, `ssl_ecdh_curve = prime256v1`,
+   `ssl_min_protocol_version = TLSv1.2`, all from Supabase's configuration
+   file; every live TLS client (PostgREST, `mgmt-api`, `supabase_admin`) is
+   on TLS 1.3 / `TLS_AES_256_GCM_SHA384`, so `ssl_ciphers` (which governs
+   TLS ≤ 1.2 only) touches none of them today — the risk is a future or
+   misconfigured TLS 1.2 client being allowed a 3DES/CBC suite. Supabase's
+   own TLS page says the CBC removal scheduled for project APIs (no earlier
+   than 2026-11-10) does NOT cover direct Postgres or the pooler, which is why
+   this needs a ticket. The same ticket asks the P3 questions (PG 18,
+   `ssl_groups`, hybrid on Supavisor). When they answer, record it here and
+   re-run the `ssl%` query in Appendix A.
 4. Turn on leaked-password protection? **No** — §4.2 of CLAUDE.md records it
    as a conscious decision. Not reopened here.
 
@@ -282,7 +295,7 @@ own services; that channel becomes post-quantum in P3 and is tracked by P0
 |---|---|---|---|
 | P0 measure | nothing | **built** 2026-12-13 | no |
 | P1 Postgres gap | — | withdrawn (pipelines never reach Supabase) | — |
-| P2 hygiene | nothing | pepper: DONE; key migration: ~1 day + rollout | disabling legacy keys |
+| P2 hygiene | nothing | pepper: DONE; key migration: ~1 day + rollout; cipher ticket: drafted | disabling legacy keys; filing the ticket |
 | P3 PG 18 | Supabase | runbook + maintenance window | timing |
 | P4 signatures | vendors | none until offered | — |
 
@@ -300,3 +313,51 @@ dashboard path to Postgres, which follows P3.
    PgBouncer (the blog reportedly says "evaluating").
 3. Exact wording of the 2026-12-05 Anthropic/OpenAI statement and of NSA
    PP-26-4956 — read the primaries before citing either in a proposal.
+
+---
+
+## Appendix A — Support ticket: weak TLS ciphers on Postgres (P2 item 3)
+
+File from the Supabase dashboard → Support → New ticket. Category: Database
+(or Security). Severity: low. Project: `aijsboodkivnhzfstvdq`.
+
+**Subject:** Remove MEDIUM/3DES from `ssl_ciphers` on Postgres; PG 18 + hybrid ML-KEM plans
+
+> Hi Supabase team,
+>
+> On project `aijsboodkivnhzfstvdq` (Postgres 17.6, us-east-1),
+> `pg_settings` shows these values, all with source "configuration file":
+>
+> - `ssl_ciphers = HIGH:MEDIUM:+3DES:!aNULL`
+> - `ssl_min_protocol_version = TLSv1.2`
+> - `ssl_ecdh_curve = prime256v1`
+>
+> `MEDIUM` and `+3DES` let a TLS 1.2 client negotiate 3DES (SWEET32,
+> CVE-2016-2183) and CBC-mode suites, which security scanners flag. Your TLS
+> page says the CBC cipher removal for project APIs does not cover direct
+> Postgres or the pooler, so I'm asking about those directly.
+>
+> 1. Could you remove `MEDIUM` and `3DES` from `ssl_ciphers` on this
+>    project's Postgres, and on Supavisor/PgBouncer if they use the same list?
+>    Something matching your API list, e.g.
+>    `ECDHE+AESGCM:ECDHE+CHACHA20:!aNULL`, would suit us. All of our current
+>    connections are TLS 1.3, so a TLS 1.2 restriction should not affect us.
+>    If this setting is fixed platform-wide, is there a timeline for changing
+>    it?
+> 2. Post-quantum: is Postgres 18 (with OpenSSL 3.5 or later) on your roadmap
+>    for hosted projects, and once it is, will `ssl_groups` be configurable,
+>    or set by default, to lead with the hybrid group `X25519MLKEM768`? Do
+>    Supavisor and PgBouncer support hybrid ML-KEM key exchange today, or is
+>    that planned?
+>
+> Thanks!
+
+**To check the result afterwards** (SQL editor, or the Supabase MCP):
+
+```sql
+select name, setting, source from pg_settings
+where name in ('ssl_ciphers','ssl_min_protocol_version','ssl_ecdh_curve');
+```
+
+Done when `ssl_ciphers` no longer contains `MEDIUM` or `3DES`. The weekly
+`pq-tls` check (P0) is what will show any change in the key exchange.
