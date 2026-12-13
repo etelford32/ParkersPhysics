@@ -13,13 +13,14 @@
  *   STRIPE_SECRET_KEY, SUPABASE_URL, SUPABASE_SERVICE_KEY, APP_URL
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const STRIPE_KEY   = process.env.STRIPE_SECRET_KEY || '';
 const STRIPE_API   = 'https://api.stripe.com/v1';
 // Dual-name env vars — see api/weather/grid.js for rationale.
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const APP_URL      = process.env.APP_URL || 'https://parkerphysics.com';
 const PORTAL_CONFIG = process.env.STRIPE_PORTAL_CONFIG_ID || 'bpc_1TKem2CFCdsF8GYJNqf8hKGN';
 
@@ -55,7 +56,7 @@ export default async function handler(req) {
     try {
         const res = await fetch(
             `${SUPABASE_URL}/rest/v1/user_profiles?id=eq.${user.id}&select=stripe_customer_id`,
-            { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } }
+            { headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY) } }
         );
         const profiles = await res.json();
         customerId = profiles?.[0]?.stripe_customer_id;

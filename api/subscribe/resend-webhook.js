@@ -14,10 +14,11 @@
  * See AURORA_ALERT_CAPTURE_SPEC.md §8/§11.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://aijsboodkivnhzfstvdq.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const WEBHOOK_SECRET = process.env.RESEND_WEBHOOK_SECRET || '';
 
 const json = (b, s = 200) => new Response(JSON.stringify(b), {
@@ -95,7 +96,7 @@ export default async function handler(req) {
         try {
             await fetch(`${SUPABASE_URL}/rest/v1/rpc/unsubscribe_aurora_by_email`, {
                 method: 'POST',
-                headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' },
+                headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY), 'Content-Type': 'application/json' },
                 body: JSON.stringify({ p_email: email }),
                 signal: AbortSignal.timeout(5000),
             });

@@ -2,7 +2,7 @@
 
 Status (2026-12-13): **P0 BUILT** (measurement — §3 P0). P1 was **withdrawn
 after measurement** (§3 P1): the pipelines it targeted never connect to
-Supabase. P2 item 1 (pepper fails closed) BUILT 2026-12-13; the rest of P2 and P3–P4 not started. Every live number in §2 was MEASURED on 2026-12-13 against production
+Supabase. P2 items 1 (pepper fails closed) and 2 (new Supabase keys — code) BUILT 2026-12-13; the rest of P2 and P3–P4 not started. Every live number in §2 was MEASURED on 2026-12-13 against production
 (Supabase project `aijsboodkivnhzfstvdq`) or this repository; every claim in §1
 is from search-result summaries of the published statements. The primary pages
 (supabase.com, neon.com, csoonline.com, eweek.com) were outside the build
@@ -213,9 +213,29 @@ own services; that channel becomes post-quantum in P3 and is tracked by P0
    pruned; worth a look when the variable is set.
 2. Supabase keys: move every client to `sb_publishable_…` and every server
    route to one `sb_secret_…` env name; then **disable the legacy anon and
-   service_role JWT keys** in the Supabase dashboard. This needs a grep-driven
-   checklist and a staged rollout (both env names read during the change);
-   owner approval before disabling.
+   service_role JWT keys** in the Supabase dashboard.
+   **CODE BUILT 2026-12-13; the cut-over is two owner actions.** Measured
+   first: the browser already used `sb_publishable_…` (`js/supabase-config.js`);
+   49 server routes read `SUPABASE_SERVICE_KEY || SUPABASE_SECRET_KEY` and
+   87 call sites sent the key as BOTH `apikey` and `Authorization: Bearer`,
+   which is right for a legacy JWT and WRONG for a new key (Supabase's
+   migration guide: a publishable or secret key must go on `apikey` only —
+   on Bearer the gateway reads it as a JWT and rejects it). So putting an
+   `sb_secret_` key in the env would have broken every route. Now one helper,
+   `api/_lib/supabase-keys.js`, picks the key (a real `sb_secret_` in
+   `SUPABASE_SECRET_KEY` wins, else the old order — today's deployment is
+   unchanged) and builds the header (`bearerFor`: JWT keeps Bearer, sb_ keys
+   get none); no route reads the env or builds a key Bearer itself (gated,
+   `tests/supabase-keys.mjs`, with the old header shape as its negative
+   control). No database function, cron job, webhook, Vault secret or Edge
+   Function holds a key (checked 2026-12-13), so the routes are the only
+   server users. `/api/security/pq-tls` reports `credentials.server` (env
+   NAME + KIND, never the value). **Owner steps:** (a) set Vercel
+   `SUPABASE_SECRET_KEY` to the project's `sb_secret_…` (Settings → API Keys)
+   and confirm the route reads `kind: 'secret'`; (b) after a few days with
+   no errors, remove `SUPABASE_SERVICE_KEY` from Vercel and deactivate the
+   legacy keys in the dashboard (reversible there). Supabase retires the
+   legacy keys at the end of 2026 regardless.
 3. Ask Supabase support to drop `MEDIUM:+3DES` and confirm their TLS 1.3 plan
    for Postgres (C6). This is their setting, not ours.
 4. Turn on leaked-password protection? **No** — §4.2 of CLAUDE.md records it

@@ -27,6 +27,8 @@ on:
       - 'tests/pq-tls.mjs'
       - 'api/auth/log-failure.js'
       - 'tests/auth-failure-pepper.mjs'
+      - 'api/**/*.js'
+      - 'tests/supabase-keys.mjs'
       - '.github/workflows/pq-tls.yml'
   pull_request:
     paths:
@@ -37,6 +39,8 @@ on:
       - 'tests/pq-tls.mjs'
       - 'api/auth/log-failure.js'
       - 'tests/auth-failure-pepper.mjs'
+      - 'api/**/*.js'
+      - 'tests/supabase-keys.mjs'
       - '.github/workflows/pq-tls.yml'
   workflow_dispatch:
 
@@ -59,6 +63,7 @@ jobs:
           node-version: '22'
       - run: node tests/pq-tls.mjs
       - run: node tests/auth-failure-pepper.mjs
+      - run: node tests/supabase-keys.mjs
 
   live:
     name: Live check (public internet view)

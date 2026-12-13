@@ -58,6 +58,7 @@
  *      study early-outs carry their partial results instead of aborting.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { readFile } from 'node:fs/promises';
 import { fetchWithTimeout } from '../_lib/responses.js';
 import { fetchDonki } from '../_lib/donki-upstream.js';
@@ -94,7 +95,7 @@ const HEK_CHUNK_DAYS = 3;
 const DAY = 86.4e6;
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const CRON_SECRET  = process.env.CRON_SECRET || '';
 
 // Node-runtime request: headers are a plain object, NOT a Headers map.
@@ -107,7 +108,7 @@ function isAuthorized(req) {
 
 const sbHeaders = {
     apikey: SUPABASE_KEY,
-    Authorization: `Bearer ${SUPABASE_KEY}`,
+    ...bearerFor(SUPABASE_KEY),
     'Content-Type': 'application/json',
 };
 
@@ -1122,7 +1123,7 @@ async function recordLedgerHeartbeat({ failed, text }) {
         const res = await fetchWithTimeout(
             `${SUPABASE_URL}/rest/v1/rpc/${failed ? 'record_pipeline_failure' : 'record_pipeline_success'}`, {
                 method: 'POST', timeoutMs: 6_000,
-                headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`,
+                headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY),
                            'Content-Type': 'application/json' },
                 body: JSON.stringify(failed
                     ? { p_name: LEDGER_PIPELINE, p_reason: text }

@@ -50,10 +50,11 @@
  *  failed and isn't waiting for a useful answer.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://aijsboodkivnhzfstvdq.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 // Pepper for the email HMAC. NO DEFAULT — see "FAILS CLOSED" above.
 // Generate one with:  node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 const PEPPER = process.env.AUTH_FAILURE_PEPPER || '';
@@ -147,7 +148,7 @@ export default async function handler(req) {
             method: 'POST',
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type':'application/json',
             },
             body: JSON.stringify({

@@ -19,6 +19,7 @@
  * Cache: 10 min CDN (the tables change at cron cadence).
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError, fetchWithTimeout } from '../_lib/responses.js';
 import { selectScorableLock } from '../../js/flux-rope-validation.js';
 import { shockAssociation } from '../../js/validation-scoring.js';
@@ -30,7 +31,7 @@ const OUTLOOK_LOOKBACK_DAYS = 62;      // two calendar months of locked daily od
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 export default async function handler(request) {
     if (!SUPABASE_URL || !SUPABASE_KEY) {
@@ -41,7 +42,7 @@ export default async function handler(request) {
 
     const headers = {
         apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
+        ...bearerFor(SUPABASE_KEY),
         Accept: 'application/json',
     };
     const get = async (path) => {

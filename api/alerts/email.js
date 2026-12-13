@@ -40,11 +40,12 @@
  *  4. Optionally set ALERT_FROM_EMAIL (default: alerts@parkerphysics.com)
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 // Dual-name env vars — see api/weather/grid.js for rationale.
 const SUPABASE_URL  = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://aijsboodkivnhzfstvdq.supabase.co';
-const SUPABASE_KEY  = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY  = serverKey();
 const RESEND_API    = 'https://api.resend.com/emails';
 const RESEND_KEY    = process.env.RESEND_API_KEY || '';
 const FROM_EMAIL    = process.env.ALERT_FROM_EMAIL || 'Parkers Physics Alerts <alerts@parkersphysics.com>';
@@ -110,7 +111,7 @@ async function checkRate({ userId, recipient, subject, severity, alertType }) {
             method:  'POST',
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type':'application/json',
             },
             body: JSON.stringify({

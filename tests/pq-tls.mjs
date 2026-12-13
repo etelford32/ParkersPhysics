@@ -196,6 +196,8 @@ if (!opensslSupportsPq(clientOpenSsl())) {
 {
     const src = readFileSync(join(ROOT, 'api/security/pq-tls.js'), 'utf8');
     assert.match(src, /channelsFrom\('vercel'\)/, 'route probes only the inventory');
+    assert.match(src, /credentials: \{ server: \(\(\{ env, kind \}\) => \(\{ env, kind \}\)\)\(serverKeyInfo\(\)\) \}/,
+        'route reports the credential kind and env name, never the key');
     assert.ok(!/searchParams|req\.query|url\.search/.test(src), 'route takes no parameters (no host from a request)');
     assert.match(src, /freshness: reasons\.length \? 'stale'/, 'a regression degrades freshness so status.html shows it');
     assert.match(src, /pq_unmeasured/, 'an unmeasured expected-hybrid channel degrades it too (no green with nothing proven)');

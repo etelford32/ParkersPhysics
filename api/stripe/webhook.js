@@ -20,6 +20,7 @@
  *   SUPABASE_SERVICE_KEY   — service_role key (bypasses RLS)
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const STRIPE_KEY        = process.env.STRIPE_SECRET_KEY || '';
@@ -27,7 +28,7 @@ const STRIPE_API        = 'https://api.stripe.com/v1';
 const WEBHOOK_SECRET    = process.env.STRIPE_WEBHOOK_SECRET || '';
 // Dual-name env vars — see api/weather/grid.js for rationale.
 const SUPABASE_URL      = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY      = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY      = serverKey();
 
 // Subscription notifications. The owner wants a heads-up whenever someone
 // subscribes (or cancels). Falls back to a hard-coded address so a fresh
@@ -111,7 +112,7 @@ async function updateProfile(userId, updates) {
     await fetch(`${SUPABASE_URL}/rest/v1/user_profiles?id=eq.${userId}`, {
         method: 'PATCH',
         headers: {
-            apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`,
+            apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY),
             'Content-Type': 'application/json', Prefer: 'return=minimal',
         },
         body: JSON.stringify({ ...updates, updated_at: new Date().toISOString() }),
@@ -137,7 +138,7 @@ async function logActivationServerSide(userId, event, plan, metadata = {}) {
             `${SUPABASE_URL}/rest/v1/activation_events`
             + `?user_id=eq.${userId}&event=eq.${encodeURIComponent(event)}`
             + `&created_at=gte.${encodeURIComponent(sinceIso)}&select=id&limit=1`,
-            { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } }
+            { headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY) } }
         );
         if (dupeRes.ok) {
             const rows = await dupeRes.json();
@@ -147,7 +148,7 @@ async function logActivationServerSide(userId, event, plan, metadata = {}) {
         await fetch(`${SUPABASE_URL}/rest/v1/activation_events`, {
             method: 'POST',
             headers: {
-                apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`,
+                apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json', Prefer: 'return=minimal',
             },
             body: JSON.stringify({
@@ -172,7 +173,7 @@ async function fetchUserSummary(userId) {
     try {
         const res = await fetch(
             `${SUPABASE_URL}/rest/v1/user_profiles?id=eq.${userId}&select=email,display_name,plan&limit=1`,
-            { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } }
+            { headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY) } }
         );
         const rows = await res.json();
         return rows?.[0] || null;
@@ -249,7 +250,7 @@ async function resolveUserId(subscription) {
     if (!customerId) return null;
     const res = await fetch(
         `${SUPABASE_URL}/rest/v1/user_profiles?stripe_customer_id=eq.${customerId}&select=id&limit=1`,
-        { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } }
+        { headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY) } }
     );
     const profiles = await res.json();
     return profiles?.[0]?.id ?? null;

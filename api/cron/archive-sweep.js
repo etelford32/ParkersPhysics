@@ -31,6 +31,7 @@
  * Query: ?dry=1 lists what would be archived without writing.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout } from '../_lib/responses.js';
 import {
     R2_CONFIGURED, putGzText, toNdjson, weatherFrameKey, swGeomagDayKey,
@@ -40,7 +41,7 @@ import { pressureKindOf } from '../../js/weather-decode.js';
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const CRON_SECRET  = process.env.CRON_SECRET || '';
 
 const PIPELINE      = 'r2_archive';
@@ -68,7 +69,7 @@ function queryParam(request, name) {
 }
 
 const sbHeaders = () => ({
-    apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json',
+    apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY), 'Content-Type': 'application/json',
 });
 async function sbGet(path, timeoutMs = 15_000) {
     const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/${path}`, { timeoutMs, headers: sbHeaders() });

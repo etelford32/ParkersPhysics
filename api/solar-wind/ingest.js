@@ -37,13 +37,14 @@
  *   SUPABASE_SERVICE_KEY
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { jsonError, fetchWithTimeout, CORS_HEADERS } from '../_lib/responses.js';
 
 export const config = { runtime: 'edge' };
 
 // Dual-name env vars — see api/weather/grid.js for rationale.
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 // Finite-number coercion. Returns null if value is missing / NaN / Inf.
 function num(v) {
@@ -108,7 +109,7 @@ export default async function handler(request) {
                 method:  'POST',
                 headers: {
                     apikey:        SUPABASE_KEY,
-                    Authorization: `Bearer ${SUPABASE_KEY}`,
+                    ...bearerFor(SUPABASE_KEY),
                     'Content-Type': 'application/json',
                     Accept:        'application/json',
                 },

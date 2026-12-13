@@ -46,6 +46,7 @@
  *   503 { ok: false, reason: 'r2_not_configured' | 'supabase_not_configured' }
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { createHash } from 'node:crypto';
 import { gzipSync }   from 'node:zlib';
 import { fetchWithTimeout } from '../_lib/responses.js';
@@ -56,7 +57,7 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 const WATCHDOG_MS = 57_000;
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const CRON_SECRET  = process.env.CRON_SECRET || '';
 
 // Hard caps. The hot table at expected steady-state is a few thousand
@@ -105,7 +106,7 @@ async function fetchUnarchivedPage(afterId) {
         timeoutMs: 10_000,
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             Accept:        'application/json',
         },
     });
@@ -125,7 +126,7 @@ async function fetchExistingPointer(day) {
         timeoutMs: 5_000,
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             Accept:        'application/json',
         },
     });
@@ -142,7 +143,7 @@ async function insertPointer({ day, r2_key, row_count, bytes, sha256 }) {
             timeoutMs: 8_000,
             headers: {
                 apikey:         SUPABASE_KEY,
-                Authorization:  `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json',
                 // Idempotent against a racing run on the same day — the
                 // (r2_key) UNIQUE constraint catches duplicates.
@@ -171,7 +172,7 @@ async function markArchived(ids) {
             timeoutMs: 10_000,
             headers: {
                 apikey:         SUPABASE_KEY,
-                Authorization:  `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json',
                 Prefer:         'return=minimal',
             },
@@ -195,7 +196,7 @@ async function callTrim() {
                 timeoutMs: 8_000,
                 headers: {
                     apikey:         SUPABASE_KEY,
-                    Authorization:  `Bearer ${SUPABASE_KEY}`,
+                    ...bearerFor(SUPABASE_KEY),
                     'Content-Type': 'application/json',
                 },
                 body: '{}',
@@ -218,7 +219,7 @@ async function recordPipelineFailure(reason) {
                 timeoutMs: 5_000,
                 headers: {
                     apikey:         SUPABASE_KEY,
-                    Authorization:  `Bearer ${SUPABASE_KEY}`,
+                    ...bearerFor(SUPABASE_KEY),
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({ p_name: 'forecast_archive', p_reason: reason }),
@@ -236,7 +237,7 @@ async function recordPipelineSuccess(detail) {
                 timeoutMs: 5_000,
                 headers: {
                     apikey:         SUPABASE_KEY,
-                    Authorization:  `Bearer ${SUPABASE_KEY}`,
+                    ...bearerFor(SUPABASE_KEY),
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({ p_name: 'forecast_archive', p_source: detail }),

@@ -42,10 +42,11 @@
  *   501: { error: "resend_not_configured" }
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const RESEND_API   = 'https://api.resend.com/emails';
 const RESEND_KEY   = process.env.RESEND_API_KEY || '';
 const FROM_EMAIL   = process.env.WELCOME_FROM_EMAIL
@@ -143,7 +144,7 @@ async function fetchPending({ minHours, maxDays, limit }) {
         method:  'POST',
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             'Content-Type':'application/json',
         },
         body: JSON.stringify({
@@ -173,7 +174,7 @@ async function logNudgeSent({ userId, plan }) {
             method:  'POST',
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type':'application/json',
                 Prefer:        'resolution=ignore-duplicates',
             },

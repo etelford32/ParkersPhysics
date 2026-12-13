@@ -107,9 +107,11 @@ await check('NEGATIVE CONTROL: the old fallback stores a hash with no pepper set
     assert.notEqual(old, SOURCE, 'could not rebuild the old route from the source');
     const dir = mkdtempSync(join(tmpdir(), 'pepper-ctl-'));
     try {
-        // The route has no relative imports, so it runs from anywhere.
+        // The copy runs from a temp dir, so its one relative import is
+        // pointed back at the real helper.
+        const helper = pathToFileURL(join(here, '..', 'api', '_lib', 'supabase-keys.js')).href;
         const file = join(dir, 'log-failure.js');
-        writeFileSync(file, old);
+        writeFileSync(file, old.replace("'../_lib/supabase-keys.js'", `'${helper}'`));
         const r = await run(file, { SUPABASE_SERVICE_KEY: 'svc' });
         assert.equal(r.calls.length, 1, 'old route should have stored a row');
         let caught = false;

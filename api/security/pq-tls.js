@@ -26,6 +26,7 @@
 import { jsonOk } from '../_lib/responses.js';
 import { channelsFrom, evaluate, PQ_GROUP } from '../../js/crypto-inventory.js';
 import { probeAll, clientOpenSsl } from '../_lib/pq-tls-probe.js';
+import { serverKeyInfo } from '../_lib/supabase-keys.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
@@ -62,6 +63,12 @@ async function handler() {
         results,
         drift: verdict.drift.map(d => d.id),
         unreachable: verdict.unreachable.map(u => u.id),
+        // Which Supabase credential this deployment's routes use — the env
+        // NAME and the KIND only, never the value (P2 item 2). 'secret' means
+        // the cut-over to the new keys has happened here; 'legacy-jwt' means
+        // the legacy keys cannot be deactivated yet. Informational: it does
+        // not change freshness.
+        credentials: { server: (({ env, kind }) => ({ env, kind }))(serverKeyInfo()) },
         ...(reasons.length ? { reasons } : {}),
     };
     return jsonOk(body, { maxAge: CACHE_TTL, swr: CACHE_TTL });

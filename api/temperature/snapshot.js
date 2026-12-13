@@ -30,6 +30,7 @@
  *   weather_extremes_cache precedent
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError, fetchWithTimeout } from '../_lib/responses.js';
 import { parseNormalsAsset } from '../../js/temperature-normals.js';
 import { buildLabModel } from '../../js/temperature-lab-model.js';
@@ -38,8 +39,7 @@ import { encodeResponse, freshnessOf, normalizeLabRow } from '../_lib/temperatur
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY
-    || process.env.SUPABASE_SECRET_KEY
+const SUPABASE_KEY = serverKey()
     || process.env.SUPABASE_PUBLISHABLE_KEY
     || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY
     || '';
@@ -76,7 +76,7 @@ async function readLatestRow() {
         + `?select=computed_at,frame_from,frame_to,n_frames,sources,payload`
         + `&order=computed_at.desc&limit=1`;
     const res = await fetchWithTimeout(url, {
-        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+        headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY) },
     });
     if (!res.ok) throw new Error(`Supabase ${res.status}`);
     const rows = await res.json();

@@ -28,6 +28,7 @@
  *   SUPABASE_SERVICE_KEY / SUPABASE_SECRET_KEY   — service_role (bypasses RLS)
  */
 
+import { serverKey } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError } from '../_lib/responses.js';
 import { readSwGeomag } from '../_lib/sw-geomag-store.js';
 import {
@@ -38,7 +39,7 @@ import {
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 const MAX_SPAN_MS = 7 * 24 * 3.6e6;
 const CACHE = { successMaxAge: 300, successSwr: 60 };

@@ -42,12 +42,13 @@
  *   `errors`     = where a Resend send failed (with detail)
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout } from '../_lib/responses.js';
 
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const CRON_SECRET  = process.env.CRON_SECRET || '';
 const RESEND_KEY   = process.env.RESEND_API_KEY || '';
 const FROM_EMAIL   = process.env.ALERT_FROM_EMAIL || 'Parkers Physics Alerts <alerts@parkersphysics.com>';
@@ -88,7 +89,7 @@ async function fetchHeartbeats() {
         timeoutMs: 8000,
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
         },
     });
     if (!res.ok) throw new Error(`heartbeat read ${res.status}`);
@@ -102,7 +103,7 @@ async function recordAlertSent(pipelineName) {
             timeoutMs: 5000,
             headers: {
                 apikey:         SUPABASE_KEY,
-                Authorization:  `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({ p_name: pipelineName }),
@@ -145,7 +146,7 @@ async function fetchPerfCandidates() {
         timeoutMs: 8000,
         headers: {
             apikey:         SUPABASE_KEY,
-            Authorization:  `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -170,7 +171,7 @@ async function fetchPerfResolved() {
         timeoutMs: 8000,
         headers: {
             apikey:         SUPABASE_KEY,
-            Authorization:  `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             'Content-Type': 'application/json',
         },
         body: JSON.stringify({ p_resolve_streak: PERF_RESOLVE_STREAK }),
@@ -186,7 +187,7 @@ async function recordPerfAlertSent(metric, route, p95) {
             timeoutMs: 5000,
             headers: {
                 apikey:         SUPABASE_KEY,
-                Authorization:  `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
@@ -205,7 +206,7 @@ async function recordPerfAlertResolved(metric, route) {
             timeoutMs: 5000,
             headers: {
                 apikey:         SUPABASE_KEY,
-                Authorization:  `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({ p_metric_name: metric, p_route: route }),
@@ -220,7 +221,7 @@ async function tickPerfAlertHealth(offending) {
             timeoutMs: 5000,
             headers: {
                 apikey:         SUPABASE_KEY,
-                Authorization:  `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({ p_offending: offending }),
