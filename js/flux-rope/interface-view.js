@@ -43,7 +43,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  *   (u along the leader's launch direction, v along its n̂), or null
  *   before the follower launches.
  */
-export function interfaceSlice(kernel, ropes, pair, tS, { n = 56 } = {}) {
+export function interfaceSlice(kernel, ropes, pair, tS, { n = 72 } = {}) {
     const { leader: i, follower: j } = pair;
     if (!(tS > (ropes[j].launchOffsetS || 0))) return null;
     const F = ropeFrame(ropes[i].lonDeg ?? 0, ropes[i].latDeg ?? 0, ropes[i].tiltDeg ?? 0);
@@ -85,7 +85,11 @@ export function interfaceSlice(kernel, ropes, pair, tS, { n = 56 } = {}) {
             }
         }
     }
-    return { n, u0, u1, v0, v1, bMag, bu, bv, count, circles: circ, bMax };
+    // How far the follower's apex axis (−ê_p) is from crossing this cut
+    // square-on: past ~20° its section here is an ellipse, not the circle drawn.
+    const Fj = ropeFrame(ropes[j].lonDeg ?? 0, ropes[j].latDeg ?? 0, ropes[j].tiltDeg ?? 0);
+    const axisOffDeg = Math.acos(Math.min(1, Math.abs(dot(Fj.eP, F.eP)))) * 180 / Math.PI;
+    return { n, u0, u1, v0, v1, bMag, bu, bv, count, circles: circ, bMax, axisOffDeg };
 }
 
 function setup(canvas) {

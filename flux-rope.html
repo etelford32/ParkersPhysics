@@ -992,7 +992,8 @@ function drawReconPanel() {
         + `shown at +${(tS / 3600).toFixed(0)} h${tS > state.cursorH * 3600 + 1 ? ' (after the merge)' : ''}\n`
         + (Number.isFinite(pair.recon.shearDeg) ? `shear at contact ${pair.recon.shearDeg.toFixed(0)}° · M = ${state.reconM}\n` : 'reconnection off (M = 0)\n')
         + `squeezed ${(100 * kernel.pressAt(pair.leader, tS).rear).toFixed(0)} % / ${(100 * kernel.pressAt(pair.follower, tS).front).toFixed(0)} % at the interface\n`
-        + `reconnected: ${(100 * fl).toFixed(0)} % of the rear, ${(100 * ff).toFixed(0)} % of the front`;
+        + `reconnected: ${(100 * fl).toFixed(0)} % of the rear, ${(100 * ff).toFixed(0)} % of the front`
+        + (slice && slice.axisOffDeg > 20 ? `\n${labels[1]}’s axis is ${slice.axisOffDeg.toFixed(0)}° off this cut:\nits section here is not the circle drawn` : '');
     drawInterface($('fr-recon-cut'), slice, { colors: cols, labels, note });
     box.dataset.shown = (100 * fl).toFixed(2);
     // Track: hourly from the merge to 6 days.
