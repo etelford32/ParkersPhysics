@@ -325,7 +325,9 @@ body {
                 Alfvén speed (the weaker rope loses more depth), and that flux leaves both ropes — the pink band.
                 It is not lost: each reconnected field line now goes round BOTH ropes, so it is kept as a shared
                 envelope — the violet sleeve round the pair, as thick as the flux needs at the field of the two
-                outer edges it presses on (untick “shared envelope” to let it leave, the old law). Its field
+                outer edges it presses on (untick “shared envelope” to let it leave, the old law). The 3-D view
+                above draws the same sleeve, violet round both ropes, its faint rings the direction its field
+                runs; where it is thinner than a pixel it is still drawn as a surface, so read its thickness here. Its field
                 circulates the way the leader's own does at its front, and the follower's at its back.
                 The squeeze is capped (×4 compression); past it the two overlap again (amber) and are summed, said
                 in the list above — with the body stretching no scenario here reaches the cap. The stretch is an
@@ -1333,6 +1335,8 @@ function tick() {
         rearC: kernel.rearCAt(r, tS),
         ...(kernel.erosionAt ? (({ front, rear }) => ({ erodeFront: front, erodeRear: rear }))(kernel.erosionAt(r, tS)) : {}),
         ...(kernel.pressAt ? (({ front, rear }) => ({ pressFront: front, pressRear: rear }))(kernel.pressAt(r, tS)) : {}),
+        ...(kernel.envelopeAt ? (({ b, delta }) => (delta > 0
+            ? { envLead: kernel.ropeLeader(r), envDeltaKm: delta, envBNt: b } : {}))(kernel.envelopeAt(r, tS)) : {}),
         apexVKms: kernel.apexVKmsAt(r, tS),
         upstreamKms: kernel.upstreamKmsAt(r, tS),
     }));

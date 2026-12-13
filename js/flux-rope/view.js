@@ -86,6 +86,42 @@ export function ropeFrame(lonDeg, latDeg, tiltDeg) {
     return { eDir, eP, nHat };
 }
 
+/**
+ * JS twin of the shader's envSdf (spec §19.3.2), line for line, so a node
+ * gate can hold the GLSL's geometry to the kernel's own `fieldAt().envelope`
+ * (tests/flux-rope-train-health.mjs §9): signed distance from p to the
+ * shared sleeve of a merged pair (negative inside it). `frame` is the
+ * LEADER's; dI/sI and dJ/sJ the two ropes' apex distance and apex σ;
+ * deltaFlat the kernel's flat sleeve thickness (fr_envelope_at which 2).
+ * Any consistent length unit.
+ */
+export function envelopeSdf(frame, dI, sI, dJ, sJ, deltaFlat, p) {
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const circle = (dAu, sigAu) => {
+        const halfD = 0.5 * dAu;
+        const u = dot(p, frame.eDir), w = dot(p, frame.eP);
+        const qu = u - halfD;
+        const rho = Math.hypot(qu, w);
+        let psi = Math.atan2(w, -qu);
+        if (psi < 0) psi += 6.28318530718;
+        const sh = Math.sin(0.5 * psi), taper = sh * sh;
+        const a = halfD + halfD * qu / Math.max(rho, 1e-9), b = halfD * w / Math.max(rho, 1e-9);
+        const nPt = [0, 1, 2].map((c) => frame.eDir[c] * a + frame.eP[c] * b);
+        return { ok: rho >= 1e-6, nPt, r: sigAu * taper, taper };
+    };
+    const I = circle(dI, sI), J = circle(dJ, sJ);
+    if (!I.ok || !J.ok || !(deltaFlat > 0)) return 1e9;
+    const seg = [0, 1, 2].map((c) => I.nPt[c] - J.nPt[c]);
+    const l2 = dot(seg, seg);
+    const tt = l2 > 1e-12 ? Math.min(Math.max(dot([0, 1, 2].map((c) => p[c] - J.nPt[c]), seg) / l2, 0), 1) : 0.5;
+    const q = [0, 1, 2].map((c) => J.nPt[c] + seg[c] * tt);
+    const rIn = J.r + tt * (I.r - J.r);
+    const taper = J.taper + tt * (I.taper - J.taper);
+    const delta = deltaFlat * taper;
+    const dist = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    return Math.max(rIn - dist, dist - (rIn + delta));
+}
+
 /** Mirror of rust kinematics::Dbm::apex_km (closed-form DBM). */
 export function dbmApexKm(d0Km, v0Kms, wKms, gammaPerKm, tS) {
     const dv0 = v0Kms - wKms;
@@ -156,6 +192,9 @@ uniform float u_erodeR[${MAX_VIEW_ROPES}];   // §19.3 peeled depth, trailing po
 uniform float u_shK[${MAX_VIEW_ROPES}];      // §14 fixed-k thickness (0 = off/η mode)
 uniform float u_shEta[${MAX_VIEW_ROPES}];    // §17 η·FR(M), precooked (0 = off/k mode)
 uniform float u_shX[${MAX_VIEW_ROPES}];      // §14 X(M) compression — sheath brightness
+uniform float u_envLead[${MAX_VIEW_ROPES}];  // §19.3.2 envelope on follower j: its leader index (−1 = none)
+uniform float u_envDelta[${MAX_VIEW_ROPES}]; // §19.3.2 flat sleeve thickness δ [AU] (fr_envelope_at which 2)
+uniform float u_envB[${MAX_VIEW_ROPES}];     // §19.3.2 sleeve field ψ/δ [nT] (fr_envelope_at which 1)
 
 float j0poly(float x) {
     float y = (x / 3.0) * (x / 3.0);
@@ -277,6 +316,58 @@ float ropeBz(int r, vec3 p, float psi, float s, float sig,
     return bAxial * tHat.z + bPol * phiHat.z;
 }
 
+// §19.3.2 shared envelope of follower j's merged interface. Mirrors rope.rs
+// body_circle + envelope_field (kernel = oracle): both ropes' FREE circles
+// taken in the LEADER's frame at the point's own ψ, the sleeve a shell of
+// thickness δ·taper round the capsule between them (radius interpolated
+// along the segment), field B·(t̂ × n̂) in the leader's handedness. Returns
+// the signed distance to that shell (negative inside it) and the sleeve's
+// world-z field (bz) for the colour.
+void bodyCircle(int i, float dAu, float sigAu, vec3 p, out vec3 nPt, out float r, out vec3 tHat, out float taper, out bool ok, out float psiOut) {
+    float halfD = 0.5 * dAu;
+    float u = dot(p, u_eDir[i]);
+    float w = dot(p, u_eP[i]);
+    float qu = u - halfD;
+    float rho = length(vec2(qu, w));
+    ok = rho >= 1e-6;
+    float psi = atan(w, -qu);
+    if (psi < 0.0) psi += 6.28318530718;
+    psiOut = psi;
+    float sh = sin(0.5 * psi);
+    taper = sh * sh;
+    nPt = u_eDir[i] * (halfD + halfD * qu / max(rho, 1e-9)) + u_eP[i] * (halfD * w / max(rho, 1e-9));
+    tHat = sin(psi) * u_eDir[i] + cos(psi) * u_eP[i];
+    r = sigAu * taper;
+}
+float envSdf(int j, vec3 p, out float bz, out float psiOut) {
+    bz = 0.0; psiOut = 0.0;
+    int i = int(u_envLead[j] + 0.5);
+    if (u_envLead[j] < -0.5 || u_envDelta[j] <= 0.0 || u_dAu[i] <= 0.0 || u_dAu[j] <= 0.0) return 1e9;
+    vec3 nI; float rI; vec3 tI; float tapI; bool okI; float psiI;
+    vec3 nJ; float rJ; vec3 tJ; float tapJ; bool okJ; float psiJ;
+    bodyCircle(i, u_dAu[i], u_sigApexAu[i], p, nI, rI, tI, tapI, okI, psiI);
+    bodyCircle(i, u_dAu[j], u_sigApexAu[j], p, nJ, rJ, tJ, tapJ, okJ, psiJ);
+    psiOut = psiI;
+    if (!okI || !okJ) return 1e9;
+    vec3 seg = nI - nJ;
+    float l2 = dot(seg, seg);
+    float tt = l2 > 1e-12 ? clamp(dot(p - nJ, seg) / l2, 0.0, 1.0) : 0.5;
+    vec3 q = nJ + seg * tt;
+    float rIn = rJ + tt * (rI - rJ);
+    float taper = tapJ + tt * (tapI - tapJ);
+    float delta = u_envDelta[j] * taper;
+    vec3 off = p - q;
+    float dist = length(off);
+    vec3 tSum = tI + tJ;
+    if (dist > 1e-6 && length(tSum) > 1e-9) {
+        vec3 tHat = normalize(tSum);
+        vec3 nHat = off / dist;
+        nHat -= dot(nHat, tHat) * tHat;
+        if (length(nHat) > 1e-9) bz = (cross(tHat, normalize(nHat)) * u_hand[i] * u_envB[j]).z;
+    }
+    return max(rIn - dist, dist - (rIn + delta));
+}
+
 // Distance from the ray to a point (for Sun/Earth glows), clamped behind.
 float rayPointDist(vec3 ro, vec3 rd, vec3 c, out float along) {
     along = max(dot(c - ro, rd), 0.0);
@@ -316,8 +407,9 @@ void main() {
     vec3 acc = vec3(0.0);
     int hits = 0;
     float firstHitT = 1e9;
-    for (int i = 0; i < 96; i++) {
-        if (t > 6.0 || hits >= 4 || alpha > 0.85) break;
+    bool inEnv = false;
+    for (int i = 0; i < 128; i++) {
+        if (t > 6.0 || hits >= 6 || alpha > 0.85) break;
         vec3 p = ro + rd * t;
         float dMin = 1e9;
         int rHit = -1;
@@ -331,6 +423,47 @@ void main() {
                 shapeH = shp_; boostH = bst_; shellH = shl_; cutH = cut_;
             }
         }
+        // §19.3.2 shared envelopes (a sleeve is not a rope: a rope surface
+        // closer along the ray wins, exactly as the kernel's field does).
+        float eMin = 1e9; float eBz = 0.0; float ePsi = 0.0; int eJ = -1;
+        for (int j = 0; j < ${MAX_VIEW_ROPES}; j++) {
+            if (j >= u_ropeCount) break;
+            if (u_envLead[j] < -0.5) continue;
+            float bz_; float ps_;
+            float e = envSdf(j, p, bz_, ps_);
+            if (e < eMin) { eMin = e; eBz = bz_; ePsi = ps_; eJ = j; }
+        }
+        // A sleeve has thickness: once the ray is inside it, march through
+        // without re-hitting (inEnv) until it comes out again.
+        if (eMin >= 0.002) inEnv = false;
+        if (eMin < 0.002 && eMin < dMin && !inEnv) {
+            inEnv = true;
+            firstHitT = min(firstHitT, t);
+            // Violet (the 2D cut's envelope colour), tinted by the sleeve's
+            // own Bz sign and brightened by |B| against the ropes' scale.
+            float mag = clamp(abs(eBz) / max(u_bScale, 1e-6), 0.0, 1.2);
+            vec3 tint = eBz < 0.0 ? vec3(0.95, 0.30, 0.18) : vec3(0.15, 0.65, 0.95);
+            // Grazing-angle rim from the shell's own gradient (display only):
+            // a sleeve seen edge-on is where it reads as a sleeve.
+            float h = 0.003; float b_; float p_;
+            vec3 gN = vec3(
+                envSdf(eJ, p + vec3(h, 0, 0), b_, p_) - envSdf(eJ, p - vec3(h, 0, 0), b_, p_),
+                envSdf(eJ, p + vec3(0, h, 0), b_, p_) - envSdf(eJ, p - vec3(0, h, 0), b_, p_),
+                envSdf(eJ, p + vec3(0, 0, h), b_, p_) - envSdf(eJ, p - vec3(0, 0, h), b_, p_));
+            float rimE = length(gN) > 1e-9 ? 1.0 - abs(dot(normalize(gN), rd)) : 0.0;
+            // Faint rings at fixed steps of ψ: the sleeve's field runs ROUND
+            // the pair (poloidal), so its field lines are these rings.
+            float ring = smoothstep(0.80, 0.98, abs(fract(ePsi * 9.0 / 6.28318530718) - 0.5) * 2.0);
+            vec3 envCol = mix(vec3(0.72, 0.52, 1.0), tint, 0.18)
+                * (0.35 + 0.55 * mag + 1.1 * rimE * rimE + 0.45 * ring);
+            float a = (0.16 + 0.30 * rimE * rimE + 0.10 * ring) * (1.0 - alpha);
+            acc += envCol * a;
+            alpha += a;
+            hits++;
+            t += 0.004;
+            continue;
+        }
+        if (!inEnv) dMin = min(dMin, eMin);
         if (dMin < 0.002) {
             firstHitT = min(firstHitT, t);
             float sigEff = max(sigH * shapeH * cutH, 1e-6);
@@ -370,7 +503,8 @@ void main() {
                 t += max(0.06, sigEff * 0.7);
             }
         } else {
-            t += max(dMin * 0.8, 0.004);
+            float step = max(dMin * 0.8, 0.004);
+            t += inEnv ? min(step, 0.01) : step;
         }
     }
 
@@ -450,7 +584,7 @@ export class HeliosphereView {
             'u_tanHalfFov', 'u_ropeCount', 'u_bScale',
             'u_eDir', 'u_eP', 'u_nHat', 'u_dAu', 'u_sigApexAu', 'u_tPerAu',
             'u_bAxis', 'u_hand', 'u_profile',
-            'u_frontC', 'u_rearC', 'u_pancakeA', 'u_erodeF', 'u_erodeR', 'u_shK', 'u_shEta', 'u_shX']) {
+            'u_frontC', 'u_rearC', 'u_pancakeA', 'u_erodeF', 'u_erodeR', 'u_shK', 'u_shEta', 'u_shX', 'u_envLead', 'u_envDelta', 'u_envB']) {
             this.u[name] = gl.getUniformLocation(prog, name);
         }
     }
@@ -572,7 +706,9 @@ export class HeliosphereView {
      *     rearC?,                       — LIVE §16 squeeze (fr_rear_c_at)
      *     erodeFront?, erodeRear?,      — §19.3 reconnection peel (fr_erosion_at)
      *     pressFront?, pressRear?,      — §19.3 contact squeeze (fr_press_at)
-     *     apexVKms?, upstreamKms? }     — wake-conditioned shock Mach inputs
+     *     apexVKms?, upstreamKms?,      — wake-conditioned shock Mach inputs
+     *     envLead?, envDeltaKm?, envBNt? } — §19.3.2 shared envelope this rope
+     *                                    carries (fr_rope_leader + fr_envelope_at)
      * The optional fields default to the legacy circular, sheathless view.
      */
     draw(tS, probes) {
@@ -589,6 +725,7 @@ export class HeliosphereView {
             const erodeF = new Float32Array(N), erodeR = new Float32Array(N);
             const pancake = new Float32Array(N).fill(1), shX = new Float32Array(N).fill(1);
             const shK = new Float32Array(N), shEta = new Float32Array(N);
+            const envLead = new Float32Array(N).fill(-1), envDelta = new Float32Array(N), envB = new Float32Array(N);
             let bScale = 1;
             this.ropes.forEach((rope, r) => {
                 const pr = probes[r] || { apexKm: 0, sigmaApexKm: 0 };
@@ -618,6 +755,14 @@ export class HeliosphereView {
                 // §19.3 reconnection peel (kernel fr_erosion_at), clamp mirrors ERO_MAX.
                 erodeF[r] = launched ? Math.min(Math.max(pr.erodeFront ?? 0, 0), 0.9) : 0;
                 erodeR[r] = launched ? Math.min(Math.max(pr.erodeRear ?? 0, 0), 0.9) : 0;
+                // §19.3.2 shared envelope (kernel fr_envelope_at + fr_rope_leader):
+                // drawn on the follower that carries it, in its leader's frame.
+                const lead = pr.envLead ?? -1;
+                if (launched && lead >= 0 && lead < this.ropes.length && (pr.envDeltaKm ?? 0) > 0) {
+                    envLead[r] = lead;
+                    envDelta[r] = pr.envDeltaKm / AU_KM;
+                    envB[r] = pr.envBNt ?? 0;
+                }
                 // §14/§17 sheath: exists only with δ > 0, a thickness model,
                 // and a super-magnetosonic apex against its (wake) upstream.
                 const deltaNt = rope.sheathDeltaNt ?? 0;
@@ -654,6 +799,9 @@ export class HeliosphereView {
             gl.uniform1fv(this.u.u_shK, shK);
             gl.uniform1fv(this.u.u_shEta, shEta);
             gl.uniform1fv(this.u.u_shX, shX);
+            gl.uniform1fv(this.u.u_envLead, envLead);
+            gl.uniform1fv(this.u.u_envDelta, envDelta);
+            gl.uniform1fv(this.u.u_envB, envB);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
         }
         this._drawOverlay(tS, cam);

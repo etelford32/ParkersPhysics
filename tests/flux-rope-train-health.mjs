@@ -16,6 +16,8 @@
 // them and pins the health module's numbers.
 
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { ropeFrame, envelopeSdf } from '../js/flux-rope/view.js';
 import { fileURLToPath } from 'node:url';
 import { loadFluxRopeKernel, ROPE_DEFAULTS } from '../js/flux-rope-kernel.js';
 import * as H from '../js/flux-rope-train-health.js';
@@ -292,6 +294,62 @@ const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true,
     check('…and the flag says the reconnected flux leaves', offH.flags.some((f) => f.kind === 'envelope' && f.level === 'info'));
     fly(MP.interactionRopes, { merge: true, stretch: true, M: 0, envelope: true });
     check('nothing reconnected (M = 0): no envelope even with it on', k.envelopeAt(1, t).psi === 0);
+}
+
+// ── 9. The 3-D view draws the sleeve where the kernel has it ──────────────
+// view.js's shader envSdf has a line-for-line JS twin (envelopeSdf); the
+// GLSL is held to the twin by source text and the twin to the kernel's own
+// fieldAt().envelope at random points round the merged pair. Control: the
+// two ropes' radii swapped disagrees.
+{
+    const MP = P.SCENARIOS.find((s) => s.id === 'merge-pair');
+    fly(MP.interactionRopes, { merge: true, stretch: true, M: 0.05, envelope: true });
+    const t = k.pairContactS(1) + 30 * 3600;
+    const e = k.envelopeAt(1, t);
+    const lead = k.ropeLeader(1);
+    const R0 = MP.interactionRopes[lead];
+    const frame = ropeFrame(R0.lonDeg, R0.latDeg, R0.tiltDeg);
+    const dI = k.apexKmAt(lead, t), sI = k.sigmaApexKmAt(lead, t);
+    const dJ = k.apexKmAt(1, t), sJ = k.sigmaApexKmAt(1, t);
+    const sMax = Math.max(sI, sJ);
+    // Deterministic sampler (mulberry32).
+    let seed = 20261213;
+    const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let x = Math.imul(seed ^ seed >>> 15, 1 | seed);
+        x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
+    let n = 0, agree = 0, inside = 0, ctlAgree = 0;
+    for (let q = 0; q < 6000; q++) {
+        const psi = 0.3 + rnd() * (2 * Math.PI - 0.6);
+        const half = dI / 2, taper = Math.sin(psi / 2) ** 2;
+        const c = [0, 1, 2].map((i) => half * (1 - Math.cos(psi)) * frame.eDir[i] + half * Math.sin(psi) * frame.eP[i]);
+        const tHat = [0, 1, 2].map((i) => Math.sin(psi) * frame.eDir[i] + Math.cos(psi) * frame.eP[i]);
+        const out = [0, 1, 2].map((i) => c[i] / Math.max(Math.hypot(...c), 1e-9));
+        const ang = rnd() * 2 * Math.PI;
+        const rr = (0.6 + 1.0 * rnd()) * sMax * taper + (dI - dJ) * taper * (rnd() < 0.5 ? 0 : -0.5);
+        const o = [0, 1, 2].map((i) => Math.cos(ang) * out[i] + Math.sin(ang) * frame.nHat[i]);
+        const ot = o[0] * tHat[0] + o[1] * tHat[1] + o[2] * tHat[2];
+        const p = [0, 1, 2].map((i) => c[i] + rr * (o[i] - ot * tHat[i]));
+        const f = k.fieldAt(t, p[0], p[1], p[2]);
+        if (f.count) continue;
+        n++;
+        const mine = envelopeSdf(frame, dI, sI, dJ, sJ, e.delta, p) < 0;
+        if (mine === f.envelope) agree++;
+        if (f.envelope) inside++;
+        // Control: the two ropes' radii swapped (each circle drawn at the other's σ).
+        const ctl = envelopeSdf(frame, dI, sJ, dJ, sI, e.delta, p) < 0;
+        if (ctl === f.envelope) ctlAgree++;
+    }
+    check('the 3-D view\'s sleeve test agrees with the kernel point by point', inside > 40 && agree / n > 0.995,
+        `${agree}/${n} agree, ${inside} inside the sleeve`);
+    check('…control: the two ropes\' radii swapped disagrees', ctlAgree / n < agree / n - 0.01,
+        `${ctlAgree}/${n}`);
+    const src = readFileSync(new URL('../js/flux-rope/view.js', import.meta.url), 'utf8');
+    const glsl = src.slice(src.indexOf('float envSdf('), src.indexOf('// Distance from the ray to a point'));
+    const lines = ['float tt = l2 > 1e-12 ? clamp(dot(p - nJ, seg) / l2, 0.0, 1.0) : 0.5;',
+        'float rIn = rJ + tt * (rI - rJ);', 'float taper = tapJ + tt * (tapI - tapJ);',
+        'float delta = u_envDelta[j] * taper;', 'return max(rIn - dist, dist - (rIn + delta));',
+        'bodyCircle(i, u_dAu[j], u_sigApexAu[j], p, nJ, rJ, tJ, tapJ, okJ, psiJ);'];
+    const missing = lines.filter((l) => !glsl.includes(l));
+    check('the GLSL envSdf carries the twin\'s lines (leader frame for both circles)', missing.length === 0, missing.join(' | '));
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall flux-rope train-health checks passed');

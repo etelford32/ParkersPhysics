@@ -1088,6 +1088,8 @@ function tick() {
         rearC: kernel.rearCAt(r, tS),
         ...(kernel.erosionAt ? (({ front, rear }) => ({ erodeFront: front, erodeRear: rear }))(kernel.erosionAt(r, tS)) : {}),
         ...(kernel.pressAt ? (({ front, rear }) => ({ pressFront: front, pressRear: rear }))(kernel.pressAt(r, tS)) : {}),
+        ...(kernel.envelopeAt ? (({ b, delta }) => (delta > 0
+            ? { envLead: kernel.ropeLeader(r), envDeltaKm: delta, envBNt: b } : {}))(kernel.envelopeAt(r, tS)) : {}),
         apexVKms: kernel.apexVKmsAt(r, tS),
         upstreamKms: kernel.upstreamKmsAt(r, tS),
     }));

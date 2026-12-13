@@ -312,8 +312,32 @@ test.describe('flux-rope simulator', () => {
         // the list says so; unticked (the control) the sleeve is gone.
         await expect.poll(async () => +((await recon.getAttribute('data-envelope')) || 0), { timeout: 30_000 }).toBeGreaterThan(0);
         await expect(health.locator('li[data-kind="envelope"]').first()).toContainText(/shared envelope/);
+        // The 3-D view draws the same sleeve (view.js envSdf, held to the
+        // kernel point by point in tests/flux-rope-train-health.mjs §9):
+        // violet pixels on the stage, gone with the envelope off.
+        await page.evaluate(() => { const b = document.getElementById('fr-play'); if (b.textContent.includes('❚')) b.click();
+            const tm = document.getElementById('fr-time'); tm.value = 40; tm.dispatchEvent(new Event('input')); });
+        await page.locator('#fr-gl').scrollIntoViewIfNeeded();
+        const shot = async () => { await page.waitForTimeout(1500); return (await page.locator('#fr-gl').screenshot()).toString('base64'); };
+        // Pixels where frame A is more violet than frame B (bluer, not less red).
+        const violetGain = (a, b) => page.evaluate(async ([a64, b64]) => {
+            const px = async (b64) => {
+                const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+                const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+                const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+                return g.getImageData(0, 0, c.width, c.height).data;
+            };
+            const [A, B] = [await px(a64), await px(b64)];
+            let n = 0;
+            for (let i = 0; i < A.length; i += 4) if (A[i + 2] - B[i + 2] > 20 && A[i] - B[i] > -5) n++;
+            return n;
+        }, [a, b]);
+        const on = await shot();
         await page.locator('#fr-recon-envelope').uncheck();
         await expect(recon).toHaveAttribute('data-envelope', '', { timeout: 30_000 });
+        const off = await shot(), off2 = await shot();
+        const gain = await violetGain(on, off), noise = await violetGain(off2, off);
+        expect(gain, `violet gain envelope on vs off ${gain}, off vs off ${noise}`).toBeGreaterThan(Math.max(1500, 20 * noise));
         await expect(health.locator('li[data-kind="envelope"]').first()).toContainText(/leaves the model/);
         expect(errors, errors.join('\n')).toHaveLength(0);
     });

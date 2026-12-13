@@ -1085,7 +1085,27 @@ added to it. In a cascade each merged pair gets its own sleeve round its two
 ropes (the true topology of three or more islands merging is not built);
 sleeves can lie in the gaps a stretching body opens. The envelope's field
 is uniform across the sleeve and its own pressure is not fed back on the
-ropes. The 3-D view does not draw it — the cut on the page does.
+ropes.
+
+**Drawn in the 3-D view too (2026-12-13).** `js/flux-rope/view.js`
+`envSdf` is a GLSL transcription of `body_circle` + `envelope_field`: both
+FREE circles taken in the leader's frame at the sample's own ψ, the capsule
+radius interpolated along the segment, the shell δ_flat·taper thick, the
+sleeve's field B·(t̂ × n̂) in the leader's hand for its Bz tint. It is fed
+only kernel numbers per follower (`fr_rope_leader`, `fr_envelope_at` 1 and
+2, the ropes' apex d and σ̂). A rope surface closer along the ray wins (the
+kernel's sleeve is where no rope is); the ray marches through a sleeve
+without re-hitting it. Display choices, not physics: the violet colour
+(the 2D cut's), a grazing-angle rim from the shell's gradient, and faint
+rings at fixed ψ — the sleeve's field runs round the pair, so its field
+lines are those rings. A sub-pixel sleeve is still drawn as a surface (the
+march's hit tolerance), so the picture shows WHERE it is, not its true
+thickness — the cut gives that. Gate: `envelopeSdf`, the GLSL's line-for-line
+JS twin, agrees with the kernel's `fieldAt().envelope` at every one of 1428
+random points outside the ropes round `merge-pair` (control: the two radii
+swapped, 1160), the GLSL is held to the twin by source text, and the stage
+gains ~9 800 violet pixels with the envelope on (0 between two frames with
+it off).
 
 ## 20. Evolving wake (v1.6 — releasing the frozen-at-launch approximation)
 
