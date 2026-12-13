@@ -1,0 +1,77 @@
+# Post-quantum TLS posture (POST_QUANTUM_DATABASE_PLAN.md §3 P0).
+#
+#   gate   tests/pq-tls.mjs — the probe against LOCAL hybrid and classical
+#          servers (the classical one is the negative control), the verdict
+#          rule, the inventory's shape, the Vercel route's contract. No network.
+#   live   scripts/check-pq-tls.mjs — every js/crypto-inventory.js channel
+#          measurable from the public internet, weekly. FAILS when a host the
+#          inventory records as hybrid reads classical. Unreachable hosts
+#          (e.g. the IPv6-only Postgres host from an IPv4 runner) are reported,
+#          never failed. The server-to-server view is /api/security/pq-tls,
+#          shown on status.html.
+#
+# node-version 22 is load-bearing: the probe needs Node's bundled OpenSSL
+# ≥ 3.5 (Node 22.20+); the runner's system openssl is too old to offer the
+# group at all, which is why this does not shell out to `openssl s_client`.
+name: pq-tls
+
+on:
+  schedule:
+    - cron: '37 9 * * 1'   # Mondays 09:37 UT
+  push:
+    paths:
+      - 'js/crypto-inventory.js'
+      - 'api/_lib/pq-tls-probe.js'
+      - 'api/security/pq-tls.js'
+      - 'scripts/check-pq-tls.mjs'
+      - 'tests/pq-tls.mjs'
+      - '.github/workflows/pq-tls.yml'
+  pull_request:
+    paths:
+      - 'js/crypto-inventory.js'
+      - 'api/_lib/pq-tls-probe.js'
+      - 'api/security/pq-tls.js'
+      - 'scripts/check-pq-tls.mjs'
+      - 'tests/pq-tls.mjs'
+      - '.github/workflows/pq-tls.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pq-tls-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Probe gate (local servers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/pq-tls.mjs
+
+  live:
+    name: Live check (public internet view)
+    needs: gate
+    # Only on the schedule or by hand: a PR's result should not depend on a
+    # vendor's TLS edge that day.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/check-pq-tls.mjs --out pq-tls-result.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pq-tls-result
+          path: pq-tls-result.json
+          if-no-files-found: ignore

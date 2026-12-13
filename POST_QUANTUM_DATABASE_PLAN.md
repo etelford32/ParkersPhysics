@@ -1,7 +1,8 @@
 # Post-quantum database security plan
 
-Status: **PLAN ONLY (2026-12-13).** Nothing in this document has been built or
-applied. Every live number in §2 was MEASURED on 2026-12-13 against production
+Status (2026-12-13): **P0 BUILT** (measurement — §3 P0). P1 was **withdrawn
+after measurement** (§3 P1): the pipelines it targeted never connect to
+Supabase. P2–P4 not started. Every live number in §2 was MEASURED on 2026-12-13 against production
 (Supabase project `aijsboodkivnhzfstvdq`) or this repository; every claim in §1
 is from search-result summaries of the published statements. The primary pages
 (supabase.com, neon.com, csoonline.com, eweek.com) were outside the build
@@ -91,7 +92,7 @@ the vendors ship them.**
 | C3 | Vercel functions → Supabase REST (~50 routes, service/secret key) | Node 22 on Vercel; Vercel says every supported Node offers X25519MLKEM768 outbound. Locally Node 22.23.5 links **OpenSSL 3.5.9**, which can. | **Probably yes** (both ends claim it). Not measured. |
 | C4 | Vercel functions → R2, Stripe, Resend, NASA, NOAA | Depends on each server | R2 (Cloudflare): yes. Others: unknown. Only R2 carries our database archive (weather frames, `sw_geomag_dataset` days). |
 | **C5** | **Direct Postgres** (port 5432 / pooler) | PG **17.6**; `ssl_ecdh_curve = prime256v1`; no `ssl_groups` setting exists before PG 18 | **No.** On PG ≤ 17 hybrid key exchange cannot be enabled at all (`SSL_CTX_set1_groups_list` arrived with PG 18's `ssl_groups`). |
-| C5a | — who uses C5 | Live sessions: `postgrest` (local socket inside Supabase), Supabase's `mgmt-api` (the dashboard / MCP tooling), and in the repo `dsmc/pipeline/db.py` + `swmf/pipeline/db.py` via `psycopg2.connect(DATABASE_URL)` | The pipelines use libpq's default **`sslmode=prefer`** — they will silently fall back to **plaintext** if TLS is refused, and never verify the server certificate. |
+| C5a | — who uses C5 | Live sessions: `postgrest` (local socket inside Supabase) and Supabase's `mgmt-api` (the dashboard / MCP tooling). **No code in this repo.** | **Correction (2026-12-13):** the first draft listed `dsmc/pipeline/db.py` and `swmf/pipeline/db.py` here. Measured: their `DATABASE_URL` is only ever `postgresql://swmf:…@postgres:5432/swmf` — the `postgres:16-alpine` container inside their own docker-compose network (`swmf/docker-compose.swmf.yml`) — and none of their tables (`f107_daily`, `ap_index_3h`, `atmospheric_snapshots`, `tle_archive`, `drag_forecasts`, their `pipeline_heartbeat` schema) exist in production. That traffic never leaves the host. |
 | C6 | Server TLS settings on Postgres | `ssl_min_protocol_version = TLSv1.2`, `ssl_ciphers = HIGH:MEDIUM:+3DES:!aNULL` | Supabase-managed. MEDIUM and 3DES are classical weaknesses, not quantum ones; worth raising with Supabase. |
 | C7 | JWT signatures, TLS certificates | HS256 JWT (fine), ECDSA/RSA certificates (vendor) | Signatures; low urgency (§1.3). |
 
@@ -107,13 +108,47 @@ the vendors ship them.**
 3. **Two env names for the service credential** (`SUPABASE_SERVICE_KEY`,
    `SUPABASE_SECRET_KEY`, 49 files each). Rotation is only as good as knowing
    which one is live.
-4. **`sslmode=prefer`** in both pipeline DB clients (C5a).
+4. ~~`sslmode=prefer` in both pipeline DB clients~~ — moot: they only talk to
+   a container on the same compose network (C5a correction). Revisit if those
+   pipelines are ever pointed at a database on another host.
 
 ---
 
 ## 3. The plan
 
-### P0 — Measure, and keep measuring (no dependencies)
+### P0 — Measure, and keep measuring — BUILT 2026-12-13
+
+What shipped (gate: `node tests/pq-tls.mjs`, 13 checks; CI `pq-tls.yml`):
+
+- `js/crypto-inventory.js` — the ONE inventory (CBOM): every channel with its
+  host, expected key exchange and what data it carries, plus the at-rest and
+  signature rows of §2.1, and the pure verdict rule `evaluate()`.
+- `api/_lib/pq-tls-probe.js` — offers ONLY X25519MLKEM768; success proves
+  hybrid, a refusal followed by a successful default handshake proves
+  classical. Node 22 cannot NAME the hybrid group after the fact
+  (`getEphemeralKeyInfo()` returns `{}` — measured), which is why it offers
+  the group alone. Postgres goes through the SSLRequest upgrade. Certificates
+  are verified, so an intercepting proxy reads unreachable, never "measured".
+- `scripts/check-pq-tls.mjs` + `.github/workflows/pq-tls.yml` — weekly from a
+  GitHub runner using Node's bundled OpenSSL 3.5 (the runner's system openssl
+  cannot offer the group). Exit 1 = an expected-hybrid host regressed, exit 3
+  = one could not be measured.
+- `/api/security/pq-tls` — the same probe FROM our Vercel functions (the
+  server-to-server hop), registered as `pq-tls` under a new `security`
+  category so it shows on status.html. `stale` + `pq_regressed:<id>` or
+  `pq_unmeasured:<id>`; the first draft answered `live` with every host
+  unreachable and was corrected before shipping.
+- The gate's local servers: a hybrid server must read HYBRID and a classical
+  one CLASSICAL (the negative control), over HTTPS and over a mock Postgres
+  SSLRequest; 'N' reads TLS-REFUSED; an unverifiable certificate reads
+  UNREACHABLE.
+
+Not measured yet: the first live run (needs a GitHub runner or a deploy — a
+Claude Code cloud session's proxy terminates TLS). The `expect: 'hybrid'`
+entries for parkersphysics.com, Supabase's API and R2 are VENDOR CLAIMS until
+that run; if one reads classical the check fails, which is the point.
+
+The original P0 design, kept for the record:
 
 Nothing in §2.2 rows C2–C4 is measured from our side. A claim we cannot check
 goes stale silently, the same way a dead feed reads green (see the DONKI note
@@ -144,23 +179,17 @@ in CLAUDE.md §8).
 from a Claude Code cloud session measures the proxy, not Supabase. The check
 must run in CI or on Vercel.
 
-### P1 — Close the direct-Postgres gap without waiting for Supabase
+### P1 — Direct Postgres: WITHDRAWN after measurement (2026-12-13)
 
-C5 is the one channel that is certainly classical, and it is classical until
-Supabase ships PG 18 with `ssl_groups` configured. Two options; **the owner
-decides**:
-
-- **(a, recommended) Move the pipelines off direct Postgres.** DSMC and SWMF
-  write through the Data API / RPCs over HTTPS (C3-style, hybrid today), the
-  way every Vercel route already does. Then only Supabase's own tooling uses
-  5432.
-- **(b) Keep direct Postgres, harden it.** `sslmode=verify-full` with the
-  Supabase CA certificate in both `db.py` files; turn on Supabase's **Enforce
-  SSL** and **network restrictions** (allow only the pipeline hosts); accept
-  that the channel stays classical until P3.
-
-Either way, set `sslmode=verify-full` now — it is a one-line change in each
-`db.py` (or the `DATABASE_URL`) and removes the plaintext fallback.
+The owner chose to move the DSMC/SWMF pipelines from direct Postgres to the
+Supabase HTTPS API. Before any code moved, measurement showed the premise was
+wrong (§2.2 C5a correction): those pipelines write to their OWN Postgres
+container on a docker-compose network and never connect to Supabase. Moving
+them would have meant creating ~11 new tables in production and changing where
+that data lives — a product decision, not a security fix — so nothing was
+changed. The only clients of Supabase's direct Postgres today are Supabase's
+own services; that channel becomes post-quantum in P3 and is tracked by P0
+(`supabase-postgres`, expected classical).
 
 ### P2 — Hygiene that is worth doing anyway (classical, small)
 
@@ -217,8 +246,8 @@ Either way, set `sslmode=verify-full` now — it is a one-line change in each
 
 | Phase | Depends on | Size | Owner decision needed |
 |---|---|---|---|
-| P0 measure | nothing | ~1 day: script, workflow, probe, registry entry | no |
-| P1 Postgres gap | P0 for the baseline | (a) a few days per pipeline / (b) an hour | **(a) or (b)** |
+| P0 measure | nothing | **built** 2026-12-13 | no |
+| P1 Postgres gap | — | withdrawn (pipelines never reach Supabase) | — |
 | P2 hygiene | nothing | pepper: an hour; key migration: ~1 day + rollout | disabling legacy keys |
 | P3 PG 18 | Supabase | runbook + maintenance window | timing |
 | P4 signatures | vendors | none until offered | — |

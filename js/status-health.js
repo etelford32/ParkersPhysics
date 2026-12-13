@@ -47,6 +47,8 @@ export const REASON_HINTS = [
     [/^tile_read_failed/, 'a tile byte-range read from R2 failed'],
     [/^fallback-source/, 'the primary upstream failed; a coarser fallback is being served'],
     [/^cache_empty/, 'the cron that fills this cache has not written a row'],
+    [/^pq_regressed:/, 'a channel recorded as post-quantum (X25519MLKEM768) negotiated classical key exchange — see js/crypto-inventory.js'],
+    [/^pq_unmeasured:/, 'a channel recorded as post-quantum could not be reached from Vercel, so nothing was proven (for r2: R2_* not set on this deployment)'],
     [/^supabase_not_configured/, 'SUPABASE_URL / service key missing on this deployment'],
 ];
 
