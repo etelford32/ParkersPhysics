@@ -288,7 +288,7 @@ export function drawInterface(canvas, slice, { colors = ['#e76624', '#00a888'], 
     }
     // Legend to the right.
     const lx = ox + side + 12;
-    let ly = oy + 14;
+    let ly = 14;
     ctx.font = '11px system-ui, sans-serif';
     const maxW = Math.max(60, w - lx - 6);
     // Word-wrap to the space right of the cut (long notes ran off the canvas).

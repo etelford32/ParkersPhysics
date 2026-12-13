@@ -1055,7 +1055,7 @@ function drawReconPanel() {
         + (slice?.envelope
             ? `${slice.body ? 'body' : 'shared'} envelope: ${(100 * slice.envelope.delta / Math.max(...slice.circles.map((c) => c.sigma * AU_KM))).toFixed(slice.body ? 1 : 0)} % of the radius thick, ${slice.envelope.b.toFixed(1)} nT`
             : (state.reconEnvelope ? 'shared envelope: none yet' : 'reconnected flux leaves (no envelope)'))
-        + (slice && slice.axisOffDeg > 20 ? `\n${labels[1]}’s axis is ${slice.axisOffDeg.toFixed(0)}° off this cut:\nits section here is not the circle drawn` : '');
+        + (slice && slice.axisOffDeg > 20 ? `\n${slice.body ? 'a member' : labels[1]}’s axis is ${slice.axisOffDeg.toFixed(0)}° off this cut:\nits section here is not the circle drawn` : '');
     drawInterface($('fr-recon-cut'), slice, { colors: cutCols, labels: cutLabels, note });
     box.dataset.shown = (100 * fl).toFixed(2);
     box.dataset.envelope = slice?.envelope ? String(slice.envCells) : '';
