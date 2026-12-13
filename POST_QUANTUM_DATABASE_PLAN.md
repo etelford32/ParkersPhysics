@@ -1,0 +1,239 @@
+# Post-quantum database security plan
+
+Status: **PLAN ONLY (2026-12-13).** Nothing in this document has been built or
+applied. Every live number in §2 was MEASURED on 2026-12-13 against production
+(Supabase project `aijsboodkivnhzfstvdq`) or this repository; every claim in §1
+is from search-result summaries of the published statements. The primary pages
+(supabase.com, neon.com, csoonline.com, eweek.com) were outside the build
+environment's network allowlist and were NOT read — check §1 against them
+before quoting it anywhere.
+
+---
+
+## 1. What the guidance says (December 2026)
+
+### 1.1 The industry statements
+
+- **Joint statement (~2026-12-02)**: Amazon, Anthropic, Apple, Cloudflare,
+  Google, Microsoft, OpenAI and Oracle said they support US guidance urging
+  organisations to adopt NIST's post-quantum standards and to accelerate the
+  migration. ([Al Jazeera](https://www.aljazeera.com/news/2026/12/4/tech-giants-sound-alarm-over-encryption-tech-what-you-need-to-know))
+- **Anthropic + OpenAI (2026-12-05)**: both will move their own systems to
+  post-quantum cryptography in the first half of 2027, brought forward after
+  researchers testing unreleased models found weaknesses in some deployed
+  cryptography (reported to the US government).
+  ([eWeek](https://www.eweek.com/news/openai-anthropic-post-quantum-migration/),
+  [CSO Online](https://www.csoonline.com/article/4257312/a-new-cryptography-clock-starts-ticking-as-ai-labs-accelerate-post-quantum-shift.html))
+- **Google**: migration target 2029; "store now, decrypt later" is a threat
+  today. ([Google](https://blog.google/innovation-and-ai/technology/safety-security/the-quantum-era-is-coming-are-we-ready-to-secure-it/))
+
+The labs did not publish a new algorithm set of their own. "Their
+recommendations" are: adopt the NIST standards, put **hybrid key exchange**
+first, and move faster than the government deadlines.
+
+### 1.2 The standards and deadlines behind them
+
+| Source | What it says |
+|---|---|
+| NIST FIPS 203 / 204 / 205 (2024) | ML-KEM (key exchange), ML-DSA and SLH-DSA (signatures). |
+| NIST IR 8547, final (reported 2026-10-27) | Quantum-vulnerable public-key algorithms (RSA, ECDH, ECDSA, EdDSA — P-256 and RSA-3072 included) **deprecated after 2030, disallowed after 2035**. ([postquantum.com](https://postquantum.com/security-pqc/nist-ir-8547-final/), [Encryption Consulting](https://www.encryptionconsulting.com/nist-ir-8547-final-pqc-transition/)) |
+| EO 14412 / OMB M-26-15 (as reported) | Federal high-value systems: PQ key establishment by 2030-12-31, PQ signatures by 2031-12-31. |
+| NSA CNSA 2.0 | New National Security System acquisitions must support it from **2027-01-01**; ML-KEM-1024 and ML-DSA-87 only; a December 2026 advisory urges TLS 1.3 with PQ/hybrid key exchange on servers. ([Quantum Computing Report](https://quantumcomputingreport.com/nsa-advises-immediate-acceleration-of-post-quantum-cryptography-transition-ahead-of-2027-cnsa-2-0-procurement-mandate/)) |
+
+**Why this matters to us specifically:** §7 of CLAUDE.md puts the product on a
+B2G and satellite-operator path (SBIR, federal buyers). From 2027, "is your
+data path post-quantum?" becomes a procurement question, not only a security
+one.
+
+### 1.3 The one idea the plan is built on
+
+A quantum computer breaks **public-key** cryptography (RSA, elliptic curves). It
+does not meaningfully break **symmetric** cryptography and hashes (AES-256,
+SHA-256, HMAC-SHA-256, bcrypt, SCRAM-SHA-256).
+
+The two kinds of public-key use carry different risks:
+
+- **Key exchange is urgent.** A recorded TLS session can be decrypted years
+  later ("harvest now, decrypt later"). Upgrading later protects only future
+  traffic, never what was already recorded.
+- **Signatures are not retroactive.** A forged JWT or certificate only matters
+  once a quantum computer exists, and our tokens live for an hour. This can
+  follow the vendors' rollout.
+
+So the order is: **(1) every channel that carries database data negotiates
+hybrid ML-KEM; (2) hygiene that is worth doing anyway; (3) signatures when
+the vendors ship them.**
+
+---
+
+## 2. Inventory — where cryptography actually is (measured 2026-12-13)
+
+### 2.1 Already quantum-safe (symmetric or hash): no change needed
+
+| Item | Evidence |
+|---|---|
+| User passwords | `auth.users.encrypted_password` is bcrypt (`$2a$`), 11 users. |
+| Postgres role passwords | `password_encryption = scram-sha-256`; 0 `md5` roles. |
+| Auth-failure email hashing | `api/auth/log-failure.js`: HMAC-SHA-256 with a server pepper. |
+| Stripe and Resend (Svix) webhooks | HMAC-SHA-256 verification (`api/stripe/webhook.js`, `api/subscribe/resend-webhook.js`). |
+| R2 requests | SigV4 = HMAC-SHA-256 (`api/_lib/r2-client.js`). |
+| Personal API keys | SHA-256 of a high-entropy secret (`supabase-api-keys-migration.sql`; that table is **not** in production yet). |
+| Confirm tokens / ids | `gen_random_uuid()` (122 random bits). |
+| Supabase JWTs today | The live `anon` key is **HS256** — an HMAC, so quantum-safe as an algorithm. (See §3.3 before "upgrading" it.) |
+| At-rest encryption | Vendor-managed AES-256 (Supabase disk, Cloudflare R2). Vault holds 0 secrets; `pgcrypto` is installed but no public-key (`pgp_pub_*`) use exists in the repo. |
+
+### 2.2 Public-key exposure: where the plan works
+
+| # | Channel | Today | Post-quantum? |
+|---|---|---|---|
+| C1 | Browser → Vercel pages / `api/*` | Vercel: X25519MLKEM768 on by default since 2025-11-07 ([Vercel](https://vercel.com/blog/vercels-response-to-the-nsa-guidance-on-post-quantum-cryptography)) | **Yes**, for Chrome ≥ 131, Firefox ≥ 132, Safari ≥ 26. Older browsers fall back to classical. |
+| C2 | Browser → Supabase Data API / Auth (supabase-js) | Supabase reports X25519MLKEM768 by default on project APIs over TLS 1.3 ([Supabase blog](https://supabase.com/blog/post-quantum-cryptography-and-your-supabase-project); a third-party check found `api.supabase.com` accepting it on 2026-12-10, [API Tracker](https://www.apitracker.io/post-quantum/supabase-io)) | **Reportedly yes.** Not yet measured for `aijsboodkivnhzfstvdq.supabase.co` (see P0). |
+| C3 | Vercel functions → Supabase REST (~50 routes, service/secret key) | Node 22 on Vercel; Vercel says every supported Node offers X25519MLKEM768 outbound. Locally Node 22.23.5 links **OpenSSL 3.5.9**, which can. | **Probably yes** (both ends claim it). Not measured. |
+| C4 | Vercel functions → R2, Stripe, Resend, NASA, NOAA | Depends on each server | R2 (Cloudflare): yes. Others: unknown. Only R2 carries our database archive (weather frames, `sw_geomag_dataset` days). |
+| **C5** | **Direct Postgres** (port 5432 / pooler) | PG **17.6**; `ssl_ecdh_curve = prime256v1`; no `ssl_groups` setting exists before PG 18 | **No.** On PG ≤ 17 hybrid key exchange cannot be enabled at all (`SSL_CTX_set1_groups_list` arrived with PG 18's `ssl_groups`). |
+| C5a | — who uses C5 | Live sessions: `postgrest` (local socket inside Supabase), Supabase's `mgmt-api` (the dashboard / MCP tooling), and in the repo `dsmc/pipeline/db.py` + `swmf/pipeline/db.py` via `psycopg2.connect(DATABASE_URL)` | The pipelines use libpq's default **`sslmode=prefer`** — they will silently fall back to **plaintext** if TLS is refused, and never verify the server certificate. |
+| C6 | Server TLS settings on Postgres | `ssl_min_protocol_version = TLSv1.2`, `ssl_ciphers = HIGH:MEDIUM:+3DES:!aNULL` | Supabase-managed. MEDIUM and 3DES are classical weaknesses, not quantum ones; worth raising with Supabase. |
+| C7 | JWT signatures, TLS certificates | HS256 JWT (fine), ECDSA/RSA certificates (vendor) | Signatures; low urgency (§1.3). |
+
+### 2.3 Classical findings found along the way (fix regardless of quantum)
+
+1. **Hard-coded fallback pepper.** `api/auth/log-failure.js:50`:
+   `process.env.AUTH_FAILURE_PEPPER || 'pp-auth-failure-v1-dev-pepper-replace-me'`.
+   If the env var is ever unset in production, every stored `email_hash` is a
+   plain keyed hash with a public key — reversible by dictionary. This is the
+   PII guarantee §4.3 of CLAUDE.md relies on; it should fail closed.
+2. **Legacy `anon` JWT still enabled** beside the `sb_publishable_…` key. The
+   legacy key cannot be rotated independently and expires in 2036.
+3. **Two env names for the service credential** (`SUPABASE_SERVICE_KEY`,
+   `SUPABASE_SECRET_KEY`, 49 files each). Rotation is only as good as knowing
+   which one is live.
+4. **`sslmode=prefer`** in both pipeline DB clients (C5a).
+
+---
+
+## 3. The plan
+
+### P0 — Measure, and keep measuring (no dependencies)
+
+Nothing in §2.2 rows C2–C4 is measured from our side. A claim we cannot check
+goes stale silently, the same way a dead feed reads green (see the DONKI note
+in CLAUDE.md §8).
+
+- Add `scripts/check-pq-tls.mjs` + a scheduled GitHub workflow
+  (`pq-tls.yml`, weekly) that runs `openssl s_client -groups X25519MLKEM768`
+  from a container with **OpenSSL ≥ 3.5** (the GitHub runner's system OpenSSL
+  is too old — measured here: `group 'X25519MLKEM768' cannot be set`) against:
+  `parkersphysics.com`, `aijsboodkivnhzfstvdq.supabase.co:443`, the R2
+  endpoint, and `db.aijsboodkivnhzfstvdq.supabase.co:5432` (Postgres speaks
+  STARTTLS: use `-starttls postgres`). Each host gets a result:
+  **hybrid / classical / unreachable** — never pass/fail merged into one.
+  C5 is expected to report classical; the job records it rather than failing
+  on it, and fails only when a host that was hybrid falls back.
+- Add a Vercel-side probe (an admin-only route or a step in an existing cron)
+  that reports what **our functions** negotiate to Supabase (C3) — the only
+  way to measure the server-to-server hop. If Node's
+  `socket.getEphemeralKeyInfo()` does not name the hybrid group on Node 22,
+  record that and fall back to the container check.
+- Register both in `js/pipeline-registry.js` so the result shows on
+  `status.html`.
+- Write the inventory of §2 into a short machine-readable list (a CBOM:
+  channel, algorithm, owner, status) that the check updates. This is what an
+  agency questionnaire will ask for.
+
+**Note:** this sandbox's own network proxy terminates TLS, so a handshake run
+from a Claude Code cloud session measures the proxy, not Supabase. The check
+must run in CI or on Vercel.
+
+### P1 — Close the direct-Postgres gap without waiting for Supabase
+
+C5 is the one channel that is certainly classical, and it is classical until
+Supabase ships PG 18 with `ssl_groups` configured. Two options; **the owner
+decides**:
+
+- **(a, recommended) Move the pipelines off direct Postgres.** DSMC and SWMF
+  write through the Data API / RPCs over HTTPS (C3-style, hybrid today), the
+  way every Vercel route already does. Then only Supabase's own tooling uses
+  5432.
+- **(b) Keep direct Postgres, harden it.** `sslmode=verify-full` with the
+  Supabase CA certificate in both `db.py` files; turn on Supabase's **Enforce
+  SSL** and **network restrictions** (allow only the pipeline hosts); accept
+  that the channel stays classical until P3.
+
+Either way, set `sslmode=verify-full` now — it is a one-line change in each
+`db.py` (or the `DATABASE_URL`) and removes the plaintext fallback.
+
+### P2 — Hygiene that is worth doing anyway (classical, small)
+
+1. `api/auth/log-failure.js`: remove the fallback pepper; when
+   `AUTH_FAILURE_PEPPER` is unset in production, store no hash and log the
+   misconfiguration (fail closed). Confirm the variable exists in Vercel
+   production first (check its name only, never its value).
+2. Supabase keys: move every client to `sb_publishable_…` and every server
+   route to one `sb_secret_…` env name; then **disable the legacy anon and
+   service_role JWT keys** in the Supabase dashboard. This needs a grep-driven
+   checklist and a staged rollout (both env names read during the change);
+   owner approval before disabling.
+3. Ask Supabase support to drop `MEDIUM:+3DES` and confirm their TLS 1.3 plan
+   for Postgres (C6). This is their setting, not ours.
+4. Turn on leaked-password protection? **No** — §4.2 of CLAUDE.md records it
+   as a conscious decision. Not reopened here.
+
+### P3 — Post-quantum Postgres when the platform supports it
+
+- When Supabase offers **Postgres 18** (with OpenSSL ≥ 3.5): upgrade, and ask
+  that `ssl_groups` lead with `X25519MLKEM768` (the commonly cited setting is
+  `X25519MLKEM768:secp384r1:X25519:secp256r1`). It is a reload, not a restart.
+  The P0 check then flips C5 to hybrid on its own — that is the acceptance test.
+- The client side must also offer the group: psycopg2/libpq linked against
+  OpenSSL ≥ 3.5. Pin that in the pipeline images.
+- A PG 17 → 18 major upgrade needs its own runbook (extensions, the `http`
+  extension's `public` schema note in CLAUDE.md §4.2, every SECURITY DEFINER
+  function). Do not bundle it with anything else.
+
+### P4 — Signatures (track, don't build)
+
+- **JWTs:** Supabase's newer asymmetric JWT signing keys (ES256/RS256) are
+  better for rotation and key exposure but are **quantum-vulnerable**, while
+  today's HS256 is not. Adopt asymmetric keys for the classical benefits
+  only when we need them, and switch to an ML-DSA option when Supabase offers
+  one (Vercel is reportedly moving its OIDC tokens to ML-DSA). Tokens live an
+  hour, so forgery is a post-quantum-computer risk only, not a
+  harvest-now one.
+- **Certificates:** vendor-managed (Vercel, Supabase, Cloudflare). They roll
+  out as CAs and browsers adopt ML-DSA. No action from us.
+
+### Not recommended
+
+- **Application-level column encryption** for this purpose. The data at rest
+  is already AES-256; the quantum exposure is in transit, and encrypting
+  columns with a key that itself travels over the same channels adds key
+  management without closing it.
+- **A home-built ML-KEM layer** in the browser or in `api/*`. Use the TLS
+  stacks that already negotiate it; a hand-rolled protocol is the larger risk.
+
+---
+
+## 4. Order and size
+
+| Phase | Depends on | Size | Owner decision needed |
+|---|---|---|---|
+| P0 measure | nothing | ~1 day: script, workflow, probe, registry entry | no |
+| P1 Postgres gap | P0 for the baseline | (a) a few days per pipeline / (b) an hour | **(a) or (b)** |
+| P2 hygiene | nothing | pepper: an hour; key migration: ~1 day + rollout | disabling legacy keys |
+| P3 PG 18 | Supabase | runbook + maintenance window | timing |
+| P4 signatures | vendors | none until offered | — |
+
+Expected outcome after P0–P2: every channel that carries database data
+negotiates hybrid ML-KEM **and we can show it**, except Supabase's own
+dashboard path to Postgres, which follows P3.
+
+---
+
+## 5. Open questions to settle with sources we could not read here
+
+1. Does `aijsboodkivnhzfstvdq.supabase.co` (not `api.supabase.com`) negotiate
+   X25519MLKEM768? — P0 answers this.
+2. Supabase's roadmap for PG 18 and for hybrid key exchange on Supavisor and
+   PgBouncer (the blog reportedly says "evaluating").
+3. Exact wording of the 2026-12-05 Anthropic/OpenAI statement and of NSA
+   PP-26-4956 — read the primaries before citing either in a proposal.
