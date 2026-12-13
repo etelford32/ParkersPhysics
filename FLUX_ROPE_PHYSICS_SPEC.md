@@ -1174,6 +1174,62 @@ Not modelled, stated: the cancelled flux does not heat or move anything;
 a body that SPLITS (an interface's ψ returning to 0) is not possible here
 (ψ only grows); the sleeve's own pressure still does not push back.
 
+#### 19.3.4 The sleeve's field lies along its own surface; the train in 3-D (2026-12-13)
+
+**A correction found by tracing.** The shared envelope's field is
+H·B·(t̂ × n̂), circulating round the hull, with n̂ the direction from the
+nearest point of the capsule's axis segment. Where the two (or more) member
+circles have DIFFERENT radii the capsule between them is a CONE, and its
+surface is tilted from that direction by atan(Δr/L) — so on the cone the
+field crossed its own sleeve, and every field line traced through it left
+the sleeve after part of a turn (0 of 6 closed in the cargo gate; on
+merge-pair, Δr/L ≈ 0.25, 14°). `sleeve_normal` (rope.rs) now uses the
+cone's outward normal, n̂ = (ô − (Δr/L) ŝ)/|…| for 0 < tt < 1 (ô the
+direction from the segment, ŝ along it from the rear circle to the front);
+the spherical end caps are unchanged. Both the pair sleeve and the
+one-structure sleeve use it, and view.js's shader shading mirrors it. Gate:
+`sleeve_field_lines_stay_in_the_sleeve_and_close` (cargo — every traced
+sleeve line closes inside its sleeve, pair and body; with the old direction
+0 of 6 close) and `tests/flux-rope-train-3d.mjs` §4 (15 of 15 rings close on
+merge-pair, never leave the sleeve, and each winds once round BOTH ropes).
+Flux and |B| are unchanged; the flux per unit length across the sleeve is
+measured at the outer poles, where the cap applies, and is unchanged; no
+pinned L1 number moved (merge-pair −12.55 / −20.83 nT, cascade −23.76 /
+−42.50 nT, stretching / co-moving). Across the cone the sleeve's thickness
+measured along its normal is δ·cos α, so the flux there is under-carried by
+1 − cos α (3 % at 14°) — stated, not corrected.
+
+**The train in 3-D** (flux-rope.html, "The ropes in 3-D") draws only the
+kernel, through two read-only probes added for it: `fr_rope_field_at`
+(rope i ALONE — its live squeeze, peel and contact press, no other rope, no
+envelope; Σ over ropes ≡ `fr_field_at`, gated at 6000 points to 7e-8) and
+`fr_rope_frame` (the frame rope i flies in, §21 deflection included; ≡
+`ropeFrame` with deflection off). `js/flux-rope/train-3d-model.js` (PURE):
+
+* **Shells** are where `fr_rope_field_at` stops saying "inside", found by
+  marching out from the axis in 24 directions at 37 stations and bisecting —
+  so a pressed or peeled boundary is drawn where the model has it (merge-pair
+  +60 h: rope 1 down to 85 %, rope 2 to 90 % of the free radius). Gated: every
+  vertex has 0.995× inside and 1.005× outside; a lone undistorted rope's shell
+  is the free tube to 8e-7; control: the free tube is outside the rope at 418
+  pressed vertices.
+* **Field lines** are midpoint-RK2 streamlines of each rope's own field,
+  ending on the last point inside. A Gold–Hoyle rope's lines wind τ turns per
+  full axis at every radius (uniform twist: median within 2 %; two outer lines
+  that leave early through the tapering wall read 7 % low); control: a
+  Lundquist rope's lines do not — 15.6 (inner) and 21.2 (outer) turns for the
+  same rope, set by its radius (α = j₀₁/σ), not by τ. **The τ slider does not
+  change a Lundquist rope's field** — measured here, stated on the page.
+* **Envelope lines** are streamlines of the train's field kept while in a
+  sleeve: closed rings round every member. A sleeve thinner than 0.3 % of the
+  lead rope's radius is NOT traced (a quarter-thickness step is ~10⁵ steps per
+  ring and it is far below a pixel) and is listed with its thickness instead —
+  the cancelled cascade-5 body is 981 km (0.004 %) at +56 h.
+* The kink overlay is view.js's construction in 3-D (display only).
+
+Heliocentric → three.js is (x, y, z) → (x, z, −y), a rotation (det +1, gated),
+so handedness is drawn as it is.
+
 ## 20. Evolving wake (v1.6 — releasing the frozen-at-launch approximation)
 
 §16 froze a follower's ambient at its launch (`w_eff = v_i(t_launch,j)`)

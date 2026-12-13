@@ -249,6 +249,20 @@ export async function loadFluxRopeKernel(source) {
          * (HELIOCENTRIC frame, not GSE — this is the 3D view's oracle).
          * → { bx, by, bz, count, inside } — count ≥ 2 flags rope overlap.
          */
+        /** Rope i's OWN field + containment at train time tS (its live squeeze and
+         *  erosion, no other rope, no envelope) — the 3-D train view's boundary probe. */
+        ropeFieldAt(i, tS, xKm, yKm, zKm) {
+            if (!x.fr_rope_field_at) return null;
+            const v = copyF32(x.fr_rope_field_at(i, tS, xKm, yKm, zKm), 4);
+            return { bx: v[0], by: v[1], bz: v[2], inside: v[3] >= 0.5 };
+        },
+        /** The frame rope i actually flies in (§21 deflection included). */
+        ropeFrameOf(i) {
+            if (!x.fr_rope_frame) return null;
+            const g = (k) => x.fr_rope_frame(i, k);
+            const f = { eDir: [g(0), g(1), g(2)], eP: [g(3), g(4), g(5)], nHat: [g(6), g(7), g(8)] };
+            return Number.isFinite(f.eDir[0]) ? f : null;
+        },
         fieldAt(tS, xKm, yKm, zKm) {
             const v = copyF32(x.fr_field_at(tS, xKm, yKm, zKm), 5);
             // envelope: the point is in a §19.3.2 shared envelope (not a

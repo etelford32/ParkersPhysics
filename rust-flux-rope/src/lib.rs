@@ -781,6 +781,53 @@ pub extern "C" fn fr_field_at(t_s: f64, x_km: f64, y_km: f64, z_km: f64) -> *con
     e.field_probe.as_ptr()
 }
 
+/// One rope's OWN field and containment at train time t (the 3-D train
+/// view): rope `idx` alone — its live §16 rear squeeze, §19.3 erosion and
+/// contact squeeze — with no other rope and no envelope added. Writes
+/// [Bx, By, Bz, inside (0/1), 0] (heliocentric nT) into the field-probe
+/// buffer; copy immediately. Zeros for a rope out of range or unlaunched.
+/// Read-only: the train's own field (fr_field_at) is unchanged.
+#[no_mangle]
+pub extern "C" fn fr_rope_field_at(idx: u32, t_s: f64, x_km: f64, y_km: f64, z_km: f64) -> *const f32 {
+    let e = engine();
+    refresh_dyns(e);
+    let k = idx as usize;
+    let mut out = [0.0f32; 5];
+    {
+        let Engine { ropes, cfg, dyns, .. } = &mut *e;
+        if let (Some(r), Some(dy)) = (ropes.get(k), dyns.get(k)) {
+            let dt = t_s - r.t_launch_s;
+            if dt > 0.0 {
+                let rc = rope::rear_c_at(ropes, dyns, cfg, k, t_s);
+                let (ef, er) = dy.ero.at(t_s);
+                let (pf, pr) = dy.press.at(t_s);
+                let fs = rope::field_at_eroded(&r.params, &dy.frame, dt, [x_km, y_km, z_km], &dy.dbm, rc, ef, er, pf, pr);
+                if fs.inside {
+                    out = [fs.b[0] as f32, fs.b[1] as f32, fs.b[2] as f32, 1.0, 0.0];
+                }
+            }
+        }
+    }
+    e.field_probe = out;
+    e.field_probe.as_ptr()
+}
+
+/// The frame rope `idx` actually FLIES in (§21 deflection included):
+/// component `which` = 0..2 ê_dir, 3..5 ê_P, 6..8 n̂. NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_rope_frame(idx: u32, which: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    let Some(d) = e.dyns.get(idx as usize) else { return f64::NAN };
+    let w = which as usize;
+    match w / 3 {
+        0 => d.frame.e_dir[w % 3],
+        1 => d.frame.e_p[w % 3],
+        2 => d.frame.n_hat[w % 3],
+        _ => f64::NAN,
+    }
+}
+
 // ── Virtual spacecraft series ────────────────────────────────────────────────
 
 /// Synthesize the in situ series at an observer (spec §6, §10): `n_steps`

@@ -382,7 +382,7 @@ float envSdf(int j, vec3 p, out float bz, out float psiOut) {
     // §19.3.3: walk the chain rear → front (a pair is one segment). Every
     // circle in the FRONT member's frame (i); the sleeve wraps the nearest
     // capsule; inside any capsule is inside the hull.
-    float best = 1e9; float bestGap = 1e9; vec3 bOff = vec3(0.0); vec3 bT = vec3(0.0);
+    float best = 1e9; float bestGap = 1e9; vec3 bOff = vec3(0.0); vec3 bT = vec3(0.0); vec3 bSeg = vec3(0.0); float bTt = 0.0; float bDr = 0.0;
     int c = j;
     for (int s = 0; s < ${MAX_VIEW_ROPES - 1}; s++) {
         int nI_ = int(u_envNext[c] + 0.5);
@@ -403,13 +403,17 @@ float envSdf(int j, vec3 p, out float bz, out float psiOut) {
         vec3 off = p - q;
         float dist = length(off);
         if (dist < rIn) return rIn - dist;
-        if (dist - rIn < bestGap) { bestGap = dist - rIn; best = max(rIn - dist, dist - (rIn + delta)); bOff = off; bT = tI + tJ; }
+        if (dist - rIn < bestGap) { bestGap = dist - rIn; best = max(rIn - dist, dist - (rIn + delta)); bOff = off; bT = tI + tJ; bSeg = seg; bTt = tt; bDr = rI - rJ; }
         c = nI_;
     }
     float dist = length(bOff);
     if (dist > 1e-6 && length(bT) > 1e-9) {
         vec3 tHat = normalize(bT);
         vec3 nHat = bOff / dist;
+        // On the hull's CONE the sleeve's surface (and field) is tilted by
+        // atan(Δr/L) — the kernel's sleeve_normal (rope.rs), mirrored.
+        float sl = length(bSeg);
+        if (bTt > 0.0 && bTt < 1.0 && sl > 1e-9) nHat = normalize(nHat - (bDr / sl) * (bSeg / sl));
         nHat -= dot(nHat, tHat) * tHat;
         if (length(nHat) > 1e-9) bz = (cross(tHat, normalize(nHat)) * u_hand[i] * u_envB[j]).z;
     }

@@ -349,7 +349,7 @@ const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true,
         'float rIn = rJ + tt * (rI - rJ);', 'float taper = tapJ + tt * (tapI - tapJ);',
         'float delta = u_envDelta[j] * taper;',
         'if (dist < rIn) return rIn - dist;',
-        'if (dist - rIn < bestGap) { bestGap = dist - rIn; best = max(rIn - dist, dist - (rIn + delta)); bOff = off; bT = tI + tJ; }',
+        'if (dist - rIn < bestGap) { bestGap = dist - rIn; best = max(rIn - dist, dist - (rIn + delta)); bOff = off; bT = tI + tJ; bSeg = seg; bTt = tt; bDr = rI - rJ; }',
         'bodyCircle(i, u_dAu[nI_], u_sigApexAu[nI_], p, nI, rI, tI, tapI, okI, psiI);',
         'bodyCircle(i, u_dAu[c], u_sigApexAu[c], p, nJ, rJ, tJ, tapJ, okJ, psiJ);'];
     const missing = lines.filter((l) => !glsl.includes(l));

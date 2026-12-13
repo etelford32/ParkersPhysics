@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <script src="js/preview-mode.js"></script>
+<script type="importmap">
+{"imports":{
+    "three":         "/js/vendor/three-0.160.0/three.module.js",
+    "three/addons/": "/js/vendor/three-0.160.0/jsm/"
+}}
+</script>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -136,6 +142,19 @@ body {
 }
 .fr-row2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 
+.fr-t3d { scroll-margin-top:64px; margin-top:12px; border:1px solid rgba(90,110,160,.22); border-radius:12px; background:rgba(5,8,26,.55); padding:10px 12px 8px; }
+.fr-t3d h2 { font-size:.86rem; margin:0 0 .3em; color:#dfe6f3; }
+.fr-t3d-stage { position:relative; height:520px; border-radius:10px; overflow:hidden; background:#05070d; }
+.fr-t3d-stage canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; }
+.fr-t3d-labels { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+.fr-t3d-labels span { position:absolute; left:0; top:0; font:600 11px system-ui,sans-serif; white-space:nowrap; text-shadow:0 0 3px #000, 0 0 6px #000; }
+.fr-t3d-labels span[hidden] { display:none; }
+.fr-t3d-bar { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; font-size:.72rem; color:#a9b3c9; margin:.35em 0 .45em; }
+.fr-t3d-bar label { white-space:nowrap; cursor:pointer; }
+.fr-t3d-status { position:absolute; left:10px; bottom:8px; font-size:.7rem; color:#8b94ad; background:rgba(5,8,20,.65); padding:3px 7px; border-radius:6px; pointer-events:none; }
+.fr-t3d-key { position:absolute; right:10px; top:8px; font-size:.68rem; color:#a9b3c9; background:rgba(5,8,20,.7); padding:5px 8px; border-radius:7px; pointer-events:none; line-height:1.5; max-width:46%; }
+.fr-t3d-key i { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:5px; border-radius:2px; }
+@media (max-width: 760px) { .fr-t3d-stage { height:380px; } .fr-t3d-key { max-width:60%; } }
 .fr-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; margin-top:6px; }
 .fr-stat { background:rgba(5,8,26,.6); border:1px solid rgba(90,110,160,.25); border-radius:10px; padding:8px 10px; }
 .fr-stat .v { font-size:1.05rem; font-weight:700; color:#4fc3f7; font-variant-numeric:tabular-nums; }
@@ -208,6 +227,31 @@ body {
             <div class="fr-stat"><div class="v" id="fr-s-p20">—</div><div class="k">P(min Bz &lt; −20 nT)</div></div>
             <div class="fr-stat"><div class="v" id="fr-s-arr">—</div><div class="k">median arrival</div></div>
             <div class="fr-stat"><div class="v" id="fr-s-minbz">—</div><div class="k">median min Bz</div></div>
+        </div>
+        <div class="fr-t3d" id="fr-t3d" data-state="idle">
+            <h2>The ropes in 3-D — their own field, and how they join <small style="font-weight:400;color:#68718a;">(spec §16, §19.3, §22)</small></h2>
+            <div class="fr-t3d-bar">
+                <span>show</span>
+                <span class="fr-kink-seg" role="group" aria-label="what to show" id="fr-t3d-focus"></span>
+                <span>colour</span>
+                <span class="fr-kink-seg" role="group" aria-label="shell colour">
+                    <button type="button" data-colour="rope" aria-pressed="true">rope</button>
+                    <button type="button" data-colour="bz" aria-pressed="false" title="the field just inside the boundary: red = southward (Bz &lt; 0), blue = northward">Bz</button>
+                    <button type="button" data-colour="squeeze" aria-pressed="false" title="where the kernel has pressed or peeled the boundary in from its free radius">squeeze</button>
+                </span>
+                <label><input type="checkbox" id="fr-t3d-shell" checked> shells</label>
+                <label><input type="checkbox" id="fr-t3d-lines" checked> field lines</label>
+                <label><input type="checkbox" id="fr-t3d-sleeve" checked> shared envelope</label>
+                <label><input type="checkbox" id="fr-t3d-kink" checked> kink / mode</label>
+                <label title="cut every shell open on the plane through the axes (the north half removed) so the field lines inside show"><input type="checkbox" id="fr-t3d-cut"> cut open</label>
+            </div>
+            <div class="fr-t3d-stage">
+                <canvas id="fr-t3d-cv" aria-label="the train's ropes in 3-D: shells, field lines and shared envelope, drag to turn"></canvas>
+                <div class="fr-t3d-labels" id="fr-t3d-labels"></div>
+                <div class="fr-t3d-key" id="fr-t3d-key"></div>
+                <div class="fr-t3d-status" id="fr-t3d-status">drag to turn · wheel to zoom · right-drag to pan</div>
+            </div>
+            <p class="fr-kink-cap" id="fr-t3d-cap"></p>
         </div>
     </section>
 
@@ -506,7 +550,8 @@ import { drawKinkTube, drawCrossSection, drawGrowthTrack, drawStabilityMap, draw
 import { fromArrays, fromReplayBundle } from './js/solar-wind-driver.js';
 import { trainHealth, growthBeyond } from './js/flux-rope-train-health.js';
 import { trainMapData, renderHealthList } from './js/flux-rope/train-map.js';
-import { interfaceSlice, drawInterface, drawReconTrack, pickPair, RECON_COLOR } from './js/flux-rope/interface-view.js';
+import { interfaceSlice, drawInterface, drawReconTrack, pickPair, RECON_COLOR, ENVELOPE_COLOR } from './js/flux-rope/interface-view.js';
+import { ropeShell, ropeLines, sleeveLines, windingRate, kinkGeometry, framingOf } from './js/flux-rope/train-3d-model.js';
 import { fetchDonkiCmes, donkiToPreset, fetchRtswDriver, fetchStereoBeaconDriver, staPositionApprox } from './js/flux-rope-live.js';
 
 const AU_KM = 1.495978707e8;
@@ -887,6 +932,7 @@ function renderKink() {
         kinkVis.interacting = !!state.interaction?.enabled && state.ropes.length > 1;
         renderKinkTrain();
         renderKinkActive();
+        t3dMarkDirty();
     } catch (e) {
         $('fr-kink-verdict').textContent = 'stability layer unavailable';
     }
@@ -1166,6 +1212,9 @@ function drawKinkFrame(force = false) {
           + (m > 1 ? `The axis stays straight and so, nearly, does the boundary (edge ${(100 * Math.abs(shape.xi[shape.xi.length - 1])).toFixed(1)} % of the peak): the mode squeezes the flux surface at r = ${tubePeak(shape).toFixed(2)} R. ` : '')
           + (kinkVis.exag ? `Amplitude drawn ×${fF}.` : 'Amplitude drawn at true size.')
           + (amp.linear ? '' : ' Past the linear regime: this is the linear mode, not the saturated rope.');
+    const k3 = shape ? { rope: state.active, eps, kTilde: shape.k, m, rPeak: m > 1 ? tubePeak(shape) : 1,
+        label: m === 1 ? `kinked axis ${kinkVis.exag ? `×${fF}` : '(true size)'}` : `m = ${m} surface ${kinkVis.exag ? `×${fF}` : '(true size)'}` } : null;
+    if (JSON.stringify(k3) !== JSON.stringify(t3d.kink)) { t3d.kink = k3; t3dKinkOnly(); }
     view.setKink(shape ? {
         rope: state.active, eps, kTilde: shape.k, m, rPeak: m > 1 ? tubePeak(shape) : 1,
         sigmaAu: kernel.sigmaApexKmAt(state.active, state.cursorH * 3600) / AU_KM,
@@ -1429,6 +1478,231 @@ function drawCharts() {
     });
 }
 
+// ── The ropes in 3-D (spec §16, §19.3, §22) ─────────────────────────────────
+// A three.js view of the train at the scrubber time, every part measured from
+// the kernel (js/flux-rope/train-3d-model.js): each rope's shell is where the
+// kernel's own containment ends (so squeezes and peels show), field lines are
+// streamlines of the kernel's field, and the shared envelope is drawn by its
+// own field lines — closed rings round the merged ropes. Built in slices off
+// the render loop (one rope per step) and only while the panel is on screen.
+var t3d = {
+    view: null, focus: 'train', colour: 'rope', dirty: true, lastH: -1, job: null, built: null,
+    visible: false, kink: null, framed: '', show: { shell: true, lines: true, sleeve: true, kink: true, cut: false },
+};
+const t3dProbe = {
+    ropeField: (i, tS, p) => { const r = kernel.ropeFieldAt(i, tS, p[0], p[1], p[2]); return { b: [r.bx, r.by, r.bz], inside: r.inside }; },
+    field: (tS, p) => { const r = kernel.fieldAt(tS, p[0], p[1], p[2]); return { b: [r.bx, r.by, r.bz], count: r.count, envelope: r.envelope }; },
+};
+const mixHex = (a, b, f) => {
+    const pa = [1, 3, 5].map((k) => parseInt(a.slice(k, k + 2), 16)), pb = [1, 3, 5].map((k) => parseInt(b.slice(k, k + 2), 16));
+    return '#' + pa.map((v, k) => Math.round(v + (pb[k] - v) * f).toString(16).padStart(2, '0')).join('');
+};
+const rgb01 = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255);
+function t3dFocusButtons() {
+    const host = $('fr-t3d-focus');
+    const opts = [['train', state.ropes.length > 1 ? 'whole train' : 'the rope'],
+        ...(state.ropes.length > 1 ? [['meet', 'where they meet']] : []),
+        ...(state.ropes.length > 1 ? state.ropes.map((_, i) => [String(i), `rope ${i + 1}`]) : [])];
+    if (!opts.some((o) => o[0] === t3d.focus)) t3d.focus = 'train';
+    host.innerHTML = opts.map(([v, l]) => `<button type="button" data-focus="${v}" aria-pressed="${t3d.focus === v}">${l}</button>`).join('');
+}
+$('fr-t3d-focus').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-focus]'); if (!b) return;
+    t3d.focus = b.dataset.focus; t3d.framed = '';
+    for (const x of $('fr-t3d-focus').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+    t3dPaint();
+});
+for (const b of document.querySelectorAll('#fr-t3d [data-colour]')) b.addEventListener('click', () => {
+    t3d.colour = b.dataset.colour;
+    for (const x of document.querySelectorAll('#fr-t3d [data-colour]')) x.setAttribute('aria-pressed', String(x === b));
+    t3dPaint();
+});
+for (const k of ['shell', 'lines', 'sleeve', 'kink', 'cut']) $(`fr-t3d-${k}`).addEventListener('change', (e) => { t3d.show[k] = e.target.checked; t3dPaint(); });
+new IntersectionObserver((es) => {
+    t3d.visible = es.some((x) => x.isIntersecting);
+    if (t3d.visible && !t3d.view) {
+        t3d.view = new TrainView3DLazy();
+    }
+}, { rootMargin: '300px' }).observe($('fr-t3d'));
+// three.js and the renderer are loaded only when the panel nears the screen.
+function TrainView3DLazy() {
+    const holder = { ready: import('./js/flux-rope/train-3d.js').then(async (m) => {
+        const v = new m.TrainView3D($('fr-t3d-cv'), $('fr-t3d-labels'));
+        await v.ready;
+        holder.v = v;
+        window.__frTrain3d = v;
+        t3dPaint();
+    }).catch((e) => { $('fr-t3d-status').textContent = `3-D view unavailable (${e?.message ?? e})`; $('fr-t3d').dataset.state = 'failed'; }) };
+    return holder;
+}
+function t3dMarkDirty() { t3d.dirty = true; t3dFocusButtons(); }
+// The build: a generator, one rope's shell + lines per step.
+function* t3dBuild(tS) {
+    const ropes = [];
+    let sleeve = [], closed = 0;
+    const thinSleeves = [];
+    for (let i = 0; i < state.ropes.length; i++) {
+        if (!(tS > (state.ropes[i].launchOffsetS || 0))) continue;
+        const frame = kernel.ropeFrameOf(i), dKm = kernel.apexKmAt(i, tS), sigKm = kernel.sigmaApexKmAt(i, tS);
+        if (!frame || !(dKm > 0) || !(sigKm > 0) || dKm / AU_KM > 1.45) continue;
+        const shell = ropeShell(t3dProbe, i, tS, frame, dKm, sigKm);
+        yield;
+        const lines = ropeLines(t3dProbe, i, tS, frame, dKm, sigKm);
+        const winding = lines.slice(1).map((l) => windingRate(l.points, frame, dKm)).filter((x) => x != null);
+        ropes.push({ i, frame, dKm, sigKm, shell, lines, winding });
+        yield;
+    }
+    // Sleeves: seeded off every rope that leads a merged pair or body.
+    const seen = new Set();
+    for (const r of ropes) {
+        const b = kernel.bodyAt?.(r.i, tS);
+        const env = kernel.envelopeAt?.(r.i, tS);
+        let lead = null, deltaKm = 0;
+        if (b && b.n >= 3) { lead = kernel.bodyMembers(r.i, tS)[0]; deltaKm = b.delta; }
+        else if (env && env.delta > 0) { lead = kernel.ropeLeader(r.i); deltaKm = env.delta; }
+        if (lead == null || lead < 0 || seen.has(lead)) continue;
+        seen.add(lead);
+        const L = ropes.find((x) => x.i === lead);
+        if (!L) continue;
+        // Below 0.3 % of the radius a sleeve is not traced (a step a quarter of
+        // its thickness is ~10⁵ steps per ring, and it is far below a pixel):
+        // it is listed with its thickness instead.
+        if (deltaKm < 3e-3 * L.sigKm) { thinSleeves.push({ lead, deltaKm, sigKm: L.sigKm, body: !!(b && b.n >= 3) }); continue; }
+        const thin = deltaKm < 0.01 * L.sigKm;
+        const ls = sleeveLines(t3dProbe, tS, L.frame, L.dKm, L.sigKm, thin
+            ? { deltaKm, psis: [0.8, 1, 1.2].map((x) => x * Math.PI), thetas: [Math.PI / 2, -Math.PI / 2] } : { deltaKm });
+        closed += ls.filter((l) => l.closed).length;
+        sleeve.push(...ls);
+        yield;
+    }
+    return { tS, ropes, sleeve, closed, thinSleeves };
+}
+function t3dKinkOnly() { if (t3d.built) t3dPaint(); }
+function t3dTick() {
+    if (!t3d.view?.v || !t3d.visible) return;
+    const h = state.cursorH;
+    if (!t3d.job && (t3d.dirty || Math.abs(h - t3d.lastH) >= 0.5)) {
+        t3d.dirty = false; t3d.lastH = h;
+        t3d.job = t3dBuild(h * 3600);
+        $('fr-t3d').dataset.state = 'computing';
+    }
+    if (!t3d.job) return;
+    const t0 = performance.now();
+    while (performance.now() - t0 < 14) {
+        const r = t3d.job.next();
+        if (r.done) { t3d.job = null; t3d.built = r.value; t3dPaint(); break; }
+    }
+}
+function t3dPaint() {
+    const V = t3d.view?.v, B = t3d.built;
+    if (!V || !B) return;
+    const focusI = (t3d.focus === 'train' || t3d.focus === 'meet') ? null : +t3d.focus;
+    const shown = B.ropes.filter((r) => focusI == null || r.i === focusI || t3d.focus === 'train');
+    const shells = [], lines = [], labels = [];
+    // Bz scale: the 95th percentile of |Bz| over the shells drawn (one
+    // strong vertex must not grey out the rest); printed in the key.
+    const allBz = shown.flatMap((r) => Array.from(r.shell.bz, Math.abs)).sort((a, b) => a - b);
+    const bzMax = Math.max(1e-9, allBz[Math.floor(0.95 * (allBz.length - 1))] ?? 1);
+    for (const r of shown) {
+        const col = ropeColor(r.i), dim = focusI != null && r.i !== focusI;
+        if (t3d.show.shell) {
+            const n = r.shell.radius.length, colors = new Float32Array(3 * n);
+            for (let v = 0; v < n; v++) {
+                let c;
+                if (t3d.colour === 'bz') {
+                    const x = Math.max(-1, Math.min(1, r.shell.bz[v] / bzMax));
+                    c = x < 0 ? rgb01(mixHex('#9aa3b5', '#e5484d', -x)) : rgb01(mixHex('#9aa3b5', '#3e8bff', x));
+                } else if (t3d.colour === 'squeeze') {
+                    const f = Math.max(0, Math.min(1, (1 - r.shell.radius[v]) / 0.35));
+                    c = rgb01(mixHex('#5d6680', RECON_COLOR, f));
+                } else {
+                    c = rgb01(mixHex(col, '#ffffff', 0.15 * (1 - Math.min(1, r.shell.radius[v]))));
+                }
+                colors.set(c, 3 * v);
+            }
+            shells.push({ positions: r.shell.positions, indices: r.shell.indices, colors, opacity: dim ? 0.08 : 0.26 });
+        }
+        if (t3d.show.lines && !dim) {
+            const w = r.sigKm / AU_KM * 0.016;
+            r.lines.forEach((l, k) => lines.push({ points: l.points, color: mixHex(col, '#ffffff', k === 0 ? 0.6 : 0.3), width: k === 0 ? w * 1.4 : w }));
+        }
+        const apex = [0, 1, 2].map((c) => r.frame.eDir[c] * r.dKm + r.frame.nHat[c] * r.sigKm * 1.12);
+        labels.push({ p: apex, text: `rope ${r.i + 1}`, color: col });
+    }
+    if (t3d.show.sleeve) {
+        const w = (B.ropes[0]?.sigKm ?? 1e7) / AU_KM * 0.012;
+        for (const l of B.sleeve) lines.push({ points: l.points, color: ENVELOPE_COLOR, width: w, closed: l.closed, glow: 0.8 });
+    }
+    let kinkNote = '';
+    const K = t3d.kink;
+    if (t3d.show.kink && K) {
+        const R = B.ropes.find((x) => x.i === K.rope);
+        if (R && K.eps > 0) {
+            const g = kinkGeometry(R.frame, R.dKm, R.sigKm, { m: K.m, eps: K.eps, kTilde: K.kTilde, rPeak: K.rPeak });
+            for (const ln of g.lines) lines.push({ points: ln, color: '#f2a600', width: R.sigKm / AU_KM * (K.m === 1 ? 0.03 : 0.018), closed: K.m > 1, glow: 0.7 });
+            kinkNote = `${K.label} on rope ${K.rope + 1} (${g.turns.toFixed(1)} turns along it)`;
+        }
+    }
+    // Cut open on the plane through the (first shown) rope's axes.
+    const cr = shown.find((r) => r.i === focusI) ?? shown[0];
+    const cut = t3d.show.cut && cr ? { normal: cr.frame.nHat, point: [0, 0, 0] } : null;
+    V.setGeometry({ shells, lines, labels, cut });
+    const fk = `${t3d.focus}|${$('fr-preset').value}|${B.ropes.map((r) => r.i).join()}`;
+    if (t3d.framed !== fk) {
+        let box;
+        if (t3d.focus === 'meet') {
+            // The apexes of the ropes in flight: where a train meets.
+            const ap = B.ropes.map((r) => r.frame.eDir.map((v) => v * r.dKm));
+            const lo = [0, 1, 2].map((c) => Math.min(...ap.map((p) => p[c]))), hi = [0, 1, 2].map((c) => Math.max(...ap.map((p) => p[c])));
+            const sg = Math.max(...B.ropes.map((r) => r.sigKm));
+            box = { centre: lo.map((v, c) => 0.5 * (v + hi[c])), size: Math.max(...hi.map((v, c) => v - lo[c])) + 3.2 * sg };
+        } else box = framingOf((focusI == null ? B.ropes : B.ropes.filter((r) => r.i === focusI)).map((r) => r.shell));
+        // 'meet' looks down the front rope's axis at its apex (along −ê_P,
+        // tilted a little off it), so the ropes' cross-sections stack and a
+        // shared envelope's rings are seen wrapping both.
+        const f0 = B.ropes[0]?.frame;
+        const dir = f0 ? [0, 1, 2].map((c) => -0.86 * f0.eP[c] + 0.36 * f0.nHat[c] + 0.36 * f0.eDir[c]) : null;
+        if (box) { V.frame(box, t3d.focus === 'meet' && dir ? { dir } : {}); t3d.framed = fk; }
+    }
+    // Readouts — what the picture is, measured.
+    const panel = $('fr-t3d');
+    panel.dataset.state = 'ready';
+    panel.dataset.ropes = String(B.ropes.length);
+    panel.dataset.lines = String(B.ropes.reduce((a, r) => a + r.lines.length, 0));
+    panel.dataset.sleeveLines = String(B.sleeve.length);
+    panel.dataset.sleeveClosed = String(B.closed);
+    panel.dataset.thinSleeves = String(B.thinSleeves.length);
+    panel.dataset.winding = B.ropes.map((r) => { const w = [...r.winding].sort((a, b) => a - b); return w.length ? w[Math.floor(w.length / 2)].toFixed(2) : ''; }).join(',');
+    panel.dataset.shellMin = B.ropes.map((r) => Math.min(...r.shell.radius).toFixed(3)).join(',');
+    panel.dataset.hours = (B.tS / 3600).toFixed(1);
+    const key = [];
+    if (t3d.show.shell) key.push(t3d.colour === 'bz' ? `<i style="background:linear-gradient(90deg,#e5484d,#9aa3b5,#3e8bff)"></i>shell: Bz just inside, ±${bzMax.toFixed(1)} nT full scale (red south · blue north)`
+        : t3d.colour === 'squeeze' ? `<i style="background:linear-gradient(90deg,#5d6680,${RECON_COLOR})"></i>shell: pressed / peeled in from its free radius`
+        : '<i style="background:#e76624"></i>shell: each rope where the kernel says it ends');
+    if (t3d.show.lines) key.push('<i style="background:#cfd6e4"></i>field lines of each rope\'s own field (brightest: its axis)');
+    if (t3d.show.sleeve && B.sleeve.length) key.push(`<i style="background:${ENVELOPE_COLOR}"></i>shared envelope: lines round BOTH ropes`);
+    for (const ts of (t3d.show.sleeve ? B.thinSleeves : [])) key.push(`<i style="background:${ENVELOPE_COLOR};opacity:.35"></i>${ts.body ? 'one-structure' : 'shared'} sleeve led by rope ${ts.lead + 1}: ${(ts.deltaKm).toFixed(0)} km thick (${(100 * ts.deltaKm / ts.sigKm).toPrecision(2)} % of a radius) — too thin to trace, not drawn`);
+    if (kinkNote) key.push(`<i style="background:#f2a600"></i>${kinkNote}`);
+    $('fr-t3d-key').innerHTML = key.join('<br>');
+    const pressed = B.ropes.filter((r) => Math.min(...r.shell.radius) < 0.97);
+    $('fr-t3d-cap').textContent =
+        `+${(B.tS / 3600).toFixed(1)} h after the first launch. Every surface is where the kernel's own containment test for that rope ends — `
+        + `found by marching out from its axis in ${B.ropes[0]?.shell.nTheta ?? 24} directions at ${B.ropes[0]?.shell.nPsi + 1 || 37} stations along it — so a squeezed or peeled boundary is drawn where the model has it`
+        + (pressed.length ? ` (here ${pressed.map((r) => `rope ${r.i + 1} down to ${(100 * Math.min(...r.shell.radius)).toFixed(0)} %`).join(', ')} of its free radius; colour “squeeze” shows where)` : '')
+        + `. The lines are streamlines of the kernel's field, traced from the apex cross-section, each rope's in its own field; measured per full length of the rope (+ right-handed) they wind `
+        + B.ropes.map((r) => {
+            const w = [...r.winding].sort((a, b) => a - b), rope = state.ropes[r.i];
+            const rng = w.length ? (Math.abs(w[w.length - 1] - w[0]) < 0.15 * Math.abs(w[0]) ? `${w[Math.floor(w.length / 2)].toFixed(1)}` : `${w[0].toFixed(1)} to ${w[w.length - 1].toFixed(1)}`) : '—';
+            return `rope ${r.i + 1} ${rng} turns${rope.profile === 'lundquist' ? ' (Lundquist: set by its radius, not by τ)' : ` (Gold–Hoyle: τ = ${rope.twistTurns} at every radius)`}`;
+        }).join(', ') + '. '
+        + (B.sleeve.length
+            ? `The violet lines are the shared envelope's own field (§19.3.2–3): ${B.closed} of ${B.sleeve.length} traced lines close on themselves, each a ring that goes round every rope of the merged body — the reconnected flux, kept. `
+            : B.thinSleeves.length
+                ? `The merged ropes' envelope is here only ${B.thinSleeves.map((x) => `${(100 * x.deltaKm / x.sigKm).toPrecision(2)} %`).join(', ')} of a radius thick — sleeves winding opposite ways have cancelled — so it is listed in the key, not drawn. `
+                : (state.trainPhysics === 'recon' ? 'No shared envelope at this time. ' : 'Switch on “+ merging” to see ropes join and share an envelope. '))
+        + `The Sun and the 21.5 R☉ launch surface are at true size; the ropes are at true size and distance. Drag to turn, scroll to zoom, right-drag to pan; the view never moves on its own except when you pick what to show.`;
+}
+
 // ── Clock + render loop ──────────────────────────────────────────────────────
 function fmtT(h) {
     const tau = clock.paused ? '❚❚' : `×${clock.tau}`;
@@ -1480,6 +1754,7 @@ function tick() {
         state._chartDirty = false;
     }
     drawKinkFrame();
+    t3dTick();
     requestAnimationFrame(tick);
 }
 

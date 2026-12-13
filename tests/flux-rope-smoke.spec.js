@@ -381,4 +381,53 @@ test.describe('flux-rope simulator', () => {
         expect(await health.locator('li[data-kind="envelope"]').count()).toBeGreaterThanOrEqual(3);
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
+
+    test('the ropes in 3-D: shells at the kernel boundary, wound field lines, the envelope as closed rings', async ({ page }) => {
+        test.setTimeout(180_000);
+        await expect(page.locator('#fr-s-phit')).not.toHaveText('—', { timeout: 20_000 });
+        await page.locator('#fr-preset').selectOption('merge-pair');
+        const health = page.locator('#fr-train-health');
+        await expect(health).toHaveAttribute('data-flown', '2', { timeout: 30_000 });
+        await page.locator('#fr-train-recon').click();
+        await expect(health).toHaveAttribute('data-physics', 'recon', { timeout: 30_000 });
+        await page.evaluate(() => {
+            const play = document.getElementById('fr-play'); if (play.textContent.includes('❚')) play.click();
+            const t = document.getElementById('fr-time'); t.value = 60; t.dispatchEvent(new Event('input'));
+        });
+        const p3 = page.locator('#fr-t3d');
+        await p3.scrollIntoViewIfNeeded();
+        await expect(p3).toHaveAttribute('data-hours', '60.0', { timeout: 90_000 });
+        await expect(p3).toHaveAttribute('data-state', 'ready');
+        await expect(p3).toHaveAttribute('data-ropes', '2');
+        // The squeezed rope's shell is drawn where the kernel pressed it in.
+        const minR = (await p3.getAttribute('data-shell-min')).split(',').map(Number);
+        expect(Math.min(...minR)).toBeLessThan(0.9);
+        // Lines wind with each rope's handedness (merge-pair: rope 2 turned over, chirality flipped).
+        const w = (await p3.getAttribute('data-winding')).split(',').map(Number);
+        expect(Math.sign(w[0])).toBe(-Math.sign(w[1]));
+        // Every traced envelope line closes.
+        const nS = +(await p3.getAttribute('data-sleeve-lines'));
+        expect(nS).toBeGreaterThan(5);
+        await expect(p3).toHaveAttribute('data-sleeve-closed', String(nS));
+        // Pixels: the violet envelope is on the canvas, and goes with its switch.
+        const violet = () => page.evaluate(() => {
+            const V = window.__frTrain3d; V.render();
+            const c = document.getElementById('fr-t3d-cv'), o = document.createElement('canvas');
+            o.width = c.width; o.height = c.height;
+            const g = o.getContext('2d'); g.drawImage(c, 0, 0);
+            const d = g.getImageData(0, 0, o.width, o.height).data;
+            let n = 0;
+            for (let i = 0; i < d.length; i += 4) if (d[i + 2] > 150 && d[i] > 110 && d[i + 1] < 0.85 * d[i + 2] && d[i + 1] < d[i]) n++;
+            return n;
+        });
+        const on = await violet();
+        await page.locator('#fr-t3d-sleeve').uncheck();
+        const off = await violet();
+        expect(on, `violet px on ${on} off ${off}`).toBeGreaterThan(Math.max(400, 5 * off));
+        // Envelope switched off in the physics: nothing to trace.
+        await page.locator('#fr-t3d-sleeve').check();
+        await page.locator('#fr-recon-envelope').uncheck();
+        await expect(p3).toHaveAttribute('data-sleeve-lines', '0', { timeout: 60_000 });
+        expect(errors, errors.join('\n')).toHaveLength(0);
+    });
 });

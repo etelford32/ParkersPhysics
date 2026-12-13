@@ -1470,6 +1470,29 @@ fn flux_scale(r: &RopeEntry, d: f64) -> f64 {
 
 /// §19.3.2 one circle of the body in the LEADER's frame: nearest axis point
 /// N, tube radius r (σ·taper at this ψ), axis tangent t̂ and the taper.
+/// The sleeve's outward surface direction at `off` (= p − q, q the nearest
+/// point on the capsule's axis segment `seg` = from its rear circle b to its
+/// front circle a, at fraction `tt`). On the CONICAL part (0 < tt < 1, rear
+/// and front radii differing by `dr`) the hull's surface is tilted by
+/// atan(dr/|seg|) from `off`, and the sleeve's field must lie along THAT
+/// surface: before 2026-12-13 it lay along `off`'s perpendicular, so its
+/// field lines left their own sleeve over the cone (found by tracing them in
+/// the 3-D train view). At the clamped ends (spherical caps) it is `off`.
+fn sleeve_normal(off: V3, dist: f64, seg: V3, tt: f64, dr: f64) -> V3 {
+    let perp = scale(off, 1.0 / dist);
+    let l = norm(seg);
+    if !(tt > 0.0 && tt < 1.0) || l < 1e-9 || dr == 0.0 {
+        return perp;
+    }
+    let n = [
+        perp[0] - (dr / l) * seg[0] / l,
+        perp[1] - (dr / l) * seg[1] / l,
+        perp[2] - (dr / l) * seg[2] / l,
+    ];
+    let nn = norm(n);
+    scale(n, 1.0 / nn)
+}
+
 fn body_circle(frame: &Frame, d: f64, sig: f64, p: V3) -> Option<(V3, f64, V3, f64)> {
     let half = 0.5 * d;
     let u = dot(p, frame.e_dir);
@@ -1538,7 +1561,7 @@ pub fn envelope_field(ropes: &[RopeEntry], dyns: &[RopeDyn], j: usize, t_s: f64,
         return None;
     }
     let t_hat = scale(tsum, 1.0 / tn);
-    let mut n_hat = scale(off, 1.0 / dist);
+    let mut n_hat = sleeve_normal(off, dist, seg, tt, r_i - r_j);
     let nt = dot(n_hat, t_hat);
     n_hat = [n_hat[0] - nt * t_hat[0], n_hat[1] - nt * t_hat[1], n_hat[2] - nt * t_hat[2]];
     let nn = norm(n_hat);
@@ -1635,7 +1658,7 @@ pub fn body_envelope_field(ropes: &[RopeEntry], dyns: &[RopeDyn], tail: usize, t
     let d_flat = (psi.abs() / b_env).min(s_max);
     let b_sleeve = psi.abs() / d_flat;
     // Nearest capsule (front → rear segments); inside any ⇒ inside the hull.
-    let mut best: Option<(f64, f64, V3, V3, f64)> = None; // (gap, delta, off, t_hat_sum, dist)
+    let mut best: Option<(f64, f64, V3, V3, f64, V3)> = None; // (gap, delta, off, t_hat_sum, dist, sleeve normal)
     for w in circ.windows(2) {
         let ((n_a, r_a, t_a, tap_a), (n_b, r_b, t_b, tap_b)) = (w[0], w[1]);
         let seg = [n_a[0] - n_b[0], n_a[1] - n_b[1], n_a[2] - n_b[2]];
@@ -1651,11 +1674,12 @@ pub fn body_envelope_field(ropes: &[RopeEntry], dyns: &[RopeDyn], tail: usize, t
             return None;
         }
         let gap = dist - r_in;
-        if best.map_or(true, |b| gap < b.0) {
-            best = Some((gap, d_flat * taper, off, add3(t_a, t_b, [0.0; 3]), dist));
+        if best.map_or(true, |b| gap < b.0) && dist > 1e-6 {
+            let nrm_s = sleeve_normal(off, dist, seg, tt, r_a - r_b);
+            best = Some((gap, d_flat * taper, off, add3(t_a, t_b, [0.0; 3]), dist, nrm_s));
         }
     }
-    let (gap, delta, off, tsum, dist) = best?;
+    let (gap, delta, _off, tsum, dist, n_s) = best?;
     if !(delta > 0.0) || gap >= delta || dist < 1e-6 {
         return None;
     }
@@ -1664,7 +1688,7 @@ pub fn body_envelope_field(ropes: &[RopeEntry], dyns: &[RopeDyn], tail: usize, t
         return None;
     }
     let t_hat = scale(tsum, 1.0 / tn);
-    let mut n_hat = scale(off, 1.0 / dist);
+    let mut n_hat = n_s;
     let nt = dot(n_hat, t_hat);
     n_hat = [n_hat[0] - nt * t_hat[0], n_hat[1] - nt * t_hat[1], n_hat[2] - nt * t_hat[2]];
     let nn = norm(n_hat);
@@ -3557,6 +3581,72 @@ mod body_tests {
         // Off: the new tracks are never written.
         train_dyn(&triple([1.0, -1.0, 1.0]), &bcfg(false), &mut d);
         assert!(d.iter().all(|x| x.body.n == 0 && x.link.n == 0));
+    }
+
+    /// A sleeve's field lies ALONG its own surface, so a field line started in
+    /// it stays in it and closes round the merged ropes — on the conical part
+    /// of the hull too (rear and front radii differ). Before 2026-12-13 the
+    /// field was perpendicular to the AXIS SEGMENT there, tilted off the cone
+    /// by atan(Δr/L), and every traced sleeve line left its sleeve (0 of 10
+    /// closed on merge-pair, measured in the 3-D train view).
+    #[test]
+    fn sleeve_field_lines_stay_in_the_sleeve_and_close() {
+        let train = triple([1.0, -1.0, 1.0]);
+        let mut db = Vec::new();
+        train_dyn(&train, &bcfg(true), &mut db);
+        let (_, t) = body_time(&train, &db).expect("a body forms");
+        for body in [false, true] {
+            let cfg = bcfg(body);
+            let mut d = Vec::new();
+            train_dyn(&train, &cfg, &mut d);
+            let root = 0usize;
+            let fr = d[root].frame;
+            let dr = d[root].dbm.apex_km(t - train[root].t_launch_s);
+            let sr = sigma_apex_km(train[root].params.sigma_1au_au * AU_KM, dr, train[root].params.n_sigma);
+            let mut closed = 0;
+            let mut tried = 0;
+            // Seeds: off the apex cross-section along ±n̂ (the hull's sides,
+            // which run along the cone), at three stations of the leader's axis.
+            for (k, psi) in [0.8f64, 1.0, 1.2].iter().enumerate() {
+                let psi = psi * core::f64::consts::PI;
+                let h = 0.5 * dr;
+                let a = add3(scale(fr.e_dir, h * (1.0 - psi.cos())), scale(fr.e_p, h * psi.sin()), [0.0; 3]);
+                let sig = sr * (0.5 * psi).sin().powi(2);
+                for sgn in [1.0f64, -1.0] {
+                    let dir = scale(fr.n_hat, sgn);
+                    let (mut lo, mut hi) = (None, None);
+                    for q in 1..=800 {
+                        let sq = 2.2 * sig * q as f64 / 800.0;
+                        let (_, _, env) = field_at_train_env(&train, &d, &cfg, t, add3(a, scale(dir, sq), [0.0; 3]));
+                        if env && lo.is_none() { lo = Some(sq); }
+                        if !env && lo.is_some() { hi = Some(sq); break; }
+                    }
+                    let (Some(lo), Some(hi)) = (lo, hi) else { continue };
+                    tried += 1;
+                    let seed = add3(a, scale(dir, 0.5 * (lo + hi)), [0.0; 3]);
+                    let step = 0.004 * sig;
+                    let mut p = seed;
+                    let mut ok = true;
+                    let mut done = false;
+                    for n in 0..20_000 {
+                        let f = |x: V3| field_at_train_env(&train, &d, &cfg, t, x);
+                        let (b0, _, e0) = f(p);
+                        if !e0 { ok = false; break; }
+                        let m0 = norm(b0);
+                        let mid = add3(p, scale(b0, 0.5 * step / m0), [0.0; 3]);
+                        let (b1, _, e1) = f(mid);
+                        if !e1 { ok = false; break; }
+                        p = add3(p, scale(b1, step / norm(b1)), [0.0; 3]);
+                        let gap = norm([p[0] - seed[0], p[1] - seed[1], p[2] - seed[2]]);
+                        if n > 50 && gap < 1.5 * step { done = true; break; }
+                    }
+                    let _ = k;
+                    if ok && done { closed += 1; }
+                }
+            }
+            assert!(tried >= 4, "sleeve seeds found ({tried}, body {body})");
+            assert_eq!(closed, tried, "every sleeve line closes inside its sleeve (body {body}: {closed}/{tried})");
+        }
     }
 
     #[test]
