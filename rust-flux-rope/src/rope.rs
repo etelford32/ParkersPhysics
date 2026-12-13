@@ -631,6 +631,13 @@ pub struct TrainCfg {
     /// λ·D(t) is the DBM with (λ·v₀, λ·w, Γ/λ). Momentum is conserved at the
     /// impulse. false = co-moving members (legacy, bit-identical).
     pub merge_stretch: bool,
+    /// §19.3.2 SHARED ENVELOPE: the flux an interface reconnects does not
+    /// vanish — every unit of E·dt taken from the two ropes' facing shells
+    /// becomes a field line that goes round BOTH. With this on it is kept as
+    /// a sleeve around the merged pair's hull, carrying exactly the
+    /// reconnected flux per unit length. false = it leaves (legacy,
+    /// bit-identical).
+    pub merge_envelope: bool,
 }
 
 impl Default for TrainCfg {
@@ -648,6 +655,7 @@ impl Default for TrainCfg {
             recon_m: 0.0,
             merge_contact: false,
             merge_stretch: false,
+            merge_envelope: false,
         }
     }
 }
@@ -695,6 +703,11 @@ pub struct RopeDyn {
     /// §19.3 with stretch on: first time this follower's interface OPENED
     /// (gap between the merged boundaries; reconnection stops) — NaN = never.
     pub apart_s: f64,
+    /// §19.3.2 the shared envelope of this FOLLOWER's merged interface:
+    /// `front` = reconnected flux per unit length ψ [nT·km] at the apex,
+    /// `rear` = the envelope's field B_env [nT]; the sleeve is δ = ψ/B_env
+    /// thick. Empty (n = 0) without a merged, reconnecting interface.
+    pub env: Erosion,
 }
 
 /// §19.3 erosion tracks: the peeled depth of a rope's FRONT (eaten by the
@@ -833,6 +846,7 @@ pub fn train_dyn(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut Vec<RopeDyn>) {
             press_capped_s: f64::NAN,
             stretch: 1.0,
             apart_s: f64::NAN,
+            env: Erosion::NONE,
         });
     }
     if !cfg.enabled || ropes.len() < 2 {
@@ -1165,8 +1179,13 @@ fn merge_interfaces(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut [RopeDyn]) {
     let n = ropes.len();
     let (mut ef, mut er) = (vec![[0.0f32; ERO_N]; n], vec![[0.0f32; ERO_N]; n]);
     let (mut pf, mut pr) = (vec![[0.0f32; ERO_N]; n], vec![[0.0f32; ERO_N]; n]);
+    let (mut env_psi, mut env_b) = (vec![[0.0f32; ERO_N]; n], vec![[0.0f32; ERO_N]; n]);
     for &(i, j, tc) in &pairs {
         let (mut ei, mut ej) = (0.0f64, 0.0f64);
+        // §19.3.2 reconnected flux per unit length, in units of the
+        // LEADER's own poloidal flux scale B_axis·σ — so it is carried by
+        // the expansion the same way the ropes' own flux is.
+        let mut psi_n = 0.0f64;
         let mut shear_at_contact = f64::NAN;
         let mut capped = f64::NAN;
         let mut apart = f64::NAN;
@@ -1221,7 +1240,27 @@ fn merge_interfaces(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut [RopeDyn]) {
                             // E·dt/(b_rec·a) — the squeeze cancels.
                             ei = (ei + e_field / (mi * half) * ERO_DT_S / ai).min(ERO_MAX);
                             ej = (ej + e_field / (mj * half) * ERO_DT_S / aj).min(ERO_MAX);
+                            if cfg.merge_envelope {
+                                psi_n += e_field * ERO_DT_S / flux_scale(&ropes[i], di);
+                            }
                         }
+                    }
+                }
+                if cfg.merge_envelope && psi_n > 0.0 {
+                    let di = out[i].dbm.apex_km(t - ropes[i].t_launch_s);
+                    let psi = psi_n * flux_scale(&ropes[i], di);
+                    // Pressure balance with what the sleeve wraps: the mean
+                    // |B| at the two OUTER poles (leader front, follower rear).
+                    let oi = pole_field(&ropes[i], &out[i], 0.0, t, true, 0.0);
+                    let oj = pole_field(&ropes[j], &out[j], 0.0, t, false, 0.0);
+                    let b_env = match (oi, oj) {
+                        (Some((a, _)), Some((b, _))) => 0.5 * (norm(a) + norm(b)),
+                        (Some((a, _)), None) | (None, Some((a, _))) => norm(a),
+                        _ => 0.0,
+                    };
+                    if b_env > 0.0 {
+                        env_psi[j][k] = psi as f32;
+                        env_b[j][k] = b_env as f32;
                     }
                 }
             }
@@ -1241,6 +1280,9 @@ fn merge_interfaces(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut [RopeDyn]) {
         }
         if nz(&pf[k]) || nz(&pr[k]) {
             d.press = Erosion { t0_s: t0, n: n_steps, front: pf[k], rear: pr[k] };
+        }
+        if nz(&env_psi[k]) {
+            d.env = Erosion { t0_s: t0, n: n_steps, front: env_psi[k], rear: env_b[k] };
         }
     }
 }
@@ -1354,6 +1396,95 @@ pub fn upstream_kms(ropes: &[RopeEntry], dyns: &[RopeDyn], k: usize, t_s: f64) -
     dyns[li].dbm.speed_kms(age_l).max(w)
 }
 
+/// The leader's poloidal-flux scale B_axis(d)·σ(d) [nT·km] — §19.3.2 carries
+/// the reconnected flux per unit length with the same expansion law as the
+/// ropes' own.
+fn flux_scale(r: &RopeEntry, d: f64) -> f64 {
+    b_axis_nt(r.params.b_1au_nt, d, r.params.n_b)
+        * sigma_apex_km(r.params.sigma_1au_au * AU_KM, d, r.params.n_sigma)
+}
+
+/// §19.3.2 one circle of the body in the LEADER's frame: nearest axis point
+/// N, tube radius r (σ·taper at this ψ), axis tangent t̂ and the taper.
+fn body_circle(frame: &Frame, d: f64, sig: f64, p: V3) -> Option<(V3, f64, V3, f64)> {
+    let half = 0.5 * d;
+    let u = dot(p, frame.e_dir);
+    let w = dot(p, frame.e_p);
+    let qu = u - half;
+    let rho = (qu * qu + w * w).sqrt();
+    if rho < 1e-6 {
+        return None;
+    }
+    let mut psi = w.atan2(-qu);
+    if psi < 0.0 {
+        psi += core::f64::consts::TAU;
+    }
+    let taper = (0.5 * psi).sin().powi(2);
+    let n_pt = add3(scale(frame.e_dir, half + half * qu / rho), scale(frame.e_p, half * w / rho), [0.0; 3]);
+    let t_hat = add3(scale(frame.e_dir, psi.sin()), scale(frame.e_p, psi.cos()), [0.0; 3]);
+    Some((n_pt, sig * taper, t_hat, taper))
+}
+
+/// §19.3.2 the shared envelope of follower `j`'s merged interface at point p:
+/// a sleeve of thickness δ = ψ/B_env (× the taper, like the ropes) around the
+/// HULL of the two ropes' free cross-sections — a tapered capsule between the
+/// two axes, both taken in the leader's frame — carrying B_env along the
+/// hull, circulating in the leader's poloidal sense. Flux per unit length
+/// across the sleeve = ψ·taper exactly. δ is capped at the larger tube radius.
+pub fn envelope_field(ropes: &[RopeEntry], dyns: &[RopeDyn], j: usize, t_s: f64, p: V3) -> Option<V3> {
+    let dj = &dyns[j];
+    if dj.env.n == 0 || dj.lead < 0 {
+        return None;
+    }
+    let (psi, b_env) = dj.env.at(t_s);
+    if !(psi > 0.0 && b_env > 0.0) {
+        return None;
+    }
+    let i = dj.lead as usize;
+    let (age_i, age_j) = (t_s - ropes[i].t_launch_s, t_s - ropes[j].t_launch_s);
+    if age_i <= 0.0 || age_j <= 0.0 {
+        return None;
+    }
+    let frame = &dyns[i].frame;
+    let (d_i, d_j) = (dyns[i].dbm.apex_km(age_i), dyns[j].dbm.apex_km(age_j));
+    let s_i = sigma_apex_km(ropes[i].params.sigma_1au_au * AU_KM, d_i, ropes[i].params.n_sigma);
+    let s_j = sigma_apex_km(ropes[j].params.sigma_1au_au * AU_KM, d_j, ropes[j].params.n_sigma);
+    let (n_i, r_i, t_i, tap_i) = body_circle(frame, d_i, s_i, p)?;
+    let (n_j, r_j, t_j, tap_j) = body_circle(frame, d_j, s_j, p)?;
+    let seg = [n_i[0] - n_j[0], n_i[1] - n_j[1], n_i[2] - n_j[2]];
+    let l2 = dot(seg, seg);
+    let pj = [p[0] - n_j[0], p[1] - n_j[1], p[2] - n_j[2]];
+    let tt = if l2 > 1e-12 { (dot(pj, seg) / l2).clamp(0.0, 1.0) } else { 0.5 };
+    let q = add3(n_j, scale(seg, tt), [0.0; 3]);
+    let r_in = r_j + tt * (r_i - r_j);
+    let taper = tap_j + tt * (tap_i - tap_j);
+    // Uncapped the sleeve carries B_env; capped it is thinner and stronger,
+    // so its flux per unit length stays ψ either way.
+    let d_flat = (psi / b_env).min(s_i.max(s_j));
+    let b_sleeve = psi / d_flat;
+    let delta = d_flat * taper;
+    let off = [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+    let dist = norm(off);
+    if !(delta > 0.0) || dist < r_in || dist >= r_in + delta || dist < 1e-6 {
+        return None;
+    }
+    let tsum = add3(t_i, t_j, [0.0; 3]);
+    let tn = norm(tsum);
+    if tn < 1e-9 {
+        return None;
+    }
+    let t_hat = scale(tsum, 1.0 / tn);
+    let mut n_hat = scale(off, 1.0 / dist);
+    let nt = dot(n_hat, t_hat);
+    n_hat = [n_hat[0] - nt * t_hat[0], n_hat[1] - nt * t_hat[1], n_hat[2] - nt * t_hat[2]];
+    let nn = norm(n_hat);
+    if nn < 1e-9 {
+        return None;
+    }
+    n_hat = scale(n_hat, 1.0 / nn);
+    Some(scale(cross(t_hat, n_hat), ropes[i].params.handedness * b_sleeve))
+}
+
 /// §16-aware train field: superposition with wake kinematics + dynamic rear
 /// compression, evaluated in each rope's EFFECTIVE (§21-deflected) frame.
 /// With interaction disabled this is exactly `field_at_set`.
@@ -1364,6 +1495,20 @@ pub fn field_at_train(
     t_s: f64,
     p: V3,
 ) -> (V3, u32) {
+    let (b, count, _) = field_at_train_env(ropes, dyns, cfg, t_s, p);
+    (b, count)
+}
+
+/// `field_at_train` that also says whether the point is in a §19.3.2 shared
+/// envelope. The envelope is not a rope: it adds field where NO rope is
+/// (the ropes win) and does not add to the containment count.
+pub fn field_at_train_env(
+    ropes: &[RopeEntry],
+    dyns: &[RopeDyn],
+    cfg: &TrainCfg,
+    t_s: f64,
+    p: V3,
+) -> (V3, u32, bool) {
     let mut b = [0.0, 0.0, 0.0];
     let mut count = 0u32;
     for (k, r) in ropes.iter().enumerate() {
@@ -1382,7 +1527,18 @@ pub fn field_at_train(
             b[2] += fs.b[2];
         }
     }
-    (b, count)
+    let mut env = false;
+    if cfg.merge_envelope && count == 0 {
+        for k in 0..ropes.len() {
+            if let Some(be) = envelope_field(ropes, dyns, k, t_s, p) {
+                env = true;
+                b[0] += be[0];
+                b[1] += be[1];
+                b[2] += be[2];
+            }
+        }
+    }
+    (b, count, env)
 }
 
 /// §16-aware sheath containment count over the train.
@@ -2344,6 +2500,7 @@ mod tests {
                 press_capped_s: f64::NAN,
                 stretch: 1.0,
                 apart_s: f64::NAN,
+                env: Erosion::NONE,
             };
             dy.ero.n = 2;
             dy.ero.front = [0.35; ERO_N];
@@ -2937,5 +3094,173 @@ mod tests {
         let t1 = arrival_time_s(&p, 0.6 * AU_KM);
         let t2 = arrival_time_s(&p, 1.2 * AU_KM);
         assert!(ratio_at(t2) < ratio_at(t1), "twist per length must dilute");
+    }
+
+    // ── §19.3.2 the shared envelope ───────────────────────────────────────
+
+    fn ecfg(m: f64) -> TrainCfg {
+        TrainCfg { merge_envelope: true, merge_stretch: true, merge_contact: true, ..rcfg(m) }
+    }
+
+    /// ∫|B| ds over the envelope along the line p0 + s·dir, s ∈ [0, len].
+    fn envelope_line_flux(train: &[RopeEntry], d: &[RopeDyn], cfg: &TrainCfg, t: f64, p0: V3, dir: V3, len: f64) -> (f64, usize) {
+        let n = 40_000;
+        let ds = len / n as f64;
+        let (mut flux, mut hits) = (0.0, 0);
+        for k in 0..n {
+            let s = (k as f64 + 0.5) * ds;
+            let p = add3(p0, scale(dir, s), [0.0; 3]);
+            let (b, c, env) = field_at_train_env(train, d, cfg, t, p);
+            if env {
+                assert_eq!(c, 0, "the envelope never sits inside a rope");
+                flux += norm(b) * ds;
+                hits += 1;
+            }
+        }
+        (flux, hits)
+    }
+
+    #[test]
+    fn envelope_off_or_unreconnected_is_bit_identical() {
+        let base = RopeParams { profile: Profile::Lundquist, tilt_deg: 90.0, ..Default::default() };
+        let train = merging_pair(base, base);
+        let obs = observer_pos(1.0, 0.0, 0.0);
+        let run = |cfg: &TrainCfg| {
+            let mut out = vec![0.0f32; 4 * 600];
+            synth_series(&train, cfg, 0.0, 600.0, 600, obs, &mut out);
+            out
+        };
+        // Flag off: the merging path exactly as before.
+        let off = TrainCfg { merge_envelope: false, ..ecfg(0.05) };
+        let mut d = Vec::new();
+        train_dyn(&train, &off, &mut d);
+        assert!(d.iter().all(|x| x.env.n == 0));
+        // Flag on, nothing reconnected: no envelope, the series bit for bit.
+        let none = ecfg(0.0);
+        train_dyn(&train, &none, &mut d);
+        assert!(d.iter().all(|x| x.env.n == 0));
+        let a = run(&TrainCfg { merge_envelope: false, ..none });
+        let b = run(&none);
+        assert!(a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()));
+        // With reconnection the envelope only ADDS field where no rope is:
+        // every step inside a rope is bit for bit the envelope-off value.
+        let with = run(&ecfg(0.05));
+        let without = run(&off);
+        let mut changed = 0;
+        for i in 0..600 {
+            let code = with[4 * i + 3] as u32;
+            assert_eq!(code, without[4 * i + 3] as u32, "the envelope is not a rope");
+            if code % 100 >= 1 {
+                for c in 0..3 {
+                    assert_eq!(with[4 * i + c].to_bits(), without[4 * i + c].to_bits());
+                }
+            } else if (0..3).any(|c| with[4 * i + c] != without[4 * i + c]) {
+                changed += 1;
+            }
+        }
+        assert!(changed > 0, "the observer crosses the sleeve");
+    }
+
+    #[test]
+    fn the_envelope_carries_exactly_the_reconnected_flux_round_both_ropes() {
+        for profile in [Profile::Lundquist, Profile::GoldHoyle] {
+            let base = RopeParams { profile, tilt_deg: 90.0, ..Default::default() };
+            let train = merging_pair(base, base);
+            let cfg = ecfg(0.05);
+            let mut d = Vec::new();
+            train_dyn(&train, &cfg, &mut d);
+            assert!(d[1].merged && d[1].env.n > 0);
+            let t = d[1].contact_s + 30.0 * 3600.0;
+            let (psi, b_env) = d[1].env.at(t);
+            assert!(psi > 0.0 && b_env > 0.0);
+            let e = d[0].frame.e_dir;
+            let di = d[0].dbm.apex_km(t - train[0].t_launch_s);
+            let dj = d[1].dbm.apex_km(t - train[1].t_launch_s);
+            let si = sigma_apex_km(train[0].params.sigma_1au_au * AU_KM, di, train[0].params.n_sigma);
+            let sj = sigma_apex_km(train[1].params.sigma_1au_au * AU_KM, dj, train[1].params.n_sigma);
+            let delta = psi / b_env;
+            assert!(delta < si.max(sj), "uncapped here");
+            // Across the sleeve outside the LEADER's front pole, and outside
+            // the FOLLOWER's rear pole: flux per unit length = ψ, both sides.
+            let (f_front, h1) = envelope_line_flux(&train, &d, &cfg, t, scale(e, di + 0.5 * si), e, si);
+            let neg = scale(e, -1.0);
+            let (f_rear, h2) = envelope_line_flux(&train, &d, &cfg, t, scale(e, dj - 0.5 * sj), neg, sj);
+            assert!(h1 > 50 && h2 > 50, "sleeve resolved: {} {}", h1, h2);
+            assert!((f_front / psi - 1.0).abs() < 2e-3, "{:?} front {} vs ψ {}", profile, f_front, psi);
+            assert!((f_rear / psi - 1.0).abs() < 2e-3, "{:?} rear {} vs ψ {}", profile, f_rear, psi);
+            // The SAME field line goes round both: the sleeve runs parallel to
+            // each rope's own poloidal field at its OUTER pole (the facing
+            // poles are antiparallel — that is why they reconnected).
+            let eps = 1e-4;
+            let inside_i = field_at_train(&train, &d, &cfg, t, scale(e, di + si * (1.0 - 1e-3))).0;
+            let env_i = field_at_train_env(&train, &d, &cfg, t, scale(e, di + si + eps * delta));
+            let inside_j = field_at_train(&train, &d, &cfg, t, scale(e, dj - sj * (1.0 - 1e-3))).0;
+            let env_j = field_at_train_env(&train, &d, &cfg, t, scale(e, dj - sj - eps * delta));
+            assert!(env_i.2 && env_j.2);
+            // Poloidal parts (the axis at the apex is ê_p).
+            let tp = d[0].frame.e_p;
+            let pol = |b: V3| { let a = dot(b, tp); [b[0] - a * tp[0], b[1] - a * tp[1], b[2] - a * tp[2]] };
+            let cosang = |a: V3, b: V3| dot(a, b) / (norm(a) * norm(b));
+            assert!(cosang(pol(inside_i), env_i.0) > 0.999, "leader front: {}", cosang(pol(inside_i), env_i.0));
+            assert!(cosang(pol(inside_j), env_j.0) > 0.999, "follower rear: {}", cosang(pol(inside_j), env_j.0));
+            // The facing poles carry the opposite sense (control on the test).
+            let face_i = field_at_train(&train, &d, &cfg, t, scale(e, di - si * 0.2)).0;
+            assert!(cosang(pol(face_i), env_i.0) < 0.0);
+            // |B| in the sleeve is the pressure-balance field.
+            assert!((norm(env_i.0) / b_env - 1.0).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn the_envelope_grows_with_the_reconnected_flux_and_stops_with_it() {
+        let base = RopeParams { profile: Profile::Lundquist, tilt_deg: 90.0, ..Default::default() };
+        let train = merging_pair(base, base);
+        let mut lo = Vec::new();
+        let mut hi = Vec::new();
+        train_dyn(&train, &ecfg(0.02), &mut lo);
+        train_dyn(&train, &ecfg(0.08), &mut hi);
+        let t = lo[1].contact_s + 24.0 * 3600.0;
+        let (pl, _) = lo[1].env.at(t);
+        let (ph, _) = hi[1].env.at(t);
+        assert!(ph > 2.0 * pl, "faster reconnection, more envelope: {} vs {}", ph, pl);
+        // ψ in units of the leader's flux scale never decreases (flux is
+        // only ever added; the expansion carries it like the rope's own).
+        let mut prev = 0.0;
+        for h in 0..300 {
+            let tt = lo[1].contact_s + h as f64 * 3600.0;
+            let (psi, _) = lo[1].env.at(tt);
+            let di = lo[0].dbm.apex_km(tt - train[0].t_launch_s);
+            let x = psi / flux_scale(&train[0], di);
+            assert!(x >= prev * (1.0 - 1e-5), "h {}: {} < {}", h, x, prev);
+            prev = x;
+        }
+        // Once the interface opens nothing more reconnects, and the flux
+        // already in the envelope is carried by the expansion exactly like
+        // the leader's own poloidal flux: ψ ∝ B_axis·σ from then on.
+        // The interface can stop reconnecting for a while (here it opens for
+        // a few hours under the stretch): over such a window no flux is
+        // added, and what the envelope holds is carried by the expansion
+        // exactly like the leader's own poloidal flux, ψ ∝ B_axis·σ.
+        let tr2 = merging_pair(base, base);
+        let mut a = Vec::new();
+        train_dyn(&tr2, &ecfg(1.0), &mut a);
+        assert!(a[1].env.n > 0);
+        let tc = a[1].contact_s;
+        let quiet = (1..400)
+            .map(|h| tc + h as f64 * 3600.0)
+            .find(|&t1| {
+                let e0 = a[0].ero.at(t1).1;
+                e0 > 0.0 && (a[0].ero.at(t1 + 6.0 * 3600.0).1 - e0).abs() < 1e-7
+            })
+            .expect("a quiet stretch after some reconnection");
+        let ratio = |tt: f64| a[1].env.at(tt).0 / flux_scale(&tr2[0], a[0].dbm.apex_km(tt - tr2[0].t_launch_s));
+        let (r1, r2) = (ratio(quiet), ratio(quiet + 6.0 * 3600.0));
+        assert!(r1 > 0.0 && (r2 / r1 - 1.0).abs() < 1e-5, "carried like the rope's flux: {} → {}", r1, r2);
+        let (p1, p2) = (a[1].env.at(quiet).0, a[1].env.at(quiet + 6.0 * 3600.0).0);
+        assert!(p2 < 0.99 * p1, "and it does fall as the body expands: {} → {}", p1, p2);
+        // A single, unmerged rope has none.
+        let mut one = Vec::new();
+        train_dyn(&train[..1], &ecfg(0.08), &mut one);
+        assert_eq!(one[0].env.n, 0);
     }
 }

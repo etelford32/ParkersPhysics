@@ -177,6 +177,10 @@ export async function loadFluxRopeKernel(source) {
         setMergeContact(on = false) { x.fr_set_merge_contact(on ? 1 : 0); },
         /** §19.3 homologous stretch of merged bodies (default off = co-moving). */
         setMergeStretch(on = false) { x.fr_set_merge_stretch(on ? 1 : 0); },
+        /** §19.3.2 keep the reconnected flux as a shared envelope round the merged pair. */
+        setMergeEnvelope(on = false) { x.fr_set_merge_envelope(on ? 1 : 0); },
+        /** §19.3.2 follower i's shared envelope at tS: { psi [nT·km per km], b [nT], delta [km] } (zeros = none). */
+        envelopeAt(i, tS) { return { psi: x.fr_envelope_at(i, tS, 0), b: x.fr_envelope_at(i, tS, 1), delta: x.fr_envelope_at(i, tS, 2) }; },
         /** §19.3 rope i's stretch factor λ = d/D_body (1 = not stretched). */
         stretchOf(i) { return x.fr_stretch(i); },
         /** §19.3 first time follower i's merged interface opened (NaN = never). */
@@ -229,8 +233,10 @@ export async function loadFluxRopeKernel(source) {
          * → { bx, by, bz, count, inside } — count ≥ 2 flags rope overlap.
          */
         fieldAt(tS, xKm, yKm, zKm) {
-            const v = copyF32(x.fr_field_at(tS, xKm, yKm, zKm), 4);
-            return { bx: v[0], by: v[1], bz: v[2], count: v[3], inside: v[3] >= 1 };
+            const v = copyF32(x.fr_field_at(tS, xKm, yKm, zKm), 5);
+            // envelope: the point is in a §19.3.2 shared envelope (not a
+            // rope — count stays 0 there, the field is the sleeve's).
+            return { bx: v[0], by: v[1], bz: v[2], count: v[3], inside: v[3] >= 1, envelope: v[4] >= 0.5 };
         },
 
         /**

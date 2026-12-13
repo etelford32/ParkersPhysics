@@ -307,6 +307,14 @@ test.describe('flux-rope simulator', () => {
         // Co-moving members are pressed harder and so reconnect MORE.
         expect(+(await health.getAttribute('data-reconnected')).split(',')[0]).toBeGreaterThan(2 * at05);
         await expect(health.locator('li[data-kind="reconnect"]')).not.toContainText(/expands as a whole/);
+        // §19.3.2 the reconnected flux is kept as a shared envelope (on by
+        // default): the cut draws the sleeve from the kernel's own field and
+        // the list says so; unticked (the control) the sleeve is gone.
+        await expect.poll(async () => +((await recon.getAttribute('data-envelope')) || 0), { timeout: 30_000 }).toBeGreaterThan(0);
+        await expect(health.locator('li[data-kind="envelope"]').first()).toContainText(/shared envelope/);
+        await page.locator('#fr-recon-envelope').uncheck();
+        await expect(recon).toHaveAttribute('data-envelope', '', { timeout: 30_000 });
+        await expect(health.locator('li[data-kind="envelope"]').first()).toContainText(/leaves the model/);
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
 });

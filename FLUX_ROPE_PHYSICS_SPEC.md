@@ -974,8 +974,8 @@ parallel and cancels where they are opposed; pressing doubles or triples
 the interface field (min Bz −32 → −57 nT on a pair with crossed axes), and
 reconnection then takes back what the shear allows.
 
-**Not modelled, said on the page:** the reconnected flux is removed from
-both ropes but forms no common envelope field; the interface is taken on
+**Not modelled, said on the page:** (until §19.3.2) the reconnected flux
+was removed from both ropes and formed no common envelope field; the interface is taken on
 each rope's own apex line; reconnection changes no kinematics (mass, drag);
 only the first-contact pairs reconnect (no multi-body sheet).
 
@@ -1030,6 +1030,62 @@ bound on the spreading, the co-moving law a lower one. Disclosed: the
 rear member flies against a reduced ambient (λw) with a larger drag
 coefficient (Γ/λ) — that is what holds it on the homologous track, not an
 independent drag law per member.
+
+#### 19.3.2 The reconnected flux becomes a shared envelope (2026-12-13)
+
+Merging two islands of the same circulation reconnects their facing,
+antiparallel field: every unit of flux the sheet takes from the two facing
+shells (E·dt per unit length — the SAME amount from each side) is a field
+line that now goes round BOTH. `merge_envelope` (default OFF; on by default
+inside the page's "+ merging", the "shared envelope" checkbox is the A/B)
+keeps that flux in the model instead of letting it leave:
+
+- **How much.** ψ(t) = ψ̃·B_axis,lead(d)·σ_lead(d), with
+  ψ̃ = Σ E·dt / (B_axis·σ) accumulated hourly with the erosion — the
+  reconnected flux per unit length at the apex, carried by the expansion
+  by the SAME law as the leader's own poloidal flux (B·σ ∝ d^(n_σ − n_B)).
+  Gated: over a window with no reconnection ψ/(B_axis·σ) is constant to
+  1e-5; holding ψ fixed instead (the negative control) fails.
+- **Where.** A sleeve δ thick round the HULL of the two free cross-sections
+  — a tapered capsule between the two axes, both taken in the LEADER's
+  frame (the follower's frame is not used; merged ropes fly close to
+  co-directional) — tapered toward the legs like the ropes (δ·sin²(ψ/2)).
+  A point inside either rope is the rope's (the envelope adds field only
+  where no rope is, and is not counted as a rope in the containment code).
+- **How strong.** Pressure balance with what it wraps: B_env = the mean |B|
+  at the two OUTER poles (leader front, follower rear), so δ = ψ/B_env,
+  capped at the larger tube radius (B rising so B·δ = ψ still). The field
+  runs along the hull, B = H_lead·B_env·(t̂ × n̂): it circulates in the
+  leader's poloidal sense.
+
+Gates (cargo, each with a negative control): flux per unit length across
+the sleeve = ψ to 2e-3 outside BOTH outer poles (Lundquist and Gold–Hoyle;
+a doubled field fails); the sleeve is parallel to each rope's own poloidal
+field at its OUTER pole and antiparallel to the facing poles (cos > 0.999;
+a flipped sense fails); envelope off, or nothing reconnected, is the
+series bit for bit; inside a rope every L1 sample is unchanged.
+
+| at L1, M = 0.05, contact on | min Bz | envelope at L1 | envelope's own min Bz | δ / σ_max at arrival |
+|---|---|---|---|---|
+| `merge-pair`, stretched, no envelope | −10.0 nT | — | — | — |
+| `merge-pair`, stretched + envelope | −12.5 nT | 1.8 h | −12.5 | 7 % (B_env 24.5 nT) |
+| `merge-pair`, co-moving + envelope | −20.8 nT (rope interior) | 5.0 h | −13.6 | 18 % (22.1 nT) |
+| five-rope cascade, stretched + envelope | −23.8 nT (unchanged) | 1.0 h | −17.6 | 0.2–0.5 % |
+
+THE FINDING: the envelope is thin (a few % of a rope radius on the
+stretched pair) but it is not weak — it carries the outer-edge field, so it
+adds a southward layer in front of and behind the merged body: on the
+stretched pair that layer is the deepest Bz at L1 (−10.0 → −12.5 nT). On the
+cascade the interfaces reconnect so little under the stretch that the
+sleeves are sub-percent and change no extreme.
+
+**Not modelled, stated:** the envelope carries only the reconnecting
+(antiparallel) component; the guide field the two sides share is not
+added to it. In a cascade each merged pair gets its own sleeve round its two
+ropes (the true topology of three or more islands merging is not built);
+sleeves can lie in the gaps a stretching body opens. The envelope's field
+is uniform across the sleeve and its own pressure is not fed back on the
+ropes. The 3-D view does not draw it — the cut on the page does.
 
 ## 20. Evolving wake (v1.6 — releasing the frozen-at-launch approximation)
 

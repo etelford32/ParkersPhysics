@@ -72,7 +72,7 @@ export function trainMapData(health, { cursorH = null, colors = null, l1Au = 0.9
 export function renderHealthList(ul, health) {
     ul.textContent = '';
     if (!health) return;
-    const sym = { out: '✕', warn: '!', ok: '✓' };
+    const sym = { out: '✕', warn: '!', ok: '✓', info: '·' };
     const items = health.flags.length ? health.flags
         : [{ level: 'ok', text: health.flown > 1 ? 'every rope stays behind the one ahead of it to 1.1 AU — the whole train is inside the model' : 'one rope: no train effects to check' }];
     for (const f of items) {

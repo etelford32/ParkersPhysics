@@ -124,10 +124,12 @@ function firstCross(tS, f, k0 = 0) {
  * @param opts.observer   for the L1 overlap count (default kernel L1)
  * @param opts.restitution the §19 ε the kernel was set with (0 = contacts merge)
  * @param opts.stretch    whether the kernel stretches merged bodies (§19.3)
+ * @param opts.envelope   whether the reconnected flux is kept as a shared
+ *                        envelope round the merged pair (§19.3.2)
  */
 export function trainHealth(kernel, {
     requested = null, untilAu = 1.1, frozenWake = true, restitution = 0, reconM = 0, stretch = false,
-    horizonS = 6 * 86400, stepS = 900, observer, sample,
+    envelope = false, horizonS = 6 * 86400, stepS = 900, observer, sample,
 } = {}) {
     const S = sample ?? sampleTrain(kernel, { horizonS, stepS });
     const { tS, ropes } = S;
@@ -179,7 +181,15 @@ export function trainHealth(kernel, {
                 followerPress: press ? press.f : 0,
                 // Only inside the forecast question (before the leader reaches untilAu).
                 pressCappedS: Number.isFinite(capS) && capS <= tU ? capS : null,
+                // §19.3.2 the shared envelope at untilAu: thickness as a share
+                // of the larger tube radius there, and its field.
+                envelope: null,
             };
+            if (envelope && kernel.envelopeAt) {
+                const e = kernel.envelopeAt(f.i, tU);
+                const sMax = Math.max(kernel.sigmaApexKmAt(L.i, tU), kernel.sigmaApexKmAt(f.i, tU));
+                if (e.psi > 0) recon.envelope = { psi: e.psi, bNt: e.b, deltaKm: e.delta, frac: e.delta / sMax };
+            }
         }
         // §19.3 homologous stretch: each member's fixed share of the body's
         // centre distance, and when (if ever) the interface came apart.
@@ -232,11 +242,11 @@ export function trainHealth(kernel, {
     const dropped = requested != null ? Math.max(0, requested - flown) : 0;
     return { flown, requested: requested ?? flown, dropped, maxRopes: kernel.maxRopes ?? null,
         untilAu, frozenWake, reconM, stretch, pairs, ropes: perRope, l1, sample: S,
-        flags: flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM, untilAu, stretch }) };
+        flags: flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM, untilAu, stretch, envelope }) };
 }
 
 /** Plain-language flags, most serious first. */
-export function flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM = 0, untilAu = 1.1, stretch = false } = {}) {
+export function flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM = 0, untilAu = 1.1, stretch = false, envelope = false } = {}) {
     const out = [];
     const h = (s) => `+${(s / 3600).toFixed(0)} h`;
     const n = (i) => `rope ${i + 1}`;
@@ -271,6 +281,10 @@ export function flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM = 0, u
                     : `; their fields meet at ${r.shearDeg.toFixed(0)}° and the interface reconnects (M = ${reconM}): by ${untilAu} AU ${pc(r.leaderRear)} of ${n(p.leader)}’s rear flux and ${pc(r.followerFront)} of ${n(p.follower)}’s front have been peeled away`;
             out.push({ kind: 'reconnect', level: 'ok', ropes: [p.follower, p.leader], tS: p.mergedS,
                 text: `${n(p.follower)} strikes ${n(p.leader)} at ${h(p.mergedS)} and ${body}${pressTxt}${recTxt}` });
+            if (r.envelope) out.push({ kind: 'envelope', level: 'ok', ropes: [p.follower, p.leader], tS: p.mergedS,
+                text: `the flux reconnected between ${n(p.leader)} and ${n(p.follower)} is not lost: it wraps BOTH as a shared envelope, by ${untilAu} AU a sleeve ${pc(r.envelope.frac)} of the larger radius thick carrying ${r.envelope.bNt.toFixed(1)} nT round the pair` });
+            else if (Number.isFinite(r.shearDeg) && r.shearDeg >= LOW_SHEAR_DEG && reconM > 0 && !envelope) out.push({ kind: 'envelope', level: 'info', ropes: [p.follower, p.leader], tS: p.mergedS,
+                text: `the flux reconnected between ${n(p.leader)} and ${n(p.follower)} leaves the model (switch the shared envelope on to keep it as a sleeve round both)` });
             if (r.pressCappedS != null) out.push({ kind: 'press-cap', level: 'warn', ropes: [p.follower, p.leader], tS: r.pressCappedS,
                 text: `from ${h(r.pressCappedS)} the squeeze between ${n(p.leader)} and ${n(p.follower)} is at its cap and they overlap again — ${st ? 'the radii outgrow even the stretching body' : 'the pair co-moves while both keep expanding (switch the body’s stretch on to let it expand as one)'}; the overlap is summed` });
         } else if (p.mergedS != null && p.passS == null) out.push({ kind: 'merged', level: 'ok', ropes: [p.follower, p.leader], tS: p.mergedS,

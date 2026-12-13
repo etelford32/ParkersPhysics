@@ -34,7 +34,7 @@ pub mod rope;
 
 use ensemble::{EnsembleResult, Spreads, PCTS};
 use rope::{
-    eroded_flux_fraction, field_at_train, observer_pos, rear_c_at, synth_series, train_dyn, upstream_kms, Profile,
+    eroded_flux_fraction, field_at_train_env, observer_pos, rear_c_at, synth_series, train_dyn, upstream_kms, Profile,
     RopeDyn, RopeEntry, RopeParams, TrainCfg,
 };
 
@@ -70,7 +70,7 @@ struct Engine {
     aux_observer: Option<[f64; 3]>,
     /// f32 mirror of the (f64) importance weights for the UI.
     weights_f32: Vec<f32>,
-    field_probe: [f32; 4],
+    field_probe: [f32; 5],
     ens: Option<EnsembleResult>,
 }
 
@@ -87,7 +87,7 @@ impl Engine {
             obs_aux: Box::new([f32::NAN; MAX_STEPS]),
             aux_observer: None,
             weights_f32: Vec::new(),
-            field_probe: [0.0; 4],
+            field_probe: [0.0; 5],
             ens: None,
         }
     }
@@ -359,6 +359,46 @@ pub extern "C" fn fr_set_merge_stretch(on: f64) {
     e.cfg.merge_stretch = on >= 0.5;
     e.ens = None;
     e.dyns_dirty = true;
+}
+
+/// §19.3.2 shared envelope on/off: the flux a merged interface reconnects is
+/// kept as a sleeve round the pair (on) or leaves (off, default).
+#[no_mangle]
+pub extern "C" fn fr_set_merge_envelope(on: f64) {
+    let e = engine();
+    e.cfg.merge_envelope = on >= 0.5;
+    e.ens = None;
+    e.dyns_dirty = true;
+}
+
+/// §19.3.2 shared envelope of follower `idx`'s merged interface at train
+/// time t: which = 0 reconnected flux per unit length ψ [nT·km] at the apex,
+/// 1 its field B [nT], 2 its apex thickness δ [km] (capped at the larger
+/// tube radius, B rising so B·δ = ψ). 0 when there is none; NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_envelope_at(idx: u32, t_s: f64, which: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    let i = idx as usize;
+    let Some(d) = e.dyns.get(i) else { return f64::NAN };
+    let (psi, b_env) = d.env.at(t_s);
+    if !(psi > 0.0 && b_env > 0.0) || d.lead < 0 {
+        return 0.0;
+    }
+    let cap = [d.lead as usize, i]
+        .iter()
+        .map(|&k| {
+            let r = &e.ropes[k];
+            let age = t_s - r.t_launch_s;
+            if age <= 0.0 { 0.0 } else { kinematics::sigma_apex_km(r.params.sigma_1au_au * kinematics::AU_KM, e.dyns[k].dbm.apex_km(age), r.params.n_sigma) }
+        })
+        .fold(0.0, f64::max);
+    let delta = (psi / b_env).min(cap);
+    match which {
+        0 => psi,
+        1 => psi / delta,
+        _ => delta,
+    }
 }
 
 /// §19.3 stretch factor λ = d/D_body of rope `idx` (1 = not stretched).
@@ -661,11 +701,11 @@ pub extern "C" fn fr_rope_t_launch_s(idx: u32) -> f64 {
 pub extern "C" fn fr_field_at(t_s: f64, x_km: f64, y_km: f64, z_km: f64) -> *const f32 {
     let e = engine();
     refresh_dyns(e);
-    let (b, count) = {
+    let (b, count, env) = {
         let Engine { ropes, cfg, dyns, .. } = &mut *e;
-        field_at_train(ropes, dyns, cfg, t_s, [x_km, y_km, z_km])
+        field_at_train_env(ropes, dyns, cfg, t_s, [x_km, y_km, z_km])
     };
-    e.field_probe = [b[0] as f32, b[1] as f32, b[2] as f32, count as f32];
+    e.field_probe = [b[0] as f32, b[1] as f32, b[2] as f32, count as f32, if env { 1.0 } else { 0.0 }];
     e.field_probe.as_ptr()
 }
 

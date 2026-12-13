@@ -29,6 +29,8 @@ import { ropeFrame } from './view.js';
 
 const AU_KM = 1.495978707e8;
 export const RECON_COLOR = '#ff73cc';
+/** §19.3.2 the shared envelope's edge. */
+export const ENVELOPE_COLOR = '#b88cff';
 const INK = '#cdd5e4', INK_DIM = '#68718a';
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -67,7 +69,9 @@ export function interfaceSlice(kernel, ropes, pair, tS, { n = 72 } = {}) {
     const N = n * n;
     const bMag = new Float32Array(N), bu = new Float32Array(N), bv = new Float32Array(N);
     const count = new Uint8Array(N);
-    let bMax = 0;
+    // §19.3.2 cells in the shared envelope (no rope there; the field is the sleeve's).
+    const env = new Uint8Array(N);
+    let bMax = 0, envCells = 0;
     for (let a = 0; a < n; a++) {           // rows: u (top = far from the Sun)
         const u = u1 - (a + 0.5) / n * (u1 - u0);
         for (let b = 0; b < n; b++) {       // cols: v
@@ -76,7 +80,9 @@ export function interfaceSlice(kernel, ropes, pair, tS, { n = 72 } = {}) {
             const s = kernel.fieldAt(tS, p[0], p[1], p[2]);
             const k = a * n + b;
             count[k] = s.count;
-            if (s.count >= 1) {
+            env[k] = s.envelope && s.count === 0 ? 1 : 0;
+            envCells += env[k];
+            if (s.count >= 1 || env[k]) {
                 const B = [s.bx, s.by, s.bz];
                 bMag[k] = Math.hypot(s.bx, s.by, s.bz);
                 bu[k] = dot(B, F.eDir);
@@ -89,7 +95,53 @@ export function interfaceSlice(kernel, ropes, pair, tS, { n = 72 } = {}) {
     // square-on: past ~20° its section here is an ellipse, not the circle drawn.
     const Fj = ropeFrame(ropes[j].lonDeg ?? 0, ropes[j].latDeg ?? 0, ropes[j].tiltDeg ?? 0);
     const axisOffDeg = Math.acos(Math.min(1, Math.abs(dot(Fj.eP, F.eP)))) * 180 / Math.PI;
-    return { n, u0, u1, v0, v1, bMag, bu, bv, count, circles: circ, bMax, axisOffDeg };
+    const envelope = kernel.envelopeAt ? kernel.envelopeAt(j, tS) : null;
+    // The sleeve's field direction, read from the kernel at the middle of
+    // the sleeve at a dozen points round the hull.
+    const chevrons = [];
+    if (envelope && envelope.psi > 0) {
+        const mid = hullRing(circ, 0.5 * envelope.delta / AU_KM);
+        let per = 0;
+        for (let q = 0; q < mid.length; q++) per += Math.hypot(mid[(q + 1) % mid.length][0] - mid[q][0], mid[(q + 1) % mid.length][1] - mid[q][1]);
+        let acc = 0, next = 0;
+        for (let q = 0; q < mid.length && chevrons.length < 14; q++) {
+            const a = mid[q], b = mid[(q + 1) % mid.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            while (next <= acc + L && chevrons.length < 14) {
+                const f = (next - acc) / Math.max(L, 1e-12), v = a[0] + f * (b[0] - a[0]), u = a[1] + f * (b[1] - a[1]);
+                const p = [0, 1, 2].map((c) => (F.eDir[c] * u + F.nHat[c] * v) * AU_KM);
+                const s = kernel.fieldAt(tS, p[0], p[1], p[2]);
+                if (s.envelope && !s.count) {
+                    const B = [s.bx, s.by, s.bz];
+                    chevrons.push({ u, v, bu: dot(B, F.eDir), bv: dot(B, F.nHat) });
+                }
+                next += per / 14;
+            }
+            acc += L;
+        }
+    }
+    return { chevrons, n, u0, u1, v0, v1, bMag, bu, bv, count, env, envCells, circles: circ, bMax, axisOffDeg,
+        envelope: envelope && envelope.psi > 0 ? { ...envelope, deltaAu: envelope.delta / AU_KM } : null };
+}
+
+/**
+ * The convex hull of the two cut circles, each grown by `grow` [AU] — the
+ * sleeve's inner (grow 0) and outer (grow δ) edges at the apex. Points are
+ * [v, u] in AU, counter-clockwise.
+ */
+export function hullRing(circles, grow) {
+    const pts = [];
+    for (const c of circles) {
+        for (let q = 0; q < 96; q++) {
+            const t = q / 96 * 2 * Math.PI, r = c.sigma + grow;
+            pts.push([c.cv + r * Math.sin(t), c.cu + r * Math.cos(t)]);
+        }
+    }
+    pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const cr = (o, p, q) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+    const lo = [], hi = [];
+    for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let k = pts.length - 1; k >= 0; k--) { const p = pts[k]; while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+    return lo.slice(0, -1).concat(hi.slice(0, -1));
 }
 
 function setup(canvas) {
@@ -180,6 +232,28 @@ export function drawInterface(canvas, slice, { colors = ['#e76624', '#00a888'], 
         ctx.fillStyle = colors[q]; ctx.font = '600 11px system-ui, sans-serif';
         ctx.fillText(labels[q], Math.min(lx + 4, ox + side - 44), ly + 4);
     });
+    // §19.3.2 the shared envelope: the band between the hull of the two
+    // free circles and that hull grown by δ (the kernel's sleeve at the apex),
+    // with its field direction as the kernel gives it.
+    if (slice.envelope) {
+        const path = (ring) => ring.forEach(([v, u], q) => (q ? ctx.lineTo : ctx.moveTo).call(ctx, X(v), Y(u)));
+        const inner = hullRing(slice.circles, 0), outer = hullRing(slice.circles, slice.envelope.deltaAu);
+        ctx.beginPath(); path(outer); ctx.closePath(); path(inner.slice().reverse()); ctx.closePath();
+        ctx.fillStyle = 'rgba(160,110,255,0.55)'; ctx.fill('evenodd');
+        ctx.strokeStyle = ENVELOPE_COLOR; ctx.lineWidth = 1.4;
+        ctx.beginPath(); path(outer); ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = ENVELOPE_COLOR;
+        for (const c of slice.chevrons ?? []) {
+            const m = Math.hypot(c.bu, c.bv);
+            if (m < 1e-9) continue;
+            const x = X(c.v), y = Y(c.u), dx = c.bv / m, dy = -c.bu / m, s2 = 5;
+            ctx.beginPath();
+            ctx.moveTo(x + dx * s2, y + dy * s2);
+            ctx.lineTo(x - dx * s2 - dy * s2 * 0.8, y - dy * s2 + dx * s2 * 0.8);
+            ctx.lineTo(x - dx * s2 + dy * s2 * 0.8, y - dy * s2 - dx * s2 * 0.8);
+            ctx.closePath(); ctx.fill();
+        }
+    }
     // Legend to the right.
     const lx = ox + side + 12;
     let ly = oy + 14;
@@ -187,6 +261,7 @@ export function drawInterface(canvas, slice, { colors = ['#e76624', '#00a888'], 
     const row = (sw, text) => { sw(lx, ly - 8); ctx.fillStyle = INK; ctx.fillText(text, lx + 22, ly); ly += 17; };
     row((x, y) => { ctx.strokeStyle = INK; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + 16, y + 4); ctx.stroke(); ctx.setLineDash([]); }, 'boundary if it were free');
     row((x, y) => { ctx.fillStyle = pat; ctx.fillRect(x, y - 1, 16, 10); }, 'flux reconnected away');
+    if (slice.envelope) row((x, y) => { ctx.fillStyle = 'rgba(160,110,255,0.55)'; ctx.fillRect(x, y - 1, 16, 10); ctx.fillStyle = ENVELOPE_COLOR; ctx.beginPath(); ctx.moveTo(x + 13, y + 4); ctx.lineTo(x + 5, y); ctx.lineTo(x + 5, y + 8); ctx.fill(); }, 'shared envelope: that flux, round both');
     row((x, y) => { ctx.fillStyle = 'rgb(150,120,70)'; ctx.fillRect(x, y - 1, 16, 10); }, 'overlap: the kernel sums the two');
     row((x, y) => { ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + 14, y + 4); ctx.stroke(); }, 'in-plane field direction');
     ctx.fillStyle = INK_DIM;

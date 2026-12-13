@@ -29,15 +29,16 @@ function check(label, ok, detail = '') {
 }
 const k = await loadFluxRopeKernel(await readFile(fileURLToPath(new URL('../js/flux-rope-wasm/flux_rope_core.wasm', import.meta.url))));
 const C5 = P.SCENARIOS.find((s) => s.id === 'cascade-5');
-const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true, merge = false, M = 0, stretch = false } = {}) => {
+const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true, merge = false, M = 0, stretch = false, envelope = false } = {}) => {
     k.setRopes(ropes);
     k.setInteraction({ enabled, ...inter });
     k.setMomentum({ enabled: pile || merge, restitution });
     k.setWakeRefresh(pile || merge ? 3 : 0);
     k.setMergeContact(merge);
     k.setMergeStretch(stretch);
+    k.setMergeEnvelope(envelope);
     k.setReconnection({ enabled: M > 0, rate: M });
-    return H.trainHealth(k, { requested: ropes.length, frozenWake: !(pile || merge), restitution, reconM: M, stretch });
+    return H.trainHealth(k, { requested: ropes.length, frozenWake: !(pile || merge), restitution, reconM: M, stretch, envelope });
 };
 
 // ── 1. A fitted two-rope train stays inside the model ────────────────────
@@ -247,6 +248,50 @@ const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true,
     fly(C5.interactionRopes, { merge: true });
     check('stretch off: every member’s stretch is 1 (bit-identical to the co-moving law)',
         [0, 1, 2, 3, 4].every((i) => k.stretchOf(i) === 1));
+}
+
+// ── 8. The reconnected flux becomes a shared envelope (spec §19.3.2) ──────
+// The Rust gates hold the physics (flux across the sleeve = ψ, the sense
+// round both ropes, the expansion law — each with a negative control); this
+// holds the COMMITTED binary, the probes and the flags to them.
+{
+    const MP = P.SCENARIOS.find((s) => s.id === 'merge-pair');
+    const AU = 1.495978707e8;
+    const on = fly(MP.interactionRopes, { merge: true, stretch: true, M: 0.05, envelope: true });
+    const pair = on.pairs.find((p) => p.recon);
+    const tc = k.pairContactS(1), t = tc + 30 * 3600;
+    const e = k.envelopeAt(1, t);
+    check('a reconnecting merged pair holds a shared envelope', e.psi > 0 && e.b > 0 && e.delta > 0,
+        `ψ ${e.psi.toExponential(2)} nT·km, B ${e.b.toFixed(1)} nT, δ ${(e.delta / AU).toFixed(4)} AU`);
+    check('B·δ = ψ (flux per unit length)', Math.abs(e.b * e.delta / e.psi - 1) < 1e-9);
+    check('the health record and the flag carry it', !!pair?.recon?.envelope && on.flags.some((f) => f.kind === 'envelope' && /shared envelope/.test(f.text)),
+        pair?.recon?.envelope ? `${(100 * pair.recon.envelope.frac).toFixed(1)} % of the radius at 1.1 AU` : 'none');
+    // Sample a line out of the leader's front pole along its launch direction.
+    const lon = (MP.interactionRopes[0].lonDeg ?? 0) * Math.PI / 180, lat = (MP.interactionRopes[0].latDeg ?? 0) * Math.PI / 180;
+    const dir = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+    const d0 = k.apexKmAt(0, t), s0 = k.sigmaApexKmAt(0, t);
+    let flux = 0, hits = 0, inRope = 0;
+    const N = 4000, L = s0, ds = L / N;
+    for (let q = 0; q < N; q++) {
+        const r = d0 + 0.5 * s0 + (q + 0.5) * ds;
+        const f = k.fieldAt(t, dir[0] * r, dir[1] * r, dir[2] * r);
+        if (f.envelope) { hits++; flux += Math.hypot(f.bx, f.by, f.bz) * ds; if (f.count) inRope++; }
+    }
+    check('fieldAt: the sleeve outside the leader carries ψ (± f32)', hits > 20 && inRope === 0 && Math.abs(flux / e.psi - 1) < 0.02,
+        `${hits} samples, ∫B ds / ψ = ${(flux / e.psi).toFixed(4)}`);
+    fly(MP.interactionRopes, { merge: true, stretch: true, M: 0.05, envelope: false });
+    const off = k.envelopeAt(1, t);
+    let offField = 0;
+    for (let q = 0; q < N; q += 7) {
+        const r = d0 + 0.5 * s0 + (q + 0.5) * ds;
+        const f = k.fieldAt(t, dir[0] * r, dir[1] * r, dir[2] * r);
+        if (!f.count && (f.envelope || Math.hypot(f.bx, f.by, f.bz) > 0)) offField++;
+    }
+    const offH = fly(MP.interactionRopes, { merge: true, stretch: true, M: 0.05, envelope: false });
+    check('envelope off (the control): no sleeve, no field outside the ropes', off.psi === 0 && offField === 0);
+    check('…and the flag says the reconnected flux leaves', offH.flags.some((f) => f.kind === 'envelope' && f.level === 'info'));
+    fly(MP.interactionRopes, { merge: true, stretch: true, M: 0, envelope: true });
+    check('nothing reconnected (M = 0): no envelope even with it on', k.envelopeAt(1, t).psi === 0);
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall flux-rope train-health checks passed');

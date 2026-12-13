@@ -298,6 +298,7 @@ body {
                         </select>
                     </label>
                     <label title="On: a merged body expands as one — every member keeps a fixed share of the body's centre distance (homologous stretch). Off: merged members fly at ONE speed while both keep expanding, so they press harder and harder (the old law, for comparison)."><input type="checkbox" id="fr-recon-stretch" checked> body stretches</label>
+                    <label title="On: the flux the interface reconnects stays in the model as a shared envelope — field lines that go round BOTH ropes, in a sleeve round the merged pair carrying exactly that flux. Off: it leaves (the old law, for comparison)."><input type="checkbox" id="fr-recon-envelope" checked> shared envelope</label>
                 </span>
             </div>
             <canvas id="fr-train-map" class="fr-kink-cv" style="height:200px" aria-label="every rope's distance from the Sun against time"></canvas>
@@ -322,6 +323,10 @@ body {
                 and the field there strengthens. Where they meet, the part of each field that points AGAINST the
                 other reconnects: the sheet eats the same flux from both sides at an inflow speed of M × the
                 Alfvén speed (the weaker rope loses more depth), and that flux leaves both ropes — the pink band.
+                It is not lost: each reconnected field line now goes round BOTH ropes, so it is kept as a shared
+                envelope — the violet sleeve round the pair, as thick as the flux needs at the field of the two
+                outer edges it presses on (untick “shared envelope” to let it leave, the old law). Its field
+                circulates the way the leader's own does at its front, and the follower's at its back.
                 The squeeze is capped (×4 compression); past it the two overlap again (amber) and are summed, said
                 in the list above — with the body stretching no scenario here reaches the cap. The stretch is an
                 upper bound on how far a merged body spreads (single CMEs widen a little slower); the co-moving
@@ -542,6 +547,7 @@ const state = {
     // §19.3: a merged body expands homologously (members keep d/D) — on by
     // default inside "+ merging"; off = the co-moving law, for comparison.
     reconStretch: true,
+    reconEnvelope: true,
 };
 const clock = new TauClock(parseFloat($('fr-speed').value));
 const activeRope = () => state.ropes[state.active];
@@ -775,6 +781,7 @@ function recompute() {
     kernel.setReconnection({ enabled: state.trainPhysics === 'recon' && state.reconM > 0, rate: state.reconM });
     kernel.setMergeContact(state.trainPhysics === 'recon');
     kernel.setMergeStretch(state.trainPhysics === 'recon' && state.reconStretch);
+    kernel.setMergeEnvelope(state.trainPhysics === 'recon' && state.reconEnvelope);
     // The view mirrors the kernel's EFFECTIVE kinematics (§16 wake for
     // followers) via the kernel getters — identical to the raw params while
     // interaction is off. The rear-compression field distortion is NOT
@@ -850,6 +857,7 @@ function renderKink() {
             requested: state.ropes.length, frozenWake: state.trainPhysics === 'fitted',
             reconM: state.trainPhysics === 'recon' ? state.reconM : 0,
             stretch: state.trainPhysics === 'recon' && state.reconStretch,
+            envelope: state.trainPhysics === 'recon' && state.reconEnvelope,
         });
         kinkVis.beyond = kinkVis.train.map((x, i) => growthBeyond(x.train.track, kinkVis.health.ropes[i]?.validUntilS));
         kinkVis.margins = state.ropes.map((r) => kinkMargin(r));
@@ -1009,10 +1017,14 @@ function drawReconPanel() {
         + (pair.stretched
             ? `body stretches: ×${pair.stretched.leader.toFixed(2)} / ×${pair.stretched.follower.toFixed(2)} of its centre\n`
             : 'members co-move (body does not stretch)\n')
-        + `reconnected: ${(100 * fl).toFixed(0)} % of the rear, ${(100 * ff).toFixed(0)} % of the front`
+        + `reconnected: ${(100 * fl).toFixed(0)} % of the rear, ${(100 * ff).toFixed(0)} % of the front\n`
+        + (slice?.envelope
+            ? `shared envelope: ${(100 * slice.envelope.delta / Math.max(...slice.circles.map((c) => c.sigma * AU_KM))).toFixed(0)} % of the radius thick, ${slice.envelope.b.toFixed(1)} nT`
+            : (state.reconEnvelope ? 'shared envelope: none yet' : 'reconnected flux leaves (no envelope)'))
         + (slice && slice.axisOffDeg > 20 ? `\n${labels[1]}’s axis is ${slice.axisOffDeg.toFixed(0)}° off this cut:\nits section here is not the circle drawn` : '');
     drawInterface($('fr-recon-cut'), slice, { colors: cols, labels, note });
     box.dataset.shown = (100 * fl).toFixed(2);
+    box.dataset.envelope = slice?.envelope ? String(slice.envCells) : '';
     // Track: hourly from the merge to 6 days.
     const tH = [], lr = [], ff2 = [];
     for (let t = Math.floor(pair.mergedS / 3600) - 2; t <= 144; t++) {
@@ -1038,6 +1050,7 @@ function setTrainPhysics(phys, run = true) {
 }
 $('fr-recon-rate').addEventListener('change', (ev) => { state.reconM = +ev.target.value; recompute(); });
 $('fr-recon-stretch').addEventListener('change', (ev) => { state.reconStretch = ev.target.checked; recompute(); });
+$('fr-recon-envelope').addEventListener('change', (ev) => { state.reconEnvelope = ev.target.checked; recompute(); });
 for (const b of document.querySelectorAll('[data-phys]')) b.addEventListener('click', () => setTrainPhysics(b.dataset.phys));
 
 function drawModes() {
