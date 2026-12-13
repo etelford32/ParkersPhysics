@@ -1638,7 +1638,7 @@ function t3dPaint() {
     const K = t3d.kink;
     if (t3d.show.kink && K) {
         const R = B.ropes.find((x) => x.i === K.rope);
-        if (R && K.eps > 0) {
+        if (R && K.eps > 0 && (focusI == null || focusI === K.rope)) {
             const g = kinkGeometry(R.frame, R.dKm, R.sigKm, { m: K.m, eps: K.eps, kTilde: K.kTilde, rPeak: K.rPeak });
             for (const ln of g.lines) lines.push({ points: ln, color: '#f2a600', width: R.sigKm / AU_KM * (K.m === 1 ? 0.03 : 0.018), closed: K.m > 1, glow: 0.7 });
             kinkNote = `${K.label} on rope ${K.rope + 1} (${g.turns.toFixed(1)} turns along it)`;
@@ -1694,7 +1694,7 @@ function t3dPaint() {
         + B.ropes.map((r) => {
             const w = [...r.winding].sort((a, b) => a - b), rope = state.ropes[r.i];
             const rng = w.length ? (Math.abs(w[w.length - 1] - w[0]) < 0.15 * Math.abs(w[0]) ? `${w[Math.floor(w.length / 2)].toFixed(1)}` : `${w[0].toFixed(1)} to ${w[w.length - 1].toFixed(1)}`) : '—';
-            return `rope ${r.i + 1} ${rng} turns${rope.profile === 'lundquist' ? ' (Lundquist: set by its radius, not by τ)' : ` (Gold–Hoyle: τ = ${rope.twistTurns} at every radius)`}`;
+            return `rope ${r.i + 1} ${rng} turns${rope.profile === 'lundquist' ? ' (Lundquist: set by its radius, not by τ)' : ` (Gold–Hoyle, τ set to ${rope.twistTurns}; a free rope winds exactly that at every radius, a squeezed one not quite)`}`;
         }).join(', ') + '. '
         + (B.sleeve.length
             ? `The violet lines are the shared envelope's own field (§19.3.2–3): ${B.closed} of ${B.sleeve.length} traced lines close on themselves, each a ring that goes round every rope of the merged body — the reconnected flux, kept. `
