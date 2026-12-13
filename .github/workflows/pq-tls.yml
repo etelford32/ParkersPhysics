@@ -25,6 +25,8 @@ on:
       - 'api/security/pq-tls.js'
       - 'scripts/check-pq-tls.mjs'
       - 'tests/pq-tls.mjs'
+      - 'api/auth/log-failure.js'
+      - 'tests/auth-failure-pepper.mjs'
       - '.github/workflows/pq-tls.yml'
   pull_request:
     paths:
@@ -33,6 +35,8 @@ on:
       - 'api/security/pq-tls.js'
       - 'scripts/check-pq-tls.mjs'
       - 'tests/pq-tls.mjs'
+      - 'api/auth/log-failure.js'
+      - 'tests/auth-failure-pepper.mjs'
       - '.github/workflows/pq-tls.yml'
   workflow_dispatch:
 
@@ -54,6 +58,7 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/pq-tls.mjs
+      - run: node tests/auth-failure-pepper.mjs
 
   live:
     name: Live check (public internet view)

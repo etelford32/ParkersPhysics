@@ -171,7 +171,7 @@ These advisor warnings will fire on every `get_advisors` call. They are **intent
 
 ### 4.3 In the Vercel surface
 
-- **`api/auth/log-failure.js`** HMAC-SHA-256-hashes the email with a server-side pepper before persisting. Plaintext emails never hit `auth_failures`. Don't "simplify" this away — it is the PII guarantee that lets the table exist at all.
+- **`api/auth/log-failure.js`** HMAC-SHA-256-hashes the email with a server-side pepper before persisting. Plaintext emails never hit `auth_failures`. Don't "simplify" this away — it is the PII guarantee that lets the table exist at all. It FAILS CLOSED: there is no default pepper — unset or shorter than 32 characters it stores nothing and answers 202 `logged:false` + `reason` (a default written in this public source made every hash dictionary-reversible). Never put one back; `node tests/auth-failure-pepper.mjs` (with the old fallback as its negative control).
 - **`build-wasm.sh` checks BOTH `~/.cargo/bin` and `/rust/bin`** for rustc. Vercel's build image uses `/rust/bin`; local dev typically uses `~/.cargo/env`. Don't pick one and remove the other.
 - **The `crons` array in `vercel.json` is the source of truth for scheduled jobs.** If you add a function to `api/cron/`, you MUST add it to `crons` or it won't run. Conversely, an entry in `crons` for a missing function will surface as a deploy warning, not a hard error — easy to overlook.
 

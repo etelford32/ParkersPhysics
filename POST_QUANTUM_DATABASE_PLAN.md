@@ -2,7 +2,7 @@
 
 Status (2026-12-13): **P0 BUILT** (measurement — §3 P0). P1 was **withdrawn
 after measurement** (§3 P1): the pipelines it targeted never connect to
-Supabase. P2–P4 not started. Every live number in §2 was MEASURED on 2026-12-13 against production
+Supabase. P2 item 1 (pepper fails closed) BUILT 2026-12-13; the rest of P2 and P3–P4 not started. Every live number in §2 was MEASURED on 2026-12-13 against production
 (Supabase project `aijsboodkivnhzfstvdq`) or this repository; every claim in §1
 is from search-result summaries of the published statements. The primary pages
 (supabase.com, neon.com, csoonline.com, eweek.com) were outside the build
@@ -103,6 +103,8 @@ the vendors ship them.**
    If the env var is ever unset in production, every stored `email_hash` is a
    plain keyed hash with a public key — reversible by dictionary. This is the
    PII guarantee §4.3 of CLAUDE.md relies on; it should fail closed.
+   **FIXED 2026-12-13** (P2 item 1). Measured first: `auth_failures` held 0
+   rows, so no stored hash was ever made with the old constant.
 2. **Legacy `anon` JWT still enabled** beside the `sb_publishable_…` key. The
    legacy key cannot be rotated independently and expires in 2036.
 3. **Two env names for the service credential** (`SUPABASE_SERVICE_KEY`,
@@ -197,6 +199,18 @@ own services; that channel becomes post-quantum in P3 and is tracked by P0
    `AUTH_FAILURE_PEPPER` is unset in production, store no hash and log the
    misconfiguration (fail closed). Confirm the variable exists in Vercel
    production first (check its name only, never its value).
+   **BUILT 2026-12-13.** No default at all; an unset pepper or one shorter
+   than 32 characters stores nothing and answers 202 `{ logged: false,
+   reason: 'pepper_not_configured' | 'pepper_too_short' }` plus an error
+   line in the function log. Gate: `tests/auth-failure-pepper.mjs` (in the
+   `pq-tls` workflow), with the old fallback rebuilt from the source as its
+   negative control. **NOT checked:** whether Vercel production has
+   `AUTH_FAILURE_PEPPER` set — the Vercel connector was refused permission
+   to list env vars. Until it is set (≥ 32 random characters, e.g.
+   `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`)
+   failed sign-ins are not logged. Production's `auth_failures` was already
+   empty, so either nothing has been logged for a while or the table is
+   pruned; worth a look when the variable is set.
 2. Supabase keys: move every client to `sb_publishable_…` and every server
    route to one `sb_secret_…` env name; then **disable the legacy anon and
    service_role JWT keys** in the Supabase dashboard. This needs a grep-driven
@@ -248,7 +262,7 @@ own services; that channel becomes post-quantum in P3 and is tracked by P0
 |---|---|---|---|
 | P0 measure | nothing | **built** 2026-12-13 | no |
 | P1 Postgres gap | — | withdrawn (pipelines never reach Supabase) | — |
-| P2 hygiene | nothing | pepper: an hour; key migration: ~1 day + rollout | disabling legacy keys |
+| P2 hygiene | nothing | pepper: DONE; key migration: ~1 day + rollout | disabling legacy keys |
 | P3 PG 18 | Supabase | runbook + maintenance window | timing |
 | P4 signatures | vendors | none until offered | — |
 
