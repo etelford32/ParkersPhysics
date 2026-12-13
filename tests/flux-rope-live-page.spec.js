@@ -241,4 +241,57 @@ test.describe('compounding flux rope simulator (flux-rope-live.html)', () => {
         await expect(page.locator('#frl-ledger')).toHaveText(/truth: shock .* min Bz -19 nT \(Δ 3\)/);
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
+
+    test('the ropes in 3-D: the same panel as the sandbox, on the live train', async ({ page }) => {
+        test.setTimeout(180_000);
+        await page.route('**/services.swpc.noaa.gov/**', (r) => r.abort());
+        await page.route('**/api/donki/**', (r) => r.abort());
+        await page.route('**/api/noaa/**', (r) => r.abort());
+        await page.route('**/api/cme/**', (r) => r.abort());
+        await page.goto('/flux-rope-live.html', { waitUntil: 'domcontentloaded' });
+        await expect(page.locator('#frl-mode')).toHaveText(/DEMO · GANNON/, { timeout: 30_000 });
+        await expect(page.locator('#frl-s-phit')).not.toHaveText('—', { timeout: 30_000 });
+        await page.evaluate(() => {
+            const play = document.getElementById('frl-play'); if (play.textContent.includes('❚')) play.click();
+            const t = document.getElementById('frl-time'); t.value = 40; t.dispatchEvent(new Event('input'));
+        });
+        const p3 = page.locator('#frl-t3d');
+        await p3.scrollIntoViewIfNeeded();
+        await expect(p3).toHaveAttribute('data-hours', '40.0', { timeout: 90_000 });
+        await expect(p3).toHaveAttribute('data-state', 'ready');
+        // Both Gannon ropes are in flight at +40 h, each with its own lines.
+        await expect(p3).toHaveAttribute('data-ropes', '2');
+        expect(+(await p3.getAttribute('data-lines'))).toBeGreaterThan(8);
+        // The live train flies §16 without merging: no envelope, and the
+        // caption says why rather than inviting a switch this page lacks.
+        await expect(p3).toHaveAttribute('data-sleeve-lines', '0');
+        await expect(page.locator('#frl-t3d-cap')).toContainText('no merging or reconnection');
+        // The kink overlay and the envelope switch are the sandbox's; not offered here.
+        await expect(page.locator('#frl-t3d-kink')).toBeHidden();
+        await expect(page.locator('#frl-t3d-sleeve')).toBeHidden();
+        // Every winding is finite and non-zero (the lines are the kernel's field).
+        const w = (await p3.getAttribute('data-winding')).split(',').map(Number);
+        expect(w.length).toBe(2);
+        for (const x of w) expect(Math.abs(x)).toBeGreaterThan(0.5);
+        // Pixels: the rope colours are on the canvas, and go with the shells + lines.
+        const ropePx = () => page.evaluate(() => {
+            const V = window.__frlTrain3d; V.render();
+            const c = document.getElementById('frl-t3d-cv'), o = document.createElement('canvas');
+            o.width = c.width; o.height = c.height;
+            const g = o.getContext('2d'); g.drawImage(c, 0, 0);
+            const d = g.getImageData(0, 0, o.width, o.height).data;
+            let n = 0;
+            for (let i = 0; i < d.length; i += 4) {
+                const r = d[i], gg = d[i + 1], b = d[i + 2];
+                if ((r > 90 && r > 1.5 * b && gg < r) || (gg > 70 && gg > 1.3 * r && b > 0.5 * gg)) n++;
+            }
+            return n;
+        });
+        const on = await ropePx();
+        await page.locator('#frl-t3d-shell').uncheck();
+        await page.locator('#frl-t3d-lines').uncheck();
+        const off = await ropePx();
+        expect(on, `rope px on ${on} off ${off}`).toBeGreaterThan(Math.max(400, 5 * off));
+        expect(errors, errors.join('\n')).toHaveLength(0);
+    });
 });

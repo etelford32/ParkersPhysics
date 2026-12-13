@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <script src="js/preview-mode.js"></script>
+<script type="importmap">
+{"imports":{
+    "three":         "/js/vendor/three-0.160.0/three.module.js",
+    "three/addons/": "/js/vendor/three-0.160.0/jsm/"
+}}
+</script>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -213,6 +219,7 @@ body {
             <div class="frl-stat"><div class="v" id="frl-s-minbz">—</div><div class="k">median min Bz</div></div>
         </div>
         <p id="frl-assim-status"></p>
+        <div id="frl-t3d"></div>
     </section>
 
     <aside>
@@ -354,6 +361,8 @@ import { fetchDonkiCmes, fetchRtswDriver, selectTrainCmes, donkiToTrainPreset }
 import { measureBzNoise, sheathDeltaFromNoise, assimSigmaFromNoise }
     from './js/flux-rope-noise.js';
 import { trainSeed } from './js/flux-rope-forecast.js';
+import { mountTrain3d } from './js/flux-rope/train-3d-panel.js';
+import { ENVELOPE_COLOR, RECON_COLOR } from './js/flux-rope/interface-view.js';
 
 const AU_KM = 1.495978707e8;
 const MEMBERS = 500;
@@ -396,6 +405,23 @@ const state = {
     userTouched: false,    // a scrub/control means never yank the view
 };
 const clock = new TauClock(1);
+
+// The ropes in 3-D — the SAME panel flux-rope.html mounts
+// (js/flux-rope/train-3d-panel.js): each rope's shell where the kernel's own
+// containment ends, field lines of its own field, the shared envelope when
+// one exists. Built in slices off the render loop, only while on screen;
+// recompute() marks it dirty whenever the train changes.
+const ropeColor = (i) => (i < ROPE_COLORS.length ? ROPE_COLORS[i] : ROPE_OTHER);
+const t3dPanel = mountTrain3d({
+    host: $('frl-t3d'), prefix: 'frl', kernel, kink: false, envelope: false, hook: '__frlTrain3d',
+    title: 'The ropes in 3-D — this train, from the kernel',
+    getRopes: () => state.ropes, getCursorH: () => state.cursorH,
+    frameKey: () => `${state.mode}|${state.launchMs ?? ''}`,
+    ropeColor, envelopeColor: ENVELOPE_COLOR, reconColor: RECON_COLOR,
+    noEnvelopeNote: () => (state.ropes.length > 1
+        ? 'This page flies the train with the §16 interaction as fitted — wakes and squeezes, but no merging or reconnection — so no shared envelope forms; the Flux Rope Simulator’s “+ merging” shows that physics. '
+        : ''),
+});
 
 const fmtUtc = (ms) => new Date(ms).toISOString().slice(5, 16).replace('T', ' ') + 'Z';
 
@@ -618,6 +644,7 @@ function buildTrainMap() {
 }
 
 function recompute() {
+    t3dPanel.markDirty();
     kernel.setRopes(state.ropes);
     kernel.setInteraction(state.interaction);
     kernel.setSpreads(state.spreads);
@@ -1118,6 +1145,7 @@ function tick() {
         : inSheath ? '⚡ in sheath — shock passed'
         : allPassed ? 'train passed L1' : 'in transit';
     renderLiveEq(tS);
+    t3dPanel.tick();
     if (!clock.paused || state._chartDirty) {
         maybeAssimilate();
         drawCharts();

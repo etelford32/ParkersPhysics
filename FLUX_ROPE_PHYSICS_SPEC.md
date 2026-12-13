@@ -1230,6 +1230,16 @@ envelope; Σ over ropes ≡ `fr_field_at`, gated at 6000 points to 7e-8) and
 Heliocentric → three.js is (x, y, z) → (x, z, −y), a rotation (det +1, gated),
 so handedness is drawn as it is.
 
+**Both pages mount the ONE panel** (`js/flux-rope/train-3d-panel.js`): the
+sandbox (flux-rope.html, with the kink overlay and the envelope switch) and the
+Compounding Watch (flux-rope-live.html, the live or DEMO train, kink overlay and
+envelope switch hidden — that page flies §16 as fitted, with no merging, so no
+envelope can form and the caption says so). The page hands the panel getters
+(kernel, ropes, cursor), not copies, and calls `markDirty()` whenever it
+changes the train (the live page on every `recompute()`); a build in progress
+read the old train and is discarded. Gannon DEMO at +40 h: rope 1 winds 4.0
+turns (τ 4), rope 2 −4.9 (τ 5).
+
 ## 20. Evolving wake (v1.6 — releasing the frozen-at-launch approximation)
 
 §16 froze a follower's ambient at its launch (`w_eff = v_i(t_launch,j)`)
