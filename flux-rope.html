@@ -1535,7 +1535,8 @@ function TrainView3DLazy() {
     }).catch((e) => { $('fr-t3d-status').textContent = `3-D view unavailable (${e?.message ?? e})`; $('fr-t3d').dataset.state = 'failed'; }) };
     return holder;
 }
-function t3dMarkDirty() { t3d.dirty = true; t3dFocusButtons(); }
+// A physics change discards a build in progress (it read the old train).
+function t3dMarkDirty() { t3d.dirty = true; t3d.job = null; t3dFocusButtons(); }
 // The build: a generator, one rope's shell + lines per step.
 function* t3dBuild(tS) {
     const ropes = [];

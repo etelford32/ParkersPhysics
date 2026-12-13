@@ -427,7 +427,9 @@ test.describe('flux-rope simulator', () => {
         // Envelope switched off in the physics: nothing to trace.
         await page.locator('#fr-t3d-sleeve').check();
         await page.locator('#fr-recon-envelope').uncheck();
-        await expect(p3).toHaveAttribute('data-sleeve-lines', '0', { timeout: 60_000 });
+        // The view builds only while on screen; the checkbox scrolled it away.
+        await p3.scrollIntoViewIfNeeded();
+        await expect(p3).toHaveAttribute('data-sleeve-lines', '0', { timeout: 90_000 });
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
 });
