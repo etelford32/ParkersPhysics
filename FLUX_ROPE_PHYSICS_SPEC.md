@@ -974,13 +974,62 @@ parallel and cancels where they are opposed; pressing doubles or triples
 the interface field (min Bz −32 → −57 nT on a pair with crossed axes), and
 reconnection then takes back what the shear allows.
 
-**Not modelled, said on the page:** the merged body does not STRETCH — it
-co-moves while both ropes keep expanding, so the overlap the squeeze must
-take grows and past the cap it returns (on `merge-pair` ~41 h after
-contact, beyond 1 AU); the reconnected flux is removed from both ropes but
-forms no common envelope field; the interface is taken on each rope's own
-apex line; reconnection changes no kinematics (mass, drag); only the
-first-contact pairs reconnect (no multi-body sheet).
+**Not modelled, said on the page:** the reconnected flux is removed from
+both ropes but forms no common envelope field; the interface is taken on
+each rope's own apex line; reconnection changes no kinematics (mass, drag);
+only the first-contact pairs reconnect (no multi-body sheet).
+
+#### 19.3.1 The merged body stretches (2026-12-13)
+
+Co-moving members (identical v, w, Γ after an ε = 0 contact) do not expand
+as one body: the gap between their apexes is frozen while each radius grows
+as d^n_σ, so the overlap the squeeze must take grows without bound and past
+the cap it returns (on `merge-pair` ~41 h after contact; on the cascade all
+four interfaces cap at +80…+164 h). `merge_stretch` (default OFF; on by
+default inside the page's "+ merging") replaces that with HOMOLOGOUS
+expansion of the merged body about its mass-weighted centre:
+
+    D   = Σ m_k d_k / Σ m_k,        v_D = Σ m_k v_k / Σ m_k   (at the contact)
+    λ_k = d_k / D                    (held from then on)
+    member k flies the DBM (λ_k v_D, λ_k w, Γ/λ_k) from the contact.
+
+This is EXACT, not an approximation of the constraint: with d₀ = λD₀ the
+DBM closed form gives d_k(t) = λ_k·D(t) and v_k = λ_k·v_D identically
+(λw + λ(v−w)/(1 + (Γ/λ)·λ|v−w|t) — the gate holds d_i/d_j to 1e-9 over
+10 days). Momentum (σ₁AU² masses) is conserved at the impulse to 1e-8;
+kinetic energy still FALLS at every merge (measured −12 % on `merge-pair`,
+−0.4…−9 % on the cascade) — the expansion is paid for out of the collision,
+none is created. A later contact on a member takes the whole union (both
+bodies) and re-derives λ for every member, the leader's base regime
+recovered as (w/λ_i, Γ·λ_i). Because n_σ = 1.14 > 1 the radii still
+outgrow the stretch slowly, so the contact squeeze keeps a small, bounded
+squeeze; with n_σ < 1 the stretch pulls the members APART, the interface
+opens (`apart_s`) and reconnection stops there (gated). Stretch off is
+bit-identical to the co-moving law.
+
+| merged pair (`merge-pair`, M = 0.05) | L1 \|B\| peak | min Bz | L1 crossing | squeeze (max) | reconnected by 1.1 AU |
+|---|---|---|---|---|---|
+| co-moving (old law) | 48.7 nT | −20.8 | 46.3 → 64.7 h | 62 % / 51 % | 47 % / 41 % |
+| stretched | 24.9 nT | −10.0 | 44.2 → 70.5 h | 6 % / 0 | 18 % / 15 % |
+
+| five-rope cascade, merging M = 0.05 | L1 \|B\| peak | min Bz | L1 crossing | λ front → back | squeeze cap |
+|---|---|---|---|---|---|
+| co-moving | 57.4 nT | −42.5 | 46.3 → 77.0 h | 1 (all) | all 4 interfaces (+80…+164 h) |
+| stretched | 28.0 nT | −23.8 | 42.7 → 106.3 h | 1.38, 1.12, 0.92, 0.76, 0.64 | none |
+
+THE FINDING: letting the body expand halves the field the pile-up brings
+to L1 and stretches it over a longer passage (the cascade's merged body
+takes 64 h to cross instead of 31 h); and because it is pressed far less,
+its interfaces reconnect less — compression was doing most of the work.
+The members merged close to the Sun (contacts at +21…+45 h), where a
+modest spread in distance becomes, held as a FIXED fraction, a body 0.4 AU
+deep at 1 AU. Real complex ejecta are long (two to four days at L1), but
+whether they expand this homologously is not settled: radial widths of
+single ICMEs grow as r^~0.8, sub-homologous — the stretch is an upper
+bound on the spreading, the co-moving law a lower one. Disclosed: the
+rear member flies against a reduced ambient (λw) with a larger drag
+coefficient (Γ/λ) — that is what holds it on the homologous track, not an
+independent drag law per member.
 
 ## 20. Evolving wake (v1.6 — releasing the frozen-at-launch approximation)
 

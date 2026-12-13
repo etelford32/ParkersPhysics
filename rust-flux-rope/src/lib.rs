@@ -350,6 +350,40 @@ pub extern "C" fn fr_set_merge_contact(on: f64) {
     e.dyns_dirty = true;
 }
 
+/// §19.3 homologous stretch of merged bodies (on = 1): each member keeps a
+/// fixed fraction of the body's centre distance, so the body expands as one.
+/// Off (default) = merged members co-move at one speed.
+#[no_mangle]
+pub extern "C" fn fr_set_merge_stretch(on: f64) {
+    let e = engine();
+    e.cfg.merge_stretch = on >= 0.5;
+    e.ens = None;
+    e.dyns_dirty = true;
+}
+
+/// §19.3 stretch factor λ = d/D_body of rope `idx` (1 = not stretched).
+#[no_mangle]
+pub extern "C" fn fr_stretch(idx: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    match e.dyns.get(idx as usize) {
+        Some(d) => d.stretch,
+        None => f64::NAN,
+    }
+}
+
+/// §19.3 first time follower `idx`'s merged interface opened (stretch on);
+/// NaN = never.
+#[no_mangle]
+pub extern "C" fn fr_pair_apart_s(idx: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    match e.dyns.get(idx as usize) {
+        Some(d) => d.apart_s,
+        None => f64::NAN,
+    }
+}
+
 /// §19.3 contact squeeze on rope `idx` at train time t (side 0 front, 1
 /// rear), fraction of the pole radius. NaN out of range.
 #[no_mangle]

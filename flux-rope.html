@@ -288,14 +288,17 @@ body {
                     <button type="button" id="fr-train-pileup" data-phys="pileup" aria-pressed="false" title="§19 momentum exchange (ε = 0: ropes that meet fly on as one body) + §20 evolving wake (3 h)">+ pile-ups (§19–20)</button>
                     <button type="button" id="fr-train-recon" data-phys="recon" aria-pressed="false" title="pile-ups + §19.3 merging: merged ropes press together until they touch, and their interface reconnects">+ merging (§19.3)</button>
                 </span>
-                <label id="fr-recon-rate-wrap" hidden>reconnection M
-                    <select id="fr-recon-rate" aria-label="reconnection rate">
-                        <option value="0">0 (pressed only)</option>
-                        <option value="0.01">0.01 (slow)</option>
-                        <option value="0.05" selected>0.05</option>
-                        <option value="0.1">0.1 (fast)</option>
-                    </select>
-                </label>
+                <span id="fr-recon-rate-wrap" hidden>
+                    <label>reconnection M
+                        <select id="fr-recon-rate" aria-label="reconnection rate">
+                            <option value="0">0 (pressed only)</option>
+                            <option value="0.01">0.01 (slow)</option>
+                            <option value="0.05" selected>0.05</option>
+                            <option value="0.1">0.1 (fast)</option>
+                        </select>
+                    </label>
+                    <label title="On: a merged body expands as one — every member keeps a fixed share of the body's centre distance (homologous stretch). Off: merged members fly at ONE speed while both keep expanding, so they press harder and harder (the old law, for comparison)."><input type="checkbox" id="fr-recon-stretch" checked> body stretches</label>
+                </span>
             </div>
             <canvas id="fr-train-map" class="fr-kink-cv" style="height:200px" aria-label="every rope's distance from the Sun against time"></canvas>
             <p class="fr-kink-cap" id="fr-train-map-cap">Each rope from its rear to its nose (band) with its apex (line),
@@ -311,14 +314,18 @@ body {
                 <canvas id="fr-recon-track" class="fr-kink-cv" style="height:104px" aria-label="the share of each side's flux reconnected, over time"></canvas>
                 <p class="fr-kink-cap" id="fr-recon-cap">A cut through the two ropes at their apexes, the Sun below, drawn from the
                 kernel's own field at the scrubber time: brightness |B|, white streaks the field in the cut. A merged
-                pair flies at one speed but both ropes keep expanding, so they press into each other: each is
+                pair is one body that expands as a whole — each rope keeps a fixed share of the body's distance
+                from the Sun (“body stretches”; untick it for the old law, where both fly at one speed while each
+                keeps expanding). The ropes' own radii still grow a little faster than the body, so they press into each other: each is
                 squeezed at the interface (dashed: where its boundary would be if free; solid: where it is) until
                 the two just touch, the weaker field giving way more so the squeezed fields balance — flux is kept
                 and the field there strengthens. Where they meet, the part of each field that points AGAINST the
                 other reconnects: the sheet eats the same flux from both sides at an inflow speed of M × the
                 Alfvén speed (the weaker rope loses more depth), and that flux leaves both ropes — the pink band.
                 The squeeze is capped (×4 compression); past it the two overlap again (amber) and are summed, said
-                in the list above. Below: the share of each side's poloidal flux reconnected, over time. Away
+                in the list above — with the body stretching no scenario here reaches the cap. The stretch is an
+                upper bound on how far a merged body spreads (single CMEs widen a little slower); the co-moving
+                law is the lower one. Below: the share of each side's poloidal flux reconnected, over time. Away
                 from the poles the squeeze follows the kernel's lobe shape; the circles are drawn at the apex σ̂.
                 M is a choice (0.01–0.1 spans the published fast-reconnection range) and the density behind the
                 Alfvén speed is the recalled ICME law (8 cm⁻³ at 1 AU, r⁻²·⁴) — both unverified.</p>
@@ -532,6 +539,9 @@ const state = {
     // was fitted) or 'pileup' (§19 momentum ε = 0 + §20 3-h evolving wake).
     trainPhysics: 'fitted',
     reconM: 0.05,
+    // §19.3: a merged body expands homologously (members keep d/D) — on by
+    // default inside "+ merging"; off = the co-moving law, for comparison.
+    reconStretch: true,
 };
 const clock = new TauClock(parseFloat($('fr-speed').value));
 const activeRope = () => state.ropes[state.active];
@@ -764,6 +774,7 @@ function recompute() {
     kernel.setWakeRefresh(pile ? 3 : 0);
     kernel.setReconnection({ enabled: state.trainPhysics === 'recon' && state.reconM > 0, rate: state.reconM });
     kernel.setMergeContact(state.trainPhysics === 'recon');
+    kernel.setMergeStretch(state.trainPhysics === 'recon' && state.reconStretch);
     // The view mirrors the kernel's EFFECTIVE kinematics (§16 wake for
     // followers) via the kernel getters — identical to the raw params while
     // interaction is off. The rear-compression field distortion is NOT
@@ -838,6 +849,7 @@ function renderKink() {
         kinkVis.health = trainHealth(kernel, {
             requested: state.ropes.length, frozenWake: state.trainPhysics === 'fitted',
             reconM: state.trainPhysics === 'recon' ? state.reconM : 0,
+            stretch: state.trainPhysics === 'recon' && state.reconStretch,
         });
         kinkVis.beyond = kinkVis.train.map((x, i) => growthBeyond(x.train.track, kinkVis.health.ropes[i]?.validUntilS));
         kinkVis.margins = state.ropes.map((r) => kinkMargin(r));
@@ -962,6 +974,8 @@ function renderTrainHealth() {
     box.dataset.merged = String(H.pairs.filter((p) => p.mergedS != null).length);
     box.dataset.overlap = H.l1 ? H.l1.overlapFrac.toFixed(3) : '';
     box.dataset.physics = state.trainPhysics;
+    box.dataset.stretch = H.pairs.filter((p) => p.stretched).map((p) => p.stretched.follower.toFixed(3)).join(',');
+    box.dataset.capped = String(H.pairs.filter((p) => p.recon?.pressCappedS != null).length);
     box.dataset.reconnected = H.pairs.filter((p) => p.recon).map((p) => p.recon.leaderRear.toFixed(4)).join(',');
     drawReconPanel();
 }
@@ -992,6 +1006,9 @@ function drawReconPanel() {
         + `shown at +${(tS / 3600).toFixed(0)} h${tS > state.cursorH * 3600 + 1 ? ' (after the merge)' : ''}\n`
         + (Number.isFinite(pair.recon.shearDeg) ? `shear at contact ${pair.recon.shearDeg.toFixed(0)}° · M = ${state.reconM}\n` : 'reconnection off (M = 0)\n')
         + `squeezed ${(100 * kernel.pressAt(pair.leader, tS).rear).toFixed(0)} % / ${(100 * kernel.pressAt(pair.follower, tS).front).toFixed(0)} % at the interface\n`
+        + (pair.stretched
+            ? `body stretches: ×${pair.stretched.leader.toFixed(2)} / ×${pair.stretched.follower.toFixed(2)} of its centre\n`
+            : 'members co-move (body does not stretch)\n')
         + `reconnected: ${(100 * fl).toFixed(0)} % of the rear, ${(100 * ff).toFixed(0)} % of the front`
         + (slice && slice.axisOffDeg > 20 ? `\n${labels[1]}’s axis is ${slice.axisOffDeg.toFixed(0)}° off this cut:\nits section here is not the circle drawn` : '');
     drawInterface($('fr-recon-cut'), slice, { colors: cols, labels, note });
@@ -1020,6 +1037,7 @@ function setTrainPhysics(phys, run = true) {
     if (run) recompute();
 }
 $('fr-recon-rate').addEventListener('change', (ev) => { state.reconM = +ev.target.value; recompute(); });
+$('fr-recon-stretch').addEventListener('change', (ev) => { state.reconStretch = ev.target.checked; recompute(); });
 for (const b of document.querySelectorAll('[data-phys]')) b.addEventListener('click', () => setTrainPhysics(b.dataset.phys));
 
 function drawModes() {

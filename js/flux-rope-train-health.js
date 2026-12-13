@@ -123,9 +123,10 @@ function firstCross(tS, f, k0 = 0) {
  * @param opts.frozenWake whether the §16 wake is the launch-frozen one
  * @param opts.observer   for the L1 overlap count (default kernel L1)
  * @param opts.restitution the §19 ε the kernel was set with (0 = contacts merge)
+ * @param opts.stretch    whether the kernel stretches merged bodies (§19.3)
  */
 export function trainHealth(kernel, {
-    requested = null, untilAu = 1.1, frozenWake = true, restitution = 0, reconM = 0,
+    requested = null, untilAu = 1.1, frozenWake = true, restitution = 0, reconM = 0, stretch = false,
     horizonS = 6 * 86400, stepS = 900, observer, sample,
 } = {}) {
     const S = sample ?? sampleTrain(kernel, { horizonS, stepS });
@@ -180,6 +181,13 @@ export function trainHealth(kernel, {
                 pressCappedS: Number.isFinite(capS) && capS <= tU ? capS : null,
             };
         }
+        // §19.3 homologous stretch: each member's fixed share of the body's
+        // centre distance, and when (if ever) the interface came apart.
+        const lamOf = (i) => (kernel.stretchOf ? kernel.stretchOf(i) : 1);
+        const apart = kernel.pairApartS ? kernel.pairApartS(f.i) : NaN;
+        const stretched = stretch && Number.isFinite(kc) && restitution === 0
+            ? { leader: lamOf(L.i), follower: lamOf(f.i),
+                apartS: Number.isFinite(apart) && apart <= tU ? apart : null } : null;
         pairs.push({
             follower: f.i, leader: L.i,
             contactS: contact?.tS ?? null, contactAu: at(L, contact),
@@ -190,7 +198,7 @@ export function trainHealth(kernel, {
             mergedS: Number.isFinite(kc) && restitution === 0 ? kc : null,
             struckS: Number.isFinite(kc) ? kc : null,
             staleWakeKms: frozenWake ? Math.max(0, staleKms) : null,
-            recon,
+            recon, stretched,
         });
     }
     // Per rope: the trust horizon is the earliest pass it takes part in.
@@ -223,12 +231,12 @@ export function trainHealth(kernel, {
     }
     const dropped = requested != null ? Math.max(0, requested - flown) : 0;
     return { flown, requested: requested ?? flown, dropped, maxRopes: kernel.maxRopes ?? null,
-        untilAu, frozenWake, reconM, pairs, ropes: perRope, l1, sample: S,
-        flags: flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM, untilAu }) };
+        untilAu, frozenWake, reconM, stretch, pairs, ropes: perRope, l1, sample: S,
+        flags: flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM, untilAu, stretch }) };
 }
 
 /** Plain-language flags, most serious first. */
-export function flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM = 0, untilAu = 1.1 } = {}) {
+export function flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM = 0, untilAu = 1.1, stretch = false } = {}) {
     const out = [];
     const h = (s) => `+${(s / 3600).toFixed(0)} h`;
     const n = (i) => `rope ${i + 1}`;
@@ -246,6 +254,12 @@ export function flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM = 0, u
             text: `${n(p.leader)}’s rear squeeze sits at the cap for ${(p.saturatedS / 3600).toFixed(0)} h — the model no longer tells a hard push from a harder one` });
         if (frozenWake && p.staleWakeKms != null && p.staleWakeKms >= STALE_WAKE_KMS) out.push({ kind: 'stale', level: 'warn', ropes: [p.follower],
             text: `${n(p.follower)} rides a wake frozen ${p.staleWakeKms.toFixed(0)} km/s faster than ${n(p.leader)} is by then moving` });
+        const st = p.stretched;
+        const body = st
+            ? `they fly on as one body that expands as a whole (homologous stretch: ${n(p.leader)} rides at ${st.leader.toFixed(2)}× and ${n(p.follower)} at ${st.follower.toFixed(2)}× the body’s centre distance)`
+            : 'they fly on as one body';
+        if (st && st.apartS != null) out.push({ kind: 'apart', level: 'ok', ropes: [p.follower, p.leader], tS: st.apartS,
+            text: `from ${h(st.apartS)} the stretching body pulls ${n(p.follower)} away from ${n(p.leader)}: their radii grow slower than the body, the interface opens and stops reconnecting` });
         if (p.mergedS != null && p.passS == null && p.recon) {
             const r = p.recon;
             const pc = (x) => `${(100 * x).toFixed(0)} %`;
@@ -256,11 +270,11 @@ export function flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM = 0, u
                     ? `; their fields meet nearly parallel (${r.shearDeg.toFixed(0)}°), so the interface reconnects only weakly (${pc(r.leaderRear)} / ${pc(r.followerFront)} of the flux there by ${untilAu} AU)`
                     : `; their fields meet at ${r.shearDeg.toFixed(0)}° and the interface reconnects (M = ${reconM}): by ${untilAu} AU ${pc(r.leaderRear)} of ${n(p.leader)}’s rear flux and ${pc(r.followerFront)} of ${n(p.follower)}’s front have been peeled away`;
             out.push({ kind: 'reconnect', level: 'ok', ropes: [p.follower, p.leader], tS: p.mergedS,
-                text: `${n(p.follower)} strikes ${n(p.leader)} at ${h(p.mergedS)} and they fly on as one body${pressTxt}${recTxt}` });
+                text: `${n(p.follower)} strikes ${n(p.leader)} at ${h(p.mergedS)} and ${body}${pressTxt}${recTxt}` });
             if (r.pressCappedS != null) out.push({ kind: 'press-cap', level: 'warn', ropes: [p.follower, p.leader], tS: r.pressCappedS,
-                text: `from ${h(r.pressCappedS)} the squeeze between ${n(p.leader)} and ${n(p.follower)} is at its cap and they overlap again — the pair co-moves while both keep expanding, and the engine’s kinematics do not stretch the merged body; the overlap is summed` });
+                text: `from ${h(r.pressCappedS)} the squeeze between ${n(p.leader)} and ${n(p.follower)} is at its cap and they overlap again — ${st ? 'the radii outgrow even the stretching body' : 'the pair co-moves while both keep expanding (switch the body’s stretch on to let it expand as one)'}; the overlap is summed` });
         } else if (p.mergedS != null && p.passS == null) out.push({ kind: 'merged', level: 'ok', ropes: [p.follower, p.leader], tS: p.mergedS,
-            text: `${n(p.follower)} strikes ${n(p.leader)} at ${h(p.mergedS)} and the two fly on as one body (§19 momentum) — inside the model, the merged field is still a sum` });
+            text: `${n(p.follower)} strikes ${n(p.leader)} at ${h(p.mergedS)} and ${body.replace('they', 'the two')} (§19 momentum) — inside the model, the merged field is still a sum` });
         else if (p.contactS != null && p.passS == null) out.push({ kind: 'contact', level: 'ok', ropes: [p.follower, p.leader], tS: p.contactS,
             text: `${n(p.follower)} reaches ${n(p.leader)}’s rear at ${h(p.contactS)} and stays behind it — inside the model` });
     }

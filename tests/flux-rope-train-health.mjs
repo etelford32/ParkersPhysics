@@ -29,14 +29,15 @@ function check(label, ok, detail = '') {
 }
 const k = await loadFluxRopeKernel(await readFile(fileURLToPath(new URL('../js/flux-rope-wasm/flux_rope_core.wasm', import.meta.url))));
 const C5 = P.SCENARIOS.find((s) => s.id === 'cascade-5');
-const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true, merge = false, M = 0 } = {}) => {
+const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true, merge = false, M = 0, stretch = false } = {}) => {
     k.setRopes(ropes);
     k.setInteraction({ enabled, ...inter });
     k.setMomentum({ enabled: pile || merge, restitution });
     k.setWakeRefresh(pile || merge ? 3 : 0);
     k.setMergeContact(merge);
+    k.setMergeStretch(stretch);
     k.setReconnection({ enabled: M > 0, rate: M });
-    return H.trainHealth(k, { requested: ropes.length, frozenWake: !(pile || merge), restitution, reconM: M });
+    return H.trainHealth(k, { requested: ropes.length, frozenWake: !(pile || merge), restitution, reconM: M, stretch });
 };
 
 // ── 1. A fitted two-rope train stays inside the model ────────────────────
@@ -201,6 +202,51 @@ const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true,
     check('merging off (as fitted): no erosion, no squeeze anywhere',
         [0, 1, 2, 3, 4].every((i) => k.erosionAt(i, 3 * 86400).rear === 0 && k.pressAt(i, 3 * 86400).rear === 0)
         && fitted.pairs.every((p) => p.recon == null));
+}
+
+// ── 7. The merged body stretches as it expands (spec §19.3) ───────────────
+// Co-moving members (the old law, the negative control) are pressed to the
+// cap and overlap again on the cascade; a homologously stretching body is
+// never capped, spreads in time at L1, and conserves momentum at each merge.
+{
+    const co = fly(C5.interactionRopes, { merge: true });
+    const coCapped = [1, 2, 3, 4].filter((i) => Number.isFinite(k.pairPressCappedS(i))).length;
+    check('co-moving cascade (the control): every merged interface hits the squeeze cap (past 1.1 AU)', coCapped === 4, `${coCapped} capped`);
+    const span = (h) => { const s = k.series(0, 600, 1440); let a = null, b = null;
+        for (let i = 0; i < s.inside.length; i++) if (s.inside[i] >= 1) { if (a == null) a = i; b = i; }
+        return (b - a) / 6; };
+    const spanCo = span(co);
+    const st = fly(C5.interactionRopes, { merge: true, stretch: true });
+    const spanSt = span(st);
+    check('stretched cascade: no interface is ever capped (20-day track)', [1, 2, 3, 4].every((i) => !Number.isFinite(k.pairPressCappedS(i)))
+        && !st.flags.some((f) => f.kind === 'press-cap'));
+    const lam = [0, 1, 2, 3, 4].map((i) => k.stretchOf(i));
+    check('members ride at fixed, ordered shares of the body (front > 1 > back)',
+        lam.every((x, i) => i === 0 || x < lam[i - 1]) && lam[0] > 1 && lam[4] < 1, lam.map((x) => x.toFixed(3)).join(', '));
+    // Homologous: d_i/d_j is constant after the last merge.
+    const tl = Math.max(...[1, 2, 3, 4].map((i) => k.pairContactS(i))) + 60;
+    const ratio = (t) => k.apexKmAt(0, t) / k.apexKmAt(4, t);
+    check('…held exactly after the last merge (homologous expansion)',
+        Math.abs(ratio(tl + 86400) / ratio(tl) - 1) < 1e-9 && Math.abs(ratio(tl + 4 * 86400) / ratio(tl) - 1) < 1e-9);
+    check('the body takes longer to cross L1 than the co-moving one', spanSt > spanCo + 12, `${spanSt.toFixed(1)} h vs ${spanCo.toFixed(1)} h`);
+    // Momentum (σ₁AU² masses) is exact across every merge.
+    const R = C5.interactionRopes;
+    let worst = 0;
+    for (const j of [1, 2, 3, 4]) {
+        const tc = k.pairContactS(j);
+        let p0 = 0, p1 = 0;
+        for (let i = 0; i < R.length; i++) {
+            const a = k.apexVKmsAt(i, tc - 1e-3), b = k.apexVKmsAt(i, tc + 1e-3);
+            if (!(a > 0)) continue;
+            p0 += R[i].sigma1AuAu ** 2 * a; p1 += R[i].sigma1AuAu ** 2 * b;
+        }
+        worst = Math.max(worst, Math.abs(p1 / p0 - 1));
+    }
+    check('momentum is conserved at every merge', worst < 1e-6, `worst ${worst.toExponential(1)}`);
+    check('the flag says the body expands as a whole', st.flags.some((f) => /expands as a whole/.test(f.text)));
+    fly(C5.interactionRopes, { merge: true });
+    check('stretch off: every member’s stretch is 1 (bit-identical to the co-moving law)',
+        [0, 1, 2, 3, 4].every((i) => k.stretchOf(i) === 1));
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall flux-rope train-health checks passed');

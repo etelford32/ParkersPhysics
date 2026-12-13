@@ -624,6 +624,13 @@ pub struct TrainCfg {
     /// squeeze split so the compressed fields balance (|B| equal across the
     /// interface). false = merged ropes overlap and are summed (legacy).
     pub merge_contact: bool,
+    /// §19.3 HOMOLOGOUS STRETCH of a merged body: at an ε = 0 contact the
+    /// body does not fly on at ONE speed — every member keeps its distance
+    /// as a fixed fraction λ_k = d_k/D of the body's mass-weighted centre D,
+    /// so the body expands self-similarly (v_k = λ_k·v_D). Exact in the DBM:
+    /// λ·D(t) is the DBM with (λ·v₀, λ·w, Γ/λ). Momentum is conserved at the
+    /// impulse. false = co-moving members (legacy, bit-identical).
+    pub merge_stretch: bool,
 }
 
 impl Default for TrainCfg {
@@ -640,6 +647,7 @@ impl Default for TrainCfg {
             defl_ew_deg: 0.0,
             recon_m: 0.0,
             merge_contact: false,
+            merge_stretch: false,
         }
     }
 }
@@ -681,6 +689,12 @@ pub struct RopeDyn {
     /// §19.3: first time the contact squeeze on this follower's interface
     /// hit PRESS_CAP and the two still overlapped (NaN = never).
     pub press_capped_s: f64,
+    /// §19.3 homologous stretch factor λ = d/D_body fixed at this rope's last
+    /// merge (1 = not stretched). The body's base flow regime is (w/λ, Γ·λ).
+    pub stretch: f64,
+    /// §19.3 with stretch on: first time this follower's interface OPENED
+    /// (gap between the merged boundaries; reconnection stops) — NaN = never.
+    pub apart_s: f64,
 }
 
 /// §19.3 erosion tracks: the peeled depth of a rope's FRONT (eaten by the
@@ -817,6 +831,8 @@ pub fn train_dyn(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut Vec<RopeDyn>) {
             ero: Erosion::NONE,
             press: Erosion::NONE,
             press_capped_s: f64::NAN,
+            stretch: 1.0,
+            apart_s: f64::NAN,
         });
     }
     if !cfg.enabled || ropes.len() < 2 {
@@ -956,6 +972,38 @@ pub fn train_dyn(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut Vec<RopeDyn>) {
             let v_j2 = v_j - (1.0 + e) / (1.0 + r) * u;
             // Leader: keep its CURRENT flow regime, jump the speed.
             let (w_i_cur, g_i_cur) = out[i].dbm.regime_at(age_i);
+            if e == 0.0 && cfg.merge_stretch {
+                // §19.3 STRETCH: the union is one body expanding
+                // homologously about its mass-weighted centre D. Each member
+                // keeps λ_k = d_k/D; the centre carries the total momentum.
+                // The body's base regime is the leader's with its own λ
+                // removed (w/λ, Γ·λ), then re-applied per member.
+                let mut body: Vec<usize> = body_i.clone();
+                body.extend(body_j.iter().copied());
+                let (mut msum, mut p, mut dm) = (0.0, 0.0, 0.0);
+                let mut dk = Vec::with_capacity(body.len());
+                for &k in &body {
+                    let age_k = tc - ropes[k].t_launch_s;
+                    let mk = ropes[k].params.sigma_1au_au * ropes[k].params.sigma_1au_au;
+                    let d = out[k].dbm.apex_km(age_k);
+                    msum += mk;
+                    p += mk * out[k].dbm.speed_kms(age_k);
+                    dm += mk * d;
+                    dk.push(d);
+                }
+                let big_d = dm / msum.max(1e-30);
+                let v_d = p / msum.max(1e-30);
+                let lam_i = out[i].stretch;
+                let (w_b, g_b) = (w_i_cur / lam_i, g_i_cur * lam_i);
+                for (q, &k) in body.iter().enumerate() {
+                    let lam = dk[q] / big_d;
+                    let age_k = tc - ropes[k].t_launch_s;
+                    out[k].dbm.truncate_after(age_k);
+                    out[k].dbm.push_impulse(age_k, lam * v_d, lam * w_b, g_b / lam);
+                    out[k].stretch = lam;
+                }
+                continue;
+            }
             for &k in &body_i {
                 let age_k = tc - ropes[k].t_launch_s;
                 out[k].dbm.truncate_after(age_k);
@@ -974,7 +1022,7 @@ pub fn train_dyn(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut Vec<RopeDyn>) {
         }
     }
     // Pass 3 — §19.3 interface reconnection between MERGED ropes.
-    if (cfg.recon_m > 0.0 || cfg.merge_contact) && cfg.momentum_enabled && cfg.restitution <= 0.0 {
+    if (cfg.recon_m > 0.0 || cfg.merge_contact || cfg.merge_stretch) && cfg.momentum_enabled && cfg.restitution <= 0.0 {
         merge_interfaces(ropes, cfg, out);
     }
 }
@@ -1121,6 +1169,7 @@ fn merge_interfaces(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut [RopeDyn]) {
         let (mut ei, mut ej) = (0.0f64, 0.0f64);
         let mut shear_at_contact = f64::NAN;
         let mut capped = f64::NAN;
+        let mut apart = f64::NAN;
         for k in 0..n_steps {
             let t = t0 + k as f64 * ERO_DT_S;
             let (mut ci, mut cj) = (0.0f64, 0.0f64);
@@ -1131,11 +1180,19 @@ fn merge_interfaces(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut [RopeDyn]) {
                 let fj = pole_field(&ropes[j], &out[j], rc_j, t, true, ej);
                 if let (Some((bi, ai)), Some((bj, aj))) = (fi, fj) {
                     let (mi, mj) = (norm(bi), norm(bj));
+                    let di = out[i].dbm.apex_km(t - ropes[i].t_launch_s);
+                    let dj = out[j].dbm.apex_km(t - ropes[j].t_launch_s);
+                    let (ai_p, aj_p) = (ai * (1.0 - ei), aj * (1.0 - ej));
+                    let o = (dj + aj_p) - (di - ai_p);
+                    // With stretch a merged body can pull its members APART
+                    // (n_σ < 1, or peeling): an open interface does not
+                    // reconnect. Without stretch the pair co-moves and only
+                    // ever closes, so this gate is not applied (bit-identical).
+                    let open = cfg.merge_stretch && o < -1e-6 * (ai_p + aj_p);
+                    if open && apart.is_nan() {
+                        apart = t;
+                    }
                     if cfg.merge_contact {
-                        let di = out[i].dbm.apex_km(t - ropes[i].t_launch_s);
-                        let dj = out[j].dbm.apex_km(t - ropes[j].t_launch_s);
-                        let (ai_p, aj_p) = (ai * (1.0 - ei), aj * (1.0 - ej));
-                        let o = (dj + aj_p) - (di - ai_p);
                         let (a, b, left) = contact_squeeze(o, ai_p, aj_p, mi, mj);
                         ci = a;
                         cj = b;
@@ -1143,7 +1200,7 @@ fn merge_interfaces(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut [RopeDyn]) {
                             capped = t;
                         }
                     }
-                    if m > 0.0 && mi > 0.0 && mj > 0.0 && ei < ERO_MAX && ej < ERO_MAX {
+                    if !open && m > 0.0 && mi > 0.0 && mj > 0.0 && ei < ERO_MAX && ej < ERO_MAX {
                         let cos = (dot(bi, bj) / (mi * mj)).clamp(-1.0, 1.0);
                         let th = cos.acos();
                         if shear_at_contact.is_nan() {
@@ -1175,6 +1232,7 @@ fn merge_interfaces(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut [RopeDyn]) {
         }
         out[j].shear_deg = shear_at_contact;
         out[j].press_capped_s = capped;
+        out[j].apart_s = apart;
     }
     let nz = |a: &[f32; ERO_N]| a.iter().any(|&v| v > 0.0);
     for (k, d) in out.iter_mut().enumerate() {
@@ -2284,6 +2342,8 @@ mod tests {
                 ero: Erosion::NONE,
                 press: Erosion::NONE,
                 press_capped_s: f64::NAN,
+                stretch: 1.0,
+                apart_s: f64::NAN,
             };
             dy.ero.n = 2;
             dy.ero.front = [0.35; ERO_N];
@@ -2395,6 +2455,120 @@ mod tests {
         let pressed = near(&d_on, &on, 0.98 * (1.0 - pr));
         let free = near(&d_off, &off, 0.98);
         assert!((pressed / free - 1.0 / (1.0 - pr)).abs() < 0.02 * pressed / free, "boost 1/(1−c): {} vs {}", pressed / free, 1.0 / (1.0 - pr));
+    }
+
+    #[test]
+    fn a_stretched_body_expands_homologously_and_conserves_momentum() {
+        let base = RopeParams { profile: Profile::Lundquist, tilt_deg: 90.0, ..Default::default() };
+        let train = merging_pair(base, base);
+        let cfg = TrainCfg { merge_stretch: true, ..rcfg(0.0) };
+        let mut d = Vec::new();
+        train_dyn(&train, &cfg, &mut d);
+        assert!(d[1].merged);
+        let tc = d[1].contact_s;
+        let pos = |k: usize, t: f64| d[k].dbm.apex_km(t - train[k].t_launch_s);
+        let vel = |k: usize, t: f64| d[k].dbm.speed_kms(t - train[k].t_launch_s);
+        // Every member is a FIXED fraction of the body's centre: d0/d1 held.
+        let r0 = pos(0, tc + 1.0) / pos(1, tc + 1.0);
+        for h in [1.0, 12.0, 48.0, 120.0, 240.0] {
+            let t = tc + h * 3600.0;
+            let r = pos(0, t) / pos(1, t);
+            assert!((r / r0 - 1.0).abs() < 1e-9, "+{} h: ratio {} vs {}", h, r, r0);
+            // … and the speeds are in the same ratio (v = λ·v_D).
+            assert!((vel(0, t) / vel(1, t) / r0 - 1.0).abs() < 1e-9);
+        }
+        // λ's are d/D at the contact and the centre carries the momentum.
+        let m = |k: usize| train[k].params.sigma_1au_au.powi(2);
+        let p_before = m(0) * vel(0, tc - 1e-3) + m(1) * vel(1, tc - 1e-3);
+        let p_after = m(0) * vel(0, tc + 1e-3) + m(1) * vel(1, tc + 1e-3);
+        assert!((p_after / p_before - 1.0).abs() < 1e-6, "momentum {} → {}", p_before, p_after);
+        // The expansion is paid for out of the collision: kinetic energy
+        // still FALLS at the merge (no energy is created by the stretch).
+        let ke = |dt: f64| m(0) * vel(0, tc + dt).powi(2) + m(1) * vel(1, tc + dt).powi(2);
+        assert!(ke(1e-3) < ke(-1e-3), "KE {} → {}", ke(-1e-3), ke(1e-3));
+        let dmean = (m(0) * pos(0, tc) + m(1) * pos(1, tc)) / (m(0) + m(1));
+        assert!((d[0].stretch - pos(0, tc) / dmean).abs() < 1e-9);
+        assert!(d[0].stretch > 1.0 && d[1].stretch < 1.0);
+        // The leader ends up AHEAD of the co-moving answer, the follower behind.
+        let mut co = Vec::new();
+        train_dyn(&train, &rcfg(0.0), &mut co);
+        let t = tc + 48.0 * 3600.0;
+        assert!(pos(0, t) > co[0].dbm.apex_km(t) && pos(1, t) < co[1].dbm.apex_km(t - train[1].t_launch_s));
+    }
+
+    #[test]
+    fn stretch_off_is_bit_identical_and_on_it_keeps_the_squeeze_off_its_cap() {
+        let base = RopeParams { profile: Profile::Lundquist, tilt_deg: 90.0, ..Default::default() };
+        let train = merging_pair(base, base);
+        let on = TrainCfg { merge_contact: true, ..rcfg(0.0) };
+        let st = TrainCfg { merge_stretch: true, ..on };
+        let (mut a, mut b, mut c) = (Vec::new(), Vec::new(), Vec::new());
+        train_dyn(&train, &on, &mut a);
+        train_dyn(&train, &TrainCfg { merge_stretch: false, ..on }, &mut c);
+        for k in 0..2 {
+            for h in [0.0, 30.0, 90.0, 200.0] {
+                let age = h * 3600.0 + 12.0 * 3600.0;
+                assert_eq!(a[k].dbm.apex_km(age).to_bits(), c[k].dbm.apex_km(age).to_bits());
+            }
+            assert_eq!(a[k].stretch, 1.0);
+        }
+        // The co-moving pair hits the squeeze cap (~41 h, the negative
+        // control); the stretched body never does inside the 20-d track.
+        train_dyn(&train, &st, &mut b);
+        assert!(a[1].press_capped_s.is_finite());
+        assert!(b[1].press_capped_s.is_nan(), "capped at {}", b[1].press_capped_s);
+        // n_σ = 1.14 > 1: radii outgrow the stretch slowly — a small squeeze
+        // is still needed, far below the co-moving one; the pair stays in
+        // contact, so the interface keeps reconnecting.
+        let t = b[1].contact_s + 48.0 * 3600.0;
+        let (_, pa) = a[0].press.at(t);
+        let (_, pb) = b[0].press.at(t);
+        assert!(pb > 0.0 && pb < 0.5 * pa, "squeeze stretched {} vs co-moving {}", pb, pa);
+        assert!(b[1].apart_s.is_nan());
+        let mut r = Vec::new();
+        train_dyn(&train, &TrainCfg { recon_m: 0.05, ..st }, &mut r);
+        assert!(r[1].apart_s.is_nan() && r[0].ero.at(t).1 > 0.0);
+    }
+
+    #[test]
+    fn a_body_whose_radii_grow_slower_than_it_stretches_comes_apart_and_stops_reconnecting() {
+        // n_σ = 0.7: the radii lag the homologous stretch, so a gap opens and
+        // the open interface no longer reconnects.
+        let base = RopeParams { profile: Profile::Lundquist, tilt_deg: 90.0, n_sigma: 0.7, ..Default::default() };
+        let train = merging_pair(base, base);
+        let st = TrainCfg { merge_stretch: true, ..rcfg(0.05) };
+        let mut b = Vec::new();
+        train_dyn(&train, &st, &mut b);
+        assert!(b[1].merged);
+        let ta = b[1].apart_s;
+        assert!(ta.is_finite() && ta > b[1].contact_s, "apart at {}", ta);
+        let e1 = b[0].ero.at(ta + 3600.0).1;
+        let e2 = b[0].ero.at(ta + 5.0 * 86_400.0).1;
+        assert!((e2 - e1).abs() < 1e-6, "no more reconnection once apart: {} → {}", e1, e2);
+    }
+
+    #[test]
+    fn a_three_rope_body_stretches_as_one() {
+        let base = RopeParams { profile: Profile::Lundquist, tilt_deg: 90.0, ..Default::default() };
+        let train = [
+            RopeEntry::new(RopeParams { v0_kms: 500.0, ..base }, 0.0),
+            RopeEntry::new(RopeParams { v0_kms: 1200.0, ..base }, 10.0 * 3600.0),
+            RopeEntry::new(RopeParams { v0_kms: 2200.0, ..base }, 20.0 * 3600.0),
+        ];
+        let cfg = TrainCfg { merge_stretch: true, ..rcfg(0.0) };
+        let mut d = Vec::new();
+        train_dyn(&train, &cfg, &mut d);
+        assert!(d[1].merged && d[2].merged, "{:?}", (d[1].merged, d[2].merged));
+        let tl = d[1].contact_s.max(d[2].contact_s) + 1.0;
+        let pos = |k: usize, t: f64| d[k].dbm.apex_km(t - train[k].t_launch_s);
+        let r01 = pos(0, tl) / pos(1, tl);
+        let r12 = pos(1, tl) / pos(2, tl);
+        assert!(r01 > 1.0 && r12 > 1.0, "order kept: {} {}", r01, r12);
+        for h in [6.0, 48.0, 150.0] {
+            let t = tl + h * 3600.0;
+            assert!((pos(0, t) / pos(1, t) / r01 - 1.0).abs() < 1e-9);
+            assert!((pos(1, t) / pos(2, t) / r12 - 1.0).abs() < 1e-9);
+        }
     }
 
     #[test]

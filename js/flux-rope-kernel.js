@@ -175,6 +175,12 @@ export async function loadFluxRopeKernel(source) {
          *  interface until the two boundaries just touch (off = the merged
          *  ropes overlap and are summed). */
         setMergeContact(on = false) { x.fr_set_merge_contact(on ? 1 : 0); },
+        /** §19.3 homologous stretch of merged bodies (default off = co-moving). */
+        setMergeStretch(on = false) { x.fr_set_merge_stretch(on ? 1 : 0); },
+        /** §19.3 rope i's stretch factor λ = d/D_body (1 = not stretched). */
+        stretchOf(i) { return x.fr_stretch(i); },
+        /** §19.3 first time follower i's merged interface opened (NaN = never). */
+        pairApartS(i) { return x.fr_pair_apart_s(i); },
         /** §19.3 contact squeeze on rope i at tS: { front, rear }. */
         pressAt(i, tS) { return { front: x.fr_press_at(i, tS, 0), rear: x.fr_press_at(i, tS, 1) }; },
         /** §19.3 first time follower i's interface hit the squeeze cap still overlapping (NaN = never). */

@@ -285,13 +285,28 @@ test.describe('flux-rope simulator', () => {
         await expect(recon).toHaveAttribute('data-pair', '1-0');
         await expect(health.locator('li[data-kind="reconnect"]')).toContainText(/meet at 17\d° and the interface reconnects/);
         const at05 = (await health.getAttribute('data-reconnected')).split(',').map(Number)[0];
-        expect(at05).toBeGreaterThan(0.2);
+        // The merged body stretches by default, so it is pressed less and
+        // reconnects less than the co-moving law (measured 18 % vs 47 %).
+        expect(at05).toBeGreaterThan(0.1);
         // A faster rate takes more; M = 0 presses without reconnecting.
         await page.locator('#fr-recon-rate').selectOption('0.1');
         await expect.poll(async () => +(await health.getAttribute('data-reconnected')).split(',')[0], { timeout: 30_000 }).toBeGreaterThan(at05);
         await page.locator('#fr-recon-rate').selectOption('0');
         await expect.poll(async () => +(await health.getAttribute('data-reconnected')).split(',')[0], { timeout: 30_000 }).toBe(0);
         await expect(health).toHaveAttribute('data-overlap', '0.000');
+        // The merged body stretches as one by default (members keep d/D);
+        // switched off, the members co-move — the old law.
+        const lam = +(await health.getAttribute('data-stretch'));
+        expect(lam).toBeGreaterThan(0.5);
+        expect(lam).toBeLessThan(1);
+        await expect(health.locator('li[data-kind="reconnect"]')).toContainText(/expands as a whole/);
+        await page.locator('#fr-recon-rate').selectOption('0.05');
+        await expect.poll(async () => +(await health.getAttribute('data-reconnected')).split(',')[0], { timeout: 30_000 }).toBeCloseTo(at05, 4);
+        await page.locator('#fr-recon-stretch').uncheck();
+        await expect(health).toHaveAttribute('data-stretch', '', { timeout: 30_000 });
+        // Co-moving members are pressed harder and so reconnect MORE.
+        expect(+(await health.getAttribute('data-reconnected')).split(',')[0]).toBeGreaterThan(2 * at05);
+        await expect(health.locator('li[data-kind="reconnect"]')).not.toContainText(/expands as a whole/);
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
 });
