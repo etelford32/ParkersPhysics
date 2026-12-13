@@ -16,7 +16,7 @@
 // the first build used steps over the narrow unstable band.
 
 import * as I from '../js/flux-rope-instability.js';
-import { GH_KINK_Q, GH_KINK_INV_TAU, GH_KINK_GROWTH, GH_KINK_K } from '../js/flux-rope-instability-table.js';
+import { GH_KINK_Q, GH_KINK_INV_TAU, GH_KINK_GROWTH, GH_KINK_K, GH_MODE2_GROWTH, GH_MODE2_K, GH_MODE3_GROWTH } from '../js/flux-rope-instability-table.js';
 import * as S from '../js/flux-rope-stability.js';
 import * as P from '../js/flux-rope-presets.js';
 import { readFile } from 'node:fs/promises';
@@ -214,7 +214,8 @@ const unstable = (p, opts = {}) => I.fastestGrowth(p, 1, { lamMin: FLOOR * 0.5, 
     const a = S.ensembleStability(ens, [rope], { weights: w })[0];
     const b = S.summarizeStability(S.ensembleEfolds(ens, [rope]), [rope], w)[0];
     check('ensembleEfolds + summarizeStability ≡ ensembleStability (same weights)',
-        Object.keys(a).every((k) => k === 'verdict' ? a.verdict.id === b.verdict.id : Object.is(a[k], b[k])));
+        Object.keys(a).every((k) => (k === 'verdict' ? a.verdict.id === b.verdict.id
+            : k === 'modes' ? JSON.stringify(a.modes) === JSON.stringify(b.modes) : Object.is(a[k], b[k]))));
     check('ensembleEfolds refuses a stride-7 record', S.ensembleEfolds({ ...ens, memberStride: 7 }, [rope]) === null);
 }
 
@@ -334,6 +335,98 @@ const unstable = (p, opts = {}) => I.fastestGrowth(p, 1, { lamMin: FLOOR * 0.5, 
     const tr = S.assessRope(rope).track;
     const mid = S.trackAt(tr, tr[200].t);
     check('trackAt reproduces a track node', rel(mid.N, tr[200].N) < 1e-12 && rel(mid.q, tr[200].q) < 1e-12);
+}
+
+// ── 11. The higher modes (m = 2, 3) and the rope inside a train ──────────
+{
+    // Tables re-derive from the solver; m = 2/3 rows do not depend on τ —
+    // their fastest wavelength always fits (|k̃| > q/τ even at τ = 1).
+    let worst = 0;
+    for (const [i, j, mm, G] of [[0, 3, 2, GH_MODE2_GROWTH], [5, 12, 3, GH_MODE3_GROWTH]]) {
+        const q = GH_KINK_Q[j], it = GH_KINK_INV_TAU[i];
+        const g = I.fastestGrowth(I.goldHoyle(q), mm, { kAbsMin: it * q, lamMin: 1e-9 }).growth;
+        worst = Math.max(worst, rel(Number(g.toPrecision(6)), G[i][j]));
+    }
+    check('m = 2, 3 tables re-derive from fastestGrowth (2 sampled cells)', worst < 1e-9, `worst ${worst.toExponential(1)}`);
+    check('the length cut never binds m = 2, 3: every 1/τ row is the same, and |k̃| > q at every cell',
+        [GH_MODE2_GROWTH, GH_MODE3_GROWTH].every((G) => G.every((row) => row.every((v, j) => v === G[0][j])))
+        && GH_MODE2_K[0].every((k, j) => Math.abs(k) > GH_KINK_Q[j]));
+    // Force-free: the kink is fastest at τ = 4 at every q; m = 2 wins only
+    // where the kink's long wavelength is cut (1/τ = 0.9, q ≥ 1.4).
+    const qs = [0.5, 1, 1.4, 2, 3, 4];
+    const ratio4 = qs.map((q) => S.modeGrowth(1, q, 4) / S.modeGrowth(2, q, 4));
+    const ratioShort = qs.map((q) => S.modeGrowth(1, q, 1 / 0.9) / S.modeGrowth(2, q, 1 / 0.9));
+    check('force-free rope of 4 turns: the kink outgrows m = 2 at every twist (×1.3–3.2)',
+        ratio4.every((r) => r > 1.25) && S.modeGrowth(2, 2, 4) > S.modeGrowth(3, 2, 4), ratio4.map((r) => r.toFixed(2)).join(' '));
+    check('a rope just over one turn: m = 2 outgrows the cut kink at q ≥ 1.4, not below',
+        ratioShort.slice(2).every((r) => r < 1) && ratioShort[0] > 1, ratioShort.map((r) => r.toFixed(2)).join(' '));
+    check('modeGrowth(1) ≡ kinkGrowth and modeK(1) ≡ kinkK',
+        Object.is(S.modeGrowth(1, 1.7, 5), S.kinkGrowth(1.7, 5)) && Object.is(S.modeK(1, 1.7, 5), S.kinkK(1.7, 5)));
+
+    // Per-mode e-folds: the m = 1 entry IS the old number; the verdict reads
+    // the fastest mode and names it.
+    const sp = S.assessRope(P.ST_PATRICK_FIT.rope);
+    check('assessRope.modes[0] is the kink e-fold count; m = 2, 3 are smaller; dominant = 1',
+        Object.is(sp.modes[0].efolds, sp.efolds) && sp.modes[1].efolds < sp.efolds && sp.modes[2].efolds < sp.modes[1].efolds && sp.dominant === 1,
+        sp.modes.map((m) => m.efolds.toFixed(3)).join(' · '));
+    const fat = { ...P.ST_PATRICK_FIT.rope, twistTurns: 1.12, sigma1AuAu: 0.8, b1AuNt: 300 };
+    const fa = S.assessRope(fat);
+    check('a fat one-turn rope: m = 2 is fastest and the verdict names it', fa.dominant === 2 && fa.verdict.mode === 2
+        && /m = 2/.test(fa.verdict.text), `${fa.modes.map((m) => m.efolds.toFixed(2)).join(' · ')} — ${fa.verdict.id}`);
+
+    // The m ≥ 2 modes are INTERNAL: axis still, edge < 1 %, the peak moving
+    // inward as the twist grows.
+    const peaks = [];
+    let edgeMax = 0, axisMax = 0;
+    for (const q of [0.6, 1, 1.5, 2.5, 3.8]) {
+        for (const mm of [2, 3]) {
+            const sh = S.modeShape(mm, q, 4);
+            let im = 0;
+            sh.xi.forEach((v, i) => { if (Math.abs(v) > Math.abs(sh.xi[im])) im = i; });
+            if (mm === 2) peaks.push(sh.r[im]);
+            edgeMax = Math.max(edgeMax, Math.abs(sh.xi[sh.xi.length - 1]));
+            axisMax = Math.max(axisMax, Math.abs(sh.xi[0]));
+        }
+    }
+    check('m = 2, 3 modes are internal: axis ≤ 1 %, edge < 1 % of the peak, peak moving inward with twist',
+        axisMax <= 0.011 && edgeMax < 0.01 && peaks.every((r, i) => i === 0 || r <= peaks[i - 1]) && peaks[0] > 0.4 && peaks[4] < 0.2,
+        `edge ≤ ${edgeMax.toExponential(1)}, m = 2 peak r ${peaks.map((r) => r.toFixed(2)).join(' → ')}`);
+    // Two-sided shot: a sharply localised mode, joined in value AND slope;
+    // the one-sided shot (the negative control) grows again at the edge.
+    const hq = S.modeShape(3, 3.2, 4);
+    const one = I.eigenmode(I.goldHoyle(3.2), 3, hq.k, hq.lam, { twoSided: false });
+    check('a localised mode (m = 3, q 3.2) is shot from both ends and the halves meet in slope',
+        hq.twoSided && hq.joinSlope < 1e-6 && Math.abs(hq.xi[hq.xi.length - 1]) < 1e-3,
+        `join slope ${hq.joinSlope.toExponential(1)}, edge ${hq.xi[hq.xi.length - 1].toExponential(1)}`);
+    check('NEGATIVE CONTROL: shot from the axis alone it misses the boundary and grows at the edge',
+        Math.abs(one.residual) > 1 && Math.abs(one.xi[one.xi.length - 1]) > 0.05,
+        `𝔇 ${one.residual.toFixed(2)}, edge ${one.xi[one.xi.length - 1].toFixed(2)}`);
+    const kinkOne = S.modeShape(1, 1.5, 6);
+    check('a well-conditioned mode stays one-sided (the kink: twoSided false)', kinkOne.twoSided === false);
+
+    // The rope inside a train (§16) — the kernel's own trajectories.
+    const k = await loadFluxRopeKernel(await readFile(fileURLToPath(new URL('../js/flux-rope-wasm/flux_rope_core.wasm', import.meta.url))));
+    const G = P.GANNON_FIT;
+    k.setRopes(G.interactionRopes);
+    k.setInteraction({ enabled: false });
+    const off = S.assessTrain(k, G.interactionRopes);
+    const idErr = Math.max(...off.flatMap((x) => x.train.modes.map((m, j) => rel(m.efolds, x.alone.modes[j].efolds))));
+    check('interaction off: the train walk IS assessRope (kernel probes = the §5 closed form)', idErr < 1e-12,
+        `worst ${idErr.toExponential(1)}`);
+    k.setInteraction({ enabled: true, ...G.interaction });
+    const on = S.assessTrain(k, G.interactionRopes);
+    check('Gannon, interaction on: the follower rides the wake — sooner, and fewer e-folds',
+        on[1].train.transitH < on[1].alone.transitH - 5 && on[1].dN < -0.03 && on[1].train.maxBoost === 1,
+        `${on[1].alone.transitH.toFixed(1)} → ${on[1].train.transitH.toFixed(1)} h, ΔN ${on[1].dN.toFixed(3)}`);
+    check('Gannon, interaction on: the leader is squeezed (field ×1.3+) on an unchanged trajectory',
+        on[0].train.maxBoost > 1.3 && rel(on[0].train.transitH, on[0].alone.transitH) < 1e-9 && Math.abs(on[0].dN) > 1e-4,
+        `B ×${on[0].train.maxBoost.toFixed(2)}, ΔN ${on[0].dN.toFixed(4)}`);
+    const noSq = S.assessTrainRope(G.interactionRopes[0], { ...S.trainProbe(k, 0), rearC: () => 0 });
+    check('NEGATIVE CONTROL: the leader’s change is the squeeze — remove rear_c and it flies as if alone',
+        rel(noSq.efolds, on[0].alone.efolds) < 1e-12);
+    const fcRope = { ...G.interactionRopes[0], frontC: 0.6 };
+    check('the static §15 front lobe is not a train effect: front_c leaves the walk unchanged',
+        Object.is(S.assessTrainRope(fcRope, S.trainProbe(k, 0)).efolds, on[0].train.efolds));
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall flux-rope instability checks passed');

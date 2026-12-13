@@ -1031,6 +1031,52 @@ The layer now draws its own numbers (`js/flux-rope/kink-view.js`, a renderer):
 - The stability MAP (both pages) is the baked growth over (q, 1/τ) with each
   rope's transit path q₀ → q₁ and its members at 1 AU — ≤ 3 ropes in colour.
 
+**The m = 2 and m = 3 modes, and the rope inside a train (2026-12-13).**
+- The bake writes `GH_MODE2_*` / `GH_MODE3_*` (growth and k̃, same grid,
+  same finite-length cut, one worker thread per mode); `modeGrowth(m, q, τ)`
+  / `modeK` / `modeShape` are `kinkGrowth` / `kinkK` / `kinkShape` for any m
+  (m = 1 IS the old function, gated with `Object.is`). `assessRope` carries
+  every mode's e-folds (`modes`, `dominant`; `efolds` stays the kink's,
+  unchanged), the ensemble summary carries per-mode quantiles, and the
+  verdict and `kinkMargin` read the FASTEST mode.
+- MEASURED: the length cut NEVER binds m = 2, 3 — their fastest |k̃| exceeds
+  q (≈ 1.8–2.8 q), so every 1/τ row of their tables is the same. In a
+  force-free rope the kink outgrows m = 2 by ×1.3–3.2 at τ = 4; m = 2 wins
+  only where the cut removes the kink's long wavelength (1/τ = 0.9, q ≥ 1.4),
+  which needs σ/d ≳ 0.6 — fatter than any CME. The verdict names the mode
+  when it happens (gated on a deliberately fat one-turn rope).
+- MEASURED: m = 2, 3 are INTERNAL too. ξ is zero on the axis, peaks on one
+  flux surface (r ≈ 0.44 R at q 0.6, 0.17 R at q 3.8, moving inward with
+  twist) and the edge moves < 1 % of the peak. The pictures therefore show
+  that inner surface (shaded amber in the tube, rings at r_peak·σ on the
+  stage) inside a boundary that barely moves — never a warped boundary.
+- At high twist these modes are so localised that 𝔇(λ) is a near-STEP: λ is
+  pinned to ~1e-6 (the tables stand) but the outward shot at that λ still
+  carries the edge-growing solution (𝔇 −6.4, ξ(R) 0.08 for m = 3 at q 3.2
+  — the gate's NEGATIVE CONTROL). `eigenmode` then shoots from BOTH ends
+  (inward RK4 from the free-boundary condition, joined in value at the
+  peak); the halves meet in slope to ~1e-9 (gated). Well-conditioned modes
+  (every kink) stay one-sided, bit-for-bit as before.
+- `assessTrainRope(rope, trainProbe(kernel, i))` walks the SAME e-fold
+  integral along the kernel's own per-rope probes (apex, σ, §16 rear_c), so a
+  follower in its leader's wake and any v1.6 train physics come for free.
+  The §16 squeeze enters as a UNIFORM squeeze at its azimuthal mean
+  f̄ = 1 − rear_c/2 (radius σf̄, field B/f̄, density n/f̄² ⇒ v_A unchanged,
+  q·f̄) — a stated approximation of a one-sided squeeze; the static §15
+  front lobe is a fitted profile shape and is left out, as `assessRope`
+  leaves it out (gated). With interaction off the walk IS `assessRope`
+  (2e-16). MEASURED on Gannon (interaction on): the follower arrives 9.5 h
+  sooner through the wake and grows LESS (0.53 → 0.47 e-folds); the leader's
+  rear is squeezed to field ×1.44 late in transit, which thins it, lowers q
+  and moves its count by −0.004 — removing rear_c (the control) restores the
+  solo count exactly. Flying together makes neither rope kink.
+- Pages: the simulator's panel has a mode selector (tube, cross-section,
+  growth track, map and stage overlay follow it), a train table (in train vs
+  alone, the squeeze, the transit change; rows select the rope), the mode
+  spectrum (`drawModeSpectrum`: three small multiples on one e-fold scale,
+  bar = in the train, tick = alone) and every rope's track on one clock;
+  the Compounding Watch adds the spectrum and the per-mode lines.
+
 **Not modelled, stated.** The rope is straight, uniformly twisted and
 isolated (no ambient field or flow shear); growth is linear and
 quasi-static; the corona below 21.5 R☉ — where eruption-time kinking

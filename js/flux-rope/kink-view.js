@@ -23,6 +23,17 @@
  * are the unperturbed Gold–Hoyle lines (dθ/dz = q, uniform twist) carried
  * by the same displacement.
  *
+ * THE HIGHER MODES (m = 2 elliptical, m = 3 triangular) are drawn by the
+ * same rule in its general form: the surface of radius r₀ moves RADIALLY by
+ * ε ξ(r₀) cos(mθ + kz). For m ≥ 2, ξ ~ r^(m−1): the axis stays put, and —
+ * MEASURED, like the kink — the mode is INTERNAL too: ξ peaks on one flux
+ * surface inside the rope (r ≈ 0.2–0.56 R, moving inward as the twist
+ * grows) and the outer boundary moves < 1 % of that. So the picture is that
+ * inner surface (shaded amber) squeezed into a twisting ellipse (m = 2) or
+ * pinched into three lobes (m = 3), with its CRESTS (cos = 1) as amber
+ * lines, inside a boundary that barely moves. m = 1 keeps the
+ * shifted-circle form (equal to first order, exact for a circle).
+ *
  * DISPLAY CHOICES (each printed by the page beside the picture): a straight
  * segment of the rope two kink wavelengths long, lengths in units of the
  * rope radius R; an optional, PRINTED amplitude multiplier, because the
@@ -72,6 +83,7 @@ function xiAt(shape, r) {
 export function drawKinkTube(canvas, { shape, q = 1, eps = 0, yaw = 0.6, pitch = 0.42 } = {}) {
     const { ctx, w, h } = setup(canvas);
     const k = shape ? shape.k : 0;
+    const m = shape?.m ?? 1;
     const lam = shape ? shape.wavelengthR : 8;
     const Lz = Math.min(18, 2 * lam);                       // two wavelengths
     const scale = Math.min((w - 24) / Lz, (h - 30) / 3.4);  // px per R
@@ -86,33 +98,42 @@ export function drawKinkTube(canvas, { shape, q = 1, eps = 0, yaw = 0.6, pitch =
         };
     };
     const shift = (r0, z) => {
-        if (!shape) return [0, 0];
+        if (!shape || m !== 1) return [0, 0];
         const a = eps * xiAt(shape, r0);
         return [a * Math.cos(-k * z), a * Math.sin(-k * z)];
     };
+    // The point at (r₀, θ, z) of the deformed rope: for m = 1 the circle
+    // shifted; for m ≥ 2 the radius r₀ + ε ξ(r₀) cos(mθ + kz).
+    const at = (r0, th, z) => {
+        if (m === 1 || !shape) { const s = shift(r0, z); return [r0 * Math.cos(th) + s[0], r0 * Math.sin(th) + s[1]]; }
+        const rr = r0 + eps * xiAt(shape, r0) * Math.cos(m * th + k * z);
+        return [rr * Math.cos(th), rr * Math.sin(th)];
+    };
+    // Where an m ≥ 2 mode lives: the radius of its largest ξ.
+    let rPeak = 1;
+    if (shape && m !== 1) {
+        let im = 0;
+        shape.xi.forEach((v, i) => { if (Math.abs(v) > Math.abs(shape.xi[im])) im = i; });
+        rPeak = shape.r[im];
+    }
     const light = (() => { const v = [0.55, 0.65, 0.52]; const n = Math.hypot(...v); return v.map((c) => c / n); })();
 
     // Boundary surface r = 1 as shaded quads, painter-sorted.
     const NT = 36, NZ = Math.max(48, Math.round(Lz * 6));
     const quads = [];
-    for (let iz = 0; iz < NZ; iz++) {
+    const shells = shape && m !== 1 ? [1, rPeak] : [1];
+    for (const rs of shells) for (let iz = 0; iz < NZ; iz++) {
         const z0 = Lz * iz / NZ, z1 = Lz * (iz + 1) / NZ;
-        const s0 = shift(1, z0), s1 = shift(1, z1);
         for (let it = 0; it < NT; it++) {
             const t0 = TAU * it / NT, t1 = TAU * (it + 1) / NT;
-            const pts = [
-                proj(Math.cos(t0) + s0[0], Math.sin(t0) + s0[1], z0),
-                proj(Math.cos(t1) + s0[0], Math.sin(t1) + s0[1], z0),
-                proj(Math.cos(t1) + s1[0], Math.sin(t1) + s1[1], z1),
-                proj(Math.cos(t0) + s1[0], Math.sin(t0) + s1[1], z1),
-            ];
+            const pts = [[t0, z0], [t1, z0], [t1, z1], [t0, z1]].map(([t, z]) => proj(...at(rs, t, z), z));
             const tm = 0.5 * (t0 + t1);
             // Normal in view space (radial, rotated like the points).
             const nx = Math.cos(tm), ny = Math.sin(tm);
             const xr = nx * cy_ - ny * sy_, yr = nx * sy_ + ny * cy_;
             const nv = [0, yr * cp + xr * sp, xr * cp - yr * sp];
             const lam_ = Math.max(0, nv[1] * light[1] + nv[2] * light[2] + nv[0] * light[0]);
-            quads.push({ pts, depth: pts.reduce((s, p) => s + p.depth, 0) / 4, lam: lam_, front: nv[2] > 0 });
+            quads.push({ pts, depth: pts.reduce((s, p) => s + p.depth, 0) / 4, lam: lam_, front: nv[2] > 0, inner: rs !== 1 });
         }
     }
     quads.sort((a, b) => a.depth - b.depth);
@@ -127,8 +148,8 @@ export function drawKinkTube(canvas, { shape, q = 1, eps = 0, yaw = 0.6, pitch =
             const seg = [];
             const NZL = NZ * 2;
             for (let i = 0; i <= NZL; i++) {
-                const z = Lz * i / NZL, th = th0 + q * z, s = shift(r0, z);
-                seg.push(proj(r0 * Math.cos(th) + s[0], r0 * Math.sin(th) + s[1], z));
+                const z = Lz * i / NZL, th = th0 + q * z;
+                seg.push(proj(...at(r0, th, z), z));
             }
             lines.push({ r0, seg });
         }
@@ -155,22 +176,44 @@ export function drawKinkTube(canvas, { shape, q = 1, eps = 0, yaw = 0.6, pitch =
     strokeLines(false);
     for (const qd of quads) {
         const c = 0.25 + 0.75 * qd.lam;
-        ctx.fillStyle = qd.front
-            ? `rgba(${Math.round(40 + 60 * c)},${Math.round(90 + 90 * c)},${Math.round(140 + 100 * c)},0.20)`
-            : `rgba(30,50,90,0.16)`;
+        ctx.fillStyle = qd.inner
+            ? `rgba(${Math.round(150 + 90 * c)},${Math.round(95 + 60 * c)},${Math.round(10 + 20 * c)},${qd.front ? 0.30 : 0.12})`
+            : qd.front
+                ? `rgba(${Math.round(40 + 60 * c)},${Math.round(90 + 90 * c)},${Math.round(140 + 100 * c)},0.20)`
+                : `rgba(30,50,90,0.16)`;
         ctx.beginPath();
         ctx.moveTo(qd.pts[0].X, qd.pts[0].Y);
         for (let i = 1; i < 4; i++) ctx.lineTo(qd.pts[i].X, qd.pts[i].Y);
         ctx.closePath(); ctx.fill();
     }
-    // The kinked axis — the helix of radius ε ξ(0).
-    ctx.strokeStyle = AXIS_COL; ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    for (let i = 0; i <= NZ * 2; i++) {
-        const z = Lz * i / (NZ * 2), s = shift(0, z), p = proj(s[0], s[1], z);
-        if (i === 0) ctx.moveTo(p.X, p.Y); else ctx.lineTo(p.X, p.Y);
+    if (m === 1 || !shape) {
+        // The kinked axis — the helix of radius ε ξ(0).
+        ctx.strokeStyle = AXIS_COL; ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let i = 0; i <= NZ * 2; i++) {
+            const z = Lz * i / (NZ * 2), s = shift(0, z), p = proj(s[0], s[1], z);
+            if (i === 0) ctx.moveTo(p.X, p.Y); else ctx.lineTo(p.X, p.Y);
+        }
+        ctx.stroke();
+    } else {
+        // The m crests of the surface where the mode lives (r = rPeak):
+        // θ = −(kz)/m + 2πj/m, where it stands out by ε ξ. Back halves faint.
+        const NZC = NZ * 2;
+        for (let j = 0; j < m; j++) {
+            for (let i = 1; i <= NZC; i++) {
+                const za = Lz * (i - 1) / NZC, zb = Lz * i / NZC;
+                const ta = (-k * za + TAU * j) / m, tb = (-k * zb + TAU * j) / m;
+                const a = proj(...at(rPeak, ta, za), za), b = proj(...at(rPeak, tb, zb), zb);
+                const front = a.depth + b.depth > 0;
+                ctx.strokeStyle = front ? AXIS_COL : 'rgba(242,166,0,0.28)';
+                ctx.lineWidth = front ? 2.2 : 1.2;
+                ctx.beginPath(); ctx.moveTo(a.X, a.Y); ctx.lineTo(b.X, b.Y); ctx.stroke();
+            }
+        }
+        // The axis stays straight for m ≥ 2 (ξ(0) = 0).
+        ctx.strokeStyle = 'rgba(242,166,0,0.6)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(a0.X, a0.Y); ctx.lineTo(a1.X, a1.Y); ctx.stroke();
     }
-    ctx.stroke();
     strokeLines(true);
 
     // Wavelength ruler under the tube.
@@ -180,13 +223,13 @@ export function drawKinkTube(canvas, { shape, q = 1, eps = 0, yaw = 0.6, pitch =
         ctx.beginPath(); ctx.moveTo(xA, yR - 4); ctx.lineTo(xA, yR + 4); ctx.moveTo(xA, yR); ctx.lineTo(xB, yR);
         ctx.moveTo(xB, yR - 4); ctx.lineTo(xB, yR + 4); ctx.stroke();
         ctx.fillStyle = INK_DIM; ctx.font = '10px system-ui, sans-serif'; ctx.textBaseline = 'middle';
-        ctx.fillText(`one kink wavelength = ${lam.toFixed(1)} R`, xB + 6, yR);
+        ctx.fillText(`one ${m === 1 ? 'kink' : `m = ${m}`} wavelength = ${lam.toFixed(1)} R`, xB + 6, yR);
     } else {
         ctx.fillStyle = INK_DIM; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('no kink mode — this rope cannot host one', cx, h - 12);
+        ctx.fillText('no unstable mode here — this rope cannot host one', cx, h - 12);
         ctx.textAlign = 'left';
     }
-    return { Lz, scale };
+    return { Lz, scale, rPeak };
 }
 
 // ── 2. The cross-section and the eigenfunction ────────────────────────────
@@ -197,6 +240,7 @@ export function drawKinkTube(canvas, { shape, q = 1, eps = 0, yaw = 0.6, pitch =
  */
 export function drawCrossSection(canvas, { shape, eps = 0 } = {}) {
     const { ctx, w, h } = setup(canvas);
+    const m = shape?.m ?? 1;
     const half = Math.min(h, w * 0.45);
     const cx = half / 2 + 6, cy = h / 2, R = half / 2 - 12;
     ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(139,148,173,0.5)'; ctx.lineWidth = 1;
@@ -205,9 +249,32 @@ export function drawCrossSection(canvas, { shape, eps = 0 } = {}) {
         const r0 = i / 10, s = shape ? eps * xiAt(shape, r0) : 0;
         ctx.strokeStyle = `rgba(170,235,255,${0.25 + 0.5 * (1 - r0)})`;
         ctx.lineWidth = i === 10 ? 1.6 : 1;
-        ctx.beginPath(); ctx.arc(cx + s * R, cy, r0 * R, 0, TAU); ctx.stroke();
+        ctx.beginPath();
+        if (m === 1) ctx.arc(cx + s * R, cy, r0 * R, 0, TAU);
+        else {
+            // r = r₀ + ε ξ(r₀) cos(mθ): an ellipse (m = 2), a trefoil (m = 3).
+            for (let j = 0; j <= 96; j++) {
+                const th = TAU * j / 96, rr = (r0 + s * Math.cos(m * th)) * R;
+                const X = cx + rr * Math.cos(th), Y = cy - rr * Math.sin(th);
+                if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+            }
+        }
+        ctx.stroke();
     }
-    const s0 = shape ? eps * xiAt(shape, 0) : 0;
+    if (shape && m !== 1) {
+        let im = 0;
+        shape.xi.forEach((v, i) => { if (Math.abs(v) > Math.abs(shape.xi[im])) im = i; });
+        const r0 = shape.r[im], s = eps * shape.xi[im];
+        ctx.strokeStyle = AXIS_COL; ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let j = 0; j <= 96; j++) {
+            const th = TAU * j / 96, rr = (r0 + s * Math.cos(m * th)) * R;
+            const X = cx + rr * Math.cos(th), Y = cy - rr * Math.sin(th);
+            if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+        }
+        ctx.stroke();
+    }
+    const s0 = shape && m === 1 ? eps * xiAt(shape, 0) : 0;
     ctx.fillStyle = AXIS_COL; ctx.beginPath(); ctx.arc(cx + s0 * R, cy, 3.2, 0, TAU); ctx.fill();
     ctx.strokeStyle = INK_DIM; ctx.beginPath(); ctx.arc(cx, cy, 2, 0, TAU); ctx.stroke();
     ctx.fillStyle = INK_DIM; ctx.font = '10px system-ui, sans-serif';
@@ -226,7 +293,7 @@ export function drawCrossSection(canvas, { shape, eps = 0 } = {}) {
     for (const v of [0, 0.5, 1]) ctx.fillText(v.toFixed(1), x0 + v * (x1 - x0), y1 + 4);
     ctx.fillText('r / R', (x0 + x1) / 2, y1 + 14);
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText('ξ(r) / ξ(0) — the mode', x0, 10);
+    ctx.fillText(m === 1 ? 'ξ(r) / ξ(0) — the mode' : `ξ(r) / max ξ — the m = ${m} mode`, x0, 10);
     if (shape) {
         ctx.strokeStyle = AXIS_COL; ctx.lineWidth = 2;
         ctx.beginPath();
@@ -237,7 +304,7 @@ export function drawCrossSection(canvas, { shape, eps = 0 } = {}) {
         ctx.stroke();
         const xe = shape.xi[shape.xi.length - 1];
         ctx.fillStyle = INK; ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'right';
-        ctx.fillText(`edge ${(100 * xe).toFixed(0)} %`, x1, y1 - xe * (y1 - y0) - 6);
+        ctx.fillText(`edge ${(100 * Math.abs(xe)).toFixed(xe !== 0 && Math.abs(xe) < 0.01 ? 1 : 0)} %`, x1, y1 - Math.max(0, xe) * (y1 - y0) - 6);
         ctx.textAlign = 'left';
     }
 }
@@ -250,16 +317,25 @@ export function drawCrossSection(canvas, { shape, eps = 0 } = {}) {
  * q(t) = 2τσ/d. One y scale each — never a dual axis.
  * opts: { track, nowH, nonlinear, hoverH }
  */
-export function drawGrowthTrack(canvas, { track, nowH = null, nonlinear = Math.log(100), hoverH = null } = {}) {
+export function drawGrowthTrack(canvas, {
+    track, nowH = null, nonlinear = Math.log(100), hoverH = null, mode = 1, series = null,
+} = {}) {
     const { ctx, w, h } = setup(canvas);
-    if (!track?.length) return null;
-    const tEnd = track[track.length - 1].t / 3600;
+    // `series` (several ropes on ONE train-time axis): [{ track, color,
+    // offsetH (launch, h after the epoch), active, label }]. Without it the
+    // single `track` is drawn against hours since its own launch.
+    const S = series?.length ? series : (track?.length ? [{ track, color: AXIS_COL, offsetH: 0, active: true }] : []);
+    if (!S.length) return null;
+    const nKey = mode === 1 ? 'N' : `N${mode}`;
+    const tEnd = Math.max(...S.map((r) => r.offsetH + r.track[r.track.length - 1].t / 3600));
+    const all = (key) => S.flatMap((r) => r.track.map((st) => st[key] ?? 0));
     const x0 = 34, x1 = w - 8;
+    const mName = mode === 1 ? 'kink' : mode === 2 ? 'm = 2 (elliptical)' : 'm = 3 (triangular)';
     const panels = [
-        { key: 'N', label: 'kink e-folds N', top: 14, bot: h * 0.5 - 6,
-          max: Math.max(nonlinear * 1.15, ...track.map((s) => s.N)), fmt: (v) => v.toFixed(1) },
+        { key: nKey, label: `${mName} e-folds N`, top: 14, bot: h * 0.5 - 6,
+          max: Math.max(nonlinear * 1.15, ...all(nKey)), fmt: (v) => v.toFixed(1) },
         { key: 'q', label: 'twist q = 2τσ/d', top: h * 0.5 + 12, bot: h - 22,
-          max: Math.max(1, ...track.map((s) => s.q)) * 1.1, fmt: (v) => v.toFixed(1) },
+          max: Math.max(1, ...all('q')) * 1.1, fmt: (v) => v.toFixed(1) },
     ];
     const X = (hh) => x0 + Math.min(1, hh / tEnd) * (x1 - x0);
     ctx.font = '10px system-ui, sans-serif';
@@ -273,17 +349,26 @@ export function drawGrowthTrack(canvas, { track, nowH = null, nonlinear = Math.l
         }
         ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = INK_DIM;
         ctx.fillText(P.label, x0, P.top - 3);
-        if (P.key === 'N') {
+        if (P.key === nKey) {
             ctx.setLineDash([5, 4]); ctx.strokeStyle = '#ffb36b'; ctx.lineWidth = 1;
             ctx.beginPath(); ctx.moveTo(x0, Y(nonlinear)); ctx.lineTo(x1, Y(nonlinear)); ctx.stroke(); ctx.setLineDash([]);
             ctx.fillStyle = '#ffb36b'; ctx.textAlign = 'right';
             ctx.fillText(`nonlinear: 1 % seed → full radius (${nonlinear.toFixed(1)})`, x1, Y(nonlinear) - 4);
             ctx.textAlign = 'left';
         }
-        ctx.strokeStyle = P.key === 'N' ? AXIS_COL : '#9dc8f7'; ctx.lineWidth = 2;
-        ctx.beginPath();
-        track.forEach((s, i) => { const xx = X(s.t / 3600), yy = Y(s[P.key]); if (i) ctx.lineTo(xx, yy); else ctx.moveTo(xx, yy); });
-        ctx.stroke();
+        // Inactive ropes first, thinner; the active rope on top.
+        for (const r of [...S].sort((a, b) => (a.active ? 1 : 0) - (b.active ? 1 : 0))) {
+            ctx.strokeStyle = S.length === 1 ? (P.key === 'q' ? '#9dc8f7' : AXIS_COL) : r.color;
+            ctx.lineWidth = r.active ? 2.4 : 1.3;
+            ctx.globalAlpha = r.active || S.length === 1 ? 1 : 0.8;
+            ctx.beginPath();
+            r.track.forEach((st, i) => {
+                const xx = X(r.offsetH + st.t / 3600), yy = Y(st[P.key] ?? 0);
+                if (i) ctx.lineTo(xx, yy); else ctx.moveTo(xx, yy);
+            });
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+        }
     }
     ctx.fillStyle = INK_DIM; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     for (let i = 0; i <= 4; i++) {
@@ -299,6 +384,63 @@ export function drawGrowthTrack(canvas, { track, nowH = null, nonlinear = Math.l
     mark(nowH, 'rgba(79,195,247,0.9)', []);
     mark(hoverH, 'rgba(205,213,228,0.6)', [2, 3]);
     return { x0, x1, tEnd };
+}
+
+// ── 3b. Which mode, which rope ───────────────────────────────────────────
+
+/**
+ * The mode spectrum of every rope: three small multiples (m = 1 kink,
+ * m = 2 elliptical, m = 3 triangular) on ONE shared e-fold scale, one bar
+ * per rope in its colour. A rope flying in a train draws its TRAIN value as
+ * the bar and its value flown ALONE as a hollow tick — the difference is
+ * what the other ropes did to it (spec §16 wake + squeeze). The dashed line
+ * is the nonlinear line. Returns the layout for hover.
+ * opts: { ropes: [{ label, color, train: [N1,N2,N3] | null, alone: [N1,N2,N3] }],
+ *         nonlinear, selected (m highlighted) }
+ */
+export function drawModeSpectrum(canvas, { ropes = [], nonlinear = Math.log(100), selected = 1 } = {}) {
+    const { ctx, w, h } = setup(canvas);
+    if (!ropes.length) return null;
+    const vals = ropes.flatMap((r) => [...(r.train || []), ...(r.alone || [])]).filter(Number.isFinite);
+    const vMax = Math.max(nonlinear * 1.15, ...vals);
+    const top = 30, bot = h - 18, gap = 14;
+    const colW = (w - 12 - 2 * gap) / 3;
+    const names = ['m = 1 kink', 'm = 2 elliptical', 'm = 3 triangular'];
+    ctx.font = '10px system-ui, sans-serif';
+    const cols = [];
+    for (let c = 0; c < 3; c++) {
+        const cx0 = 6 + c * (colW + gap), cx1 = cx0 + colW;
+        const X = (v) => cx0 + Math.min(1, Math.max(0, v) / vMax) * (cx1 - cx0);
+        cols.push({ x0: cx0, x1: cx1 });
+        if (c + 1 === selected) {
+            ctx.fillStyle = 'rgba(242,166,0,0.07)'; ctx.fillRect(cx0 - 4, 4, colW + 8, h - 8);
+        }
+        ctx.fillStyle = c + 1 === selected ? AXIS_COL : INK;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.fillText(names[c], cx0, 6);
+        ctx.strokeStyle = GRID_INK; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(cx0, top - 4); ctx.lineTo(cx0, bot); ctx.stroke();
+        ctx.setLineDash([4, 3]); ctx.strokeStyle = '#ffb36b';
+        ctx.beginPath(); ctx.moveTo(X(nonlinear), top - 6); ctx.lineTo(X(nonlinear), bot); ctx.stroke(); ctx.setLineDash([]);
+        const rowH = Math.min(22, (bot - top) / ropes.length);
+        ropes.forEach((r, i) => {
+            const y = top + i * rowH, bh = Math.max(5, rowH * 0.55);
+            const vT = r.train?.[c], vA = r.alone?.[c];
+            const v = Number.isFinite(vT) ? vT : vA;
+            ctx.fillStyle = r.color;
+            if (Number.isFinite(v)) ctx.fillRect(cx0, y, Math.max(1, X(v) - cx0), bh);
+            if (Number.isFinite(vT) && Number.isFinite(vA)) {
+                ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+                ctx.beginPath(); ctx.moveTo(X(vA), y - 2); ctx.lineTo(X(vA), y + bh + 2); ctx.stroke();
+            }
+            ctx.fillStyle = INK_DIM; ctx.textBaseline = 'middle';
+            if (Number.isFinite(v)) ctx.fillText(v.toFixed(2), Math.min(cx1 - 24, X(v) + 4), y + bh / 2);
+        });
+        ctx.fillStyle = INK_DIM; ctx.textBaseline = 'top';
+        ctx.fillText('0', cx0, bot + 3);
+        ctx.textAlign = 'right'; ctx.fillText(`${vMax.toFixed(1)} e-folds`, cx1, bot + 3);
+    }
+    return { cols, top, bot, vMax };
 }
 
 // ── 4. The stability map ─────────────────────────────────────────────────

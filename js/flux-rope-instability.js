@@ -466,16 +466,29 @@ export function fastestGrowth(profile, mm, {
  * displacement slides points ALONG each surface and does not change its
  * shape at first order, which is why ξ_r alone draws the deformed rope.
  *
- * Returns { r, xi, nodes, residual } — `nodes` the sign changes of ξ inside
+ * Returns { r, xi, nodes, residual, twoSided, rMatch, joinSlope } — `nodes` the sign changes of ξ inside
  * (0, R) (the fastest mode is the nodeless one), `residual` the normalised
  * dispersion 𝔇 at λ (≈ 0 when λ is an eigenvalue — the caller's check).
  */
-export function eigenmode(profile, mm, k, lam, { n = 49, boundary = 'free' } = {}) {
+export function eigenmode(profile, mm, k, lam, { n = 49, boundary = 'free', twoSided = 'auto' } = {}) {
     const rec = [];
     // Tight tolerance: the samples are drawn, and Hermite between adaptive
     // steps is only as good as the step density (rtol 1e-8 left 2e-5).
     const end = integrate(profile, mm, k, lam, { record: rec, rtol: 1e-11, atol: 1e-16 });
     if (!end || rec.length < 2) return null;
+    const residual = dispersion(profile, mm, k, lam, { boundary });
+    // A sharply LOCALISED mode (m ≥ 2 at high twist, measured) makes 𝔇 a
+    // near-step in λ: λ is pinned to ~1e-6 but the outward shot at that λ
+    // still carries the solution that GROWS toward the edge, and the drawn
+    // ξ(r) rises again at r → R (an artefact — the residual says so). Then
+    // shoot from BOTH ends: outward from the axis to the mode's peak, inward
+    // from the free-boundary condition at R, joined in value at the peak.
+    const useTwo = boundary === 'free' && (twoSided === true || (twoSided === 'auto' && !(Math.abs(residual) < 1e-6)));
+    let joinSlope = null, rMatch = null;
+    if (useTwo) {
+        const two = twoSidedShot(profile, mm, k, lam, rec);
+        if (two) { rec.length = 0; rec.push(...two.rec); joinSlope = two.joinSlope; rMatch = two.rMatch; }
+    }
     const rs = new Float64Array(n), xs = new Float64Array(n);
     let j = 0;
     for (let i = 0; i < n; i++) {
@@ -496,7 +509,49 @@ export function eigenmode(profile, mm, k, lam, { n = 49, boundary = 'free' } = {
     for (let i = 0; i < n; i++) xs[i] = sgn * xs[i] / (mx || 1);
     let nodes = 0;
     for (let i = 1; i < n - 1; i++) if (xs[i] * xs[i + 1] < 0) nodes++;
-    return { m: mm, k, lam, r: rs, xi: xs, nodes, residual: dispersion(profile, mm, k, lam, { boundary }) };
+    return { m: mm, k, lam, r: rs, xi: xs, nodes, residual, twoSided: useTwo && rMatch != null, rMatch, joinSlope };
+}
+
+/**
+ * The inward half of a two-sided shot (eigenmode, above). `rec` is the
+ * outward record [r, ξ, P]; the join is its FIRST local maximum of |ξ|
+ * (the mode's peak, before any edge-growing contamination). Inward: fixed-
+ * step RK4 from r = 1 with ξ(1) = 1 and P(1) = f ξ'(1) from the free
+ * boundary, D ξ'(R) = −[λ + k²|B|² + λ M K_m/(κ(−K_m'))] ξ(R) — the
+ * condition 𝔇 = 0 itself. Returns the joined record, or null.
+ */
+function twoSidedShot(profile, mm, k, lam, rec) {
+    let j = 1;
+    while (j < rec.length - 1 && Math.abs(rec[j + 1][1]) >= Math.abs(rec[j][1])) j++;
+    if (j >= rec.length - 2) return null;                      // monotone: nothing to fix
+    const rm = rec[j][0], xm = rec[j][1];
+    const c1 = coefficients(profile, mm, k, lam, 1);
+    const B2 = c1.bt * c1.bt + c1.bz * c1.bz;
+    const dxi1 = -(lam + k * k * B2 + lam * exteriorFactor(mm, k)) / c1.D;
+    let y = [1, c1.f * dxi1];
+    const N = 6000, h = (1 - rm) / N;
+    const fn = (rr, yy) => rhs(profile, mm, k, lam, rr, yy);
+    const inward = [[1, y[0], y[1]]];
+    let r = 1;
+    for (let i = 0; i < N; i++) {
+        const k1 = fn(r, y);
+        const k2 = fn(r - h / 2, [y[0] - h / 2 * k1[0], y[1] - h / 2 * k1[1]]);
+        const k3 = fn(r - h / 2, [y[0] - h / 2 * k2[0], y[1] - h / 2 * k2[1]]);
+        const k4 = fn(r - h, [y[0] - h * k3[0], y[1] - h * k3[1]]);
+        y = [y[0] - h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]),
+            y[1] - h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1])];
+        r = 1 - (i + 1) * h;
+        if (!Number.isFinite(y[0]) || !Number.isFinite(y[1])) return null;
+        if (i % 20 === 19 || i === N - 1) inward.push([r, y[0], y[1]]);
+    }
+    const sc = xm / (y[0] || 1e-300);
+    // How well the two halves meet in SLOPE (they meet in value by
+    // construction): |ΔP| on the scale f ξ / r at the join.
+    const fm = coefficients(profile, mm, k, lam, rm).f;
+    const joinSlope = Math.abs(rec[j][2] - y[1] * sc) / (Math.abs(fm * xm / rm) + 1e-300);
+    const out = rec.slice(0, j + 1);
+    for (let i = inward.length - 2; i >= 0; i--) out.push([inward[i][0], inward[i][1] * sc, inward[i][2] * sc]);
+    return { rec: out, rMatch: rm, joinSlope };
 }
 
 /** Growth of modes 1…mMax; `dominant` is the fastest. */

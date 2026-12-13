@@ -134,7 +134,7 @@ test.describe('flux-rope simulator', () => {
         await expect(page.locator('#fr-s-phit')).not.toHaveText('—', { timeout: 20_000 });
         const panel = page.locator('#fr-kink-panel');
         // Default event: a fitted rope that arrives coherent.
-        await expect(page.locator('#fr-kink-n')).toHaveText(/^\d+\.\d\d$/, { timeout: 10_000 });
+        await expect(page.locator('#fr-kink-n')).toHaveText(/^\d+\.\d\d · \d+\.\d\d · \d+\.\d\d$/, { timeout: 10_000 });   // m = 1 · 2 · 3
         await expect(page.locator('#fr-kink-frac')).toHaveText(/%$/);
         expect(['quiet', 'growing']).toContain(await panel.getAttribute('data-verdict'));
         const n0 = parseFloat(await panel.getAttribute('data-efolds'));
@@ -195,6 +195,44 @@ test.describe('flux-rope simulator', () => {
         await page.locator('#p-profile').selectOption('lundquist');
         await expect(panel).toHaveAttribute('data-wavelength-r', '', { timeout: 10_000 });
         await expect(page.locator('#fr-kink-margin')).toHaveText(/Lundquist/);
+        expect(errors, errors.join('\n')).toHaveLength(0);
+    });
+
+    test('higher modes + every rope in the train (spec §22, §16)', async ({ page }) => {
+        await expect(page.locator('#fr-s-phit')).not.toHaveText('—', { timeout: 20_000 });
+        const panel = page.locator('#fr-kink-panel');
+        await page.locator('#fr-play').click();
+        await page.locator('#fr-time').fill('24');
+        await expect(panel).toHaveAttribute('data-efolds-modes', /^[\d.]+,[\d.]+,[\d.]+$/, { timeout: 10_000 });
+        // Force-free: the kink outgrows m = 2 and m = 3.
+        const [n1, n2, n3] = (await panel.getAttribute('data-efolds-modes')).split(',').map(Number);
+        expect(n1).toBeGreaterThan(n2); expect(n2).toBeGreaterThan(n3);
+        await expect(panel).toHaveAttribute('data-dominant', '1');
+        // m = 2: the axis stays put (ξ(0) ≈ 0) and the mode squeezes an INNER surface.
+        await page.locator('#fr-kink-m2').click();
+        await expect(panel).toHaveAttribute('data-mode', '2');
+        expect(parseFloat(await panel.getAttribute('data-axis-xi'))).toBeLessThan(0.02);
+        await expect(page.locator('#fr-kink-tube-cap')).toHaveText(/m = 2 \(elliptical\) mode .* flux surface at r = 0\.\d\d R/);
+        await page.locator('#fr-kink-m3').click();
+        await expect(page.locator('#fr-kink-tube-cap')).toHaveText(/m = 3 \(triangular\)/);
+        // Back on the kink the axis moves again (ξ(0) = 1): the mode switch is real.
+        await page.locator('#fr-kink-m1').click();
+        await expect(panel).toHaveAttribute('data-axis-xi', '1.00e+0');
+        // A single rope flies as if alone: Δ = 0.
+        await expect(page.locator('#fr-kink-train')).toHaveAttribute('data-ropes', '1');
+        expect(Number(await page.locator('#fr-kink-train').getAttribute('data-dn'))).toBe(0);
+        // The Gannon train with §16 interaction ON: the follower rides the
+        // leader's wake and grows LESS; the table selects ropes.
+        await page.locator('#fr-preset').selectOption('gannon-2024');
+        await expect(page.locator('#fr-kink-train')).toHaveAttribute('data-ropes', '2', { timeout: 20_000 });
+        const dn = (await page.locator('#fr-kink-train').getAttribute('data-dn')).split(',').map(Number);
+        expect(dn[1]).toBeLessThan(-0.03);
+        expect(Math.abs(dn[0])).toBeLessThan(0.02);
+        await expect(page.locator('#fr-kink-modes-cap')).toHaveText(/interaction on/);
+        const e0 = await panel.getAttribute('data-efolds');
+        await page.locator('#fr-kink-train tr[data-rope="1"]').click();
+        await expect(page.locator('#fr-kink-train tr[data-rope="1"]')).toHaveAttribute('data-active', 'true');
+        await expect(panel).not.toHaveAttribute('data-efolds', e0);
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
 });

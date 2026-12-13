@@ -73,6 +73,13 @@ test.describe('compounding flux rope simulator (flux-rope-live.html)', () => {
         expect(kinkPrior).toBeLessThan(Math.log(100));
         // The stability map carries every rope; each row names its margin.
         await expect(page.locator('#frl-kink-map')).toHaveAttribute('data-ropes', '2');
+        // Every rope's modes, walked along the kernel's own trajectory in the
+        // train: the Gannon demo's follower rides the wake and grows less.
+        await expect(page.locator('#frl-kink-modes')).toHaveAttribute('data-ropes', '2');
+        const dn = (await page.locator('#frl-kink-modes').getAttribute('data-dn')).split(',').map(Number);
+        expect(dn[1]).toBeLessThan(-0.03);
+        await expect(page.locator('#frl-kink')).toContainText(/median e-folds by mode m = 1 · 2 · 3/);
+        await expect(page.locator('#frl-kink')).toContainText(/reaches 1 AU [\d.]+ h sooner/);
         await expect(page.locator('#frl-kink')).toHaveText(/to cross before 1 AU: B₁AU ≈ \d+ nT/);
 
         // Background noise measured from the replay archive (storm-robust).

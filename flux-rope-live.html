@@ -125,6 +125,7 @@ body {
 .frl-kv .v { color:#e4e9f5; text-align:right; font-variant-numeric:tabular-nums; }
 .frl-kv .v.on { color:#ffb454; }
 .frl-kink-cv { display:block; width:100%; height:190px; margin-top:10px; background:#0f1626; border-radius:8px; }
+.frl-kink-modes { height:118px; }
 .frl-kink-key { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:baseline; }
 .frl-fine { font-size:.68rem; color:#68718a; line-height:1.5; margin-top:8px; }
 .frl-pair { font-size:.72rem; color:#cdd5e4; line-height:1.55; border-top:1px dashed rgba(90,110,160,.25); margin-top:8px; padding-top:8px; }
@@ -229,14 +230,21 @@ body {
         </div>
 
         <div class="frl-panel" id="frl-kink-panel" data-verdict="">
-            <h2>Kink stability <span style="float:right;color:#68718a;text-transform:none;letter-spacing:0;">spec §22 · diagnostic</span></h2>
+            <h2>Kink &amp; higher-mode stability <span style="float:right;color:#68718a;text-transform:none;letter-spacing:0;">spec §22 · diagnostic</span></h2>
             <div id="frl-kink"><p class="frl-fine">waiting for the first ensemble…</p></div>
+            <canvas id="frl-kink-modes" class="frl-kink-cv frl-kink-modes" aria-label="each mode's e-folds for every rope, in the train and alone"></canvas>
+            <p class="frl-fine" style="margin-top:4px;">Bars: each fitted rope's e-folds before 1 AU for the
+            kink (m = 1) and the elliptical (m = 2) and triangular (m = 3) modes, walked along the
+            kernel's own trajectory for that rope in this train — a follower riding its leader's wake
+            arrives sooner, and the squeeze on a leader's rear raises its field. Ticks: the same rope
+            flown alone. In these force-free ropes the kink is the fastest mode; m = 2 wins only in a
+            rope barely longer than one turn AND fatter than any CME (radius &gt; 0.6 of its distance).</p>
             <canvas id="frl-kink-map" class="frl-kink-cv" aria-label="kink growth over twist and length, with every rope and its members"></canvas>
             <p class="frl-fine" style="margin-top:4px;">Map: kink growth per Alfvén time over twist q and
             length (turns τ), from the instability solver's baked table. Each arrow is a rope from
             21.5 R☉ to 1 AU (its twist grows as it expands); dots are its ensemble members at 1 AU
             (members the particle filter has ruled out are hidden). Hatched: q &gt; 4, held.
-            The full kink viewer (the mode in 3D) is on the Flux Rope Simulator.</p>
+            The full viewer (each mode drawn in 3D) is on the Flux Rope Simulator.</p>
             <p class="frl-fine">How far each rope's helical kink grows on its way to
             1 AU, in e-folds (×2.7 each), summed over every ensemble member's own
             twist, field, radius and speed and weighted by the particle filter.
@@ -327,8 +335,8 @@ import { GANNON_FIT } from './js/flux-rope-presets.js';
 import { HeliosphereView } from './js/flux-rope/view.js';
 import { drawBzChart, drawArrivalHist, drawTrainMap } from './js/flux-rope/charts.js';
 import { fromReplayBundle } from './js/solar-wind-driver.js';
-import { ensembleEfolds, summarizeStability, EFOLD_NONLINEAR, assessRope, kinkMargin, kinkGrowth } from './js/flux-rope-stability.js';
-import { drawStabilityMap, mapPick, ROPE_COLORS, ROPE_OTHER } from './js/flux-rope/kink-view.js';
+import { ensembleEfolds, summarizeStability, EFOLD_NONLINEAR, assessTrain, kinkMargin, kinkGrowth, MODE_NAMES } from './js/flux-rope-stability.js';
+import { drawStabilityMap, drawModeSpectrum, mapPick, ROPE_COLORS, ROPE_OTHER } from './js/flux-rope/kink-view.js';
 import { fetchDonkiCmes, fetchRtswDriver, selectTrainCmes, donkiToTrainPreset }
     from './js/flux-rope-live.js';
 import { measureBzNoise, sheathDeltaFromNoise, assimSigmaFromNoise }
@@ -621,7 +629,12 @@ function recompute() {
     // Each fitted rope's own transit path and its distance to the line —
     // once per ensemble, like the e-folds (closed form + a cheap bisection).
     try {
-        state.kinkRopes = state.ropes.map((rope) => ({ a: assessRope(rope), m: kinkMargin(rope) }));
+        // Along the kernel's own trajectory for each rope in THIS train
+        // (§16 wake + squeeze), and each rope flown alone for comparison.
+        kernel.setInteraction(state.interaction);
+        state.kinkRopes = assessTrain(kernel, state.ropes).map((x, i) => ({
+            a: x.train, alone: x.alone, dN: x.dN, m: kinkMargin(state.ropes[i]),
+        }));
     } catch { state.kinkRopes = null; }
     state.trainMap = buildTrainMap();
 
@@ -840,8 +853,19 @@ function renderKink() {
         if (!m) return '';
         if (m.stable) return '<br>Lundquist — below the kink threshold at any field.';
         if (m.efolds >= EFOLD_NONLINEAR) return '<br><b>fitted rope crosses the line before 1 AU</b>';
-        return `<br>to cross before 1 AU: B₁AU ≈ ${f(m.b1AuNeededNt, 0)} nT (×${f(m.bFactor, 1)})`
+        return `<br>to cross before 1 AU${m.mode && m.mode !== 1 ? ` (m = ${m.mode} first)` : ''}: B₁AU ≈ ${f(m.b1AuNeededNt, 0)} nT (×${f(m.bFactor, 1)})`
             + (m.tauNeeded ? ` or ≈ ${f(m.tauNeeded, 1)} turns` : `; no twist ≤ ${m.tauMax} turns alone`);
+    };
+    const modeText = (i, r) => {
+        const k = state.kinkRopes?.[i];
+        const ms = r.modes?.length === 3 ? `<br>median e-folds by mode m = 1 · 2 · 3: <b>${r.modes.map((x) => f(x.p50)).join(' · ')}</b>`
+            + (r.dominant && r.dominant !== 1 ? ` — <b>m = ${r.dominant} (${MODE_NAMES[r.dominant]}) is fastest</b>` : '') : '';
+        if (!k || state.ropes.length < 2) return ms;
+        const fa = Math.max(...k.alone.modes.map((x) => x.efolds)), ft = Math.max(...k.a.modes.map((x) => x.efolds));
+        const dT = k.a.transitH - k.alone.transitH;
+        return ms + `<br>fitted rope in this train: ${f(ft)} e-folds vs ${f(fa)} alone`
+            + (Math.abs(dT) > 0.05 ? ` · reaches 1 AU ${f(Math.abs(dT), 1)} h ${dT < 0 ? 'sooner' : 'later'}` : '')
+            + (k.a.maxBoost > 1.0005 ? ` · squeezed, field ×${f(k.a.maxBoost)}` : '');
     };
     const keyDot = (i) => `<span class="frl-kink-key" style="background:${i < ROPE_COLORS.length ? ROPE_COLORS[i] : ROPE_OTHER}"></span>`;
     box.innerHTML = st.map((r, i) => `<div class="frl-cme">
@@ -853,10 +877,27 @@ function renderKink() {
                 e-folds to 1 AU: median <b>${f(r.efoldsP50)}</b> · 95th pct ${f(r.efoldsP95)}
                 · twist at 1 AU q ${f(r.q1AuP50)}<br>
                 members past ${EFOLD_NONLINEAR.toFixed(1)} (nonlinear): <b>${pct(r.fracNonlinear)}</b>
-                · growing: ${pct(r.fracGrowing)}${state.assim ? ' · filter-weighted' : ' · prior'}${marginText(i)}
+                · growing: ${pct(r.fracGrowing)}${state.assim ? ' · filter-weighted' : ' · prior'}${modeText(i, r)}${marginText(i)}
             </div>
         </div>`).join('');
     drawLiveKinkMap();
+    drawLiveModes();
+}
+
+function drawLiveModes() {
+    const cv = $('frl-kink-modes');
+    if (!cv || !state.kinkRopes) return;
+    const multi = state.kinkRopes.length > 1;
+    drawModeSpectrum(cv, {
+        ropes: state.kinkRopes.map((k, i) => ({
+            label: `rope ${i + 1}`, color: i < ROPE_COLORS.length ? ROPE_COLORS[i] : ROPE_OTHER,
+            train: k.a.modes.map((x) => x.efolds),
+            alone: multi ? k.alone.modes.map((x) => x.efolds) : null,
+        })),
+        nonlinear: EFOLD_NONLINEAR, selected: 0,
+    });
+    cv.dataset.ropes = String(state.kinkRopes.length);
+    cv.dataset.dn = state.kinkRopes.map((k) => k.dN.toFixed(4)).join(',');
 }
 
 function drawLiveKinkMap() {
@@ -887,7 +928,7 @@ function drawLiveKinkMap() {
         const p = mapPick(cv, e.clientX - r.left, e.clientY - r.top);
         cv.title = p ? `q ${p.q.toFixed(2)} · τ ${Number.isFinite(p.tau) ? p.tau.toFixed(1) : '∞'} turns · growth ${kinkGrowth(p.q, p.tau).toExponential(1)} per Alfvén time${p.held ? ' (held at q 4)' : ''}` : '';
     });
-    window.addEventListener('resize', () => drawLiveKinkMap());
+    window.addEventListener('resize', () => { drawLiveKinkMap(); drawLiveModes(); });
 }
 
 function renderNoise() {

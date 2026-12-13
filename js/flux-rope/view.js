@@ -530,7 +530,10 @@ export class HeliosphereView {
      * (the page's numbers — nothing is derived here), or null to hide.
      * Only the axis is drawn because a free-boundary kink is INTERNAL: the
      * eigenfunction's edge value is a few per cent of its axis value, so the
-     * raymarched boundary correctly stays where it is.
+     * raymarched boundary correctly stays where it is. With `m` ≥ 2 the
+     * axis stays put and the mode lives on an inner flux surface (`rPeak`,
+     * a fraction of σ): the overlay draws that surface as deformed rings
+     * along the rope (`eps` then the amplitude there).
      */
     setKink(k) {
         this.kink = k;
@@ -707,7 +710,49 @@ export class HeliosphereView {
         // kernel's own taper (spec §3), which also pins the kink at the
         // Sun-anchored feet.
         const K = this.kink;
-        if (K && this.ropes[K.rope] && K.eps > 0 && K.sigmaAu > 0) {
+        if (K && (K.m ?? 1) >= 2 && this.ropes[K.rope] && K.eps > 0 && K.sigmaAu > 0) {
+            // m ≥ 2 (spec §22): the axis stays put and the mode is INTERNAL —
+            // it lives on one flux surface, r = rPeak·σ (rPeak from the
+            // page's eigenfunction). The overlay draws that surface as rings
+            // at stations along the rope, r = σ(ψ)(rPeak + ε cos(mθ + φ(ψ))),
+            // φ advancing at the mode's wavenumber like the kink's helix.
+            // Rings, not a warped surface: the raymarch stays the kernel's.
+            const rope = this.ropes[K.rope], fr = this.frames[K.rope], m = K.m;
+            const dt = tS - (rope.launchOffsetS || 0);
+            if (dt > 0) {
+                const dAu = dbmApexKm(rope.d0Rsun * RSUN_KM, rope.v0Kms, rope.wKms, rope.gammaPerKm, dt) / AU_KM;
+                const half = dAu / 2;
+                const nTurns = Math.abs(K.kTilde) * dAu / (2 * K.sigmaAu);
+                ctx.strokeStyle = 'rgba(242, 166, 0, 0.85)';
+                ctx.lineWidth = 1.3 * dpr;
+                const NST = 13;
+                for (let st = 1; st < NST; st++) {
+                    const psi = st / NST * 2 * Math.PI;
+                    const c = Math.cos(psi), sn = Math.sin(psi);
+                    const ax = [0, 1, 2].map((j) => half * (1 - c) * fr.eDir[j] + half * sn * fr.eP[j]);
+                    const n1 = [0, 1, 2].map((j) => c * fr.eDir[j] - sn * fr.eP[j]);
+                    const sh = Math.sin(psi / 2), sig = K.sigmaAu * sh * sh;
+                    const phi = -Math.sign(K.kTilde || 1) * 2 * Math.PI * nTurns * st / NST;
+                    ctx.beginPath();
+                    let pen = false;
+                    for (let i = 0; i <= 72; i++) {
+                        const th = i / 72 * 2 * Math.PI;
+                        const rr = sig * ((K.rPeak ?? 1) + K.eps * Math.cos(m * th + phi));
+                        const p = [0, 1, 2].map((j) => ax[j] + rr * (Math.cos(th) * n1[j] + Math.sin(th) * fr.nHat[j]));
+                        const sp = this._project(p, cam);
+                        if (!sp) { pen = false; continue; }
+                        if (!pen) { ctx.moveTo(sp[0], sp[1]); pen = true; } else ctx.lineTo(sp[0], sp[1]);
+                    }
+                    ctx.stroke();
+                }
+                const top = this._project([0, 1, 2].map((j) => dAu * fr.eDir[j]), cam);
+                if (top && K.label) {
+                    ctx.font = `${10 * dpr}px system-ui, sans-serif`;
+                    ctx.fillStyle = 'rgba(242, 166, 0, 0.9)';
+                    ctx.fillText(K.label, top[0] + 10 * dpr, top[1] + 14 * dpr);
+                }
+            }
+        } else if (K && this.ropes[K.rope] && K.eps > 0 && K.sigmaAu > 0) {
             const rope = this.ropes[K.rope], fr = this.frames[K.rope];
             const dt = tS - (rope.launchOffsetS || 0);
             if (dt > 0) {
