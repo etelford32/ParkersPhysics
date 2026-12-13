@@ -314,7 +314,7 @@ export function drawInterface(canvas, slice, { colors = ['#e76624', '#00a888'], 
     row((x, y) => { ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + 14, y + 4); ctx.stroke(); }, 'in-plane field direction');
     ctx.fillStyle = INK_DIM;
     ctx.fillText('↑ away from the Sun', lx, ly + 4);
-    if (note) { ly += 22; for (const para of note.split('\n')) for (const line of wrap(para, maxW)) { ctx.fillStyle = INK; ctx.fillText(line, lx, ly); ly += 15; } }
+    if (note) { ly += 18; ctx.font = '10.5px system-ui, sans-serif'; for (const para of note.split('\n')) for (const line of wrap(para, maxW)) { ctx.fillStyle = INK; ctx.fillText(line, lx, ly); ly += 13.5; } }
 }
 
 /**
