@@ -429,5 +429,49 @@ const unstable = (p, opts = {}) => I.fastestGrowth(p, 1, { lamMin: FLOOR * 0.5, 
         Object.is(S.assessTrainRope(fcRope, S.trainProbe(k, 0)).efolds, on[0].train.efolds));
 }
 
+// ── 12. The modes in detail: dispersion and where each mode lives ────────
+// The "modes in detail" panel draws dispersionCurve and modeProfiles — every
+// point an eigenvalue solved for the rope's own twist. At the baked table's
+// nodes the fastest wave that FITS must be the table's growth (the e-folds
+// integrate the table, the picture the solver). Measured: equal to 1e-3 at
+// every node checked except right AT the length cut (q 1, 1/τ 0.9, m = 1),
+// where the refined curve finds 6 % MORE than the bake's grid — the band is
+// steep there and the bake stepped over it. Pinned as measured (the table
+// under-reads there; never loosen the other nodes to hide it).
+{
+    const rows = [];
+    for (const [qi, ti] of [[3, 2], [6, 2], [6, 4], [8, 2]]) {
+        const q = GH_KINK_Q[qi], tau = 1 / GH_KINK_INV_TAU[ti];
+        for (const m of [1, 2, 3]) {
+            const c = S.dispersionCurve(m, q, tau);
+            rows.push({ q, tau, m, curve: c.best.growth, table: S.modeGrowth(m, q, tau), cut: c.kCut, best: c.best.k });
+        }
+    }
+    const off = rows.filter((r) => Math.abs(r.curve / r.table - 1) > 2e-3);
+    const known = off.length === 1 && off[0].q === 1 && off[0].m === 1 && Math.abs(off[0].tau - 1 / 0.9) < 1e-9
+        && off[0].curve / off[0].table > 1.04 && off[0].curve / off[0].table < 1.08;
+    check('dispersion: each mode\'s fastest wave that fits IS the baked growth (12 nodes, ≤ 0.2 %)',
+        off.length === 0 || known, rows.map((r) => `q${r.q} τ${r.tau.toFixed(2)} m${r.m} ${(r.curve / r.table).toFixed(4)}`).join(' '));
+    check('…except right at the length cut, where the bake under-reads by ~6 % (pinned as measured)', known,
+        off.map((r) => `${(r.curve / r.table).toFixed(3)}`).join());
+    check('the fastest fitting wave never lies in the band longer than the rope', rows.every((r) => Math.abs(r.best) >= r.cut - 1e-12));
+    // Each band sits below |k̃| = m·q (the boundary resonance): 0.84–0.96 of it at q 1, 0.6–0.95 at q 2.
+    const c3 = [1, 2, 3].map((m) => S.dispersionCurve(m, 2, 4));
+    check('each band sits below |k̃| = m·q (0.55–1 of it), ordered by m', c3.every((c) => -c.best.k < c.m * 2 && -c.best.k > 0.55 * c.m * 2)
+        && c3[0].best.growth > c3[1].best.growth && c3[1].best.growth > c3[2].best.growth,
+        c3.map((c) => `m${c.m} k ${c.best.k.toFixed(2)} g ${c.best.growth.toExponential(2)}`).join(', '));
+    // Control: without the refinement the grid alone misses the m = 3 peak.
+    const raw = S.dispersionFrom(3, 1, 1 / 0.5, S.dispersionKs(3, 1), S.dispersionKs(3, 1).map((k) => S.dispersionPoint(3, 1, k)));
+    check('…control: the k grid alone (no refinement) misses the m = 3 peak by > 5 %',
+        raw.best.growth < 0.95 * S.modeGrowth(3, 1, 2), `${(raw.best.growth / S.modeGrowth(3, 1, 2)).toFixed(3)}`);
+    // Where each mode lives: the kink peaks on the axis, m = 2, 3 on an
+    // inner surface, the edge moves only a few per cent of the peak.
+    const P3 = S.modeProfiles(3, 4);
+    check('profiles: kink on the axis, m = 2, 3 on an inner surface, every edge ≤ 7 % of the peak',
+        P3[0].rPeak < 0.01 && P3[0].axis > 0.99 && P3.slice(1).every((p) => p.rPeak > 0.1 && p.rPeak < 0.6 && p.axis < 0.05)
+            && P3.every((p) => p.edge < 0.07),
+        P3.map((p) => `m${p.m} peak ${p.rPeak.toFixed(2)} edge ${(100 * p.edge).toFixed(1)} %`).join(', '));
+}
+
 console.log(failures ? `\n${failures} failure(s)` : '\nall flux-rope instability checks passed');
 process.exit(failures ? 1 : 0);

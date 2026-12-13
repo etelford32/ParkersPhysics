@@ -1107,6 +1107,73 @@ swapped, 1160), the GLSL is held to the twin by source text, and the stage
 gains ~9 800 violet pixels with the envelope on (0 between two frames with
 it off).
 
+#### 19.3.3 Three or more merged ropes are one structure (2026-12-13)
+
+§19.3.2 gives every merged PAIR its own sleeve. In a pile-up of three or
+more the pairs share members, so the sleeves of neighbouring interfaces sit
+round overlapping hulls — two sleeves where there is one body. With
+`merge_body` (default OFF; needs `merge_envelope`; on by default inside the
+page's merging mode, checkbox `#fr-recon-body` is the A/B) the ropes LINKED
+by reconnected interfaces (a pair whose ψ > 0 at that hour) form one
+structure, and a structure of ≥ 3 carries ONE sleeve:
+
+- **Flux.** ψ_net = Σ_pairs ψ_pair · H_lead(pair) · H_front — the signed sum of
+  every interface's reconnected flux, each in its own leader's poloidal
+  sense, read in the FRONT member's sense. A pair sleeve circulates with its
+  leader's handedness, so in a train whose chirality ALTERNATES the
+  neighbouring sleeves wind opposite ways and CANCEL — stated assumption:
+  opposite-sense sleeve flux that meets round one body reconnects with
+  itself at once (an upper bound on how fast the structure becomes one).
+- **Field.** B_env = mean |B| at the front member's front pole and the
+  rear-most member's rear pole (the pair rule, at the body's two outer
+  poles); δ = |ψ_net|/B_env, capped at the largest member radius with B raised
+  so B·δ = |ψ_net|.
+- **Geometry.** The members, ordered by apex distance, all in the FRONT
+  member's frame; the hull is the union of the tapered capsules between
+  neighbours; the sleeve wraps the NEAREST capsule, circulating as
+  sign(ψ_net)·H_front·(t̂ × n̂). Inside any capsule is inside the hull.
+- **Storage.** On the REAR-MOST member (`dyns[tail].body`: front = signed
+  ψ_net, rear = B_env), hourly like every §19.3 track; each pair's own ψ is
+  kept as its `link` (membership), and the pair sleeves of a ≥ 3 body are
+  zeroed at those hours (absorbed). When a member joins, the pair sleeve and
+  the body sleeve hand over within one hourly step (linear in time) —
+  stated.
+
+A body of TWO is the pair sleeve bit for bit (cargo
+`a_two_rope_body_is_the_pair_sleeve_bit_for_bit`, and the committed binary's
+L1 series on `merge-pair`); off, the new tracks are never written. Cargo
+gates on a three-rope pile-up: ψ_net equals the signed sum of the pair
+tracks; the flux across the one sleeve outside the front member's front
+pole AND outside the rear member's rear pole is |ψ_net| (± 0.3 %), no point
+sits in two sleeves, and with one structure off the front pole carries its
+own pair's ψ instead (the control); sleeves winding the same way add and
+opposite ways subtract, and the field's sense is sign(ψ_net) × the front
+rope's.
+
+**Measured on `cascade-5`** (chirality + − + − +, M = 0.05): all five ropes
+are one structure from +30 h. The pair sleeves wind alternately, so the one
+sleeve carries only the NET — 2.9 % of the four interfaces' summed
+reconnected flux at 1.1 AU on the stretching body, and its sign flips
+during the transit as the interfaces reconnect at different rates (+ at
+48 h, − by 72 h); on the co-moving body (stretch off) it keeps the + sense
+and 16 % at +48 h falling to 6 % by +96 h. The
+sleeve stays thin (≤ 0.002 AU) and changes nothing at L1 (minimum Bz
+−23.8 nT either way). A train of same-handed ropes would add instead — the
+cascade is the cancelling case by construction.
+
+The 3-D view draws the chain: `envSdf` walks rear → front through a
+per-rope `u_envNext` (the next member toward the front), every circle in
+the front member's frame, and its JS twin `envelopeChainSdf` agrees with the
+kernel's `fieldAt().envelope` at all 12 863 sampled points round the co-moving
+cascade at +96 h (control: the front pair's capsule alone catches 60 of the
+103 sleeve points). The 2-D cut through a body shows every member, in the
+front member's frame, with one hull (the convex hull of the cut circles —
+at the apex they lie nearly on one line, so it is the capsule chain).
+
+Not modelled, stated: the cancelled flux does not heat or move anything;
+a body that SPLITS (an interface's ψ returning to 0) is not possible here
+(ψ only grows); the sleeve's own pressure still does not push back.
+
 ## 20. Evolving wake (v1.6 — releasing the frozen-at-launch approximation)
 
 §16 froze a follower's ambient at its launch (`w_eff = v_i(t_launch,j)`)
@@ -1332,6 +1399,24 @@ The layer now draws its own numbers (`js/flux-rope/kink-view.js`, a renderer):
   spectrum (`drawModeSpectrum`: three small multiples on one e-fold scale,
   bar = in the train, tick = alone) and every rope's track on one clock;
   the Compounding Watch adds the spectrum and the per-mode lines.
+
+**The modes in detail (2026-12-13).** Three panels under the kink picture
+show why each mode grows as it does, every number solved, none baked:
+(1) the DISPERSION √λ̃(k̃) of m = 1, 2, 3 at the rope's twist now
+(`dispersionCurve`: an eigenvalue per k̃ on the solver's own clustered grid,
+then 16 golden-section steps round the fastest wave that fits — the grid
+alone misses the m = 3 peak by 10 %, the gate's control), with the waves
+longer than the rope (|k̃| < q/τ) shaded; (2) each mode's eigenfunction
+ξ(r) and where it lives (`modeProfiles`: peak radius, edge and axis shares);
+(3) every rope's e-folds of each mode over the train's clock, in the train
+(solid) against alone (dashed). Solved in a module Worker
+(`js/flux-rope/dispersion-worker.js`, ~1.5 s for the three modes; the same
+functions in time slices without one, `?dispworker=0`). MEASURED: at the
+table's nodes the fastest wave that fits IS the baked growth to 1e-3 — except
+right AT the length cut (q 1, 1/τ 0.9, m = 1), where the refined curve finds
+5.7 % more than the bake's grid stepped onto (pinned; the e-folds there read
+slightly low). Each band sits below |k̃| = m·q — 0.84–0.96 of it at q 1,
+0.6–0.95 at q 2 — so higher m means shorter waves and slower growth.
 
 **Not modelled, stated.** The rope is straight, uniformly twisted and
 isolated (no ambient field or flow shear); growth is linear and

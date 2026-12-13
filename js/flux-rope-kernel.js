@@ -181,6 +181,23 @@ export async function loadFluxRopeKernel(source) {
         setMergeEnvelope(on = false) { x.fr_set_merge_envelope(on ? 1 : 0); },
         /** §19.3.2 follower i's shared envelope at tS: { psi [nT·km per km], b [nT], delta [km] } (zeros = none). */
         envelopeAt(i, tS) { return { psi: x.fr_envelope_at(i, tS, 0), b: x.fr_envelope_at(i, tS, 1), delta: x.fr_envelope_at(i, tS, 2) }; },
+        /** §19.3.3 one structure: a body of ≥ 3 merged ropes shares ONE sleeve (needs the envelope). */
+        setMergeBody(on = false) { if (x.fr_set_merge_body) x.fr_set_merge_body(on ? 1 : 0); },
+        /** §19.3.3 the body sleeve rope i carries as the REAR-MOST member at tS:
+         *  { psi (signed, front member's sense) [nT·km per km], b [nT], delta [km], n members } (zeros = none). */
+        bodyAt(i, tS) {
+            if (!x.fr_body_at) return { psi: 0, b: 0, delta: 0, n: 0 };
+            return { psi: x.fr_body_at(i, tS, 0), b: x.fr_body_at(i, tS, 1), delta: x.fr_body_at(i, tS, 2), n: x.fr_body_at(i, tS, 3) };
+        },
+        /** §19.3.3 Σ|ψ| of the body's own pair interfaces (one sleeve per pair would carry this). */
+        bodyPairFluxAt(i, tS) { return x.fr_body_at ? x.fr_body_at(i, tS, 4) : 0; },
+        /** §19.3.3 members (front first) of the body rope i closes at tS ([] = none). */
+        bodyMembers(i, tS) {
+            const out = [];
+            if (!x.fr_body_member) return out;
+            for (let k = 0; k < 8; k++) { const m = x.fr_body_member(i, tS, k); if (!(m >= 0)) break; out.push(m); }
+            return out;
+        },
         /** §19.3 rope i's stretch factor λ = d/D_body (1 = not stretched). */
         stretchOf(i) { return x.fr_stretch(i); },
         /** §19.3 first time follower i's merged interface opened (NaN = never). */

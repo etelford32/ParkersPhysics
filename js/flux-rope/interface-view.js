@@ -46,10 +46,15 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  *   before the follower launches.
  */
 export function interfaceSlice(kernel, ropes, pair, tS, { n = 72 } = {}) {
-    const { leader: i, follower: j } = pair;
+    let { leader: i, follower: j } = pair;
     if (!(tS > (ropes[j].launchOffsetS || 0))) return null;
+    // §19.3.3 a body of three or more that this pair belongs to: cut through
+    // EVERY member, in the FRONT member's frame, with the body's one sleeve.
+    const body = bodyOf(kernel, ropes.length, [i, j], tS);
+    const members = body ? body.members : [i, j];
+    if (body) { i = members[0]; j = body.tail; }
     const F = ropeFrame(ropes[i].lonDeg ?? 0, ropes[i].latDeg ?? 0, ropes[i].tiltDeg ?? 0);
-    const circ = [i, j].map((k) => {
+    const circ = members.map((k) => {
         const fk = ropeFrame(ropes[k].lonDeg ?? 0, ropes[k].latDeg ?? 0, ropes[k].tiltDeg ?? 0);
         const d = kernel.apexKmAt(k, tS) / AU_KM;
         const apex = fk.eDir.map((x) => x * d);
@@ -59,10 +64,10 @@ export function interfaceSlice(kernel, ropes, pair, tS, { n = 72 } = {}) {
             sigma: kernel.sigmaApexKmAt(k, tS) / AU_KM, front: e.front || 0, rear: e.rear || 0,
             pressFront: q.front || 0, pressRear: q.rear || 0 };
     });
-    const sMax = Math.max(circ[0].sigma, circ[1].sigma);
-    let u0 = Math.min(circ[0].cu - circ[0].sigma, circ[1].cu - circ[1].sigma) - 0.25 * sMax;
-    let u1 = Math.max(circ[0].cu + circ[0].sigma, circ[1].cu + circ[1].sigma) + 0.25 * sMax;
-    const vc = 0.5 * (circ[0].cv + circ[1].cv);
+    const sMax = Math.max(...circ.map((c) => c.sigma));
+    let u0 = Math.min(...circ.map((c) => c.cu - c.sigma)) - 0.25 * sMax;
+    let u1 = Math.max(...circ.map((c) => c.cu + c.sigma)) + 0.25 * sMax;
+    const vc = 0.5 * (Math.min(...circ.map((c) => c.cv)) + Math.max(...circ.map((c) => c.cv)));
     // Square cells: the cut is as wide as it is tall.
     const half = 0.5 * (u1 - u0);
     const v0 = vc - half, v1 = vc + half;
@@ -93,9 +98,13 @@ export function interfaceSlice(kernel, ropes, pair, tS, { n = 72 } = {}) {
     }
     // How far the follower's apex axis (−ê_p) is from crossing this cut
     // square-on: past ~20° its section here is an ellipse, not the circle drawn.
-    const Fj = ropeFrame(ropes[j].lonDeg ?? 0, ropes[j].latDeg ?? 0, ropes[j].tiltDeg ?? 0);
-    const axisOffDeg = Math.acos(Math.min(1, Math.abs(dot(Fj.eP, F.eP)))) * 180 / Math.PI;
-    const envelope = kernel.envelopeAt ? kernel.envelopeAt(j, tS) : null;
+    const axisOffDeg = Math.max(...members.slice(1).map((k) => {
+        const Fk = ropeFrame(ropes[k].lonDeg ?? 0, ropes[k].latDeg ?? 0, ropes[k].tiltDeg ?? 0);
+        return Math.acos(Math.min(1, Math.abs(dot(Fk.eP, F.eP)))) * 180 / Math.PI;
+    }));
+    const envelope = body
+        ? { psi: Math.abs(body.psi), b: body.b, delta: body.delta, signed: body.psi, pairSum: body.pairSum }
+        : (kernel.envelopeAt ? kernel.envelopeAt(j, tS) : null);
     // The sleeve's field direction, read from the kernel at the middle of
     // the sleeve at a dozen points round the hull.
     const chevrons = [];
@@ -119,12 +128,35 @@ export function interfaceSlice(kernel, ropes, pair, tS, { n = 72 } = {}) {
             acc += L;
         }
     }
-    return { chevrons, n, u0, u1, v0, v1, bMag, bu, bv, count, env, envCells, circles: circ, bMax, axisOffDeg,
+    return { chevrons, n, u0, u1, v0, v1, bMag, bu, bv, count, env, envCells, circles: circ, bMax, axisOffDeg, members,
+        body: body ? { members, tail: body.tail, psi: body.psi, pairSum: body.pairSum } : null,
         envelope: envelope && envelope.psi > 0 ? { ...envelope, deltaAu: envelope.delta / AU_KM } : null };
 }
 
 /**
- * The convex hull of the two cut circles, each grown by `grow` [AU] — the
+ * §19.3.3 the body of three or more merged ropes (kernel bodyAt /
+ * bodyMembers) that contains any of `ropesOf` at tS: { members (front
+ * first), tail, psi (signed net), b, delta, pairSum (Σ|ψ| of its pairs) }
+ * or null. pairSum is read with the one-structure flag as set — the pair
+ * tracks (kernel `link`) are what the body summed.
+ */
+export function bodyOf(kernel, nRopes, ropesOf, tS) {
+    if (!kernel.bodyAt) return null;
+    for (let r = 0; r < nRopes; r++) {
+        const b = kernel.bodyAt(r, tS);
+        if (!(b.n >= 3 && b.delta > 0)) continue;
+        const members = kernel.bodyMembers(r, tS);
+        if (members.length >= 3 && ropesOf.some((k) => members.includes(k))) {
+            return { members, tail: r, psi: b.psi, b: b.b, delta: b.delta, pairSum: kernel.bodyPairFluxAt ? kernel.bodyPairFluxAt(r, tS) : NaN };
+        }
+    }
+    return null;
+}
+
+/**
+ * The convex hull of the cut circles (two for a pair, every member for a
+ * §19.3.3 body — at the apex they lie nearly along one line, so the hull is
+ * the chain of capsules), each grown by `grow` [AU] — the
  * sleeve's inner (grow 0) and outer (grow δ) edges at the apex. Points are
  * [v, u] in AU, counter-clockwise.
  */
@@ -177,7 +209,7 @@ export function drawInterface(canvas, slice, { colors = ['#e76624', '#00a888'], 
         ctx.fillText(note || 'no merged pair at this time', 12, h / 2);
         return;
     }
-    const side = Math.min(h - 8, w * 0.62);
+    const side = Math.min(h - 8, w * 0.52);
     const ox = 6, oy = (h - side) / 2;
     const { n, u0, u1, v0, v1 } = slice;
     const X = (v) => ox + (v - v0) / (v1 - v0) * side;
@@ -258,7 +290,23 @@ export function drawInterface(canvas, slice, { colors = ['#e76624', '#00a888'], 
     const lx = ox + side + 12;
     let ly = oy + 14;
     ctx.font = '11px system-ui, sans-serif';
-    const row = (sw, text) => { sw(lx, ly - 8); ctx.fillStyle = INK; ctx.fillText(text, lx + 22, ly); ly += 17; };
+    const maxW = Math.max(60, w - lx - 6);
+    // Word-wrap to the space right of the cut (long notes ran off the canvas).
+    const wrap = (text, width) => {
+        const out = [];
+        let line = '';
+        for (const word of text.split(' ')) {
+            const tryL = line ? `${line} ${word}` : word;
+            if (line && ctx.measureText(tryL).width > width) { out.push(line); line = word; } else line = tryL;
+        }
+        if (line) out.push(line);
+        return out;
+    };
+    const row = (sw, text) => {
+        sw(lx, ly - 8); ctx.fillStyle = INK;
+        for (const l of wrap(text, maxW - 22)) { ctx.fillText(l, lx + 22, ly); ly += 15; }
+        ly += 2;
+    };
     row((x, y) => { ctx.strokeStyle = INK; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + 16, y + 4); ctx.stroke(); ctx.setLineDash([]); }, 'boundary if it were free');
     row((x, y) => { ctx.fillStyle = pat; ctx.fillRect(x, y - 1, 16, 10); }, 'flux reconnected away');
     if (slice.envelope) row((x, y) => { ctx.fillStyle = 'rgba(160,110,255,0.55)'; ctx.fillRect(x, y - 1, 16, 10); ctx.fillStyle = ENVELOPE_COLOR; ctx.beginPath(); ctx.moveTo(x + 13, y + 4); ctx.lineTo(x + 5, y); ctx.lineTo(x + 5, y + 8); ctx.fill(); }, 'shared envelope: that flux, round both');
@@ -266,7 +314,7 @@ export function drawInterface(canvas, slice, { colors = ['#e76624', '#00a888'], 
     row((x, y) => { ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + 14, y + 4); ctx.stroke(); }, 'in-plane field direction');
     ctx.fillStyle = INK_DIM;
     ctx.fillText('↑ away from the Sun', lx, ly + 4);
-    if (note) { ly += 22; for (const line of note.split('\n')) { ctx.fillStyle = INK; ctx.fillText(line, lx, ly); ly += 15; } }
+    if (note) { ly += 22; for (const para of note.split('\n')) for (const line of wrap(para, maxW)) { ctx.fillStyle = INK; ctx.fillText(line, lx, ly); ly += 15; } }
 }
 
 /**

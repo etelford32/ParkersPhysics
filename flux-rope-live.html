@@ -342,7 +342,7 @@ body {
 <script type="module">
 import { loadFluxRopeKernel, ROPE_DEFAULTS, SPREAD_DEFAULTS, INTERACTION_DEFAULTS } from './js/flux-rope-kernel.js';
 import { GANNON_FIT } from './js/flux-rope-presets.js';
-import { HeliosphereView } from './js/flux-rope/view.js';
+import { HeliosphereView, envelopeProbe } from './js/flux-rope/view.js';
 import { drawBzChart, drawArrivalHist, drawTrainMap } from './js/flux-rope/charts.js';
 import { fromReplayBundle } from './js/solar-wind-driver.js';
 import { ensembleEfolds, summarizeStability, EFOLD_NONLINEAR, assessTrain, kinkMargin, kinkGrowth, MODE_NAMES } from './js/flux-rope-stability.js';
@@ -1088,8 +1088,7 @@ function tick() {
         rearC: kernel.rearCAt(r, tS),
         ...(kernel.erosionAt ? (({ front, rear }) => ({ erodeFront: front, erodeRear: rear }))(kernel.erosionAt(r, tS)) : {}),
         ...(kernel.pressAt ? (({ front, rear }) => ({ pressFront: front, pressRear: rear }))(kernel.pressAt(r, tS)) : {}),
-        ...(kernel.envelopeAt ? (({ b, delta }) => (delta > 0
-            ? { envLead: kernel.ropeLeader(r), envDeltaKm: delta, envBNt: b } : {}))(kernel.envelopeAt(r, tS)) : {}),
+        ...envelopeProbe(kernel, r, tS),
         apexVKms: kernel.apexVKmsAt(r, tS),
         upstreamKms: kernel.upstreamKmsAt(r, tS),
     }));

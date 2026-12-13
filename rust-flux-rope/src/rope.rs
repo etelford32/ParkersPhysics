@@ -638,6 +638,14 @@ pub struct TrainCfg {
     /// reconnected flux per unit length. false = it leaves (legacy,
     /// bit-identical).
     pub merge_envelope: bool,
+    /// §19.3.3 ONE STRUCTURE: with the envelope on, ropes linked by
+    /// reconnected interfaces into a body of THREE OR MORE share ONE sleeve
+    /// round the whole chain instead of one per pair — the signed sum of the
+    /// pairs' reconnected flux (opposite-sense sleeves cancel), wrapped round
+    /// the chain of the members' free cross-sections, stored on the body's
+    /// REAR-MOST member. A two-rope body is the pair sleeve exactly. false =
+    /// one sleeve per merged pair (legacy, bit-identical).
+    pub merge_body: bool,
 }
 
 impl Default for TrainCfg {
@@ -656,6 +664,7 @@ impl Default for TrainCfg {
             merge_contact: false,
             merge_stretch: false,
             merge_envelope: false,
+            merge_body: false,
         }
     }
 }
@@ -708,6 +717,14 @@ pub struct RopeDyn {
     /// `rear` = the envelope's field B_env [nT]; the sleeve is δ = ψ/B_env
     /// thick. Empty (n = 0) without a merged, reconnecting interface.
     pub env: Erosion,
+    /// §19.3.3 (merge_body): `front` = this follower's own pair ψ — the
+    /// LINK that ties it into a body (> 0 = linked). Empty otherwise.
+    pub link: Erosion,
+    /// §19.3.3 (merge_body): the ONE sleeve of the body this rope is the
+    /// REAR-MOST member of, while that body has ≥ 3 members: `front` = the
+    /// signed net flux ψ_net [nT·km] in the body's FRONT member's poloidal
+    /// sense, `rear` = its field B_env [nT]. Empty otherwise.
+    pub body: Erosion,
 }
 
 /// §19.3 erosion tracks: the peeled depth of a rope's FRONT (eaten by the
@@ -847,6 +864,8 @@ pub fn train_dyn(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut Vec<RopeDyn>) {
             stretch: 1.0,
             apart_s: f64::NAN,
             env: Erosion::NONE,
+            link: Erosion::NONE,
+            body: Erosion::NONE,
         });
     }
     if !cfg.enabled || ropes.len() < 2 {
@@ -1273,8 +1292,53 @@ fn merge_interfaces(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut [RopeDyn]) {
         out[j].press_capped_s = capped;
         out[j].apart_s = apart;
     }
-    let nz = |a: &[f32; ERO_N]| a.iter().any(|&v| v > 0.0);
+    // §19.3.3 bodies of three or more: one sleeve for the whole chain.
+    let (mut link, mut body_psi, mut body_b) = (vec![[0.0f32; ERO_N]; n], vec![[0.0f32; ERO_N]; n], vec![[0.0f32; ERO_N]; n]);
+    if cfg.merge_envelope && cfg.merge_body {
+        for &(_, j, _) in &pairs {
+            link[j] = env_psi[j];
+        }
+        for k in 0..n_steps {
+            let t = t0 + k as f64 * ERO_DT_S;
+            let linked: Vec<(usize, usize)> =
+                pairs.iter().filter(|p| env_psi[p.1][k] > 0.0).map(|p| (p.0, p.1)).collect();
+            for comp in components(n, &linked) {
+                if comp.len() < 3 {
+                    continue; // a pair keeps its own sleeve, bit for bit
+                }
+                let d_of = |r: usize| out[r].dbm.apex_km(t - ropes[r].t_launch_s);
+                let root = *comp.iter().max_by(|&&a, &&b| d_of(a).total_cmp(&d_of(b))).unwrap();
+                let tail = *comp.iter().min_by(|&&a, &&b| d_of(a).total_cmp(&d_of(b))).unwrap();
+                let h_root = ropes[root].params.handedness;
+                let mut net = 0.0f64;
+                for &(i, j) in &linked {
+                    if comp.contains(&j) {
+                        net += env_psi[j][k] as f64 * ropes[i].params.handedness * h_root;
+                        env_psi[j][k] = 0.0; // absorbed into the body's sleeve
+                    }
+                }
+                let of = pole_field(&ropes[root], &out[root], 0.0, t, true, 0.0);
+                let or = pole_field(&ropes[tail], &out[tail], 0.0, t, false, 0.0);
+                let b_env = match (of, or) {
+                    (Some((a, _)), Some((b, _))) => 0.5 * (norm(a) + norm(b)),
+                    (Some((a, _)), None) | (None, Some((a, _))) => norm(a),
+                    _ => 0.0,
+                };
+                if b_env > 0.0 && net != 0.0 {
+                    body_psi[tail][k] = net as f32;
+                    body_b[tail][k] = b_env as f32;
+                }
+            }
+        }
+    }
+    let nz = |a: &[f32; ERO_N]| a.iter().any(|&v| v != 0.0);
     for (k, d) in out.iter_mut().enumerate() {
+        if nz(&link[k]) {
+            d.link = Erosion { t0_s: t0, n: n_steps, front: link[k], rear: [0.0; ERO_N] };
+        }
+        if nz(&body_psi[k]) {
+            d.body = Erosion { t0_s: t0, n: n_steps, front: body_psi[k], rear: body_b[k] };
+        }
         if nz(&ef[k]) || nz(&er[k]) {
             d.ero = Erosion { t0_s: t0, n: n_steps, front: ef[k], rear: er[k] };
         }
@@ -1485,6 +1549,132 @@ pub fn envelope_field(ropes: &[RopeEntry], dyns: &[RopeDyn], j: usize, t_s: f64,
     Some(scale(cross(t_hat, n_hat), ropes[i].params.handedness * b_sleeve))
 }
 
+/// Connected components (size-ordered by first member) of n nodes over the
+/// undirected edges `e`.
+fn components(n: usize, e: &[(usize, usize)]) -> Vec<Vec<usize>> {
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(p: &mut [usize], mut x: usize) -> usize {
+        while p[x] != x {
+            p[x] = p[p[x]];
+            x = p[x];
+        }
+        x
+    }
+    for &(a, b) in e {
+        let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
+        if ra != rb {
+            parent[ra.max(rb)] = ra.min(rb);
+        }
+    }
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    let mut seen: Vec<Option<usize>> = vec![None; n];
+    let touched: Vec<bool> = (0..n).map(|k| e.iter().any(|&(a, b)| a == k || b == k)).collect();
+    for k in 0..n {
+        if !touched[k] {
+            continue;
+        }
+        let r = find(&mut parent, k);
+        match seen[r] {
+            Some(ix) => out[ix].push(k),
+            None => {
+                seen[r] = Some(out.len());
+                out.push(vec![k]);
+            }
+        }
+    }
+    out
+}
+
+/// §19.3.3 the members of the body whose REAR-MOST member is `tail`, at train
+/// time t: every rope linked to it through reconnected merged interfaces,
+/// ordered FRONT first (largest apex distance). Empty when `tail` carries no
+/// body sleeve at t.
+pub fn body_members(ropes: &[RopeEntry], dyns: &[RopeDyn], tail: usize, t_s: f64) -> Vec<usize> {
+    let Some(dt) = dyns.get(tail) else { return Vec::new() };
+    if dt.body.n == 0 || dt.body.at(t_s).0 == 0.0 {
+        return Vec::new();
+    }
+    let edges: Vec<(usize, usize)> = (0..dyns.len())
+        .filter(|&j| dyns[j].merged && dyns[j].lead >= 0 && dyns[j].link.at(t_s).0 > 0.0)
+        .map(|j| (dyns[j].lead as usize, j))
+        .collect();
+    let mut m = components(dyns.len(), &edges).into_iter().find(|c| c.contains(&tail)).unwrap_or_default();
+    if m.len() < 2 || m.iter().any(|&k| t_s <= ropes[k].t_launch_s) {
+        return Vec::new();
+    }
+    let d_of = |k: usize| dyns[k].dbm.apex_km(t_s - ropes[k].t_launch_s);
+    m.sort_by(|&a, &b| d_of(b).total_cmp(&d_of(a)));
+    m
+}
+
+/// §19.3.3 the ONE sleeve of a body of three or more merged ropes at p: the
+/// pair sleeve generalised to a CHAIN — the members' free cross-sections
+/// (all in the FRONT member's frame, as the pair takes the leader's) joined
+/// front to rear by tapered capsules; the hull is their union and the
+/// sleeve δ = |ψ_net|/B_env wraps it, circulating in the front member's
+/// poloidal sense × sign(ψ_net). Flux per unit length across it = |ψ_net|·taper.
+pub fn body_envelope_field(ropes: &[RopeEntry], dyns: &[RopeDyn], tail: usize, t_s: f64, p: V3) -> Option<V3> {
+    let mem = body_members(ropes, dyns, tail, t_s);
+    if mem.len() < 2 {
+        return None;
+    }
+    let (psi, b_env) = dyns[tail].body.at(t_s);
+    if !(psi != 0.0 && b_env > 0.0) {
+        return None;
+    }
+    let root = mem[0];
+    let frame = &dyns[root].frame;
+    let mut circ = Vec::with_capacity(mem.len());
+    let mut s_max = 0.0f64;
+    for &k in &mem {
+        let d = dyns[k].dbm.apex_km(t_s - ropes[k].t_launch_s);
+        let s = sigma_apex_km(ropes[k].params.sigma_1au_au * AU_KM, d, ropes[k].params.n_sigma);
+        s_max = s_max.max(s);
+        circ.push(body_circle(frame, d, s, p)?);
+    }
+    let d_flat = (psi.abs() / b_env).min(s_max);
+    let b_sleeve = psi.abs() / d_flat;
+    // Nearest capsule (front → rear segments); inside any ⇒ inside the hull.
+    let mut best: Option<(f64, f64, V3, V3, f64)> = None; // (gap, delta, off, t_hat_sum, dist)
+    for w in circ.windows(2) {
+        let ((n_a, r_a, t_a, tap_a), (n_b, r_b, t_b, tap_b)) = (w[0], w[1]);
+        let seg = [n_a[0] - n_b[0], n_a[1] - n_b[1], n_a[2] - n_b[2]];
+        let l2 = dot(seg, seg);
+        let pb = [p[0] - n_b[0], p[1] - n_b[1], p[2] - n_b[2]];
+        let tt = if l2 > 1e-12 { (dot(pb, seg) / l2).clamp(0.0, 1.0) } else { 0.5 };
+        let q = add3(n_b, scale(seg, tt), [0.0; 3]);
+        let r_in = r_b + tt * (r_a - r_b);
+        let taper = tap_b + tt * (tap_a - tap_b);
+        let off = [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+        let dist = norm(off);
+        if dist < r_in {
+            return None;
+        }
+        let gap = dist - r_in;
+        if best.map_or(true, |b| gap < b.0) {
+            best = Some((gap, d_flat * taper, off, add3(t_a, t_b, [0.0; 3]), dist));
+        }
+    }
+    let (gap, delta, off, tsum, dist) = best?;
+    if !(delta > 0.0) || gap >= delta || dist < 1e-6 {
+        return None;
+    }
+    let tn = norm(tsum);
+    if tn < 1e-9 {
+        return None;
+    }
+    let t_hat = scale(tsum, 1.0 / tn);
+    let mut n_hat = scale(off, 1.0 / dist);
+    let nt = dot(n_hat, t_hat);
+    n_hat = [n_hat[0] - nt * t_hat[0], n_hat[1] - nt * t_hat[1], n_hat[2] - nt * t_hat[2]];
+    let nn = norm(n_hat);
+    if nn < 1e-9 {
+        return None;
+    }
+    n_hat = scale(n_hat, 1.0 / nn);
+    Some(scale(cross(t_hat, n_hat), psi.signum() * ropes[root].params.handedness * b_sleeve))
+}
+
 /// §16-aware train field: superposition with wake kinematics + dynamic rear
 /// compression, evaluated in each rope's EFFECTIVE (§21-deflected) frame.
 /// With interaction disabled this is exactly `field_at_set`.
@@ -1535,6 +1725,14 @@ pub fn field_at_train_env(
                 b[0] += be[0];
                 b[1] += be[1];
                 b[2] += be[2];
+            }
+            if cfg.merge_body {
+                if let Some(be) = body_envelope_field(ropes, dyns, k, t_s, p) {
+                    env = true;
+                    b[0] += be[0];
+                    b[1] += be[1];
+                    b[2] += be[2];
+                }
             }
         }
     }
@@ -2501,6 +2699,8 @@ mod tests {
                 stretch: 1.0,
                 apart_s: f64::NAN,
                 env: Erosion::NONE,
+            link: Erosion::NONE,
+            body: Erosion::NONE,
             };
             dy.ero.n = 2;
             dy.ero.front = [0.35; ERO_N];
@@ -3262,5 +3462,181 @@ mod tests {
         let mut one = Vec::new();
         train_dyn(&train[..1], &ecfg(0.08), &mut one);
         assert_eq!(one[0].env.n, 0);
+    }
+}
+
+#[cfg(test)]
+mod body_tests {
+    use super::*;
+
+    fn bcfg(body: bool) -> TrainCfg {
+        TrainCfg {
+            enabled: true,
+            momentum_enabled: true,
+            restitution: 0.0,
+            recon_m: 0.05,
+            merge_contact: true,
+            merge_stretch: true,
+            merge_envelope: true,
+            merge_body: body,
+            ..TrainCfg::default()
+        }
+    }
+
+    /// Three CMEs that pile up into one body: each follower's axis turned
+    /// over and its chirality flipped against the one ahead, so every
+    /// interface reconnects (the merge-pair arrangement, twice).
+    fn triple(h: [f64; 3]) -> Vec<RopeEntry> {
+        let base = RopeParams { profile: Profile::Lundquist, ..Default::default() };
+        vec![
+            RopeEntry::new(RopeParams { v0_kms: 600.0, tilt_deg: 90.0, handedness: h[0], ..base }, 0.0),
+            RopeEntry::new(RopeParams { v0_kms: 1300.0, tilt_deg: 270.0, handedness: h[1], ..base }, 10.0 * 3600.0),
+            RopeEntry::new(RopeParams { v0_kms: 2000.0, tilt_deg: 90.0, handedness: h[2], ..base }, 18.0 * 3600.0),
+        ]
+    }
+
+    fn series(train: &[RopeEntry], cfg: &TrainCfg) -> Vec<f32> {
+        let mut out = vec![0.0f32; 4 * 600];
+        synth_series(train, cfg, 0.0, 600.0, 600, observer_pos(1.0, 0.0, 0.0), &mut out);
+        out
+    }
+
+    /// First train time (hourly) at which `tail` carries a 3-member body.
+    fn body_time(train: &[RopeEntry], d: &[RopeDyn]) -> Option<(usize, f64)> {
+        for h in 0..400 {
+            let t = h as f64 * 3600.0 + 1800.0;
+            for k in 0..d.len() {
+                if body_members(train, d, k, t).len() >= 3 {
+                    return Some((k, t + 12.0 * 3600.0));
+                }
+            }
+        }
+        None
+    }
+
+    /// ∫|B| ds over every sleeve point on the line p0 + s·dir — and the
+    /// largest number of sleeves any one point sits in.
+    fn line_flux(train: &[RopeEntry], d: &[RopeDyn], cfg: &TrainCfg, t: f64, p0: V3, dir: V3, len: f64) -> (f64, usize, usize) {
+        let n = 40_000;
+        let ds = len / n as f64;
+        let (mut flux, mut hits, mut most) = (0.0, 0, 0);
+        for k in 0..n {
+            let s = (k as f64 + 0.5) * ds;
+            let p = add3(p0, scale(dir, s), [0.0; 3]);
+            let (b, c, env) = field_at_train_env(train, d, cfg, t, p);
+            if env {
+                assert_eq!(c, 0, "a sleeve never sits inside a rope");
+                flux += norm(b) * ds;
+                hits += 1;
+            }
+            let mut layers = 0;
+            for j in 0..d.len() {
+                layers += envelope_field(train, d, j, t, p).is_some() as usize;
+                if cfg.merge_body {
+                    layers += body_envelope_field(train, d, j, t, p).is_some() as usize;
+                }
+            }
+            most = most.max(layers);
+        }
+        (flux, hits, most)
+    }
+
+    #[test]
+    fn a_two_rope_body_is_the_pair_sleeve_bit_for_bit() {
+        let base = RopeParams { profile: Profile::Lundquist, tilt_deg: 90.0, ..Default::default() };
+        let pair = [
+            RopeEntry::new(RopeParams { v0_kms: 600.0, ..base }, 0.0),
+            RopeEntry::new(RopeParams { v0_kms: 1600.0, tilt_deg: 270.0, handedness: -1.0, ..base }, 12.0 * 3600.0),
+        ];
+        let mut d = Vec::new();
+        train_dyn(&pair, &bcfg(true), &mut d);
+        assert!(d[1].env.n > 0, "the pair reconnects");
+        assert!(d.iter().all(|x| x.body.n == 0), "no body of three");
+        let (a, b) = (series(&pair, &bcfg(false)), series(&pair, &bcfg(true)));
+        assert!(a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()));
+        // Off: the new tracks are never written.
+        train_dyn(&triple([1.0, -1.0, 1.0]), &bcfg(false), &mut d);
+        assert!(d.iter().all(|x| x.body.n == 0 && x.link.n == 0));
+    }
+
+    #[test]
+    fn three_merged_ropes_share_one_sleeve_carrying_the_net_flux() {
+        let train = triple([1.0, -1.0, 1.0]);
+        let (on, off) = (bcfg(true), bcfg(false));
+        let (mut d, mut d0) = (Vec::new(), Vec::new());
+        train_dyn(&train, &on, &mut d);
+        train_dyn(&train, &off, &mut d0);
+        assert!(d[1].merged && d[2].merged, "all three merge");
+        let (tail, t) = body_time(&train, &d).expect("a three-rope body forms");
+        let mem = body_members(&train, &d, tail, t);
+        assert_eq!(mem.len(), 3);
+        assert_eq!(*mem.last().unwrap(), tail, "stored on the rear-most member");
+        // ψ_net is the signed sum of the pairs' own reconnected flux, each in
+        // its leader's sense, read in the FRONT member's sense.
+        let root = mem[0];
+        let h0 = train[root].params.handedness;
+        let mut net = 0.0;
+        for &j in &mem {
+            if d[j].lead >= 0 && mem.contains(&(d[j].lead as usize)) {
+                net += d[j].link.at(t).0 * train[d[j].lead as usize].params.handedness * h0;
+                assert_eq!(d[j].env.at(t).0, 0.0, "the pair sleeves are absorbed");
+            }
+        }
+        let (psi, b_env) = d[tail].body.at(t);
+        assert!((psi / net - 1.0).abs() < 1e-5, "ψ_net {} vs Σ {}", psi, net);
+        assert!(b_env > 0.0);
+        // Across the sleeve outside the FRONT member's front pole and outside
+        // the REAR member's rear pole: the flux per unit length is |ψ_net|.
+        let e = d[root].frame.e_dir;
+        let dr = d[root].dbm.apex_km(t - train[root].t_launch_s);
+        let sr = sigma_apex_km(train[root].params.sigma_1au_au * AU_KM, dr, train[root].params.n_sigma);
+        let dt = d[tail].dbm.apex_km(t - train[tail].t_launch_s);
+        let st = sigma_apex_km(train[tail].params.sigma_1au_au * AU_KM, dt, train[tail].params.n_sigma);
+        let (ff, h1, m1) = line_flux(&train, &d, &on, t, scale(e, dr + 0.5 * sr), e, sr);
+        let (fr, h2, m2) = line_flux(&train, &d, &on, t, scale(e, dt - 0.5 * st), scale(e, -1.0), st);
+        assert!(h1 > 50 && h2 > 50, "sleeve resolved {} {}", h1, h2);
+        assert!((ff / psi.abs() - 1.0).abs() < 3e-3, "front {} vs {}", ff, psi);
+        assert!((fr / psi.abs() - 1.0).abs() < 3e-3, "rear {} vs {}", fr, psi);
+        assert_eq!(m1.max(m2), 1, "one sleeve, never two on top of each other");
+        // Control: one sleeve PER PAIR carries each pair's flux alone, and the
+        // front pole sees only the front pair's.
+        let (ff0, _, _) = line_flux(&train, &d0, &off, t, scale(e, dr + 0.5 * sr), e, sr);
+        let front_pair = mem[1];
+        let psi_front = d0[front_pair].env.at(t).0;
+        assert!((ff0 / psi_front - 1.0).abs() < 3e-3, "pair mode front {} vs ψ_pair {}", ff0, psi_front);
+        assert!((ff0 / psi.abs() - 1.0).abs() > 0.05, "the body carries a different flux than its front pair");
+    }
+
+    #[test]
+    fn opposite_sense_pair_sleeves_cancel_in_the_body() {
+        // Front pair sleeve circulates with rope 0's sense, rear pair's with
+        // rope 1's: same handedness ⇒ they add, opposite ⇒ they cancel.
+        let mut nets = Vec::new();
+        for h in [[1.0, -1.0, 1.0], [1.0, 1.0, -1.0]] {
+            let train = triple(h);
+            let mut d = Vec::new();
+            train_dyn(&train, &bcfg(true), &mut d);
+            let Some((tail, t)) = body_time(&train, &d) else { continue };
+            let mem = body_members(&train, &d, tail, t);
+            let psis: Vec<f64> = mem[1..].iter().map(|&j| d[j].link.at(t).0).collect();
+            let (psi, _) = d[tail].body.at(t);
+            let same = train[mem[0]].params.handedness == train[mem[1]].params.handedness;
+            let expect = if same { psis[0] + psis[1] } else { psis[0] - psis[1] };
+            assert!((psi / expect - 1.0).abs() < 1e-5, "{:?}: {} vs {}", h, psi, expect);
+            // Field sense at the front pole = sign(ψ_net) × the front rope's.
+            let root = mem[0];
+            let e = d[root].frame.e_dir;
+            let dr = d[root].dbm.apex_km(t - train[root].t_launch_s);
+            let sr = sigma_apex_km(train[root].params.sigma_1au_au * AU_KM, dr, train[root].params.n_sigma);
+            let delta = (psi.abs() / d[tail].body.at(t).1).min(sr);
+            let b = body_envelope_field(&train, &d, tail, t, scale(e, dr + sr + 0.5 * delta)).expect("in the sleeve");
+            let tp = d[root].frame.e_p;
+            // At the apex the axis tangent is −ê_p and the outward normal ê_dir.
+            let pair_sense = cross(scale(tp, -1.0), e); // t̂ × n̂ at the front pole
+            let s = dot(b, pair_sense).signum();
+            assert_eq!(s, psi.signum() * train[root].params.handedness, "{:?}", h);
+            nets.push((same, psi));
+        }
+        assert!(nets.iter().any(|x| x.0) && nets.iter().any(|x| !x.0), "both cases formed bodies: {:?}", nets);
     }
 }

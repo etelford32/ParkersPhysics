@@ -239,15 +239,53 @@ export function trainHealth(kernel, {
         l1 = { insideSteps: inside, overlapSteps: overlap,
             overlapFrac: inside ? overlap / inside : 0, firstOverlapS };
     }
+    // §19.3.3 bodies of three or more sharing ONE sleeve: when the first
+    // forms (hourly scan) and what it carries when the front rope reaches
+    // untilAu (else the sample's end).
+    const bodies = [];
+    if (envelope && kernel.bodyAt) {
+        const scan = (t) => {
+            for (let r = 0; r < flown; r++) {
+                const b = kernel.bodyAt(r, t);
+                if (b.n >= 3 && b.delta > 0) return { r, b };
+            }
+            return null;
+        };
+        let formedS = null;
+        for (let t = 0; t <= horizonS; t += 3600) if (scan(t)) { formedS = t; break; }
+        if (formedS != null) {
+            const front = ropes.reduce((a, r) => (Number.isFinite(r.d[0]) && r.i === 0 ? r : a), ropes[0]);
+            const kU = front.d.findIndex((x) => Number.isFinite(x) && x >= untilAu);
+            const tU = Math.max(formedS, kU < 0 ? tS[tS.length - 1] : tS[kU]);
+            for (let r = 0; r < flown; r++) {
+                const b = kernel.bodyAt(r, tU);
+                if (!(b.n >= 3 && b.delta > 0)) continue;
+                const members = kernel.bodyMembers(r, tU);
+                const pairSum = kernel.bodyPairFluxAt ? kernel.bodyPairFluxAt(r, tU) : NaN;
+                const sMax = Math.max(...members.map((k) => kernel.sigmaApexKmAt(k, tU)));
+                bodies.push({ members, tail: r, formedS, atS: tU, psi: b.psi, pairSum, bNt: b.b,
+                    deltaKm: b.delta, frac: b.delta / sMax, netShare: Math.abs(b.psi) / pairSum });
+            }
+        }
+    }
     const dropped = requested != null ? Math.max(0, requested - flown) : 0;
     return { flown, requested: requested ?? flown, dropped, maxRopes: kernel.maxRopes ?? null,
-        untilAu, frozenWake, reconM, stretch, pairs, ropes: perRope, l1, sample: S,
-        flags: flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM, untilAu, stretch, envelope }) };
+        untilAu, frozenWake, reconM, stretch, pairs, ropes: perRope, l1, sample: S, bodies,
+        flags: flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM, untilAu, stretch, envelope, bodies }) };
 }
 
 /** Plain-language flags, most serious first. */
-export function flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM = 0, untilAu = 1.1, stretch = false, envelope = false } = {}) {
+export function flagsOf(pairs, perRope, l1, dropped, frozenWake, { reconM = 0, untilAu = 1.1, stretch = false, envelope = false, bodies = [] } = {}) {
     const out = [];
+    // §19.3.3 a body of three or more: one sleeve, the members' pair
+    // sleeves absorbed into it (so they get no 'envelope' line of their own).
+    for (const b of bodies) {
+        const names = b.members.map((k) => k + 1).join(' · ');
+        out.push({ kind: 'body', level: 'ok', ropes: b.members, tS: b.formedS,
+            text: `ropes ${names} are ONE structure from +${(b.formedS / 3600).toFixed(0)} h: one sleeve round the whole chain carries ${(100 * b.netShare).toFixed(0)} % of the flux its ${b.members.length - 1} interfaces reconnected`
+                + (b.netShare < 0.97 ? ' — pair sleeves winding opposite ways cancel' : '')
+                + ` (by ${untilAu} AU ${Math.round(b.deltaKm / 1e3).toLocaleString('en-US')} thousand km thick — ${b.frac < 0.001 ? '< 0.1' : (100 * b.frac).toFixed(1)} % of the largest radius — at ${b.bNt.toFixed(1)} nT)` });
+    }
     const h = (s) => `+${(s / 3600).toFixed(0)} h`;
     const n = (i) => `rope ${i + 1}`;
     if (dropped > 0) out.push({ kind: 'dropped', level: 'out',

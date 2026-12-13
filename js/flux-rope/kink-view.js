@@ -552,3 +552,195 @@ export function mapPick(canvas, px, py) {
     const it = (py - L.y0) / (L.y1 - L.y0);
     return { q, tau: it > 0 ? 1 / it : Infinity, held: q > 4 };
 }
+
+// ── 5. The modes in detail ───────────────────────────────────────────────
+//
+// Three views of WHY a mode grows as it does, each a renderer over numbers
+// js/flux-rope-stability.js computed (dispersionCurve, modeProfiles, the
+// assessTrain tracks). The selected mode is drawn in the axis amber; the
+// other two in neutral ink, told apart by dash and by a direct label — no
+// extra hues, so the rope colours keep their meaning.
+const MODE_DASH = { 1: [], 2: [6, 3], 3: [2, 3] };
+const modeInk = (m, sel) => (m === sel ? AXIS_COL : 'rgba(205,213,228,0.62)');
+
+/**
+ * Growth against wavelength for m = 1, 2, 3 at the rope's own twist:
+ * √λ̃ (per Alfvén time) over |k̃| = 2πR/λ. The band left of q/τ (waves
+ * longer than the rope) is shaded — those do not fit and never grow; each
+ * curve's fastest wave that FITS is the dot (what the e-folds integrate).
+ * opts: { curves: [curve|null ×3], selected, pending }
+ */
+export function drawDispersion(canvas, { curves = [], selected = 1, pending = false } = {}) {
+    const { ctx, w, h } = setup(canvas);
+    const C = curves.filter((c) => c?.points?.length);
+    const x0 = 44, x1 = w - 10, y0 = 16, y1 = h - 28;
+    ctx.font = '10px system-ui, sans-serif';
+    if (!C.length) {
+        ctx.fillStyle = INK_DIM;
+        ctx.fillText(pending ? 'solving the eigenvalue problem for m = 1, 2, 3…' : 'no unstable mode at this twist', x0, h / 2);
+        return null;
+    }
+    const kMax = Math.max(...C.map((c) => Math.max(...c.points.filter((p) => p.growth > 0).map((p) => -p.k), 0) * 1.08), 0.5);
+    const gMax = Math.max(...C.map((c) => Math.max(...c.points.map((p) => p.growth))), 1e-6) * 1.12;
+    const X = (k) => x0 + Math.min(1, k / kMax) * (x1 - x0);
+    const Y = (g) => y1 - g / gMax * (y1 - y0);
+    const kCut = C[0].kCut;
+    ctx.fillStyle = 'rgba(139,148,173,0.10)';
+    ctx.fillRect(x0, y0, X(kCut) - x0, y1 - y0);
+    ctx.strokeStyle = GRID_INK; ctx.lineWidth = 1;
+    for (const v of [0, 0.5, 1]) {
+        ctx.beginPath(); ctx.moveTo(x0, Y(v * gMax / 1.12)); ctx.lineTo(x1, Y(v * gMax / 1.12)); ctx.stroke();
+        ctx.fillStyle = INK_DIM; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.fillText((v * gMax / 1.12).toFixed(3), x0 - 4, Y(v * gMax / 1.12));
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    const kStep = kMax > 8 ? 4 : kMax > 4 ? 2 : kMax > 1.6 ? 1 : 0.5;
+    for (let k = 0; k <= kMax; k += kStep) ctx.fillText(String(+k.toFixed(1)), X(k), y1 + 3);
+    ctx.fillText('|k|·R = 2πR / wavelength', (x0 + x1) / 2, y1 + 14);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = INK_DIM;
+    ctx.fillText('growth rate, per Alfvén time R/v_A', x0, 10);
+    if (X(kCut) - x0 > 46) {
+        ctx.save(); ctx.fillStyle = INK_DIM; ctx.textAlign = 'center';
+        ctx.fillText('longer than', (x0 + X(kCut)) / 2, y0 + 12);
+        ctx.fillText('the rope', (x0 + X(kCut)) / 2, y0 + 24);
+        ctx.restore();
+    }
+    ctx.setLineDash([2, 3]); ctx.strokeStyle = 'rgba(205,213,228,0.4)';
+    ctx.beginPath(); ctx.moveTo(X(kCut), y0); ctx.lineTo(X(kCut), y1); ctx.stroke(); ctx.setLineDash([]);
+    const order = [...C].sort((a, b) => (a.m === selected) - (b.m === selected));
+    for (const c of order) {
+        const sel = c.m === selected;
+        ctx.strokeStyle = modeInk(c.m, selected); ctx.lineWidth = sel ? 2.2 : 1.3;
+        ctx.setLineDash(MODE_DASH[c.m]);
+        ctx.beginPath();
+        let pen = false;
+        for (const p of [...c.points].sort((a, b) => b.k - a.k)) {
+            const xx = X(-p.k), yy = Y(p.growth);
+            if (-p.k > kMax) break;
+            pen ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); pen = true;
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+        if (c.best.growth > 0) {
+            ctx.fillStyle = modeInk(c.m, selected);
+            ctx.beginPath(); ctx.arc(X(-c.best.k), Y(c.best.growth), sel ? 4 : 3, 0, TAU); ctx.fill();
+            ctx.font = sel ? '600 10px system-ui, sans-serif' : '10px system-ui, sans-serif';
+            const lx = Math.min(X(-c.best.k) + 6, x1 - 40);
+            ctx.fillText(`m = ${c.m}`, lx, Math.max(y0 + 8, Y(c.best.growth) - 5));
+            ctx.font = '10px system-ui, sans-serif';
+        }
+    }
+    return { x0, x1, kMax };
+}
+
+/**
+ * Where each mode lives across the rope: ξ(r)/max|ξ| for m = 1, 2, 3 at
+ * the rope's own twist, each peak marked with its radius, and the edge
+ * share printed — a mode that reaches the boundary would move the rope's
+ * surface; these do not.
+ * opts: { profiles: modeProfiles(…), selected }
+ */
+export function drawModeProfiles(canvas, { profiles = [], selected = 1 } = {}) {
+    const { ctx, w, h } = setup(canvas);
+    const P = profiles.filter((p) => p?.shape);
+    const x0 = 34, x1 = w * 0.62, y0 = 16, y1 = h - 26;
+    const X = (r) => x0 + r * (x1 - x0), Y = (v) => y1 - v * (y1 - y0);
+    ctx.font = '10px system-ui, sans-serif';
+    ctx.strokeStyle = GRID_INK; ctx.lineWidth = 1;
+    for (const v of [0, 0.5, 1]) {
+        ctx.beginPath(); ctx.moveTo(x0, Y(v)); ctx.lineTo(x1, Y(v)); ctx.stroke();
+        ctx.fillStyle = INK_DIM; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(v.toFixed(1), x0 - 4, Y(v));
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (const v of [0, 0.5, 1]) ctx.fillText(v.toFixed(1), X(v), y1 + 3);
+    ctx.fillText('r / R  (axis → edge)', (x0 + x1) / 2, y1 + 13);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = INK_DIM;
+    ctx.fillText('ξ(r) / max |ξ| — how far each flux surface moves', x0, 10);
+    if (!P.length) { ctx.fillText('no unstable mode at this twist', x0, h / 2); return; }
+    for (const p of [...P].sort((a, b) => (a.m === selected) - (b.m === selected))) {
+        const sel = p.m === selected, sh = p.shape;
+        const peak = Math.max(...sh.xi.map(Math.abs)) || 1;
+        ctx.strokeStyle = modeInk(p.m, selected); ctx.lineWidth = sel ? 2.2 : 1.3; ctx.setLineDash(MODE_DASH[p.m]);
+        ctx.beginPath();
+        sh.r.forEach((r, i) => { const yy = Y(Math.max(-0.1, sh.xi[i] / peak)); i ? ctx.lineTo(X(r), yy) : ctx.moveTo(X(r), yy); });
+        ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = modeInk(p.m, selected);
+        ctx.beginPath(); ctx.arc(X(p.rPeak), Y(1), sel ? 4 : 3, 0, TAU); ctx.fill();
+    }
+    // Table to the right: peak radius, edge share, wavelength.
+    let ly = y0 + 6;
+    const tx = x1 + 16;
+    ctx.fillStyle = INK_DIM; ctx.fillText('peak at · edge moves · wavelength', tx, ly); ly += 17;
+    for (const p of P) {
+        const sel = p.m === selected;
+        ctx.fillStyle = modeInk(p.m, selected);
+        ctx.font = sel ? '600 11px system-ui, sans-serif' : '11px system-ui, sans-serif';
+        ctx.fillText(`m = ${p.m}`, tx, ly);
+        ctx.fillStyle = sel ? INK : INK_DIM;
+        const edge = p.edge < 0.001 ? '< 0.1 %' : `${(100 * p.edge).toFixed(1)} %`;
+        ctx.fillText(`${p.rPeak < 0.005 ? 'axis' : `${p.rPeak.toFixed(2)} R`} · ${edge} · ${p.shape.wavelengthR.toFixed(1)} R`, tx + 40, ly);
+        ly += 17;
+    }
+    ctx.font = '10px system-ui, sans-serif';
+}
+
+/**
+ * Every rope's e-folds of each mode over the train's clock: three small
+ * multiples (m = 1, 2, 3) on ONE e-fold scale, solid = flown in the train,
+ * dashed = the same rope flown alone. The gap between the two is what the
+ * other ropes did to it.
+ * opts: { series: [{ color, offsetH, train, alone, active, label }], nonlinear, nowH, selected }
+ */
+export function drawModeTracks(canvas, { series = [], nonlinear = Math.log(100), nowH = null, selected = 1 } = {}) {
+    const { ctx, w, h } = setup(canvas);
+    const S = series.filter((s) => s.train?.length);
+    ctx.font = '10px system-ui, sans-serif';
+    if (!S.length) return null;
+    const keys = { 1: 'N', 2: 'N2', 3: 'N3' };
+    const end = (s) => s.offsetH + Math.max(s.train[s.train.length - 1].t, s.alone?.length ? s.alone[s.alone.length - 1].t : 0) / 3600;
+    const tEnd = Math.max(...S.map(end));
+    let nMax = 0;
+    for (const s of S) for (const tr of [s.train, s.alone || []]) for (const st of tr) for (const m of [1, 2, 3]) nMax = Math.max(nMax, st[keys[m]] ?? 0);
+    nMax = Math.max(nMax * 1.1, 0.5);
+    const gap = 10, pw = (w - 34 - 2 * gap) / 3, top = 16, bot = h - 22;
+    const Y = (v) => bot - v / nMax * (bot - top);
+    const out = [];
+    for (const m of [1, 2, 3]) {
+        const px0 = 34 + (m - 1) * (pw + gap), px1 = px0 + pw;
+        const X = (hh) => px0 + Math.min(1, hh / tEnd) * (px1 - px0);
+        out.push({ m, px0, px1 });
+        ctx.strokeStyle = GRID_INK; ctx.lineWidth = 1;
+        for (const v of [0, nMax / 2 / 1.1, nMax / 1.1]) {
+            ctx.beginPath(); ctx.moveTo(px0, Y(v)); ctx.lineTo(px1, Y(v)); ctx.stroke();
+            if (m === 1) { ctx.fillStyle = INK_DIM; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(v.toFixed(2), px0 - 4, Y(v)); }
+        }
+        if (nonlinear <= nMax) {
+            ctx.setLineDash([5, 4]); ctx.strokeStyle = '#ffb36b';
+            ctx.beginPath(); ctx.moveTo(px0, Y(nonlinear)); ctx.lineTo(px1, Y(nonlinear)); ctx.stroke(); ctx.setLineDash([]);
+        }
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = m === selected ? AXIS_COL : INK_DIM;
+        ctx.font = m === selected ? '600 10px system-ui, sans-serif' : '10px system-ui, sans-serif';
+        ctx.fillText(`m = ${m} ${m === 1 ? 'kink' : m === 2 ? 'elliptical' : 'triangular'}`, px0, 10);
+        ctx.font = '10px system-ui, sans-serif';
+        for (const s of [...S].sort((a, b) => (a.active ? 1 : 0) - (b.active ? 1 : 0))) {
+            for (const [tr, dash] of [[s.alone, [4, 3]], [s.train, []]]) {
+                if (!tr?.length) continue;
+                ctx.strokeStyle = s.color; ctx.lineWidth = s.active ? 2 : 1.2; ctx.globalAlpha = s.active ? 1 : 0.8;
+                ctx.setLineDash(dash);
+                ctx.beginPath();
+                tr.forEach((st, i) => { const xx = X(s.offsetH + st.t / 3600), yy = Y(st[keys[m]] ?? 0); i ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); });
+                ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+            }
+        }
+        if (nowH != null && nowH >= 0 && nowH <= tEnd) {
+            ctx.strokeStyle = 'rgba(79,195,247,0.8)';
+            ctx.beginPath(); ctx.moveTo(X(nowH), top); ctx.lineTo(X(nowH), bot); ctx.stroke();
+        }
+        ctx.fillStyle = INK_DIM; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.fillText('0 h', px0, bot + 4);
+        ctx.textAlign = 'right'; ctx.fillText(`${tEnd.toFixed(0)} h`, px1, bot + 4);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    }
+    return { panels: out, tEnd, nMax };
+}

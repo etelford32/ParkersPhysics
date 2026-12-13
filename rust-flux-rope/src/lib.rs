@@ -401,6 +401,78 @@ pub extern "C" fn fr_envelope_at(idx: u32, t_s: f64, which: u32) -> f64 {
     }
 }
 
+/// §19.3.3 ONE STRUCTURE (on = 1, needs the envelope): a body of three or
+/// more merged ropes shares ONE sleeve round the whole chain. Off (default)
+/// = one sleeve per merged pair.
+#[no_mangle]
+pub extern "C" fn fr_set_merge_body(on: f64) {
+    let e = engine();
+    e.cfg.merge_body = on >= 0.5;
+    e.ens = None;
+    e.dyns_dirty = true;
+}
+
+/// §19.3.3 the body sleeve that rope `idx` carries as the REAR-MOST member
+/// of a body of ≥ 3 at train time t: which = 0 the signed net flux per unit
+/// length ψ_net [nT·km] (in the FRONT member's poloidal sense), 1 its field
+/// [nT], 2 its apex thickness δ [km] (capped at the largest member radius),
+/// 3 the number of members, 4 the Σ|ψ| of its pair interfaces. 0 when idx
+/// carries none; NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_body_at(idx: u32, t_s: f64, which: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    let i = idx as usize;
+    if i >= e.dyns.len() {
+        return f64::NAN;
+    }
+    let mem = rope::body_members(&e.ropes, &e.dyns, i, t_s);
+    if mem.len() < 2 {
+        return 0.0;
+    }
+    let (psi, b_env) = e.dyns[i].body.at(t_s);
+    if !(psi != 0.0 && b_env > 0.0) {
+        return 0.0;
+    }
+    let cap = mem
+        .iter()
+        .map(|&k| {
+            let r = &e.ropes[k];
+            kinematics::sigma_apex_km(r.params.sigma_1au_au * kinematics::AU_KM, e.dyns[k].dbm.apex_km(t_s - r.t_launch_s), r.params.n_sigma)
+        })
+        .fold(0.0, f64::max);
+    let delta = (psi.abs() / b_env).min(cap);
+    match which {
+        0 => psi,
+        1 => psi.abs() / delta,
+        2 => delta,
+        // Σ|ψ| of the body's own pair interfaces — what one sleeve per pair
+        // would carry; |ψ_net| ≤ this, equal when every pair winds one way.
+        4 => mem
+            .iter()
+            .filter(|&&j| e.dyns[j].lead >= 0 && mem.contains(&(e.dyns[j].lead as usize)))
+            .map(|&j| e.dyns[j].link.at(t_s).0)
+            .sum(),
+        _ => mem.len() as f64,
+    }
+}
+
+/// §19.3.3 the k-th member (front first) of the body rope `idx` is the
+/// rear-most member of at train time t; −1 past the last / no body.
+#[no_mangle]
+pub extern "C" fn fr_body_member(idx: u32, t_s: f64, k: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    if idx as usize >= e.dyns.len() {
+        return -1.0;
+    }
+    let mem = rope::body_members(&e.ropes, &e.dyns, idx as usize, t_s);
+    match mem.get(k as usize) {
+        Some(&m) if mem.len() >= 2 => m as f64,
+        _ => -1.0,
+    }
+}
+
 /// §19.3 stretch factor λ = d/D_body of rope `idx` (1 = not stretched).
 #[no_mangle]
 pub extern "C" fn fr_stretch(idx: u32) -> f64 {

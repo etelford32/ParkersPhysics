@@ -17,7 +17,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
-import { ropeFrame, envelopeSdf } from '../js/flux-rope/view.js';
+import { ropeFrame, envelopeSdf, envelopeChainSdf } from '../js/flux-rope/view.js';
 import { fileURLToPath } from 'node:url';
 import { loadFluxRopeKernel, ROPE_DEFAULTS } from '../js/flux-rope-kernel.js';
 import * as H from '../js/flux-rope-train-health.js';
@@ -31,7 +31,7 @@ function check(label, ok, detail = '') {
 }
 const k = await loadFluxRopeKernel(await readFile(fileURLToPath(new URL('../js/flux-rope-wasm/flux_rope_core.wasm', import.meta.url))));
 const C5 = P.SCENARIOS.find((s) => s.id === 'cascade-5');
-const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true, merge = false, M = 0, stretch = false, envelope = false } = {}) => {
+const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true, merge = false, M = 0, stretch = false, envelope = false, body = false } = {}) => {
     k.setRopes(ropes);
     k.setInteraction({ enabled, ...inter });
     k.setMomentum({ enabled: pile || merge, restitution });
@@ -39,6 +39,7 @@ const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true,
     k.setMergeContact(merge);
     k.setMergeStretch(stretch);
     k.setMergeEnvelope(envelope);
+    k.setMergeBody(body);
     k.setReconnection({ enabled: M > 0, rate: M });
     return H.trainHealth(k, { requested: ropes.length, frozenWake: !(pile || merge), restitution, reconM: M, stretch, envelope });
 };
@@ -346,10 +347,92 @@ const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true,
     const glsl = src.slice(src.indexOf('float envSdf('), src.indexOf('// Distance from the ray to a point'));
     const lines = ['float tt = l2 > 1e-12 ? clamp(dot(p - nJ, seg) / l2, 0.0, 1.0) : 0.5;',
         'float rIn = rJ + tt * (rI - rJ);', 'float taper = tapJ + tt * (tapI - tapJ);',
-        'float delta = u_envDelta[j] * taper;', 'return max(rIn - dist, dist - (rIn + delta));',
-        'bodyCircle(i, u_dAu[j], u_sigApexAu[j], p, nJ, rJ, tJ, tapJ, okJ, psiJ);'];
+        'float delta = u_envDelta[j] * taper;',
+        'if (dist < rIn) return rIn - dist;',
+        'if (dist - rIn < bestGap) { bestGap = dist - rIn; best = max(rIn - dist, dist - (rIn + delta)); bOff = off; bT = tI + tJ; }',
+        'bodyCircle(i, u_dAu[nI_], u_sigApexAu[nI_], p, nI, rI, tI, tapI, okI, psiI);',
+        'bodyCircle(i, u_dAu[c], u_sigApexAu[c], p, nJ, rJ, tJ, tapJ, okJ, psiJ);'];
     const missing = lines.filter((l) => !glsl.includes(l));
-    check('the GLSL envSdf carries the twin\'s lines (leader frame for both circles)', missing.length === 0, missing.join(' | '));
+    check('the GLSL envSdf carries the twin\'s lines (front member\'s frame for every circle, walked rear → front)', missing.length === 0, missing.join(' | '));
+}
+
+// ── 10. Three or more merged ropes are ONE structure (spec §19.3.3) ─────
+// With the envelope on and "one structure" on, ropes linked by reconnected
+// interfaces into a body of ≥ 3 share ONE sleeve round the whole chain,
+// carrying the SIGNED sum of the pairs' reconnected flux. A two-rope body is
+// the pair sleeve bit for bit (the cargo gate carries the field identity;
+// here the committed binary's series).
+{
+    const MP = P.SCENARIOS.find((s) => s.id === 'merge-pair');
+    fly(MP.interactionRopes, { merge: true, stretch: true, M: 0.05, envelope: true, body: false });
+    const a = k.series(0, 600, 1440);
+    fly(MP.interactionRopes, { merge: true, stretch: true, M: 0.05, envelope: true, body: true });
+    const b = k.series(0, 600, 1440);
+    const same = ['bx', 'by', 'bz'].every((c) => a[c].every((v, q) => Object.is(v, b[c][q])));
+    check('a two-rope train: one structure on changes nothing at L1 (bit for bit)', same);
+    const off = fly(C5.interactionRopes, { merge: true, stretch: true, M: 0.05, envelope: true, body: false });
+    const on = fly(C5.interactionRopes, { merge: true, stretch: true, M: 0.05, envelope: true, body: true });
+    check('cascade, one structure off: no body, one envelope line per reconnected pair',
+        off.bodies.length === 0 && off.flags.filter((f) => f.kind === 'envelope' && f.level === 'ok').length >= 3);
+    const B = on.bodies[0];
+    check('cascade, one structure on: all five ropes are one body, its sleeve on the rear-most member',
+        on.bodies.length === 1 && B.members.join() === '0,1,2,3,4' && B.tail === B.members[B.members.length - 1]
+            && on.flags.some((f) => f.kind === 'body') && !on.flags.some((f) => f.kind === 'envelope' && f.level === 'ok'),
+        B ? `formed +${(B.formedS / 3600).toFixed(0)} h` : 'no body');
+    // Chirality alternates down the cascade (+ − + − +), so each pair sleeve
+    // circulates opposite to the next: the body keeps the NET, a fraction.
+    check('cascade: alternating chirality — the one sleeve carries a fraction of the pairs’ flux (measured < 25 %)',
+        B && B.netShare < 0.25 && B.netShare > 0, B ? `${(100 * B.netShare).toFixed(1)} %` : '');
+    // Reconstruct ψ_net from the pair tracks the body was summed from.
+    const tB = B.atS;
+    const H = C5.interactionRopes.map((r) => r.handedness);
+    k.setMergeBody(false);
+    let net = 0;
+    for (const j of B.members) {
+        const L = k.ropeLeader(j);
+        if (L >= 0 && B.members.includes(L)) net += k.envelopeAt(j, tB).psi * H[L] * H[B.members[0]];
+    }
+    k.setMergeBody(true);
+    check('ψ_net is the signed sum of the pairs’ own reconnected flux (in the front rope’s sense)',
+        Math.abs(B.psi / net - 1) < 1e-4, `${B.psi.toExponential(3)} vs ${net.toExponential(3)}`);
+    // The 3-D view: envelopeChainSdf (the twin of the GLSL chain walk) agrees
+    // with the kernel's fieldAt().envelope round the body; control = only the
+    // front pair's capsule. Sampled on the co-moving body at +96 h, where
+    // its sleeve is thick enough to sample (measured 0.0018 AU).
+    fly(C5.interactionRopes, { merge: true, stretch: false, M: 0.05, envelope: true, body: true });
+    const tG = 96 * 3600;
+    let tail = -1;
+    for (let r = 0; r < 5; r++) if (k.bodyAt(r, tG).n >= 3) tail = r;
+    const order = k.bodyMembers(tail, tG);
+    const R0 = C5.interactionRopes[order[0]];
+    const frame = ropeFrame(R0.lonDeg, R0.latDeg, R0.tiltDeg);
+    const mem = order.map((m) => [k.apexKmAt(m, tG), k.sigmaApexKmAt(m, tG)]);
+    const bd = k.bodyAt(tail, tG);
+    let seed = 7;
+    const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let x = Math.imul(seed ^ seed >>> 15, 1 | seed);
+        x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
+    const dMin = Math.min(...mem.map((m) => m[0] - m[1])), dMax = Math.max(...mem.map((m) => m[0] + m[1]));
+    const sMax = Math.max(...mem.map((m) => m[1]));
+    let n = 0, agree = 0, inside = 0, ctl = 0, hitIn = 0, ctlIn = 0;
+    for (let q = 0; q < 20000; q++) {
+        // Near the apex, along the whole chain, within ~1.5 σ of the axis line.
+        const u = dMin - 0.2 * sMax + rnd() * (dMax - dMin + 0.4 * sMax);
+        const ang = rnd() * 2 * Math.PI, rr = (0.3 + 1.0 * rnd()) * sMax;
+        const p = [0, 1, 2].map((c) => frame.eDir[c] * u + (Math.cos(ang) * frame.nHat[c] + Math.sin(ang) * frame.eP[c] * 0.25) * rr);
+        const f = k.fieldAt(tG, p[0], p[1], p[2]);
+        if (f.count) continue;
+        n++;
+        if (f.envelope) inside++;
+        const mine = envelopeChainSdf(frame, mem, bd.delta, p) < 0, pairOnly = envelopeChainSdf(frame, mem.slice(0, 2), bd.delta, p) < 0;
+        if (mine === f.envelope) agree++;
+        if (pairOnly === f.envelope) ctl++;
+        if (f.envelope && mine) hitIn++;
+        if (f.envelope && pairOnly) ctlIn++;
+    }
+    check('the 3-D view\'s chain sleeve agrees with the kernel point by point round the body',
+        inside > 30 && agree / n > 0.995, `${agree}/${n} agree, ${inside} in the sleeve`);
+    check('…control: the front pair\'s capsule alone misses most of the body\'s sleeve',
+        ctl < agree && ctlIn / inside < 0.8 && hitIn === inside, `${ctlIn}/${inside} of the sleeve points (twin ${hitIn}/${inside})`);
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall flux-rope train-health checks passed');

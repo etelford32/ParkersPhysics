@@ -341,4 +341,44 @@ test.describe('flux-rope simulator', () => {
         await expect(health.locator('li[data-kind="envelope"]').first()).toContainText(/leaves the model/);
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
+
+    test('one structure + the modes in detail (spec §19.3.3, §22)', async ({ page }) => {
+        // Five ropes + a worker solving three dispersion curves: ~90 s on a
+        // software rasteriser (the 60 s default ran out after every assertion).
+        test.setTimeout(180_000);
+        await expect(page.locator('#fr-s-phit')).not.toHaveText('—', { timeout: 20_000 });
+        // The modes in detail: every mode's dispersion solved (in a worker)
+        // for the rope's twist now; the fastest wave that fits, ordered m.
+        const detail = page.locator('#fr-kink-detail');
+        await page.locator('#fr-play').click();
+        await page.locator('#fr-time').fill('30');
+        await expect(detail).toHaveAttribute('data-curves', '3', { timeout: 60_000 });
+        await expect(detail).toHaveAttribute('data-pending', 'false', { timeout: 60_000 });
+        const g = (await detail.getAttribute('data-best')).split(',').map(Number);
+        expect(g[0]).toBeGreaterThan(g[1]); expect(g[1]).toBeGreaterThan(g[2]); expect(g[2]).toBeGreaterThan(0);
+        await expect(page.locator('#fr-kink-disp-cap')).toHaveText(/do not fit and never grow/);
+        await expect(page.locator('#fr-kink-prof-cap')).toHaveText(/None reaches the boundary/);
+        // A five-rope pile-up with merging on: ONE structure, one sleeve.
+        await page.locator('#fr-preset').selectOption('cascade-5');
+        const health = page.locator('#fr-train-health');
+        await expect(health).toHaveAttribute('data-flown', '5', { timeout: 30_000 });
+        await page.locator('#fr-train-recon').click();
+        await expect(health).toHaveAttribute('data-physics', 'recon', { timeout: 30_000 });
+        await expect(health).toHaveAttribute('data-body', '12345', { timeout: 30_000 });
+        // Alternating chirality: the pair sleeves cancel, the body keeps a fraction.
+        const share = +(await health.getAttribute('data-body-share'));
+        expect(share).toBeGreaterThan(0); expect(share).toBeLessThan(0.25);
+        await expect(health.locator('li[data-kind="body"]')).toContainText(/ONE structure/);
+        await expect(health.locator('li[data-kind="envelope"]')).toHaveCount(0);
+        // The cut shows the whole body.
+        await page.evaluate(() => { const b = document.getElementById('fr-play'); if (b.textContent.includes('❚')) b.click();
+            const tm = document.getElementById('fr-time'); tm.value = 60; tm.dispatchEvent(new Event('input')); });
+        await expect(page.locator('#fr-recon')).toHaveAttribute('data-body', '12345', { timeout: 30_000 });
+        // Control: one structure off — a sleeve per pair, no body.
+        await page.locator('#fr-recon-body').uncheck();
+        await expect(health).toHaveAttribute('data-body', '', { timeout: 30_000 });
+        await expect(page.locator('#fr-recon')).toHaveAttribute('data-body', '', { timeout: 30_000 });
+        expect(await health.locator('li[data-kind="envelope"]').count()).toBeGreaterThanOrEqual(3);
+        expect(errors, errors.join('\n')).toHaveLength(0);
+    });
 });

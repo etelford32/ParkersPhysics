@@ -35,7 +35,7 @@ import {
     GH_KINK_Q, GH_KINK_INV_TAU, GH_KINK_GROWTH, GH_KINK_K,
     GH_MODE2_GROWTH, GH_MODE2_K, GH_MODE3_GROWTH, GH_MODE3_K,
 } from './flux-rope-instability-table.js';
-import { goldHoyle, largestEigenvalue, eigenmode } from './flux-rope-instability.js';
+import { goldHoyle, largestEigenvalue, eigenmode, kGrid } from './flux-rope-instability.js';
 
 export const AU_KM = 1.495978707e8;
 export const RSUN_KM = 695700;
@@ -367,6 +367,78 @@ export function modeShape(m, q, tau, { n = 49, profile = 'gold-hoyle' } = {}) {
     const mode = eigenmode(prof, m, k, lam, { n });
     if (!mode) return null;
     return { q, tau, k, lam, growth: Math.sqrt(lam), wavelengthR: 2 * Math.PI / Math.abs(k), ...mode };
+}
+
+/**
+ * The DISPERSION of mode m in a Gold–Hoyle rope of twist q: growth √λ̃ (per
+ * Alfvén time R/v_A0) against the axial wavenumber k̃ = kR, every point an
+ * eigenvalue solved here (not the baked table) on the solver's own k grid
+ * (clustered beside the boundary resonance k̃_R = −m q, where the band
+ * sits). A rope of τ turns holds only |k̃| ≥ q/τ — longer waves do not fit
+ * (`kCut`); the fastest wave that FITS is `best`, which at the table's
+ * nodes is the baked growth (gated). ~0.2–0.6 s per mode: the page runs it
+ * a k at a time (`dispersionKs` + `dispersionPoint`).
+ *   → { m, q, tau, kCut, kR, points: [{ k, growth, fits }], best: { k, growth } }
+ */
+export function dispersionKs(m, q, { nCluster = 40, nCoarse = 20 } = {}) {
+    if (!(q > 0.3) || !MODES.includes(m)) return [];
+    return kGrid(goldHoyle(q), m, { nCluster, nCoarse }).filter((k) => k < 0);
+}
+export function dispersionPoint(m, q, k) {
+    return Math.sqrt(Math.max(0, largestEigenvalue(goldHoyle(q), m, k, { lamMin: 1e-10 })));
+}
+export function dispersionCurve(m, q, tau, opts = {}) {
+    const ks = dispersionKs(m, q, opts);
+    return refineBest(dispersionFrom(m, q, tau, ks, ks.map((k) => dispersionPoint(m, q, k))));
+}
+/**
+ * Golden-section refinement of the fastest wave that fits, between its
+ * grid neighbours (the same 16 steps the bake takes) — the grid alone
+ * missed the m = 3 peak by up to 10 % (measured). The refined point joins
+ * `points` so the drawn curve passes through it. ~32 eigenvalues.
+ */
+export function refineBest(curve) {
+    const P = curve.points, i = P.findIndex((p) => p.k === curve.best.k);
+    if (i < 0) return curve;
+    const lo = Math.max(i - 1, 0), hi = Math.min(i + 1, P.length - 1);
+    let a = P[lo].k, b = P[hi].k;
+    if (curve.kCut > 0) b = Math.min(b, -curve.kCut);       // k < 0: |k| ≥ kCut ⇔ k ≤ −kCut
+    const f = (k) => (Math.abs(k) >= curve.kCut ? dispersionPoint(curve.m, curve.q, k) : 0);
+    const gr = (Math.sqrt(5) - 1) / 2;
+    let c = b - gr * (b - a), d = a + gr * (b - a), fc = f(c), fd = f(d);
+    for (let it = 0; it < 16; it++) {
+        if (fc > fd) { b = d; d = c; fd = fc; c = b - gr * (b - a); fc = f(c); } else { a = c; c = d; fc = fd; d = a + gr * (b - a); fd = f(d); }
+    }
+    const [g, k] = fc > fd ? [fc, c] : [fd, d];
+    if (!(g > curve.best.growth)) return curve;
+    const points = [...P, { k, growth: g, fits: true }].sort((x, y) => x.k - y.k);
+    return { ...curve, points, best: { k, growth: g } };
+}
+/** Assemble a dispersion curve from solved points (the page's chunked path). */
+export function dispersionFrom(m, q, tau, ks, growth) {
+    const kCut = tau > 0 ? q / tau : 0;
+    const points = ks.map((k, i) => ({ k, growth: growth[i], fits: Math.abs(k) >= kCut }));
+    let best = { k: NaN, growth: 0 };
+    for (const p of points) if (p.fits && p.growth > best.growth) best = { k: p.k, growth: p.growth };
+    return { m, q, tau, kCut, kR: -m * q, points, best };
+}
+
+/**
+ * Where each mode LIVES across the rope: its eigenfunction at the rope's
+ * own (q, τ) and three numbers read off it — the radius of its peak, the
+ * edge's share of that peak ξ(R)/max|ξ| (how far the mode reaches the
+ * boundary — a few per cent: every mode here is internal) and the axis
+ * share ξ(0)/max|ξ| (1 for the kink, whose peak IS the axis; 0 for m ≥ 2).
+ */
+export function modeProfiles(q, tau, { n = 49 } = {}) {
+    return MODES.map((m) => {
+        const sh = modeShape(m, q, tau, { n });
+        if (!sh) return { m, shape: null };
+        let im = 0;
+        sh.xi.forEach((v, i) => { if (Math.abs(v) > Math.abs(sh.xi[im])) im = i; });
+        const peak = Math.abs(sh.xi[im]) || 1;
+        return { m, shape: sh, rPeak: sh.r[im], edge: Math.abs(sh.xi[sh.xi.length - 1]) / peak, axis: Math.abs(sh.xi[0]) / peak };
+    });
 }
 
 /** Linear interpolation of an assessRope track at time tS [s] after launch. */

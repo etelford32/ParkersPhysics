@@ -67,12 +67,16 @@ body {
 }
 .fr-kink-cv { display:block; width:100%; margin:.35em 0 .1em; background:#0f1626; border-radius:8px; }
 #fr-kink-tube { cursor:grab; touch-action:none; }
+.fr-kink-detail { margin:.4em 0 .2em; border-top:1px solid rgba(139,148,173,.15); padding-top:.3em; }
+.fr-kink-detail summary { font-size:.72rem; color:#cdd5e4; cursor:pointer; }
 .fr-kink-cap { font-size:.66rem; color:#68718a; line-height:1.4; margin:.1em 0 .3em; }
 .fr-kink-head { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:.72rem; color:#cdd5e4; margin-top:.5em; font-variant-numeric:tabular-nums; }
 .fr-kink-seg { display:inline-flex; border:1px solid rgba(79,195,247,.35); border-radius:6px; overflow:hidden; flex-shrink:0; }
 .fr-kink-seg button { background:transparent; color:#8b94ad; border:0; padding:3px 8px; font-size:.68rem; cursor:pointer; }
 .fr-kink-seg button[aria-pressed="true"] { background:rgba(79,195,247,.22); color:#cdd5e4; }
-.fr-kink-modes { display:flex; gap:6px; align-items:center; font-size:.68rem; color:#8b94ad; margin-top:.45em; }
+.fr-kink-modes { display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:.68rem; color:#8b94ad; margin-top:.45em; }
+.fr-kink-modes label { white-space:nowrap; }
+#fr-recon-rate-wrap:not([hidden]) { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; }
 .fr-kink-train { width:100%; border-collapse:collapse; font-size:.68rem; color:#cdd5e4; font-variant-numeric:tabular-nums; margin:.3em 0; }
 .fr-kink-train th { color:#68718a; font-weight:400; text-align:right; padding:2px 4px; border-bottom:1px solid rgba(139,148,173,.2); }
 .fr-kink-train th:first-child, .fr-kink-train td:first-child { text-align:left; white-space:nowrap; }
@@ -276,6 +280,15 @@ body {
             <canvas id="fr-kink-xs" class="fr-kink-cv" style="height:118px" aria-label="cross-section and radial eigenfunction"></canvas>
             <canvas id="fr-kink-track" class="fr-kink-cv" style="height:160px" aria-label="e-folds and twist along the transit, every rope"></canvas>
             <p class="fr-kink-cap" id="fr-kink-track-cap"></p>
+            <details class="fr-kink-detail" id="fr-kink-detail" open>
+                <summary>The modes in detail — why each grows as it does</summary>
+                <canvas id="fr-kink-disp" class="fr-kink-cv" style="height:150px" aria-label="growth against wavelength for m = 1, 2, 3"></canvas>
+                <p class="fr-kink-cap" id="fr-kink-disp-cap"></p>
+                <canvas id="fr-kink-prof" class="fr-kink-cv" style="height:120px" aria-label="each mode's radial eigenfunction"></canvas>
+                <p class="fr-kink-cap" id="fr-kink-prof-cap"></p>
+                <canvas id="fr-kink-mtrack" class="fr-kink-cv" style="height:130px" aria-label="every rope's e-folds of each mode, in the train and alone"></canvas>
+                <p class="fr-kink-cap" id="fr-kink-mtrack-cap"></p>
+            </details>
             <h3 style="font-size:.74rem;color:#cdd5e4;margin:.7em 0 .1em;font-weight:600;">Every rope in the train</h3>
             <table class="fr-kink-train" id="fr-kink-train"></table>
             <canvas id="fr-kink-modes" class="fr-kink-cv" style="height:120px" aria-label="e-folds of each mode for every rope"></canvas>
@@ -299,6 +312,7 @@ body {
                     </label>
                     <label title="On: a merged body expands as one — every member keeps a fixed share of the body's centre distance (homologous stretch). Off: merged members fly at ONE speed while both keep expanding, so they press harder and harder (the old law, for comparison)."><input type="checkbox" id="fr-recon-stretch" checked> body stretches</label>
                     <label title="On: the flux the interface reconnects stays in the model as a shared envelope — field lines that go round BOTH ropes, in a sleeve round the merged pair carrying exactly that flux. Off: it leaves (the old law, for comparison)."><input type="checkbox" id="fr-recon-envelope" checked> shared envelope</label>
+                    <label title="On: three or more ropes linked by reconnected interfaces are ONE structure — one sleeve round the whole chain, carrying the signed sum of the pairs' reconnected flux (sleeves circulating opposite ways cancel). Off: one sleeve per merged pair (the old law, for comparison)."><input type="checkbox" id="fr-recon-body" checked> one structure</label>
                 </span>
             </div>
             <canvas id="fr-train-map" class="fr-kink-cv" style="height:200px" aria-label="every rope's distance from the Sun against time"></canvas>
@@ -311,7 +325,7 @@ body {
             <ul class="fr-train-health" id="fr-train-health"></ul>
             <div id="fr-recon" data-pairs="0">
                 <h3 style="font-size:.74rem;color:#cdd5e4;margin:.7em 0 .1em;font-weight:600;">The merged interface (§19.3)</h3>
-                <canvas id="fr-recon-cut" class="fr-kink-cv" style="height:230px" aria-label="a cut through two merged ropes at their apexes"></canvas>
+                <canvas id="fr-recon-cut" class="fr-kink-cv" style="height:280px" aria-label="a cut through two merged ropes at their apexes"></canvas>
                 <canvas id="fr-recon-track" class="fr-kink-cv" style="height:104px" aria-label="the share of each side's flux reconnected, over time"></canvas>
                 <p class="fr-kink-cap" id="fr-recon-cap">A cut through the two ropes at their apexes, the Sun below, drawn from the
                 kernel's own field at the scrubber time: brightness |B|, white streaks the field in the cut. A merged
@@ -329,6 +343,11 @@ body {
                 above draws the same sleeve, violet round both ropes, its faint rings the direction its field
                 runs; where it is thinner than a pixel it is still drawn as a surface, so read its thickness here. Its field
                 circulates the way the leader's own does at its front, and the follower's at its back.
+                When three or more ropes are linked by reconnected interfaces they are ONE structure (“one
+                structure”, on by default; untick it for one sleeve per pair): the cut shows every member, and a
+                single sleeve wraps the whole chain carrying the NET of the pairs' reconnected flux — each pair's
+                sleeve winds with its leader's handedness, so in a train whose chirality alternates neighbouring
+                sleeves wind opposite ways and cancel, and the one sleeve keeps only what is left.
                 The squeeze is capped (×4 compression); past it the two overlap again (amber) and are summed, said
                 in the list above — with the body stretching no scenario here reaches the cap. The stretch is an
                 upper bound on how far a merged body spreads (single CMEs widen a little slower); the co-moving
@@ -480,10 +499,10 @@ body {
 <script type="module">
 import { loadFluxRopeKernel, ROPE_DEFAULTS, SPREAD_DEFAULTS } from './js/flux-rope-kernel.js';
 import { GANNON_FIT, OSSE_STA, ST_PATRICK_FIT, SCENARIOS } from './js/flux-rope-presets.js';
-import { HeliosphereView } from './js/flux-rope/view.js';
+import { HeliosphereView, envelopeProbe } from './js/flux-rope/view.js';
 import { drawBzChart, drawArrivalHist, drawTrainMap } from './js/flux-rope/charts.js';
-import { assessRope, summarizeStability, ensembleEfolds, EFOLD_NONLINEAR, modeShape, kinkAmplitude, kinkMargin, modeGrowth, trackAt, assessTrain, MODE_NAMES } from './js/flux-rope-stability.js';
-import { drawKinkTube, drawCrossSection, drawGrowthTrack, drawStabilityMap, drawModeSpectrum, mapPick, ROPE_COLORS, ROPE_OTHER } from './js/flux-rope/kink-view.js';
+import { assessRope, summarizeStability, ensembleEfolds, EFOLD_NONLINEAR, modeShape, kinkAmplitude, kinkMargin, modeGrowth, trackAt, assessTrain, MODE_NAMES, dispersionCurve, modeProfiles } from './js/flux-rope-stability.js';
+import { drawKinkTube, drawCrossSection, drawGrowthTrack, drawStabilityMap, drawModeSpectrum, mapPick, ROPE_COLORS, ROPE_OTHER, drawDispersion, drawModeProfiles, drawModeTracks } from './js/flux-rope/kink-view.js';
 import { fromArrays, fromReplayBundle } from './js/solar-wind-driver.js';
 import { trainHealth, growthBeyond } from './js/flux-rope-train-health.js';
 import { trainMapData, renderHealthList } from './js/flux-rope/train-map.js';
@@ -550,6 +569,7 @@ const state = {
     // default inside "+ merging"; off = the co-moving law, for comparison.
     reconStretch: true,
     reconEnvelope: true,
+    reconBody: true,
 };
 const clock = new TauClock(parseFloat($('fr-speed').value));
 const activeRope = () => state.ropes[state.active];
@@ -784,6 +804,7 @@ function recompute() {
     kernel.setMergeContact(state.trainPhysics === 'recon');
     kernel.setMergeStretch(state.trainPhysics === 'recon' && state.reconStretch);
     kernel.setMergeEnvelope(state.trainPhysics === 'recon' && state.reconEnvelope);
+    kernel.setMergeBody?.(state.trainPhysics === 'recon' && state.reconEnvelope && state.reconBody);
     // The view mirrors the kernel's EFFECTIVE kinematics (§16 wake for
     // followers) via the kernel getters — identical to the raw params while
     // interaction is off. The rear-compression field distortion is NOT
@@ -985,6 +1006,8 @@ function renderTrainHealth() {
     box.dataset.overlap = H.l1 ? H.l1.overlapFrac.toFixed(3) : '';
     box.dataset.physics = state.trainPhysics;
     box.dataset.stretch = H.pairs.filter((p) => p.stretched).map((p) => p.stretched.follower.toFixed(3)).join(',');
+    box.dataset.body = (H.bodies || []).map((b) => b.members.map((k) => k + 1).join('')).join(',');
+    box.dataset.bodyShare = (H.bodies || []).map((b) => b.netShare.toFixed(4)).join(',');
     box.dataset.capped = String(H.pairs.filter((p) => p.recon?.pressCappedS != null).length);
     box.dataset.reconnected = H.pairs.filter((p) => p.recon).map((p) => p.recon.leaderRear.toFixed(4)).join(',');
     drawReconPanel();
@@ -1010,6 +1033,10 @@ function drawReconPanel() {
     const labels = [`rope ${pair.leader + 1}`, `rope ${pair.follower + 1}`];
     const tS = Math.max(state.cursorH * 3600, pair.mergedS + 3600);
     const slice = interfaceSlice(kernel, state.ropes, pair, tS);
+    // §19.3.3 a body of ≥ 3: every member is cut, in its own colour.
+    const cutCols = slice?.members ? slice.members.map(ropeColor) : cols;
+    const cutLabels = slice?.members ? slice.members.map((k) => `rope ${k + 1}`) : labels;
+    box.dataset.body = slice?.body ? slice.body.members.map((k) => k + 1).join('') : '';
     const e = kernel.erodedFluxAt;
     const fl = e(pair.leader, tS).rear, ff = e(pair.follower, tS).front;
     const note = `${labels[1]} merged into ${labels[0]} at +${(pair.mergedS / 3600).toFixed(0)} h\n`
@@ -1020,11 +1047,16 @@ function drawReconPanel() {
             ? `body stretches: ×${pair.stretched.leader.toFixed(2)} / ×${pair.stretched.follower.toFixed(2)} of its centre\n`
             : 'members co-move (body does not stretch)\n')
         + `reconnected: ${(100 * fl).toFixed(0)} % of the rear, ${(100 * ff).toFixed(0)} % of the front\n`
+        + (slice?.body
+            ? `ONE STRUCTURE: ropes ${slice.body.members.map((k) => k + 1).join('·')}, one sleeve\n`
+              + `carrying ${(100 * Math.abs(slice.body.psi) / Math.max(slice.body.pairSum, 1e-9)).toFixed(1)} % of the pairs’ flux`
+              + `${Math.abs(slice.body.psi) < 0.97 * slice.body.pairSum ? '\n(pair sleeves winding opposite ways cancel)' : ''}\n`
+            : '')
         + (slice?.envelope
-            ? `shared envelope: ${(100 * slice.envelope.delta / Math.max(...slice.circles.map((c) => c.sigma * AU_KM))).toFixed(0)} % of the radius thick, ${slice.envelope.b.toFixed(1)} nT`
+            ? `${slice.body ? 'body' : 'shared'} envelope: ${(100 * slice.envelope.delta / Math.max(...slice.circles.map((c) => c.sigma * AU_KM))).toFixed(slice.body ? 1 : 0)} % of the radius thick, ${slice.envelope.b.toFixed(1)} nT`
             : (state.reconEnvelope ? 'shared envelope: none yet' : 'reconnected flux leaves (no envelope)'))
         + (slice && slice.axisOffDeg > 20 ? `\n${labels[1]}’s axis is ${slice.axisOffDeg.toFixed(0)}° off this cut:\nits section here is not the circle drawn` : '');
-    drawInterface($('fr-recon-cut'), slice, { colors: cols, labels, note });
+    drawInterface($('fr-recon-cut'), slice, { colors: cutCols, labels: cutLabels, note });
     box.dataset.shown = (100 * fl).toFixed(2);
     box.dataset.envelope = slice?.envelope ? String(slice.envCells) : '';
     // Track: hourly from the merge to 6 days.
@@ -1052,7 +1084,8 @@ function setTrainPhysics(phys, run = true) {
 }
 $('fr-recon-rate').addEventListener('change', (ev) => { state.reconM = +ev.target.value; recompute(); });
 $('fr-recon-stretch').addEventListener('change', (ev) => { state.reconStretch = ev.target.checked; recompute(); });
-$('fr-recon-envelope').addEventListener('change', (ev) => { state.reconEnvelope = ev.target.checked; recompute(); });
+$('fr-recon-envelope').addEventListener('change', (ev) => { state.reconEnvelope = ev.target.checked; $('fr-recon-body').disabled = !ev.target.checked; recompute(); });
+$('fr-recon-body').addEventListener('change', (ev) => { state.reconBody = ev.target.checked; recompute(); });
 for (const b of document.querySelectorAll('[data-phys]')) b.addEventListener('click', () => setTrainPhysics(b.dataset.phys));
 
 function drawModes() {
@@ -1140,6 +1173,7 @@ function drawKinkFrame(force = false) {
             ? `kinked axis ${kinkVis.exag ? `×${fF}` : '(true size)'}`
             : `m = ${m} mode surface ${kinkVis.exag ? `×${fF}` : '(true size)'}`,
     } : null);
+    drawModeDetail(lund ? null : st);
     const panel = $('fr-kink-panel');
     panel.dataset.mode = String(m);
     panel.dataset.amplitude = amp.amplitude.toExponential(4);
@@ -1147,13 +1181,98 @@ function drawKinkFrame(force = false) {
     panel.dataset.wavelengthR = shape ? shape.wavelengthR.toFixed(4) : '';
     panel.dataset.axisXi = shape ? Math.abs(shape.xi[0]).toExponential(2) : '';
 }
+// ── The modes in detail (spec §22): dispersion + eigenfunctions, solved in a
+// worker for the rope's twist NOW (rounded to 0.05 in q so scrubbing does
+// not re-solve every frame), and every rope's per-mode e-folds in the train
+// against alone. A renderer: every number is js/flux-rope-stability.js's.
+var modeDetail = { key: '', want: '', curves: [], profiles: [], pending: false, worker: undefined, id: 0 };
+function modeWorker() {
+    if (modeDetail.worker !== undefined) return modeDetail.worker;
+    try {
+        if (new URLSearchParams(location.search).get('dispworker') === '0') throw new Error('off');
+        const w = new Worker(new URL('./js/flux-rope/dispersion-worker.js', import.meta.url), { type: 'module' });
+        w.onmessage = (ev) => {
+            const d = ev.data;
+            if (d.id !== modeDetail.id) return;
+            if (d.error) { modeDetail.pending = false; modeDetail.worker = null; return; }
+            modeDetail.curves = d.curves; modeDetail.profiles = d.profiles;
+            if (d.done) { modeDetail.pending = false; modeDetail.key = modeDetail.want; }
+            paintModeDetail();
+        };
+        w.onerror = () => { modeDetail.worker = null; modeDetail.pending = false; requestModeDetail(modeDetail.req); };
+        modeDetail.worker = w;
+    } catch { modeDetail.worker = null; }
+    return modeDetail.worker;
+}
+function requestModeDetail(req) {
+    if (!req) return;
+    const key = `${req.q.toFixed(2)}|${req.tau.toFixed(2)}`;
+    if (key === modeDetail.key || (modeDetail.pending && key === modeDetail.want)) return;
+    modeDetail.want = key; modeDetail.req = req; modeDetail.pending = true;
+    const id = ++modeDetail.id;
+    const w = modeWorker();
+    if (w) { w.postMessage({ id, q: req.q, tau: req.tau }); return; }
+    // No module Worker: the same functions, one mode per slice.
+    const curves = [];
+    const profiles = modeProfiles(req.q, req.tau);
+    const step = (m) => setTimeout(() => {
+        if (id !== modeDetail.id) return;
+        curves.push(dispersionCurve(m, req.q, req.tau));
+        modeDetail.curves = [...curves]; modeDetail.profiles = profiles;
+        if (m < 3) step(m + 1); else { modeDetail.pending = false; modeDetail.key = key; }
+        paintModeDetail();
+    }, 0);
+    step(1);
+}
+function drawModeDetail(st) {
+    if (!$('fr-kink-detail').open) return;
+    if (!st || !(st.q > 0.3)) { modeDetail.curves = []; modeDetail.profiles = []; paintModeDetail(); return; }
+    requestModeDetail({ q: Math.round(st.q * 20) / 20, tau: Math.max(1.01, Math.round(st.tau * 10) / 10) });
+    paintModeDetail();
+}
+function paintModeDetail() {
+    const m = kinkVis.m, C = modeDetail.curves, P = modeDetail.profiles;
+    drawDispersion($('fr-kink-disp'), { curves: C, selected: m, pending: modeDetail.pending });
+    drawModeProfiles($('fr-kink-prof'), { profiles: P, selected: m });
+    const T = kinkVis.train;
+    if (T) drawModeTracks($('fr-kink-mtrack'), {
+        selected: m, nonlinear: EFOLD_NONLINEAR, nowH: state.cursorH,
+        series: T.map((x, i) => ({ train: x.train.track, alone: kinkVis.interacting ? x.alone.track : null,
+            color: ropeColor(i), active: i === state.active, offsetH: (state.ropes[i].launchOffsetS || 0) / 3600 })),
+    });
+    const req = modeDetail.req, done = C.filter(Boolean);
+    const box = $('fr-kink-detail');
+    box.dataset.curves = String(done.length);
+    box.dataset.pending = String(modeDetail.pending);
+    if (req && done.length) {
+        const best = done.map((c) => `m = ${c.m}: ${c.best.growth > 0 ? `${c.best.growth.toExponential(1)} at λ = ${(2 * Math.PI / Math.abs(c.best.k)).toFixed(1)} R` : 'none fits'}`).join(' · ');
+        box.dataset.best = done.map((c) => c.best.growth.toExponential(3)).join(',');
+        $('fr-kink-disp-cap').textContent = `Rope ${state.active + 1} now (q ${req.q.toFixed(2)}, ${req.tau.toFixed(1)} turns): every point an eigenvalue `
+            + `solved for this twist. A wave of axial wavenumber k grows at the rate plotted (per Alfvén time); waves longer than the rope `
+            + `(left of the dotted line, |k|R < q/τ = ${(req.q / req.tau).toFixed(2)}) do not fit and never grow, so each mode grows at its `
+            + `fastest wave that FITS (dot): ${best}. Each band sits below |k|R = m·q (0.6–1 of it), where the wave would run along the field `
+            + `lines' own pitch — so higher m means shorter waves, slower growth.${modeDetail.pending ? ' (solving…)' : ''}`;
+    } else $('fr-kink-disp-cap').textContent = '';
+    const P2 = P.filter((p) => p?.shape);
+    $('fr-kink-prof-cap').textContent = P2.length
+        ? `The same modes across the rope: the kink moves the AXIS (peak on it) and m = 2, 3 squeeze one inner flux surface `
+          + `(${P2.filter((p) => p.m > 1).map((p) => `m = ${p.m} at ${p.rPeak.toFixed(2)} R`).join(', ')}). None reaches the boundary `
+          + `(edge ≤ ${(100 * Math.max(...P2.map((p) => p.edge))).toFixed(1)} % of the peak): a free-boundary rope with no field outside is `
+          + `deformed from the inside, which is why the 3-D view never warps the rope's surface.` : '';
+    $('fr-kink-mtrack-cap').textContent = T && T.length > 1 && kinkVis.interacting
+        ? 'Every rope, every mode, on one clock: solid = flown in the train (the kernel’s own wake and squeeze), dashed = the same rope alone. '
+          + 'Where solid falls below dashed the train shields the rope (a follower reaches 1 AU sooner through the wake, so it has less time to grow).'
+        : 'Every mode of every rope on one clock (the train’s own probes).';
+}
+
 for (const mm of [1, 2, 3]) {
     $(`fr-kink-m${mm}`).addEventListener('click', () => {
         kinkVis.m = mm;
         for (const k of [1, 2, 3]) $(`fr-kink-m${k}`).setAttribute('aria-pressed', String(k === mm));
-        drawKinkMap(); drawModes(); drawKinkFrame(true);
+        drawKinkMap(); drawModes(); drawKinkFrame(true); paintModeDetail();
     });
 }
+$('fr-kink-detail').addEventListener('toggle', () => drawKinkFrame(true));
 for (const [id, ex] of [['fr-kink-exag', true], ['fr-kink-true', false]]) {
     $(id).addEventListener('click', () => {
         kinkVis.exag = ex;
@@ -1335,8 +1454,7 @@ function tick() {
         rearC: kernel.rearCAt(r, tS),
         ...(kernel.erosionAt ? (({ front, rear }) => ({ erodeFront: front, erodeRear: rear }))(kernel.erosionAt(r, tS)) : {}),
         ...(kernel.pressAt ? (({ front, rear }) => ({ pressFront: front, pressRear: rear }))(kernel.pressAt(r, tS)) : {}),
-        ...(kernel.envelopeAt ? (({ b, delta }) => (delta > 0
-            ? { envLead: kernel.ropeLeader(r), envDeltaKm: delta, envBNt: b } : {}))(kernel.envelopeAt(r, tS)) : {}),
+        ...envelopeProbe(kernel, r, tS),
         apexVKms: kernel.apexVKmsAt(r, tS),
         upstreamKms: kernel.upstreamKmsAt(r, tS),
     }));
