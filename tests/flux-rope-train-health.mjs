@@ -1,0 +1,146 @@
+// flux-rope-train-health.mjs — gate for "many ropes" (spec §16 + §19,
+// 2026-12-13): where a CME train stays inside the model, and the two kernel
+// fixes that measuring it found.
+//
+//   node tests/flux-rope-train-health.mjs
+//
+// Measured on synthetic cascades of 2–6 Earth-directed ropes before the
+// fixes: (1) with §16 as fitted, a follower passed clean through its leader
+// and the leader's rear stayed squeezed at the cap AFTER the follower was in
+// front (rear_c 0.71 for the rest of the run); (2) with §19 momentum on, a
+// strike on a rope that had already merged moved that rope alone, so it
+// flew through the rope it had merged with (3 pass-throughs on a 5-rope
+// cascade). The Rust gates carry the negative controls for both kernel
+// fixes (cargo test: rear_compression_ends_when_the_follower_passes_through,
+// a_pile_up_moves_as_one_body); this gate holds the COMMITTED binary to
+// them and pins the health module's numbers.
+
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { loadFluxRopeKernel, ROPE_DEFAULTS } from '../js/flux-rope-kernel.js';
+import * as H from '../js/flux-rope-train-health.js';
+import * as S from '../js/flux-rope-stability.js';
+import * as P from '../js/flux-rope-presets.js';
+
+let failures = 0;
+function check(label, ok, detail = '') {
+    if (ok) console.log(`  ok  ${label}${detail ? ` — ${detail}` : ''}`);
+    else { failures++; console.error(`FAIL  ${label}${detail ? ` — ${detail}` : ''}`); }
+}
+const k = await loadFluxRopeKernel(await readFile(fileURLToPath(new URL('../js/flux-rope-wasm/flux_rope_core.wasm', import.meta.url))));
+const C5 = P.SCENARIOS.find((s) => s.id === 'cascade-5');
+const fly = (ropes, { inter = {}, pile = false, restitution = 0, enabled = true } = {}) => {
+    k.setRopes(ropes);
+    k.setInteraction({ enabled, ...inter });
+    k.setMomentum({ enabled: pile, restitution });
+    k.setWakeRefresh(pile ? 3 : 0);
+    return H.trainHealth(k, { requested: ropes.length, frozenWake: !pile, restitution });
+};
+
+// ── 1. A fitted two-rope train stays inside the model ────────────────────
+{
+    const G = P.GANNON_FIT;
+    const h = fly(G.interactionRopes, { inter: G.interaction });
+    const p = h.pairs[0];
+    check('Gannon: rope 2 reaches rope 1’s rear and stays behind it (no pass before 1.1 AU)',
+        h.pairs.length === 1 && p.contactS != null && p.passS == null && h.ropes.every((r) => r.validUntilS == null),
+        `contact +${(p.contactS / 3600).toFixed(1)} h`);
+    check('Gannon: no two ropes are ever summed at L1', h.l1.overlapSteps === 0);
+    check('Gannon: the frozen wake runs ahead of the leader (measured 144 km/s) and is flagged',
+        Math.abs(p.staleWakeKms - 144) < 5 && h.flags.some((f) => f.kind === 'stale'), `${p.staleWakeKms.toFixed(0)} km/s`);
+    check('Gannon: the leader’s squeeze reaches the cap (measured 14 h at ≥ 90 %)',
+        p.squeezeMax > 0.675 && Math.abs(p.saturatedS / 3600 - 14) < 2, `${(p.saturatedS / 3600).toFixed(1)} h`);
+}
+
+// ── 2. The cascade, as fitted: followers pass through ────────────────────
+{
+    const h = fly(C5.interactionRopes);
+    const passes = h.pairs.filter((p) => p.passS != null);
+    check('cascade as fitted: three followers pass through the rope ahead before 1.15 AU',
+        passes.length === 3 && passes.map((p) => p.follower).join() === '1,2,3',
+        passes.map((p) => `${p.follower + 1}→${p.leader + 1} +${(p.passS / 3600).toFixed(0)} h`).join(', '));
+    check('cascade as fitted: pass times pinned (33 / 49 / 58 h)',
+        passes.every((p, j) => Math.abs(p.passS / 3600 - [33, 49, 58][j]) < 1.5));
+    // At the pass the two apexes are level (interpolated crossing).
+    const { tS, ropes } = h.sample;
+    const lvl = Math.max(...passes.map((p) => {
+        const f = (t) => k.apexKmAt(p.follower, t) - k.apexKmAt(p.leader, t);
+        return Math.abs(f(p.passS)) / H.AU_KM;
+    }));
+    check('the pass is where the apexes are level (≤ 0.002 AU)', lvl < 2e-3, `${lvl.toExponential(1)} AU`);
+    // THE KERNEL FIX: no squeeze on a leader once its follower is ahead.
+    let after = 0;
+    for (const p of passes) {
+        const L = ropes[p.leader];
+        for (let j = 0; j < tS.length; j++) if (tS[j] > p.passS + 900) after = Math.max(after, L.rc[j]);
+    }
+    check('no rear squeeze survives a pass-through (the leader’s rear_c is 0 once the follower is ahead)',
+        after === 0, `max after the pass ${after}`);
+    check('a rope’s trust horizon is its first pass', h.ropes[0].validUntilS === passes[0].passS
+        && h.ropes[1].validUntilS === passes[0].passS && h.ropes[4].validUntilS == null);
+    check('cascade as fitted: a third of L1’s in-rope time is two ropes summed (measured 33 %)',
+        Math.abs(h.l1.overlapFrac - 0.33) < 0.03, `${(100 * h.l1.overlapFrac).toFixed(1)} %`);
+    const T = S.assessTrain(k, C5.interactionRopes);
+    const g0 = H.growthBeyond(T[0].train.track, h.ropes[0].validUntilS);
+    check('rope 1: a quarter of its kink growth comes after the pass (measured 26 %)',
+        Math.abs(g0.share - 0.26) < 0.03 && Math.abs(g0.before + g0.after - T[0].train.efolds) < 1e-12,
+        `${(100 * g0.share).toFixed(1)} %`);
+}
+
+// ── 3. The cascade with pile-ups: one body, nobody passes ────────────────
+{
+    const h = fly(C5.interactionRopes, { pile: true });
+    check('with §19 momentum (ε = 0): every follower merges and none passes',
+        h.pairs.every((p) => p.mergedS != null && p.passS == null) && h.flags.every((f) => f.kind !== 'pass'),
+        h.pairs.map((p) => `+${(p.mergedS / 3600).toFixed(0)} h`).join(', '));
+    // Order is kept to the end of the sample for every rope in the plot.
+    const { tS, ropes } = h.sample;
+    let swaps = 0;
+    for (let j = 0; j < tS.length; j++) {
+        for (let i = 1; i < ropes.length; i++) {
+            const a = ropes[i - 1].d[j], b = ropes[i].d[j];
+            if (Number.isFinite(a) && Number.isFinite(b) && a < 1.5 && b > a) swaps++;
+        }
+    }
+    check('…and the train keeps its order (no rope ahead of the one launched before it)', swaps === 0, `${swaps} swaps`);
+    // After the last strike the whole cascade moves at one speed.
+    const t = Math.max(...h.pairs.map((p) => p.mergedS)) + 3 * 3600;
+    const v = ropes.map((_, i) => k.apexVKmsAt(i, t));
+    check('after the last strike the five fly at one speed (a single body)',
+        Math.max(...v) - Math.min(...v) < 1e-6, v.map((x) => x.toFixed(1)).join(' '));
+    // NEGATIVE CONTROL: with ε > 0 nothing merges, so ropes can pass again.
+    const he = fly(C5.interactionRopes, { pile: true, restitution: 0.6 });
+    check('NEGATIVE CONTROL: with ε = 0.6 the ropes bounce, nothing merges, and a follower can pass again',
+        he.pairs.every((p) => p.mergedS == null) && he.pairs.some((p) => p.struckS != null)
+        && he.pairs.some((p) => p.passS != null),
+        he.pairs.map((p) => `${p.follower + 1}: struck ${p.struckS && (p.struckS / 3600).toFixed(0)} pass ${p.passS && (p.passS / 3600).toFixed(0)}`).join(', '));
+}
+
+// ── 4. More ropes than the engine flies, and interaction off ─────────────
+{
+    const casc = Array.from({ length: 8 }, (_, i) => ({ ...ROPE_DEFAULTS, v0Kms: 700 + 200 * i, launchOffsetS: i * 6 * 3600 }));
+    const h = fly(casc);
+    const T = S.assessTrain(k, casc);
+    check('8 ropes asked: the engine flies its cap and the health says how many were dropped',
+        h.flown === k.maxRopes && h.dropped === 8 - k.maxRopes && h.flags[0].kind === 'dropped', `${h.flown} flown, ${h.dropped} dropped`);
+    check('assessTrain returns only the flown ropes (no NaN trajectories for the dropped ones)',
+        T.length === k.maxRopes && T.every((x) => Number.isFinite(x.train.efolds)));
+    const off = fly(C5.interactionRopes, { enabled: false });
+    check('interaction off: no pairs, nothing to flag but the L1 sum', off.pairs.length === 0
+        && off.flags.every((f) => f.kind === 'overlap'));
+}
+
+// ── 5. growthBeyond identities ───────────────────────────────────────────
+{
+    const a = S.assessRope(C5.interactionRopes[0]);
+    const tr = a.track.map((e) => ({ ...e, tTrain: e.t }));
+    const none = H.growthBeyond(tr, null), all = H.growthBeyond(tr, 0);
+    const mid = tr[Math.floor(tr.length / 2)];
+    const atMid = H.growthBeyond(tr, mid.tTrain);
+    check('growthBeyond: no horizon → nothing after; horizon at 0 → everything after',
+        none.share === 0 && Math.abs(all.share - 1) < 1e-12);
+    check('growthBeyond at a track point returns that point’s N exactly', Math.abs(atMid.before - mid.N) < 1e-12);
+}
+
+console.log(failures ? `\n${failures} failure(s)` : '\nall flux-rope train-health checks passed');
+process.exit(failures ? 1 : 0);

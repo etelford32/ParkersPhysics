@@ -556,6 +556,9 @@ pub struct RopeDyn {
     pub lead: i32,
     pub frame: Frame,
     pub contact_s: f64,
+    /// §19.2: this follower's contact merged it with its leader (ε = 0 and
+    /// closing) — the two fly on as one co-moving body.
+    pub merged: bool,
 }
 
 #[inline]
@@ -637,6 +640,7 @@ pub fn train_dyn(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut Vec<RopeDyn>) {
             lead: -1,
             frame: r.frame,
             contact_s: f64::NAN,
+            merged: false,
         });
     }
     if !cfg.enabled || ropes.len() < 2 {
@@ -748,26 +752,80 @@ pub fn train_dyn(ropes: &[RopeEntry], cfg: &TrainCfg, out: &mut Vec<RopeDyn>) {
             if u <= 0.0 {
                 continue; // expansion-driven touch, no closing momentum
             }
-            // §19.2: masses ∝ σ₁AU² (fixed exponent), restitution ε.
-            let m_i = ropes[i].params.sigma_1au_au * ropes[i].params.sigma_1au_au;
-            let m_j = ropes[j].params.sigma_1au_au * ropes[j].params.sigma_1au_au;
-            let r = (m_j / m_i.max(1e-12)).max(1e-6);
             let e = cfg.restitution.clamp(0.0, 1.0);
+            // PILE-UPS (2026-12-13, spec §19.2 "many ropes"): with ε = 0 a
+            // contacted pair is ONE co-moving body (identical v, w, Γ), so a
+            // later contact on either member must move the WHOLE body. The
+            // pairwise rule pushed only the struck rope: in a cascade the
+            // third rope sped up the second, which then flew clean through
+            // the first it was supposed to be merged with (measured on a
+            // 5-rope cascade: 3 pass-throughs with momentum ON). Bodies are
+            // the connected components of earlier ε = 0 contacts, found
+            // here; with ε > 0 nothing merges and every body is one rope,
+            // and for a 2-rope train both bodies are single ropes — the
+            // pairwise formula exactly (the §19 pins are bit-identical).
+            let body_i = merged_body(out, i, j, e);
+            let body_j = merged_body(out, j, i, e);
+            out[j].merged = e == 0.0;
+            // §19.2: masses ∝ σ₁AU² (fixed exponent), restitution ε.
+            let mass = |b: &[usize]| -> f64 {
+                b.iter()
+                    .map(|&k| ropes[k].params.sigma_1au_au * ropes[k].params.sigma_1au_au)
+                    .sum()
+            };
+            let m_i = mass(&body_i);
+            let m_j = mass(&body_j);
+            let r = (m_j / m_i.max(1e-12)).max(1e-6);
             let v_i2 = v_i + (1.0 + e) * r / (1.0 + r) * u;
             let v_j2 = v_j - (1.0 + e) / (1.0 + r) * u;
             // Leader: keep its CURRENT flow regime, jump the speed.
             let (w_i_cur, g_i_cur) = out[i].dbm.regime_at(age_i);
-            out[i].dbm.truncate_after(age_i);
-            out[i].dbm.push_impulse(age_i, v_i2, w_i_cur, g_i_cur);
+            for &k in &body_i {
+                let age_k = tc - ropes[k].t_launch_s;
+                out[k].dbm.truncate_after(age_k);
+                out[k].dbm.push_impulse(age_k, v_i2, w_i_cur, g_i_cur);
+            }
             // Follower: the pair is now one system — it adopts the LEADER's
             // flow regime (merged-system approximation, spec §19.2). With
             // ε = 0 the identical (v, w, Γ) keep the two chains EXACTLY
             // co-moving, so the §16 rear squeeze relaxes (M_rel = 0)
             // instead of a stale frozen wake artificially re-closing them.
-            out[j].dbm.truncate_after(age_j);
-            out[j].dbm.push_impulse(age_j, v_j2, w_i_cur, g_i_cur);
+            for &k in &body_j {
+                let age_k = tc - ropes[k].t_launch_s;
+                out[k].dbm.truncate_after(age_k);
+                out[k].dbm.push_impulse(age_k, v_j2, w_i_cur, g_i_cur);
+            }
         }
     }
+}
+
+/// The co-moving body rope `k` belongs to (spec §19.2 pile-ups): `k` plus
+/// every rope joined to it by an earlier ε = 0 contact, NOT crossing the
+/// link to `other` (the pair being resolved now). With ε > 0 nothing is
+/// merged and the body is `[k]`.
+fn merged_body(out: &[RopeDyn], k: usize, other: usize, e: f64) -> Vec<usize> {
+    let mut body = vec![k];
+    if e > 0.0 {
+        return body;
+    }
+    let mut q = 0;
+    while q < body.len() {
+        let a = body[q];
+        q += 1;
+        for (b, d) in out.iter().enumerate() {
+            if b == other || body.contains(&b) {
+                continue;
+            }
+            // a and b are linked if one is the other's leader and that
+            // follower's contact has been resolved.
+            let linked = (d.lead == a as i32 && d.merged)
+                || (out[a].lead == b as i32 && out[a].merged);
+            if linked {
+                body.push(b);
+            }
+        }
+    }
+    body
 }
 
 /// Rear-compression amplitude on rope k at train time t (spec §16): the
@@ -806,7 +864,19 @@ pub fn rear_c_at(
         let sig_j =
             sigma_apex_km(ropes[j].params.sigma_1au_au * AU_KM, d_j, ropes[j].params.n_sigma);
         let gap = (d_i - sig_i) - (d_j + sig_j);
-        let q = (1.0 - gap / (cfg.comp_reach.max(1e-6) * sig_i)).clamp(0.0, 1.0);
+        // PASS-THROUGH TAPER (2026-12-13, spec §16): once the gap closes the
+        // squeeze saturates, but a gap that keeps falling means the follower
+        // is moving THROUGH the leader, and when its apex reaches the
+        // leader's apex it is no longer behind it at all. Without this the
+        // clamp held q = 1 for a follower that had passed clean through and
+        // was flying AHEAD — the leader's rear stayed squeezed at the cap
+        // (rear_c 0.71, B ×1.55) for the rest of the run (measured on
+        // cascades of 2–6 ropes). The pass itself is not modelled (no
+        // merging); the squeeze now ends where its geometry does. The taper
+        // is 1 until the follower's apex is within one leader σ̂ of the
+        // leader's apex, so it is inert at every pinned hindcast.
+        let pass = ((d_i - d_j) / sig_i).clamp(0.0, 1.0);
+        let q = (1.0 - gap / (cfg.comp_reach.max(1e-6) * sig_i)).clamp(0.0, 1.0) * pass;
         if q <= 0.0 {
             continue;
         }
@@ -1640,6 +1710,87 @@ mod tests {
         train_dyn(&train, &icfg(), &mut dyns);
         assert_eq!(dyns[1].lead, -1, "90°-apart launches must not interact");
         assert!((dyns[1].dbm.w_kms() - flank.w_kms).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_pile_up_moves_as_one_body() {
+        // Three aligned ropes, each faster than the one ahead, momentum ON
+        // with ε = 0. Rope 2 merges into rope 1, then rope 3 strikes the
+        // merged pair: the impulse must move BOTH (one body), so no rope
+        // ever flies through the one ahead of it. Before 2026-12-13 the
+        // strike moved rope 2 alone and it passed rope 1.
+        let base = RopeParams { tilt_deg: 90.0, sigma_1au_au: 0.10, ..Default::default() };
+        let train = [
+            RopeEntry::new(RopeParams { v0_kms: 600.0, ..base }, 0.0),
+            RopeEntry::new(RopeParams { v0_kms: 1100.0, ..base }, 10.0 * 3600.0),
+            RopeEntry::new(RopeParams { v0_kms: 1900.0, ..base }, 20.0 * 3600.0),
+        ];
+        let cfg = TrainCfg { momentum_enabled: true, restitution: 0.0, ..icfg() };
+        let mut dyns = Vec::new();
+        train_dyn(&train, &cfg, &mut dyns);
+        assert!(dyns[1].merged && dyns[2].merged, "both followers merge");
+        let (t1, t2) = (dyns[1].contact_s, dyns[2].contact_s);
+        assert!(t1 < t2, "2 meets 1 before 3 meets the pair: {} {}", t1 / 3600.0, t2 / 3600.0);
+        let speed = |k: usize, t: f64| dyns[k].dbm.speed_kms(t - train[k].t_launch_s);
+        let apex = |k: usize, t: f64| dyns[k].dbm.apex_km(t - train[k].t_launch_s);
+        // After the second strike all three co-move at one speed.
+        let t = t2 + 3600.0;
+        assert!((speed(0, t) - speed(1, t)).abs() < 1e-6 && (speed(1, t) - speed(2, t)).abs() < 1e-6,
+            "one body: {} {} {}", speed(0, t), speed(1, t), speed(2, t));
+        // Momentum is conserved through the strike (masses ∝ σ² equal here).
+        let before = speed(0, t2 - 1.0) + speed(1, t2 - 1.0) + speed(2, t2 - 1.0);
+        let after = speed(0, t2 + 1.0) + speed(1, t2 + 1.0) + speed(2, t2 + 1.0);
+        assert!((before - after).abs() < 1.0, "momentum {} → {}", before, after);
+        // Nobody passes the rope ahead, to 3 AU.
+        for h in 0..400 {
+            let t = 20.0 * 3600.0 + h as f64 * 1800.0;
+            assert!(apex(1, t) < apex(0, t) && apex(2, t) < apex(1, t), "order kept at +{} h", t / 3600.0);
+        }
+        // With ε > 0 nothing merges: the body rule is inert.
+        let cfg_e = TrainCfg { restitution: 0.5, ..cfg };
+        let mut de = Vec::new();
+        train_dyn(&train, &cfg_e, &mut de);
+        assert!(!de[1].merged && !de[2].merged);
+    }
+
+    #[test]
+    fn rear_compression_ends_when_the_follower_passes_through() {
+        // Frozen-wake §16 (no momentum): the collision train's follower
+        // overtakes. While it closes from behind the leader's rear is
+        // squeezed; once its apex is past the leader's apex it is AHEAD,
+        // and the squeeze must be gone (before 2026-12-13 the gap clamp
+        // held it at the cap for the rest of the run).
+        let train = collision_train();
+        let cfg = icfg();
+        let mut dyns = Vec::new();
+        train_dyn(&train, &cfg, &mut dyns);
+        let (mut peak, mut t_pass) = (0.0f64, None);
+        for k in 0..800 {
+            let t = 12.0 * 3600.0 + k as f64 * 600.0;
+            let di = dyns[0].dbm.apex_km(t);
+            let dj = dyns[1].dbm.apex_km(t - 12.0 * 3600.0);
+            let c = rear_c_at(&train, &dyns, &cfg, 0, t);
+            if dj < di {
+                peak = peak.max(c);
+            } else if t_pass.is_none() {
+                t_pass = Some(t);
+            }
+        }
+        let tp = t_pass.expect("a 1500 km/s follower overtakes a 600 km/s leader");
+        assert!(peak > 0.3, "closing follower must squeeze first: {}", peak);
+        for h in [0.0, 2.0, 12.0, 48.0] {
+            let c = rear_c_at(&train, &dyns, &cfg, 0, tp + h * 3600.0);
+            assert_eq!(c, 0.0, "squeeze {} at +{} h after the pass", c, h);
+        }
+        // Continuity: within one leader σ̂ of the apex the taper is partial.
+        let mut seen_partial = false;
+        for k in 0..120 {
+            let t = tp - k as f64 * 300.0;
+            let c = rear_c_at(&train, &dyns, &cfg, 0, t);
+            if c > 0.0 && c < 0.95 * peak { seen_partial = true; break; }
+            if c >= 0.95 * peak { break; }
+        }
+        assert!(seen_partial, "the taper is a ramp, not a step");
     }
 
     #[test]

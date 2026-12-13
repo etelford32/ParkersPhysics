@@ -126,6 +126,11 @@ body {
 .frl-kv .v.on { color:#ffb454; }
 .frl-kink-cv { display:block; width:100%; height:190px; margin-top:10px; background:#0f1626; border-radius:8px; }
 .frl-kink-modes { height:118px; }
+.frl-train-health { list-style:none; margin:6px 0 0; padding:0; font-size:.7rem; line-height:1.45; color:#cdd5e4; }
+.frl-train-health li { padding:2px 0 2px 1.2em; text-indent:-1.2em; }
+.frl-train-health li[data-level="out"] b { color:#ffb36b; }
+.frl-train-health li[data-level="warn"] b { color:#ffe08a; }
+.frl-train-health li[data-level="ok"] b { color:#7fe6c3; }
 .frl-kink-key { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:baseline; }
 .frl-fine { font-size:.68rem; color:#68718a; line-height:1.5; margin-top:8px; }
 .frl-pair { font-size:.72rem; color:#cdd5e4; line-height:1.55; border-top:1px dashed rgba(90,110,160,.25); margin-top:8px; padding-top:8px; }
@@ -239,6 +244,11 @@ body {
             arrives sooner, and the squeeze on a leader's rear raises its field. Ticks: the same rope
             flown alone. In these force-free ropes the kink is the fastest mode; m = 2 wins only in a
             rope barely longer than one turn AND fatter than any CME (radius &gt; 0.6 of its distance).</p>
+            <h3 style="font-size:.74rem;color:#cdd5e4;margin:12px 0 0;font-weight:600;">How the train model holds up</h3>
+            <p class="frl-fine" style="margin-top:4px;">Where this train stays inside the model — measured on the
+            kernel's own trajectories (the interaction map below the charts marks the same events: ✕ where a
+            rope passes through the one ahead, hatched from there).</p>
+            <ul class="frl-train-health" id="frl-train-health"></ul>
             <canvas id="frl-kink-map" class="frl-kink-cv" aria-label="kink growth over twist and length, with every rope and its members"></canvas>
             <p class="frl-fine" style="margin-top:4px;">Map: kink growth per Alfvén time over twist q and
             length (turns τ), from the instability solver's baked table. Each arrow is a rope from
@@ -337,6 +347,8 @@ import { drawBzChart, drawArrivalHist, drawTrainMap } from './js/flux-rope/chart
 import { fromReplayBundle } from './js/solar-wind-driver.js';
 import { ensembleEfolds, summarizeStability, EFOLD_NONLINEAR, assessTrain, kinkMargin, kinkGrowth, MODE_NAMES } from './js/flux-rope-stability.js';
 import { drawStabilityMap, drawModeSpectrum, mapPick, ROPE_COLORS, ROPE_OTHER } from './js/flux-rope/kink-view.js';
+import { trainHealth } from './js/flux-rope-train-health.js';
+import { renderHealthList } from './js/flux-rope/train-map.js';
 import { fetchDonkiCmes, fetchRtswDriver, selectTrainCmes, donkiToTrainPreset }
     from './js/flux-rope-live.js';
 import { measureBzNoise, sheathDeltaFromNoise, assimSigmaFromNoise }
@@ -636,7 +648,22 @@ function recompute() {
             a: x.train, alone: x.alone, dN: x.dN, m: kinkMargin(state.ropes[i]),
         }));
     } catch { state.kinkRopes = null; }
+    // Where the train stays inside the model (pass-throughs, saturated
+    // squeezes, a stale frozen wake, ropes summed at L1) — the provider
+    // flies §16 as fitted (§19–§20 off), so the wake IS the frozen one.
+    try {
+        state.trainHealth = trainHealth(kernel, { requested: state.ropes.length, frozenWake: true });
+    } catch { state.trainHealth = null; }
     state.trainMap = buildTrainMap();
+    // The health's events on the same interaction map (additive fields).
+    if (state.trainMap && state.trainHealth) {
+        const H = state.trainHealth, sm = H.sample;
+        const dAt = (i, t) => sm.ropes[i].d[Math.min(sm.tS.length - 1, Math.round(t / (sm.tS[1] - sm.tS[0])))];
+        state.trainMap.passes = H.pairs.filter((p) => p.passS != null)
+            .map((p) => ({ tH: p.passS / 3600, rAu: dAt(p.leader, p.passS), leader: p.leader, follower: p.follower }));
+        state.trainMap.validUntilH = H.ropes.map((v) => (v.validUntilS == null ? null : v.validUntilS / 3600));
+        state.trainMap.numbers = true;
+    }
 
     state.obsAligned = (() => {
         if (!state.obsDriver || !state.launchMs) return null;
@@ -882,6 +909,17 @@ function renderKink() {
         </div>`).join('');
     drawLiveKinkMap();
     drawLiveModes();
+    drawLiveTrainHealth();
+}
+
+function drawLiveTrainHealth() {
+    const H = state.trainHealth, ul = $('frl-train-health');
+    if (!ul) return;
+    if (!H) { ul.textContent = ''; return; }
+    renderHealthList(ul, H);
+    ul.dataset.flown = String(H.flown);
+    ul.dataset.passes = String(H.pairs.filter((p) => p.passS != null).length);
+    ul.dataset.overlap = H.l1 ? H.l1.overlapFrac.toFixed(3) : '';
 }
 
 function drawLiveModes() {
@@ -928,7 +966,7 @@ function drawLiveKinkMap() {
         const p = mapPick(cv, e.clientX - r.left, e.clientY - r.top);
         cv.title = p ? `q ${p.q.toFixed(2)} · τ ${Number.isFinite(p.tau) ? p.tau.toFixed(1) : '∞'} turns · growth ${kinkGrowth(p.q, p.tau).toExponential(1)} per Alfvén time${p.held ? ' (held at q 4)' : ''}` : '';
     });
-    window.addEventListener('resize', () => { drawLiveKinkMap(); drawLiveModes(); });
+    window.addEventListener('resize', () => { drawLiveKinkMap(); drawLiveModes(); drawLiveTrainHealth(); });
 }
 
 function renderNoise() {

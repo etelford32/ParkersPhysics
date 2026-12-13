@@ -292,6 +292,30 @@ export const SCENARIOS = Object.freeze([
             v0Kms: 1600, gammaPerKm: 0.15e-7, wKms: 420,
         }),
     }),
+    // A stress test, not an event (2026-12-13): five Earth-directed ropes
+    // from one active region, each faster than the last — the shape of a
+    // compounding cascade (Halloween 2003, May 2024's full sequence). With
+    // §16 as fitted (frozen wake, no momentum) three followers pass
+    // straight through the rope ahead before 1.15 AU; the train-health
+    // panel shows where, and the "+ pile-ups" switch (§19 momentum, §20
+    // evolving wake) shows the same cascade merging instead. Synthetic —
+    // no validation claim.
+    Object.freeze({
+        id: 'cascade-5',
+        label: 'Five-CME cascade (stress test)',
+        launchIso: null,
+        interaction: Object.freeze({}),
+        // `ropes` is what the page keys a train preset on; the interaction
+        // generation is the same five ropes (§16 on with engine defaults).
+        get ropes() { return this.interactionRopes; },
+        interactionRopes: Object.freeze([650, 900, 1200, 1500, 1900].map((v, i) => Object.freeze({
+            lonDeg: [0, -4, 3, -2, 5][i], latDeg: [0, 2, -3, 1, -1][i], tiltDeg: [30, 60, 90, 45, 10][i],
+            handedness: i % 2 ? -1 : 1, twistTurns: [4, 4.5, 3.5, 5, 4][i],
+            b1AuNt: [18, 22, 25, 22, 28][i], sigma1AuAu: [0.12, 0.11, 0.11, 0.10, 0.10][i],
+            v0Kms: v, gammaPerKm: 0.2e-7, wKms: 420,
+            launchOffsetS: [0, 10, 20, 28, 36][i] * 3600,
+        }))),
+    }),
     Object.freeze({
         id: 'slow-glancing',
         label: 'Slow CME, glancing flank',

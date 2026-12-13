@@ -644,6 +644,59 @@ v1.1's 0.71 (deterministic zeros through the 54–56 h sheath handover —
 happened to cover the data), and rope B's `sheath_k = 2.0` standing in
 for the missing Mach-dependent shock standoff (§15 residual).
 
+### 16.1 Many ropes: where the train model holds and where it ends (2026-12-13)
+
+MEASURED on synthetic cascades of 2–6 Earth-directed ropes (6–12 h apart,
+600–2100 km/s) and the five-rope `cascade-5` scenario: §16 as fitted
+(frozen-at-launch wake, no momentum) lets a fast follower pass CLEAN
+THROUGH its leader before 1 AU in most runs: two flux ropes in one place,
+summed. For `cascade-5`, ropes 2→1, 3→2 and 4→3 pass at +33 / +49 / +58 h
+(0.58 / 0.90 / 1.14 AU), and 33 % of L1's in-rope time is two ropes
+summed. Three consequences, each handled:
+
+- **The squeeze ends where its geometry does (kernel fix).** The rear-
+  compression ramp `q` clamped to 1 for every gap ≤ 0, so a follower that
+  had flown through and was AHEAD still squeezed its leader's rear at the
+  cap (rear_c 0.71, B ×1.55) for the rest of the run. `q` now carries a
+  pass taper `clamp((d_i − d_j)/σ̂_i, 0, 1)`: 1 until the follower's apex is
+  within one leader σ̂ of the leader's apex, 0 once they are level. Inert at
+  every pinned hindcast (Gannon's pair never gets that close inside 1 AU;
+  all kernel smoke pins unchanged). Gate: `cargo test
+  rear_compression_ends_when_the_follower_passes_through` (the old clamp
+  is its negative control).
+- **A pile-up moves as one body (kernel fix, §19.2 with ε = 0).** The
+  pairwise impulse moved only the struck rope, so when rope 3 struck rope
+  2 (already merged with rope 1), rope 2 alone sped up and flew through
+  rope 1: 3 pass-throughs on `cascade-5` WITH momentum on. With ε = 0 a
+  contacted pair is one co-moving body; the impulse now acts between the
+  two BODIES (connected components of earlier ε = 0 merges, masses summed,
+  every member pushed to the body's speed). For ε > 0 nothing merges and a
+  two-rope train is the pairwise formula exactly. Measured on `cascade-5`
+  with §19 + §20: four strikes at +21 / +31 / +38 / +45 h, no
+  pass-through, the five fly at one speed after the last strike, and rope
+  1 arrives 14 h earlier than alone (it is pushed). Gate: `cargo test
+  a_pile_up_moves_as_one_body` (pairwise-only is its negative control).
+- **The model's reach is MEASURED and SAID** (`js/flux-rope-train-health.js`,
+  PURE, over the kernel's own probes). Per pair it reports the first contact
+  (gap 0, inside the model), the pass (apexes level, OUTSIDE it — the trust
+  horizon of both ropes), the merge (§19 ε = 0), how long the squeeze sits at
+  ≥ 90 % of its 0.75 cap (a saturated squeeze no longer tells a hard push from
+  a harder one), and the frozen wake's excess over the leader's LIVE speed
+  while the follower is still behind (Gannon: 144 km/s). For the train it
+  reports ropes dropped past `MAX_ROPES` (6; the kernel ignores extra pushes
+  silently, and `assessTrain` now walks only the flown ropes) and the L1
+  share of two-rope sums. `growthBeyond` says how much of a rope's §22
+  growth accrues after its horizon (cascade rope 1: 26 %). Gate:
+  `node tests/flux-rope-train-health.mjs`.
+
+What remains NOT modelled, stated: a merged body is still the SUM of its
+ropes' fields (no reconnection, no erosion of the shared boundary); the
+squeeze is the single strongest follower's, never a sum, even when several
+are stacked; the leader relation is fixed at launch. `MAX_ROPES` stays 6
+(the GLSL view's uniform arrays move with it). The fitted presets keep
+§19–§20 OFF; flux-rope.html offers "+ pile-ups (§19–20)" as a what-if,
+and every preset change resets it.
+
 ## 17. Mach-dependent sheath standoff (v1.4)
 
 The §14 shell has a FIXED fractional thickness `k·σ(ψ)` — one number

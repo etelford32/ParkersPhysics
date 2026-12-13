@@ -81,6 +81,9 @@ test.describe('compounding flux rope simulator (flux-rope-live.html)', () => {
         await expect(page.locator('#frl-kink')).toContainText(/median e-folds by mode m = 1 · 2 · 3/);
         await expect(page.locator('#frl-kink')).toContainText(/reaches 1 AU [\d.]+ h sooner/);
         await expect(page.locator('#frl-kink')).toHaveText(/to cross before 1 AU: B₁AU ≈ \d+ nT/);
+        // The demo train stays inside the model: no rope passes through another.
+        await expect(page.locator('#frl-train-health')).toHaveAttribute('data-passes', '0');
+        await expect(page.locator('#frl-train-health li')).not.toHaveCount(0);
 
         // Background noise measured from the replay archive (storm-robust).
         await expect(page.locator('#frl-noise')).toHaveText(/background σ|unmeasured/);

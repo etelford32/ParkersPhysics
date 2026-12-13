@@ -233,6 +233,34 @@ test.describe('flux-rope simulator', () => {
         await page.locator('#fr-kink-train tr[data-rope="1"]').click();
         await expect(page.locator('#fr-kink-train tr[data-rope="1"]')).toHaveAttribute('data-active', 'true');
         await expect(panel).not.toHaveAttribute('data-efolds', e0);
+        // Gannon stays inside the model: contact, no pass-through.
+        const health = page.locator('#fr-train-health');
+        await expect(health).toHaveAttribute('data-passes', '0');
+        await expect(health.locator('li[data-kind="contact"]')).toHaveCount(1);
+        expect(errors, errors.join('\n')).toHaveLength(0);
+    });
+
+    test('many ropes: the cascade passes through as fitted and merges with pile-ups (spec §16, §19)', async ({ page }) => {
+        await expect(page.locator('#fr-s-phit')).not.toHaveText('—', { timeout: 20_000 });
+        await page.locator('#fr-preset').selectOption('cascade-5');
+        const health = page.locator('#fr-train-health');
+        await expect(health).toHaveAttribute('data-flown', '5', { timeout: 30_000 });
+        // As fitted (frozen wake, no momentum): three followers fly through
+        // the rope ahead, and those ropes are trusted only part of the way.
+        await expect(health).toHaveAttribute('data-physics', 'fitted');
+        await expect(health).toHaveAttribute('data-passes', '3');
+        await expect(health.locator('li[data-kind="pass"]')).toHaveCount(3);
+        await expect(page.locator('#fr-kink-train td[data-trusted="part"]')).toHaveCount(4);
+        await expect(page.locator('#fr-kink-train')).toContainText(/% after/);
+        // With pile-ups (§19 ε = 0 + §20) the same cascade merges instead.
+        await page.locator('#fr-train-pileup').click();
+        await expect(health).toHaveAttribute('data-physics', 'pileup', { timeout: 30_000 });
+        await expect(health).toHaveAttribute('data-passes', '0', { timeout: 30_000 });
+        await expect(health).toHaveAttribute('data-merged', '4');
+        await expect(page.locator('#fr-kink-train td[data-trusted="part"]')).toHaveCount(0);
+        // A fitted preset resets the switch (presets are fit with §19–§20 off).
+        await page.locator('#fr-preset').selectOption('gannon-2024');
+        await expect(health).toHaveAttribute('data-physics', 'fitted', { timeout: 30_000 });
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
 });

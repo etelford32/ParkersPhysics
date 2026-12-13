@@ -514,7 +514,10 @@ export function assessTrainRope(rope, probe, { untilAu = 1, steps = 400, density
  */
 export function assessTrain(kernel, ropes, opts = {}) {
     const fast = (a) => Math.max(...a.modes.map((x) => x.efolds));
-    return ropes.map((rope, i) => {
+    // Only the ropes the kernel actually flew (it ignores pushes past its
+    // MAX_ROPES): probing index ≥ ropeCount() returns NaN trajectories.
+    const flown = kernel.ropeCount ? Math.min(ropes.length, kernel.ropeCount()) : ropes.length;
+    return ropes.slice(0, flown).map((rope, i) => {
         const alone = assessRope(rope, opts);
         const train = assessTrainRope(rope, trainProbe(kernel, i), opts);
         return { alone, train, dN: fast(train) - fast(alone) };

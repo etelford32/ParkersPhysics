@@ -121,6 +121,8 @@ jobs:
         run: |
           node tests/flux-rope-instability.mjs
           node scripts/bake-flux-rope-instability.mjs --check
+      - name: many ropes — train health + the pass/pile-up kernel fixes (spec §16.1)
+        run: node tests/flux-rope-train-health.mjs
       - name: shared provider + live seeding + noise
         run: |
           node tests/flux-rope-forecast.mjs
