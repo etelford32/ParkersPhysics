@@ -33,12 +33,13 @@
  * Manual: ?dry=1 evaluates and reports without sending or ledger writes.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { readFile } from 'node:fs/promises';
 import { evaluateTier, shouldSend, tierEmail } from '../_lib/aurora-tiers.js';
 import { fetchDonki } from '../_lib/donki-upstream.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const RESEND_KEY = process.env.RESEND_API_KEY || '';
 const FROM_EMAIL = process.env.AURORA_FROM_EMAIL || 'Parkers Physics <aurora@parkersphysics.com>';
 const SITE_URL = process.env.SITE_URL || 'https://parkersphysics.com';
@@ -141,7 +142,7 @@ async function fluxRopeSummary() {
 // ── Supabase REST (service role) ─────────────────────────────────────────────
 const sbHeaders = {
     apikey: SUPABASE_KEY,
-    Authorization: `Bearer ${SUPABASE_KEY}`,
+    ...bearerFor(SUPABASE_KEY),
     'Content-Type': 'application/json',
 };
 

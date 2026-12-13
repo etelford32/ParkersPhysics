@@ -12,10 +12,11 @@
  * any left behind by a crashed run so test users never accumulate.
  */
 
+import { serverKey, bearerFor } from './supabase-keys.js';
 import { fetchWithTimeout } from './responses.js';
 
 export const SUPABASE_URL  = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://aijsboodkivnhzfstvdq.supabase.co';
-export const SERVICE_KEY   = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+export const SERVICE_KEY   = serverKey();
 export const ANON_KEY      = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY
                            || 'sb_publishable_1cC1HAb6xTdX3ZafOM-_mg_DrftgLA5';
 export const EMAIL_DOMAIN  = process.env.SYNTHETIC_EMAIL_DOMAIN || 'synthetic.parkersphysics.com';
@@ -27,7 +28,7 @@ const RESEND_KEY  = process.env.RESEND_API_KEY || '';
 const FROM_EMAIL  = process.env.ALERT_FROM_EMAIL || 'Parkers Physics Alerts <alerts@parkersphysics.com>';
 const OPS_EMAIL   = process.env.ALERT_OPS_EMAIL || '';
 
-export const svcHeaders  = () => ({ apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' });
+export const svcHeaders  = () => ({ apikey: SERVICE_KEY, ...bearerFor(SERVICE_KEY), 'Content-Type': 'application/json' });
 export const anonHeaders = () => ({ apikey: ANON_KEY, 'Content-Type': 'application/json' });
 
 /** Cron auth: matches the Vercel cron header or an explicit Bearer CRON_SECRET. */

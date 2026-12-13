@@ -13,12 +13,13 @@
  * Cache: 10 min CDN (the table changes once a day).
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError, fetchWithTimeout } from '../_lib/responses.js';
 
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 export default async function handler(request) {
     if (!SUPABASE_URL || !SUPABASE_KEY) {
@@ -39,7 +40,7 @@ export default async function handler(request) {
             timeoutMs: 8000,
             headers: {
                 apikey: SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 Accept: 'application/json',
             },
         });

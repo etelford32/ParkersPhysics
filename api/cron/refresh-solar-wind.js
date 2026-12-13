@@ -66,6 +66,7 @@
  *   GET /api/cron/refresh-solar-wind?dry=1   → fetch + parse, no writes
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout } from '../_lib/responses.js';
 // Physics shared with the Ring Current Simulation page — the SAME module the
 // browser runs (dependency-free ESM, bundled into this function at build).
@@ -74,7 +75,7 @@ import { integrateDst, propagateToEarth, dpsEnergyJ } from '../../js/ring-curren
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const CRON_SECRET  = process.env.CRON_SECRET || '';
 
 // RTSW real-time feeds. Plasma (speed/density/temperature) and the IMF
@@ -138,7 +139,7 @@ async function rpc(name, args) {
         timeoutMs: 8_000,
         headers: {
             apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             'Content-Type': 'application/json',
         },
         body: JSON.stringify(args || {}),
@@ -361,7 +362,7 @@ async function upsertRows(table, rows, onConflict) {
         timeoutMs: 8_000,
         headers: {
             apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             'Content-Type': 'application/json',
             Prefer: 'resolution=merge-duplicates,return=minimal',
         },

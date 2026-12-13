@@ -22,6 +22,15 @@
  *    after ten attempts.
  *  - Service-role key is used to call the SECURITY DEFINER RPC; no
  *    other write paths exist.
+ *  - FAILS CLOSED without a pepper (POST_QUANTUM_DATABASE_PLAN.md P2).
+ *    There is NO fallback value: until 2026-12-13 an unset
+ *    AUTH_FAILURE_PEPPER silently hashed with a constant written in this
+ *    public file, so anyone with the source could hash a list of
+ *    addresses and match them against the table. Now an unset pepper, or
+ *    one shorter than PEPPER_MIN_LENGTH, stores NOTHING and answers
+ *    202 { logged: false, reason }. Never put a default back.
+ *    (Measured 2026-12-13: auth_failures held 0 rows, so no stored hash
+ *    was ever made with the old constant.)
  *
  * ── Request ──────────────────────────────────────────────────────
  *  POST /api/auth/log-failure
@@ -31,6 +40,8 @@
  * ── Response ─────────────────────────────────────────────────────
  *  202: { ok: true, logged: true }   — row inserted
  *  202: { ok: true, logged: false }  — rate-limited or invalid input
+ *  202: { ok: true, logged: false, reason: 'pepper_not_configured' |
+ *         'pepper_too_short' }      — no usable pepper; nothing stored
  *  400: { error: "invalid_email" }
  *  501: { error: "not_configured" }  — required env vars missing
  *
@@ -39,15 +50,23 @@
  *  failed and isn't waiting for a useful answer.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://aijsboodkivnhzfstvdq.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
-// Pepper for the email HMAC. If unset we fall back to a build-time
-// constant so the endpoint still works in dev — but the deployed env
-// MUST set this so the digests can't be precomputed from a known
-// dictionary by anyone with the source.
-const PEPPER       = process.env.AUTH_FAILURE_PEPPER || 'pp-auth-failure-v1-dev-pepper-replace-me';
+const SUPABASE_KEY = serverKey();
+// Pepper for the email HMAC. NO DEFAULT — see "FAILS CLOSED" above.
+// Generate one with:  node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+const PEPPER = process.env.AUTH_FAILURE_PEPPER || '';
+export const PEPPER_MIN_LENGTH = 32;
+
+/** Is this value usable as the pepper? → { ok, reason } (reason null when ok). */
+export function pepperStatus(value) {
+    if (typeof value !== 'string' || value.length === 0) return { ok: false, reason: 'pepper_not_configured' };
+    if (value.length < PEPPER_MIN_LENGTH)               return { ok: false, reason: 'pepper_too_short' };
+    return { ok: true, reason: null };
+}
+const PEPPER_STATUS = pepperStatus(PEPPER);
 
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS
     || 'https://parkerphysics.com,https://parkersphysics.com,https://parkerphysics.app')
@@ -94,6 +113,12 @@ export default async function handler(req) {
         return jsonResp({ error: 'forbidden_origin' }, 403, origin);
     }
 
+    // Fail closed: no usable pepper ⇒ hash nothing, store nothing.
+    if (!PEPPER_STATUS.ok) {
+        console.error(`[auth-failure] ${PEPPER_STATUS.reason}: set AUTH_FAILURE_PEPPER (≥ ${PEPPER_MIN_LENGTH} chars); not logging`);
+        return jsonResp({ ok: true, logged: false, reason: PEPPER_STATUS.reason }, 202, origin);
+    }
+
     let payload;
     try { payload = await req.json(); }
     catch { return jsonResp({ error: 'invalid_body' }, 400, origin); }
@@ -123,7 +148,7 @@ export default async function handler(req) {
             method: 'POST',
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type':'application/json',
             },
             body: JSON.stringify({

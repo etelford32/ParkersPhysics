@@ -35,6 +35,7 @@
  *   SUPABASE_SERVICE_KEY   — service_role (bypasses RLS on the table)
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError, fetchWithTimeout, CORS_HEADERS } from '../_lib/responses.js';
 
 export const config = { runtime: 'edge' };
@@ -44,7 +45,7 @@ export const config = { runtime: 'edge' };
 // SUPABASE_SECRET_KEY — "secret key" replaced "service_role key" in
 // Supabase's 2024 rename). Either works.
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 // Keep the edge TTL just under half the pg_cron cadence (60 s) so the
 // CDN copy refreshes mid-cycle — a POP never serves a reading older
@@ -120,7 +121,7 @@ async function readSamples(limit) {
     const res = await fetchWithTimeout(url, {
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
         },
     });
     if (!res.ok) throw new Error(`Supabase ${res.status}`);
@@ -136,7 +137,7 @@ async function readHeartbeat() {
         const res = await fetchWithTimeout(url, {
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
             },
             timeoutMs: 3000,
         });

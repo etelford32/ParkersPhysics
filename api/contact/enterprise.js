@@ -36,10 +36,11 @@
  *                           parkersphysics.com plus legacy aliases
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL  = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY  = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY  = serverKey();
 const RESEND_API    = 'https://api.resend.com/emails';
 const RESEND_KEY    = process.env.RESEND_API_KEY || '';
 const SALES_EMAIL   = process.env.SALES_EMAIL || 'etelford32@gmail.com';
@@ -116,7 +117,7 @@ async function _persistLead(lead) {
         method: 'POST',
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             'Content-Type':'application/json',
             Prefer:        'return=representation',
         },

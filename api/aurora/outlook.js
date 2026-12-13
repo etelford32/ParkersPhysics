@@ -23,13 +23,14 @@
  * conventions accepted). Neither is required — without them the endpoint
  * live-computes every time (CDN-cached), it just loses the durable cache.
  */
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError, fetchWithTimeout } from '../_lib/responses.js';
 import { computeOutlook } from '../_lib/aurora-outlook.js';
 
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 const CACHE_TTL = 1800;   // 30 min — cron writes every 6 h, but the outlook
 const CACHE_SWR = 600;    // shifts slowly; keep POPs warm and revalidating.
@@ -41,7 +42,7 @@ async function readLatest() {
                 `?select=generated_at,source,payload&order=generated_at.desc&limit=1`;
     const res = await fetchWithTimeout(url, {
         timeoutMs: 6000,
-        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+        headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY) },
     });
     if (!res.ok) throw new Error(`Supabase ${res.status}`);
     const rows = await res.json();

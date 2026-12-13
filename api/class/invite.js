@@ -26,10 +26,11 @@
  *  500/501: error envelopes
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://aijsboodkivnhzfstvdq.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const RESEND_API   = 'https://api.resend.com/emails';
 const RESEND_KEY   = process.env.RESEND_API_KEY || '';
 const FROM_EMAIL   = process.env.INVITE_FROM_EMAIL
@@ -99,7 +100,7 @@ async function verifyUser(authHeader) {
         {
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
             },
             signal: AbortSignal.timeout(8000),
         }
@@ -127,7 +128,7 @@ async function checkRate({ userId, recipient, subject }) {
             method:  'POST',
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type':'application/json',
             },
             body: JSON.stringify({
@@ -155,7 +156,7 @@ async function insertClassInvite({ code, invitedEmail, expiryDays, createdBy }) 
         method:  'POST',
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             'Content-Type':'application/json',
             Prefer:        'return=representation',
         },

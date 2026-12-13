@@ -30,11 +30,12 @@
  *  501: { error: "not_configured" } — RESEND_API_KEY not set
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 // Dual-name env vars — see api/weather/grid.js for rationale.
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://aijsboodkivnhzfstvdq.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const RESEND_API   = 'https://api.resend.com/emails';
 const RESEND_KEY   = process.env.RESEND_API_KEY || '';
 const FROM_EMAIL   = process.env.INVITE_FROM_EMAIL
@@ -111,7 +112,7 @@ async function verifyAdmin(authHeader) {
         {
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
             },
             signal: AbortSignal.timeout(8000),
         }
@@ -143,7 +144,7 @@ async function checkAdminRate({ userId, recipient, subject, plan }) {
             method:  'POST',
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type':'application/json',
             },
             body: JSON.stringify({
@@ -178,7 +179,7 @@ async function insertInvite({ code, plan, invitedEmail, expiryDays, createdBy })
         method:  'POST',
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             'Content-Type':'application/json',
             Prefer:        'return=representation',
         },

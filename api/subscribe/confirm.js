@@ -13,12 +13,13 @@
  * See AURORA_ALERT_CAPTURE_SPEC.md.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL
     || process.env.NEXT_PUBLIC_SUPABASE_URL
     || 'https://aijsboodkivnhzfstvdq.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const SITE_URL     = process.env.SITE_URL || 'https://parkersphysics.com';
 
 const RESEND_AUDIENCES = 'https://api.resend.com/audiences';
@@ -38,7 +39,7 @@ export default async function handler(req) {
     try {
         const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/confirm_aurora`, {
             method: 'POST',
-            headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' },
+            headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY), 'Content-Type': 'application/json' },
             body: JSON.stringify({ p_token: token }),
             signal: AbortSignal.timeout(5000),
         });
