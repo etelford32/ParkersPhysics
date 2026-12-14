@@ -471,11 +471,23 @@ test.describe('nav — touch', () => {
                 // queued but not yet started is counted as running: two equal
                 // reads taken BEFORE it starts (8px of padding, seen once on a
                 // starved WebKit runner) are not 'settled'.
+                // Done the moment the accordion shows all of its content.
+                // Short of that, it is 'settled' only when the height has held
+                // for 800 ms: a starved WebKit runner skipped frames long
+                // enough for two back-to-back reads to agree mid-transition
+                // (Earth read 164 of 1141 px). A real clip holds still, so it
+                // still reaches the assertion below with its true height.
+                const content = menu.querySelector('.nav-drop-inner').scrollHeight;
+                if (h > 0 && h >= content - 2) return true;
                 const moving = menu.getAnimations({ subtree: true }).some(a => a.playState === 'running' || a.playState === 'pending');
-                const settled = !moving && menu.dataset.lastH === String(h);
-                menu.dataset.lastH = String(h);
-                return settled && h > 0;
-            }, i), { timeout: 5000, intervals: [100, 100, 150, 200, 300] }).toBe(true);
+                const now = performance.now();
+                if (moving || menu.dataset.lastH !== String(h)) {
+                    menu.dataset.lastH = String(h);
+                    menu.dataset.since = String(now);
+                    return false;
+                }
+                return h > 0 && now - Number(menu.dataset.since) >= 800;
+            }, i), { timeout: 8000, intervals: [100, 100, 150, 200, 300] }).toBe(true);
 
             const result = await page.evaluate(i => {
                 const drop = document.querySelectorAll('.nav-drop')[i];
