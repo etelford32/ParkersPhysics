@@ -1,0 +1,55 @@
+# mercury-kernels — Mercury in the Solar Wind (mercury.html)
+#
+#   mercury-kernels.mjs  orbit (Kepler, the 3:2 hot poles at perihelion), the
+#                   wind scaled to Mercury, the magnetosphere (image-dipole
+#                   doubling, pressure balance, ∇·B = 0, cusp flux
+#                   conservation, the offset dipole's N/S asymmetry with an
+#                   unoffset control, IMF and pressure responses, a bare
+#                   dayside under a CME), sputtering (stopping, threshold,
+#                   Thompson identities) and the sodium Monte Carlo (Swings
+#                   maxima, escape shares, radiation-pressure tail control).
+#
+# The browser gate (tests/mercury.spec.js) is not run here.
+name: mercury-kernels
+
+on:
+  pull_request:
+    paths:
+      - 'js/mercury/**'
+      - 'js/moon-exosphere-model.js'
+      - 'js/moon-exosphere-hops.js'
+      - 'js/moon-craters.js'
+      - 'js/horizons.js'
+      - 'tests/mercury-kernels.mjs'
+      - '.github/workflows/mercury-kernels.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'js/mercury/**'
+      - 'js/moon-exosphere-model.js'
+      - 'js/moon-exosphere-hops.js'
+      - 'js/moon-craters.js'
+      - 'js/horizons.js'
+      - 'tests/mercury-kernels.mjs'
+      - '.github/workflows/mercury-kernels.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mercury-kernels-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernels:
+    name: Mercury kernels (node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Mercury kernels
+        run: node tests/mercury-kernels.mjs

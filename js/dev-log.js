@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'mercury-solar-wind', date: '2026-12-14', pr: null,
+      title: 'Mercury in the Solar Wind: where the wind reaches the ground, and the sodium it knocks loose', kind: 'simulation',
+      section: 'local-space', icon: 'planet',
+      summary: 'A new page that follows the solar wind down to Mercury\'s surface. It scales the wind to Mercury\'s distance today, traces Mercury\'s small magnetosphere field line by field line to find where the wind can reach the ground, works out how many atoms each ion knocks out of the rock, and flies the loosened sodium atoms until they land, escape or are ionised.',
+      highlights: [
+          'The cusps are found, not drawn: every patch of ground launches a field line through an offset dipole, its magnetopause image and part of the interplanetary field. The northern cusp comes out near 67° N, close to where MESSENGER saw it, and because the dipole sits about 480 km north of the centre, the southern cusp comes out larger.',
+          'Push the CME preset and the magnetopause drops below one planetary radius: the dayside is bare and the solar wind strikes the rock directly.',
+          'Sputtering yields come from nuclear stopping (Sigmund–Bohdansky with the ZBL potential) on Mercury\'s measured surface composition. The page shows the theory beside a version scaled to modern reference calculations, because the theory over-predicts for protons by about three times.',
+          'The sodium budget shows the solar wind supplies about one per cent of Mercury\'s sodium, but the part that tracks the wind within minutes and lands at high latitudes. About half the sputtered sodium escapes, where sodium released by sunlight almost never does.',
+          'Sunlight pushes the sodium away from the Sun most strongly between perihelion and aphelion, when Mercury\'s motion Doppler-shifts the Sun\'s dark sodium lines out of the way (the Swings effect). The page plots it around the orbit.',
+          'Every number carries a badge saying whether it is measured, derived, modelled or assumed, and a table at the bottom lists every coefficient written from memory and not yet checked against its paper.',
+      ],
+      links: [{ href: 'mercury.html' }] },
     { id: 'moon-de440', date: '2026-12-12', pr: null,
       title: 'The Moon page now uses JPL\'s own Moon: exact distance, phase and libration', kind: 'improvement',
       section: 'local-space', icon: 'moon',

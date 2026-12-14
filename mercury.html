@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script src="js/preview-mode.js"></script>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mercury in the Solar Wind · Parkers Physics</title>
+<link rel="canonical" href="https://parkersphysics.com/mercury.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Parkers Physics">
+<meta property="og:url" content="https://parkersphysics.com/mercury.html">
+<meta property="og:title" content="Mercury in the Solar Wind — sputtering, cusps and the sodium tail">
+<meta property="og:description" content="Mercury's tiny magnetosphere, traced field line by field line: where the solar wind reaches the ground, how many atoms each ion knocks loose, and where that sodium goes.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Mercury in the Solar Wind">
+<meta name="twitter:description" content="Solar-wind sputtering of Mercury's surface, the magnetospheric cusps that let it in, and the sodium exosphere it feeds.">
+<meta name="description" content="A physics model of how the solar wind reaches Mercury's surface: the wind scaled to Mercury's eccentric orbit, an offset dipole magnetosphere traced field line by field line, sputtering yields from nuclear stopping, and a Monte Carlo of the sodium atoms that are knocked loose.">
+
+<script type="importmap">
+{
+    "imports": {
+        "three":         "/js/vendor/three-0.160.0/three.module.js",
+        "three/addons/": "/js/vendor/three-0.160.0/jsm/"
+    }
+}
+</script>
+<link rel="stylesheet" href="colors_and_type.css">
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+html { height:auto; overflow-y:auto; }
+body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:#cfd6ea; font-family:'Segoe UI', system-ui, sans-serif; }
+#mc-app { display:grid; grid-template-columns:minmax(0, 1fr) 380px; gap:14px; padding:14px; max-width:1560px; margin:0 auto; }
+@media (max-width: 1100px) { #mc-app { grid-template-columns:minmax(0, 1fr); } }
+@media (max-width: 768px) { #mc-app { padding:10px; gap:10px; } }
+.mc-panel { background:#0a0e1e; border:1px solid rgba(120,160,255,.14); border-radius:12px; padding:14px 16px; min-width:0; }
+.mc-span { grid-column:1 / -1; }
+.mc-panel h2 { font-size:.95rem; color:#f3f5ff; font-weight:700; margin-bottom:4px; }
+.mc-panel h2 small { display:block; font-size:.74rem; color:#8a93ad; font-weight:500; margin-top:2px; line-height:1.45; }
+.mc-panel h3 { font-size:.68rem; letter-spacing:.12em; text-transform:uppercase; color:#7fb0ff; margin:14px 0 6px; }
+.mc-step { font-size:.62rem; letter-spacing:.14em; text-transform:uppercase; color:#7fb0ff; font-weight:700; margin-bottom:5px; }
+.mc-body { font-size:.82rem; color:#b9c2da; line-height:1.6; margin-top:8px; }
+.mc-body b { color:#f3f5ff; }
+.mc-fine { font-size:.72rem; color:#8a93ad; line-height:1.55; margin-top:8px; }
+.num { text-align:right; font-variant-numeric:tabular-nums; }
+#mc-hero h1 { font-size:1.5rem; font-weight:800; color:#f3f5ff; }
+#mc-hero p { font-size:.86rem; color:#aab3cb; line-height:1.6; margin-top:6px; max-width:1050px; }
+.mc-tiles { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+.mc-tile { padding:8px 13px; border-radius:9px; background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.07); min-width:140px; }
+.mc-tile b { display:block; font-size:1.08rem; color:#f3f5ff; font-variant-numeric:tabular-nums; }
+.mc-tile span { font-size:.66rem; color:#8a93ad; display:block; line-height:1.35; }
+.mc-tile i { font-style:normal; font-size:.66rem; color:#aab3cb; }
+
+#mc-stage-panel { padding:0; overflow:hidden; position:relative; display:flex; flex-direction:column; }
+#mc-stage { position:relative; width:100%; flex:1 1 auto; min-height:clamp(460px, calc(100vh - 150px), 820px); background:#02030a; }
+#mc-stage canvas { display:block; touch-action:none; }
+.mc-nogl { padding:40px; color:#aab3cb; }
+.mc-overbar { position:absolute; left:10px; top:10px; display:flex; flex-direction:column; gap:6px; z-index:2; max-width:calc(100% - 20px); }
+.mc-overbar .mc-seg { background:rgba(6,9,20,.82); }
+.mc-views { position:absolute; right:10px; top:10px; z-index:2; display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
+.mc-legend { position:absolute; left:10px; bottom:10px; z-index:2; background:rgba(6,9,20,.82); border:1px solid rgba(255,255,255,.1); border-radius:9px; padding:8px 10px; font-size:.7rem; color:#aab3cb; max-width:min(560px, calc(100% - 20px)); line-height:1.5; }
+.mc-legend .mc-row { display:flex; gap:4px 12px; flex-wrap:wrap; }
+.mc-legend label { display:inline-flex; align-items:center; gap:5px; cursor:pointer; }
+.mc-legend i, .mc-key i, #mc-budget i, #mc-sim i { width:10px; height:10px; border-radius:3px; display:inline-block; margin-right:4px; vertical-align:-1px; }
+.mc-legend i.line { height:2px; width:14px; border-radius:0; vertical-align:3px; }
+.mc-key { display:flex; gap:4px 12px; flex-wrap:wrap; margin-top:5px; }
+.mc-ramp { display:inline-flex; align-items:center; gap:6px; }
+.mc-ramp em { display:inline-block; width:120px; height:8px; border-radius:4px; }
+.mc-ramp b { color:#e6ebfa; font-weight:600; font-variant-numeric:tabular-nums; }
+@media (max-width: 768px) {
+  #mc-stage-panel .mc-overbar, #mc-stage-panel .mc-views, #mc-stage-panel .mc-legend, #mc-stage-panel #mc-status { position:static; margin:8px; max-width:none; }
+  #mc-stage-panel .mc-overbar { order:1; } #mc-stage-panel .mc-views { order:2; align-items:flex-start; }
+  #mc-stage { order:3; min-height:420px; } #mc-stage-panel .mc-legend { order:4; } #mc-stage-panel #mc-status { order:5; align-self:flex-start; }
+}
+#mc-status { position:absolute; right:10px; bottom:10px; z-index:2; font-size:.66rem; color:#8a93ad; background:rgba(6,9,20,.75); padding:4px 8px; border-radius:6px; }
+
+.mc-seg { display:inline-flex; flex-wrap:wrap; border:1px solid rgba(255,255,255,.16); border-radius:8px; overflow:hidden; }
+.mc-seg button { background:none; border:0; color:#aab3cb; font:inherit; font-size:.74rem; padding:6px 10px; cursor:pointer; min-height:32px; }
+.mc-seg button + button { border-left:1px solid rgba(255,255,255,.16); }
+.mc-seg button[aria-pressed=true] { background:#1c3a6b; color:#fff; }
+.mc-seg button:focus-visible, .mc-ctl input:focus-visible, .mc-btn:focus-visible { outline:2px solid #7fb0ff; outline-offset:1px; }
+.mc-btn { background:#13234a; border:1px solid rgba(127,176,255,.35); color:#e6ebfa; font:inherit; font-size:.74rem; padding:6px 11px; border-radius:8px; cursor:pointer; min-height:32px; }
+.mc-ctl { display:grid; grid-template-columns:auto 1fr auto; gap:6px 10px; align-items:center; font-size:.76rem; color:#aab3cb; margin-top:6px; }
+.mc-ctl input[type=range] { width:100%; accent-color:#3987e5; }
+.mc-ctl output { color:#f3f5ff; font-variant-numeric:tabular-nums; min-width:64px; text-align:right; }
+#mc-live-note { font-size:.72rem; color:#aab3cb; line-height:1.5; margin-top:6px; }
+#mc-live-note b { color:#f3f5ff; }
+
+.mc-kv { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:5px 12px; font-size:.78rem; }
+.mc-kv dt { color:#aab3cb; }
+.mc-kv dt small { display:block; font-size:.64rem; color:#6f7894; }
+.mc-kv dd { color:#f3f5ff; font-variant-numeric:tabular-nums; text-align:right; }
+.mc-kind { display:inline-block; font-size:.56rem; letter-spacing:.06em; text-transform:uppercase; padding:1px 5px; border-radius:4px; margin-left:4px; vertical-align:1px; border:1px solid; }
+.mc-measured { color:#9fe3c9; border-color:rgba(0,168,136,.6); }
+.mc-derived { color:#a9c8f5; border-color:rgba(51,140,237,.55); }
+.mc-modelled { color:#f1b48f; border-color:rgba(231,102,36,.55); }
+.mc-assumed { color:#c2c7d6; border-color:rgba(194,199,214,.4); }
+
+.mc-grid2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; }
+@media (max-width: 900px) { .mc-grid2 { grid-template-columns:minmax(0, 1fr); } }
+.mc-chart canvas { display:block; width:100%; }
+.mc-legend2 { display:flex; gap:6px 16px; flex-wrap:wrap; font-size:.72rem; color:#aab3cb; margin-top:6px; }
+.mc-legend2 i { width:16px; height:2px; display:inline-block; margin-right:6px; vertical-align:3px; }
+.mc-legend2 i.dash { background:repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 8px) !important; height:2px; }
+table.mc-table { width:100%; border-collapse:collapse; font-size:.76rem; margin-top:6px; }
+table.mc-table th { text-align:left; color:#8a93ad; font-weight:600; padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.1); }
+table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.05); vertical-align:top; color:#cfd6ea; }
+#mc-tip { position:fixed; z-index:95; pointer-events:none; background:#101831; border:1px solid rgba(160,190,255,.3); color:#e6ebfa; font-size:.72rem; line-height:1.45; padding:6px 9px; border-radius:7px; max-width:290px; white-space:pre-line; }
+#mc-tip[hidden] { display:none; }
+.mc-list { margin:6px 0 0 18px; font-size:.8rem; color:#b9c2da; line-height:1.6; }
+.mc-list b { color:#f3f5ff; }
+</style>
+</head>
+<body>
+
+<link rel="stylesheet" href="js/nav-styles.css">
+<nav></nav>
+<script type="module">import { initNav } from "./js/nav.js?v=20260424"; initNav("mercury");</script>
+
+<div id="mc-app">
+
+  <section class="mc-panel mc-span" id="mc-hero">
+    <h1>Mercury in the solar wind</h1>
+    <p>Mercury has a magnetic field — about one per cent as strong as Earth's — and it sits where the solar wind is five to ten times
+      denser. Its magnetosphere stands only a few hundred kilometres above the dayside, and the wind gets down to the rock through two
+      funnels near the poles, the <b>cusps</b>, or straight onto the dayside when a CME squeezes the field below the ground. Each
+      ion that lands knocks atoms out of the surface. This page follows that chain from the Sun to the sodium tail: the wind at
+      Mercury's distance today, the field lines it can enter along, how many atoms each ion sputters, and where those atoms go.</p>
+    <div class="mc-tiles" id="mc-tiles"></div>
+  </section>
+
+  <section class="mc-panel" id="mc-stage-panel" aria-label="3D view">
+    <div id="mc-stage"></div>
+    <div class="mc-overbar">
+      <div class="mc-seg" role="group" aria-label="Ground overlay">
+        <button data-overlay="na" aria-pressed="true">Sodium sputtered</button>
+        <button data-overlay="ions" aria-pressed="false">Ion flux</button>
+        <button data-overlay="topology" aria-pressed="false">Open / closed</button>
+        <button data-overlay="temp" aria-pressed="false">Temperature</button>
+        <button data-overlay="none" aria-pressed="false">Off</button>
+      </div>
+    </div>
+    <div class="mc-views">
+      <div class="mc-seg" role="group" aria-label="Camera">
+        <button data-view="overview">Overview</button><button data-view="dayside">Dayside</button>
+        <button data-view="north">North cusp</button><button data-view="south">South cusp</button><button data-view="tail">Tail</button>
+      </div>
+    </div>
+    <div class="mc-legend">
+      <div class="mc-row">
+        <label><input type="checkbox" data-layer="lines" checked><i class="line" style="background:#6f7fa6"></i>closed field</label>
+        <label><i class="line" style="background:#e76624"></i>cusp (open, dayside)</label>
+        <label><i class="line" style="background:#00a888"></i>lobe (open, tail)</label>
+        <label><input type="checkbox" data-layer="mp" checked><i style="background:#338ced"></i>magnetopause</label>
+        <label><input type="checkbox" data-layer="bs" checked><i style="background:#9aa6c8"></i>bow shock</label>
+        <label><input type="checkbox" data-layer="wind" checked><i style="background:#bcd2ff"></i>wind (display)</label>
+        <label><input type="checkbox" data-layer="ions" checked><i style="background:#ffb27a"></i>ions falling into the cusps</label>
+        <label><input type="checkbox" data-layer="na" checked><i style="background:#ff9a3c"></i>sputtered Na</label>
+        <label><i style="background:#d9b85a"></i>desorbed Na</label>
+        <label><input type="checkbox" data-layer="overlay" checked>ground overlay</label>
+      </div>
+      <div class="mc-key" id="mc-key"></div>
+      <div style="margin-top:4px">Sun to the right (+x). Craters are the Moon page's statistical crater field at Mercury's radius — Mercury's real map is not
+        loaded. The wind's streamlines and the ions' pace are display; field lines, boundaries, the overlay and the sodium atoms are the model's.</div>
+    </div>
+    <div id="mc-status">Starting…</div>
+  </section>
+
+  <aside class="mc-panel" id="mc-console">
+    <div class="mc-step">Where Mercury is</div>
+    <div class="mc-seg" role="group" aria-label="Orbit">
+      <button data-orbit="now" aria-pressed="true">Today</button>
+      <button data-orbit="nu" aria-pressed="false">Choose a point in the orbit</button>
+    </div>
+    <div class="mc-ctl">
+      <label for="mc-nu">True anomaly</label><input id="mc-nu" type="range" min="0" max="358" step="2" value="60" disabled><output id="mc-nu-o">60°</output>
+    </div>
+    <p class="mc-fine">Next perihelion: <b id="mc-next-peri">—</b>. At perihelion the wind is 2.3× denser than at aphelion.</p>
+
+    <div class="mc-step" style="margin-top:14px">The solar wind (given at 1 AU)</div>
+    <div class="mc-seg" role="group" aria-label="Solar wind preset">
+      <button data-preset="slow" aria-pressed="true">Slow</button><button data-preset="fast">Fast</button>
+      <button data-preset="north">North IMF</button><button data-preset="south">South IMF</button><button data-preset="icme">CME</button>
+    </div>
+    <div class="mc-ctl">
+      <label for="mc-n1">Density</label><input id="mc-n1" type="range" min="1" max="60" step="0.5"><output id="mc-n1-o"></output>
+      <label for="mc-v">Speed</label><input id="mc-v" type="range" min="250" max="1200" step="10"><output id="mc-v-o"></output>
+      <label for="mc-b1">Field |B|</label><input id="mc-b1" type="range" min="1" max="40" step="0.5"><output id="mc-b1-o"></output>
+      <label for="mc-bz1">B north–south</label><input id="mc-bz1" type="range" min="-30" max="30" step="0.5"><output id="mc-bz1-o"></output>
+      <label for="mc-alpha">Alphas</label><input id="mc-alpha" type="range" min="0" max="0.12" step="0.005"><output id="mc-alpha-o"></output>
+    </div>
+    <button class="mc-btn" id="mc-live" style="margin-top:8px">Use the wind at L1 now (scaled)</button>
+    <div id="mc-live-note"></div>
+
+    <div class="mc-step" style="margin-top:14px">Model choices</div>
+    <div class="mc-ctl">
+      <label for="mc-eta">Cusp entry η</label><input id="mc-eta" type="range" min="0.005" max="0.3" step="0.005" value="0.05"><output id="mc-eta-o">0.05</output>
+      <label for="mc-kpen">IMF penetration</label><input id="mc-kpen" type="range" min="0" max="0.6" step="0.02" value="0.2"><output id="mc-kpen-o">0.2</output>
+      <label for="mc-speed">Sodium clock</label><input id="mc-speed" type="range" min="1" max="60" step="1" value="10"><output id="mc-speed-o">10 min/s</output>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px">
+      <div class="mc-seg" role="group" aria-label="Sputter yield normalisation">
+        <button data-yield="reference" aria-pressed="true">Yield: reference-scaled</button><button data-yield="theory" aria-pressed="false">Sigmund theory</button>
+      </div>
+      <div class="mc-seg" role="group" aria-label="IMF sector">
+        <button data-sector="1" aria-pressed="true">Away sector</button><button data-sector="-1" aria-pressed="false">Toward</button>
+      </div>
+    </div>
+
+    <h3>Orbit</h3><dl class="mc-kv" id="mc-kv-orbit"></dl>
+    <h3>Wind at Mercury</h3><dl class="mc-kv" id="mc-kv-wind"></dl>
+  </aside>
+
+  <section class="mc-panel">
+    <div class="mc-step">1 · The magnetosphere</div>
+    <h2>Where the field lets the wind in<small>Every ground cell launches a field line. It is closed if it comes back down, a cusp line if it leaves through the dayside magnetopause, a lobe line if it leaves down the tail.</small></h2>
+    <dl class="mc-kv" id="mc-kv-mag" style="margin-top:10px"></dl>
+    <p class="mc-body">The dipole sits about <b>480 km north</b> of the planet's centre, so the southern hemisphere's field is weaker at the ground and the
+      southern cusp comes out larger and further from the pole than the northern one. Nothing here is told that — it falls out of the tracing.
+      Try the <b>CME</b> preset: the standoff drops below one planetary radius and the dayside is bare.</p>
+  </section>
+
+  <section class="mc-panel">
+    <div class="mc-step">2 · Sputtering</div>
+    <h2>What each ion knocks loose<small>Ions are counted into the cusps in proportion to the magnetic flux through each cell, so the totals are conserved exactly.</small></h2>
+    <dl class="mc-kv" id="mc-kv-sput" style="margin-top:10px"></dl>
+    <p class="mc-body">Alpha particles are a few per cent of the wind but, being four times heavier, sputter about ten times as much each — they do
+      roughly a third of the work. Heavier, highly charged minor ions (O⁶⁺, Fe¹⁰⁺) can sputter insulators by their charge alone; that is <b>not</b> in this model.</p>
+  </section>
+
+  <section class="mc-panel mc-span">
+    <div class="mc-step">3 · The sodium budget</div>
+    <h2>How much of Mercury's sodium the solar wind supplies<small>Atoms per second leaving the whole planet, by source, at the wind and orbit above.</small></h2>
+    <table class="mc-table">
+      <thead><tr><th>Source</th><th class="num">Na atoms / s</th><th class="num">Share</th><th>Where and how</th></tr></thead>
+      <tbody id="mc-budget"></tbody>
+    </table>
+    <p class="mc-body">Sputtering is a small share of the total — sunlight releasing sodium from grain surfaces dominates — but it is the share that
+      follows the solar wind within minutes, and it is concentrated at high latitudes. Ground-based telescopes have long seen Mercury's sodium
+      brighten at high northern and southern latitudes and change from day to day, and cusp sputtering (directly, and by freeing sodium for
+      the sunlight to release) is the leading explanation.</p>
+  </section>
+
+  <section class="mc-panel mc-span">
+    <div class="mc-step">4 · Where the sodium goes</div>
+    <h2>A Monte Carlo of the atoms<small>Seeded particles flown under Mercury's gravity and the Sun's radiation pressure on the D lines. <span id="mc-sim-time"></span></small></h2>
+    <div class="mc-grid2">
+      <div>
+        <dl class="mc-kv" id="mc-kv-na" style="margin-top:10px"></dl>
+      </div>
+      <div>
+        <table class="mc-table">
+          <thead><tr><th>Population</th><th class="num">Escaped</th><th class="num">Ionised</th><th class="num">Stuck at night</th><th class="num">Atoms per drawn dot</th></tr></thead>
+          <tbody id="mc-sim"></tbody>
+        </table>
+        <p class="mc-fine">Shares of atoms whose flight has ended. A day-side landing re-emits the atom at the local ground temperature;
+          a night-side one sticks. The two populations are drawn with different weights so the rare sputtered atoms stay visible.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="mc-panel">
+    <h2>Mercury's orbit sets the push on its sodium<small>One true-anomaly axis, two panels. The marker is the orbit point in use.</small></h2>
+    <div class="mc-chart"><canvas id="mc-chart-orbit" role="img" aria-label="Radiation pressure on sodium and magnetopause standoff around Mercury's orbit"></canvas></div>
+    <div class="mc-legend2"><span><i style="background:#e76624"></i>sunlight push on Na</span><span><i style="background:#338ced"></i>magnetopause standoff</span></div>
+    <p class="mc-fine">The Sun's own sodium lines are dark Fraunhofer lines. At perihelion and aphelion Mercury is not moving toward or away from
+      the Sun, its sodium sees the dark line cores and is barely pushed; in between, a 10 km/s Doppler shift moves it onto the bright
+      wings — the Swings effect.</p>
+  </section>
+
+  <section class="mc-panel">
+    <h2>Sputtering yield against ion energy<small>Atoms per ion at normal incidence on Mercury's mean surface composition.</small></h2>
+    <div class="mc-chart"><canvas id="mc-chart-yield" role="img" aria-label="Sputtering yield of protons and alpha particles against energy"></canvas></div>
+    <div class="mc-legend2"><span style="color:#338ced"><i style="background:#338ced"></i>H⁺</span><span style="color:#e76624"><i style="background:#e76624"></i>He²⁺</span><span><i class="dash" style="color:#aab3cb"></i>Sigmund theory</span><span>bars: recalled reference ranges · dots: today's wind</span></div>
+  </section>
+
+  <section class="mc-panel">
+    <h2>How fast the sodium leaves<small>Launch-energy distributions per log-energy, each scaled to its peak. Right of the dashed line, an atom escapes.</small></h2>
+    <div class="mc-chart"><canvas id="mc-chart-energy" role="img" aria-label="Launch energy distributions of sputtered and desorbed sodium"></canvas></div>
+    <div class="mc-legend2"><span><i style="background:#e76624"></i>sputtered (Thompson, U = 2 eV)</span><span><i style="background:#338ced"></i>desorbed (1200 K)</span></div>
+  </section>
+
+  <section class="mc-panel">
+    <h2>Sodium sputtered per latitude band<small>North and south folded onto one axis. The offset dipole makes them differ.</small></h2>
+    <div class="mc-chart"><canvas id="mc-chart-lat" role="img" aria-label="Sodium sputtering rate against latitude, north and south"></canvas></div>
+    <div class="mc-legend2"><span><i style="background:#338ced"></i>north</span><span><i style="background:#e76624"></i>south</span></div>
+  </section>
+
+  <section class="mc-panel mc-span">
+    <h2>What the model is, and what it is not</h2>
+    <ul class="mc-list">
+      <li><b>Orbit</b> — Kepler's equation solved on Meeus/Standish mean elements; the 3:2 spin from the IAU rotation model, checked by the hot poles at perihelion.</li>
+      <li><b>Wind</b> — the 1 AU wind carried inward by radial expansion and a Parker spiral. The live option is a sample of the heliosphere at Earth's longitude, not Mercury's own wind.</li>
+      <li><b>Field</b> — an offset dipole, its Chapman–Ferraro image and a fraction of the interplanetary field, traced. Not modelled: induction in the core (it stiffens the dayside), reconnection erosion, the magnetotail current sheet, the plasma sheet's own precipitation, kinetic effects of Mercury's small size.</li>
+      <li><b>Sputtering</b> — Sigmund–Bohdansky yields with ZBL nuclear stopping, stoichiometric sodium, Thompson energies, normal incidence. Not modelled: potential sputtering by heavy ions, grain-scale roughness and porosity (both reduce yields), sheath heating of the ions.</li>
+      <li><b>Sodium</b> — ballistic atoms with radiation pressure and photoionisation. Not modelled: diffusion and depletion of surface sodium in time, the rotation of the planet during a flight, ions' fate after ionisation.</li>
+    </ul>
+    <h3>Numbers written from memory, not yet checked against their papers</h3>
+    <table class="mc-table">
+      <thead><tr><th>Quantity</th><th>Source as recalled</th><th>How it is checked here</th></tr></thead>
+      <tbody id="mc-ledger"></tbody>
+    </table>
+  </section>
+
+</div>
+<div id="mc-tip" hidden></div>
+
+<script type="module" src="js/mercury/page.js"></script>
+</body>
+</html>
