@@ -7,7 +7,10 @@
  * It computes no physics: every position, radius, height and opacity is read
  * from the kernel at the current time. The one display choice it owns is the
  * VERTICAL EXAGGERATION of the ground (×1 by default; the toggle says ×5) —
- * the body, the fireball and the curtain are never exaggerated.
+ * the body, the fireball and the curtain are never exaggerated. The seismic
+ * ripple crossing the ground is seismic.js's own displacement, magnified by
+ * seismic.js `SHAKE_DRAWN_X` (printed on the stage while it is drawn): at
+ * true scale a few metres of motion on a 900 km disc is invisible.
  *
  * camera.up stays +Y and OrbitControls is built ONCE (the r160 orbit-axis scar
  * cannot occur). Presets are one-shot tweens that any drag, wheel or pinch
@@ -22,6 +25,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as SM from './scene-model.js';
+import { wavefrontsAt, rippleM, SHAKE_DRAWN_X } from './seismic.js';
 
 const RINGS = 150, SEGS = 96;
 const GROUND = new THREE.Color('#31465c'), GROUND_LINE = new THREE.Color('#5b7896');
@@ -48,14 +52,18 @@ function glowTexture() {
 }
 
 const R_KM = 6371, GLOBE_SINK_KM = 2;            // the globe sits just under the local ground disc
-const FRONTS = [                                // validated dark slots + a neutral; each ring is also labelled
-    { key: 'seismic', label: 'ground shaking', color: '#199e70', az: 205 },
+// The three seismic fronts are one family (greens, light → dark = fast → slow);
+// the others keep the validated dark slots + a neutral. Each ring is labelled.
+const FRONTS = [
+    { key: 'P', label: 'P waves (through the Earth)', color: '#a6ecd0', az: 225, wave: true },
+    { key: 'S', label: 'S waves', color: '#4cc79c', az: 190, wave: true },
+    { key: 'R', label: 'surface waves', color: '#199e70', az: 205, wave: true },
     { key: 'debris', label: 'falling debris', color: '#d95926', az: 250 },
     { key: 'blast', label: 'air blast', color: '#f3f5ff', az: 160 },
     { key: 'tsunami', label: 'tsunami', color: '#3987e5', az: 115 },
 ];
 
-export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null } = {}) {
+export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quake = null, sites = [] } = {}) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -87,6 +95,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null } = {
         const a = 1 + (i - 1) * SEGS + j, b = 1 + (i - 1) * SEGS + (j + 1) % SEGS, c = a + SEGS, d = b + SEGS;
         idx.push(a, c, b, b, c, d);
     }
+    // the surface-wave numbers at each ring of the ground (the kernel's; null inside the near field)
+    const ringWave = Array.from(ringR, (r) => (quake && r >= quake.nearFieldKm ? quake.at(r) : null));
     const gGeo = new THREE.BufferGeometry();
     gGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     gGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -117,6 +127,14 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null } = {
         return { ...f, line, tag };
     });
     const ringPoint = (deltaRad, azDeg, lift) => { const a = azDeg * Math.PI / 180, r = R_KM + lift; return new THREE.Vector3(r * Math.sin(deltaRad) * Math.sin(a), r * Math.cos(deltaRad) - R_KM, -r * Math.sin(deltaRad) * Math.cos(a)); };
+    // places the page asks about (66 Ma distance and bearing from the crater), and the antipode
+    const siteObjs = [...sites, { key: 'antipode', label: 'antipode', rKm: SM.HALF_CIRCUMFERENCE_KM, bearingDeg: 0 }].map((st) => {
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: st.key === 'antipode' ? '#f3f5ff' : '#ffb070', transparent: true, opacity: 0.95 }));
+        const pos = ringPoint(st.rKm / R_KM, st.bearingDeg, 12); dot.position.copy(pos); scene.add(dot);
+        const tag = label(st.label, { color: st.key === 'antipode' ? '#f3f5ff' : '#ffc890' }); tag.userData.px = 14;
+        tag.position.copy(ringPoint(st.rKm / R_KM, st.bearingDeg, 260)); scene.add(tag);
+        return { ...st, dot, tag, wave: quake ? quake.at(Math.min(st.rKm, SM.HALF_CIRCUMFERENCE_KM)) : null };
+    });
 
     // range rings every 100 km + compass
     const rings = new THREE.Group(); scene.add(rings);
@@ -174,15 +192,18 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null } = {
     scene.traverse((o) => { if (o.isSprite && o.userData.px) labels.push(o); });
 
     // ── state ────────────────────────────────────────────────────────────────
-    const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1 };
+    const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1, shake: !!quake, shaking: false };
     const dim = new THREE.Color();
     const c3 = new THREE.Color();
     function updateGround() {
         const p = gGeo.attributes.position, cA = gGeo.attributes.color;
         const Rc = SM.craterRadiusKm(tl, S.t), glow = SM.meltGlow(tl, S.t), land = SM.landingRadiusKm(S.t);
+        const ripple = new Float32Array(RINGS + 1);
+        if (S.shake && S.t > 0) for (let i = 1; i <= RINGS; i++) if (ringWave[i]) ripple[i] = rippleM(ringWave[i], S.t) * SHAKE_DRAWN_X / 1000;
+        S.shaking = ripple.some((x) => x !== 0);
         for (let k = 0; k < nV; k++) {
-            const r = vr[k], h = SM.surfaceHeightKm(tl, r, S.t);
-            p.array[3 * k + 1] = h * S.exaggeration - SM.curvatureDropKm(r);
+            const r = vr[k], h = SM.surfaceHeightKm(tl, r, S.t), ring = k ? 1 + Math.floor((k - 1) / SEGS) : 0;
+            p.array[3 * k + 1] = h * S.exaggeration - SM.curvatureDropKm(r) + ripple[ring];
             c3.copy(GROUND);
             if (S.t > 0 && r < Math.max(land, Rc) && r >= Rc) c3.lerp(BLANKET, 0.55 * Math.min(1, (Rc * 1.6 / Math.max(r, 1)) ** 2 + 0.25));
             if (r < Rc) c3.lerp(ROCK, 0.7).lerp(HOT, glow * (0.35 + 0.65 * Math.max(0, 1 - r / Math.max(Rc, 1))));
@@ -232,15 +253,25 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null } = {
             curtain.material.emissiveIntensity = 0.5 * SM.meltGlow(tl, t * 3);
         }
         // the planet: fronts and the sky
-        const fr = SM.frontsAt(t);
+        const fr = { ...SM.frontsAt(t), ...wavefrontsAt(t) };
         for (const f of frontObjs) {
-            const st2 = fr[f.key], delta = st2.km / R_KM, show = t > 0 && st2.km > 30 && !st2.done;
+            const st2 = fr[f.key];
+            // the surface waves pass through the antipode and come back: they are drawn for three passes, fading
+            const pathKm = f.key === 'R' ? st2.pathKm : st2.km, delta = pathKm / R_KM;
+            const show = t > 0 && pathKm > 30 && (f.key === 'R' ? st2.orbit <= 3 : !st2.done);
             f.line.visible = show; f.tag.visible = show;
             if (!show) continue;
+            f.line.material.opacity = f.key === 'R' ? 0.95 / st2.orbit : 0.95;
             const p = f.line.geometry.attributes.position;
             for (let k = 0; k <= 256; k++) { const v = ringPoint(delta, k * 360 / 256, 9); p.setXYZ(k, v.x, v.y, v.z); }
             p.needsUpdate = true;
             f.tag.position.copy(ringPoint(delta, f.az, 60));
+        }
+        // a place glows while the surface waves are passing it
+        for (const st of siteObjs) {
+            const w = st.wave, on = w && t > 0 && [1, 2].some((o) => { const a = o === 1 ? w.arrivalS : (2 * SM.HALF_CIRCUMFERENCE_KM - st.rKm) / (st.rKm / w.arrivalS); return t >= a && t <= a + w.trainS; });
+            st.dot.scale.setScalar(on ? 260 : 140);
+            st.dot.material.color.set(on ? '#ffffff' : st.key === 'antipode' ? '#f3f5ff' : '#ffb070');
         }
         // darkness dims the ground; never to black, so the scene stays readable (the readout carries the number)
         const shade = SM.skyShade(t);
@@ -298,6 +329,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null } = {
         scene.fog.near = 900 + Math.max(0, dCam - 700) * 8; scene.fog.far = scene.fog.near + 1700 + dCam * 6;
         graticule.material.opacity = Math.min(0.32, Math.max(0, (dCam - 500) / 4000));
         rings.visible = dCam < 4000;
+        for (const st of siteObjs) { st.dot.visible = st.tag.visible = dCam > 2500; }
         // labels hold a constant size on screen
         const hPx = canvas.clientHeight || 1, k = 2 * Math.tan(camera.fov * Math.PI / 360) / hPx;
         for (const l of labels) { const d = tmp.setFromMatrixPosition(l.matrixWorld).distanceTo(camera.position), s = l.userData.px * k * d; l.scale.set(s * l.userData.aspect, s, 1); }
@@ -312,8 +344,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null } = {
     return {
         setTime(t) { S.t = Math.max(-SM.APPROACH_S, Math.min(SM.LONG_END_S, t)); apply(); },
         setExaggeration(x) { S.exaggeration = x; apply(); },
+        setShake(on) { S.shake = !!on && !!quake; apply(); },
         fly,
-        get state() { return { t: S.t, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light }; },
+        get state() { return { t: S.t, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X }; },
         /** test hook: world positions and sizes of what is drawn (no physics). */
         probe() {
             const p = gGeo.attributes.position.array;
@@ -323,6 +356,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null } = {
                 camera: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),
                 globe: { radius: globe.geometry.parameters.radius, y: globe.position.y, tint: globeMat.color.r / GROUND.r }, sun: sun.intensity,
+                ripple: (() => { let mx = 0; for (let i = 1; i <= RINGS; i++) mx = Math.max(mx, Math.abs((ringWave[i] ? rippleM(ringWave[i], S.t) : 0))); return mx; })(),
+                sites: siteObjs.map((st) => ({ key: st.key, x: st.dot.position.x, y: st.dot.position.y, z: st.dot.position.z, lit: st.dot.scale.x > 200 })),
             };
         },
         renderNow() { scene.updateMatrixWorld(true); renderer.render(scene, camera); },

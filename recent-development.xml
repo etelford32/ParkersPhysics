@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Sat, 12 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Mon, 14 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Chicxulub: the earthquake that rang the whole planet, and whether it set off the Deccan Traps</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-earthquake</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-earthquake</guid>
+      <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The Chicxulub page now follows the impact&amp;#39;s earthquake, a magnitude 10 event larger than any ever recorded, across the planet, and asks whether it could have triggered the volcanoes erupting in India at the time. The arrival times come from the same Earth model as the Inner Earth page. The question of the volcanoes is treated as an open one: the page shows what each explanation needs and what the numbers say, and does not declare a winner.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;In the 3-D view, the P waves, S waves and slower surface waves now cross the planet as three rings. The surface waves squeeze together on the far side about an hour and a half after impact and come back. In the crater view a ripple crosses the ground at the computed size, magnified ×1000 (the view says so).&lt;/li&gt;&lt;li&gt;Where the Deccan Traps were 66 million years ago, from the plate model: 129° from the crater, 51° short of the point opposite it. The waves focused there and shook about seven times harder than the Deccan felt, so &amp;quot;the shock focused on the far side&amp;quot; does not fit them.&lt;/li&gt;&lt;li&gt;How hard the Deccan shook: roughly what a magnitude 9 earthquake does 3,100 km away. Nowhere on Earth felt less than about a tenth of a megapascal of passing stress.&lt;/li&gt;&lt;li&gt;An energy budget: the heat carried by the Deccan&amp;#39;s lava was about seven times the whole impact and a hundred million times the wave energy that reached India. An impact cannot make a flood basalt; at most it could have released magma that was already there. The eruptions had also begun some 300,000 years before the impact.&lt;/li&gt;&lt;li&gt;At Tanis, North Dakota, the ground shook about 14 minutes after impact, before the first debris fell at 17 minutes. That is the order in which the site&amp;#39;s river deposit has been read.&lt;/li&gt;&lt;li&gt;The marks under the time slider can all be clicked now. Two of them, &amp;quot;debris&amp;quot; and &amp;quot;blast&amp;quot;, were covered by their neighbours and could not be clicked before.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth-interior.html&quot;&gt;Open Inner Earth (the seismic model)&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>The Moon page now uses JPL&#39;s own Moon: exact distance, phase and libration</title>
@@ -506,16 +516,6 @@
       <category>Platform</category>
       <category>Platform</category>
       <description>&lt;p&gt;Reading pages — the home page, the catalogue, the section hubs, pricing, the blog — now switch to a light theme between your local sunrise and sunset. A switch under the logo pins either one.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The simulations themselves stay dark on purpose: space is black.&lt;/li&gt;&lt;li&gt;Sunrise and sunset come from your saved location; without one the page uses 07:00–19:00 local time and says which.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView&#39;s primary weather feed, back within its rate limit</title>
-      <link>https://parkersphysics.com/recent-development.html#weather-feed-paced</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#weather-feed-paced</guid>
-      <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Every hourly weather update had been rejected for sending requests too fast, so EarthView fell back to a coarse 10° field. Requests are now paced across a few minutes and the full-resolution grid returns.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -178,7 +178,13 @@ test('one clock: marks jump the time, the camera follows the story, and the plan
     await page.waitForFunction(() => window.__chicxulub.stageReady, null, { timeout: 60000 });
     const settle = () => page.waitForFunction(() => !window.__chicxulub.stage.state.flying, null, { timeout: 30000 });
     const snap = () => page.evaluate(() => { const c = window.__chicxulub; c.stage.renderNow(); return { W: { t: c.state.W.t, follow: c.state.W.follow, view: c.state.W.view }, p: c.stage.probe(), st: c.stage.state, fr: c.SM.frontsAt(c.state.W.t), slider: Number(document.getElementById('chx-time').value) }; });
-    await expect(page.locator('#chx-clock-marks button')).toHaveCount(9);
+    await expect(page.locator('#chx-clock-marks button')).toHaveCount(10);   // the scene's 9 + the antipode
+    // every mark is the topmost element at its own centre (a lower row's box once covered the labels above it)
+    await page.locator('#chx-clock').scrollIntoViewIfNeeded();
+    const covered = await page.evaluate(() => [...document.querySelectorAll('#chx-clock-marks button')].filter((b) => {
+        const q = b.getBoundingClientRect(), c = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return !(c === b || b.contains(c));
+    }).map((b) => b.dataset.ev));
+    expect(covered).toEqual([]);
     // a mark sets the clock to the kernel's own event time and the slider to its position
     await page.locator('#chx-clock-marks button[data-ev="crater"]').click();
     await settle();
@@ -193,12 +199,12 @@ test('one clock: marks jump the time, the camera follows the story, and the plan
     s = await snap();
     expect(s.W.view).toBe('planet'); expect(s.p.camera[1]).toBeGreaterThan(5000);
     expect(s.p.up).toEqual([0, 1, 0]);
-    expect(s.p.fronts.seismic.visible).toBe(false);                   // already right round the planet
+    expect(s.p.fronts.P.visible).toBe(false);                         // P waves already right round the planet
     expect(s.p.fronts.tsunami.visible).toBe(true); expect(s.p.fronts.blast.visible).toBe(true);
     const R = 6371, ang = (f) => Math.acos((f.y + R) / Math.hypot(f.x, f.y + R, f.z)) * R;
     expect(ang(s.p.fronts.tsunami) / s.fr.tsunami.km).toBeCloseTo(1, 2);
     expect(ang(s.p.fronts.blast) / s.fr.blast.km).toBeCloseTo(1, 2);
-    await expect(page.locator('#chx-stage-kv')).toContainText('shaking right round the planet');
+    await expect(page.locator('#chx-stage-kv')).toContainText('P right round the planet');
     const bright = s.p.globe.tint;
     // the dark years: the planet is drawn dimmer (never black) and the readout carries the number
     await page.locator('#chx-clock-marks button[data-ev="dark"]').click();
@@ -230,5 +236,39 @@ test('one clock: marks jump the time, the camera follows the story, and the plan
     expect((await snap()).W.follow).toBe(false);
     expect(box.width).toBeGreaterThan(200);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('the earthquake and the volcanoes: drawn from seismic.js / volcanism.js, the ripple and the Deccan on the stage', async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = await boot(page);
+    await expect(page.locator('#chx-quake-tiles .chx-tile')).toHaveCount(5);
+    const k = await page.evaluate(() => { const b = window.__chicxulub.quake(); return { M: b.q.magnitude, n: b.places.length, deccanDeg: b.assess.geometry.deg, gain: b.assess.antipodeGain }; });
+    await expect(page.locator('#chx-quake-tiles .chx-tile').first()).toContainText(`M ${k.M.toFixed(1)}`);
+    await expect(page.locator('#chx-quake-sites tbody tr')).toHaveCount(k.n);
+    await expect(page.locator('#chx-quake-sites')).toContainText(`${Math.round(k.deccanDeg)}° from the crater`);
+    await expect(page.locator('#chx-readings .chx-reading')).toHaveCount(3);
+    await expect(page.locator('#chx-readings [data-reading="antipode"]')).toContainText(`${k.gain.toFixed(0)}× harder`);
+    await expect(page.locator('#chx-stress svg circle[data-tip]')).toHaveCount(k.n);
+    await expect(page.locator('#chx-energy svg rect')).toHaveCount(4);
+    // the stage: a ripple crosses the ground while the surface waves pass, and stops with "Show shaking" off
+    await page.waitForFunction(() => window.__chicxulub.stageReady);
+    test.skip(!(await page.evaluate(() => !!window.__chicxulub.stage)), 'no WebGL here');
+    const at = (t) => page.evaluate((tt) => { const c = window.__chicxulub; c.setFollow(false); c.setStageTime(tt); return { p: c.stage.probe(), st: c.stage.state }; }, t);
+    let s = await at(150);
+    expect(s.st.shaking).toBe(true); expect(s.p.ripple).toBeGreaterThan(0.5);
+    await expect(page.locator('#chx-stage-note')).toContainText(`shaking drawn ×${s.st.shakeX}`);
+    await page.locator('#chx-shake').click();
+    s = await at(150);
+    expect(s.st.shaking).toBe(false);
+    await expect(page.locator('#chx-stage-note')).not.toContainText('shaking drawn');
+    // the Deccan marker lights while its surface waves pass, and sits at its 66 Ma distance on the globe
+    const dec = await page.evaluate(() => window.__chicxulub.quake().places.find((p) => p.key === 'deccan'));
+    s = await at(dec.w.rS + dec.w.trainS / 2);
+    const d = s.p.sites.find((x) => x.key === 'deccan'), R = 6371;
+    expect(d.lit).toBe(true);
+    expect(Math.acos((d.y + R) / Math.hypot(d.x, d.y + R, d.z)) * R / dec.rKm).toBeCloseTo(1, 2);
+    s = await at(dec.w.rS - 60);
+    expect(s.p.sites.find((x) => x.key === 'deccan').lit).toBe(false);
     expect(errors).toEqual([]);
 });

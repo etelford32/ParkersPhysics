@@ -43,6 +43,9 @@ on:
       - 'js/plate-history/geotime.js'
       - 'data/plate-history/rotations.json.gz'
       - 'js/earth-interior/seafloor-age.js'
+      - 'js/earth-interior/phases.js'
+      - 'js/earth-interior/raytrace.js'
+      - 'js/earth-interior/prem.js'
       - 'data/earth-interior/seafloor-age.*'
       - '.github/workflows/chicxulub-kernels.yml'
   push:
@@ -66,6 +69,9 @@ on:
       - 'js/plate-history/geotime.js'
       - 'data/plate-history/rotations.json.gz'
       - 'js/earth-interior/seafloor-age.js'
+      - 'js/earth-interior/phases.js'
+      - 'js/earth-interior/raytrace.js'
+      - 'js/earth-interior/prem.js'
       - 'data/earth-interior/seafloor-age.*'
       - '.github/workflows/chicxulub-kernels.yml'
   workflow_dispatch:

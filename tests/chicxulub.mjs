@@ -19,6 +19,12 @@
  *      the leading side) — a mirrored frame gives a plausible, wrong orbit;
  *   8. the climate box: the exact step, the darkness it is anchored on, and
  *      the measured over-cooling of a mixed-layer box.
+ *  13. the earthquake (seismic.js): the magnitude identity, PREM arrival times
+ *      read from the Inner Earth tracer itself, energy bookkeeping, the
+ *      antipodal focus (with the wavelength floor's negative control), and
+ *      that the ratios the page leans on cancel the efficiency exactly;
+ *  14. the volcanoes (volcanism.js): where the Deccan was, and that the
+ *      "the impact cannot make a flood basalt" claim survives every range.
  */
 
 import * as O from '../js/chicxulub/observations.js';
@@ -29,6 +35,9 @@ import fs from 'node:fs';
 import * as C from '../js/chicxulub/constraints.js';
 import * as CL from '../js/chicxulub/collapse.js';
 import * as PS from '../js/chicxulub/paleo-sites.js';
+import * as Q from '../js/chicxulub/seismic.js';
+import * as V from '../js/chicxulub/volcanism.js';
+import { travelTimeTable, arrivals } from '../js/earth-interior/phases.js';
 import { execFileSync } from 'node:child_process';
 import { impactEnergy } from '../js/neo-space.js';
 import { EBM_HEAT_CAPACITY, EBM_FEEDBACK } from '../js/volcano-engine.js';
@@ -517,6 +526,85 @@ section('12. the geography at 66 Ma (plate model: js/paleo/rotations.js, gated b
     const hcT = R.hourConstraint({ latDeg: R.TRAJECTORY_SITE.todayLatDeg, speeds: [14, 20, 28], speedWeights: [14, 20, 28].map(R.asteroidSpeedDensity), hours: 24 });
     ok(Math.abs(hcP.overall - hcT.overall) < 0.05 && hcP.bestHour === hcT.bestHour, `the orbit answer barely moves with the 66 Ma geography (main-belt share ${(hcP.overall * 100).toFixed(0)} % vs ${(hcT.overall * 100).toFixed(0)} % today; best hour ${hcP.bestHour} h both) — measured`);
     ok(/mantle/.test(PS.PALEO_MODEL.frame) && !O.OPEN_DATA.some((s) => /palaeolatitude and rotation/.test(s)), 'the frame is disclosed as the mantle\'s; OPEN_DATA now asks for the spin-axis position instead');
+}
+
+section('13. the earthquake (seismic.js; arrival times from js/earth-interior/phases.js)');
+{
+    const b = R.reconstructImpactor({ scenario: 'asteroid', craterKm: 155 });
+    const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med, fDep: b.fDep.med });
+    const tl = SM.timeline(fwd), q = Q.impactQuake(fwd, { sourceDurationS: tl.formS });
+    ok(Q.SEISMIC.verified === false, 'the surface-wave coefficients are flagged unverified');
+    ok(Math.abs(Q.magnitudeFromEnergy(Q.seismicEnergy(fwd.energyJ)) - M.seismicMagnitude(fwd.energyJ)) < 0.1,
+        `impact-model's magnitude IS Gutenberg–Richter on 10⁻⁴ of the energy (M ${M.seismicMagnitude(fwd.energyJ).toFixed(2)} vs ${Q.magnitudeFromEnergy(q.Es).toFixed(2)}: 0.67 is 2/3 rounded)`);
+    ok(near(Q.magnitudeFromEnergy(Q.energyFromMagnitude(9.1)), 9.1, 1e-12), 'magnitude ↔ energy round trip');
+    // Collins' effective magnitude: branches meet at 60 km, and nearly at 700 km only if the far branch reads radians
+    const Mx = 10, gap700 = Math.abs(Q.effectiveMagnitude(Mx, 699.999) - Q.effectiveMagnitude(Mx, 700));
+    const gapDeg = Math.abs((Mx - 0.0048 * 700 - 1.1644) - (Mx - 1.66 * Math.log10(700 / 111.195) - 6.399));
+    ok(Math.abs(Q.effectiveMagnitude(Mx, 59.999) - Q.effectiveMagnitude(Mx, 60)) < 0.03 && gap700 < 0.35 && gapDeg > 2,
+        `effective magnitude continuous at 60 km and within ${gap700.toFixed(2)} at 700 km with Δ in radians (in degrees: ${gapDeg.toFixed(1)}, the control)`);
+    // PREM arrivals ARE the tracer's: same numbers as asking phases.js directly
+    const tab = travelTimeTable(0, { names: ['P', 'Pdiff', 'PKP', 'PKIKP', 'S', 'Sdiff', 'SKS'] });
+    const direct = (d, ph) => arrivals(d, tab).find((a) => ph.includes(a.phase))?.timeS;
+    ok([20, 40, 60, 80].every((d) => rel(Q.arrivalS('P', d), direct(d, ['P', 'Pdiff', 'PKP', 'PKIKP'])) < 1e-9 && rel(Q.arrivalS('S', d), direct(d, ['S', 'Sdiff', 'SKS'])) < 1e-9),
+        'first P and S at 20–80° are the PREM tracer\'s own times');
+    const t180 = Q.arrivalS('P', 180);
+    ok(t180 > 1150 && t180 < 1260, `P through the core reaches the antipode at ${t180.toFixed(0)} s (~20 min)`);
+    let mono = true; for (let d = 1; d <= 180; d += 1) mono &&= Q.arrivalS('P', d) >= Q.arrivalS('P', d - 1) && Q.arrivalS('S', d) > Q.arrivalS('P', d) && Q.arrivalS('R', d) > Q.arrivalS('P', d);
+    ok(mono, 'first arrivals never run backwards, and P comes before S and the surface waves everywhere');
+    ok([600, 900, 3000].every((t) => { const w = Q.wavefrontsAt(t); return w.P.done || rel(Q.arrivalS('P', w.P.km / Q.HALF_CIRCUMFERENCE_KM * 180), t) < 1e-6; }), 'the drawn P front inverts the arrival time');
+    ok(near(Q.wavefrontsAt(Q.arrivalS('R', 180) * 1.5).R.orbit, 2, 0) && Q.wavefrontsAt(Q.arrivalS('R', 180) * 1.5).R.km === Q.HALF_CIRCUMFERENCE_KM, 'surface waves pass through the antipode and come back (orbit 2)');
+    // energy bookkeeping: the ring carries exactly the attenuated Rayleigh share
+    for (const d of [0.3, 1.5, 2.9]) {
+        const w = Q.surfaceWaveAt(d, { Es: q.Es, sourceDurationS: tl.formS });
+        ok(rel(w.energyPerM * w.ringM, Q.SEISMIC.rayleighShare * q.Es * w.attenuation) < 1e-12, `energy round the ring at ${(d * 180 / Math.PI).toFixed(0)}° = share × Es × attenuation`);
+    }
+    const noQ = Q.surfaceWaveAt(1, { Es: q.Es, sourceDurationS: tl.formS, Q: Infinity });
+    ok(noQ.attenuation === 1, 'no absorption ⇒ attenuation 1');
+    const v1 = Q.surfaceWaveAt(1, { Es: q.Es, sourceDurationS: 60 }).velocityMs, v10 = Q.surfaceWaveAt(1, { Es: 10 * q.Es, sourceDurationS: 60 }).velocityMs;
+    ok(rel(v10 / v1, Math.sqrt(10)) < 1e-12, 'ground speed goes as √energy');
+    const at = (r) => q.at(r).velocityMs;
+    let minR = 0, minV = Infinity; for (let r = 1000; r <= 20015; r += 50) { const v = at(r); if (v < minV) { minV = v; minR = r; } }
+    ok(minR > 10000 && minR < 19500 && at(Q.HALF_CIRCUMFERENCE_KM) > 3 * minV && Number.isFinite(at(Q.HALF_CIRCUMFERENCE_KM)),
+        `shaking falls to its least ${minR} km out, then the antipodal focus raises it ${(at(Q.HALF_CIRCUMFERENCE_KM) / minV).toFixed(1)}× — finite`);
+    const w0 = Q.surfaceWaveAt(Math.PI, { Es: q.Es, sourceDurationS: tl.formS });
+    ok(w0.ringM === Q.SEISMIC.groupKms * 1000 * w0.periodS, 'at the antipode the ring is one wavelength (the floor); without it the focus is infinite (control)');
+    // the ratios the page leans on: the efficiency cancels exactly
+    const g1 = q.at(20015).velocityMs / q.at(14000).velocityMs, g2 = q.at(20015, { eff: 1e-3 }).velocityMs / q.at(14000, { eff: 1e-3 }).velocityMs;
+    ok(rel(g1, g2) < 1e-12, 'antipode ÷ elsewhere does not depend on the seismic efficiency');
+    for (const target of [0.02, 0.1]) { const d = Q.equivalentDistanceKm(target, 9); ok(d && rel(Q.earthquakeAt(d, 9).velocityMs, target) < 1e-6, `an M 9 shakes the ground at ${target} m/s at ${d?.toFixed(0)} km (inverted exactly)`); }
+    // the drawn ripple: zero outside the train, never above the model's peak, and it reaches it
+    const w = q.at(800); let pk = 0;
+    for (let tt = 0; tt < w.arrivalS + w.trainS + 50; tt += 0.25) { const z = Q.rippleM(w, tt); if ((tt < w.arrivalS || tt > w.arrivalS + w.trainS) && z !== 0) pk = Infinity; pk = Math.max(pk, Math.abs(z)); }
+    ok(pk <= w.displacementM && pk > 0.9 * w.displacementM, `the stage's ripple peaks at ${(pk / w.displacementM * 100).toFixed(0)} % of the model's displacement and is zero outside its train`);
+    // Tanis: shaking before debris (the order its deposit has been read in)
+    const tanisKm = PS.PALEO_SITES.tanis.distance66Km, tw = q.at(tanisKm), deb = M.ballisticFlight(tanisKm * 1000).timeS;
+    ok(tw.pS < tw.sS && tw.sS < tw.rS && tw.rS < deb, `at Tanis: P ${tw.pS.toFixed(0)} s < S ${tw.sS.toFixed(0)} s < surface ${tw.rS.toFixed(0)} s < first debris ${deb.toFixed(0)} s`);
+    ok(q.nearFieldKm === Q.SEISMIC.nearFieldRadii * fwd.transientKm / 2 && q.at(50).nearField, 'inside a few transient radii the place is flagged near-field');
+}
+
+section('14. the volcanoes (volcanism.js)');
+{
+    const b = R.reconstructImpactor({ scenario: 'asteroid', craterKm: 155 });
+    const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med, fDep: b.fDep.med });
+    const tl = SM.timeline(fwd), a = V.volcanismAssessment(fwd, { sourceDurationS: tl.formS });
+    ok(V.DECCAN.verified === false && V.TRIGGERING.verified === false, 'Deccan numbers and triggering ranges flagged unverified');
+    const g = a.geometry, P = PS.PALEO_SITES.deccan;
+    ok(P.plate === 501 && g.deg > 120 && g.deg < 140 && g.fromAntipodeDeg > 40,
+        `the plate model puts the Deccan ${g.deg.toFixed(1)}° from the crater at 66 Ma — ${g.fromAntipodeDeg.toFixed(1)}° short of the antipode (measured, India plate 501)`);
+    ok(Math.abs(P.distance66Km - P.distanceTodayKm) > 500, `…which is not today's distance (${P.distanceTodayKm.toFixed(0)} km): India has moved, so the 66 Ma position is the one that counts`);
+    ok(a.antipodeGain > 3, `the antipode shook ${a.antipodeGain.toFixed(1)}× harder than the Deccan`);
+    ok(rel(V.magmaHeatJ(2e6), 2 * V.magmaHeatJ(1e6)) < 1e-12, 'magma heat is linear in volume');
+    // "an impact cannot make a flood basalt" survives every range we carry
+    const lowHeat = V.magmaHeatJ(V.DECCAN.volumeRangeKm3[0]);
+    const hiIntercept = a.energy.interceptedJ * V.SEISMIC_MAX_FACTOR;
+    ok(lowHeat > fwd.energyJ && lowHeat / hiIntercept > 1e4,
+        `even the smallest Deccan (${(lowHeat).toExponential(1)} J) outweighs the whole impact (${fwd.energyJ.toExponential(1)} J), and the waves at 10⁻³ efficiency by ${(lowHeat / hiIntercept).toExponential(0)}×`);
+    ok(a.stressRangePa[0] < a.deccan.stressPa && a.deccan.stressPa < a.stressRangePa[1] && rel(a.stressRangePa[1] / a.stressRangePa[0], 10) < 1e-9, 'the stress band is √(10⁻³ ÷ 10⁻⁵) = 10× wide, the central value inside it');
+    ok(a.triggering.globalFloorPa > 0 && a.triggering.globalFloorPa <= a.deccan.stressPa * 1.0001, 'no place beyond the near field felt less than the floor');
+    ok(a.melt.share > 0 && a.melt.share < 0.02, `the crater's own melt is ${(a.melt.share * 100).toFixed(1)} % of the Deccan's volume`);
+    const rd = V.readings(a);
+    ok(rd.length === 3 && rd.every((r) => r.needs && r.found && !('verdict' in r)), 'three readings, each with what it needs and what was found, none marked true');
+    ok(a.equivalent.m9Km > 1000 && a.equivalent.m7Km < a.equivalent.m8Km && a.equivalent.m8Km < a.equivalent.m9Km, `the Deccan shook like an M 9 at ${a.equivalent.m9Km.toFixed(0)} km (M 8 at ${a.equivalent.m8Km.toFixed(0)}, M 7 at ${a.equivalent.m7Km.toFixed(0)})`);
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);

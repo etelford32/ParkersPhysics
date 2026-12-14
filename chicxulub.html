@@ -88,6 +88,13 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
 .chx-badge.ok { color:#7fd6ae; border-color:rgba(127,214,174,.45); }
 .chx-badge.no { color:#e3b765; border-color:rgba(227,183,101,.5); }
 .chx-badge.model { color:#a9b6e8; border-color:rgba(169,182,232,.4); }
+.chx-h3 { font-size:.86rem; color:#f3f5ff; margin:16px 0 4px; font-weight:700; }
+.chx-h3 small { display:block; font-weight:400; color:#8a93ad; font-size:.72rem; margin-top:2px; line-height:1.45; }
+.chx-readings { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-top:8px; }
+@media (max-width: 900px) { .chx-readings { grid-template-columns:minmax(0, 1fr); } }
+.chx-reading { padding:10px 12px; border-radius:9px; background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.07); font-size:.78rem; line-height:1.5; color:#b9c2da; }
+.chx-reading b { color:#f3f5ff; display:block; margin-bottom:4px; }
+.chx-reading i { font-style:normal; color:#8a93ad; display:block; margin-bottom:6px; }
 .chx-timeline { list-style:none; margin-top:8px; }
 .chx-timeline li { display:grid; grid-template-columns:92px 1fr; gap:12px; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.06); font-size:.8rem; line-height:1.5; }
 .chx-timeline li b { color:#f3f5ff; font-variant-numeric:tabular-nums; }
@@ -113,10 +120,12 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
 #chx-clock-strip { padding:0 calc(var(--thumb) / 2); }
 #chx-clock-strip svg { display:block; width:100%; height:auto; overflow:visible; }
 #chx-clock-marks { position:relative; height:66px; margin:0 calc(var(--thumb) / 2); }
-#chx-clock-marks button { position:absolute; top:0; transform:translateX(-50%); background:none; border:0; color:#aab3cb; font:inherit; font-size:.66rem; line-height:1.2; padding:14px 3px 2px; cursor:pointer; white-space:nowrap; min-height:24px; }
-#chx-clock-marks button::before { content:''; position:absolute; left:50%; top:0; width:1px; height:11px; background:#8a93ad; }
-#chx-clock-marks button[data-row="1"] { padding-top:30px; } #chx-clock-marks button[data-row="1"]::before { height:27px; }
-#chx-clock-marks button[data-row="2"] { padding-top:46px; } #chx-clock-marks button[data-row="2"]::before { height:43px; }
+/* rows are placed with TOP and the tick hangs above the label (pointer-events:none): with rows made of
+   padding, a lower row's box covered the label above it and took its clicks (measured: debris, blast) */
+#chx-clock-marks button { position:absolute; top:12px; transform:translateX(-50%); background:none; border:0; color:#aab3cb; font:inherit; font-size:.66rem; line-height:1.2; padding:2px 3px 1px; cursor:pointer; white-space:nowrap; }
+#chx-clock-marks button::before { content:''; position:absolute; left:50%; top:-12px; width:1px; height:13px; background:#8a93ad; pointer-events:none; }
+#chx-clock-marks button[data-row="1"] { top:28px; } #chx-clock-marks button[data-row="1"]::before { top:-28px; height:29px; }
+#chx-clock-marks button[data-row="2"] { top:44px; } #chx-clock-marks button[data-row="2"]::before { top:-44px; height:45px; }
 #chx-clock-marks button:hover, #chx-clock-marks button:focus-visible { color:#f3f5ff; outline:none; text-decoration:underline; }
 #chx-clock-marks button[data-past="1"] { color:#f3f5ff; }
 #chx-follow[aria-pressed=false] { background:none; color:#aab3cb; }
@@ -181,6 +190,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
         <button type="button" data-v="1" aria-pressed="true">Relief ×1</button>
         <button type="button" data-v="5" aria-pressed="false">×5</button>
       </span>
+      <button type="button" class="chx-play" id="chx-shake" aria-pressed="true" title="Draw the seismic waves crossing the ground, magnified so they can be seen">Show shaking</button>
     </div>
     <div id="chx-stage-wrap">
       <canvas id="chx-stage" aria-label="3-D view of the Chicxulub impact"></canvas>
@@ -196,9 +206,11 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     </div>
     <dl class="chx-kv" id="chx-stage-kv"></dl>
     <p class="chx-fine"><b>The clock</b> is linear for the approach and stretches after impact, so seconds, hours and decades each
-      get room; the strip above the slider shows sunlight (white) and global temperature (blue) on that same stretched axis. The four
-      rings on the planet are how far the shaking, the falling debris, the air blast and the tsunami have reached, at the speeds used in
-      Step 3 — they stop being drawn at the far side of the planet. The darkness lasts as long as the published climate model found, and
+      get room; the strip above the slider shows sunlight (white) and global temperature (blue) on that same stretched axis. The rings
+      on the planet are how far the falling debris, the air blast and the tsunami have reached (Step 3), and the three seismic fronts
+      of Step 3½: P waves through the Earth, then S waves, then the slower surface waves, which squeeze together at the antipode about
+      an hour and a half after impact and come back. The ripple crossing the ground in the crater view is the surface waves'
+      computed motion, magnified ×1000 so a few metres can be seen on a 900 km disc. The orange dot is where the Deccan Traps were. The darkness lasts as long as the published climate model found, and
       the temperature is the simple model from Step 4: it gets the depth of the cold right by construction and its recovery is too slow,
       so the clock stops at 30 years. The planet darkens with the sky but is never drawn black.</p>
     <p class="chx-fine"><b>What is real here:</b> the body's size, speed, angle and bearing, the two crater sizes and depths, the time it
@@ -265,6 +277,38 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     <ul class="chx-timeline" id="chx-timeline"></ul>
     <div class="chx-chart" id="chx-ejecta"></div>
     <p class="chx-fine" id="chx-ejecta-note"></p>
+  </section>
+
+  <section class="chx-panel chx-span" id="chx-quake">
+    <div class="chx-step">Step 3½ · the earthquake, and the volcanoes</div>
+    <h2>The whole planet rang
+      <small>Most of the impact's energy went into heat and moving rock, but about one part in ten thousand became seismic waves:
+        an earthquake larger than any ever recorded. Did it set volcanoes off? This part is interpretive — the numbers bound the
+        question, they do not settle it.</small></h2>
+    <div class="chx-tiles" id="chx-quake-tiles"></div>
+    <h3 class="chx-h3">How hard the ground moved, with distance <small>Dynamic stress in the rock as the surface waves pass, on a
+      log scale. The band is a tenfold uncertainty in how much of the impact became seismic waves, either way.</small></h3>
+    <div class="chx-chart" id="chx-stress"></div>
+    <div class="chx-legend" id="chx-stress-legend"></div>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-quake-sites">
+      <thead><tr><th>Place, where it was 66 Ma</th><th class="num">Distance</th><th class="num">First P</th><th class="num">Surface waves</th><th class="num">Ground moved</th><th class="num">Like an earthquake of</th><th>Felt as</th></tr></thead><tbody></tbody>
+    </table></div>
+    <p class="chx-fine" id="chx-quake-note"></p>
+    <h3 class="chx-h3">Did it trigger the Deccan Traps? <small>Three readings. None is marked true; each says what it needs and what
+      this page measured for it.</small></h3>
+    <div class="chx-readings" id="chx-readings"></div>
+    <div class="chx-chart" id="chx-energy"></div>
+    <p class="chx-fine" id="chx-volc-note"></p>
+    <p class="chx-fine"><b>How this is computed.</b> Arrival times of the waves that go through the Earth come from the Inner Earth
+      page's ray tracer through PREM, the standard Earth model. The surface waves are a model written here: their share of the
+      seismic energy spreads round a ring that shrinks again towards the antipode, along a wave train that lengthens with distance,
+      and is absorbed on the way; the ground's peak speed follows from the energy in that volume and the stress from the speed. The
+      coefficients — the seismic efficiency, the surface waves' share, their speed, depth and absorption — are typical values written
+      from memory, so the absolute numbers are good to about a factor of three to ten. Comparisons made through the same model (here
+      against the antipode, the impact against a modern earthquake) are much firmer, because most of those coefficients cancel. The
+      Deccan's position is the plate model's (Müller et al. 2019); its volume and dates are recalled from the literature and not
+      checked. The "felt as" column is the Collins et al. (2005) scaling the rest of the page uses, which is an independent estimate
+      and reads lower than the energy model.</p>
   </section>
 
   <section class="chx-panel chx-span">

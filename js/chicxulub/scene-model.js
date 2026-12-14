@@ -34,6 +34,7 @@ import {
     opticalDepth, lifetimeFromDarkness, lightFraction, impactWinter, impliedOceanDepth, DARK_THRESHOLD,
 } from './impact-model.js';
 import { CRATER, CLIMATE_TARGETS } from './observations.js';
+import { wavefrontsAt } from './seismic.js';
 
 const RAD = Math.PI / 180;
 
@@ -314,7 +315,7 @@ export function phaseAt(tl, t) {
         text: `A basin ${(2 * tl.finalRadiusKm).toFixed(0)} km across and about ${tl.finalDepthKm.toFixed(1)} km deep, with a ring of peaks ${(2 * tl.peakRingRadiusKm).toFixed(0)} km across. The sea is already pouring back in.` };
     const fr = frontsAt(t), c = climateTrack(), sky = skyAt(t), pct = (x) => (x < 0.001 ? 'less than 0.1' : x < 0.1 ? (x * 100).toFixed(1) : Math.round(x * 100));
     if (fr.debris.km < DEBRIS_MOST_KM) return { id: 'fallout', title: 'Debris falls around the world',
-        text: `Rock thrown out of the crater is coming down ${Math.round(fr.debris.km / 100) * 100} km away, re-entering fast enough to glow. The ground has already shaken ${fr.seismic.done ? 'everywhere' : `out to ${Math.round(fr.seismic.km / 100) * 100} km`}.` };
+        text: `Rock thrown out of the crater is coming down ${Math.round(fr.debris.km / 100) * 100} km away, re-entering fast enough to glow. ${(() => { const w = wavefrontsAt(t); return w.P.done ? `Seismic waves have already gone through the whole planet; the surface waves ${w.R.orbit === 1 ? `are ${Math.round(w.R.km / 100) * 100} km out` : 'met at the far side and are coming back'}.` : `The first seismic waves are ${Math.round(w.P.km / 100) * 100} km out.`; })()}` };
     if (!fr.tsunami.done) return { id: 'waves', title: 'The slow waves',
         text: `The air blast has gone ${fr.blast.done ? 'right round the planet' : `${Math.round(fr.blast.km / 100) * 100} km`}; the tsunami is ${Math.round(fr.tsunami.km / 100) * 100} km out and still crossing the oceans.` };
     if (t < c.darkStartS) return { id: 'dusk', title: 'The sky closes',

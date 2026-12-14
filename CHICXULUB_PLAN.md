@@ -13,6 +13,8 @@
 | Constraint lab: 7 fitted rows, 5 held out, sensitivities, stiff/loose directions | built |
 | 3-D stage, one clock T−20 s → T+30 yr, planet view with four fronts | built — software-rendered only |
 | Climate: one-reservoir box anchored on published darkness and peak cooling | built — cannot do the recovery |
+| Earthquake (`seismic.js`): PREM arrival times, surface-wave ground motion and dynamic stress, antipodal focus, ripple on the stage | built 2026-12-14 — order of magnitude, coefficients from memory |
+| Volcanism (`volcanism.js`): where the Deccan was, how hard it shook, the energy budget, three readings | built 2026-12-14 — interpretive; Deccan numbers from memory |
 
 Current answer: a 13–21 km body at 13–25 km/s, 45–60° from the north-east,
 with 5–20 % of its iridium in the global layer.
@@ -157,6 +159,37 @@ Each step names what it would change and how we would know it worked.
   (menus are at their cap) or stays on the Earth & Orbit hub.
 - Cross-link: Near-Earth Watch (what a 10 km object looks like in the
   catalogue), Volcanoes (same climate box), Inner Earth (crater in section).
+
+### H. The earthquake and the volcanoes — *built 2026-12-14*
+
+`js/chicxulub/seismic.js` + `js/chicxulub/volcanism.js` (both PURE, `tests/chicxulub.mjs` §13–14),
+drawn in the page's Step 3½ and on the stage (P / S / surface-wave rings on the planet, a ripple
+crossing the ground ×1000, the Deccan / Tanis / antipode markers lighting as the surface waves pass).
+
+* **When** is the Inner Earth page's PREM tracer (`js/earth-interior/phases.js`), read, never a second
+  table: first P through the core reaches the antipode at ~20 min; the surface waves at 3.7 km/s
+  converge there at ~1.5 h and come back.
+* **How hard** is a surface-wave energy model written here (Rayleigh share of 10⁻⁴ of the energy on
+  a ring 2πR·sinΔ, floored at one wavelength at the antipode, a train lengthening with dispersion, Q
+  200, energy in a third of a wavelength): ~0.5 m/s and ~4 MPa at 1000 km, ~2 cm/s and ~0.15 MPa at
+  the Deccan, never below ~0.13 MPa anywhere. Absolute numbers good to ×3–10; the page leans on
+  RATIOS (antipode ÷ Deccan, the impact against a modern M 9 through the same model), in which the
+  efficiency cancels exactly (gated).
+* **MEASURED from the plate model:** at 66 Ma the Deccan was 129° from the crater, 51° short of the
+  antipode (India, plate 501, via `paleo/plates.js plateAt` in `scripts/build-chicxulub-paleo.mjs`).
+  The antipodal focus shook ~7× harder than the Deccan felt — antipodal focusing does not fit it.
+* **The energy argument (robust):** the Deccan lava's heat (~5×10²⁴ J for 10⁶ km³) is ~7× the whole
+  impact and ~10⁸× the wave energy that reached India — an impact cannot make a flood basalt; at
+  most it released magma a plume had made. Gated across the volume and efficiency ranges.
+* **Tanis:** P 6 min, surface waves 14 min, first debris 17 min — shaking first, the order its
+  deposit has been read in.
+* **Collins' effective magnitude** is read with the far-branch distance in RADIANS (the only reading
+  under which its branches nearly meet at 700 km); it reads lower than the energy model and the
+  page says so.
+
+Next: check the Deccan volume/timing rows and the triggering ranges against the papers (Richards et
+al. 2015, Renne 2015, Sprain 2019, Schoene 2019, Hill & Prejean); an azimuthal radiation pattern for
+an oblique impact; mid-ocean-ridge volcanism as a fourth reading once a source is checked.
 
 ## 4. Recommended order
 

@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-earthquake', date: '2026-12-14', pr: null,
+      title: 'Chicxulub: the earthquake that rang the whole planet, and whether it set off the Deccan Traps', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The Chicxulub page now follows the impact\'s earthquake, a magnitude 10 event larger than any ever recorded, across the planet, and asks whether it could have triggered the volcanoes erupting in India at the time. The arrival times come from the same Earth model as the Inner Earth page. The question of the volcanoes is treated as an open one: the page shows what each explanation needs and what the numbers say, and does not declare a winner.',
+      highlights: [
+          'In the 3-D view, the P waves, S waves and slower surface waves now cross the planet as three rings. The surface waves squeeze together on the far side about an hour and a half after impact and come back. In the crater view a ripple crosses the ground at the computed size, magnified ×1000 (the view says so).',
+          'Where the Deccan Traps were 66 million years ago, from the plate model: 129° from the crater, 51° short of the point opposite it. The waves focused there and shook about seven times harder than the Deccan felt, so "the shock focused on the far side" does not fit them.',
+          'How hard the Deccan shook: roughly what a magnitude 9 earthquake does 3,100 km away. Nowhere on Earth felt less than about a tenth of a megapascal of passing stress.',
+          'An energy budget: the heat carried by the Deccan\'s lava was about seven times the whole impact and a hundred million times the wave energy that reached India. An impact cannot make a flood basalt; at most it could have released magma that was already there. The eruptions had also begun some 300,000 years before the impact.',
+          'At Tanis, North Dakota, the ground shook about 14 minutes after impact, before the first debris fell at 17 minutes. That is the order in which the site\'s river deposit has been read.',
+          'The marks under the time slider can all be clicked now. Two of them, "debris" and "blast", were covered by their neighbours and could not be clicked before.',
+      ],
+      links: [{ href: 'chicxulub.html' }, { href: 'earth-interior.html', label: 'Inner Earth (the seismic model)' }] },
     { id: 'moon-de440', date: '2026-12-12', pr: null,
       title: 'The Moon page now uses JPL\'s own Moon: exact distance, phase and libration', kind: 'improvement',
       section: 'local-space', icon: 'moon',

@@ -11,6 +11,9 @@ import * as M from './chicxulub/impact-model.js';
 import * as R from './chicxulub/reconstruct.js';
 import * as SM from './chicxulub/scene-model.js';
 import * as C from './chicxulub/constraints.js';
+import * as Q from './chicxulub/seismic.js';
+import * as V from './chicxulub/volcanism.js';
+import { PALEO_SITES } from './chicxulub/paleo-sites.js';
 
 const $ = (id) => document.getElementById(id);
 const INK = '#f3f5ff', INK2 = '#aab3cb', MUTED = '#8a93ad', GRID = 'rgba(255,255,255,.08)', SURFACE = '#0a0e1e';
@@ -319,6 +322,98 @@ function drawEjecta(rSel) {
     $('chx-ejecta-note').textContent = 'Blue: debris thrown out along the ground-hugging blanket, thinning as the cube of distance. Orange: the fine layer that condensed from the vapour plume and settled everywhere, which the blanket law does not describe. White points are measured sections, plotted at today\'s distance from the crater — Haiti was closer 66 million years ago, which is part of why it sits above the curve.';
 }
 
+// ── step 3½: the earthquake and the volcanoes ───────────────────────────────
+// The PREM travel-time table costs ~0.4 s to build, once (the clock marks need it at load).
+let QB = null;
+function quakeBundle() {
+    if (QB) return QB;
+    const assess = V.volcanismAssessment(FWD, { sourceDurationS: TL.formS }), q = assess.quake;
+    const named = { 'el-mimbral': 'El Mimbral, NE Mexico', beloc: 'Beloc, Haiti', raton: 'Raton Basin, USA', tanis: 'Tanis, North Dakota', deccan: 'Deccan Traps, India' };
+    const places = Object.entries(named).map(([key, name]) => ({ key, name, rKm: PALEO_SITES[key].distance66Km, bearingDeg: PALEO_SITES[key].bearing66Deg }))
+        .concat([{ key: 'antipode', name: 'The antipode (the far side)', rKm: Q.HALF_CIRCUMFERENCE_KM, bearingDeg: 0 }])
+        .map((p) => ({ ...p, w: q.at(p.rKm), debrisS: M.ballisticFlight(p.rKm * 1000)?.timeS ?? null }));
+    return (QB = { assess, q, places });
+}
+const mag = (x) => x.toFixed(1);
+function renderQuake() {
+    const { assess: a, q, places } = quakeBundle(), g = a.geometry;
+    const t = (big, label, sub) => `<div class="chx-tile"><b>${big}</b><span>${label}</span><i>${sub}</i></div>`;
+    $('chx-quake-tiles').innerHTML = [
+        t(`M ${mag(q.magnitude)}`, 'the earthquake', `largest ever recorded: M 9.5 (Chile, 1960) — ${Math.round(10 ** (1.5 * (q.magnitude - 9.5)))}× less energy`),
+        t(sci(q.Es) + ' J', 'seismic energy', `10⁻⁴ of the impact (10⁻⁵–10⁻³)`),
+        t(dur(Q.arrivalS('P', 180)), 'P waves reach the far side', 'straight through the core'),
+        t(dur(Q.arrivalS('R', 180)), 'surface waves meet at the antipode', 'and come back'),
+        t(`${(a.triggering.globalFloorPa / 1e6).toFixed(2)} MPa`, 'the least any place felt', `nowhere on Earth was spared`),
+    ].join('');
+    drawStress();
+    // the modern earthquake that would shake the ground as hard (same model); past an M 9.5 right beneath it, say so
+    const eq = (w) => { for (const Mw of [9, 9.5]) { const d = Q.equivalentDistanceKm(w.velocityMs, Mw); if (d && d > 100) return `M ${Mw} at ${kmRound(d)}`; } return 'more than an M 9.5 beneath it'; };
+    $('chx-quake-sites').querySelector('tbody').innerHTML = places.map((p) => {
+        const w = p.w, extra = p.key === 'tanis' ? `<div class="chx-fine" style="margin-top:2px">surface waves ${dur(w.rS)}, debris starts falling ${dur(p.debrisS)}: the shaking came first</div>` : p.key === 'deccan' ? `<div class="chx-fine" style="margin-top:2px">${Math.round(g.deg)}° from the crater, ${Math.round(g.fromAntipodeDeg)}° short of the antipode</div>` : '';
+        return `<tr><td>${esc(p.name)}${extra}</td><td class="num">${kmRound(p.rKm)}</td><td class="num">${dur(w.pS)}</td><td class="num">${dur(w.rS)}</td>
+          <td class="num">${fx(w.velocityMs * 100, w.velocityMs < 0.1 ? 1 : 0)} cm/s · ${w.displacementM >= 1 ? `${fx(w.displacementM, 1)} m` : `${fx(w.displacementM * 100, 0)} cm`}</td>
+          <td class="num">${eq(w)}</td><td>${esc(w.intensity.roman)} · ${esc(w.intensity.words)}</td></tr>`;
+    }).join('');
+    const tanis = places.find((p) => p.key === 'tanis');
+    $('chx-quake-note').textContent = `"Ground moved" is the surface waves' peak speed and how far the ground went up and down, period ~${Math.round(q.periodS)} s. "Like an earthquake of" runs a modern earthquake through the same model and finds the distance at which it would shake the ground as hard. At Tanis, ${kmRound(tanis.rKm)} away 66 million years ago, the first P waves arrived ${dur(tanis.w.pS)} after impact and the surface waves at ${dur(tanis.w.rS)}, before the first debris (${dur(tanis.debrisS)}) — the order in which the river deposit there has been read: water thrown about by shaking, with glass spherules falling into it.`;
+    $('chx-readings').innerHTML = V.readings(a).map((r) => `<div class="chx-reading" data-reading="${r.id}"><b>${esc(r.title)}</b><i>Needs: ${esc(r.needs)}</i>${esc(r.found)}</div>`).join('');
+    drawEnergy();
+    const e = a.energy;
+    $('chx-volc-note').textContent = `The heat the Deccan's lava carried — ${sci(e.deccanHeatJ)} J for about a million cubic kilometres — is ${fx(e.heatOverImpact, 0)}× the impact's whole energy and ${sci(e.heatOverIntercepted)}× what the surface waves delivered to a ${e.regionKm.toLocaleString('en-US')} km stretch of India. An impact cannot make a flood basalt; that heat came from a mantle plume. At most the shaking could have released magma the plume had already made. The crater did make its own lava: about ${Math.round(a.melt.craterKm3 / 100) * 100} km³ of melt in minutes, ${(a.melt.share * 100).toFixed(1)} % of the Deccan's volume.`;
+}
+function drawStress() {
+    const { assess: a, q, places } = quakeBundle();
+    const Wd = 900, H = 300, m = { l: 64, r: 140, t: 14, b: 40 }, pw = Wd - m.l - m.r, ph = H - m.t - m.b;
+    const RMIN = 150, RMAX = Q.HALF_CIRCUMFERENCE_KM;
+    const x = (r) => m.l + pw * (r - RMIN) / (RMAX - RMIN);
+    const yLo = 3, yHi = 8;                                       // log10 Pa: 1 kPa … 100 MPa
+    const y = (pa) => m.t + ph * (1 - (Math.log10(Math.max(pa, 10 ** yLo)) - yLo) / (yHi - yLo));
+    let dMid = '', dBand = '', dBandLo = '', dM9 = '';
+    const pts = [];
+    for (let i = 0; i <= 200; i++) {
+        const r = RMIN + (RMAX - RMIN) * i / 200;
+        if (r < q.nearFieldKm) continue;
+        const mid = q.at(r).stressPa, lo = q.at(r, { eff: q.efficiencyRange[0] }).stressPa, hi = q.at(r, { eff: q.efficiencyRange[1] }).stressPa;
+        pts.push([r, mid, lo, hi]);
+        if (r <= 12000) dM9 += `${dM9 ? 'L' : 'M'}${x(r).toFixed(1)} ${y(Q.earthquakeAt(r, 9).stressPa).toFixed(1)}`;
+    }
+    for (const [r, mid] of pts) dMid += `${dMid ? 'L' : 'M'}${x(r).toFixed(1)} ${y(mid).toFixed(1)}`;
+    dBand = pts.map(([r, , , hi], i) => `${i ? 'L' : 'M'}${x(r).toFixed(1)} ${y(hi).toFixed(1)}`).join('') + pts.slice().reverse().map(([r, , lo]) => `L${x(r).toFixed(1)} ${y(lo).toFixed(1)}`).join('') + 'Z';
+    const band = (lo, hi, fill, text) => `<rect x="${m.l}" width="${pw}" y="${y(hi)}" height="${y(lo) - y(hi)}" fill="${fill}"/><text x="${m.l + pw + 8}" y="${(y(lo) + y(hi)) / 2 + 4}" fill="${INK2}" font-size="11">${text}</text>`;
+    const grid = [3, 4, 5, 6, 7, 8].map((e) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${y(10 ** e)}" y2="${y(10 ** e)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${y(10 ** e) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${['1 kPa', '10 kPa', '0.1 MPa', '1 MPa', '10 MPa', '100 MPa'][e - 3]}</text>`).join('');
+    const xt = [0, 5000, 10000, 15000, 20000].map((r) => `<text x="${x(Math.max(RMIN, r))}" y="${H - 20}" fill="${MUTED}" font-size="11" text-anchor="middle">${r.toLocaleString('en-US')}</text>`).join('');
+    const dots = places.map((p, i) => {
+        const cx = x(p.rKm), cy = y(p.w.stressPa), hot = p.key === 'deccan' || p.key === 'antipode', below = i % 2 === 1;
+        const txt = `${p.name}
+${kmRound(p.rKm)} from the crater at 66 Ma
+dynamic stress ${(p.w.stressPa / 1e6).toFixed(2)} MPa · ground speed ${fx(p.w.velocityMs * 100, 1)} cm/s
+surface waves arrive ${dur(p.w.rS)}`;
+        return `<circle cx="${cx}" cy="${cy}" r="6.5" fill="${SURFACE}"/><circle cx="${cx}" cy="${cy}" r="4.5" fill="${hot ? ORANGE : INK}"/>
+          <circle cx="${cx}" cy="${cy}" r="14" fill="transparent" data-tip="${esc(txt)}"/>
+          <text x="${cx + (p.key === 'antipode' ? -8 : 8)}" y="${below ? cy + 19 : cy - 9}" fill="${INK2}" font-size="11" text-anchor="${p.key === 'antipode' ? 'end' : 'start'}">${esc(p.name.split(/[,(]/)[0].trim())}</text>`;
+    }).join('');
+    $('chx-stress').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Dynamic stress from the impact's surface waves against distance from the crater">
+      ${grid}${xt}<text x="${m.l + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="11" text-anchor="middle">distance from the crater along the surface, km (the antipode at the right edge)</text>
+      ${band(V.TRIGGERING.volcanicUnrestPa[0], V.TRIGGERING.volcanicUnrestPa[1], 'rgba(217,89,38,.10)', 'volcanoes stirred')}
+      ${band(V.TRIGGERING.remoteSeismicityPa[0], V.TRIGGERING.remoteSeismicityPa[1], 'rgba(255,255,255,.05)', 'far quakes triggered')}
+      <path d="${dBand}" fill="rgba(25,158,112,.22)"/>
+      <path d="${dM9}" fill="none" stroke="${INK2}" stroke-width="1.4" stroke-dasharray="5 4"/>
+      <path d="${dMid}" fill="none" stroke="${AQUA}" stroke-width="2.2"/>
+      ${dots}</svg>`;
+    $('chx-stress-legend').innerHTML = `<span><i class="line" style="background:${AQUA}"></i>the impact</span><span><i style="background:rgba(25,158,112,.4)"></i>seismic efficiency 10⁻⁵–10⁻³</span><span><i class="line" style="background:${INK2}"></i>a magnitude 9 earthquake, same model</span><span><i style="background:rgba(217,89,38,.3)"></i>dynamic stress after which volcanoes near large modern earthquakes have stirred (recalled range)</span><span><i style="background:rgba(255,255,255,.15)"></i>…far-away earthquakes have been triggered</span>`;
+}
+function drawEnergy() {
+    const e = quakeBundle().assess.energy;
+    const rows = [['The Deccan lava\'s heat', e.deccanHeatJ, ORANGE], ['The impact, all of it', e.impactJ, INK], ['…as seismic waves', e.seismicJ, AQUA], ['…reaching a 1,000 km stretch of the Deccan', e.interceptedJ, AQUA]];
+    const Wd = 900, rowH = 26, m = { l: 300, r: 110, t: 8 }, H = m.t + rows.length * rowH + 26, pw = Wd - m.l - m.r;
+    const lo = 16, hi = 26, x = (j) => m.l + pw * (Math.log10(j) - lo) / (hi - lo);
+    const bars = rows.map(([label, j, c], i) => `<text x="${m.l - 10}" y="${m.t + i * rowH + 16}" fill="${INK2}" font-size="12" text-anchor="end">${esc(label)}</text>
+      <rect x="${m.l}" y="${m.t + i * rowH + 5}" width="${Math.max(2, x(j) - m.l)}" height="15" rx="2" fill="${c}"/>
+      <text x="${x(j) + 8}" y="${m.t + i * rowH + 16}" fill="${INK}" font-size="12">${sci(j)} J</text>`).join('');
+    const ticks = [16, 18, 20, 22, 24, 26].map((k) => `<line x1="${x(10 ** k)}" x2="${x(10 ** k)}" y1="${m.t}" y2="${H - 22}" stroke="${GRID}"/><text x="${x(10 ** k)}" y="${H - 6}" fill="${MUTED}" font-size="11" text-anchor="middle">10${String(k).replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d])} J</text>`).join('');
+    $('chx-energy').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Energy of the Deccan lava against the energy of the impact">${ticks}${bars}</svg>`;
+}
+
 // ── step 4: climate ─────────────────────────────────────────────────────────
 function renderClimate() {
     const soot = O.CLIMATE_TARGETS.find((c) => c.id === 'soot');
@@ -363,14 +458,18 @@ function renderClimate() {
 // rest of the page; the stage draws scene-model.js and nothing else.
 const TL = SM.timeline(FWD, { fromAzimuthDeg: O.TRAJECTORY.fromAzimuthDeg.value });
 const W = { t: -SM.APPROACH_S, playing: false, stage: null, last: 0, loopS: 70, follow: true, view: 'approach' };
-const EVENTS = SM.timelineEvents(TL);
+// the scene's own marks, plus ONE seismic mark (seismic.js's arrival time): the stretch between the
+// crater and the debris is already crowded, and three marks there covered "crater formed" (measured)
+const EVENTS = SM.timelineEvents(TL).concat([
+    { t: Q.arrivalS('R', 180), id: 'antipode', label: 'waves meet at the antipode' },
+].map((e) => ({ ...e, slider: SM.timeToSlider(e.t) }))).sort((a, b) => a.t - b.t);
 const kmRound = (km) => (km >= 1000 ? `${(Math.round(km / 100) * 100).toLocaleString('en-US')} km` : `${Math.round(km / 10) * 10} km`);
 function buildClock() {
     // marks: one button per event, on the slider's own axis; alternate rows so labels do not collide
     const lastX = [-1, -1, -1];
     $('chx-clock-marks').innerHTML = EVENTS.map((e) => {
         let row = lastX.findIndex((x) => e.slider - x > 0.1); if (row < 0) row = 2; lastX[row] = e.slider;
-        const minor = ['bowl', 'blast', 'coldest'].includes(e.id) ? 1 : 0;
+        const minor = ['bowl', 'blast', 'coldest', 'antipode'].includes(e.id) ? 1 : 0;
         return `<button type="button" data-ev="${e.id}" data-t="${e.t}" data-row="${row}" data-minor="${minor}" style="left:${(e.slider * 100).toFixed(2)}%">${esc(e.label)}</button>`;
     }).join('');
     $('chx-clock-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (W.playing) setPlaying(false); setStageTime(Number(b.dataset.t)); });
@@ -396,7 +495,8 @@ function renderStageText() {
     $('chx-stage-clock').textContent = SM.formatClock(W.t);
     $('chx-stage-phase').querySelector('b').textContent = ph.title;
     $('chx-stage-phase').querySelector('span').textContent = ph.text;
-    $('chx-stage-note').textContent = W.stage?.state.exaggeration > 1 ? `ground relief drawn ×${W.stage.state.exaggeration}` : 'true scale · 1 unit = 1 km';
+    const st0 = W.stage?.state;
+    $('chx-stage-note').textContent = [st0?.exaggeration > 1 ? `ground relief drawn ×${st0.exaggeration}` : 'true scale · 1 unit = 1 km', st0?.shaking ? `shaking drawn ×${st0.shakeX}` : ''].filter(Boolean).join(' · ');
     const s = SM.timeToSlider(W.t);
     $('chx-clock-head')?.setAttribute('x1', s * 1000); $('chx-clock-head')?.setAttribute('x2', s * 1000);
     for (const b of $('chx-clock-marks').children) b.dataset.past = Number(b.dataset.t) <= W.t ? '1' : '0';
@@ -404,7 +504,8 @@ function renderStageText() {
     const rows = [
         ['Asteroid', W.t <= 0 ? `${fx(st.altitudeKm, 0)} km up · ${fx(Math.hypot(st.east, st.north), 0)} km away along the ground` : st.remaining > 0 ? `${Math.round((1 - st.remaining) * 100)} % consumed` : 'gone — vapour and melt'],
         ['Hole', W.t <= 0 ? '—' : `${fx(2 * SM.craterRadiusKm(TL, W.t), 0)} km across · centre ${fx(SM.surfaceHeightKm(TL, 0, W.t), 1)} km`],
-        ['Reached so far', W.t <= 0 ? '—' : `shaking ${front(fr.seismic)} · debris ${front(fr.debris)} · blast ${front(fr.blast)} · tsunami ${front(fr.tsunami)}`],
+        ['Reached so far', W.t <= 0 ? '—' : `debris ${front(fr.debris)} · blast ${front(fr.blast)} · tsunami ${front(fr.tsunami)}`],
+        ['Seismic waves', W.t <= 0 ? '—' : (() => { const wf = Q.wavefrontsAt(W.t), r = wf.R; return `P ${front(wf.P)} · S ${front(wf.S)} · surface ${r.orbit === 1 ? kmRound(r.km) : r.orbit === 2 ? 'through the antipode, coming back' : r.orbit === 3 ? 'back past the crater, fading' : 'died away'}`; })()],
     ];
     if (!local) rows.push(['Sky', `${sky.light < 0.001 ? 'less than 0.1' : sky.light < 0.1 ? (sky.light * 100).toFixed(1) : Math.round(sky.light * 100)} % of normal sunlight · ${sky.tempK > -0.05 ? 'no cooling yet' : `${Math.abs(sky.tempK).toFixed(1)} °C colder`}`]);
     $('chx-stage-kv').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
@@ -447,13 +548,16 @@ $('chx-play').addEventListener('click', () => {
     setPlaying(!W.playing);
 });
 $('chx-follow').addEventListener('click', () => setFollow(!W.follow));
+$('chx-shake').addEventListener('click', () => { const on = $('chx-shake').getAttribute('aria-pressed') !== 'true'; $('chx-shake').setAttribute('aria-pressed', String(on)); W.stage?.setShake(on); renderStageText(); });
 $('chx-view').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; setFollow(false); setView(b.dataset.v); });
 segmented('chx-exag', (v) => { W.stage?.setExaggeration(Number(v)); renderStageText(); });
 async function bootStage() {
     try {
         const { createStage } = await import('./chicxulub/stage.js');
         // a drag, wheel or pinch on the stage hands the camera to the reader
-        W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (W.follow) setFollow(false); } });
+        const { q, places } = quakeBundle();
+        W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (W.follow) setFollow(false); }, quake: q,
+            sites: places.filter((p) => p.key === 'deccan' || p.key === 'tanis').map((p) => ({ key: p.key, label: p.key === 'deccan' ? 'Deccan Traps' : 'Tanis', rKm: p.rKm, bearingDeg: p.bearingDeg })) });
         W.stage.setTime(W.t);
     } catch (err) {
         console.warn('[chicxulub] 3-D stage unavailable:', err?.message ?? err);
@@ -627,9 +731,10 @@ T.v = Math.round(base.speedKms.med * 2) / 2; $('chx-v').value = T.v;
     T.hr = HOURS.bestHour; $('chx-hr').value = T.hr;
 }
 renderTrajectory();
-window.__chicxulub = { O, M, R, SM, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false };
+window.__chicxulub = { O, M, R, SM, Q, V, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
 buildClock();
 setStageTime(-SM.APPROACH_S);
 bootStage();
 window.__chicxulub.C = C; window.__chicxulub.FIT = FIT; window.__chicxulub.LAB = LAB;
 buildLab(); renderLab();
+renderQuake();
