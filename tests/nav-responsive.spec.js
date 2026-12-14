@@ -560,7 +560,10 @@ test.describe('nav — touch', () => {
         await page.waitForTimeout(100);
 
         // A real tap on a menu link inside the overlap must follow that link
-        // (before the fix it landed on the banner's text).
+        // (before the fix it landed on the banner's text). Wait for the
+        // navigation to COMMIT, not for the next page's 'load': the link is
+        // often Pricing, whose live feeds hang in CI and held 'load' past the
+        // timeout while the tap had already worked.
         const link = await page.evaluate(() => {
             const b = document.querySelector('.pp-consent-banner').getBoundingClientRect();
             for (const a of document.querySelectorAll('#nav-menu a[href]')) {
@@ -575,7 +578,8 @@ test.describe('nav — touch', () => {
         });
         expect(link, 'no menu link sits in the banner area — nothing to tap').not.toBeNull();
         await Promise.all([
-            page.waitForURL(u => u.href.split('#')[0] === link.href.split('#')[0], { timeout: 10000 }),
+            page.waitForURL(u => u.href.split('#')[0] === link.href.split('#')[0],
+                { timeout: 10000, waitUntil: 'commit' }),
             page.touchscreen.tap(link.x, link.y),
         ]);
     });
