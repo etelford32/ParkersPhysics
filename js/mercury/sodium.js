@@ -37,7 +37,9 @@
  *   • DESORBED (PSD) — from the day side ∝ cos z, flux-weighted Maxwellian at
  *     1200 K (the moon kernel's suprathermal Na source temperature).
  * On landing, a day-side atom is re-emitted thermally at the local ground
- * temperature (orbit.js) — it has forgotten where it came from; a
+ * temperature (the heat-flow field of thermal.js when the page supplies one
+ * through `tempAt`, else orbit.js's equilibrium) — it has forgotten where it
+ * came from; a
  * night-side atom STICKS and is counted as adsorbed. Photoionisation
  * removes atoms in sunlight at the moon kernel's quiet-Sun lifetime scaled
  * by r² (the ONE copy of that number). An atom beyond `escapeRM` is counted
@@ -133,7 +135,7 @@ export const FATE = Object.freeze({ FLYING: 0, DEAD: 1 });
  */
 export function createSodiumSim({
     count = 1500, seed = 7, rAU = 0.387, vrKms = 0, sputterCells = [], psdRate = 0,
-    ionEnergyEv = 1000, escapeRM = 30, radiation = true, U = THOMPSON.UNaEv,
+    ionEnergyEv = 1000, escapeRM = 30, radiation = true, U = THOMPSON.UNaEv, tempAt = null,
 } = {}) {
     const rand = mulberry32(seed);
     const R = R_MERCURY_KM, GM = GM_MERCURY_KM3S2;
@@ -235,7 +237,7 @@ export function createSodiumSim({
                 // Thermal re-emission at the local ground temperature
                 totals[src[i]].landed++;
                 hops[i]++;
-                const d = cosineDir(u), sp = thermalSpeed(surfaceTemperatureK(cosZ, rAU));
+                const d = cosineDir(u), sp = thermalSpeed(tempAt ? tempAt(u) : surfaceTemperatureK(cosZ, rAU));
                 x = u[0] * R * 1.0001; y = u[1] * R * 1.0001; z = u[2] * R * 1.0001;
                 vx = d[0] * sp; vy = d[1] * sp; vz = d[2] * sp;
             } else if (r > escapeRM * R) {
@@ -259,6 +261,8 @@ export function createSodiumSim({
         },
         setSources,
         setIonEnergy(e) { ionEnergyEv = e; },
+        /** Ground temperature for re-emission: fn(u) → K, or null for instantaneous equilibrium. */
+        setGroundTemperature(fn) { tempAt = fn; },
         /** Positions in planetary radii for drawing. */
         viewPositions() {
             for (let k = 0; k < n * 3; k++) view[k] = pos[k] / R;

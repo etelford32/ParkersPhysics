@@ -40,7 +40,7 @@ test('boots, traces the magnetosphere in a worker and draws it, with no errors',
         return sum;
     });
     expect(lit).toBeGreaterThan(25 * 30);
-    await expect(page.locator('#mc-ledger tr')).toHaveCount(13);
+    await expect(page.locator('#mc-ledger tr')).toHaveCount(15);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(errors).toEqual([]);
 });
@@ -101,4 +101,72 @@ test('without a worker the model runs on the page and says so', async ({ page })
     await boot(page, '?worker=0');
     await expect(page.locator('#mc-status')).toContainText('traced on the page');
     expect(await page.evaluate(() => window.__mercury.mode)).toBe('inline');
+    // the heat-flow field and the terminator landers also run inline
+    await page.waitForFunction(() => window.__mercury.thermalField && window.__mercury.term(), null, { timeout: 90_000 });
+    expect(await page.evaluate(() => window.__mercury.assembled.tempSource)).toBe('heat-flow');
+});
+
+const canvasInk = (page, id) => page.evaluate((id) => {
+    const c = document.getElementById(id), g = c.getContext('2d');
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0; for (let i = 0; i < d.length; i += 16) if (d[i] + d[i + 1] + d[i + 2] > 200) n++;
+    return n;
+}, id);
+
+test('the ground temperature is the heat-flow field: dusk warmer than dawn, the switch goes back to no storage', async ({ page }) => {
+    await boot(page);
+    await page.waitForFunction(() => window.__mercury.thermalField && window.__mercury.term(), null, { timeout: 90_000 });
+    await page.waitForFunction(() => window.__mercury.assembled.tempSource === 'heat-flow');
+    const t = await page.evaluate(() => {
+        const a = window.__mercury.assembled, T = a.cells.tempK, E = a.cells.tempEqK;
+        // equator band (rows 44, 45), hour angle just past dusk (+97.5°) and just before dawn (−97.5°)
+        const at = (arr, j) => 0.5 * (arr[44 * 72 + j] + arr[45 * 72 + j]);
+        const dusk = Math.floor((97.5 + 180) / 5), dawn = Math.floor((-97.5 + 180) / 5);
+        return { dusk: at(T, dusk), dawn: at(T, dawn), eqDusk: at(E, dusk), eqDawn: at(E, dawn) };
+    });
+    expect(t.dusk).toBeGreaterThan(t.dawn + 5);
+    expect(t.eqDusk).toBe(t.eqDawn);                    // no storage: mirror images (the control)
+    await expect(page.locator('#mc-kv-therm')).toContainText('K per hour');
+    for (const id of ['mc-chart-day', 'mc-chart-term', 'mc-chart-depth']) expect(await canvasInk(page, id)).toBeGreaterThan(200);
+    await page.click('[data-place="warm"]');
+    await expect(page.locator('#mc-day-note')).toContainText('rises 2 times');
+    await page.click('[data-thermal="instant"]');
+    await page.waitForFunction(() => window.__mercury.assembled.tempSource === 'instantaneous');
+    await page.click('[data-overlay="temp"]');
+    await expect(page.locator('#mc-key')).toContainText('no heat storage');
+});
+
+test('the plasma chain is drawn; the cold-beam switch changes the sputtering energies', async ({ page }) => {
+    await boot(page);
+    await expect(page.locator('#mc-plasma tr')).toHaveCount(4);
+    await expect(page.locator('#mc-kv-plasma')).toContainText('quasi-parallel');
+    const sheath = await page.evaluate(() => window.__mercury.assembled.sputter.EHkeV);
+    await page.click('[data-ionenergy="beam"]');
+    await page.waitForFunction((e) => window.__mercury.assembled.sputter.EHkeV !== e, sheath);
+    const beam = await page.evaluate(() => window.__mercury.assembled);
+    expect(beam.ionEnergy).toBe('beam');
+    expect(beam.sputter.EHkeV).toBeGreaterThan(sheath);
+    for (const id of ['mc-chart-spectrum', 'mc-chart-dline']) expect(await canvasInk(page, id)).toBeGreaterThan(200);
+});
+
+test('single paths are flown and drawn; the IMF sector flips which way the pick-up ions go', async ({ page }) => {
+    await boot(page);
+    await page.waitForFunction(() => window.__mercury.paths() && window.__mercuryStage.pathCount > 0, null, { timeout: 60_000 });
+    expect(await canvasInk(page, 'mc-chart-paths')).toBeGreaterThan(300);
+    await expect(page.locator('#mc-kv-paths')).toContainText('Na⁺ gyroradius');
+    // Ions born OUTSIDE the magnetopause feel the wind's convection field, E_z = v·B_y: the sector flips it.
+    // (Ions born inside are held by the planet's own field — they are not the test.)
+    const zSum = () => page.evaluate(() => {
+        const Rss = window.__mercury.map.Rss;
+        return window.__mercury.paths().chart.panels[1].paths
+            .filter(p => Math.hypot(p.pts[0][0], p.pts[0][1]) > 1.5 * Rss)
+            .reduce((s, p) => s + p.pts[Math.min(6, p.pts.length - 1)][1] - p.pts[0][1], 0);
+    });
+    const away = await zSum();
+    const before = await page.evaluate(() => window.__mercury.paths());
+    await page.click('[data-sector="-1"]');
+    await page.waitForFunction((b) => window.__mercury.paths() !== b && window.__mercury.settings.knobs.sector === -1, before);
+    await page.waitForFunction(() => window.__mercury.paths().chart.panels[1].sub.includes('toward'));
+    const toward = await zSum();
+    expect(Math.sign(away)).not.toBe(Math.sign(toward));
 });

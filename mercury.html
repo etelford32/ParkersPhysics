@@ -94,6 +94,11 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 .mc-kv dt { color:#aab3cb; }
 .mc-kv dt small { display:block; font-size:.64rem; color:#6f7894; }
 .mc-kv dd { color:#f3f5ff; font-variant-numeric:tabular-nums; text-align:right; }
+.mc-kv dd { min-width:0; overflow-wrap:anywhere; }
+@media (max-width: 600px) {
+  .mc-kv { grid-template-columns:minmax(0, 1fr); gap:1px 0; }
+  .mc-kv dd { text-align:left; margin:0 0 6px; }
+}
 .mc-kind { display:inline-block; font-size:.56rem; letter-spacing:.06em; text-transform:uppercase; padding:1px 5px; border-radius:4px; margin-left:4px; vertical-align:1px; border:1px solid; }
 .mc-measured { color:#9fe3c9; border-color:rgba(0,168,136,.6); }
 .mc-derived { color:#a9c8f5; border-color:rgba(51,140,237,.55); }
@@ -108,6 +113,7 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 .mc-legend2 i.dash { background:repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 8px) !important; height:2px; }
 table.mc-table { width:100%; border-collapse:collapse; font-size:.76rem; margin-top:6px; }
 table.mc-table th { text-align:left; color:#8a93ad; font-weight:600; padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.1); }
+table.mc-table th.num { text-align:right; }
 table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.05); vertical-align:top; color:#cfd6ea; }
 #mc-tip { position:fixed; z-index:95; pointer-events:none; background:#101831; border:1px solid rgba(160,190,255,.3); color:#e6ebfa; font-size:.72rem; line-height:1.45; padding:6px 9px; border-radius:7px; max-width:290px; white-space:pre-line; }
 #mc-tip[hidden] { display:none; }
@@ -147,7 +153,7 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
     <div class="mc-views">
       <div class="mc-seg" role="group" aria-label="Camera">
         <button data-view="overview">Overview</button><button data-view="dayside">Dayside</button>
-        <button data-view="north">North cusp</button><button data-view="south">South cusp</button><button data-view="tail">Tail</button>
+        <button data-view="north">North cusp</button><button data-view="south">South cusp</button><button data-view="tail">Tail</button><button data-view="dawn">Dawn terminator</button>
       </div>
     </div>
     <div class="mc-legend">
@@ -161,6 +167,10 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         <label><input type="checkbox" data-layer="ions" checked><i style="background:#ffb27a"></i>ions falling into the cusps</label>
         <label><input type="checkbox" data-layer="na" checked><i style="background:#ff9a3c"></i>sputtered Na</label>
         <label><i style="background:#d9b85a"></i>desorbed Na</label>
+        <label><input type="checkbox" data-layer="terminator" checked><i class="line" style="background:linear-gradient(90deg,#338ced 50%,#e76624 50%)"></i>terminator (dawn · dusk)</label>
+        <label><input type="checkbox" data-layer="paths" checked><i class="line" style="background:#ffc36b"></i>single paths: Na atoms</label>
+        <label><i class="line" style="background:#c99bff"></i>Na⁺ ions</label>
+        <label><i class="line" style="background:#9fd6ff"></i>cusp protons</label>
         <label><input type="checkbox" data-layer="overlay" checked>ground overlay</label>
       </div>
       <div class="mc-key" id="mc-key"></div>
@@ -205,6 +215,9 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px">
       <div class="mc-seg" role="group" aria-label="Sputter yield normalisation">
         <button data-yield="reference" aria-pressed="true">Yield: reference-scaled</button><button data-yield="theory" aria-pressed="false">Sigmund theory</button>
+      </div>
+      <div class="mc-seg" role="group" aria-label="Cusp ion energies">
+        <button data-ionenergy="sheath" aria-pressed="true">Cusp ions: heated sheath</button><button data-ionenergy="beam" aria-pressed="false">Cold solar-wind beam</button>
       </div>
       <div class="mc-seg" role="group" aria-label="IMF sector">
         <button data-sector="1" aria-pressed="true">Away sector</button><button data-sector="-1" aria-pressed="false">Toward</button>
@@ -290,6 +303,92 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
     <div class="mc-legend2"><span><i style="background:#338ced"></i>north</span><span><i style="background:#e76624"></i>south</span></div>
   </section>
 
+  <section class="mc-panel mc-span" id="mc-thermal">
+    <div class="mc-step">5 · Temperature at the terminator</div>
+    <h2>How the ground heats at dawn and cools at dusk<small>Heat flow in a regolith column, 120 columns over one 176-day solar day. The first version of this page used instantaneous equilibrium, which puts 0 K on the horizon and has no memory.</small></h2>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px">
+      <div class="mc-seg" role="group" aria-label="Ground temperature model">
+        <button data-thermal="flow" aria-pressed="true">Heat flow (stores the day’s heat)</button><button data-thermal="instant" aria-pressed="false">No heat storage</button>
+      </div>
+    </div>
+    <div class="mc-grid2">
+      <div>
+        <dl class="mc-kv" id="mc-kv-therm"></dl>
+        <p class="mc-body">By day the ground is close to equilibrium with the Sun — it conducts poorly, so noon is within a percent of the
+          no-storage number. The difference is at the terminator and through the night: the top few centimetres hand back the heat
+          they took in, so <b>dusk is warmer than dawn</b> at the same Sun angle, the night cools fast at first and then barely at all, and
+          the last hours before sunrise are the coldest of Mercury's 176-day solar day.</p>
+        <p class="mc-body">Near perihelion Mercury's orbital motion briefly outruns its spin, so the Sun stops and goes <b>backwards</b> in
+          the sky for about eight Earth days. On the meridians at the terminator then (90° and 270° E) the Sun rises, sets again and rises a
+          second time. The model sees that in its sunlight without being told.</p>
+      </div>
+      <div>
+        <h2 style="font-size:.9rem;margin:0">A solar day at one place<small id="mc-day-note"></small></h2>
+        <div class="mc-seg" role="group" aria-label="Place" style="margin:6px 0">
+          <button data-place="hot" aria-pressed="true">Hot pole, 0° E</button><button data-place="warm" aria-pressed="false">Warm pole, 90° E</button>
+        </div>
+        <div class="mc-chart"><canvas id="mc-chart-day" role="img" aria-label="Ground temperature through one Mercury solar day at three latitudes"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#338ced"></i>equator</span><span><i style="background:#e76624"></i>45°</span><span><i style="background:#00a888"></i>70°</span><span><i class="dash" style="color:#cfd6ea"></i>equator, no heat storage</span><span>↑ sunrise ↓ sunset · shaded: night</span></div>
+      </div>
+      <div>
+        <h2 style="font-size:.9rem;margin:0">Landers on the terminator now<small>Two landers on the equator, one at dawn and one at dusk, followed six Earth days each way from the orbit point in use.</small></h2>
+        <div class="mc-chart"><canvas id="mc-chart-term" role="img" aria-label="Ground temperature through sunrise and sunset at the equator"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#338ced"></i>dawn lander</span><span><i style="background:#e76624"></i>dusk lander</span><span>dashed: no heat storage</span></div>
+      </div>
+      <div>
+        <h2 style="font-size:.9rem;margin:0">Below the ground<small>The equator at the chosen place: profiles at local dawn, noon and dusk, the day's range shaded, the daily mean dotted.</small></h2>
+        <div class="mc-chart"><canvas id="mc-chart-depth" role="img" aria-label="Temperature against depth below the surface"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#338ced"></i>dawn</span><span><i style="background:#e76624"></i>noon</span><span><i style="background:#00a888"></i>dusk</span><span>band: daily range</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-plasma-sec">
+    <div class="mc-step">6 · Plasma and radiation</div>
+    <h2>From the solar wind to the ground, and the sunlight on the sodium<small>The bow shock turns the wind's flow into heat; the sheath slows against the magnetopause; its hot ions stream down the cusps — and most of them mirror before they land.</small></h2>
+    <table class="mc-table">
+      <thead><tr><th>Where</th><th class="num">Density cm⁻³</th><th class="num">Flow km/s</th><th class="num">Ions</th><th class="num">Electrons</th><th class="num">|B| nT</th><th class="num">β</th><th></th></tr></thead>
+      <tbody id="mc-plasma"></tbody>
+    </table>
+    <div class="mc-grid2" style="margin-top:10px">
+      <div><dl class="mc-kv" id="mc-kv-plasma"></dl>
+        <p class="mc-body">The shock jump is exact: the six conservation laws of ideal MHD, solved for the compression, at the angle the
+          interplanetary field makes with the shock at the nose. How the heat is split between ions and electrons is not in those laws
+          and is assumed. The sheath's own structure (the foreshock, the field piling up against the magnetopause) is not modelled.</p>
+      </div>
+      <div>
+        <h2 style="font-size:.9rem;margin:0">Energies of the ions reaching the ground<small>Flux per log energy, each scaled to its peak. Dashed: the same times the sputter yield — where the sputtered atoms come from. Dotted verticals: the cold-beam energy.</small></h2>
+        <div class="mc-chart"><canvas id="mc-chart-spectrum" role="img" aria-label="Energy spectra of cusp protons and alpha particles"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#338ced"></i>H⁺</span><span><i style="background:#e76624"></i>He²⁺</span><span>dashed: weighted by yield</span></div>
+        <h2 style="font-size:.9rem;margin:12px 0 0">The sunlight a sodium atom sees<small>The Sun's spectrum at the D2 line. Mercury's motion toward or away from the Sun shifts where its sodium reads it; the shaded band is the range over one orbit.</small></h2>
+        <div class="mc-chart"><canvas id="mc-chart-dline" role="img" aria-label="Solar residual intensity around the sodium D2 line"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#338ced"></i>solar spectrum</span><span><i style="background:#e76624"></i>where Mercury's sodium sits now</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-paths-sec">
+    <div class="mc-step">7 · How particle paths change</div>
+    <h2>One particle at a time<small>Projected on the noon–midnight plane, the Sun to the right. <span id="mc-paths-time"></span> · move the orbit point, the wind or the sector and the paths change.</small></h2>
+    <div class="mc-chart"><canvas id="mc-chart-paths" role="img" aria-label="Trajectories of sodium atoms, sodium ions and cusp protons"></canvas></div>
+    <div class="mc-legend2"><span><i style="background:#ffb05a"></i>Na atoms (1, 2.5, 6 eV)</span><span><i style="background:#c99bff"></i>Na⁺ ions</span><span><i style="background:#9fd6ff"></i>proton inside the loss cone</span><span><i class="dash" style="color:#e7f3ff"></i>proton outside it</span><span><i style="background:#e76624"></i>the cusp field line</span></div>
+    <div class="mc-grid2" style="margin-top:8px">
+      <div><dl class="mc-kv" id="mc-kv-paths"></dl></div>
+      <div>
+        <p class="mc-body">A <b>sodium atom</b> follows Mercury's gravity and the Sun's push on its D lines. At perihelion and aphelion the push
+          almost vanishes and slow atoms fall back like thrown balls; in between it is a third of gravity and the same atoms are swept
+          into the tail. Atoms faster than about 2.1 eV leave either way.</p>
+        <p class="mc-body">Once sunlight ionises it, a <b>sodium ion</b> feels the electric field of the moving solar wind. Its gyroradius is
+          about the size of the planet, so it does not drift smoothly — it is flung. Ions born outside the magnetopause are carried off
+          in loops a planet wide; some of those born closer in come back down, at energies set by how far the field swung them, and sputter
+          in turn — the shares on the left are for the atoms in the Monte Carlo right now. Which hemisphere they are swept to follows the
+          interplanetary field's sector.</p>
+        <p class="mc-body">A <b>proton</b> in a cusp spirals down its field line. The field strengthens toward the ground and, unless its
+          pitch angle is inside the loss cone, it mirrors and goes back out.</p>
+      </div>
+    </div>
+  </section>
+
   <section class="mc-panel mc-span">
     <h2>What the model is, and what it is not</h2>
     <ul class="mc-list">
@@ -297,7 +396,10 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
       <li><b>Wind</b> — the 1 AU wind carried inward by radial expansion and a Parker spiral. The live option is a sample of the heliosphere at Earth's longitude, not Mercury's own wind.</li>
       <li><b>Field</b> — an offset dipole, its Chapman–Ferraro image and a fraction of the interplanetary field, traced. Not modelled: induction in the core (it stiffens the dayside), reconnection erosion, the magnetotail current sheet, the plasma sheet's own precipitation, kinetic effects of Mercury's small size.</li>
       <li><b>Sputtering</b> — Sigmund–Bohdansky yields with ZBL nuclear stopping, stoichiometric sodium, Thompson energies, normal incidence. Not modelled: potential sputtering by heavy ions, grain-scale roughness and porosity (both reduce yields), sheath heating of the ions.</li>
-      <li><b>Sodium</b> — ballistic atoms with radiation pressure and photoionisation. Not modelled: diffusion and depletion of surface sodium in time, the rotation of the planet during a flight, ions' fate after ionisation.</li>
+      <li><b>Sodium</b> — ballistic atoms with radiation pressure and photoionisation. Not modelled: diffusion and depletion of surface sodium in time, the rotation of the planet during a flight.</li>
+      <li><b>Ground temperature</b> — one-dimensional heat flow in a lunar-like regolith column with radiative conductivity and a finite solar disc. Not modelled: topography, roughness and crater shadows (the real terminator is ragged), lateral heat flow, the composition's own albedo map.</li>
+      <li><b>Plasma</b> — an exact oblique MHD shock jump at the nose, adiabatic slowing to the magnetopause, an isotropic Maxwellian into the cusps and the adiabatic loss cone. Not modelled: the foreshock, the plasma depletion layer, parallel electric fields, wave heating, the plasma sheet.</li>
+      <li><b>Single particles</b> — the same forces as the model above, followed one at a time (Verlet for atoms, the Boris scheme for ions). Ions feel the IMF and its convection field outside the magnetopause and the model field with the penetrating fraction of that convection inside; the sheath's own slowed, compressed flow is not in their fields.</li>
     </ul>
     <h3>Numbers written from memory, not yet checked against their papers</h3>
     <table class="mc-table">

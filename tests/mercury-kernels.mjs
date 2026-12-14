@@ -14,6 +14,15 @@
  * tail emptying with radiation pressure switched off). Coefficients written
  * from memory carry `verified: false` in the kernels; nothing here pretends
  * to check them against their papers.
+ *
+ * The second pass adds the heat-flow ground (energy closes over the day, a
+ * slab reproduces the analytic skin depth and lag, the field lookup equals a
+ * directly computed column), the exact oblique MHD shock (all six fluxes
+ * conserved, the gas-dynamic limit, Bernoulli), the loss cone (by quadrature
+ * and by the Boris pusher — with the uncorrected parallel electric field as
+ * the negative control), and single trajectories (energy integrals, gyro
+ * radius, E×B drift, the adiabatic mirror point, the sector deciding which
+ * way pick-up ions go).
  */
 
 import assert from 'node:assert/strict';
@@ -23,6 +32,9 @@ import * as Mg from '../js/mercury/magnetosphere.js';
 import * as S from '../js/mercury/sputtering.js';
 import * as Na from '../js/mercury/sodium.js';
 import * as M from '../js/mercury/model.js';
+import * as Th from '../js/mercury/thermal.js';
+import * as P from '../js/mercury/plasma.js';
+import * as Tr from '../js/mercury/trajectories.js';
 
 let passed = 0;
 const ok = (name) => { console.log(`  ✓ ${name}`); passed++; };
@@ -220,6 +232,198 @@ console.log('Assembly');
     close(as.rates.sputterShare, as.rates.naSputter / sh, 1e-12, 'share');
     assert.ok(as.rates.psdCeiling > 50 * as.rates.psd, 'PSD is supply-limited well below its photon ceiling');
     ok(`budget: sputtering ${(100 * as.rates.sputterShare).toFixed(1)}% of ${sh.toExponential(2)} Na/s; PSD photon ceiling ${(as.rates.psdCeiling / as.rates.psd).toFixed(0)}× the adopted rate`);
+}
+
+
+console.log('Ground temperature (heat flow)');
+{
+    // Steady flux: εσT⁴ = F + Q, with the geothermal gradient Q/k underneath
+    const col = Th.makeColumn(), T = new Float64Array(col.n).fill(300);
+    let e = 0; for (let i = 0; i < 4000; i++) e = Th.stepColumn(col, T, 86400 * 5, 2000);
+    close(e, 2000 + Th.REGOLITH.Q, 1e-6, 'steady radiation');
+    ok(`steady sunlight: the column radiates exactly F + Q (${e.toFixed(3)} W/m²)`);
+    // Slab with constant properties, surface held to a sinusoid: amplitude e^(−z/δ), lag z/δ
+    const props = { rho: 1500, k: 0.01, c: 700, constant: true };
+    const sl = Th.makeColumn({ props }), Ts = new Float64Array(sl.n).fill(300);
+    const Pd = 86400, steps = 2000, dt = Pd / steps, kap = props.k / (props.rho * props.c);
+    const delta = Math.sqrt(2 * kap / (2 * Math.PI / Pd));
+    const rec = [];
+    for (let c = 0; c < 14; c++) for (let s0 = 0; s0 < steps; s0++) {
+        Th.stepColumn(sl, Ts, dt, 0, { fixedTop: 300 + 50 * Math.sin(2 * Math.PI * (s0 + 1) / steps), Q: 0 });
+        if (c === 13) rec.push(Float64Array.from(Ts));
+    }
+    for (const i of [4, 6, 9]) {      // to ~2.5 δ; this slab’s δ is 16 mm, the real day’s is ~120 mm
+        const z = sl.z[i];
+        let sn = 0, cs = 0; rec.forEach((p, s0) => { const ph = 2 * Math.PI * (s0 + 1) / steps; sn += (p[i] - 300) * Math.sin(ph); cs += (p[i] - 300) * Math.cos(ph); });
+        const amp = 2 * Math.hypot(sn, cs) / steps, lag = -Math.atan2(cs, sn);
+        close(amp / 50, Math.exp(-z / delta), 0.03, `amplitude at z = ${z}`);
+        assert.ok(Math.abs(lag - z / delta) < 0.05, `lag at ${z}: ${lag} vs ${z / delta}`);
+    }
+    ok(`a slab under a sinusoidal surface reproduces e^(−z/δ) and the lag z/δ (δ = ${(delta * 1000).toFixed(1)} mm)`);
+    // Energy closes over the solar day; noon is near equilibrium; the spin-up is converged
+    const hot = Th.runColumn(0, 0, { steps: 720 });
+    assert.ok(Math.abs(hot.imbalance) < 2e-4, `imbalance ${hot.imbalance}`);
+    let tMax = 0; for (const v of hot.Ts) tMax = Math.max(tMax, v);
+    const eq = O.surfaceTemperatureK(1, 0.38709831 * (1 - 0.20563175));
+    close(tMax, eq, 0.01, 'noon vs equilibrium');
+    const long = Th.runColumn(0, 0, { steps: 720, spinCycles: 0, maxCycles: 80, tol: 1e-9 });
+    assert.ok(Math.abs(long.T[long.T.length - 1] - hot.T[hot.T.length - 1]) < 1, `deep ${long.T.at(-1)} vs ${hot.T.at(-1)}`);
+    ok(`the hot-pole column: energy closes to ${Math.abs(hot.imbalance).toExponential(1)}, noon ${tMax.toFixed(1)} K vs equilibrium ${eq.toFixed(1)} K, deep ${hot.T.at(-1).toFixed(1)} K within 1 K of an 80-day spin-up`);
+    // Time-step convergence through a terminator
+    const sun = Th.sunAtMeanAnomaly(1.0), lonDusk = (sun.lonSS + 90) % 360;
+    const a = Th.runColumn(0, lonDusk, { steps: 720 }), b = Th.runColumn(0, lonDusk, { steps: 5760 });
+    let worst = 0; for (let k = 0; k < 720; k++) worst = Math.max(worst, Math.abs(a.Ts[k] - b.Ts[k * 8]));
+    assert.ok(worst < 3, `dt convergence ${worst}`);
+    ok(`the field's 720 steps a day agree with 5760 to ${worst.toFixed(2)} K through sunset and sunrise`);
+    // Field lookup: interpolation between columns equals a directly computed column
+    const f = Th.computeThermalField();
+    assert.ok(f.worstImbalance < 2e-4, 'every field column closes');
+    let fe = 0;
+    for (const [la, lo, ph] of [[20, 37, 0.02], [20, 37, 0.3], [50, 123, 0.61], [0, 211, 0.77], [70, 300, 0.1], [35, 262, 0.52]]) {
+        const c = Th.runColumn(la, lo, { steps: 720 }), sv = Math.round(ph * 720) % 720;
+        fe = Math.max(fe, Math.abs(c.Ts[sv] - Th.fieldTemperature(f, la, lo, sv / 720)));
+    }
+    assert.ok(fe < 1.5, `field vs column ${fe}`);
+    let kink = 0;
+    for (let lon = 0; lon < 360; lon += 11) {
+        const d = Th.dayAtPlace(f, 20, lon, { samples: 720 });
+        for (let k = 1; k < 719; k++) if (Math.abs(d[k].h) < 80) kink = Math.max(kink, Math.abs(d[k].T - 0.5 * (d[k - 1].T + d[k + 1].T)));
+    }
+    assert.ok(kink < 1, `daytime kink ${kink}`);
+    ok(`the field read between columns along the Sun's path equals a direct column to ${fe.toFixed(2)} K; no daytime kink above ${kink.toFixed(2)} K`);
+    // Thermal inertia: dusk is warmer than dawn at the same Sun angle (no-storage control: equal)
+    for (const M0 of [0.3, 1.5, 3.0, 4.6]) {
+        const s0 = Th.sunAtMeanAnomaly(M0), ph = Th.phaseFromMeanAnomaly(M0);
+        const dusk = Th.fieldTemperature(f, 0, s0.lonSS + 95, ph), dawn = Th.fieldTemperature(f, 0, s0.lonSS - 95, ph);
+        assert.ok(dusk > dawn + 5, `M ${M0}: dusk ${dusk} dawn ${dawn}`);
+    }
+    assert.equal(O.surfaceTemperatureK(Math.cos(95 * O.DEG), 0.4), O.surfaceTemperatureK(Math.cos(-95 * O.DEG), 0.4));
+    ok('dusk is warmer than dawn 5° past the terminator at four orbit points (the no-storage model makes them equal)');
+}
+
+console.log('The Sun in Mercury\'s sky');
+{
+    const nb = Th.retrogradeBoundaryDeg();
+    assert.ok(Math.abs(Th.subsolarRateDegPerDay(nb)) < 1e-12, 'rate zero at the boundary');
+    assert.ok(Th.subsolarRateDegPerDay(0) > 0 && Th.subsolarRateDegPerDay(nb + 5) < 0 && Th.subsolarRateDegPerDay(180) < 0);
+    ok(`the Sun reverses for |ν| < ${nb.toFixed(2)}° (closed form; zero rate there to 1e-12)`);
+    const near = (lon) => Th.sunrisesAt(lon, { steps: 20000 }).filter(e => e.kind === 'rise' && Math.abs(e.days - Th.ORBIT_MEAN.periodDays) < 12).length;
+    assert.equal(near(90), 2); assert.equal(near(0), 0);
+    ok('a double sunrise at 90° E around perihelion; none at the hot pole');
+    const a = 0.015;
+    close(Th.discInsolation(a, a), Math.sin(a), 1e-12, 'disc top'); assert.equal(Th.discInsolation(-a, a), 0);
+    let I = 0; const n = 20000, X = 2 * a;
+    for (let k = 0; k < n; k++) { const e = -a + (X + a) * (k + 0.5) / n; I += Th.discInsolation(e, a) * (X + a) / n; }
+    close(I, X * X / 2 + a * a / 8, 2e-3, 'disc integral');
+    ok('a finite solar disc: continuous at the horizon, its integral is the point Sun’s plus a²/8 (the disc’s second moment)');
+}
+
+console.log('Plasma');
+{
+    const w = W.windAt(0.35, W.PRESETS.slow), up = P.upstreamState(w);
+    for (const th of [0, 20, 45, 70, 89]) {
+        const j = P.shockJump(up, th);
+        assert.ok(j.shock && j.residual < 1e-9 && j.entropyRatio > 1 && j.r < 4, `θ ${th}: ${JSON.stringify({ r: j.r, res: j.residual })}`);
+    }
+    ok('oblique MHD shock: all six fluxes conserved to 1e-9 at θ_Bn = 0…89°, entropy rises, r < 4');
+    const cold = P.shockJump({ ...up, B: 1e-15 }, 0);
+    const cs = Math.sqrt(P.GAMMA * up.p / up.rho);
+    close(cold.r, P.gasDynamicCompression(up.u / cs), 1e-9, 'gas-dynamic limit');
+    const h = (s) => P.GAMMA / (P.GAMMA - 1) * s.p / s.rho;
+    close(h(cold.down) + 0.5 * cold.down.u ** 2, h(cold.up) + 0.5 * cold.up.u ** 2, 1e-9, 'total enthalpy');
+    close(P.stagnation(cold.down).h0, h(cold.up) + 0.5 * up.u ** 2, 1e-9, 'stagnation enthalpy');
+    ok(`field-parallel limit is the gas-dynamic jump (r = ${cold.r.toFixed(4)}); total enthalpy carries through the shock to the stagnation point`);
+    const chain = P.noseChain(w);
+    assert.ok(chain.thetaBn < 45 && chain.jump.regime === 'quasi-parallel', `θ_Bn ${chain.thetaBn}`);
+    ok(`at Mercury's nose the shock is quasi-parallel (θ_Bn = ${chain.thetaBn.toFixed(1)}°): the Parker spiral is only ~20° from radial`);
+    close(P.fluxMaxwellAverage(E => E, 0.3), 2 * 0.3, 1e-4, '⟨E⟩'); close(P.fluxMaxwellAverage(E => E * E, 0.3), 6 * 0.09, 1e-4, '⟨E²⟩');
+    ok('flux-weighted Maxwellian averages: ⟨E⟩ = 2kT, ⟨E²⟩ = 6(kT)²');
+    let num = 0, den = 0; const ac = 0.4;
+    for (let k = 0; k < 20000; k++) { const al = (Math.PI / 2) * (k + 0.5) / 20000, wgt = Math.sin(al) * Math.cos(al); den += wgt; if (al < ac) num += wgt; }
+    close(num / den, Math.sin(ac) ** 2, 1e-3, 'loss-cone quadrature');
+    ok('loss cone: the flux fraction of an isotropic population inside α_c is sin²α_c (quadrature)');
+}
+
+console.log('Single particles');
+{
+    const r = Tr.flyNeutral({ u: [Math.cos(1.2), 0, Math.sin(1.2)], speedKms: P.speedKms(23, 1), aRadMs2: 1.3, shadow: true });
+    const sunlit = Tr.flyNeutral({ u: [1, 0, 0], speedKms: P.speedKms(23, 0.8), aRadMs2: 1.3, shadow: true });
+    assert.ok(!sunlit.everDark && sunlit.drift < 1e-3, `drift ${sunlit.drift}`);
+    ok(`a sunlit sodium atom conserves ½v² − GM/r + a·x to ${sunlit.drift.toExponential(1)}`);
+    const calm = Tr.flyNeutral({ u: [Math.cos(1.2), 0, Math.sin(1.2)], speedKms: P.speedKms(23, 1), aRadMs2: 0 });
+    assert.equal(calm.fate, 'landed'); assert.equal(r.fate, 'escaped');
+    ok('the same 1 eV atom from 69° N lands with no sunlight push and is blown away at 35% of g');
+    // Boris: gyroradius, energy, E×B
+    const B = [0, 0, 50e-9];
+    const g1 = Tr.pushIon({ start: [3, 0, 0], v0: [100, 0, 0], fields: () => ({ E: [0, 0, 0], B }), amu: 1.008, maxS: 5, gravity: false, boxRM: 100, minRM: 0, every: 1 });
+    let ymax = -1e9, ymin = 1e9; g1.pts.forEach(p => { ymax = Math.max(ymax, p[1]); ymin = Math.min(ymin, p[1]); });
+    const rg = 1.008 * S.AMU_KG * 1e5 / (1.602176634e-19 * 50e-9) / 1e3;
+    close((ymax - ymin) * O.R_MERCURY_KM / 2, rg, 2e-3, 'gyroradius');
+    close(g1.energyEeV, 0.5 * 1.008 * S.AMU_KG * 1e10 / S.EV_J, 1e-10, 'energy');
+    const d1 = Tr.pushIon({ start: [0, 0, 0], v0: [0, 0, 0], fields: () => ({ E: [0, 0.008, 0], B: [0, 0, 20e-9] }), amu: 23, maxS: 600, gravity: false, boxRM: 1e9, minRM: -1 });
+    close(d1.pts.at(-1)[0] * O.R_MERCURY_KM / d1.tS, 0.008 / 20e-9 / 1e3, 5e-3, 'E×B');
+    ok(`Boris: gyroradius ${rg.toFixed(2)} km, energy exact in a pure field, E×B drift ${(0.008 / 20e-9 / 1e3).toFixed(0)} km/s`);
+    // Adiabatic mirror in a pure dipole
+    const dip = Mg.buildModel({ pdynNPa: 1e-6, image: false, kPen: 0, offset: 0, RssOverride: 50 });
+    const dfield = (p) => { const b = dip.field(p); return { E: [0, 0, 0], B: b.map(c => c * 1e-9) }; };
+    // At (2, 0, 0) the dipole field points +z; the proton starts down −z with pitch α₀.
+    // Measured: the mirror field overshoots B_eq/sin²α₀ by 15% at 50 eV, 4% at 5 eV, 1% at
+    // 0.5 eV — a finite-gyroradius effect in Mercury's weak field, not an integrator error
+    // (halving the step does not move it). The adiabatic law is the low-energy limit.
+    const eqTop = [2, 0, 0], Beq = Math.hypot(...dip.field(eqTop));
+    const over = (EkeV, a0) => {
+        const res = Tr.cuspIon({ top: eqTop, down: [0, 0, -1], EkeV, pitchDeg: a0, fields: dfield, maxS: 1500, every: 1 });
+        let Bm = 0; res.pts.forEach(p => { Bm = Math.max(Bm, Math.hypot(...dip.field(p))); });
+        return Bm / (Beq / Math.sin(a0 * O.DEG) ** 2) - 1;
+    };
+    const o05 = over(0.0005, 30), o5 = over(0.005, 30), o50 = over(0.05, 30);
+    assert.ok(Math.abs(o05) < 0.02 && Math.abs(over(0.0005, 50)) < 0.02, `adiabatic limit ${o05}`);
+    assert.ok(o05 < o5 && o5 < o50, `finite-gyroradius overshoot should grow with energy: ${o05} ${o5} ${o50}`);
+    ok(`a proton in a pure dipole mirrors at B_eq/sin²α₀ in the adiabatic limit (${(100 * o05).toFixed(1)}% at 0.5 eV); the overshoot grows with gyroradius (${(100 * o5).toFixed(0)}% at 5 eV, ${(100 * o50).toFixed(0)}% at 50 eV)`);
+    // Loss cone by the pusher, at the model's own cusp; negative control: E∥ left in
+    const wm = W.windAt(0.35, W.PRESETS.slow), imf = Mg.imfMSO(wm, 1);
+    const model = Mg.buildModel({ pdynNPa: wm.pdynNPa, imf });
+    const fields = Tr.makeIonFields(model, imf, wm.v);
+    const u = [Math.cos(70 * O.DEG), 0, Math.sin(70 * O.DEG)];
+    const tr = Mg.traceFromSurface(model, u, { keep: true });
+    const top = tr.pts.at(-2), nxt = tr.pts.at(-3);
+    const Bt = model.field(top), bl = Math.hypot(...Bt);
+    let down = Bt.map(c => c / bl); if (down[0] * (nxt[0] - top[0]) + down[1] * (nxt[1] - top[1]) + down[2] * (nxt[2] - top[2]) < 0) down = down.map(c => -c);
+    const Bg = Math.hypot(...model.field([u[0] * 1.0005, u[1] * 1.0005, u[2] * 1.0005]));
+    const pred = Math.asin(Math.sqrt(bl / Bg)) / O.DEG;
+    const crit = Tr.criticalPitch({ top, down, EkeV: 1, fields });
+    close(crit, pred, 0.03, 'critical pitch');
+    const V = wm.v * 1e3;
+    const raw = (p) => { const f = fields(p); if (!f.inside) return f; const Bc = [model.kPen * imf.Bx, model.kPen * imf.By, model.kPen * imf.Bz]; return { ...f, E: [0, -V * Bc[2] * 1e-9, V * Bc[1] * 1e-9] }; };
+    const critRaw = Tr.criticalPitch({ top, down, EkeV: 1, fields: raw });
+    assert.ok(Math.abs(critRaw - pred) > 3 * Math.abs(crit - pred) + 2, `control ${critRaw} vs ${pred}`);
+    ok(`the pusher's loss cone at the 70° N cusp is ${crit.toFixed(2)}° against the mirror law's ${pred.toFixed(2)}°; with the convection field left along B it is ${critRaw.toFixed(1)}° (control)`);
+    // Pick-up ions: the sector decides north or south
+    const zMove = (sector) => {
+        const im = Mg.imfMSO(wm, sector), md = Mg.buildModel({ pdynNPa: wm.pdynNPa, imf: im });
+        const f = Tr.makeIonFields(md, im, wm.v);
+        const r0 = Tr.pushIon({ start: [3, 0, 0], v0: [0, 0, 0], fields: f, maxS: 6, every: 1, gravity: false });
+        return r0.pts.at(-1)[2];
+    };
+    assert.ok(zMove(1) * zMove(-1) < 0, 'opposite sectors sweep pick-up ions to opposite hemispheres');
+    ok('pick-up Na⁺ is swept north in one IMF sector and south in the other (E_z = v·B_y)');
+}
+
+console.log('Assembly (second pass)');
+{
+    const s = M.defaultSettings();
+    const o = M.orbitFor({ ...s, orbit: { mode: 'nu', nuDeg: 70 } }, T0);
+    const map = M.computeMap(M.mapRequest(s, o), { lines: false });
+    const sheath = M.assemble(s, o, map);
+    const beam = M.assemble({ ...s, knobs: { ...s.knobs, ionEnergy: 'beam' } }, o, map);
+    assert.equal(sheath.ionEnergy, 'sheath'); assert.equal(beam.ionEnergy, 'beam');
+    assert.ok(sheath.sputter.EHkeV < beam.sputter.EHkeV, 'the sheath spectrum’s mean is below the beam energy');
+    assert.ok(sheath.lossCone.N && sheath.lossCone.N.fluxFraction > 0 && sheath.lossCone.N.fluxFraction < 1);
+    const fake = new Float64Array(map.kind.length).fill(321);
+    const withT = M.assemble(s, o, map, { thermal: fake });
+    assert.equal(withT.tempSource, 'heat-flow'); assert.equal(withT.cells.tempK[100], 321);
+    assert.equal(M.assemble({ ...s, thermalMode: 'instant' }, o, map, { thermal: fake }).tempSource, 'instantaneous');
+    ok(`the cusp ions sputter with the sheath spectrum by default (mean ${(sheath.sputter.EHkeV * 1000).toFixed(0)} eV vs beam ${(beam.sputter.EHkeV * 1000).toFixed(0)} eV); loss cone ${(100 * sheath.lossCone.N.fluxFraction).toFixed(0)}% N; the ground temperature follows the page's choice`);
 }
 
 console.log(`\n${passed} checks passed`);

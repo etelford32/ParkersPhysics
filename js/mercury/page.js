@@ -11,8 +11,14 @@ import { stateAtTrueAnomaly, subsolarPoint, earthSeparationDeg, THERMAL, IAU_ROT
 import { standoffRM, DIPOLE, MAGNETOPAUSE, BOW_SHOCK, PRECIP } from './magnetosphere.js';
 import { sputterYield, yieldFor, REFERENCE_YIELDS, REFERENCE_META, YIELD_MODEL, COMPOSITION_META, THOMPSON,
     SOURCES, thompsonPdf, thompsonCdf, escapeEnergyEv, maxwellFluxEscapeFraction, ionEnergyKeV, TARGET } from './sputtering.js';
-import { radiationAccel, createSodiumSim, D_LINE_PROFILE, NA_AMU } from './sodium.js';
-import { drawOrbitChart, drawYieldChart, drawEnergyChart, drawLatitudeChart, fmt, SERIES } from './charts.js';
+import { radiationAccel, createSodiumSim, D_LINE_PROFILE, NA_AMU, residualIntensity, D_LINES } from './sodium.js';
+import { drawOrbitChart, drawYieldChart, drawEnergyChart, drawLatitudeChart, drawDayChart, drawTerminatorChart,
+    drawDepthChart, drawSpectrumChart, drawLineProfileChart, drawPathsChart, fmt, SERIES } from './charts.js';
+import * as TH from './thermal.js';
+import { ION_HEATING, speedKms } from './plasma.js';
+import { flyNeutral, makeIonFields, pushIon, cuspIon } from './trajectories.js';
+import { buildModel, imfMSO, traceFromSurface } from './magnetosphere.js';
+import { mulberry32 } from '../moon-exosphere-hops.js';
 
 const $ = (id) => document.getElementById(id);
 const tip = $('mc-tip');
@@ -27,19 +33,25 @@ try {
     if (new URLSearchParams(location.search).get('worker') === '0') throw new Error('off');
     worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 } catch { worker = null; mode = 'inline'; }
-function requestMap(req) {
+const INLINE = {
+    map: (req) => ({ map: M.computeMap(req) }),
+    thermal: (req) => { const field = TH.computeThermalField(req || {}); return { field, depth: { hot: TH.depthProfiles(0, 0), warm: TH.depthProfiles(0, 90) } }; },
+    terminator: (req) => ({ term: TH.terminatorCrossings(req.M) }),
+};
+function requestWorker(kind, req) {
     const id = ++reqId;
-    if (!worker) return new Promise(res => setTimeout(() => res(M.computeMap(req)), 0));
+    if (!worker) return new Promise(res => setTimeout(() => res(INLINE[kind](req)), 0));
     return new Promise((res, rej) => {
         const on = (ev) => {
             if (ev.data.id !== id) return;
             worker.removeEventListener('message', on);
-            ev.data.error ? rej(new Error(ev.data.error)) : res(ev.data.map);
+            ev.data.error ? rej(new Error(ev.data.error)) : res(ev.data);
         };
         worker.addEventListener('message', on);
-        worker.postMessage({ id, req });
+        worker.postMessage({ id, kind, req });
     });
 }
+const requestMap = (req) => requestWorker('map', req).then(r => r.map);
 
 // ── Recompute ────────────────────────────────────────────────────────────────
 let pending = false, busy = false;
@@ -56,11 +68,53 @@ async function recompute() {
         else { status('The model failed: ' + err.message); busy = false; return; }
     }
     map = m;
-    assembled = M.assemble(settings, orbit, map);
+    assembled = M.assemble(settings, orbit, map, { thermal: thermalForOrbit() });
     status(`Model up to date · ${Math.round(performance.now() - t0)} ms · ${mode === 'worker' ? 'traced in a worker' : 'traced on the page'}`);
     render();
     busy = false;
+    schedulePaths();
+    requestTerminator();
     if (pending) { pending = false; recompute(); }
+}
+
+// ── The heat-flow field (thermal.js) ─────────────────────────────────────────
+let thermalField = null, thermalDepth = null, thermalStatus = 'computing', msoThermal = null, msoThermalM = null;
+let termData = null, termM = null, termBusy = false, dayPlace = 'hot';
+function thermalForOrbit() {
+    if (!thermalField || !orbit) return null;
+    if (msoThermalM !== orbit.M || !msoThermal) {
+        msoThermal = TH.msoTemperatures(thermalField, orbit.M, 90, 72);
+        msoThermalM = orbit.M;
+    }
+    return msoThermal;
+}
+async function loadThermal() {
+    const t0 = performance.now();
+    try {
+        const r = await requestWorker('thermal', {});
+        thermalField = r.field; thermalDepth = r.depth;
+        thermalStatus = `computed in ${Math.round(performance.now() - t0)} ms (${r.field.lats.length * r.field.lons.length} columns, worst energy imbalance ${(100 * r.field.worstImbalance).toExponential(1)}%)`;
+    } catch (err) { thermalStatus = 'failed: ' + err.message; }
+    window.__mercury && (window.__mercury.thermalField = thermalField);
+    if (map) { assembled = M.assemble(settings, orbit, map, { thermal: thermalForOrbit() }); render(); requestTerminator(); }
+}
+async function requestTerminator() {
+    if (!orbit || termBusy) return;
+    if (termM === orbit.M && termData) { drawThermalCharts(); return; }
+    termBusy = true;
+    const M0 = orbit.M;
+    try { const r = await requestWorker('terminator', { M: M0 }); termData = r.term; termM = M0; }
+    catch { termData = null; }
+    termBusy = false;
+    if (orbit.M !== M0) { requestTerminator(); return; }
+    renderThermal(); drawThermalCharts();
+}
+/** Nearest-cell lookup of the field for the Monte Carlo's re-emission temperature. */
+function groundTempAt(u) {
+    const a = assembled; if (!a) return 100;
+    const lat = Math.asin(Math.max(-1, Math.min(1, u[2]))) / DEG, lon = Math.atan2(u[1], u[0]) / DEG;
+    const i = Math.min(89, Math.max(0, Math.floor((lat + 90) / 2))), j = Math.min(71, Math.max(0, Math.floor((lon + 180) / 5)));
+    return a.cells.tempK[i * 72 + j];
 }
 
 // ── Readouts ─────────────────────────────────────────────────────────────────
@@ -76,7 +130,7 @@ function kv(rows) {
 }
 function render() {
     const a = assembled, w = a.wind, o = orbit;
-    window.__mercury = { settings, orbit, map, assembled, mode, sim: () => sim };
+    window.__mercury = { settings, orbit, map, assembled, mode, sim: () => sim, thermalField, paths: () => pathsData, term: () => termData };
     // Tiles
     $('mc-tiles').innerHTML = [
         [`${o.rAU.toFixed(3)} AU`, 'from the Sun', o.source === 'clock' ? 'today' : `at ν = ${o.nuDeg.toFixed(0)}°`],
@@ -153,8 +207,106 @@ function render() {
             sputterCells: M.sputterSources(map, a), psdRate: a.rates.psd, ionEnergyEv: a.sputter.EHkeV * 1000 });
         sim.advance(3 * 3600, 30);
     }
+    if (sim) sim.setGroundTemperature(a.tempSource === 'heat-flow' ? groundTempAt : null);
     renderOverlayKey();
+    renderThermal();
+    renderPlasma();
     drawCharts();
+}
+
+// ── Section 5: temperature at the terminator ────────────────────────────────
+function renderThermal() {
+    const a = assembled, o = orbit; if (!a) return;
+    const flow = a.tempSource === 'heat-flow';
+    const eqLat = 45;   // row index of the equator band: cells i = 44, 45 straddle 0°
+    const at = (hDeg) => {
+        const j = Math.min(71, Math.max(0, Math.floor((hDeg + 180) / 5)));
+        return 0.5 * (a.cells.tempK[(eqLat - 1) * 72 + j] + a.cells.tempK[eqLat * 72 + j]);
+    };
+    const atEq = (hDeg) => {
+        const j = Math.min(71, Math.max(0, Math.floor((hDeg + 180) / 5)));
+        return 0.5 * (a.cells.tempEqK[(eqLat - 1) * 72 + j] + a.cells.tempEqK[eqLat * 72 + j]);
+    };
+    let tMax = 0, tMin = 1e9; for (const v of a.cells.tempK) { tMax = Math.max(tMax, v); tMin = Math.min(tMin, v); }
+    const speed = TH.terminatorSpeedKmh(o.nuDeg), retro = TH.retrogradeBoundaryDeg();
+    const sun = TH.sunAtMeanAnomaly(o.M);
+    const kind = 'modelled';
+    const rows = [
+        ['Ground temperature model', flow ? 'heat flow in a regolith column' : (thermalField ? 'no heat storage (instantaneous)' : 'no heat storage — heat-flow field ' + thermalStatus), 'assumed', flow ? thermalStatus : ''],
+        ['Hottest ground now', `${Math.round(tMax)} K`, kind],
+        ['Coldest ground now', `${Math.round(tMin)} K`, kind, flow ? 'the end of an 88-day night' : 'a fixed night floor'],
+        ['Equator just past dusk (5° of local time)', `${Math.round(at(92.5))} K · no storage ${Math.round(atEq(92.5))} K`, kind],
+        ['Equator just before dawn (5° of local time)', `${Math.round(at(-92.5))} K · no storage ${Math.round(atEq(-92.5))} K`, kind],
+        ['Terminator speed over the equator', Math.abs(speed) < 0.05 ? 'standing still' : `${Math.abs(speed).toFixed(2)} km/h ${speed < 0 ? '— BACKWARDS (the Sun is reversing)' : 'westward'}`, 'derived',
+            `the Sun reverses within ν ±${retro.toFixed(1)}° of perihelion`],
+        ['Width of the terminator band', `${(2 * sun.angRadius * 2439.4).toFixed(0)} km`, 'derived', `the Sun is ${(2 * sun.angRadius / DEG).toFixed(2)}° across from here`],
+    ];
+    if (termData) {
+        rows.push(['Fastest warming at dawn', `${termData.dawn.maxRateKPerHour.toFixed(1)} K per hour`, 'modelled', 'equatorial lander, ±6 Earth days']);
+        rows.push(['Fastest cooling at dusk', `${termData.dusk.maxRateKPerHour.toFixed(1)} K per hour`, 'modelled']);
+    }
+    $('mc-kv-therm').innerHTML = kv(rows);
+    document.querySelectorAll('[data-thermal]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.thermal === (settings.thermalMode ?? 'flow'))));
+}
+const PLACES = { hot: { lon: 0, label: 'Hot pole, 0° E' }, warm: { lon: 90, label: 'Warm pole, 90° E' } };
+function drawThermalCharts() {
+    if (!thermalField) return;
+    const P = PLACES[dayPlace];
+    const D = TH.SOLAR_DAY_DAYS;
+    // noon phase for this longitude: where λ☉ = λ (first solar-day sample nearest h = 0)
+    const probe = TH.dayAtPlace(thermalField, 0, P.lon, { samples: 720 });
+    let kN = 0; probe.forEach((p, k) => { if (Math.abs(p.h) < Math.abs(probe[kN].h)) kN = k; });
+    const midPhase = (probe[kN].phase + 0.5) % 1;
+    const shift = (ph) => (((ph - midPhase) % 1) + 1) % 1 * D;
+    const ser = [0, 45, 70].map(lat => {
+        const pts = TH.dayAtPlace(thermalField, lat, P.lon, { samples: 720 }).map(p => ({ d: shift(p.phase), T: p.T, Teq: p.Teq, rAU: p.rAU }));
+        pts.sort((x, y) => x.d - y.d);
+        return { label: `latitude ${lat}°`, pts };
+    });
+    const ev = TH.sunrisesAt(P.lon, { steps: 8000 }).map(e => ({ ...e, d: shift(e.days / D) })).filter(e => e.d > 0.3 && e.d < D - 0.3);
+    const nights = []; let start = 0;
+    const evs = [...ev].sort((x, y) => x.d - y.d);
+    evs.forEach(e => { if (e.kind === 'rise') { nights.push([start, e.d]); start = null; } else start = e.d; });
+    if (start != null) nights.push([start, D]);
+    drawDayChart($('mc-chart-day'), tip, { dayDays: D, series: ser, eq: ser[0].pts, events: evs, nights });
+    const nRise = evs.filter(e => e.kind === 'rise').length;
+    $('mc-day-note').textContent = nRise > 1
+        ? `At ${P.label} the Sun rises ${nRise} times in one solar day: it comes up, sets again near perihelion as it backs up, and rises for good a few days later.`
+        : `At ${P.label} the Sun rises once and sets once a solar day; noon falls at ${P.lon === 0 ? 'perihelion, when Mercury is closest to the Sun' : 'aphelion, when Mercury is farthest out'}.`;
+    document.querySelectorAll('[data-place]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.place === dayPlace)));
+    if (termData) drawTerminatorChart($('mc-chart-term'), tip, termData);
+    if (thermalDepth) drawDepthChart($('mc-chart-depth'), tip, { profile: thermalDepth[dayPlace] });
+}
+
+// ── Section 6: plasma and radiation ─────────────────────────────────────────
+function renderPlasma() {
+    const a = assembled, w = a.wind, P = a.plasma;
+    const K = (t) => t >= 1e6 ? `${(t / 1e6).toFixed(2)} MK` : `${(t / 1e3).toFixed(0)} kK`;
+    const rows = [];
+    rows.push(['Solar wind', fmt(w.n, 3), w.v.toFixed(0), K(P.upT.Ti), K(P.upT.Te), w.B.toFixed(1), (P.up.p / (P.up.B * P.up.B / (2 * 4e-7 * Math.PI))).toFixed(2), 'derived']);
+    if (P.sheath) {
+        rows.push(['Behind the bow shock (nose)', fmt(P.sheath.nCm3, 3), P.sheath.vKms.toFixed(0), K(P.sheath.Ti), K(P.sheath.Te), P.sheath.BnT.toFixed(1), P.sheath.beta.toFixed(2), 'modelled']);
+        rows.push(['Slowed to rest at the magnetopause', fmt(P.stag.nCm3, 3), '0', K(P.stag.Ti), K(P.stag.Te), '—', '—', 'modelled']);
+        rows.push(['Ions entering the cusp (mean)', '—', '—', `${(P.cusp.meanEnergyKeV.H * 1000).toFixed(0)} eV H⁺ · ${(P.cusp.meanEnergyKeV.He).toFixed(2)} keV He²⁺`, '', '', '', 'modelled']);
+    }
+    $('mc-plasma').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td class="num" colspan="${r[4] === '' ? 3 : 1}">${r[3]}</td>${r[4] === '' ? '' : `<td class="num">${r[4]}</td><td class="num">${r[5]}</td>`}<td class="num">${r[6]}</td><td>${badge(r[7])}</td></tr>`).join('');
+    const lc = a.lossCone;
+    const lcTxt = (x) => x ? `${x.alphaDeg.toFixed(1)}° · ${(100 * x.fluxFraction).toFixed(0)}% of the downgoing flux reaches the ground` : 'no open line';
+    const sb = a.sputterBeam, ss = a.sputterSheath;
+    const D2 = a.radiation.parts[0], D1 = a.radiation.parts[1];
+    const kvRows = [
+        ['Field angle to the shock normal at the nose', P.jump.shock ? `${P.thetaBn.toFixed(0)}° — ${P.jump.regime}` : '—', 'derived', 'the Parker spiral is only ~20° from radial here'],
+        ['Shock compression', P.jump.shock ? `${P.jump.r.toFixed(2)}× (field ×${P.jump.Bratio.toFixed(2)})` : P.jump.reason, 'derived', 'exact oblique MHD jump'],
+        ['Ion heating split', `T_i/T_e = ${ION_HEATING.TiOverTe} behind the shock · alphas ×${ION_HEATING.alphaTempRatio}`, 'assumed'],
+        ['Cusp ions sputter with', a.ionEnergy === 'sheath' ? 'the heated-sheath spectrum' : 'the cold solar-wind beam', 'assumed', 'Model choices: “Cusp ions”'],
+        ['Yield H⁺: spectrum vs beam', ss ? `${fmt(ss.YH, 3)} vs ${fmt(sb.YH, 3)} atoms/ion` : '—', 'modelled'],
+        ['Yield He²⁺: spectrum vs beam', ss ? `${fmt(ss.YHe, 3)} vs ${fmt(sb.YHe, 3)} atoms/ion` : '—', 'modelled'],
+        ['Loss cone, busiest northern cusp line', lcTxt(lc.N), 'modelled', lc.N ? `mirror ratio ${lc.N.mirrorRatio.toFixed(1)} along the traced line` : ''],
+        ['Loss cone, busiest southern cusp line', lcTxt(lc.S), 'modelled', `compare η = ${settings.knobs.etaCusp}`],
+        ['Sodium sees the D2 line at', `${D2.dLambdaA >= 0 ? '+' : ''}${D2.dLambdaA.toFixed(3)} Å — ${(100 * D2.R).toFixed(0)}% of the continuum`, 'derived', `D1 ${(100 * D1.R).toFixed(0)}%`],
+        ['Photons scattered per atom', `${fmt(D2.g + D1.g, 3)} per second`, 'derived', 'g-factor, D1 + D2'],
+    ];
+    $('mc-kv-plasma').innerHTML = kv(kvRows);
 }
 /** At a chosen true anomaly, the 3:2 lock: λ_ss = ν − 1.5·M (0° E at the reference perihelion). */
 function subsolarAtNu(nuDeg) {
@@ -192,7 +344,7 @@ function overlayRGBA(kind) {
             if (k === 1) { rgb = [231, 102, 36]; al = 0.75; } else if (k === 2) { rgb = [0, 168, 136]; al = 0.6; }
             else if (k === 3) { rgb = [51, 140, 237]; al = 0.75; }
         } else if (kind === 'temp') {
-            const t = (a.cells.tempK[c] - 100) / 620; rgb = rampHeat(Math.max(0, Math.min(1, t))); al = 0.62;
+            const t = (a.cells.tempK[c] - 80) / 640; rgb = rampHeat(Math.max(0, Math.min(1, t))); al = 0.66;
         }
         out.set([rgb[0], rgb[1], rgb[2], Math.round(al * 255)], c * 4);
     }
@@ -209,9 +361,9 @@ function renderOverlayKey() {
     const ramp = kind === 'na' ? rampOrange : kind === 'ions' ? rampBlue : rampHeat;
     const stops = [0, 0.25, 0.5, 0.75, 1].map(t => `rgb(${ramp(t).join(',')}) ${t * 100}%`).join(',');
     let lo, hi;
-    if (kind === 'temp') { lo = '100 K'; hi = '720 K'; }
+    if (kind === 'temp') { lo = '80 K'; hi = '720 K'; }
     else { const peak = kind === 'na' ? Math.max(...assembled.cells.naSputter) : map.peakFlux; lo = fmt(peak / 1000, 1); hi = fmt(peak, 2); }
-    host.innerHTML = `<span class="mc-ramp"><b>${lo}</b><em style="background:linear-gradient(90deg,${stops})"></em><b>${hi}</b> ${OVERLAYS[kind].unit}${kind !== 'temp' ? ' · log, 3 decades' : ''}</span>`;
+    host.innerHTML = `<span class="mc-ramp"><b>${lo}</b><em style="background:linear-gradient(90deg,${stops})"></em><b>${hi}</b> ${OVERLAYS[kind].unit}${kind !== 'temp' ? ' · log, 3 decades' : ` · ${assembled.tempSource === 'heat-flow' ? 'heat-flow model' : 'no heat storage (instantaneous)'}`}</span>`;
 }
 
 // ── Charts ───────────────────────────────────────────────────────────────────
@@ -221,11 +373,15 @@ function drawCharts() {
         const s = stateAtTrueAnomaly(nu);
         const ac = radiationAccel(s.rAU, s.vrKms).accel;
         pts.push({ nu, rAU: s.rAU, vr: s.vrKms, accel: ac, pushPct: 100 * ac / SURFACE_G_MS2,
-            Rss: standoffRM(windAt(s.rAU, settings.wind).pdynNPa) });
+            Rss: standoffRM(windAt(s.rAU, settings.wind).pdynNPa), termKmh: TH.terminatorSpeedKmh(nu) });
     }
     const nowAccel = assembled.radiation.accelMs2;
     drawOrbitChart($('mc-chart-orbit'), tip, { points: pts, nowNu: orbit.nuDeg, nowLabel: orbit.source === 'clock' ? 'today' : 'chosen',
-        now: { pushPct: 100 * nowAccel / SURFACE_G_MS2, Rss: map.Rss } });
+        retroDeg: TH.retrogradeBoundaryDeg(),
+        now: { pushPct: 100 * nowAccel / SURFACE_G_MS2, Rss: map.Rss, termKmh: TH.terminatorSpeedKmh(orbit.nuDeg) } });
+    drawThermalCharts();
+    drawPlasmaCharts();
+    if (pathsData) drawPathsChart($('mc-chart-paths'), tip, pathsData.chart);
 
     const mk = (ion, mode) => { const a = []; for (let lg = -1.5; lg <= 2; lg += 0.04) { const E = 10 ** lg; a.push([E, yieldFor(ion, E, mode)]); } return a; };
     drawYieldChart($('mc-chart-yield'), tip, {
@@ -249,6 +405,158 @@ function drawCharts() {
 
     const lat = (h) => { const arr = []; const n = map.nLat; for (let i = 0; i < n; i++) { const la = -90 + 180 * (i + 0.5) / n; if ((h === 'N') === (la > 0)) arr.push([Math.abs(la), assembled.latProfile[h][i]]); } return arr.sort((a, b) => a[0] - b[0]); };
     drawLatitudeChart($('mc-chart-lat'), tip, { N: lat('N'), S: lat('S') });
+}
+function drawPlasmaCharts() {
+    const a = assembled; if (!a.plasma.cusp) return;
+    const series = [['H', 'H⁺', a.plasma.cusp.kTpKeV, a.sputterBeam.EHkeV], ['He', 'He²⁺', a.plasma.cusp.kTaKeV, a.sputterBeam.EHekeV]].map(([ion, label, kT, beam]) => {
+        const flux = [], wt = []; let mf = 0, mw = 0;
+        for (let lg = -2; lg <= Math.log10(50); lg += 0.02) {
+            const E = 10 ** lg, j = (E / kT) * Math.exp(-E / kT) * E;   // per log E
+            const y = yieldFor(ion, E, settings.knobs.yieldMode);
+            flux.push([E, j]); wt.push([E, j * y]); mf = Math.max(mf, j); mw = Math.max(mw, j * y);
+        }
+        return { ion, label, beamKeV: beam, flux: flux.map(([e, v]) => [e, v / mf]), weighted: wt.map(([e, v]) => [e, mw > 0 ? v / mw : 0]),
+            yieldAt: (E) => yieldFor(ion, E, settings.knobs.yieldMode) };
+    });
+    drawSpectrumChart($('mc-chart-spectrum'), tip, { series });
+    const prof = []; for (let d = -1.2; d <= 1.2001; d += 0.01) prof.push([d, residualIntensity(d)]);
+    const aPerKms = D_LINES[0].lambdaNm * 10 / 299792.458;
+    drawLineProfileChart($('mc-chart-dline'), tip, { profile: prof, sweepA: 10.0 * aPerKms * 1.0, aPerKms,
+        now: { dA: a.radiation.parts[0].dLambdaA, R: a.radiation.parts[0].R }, Rat: residualIntensity });
+}
+
+// ── Section 7: particle paths ───────────────────────────────────────────────
+let pathsData = null, pathsTimer = null;
+function schedulePaths() { clearTimeout(pathsTimer); pathsTimer = setTimeout(computePaths, 30); }
+function computePaths() {
+    if (!assembled) return;
+    const a = assembled, w = a.wind, o = orbit;
+    const t0 = performance.now();
+    const model = buildModel({ pdynNPa: w.pdynNPa, imf: imfMSO(w, settings.knobs.sector), kPen: settings.knobs.kPen });
+    const imf = imfMSO(w, settings.knobs.sector);
+    const fields = makeIonFields(model, imf, w.v);
+    const xz = (pts) => pts.map(p => [p[0], p[2]]);
+    const stagePaths = [];
+    // (a) sodium atoms from the northern cusp foot, three energies × three directions
+    const lat0 = (map.cusp.N ? map.cusp.N.mean : 65) * DEG;
+    const u = [Math.cos(lat0), 0, Math.sin(lat0)];
+    const east = [0, 1, 0], north = [-Math.sin(lat0), 0, Math.cos(lat0)];
+    const dirAt = (tilt) => { const t = tilt * DEG; return [0, 1, 2].map(k => Math.cos(t) * u[k] - Math.sin(t) * north[k]); };
+    const naPaths = [], naRows = [];
+    for (const E of [1, 2.5, 6]) for (const tilt of [-35, 0, 35]) {
+        const sp = speedKms(NA_AMU, E);
+        const on = flyNeutral({ u, dir: dirAt(tilt), speedKms: sp, aRadMs2: a.radiation.accelMs2, maxS: 6 * 3600, every: 4, escapeRM: 20 });
+        naPaths.push({ pts: xz(on.pts), color: E === 1 ? '#ffd9a0' : E === 2.5 ? '#ffb05a' : '#e76624', width: 1.5 });
+        stagePaths.push({ kind: 'na', pts: on.pts });
+        if (tilt === 0) {
+            const off = flyNeutral({ u, dir: dirAt(tilt), speedKms: sp, aRadMs2: 0, maxS: 6 * 3600, every: 4, escapeRM: 20 });
+            naPaths.push({ pts: xz(off.pts), color: 'rgba(207,214,234,0.55)', dash: [4, 4], width: 1.1 });
+            naRows.push({ E, on, off });
+        }
+    }
+    // (b) Na⁺ born at rest in the exosphere: a fan in the noon–midnight plane
+    const ionPaths = [];
+    for (const [r, latDeg] of [[1.25, 20], [1.6, 40], [1.9, 60], [2.2, 0], [1.4, -30], [2.6, 25], [3.0, -10], [1.15, 70]]) {
+        const la = latDeg * DEG;
+        const res = pushIon({ start: [r * Math.cos(la), 0, r * Math.sin(la)], v0: [0, 0, 0], fields, maxS: 300, every: 3 });
+        ionPaths.push({ pts: xz(res.pts), color: '#c99bff', width: 1.3 });
+        stagePaths.push({ kind: 'naIon', pts: res.pts });
+    }
+    // Statistics: Na⁺ born where the Monte Carlo's sunlit atoms are now (seeded draw)
+    const stats = { sputtered: { n: 0, impact: 0, escaped: 0, held: 0, eSum: 0 }, desorbed: { n: 0, impact: 0, escaped: 0, held: 0, eSum: 0 } };
+    if (sim) {
+        const rand = mulberry32(11), pos = sim.pos, R = 2439.4, cand = [[], []];
+        for (let i = 0; i < sim.n; i++) {
+            if (!sim.alive[i]) continue;
+            const x = pos[i * 3] / R, y = pos[i * 3 + 1] / R, z = pos[i * 3 + 2] / R, r = Math.hypot(x, y, z);
+            if (r < 1.02 || r > 6 || (x < 0 && y * y + z * z < 1)) continue;
+            cand[sim.src[i]].push([x, y, z]);
+        }
+        cand.forEach((list, k) => {
+            const key = k === 0 ? 'sputtered' : 'desorbed';
+            for (let j = 0; j < Math.min(60, list.length); j++) {
+                const p = list[Math.floor(rand() * list.length)];
+                const res = pushIon({ start: p, v0: [0, 0, 0], fields, maxS: 400, every: 1000 });
+                const st = stats[key]; st.n++;
+                if (res.fate === 'impact') { st.impact++; st.eSum += res.impactEeV; } else if (res.fate === 'escaped') st.escaped++; else st.held++;
+            }
+        });
+    }
+    // (c) protons down the busiest northern cusp line: inside and outside the loss cone
+    const lc = a.lossCone.N;
+    const protonPaths = [], fieldCurve = [];
+    let protonInfo = null;
+    if (lc) {
+        const fu = [Math.cos(lc.lat * DEG) * Math.cos(lc.lon * DEG), Math.cos(lc.lat * DEG) * Math.sin(lc.lon * DEG), Math.sin(lc.lat * DEG)];
+        const tr = traceFromSurface(model, fu, { keep: true });
+        if (tr.pts && tr.pts.length > 6) {
+            fieldCurve.push({ pts: xz(tr.pts), color: 'rgba(231,102,36,0.7)', width: 1.2 });
+            const top = tr.pts[tr.pts.length - 3], nxt = tr.pts[tr.pts.length - 4];
+            const Bv = model.field(top), bl = Math.hypot(...Bv);
+            let down = Bv.map(c => c / bl);
+            if (down[0] * (nxt[0] - top[0]) + down[1] * (nxt[1] - top[1]) + down[2] * (nxt[2] - top[2]) < 0) down = down.map(c => -c);
+            const Bg = Math.hypot(...model.field([fu[0] * 1.0005, fu[1] * 1.0005, fu[2] * 1.0005]));
+            const alc = Math.asin(Math.sqrt(Math.min(1, bl / Bg))) / DEG;
+            const E = a.plasma.cusp ? a.plasma.cusp.meanEnergyKeV.H : a.sputterBeam.EHkeV;
+            const inP = cuspIon({ top, down, EkeV: E, pitchDeg: 0.55 * alc, fields, every: 2 });
+            const outP = cuspIon({ top, down, EkeV: E, pitchDeg: Math.min(85, 1.6 * alc), fields, every: 2 });
+            protonPaths.push({ pts: xz(inP.pts), color: '#9fd6ff', width: 1.4 }, { pts: xz(outP.pts), color: '#e7f3ff', width: 1.1, dash: [3, 2] });
+            stagePaths.push({ kind: 'proton', pts: inP.pts }, { kind: 'proton', pts: outP.pts });
+            // where each one turned: the lowest point of the mirroring proton; the impact of the other
+            let low = outP.pts[0]; for (const q of outP.pts) if (Math.hypot(...q) < Math.hypot(...low)) low = q;
+            const hit = inP.pts[inP.pts.length - 1];
+            protonInfo = { alc, E, inFate: inP.fate, outFate: outP.fate, mirrorRM: outP.minRM, top, foot: fu,
+                marks: [{ x: hit[0], z: hit[2], color: '#9fd6ff', label: inP.fate === 'impact' ? 'reaches the ground' : '' },
+                    { x: low[0], z: low[2], color: '#e7f3ff', label: outP.fate !== 'impact' ? `mirrors ${((outP.minRM - 1) * 2439.4).toFixed(0)} km up` : '' }] };
+        }
+    }
+    const fx = protonInfo ? protonInfo.foot[0] : 0.35, fz = protonInfo ? protonInfo.foot[2] : 0.9;
+    const up = protonInfo ? Math.max(0.2, (protonInfo.mirrorRM - 1) * 1.6) : 0.4;
+    const gyro = (amu, vKms, BnT) => amu * 1.66054e-27 * vKms * 1e3 / (1.602e-19 * BnT * 1e-9) / 1e3;
+    const vPerp = w.v * Math.sqrt(Math.max(0, 1 - (w.Br / w.B) ** 2));
+    pathsData = {
+        ms: performance.now() - t0, naRows, stats, protonInfo,
+        gyroNaKm: gyro(NA_AMU, vPerp, w.B),
+        chart: { panels: [
+            { title: 'Sodium atoms from the northern cusp', sub: 'solid: today’s sunlight push · dashed: no push',
+                extent: [-13, 4, -4, 8], paths: naPaths,
+                hover: (x, z) => `x ${x.toFixed(2)} R_M (toward the Sun) · z ${z.toFixed(2)} R_M` },
+            { title: 'Sodium ions after photoionisation', sub: `born at rest; ${settings.knobs.sector > 0 ? 'away' : 'toward'} sector, B_z ${w.Bz >= 0 ? '+' : ''}${w.Bz.toFixed(1)} nT`,
+                extent: [-5, 4, -4, 5], paths: ionPaths, curves: [{ pts: magnetopauseCurve(), color: 'rgba(51,140,237,0.6)', width: 1, dash: [4, 3] }],
+                hover: (x, z) => `x ${x.toFixed(2)} R_M · z ${z.toFixed(2)} R_M` },
+            { title: 'Protons down a cusp field line (zoomed)', sub: protonInfo ? `${(protonInfo.E * 1000).toFixed(0)} eV · loss cone ${protonInfo.alc.toFixed(0)}° · pitch ${(0.55 * protonInfo.alc).toFixed(0)}° and ${Math.min(85, 1.6 * protonInfo.alc).toFixed(0)}°` : 'no open line',
+                extent: [fx - up * 0.6, fx + up * 0.6, fz - up * 0.25, fz + up * 1.05], paths: protonPaths, curves: fieldCurve,
+                marks: protonInfo ? protonInfo.marks : [], scaleRM: 0.05, scaleLabel: '122 km',
+                hover: (x, z) => `x ${x.toFixed(3)} · z ${z.toFixed(3)} R_M` },
+        ] },
+    };
+    if (stage) stage.setPaths(stagePaths);
+    drawPathsChart($('mc-chart-paths'), tip, pathsData.chart);
+    renderPaths();
+}
+function magnetopauseCurve() {
+    const out = [];
+    for (let th = -2.6; th <= 2.6; th += 0.04) {
+        const r = map.Rss * Math.pow(2 / (1 + Math.cos(th)), map.alpha);
+        out.push([r * Math.cos(th), map.offset + r * Math.sin(th)]);
+    }
+    return out;
+}
+function renderPaths() {
+    const d = pathsData; if (!d) return;
+    const fate = (r) => r.fate === 'landed' ? `lands after ${(r.tS / 60).toFixed(0)} min, ${(r.maxAltKm).toFixed(0)} km up` : r.fate === 'escaped' ? `escapes (${(r.tS / 3600).toFixed(1)} h to 20 R_M)` : 'still flying after 6 h';
+    const rows = d.naRows.map(({ E, on, off }) => [`${E} eV sodium atom, straight up`, fate(on), 'modelled', `no push: ${fate(off)}`]);
+    const st = d.stats;
+    const share = (s, k) => s.n ? `${(100 * s[k] / s.n).toFixed(0)}%` : '—';
+    rows.push(['Na⁺ gyroradius in the solar wind', `${fmt(d.gyroNaKm, 3)} km (${(d.gyroNaKm / 2439.4).toFixed(1)} R_M)`, 'derived', 'Mercury is small against its own ions']);
+    rows.push(['Na⁺ from sputtered atoms: back to the ground', share(st.sputtered, 'impact'), 'modelled',
+        `${st.sputtered.impact ? `mean impact ${fmt(st.sputtered.eSum / st.sputtered.impact, 3)} eV · ` : ''}${share(st.sputtered, 'escaped')} leave · ${share(st.sputtered, 'held')} still drifting after 400 s · ${st.sputtered.n} ions`]);
+    rows.push(['Na⁺ from desorbed atoms: back to the ground', share(st.desorbed, 'impact'), 'modelled',
+        `${st.desorbed.impact ? `mean impact ${fmt(st.desorbed.eSum / st.desorbed.impact, 3)} eV · ` : ''}${share(st.desorbed, 'escaped')} leave · ${share(st.desorbed, 'held')} still drifting after 400 s · ${st.desorbed.n} ions`]);
+    if (d.protonInfo) rows.push(['A proton outside the loss cone', d.protonInfo.outFate === 'impact' ? 'reaches the ground' : `mirrors ${((d.protonInfo.mirrorRM - 1) * 2439.4).toFixed(0)} km above the ground`, 'modelled',
+        `inside it: ${d.protonInfo.inFate === 'impact' ? 'reaches the ground' : 'mirrors'}`]);
+    $('mc-kv-paths').innerHTML = kv(rows);
+    $('mc-paths-time').textContent = `${Math.round(d.ms)} ms to fly`;
 }
 
 // ── Controls ─────────────────────────────────────────────────────────────────
@@ -295,6 +603,15 @@ function wire() {
         document.querySelectorAll('[data-yield]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
         recompute();
     }));
+    document.querySelectorAll('[data-ionenergy]').forEach(b => b.addEventListener('click', () => {
+        settings.knobs.ionEnergy = b.dataset.ionenergy;
+        document.querySelectorAll('[data-ionenergy]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        recompute();
+    }));
+    document.querySelectorAll('[data-thermal]').forEach(b => b.addEventListener('click', () => {
+        settings.thermalMode = b.dataset.thermal; recompute();
+    }));
+    document.querySelectorAll('[data-place]').forEach(b => b.addEventListener('click', () => { dayPlace = b.dataset.place; drawThermalCharts(); }));
     document.querySelectorAll('[data-sector]').forEach(b => b.addEventListener('click', () => {
         settings.knobs.sector = Number(b.dataset.sector);
         document.querySelectorAll('[data-sector]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
@@ -358,6 +675,8 @@ function renderLedger() {
         ['Na binding energy', THOMPSON.source, ''],
         ['Other sodium sources', SOURCES.source, ''],
         ['Solar D-line profile and continuum', D_LINE_PROFILE.source, 'gated: the Swings maxima fall between perihelion and aphelion'],
+        ['Regolith thermal properties', TH.REGOLITH.source, 'gated: energy closes over the day; noon within 1% of equilibrium; a slab reproduces the analytic skin depth'],
+        ['Shock heating split', ION_HEATING.source, 'the shock jump itself is exact (six conservation laws, gated)'],
     ];
     $('mc-ledger').innerHTML = rows.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`).join('');
 }
@@ -374,6 +693,7 @@ async function boot() {
     } catch (err) {
         $('mc-stage').innerHTML = `<p class="mc-nogl">The 3D view could not start (${err.message}). Every number below still comes from the model.</p>`;
     }
+    loadThermal();
     await recompute();
     if (!stage) return;
     let last = performance.now(), visible = true;

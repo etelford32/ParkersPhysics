@@ -14,6 +14,13 @@
  * the flow's direction that bends at the bow shock; the sheath flow is not
  * modelled) and the speed of the falling-ion tracers (they ride the traced
  * cusp field lines at a display pace).
+ *
+ * The particle PATHS layer draws single trajectories computed by
+ * trajectories.js (sodium atoms, sodium ions after photoionisation, protons
+ * in a cusp) at true scale and true shape — only their sampling is thinned.
+ * The terminator ring is the geometric terminator (the Sun's centre on the
+ * horizon): dawn half blue, dusk half orange; the band the finite solar
+ * disc makes (~70 km) is far thinner than the drawn line.
  */
 
 import * as THREE from 'three';
@@ -99,6 +106,8 @@ const COLORS = {
     mp: new THREE.Color('#338ced'), bs: new THREE.Color('#9aa6c8'),
     wind: new THREE.Color('#bcd2ff'), ion: new THREE.Color('#ffb27a'),
     naSputter: new THREE.Color('#ff9a3c'), naPsd: new THREE.Color('#8a7438'),
+    dawn: new THREE.Color('#338ced'), dusk: new THREE.Color('#e76624'),
+    pathNa: new THREE.Color('#ffc36b'), pathNaIon: new THREE.Color('#c99bff'), pathProton: new THREE.Color('#9fd6ff'),
 };
 export const STAGE_COLORS = Object.fromEntries(Object.entries(COLORS).map(([k, v]) => [k, '#' + v.getHexString()]));
 
@@ -198,7 +207,42 @@ export function createStage(host) {
     let naGeo = null, naPts = null;
 
     let state = { Rss: 1.3, offset: 0.196, alpha: 0.5, Rbs: 1.9 };
-    const layers = { lines: true, mp: true, bs: true, wind: true, ions: true, na: true, overlay: true };
+    const layers = { lines: true, mp: true, bs: true, wind: true, ions: true, na: true, overlay: true, terminator: true, paths: true };
+
+    // Terminator ring (x = 0 great circle, just above the ground)
+    const termGroup = new THREE.Group(); scene.add(termGroup);
+    for (const [side, sgn] of [['dawn', -1], ['dusk', 1]]) {
+        const pts = [];
+        for (let k = 0; k <= 96; k++) {
+            const a = -Math.PI / 2 + Math.PI * k / 96;      // from south pole to north pole
+            pts.push(toScene(0, sgn * 1.004 * Math.cos(a), 1.004 * Math.sin(a)));
+        }
+        const g = new THREE.BufferGeometry().setFromPoints(pts);
+        termGroup.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: COLORS[side], transparent: true, opacity: 0.9 })));
+    }
+
+    // Particle paths
+    const pathGroup = new THREE.Group(); scene.add(pathGroup);
+    const PATH_COLOR = { na: COLORS.pathNa, naIon: COLORS.pathNaIon, proton: COLORS.pathProton };
+    function setPaths(paths) {
+        for (const c of [...pathGroup.children]) { c.geometry.dispose(); c.material.dispose(); pathGroup.remove(c); }
+        const byKind = {};
+        for (const p of paths) {
+            const arr = (byKind[p.kind] ||= []);
+            const P = p.pts;
+            for (let i = 0; i + 1 < P.length; i++) {
+                const a = toScene(P[i][0], P[i][1], P[i][2]), b = toScene(P[i + 1][0], P[i + 1][1], P[i + 1][2]);
+                arr.push(a.x, a.y, a.z, b.x, b.y, b.z);
+            }
+        }
+        for (const [k, arr] of Object.entries(byKind)) {
+            if (!arr.length) continue;
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+            pathGroup.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: PATH_COLOR[k], transparent: true,
+                opacity: k === 'na' ? 0.75 : k === 'naIon' ? 0.5 : 0.9, depthWrite: false })));
+        }
+        pathGroup.visible = layers.paths;
+    }
 
     function buildShells(Rss, offset, alpha, Rbs) {
         state = { Rss, offset, alpha, Rbs };
@@ -328,6 +372,7 @@ export function createStage(host) {
         windPts.visible = layers.wind; ionPts.visible = layers.ions && cuspPolys.length > 0;
         if (naPts) naPts.visible = layers.na;
         globeMat.uniforms.u_overlayOn.value = layers.overlay ? 1 : 0;
+        termGroup.visible = layers.terminator; pathGroup.visible = layers.paths;
     }
 
     // One-shot flights
@@ -339,6 +384,7 @@ export function createStage(host) {
         north: { pos: [0.6, 6.2, 0.4], target: [0, 0, 0] },
         south: { pos: [0.6, -6.2, 0.4], target: [0, 0, 0] },
         tail: { pos: [-2, 4, 17], target: [-5, 0, 0] },
+        dawn: { pos: [1.5, 1.1, 3.7], target: [0, 0.05, 0.6] },
     };
     function flyTo(name) {
         const v = VIEWS[name]; if (!v) return;
@@ -370,5 +416,6 @@ export function createStage(host) {
     }
 
     return { renderer, scene, camera, controls, buildShells, setFieldLines, setOverlay, setSubsolarLon,
-        setSodium, stepDisplay, setLayer, flyTo, render, layers, get state() { return state; } };
+        setSodium, setPaths, stepDisplay, setLayer, flyTo, render, layers, get state() { return state; },
+        get pathCount() { return pathGroup.children.length; } };
 }

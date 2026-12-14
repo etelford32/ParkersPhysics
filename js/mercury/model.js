@@ -12,6 +12,15 @@
  *                                                                    ▼
  *                                      source budget · erosion · sodium Monte Carlo inputs
  *
+ * Since the second pass the assembly also carries the PLASMA CHAIN at the nose
+ * (plasma.js: shock jump → stagnation → the cusp ions' energy spectrum, and
+ * the loss cone of the busiest cusp line), and the cusp ions sputter with
+ * that SPECTRUM by default (`knobs.ionEnergy` 'sheath'; 'beam' is the first
+ * version's cold solar-wind beam, kept as the A/B). The ground temperature
+ * per cell is the heat-flow field (thermal.js) when the page hands one in
+ * (`extras.thermal`), else the instantaneous equilibrium — `tempSource`
+ * says which.
+ *
  * `KIND` is the vocabulary every printed number carries: measured (an
  * observation), derived (computed here from stated inputs), modelled (an
  * output of a model with assumed parameters), assumed (an input we chose).
@@ -24,6 +33,8 @@ import { buildModel, precipitationMap, imfMSO, bowShockStandoff, PRECIP, MAGNETO
 import { sputterPerProton, psdNaFlux, psdNaFluxPhotonLimited, erosionAngstromPerYear, SOURCES,
     thompsonEscapeFraction, THOMPSON, TARGET } from './sputtering.js';
 import { radiationAccel, photoionLifetimeHr } from './sodium.js';
+import { noseChain, sputterPerProtonSpectrum, lossConeAt } from './plasma.js';
+import { meanAnomalyFromTrue } from './thermal.js';
 
 export const KIND = Object.freeze({ MEASURED: 'measured', DERIVED: 'derived', MODELLED: 'modelled', ASSUMED: 'assumed' });
 
@@ -35,7 +46,8 @@ export function defaultSettings() {
         orbit: { mode: 'now', nuDeg: 60 },
         wind: { ...PRESETS.slow, preset: 'slow' },
         knobs: { etaCusp: PRECIP.etaCusp, etaLobe: PRECIP.etaLobe, kPen: PRECIP.kPenetration, sector: 1,
-            yieldMode: 'reference' },
+            yieldMode: 'reference', ionEnergy: 'sheath' },
+        thermalMode: 'flow',
     };
 }
 
@@ -43,10 +55,10 @@ export function defaultSettings() {
 export function orbitFor(settings, nowMs) {
     if (settings.orbit.mode === 'now') {
         const s = mercuryState(nowMs);
-        return { source: 'clock', rAU: s.rAU, vrKms: s.vrKms, nuDeg: s.nuDeg, state: s };
+        return { source: 'clock', rAU: s.rAU, vrKms: s.vrKms, nuDeg: s.nuDeg, M: ((s.M % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), state: s };
     }
     const s = stateAtTrueAnomaly(settings.orbit.nuDeg);
-    return { source: 'true-anomaly', rAU: s.rAU, vrKms: s.vrKms, nuDeg: s.nuDeg, state: s };
+    return { source: 'true-anomaly', rAU: s.rAU, vrKms: s.vrKms, nuDeg: s.nuDeg, M: meanAnomalyFromTrue(settings.orbit.nuDeg), state: s };
 }
 
 /** Everything the heavy pass needs, as plain data (it crosses the worker). */
@@ -83,13 +95,18 @@ export function computeMap(req, { lines = true, grid = surfaceGrid() } = {}) {
  * Per-cell Na sputter, total sputter, PSD and temperature come back as arrays
  * on the same grid (lat-major, nLat × nLon) for the overlays.
  */
-export function assemble(settings, orbit, map) {
+export function assemble(settings, orbit, map, extras = {}) {
     const w = windAt(orbit.rAU, settings.wind);
-    const sp = sputterPerProton(w.v, w.alphaFraction, settings.knobs.yieldMode);
+    const plasma = noseChain(w);
+    const useSheath = (settings.knobs.ionEnergy ?? 'sheath') === 'sheath' && plasma.cusp;
+    const beam = sputterPerProton(w.v, w.alphaFraction, settings.knobs.yieldMode);
+    const sheath = plasma.cusp ? sputterPerProtonSpectrum(plasma.cusp.kTpKeV, plasma.cusp.kTaKeV, w.alphaFraction, settings.knobs.yieldMode) : null;
+    const sp = useSheath ? sheath : beam;
+    const thermal = (settings.thermalMode ?? 'flow') === 'flow' && extras.thermal && extras.thermal.length === map.kind.length ? extras.thermal : null;
     const grid = surfaceGrid(map.nLat, map.nLon);
     const n = grid.cells.length;
     const naSputter = new Float64Array(n), totalSputter = new Float64Array(n);
-    const psd = new Float64Array(n), tempK = new Float64Array(n);
+    const psd = new Float64Array(n), tempK = new Float64Array(n), tempEqK = new Float64Array(n);
     let naSputterRate = 0, psdRate = 0, psdCeilingRate = 0, mivRate = 0, peakErosionFlux = 0;
     const latProfile = { N: new Float64Array(map.nLat), S: new Float64Array(map.nLat) };
     grid.cells.forEach((cell, c) => {
@@ -98,7 +115,8 @@ export function assemble(settings, orbit, map) {
         totalSputter[c] = map.flux[c] * sp.totalPerProton;
         naSputter[c] = map.flux[c] * sp.naPerProton;
         psd[c] = psdNaFlux(cosZ, orbit.rAU);
-        tempK[c] = surfaceTemperatureK(cosZ, orbit.rAU);
+        tempEqK[c] = surfaceTemperatureK(cosZ, orbit.rAU);
+        tempK[c] = thermal ? thermal[c] : tempEqK[c];
         naSputterRate += naSputter[c] * A;
         psdRate += psd[c] * A;
         psdCeilingRate += psdNaFluxPhotonLimited(cosZ, orbit.rAU) * A;
@@ -107,11 +125,21 @@ export function assemble(settings, orbit, map) {
         latProfile[cell.lat >= 0 ? 'N' : 'S'][cell.i] += naSputter[c] * A;
     });
     const rad = radiationAccel(orbit.rAU, orbit.vrKms);
+    // Loss cone of the busiest cusp line in each hemisphere (one trace each).
+    const lossCone = { N: null, S: null };
+    const model = buildModel({ pdynNPa: w.pdynNPa, imf: imfMSO(w, settings.knobs.sector), kPen: settings.knobs.kPen });
+    for (const h of ['N', 'S']) {
+        let best = -1, bc = -1;
+        grid.cells.forEach((cell, c) => { if (map.kind[c] === 1 && (cell.lat >= 0) === (h === 'N') && map.flux[c] > best) { best = map.flux[c]; bc = c; } });
+        if (bc >= 0) lossCone[h] = { ...lossConeAt(model, grid.cells[bc].u), lat: grid.cells[bc].lat, lon: grid.cells[bc].lon };
+    }
     const Rbs = bowShockStandoff(map.Rss, w.Mms);
     const totalNa = naSputterRate + psdRate + mivRate;
     return {
-        orbit, wind: w, sputter: sp, Rbs,
-        cells: { naSputter, totalSputter, psd, tempK },
+        orbit, wind: w, sputter: sp, sputterBeam: beam, sputterSheath: sheath, plasma, lossCone, Rbs,
+        ionEnergy: useSheath ? 'sheath' : 'beam',
+        tempSource: thermal ? 'heat-flow' : 'instantaneous',
+        cells: { naSputter, totalSputter, psd, tempK, tempEqK },
         latProfile,
         rates: {
             ions: map.rates,

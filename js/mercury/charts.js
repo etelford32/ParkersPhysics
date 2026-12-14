@@ -69,12 +69,14 @@ function hover(canvas, tip, onMove, redraw) {
 }
 
 /**
- * Orbit chart: two panels on one true-anomaly axis.
+ * Orbit chart: three panels on one true-anomaly axis.
  *   top: sodium radiation push, % of surface gravity
- *   bottom: magnetopause standoff for the current wind (R_M), the surface at 1
+ *   middle: magnetopause standoff for the current wind (R_M), the surface at 1
+ *   bottom: the equatorial terminator's ground speed (km/h); below zero the
+ *           Sun backs up in Mercury's sky
  */
 export function drawOrbitChart(canvas, tip, data) {
-    const H = 300;
+    const H = 420;
     const draw = (hx) => {
         const { g, w } = setupCanvas(canvas, H);
         g.fillStyle = SURF; g.fillRect(0, 0, w, H);
@@ -88,22 +90,32 @@ export function drawOrbitChart(canvas, tip, data) {
         const yR = (v) => p2.y1 - (p2.y1 - p2.y0) * (v - rLo) / (rHi - rLo);
         const xt = [0, 60, 120, 180, 240, 300, 360].map(v => ({ v, label: v + '°' }));
         axes(g, p1, { xTicks: [], yTicks: [0, 20, 40].filter(v => v < aMax).map(v => ({ v, label: v + '%' })), yf: yA, xf });
-        axes(g, p2, { xTicks: xt, yTicks: [1, 1.2, 1.4, 1.6].filter(v => v > rLo && v < rHi).map(v => ({ v, label: v.toFixed(1) })), yf: yR, xf, xLabel: 'True anomaly (0° = perihelion)' });
+        axes(g, p2, { xTicks: [], yTicks: [1, 1.2, 1.4, 1.6].filter(v => v > rLo && v < rHi).map(v => ({ v, label: v.toFixed(1) })), yf: yR, xf });
+        const p3 = { x0, x1, y0: 300, y1: 382 };
+        const sLo = -1, sHi = 7;
+        const yS = (v) => p3.y1 - (p3.y1 - p3.y0) * (v - sLo) / (sHi - sLo);
+        // the Sun-reversal window, shaded
+        g.fillStyle = 'rgba(231,102,36,0.10)';
+        for (const [a, b] of [[0, data.retroDeg], [360 - data.retroDeg, 360]]) g.fillRect(xf(a), p3.y0, xf(b) - xf(a), p3.y1 - p3.y0);
+        axes(g, p3, { xTicks: xt, yTicks: [0, 2, 4, 6].map(v => ({ v, label: String(v) })), yf: yS, xf, xLabel: 'True anomaly (0° = perihelion)' });
+        g.strokeStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.moveTo(x0, yS(0)); g.lineTo(x1, yS(0)); g.stroke();
         g.fillStyle = INK; g.font = '600 11px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
         g.fillText('Sunlight push on a sodium atom, % of Mercury’s gravity', x0, 14);
         g.fillText('Magnetopause standoff for this wind (planet radii from the dipole)', x0, 154);
+        g.fillText('Speed of the terminator over the equator (km/h) — below 0 the Sun goes backwards', x0, 292);
         // Surface line
         g.strokeStyle = 'rgba(255,120,120,0.45)'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x0, yR(1)); g.lineTo(x1, yR(1)); g.stroke(); g.setLineDash([]);
         g.fillStyle = MUTED; g.font = '10px system-ui'; g.fillText('surface', x1 - 44, yR(1) - 4);
         line(g, data.points.map(p => [xf(p.nu), yA(p.pushPct)]), SERIES.orange);
         line(g, data.points.map(p => [xf(p.nu), yR(p.Rss)]), SERIES.blue);
+        line(g, data.points.map(p => [xf(p.nu), yS(p.termKmh)]), SERIES.aqua);
         // Now marker
         const nx = xf(data.nowNu);
-        g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(nx, p1.y0); g.lineTo(nx, p2.y1); g.stroke();
+        g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(nx, p1.y0); g.lineTo(nx, p3.y1); g.stroke();
         g.fillStyle = INK; g.font = '10px system-ui'; g.textAlign = 'center'; g.fillText(data.nowLabel, nx, p1.y0 - 2);
-        if (hx != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.beginPath(); g.moveTo(hx, p1.y0); g.lineTo(hx, p2.y1); g.stroke(); }
+        if (hx != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.beginPath(); g.moveTo(hx, p1.y0); g.lineTo(hx, p3.y1); g.stroke(); }
         const here = data.now;
-        for (const [y, c] of [[yA(here.pushPct), SERIES.orange], [yR(here.Rss), SERIES.blue]]) {
+        for (const [y, c] of [[yA(here.pushPct), SERIES.orange], [yR(here.Rss), SERIES.blue], [yS(here.termKmh), SERIES.aqua]]) {
             g.fillStyle = c; g.beginPath(); g.arc(nx, y, 4, 0, Math.PI * 2); g.fill(); g.strokeStyle = SURF; g.lineWidth = 2; g.stroke();
         }
     };
@@ -118,7 +130,8 @@ export function drawOrbitChart(canvas, tip, data) {
         if (px < draw.x0 || px > draw.x1) return null;
         const p = nearest(px);
         return { x: draw.xf(p.nu), lines: [`True anomaly ${p.nu.toFixed(0)}°`, `Distance ${p.rAU.toFixed(3)} AU · radial speed ${p.vr.toFixed(1)} km/s`,
-            `Sodium push ${p.pushPct.toFixed(0)}% of g (${p.accel.toFixed(2)} m/s²)`, `Magnetopause ${p.Rss.toFixed(2)} R_M`] };
+            `Sodium push ${p.pushPct.toFixed(0)}% of g (${p.accel.toFixed(2)} m/s²)`, `Magnetopause ${p.Rss.toFixed(2)} R_M`,
+            `Terminator ${p.termKmh >= 0 ? 'moves' : 'BACKS UP'} at ${Math.abs(p.termKmh).toFixed(2)} km/h`] };
     }, draw);
 }
 
@@ -224,4 +237,260 @@ export function drawLatitudeChart(canvas, tip, data) {
 function niceStep(max) {
     const raw = max / 4, e = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / e;
     return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * e;
+}
+
+
+// ── Thermal charts ──────────────────────────────────────────────────────────
+
+/**
+ * A solar day at one place: surface temperature against Earth days after
+ * local midnight, three latitudes, with the instantaneous-equilibrium
+ * equator dashed. Sunrise / sunset ticks along the top.
+ */
+export function drawDayChart(canvas, tip, data) {
+    const H = 300;
+    const draw = (hx) => {
+        const { g, w } = setupCanvas(canvas, H);
+        g.fillStyle = SURF; g.fillRect(0, 0, w, H);
+        const box = { x0: 52, x1: w - 14, y0: 26, y1: H - 42 };
+        const D = data.dayDays, tLo = 50, tHi = 760;
+        const xf = (d) => box.x0 + (box.x1 - box.x0) * d / D;
+        const yf = (t) => box.y1 - (box.y1 - box.y0) * (t - tLo) / (tHi - tLo);
+        // night shading at the equator (Sun's centre below the horizon)
+        g.fillStyle = 'rgba(120,140,200,0.06)';
+        for (const [a, b] of data.nights) g.fillRect(xf(a), box.y0, xf(b) - xf(a), box.y1 - box.y0);
+        axes(g, box, { xTicks: [0, 22, 44, 66, 88, 110, 132, 154, 176].map(v => ({ v, label: String(v) })),
+            yTicks: [100, 200, 300, 400, 500, 600, 700].map(v => ({ v, label: v + ' K' })), xf, yf,
+            xLabel: 'Earth days after local midnight (one Mercury solar day = 176 Earth days)' });
+        const cols = [SERIES.blue, SERIES.orange, SERIES.aqua];
+        line(g, data.eq.map(p => [xf(p.d), yf(p.Teq)]), 'rgba(207,214,234,0.55)', { dash: [4, 4], width: 1.5 });
+        data.series.forEach((s, k) => line(g, s.pts.map(p => [xf(p.d), yf(p.T)]), cols[k]));
+        g.fillStyle = INK; g.font = '10px system-ui'; g.textAlign = 'center';
+        for (const ev of data.events) {
+            const x = xf(ev.d); g.strokeStyle = ev.kind === 'rise' ? SERIES.blue : SERIES.orange; g.lineWidth = 1.5;
+            g.beginPath(); g.moveTo(x, box.y0 - 8); g.lineTo(x, box.y0 + 2); g.stroke();
+            g.fillStyle = MUTED; g.fillText(ev.kind === 'rise' ? '↑' : '↓', x, box.y0 - 11);
+        }
+        if (hx != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, box.y0); g.lineTo(hx, box.y1); g.stroke(); }
+        draw.box = box; draw.xinv = (px) => D * (px - box.x0) / (box.x1 - box.x0);
+    };
+    draw(null);
+    hover(canvas, tip, (px) => {
+        if (px < draw.box.x0 || px > draw.box.x1) return null;
+        const d = draw.xinv(px);
+        const near = (arr) => arr.reduce((b, p) => Math.abs(p.d - d) < Math.abs(b.d - d) ? p : b, arr[0]);
+        const e = near(data.eq);
+        const lines = [`Day ${d.toFixed(1)} after local midnight · ${e.rAU.toFixed(3)} AU`];
+        data.series.forEach(s => { const p = near(s.pts); lines.push(`${s.label}: ${p.T.toFixed(0)} K`); });
+        lines.push(`Equator, no heat storage: ${e.Teq.toFixed(0)} K`);
+        return { x: px, lines };
+    }, draw);
+}
+
+/** Landers at the dawn and dusk terminators: T against Earth days from now. */
+export function drawTerminatorChart(canvas, tip, data) {
+    const H = 280;
+    const draw = (hx) => {
+        const { g, w } = setupCanvas(canvas, H);
+        g.fillStyle = SURF; g.fillRect(0, 0, w, H);
+        const box = { x0: 52, x1: w - 14, y0: 16, y1: H - 42 };
+        const t = data.dawn.t, tLo = t[0], tHi = t[t.length - 1];
+        const all = [...data.dawn.T, ...data.dusk.T, ...data.dawn.Teq, ...data.dusk.Teq];
+        const yLo = 50, yHi = Math.max(250, Math.ceil(Math.max(...all) / 50) * 50 + 20);
+        const xf = (d) => box.x0 + (box.x1 - box.x0) * (d - tLo) / (tHi - tLo);
+        const yf = (v) => box.y1 - (box.y1 - box.y0) * (v - yLo) / (yHi - yLo);
+        const yt = []; for (let v = 100; v < yHi; v += yHi > 450 ? 100 : 50) yt.push({ v, label: v + ' K' });
+        const xt = []; for (let v = Math.ceil(tLo); v <= tHi; v += 2) xt.push({ v, label: (v > 0 ? '+' : '') + v });
+        axes(g, box, { xTicks: xt, yTicks: yt, xf, yf, xLabel: 'Earth days from the orbit point in use' });
+        g.strokeStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.moveTo(xf(0), box.y0); g.lineTo(xf(0), box.y1); g.stroke();
+        line(g, t.map((d, k) => [xf(d), yf(data.dawn.Teq[k])]), SERIES.blue, { dash: [4, 4], width: 1.3 });
+        line(g, t.map((d, k) => [xf(d), yf(data.dusk.Teq[k])]), SERIES.orange, { dash: [4, 4], width: 1.3 });
+        line(g, t.map((d, k) => [xf(d), yf(data.dawn.T[k])]), SERIES.blue);
+        line(g, t.map((d, k) => [xf(d), yf(data.dusk.T[k])]), SERIES.orange);
+        if (hx != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, box.y0); g.lineTo(hx, box.y1); g.stroke(); }
+        draw.box = box; draw.xinv = (px) => tLo + (tHi - tLo) * (px - box.x0) / (box.x1 - box.x0);
+    };
+    draw(null);
+    hover(canvas, tip, (px) => {
+        if (px < draw.box.x0 || px > draw.box.x1) return null;
+        const d = draw.xinv(px);
+        let k = 0; data.dawn.t.forEach((v, i) => { if (Math.abs(v - d) < Math.abs(data.dawn.t[k] - d)) k = i; });
+        const pct = (u) => `${Math.round(100 * u)}% of the Sun’s disc up`;
+        return { x: px, lines: [`${d >= 0 ? '+' : ''}${data.dawn.t[k].toFixed(2)} Earth days (${(data.dawn.t[k] * 24).toFixed(0)} h)`,
+            `Dawn lander: ${data.dawn.T[k].toFixed(0)} K (no storage ${data.dawn.Teq[k].toFixed(0)} K) · ${pct(data.dawn.up[k])}`,
+            `Dusk lander: ${data.dusk.T[k].toFixed(0)} K (no storage ${data.dusk.Teq[k].toFixed(0)} K) · ${pct(data.dusk.up[k])}`] };
+    }, draw);
+}
+
+/** Below the ground: depth (down) against temperature, daily range shaded. */
+export function drawDepthChart(canvas, tip, data) {
+    const H = 280;
+    const draw = (hy) => {
+        const { g, w } = setupCanvas(canvas, H);
+        g.fillStyle = SURF; g.fillRect(0, 0, w, H);
+        const box = { x0: 58, x1: w - 14, y0: 14, y1: H - 42 };
+        const zMax = 0.5, tLo = 50, tHi = 760;
+        const xf = (t) => box.x0 + (box.x1 - box.x0) * (t - tLo) / (tHi - tLo);
+        const yf = (z) => box.y0 + (box.y1 - box.y0) * Math.sqrt(Math.min(z, zMax) / zMax);
+        const p = data.profile, z = p.z;
+        // daily range band
+        g.fillStyle = 'rgba(207,214,234,0.10)'; g.beginPath();
+        z.forEach((zz, i) => { if (zz <= zMax) (i ? g.lineTo : g.moveTo).call(g, xf(p.min[i]), yf(zz)); });
+        for (let i = z.length - 1; i >= 0; i--) if (z[i] <= zMax) g.lineTo(xf(p.max[i]), yf(z[i]));
+        g.closePath(); g.fill();
+        const zt = [0, 0.01, 0.05, 0.1, 0.2, 0.3, 0.5].map(v => ({ v, label: v === 0 ? 'surface' : (v * 100) + ' cm' }));
+        g.font = '11px system-ui, sans-serif'; g.fillStyle = MUTED; g.strokeStyle = GRID;
+        for (const tk of zt) { const y = yf(tk.v); g.beginPath(); g.moveTo(box.x0, y); g.lineTo(box.x1, y); g.stroke(); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(tk.label, box.x0 - 6, y); }
+        for (const v of [100, 200, 300, 400, 500, 600, 700]) { g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(v + ' K', xf(v), box.y1 + 5); }
+        g.textAlign = 'center'; g.fillText('Temperature (depth axis stretched near the surface)', (box.x0 + box.x1) / 2, box.y1 + 20);
+        const cols = { dawn: SERIES.blue, noon: SERIES.orange, dusk: SERIES.aqua };
+        for (const k of ['dawn', 'noon', 'dusk']) line(g, z.map((zz, i) => [xf(p[k][i]), zz <= zMax ? yf(zz) : NaN]), cols[k]);
+        line(g, z.map((zz, i) => [xf(p.mean[i]), zz <= zMax ? yf(zz) : NaN]), 'rgba(207,214,234,0.6)', { dash: [3, 3], width: 1.2 });
+        if (hy != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(box.x0, hy); g.lineTo(box.x1, hy); g.stroke(); }
+        draw.box = box; draw.zinv = (py) => zMax * Math.pow((py - box.y0) / (box.y1 - box.y0), 2);
+    };
+    draw(null);
+    // hover on the depth axis (vertical crosshair is horizontal here)
+    canvas.onpointermove = (ev) => {
+        const r = canvas.getBoundingClientRect(), py = ev.clientY - r.top;
+        if (py < draw.box.y0 || py > draw.box.y1) { tip.hidden = true; draw(null); return; }
+        const zq = draw.zinv(py), p = data.profile;
+        let i = 0; p.z.forEach((zz, k) => { if (Math.abs(zz - zq) < Math.abs(p.z[i] - zq)) i = k; });
+        draw(py);
+        tip.textContent = [`Depth ${(p.z[i] * 100).toFixed(1)} cm`, `dawn ${p.dawn[i].toFixed(0)} K · noon ${p.noon[i].toFixed(0)} K · dusk ${p.dusk[i].toFixed(0)} K`,
+            `range over the day ${p.min[i].toFixed(0)}–${p.max[i].toFixed(0)} K (mean ${p.mean[i].toFixed(0)} K)`].join('\n');
+        tip.hidden = false; tip.style.left = Math.min(window.innerWidth - 290, ev.clientX + 14) + 'px'; tip.style.top = (ev.clientY + 14) + 'px';
+    };
+    canvas.onpointerleave = () => { tip.hidden = true; draw(null); };
+}
+
+// ── Plasma and radiation charts ─────────────────────────────────────────────
+
+/**
+ * Cusp ion energy spectra per log energy (H⁺ blue, He²⁺ orange), each scaled
+ * to its peak; dashed: the same weighted by the sputter yield (where the
+ * sputtered atoms come from). Thin verticals: the cold-beam energies.
+ */
+export function drawSpectrumChart(canvas, tip, data) {
+    const H = 260;
+    const draw = (hx) => {
+        const { g, w } = setupCanvas(canvas, H);
+        g.fillStyle = SURF; g.fillRect(0, 0, w, H);
+        const box = { x0: 44, x1: w - 14, y0: 16, y1: H - 42 };
+        const eLo = 0.01, eHi = 50;
+        const xf = (e) => box.x0 + (box.x1 - box.x0) * Math.log10(e / eLo) / Math.log10(eHi / eLo);
+        const yf = (v) => box.y1 - (box.y1 - box.y0) * v;
+        axes(g, box, { xTicks: logTicks(0.01, eHi).map(t => ({ ...t, label: t.v >= 1 ? String(t.v) : String(t.v) })),
+            yTicks: [0, 0.5, 1].map(v => ({ v, label: v.toFixed(1) })), xf, yf, xLabel: 'Ion energy at the ground (keV)' });
+        for (const s of data.series) {
+            const c = s.ion === 'H' ? SERIES.blue : SERIES.orange;
+            line(g, s.flux.map(([e, v]) => [xf(e), yf(v)]), c);
+            line(g, s.weighted.map(([e, v]) => [xf(e), yf(v)]), c, { dash: [5, 4], width: 1.6 });
+            const xb = xf(s.beamKeV); g.strokeStyle = c; g.globalAlpha = 0.6; g.lineWidth = 1; g.setLineDash([2, 3]);
+            g.beginPath(); g.moveTo(xb, box.y0); g.lineTo(xb, box.y1); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+        }
+        if (hx != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, box.y0); g.lineTo(hx, box.y1); g.stroke(); }
+        draw.box = box; draw.xinv = (px) => eLo * Math.pow(eHi / eLo, (px - box.x0) / (box.x1 - box.x0));
+    };
+    draw(null);
+    hover(canvas, tip, (px) => {
+        if (px < draw.box.x0 || px > draw.box.x1) return null;
+        const E = draw.xinv(px);
+        const lines = [`Energy ${fmt(E, 3)} keV`];
+        for (const s of data.series) {
+            const near = (arr) => arr.reduce((b, p) => Math.abs(Math.log(p[0] / E)) < Math.abs(Math.log(b[0] / E)) ? p : b, arr[0]);
+            lines.push(`${s.label}: ions ${fmt(near(s.flux)[1], 2)} · sputtering ${fmt(near(s.weighted)[1], 2)} (of peak) · yield ${fmt(s.yieldAt(E), 3)}`);
+        }
+        return { x: px, lines };
+    }, draw);
+}
+
+/**
+ * The solar spectrum around the Na D2 line (residual intensity) with where
+ * Mercury's sodium sees it: the sweep over the orbit shaded, today's point.
+ */
+export function drawLineProfileChart(canvas, tip, data) {
+    const H = 240;
+    const draw = (hx) => {
+        const { g, w } = setupCanvas(canvas, H);
+        g.fillStyle = SURF; g.fillRect(0, 0, w, H);
+        const box = { x0: 50, x1: w - 14, y0: 14, y1: H - 42 };
+        const xLo = -1.2, xHi = 1.2;
+        const xf = (d) => box.x0 + (box.x1 - box.x0) * (d - xLo) / (xHi - xLo);
+        const yf = (v) => box.y1 - (box.y1 - box.y0) * v;
+        g.fillStyle = 'rgba(231,102,36,0.12)'; g.fillRect(xf(-data.sweepA), box.y0, xf(data.sweepA) - xf(-data.sweepA), box.y1 - box.y0);
+        axes(g, box, { xTicks: [-1, -0.5, 0, 0.5, 1].map(v => ({ v, label: (v > 0 ? '+' : '') + v + ' Å' })),
+            yTicks: [0, 0.25, 0.5, 0.75, 1].map(v => ({ v, label: v.toFixed(2) })), xf, yf,
+            xLabel: 'Wavelength the sodium atom sees, from the D2 line centre' });
+        line(g, data.profile.map(([d, v]) => [xf(d), yf(v)]), SERIES.blue);
+        const n = data.now; g.fillStyle = SERIES.orange; g.beginPath(); g.arc(xf(n.dA), yf(n.R), 5, 0, Math.PI * 2); g.fill(); g.strokeStyle = SURF; g.lineWidth = 2; g.stroke();
+        if (hx != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, box.y0); g.lineTo(hx, box.y1); g.stroke(); }
+        draw.box = box; draw.xinv = (px) => xLo + (xHi - xLo) * (px - box.x0) / (box.x1 - box.x0);
+    };
+    draw(null);
+    hover(canvas, tip, (px) => {
+        if (px < draw.box.x0 || px > draw.box.x1) return null;
+        const d = draw.xinv(px);
+        return { x: px, lines: [`${d >= 0 ? '+' : ''}${d.toFixed(2)} Å from line centre = radial speed ${(d / data.aPerKms).toFixed(1)} km/s`, `Sunlight there: ${(100 * data.Rat(d)).toFixed(0)}% of the continuum`] };
+    }, draw);
+}
+
+// ── Particle paths ──────────────────────────────────────────────────────────
+
+/**
+ * Panels of trajectories projected on the noon–midnight (x–z) plane, equal
+ * aspect, the planet drawn at true size, Sun to the right.
+ * panel: {title, extent:[x0,x1,z0,z1], paths:[{pts:[[x,z]],color,dash,width}], curves:[...]}
+ */
+export function drawPathsChart(canvas, tip, data) {
+    const n = data.panels.length, gap = 14, PANEL_H = 340;
+    const cssW = canvas.clientWidth || canvas.parentElement.clientWidth || 600;
+    const stacked = cssW < 720;                       // phones: one panel per row
+    const H = stacked ? PANEL_H * n : PANEL_H;
+    const { g, w } = setupCanvas(canvas, H);
+    g.fillStyle = SURF; g.fillRect(0, 0, w, H);
+    const pw = stacked ? w - 2 * gap : (w - gap * (n + 1)) / n;
+    const boxes = [];
+    data.panels.forEach((P, k) => {
+        const bx0 = stacked ? gap : gap + k * (pw + gap);
+        const oy = stacked ? k * PANEL_H : 0;
+        const by0 = oy + 34, bh = PANEL_H - 34 - 30;
+        const [ex0, ex1, ez0, ez1] = P.extent;
+        const s = Math.min(pw / (ex1 - ex0), bh / (ez1 - ez0));
+        const cx = bx0 + pw / 2 - s * (ex0 + ex1) / 2, cz = by0 + bh / 2 + s * (ez0 + ez1) / 2;
+        const X = (x) => cx + s * x, Z = (z) => cz - s * z;
+        g.save(); g.beginPath(); g.rect(bx0, by0, pw, bh); g.clip();
+        g.fillStyle = '#080a10'; g.fillRect(bx0, by0, pw, bh);
+        // shadow cylinder
+        g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(bx0, Z(1), X(0) - bx0, Z(-1) - Z(1));
+        for (const c of P.curves || []) line(g, c.pts.map(([x, z]) => [X(x), Z(z)]), c.color, { dash: c.dash, width: c.width || 1 });
+        // planet: day half lit
+        g.fillStyle = '#3b3d45'; g.beginPath(); g.arc(X(0), Z(0), s, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#9a958c'; g.beginPath(); g.arc(X(0), Z(0), s, -Math.PI / 2, Math.PI / 2); g.fill();
+        for (const p of P.paths) line(g, p.pts.map(([x, z]) => [X(x), Z(z)]), p.color, { dash: p.dash, width: p.width || 1.4 });
+        for (const m of P.marks || []) {
+            g.fillStyle = m.color; g.strokeStyle = SURF; g.lineWidth = 2;
+            g.beginPath(); g.arc(X(m.x), Z(m.z), 4.5, 0, Math.PI * 2); g.fill(); g.stroke();
+            if (m.label) { g.fillStyle = INK; g.font = '10px system-ui'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(m.label, X(m.x) + 8, Z(m.z)); }
+        }
+        g.restore();
+        g.strokeStyle = 'rgba(255,255,255,0.18)'; g.strokeRect(bx0 + 0.5, by0 + 0.5, pw - 1, bh - 1);
+        g.fillStyle = INK; g.font = '600 11px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+        g.fillText(P.title, bx0, oy + 14);
+        g.fillStyle = MUTED; g.font = '10px system-ui'; g.fillText(P.sub || '', bx0, oy + 27);
+        const sb = s * (P.scaleRM || 1);
+        g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(bx0 + 8, by0 + bh + 12); g.lineTo(bx0 + 8 + sb, by0 + bh + 12); g.stroke();
+        g.fillStyle = MUTED; g.fillText(P.scaleLabel || '1 Mercury radius', bx0 + 14 + sb, by0 + bh + 16);
+        g.textAlign = 'right'; g.fillText('Sun →', bx0 + pw - 4, by0 + bh + 16);
+        boxes.push({ bx0, by0, pw, bh, X, Z, s, P });
+    });
+    canvas.onpointermove = (ev) => {
+        const r = canvas.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
+        const b = boxes.find(b => px >= b.bx0 && px <= b.bx0 + b.pw && py >= b.by0 && py <= b.by0 + b.bh);
+        if (!b || !b.P.hover) { tip.hidden = true; return; }
+        const x = (px - b.X(0)) / b.s, z = -(py - b.Z(0)) / b.s;
+        tip.textContent = b.P.hover(x, z); tip.hidden = false;
+        tip.style.left = Math.min(window.innerWidth - 290, ev.clientX + 14) + 'px'; tip.style.top = (ev.clientY + 14) + 'px';
+    };
+    canvas.onpointerleave = () => { tip.hidden = true; };
 }
