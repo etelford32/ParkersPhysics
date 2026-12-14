@@ -16,6 +16,20 @@
  * one-shot placement the page calls when the focus or the event changes;
  * nothing re-aims the camera per frame (the page may start a flight, it may
  * not hold the camera). Renders ON DEMAND: a control change or new geometry.
+ *
+ * Geometry is CACHED by the arrays it came from: a tube is tessellated once
+ * per field line and a shell's mesh once per build, so a colour / focus /
+ * toggle change only swaps materials or a colour attribute (measured on the
+ * live train: 42 ms of tessellation per repaint before). Anything not used by
+ * a call is disposed at the end of it (`_prune`), so a new build frees the old.
+ *
+ * Two renderer tiers (`this.tier`, read from WEBGL_debug_renderer_info as the
+ * other pages do): a SOFTWARE rasteriser (SwiftShader, llvmpipe) gets 6-sided
+ * tubes, ≤ 600 segments a line, pixel ratio ≤ 1.5 and no damping; a real GPU
+ * gets 10-sided tubes, up to two segments per traced point (≤ 1600), pixel
+ * ratio ≤ 2 and damped orbiting (a render loop only while the camera settles).
+ * Nothing physical changes between tiers — only how finely the same lines
+ * are drawn. `?t3dtier=software|gpu` forces one.
  */
 
 const AU_KM = 1.495978707e8;
@@ -30,6 +44,24 @@ async function loadThree() {
 
 const hex = (c) => new THREE.Color(c);
 
+/** How finely the same lines are drawn on each renderer tier. */
+export const TIER = {
+    software: { radial: 6, segPerPoint: 1, maxSegments: 600, maxPixelRatio: 1.5, damping: false },
+    gpu:      { radial: 10, segPerPoint: 2, maxSegments: 1600, maxPixelRatio: 2, damping: true },
+};
+
+/** 'software' for SwiftShader / llvmpipe / Microsoft Basic Render, else 'gpu'. */
+export function rendererTier(renderer) {
+    const forced = new URLSearchParams(globalThis.location?.search || '').get('t3dtier');
+    if (forced === 'software' || forced === 'gpu') return forced;
+    try {
+        const gl = renderer.getContext();
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+        return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name) ? 'software' : 'gpu';
+    } catch { return 'gpu'; }
+}
+
 export class TrainView3D {
     constructor(canvas, labelHost) {
         this.canvas = canvas;
@@ -41,16 +73,22 @@ export class TrainView3D {
 
     _init() {
         const T = THREE;
-        this.renderer = new T.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false });
+        this.renderer = new T.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
         this.renderer.setClearColor(0x05070d, 1);
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.tier = rendererTier(this.renderer);
+        this.q = TIER[this.tier];
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.maxPixelRatio));
+        this._tubes = new Map();   // points array → { key, geometry }
+        this._shells = new Map();  // positions array → { geometry, wire }
+        this._mats = new Map();    // material key → material
         this.renderer.localClippingEnabled = true;
         this.scene = new T.Scene();
         this.camera = new T.PerspectiveCamera(38, 1, 1e-4, 50);
         this.camera.up.set(0, 1, 0);           // before the controls: they cache it
         this.camera.position.set(0.6, 0.5, 1.4);
         this.controls = new OrbitControls(this.camera, this.canvas);
-        this.controls.enableDamping = false;
+        this.controls.enableDamping = this.q.damping;
+        this.controls.dampingFactor = 0.12;
         this.controls.addEventListener('change', () => this.requestRender());
         this.scene.add(new T.AmbientLight(0x8090b0, 0.55));
         const sunLight = new T.PointLight(0xfff1d6, 2.2, 0, 0);
@@ -101,11 +139,23 @@ export class TrainView3D {
         this.camera.updateProjectionMatrix();
     }
 
+    // Meshes are thin wrappers over cached geometry and materials: removing
+    // them disposes nothing; `_prune` frees what the last call did not use.
     _clear() {
-        for (const o of [...this.content.children]) {
-            this.content.remove(o);
-            o.traverse?.((c) => { c.geometry?.dispose(); c.material?.dispose?.(); });
-        }
+        for (const o of [...this.content.children]) this.content.remove(o);
+    }
+
+    _material(key, make) {
+        let m = this._mats.get(key);
+        if (!m) { m = make(); this._mats.set(key, m); }
+        m.userData.used = this._gen;
+        return m;
+    }
+
+    _prune() {
+        for (const [k, v] of this._tubes) if (v.used !== this._gen) { v.geometry.dispose(); this._tubes.delete(k); }
+        for (const [k, v] of this._shells) if (v.used !== this._gen) { v.geometry.dispose(); v.wire.dispose(); this._shells.delete(k); }
+        for (const [k, m] of this._mats) if (m.userData.used !== this._gen) { m.dispose(); this._mats.delete(k); }
     }
 
     /**
@@ -116,6 +166,8 @@ export class TrainView3D {
      */
     setGeometry({ shells = [], lines = [], labels = [], cut = null }) {
         const T = THREE;
+        const t0 = performance.now();
+        this._gen = (this._gen || 0) + 1;
         this._clear();
         // `cut` = { normal (helio unit), point (km) }: shells are cut open on
         // that plane (the half the normal points into is removed) so the
@@ -123,45 +175,72 @@ export class TrainView3D {
         const clip = cut ? [new T.Plane().setFromNormalAndCoplanarPoint(
             new T.Vector3(...toScene(cut.normal.map((v) => -v * AU_KM))).normalize(),
             new T.Vector3(...toScene(cut.point)))] : [];
+        const clipKey = cut ? cut.normal.map((v) => v.toFixed(6)).join(',') : '-';
+        let tessellated = 0;
         for (const s of shells) {
-            const g = new T.BufferGeometry();
-            const pos = new Float32Array(s.positions.length);
-            for (let k = 0; k < s.positions.length; k += 3) {
-                const q = toScene([s.positions[k], s.positions[k + 1], s.positions[k + 2]]);
-                pos[k] = q[0]; pos[k + 1] = q[1]; pos[k + 2] = q[2];
+            let c = this._shells.get(s.positions);
+            if (!c) {
+                const g = new T.BufferGeometry();
+                const pos = new Float32Array(s.positions.length);
+                for (let k = 0; k < s.positions.length; k += 3) {
+                    const q = toScene([s.positions[k], s.positions[k + 1], s.positions[k + 2]]);
+                    pos[k] = q[0]; pos[k + 1] = q[1]; pos[k + 2] = q[2];
+                }
+                g.setAttribute('position', new T.BufferAttribute(pos, 3));
+                g.setIndex(new T.BufferAttribute(s.indices, 1));
+                g.computeVertexNormals();
+                c = { geometry: g, wire: new T.WireframeGeometry(g), colors: null };
+                this._shells.set(s.positions, c);
+                tessellated++;
             }
-            g.setAttribute('position', new T.BufferAttribute(pos, 3));
-            g.setAttribute('color', new T.BufferAttribute(s.colors, 3));
-            g.setIndex(new T.BufferAttribute(s.indices, 1));
-            g.computeVertexNormals();
-            const m = new T.MeshStandardMaterial({
-                vertexColors: true, transparent: true, opacity: s.opacity ?? 0.32, side: T.DoubleSide,
+            c.used = this._gen;
+            if (c.colors !== s.colors) {   // only the colour attribute changes
+                c.geometry.setAttribute('color', new T.BufferAttribute(s.colors, 3));
+                c.colors = s.colors;
+            }
+            const op = s.opacity ?? 0.32;
+            const m = this._material(`shell|${op}|${clipKey}`, () => new T.MeshStandardMaterial({
+                vertexColors: true, transparent: true, opacity: op, side: T.DoubleSide,
                 depthWrite: false, roughness: 0.55, metalness: 0.0, clippingPlanes: clip,
-            });
-            const mesh = new T.Mesh(g, m);
+            }));
+            const mesh = new T.Mesh(c.geometry, m);
             mesh.renderOrder = 2;
             this.content.add(mesh);
             if (s.edges !== false) {
-                const wire = new T.LineSegments(new T.WireframeGeometry(g), new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.035, depthWrite: false, clippingPlanes: clip }));
+                const wm = this._material(`wire|${clipKey}`, () => new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.035, depthWrite: false, clippingPlanes: clip }));
+                const wire = new T.LineSegments(c.wire, wm);
                 wire.renderOrder = 3;
                 this.content.add(wire);
             }
         }
+        const q = this.q;
         for (const L of lines) {
             if (!L.points || L.points.length < 2) continue;
-            const pts = L.points.map((p) => new T.Vector3(...toScene(p)));
-            const curve = new T.CatmullRomCurve3(pts, !!L.closed);
-            const seg = Math.min(1200, Math.max(16, pts.length));
-            const tube = new T.TubeGeometry(curve, seg, L.width ?? 0.0012, 6, !!L.closed);
-            const m = new T.MeshStandardMaterial({
-                color: hex(L.color), emissive: hex(L.color), emissiveIntensity: L.glow ?? 0.35,
-                roughness: 0.4, transparent: (L.opacity ?? 1) < 1, opacity: L.opacity ?? 1,
-            });
-            const mesh = new T.Mesh(tube, m);
+            const w = L.width ?? 0.0012, closed = !!L.closed;
+            const key = `${w}|${closed}`;
+            let c = this._tubes.get(L.points);
+            if (!c || c.key !== key) {
+                c?.geometry.dispose();
+                const pts = L.points.map((p) => new T.Vector3(...toScene(p)));
+                const curve = new T.CatmullRomCurve3(pts, closed);
+                const seg = Math.min(q.maxSegments, Math.max(16, Math.round(pts.length * q.segPerPoint)));
+                c = { key, geometry: new T.TubeGeometry(curve, seg, w, q.radial, closed) };
+                this._tubes.set(L.points, c);
+                tessellated++;
+            }
+            c.used = this._gen;
+            const op = L.opacity ?? 1, glow = L.glow ?? 0.35;
+            const m = this._material(`line|${L.color}|${glow}|${op}`, () => new T.MeshStandardMaterial({
+                color: hex(L.color), emissive: hex(L.color), emissiveIntensity: glow,
+                roughness: 0.4, transparent: op < 1, opacity: op,
+            }));
+            const mesh = new T.Mesh(c.geometry, m);
             mesh.renderOrder = 1;
             this.content.add(mesh);
         }
+        this._prune();
         this.labels = labels;
+        this.stats = { tier: this.tier, setMs: performance.now() - t0, tessellated, tubes: this._tubes.size, shells: this._shells.size, materials: this._mats.size };
         this.requestRender();
     }
 
@@ -194,6 +273,9 @@ export class TrainView3D {
 
     render() {
         if (!this.renderer) return;
+        // Damped orbiting (GPU tier): update() fires 'change' while the camera
+        // is still settling, which requests the next frame; it stops by itself.
+        if (this.controls.enableDamping) this.controls.update();
         this.head.position.copy(this.camera.position);
         this.renderer.render(this.scene, this.camera);
         this._drawLabels();

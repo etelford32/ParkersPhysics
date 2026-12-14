@@ -1240,6 +1240,25 @@ changes the train (the live page on every `recompute()`); a build in progress
 read the old train and is discarded. Gannon DEMO at +40 h: rope 1 winds 4.0
 turns (τ 4), rope 2 −4.9 (τ 5).
 
+**Renderer cost and the two tiers (2026-12-14).** The view is rebuilt from the
+model only when the train or the hour changes; a colour or cut switch reuses the
+tessellated tubes (cached by their point arrays) and the shells (cached by their
+positions, only the colour attribute swapped), and anything the current call did
+not use is disposed. MEASURED on SwiftShader (the live train, 2 ropes, 18 lines):
+a colour switch went from 42 ms of re-tessellation to 0.4 ms, 30 draw calls,
+82 k triangles. The renderer picks a TIER from `WEBGL_debug_renderer_info`: a
+software rasteriser (SwiftShader / llvmpipe / softpipe) draws 6-sided tubes with
+one segment per traced point and pixel ratio ≤ 1.5; a GPU draws 10-sided tubes
+at two segments per point (≤ 1600), pixel ratio ≤ 2 and a damped camera
+(286 k triangles — the same lines, finer; gated). `?t3dtier=software|gpu` forces
+one. The GPU look itself has NOT been checked on real hardware.
+
+**Run on real data (2026-12-14).** DONKI's live catalogue (via the moved CCMC
+host) put two Earth-relevant CMEs in flight (12-10 12:32Z at 460 km/s,
+12-11 21:01Z at 639 km/s). At +86.9 h the panel draws rope 1 squeezed to 38 %
+of its free radius by its follower and winding 4.6–5.6 turns against τ 4 — a
+squeezed rope's lines no longer wind the free value — while rope 2 winds 4.0.
+
 ## 20. Evolving wake (v1.6 — releasing the frozen-at-launch approximation)
 
 §16 froze a follower's ambient at its launch (`w_eff = v_i(t_launch,j)`)

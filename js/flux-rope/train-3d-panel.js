@@ -294,6 +294,9 @@ export function mountTrain3d(o) {
         host.dataset.winding = B.ropes.map((r) => { const w = [...r.winding].sort((a, b) => a - b); return w.length ? w[Math.floor(w.length / 2)].toFixed(2) : ''; }).join(',');
         host.dataset.shellMin = B.ropes.map((r) => Math.min(...r.shell.radius).toFixed(3)).join(',');
         host.dataset.hours = (B.tS / 3600).toFixed(1);
+        host.dataset.tier = V.tier;
+        host.dataset.setMs = V.stats ? V.stats.setMs.toFixed(1) : '';
+        $('status').textContent = `drag to turn · wheel to zoom · right-drag to pan · ${V.tier === 'gpu' ? 'GPU: fine tubes, damped camera' : 'software renderer: coarse tubes'}`;
         const key = [];
         if (t3d.show.shell) key.push(t3d.colour === 'bz' ? `<i style="background:linear-gradient(90deg,#e5484d,#9aa3b5,#3e8bff)"></i>shell: Bz just inside, ±${bzMax.toFixed(1)} nT full scale (red south · blue north)`
             : t3d.colour === 'squeeze' ? `<i style="background:linear-gradient(90deg,#5d6680,${RECON})"></i>shell: pressed / peeled in from its free radius`

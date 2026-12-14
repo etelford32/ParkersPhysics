@@ -292,6 +292,48 @@ test.describe('compounding flux rope simulator (flux-rope-live.html)', () => {
         await page.locator('#frl-t3d-lines').uncheck();
         const off = await ropePx();
         expect(on, `rope px on ${on} off ${off}`).toBeGreaterThan(Math.max(400, 5 * off));
+        // Geometry is cached: a colour switch re-tessellates nothing, and a new
+        // build frees the old (the cache holds exactly what is drawn).
+        await page.locator('#frl-t3d-shell').check();
+        await page.locator('#frl-t3d-lines').check();
+        await page.locator('#frl-t3d [data-colour="bz"]').click();
+        const st = await page.evaluate(() => window.__frlTrain3d.stats);
+        expect(st.tessellated, JSON.stringify(st)).toBe(0);
+        expect(st.tier).toBe('software');   // SwiftShader in CI
+        const nLines = +(await p3.getAttribute('data-lines'));
+        expect(st.tubes).toBe(nLines);
+        await page.evaluate(() => { const t = document.getElementById('frl-time'); t.value = 60; t.dispatchEvent(new Event('input')); });
+        await p3.scrollIntoViewIfNeeded();
+        await expect(p3).toHaveAttribute('data-hours', '60.0', { timeout: 90_000 });
+        const st2 = await page.evaluate(() => window.__frlTrain3d.stats);
+        expect(st2.tubes, JSON.stringify(st2)).toBe(+(await p3.getAttribute('data-lines')));
+        expect(errors, errors.join('\n')).toHaveLength(0);
+    });
+
+    test('the ropes in 3-D: the GPU tier draws the same lines finer', async ({ page }) => {
+        test.setTimeout(180_000);
+        await page.route('**/services.swpc.noaa.gov/**', (r) => r.abort());
+        await page.route('**/api/donki/**', (r) => r.abort());
+        await page.route('**/api/noaa/**', (r) => r.abort());
+        await page.route('**/api/cme/**', (r) => r.abort());
+        const tris = async (tier) => {
+            await page.goto(`/flux-rope-live.html?t3dtier=${tier}`, { waitUntil: 'domcontentloaded' });
+            await expect(page.locator('#frl-s-phit')).not.toHaveText('—', { timeout: 30_000 });
+            await page.evaluate(() => {
+                const play = document.getElementById('frl-play'); if (play.textContent.includes('❚')) play.click();
+                const t = document.getElementById('frl-time'); t.value = 40; t.dispatchEvent(new Event('input'));
+            });
+            const p3 = page.locator('#frl-t3d');
+            await p3.scrollIntoViewIfNeeded();
+            await expect(p3).toHaveAttribute('data-hours', '40.0', { timeout: 90_000 });
+            await expect(p3).toHaveAttribute('data-tier', tier);
+            return page.evaluate(() => { const V = window.__frlTrain3d; V.render(); return { tris: V.renderer.info.render.triangles, lines: document.getElementById('frl-t3d').dataset.lines, winding: document.getElementById('frl-t3d').dataset.winding }; });
+        };
+        const sw = await tris('software'), gpu = await tris('gpu');
+        // Same physics, finer drawing: identical lines and windings, more triangles.
+        expect(gpu.lines).toBe(sw.lines);
+        expect(gpu.winding).toBe(sw.winding);
+        expect(gpu.tris, `${sw.tris} → ${gpu.tris}`).toBeGreaterThan(2 * sw.tris);
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
 });
