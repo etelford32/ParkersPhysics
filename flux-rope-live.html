@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <script src="js/preview-mode.js"></script>
+<script type="importmap">
+{"imports":{
+    "three":         "/js/vendor/three-0.160.0/three.module.js",
+    "three/addons/": "/js/vendor/three-0.160.0/jsm/"
+}}
+</script>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -124,6 +130,14 @@ body {
 .frl-kv .k { color:#8b94ad; }
 .frl-kv .v { color:#e4e9f5; text-align:right; font-variant-numeric:tabular-nums; }
 .frl-kv .v.on { color:#ffb454; }
+.frl-kink-cv { display:block; width:100%; height:190px; margin-top:10px; background:#0f1626; border-radius:8px; }
+.frl-kink-modes { height:118px; }
+.frl-train-health { list-style:none; margin:6px 0 0; padding:0; font-size:.7rem; line-height:1.45; color:#cdd5e4; }
+.frl-train-health li { padding:2px 0 2px 1.2em; text-indent:-1.2em; }
+.frl-train-health li[data-level="out"] b { color:#ffb36b; }
+.frl-train-health li[data-level="warn"] b { color:#ffe08a; }
+.frl-train-health li[data-level="ok"] b { color:#7fe6c3; }
+.frl-kink-key { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:baseline; }
 .frl-fine { font-size:.68rem; color:#68718a; line-height:1.5; margin-top:8px; }
 .frl-pair { font-size:.72rem; color:#cdd5e4; line-height:1.55; border-top:1px dashed rgba(90,110,160,.25); margin-top:8px; padding-top:8px; }
 .frl-pair b { color:#c792ea; font-weight:600; }
@@ -205,6 +219,7 @@ body {
             <div class="frl-stat"><div class="v" id="frl-s-minbz">—</div><div class="k">median min Bz</div></div>
         </div>
         <p id="frl-assim-status"></p>
+        <div id="frl-t3d"></div>
     </section>
 
     <aside>
@@ -227,8 +242,26 @@ body {
         </div>
 
         <div class="frl-panel" id="frl-kink-panel" data-verdict="">
-            <h2>Kink stability <span style="float:right;color:#68718a;text-transform:none;letter-spacing:0;">spec §22 · diagnostic</span></h2>
+            <h2>Kink &amp; higher-mode stability <span style="float:right;color:#68718a;text-transform:none;letter-spacing:0;">spec §22 · diagnostic</span></h2>
             <div id="frl-kink"><p class="frl-fine">waiting for the first ensemble…</p></div>
+            <canvas id="frl-kink-modes" class="frl-kink-cv frl-kink-modes" aria-label="each mode's e-folds for every rope, in the train and alone"></canvas>
+            <p class="frl-fine" style="margin-top:4px;">Bars: each fitted rope's e-folds before 1 AU for the
+            kink (m = 1) and the elliptical (m = 2) and triangular (m = 3) modes, walked along the
+            kernel's own trajectory for that rope in this train — a follower riding its leader's wake
+            arrives sooner, and the squeeze on a leader's rear raises its field. Ticks: the same rope
+            flown alone. In these force-free ropes the kink is the fastest mode; m = 2 wins only in a
+            rope barely longer than one turn AND fatter than any CME (radius &gt; 0.6 of its distance).</p>
+            <h3 style="font-size:.74rem;color:#cdd5e4;margin:12px 0 0;font-weight:600;">How the train model holds up</h3>
+            <p class="frl-fine" style="margin-top:4px;">Where this train stays inside the model — measured on the
+            kernel's own trajectories (the interaction map below the charts marks the same events: ✕ where a
+            rope passes through the one ahead, hatched from there).</p>
+            <ul class="frl-train-health" id="frl-train-health"></ul>
+            <canvas id="frl-kink-map" class="frl-kink-cv" aria-label="kink growth over twist and length, with every rope and its members"></canvas>
+            <p class="frl-fine" style="margin-top:4px;">Map: kink growth per Alfvén time over twist q and
+            length (turns τ), from the instability solver's baked table. Each arrow is a rope from
+            21.5 R☉ to 1 AU (its twist grows as it expands); dots are its ensemble members at 1 AU
+            (members the particle filter has ruled out are hidden). Hatched: q &gt; 4, held.
+            The full viewer (each mode drawn in 3D) is on the Flux Rope Simulator.</p>
             <p class="frl-fine">How far each rope's helical kink grows on its way to
             1 AU, in e-folds (×2.7 each), summed over every ensemble member's own
             twist, field, radius and speed and weighted by the particle filter.
@@ -316,15 +349,20 @@ body {
 <script type="module">
 import { loadFluxRopeKernel, ROPE_DEFAULTS, SPREAD_DEFAULTS, INTERACTION_DEFAULTS } from './js/flux-rope-kernel.js';
 import { GANNON_FIT } from './js/flux-rope-presets.js';
-import { HeliosphereView } from './js/flux-rope/view.js';
+import { HeliosphereView, envelopeProbe } from './js/flux-rope/view.js';
 import { drawBzChart, drawArrivalHist, drawTrainMap } from './js/flux-rope/charts.js';
 import { fromReplayBundle } from './js/solar-wind-driver.js';
-import { ensembleEfolds, summarizeStability, EFOLD_NONLINEAR } from './js/flux-rope-stability.js';
+import { ensembleEfolds, summarizeStability, EFOLD_NONLINEAR, assessTrain, kinkMargin, kinkGrowth, MODE_NAMES } from './js/flux-rope-stability.js';
+import { drawStabilityMap, drawModeSpectrum, mapPick, ROPE_COLORS, ROPE_OTHER } from './js/flux-rope/kink-view.js';
+import { trainHealth } from './js/flux-rope-train-health.js';
+import { renderHealthList } from './js/flux-rope/train-map.js';
 import { fetchDonkiCmes, fetchRtswDriver, selectTrainCmes, donkiToTrainPreset }
     from './js/flux-rope-live.js';
 import { measureBzNoise, sheathDeltaFromNoise, assimSigmaFromNoise }
     from './js/flux-rope-noise.js';
 import { trainSeed } from './js/flux-rope-forecast.js';
+import { mountTrain3d } from './js/flux-rope/train-3d-panel.js';
+import { ENVELOPE_COLOR, RECON_COLOR } from './js/flux-rope/interface-view.js';
 
 const AU_KM = 1.495978707e8;
 const MEMBERS = 500;
@@ -367,6 +405,23 @@ const state = {
     userTouched: false,    // a scrub/control means never yank the view
 };
 const clock = new TauClock(1);
+
+// The ropes in 3-D — the SAME panel flux-rope.html mounts
+// (js/flux-rope/train-3d-panel.js): each rope's shell where the kernel's own
+// containment ends, field lines of its own field, the shared envelope when
+// one exists. Built in slices off the render loop, only while on screen;
+// recompute() marks it dirty whenever the train changes.
+const ropeColor = (i) => (i < ROPE_COLORS.length ? ROPE_COLORS[i] : ROPE_OTHER);
+const t3dPanel = mountTrain3d({
+    host: $('frl-t3d'), prefix: 'frl', kernel, kink: false, envelope: false, hook: '__frlTrain3d',
+    title: 'The ropes in 3-D — this train, from the kernel',
+    getRopes: () => state.ropes, getCursorH: () => state.cursorH,
+    frameKey: () => `${state.mode}|${state.launchMs ?? ''}`,
+    ropeColor, envelopeColor: ENVELOPE_COLOR, reconColor: RECON_COLOR,
+    noEnvelopeNote: () => (state.ropes.length > 1
+        ? 'This page flies the train with the §16 interaction as fitted — wakes and squeezes, but no merging or reconnection — so no shared envelope forms; the Flux Rope Simulator’s “+ merging” shows that physics. '
+        : ''),
+});
 
 const fmtUtc = (ms) => new Date(ms).toISOString().slice(5, 16).replace('T', ' ') + 'Z';
 
@@ -589,6 +644,7 @@ function buildTrainMap() {
 }
 
 function recompute() {
+    t3dPanel.markDirty();
     kernel.setRopes(state.ropes);
     kernel.setInteraction(state.interaction);
     kernel.setSpreads(state.spreads);
@@ -609,7 +665,32 @@ function recompute() {
     // Spec §22: each member's kink e-folds, computed ONCE per ensemble; the
     // particle filter only re-weights them (renderKink). Never fatal.
     try { state.kinkRaw = ensembleEfolds(state.ens, state.ropes); } catch { state.kinkRaw = null; }
+    // Each fitted rope's own transit path and its distance to the line —
+    // once per ensemble, like the e-folds (closed form + a cheap bisection).
+    try {
+        // Along the kernel's own trajectory for each rope in THIS train
+        // (§16 wake + squeeze), and each rope flown alone for comparison.
+        kernel.setInteraction(state.interaction);
+        state.kinkRopes = assessTrain(kernel, state.ropes).map((x, i) => ({
+            a: x.train, alone: x.alone, dN: x.dN, m: kinkMargin(state.ropes[i]),
+        }));
+    } catch { state.kinkRopes = null; }
+    // Where the train stays inside the model (pass-throughs, saturated
+    // squeezes, a stale frozen wake, ropes summed at L1) — the provider
+    // flies §16 as fitted (§19–§20 off), so the wake IS the frozen one.
+    try {
+        state.trainHealth = trainHealth(kernel, { requested: state.ropes.length, frozenWake: true });
+    } catch { state.trainHealth = null; }
     state.trainMap = buildTrainMap();
+    // The health's events on the same interaction map (additive fields).
+    if (state.trainMap && state.trainHealth) {
+        const H = state.trainHealth, sm = H.sample;
+        const dAt = (i, t) => sm.ropes[i].d[Math.min(sm.tS.length - 1, Math.round(t / (sm.tS[1] - sm.tS[0])))];
+        state.trainMap.passes = H.pairs.filter((p) => p.passS != null)
+            .map((p) => ({ tH: p.passS / 3600, rAu: dAt(p.leader, p.passS), leader: p.leader, follower: p.follower }));
+        state.trainMap.validUntilH = H.ropes.map((v) => (v.validUntilS == null ? null : v.validUntilS / 3600));
+        state.trainMap.numbers = true;
+    }
 
     state.obsAligned = (() => {
         if (!state.obsDriver || !state.launchMs) return null;
@@ -821,18 +902,98 @@ function renderKink() {
     panel.dataset.fracNonlinear = worst.fracNonlinear.toFixed(4);
     const f = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '—');
     const pct = (v) => (v > 0 && v < 0.005 ? '&lt;1%' : `${Math.round(v * 100)}%`);
+    const marginText = (i) => {
+        const m = state.kinkRopes?.[i]?.m;
+        if (!m) return '';
+        if (m.stable) return '<br>Lundquist — below the kink threshold at any field.';
+        if (m.efolds >= EFOLD_NONLINEAR) return '<br><b>fitted rope crosses the line before 1 AU</b>';
+        return `<br>to cross before 1 AU${m.mode && m.mode !== 1 ? ` (m = ${m.mode} first)` : ''}: B₁AU ≈ ${f(m.b1AuNeededNt, 0)} nT (×${f(m.bFactor, 1)})`
+            + (m.tauNeeded ? ` or ≈ ${f(m.tauNeeded, 1)} turns` : `; no twist ≤ ${m.tauMax} turns alone`);
+    };
+    const modeText = (i, r) => {
+        const k = state.kinkRopes?.[i];
+        const ms = r.modes?.length === 3 ? `<br>median e-folds by mode m = 1 · 2 · 3: <b>${r.modes.map((x) => f(x.p50)).join(' · ')}</b>`
+            + (r.dominant && r.dominant !== 1 ? ` — <b>m = ${r.dominant} (${MODE_NAMES[r.dominant]}) is fastest</b>` : '') : '';
+        if (!k || state.ropes.length < 2) return ms;
+        const fa = Math.max(...k.alone.modes.map((x) => x.efolds)), ft = Math.max(...k.a.modes.map((x) => x.efolds));
+        const dT = k.a.transitH - k.alone.transitH;
+        return ms + `<br>fitted rope in this train: ${f(ft)} e-folds vs ${f(fa)} alone`
+            + (Math.abs(dT) > 0.05 ? ` · reaches 1 AU ${f(Math.abs(dT), 1)} h ${dT < 0 ? 'sooner' : 'later'}` : '')
+            + (k.a.maxBoost > 1.0005 ? ` · squeezed, field ×${f(k.a.maxBoost)}` : '');
+    };
+    const keyDot = (i) => `<span class="frl-kink-key" style="background:${i < ROPE_COLORS.length ? ROPE_COLORS[i] : ROPE_OTHER}"></span>`;
     box.innerHTML = st.map((r, i) => `<div class="frl-cme">
             <div class="frl-cme-head">
-                <span>Rope ${i + 1}</span>
+                <span>${keyDot(i)}Rope ${i + 1}</span>
                 <span class="frl-role ${r.fracNonlinear > 0.05 ? 'follower' : 'solo'}">${r.verdict.id.toUpperCase()}</span>
             </div>
             <div class="frl-cme-sub">
                 e-folds to 1 AU: median <b>${f(r.efoldsP50)}</b> · 95th pct ${f(r.efoldsP95)}
                 · twist at 1 AU q ${f(r.q1AuP50)}<br>
                 members past ${EFOLD_NONLINEAR.toFixed(1)} (nonlinear): <b>${pct(r.fracNonlinear)}</b>
-                · growing: ${pct(r.fracGrowing)}${state.assim ? ' · filter-weighted' : ' · prior'}
+                · growing: ${pct(r.fracGrowing)}${state.assim ? ' · filter-weighted' : ' · prior'}${modeText(i, r)}${marginText(i)}
             </div>
         </div>`).join('');
+    drawLiveKinkMap();
+    drawLiveModes();
+    drawLiveTrainHealth();
+}
+
+function drawLiveTrainHealth() {
+    const H = state.trainHealth, ul = $('frl-train-health');
+    if (!ul) return;
+    if (!H) { ul.textContent = ''; return; }
+    renderHealthList(ul, H);
+    ul.dataset.flown = String(H.flown);
+    ul.dataset.passes = String(H.pairs.filter((p) => p.passS != null).length);
+    ul.dataset.overlap = H.l1 ? H.l1.overlapFrac.toFixed(3) : '';
+}
+
+function drawLiveModes() {
+    const cv = $('frl-kink-modes');
+    if (!cv || !state.kinkRopes) return;
+    const multi = state.kinkRopes.length > 1;
+    drawModeSpectrum(cv, {
+        ropes: state.kinkRopes.map((k, i) => ({
+            label: `rope ${i + 1}`, color: i < ROPE_COLORS.length ? ROPE_COLORS[i] : ROPE_OTHER,
+            train: k.a.modes.map((x) => x.efolds),
+            alone: multi ? k.alone.modes.map((x) => x.efolds) : null,
+        })),
+        nonlinear: EFOLD_NONLINEAR, selected: 0,
+    });
+    cv.dataset.ropes = String(state.kinkRopes.length);
+    cv.dataset.dn = state.kinkRopes.map((k) => k.dN.toFixed(4)).join(',');
+}
+
+function drawLiveKinkMap() {
+    const cv = $('frl-kink-map');
+    if (!cv || !state.kinkRaw || !state.ens) return;
+    const S9 = state.ens.memberStride, R = state.ens.ropesPerMember || 1, M = state.kinkRaw.members;
+    const w = state.assim?.weights ?? null;
+    const floor = 0.2 / M;
+    let wSum = 0;
+    if (w) for (let m = 0; m < M; m++) wSum += w[m];
+    const ropes = state.ropes.map((rope, r) => {
+        const q1 = state.kinkRaw.perRope[r]?.q1, members = [];
+        for (let m = 0; m < Math.min(M, 400) && q1; m++) {
+            if (w && wSum > 0 && w[m] / wSum < floor) continue;   // ruled out by the filter
+            members.push([q1[m], Math.abs(state.ens.memberParams[(m * R + r) * S9 + 7])]);
+        }
+        const a = state.kinkRopes?.[r]?.a;
+        return rope.profile === 'lundquist' ? { label: `rope ${r + 1}`, members: [] }
+            : { label: `rope ${r + 1}`, q0: a?.q0, q1: a?.q1, tau: a?.track[0].tau, members };
+    });
+    drawStabilityMap(cv, { growthAt: kinkGrowth, ropes });
+    cv.dataset.ropes = String(ropes.length);
+}
+{
+    const cv = $('frl-kink-map');
+    cv?.addEventListener('pointermove', (e) => {
+        const r = cv.getBoundingClientRect();
+        const p = mapPick(cv, e.clientX - r.left, e.clientY - r.top);
+        cv.title = p ? `q ${p.q.toFixed(2)} · τ ${Number.isFinite(p.tau) ? p.tau.toFixed(1) : '∞'} turns · growth ${kinkGrowth(p.q, p.tau).toExponential(1)} per Alfvén time${p.held ? ' (held at q 4)' : ''}` : '';
+    });
+    window.addEventListener('resize', () => { drawLiveKinkMap(); drawLiveModes(); drawLiveTrainHealth(); });
 }
 
 function renderNoise() {
@@ -952,6 +1113,9 @@ function tick() {
         apexKm: kernel.apexKmAt(r, tS),
         sigmaApexKm: kernel.sigmaApexKmAt(r, tS),
         rearC: kernel.rearCAt(r, tS),
+        ...(kernel.erosionAt ? (({ front, rear }) => ({ erodeFront: front, erodeRear: rear }))(kernel.erosionAt(r, tS)) : {}),
+        ...(kernel.pressAt ? (({ front, rear }) => ({ pressFront: front, pressRear: rear }))(kernel.pressAt(r, tS)) : {}),
+        ...envelopeProbe(kernel, r, tS),
         apexVKms: kernel.apexVKmsAt(r, tS),
         upstreamKms: kernel.upstreamKmsAt(r, tS),
     }));
@@ -981,6 +1145,7 @@ function tick() {
         : inSheath ? '⚡ in sheath — shock passed'
         : allPassed ? 'train passed L1' : 'in transit';
     renderLiveEq(tS);
+    t3dPanel.tick();
     if (!clock.paused || state._chartDirty) {
         maybeAssimilate();
         drawCharts();

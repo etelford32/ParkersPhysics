@@ -165,6 +165,60 @@ export async function loadFluxRopeKernel(source) {
         /** §19 predicted contact time [s after epoch] of follower i with
          *  its leader (NaN = none / momentum off / no leader). */
         pairContactS(i) { return x.fr_pair_contact_s(i); },
+        /** §19.3 interface reconnection between ropes MERGED by an ε = 0
+         *  contact: rate M = inflow / Alfvén speed (0 = off). Needs
+         *  momentum on with restitution 0. */
+        setReconnection({ enabled = false, rate = 0.05 } = {}) {
+            x.fr_set_reconnection(enabled ? rate : 0);
+        },
+        /** §19.3 contact pressure between merged ropes: squeeze each merged
+         *  interface until the two boundaries just touch (off = the merged
+         *  ropes overlap and are summed). */
+        setMergeContact(on = false) { x.fr_set_merge_contact(on ? 1 : 0); },
+        /** §19.3 homologous stretch of merged bodies (default off = co-moving). */
+        setMergeStretch(on = false) { x.fr_set_merge_stretch(on ? 1 : 0); },
+        /** §19.3.2 keep the reconnected flux as a shared envelope round the merged pair. */
+        setMergeEnvelope(on = false) { x.fr_set_merge_envelope(on ? 1 : 0); },
+        /** §19.3.2 follower i's shared envelope at tS: { psi [nT·km per km], b [nT], delta [km] } (zeros = none). */
+        envelopeAt(i, tS) { return { psi: x.fr_envelope_at(i, tS, 0), b: x.fr_envelope_at(i, tS, 1), delta: x.fr_envelope_at(i, tS, 2) }; },
+        /** §19.3.3 one structure: a body of ≥ 3 merged ropes shares ONE sleeve (needs the envelope). */
+        setMergeBody(on = false) { if (x.fr_set_merge_body) x.fr_set_merge_body(on ? 1 : 0); },
+        /** §19.3.3 the body sleeve rope i carries as the REAR-MOST member at tS:
+         *  { psi (signed, front member's sense) [nT·km per km], b [nT], delta [km], n members } (zeros = none). */
+        bodyAt(i, tS) {
+            if (!x.fr_body_at) return { psi: 0, b: 0, delta: 0, n: 0 };
+            return { psi: x.fr_body_at(i, tS, 0), b: x.fr_body_at(i, tS, 1), delta: x.fr_body_at(i, tS, 2), n: x.fr_body_at(i, tS, 3) };
+        },
+        /** §19.3.3 Σ|ψ| of the body's own pair interfaces (one sleeve per pair would carry this). */
+        bodyPairFluxAt(i, tS) { return x.fr_body_at ? x.fr_body_at(i, tS, 4) : 0; },
+        /** §19.3.3 members (front first) of the body rope i closes at tS ([] = none). */
+        bodyMembers(i, tS) {
+            const out = [];
+            if (!x.fr_body_member) return out;
+            for (let k = 0; k < 8; k++) { const m = x.fr_body_member(i, tS, k); if (!(m >= 0)) break; out.push(m); }
+            return out;
+        },
+        /** §19.3 rope i's stretch factor λ = d/D_body (1 = not stretched). */
+        stretchOf(i) { return x.fr_stretch(i); },
+        /** §19.3 first time follower i's merged interface opened (NaN = never). */
+        pairApartS(i) { return x.fr_pair_apart_s(i); },
+        /** §19.3 contact squeeze on rope i at tS: { front, rear }. */
+        pressAt(i, tS) { return { front: x.fr_press_at(i, tS, 0), rear: x.fr_press_at(i, tS, 1) }; },
+        /** §19.3 first time follower i's interface hit the squeeze cap still overlapping (NaN = never). */
+        pairPressCappedS(i) { return x.fr_pair_press_capped_s(i); },
+        /** §19.3 peeled depth of rope i at tS, fraction of the pole radius:
+         *  { front (eaten by its leader), rear (eaten by its follower) }. */
+        erosionAt(i, tS) {
+            return { front: x.fr_erosion_at(i, tS, 0), rear: x.fr_erosion_at(i, tS, 1) };
+        },
+        /** §19.3 poloidal flux removed at each pole, fraction of what it carried. */
+        erodedFluxAt(i, tS) {
+            return { front: x.fr_eroded_flux_at(i, tS, 0), rear: x.fr_eroded_flux_at(i, tS, 1) };
+        },
+        /** §19.3 shear [deg] across follower i's merged interface at contact (NaN = none). */
+        pairShearDeg(i) { return x.fr_pair_shear_deg(i); },
+        /** The recalled ICME density law the interface v_A uses. */
+        reconDensity() { return { n1AuCm3: x.fr_recon_density(0), exponent: x.fr_recon_density(1) }; },
 
         // ── §16 compounding-analyzer probes (read-only) ─────────────────────
         /** Index of rope i's §16 leader (−1 = none; NaN out of range). */
@@ -195,9 +249,25 @@ export async function loadFluxRopeKernel(source) {
          * (HELIOCENTRIC frame, not GSE — this is the 3D view's oracle).
          * → { bx, by, bz, count, inside } — count ≥ 2 flags rope overlap.
          */
+        /** Rope i's OWN field + containment at train time tS (its live squeeze and
+         *  erosion, no other rope, no envelope) — the 3-D train view's boundary probe. */
+        ropeFieldAt(i, tS, xKm, yKm, zKm) {
+            if (!x.fr_rope_field_at) return null;
+            const v = copyF32(x.fr_rope_field_at(i, tS, xKm, yKm, zKm), 4);
+            return { bx: v[0], by: v[1], bz: v[2], inside: v[3] >= 0.5 };
+        },
+        /** The frame rope i actually flies in (§21 deflection included). */
+        ropeFrameOf(i) {
+            if (!x.fr_rope_frame) return null;
+            const g = (k) => x.fr_rope_frame(i, k);
+            const f = { eDir: [g(0), g(1), g(2)], eP: [g(3), g(4), g(5)], nHat: [g(6), g(7), g(8)] };
+            return Number.isFinite(f.eDir[0]) ? f : null;
+        },
         fieldAt(tS, xKm, yKm, zKm) {
-            const v = copyF32(x.fr_field_at(tS, xKm, yKm, zKm), 4);
-            return { bx: v[0], by: v[1], bz: v[2], count: v[3], inside: v[3] >= 1 };
+            const v = copyF32(x.fr_field_at(tS, xKm, yKm, zKm), 5);
+            // envelope: the point is in a §19.3.2 shared envelope (not a
+            // rope — count stays 0 there, the field is the sleeve's).
+            return { bx: v[0], by: v[1], bz: v[2], count: v[3], inside: v[3] >= 1, envelope: v[4] >= 0.5 };
         },
 
         /**

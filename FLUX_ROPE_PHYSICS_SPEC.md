@@ -644,6 +644,59 @@ v1.1's 0.71 (deterministic zeros through the 54–56 h sheath handover —
 happened to cover the data), and rope B's `sheath_k = 2.0` standing in
 for the missing Mach-dependent shock standoff (§15 residual).
 
+### 16.1 Many ropes: where the train model holds and where it ends (2026-12-13)
+
+MEASURED on synthetic cascades of 2–6 Earth-directed ropes (6–12 h apart,
+600–2100 km/s) and the five-rope `cascade-5` scenario: §16 as fitted
+(frozen-at-launch wake, no momentum) lets a fast follower pass CLEAN
+THROUGH its leader before 1 AU in most runs: two flux ropes in one place,
+summed. For `cascade-5`, ropes 2→1, 3→2 and 4→3 pass at +33 / +49 / +58 h
+(0.58 / 0.90 / 1.14 AU), and 33 % of L1's in-rope time is two ropes
+summed. Three consequences, each handled:
+
+- **The squeeze ends where its geometry does (kernel fix).** The rear-
+  compression ramp `q` clamped to 1 for every gap ≤ 0, so a follower that
+  had flown through and was AHEAD still squeezed its leader's rear at the
+  cap (rear_c 0.71, B ×1.55) for the rest of the run. `q` now carries a
+  pass taper `clamp((d_i − d_j)/σ̂_i, 0, 1)`: 1 until the follower's apex is
+  within one leader σ̂ of the leader's apex, 0 once they are level. Inert at
+  every pinned hindcast (Gannon's pair never gets that close inside 1 AU;
+  all kernel smoke pins unchanged). Gate: `cargo test
+  rear_compression_ends_when_the_follower_passes_through` (the old clamp
+  is its negative control).
+- **A pile-up moves as one body (kernel fix, §19.2 with ε = 0).** The
+  pairwise impulse moved only the struck rope, so when rope 3 struck rope
+  2 (already merged with rope 1), rope 2 alone sped up and flew through
+  rope 1: 3 pass-throughs on `cascade-5` WITH momentum on. With ε = 0 a
+  contacted pair is one co-moving body; the impulse now acts between the
+  two BODIES (connected components of earlier ε = 0 merges, masses summed,
+  every member pushed to the body's speed). For ε > 0 nothing merges and a
+  two-rope train is the pairwise formula exactly. Measured on `cascade-5`
+  with §19 + §20: four strikes at +21 / +31 / +38 / +45 h, no
+  pass-through, the five fly at one speed after the last strike, and rope
+  1 arrives 14 h earlier than alone (it is pushed). Gate: `cargo test
+  a_pile_up_moves_as_one_body` (pairwise-only is its negative control).
+- **The model's reach is MEASURED and SAID** (`js/flux-rope-train-health.js`,
+  PURE, over the kernel's own probes). Per pair it reports the first contact
+  (gap 0, inside the model), the pass (apexes level, OUTSIDE it — the trust
+  horizon of both ropes), the merge (§19 ε = 0), how long the squeeze sits at
+  ≥ 90 % of its 0.75 cap (a saturated squeeze no longer tells a hard push from
+  a harder one), and the frozen wake's excess over the leader's LIVE speed
+  while the follower is still behind (Gannon: 144 km/s). For the train it
+  reports ropes dropped past `MAX_ROPES` (6; the kernel ignores extra pushes
+  silently, and `assessTrain` now walks only the flown ropes) and the L1
+  share of two-rope sums. `growthBeyond` says how much of a rope's §22
+  growth accrues after its horizon (cascade rope 1: 26 %). Gate:
+  `node tests/flux-rope-train-health.mjs`.
+
+What remains NOT modelled, stated: a merged body is still the SUM of its
+ropes' fields (no reconnection, no erosion of the shared boundary); the
+squeeze is the single strongest follower's, never a sum, even when several
+are stacked; the leader relation is fixed at launch. `MAX_ROPES` stays 6
+(the GLSL view's uniform arrays move with it). The fitted presets keep
+§19–§20 OFF; flux-rope.html offers "+ pile-ups (§19–20)" as a what-if,
+and every preset change resets it.
+
 ## 17. Mach-dependent sheath standoff (v1.4)
 
 The §14 shell has a FIXED fractional thickness `k·σ(ψ)` — one number
@@ -851,6 +904,361 @@ smoke test pins this measurement as a tripwire; and the per-flare daily
 ledger — where no hand fit absorbs anything — is where ε, the refresh
 cadence, and the §21 knobs get fitted against fresh events.
 
+### 19.3 Merging: contact pressure and interface reconnection (2026-12-13)
+
+**Why.** With ε = 0 a contacted pair co-moves (§19.2), but both ropes keep
+expanding, so the two flew INTO each other: the merged pair of the
+`merge-pair` scenario overlapped by ~half a radius before 1 AU and the
+kernel SUMMED the two fields there. Where the fields are opposed the sum
+CANCELS them — the L1 |B| peak read 21 nT where the two ropes carry 20 and
+24 nT. Real merging ropes do two things instead: they PRESS on each other
+(the interface is a pressure balance, not an overlap) and, where their
+fields meet at an angle, they RECONNECT. Both are now modelled, default
+OFF (`TrainCfg::merge_contact`, `recon_m`; ABI `fr_set_merge_contact`,
+`fr_set_reconnection`), and act only on MERGED pairs (momentum on, ε = 0):
+nothing else shares a lasting interface. Every earlier pin is bit-identical
+(`field_at_eroded` with zero depths IS `field_at_dyn`; gated with
+`to_bits`).
+
+**Contact squeeze** (`contact_squeeze`, every ERO_DT_S = 1 h from the
+contact). The overlap of the two pole radii along the apex line,
+o = (d_j + a_j) − (d_i − a_i) with a = σ̂·shape·(1 − peel), is removed by
+squeezing the leader's trailing pole by c_i and the follower's leading pole
+by c_j with a_i c_i + a_j c_j = o, split so the COMPRESSED fields balance,
+b_i/(1 − c_i) = b_j/(1 − c_j) (low β: magnetic pressure carries the
+interface). The weaker field gives way more; a side never expands (if the
+balance would need it, the weaker side takes the whole overlap). Each c is
+capped at PRESS_CAP = 0.75 (the §16 ×4 ceiling); the leftover is reported
+(`fr_pair_press_capped_s`) and summed as before. The squeeze is
+flux-conserving and rides the §15/§16 odd-lobe machinery, composed
+multiplicatively: 1 − c = (1 − c_lobe)(1 − c_press).
+
+**Interface reconnection.** The fields that meet are the leader's at its
+trailing pole and the follower's at its leading pole, each at its current
+peeled depth and boosted by its squeeze. With shear θ between them the
+reconnecting component of each is |B|·sin(θ/2) (the rest is guide field).
+The sheet's electric field is E = M·v_A·B̄ with B̄ = 2b_i b_j/(b_i + b_j)
+and v_A = 21.81·B̄/√n, n = 8 (r/AU)^−2.4 cm⁻³ — the §22 stability layer's
+recalled ICME density, pinned equal by `tests/flux-rope-train-health.mjs`.
+The sheet consumes the SAME flux per unit length from both sides, so each
+side is peeled at E/b_k (the weaker rope loses more depth). The peel is a
+second odd lobe applied in the reference coordinates: the boundary at θ
+moves in to σ·shape·(1 − e_f(1+cosθ)/2 − e_r(1−cosθ)/2) and the field
+inside is UNCHANGED — reconnected flux has LEFT the rope (no boost, unlike
+compression). In reference depth the squeeze cancels out of the peel rate
+except through E: compression drives reconnection by strengthening the
+field it brings together. `fr_eroded_flux_at` gives the share of the pole's
+poloidal flux removed (Lundquist 1 − J0(αs), Gold–Hoyle ln(1 + T²s²)),
+gated against quadrature. M is a CHOICE (0.01–0.1, the fast-reconnection
+range); the density law is recalled — both `verified: false`.
+
+**Measured (pinned in `tests/flux-rope-train-health.mjs` §6 and the cargo
+gates, each with a negative control).** `merge-pair` (leader 20 nT, the
+follower's axis turned over with opposite chirality, merged at +22 h):
+
+| | L1 overlap | L1 |B| peak | min Bz | flux reconnected by 1.1 AU (rear / front) |
+|---|---|---|---|---|
+| pile-ups, summed | 49 % | 21.0 nT | −15.6 | — |
+| merging, M = 0 (pressed) | 0 | 64.7 nT | −31.3 | 0 / 0 (squeezed 72 % / 61 %) |
+| merging, M = 0.05 | 0 | 48.7 nT | −20.8 | 47 % / 41 % (shear 177°) |
+| merging, M = 0.1 | 0 | 38.4 nT | −14.1 | 70 % / 63 % |
+
+The same pair with the follower's axis turned back (same axis, opposite
+chirality) meets at 3°: almost nothing reconnects. Flipping only the
+chirality is NOT the parallel case — the axial fields stay opposed (107°).
+On the five-rope cascade with merging at M = 0.05 the four interfaces meet
+at 29–39°, are squeezed 39–71 % and lose 6–12 % of their flux by 1.1 AU;
+the L1 overlap goes from 60 % to 0 and no squeeze hits its cap before
+1.1 AU. THE FINDING: summing a pile-up both double-counts where fields are
+parallel and cancels where they are opposed; pressing doubles or triples
+the interface field (min Bz −32 → −57 nT on a pair with crossed axes), and
+reconnection then takes back what the shear allows.
+
+**Not modelled, said on the page:** (until §19.3.2) the reconnected flux
+was removed from both ropes and formed no common envelope field; the interface is taken on
+each rope's own apex line; reconnection changes no kinematics (mass, drag);
+only the first-contact pairs reconnect (no multi-body sheet).
+
+#### 19.3.1 The merged body stretches (2026-12-13)
+
+Co-moving members (identical v, w, Γ after an ε = 0 contact) do not expand
+as one body: the gap between their apexes is frozen while each radius grows
+as d^n_σ, so the overlap the squeeze must take grows without bound and past
+the cap it returns (on `merge-pair` ~41 h after contact; on the cascade all
+four interfaces cap at +80…+164 h). `merge_stretch` (default OFF; on by
+default inside the page's "+ merging") replaces that with HOMOLOGOUS
+expansion of the merged body about its mass-weighted centre:
+
+    D   = Σ m_k d_k / Σ m_k,        v_D = Σ m_k v_k / Σ m_k   (at the contact)
+    λ_k = d_k / D                    (held from then on)
+    member k flies the DBM (λ_k v_D, λ_k w, Γ/λ_k) from the contact.
+
+This is EXACT, not an approximation of the constraint: with d₀ = λD₀ the
+DBM closed form gives d_k(t) = λ_k·D(t) and v_k = λ_k·v_D identically
+(λw + λ(v−w)/(1 + (Γ/λ)·λ|v−w|t) — the gate holds d_i/d_j to 1e-9 over
+10 days). Momentum (σ₁AU² masses) is conserved at the impulse to 1e-8;
+kinetic energy still FALLS at every merge (measured −12 % on `merge-pair`,
+−0.4…−9 % on the cascade) — the expansion is paid for out of the collision,
+none is created. A later contact on a member takes the whole union (both
+bodies) and re-derives λ for every member, the leader's base regime
+recovered as (w/λ_i, Γ·λ_i). Because n_σ = 1.14 > 1 the radii still
+outgrow the stretch slowly, so the contact squeeze keeps a small, bounded
+squeeze; with n_σ < 1 the stretch pulls the members APART, the interface
+opens (`apart_s`) and reconnection stops there (gated). Stretch off is
+bit-identical to the co-moving law.
+
+| merged pair (`merge-pair`, M = 0.05) | L1 \|B\| peak | min Bz | L1 crossing | squeeze (max) | reconnected by 1.1 AU |
+|---|---|---|---|---|---|
+| co-moving (old law) | 48.7 nT | −20.8 | 46.3 → 64.7 h | 62 % / 51 % | 47 % / 41 % |
+| stretched | 24.9 nT | −10.0 | 44.2 → 70.5 h | 6 % / 0 | 18 % / 15 % |
+
+| five-rope cascade, merging M = 0.05 | L1 \|B\| peak | min Bz | L1 crossing | λ front → back | squeeze cap |
+|---|---|---|---|---|---|
+| co-moving | 57.4 nT | −42.5 | 46.3 → 77.0 h | 1 (all) | all 4 interfaces (+80…+164 h) |
+| stretched | 28.0 nT | −23.8 | 42.7 → 106.3 h | 1.38, 1.12, 0.92, 0.76, 0.64 | none |
+
+THE FINDING: letting the body expand halves the field the pile-up brings
+to L1 and stretches it over a longer passage (the cascade's merged body
+takes 64 h to cross instead of 31 h); and because it is pressed far less,
+its interfaces reconnect less — compression was doing most of the work.
+The members merged close to the Sun (contacts at +21…+45 h), where a
+modest spread in distance becomes, held as a FIXED fraction, a body 0.4 AU
+deep at 1 AU. Real complex ejecta are long (two to four days at L1), but
+whether they expand this homologously is not settled: radial widths of
+single ICMEs grow as r^~0.8, sub-homologous — the stretch is an upper
+bound on the spreading, the co-moving law a lower one. Disclosed: the
+rear member flies against a reduced ambient (λw) with a larger drag
+coefficient (Γ/λ) — that is what holds it on the homologous track, not an
+independent drag law per member.
+
+#### 19.3.2 The reconnected flux becomes a shared envelope (2026-12-13)
+
+Merging two islands of the same circulation reconnects their facing,
+antiparallel field: every unit of flux the sheet takes from the two facing
+shells (E·dt per unit length — the SAME amount from each side) is a field
+line that now goes round BOTH. `merge_envelope` (default OFF; on by default
+inside the page's "+ merging", the "shared envelope" checkbox is the A/B)
+keeps that flux in the model instead of letting it leave:
+
+- **How much.** ψ(t) = ψ̃·B_axis,lead(d)·σ_lead(d), with
+  ψ̃ = Σ E·dt / (B_axis·σ) accumulated hourly with the erosion — the
+  reconnected flux per unit length at the apex, carried by the expansion
+  by the SAME law as the leader's own poloidal flux (B·σ ∝ d^(n_σ − n_B)).
+  Gated: over a window with no reconnection ψ/(B_axis·σ) is constant to
+  1e-5; holding ψ fixed instead (the negative control) fails.
+- **Where.** A sleeve δ thick round the HULL of the two free cross-sections
+  — a tapered capsule between the two axes, both taken in the LEADER's
+  frame (the follower's frame is not used; merged ropes fly close to
+  co-directional) — tapered toward the legs like the ropes (δ·sin²(ψ/2)).
+  A point inside either rope is the rope's (the envelope adds field only
+  where no rope is, and is not counted as a rope in the containment code).
+- **How strong.** Pressure balance with what it wraps: B_env = the mean |B|
+  at the two OUTER poles (leader front, follower rear), so δ = ψ/B_env,
+  capped at the larger tube radius (B rising so B·δ = ψ still). The field
+  runs along the hull, B = H_lead·B_env·(t̂ × n̂): it circulates in the
+  leader's poloidal sense.
+
+Gates (cargo, each with a negative control): flux per unit length across
+the sleeve = ψ to 2e-3 outside BOTH outer poles (Lundquist and Gold–Hoyle;
+a doubled field fails); the sleeve is parallel to each rope's own poloidal
+field at its OUTER pole and antiparallel to the facing poles (cos > 0.999;
+a flipped sense fails); envelope off, or nothing reconnected, is the
+series bit for bit; inside a rope every L1 sample is unchanged.
+
+| at L1, M = 0.05, contact on | min Bz | envelope at L1 | envelope's own min Bz | δ / σ_max at arrival |
+|---|---|---|---|---|
+| `merge-pair`, stretched, no envelope | −10.0 nT | — | — | — |
+| `merge-pair`, stretched + envelope | −12.5 nT | 1.8 h | −12.5 | 7 % (B_env 24.5 nT) |
+| `merge-pair`, co-moving + envelope | −20.8 nT (rope interior) | 5.0 h | −13.6 | 18 % (22.1 nT) |
+| five-rope cascade, stretched + envelope | −23.8 nT (unchanged) | 1.0 h | −17.6 | 0.2–0.5 % |
+
+THE FINDING: the envelope is thin (a few % of a rope radius on the
+stretched pair) but it is not weak — it carries the outer-edge field, so it
+adds a southward layer in front of and behind the merged body: on the
+stretched pair that layer is the deepest Bz at L1 (−10.0 → −12.5 nT). On the
+cascade the interfaces reconnect so little under the stretch that the
+sleeves are sub-percent and change no extreme.
+
+**Not modelled, stated:** the envelope carries only the reconnecting
+(antiparallel) component; the guide field the two sides share is not
+added to it. In a cascade each merged pair gets its own sleeve round its two
+ropes (the true topology of three or more islands merging is not built);
+sleeves can lie in the gaps a stretching body opens. The envelope's field
+is uniform across the sleeve and its own pressure is not fed back on the
+ropes.
+
+**Drawn in the 3-D view too (2026-12-13).** `js/flux-rope/view.js`
+`envSdf` is a GLSL transcription of `body_circle` + `envelope_field`: both
+FREE circles taken in the leader's frame at the sample's own ψ, the capsule
+radius interpolated along the segment, the shell δ_flat·taper thick, the
+sleeve's field B·(t̂ × n̂) in the leader's hand for its Bz tint. It is fed
+only kernel numbers per follower (`fr_rope_leader`, `fr_envelope_at` 1 and
+2, the ropes' apex d and σ̂). A rope surface closer along the ray wins (the
+kernel's sleeve is where no rope is); the ray marches through a sleeve
+without re-hitting it. Display choices, not physics: the violet colour
+(the 2D cut's), a grazing-angle rim from the shell's gradient, and faint
+rings at fixed ψ — the sleeve's field runs round the pair, so its field
+lines are those rings. A sub-pixel sleeve is still drawn as a surface (the
+march's hit tolerance), so the picture shows WHERE it is, not its true
+thickness — the cut gives that. Gate: `envelopeSdf`, the GLSL's line-for-line
+JS twin, agrees with the kernel's `fieldAt().envelope` at every one of 1428
+random points outside the ropes round `merge-pair` (control: the two radii
+swapped, 1160), the GLSL is held to the twin by source text, and the stage
+gains ~9 800 violet pixels with the envelope on (0 between two frames with
+it off).
+
+#### 19.3.3 Three or more merged ropes are one structure (2026-12-13)
+
+§19.3.2 gives every merged PAIR its own sleeve. In a pile-up of three or
+more the pairs share members, so the sleeves of neighbouring interfaces sit
+round overlapping hulls — two sleeves where there is one body. With
+`merge_body` (default OFF; needs `merge_envelope`; on by default inside the
+page's merging mode, checkbox `#fr-recon-body` is the A/B) the ropes LINKED
+by reconnected interfaces (a pair whose ψ > 0 at that hour) form one
+structure, and a structure of ≥ 3 carries ONE sleeve:
+
+- **Flux.** ψ_net = Σ_pairs ψ_pair · H_lead(pair) · H_front — the signed sum of
+  every interface's reconnected flux, each in its own leader's poloidal
+  sense, read in the FRONT member's sense. A pair sleeve circulates with its
+  leader's handedness, so in a train whose chirality ALTERNATES the
+  neighbouring sleeves wind opposite ways and CANCEL — stated assumption:
+  opposite-sense sleeve flux that meets round one body reconnects with
+  itself at once (an upper bound on how fast the structure becomes one).
+- **Field.** B_env = mean |B| at the front member's front pole and the
+  rear-most member's rear pole (the pair rule, at the body's two outer
+  poles); δ = |ψ_net|/B_env, capped at the largest member radius with B raised
+  so B·δ = |ψ_net|.
+- **Geometry.** The members, ordered by apex distance, all in the FRONT
+  member's frame; the hull is the union of the tapered capsules between
+  neighbours; the sleeve wraps the NEAREST capsule, circulating as
+  sign(ψ_net)·H_front·(t̂ × n̂). Inside any capsule is inside the hull.
+- **Storage.** On the REAR-MOST member (`dyns[tail].body`: front = signed
+  ψ_net, rear = B_env), hourly like every §19.3 track; each pair's own ψ is
+  kept as its `link` (membership), and the pair sleeves of a ≥ 3 body are
+  zeroed at those hours (absorbed). When a member joins, the pair sleeve and
+  the body sleeve hand over within one hourly step (linear in time) —
+  stated.
+
+A body of TWO is the pair sleeve bit for bit (cargo
+`a_two_rope_body_is_the_pair_sleeve_bit_for_bit`, and the committed binary's
+L1 series on `merge-pair`); off, the new tracks are never written. Cargo
+gates on a three-rope pile-up: ψ_net equals the signed sum of the pair
+tracks; the flux across the one sleeve outside the front member's front
+pole AND outside the rear member's rear pole is |ψ_net| (± 0.3 %), no point
+sits in two sleeves, and with one structure off the front pole carries its
+own pair's ψ instead (the control); sleeves winding the same way add and
+opposite ways subtract, and the field's sense is sign(ψ_net) × the front
+rope's.
+
+**Measured on `cascade-5`** (chirality + − + − +, M = 0.05): all five ropes
+are one structure from +30 h. The pair sleeves wind alternately, so the one
+sleeve carries only the NET — 2.9 % of the four interfaces' summed
+reconnected flux at 1.1 AU on the stretching body, and its sign flips
+during the transit as the interfaces reconnect at different rates (+ at
+48 h, − by 72 h); on the co-moving body (stretch off) it keeps the + sense
+and 16 % at +48 h falling to 6 % by +96 h. The
+sleeve stays thin (≤ 0.002 AU) and changes nothing at L1 (minimum Bz
+−23.8 nT either way). A train of same-handed ropes would add instead — the
+cascade is the cancelling case by construction.
+
+The 3-D view draws the chain: `envSdf` walks rear → front through a
+per-rope `u_envNext` (the next member toward the front), every circle in
+the front member's frame, and its JS twin `envelopeChainSdf` agrees with the
+kernel's `fieldAt().envelope` at all 12 863 sampled points round the co-moving
+cascade at +96 h (control: the front pair's capsule alone catches 60 of the
+103 sleeve points). The 2-D cut through a body shows every member, in the
+front member's frame, with one hull (the convex hull of the cut circles —
+at the apex they lie nearly on one line, so it is the capsule chain).
+
+Not modelled, stated: the cancelled flux does not heat or move anything;
+a body that SPLITS (an interface's ψ returning to 0) is not possible here
+(ψ only grows); the sleeve's own pressure still does not push back.
+
+#### 19.3.4 The sleeve's field lies along its own surface; the train in 3-D (2026-12-13)
+
+**A correction found by tracing.** The shared envelope's field is
+H·B·(t̂ × n̂), circulating round the hull, with n̂ the direction from the
+nearest point of the capsule's axis segment. Where the two (or more) member
+circles have DIFFERENT radii the capsule between them is a CONE, and its
+surface is tilted from that direction by atan(Δr/L) — so on the cone the
+field crossed its own sleeve, and every field line traced through it left
+the sleeve after part of a turn (0 of 6 closed in the cargo gate; on
+merge-pair, Δr/L ≈ 0.25, 14°). `sleeve_normal` (rope.rs) now uses the
+cone's outward normal, n̂ = (ô − (Δr/L) ŝ)/|…| for 0 < tt < 1 (ô the
+direction from the segment, ŝ along it from the rear circle to the front);
+the spherical end caps are unchanged. Both the pair sleeve and the
+one-structure sleeve use it, and view.js's shader shading mirrors it. Gate:
+`sleeve_field_lines_stay_in_the_sleeve_and_close` (cargo — every traced
+sleeve line closes inside its sleeve, pair and body; with the old direction
+0 of 6 close) and `tests/flux-rope-train-3d.mjs` §4 (15 of 15 rings close on
+merge-pair, never leave the sleeve, and each winds once round BOTH ropes).
+Flux and |B| are unchanged; the flux per unit length across the sleeve is
+measured at the outer poles, where the cap applies, and is unchanged; no
+pinned L1 number moved (merge-pair −12.55 / −20.83 nT, cascade −23.76 /
+−42.50 nT, stretching / co-moving). Across the cone the sleeve's thickness
+measured along its normal is δ·cos α, so the flux there is under-carried by
+1 − cos α (3 % at 14°) — stated, not corrected.
+
+**The train in 3-D** (flux-rope.html, "The ropes in 3-D") draws only the
+kernel, through two read-only probes added for it: `fr_rope_field_at`
+(rope i ALONE — its live squeeze, peel and contact press, no other rope, no
+envelope; Σ over ropes ≡ `fr_field_at`, gated at 6000 points to 7e-8) and
+`fr_rope_frame` (the frame rope i flies in, §21 deflection included; ≡
+`ropeFrame` with deflection off). `js/flux-rope/train-3d-model.js` (PURE):
+
+* **Shells** are where `fr_rope_field_at` stops saying "inside", found by
+  marching out from the axis in 24 directions at 37 stations and bisecting —
+  so a pressed or peeled boundary is drawn where the model has it (merge-pair
+  +60 h: rope 1 down to 85 %, rope 2 to 90 % of the free radius). Gated: every
+  vertex has 0.995× inside and 1.005× outside; a lone undistorted rope's shell
+  is the free tube to 8e-7; control: the free tube is outside the rope at 418
+  pressed vertices.
+* **Field lines** are midpoint-RK2 streamlines of each rope's own field,
+  ending on the last point inside. A Gold–Hoyle rope's lines wind τ turns per
+  full axis at every radius (uniform twist: median within 2 %; two outer lines
+  that leave early through the tapering wall read 7 % low); control: a
+  Lundquist rope's lines do not — 15.6 (inner) and 21.2 (outer) turns for the
+  same rope, set by its radius (α = j₀₁/σ), not by τ. **The τ slider does not
+  change a Lundquist rope's field** — measured here, stated on the page.
+* **Envelope lines** are streamlines of the train's field kept while in a
+  sleeve: closed rings round every member. A sleeve thinner than 0.3 % of the
+  lead rope's radius is NOT traced (a quarter-thickness step is ~10⁵ steps per
+  ring and it is far below a pixel) and is listed with its thickness instead —
+  the cancelled cascade-5 body is 981 km (0.004 %) at +56 h.
+* The kink overlay is view.js's construction in 3-D (display only).
+
+Heliocentric → three.js is (x, y, z) → (x, z, −y), a rotation (det +1, gated),
+so handedness is drawn as it is.
+
+**Both pages mount the ONE panel** (`js/flux-rope/train-3d-panel.js`): the
+sandbox (flux-rope.html, with the kink overlay and the envelope switch) and the
+Compounding Watch (flux-rope-live.html, the live or DEMO train, kink overlay and
+envelope switch hidden — that page flies §16 as fitted, with no merging, so no
+envelope can form and the caption says so). The page hands the panel getters
+(kernel, ropes, cursor), not copies, and calls `markDirty()` whenever it
+changes the train (the live page on every `recompute()`); a build in progress
+read the old train and is discarded. Gannon DEMO at +40 h: rope 1 winds 4.0
+turns (τ 4), rope 2 −4.9 (τ 5).
+
+**Renderer cost and the two tiers (2026-12-14).** The view is rebuilt from the
+model only when the train or the hour changes; a colour or cut switch reuses the
+tessellated tubes (cached by their point arrays) and the shells (cached by their
+positions, only the colour attribute swapped), and anything the current call did
+not use is disposed. MEASURED on SwiftShader (the live train, 2 ropes, 18 lines):
+a colour switch went from 42 ms of re-tessellation to 0.4 ms, 30 draw calls,
+82 k triangles. The renderer picks a TIER from `WEBGL_debug_renderer_info`: a
+software rasteriser (SwiftShader / llvmpipe / softpipe) draws 6-sided tubes with
+one segment per traced point and pixel ratio ≤ 1.5; a GPU draws 10-sided tubes
+at two segments per point (≤ 1600), pixel ratio ≤ 2 and a damped camera
+(286 k triangles — the same lines, finer; gated). `?t3dtier=software|gpu` forces
+one. The GPU look itself has NOT been checked on real hardware.
+
+**Run on real data (2026-12-14).** DONKI's live catalogue (via the moved CCMC
+host) put two Earth-relevant CMEs in flight (12-10 12:32Z at 460 km/s,
+12-11 21:01Z at 639 km/s). At +86.9 h the panel draws rope 1 squeezed to 38 %
+of its free radius by its follower and winding 4.6–5.6 turns against τ 4 — a
+squeezed rope's lines no longer wind the free value — while rope 2 winds 4.0.
+
 ## 20. Evolving wake (v1.6 — releasing the frozen-at-launch approximation)
 
 §16 froze a follower's ambient at its launch (`w_eff = v_i(t_launch,j)`)
@@ -995,6 +1403,105 @@ decision must be revisited, not the bound loosened. The live page
 (`flux-rope-live.html`, "Kink stability") computes members' e-folds ONCE
 per ensemble (`ensembleEfolds`) and re-weights them on every particle-filter
 update (`summarizeStability`).
+
+**What the kink looks like, and how far a rope is from it (2026-12-13).**
+The layer now draws its own numbers (`js/flux-rope/kink-view.js`, a renderer):
+- `eigenmode(profile, m, k, λ)` (js/flux-rope-instability.js) records the
+  SAME Euler–Lagrange integration (`integrate`'s additive `record` — bit-
+  identical when unused, gated with `Object.is`) at rtol 1e-11 and resamples
+  ξ(r) by cubic Hermite with the ODE's own slope. Gated against an
+  independent fixed-step RK4 (2e-9), against its own free boundary (𝔇 ≈
+  1e-12 at the eigenvalue; 0.22 at 1.3 λ — the NEGATIVE CONTROL), nodeless
+  for the fastest m = 1, ξ(0) → 0 for m = 2.
+- The bake now also writes `GH_KINK_K` — the fastest k̃ per cell — and
+  `kinkShape(q, τ)` solves the eigenvalue at the rope's OWN q at that k̃, so
+  the drawn ξ(r) is an exact eigenfunction, not a grid node's (~15 ms).
+- MEASURED: the Gold–Hoyle free-boundary kink is INTERNAL — ξ(R)/ξ(0) is
+  2 % at q 0.9 and 5 % at q 5. To first order each flux surface shifts by
+  ε ξ(r): the axis winds into a helix of wavelength 2πR/|k̃| (8.3 R at
+  q 0.9, 2.9 R at q 5.5) while the boundary the kernel and the shader use
+  barely moves. That is why the 3-D stage draws only the KINKED AXIS
+  (`view.setKink`, the kernel's sin²(ψ/2) taper pins it at the feet; |k̃|τ/q
+  ≥ 1 helix turns along the rope by the finite-length cut) and never warps
+  the raymarched tube.
+- `kinkAmplitude(N)` = 1 % × e^N — the same seed as the 4.6 line
+  (`SEED_FRACTION`, one number for both) — held at the radius past the line.
+  Every fitted rope's true amplitude is ≤ 3 % of R, so the pages offer an
+  "exaggerated" scale whose multiplier is printed; "true size" is gated to
+  draw exactly the kernel's amplitude (pixel spread < ⅓ of the exaggerated
+  one — the browser control).
+- `kinkMargin(rope)`: e-folds are EXACTLY ∝ B, so the field that reaches the
+  line is B·4.6/N (gated as an identity); the twist that reaches it is a
+  bisection, null when even 40 turns does not (q held at 4 — a lower
+  bound). MEASURED: St. Patrick v1 needs B₁AU ≈ 154 nT (×4.3) and no twist
+  alone gets there; the default sandbox rope ~390 nT. The kink needs a field
+  no observed ICME carries, which restates the coupling decision above.
+- The stability MAP (both pages) is the baked growth over (q, 1/τ) with each
+  rope's transit path q₀ → q₁ and its members at 1 AU — ≤ 3 ropes in colour.
+
+**The m = 2 and m = 3 modes, and the rope inside a train (2026-12-13).**
+- The bake writes `GH_MODE2_*` / `GH_MODE3_*` (growth and k̃, same grid,
+  same finite-length cut, one worker thread per mode); `modeGrowth(m, q, τ)`
+  / `modeK` / `modeShape` are `kinkGrowth` / `kinkK` / `kinkShape` for any m
+  (m = 1 IS the old function, gated with `Object.is`). `assessRope` carries
+  every mode's e-folds (`modes`, `dominant`; `efolds` stays the kink's,
+  unchanged), the ensemble summary carries per-mode quantiles, and the
+  verdict and `kinkMargin` read the FASTEST mode.
+- MEASURED: the length cut NEVER binds m = 2, 3 — their fastest |k̃| exceeds
+  q (≈ 1.8–2.8 q), so every 1/τ row of their tables is the same. In a
+  force-free rope the kink outgrows m = 2 by ×1.3–3.2 at τ = 4; m = 2 wins
+  only where the cut removes the kink's long wavelength (1/τ = 0.9, q ≥ 1.4),
+  which needs σ/d ≳ 0.6 — fatter than any CME. The verdict names the mode
+  when it happens (gated on a deliberately fat one-turn rope).
+- MEASURED: m = 2, 3 are INTERNAL too. ξ is zero on the axis, peaks on one
+  flux surface (r ≈ 0.44 R at q 0.6, 0.17 R at q 3.8, moving inward with
+  twist) and the edge moves < 1 % of the peak. The pictures therefore show
+  that inner surface (shaded amber in the tube, rings at r_peak·σ on the
+  stage) inside a boundary that barely moves — never a warped boundary.
+- At high twist these modes are so localised that 𝔇(λ) is a near-STEP: λ is
+  pinned to ~1e-6 (the tables stand) but the outward shot at that λ still
+  carries the edge-growing solution (𝔇 −6.4, ξ(R) 0.08 for m = 3 at q 3.2
+  — the gate's NEGATIVE CONTROL). `eigenmode` then shoots from BOTH ends
+  (inward RK4 from the free-boundary condition, joined in value at the
+  peak); the halves meet in slope to ~1e-9 (gated). Well-conditioned modes
+  (every kink) stay one-sided, bit-for-bit as before.
+- `assessTrainRope(rope, trainProbe(kernel, i))` walks the SAME e-fold
+  integral along the kernel's own per-rope probes (apex, σ, §16 rear_c), so a
+  follower in its leader's wake and any v1.6 train physics come for free.
+  The §16 squeeze enters as a UNIFORM squeeze at its azimuthal mean
+  f̄ = 1 − rear_c/2 (radius σf̄, field B/f̄, density n/f̄² ⇒ v_A unchanged,
+  q·f̄) — a stated approximation of a one-sided squeeze; the static §15
+  front lobe is a fitted profile shape and is left out, as `assessRope`
+  leaves it out (gated). With interaction off the walk IS `assessRope`
+  (2e-16). MEASURED on Gannon (interaction on): the follower arrives 9.5 h
+  sooner through the wake and grows LESS (0.53 → 0.47 e-folds); the leader's
+  rear is squeezed to field ×1.44 late in transit, which thins it, lowers q
+  and moves its count by −0.004 — removing rear_c (the control) restores the
+  solo count exactly. Flying together makes neither rope kink.
+- Pages: the simulator's panel has a mode selector (tube, cross-section,
+  growth track, map and stage overlay follow it), a train table (in train vs
+  alone, the squeeze, the transit change; rows select the rope), the mode
+  spectrum (`drawModeSpectrum`: three small multiples on one e-fold scale,
+  bar = in the train, tick = alone) and every rope's track on one clock;
+  the Compounding Watch adds the spectrum and the per-mode lines.
+
+**The modes in detail (2026-12-13).** Three panels under the kink picture
+show why each mode grows as it does, every number solved, none baked:
+(1) the DISPERSION √λ̃(k̃) of m = 1, 2, 3 at the rope's twist now
+(`dispersionCurve`: an eigenvalue per k̃ on the solver's own clustered grid,
+then 16 golden-section steps round the fastest wave that fits — the grid
+alone misses the m = 3 peak by 10 %, the gate's control), with the waves
+longer than the rope (|k̃| < q/τ) shaded; (2) each mode's eigenfunction
+ξ(r) and where it lives (`modeProfiles`: peak radius, edge and axis shares);
+(3) every rope's e-folds of each mode over the train's clock, in the train
+(solid) against alone (dashed). Solved in a module Worker
+(`js/flux-rope/dispersion-worker.js`, ~1.5 s for the three modes; the same
+functions in time slices without one, `?dispworker=0`). MEASURED: at the
+table's nodes the fastest wave that fits IS the baked growth to 1e-3 — except
+right AT the length cut (q 1, 1/τ 0.9, m = 1), where the refined curve finds
+5.7 % more than the bake's grid stepped onto (pinned; the e-folds there read
+slightly low). Each band sits below |k̃| = m·q — 0.84–0.96 of it at q 1,
+0.6–0.95 at q 2 — so higher m means shorter waves and slower growth.
 
 **Not modelled, stated.** The rope is straight, uniformly twisted and
 isolated (no ambient field or flow shear); growth is linear and

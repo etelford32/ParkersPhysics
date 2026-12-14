@@ -34,7 +34,7 @@ pub mod rope;
 
 use ensemble::{EnsembleResult, Spreads, PCTS};
 use rope::{
-    field_at_train, observer_pos, rear_c_at, synth_series, train_dyn, upstream_kms, Profile,
+    eroded_flux_fraction, field_at_train_env, observer_pos, rear_c_at, synth_series, train_dyn, upstream_kms, Profile,
     RopeDyn, RopeEntry, RopeParams, TrainCfg,
 };
 
@@ -70,7 +70,7 @@ struct Engine {
     aux_observer: Option<[f64; 3]>,
     /// f32 mirror of the (f64) importance weights for the UI.
     weights_f32: Vec<f32>,
-    field_probe: [f32; 4],
+    field_probe: [f32; 5],
     ens: Option<EnsembleResult>,
 }
 
@@ -87,7 +87,7 @@ impl Engine {
             obs_aux: Box::new([f32::NAN; MAX_STEPS]),
             aux_observer: None,
             weights_f32: Vec::new(),
-            field_probe: [0.0; 4],
+            field_probe: [0.0; 5],
             ens: None,
         }
     }
@@ -328,6 +328,249 @@ pub extern "C" fn fr_set_deflection(pair_frac: f64, ew_deg: f64) {
     e.dyns_dirty = true;
 }
 
+/// §19.3 interface reconnection between ropes merged by an ε = 0 contact:
+/// rate M = inflow / Alfvén speed (0 = off, bit-identical). Takes effect
+/// only with momentum exchange on and restitution 0.
+#[no_mangle]
+pub extern "C" fn fr_set_reconnection(rate_m: f64) {
+    let e = engine();
+    e.cfg.recon_m = rate_m.clamp(0.0, 1.0);
+    e.ens = None;
+    e.dyns_dirty = true;
+}
+
+/// §19.3 contact pressure between merged ropes (on = 1): each merged pair is
+/// squeezed until its two boundaries just touch, split by magnetic
+/// pressure balance. Off (default) = merged ropes overlap and are summed.
+#[no_mangle]
+pub extern "C" fn fr_set_merge_contact(on: f64) {
+    let e = engine();
+    e.cfg.merge_contact = on >= 0.5;
+    e.ens = None;
+    e.dyns_dirty = true;
+}
+
+/// §19.3 homologous stretch of merged bodies (on = 1): each member keeps a
+/// fixed fraction of the body's centre distance, so the body expands as one.
+/// Off (default) = merged members co-move at one speed.
+#[no_mangle]
+pub extern "C" fn fr_set_merge_stretch(on: f64) {
+    let e = engine();
+    e.cfg.merge_stretch = on >= 0.5;
+    e.ens = None;
+    e.dyns_dirty = true;
+}
+
+/// §19.3.2 shared envelope on/off: the flux a merged interface reconnects is
+/// kept as a sleeve round the pair (on) or leaves (off, default).
+#[no_mangle]
+pub extern "C" fn fr_set_merge_envelope(on: f64) {
+    let e = engine();
+    e.cfg.merge_envelope = on >= 0.5;
+    e.ens = None;
+    e.dyns_dirty = true;
+}
+
+/// §19.3.2 shared envelope of follower `idx`'s merged interface at train
+/// time t: which = 0 reconnected flux per unit length ψ [nT·km] at the apex,
+/// 1 its field B [nT], 2 its apex thickness δ [km] (capped at the larger
+/// tube radius, B rising so B·δ = ψ). 0 when there is none; NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_envelope_at(idx: u32, t_s: f64, which: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    let i = idx as usize;
+    let Some(d) = e.dyns.get(i) else { return f64::NAN };
+    let (psi, b_env) = d.env.at(t_s);
+    if !(psi > 0.0 && b_env > 0.0) || d.lead < 0 {
+        return 0.0;
+    }
+    let cap = [d.lead as usize, i]
+        .iter()
+        .map(|&k| {
+            let r = &e.ropes[k];
+            let age = t_s - r.t_launch_s;
+            if age <= 0.0 { 0.0 } else { kinematics::sigma_apex_km(r.params.sigma_1au_au * kinematics::AU_KM, e.dyns[k].dbm.apex_km(age), r.params.n_sigma) }
+        })
+        .fold(0.0, f64::max);
+    let delta = (psi / b_env).min(cap);
+    match which {
+        0 => psi,
+        1 => psi / delta,
+        _ => delta,
+    }
+}
+
+/// §19.3.3 ONE STRUCTURE (on = 1, needs the envelope): a body of three or
+/// more merged ropes shares ONE sleeve round the whole chain. Off (default)
+/// = one sleeve per merged pair.
+#[no_mangle]
+pub extern "C" fn fr_set_merge_body(on: f64) {
+    let e = engine();
+    e.cfg.merge_body = on >= 0.5;
+    e.ens = None;
+    e.dyns_dirty = true;
+}
+
+/// §19.3.3 the body sleeve that rope `idx` carries as the REAR-MOST member
+/// of a body of ≥ 3 at train time t: which = 0 the signed net flux per unit
+/// length ψ_net [nT·km] (in the FRONT member's poloidal sense), 1 its field
+/// [nT], 2 its apex thickness δ [km] (capped at the largest member radius),
+/// 3 the number of members, 4 the Σ|ψ| of its pair interfaces. 0 when idx
+/// carries none; NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_body_at(idx: u32, t_s: f64, which: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    let i = idx as usize;
+    if i >= e.dyns.len() {
+        return f64::NAN;
+    }
+    let mem = rope::body_members(&e.ropes, &e.dyns, i, t_s);
+    if mem.len() < 2 {
+        return 0.0;
+    }
+    let (psi, b_env) = e.dyns[i].body.at(t_s);
+    if !(psi != 0.0 && b_env > 0.0) {
+        return 0.0;
+    }
+    let cap = mem
+        .iter()
+        .map(|&k| {
+            let r = &e.ropes[k];
+            kinematics::sigma_apex_km(r.params.sigma_1au_au * kinematics::AU_KM, e.dyns[k].dbm.apex_km(t_s - r.t_launch_s), r.params.n_sigma)
+        })
+        .fold(0.0, f64::max);
+    let delta = (psi.abs() / b_env).min(cap);
+    match which {
+        0 => psi,
+        1 => psi.abs() / delta,
+        2 => delta,
+        // Σ|ψ| of the body's own pair interfaces — what one sleeve per pair
+        // would carry; |ψ_net| ≤ this, equal when every pair winds one way.
+        4 => mem
+            .iter()
+            .filter(|&&j| e.dyns[j].lead >= 0 && mem.contains(&(e.dyns[j].lead as usize)))
+            .map(|&j| e.dyns[j].link.at(t_s).0)
+            .sum(),
+        _ => mem.len() as f64,
+    }
+}
+
+/// §19.3.3 the k-th member (front first) of the body rope `idx` is the
+/// rear-most member of at train time t; −1 past the last / no body.
+#[no_mangle]
+pub extern "C" fn fr_body_member(idx: u32, t_s: f64, k: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    if idx as usize >= e.dyns.len() {
+        return -1.0;
+    }
+    let mem = rope::body_members(&e.ropes, &e.dyns, idx as usize, t_s);
+    match mem.get(k as usize) {
+        Some(&m) if mem.len() >= 2 => m as f64,
+        _ => -1.0,
+    }
+}
+
+/// §19.3 stretch factor λ = d/D_body of rope `idx` (1 = not stretched).
+#[no_mangle]
+pub extern "C" fn fr_stretch(idx: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    match e.dyns.get(idx as usize) {
+        Some(d) => d.stretch,
+        None => f64::NAN,
+    }
+}
+
+/// §19.3 first time follower `idx`'s merged interface opened (stretch on);
+/// NaN = never.
+#[no_mangle]
+pub extern "C" fn fr_pair_apart_s(idx: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    match e.dyns.get(idx as usize) {
+        Some(d) => d.apart_s,
+        None => f64::NAN,
+    }
+}
+
+/// §19.3 contact squeeze on rope `idx` at train time t (side 0 front, 1
+/// rear), fraction of the pole radius. NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_press_at(idx: u32, t_s: f64, side: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    match e.dyns.get(idx as usize) {
+        Some(d) => {
+            let (f, r) = d.press.at(t_s);
+            if side == 0 { f } else { r }
+        }
+        None => f64::NAN,
+    }
+}
+
+/// §19.3 first time follower `idx`'s merged interface hit the squeeze cap
+/// with the two ropes still overlapping [s after epoch] (NaN = never).
+#[no_mangle]
+pub extern "C" fn fr_pair_press_capped_s(idx: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    match e.dyns.get(idx as usize) {
+        Some(d) => d.press_capped_s,
+        None => f64::NAN,
+    }
+}
+
+/// §19.3 peeled depth of rope `idx` at train time t — side 0 its leading
+/// edge (eaten by its leader), 1 its trailing edge (eaten by its
+/// follower) — as a fraction of the pole radius. NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_erosion_at(idx: u32, t_s: f64, side: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    match e.dyns.get(idx as usize) {
+        Some(d) => {
+            let (f, r) = d.ero.at(t_s);
+            if side == 0 { f } else { r }
+        }
+        None => f64::NAN,
+    }
+}
+
+/// §19.3 poloidal flux removed at that pole, as a fraction of what it
+/// carried (profile-exact flux-per-length integral). NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_eroded_flux_at(idx: u32, t_s: f64, side: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    let i = idx as usize;
+    if i >= e.ropes.len() || i >= e.dyns.len() {
+        return f64::NAN;
+    }
+    eroded_flux_fraction(&e.ropes[i], &e.dyns[i], t_s, side == 0)
+}
+
+/// §19.3 magnetic shear [deg] across follower `idx`'s merged interface at
+/// contact (NaN = not merged, or reconnection off).
+#[no_mangle]
+pub extern "C" fn fr_pair_shear_deg(idx: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    match e.dyns.get(idx as usize) {
+        Some(d) => d.shear_deg,
+        None => f64::NAN,
+    }
+}
+
+/// The recalled ICME density law the interface Alfvén speed uses:
+/// which = 0 → n at 1 AU [cm⁻³], 1 → the falloff exponent.
+#[no_mangle]
+pub extern "C" fn fr_recon_density(which: u32) -> f64 {
+    if which == 0 { crate::rope::RECON_N1AU_CM3 } else { crate::rope::RECON_N_EXP }
+}
+
 /// Refresh the engine's effective-dynamics cache from the current ropes +
 /// train config. Rebuilds only when a mutator marked it dirty — v1.6
 /// chains carry contact bisections, too costly to redo per probe call.
@@ -530,12 +773,59 @@ pub extern "C" fn fr_rope_t_launch_s(idx: u32) -> f64 {
 pub extern "C" fn fr_field_at(t_s: f64, x_km: f64, y_km: f64, z_km: f64) -> *const f32 {
     let e = engine();
     refresh_dyns(e);
-    let (b, count) = {
+    let (b, count, env) = {
         let Engine { ropes, cfg, dyns, .. } = &mut *e;
-        field_at_train(ropes, dyns, cfg, t_s, [x_km, y_km, z_km])
+        field_at_train_env(ropes, dyns, cfg, t_s, [x_km, y_km, z_km])
     };
-    e.field_probe = [b[0] as f32, b[1] as f32, b[2] as f32, count as f32];
+    e.field_probe = [b[0] as f32, b[1] as f32, b[2] as f32, count as f32, if env { 1.0 } else { 0.0 }];
     e.field_probe.as_ptr()
+}
+
+/// One rope's OWN field and containment at train time t (the 3-D train
+/// view): rope `idx` alone — its live §16 rear squeeze, §19.3 erosion and
+/// contact squeeze — with no other rope and no envelope added. Writes
+/// [Bx, By, Bz, inside (0/1), 0] (heliocentric nT) into the field-probe
+/// buffer; copy immediately. Zeros for a rope out of range or unlaunched.
+/// Read-only: the train's own field (fr_field_at) is unchanged.
+#[no_mangle]
+pub extern "C" fn fr_rope_field_at(idx: u32, t_s: f64, x_km: f64, y_km: f64, z_km: f64) -> *const f32 {
+    let e = engine();
+    refresh_dyns(e);
+    let k = idx as usize;
+    let mut out = [0.0f32; 5];
+    {
+        let Engine { ropes, cfg, dyns, .. } = &mut *e;
+        if let (Some(r), Some(dy)) = (ropes.get(k), dyns.get(k)) {
+            let dt = t_s - r.t_launch_s;
+            if dt > 0.0 {
+                let rc = rope::rear_c_at(ropes, dyns, cfg, k, t_s);
+                let (ef, er) = dy.ero.at(t_s);
+                let (pf, pr) = dy.press.at(t_s);
+                let fs = rope::field_at_eroded(&r.params, &dy.frame, dt, [x_km, y_km, z_km], &dy.dbm, rc, ef, er, pf, pr);
+                if fs.inside {
+                    out = [fs.b[0] as f32, fs.b[1] as f32, fs.b[2] as f32, 1.0, 0.0];
+                }
+            }
+        }
+    }
+    e.field_probe = out;
+    e.field_probe.as_ptr()
+}
+
+/// The frame rope `idx` actually FLIES in (§21 deflection included):
+/// component `which` = 0..2 ê_dir, 3..5 ê_P, 6..8 n̂. NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_rope_frame(idx: u32, which: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    let Some(d) = e.dyns.get(idx as usize) else { return f64::NAN };
+    let w = which as usize;
+    match w / 3 {
+        0 => d.frame.e_dir[w % 3],
+        1 => d.frame.e_p[w % 3],
+        2 => d.frame.n_hat[w % 3],
+        _ => f64::NAN,
+    }
 }
 
 // ── Virtual spacecraft series ────────────────────────────────────────────────

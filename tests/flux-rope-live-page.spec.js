@@ -71,6 +71,19 @@ test.describe('compounding flux rope simulator (flux-rope-live.html)', () => {
         const kinkPrior = Number(await page.locator('#frl-kink-panel').getAttribute('data-efolds-p95'));
         expect(kinkPrior).toBeGreaterThan(0);
         expect(kinkPrior).toBeLessThan(Math.log(100));
+        // The stability map carries every rope; each row names its margin.
+        await expect(page.locator('#frl-kink-map')).toHaveAttribute('data-ropes', '2');
+        // Every rope's modes, walked along the kernel's own trajectory in the
+        // train: the Gannon demo's follower rides the wake and grows less.
+        await expect(page.locator('#frl-kink-modes')).toHaveAttribute('data-ropes', '2');
+        const dn = (await page.locator('#frl-kink-modes').getAttribute('data-dn')).split(',').map(Number);
+        expect(dn[1]).toBeLessThan(-0.03);
+        await expect(page.locator('#frl-kink')).toContainText(/median e-folds by mode m = 1 · 2 · 3/);
+        await expect(page.locator('#frl-kink')).toContainText(/reaches 1 AU [\d.]+ h sooner/);
+        await expect(page.locator('#frl-kink')).toHaveText(/to cross before 1 AU: B₁AU ≈ \d+ nT/);
+        // The demo train stays inside the model: no rope passes through another.
+        await expect(page.locator('#frl-train-health')).toHaveAttribute('data-passes', '0');
+        await expect(page.locator('#frl-train-health li')).not.toHaveCount(0);
 
         // Background noise measured from the replay archive (storm-robust).
         await expect(page.locator('#frl-noise')).toHaveText(/background σ|unmeasured/);
@@ -226,6 +239,101 @@ test.describe('compounding flux rope simulator (flux-rope-live.html)', () => {
         await expect(page.locator('#frl-ledger')).toHaveText(/-2\.0 h/);
         await expect(page.locator('#frl-ledger')).toHaveText(/min Bz p50 -16 nT/);
         await expect(page.locator('#frl-ledger')).toHaveText(/truth: shock .* min Bz -19 nT \(Δ 3\)/);
+        expect(errors, errors.join('\n')).toHaveLength(0);
+    });
+
+    test('the ropes in 3-D: the same panel as the sandbox, on the live train', async ({ page }) => {
+        test.setTimeout(180_000);
+        await page.route('**/services.swpc.noaa.gov/**', (r) => r.abort());
+        await page.route('**/api/donki/**', (r) => r.abort());
+        await page.route('**/api/noaa/**', (r) => r.abort());
+        await page.route('**/api/cme/**', (r) => r.abort());
+        await page.goto('/flux-rope-live.html', { waitUntil: 'domcontentloaded' });
+        await expect(page.locator('#frl-mode')).toHaveText(/DEMO · GANNON/, { timeout: 30_000 });
+        await expect(page.locator('#frl-s-phit')).not.toHaveText('—', { timeout: 30_000 });
+        await page.evaluate(() => {
+            const play = document.getElementById('frl-play'); if (play.textContent.includes('❚')) play.click();
+            const t = document.getElementById('frl-time'); t.value = 40; t.dispatchEvent(new Event('input'));
+        });
+        const p3 = page.locator('#frl-t3d');
+        await p3.scrollIntoViewIfNeeded();
+        await expect(p3).toHaveAttribute('data-hours', '40.0', { timeout: 90_000 });
+        await expect(p3).toHaveAttribute('data-state', 'ready');
+        // Both Gannon ropes are in flight at +40 h, each with its own lines.
+        await expect(p3).toHaveAttribute('data-ropes', '2');
+        expect(+(await p3.getAttribute('data-lines'))).toBeGreaterThan(8);
+        // The live train flies §16 without merging: no envelope, and the
+        // caption says why rather than inviting a switch this page lacks.
+        await expect(p3).toHaveAttribute('data-sleeve-lines', '0');
+        await expect(page.locator('#frl-t3d-cap')).toContainText('no merging or reconnection');
+        // The kink overlay and the envelope switch are the sandbox's; not offered here.
+        await expect(page.locator('#frl-t3d-kink')).toBeHidden();
+        await expect(page.locator('#frl-t3d-sleeve')).toBeHidden();
+        // Every winding is finite and non-zero (the lines are the kernel's field).
+        const w = (await p3.getAttribute('data-winding')).split(',').map(Number);
+        expect(w.length).toBe(2);
+        for (const x of w) expect(Math.abs(x)).toBeGreaterThan(0.5);
+        // Pixels: the rope colours are on the canvas, and go with the shells + lines.
+        const ropePx = () => page.evaluate(() => {
+            const V = window.__frlTrain3d; V.render();
+            const c = document.getElementById('frl-t3d-cv'), o = document.createElement('canvas');
+            o.width = c.width; o.height = c.height;
+            const g = o.getContext('2d'); g.drawImage(c, 0, 0);
+            const d = g.getImageData(0, 0, o.width, o.height).data;
+            let n = 0;
+            for (let i = 0; i < d.length; i += 4) {
+                const r = d[i], gg = d[i + 1], b = d[i + 2];
+                if ((r > 90 && r > 1.5 * b && gg < r) || (gg > 70 && gg > 1.3 * r && b > 0.5 * gg)) n++;
+            }
+            return n;
+        });
+        const on = await ropePx();
+        await page.locator('#frl-t3d-shell').uncheck();
+        await page.locator('#frl-t3d-lines').uncheck();
+        const off = await ropePx();
+        expect(on, `rope px on ${on} off ${off}`).toBeGreaterThan(Math.max(400, 5 * off));
+        // Geometry is cached: a colour switch re-tessellates nothing, and a new
+        // build frees the old (the cache holds exactly what is drawn).
+        await page.locator('#frl-t3d-shell').check();
+        await page.locator('#frl-t3d-lines').check();
+        await page.locator('#frl-t3d [data-colour="bz"]').click();
+        const st = await page.evaluate(() => window.__frlTrain3d.stats);
+        expect(st.tessellated, JSON.stringify(st)).toBe(0);
+        expect(st.tier).toBe('software');   // SwiftShader in CI
+        const nLines = +(await p3.getAttribute('data-lines'));
+        expect(st.tubes).toBe(nLines);
+        await page.evaluate(() => { const t = document.getElementById('frl-time'); t.value = 60; t.dispatchEvent(new Event('input')); });
+        await p3.scrollIntoViewIfNeeded();
+        await expect(p3).toHaveAttribute('data-hours', '60.0', { timeout: 90_000 });
+        const st2 = await page.evaluate(() => window.__frlTrain3d.stats);
+        expect(st2.tubes, JSON.stringify(st2)).toBe(+(await p3.getAttribute('data-lines')));
+        expect(errors, errors.join('\n')).toHaveLength(0);
+    });
+
+    test('the ropes in 3-D: the GPU tier draws the same lines finer', async ({ page }) => {
+        test.setTimeout(180_000);
+        await page.route('**/services.swpc.noaa.gov/**', (r) => r.abort());
+        await page.route('**/api/donki/**', (r) => r.abort());
+        await page.route('**/api/noaa/**', (r) => r.abort());
+        await page.route('**/api/cme/**', (r) => r.abort());
+        const tris = async (tier) => {
+            await page.goto(`/flux-rope-live.html?t3dtier=${tier}`, { waitUntil: 'domcontentloaded' });
+            await expect(page.locator('#frl-s-phit')).not.toHaveText('—', { timeout: 30_000 });
+            await page.evaluate(() => {
+                const play = document.getElementById('frl-play'); if (play.textContent.includes('❚')) play.click();
+                const t = document.getElementById('frl-time'); t.value = 40; t.dispatchEvent(new Event('input'));
+            });
+            const p3 = page.locator('#frl-t3d');
+            await p3.scrollIntoViewIfNeeded();
+            await expect(p3).toHaveAttribute('data-hours', '40.0', { timeout: 90_000 });
+            await expect(p3).toHaveAttribute('data-tier', tier);
+            return page.evaluate(() => { const V = window.__frlTrain3d; V.render(); return { tris: V.renderer.info.render.triangles, lines: document.getElementById('frl-t3d').dataset.lines, winding: document.getElementById('frl-t3d').dataset.winding }; });
+        };
+        const sw = await tris('software'), gpu = await tris('gpu');
+        // Same physics, finer drawing: identical lines and windings, more triangles.
+        expect(gpu.lines).toBe(sw.lines);
+        expect(gpu.winding).toBe(sw.winding);
+        expect(gpu.tris, `${sw.tris} → ${gpu.tris}`).toBeGreaterThan(2 * sw.tris);
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
 });

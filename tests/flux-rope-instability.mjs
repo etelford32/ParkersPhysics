@@ -16,7 +16,7 @@
 // the first build used steps over the narrow unstable band.
 
 import * as I from '../js/flux-rope-instability.js';
-import { GH_KINK_Q, GH_KINK_INV_TAU, GH_KINK_GROWTH } from '../js/flux-rope-instability-table.js';
+import { GH_KINK_Q, GH_KINK_INV_TAU, GH_KINK_GROWTH, GH_KINK_K, GH_MODE2_GROWTH, GH_MODE2_K, GH_MODE3_GROWTH } from '../js/flux-rope-instability-table.js';
 import * as S from '../js/flux-rope-stability.js';
 import * as P from '../js/flux-rope-presets.js';
 import { readFile } from 'node:fs/promises';
@@ -214,7 +214,8 @@ const unstable = (p, opts = {}) => I.fastestGrowth(p, 1, { lamMin: FLOOR * 0.5, 
     const a = S.ensembleStability(ens, [rope], { weights: w })[0];
     const b = S.summarizeStability(S.ensembleEfolds(ens, [rope]), [rope], w)[0];
     check('ensembleEfolds + summarizeStability ≡ ensembleStability (same weights)',
-        Object.keys(a).every((k) => k === 'verdict' ? a.verdict.id === b.verdict.id : Object.is(a[k], b[k])));
+        Object.keys(a).every((k) => (k === 'verdict' ? a.verdict.id === b.verdict.id
+            : k === 'modes' ? JSON.stringify(a.modes) === JSON.stringify(b.modes) : Object.is(a[k], b[k]))));
     check('ensembleEfolds refuses a stride-7 record', S.ensembleEfolds({ ...ens, memberStride: 7 }, [rope]) === null);
 }
 
@@ -248,6 +249,228 @@ const unstable = (p, opts = {}) => I.fastestGrowth(p, 1, { lamMin: FLOOR * 0.5, 
     check(`real ledger (${n} locks): every ensemble stays far below the nonlinear line`,
         n === 30 && worstP95 < 3 && worstFrac <= 0.02,
         `worst 95th-pct ${worstP95.toFixed(2)} e-folds · worst share past ${S.EFOLD_NONLINEAR.toFixed(1)}: ${(worstFrac * 100).toFixed(1)}%`);
+}
+
+
+// ── 10. The kink's SHAPE and MARGIN (what the visuals draw) ───────────────
+// The eigenfunction is held to an INDEPENDENT fixed-step RK4 of the same
+// Euler–Lagrange ODE (built here from the exported coefficients, not the
+// solver's adaptive integrator), to its own boundary condition, and to the
+// structure every kink has; the margin to the identity N ∝ B.
+{
+    const q = 1.37, k = -1.0, prof = I.goldHoyle(q);
+    const lam = I.largestEigenvalue(prof, 1, k, { lamMin: 1e-10 });
+    const mode = I.eigenmode(prof, 1, k, lam, { n: 49 });
+    check('eigenmode at an eigenvalue satisfies the free boundary (𝔇 ≈ 0)', Math.abs(mode.residual) < 1e-8,
+        `𝔇 ${mode.residual.toExponential(1)}`);
+    const off = I.eigenmode(prof, 1, k, lam * 1.3, { n: 49 });
+    check('NEGATIVE CONTROL: off the eigenvalue the boundary is violated', Math.abs(off.residual) > 1e-2,
+        `𝔇 ${off.residual.toExponential(1)}`);
+    check('the fastest m = 1 kink is nodeless and moves the axis (ξ(0) = max)',
+        mode.nodes === 0 && Math.abs(mode.xi[0] - 1) < 1e-12);
+    // Independent RK4, 24 000 fixed steps from the same regular start.
+    const R0 = 1e-3, N = 48 * 500, h = (1 - R0) / N; // a multiple of the 48 intervals: samples land ON RK4 nodes
+    const fdot = (r, y) => { const c = I.coefficients(prof, 1, k, lam, r); return [y[1] / c.f, c.g * y[0]]; };
+    let y = [1, 0], r = R0;
+    const ref = [[r, y[0]]];
+    for (let i = 0; i < N; i++) {
+        const k1 = fdot(r, y), k2 = fdot(r + h / 2, [y[0] + h / 2 * k1[0], y[1] + h / 2 * k1[1]]);
+        const k3 = fdot(r + h / 2, [y[0] + h / 2 * k2[0], y[1] + h / 2 * k2[1]]);
+        const k4 = fdot(r + h, [y[0] + h * k3[0], y[1] + h * k3[1]]);
+        y = [y[0] + h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]), y[1] + h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1])];
+        r += h; ref.push([r, y[0]]);
+    }
+    const mx = Math.max(...ref.map((e) => Math.abs(e[1])));
+    const sg = ref.at(-1)[1] < 0 ? -1 : 1;
+    let worstXi = 0;
+    for (let i = 0; i < mode.r.length; i++) {
+        const j = Math.round((mode.r[i] - R0) / h);
+        worstXi = Math.max(worstXi, Math.abs(mode.xi[i] - sg * ref[j][1] / mx));
+    }
+    check('eigenfunction matches an independent fixed-step RK4 of the ODE', worstXi < 1e-6,
+        `max |Δξ| ${worstXi.toExponential(1)}`);
+    // Recording is additive: the integrator's answer is bit-identical.
+    const a1 = I.integrate(prof, 1, k, lam), a2 = I.integrate(prof, 1, k, lam, { record: [] });
+    check('integrate(record) leaves the solution bit-identical', Object.is(a1.xi, a2.xi) && Object.is(a1.P, a2.P));
+    // An m = 2 mode does not move the axis (ξ ~ r^{m−1} → 0).
+    const cc = I.circularCylindrical(1, 1, 2.0, 0.6);
+    const f2 = I.fastestGrowth(cc, 2);
+    const m2 = I.eigenmode(cc, 2, f2.k, f2.lam);
+    check('an m = 2 mode leaves the axis in place (ξ(0) → 0)', Math.abs(m2.xi[0]) < 0.01, `ξ(0) ${m2.xi[0].toExponential(1)}`);
+
+    // The baked wavenumber table is the solver's, and kinkK interpolates it.
+    let worstK = 0;
+    for (const [i, j] of [[0, 3], [3, 10]]) {
+        const qq = GH_KINK_Q[j], it = GH_KINK_INV_TAU[i];
+        const f = I.fastestGrowth(I.goldHoyle(qq), 1, { kAbsMin: it * qq, lamMin: 1e-9 });
+        worstK = Math.max(worstK, rel(Number(f.k.toPrecision(6)), GH_KINK_K[i][j]));
+    }
+    check('k̃ table re-derives from fastestGrowth (2 sampled cells)', worstK < 1e-9, `worst ${worstK.toExponential(1)}`);
+    check('kinkK passes through a node; the finite-length cut |k̃| ≥ q/τ holds in every cell',
+        S.kinkK(GH_KINK_Q[10], 1 / GH_KINK_INV_TAU[3]) === GH_KINK_K[3][10]
+        && GH_KINK_INV_TAU.every((it, i) => GH_KINK_Q.every((qq, j) => GH_KINK_K[i][j] === 0 || Math.abs(GH_KINK_K[i][j]) >= it * qq - 1e-9)));
+    const shape = S.kinkShape(1.5, 6);
+    check('kinkShape: an exact eigenfunction at the rope\'s own q (not a grid node)',
+        shape && Math.abs(shape.residual) < 1e-8 && shape.nodes === 0 && shape.wavelengthR > 2 * Math.PI / 2,
+        shape ? `k̃ ${shape.k.toFixed(3)}, wavelength ${shape.wavelengthR.toFixed(2)} R` : 'null');
+    check('kinkShape refuses Lundquist ropes and ropes of ≤ 1 turn',
+        S.kinkShape(1.5, 6, { profile: 'lundquist' }) === null && S.kinkShape(1.5, 0.9) === null);
+
+    // Amplitude: the seed and the nonlinear line are ONE assumption.
+    check('kinkAmplitude reaches the rope radius exactly at EFOLD_NONLINEAR',
+        Math.abs(S.SEED_FRACTION * Math.exp(S.EFOLD_NONLINEAR) - 1) < 1e-12
+        && S.kinkAmplitude(S.EFOLD_NONLINEAR + 1).linear === false && S.kinkAmplitude(6).amplitude === 1);
+
+    // Margin: N ∝ B exactly, so the field it names reaches the line exactly.
+    const rope = { ...P.ST_PATRICK_FIT.rope };
+    const mg = S.kinkMargin(rope);
+    const atB = S.assessRope({ ...rope, b1AuNt: mg.b1AuNeededNt }, { steps: 140 }).efolds;
+    check('kinkMargin: the named B₁AU reaches 4.6 e-folds exactly (N ∝ B)', rel(atB, S.EFOLD_NONLINEAR) < 1e-9,
+        `B₁AU ${rope.b1AuNt} → ${mg.b1AuNeededNt.toFixed(1)} nT (×${mg.bFactor.toFixed(2)})`);
+    const weak = { ...rope, b1AuNt: 60, sigma1AuAu: 0.2, twistTurns: 4, v0Kms: 400 };
+    const mw = S.kinkMargin(weak);
+    const atTau = mw.tauNeeded ? S.assessRope({ ...weak, twistTurns: mw.tauNeeded }, { steps: 140 }).efolds : NaN;
+    check('kinkMargin: the named twist reaches the line (bisection)', mw.tauNeeded > 4 && Math.abs(atTau - S.EFOLD_NONLINEAR) < 1e-3,
+        `τ ${weak.twistTurns} → ${mw.tauNeeded?.toFixed(2)} turns, N ${atTau.toFixed(4)}`);
+    const tr = S.assessRope(rope).track;
+    const mid = S.trackAt(tr, tr[200].t);
+    check('trackAt reproduces a track node', rel(mid.N, tr[200].N) < 1e-12 && rel(mid.q, tr[200].q) < 1e-12);
+}
+
+// ── 11. The higher modes (m = 2, 3) and the rope inside a train ──────────
+{
+    // Tables re-derive from the solver; m = 2/3 rows do not depend on τ —
+    // their fastest wavelength always fits (|k̃| > q/τ even at τ = 1).
+    let worst = 0;
+    for (const [i, j, mm, G] of [[0, 3, 2, GH_MODE2_GROWTH], [5, 12, 3, GH_MODE3_GROWTH]]) {
+        const q = GH_KINK_Q[j], it = GH_KINK_INV_TAU[i];
+        const g = I.fastestGrowth(I.goldHoyle(q), mm, { kAbsMin: it * q, lamMin: 1e-9 }).growth;
+        worst = Math.max(worst, rel(Number(g.toPrecision(6)), G[i][j]));
+    }
+    check('m = 2, 3 tables re-derive from fastestGrowth (2 sampled cells)', worst < 1e-9, `worst ${worst.toExponential(1)}`);
+    check('the length cut never binds m = 2, 3: every 1/τ row is the same, and |k̃| > q at every cell',
+        [GH_MODE2_GROWTH, GH_MODE3_GROWTH].every((G) => G.every((row) => row.every((v, j) => v === G[0][j])))
+        && GH_MODE2_K[0].every((k, j) => Math.abs(k) > GH_KINK_Q[j]));
+    // Force-free: the kink is fastest at τ = 4 at every q; m = 2 wins only
+    // where the kink's long wavelength is cut (1/τ = 0.9, q ≥ 1.4).
+    const qs = [0.5, 1, 1.4, 2, 3, 4];
+    const ratio4 = qs.map((q) => S.modeGrowth(1, q, 4) / S.modeGrowth(2, q, 4));
+    const ratioShort = qs.map((q) => S.modeGrowth(1, q, 1 / 0.9) / S.modeGrowth(2, q, 1 / 0.9));
+    check('force-free rope of 4 turns: the kink outgrows m = 2 at every twist (×1.3–3.2)',
+        ratio4.every((r) => r > 1.25) && S.modeGrowth(2, 2, 4) > S.modeGrowth(3, 2, 4), ratio4.map((r) => r.toFixed(2)).join(' '));
+    check('a rope just over one turn: m = 2 outgrows the cut kink at q ≥ 1.4, not below',
+        ratioShort.slice(2).every((r) => r < 1) && ratioShort[0] > 1, ratioShort.map((r) => r.toFixed(2)).join(' '));
+    check('modeGrowth(1) ≡ kinkGrowth and modeK(1) ≡ kinkK',
+        Object.is(S.modeGrowth(1, 1.7, 5), S.kinkGrowth(1.7, 5)) && Object.is(S.modeK(1, 1.7, 5), S.kinkK(1.7, 5)));
+
+    // Per-mode e-folds: the m = 1 entry IS the old number; the verdict reads
+    // the fastest mode and names it.
+    const sp = S.assessRope(P.ST_PATRICK_FIT.rope);
+    check('assessRope.modes[0] is the kink e-fold count; m = 2, 3 are smaller; dominant = 1',
+        Object.is(sp.modes[0].efolds, sp.efolds) && sp.modes[1].efolds < sp.efolds && sp.modes[2].efolds < sp.modes[1].efolds && sp.dominant === 1,
+        sp.modes.map((m) => m.efolds.toFixed(3)).join(' · '));
+    const fat = { ...P.ST_PATRICK_FIT.rope, twistTurns: 1.12, sigma1AuAu: 0.8, b1AuNt: 300 };
+    const fa = S.assessRope(fat);
+    check('a fat one-turn rope: m = 2 is fastest and the verdict names it', fa.dominant === 2 && fa.verdict.mode === 2
+        && /m = 2/.test(fa.verdict.text), `${fa.modes.map((m) => m.efolds.toFixed(2)).join(' · ')} — ${fa.verdict.id}`);
+
+    // The m ≥ 2 modes are INTERNAL: axis still, edge < 1 %, the peak moving
+    // inward as the twist grows.
+    const peaks = [];
+    let edgeMax = 0, axisMax = 0;
+    for (const q of [0.6, 1, 1.5, 2.5, 3.8]) {
+        for (const mm of [2, 3]) {
+            const sh = S.modeShape(mm, q, 4);
+            let im = 0;
+            sh.xi.forEach((v, i) => { if (Math.abs(v) > Math.abs(sh.xi[im])) im = i; });
+            if (mm === 2) peaks.push(sh.r[im]);
+            edgeMax = Math.max(edgeMax, Math.abs(sh.xi[sh.xi.length - 1]));
+            axisMax = Math.max(axisMax, Math.abs(sh.xi[0]));
+        }
+    }
+    check('m = 2, 3 modes are internal: axis ≤ 1 %, edge < 1 % of the peak, peak moving inward with twist',
+        axisMax <= 0.011 && edgeMax < 0.01 && peaks.every((r, i) => i === 0 || r <= peaks[i - 1]) && peaks[0] > 0.4 && peaks[4] < 0.2,
+        `edge ≤ ${edgeMax.toExponential(1)}, m = 2 peak r ${peaks.map((r) => r.toFixed(2)).join(' → ')}`);
+    // Two-sided shot: a sharply localised mode, joined in value AND slope;
+    // the one-sided shot (the negative control) grows again at the edge.
+    const hq = S.modeShape(3, 3.2, 4);
+    const one = I.eigenmode(I.goldHoyle(3.2), 3, hq.k, hq.lam, { twoSided: false });
+    check('a localised mode (m = 3, q 3.2) is shot from both ends and the halves meet in slope',
+        hq.twoSided && hq.joinSlope < 1e-6 && Math.abs(hq.xi[hq.xi.length - 1]) < 1e-3,
+        `join slope ${hq.joinSlope.toExponential(1)}, edge ${hq.xi[hq.xi.length - 1].toExponential(1)}`);
+    check('NEGATIVE CONTROL: shot from the axis alone it misses the boundary and grows at the edge',
+        Math.abs(one.residual) > 1 && Math.abs(one.xi[one.xi.length - 1]) > 0.05,
+        `𝔇 ${one.residual.toFixed(2)}, edge ${one.xi[one.xi.length - 1].toFixed(2)}`);
+    const kinkOne = S.modeShape(1, 1.5, 6);
+    check('a well-conditioned mode stays one-sided (the kink: twoSided false)', kinkOne.twoSided === false);
+
+    // The rope inside a train (§16) — the kernel's own trajectories.
+    const k = await loadFluxRopeKernel(await readFile(fileURLToPath(new URL('../js/flux-rope-wasm/flux_rope_core.wasm', import.meta.url))));
+    const G = P.GANNON_FIT;
+    k.setRopes(G.interactionRopes);
+    k.setInteraction({ enabled: false });
+    const off = S.assessTrain(k, G.interactionRopes);
+    const idErr = Math.max(...off.flatMap((x) => x.train.modes.map((m, j) => rel(m.efolds, x.alone.modes[j].efolds))));
+    check('interaction off: the train walk IS assessRope (kernel probes = the §5 closed form)', idErr < 1e-12,
+        `worst ${idErr.toExponential(1)}`);
+    k.setInteraction({ enabled: true, ...G.interaction });
+    const on = S.assessTrain(k, G.interactionRopes);
+    check('Gannon, interaction on: the follower rides the wake — sooner, and fewer e-folds',
+        on[1].train.transitH < on[1].alone.transitH - 5 && on[1].dN < -0.03 && on[1].train.maxBoost === 1,
+        `${on[1].alone.transitH.toFixed(1)} → ${on[1].train.transitH.toFixed(1)} h, ΔN ${on[1].dN.toFixed(3)}`);
+    check('Gannon, interaction on: the leader is squeezed (field ×1.3+) on an unchanged trajectory',
+        on[0].train.maxBoost > 1.3 && rel(on[0].train.transitH, on[0].alone.transitH) < 1e-9 && Math.abs(on[0].dN) > 1e-4,
+        `B ×${on[0].train.maxBoost.toFixed(2)}, ΔN ${on[0].dN.toFixed(4)}`);
+    const noSq = S.assessTrainRope(G.interactionRopes[0], { ...S.trainProbe(k, 0), rearC: () => 0 });
+    check('NEGATIVE CONTROL: the leader’s change is the squeeze — remove rear_c and it flies as if alone',
+        rel(noSq.efolds, on[0].alone.efolds) < 1e-12);
+    const fcRope = { ...G.interactionRopes[0], frontC: 0.6 };
+    check('the static §15 front lobe is not a train effect: front_c leaves the walk unchanged',
+        Object.is(S.assessTrainRope(fcRope, S.trainProbe(k, 0)).efolds, on[0].train.efolds));
+}
+
+// ── 12. The modes in detail: dispersion and where each mode lives ────────
+// The "modes in detail" panel draws dispersionCurve and modeProfiles — every
+// point an eigenvalue solved for the rope's own twist. At the baked table's
+// nodes the fastest wave that FITS must be the table's growth (the e-folds
+// integrate the table, the picture the solver). Measured: equal to 1e-3 at
+// every node checked except right AT the length cut (q 1, 1/τ 0.9, m = 1),
+// where the refined curve finds 6 % MORE than the bake's grid — the band is
+// steep there and the bake stepped over it. Pinned as measured (the table
+// under-reads there; never loosen the other nodes to hide it).
+{
+    const rows = [];
+    for (const [qi, ti] of [[3, 2], [6, 2], [6, 4], [8, 2]]) {
+        const q = GH_KINK_Q[qi], tau = 1 / GH_KINK_INV_TAU[ti];
+        for (const m of [1, 2, 3]) {
+            const c = S.dispersionCurve(m, q, tau);
+            rows.push({ q, tau, m, curve: c.best.growth, table: S.modeGrowth(m, q, tau), cut: c.kCut, best: c.best.k });
+        }
+    }
+    const off = rows.filter((r) => Math.abs(r.curve / r.table - 1) > 2e-3);
+    const known = off.length === 1 && off[0].q === 1 && off[0].m === 1 && Math.abs(off[0].tau - 1 / 0.9) < 1e-9
+        && off[0].curve / off[0].table > 1.04 && off[0].curve / off[0].table < 1.08;
+    check('dispersion: each mode\'s fastest wave that fits IS the baked growth (12 nodes, ≤ 0.2 %)',
+        off.length === 0 || known, rows.map((r) => `q${r.q} τ${r.tau.toFixed(2)} m${r.m} ${(r.curve / r.table).toFixed(4)}`).join(' '));
+    check('…except right at the length cut, where the bake under-reads by ~6 % (pinned as measured)', known,
+        off.map((r) => `${(r.curve / r.table).toFixed(3)}`).join());
+    check('the fastest fitting wave never lies in the band longer than the rope', rows.every((r) => Math.abs(r.best) >= r.cut - 1e-12));
+    // Each band sits below |k̃| = m·q (the boundary resonance): 0.84–0.96 of it at q 1, 0.6–0.95 at q 2.
+    const c3 = [1, 2, 3].map((m) => S.dispersionCurve(m, 2, 4));
+    check('each band sits below |k̃| = m·q (0.55–1 of it), ordered by m', c3.every((c) => -c.best.k < c.m * 2 && -c.best.k > 0.55 * c.m * 2)
+        && c3[0].best.growth > c3[1].best.growth && c3[1].best.growth > c3[2].best.growth,
+        c3.map((c) => `m${c.m} k ${c.best.k.toFixed(2)} g ${c.best.growth.toExponential(2)}`).join(', '));
+    // Control: without the refinement the grid alone misses the m = 3 peak.
+    const raw = S.dispersionFrom(3, 1, 1 / 0.5, S.dispersionKs(3, 1), S.dispersionKs(3, 1).map((k) => S.dispersionPoint(3, 1, k)));
+    check('…control: the k grid alone (no refinement) misses the m = 3 peak by > 5 %',
+        raw.best.growth < 0.95 * S.modeGrowth(3, 1, 2), `${(raw.best.growth / S.modeGrowth(3, 1, 2)).toFixed(3)}`);
+    // Where each mode lives: the kink peaks on the axis, m = 2, 3 on an
+    // inner surface, the edge moves only a few per cent of the peak.
+    const P3 = S.modeProfiles(3, 4);
+    check('profiles: kink on the axis, m = 2, 3 on an inner surface, every edge ≤ 7 % of the peak',
+        P3[0].rPeak < 0.01 && P3[0].axis > 0.99 && P3.slice(1).every((p) => p.rPeak > 0.1 && p.rPeak < 0.6 && p.axis < 0.05)
+            && P3.every((p) => p.edge < 0.07),
+        P3.map((p) => `m${p.m} peak ${p.rPeak.toFixed(2)} edge ${(100 * p.edge).toFixed(1)} %`).join(', '));
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall flux-rope instability checks passed');

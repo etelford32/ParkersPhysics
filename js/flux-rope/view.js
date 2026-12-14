@@ -86,6 +86,77 @@ export function ropeFrame(lonDeg, latDeg, tiltDeg) {
     return { eDir, eP, nHat };
 }
 
+/**
+ * JS twin of the shader's envSdf (spec §19.3.2), line for line, so a node
+ * gate can hold the GLSL's geometry to the kernel's own `fieldAt().envelope`
+ * (tests/flux-rope-train-health.mjs §9): signed distance from p to the
+ * shared sleeve of a merged pair (negative inside it). `frame` is the
+ * LEADER's; dI/sI and dJ/sJ the two ropes' apex distance and apex σ;
+ * deltaFlat the kernel's flat sleeve thickness (fr_envelope_at which 2).
+ * Any consistent length unit.
+ */
+export function envelopeSdf(frame, dI, sI, dJ, sJ, deltaFlat, p) {
+    return envelopeChainSdf(frame, [[dI, sI], [dJ, sJ]], deltaFlat, p);
+}
+
+/**
+ * §19.3.3 the chain form (a body of ≥ 3, and a pair as its two-member case):
+ * `members` = [[d, σ], …] FRONT first, every circle in the FRONT member's
+ * `frame`; the hull is the union of the tapered capsules between neighbours
+ * and the sleeve wraps the NEAREST capsule (rope.rs body_envelope_field).
+ */
+export function envelopeChainSdf(frame, members, deltaFlat, p) {
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const circle = (dAu, sigAu) => {
+        const halfD = 0.5 * dAu;
+        const u = dot(p, frame.eDir), w = dot(p, frame.eP);
+        const qu = u - halfD;
+        const rho = Math.hypot(qu, w);
+        let psi = Math.atan2(w, -qu);
+        if (psi < 0) psi += 6.28318530718;
+        const sh = Math.sin(0.5 * psi), taper = sh * sh;
+        const a = halfD + halfD * qu / Math.max(rho, 1e-9), b = halfD * w / Math.max(rho, 1e-9);
+        const nPt = [0, 1, 2].map((c) => frame.eDir[c] * a + frame.eP[c] * b);
+        return { ok: rho >= 1e-6, nPt, r: sigAu * taper, taper };
+    };
+    const C = members.map(([d, s]) => circle(d, s));
+    if (C.length < 2 || C.some((c) => !c.ok) || !(deltaFlat > 0)) return 1e9;
+    let best = 1e9, bestGap = Infinity;
+    for (let s = 0; s + 1 < C.length; s++) {
+        const I = C[s], J = C[s + 1];
+        const seg = [0, 1, 2].map((c) => I.nPt[c] - J.nPt[c]);
+        const l2 = dot(seg, seg);
+        const tt = l2 > 1e-12 ? Math.min(Math.max(dot([0, 1, 2].map((c) => p[c] - J.nPt[c]), seg) / l2, 0), 1) : 0.5;
+        const q = [0, 1, 2].map((c) => J.nPt[c] + seg[c] * tt);
+        const rIn = J.r + tt * (I.r - J.r);
+        const taper = J.taper + tt * (I.taper - J.taper);
+        const delta = deltaFlat * taper;
+        const dist = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+        if (dist < rIn) return rIn - dist;             // inside the hull
+        if (dist - rIn < bestGap) { bestGap = dist - rIn; best = Math.max(rIn - dist, dist - (rIn + delta)); }
+    }
+    return best;
+}
+
+/**
+ * The envelope fields of rope r's probe for `draw()`, read from the kernel:
+ * a §19.3.3 body sleeve this rope carries as the body's REAR-MOST member
+ * (bodyAt / bodyMembers — the chain, front first, B signed by ψ_net), else
+ * the §19.3.2 pair sleeve it carries as a follower. {} = none.
+ */
+export function envelopeProbe(kernel, r, tS) {
+    if (kernel.bodyAt) {
+        const b = kernel.bodyAt(r, tS);
+        if (b.n >= 3 && b.delta > 0) {
+            const chain = kernel.bodyMembers(r, tS);
+            if (chain.length >= 3) return { envLead: chain[0], envDeltaKm: b.delta, envBNt: Math.sign(b.psi) * b.b, envChain: chain };
+        }
+    }
+    if (!kernel.envelopeAt) return {};
+    const { b, delta } = kernel.envelopeAt(r, tS);
+    return delta > 0 ? { envLead: kernel.ropeLeader(r), envDeltaKm: delta, envBNt: b } : {};
+}
+
 /** Mirror of rust kinematics::Dbm::apex_km (closed-form DBM). */
 export function dbmApexKm(d0Km, v0Kms, wKms, gammaPerKm, tS) {
     const dv0 = v0Kms - wKms;
@@ -151,9 +222,15 @@ uniform float u_bScale;
 uniform float u_frontC[${MAX_VIEW_ROPES}];   // static §15 lobe [0, 0.6]
 uniform float u_rearC[${MAX_VIEW_ROPES}];    // LIVE §16 squeeze via fr_rear_c_at [0, 0.75]
 uniform float u_pancakeA[${MAX_VIEW_ROPES}]; // §18 aspect (1 = circular)
+uniform float u_erodeF[${MAX_VIEW_ROPES}];   // §19.3 peeled depth, leading pole (fr_erosion_at)
+uniform float u_erodeR[${MAX_VIEW_ROPES}];   // §19.3 peeled depth, trailing pole
 uniform float u_shK[${MAX_VIEW_ROPES}];      // §14 fixed-k thickness (0 = off/η mode)
 uniform float u_shEta[${MAX_VIEW_ROPES}];    // §17 η·FR(M), precooked (0 = off/k mode)
 uniform float u_shX[${MAX_VIEW_ROPES}];      // §14 X(M) compression — sheath brightness
+uniform float u_envLead[${MAX_VIEW_ROPES}];  // §19.3.2 envelope on follower j: its leader index (−1 = none)
+uniform float u_envDelta[${MAX_VIEW_ROPES}]; // §19.3.2 flat sleeve thickness δ [AU] (fr_envelope_at which 2)
+uniform float u_envB[${MAX_VIEW_ROPES}];     // §19.3.2 sleeve field ψ/δ [nT], SIGNED for a §19.3.3 body (sign of ψ_net)
+uniform float u_envNext[${MAX_VIEW_ROPES}];  // §19.3.3 the next member toward the body's front (−1 = the front)
 
 float j0poly(float x) {
     float y = (x / 3.0) * (x / 3.0);
@@ -175,10 +252,15 @@ float j1poly(float x) {
 //   outer = σ_eff·(1+k)  or  σ_eff + η·FR(M)·√(σ_eff·d/2).
 // shape/boost feed the field sample; shellFrac ∈ (0,1] is the fractional
 // depth into the sheath (1 = at the shock front), 0 = not in the shell.
+// §19.3 reconnection peel (rope.rs field_at_eroded): the boundary at θ
+// moves in to σ·shape·cut, cut = 1 − e_f(1+cosθ)/2 − e_r(1−cosθ)/2, with
+// the field inside UNCHANGED (no boost, ŝ = s/shape as before). A peeled
+// rope is a merged one, and a merged follower has no shock (it co-moves
+// with its leader), so the peel and the sheath never share a side.
 float ropeSdf(int r, vec3 p, out float psi, out float s, out float sig,
-              out float shape, out float boost, out float shellFrac) {
+              out float shape, out float boost, out float shellFrac, out float cut) {
     float dAu = u_dAu[r];
-    psi = 0.0; s = 1e9; sig = 0.0; shape = 1.0; boost = 1.0; shellFrac = 0.0;
+    psi = 0.0; s = 1e9; sig = 0.0; shape = 1.0; boost = 1.0; shellFrac = 0.0; cut = 1.0;
     if (dAu <= 0.0) return 1e9;
     float halfD = 0.5 * dAu;
     float u = dot(p, u_eDir[r]);
@@ -196,7 +278,8 @@ float ropeSdf(int r, vec3 p, out float psi, out float s, out float sig,
     vec3 tHat = sin(psi) * u_eDir[r] + cos(psi) * u_eP[r];
     vec3 nPt = u_eDir[r] * (halfD + halfD * qu / rho) + u_eP[r] * (halfD * w / rho);
 
-    if ((u_frontC[r] > 0.0 || u_rearC[r] > 0.0 || u_pancakeA[r] > 1.0) && s > 1e-6) {
+    if ((u_frontC[r] > 0.0 || u_rearC[r] > 0.0 || u_pancakeA[r] > 1.0
+         || u_erodeF[r] > 0.0 || u_erodeR[r] > 0.0) && s > 1e-6) {
         float nn = length(nPt);
         if (nn > 1e-6) {
             vec3 uHat = nPt / nn;
@@ -214,10 +297,12 @@ float ropeSdf(int r, vec3 p, out float psi, out float s, out float sig,
                 }
                 shape = g * f;
                 boost = 1.0 / f;
+                cut = 1.0 - min(u_erodeF[r], 0.9) * (1.0 + cosTh) * 0.5
+                          - min(u_erodeR[r], 0.9) * (1.0 - cosTh) * 0.5;
             }
         }
     }
-    float sigEff = sig * shape;
+    float sigEff = sig * shape * cut;
 
     // Sheath shell (shock on: k or η·FR precooked non-zero), front side only.
     float outer = sigEff;
@@ -267,6 +352,74 @@ float ropeBz(int r, vec3 p, float psi, float s, float sig,
     return bAxial * tHat.z + bPol * phiHat.z;
 }
 
+// §19.3.2 shared envelope of follower j's merged interface. Mirrors rope.rs
+// body_circle + envelope_field (kernel = oracle): both ropes' FREE circles
+// taken in the LEADER's frame at the point's own ψ, the sleeve a shell of
+// thickness δ·taper round the capsule between them (radius interpolated
+// along the segment), field B·(t̂ × n̂) in the leader's handedness. Returns
+// the signed distance to that shell (negative inside it) and the sleeve's
+// world-z field (bz) for the colour.
+void bodyCircle(int i, float dAu, float sigAu, vec3 p, out vec3 nPt, out float r, out vec3 tHat, out float taper, out bool ok, out float psiOut) {
+    float halfD = 0.5 * dAu;
+    float u = dot(p, u_eDir[i]);
+    float w = dot(p, u_eP[i]);
+    float qu = u - halfD;
+    float rho = length(vec2(qu, w));
+    ok = rho >= 1e-6;
+    float psi = atan(w, -qu);
+    if (psi < 0.0) psi += 6.28318530718;
+    psiOut = psi;
+    float sh = sin(0.5 * psi);
+    taper = sh * sh;
+    nPt = u_eDir[i] * (halfD + halfD * qu / max(rho, 1e-9)) + u_eP[i] * (halfD * w / max(rho, 1e-9));
+    tHat = sin(psi) * u_eDir[i] + cos(psi) * u_eP[i];
+    r = sigAu * taper;
+}
+float envSdf(int j, vec3 p, out float bz, out float psiOut) {
+    bz = 0.0; psiOut = 0.0;
+    int i = int(u_envLead[j] + 0.5);
+    if (u_envLead[j] < -0.5 || u_envDelta[j] <= 0.0 || u_dAu[i] <= 0.0 || u_dAu[j] <= 0.0) return 1e9;
+    // §19.3.3: walk the chain rear → front (a pair is one segment). Every
+    // circle in the FRONT member's frame (i); the sleeve wraps the nearest
+    // capsule; inside any capsule is inside the hull.
+    float best = 1e9; float bestGap = 1e9; vec3 bOff = vec3(0.0); vec3 bT = vec3(0.0); vec3 bSeg = vec3(0.0); float bTt = 0.0; float bDr = 0.0;
+    int c = j;
+    for (int s = 0; s < ${MAX_VIEW_ROPES - 1}; s++) {
+        int nI_ = int(u_envNext[c] + 0.5);
+        if (u_envNext[c] < -0.5 || u_dAu[nI_] <= 0.0) break;
+        vec3 nI; float rI; vec3 tI; float tapI; bool okI; float psiI;
+        vec3 nJ; float rJ; vec3 tJ; float tapJ; bool okJ; float psiJ;
+        bodyCircle(i, u_dAu[nI_], u_sigApexAu[nI_], p, nI, rI, tI, tapI, okI, psiI);
+        bodyCircle(i, u_dAu[c], u_sigApexAu[c], p, nJ, rJ, tJ, tapJ, okJ, psiJ);
+        psiOut = psiI;
+        if (!okI || !okJ) return 1e9;
+        vec3 seg = nI - nJ;
+        float l2 = dot(seg, seg);
+        float tt = l2 > 1e-12 ? clamp(dot(p - nJ, seg) / l2, 0.0, 1.0) : 0.5;
+        vec3 q = nJ + seg * tt;
+        float rIn = rJ + tt * (rI - rJ);
+        float taper = tapJ + tt * (tapI - tapJ);
+        float delta = u_envDelta[j] * taper;
+        vec3 off = p - q;
+        float dist = length(off);
+        if (dist < rIn) return rIn - dist;
+        if (dist - rIn < bestGap) { bestGap = dist - rIn; best = max(rIn - dist, dist - (rIn + delta)); bOff = off; bT = tI + tJ; bSeg = seg; bTt = tt; bDr = rI - rJ; }
+        c = nI_;
+    }
+    float dist = length(bOff);
+    if (dist > 1e-6 && length(bT) > 1e-9) {
+        vec3 tHat = normalize(bT);
+        vec3 nHat = bOff / dist;
+        // On the hull's CONE the sleeve's surface (and field) is tilted by
+        // atan(Δr/L) — the kernel's sleeve_normal (rope.rs), mirrored.
+        float sl = length(bSeg);
+        if (bTt > 0.0 && bTt < 1.0 && sl > 1e-9) nHat = normalize(nHat - (bDr / sl) * (bSeg / sl));
+        nHat -= dot(nHat, tHat) * tHat;
+        if (length(nHat) > 1e-9) bz = (cross(tHat, normalize(nHat)) * u_hand[i] * u_envB[j]).z;
+    }
+    return best;
+}
+
 // Distance from the ray to a point (for Sun/Earth glows), clamped behind.
 float rayPointDist(vec3 ro, vec3 rd, vec3 c, out float along) {
     along = max(dot(c - ro, rd), 0.0);
@@ -306,24 +459,66 @@ void main() {
     vec3 acc = vec3(0.0);
     int hits = 0;
     float firstHitT = 1e9;
-    for (int i = 0; i < 96; i++) {
-        if (t > 6.0 || hits >= 4 || alpha > 0.85) break;
+    bool inEnv = false;
+    for (int i = 0; i < 128; i++) {
+        if (t > 6.0 || hits >= 6 || alpha > 0.85) break;
         vec3 p = ro + rd * t;
         float dMin = 1e9;
         int rHit = -1;
-        float psiH; float sH; float sigH; float shapeH; float boostH; float shellH;
+        float psiH; float sH; float sigH; float shapeH; float boostH; float shellH; float cutH;
         for (int r = 0; r < ${MAX_VIEW_ROPES}; r++) {
             if (r >= u_ropeCount) break;
-            float psi_; float s_; float sig_; float shp_; float bst_; float shl_;
-            float d = ropeSdf(r, p, psi_, s_, sig_, shp_, bst_, shl_);
+            float psi_; float s_; float sig_; float shp_; float bst_; float shl_; float cut_;
+            float d = ropeSdf(r, p, psi_, s_, sig_, shp_, bst_, shl_, cut_);
             if (d < dMin) {
                 dMin = d; rHit = r; psiH = psi_; sH = s_; sigH = sig_;
-                shapeH = shp_; boostH = bst_; shellH = shl_;
+                shapeH = shp_; boostH = bst_; shellH = shl_; cutH = cut_;
             }
         }
+        // §19.3.2 shared envelopes (a sleeve is not a rope: a rope surface
+        // closer along the ray wins, exactly as the kernel's field does).
+        float eMin = 1e9; float eBz = 0.0; float ePsi = 0.0; int eJ = -1;
+        for (int j = 0; j < ${MAX_VIEW_ROPES}; j++) {
+            if (j >= u_ropeCount) break;
+            if (u_envLead[j] < -0.5) continue;
+            float bz_; float ps_;
+            float e = envSdf(j, p, bz_, ps_);
+            if (e < eMin) { eMin = e; eBz = bz_; ePsi = ps_; eJ = j; }
+        }
+        // A sleeve has thickness: once the ray is inside it, march through
+        // without re-hitting (inEnv) until it comes out again.
+        if (eMin >= 0.002) inEnv = false;
+        if (eMin < 0.002 && eMin < dMin && !inEnv) {
+            inEnv = true;
+            firstHitT = min(firstHitT, t);
+            // Violet (the 2D cut's envelope colour), tinted by the sleeve's
+            // own Bz sign and brightened by |B| against the ropes' scale.
+            float mag = clamp(abs(eBz) / max(u_bScale, 1e-6), 0.0, 1.2);
+            vec3 tint = eBz < 0.0 ? vec3(0.95, 0.30, 0.18) : vec3(0.15, 0.65, 0.95);
+            // Grazing-angle rim from the shell's own gradient (display only):
+            // a sleeve seen edge-on is where it reads as a sleeve.
+            float h = 0.003; float b_; float p_;
+            vec3 gN = vec3(
+                envSdf(eJ, p + vec3(h, 0, 0), b_, p_) - envSdf(eJ, p - vec3(h, 0, 0), b_, p_),
+                envSdf(eJ, p + vec3(0, h, 0), b_, p_) - envSdf(eJ, p - vec3(0, h, 0), b_, p_),
+                envSdf(eJ, p + vec3(0, 0, h), b_, p_) - envSdf(eJ, p - vec3(0, 0, h), b_, p_));
+            float rimE = length(gN) > 1e-9 ? 1.0 - abs(dot(normalize(gN), rd)) : 0.0;
+            // Faint rings at fixed steps of ψ: the sleeve's field runs ROUND
+            // the pair (poloidal), so its field lines are these rings.
+            float ring = smoothstep(0.80, 0.98, abs(fract(ePsi * 9.0 / 6.28318530718) - 0.5) * 2.0);
+            vec3 envCol = mix(vec3(0.72, 0.52, 1.0), tint, 0.18)
+                * (0.35 + 0.55 * mag + 1.1 * rimE * rimE + 0.45 * ring);
+            float a = (0.16 + 0.30 * rimE * rimE + 0.10 * ring) * (1.0 - alpha);
+            acc += envCol * a;
+            alpha += a;
+            hits++;
+            t += 0.004;
+            continue;
+        }
+        if (!inEnv) dMin = min(dMin, eMin);
         if (dMin < 0.002) {
             firstHitT = min(firstHitT, t);
-            float sigEff = max(sigH * shapeH, 1e-6);
+            float sigEff = max(sigH * shapeH * cutH, 1e-6);
             if (sH >= sigEff) {
                 // §14/§17 SHEATH: the SHOCK FRONT is the bright surface (rim
                 // at the outer edge, brightness ∝ X(M)); the shell interior
@@ -348,6 +543,9 @@ void main() {
                 // squeeze glow where a lobe is actively compressing (boost>1).
                 float rim = smoothstep(0.85, 1.0, sH / sigEff);
                 fieldCol += vec3(0.55, 0.7, 0.9) * rim * 0.35;
+                // §19.3: the reconnection front — where the peel has moved
+                // the boundary in, its new edge glows pink (the 2D interface view's reconnection colour).
+                fieldCol += vec3(1.0, 0.45, 0.8) * rim * clamp((1.0 - cutH) * 6.0, 0.0, 1.0) * 0.6;
                 fieldCol += vec3(1.0, 0.62, 0.25) * clamp(boostH - 1.0, 0.0, 1.5) * 0.30;
                 float a = 0.42 * (1.0 - alpha);
                 acc += fieldCol * a;
@@ -357,7 +555,8 @@ void main() {
                 t += max(0.06, sigEff * 0.7);
             }
         } else {
-            t += max(dMin * 0.8, 0.004);
+            float step = max(dMin * 0.8, 0.004);
+            t += inEnv ? min(step, 0.01) : step;
         }
     }
 
@@ -437,7 +636,7 @@ export class HeliosphereView {
             'u_tanHalfFov', 'u_ropeCount', 'u_bScale',
             'u_eDir', 'u_eP', 'u_nHat', 'u_dAu', 'u_sigApexAu', 'u_tPerAu',
             'u_bAxis', 'u_hand', 'u_profile',
-            'u_frontC', 'u_rearC', 'u_pancakeA', 'u_shK', 'u_shEta', 'u_shX']) {
+            'u_frontC', 'u_rearC', 'u_pancakeA', 'u_erodeF', 'u_erodeR', 'u_shK', 'u_shEta', 'u_shX', 'u_envLead', 'u_envDelta', 'u_envB', 'u_envNext']) {
             this.u[name] = gl.getUniformLocation(prog, name);
         }
     }
@@ -523,6 +722,22 @@ export class HeliosphereView {
         this.weights = w;
     }
 
+    /**
+     * The kink overlay (spec §22, display only): the active rope's kinked
+     * AXIS, drawn inside the raymarched tube. `k` is {rope, eps, kTilde,
+     * q, tau, sigmaAu} from js/flux-rope-stability.js kinkShape/kinkAmplitude
+     * (the page's numbers — nothing is derived here), or null to hide.
+     * Only the axis is drawn because a free-boundary kink is INTERNAL: the
+     * eigenfunction's edge value is a few per cent of its axis value, so the
+     * raymarched boundary correctly stays where it is. With `m` ≥ 2 the
+     * axis stays put and the mode lives on an inner flux surface (`rPeak`,
+     * a fraction of σ): the overlay draws that surface as deformed rings
+     * along the rope (`eps` then the amplitude there).
+     */
+    setKink(k) {
+        this.kink = k;
+    }
+
     /** Auxiliary-observer marker (STEREO-A): world [x,y,z] AU, or null. */
     setStaMarker(p) {
         this.staPos = p;
@@ -541,7 +756,13 @@ export class HeliosphereView {
      * truth PER ROPE, aligned with setRopes order:
      *   { apexKm, sigmaApexKm,          — position + size (required)
      *     rearC?,                       — LIVE §16 squeeze (fr_rear_c_at)
-     *     apexVKms?, upstreamKms? }     — wake-conditioned shock Mach inputs
+     *     erodeFront?, erodeRear?,      — §19.3 reconnection peel (fr_erosion_at)
+     *     pressFront?, pressRear?,      — §19.3 contact squeeze (fr_press_at)
+     *     apexVKms?, upstreamKms?,      — wake-conditioned shock Mach inputs
+     *     envLead?, envDeltaKm?, envBNt?, envNext? } — §19.3.2 shared envelope this
+     *                                    rope carries (fr_rope_leader + fr_envelope_at);
+     *                                    a §19.3.3 body: envLead = its FRONT member,
+     *                                    envNext[k] the chain (front first), envBNt signed
      * The optional fields default to the legacy circular, sheathless view.
      */
     draw(tS, probes) {
@@ -555,8 +776,10 @@ export class HeliosphereView {
             const dAu = new Float32Array(N), sig = new Float32Array(N), tPer = new Float32Array(N);
             const bAx = new Float32Array(N), hand = new Float32Array(N), prof = new Float32Array(N);
             const frontC = new Float32Array(N), rearC = new Float32Array(N);
+            const erodeF = new Float32Array(N), erodeR = new Float32Array(N);
             const pancake = new Float32Array(N).fill(1), shX = new Float32Array(N).fill(1);
             const shK = new Float32Array(N), shEta = new Float32Array(N);
+            const envLead = new Float32Array(N).fill(-1), envDelta = new Float32Array(N), envB = new Float32Array(N), envNext = new Float32Array(N).fill(-1);
             let bScale = 1;
             this.ropes.forEach((rope, r) => {
                 const pr = probes[r] || { apexKm: 0, sigmaApexKm: 0 };
@@ -575,7 +798,29 @@ export class HeliosphereView {
                 // §15/§16/§18 boundary distortion (clamps mirror the kernel's).
                 frontC[r] = Math.min(Math.max(rope.frontC ?? 0, 0), 0.6);
                 rearC[r] = launched ? Math.min(Math.max(pr.rearC ?? 0, 0), 0.75) : 0;
+                // §19.3 contact squeeze composes multiplicatively with the
+                // lobes (rope.rs field_at_eroded): 1 − c = (1 − c_lobe)(1 − c_press).
+                if (launched && ((pr.pressFront ?? 0) > 0 || (pr.pressRear ?? 0) > 0)) {
+                    const cap = (x) => Math.min(Math.max(x ?? 0, 0), 0.75);
+                    frontC[r] = 1 - (1 - frontC[r]) * (1 - cap(pr.pressFront));
+                    rearC[r] = 1 - (1 - rearC[r]) * (1 - cap(pr.pressRear));
+                }
                 pancake[r] = Math.max(rope.pancakeA ?? 1, 1);
+                // §19.3 reconnection peel (kernel fr_erosion_at), clamp mirrors ERO_MAX.
+                erodeF[r] = launched ? Math.min(Math.max(pr.erodeFront ?? 0, 0), 0.9) : 0;
+                erodeR[r] = launched ? Math.min(Math.max(pr.erodeRear ?? 0, 0), 0.9) : 0;
+                // §19.3.2 shared envelope (kernel fr_envelope_at + fr_rope_leader):
+                // drawn on the follower that carries it, in its leader's frame.
+                const lead = pr.envLead ?? -1;
+                if (launched && lead >= 0 && lead < this.ropes.length && (pr.envDeltaKm ?? 0) > 0) {
+                    envLead[r] = lead;
+                    envDelta[r] = pr.envDeltaKm / AU_KM;
+                    envB[r] = pr.envBNt ?? 0;
+                    // The chain rear → front: a pair is [lead, r]; a body
+                    // lists its members front first (envNext).
+                    const chain = pr.envChain?.length >= 2 ? pr.envChain : [lead, r];
+                    for (let c = chain.length - 1; c > 0; c--) if (chain[c] < N) envNext[chain[c]] = chain[c - 1];
+                }
                 // §14/§17 sheath: exists only with δ > 0, a thickness model,
                 // and a super-magnetosonic apex against its (wake) upstream.
                 const deltaNt = rope.sheathDeltaNt ?? 0;
@@ -607,9 +852,15 @@ export class HeliosphereView {
             gl.uniform1fv(this.u.u_frontC, frontC);
             gl.uniform1fv(this.u.u_rearC, rearC);
             gl.uniform1fv(this.u.u_pancakeA, pancake);
+            gl.uniform1fv(this.u.u_erodeF, erodeF);
+            gl.uniform1fv(this.u.u_erodeR, erodeR);
             gl.uniform1fv(this.u.u_shK, shK);
             gl.uniform1fv(this.u.u_shEta, shEta);
             gl.uniform1fv(this.u.u_shX, shX);
+            gl.uniform1fv(this.u.u_envLead, envLead);
+            gl.uniform1fv(this.u.u_envDelta, envDelta);
+            gl.uniform1fv(this.u.u_envB, envB);
+            gl.uniform1fv(this.u.u_envNext, envNext);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
         }
         this._drawOverlay(tS, cam);
@@ -683,6 +934,94 @@ export class HeliosphereView {
             ctx.lineWidth = 1.5 * dpr;
             ctx.stroke();
         });
+
+        // The kinked axis of the active rope (spec §22). Along the axis
+        // circle (radius d/2, arc s = ψ d/2) the axis is displaced by
+        // ε σ(ψ) in the local normal plane, rotating as −(k̃/σ_apex) s: the
+        // apex mode's wavelength carried along the whole rope (uniform twist
+        // T = 2τ/d is the same everywhere on a Gold–Hoyle rope), so the rope
+        // carries |k̃|·d/(2σ_apex) = |k̃|τ/q helix turns — never fewer than
+        // one (the finite-length cut). σ(ψ) = σ_apex sin²(ψ/2) is the
+        // kernel's own taper (spec §3), which also pins the kink at the
+        // Sun-anchored feet.
+        const K = this.kink;
+        if (K && (K.m ?? 1) >= 2 && this.ropes[K.rope] && K.eps > 0 && K.sigmaAu > 0) {
+            // m ≥ 2 (spec §22): the axis stays put and the mode is INTERNAL —
+            // it lives on one flux surface, r = rPeak·σ (rPeak from the
+            // page's eigenfunction). The overlay draws that surface as rings
+            // at stations along the rope, r = σ(ψ)(rPeak + ε cos(mθ + φ(ψ))),
+            // φ advancing at the mode's wavenumber like the kink's helix.
+            // Rings, not a warped surface: the raymarch stays the kernel's.
+            const rope = this.ropes[K.rope], fr = this.frames[K.rope], m = K.m;
+            const dt = tS - (rope.launchOffsetS || 0);
+            if (dt > 0) {
+                const dAu = dbmApexKm(rope.d0Rsun * RSUN_KM, rope.v0Kms, rope.wKms, rope.gammaPerKm, dt) / AU_KM;
+                const half = dAu / 2;
+                const nTurns = Math.abs(K.kTilde) * dAu / (2 * K.sigmaAu);
+                ctx.strokeStyle = 'rgba(242, 166, 0, 0.85)';
+                ctx.lineWidth = 1.3 * dpr;
+                const NST = 13;
+                for (let st = 1; st < NST; st++) {
+                    const psi = st / NST * 2 * Math.PI;
+                    const c = Math.cos(psi), sn = Math.sin(psi);
+                    const ax = [0, 1, 2].map((j) => half * (1 - c) * fr.eDir[j] + half * sn * fr.eP[j]);
+                    const n1 = [0, 1, 2].map((j) => c * fr.eDir[j] - sn * fr.eP[j]);
+                    const sh = Math.sin(psi / 2), sig = K.sigmaAu * sh * sh;
+                    const phi = -Math.sign(K.kTilde || 1) * 2 * Math.PI * nTurns * st / NST;
+                    ctx.beginPath();
+                    let pen = false;
+                    for (let i = 0; i <= 72; i++) {
+                        const th = i / 72 * 2 * Math.PI;
+                        const rr = sig * ((K.rPeak ?? 1) + K.eps * Math.cos(m * th + phi));
+                        const p = [0, 1, 2].map((j) => ax[j] + rr * (Math.cos(th) * n1[j] + Math.sin(th) * fr.nHat[j]));
+                        const sp = this._project(p, cam);
+                        if (!sp) { pen = false; continue; }
+                        if (!pen) { ctx.moveTo(sp[0], sp[1]); pen = true; } else ctx.lineTo(sp[0], sp[1]);
+                    }
+                    ctx.stroke();
+                }
+                const top = this._project([0, 1, 2].map((j) => dAu * fr.eDir[j]), cam);
+                if (top && K.label) {
+                    ctx.font = `${10 * dpr}px system-ui, sans-serif`;
+                    ctx.fillStyle = 'rgba(242, 166, 0, 0.9)';
+                    ctx.fillText(K.label, top[0] + 10 * dpr, top[1] + 14 * dpr);
+                }
+            }
+        } else if (K && this.ropes[K.rope] && K.eps > 0 && K.sigmaAu > 0) {
+            const rope = this.ropes[K.rope], fr = this.frames[K.rope];
+            const dt = tS - (rope.launchOffsetS || 0);
+            if (dt > 0) {
+                const dAu = dbmApexKm(rope.d0Rsun * RSUN_KM, rope.v0Kms, rope.wKms, rope.gammaPerKm, dt) / AU_KM;
+                const half = dAu / 2;
+                const nTurns = Math.abs(K.kTilde) * dAu / (2 * K.sigmaAu);
+                ctx.beginPath();
+                let pen = false;
+                const NS = Math.max(240, Math.round(nTurns * 48));
+                for (let i = 0; i <= NS; i++) {
+                    const psi = i / NS * 2 * Math.PI;
+                    const c = Math.cos(psi), sn = Math.sin(psi);
+                    // Axis point and its in-plane normal (toward the circle's centre).
+                    const ax = [0, 1, 2].map((j) => half * (1 - c) * fr.eDir[j] + half * sn * fr.eP[j]);
+                    const n1 = [0, 1, 2].map((j) => c * fr.eDir[j] - sn * fr.eP[j]);
+                    const phi = -Math.sign(K.kTilde || 1) * 2 * Math.PI * nTurns * i / NS;
+                    const sh = Math.sin(psi / 2);
+                    const a = K.eps * K.sigmaAu * sh * sh;
+                    const p = [0, 1, 2].map((j) => ax[j] + a * (Math.cos(phi) * n1[j] + Math.sin(phi) * fr.nHat[j]));
+                    const sp = this._project(p, cam);
+                    if (!sp) { pen = false; continue; }
+                    if (!pen) { ctx.moveTo(sp[0], sp[1]); pen = true; } else ctx.lineTo(sp[0], sp[1]);
+                }
+                ctx.strokeStyle = 'rgba(242, 166, 0, 0.9)';
+                ctx.lineWidth = 1.6 * dpr;
+                ctx.stroke();
+                const top = this._project([0, 1, 2].map((j) => dAu * fr.eDir[j]), cam);
+                if (top && K.label) {
+                    ctx.font = `${10 * dpr}px system-ui, sans-serif`;
+                    ctx.fillStyle = 'rgba(242, 166, 0, 0.9)';
+                    ctx.fillText(K.label, top[0] + 10 * dpr, top[1] + 14 * dpr);
+                }
+            }
+        }
 
         // Labels through the same camera.
         ctx.font = `${11 * dpr}px system-ui, sans-serif`;

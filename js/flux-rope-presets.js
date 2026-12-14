@@ -292,6 +292,52 @@ export const SCENARIOS = Object.freeze([
             v0Kms: 1600, gammaPerKm: 0.15e-7, wKms: 420,
         }),
     }),
+    // A stress test, not an event (2026-12-13): five Earth-directed ropes
+    // from one active region, each faster than the last — the shape of a
+    // compounding cascade (Halloween 2003, May 2024's full sequence). With
+    // §16 as fitted (frozen wake, no momentum) three followers pass
+    // straight through the rope ahead before 1.15 AU; the train-health
+    // panel shows where, and the "+ pile-ups" switch (§19 momentum, §20
+    // evolving wake) shows the same cascade merging instead. Synthetic —
+    // no validation claim.
+    Object.freeze({
+        id: 'cascade-5',
+        label: 'Five-CME cascade (stress test)',
+        launchIso: null,
+        interaction: Object.freeze({}),
+        // `ropes` is what the page keys a train preset on; the interaction
+        // generation is the same five ropes (§16 on with engine defaults).
+        get ropes() { return this.interactionRopes; },
+        interactionRopes: Object.freeze([650, 900, 1200, 1500, 1900].map((v, i) => Object.freeze({
+            lonDeg: [0, -4, 3, -2, 5][i], latDeg: [0, 2, -3, 1, -1][i], tiltDeg: [30, 60, 90, 45, 10][i],
+            handedness: i % 2 ? -1 : 1, twistTurns: [4, 4.5, 3.5, 5, 4][i],
+            b1AuNt: [18, 22, 25, 22, 28][i], sigma1AuAu: [0.12, 0.11, 0.11, 0.10, 0.10][i],
+            v0Kms: v, gammaPerKm: 0.2e-7, wKms: 420,
+            launchOffsetS: [0, 10, 20, 28, 36][i] * 3600,
+        }))),
+    }),
+    // Two CMEs that MERGE and RECONNECT (spec §19.3, 2026-12-13). The
+    // follower is launched with its axis turned over (tilt 180°) and the
+    // opposite chirality: where the two press together their fields point
+    // nearly opposite (shear ≈ 177°), so with pile-ups + reconnection on the
+    // interface eats both. Turn the follower's axis back (tilt 0°, keeping
+    // its opposite chirality) and the fields at the interface run nearly
+    // parallel instead — they barely reconnect (measured 3°). Flipping only
+    // the chirality to +1 is NOT the parallel case: the axial fields stay
+    // opposed (107°). Synthetic — no validation claim.
+    Object.freeze({
+        id: 'merge-pair',
+        label: 'Two CMEs merge and reconnect',
+        launchIso: null,
+        interaction: Object.freeze({}),
+        get ropes() { return this.interactionRopes; },
+        interactionRopes: Object.freeze([
+            Object.freeze({ lonDeg: 0, latDeg: 0, tiltDeg: 0, handedness: 1, twistTurns: 4,
+                b1AuNt: 20, sigma1AuAu: 0.11, v0Kms: 700, gammaPerKm: 0.2e-7, wKms: 400, launchOffsetS: 0 }),
+            Object.freeze({ lonDeg: 0, latDeg: 0, tiltDeg: 180, handedness: -1, twistTurns: 4,
+                b1AuNt: 24, sigma1AuAu: 0.10, v0Kms: 1500, gammaPerKm: 0.2e-7, wKms: 400, launchOffsetS: 14 * 3600 }),
+        ]),
+    }),
     Object.freeze({
         id: 'slow-glancing',
         label: 'Slow CME, glancing flank',

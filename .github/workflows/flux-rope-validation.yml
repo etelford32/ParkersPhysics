@@ -39,6 +39,7 @@ on:
   push:
     paths:
       - 'js/flux-rope*.js'
+      - 'js/flux-rope/**'
       - 'js/flux-rope-wasm/**'
       - 'js/forecast-verification.js'
       - 'js/validation-scoring.js'
@@ -69,6 +70,7 @@ on:
   pull_request:
     paths:
       - 'js/flux-rope*.js'
+      - 'js/flux-rope/**'
       - 'js/flux-rope-wasm/**'
       - 'js/forecast-verification.js'
       - 'js/validation-scoring.js'
@@ -121,6 +123,10 @@ jobs:
         run: |
           node tests/flux-rope-instability.mjs
           node scripts/bake-flux-rope-instability.mjs --check
+      - name: many ropes — train health + the pass/pile-up kernel fixes (spec §16.1)
+        run: node tests/flux-rope-train-health.mjs
+      - name: the train in 3-D — shells, field lines, envelope rings vs the kernel (spec §19.3.4)
+        run: node tests/flux-rope-train-3d.mjs
       - name: shared provider + live seeding + noise
         run: |
           node tests/flux-rope-forecast.mjs

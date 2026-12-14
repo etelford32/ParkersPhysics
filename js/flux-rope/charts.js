@@ -336,7 +336,30 @@ const SQUEEZE = 'rgba(255, 120, 60, 1)';
  *         squeezes: [{ leader, follower, rearC }], // rearC aligned with tH
  *         contacts: [{ tH, rAu, leader, follower }],
  *         l1Au, cursorH, launchMs? }
+ *
+ * MANY ROPES (2026-12-13, js/flux-rope-train-health.js), all optional and
+ * additive — without them the chart is unchanged:
+ *         passes:  [{ tH, rAu, leader, follower }]  — the follower's apex is
+ *                  level with its leader's: OUTSIDE the model (✕);
+ *         merges:  [{ tH, rAu, leader, follower }]  — §19 ε = 0: one body (●);
+ *         validUntilH: [h | null] per rope — after it the ribbon is HATCHED
+ *                  and the apex dashed (the rope's trust horizon);
+ *         colors:  per-rope strokes (default TRAIN_STROKES, the 3D stage's);
+ *         numbers: true → each rope's number at its launch;
+ *         rMaxAu:  fixed top of the distance axis (default: fit the noses).
+ * Labels never overlap: pass labels are placed first, then contacts; a
+ * label that would collide is dropped and its marker stays (with many
+ * ropes the markers carry the story and the health list names them).
  */
+function hatchPattern(ctx, color, dpr) {
+    const n = Math.max(4, Math.round(6 * dpr));
+    const c = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(n, n) : Object.assign(document.createElement('canvas'), { width: n, height: n });
+    const g = c.getContext('2d');
+    g.strokeStyle = color; g.globalAlpha = 0.55; g.lineWidth = Math.max(1, dpr);
+    g.beginPath(); g.moveTo(0, n); g.lineTo(n, 0); g.stroke();
+    return ctx.createPattern(c, 'repeat');
+}
+
 export function drawTrainMap(canvas, o) {
     const { ctx, w, h, dpr } = setupCanvas(canvas);
     ctx.font = `${10 * dpr}px system-ui, sans-serif`;
@@ -348,7 +371,7 @@ export function drawTrainMap(canvas, o) {
     const t0 = o.tH[0], t1 = o.tH[o.tH.length - 1];
     let rMax = 1.15;
     for (const r of o.ropes) for (const v of r.noseAu) if (Number.isFinite(v)) rMax = Math.max(rMax, v);
-    rMax = Math.min(rMax * 1.04, 2.2);
+    rMax = Number.isFinite(o.rMaxAu) ? o.rMaxAu : Math.min(rMax * 1.04, 2.2);
     const padL = 34 * dpr, padR = 8 * dpr, padT = 16 * dpr, padB = 18 * dpr;
     const X = (tH) => padL + (tH - t0) / (t1 - t0) * (w - padL - padR);
     const Y = (au) => h - padB - (au / rMax) * (h - padT - padB);
@@ -385,21 +408,45 @@ export function drawTrainMap(canvas, o) {
     ctx.rect(padL, padT, w - padL - padR, h - padT - padB);
     ctx.clip();
 
-    // Nose→tail ribbons + apex lines, one accent per rope.
+    // Nose→tail ribbons + apex lines, one accent per rope. Past a rope's
+    // trust horizon (validUntilH) the ribbon is hatched and the apex dashed.
+    const strokes = o.colors || TRAIN_STROKES;
     o.ropes.forEach((r, i) => {
-        const c = TRAIN_STROKES[i % TRAIN_STROKES.length];
-        ctx.beginPath();
-        path(r.noseAu);
-        for (let j = o.tH.length - 1; j >= 0; j--) {
-            if (!Number.isFinite(r.tailAu[j])) continue;
-            ctx.lineTo(X(o.tH[j]), Y(r.tailAu[j]));
-        }
-        ctx.closePath();
-        ctx.fillStyle = c + '1f';   // ~12% alpha ribbon
-        ctx.fill();
+        const c = strokes[i % strokes.length];
+        const until = o.validUntilH?.[i];
+        const cut = Number.isFinite(until) ? until : Infinity;
+        const ribbon = (from, to) => {
+            const js = [];
+            for (let j = 0; j < o.tH.length; j++) {
+                if (o.tH[j] < from || o.tH[j] > to) continue;
+                if (Number.isFinite(r.noseAu[j]) && Number.isFinite(r.tailAu[j])) js.push(j);
+            }
+            if (js.length < 2) return false;
+            ctx.beginPath();
+            js.forEach((j, n) => (n ? ctx.lineTo : ctx.moveTo).call(ctx, X(o.tH[j]), Y(r.noseAu[j])));
+            for (let n = js.length - 1; n >= 0; n--) ctx.lineTo(X(o.tH[js[n]]), Y(r.tailAu[js[n]]));
+            ctx.closePath();
+            return true;
+        };
+        if (ribbon(-Infinity, cut)) { ctx.fillStyle = c + '1f'; ctx.fill(); }   // ~12% alpha ribbon
+        if (cut < Infinity && ribbon(cut, Infinity)) { ctx.fillStyle = hatchPattern(ctx, c, dpr); ctx.fill(); }
         ctx.strokeStyle = c;
         ctx.lineWidth = 1.5 * dpr;
-        ctx.beginPath(); path(r.apexAu); ctx.stroke();
+        if (cut === Infinity) { ctx.beginPath(); path(r.apexAu); ctx.stroke(); }
+        else {
+            const seg = (from, to) => {
+                ctx.beginPath();
+                let pen = false;
+                for (let j = 0; j < o.tH.length; j++) {
+                    const v = r.apexAu[j];
+                    if (o.tH[j] < from || o.tH[j] > to || !Number.isFinite(v)) { pen = false; continue; }
+                    (pen ? ctx.lineTo : ctx.moveTo).call(ctx, X(o.tH[j]), Y(v)); pen = true;
+                }
+                ctx.stroke();
+            };
+            seg(-Infinity, cut + 1e-9);
+            ctx.setLineDash([5 * dpr, 4 * dpr]); seg(cut - 0.5, Infinity); ctx.setLineDash([]);
+        }
     });
 
     // §16 squeeze: the follower compresses its LEADER's rear — glow the
@@ -419,6 +466,30 @@ export function drawTrainMap(canvas, o) {
         }
     }
 
+    // Event labels share one collision list: passes first, then contacts.
+    const placed = [];
+    const label = (txt, x, y, color) => {
+        const tw = ctx.measureText(txt).width, th = 11 * dpr;
+        const lx = Math.max(padL + 2 * dpr, Math.min(x, w - padR - tw));
+        const box = [lx - 2 * dpr, y - th, lx + tw + 2 * dpr, y + 2 * dpr];
+        if (placed.some((b) => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) return;
+        placed.push(box);
+        ctx.fillStyle = color; ctx.fillText(txt, lx, y);
+    };
+    // Pass-throughs (outside the model) and §19 merges.
+    for (const p of o.passes || []) {
+        const x = X(p.tH), y = Y(p.rAu), a = 4.5 * dpr;
+        ctx.strokeStyle = '#ffb36b'; ctx.lineWidth = 1.8 * dpr;
+        ctx.beginPath(); ctx.moveTo(x - a, y - a); ctx.lineTo(x + a, y + a); ctx.moveTo(x + a, y - a); ctx.lineTo(x - a, y + a); ctx.stroke();
+        const lbl = `R${p.follower + 1} through R${p.leader + 1}`;
+        label(lbl, x - ctx.measureText(lbl).width - 7 * dpr, y - 6 * dpr, '#ffb36b');
+    }
+    for (const m of o.merges || []) {
+        const x = X(m.tH), y = Y(m.rAu);
+        ctx.fillStyle = '#e4e9f5';
+        ctx.beginPath(); ctx.arc(x, y, 3.5 * dpr, 0, 2 * Math.PI); ctx.fill();
+        label(`R${m.follower + 1}+R${m.leader + 1} merge`, x + 7 * dpr, y + 12 * dpr, '#e4e9f5');
+    }
     // First nose-to-tail touch per pair (the §19 contact geometry).
     for (const c of o.contacts || []) {
         const x = X(c.tH), y = Y(c.rAu);
@@ -427,12 +498,23 @@ export function drawTrainMap(canvas, o) {
         ctx.strokeStyle = 'rgba(255, 210, 127, 0.5)';
         ctx.lineWidth = dpr;
         ctx.beginPath(); ctx.arc(x, y, 7 * dpr, 0, 2 * Math.PI); ctx.stroke();
-        ctx.fillStyle = '#ffd27f';
-        const lbl = `R${c.follower + 1}→R${c.leader + 1} contact +${c.tH.toFixed(0)}h`;
-        const lx = Math.min(x + 9 * dpr, w - padR - ctx.measureText(lbl).width);
-        ctx.fillText(lbl, lx, y - 6 * dpr);
+        label(`R${c.follower + 1}→R${c.leader + 1} contact +${c.tH.toFixed(0)}h`, x + 9 * dpr, y - 6 * dpr, '#ffd27f');
     }
     ctx.restore();
+
+    // Rope numbers at each launch (identity never by colour alone).
+    if (o.numbers) {
+        ctx.save();
+        ctx.font = `600 ${10 * dpr}px system-ui, sans-serif`;
+        o.ropes.forEach((r, i) => {
+            const j = r.apexAu.findIndex(Number.isFinite);
+            if (j < 0) return;
+            ctx.fillStyle = strokes[i % strokes.length];
+            const lbl = String(i + 1);
+            ctx.fillText(lbl, X(o.tH[j]) - ctx.measureText(lbl).width - 3 * dpr, Math.min(h - padB - 3 * dpr, Y(r.apexAu[j]) + 3 * dpr));
+        });
+        ctx.restore();
+    }
 
     // Now-line cursor + time axis.
     if (Number.isFinite(o.cursorH) && o.cursorH >= t0 && o.cursorH <= t1) {
