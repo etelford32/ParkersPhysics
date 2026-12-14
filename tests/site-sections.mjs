@@ -206,22 +206,25 @@ const MAX_HEADERS_PER_MENU = 3;
     }
 }
 
-// ── 4b. Nav badges match the catalog's ──────────────────────────────────────
-// The same page is badged in two places: `js/nav.js` for the menu and
+// ── 4b. Nav badges and creation dates match the catalog's ──────────────────
+// The same page is described in two places: `js/nav.js` for the menu and
 // `js/simulations-catalog.js` for the card on the hub page and the catalog.
-// When they disagree the menu says a page is NEW and the hub it links to does
-// not (or the reverse), which is the kind of half-truth nobody files a bug
-// about. The catalog is the source of truth; the nav is checked against it.
+// When they disagree the menu says one thing and the hub it links to another,
+// which is the kind of half-truth nobody files a bug about. The catalog is the
+// source of truth; the nav is checked against it.
 {
     const navBadges = new Map();
+    const navCreated = [];
     for (const line of navSource.split('\n')) {
         const href = line.match(/\{\s*href:\s*'([a-z0-9-]+\.html)'/)?.[1];
         if (!href) continue;
+        navCreated.push([href, line.match(/created:\s*'([^']+)'/)?.[1] ?? null]);
         // Compact nested items carry no badge by design (title only).
         if (/child:\s*true/.test(line)) continue;
         navBadges.set(href, line.match(/badge:\s*'([^']+)'/)?.[1] ?? null);
     }
     const catalogBadges = new Map(SIMULATIONS.map(sim => [sim.href, sim.badge ?? null]));
+    const catalogCreated = new Map(SIMULATIONS.map(sim => [sim.href, sim.created ?? null]));
 
     const mismatched = [...navBadges]
         .filter(([href]) => catalogBadges.has(href))
@@ -232,6 +235,20 @@ const MAX_HEADERS_PER_MENU = 3;
         `js/nav.js and js/simulations-catalog.js disagree about these badges:\n`
         + mismatched.map(line => `  - ${line}`).join('\n')
         + `\nThe catalog is the source of truth — update the nav entry to match.`));
+
+    // EVERY menu item that is a simulation shows its creation date (children
+    // included), and it is the catalog's date. A non-simulation item (a blog
+    // post, the catalog page itself) carries none.
+    const wrongDates = navCreated
+        .filter(([href, created]) => created !== (catalogCreated.get(href) ?? null))
+        .map(([href, created]) => `${href}: nav=${created ?? 'none'} catalog=${catalogCreated.get(href) ?? 'none'}`);
+    ok('nav creation dates match catalog', () => assert.deepEqual(wrongDates, [],
+        `js/nav.js and js/simulations-catalog.js disagree about these creation dates:\n`
+        + wrongDates.map(line => `  - ${line}`).join('\n')
+        + `\nCopy the catalog's created: '…' onto the nav item.`));
+
+    ok('no NEW badges in the nav', () => assert.ok(!/badge:\s*'NEW'/.test(navSource),
+        'js/nav.js: the NEW badge was retired for creation dates (js/created-date.js)'));
 }
 
 // ── 5. Hub pages are in sync with the builder ───────────────────────────────

@@ -16,6 +16,7 @@
  */
 
 import { glyph } from '../js/glyphs.js';
+import { formatCreated } from '../js/created-date.js';
 
 /** Escape for use in HTML text and double-quoted attribute values. */
 export function esc(value) {
@@ -59,8 +60,12 @@ const CARD_INDENT = '      ';
 export function renderCard(sim) {
     const indent = CARD_INDENT;
     const badge = sim.badge
-        ? `<sup class="sim-badge sim-badge-${sim.badge === 'NEW' ? 'new' : 'note'}">${esc(sim.badge)}</sup>`
+        ? `<sup class="sim-badge sim-badge-note">${esc(sim.badge)}</sup>`
         : '';
+    // The creation date replaced the NEW pill (js/created-date.js). Every
+    // SIMULATION has one (tests/simulations-catalog.mjs); the hubs' extra
+    // cards (Field Notes, the build log) are not simulations and carry none.
+    const created = formatCreated(sim.created);
     // One lowercase haystack per card so the filter never has to walk the DOM
     // reading textContent — it just substring-matches this attribute.
     const haystack = `${sim.title} ${sim.blurb} ${sim.id}`.toLowerCase();
@@ -72,6 +77,7 @@ export function renderCard(sim) {
         `${indent}  </span>`,
         `${indent}  <span class="sim-card-title">${esc(sim.title)}${badge}</span>`,
         `${indent}  <span class="sim-card-blurb">${esc(sim.blurb)}</span>`,
+        ...(created ? [`${indent}  <time class="sim-date" datetime="${esc(sim.created)}">Created ${esc(created)}</time>`] : []),
         `${indent}</a>`,
     ].join('\n');
 }
