@@ -757,6 +757,19 @@ export const PIPELINES = [
       cadence_s: 7 * 86_400, prewarm: 'cold', probeTimeoutMs: 20_000,
       warnAgeS: 10 * 86_400, critAgeS: 30 * 86_400,
       notes: 'Synthetic proper elements (libration amplitude, e_p, sin I_p, frequencies) — the external validation set for our frequency-analysed D_p. File path + layout are CANDIDATES (egress-blocked at build time): `?meta=1` probes every candidate; `source_url`, `field_map`, `lib_unit` self-report. Amber = no candidate answered with data.' },
+    // ── Security · post-quantum TLS (POST_QUANTUM_DATABASE_PLAN.md P0) ─────
+    // Computed at request time (a handshake per js/crypto-inventory.js
+    // channel FROM our functions), so age means nothing: freshnessExempt.
+    // A channel the inventory records as hybrid that reads classical sets
+    // freshness:'stale' + reasons pq_regressed:<id>. Cold probe can take
+    // two 8 s timeouts on an unreachable host, hence the long probe timeout.
+    { id: 'pq-tls',             label: 'Post-quantum TLS (from Vercel)',
+      endpoint: '/api/security/pq-tls',
+      category: 'security', upstream: 'TLS handshakes to Supabase / R2 / Stripe / Resend',
+      cadence_s: 6 * 3600, prewarm: null,
+      warnAgeS: 2 * 86_400, critAgeS: 4 * 86_400,
+      probeTimeoutMs: 25_000, freshnessExempt: true,
+      notes: 'freshness:stale = a hybrid (X25519MLKEM768) channel fell back to classical key exchange.' },
 ];
 
 /**
@@ -777,6 +790,7 @@ export const CATEGORIES = [
     { id: 'cryosphere',    label: 'Cryosphere · Glaciers & snow' },
     { id: 'planetary',     label: 'Planetary · Mars'      },
     { id: 'small-bodies',  label: 'Small Bodies · NEOs / Comets' },
+    { id: 'security',      label: 'Security · post-quantum TLS' },
 ];
 
 export function pipelinesByCategory(catId) {

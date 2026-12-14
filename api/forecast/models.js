@@ -23,6 +23,7 @@
  * model, which is much less often than once per visitor session.
  */
 
+import { bearerFor } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError, fetchWithTimeout } from '../_lib/responses.js';
 
 export const config = { runtime: 'edge' };
@@ -64,7 +65,7 @@ export default async function handler(request) {
             timeoutMs: 6_000,
             headers: {
                 apikey:        SUPABASE_ANON_KEY,
-                Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+                ...bearerFor(SUPABASE_ANON_KEY),
                 Accept:        'application/json',
             },
         });

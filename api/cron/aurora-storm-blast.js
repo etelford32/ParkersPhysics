@@ -41,12 +41,13 @@
  *   (all behind CRON_SECRET; force still honors the debounce window)
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout } from '../_lib/responses.js';
 
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const RESEND_BROADCASTS = 'https://api.resend.com/broadcasts';
 const RESEND_KEY   = process.env.RESEND_API_KEY || '';
 const AUDIENCE_ID  = process.env.AURORA_AUDIENCE_ID || '';
@@ -103,7 +104,7 @@ async function rpc(name, args) {
         timeoutMs: 8_000,
         headers: {
             apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             'Content-Type': 'application/json',
         },
         body: JSON.stringify(args || {}),

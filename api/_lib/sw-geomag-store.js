@@ -21,20 +21,21 @@
  * was sealed, so both stores hand back the same spellings.
  */
 
+import { serverKey, bearerFor } from './supabase-keys.js';
 import { fetchWithTimeout } from './responses.js';
 import {
     R2_CONFIGURED, getGzText, parseNdjson, daysMissingFrom, mergeByT, mapLimit,
 } from './r2-archive.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 /** Days younger than this are always in Postgres (the trim keeps 14). */
 export const R2_AFTER_DAYS = 13;
 const PAGE_ROWS = 1000;
 const DAY_MS = 86_400_000;
 
-const headers = () => ({ apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` });
+const headers = () => ({ apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY) });
 
 async function sbGet(path, timeoutMs = 10_000) {
     const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/${path}`, { timeoutMs, headers: headers() });

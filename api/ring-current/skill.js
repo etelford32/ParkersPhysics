@@ -33,13 +33,14 @@
  *   SUPABASE_SERVICE_KEY / SUPABASE_SECRET_KEY   — service_role (bypasses RLS)
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError, fetchWithTimeout } from '../_lib/responses.js';
 import { skill } from '../../js/ring-current-model.js';
 
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 const WINDOW_DAYS  = 7;
 const CACHE_MAX_AGE = 600;
@@ -109,7 +110,7 @@ async function readTable(path) {
     const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/${path}`, {
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
         },
     });
     if (!res.ok) throw new Error(`Supabase ${res.status}`);

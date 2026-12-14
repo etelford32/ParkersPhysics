@@ -25,6 +25,7 @@
  * Auth: x-vercel-cron, or Authorization: Bearer ${CRON_SECRET}.
  * Query: ?dry=1 reports what would be written without writing.
  */
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout } from '../_lib/responses.js';
 import { R2_CONFIGURED, putGzText, getGzText } from '../_lib/r2-archive.js';
 import { fetchJson } from '../_lib/bz-fetch.js';
@@ -34,7 +35,7 @@ import { STREAMS, splitByDay, mergeDay, updateIndex, dayKey, INDEX_KEY } from '.
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const CRON_SECRET  = process.env.CRON_SECRET || '';
 export const PIPELINE = 'bz_archive';
 const BUDGET_MS = 45_000;
@@ -55,7 +56,7 @@ function queryParam(request, name) {
 async function rpc(name, args) {
     if (!SUPABASE_URL || !SUPABASE_KEY) return;
     const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/rpc/${name}`, { method: 'POST', timeoutMs: 10_000,
-        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+        headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY), 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
     if (!res.ok) throw new Error(`rpc ${name} ${res.status}`);
 }
 

@@ -26,6 +26,7 @@
  *  502: { error: "rpc_failed" | "rpc_unreachable" }
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 import { subscribeConfirmEmail } from '../_lib/aurora-email.js';
@@ -33,8 +34,7 @@ import { subscribeConfirmEmail } from '../_lib/aurora-email.js';
 const SUPABASE_URL = process.env.SUPABASE_URL
     || process.env.NEXT_PUBLIC_SUPABASE_URL
     || 'https://aijsboodkivnhzfstvdq.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY
-    || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const SITE_URL = process.env.SITE_URL || 'https://parkersphysics.com';
 
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS
@@ -131,7 +131,7 @@ export default async function handler(req) {
             method: 'POST',
             headers: {
                 apikey: SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({

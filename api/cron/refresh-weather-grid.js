@@ -89,6 +89,7 @@
  *                          failure reason or a log line.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout } from '../_lib/responses.js';
 import {
     GRID, MAX_LOCATIONS_PER_REQUEST, OPEN_METEO_FORECAST_URL, OPEN_METEO_CUSTOMER_URL,
@@ -127,7 +128,7 @@ let clock = REAL_CLOCK;
 export function setPacingClockForTests(c) { clock = c ? { ...REAL_CLOCK, ...c } : REAL_CLOCK; }
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const CRON_SECRET  = process.env.CRON_SECRET || '';
 
 // Keyless free host by default; the commercial host when a key is configured
@@ -738,7 +739,7 @@ async function supabaseInsertGridRow(source, payload) {
             timeoutMs: 10000,
             headers: {
                 apikey:         SUPABASE_KEY,
-                Authorization:  `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json',
                 Prefer:         'return=representation',
             },
@@ -762,7 +763,7 @@ async function supabaseCallRpc(fnName, args) {
                 timeoutMs: 5000,
                 headers: {
                     apikey:         SUPABASE_KEY,
-                    Authorization:  `Bearer ${SUPABASE_KEY}`,
+                    ...bearerFor(SUPABASE_KEY),
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify(args),

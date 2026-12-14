@@ -46,12 +46,13 @@
  * which costs more than the abuse it prevents at this scale.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError, fetchWithTimeout } from '../_lib/responses.js';
 
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 const MAX_BODY_BYTES        = 64 * 1024;      // 64 KB hard ceiling
 const MAX_RECORDS_PER_BATCH = 100;            // matches RPC's hard cap
@@ -117,7 +118,7 @@ async function callRecordBatch(records) {
             timeoutMs: 8000,
             headers: {
                 apikey:         SUPABASE_KEY,
-                Authorization:  `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({ payload: records }),

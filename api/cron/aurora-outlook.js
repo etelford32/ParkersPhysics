@@ -22,13 +22,14 @@
  * pipeline failure) so the watchdog doesn't alert, and /api/aurora/outlook
  * keeps serving via its live-compute fallback in the meantime.
  */
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout } from '../_lib/responses.js';
 import { computeOutlook } from '../_lib/aurora-outlook.js';
 
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const CRON_SECRET  = process.env.CRON_SECRET || '';
 const PIPELINE     = 'aurora_outlook';
 const SOURCE_TAG   = 'noaa-45d+recurrence';
@@ -60,7 +61,7 @@ async function rpc(name, args) {
         timeoutMs: 8000,
         headers: {
             apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             'Content-Type': 'application/json',
         },
         body: JSON.stringify(args || {}),
@@ -83,7 +84,7 @@ async function insertOutlook(outlook) {
         timeoutMs: 8000,
         headers: {
             apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             'Content-Type': 'application/json',
             Prefer: 'return=minimal',
         },

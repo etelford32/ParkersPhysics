@@ -33,6 +33,7 @@
  * CDN cache: 15 min (the SQL job refreshes hourly at :20).
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError, fetchWithTimeout } from '../_lib/responses.js';
 import { clusterCells } from '../../js/geo-regions.js';
 
@@ -46,8 +47,7 @@ const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABAS
 // weather_extremes_public_read) — so the publishable key is a valid
 // fallback. That keeps local dev working without the sensitive service
 // secret, which `vercel env pull` writes as an empty string.
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY
-    || process.env.SUPABASE_SECRET_KEY
+const SUPABASE_KEY = serverKey()
     || process.env.SUPABASE_PUBLISHABLE_KEY
     || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY
     || '';
@@ -67,7 +67,7 @@ async function readLatest() {
     const res = await fetchWithTimeout(url, {
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
         },
     });
     if (!res.ok) throw new Error(`Supabase ${res.status}`);

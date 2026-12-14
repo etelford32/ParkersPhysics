@@ -26,12 +26,13 @@
  *   STRIPE_SECRET_KEY, SUPABASE_URL, SUPABASE_SERVICE_KEY
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const STRIPE_KEY   = process.env.STRIPE_SECRET_KEY || '';
 const STRIPE_API   = 'https://api.stripe.com/v1';
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 // Bound edge execution + Stripe load: at 100/page this caps the scan at
 // 1000 subscriptions / 1000 invoices. A SaaS past that size wants the
@@ -75,7 +76,7 @@ async function verifyAdmin(authHeader) {
 
         const p = await fetch(
             `${SUPABASE_URL}/rest/v1/user_profiles?id=eq.${user.id}&select=role`,
-            { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } },
+            { headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY) } },
         );
         const rows = await p.json();
         const role = rows?.[0]?.role;
