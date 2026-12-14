@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-ejecta-deccan-check', date: '2026-12-14', pr: null,
+      title: 'Chicxulub: the ejecta curtain made of real arcs, and the Deccan numbers checked', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The rock thrown out of the Chicxulub crater is now thousands of fragments, each on its own ballistic arc, and the familiar cone-shaped curtain appears from them on its own. The numbers about the Deccan Traps are now checked one by one against the published papers, and one of them changed the picture.',
+      highlights: [
+          'Watch the crater open: material leaves the bowl as its edge passes, the fast centre first, white-hot and cooling to dust as it flies. Where it comes down matches the earlier sketched curtain to within about a quarter, and how the amount falls off with distance matches the ejecta-blanket law, without either being fitted.',
+          'The asteroid now trails a glowing wake through the air (and none above 100 km, where there is no air), the fireball cools from white to orange to smoke, and the finished crater shows its rim and ring of peaks with the melt pooled inside.',
+          'A new table lists each published number about the Deccan with a badge saying how it was checked: its volume (0.6–1.3 million km³), that its main phase began 250–400 thousand years before the impact, and what the two dating methods say about the eruption rate.',
+          'One check changed the reading: earthquakes that have been followed by eruptions far away typically bring 0.01–0.1 megapascals. The impact brought the Deccan about 0.15, above that range rather than inside it.',
+          'An independent check that passed: Richards et al. (2015) estimated the impact put 0.1–1 joule per cubic metre of seismic energy into the upper mantle. This page\'s model gives about 0.5 at the Deccan, without being tuned to it.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-earthquake', date: '2026-12-14', pr: null,
       title: 'Chicxulub: the earthquake that rang the whole planet, and whether it set off the Deccan Traps', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

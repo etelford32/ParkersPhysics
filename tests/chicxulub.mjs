@@ -587,7 +587,14 @@ section('14. the volcanoes (volcanism.js)');
     const b = R.reconstructImpactor({ scenario: 'asteroid', craterKm: 155 });
     const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med, fDep: b.fDep.med });
     const tl = SM.timeline(fwd), a = V.volcanismAssessment(fwd, { sourceDurationS: tl.formS });
-    ok(V.DECCAN.verified === false && V.TRIGGERING.verified === false, 'Deccan numbers and triggering ranges flagged unverified');
+    ok(V.DECCAN.verified === false && V.TRIGGERING.verified === 'search', 'the Deccan thermal constants stay unverified; the triggering ranges were checked in search results');
+    ok(V.DECCAN_RECORD.every((r) => (r.verified === 'search' || r.verified === false) && r.evidence && r.value && r.label)
+        && V.DECCAN_RECORD.filter((r) => r.verified === false).map((r) => r.id).join() === 'magma',
+        'every Deccan record row has a value, a badge and evidence; only the magma\'s thermal constants are from memory');
+    // Richards et al. 2015's energy density, as an INDEPENDENT check: their 0.1–1 J/m³ against this model's ½ρv² at the Deccan
+    ok(a.energyDensityJm3 >= V.DECCAN.richardsEnergyDensityJm3[0] && a.energyDensityJm3 <= V.DECCAN.richardsEnergyDensityJm3[1],
+        `this model's energy density at the Deccan, ${a.energyDensityJm3.toFixed(2)} J/m³, falls inside Richards et al. 2015's 0.1–1 J/m³ (${a.energyDensityRangeJm3.map((x) => x.toFixed(2)).join('–')} across the efficiency range)`);
+    ok(a.triggering.overTypicalEruption > 1 && a.triggering.belowEruptionMax, `the Deccan's stress is ${a.triggering.overTypicalEruption.toFixed(1)}× the top of the typical far-field eruption band and below the "few MPa" maximum`);
     const g = a.geometry, P = PS.PALEO_SITES.deccan;
     ok(P.plate === 501 && g.deg > 120 && g.deg < 140 && g.fromAntipodeDeg > 40,
         `the plate model puts the Deccan ${g.deg.toFixed(1)}° from the crater at 66 Ma — ${g.fromAntipodeDeg.toFixed(1)}° short of the antipode (measured, India plate 501)`);
@@ -605,6 +612,38 @@ section('14. the volcanoes (volcanism.js)');
     const rd = V.readings(a);
     ok(rd.length === 3 && rd.every((r) => r.needs && r.found && !('verdict' in r)), 'three readings, each with what it needs and what was found, none marked true');
     ok(a.equivalent.m9Km > 1000 && a.equivalent.m7Km < a.equivalent.m8Km && a.equivalent.m8Km < a.equivalent.m9Km, `the Deccan shook like an M 9 at ${a.equivalent.m9Km.toFixed(0)} km (M 8 at ${a.equivalent.m8Km.toFixed(0)}, M 7 at ${a.equivalent.m7Km.toFixed(0)})`);
+}
+
+section('15. the ejecta as fragments (scene-model.js ejectaFragments)');
+{
+    const b = R.reconstructImpactor({ scenario: 'asteroid', craterKm: 155 });
+    const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med, fDep: b.fDep.med });
+    const tl = SM.timeline(fwd), fr = SM.ejectaFragments(tl, { n: 4000 });
+    ok(SM.EJECTA.verified === false && fr.length === 4000, 'the launch laws are flagged recalled');
+    ok(JSON.stringify(SM.ejectaFragments(tl, { n: 50 })) === JSON.stringify(SM.ejectaFragments(tl, { n: 50 })), 'fragments are deterministic in their seed');
+    // flight: lands where it says, launched no earlier than the bowl reaches it, the fast ones first
+    ok(fr.every((f) => Math.abs(SM.fragmentAt(f, f.tLaunch + f.flightS * (1 - 1e-12))?.h ?? 0) < 1e-6 && SM.fragmentAt(f, f.tLaunch - 1e-6) === null), 'every fragment leaves the ground at its launch time and is back on it at the end of its flight');
+    ok(fr.every((f) => f.tLaunch <= tl.formS + 1e-9) && fr.every((f, i) => i === 0 || f.speedKms <= fr[i - 1].speedKms + 1e-12),
+        'material leaves while the bowl opens, the centre first and fastest');
+    // flat flight is the exact spherical flight inside the scene (independent: impact-model's Kepler ellipse)
+    let worstV = 0, worstT = 0;
+    for (const d of [50, 100, 200, 300, SM.SCENE_RADIUS_KM]) {
+        const ex = M.ballisticFlight(d * 1000), vf = Math.sqrt(M.G0 * d * 1000), tf = 2 * vf * Math.SQRT1_2 / M.G0;
+        worstV = Math.max(worstV, rel(vf, ex.speed)); worstT = Math.max(worstT, rel(tf, ex.timeS));
+    }
+    ok(worstV < 0.03 && worstT < 0.05, `inside the ${SM.SCENE_RADIUS_KM} km scene the flat-Earth arc is the exact Kepler flight to ${(worstV * 100).toFixed(1)} % in speed and ${(worstT * 100).toFixed(1)} % in time`);
+    // the mass falloff the fragments give vs the blanket law: two recalled laws, measured
+    const P = (D) => fr.filter((f) => f.landKm > D).length / fr.length;
+    const slope = -Math.log(P(400) / P(100)) / Math.log(4);
+    ok(slope > 0.85 && slope < 1.15, `mass landing beyond d falls as d^−${slope.toFixed(2)} (the blanket law's r⁻³ thickness gives d^−1)`);
+    // the curtain EMERGES: the foot of the falling fragments against the sketched curtain
+    for (const t of [90, 150, 300]) {
+        const low = fr.map((f) => SM.fragmentAt(f, t)).filter((a) => a && a.h < 10 && !a.rising).map((a) => a.r).sort((x, y) => x - y);
+        const foot = low[low.length >> 1], c = SM.curtainState(tl, t);
+        ok(low.length > 10 && rel(foot, c.baseKm) < 0.3, `at T+${t} s the fragments come down ${foot.toFixed(0)} km out; the sketched curtain stands at ${c.baseKm.toFixed(0)} km`);
+    }
+    const esc = fr.filter((f) => f.speedKms > M.V_ESC / 1000).length / fr.length;
+    ok(esc > 0 && esc < 0.05, `${(esc * 100).toFixed(1)} % of the launched volume leaves faster than escape speed`);
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);

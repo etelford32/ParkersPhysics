@@ -191,6 +191,51 @@ export function curtainState(tl, t) {
     const thin = Math.min(1, (tl.transientRadiusKm / baseKm) ** 1.5);
     return { visible: baseKm < SCENE_RADIUS_KM * 1.1, baseKm, heightKm, topKm: baseKm + heightKm, opacity: 0.55 * thin + 0.08 };
 }
+/**
+ * THE EJECTA AS FRAGMENTS (2026-12-14). The curtain above is a sketched cone;
+ * this is what the cone is made of: material leaving the growing bowl on
+ * ballistic arcs. Three recalled laws, `EJECTA.verified: false`:
+ *   - launch SPEED falls with launch radius x as the point-source scaling of
+ *     Housen & Holsapple: v = C₂ √(g R) (x/R)^(−1/μ), R the transient radius;
+ *   - material leaves when the bowl's edge passes it (the bowl's own growth
+ *     law, SKETCH.growthExp), so the fast centre goes first;
+ *   - launch mass is uniform in excavated VOLUME (M(<x) ∝ x³), at 45°.
+ * Flight is flat-Earth ballistic in vacuum (the fireball has pushed the air
+ * aside; drag is NOT modelled). Within the 460 km local scene that is within
+ * a few % of the exact spherical flight (gated), and anything faster simply
+ * leaves the scene, as it did. The curtain then EMERGES as the locus of the
+ * fragments in flight — an inverted cone whose foot is where rock is landing.
+ * Gated and MEASURED: the mass landing beyond distance d falls as d^−0.99
+ * over 100–400 km (the blanket law, ejectaThickness ∝ r⁻³, gives d^−1 — two
+ * recalled laws, agreeing without being fitted; 3μ/2 = 0.83 is what the speed
+ * law alone would give, the launch radius adds the rest); and the foot of the
+ * curtain the fragments form lands within ~25 % of the sketched curtainState.
+ * The fastest fragments, from the centre, pass escape speed and leave.
+ */
+export const EJECTA = Object.freeze({ verified: false, mu: 0.55, c2: 0.6, launchDeg: 45, minLaunchRadiusFraction: 0.08 });
+function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+/** n fragments: launch radius, azimuth, time, speed (km/s), and where each lands (km, flat). */
+export function ejectaFragments(tl, { n = 4000, seed = 66 } = {}) {
+    const rnd = mulberry(seed), R = tl.transientRadiusKm, gK = G0 / 1000, el = EJECTA.launchDeg * RAD;
+    const u0 = EJECTA.minLaunchRadiusFraction ** 3, out = new Array(n);
+    for (let i = 0; i < n; i++) {
+        const u = u0 + (1 - u0) * (i + rnd()) / n;                   // stratified in excavated volume
+        const xf = Math.cbrt(u), x = R * xf;
+        const v = EJECTA.c2 * Math.sqrt(gK * R) * xf ** (-1 / EJECTA.mu);   // km/s
+        const tLaunch = tl.formS * xf ** (1 / SKETCH.growthExp);
+        const vh = v * Math.cos(el), vz = v * Math.sin(el), flight = 2 * vz / gK;
+        out[i] = { x, az: rnd() * 2 * Math.PI, tLaunch, speedKms: v, vh, vz, flightS: flight, landKm: x + vh * flight, jitter: rnd() };
+    }
+    return out;
+}
+/** Where one fragment is at time t: radius from the centre and height (km); null before launch or after landing. */
+export function fragmentAt(f, t) {
+    const tau = t - f.tLaunch;
+    if (!(tau >= 0) || tau > f.flightS) return null;
+    const gK = G0 / 1000;
+    return { r: f.x + f.vh * tau, h: f.vz * tau - 0.5 * gK * tau * tau, age: tau, rising: tau < f.flightS / 2 };
+}
+
 /** The fireball: grows to its scaling-law radius, then fades. */
 export function fireballState(tl, t) {
     if (t <= 0) return { radiusKm: 0, opacity: 0 };

@@ -358,8 +358,14 @@ function renderQuake() {
     $('chx-quake-note').textContent = `"Ground moved" is the surface waves' peak speed and how far the ground went up and down, period ~${Math.round(q.periodS)} s. "Like an earthquake of" runs a modern earthquake through the same model and finds the distance at which it would shake the ground as hard. At Tanis, ${kmRound(tanis.rKm)} away 66 million years ago, the first P waves arrived ${dur(tanis.w.pS)} after impact and the surface waves at ${dur(tanis.w.rS)}, before the first debris (${dur(tanis.debrisS)}) — the order in which the river deposit there has been read: water thrown about by shaking, with glass spherules falling into it.`;
     $('chx-readings').innerHTML = V.readings(a).map((r) => `<div class="chx-reading" data-reading="${r.id}"><b>${esc(r.title)}</b><i>Needs: ${esc(r.needs)}</i>${esc(r.found)}</div>`).join('');
     drawEnergy();
+    renderRecord();
     const e = a.energy;
     $('chx-volc-note').textContent = `The heat the Deccan's lava carried — ${sci(e.deccanHeatJ)} J for about a million cubic kilometres — is ${fx(e.heatOverImpact, 0)}× the impact's whole energy and ${sci(e.heatOverIntercepted)}× what the surface waves delivered to a ${e.regionKm.toLocaleString('en-US')} km stretch of India. An impact cannot make a flood basalt; that heat came from a mantle plume. At most the shaking could have released magma the plume had already made. The crater did make its own lava: about ${Math.round(a.melt.craterKm3 / 100) * 100} km³ of melt in minutes, ${(a.melt.share * 100).toFixed(1)} % of the Deccan's volume.`;
+}
+function renderRecord() {
+    const badge = (v) => v === 'search' ? '<span class="chx-badge ok" title="confirmed in a search result quoting the source; the paper itself was not read">checked · search</span>' : '<span class="chx-badge no" title="written from memory">unchecked</span>';
+    $('chx-deccan-record').querySelector('tbody').innerHTML = V.DECCAN_RECORD.map((r) =>
+        `<tr data-row="${r.id}"><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${badge(r.verified)}</td><td class="chx-fine">${esc(r.evidence)}</td></tr>`).join('');
 }
 function drawStress() {
     const { assess: a, q, places } = quakeBundle();
@@ -394,13 +400,13 @@ surface waves arrive ${dur(p.w.rS)}`;
     }).join('');
     $('chx-stress').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Dynamic stress from the impact's surface waves against distance from the crater">
       ${grid}${xt}<text x="${m.l + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="11" text-anchor="middle">distance from the crater along the surface, km (the antipode at the right edge)</text>
-      ${band(V.TRIGGERING.volcanicUnrestPa[0], V.TRIGGERING.volcanicUnrestPa[1], 'rgba(217,89,38,.10)', 'volcanoes stirred')}
+      ${band(V.TRIGGERING.eruptionTypicalPa[0], V.TRIGGERING.eruptionTypicalPa[1], 'rgba(217,89,38,.12)', 'far eruptions (typical)')}
       ${band(V.TRIGGERING.remoteSeismicityPa[0], V.TRIGGERING.remoteSeismicityPa[1], 'rgba(255,255,255,.05)', 'far quakes triggered')}
       <path d="${dBand}" fill="rgba(25,158,112,.22)"/>
       <path d="${dM9}" fill="none" stroke="${INK2}" stroke-width="1.4" stroke-dasharray="5 4"/>
       <path d="${dMid}" fill="none" stroke="${AQUA}" stroke-width="2.2"/>
       ${dots}</svg>`;
-    $('chx-stress-legend').innerHTML = `<span><i class="line" style="background:${AQUA}"></i>the impact</span><span><i style="background:rgba(25,158,112,.4)"></i>seismic efficiency 10⁻⁵–10⁻³</span><span><i class="line" style="background:${INK2}"></i>a magnitude 9 earthquake, same model</span><span><i style="background:rgba(217,89,38,.3)"></i>dynamic stress after which volcanoes near large modern earthquakes have stirred (recalled range)</span><span><i style="background:rgba(255,255,255,.15)"></i>…far-away earthquakes have been triggered</span>`;
+    $('chx-stress-legend').innerHTML = `<span><i class="line" style="background:${AQUA}"></i>the impact</span><span><i style="background:rgba(25,158,112,.4)"></i>seismic efficiency 10⁻⁵–10⁻³</span><span><i class="line" style="background:${INK2}"></i>a magnitude 9 earthquake, same model</span><span><i style="background:rgba(217,89,38,.3)"></i>stress typical of earthquakes followed by distant eruptions (0.01–0.1 MPa, Manga &amp; Brodsky 2006)</span><span><i style="background:rgba(255,255,255,.15)"></i>…that has triggered distant earthquakes (0.1–90 kPa, van der Elst &amp; Brodsky 2010)</span>`;
 }
 function drawEnergy() {
     const e = quakeBundle().assess.energy;

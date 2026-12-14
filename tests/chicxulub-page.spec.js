@@ -91,12 +91,20 @@ test('3-D stage: the asteroid comes down the reconstructed path and the hole ope
     expect(a.p.rock.x).toBeGreaterThan(0); expect(a.p.rock.z).toBeLessThan(0);          // north-east
     expect(a.p.centreY).toBeCloseTo(0, 6); expect(a.p.fireball.visible).toBe(false);
     expect(a.clock).toBe('T−8.0 s');
+    // in the air the body trails a glowing wake as long as the air it has crossed; above the air there is none
+    // (it crosses the 100 km line ~7 s before contact, so at T−8 it is still in space)
+    expect(a.p.wake.visible).toBe(false); expect(a.p.fragments.airborne).toBe(0);
+    const inAir = await at(-3); expect(inAir.p.wake.visible).toBe(true);
+    expect(inAir.p.wake.length).toBeGreaterThan(inAir.st.radiusKm); expect(inAir.p.wake.length).toBeLessThan(200);
     // after: the rock is gone, the ground at the centre is the kernel's depth, fire and curtain are up
     const b = await at(40);
     expect(b.p.rock.visible).toBe(false);
     expect(b.p.centreY).toBeCloseTo(b.hole, 4); expect(b.hole).toBeLessThan(-15);
     expect(b.p.fireball.visible).toBe(true); expect(b.p.curtain.visible).toBe(true);
     expect(b.phase).toBe('The hole opens');
+    // the curtain is made of the kernel's fragments: the count in flight is the kernel's own
+    const fr = await page.evaluate(() => { const c = window.__chicxulub, F = c.SM.ejectaFragments(c.TL, { n: 5000 }); return F.filter((f) => c.SM.fragmentAt(f, 40)).length; });
+    expect(b.p.fragments.drawn).toBe(true); expect(b.p.fragments.airborne).toBe(fr); expect(fr).toBeGreaterThan(500);
     // relief ×5 scales the ground only
     await page.locator('#chx-exag button[data-v="5"]').click();
     const c = await at(40);
@@ -248,6 +256,11 @@ test('the earthquake and the volcanoes: drawn from seismic.js / volcanism.js, th
     await expect(page.locator('#chx-quake-sites tbody tr')).toHaveCount(k.n);
     await expect(page.locator('#chx-quake-sites')).toContainText(`${Math.round(k.deccanDeg)}° from the crater`);
     await expect(page.locator('#chx-readings .chx-reading')).toHaveCount(3);
+    // the published record: one row per number, each with its badge; only the magma constants unchecked
+    await expect(page.locator('#chx-deccan-record tbody tr')).toHaveCount(8);
+    await expect(page.locator('#chx-deccan-record .chx-badge.ok')).toHaveCount(7);
+    await expect(page.locator('#chx-deccan-record tr[data-row="magma"] .chx-badge.no')).toHaveCount(1);
+    await expect(page.locator('#chx-readings [data-reading="acceleration"]')).toContainText('Richards et al. (2015)');
     await expect(page.locator('#chx-readings [data-reading="antipode"]')).toContainText(`${k.gain.toFixed(0)}× harder`);
     await expect(page.locator('#chx-stress svg circle[data-tip]')).toHaveCount(k.n);
     await expect(page.locator('#chx-energy svg rect')).toHaveCount(4);

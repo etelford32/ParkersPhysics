@@ -187,9 +187,38 @@ crossing the ground ×1000, the Deccan / Tanis / antipode markers lighting as th
   under which its branches nearly meet at 700 km); it reads lower than the energy model and the
   page says so.
 
-Next: check the Deccan volume/timing rows and the triggering ranges against the papers (Richards et
-al. 2015, Renne 2015, Sprain 2019, Schoene 2019, Hill & Prejean); an azimuthal radiation pattern for
-an oblique impact; mid-ocean-ridge volcanism as a fourth reading once a source is checked.
+**Checked against the record (2026-12-14, `DECCAN_RECORD`).** The papers' own hosts were blocked, so
+each row is `'search'` (confirmed in a search result quoting the paper) or `false`, printed per row on
+the page: volume 0.6–1.3 × 10⁶ km³ (the old Jay & Widdowson attribution was NOT confirmed — they give
+per-flow volumes); main phase began 250–400 kyr before the boundary (Schoene 2015 U–Pb 66.288 Ma,
+Sprain 2019 Ar–Ar ~66.38 Ma); 80–90 % of the volume in 753 ± 38 kyr (Schoene 2015); U–Pb: four
+pulses ≤ 100 kyr, one starting tens of kyr BEFORE the impact (Schoene 2019); Ar–Ar: > 75 % around or
+after the boundary, rate possibly up after it (Sprain 2019); one date resolves ± ~30 kyr. The
+triggering scale changed: the recalled 0.1–1 MPa "volcanic unrest" band was NOT confirmed; Manga &
+Brodsky 2006 give 0.01–0.1 MPa as typical of earthquakes followed by distant eruptions (up to a few
+MPa) and van der Elst & Brodsky 2010 triggering thresholds of 0.1–90 kPa — the Deccan's 0.15 MPa now
+reads 1.5× ABOVE the typical band. **An independent check that passed:** Richards et al. 2015's
+abstract gives seismic energy densities of 0.1–1 J/m³ in the upper ~200 km; this model's ½ρv² at the
+Deccan is 0.54 J/m³ (0.05–5 across the efficiency range) — inside, unfitted (gated). The magma's
+thermal constants are still from memory. Still to do: read the papers themselves (the hosts need
+allowing), an azimuthal radiation pattern for an oblique impact, mid-ocean-ridge volcanism as a
+fourth reading.
+
+### I. The ejecta as fragments — *built 2026-12-14*
+
+`scene-model.js` `ejectaFragments` / `fragmentAt` (`EJECTA.verified: false`, gated in §15): material
+leaves the growing bowl as its edge passes, at the Housen–Holsapple point-source speed
+v = C₂√(gR)(x/R)^(−1/μ) (μ 0.55, C₂ 0.6, recalled), 45°, uniform in excavated volume, flat-Earth
+ballistic in vacuum (drag NOT modelled; inside the 460 km scene the flat arc is the exact Kepler flight
+to 1.7 % in speed, 4 % in time — gated). MEASURED, not fitted: the mass landing beyond d falls as
+d^−0.99 (the blanket law's r⁻³ gives d^−1), and the foot of the falling fragments lands within ~25 %
+of the sketched `curtainState` at 90/150/300 s — the curtain EMERGES from the fragments. ~1 % of the
+volume leaves above escape speed. The stage draws 5000 of them (white-hot → orange → dust by time
+since launch — a display choice) and the old solid curtain is now a faint dust sheet. Also on the
+stage, all display: a glowing wake behind the body while it is in the air (none above 100 km), a
+fireball that cools white → orange → smoke as the kernel's fade runs, the crater tinted by its own
+height (deeper darker, rims and the peak ring lighter) with the melt pooling inside the peak ring,
+and a limb glow on the planet.
 
 ## 4. Recommended order
 
