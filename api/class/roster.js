@@ -17,10 +17,11 @@
  *   doesn't burn a seat. Body: { invite_id }.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://aijsboodkivnhzfstvdq.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS
     || 'https://parkerphysics.com,https://parkersphysics.com,https://parkerphysics.app')
@@ -59,7 +60,7 @@ async function fetchProfile(userId) {
         {
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
             },
             signal: AbortSignal.timeout(8000),
         }
@@ -105,7 +106,7 @@ async function fetchPendingInvites(userId) {
         {
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
             },
             signal: AbortSignal.timeout(8000),
         }
@@ -144,7 +145,7 @@ async function cancelInvite(userId, inviteId) {
             method: 'PATCH',
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type':'application/json',
                 Prefer:        'return=representation',
             },

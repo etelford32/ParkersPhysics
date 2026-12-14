@@ -26,6 +26,7 @@
  * ── Response ── 200 { ok, results:[…], trimmed, dur_ms } | 401 | 503 | 502
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { createHash } from 'node:crypto';
 import { fetchWithTimeout } from '../_lib/responses.js';
 import { putObject, R2_CONFIGURED } from '../_lib/r2-client.js';
@@ -39,7 +40,7 @@ export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 const WATCHDOG_MS  = 56_000;
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const CRON_SECRET  = process.env.CRON_SECRET || '';
 
 const TWELVE_H = 12 * 3600 * 1000;
@@ -52,7 +53,7 @@ function isAuthorized(req) {
 }
 
 const sbHeaders = (extra = {}) => ({
-    apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, ...extra,
+    apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY), ...extra,
 });
 
 // ── heartbeat (shared SECURITY DEFINER helpers) ───────────────────

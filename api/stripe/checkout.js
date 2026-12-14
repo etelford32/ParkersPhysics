@@ -36,13 +36,14 @@
  *   APP_URL                      — https://parkerphysics.com (for redirect URLs)
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const STRIPE_KEY     = process.env.STRIPE_SECRET_KEY || '';
 const STRIPE_API     = 'https://api.stripe.com/v1';
 // Dual-name env vars — see api/weather/grid.js for rationale.
 const SUPABASE_URL   = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY   = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY   = serverKey();
 const APP_URL        = process.env.APP_URL || 'https://parkerphysics.com';
 
 // Stripe price IDs: original naming was STRIPE_{TIER}_PRICE_ID; Vercel
@@ -172,7 +173,7 @@ async function getOrCreateCustomer(userId, email) {
     // Fast path: customer already in Supabase.
     const profileRes = await fetch(
         `${SUPABASE_URL}/rest/v1/user_profiles?id=eq.${userId}&select=stripe_customer_id`,
-        { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } }
+        { headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY) } }
     );
     const profiles = await profileRes.json();
     const existing = profiles?.[0]?.stripe_customer_id;
@@ -202,7 +203,7 @@ async function getOrCreateCustomer(userId, email) {
     await fetch(`${SUPABASE_URL}/rest/v1/user_profiles?id=eq.${userId}`, {
         method: 'PATCH',
         headers: {
-            apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`,
+            apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY),
             'Content-Type': 'application/json', Prefer: 'return=minimal',
         },
         body: JSON.stringify({ stripe_customer_id: customer.id }),

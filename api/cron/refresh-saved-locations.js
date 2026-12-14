@@ -34,12 +34,13 @@
  *                          host users hit)
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout } from '../_lib/responses.js';
 
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const CRON_SECRET  = process.env.CRON_SECRET || '';
 const ORIGIN_OVERRIDE = process.env.REFRESH_ORIGIN || '';
 
@@ -103,7 +104,7 @@ async function fetchEligibleCoords() {
         timeoutMs: 12_000,
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             Accept:        'application/json',
         },
     });
@@ -186,7 +187,7 @@ async function reportHeartbeat(success, payload) {
             timeoutMs: 5_000,
             headers: {
                 apikey:         SUPABASE_KEY,
-                Authorization:  `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify(payload),

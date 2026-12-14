@@ -43,10 +43,11 @@
  *  502: { error: "rpc_failed" | "rpc_unreachable", detail, status? }
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://aijsboodkivnhzfstvdq.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS
     || 'https://parkerphysics.com,https://parkersphysics.com,https://parkerphysics.app')
@@ -166,7 +167,7 @@ export default async function handler(req) {
             method: 'POST',
             headers: {
                 apikey:        SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type':'application/json',
             },
             body: JSON.stringify({

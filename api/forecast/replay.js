@@ -38,13 +38,14 @@
  *     to refresh.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError, fetchWithTimeout } from '../_lib/responses.js';
 import { getSignedUrl, R2_CONFIGURED } from '../_lib/r2-client.js';
 
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 const HOT_ROW_CAP        = 5000;
 const SIGNED_URL_TTL_SEC = 3600;             // 1 hour
@@ -102,7 +103,7 @@ async function fetchHotRows({ from, to, field, modelId, bbox }) {
         timeoutMs: 10_000,
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             Accept:        'application/json',
         },
     });
@@ -129,7 +130,7 @@ async function fetchPointersForRange(fromDay, toDay) {
         timeoutMs: 5_000,
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             Accept:        'application/json',
         },
     });

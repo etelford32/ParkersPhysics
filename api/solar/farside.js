@@ -19,6 +19,7 @@
  *                     oldest→newest. 501 if nothing stored yet.
  *   meta            — resolved source + cadence.
  */
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout, CORS_HEADERS } from '../_lib/responses.js';
 import { resolveUpstream, isKnownSource } from '../_lib/farside-sources.js';
 
@@ -28,7 +29,7 @@ const CACHE_S = 6 * 3600;   // 6 h — well inside the 12 h cadence
 const SWR_S   = 6 * 3600;
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 function jsonResponse(obj, status, cache) {
     return new Response(JSON.stringify(obj), {
@@ -41,7 +42,7 @@ function jsonResponse(obj, status, cache) {
     });
 }
 
-const sbHeaders = () => ({ apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, Accept: 'application/json' });
+const sbHeaders = () => ({ apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY), Accept: 'application/json' });
 
 async function sbGet(path) {
     if (!SUPABASE_URL || !SUPABASE_KEY) return null;

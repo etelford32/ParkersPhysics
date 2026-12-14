@@ -83,6 +83,7 @@
  *   SUPABASE_SERVICE_KEY   — service_role (bypasses RLS)
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError, fetchWithTimeout, CORS_HEADERS } from '../_lib/responses.js';
 import { isFallbackSource } from '../../js/pipeline-registry.js';
 import { pressureKindOf } from '../../js/weather-decode.js';
@@ -96,7 +97,7 @@ export const config = { runtime: 'edge' };
 // Supabase's 2024 rename). This removes a whole class of "I set the var
 // but it still 500s" bugs on fresh deploys.
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 const CACHE_TTL = 3600;   // 1 hour — matches pg_cron cadence (live mode)
 const CACHE_SWR = 600;    // serve stale up to 10 min while refreshing
@@ -126,7 +127,7 @@ async function readLatest() {
     const res = await fetchWithTimeout(url, {
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
         },
     });
     if (!res.ok) throw new Error(`Supabase ${res.status}`);
@@ -148,7 +149,7 @@ async function readRange(sinceISO, limit) {
     const res = await fetchWithTimeout(url, {
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
         },
     });
     if (!res.ok) throw new Error(`Supabase ${res.status}`);
@@ -158,7 +159,7 @@ async function readRange(sinceISO, limit) {
 
 async function sbJson(path) {
     const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/${path}`, {
-        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+        headers: { apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY) },
     });
     if (!res.ok) throw new Error(`Supabase ${res.status}`);
     return res.json();

@@ -50,12 +50,13 @@
  *   response body for ops debugging.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout } from '../_lib/responses.js';
 
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const RESEND_API   = 'https://api.resend.com/emails';
 const RESEND_KEY   = process.env.RESEND_API_KEY || '';
 const FROM_EMAIL   = process.env.ALERT_FROM_EMAIL || 'Parkers Physics Alerts <alerts@parkerphysics.com>';
@@ -146,7 +147,7 @@ async function fetchEligibleLocations() {
         timeoutMs: 15_000,
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             Accept:        'application/json',
         },
     });
@@ -215,7 +216,7 @@ async function fetchEmailsForUsers(userIds) {
         timeoutMs: 12_000,
         headers: {
             apikey:        SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            ...bearerFor(SUPABASE_KEY),
             Accept:        'application/json',
         },
     });
@@ -244,7 +245,7 @@ async function logSend({ userId, recipient, subject, throttled }) {
             timeoutMs: 5_000,
             headers: {
                 apikey:         SUPABASE_KEY,
-                Authorization:  `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json',
                 Prefer:         'return=minimal',
             },

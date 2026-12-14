@@ -14,12 +14,13 @@
  * Env: SUPABASE_URL / SUPABASE_SERVICE_KEY (service_role; forecast_log is
  * server-only, and aurora_forecast_skill() is granted to service_role only).
  */
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { jsonOk, jsonError, fetchWithTimeout } from '../_lib/responses.js';
 
 export const config = { runtime: 'edge' };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 
 export default async function handler() {
     if (!SUPABASE_URL || !SUPABASE_KEY) {
@@ -32,7 +33,7 @@ export default async function handler() {
             timeoutMs: 6000,
             headers: {
                 apikey: SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
+                ...bearerFor(SUPABASE_KEY),
                 'Content-Type': 'application/json',
             },
             body: '{}',

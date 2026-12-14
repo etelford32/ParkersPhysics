@@ -26,6 +26,7 @@
  * Query: ?dry=1 computes and reports, writes nothing.
  */
 
+import { serverKey, bearerFor } from '../_lib/supabase-keys.js';
 import { fetchWithTimeout } from '../_lib/responses.js';
 import { R2_CONFIGURED, getGzText, mapLimit } from '../_lib/r2-archive.js';
 import {
@@ -35,7 +36,7 @@ import {
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const SUPABASE_KEY = serverKey();
 const CRON_SECRET  = process.env.CRON_SECRET || '';
 
 const PIPELINE     = 'weather_cell_stats';
@@ -60,7 +61,7 @@ function queryParam(request, name) {
 }
 
 const sbHeaders = () => ({
-    apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json',
+    apikey: SUPABASE_KEY, ...bearerFor(SUPABASE_KEY), 'Content-Type': 'application/json',
 });
 async function sbGet(path) {
     const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/${path}`, { timeoutMs: 15_000, headers: sbHeaders() });
