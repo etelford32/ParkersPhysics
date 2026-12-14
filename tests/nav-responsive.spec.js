@@ -660,10 +660,27 @@ test.describe('nav — touch', () => {
                 await tap(page, page.locator(target.selector).first());
                 await page.waitForTimeout(250);
 
-                expect(await page.evaluate(() => !!document.querySelector('#nav-menu.open')),
+                // The tap navigates. If the read lands while the next page is
+                // replacing this one (WebKit, a loaded runner), the context is
+                // destroyed mid-evaluate: read again once the page has settled
+                // rather than fail on the timing.
+                const read = async () => {
+                    for (let i = 0; ; i++) {
+                        try {
+                            return await page.evaluate(() => ({
+                                open: !!document.querySelector('#nav-menu.open'),
+                                lock: document.body.style.overflow,
+                            }));
+                        } catch (e) {
+                            if (i >= 3 || !/context was destroyed|navigat/i.test(String(e))) throw e;
+                            await page.waitForLoadState('domcontentloaded');
+                        }
+                    }
+                };
+                const state = await read();
+                expect(state.open,
                     `panel stayed open over the page after tapping ${target.what} at ${width}px`).toBe(false);
-                expect(await page.evaluate(() => document.body.style.overflow),
-                    `scroll lock left on at ${width}px`).toBe('');
+                expect(state.lock, `scroll lock left on at ${width}px`).toBe('');
             }
         });
     }
