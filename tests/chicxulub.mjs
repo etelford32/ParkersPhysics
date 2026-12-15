@@ -29,6 +29,10 @@
  *      (vertical column as control), the tangent-plane air mass against a
  *      volume integral, rock to space against a fragment count, and dust
  *      settling against an RK4 fall (Cunningham slip off as control).
+ *  18. the dust and the air over time (dust-column.js): mass conserved; mixing acts on
+ *      the mixing ratio (c ∝ ρ alone; concentration is the control); settling vs mixing
+ *      reaches its closed-form profile; the remap is grid-independent where upwind is not;
+ *      absorbed sunlight = S₀/4·(1−ω)(1−e^(−τ/μ)); the dust's own IR caps the warming.
  */
 
 import * as O from '../js/chicxulub/observations.js';
@@ -42,6 +46,7 @@ import * as PS from '../js/chicxulub/paleo-sites.js';
 import * as Q from '../js/chicxulub/seismic.js';
 import * as V from '../js/chicxulub/volcanism.js';
 import * as AT from '../js/chicxulub/atmosphere.js';
+import * as DC from '../js/chicxulub/dust-column.js';
 import { travelTimeTable, arrivals } from '../js/earth-interior/phases.js';
 import { execFileSync } from 'node:child_process';
 import { impactEnergy } from '../js/neo-space.js';
@@ -820,6 +825,63 @@ section('17. the atmosphere (atmosphere.js)');
     ok(AT.PLUME.verified === false && AT.WAKE.verified === false && !AT.plumeState(tl, -1).visible && AT.plumeState(tl, 10).headKm > 50, 'the plume and tunnel are sketches, after contact only');
     const v0 = AT.veilState(d, 1000, 3000), v1 = AT.veilState(d, 3 * Y, 30000);
     ok(v0.alpha > 0.55 && v1.alpha < 0.01 && v0.alpha <= AT.VEIL_SHOW.maxAlpha && v1.capRad === Math.PI, 'the drawn veil is thick while dark, gone once the dust is down, never opaque');
+}
+
+// ── 18 THE DUST AND THE AIR OVER TIME (dust-column.js) ──────────────────────
+section('18. the dust and the air over time (dust-column.js)');
+{
+    const Y = DC.YEAR;
+    const base = DC.runColumn({});
+    const bal = (r) => r.aloft.map((a, i) => Math.abs(a + r.rained[i] + r.fallen[i] - 1)).reduce((x, y) => Math.max(x, y), 0);
+    ok(bal(base) < 1e-9, `mass is conserved: aloft + rained + fallen = injected (worst ${bal(base).toExponential(1)})`);
+    const lofted = DC.runColumn({ loft: 0.3, years: 3, dtDays: 2 });
+    ok(bal(lofted) < 1e-9, 'mass is conserved with lofting too');
+
+    // mixing acts on the MIXING RATIO: alone, a closed column relaxes to c ∝ ρ
+    const N = Math.round(DC.GRID.topKm / DC.GRID.dzKm), flat = new Float64Array(N).fill(1e-3);
+    const mixOnly = (diffuse) => DC.runColumn({ v: 0, K: 50, rain: false, heating: false, bottom: 'closed', initial: flat, bins: 1, years: 6, dtDays: 2, sample: 1000, diffuse });
+    const q = (r) => { const c = r.dust[r.dust.length - 1]; return r.zc.map((z, k) => c[k] / AT.airDensity(z * 1000)).slice(0, 60); };
+    const qm = q(mixOnly('mixing-ratio')), qc = q(mixOnly('concentration'));
+    const spread = (a) => Math.max(...a) / Math.min(...a);
+    ok(spread(qm) < 1.02, `mixing evens the dust's share of the air: q flat to ${((spread(qm) - 1) * 100).toFixed(2)} % over 0–60 km`);
+    ok(spread(qc) > 100, `negative control — mixing the concentration instead drives dust into thin air: q varies ×${spread(qc).toExponential(1)}`);
+
+    // settling against mixing, closed bottom: steady c ∝ exp(−z (v/K + 1/H))
+    const vv = 0.002, KK = 100, H = AT.AIR.scaleHeightM;
+    const ss = DC.runColumn({ v: vv, K: KK, rain: false, heating: false, bottom: 'closed', initial: flat, bins: 1, years: 8, dtDays: 2, sample: 730 });
+    const cs = ss.dust[ss.dust.length - 1];
+    const slope = (Math.log(cs[10]) - Math.log(cs[40])) / ((ss.zc[40] - ss.zc[10]) * 1000), want = vv / KK + 1 / H;
+    ok(Math.abs(slope / want - 1) < 0.03, `settling against mixing reaches the closed-form profile: e-fold ${(1 / slope / 1000).toFixed(2)} km vs ${(1 / want / 1000).toFixed(2)}`);
+
+    // the transport is grid-independent; the plain upwind scheme is not (its own blurring kept dust up)
+    const fine = DC.runColumn({ dzKm: 0.25, years: 8 });
+    ok(Math.abs(base.darkEndS / fine.darkEndS - 1) < 0.04, `darkness at 1 km cells vs ¼ km: ${(base.darkEndS / Y).toFixed(2)} vs ${(fine.darkEndS / Y).toFixed(2)} yr`);
+    const still = AT.dustModel();
+    const rm = DC.runColumn({ mixing: false, heating: false, dzKm: 0.25, years: 6 }), up = DC.runColumn({ mixing: false, heating: false, dzKm: 0.25, years: 6, advect: 'upwind' });
+    ok(Math.abs(rm.darkEndS / still.darkEndS - 1) < 0.1, `settling alone in the column agrees with the grain-by-grain fall: ${(rm.darkEndS / Y).toFixed(2)} vs ${(still.darkEndS / Y).toFixed(2)} yr`);
+    ok(Math.abs(up.darkEndS / still.darkEndS - 1) > 2 * Math.abs(rm.darkEndS / still.darkEndS - 1), `negative control — upwind on the same grid misses by more: ${(up.darkEndS / Y).toFixed(2)} yr`);
+
+    // the sunlight a cell absorbs is what the beam loses there × (1 − ω); while thick, the whole 340 W/m² × (1 − ω)
+    const thick = base.t.findIndex((t) => t >= 0.5 * Y);
+    ok(Math.abs(base.absorbed[thick] / (DC.S0 / 4 * (1 - DC.OPTICS.omega)) - 1) < 1e-6, `while the sky is thick the dust absorbs S₀/4·(1−ω) = ${(DC.S0 / 4 * (1 - DC.OPTICS.omega)).toFixed(1)} W/m²`);
+    const thin = base.t.findIndex((t) => t >= 4 * Y), exp4 = DC.S0 / 4 * (1 - DC.OPTICS.omega) * (1 - Math.exp(-base.tau[thin] / 0.5));
+    ok(Math.abs(base.absorbed[thin] / exp4 - 1) < 0.05, 'once thin it absorbs S₀/4·(1−ω)(1−e^(−τ/μ))');
+    const peak = Math.max(...base.peakDT);
+    ok(peak > 8 && peak < 30, `the dust warms the stratosphere by ${peak.toFixed(1)} K (measured, not tuned)`);
+    const noIR = DC.runColumn({ irRatio: 0, years: 2 });
+    ok(Math.max(...noIR.peakDT) > 3 * Math.max(...base.peakDT.slice(0, noIR.peakDT.length)), `negative control — without the dust's own infrared the thick layer would warm ×${(Math.max(...noIR.peakDT) / peak).toFixed(0)} more: the dust radiates the sunlight back`);
+    ok(base.wMax.every((x) => x === 0), 'with loft 0 the column does not rise (mass continuity)');
+
+    // what mixing and rain do, measured
+    ok(base.darkEndS > still.darkEndS * 1.3 && base.darkEndS < 5 * Y, `mixing keeps it dark longer: ${(base.darkEndS / Y).toFixed(2)} yr against ${(still.darkEndS / Y).toFixed(2)} falling alone`);
+    ok(base.rained[base.rained.length - 1] > 0.95, `almost all of it leaves by rain below the tropopause (${(base.rained[base.rained.length - 1] * 100).toFixed(1)} %)`);
+    const c1 = base.centroidKm[base.t.findIndex((t) => t >= Y)];
+    ok(c1 > 15 && c1 < 22, `after a year the dust sits just above the tropopause (${c1.toFixed(1)} km)`);
+    // lofting lengthens the life of the dust, monotonically in the share of heat that goes into ascent
+    const l1 = DC.runColumn({ loft: 0.1, dtDays: 2 }), l3 = DC.runColumn({ loft: 0.3, dtDays: 2 });
+    ok(base.clearS < l1.clearS && l1.clearS < l3.clearS, `clear sky at ${(base.clearS / Y).toFixed(1)} → ${(l1.clearS / Y).toFixed(1)} → ${(l3.clearS / Y).toFixed(1)} yr for 0 / 10 / 30 % of the heat into ascent`);
+    ok(l1.wMax.some((x) => x > 0), 'with loft > 0 the heated air rises');
+    ok([DC.MIXING, DC.RAIN, DC.OPTICS, DC.RELAX].every((t) => t.verified === false), 'mixing, rain, optics and relaxation are recalled and say so');
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);

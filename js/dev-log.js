@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-dust-column', date: '2026-12-15', pr: null,
+      title: 'Chicxulub: watch the dust and the air act on each other for 20 years', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The Chicxulub page now follows the impact dust through a column of air for 20 years. Height-against-time maps show the layer sinking, the finest grains spreading through the stratosphere, rain washing out what drifts low, and the warm band the sunlit dust puts in the stratosphere. A profile beside them follows the time slider.',
+      highlights: [
+          'With mixing and rain the world stays too dark for plants for about 3.5 years, against 2.1 when the grains just fall. Nothing was tuned to get either number.',
+          'The dust warms the stratosphere by about 16 °C. That is less than you might expect, because a thick dust layer radiates the heat straight back out.',
+          'The sky clears in under 5 years, not the 15 a published climate model found. A new chart asks how much of the dust\'s heat would have to go into lifting it to match: about 30 %. A single column of air cannot say whether that happened.',
+          'On the stage, the dust veil now follows this model and sits at the dust\'s height, drawn 20 times higher so you can see it fall.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-air-and-dust', date: '2026-12-15', pr: null,
       title: 'Chicxulub: the hole through the sky, and the dust that stayed up', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

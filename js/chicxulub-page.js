@@ -14,6 +14,7 @@ import * as C from './chicxulub/constraints.js';
 import * as Q from './chicxulub/seismic.js';
 import * as V from './chicxulub/volcanism.js';
 import * as AT from './chicxulub/atmosphere.js';
+import * as DC from './chicxulub/dust-column.js';
 import { PALEO_SITES } from './chicxulub/paleo-sites.js';
 
 const $ = (id) => document.getElementById(id);
@@ -381,6 +382,174 @@ function drawDust(dm) {
     $('chx-dust-legend').innerHTML = pick.map((k, j) => `<span><i class="line" style="background:${cols[j]}"></i>${fx(dm.bins[k].diameterUm, 1)} µm grains</span>`).join('') + `<span><i class="line" style="background:${INK}"></i>sunlight, from all the dust</span>`;
 }
 
+// ── the dust in the air over time (dust-column.js) ──────────────────────────
+// ONE time axis for the maps and the lofting chart: soft-log, 0 → 20 years, so the first weeks get room
+const COL = { run: null, loft: null, T0: 10 * 86400, TMAX: 20 * SM.YEAR_S, ZMAX: 70 };
+const colX = (t, x0, w) => x0 + w * Math.log1p(Math.max(0, t) / COL.T0) / Math.log1p(COL.TMAX / COL.T0);
+const colT = (px, x0, w) => COL.T0 * Math.expm1(Math.max(0, Math.min(1, (px - x0) / w)) * Math.log1p(COL.TMAX / COL.T0));
+const COL_TICKS = [[86400 * 7, '1 wk'], [86400 * 30.4, '1 mo'], [SM.YEAR_S / 4, '3 mo'], [SM.YEAR_S, '1 yr'], [3 * SM.YEAR_S, '3 yr'], [10 * SM.YEAR_S, '10 yr'], [20 * SM.YEAR_S, '20 yr']];
+const tDur = (t) => t < 86400 * 60 ? `${Math.round(t / 86400)} days` : t < SM.YEAR_S * 2 ? `${(t / SM.YEAR_S * 12).toFixed(0)} months` : `${(t / SM.YEAR_S).toFixed(1)} years`;
+/** Sequential ramp from the panel surface to one hue (one hue per map: magnitude, never identity). */
+const ramp = (to) => { const a = [10, 14, 30], b = to; return (f) => { f = Math.max(0, Math.min(1, f)); const g = f ** 0.85; return [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * g)); }; };
+const DUST_RAMP = ramp([236, 214, 168]), HEAT_RAMP = ramp([255, 132, 72]);
+const DUST_DEC = 5;                    // decades of dust density shown
+const CM = { Wd: 900, l: 54, r: 16, t: 24, h: 150, gap: 40, b: 38 };
+function columnRun() {
+    if (!COL.run) COL.run = DC.runColumn({ sample: 1 });
+    return COL.run;
+}
+function renderColumn() {
+    const r = columnRun(), Y = SM.YEAR_S, still = AT.dustModel();
+    const pk = r.peakDT.reduce((a, b) => Math.max(a, b), 0), pkI = r.peakDT.indexOf(pk);
+    const t = (big, label, sub) => `<div class="chx-tile"><b>${big}</b><span>${label}</span><i>${sub}</i></div>`;
+    $('chx-col-tiles').innerHTML = [
+        t(`${fx(r.darkEndS / Y, 1)} yr`, 'too dark for plants', `with mixing and rain; ${fx(still.darkEndS / Y, 1)} yr falling alone`),
+        t(`${fx(r.clearS / Y, 1)} yr`, 'until the sky clears', `optical depth below 0.1`),
+        t(`+${fx(pk, 0)} °C`, 'warmest the stratosphere got', `at ${fx(r.peakDTKm[pkI], 0)} km, ${tDur(r.t[pkI])} after`),
+        t(`${fx(r.rained.at(-1) * 100, 1)} %`, 'washed out by rain', `once mixed below 15 km; ${fx(r.fallen.at(-1) * 100, 1)} % fell to the ground`),
+    ].join('');
+    drawColumnMap(r);
+    drawProfile();
+    W.stage?.setDust(r);
+    $('chx-col-legend').innerHTML = `<span><i class="line" style="background:${INK}"></i>dust's mean height</span><span><i class="line" style="background:${INK2};height:0;border-top:2px dashed ${INK2}"></i>tropopause (15 km): below it rain washes the dust out</span><span><i class="line" style="background:${BLUE}"></i>the time on the slider</span>`;
+    // lofting cases off the main thread (a second or two each); inline after first paint if no Worker
+    const cases = [0.1, 0.3];
+    const done = (list) => { COL.loft = list; drawLoft(); };
+    try {
+        const wk = new Worker(new URL('./chicxulub/dust-worker.js', import.meta.url), { type: 'module' });
+        const got = [];
+        wk.onmessage = (e) => { if (!e.data.ok) { wk.terminate(); return; } got[e.data.id] = { loft: cases[e.data.id], ...e.data.r }; if (got.filter(Boolean).length === cases.length) { wk.terminate(); done(got); } };
+        wk.onerror = () => { wk.terminate(); setTimeout(() => done(cases.map((loft) => ({ loft, ...DC.runColumn({ loft, dtDays: 2 }) }))), 50); };
+        cases.forEach((loft, id) => wk.postMessage({ id, opts: { loft, dtDays: 2 } }));
+    } catch { setTimeout(() => done(cases.map((loft) => ({ loft, ...DC.runColumn({ loft, dtDays: 2 }) }))), 50); }
+    drawLoft();
+    $('chx-col-note').textContent = `What the air does to the dust, measured with nothing tuned. Within weeks the biggest grains are gone and the layer has sunk from 20–60 km to below 40. Mixing then spreads the finest grains through the stratosphere, which slows their way out: the sky stays too dark for plants for ${fx(r.darkEndS / Y, 1)} years against ${fx(still.darkEndS / Y, 1)} falling alone, and longer than the ~620 days Senel et al. found. Almost all the dust leaves by rain, once eddies have carried it down past the tropopause. What the dust does to the air: it soaks up about ${fx(DC.S0 / 4 * (1 - DC.OPTICS.omega), 0)} W/m² of sunlight, and while it is thick it stops all of it in its top few kilometres. That warms the stratosphere by up to ${fx(pk, 0)} °C, much less than you might expect, because a thick layer of dust radiates the heat straight back out (without that, the check shows the warming would be several times larger). The warm layer follows the dust down. Even so, the sky clears after about ${fx(r.clearS / Y, 1)} years, not the ~15 years of lingering dust Senel et al. found.`;
+}
+function drawColumnMap(r) {
+    const { Wd, l, t: top, h, gap, b } = CM, pw = Wd - l - CM.r, H = top + 2 * h + gap + b;
+    const W = 360, R = COL.ZMAX, N = r.zc.length, dzKm = r.zc[1] - r.zc[0];
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = 2 * R;
+    const g = cv.getContext('2d'), img = g.createImageData(W, 2 * R);
+    let dmax = 0; for (const c of r.dust) for (const x of c) if (x > dmax) dmax = x;
+    const pkAll = r.peakDT.reduce((a, x) => Math.max(a, x), 0) || 1;
+    for (let i = 0; i < W; i++) {
+        const tt = colT(l + pw * (i + 0.5) / W, l, pw), k = r.indexAt(tt), c = r.dust[k], dT = r.dT[k];
+        for (let j = 0; j < R; j++) {
+            const z = R - 1 - j, cell = Math.min(N - 1, Math.floor(z / dzKm));
+            const dl = c[cell] > 0 ? 1 + Math.log10(c[cell] / dmax) / DUST_DEC : 0;
+            const c1 = DUST_RAMP(dl), c2 = HEAT_RAMP(dT[cell] / pkAll);
+            for (const [row, col] of [[j, c1], [R + j, c2]]) { const o = (row * W + i) * 4; img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255; }
+        }
+    }
+    g.putImageData(img, 0, 0);
+    const url = cv.toDataURL();
+    const y = (z, p) => top + p * (h + gap) + h * (1 - z / R);
+    const xs = (tt) => colX(tt, l, pw);
+    let cen = '';
+    r.t.forEach((tt, i) => { if (i % 3 && i < r.t.length - 1) return; if (r.aloft[i] < 1e-4) return; cen += `${cen ? 'L' : 'M'}${xs(Math.max(tt, 1)).toFixed(1)} ${y(r.centroidKm[i], 0).toFixed(1)}`; });
+    const panel = (p, title) => `<image href="${url}" x="${l}" y="${top + p * (h + gap)}" width="${pw}" height="${h}" preserveAspectRatio="none" style="image-rendering:pixelated" clip-path="url(#chx-cm${p})"/>
+      <clipPath id="chx-cm${p}"><rect x="${l}" y="${top + p * (h + gap)}" width="${pw}" height="${h}"/></clipPath>
+      ${[0, 20, 40, 60].map((z) => `<text x="${l - 8}" y="${y(z, p) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${z} km</text>`).join('')}
+      <line x1="${l}" x2="${l + pw}" y1="${y(15, p)}" y2="${y(15, p)}" stroke="${INK2}" stroke-dasharray="5 4" stroke-width="1.2"/>
+      <text x="${l + 4}" y="${top + p * (h + gap) - 4}" fill="${INK2}" font-size="11">${title}</text>`;
+    const xt = COL_TICKS.map(([tt, lab]) => `<line x1="${xs(tt)}" x2="${xs(tt)}" y1="${top + 2 * h + gap}" y2="${top + 2 * h + gap + 4}" stroke="${MUTED}"/><text x="${xs(tt)}" y="${H - 20}" fill="${MUTED}" font-size="11" text-anchor="middle">${lab}</text>`).join('');
+    const keyW = 120, kx = Wd - CM.r - keyW;
+    const key = (p, f, lab0, lab1) => { let s = ''; for (let i = 0; i < 24; i++) { const c = f(i / 23); s += `<rect x="${kx + i * keyW / 24}" y="${top + p * (h + gap) - 13}" width="${keyW / 24 + 0.5}" height="7" fill="rgb(${c})"/>`; } return s + `<text x="${kx - 5}" y="${top + p * (h + gap) - 6}" fill="${MUTED}" font-size="10" text-anchor="end">${lab0}</text><text x="${kx + keyW}" y="${top + p * (h + gap) - 17}" fill="${MUTED}" font-size="10" text-anchor="end">${lab1}</text>`; };
+    const dmaxMg = dmax / (dzKm * 1000) * 1e6;
+    $('chx-col-map').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Height against time: the dust's density, and how much it warmed the air, over 20 years">
+      ${panel(0, 'dust in the air')}${panel(1, 'how much the dust warmed the air')}
+      ${key(0, DUST_RAMP, `${sci(dmaxMg * 10 ** -DUST_DEC)}`, `${sci(dmaxMg)} mg/m³`)}${key(1, HEAT_RAMP, '0', `+${fx(pkAll, 0)} °C`)}
+      <path d="${cen}" fill="none" stroke="${INK}" stroke-width="2"/>
+      ${xt}<text x="${l + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="11" text-anchor="middle">time after the impact (stretched: the first weeks get room)</text>
+      <line id="chx-col-now" x1="0" x2="0" y1="${top}" y2="${top + 2 * h + gap}" stroke="${BLUE}" stroke-width="2" visibility="hidden"/>
+      <rect id="chx-col-hit" x="${l}" y="${top}" width="${pw}" height="${2 * h + gap}" fill="transparent"/></svg>`;
+    // the raster holds both maps (dust on top, warming below): each panel shows its half through its clip
+    const ims = $('chx-col-map').querySelectorAll('image');
+    ims[0].setAttribute('height', String(2 * h)); ims[1].setAttribute('height', String(2 * h)); ims[1].setAttribute('y', String(top + (h + gap) - h));
+    const svg = $('chx-col-map').querySelector('svg'), hit = $('chx-col-hit');
+    hit.addEventListener('pointermove', (e) => {
+        const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse());
+        const tt = colT(q.x, l, pw), k = r.indexAt(tt), lower = q.y > top + h + gap / 2;
+        const z = Math.max(0, Math.min(R - 0.01, R * (1 - (q.y - top - (lower ? h + gap : 0)) / h))), cell = Math.floor(z / dzKm);
+        const dens = r.dust[k][cell] / (dzKm * 1000) * 1e6;
+        $('chx-col-read').textContent = `${tDur(r.t[k])} after, ${z.toFixed(0)} km up: dust ${dens > 1e-6 ? `${sci(dens)} mg/m³` : 'none'}, air ${r.dT[k][cell] > 0.05 ? `+${r.dT[k][cell].toFixed(1)} °C` : 'not warmed'}; sky optical depth ${fx(r.tau[k], r.tau[k] < 10 ? 2 : 0)}, mean height ${fx(r.centroidKm[k], 1)} km`;
+    });
+}
+/** The profile at the slider's time: dust density, and the air's temperature with and without the dust. */
+function drawProfile() {
+    const r = COL.run; if (!r || !$('chx-col-prof')) return;
+    const tt = W.t, k = r.indexAt(tt), live = tt > 0;
+    const Wd = 340, H = CM.t + 2 * CM.h + CM.gap + CM.b, top = CM.t, ph = 2 * CM.h + CM.gap, l = 40, gapX = 18, pw = (Wd - l - 10 - gapX) / 2, R = COL.ZMAX, dzKm = r.zc[1] - r.zc[0];
+    const y = (z) => top + ph * (1 - z / R);
+    // dust: log density over DUST_DEC+1 decades below the run's own peak
+    let dmax = 0; for (const c of r.dust) for (const x of c) if (x > dmax) dmax = x;
+    const xd = (c) => l + pw * Math.max(0, 1 + Math.log10(Math.max(c, 1e-300) / dmax) / (DUST_DEC + 1));
+    const T0 = (z) => DC.stdTemp(z).T, tLo = 170, tHi = 310, xT = (T) => l + pw + gapX + pw * (T - tLo) / (tHi - tLo);
+    let dP = '', tP = '', t0P = '';
+    for (let j = 0; j < R / dzKm; j++) {
+        const z = r.zc[j], c = live ? r.dust[k][j] : 0, dT = live ? r.dT[k][j] : 0;
+        dP += `${j ? 'L' : 'M'}${xd(c).toFixed(1)} ${y(z).toFixed(1)}`;
+        t0P += `${j ? 'L' : 'M'}${xT(T0(z)).toFixed(1)} ${y(z).toFixed(1)}`;
+        tP += `${j ? 'L' : 'M'}${xT(T0(z) + dT).toFixed(1)} ${y(z).toFixed(1)}`;
+    }
+    const grid = [0, 20, 40, 60].map((z) => `<line x1="${l}" x2="${Wd - 10}" y1="${y(z)}" y2="${y(z)}" stroke="${GRID}"/><text x="${l - 6}" y="${y(z) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${z} km</text>`).join('');
+    const tropo = `<line x1="${l}" x2="${Wd - 10}" y1="${y(15)}" y2="${y(15)}" stroke="${INK2}" stroke-dasharray="5 4"/>`;
+    const xtT = [183, 243, 293].map((T) => `<text x="${xT(T)}" y="${H - 20}" fill="${MUTED}" font-size="10" text-anchor="middle">${T - 273} °C</text>`).join('');
+    const head = live ? `${tDur(tt)} after` : 'before the impact';
+    $('chx-col-prof').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="The column at the slider's time: dust by height, and the air's temperature with and without the dust">
+      ${grid}${tropo}
+      <text x="${l}" y="${top - 4}" fill="${INK2}" font-size="11">${head}</text>
+      <text x="${l + pw / 2}" y="${H - 20}" fill="${MUTED}" font-size="10" text-anchor="middle">dust (log)</text>
+      <path d="${dP}" fill="none" stroke="rgb(${DUST_RAMP(1)})" stroke-width="2"/>
+      <path d="${t0P}" fill="none" stroke="${INK2}" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <path d="${tP}" fill="none" stroke="rgb(${HEAT_RAMP(1)})" stroke-width="2"/>
+      ${xtT}<text x="${l + pw + gapX + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="10" text-anchor="middle">air temperature</text>
+      <text x="${l + pw + gapX}" y="${top - 16}" fill="${INK2}" font-size="10">dashed: without dust</text>
+      <text x="${l + pw + gapX}" y="${top - 4}" fill="rgb(${HEAT_RAMP(1)})" font-size="10">solid: with it</text></svg>`;
+    const now = $('chx-col-now');
+    if (now) { const x = colX(tt, CM.l, CM.Wd - CM.l - CM.r); now.setAttribute('x1', x); now.setAttribute('x2', x); now.setAttribute('visibility', live && tt <= COL.TMAX ? 'visible' : 'hidden'); }
+}
+/** Sunlight on the ground over 20 years: falling alone, the column, and the column with 10 % / 30 % of the heat going into rising. */
+function drawLoft() {
+    const r = COL.run, still = AT.dustModel(), Y = SM.YEAR_S;
+    const Wd = 900, m = { l: 64, r: 120, t: 14, b: 40 }, ph = 230, H = m.t + ph + m.b, pw = Wd - m.l - m.r;
+    const x = (tt) => colX(tt, m.l, pw), y = (L) => m.t + ph * (1 - (Math.log10(Math.max(1e-4, L)) + 4) / 4);
+    const series = [
+        { id: 'fall', name: 'falling alone', col: INK2, dash: '5 4', at: (tt) => still.lightAt(tt), dark: still.darkEndS },
+        { id: 'col', name: 'mixing + rain, all heat warms the air', col: AQUA, at: (tt) => r.lightAt(tt), dark: r.darkEndS, clear: r.clearS },
+    ];
+    const cols = { 0.1: BLUE, 0.3: ORANGE };
+    for (const c of COL.loft ?? []) series.push({ id: `loft${c.loft}`, name: `${c.loft * 100} % of the heat into rising`, col: cols[c.loft], at: (tt) => interpS(c.t, c.light, tt), dark: c.darkEndS, clear: c.clearS });
+    const path = (s) => { let d = ''; for (let i = 0; i <= 400; i++) { const tt = colT(m.l + pw * i / 400, m.l, pw); d += `${i ? 'L' : 'M'}${x(tt).toFixed(1)} ${y(s.at(tt)).toFixed(1)}`; } return d; };
+    const grid = [-4, -2, 0].map((lg) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${y(10 ** lg)}" y2="${y(10 ** lg)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${y(10 ** lg) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${['≤ 0.01 %', '1 %', '100 %'][(lg + 4) / 2]}</text>`).join('');
+    const xt = COL_TICKS.map(([tt, lab]) => `<text x="${x(tt)}" y="${H - 20}" fill="${MUTED}" font-size="11" text-anchor="middle">${lab}</text>`).join('');
+    const mark = (tt, lab, dy) => `<line x1="${x(tt)}" x2="${x(tt)}" y1="${m.t}" y2="${m.t + ph}" stroke="${INK2}" stroke-dasharray="2 4"/><text x="${x(tt) + 5}" y="${m.t + dy}" fill="${INK2}" font-size="11">${lab}</text>`;
+    // each line is marked where it crosses the 1 % line (they all end near 100 %, so there are no ends to label)
+    const labs = series.map((s) => s.dark ? `<circle cx="${x(s.dark)}" cy="${y(0.01)}" r="4" fill="${s.col}" stroke="${SURFACE}" stroke-width="2"/>` : '').join('');
+    $('chx-loft').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Sunlight reaching the ground over 20 years, for four versions of the dust model">
+      ${grid}${xt}${mark(620 * 86400, 'Senel et al.: ~620 days dark', ph - 30)}${mark(15 * Y, 'their dust: ~15 yr', ph - 30)}
+      <line x1="${m.l}" x2="${m.l + pw}" y1="${y(0.01)}" y2="${y(0.01)}" stroke="${INK2}" stroke-dasharray="5 4"/><text x="${m.l + 4}" y="${y(0.01) - 6}" fill="${INK2}" font-size="11">too dark for plants</text>
+      ${series.map((s) => `<path d="${path(s)}" fill="none" stroke="${s.col}" stroke-width="2"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''}/>`).join('')}${labs}
+      <text x="${m.l}" y="${m.t - 2}" fill="${INK2}" font-size="11">sunlight reaching the ground (log scale)</text>
+      <text x="${m.l + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="11" text-anchor="middle">time after the impact (stretched)</text>
+      <line id="chx-loft-x" x1="0" x2="0" y1="${m.t}" y2="${m.t + ph}" stroke="${INK}" stroke-width="1" visibility="hidden"/>
+      <rect id="chx-loft-hit" x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
+    $('chx-loft-legend').innerHTML = series.map((s) => `<span><i class="line" style="background:${s.col}"></i>${esc(s.name)}${s.dark ? ` · dark ${fx(s.dark / Y, 1)} yr` : ''}${s.clear ? `, clear ${fx(s.clear / Y, 1)} yr` : ''}</span>`).join('') + (COL.loft ? '' : '<span>running the rising-heat cases…</span>');
+    const svg = $('chx-loft').querySelector('svg'), hit = $('chx-loft-hit'), cross = $('chx-loft-x');
+    hit.addEventListener('pointermove', (e) => {
+        const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse());
+        const tt = colT(q.x, m.l, pw); cross.setAttribute('x1', x(tt)); cross.setAttribute('x2', x(tt)); cross.setAttribute('visibility', 'visible');
+        $('chx-loft-read').textContent = `${tDur(tt)} after — ` + series.map((s) => { const L = s.at(tt); return `${s.name}: ${L < 1e-4 ? 'under 0.01 %' : L < 0.01 ? `${(L * 100).toFixed(2)} %` : `${Math.round(L * 100)} %`}`; }).join(' · ');
+    });
+    hit.addEventListener('pointerleave', () => cross.setAttribute('visibility', 'hidden'));
+    if (COL.loft) {
+        const l3 = COL.loft.find((c) => c.loft === 0.3), l1 = COL.loft.find((c) => c.loft === 0.1);
+        $('chx-col-note').textContent += ` If a share of the heat goes into lifting the dust instead of warming the air, it stays up longer: with ${fx(l1.loft * 100, 0)} % the sky clears after ${fx(l1.clearS / Y, 1)} years, with ${fx(l3.loft * 100, 0)} % after ${fx(l3.clearS / Y, 1)} — about the ~15 years Senel et al. found. But the darkness hardly changes (${fx(l1.darkEndS / Y, 1)} and ${fx(l3.darkEndS / Y, 1)} years): lifting stretches the faint tail, not the dark years. Whether the real dust rose that much is the question a column cannot answer; it needs winds that move air between places, which a climate model has and this does not.`;
+    }
+    window.__chicxulub.column = { run: COL.run, loft: COL.loft };
+}
+function interpS(xs, ys, x0) { if (!(x0 > xs[0])) return ys[0]; if (x0 >= xs.at(-1)) return ys.at(-1); let lo = 0, hi = xs.length - 1; while (hi - lo > 1) { const mm = (lo + hi) >> 1; if (xs[mm] <= x0) lo = mm; else hi = mm; } return ys[lo] + (x0 - xs[lo]) / (xs[hi] - xs[lo]) * (ys[hi] - ys[lo]); }
+
 function renderQuake() {
     const { assess: a, q, places } = quakeBundle(), g = a.geometry;
     const t = (big, label, sub) => `<div class="chx-tile"><b>${big}</b><span>${label}</span><i>${sub}</i></div>`;
@@ -560,7 +729,9 @@ function renderStageText() {
         ['Seismic waves', W.t <= 0 ? '—' : (() => { const wf = Q.wavefrontsAt(W.t), r = wf.R; return `P ${front(wf.P)} · S ${front(wf.S)} · surface ${r.orbit === 1 ? kmRound(r.km) : r.orbit === 2 ? 'through the antipode, coming back' : r.orbit === 3 ? 'back past the crater, fading' : 'died away'}`; })()],
     ];
     if (!local) rows.push(['Sky', `${sky.light < 0.001 ? 'less than 0.1' : sky.light < 0.1 ? (sky.light * 100).toFixed(1) : Math.round(sky.light * 100)} % of normal sunlight · ${sky.tempK > -0.05 ? 'no cooling yet' : `${Math.abs(sky.tempK).toFixed(1)} °C colder`}`]);
+    if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km (veil drawn ×${DC.VEIL_HEIGHT_X} higher) · under the dust alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
     $('chx-stage-kv').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    drawProfile();
 }
 function setView(v, { instant = false } = {}) {
     W.view = v;
@@ -611,6 +782,7 @@ async function bootStage() {
         const { q, places } = quakeBundle();
         W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (W.follow) setFollow(false); }, quake: q,
             sites: places.filter((p) => p.key === 'deccan' || p.key === 'tanis').map((p) => ({ key: p.key, label: p.key === 'deccan' ? 'Deccan Traps' : 'Tanis', rKm: p.rKm, bearingDeg: p.bearingDeg })) });
+        if (COL.run) W.stage.setDust(COL.run);
         W.stage.setTime(W.t);
     } catch (err) {
         console.warn('[chicxulub] 3-D stage unavailable:', err?.message ?? err);
@@ -784,7 +956,7 @@ T.v = Math.round(base.speedKms.med * 2) / 2; $('chx-v').value = T.v;
     T.hr = HOURS.bestHour; $('chx-hr').value = T.hr;
 }
 renderTrajectory();
-window.__chicxulub = { O, M, R, SM, Q, V, AT, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
+window.__chicxulub = { O, M, R, SM, Q, V, AT, DC, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
 buildClock();
 setStageTime(-SM.APPROACH_S);
 bootStage();
@@ -792,3 +964,4 @@ window.__chicxulub.C = C; window.__chicxulub.FIT = FIT; window.__chicxulub.LAB =
 buildLab(); renderLab();
 renderQuake();
 renderAir();
+renderColumn();

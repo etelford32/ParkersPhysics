@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Chicxulub: watch the dust and the air act on each other for 20 years</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-dust-column</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-dust-column</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The Chicxulub page now follows the impact dust through a column of air for 20 years. Height-against-time maps show the layer sinking, the finest grains spreading through the stratosphere, rain washing out what drifts low, and the warm band the sunlit dust puts in the stratosphere. A profile beside them follows the time slider.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;With mixing and rain the world stays too dark for plants for about 3.5 years, against 2.1 when the grains just fall. Nothing was tuned to get either number.&lt;/li&gt;&lt;li&gt;The dust warms the stratosphere by about 16 °C. That is less than you might expect, because a thick dust layer radiates the heat straight back out.&lt;/li&gt;&lt;li&gt;The sky clears in under 5 years, not the 15 a published climate model found. A new chart asks how much of the dust&amp;#39;s heat would have to go into lifting it to match: about 30 %. A single column of air cannot say whether that happened.&lt;/li&gt;&lt;li&gt;On the stage, the dust veil now follows this model and sits at the dust&amp;#39;s height, drawn 20 times higher so you can see it fall.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Chicxulub: the hole through the sky, and the dust that stayed up</title>
       <link>https://parkersphysics.com/recent-development.html#chicxulub-air-and-dust</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-air-and-dust</guid>
@@ -506,16 +516,6 @@
       <category>New layer / feature</category>
       <category>Research</category>
       <description>&lt;p&gt;The Climalytix map now corrects the forecast temperature for the actual height of the ground, then adds modelled warming on sunlit slopes, cooling in terrain shadow and cold air settling in valleys at night. The System Status page also says why a feed is not healthy.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The lapse rate is fitted from the forecast itself for each view and instant, so night-time inversions are kept rather than erased by a textbook constant.&lt;/li&gt;&lt;li&gt;Cast shadows include the curvature of the Earth, and a new chart shows today&amp;#39;s sun path at the site against its terrain horizon.&lt;/li&gt;&lt;li&gt;The map clock is the current minute: fields are interpolated between forecast frames instead of showing the nearest three-hourly one.&lt;/li&gt;&lt;li&gt;The colour scale fits the range in view by default and says so; the absolute scale is one click away.&lt;/li&gt;&lt;li&gt;These are modelled terms on top of the GFS forecast — direction and timing are the claims, sizes are approximate — and every surface labels them.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>CME forecast calendar: every day now says what was checked</title>
-      <link>https://parkersphysics.com/recent-development.html#cme-calendar-daily-ledger</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#cme-calendar-daily-ledger</guid>
-      <pubDate>Mon, 09 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;The calendar had shown nothing newer than mid-October and could not say whether that was a quiet Sun or a stalled pipeline. It was a quiet Sun — and each day now carries the record that proves it, alongside eruption odds that had been locking at 0 % by mistake.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The header states when the daily forecast run last happened and what it found (&amp;quot;44 CMEs screened, 2 Earth-relevant, none Earth-directed&amp;quot;), and turns amber if a run is more than a day late. It used to show the time you loaded the page.&lt;/li&gt;&lt;li&gt;Each day cell shows the locked eruption odds for that day and a mark for whether the run happened; a day with no run on record is hatched as a gap rather than left looking quiet.&lt;/li&gt;&lt;li&gt;Glancing CMEs — aimed just outside the cone our flux-rope engine forecasts — now appear as hollow markers with the drag-model or WSA-ENLIL arrival time, labelled as a baseline and never as our forecast. Three since mid-October had been invisible.&lt;/li&gt;&lt;li&gt;Correction: NOAA publishes a new day&amp;#39;s sunspot regions hours before it fills in their flare probabilities, so the 06:30 UT outlook read 0 % for every region on 9 of its first 13 days — including a region NOAA rated 60 % for M-class flares. The outlook now carries the previous day&amp;#39;s odds until the new ones are published, and says so. Past issues stay as they were locked.&lt;/li&gt;&lt;li&gt;The ledger tape lists the newest resolved forecasts first; it had been pinned to the oldest ones, from August.&lt;/li&gt;&lt;li&gt;A daily automated check of the production ledger now fails if the run did not happen.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

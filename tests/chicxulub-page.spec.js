@@ -359,8 +359,42 @@ test('the air and the dust: drawn from atmosphere.js — the tunnel, the plume u
     expect(p.veil.visible).toBe(true); expect(p.veil.alpha).toBeGreaterThan(0.5); expect(p.veil.light).toBeLessThan(1e-6);
     p = await at(3600, 'crater');
     expect(p.veil.visible).toBe(false);
-    // gone once the dust is down
-    p = await at(3 * 3.156e7, 'planet');
+    // gone once the dust is down (the column's clearing, 4.7 yr; the veil follows the column once it has run)
+    await page.waitForFunction(() => window.__chicxulub.column?.run);
+    p = await at(8 * 3.156e7, 'planet');
+    expect(p.veil.column).toBe(true);
     expect(p.veil.alpha).toBeLessThan(0.01); expect(p.veil.visible).toBe(false);
+    expect(errors).toEqual([]);
+});
+
+test('the dust in the air over time: maps, profile and veil drawn from dust-column.js', async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.column?.run);
+    const k = await page.evaluate(() => { const r = window.__chicxulub.column.run, Y = window.__chicxulub.SM.YEAR_S; return { dark: r.darkEndS / Y, clear: r.clearS / Y, pk: Math.max(...r.peakDT) }; });
+    const tiles = page.locator('#chx-col-tiles .chx-tile');
+    await expect(tiles).toHaveCount(4);
+    await expect(tiles.nth(0)).toContainText(`${k.dark.toFixed(1)} yr`);
+    await expect(tiles.nth(1)).toContainText(`${k.clear.toFixed(1)} yr`);
+    await expect(tiles.nth(2)).toContainText(`+${Math.round(k.pk)} °C`);
+    await expect(page.locator('#chx-col-map svg image')).toHaveCount(2);
+    // the profile follows the slider: before the impact there is no dust, a year in there is
+    const prof = (t) => page.evaluate(async (tt) => { window.__chicxulub.setStageTime(tt); await new Promise((r) => requestAnimationFrame(r)); return { head: document.querySelector('#chx-col-prof svg text:nth-of-type(5)')?.textContent ?? document.getElementById('chx-col-prof').textContent, now: document.getElementById('chx-col-now').getAttribute('visibility'), x: Number(document.getElementById('chx-col-now').getAttribute('x1')) }; }, t);
+    const p0 = await prof(-5), p1 = await prof(3.156e7), p2 = await prof(2 * 3.156e7);
+    expect(p0.now).toBe('hidden'); expect(p1.now).toBe('visible');
+    expect(p2.x).toBeGreaterThan(p1.x);
+    await expect(page.locator('#chx-col-prof')).toContainText('after');
+    // the lofting cases arrive (worker, or inline) and the clear-sky time grows with the share of heat into rising
+    await page.waitForFunction(() => window.__chicxulub.column?.loft, null, { timeout: 120_000 });
+    const lofts = await page.evaluate(() => window.__chicxulub.column.loft.map((c) => c.clearS));
+    expect(lofts[0]).toBeGreaterThan(k.clear * 3.156e7); expect(lofts[1]).toBeGreaterThan(lofts[0]);
+    await expect(page.locator('#chx-loft svg path')).toHaveCount(4);
+    await expect(page.locator('#chx-col-note')).toContainText('a column cannot answer');
+    // hover reads the map back
+    await page.locator('#chx-col-map').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chx-col-hit').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.2);
+    await expect(page.locator('#chx-col-read')).toContainText('km up: dust');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(errors).toEqual([]);
 });

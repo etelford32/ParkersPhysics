@@ -68,6 +68,9 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 
 .chx-chart { position:relative; margin-top:6px; }
 .chx-chart svg, .chx-chart canvas { display:block; width:100%; height:auto; }
+.chx-col-grid { display:grid; grid-template-columns:minmax(0,2.4fr) minmax(0,1fr); gap:14px; align-items:start; }
+@media (max-width:760px) { .chx-col-grid { grid-template-columns:minmax(0,1fr); } }
+.chx-readout { min-height:1.4em; color:#cfd6ea; }
 .chx-legend { display:flex; gap:6px 16px; flex-wrap:wrap; font-size:.72rem; color:#aab3cb; margin-top:8px; }
 .chx-legend span { display:inline-flex; align-items:center; gap:6px; }
 .chx-legend i { width:11px; height:11px; border-radius:3px; display:inline-block; }
@@ -341,6 +344,23 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     <div class="chx-chart" id="chx-dust"></div>
     <div class="chx-legend" id="chx-dust-legend"></div>
     <p class="chx-fine" id="chx-air-note"></p>
+    <h3 class="chx-h3" id="chx-col-h">The dust in the air, year by year <small>The same grains in a column of air that acts on
+      them: they fall, eddies mix them, rain washes out whatever reaches the lower air, and sunlight warms the dust, which warms the
+      stratosphere around it. Move the time slider above the stage and the profile on the right follows.</small></h3>
+    <div class="chx-tiles" id="chx-col-tiles"></div>
+    <div class="chx-col-grid">
+      <div class="chx-chart" id="chx-col-map"></div>
+      <div class="chx-chart" id="chx-col-prof"></div>
+    </div>
+    <div class="chx-legend" id="chx-col-legend"></div>
+    <p class="chx-fine chx-readout" id="chx-col-read" aria-live="polite">Point at either map to read it.</p>
+    <h3 class="chx-h3">Could rising heat keep it up for 15 years? <small>In a column averaged over the whole planet, heated
+      air cannot rise: something would have to sink to make room. Real heated dust rises where clear air sinks elsewhere, which a
+      column cannot hold. So the share of the heat that goes into rising is a dial, and this asks how far it would have to turn.</small></h3>
+    <div class="chx-chart" id="chx-loft"></div>
+    <div class="chx-legend" id="chx-loft-legend"></div>
+    <p class="chx-fine chx-readout" id="chx-loft-read">Point at the chart to read it.</p>
+    <p class="chx-fine" id="chx-col-note"></p>
     <p class="chx-fine"><b>How this is computed.</b> The passage: drag on a sphere through an exponential atmosphere, which integrates in
       closed form, checked against a step-by-step integration. The air that can be thrown off: the mass above the plane that touches the
       ground at the impact point, worked out exactly for an exponential atmosphere on a sphere and checked against a numerical sum
@@ -353,6 +373,19 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       over the sizes, the 20–60 km layer the dust starts in, and rain washing it out below 15 km. On the stage the tunnel's glow, the
       plume's speed and shape, the veil's mottling and how dark it is drawn are display choices; where the veil reaches is the
       debris front and how thick it is drawn follows the dust's optical depth.</p>
+    <p class="chx-fine"><b>How the column is computed.</b> The global-mean air from the ground to 100 km in 1 km cells, twelve grain
+      sizes. Each day: the grains fall at the same Stokes-plus-slip speed as above; the cell edges are carried with the flow and the
+      dust laid back on the grid, which conserves it exactly and does not blur it (a simpler scheme was tried first and its blurring
+      alone kept the dust up 60 % longer); eddies mix the dust's share of the air, never its concentration (mixing concentration would
+      push it up into thin air — the check shows that); rain washes it out below 15 km over about 5 days. Sunlight, a quarter of today's
+      1361 W/m² averaged over day and night, is dimmed cell by cell from the top; 8 % of what each cell stops is absorbed, the rest
+      scattered and not followed. Each cell warms until the background air (on a ~30-day time at 20 km) and the dust's own infrared
+      radiate the heat away. Checked: no dust is lost; mixing alone ends with the dust's share of the air even; settling against mixing
+      reaches its exact steady profile; halving the cells changes the darkness by under 4 %. Written from memory: the mixing strength
+      at each height, the 5-day rain-out, the share of sunlight a grain absorbs (8 %), the infrared it gives off, and the background
+      cooling time. Not modelled: grains sticking together, the ground's own heat reaching the dust, the young Sun being ~0.6 % dimmer,
+      winds carrying dust between latitudes, and the darkness weakening the rain. On the stage the veil is drawn at the dust's mean
+      height, ×20 higher than it is, so the reader can see it fall.</p>
   </section>
 
   <section class="chx-panel chx-span">

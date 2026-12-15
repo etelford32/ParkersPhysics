@@ -263,6 +263,16 @@ stretching up the wall; the grid's winding makes "up" its BACK face, so the wate
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
 
+### N. The dust and the air over time — *built 2026-12-15*
+
+`js/chicxulub/dust-column.js` (PURE) puts §M's grains in a global-mean COLUMN of air, 0–100 km in 1 km cells, twelve sizes, daily steps for 20 years, and lets the air act on them and them on it. Settling is atmosphere.js's own `settlingSpeed` (imported). Transport is a REMAP: each step the cell faces ride dz/dt = u(z) (RK4, sub-stepped) and each cell's mass, with a monotonised-central linear slope, is laid back on the grid — exactly conservative and positive at any Courant number. The first version used implicit upwind, and its blurring alone kept the dust up ~60 % longer at 1 km cells (it stays as `advect: 'upwind'`, the gate's control). Eddy mixing acts on the MIXING RATIO (flux −Kρ∂(c/ρ)/∂z); mixing the concentration would push dust up into thin air (the control). Rain washes out below 15 km over 5 days. Sunlight S₀/4 at μ = 0.5 is dimmed cell by cell from the top, 1 − ω = 8 % of each cell's extinction is absorbed, and each cell warms until the background (Newtonian) cooling and the dust's own linearised infrared emission balance it, solved implicitly.
+
+MEASURED, nothing tuned: dark (light < 1 %) for **3.5 yr** with mixing and rain (2.1 falling alone; Senel ~620 d), sky clear (τ < 0.1) at **4.7 yr** (Senel's dust ~15 yr), **99.7 %** leaves by rain, the stratosphere warms by **+16 °C** — small because the thick layer radiates the sunlight straight back (without the dust's IR, several times more: gated). Halving the cells moves the darkness < 4 % (gated).
+
+LOFTING IS A DIAL, NOT A RESULT: a global-mean column cannot hold net ascent (mass continuity), so `loft` ∈ [0, 1] is the share of the absorbed heat that goes into rising at w = Q/S instead of warming the air. 10 % → clear at 8.2 yr, 30 % → 15.1 yr — the ~15 yr is reached at about 30 % — while the darkness hardly moves (3.9, 4.2 yr): lifting stretches the faint tail, not the dark years. Whether the real dust rose that much needs winds between places; this column says so.
+
+Recalled, `verified: false`: the K(z) profile, the 5-day rain-out, ω = 0.92, the IR/visible ratio 0.5, the background cooling time. Not modelled: coagulation, ground IR heating the dust, the young Sun (~0.6 % dimmer), transport between latitudes, the darkness weakening rain. The page draws a height–time map of the dust and of the warming (one soft-log time axis), the column's profile at the slider's time beside it, and the lofting chart; the stage's veil follows the column's optical depth and sits at its mean height ×20 (disclosed). The Sky row on the stage is still Step 4's published climate track, and the stage says the two differ. Next: transport between latitudes (a 2-D zonal model), coagulation, and checking the recalled coefficients.
+
 ### M. The air and the dust — *built 2026-12-15*
 
 `js/chicxulub/atmosphere.js` (PURE, `tests/chicxulub.mjs` §17, browser test 'the air and the dust').

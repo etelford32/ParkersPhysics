@@ -37,6 +37,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as SM from './scene-model.js';
 import { wavefrontsAt, rippleM, SHAKE_DRAWN_X } from './seismic.js';
 import * as AT from './atmosphere.js';
+import { VEIL_HEIGHT_X as DUSTX } from './dust-column.js';
 
 // ground mesh: uniform 0.5 km rings across the crater and its rim (the terraces are a few km wide), stretching beyond
 const INNER_KM = 112, INNER_RINGS = 224, RINGS = INNER_RINGS + 70, SEGS = 288;
@@ -267,7 +268,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const fc = new THREE.Color();
 
     // ── the atmosphere: the hot tunnel, the plume up it, the dust veil (atmosphere.js) ──
-    const DM = AT.dustModel();
+    let DM = AT.dustModel();          // replaced by the dust column (dust-column.js) once the page has run it: setDust
     const backDir = new THREE.Vector3(-dir.east, -dir.up, dir.north).normalize();
     const tunnelLen = SM.REFERENCE.karmanKm / -dir.up;
     // perpendicular basis about the tunnel, for the puffs
@@ -307,6 +308,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const veil = new THREE.Mesh(veilGeo, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false }));
     veil.position.copy(centre); veil.renderOrder = 2; scene.add(veil);
     let veilKey = '';
+    const VEIL_X = DUSTX;
 
     const labels = [];
     scene.traverse((o) => { if (o.isSprite && o.userData.px) labels.push(o); });
@@ -487,6 +489,10 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
             plumeHead.scale.setScalar(wide * 2.2); plumeHead.material.opacity = 0.5 * pl.opacity;
         } else plumeHead.visible = false;
         const vs = AT.veilState(DM, t, SM.frontsAt(t).debris.km);
+        // with the column, the veil sits at the dust's own mean height, drawn VEIL_HEIGHT_X times higher (display)
+        vs.heightKm = DM.centroidAt ? DM.centroidAt(t) : null;
+        vs.drawnLiftKm = vs.heightKm != null ? Math.max(VEIL_LIFT, VEIL_X * vs.heightKm) : VEIL_LIFT;
+        veil.scale.setScalar((R_KM + vs.drawnLiftKm) / (R_KM + VEIL_LIFT));
         S.veil = vs;
         const vKey = `${vs.capRad.toFixed(3)}|${vs.alpha.toFixed(3)}`;
         if (vKey !== veilKey) {
@@ -592,6 +598,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         setExaggeration(x) { S.exaggeration = x; apply(); },
         setShake(on) { S.shake = !!on && !!quake; apply(); },
         setSea(on) { S.sea = !!on; apply(); },
+        /** Hand the stage the dust column (dust-column.js runColumn): the veil then follows its optical depth and height. */
+        setDust(col) { if (col?.tauAt) { DM = col; veilKey = ''; apply(); } },
         fly,
         /** capture hook: put the camera somewhere by hand (a one-shot, like a preset). */
         pose(pos, target) { tween = null; camera.position.set(...pos); controls.target.set(...target); controls.update(); S.dirty = true; },
@@ -604,7 +612,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 centreY: p[1], water: { visible: water.visible, wet: S.wet ?? 0, flowing: S.flowing ?? 0, deepNE: S.deepNE ?? null, deepSW: S.deepSW ?? null, centreY: wGeo.attributes.position.array[1], centreAlpha: wGeo.attributes.color.array[3] }, fireball: { visible: fire.visible, radius: fire.scale.x }, curtain: { visible: curtain.visible },
                 fragments: { drawn: frags.visible, airborne: S.airborne ?? 0, n: FR.length }, wake: { visible: wake.visible, length: wake.scale.y },
                 tunnel: { visible: tunnelC.pts.visible, radius: tunnelC.pts.material.size / 1.6 }, plume: { visible: plumeC.pts.visible, head: plumeHead.position.toArray(), headKm: plumeHead.position.length() },
-                veil: { visible: veil.visible, alpha: S.veil?.alpha ?? 0, capRad: S.veil?.capRad ?? 0, tau: S.veil?.tau ?? 0, light: S.veil?.light ?? 1 },
+                veil: { visible: veil.visible, alpha: S.veil?.alpha ?? 0, capRad: S.veil?.capRad ?? 0, tau: S.veil?.tau ?? 0, light: S.veil?.light ?? 1, heightKm: S.veil?.heightKm ?? null, drawnLiftKm: S.veil?.drawnLiftKm ?? VEIL_LIFT, column: !!DM.centroidAt },
                 camera: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),
                 globe: { radius: globe.geometry.parameters.radius, y: globe.position.y, holeKm: globe.geometry.parameters.thetaStart * R_KM, shadows: renderer.shadowMap.enabled && sun.castShadow && ground.receiveShadow, tint: globeMat.color.r / GROUND.r }, sun: sun.intensity,
