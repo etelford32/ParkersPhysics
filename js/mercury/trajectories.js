@@ -78,7 +78,7 @@ export function flyNeutral({ u, dir = null, speedKms, aRadMs2 = 0, dtS = 10, max
     const a0 = [0, 0, 0], a1 = [0, 0, 0];
     const E0 = energy();
     let drift = 0, everDark = false, maxR = 1;
-    const pts = [[x / R, y / R, z / R]];
+    const pts = [[x / R, y / R, z / R]], ts = [0];
     let t = 0, fate = 'time', k = 0;
     acc(x, y, z, a0);
     while (t < maxS) {
@@ -92,12 +92,12 @@ export function flyNeutral({ u, dir = null, speedKms, aRadMs2 = 0, dtS = 10, max
         const r = Math.hypot(x, y, z);
         maxR = Math.max(maxR, r / R);
         if (!everDark) drift = Math.max(drift, Math.abs(energy() - E0) / Math.abs(E0));
-        if (k % every === 0) pts.push([x / R, y / R, z / R]);
+        if (k % every === 0) { pts.push([x / R, y / R, z / R]); ts.push(t); }
         if (r < R) { fate = 'landed'; break; }
         if (r > escapeRM * R) { fate = 'escaped'; break; }
     }
-    pts.push([x / R, y / R, z / R]);
-    return { pts, fate, tS: t, maxAltKm: (maxR - 1) * R, drift, everDark };
+    pts.push([x / R, y / R, z / R]); ts.push(t);
+    return { pts, ts, fate, tS: t, maxAltKm: (maxR - 1) * R, drift, everDark };
 }
 
 // ── Charged particles ────────────────────────────────────────────────────────
@@ -164,7 +164,7 @@ export function pushIon({ start, v0, fields, amu = 22.98977, charge = 1, stepFra
     const R = R_MERCURY_KM, GM = GM_MERCURY_KM3S2;
     const qm = charge * Q_E / (amu * AMU_KG);
     const x = [start[0] * R, start[1] * R, start[2] * R], v = [v0[0], v0[1], v0[2]];
-    const pts = [[start[0], start[1], start[2]]];
+    const pts = [[start[0], start[1], start[2]]], ts = [0];
     let t = 0, fate = 'time', k = 0, minR = Infinity;
     const g = [0, 0, 0];
     while (t < maxS && k < maxSteps) {
@@ -178,13 +178,13 @@ export function pushIon({ start, v0, fields, amu = 22.98977, charge = 1, stepFra
         t += dt; k++;
         const r = Math.hypot(x[0], x[1], x[2]) / R;
         minR = Math.min(minR, r);
-        if (k % every === 0) pts.push([x[0] / R, x[1] / R, x[2] / R]);
+        if (k % every === 0) { pts.push([x[0] / R, x[1] / R, x[2] / R]); ts.push(t); }
         if (r < minRM) { fate = 'impact'; break; }
         if (r > boxRM) { fate = 'escaped'; break; }
     }
-    pts.push([x[0] / R, x[1] / R, x[2] / R]);
+    pts.push([x[0] / R, x[1] / R, x[2] / R]); ts.push(t);
     const speed = Math.hypot(v[0], v[1], v[2]) * 1e3;
-    return { pts, fate, tS: t, steps: k, impactEeV: fate === 'impact' ? 0.5 * amu * AMU_KG * speed * speed / EV_J : null,
+    return { pts, ts, fate, tS: t, steps: k, impactEeV: fate === 'impact' ? 0.5 * amu * AMU_KG * speed * speed / EV_J : null,
         energyEeV: 0.5 * amu * AMU_KG * speed * speed / EV_J, minRM: minR };
 }
 

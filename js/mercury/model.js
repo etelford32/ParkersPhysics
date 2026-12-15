@@ -85,8 +85,11 @@ export function computeMap(req, { lines = true, grid = surfaceGrid() } = {}) {
         nLat: grid.nLat, nLon: grid.nLon,
         kind: kindCode, flux: Float64Array.from(p.flux),
         areaKm2: p.areaKm2, rates: p.rates, peakFlux: p.peakFlux, cusp: p.cusp,
+        // |B| (nT) at every drawn point of an OPEN line: the cusp ions' mirror points and
+        // gyroradii on the 3D view come from it (mercury/fx.js createCuspRain).
         lines: lines ? fieldLinesForView(model).map(l => ({ kind: l.kind, lat: l.lat, lonDeg: l.lonDeg,
-            pts: Float32Array.from(l.pts.flat()) })) : [],
+            pts: Float32Array.from(l.pts.flat()),
+            B: l.kind === 'closed' ? null : Float32Array.from(l.pts, q => { const b = model.field(q); return Math.hypot(b[0], b[1], b[2]); }) })) : [],
     };
 }
 

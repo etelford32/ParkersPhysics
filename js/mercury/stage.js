@@ -18,6 +18,17 @@
  * The particle PATHS layer draws single trajectories computed by
  * trajectories.js (sodium atoms, sodium ions after photoionisation, protons
  * in a cusp) at true scale and true shape — only their sampling is thinned.
+ * LIGHTING AND PARTICLE DYNAMICS (third pass) come from mercury/fx.js, never
+ * from here: the globe is shaded by the site's ONE airless-body law
+ * (js/airless-body.js — Lommel–Seeliger + Hapke's opposition surge + the
+ * disclosed display compression) at Mercury's geometric albedo, lit by the
+ * sunlight at THIS orbit point relative to the mean distance; the Sun is
+ * drawn at its TRUE apparent size from Mercury (the halo is display); the
+ * sodium atoms glow by their own 589 nm photon rate (dark in the planet's
+ * shadow), streaked by their true speed; the wind slows by the shock's own
+ * compression; cusp ions gyrate at their true gyroradius and mirror or land
+ * by the loss-cone rule, and a landing throws sodium on real ballistic arcs.
+ *
  * The terminator ring is the geometric terminator (the Sun's centre on the
  * horizon): dawn half blue, dusk half orange; the band the finite solar
  * disc makes (~70 km) is far thinner than the drawn line.
@@ -28,6 +39,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CRATER_GLSL, bandOccupancy } from '../moon-craters.js';
 import { R_MERCURY_KM } from './orbit.js';
 import { magnetopauseR, bowShockGeometry } from './magnetosphere.js';
+import { AIRLESS_GLSL, OPPOSITION } from '../airless-body.js';
+import * as FX from './fx.js';
 
 export const toScene = (x, y, z) => new THREE.Vector3(x, z, -y);
 
@@ -52,8 +65,12 @@ const GLOBE_FS = /* glsl */`
     uniform vec3 u_camMso;
     uniform float u_R;
     uniform float u_crOcc0; uniform float u_crOcc1; uniform float u_crOcc2;
+    uniform float u_albedo;     // geometric albedo (fx.js MERCURY_PHOTOMETRY)
+    uniform float u_illum;      // sunlight / sunlight at the mean distance (fx.js sunLook)
+    uniform float u_gain; uniform float u_stretch; uniform float u_B0; uniform float u_hOpp;
     varying vec3 vMso;
     ${CRATER_GLSL}
+    ${AIRLESS_GLSL}
     void main() {
         vec3 N = normalize(vMso);
         vec3 L = vec3(1.0, 0.0, 0.0);
@@ -65,20 +82,49 @@ const GLOBE_FS = /* glsl */`
         vec2 b0 = crBand(P, Nb, Lb, ${BANDS[0].cellKm.toFixed(1)}, u_crOcc0, ${BANDS[0].seed.toFixed(1)}, u_R);
         vec2 b1 = crBand(P, Nb, Lb, ${BANDS[1].cellKm.toFixed(1)}, u_crOcc1, ${BANDS[1].seed.toFixed(1)}, u_R);
         vec2 b2 = crBand(P, Nb, Lb, ${BANDS[2].cellKm.toFixed(1)}, u_crOcc2, ${BANDS[2].seed.toFixed(1)}, u_R);
-        float albedo = 0.12 + 0.7 * (b0.x + b1.x) + 0.4 * b2.x;
+        // The crater pattern MODULATES the level; the level is the geometric albedo.
+        float relAlbedo = (0.12 + 0.22 * (b0.x + b1.x) + 0.12 * b2.x) / 0.12;
         float mu0 = max(dot(N, L), 0.0);
-        float mu = max(dot(N, V), 0.02);
-        float ls = mu0 / (mu0 + mu) * 2.0;                 // Lommel–Seeliger
-        float lit = ls * b0.y * b1.y * mix(1.0, b2.y, 0.6);
-        vec3 col = vec3(albedo * lit * 2.6) * vec3(1.0, 0.97, 0.93);
-        col += vec3(0.014, 0.016, 0.022);                  // display floor: the night side is not black on screen
+        float mu = max(dot(N, V), 1e-3);
+        float phase = acos(clamp(dot(L, V), -1.0, 1.0));
+        float brdf = lommelSeeliger(mu0, mu) * oppositionSurge(phase, u_B0, u_hOpp);
+        float shade = b0.y * b1.y * mix(1.0, b2.y, 0.6);
+        float radiance = u_albedo * relAlbedo * u_illum * brdf * shade;
+        vec3 col = vec3(airlessTone(radiance, u_gain, u_stretch)) * vec3(1.0, 0.965, 0.92);
+        col += vec3(0.045, 0.05, 0.065);                   // display floor: the night side is not black on screen
+        // A thin cool limb so the night side reads against black (display).
+        col += pow(1.0 - mu, 4.0) * vec3(0.05, 0.06, 0.09);
         // Overlay in the Sun-fixed frame: lat and angle from noon
         float lat = asin(clamp(N.z, -1.0, 1.0));
         float lon = atan(N.y, N.x);
         vec2 uv = vec2((lon + 3.14159265) / 6.2831853, (lat + 1.5707963) / 3.14159265);
         vec4 ov = texture2D(u_overlay, uv);
         col = mix(col, ov.rgb, ov.a * u_overlayOn);
-        gl_FragColor = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
+        gl_FragColor = vec4(col, 1.0);
+    }
+`;
+
+/** Soft additive glow points: per-point colour (brightness carried in it) and WORLD size. */
+const GLOW_VS = /* glsl */`
+    attribute vec3 aColor;
+    attribute float aSize;
+    uniform float u_pxPerUnit;
+    varying vec3 vColor;
+    void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vColor = aColor;
+        gl_PointSize = clamp(aSize * u_pxPerUnit / max(1e-3, -mv.z), 1.5, 56.0);
+        gl_Position = projectionMatrix * mv;
+    }
+`;
+const GLOW_FS = /* glsl */`
+    varying vec3 vColor;
+    void main() {
+        vec2 q = gl_PointCoord * 2.0 - 1.0;
+        float r2 = dot(q, q);
+        if (r2 > 1.0) discard;
+        float a = exp(-r2 * 4.0) + 0.35 * exp(-r2 * 18.0);
+        gl_FragColor = vec4(vColor * a, a);
     }
 `;
 
@@ -108,6 +154,8 @@ const COLORS = {
     naSputter: new THREE.Color('#ff9a3c'), naPsd: new THREE.Color('#8a7438'),
     dawn: new THREE.Color('#338ced'), dusk: new THREE.Color('#e76624'),
     pathNa: new THREE.Color('#ffc36b'), pathNaIon: new THREE.Color('#c99bff'), pathProton: new THREE.Color('#9fd6ff'),
+    na589: new THREE.Color('#ffc04a'), sheath: new THREE.Color('#eaf3ff'), ionUp: new THREE.Color('#8fd2ff'),
+    splash: new THREE.Color('#ffd27a'), flash: new THREE.Color('#fff4dc'),
 };
 export const STAGE_COLORS = Object.fromEntries(Object.entries(COLORS).map(([k, v]) => [k, '#' + v.getHexString()]));
 
@@ -148,9 +196,26 @@ export function createStage(host) {
         g.setAttribute('position', new THREE.BufferAttribute(a, 3));
         scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8090b0, size: 0.6, sizeAttenuation: false })));
     }
-    // The Sun, far along +x (direction only; disc not to scale)
-    const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xfff2cc, transparent: true, depthWrite: false }));
-    sun.position.copy(toScene(120, 0, 0)); sun.scale.set(22, 22, 1); scene.add(sun);
+    // The Sun, along +x, at its TRUE apparent size from Mercury (fx.sunLook);
+    // the halo around it is display. Scaled every orbit change (setSunlight).
+    const SUN_DIST = 120;
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xffc98a, transparent: true, depthWrite: false,
+        blending: THREE.AdditiveBlending, opacity: 0.55 }));
+    const corona = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xfff0d0, transparent: true, depthWrite: false,
+        blending: THREE.AdditiveBlending, opacity: 0.9 }));
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({ color: 0xfffbf0, depthWrite: false }));
+    for (const o of [halo, corona, disc]) { o.position.copy(toScene(SUN_DIST, 0, 0)); scene.add(o); }
+    disc.renderOrder = -1;
+    let sunlight = FX.sunLook(0.387);
+    function setSunlight(rAU) {
+        sunlight = FX.sunLook(rAU);
+        const rDisc = SUN_DIST * Math.tan(sunlight.angRadiusRad);
+        disc.scale.setScalar(rDisc);
+        corona.scale.setScalar(rDisc * 4.2);
+        halo.scale.setScalar(rDisc * 14 * Math.sqrt(sunlight.illum));
+        halo.material.opacity = Math.min(0.85, 0.42 * sunlight.illum);
+        globeMat.uniforms.u_illum.value = sunlight.illum;
+    }
 
     // Globe
     const overlayData = new Uint8Array(72 * 90 * 4);
@@ -163,6 +228,9 @@ export function createStage(host) {
             u_overlay: { value: overlayTex }, u_overlayOn: { value: 1 }, u_subsolarLon: { value: 0 },
             u_camMso: { value: new THREE.Vector3() }, u_R: { value: R_MERCURY_KM },
             u_crOcc0: { value: BANDS[0].occ }, u_crOcc1: { value: BANDS[1].occ }, u_crOcc2: { value: BANDS[2].occ },
+            u_albedo: { value: FX.MERCURY_PHOTOMETRY.geometricAlbedo }, u_illum: { value: 1 },
+            u_gain: { value: FX.MERCURY_DISPLAY.gain }, u_stretch: { value: FX.MERCURY_DISPLAY.stretch },
+            u_B0: { value: OPPOSITION.B0 }, u_hOpp: { value: OPPOSITION.h },
         },
     });
     const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 120), globeMat);
@@ -179,32 +247,66 @@ export function createStage(host) {
 
     const lineGroup = new THREE.Group(); scene.add(lineGroup);
 
-    // Solar wind streamlines (display)
+    // ── Glow points + streaks: one material each, shared by every particle kind ──
+    const glowMat = new THREE.ShaderMaterial({ vertexShader: GLOW_VS, fragmentShader: GLOW_FS,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { u_pxPerUnit: { value: 600 } } });
+    function glowPoints(max) {
+        const g = new THREE.BufferGeometry();
+        const pos = new Float32Array(max * 3), col = new Float32Array(max * 3), size = new Float32Array(max);
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+        g.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+        g.setDrawRange(0, 0);
+        const pts = new THREE.Points(g, glowMat); pts.frustumCulled = false; scene.add(pts);
+        return { pts, pos, col, size, max, set(n) { g.setDrawRange(0, Math.min(n, max));
+            for (const k of ['position', 'aColor', 'aSize']) g.attributes[k].needsUpdate = true; } };
+    }
+    const streakMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    function streaks(max) {
+        const g = new THREE.BufferGeometry();
+        const pos = new Float32Array(max * 6), col = new Float32Array(max * 6);
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        g.setDrawRange(0, 0);
+        const ls = new THREE.LineSegments(g, streakMat); ls.frustumCulled = false; scene.add(ls);
+        return { ls, pos, col, max, set(n) { g.setDrawRange(0, 2 * Math.min(n, max));
+            g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; } };
+    }
+    // Write one particle: head (bright), tail (black — additive, so it fades to nothing).
+    const put = (S, i, hx, hy, hz, tx, ty, tz, c, k) => {
+        S.pos[i * 6] = tx; S.pos[i * 6 + 1] = ty; S.pos[i * 6 + 2] = tz;
+        S.pos[i * 6 + 3] = hx; S.pos[i * 6 + 4] = hy; S.pos[i * 6 + 5] = hz;
+        S.col[i * 6] = S.col[i * 6 + 1] = S.col[i * 6 + 2] = 0;
+        S.col[i * 6 + 3] = c.r * k; S.col[i * 6 + 4] = c.g * k; S.col[i * 6 + 5] = c.b * k;
+    };
+    const dotAt = (G, i, x, y, z, c, k, size) => {
+        G.pos[i * 3] = x; G.pos[i * 3 + 1] = y; G.pos[i * 3 + 2] = z;
+        G.col[i * 3] = c.r * k; G.col[i * 3 + 1] = c.g * k; G.col[i * 3 + 2] = c.b * k; G.size[i] = size;
+    };
+
+    // ── Solar wind: streaks moving with fx.windVelocity ─────────────────────
     const WIND_N = 900;
-    const windPos = new Float32Array(WIND_N * 3), windVel = new Float32Array(WIND_N * 3);
-    const windGeo = new THREE.BufferGeometry(); windGeo.setAttribute('position', new THREE.BufferAttribute(windPos, 3));
-    const windPts = new THREE.Points(windGeo, new THREE.PointsMaterial({ map: dot, color: COLORS.wind, size: 0.06,
-        transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
-    scene.add(windPts);
+    const windP = new Float32Array(WIND_N * 3);          // MSO R_M
+    const windS = streaks(WIND_N), windG = glowPoints(WIND_N);
     let wseed = 7; const wr = () => { wseed = (wseed * 16807) % 2147483647; return wseed / 2147483647; };
     const resetWind = (i, anywhere) => {
-        const y = (wr() * 2 - 1) * 6, z = (wr() * 2 - 1) * 6;
-        const x = anywhere ? -10 + wr() * 20 : 10;
-        windPos.set([x, z, -y], i * 3); windVel.set([-1, 0, 0], i * 3);
+        windP[i * 3] = anywhere ? -10 + wr() * 20 : 10;
+        windP[i * 3 + 1] = (wr() * 2 - 1) * 6; windP[i * 3 + 2] = (wr() * 2 - 1) * 6;
     };
     for (let i = 0; i < WIND_N; i++) resetWind(i, true);
+    let flowGeom = null, compression = 3.5;
 
-    // Falling ions along cusp lines
+    // ── Cusp ions (fx.createCuspRain) and the splashes they throw ───────────
     const ION_N = 360;
-    const ionPos = new Float32Array(ION_N * 3), ionState = new Float32Array(ION_N * 2);
-    const ionGeo = new THREE.BufferGeometry(); ionGeo.setAttribute('position', new THREE.BufferAttribute(ionPos, 3));
-    const ionPts = new THREE.Points(ionGeo, new THREE.PointsMaterial({ map: dot, color: COLORS.ion, size: 0.06,
-        transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending }));
-    scene.add(ionPts);
-    let cuspPolys = [];
+    let rain = null, ionKT = 0.3;
+    const ionG = glowPoints(ION_N), ionS = streaks(ION_N);
+    const ionPrev = new Float32Array(ION_N * 3);
+    const splashes = FX.createSplashes({ seed: 9 });
+    const splashG = glowPoints(FX.SPLASH.maxAtoms + 64);
+    const splashCount = { landings: 0 };
 
-    // Sodium atoms
-    let naGeo = null, naPts = null;
+    // ── Sodium atoms (the Monte Carlo's own) ────────────────────────────────
+    let naG = null, naS = null, naMode = 'glow', naShadowed = 0, naShown = 0;
 
     let state = { Rss: 1.3, offset: 0.196, alpha: 0.5, Rbs: 1.9 };
     const layers = { lines: true, mp: true, bs: true, wind: true, ions: true, na: true, overlay: true, terminator: true, paths: true };
@@ -221,9 +323,11 @@ export function createStage(host) {
         termGroup.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: COLORS[side], transparent: true, opacity: 0.9 })));
     }
 
-    // Particle paths
+    // Particle paths (+ a bead riding each on the path's own clock)
     const pathGroup = new THREE.Group(); scene.add(pathGroup);
     const PATH_COLOR = { na: COLORS.pathNa, naIon: COLORS.pathNaIon, proton: COLORS.pathProton };
+    let beadPaths = [], beadClock = 0;
+    const beadG = glowPoints(64), beadS = streaks(64 * 10);
     function setPaths(paths) {
         for (const c of [...pathGroup.children]) { c.geometry.dispose(); c.material.dispose(); pathGroup.remove(c); }
         const byKind = {};
@@ -239,8 +343,9 @@ export function createStage(host) {
             if (!arr.length) continue;
             const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
             pathGroup.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: PATH_COLOR[k], transparent: true,
-                opacity: k === 'na' ? 0.75 : k === 'naIon' ? 0.5 : 0.9, depthWrite: false })));
+                opacity: k === 'na' ? 0.45 : k === 'naIon' ? 0.32 : 0.6, depthWrite: false })));
         }
+        beadPaths = paths.filter(p => p.ts && p.ts.length === p.pts.length && p.ts[p.ts.length - 1] > 0).slice(0, 64);
         pathGroup.visible = layers.paths;
     }
 
@@ -280,7 +385,6 @@ export function createStage(host) {
 
     function setFieldLines(lines) {
         for (const c of [...lineGroup.children]) { c.geometry.dispose(); lineGroup.remove(c); }
-        cuspPolys = [];
         const groups = { closed: [], cusp: [], lobe: [] };
         for (const l of lines) {
             const pts = l.pts;
@@ -288,91 +392,142 @@ export function createStage(host) {
                 const a = toScene(pts[i], pts[i + 1], pts[i + 2]), b = toScene(pts[i + 3], pts[i + 4], pts[i + 5]);
                 groups[l.kind].push(a.x, a.y, a.z, b.x, b.y, b.z);
             }
-            if (l.kind === 'cusp') {
-                const poly = [];
-                for (let i = 0; i < pts.length; i += 3) poly.push(toScene(pts[i], pts[i + 1], pts[i + 2]));
-                if (poly.length > 4) cuspPolys.push(poly);
-            }
         }
         for (const k of Object.keys(groups)) {
             if (!groups[k].length) continue;
             const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(groups[k], 3));
-            const m = new THREE.LineBasicMaterial({ color: COLORS[k], transparent: true, opacity: k === 'closed' ? 0.5 : 0.9 });
+            const m = new THREE.LineBasicMaterial({ color: COLORS[k], transparent: true, opacity: k === 'closed' ? 0.42 : 0.8 });
             lineGroup.add(new THREE.LineSegments(g, m));
         }
-        for (let i = 0; i < ION_N; i++) { ionState[i * 2] = Math.floor(Math.random() * Math.max(1, cuspPolys.length)); ionState[i * 2 + 1] = Math.random(); }
+        rain = FX.createCuspRain({ lines: lines.filter(l => l.kind === 'cusp' && l.B).map(l => ({ pts: l.pts, B: l.B, hemi: l.lat >= 0 ? 'N' : 'S' })),
+            count: ION_N, seed: 5, kTkeV: ionKT });
+        ionPrev.fill(NaN);
     }
+    function setIonTemperature(kTkeV) { if (kTkeV > 0) ionKT = kTkeV; }
+    function setWindGeometry({ compression: r }) { if (r > 1) compression = r; }
+    function setRadiation(accelMs2) { splashes.setRadiation(accelMs2); }
 
     function setOverlay(rgba) { overlayData.set(rgba); overlayTex.needsUpdate = true; }
     function setSubsolarLon(rad) { globeMat.uniforms.u_subsolarLon.value = rad; }
 
-    function setSodium(positions, src, count) {
-        if (!naGeo || naGeo.getAttribute('position').count !== positions.length / 3) {
-            if (naPts) { scene.remove(naPts); naGeo.dispose(); }
-            naGeo = new THREE.BufferGeometry();
-            naGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions.length), 3));
-            const col = new Float32Array(positions.length);
-            for (let i = 0; i < positions.length / 3; i++) {
-                const c = src[i] === 0 ? COLORS.naSputter : COLORS.naPsd;
-                col.set([c.r, c.g, c.b], i * 3);
-            }
-            naGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-            naPts = new THREE.Points(naGeo, new THREE.PointsMaterial({ map: dot, size: 0.08, vertexColors: true,
-                transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
-            scene.add(naPts);
+    /**
+     * @param o.heads  MSO R_M Float32Array n·3   @param o.tails  MSO R_M (fx.streakTails)
+     * @param o.src    0 sputtered / 1 desorbed   @param o.alive
+     * @param o.glow   per-atom photon rate (fx.naGlow) — drawn through fx.glowTone in 'glow' mode
+     */
+    function setSodium({ heads, tails, src, alive, glow }) {
+        const n = src.length;
+        if (!naG || naG.max < n) {
+            if (naG) { scene.remove(naG.pts); scene.remove(naS.ls); }
+            naG = glowPoints(n); naS = streaks(n);
         }
-        const p = naGeo.getAttribute('position');
-        for (let i = 0; i < positions.length / 3; i++) {
-            p.array[i * 3] = positions[i * 3]; p.array[i * 3 + 1] = positions[i * 3 + 2]; p.array[i * 3 + 2] = -positions[i * 3 + 1];
+        let shadowed = 0, shown = 0;
+        for (let i = 0; i < n; i++) {
+            const j = i * 3;
+            const hx = heads[j], hy = heads[j + 2], hz = -heads[j + 1];
+            const tx = tails[j], ty = tails[j + 2], tz = -tails[j + 1];
+            let c, k;
+            if (!alive[i]) { c = COLORS.na589; k = 0; }
+            else if (naMode === 'glow') { c = COLORS.na589; k = FX.glowTone(glow[i]); if (k === 0) shadowed++; }
+            else { c = src[i] === 0 ? COLORS.naSputter : COLORS.naPsd; k = 0.9; }
+            if (k > 0) shown++;
+            put(naS, i, hx, hy, hz, tx, ty, tz, c, k * 0.4);
+            dotAt(naG, i, hx, hy, hz, c, k, 0.055);
         }
-        p.needsUpdate = true;
-        naPts.visible = layers.na;
-        void count;
+        naShadowed = shadowed; naShown = shown;
+        naS.set(n); naG.set(n);
+        naG.pts.visible = naS.ls.visible = layers.na;
     }
+    function setSodiumMode(m) { naMode = m === 'source' ? 'source' : 'glow'; }
 
     function stepDisplay(dt) {
-        // Wind: straight upstream; at the bow shock it slows and turns along it (display only).
-        const bs = bowShockGeometry(state.Rbs);
+        const bsGeom = bowShockGeometry(state.Rbs);
+        flowGeom = { Rss: state.Rss, alpha: state.alpha, offset: state.offset, bs: bsGeom, compression };
+        // Wind: speed 1 upstream (display), the shock's own 1/r behind it.
+        const WIND_SPEED = 1.7, TAIL = 0.32;
         for (let i = 0; i < WIND_N; i++) {
             const j = i * 3;
-            const x = windPos[j], y = -windPos[j + 2], z = windPos[j + 1] - state.offset;
-            const rho = Math.hypot(y, z);
-            const dx = x - bs.focusX, rr = Math.hypot(dx, rho), th = Math.atan2(rho, dx);
-            const inside = rr < bs.r(th);
-            let vx = -1.6, vr = 0;
-            if (inside) {
-                const mpR = magnetopauseR(Math.atan2(rho, x), state.Rss, state.alpha);
-                const dist = Math.hypot(x, rho);
-                vx = -0.7; vr = 0.55 * Math.max(0, Math.cos(th)) + (dist < mpR * 1.05 ? 1.2 : 0);
-            }
-            const ux = rho > 1e-6 ? y / rho : 0, uz = rho > 1e-6 ? z / rho : 0;
-            windPos[j] += vx * dt; windPos[j + 2] -= vr * ux * dt; windPos[j + 1] += vr * uz * dt;
-            if (windPos[j] < -10 || Math.abs(windPos[j + 2]) > 8 || Math.abs(windPos[j + 1]) > 8) resetWind(i, false);
+            const f = FX.windVelocity([windP[j], windP[j + 1], windP[j + 2]], flowGeom);
+            if (f.region === 'inside') { resetWind(i, false); continue; }
+            for (let c = 0; c < 3; c++) windP[j + c] += f.v[c] * WIND_SPEED * dt;
+            if (windP[j] < -10 || Math.abs(windP[j + 1]) > 8 || Math.abs(windP[j + 2]) > 8) { resetWind(i, false); continue; }
+            const sheath = f.region === 'sheath';
+            const c = sheath ? COLORS.sheath : COLORS.wind;
+            // Brightness ∝ density: the sheath carries r× the upstream density (display tone).
+            const k = sheath ? 0.28 * Math.pow(compression, 0.6) : 0.28;
+            const x = windP[j], y = windP[j + 1], z = windP[j + 2];
+            // Streak length ∝ the local flow speed: short in the slowed sheath.
+            put(windS, i, x, z, -y, x - f.v[0] * TAIL, z - f.v[2] * TAIL, -(y - f.v[1] * TAIL), c, k);
+            dotAt(windG, i, x, z, -y, c, k * 0.6, 0.035);
         }
-        windGeo.attributes.position.needsUpdate = true;
-        // Ions slide down cusp lines from the magnetopause to the ground.
-        if (cuspPolys.length) {
-            for (let i = 0; i < ION_N; i++) {
-                const poly = cuspPolys[ionState[i * 2] % cuspPolys.length];
-                let t = ionState[i * 2 + 1] - dt * 0.45;
-                if (t < 0) { t = 1; ionState[i * 2] = Math.floor(Math.random() * cuspPolys.length); }
-                ionState[i * 2 + 1] = t;
-                const f = t * (poly.length - 1), k = Math.min(poly.length - 2, Math.floor(f)), w = f - k;
-                const a = poly[k], b = poly[k + 1];
-                ionPos[i * 3] = a.x + (b.x - a.x) * w; ionPos[i * 3 + 1] = a.y + (b.y - a.y) * w; ionPos[i * 3 + 2] = a.z + (b.z - a.z) * w;
+        windS.set(WIND_N); windG.set(WIND_N);
+        // Cusp ions
+        let nIon = 0;
+        if (rain && rain.count) {
+            const landings = rain.step(dt);
+            for (const L of landings) { if (layers.ions) splashes.emit(L.u, L.EkeV); splashCount.landings++; }
+            const P = rain.positions;
+            for (let i = 0; i < rain.count; i++) {
+                const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+                const up = ionPrev[i * 3] === ionPrev[i * 3] && Math.hypot(x, y, z) > Math.hypot(ionPrev[i * 3], ionPrev[i * 3 + 1], ionPrev[i * 3 + 2]) + 1e-4;
+                const c = up ? COLORS.ionUp : COLORS.ion;
+                const jump = ionPrev[i * 3] !== ionPrev[i * 3] || Math.hypot(x - ionPrev[i * 3], y - ionPrev[i * 3 + 1], z - ionPrev[i * 3 + 2]) > 0.3;
+                const tx = jump ? x : ionPrev[i * 3], ty = jump ? y : ionPrev[i * 3 + 1], tz = jump ? z : ionPrev[i * 3 + 2];
+                put(ionS, i, x, z, -y, tx, tz, -ty, c, 0.9);
+                dotAt(ionG, i, x, z, -y, c, 0.95, 0.04);
+                ionPrev[i * 3] = x; ionPrev[i * 3 + 1] = y; ionPrev[i * 3 + 2] = z;
             }
-            ionGeo.attributes.position.needsUpdate = true;
+            nIon = rain.count;
         }
-        ionPts.visible = layers.ions && cuspPolys.length > 0;
+        ionG.set(nIon); ionS.set(nIon);
+        // Splashes: ejected sodium on ballistic arcs + a brief flash where the ion landed.
+        splashes.step(dt);
+        let ns = 0;
+        for (const A of splashes.atoms) {
+            if (ns >= splashG.max) break;
+            const x = A.p[0] / R_MERCURY_KM, y = A.p[1] / R_MERCURY_KM, z = A.p[2] / R_MERCURY_KM;
+            const lit = FX.inShadowKm(A.p[0], A.p[1], A.p[2]) ? 0.25 : 1;
+            dotAt(splashG, ns++, x, z, -y, COLORS.splash, 0.8 * lit, 0.03);
+        }
+        for (const F of splashes.flashes) {
+            if (ns >= splashG.max) break;
+            const life = 1 - F.age / FX.SPLASH.flashLife;
+            dotAt(splashG, ns++, F.u[0] * 1.003, F.u[2] * 1.003, -F.u[1] * 1.003, COLORS.flash, life * life, 0.09 * (0.6 + 0.4 * life));
+        }
+        splashG.set(ns);
+        // Beads on the single-particle paths, each kind on its own loop clock.
+        beadClock += dt;
+        let nb = 0, ns2 = 0;
+        for (const p of beadPaths) {
+            const dur = p.ts[p.ts.length - 1];
+            const loop = FX.BEAD_LOOP_S[p.kind] || 8;
+            const t = ((beadClock % loop) / loop) * dur;
+            const trail = FX.pathTrail(p, t, 10, dur * 0.06);
+            const c = PATH_COLOR[p.kind];
+            for (let k = 0; k + 1 < trail.length; k++) {
+                const a = trail[k], b = trail[k + 1];
+                put(beadS, ns2++, b[0], b[2], -b[1], a[0], a[2], -a[1], c, 0.25 + 0.75 * (k + 1) / trail.length);
+            }
+            const h = trail[trail.length - 1];
+            dotAt(beadG, nb++, h[0], h[2], -h[1], c, 1.1, 0.07);
+        }
+        beadG.set(nb); beadS.set(ns2);
+        applyVisibility();
+    }
+
+    function applyVisibility() {
+        windS.ls.visible = windG.pts.visible = layers.wind;
+        ionG.pts.visible = ionS.ls.visible = splashG.pts.visible = layers.ions && !!rain;
+        beadG.pts.visible = beadS.ls.visible = layers.paths;
+        if (naG) naG.pts.visible = naS.ls.visible = layers.na;
     }
 
     function setLayer(name, on) {
         layers[name] = on;
         lineGroup.visible = layers.lines; mpMesh.visible = layers.mp; bsMesh.visible = layers.bs;
-        windPts.visible = layers.wind; ionPts.visible = layers.ions && cuspPolys.length > 0;
-        if (naPts) naPts.visible = layers.na;
         globeMat.uniforms.u_overlayOn.value = layers.overlay ? 1 : 0;
         termGroup.visible = layers.terminator; pathGroup.visible = layers.paths;
+        applyVisibility();
     }
 
     // One-shot flights
@@ -385,6 +540,9 @@ export function createStage(host) {
         south: { pos: [0.6, -6.2, 0.4], target: [0, 0, 0] },
         tail: { pos: [-2, 4, 17], target: [-5, 0, 0] },
         dawn: { pos: [1.5, 1.1, 3.7], target: [0, 0.05, 0.6] },
+        // From the night side, the Sun just clearing the limb (its true size: the disc
+        // is 0.6–0.9° in radius; the planet hides it by ordinary depth testing).
+        limb: { pos: [-3.2, 0.06, 1.07], target: [2.0, 0.0, 0.0] },
     };
     function flyTo(name) {
         const v = VIEWS[name]; if (!v) return;
@@ -397,6 +555,7 @@ export function createStage(host) {
         renderer.setSize(w, h, false);
         renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px';
         camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+        glowMat.uniforms.u_pxPerUnit.value = renderer.getPixelRatio() * h * 0.5 * camera.projectionMatrix.elements[5];
     }
     new ResizeObserver(resize).observe(host); resize();
 
@@ -415,7 +574,16 @@ export function createStage(host) {
         renderer.render(scene, camera);
     }
 
+    setSunlight(0.387);
     return { renderer, scene, camera, controls, buildShells, setFieldLines, setOverlay, setSubsolarLon,
-        setSodium, setPaths, stepDisplay, setLayer, flyTo, render, layers, get state() { return state; },
-        get pathCount() { return pathGroup.children.length; } };
+        setSodium, setSodiumMode, setPaths, stepDisplay, setLayer, flyTo, render, layers,
+        setSunlight, setIonTemperature, setWindGeometry, setRadiation,
+        get state() { return state; }, get pathCount() { return pathGroup.children.length; },
+        /** What the animation is doing, for the page's readout and the browser gate. */
+        fx() {
+            return { sunlight, naMode, naShadowed, naShown, beads: beadPaths.length,
+                rain: rain ? { count: rain.count, stats: rain.stats, lines: rain.lines.map(l => ({ hemi: l.hemi, Btop: l.Btop, Bground: l.Bground })) } : null,
+                splashAtoms: splashes.atoms.length, flashes: splashes.flashes.length, landings: splashCount.landings,
+                compression, globeIllum: globeMat.uniforms.u_illum.value };
+        } };
 }

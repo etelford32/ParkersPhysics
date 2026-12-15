@@ -23,6 +23,16 @@
  * the negative control), and single trajectories (energy integrals, gyro
  * radius, E×B drift, the adiabatic mirror point, the sector deciding which
  * way pick-up ions go).
+ *
+ * The third pass (mercury/fx.js — what the 3D view animates) adds: the 589 nm
+ * photon rate is the same g that pushes the atom (one copy) and is zero in the
+ * planet's shadow; the Swings dip darkens an atom at rest relative to the Sun;
+ * the wind keeps speed 1 upstream, slows by the shock's own 1/r behind it and
+ * never flows INTO the magnetopause; cusp ions on a traced line land in
+ * exactly the loss-cone share B_top/B_ground (a pitch drawn uniform in α, not
+ * sin²α, is the negative control) at the true gyroradius; splash atoms
+ * conserve energy and escape only above the escape energy; a path bead runs
+ * on the path's own clock.
  */
 
 import assert from 'node:assert/strict';
@@ -35,6 +45,7 @@ import * as M from '../js/mercury/model.js';
 import * as Th from '../js/mercury/thermal.js';
 import * as P from '../js/mercury/plasma.js';
 import * as Tr from '../js/mercury/trajectories.js';
+import * as Fx from '../js/mercury/fx.js';
 
 let passed = 0;
 const ok = (name) => { console.log(`  ✓ ${name}`); passed++; };
@@ -424,6 +435,117 @@ console.log('Assembly (second pass)');
     assert.equal(withT.tempSource, 'heat-flow'); assert.equal(withT.cells.tempK[100], 321);
     assert.equal(M.assemble({ ...s, thermalMode: 'instant' }, o, map, { thermal: fake }).tempSource, 'instantaneous');
     ok(`the cusp ions sputter with the sheath spectrum by default (mean ${(sheath.sputter.EHkeV * 1000).toFixed(0)} eV vs beam ${(beam.sputter.EHkeV * 1000).toFixed(0)} eV); loss cone ${(100 * sheath.lossCone.N.fluxFraction).toFixed(0)}% N; the ground temperature follows the page's choice`);
+}
+
+console.log('What the 3D view animates (fx.js, third pass)');
+{
+    // 1. The glow is the push: photons × momentum per photon = the radiation acceleration.
+    for (const [r, vr] of [[0.31, 0], [0.387, 6], [0.46, -9]]) {
+        const ra = Na.radiationAccel(r, vr);
+        const mom = ra.parts.reduce((s, p, k) => s + p.g * 6.62607015e-34 / (Na.NA_KG * Na.D_LINES[k].lambdaNm * 1e-9), 0);
+        assert.ok(Math.abs(mom / ra.accel - 1) < 1e-12);
+        assert.ok(Math.abs(Fx.naPhotonRate(r, vr) - ra.parts.reduce((s, p) => s + p.g, 0)) < 1e-12);
+    }
+    // Shadow and Swings, per atom.
+    const R = O.R_MERCURY_KM;
+    const pos = Float64Array.from([2 * R, 0, 0, -2 * R, 0.5 * R, 0, -2 * R, 1.5 * R, 0, 2 * R, 0, 0]);
+    const vel = Float64Array.from([0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0]);
+    const g = Fx.naGlow(pos, vel, Uint8Array.from([1, 1, 1, 1]), 4, 0.35, 0);
+    assert.equal(g[1], 0, 'an atom inside the shadow cylinder scatters nothing');
+    assert.ok(g[2] > 0 && g[0] > 0, 'outside it, it does');
+    assert.ok(g[3] > 3 * g[0], 'an atom moving 7 km/s relative to the Sun is Doppler-shifted out of the Fraunhofer dip: brighter');
+    ok(`the 589 nm photon rate is the same g that pushes each atom (one copy); zero in Mercury's shadow; ${(g[3] / g[0]).toFixed(1)}× brighter for an atom moving 7 km/s sunward than one at rest`);
+
+    // 2. The wind.
+    const w = W.windAt(0.387, W.PRESETS.nominal || Object.values(W.PRESETS)[0]);
+    const chain = P.noseChain(w);
+    const md = Mg.buildModel({ pdynNPa: w.pdynNPa });
+    const Rbs = Mg.bowShockStandoff(md.Rss, w.Mms);
+    const geom = { Rss: md.Rss, alpha: md.alpha, offset: md.offset, bs: Mg.bowShockGeometry(Rbs), compression: chain.jump.r };
+    const up = Fx.windVelocity([6, 0.5, 0.2], geom);
+    assert.equal(up.region, 'wind'); assert.deepEqual(up.v, [-1, 0, 0]);
+    const justIn = Fx.windVelocity([Rbs - 1e-3, 0, md.offset], geom);
+    assert.equal(justIn.region, 'sheath');
+    assert.ok(Math.abs(Math.hypot(...justIn.v) - 1 / chain.jump.r) < 0.02, 'just behind the nose of the shock the speed is the jump’s 1/r');
+    let worst = 0, nIn = 0;
+    for (let th = 0.05; th < 2.6; th += 0.05) for (const ph of [0, 1, 2, 3, 4, 5]) {
+        const rMP = Mg.magnetopauseR(th, md.Rss, md.alpha) * 1.0005;
+        const x = rMP * Math.cos(th), rho = rMP * Math.sin(th);
+        const p = [x, rho * Math.cos(ph), md.offset + rho * Math.sin(ph)];
+        const f = Fx.windVelocity(p, geom); if (f.region !== 'sheath') continue;
+        const h = 1e-4;
+        const d = (t) => Mg.magnetopauseR(t, md.Rss, md.alpha);
+        const dr = (d(th + h) - d(th - h)) / (2 * h);
+        let nx = Math.cos(th) + dr / d(th) * Math.sin(th), nr = Math.sin(th) - dr / d(th) * Math.cos(th);
+        const l = Math.hypot(nx, nr); nx /= l; nr /= l;
+        const vr = f.v[1] * Math.cos(ph) + f.v[2] * Math.sin(ph);
+        worst = Math.min(worst, f.v[0] * nx + vr * nr); nIn++;
+    }
+    assert.ok(nIn > 100 && worst > -0.02, `the sheath flow never points into the magnetopause (worst inward ${worst})`);
+    assert.equal(Fx.windVelocity([0.5 * md.Rss, 0, md.offset], geom).region, 'inside');
+    ok(`the wind moves at 1 upstream and ${(1 / chain.jump.r).toFixed(2)} (= 1/r, the exact jump) just behind the shock; along ${nIn} points on the magnetopause it never flows inward`);
+
+    // 3. Cusp ions: the loss-cone share, from a REAL traced cusp line.
+    const map = M.computeMap(M.mapRequest(M.defaultSettings(), M.orbitFor({ ...M.defaultSettings(), orbit: { mode: 'nu', nuDeg: 70 } }, T0)));
+    const cusp = map.lines.filter(l => l.kind === 'cusp' && l.B && l.pts.length > 30);
+    assert.ok(cusp.length >= 2, 'traced cusp lines carry |B| along them');
+    const line = cusp[0];
+    const n0 = line.pts.length / 3;
+    assert.ok(line.B[0] > line.B[n0 - 1], 'the field strengthens toward the ground');
+    const rain = Fx.createCuspRain({ lines: [{ pts: line.pts, B: line.B, hemi: 'N' }], count: 400, seed: 3, kTkeV: 0.3 });
+    for (let k = 0; k < 6000; k++) rain.step(0.05);
+    const st = rain.stats, frac = st.landed / (st.landed + st.mirrored), pred = rain.predictedLanding(0);
+    const nTot = st.landed + st.mirrored;
+    const sig = Math.sqrt(pred * (1 - pred) / nTot);
+    assert.ok(nTot > 2000, `enough ions completed (${nTot})`);
+    assert.ok(Math.abs(frac - pred) < 4 * sig + 0.01, `landing share ${frac.toFixed(3)} vs B_top/B_ground ${pred.toFixed(3)}`);
+    // Negative control: pitch uniform in α (not sin²α uniform) lands a different share.
+    const sin2Uniform = 1 - (2 / Math.PI) * Math.acos(Math.sqrt(pred));   // P(α < α_lc) with α uniform on [0, π/2]
+    assert.ok(Math.abs(sin2Uniform - pred) > 6 * sig, 'the control (α uniform) would have landed a different share');
+    // True gyroradius: m v⊥ / (q B), against a closed form.
+    const rg = Fx.gyroRadiusRM(1, 1, 100);
+    assert.ok(Math.abs(rg * R - 1.008 * 1.66053907e-27 * Math.sqrt(2 * 1e3 * 1.602176634e-19 / (1.008 * 1.66053907e-27)) / (1.602176634e-19 * 1e-7) / 1e3) < 1e-6);
+    ok(`cusp ions on a traced line land in ${(100 * frac).toFixed(1)}% of ${nTot} (loss cone ${(100 * pred).toFixed(1)}%; pitch uniform in α would give ${(100 * sin2Uniform).toFixed(1)}%); a 1 keV proton gyrates ${(rg * R).toFixed(0)} km in 100 nT`);
+
+    // 4. Splashes: energy conserved; only above the escape energy do atoms leave.
+    const sp = Fx.createSplashes({ seed: 4, aRadMs2: 0 });
+    for (let k = 0; k < 40; k++) sp.emit([0.3, 0.2, Math.sqrt(1 - 0.13)], 0.6, 6);
+    const e0 = sp.atoms.map(A => sp.energy(A));
+    const keep = sp.atoms.slice();
+    sp.step(0.4);
+    let drift = 0;
+    const phi0 = O.GM_MERCURY_KM3S2 / R;   // the surface potential: near-escape atoms have E ≈ 0, so a ratio to E itself means nothing
+    keep.forEach((A, k) => { if (sp.atoms.includes(A)) drift = Math.max(drift, Math.abs(sp.energy(A) - e0[k]) / phi0); });
+    assert.ok(drift < 1e-3, `leapfrog keeps each arc's energy (${drift})`);
+    const eMax = Fx.maxTransferEv(600);
+    assert.ok(keep.every(A => A.E <= eMax + 1e-9), 'no splash atom carries more than a proton can hand it');
+    const eEsc = S.escapeEnergyEv(Na.NA_AMU);
+    const sp2 = Fx.createSplashes({ seed: 5 });
+    for (let k = 0; k < 300; k++) sp2.emit([1, 0, 0], 0.6, 3);
+    const fast = sp2.atoms.filter(A => A.E > eEsc).length / sp2.atoms.length;
+    for (let k = 0; k < 400; k++) sp2.step(0.1);
+    const survivors = sp2.atoms.filter(A => A.E <= eEsc).length;
+    assert.equal(survivors, 0, 'every bound splash atom has come back down after 40 display seconds');
+    ok(`splash atoms conserve energy to ${drift.toExponential(1)}; none exceeds the ${eMax.toFixed(0)} eV a 600 eV proton can hand over; ${(100 * fast).toFixed(0)}% are launched above the ${eEsc.toFixed(2)} eV escape energy and every other one falls back`);
+
+    // 5. Beads ride the path's own clock.
+    const path = Tr.flyNeutral({ u: [Math.cos(1.1), 0, Math.sin(1.1)], speedKms: 2, aRadMs2: 0, maxS: 4000, every: 2, dtS: 10 });
+    assert.equal(path.ts.length, path.pts.length);
+    const mid = path.ts[Math.floor(path.ts.length / 3)];
+    const p = Fx.pathAt(path, mid);
+    assert.deepEqual(p.map(c => +c.toFixed(9)), path.pts[Math.floor(path.ts.length / 3)].map(c => +c.toFixed(9)));
+    const apex = path.pts.reduce((m, q) => Math.hypot(...q) > Math.hypot(...m) ? q : m);
+    const kA = path.pts.indexOf(apex);
+    const dSlow = Math.hypot(...[0, 1, 2].map(c => path.pts[kA + 1][c] - path.pts[kA][c]));
+    const dFast = Math.hypot(...[0, 1, 2].map(c => path.pts[1][c] - path.pts[0][c]));
+    assert.ok(dSlow < dFast, 'equal time steps cover less ground at the top of the arc');
+    ok('a bead on a path sits where the particle was at that time — slower at the top of its arc than at launch');
+
+    // Sunlight
+    const near = Fx.sunLook(0.3075), far = Fx.sunLook(0.4667);
+    assert.ok(Math.abs(near.illum / far.illum - (0.4667 / 0.3075) ** 2) < 1e-12);
+    assert.ok(Math.abs(Fx.sunLook(Th.ORBIT_MEAN.a).illum - 1) < 1e-12);
+    ok(`sunlight on the globe is ${near.illum.toFixed(2)}× the mean at perihelion and ${far.illum.toFixed(2)}× at aphelion; the Sun is ${(2 * near.angRadiusDeg).toFixed(2)}°–${(2 * far.angRadiusDeg).toFixed(2)}° across`);
 }
 
 console.log(`\n${passed} checks passed`);

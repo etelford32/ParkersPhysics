@@ -15,6 +15,7 @@ import { radiationAccel, createSodiumSim, D_LINE_PROFILE, NA_AMU, residualIntens
 import { drawOrbitChart, drawYieldChart, drawEnergyChart, drawLatitudeChart, drawDayChart, drawTerminatorChart,
     drawDepthChart, drawSpectrumChart, drawLineProfileChart, drawPathsChart, fmt, SERIES } from './charts.js';
 import * as TH from './thermal.js';
+import * as FX from './fx.js';
 import { ION_HEATING, speedKms } from './plasma.js';
 import { flyNeutral, makeIonFields, pushIon, cuspIon } from './trajectories.js';
 import { buildModel, imfMSO, traceFromSurface } from './magnetosphere.js';
@@ -197,6 +198,11 @@ function render() {
         stage.setOverlay(overlayRGBA(settings.overlay ?? 'na'));
         const ss = subsolarPoint(Date.now());
         stage.setSubsolarLon((o.source === 'clock' ? ss.lonEastDeg : subsolarAtNu(o.nuDeg)) * DEG);
+        // Lighting and particle dynamics: every number the animation uses comes from here.
+        stage.setSunlight(o.rAU);
+        stage.setRadiation(a.radiation.accelMs2);
+        if (a.plasma.cusp) stage.setIonTemperature(a.plasma.cusp.kTpKeV);
+        if (a.plasma.jump && a.plasma.jump.shock) stage.setWindGeometry({ compression: a.plasma.jump.r });
     }
     if (sim) {
         sim.setOrbit(o.rAU, o.vrKms);
@@ -447,7 +453,7 @@ function computePaths() {
         const sp = speedKms(NA_AMU, E);
         const on = flyNeutral({ u, dir: dirAt(tilt), speedKms: sp, aRadMs2: a.radiation.accelMs2, maxS: 6 * 3600, every: 4, escapeRM: 20 });
         naPaths.push({ pts: xz(on.pts), color: E === 1 ? '#ffd9a0' : E === 2.5 ? '#ffb05a' : '#e76624', width: 1.5 });
-        stagePaths.push({ kind: 'na', pts: on.pts });
+        stagePaths.push({ kind: 'na', pts: on.pts, ts: on.ts });
         if (tilt === 0) {
             const off = flyNeutral({ u, dir: dirAt(tilt), speedKms: sp, aRadMs2: 0, maxS: 6 * 3600, every: 4, escapeRM: 20 });
             naPaths.push({ pts: xz(off.pts), color: 'rgba(207,214,234,0.55)', dash: [4, 4], width: 1.1 });
@@ -460,7 +466,7 @@ function computePaths() {
         const la = latDeg * DEG;
         const res = pushIon({ start: [r * Math.cos(la), 0, r * Math.sin(la)], v0: [0, 0, 0], fields, maxS: 300, every: 3 });
         ionPaths.push({ pts: xz(res.pts), color: '#c99bff', width: 1.3 });
-        stagePaths.push({ kind: 'naIon', pts: res.pts });
+        stagePaths.push({ kind: 'naIon', pts: res.pts, ts: res.ts });
     }
     // Statistics: Na⁺ born where the Monte Carlo's sunlit atoms are now (seeded draw)
     const stats = { sputtered: { n: 0, impact: 0, escaped: 0, held: 0, eSum: 0 }, desorbed: { n: 0, impact: 0, escaped: 0, held: 0, eSum: 0 } };
@@ -501,7 +507,7 @@ function computePaths() {
             const inP = cuspIon({ top, down, EkeV: E, pitchDeg: 0.55 * alc, fields, every: 2 });
             const outP = cuspIon({ top, down, EkeV: E, pitchDeg: Math.min(85, 1.6 * alc), fields, every: 2 });
             protonPaths.push({ pts: xz(inP.pts), color: '#9fd6ff', width: 1.4 }, { pts: xz(outP.pts), color: '#e7f3ff', width: 1.1, dash: [3, 2] });
-            stagePaths.push({ kind: 'proton', pts: inP.pts }, { kind: 'proton', pts: outP.pts });
+            stagePaths.push({ kind: 'proton', pts: inP.pts, ts: inP.ts }, { kind: 'proton', pts: outP.pts, ts: outP.ts });
             // where each one turned: the lowest point of the mirroring proton; the impact of the other
             let low = outP.pts[0]; for (const q of outP.pts) if (Math.hypot(...q) < Math.hypot(...low)) low = q;
             const hit = inP.pts[inP.pts.length - 1];
@@ -623,6 +629,10 @@ function wire() {
         if (stage) stage.setOverlay(overlayRGBA(settings.overlay));
         renderOverlayKey();
     }));
+    document.querySelectorAll('[data-namode]').forEach(b => b.addEventListener('click', () => {
+        document.querySelectorAll('[data-namode]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        if (stage) stage.setSodiumMode(b.dataset.namode);
+    }));
     document.querySelectorAll('[data-layer]').forEach(el => el.addEventListener('change', () => stage && stage.setLayer(el.dataset.layer, el.checked)));
     document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => stage && stage.flyTo(b.dataset.view)));
     $('mc-speed').addEventListener('input', (ev) => { $('mc-speed-o').textContent = `${ev.target.value} min/s`; });
@@ -677,6 +687,7 @@ function renderLedger() {
         ['Solar D-line profile and continuum', D_LINE_PROFILE.source, 'gated: the Swings maxima fall between perihelion and aphelion'],
         ['Regolith thermal properties', TH.REGOLITH.source, 'gated: energy closes over the day; noon within 1% of equilibrium; a slab reproduces the analytic skin depth'],
         ['Shock heating split', ION_HEATING.source, 'the shock jump itself is exact (six conservation laws, gated)'],
+        ['Mercury’s geometric albedo (the globe’s brightness)', FX.MERCURY_PHOTOMETRY.source, 'sets the level only; the shading law is the site’s airless-body one'],
     ];
     $('mc-ledger').innerHTML = rows.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`).join('');
 }
@@ -705,15 +716,39 @@ async function boot() {
         if (sim && stage.layers.na) {
             const minPerSec = Number($('mc-speed').value);
             sim.advance(minPerSec * 60 * dt, 30);
-            stage.setSodium(sim.viewPositions(), sim.src, sim.count);
+            naGlowBuf = FX.naGlow(sim.pos, sim.vel, sim.alive, sim.n, orbit.rAU, orbit.vrKms, naGlowBuf);
+            naTailBuf = FX.streakTails(sim.pos, sim.vel, sim.n, FX.STREAK_TAU_S, naTailBuf);
+            stage.setSodium({ heads: sim.viewPositions(), tails: naTailBuf, src: sim.src, alive: sim.alive, glow: naGlowBuf });
             updateSimReadout();
         }
         stage.stepDisplay(dt);
         stage.render(dt);
+        renderMotion();
     };
     requestAnimationFrame(frame);
 }
-let lastSim = 0;
+let lastSim = 0, naGlowBuf = null, naTailBuf = null, lastMotion = 0;
+// ── The 3D view's lighting and motion, in numbers (every one from mercury/fx.js) ──
+function renderMotion() {
+    const t = performance.now(); if (!stage || t - lastMotion < 700) return; lastMotion = t;
+    const f = stage.fx(), el = $('mc-kv-motion'); if (!el) return;
+    const rows = [
+        ['Sunlight on the globe', `${f.sunlight.illum.toFixed(2)}× the mean · Sun ${(2 * f.sunlight.angRadiusDeg).toFixed(2)}° across`, 'derived', 'true apparent size from Mercury'],
+        ['Shock compression the wind slows by', `${f.compression.toFixed(2)}×`, 'derived', 'the exact jump (section 6)'],
+    ];
+    if (f.naMode === 'glow') rows.push(['Na atoms dark in Mercury’s shadow', `${f.naShadowed} of ${f.naShadowed + f.naShown}`, 'modelled', 'no sunlight, no 589 nm photons']);
+    if (f.rain) {
+        const pred = (h) => { const ls = f.rain.lines.filter(l => l.hemi === h); return ls.length ? ls.reduce((s, l) => s + l.Btop / l.Bground, 0) / ls.length : null; };
+        for (const h of ['N', 'S']) {
+            const st = f.rain.stats.byHemi[h], n = st.landed + st.mirrored, p = pred(h);
+            if (p == null) continue;
+            rows.push([`Cusp ions reaching the ground, ${h === 'N' ? 'north' : 'south'}`,
+                n ? `${(100 * st.landed / n).toFixed(0)}% of ${n} drawn · loss cone predicts ${(100 * p).toFixed(0)}%` : `loss cone predicts ${(100 * p).toFixed(0)}%`, 'modelled', 'B_top / B_ground, averaged over the drawn lines']);
+        }
+    }
+    rows.push(['Sodium thrown up by landings now', `${f.splashAtoms} atoms in flight`, 'modelled', `drawn ${FX.SPLASH.atomsPerLanding} per landing · ${FX.SPLASH.timeScale}× time`]);
+    $('mc-kv-motion').innerHTML = kv(rows);
+}
 function updateSimReadout() {
     const t = performance.now(); if (t - lastSim < 500) return; lastSim = t;
     const s = sim.stats(), w = sim.weights();

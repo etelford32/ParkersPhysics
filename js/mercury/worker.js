@@ -18,7 +18,7 @@ self.onmessage = (ev) => {
     try {
         if (kind === 'map') {
             const map = computeMap(req);
-            const transfer = [map.kind.buffer, map.flux.buffer, ...map.lines.map(l => l.pts.buffer)];
+            const transfer = [map.kind.buffer, map.flux.buffer, ...map.lines.map(l => l.pts.buffer), ...map.lines.filter(l => l.B).map(l => l.B.buffer)];
             self.postMessage({ id, map }, transfer);
         } else if (kind === 'thermal') {
             const field = computeThermalField(req || {});

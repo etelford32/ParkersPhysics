@@ -40,7 +40,10 @@ test('boots, traces the magnetosphere in a worker and draws it, with no errors',
         return sum;
     });
     expect(lit).toBeGreaterThan(25 * 30);
-    await expect(page.locator('#mc-ledger tr')).toHaveCount(15);
+    await expect(page.locator('#mc-ledger tr')).toHaveCount(16);
+    // The overlay bar and the camera bar share the top edge of the view and must not cover each other.
+    const [ob, vb] = await Promise.all([page.locator('.mc-overbar').boundingBox(), page.locator('.mc-views').boundingBox()]);
+    expect(ob.x + ob.width <= vb.x || ob.y + ob.height <= vb.y || vb.y + vb.height <= ob.y).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(errors).toEqual([]);
 });
@@ -169,4 +172,43 @@ test('single paths are flown and drawn; the IMF sector flips which way the pick-
     await page.waitForFunction(() => window.__mercury.paths().chart.panels[1].sub.includes('toward'));
     const toward = await zSum();
     expect(Math.sign(away)).not.toBe(Math.sign(toward));
+});
+
+test('lighting and motion come from the model: sunlight follows the orbit, ions obey the loss cone, landings splash, the shadow is dark at 589 nm', async ({ page }) => {
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__mercuryStage && window.__mercuryStage.fx().rain, null, { timeout: 60_000 });
+    // Sunlight: the globe's illumination is (a/r)² at this orbit point, and moves with it.
+    const at = async (nu) => {
+        await page.click('[data-orbit="nu"]');
+        await page.locator('#mc-nu').fill(String(nu));
+        await page.locator('#mc-nu').dispatchEvent('input');
+        await page.waitForFunction((n) => Math.abs(window.__mercury.orbit.nuDeg - n) < 1e-6 && window.__mercury.assembled, nu);
+        await page.waitForTimeout(400);
+        return page.evaluate(() => ({ illum: window.__mercuryStage.fx().globeIllum, r: window.__mercury.orbit.rAU }));
+    };
+    const peri = await at(0), aph = await at(180);
+    expect(Math.abs(peri.illum - (0.38709831 / peri.r) ** 2)).toBeLessThan(1e-9);
+    expect(peri.illum / aph.illum).toBeCloseTo((aph.r / peri.r) ** 2, 6);
+    expect(peri.illum / aph.illum).toBeGreaterThan(2.2);
+    // Let the cusp ions run until both hemispheres have a sample.
+    await page.waitForFunction(() => {
+        const f = window.__mercuryStage.fx(); if (!f.rain) return false;
+        const b = f.rain.stats.byHemi;
+        return b.N.landed + b.N.mirrored > 150 && b.S.landed + b.S.mirrored > 150 && f.landings > 5;
+    }, null, { timeout: 90_000 });
+    const f = await page.evaluate(() => window.__mercuryStage.fx());
+    for (const h of ['N', 'S']) {
+        const ls = f.rain.lines.filter(l => l.hemi === h);
+        const pred = ls.reduce((s, l) => s + l.Btop / l.Bground, 0) / ls.length;
+        const st = f.rain.stats.byHemi[h], n = st.landed + st.mirrored;
+        // Lines are drawn with equal probability, so the drawn share estimates the line-averaged loss cone.
+        expect(Math.abs(st.landed / n - pred)).toBeLessThan(4 * Math.sqrt(pred * (1 - pred) / n) + 0.03);
+    }
+    expect(f.splashAtoms + f.flashes).toBeGreaterThan(0);
+    // 589 nm: some atoms sit in the shadow and are drawn dark; in 'by source' mode nothing is dark.
+    await page.waitForFunction(() => window.__mercuryStage.fx().naShadowed > 0, null, { timeout: 30_000 });
+    await page.click('[data-namode="source"]');
+    await page.waitForFunction(() => window.__mercuryStage.fx().naMode === 'source' && window.__mercuryStage.fx().naShadowed === 0);
+    await expect(page.locator('#mc-kv-motion')).toContainText('loss cone predicts');
+    expect(errors).toEqual([]);
 });
