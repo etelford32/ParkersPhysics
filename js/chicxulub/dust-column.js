@@ -62,8 +62,8 @@ export const OPTICS = Object.freeze({ omega: 0.92, irRatio: 0.5, verified: false
 /** Background (CO₂) radiative relaxation time: ~30 days at 20 km, shorter above — RECALLED. */
 export const RELAX = Object.freeze({ days20: 30, scaleKm: 17, minDays: 2, maxDays: 60, verified: false });
 
-export function mixingK(zKm) {
-    if (zKm < RAIN.tropopauseKm) return MIXING.troposphere;
+export function mixingK(zKm, tropopauseKm = RAIN.tropopauseKm) {
+    if (zKm < tropopauseKm) return MIXING.troposphere;
     return Math.min(MIXING.max, MIXING.k20 * Math.exp((zKm - 20) / MIXING.scaleKm));
 }
 export function relaxS(zKm) {
@@ -81,86 +81,74 @@ export function stdTemp(zKm) {
 export function stability(zKm) { return G0 / CP + stdTemp(zKm).dTdz; }
 
 /**
- * Run the column. Options:
- *   mixing / rain / heating (booleans), loft ∈ [0,1], years, dtDays, bins,
- *   diffuse: 'mixing-ratio' | 'concentration' (the negative control),
- *   K, v (constants overriding the profiles — for the closed-form gates),
- *   bottom: 'open' | 'closed', initial: 'layer' | Float64Array per cell (kg/m²) shared by bins,
- *   omega, irRatio, sample (days between stored snapshots).
+ * The column's machinery, shared by `runColumn` and the latitude model
+ * (dust-zonal.js), which runs one of these columns per latitude band. One
+ * copy: a band of the zonal model with the global-mean Sun, the column's
+ * tropopause and no exchange between bands IS this column (gated).
+ *
+ * columnKit(options) → { N, dz, zc, rho, rhoF, bins, m0PerArea, newColumn, absorb, warm, transportBin }
+ *   newColumn({ tropopauseKm, scale })   a column's state (bins' mass per cell, ΔT, heating)
+ *   absorb(col, F0, mu)                  sunlight absorbed per cell → col.Hs (K/s); col.dtau per cell
+ *   warm(col, warmK)                     dΔT/dt = warm − ΔT/τ_cool, implicit; warmK(k) the heating that warms (K/s)
+ *   transportBin(col, i, w)              settling (+ face velocity w, or null) by remap, then mixing + rain implicit
  */
-export function runColumn({
-    mixing = true, rain = true, heating = true, loft = 0,
-    years = 20, dtDays = 1, bins = 12, diffuse = 'mixing-ratio',
+export function columnKit({
+    mixing = true, rain = true, dtDays = 1, bins = 12, diffuse = 'mixing-ratio',
     K = null, v = null, bottom = 'open', initial = 'layer',
     massKg = DUST.massKg, layerKm = DUST.layerKm,
-    omega = OPTICS.omega, irRatio = OPTICS.irRatio, sample = 5, dzKm = GRID.dzKm, advect = 'remap',
+    omega = OPTICS.omega, irRatio = OPTICS.irRatio, dzKm = GRID.dzKm, advect = 'remap',
 } = {}) {
     const N = Math.round(GRID.topKm / dzKm), dz = dzKm * 1000;
-    const zc = new Float64Array(N), rho = new Float64Array(N), Kf = new Float64Array(N + 1), rhoF = new Float64Array(N + 1);
+    const zc = new Float64Array(N), rho = new Float64Array(N), rhoF = new Float64Array(N + 1);
     for (let k = 0; k < N; k++) { zc[k] = (k + 0.5) * dzKm; rho[k] = airDensity(zc[k] * 1000); }
-    for (let k = 0; k <= N; k++) { const zk = k * dzKm; Kf[k] = K ?? mixingK(zk); rhoF[k] = airDensity(zk * 1000); }
-    const H = AIR.scaleHeightM;
+    for (let k = 0; k <= N; k++) rhoF[k] = airDensity(k * dzKm * 1000);
     const [d0, d1] = DUST.diameterUm;
-    const B = [];
+    const BB = [];
     for (let i = 0; i < bins; i++) {
         const d = d0 * (d1 / d0) ** ((i + 0.5) / bins), r = d / 2 * 1e-6;
         const vf = new Float64Array(N + 1);                       // settling speed at each face (m/s, positive down)
         for (let k = 0; k <= N; k++) vf[k] = v ?? settlingSpeed(r, k * dz);
-        const c = new Float64Array(N);                            // column mass per cell, kg m⁻² (global mean)
-        if (initial === 'layer') {
-            for (let k = 0; k < N; k++) {
-                const lo = Math.max(k * dzKm, layerKm[0]), hi = Math.min((k + 1) * dzKm, layerKm[1]);
-                if (hi > lo) c[k] = massKg / bins / A_EARTH * (hi - lo) / (layerKm[1] - layerKm[0]);
-            }
-        } else for (let k = 0; k < N; k++) c[k] = initial[k] / bins;
-        B.push({ diameterUm: d, radiusM: r, kappa: extinctionPerKg(r), vf, c, rained: 0, fallen: 0 });
+        BB.push({ diameterUm: d, radiusM: r, kappa: extinctionPerKg(r), vf, Z: null });
     }
-    const m0 = B.reduce((s, b) => s + b.c.reduce((a, x) => a + x, 0), 0);
-    const dT = new Float64Array(N), w = new Float64Array(N + 1), Hs = new Float64Array(N);
-    const lam = new Float64Array(N);
-    for (let k = 0; k < N; k++) lam[k] = rain && zc[k] < RAIN.tropopauseKm ? 1 / (RAIN.days * DAY) : 0;
-    const F0 = S0 / 4, mu = MEAN_COS_ZENITH;
-
-    const dt = dtDays * DAY, steps = Math.round(years * YEAR / dt), every = Math.max(1, Math.round(sample / dtDays));
-    const out = { t: [], tau: [], light: [], aloft: [], rained: [], fallen: [], centroidKm: [], topKm: [], peakDT: [], peakDTKm: [], absorbed: [], dust: [], dT: [], wMax: [] };
-    const a = new Float64Array(N), bd = new Float64Array(N), cu = new Float64Array(N), rhs = new Float64Array(N), cp = new Float64Array(N), dp = new Float64Array(N);
-
-    const store = (t) => {
-        let tau = 0, m = 0, mz = 0, rr = 0, ff = 0, top = 0;
-        const col = new Float32Array(N);
-        for (const b of B) { rr += b.rained; ff += b.fallen; for (let k = 0; k < N; k++) { tau += b.kappa * b.c[k]; m += b.c[k]; mz += b.c[k] * zc[k]; col[k] += b.c[k]; } }
-        // top of the layer: where 99 % of the dust lies below
-        let acc = 0; for (let k = 0; k < N; k++) { acc += col[k]; if (acc >= 0.99 * m) { top = zc[k]; break; } }
-        let pk = 0, pkz = 0, absd = 0; for (let k = 0; k < N; k++) { if (dT[k] > pk) { pk = dT[k]; pkz = zc[k]; } absd += Hs[k] * rho[k] * dz * CP; }
-        let wm = 0; for (let k = 0; k <= N; k++) wm = Math.max(wm, w[k]);
-        out.t.push(t); out.tau.push(tau); out.light.push(Math.exp(-tau / mu)); out.aloft.push(m / m0); out.rained.push(rr / m0); out.fallen.push(ff / m0);
-        out.centroidKm.push(m > 0 ? mz / m : 0); out.topKm.push(top); out.peakDT.push(pk); out.peakDTKm.push(pkz); out.absorbed.push(absd); out.wMax.push(wm);
-        out.dust.push(col); out.dT.push(Float32Array.from(dT));
+    const dt = dtDays * DAY;
+    const newColumn = ({ tropopauseKm = RAIN.tropopauseKm, scale = 1 } = {}) => {
+        const Kf = new Float64Array(N + 1), lam = new Float64Array(N);
+        for (let k = 0; k <= N; k++) Kf[k] = K ?? mixingK(k * dzKm, tropopauseKm);
+        for (let k = 0; k < N; k++) lam[k] = rain && zc[k] < tropopauseKm ? 1 / (RAIN.days * DAY) : 0;
+        const B = BB.map(() => {
+            const c = new Float64Array(N);                        // column mass per cell, kg m⁻² of this column's area
+            if (initial === 'layer') {
+                for (let k = 0; k < N; k++) {
+                    const lo = Math.max(k * dzKm, layerKm[0]), hi = Math.min((k + 1) * dzKm, layerKm[1]);
+                    if (hi > lo) c[k] = massKg / bins / A_EARTH * (hi - lo) / (layerKm[1] - layerKm[0]) * scale;
+                }
+            } else for (let k = 0; k < N; k++) c[k] = initial[k] / bins * scale;
+            return { c, rained: 0, fallen: 0, done: false };
+        });
+        return { B, Kf, lam, tropopauseKm, dT: new Float64Array(N), Hs: new Float64Array(N), dtau: new Float64Array(N) };
     };
-
-    const heat = () => {
+    const absorb = (col, F0, mu) => {
         // per-cell extinction optical depth, then beam attenuation from the top
-        Hs.fill(0);
-        if (!heating && !(loft > 0)) return;
         let tauAbove = 0;
         for (let k = N - 1; k >= 0; k--) {
-            let dtau = 0; for (const b of B) dtau += b.kappa * b.c[k];
+            let dtau = 0; for (let i = 0; i < BB.length; i++) dtau += BB[i].kappa * col.B[i].c[k];
+            col.dtau[k] = dtau;
+            if (!(F0 > 0)) { col.Hs[k] = 0; tauAbove += dtau; continue; }
             const e0 = Math.exp(-tauAbove / mu), e1 = Math.exp(-(tauAbove + dtau) / mu);
             const q = F0 * (1 - omega) * (e0 - e1);                 // W m⁻² absorbed in the cell
-            Hs[k] = q / (rho[k] * dz * CP);                         // K s⁻¹
-            // cooling: background CO₂ + the dust's own infrared, linearised about the standard temperature
-            const eps = 1 - Math.exp(-irRatio * dtau), T0 = stdTemp(zc[k]).T;
-            const inv = 1 / relaxS(zc[k]) + 8 * eps * SIGMA * T0 ** 3 / (rho[k] * dz * CP);
-            const warm = heating ? (1 - loft) * Hs[k] : 0;
-            dT[k] = (dT[k] + dt * warm) / (1 + dt * inv);           // implicit: cannot run away
+            col.Hs[k] = q / (rho[k] * dz * CP);                     // K s⁻¹
             tauAbove += dtau;
         }
-        // lofting at faces: share `loft` of the heating goes into ascent, w = Q/S (mean of the two cells)
-        w.fill(0);
-        if (loft > 0) for (let k = 1; k < N; k++) w[k] = loft * 0.5 * (Hs[k - 1] / stability(zc[k - 1]) + Hs[k] / stability(zc[k]));
+    };
+    const warm = (col, warmK) => {
+        for (let k = N - 1; k >= 0; k--) {
+            // cooling: background CO₂ + the dust's own infrared, linearised about the standard temperature
+            const eps = 1 - Math.exp(-irRatio * col.dtau[k]), T0 = stdTemp(zc[k]).T;
+            const inv = 1 / relaxS(zc[k]) + 8 * eps * SIGMA * T0 ** 3 / (rho[k] * dz * CP);
+            col.dT[k] = (col.dT[k] + dt * warmK(k)) / (1 + dt * inv);   // implicit: cannot run away
+        }
     };
 
-    const sum = (c) => { let x = 0; for (let k = 0; k < c.length; k++) x += c[k]; return x; };
     const Z = new Float64Array(N + 1), uf = new Float64Array(N + 1), nc = new Float64Array(N), sl = new Float64Array(N);
     const uAt = (z) => {                                            // piecewise-linear face velocity, held outside the column
         if (z <= 0) return uf[0];
@@ -171,9 +159,9 @@ export function runColumn({
     // Move every cell face along dz/dt = u(z) for dt (RK4, sub-stepped so no step crosses half a cell),
     // then lay each cell's mass — with its limited linear slope — back on the fixed grid.
     // Faces cannot cross (one velocity field), so the map is monotone, conservative and positive at any Courant number.
-    const remap = (b) => {
-        if (b.Z && !(loft > 0)) { Z.set(b.Z); return lay(b); }      // settling alone: the face map is the same every step
-        for (let f = 0; f < N; f++) uf[f] = w[f] - b.vf[f];
+    const remap = (bb, c, w) => {
+        if (bb.Z && !w) { Z.set(bb.Z); return lay(c); }           // settling alone: the face map is the same every step
+        for (let f = 0; f < N; f++) uf[f] = (w ? w[f] : 0) - bb.vf[f];
         uf[N] = 0;                                                  // closed top
         if (bottom === 'closed') uf[0] = 0;
         for (let f = 0; f <= N; f++) {
@@ -188,12 +176,11 @@ export function runColumn({
             z = Math.min(z, N * dz);                                // the top is closed: nothing passes it
             Z[f] = f > 0 ? Math.max(z, Z[f - 1]) : z;
         }
-        if (!(loft > 0)) b.Z = Float64Array.from(Z);
-        return lay(b);
+        if (!w) bb.Z = Float64Array.from(Z);
+        return lay(c);
     };
-    const lay = (b) => {
+    const lay = (c) => {
         // monotonised-central slopes (relative, per cell): edge values stay between neighbours ⇒ never negative
-        const c = b.c;
         for (let k = 0; k < N; k++) {
             const l = k > 0 ? c[k - 1] : c[k], r = k < N - 1 ? c[k + 1] : c[k];
             const d1 = c[k] - l, d2 = r - c[k];
@@ -219,66 +206,119 @@ export function runColumn({
         for (let k = 0; k < N; k++) c[k] = nc[k];
         return fell;
     };
+    const sum = (c) => { let x = 0; for (let k = 0; k < c.length; k++) x += c[k]; return x; };
+    const a = new Float64Array(N), bd = new Float64Array(N), cu = new Float64Array(N), rhs = new Float64Array(N), cp = new Float64Array(N), dp = new Float64Array(N);
+    let m0PerArea = 0;
+    { const probe = newColumn(); for (const b of probe.B) m0PerArea += sum(b.c); }
+    const transportBin = (col, i, w) => {
+        const bb = BB[i], b = col.B[i], lam = col.lam, Kf = col.Kf;
+        if (b.done) return;
+        const before = sum(b.c);
+        if (before <= 1e-12 * m0PerArea / BB.length) { b.done = true; return; }      // the bin has left the sky
+        let fellNow = 0;
+        // ── advection: settling (and lofting) by remap, or the upwind control ──
+        if (advect === 'remap') fellNow = remap(bb, b.c, w);
+        // ── diffusion (on the mixing ratio) + rain, implicit; upwind advection rides here as the control ──
+        for (let k = 0; k < N; k++) { a[k] = 0; bd[k] = 1 + dt * lam[k]; cu[k] = 0; rhs[k] = b.c[k]; }
+        for (let f = 0; f < N; f++) {
+            if (f === 0) {                                             // ground
+                if (advect === 'upwind' && bottom !== 'closed') { const u = (w ? w[0] : 0) - bb.vf[0]; if (u < 0) bd[0] += dt * -u / dz; }
+                continue;
+            }
+            const lo = f - 1, hi = f;
+            if (advect === 'upwind') {
+                const u = (w ? w[f] : 0) - bb.vf[f];
+                if (u > 0) { bd[lo] += dt * u / dz; a[hi] -= dt * u / dz; }
+                else { bd[hi] += dt * -u / dz; cu[lo] -= dt * -u / dz; }
+            }
+            const kd = mixing ? Kf[f] : 0;
+            if (kd > 0) {
+                const D = kd / (dz * dz);
+                if (diffuse === 'concentration') {
+                    bd[lo] += dt * D; cu[lo] -= dt * D; bd[hi] += dt * D; a[hi] -= dt * D;
+                } else {
+                    // F_up = −K ρ_f (q_hi − q_lo)/dz, q = c/ρ — conservative in c
+                    const gl = D * rhoF[f] / rho[lo], gh = D * rhoF[f] / rho[hi];
+                    bd[lo] += dt * gl; cu[lo] -= dt * gh;
+                    bd[hi] += dt * gh; a[hi] -= dt * gl;
+                }
+            }
+        }
+        // Thomas: a[k] multiplies c[k−1], cu[k] multiplies c[k+1]
+        const mid = sum(b.c);
+        cp[0] = cu[0] / bd[0]; dp[0] = rhs[0] / bd[0];
+        for (let k = 1; k < N; k++) { const m = bd[k] - a[k] * cp[k - 1]; cp[k] = cu[k] / m; dp[k] = (rhs[k] - a[k] * dp[k - 1]) / m; }
+        b.c[N - 1] = dp[N - 1];
+        for (let k = N - 2; k >= 0; k--) b.c[k] = dp[k] - cp[k] * b.c[k + 1];
+        let rainNow = 0; for (let k = 0; k < N; k++) rainNow += dt * lam[k] * b.c[k];
+        const after = sum(b.c);
+        b.rained += rainNow; b.fallen += fellNow + (mid - after - rainNow);   // through the ground (remap) + the implicit step's outflow (upwind)
+    };
+    return { N, dz, dt, zc, rho, rhoF, bins: BB, m0PerArea, newColumn, absorb, warm, transportBin };
+}
+
+/**
+ * Run the column. Options:
+ *   mixing / rain / heating (booleans), loft ∈ [0,1], years, dtDays, bins,
+ *   diffuse: 'mixing-ratio' | 'concentration' (the negative control),
+ *   K, v (constants overriding the profiles — for the closed-form gates),
+ *   bottom: 'open' | 'closed', initial: 'layer' | Float64Array per cell (kg/m²) shared by bins,
+ *   omega, irRatio, sample (days between stored snapshots).
+ */
+export function runColumn(opts = {}) {
+    const { heating = true, loft = 0, years = 20, dtDays = 1, sample = 5 } = opts;
+    const kit = columnKit(opts), { N, dz, dt, zc, rho } = kit;
+    const col = kit.newColumn();
+    const B = col.B, BB = kit.bins, dT = col.dT, Hs = col.Hs;
+    const m0 = B.reduce((s, b) => s + b.c.reduce((a, x) => a + x, 0), 0);
+    const w = new Float64Array(N + 1);
+    const F0 = S0 / 4, mu = MEAN_COS_ZENITH;
+
+    const steps = Math.round(years * YEAR / dt), every = Math.max(1, Math.round(sample / dtDays));
+    const out = { t: [], tau: [], light: [], aloft: [], rained: [], fallen: [], centroidKm: [], topKm: [], peakDT: [], peakDTKm: [], absorbed: [], dust: [], dT: [], wMax: [] };
+
+    const store = (t) => {
+        let tau = 0, m = 0, mz = 0, rr = 0, ff = 0, top = 0;
+        const cs = new Float32Array(N);
+        for (let i = 0; i < B.length; i++) { const b = B[i]; rr += b.rained; ff += b.fallen; for (let k = 0; k < N; k++) { tau += BB[i].kappa * b.c[k]; m += b.c[k]; mz += b.c[k] * zc[k]; cs[k] += b.c[k]; } }
+        // top of the layer: where 99 % of the dust lies below
+        let acc = 0; for (let k = 0; k < N; k++) { acc += cs[k]; if (acc >= 0.99 * m) { top = zc[k]; break; } }
+        let pk = 0, pkz = 0, absd = 0; for (let k = 0; k < N; k++) { if (dT[k] > pk) { pk = dT[k]; pkz = zc[k]; } absd += Hs[k] * rho[k] * dz * CP; }
+        let wm = 0; for (let k = 0; k <= N; k++) wm = Math.max(wm, w[k]);
+        out.t.push(t); out.tau.push(tau); out.light.push(Math.exp(-tau / mu)); out.aloft.push(m / m0); out.rained.push(rr / m0); out.fallen.push(ff / m0);
+        out.centroidKm.push(m > 0 ? mz / m : 0); out.topKm.push(top); out.peakDT.push(pk); out.peakDTKm.push(pkz); out.absorbed.push(absd); out.wMax.push(wm);
+        out.dust.push(cs); out.dT.push(Float32Array.from(dT));
+    };
+
+    const heat = () => {
+        Hs.fill(0);
+        if (!heating && !(loft > 0)) return;
+        kit.absorb(col, F0, mu);
+        kit.warm(col, (k) => heating ? (1 - loft) * Hs[k] : 0);
+        // lofting at faces: share `loft` of the heating goes into ascent, w = Q/S (mean of the two cells)
+        w.fill(0);
+        if (loft > 0) for (let k = 1; k < N; k++) w[k] = loft * 0.5 * (Hs[k - 1] / stability(zc[k - 1]) + Hs[k] / stability(zc[k]));
+    };
 
     store(0);
     for (let s = 1; s <= steps; s++) {
         heat();
-        for (const b of B) {
-            if (b.done) continue;
-            const before = sum(b.c);
-            if (before <= 1e-12 * m0 / bins) { b.done = true; continue; }        // the bin has left the sky
-            let fellNow = 0;
-            // ── advection: settling (and lofting) by remap, or the upwind control ──
-            if (advect === 'remap') fellNow = remap(b);
-            // ── diffusion (on the mixing ratio) + rain, implicit; upwind advection rides here as the control ──
-            for (let k = 0; k < N; k++) { a[k] = 0; bd[k] = 1 + dt * lam[k]; cu[k] = 0; rhs[k] = b.c[k]; }
-            for (let f = 0; f < N; f++) {
-                if (f === 0) {                                             // ground
-                    if (advect === 'upwind' && bottom !== 'closed') { const u = w[0] - b.vf[0]; if (u < 0) bd[0] += dt * -u / dz; }
-                    continue;
-                }
-                const lo = f - 1, hi = f;
-                if (advect === 'upwind') {
-                    const u = w[f] - b.vf[f];
-                    if (u > 0) { bd[lo] += dt * u / dz; a[hi] -= dt * u / dz; }
-                    else { bd[hi] += dt * -u / dz; cu[lo] -= dt * -u / dz; }
-                }
-                const kd = mixing ? Kf[f] : 0;
-                if (kd > 0) {
-                    const D = kd / (dz * dz);
-                    if (diffuse === 'concentration') {
-                        bd[lo] += dt * D; cu[lo] -= dt * D; bd[hi] += dt * D; a[hi] -= dt * D;
-                    } else {
-                        // F_up = −K ρ_f (q_hi − q_lo)/dz, q = c/ρ — conservative in c
-                        const gl = D * rhoF[f] / rho[lo], gh = D * rhoF[f] / rho[hi];
-                        bd[lo] += dt * gl; cu[lo] -= dt * gh;
-                        bd[hi] += dt * gh; a[hi] -= dt * gl;
-                    }
-                }
-            }
-            // Thomas: a[k] multiplies c[k−1], cu[k] multiplies c[k+1]
-            const mid = sum(b.c);
-            cp[0] = cu[0] / bd[0]; dp[0] = rhs[0] / bd[0];
-            for (let k = 1; k < N; k++) { const m = bd[k] - a[k] * cp[k - 1]; cp[k] = cu[k] / m; dp[k] = (rhs[k] - a[k] * dp[k - 1]) / m; }
-            b.c[N - 1] = dp[N - 1];
-            for (let k = N - 2; k >= 0; k--) b.c[k] = dp[k] - cp[k] * b.c[k + 1];
-            let rainNow = 0; for (let k = 0; k < N; k++) rainNow += dt * lam[k] * b.c[k];
-            const after = sum(b.c);
-            b.rained += rainNow; b.fallen += fellNow + (mid - after - rainNow);   // through the ground (remap) + the implicit step's outflow (upwind)
-        }
+        for (let i = 0; i < B.length; i++) kit.transportBin(col, i, loft > 0 ? w : null);
         if (s % every === 0) store(s * dt);
     }
     const lightAt = (t) => interp(out.t, out.light, t), tauAt = (t) => interp(out.t, out.tau, t), centroidAt = (t) => interp(out.t, out.centroidKm, t);
     /** The stored snapshot at or just before t (index into dust / dT). */
-    const indexAt = (t) => { if (!(t > 0)) return 0; let lo = 0, hi = out.t.length - 1; if (t >= out.t[hi]) return hi; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (out.t[m] <= t) lo = m; else hi = m; } return lo; };
+    const indexAt = (t) => indexOf(out.t, t);
     const firstAfter = (arr, test) => { for (let i = 1; i < arr.length; i++) if (test(arr[i])) return out.t[i]; return null; };
     const darkEndS = firstAfter(out.light, (L) => L >= DARK_THRESHOLD);
     const halfMassS = firstAfter(out.aloft, (m) => m <= 0.5);
     const clearS = firstAfter(out.tau, (x) => x <= 0.1);
-    return { ...out, N, zc: Array.from(zc), bins: B.map((b) => ({ diameterUm: b.diameterUm, kappa: b.kappa })), m0, darkEndS, halfMassS, clearS, lightAt, tauAt, centroidAt, indexAt,
-        options: { mixing, rain, heating, loft, years, dtDays, bins, diffuse, omega, irRatio, advect, dzKm } };
+    return { ...out, N, zc: Array.from(zc), bins: BB.map((b) => ({ diameterUm: b.diameterUm, kappa: b.kappa })), m0, darkEndS, halfMassS, clearS, lightAt, tauAt, centroidAt, indexAt,
+        options: { mixing: opts.mixing ?? true, rain: opts.rain ?? true, heating, loft, years, dtDays, bins: B.length, diffuse: opts.diffuse ?? 'mixing-ratio',
+            omega: opts.omega ?? OPTICS.omega, irRatio: opts.irRatio ?? OPTICS.irRatio, advect: opts.advect ?? 'remap', dzKm: opts.dzKm ?? GRID.dzKm } };
 }
-function interp(xs, ys, x) {
+export function indexOf(ts, t) { if (!(t > 0)) return 0; let lo = 0, hi = ts.length - 1; if (t >= ts[hi]) return hi; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (ts[m] <= t) lo = m; else hi = m; } return lo; }
+export function interp(xs, ys, x) {
     if (!(x > xs[0])) return ys[0];
     if (x >= xs[xs.length - 1]) return ys[ys.length - 1];
     let lo = 0, hi = xs.length - 1;

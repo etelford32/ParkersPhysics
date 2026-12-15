@@ -361,6 +361,25 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     <div class="chx-legend" id="chx-loft-legend"></div>
     <p class="chx-fine chx-readout" id="chx-loft-read">Point at the chart to read it.</p>
     <p class="chx-fine" id="chx-col-note"></p>
+    <h3 class="chx-h3" id="chx-lat-h">The dust from pole to pole <small>The same column, now one for each of eighteen bands
+      of latitude, each with its own Sun and seasons. Eddies mix the bands, the stratosphere's slow overturning lifts air in the
+      tropics and lowers it over the poles, and whatever rises somewhere must come down somewhere else.</small></h3>
+    <div class="chx-tiles" id="chx-lat-tiles"><p class="chx-fine">Running the eighteen columns…</p></div>
+    <div class="chx-col-grid">
+      <div class="chx-chart" id="chx-lat-map"></div>
+      <div class="chx-chart" id="chx-lat-slice"></div>
+    </div>
+    <div class="chx-legend" id="chx-lat-legend"></div>
+    <p class="chx-fine chx-readout" id="chx-lat-read" aria-live="polite">Point at either chart to read it.</p>
+    <h3 class="chx-h3">How long each latitude stays dark <small>The last day too dark for plants, band by band. The poles see
+      the Sun low, through a longer path in the dust, so they stay dark longest.</small></h3>
+    <div class="chx-chart" id="chx-lat-dark"></div>
+    <div class="chx-legend" id="chx-lat-dark-legend"></div>
+    <p class="chx-fine chx-readout" id="chx-lat-dark-read">Point at the chart to read it.</p>
+    <h3 class="chx-h3">The heat, again, with somewhere to come down <small>The dial from above, set to the same 30 % of the
+      heat going into rising, in three versions of the air.</small></h3>
+    <div class="chx-tiles" id="chx-lat-loft"></div>
+    <p class="chx-fine" id="chx-lat-note"></p>
     <p class="chx-fine"><b>How this is computed.</b> The passage: drag on a sphere through an exponential atmosphere, which integrates in
       closed form, checked against a step-by-step integration. The air that can be thrown off: the mass above the plane that touches the
       ground at the impact point, worked out exactly for an exponential atmosphere on a sphere and checked against a numerical sum
@@ -386,6 +405,19 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       cooling time. Not modelled: grains sticking together, the ground's own heat reaching the dust, the young Sun being ~0.6 % dimmer,
       winds carrying dust between latitudes, and the darkness weakening the rain. On the stage the veil is drawn at the dust's mean
       height, ×20 higher than it is, so the reader can see it fall.</p>
+    <p class="chx-fine"><b>How the latitudes are computed.</b> Eighteen bands of equal area, each the column above with its own
+      sunlight: the daily mean at its latitude and season for a circular orbit at today's tilt, starting at the northern spring
+      equinox (the impact is thought to have come in the northern spring), and its own slant through the dust (the sunlight-weighted
+      mean over the day, worked out exactly and checked against a numerical sum; over a year the whole planet still gets exactly a
+      quarter of the Sun's output, checked). The tropopause is high in the tropics and low at the poles, so rain reaches up further in
+      the tropics. Eddies mix the bands along the sphere (checked: the slowest north-minus-south pattern fades at the rate the
+      sphere's geometry sets, and on a flat strip it would fade 12 % faster). The stratosphere's overturning lifts the tropics and
+      lowers the poles, and its poleward drift is worked out from the lifting so no air is made or lost (checked: dust spread evenly
+      through the air stays even; without the poleward drift it piles up hundreds-fold). The simple scheme that carries the dust along the
+      drift spreads it a little on its own, about a third as much as the eddies do (measured). Written from memory or assumed: the
+      tropopause heights, how strongly eddies mix along latitude, the overturning's strength and depth, the 60° patch the dust
+      starts in for the "near the crater" case, and the northern spring. Not modelled: winds answering the cooling of the ground,
+      the polar vortex holding dust in or out, and anything that varies with longitude.</p>
   </section>
 
   <section class="chx-panel chx-span">

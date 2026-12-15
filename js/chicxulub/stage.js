@@ -38,6 +38,7 @@ import * as SM from './scene-model.js';
 import { wavefrontsAt, rippleM, SHAKE_DRAWN_X } from './seismic.js';
 import * as AT from './atmosphere.js';
 import { VEIL_HEIGHT_X as DUSTX } from './dust-column.js';
+import { IMPACT_LAT_DEG } from './dust-zonal.js';
 
 // ground mesh: uniform 0.5 km rings across the crater and its rim (the terraces are a few km wide), stretching beyond
 const INNER_KM = 112, INNER_RINGS = 224, RINGS = INNER_RINGS + 70, SEGS = 288;
@@ -304,6 +305,10 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const veilGeo = new THREE.SphereGeometry(R_KM + VEIL_LIFT, 128, 96);
     const veilMottle = new Float32Array(veilGeo.attributes.position.count), veilTheta = new Float32Array(veilGeo.attributes.position.count), veilCol = new Float32Array(veilGeo.attributes.position.count * 4);
     { const vp = veilGeo.attributes.position; for (let i = 0; i < vp.count; i++) { veilTheta[i] = Math.acos(Math.max(-1, Math.min(1, vp.getY(i) / (R_KM + VEIL_LIFT)))); const X = vp.getX(i) / 900, Y = vp.getY(i) / 900, Z = vp.getZ(i) / 900; const m = 0.72 + 0.12 * Math.sin(1.7 * X + 2.3 * Math.sin(1.1 * Z + 0.7 * Y)) + 0.09 * Math.sin(3.1 * Z - 2.6 * Math.cos(1.9 * Y - 0.8 * X)) + 0.07 * Math.sin(5.3 * Y + 4.1 * X * Z); /* display mottle */ veilMottle[i] = 0.7 + 0.3 * m; veilCol[4 * i] = 0.55 * m; veilCol[4 * i + 1] = 0.44 * m; veilCol[4 * i + 2] = 0.32 * m; } }
+    // each vertex's sine of latitude about the 66 Ma pole (north is −z at the crater): picks its band in the zonal dust model
+    const veilSinLat = new Float32Array(veilGeo.attributes.position.count);
+    { const vp = veilGeo.attributes.position, la = IMPACT_LAT_DEG * Math.PI / 180, py = Math.sin(la), pz = -Math.cos(la);
+      for (let i = 0; i < vp.count; i++) veilSinLat[i] = (vp.getY(i) * py + vp.getZ(i) * pz) / (R_KM + VEIL_LIFT); }
     veilGeo.setAttribute('color', new THREE.BufferAttribute(veilCol, 4));
     const veil = new THREE.Mesh(veilGeo, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false }));
     veil.position.copy(centre); veil.renderOrder = 2; scene.add(veil);
@@ -494,11 +499,19 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         vs.drawnLiftKm = vs.heightKm != null ? Math.max(VEIL_LIFT, VEIL_X * vs.heightKm) : VEIL_LIFT;
         veil.scale.setScalar((R_KM + vs.drawnLiftKm) / (R_KM + VEIL_LIFT));
         S.veil = vs;
-        const vKey = `${vs.capRad.toFixed(3)}|${vs.alpha.toFixed(3)}`;
+        // with the zonal model the veil's thickness follows each latitude band (dust-zonal.js veilAlphaAt), interpolated between band centres
+        const band = DM.veilAlphaAt ? DM.veilAlphaAt(t) : null;
+        if (band) { vs.bandAlpha = band; vs.alpha = band.reduce((a, x) => Math.max(a, x), 0); }
+        const vKey = `${vs.capRad.toFixed(3)}|${band ? band.map((x) => x.toFixed(3)).join(',') : vs.alpha.toFixed(3)}`;
         if (vKey !== veilKey) {
             veilKey = vKey;
-            const edge = 0.06;
-            for (let i = 0; i < veilTheta.length; i++) { const x = (vs.capRad - veilTheta[i]) / edge; veilCol[4 * i + 3] = vs.alpha * veilMottle[i] * (x >= 1 ? 1 : x <= 0 ? 0 : x * x * (3 - 2 * x)); }
+            const edge = 0.06, J = band ? band.length : 0;
+            for (let i = 0; i < veilTheta.length; i++) {
+                const x = (vs.capRad - veilTheta[i]) / edge;
+                let a = vs.alpha;
+                if (band) { const u = Math.max(0, Math.min(J - 1, (veilSinLat[i] + 1) / 2 * J - 0.5)), j0 = Math.floor(u), j1 = Math.min(J - 1, j0 + 1); a = band[j0] + (u - j0) * (band[j1] - band[j0]); }
+                veilCol[4 * i + 3] = a * veilMottle[i] * (x >= 1 ? 1 : x <= 0 ? 0 : x * x * (3 - 2 * x));
+            }
             veilGeo.attributes.color.needsUpdate = true;
         }
         // the planet: fronts and the sky
@@ -598,7 +611,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         setExaggeration(x) { S.exaggeration = x; apply(); },
         setShake(on) { S.shake = !!on && !!quake; apply(); },
         setSea(on) { S.sea = !!on; apply(); },
-        /** Hand the stage the dust column (dust-column.js runColumn): the veil then follows its optical depth and height. */
+        /** Hand the stage the dust column (dust-column.js runColumn) or the zonal model (dust-zonal.js runZonal): the veil then follows its optical depth and height — band by band for the zonal one. */
         setDust(col) { if (col?.tauAt) { DM = col; veilKey = ''; apply(); } },
         fly,
         /** capture hook: put the camera somewhere by hand (a one-shot, like a preset). */
@@ -612,7 +625,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 centreY: p[1], water: { visible: water.visible, wet: S.wet ?? 0, flowing: S.flowing ?? 0, deepNE: S.deepNE ?? null, deepSW: S.deepSW ?? null, centreY: wGeo.attributes.position.array[1], centreAlpha: wGeo.attributes.color.array[3] }, fireball: { visible: fire.visible, radius: fire.scale.x }, curtain: { visible: curtain.visible },
                 fragments: { drawn: frags.visible, airborne: S.airborne ?? 0, n: FR.length }, wake: { visible: wake.visible, length: wake.scale.y },
                 tunnel: { visible: tunnelC.pts.visible, radius: tunnelC.pts.material.size / 1.6 }, plume: { visible: plumeC.pts.visible, head: plumeHead.position.toArray(), headKm: plumeHead.position.length() },
-                veil: { visible: veil.visible, alpha: S.veil?.alpha ?? 0, capRad: S.veil?.capRad ?? 0, tau: S.veil?.tau ?? 0, light: S.veil?.light ?? 1, heightKm: S.veil?.heightKm ?? null, drawnLiftKm: S.veil?.drawnLiftKm ?? VEIL_LIFT, column: !!DM.centroidAt },
+                veil: { visible: veil.visible, alpha: S.veil?.alpha ?? 0, capRad: S.veil?.capRad ?? 0, tau: S.veil?.tau ?? 0, light: S.veil?.light ?? 1, heightKm: S.veil?.heightKm ?? null, drawnLiftKm: S.veil?.drawnLiftKm ?? VEIL_LIFT, column: !!DM.centroidAt, bands: S.veil?.bandAlpha ? S.veil.bandAlpha.length : 0, bandAlpha: S.veil?.bandAlpha ?? null },
                 camera: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),
                 globe: { radius: globe.geometry.parameters.radius, y: globe.position.y, holeKm: globe.geometry.parameters.thetaStart * R_KM, shadows: renderer.shadowMap.enabled && sun.castShadow && ground.receiveShadow, tint: globeMat.color.r / GROUND.r }, sun: sun.intensity,

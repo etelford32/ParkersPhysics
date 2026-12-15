@@ -29,6 +29,12 @@
  *      (vertical column as control), the tangent-plane air mass against a
  *      volume integral, rock to space against a fragment count, and dust
  *      settling against an RK4 fall (Cunningham slip off as control).
+ *  19. the dust across latitudes (dust-zonal.js): the sun's closed form (μ against quadrature, the
+ *      year's area-mean = S₀/4); every band ≡ the column with the global-mean Sun and no exchange; mass
+ *      conserved; latitude mixing decays the north–south pattern at 2K/a² (flat-strip control off by >10 %);
+ *      the overturning keeps an even mixing ratio even (no-continuity control piles it up); the upwind
+ *      scheme's own spreading under half of K_yy; the measured results (poles dark longest, the overturning
+ *      lengthens the darkness, lofting with a return flow < without < the column).
  *  18. the dust and the air over time (dust-column.js): mass conserved; mixing acts on
  *      the mixing ratio (c ∝ ρ alone; concentration is the control); settling vs mixing
  *      reaches its closed-form profile; the remap is grid-independent where upwind is not;
@@ -47,6 +53,7 @@ import * as Q from '../js/chicxulub/seismic.js';
 import * as V from '../js/chicxulub/volcanism.js';
 import * as AT from '../js/chicxulub/atmosphere.js';
 import * as DC from '../js/chicxulub/dust-column.js';
+import * as DZ from '../js/chicxulub/dust-zonal.js';
 import { travelTimeTable, arrivals } from '../js/earth-interior/phases.js';
 import { execFileSync } from 'node:child_process';
 import { impactEnergy } from '../js/neo-space.js';
@@ -882,6 +889,72 @@ section('18. the dust and the air over time (dust-column.js)');
     ok(base.clearS < l1.clearS && l1.clearS < l3.clearS, `clear sky at ${(base.clearS / Y).toFixed(1)} → ${(l1.clearS / Y).toFixed(1)} → ${(l3.clearS / Y).toFixed(1)} yr for 0 / 10 / 30 % of the heat into ascent`);
     ok(l1.wMax.some((x) => x > 0), 'with loft > 0 the heated air rises');
     ok([DC.MIXING, DC.RAIN, DC.OPTICS, DC.RELAX].every((t) => t.verified === false), 'mixing, rain, optics and relaxation are recalled and say so');
+}
+
+section('19. the dust across latitudes (dust-zonal.js)');
+{
+    const Y = DZ.YEAR, Rm = DZ.EARTH_RADIUS_M;
+    // the Sun: closed form against quadrature, polar night, the year's area-mean
+    const e = DZ.dailySun(0, 0);
+    ok(Math.abs(e.Q - DC.S0 / Math.PI) < 1e-9 && Math.abs(e.mu - Math.PI / 4) < 1e-12, `equator at equinox: Q = S₀/π, μ = π/4 (${e.Q.toFixed(2)} W/m², ${e.mu.toFixed(4)})`);
+    let worst = 0;
+    for (const [la, de] of [[0.3, 0.2], [-0.9, 0.35], [1.2, -0.1], [0.7, 0.4], [-0.2, -0.4]]) {
+        const s = DZ.dailySun(la, de), n = 20000; let i1 = 0, i2 = 0;
+        for (let i = 0; i < n; i++) { const h = -Math.PI + 2 * Math.PI * (i + 0.5) / n, cz = Math.sin(la) * Math.sin(de) + Math.cos(la) * Math.cos(de) * Math.cos(h); if (cz > 0) { i1 += cz; i2 += cz * cz; } }
+        worst = Math.max(worst, Math.abs(s.mu - i2 / i1), Math.abs(s.Q - DC.S0 * i1 / n) / DC.S0);
+    }
+    ok(worst < 1e-5, `daily sunlight and its weighted slant match a numerical sum over the day (worst ${worst.toExponential(1)})`);
+    const pn = DZ.dailySun(1.4, -0.3);
+    ok(pn.Q === 0 && pn.mu === null, 'polar night: no sunlight and no slant');
+    let sq = 0; const nd = 730, nl = 360;
+    for (let i = 0; i < nd; i++) { const d = DZ.declination((i + 0.5) / nd * Y); for (let l = 0; l < nl; l++) sq += DZ.dailySun(Math.asin(-1 + 2 * (l + 0.5) / nl), d).Q; }
+    ok(Math.abs(sq / nd / nl / (DC.S0 / 4) - 1) < 2e-4, `over a year the whole planet gets S₀/4 (${(sq / nd / nl).toFixed(2)} W/m²)`);
+    const q4 = DZ.declination(Y / 4);
+    ok(DZ.dailySun(0.8, q4).Q > 1.5 * DZ.dailySun(-0.8, q4).Q, 'a quarter year after the equinox the north is in summer');
+    // every band IS the column with the global-mean Sun and no exchange
+    const col = DC.runColumn({ years: 2 }), id = DZ.runZonal({ years: 2, J: 4, sun: 'mean', tropopause: 'flat', meridional: false, brewerDobson: false });
+    let same = col.t.length === id.t.length;
+    for (let i = 0; same && i < col.t.length; i++) for (let j = 0; j < 4; j++) if (id.bandTau[i][j] !== Math.fround(col.tau[i])) same = false;
+    ok(same, 'with the global-mean Sun, the column\'s tropopause and no exchange, every band is the column (optical depth identical at every step)');
+    // latitude mixing on a sphere: the north-minus-south pattern decays at 2K/a²
+    const p1 = (metric) => {
+        const JJ = 36, bd = DZ.bands(JJ), K = 1e6;
+        const z = DZ.runZonal({ J: JJ, v: 0, K: 0, rain: false, heating: false, brewerDobson: false, Kyy: K, metric, initial: new Float64Array(100).fill(1e-3), bins: 1, start: Float64Array.from(bd.centres, (p) => 1 + 0.5 * Math.sin(p)), years: 0.6, dtDays: 1, sample: 1, sun: 'mean', fields: false });
+        const amp = (i) => { let a = 0, n = 0; for (let j = 0; j < JJ; j++) { a += z.bandTau[i][j] * Math.sin(bd.centres[j]); n += Math.sin(bd.centres[j]) ** 2; } return a / n; };
+        const i1 = z.t.findIndex((t) => t >= 200 * 86400);
+        return -Math.log(amp(i1) / amp(0)) / z.t[i1] / (2 * K / Rm / Rm);
+    };
+    const sph = p1('sphere'), flat = p1('flat');
+    ok(Math.abs(sph - 1) < 0.01, `on the sphere the north–south pattern fades at 2K/a² (ratio ${sph.toFixed(4)})`);
+    ok(Math.abs(flat - 1) > 0.1, `on a flat strip it would not (negative control: ratio ${flat.toFixed(3)})`);
+    // the overturning makes and loses no air: an evenly mixed tracer stays even
+    const kit = DC.columnKit({});
+    const even = (continuity) => {
+        const z = DZ.runZonal({ v: 0, K: 0, rain: false, heating: false, meridional: false, initial: Float64Array.from(kit.rho, (x) => x * 1000 * 1e-6), bins: 1, years: 1, dtDays: 2, wTropicsMmS: 3, continuity, sun: 'mean', fieldSample: 360 });
+        const d = z.dust.at(-1); let mx = 0;
+        for (let j = 0; j < z.J; j++) for (let k = 0; k < z.N; k++) mx = Math.max(mx, Math.abs(d[j * z.N + k] / (kit.rho[k] * 1000) / 1e-6 - 1));
+        return { mx, z };
+    };
+    const ev = even(true), ev0 = even(false);
+    ok(ev.mx < 1e-6 && ev.z.massErr < 1e-12, `with the poleward drift from continuity an evenly mixed tracer stays even (worst ${ev.mx.toExponential(1)}, float32 storage) and no dust is lost`);
+    ok(ev0.mx > 10, `without the poleward drift it piles up (negative control: ${ev0.mx.toFixed(0)}-fold)`);
+    // the model
+    const main = DZ.runZonal({ dtDays: 2 });
+    ok(main.massErr < 1e-12, `mass conserved over 20 years (${main.massErr.toExponential(1)})`);
+    let vmax = 0; for (const v of main.vMs) for (const x of v) vmax = Math.max(vmax, Math.abs(x));
+    const numK = vmax * Rm * Math.PI / main.J / 2;
+    ok(numK < DZ.MERIDIONAL.stratosphere / 2, `the upwind scheme's own spreading (~v·Δy/2 = ${numK.toExponential(1)} m²/s) is under half the eddies' ${DZ.MERIDIONAL.stratosphere.toExponential(0)}`);
+    const bdk = main.bandDarkEndS, J = main.J, pole = Math.min(bdk[0], bdk[J - 1]), trop = Math.max(bdk[J / 2 - 1], bdk[J / 2]);
+    ok(pole > 1.3 * trop, `the poles stay dark longest: ${(pole / Y).toFixed(1)} yr against ${(trop / Y).toFixed(1)} yr at the equator (a low Sun through a longer path)`);
+    const noBD = DZ.runZonal({ dtDays: 2, brewerDobson: false, fields: false });
+    ok(main.darkEndS > 1.15 * noBD.darkEndS, `the overturning lengthens the darkness: ${(main.darkEndS / Y).toFixed(1)} against ${(noBD.darkEndS / Y).toFixed(1)} yr without it`);
+    const cap = DZ.runZonal({ dtDays: 2, start: 'cap', years: 4, fields: false });
+    ok(cap.north[0] > 0.7 && cap.evenS > 0.3 * Y && cap.evenS < 3 * Y, `dust starting near the crater: ${(cap.north[0] * 100).toFixed(0)} % in the north at first, even within 5 % after ${(cap.evenS / Y).toFixed(1)} yr`);
+    const lc = DZ.runZonal({ dtDays: 2, loft: 0.3, fields: false }), ln = DZ.runZonal({ dtDays: 2, loft: 0.3, continuity: false, fields: false }), c3 = DC.runColumn({ loft: 0.3, dtDays: 2 });
+    ok(lc.clearS < ln.clearS && ln.clearS < c3.clearS, `30 % of the heat into rising: clear after ${(lc.clearS / Y).toFixed(1)} yr with the return flow < ${(ln.clearS / Y).toFixed(1)} without < ${(c3.clearS / Y).toFixed(1)} in one column`);
+    const a1 = main.veilAlphaAt(3 * Y);
+    ok(a1[0] > a1[J / 2] && a1[J - 1] > a1[J / 2], 'the stage veil reads darker near the poles (the same law, each band\'s own slant)');
+    ok([DZ.TROPOPAUSE, DZ.MERIDIONAL, DZ.BREWER_DOBSON, DZ.START_CAP].every((t) => t.verified === false), 'tropopause, latitude mixing, overturning and the start patch are recalled or sketched and say so');
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);

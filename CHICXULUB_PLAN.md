@@ -263,6 +263,46 @@ stretching up the wall; the grid's winding makes "up" its BACK face, so the wate
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
 
+### O. The dust across latitudes — *built 2026-12-15*
+
+`js/chicxulub/dust-zonal.js` (PURE) runs §N's column in J = 18 equal-area latitude bands — one copy of the
+column's machinery, `columnKit` in dust-column.js (runColumn was refactored onto it, bit-identical: every
+pinned §N number unchanged) — and adds what a column cannot hold:
+
+- **The Sun by latitude and season**: daily-mean insolation and its sunlight-weighted mean slant in closed
+  form (gated against quadrature; the year's area-mean is exactly S₀/4), circular orbit, today's obliquity,
+  the run starting at the northern spring equinox (the impact's season is recalled, not checked).
+- **The tropopause by latitude** (17 km → 9 km, recalled): rain and tropospheric mixing below the local one.
+- **Eddy mixing along latitude** of the mixing ratio on the sphere (K_yy recalled): the north–south pattern
+  decays at 2K/a² (ratio 0.997 at J 36); a flat strip is the control (1.13).
+- **The Brewer–Dobson overturning**, a recalled SKETCH (0.3 mm/s tropical upwelling, 12–55 km), one P₂ pattern
+  with zero area-mean at every height and the poleward drift from continuity — an even mixing ratio stays
+  even (float32 storage, 6e-8); dropping the drift piles it up hundreds-fold (the control).
+- **Self-lofting with continuity**: `loft` drives ascent only from the heating's anomaly about its band mean
+  at each height (the diabatic circulation); the even part warms the air.
+
+Gates (`tests/chicxulub.mjs` §19): the column identity (every band's optical depth equal to the column's at
+every step with the global-mean Sun, a flat tropopause and no exchange), mass to 1e-12, the upwind scheme's own
+spread (~v·Δy/2 = 1.1e5 m²/s) under half of K_yy.
+
+MEASURED, nothing tuned:
+
+| | dark (whole planet, last day) | sky clear |
+|---|---|---|
+| the model | 3.9 yr | 6.1 yr |
+| without the overturning | 2.9 yr | 4.7 yr |
+| 30 % of the heat into rising, with the return flow | 3.6 yr | 6.5 yr |
+| — the same, no return flow (control) | 4.9 yr | 8.9 yr |
+| — one column, all heat lifts (§N) | 4.2 yr | 15.1 yr |
+
+The poles stay dark ~6.5–7 yr (a low Sun through a long slant; every winter darkens them again), the tropics
+~3.8. Dust starting within 60° of the crater evens out between hemispheres in ~1.5 yr and changes the
+darkness by < 2 %. **Lofting does not explain Senel et al.'s ~15 years** in this model: most of the dust's
+heating is spread evenly over the planet and cannot lift anything once the air that rises must sink elsewhere.
+Not modelled: the circulation answering the cooled ground, the polar vortex, longitude, the young Sun.
+On the stage the veil's thickness follows each band (the column's veil law at the band's year-mean slant,
+`veilAlphaAt`); the five page runs go through `dust-worker.js` (two Workers, inline fallback).
+
 ### N. The dust and the air over time — *built 2026-12-15*
 
 `js/chicxulub/dust-column.js` (PURE) puts §M's grains in a global-mean COLUMN of air, 0–100 km in 1 km cells, twelve sizes, daily steps for 20 years, and lets the air act on them and them on it. Settling is atmosphere.js's own `settlingSpeed` (imported). Transport is a REMAP: each step the cell faces ride dz/dt = u(z) (RK4, sub-stepped) and each cell's mass, with a monotonised-central linear slope, is laid back on the grid — exactly conservative and positive at any Courant number. The first version used implicit upwind, and its blurring alone kept the dust up ~60 % longer at 1 km cells (it stays as `advect: 'upwind'`, the gate's control). Eddy mixing acts on the MIXING RATIO (flux −Kρ∂(c/ρ)/∂z); mixing the concentration would push dust up into thin air (the control). Rain washes out below 15 km over 5 days. Sunlight S₀/4 at μ = 0.5 is dimmed cell by cell from the top, 1 − ω = 8 % of each cell's extinction is absorbed, and each cell warms until the background (Newtonian) cooling and the dust's own linearised infrared emission balance it, solved implicitly.

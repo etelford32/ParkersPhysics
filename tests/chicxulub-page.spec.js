@@ -398,3 +398,43 @@ test('the dust in the air over time: maps, profile and veil drawn from dust-colu
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(errors).toEqual([]);
 });
+
+test('the dust across latitudes: maps, darkness by band, the return flow and a banded veil, from dust-zonal.js', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.zonal?.main, null, { timeout: 120_000 });
+    const k = await page.evaluate(() => { const r = window.__chicxulub.zonal.main, Y = window.__chicxulub.SM.YEAR_S; return { dark: r.darkEndS / Y, J: r.J, bands: r.bandDarkEndS.map((x) => x / Y) }; });
+    expect(k.J).toBe(18);
+    await expect(page.locator('#chx-lat-tiles .chx-tile').nth(0)).toContainText(`${k.dark.toFixed(1)} yr`);
+    expect(Math.max(k.bands[0], k.bands[17])).toBeGreaterThan(1.3 * Math.max(k.bands[8], k.bands[9]));
+    await expect(page.locator('#chx-lat-map svg image')).toHaveCount(1);
+    // the slice follows the slider: its heading names the time, and the latitude map's now line moves right
+    const at = (t) => page.evaluate(async (tt) => { window.__chicxulub.setStageTime(tt); await new Promise((r) => requestAnimationFrame(r)); return { head: document.querySelector('#chx-lat-slice svg')?.textContent ?? '', now: document.getElementById('chx-lat-now').getAttribute('visibility'), x: Number(document.getElementById('chx-lat-now').getAttribute('x1')) }; }, t);
+    const a0 = await at(-5), a1 = await at(3.156e7), a2 = await at(4 * 3.156e7);
+    expect(a0.now).toBe('hidden'); expect(a1.now).toBe('visible'); expect(a2.x).toBeGreaterThan(a1.x);
+    expect(a0.head).toContain('at the impact'); expect(a2.head).toContain('after');
+    expect(await page.locator('#chx-lat-slice svg g path').count()).toBeGreaterThan(10);
+    // the other runs arrive; the return flow weakens the lift, the single column lifts most
+    await page.waitForFunction(() => { const z = window.__chicxulub.zonal; return z.noBD && z.cap && z.loft && z.loftNoReturn && window.__chicxulub.column?.loft; }, null, { timeout: 200_000 });
+    const L = await page.evaluate(() => { const z = window.__chicxulub.zonal; return { lc: z.loft.clearS, ln: z.loftNoReturn.clearS ?? 1e12, c3: window.__chicxulub.column.loft.find((c) => c.loft === 0.3).clearS, bd: z.main.darkEndS, nobd: z.noBD.darkEndS }; });
+    expect(L.lc).toBeLessThan(L.ln); expect(L.ln).toBeLessThan(L.c3); expect(L.bd).toBeGreaterThan(L.nobd);
+    await expect(page.locator('#chx-lat-dark svg path')).toHaveCount(3);
+    await expect(page.locator('#chx-lat-loft .chx-tile')).toHaveCount(4);
+    await expect(page.locator('#chx-lat-note')).toContainText('does not explain');
+    // the stage veil carries the bands, darker toward the poles at 3 years
+    await page.evaluate(() => window.__chicxulub.setStageTime(3 * 3.156e7));
+    await page.waitForFunction(() => window.__chicxulub.stage?.probe().veil.bands === 18, null, { timeout: 30_000 });
+    const ba = await page.evaluate(() => window.__chicxulub.stage.probe().veil.bandAlpha);
+    expect(ba[0]).toBeGreaterThan(ba[9]); expect(ba[17]).toBeGreaterThan(ba[8]);
+    // hover reads both charts back
+    await page.locator('#chx-lat-map').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chx-lat-hit').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
+    await expect(page.locator('#chx-lat-read')).toContainText('optical depth');
+    await page.locator('#chx-lat-dark').scrollIntoViewIfNeeded();
+    const b2 = await page.locator('#chx-lat-dhit').boundingBox();
+    await page.mouse.move(b2.x + b2.width * 0.5, b2.y + b2.height * 0.5);
+    await expect(page.locator('#chx-lat-dark-read')).toContainText('the model:');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+});

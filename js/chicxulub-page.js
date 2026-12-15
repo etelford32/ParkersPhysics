@@ -15,6 +15,7 @@ import * as Q from './chicxulub/seismic.js';
 import * as V from './chicxulub/volcanism.js';
 import * as AT from './chicxulub/atmosphere.js';
 import * as DC from './chicxulub/dust-column.js';
+import * as DZ from './chicxulub/dust-zonal.js';
 import { PALEO_SITES } from './chicxulub/paleo-sites.js';
 
 const $ = (id) => document.getElementById(id);
@@ -544,9 +545,194 @@ function drawLoft() {
     hit.addEventListener('pointerleave', () => cross.setAttribute('visibility', 'hidden'));
     if (COL.loft) {
         const l3 = COL.loft.find((c) => c.loft === 0.3), l1 = COL.loft.find((c) => c.loft === 0.1);
-        $('chx-col-note').textContent += ` If a share of the heat goes into lifting the dust instead of warming the air, it stays up longer: with ${fx(l1.loft * 100, 0)} % the sky clears after ${fx(l1.clearS / Y, 1)} years, with ${fx(l3.loft * 100, 0)} % after ${fx(l3.clearS / Y, 1)} — about the ~15 years Senel et al. found. But the darkness hardly changes (${fx(l1.darkEndS / Y, 1)} and ${fx(l3.darkEndS / Y, 1)} years): lifting stretches the faint tail, not the dark years. Whether the real dust rose that much is the question a column cannot answer; it needs winds that move air between places, which a climate model has and this does not.`;
+        $('chx-col-note').textContent += ` If a share of the heat goes into lifting the dust instead of warming the air, it stays up longer: with ${fx(l1.loft * 100, 0)} % the sky clears after ${fx(l1.clearS / Y, 1)} years, with ${fx(l3.loft * 100, 0)} % after ${fx(l3.clearS / Y, 1)} — about the ~15 years Senel et al. found. But the darkness hardly changes (${fx(l1.darkEndS / Y, 1)} and ${fx(l3.darkEndS / Y, 1)} years): lifting stretches the faint tail, not the dark years. Whether the real dust rose that much is the question a column cannot answer: it needs air that rises in one place to sink in another. The next section adds that.`;
     }
     window.__chicxulub.column = { run: COL.run, loft: COL.loft };
+}
+// ── the dust across latitudes (dust-zonal.js) ─────────────────────────────────
+// Five runs, all in Workers (a few seconds each): the model, without the overturning, starting near the crater,
+// and the lofting dial at 30 % with and without the return flow. The model's run arrives first and draws the maps.
+const ZON = { main: null, noBD: null, cap: null, loft: null, loftNoReturn: null, wMax: 0, vMax: 0 };
+const LAT_RUNS = [
+    ['main', { dtDays: 2 }],
+    ['noBD', { dtDays: 2, brewerDobson: false, fields: false }],
+    ['cap', { dtDays: 2, start: 'cap', fields: false }],
+    ['loft', { dtDays: 2, loft: 0.3, fields: false }],
+    ['loftNoReturn', { dtDays: 2, loft: 0.3, continuity: false, fields: false }],
+];
+const latX = (latDeg, x0, w) => x0 + w * (Math.sin(latDeg * Math.PI / 180) + 1) / 2;      // equal area: every band the same width
+const LAT_TICKS = [[-60, '60°S'], [-30, '30°S'], [0, 'equator'], [30, '30°N'], [60, '60°N']];
+const LIGHT_RAMP = ramp([255, 226, 150]);
+function renderZonal() {
+    const got = (key, d) => {
+        ZON[key] = DZ.zonalAccessors(d);
+        if (key === 'main') {
+            for (const w of ZON.main.wMms) for (const x of w) ZON.wMax = Math.max(ZON.wMax, Math.abs(x));
+            for (const v of ZON.main.vMs) for (const x of v) ZON.vMax = Math.max(ZON.vMax, Math.abs(x));
+            drawLatMap(); drawLatSlice();
+            W.stage?.setDust(ZON.main);
+        }
+        drawLatTiles(); drawLatDark(); drawLatLoft();
+        window.__chicxulub.zonal = ZON;
+    };
+    const inline = (list) => { let i = 0; const next = () => { if (i >= list.length) return; const [k, o] = list[i++]; got(k, DZ.zonalData(DZ.runZonal(o))); setTimeout(next, 30); }; setTimeout(next, 50); };
+    // two workers share the queue; any failure finishes the rest on the page
+    let queue = LAT_RUNS.slice(), failed = false;
+    const worker = () => {
+        let wk;
+        try { wk = new Worker(new URL('./chicxulub/dust-worker.js', import.meta.url), { type: 'module' }); } catch { return false; }
+        const take = () => { const job = queue.shift(); if (!job) { wk.terminate(); return; } wk.job = job; wk.postMessage({ id: job[0], kind: 'zonal', opts: job[1] }); };
+        wk.onmessage = (e) => { if (!e.data.ok) { wk.terminate(); if (!failed) { failed = true; inline([wk.job, ...queue]); queue = []; } return; } got(e.data.id, e.data.r); take(); };
+        wk.onerror = () => { wk.terminate(); if (!failed) { failed = true; inline([wk.job, ...queue].filter(Boolean)); queue = []; } };
+        take();
+        return true;
+    };
+    if (!worker()) inline(queue); else worker();
+}
+function drawLatTiles() {
+    const r = ZON.main, Y = SM.YEAR_S;
+    if (!r) return;
+    const t = (big, label, sub) => `<div class="chx-tile"><b>${big}</b><span>${label}</span><i>${sub}</i></div>`;
+    const eq = r.bandDarkEndS.filter((x, j) => Math.abs(r.latDeg[j]) < 20), pol = r.bandDarkEndS.filter((x, j) => Math.abs(r.latDeg[j]) > 60);
+    const mx = (a) => a.reduce((m, x) => Math.max(m, x ?? 0), 0);
+    $('chx-lat-tiles').innerHTML = [
+        t(`${fx(r.darkEndS / Y, 1)} yr`, 'too dark for plants, whole planet', `last dark day, sunlight averaged over the globe; the column said ${fx(COL.run?.darkEndS / Y, 1)}`),
+        t(`${fx(mx(eq) / Y, 1)} yr`, 'in the tropics', 'the Sun high, the shortest path through the dust'),
+        t(`${fx(mx(pol) / Y, 1)} yr`, 'near the poles', 'a low Sun through a long path: every winter goes dark again'),
+        ZON.cap ? t(`${fx(ZON.cap.evenS / Y, 1)} yr`, 'until the south has its share', `if the dust started within ${DZ.START_CAP.radiusDeg}° of the crater (21.9°N)`) : t('…', 'until the south has its share', 'running'),
+    ].join('');
+}
+function drawLatMap() {
+    const r = ZON.main; if (!r) return;
+    const Wd = 900, m = { l: 64, r: 16, t: 34, b: 38 }, ph = 220, H = m.t + ph + m.b, pw = Wd - m.l - m.r, J = r.J;
+    const Wpx = 360, cv = document.createElement('canvas'); cv.width = Wpx; cv.height = J;
+    const g = cv.getContext('2d'), img = g.createImageData(Wpx, J);
+    for (let i = 0; i < Wpx; i++) {
+        const tt = colT(m.l + pw * (i + 0.5) / Wpx, m.l, pw), k = r.indexAt(tt);
+        for (let j = 0; j < J; j++) {
+            const L = r.bandLight[k][j], row = J - 1 - j, o = (row * Wpx + i) * 4;
+            const c = Number.isFinite(L) ? LIGHT_RAMP((Math.log10(Math.max(1e-6, L)) + 6) / 6) : [42, 48, 70];
+            img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+        }
+    }
+    g.putImageData(img, 0, 0);
+    const y = (lat) => m.t + ph * (1 - (Math.sin(lat * Math.PI / 180) + 1) / 2), x = (tt) => colX(tt, m.l, pw);
+    // each band's last dark day: a tick where the sunlight stays above 1 % for good
+    const bh = ph / J;
+    const ticks = r.bandDarkEndS.map((tt, j) => tt ? `<line x1="${x(tt)}" x2="${x(tt)}" y1="${m.t + (J - 1 - j) * bh + 1}" y2="${m.t + (J - j) * bh - 1}" stroke="${INK}" stroke-width="2"/>` : '').join('');
+    const keyW = 140, kx = Wd - m.r - keyW;
+    let key = ''; for (let i = 0; i < 28; i++) key += `<rect x="${kx + i * keyW / 28}" y="${m.t - 16}" width="${keyW / 28 + 0.5}" height="7" fill="rgb(${LIGHT_RAMP(i / 27)})"/>`;
+    $('chx-lat-map').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Latitude against time: the share of sunlight reaching the ground, over 20 years">
+      <image href="${cv.toDataURL()}" x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+      ${LAT_TICKS.map(([la, lab]) => `<text x="${m.l - 8}" y="${y(la) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${lab}</text>`).join('')}
+      ${COL_TICKS.map(([tt, lab]) => `<line x1="${x(tt)}" x2="${x(tt)}" y1="${m.t + ph}" y2="${m.t + ph + 4}" stroke="${MUTED}"/><text x="${x(tt)}" y="${H - 20}" fill="${MUTED}" font-size="11" text-anchor="middle">${lab}</text>`).join('')}
+      ${ticks}
+      <text x="${m.l}" y="${m.t - 9}" fill="${INK2}" font-size="11">sunlight reaching the ground, by latitude</text>
+      ${key}<text x="${kx - 5}" y="${m.t - 9}" fill="${MUTED}" font-size="10" text-anchor="end">0.0001 %</text><text x="${kx + keyW}" y="${m.t - 20}" fill="${MUTED}" font-size="10" text-anchor="end">100 %</text>
+      <text x="${m.l + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="11" text-anchor="middle">time after the impact (stretched: the first weeks get room)</text>
+      <line id="chx-lat-now" x1="0" x2="0" y1="${m.t}" y2="${m.t + ph}" stroke="${BLUE}" stroke-width="2" visibility="hidden"/>
+      <rect id="chx-lat-hit" x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
+    $('chx-lat-legend').innerHTML = `<span><i class="sw" style="background:rgb(${LIGHT_RAMP(0.5)})"></i>sunlight on the ground (log scale)</span><span><i class="sw" style="background:rgb(42,48,70)"></i>polar night: no Sun to block</span><span><i class="line" style="background:${INK}"></i>each band's last day too dark for plants</span><span><i class="line" style="background:${BLUE}"></i>the time on the slider</span><span><i class="line" style="background:${INK};height:0;border-top:2px dashed ${INK}"></i>right: the tropopause; rain washes out dust below it</span><span>→ right: which way the air moves (direction true, lengths relative)</span>`;
+    const svg = $('chx-lat-map').querySelector('svg');
+    $('chx-lat-hit').addEventListener('pointermove', (e) => {
+        const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse());
+        const tt = colT(q.x, m.l, pw), j = Math.max(0, Math.min(J - 1, Math.floor((m.t + ph - q.y) / bh))), k = r.indexAt(tt), L = r.bandLight[k][j];
+        $('chx-lat-read').textContent = `${tDur(tt)} after, ${fx(Math.abs(r.latDeg[j]), 0)}°${r.latDeg[j] < 0 ? 'S' : 'N'}: ${Number.isFinite(L) ? `${L < 1e-4 ? 'under 0.01' : L < 0.01 ? (L * 100).toFixed(2) : Math.round(L * 100)} % of the sunlight gets through` : 'polar night'} · optical depth ${fx(r.bandTau[k][j], r.bandTau[k][j] < 10 ? 1 : 0)} · last dark day ${r.bandDarkEndS[j] ? `${fx(r.bandDarkEndS[j] / SM.YEAR_S, 1)} yr` : '—'}`;
+    });
+    drawLatNow();
+}
+function drawLatNow() {
+    const ln = $('chx-lat-now'); if (!ln) return;
+    const Wd = 900, l = 64, pw = Wd - l - 16;
+    if (W.t > 0) { const xx = colX(W.t, l, pw); ln.setAttribute('x1', xx); ln.setAttribute('x2', xx); ln.setAttribute('visibility', 'visible'); } else ln.setAttribute('visibility', 'hidden');
+}
+function drawLatSlice() {
+    drawLatNow();
+    const r = ZON.main; if (!r || !$('chx-lat-slice')) return;
+    const Wd = 360, m = { l: 44, r: 10, t: 26, b: 36 }, ph = 220, H = m.t + ph + m.b, pw = Wd - m.l - m.r, J = r.J, N = r.N, ZM = 60;
+    const k = r.fieldIndexAt(Math.max(0, W.t)), du = r.dust[k], ww = r.wMms[k], vv = r.vMs[k];
+    let dmax = 0; for (const x of r.dust[0]) dmax = Math.max(dmax, x);
+    const cv = document.createElement('canvas'); cv.width = J; cv.height = ZM;
+    const g = cv.getContext('2d'), img = g.createImageData(J, ZM);
+    for (let j = 0; j < J; j++) for (let z = 0; z < ZM; z++) {
+        const c = du[j * N + z], dl = c > 0 ? 1 + Math.log10(c / dmax) / DUST_DEC : 0, col = DUST_RAMP(dl), o = ((ZM - 1 - z) * J + j) * 4;
+        img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    const xb = (j) => m.l + pw * (j + 0.5) / J, yz = (z) => m.t + ph * (1 - z / ZM);
+    const tp = r.tropopauseKm.map((z, j) => `${j ? 'L' : 'M'}${xb(j).toFixed(1)} ${yz(z).toFixed(1)}`).join('');
+    // the overturning: arrows at every other band and every 6 km — direction true, lengths relative (display)
+    let arr = '';
+    const sv = 9 / (ZON.vMax || 1), sw = 9 / (ZON.wMax || 1);
+    for (let j = 1; j < J; j += 2) for (let z = 3; z < ZM; z += 6) {
+        const w = ww[j * (N + 1) + z], v = 0.5 * (vv[j * N + z] + vv[(j + 1) * N + z]);
+        const dx = v * sv, dy = -w * sw, len = Math.hypot(dx, dy);
+        if (len < 1.2) continue;
+        const x0 = xb(j), y0 = yz(z + 0.5), ux = dx / len, uy = dy / len;
+        arr += `<path d="M${(x0 - dx / 2).toFixed(1)} ${(y0 - dy / 2).toFixed(1)}L${(x0 + dx / 2).toFixed(1)} ${(y0 + dy / 2).toFixed(1)}M${(x0 + dx / 2 - 4 * ux + 3 * uy).toFixed(1)} ${(y0 + dy / 2 - 4 * uy - 3 * ux).toFixed(1)}L${(x0 + dx / 2).toFixed(1)} ${(y0 + dy / 2).toFixed(1)}L${(x0 + dx / 2 - 4 * ux - 3 * uy).toFixed(1)} ${(y0 + dy / 2 - 4 * uy + 3 * ux).toFixed(1)}"/>`;
+    }
+    $('chx-lat-slice').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Height against latitude: the dust and the overturning of the stratosphere at the time on the slider">
+      <image href="${cv.toDataURL()}" x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+      <path d="${tp}" fill="none" stroke="${INK}" stroke-dasharray="5 4" stroke-width="1.4"/>
+      <g stroke="${INK}" stroke-width="1.3" fill="none" stroke-linecap="round" opacity="0.85">${arr}</g>
+      ${[0, 20, 40, 60].map((z) => `<text x="${m.l - 6}" y="${yz(z) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${z} km</text>`).join('')}
+      ${[[-60, '60°S'], [0, '0°'], [60, '60°N']].map(([la, lab]) => `<text x="${latX(la, m.l, pw)}" y="${m.t + ph + 16}" fill="${MUTED}" font-size="11" text-anchor="middle">${lab}</text>`).join('')}
+      <text x="${m.l}" y="${m.t - 9}" fill="${INK2}" font-size="11">${W.t > 0 ? `${tDur(r.fieldT[k])} after` : 'at the impact'}: dust and the overturning</text>
+      <text x="${m.l + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="11" text-anchor="middle">south ← latitude → north</text>
+      <rect id="chx-lat-shit" x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
+    const svg = $('chx-lat-slice').querySelector('svg');
+    $('chx-lat-shit').addEventListener('pointermove', (e) => {
+        const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse());
+        const j = Math.max(0, Math.min(J - 1, Math.floor((q.x - m.l) / pw * J))), z = Math.max(0, Math.min(ZM - 1, Math.floor((m.t + ph - q.y) / ph * ZM)));
+        const c = du[j * N + z] / 1000 * 1e6, w = ww[j * (N + 1) + z];
+        $('chx-lat-read').textContent = `${fx(Math.abs(r.latDeg[j]), 0)}°${r.latDeg[j] < 0 ? 'S' : 'N'}, ${z} km up: dust ${c > 1e-9 ? `${sci(c)} mg/m³` : 'none'} · air ${w > 0.005 ? `rising ${fx(w, 2)} mm/s` : w < -0.005 ? `sinking ${fx(-w, 2)} mm/s` : 'barely moving up or down'} · tropopause here ${fx(r.tropopauseKm[j], 0)} km`;
+    });
+}
+function drawLatDark() {
+    const r = ZON.main; if (!r || !$('chx-lat-dark')) return;
+    const Y = SM.YEAR_S, Wd = 900, m = { l: 64, r: 16, t: 20, b: 38 }, ph = 200, H = m.t + ph + m.b, pw = Wd - m.l - m.r;
+    const series = [
+        { name: 'the model', col: BLUE, run: ZON.main },
+        { name: 'without the overturning', col: AQUA, run: ZON.noBD },
+        { name: `dust starting within ${DZ.START_CAP.radiusDeg}° of the crater`, col: ORANGE, run: ZON.cap },
+    ];
+    let ymax = 2; for (const s of series) if (s.run) for (const d of s.run.bandDarkEndS) ymax = Math.max(ymax, (d ?? 0) / Y);
+    ymax = Math.ceil(ymax + 0.5);
+    const x = (la) => latX(la, m.l, pw), y = (yr) => m.t + ph * (1 - yr / ymax);
+    const path = (run) => run.bandDarkEndS.map((d, j) => `${j ? 'L' : 'M'}${x(run.latDeg[j]).toFixed(1)} ${y((d ?? 0) / Y).toFixed(1)}`).join('');
+    const grid = Array.from({ length: ymax + 1 }, (_, i) => i).filter((i) => i % (ymax > 8 ? 2 : 1) === 0).map((i) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${y(i)}" y2="${y(i)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${y(i) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${i} yr</text>`).join('');
+    const colDark = COL.run?.darkEndS;
+    $('chx-lat-dark').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="The last day too dark for plants at each latitude, for three versions of the model">
+      ${grid}
+      ${colDark ? `<line x1="${m.l}" x2="${m.l + pw}" y1="${y(colDark / Y)}" y2="${y(colDark / Y)}" stroke="${INK2}" stroke-dasharray="5 4"/>` : ''}
+      ${series.filter((s) => s.run).map((s) => `<path d="${path(s.run)}" fill="none" stroke="${s.col}" stroke-width="2"/>${s.run.bandDarkEndS.map((d, j) => `<circle cx="${x(s.run.latDeg[j])}" cy="${y((d ?? 0) / Y)}" r="2.6" fill="${s.col}"/>`).join('')}`).join('')}
+      ${LAT_TICKS.map(([la, lab]) => `<text x="${x(la)}" y="${m.t + ph + 16}" fill="${MUTED}" font-size="11" text-anchor="middle">${lab}</text>`).join('')}
+      <text x="${m.l + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="11" text-anchor="middle">latitude (each band the same area)</text>
+      <line id="chx-lat-dx" x1="0" x2="0" y1="${m.t}" y2="${m.t + ph}" stroke="${INK}" visibility="hidden"/>
+      <rect id="chx-lat-dhit" x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
+    $('chx-lat-dark-legend').innerHTML = series.map((s) => `<span><i class="line" style="background:${s.col}"></i>${esc(s.name)}${s.run ? '' : ' (running…)'}</span>`).join('') + `<span><i class="line" style="background:${INK2};height:0;border-top:2px dashed ${INK2}"></i>the single column, for comparison${colDark ? `: ${fx(colDark / Y, 1)} yr` : ''}</span>`;
+    const svg = $('chx-lat-dark').querySelector('svg'), cross = $('chx-lat-dx');
+    $('chx-lat-dhit').addEventListener('pointermove', (e) => {
+        const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse());
+        const sx = (q.x - m.l) / pw * 2 - 1, j = Math.max(0, Math.min(r.J - 1, Math.floor((sx + 1) / 2 * r.J)));
+        cross.setAttribute('x1', x(r.latDeg[j])); cross.setAttribute('x2', x(r.latDeg[j])); cross.setAttribute('visibility', 'visible');
+        $('chx-lat-dark-read').textContent = `${fx(Math.abs(r.latDeg[j]), 0)}°${r.latDeg[j] < 0 ? 'S' : 'N'} — ` + series.filter((s) => s.run).map((s) => `${s.name}: ${fx((s.run.bandDarkEndS[j] ?? 0) / Y, 1)} yr`).join(' · ');
+    });
+    $('chx-lat-dhit').addEventListener('pointerleave', () => cross.setAttribute('visibility', 'hidden'));
+}
+function drawLatLoft() {
+    const Y = SM.YEAR_S, c3 = COL.loft?.find((c) => c.loft === 0.3);
+    const t = (big, label, sub) => `<div class="chx-tile"><b>${big}</b><span>${label}</span><i>${sub}</i></div>`;
+    const yr = (x) => x == null ? 'over 20 yr' : `${fx(x / Y, 1)} yr`;
+    $('chx-lat-loft').innerHTML = [
+        t(c3 ? yr(c3.clearS) : '…', 'one column: all of the heat lifts', 'nothing has to come down — the dial above'),
+        t(ZON.loftNoReturn ? yr(ZON.loftNoReturn.clearS) : '…', 'latitudes: only uneven heat lifts', 'the part above the average at each height; still nothing comes down (a check, not the answer)'),
+        t(ZON.loft ? yr(ZON.loft.clearS) : '…', 'latitudes: and the air comes back down', 'what rises in a heated band sinks in the others'),
+        t(ZON.main ? yr(ZON.main.clearS) : '…', 'latitudes, no lifting at all', 'for comparison: the model above'),
+    ].join('');
+    if (!ZON.main || !ZON.loft || !ZON.loftNoReturn || !c3) { $('chx-lat-note').textContent = ''; return; }
+    const r = ZON.main;
+    $('chx-lat-note').textContent = `What the latitudes add, measured with nothing tuned. The poles stay dark longest because the Sun there is low and its light crosses more dust on the way down, and every winter the long slant makes them dark again; the tropics clear first. The planet as a whole is dark for ${fx(r.darkEndS / Y, 1)} years, a little longer than the single column, because the stratosphere's overturning lifts dust in the tropics and spreads it toward the poles. Taken out, the darkness falls to ${fx(ZON.noBD?.darkEndS / Y, 1)} years. Dust that started near the crater would reach the far hemisphere in about ${fx(ZON.cap?.evenS / Y, 1)} years, but the darkness hardly changes, because by then the thickest dust has already fallen. And the heat: with 30 % of it going into rising, one column keeps the sky hazy for ${yr(c3.clearS)}. Across the latitudes only the part of the heating that is stronger than average at a height can lift anything, and that alone gives ${yr(ZON.loftNoReturn.clearS)}. Once the air that rises comes back down elsewhere, it is ${yr(ZON.loft.clearS)}. Most of the heat is spread too evenly across the planet to lift anything. So in this model rising heat does not explain the ~15 years Senel et al. found; their climate model has winds, weather and a full year of seasons that this does not.`;
 }
 function interpS(xs, ys, x0) { if (!(x0 > xs[0])) return ys[0]; if (x0 >= xs.at(-1)) return ys.at(-1); let lo = 0, hi = xs.length - 1; while (hi - lo > 1) { const mm = (lo + hi) >> 1; if (xs[mm] <= x0) lo = mm; else hi = mm; } return ys[lo] + (x0 - xs[lo]) / (xs[hi] - xs[lo]) * (ys[hi] - ys[lo]); }
 
@@ -732,6 +918,7 @@ function renderStageText() {
     if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km (veil drawn ×${DC.VEIL_HEIGHT_X} higher) · under the dust alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
     $('chx-stage-kv').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
     drawProfile();
+    drawLatSlice();
 }
 function setView(v, { instant = false } = {}) {
     W.view = v;
@@ -956,7 +1143,7 @@ T.v = Math.round(base.speedKms.med * 2) / 2; $('chx-v').value = T.v;
     T.hr = HOURS.bestHour; $('chx-hr').value = T.hr;
 }
 renderTrajectory();
-window.__chicxulub = { O, M, R, SM, Q, V, AT, DC, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
+window.__chicxulub = { O, M, R, SM, Q, V, AT, DC, DZ, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
 buildClock();
 setStageTime(-SM.APPROACH_S);
 bootStage();
@@ -965,3 +1152,4 @@ buildLab(); renderLab();
 renderQuake();
 renderAir();
 renderColumn();
+renderZonal();

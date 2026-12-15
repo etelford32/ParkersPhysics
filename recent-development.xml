@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Chicxulub: the impact dust from pole to pole</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-dust-latitudes</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-dust-latitudes</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The dust model now runs in eighteen bands of latitude, each with its own Sun and seasons. Eddies mix the bands, and the stratosphere slowly lifts air in the tropics and lowers it over the poles. New charts show the sunlight reaching the ground at every latitude for 20 years, and the dust and moving air at the time on the slider.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The poles stay too dark for plants for about 7 years, the tropics about 4: a low Sun shines through a longer path in the dust. Nothing was tuned to get either number.&lt;/li&gt;&lt;li&gt;The stratosphere&amp;#39;s slow overturning keeps the planet dark about a year longer than it would be without it.&lt;/li&gt;&lt;li&gt;Dust that started near the crater reaches the far hemisphere in about a year and a half.&lt;/li&gt;&lt;li&gt;Rising heat does not explain the 15-year lifetime a published model found. Once the air that rises has to sink somewhere else, 30 % of the heat keeps the sky hazy for 6.5 years, not 15.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Chicxulub: watch the dust and the air act on each other for 20 years</title>
       <link>https://parkersphysics.com/recent-development.html#chicxulub-dust-column</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-dust-column</guid>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Earth</category>
       <description>&lt;p&gt;A new page opens on the latest USGS earthquakes and draws their seismic waves travelling through the Earth to where you are, on a cutaway built from the PREM reference model. It also carries the observed magnetic field at the core, the tectonic plates and the subducting slabs in 3D.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Rays and wavefronts are traced through PREM, the standard one-dimensional Earth model, and the structure is checked against an independent seismology library.&lt;/li&gt;&lt;li&gt;Each arrival is listed with its phase, its travel time and its relative strength; where the earthquake has a published mechanism, the radiation pattern is the event&amp;#39;s own.&lt;/li&gt;&lt;li&gt;The magnetic field view is the CHAOS-8.1 field model from 1997 to now, drawn at the core–mantle boundary. It is the observed field, not a dynamo simulation.&lt;/li&gt;&lt;li&gt;Plates are Bird&amp;#39;s PB2002 boundaries with their velocities; slabs are USGS Slab2 surfaces, shown at true depth with live hypocentres.&lt;/li&gt;&lt;li&gt;A geoelectric nowcast estimates the electric field a geomagnetic disturbance induces in the ground beneath an observatory.&lt;/li&gt;&lt;li&gt;If the earthquake feed is down, no earthquake is drawn.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth-interior.html&quot;&gt;Open Inner Earth&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Climalytix: temperature on the real terrain, with sun, shade and cold-air pooling</title>
-      <link>https://parkersphysics.com/recent-development.html#climalytix-terrain-temperature</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#climalytix-terrain-temperature</guid>
-      <pubDate>Mon, 09 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Research</category>
-      <description>&lt;p&gt;The Climalytix map now corrects the forecast temperature for the actual height of the ground, then adds modelled warming on sunlit slopes, cooling in terrain shadow and cold air settling in valleys at night. The System Status page also says why a feed is not healthy.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The lapse rate is fitted from the forecast itself for each view and instant, so night-time inversions are kept rather than erased by a textbook constant.&lt;/li&gt;&lt;li&gt;Cast shadows include the curvature of the Earth, and a new chart shows today&amp;#39;s sun path at the site against its terrain horizon.&lt;/li&gt;&lt;li&gt;The map clock is the current minute: fields are interpolated between forecast frames instead of showing the nearest three-hourly one.&lt;/li&gt;&lt;li&gt;The colour scale fits the range in view by default and says so; the absolute scale is one click away.&lt;/li&gt;&lt;li&gt;These are modelled terms on top of the GFS forecast — direction and timing are the claims, sizes are approximate — and every surface labels them.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-dust-latitudes', date: '2026-12-15', pr: null,
+      title: 'Chicxulub: the impact dust from pole to pole', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The dust model now runs in eighteen bands of latitude, each with its own Sun and seasons. Eddies mix the bands, and the stratosphere slowly lifts air in the tropics and lowers it over the poles. New charts show the sunlight reaching the ground at every latitude for 20 years, and the dust and moving air at the time on the slider.',
+      highlights: [
+          'The poles stay too dark for plants for about 7 years, the tropics about 4: a low Sun shines through a longer path in the dust. Nothing was tuned to get either number.',
+          'The stratosphere\'s slow overturning keeps the planet dark about a year longer than it would be without it.',
+          'Dust that started near the crater reaches the far hemisphere in about a year and a half.',
+          'Rising heat does not explain the 15-year lifetime a published model found. Once the air that rises has to sink somewhere else, 30 % of the heat keeps the sky hazy for 6.5 years, not 15.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-dust-column', date: '2026-12-15', pr: null,
       title: 'Chicxulub: watch the dust and the air act on each other for 20 years', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',
