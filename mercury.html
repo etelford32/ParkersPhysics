@@ -166,7 +166,7 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
     <div class="mc-views">
       <div class="mc-seg" role="group" aria-label="Camera">
         <button data-view="overview">Overview</button><button data-view="dayside">Dayside</button>
-        <button data-view="north">North cusp</button><button data-view="south">South cusp</button><button data-view="tail">Tail</button><button data-view="dawn">Dawn terminator</button><button data-view="limb">Sun over the limb</button>
+        <button data-view="north">North cusp</button><button data-view="south">South cusp</button><button data-view="tail">Tail</button><button data-view="dawn">Dawn terminator</button><button data-view="limb">Sun over the limb</button><button data-tour title="A flight through the views; any drag or zoom ends it">▶ Tour</button>
       </div>
     </div>
     <div class="mc-legend">
@@ -174,13 +174,16 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         <label><input type="checkbox" data-layer="lines" checked><i class="line" style="background:#6f7fa6"></i>closed field</label>
         <label><i class="line" style="background:#e76624"></i>cusp (open, dayside)</label>
         <label><i class="line" style="background:#00a888"></i>lobe (open, tail)</label>
+        <label><input type="checkbox" data-layer="flow" checked><i class="line" style="background:linear-gradient(90deg,#e76624,#fff 50%,#e76624)"></i>flow down open lines</label>
         <label><input type="checkbox" data-layer="mp" checked><i style="background:#338ced"></i>magnetopause</label>
-        <label><input type="checkbox" data-layer="bs" checked><i style="background:#9aa6c8"></i>bow shock</label>
+        <label><input type="checkbox" data-layer="bs" checked><i style="background:#9aa6c8"></i>bow shock, quasi-perpendicular</label>
+        <label><i style="background:#f2b26f"></i>quasi-parallel (foreshock)</label>
         <label><input type="checkbox" data-layer="wind" checked><i style="background:#bcd2ff"></i>wind</label>
         <label><i style="background:#eaf3ff"></i>shocked sheath (brighter = denser)</label>
         <label><input type="checkbox" data-layer="ions" checked><i style="background:#ffb27a"></i>cusp ions down</label>
         <label><i style="background:#8fd2ff"></i>mirrored, going back up</label>
         <label><i style="background:#ffd27a"></i>sputter splash</label>
+        <label><input type="checkbox" data-layer="impacts" checked><i style="background:#c79eff"></i>impact memory</label>
         <label><input type="checkbox" data-layer="na" checked><i style="background:#ffc04a"></i>Na atoms</label>
         <label><input type="checkbox" data-layer="haze" checked><i style="background:rgba(255,192,74,.45)"></i>Na glow haze</label>
         <label><input type="checkbox" data-layer="pickup" checked><i style="background:#c99bff"></i>Na⁺ picked up (live)</label>
@@ -221,6 +224,18 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         shows the Planck radiance at 10 µm of the model ground temperature (emissivity taken as 1), in false colour on a log stretch over four
         decades — sunlight is not in it, and neither are the craters (the temperature model does not know them). <b>Bloom</b> is display; it
         starts on with a graphics card and off on a software renderer.</p>
+      <p><b>Fifth pass.</b> The <b>bow shock</b> is coloured by θ<sub>Bn</sub>, the angle between the interplanetary field and the shock's own
+        normal, computed per pixel: below 45° it is <i>quasi-parallel</i> — ions stream back up the field and the shock is a turbulent
+        foreshock (warm, rippled) — above it a thin quasi-perpendicular ramp. At Mercury the spiral is close to radial, so the nose is
+        quasi-parallel, and the foreshock leans to the DAWN flank, as it does at Earth (the spiral trails the Sun's rotation). Flipping the
+        field's sector changes nothing — θ<sub>Bn</sub> does not care which way the field points — but a faster wind straightens the spiral
+        and swings the foreshock toward the nose. Where it is drawn is θ<sub>Bn</sub>; the ripple is display.
+        <b>Impact memory</b> marks where drawn ions (cusp protons and returning Na⁺) struck in the last few seconds — energy per unit
+        area on true cell areas, fading with a 5 s time constant (display; real impacts give off X-rays and secondary electrons, not visible
+        light). The drawn cusp ions ride the field lines drawn in the four noon–midnight and dawn–dusk planes, so the memory traces
+        those planes, not the whole cusp — the ground overlay is the cusp's full footprint. <b>Open field lines</b> are brighter where the field is stronger (log |B| along each traced line) and carry pulses running down
+        to the ground, the way plasma precipitates along them; the pace is display. <b>▶ Tour</b> flies through the views with holds;
+        any drag or zoom ends it.</p>
       <dl class="mc-kv" id="mc-kv-motion" aria-label="What the 3D view is doing"></dl>
     </div>
   </section>

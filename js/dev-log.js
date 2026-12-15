@@ -162,6 +162,8 @@ export const DEV_LOG = [
           'Sodium ions now appear live in the 3D view: each one is born exactly where the sodium simulation ionised an atom, then flown by the same physics as the single-particle paths, so you can watch the solar wind\'s electric field pick them up and fling them away, and the few that come back down flash where they hit the ground.',
           'A thermal-infrared camera shows the planet the way a 10 µm instrument would, straight from the model\'s ground temperatures through Planck\'s law: the night side goes dark and the morning terminator is a steep wall of light.',
           'The sodium cloud now glows as a soft haze that brightens where atoms crowd, and a bloom pass (on with a graphics card) spreads the brightest light the way a lens does. Both are labelled as display.',
+          'The bow shock is now coloured by the angle between the solar wind\'s field and the shock itself: where they run nearly parallel, ions stream back upstream and the shock turns turbulent. At Mercury that is the nose and the dawn flank, as at Earth.',
+          'Where ions strike the ground now leaves a fading violet mark, so you can see the cusp footprints fill in; open field lines brighten where the field is strong and carry pulses down to the ground; and a ▶ Tour button flies through every view (any drag ends it).',
           'Every number carries a badge saying whether it is measured, derived, modelled or assumed, and a table at the bottom lists every coefficient written from memory and not yet checked against its paper.',
       ],
       links: [{ href: 'mercury.html' }] },

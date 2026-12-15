@@ -256,3 +256,57 @@ test('fourth pass: Na⁺ are born from the Monte Carlo and flown live; the 10 µ
     await page.waitForFunction(() => window.__mercuryStage.fx().haze.visible === false);
     expect(errors).toEqual([]);
 });
+
+test('fifth pass: impacts are remembered, the foreshock leans to dawn, open lines flow, the tour flies and a drag ends it', async ({ page }) => {
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__mercuryStage && window.__mercuryStage.fx().impacts.count > 20 && window.__mercuryStage.fx().impacts.lit > 0, null, { timeout: 90_000 });
+    const f = await page.evaluate(() => window.__mercuryStage.fx());
+    expect(f.lines.open).toBeGreaterThan(0);
+    expect(f.lines.flow).toBe(true);
+    await expect(page.locator('#mc-kv-motion')).toContainText('Bow shock quasi-parallel');
+    await expect(page.locator('#mc-kv-motion')).toContainText('Ion impacts remembered');
+    await page.locator('[data-layer="impacts"]').uncheck();
+    await page.waitForFunction(() => window.__mercuryStage.fx().impactOn === 0);
+    // The foreshock in pixels: with only the shock drawn, its dawn flank is warmer than its dusk flank;
+    // with no field (the control) the two match.
+    await page.evaluate(() => { const s = window.__mercuryStage;
+        for (const k of ['lines', 'mp', 'wind', 'ions', 'na', 'haze', 'pickup', 'paths', 'terminator', 'overlay']) s.setLayer(k, false);
+        s.camera.position.set(14, 0.6, 0); s.controls.target.set(0, 0, 0); s.controls.update(); });
+    await page.locator('#mc-stage').scrollIntoViewIfNeeded();
+    const flanks = async () => {
+        await page.waitForTimeout(1500);
+        const pts = await page.evaluate(() => {
+            const s = window.__mercuryStage, cam = s.camera, rect = s.renderer.domElement.getBoundingClientRect();
+            // A point on each flank of the drawn shock, from the stage's own geometry (MSO −y is dawn).
+            const at = (ph) => { const v = cam.position.clone().set(...s.shockPoint(1.15, ph)).project(cam);
+                return [(v.x + 1) / 2 * rect.width, (1 - v.y) / 2 * rect.height]; };
+            return { dawn: at(Math.PI), dusk: at(0) };
+        });
+        const png = await page.locator('#mc-stage canvas').screenshot();
+        return page.evaluate(async ({ b64, pts }) => {
+            const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+            const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+            const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+            // Mean warmth (R − B) over each side of the frame, in a band through the shock's centre.
+            const y0 = Math.round(img.height * 0.2), y1 = Math.round(img.height * 0.55), half = Math.floor(img.width / 2);
+            const side = (x0) => { const d = g.getImageData(x0, y0, half, y1 - y0).data;
+                let w = 0; for (let i = 0; i < d.length; i += 4) w += d[i] - d[i + 2]; return w / (d.length / 4); };
+            const left = side(0), right = side(half);
+            const dawnLeft = pts.dawn[0] < pts.dusk[0];
+            return { dawn: dawnLeft ? left : right, dusk: dawnLeft ? right : left, dawnLeft };
+        }, { b64: png.toString('base64'), pts });
+    };
+    const on = await flanks();
+    await page.evaluate(() => window.__mercuryStage.setIMF(null));
+    const off = await flanks();
+    expect(Math.abs(off.dawn - off.dusk)).toBeLessThan(1.5);
+    expect((on.dawn - on.dusk) - (off.dawn - off.dusk)).toBeGreaterThan(2);
+    // The tour flies, and a drag on the view ends it.
+    await page.click('[data-tour]');
+    await page.waitForFunction(() => window.__mercuryStage.touring && window.__mercuryStage.touring.t > 0.3, null, { timeout: 30_000 });
+    const box = await page.locator('#mc-stage canvas').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.4);
+    await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.45, { steps: 4 }); await page.mouse.up();
+    await page.waitForFunction(() => window.__mercuryStage.touring === null, null, { timeout: 15_000 });
+    expect(errors).toEqual([]);
+});

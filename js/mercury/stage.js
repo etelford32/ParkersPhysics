@@ -80,6 +80,8 @@ const GLOBE_FS = /* glsl */`
     uniform float u_gain; uniform float u_stretch; uniform float u_B0; uniform float u_hOpp;
     uniform sampler2D u_irTex;  // fx.irTone of the model ground temperature, in R
     uniform float u_camIR;      // 0 visible, 1 the 10 µm camera
+    uniform sampler2D u_impact; // fx.createImpactMap tone (energy per area, log), in R
+    uniform float u_impactOn;
     varying vec3 vMso;
     // False-colour ramp for the 10 µm camera (display): black → red → orange → yellow → white.
     vec3 irRamp(float t) {
@@ -127,6 +129,9 @@ const GLOBE_FS = /* glsl */`
         // The relief shows through the overlay: it is tinted by the crater pattern, not painted over it.
         float relief = mix(1.0, clamp(shade * sqrt(relAlbedo), 0.35, 1.4), 0.55);
         col = mix(col, ov.rgb * relief, ov.a * u_overlayOn);
+        // Impact memory (display): where ions struck in the last few seconds, energy per area.
+        float im = texture2D(u_impact, uv).r * u_impactOn;
+        col += im * sqrt(im) * vec3(0.55, 0.38, 0.85) * 0.7;
         gl_FragColor = vec4(col, 1.0);
     }
 `;
@@ -189,9 +194,58 @@ const SHELL_FS = /* glsl */`
     }
 `;
 
+/** The bow shock coloured by θ_Bn (fx.js THETA_BN_GLSL): quasi-parallel warm and rippled (display). */
+const SHOCK_FS = /* glsl */`
+    uniform vec3 u_perp; uniform vec3 u_par; uniform float u_opacity; uniform vec3 u_imf; uniform float u_time;
+    varying vec3 vN; varying vec3 vV; varying vec3 vW;
+    ${FX.THETA_BN_GLSL}
+    float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    float vnoise(vec3 x) {
+        vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+    }
+    void main() {
+        if (dot(vN, vN) < 1e-12) discard;
+        vec3 n = normalize(vN);
+        float w = (dot(u_imf, u_imf) > 0.0) ? foreshockWeight(shockThetaBnDeg(n, u_imf)) : 0.0;
+        float rim = 1.0 - abs(dot(n, normalize(vV)));
+        // The ripple drifts down the flank with the flow (display).
+        float rip = vnoise(vW * 5.0 + vec3(u_time * 0.9, 0.0, 0.0)) * 0.6 + vnoise(vW * 11.0 - vec3(u_time * 1.7, 0.0, 0.0)) * 0.4;
+        float a = u_opacity * (0.25 + 0.75 * rim * rim) * (1.0 + w * (0.6 + 1.6 * rip));
+        vec3 c = mix(u_perp, u_par, w);
+        gl_FragColor = vec4(c * a, a);
+    }
+`;
+const SHOCK_VS = /* glsl */`
+    varying vec3 vN; varying vec3 vV; varying vec3 vW;
+    void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vW = wp.xyz;
+        vN = mat3(modelMatrix) * normal;
+        vV = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+`;
+/** Field lines: brighter where |B| is strong; on open lines, pulses run DOWN toward the ground (display pace). */
+const LINE_VS = /* glsl */`
+    attribute float aS; attribute float aTone; varying float vS; varying float vTone;
+    void main() { vS = aS; vTone = aTone; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+`;
+const LINE_FS = /* glsl */`
+    uniform vec3 u_color; uniform float u_opacity; uniform float u_flow; uniform float u_time;
+    varying float vS; varying float vTone;
+    void main() {
+        float ph = fract((vS + u_time * ${FX.FIELD_TONE.pulseRMs.toFixed(4)}) / ${FX.FIELD_TONE.spacingRM.toFixed(4)});
+        float pulse = u_flow * exp(-pow((ph - 0.5) / 0.07, 2.0));
+        float a = u_opacity * (0.45 + 0.55 * vTone) + 0.5 * pulse;
+        gl_FragColor = vec4(u_color * (0.8 + 0.5 * vTone) + vec3(pulse * 0.55), min(a, 1.0));
+    }
+`;
+
 const COLORS = {
     closed: new THREE.Color('#6f7fa6'), cusp: new THREE.Color('#e76624'), lobe: new THREE.Color('#00a888'),
-    mp: new THREE.Color('#338ced'), bs: new THREE.Color('#9aa6c8'),
+    mp: new THREE.Color('#338ced'), bs: new THREE.Color('#9aa6c8'), bsPar: new THREE.Color('#f2b26f'),
     wind: new THREE.Color('#bcd2ff'), ion: new THREE.Color('#ffb27a'),
     naSputter: new THREE.Color('#ff9a3c'), naPsd: new THREE.Color('#8a7438'),
     dawn: new THREE.Color('#338ced'), dusk: new THREE.Color('#e76624'),
@@ -286,6 +340,14 @@ export function createStage(host) {
     const irTex = new THREE.DataTexture(irData, 72, 90, THREE.RGBAFormat);
     irTex.magFilter = THREE.LinearFilter; irTex.minFilter = THREE.LinearFilter;
     irTex.wrapS = THREE.RepeatWrapping; irTex.needsUpdate = true;
+    // Impact memory (fx.createImpactMap): every drawn landing, fading by an exact exponential.
+    const impacts = FX.createImpactMap();
+    const impactData = new Uint8Array(impacts.nLon * impacts.nLat * 4);
+    const impactTex = new THREE.DataTexture(impactData, impacts.nLon, impacts.nLat, THREE.RGBAFormat);
+    impactTex.magFilter = THREE.LinearFilter; impactTex.minFilter = THREE.LinearFilter;
+    impactTex.wrapS = THREE.RepeatWrapping; impactTex.needsUpdate = true;
+    let impactLit = 0, impactClock = 0;
+    const puSeen = new WeakSet();
     const globeMat = new THREE.ShaderMaterial({
         vertexShader: GLOBE_VS, fragmentShader: GLOBE_FS,
         uniforms: {
@@ -296,6 +358,7 @@ export function createStage(host) {
             u_gain: { value: FX.MERCURY_DISPLAY.gain }, u_stretch: { value: FX.MERCURY_DISPLAY.stretch },
             u_B0: { value: OPPOSITION.B0 }, u_hOpp: { value: OPPOSITION.h },
             u_irTex: { value: irTex }, u_camIR: { value: 0 },
+            u_impact: { value: impactTex }, u_impactOn: { value: 1 },
         },
     });
     const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 120), globeMat);
@@ -307,10 +370,18 @@ export function createStage(host) {
         uniforms: { u_color: { value: color.clone() }, u_opacity: { value: opacity } },
     });
     const mpMesh = new THREE.Mesh(new THREE.BufferGeometry(), shellMat(COLORS.mp, 0.34));
-    const bsMesh = new THREE.Mesh(new THREE.BufferGeometry(), shellMat(COLORS.bs, 0.16));
+    const shockMat = new THREE.ShaderMaterial({
+        vertexShader: SHOCK_VS, fragmentShader: SHOCK_FS, transparent: true, depthWrite: false,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+        uniforms: { u_perp: { value: COLORS.bs.clone() }, u_par: { value: COLORS.bsPar.clone() }, u_opacity: { value: 0.16 },
+            u_imf: { value: new THREE.Vector3() }, u_time: { value: 0 } },
+    });
+    const bsMesh = new THREE.Mesh(new THREE.BufferGeometry(), shockMat);
     scene.add(mpMesh, bsMesh);
 
     const lineGroup = new THREE.Group(); scene.add(lineGroup);
+    const lineTime = { value: 0 };   // shared by every field-line material
+    let lineFlow = true, lineState = { open: 0, closed: 0 };
 
     // ── Glow points + streaks: one material each, shared by every particle kind ──
     const glowMat = new THREE.ShaderMaterial({ vertexShader: GLOW_VS, fragmentShader: GLOW_FS,
@@ -388,7 +459,7 @@ export function createStage(host) {
     let naG = null, naS = null, naMode = 'glow', naShadowed = 0, naShown = 0;
 
     let state = { Rss: 1.3, offset: 0.196, alpha: 0.5, Rbs: 1.9 };
-    const layers = { lines: true, mp: true, bs: true, wind: true, ions: true, na: true, overlay: true, terminator: true, paths: true, pickup: true, haze: true };
+    const layers = { lines: true, mp: true, bs: true, wind: true, ions: true, na: true, overlay: true, terminator: true, paths: true, pickup: true, haze: true, impacts: true, flow: true };
 
     // Terminator ring (x = 0 great circle, just above the ground)
     const termGroup = new THREE.Group(); scene.add(termGroup);
@@ -464,19 +535,29 @@ export function createStage(host) {
 
     function setFieldLines(lines) {
         for (const c of [...lineGroup.children]) { c.geometry.dispose(); lineGroup.remove(c); }
-        const groups = { closed: [], cusp: [], lobe: [] };
+        const groups = { closed: { p: [], s: [], t: [] }, cusp: { p: [], s: [], t: [] }, lobe: { p: [], s: [], t: [] } };
         for (const l of lines) {
-            const pts = l.pts;
+            const pts = l.pts, G = groups[l.kind];
+            const arc = FX.arcLengths(pts);
+            const tone = (k) => l.B ? FX.fieldLineTone(l.B[k]) : 0.5;
             for (let i = 0; i + 5 < pts.length; i += 3) {
+                const k = i / 3;
                 const a = toScene(pts[i], pts[i + 1], pts[i + 2]), b = toScene(pts[i + 3], pts[i + 4], pts[i + 5]);
-                groups[l.kind].push(a.x, a.y, a.z, b.x, b.y, b.z);
+                G.p.push(a.x, a.y, a.z, b.x, b.y, b.z); G.s.push(arc[k], arc[k + 1]); G.t.push(tone(k), tone(k + 1));
             }
         }
+        lineState = { open: 0, closed: 0 };
         for (const k of Object.keys(groups)) {
-            if (!groups[k].length) continue;
-            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(groups[k], 3));
-            const m = new THREE.LineBasicMaterial({ color: COLORS[k], transparent: true, opacity: k === 'closed' ? 0.42 : 0.8 });
-            lineGroup.add(new THREE.LineSegments(g, m));
+            const G = groups[k];
+            if (!G.p.length) continue;
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(G.p, 3));
+            g.setAttribute('aS', new THREE.Float32BufferAttribute(G.s, 1)); g.setAttribute('aTone', new THREE.Float32BufferAttribute(G.t, 1));
+            const m = new THREE.ShaderMaterial({ vertexShader: LINE_VS, fragmentShader: LINE_FS, transparent: true, depthWrite: false,
+                uniforms: { u_color: { value: COLORS[k].clone() }, u_opacity: { value: k === 'closed' ? 0.42 : 0.62 },
+                    u_flow: { value: k === 'closed' ? 0 : (lineFlow ? 1 : 0) }, u_time: lineTime } });
+            const ls = new THREE.LineSegments(g, m); ls.userData.open = k !== 'closed';
+            lineGroup.add(ls);
+            lineState[k === 'closed' ? 'closed' : 'open'] += G.p.length / 6;
         }
         rain = FX.createCuspRain({ lines: lines.filter(l => l.kind === 'cusp' && l.B).map(l => ({ pts: l.pts, B: l.B, hemi: l.lat >= 0 ? 'N' : 'S' })),
             count: ION_N, seed: 5, kTkeV: ionKT });
@@ -537,6 +618,7 @@ export function createStage(host) {
             dotAt(puG, ng++, hx, hz, -hy, COLORS.naIon, 1.25, 0.065);
         }
         for (const F of pu.impacts) {
+            if (!puSeen.has(F)) { puSeen.add(F); impacts.deposit(F.u, F.EeV / 1000); }
             if (ng >= puG.max) break;
             const life = 1 - F.age / FX.PICKUP.flashLife;
             dotAt(puG, ng++, F.u[0] * 1.004, F.u[2] * 1.004, -F.u[1] * 1.004, COLORS.naIonFlash, life * life * 1.1, 0.1 * (0.5 + 0.5 * life));
@@ -555,6 +637,10 @@ export function createStage(host) {
     }
 
     function stepDisplay(dt) {
+        lineTime.value += dt; shockMat.uniforms.u_time.value += dt;
+        impacts.decay(dt);
+        impactClock += dt;
+        if (impactClock > 0.1) { impactClock = 0; impactLit = impacts.texture(impactData).lit; impactTex.needsUpdate = true; }
         const bsGeom = bowShockGeometry(state.Rbs);
         flowGeom = { Rss: state.Rss, alpha: state.alpha, offset: state.offset, bs: bsGeom, compression };
         // Wind: speed 1 upstream (display), the shock's own 1/r behind it.
@@ -579,7 +665,7 @@ export function createStage(host) {
         let nIon = 0;
         if (rain && rain.count) {
             const landings = rain.step(dt);
-            for (const L of landings) { if (layers.ions) splashes.emit(L.u, L.EkeV); splashCount.landings++; }
+            for (const L of landings) { if (layers.ions) splashes.emit(L.u, L.EkeV); splashCount.landings++; impacts.deposit(L.u, L.EkeV); }
             const P = rain.positions;
             for (let i = 0; i < rain.count; i++) {
                 const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
@@ -645,13 +731,16 @@ export function createStage(host) {
         layers[name] = on;
         lineGroup.visible = layers.lines; mpMesh.visible = layers.mp; bsMesh.visible = layers.bs;
         globeMat.uniforms.u_overlayOn.value = layers.overlay ? 1 : 0;
+        globeMat.uniforms.u_impactOn.value = layers.impacts ? 1 : 0;
+        lineFlow = layers.flow;
+        for (const l of lineGroup.children) l.material.uniforms.u_flow.value = (lineFlow && l.userData.open) ? 1 : 0;
         termGroup.visible = layers.terminator; pathGroup.visible = layers.paths;
         applyVisibility();
     }
 
     // One-shot flights
     let flight = null;
-    controls.addEventListener('start', () => { flight = null; });
+    controls.addEventListener('start', () => { flight = null; tour = null; });
     const VIEWS = {
         overview: { pos: [2.6, 2.4, 9.8], target: [-1.0, 0, 0] },
         dayside: { pos: [5.5, 1.2, 2.2], target: [0, 0, 0] },
@@ -663,8 +752,20 @@ export function createStage(host) {
         // is 0.6–0.9° in radius; the planet hides it by ordinary depth testing).
         limb: { pos: [-3.2, 0.06, 1.07], target: [2.0, 0.0, 0.0] },
     };
+    let tour = null;
+    /** The tour (fx.tourSchedule): from where the camera is now through the named views. Any drag ends it. */
+    function startTour() {
+        const here = { pos: camera.position.toArray(), target: controls.target.toArray() };
+        flight = null;
+        tour = { t: 0, sched: FX.tourSchedule([here, ...FX.TOUR.views.map(n => VIEWS[n])]) };
+    }
+    function setIMF(imf) {
+        const v = imf ? toScene(imf.Bx, imf.By, imf.Bz) : new THREE.Vector3();
+        shockMat.uniforms.u_imf.value.copy(v);
+    }
     function flyTo(name) {
         const v = VIEWS[name]; if (!v) return;
+        tour = null;
         flight = { t: 0, from: camera.position.clone(), to: new THREE.Vector3(...v.pos),
             tFrom: controls.target.clone(), tTo: new THREE.Vector3(...v.target) };
     }
@@ -720,6 +821,12 @@ export function createStage(host) {
 
     const inv = new THREE.Vector3();
     function render(dt) {
+        if (tour) {
+            tour.t += Math.min(dt, 0.1);
+            const q = FX.tourAt(tour.sched, tour.t);
+            camera.position.set(...q.pos); controls.target.set(...q.target);
+            if (q.done) tour = null;
+        }
         if (flight) {
             flight.t = Math.min(1, flight.t + dt / 1.4);
             const e = flight.t < 0.5 ? 2 * flight.t * flight.t : 1 - Math.pow(-2 * flight.t + 2, 2) / 2;
@@ -737,6 +844,10 @@ export function createStage(host) {
     return { renderer, scene, camera, controls, buildShells, setFieldLines, setOverlay, setSubsolarLon,
         setSodium, setSodiumMode, setPaths, stepDisplay, setLayer, flyTo, render, layers,
         setSunlight, setIonTemperature, setWindGeometry, setRadiation, setPickupIons, setThermalIR, setCamera,
+        setIMF, startTour,
+        /** A point on the drawn bow shock (polar angle th about its focus, azimuth ph about x), scene coords. */
+        shockPoint(th, ph) { const g = bowShockGeometry(state.Rbs), r = g.r(th), rho = r * Math.sin(th);
+            return toScene(g.focusX + r * Math.cos(th), rho * Math.cos(ph), state.offset + rho * Math.sin(ph)).toArray(); }, get touring() { return tour ? { t: tour.t, duration: tour.sched.duration } : null; },
         setBloom(on) { if (post) post.on = !!on; else if (on) initPost().catch(() => {}); },
         get bloomAvailable() { return !!post; }, get software() { return software; },
         get state() { return state; }, get pathCount() { return pathGroup.children.length; },
@@ -747,6 +858,9 @@ export function createStage(host) {
                 splashAtoms: splashes.atoms.length, flashes: splashes.flashes.length, landings: splashCount.landings,
                 compression, globeIllum: globeMat.uniforms.u_illum.value, pickup: puState, camMode,
                 haze: hazeG ? { drawn: hazeG.pts.geometry.drawRange.count, visible: hazeG.pts.visible } : null,
-                bloom: post ? post.on : false };
+                bloom: post ? post.on : false,
+                impacts: { total: impacts.total, count: impacts.count, lit: impactLit, tauS: impacts.tauS },
+                lines: { ...lineState, flow: lineFlow }, impactOn: globeMat.uniforms.u_impactOn.value,
+                shockImf: shockMat.uniforms.u_imf.value.toArray(), tour: tour ? { t: tour.t, duration: tour.sched.duration } : null };
         } };
 }

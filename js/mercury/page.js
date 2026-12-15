@@ -18,7 +18,7 @@ import * as TH from './thermal.js';
 import * as FX from './fx.js';
 import { ION_HEATING, speedKms } from './plasma.js';
 import { flyNeutral, makeIonFields, pushIon, cuspIon } from './trajectories.js';
-import { buildModel, imfMSO, traceFromSurface } from './magnetosphere.js';
+import { buildModel, imfMSO, traceFromSurface, bowShockGeometry } from './magnetosphere.js';
 import { mulberry32 } from '../moon-exosphere-hops.js';
 
 const $ = (id) => document.getElementById(id);
@@ -207,6 +207,9 @@ function render() {
         stage.setThermalIR(FX.irTexture(a.cells.tempK));
         // Live pick-up ions fly in the section-7 fields (the same makeIonFields).
         const imfNow = imfMSO(w, settings.knobs.sector);
+        // The bow shock is coloured by θ_Bn against this field (fx.js THETA_BN_GLSL).
+        stage.setIMF(imfNow);
+        foreshock = FX.foreshockShare(bowShockGeometry(a.Rbs), imfNow);
         const ionFields = makeIonFields(buildModel({ pdynNPa: w.pdynNPa, imf: imfNow, kPen: settings.knobs.kPen }), imfNow, w.v);
         if (pickup) pickup.setFields(ionFields); else pickup = FX.createPickupIons({ fields: ionFields });
     }
@@ -653,6 +656,7 @@ function wire() {
     }));
     document.querySelectorAll('[data-layer]').forEach(el => el.addEventListener('change', () => stage && stage.setLayer(el.dataset.layer, el.checked)));
     document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => stage && stage.flyTo(b.dataset.view)));
+    document.querySelectorAll('[data-tour]').forEach(b => b.addEventListener('click', () => stage && stage.startTour()));
     $('mc-speed').addEventListener('input', (ev) => { $('mc-speed-o').textContent = `${ev.target.value} min/s`; });
     window.addEventListener('resize', () => { if (assembled) drawCharts(); });
 }
@@ -753,7 +757,7 @@ async function boot() {
     };
     requestAnimationFrame(frame);
 }
-let lastSim = 0, naGlowBuf = null, naTailBuf = null, lastMotion = 0, pickup = null;
+let lastSim = 0, naGlowBuf = null, naTailBuf = null, lastMotion = 0, pickup = null, foreshock = null;
 // ── The 3D view's lighting and motion, in numbers (every one from mercury/fx.js) ──
 function renderMotion() {
     const t = performance.now(); if (!stage || t - lastMotion < 700) return; lastMotion = t;
@@ -777,6 +781,8 @@ function renderMotion() {
         rows.push(['Na⁺ picked up, drawn now', `${su.live} ions · ${su.born} born of ${su.offered} ionisations offered (${su.keptShare != null ? (100 * su.keptShare).toFixed(0) : '–'}% kept)`, 'modelled', `trajectories.js Boris step · ${FX.PICKUP.timeScale}× real time`]);
         if (su.ended >= 20) rows.push(['Na⁺ that came back to the ground', `${(100 * su.returnShare).toFixed(0)}% of ${su.ended} ended · mean impact ${fmt(su.meanReturnEeV, 2)} eV`, 'modelled', 'the rest left the 9 R_M box']);
     }
+    if (foreshock) rows.push(['Bow shock quasi-parallel (foreshock)', `${(100 * foreshock.share).toFixed(0)}% of the dayside shock · θ_Bn ${foreshock.noseThetaDeg.toFixed(0)}° at the nose`, 'derived', `θ_Bn < ${FX.FORESHOCK.thetaDeg}° against the IMF, area-weighted`]);
+    if (f.impacts) rows.push(['Ion impacts remembered', `${f.impacts.lit} cells lit · ${f.impacts.count} landings so far`, 'modelled', `energy per area, fading with τ = ${f.impacts.tauS} s (display)`]);
     if (f.camMode === 'ir') rows.push(['10 µm camera', `Planck radiance of the model ground · 700 K → 1, ${FX.IR_CAMERA.decades} decades`, 'derived', 'emissivity 1 (assumed)']);
     rows.push(['Sodium thrown up by landings now', `${f.splashAtoms} atoms in flight`, 'modelled', `drawn ${FX.SPLASH.atomsPerLanding} per landing · ${FX.SPLASH.timeScale}× time`]);
     $('mc-kv-motion').innerHTML = kv(rows);

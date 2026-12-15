@@ -523,3 +523,241 @@ export function irTexture(tempK, out = null) {
     for (let c = 0; c < n; c++) { out[c * 4] = Math.round(255 * irTone(tempK[c])); out[c * 4 + 3] = 255; }
     return out;
 }
+
+// ── Fifth pass (2026-12-15) ─────────────────────────────────────────────────
+//
+// 8. THE IMPACT MEMORY (`createImpactMap`). Where ions are striking the ground
+//    NOW: every drawn landing (cusp rain, returning Na⁺) deposits its energy in
+//    the cell it hit, on the globe's own Sun-fixed lon/lat layout, and the
+//    memory fades by an EXACT exponential. Drawn as energy per unit AREA —
+//    cell areas are the true spherical areas (counts per cell would pile up at
+//    the poles, where cells are small: the gate's negative control). DISPLAY:
+//    the fade time `IMPACTS.tauS` and the log stretch. Real impacts give off
+//    X-rays and secondary electrons, not a visible glow — this is a map.
+//    Each landing is spread over a Gaussian of FIXED ANGULAR width
+//    (`IMPACTS.kernelDeg`, display) whose weights are normalised so it adds
+//    exactly its energy: deposited into one cell, a landing near the pole —
+//    where cells are slivers — drew as a spike a hundred times brighter.
+//
+// 9. THE SHOCK'S OBLIQUITY (`shockThetaBnDeg`, `foreshockShare`). θ_Bn — the
+//    angle between the IMF and the bow shock's local normal — decides what the
+//    shock looks like: quasi-perpendicular (> 45°) is a thin ramp,
+//    quasi-parallel (< 45°) lets ions stream back upstream and is turbulent
+//    (the foreshock). At Mercury the Parker spiral is only ~20° from radial,
+//    so the NOSE is quasi-parallel (the same θ_Bn plasma.js `noseChain`
+//    uses — gated), and the foreshock leans to the DAWN flank (−y), as at
+//    Earth, in either sector (gated). The shock surface is coloured by θ_Bn per fragment
+//    (`THETA_BN_GLSL`, the same constants); the ripple drawn on the
+//    quasi-parallel part is DISPLAY. Flipping the IMF changes nothing (|n·b̂|).
+//
+// 10. FIELD-LINE TONE (`fieldLineTone`). Open lines are drawn brighter where
+//    the field is stronger (log |B| along the TRACED line, the model's own),
+//    with pulses running DOWN toward the ground — the way plasma precipitates
+//    along them. The pace is DISPLAY.
+//
+// 11. THE TOUR (`tourSchedule`, `tourAt`). One-shot flights through the
+//    named views with holds between them; continuous by construction (gated).
+//    The page may START it; any drag or zoom ends it.
+
+export const IMPACTS = Object.freeze({ nLon: 144, nLat: 72, tauS: 5, decades: 3, kernelDeg: 2.5 });
+
+/** Equirectangular cell of a unit MSO direction: lon = atan2(y, x) (0 at noon), the globe's layout. */
+export function impactCell(u, nLon = IMPACTS.nLon, nLat = IMPACTS.nLat) {
+    const r = Math.hypot(u[0], u[1], u[2]) || 1;
+    const lat = Math.asin(Math.max(-1, Math.min(1, u[2] / r)));
+    const lon = Math.atan2(u[1], u[0]);
+    const i = Math.min(nLon - 1, Math.floor((lon + Math.PI) / (2 * Math.PI) * nLon));
+    const j = Math.min(nLat - 1, Math.floor((lat + Math.PI / 2) / Math.PI * nLat));
+    return j * nLon + i;
+}
+
+/** Areas of the cells on the unit sphere (sum 4π): 2π/nLon · (sin lat₂ − sin lat₁). */
+export function impactCellAreas(nLon = IMPACTS.nLon, nLat = IMPACTS.nLat) {
+    const a = new Float64Array(nLon * nLat);
+    for (let j = 0; j < nLat; j++) {
+        const s1 = Math.sin(-Math.PI / 2 + j * Math.PI / nLat), s2 = Math.sin(-Math.PI / 2 + (j + 1) * Math.PI / nLat);
+        for (let i = 0; i < nLon; i++) a[j * nLon + i] = 2 * Math.PI / nLon * (s2 - s1);
+    }
+    return a;
+}
+
+export function createImpactMap({ nLon = IMPACTS.nLon, nLat = IMPACTS.nLat, tauS = IMPACTS.tauS, kernelDeg = IMPACTS.kernelDeg } = {}) {
+    const E = new Float64Array(nLon * nLat);
+    const area = impactCellAreas(nLon, nLat);
+    // Cell centres as unit vectors (the dot product is the angular distance).
+    const cx = new Float64Array(nLon * nLat), cy = new Float64Array(nLon * nLat), cz = new Float64Array(nLon * nLat);
+    for (let j = 0; j < nLat; j++) for (let i = 0; i < nLon; i++) {
+        const lat = -Math.PI / 2 + (j + 0.5) * Math.PI / nLat, lon = -Math.PI + (i + 0.5) * 2 * Math.PI / nLon, c = j * nLon + i;
+        cx[c] = Math.cos(lat) * Math.cos(lon); cy[c] = Math.cos(lat) * Math.sin(lon); cz[c] = Math.sin(lat);
+    }
+    const sig = kernelDeg * Math.PI / 180, reach = 3 * sig, cosReach = Math.cos(reach);
+    const wBuf = new Float64Array(nLon * nLat), idx = new Int32Array(nLon * nLat);
+    let total = 0, count = 0;
+    return {
+        nLon, nLat, tauS, kernelDeg, E, area,
+        deposit(u, energy = 1) {
+            if (!(energy > 0)) return;
+            const r = Math.hypot(u[0], u[1], u[2]) || 1, ux = u[0] / r, uy = u[1] / r, uz = u[2] / r;
+            if (!(sig > 0)) { E[impactCell(u, nLon, nLat)] += energy; total += energy; count++; return; }
+            const lat = Math.asin(Math.max(-1, Math.min(1, uz)));
+            const j0 = Math.max(0, Math.floor((lat - reach + Math.PI / 2) / Math.PI * nLat));
+            const j1 = Math.min(nLat - 1, Math.floor((lat + reach + Math.PI / 2) / Math.PI * nLat));
+            let m = 0, wsum = 0;
+            for (let j = j0; j <= j1; j++) for (let i = 0; i < nLon; i++) {
+                const c = j * nLon + i, d = cx[c] * ux + cy[c] * uy + cz[c] * uz;
+                if (d < cosReach) continue;
+                const a = Math.acos(Math.min(1, d)), w = Math.exp(-0.5 * (a / sig) ** 2) * area[c];
+                wBuf[m] = w; idx[m++] = c; wsum += w;
+            }
+            if (!(wsum > 0)) { E[impactCell(u, nLon, nLat)] += energy; }
+            else for (let k = 0; k < m; k++) E[idx[k]] += energy * wBuf[k] / wsum;
+            total += energy; count++;
+        },
+        /** Exact exponential fade over dt (any frame rate gives the same memory). */
+        decay(dt) {
+            if (!(dt > 0)) return;
+            const f = Math.exp(-dt / tauS);
+            for (let c = 0; c < E.length; c++) E[c] *= f;
+            total *= f;
+        },
+        get total() { return total; }, get count() { return count; },
+        density(c) { return E[c] / area[c]; },
+        /** RGBA bytes (tone in R and A), log stretch over `decades` below the brightest cell. */
+        texture(out = null, decades = IMPACTS.decades) {
+            const n = E.length;
+            if (!out || out.length !== n * 4) out = new Uint8Array(n * 4);
+            let peak = 0;
+            for (let c = 0; c < n; c++) { const d = E[c] / area[c]; if (d > peak) peak = d; }
+            let lit = 0;
+            for (let c = 0; c < n; c++) {
+                const d = E[c] / area[c];
+                const t = peak > 0 && d > 0 ? Math.max(0, 1 + Math.log10(d / peak) / decades) : 0;
+                const b = Math.round(255 * t);
+                out[c * 4] = b; out[c * 4 + 1] = b; out[c * 4 + 2] = b; out[c * 4 + 3] = b;
+                if (b > 0) lit++;
+            }
+            return { rgba: out, lit, peak };
+        },
+    };
+}
+
+/** θ_Bn in degrees from a shock normal and a field vector (any lengths, either sign). */
+export function shockThetaBnDeg(n, b) {
+    const nn = Math.hypot(n[0], n[1], n[2]), bb = Math.hypot(b[0], b[1], b[2]);
+    if (!(nn > 0) || !(bb > 0)) return NaN;
+    const c = Math.abs(n[0] * b[0] + n[1] * b[1] + n[2] * b[2]) / (nn * bb);
+    return Math.acos(Math.min(1, c)) * 180 / Math.PI;
+}
+/** Quasi-parallel below 45°; the drawn ripple fades in across `width` (display). */
+export const FORESHOCK = Object.freeze({ thetaDeg: 45, widthDeg: 10 });
+export function foreshockWeight(thetaDeg) {
+    const lo = FORESHOCK.thetaDeg - FORESHOCK.widthDeg / 2, hi = FORESHOCK.thetaDeg + FORESHOCK.widthDeg / 2;
+    const t = Math.max(0, Math.min(1, (hi - thetaDeg) / (hi - lo)));
+    return t * t * (3 - 2 * t);
+}
+/** GLSL twin of shockThetaBnDeg + foreshockWeight (the constants interpolated — never retyped). */
+export const THETA_BN_GLSL = /* glsl */`
+    float shockThetaBnDeg(vec3 n, vec3 b) {
+        float c = abs(dot(n, b)) / max(length(n) * length(b), 1e-20);
+        return degrees(acos(min(1.0, c)));
+    }
+    float foreshockWeight(float thetaDeg) {
+        return smoothstep(${(FORESHOCK.thetaDeg + FORESHOCK.widthDeg / 2).toFixed(4)}, ${(FORESHOCK.thetaDeg - FORESHOCK.widthDeg / 2).toFixed(4)}, thetaDeg);
+    }
+`;
+
+/**
+ * The bow shock's outward normal at polar angle θ (about the conic's focus) and azimuth φ about x,
+ * in MSO, from the conic r(θ) = p/(1+ε cos θ). Exact: n ∝ (dρ/dθ, −dx/dθ) rotated about x.
+ */
+export function bowShockNormal(geom, th, ph) {
+    const r = geom.r(th), dr = geom.p * geom.eps * Math.sin(th) / (1 + geom.eps * Math.cos(th)) ** 2;
+    const dx = dr * Math.cos(th) - r * Math.sin(th), drho = dr * Math.sin(th) + r * Math.cos(th);
+    // (x, ρ) tangent (dx, dρ); outward normal (dρ, −dx) — away from the focus.
+    let nx = drho, nr = -dx;
+    if (nx * Math.cos(th) + nr * Math.sin(th) < 0) { nx = -nx; nr = -nr; }
+    return [nx, nr * Math.cos(ph), nr * Math.sin(ph)];
+}
+
+/**
+ * The quasi-parallel share of the dayside shock (x > 0), area-weighted, and θ_Bn at the nose.
+ * @param geom  magnetosphere.js bowShockGeometry   @param imf {Bx,By,Bz} MSO
+ */
+export function foreshockShare(geom, imf, { nTh = 90, nPh = 72 } = {}) {
+    const b = [imf.Bx, imf.By, imf.Bz];
+    let qpar = 0, all = 0;
+    for (let i = 0; i < nTh; i++) {
+        const th = (i + 0.5) / nTh * Math.PI * 0.75;
+        const r = geom.r(th), x = geom.focusX + r * Math.cos(th);
+        if (x <= 0) continue;
+        const rho = r * Math.sin(th);
+        const dr = geom.p * geom.eps * Math.sin(th) / (1 + geom.eps * Math.cos(th)) ** 2;
+        const ds = Math.hypot(dr, r) * (Math.PI * 0.75 / nTh);
+        for (let j = 0; j < nPh; j++) {
+            const ph = (j + 0.5) / nPh * 2 * Math.PI;
+            const dA = ds * rho * 2 * Math.PI / nPh;
+            all += dA;
+            if (shockThetaBnDeg(bowShockNormal(geom, th, ph), b) < FORESHOCK.thetaDeg) qpar += dA;
+        }
+    }
+    return { share: all > 0 ? qpar / all : 0, noseThetaDeg: shockThetaBnDeg([1, 0, 0], b) };
+}
+
+/** Field-line tone 0…1 from |B| (nT): log between `lo` and `hi` (display). */
+export const FIELD_TONE = Object.freeze({ lo: 5, hi: 400, pulseRMs: 0.9, spacingRM: 0.8 });
+export function fieldLineTone(BnT) {
+    if (!(BnT > 0)) return 0;
+    return Math.max(0, Math.min(1, Math.log(BnT / FIELD_TONE.lo) / Math.log(FIELD_TONE.hi / FIELD_TONE.lo)));
+}
+/** Arc length along a polyline (flat x,y,z), cumulative, from its first point. */
+export function arcLengths(pts) {
+    const n = pts.length / 3, s = new Float32Array(n);
+    for (let k = 1; k < n; k++) {
+        const j = k * 3;
+        s[k] = s[k - 1] + Math.hypot(pts[j] - pts[j - 3], pts[j + 1] - pts[j - 2], pts[j + 2] - pts[j - 1]);
+    }
+    return s;
+}
+
+/** The tour: names, seconds of flight, seconds held. */
+export const TOUR = Object.freeze({ views: ['overview', 'dayside', 'north', 'dawn', 'limb', 'tail', 'overview'], flyS: 3.2, holdS: 2.4 });
+/** Segments [{from, to, t0, t1, hold}] over `views` (objects {pos, target}). */
+export function tourSchedule(views, { flyS = TOUR.flyS, holdS = TOUR.holdS } = {}) {
+    const seg = []; let t = 0;
+    for (let k = 0; k + 1 < views.length; k++) {
+        seg.push({ from: views[k], to: views[k + 1], t0: t, t1: t + flyS, hold: false }); t += flyS;
+        if (k + 2 < views.length) { seg.push({ from: views[k + 1], to: views[k + 1], t0: t, t1: t + holdS, hold: true }); t += holdS; }
+    }
+    return { seg, duration: t };
+}
+const ease = (x) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const lerp3 = (a, b, e) => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** Rotate unit a toward unit b by the fraction e of the angle between them (over the top when opposite). */
+function slerpDir(a, b, e) {
+    const c = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+    let k = cross3(a, b), kl = Math.hypot(...k);
+    if (kl < 1e-6) {                                   // parallel or opposite: turn about an axis ⟂ a, through +y
+        if (c > 0) return a.slice();
+        k = cross3(a, Math.abs(a[1]) < 0.9 ? [0, 1, 0] : [0, 0, 1]); kl = Math.hypot(...k);
+    }
+    k = k.map(v => v / kl);
+    const ang = Math.acos(c) * e, ca = Math.cos(ang), sa = Math.sin(ang), kxa = cross3(k, a);
+    const kd = k[0] * a[0] + k[1] * a[1] + k[2] * a[2];
+    return a.map((v, i) => v * ca + kxa[i] * sa + k[i] * kd * (1 - ca));
+}
+/** Pose at time t: { pos, target, done, index }. The offset from the target turns on a great circle (slerp) and its length moves in log. */
+export function tourAt(sched, t) {
+    const { seg, duration } = sched;
+    if (!seg.length) return null;
+    if (t >= duration) { const s = seg[seg.length - 1]; return { pos: s.to.pos.slice(), target: s.to.target.slice(), done: true, index: seg.length - 1 }; }
+    let k = 0; while (k + 1 < seg.length && t >= seg[k].t1) k++;
+    const s = seg[k], e = ease(Math.max(0, Math.min(1, (t - s.t0) / (s.t1 - s.t0))));
+    const target = lerp3(s.from.target, s.to.target, e);
+    // Offsets from each target, radius interpolated in LOG (a straight chord cuts through the planet).
+    const oa = s.from.pos.map((v, i) => v - s.from.target[i]), ob = s.to.pos.map((v, i) => v - s.to.target[i]);
+    const ra = Math.hypot(...oa), rb = Math.hypot(...ob);
+    const dir = slerpDir(oa.map(v => v / ra), ob.map(v => v / rb), e);
+    const r = Math.exp(Math.log(ra) + (Math.log(rb) - Math.log(ra)) * e);
+    return { pos: dir.map((v, i) => target[i] + v * r), target, done: false, index: k };
+}

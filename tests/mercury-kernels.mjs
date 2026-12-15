@@ -638,4 +638,112 @@ console.log('What the 3D view animates, fourth pass (pick-up ions, the 10 µm ca
     ok(`the 10 µm camera is Planck's law: 700 K ground is ${ratio.toExponential(1)}× brighter than 100 K, the tone is monotone and 1 at the reference`);
 }
 
+// ── Fifth pass: the impact memory, the shock's obliquity, field-line tone, the tour ──
+console.log('\nfx.js fifth pass');
+{
+    // 1. The impact memory fades by an exact exponential, at any frame rate.
+    const im = Fx.createImpactMap({ tauS: 4 });
+    const rnd = Fx.mulberry(3);
+    const dir = () => { const u = rnd() * 2 - 1, t = rnd() * 2 * Math.PI, s = Math.sqrt(1 - u * u); return [s * Math.cos(t), s * Math.sin(t), u]; };
+    for (let k = 0; k < 500; k++) im.deposit(dir(), 2);
+    const T0 = im.total;
+    close(T0, 1000, 1e-12, 'deposited');
+    for (let k = 0; k < 37; k++) im.decay(0.1);
+    const im2 = Fx.createImpactMap({ tauS: 4 }); im2.deposit([1, 0, 0], 1000); im2.decay(3.7);
+    close(im.total, 1000 * Math.exp(-3.7 / 4), 1e-12, 'decay of the total');
+    close(im2.total, im.total, 1e-12, 'one step vs 37');
+    let sum = 0; for (const e of im.E) sum += e; close(sum, im.total, 1e-12, 'cells sum to the total');
+    // Cell areas are the sphere's.
+    let A = 0; for (const a of im.area) A += a; close(A, 4 * Math.PI, 1e-12, 'areas sum to 4π');
+    // The globe's layout: noon is the middle column, north the top row.
+    const noon = Fx.impactCell([1, 0, 0]), north = Fx.impactCell([0, 0, 1]);
+    assert.equal(noon % Fx.IMPACTS.nLon, Fx.IMPACTS.nLon / 2, 'noon in the middle column');
+    assert.equal(Math.floor(north / Fx.IMPACTS.nLon), Fx.IMPACTS.nLat - 1, 'north in the top row');
+    // Uniform impacts on the sphere draw a FLAT map in energy per area; per cell they pile at the equator.
+    const flat = Fx.createImpactMap({ nLon: 24, nLat: 12, kernelDeg: 0 });
+    for (let k = 0; k < 200000; k++) flat.deposit(dir(), 1);
+    const band = (j, perArea) => { let s = 0; for (let i = 0; i < 24; i++) { const c = j * 24 + i; s += perArea ? flat.density(c) : flat.E[c]; } return s / 24; };
+    const polarArea = band(11, true), eqArea = band(6, true), polarCount = band(11, false), eqCount = band(6, false);
+    assert.ok(Math.abs(polarArea / eqArea - 1) < 0.06, `per area flat: ${polarArea / eqArea}`);
+    assert.ok(polarCount / eqCount < 0.2, `negative control: counts per cell are not flat (${polarCount / eqCount})`);
+    // A landing at the pole spreads over a fixed ANGLE: its peak density matches one at the equator.
+    const peakOf = (u) => { const m = Fx.createImpactMap(); m.deposit(u, 1); let pk = 0, sm = 0;
+        for (let c = 0; c < m.E.length; c++) { pk = Math.max(pk, m.density(c)); sm += m.E[c]; } return { pk, sm }; };
+    const eq = peakOf([1, 0, 0]), po = peakOf([0.02, 0, 1]);
+    close(eq.sm, 1, 1e-12, 'kernel conserves energy'); close(po.sm, 1, 1e-12, 'kernel conserves energy at the pole');
+    assert.ok(Math.abs(po.pk / eq.pk - 1) < 0.4, `pole vs equator peak ${po.pk / eq.pk}`);
+    const spike = (u) => { const m = Fx.createImpactMap({ kernelDeg: 0 }); m.deposit(u, 1); let pk = 0; for (let c = 0; c < m.E.length; c++) pk = Math.max(pk, m.density(c)); return pk; };
+    const spikeRatio = spike([0.02, 0, 1]) / spike([1, 0, 0]);
+    assert.ok(spikeRatio > 20, `negative control: one cell per landing spikes at the pole (${spikeRatio})`);
+    ok(`the impact memory fades as e^(−t/τ) whatever the frame rate; uniform impacts draw a flat map per area (pole/equator ${(polarArea / eqArea).toFixed(3)}; per cell ${(polarCount / eqCount).toFixed(3)}); a landing at the pole peaks ${(po.pk / eq.pk).toFixed(2)}× one at the equator (one cell each: ${spikeRatio.toFixed(0)}×)`);
+
+    // 2. θ_Bn: the nose of the shock is quasi-parallel at Mercury, as noseChain says.
+    const w = W.windAt(0.387, W.PRESETS.slow);
+    for (const sector of [1, -1]) {
+        const imf = Mg.imfMSO(w, sector);
+        const fs = Fx.foreshockShare(Mg.bowShockGeometry(1.9), imf);
+        close(fs.noseThetaDeg, P.noseChain(w).thetaBn, 1e-9, 'nose θ_Bn = noseChain');
+        assert.ok(fs.noseThetaDeg < 45, 'nose quasi-parallel');
+    }
+    // Flipping the field changes nothing; the shock normal is a unit outward normal of the conic.
+    const g = Mg.bowShockGeometry(1.9);
+    const n0 = Fx.bowShockNormal(g, 0, 0);
+    close(n0[0] / Math.hypot(...n0), 1, 1e-12, 'nose normal along +x');
+    for (const th of [0.3, 0.9, 1.6]) {
+        const n = Fx.bowShockNormal(g, th, 0.4), h = 1e-6;
+        const pt = (t) => { const r = g.r(t); return [g.focusX + r * Math.cos(t), r * Math.sin(t) * Math.cos(0.4), r * Math.sin(t) * Math.sin(0.4)]; };
+        const a = pt(th - h), b = pt(th + h), tan = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const dt = (n[0] * tan[0] + n[1] * tan[1] + n[2] * tan[2]) / (Math.hypot(...n) * Math.hypot(...tan));
+        assert.ok(Math.abs(dt) < 1e-6, `normal ⟂ tangent at θ ${th}`);
+        const out = pt(th).map((v, i) => v - [g.focusX, 0, 0][i]);
+        assert.ok(n[0] * out[0] + n[1] * out[1] + n[2] * out[2] > 0, 'outward');
+    }
+    close(Fx.shockThetaBnDeg([0.3, 1, 0], [1, 2, 3]), Fx.shockThetaBnDeg([0.3, 1, 0], [-1, -2, -3]), 1e-12, 'sign of B');
+    // Radial IMF: the whole subsolar cap is quasi-parallel; a field across the flow leaves the nose perpendicular.
+    const rad = Fx.foreshockShare(g, { Bx: -5, By: 0, Bz: 0 }), perp = Fx.foreshockShare(g, { Bx: 0, By: 0, Bz: 5 });
+    assert.ok(rad.share > 0.5 && perp.share < rad.share && perp.noseThetaDeg === 90, `radial ${rad.share} perp ${perp.share}`);
+    // The foreshock leans to DAWN (−y in MSO), as at Earth, in either sector; a faster wind straightens the spiral.
+    for (const sector of [1, -1]) {
+        const b = Mg.imfMSO(w, sector), bv = [b.Bx, b.By, b.Bz];
+        const dawn = Fx.shockThetaBnDeg(Fx.bowShockNormal(g, 0.8, Math.PI), bv), dusk = Fx.shockThetaBnDeg(Fx.bowShockNormal(g, 0.8, 0), bv);
+        assert.ok(dawn < 20 && dusk > 40, `sector ${sector}: dawn ${dawn} dusk ${dusk}`);
+    }
+    const fast = W.windAt(0.387, W.PRESETS.fast);
+    assert.ok(Fx.foreshockShare(g, Mg.imfMSO(fast, 1)).noseThetaDeg < Fx.foreshockShare(g, Mg.imfMSO(w, 1)).noseThetaDeg, 'faster wind, more radial');
+    // The GLSL twin carries the same constants.
+    assert.ok(Fx.THETA_BN_GLSL.includes((Fx.FORESHOCK.thetaDeg + Fx.FORESHOCK.widthDeg / 2).toFixed(4)), 'GLSL constants');
+    close(Fx.foreshockWeight(Fx.FORESHOCK.thetaDeg), 0.5, 1e-12, 'weight 0.5 at 45°');
+    const fsNow = Fx.foreshockShare(g, Mg.imfMSO(w, 1));
+    ok(`θ_Bn at the shock's nose is ${fsNow.noseThetaDeg.toFixed(1)}° (= noseChain's); ${(100 * fsNow.share).toFixed(0)}% of the dayside shock is quasi-parallel (radial IMF ${(100 * rad.share).toFixed(0)}%, IMF across the flow ${(100 * perp.share).toFixed(0)}%)`);
+
+    // 3. Field-line tone and arc length.
+    assert.equal(Fx.fieldLineTone(Fx.FIELD_TONE.lo), 0); assert.equal(Fx.fieldLineTone(Fx.FIELD_TONE.hi), 1);
+    assert.ok(Fx.fieldLineTone(50) > Fx.fieldLineTone(20));
+    const s = Fx.arcLengths(new Float32Array([0, 0, 0, 3, 4, 0, 3, 4, 2]));
+    close(s[2], 7, 1e-6, 'arc length');
+    ok('field-line tone is log |B| between the stated limits; arc length is exact on a polyline');
+
+    // 4. The tour is continuous, holds still, and never enters the planet.
+    const V = { a: { pos: [2.6, 2.4, 9.8], target: [-1, 0, 0] }, b: { pos: [5.5, 1.2, 2.2], target: [0, 0, 0] },
+        c: { pos: [-3.2, 0.06, 1.07], target: [2, 0, 0] }, d: { pos: [-2, 4, 17], target: [-5, 0, 0] } };
+    const sch = Fx.tourSchedule([V.a, V.b, V.c, V.d, V.a], { flyS: 2, holdS: 1 });
+    close(sch.duration, 4 * 2 + 3 * 1, 1e-12, 'duration');
+    let minR = Infinity;
+    const jumpAt = (dt) => { let prevP = null, m = 0;
+        for (let t = 0; t <= sch.duration; t += dt) {
+            const q = Fx.tourAt(sch, t);
+            if (prevP) m = Math.max(m, Math.hypot(q.pos[0] - prevP[0], q.pos[1] - prevP[1], q.pos[2] - prevP[2]));
+            minR = Math.min(minR, Math.hypot(...q.pos)); prevP = q.pos;
+        } return m; };
+    const maxJump = jumpAt(0.002), half = jumpAt(0.001);
+    // Continuous: halving the step halves the largest jump (a jump would not shrink).
+    assert.ok(half / maxJump < 0.6, `continuous (${maxJump} → ${half})`);
+    const h1 = Fx.tourAt(sch, 2.2), h2 = Fx.tourAt(sch, 2.8);
+    assert.deepEqual(h1.pos, h2.pos, 'a hold holds');
+    close(Fx.tourAt(sch, 2).pos[0], V.b.pos[0], 1e-9, 'arrives exactly');
+    assert.ok(minR > 1.3, `never inside the planet (${minR})`);
+    assert.ok(Fx.tourAt(sch, sch.duration + 1).done);
+    ok(`the tour is continuous (its largest step halves with the time step: ${maxJump.toFixed(3)} → ${half.toFixed(3)} R_M), holds still, arrives exactly and stays ${minR.toFixed(2)} R_M from the centre`);
+}
+
 console.log(`\n${passed} checks passed`);
