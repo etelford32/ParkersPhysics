@@ -314,6 +314,20 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     veil.position.copy(centre); veil.renderOrder = 2; scene.add(veil);
     let veilKey = '';
     const VEIL_X = DUSTX;
+    // the polar vortexes (dust-zonal.js VORTEX): a ring at the vortex edge about each 66 Ma pole, on the veil's shell, as strong as the vortex
+    const vortexRings = ['north', 'south'].map((h) => {
+        const la = IMPACT_LAT_DEG * Math.PI / 180, p = new THREE.Vector3(0, Math.sin(la), -Math.cos(la)), e1 = new THREE.Vector3(0, Math.cos(la), Math.sin(la)), e2 = new THREE.Vector3(1, 0, 0);
+        const line = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(181 * 3), 3)), new THREE.LineBasicMaterial({ color: '#bfe0ff', transparent: true, opacity: 0, depthWrite: false, fog: false }));
+        line.renderOrder = 3; line.position.copy(centre); line.visible = false; scene.add(line);
+        const tag = label('polar vortex', { color: '#bfe0ff' }); tag.userData.px = 13; tag.visible = false; scene.add(tag);
+        return { h, line, tag, p, e1, e2, edgeDeg: null };
+    });
+    const placeVortexRing = (vr, edgeDeg, liftKm) => {
+        const L = edgeDeg * Math.PI / 180, r = R_KM + liftKm, a = vr.line.geometry.attributes.position, sL = Math.sin(L), cL = Math.cos(L), q = new THREE.Vector3();
+        for (let k = 0; k <= 180; k++) { const az = k * 2 * Math.PI / 180; q.copy(vr.p).multiplyScalar(sL).addScaledVector(vr.e1, cL * Math.cos(az)).addScaledVector(vr.e2, cL * Math.sin(az)).multiplyScalar(r); a.setXYZ(k, q.x, q.y, q.z); }
+        a.needsUpdate = true; vr.line.geometry.computeBoundingSphere();
+        q.copy(vr.p).multiplyScalar(sL).addScaledVector(vr.e2, cL).multiplyScalar(r + 260); vr.tag.position.copy(q).add(centre);
+    };
 
     const labels = [];
     scene.traverse((o) => { if (o.isSprite && o.userData.px) labels.push(o); });
@@ -514,6 +528,14 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
             }
             veilGeo.attributes.color.needsUpdate = true;
         }
+        // the polar vortexes ride on the veil's shell, at its drawn height
+        const vx = DM.vortexAt && DM.vortexEdgeDeg ? DM.vortexAt(t) : null;
+        S.vortex = vx ? { north: vx.north, south: vx.south } : null;
+        for (const vr of vortexRings) {
+            vr.V = vx && t > 0 ? vx[vr.h] : 0;
+            const edge = vx ? DM.vortexEdgeDeg[vr.h] : null, key = `${edge}|${vs.drawnLiftKm.toFixed(0)}`;
+            if (edge != null && vr.key !== key) { vr.key = key; placeVortexRing(vr, edge, vs.drawnLiftKm); }
+        }
         // the planet: fronts and the sky
         const fr = { ...SM.frontsAt(t), ...wavefrontsAt(t) };
         for (const f of frontObjs) {
@@ -594,6 +616,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         rings.visible = dCam < 4000;
         // the veil is drawn only from far enough out that it is not a ceiling over the local scene
         veil.visible = S.veil && S.veil.alpha > 0.005 && dCam > 2500; veil.material.opacity = Math.min(1, (dCam - 2500) / 2500);
+        for (const vr of vortexRings) { vr.line.visible = veil.visible && vr.V > 0.05; vr.line.material.opacity = (0.25 + 0.6 * (vr.V ?? 0)) * veil.material.opacity; vr.tag.visible = vr.line.visible && vr.V > 0.3; }
         for (const st of siteObjs) { st.dot.visible = st.tag.visible = dCam > 2500; }
         // labels hold a constant size on screen
         const hPx = canvas.clientHeight || 1, k = 2 * Math.tan(camera.fov * Math.PI / 360) / hPx;
@@ -626,6 +649,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 fragments: { drawn: frags.visible, airborne: S.airborne ?? 0, n: FR.length }, wake: { visible: wake.visible, length: wake.scale.y },
                 tunnel: { visible: tunnelC.pts.visible, radius: tunnelC.pts.material.size / 1.6 }, plume: { visible: plumeC.pts.visible, head: plumeHead.position.toArray(), headKm: plumeHead.position.length() },
                 veil: { visible: veil.visible, alpha: S.veil?.alpha ?? 0, capRad: S.veil?.capRad ?? 0, tau: S.veil?.tau ?? 0, light: S.veil?.light ?? 1, heightKm: S.veil?.heightKm ?? null, drawnLiftKm: S.veil?.drawnLiftKm ?? VEIL_LIFT, column: !!DM.centroidAt, bands: S.veil?.bandAlpha ? S.veil.bandAlpha.length : 0, bandAlpha: S.veil?.bandAlpha ?? null },
+                vortex: { north: S.vortex?.north ?? 0, south: S.vortex?.south ?? 0, ringsVisible: vortexRings.map((vr) => vr.line.visible) },
                 camera: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),
                 globe: { radius: globe.geometry.parameters.radius, y: globe.position.y, holeKm: globe.geometry.parameters.thetaStart * R_KM, shadows: renderer.shadowMap.enabled && sun.castShadow && ground.receiveShadow, tint: globeMat.color.r / GROUND.r }, sun: sun.intensity,

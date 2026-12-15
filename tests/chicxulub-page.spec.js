@@ -438,3 +438,43 @@ test('the dust across latitudes: maps, darkness by band, the return flow and a b
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(errors).toEqual([]);
 });
+
+test('the polar vortexes: the contrast over ten years, the wall on the slice and the ring on the stage follow the season', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.zonal?.main?.vortexKN, null, { timeout: 120_000 });
+    await expect(page.locator('#chx-vx svg path')).toHaveCount(4);             // two lines in each of two panels
+    await expect(page.locator('#chx-vx-tiles .chx-tile')).toHaveCount(4);
+    await expect(page.locator('#chx-vx-note')).toContainText('recalled numbers');
+    // the barrier numbers come from the kernel: held in more than twice as well with the vortex
+    const bar = await page.evaluate(() => { const m = document.getElementById('chx-vx-note').textContent.match(/stays (\d+) % put behind it and only (\d+) %/); return m ? [Number(m[1]), Number(m[2])] : null; });
+    expect(bar).not.toBeNull(); expect(100 - bar[0]).toBeLessThan((100 - bar[1]) / 3);
+    // the slice: January (northern winter) has the northern wall, July the southern one
+    const walls = (t) => page.evaluate(async (tt) => { window.__chicxulub.setStageTime(tt); await new Promise((r) => requestAnimationFrame(r)); const xs = [...document.querySelectorAll('#chx-lat-slice svg line')].filter((l) => l.getAttribute('stroke') === '#bfe0ff').map((l) => Number(l.getAttribute('x1'))); const mid = Number(document.querySelector('#chx-lat-slice svg image').getAttribute('x')) + Number(document.querySelector('#chx-lat-slice svg image').getAttribute('width')) / 2; return { n: xs.filter((x) => x > mid).length, s: xs.filter((x) => x < mid).length }; }, t);
+    const Y = 3.156e7, jan = await walls(0.83 * Y), jul = await walls(1.33 * Y);
+    expect(jan).toEqual({ n: 1, s: 0 }); expect(jul).toEqual({ n: 0, s: 1 });
+    // negative control: a run with no vortex draws no wall
+    const off = await page.evaluate(async () => { const z = window.__chicxulub.zonal, keep = z.main.vortexAt; z.main.vortexAt = null; window.__chicxulub.setStageTime(0.83 * 3.156e7 + 1); await new Promise((r) => requestAnimationFrame(r)); const n = [...document.querySelectorAll('#chx-lat-slice svg line')].filter((l) => l.getAttribute('stroke') === '#bfe0ff').length; z.main.vortexAt = keep; return n; });
+    expect(off).toBe(0);
+    // the chart reads back, and its now line follows the slider
+    await page.locator('#chx-vx').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chx-vx-hit').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.085, box.y + box.height * 0.2);
+    await expect(page.locator('#chx-vx-read')).toContainText('north: contrast');
+    expect(await page.evaluate(() => document.getElementById('chx-vx-now').getAttribute('visibility'))).toBe('visible');
+    // the stage: a ring about the northern pole in January, about the southern one in July
+    await page.waitForFunction(() => window.__chicxulub.stageReady);
+    if (await page.evaluate(() => !!window.__chicxulub.stage)) {
+        await page.waitForFunction(() => window.__chicxulub.stage.probe().veil.bands === 18, null, { timeout: 30_000 }).catch(() => {});
+        await page.locator('#chx-stage').scrollIntoViewIfNeeded();         // the stage draws only while on screen
+        const ring = (t) => page.evaluate(async (tt) => { const c = window.__chicxulub; c.setFollow(false); c.setStageTime(tt); c.stage.fly('planet', { instant: true }); for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r)); return c.stage.probe().vortex; }, t);
+        const rj = await ring(0.83 * Y), rl = await ring(1.33 * Y);
+        expect(rj.north).toBeGreaterThan(0.9); expect(rj.south).toBe(0); expect(rj.ringsVisible).toEqual([true, false]);
+        expect(rl.south).toBeGreaterThan(0.9); expect(rl.ringsVisible).toEqual([false, true]);
+        // negative control: the same veil with no vortex in the run draws no ring
+        const r0 = await page.evaluate(async () => { const c = window.__chicxulub, m = c.zonal.main, keep = m.vortexAt; m.vortexAt = null; c.setStageTime(0.83 * 3.156e7 + 2); for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r)); const v = c.stage.probe(); m.vortexAt = keep; return { rings: v.vortex.ringsVisible, veil: v.veil.visible }; });
+        expect(r0.veil).toBe(true); expect(r0.rings).toEqual([false, false]);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+});

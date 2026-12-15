@@ -263,6 +263,26 @@ stretching up the wall; the grid's winding makes "up" its BACK face, so the wate
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
 
+### P. The polar vortexes — *built 2026-12-15*
+
+`dust-zonal.js` `VORTEX` (recalled SKETCH, `verified: false`). Each hemisphere's vortex strength V ∈ [0, 1] ramps from
+15 to 35 °C of a stratospheric CONTRAST (mid-latitudes 30°–edge minus the polar cap, 20–40 km) made of two parts: the
+season's own (the cap's night beyond twelve hours, scaled to 50 °C, lagged by a 25-day radiative relaxation, spun up
+three years before the impact) and the DUST's (this model's own warming of the mid-latitude stratosphere minus the cap's).
+Latitude mixing across the band boundary nearest 60°, from the local tropopause to 50 km, is multiplied by 1 − 0.9·V.
+The dust-free contrast is carried beside it, so the comparison is inside one run. Gates (§20): no seasons ⇒ bit-identical
+to `vortex: false`; the winter is centred ~18 d after the solstice (lag 0 the control, 1 d); ~111 days a winter at half
+strength; a cap tracer keeps 87 % of its dust over a winter with the vortex, 51 % without (the control); the dust adds 48
+vortex-days over five years (its contrast off the control: 0).
+
+MEASURED, nothing tuned: the darkness does not move (poles 6.85 yr with and without), because the dust starts evenly spread
+and a barrier only holds back a difference — even the 60° cap start loses its hemispheric difference across the equator,
+not across the vortex. The dust adds at most ~3 °C to a 50 °C seasonal contrast: its heating peaks at 35–43 km, above most
+of the 20–40 km layer. The vortex is drawn on the page (contrast over ten years, small multiples per hemisphere), as a
+wall on the latitude slice and as a ring on the stage's veil. NOT in it: planetary waves (the northern vortex breaks up
+early in reality), the vortex's own winds and stronger descent, ozone, a seasonal Brewer–Dobson. Next, if wanted: make the
+winter cell of the overturning stronger and its descent concentrate inside the vortex.
+
 ### O. The dust across latitudes — *built 2026-12-15*
 
 `js/chicxulub/dust-zonal.js` (PURE) runs §N's column in J = 18 equal-area latitude bands — one copy of the

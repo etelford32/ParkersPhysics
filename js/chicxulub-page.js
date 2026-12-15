@@ -552,9 +552,10 @@ function drawLoft() {
 // ── the dust across latitudes (dust-zonal.js) ─────────────────────────────────
 // Five runs, all in Workers (a few seconds each): the model, without the overturning, starting near the crater,
 // and the lofting dial at 30 % with and without the return flow. The model's run arrives first and draws the maps.
-const ZON = { main: null, noBD: null, cap: null, loft: null, loftNoReturn: null, wMax: 0, vMax: 0 };
+const ZON = { main: null, noBD: null, cap: null, loft: null, loftNoReturn: null, noVortex: null, wMax: 0, vMax: 0 };
 const LAT_RUNS = [
     ['main', { dtDays: 2 }],
+    ['noVortex', { dtDays: 2, vortex: false, fields: false }],
     ['noBD', { dtDays: 2, brewerDobson: false, fields: false }],
     ['cap', { dtDays: 2, start: 'cap', fields: false }],
     ['loft', { dtDays: 2, loft: 0.3, fields: false }],
@@ -572,7 +573,7 @@ function renderZonal() {
             drawLatMap(); drawLatSlice();
             W.stage?.setDust(ZON.main);
         }
-        drawLatTiles(); drawLatDark(); drawLatLoft();
+        drawLatTiles(); drawLatDark(); drawLatLoft(); drawVortex();
         window.__chicxulub.zonal = ZON;
     };
     const inline = (list) => { let i = 0; const next = () => { if (i >= list.length) return; const [k, o] = list[i++]; got(k, DZ.zonalData(DZ.runZonal(o))); setTimeout(next, 30); }; setTimeout(next, 50); };
@@ -642,6 +643,7 @@ function drawLatMap() {
     drawLatNow();
 }
 function drawLatNow() {
+    drawVortexNow();
     const ln = $('chx-lat-now'); if (!ln) return;
     const Wd = 900, l = 64, pw = Wd - l - 16;
     if (W.t > 0) { const xx = colX(W.t, l, pw); ln.setAttribute('x1', xx); ln.setAttribute('x2', xx); ln.setAttribute('visibility', 'visible'); } else ln.setAttribute('visibility', 'hidden');
@@ -675,6 +677,7 @@ function drawLatSlice() {
       <image href="${cv.toDataURL()}" x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" preserveAspectRatio="none" style="image-rendering:pixelated"/>
       <path d="${tp}" fill="none" stroke="${INK}" stroke-dasharray="5 4" stroke-width="1.4"/>
       <g stroke="${INK}" stroke-width="1.3" fill="none" stroke-linecap="round" opacity="0.85">${arr}</g>
+      ${vortexWalls(r, m, pw, ph, yz)}
       ${[0, 20, 40, 60].map((z) => `<text x="${m.l - 6}" y="${yz(z) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${z} km</text>`).join('')}
       ${[[-60, '60°S'], [0, '0°'], [60, '60°N']].map(([la, lab]) => `<text x="${latX(la, m.l, pw)}" y="${m.t + ph + 16}" fill="${MUTED}" font-size="11" text-anchor="middle">${lab}</text>`).join('')}
       <text x="${m.l}" y="${m.t - 9}" fill="${INK2}" font-size="11">${W.t > 0 ? `${tDur(r.fieldT[k])} after` : 'at the impact'}: dust and the overturning</text>
@@ -687,6 +690,92 @@ function drawLatSlice() {
         const c = du[j * N + z] / 1000 * 1e6, w = ww[j * (N + 1) + z];
         $('chx-lat-read').textContent = `${fx(Math.abs(r.latDeg[j]), 0)}°${r.latDeg[j] < 0 ? 'S' : 'N'}, ${z} km up: dust ${c > 1e-9 ? `${sci(c)} mg/m³` : 'none'} · air ${w > 0.005 ? `rising ${fx(w, 2)} mm/s` : w < -0.005 ? `sinking ${fx(-w, 2)} mm/s` : 'barely moving up or down'} · tropopause here ${fx(r.tropopauseKm[j], 0)} km`;
     });
+}
+// the vortex ring on the slice: a wall at the edge, from the local tropopause to its top, drawn as strong as the vortex is
+function vortexWalls(r, m, pw, ph, yz) {
+    if (!r.vortexAt || !r.vortexEdgeDeg) return '';
+    const v = r.vortexAt(Math.max(0, W.t)), J = r.J, top = Math.min(DZ.VORTEX.topKm, 60);
+    return [['north', r.vortexEdgeDeg.north, r.vortexEdgeIndex.north], ['south', r.vortexEdgeDeg.south, r.vortexEdgeIndex.south]].map(([h, la, f]) => {
+        const V = v[h]; if (!(V > 0.05)) return '';
+        const x = latX(la, m.l, pw), tp = 0.5 * (r.tropopauseKm[f - 1] + r.tropopauseKm[f]);
+        return `<line x1="${x}" x2="${x}" y1="${yz(top)}" y2="${yz(tp)}" stroke="${VORTEX_INK}" stroke-width="${(1.5 + 2.5 * V).toFixed(1)}" opacity="${(0.25 + 0.75 * V).toFixed(2)}"/>` +
+            (V > 0.3 ? `<text x="${x + (h === 'north' ? -4 : 4)}" y="${yz(top + 6)}" fill="${VORTEX_INK}" font-size="10" text-anchor="${h === 'north' ? 'end' : 'start'}">vortex</text>` : '');
+    }).join('');
+}
+// ── the polar vortexes over time ──
+const VX_YEARS = 10, VORTEX_INK = '#bfe0ff';
+const vxGeom = () => ({ Wd: 900, m: { l: 64, r: 104, t: 22, b: 38 }, ph: 112, gap: 26 });
+function drawVortex() {
+    const r = ZON.main; if (!r || !$('chx-vx') || !r.vortexKN) return;
+    const Y = SM.YEAR_S, { Wd, m, ph, gap } = vxGeom(), pw = Wd - m.l - m.r, H = m.t + 2 * ph + gap + m.b;
+    const V = DZ.VORTEX;
+    let kmax = V.fullK + 10; for (let i = 0; i < r.t.length && r.t[i] <= VX_YEARS * Y; i++) kmax = Math.max(kmax, r.vortexKN[i], r.vortexKS[i]);
+    kmax = Math.ceil(kmax / 10) * 10;
+    const x = (t) => m.l + pw * t / (VX_YEARS * Y);
+    const panel = (h, y0) => {
+        const yk = (K) => y0 + ph * (1 - Math.max(0, Math.min(kmax, K)) / kmax);
+        const ser = h === 'north' ? [r.vortexKN, r.vortexBgKN, r.vortexN] : [r.vortexKS, r.vortexBgKS, r.vortexS];
+        const path = (a) => { let d = ''; for (let i = 0; i < r.t.length && r.t[i] <= VX_YEARS * Y; i++) d += `${d ? 'L' : 'M'}${x(r.t[i]).toFixed(1)} ${yk(a[i]).toFixed(1)}`; return d; };
+        // the vortex standing: a band under the curve wherever it is at half strength or more
+        let bands = '', s0 = null;
+        for (let i = 0; i < r.t.length && r.t[i] <= VX_YEARS * Y; i++) { const on = ser[2][i] >= 0.5; if (on && s0 == null) s0 = r.t[i]; if ((!on || r.t[i + 1] > VX_YEARS * Y || i === r.t.length - 1) && s0 != null) { bands += `<rect x="${x(s0)}" y="${y0}" width="${Math.max(1, x(r.t[i]) - x(s0))}" height="${ph}" fill="${VORTEX_INK}" opacity="0.12"/>`; s0 = null; } }
+        return `${bands}
+          ${[0, V.onK, V.fullK, kmax].map((K) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${yk(K)}" y2="${yk(K)}" stroke="${GRID}"/><text x="${m.l - 6}" y="${yk(K) + 4}" fill="${MUTED}" font-size="10" text-anchor="end">${K} °C</text>`).join('')}
+          <text x="${m.l + pw + 6}" y="${yk(V.onK) + 4}" fill="${MUTED}" font-size="10">vortex forms</text>
+          <text x="${m.l + pw + 6}" y="${yk(V.fullK) + 4}" fill="${MUTED}" font-size="10">full strength</text>
+          <path d="${path(ser[1])}" fill="none" stroke="${AQUA}" stroke-width="1.6"/>
+          <path d="${path(ser[0])}" fill="none" stroke="${BLUE}" stroke-width="1.8"/>
+          <text x="${m.l}" y="${y0 - 7}" fill="${INK2}" font-size="11">${h === 'north' ? 'Northern' : 'Southern'} hemisphere: stratosphere of the middle latitudes minus the polar cap, 20–40 km</text>`;
+    };
+    const ticks = []; for (let yy = 0; yy <= VX_YEARS; yy++) ticks.push(yy);
+    $('chx-vx').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="The temperature contrast that drives each polar vortex, and when the vortex stands, over the first ten years">
+      ${panel('north', m.t)}${panel('south', m.t + ph + gap)}
+      ${ticks.map((yy) => `<line x1="${x(yy * Y)}" x2="${x(yy * Y)}" y1="${m.t + 2 * ph + gap}" y2="${m.t + 2 * ph + gap + 4}" stroke="${MUTED}"/><text x="${x(yy * Y)}" y="${H - 20}" fill="${MUTED}" font-size="11" text-anchor="middle">${yy}</text>`).join('')}
+      <text x="${m.l + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="11" text-anchor="middle">years after the impact (it struck in the northern spring)</text>
+      <line id="chx-vx-now" x1="0" x2="0" y1="${m.t}" y2="${m.t + 2 * ph + gap}" stroke="${INK}" stroke-width="1.5" stroke-dasharray="3 3" visibility="hidden"/>
+      <rect id="chx-vx-hit" x="${m.l}" y="${m.t}" width="${pw}" height="${2 * ph + gap}" fill="transparent"/></svg>`;
+    $('chx-vx-legend').innerHTML = `<span><i class="line" style="background:${BLUE}"></i>with the dust's heating</span><span><i class="line" style="background:${AQUA}"></i>the season alone, no dust</span><span><i class="sw" style="background:${VORTEX_INK};opacity:.35"></i>the vortex stands (half strength or more)</span><span><i class="line" style="background:${INK};height:0;border-top:2px dashed ${INK}"></i>the time on the slider</span>`;
+    const svg = $('chx-vx').querySelector('svg');
+    $('chx-vx-hit').addEventListener('pointermove', (e) => {
+        const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse());
+        const t = Math.max(0, (q.x - m.l) / pw * VX_YEARS * Y), i = r.indexAt(t), north = q.y < m.t + ph + gap / 2;
+        const [K, Kb, Vs] = north ? [r.vortexKN, r.vortexBgKN, r.vortexN] : [r.vortexKS, r.vortexBgKS, r.vortexS];
+        const yr = Math.floor(t / Y), days = r.vortexDays?.[north ? 'north' : 'south']?.[yr], daysBg = r.vortexDays?.[north ? 'northBg' : 'southBg']?.[yr];
+        $('chx-vx-read').textContent = `${tDur(t)} after, ${north ? 'north' : 'south'}: contrast ${fx(K[i], 0)} °C (${fx(K[i] - Kb[i], 1)} of it the dust's), vortex ${Vs[i] >= 0.99 ? 'at full strength' : Vs[i] > 0 ? `at ${Math.round(Vs[i] * 100)} %` : 'absent'} · that year: ${fx(days, 0)} days standing, ${fx(daysBg, 0)} without the dust`;
+    });
+    drawVortexNow();
+    drawVortexTiles();
+}
+function drawVortexNow() {
+    const ln = $('chx-vx-now'), r = ZON.main; if (!ln || !r) return;
+    const { Wd, m } = vxGeom(), pw = Wd - m.l - m.r, t = W.t;
+    if (t > 0 && t <= VX_YEARS * SM.YEAR_S) { const xx = m.l + pw * t / (VX_YEARS * SM.YEAR_S); ln.setAttribute('x1', xx); ln.setAttribute('x2', xx); ln.setAttribute('visibility', 'visible'); } else ln.setAttribute('visibility', 'hidden');
+}
+// the barrier test (the kernel gate's own experiment): dust held in the northern cap over one winter, vortex on and off
+let VX_BARRIER = null;
+function vortexBarrier() {
+    if (VX_BARRIER) return VX_BARRIER;
+    const J = 18, init = new Float64Array(100); for (let k = 20; k < 45; k++) init[k] = 1e-3;
+    const st = new Float64Array(J); st[J - 1] = J;
+    const keep = (vortex) => { const z = DZ.runZonal({ J, v: 0, K: 0, rain: false, heating: false, brewerDobson: false, bins: 1, initial: init, start: st, years: 0.25, seasonPhase: 0.72, dtDays: 1, sample: 1, fields: false, vortex }); return z.bandTau.at(-1)[J - 1] / z.bandTau[0][J - 1]; };
+    VX_BARRIER = { on: keep(true), off: keep(false) };
+    return VX_BARRIER;
+}
+function drawVortexTiles() {
+    const r = ZON.main, Y = SM.YEAR_S; if (!r || !$('chx-vx-tiles')) return;
+    const t = (big, label, sub) => `<div class="chx-tile"><b>${big}</b><span>${label}</span><i>${sub}</i></div>`;
+    const d = r.vortexDays, sum = (a, n) => a.slice(0, n).reduce((x, y) => x + y, 0);
+    const first = (h) => { const k = h === 'north' ? 'north' : 'south'; return `${fx(d[k][0], 0)} d`; };
+    let peak = 0, peakT = 0; for (let i = 0; i < r.t.length; i++) { const v = Math.max(r.vortexDustKN[i], r.vortexDustKS[i]); if (v > peak) { peak = v; peakT = r.t[i]; } }
+    const nv = ZON.noVortex, J = r.J;
+    const pole = (x) => x ? Math.max(x.bandDarkEndS[0] ?? 0, x.bandDarkEndS[J - 1] ?? 0) : null;
+    $('chx-vx-tiles').innerHTML = [
+        t(first('south'), 'the first southern vortex', `in the impact's first year; ${fx(d.southBg[0], 0)} days for the season alone`),
+        t(`+${fx(sum(d.north, 5) + sum(d.south, 5) - sum(d.northBg, 5) - sum(d.southBg, 5), 0)} d`, 'added by the dust in five years', 'both hemispheres together, at half strength or more'),
+        t(`+${fx(peak, 1)} °C`, 'the most the dust adds to the contrast', `${tDur(peakT)} after the impact`),
+        nv ? t(`${fx(pole(r) / Y, 2)} yr`, 'poles dark, with the vortex', `${fx(pole(nv) / Y, 2)} yr without it`) : t('…', 'poles dark, with the vortex', 'running'),
+    ].join('');
+    $('chx-vx-note').textContent = `What the vortex does here, measured, nothing tuned. It is a real barrier: dust held inside the northern polar cap over a winter stays ${Math.round(vortexBarrier().on * 100)} % put behind it and only ${Math.round(vortexBarrier().off * 100)} % without it. But the impact spread the dust over the whole planet from the start, and a barrier only holds back a difference; with the same dust on both sides of the ring, it has little to hold${nv ? `, and the polar darkness ends after ${fx(pole(r) / Y, 2)} years with it and ${fx(pole(nv) / Y, 2)} without it` : ''}. The dust's heating does change the vortex: it warms the sunlit stratosphere and not the dark pole, so it adds up to ${fx(peak, 0)} °C to the contrast and keeps the vortex a few days longer each winter while the dust lasts. The season's own contrast (${DZ.VORTEX.contrastMaxK} °C in deep winter, lagging the Sun by ${DZ.VORTEX.tauRadDays} days), the edge at ${DZ.VORTEX.edgeDeg}°, the tenfold slowdown and the contrasts at which the vortex forms and is full are recalled numbers, not solved ones. Not in it: the planetary waves that break up the northern vortex early, the vortex's own winds and its stronger sinking, and ozone.`;
 }
 function drawLatDark() {
     const r = ZON.main; if (!r || !$('chx-lat-dark')) return;

@@ -29,6 +29,8 @@
  *      (vertical column as control), the tangent-plane air mass against a
  *      volume integral, rock to space against a fragment count, and dust
  *      settling against an RK4 fall (Cunningham slip off as control).
+ *  20. the polar vortexes: none without seasons (bit-identical), the radiative lag (lag 0 the control), the barrier
+ *      against a cap tracer (vortex off the control), the dust's added season (its contrast off the control).
  *  19. the dust across latitudes (dust-zonal.js): the sun's closed form (μ against quadrature, the
  *      year's area-mean = S₀/4); every band ≡ the column with the global-mean Sun and no exchange; mass
  *      conserved; latitude mixing decays the north–south pattern at 2K/a² (flat-strip control off by >10 %);
@@ -955,6 +957,35 @@ section('19. the dust across latitudes (dust-zonal.js)');
     const a1 = main.veilAlphaAt(3 * Y);
     ok(a1[0] > a1[J / 2] && a1[J - 1] > a1[J / 2], 'the stage veil reads darker near the poles (the same law, each band\'s own slant)');
     ok([DZ.TROPOPAUSE, DZ.MERIDIONAL, DZ.BREWER_DOBSON, DZ.START_CAP].every((t) => t.verified === false), 'tropopause, latitude mixing, overturning and the start patch are recalled or sketched and say so');
+
+    section('20. the polar vortexes (dust-zonal.js VORTEX)');
+    // with no seasons there is no vortex, and a vortex of strength 0 changes nothing, bit for bit
+    const mOn = DZ.runZonal({ dtDays: 2, years: 2, sun: 'mean', fields: false }), mOff = DZ.runZonal({ dtDays: 2, years: 2, sun: 'mean', fields: false, vortex: false });
+    ok(mOn.vortexN.every((v) => v === 0) && mOn.tau.every((x, i) => Object.is(x, mOff.tau[i])) && mOn.bandTau.every((a, i) => a.every((x, j) => Object.is(x, mOff.bandTau[i][j]))), 'no seasons, no vortex: identical to the run without it, bit for bit');
+    // the season's own vortex forms in autumn, peaks AFTER midwinter (the radiative lag) and is gone in summer; lag 0 is the control
+    // the winter's centre: the contrast-weighted mean time over the northern half-year of night (a plateau has no single peak)
+    const lagOf = (r, solstice) => { let w = 0, wt = 0; for (let i = 0; i < r.t.length; i++) if (r.t[i] > 0.5 * Y) { w += r.vortexBgKN[i]; wt += r.vortexBgKN[i] * r.t[i]; } return (wt / w - solstice) / 86400; };
+    const sea = DZ.runZonal({ dtDays: 1, years: 1, sample: 1, heating: false, fields: false }), sea0 = DZ.runZonal({ dtDays: 1, years: 1, sample: 1, heating: false, fields: false, vortexLagDays: 0.01 });
+    const lag = lagOf(sea, 0.75 * Y), lag0 = lagOf(sea0, 0.75 * Y), summer = sea.vortexBgN[Math.round(0.25 * Y / 86400)];
+    ok(lag > 5 && lag < 60 && Math.abs(lag0) <= 4 && summer === 0, `the northern vortex's winter is centred ${lag.toFixed(0)} days after the winter solstice (radiative lag ${DZ.VORTEX.tauRadDays} d; with no lag ${lag0.toFixed(0)} d) and absent in summer`);
+    const sd = sea.vortexDays.northBg[0], ss = sea.vortexDays.southBg[0];
+    ok(sd > 60 && sd < 200 && ss > 60 && ss < 200, `each winter: ${sd.toFixed(0)} days at half strength or more in the north, ${ss.toFixed(0)} in the south`);
+    // the barrier: dust held in the northern cap above the tropopause leaks out far more slowly while the vortex stands
+    {
+        const JJ = 18, init = new Float64Array(100); for (let k = 20; k < 45; k++) init[k] = 1e-3;
+        const st = new Float64Array(JJ); st[JJ - 1] = JJ;
+        const go = (vortex) => DZ.runZonal({ J: JJ, v: 0, K: 0, rain: false, heating: false, brewerDobson: false, bins: 1, initial: init, start: st, years: 0.25, seasonPhase: 0.72, dtDays: 1, sample: 1, fields: false, vortex });
+        const keep = (r) => r.bandTau.at(-1)[JJ - 1] / r.bandTau[0][JJ - 1];
+        const kOn = keep(go(true)), kOff = keep(go(false));
+        ok((1 - kOn) < (1 - kOff) / 3, `over a winter the cap keeps ${(kOn * 100).toFixed(0)} % of its dust behind the vortex, ${(kOff * 100).toFixed(0)} % without it (negative control)`);
+    }
+    // the dust's own heating adds to the contrast (no Sun, so no heating, in polar night); vortexDust false is the control
+    const vd = DZ.runZonal({ dtDays: 2, years: 5, fields: false }), vd0 = DZ.runZonal({ dtDays: 2, years: 5, fields: false, vortexDust: false });
+    const sum = (a) => a.reduce((x, y) => x + y, 0);
+    const added = sum(vd.vortexDays.north) + sum(vd.vortexDays.south) - sum(vd.vortexDays.northBg) - sum(vd.vortexDays.southBg);
+    ok(added > 0 && vd0.vortexDays.north.every((x, i) => x === vd0.vortexDays.northBg[i]) && vd0.vortexDays.south.every((x, i) => x === vd0.vortexDays.southBg[i]),
+        `the dust's heating lengthens the vortex seasons by ${added.toFixed(0)} days over five years in both hemispheres together (none when the dust's contrast is left out)`);
+    ok(DZ.VORTEX.verified === false, 'the vortex is a recalled sketch and says so');
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);

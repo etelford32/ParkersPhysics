@@ -50,8 +50,31 @@
  * upwind adds a numerical spread of ~v·Δy/2; it is measured in the gate
  * against K_yy and reported, not hidden.
  *
+ *   6. THE POLAR VORTEXES, WHICH COME AND GO (`VORTEX`, a recalled SKETCH) —
+ *      each winter the polar stratosphere cools in the dark and a ring of
+ *      strong wind forms around it; air and dust mix across that ring an
+ *      order of magnitude more slowly than elsewhere. Here each hemisphere's
+ *      vortex strength V ∈ [0, 1] is set by a TEMPERATURE CONTRAST between the
+ *      stratosphere of the middle latitudes (30° to the edge) and the polar
+ *      cap, at 20–40 km, made of two parts: (i) the season's own contrast —
+ *      the cap's share of night above the equinox's twelve hours, scaled to
+ *      `contrastMaxK` and LAGGED by the radiative relaxation time (so the
+ *      vortex forms in autumn, is strongest after midwinter and breaks down
+ *      in spring); and (ii) the DUST'S contrast — this model's own warming of
+ *      the middle-latitude stratosphere minus the cap's (no sun in polar
+ *      night, so no dust heating there). V ramps from `onK` to `fullK`. Mixing
+ *      along latitude across the boundary nearest the edge, between the local
+ *      tropopause and `topKm`, is multiplied by 1 − V·(1 − barrier). The
+ *      contrast without the dust part is carried beside it (`vortexBg*`), the
+ *      season the dust-free stratosphere would have had — the comparison the
+ *      page draws. A vortex of strength 0 multiplies by exactly 1, so a run
+ *      with no seasons is bit-identical to `vortex: false` (gated).
+ *      What is NOT in it: planetary waves (they break the northern vortex
+ *      early and wobble it), its own winds, the vortex's tighter descent, and
+ *      ozone — the season's contrast is a recalled number, not a solved one.
+ *
  * NOT modelled: the circulation's response to the cooling of the ground and
- * the troposphere, the polar vortex as a barrier, longitude (zonal mean),
+ * the troposphere, longitude (zonal mean),
  * the young Sun (S₀ is today's), and the scattered sunlight's further path.
  */
 import { DUST, VEIL_SHOW } from './atmosphere.js';
@@ -72,6 +95,13 @@ export const MERIDIONAL = Object.freeze({ troposphere: 1e6, stratosphere: 3e5, v
 export const BREWER_DOBSON = Object.freeze({ wTropicsMmS: 0.3, rampKm: [12, 18], topKm: [35, 55], verified: false });
 /** The dust's starting spread for the 'cap' experiment: within this angle of the crater (a SKETCH; the default start is global). */
 export const START_CAP = Object.freeze({ radiusDeg: 60, verified: false });
+/**
+ * The polar vortex, a recalled SKETCH: its edge, how much it slows mixing
+ * across that edge at full strength, how high it reaches, the season's own
+ * mid-latitude-minus-cap stratospheric contrast in midwinter, its radiative
+ * lag, and the contrast at which it starts / is at full strength.
+ */
+export const VORTEX = Object.freeze({ edgeDeg: 60, barrier: 0.1, topKm: 50, layerKm: [20, 40], contrastMaxK: 50, tauRadDays: 25, onK: 15, fullK: 35, midFromDeg: 30, verified: false });
 
 export function tropopauseKm(latRad) { const s = Math.sin(latRad); return TROPOPAUSE.equatorKm - (TROPOPAUSE.equatorKm - TROPOPAUSE.poleKm) * s * s; }
 
@@ -139,6 +169,7 @@ export function runZonal(opts = {}) {
         sun = 'seasons', tropopause = 'latitude', meridional = true, Kyy = null, metric = 'sphere',
         brewerDobson = true, wTropicsMmS = BREWER_DOBSON.wTropicsMmS, loft = 0, continuity = true, heating = true,
         start = 'global', seasonPhase = 0, obliquityDeg = OBLIQUITY_DEG, fields = true,
+        vortex = true, vortexDust = true, vortexLagDays = VORTEX.tauRadDays,
     } = opts;
     const kit = columnKit(opts), { N, dz, dt, zc, rho, rhoF } = kit, BB = kit.bins, NB = BB.length;
     const bd = bands(J), A = bd.area;
@@ -259,7 +290,8 @@ export function runZonal(opts = {}) {
     }
     const mixLat = (i) => {
         for (let k = 0; k < N; k++) {
-            const g = G[k];
+            let g = G[k];
+            if (vortex && (vfN[k] !== 1 || vfS[k] !== 1)) { gv.set(g); gv[fN] *= vfN[k]; gv[fS] *= vfS[k]; g = gv; }
             for (let j = 0; j < J; j++) { ta[j] = -dt * g[j]; tc[j] = -dt * g[j + 1]; tb[j] = 1 + dt * (g[j] + g[j + 1]); tr[j] = cols[j].B[i].c[k]; }
             tcp[0] = tc[0] / tb[0]; tdp[0] = tr[0] / tb[0];
             for (let j = 1; j < J; j++) { const m = tb[j] - ta[j] * tcp[j - 1]; tcp[j] = tc[j] / m; tdp[j] = (tr[j] - ta[j] * tdp[j - 1]) / m; }
@@ -268,9 +300,52 @@ export function runZonal(opts = {}) {
         }
     };
 
+    // ── the polar vortexes ──
+    const nearest = (deg) => { let b = 1, d = Infinity; for (let f = 1; f < J; f++) { const e = Math.abs(bd.edges[f] / DEG - deg); if (e < d) { d = e; b = f; } } return b; };
+    const fN = nearest(VORTEX.edgeDeg), fS = nearest(-VORTEX.edgeDeg);
+    const capN = [], capS = [], midN = [], midS = [];
+    for (let j = 0; j < J; j++) {
+        const la = bd.centres[j] / DEG;
+        if (j >= fN) capN.push(j); else if (la >= VORTEX.midFromDeg) midN.push(j);
+        if (j < fS) capS.push(j); else if (la <= -VORTEX.midFromDeg) midS.push(j);
+    }
+    const layer = []; for (let k = 0; k < N; k++) if (zc[k] >= VORTEX.layerKm[0] && zc[k] <= VORTEX.layerKm[1]) layer.push(k);
+    const gv = new Float64Array(J + 1), vfN = new Float64Array(N).fill(1), vfS = new Float64Array(N).fill(1);
+    const strength = (dTK) => Math.max(0, Math.min(1, (dTK - VORTEX.onK) / (VORTEX.fullK - VORTEX.onK)));
+    // the season's own contrast toward which the stratosphere relaxes: the cap's night beyond twelve hours
+    const seasonDrive = (t, cap) => {
+        if (sun === 'mean') return 0;
+        const decl = declination(t + seasonPhase * YEAR, obliquityDeg);
+        let n = 0; for (const j of cap) n += 1 - dailySun(bd.centres[j], decl).h0 / Math.PI;
+        n /= cap.length;
+        return VORTEX.contrastMaxK * Math.max(0, Math.min(1, (n - 0.5) / 0.5));
+    };
+    const tauRad = Math.max(vortexLagDays, 1e-6) * DAY;
+    let bgN = 0, bgS = 0;                                          // the season's lagged contrast (K), spun up over three years before the impact
+    { const h = DAY; for (let t = -3 * YEAR; t < 0; t += h) { const a = h / tauRad; bgN = (bgN + a * seasonDrive(t + h / 2, capN)) / (1 + a); bgS = (bgS + a * seasonDrive(t + h / 2, capS)) / (1 + a); } }
+    const layerDT = (js) => { let s = 0; for (const j of js) for (const k of layer) s += cols[j].dT[k]; return s / (js.length * layer.length); };
+    const vort = { N: 0, S: 0, bgN: 0, bgS: 0, dustN: 0, dustS: 0 };
+    const nYears = Math.ceil(years), vDays = { north: new Array(nYears).fill(0), south: new Array(nYears).fill(0), northBg: new Array(nYears).fill(0), southBg: new Array(nYears).fill(0) };
+    const updateVortex = (t, h) => {
+        const a = h / tauRad;
+        bgN = (bgN + a * seasonDrive(t, capN)) / (1 + a); bgS = (bgS + a * seasonDrive(t, capS)) / (1 + a);
+        vort.dustN = vortexDust ? layerDT(midN) - layerDT(capN) : 0; vort.dustS = vortexDust ? layerDT(midS) - layerDT(capS) : 0;
+        vort.bgN = strength(bgN); vort.bgS = strength(bgS);
+        vort.N = strength(bgN + vort.dustN); vort.S = strength(bgS + vort.dustS);
+        const y = Math.floor((t - h / 2) / YEAR);
+        if (y >= 0 && y < nYears) { const d = h / DAY; if (vort.N >= 0.5) vDays.north[y] += d; if (vort.S >= 0.5) vDays.south[y] += d; if (vort.bgN >= 0.5) vDays.northBg[y] += d; if (vort.bgS >= 0.5) vDays.southBg[y] += d; }
+        const fac = (V) => 1 - V * (1 - VORTEX.barrier);
+        const tpN = 0.5 * (cols[fN - 1].tropopauseKm + cols[fN].tropopauseKm), tpS = 0.5 * (cols[fS - 1].tropopauseKm + cols[fS].tropopauseKm);
+        for (let k = 0; k < N; k++) {
+            vfN[k] = vortex && zc[k] > tpN && zc[k] < VORTEX.topKm ? fac(vort.N) : 1;
+            vfS[k] = vortex && zc[k] > tpS && zc[k] < VORTEX.topKm ? fac(vort.S) : 1;
+        }
+    };
+    vort.bgN = vort.N = strength(bgN); vort.bgS = vort.S = strength(bgS);
+
     // ── storage ──
     const steps = Math.round(years * YEAR / dt), every = Math.max(1, Math.round(sample / dtDays)), everyF = Math.max(1, Math.round(fieldSample / dtDays));
-    const out = { t: [], light: [], tau: [], aloft: [], rained: [], fallen: [], centroidKm: [], north: [], bandTau: [], bandLight: [], bandQ: [], fieldT: [], dust: [], dT: [], wMms: [], vMs: [], courant: [] };
+    const out = { t: [], light: [], tau: [], aloft: [], rained: [], fallen: [], centroidKm: [], north: [], bandTau: [], bandLight: [], bandQ: [], vortexN: [], vortexS: [], vortexBgN: [], vortexBgS: [], vortexDustKN: [], vortexDustKS: [], vortexKN: [], vortexKS: [], vortexBgKN: [], vortexBgKS: [], fieldT: [], dust: [], dT: [], wMms: [], vMs: [], courant: [] };
     const store = (t) => {
         let m = 0, mz = 0, rr = 0, ff = 0, mN = 0, num = 0, den = 0, tauM = 0;
         const bt = new Float32Array(J), bl = new Float32Array(J), bq = new Float32Array(J);
@@ -286,6 +361,7 @@ export function runZonal(opts = {}) {
         out.aloft.push(m / J / m0); out.rained.push(rr / J / m0); out.fallen.push(ff / J / m0);
         out.centroidKm.push(m > 0 ? mz / m : 0); out.north.push(m > 0 ? mN / m : 0.5);
         out.bandTau.push(bt); out.bandLight.push(bl); out.bandQ.push(bq); out.courant.push(cour);
+        out.vortexN.push(vort.N); out.vortexS.push(vort.S); out.vortexBgN.push(vort.bgN); out.vortexBgS.push(vort.bgS); out.vortexDustKN.push(vort.dustN); out.vortexDustKS.push(vort.dustS); out.vortexKN.push(bgN + vort.dustN); out.vortexKS.push(bgS + vort.dustS); out.vortexBgKN.push(bgN); out.vortexBgKS.push(bgS);
     };
     const storeField = (t) => {
         const du = new Float32Array(J * N), te = new Float32Array(J * N), ww = new Float32Array(J * (N + 1)), vv = new Float32Array((J + 1) * N);
@@ -303,6 +379,7 @@ export function runZonal(opts = {}) {
         const t0 = (s - 1) * dt;
         setSun(t0 + dt / 2);
         physics();
+        updateVortex(t0 + dt / 2, dt);
         cour = circ ? courant() : 0;
         const nSub = circ ? Math.max(1, Math.ceil(cour / 0.5)) : 0;
         for (let i = 0; i < NB; i++) {
@@ -328,19 +405,21 @@ export function runZonal(opts = {}) {
     const clearS = firstAfter(out.tau, (x) => x <= 0.1);
     const halfMassS = firstAfter(out.aloft, (m) => m <= 0.5);
     const evenS = firstAfter(out.north, (x) => Math.abs(x - 0.5) < 0.05);
+    // each winter's vortex: days at half strength or more, with the dust and as the dust-free stratosphere would have had it
+    const vortexDays = vDays;
     let massErr = 0;
     { let a = 0, rr = 0, ff = 0; for (const c of cols) for (const b of c.B) { a += b.c.reduce((x, y) => x + y, 0); rr += b.rained; ff += b.fallen; } massErr = Math.abs((a + rr + ff) / J - m0) / m0; }
     return zonalAccessors({
         ...out, J, N, zc: Array.from(zc), latDeg: bd.centres.map((x) => x / DEG), edgesDeg: bd.edges.map((x) => x / DEG),
         tropopauseKm: cols.map((c) => c.tropopauseKm), bandMuYear, startWeights: Array.from(wts), m0, massErr,
-        darkEndS, bandDarkEndS, clearS, halfMassS, evenS,
-        options: { J, years, dtDays, sun, tropopause, meridional, metric, brewerDobson, wTropicsMmS, loft, continuity, heating, start: typeof start === 'string' ? start : 'custom', seasonPhase, dzKm: kit.dz / 1000, bins: NB },
+        darkEndS, bandDarkEndS, clearS, halfMassS, evenS, vortexDays, vortexEdgeDeg: { north: bd.edges[fN] / DEG, south: bd.edges[fS] / DEG }, vortexEdgeIndex: { north: fN, south: fS },
+        options: { vortex, vortexDust, vortexLagDays, J, years, dtDays, sun, tropopause, meridional, metric, brewerDobson, wTropicsMmS, loft, continuity, heating, start: typeof start === 'string' ? start : 'custom', seasonPhase, dzKm: kit.dz / 1000, bins: NB },
     });
 }
 /**
  * Attach the read-out functions to a run's plain data (a Worker posts the
  * data; the page calls this to read it): tauAt / lightAt / centroidAt
- * (global), bandTauAt(t) → per band, veilAlphaAt(t) → per band (the stage's
+ * (global), bandTauAt(t) → per band, vortexAt(t) → { north, south } strengths, veilAlphaAt(t) → per band (the stage's
  * veil law, atmosphere.js VEIL_SHOW, at each band's year-mean slant), indexAt /
  * fieldIndexAt.
  */
@@ -353,7 +432,8 @@ export function zonalAccessors(d) {
     };
     // the stage's veil law (VEIL_SHOW: drawn for a slant of 0.5) with each band's own year-mean slant, so a low-sun band reads darker
     const veilAlphaAt = (t) => bandTauAt(t).map((tau, j) => t > 0 ? VEIL_SHOW.maxAlpha * (1 - Math.exp(-tau / (VEIL_SHOW.tauShow * (d.bandMuYear?.[j] ?? 0.5) / 0.5))) : 0);
-    return { ...d, tauAt, lightAt, centroidAt, bandTauAt, veilAlphaAt, indexAt: (t) => indexOf(d.t, t), fieldIndexAt: (t) => indexOf(d.fieldT, t) };
+    const vortexAt = (t) => d.vortexN ? { north: interpS(d.t, d.vortexN, t), south: interpS(d.t, d.vortexS, t) } : { north: 0, south: 0 };
+    return { ...d, tauAt, lightAt, centroidAt, bandTauAt, veilAlphaAt, vortexAt, indexAt: (t) => indexOf(d.t, t), fieldIndexAt: (t) => indexOf(d.fieldT, t) };
 }
 /** The plain data of a run (no functions) — what a Worker can post. */
 export function zonalData(r) { const o = {}; for (const [k, v] of Object.entries(r)) if (typeof v !== 'function') o[k] = v; return o; }

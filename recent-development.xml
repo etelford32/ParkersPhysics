@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Chicxulub: the polar vortexes after the impact</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-polar-vortex</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-polar-vortex</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The dust model now has a polar vortex in each hemisphere: a ring of fast wind that forms over the pole every winter, slows air and dust crossing it, and breaks up in spring. A new chart follows both vortexes for ten years, and the latitude slice and the 3-D globe show the ring as it comes and goes.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;It is a real barrier: over one winter, dust held inside the northern polar cap stays 87 % put with the vortex and 51 % without it.&lt;/li&gt;&lt;li&gt;It barely changes the darkness, because the impact spread the dust evenly and a barrier only holds back a difference. The poles stay dark for the same 6.85 years either way.&lt;/li&gt;&lt;li&gt;The dust heats the sunlit stratosphere but not the dark pole, so it adds up to 3 °C to the contrast that drives the vortex and keeps it standing a few days longer each winter.&lt;/li&gt;&lt;li&gt;The vortex&amp;#39;s timing and strength are recalled numbers, not solved ones, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Chicxulub: the impact dust from pole to pole</title>
       <link>https://parkersphysics.com/recent-development.html#chicxulub-dust-latitudes</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-dust-latitudes</guid>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Space Weather</category>
       <description>&lt;p&gt;A new page follows the interplanetary field down through ten altitudes, from three spacecraft a million and a half kilometres upstream to fourteen observatories on the ground, and marks every value as measured, estimated or forecast. Each prediction it makes is scored in public against the simplest alternative.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The page opens on a cut through Earth from noon to midnight: each arrow is one minute of solar wind an L1 spacecraft has already measured, drawn where that wind is right now on its way in.&lt;/li&gt;&lt;li&gt;Three L1 spacecraft are kept separate and combined into one value with an error bar, instead of the single-spacecraft number most displays show.&lt;/li&gt;&lt;li&gt;USGS ground data is read once a second. A one-minute product reads the peak rate of change several times too low, and the page prints both.&lt;/li&gt;&lt;li&gt;Tested over 131 days of our own record: given the measured wind, the ring-current model beats &amp;quot;no change&amp;quot; during disturbed periods from 2 to 24 hours. As a forecast beyond about an hour it does not, and the page says so.&lt;/li&gt;&lt;li&gt;Where a prediction loses to its control it is shown as losing. On the first live day, two of them did.&lt;/li&gt;&lt;li&gt;One rung, low Earth orbit, is marked &amp;quot;not built&amp;quot;: no public instrument reports there in real time.&lt;/li&gt;&lt;li&gt;Correction: the route that feeds live observatory data to TIGA and Inner Earth was reading station coordinates from a field USGS does not send, and returned an error while USGS was healthy. It now returns all fourteen stations.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/bz.html&quot;&gt;Open Bz Column&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/tiga.html&quot;&gt;Open TIGA · Geomagnetic&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Inner Earth: live earthquakes crossing a true-radius planet</title>
-      <link>https://parkersphysics.com/recent-development.html#inner-earth</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#inner-earth</guid>
-      <pubDate>Thu, 19 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;A new page opens on the latest USGS earthquakes and draws their seismic waves travelling through the Earth to where you are, on a cutaway built from the PREM reference model. It also carries the observed magnetic field at the core, the tectonic plates and the subducting slabs in 3D.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Rays and wavefronts are traced through PREM, the standard one-dimensional Earth model, and the structure is checked against an independent seismology library.&lt;/li&gt;&lt;li&gt;Each arrival is listed with its phase, its travel time and its relative strength; where the earthquake has a published mechanism, the radiation pattern is the event&amp;#39;s own.&lt;/li&gt;&lt;li&gt;The magnetic field view is the CHAOS-8.1 field model from 1997 to now, drawn at the core–mantle boundary. It is the observed field, not a dynamo simulation.&lt;/li&gt;&lt;li&gt;Plates are Bird&amp;#39;s PB2002 boundaries with their velocities; slabs are USGS Slab2 surfaces, shown at true depth with live hypocentres.&lt;/li&gt;&lt;li&gt;A geoelectric nowcast estimates the electric field a geomagnetic disturbance induces in the ground beneath an observatory.&lt;/li&gt;&lt;li&gt;If the earthquake feed is down, no earthquake is drawn.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth-interior.html&quot;&gt;Open Inner Earth&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

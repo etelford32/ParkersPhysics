@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-polar-vortex', date: '2026-12-15', pr: null,
+      title: 'Chicxulub: the polar vortexes after the impact', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The dust model now has a polar vortex in each hemisphere: a ring of fast wind that forms over the pole every winter, slows air and dust crossing it, and breaks up in spring. A new chart follows both vortexes for ten years, and the latitude slice and the 3-D globe show the ring as it comes and goes.',
+      highlights: [
+          'It is a real barrier: over one winter, dust held inside the northern polar cap stays 87 % put with the vortex and 51 % without it.',
+          'It barely changes the darkness, because the impact spread the dust evenly and a barrier only holds back a difference. The poles stay dark for the same 6.85 years either way.',
+          'The dust heats the sunlit stratosphere but not the dark pole, so it adds up to 3 °C to the contrast that drives the vortex and keeps it standing a few days longer each winter.',
+          'The vortex\'s timing and strength are recalled numbers, not solved ones, and the page says so.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-dust-latitudes', date: '2026-12-15', pr: null,
       title: 'Chicxulub: the impact dust from pole to pole', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',
