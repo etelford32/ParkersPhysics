@@ -49,6 +49,18 @@ export const SKETCH = Object.freeze({
     finalDepthCoeff: 0.4, finalDepthExp: 0.3,   // final depth, km = 0.4 D_final^0.3 (recalled)
     rimCoeff: 0.07,          // final rim height = 0.07 D_tc⁴ / D_final³ (recalled)
     peakRingWidthKm: 6,
+    // the final basin's STRUCTURE (display; the published seismic sections — Morgan et al. 1997, Gulick et al. 2008/2013 —
+    // show a flat central basin, a broken peak ring, an annular trough, a terrace zone of slumped blocks stepping up to the
+    // inner rim, and an outer ring of down-thrown faults; the counts and sizes here are a picture of that, not a measurement)
+    terraceBlocks: 4,        // slump blocks between the annular trough and the inner rim
+    terraceTilt: 0.3,        // each block's top tilts back toward the rim by this share of one step
+    scarpFraction: 0.2,      // … and ends in a fault scarp this share of the block wide
+    terraceWobble: 0.12,     // the scarps wander by this share of the terrace zone around the circle
+    peakRingMassif: 0.5,     // the ring's height varies ±this around the circle (it is a ring of hills, not a wall)
+    peakRingWander: 2,       // … and its crest wanders ±this many km in radius
+    outerThrowKm: 0.15,      // the outer ring faults drop the ground inside them by this much
+    hummockFraction: 0.35,   // the ejecta blanket is lumpy by this share of its own thickness
+    floorHummockKm: 0.04,    // the melt-sheet floor is not glass-flat
     curtainSlope: 0.55,      // curtain height / its base radius
     curtainMaxKm: 140,
     fireballRiseS: 18, fireballFadeS: 150,
@@ -86,6 +98,10 @@ export function timeline(fwd, { fromAzimuthDeg = 45 } = {}) {
         finalRimKm: SKETCH.rimCoeff * Dtc ** 4 / Dfr ** 3,
         peakRingRadiusKm: Math.min(CRATER.peakRingDiameterKm.value / 2, 0.7 * Dfr / 2),
         peakRingReliefKm: 0.4,                                   // measured: up to 400 m
+        // the peak ring is centred ~5 % of the crater diameter DOWNRANGE (Collins et al. 2020) — travel is away from fromAzimuth
+        peakRingOffsetKm: 0.05 * Dfr, downrangeAzRad: ((fromAzimuthDeg + 180) % 360) * RAD,
+        // the outer ring faults, at the measured outer rim scaled to this crater
+        outerRingRadiusKm: Dfr / 2 * CRATER.rimDiameterKm.value / CRATER.innerRimDiameterKm.value,
         fireballKm: fwd.fireballKm,
         energyJ: fwd.energyJ,
     };
@@ -132,12 +148,77 @@ function transientProfile(r, tl, grow) {
     if (r < Rt) return -dt * (1 - (r / Rt) ** 2) + hr * (r / Rt) ** 6;      // bowl, turning up into the lip
     return hr * (Rt / r) ** 3;                                               // the lip and the blanket beyond it
 }
-function finalProfile(r, tl) {
-    const Rf = tl.finalRadiusKm, dF = tl.finalDepthKm, hr = tl.finalRimKm;
-    if (r >= Rf) return hr * (Rf / r) ** 3;
-    const wall = smooth((r - 0.8 * Rf) / (0.2 * Rf));                        // floor → rim crest
-    const ring = tl.peakRingReliefKm * Math.exp(-(((r - tl.peakRingRadiusKm) / SKETCH.peakRingWidthKm) ** 2));
-    return -dF * (1 - wall) + hr * wall + ring * (1 - wall);
+/** A smooth wobble around the circle, mean 0, roughly ±1; deterministic in `seed`. */
+function wobble(az, seed) {
+    let v = 0;
+    for (let k = 2; k <= 9; k++) v += Math.sin(k * az + seed * (1.7 + k * 0.913)) / Math.sqrt(k);
+    return v / 1.6;
+}
+/** Lumpy ground: isotropic value noise on the plane (two octaves), mean ~0, within ±1; deterministic in `seed`. */
+function lattice(i, j, seed) {
+    let h = (i * 374761393 + j * 668265263 + seed * 2147483647) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+    return (h >>> 0) / 4294967296 * 2 - 1;
+}
+function valueNoise(x, y, seed) {
+    const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const a = lattice(i, j, seed), b = lattice(i + 1, j, seed), c = lattice(i, j + 1, seed), d = lattice(i + 1, j + 1, seed);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+function hummock(x, y, scaleKm, seed) {
+    return (valueNoise(x / scaleKm, y / scaleKm, seed) * 0.67 + valueNoise(x / scaleKm * 2.3, y / scaleKm * 2.3, seed + 1) * 0.33);
+}
+/**
+ * The terrace zone, as a share 0 → 1 of the climb from floor to rim at fraction u
+ * of the zone: N slump blocks, each tilted back toward the rim and ending in a
+ * fault scarp. Exactly 0 at u = 0 and 1 at u = 1.
+ */
+export function terraceLevel(u) {
+    const N = SKETCH.terraceBlocks, x = Math.max(0, Math.min(1, u)) * N;
+    const k = Math.min(N - 1, Math.floor(x)), f = x - k;
+    const top = (k + 1 - SKETCH.terraceTilt * f) / N;                         // the block's tilted top
+    const next = (k + 2) / N;                                                 // the next block up
+    const s = smooth((f - (1 - SKETCH.scarpFraction)) / SKETCH.scarpFraction);
+    const lvl = top + (next - top) * s - 1 / N;                               // so the first block starts at 0
+    return k === N - 1 && f >= 1 - 1e-12 ? 1 : Math.min(1, lvl);
+}
+/** Where the terrace zone begins (km): just outside the peak ring. */
+export function terraceStartKm(tl) { return Math.min(tl.peakRingRadiusKm + 2 * SKETCH.peakRingWidthKm, 0.85 * tl.finalRadiusKm); }
+function finalProfile(r, tl, az = null, form = 1) {
+    const Rf = tl.finalRadiusKm, dF = tl.finalDepthKm, hr = tl.finalRimKm, Rp = tl.peakRingRadiusKm, w = SKETCH.peakRingWidthKm;
+    const has = az !== null && az !== undefined;
+    const x = has ? r * Math.sin(az) : 0, y = has ? r * Math.cos(az) : 0;
+    if (r >= Rf) {
+        // the blanket and the outer ring faults
+        const blanket = hr * (Rf / r) ** 3;
+        const rOut = tl.outerRingRadiusKm ?? Rf;
+        const throwKm = rOut > Rf ? -SKETCH.outerThrowKm * smooth((r - Rf) / 4) * smooth((rOut + (has ? 1.5 * wobble(az, 11) : 0) - r) / 1.2) : 0;
+        const lumps = has ? SKETCH.hummockFraction * blanket * hummock(x, y, 6, 23) : 0;
+        return blanket + throwKm + lumps;
+    }
+    // the terrace zone: from just outside the peak ring to the inner rim
+    const r0 = terraceStartKm(tl);
+    let h;
+    if (r <= r0) h = -dF;
+    else {
+        const u = (r - r0) / (Rf - r0);
+        const uw = has ? u + SKETCH.terraceWobble * Math.sin(Math.PI * u) * wobble(az, 5 + 2.7 * u) : u;   // each scarp wanders its own way
+        // the blocks break away late in the collapse: a smooth wall first, the steps as it finishes
+        const g = smooth((form - 0.5) / 0.5);
+        h = -dF + (hr + dF) * ((1 - g) * smooth(uw) + g * terraceLevel(uw));
+    }
+    // the peak ring: a ring of hills, its centre offset DOWNRANGE (Collins et al. 2020)
+    let rr = r, relief = tl.peakRingReliefKm;
+    if (has) {
+        const o = tl.peakRingOffsetKm ?? 0, down = tl.downrangeAzRad ?? 0;
+        rr = Math.sqrt(r * r + o * o - 2 * r * o * Math.cos(az - down)) + SKETCH.peakRingWander * wobble(az, 3);
+        relief *= 1 + SKETCH.peakRingMassif * (0.6 * wobble(az, 7) + 0.4 * hummock(x, y, 4, 9));
+    }
+    const inside = 1 - smooth((r - (Rf - 3)) / 3);                            // nothing of the ring survives onto the rim
+    h += Math.max(0, relief) * Math.exp(-(((rr - Rp) / w) ** 2)) * inside;
+    if (has) h += SKETCH.floorHummockKm * hummock(x, y, 4, 31) * (1 - smooth((r - r0) / 3));
+    return h;
 }
 /** How far the collapse has run, 0 → 1. */
 export function collapseProgress(tl, t) { return smooth((t - tl.formS) / (tl.collapseEndS - tl.formS)); }
@@ -148,14 +229,55 @@ export function craterRadiusKm(tl, t) {
     return tl.transientRadiusKm + (tl.finalRadiusKm - tl.transientRadiusKm) * collapseProgress(tl, t);
 }
 /** Height of the ground (km, negative = down) at distance r from the centre, at time t. */
-export function surfaceHeightKm(tl, rKm, t) {
+export function surfaceHeightKm(tl, rKm, t, az = null) {
     if (t <= 0) return 0;
     if (t < tl.formS) return transientProfile(rKm, tl, (t / tl.formS) ** SKETCH.growthExp);
-    if (t >= tl.collapseEndS) return finalProfile(rKm, tl);
+    if (t >= tl.collapseEndS) return finalProfile(rKm, tl, az);
     const s = collapseProgress(tl, t);
     const uplift = SKETCH.upliftFraction * tl.transientDepthKm * Math.sin(Math.PI * s)
         * Math.exp(-((rKm / (SKETCH.upliftWidth * tl.transientRadiusKm)) ** 2));
-    return (1 - s) * transientProfile(rKm, tl, 1) + s * finalProfile(rKm, tl) + uplift;
+    return (1 - s) * transientProfile(rKm, tl, 1) + s * finalProfile(rKm, tl, az, s) + uplift;
+}
+/**
+ * How much of the ground at (r, az) is the peak ring, 0–1, once it has formed: the
+ * uplifted granite basement IODP–ICDP Expedition 364 cored (a display weight for
+ * its colour; the same offset centre as the hills).
+ */
+export function peakRingWeight(tl, r, az, t) {
+    if (!(t > tl.formS)) return 0;
+    const o = tl.peakRingOffsetKm ?? 0, down = tl.downrangeAzRad ?? 0;
+    const rr = Math.sqrt(r * r + o * o - 2 * r * o * Math.cos(az - down)) + SKETCH.peakRingWander * wobble(az, 3);
+    return collapseProgress(tl, t) * Math.exp(-(((rr - tl.peakRingRadiusKm) / SKETCH.peakRingWidthKm) ** 2));
+}
+/**
+ * The ground at many fixed points at once — what the stage draws every frame. The
+ * same numbers as `surfaceHeightKm` at each (r, az) (gated), with the expensive
+ * part, the final basin's structure, worked out once: the final profile is linear in
+ * how far the terraces have broken away, so two copies of it are enough.
+ */
+export function groundField(tl, rs, azs) {
+    const n = rs.length, F0 = new Float64Array(n), F1 = new Float64Array(n), ring = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+        F0[k] = finalProfile(rs[k], tl, azs[k], 0); F1[k] = finalProfile(rs[k], tl, azs[k], 1);
+        ring[k] = peakRingWeight(tl, rs[k], azs[k], tl.collapseEndS + 1);
+    }
+    return {
+        /** heights (km) at time t into `out`. */
+        heightsAt(t, out) {
+            if (t <= 0) { out.fill(0); return out; }
+            if (t < tl.formS) { const g = (t / tl.formS) ** SKETCH.growthExp; for (let k = 0; k < n; k++) out[k] = transientProfile(rs[k], tl, g); return out; }
+            if (t >= tl.collapseEndS) { for (let k = 0; k < n; k++) out[k] = F1[k]; return out; }
+            const s = collapseProgress(tl, t), g = smooth((s - 0.5) / 0.5), up = SKETCH.upliftFraction * tl.transientDepthKm * Math.sin(Math.PI * s);
+            const w = SKETCH.upliftWidth * tl.transientRadiusKm;
+            for (let k = 0; k < n; k++) {
+                const r = rs[k];
+                out[k] = (1 - s) * transientProfile(r, tl, 1) + s * ((1 - g) * F0[k] + g * F1[k]) + up * Math.exp(-((r / w) ** 2));
+            }
+            return out;
+        },
+        /** the peak-ring colour weight at time t (as `peakRingWeight`). */
+        ringAt(t, k) { return t > tl.formS ? collapseProgress(tl, t) * ring[k] : 0; },
+    };
 }
 /** Drop of a spherical Earth's surface below the tangent plane at distance r (km). */
 export function curvatureDropKm(rKm) { return rKm * rKm / (2 * R_EARTH / 1000); }
@@ -356,8 +478,9 @@ export function phaseAt(tl, t) {
         text: `A bowl ${(2 * craterRadiusKm(tl, t)).toFixed(0)} km across and growing. It will reach ${(2 * tl.transientRadiusKm).toFixed(0)} km wide and ${tl.transientDepthKm.toFixed(0)} km deep in about ${Math.round(tl.formS)} s.` };
     if (t < tl.collapseEndS) return { id: 'collapse', title: 'The hole collapses',
         text: `The bowl is too deep to stand. Its floor rebounds, the walls slump inward, and the centre rises and falls back outward to leave the peak ring.` };
+    const wallKm = tl.finalRadiusKm - terraceStartKm(tl), wallDeg = Math.atan2(tl.finalRimKm + tl.finalDepthKm, wallKm) / RAD;
     if (t <= END_S) return { id: 'aftermath', title: 'The crater',
-        text: `A basin ${(2 * tl.finalRadiusKm).toFixed(0)} km across and about ${tl.finalDepthKm.toFixed(1)} km deep, with a ring of peaks ${(2 * tl.peakRingRadiusKm).toFixed(0)} km across. The sea is already pouring back in.` };
+        text: `A basin ${(2 * tl.finalRadiusKm).toFixed(0)} km across and about ${tl.finalDepthKm.toFixed(1)} km deep, with a ring of peaks ${(2 * tl.peakRingRadiusKm).toFixed(0)} km across, inside a ring of slumped terraces. At true scale it is shallower for its width than a dinner plate: the terraced wall climbs ${(tl.finalRimKm + tl.finalDepthKm).toFixed(1)} km over ${wallKm.toFixed(0)} km, a slope of about ${wallDeg.toFixed(0)}° (the ×5 button shows the shape). The sea is already pouring back in.` };
     const fr = frontsAt(t), c = climateTrack(), sky = skyAt(t), pct = (x) => (x < 0.001 ? 'less than 0.1' : x < 0.1 ? (x * 100).toFixed(1) : Math.round(x * 100));
     if (fr.debris.km < DEBRIS_MOST_KM) return { id: 'fallout', title: 'Debris falls around the world',
         text: `Rock thrown out of the crater is coming down ${Math.round(fr.debris.km / 100) * 100} km away, re-entering fast enough to glow. ${(() => { const w = wavefrontsAt(t); return w.P.done ? `Seismic waves have already gone through the whole planet; the surface waves ${w.R.orbit === 1 ? `are ${Math.round(w.R.km / 100) * 100} km out` : 'met at the far side and are coming back'}.` : `The first seismic waves are ${Math.round(w.P.km / 100) * 100} km out.`; })()}` };

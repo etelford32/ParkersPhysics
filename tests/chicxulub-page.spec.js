@@ -110,6 +110,16 @@ test('3-D stage: the asteroid comes down the reconstructed path and the hole ope
     const c = await at(40);
     expect(c.p.centreY).toBeCloseTo(5 * b.hole, 3);
     await expect(page.locator('#chx-stage-note')).toContainText('×5');
+    // the finished basin at ×5 is drawn — the planet sphere has a hole under it (it used to swallow the floor, which read as sky) —
+    // and it casts shadows
+    const floor = await page.evaluate(() => {
+        const c = window.__chicxulub; c.stage.fly('crater', { instant: true }); c.setStageTime(900); c.stage.renderNow();
+        const gl = c.stage.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4);
+        gl.readPixels(Math.floor(w / 2), Math.floor(h / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return { r: px[0], b: px[2], probe: c.stage.probe() };
+    });
+    expect(floor.probe.globe.holeKm).toBeGreaterThan(150); expect(floor.probe.globe.shadows).toBe(true);
+    expect(floor.r).toBeGreaterThanOrEqual(floor.b);                  // rock, not the blue of sky or planet
     await page.locator('#chx-exag button[data-v="1"]').click();
     // the canvas is actually lit (not a black or blown-out frame)
     const lum = await page.evaluate(() => {

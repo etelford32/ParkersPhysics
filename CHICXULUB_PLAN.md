@@ -220,6 +220,28 @@ fireball that cools white → orange → smoke as the kernel's fade runs, the cr
 height (deeper darker, rims and the peak ring lighter) with the melt pooling inside the peak ring,
 and a limb glow on the planet.
 
+### J. The finished basin's structure — *built 2026-12-15*
+
+At true scale the old final crater was a smooth dish (1.8 km deep across 148 km — shallower for its width
+than a dinner plate) and read as "not much of a crater". `scene-model.js` `finalProfile` now draws the
+STRUCTURE the published seismic sections show (Morgan et al. 1997; Gulick et al. 2008/2013), all of it
+`SKETCH` (`verified: false`) in counts and sizes: a flat melt-sheet floor, a peak ring of hills (height
+±50 % round the circle, crest wandering ±2 km) centred 5 % of the diameter DOWNRANGE (Collins et al.
+2020, the `TRAJECTORY.evidence` row — the crest sits ~12 km farther out on the downrange side, gated),
+an annular trough, four slump blocks tilted back toward the rim with fault scarps between them
+(`terraceLevel`, exactly 0 → 1 floor → rim, gated), an outer ring of down-thrown faults at the measured
+190 km rim scaled to the model's crater (a 150 m step, gated), and a lumpy ejecta blanket. The blocks
+break away only in the second half of the collapse (gated: ≤ 1 bench early, ≥ 3 at the end). The
+azimuth is an OPTIONAL argument: without it `surfaceHeightKm` is the radial profile every earlier gate
+reads. `groundField` gives the stage the same numbers at 85 000 points with the structure worked out
+once (the final profile is linear in how far the terraces have broken away), gated equal to
+`surfaceHeightKm` to 1e-9 km — 64 → 17 ms a frame. The stage adds a LOW SUN (19°, from the west) with
+cast shadows, which is how relief this shallow reads at ×1; a granite tint on the peak ring (IODP 364
+cored uplifted granite there); a finer mesh (0.5 km rings inside 112 km); a lower crater camera; and a
+hole in the planet sphere under the crater — at ×5 the basin's floor sank below the sphere, which drew
+over it, and the floor read as sky (the browser gate's floor-pixel check fails with the hole removed).
+NOT drawn: the sea returning into the basin.
+
 ## 4. Recommended order
 
 **A → C → B → D**, with **F** whenever a GPU machine is available and **G**

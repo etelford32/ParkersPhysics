@@ -322,6 +322,41 @@ section('9. the 3-D scene kernel');
     const mid = (tl.formS + tl.collapseEndS) / 2;
     ok(SM.surfaceHeightKm(tl, 0, mid) > 0 && SM.surfaceHeightKm(tl, 0, mid) < tl.transientDepthKm, `the centre rebounds above the surface mid-collapse (+${SM.surfaceHeightKm(tl, 0, mid).toFixed(1)} km) and falls back`);
     ok(rel(SM.curvatureDropKm(100), 0.785) < 0.01, 'Earth curves 0.78 km in 100 km');
+    // the final basin's structure (a sketch of the published seismic sections: terraces, a broken peak ring, outer ring faults)
+    {
+        let tj = 0; for (let u = 0; u < 1; u += 1e-4) tj = Math.max(tj, Math.abs(SM.terraceLevel(u + 1e-4) - SM.terraceLevel(u)));
+        ok(SM.terraceLevel(0) === 0 && SM.terraceLevel(1) === 1 && tj < 0.01, `terraces climb floor → rim with no jump (${tj.toExponential(1)} per 1e-4)`);
+        let rises = 0; for (let u = 0.005; u < 1; u += 0.005) if (SM.terraceLevel(u + 0.005) - SM.terraceLevel(u) > 0.02) rises++;
+        let dips = 0; for (let u = 0.005; u < 1; u += 0.005) if (SM.terraceLevel(u + 0.005) < SM.terraceLevel(u)) dips++;
+        ok(rises > 0 && rises < 40 && dips > 100, `the wall is ${SM.SKETCH.terraceBlocks} back-tilted blocks and scarps, not a ramp (${rises} steep, ${dips} tilted-back steps of 199)`);
+        const fin = (r, az) => SM.surfaceHeightKm(tl, r, SM.END_S, az);
+        let cliff = 0, mean = 0, n = 0;
+        for (let a = 0; a < 360; a += 3) { const az = a * Math.PI / 180; for (let r = 0; r < 300; r += 0.05) cliff = Math.max(cliff, Math.abs(fin(r + 0.05, az) - fin(r, az))); }
+        ok(cliff < 0.6, `with the structure, still no cliff taller than ${cliff.toFixed(2)} km per 50 m`);
+        for (let a = 0; a < 360; a += 1) { const az = a * Math.PI / 180; mean += fin(30, az); n++; }
+        ok(near(mean / n, -tl.finalDepthKm, 3 * SM.SKETCH.floorHummockKm), `the floor is −${tl.finalDepthKm.toFixed(2)} km on average round the circle (${(mean / n).toFixed(2)})`);
+        ok(near(fin(tl.finalRadiusKm, 1.234), tl.finalRimKm, 0.15), 'the rim is still the rim height wherever you stand on it');
+        // the peak ring is centred DOWNRANGE: its crest is farther out on the downrange side
+        const crest = (az) => { let best = -9, at = 0; for (let r = 30; r < SM.terraceStartKm(tl); r += 0.1) { const h = fin(r, az); if (h > best) { best = h; at = r; } } return at; };
+        let dn = 0, up = 0; for (let k = -6; k <= 6; k++) { dn += crest(tl.downrangeAzRad + k * 0.05); up += crest(tl.downrangeAzRad + Math.PI + k * 0.05); }
+        ok(dn / 13 - up / 13 > tl.peakRingOffsetKm, `peak-ring crest ${(dn / 13).toFixed(1)} km downrange vs ${(up / 13).toFixed(1)} km uprange (centre offset ${tl.peakRingOffsetKm.toFixed(1)} km, Collins et al. 2020)`);
+        // the outer ring faults drop the ground inside them
+        const blanket = (r) => SM.surfaceHeightKm(tl, r, SM.END_S) - tl.finalRimKm * (tl.finalRadiusKm / r) ** 3;
+        ok(near(blanket(tl.outerRingRadiusKm - 4), -SM.SKETCH.outerThrowKm, 0.01) && Math.abs(blanket(tl.outerRingRadiusKm + 4)) < 1e-6, `the outer ring at ${(2 * tl.outerRingRadiusKm).toFixed(0)} km (the measured 190 km rim, scaled) is a down-thrown step`);
+        // the blocks break away late: half-way through the collapse the wall is still smooth
+        const halfS = tl.formS + 0.3 * (tl.collapseEndS - tl.formS);
+        const minima = (t) => { let m = 0; for (let r = SM.terraceStartKm(tl) + 0.1; r < tl.finalRadiusKm - 0.1; r += 0.1) { const a = SM.surfaceHeightKm(tl, r - 0.1, t), b = SM.surfaceHeightKm(tl, r, t), c = SM.surfaceHeightKm(tl, r + 0.1, t); if (b < a && b < c) m++; } return m; };
+        ok(SM.collapseProgress(tl, halfS) < 0.5 && minima(halfS) <= 1 && minima(SM.END_S) >= SM.SKETCH.terraceBlocks - 1, `the blocks break away late in the collapse (${minima(halfS)} benches early, ${minima(SM.END_S)} at the end)`);
+        // the stage's cached field is the same numbers
+        { const rs = [], az = []; for (let i = 0; i < 400; i++) { rs.push((i * 0.731) % 140); az.push(i * 2.399); }
+          const fld = SM.groundField(tl, rs, az), out = new Float64Array(rs.length); let worst = 0, wr = 0;
+          for (const t of [-3, 0.5, 20, tl.formS - 0.1, tl.formS + 1, 150, 250, tl.collapseEndS - 0.1, 600]) {
+              fld.heightsAt(t, out);
+              for (let i = 0; i < rs.length; i++) { worst = Math.max(worst, Math.abs(out[i] - SM.surfaceHeightKm(tl, rs[i], t, az[i]))); wr = Math.max(wr, Math.abs(fld.ringAt(t, i) - SM.peakRingWeight(tl, rs[i], az[i], t))); }
+          }
+          ok(worst < 1e-9 && wr < 1e-12, `the stage's cached ground field equals surfaceHeightKm (${worst.toExponential(1)} km) and the ring weight`); }
+        ok(SM.surfaceHeightKm(tl, 50, SM.END_S, 1.0) === SM.surfaceHeightKm(tl, 50, SM.END_S, 1.0) && SM.peakRingWeight(tl, tl.peakRingRadiusKm, tl.downrangeAzRad, 10) === 0, 'deterministic; no peak ring before the collapse');
+    }
 
     // the sky
     ok(SM.landingRadiusKm(10) === 0 && SM.landingRadiusKm(SM.END_S) > 2000, 'debris front starts at the crater and is past 2000 km in 15 min');

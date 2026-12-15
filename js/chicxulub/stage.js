@@ -7,6 +7,7 @@
  * It computes no physics: every position, radius, height and opacity is read
  * from the kernel at the current time. The one display choice it owns is the
  * VERTICAL EXAGGERATION of the ground (×1 by default; the toggle says ×5) —
+ * and a LOW SUN (19°) with cast shadows, so the shallow basin's terraces read at ×1 —
  * the body, the fireball and the curtain are never exaggerated. The seismic
  * ripple crossing the ground is seismic.js's own displacement, magnified by
  * seismic.js `SHAKE_DRAWN_X` (printed on the stage while it is drawn): at
@@ -27,9 +28,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as SM from './scene-model.js';
 import { wavefrontsAt, rippleM, SHAKE_DRAWN_X } from './seismic.js';
 
-const RINGS = 150, SEGS = 96;
+// ground mesh: uniform 0.5 km rings across the crater and its rim (the terraces are a few km wide), stretching beyond
+const INNER_KM = 112, INNER_RINGS = 224, RINGS = INNER_RINGS + 70, SEGS = 288;
 const GROUND = new THREE.Color('#31465c'), GROUND_LINE = new THREE.Color('#5b7896');
 const HOT = new THREE.Color('#ff7a2a'), ROCK = new THREE.Color('#6b6258'), BLANKET = new THREE.Color('#8a8378');
+const GRANITE = new THREE.Color('#c9a99a');       // the peak ring is uplifted granite (pink-grey, display)
 const DEEP = new THREE.Color('#1d1814'), RIDGE = new THREE.Color('#a39a8c'), MELT = new THREE.Color('#ffb15a');
 // a fragment's colour by the time since it left the ground: white-hot melt and vapour → orange → rock dust
 const FRAG_HOT = new THREE.Color('#fff1cf'), FRAG_WARM = new THREE.Color('#ff8a3a'), FRAG_COOL = new THREE.Color('#8f8476');
@@ -72,6 +75,8 @@ function haloTexture() {
 }
 
 const R_KM = 6371, GLOBE_SINK_KM = 2;            // the globe sits just under the local ground disc
+// … with a hole under the crater, or an exaggerated basin's floor sinks below it and the globe hides it
+const GLOBE_HOLE_RAD = 300 / R_KM;   // (set to 0 to see the bug: the ×5 floor vanishes under the globe)
 // The three seismic fronts are one family (greens, light → dark = fast → slow);
 // the others keep the validated dark slots + a neutral. Each ring is labelled.
 const FRONTS = [
@@ -98,17 +103,24 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     controls.minDistance = 12; controls.maxDistance = 42000; controls.maxPolarAngle = Math.PI * 0.497;
 
     scene.add(new THREE.HemisphereLight('#9fb6d8', '#141a26', 0.9));
-    const sun = new THREE.DirectionalLight('#fff3df', 2.2); sun.position.set(-500, 420, 380); scene.add(sun);
+    const sun = new THREE.DirectionalLight('#fff3df', 2.2); sun.position.set(-620, 230, 160); scene.add(sun);
+    // low sun, cast shadows: the scarps and the rim throw shadows kilometres long, which is how relief this shallow reads
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
+    Object.assign(sun.shadow.camera, { left: -240, right: 240, top: 240, bottom: -240, near: 200, far: 1200 });
+    sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.9;
+    scene.add(sun.target);
     const flash = new THREE.PointLight('#ffb070', 0, 0, 0); flash.position.set(0, 30, 0); scene.add(flash);
 
     // ── ground: a polar grid, dense near the centre ──────────────────────────
     const ringR = new Float32Array(RINGS + 1);
-    for (let i = 0; i <= RINGS; i++) ringR[i] = SM.SCENE_RADIUS_KM * (i / RINGS) ** 1.6;
+    for (let i = 0; i <= RINGS; i++) ringR[i] = i <= INNER_RINGS ? INNER_KM * i / INNER_RINGS
+        : INNER_KM + (SM.SCENE_RADIUS_KM - INNER_KM) * ((i - INNER_RINGS) / (RINGS - INNER_RINGS)) ** 1.5;
     const nV = 1 + RINGS * SEGS, pos = new Float32Array(nV * 3), col = new Float32Array(nV * 3), idx = [];
-    const vr = new Float32Array(nV);
+    const vr = new Float32Array(nV), va = new Float32Array(nV);
     for (let i = 1; i <= RINGS; i++) for (let j = 0; j < SEGS; j++) {
         const k = 1 + (i - 1) * SEGS + j, a = j / SEGS * Math.PI * 2;
-        pos[3 * k] = ringR[i] * Math.sin(a); pos[3 * k + 2] = -ringR[i] * Math.cos(a); vr[k] = ringR[i];
+        pos[3 * k] = ringR[i] * Math.sin(a); pos[3 * k + 2] = -ringR[i] * Math.cos(a); vr[k] = ringR[i]; va[k] = a;
     }
     for (let j = 0; j < SEGS; j++) idx.push(0, 1 + j, 1 + (j + 1) % SEGS);
     for (let i = 1; i < RINGS; i++) for (let j = 0; j < SEGS; j++) {
@@ -121,14 +133,15 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     gGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     gGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     gGeo.setIndex(idx);
-    const ground = new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide }));
+    const ground = new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }));
+    ground.castShadow = ground.receiveShadow = true;
     scene.add(ground);
 
     // ── the planet: a plain sphere with a graticule, true radius, the crater on top ──
     // Plain on purpose: the continents of 66 million years ago are not in this model.
     const centre = new THREE.Vector3(0, -R_KM, 0);
     const globeMat = new THREE.MeshStandardMaterial({ color: GROUND, roughness: 0.95, metalness: 0 });
-    const globe = new THREE.Mesh(new THREE.SphereGeometry(R_KM - GLOBE_SINK_KM, 96, 64), globeMat);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(R_KM - GLOBE_SINK_KM, 96, 64, 0, Math.PI * 2, GLOBE_HOLE_RAD, Math.PI - GLOBE_HOLE_RAD), globeMat);
     globe.position.copy(centre); scene.add(globe);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
     halo.position.copy(centre); halo.scale.setScalar(2 * R_KM / 0.9 * 1.0); halo.renderOrder = -1; scene.add(halo);
@@ -236,14 +249,16 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1, shake: !!quake, shaking: false };
     const dim = new THREE.Color();
     const c3 = new THREE.Color();
+    const field = SM.groundField(tl, vr, va), H = new Float64Array(nV);
     function updateGround() {
         const p = gGeo.attributes.position, cA = gGeo.attributes.color;
+        field.heightsAt(S.t, H);
         const Rc = SM.craterRadiusKm(tl, S.t), glow = SM.meltGlow(tl, S.t), land = SM.landingRadiusKm(S.t);
         const ripple = new Float32Array(RINGS + 1);
         if (S.shake && S.t > 0) for (let i = 1; i <= RINGS; i++) if (ringWave[i]) ripple[i] = rippleM(ringWave[i], S.t) * SHAKE_DRAWN_X / 1000;
         S.shaking = ripple.some((x) => x !== 0);
         for (let k = 0; k < nV; k++) {
-            const r = vr[k], h = SM.surfaceHeightKm(tl, r, S.t), ring = k ? 1 + Math.floor((k - 1) / SEGS) : 0;
+            const r = vr[k], h = H[k], ring = k ? 1 + Math.floor((k - 1) / SEGS) : 0;
             p.array[3 * k + 1] = h * S.exaggeration - SM.curvatureDropKm(r) + ripple[ring];
             c3.copy(GROUND);
             if (S.t > 0 && r < Math.max(land, Rc) && r >= Rc) c3.lerp(BLANKET, 0.55 * Math.min(1, (Rc * 1.6 / Math.max(r, 1)) ** 2 + 0.25));
@@ -252,6 +267,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 // relief you can read at true scale: deeper is darker, raised rings and rims lighter (display tint of the kernel's height)
                 if (h < 0) c3.lerp(DEEP, Math.min(0.75, -h / Math.max(0.5, tl.finalDepthKm) * 0.45));
                 else c3.lerp(RIDGE, Math.min(0.7, h / 0.4 * 0.5));
+                c3.lerp(GRANITE, 0.4 * field.ringAt(S.t, k));
                 // the melt sheet pools inside the peak ring and cools from its edge inward (display; the kernel's meltGlow sets how hot)
                 const inner = Math.max(0, 1 - r / Math.max(1, Math.min(Rc, tl.peakRingRadiusKm * 1.05)));
                 const crack = 0.75 + 0.25 * Math.sin(17 * SM.lumpiness(pos[3 * k] / 40, 0.3, pos[3 * k + 2] / 40, 7));
@@ -370,7 +386,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         // from the south-east, square-on to the plane the body flies in, so the slant of its path reads true
         approach: { pos: [300, 85, 300], target: [45, 75, -45] },
         size: { pos: [-70 + R * 4.6, R * 1.5, 70 + R * 4.6], target: [-70 + R * 0.35, R * 0.95, 70 - R * 0.35] },
-        crater: { pos: [-60, 150, 250], target: [0, -6, 0] },
+        crater: { pos: [-20, 45, 150], target: [0, -5, 10] },        // low, so the terraces and the peak ring read
         region: { pos: [-140, 560, 760], target: [0, 0, 20] },
         planet: { pos: [-9000, 11000, 21000], target: [0, -3200, 0] },
     };
@@ -430,6 +446,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         setExaggeration(x) { S.exaggeration = x; apply(); },
         setShake(on) { S.shake = !!on && !!quake; apply(); },
         fly,
+        /** capture hook: put the camera somewhere by hand (a one-shot, like a preset). */
+        pose(pos, target) { tween = null; camera.position.set(...pos); controls.target.set(...target); controls.update(); S.dirty = true; },
         get state() { return { t: S.t, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X, airborne: S.airborne ?? 0 }; },
         /** test hook: world positions and sizes of what is drawn (no physics). */
         probe() {
@@ -440,7 +458,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 fragments: { drawn: frags.visible, airborne: S.airborne ?? 0, n: FR.length }, wake: { visible: wake.visible, length: wake.scale.y },
                 camera: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),
-                globe: { radius: globe.geometry.parameters.radius, y: globe.position.y, tint: globeMat.color.r / GROUND.r }, sun: sun.intensity,
+                globe: { radius: globe.geometry.parameters.radius, y: globe.position.y, holeKm: globe.geometry.parameters.thetaStart * R_KM, shadows: renderer.shadowMap.enabled && sun.castShadow && ground.receiveShadow, tint: globeMat.color.r / GROUND.r }, sun: sun.intensity,
                 ripple: (() => { let mx = 0; for (let i = 1; i <= RINGS; i++) mx = Math.max(mx, Math.abs((ringWave[i] ? rippleM(ringWave[i], S.t) : 0))); return mx; })(),
                 sites: siteObjs.map((st) => ({ key: st.key, x: st.dot.position.x, y: st.dot.position.y, z: st.dot.position.z, lit: st.dot.scale.x > 200 })),
             };

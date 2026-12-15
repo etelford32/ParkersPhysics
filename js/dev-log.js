@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-crater-structure', date: '2026-12-15', pr: null,
+      title: 'Chicxulub: the finished crater has its real structure', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The finished Chicxulub crater was a smooth dish that hardly read as a crater. It now has the structure the seismic surveys found: slumped terraces stepping up to the rim, a broken ring of granite hills, a flat floor and an outer ring of faults, lit by a low sun that casts shadows.',
+      highlights: [
+          'Terraces: four great blocks of crust slid inward as the crater collapsed, each tilted back toward the rim. They break away late in the collapse, as the animation now shows.',
+          'The peak ring is a ring of hills, not a wall, and it sits a few kilometres off-centre in the direction the asteroid was travelling, as Collins et al. (2020) found from the 3-D shape of the real crater.',
+          'A low sun with cast shadows makes the relief readable even at true scale, where the basin is only 1.8 km deep across 148 km, shallower for its width than a dinner plate. The ×5 button shows the shape.',
+          'Fixed: at ×5 the crater floor sank below the planet sphere drawn under the scene, and the inside of the crater showed as sky.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-ejecta-deccan-check', date: '2026-12-14', pr: null,
       title: 'Chicxulub: the ejecta curtain made of real arcs, and the Deccan numbers checked', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',
