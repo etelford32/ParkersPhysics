@@ -59,6 +59,7 @@ import './telemetry.js';
 // only ever sees the ~2% of visitors who accept the cookie banner.
 import './page-flow.js';
 import { glyph } from './glyphs.js';
+import { formatCreated } from './created-date.js';
 // Site theme: light (white + blue) by daylight on the reading pages, dark
 // elsewhere. Imported here because nav.js is the one module on every page;
 // theme.js starts itself and is a no-op on pages without data-theme-support.
@@ -137,7 +138,8 @@ const NAV_ITEMS = {
     //   { href, label, sub, … }     a full item (icon + title + one-line sub)
     //   { href, label, child: true } a COMPACT item nested under the full
     //                               item above it (EarthView → AurOracle …).
-    //                               No sub-line and no badge: it is about
+    //                               No sub-line and no badge (it still shows
+    //                               its creation date): it is about
     //                               half the height of a full item, which is
     //                               what the cap below counts.
     //   { column: true }            starts the second column of a WIDE panel.
@@ -146,100 +148,101 @@ const NAV_ITEMS = {
     // the whole menu — tests/site-sections.mjs counts per column, child = ½.
     'earth-orbit': [
         { section: 'Live planet' },
-        { href: 'earth.html',         label: 'EarthView',      sub: 'Live global weather · clouds · wind · aurora', tier: 'public', icon: 'earth' },
-        { href: 'auroracle.html',     label: 'AurOracle · Aurora',  child: true, tier: 'public', icon: 'aurora', id: 'auroracle' },
-        { href: 'pollution.html',     label: 'Pollution Lab',       child: true, tier: 'public', icon: 'atmosphere', id: 'pollution' },
-        { href: 'glacier-watch.html', label: 'Glacier Watch',       child: true, tier: 'public', icon: 'glacier', id: 'glacier-watch' },
-        { href: 'volcanoes.html',     label: 'Earth Volcanoes',     child: true, tier: 'public', icon: 'volcano', id: 'volcanoes' },
-        { href: 'climalytix.html',    label: 'Climalytix',     sub: 'Your local weather · every dataset, one clock', tier: 'public', icon: 'chart', badge: 'NEW', id: 'climalytix' },
-        { href: 'skyview.html',       label: 'SkyView',        sub: 'Your sky tonight · the top 10 to see',          tier: 'public', icon: 'sky-dome', badge: 'NEW', id: 'skyview' },
+        { href: 'earth.html',         label: 'EarthView',      sub: 'Live global weather · clouds · wind · aurora', tier: 'public', icon: 'earth', created: '2026-03-15' },
+        { href: 'auroracle.html',     label: 'AurOracle · Aurora',  child: true, tier: 'public', icon: 'aurora', id: 'auroracle', created: '2026-06-18' },
+        { href: 'pollution.html',     label: 'Pollution Lab',       child: true, tier: 'public', icon: 'atmosphere', id: 'pollution', created: '2026-08-09' },
+        { href: 'glacier-watch.html', label: 'Glacier Watch',       child: true, tier: 'public', icon: 'glacier', id: 'glacier-watch', created: '2026-11-09' },
+        { href: 'volcanoes.html',     label: 'Earth Volcanoes',     child: true, tier: 'public', icon: 'volcano', id: 'volcanoes', created: '2026-11-04' },
+        { href: 'climalytix.html',    label: 'Climalytix',     sub: 'Your local weather · every dataset, one clock', tier: 'public', icon: 'chart', id: 'climalytix', created: '2026-11-09' },
+        { href: 'skyview.html',       label: 'SkyView',        sub: 'Your sky tonight · the top 10 to see',          tier: 'public', icon: 'sky-dome', id: 'skyview', created: '2026-10-06' },
         { section: 'The ground beneath' },
-        { href: 'sea-floor.html',       label: 'Sea Floor',          sub: 'Dive the deepest trenches · real bathymetry', tier: 'public', icon: 'fluid', badge: 'NEW', id: 'sea-floor' },
-        { href: 'earth-interior.html',  label: 'Inner Earth',        sub: 'Live earthquakes · seismic waves to the core', tier: 'public', icon: 'dynamo', badge: 'NEW', id: 'earth-interior' },
-        { href: 'plate-tectonics.html', label: 'Plates Through Time', sub: 'Continents drifting over 1.8 billion years', tier: 'public', icon: 'hourglass', badge: 'NEW', id: 'plate-tectonics' },
-        { href: 'deep-time-earth.html', label: 'Deep-Time Earth',    sub: 'The planet over the last 250 million years', tier: 'public', icon: 'hourglass', badge: 'NEW', id: 'deep-time-earth' },
-        { href: 'chicxulub.html',       label: 'Chicxulub, Backwards', sub: 'The dinosaur-killer impact, reconstructed', tier: 'public', icon: 'target', badge: 'NEW', id: 'chicxulub' },
+        { href: 'sea-floor.html',       label: 'Sea Floor',          sub: 'Dive the deepest trenches · real bathymetry', tier: 'public', icon: 'fluid', id: 'sea-floor', created: '2026-11-26' },
+        { href: 'earth-interior.html',  label: 'Inner Earth',        sub: 'Live earthquakes · seismic waves to the core', tier: 'public', icon: 'dynamo', id: 'earth-interior', created: '2026-11-19' },
+        { href: 'plate-tectonics.html', label: 'Plates Through Time', sub: 'Continents drifting over 1.8 billion years', tier: 'public', icon: 'hourglass', id: 'plate-tectonics', created: '2026-11-25' },
+        { href: 'deep-time-earth.html', label: 'Deep-Time Earth',    sub: 'The planet over the last 250 million years', tier: 'public', icon: 'hourglass', id: 'deep-time-earth', created: '2026-11-26' },
+        { href: 'chicxulub.html',       label: 'Chicxulub, Backwards', sub: 'The dinosaur-killer impact, reconstructed', tier: 'public', icon: 'target', id: 'chicxulub', created: '2026-11-26' },
         { column: true },
         { section: 'Earth’s shield' },
-        { href: 'tiga.html',             label: 'Earth’s Magnetic Field', sub: 'TIGA · core to field to live estimate', tier: 'public', icon: 'dynamo', badge: 'NEW', id: 'tiga' },
-        { href: 'ring-current.html',     label: 'Ring Current',      sub: 'The storm-time current around Earth · live', tier: 'public', icon: 'magnet', badge: 'NEW', id: 'ring-current' },
-        { href: 'upper-atmosphere.html', label: 'Upper Atmosphere',  sub: 'Where satellites fly · drag and airglow',    tier: 'public', icon: 'atmosphere', id: 'upper-atmosphere' },
-        { href: 'shielding-lab.html',    label: 'Shielding Lab',     sub: 'How the shield couples to the ionosphere',   tier: 'public', icon: 'shield', badge: 'NEW', id: 'shielding-lab' },
+        { href: 'tiga.html',             label: 'Earth’s Magnetic Field', sub: 'TIGA · core to field to live estimate', tier: 'public', icon: 'dynamo', id: 'tiga', created: '2026-07-26' },
+        { href: 'ring-current.html',     label: 'Ring Current',      sub: 'The storm-time current around Earth · live', tier: 'public', icon: 'magnet', id: 'ring-current', created: '2026-07-10' },
+        { href: 'upper-atmosphere.html', label: 'Upper Atmosphere',  sub: 'Where satellites fly · drag and airglow',    tier: 'public', icon: 'atmosphere', id: 'upper-atmosphere', created: '2026-04-23' },
+        { href: 'shielding-lab.html',    label: 'Shielding Lab',     sub: 'How the shield couples to the ionosphere',   tier: 'public', icon: 'shield', id: 'shielding-lab', created: '2026-07-15' },
         { section: 'Around Earth' },
-        { href: 'satellites.html',   label: 'Satellite Tracker', sub: 'Every tracked satellite, in real time',  tier: 'public', icon: 'satellite' },
-        { href: 'neo-watch.html',    label: 'Near-Earth Watch',  sub: 'Asteroids passing by · live from JPL',   tier: 'public', icon: 'target', badge: 'NEW', id: 'neo-watch' },
+        { href: 'satellites.html',   label: 'Satellite Tracker', sub: 'Every tracked satellite, in real time',  tier: 'public', icon: 'satellite', created: '2026-04-03' },
+        { href: 'neo-watch.html',    label: 'Near-Earth Watch',  sub: 'Asteroids passing by · live from JPL',   tier: 'public', icon: 'target', id: 'neo-watch', created: '2026-09-19' },
     ],
 
     'space-weather': [
         { section: 'Live conditions' },
-        { href: 'space-weather.html', label: 'Space Weather Console', sub: 'Live solar + geomagnetic dashboard', tier: 'public', icon: 'space-weather', id: 'weather' },
-        { href: 'sun.html',           label: 'Sun Watch',       sub: 'The live Sun in 3D · flares · CMEs',        tier: 'public', icon: 'sun' },
-        { href: 'auroracle.html',     label: 'AurOracle',       sub: 'Aurora forecast · 7-night + 30-day',        tier: 'public', icon: 'aurora', badge: 'NEW', id: 'auroracle' },
-        { href: 'bz.html',            label: 'Bz Column',       sub: 'The solar wind’s field, L1 to the ground',  tier: 'public', icon: 'magnet', badge: 'NEW', id: 'bz' },
+        { href: 'space-weather.html', label: 'Space Weather Console', sub: 'Live solar + geomagnetic dashboard', tier: 'public', icon: 'space-weather', id: 'weather', created: '2026-03-18' },
+        { href: 'sun.html',           label: 'Sun Watch',       sub: 'The live Sun in 3D · flares · CMEs',        tier: 'public', icon: 'sun', created: '2026-03-10' },
+        { href: 'auroracle.html',     label: 'AurOracle',       sub: 'Aurora forecast · 7-night + 30-day',        tier: 'public', icon: 'aurora', id: 'auroracle', created: '2026-06-18' },
+        { href: 'bz.html',            label: 'Bz Column',       sub: 'The solar wind’s field, L1 to the ground',  tier: 'public', icon: 'magnet', id: 'bz', created: '2026-11-20' },
         { section: 'Forecasting' },
-        { href: 'cme-forecast.html',   label: 'CME Forecast',      sub: 'Arrival calendar · scored against what hit', tier: 'public', icon: 'flux-rope', badge: 'NEW', id: 'cme-forecast' },
-        { href: 'flux-rope-live.html', label: 'Compounding Watch', sub: 'CMEs in flight right now',                   tier: 'public', icon: 'flux-rope', badge: 'NEW', id: 'flux-rope-live' },
-        { href: 'far-side-watch.html', label: 'Far-Side Watch',    sub: 'Active regions rotating into view',          tier: 'public', icon: 'far-side', badge: 'NEW', id: 'far-side-watch' },
+        { href: 'cme-forecast.html',   label: 'CME Forecast',      sub: 'Arrival calendar · scored against what hit', tier: 'public', icon: 'flux-rope', id: 'cme-forecast', created: '2026-08-19' },
+        { href: 'flux-rope-live.html', label: 'Compounding Watch', sub: 'CMEs in flight right now',                   tier: 'public', icon: 'flux-rope', id: 'flux-rope-live', created: '2026-07-29' },
+        { href: 'far-side-watch.html', label: 'Far-Side Watch',    sub: 'Active regions rotating into view',          tier: 'public', icon: 'far-side', id: 'far-side-watch', created: '2026-06-01' },
         { section: 'How the Sun works' },
-        { href: 'flux-rope.html',    label: 'Flux Rope Simulator', sub: 'Launch your own CME at Earth', tier: 'public', icon: 'flux-rope', badge: 'NEW', id: 'flux-rope' },
-        { href: 'solar-fluid.html',  label: 'Solar Fluid',         sub: 'Poke a live MHD solver',       tier: 'public', icon: 'fluid' },
-        { href: 'stellar-wind.html', label: 'Stellar Wind',        sub: 'The Parker spiral, wound up',  tier: 'public', icon: 'wind' },
+        { href: 'flux-rope.html',    label: 'Flux Rope Simulator', sub: 'Launch your own CME at Earth', tier: 'public', icon: 'flux-rope', id: 'flux-rope', created: '2026-07-21' },
+        { href: 'solar-fluid.html',  label: 'Solar Fluid',         sub: 'Poke a live MHD solver',       tier: 'public', icon: 'fluid', created: '2025-12-17' },
+        { href: 'stellar-wind.html', label: 'Stellar Wind',        sub: 'The Parker spiral, wound up',  tier: 'public', icon: 'wind', created: '2026-03-13' },
     ],
 
     'local-space': [
         { section: 'Planets & moons' },
-        { href: 'solar-system.html',   label: 'Solar System',   sub: 'The live orrery · every planet, today',   tier: 'public', icon: 'solar-system', id: 'solar' },
-        { href: 'moon.html',           label: 'The Moon',       sub: 'Today’s phase · interior · land on it',   tier: 'public', icon: 'moon' },
-        { href: 'colony.html',         label: 'Lunar Colony',   child: true, tier: 'public', icon: 'moon', id: 'colony' },
-        { href: 'mars.html',           label: 'Real-Time Mars', sub: 'Perseverance on a NASA terrain globe',    tier: 'public', icon: 'planet', badge: 'NEW', id: 'mars' },
-        { href: 'jupiter-system.html', label: 'Jupiter System', sub: 'Galilean moons · the Laplace resonance',  tier: 'public', icon: 'planet', id: 'jupiter-system' },
-        { href: 'grs-lab.html',        label: 'Great Red Spot Lab', child: true, tier: 'public', icon: 'planet', id: 'grs-lab' },
-        { href: 'saturn-system.html',  label: 'Saturn System',  sub: 'Moon-sculpted rings · density waves',     tier: 'public', icon: 'planet', badge: 'NEW', id: 'saturn-system' },
-        { href: 'uranus-system.html',  label: 'Uranus System',  sub: 'Tipped 98° · ring shepherds',             tier: 'public', icon: 'planet-ice', badge: 'NEW', id: 'uranus-system' },
-        { href: 'neptune-system.html', label: 'Neptune System', sub: 'Retrograde Triton · rings & arcs',        tier: 'public', icon: 'planet-ice', badge: 'NEW', id: 'neptune-system' },
+        { href: 'solar-system.html',   label: 'Solar System',   sub: 'The live orrery · every planet, today',   tier: 'public', icon: 'solar-system', id: 'solar', created: '2026-05-24' },
+        { href: 'moon.html',           label: 'The Moon',       sub: 'Today’s phase · interior · land on it',   tier: 'public', icon: 'moon', created: '2026-04-10' },
+        { href: 'colony.html',         label: 'Lunar Colony',   child: true, tier: 'public', icon: 'moon', id: 'colony', created: '2026-07-31' },
+        { href: 'mars.html',           label: 'Real-Time Mars', sub: 'Perseverance on a NASA terrain globe',    tier: 'public', icon: 'planet', id: 'mars', created: '2026-08-06' },
+        { href: 'jupiter-system.html', label: 'Jupiter System', sub: 'Galilean moons · the Laplace resonance',  tier: 'public', icon: 'planet', id: 'jupiter-system', created: '2026-05-04' },
+        { href: 'grs-lab.html',        label: 'Great Red Spot Lab', child: true, tier: 'public', icon: 'planet', id: 'grs-lab', created: '2026-05-31' },
+        { href: 'saturn-system.html',  label: 'Saturn System',  sub: 'Moon-sculpted rings · density waves',     tier: 'public', icon: 'planet', id: 'saturn-system', created: '2026-06-06' },
+        { href: 'uranus-system.html',  label: 'Uranus System',  sub: 'Tipped 98° · ring shepherds',             tier: 'public', icon: 'planet-ice', id: 'uranus-system', created: '2026-06-22' },
+        { href: 'neptune-system.html', label: 'Neptune System', sub: 'Retrograde Triton · rings & arcs',        tier: 'public', icon: 'planet-ice', id: 'neptune-system', created: '2026-05-29' },
         { column: true },
         { section: 'Play with gravity' },
-        { href: 'gravity-lab.html',    label: 'Gravity Lab',          sub: 'Live N-body · moons and resonances', tier: 'public', icon: 'gravity', badge: 'NEW', id: 'gravity-lab' },
-        { href: 'orbit-precision.html', label: 'Orbit Precision Lab', sub: 'The Moon to 11 cm, in 3D and live', tier: 'public', icon: 'gravity', badge: 'NEW', id: 'orbit-precision' },
-        { href: 'time-machine.html',   label: 'Orbital Time Machine', sub: 'The solar system ±1 million years', tier: 'public', icon: 'hourglass', badge: 'IN DEV', id: 'time-machine' },
-        { href: 'accretion-disc.html', label: 'Accretion Disc',       sub: 'How planets form in a disc',   tier: 'public', icon: 'accretion', badge: 'NEW', id: 'accretion-disc' },
+        { href: 'gravity-lab.html',    label: 'Gravity Lab',          sub: 'Live N-body · moons and resonances', tier: 'public', icon: 'gravity', id: 'gravity-lab', created: '2026-05-02' },
+        { href: 'orbit-precision.html', label: 'Orbit Precision Lab', sub: 'The Moon to 11 cm, in 3D and live', tier: 'public', icon: 'gravity', id: 'orbit-precision', created: '2026-12-12' },
+        { href: 'time-machine.html',   label: 'Orbital Time Machine', sub: 'The solar system ±1 million years', tier: 'public', icon: 'hourglass', badge: 'IN DEV', id: 'time-machine', created: '2026-05-02' },
+        { href: 'accretion-disc.html', label: 'Accretion Disc',       sub: 'How planets form in a disc',   tier: 'public', icon: 'accretion', id: 'accretion-disc', created: '2026-05-12' },
     ],
 
     'deep-space': [
         { section: 'Stars' },
-        { href: 'betelgeuse.html',    label: 'Betelgeuse',    sub: 'The red supergiant',           tier: 'public', icon: 'star-red' },
-        { href: 'vega.html',          label: 'Vega',          sub: 'Flattened by its own spin', tier: 'public', icon: 'star-bright' },
-        { href: 'achernar.html',      label: 'Achernar',      sub: 'Spinning near break-up',      tier: 'public', icon: 'star-oblate' },
-        { href: 'sirius.html',        label: 'Sirius Binary', sub: 'The brightest star + its white dwarf', tier: 'public', icon: 'star-binary' },
-        { href: 'sirius-planetary.html', label: 'Sirius Planetary', child: true, tier: 'free', icon: 'planet', id: 'sirius-planetary' },
-        { href: 'wr102.html',         label: 'WR-102',        sub: 'The hottest star known',       tier: 'free',   icon: 'star-wr' },
-        { href: 'star2d.html',        label: 'Star Simulator', sub: 'The HR diagram, interactive', tier: 'public', icon: 'chart', id: 'star2d' },
-        { href: 'star2d-advanced.html', label: 'Advanced 2D Solar', child: true, tier: 'free', icon: 'microscope', id: 'star2d-advanced' },
-        { href: 'star-collider.html', label: 'Star Collider Lab', sub: 'Neutron-star and black-hole mergers', tier: 'public', icon: 'collider', badge: 'NEW', id: 'star-collider' },
+        { href: 'betelgeuse.html',    label: 'Betelgeuse',    sub: 'The red supergiant',           tier: 'public', icon: 'star-red', created: '2026-03-10' },
+        { href: 'vega.html',          label: 'Vega',          sub: 'Flattened by its own spin', tier: 'public', icon: 'star-bright', created: '2026-03-03' },
+        { href: 'achernar.html',      label: 'Achernar',      sub: 'Spinning near break-up',      tier: 'public', icon: 'star-oblate', created: '2026-05-01' },
+        { href: 'sirius.html',        label: 'Sirius Binary', sub: 'The brightest star + its white dwarf', tier: 'public', icon: 'star-binary', created: '2026-03-10' },
+        { href: 'sirius-planetary.html', label: 'Sirius Planetary', child: true, tier: 'free', icon: 'planet', id: 'sirius-planetary', created: '2026-05-24' },
+        { href: 'wr102.html',         label: 'WR-102',        sub: 'The hottest star known',       tier: 'free',   icon: 'star-wr', created: '2026-03-01' },
+        { href: 'star2d.html',        label: 'Star Simulator', sub: 'The HR diagram, interactive', tier: 'public', icon: 'chart', id: 'star2d', created: '2025-12-17' },
+        { href: 'star2d-advanced.html', label: 'Advanced 2D Solar', child: true, tier: 'free', icon: 'microscope', id: 'star2d-advanced', created: '2025-12-17' },
+        { href: 'exoplanet.html',     label: 'Exoplanet Simulator', sub: 'Any of 4,500 real worlds, in 3D', tier: 'public', icon: 'planet', id: 'exoplanet', created: '2026-12-01' },
+        { href: 'star-collider.html', label: 'Star Collider Lab', sub: 'Neutron-star and black-hole mergers', tier: 'public', icon: 'collider', id: 'star-collider', created: '2026-09-20' },
         { column: true },
         { section: 'Black holes' },
-        { href: 'sagittarius.html',           label: 'Sagittarius A*',         sub: 'The black hole at our galaxy’s centre', tier: 'public', icon: 'black-hole-core', id: 'sagittarius' },
-        { href: 'ton618.html',                label: 'TON 618',                sub: 'One of the largest known · 6.6×10¹⁰ M☉', tier: 'public', icon: 'black-hole', id: 'ton618' },
-        { href: 'holm15a.html',               label: 'Holm 15A',               child: true, tier: 'public', icon: 'black-hole', id: 'holm15a' },
-        { href: 'abell85.html',               label: 'Abell 85 Pair Timeline', child: true, tier: 'public', icon: 'black-hole', id: 'abell85' },
-        { href: 'merger-twins.html',          label: 'Merger Twins',           child: true, tier: 'public', icon: 'observatory', id: 'merger-twins' },
-        { href: 'blackhole-observatory.html', label: 'Black Hole Observatory', sub: 'Three giants on one canvas', tier: 'public', icon: 'observatory', badge: 'NEW', id: 'blackhole-observatory' },
-        { href: 'black-hole-fluid.html',      label: 'Black Hole Accretion',   sub: 'Gas spiralling into a horizon', tier: 'public', icon: 'accretion', id: 'black-hole-fluid' },
+        { href: 'sagittarius.html',           label: 'Sagittarius A*',         sub: 'The black hole at our galaxy’s centre', tier: 'public', icon: 'black-hole-core', id: 'sagittarius', created: '2026-04-14' },
+        { href: 'ton618.html',                label: 'TON 618',                sub: 'One of the largest known · 6.6×10¹⁰ M☉', tier: 'public', icon: 'black-hole', id: 'ton618', created: '2026-04-24' },
+        { href: 'holm15a.html',               label: 'Holm 15A',               child: true, tier: 'public', icon: 'black-hole', id: 'holm15a', created: '2026-07-05' },
+        { href: 'abell85.html',               label: 'Abell 85 Pair Timeline', child: true, tier: 'public', icon: 'black-hole', id: 'abell85', created: '2026-07-05' },
+        { href: 'merger-twins.html',          label: 'Merger Twins',           child: true, tier: 'public', icon: 'observatory', id: 'merger-twins', created: '2026-07-05' },
+        { href: 'blackhole-observatory.html', label: 'Black Hole Observatory', sub: 'Three giants on one canvas', tier: 'public', icon: 'observatory', id: 'blackhole-observatory', created: '2026-07-06' },
+        { href: 'black-hole-fluid.html',      label: 'Black Hole Accretion',   sub: 'Gas spiralling into a horizon', tier: 'public', icon: 'accretion', id: 'black-hole-fluid', created: '2026-03-13' },
         { section: 'Galaxy & beyond' },
-        { href: 'galactic-map.html', label: 'Galaxy Map',  sub: 'The Milky Way in 3D',             tier: 'free',   icon: 'galaxy' },
-        { href: 'bootes-void.html',  label: 'Boötes Void', sub: 'The great emptiness, and its pull', tier: 'public', icon: 'void', badge: 'NEW', id: 'bootes-void' },
+        { href: 'galactic-map.html', label: 'Galaxy Map',  sub: 'The Milky Way in 3D',             tier: 'free',   icon: 'galaxy', created: '2026-03-11' },
+        { href: 'bootes-void.html',  label: 'Boötes Void', sub: 'The great emptiness, and its pull', tier: 'public', icon: 'void', id: 'bootes-void', created: '2026-09-09' },
     ],
 
     missions: [
         { section: 'Plan & track' },
-        { href: 'missions.html',        label: 'Space Missions',  sub: 'Live fleet map · every mission flying now', tier: 'public', icon: 'probe', id: 'missions' },
-        { href: 'mission-planner.html', label: 'Mission Planner', sub: 'Plan a transfer to the Moon or Mars',      tier: 'public', icon: 'target', badge: 'NEW', id: 'mission-planner' },
-        { href: 'launch-planner.html',  label: 'Launch Planner',  sub: 'Upcoming launches + launch-day weather',   tier: 'public', icon: 'rocket', id: 'launch-planner' },
-        { href: 'operations.html',      label: 'Operations',      sub: 'Fleet & debris analysis console',          tier: 'public', icon: 'operations', badge: 'PRO PREVIEW', id: 'operations' },
+        { href: 'missions.html',        label: 'Space Missions',  sub: 'Live fleet map · every mission flying now', tier: 'public', icon: 'probe', id: 'missions', created: '2026-04-22' },
+        { href: 'mission-planner.html', label: 'Mission Planner', sub: 'Plan a transfer to the Moon or Mars',      tier: 'public', icon: 'target', id: 'mission-planner', created: '2026-05-04' },
+        { href: 'launch-planner.html',  label: 'Launch Planner',  sub: 'Upcoming launches + launch-day weather',   tier: 'public', icon: 'rocket', id: 'launch-planner', created: '2026-04-21' },
+        { href: 'operations.html',      label: 'Operations',      sub: 'Fleet & debris analysis console',          tier: 'public', icon: 'operations', badge: 'PRO PREVIEW', id: 'operations', created: '2026-04-28' },
         { section: 'Build & fly' },
-        { href: 'spaceship-designer.html', label: 'Space Ship Designer', sub: 'Build a rocket · fly it to orbit in 3D', tier: 'public', icon: 'rocket', badge: 'NEW', id: 'spaceship-designer' },
-        { href: 'satellite-designer.html', label: 'Satellite Designer',  sub: 'Build a craft · fly drag vs thrust',     tier: 'public', icon: 'satellite', badge: 'NEW', id: 'satellite-designer' },
-        { href: 'satellite-game.html',     label: 'Satellite Game',      sub: 'Fly live drag · arcade mode', tier: 'public', icon: 'satellite', id: 'satellite-game' },
+        { href: 'spaceship-designer.html', label: 'Space Ship Designer', sub: 'Build a rocket · fly it to orbit in 3D', tier: 'public', icon: 'rocket', id: 'spaceship-designer', created: '2026-06-07' },
+        { href: 'satellite-designer.html', label: 'Satellite Designer',  sub: 'Build a craft · fly drag vs thrust',     tier: 'public', icon: 'satellite', id: 'satellite-designer', created: '2026-05-18' },
+        { href: 'satellite-game.html',     label: 'Satellite Game',      sub: 'Fly live drag · arcade mode', tier: 'public', icon: 'satellite', id: 'satellite-game', created: '2026-05-28' },
     ],
 
     // Research keeps the 2026-07-25 "run vs read" split the author asked for:
@@ -252,15 +255,15 @@ const NAV_ITEMS = {
     // id of 'blog' would light up every 'blog-*' post at once.
     research: [
         { section: 'Hindcast Lab' },
-        { href: 'gannon-superstorm.html', label: 'Gannon Superstorm',  sub: 'May 2024 G5 · 72 h replay vs the Ap ceiling', tier: 'public', icon: 'storm', id: 'gannon-superstorm' },
-        { href: 'st-patrick-storm.html',  label: "St. Patrick's Storm", sub: 'Mar 2015 G4 · the community benchmark',      tier: 'public', icon: 'storm-two-step', badge: 'NEW', id: 'st-patrick-storm' },
+        { href: 'gannon-superstorm.html', label: 'Gannon Superstorm',  sub: 'May 2024 G5 · 72 h replay vs the Ap ceiling', tier: 'public', icon: 'storm', id: 'gannon-superstorm', created: '2026-05-21' },
+        { href: 'st-patrick-storm.html',  label: "St. Patrick's Storm", sub: 'Mar 2015 G4 · the community benchmark',      tier: 'public', icon: 'storm-two-step', id: 'st-patrick-storm', created: '2026-07-14' },
         { section: 'Field Notes' },
         { href: 'blog.html',                          label: 'All Field Notes',           sub: 'Post-mortems, hindcasts, methods', tier: 'public', icon: 'notebook', id: 'field-notes' },
-        { href: 'blog-why-aurora-forecasts-miss.html', label: 'NOAA said G1. Earth got G3.', sub: 'July 4 2026 · the Bz gap',      tier: 'public', icon: 'chart-down', badge: 'NEW', id: 'blog-why-aurora-forecasts-miss' },
+        { href: 'blog-why-aurora-forecasts-miss.html', label: 'NOAA said G1. Earth got G3.', sub: 'July 4 2026 · the Bz gap',      tier: 'public', icon: 'chart-down', id: 'blog-why-aurora-forecasts-miss' },
         { href: 'blog-gannon-hindcast.html',           label: 'The Index That Lied',        sub: 'Gannon G5 · EN/ES/FR',           tier: 'public', icon: 'paper', id: 'blog-gannon-hindcast' },
         { href: 'blog-stpatrick-hindcast.html',        label: 'The Storm Every Model Takes', sub: "St. Patrick's 2015 · EN/ES/FR", tier: 'public', icon: 'paper', id: 'blog-stpatrick-hindcast' },
         { section: 'Build log' },
-        { href: 'recent-development.html',             label: 'Recent Development',        sub: 'What shipped, sprint by sprint', tier: 'public', icon: 'hourglass', badge: 'NEW', id: 'recent-development' },
+        { href: 'recent-development.html',             label: 'Recent Development',        sub: 'What shipped, sprint by sprint', tier: 'public', icon: 'hourglass', id: 'recent-development' },
     ],
 
     tools: [
@@ -268,14 +271,23 @@ const NAV_ITEMS = {
         { href: 'simulations.html', label: 'All Simulations', sub: 'Every simulation we ship, on one page', tier: 'public', icon: 'solar-system', id: 'simulations' },
         { href: 'feedback.html',    label: 'User Feedback',   sub: 'Report a bug · ask for a feature',      tier: 'public', icon: 'notebook', id: 'feedback' },
         { section: 'Engine & methods' },
-        { href: 'rust.html',       label: 'Rust/WASM Engine', sub: 'The WebAssembly compute layer', tier: 'free', icon: 'engine' },
-        { href: 'hydro-demo.html', label: 'FARGO Hydro Demo', sub: 'The WASM hydrodynamics proving ground',   tier: 'public', icon: 'fluid', id: 'hydro-demo' },
+        { href: 'rust.html',       label: 'Rust/WASM Engine', sub: 'The WebAssembly compute layer', tier: 'free', icon: 'engine', created: '2025-12-17' },
+        { href: 'hydro-demo.html', label: 'FARGO Hydro Demo', sub: 'The WASM hydrodynamics proving ground',   tier: 'public', icon: 'fluid', id: 'hydro-demo', created: '2026-05-12' },
     ],
 };
 
 // The top level: one dropdown per site section, in js/site-sections.js order.
 // `href` is the section's hub page — the label is a real link now, not just a
 // menu toggle. See the markup notes in initNav().
+// The creation date at the right edge of a menu row (replaced the NEW pill —
+// see js/created-date.js). Empty for items that are not simulations.
+function _createdMarkup(item) {
+    const text = formatCreated(item.created);
+    return text
+        ? `<time class="ndl-date" datetime="${item.created}" title="Created ${text}">${text}</time>`
+        : '';
+}
+
 const NAV_DROPDOWNS = SITE_SECTIONS.map(section => ({
     id: section.id,
     label: section.label,
@@ -557,7 +569,7 @@ export function initNav(activeId = '') {
                 const _cAct = okChild && !!activeId && (_cid === activeId || _cid.startsWith(activeId) || activeId.startsWith(_cid));
                 html += `<a href="${okChild ? `/${item.href}` : '/signin.html'}" class="nav-drop-link nav-drop-link--child${_cAct ? ' active' : ''}" role="menuitem"${okChild ? '' : ' style="opacity:0.45" title="Sign up for free to access"'}>
                     <span class="ndl-icon">${navIcon(item.icon)}</span>
-                    <span class="ndl-body"><span class="ndl-title">${item.label}</span></span>
+                    <span class="ndl-body"><span class="ndl-title">${item.label}</span></span>${_createdMarkup(item)}
                 </a>`;
                 continue;
             }
@@ -571,7 +583,7 @@ export function initNav(activeId = '') {
                     <span class="ndl-body">
                         <span class="ndl-title">${item.label} <span class="nav-badge-pro">PRO</span></span>
                         <span class="ndl-sub">${item.sub}</span>
-                    </span>
+                    </span>${_createdMarkup(item)}
                 </a>`;
             } else if (!hasAccess) {
                 html += `<a href="/signin.html" class="nav-drop-link" style="opacity:0.4" role="menuitem" title="Sign up for free to access">
@@ -579,7 +591,7 @@ export function initNav(activeId = '') {
                     <span class="ndl-body">
                         <span class="ndl-title">${item.label} <span style="font-size:.6rem;color:#665">Sign up</span></span>
                         <span class="ndl-sub">${item.sub}</span>
-                    </span>
+                    </span>${_createdMarkup(item)}
                 </a>`;
             } else {
                 const _hid = item.id || item.href.replace('.html','');
@@ -587,13 +599,11 @@ export function initNav(activeId = '') {
                 html += `<a href="/${item.href}" class="nav-drop-link${_isAct ? ' active' : ''}" role="menuitem">
                     <span class="ndl-icon">${navIcon(item.icon)}</span>
                     <span class="ndl-body">
-                        <span class="ndl-title">${item.label}${item.badge ? (
-                            item.badge === 'NEW'
-                                ? ` <sup class="nav-badge-new">${item.badge}</sup>`
-                                : ` <span class="nav-badge-pro" style="background:rgba(0,200,200,.12);color:#0cc;border-color:rgba(0,200,200,.25)">${item.badge}</span>`
-                        ) : ''}</span>
+                        <span class="ndl-title">${item.label}${item.badge
+                            ? ` <span class="nav-badge-pro nav-badge-note">${item.badge}</span>`
+                            : ''}</span>
                         <span class="ndl-sub">${item.sub}</span>
-                    </span>
+                    </span>${_createdMarkup(item)}
                 </a>`;
             }
         }

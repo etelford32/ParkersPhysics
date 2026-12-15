@@ -143,6 +143,15 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'menu-dates', date: '2026-12-14', pr: null,
+      title: 'Every simulation now shows the date it was created, and the menus got a new look', kind: 'improvement',
+      section: 'tools', icon: 'solar-system',
+      summary: 'The "NEW" tags are gone from the menus, the section pages and the catalogue: 45 of 71 simulations wore one, and it never said how new. Every simulation now shows the date it first went live instead, taken from the site\'s own history.',
+      highlights: [
+          'The Exoplanet Simulator is now in the Deep Space menu, under Stars, beside the Star Simulator.',
+          'Each menu section has its own colour, icons sit in small tiles, and the date of each simulation lines up at the right edge of its row. The columns are a little wider, so the one-line descriptions no longer wrap.',
+      ],
+      links: [{ href: 'exoplanet.html' }, { href: 'simulations.html', label: 'All simulations' }] },
     { id: 'moon-de440', date: '2026-12-12', pr: null,
       title: 'The Moon page now uses JPL\'s own Moon: exact distance, phase and libration', kind: 'improvement',
       section: 'local-space', icon: 'moon',

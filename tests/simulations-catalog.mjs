@@ -53,7 +53,11 @@ const PAGE = join(ROOT, 'simulations.html');
 const glyphIds = new Set(GLYPH_IDS);
 const categoryIds = new Set(SIM_CATEGORIES.map(category => category.id));
 const VALID_TIERS = new Set(['public', 'free']);
-const VALID_BADGES = new Set(['NEW', 'PRO PREVIEW', 'IN DEV']);
+// 'NEW' is retired (2026-12-14): every simulation carries its creation date
+// instead. A 'NEW' coming back is exactly the stale pill this replaced.
+const VALID_BADGES = new Set(['PRO PREVIEW', 'IN DEV']);
+const CREATED_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TODAY = new Date().toISOString().slice(0, 10);
 
 let checks = 0;
 const ok = (label, fn) => { fn(); checks++; void label; };
@@ -115,6 +119,11 @@ const ok = (label, fn) => { fn(); checks++; void label; };
             if (sim.badge !== undefined) {
                 assert.ok(VALID_BADGES.has(sim.badge), `${where}: unknown badge "${sim.badge}"`);
             }
+            assert.match(sim.created ?? '', CREATED_RE,
+                `${where}: needs created: 'YYYY-MM-DD' — the day the page first merged (shown instead of a NEW badge)`);
+            assert.ok(sim.created >= '2025-01-01' && sim.created <= TODAY,
+                `${where}: created ${sim.created} is outside the repo's lifetime`);
+            assert.ok(!Number.isNaN(Date.parse(sim.created + 'T00:00:00Z')), `${where}: created is not a real date`);
         });
     }
     ok('count', () => assert.equal(SIM_COUNT, SIMULATIONS.length));

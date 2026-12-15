@@ -88,6 +88,7 @@ img{display:block}
 .sim-badge{font-family:var(--font-display);font-size:.5rem;font-weight:700;letter-spacing:.14em;padding:2px 6px;border-radius:999px;margin-left:6px;vertical-align:middle;top:-1px;position:relative;white-space:nowrap}
 .sim-badge-new{background:rgba(255,31,156,.14);color:var(--pink-400);border:1px solid rgba(255,92,184,.34)}
 .sim-badge-note{background:rgba(77,219,255,.12);color:var(--lightning-spark);border:1px solid rgba(77,219,255,.3)}
+.sim-date{display:block;margin-top:auto;padding-top:2px;font-size:.66rem;letter-spacing:.02em;font-variant-numeric:tabular-nums;color:#8189a2}
 .sim-tier{font-family:var(--font-display);font-size:.55rem;font-weight:700;text-transform:uppercase;letter-spacing:var(--tracking-cyber);padding:3px 8px;border-radius:999px;flex-shrink:0;white-space:nowrap}
 .sim-tier.public{background:rgba(46,255,158,.10);color:var(--status-ok);border:1px solid rgba(46,255,158,.30)}
 .sim-tier.free{background:rgba(77,219,255,.10);color:var(--lightning-spark);border:1px solid rgba(77,219,255,.30)}
@@ -152,6 +153,7 @@ html.theme-light :is(.sim-chip.is-on,.hub-switch a[aria-current="page"]){backgro
 html.theme-light :is(.sim-card,.hub-next-card){background:var(--pl-card);border-color:var(--pl-border);box-shadow:var(--pl-shadow)}
 html.theme-light :is(.sim-card,.hub-next-card):hover{border-color:#8fb6ef;box-shadow:var(--pl-shadow-hover)}
 html.theme-light .sim-card-icon{color:var(--pl-blue)}
+html.theme-light .sim-date{color:var(--pl-text-4,#50698b)}
 html.theme-light .sim-badge-new{background:#e7f0fe;color:var(--pl-blue-deep);border-color:#9cc0f2}
 html.theme-light .sim-badge-note{background:#e3f4fc;color:#075d91;border-color:#9fd2ef}
 html.theme-light .sim-tier.public{background:#e5f6ed;color:var(--pl-ok);border-color:#9fd8b8}
