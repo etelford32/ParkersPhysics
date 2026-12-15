@@ -55,7 +55,9 @@ function requestWorker(kind, req) {
 const requestMap = (req) => requestWorker('map', req).then(r => r.map);
 
 // ── Recompute ────────────────────────────────────────────────────────────────
-let pending = false, busy = false;
+let pending = false, busy = false, mapReq = null, recomputes = 0;
+// Test hooks (inert): whether a recompute is queued or running, and the request the drawn map was traced for.
+window.__mercuryHooks = { settled: () => !busy && !pending && debounce == null, req: () => mapReq, recomputes: () => recomputes };
 async function recompute() {
     if (busy) { pending = true; return; }
     busy = true;
@@ -63,12 +65,13 @@ async function recompute() {
     status(`Tracing ${90 * 72} field lines${mode === 'inline' ? ' (on the page — no worker)' : ''}…`);
     const t0 = performance.now();
     let m;
-    try { m = await requestMap(M.mapRequest(settings, orbit)); }
+    const req = M.mapRequest(settings, orbit);
+    try { m = await requestMap(req); }
     catch (err) {
-        if (worker) { worker = null; mode = 'inline'; m = M.computeMap(M.mapRequest(settings, orbit)); }
+        if (worker) { worker = null; mode = 'inline'; m = M.computeMap(req); }
         else { status('The model failed: ' + err.message); busy = false; return; }
     }
-    map = m;
+    map = m; mapReq = req; recomputes++;
     assembled = M.assemble(settings, orbit, map, { thermal: thermalForOrbit() });
     status(`Model up to date · ${Math.round(performance.now() - t0)} ms · ${mode === 'worker' ? 'traced in a worker' : 'traced on the page'}`);
     render();
@@ -586,7 +589,7 @@ function syncWindInputs() {
     document.querySelectorAll('[data-preset]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.preset === settings.wind.preset)));
 }
 let debounce = null;
-const soon = () => { clearTimeout(debounce); debounce = setTimeout(recompute, 160); };
+const soon = () => { clearTimeout(debounce); debounce = setTimeout(() => { debounce = null; recompute(); }, 160); };
 function wire() {
     document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
         liveSample = null; $('mc-live-note').textContent = '';
