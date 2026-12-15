@@ -8,7 +8,9 @@
  * from the kernel at the current time. The one display choice it owns is the
  * VERTICAL EXAGGERATION of the ground (×1 by default; the toggle says ×5) —
  * and a LOW SUN (19°) with cast shadows, so the shallow basin's terraces read at ×1 —
- * the body, the fireball and the curtain are never exaggerated. The seismic
+ * the body, the fireball and the curtain are never exaggerated. The sea's surface is
+ * the kernel's level (seaField) on the same grid, raised with the ground's exaggeration;
+ * its colour by depth and the brown of the inflow are display. The seismic
  * ripple crossing the ground is seismic.js's own displacement, magnified by
  * seismic.js `SHAKE_DRAWN_X` (printed on the stage while it is drawn): at
  * true scale a few metres of motion on a 900 km disc is invisible.
@@ -36,6 +38,8 @@ const GRANITE = new THREE.Color('#c9a99a');       // the peak ring is uplifted g
 const DEEP = new THREE.Color('#1d1814'), RIDGE = new THREE.Color('#a39a8c'), MELT = new THREE.Color('#ffb15a');
 // a fragment's colour by the time since it left the ground: white-hot melt and vapour → orange → rock dust
 const FRAG_HOT = new THREE.Color('#fff1cf'), FRAG_WARM = new THREE.Color('#ff8a3a'), FRAG_COOL = new THREE.Color('#8f8476');
+// the sea: shallow water turquoise, deep water dark blue, the inflow brown with debris (display; silt fade is the kernel's)
+const FOAM = new THREE.Color('#dfeaec'), SHALLOW = new THREE.Color('#6cc4c0'), DEEPSEA = new THREE.Color('#2a6f96'), SILT = new THREE.Color('#9a8160');
 const FIRE_HOT = new THREE.Color('#fff3d8'), FIRE_MID = new THREE.Color('#ff9440'), FIRE_SMOKE = new THREE.Color('#4a3a33');
 
 function label(text, { size = 46, color = '#cfd6ea' } = {}) {
@@ -136,6 +140,18 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const ground = new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }));
     ground.castShadow = ground.receiveShadow = true;
     scene.add(ground);
+
+    // ── the sea: the same grid, its surface the kernel's level (NaN = dry, drawn transparent under the ground) ──
+    const wPos = new Float32Array(nV * 3), wCol = new Float32Array(nV * 4), wNrm = new Float32Array(nV * 3);
+    for (let k = 0; k < nV; k++) { wPos[3 * k] = pos[3 * k]; wPos[3 * k + 2] = pos[3 * k + 2]; wNrm[3 * k + 1] = -1; }   // the grid winds clockwise seen from above: up is its BACK face, and three flips a back face's normal
+    const wGeo = new THREE.BufferGeometry();
+    wGeo.setAttribute('position', new THREE.BufferAttribute(wPos, 3));
+    wGeo.setAttribute('normal', new THREE.BufferAttribute(wNrm, 3));
+    wGeo.setAttribute('color', new THREE.BufferAttribute(wCol, 4));
+    wGeo.setIndex(idx);
+    const water = new THREE.Mesh(wGeo, new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, depthWrite: false, shininess: 90, specular: '#2a2f36', side: THREE.DoubleSide }));
+    water.receiveShadow = false; water.renderOrder = 1;
+    scene.add(water);
 
     // ── the planet: a plain sphere with a graticule, true radius, the crater on top ──
     // Plain on purpose: the continents of 66 million years ago are not in this model.
@@ -250,6 +266,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const dim = new THREE.Color();
     const c3 = new THREE.Color();
     const field = SM.groundField(tl, vr, va), H = new Float64Array(nV);
+    const seaF = SM.seaField(tl, vr, va), Lw = new Float64Array(nV), Lc = new Float64Array(nV);
+    S.sea = true;
     function updateGround() {
         const p = gGeo.attributes.position, cA = gGeo.attributes.color;
         field.heightsAt(S.t, H);
@@ -276,6 +294,38 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
             cA.array[3 * k] = c3.r; cA.array[3 * k + 1] = c3.g; cA.array[3 * k + 2] = c3.b;
         }
         p.needsUpdate = true; cA.needsUpdate = true; gGeo.computeVertexNormals();
+        updateWater();
+    }
+    function updateWater() {
+        water.visible = S.sea;
+        if (!S.sea) return;
+        seaF.levelsAt(S.t, H, Lw, Lc);
+        const wp = wGeo.attributes.position.array, wc = wGeo.attributes.color.array, silt = seaF.sea.silt(S.t), hb = seaF.sea.levelAt(S.t);
+        let wet = 0;
+        for (let k = 0; k < nV; k++) {
+            const L = Lw[k], drop = SM.curvatureDropKm(vr[k]);
+            if (L === L) {
+                wet++;
+                const depth = L - H[k];
+                wp[3 * k + 1] = L * S.exaggeration - drop;
+                // colour by depth (display); the water that came in through the breach is brown at first
+                c3.copy(SHALLOW).lerp(DEEPSEA, Math.min(1, depth / 0.6));
+                if (vr[k] < tl.finalRadiusKm) {
+                    c3.lerp(SILT, 0.6 * silt);
+                    // water above the basin's own level is pouring down the breach: white water (display)
+                    if (hb !== null && L > hb + 0.02) c3.lerp(FOAM, Math.min(0.85, (L - hb) / 0.3));
+                }
+                wc[4 * k] = c3.r; wc[4 * k + 1] = c3.g; wc[4 * k + 2] = c3.b; wc[4 * k + 3] = 0.55 + 0.4 * Math.min(1, depth / 0.15);
+            } else {
+                // a dry point: clear, and flat at the level the water would have there (under the ground), so the
+                // shore is a sheet fading out at the waterline instead of a skirt stretched up the wall
+                const c = Lc[k], y = c === c ? Math.min(c, H[k]) : H[k] - 0.05;
+                wp[3 * k + 1] = y * S.exaggeration - drop - 0.002;
+                wc[4 * k + 3] = 0;
+            }
+        }
+        S.wet = wet;
+        wGeo.attributes.position.needsUpdate = true; wGeo.attributes.color.needsUpdate = true;
     }
     let shadeDim = 1;
     function apply() {
@@ -445,16 +495,17 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         setTime(t) { S.t = Math.max(-SM.APPROACH_S, Math.min(SM.LONG_END_S, t)); apply(); },
         setExaggeration(x) { S.exaggeration = x; apply(); },
         setShake(on) { S.shake = !!on && !!quake; apply(); },
+        setSea(on) { S.sea = !!on; apply(); },
         fly,
         /** capture hook: put the camera somewhere by hand (a one-shot, like a preset). */
         pose(pos, target) { tween = null; camera.position.set(...pos); controls.target.set(...target); controls.update(); S.dirty = true; },
-        get state() { return { t: S.t, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X, airborne: S.airborne ?? 0 }; },
+        get state() { return { t: S.t, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X, airborne: S.airborne ?? 0, sea: S.sea, filled: seaF.sea.filled(S.t) }; },
         /** test hook: world positions and sizes of what is drawn (no physics). */
         probe() {
             const p = gGeo.attributes.position.array;
             return {
                 rock: { visible: rock.visible, x: rock.position.x, y: rock.position.y, z: rock.position.z, radius: rock.scale.x },
-                centreY: p[1], fireball: { visible: fire.visible, radius: fire.scale.x }, curtain: { visible: curtain.visible },
+                centreY: p[1], water: { visible: water.visible, wet: S.wet ?? 0, centreY: wGeo.attributes.position.array[1], centreAlpha: wGeo.attributes.color.array[3] }, fireball: { visible: fire.visible, radius: fire.scale.x }, curtain: { visible: curtain.visible },
                 fragments: { drawn: frags.visible, airborne: S.airborne ?? 0, n: FR.length }, wake: { visible: wake.visible, length: wake.scale.y },
                 camera: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),

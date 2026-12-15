@@ -191,6 +191,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
         <button type="button" data-v="5" aria-pressed="false">×5</button>
       </span>
       <button type="button" class="chx-play" id="chx-shake" aria-pressed="true" title="Draw the seismic waves crossing the ground, magnified so they can be seen">Show shaking</button>
+      <button type="button" class="chx-play" id="chx-sea" aria-pressed="true" title="Draw the sea: over the site before impact, pushed back by it, and pouring back in through the breach in the north-east rim">Show sea</button>
     </div>
     <div id="chx-stage-wrap">
       <canvas id="chx-stage" aria-label="3-D view of the Chicxulub impact"></canvas>
@@ -220,7 +221,14 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       shock-physics simulation. The finished basin's terraces, the broken ring of peaks and the outer ring faults follow the shape of the
       published seismic sections, but their number and size are drawn, not measured; the sun is set low on purpose, because a basin
       this shallow only shows its relief in raking light. The asteroid's lumpy shape is invented; nothing is known about it. The ground is drawn plain because
-      the coastline of 66 million years ago is not in this model, and the sea, the layered rock and the returning water are not drawn.</p>
+      the coastline of 66 million years ago is not in this model, and the layered rock is not drawn.
+      <b>The sea</b> is one level, the site's 1 km water depth (the real sea floor sloped, shallow to the south-west and deeper to the
+      north-east; that slope is not drawn). The rim stands higher than the sea, so the water comes back only through a breach in the
+      north-east rim, where the drill cores show it did. Two parts are physics: the returning water advances at the speed of a
+      breaking dam, 2√(g·depth), and the breach passes water like a weir, the fastest flow a channel can carry, slowing as the
+      basin's level rises toward the sea's. How full the basin is at each moment comes from that flow and the basin's own shape.
+      The breach's width and depth, how far the impact pushed the water back, the brown of the inflow and the white water are drawn,
+      not measured. Not modelled: waves sloshing back and forth in the basin, and water flowing back out.</p>
   </section>
 
   <section class="chx-panel">

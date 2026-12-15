@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-returning-sea', date: '2026-12-15', pr: null,
+      title: 'Chicxulub: the sea comes back into the crater', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The Chicxulub crater was cut in a shallow sea, and the sea came back. The stage now draws it: the water over the site before impact, pushed back by it, and pouring back into the crater through a breach in the north-east rim, where the drill cores show it entered, until the basin is full.',
+      highlights: [
+          'The crater\'s rim stands higher than the sea, so the water can only get in through the breach. Close the breach and the crater stays dry; that is one of the checks.',
+          'How fast it fills is worked out, not timed: the water returns at the speed of a breaking dam and pours through the breach at the most a channel that size can carry, into the basin\'s own shape.',
+          'Measured, not tuned: the peak ring is under 90 m of water about 45 minutes after the water starts pouring in, and the crater is full in under 8 hours. The cores say the ring was buried within an hour and the crater flooded within the first day.',
+          'A "Show sea" button turns the water off, and the stage says how full the crater is.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-crater-structure', date: '2026-12-15', pr: null,
       title: 'Chicxulub: the finished crater has its real structure', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

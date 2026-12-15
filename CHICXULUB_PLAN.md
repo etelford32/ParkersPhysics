@@ -240,7 +240,28 @@ cast shadows, which is how relief this shallow reads at ×1; a granite tint on t
 cored uplifted granite there); a finer mesh (0.5 km rings inside 112 km); a lower crater camera; and a
 hole in the planet sphere under the crater — at ×5 the basin's floor sank below the sphere, which drew
 over it, and the floor read as sky (the browser gate's floor-pixel check fails with the hole removed).
-NOT drawn: the sea returning into the basin.
+NOT drawn: the sea returning into the basin (built next, §K).
+
+### K. The returning sea — *built 2026-12-15*
+
+`scene-model.js` `SEA` / `seaTimeline` / `seaField` (PURE, `tests/chicxulub.mjs` §16). The sea level is the
+evidence table's ONE water depth (`TARGET.waterDepthKm`, 1 km). THE FINDING THAT SHAPED IT: the model's rim
+(1.02 km) stands above that sea, so an unbreached rim lets NO water in — the gate's negative control closes the
+breach and the basin stays dry. The drill cores (Gulick et al. 2019, 'search') show the sea came in through an
+EMBAYMENT in the north-east rim, the deeper-water side (Gulick et al. 2008, 'search': ~100 m SW, over 1 km NE);
+the breach (`channelWeight`, NE, 30 km wide, cut to the old sea floor) is a SKETCH, applied to the finished
+profile WITH azimuth only (the radial profile every older gate reads is unchanged) and opening with the terraces
+(linear in their break-away, so `groundField` stays exact). PHYSICS, two laws: the pushed-back water returns at
+Ritter's dam-break speed 2√(gd) (198 m/s) and the breach passes critical flow over a broad-crested weir,
+q = (2/3)^1.5 √g H^1.5 per metre (1.6 km³/s), drowned by Villemonte's (1 − (h₂/h₁)^1.5)^0.385 (exponents
+recalled) as the basin rises; the level is the INTEGRAL of that flow into the kernel's own hypsometry (gated: the
+water that came through is the water in the basin, to 1 %). MEASURED, not tuned: 90 m of water over the peak
+ring 45 min after the breach opens, the basin 99 % full in 7.7 h — the cores' "breccia on the ring within an
+hour" and "flooded within the first day". The stage draws the sea on the ground's own grid at the kernel's level
+(×exaggeration), dry points laid flat UNDER the ground at the level they would have so the shore fades instead of
+stretching up the wall; the grid's winding makes "up" its BACK face, so the water's normal is −y (an up normal
+drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
+NOT modelled: the sea floor's NE ramp, seiches, overflow back out, sediment.
 
 ## 4. Recommended order
 

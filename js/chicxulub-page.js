@@ -502,7 +502,7 @@ function renderStageText() {
     $('chx-stage-phase').querySelector('b').textContent = ph.title;
     $('chx-stage-phase').querySelector('span').textContent = ph.text;
     const st0 = W.stage?.state;
-    $('chx-stage-note').textContent = [st0?.exaggeration > 1 ? `ground relief drawn ×${st0.exaggeration}` : 'true scale · 1 unit = 1 km', st0?.shaking ? `shaking drawn ×${st0.shakeX}` : ''].filter(Boolean).join(' · ');
+    $('chx-stage-note').textContent = [st0?.exaggeration > 1 ? `ground relief drawn ×${st0.exaggeration}` : 'true scale · 1 unit = 1 km', st0?.shaking ? `shaking drawn ×${st0.shakeX}` : '', st0?.sea && st0.filled > 0 && st0.filled < 0.999 ? `crater ${Math.round(st0.filled * 100)} % flooded` : ''].filter(Boolean).join(' · ');
     const s = SM.timeToSlider(W.t);
     $('chx-clock-head')?.setAttribute('x1', s * 1000); $('chx-clock-head')?.setAttribute('x2', s * 1000);
     for (const b of $('chx-clock-marks').children) b.dataset.past = Number(b.dataset.t) <= W.t ? '1' : '0';
@@ -554,6 +554,7 @@ $('chx-play').addEventListener('click', () => {
     setPlaying(!W.playing);
 });
 $('chx-follow').addEventListener('click', () => setFollow(!W.follow));
+$('chx-sea').addEventListener('click', () => { const on = $('chx-sea').getAttribute('aria-pressed') !== 'true'; $('chx-sea').setAttribute('aria-pressed', String(on)); W.stage?.setSea(on); renderStageText(); });
 $('chx-shake').addEventListener('click', () => { const on = $('chx-shake').getAttribute('aria-pressed') !== 'true'; $('chx-shake').setAttribute('aria-pressed', String(on)); W.stage?.setShake(on); renderStageText(); });
 $('chx-view').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; setFollow(false); setView(b.dataset.v); });
 segmented('chx-exag', (v) => { W.stage?.setExaggeration(Number(v)); renderStageText(); });

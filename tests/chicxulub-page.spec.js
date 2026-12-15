@@ -113,13 +113,32 @@ test('3-D stage: the asteroid comes down the reconstructed path and the hole ope
     // the finished basin at ×5 is drawn — the planet sphere has a hole under it (it used to swallow the floor, which read as sky) —
     // and it casts shadows
     const floor = await page.evaluate(() => {
-        const c = window.__chicxulub; c.stage.fly('crater', { instant: true }); c.setStageTime(900); c.stage.renderNow();
+        const c = window.__chicxulub; c.stage.setSea(false); c.stage.fly('crater', { instant: true }); c.setStageTime(900); c.stage.renderNow();
         const gl = c.stage.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4);
         gl.readPixels(Math.floor(w / 2), Math.floor(h / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-        return { r: px[0], b: px[2], probe: c.stage.probe() };
+        const out = { r: px[0], b: px[2], probe: c.stage.probe() }; c.stage.setSea(true); return out;
     });
     expect(floor.probe.globe.holeKm).toBeGreaterThan(150); expect(floor.probe.globe.shadows).toBe(true);
     expect(floor.r).toBeGreaterThanOrEqual(floor.b);                  // rock, not the blue of sky or planet
+    // the sea comes back: dry crater when the collapse ends, sea a day later — drawn at the kernel's level, and the
+    // same pixel without the sea is rock (the control)
+    const sea = await page.evaluate(() => {
+        const c = window.__chicxulub, S = c.SM.seaTimeline(c.TL), read = () => {
+            c.stage.fly('crater', { instant: true }); c.stage.renderNow();
+            const gl = c.stage.renderer.getContext(), px = new Uint8Array(4);
+            gl.readPixels(Math.floor(gl.drawingBufferWidth / 2), Math.floor(gl.drawingBufferHeight / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            return { r: px[0], g: px[1], b: px[2] };
+        };
+        c.setStageTime(c.TL.collapseEndS - 1); const dry = c.stage.probe().water;
+        c.setStageTime(S.inflowS + 86400); const full = c.stage.probe().water, px = read(), st = c.stage.state;
+        c.stage.setSea(false); const off = read(); c.stage.setSea(true);
+        return { dry, full, px, off, filled: st.filled, level: S.levelKm, exag: st.exaggeration };
+    });
+    expect(sea.full.centreY).toBeCloseTo(sea.level * sea.exag, 2);
+    expect(sea.full.centreAlpha).toBeGreaterThan(0.5); expect(sea.filled).toBeCloseTo(1, 3);
+    expect(sea.full.wet).toBeGreaterThan(sea.dry.wet);
+    expect(sea.px.b).toBeGreaterThan(sea.px.r);                         // water over the crater
+    expect(sea.off.r).toBeGreaterThanOrEqual(sea.off.b);                // control: the same pixel without it is rock
     await page.locator('#chx-exag button[data-v="1"]').click();
     // the canvas is actually lit (not a black or blown-out frame)
     const lum = await page.evaluate(() => {

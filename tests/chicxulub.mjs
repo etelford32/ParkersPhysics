@@ -421,7 +421,7 @@ section('9. the 3-D scene kernel');
     const sh = SM.skyShade(cl.darkStartS * 3);
     ok(sh.dim >= 0.45 && sh.dim < 0.5 && SM.skyShade(-1).dim === 1 && near(SM.skyShade(cl.coldestS).cold, 1, 0.01), 'display shade: dim never below 0.45, cold tracks the cooling');
     const evs = SM.timelineEvents(tl);
-    ok(evs.length === 9 && evs.every((e, i) => i === 0 || (e.t >= evs[i - 1].t && e.slider >= evs[i - 1].slider)) && evs[0].id === 'contact' && evs.every((e) => near(SM.sliderToTime(e.slider), e.t, 1e-6 * Math.max(1, e.t))), 'nine marks, in order, each at its own slider position');
+    ok(evs.length === 9 && evs.every((e, i) => i === 0 || (e.t >= evs[i - 1].t && e.slider >= evs[i - 1].slider)) && evs[0].id === 'contact' && evs.every((e) => near(SM.sliderToTime(e.slider), e.t, 1e-6 * Math.max(1, e.t))), 'nine marks, in order, each at its own slider position (no mark for the flooding: the stretch after the crater is full — measured)');
 
     // the renderer holds no physics: no scaling-law call, no typed crater number
     const src = fs.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8');
@@ -679,6 +679,59 @@ section('15. the ejecta as fragments (scene-model.js ejectaFragments)');
     }
     const esc = fr.filter((f) => f.speedKms > M.V_ESC / 1000).length / fr.length;
     ok(esc > 0 && esc < 0.05, `${(esc * 100).toFixed(1)} % of the launched volume leaves faster than escape speed`);
+}
+
+section('16. the returning sea (scene-model.js seaTimeline / seaField)');
+{
+    const b = R.reconstructImpactor({ scenario: 'asteroid' });
+    const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med });
+    const tl = SM.timeline(fwd, { fromAzimuthDeg: 45 }), sea = SM.seaTimeline(tl), RAD = Math.PI / 180;
+    ok(SM.SEA.verified === false && SM.SEA_LEVEL_KM === O.TARGET.waterDepthKm.value, 'the sea is the evidence table\'s water depth; its breach and timing are flagged a sketch');
+    // the two laws, as identities
+    ok(rel(SM.damBreakSpeedKms(1), 2 * Math.sqrt(M.G0 * 1000) / 1000) < 1e-12 && rel(sea.frontKms, SM.damBreakSpeedKms(SM.SEA_LEVEL_KM)) < 1e-12, `the returning front runs at Ritter's 2√(gd): ${(sea.frontKms * 1000).toFixed(0)} m/s over ${SM.SEA_LEVEL_KM} km of water`);
+    const e1 = sea.edgeKm(tl.formS + 10), e2 = sea.edgeKm(tl.formS + 30);
+    ok(rel((e1 - e2) / 20, sea.frontKms) < 1e-9, 'the pushed-back sea closes in at exactly that speed');
+    // critical flow over the sill: q = √g h_c^1.5 with h_c = 2H/3, and the flow it implies is its own derivation
+    for (const H of [10, 300, 1000]) ok(rel(SM.weirDischarge(H), Math.sqrt(M.G0) * (2 * H / 3) ** 1.5) < 1e-12, `the weir passes critical flow at ${H} m head`);
+    ok(rel(sea.peakFlowM3s, SM.weirDischarge(SM.SEA_LEVEL_KM * 1000 - SM.SEA.sillKm * 1000) * SM.SEA.channelWidthKm * 1000) < 1e-12, `free flow through the breach: ${(sea.peakFlowM3s / 1e9).toFixed(2)} km³/s`);
+    ok(sea.discharge(SM.SEA_LEVEL_KM) === 0 && sea.discharge(0.5) < sea.discharge(0) && sea.discharge(0) === sea.peakFlowM3s, 'drowned as the basin rises past the sill, nothing once it is at sea level');
+    // the level is an integral: the water that came through the breach is the water in the basin
+    let V = 0; const t0 = sea.inflowS, t1 = sea.fullS, n = 20000;
+    for (let i = 0; i < n; i++) { const ta = t0 + (t1 - t0) * i / n, tb = t0 + (t1 - t0) * (i + 1) / n; V += sea.discharge(sea.levelAt(0.5 * (ta + tb))) * (tb - ta); }
+    const held = (sea.hypsometry.volume(sea.levelAt(t1)) - sea.hypsometry.volume(sea.floorKm)) * 1e9;
+    ok(rel(V, held) < 0.01, `the inflow integrated over time is the water in the basin (${(V / 1e9).toFixed(0)} vs ${(held / 1e9).toFixed(0)} km³)`);
+    let mono = true; for (let t = t0; t < t0 + 30 * 3600; t += 60) if (sea.levelAt(t + 60) < sea.levelAt(t) - 1e-12) mono = false;
+    ok(mono && sea.levelAt(t0) === sea.floorKm && sea.levelAt(t0 + 86400) === SM.SEA_LEVEL_KM, 'the basin fills from its floor to sea level and never drains');
+    // MEASURED (not tuned): the cores say flooded within the first day; ~90 m of breccia on the ring within an hour
+    ok(sea.fullS - t0 > 3 * 3600 && sea.fullS - t0 < 12 * 3600, `the basin is 99 % full ${((sea.fullS - t0) / 3600).toFixed(1)} h after the breach opens — within the first day`);
+    const ringTop = tl.peakRingReliefKm - tl.finalDepthKm, over = sea.table.ts.find((t, i) => sea.table.hs[i] > ringTop + 0.09) - t0;
+    ok(over > 600 && over < 2 * 3600, `90 m of water over the peak ring ${(over / 60).toFixed(0)} min after it opens`);
+    // NEGATIVE CONTROL: no breach (sill at the rim) — the rampart holds the sea out and the basin stays dry
+    const closed = SM.seaTimeline(tl, { sillKm: tl.finalRimKm + 0.1 });
+    ok(closed.fullS === Infinity && closed.levelAt(1e6) === null && closed.peakFlowM3s === 0, 'control: with the rim unbreached the basin never fills (the breach is what lets the sea in)');
+    ok(SM.SEA_LEVEL_KM < tl.finalRimKm, `the rim (${tl.finalRimKm.toFixed(2)} km) stands above the sea (${SM.SEA_LEVEL_KM} km) — without the breach nothing would come in`);
+    // the breach in the ground: the rim is cut to the sill along it and nowhere else
+    const rimMax = (az) => { let mx = -9; for (let r = 60; r < 90; r += 0.25) mx = Math.max(mx, SM.surfaceHeightKm(tl, r, SM.END_S, az * RAD)); return mx; };
+    ok(Math.abs(rimMax(45) - SM.SEA.sillKm) < 0.02, `along the breach the rim is down to the sill (${rimMax(45).toFixed(3)} km)`);
+    ok([135, 225, 315, 0].every((az) => rimMax(az) > SM.SEA_LEVEL_KM - 0.2), 'everywhere else the rim stands near or above the sea');
+    ok(SM.surfaceHeightKm(tl, 80, SM.END_S) === SM.surfaceHeightKm(tl, 80, SM.END_S, null), 'the radial profile (no azimuth) is unchanged by the breach');
+    ok(SM.channelWeight(tl, 80, 225 * RAD) === 0 && SM.channelWeight(tl, 80, 45 * RAD) > 0.99, 'the breach is on the NE side only');
+    // the drawn water: wet only where it is above the ground; the open sea before impact; dry crater before the breach opens
+    const rs = [], as = [];
+    for (let r = 2; r < 300; r += 3) for (let a = 0; a < 360; a += 15) { rs.push(r); as.push(a * RAD); }
+    const gf = SM.groundField(tl, rs, as), sf = SM.seaField(tl, rs, as), G = new Float64Array(rs.length), L = new Float64Array(rs.length);
+    let wetAbove = true;
+    for (const t of [-5, 30, 200, tl.collapseEndS + 1, tl.collapseEndS + 3600, 86400]) {
+        gf.heightsAt(t, G); sf.levelsAt(t, G, L);
+        for (let k = 0; k < rs.length; k++) if (L[k] === L[k] && !(L[k] > G[k])) wetAbove = false;
+    }
+    ok(wetAbove, 'water is drawn only where its surface is above the ground');
+    gf.heightsAt(-5, G); sf.levelsAt(-5, G, L);
+    ok(L.every((x) => x === SM.SEA_LEVEL_KM), 'before impact the sea covers the whole site at its depth');
+    gf.heightsAt(tl.collapseEndS - 1, G); sf.levelsAt(tl.collapseEndS - 1, G, L);
+    ok(rs.every((r, k) => r >= tl.finalRadiusKm || !(L[k] === L[k])), 'until the breach opens the crater is dry');
+    gf.heightsAt(86400, G); sf.levelsAt(86400, G, L);
+    ok(rs.every((r, k) => r >= tl.finalRadiusKm || G[k] >= SM.SEA_LEVEL_KM || L[k] === SM.SEA_LEVEL_KM), 'a day later the crater is sea');
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);
