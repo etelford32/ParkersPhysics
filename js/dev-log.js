@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-sea-floor-slope', date: '2026-12-15', pr: null,
+      title: 'Chicxulub: the sea floor slopes, and the sea pours over the drowned rim', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The sea floor under Chicxulub sloped: shallow to the south-west, more than a kilometre deeper to the north-east. The stage now draws that slope, and it changed the story: on that floor about half the crater rim sits under the sea, so the water pours back in over the whole drowned north-east rim, not only through the breach.',
+      highlights: [
+          'The slope runs through the three water depths in the evidence table: 0.1 km, 1 km at the crater, 2 km. Its exact shape is drawn, not measured, and the page says so.',
+          'Every stretch of rim below the sea passes water like a weir. The breach is still the lowest point, but even with it closed the crater fills, just more slowly.',
+          'Watch a white-fronted sheet of water race across the empty crater floor from the north-east in a few minutes, at the speed of a breaking dam.',
+          'Measured, not tuned: 90 m of water over the peak ring after about 16 minutes, and the crater full about 2.5 hours after the water starts pouring in. Both fit the drill cores.',
+          'Fixed: a faint dark line across the water, from the planet\'s grid lines.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-returning-sea', date: '2026-12-15', pr: null,
       title: 'Chicxulub: the sea comes back into the crater', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

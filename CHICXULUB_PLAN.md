@@ -261,7 +261,31 @@ hour" and "flooded within the first day". The stage draws the sea on the ground'
 (×exaggeration), dry points laid flat UNDER the ground at the level they would have so the shore fades instead of
 stretching up the wall; the grid's winding makes "up" its BACK face, so the water's normal is −y (an up normal
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
-NOT modelled: the sea floor's NE ramp, seiches, overflow back out, sediment.
+NOT modelled: seiches, overflow back out, sediment.
+
+### L. The sloping sea floor — *built 2026-12-15*
+
+`scene-model.js` `SEA_FLOOR` / `waterDepthKm` / `seaFloorOffsetKm` / `rimCrest` (PURE, `tests/chicxulub.mjs` §16).
+The platform shoaled SW and deepened NE (Gulick et al. 2008, 'search'); the ramp runs through the evidence
+table's OWN three depths (`TARGET.waterDepthKm` lo 0.1 / value 1 / hi 2 km — one copy) as a tanh along the NE
+axis, length 120 km (SKETCH). The ground is the crater's relief (`craterHeightKm`, unchanged — every structure
+gate reads it) PLUS the old sea floor; with no azimuth there is no slope, so the radial profile is untouched.
+THE FINDING: on this floor the 1.02 km rim is UNDER the sea along 48 % of its length (N round to SE), so the
+inflow is no longer one breach — every crest below the sea is a broad-crested weir (`rimCrest`, 1° azimuths, the
+highest ground 0.85–1.3 R_f), drowned per crest; the breach stays the LOWEST crest (−0.51 km, at 45°, gated) and
+closing it still lets the sea in over the drowned rim, more slowly (4.1 h vs 2.5 h — gated, the old "closed breach
+⇒ dry" control is gone because the slope removed it; the new control is a sea below every crest ⇒ dry). The
+hypsometry is now 2-D (every azimuth, the finished ground with breach and slope). The pushed-back sea returns at
+2√(gd) over ITS OWN depth at the rim (NE 247 m/s, SW 141 m/s), and a SHEET
+pours across the empty floor at 2√(gH) over the crest it came over (244 m/s over the breach): NE floor in 1.9 min,
+centre 4.6, SW 7.3 (gated); behind its front it drains off high ground (display) and its leading edge and the
+falls over the crest are drawn white (`flow`, 0–1). MEASURED, not tuned: 99 % full 2.5 h after the sea comes over
+(was 7.7 h through the breach alone), 90 m over the peak ring at 16 min — both inside the cores' "within an hour" /
+"within the first day". The stage tints the crater's relief NET of the slope (`groundField.rampAt`) and lowers the
+globe by the deepest edge × exaggeration so it never covers the disc. A SCAR found here: the planet's graticule,
+faded to opacity 0 near the ground, still WROTE DEPTH and cut a dark line through the (depth-write-off) water
+drawn after it — now depthWrite false and hidden at 0; the browser gate's pixel row catches it (52 vs < 15).
+NOT modelled: the sheet speeding up down the walls, the platform's real (non-axial) bathymetry.
 
 ## 4. Recommended order
 

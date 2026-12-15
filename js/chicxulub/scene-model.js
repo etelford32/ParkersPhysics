@@ -240,6 +240,10 @@ export function craterRadiusKm(tl, t) {
 }
 /** Height of the ground (km, negative = down) at distance r from the centre, at time t. */
 export function surfaceHeightKm(tl, rKm, t, az = null) {
+    return craterHeightKm(tl, rKm, t, az) + seaFloorOffsetKm(rKm, az);
+}
+/** The crater's own relief (km) — the height above the old sea floor the impact made, without the sea floor's slope. */
+export function craterHeightKm(tl, rKm, t, az = null) {
     if (t <= 0) return 0;
     if (t < tl.formS) return transientProfile(rKm, tl, (t / tl.formS) ** SKETCH.growthExp);
     if (t >= tl.collapseEndS) return finalProfile(rKm, tl, az);
@@ -266,25 +270,28 @@ export function peakRingWeight(tl, r, az, t) {
  * how far the terraces have broken away, so two copies of it are enough.
  */
 export function groundField(tl, rs, azs) {
-    const n = rs.length, F0 = new Float64Array(n), F1 = new Float64Array(n), ring = new Float64Array(n);
+    const n = rs.length, F0 = new Float64Array(n), F1 = new Float64Array(n), ring = new Float64Array(n), ramp = new Float64Array(n);
     for (let k = 0; k < n; k++) {
+        ramp[k] = seaFloorOffsetKm(rs[k], azs[k]);
         F0[k] = finalProfile(rs[k], tl, azs[k], 0); F1[k] = finalProfile(rs[k], tl, azs[k], 1);
         ring[k] = peakRingWeight(tl, rs[k], azs[k], tl.collapseEndS + 1);
     }
     return {
         /** heights (km) at time t into `out`. */
         heightsAt(t, out) {
-            if (t <= 0) { out.fill(0); return out; }
-            if (t < tl.formS) { const g = (t / tl.formS) ** SKETCH.growthExp; for (let k = 0; k < n; k++) out[k] = transientProfile(rs[k], tl, g); return out; }
-            if (t >= tl.collapseEndS) { for (let k = 0; k < n; k++) out[k] = F1[k]; return out; }
+            if (t <= 0) { for (let k = 0; k < n; k++) out[k] = ramp[k]; return out; }
+            if (t < tl.formS) { const g = (t / tl.formS) ** SKETCH.growthExp; for (let k = 0; k < n; k++) out[k] = transientProfile(rs[k], tl, g) + ramp[k]; return out; }
+            if (t >= tl.collapseEndS) { for (let k = 0; k < n; k++) out[k] = F1[k] + ramp[k]; return out; }
             const s = collapseProgress(tl, t), g = smooth((s - 0.5) / 0.5), up = SKETCH.upliftFraction * tl.transientDepthKm * Math.sin(Math.PI * s);
             const w = SKETCH.upliftWidth * tl.transientRadiusKm;
             for (let k = 0; k < n; k++) {
                 const r = rs[k];
-                out[k] = (1 - s) * transientProfile(r, tl, 1) + s * ((1 - g) * F0[k] + g * F1[k]) + up * Math.exp(-((r / w) ** 2));
+                out[k] = (1 - s) * transientProfile(r, tl, 1) + s * ((1 - g) * F0[k] + g * F1[k]) + up * Math.exp(-((r / w) ** 2)) + ramp[k];
             }
             return out;
         },
+        /** the old sea floor's own height at point k (km; the slope, not the crater) — the stage tints relief net of it. */
+        rampAt(k) { return ramp[k]; },
         /** the peak-ring colour weight at time t (as `peakRingWeight`). */
         ringAt(t, k) { return t > tl.formS ? collapseProgress(tl, t) * ring[k] : 0; },
     };
@@ -299,37 +306,64 @@ export function groundField(tl, rs, azs) {
  * basin within the first day (Gulick et al. 2019). Both read from search
  * results quoting the papers, not the papers themselves.
  *
+ * THE SEA FLOOR SLOPES (SEA_FLOOR): the platform shoaled to the south-west and
+ * deepened to the north-east. The ramp runs through the evidence table's OWN
+ * three numbers (TARGET.waterDepthKm lo / value / hi — one copy): the centre
+ * keeps its 1 km of water, the SW shoals toward 0.1 km and the NE deepens
+ * toward 2 km. Its shape (a tanh along the NE axis) and length are a SKETCH.
+ * The impact is cut into that tilted surface — the crater's relief is added to
+ * the old sea floor, so the NE rim stands DEEPER than the SW one, and with a
+ * 1 km rim on a floor already ~0.5 km below the centre's, the NE rim is UNDER
+ * the sea. That is an output, not a choice: the inflow is therefore summed
+ * around the WHOLE rim, crest by crest, and the breach is simply where the
+ * crest is lowest.
+ *
  * PHYSICS here, and only two laws:
- *   • the returning water's front runs at the DAM-BREAK speed 2√(g d) (Ritter
- *     1892) over the undisturbed depth d;
- *   • the breach passes water as a BROAD-CRESTED WEIR: critical flow over the
- *     sill, q = (2/3)^{3/2} √g H^{3/2} per metre of width (exact for an ideal
- *     weir), drowned as the basin rises past the sill (Villemonte 1947,
+ *   • a front of water runs at the DAM-BREAK speed 2√(g d) (Ritter 1892) —
+ *     the pushed-back sea over its own local depth, and the sheet that pours
+ *     into the empty basin over the head above the crest it came over;
+ *   • each part of the rim passes water as a BROAD-CRESTED WEIR: critical
+ *     flow, q = (2/3)^{3/2} √g H^{3/2} per metre of crest (exact for an ideal
+ *     weir), drowned as the basin rises past that crest (Villemonte 1947,
  *     exponents recalled) — so the inflow slows to nothing as the basin reaches
  *     sea level. The basin fills by that discharge into its own shape (the
- *     kernel's radial profile): level(t) is an INTEGRAL, not a timing.
- * SKETCH (verified:false): the breach's direction, width and sill, how far
- * the water was pushed out, and the silt fading from the water. One sea level
- * everywhere (the ramp is not drawn); no seiches, no overflow back out.
+ *     kernel's ground, every azimuth): level(t) is an INTEGRAL, not a timing.
+ * SKETCH (verified:false): the ramp's shape and length, the breach's
+ * direction, width and sill, how far the water was pushed out, how long the
+ * inflow sheet stays on high ground, and the silt fading from the water. No
+ * seiches, no overflow back out, no acceleration of the sheet down the walls.
  */
 export const SEA = Object.freeze({
     verified: false,
     channelAzDeg: 45,          // the breach faces NE (the embayment of Gulick et al. 2019, 'search')
     channelWidthKm: 30,        // its width (sketch)
     channelEdgeKm: 6,          // its banks
-    sillKm: 0,                 // cut down to the old sea floor (sketch)
+    sillKm: 0,                 // cut down to the old sea floor where it crosses the rim (sketch)
     reachFactor: 2.5,          // it runs out across the rampart to this × the crater radius
     cavityFactor: 2,           // the impact pushes the sea back to this × the transient radius (sketch)
     villemonteExp: 0.385,      // drowned-weir correction (1 − (h₂/h₁)^1.5)^0.385 (recalled)
-    cascadeFilmKm: 0.03,       // the water pouring down the inner wall is drawn this thick (display)
+    cascadeFilmKm: 0.03,       // the water pouring over the crest is drawn this thick (display)
+    sheetDrainS: 20 * 60,      // the inflow sheet drains off high ground over this time (display)
+    frontBandKm: 6,            // the leading edge of the sheet is drawn white this wide (display)
     siltFadeS: 6 * 3600,       // the inflow is brown with debris; it settles out over hours (display)
 });
-/** The sea's surface above the old sea floor (km): the site's water depth. */
+/** The sloping sea floor: the deep-water axis, and how far the ramp takes to approach the table's extremes. */
+export const SEA_FLOOR = Object.freeze({ verified: false, axisDeg: 45, lengthKm: 120 });
+/** The sea's surface above the old sea floor at the crater centre (km): the site's water depth. */
 export const SEA_LEVEL_KM = TARGET.waterDepthKm.value;
+/** Water depth over the old sea floor at (r, az) (km): the table's lo → value → hi along the NE axis. */
+export function waterDepthKm(r, az) {
+    const d = TARGET.waterDepthKm;
+    if (az === null || az === undefined) return d.value;
+    const u = r * Math.cos(az - SEA_FLOOR.axisDeg * RAD), th = Math.tanh(u / SEA_FLOOR.lengthKm);
+    return d.value + (u > 0 ? d.hi - d.value : d.value - d.lo) * th;
+}
+/** Height of the old sea floor at (r, az) above its height at the crater centre (km; 0 with no azimuth). */
+export function seaFloorOffsetKm(r, az) { return az === null || az === undefined ? 0 : SEA_LEVEL_KM - waterDepthKm(r, az); }
 /** Critical-flow discharge over a broad-crested weir, m² s⁻¹ per metre of width, head H (m). */
 export function weirDischarge(Hm) { return Hm > 0 ? (2 / 3) ** 1.5 * Math.sqrt(G0) * Hm ** 1.5 : 0; }
 /** Dam-break front speed over still water of depth d (km) — Ritter's 2√(g d), km/s. */
-export function damBreakSpeedKms(dKm) { return 2 * Math.sqrt(G0 * dKm * 1000) / 1000; }
+export function damBreakSpeedKms(dKm) { return dKm > 0 ? 2 * Math.sqrt(G0 * dKm * 1000) / 1000 : 0; }
 /** How much of the ground at (r, az) is the breach, 0–1. */
 export function channelWeight(tl, r, az) {
     const a = az - SEA.channelAzDeg * RAD, along = r * Math.cos(a), lat = Math.abs(r * Math.sin(a));
@@ -339,12 +373,34 @@ export function channelWeight(tl, r, az) {
     const from = smooth((r - terraceStartKm(tl)) / 4), to = 1 - smooth((r - SEA.reachFactor * Rf) / (0.3 * Rf));
     return across * from * to;
 }
-/** The basin's shape, from the kernel's radial profile: area below level h and volume below it (km², km³). */
-export function basinHypsometry(tl, { dr = 0.05 } = {}) {
-    const Rf = tl.finalRadiusKm, rs = [], hs = [], as = [];
-    for (let r = dr / 2; r < Rf; r += dr) { rs.push(r); hs.push(baseProfile(r, tl, null, 1)); as.push(2 * Math.PI * r * dr); }
+/** The finished ground (km above the centre's old sea floor) at (r, az), the sloping floor included. */
+function finishedGround(tl, r, az, { sillKm = SEA.sillKm } = {}) {
+    const h = baseProfile(r, tl, az, 1), w = channelWeight(tl, r, az);
+    return h - w * Math.max(0, h - sillKm) + seaFloorOffsetKm(r, az);
+}
+/**
+ * The rim's CREST, azimuth by azimuth: the highest ground between the basin and
+ * the open sea (km), and the width of rim each sample stands for. Water crosses
+ * where the crest is below the sea.
+ */
+export function rimCrest(tl, { dAzDeg = 1, sillKm = SEA.sillKm } = {}) {
+    const Rf = tl.finalRadiusKm, out = [];
+    for (let a = dAzDeg / 2; a < 360; a += dAzDeg) {
+        const az = a * RAD; let crest = -Infinity, at = Rf;
+        for (let r = 0.85 * Rf; r <= 1.3 * Rf; r += 0.25) { const h = finishedGround(tl, r, az, { sillKm }); if (h > crest) { crest = h; at = r; } }
+        out.push({ az, crestKm: crest, rKm: at, widthKm: at * dAzDeg * RAD });
+    }
+    return out;
+}
+/** The basin's shape from the finished ground at every azimuth: its floor, and area / volume below level h (km², km³). */
+export function basinHypsometry(tl, { dr = 0.25, dAzDeg = 2.5, sillKm = SEA.sillKm } = {}) {
+    const Rf = tl.finalRadiusKm, hs = [], as = [];
+    for (let r = dr / 2; r < Rf; r += dr) for (let a = dAzDeg / 2; a < 360; a += dAzDeg) {
+        hs.push(finishedGround(tl, r, a * RAD, { sillKm })); as.push(r * dr * dAzDeg * RAD);
+    }
+    let floor = Infinity; for (const h of hs) if (h < floor) floor = h;
     return {
-        floorKm: Math.min(...hs),
+        floorKm: floor,
         area(h) { let A = 0; for (let i = 0; i < hs.length; i++) if (hs[i] < h) A += as[i]; return A; },
         volume(h) { let V = 0; for (let i = 0; i < hs.length; i++) if (hs[i] < h) V += as[i] * (h - hs[i]); return V; },
     };
@@ -352,27 +408,34 @@ export function basinHypsometry(tl, { dr = 0.05 } = {}) {
 const SEA_CACHE = new WeakMap();
 /**
  * The sea's clock for one impact: when the water comes back to the rim, when it
- * starts through the breach, and the basin level as it fills. `sillKm` and
- * `widthKm` are overridable (the gate's negative control closes the breach).
+ * starts over the crest, and the basin level as it fills. `sillKm` and
+ * `seaLevelKm` are overridable (the gates' negative controls).
  */
-export function seaTimeline(tl, { sillKm = SEA.sillKm, widthKm = SEA.channelWidthKm, steps = 1500 } = {}) {
-    const key = sillKm === SEA.sillKm && widthKm === SEA.channelWidthKm && steps === 1500;
+export function seaTimeline(tl, { sillKm = SEA.sillKm, seaLevelKm = SEA_LEVEL_KM, steps = 1500 } = {}) {
+    const key = sillKm === SEA.sillKm && seaLevelKm === SEA_LEVEL_KM && steps === 1500;
     if (key && SEA_CACHE.has(tl)) return SEA_CACHE.get(tl);
-    const s = SEA_LEVEL_KM, H = (s - sillKm) * 1000, bM = widthKm * 1000;
-    const front = damBreakSpeedKms(s), Rf = tl.finalRadiusKm;
-    const pushedKm = SEA.cavityFactor * tl.transientRadiusKm;
-    const atRimS = tl.formS + Math.max(0, pushedKm - Rf) / front;
-    const inflowS = Math.max(atRimS, tl.collapseEndS);     // the breach exists once the collapse is done
-    const hyp = basinHypsometry(tl), h0 = hyp.floorKm;
-    /** inflow (m³/s) with the basin at level h (km). */
+    const s = seaLevelKm, Rf = tl.finalRadiusKm, pushedKm = SEA.cavityFactor * tl.transientRadiusKm;
+    const crest = rimCrest(tl, { sillKm });
+    const over = crest.filter((c) => c.crestKm < s);                 // the parts of the rim the sea crosses
+    const lowest = crest.reduce((m, c) => (c.crestKm < m.crestKm ? c : m), crest[0]);
+    // the pushed-back sea closes in at Ritter's speed over its OWN depth, azimuth by azimuth
+    const frontAt = (az) => damBreakSpeedKms(s - seaFloorOffsetKm(Rf, az));
+    const atRimAt = (az) => tl.formS + Math.max(0, pushedKm - Rf) / frontAt(az);
+    const atRimS = over.length ? Math.min(...over.map((c) => atRimAt(c.az))) : Infinity;
+    const inflowS = over.length ? Math.max(atRimS, tl.collapseEndS) : Infinity;   // the basin exists once the collapse is done
+    const hyp = basinHypsometry(tl, { sillKm }), h0 = hyp.floorKm;
+    /** inflow (m³/s) with the basin at level h (km): every crest below the sea is a weir, drowned by the basin. */
     const discharge = (h) => {
-        if (!(H > 0)) return 0;
-        const free = weirDischarge(H) * bM, sub = Math.max(0, (h - sillKm) * 1000) / H;
-        return sub >= 1 ? 0 : free * (1 - sub ** 1.5) ** SEA.villemonteExp;
+        let Q = 0;
+        for (const c of over) {
+            const H = (s - c.crestKm) * 1000, sub = Math.max(0, (h - c.crestKm) * 1000) / H;
+            if (sub < 1) Q += weirDischarge(H) * c.widthKm * 1000 * (1 - sub ** 1.5) ** SEA.villemonteExp;
+        }
+        return Q;
     };
     const ts = [inflowS], hs = [h0];
     let total = Infinity;
-    if (H > 0) {
+    if (over.length) {
         let t = inflowS;
         for (let i = 1; i <= steps; i++) {
             const ha = h0 + (s - h0) * (i - 1) / steps, hb = h0 + (s - h0) * i / steps;
@@ -383,23 +446,37 @@ export function seaTimeline(tl, { sillKm = SEA.sillKm, widthKm = SEA.channelWidt
         total = hyp.volume(s) * 1e9;
     }
     const levelAt = (t) => {
-        if (!(t >= inflowS) || !(H > 0)) return null;
+        if (!(t >= inflowS) || !over.length) return null;
         if (t >= ts[ts.length - 1]) return s;
         let lo = 0, hi = ts.length - 1;
         while (hi - lo > 1) { const m = (lo + hi) >> 1; if (ts[m] <= t) lo = m; else hi = m; }
         return hs[lo] + (hs[hi] - hs[lo]) * (t - ts[lo]) / (ts[hi] - ts[lo]);
     };
-    // when the basin holds 99 % of the water it will hold
     let fullS = Infinity;
-    if (H > 0) { for (let i = 0; i < ts.length; i++) if (hyp.volume(hs[i]) * 1e9 >= 0.99 * total) { fullS = ts[i]; break; } }
+    if (over.length) { for (let i = 0; i < ts.length; i++) if (hyp.volume(hs[i]) * 1e9 >= 0.99 * total) { fullS = ts[i]; break; } }
+    // the sheet that pours into the empty basin: from each crest it crosses, at 2√(g H) over that crest's head
+    const sheet = over.map((c) => ({ x: c.rKm * Math.sin(c.az), z: -c.rKm * Math.cos(c.az), v: damBreakSpeedKms(s - c.crestKm) }));
     const out = {
-        levelKm: s, frontKms: front, pushedKm, atRimS, inflowS, fullS, floorKm: h0, volumeKm3: total / 1e9,
-        peakFlowM3s: discharge(h0), discharge, levelAt, hypsometry: hyp, table: { ts, hs },
-        /** where the edge of the pushed-back sea is at t (km from the centre; 0 = no hole in the water). */
-        edgeKm(t) {
+        levelKm: s, pushedKm, atRimS, inflowS, fullS, floorKm: h0, volumeKm3: total / 1e9,
+        peakFlowM3s: over.length ? discharge(h0) : 0, discharge, levelAt, hypsometry: hyp, table: { ts, hs },
+        crest, over, lowest, sheet,
+        /** the share of the rim's length the sea crosses, 0–1. */
+        overShare: over.length / crest.length,
+        /** front speed of the returning sea at azimuth az (km/s), and when it reaches the rim there (s). */
+        frontAt, atRimAt,
+        /** fastest sheet speed (km/s): the one over the lowest crest. */
+        sheetKms: sheet.length ? Math.max(...sheet.map((q) => q.v)) : 0,
+        /** where the edge of the pushed-back sea is at t, azimuth az (km from the centre; 0 = no hole in the water). */
+        edgeKm(t, az = SEA_FLOOR.axisDeg * RAD) {
             if (!(t > 0)) return 0;
             if (t < tl.formS) return SEA.cavityFactor * craterRadiusKm(tl, t);
-            return Math.max(Rf, pushedKm - front * (t - tl.formS));
+            return Math.max(Rf, pushedKm - frontAt(az) * (t - tl.formS));
+        },
+        /** when the inflow sheet reaches the point (x, z) on the plane (s; Infinity if no water comes). */
+        sheetArrivalS(x, z) {
+            let best = Infinity;
+            for (const q of sheet) { const d = Math.hypot(x - q.x, z - q.z), tt = d / q.v; if (tt < best) best = tt; }
+            return inflowS + best;
         },
         /** share of the basin's volume filled at t, 0–1. */
         filled(t) { const h = levelAt(t); return h === null || !(total > 0) ? 0 : hyp.volume(h) * 1e9 / total; },
@@ -411,25 +488,43 @@ export function seaTimeline(tl, { sillKm = SEA.sillKm, widthKm = SEA.channelWidt
 }
 /**
  * The water surface at many fixed points (what the stage draws): the level in km
- * above the old sea floor, NaN where the point is dry. `ground` is the ground's
- * height at the same points at the same time (groundField's own numbers).
+ * above the centre's old sea floor, NaN where the point is dry. `ground` is the
+ * ground's height at the same points at the same time (groundField's own
+ * numbers). Inside the basin a point is wet only once the inflow sheet has
+ * reached it; behind the front the sheet lies thin on high ground and drains
+ * to the pool (display), and `flow` (optional) gets how much of it is moving
+ * water — the front's white band and the falls over the crest, 0–1.
  */
 export function seaField(tl, rs, azs) {
-    const sea = seaTimeline(tl), n = rs.length, ch = new Float32Array(n), Rf = tl.finalRadiusKm, s = SEA_LEVEL_KM;
-    for (let k = 0; k < n; k++) ch[k] = channelWeight(tl, rs[k], azs[k]);
+    const sea = seaTimeline(tl), n = rs.length, Rf = tl.finalRadiusKm, s = sea.levelKm;
+    const arrive = new Float64Array(n), crestIdx = new Int16Array(n);
+    for (let k = 0; k < n; k++) {
+        const r = rs[k], az = azs[k];
+        arrive[k] = r < Rf ? sea.sheetArrivalS(r * Math.sin(az), -r * Math.cos(az)) : Infinity;
+        const a = ((az / RAD) % 360 + 360) % 360; crestIdx[k] = Math.min(sea.crest.length - 1, Math.floor(a / (360 / sea.crest.length)));
+    }
     return {
         sea,
         /** `cand` (optional) receives the level the water WOULD have at each point (NaN where none applies) — the
          *  stage lays a dry point's surface there, so the shoreline is a flat sheet fading out, not a skirt up the wall. */
-        levelsAt(t, ground, out, cand = null) {
-            const edge = sea.edgeKm(t), hb = sea.levelAt(t), film = SEA.cascadeFilmKm;
+        levelsAt(t, ground, out, cand = null, flow = null) {
+            const hb = sea.levelAt(t), film = SEA.cascadeFilmKm, front = t - sea.inflowS;
             for (let k = 0; k < n; k++) {
                 const r = rs[k], g = ground[k];
-                let L = NaN;
-                if (t <= 0 || r >= edge) L = s;                                    // the open sea (and the sea floor not yet dug)
-                else if (r < Rf && hb !== null) L = ch[k] > 0.5 ? Math.max(hb, Math.min(s, g + film)) : hb;   // the basin; down the breach it pours
+                let L = NaN, f = 0;
+                if (t <= 0 || r >= sea.edgeKm(t, azs[k])) L = s;                              // the open sea (and the sea floor not yet dug)
+                else if (r < Rf && hb !== null && t >= arrive[k]) {
+                    // the sheet has reached this point: the pool, or a thin film of moving water on the ground above it
+                    const since = t - arrive[k], thin = film * Math.exp(-since / SEA.sheetDrainS);
+                    L = Math.max(hb, g + thin);
+                    const band = Math.max(0, 1 - since * sea.sheetKms / SEA.frontBandKm);
+                    f = L > hb + 1e-6 ? Math.max(band, 0.5) : band;
+                }
+                // over a drowned crest the sea pours in: the falls
+                if (r >= 0.85 * Rf && r < 1.3 * Rf && hb !== null && hb < s && sea.crest[crestIdx[k]].crestKm < s && L === s && g > hb) f = Math.max(f, 0.35);
                 if (cand) cand[k] = L;
                 out[k] = L > g ? L : NaN;
+                if (flow) flow[k] = out[k] === out[k] ? f : 0;
             }
             return out;
         },
@@ -637,7 +732,7 @@ export function phaseAt(tl, t) {
         text: `The bowl is too deep to stand. Its floor rebounds, the walls slump inward, and the centre rises and falls back outward to leave the peak ring.` };
     const wallKm = tl.finalRadiusKm - terraceStartKm(tl), wallDeg = Math.atan2(tl.finalRimKm + tl.finalDepthKm, wallKm) / RAD;
     if (t <= END_S) return { id: 'aftermath', title: 'The crater',
-        text: `A basin ${(2 * tl.finalRadiusKm).toFixed(0)} km across and about ${tl.finalDepthKm.toFixed(1)} km deep, with a ring of peaks ${(2 * tl.peakRingRadiusKm).toFixed(0)} km across, inside a ring of slumped terraces. At true scale it is shallower for its width than a dinner plate: the terraced wall climbs ${(tl.finalRimKm + tl.finalDepthKm).toFixed(1)} km over ${wallKm.toFixed(0)} km, a slope of about ${wallDeg.toFixed(0)}° (the ×5 button shows the shape). ${(() => { const sea = seaTimeline(tl), f = sea.filled(t); return Number.isFinite(sea.fullS) ? `The sea is pouring back in through a breach in the north-east rim, ${(sea.peakFlowM3s / 1e9).toFixed(1)} km³ a second; the basin is ${f < 0.01 ? 'just starting to fill' : `${Math.round(f * 100)} % full`} and will be full in about ${Math.round((sea.fullS - sea.inflowS) / 3600)} hours.` : ''; })()}` };
+        text: `A basin ${(2 * tl.finalRadiusKm).toFixed(0)} km across and about ${tl.finalDepthKm.toFixed(1)} km deep, with a ring of peaks ${(2 * tl.peakRingRadiusKm).toFixed(0)} km across, inside a ring of slumped terraces. At true scale it is shallower for its width than a dinner plate: the terraced wall climbs ${(tl.finalRimKm + tl.finalDepthKm).toFixed(1)} km over ${wallKm.toFixed(0)} km, a slope of about ${wallDeg.toFixed(0)}° (the ×5 button shows the shape). ${(() => { const sea = seaTimeline(tl), f = sea.filled(t); return Number.isFinite(sea.fullS) ? `The sea is pouring back in over the drowned north-east rim (${Math.round(sea.overShare * 100)} % of the rim is below it, lowest at the breach), ${(sea.peakFlowM3s / 1e9).toFixed(1)} km³ a second; the basin is ${f < 0.01 ? 'just starting to fill' : `${Math.round(f * 100)} % full`} and will be full in about ${Math.round((sea.fullS - sea.inflowS) / 3600)} hours.` : ''; })()}` };
     const fr = frontsAt(t), c = climateTrack(), sky = skyAt(t), pct = (x) => (x < 0.001 ? 'less than 0.1' : x < 0.1 ? (x * 100).toFixed(1) : Math.round(x * 100));
     if (fr.debris.km < DEBRIS_MOST_KM) return { id: 'fallout', title: 'Debris falls around the world',
         text: `Rock thrown out of the crater is coming down ${Math.round(fr.debris.km / 100) * 100} km away, re-entering fast enough to glow. ${(() => { const w = wavefrontsAt(t); return w.P.done ? `Seismic waves have already gone through the whole planet; the surface waves ${w.R.orbit === 1 ? `are ${Math.round(w.R.km / 100) * 100} km out` : 'met at the far side and are coming back'}.` : `The first seismic waves are ${Math.round(w.P.km / 100) * 100} km out.`; })()}` };

@@ -329,7 +329,8 @@ section('9. the 3-D scene kernel');
         let rises = 0; for (let u = 0.005; u < 1; u += 0.005) if (SM.terraceLevel(u + 0.005) - SM.terraceLevel(u) > 0.02) rises++;
         let dips = 0; for (let u = 0.005; u < 1; u += 0.005) if (SM.terraceLevel(u + 0.005) < SM.terraceLevel(u)) dips++;
         ok(rises > 0 && rises < 40 && dips > 100, `the wall is ${SM.SKETCH.terraceBlocks} back-tilted blocks and scarps, not a ramp (${rises} steep, ${dips} tilted-back steps of 199)`);
-        const fin = (r, az) => SM.surfaceHeightKm(tl, r, SM.END_S, az);
+        // (the crater's OWN relief — the sloping old sea floor under it is the next section's)
+        const fin = (r, az) => SM.craterHeightKm(tl, r, SM.END_S, az);
         let cliff = 0, mean = 0, n = 0;
         for (let a = 0; a < 360; a += 3) { const az = a * Math.PI / 180; for (let r = 0; r < 300; r += 0.05) cliff = Math.max(cliff, Math.abs(fin(r + 0.05, az) - fin(r, az))); }
         ok(cliff < 0.6, `with the structure, still no cliff taller than ${cliff.toFixed(2)} km per 50 m`);
@@ -687,15 +688,26 @@ section('16. the returning sea (scene-model.js seaTimeline / seaField)');
     const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med });
     const tl = SM.timeline(fwd, { fromAzimuthDeg: 45 }), sea = SM.seaTimeline(tl), RAD = Math.PI / 180;
     ok(SM.SEA.verified === false && SM.SEA_LEVEL_KM === O.TARGET.waterDepthKm.value, 'the sea is the evidence table\'s water depth; its breach and timing are flagged a sketch');
+    // the sloping sea floor: the evidence table's three depths, one copy
+    const WD = O.TARGET.waterDepthKm, NE = 45 * RAD, SW = 225 * RAD;
+    ok(SM.SEA_FLOOR.verified === false && SM.waterDepthKm(0, NE) === WD.value && SM.seaFloorOffsetKm(0, SW) === 0, 'the slope keeps the table\'s 1 km at the crater centre (its shape is flagged a sketch)');
+    ok(rel(SM.waterDepthKm(5000, NE), WD.hi) < 1e-9 && rel(SM.waterDepthKm(5000, SW), WD.lo) < 1e-9, `far out the floor reaches the table's own extremes: ${WD.lo} km to the SW, ${WD.hi} km to the NE`);
+    ok(SM.waterDepthKm(200, NE) > SM.waterDepthKm(100, NE) && SM.waterDepthKm(200, SW) < SM.waterDepthKm(100, SW) && Math.abs(SM.waterDepthKm(200, 135 * RAD) - WD.value) < 1e-9, 'deeper toward the NE, shallower toward the SW, level along the axis across it');
+    ok(SM.seaFloorOffsetKm(80, null) === 0 && SM.waterDepthKm(80, null) === WD.value, 'without an azimuth (the radial profile) there is no slope');
+    { const rs = [10, 100, 300, 100], as = [NE, NE, SW, 300 * RAD], gf = SM.groundField(tl, rs, as), G = new Float64Array(4); gf.heightsAt(-5, G);
+      ok(rs.every((r, k) => G[k] === SM.seaFloorOffsetKm(r, as[k]) && gf.rampAt(k) === G[k]), 'before the impact the ground IS the sloping sea floor'); }
     // the two laws, as identities
-    ok(rel(SM.damBreakSpeedKms(1), 2 * Math.sqrt(M.G0 * 1000) / 1000) < 1e-12 && rel(sea.frontKms, SM.damBreakSpeedKms(SM.SEA_LEVEL_KM)) < 1e-12, `the returning front runs at Ritter's 2√(gd): ${(sea.frontKms * 1000).toFixed(0)} m/s over ${SM.SEA_LEVEL_KM} km of water`);
-    const e1 = sea.edgeKm(tl.formS + 10), e2 = sea.edgeKm(tl.formS + 30);
-    ok(rel((e1 - e2) / 20, sea.frontKms) < 1e-9, 'the pushed-back sea closes in at exactly that speed');
-    // critical flow over the sill: q = √g h_c^1.5 with h_c = 2H/3, and the flow it implies is its own derivation
+    ok(rel(SM.damBreakSpeedKms(1), 2 * Math.sqrt(M.G0 * 1000) / 1000) < 1e-12, 'Ritter\'s dam-break speed 2√(gd)');
+    const Rf = tl.finalRadiusKm;
+    ok(rel(sea.frontAt(NE), SM.damBreakSpeedKms(SM.waterDepthKm(Rf, NE))) < 1e-12 && sea.frontAt(NE) > sea.frontAt(SW), `the pushed-back sea returns at 2√(gd) over its OWN depth: ${(sea.frontAt(NE) * 1000).toFixed(0)} m/s from the NE, ${(sea.frontAt(SW) * 1000).toFixed(0)} m/s from the SW`);
+    for (const az of [NE, SW]) { const e1 = sea.edgeKm(tl.formS + 10, az), e2 = sea.edgeKm(tl.formS + 30, az);
+      ok(rel((e1 - e2) / 20, sea.frontAt(az)) < 1e-9, `the pushed-back sea closes in at exactly that speed (${az === NE ? 'NE' : 'SW'})`); }
+    // critical flow over a crest: q = √g h_c^1.5 with h_c = 2H/3
     for (const H of [10, 300, 1000]) ok(rel(SM.weirDischarge(H), Math.sqrt(M.G0) * (2 * H / 3) ** 1.5) < 1e-12, `the weir passes critical flow at ${H} m head`);
-    ok(rel(sea.peakFlowM3s, SM.weirDischarge(SM.SEA_LEVEL_KM * 1000 - SM.SEA.sillKm * 1000) * SM.SEA.channelWidthKm * 1000) < 1e-12, `free flow through the breach: ${(sea.peakFlowM3s / 1e9).toFixed(2)} km³/s`);
-    ok(sea.discharge(SM.SEA_LEVEL_KM) === 0 && sea.discharge(0.5) < sea.discharge(0) && sea.discharge(0) === sea.peakFlowM3s, 'drowned as the basin rises past the sill, nothing once it is at sea level');
-    // the level is an integral: the water that came through the breach is the water in the basin
+    const sum = sea.over.reduce((q, c) => q + SM.weirDischarge((SM.SEA_LEVEL_KM - c.crestKm) * 1000) * c.widthKm * 1000, 0);
+    ok(rel(sea.peakFlowM3s, sum) < 1e-12, `free flow is the sum of a weir over every crest below the sea: ${(sea.peakFlowM3s / 1e9).toFixed(2)} km³/s`);
+    ok(sea.discharge(SM.SEA_LEVEL_KM) === 0 && sea.discharge(0) < sea.discharge(sea.floorKm) && sea.discharge(sea.floorKm) === sea.peakFlowM3s, 'drowned as the basin rises past the crests, nothing once it is at sea level');
+    // the level is an integral: the water that came over the rim is the water in the basin
     let V = 0; const t0 = sea.inflowS, t1 = sea.fullS, n = 20000;
     for (let i = 0; i < n; i++) { const ta = t0 + (t1 - t0) * i / n, tb = t0 + (t1 - t0) * (i + 1) / n; V += sea.discharge(sea.levelAt(0.5 * (ta + tb))) * (tb - ta); }
     const held = (sea.hypsometry.volume(sea.levelAt(t1)) - sea.hypsometry.volume(sea.floorKm)) * 1e9;
@@ -703,19 +715,27 @@ section('16. the returning sea (scene-model.js seaTimeline / seaField)');
     let mono = true; for (let t = t0; t < t0 + 30 * 3600; t += 60) if (sea.levelAt(t + 60) < sea.levelAt(t) - 1e-12) mono = false;
     ok(mono && sea.levelAt(t0) === sea.floorKm && sea.levelAt(t0 + 86400) === SM.SEA_LEVEL_KM, 'the basin fills from its floor to sea level and never drains');
     // MEASURED (not tuned): the cores say flooded within the first day; ~90 m of breccia on the ring within an hour
-    ok(sea.fullS - t0 > 3 * 3600 && sea.fullS - t0 < 12 * 3600, `the basin is 99 % full ${((sea.fullS - t0) / 3600).toFixed(1)} h after the breach opens — within the first day`);
+    ok(sea.fullS - t0 > 0.5 * 3600 && sea.fullS - t0 < 12 * 3600, `the basin is 99 % full ${((sea.fullS - t0) / 3600).toFixed(1)} h after the sea comes over the rim — within the first day`);
     const ringTop = tl.peakRingReliefKm - tl.finalDepthKm, over = sea.table.ts.find((t, i) => sea.table.hs[i] > ringTop + 0.09) - t0;
-    ok(over > 600 && over < 2 * 3600, `90 m of water over the peak ring ${(over / 60).toFixed(0)} min after it opens`);
-    // NEGATIVE CONTROL: no breach (sill at the rim) — the rampart holds the sea out and the basin stays dry
+    ok(over > 120 && over < 2 * 3600, `90 m of water over the peak ring ${(over / 60).toFixed(0)} min after it starts`);
+    // the rim on the slope: MEASURED — the NE half is drowned, the SW stands clear, and the breach is still the lowest crest
+    ok(SM.SEA_LEVEL_KM < tl.finalRimKm, `the rim (${tl.finalRimKm.toFixed(2)} km) stands above the sea on a LEVEL floor — the slope is what drowns it`);
+    ok(sea.overShare > 0.2 && sea.overShare < 0.8, `on the sloping floor ${Math.round(sea.overShare * 100)} % of the rim is under the sea`);
+    const crestAt = (deg) => sea.crest[Math.floor(deg)].crestKm;
+    ok([180, 225, 270].every((d) => crestAt(d) > SM.SEA_LEVEL_KM) && crestAt(45) < SM.SEA_LEVEL_KM, `the SW rim stands clear (${crestAt(225).toFixed(2)} km), the NE rim is drowned`);
+    ok(Math.abs(sea.lowest.az / RAD - SM.SEA.channelAzDeg) < 5 && sea.lowest.crestKm < Math.min(crestAt(0), crestAt(90)) - 0.3, `the breach is the lowest crest (${sea.lowest.crestKm.toFixed(2)} km, at ${(sea.lowest.az / RAD).toFixed(0)}°)`);
+    // CONTROLS: a sea below every crest never gets in; with the breach closed the drowned rim still lets it in (MEASURED, a consequence of the slope)
+    const dry = SM.seaTimeline(tl, { seaLevelKm: Math.min(...sea.crest.map((c) => c.crestKm)) - 0.01 });
+    ok(dry.fullS === Infinity && dry.levelAt(1e6) === null && dry.peakFlowM3s === 0, 'control: with the sea below the lowest crest the basin never fills');
     const closed = SM.seaTimeline(tl, { sillKm: tl.finalRimKm + 0.1 });
-    ok(closed.fullS === Infinity && closed.levelAt(1e6) === null && closed.peakFlowM3s === 0, 'control: with the rim unbreached the basin never fills (the breach is what lets the sea in)');
-    ok(SM.SEA_LEVEL_KM < tl.finalRimKm, `the rim (${tl.finalRimKm.toFixed(2)} km) stands above the sea (${SM.SEA_LEVEL_KM} km) — without the breach nothing would come in`);
-    // the breach in the ground: the rim is cut to the sill along it and nowhere else
-    const rimMax = (az) => { let mx = -9; for (let r = 60; r < 90; r += 0.25) mx = Math.max(mx, SM.surfaceHeightKm(tl, r, SM.END_S, az * RAD)); return mx; };
-    ok(Math.abs(rimMax(45) - SM.SEA.sillKm) < 0.02, `along the breach the rim is down to the sill (${rimMax(45).toFixed(3)} km)`);
-    ok([135, 225, 315, 0].every((az) => rimMax(az) > SM.SEA_LEVEL_KM - 0.2), 'everywhere else the rim stands near or above the sea');
+    ok(Number.isFinite(closed.fullS) && closed.fullS > sea.fullS && closed.peakFlowM3s < sea.peakFlowM3s, `with the breach closed the drowned rim still lets the sea in, more slowly (${((closed.fullS - closed.inflowS) / 3600).toFixed(1)} h)`);
+    // the sheet that pours in: 2√(g H) from each crest it crosses; it reaches the NE of the floor before the SW
+    ok(rel(sea.sheetKms, SM.damBreakSpeedKms(SM.SEA_LEVEL_KM - sea.lowest.crestKm)) < 1e-12, `the inflow sheet runs at 2√(gH) over the lowest crest: ${(sea.sheetKms * 1000).toFixed(0)} m/s`);
+    const at = (r, az) => sea.sheetArrivalS(r * Math.sin(az), -r * Math.cos(az)) - t0;
+    ok(at(40, NE) < at(0, 0) && at(0, 0) < at(40, SW) && at(40, SW) < 3600, `it crosses the floor in minutes: NE ${(at(40, NE) / 60).toFixed(1)} min, centre ${(at(0, 0) / 60).toFixed(1)}, SW ${(at(40, SW) / 60).toFixed(1)}`);
     ok(SM.surfaceHeightKm(tl, 80, SM.END_S) === SM.surfaceHeightKm(tl, 80, SM.END_S, null), 'the radial profile (no azimuth) is unchanged by the breach');
     ok(SM.channelWeight(tl, 80, 225 * RAD) === 0 && SM.channelWeight(tl, 80, 45 * RAD) > 0.99, 'the breach is on the NE side only');
+    ok(SM.craterHeightKm(tl, 80, SM.END_S, NE) + SM.seaFloorOffsetKm(80, NE) === SM.surfaceHeightKm(tl, 80, SM.END_S, NE), 'the ground is the crater cut into the sloping floor');
     // the drawn water: wet only where it is above the ground; the open sea before impact; dry crater before the breach opens
     const rs = [], as = [];
     for (let r = 2; r < 300; r += 3) for (let a = 0; a < 360; a += 15) { rs.push(r); as.push(a * RAD); }
@@ -732,6 +752,12 @@ section('16. the returning sea (scene-model.js seaTimeline / seaField)');
     ok(rs.every((r, k) => r >= tl.finalRadiusKm || !(L[k] === L[k])), 'until the breach opens the crater is dry');
     gf.heightsAt(86400, G); sf.levelsAt(86400, G, L);
     ok(rs.every((r, k) => r >= tl.finalRadiusKm || G[k] >= SM.SEA_LEVEL_KM || L[k] === SM.SEA_LEVEL_KM), 'a day later the crater is sea');
+    // the sheet on the drawn grid: shortly after it starts the NE floor is wet and moving, the SW floor still dry
+    { const tt = t0 + 240, F = new Float32Array(rs.length); gf.heightsAt(tt, G); sf.levelsAt(tt, G, L, null, F);
+      const inside = (k, az) => rs[k] < 0.6 * tl.finalRadiusKm && rs[k] > 20 && Math.abs(as[k] - az) < 1e-9;
+      const ne = rs.map((_, k) => k).filter((k) => inside(k, NE)), sw = rs.map((_, k) => k).filter((k) => inside(k, SW));
+      ok(ne.some((k) => L[k] === L[k] && F[k] > 0.3) && sw.every((k) => !(L[k] === L[k])), `four minutes in, white water on the NE floor and the SW floor still dry`);
+      ok(F.every((f, k) => f >= 0 && f <= 1 && (f === 0 || L[k] === L[k])), 'moving water is a 0–1 weight, only where there is water'); }
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);

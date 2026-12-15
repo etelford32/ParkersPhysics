@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 98 updates, logged sprint by sprint, last updated Dec 15, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Chicxulub: the sea comes back into the crater.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Chicxulub: the sea comes back into the crater.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 99 updates, logged sprint by sprint, last updated Dec 15, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Chicxulub: the sea floor slopes, and the sea pours over the drowned rim.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Chicxulub: the sea floor slopes, and the sea pours over the drowned rim.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>98</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 15, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>99</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 15, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>21</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>7</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>18</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="chicxulub-returning-sea" data-kind="improvement" data-section="earth-orbit">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>21</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>7</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>19</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="chicxulub-sea-floor-slope" data-kind="improvement" data-section="earth-orbit">
+  <div class="rd-entry-date"><time datetime="2026-12-15">Dec 15</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.6 20.4h18.8"/><path d="M4.2 20.4l5.4-9.2h4.8l5.4 9.2"/><path d="M10.4 11.2l1.6 1.4 1.6-1.4"/><ellipse cx="13.6" cy="5.6" rx="4.2" ry="2.2" transform="rotate(-20 13.6 5.6)"/><circle cx="12" cy="9.2" r="1.1" fill="currentColor" stroke="none"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-improvement">Improvement</span><span class="rd-section">Earth</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#chicxulub-sea-floor-slope" class="rd-anchor" title="Link to this update">Chicxulub: the sea floor slopes, and the sea pours over the drowned rim</a></h3>
+    <p class="rd-entry-summary">The sea floor under Chicxulub sloped: shallow to the south-west, more than a kilometre deeper to the north-east. The stage now draws that slope, and it changed the story: on that floor about half the crater rim sits under the sea, so the water pours back in over the whole drowned north-east rim, not only through the breach.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(5)</span></summary><ul><li>The slope runs through the three water depths in the evidence table: 0.1 km, 1 km at the crater, 2 km. Its exact shape is drawn, not measured, and the page says so.</li><li>Every stretch of rim below the sea passes water like a weir. The breach is still the lowest point, but even with it closed the crater fills, just more slowly.</li><li>Watch a white-fronted sheet of water race across the empty crater floor from the north-east in a few minutes, at the speed of a breaking dam.</li><li>Measured, not tuned: 90 m of water over the peak ring after about 16 minutes, and the crater full about 2.5 hours after the water starts pouring in. Both fit the drill cores.</li><li>Fixed: a faint dark line across the water, from the planet&#39;s grid lines.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="chicxulub.html">Open Chicxulub, Backwards <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="chicxulub-returning-sea" data-kind="improvement" data-section="earth-orbit">
   <div class="rd-entry-date"><time datetime="2026-12-15">Dec 15</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.6 20.4h18.8"/><path d="M4.2 20.4l5.4-9.2h4.8l5.4 9.2"/><path d="M10.4 11.2l1.6 1.4 1.6-1.4"/><ellipse cx="13.6" cy="5.6" rx="4.2" ry="2.2" transform="rotate(-20 13.6 5.6)"/><circle cx="12" cy="9.2" r="1.1" fill="currentColor" stroke="none"/></svg></div>
   <div class="rd-entry-body">

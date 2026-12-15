@@ -168,8 +168,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const gratPts = [];
     for (let la = -60; la <= 60; la += 30) for (let k = 0; k < 180; k++) gratPts.push(onGlobe(la * Math.PI / 180, k * 2 * Math.PI / 180), onGlobe(la * Math.PI / 180, (k + 1) * 2 * Math.PI / 180));
     for (let lo = 0; lo < 360; lo += 30) for (let k = -88; k < 88; k += 2) gratPts.push(onGlobe(k * Math.PI / 180, lo * Math.PI / 180), onGlobe((k + 2) * Math.PI / 180, lo * Math.PI / 180));
-    const graticule = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(gratPts), new THREE.LineBasicMaterial({ color: GROUND_LINE, transparent: true, opacity: 0.32 }));
-    scene.add(graticule);
+    const graticule = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(gratPts), new THREE.LineBasicMaterial({ color: GROUND_LINE, transparent: true, opacity: 0.32, depthWrite: false }));
+    scene.add(graticule);   // (no depth write: at opacity 0 a faded line still wrote depth and cut a dark seam through the sea drawn after it)
     // the four fronts: small circles about the impact point
     const frontObjs = FRONTS.map((f) => {
         const line = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(257 * 3), 3)), new THREE.LineBasicMaterial({ color: f.color, transparent: true, opacity: 0.95 }));
@@ -266,7 +266,16 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const dim = new THREE.Color();
     const c3 = new THREE.Color();
     const field = SM.groundField(tl, vr, va), H = new Float64Array(nV);
-    const seaF = SM.seaField(tl, vr, va), Lw = new Float64Array(nV), Lc = new Float64Array(nV);
+    const seaF = SM.seaField(tl, vr, va), Lw = new Float64Array(nV), Lc = new Float64Array(nV), Fw = new Float32Array(nV);
+    // the globe sits under the DEEPEST part of the sloping sea floor at the disc's edge, so it never covers the disc
+    // the outermost vertices nearest the NE and SW axes (for the probe)
+    let kNE = 0, kSW = 0, bNE = Infinity, bSW = Infinity;
+    for (let k = 0; k < nV; k++) {
+        if (vr[k] < 0.95 * vr[nV - 1]) continue;
+        const dNE = Math.abs(Math.sin(va[k] - Math.PI / 4)) + (Math.cos(va[k] - Math.PI / 4) < 0 ? 9 : 0), dSW = Math.abs(Math.sin(va[k] - Math.PI / 4)) + (Math.cos(va[k] - Math.PI / 4) > 0 ? 9 : 0);
+        if (dNE < bNE) { bNE = dNE; kNE = k; } if (dSW < bSW) { bSW = dSW; kSW = k; }
+    }
+    const deepEdgeKm = Math.max(0, -SM.seaFloorOffsetKm(SM.SCENE_RADIUS_KM, SM.SEA_FLOOR.axisDeg * Math.PI / 180));
     S.sea = true;
     function updateGround() {
         const p = gGeo.attributes.position, cA = gGeo.attributes.color;
@@ -283,8 +292,10 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
             if (r < Rc) {
                 c3.lerp(ROCK, 0.7);
                 // relief you can read at true scale: deeper is darker, raised rings and rims lighter (display tint of the kernel's height)
-                if (h < 0) c3.lerp(DEEP, Math.min(0.75, -h / Math.max(0.5, tl.finalDepthKm) * 0.45));
-                else c3.lerp(RIDGE, Math.min(0.7, h / 0.4 * 0.5));
+                // (the crater's own relief: the sloping old sea floor under it is taken off first)
+                const hc = h - field.rampAt(k);
+                if (hc < 0) c3.lerp(DEEP, Math.min(0.75, -hc / Math.max(0.5, tl.finalDepthKm) * 0.45));
+                else c3.lerp(RIDGE, Math.min(0.7, hc / 0.4 * 0.5));
                 c3.lerp(GRANITE, 0.4 * field.ringAt(S.t, k));
                 // the melt sheet pools inside the peak ring and cools from its edge inward (display; the kernel's meltGlow sets how hot)
                 const inner = Math.max(0, 1 - r / Math.max(1, Math.min(Rc, tl.peakRingRadiusKm * 1.05)));
@@ -299,10 +310,11 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     function updateWater() {
         water.visible = S.sea;
         if (!S.sea) return;
-        seaF.levelsAt(S.t, H, Lw, Lc);
+        seaF.levelsAt(S.t, H, Lw, Lc, Fw);
         const wp = wGeo.attributes.position.array, wc = wGeo.attributes.color.array, silt = seaF.sea.silt(S.t), hb = seaF.sea.levelAt(S.t);
-        let wet = 0;
+        let wet = 0, flowing = 0;
         for (let k = 0; k < nV; k++) {
+            if (Fw[k] > 0.3) flowing++;
             const L = Lw[k], drop = SM.curvatureDropKm(vr[k]);
             if (L === L) {
                 wet++;
@@ -312,10 +324,10 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 c3.copy(SHALLOW).lerp(DEEPSEA, Math.min(1, depth / 0.6));
                 if (vr[k] < tl.finalRadiusKm) {
                     c3.lerp(SILT, 0.6 * silt);
-                    // water above the basin's own level is pouring down the breach: white water (display)
-                    if (hb !== null && L > hb + 0.02) c3.lerp(FOAM, Math.min(0.85, (L - hb) / 0.3));
                 }
-                wc[4 * k] = c3.r; wc[4 * k + 1] = c3.g; wc[4 * k + 2] = c3.b; wc[4 * k + 3] = 0.55 + 0.4 * Math.min(1, depth / 0.15);
+                // moving water — the sheet's leading edge, the film behind it, the falls over the crest — is white (display)
+                if (Fw[k] > 0) c3.lerp(FOAM, 0.85 * Fw[k]);
+                wc[4 * k] = c3.r; wc[4 * k + 1] = c3.g; wc[4 * k + 2] = c3.b; wc[4 * k + 3] = Math.max(0.55 + 0.4 * Math.min(1, depth / 0.15), 0.9 * Fw[k]);
             } else {
                 // a dry point: clear, and flat at the level the water would have there (under the ground), so the
                 // shore is a sheet fading out at the waterline instead of a skirt stretched up the wall
@@ -324,7 +336,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 wc[4 * k + 3] = 0;
             }
         }
-        S.wet = wet;
+        S.wet = wet; S.flowing = flowing;
+        // water depth at the disc's edge, deep-water axis and opposite (the slope, read off what is drawn)
+        S.deepNE = Lw[kNE] === Lw[kNE] ? Lw[kNE] - H[kNE] : 0; S.deepSW = Lw[kSW] === Lw[kSW] ? Lw[kSW] - H[kSW] : 0;
         wGeo.attributes.position.needsUpdate = true; wGeo.attributes.color.needsUpdate = true;
     }
     let shadeDim = 1;
@@ -332,6 +346,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         const t = S.t, st = SM.impactorState(tl, t);
         shadeDim = SM.skyShade(t).dim;
         updateGround();
+        globe.position.y = centre.y - deepEdgeKm * S.exaggeration;
         // body
         rock.visible = st.remaining > 0.02;
         rock.position.set(st.east, st.up, -st.north);
@@ -476,7 +491,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         const dCam = camera.position.distanceTo(controls.target);
         camera.near = Math.max(0.5, dCam / 500); camera.far = Math.max(6000, dCam * 2.2 + 16000); camera.updateProjectionMatrix();
         scene.fog.near = 900 + Math.max(0, dCam - 700) * 8; scene.fog.far = scene.fog.near + 1700 + dCam * 6;
-        graticule.material.opacity = Math.min(0.32, Math.max(0, (dCam - 500) / 4000));
+        graticule.material.opacity = Math.min(0.32, Math.max(0, (dCam - 500) / 4000)); graticule.visible = graticule.material.opacity > 0;
         halo.visible = dCam > 6000; halo.material.opacity = Math.min(1, (dCam - 6000) / 6000) * shadeDim;
         rings.visible = dCam < 4000;
         for (const st of siteObjs) { st.dot.visible = st.tag.visible = dCam > 2500; }
@@ -505,7 +520,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
             const p = gGeo.attributes.position.array;
             return {
                 rock: { visible: rock.visible, x: rock.position.x, y: rock.position.y, z: rock.position.z, radius: rock.scale.x },
-                centreY: p[1], water: { visible: water.visible, wet: S.wet ?? 0, centreY: wGeo.attributes.position.array[1], centreAlpha: wGeo.attributes.color.array[3] }, fireball: { visible: fire.visible, radius: fire.scale.x }, curtain: { visible: curtain.visible },
+                centreY: p[1], water: { visible: water.visible, wet: S.wet ?? 0, flowing: S.flowing ?? 0, deepNE: S.deepNE ?? null, deepSW: S.deepSW ?? null, centreY: wGeo.attributes.position.array[1], centreAlpha: wGeo.attributes.color.array[3] }, fireball: { visible: fire.visible, radius: fire.scale.x }, curtain: { visible: curtain.visible },
                 fragments: { drawn: frags.visible, airborne: S.airborne ?? 0, n: FR.length }, wake: { visible: wake.visible, length: wake.scale.y },
                 camera: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),

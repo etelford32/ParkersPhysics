@@ -130,15 +130,29 @@ test('3-D stage: the asteroid comes down the reconstructed path and the hole ope
             return { r: px[0], g: px[1], b: px[2] };
         };
         c.setStageTime(c.TL.collapseEndS - 1); const dry = c.stage.probe().water;
+        c.setStageTime(S.inflowS + 240); const sheet = c.stage.probe().water;
         c.setStageTime(S.inflowS + 86400); const full = c.stage.probe().water, px = read(), st = c.stage.state;
         c.stage.setSea(false); const off = read(); c.stage.setSea(true);
-        return { dry, full, px, off, filled: st.filled, level: S.levelKm, exag: st.exaggeration };
+        return { dry, sheet, full, px, off, filled: st.filled, level: S.levelKm, exag: st.exaggeration, hi: c.TARGET?.waterDepthKm?.hi };
     });
     expect(sea.full.centreY).toBeCloseTo(sea.level * sea.exag, 2);
     expect(sea.full.centreAlpha).toBeGreaterThan(0.5); expect(sea.filled).toBeCloseTo(1, 3);
     expect(sea.full.wet).toBeGreaterThan(sea.dry.wet);
+    // the sloping floor, read off the drawn water: deep at the NE edge, shallow at the SW; the sheet racing in is moving water
+    expect(sea.full.deepNE).toBeGreaterThan(1.7); expect(sea.full.deepSW).toBeLessThan(0.3); expect(sea.full.deepSW).toBeGreaterThan(0.05);
+    expect(sea.sheet.flowing).toBeGreaterThan(200); expect(sea.full.flowing).toBeLessThan(sea.sheet.flowing / 4);
     expect(sea.px.b).toBeGreaterThan(sea.px.r);                         // water over the crater
     expect(sea.off.r).toBeGreaterThanOrEqual(sea.off.b);                // control: the same pixel without it is rock
+    // no seam through the sea: from straight above, a row across the flooded basin is even (a faded graticule line once wrote
+    // depth at opacity 0 and cut a dark line through the water — 51 counts of dip on this row before the fix)
+    const seam = await page.evaluate(() => {
+        const c = window.__chicxulub, S = c.SM.seaTimeline(c.TL); c.setStageTime(S.inflowS + 3600); c.stage.pose([0, 400, 1], [0, 0, 0]); c.stage.renderNow();
+        const gl = c.stage.renderer.getContext(), W = gl.drawingBufferWidth, Hh = gl.drawingBufferHeight, px = new Uint8Array(4 * 41);
+        gl.readPixels(Math.floor(W / 2) - 20, Math.floor(Hh * 0.55), 41, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        let mn = 999, avg = 0; for (let i = 0; i < 41; i++) { const l = px[4 * i] + px[4 * i + 1] + px[4 * i + 2]; avg += l / 41; mn = Math.min(mn, l); }
+        return avg - mn;
+    });
+    expect(seam).toBeLessThan(15);
     await page.locator('#chx-exag button[data-v="1"]').click();
     // the canvas is actually lit (not a black or blown-out frame)
     const lum = await page.evaluate(() => {
