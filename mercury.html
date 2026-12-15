@@ -93,6 +93,8 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 .mc-btn { background:#13234a; border:1px solid rgba(127,176,255,.35); color:#e6ebfa; font:inherit; font-size:.74rem; padding:6px 11px; border-radius:8px; cursor:pointer; min-height:32px; }
 .mc-ctl { display:grid; grid-template-columns:auto 1fr auto; gap:6px 10px; align-items:center; font-size:.76rem; color:#aab3cb; margin-top:6px; }
 .mc-ctl input[type=range] { width:100%; accent-color:#3987e5; }
+/* A finger needs more than the 16 px a range input is by default (measured on a 390 px phone). */
+@media (pointer: coarse) { .mc-ctl input[type=range] { min-height:32px; } }
 .mc-ctl output { color:#f3f5ff; font-variant-numeric:tabular-nums; min-width:64px; text-align:right; }
 #mc-live-note { font-size:.72rem; color:#aab3cb; line-height:1.5; margin-top:6px; }
 #mc-live-note b { color:#f3f5ff; }

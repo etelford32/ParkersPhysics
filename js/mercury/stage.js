@@ -847,7 +847,7 @@ export function createStage(host) {
         setIMF, startTour,
         /** A point on the drawn bow shock (polar angle th about its focus, azimuth ph about x), scene coords. */
         shockPoint(th, ph) { const g = bowShockGeometry(state.Rbs), r = g.r(th), rho = r * Math.sin(th);
-            return toScene(g.focusX + r * Math.cos(th), rho * Math.cos(ph), state.offset + rho * Math.sin(ph)).toArray(); }, get touring() { return tour ? { t: tour.t, duration: tour.sched.duration } : null; },
+            return toScene(g.focusX + r * Math.cos(th), rho * Math.cos(ph), state.offset + rho * Math.sin(ph)).toArray(); }, get flying() { return !!flight; }, get touring() { return tour ? { t: tour.t, duration: tour.sched.duration } : null; },
         setBloom(on) { if (post) post.on = !!on; else if (on) initPost().catch(() => {}); },
         get bloomAvailable() { return !!post; }, get software() { return software; },
         get state() { return state; }, get pathCount() { return pathGroup.children.length; },

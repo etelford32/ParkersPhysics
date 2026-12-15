@@ -36,6 +36,8 @@ async function slide(page, id, value) {
     }, [id, value]);
     await settle(page);
 }
+/** "Today" moves Mercury between two traces; a fixed orbit point makes reruns bit-identical. */
+const pinOrbit = (page) => slide(page, 'mc-nu', 60);
 async function settle(page) {
     await page.waitForFunction(() => window.__mercuryHooks.settled(), null, { timeout: 60_000 });
 }
@@ -77,6 +79,7 @@ async function freeze(page) {
 
 test('every wind slider: label, recompute, and the physics moves the right way', async ({ page }) => {
     const errors = await boot(page);
+    await pinOrbit(page);
     await page.click('[data-preset="slow"]'); await settle(page);
     const base = await read(page);
 
@@ -105,8 +108,10 @@ test('every wind slider: label, recompute, and the physics moves the right way',
     await slide(page, 'mc-bz1', -8);
     await expect(page.locator('#mc-bz1-o')).toHaveText('-8 nT');
     const south = await read(page);
+    // More ground opens under a southward field — but the TOTAL is fixed by the wind and the
+    // magnetopause (Ṅ = η·n·v·πR_ss², conserved exactly), so it is only spread thinner.
     expect(south.open).toBeGreaterThan(north.open);
-    expect(south.ions).toBeGreaterThan(north.ions);
+    expect(Math.abs(south.ions / north.ions - 1)).toBeLessThan(1e-6);
     await slide(page, 'mc-bz1', 0);
 
     // |B|: drawn and labelled; the run stays finite.
@@ -129,6 +134,7 @@ test('every wind slider: label, recompute, and the physics moves the right way',
 
 test('model knobs: η scales the cusp flux linearly; IMF penetration and the orbit slider move the model', async ({ page }) => {
     const errors = await boot(page);
+    await pinOrbit(page);
     await page.click('[data-preset="south"]'); await settle(page);
     await slide(page, 'mc-eta', 0.05);
     const a = await read(page);
@@ -138,7 +144,7 @@ test('model knobs: η scales the cusp flux linearly; IMF penetration and the orb
     // Ṅ = η·n·v·πR_ss² — the field geometry does not depend on η.
     expect(b.Rss).toBe(a.Rss);
     expect(b.open).toBe(a.open);
-    expect(b.ions / a.ions).toBeGreaterThan(1.5);
+    expect(b.ions / a.ions).toBeCloseTo(4, 6);
 
     // IMF penetration: k = 0 is a closed dipole in pressure balance — less open ground than k = 0.6.
     await slide(page, 'mc-kpen', 0);
@@ -268,6 +274,7 @@ test('every switch is exclusive and does something: yield, ion energy, sector, h
         ['thermal', ['flow', 'instant'], () => JSON.stringify(Array.from(window.__mercury.assembled.cells.tempK.slice(0, 400)))],
     ];
     await page.waitForFunction(() => window.__mercury.thermalField, null, { timeout: 90_000 });
+    await pinOrbit(page);
     for (const [attr, values, probe] of pairs) {
         const seen = [];
         for (const v of values) {
@@ -295,7 +302,7 @@ test('every layer box changes the picture, and unticking then ticking restores i
     // Layers whose contents MOVE (atoms, ions, rain) are compared by the drawn state, not pixels.
     const moving = { na: 'naShown', pickup: null, ions: null, haze: null, wind: null };
     const layers = await page.evaluate(() => Array.from(document.querySelectorAll('[data-layer]')).map(e => e.dataset.layer));
-    expect(layers.length).toBeGreaterThanOrEqual(16);
+    expect(layers.sort()).toEqual(['bs', 'flow', 'haze', 'impacts', 'ions', 'lines', 'mp', 'na', 'overlay', 'paths', 'pickup', 'terminator', 'wind'].sort());
     const still = layers.filter(l => !(l in moving));
     // Stop every moving layer so the static ones can be read pixel for pixel.
     for (const l of Object.keys(moving)) await page.evaluate((l) => window.__mercuryStage.setLayer(l, false), l);
@@ -392,15 +399,19 @@ test('every camera view flies somewhere different and lands; a drag ends a fligh
         expect(d, `${keys[i]} vs ${keys[j]}`).toBeGreaterThan(0.3);
     }
     // A drag mid-flight stops it where it is (the page may start a flight, it may not hold the camera).
+    await page.click('[data-view="overview"]'); await page.waitForTimeout(2800);
     await page.click('[data-view="tail"]');
     await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__mercuryStage.flying)).toBe(true);
     const box = await page.locator('#mc-stage canvas').boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down(); await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 10, { steps: 4 }); await page.mouse.up();
-    const p1 = await page.evaluate(() => window.__mercuryStage.camera.position.toArray());
+    // The flight is gone the moment the drag starts; after the drag's own inertia the camera
+    // is wherever the user left it, nowhere near the tail view.
+    expect(await page.evaluate(() => window.__mercuryStage.flying)).toBe(false);
     await page.waitForTimeout(2500);
+    expect(await page.evaluate(() => window.__mercuryStage.flying)).toBe(false);
     const p2 = await page.evaluate(() => window.__mercuryStage.camera.position.toArray());
-    expect(Math.hypot(...p1.map((c, k) => c - p2[k]))).toBeLessThan(0.5);
     const tail = landed.tail;
     expect(Math.hypot(...p2.map((c, k) => c - tail[k]))).toBeGreaterThan(1);
     expect(errors).toEqual([]);
