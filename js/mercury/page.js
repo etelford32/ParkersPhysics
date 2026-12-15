@@ -56,8 +56,8 @@ const requestMap = (req) => requestWorker('map', req).then(r => r.map);
 
 // ── Recompute ────────────────────────────────────────────────────────────────
 let pending = false, busy = false, mapReq = null, recomputes = 0;
-// Test hooks (inert): whether a recompute is queued or running, and the request the drawn map was traced for.
-window.__mercuryHooks = { settled: () => !busy && !pending && debounce == null, req: () => mapReq, recomputes: () => recomputes };
+// Test hooks (inert unless a test sets onTraceStart): whether a recompute is queued or running, and the request the drawn map was traced for.
+window.__mercuryHooks = { busy: () => busy, settled: () => !busy && !pending && debounce == null, req: () => mapReq, recomputes: () => recomputes };
 async function recompute() {
     if (busy) { pending = true; return; }
     busy = true;
@@ -66,6 +66,7 @@ async function recompute() {
     const t0 = performance.now();
     let m;
     const req = M.mapRequest(settings, orbit);
+    if (window.__mercuryHooks.onTraceStart) window.__mercuryHooks.onTraceStart();
     try { m = await requestMap(req); }
     catch (err) {
         if (worker) { worker = null; mode = 'inline'; m = M.computeMap(req); }

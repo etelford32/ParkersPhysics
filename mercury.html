@@ -94,7 +94,12 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 .mc-ctl { display:grid; grid-template-columns:auto 1fr auto; gap:6px 10px; align-items:center; font-size:.76rem; color:#aab3cb; margin-top:6px; }
 .mc-ctl input[type=range] { width:100%; accent-color:#3987e5; }
 /* A finger needs more than the 16 px a range input is by default (measured on a 390 px phone). */
-@media (pointer: coarse) { .mc-ctl input[type=range] { min-height:32px; } }
+@media (pointer: coarse) {
+  .mc-ctl input[type=range] { min-height:32px; }
+  /* The layer boxes are the 3D view's controls: a 13 px box was the whole tap target on a phone. */
+  .mc-legend label:has(input) { min-height:30px; padding-right:4px; }
+  .mc-legend input[type=checkbox] { width:18px; height:18px; margin:0 2px 0 0; }
+}
 .mc-ctl output { color:#f3f5ff; font-variant-numeric:tabular-nums; min-width:64px; text-align:right; }
 #mc-live-note { font-size:.72rem; color:#aab3cb; line-height:1.5; margin-top:6px; }
 #mc-live-note b { color:#f3f5ff; }

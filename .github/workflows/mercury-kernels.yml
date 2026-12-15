@@ -9,7 +9,10 @@
 #                   Thompson identities) and the sodium Monte Carlo (Swings
 #                   maxima, escape shares, radiation-pressure tail control).
 #
-# The browser gate (tests/mercury.spec.js) is not run here.
+# The browser gates (tests/mercury.spec.js — the model and the 3D view;
+# tests/mercury-controls.spec.js — every slider, preset, switch, layer, camera
+# view, the keyboard and a phone, each with a negative control run once by hand)
+# run in the 'browser' job on Chromium's software rasteriser.
 name: mercury-kernels
 
 on:
@@ -21,6 +24,9 @@ on:
       - 'js/moon-craters.js'
       - 'js/horizons.js'
       - 'tests/mercury-kernels.mjs'
+      - 'tests/mercury.spec.js'
+      - 'tests/mercury-controls.spec.js'
+      - 'mercury.html'
       - '.github/workflows/mercury-kernels.yml'
   push:
     branches: [main]
@@ -31,6 +37,9 @@ on:
       - 'js/moon-craters.js'
       - 'js/horizons.js'
       - 'tests/mercury-kernels.mjs'
+      - 'tests/mercury.spec.js'
+      - 'tests/mercury-controls.spec.js'
+      - 'mercury.html'
       - '.github/workflows/mercury-kernels.yml'
   workflow_dispatch:
 
@@ -53,3 +62,34 @@ jobs:
           node-version: '22'
       - name: Mercury kernels
         run: node tests/mercury-kernels.mjs
+
+  browser:
+    name: Mercury page + controls (Playwright, Chromium)
+    # Pinned for the same reason as e2e-auth.yml: Playwright 1.56 cannot
+    # install browsers on ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: mercury.html browser gates
+        # ~5 min locally with three workers on SwiftShader.
+        run: >
+          npx playwright test --project=chromium --trace off --reporter=list
+          tests/mercury.spec.js tests/mercury-controls.spec.js
+        env:
+          CI: 'true'
+      - name: Upload failure artefacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mercury-browser-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

@@ -56,16 +56,15 @@ const badText = (page) => page.evaluate(() => {
     }
     return bad;
 });
-/** Mean RGB over a grid of the canvas after a forced render. */
+/** Mean RGB over EVERY pixel of a region of the canvas, after a forced render (thin lines count). */
 const pixels = (page, box = [0.2, 0.2, 0.8, 0.8]) => page.evaluate((box) => {
     const st = window.__mercuryStage; st.render(0);
-    const gl = st.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
-    const px = new Uint8Array(4); let r = 0, g = 0, b = 0, n = 0;
-    for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) {
-        const x = Math.round(w * (box[0] + (box[2] - box[0]) * (i + 0.5) / 12)), y = Math.round(h * (box[1] + (box[3] - box[1]) * (j + 0.5) / 12));
-        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); r += px[0]; g += px[1]; b += px[2]; n++;
-    }
-    return [r / n, g / n, b / n];
+    const gl = st.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+    const x = Math.round(W * box[0]), y = Math.round(H * box[1]), w = Math.round(W * (box[2] - box[0])), h = Math.round(H * (box[3] - box[1]));
+    const px = new Uint8Array(4 * w * h); gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; b += px[i + 2]; }
+    const n = w * h; return [r / n, g / n, b / n];
 }, box);
 const diff = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
 /** Hold the frame still: no sodium motion, no camera damping, so two reads differ only by the switch. */
@@ -73,6 +72,9 @@ async function freeze(page) {
     await page.evaluate(() => {
         const st = window.__mercuryStage;
         st.controls.enableDamping = false; st.controls.update();
+        // The display clock (shock ripple, line pulses, impact fade) stops; the page's own
+        // frame loop calls st.stepDisplay through the object, so this holds it.
+        st.stepDisplay = () => {};
         document.getElementById('mc-speed').value = '1';
     });
 }
@@ -144,7 +146,13 @@ test('model knobs: η scales the cusp flux linearly; IMF penetration and the orb
     // Ṅ = η·n·v·πR_ss² — the field geometry does not depend on η.
     expect(b.Rss).toBe(a.Rss);
     expect(b.open).toBe(a.open);
-    expect(b.ions / a.ions).toBeCloseTo(4, 6);
+    // The CUSP part is exactly ×4 (the lobes have their own η); the total grows by less.
+    const cusp = (page) => page.evaluate(() => window.__mercury.map.rates.cusp);
+    await slide(page, 'mc-eta', 0.05); const c1 = await cusp(page);
+    await slide(page, 'mc-eta', 0.2); const c4 = await cusp(page);
+    expect(c4 / c1).toBeCloseTo(4, 9);
+    expect(b.ions / a.ions).toBeGreaterThan(1);
+    expect(b.ions / a.ions).toBeLessThan(4);
 
     // IMF penetration: k = 0 is a closed dipole in pressure balance — less open ground than k = 0.6.
     await slide(page, 'mc-kpen', 0);
@@ -199,24 +207,27 @@ test('a fast drag ends on the last value: the drawn map is traced for the final 
     expect(same.got).toBe(same.want);
     await expect(page.locator('#mc-n1-o')).toHaveText('41 cm⁻³');
 
-    // A drag that lands WHILE a trace is running: the trace in flight is not the last word.
-    await page.evaluate(() => {
+    // A request that lands WHILE a trace is running must not be lost: move a slider, wait until
+    // its trace is in flight, then press a preset (presets re-trace at once, no debounce).
+    await page.click('[data-preset="slow"]'); await settle(page);
+    // The preset is pressed from inside the page's own trace start, so it lands mid-trace for certain.
+    const midTrace = await page.evaluate(() => new Promise((done) => {
+        window.__mercuryHooks.onTraceStart = () => {
+            window.__mercuryHooks.onTraceStart = null;
+            document.querySelector('[data-preset="icme"]').click();
+            done(window.__mercuryHooks.busy());
+        };
         const el = document.getElementById('mc-n1');
         el.value = '12'; el.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await page.waitForFunction(() => !window.__mercuryHooks.settled());
-    await page.waitForTimeout(200);   // past the debounce: the trace for 12 is now running
-    await page.evaluate(() => {
-        const el = document.getElementById('mc-n1');
-        el.value = '50'; el.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    }));
+    expect(midTrace).toBe(true);
     await settle(page);
     const last = await page.evaluate(async () => {
         const M = await import('/js/mercury/model.js');
         const m = window.__mercury;
         return { want: JSON.stringify(M.mapRequest(m.settings, m.orbit)), got: JSON.stringify(window.__mercuryHooks.req()), n1: m.settings.wind.n1 };
     });
-    expect(last.n1).toBe(50);
+    expect(last.n1).not.toBe(12);           // the preset's numbers, not the slider's
     expect(last.got).toBe(last.want);
     expect(errors).toEqual([]);
 });
@@ -317,8 +328,9 @@ test('every layer box changes the picture, and unticking then ticking restores i
         const back = await pixels(page, [0.05, 0.05, 0.95, 0.95]);
         // flow and impacts animate/fade on their own clock: they are checked by state only.
         if (!['flow', 'impacts'].includes(l)) {
-            expect(diff(on, off), `${l} changes the picture`).toBeGreaterThan(0.05);
-            expect(diff(on, back), `${l} comes back`).toBeLessThan(0.6);
+            const effect = diff(on, off);
+            expect(effect, `${l} changes the picture`).toBeGreaterThan(0.002);
+            expect(diff(on, back), `${l} comes back`).toBeLessThan(Math.max(0.01, effect / 20));
         }
     }
     // The moving layers: the stage reports what it is drawing.
@@ -449,10 +461,13 @@ test('on a phone: every control is reachable and works, nothing overflows', asyn
     const page = await ctx.newPage();
     const errors = await boot(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    // Every control has a visible, finger-sized box inside the screen width.
-    const small = await page.evaluate(() => Array.from(document.querySelectorAll('button, input, label')).filter(e => e.offsetParent).map(e => {
-        const r = e.getBoundingClientRect(); return { id: e.id || e.dataset.view || e.dataset.overlay || e.textContent.trim().slice(0, 30), w: r.width, h: r.height, right: r.right };
-    }).filter(r => r.right > innerWidth + 1 || r.h < 18));
+    // Every control's TAP TARGET (a checkbox's is its label) is finger-sized and inside the screen.
+    // 24 px is WCAG 2.5.8's minimum target size.
+    const small = await page.evaluate(() => Array.from(document.querySelectorAll('button, input')).filter(e => e.offsetParent).map(e => {
+        const t = e.type === 'checkbox' ? (e.closest('label') || e) : e;
+        const r = t.getBoundingClientRect();
+        return { id: e.id || e.dataset.layer || e.dataset.view || e.dataset.overlay || e.textContent.trim().slice(0, 30), h: Math.round(r.height), right: Math.round(r.right) };
+    }).filter(r => r.right > innerWidth + 1 || r.h < 24));
     expect(small).toEqual([]);
     await page.locator('[data-preset="icme"]').tap();
     await settle(page);
