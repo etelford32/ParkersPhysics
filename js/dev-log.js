@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-air-and-dust', date: '2026-12-15', pr: null,
+      title: 'Chicxulub: the hole through the sky, and the dust that stayed up', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'A new step on the Chicxulub page follows the impact through the air. The rock crossed the atmosphere in about six seconds and hardly slowed, but it left a tunnel of superheated air behind it; on the stage the vapour plume now vents back up that tunnel, and a veil of dust spreads over the planet with the falling debris.',
+      highlights: [
+          'How much air could the impact throw into space? At most the air above the horizon at the impact point, about 0.07 % of the atmosphere, and throwing all of it off would have taken a third of the impact\'s energy. The atmosphere was not stripped.',
+          'About 8 % of the rock blasted out was thrown above 100 km, and a fraction of a percent faster than escape speed.',
+          'The fine dust: each grain size is followed as it falls through the stratosphere. Falling alone keeps the world dark for about 2 years, which matches a published climate model without being tuned to it. The amount of dust barely matters; the finest grains set how long it lasts.',
+          'Where it disagrees, the page says so: falling alone clears the sky in about 2 years, while the climate model kept dust up for about 15. Mixing and sunlight lofting the dark grains are not modelled.',
+          'The plume\'s speed and shape and the veil\'s look are drawn to read, not computed; the page marks which numbers are which.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-sea-floor-slope', date: '2026-12-15', pr: null,
       title: 'Chicxulub: the sea floor slopes, and the sea pours over the drowned rim', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',
@@ -192,7 +204,7 @@ export const DEV_LOG = [
     { id: 'chicxulub-earthquake', date: '2026-12-14', pr: null,
       title: 'Chicxulub: the earthquake that rang the whole planet, and whether it set off the Deccan Traps', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',
-      summary: 'The Chicxulub page now follows the impact\'s earthquake, a magnitude 10 event larger than any ever recorded, across the planet, and asks whether it could have triggered the volcanoes erupting in India at the time. The arrival times come from the same Earth model as the Inner Earth page. The question of the volcanoes is treated as an open one: the page shows what each explanation needs and what the numbers say, and does not declare a winner.',
+      summary: 'The Chicxulub page now follows the impact\'s earthquake, a magnitude 10 event larger than any ever recorded, across the planet, and asks whether it could have triggered the volcanoes erupting in India at the time. The volcano question is left open: the page shows what each explanation needs and what the numbers say, without declaring a winner.',
       highlights: [
           'In the 3-D view, the P waves, S waves and slower surface waves now cross the planet as three rings. The surface waves squeeze together on the far side about an hour and a half after impact and come back. In the crater view a ripple crosses the ground at the computed size, magnified ×1000 (the view says so).',
           'Where the Deccan Traps were 66 million years ago, from the plate model: 129° from the crater, 51° short of the point opposite it. The waves focused there and shook about seven times harder than the Deccan felt, so "the shock focused on the far side" does not fit them.',

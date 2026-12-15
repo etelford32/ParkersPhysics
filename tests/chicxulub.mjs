@@ -25,6 +25,10 @@
  *      that the ratios the page leans on cancel the efficiency exactly;
  *  14. the volcanoes (volcanism.js): where the Deccan was, and that the
  *      "the impact cannot make a flood basalt" claim survives every range.
+ *  17. the atmosphere (atmosphere.js): the drag passage against its own ODE
+ *      (vertical column as control), the tangent-plane air mass against a
+ *      volume integral, rock to space against a fragment count, and dust
+ *      settling against an RK4 fall (Cunningham slip off as control).
  */
 
 import * as O from '../js/chicxulub/observations.js';
@@ -37,6 +41,7 @@ import * as CL from '../js/chicxulub/collapse.js';
 import * as PS from '../js/chicxulub/paleo-sites.js';
 import * as Q from '../js/chicxulub/seismic.js';
 import * as V from '../js/chicxulub/volcanism.js';
+import * as AT from '../js/chicxulub/atmosphere.js';
 import { travelTimeTable, arrivals } from '../js/earth-interior/phases.js';
 import { execFileSync } from 'node:child_process';
 import { impactEnergy } from '../js/neo-space.js';
@@ -758,6 +763,63 @@ section('16. the returning sea (scene-model.js seaTimeline / seaField)');
       const ne = rs.map((_, k) => k).filter((k) => inside(k, NE)), sw = rs.map((_, k) => k).filter((k) => inside(k, SW));
       ok(ne.some((k) => L[k] === L[k] && F[k] > 0.3) && sw.every((k) => !(L[k] === L[k])), `four minutes in, white water on the NE floor and the SW floor still dry`);
       ok(F.every((f, k) => f >= 0 && f <= 1 && (f === 0 || L[k] === L[k])), 'moving water is a 0–1 weight, only where there is water'); }
+}
+
+section('17. the atmosphere (atmosphere.js)');
+{
+    const RAD = Math.PI / 180;
+    const b = R.reconstructImpactor({ scenario: 'asteroid', craterKm: 155 });
+    const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med, fDep: b.fDep.med });
+    const tl = SM.timeline(fwd);
+    const body = { diameterM: fwd.input.diameterKm * 1000, density: fwd.input.density, speed: fwd.input.speedKms * 1000, angleDeg: fwd.input.angleDeg };
+    ok(near(AT.AIR.rho0 * AT.AIR.scaleHeightM, AT.COLUMN_KG_M2, 1e-6), 'the scale height is derived: ρ₀H = p₀/g exactly');
+    // 1. the passage
+    const e = AT.entryPassage(body), en = AT.entryPassageNumeric(body);
+    ok(Math.abs(Math.log(e.speedRatio) / Math.log(en.speedRatio) - 1) < 1e-4, `closed-form drag loss = RK4 through the exponential air (${(1 - e.speedRatio).toExponential(3)} vs ${(1 - en.speedRatio).toExponential(3)})`);
+    const ev = AT.entryPassage({ ...body, slant: false });
+    ok(rel(Math.log(e.speedRatio) / Math.log(ev.speedRatio), 1 / Math.sin(body.angleDeg * RAD)) < 1e-9 && rel(e.speedRatio, ev.speedRatio) > 0, 'control: the vertical column (no slant) loses 1/sin θ less');
+    ok(e.energyShare < 0.01 && e.speedLostMs < 50, `the air barely slows it: ${e.speedLostMs.toFixed(1)} m/s lost, ${(e.energyShare * 100).toFixed(3)} % of its energy to the air`);
+    ok(rel(e.specificEnergyJkg, 0.5 * AT.ENTRY.dragCoeff * body.speed ** 2) < 1e-3, `each kg of air it sweeps gets ½ C_D v² (${(e.specificEnergyJkg / 1e6).toFixed(0)} MJ/kg)`);
+    ok(e.crossingS > 3 && e.crossingS < 15, `100 km to the ground in ${e.crossingS.toFixed(1)} s`);
+    // 2. the air above the horizon
+    const cap = AT.tangentCap(), capN = AT.tangentCapNumeric();
+    ok(rel(cap.capKg, capN.capKg) < 2e-4, `air above the tangent plane: closed form ${cap.capKg.toExponential(4)} = quadrature ${capN.capKg.toExponential(4)} kg`);
+    ok(rel(cap.share, AT.AIR.scaleHeightM / (2 * M.R_EARTH)) < 0.01, `that is ~H/2R of the atmosphere (${(cap.share * 100).toFixed(3)} %)`);
+    ok(rel(cap.capKg, 2 * Math.PI * M.R_EARTH * AT.AIR.scaleHeightM * AT.COLUMN_KG_M2) < 0.01 && cap.capKg !== 2 * Math.PI * M.R_EARTH * AT.AIR.scaleHeightM * AT.COLUMN_KG_M2, 'the flat 2πRH·p₀/g estimate is within 1 % but is not the exact mass');
+    ok(AT.BLOWOFF.verified === 'search' && AT.BLOWOFF.evidence && fwd.input.speedKms < AT.BLOWOFF.minSpeedKms, `the reconstructed ${fwd.input.speedKms.toFixed(1)} km/s is below the ~${AT.BLOWOFF.minSpeedKms} km/s blow-off minimum (quoted)`);
+    ok(cap.escapeEnergyJ / fwd.energyJ > 0.1, `throwing that air to escape speed would take ${(cap.escapeEnergyJ / fwd.energyJ * 100).toFixed(0)} % of the impact's energy`);
+    // 3. rock to space, against the scene's own fragments
+    const FR = SM.ejectaFragments(tl, { n: 20000 });
+    for (const v of [AT.speedToReach(AT.SPACE_M), 3000, M.V_ESC]) {
+        const count = FR.filter((f) => f.speedKms * 1000 > v).length / FR.length, law = AT.ejectaAboveSpeed(tl.transientRadiusKm, v);
+        ok(Math.abs(count - law) < 0.004, `rock faster than ${(v / 1000).toFixed(2)} km/s: law ${(law * 100).toFixed(2)} % = fragment count ${(count * 100).toFixed(2)} %`);
+    }
+    const wrong = Math.min(1, (AT.speedToReach(AT.SPACE_M) / (SM.EJECTA.c2 * Math.sqrt(M.G0 * tl.transientRadiusKm * 1000))) ** (-SM.EJECTA.mu));
+    ok(Math.abs(wrong - AT.ejectaAboveSpeed(tl.transientRadiusKm, AT.speedToReach(AT.SPACE_M))) > 0.05, 'control: a mass law ∝ x (not x³) misses the count');
+    ok(near(AT.speedToReach(AT.SPACE_M) ** 2 * 0.5 / (2 * M.G0), AT.SPACE_M, 1e-6), 'the 45° speed to reach 100 km is the vacuum apex identity');
+    // 4. the dust
+    ok(O.VOLATILES.fineDustTg.verified === 'search' && /abstract/i.test(O.VOLATILES.fineDustTg.note) && AT.DUST.massKg === O.VOLATILES.fineDustTg.value * 1e9, 'the dust mass is the searched abstract\'s, labelled as an abstract');
+    const r1 = 0.5e-6;
+    ok(rel(AT.fallTime(r1, 40e3, 15e3), AT.fallTimeNumeric(r1, 40e3, 15e3)) < 1e-5, 'fall time by quadrature = an RK4 fall');
+    const cont = AT.fallTime(r1, 40e3, 15e3, { slip: false }), stokes = 25e3 * 9 * AT.AIR.viscosity / (2 * AT.DUST.density * M.G0 * r1 * r1);
+    ok(rel(cont, stokes) < 1e-3, 'without slip it is plain Stokes: Δz / v_Stokes');
+    ok(cont / AT.fallTime(r1, 40e3, 15e3) > 3, `control: slip off, a 1 µm grain falls ${(cont / AT.fallTime(r1, 40e3, 15e3)).toFixed(1)}× slower`);
+    { const z = 15e3, r = 4e-6, v = AT.settlingSpeed(r, z); ok(AT.airDensity(z) * v * 2 * r / AT.AIR.viscosity < 1e-3, 'Stokes holds: Reynolds number ≪ 1 for the biggest grain'); }
+    ok(rel(AT.extinctionPerKg(0.8e-6) / 1000, M.EXTINCTION_M2_G['fine silicate dust']) < 0.05, 'geometric extinction at r = 0.8 µm is the 0.7 m²/g the climate table carries');
+    const d = AT.dustModel(), Y = SM.YEAR_S;
+    ok(rel(d.tau0, AT.DUST.massKg * d.meanKappa / M.A_EARTH) < 1e-12 && d.bins.every((bb) => d.remaining(bb, 0) === 1), 'at the start every grain is up: τ₀ = M κ̄ / A');
+    ok(d.bins.every((bb) => [0.1, 0.5, 1, 2].map((y) => d.remaining(bb, y * Y)).every((f, i, a) => i === 0 || f <= a[i - 1])), 'each size only ever falls out');
+    ok(d.bins[0].T.at(-1) > d.bins.at(-1).T.at(-1), 'small grains stay up longest');
+    ok(d.darkEndS / Y > 1 && d.darkEndS / Y < 4, `settling alone keeps it dark ${(d.darkEndS / Y).toFixed(2)} yr (Senel et al.: almost 2 yr) — a check, not a fit`);
+    const many = AT.dustModel({ massKg: AT.DUST.massKg * 10 }), few = AT.dustModel({ massKg: AT.DUST.massKg / 10 });
+    ok(Math.abs(many.darkEndS - few.darkEndS) / d.darkEndS < 0.05, 'the darkness is set by the fall, not by the mass (×100 in mass moves it < 5 %)');
+    ok(d.clearS / Y < 5, `settling alone clears the sky by ${(d.clearS / Y).toFixed(1)} yr — far short of the ~15 yr Senel et al. found (the mixing and lofting it leaves out)`);
+    const ns = AT.dustModel({ slip: false });
+    ok(ns.darkEndS > 3 * d.darkEndS, `control: slip off, the darkness lasts ${(ns.darkEndS / Y).toFixed(1)} yr`);
+    // the stage sketches
+    ok(AT.PLUME.verified === false && AT.WAKE.verified === false && !AT.plumeState(tl, -1).visible && AT.plumeState(tl, 10).headKm > 50, 'the plume and tunnel are sketches, after contact only');
+    const v0 = AT.veilState(d, 1000, 3000), v1 = AT.veilState(d, 3 * Y, 30000);
+    ok(v0.alpha > 0.55 && v1.alpha < 0.01 && v0.alpha <= AT.VEIL_SHOW.maxAlpha && v1.capRad === Math.PI, 'the drawn veil is thick while dark, gone once the dust is down, never opaque');
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);

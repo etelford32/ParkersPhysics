@@ -328,3 +328,39 @@ test('the earthquake and the volcanoes: drawn from seismic.js / volcanism.js, th
     expect(s.p.sites.find((x) => x.key === 'deccan').lit).toBe(false);
     expect(errors).toEqual([]);
 });
+
+test('the air and the dust: drawn from atmosphere.js — the tunnel, the plume up it, the veil from far out only', async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = await boot(page);
+    await expect(page.locator('#chx-air-tiles .chx-tile')).toHaveCount(5);
+    const k = await page.evaluate(() => { const { AT, SM } = window.__chicxulub, d = AT.dustModel(); return { darkYr: d.darkEndS / SM.YEAR_S, tau0: d.tau0 }; });
+    await expect(page.locator('#chx-air-tiles .chx-tile').last()).toContainText(`${k.darkYr.toFixed(1)} yr`);
+    await expect(page.locator('#chx-air-note')).toContainText(Math.round(k.tau0).toLocaleString('en-US'));
+    await expect(page.locator('#chx-dust svg path')).toHaveCount(4);
+    await page.waitForFunction(() => window.__chicxulub.stageReady);
+    test.skip(!(await page.evaluate(() => !!window.__chicxulub.stage)), 'no WebGL here');
+    const at = (t, view) => page.evaluate(async ([tt, v]) => {
+        const c = window.__chicxulub; c.setFollow(false); c.setStageTime(tt); if (v) c.stage.fly(v, { instant: true });
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return c.stage.probe();
+    }, [t, view]);
+    let p = await at(-2);
+    expect(p.plume.visible).toBe(false); expect(p.tunnel.visible).toBe(false);
+    p = await at(8, 'approach');
+    const want = await page.evaluate(() => { const { AT, SM, TL } = window.__chicxulub, s = AT.plumeState(TL, 8); return Math.min(s.headKm, 3 * SM.REFERENCE.karmanKm / Math.sin(TL.angleDeg * Math.PI / 180)) * 0.92; });
+    expect(p.plume.visible).toBe(true); expect(p.tunnel.visible).toBe(true);
+    expect(p.plume.headKm / want).toBeCloseTo(1, 3);
+    // the head goes UP the tunnel: back along the path the body came down
+    const dir = await page.evaluate(() => window.__chicxulub.SM.travelDirection(window.__chicxulub.TL));
+    expect(p.plume.head[1]).toBeGreaterThan(0);
+    expect(p.plume.head[0] * -dir.east + p.plume.head[2] * dir.north).toBeGreaterThan(0);
+    // the veil: thick an hour in, seen from the planet view; never drawn as a ceiling over the crater
+    p = await at(3600, 'planet');
+    expect(p.veil.visible).toBe(true); expect(p.veil.alpha).toBeGreaterThan(0.5); expect(p.veil.light).toBeLessThan(1e-6);
+    p = await at(3600, 'crater');
+    expect(p.veil.visible).toBe(false);
+    // gone once the dust is down
+    p = await at(3 * 3.156e7, 'planet');
+    expect(p.veil.alpha).toBeLessThan(0.01); expect(p.veil.visible).toBe(false);
+    expect(errors).toEqual([]);
+});

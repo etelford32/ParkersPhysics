@@ -330,6 +330,31 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       and reads lower than the energy model.</p>
   </section>
 
+  <section class="chx-panel chx-span" id="chx-air">
+    <div class="chx-step">Step 3¾ · the air, and the dust</div>
+    <h2>A hole through the sky
+      <small>The rock crossed the whole atmosphere in seconds, left a tunnel of hot air behind it, and threw rock and dust above it.
+        How much air could it blow off into space, and how long did the dust stay up?</small></h2>
+    <div class="chx-tiles" id="chx-air-tiles"></div>
+    <h3 class="chx-h3">How long the dust stays up <small>Each size of grain falling through the stratosphere, then the sunlight that
+      gets through what is left. One time axis, two charts.</small></h3>
+    <div class="chx-chart" id="chx-dust"></div>
+    <div class="chx-legend" id="chx-dust-legend"></div>
+    <p class="chx-fine" id="chx-air-note"></p>
+    <p class="chx-fine"><b>How this is computed.</b> The passage: drag on a sphere through an exponential atmosphere, which integrates in
+      closed form, checked against a step-by-step integration. The air that can be thrown off: the mass above the plane that touches the
+      ground at the impact point, worked out exactly for an exponential atmosphere on a sphere and checked against a numerical sum
+      over the volume. Rock to space: the same launch-speed law that draws the flying fragments on the stage. The dust: each grain
+      size falls at its Stokes speed, sped up where the air is thin by the Cunningham slip correction, and blocks light in proportion
+      to its cross-section. Checked in search results: the dust's size range (0.8–8 µm) and the ~2 years of darkness and ~15-year
+      lifetime it gave in Senel et al. 2023; the dust mass, 2×10¹⁸ g, from the same group's 2024 conference abstract, not the paper;
+      and Vickery &amp; Melosh's ~25 km/s minimum for blowing off air and their finding that at most ~7 % of the vapour and air
+      escaped a K–Pg-size impact. Written from memory or assumed: the drag coefficient, the grains' density, an even spread of mass
+      over the sizes, the 20–60 km layer the dust starts in, and rain washing it out below 15 km. On the stage the tunnel's glow, the
+      plume's speed and shape, the veil's mottling and how dark it is drawn are display choices; where the veil reaches is the
+      debris front and how thick it is drawn follows the dust's optical depth.</p>
+  </section>
+
   <section class="chx-panel chx-span">
     <div class="chx-step">Step 4 · the sky</div>
     <h2>The dark years

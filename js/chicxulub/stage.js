@@ -21,6 +21,13 @@
  * Rendering is ON DEMAND (time change, camera change, resize) — nothing is
  * drawn while the picture is not changing.
  *
+ * The ATMOSPHERE (atmosphere.js): after contact the hot tunnel the body cut
+ * glows and widens, the vapour plume vents up it (both SKETCH, the kernel's
+ * PLUME/WAKE), and on the planet a dust veil spreads with the debris front at
+ * an opacity that is the kernel's display stretch of the dust's optical depth
+ * (veilState) — drawn only from far enough out that it is not a ceiling over
+ * the local scene, and never opaque.
+ *
  * Only built-in three.js materials are used, so the renderer's tone curve and
  * output encode apply to every pixel through three's own chunks.
  */
@@ -29,6 +36,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as SM from './scene-model.js';
 import { wavefrontsAt, rippleM, SHAKE_DRAWN_X } from './seismic.js';
+import * as AT from './atmosphere.js';
 
 // ground mesh: uniform 0.5 km rings across the crater and its rim (the terraces are a few km wide), stretching beyond
 const INNER_KM = 112, INNER_RINGS = 224, RINGS = INNER_RINGS + 70, SEGS = 288;
@@ -258,6 +266,48 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     frags.frustumCulled = false; scene.add(frags);
     const fc = new THREE.Color();
 
+    // ── the atmosphere: the hot tunnel, the plume up it, the dust veil (atmosphere.js) ──
+    const DM = AT.dustModel();
+    const backDir = new THREE.Vector3(-dir.east, -dir.up, dir.north).normalize();
+    const tunnelLen = SM.REFERENCE.karmanKm / -dir.up;
+    // perpendicular basis about the tunnel, for the puffs
+    const side1 = new THREE.Vector3().crossVectors(backDir, upAxis).normalize(), side2 = new THREE.Vector3().crossVectors(backDir, side1).normalize();
+    // the tunnel and the plume are clouds of soft puffs (display); where they sit and how wide comes from the kernel
+    function puffCloud(n, seed) {
+        let a = seed >>> 0; const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        const u = new Float32Array(n), ang = new Float32Array(n), rr = new Float32Array(n), jit = new Float32Array(n);
+        for (let i = 0; i < n; i++) { u[i] = (i + rnd()) / n; ang[i] = rnd() * Math.PI * 2; const q = rnd(); rr[i] = q * (2 - q) * 0.85; jit[i] = rnd(); }
+        const pos = new Float32Array(n * 3), col = new Float32Array(n * 4), geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+        const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true, blending: THREE.AdditiveBlending, fog: false }));
+        pts.frustumCulled = false; scene.add(pts);
+        return { n, u, ang, rr, jit, pos, col, geo, pts };
+    }
+    const tunnelC = puffCloud(900, 7), plumeC = puffCloud(2600, 11);
+    const plumeR0 = tl.diameterKm / 2;
+    const pv = new THREE.Vector3();
+    /** lay a cloud along the tunnel: length (km), radius at base and top, colour by height fraction u */
+    function layCloud(c, len, r0, r1, colour) {
+        for (let i = 0; i < c.n; i++) {
+            const u = c.u[i], r = (r0 + (r1 - r0) * u) * c.rr[i];
+            pv.copy(backDir).multiplyScalar(u * len).addScaledVector(side1, r * Math.cos(c.ang[i])).addScaledVector(side2, r * Math.sin(c.ang[i]));
+            c.pos[3 * i] = pv.x; c.pos[3 * i + 1] = pv.y; c.pos[3 * i + 2] = pv.z;
+            colour(i, u, c.col);
+        }
+        c.geo.attributes.position.needsUpdate = true; c.geo.attributes.color.needsUpdate = true;
+    }
+    const plumeHead = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffd9b0', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, fog: false }));
+    scene.add(plumeHead);
+    // the dust veil: a shell about the crater, opacity per vertex = the kernel's veil × a soft edge at the cap
+    const VEIL_LIFT = 60;    // km above the surface (display: the dust is at 20–60 km; drawn at its top so it clears the ground)
+    const veilGeo = new THREE.SphereGeometry(R_KM + VEIL_LIFT, 128, 96);
+    const veilMottle = new Float32Array(veilGeo.attributes.position.count), veilTheta = new Float32Array(veilGeo.attributes.position.count), veilCol = new Float32Array(veilGeo.attributes.position.count * 4);
+    { const vp = veilGeo.attributes.position; for (let i = 0; i < vp.count; i++) { veilTheta[i] = Math.acos(Math.max(-1, Math.min(1, vp.getY(i) / (R_KM + VEIL_LIFT)))); const X = vp.getX(i) / 900, Y = vp.getY(i) / 900, Z = vp.getZ(i) / 900; const m = 0.72 + 0.12 * Math.sin(1.7 * X + 2.3 * Math.sin(1.1 * Z + 0.7 * Y)) + 0.09 * Math.sin(3.1 * Z - 2.6 * Math.cos(1.9 * Y - 0.8 * X)) + 0.07 * Math.sin(5.3 * Y + 4.1 * X * Z); /* display mottle */ veilMottle[i] = 0.7 + 0.3 * m; veilCol[4 * i] = 0.55 * m; veilCol[4 * i + 1] = 0.44 * m; veilCol[4 * i + 2] = 0.32 * m; } }
+    veilGeo.setAttribute('color', new THREE.BufferAttribute(veilCol, 4));
+    const veil = new THREE.Mesh(veilGeo, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false }));
+    veil.position.copy(centre); veil.renderOrder = 2; scene.add(veil);
+    let veilKey = '';
+
     const labels = [];
     scene.traverse((o) => { if (o.isSprite && o.userData.px) labels.push(o); });
 
@@ -416,6 +466,35 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         }
         frGeo.attributes.position.needsUpdate = true; frGeo.attributes.color.needsUpdate = true;
         frags.visible = nAir > 0; S.airborne = nAir;
+        // the atmosphere: tunnel, plume, veil (atmosphere.js; the plume and tunnel are its sketches)
+        const tu = AT.tunnelState(tl, t);
+        tunnelC.pts.visible = tu.visible;
+        if (tu.visible) {
+            tunnelC.pts.material.size = tu.radiusKm * 1.6;
+            layCloud(tunnelC, tunnelLen, tu.radiusKm, tu.radiusKm, (i, u, col) => { const a = 0.16 * tu.glow * (0.6 + 0.4 * tunnelC.jit[i]) * (1 - 0.5 * u); col[4 * i] = a; col[4 * i + 1] = a * 0.5; col[4 * i + 2] = a * 0.22; col[4 * i + 3] = 1; });
+        }
+        const pl = AT.plumeState(tl, t);
+        plumeC.pts.visible = pl.visible && pl.opacity > 0.01;
+        if (plumeC.pts.visible) {
+            const len = Math.min(pl.headKm, 3 * tunnelLen), wide = plumeR0 + AT.PLUME.spread * len;
+            plumeC.pts.material.size = Math.max(4, wide * 0.55);
+            const cool = 1 - pl.opacity;    // the plume cools from white-hot to grey as it fades
+            layCloud(plumeC, len, plumeR0, wide, (i, u, col) => {
+                const a = 0.11 * pl.opacity * (0.45 + 0.55 * u) * (0.5 + 0.5 * plumeC.jit[i]);
+                col[4 * i] = a; col[4 * i + 1] = a * (0.86 - 0.3 * cool - 0.2 * (1 - u)); col[4 * i + 2] = a * (0.68 - 0.45 * cool - 0.3 * (1 - u)); col[4 * i + 3] = 1;
+            });
+            plumeHead.visible = true; plumeHead.position.copy(backDir).multiplyScalar(len * 0.92);
+            plumeHead.scale.setScalar(wide * 2.2); plumeHead.material.opacity = 0.5 * pl.opacity;
+        } else plumeHead.visible = false;
+        const vs = AT.veilState(DM, t, SM.frontsAt(t).debris.km);
+        S.veil = vs;
+        const vKey = `${vs.capRad.toFixed(3)}|${vs.alpha.toFixed(3)}`;
+        if (vKey !== veilKey) {
+            veilKey = vKey;
+            const edge = 0.06;
+            for (let i = 0; i < veilTheta.length; i++) { const x = (vs.capRad - veilTheta[i]) / edge; veilCol[4 * i + 3] = vs.alpha * veilMottle[i] * (x >= 1 ? 1 : x <= 0 ? 0 : x * x * (3 - 2 * x)); }
+            veilGeo.attributes.color.needsUpdate = true;
+        }
         // the planet: fronts and the sky
         const fr = { ...SM.frontsAt(t), ...wavefrontsAt(t) };
         for (const f of frontObjs) {
@@ -494,6 +573,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         graticule.material.opacity = Math.min(0.32, Math.max(0, (dCam - 500) / 4000)); graticule.visible = graticule.material.opacity > 0;
         halo.visible = dCam > 6000; halo.material.opacity = Math.min(1, (dCam - 6000) / 6000) * shadeDim;
         rings.visible = dCam < 4000;
+        // the veil is drawn only from far enough out that it is not a ceiling over the local scene
+        veil.visible = S.veil && S.veil.alpha > 0.005 && dCam > 2500; veil.material.opacity = Math.min(1, (dCam - 2500) / 2500);
         for (const st of siteObjs) { st.dot.visible = st.tag.visible = dCam > 2500; }
         // labels hold a constant size on screen
         const hPx = canvas.clientHeight || 1, k = 2 * Math.tan(camera.fov * Math.PI / 360) / hPx;
@@ -522,6 +603,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 rock: { visible: rock.visible, x: rock.position.x, y: rock.position.y, z: rock.position.z, radius: rock.scale.x },
                 centreY: p[1], water: { visible: water.visible, wet: S.wet ?? 0, flowing: S.flowing ?? 0, deepNE: S.deepNE ?? null, deepSW: S.deepSW ?? null, centreY: wGeo.attributes.position.array[1], centreAlpha: wGeo.attributes.color.array[3] }, fireball: { visible: fire.visible, radius: fire.scale.x }, curtain: { visible: curtain.visible },
                 fragments: { drawn: frags.visible, airborne: S.airborne ?? 0, n: FR.length }, wake: { visible: wake.visible, length: wake.scale.y },
+                tunnel: { visible: tunnelC.pts.visible, radius: tunnelC.pts.material.size / 1.6 }, plume: { visible: plumeC.pts.visible, head: plumeHead.position.toArray(), headKm: plumeHead.position.length() },
+                veil: { visible: veil.visible, alpha: S.veil?.alpha ?? 0, capRad: S.veil?.capRad ?? 0, tau: S.veil?.tau ?? 0, light: S.veil?.light ?? 1 },
                 camera: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),
                 globe: { radius: globe.geometry.parameters.radius, y: globe.position.y, holeKm: globe.geometry.parameters.thetaStart * R_KM, shadows: renderer.shadowMap.enabled && sun.castShadow && ground.receiveShadow, tint: globeMat.color.r / GROUND.r }, sun: sun.intensity,

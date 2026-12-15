@@ -13,6 +13,7 @@ import * as SM from './chicxulub/scene-model.js';
 import * as C from './chicxulub/constraints.js';
 import * as Q from './chicxulub/seismic.js';
 import * as V from './chicxulub/volcanism.js';
+import * as AT from './chicxulub/atmosphere.js';
 import { PALEO_SITES } from './chicxulub/paleo-sites.js';
 
 const $ = (id) => document.getElementById(id);
@@ -335,6 +336,51 @@ function quakeBundle() {
     return (QB = { assess, q, places });
 }
 const mag = (x) => x.toFixed(1);
+// ── Step 3¾: the air and the dust (atmosphere.js) ───────────────────────────
+function renderAir() {
+    const inp = FWD.input, e = AT.entryPassage({ diameterM: inp.diameterKm * 1000, density: inp.density, speed: inp.speedKms * 1000, angleDeg: inp.angleDeg });
+    const cap = AT.tangentCap(), dm = AT.dustModel(), Y = SM.YEAR_S;
+    const vSpace = AT.speedToReach(AT.SPACE_M), fSpace = AT.ejectaAboveSpeed(TL.transientRadiusKm, vSpace), fEsc = AT.ejectaAboveSpeed(TL.transientRadiusKm, M.V_ESC);
+    const t = (big, label, sub) => `<div class="chx-tile"><b>${big}</b><span>${label}</span><i>${sub}</i></div>`;
+    $('chx-air-tiles').innerHTML = [
+        t(`${fx(e.crossingS, 1)} s`, 'to cross the air', `from 100 km to the ground at ${fx(inp.speedKms, 0)} km/s`),
+        t(`${fx(e.speedLostMs, 0)} m/s`, 'speed the air took off it', `${(e.energyShare * 100).toFixed(2)} % of its energy, into ${sci(e.sweptAirKg)} kg of air`),
+        t(`${fx(cap.escapeEnergyJ / FWD.energyJ * 100, 0)} %`, 'of the impact to throw off the air above the horizon', `${sci(cap.capKg)} kg, ${(cap.share * 100).toFixed(2)} % of the atmosphere`),
+        t(`${fx(fSpace * 100, 1)} %`, 'of the rock thrown out reached space', `faster than ${fx(vSpace / 1000, 1)} km/s; ${fx(fEsc * 100, 2)} % faster than escape`),
+        t(`${fx(dm.darkEndS / Y, 1)} yr`, 'of darkness from the dust alone', `settling only; Senel et al. 2023: almost 2 yr`),
+    ].join('');
+    drawDust(dm);
+    $('chx-air-note').textContent = `The air hardly slowed it: about ${fx(e.speedLostMs, 0)} m/s out of ${fx(inp.speedKms, 0)} km/s. But every kilogram of air it shoved aside took up about ${fx(e.specificEnergyJkg / 1e6, 0)} MJ, ${Math.round(e.specificEnergyJkg / 4.184e6)} times what a kilogram of TNT releases. That left a tunnel of hot, thin air as wide as the rock, from space to the sea, and the vapour plume vented up it (the stage draws this as a sketch). The most air an impact can throw off is the air above the horizon at the impact point: ${sci(cap.capKg)} kg. Sending all of it to escape speed would take ${fx(cap.escapeEnergyJ / FWD.energyJ * 100, 0)} % of the impact's energy, and Vickery & Melosh's minimum for blow-off, ~${AT.BLOWOFF.minSpeedKms} km/s, is above this impact's ${fx(inp.speedKms, 0)} km/s. Their simulation of a K–Pg-size impact let at most ~7 % of the vapour and air escape, so the atmosphere lost a little air but was not stripped. The dust is what mattered: ${sci(AT.DUST.massKg * 1000)} g spread round the world is an optical depth of about ${Math.round(dm.tau0).toLocaleString('en-US')} — utter darkness. How long it stayed dark does not depend on that mass: a hundred times more or less dust changes it by under 5 %. It is set by how long the finest grains take to fall through the lower stratosphere, ${fx(dm.darkEndS / Y, 1)} years here, against the almost 2 years Senel et al. found with a full climate model. That agreement is a check, not a fit. But settling alone clears the sky by ${fx(dm.clearS / Y, 1)} years, while they found dust lingering for ~15 years: mixing, and sunlight heating the dark grains so they rise, keep the finest dust up far longer than falling alone allows. That part is not modelled here.`;
+}
+function drawDust(dm) {
+    const Y = SM.YEAR_S, Wd = 900, H1 = 200, H2 = 130, gap = 26, m = { l: 64, r: 30, t: 14, b: 40 }, pw = Wd - m.l - m.r, H = m.t + H1 + gap + H2 + m.b;
+    const TMAX = 3;
+    const x = (yr) => m.l + pw * yr / TMAX;
+    const y1 = (f) => m.t + H1 * (1 - f);
+    const y2 = (lg) => m.t + H1 + gap + H2 * (1 - (lg + 4) / 4);       // log10 light, 10⁻⁴ … 1
+    const pick = [0, Math.floor(dm.bins.length / 2), dm.bins.length - 1], cols = [AQUA, BLUE, ORANGE];
+    let paths = '';
+    pick.forEach((k, j) => {
+        const b = dm.bins[k]; let d = '';
+        for (let i = 0; i <= 240; i++) { const yr = TMAX * i / 240; d += `${i ? 'L' : 'M'}${x(yr).toFixed(1)} ${y1(dm.remaining(b, yr * Y)).toFixed(1)}`; }
+        paths += `<path d="${d}" fill="none" stroke="${cols[j]}" stroke-width="2.2"/>`;
+    });
+    let dl = '';
+    for (let i = 0; i <= 300; i++) { const yr = TMAX * i / 300, L = Math.max(1e-4, dm.lightAt(yr * Y)); dl += `${i ? 'L' : 'M'}${x(yr).toFixed(1)} ${y2(Math.log10(L)).toFixed(1)}`; }
+    const g1 = [0, 0.5, 1].map((f) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${y1(f)}" y2="${y1(f)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${y1(f) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${f * 100} %</text>`).join('');
+    const g2 = [-4, -2, 0].map((lg) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${y2(lg)}" y2="${y2(lg)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${y2(lg) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${['≤ 0.01 %', '1 %', '100 %'][(lg + 4) / 2]}</text>`).join('');
+    const xt = [0, 0.5, 1, 1.5, 2, 2.5, 3].map((yr) => `<text x="${x(yr)}" y="${H - 20}" fill="${MUTED}" font-size="11" text-anchor="middle">${yr}</text>`).join('');
+    const dark = `<line x1="${m.l}" x2="${m.l + pw}" y1="${y2(-2)}" y2="${y2(-2)}" stroke="${INK2}" stroke-dasharray="5 4"/><text x="${m.l + pw - 4}" y="${y2(-2) - 6}" fill="${INK2}" font-size="11" text-anchor="end">too dark for plants to grow</text>`;
+    const senel = `<line x1="${x(620 / 365.25)}" x2="${x(620 / 365.25)}" y1="${m.t}" y2="${m.t + H1 + gap + H2}" stroke="${INK2}" stroke-width="1" stroke-dasharray="2 4"/><text x="${x(620 / 365.25) + 6}" y="${m.t + 12}" fill="${INK2}" font-size="11">Senel et al.: ~620 days dark</text>`;
+    $('chx-dust').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Share of the dust still in the air, by grain size, and the sunlight reaching the ground, over three years">
+      ${g1}${g2}${xt}${senel}${dark}
+      <text x="${m.l}" y="${m.t - 2}" fill="${INK2}" font-size="11">dust still up</text>
+      <text x="${m.l}" y="${m.t + H1 + gap - 4}" fill="${INK2}" font-size="11">sunlight reaching the ground (log scale)</text>
+      ${paths}<path d="${dl}" fill="none" stroke="${INK}" stroke-width="2"/>
+      <text x="${m.l + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="11" text-anchor="middle">years after the impact</text></svg>`;
+    $('chx-dust-legend').innerHTML = pick.map((k, j) => `<span><i class="line" style="background:${cols[j]}"></i>${fx(dm.bins[k].diameterUm, 1)} µm grains</span>`).join('') + `<span><i class="line" style="background:${INK}"></i>sunlight, from all the dust</span>`;
+}
+
 function renderQuake() {
     const { assess: a, q, places } = quakeBundle(), g = a.geometry;
     const t = (big, label, sub) => `<div class="chx-tile"><b>${big}</b><span>${label}</span><i>${sub}</i></div>`;
@@ -738,10 +784,11 @@ T.v = Math.round(base.speedKms.med * 2) / 2; $('chx-v').value = T.v;
     T.hr = HOURS.bestHour; $('chx-hr').value = T.hr;
 }
 renderTrajectory();
-window.__chicxulub = { O, M, R, SM, Q, V, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
+window.__chicxulub = { O, M, R, SM, Q, V, AT, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
 buildClock();
 setStageTime(-SM.APPROACH_S);
 bootStage();
 window.__chicxulub.C = C; window.__chicxulub.FIT = FIT; window.__chicxulub.LAB = LAB;
 buildLab(); renderLab();
 renderQuake();
+renderAir();

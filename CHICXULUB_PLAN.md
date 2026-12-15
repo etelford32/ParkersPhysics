@@ -263,6 +263,27 @@ stretching up the wall; the grid's winding makes "up" its BACK face, so the wate
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
 
+### M. The air and the dust — *built 2026-12-15*
+
+`js/chicxulub/atmosphere.js` (PURE, `tests/chicxulub.mjs` §17, browser test 'the air and the dust').
+- **Passage**: drag on a constant-mass sphere through an exponential atmosphere, ln(v/v₀) = −3C_DΣ/(4ρD), Σ = (p₀/g)/sin θ —
+  gated against RK4 on the same equation; the vertical column is the control. MEASURED: ~6 m/s lost of 18 km/s, 0.06 % of the energy;
+  each kg of swept air takes ½C_D v² (~160 MJ/kg), the identity gated.
+- **Air above the horizon**: m = 2π(p₀/g)H(R+2H), derived exactly for an exponential atmosphere on a sphere, gated against a
+  volume quadrature (3.5×10¹⁵ kg, 0.066 %). Escaping it would cost ~30 % of the impact energy. Vickery & Melosh's ~25 km/s minimum
+  and ≤ 7 % escaped are QUOTED (`BLOWOFF`, 'search'), never derived.
+- **Rock to space**: scene-model's own EJECTA law (imported) — 7.7 % above the 100 km speed, 0.39 % above escape, gated against a
+  count of `ejectaFragments` (a mass law ∝ x is the control).
+- **Dust**: `VOLATILES.fineDustTg` is now 2×10⁶ Tg, 'search', from the EGU24-6595 ABSTRACT (not the paper). Stokes settling with
+  Cunningham slip (slip off is the control: ×10 longer darkness), geometric extinction κ = 3Q/4ρr (reproduces the climate table's
+  0.7 m²/g at r = 0.8 µm). MEASURED, not fitted: 2.1 yr of darkness (Senel: ~2 yr / 620 days), insensitive to mass (×100 → < 5 %),
+  1.2–2.8 yr across the removal height 12–20 km; but settling clears the sky by ~2.1 yr where Senel kept dust ~15 yr — eddy mixing,
+  solar lofting and coagulation are NOT modelled. Size shape (equal mass per log size), 20–60 km layer, 15 km removal are SKETCH.
+- **Stage**: the hot tunnel (`WAKE`) and the plume venting up it (`PLUME`) are SKETCH puff clouds; the dust veil follows the debris
+  front at `veilState`'s display stretch of τ (≤ 0.6, never opaque) and is drawn only from > 2500 km out (it would be a ceiling over
+  the local scene).
+- Next: eddy diffusion + solar lofting in the settling (would test the 15 yr), a size distribution from the paper, coagulation.
+
 ### L. The sloping sea floor — *built 2026-12-15*
 
 `scene-model.js` `SEA_FLOOR` / `waterDepthKm` / `seaFloorOffsetKm` / `rimCrest` (PURE, `tests/chicxulub.mjs` §16).
