@@ -212,3 +212,47 @@ test('lighting and motion come from the model: sunlight follows the orbit, ions 
     await expect(page.locator('#mc-kv-motion')).toContainText('loss cone predicts');
     expect(errors).toEqual([]);
 });
+
+test('fourth pass: Na⁺ are born from the Monte Carlo and flown live; the 10 µm camera and the bloom draw; the haze follows its layer', async ({ page }) => {
+    const errors = await boot(page, '?bloom=1');
+    await page.waitForFunction(() => window.__mercury.pickup && window.__mercury.pickup() && window.__mercury.pickup().summary().born > 20, null, { timeout: 90_000 });
+    const s = await page.evaluate(() => {
+        const pu = window.__mercury.pickup(), su = pu.summary(), f = window.__mercuryStage.fx();
+        // Every live ion started where an atom was ionised: inside the Monte Carlo's box, outside the planet.
+        const births = pu.ions.map(io => Math.hypot(...io.birth));
+        return { su, live: f.pickup.live, trail: f.pickup.trailSegs, births, haze: f.haze, bloom: f.bloom };
+    });
+    expect(s.live).toBe(s.su.live);
+    expect(s.trail).toBeGreaterThan(0);
+    expect(s.births.every(r => r >= 1 && r < 31)).toBe(true);
+    expect(s.su.born).toBeLessThanOrEqual(s.su.offered);
+    // Bloom forced on: the chain is built and the frame is not black (the black-stage scar).
+    await page.waitForFunction(() => window.__mercuryStage.fx().bloom === true, null, { timeout: 30_000 });
+    await page.locator('#mc-stage').scrollIntoViewIfNeeded();
+    // The 10 µm camera: the dayside goes from grey to the warm false-colour ramp.
+    const centre = async () => {
+        await page.evaluate(() => window.__mercuryStage.flyTo('dayside'));
+        await page.waitForTimeout(2500);
+        const png = await page.locator('#mc-stage canvas').screenshot();
+        return page.evaluate(async (b64) => {
+            const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+            const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+            const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+            const d = g.getImageData(Math.floor(img.width * 0.47), Math.floor(img.height * 0.5), 12, 12).data;
+            let r = 0, gg = 0, bb = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; bb += d[i + 2]; }
+            const n = d.length / 4; return [r / n, gg / n, bb / n];
+        }, png.toString('base64'));
+    };
+    const vis = await centre();
+    expect(vis[0] + vis[1] + vis[2]).toBeGreaterThan(90);
+    await page.click('[data-cam="ir"]');
+    await page.waitForFunction(() => window.__mercuryStage.fx().camMode === 'ir');
+    const ir = await centre();
+    expect(ir[0] - ir[2]).toBeGreaterThan(vis[0] - vis[2] + 40);
+    await expect(page.locator('#mc-kv-motion')).toContainText('10 µm camera');
+    // The haze rides the 589 nm mode and its own layer switch.
+    expect(s.haze.drawn).toBeGreaterThan(100);
+    await page.locator('[data-layer="haze"]').uncheck();
+    await page.waitForFunction(() => window.__mercuryStage.fx().haze.visible === false);
+    expect(errors).toEqual([]);
+});

@@ -157,6 +157,11 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         <button data-overlay="temp" aria-pressed="false">Temperature</button>
         <button data-overlay="none" aria-pressed="false">Off</button>
       </div>
+      <div class="mc-seg" role="group" aria-label="What the camera sees">
+        <button data-cam="visible" aria-pressed="true">Visible light</button>
+        <button data-cam="ir" aria-pressed="false" title="The Planck radiance of the model ground at 10 µm, false colour, log stretch">Thermal IR · 10 µm</button>
+        <button data-bloom aria-pressed="false" title="A lens-like spread of the brightest light (display only)">Bloom</button>
+      </div>
     </div>
     <div class="mc-views">
       <div class="mc-seg" role="group" aria-label="Camera">
@@ -177,6 +182,8 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         <label><i style="background:#8fd2ff"></i>mirrored, going back up</label>
         <label><i style="background:#ffd27a"></i>sputter splash</label>
         <label><input type="checkbox" data-layer="na" checked><i style="background:#ffc04a"></i>Na atoms</label>
+        <label><input type="checkbox" data-layer="haze" checked><i style="background:rgba(255,192,74,.45)"></i>Na glow haze</label>
+        <label><input type="checkbox" data-layer="pickup" checked><i style="background:#c99bff"></i>Na⁺ picked up (live)</label>
         <label><input type="checkbox" data-layer="terminator" checked><i class="line" style="background:linear-gradient(90deg,#338ced 50%,#e76624 50%)"></i>terminator (dawn · dusk)</label>
         <label><input type="checkbox" data-layer="paths" checked><i class="line" style="background:#ffc36b"></i>single paths: Na atoms</label>
         <label><i class="line" style="background:#c99bff"></i>Na⁺ ions</label>
@@ -206,6 +213,14 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         sodium a landing throws up; the wind's slow-down across the shock. <b>Display:</b> the wind's pace and its path through the sheath, the
         ions' pace and gyration rate, streak lengths (an atom's true speed × 2 minutes, capped), how many splash atoms are drawn and their
         300× time, each bead's loop on the single paths.</p>
+      <p><b>Fourth pass.</b> The <b>haze</b> spreads each atom's 589 nm light over a soft kernel that is narrow near the ground and widens with altitude (every
+        second atom, double weight), so the cloud brightens where atoms crowd — an estimate of the column emission whose width is display. <b>Na⁺ picked up (live)</b>:
+        every ion is born where the Monte Carlo photoionised an atom, with that atom's velocity, and is flown by the same Boris step and the same
+        fields as the single paths below (bit for bit) — at 6× real time, on its own clock; when more atoms ionise in a frame than there are free
+        slots, the newborn are picked at random so neither population is favoured. A violet flash is an ion coming back down. <b>Thermal IR</b>
+        shows the Planck radiance at 10 µm of the model ground temperature (emissivity taken as 1), in false colour on a log stretch over four
+        decades — sunlight is not in it, and neither are the craters (the temperature model does not know them). <b>Bloom</b> is display; it
+        starts on with a graphics card and off on a software renderer.</p>
       <dl class="mc-kv" id="mc-kv-motion" aria-label="What the 3D view is doing"></dl>
     </div>
   </section>

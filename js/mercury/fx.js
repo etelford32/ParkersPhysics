@@ -43,6 +43,29 @@
  *    single-particle path computed by trajectories.js, at the path's OWN
  *    time stamps: it slows where the particle slows. Each kind loops on its
  *    own display clock; the compression is printed.
+ *
+ * Fourth pass (2026-12-15):
+ *
+ * 6. PICK-UP IONS, LIVE (`createPickupIons`). Every Na⁺ drawn was BORN where
+ *    the sodium Monte Carlo photoionised an atom (sodium.js `onIonize`), with
+ *    that atom's velocity, and is then flown by trajectories.js's OWN Boris
+ *    step in the SAME fields as the section-7 paths (`makeIonFields`), with
+ *    gravity, on the SAME step rule as `pushIon` — so an ion's step sequence
+ *    does not depend on the frame rate, and a live ion IS `pushIon`'s ion
+ *    (gated bit for bit). It ends by returning to the surface (a Na⁺ impact,
+ *    whose energy is counted) or leaving the box. DISPLAY: the ions run on
+ *    their own clock (`PICKUP.timeScale` × real time — NOT the Monte Carlo's,
+ *    which runs ~1000× faster), and when more atoms ionise in a frame than
+ *    there are free slots the newborn are chosen by RESERVOIR sampling, so
+ *    every ionisation in the frame had the same chance (filling in atom
+ *    order would favour the sputtered population — it is stored first).
+ *
+ * 7. THE THERMAL-INFRARED CAMERA (`irTone`). What a 10 µm camera would see:
+ *    the Planck radiance of the model ground temperature at that wavelength
+ *    (emissivity 1 — ASSUMED), relative to 700 K, on a log stretch over
+ *    `IR_CAMERA.decades` (DISPLAY). It is exponential in 1/T, so the dayside
+ *    is ~10⁵ brighter than the night and the morning terminator — where the
+ *    ground warms from ~100 K — is a steep wall of light.
  */
 
 import { radiationAccel, NA_KG } from './sodium.js';
@@ -50,6 +73,7 @@ import { thompsonSample, THOMPSON, EV_J, AMU_KG } from './sputtering.js';
 import { R_MERCURY_KM, GM_MERCURY_KM3S2 } from './orbit.js';
 import { magnetopauseR } from './magnetosphere.js';
 import { ORBIT_MEAN } from './thermal.js';
+import { borisStep } from './trajectories.js';
 
 const Q_E = 1.602176634e-19;
 const R = R_MERCURY_KM;
@@ -381,3 +405,121 @@ export const MERCURY_PHOTOMETRY = Object.freeze({ geometricAlbedo: 0.142, verifi
  * own gain and stretch — nothing RELATIVE changes.
  */
 export const MERCURY_DISPLAY = Object.freeze({ gain: 2.1, stretch: 0.55 });
+
+// ── 6. Pick-up ions, live ───────────────────────────────────────────────────
+/**
+ * DISCLOSED: simulated seconds per display second for the ions, the most
+ * drawn at once, the box they leave by (R_M), the step as a fraction of the
+ * local gyroperiod (pushIon's own default), trail samples drawn behind each.
+ */
+export const PICKUP = Object.freeze({ timeScale: 6, max: 240, boxRM: 9, stepFrac: 0.02, trail: 10, trailEveryS: 0.06, flashLife: 0.6 });
+
+/**
+ * @param o.fields  trajectories.js makeIonFields(...) — the section-7 fields
+ * @returns { offer(posKm, velKms), commit(), step(dtWall), ions, impacts, stats, setFields(f) }
+ */
+export function createPickupIons({ fields, max = PICKUP.max, timeScale = PICKUP.timeScale, boxRM = PICKUP.boxRM,
+    stepFrac = PICKUP.stepFrac, amu = 22.98977, charge = 1, gravity = true, seed = 21 } = {}) {
+    const rand = mulberry(seed);
+    const qm = charge * Q_E / (amu * AMU_KG);
+    const ions = [];              // {x:[km], v:[km/s], t, target, trail:[[R_M]], trailT}
+    const impacts = [];           // {u, age, EeV}
+    const stats = { born: 0, offered: 0, returned: 0, escaped: 0, returnEeVSum: 0, insideBorn: 0 };
+    let res = [], seen = 0, f = fields;
+    /** Offer a newborn ion. Kept by reservoir sampling over the frame's offers. */
+    function offer(posKm, velKms) {
+        stats.offered++;
+        const room = max - ions.length;
+        if (room <= 0) return;
+        seen++;
+        const item = [[posKm[0], posKm[1], posKm[2]], [velKms[0], velKms[1], velKms[2]]];
+        if (res.length < room) res.push(item);
+        else { const k = Math.floor(rand() * seen); if (k < room) res[k] = item; }
+    }
+    function spawn(posKm, velKms) {
+        const p = [posKm[0] / R, posKm[1] / R, posKm[2] / R];
+        const ion = { x: posKm.slice(), v: velKms.slice(), t: 0, target: 0, steps: 0, trail: [p], trailT: 0, birth: p };
+        ions.push(ion); stats.born++;
+        if (f && f(p).inside) stats.insideBorn++;
+        return ion;
+    }
+    /** Turn this frame's reservoir into ions. */
+    function commit() { for (const [p, v] of res) spawn(p, v); res = []; seen = 0; }
+    const g = [0, 0, 0];
+    /** One step, exactly pushIon's. Returns 'impact' | 'escaped' | null. */
+    function stepOne(ion) {
+        const x = ion.x, p = [x[0] / R, x[1] / R, x[2] / R];
+        const F = f(p);
+        const Bm = Math.hypot(F.B[0], F.B[1], F.B[2]);
+        const omega = qm * Bm;
+        const dt = Math.min(1, omega > 0 ? stepFrac * 2 * Math.PI / omega : 1);
+        if (gravity) { const r = Math.hypot(x[0], x[1], x[2]), c = -GM_MERCURY_KM3S2 / (r * r * r); g[0] = c * x[0]; g[1] = c * x[1]; g[2] = c * x[2]; }
+        borisStep(x, ion.v, F.E, F.B, qm, dt, gravity ? g : null);
+        ion.t += dt; ion.steps++;
+        const r = Math.hypot(x[0], x[1], x[2]) / R;
+        if (r < 1) return 'impact';
+        if (r > boxRM) return 'escaped';
+        return null;
+    }
+    /** Advance every ion by dtWall display seconds (its own steps, whole, until its clock passes the target). */
+    function step(dtWall, maxStepsPerIon = 400) {
+        for (let i = ions.length - 1; i >= 0; i--) {
+            const ion = ions[i];
+            ion.target += dtWall * timeScale;
+            let fate = null, k = 0;
+            while (ion.t < ion.target && k < maxStepsPerIon) { fate = stepOne(ion); k++; if (fate) break; }
+            if (k >= maxStepsPerIon && ion.t < ion.target) ion.target = ion.t;   // never bank a debt the step cap could not pay
+            const p = [ion.x[0] / R, ion.x[1] / R, ion.x[2] / R];
+            ion.trailT += dtWall;
+            // Trail = past samples; the drawn line ends at the ion's current position (ion.x).
+            if (ion.trailT >= PICKUP.trailEveryS) { ion.trail.push(p); ion.trailT = 0; if (ion.trail.length > PICKUP.trail) ion.trail.shift(); }
+            if (fate === 'impact') {
+                const sp = Math.hypot(ion.v[0], ion.v[1], ion.v[2]) * 1e3;
+                const EeV = 0.5 * amu * AMU_KG * sp * sp / EV_J;
+                const r = Math.hypot(...p);
+                impacts.push({ u: p.map(c => c / r), age: 0, EeV });
+                stats.returned++; stats.returnEeVSum += EeV;
+                ions.splice(i, 1);
+            } else if (fate === 'escaped') { stats.escaped++; ions.splice(i, 1); }
+        }
+        for (let i = impacts.length - 1; i >= 0; i--) { impacts[i].age += dtWall; if (impacts[i].age > PICKUP.flashLife) impacts.splice(i, 1); }
+    }
+    return { offer, commit, spawn, step, stepOne, ions, impacts, stats,
+        setFields(nf) { f = nf; },
+        /** Of the ions that have ended, the share that came back to the ground and their mean impact energy. */
+        summary() {
+            const ended = stats.returned + stats.escaped;
+            return { ended, returnShare: ended ? stats.returned / ended : null,
+                meanReturnEeV: stats.returned ? stats.returnEeVSum / stats.returned : null,
+                live: ions.length, born: stats.born, offered: stats.offered,
+                keptShare: stats.offered ? stats.born / stats.offered : null };
+        } };
+}
+
+// ── 7. The thermal-infrared camera ──────────────────────────────────────────
+/**
+ * DISCLOSED: wavelength, reference temperature, the log stretch's depth,
+ * and emissivity (ASSUMED 1 — regolith is ~0.9–0.95 in the thermal IR, a
+ * constant factor that the relative stretch cancels).
+ */
+export const IR_CAMERA = Object.freeze({ lambdaUm: 10, refK: 700, decades: 4, emissivity: 1, emissivityAssumed: true });
+const HC_K_UM = 14387.77;          // hc/k in µm·K
+/** Planck spectral radiance at λ relative to the reference temperature (dimensionless). */
+export function irRelRadiance(TK, lambdaUm = IR_CAMERA.lambdaUm, refK = IR_CAMERA.refK) {
+    if (!(TK > 0)) return 0;
+    const x = HC_K_UM / (lambdaUm * TK), x0 = HC_K_UM / (lambdaUm * refK);
+    return Math.expm1(x0) / Math.expm1(x);
+}
+/** 0…1 display tone: log₁₀ of the relative radiance over `decades`, 1 at the reference. */
+export function irTone(TK) {
+    const L = irRelRadiance(TK);
+    if (!(L > 0)) return 0;
+    return Math.max(0, Math.min(1, 1 + Math.log10(L) / IR_CAMERA.decades));
+}
+/** RGBA bytes (tone in R) for the globe from a cell temperature array (any layout). */
+export function irTexture(tempK, out = null) {
+    const n = tempK.length;
+    if (!out || out.length !== n * 4) out = new Uint8Array(n * 4);
+    for (let c = 0; c < n; c++) { out[c * 4] = Math.round(255 * irTone(tempK[c])); out[c * 4 + 3] = 255; }
+    return out;
+}

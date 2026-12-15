@@ -29,6 +29,16 @@
  * compression; cusp ions gyrate at their true gyroradius and mirror or land
  * by the loss-cone rule, and a landing throws sodium on real ballistic arcs.
  *
+ * FOURTH PASS: the sodium also draws as a HAZE — every atom's 589 nm rate
+ * spread over a wide soft kernel, so where atoms crowd the cloud brightens
+ * (a kernel estimate of the column emission; the width is display); Na⁺
+ * pick-up ions are born where the Monte Carlo ionises atoms and flown by
+ * trajectories.js's own Boris step (fx.createPickupIons — computed in the
+ * page, drawn here with their gyrating trails); a THERMAL-INFRARED camera
+ * shows the Planck radiance of the model ground at 10 µm (fx.irTone, a
+ * texture this file only colours); and an optional bloom pass (display,
+ * off on software renderers) spreads the brightest light as a lens would.
+ *
  * The terminator ring is the geometric terminator (the Sun's centre on the
  * horizon): dawn half blue, dusk half orange; the band the finite solar
  * disc makes (~70 km) is far thinner than the drawn line.
@@ -68,7 +78,16 @@ const GLOBE_FS = /* glsl */`
     uniform float u_albedo;     // geometric albedo (fx.js MERCURY_PHOTOMETRY)
     uniform float u_illum;      // sunlight / sunlight at the mean distance (fx.js sunLook)
     uniform float u_gain; uniform float u_stretch; uniform float u_B0; uniform float u_hOpp;
+    uniform sampler2D u_irTex;  // fx.irTone of the model ground temperature, in R
+    uniform float u_camIR;      // 0 visible, 1 the 10 µm camera
     varying vec3 vMso;
+    // False-colour ramp for the 10 µm camera (display): black → red → orange → yellow → white.
+    vec3 irRamp(float t) {
+        vec3 c = mix(vec3(0.0), vec3(0.42, 0.04, 0.14), smoothstep(0.0, 0.35, t));
+        c = mix(c, vec3(0.88, 0.3, 0.05), smoothstep(0.3, 0.65, t));
+        c = mix(c, vec3(1.0, 0.74, 0.2), smoothstep(0.6, 0.9, t));
+        return mix(c, vec3(1.0, 0.96, 0.82), smoothstep(0.92, 1.0, t));
+    }
     ${CRATER_GLSL}
     ${AIRLESS_GLSL}
     void main() {
@@ -98,8 +117,16 @@ const GLOBE_FS = /* glsl */`
         float lat = asin(clamp(N.z, -1.0, 1.0));
         float lon = atan(N.y, N.x);
         vec2 uv = vec2((lon + 3.14159265) / 6.2831853, (lat + 1.5707963) / 3.14159265);
+        if (u_camIR > 0.5) {
+            // The 10 µm camera: emitted light, no sunlight term. The crater shading is
+            // NOT applied — the model's temperature knows nothing of the craters.
+            float t = texture2D(u_irTex, uv).r;
+            col = irRamp(t) + vec3(0.02, 0.02, 0.035);
+        }
         vec4 ov = texture2D(u_overlay, uv);
-        col = mix(col, ov.rgb, ov.a * u_overlayOn);
+        // The relief shows through the overlay: it is tinted by the crater pattern, not painted over it.
+        float relief = mix(1.0, clamp(shade * sqrt(relAlbedo), 0.35, 1.4), 0.55);
+        col = mix(col, ov.rgb * relief, ov.a * u_overlayOn);
         gl_FragColor = vec4(col, 1.0);
     }
 `;
@@ -128,6 +155,18 @@ const GLOW_FS = /* glsl */`
     }
 `;
 
+/** The haze: the same per-point colour, a wide Gaussian and no core (a kernel density estimate). */
+const HAZE_FS = /* glsl */`
+    varying vec3 vColor;
+    void main() {
+        vec2 q = gl_PointCoord * 2.0 - 1.0;
+        float r2 = dot(q, q);
+        if (r2 > 1.0) discard;
+        float a = exp(-r2 * 3.0) - 0.0498;
+        gl_FragColor = vec4(vColor * a, a);
+    }
+`;
+
 const SHELL_VS = /* glsl */`
     varying vec3 vN; varying vec3 vV;
     void main() {
@@ -141,6 +180,9 @@ const SHELL_FS = /* glsl */`
     uniform vec3 u_color; uniform float u_opacity;
     varying vec3 vN; varying vec3 vV;
     void main() {
+        // The shell's apex vertex has a zero-length normal (its triangles are degenerate):
+        // normalize(0) is NaN on some GPUs, and a NaN through the bloom blacks the frame.
+        if (dot(vN, vN) < 1e-12) discard;
         float rim = 1.0 - abs(dot(normalize(vN), normalize(vV)));
         float a = u_opacity * (0.25 + 0.75 * rim * rim);
         gl_FragColor = vec4(u_color * a, a);
@@ -156,6 +198,7 @@ const COLORS = {
     pathNa: new THREE.Color('#ffc36b'), pathNaIon: new THREE.Color('#c99bff'), pathProton: new THREE.Color('#9fd6ff'),
     na589: new THREE.Color('#ffc04a'), sheath: new THREE.Color('#eaf3ff'), ionUp: new THREE.Color('#8fd2ff'),
     splash: new THREE.Color('#ffd27a'), flash: new THREE.Color('#fff4dc'),
+    naIon: new THREE.Color('#c99bff'), naIonFlash: new THREE.Color('#efe0ff'),
 };
 export const STAGE_COLORS = Object.fromEntries(Object.entries(COLORS).map(([k, v]) => [k, '#' + v.getHexString()]));
 
@@ -175,6 +218,7 @@ export function createStage(host) {
     host.appendChild(renderer.domElement);
     renderer.domElement.setAttribute('aria-label', 'Mercury, its magnetosphere and its sodium exosphere in 3D');
     const scene = new THREE.Scene();
+    let post = null;      // the bloom chain (declared here: resize() reads it before initPost runs)
     const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 400);
     camera.up.set(0, 1, 0);
     camera.position.set(2.6, 2.4, 9.8);
@@ -185,16 +229,32 @@ export function createStage(host) {
     controls.update();
     const dot = dotTexture();
 
-    // Stars (display backdrop)
+    // Stars (display backdrop): a steep brightness distribution (most faint, a few bright)
+    // and a spread of colour temperatures. Invented — no catalogue is loaded.
     {
-        const g = new THREE.BufferGeometry(); const n = 1400; const a = new Float32Array(n * 3);
+        const g = new THREE.BufferGeometry(); const n = 2600;
+        const a = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n);
         let seed = 99; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+        const tints = [[0.62, 0.72, 1.0], [0.8, 0.86, 1.0], [1.0, 1.0, 1.0], [1.0, 0.93, 0.8], [1.0, 0.8, 0.6]];
         for (let i = 0; i < n; i++) {
-            const u = r() * 2 - 1, t = r() * Math.PI * 2, s = Math.sqrt(1 - u * u);
-            a.set([180 * s * Math.cos(t), 180 * u, 180 * s * Math.sin(t)], i * 3);
+            const u = r() * 2 - 1, t = r() * Math.PI * 2, sn = Math.sqrt(1 - u * u);
+            a.set([180 * sn * Math.cos(t), 180 * u, 180 * sn * Math.sin(t)], i * 3);
+            const b = Math.pow(r(), 6);                     // most stars faint
+            const tint = tints[Math.min(4, Math.floor(r() * r() * 5 + (r() < 0.5 ? 1 : 0)))];
+            const k = 0.18 + 0.9 * b;
+            col.set([tint[0] * k, tint[1] * k, tint[2] * k], i * 3);
+            size[i] = 1.6 + 5.5 * b;
         }
         g.setAttribute('position', new THREE.BufferAttribute(a, 3));
-        scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8090b0, size: 0.6, sizeAttenuation: false })));
+        g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+        g.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+        const starMat = new THREE.ShaderMaterial({
+            vertexShader: `attribute vec3 aColor; attribute float aSize; varying vec3 vC;
+                void main(){ vC = aColor; gl_PointSize = aSize; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+            fragmentShader: `varying vec3 vC; void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float r2 = dot(q, q);
+                if (r2 > 1.0) discard; float a = exp(-r2 * 5.0); gl_FragColor = vec4(vC * a, a); }`,
+            transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+        const stars = new THREE.Points(g, starMat); stars.renderOrder = -2; scene.add(stars);
     }
     // The Sun, along +x, at its TRUE apparent size from Mercury (fx.sunLook);
     // the halo around it is display. Scaled every orbit change (setSunlight).
@@ -222,6 +282,10 @@ export function createStage(host) {
     const overlayTex = new THREE.DataTexture(overlayData, 72, 90, THREE.RGBAFormat);
     overlayTex.magFilter = THREE.LinearFilter; overlayTex.minFilter = THREE.LinearFilter;
     overlayTex.wrapS = THREE.RepeatWrapping; overlayTex.needsUpdate = true;
+    const irData = new Uint8Array(72 * 90 * 4);
+    const irTex = new THREE.DataTexture(irData, 72, 90, THREE.RGBAFormat);
+    irTex.magFilter = THREE.LinearFilter; irTex.minFilter = THREE.LinearFilter;
+    irTex.wrapS = THREE.RepeatWrapping; irTex.needsUpdate = true;
     const globeMat = new THREE.ShaderMaterial({
         vertexShader: GLOBE_VS, fragmentShader: GLOBE_FS,
         uniforms: {
@@ -231,6 +295,7 @@ export function createStage(host) {
             u_albedo: { value: FX.MERCURY_PHOTOMETRY.geometricAlbedo }, u_illum: { value: 1 },
             u_gain: { value: FX.MERCURY_DISPLAY.gain }, u_stretch: { value: FX.MERCURY_DISPLAY.stretch },
             u_B0: { value: OPPOSITION.B0 }, u_hOpp: { value: OPPOSITION.h },
+            u_irTex: { value: irTex }, u_camIR: { value: 0 },
         },
     });
     const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 120), globeMat);
@@ -284,6 +349,20 @@ export function createStage(host) {
         G.col[i * 3] = c.r * k; G.col[i * 3 + 1] = c.g * k; G.col[i * 3 + 2] = c.b * k; G.size[i] = size;
     };
 
+    // The sodium haze: a second, wide, coreless pass over the same atoms.
+    const hazeMat = new THREE.ShaderMaterial({ vertexShader: GLOW_VS.replace('1.5, 56.0', '2.0, 72.0'), fragmentShader: HAZE_FS,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { u_pxPerUnit: glowMat.uniforms.u_pxPerUnit } });
+    let hazeG = null;
+    // Adaptive kernel: narrow near the ground where atoms are dense and the cloud is thin,
+    // wide out in the tail where they are sparse (bandwidth grows with altitude — display).
+    const HAZE = { sizeMinRM: 0.05, sizePerRM: 0.32, sizeMaxRM: 0.75, gain: 0.12, stride: 2 };
+    const hazeSize = (x, y, z) => Math.min(HAZE.sizeMaxRM, HAZE.sizeMinRM + HAZE.sizePerRM * Math.max(0, Math.hypot(x, y, z) - 1));
+
+    // ── Na⁺ pick-up ions (fx.createPickupIons, run by the page) ────────────
+    const PU_MAX = FX.PICKUP.max;
+    const puG = glowPoints(PU_MAX + 64), puS = streaks(PU_MAX * FX.PICKUP.trail);
+    let puState = { live: 0, trailSegs: 0, impacts: 0 };
+
     // ── Solar wind: streaks moving with fx.windVelocity ─────────────────────
     const WIND_N = 900;
     const windP = new Float32Array(WIND_N * 3);          // MSO R_M
@@ -309,7 +388,7 @@ export function createStage(host) {
     let naG = null, naS = null, naMode = 'glow', naShadowed = 0, naShown = 0;
 
     let state = { Rss: 1.3, offset: 0.196, alpha: 0.5, Rbs: 1.9 };
-    const layers = { lines: true, mp: true, bs: true, wind: true, ions: true, na: true, overlay: true, terminator: true, paths: true };
+    const layers = { lines: true, mp: true, bs: true, wind: true, ions: true, na: true, overlay: true, terminator: true, paths: true, pickup: true, haze: true };
 
     // Terminator ring (x = 0 great circle, just above the ground)
     const termGroup = new THREE.Group(); scene.add(termGroup);
@@ -420,7 +499,10 @@ export function createStage(host) {
         if (!naG || naG.max < n) {
             if (naG) { scene.remove(naG.pts); scene.remove(naS.ls); }
             naG = glowPoints(n); naS = streaks(n);
+            if (hazeG) scene.remove(hazeG.pts);
+            hazeG = glowPoints(Math.ceil(n / HAZE.stride)); hazeG.pts.material = hazeMat; hazeG.pts.renderOrder = 1;
         }
+        let nh = 0;
         let shadowed = 0, shown = 0;
         for (let i = 0; i < n; i++) {
             const j = i * 3;
@@ -433,12 +515,44 @@ export function createStage(host) {
             if (k > 0) shown++;
             put(naS, i, hx, hy, hz, tx, ty, tz, c, k * 0.4);
             dotAt(naG, i, hx, hy, hz, c, k, 0.055);
+            if (i % HAZE.stride === 0) dotAt(hazeG, nh++, hx, hy, hz, c, k * HAZE.gain * HAZE.stride, hazeSize(hx, hy, hz));
         }
         naShadowed = shadowed; naShown = shown;
-        naS.set(n); naG.set(n);
+        naS.set(n); naG.set(n); hazeG.set(nh);
         naG.pts.visible = naS.ls.visible = layers.na;
     }
     function setSodiumMode(m) { naMode = m === 'source' ? 'source' : 'glow'; }
+
+    /** Draw the live Na⁺ (fx.createPickupIons): a head, a fading trail, a flash where one came back down. */
+    function setPickupIons(pu) {
+        let ng = 0, ns = 0;
+        for (const ion of pu.ions) {
+            const hx = ion.x[0] / R_MERCURY_KM, hy = ion.x[1] / R_MERCURY_KM, hz = ion.x[2] / R_MERCURY_KM;
+            const tr = ion.trail, m = tr.length;
+            for (let k = 0; k < m && ns < puS.max; k++) {
+                const a = tr[k], b = k + 1 < m ? tr[k + 1] : [hx, hy, hz];
+                const w = (k + 1) / m;
+                put(puS, ns++, b[0], b[2], -b[1], a[0], a[2], -a[1], COLORS.naIon, 0.25 + 0.85 * w);
+            }
+            dotAt(puG, ng++, hx, hz, -hy, COLORS.naIon, 1.25, 0.065);
+        }
+        for (const F of pu.impacts) {
+            if (ng >= puG.max) break;
+            const life = 1 - F.age / FX.PICKUP.flashLife;
+            dotAt(puG, ng++, F.u[0] * 1.004, F.u[2] * 1.004, -F.u[1] * 1.004, COLORS.naIonFlash, life * life * 1.1, 0.1 * (0.5 + 0.5 * life));
+        }
+        puG.set(ng); puS.set(ns);
+        puState = { live: pu.ions.length, trailSegs: ns, impacts: pu.impacts.length };
+        puG.pts.visible = puS.ls.visible = layers.pickup;
+    }
+    /** The 10 µm camera's tone texture (fx.irTexture, 72 × 90, the overlay's layout). */
+    function setThermalIR(rgba) { irData.set(rgba); irTex.needsUpdate = true; }
+    let camMode = 'visible';
+    function setCamera(mode) {
+        camMode = mode === 'ir' ? 'ir' : 'visible';
+        globeMat.uniforms.u_camIR.value = camMode === 'ir' ? 1 : 0;
+        applyVisibility();
+    }
 
     function stepDisplay(dt) {
         const bsGeom = bowShockGeometry(state.Rbs);
@@ -520,6 +634,11 @@ export function createStage(host) {
         ionG.pts.visible = ionS.ls.visible = splashG.pts.visible = layers.ions && !!rain;
         beadG.pts.visible = beadS.ls.visible = layers.paths;
         if (naG) naG.pts.visible = naS.ls.visible = layers.na;
+        if (hazeG) hazeG.pts.visible = layers.na && layers.haze && naMode === 'glow';
+        puG.pts.visible = puS.ls.visible = layers.pickup;
+        // The 10 µm camera sees no sunlight: the Sun's disc and glare are dimmed behind it.
+        const ir = camMode === 'ir';
+        halo.visible = corona.visible = !ir;
     }
 
     function setLayer(name, on) {
@@ -556,8 +675,48 @@ export function createStage(host) {
         renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px';
         camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
         glowMat.uniforms.u_pxPerUnit.value = renderer.getPixelRatio() * h * 0.5 * camera.projectionMatrix.elements[5];
+        if (post) { post.composer.setPixelRatio(renderer.getPixelRatio()); post.composer.setSize(w, h); }
     }
     new ResizeObserver(resize).observe(host); resize();
+
+    // ── Bloom (DISPLAY): a lens's spread of the brightest light. Off on software
+    // renderers (fill-rate) unless ?bloom=1; ?bloom=0 turns it off anywhere. The scene is
+    // drawn into an sRGB-tagged half-float target so every material writes exactly what it
+    // writes to the screen; the high pass is SANITIZED (the launch planner's one copy — a
+    // single NaN smeared by the blur turned that page black on real GPUs) and the final
+    // copy is raw (no second encode).
+    const glName = (() => { try { const gl = renderer.getContext(); const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch { return ''; } })();
+    const software = /swiftshader|llvmpipe|software|basic render/i.test(glName);
+    const bloomParam = new URLSearchParams(location.search).get('bloom');
+    const wantBloom = bloomParam === '1' || (bloomParam !== '0' && !software);
+    const BLOOM = { strength: 0.5, radius: 0.5, threshold: 0.92 };
+    async function initPost() {
+        if (!renderer.capabilities.isWebGL2) return;
+        const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { ShaderPass }, { sanitizeBloomInput, SANITIZE_GLSL }] = await Promise.all([
+            import('three/addons/postprocessing/EffectComposer.js'), import('three/addons/postprocessing/RenderPass.js'),
+            import('three/addons/postprocessing/UnrealBloomPass.js'), import('three/addons/postprocessing/ShaderPass.js'),
+            import('../launch-scene-fx.js')]);
+        const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+        const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+        rt.texture.colorSpace = THREE.SRGBColorSpace;
+        const composer = new EffectComposer(renderer, rt);
+        composer.renderTarget2.texture.colorSpace = THREE.SRGBColorSpace;
+        composer.addPass(new RenderPass(scene, camera));
+        const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
+        sanitizeBloomInput(bloom);
+        composer.addPass(bloom);
+        const out = new ShaderPass({
+            uniforms: { tDiffuse: { value: null } },
+            vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+            fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; ${SANITIZE_GLSL}
+                void main(){ vec3 c = lpSanitize(texture2D(tDiffuse, vUv).rgb); gl_FragColor = vec4(min(c, vec3(1.0)), 1.0); }`,
+        });
+        composer.addPass(out);
+        post = { composer, bloom, on: true };
+        resize();
+    }
+    if (wantBloom) initPost().catch(() => { post = null; });
 
     const inv = new THREE.Vector3();
     function render(dt) {
@@ -571,19 +730,23 @@ export function createStage(host) {
         controls.update();
         inv.copy(camera.position);
         globeMat.uniforms.u_camMso.value.set(inv.x, -inv.z, inv.y);
-        renderer.render(scene, camera);
+        if (post && post.on) post.composer.render(dt); else renderer.render(scene, camera);
     }
 
     setSunlight(0.387);
     return { renderer, scene, camera, controls, buildShells, setFieldLines, setOverlay, setSubsolarLon,
         setSodium, setSodiumMode, setPaths, stepDisplay, setLayer, flyTo, render, layers,
-        setSunlight, setIonTemperature, setWindGeometry, setRadiation,
+        setSunlight, setIonTemperature, setWindGeometry, setRadiation, setPickupIons, setThermalIR, setCamera,
+        setBloom(on) { if (post) post.on = !!on; else if (on) initPost().catch(() => {}); },
+        get bloomAvailable() { return !!post; }, get software() { return software; },
         get state() { return state; }, get pathCount() { return pathGroup.children.length; },
         /** What the animation is doing, for the page's readout and the browser gate. */
         fx() {
             return { sunlight, naMode, naShadowed, naShown, beads: beadPaths.length,
                 rain: rain ? { count: rain.count, stats: rain.stats, lines: rain.lines.map(l => ({ hemi: l.hemi, Btop: l.Btop, Bground: l.Bground })) } : null,
                 splashAtoms: splashes.atoms.length, flashes: splashes.flashes.length, landings: splashCount.landings,
-                compression, globeIllum: globeMat.uniforms.u_illum.value };
+                compression, globeIllum: globeMat.uniforms.u_illum.value, pickup: puState, camMode,
+                haze: hazeG ? { drawn: hazeG.pts.geometry.drawRange.count, visible: hazeG.pts.visible } : null,
+                bloom: post ? post.on : false };
         } };
 }

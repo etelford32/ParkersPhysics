@@ -33,6 +33,15 @@
  * sin²α, is the negative control) at the true gyroradius; splash atoms
  * conserve energy and escape only above the escape energy; a path bead runs
  * on the path's own clock.
+ *
+ * The fourth pass adds: a live pick-up ion IS pushIon's ion (same steps,
+ * bit for bit, whatever the frame sizes); its first step in a pure field
+ * conserves energy (Boris); the Monte Carlo's ionisation hook draws no random
+ * number (a sim with a listener is bit-identical to one without) and fires
+ * once per counted ionisation; reservoir sampling keeps newborn ions from
+ * both populations in their true proportion (filling in atom order is the
+ * negative control); the 10 µm camera is Planck's law (exact ratio at two
+ * temperatures, Wien's limit, monotone tone).
  */
 
 import assert from 'node:assert/strict';
@@ -546,6 +555,87 @@ console.log('What the 3D view animates (fx.js, third pass)');
     assert.ok(Math.abs(near.illum / far.illum - (0.4667 / 0.3075) ** 2) < 1e-12);
     assert.ok(Math.abs(Fx.sunLook(Th.ORBIT_MEAN.a).illum - 1) < 1e-12);
     ok(`sunlight on the globe is ${near.illum.toFixed(2)}× the mean at perihelion and ${far.illum.toFixed(2)}× at aphelion; the Sun is ${(2 * near.angRadiusDeg).toFixed(2)}°–${(2 * far.angRadiusDeg).toFixed(2)}° across`);
+}
+
+console.log('What the 3D view animates, fourth pass (pick-up ions, the 10 µm camera)');
+{
+    const wm = W.windAt(0.35, W.PRESETS.slow), imf = Mg.imfMSO(wm, 1);
+    const model = Mg.buildModel({ pdynNPa: wm.pdynNPa, imf });
+    const fields = Tr.makeIonFields(model, imf, wm.v);
+    const R = O.R_MERCURY_KM;
+    // 1. A live ion is pushIon's ion — bit for bit, independent of the frame sizes.
+    for (const [start, v0] of [[[1.05, 0.2, 0.3], [1.2, -0.4, 0.8]], [[0.2, 1.4, -0.5], [0, 2, 0]], [[1.8, 0, 0.1], [0, 0, 0]]]) {
+        const maxS = 37.3;
+        const ref = Tr.pushIon({ start, v0, fields, maxS, every: 1, boxRM: Fx.PICKUP.boxRM });
+        const live = Fx.createPickupIons({ fields });
+        const ion = live.spawn(start.map(c => c * R), v0);
+        const frames = [0.016, 0.05, 0.1, 0.0333, 0.2];
+        let spent = 0, k = 0;
+        while (spent < maxS / Fx.PICKUP.timeScale - 1e-12 && live.ions.includes(ion)) {
+            const d = Math.min(frames[k++ % frames.length], maxS / Fx.PICKUP.timeScale - spent);
+            live.step(d, 1e9); spent += d;
+        }
+        const end = live.ions.includes(ion) ? ion.x.map(c => c / R) : null;
+        if (end) {
+            const refEnd = ref.pts.at(-1);
+            assert.equal(ion.steps, ref.steps, 'the same number of steps');
+            assert.deepEqual(end, refEnd, 'the same position, bit for bit');
+        } else assert.ok(ref.fate !== 'time', `the live ion ended (${live.stats.returned ? 'impact' : 'escaped'}) so pushIon must too, not ${ref.fate}`);
+    }
+    ok('a live pick-up ion takes pushIon\'s own steps: the same position bit for bit after uneven frames');
+    // Boris in a pure magnetic field: |v| exact over many steps.
+    const pure = () => ({ E: [0, 0, 0], B: [0, 0, 2e-8], inside: false });
+    const lp = Fx.createPickupIons({ fields: pure, gravity: false, boxRM: 1e9 });
+    const io = lp.spawn([3 * R, 0, 0], [300, 0, 40]);
+    const s0 = Math.hypot(...io.v);
+    lp.step(50, 1e9);
+    close(Math.hypot(...io.v), s0, 1e-12, 'Boris keeps |v| in a pure B');
+    ok(`Boris keeps an ion's speed to 1e-12 over ${io.steps} steps in a pure magnetic field`);
+
+    // 2. The Monte Carlo's ionisation hook.
+    const cells = []; for (let i = 0; i < 40; i++) { const la = (62 + (i % 15)) * O.DEG, lo = (i * 9 - 180) * O.DEG * 0.2; cells.push({ u: [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)], rate: 1e20 }); }
+    const mk = (o) => Na.createSodiumSim({ count: 400, seed: 3, rAU: 0.36, vrKms: 9, sputterCells: cells, psdRate: 1e24, ...o });
+    const events = [];
+    const a = mk({ onIonize: (p, v, src) => events.push([p, v, src]) }), b = mk({});
+    a.advance(4 * 3600); b.advance(4 * 3600);
+    assert.deepEqual(Array.from(a.pos), Array.from(b.pos), 'a listener changes nothing');
+    const sa = a.stats();
+    assert.equal(events.length, sa.sputtered.ionized + sa.desorbed.ionized);
+    assert.ok(events.every(([p]) => !(p[0] < 0 && p[1] ** 2 + p[2] ** 2 < R * R)), 'nothing ionises in the shadow');
+    ok(`the ionisation hook fires once per counted ionisation (${events.length}), never in the shadow, and leaves the Monte Carlo bit-identical`);
+
+    // 3. Reservoir sampling keeps the populations in proportion. Within ONE Monte Carlo step
+    // atoms are visited in index order (sputtered first), so a frame's offers arrive sorted.
+    const big = Na.createSodiumSim({ count: 3000, seed: 8, rAU: 0.36, vrKms: 9, sputterCells: cells, psdRate: 1e24 });
+    big.advance(3 * 3600, 60);
+    const frame = [];
+    big.setIonizeListener((p, v, src) => frame.push([p, v, src]));
+    big.advance(900, 900);
+    const truth = frame.filter(e => e[2] === 0).length / frame.length;
+    const share = (useReservoir, seed) => {
+        const lp2 = Fx.createPickupIons({ fields, max: 40, seed });
+        if (useReservoir) { for (const [p, v] of frame) lp2.offer(p, v); lp2.commit(); }
+        else for (const [p, v] of frame.slice(0, 40)) lp2.spawn(p, v);
+        const born = new Set(lp2.ions.map(io => io.x.join(',')));
+        return frame.filter(e => born.has(e[0].join(',')) && e[2] === 0).length / lp2.ions.length;
+    };
+    let res = 0; const TR = 40; for (let sd = 1; sd <= TR; sd++) res += share(true, sd) / TR;
+    const naive = share(false, 1);
+    assert.ok(frame.length > 200, `a busy frame (${frame.length})`);
+    assert.ok(Math.abs(res - truth) < 0.04, `reservoir ${res} vs truth ${truth}`);
+    assert.ok(Math.abs(naive - truth) > 0.25, `negative control: filling in atom order is biased (${naive} vs ${truth})`);
+    ok(`of ${frame.length} ionisations in one frame, ${(100 * truth).toFixed(0)}% are sputtered atoms; 40 slots filled by reservoir sampling hold ${(100 * res).toFixed(0)}% (filled in atom order: ${(100 * naive).toFixed(0)}%)`);
+
+    // 4. The 10 µm camera is Planck's law.
+    const x = (T) => 14387.77 / (10 * T);
+    close(Fx.irRelRadiance(350), Math.expm1(x(700)) / Math.expm1(x(350)), 1e-12, 'Planck ratio');
+    close(Fx.irRelRadiance(700), 1, 1e-15, 'reference');
+    close(Fx.irRelRadiance(80) / Fx.irRelRadiance(90), Math.exp(x(90) - x(80)), 2e-3, 'Wien limit at low T');
+    let prev = -1;
+    for (let T = 50; T <= 800; T += 5) { const t = Fx.irTone(T); assert.ok(t >= prev); prev = t; }
+    assert.equal(Fx.irTone(700), 1);
+    const ratio = Fx.irRelRadiance(700) / Fx.irRelRadiance(100);
+    ok(`the 10 µm camera is Planck's law: 700 K ground is ${ratio.toExponential(1)}× brighter than 100 K, the tone is monotone and 1 at the reference`);
 }
 
 console.log(`\n${passed} checks passed`);

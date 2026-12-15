@@ -136,6 +136,7 @@ export const FATE = Object.freeze({ FLYING: 0, DEAD: 1 });
 export function createSodiumSim({
     count = 1500, seed = 7, rAU = 0.387, vrKms = 0, sputterCells = [], psdRate = 0,
     ionEnergyEv = 1000, escapeRM = 30, radiation = true, U = THOMPSON.UNaEv, tempAt = null,
+    onIonize = null,
 } = {}) {
     const rand = mulberry32(seed);
     const R = R_MERCURY_KM, GM = GM_MERCURY_KM3S2;
@@ -224,7 +225,13 @@ export function createSodiumSim({
             const j = i * 3;
             let x = pos[j], y = pos[j + 1], z = pos[j + 2];
             const shadow = accel(x, y, z, a0);
-            if (!shadow && rand() < pIon) { totals[src[i]].ionized++; launch(i, src[i]); continue; }
+            if (!shadow && rand() < pIon) {
+                totals[src[i]].ionized++;
+                // Additive hook (fx.js pick-up ions): where and how fast the atom was. No rand() is
+                // drawn here, so the Monte Carlo is bit-identical with or without a listener.
+                if (onIonize) onIonize([x, y, z], [vel[j], vel[j + 1], vel[j + 2]], src[i]);
+                launch(i, src[i]); continue;
+            }
             let vx = vel[j] + 0.5 * dt * a0[0], vy = vel[j + 1] + 0.5 * dt * a0[1], vz = vel[j + 2] + 0.5 * dt * a0[2];
             x += dt * vx; y += dt * vy; z += dt * vz;
             accel(x, y, z, a1);
@@ -261,6 +268,8 @@ export function createSodiumSim({
         },
         setSources,
         setIonEnergy(e) { ionEnergyEv = e; },
+        /** fn(posKm[3], velKms[3], population) called at each photoionisation, or null. */
+        setIonizeListener(fn) { onIonize = fn; },
         /** Ground temperature for re-emission: fn(u) → K, or null for instantaneous equilibrium. */
         setGroundTemperature(fn) { tempAt = fn; },
         /** Positions in planetary radii for drawing. */

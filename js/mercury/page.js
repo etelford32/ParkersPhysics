@@ -131,7 +131,7 @@ function kv(rows) {
 }
 function render() {
     const a = assembled, w = a.wind, o = orbit;
-    window.__mercury = { settings, orbit, map, assembled, mode, sim: () => sim, thermalField, paths: () => pathsData, term: () => termData };
+    window.__mercury = { settings, orbit, map, assembled, mode, sim: () => sim, thermalField, paths: () => pathsData, term: () => termData, pickup: () => pickup };
     // Tiles
     $('mc-tiles').innerHTML = [
         [`${o.rAU.toFixed(3)} AU`, 'from the Sun', o.source === 'clock' ? 'today' : `at ν = ${o.nuDeg.toFixed(0)}°`],
@@ -203,6 +203,12 @@ function render() {
         stage.setRadiation(a.radiation.accelMs2);
         if (a.plasma.cusp) stage.setIonTemperature(a.plasma.cusp.kTpKeV);
         if (a.plasma.jump && a.plasma.jump.shock) stage.setWindGeometry({ compression: a.plasma.jump.r });
+        // The 10 µm camera: the model ground temperature through Planck's law (fx.irTexture).
+        stage.setThermalIR(FX.irTexture(a.cells.tempK));
+        // Live pick-up ions fly in the section-7 fields (the same makeIonFields).
+        const imfNow = imfMSO(w, settings.knobs.sector);
+        const ionFields = makeIonFields(buildModel({ pdynNPa: w.pdynNPa, imf: imfNow, kPen: settings.knobs.kPen }), imfNow, w.v);
+        if (pickup) pickup.setFields(ionFields); else pickup = FX.createPickupIons({ fields: ionFields });
     }
     if (sim) {
         sim.setOrbit(o.rAU, o.vrKms);
@@ -212,6 +218,8 @@ function render() {
         sim = createSodiumSim({ count: 1400, seed: 7, rAU: o.rAU, vrKms: o.vrKms,
             sputterCells: M.sputterSources(map, a), psdRate: a.rates.psd, ionEnergyEv: a.sputter.EHkeV * 1000 });
         sim.advance(3 * 3600, 30);
+        // Every photoionisation the Monte Carlo counts is offered to the live Na⁺ layer.
+        sim.setIonizeListener((p, v) => { if (pickup) pickup.offer(p, v); });
     }
     if (sim) sim.setGroundTemperature(a.tempSource === 'heat-flow' ? groundTempAt : null);
     renderOverlayKey();
@@ -623,6 +631,16 @@ function wire() {
         document.querySelectorAll('[data-sector]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
         recompute();
     }));
+    document.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => {
+        document.querySelectorAll('[data-cam]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        if (stage) stage.setCamera(b.dataset.cam);
+    }));
+    const bloomBtn = document.querySelector('[data-bloom]');
+    if (bloomBtn) bloomBtn.addEventListener('click', () => {
+        const on = bloomBtn.getAttribute('aria-pressed') !== 'true';
+        bloomBtn.setAttribute('aria-pressed', String(on));
+        if (stage) stage.setBloom(on);
+    });
     document.querySelectorAll('[data-overlay]').forEach(b => b.addEventListener('click', () => {
         settings.overlay = b.dataset.overlay;
         document.querySelectorAll('[data-overlay]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
@@ -701,6 +719,9 @@ async function boot() {
         const { createStage } = await import('./stage.js');
         stage = createStage($('mc-stage'));
         window.__mercuryStage = stage;
+        const bp = new URLSearchParams(location.search).get('bloom');
+        const bb = document.querySelector('[data-bloom]');
+        if (bb) bb.setAttribute('aria-pressed', String(bp === '1' || (bp !== '0' && !stage.software)));
     } catch (err) {
         $('mc-stage').innerHTML = `<p class="mc-nogl">The 3D view could not start (${err.message}). Every number below still comes from the model.</p>`;
     }
@@ -721,13 +742,18 @@ async function boot() {
             stage.setSodium({ heads: sim.viewPositions(), tails: naTailBuf, src: sim.src, alive: sim.alive, glow: naGlowBuf });
             updateSimReadout();
         }
+        if (pickup) {
+            pickup.commit();
+            if (stage.layers.pickup) pickup.step(dt);
+            stage.setPickupIons(pickup);
+        }
         stage.stepDisplay(dt);
         stage.render(dt);
         renderMotion();
     };
     requestAnimationFrame(frame);
 }
-let lastSim = 0, naGlowBuf = null, naTailBuf = null, lastMotion = 0;
+let lastSim = 0, naGlowBuf = null, naTailBuf = null, lastMotion = 0, pickup = null;
 // ── The 3D view's lighting and motion, in numbers (every one from mercury/fx.js) ──
 function renderMotion() {
     const t = performance.now(); if (!stage || t - lastMotion < 700) return; lastMotion = t;
@@ -746,6 +772,12 @@ function renderMotion() {
                 n ? `${(100 * st.landed / n).toFixed(0)}% of ${n} drawn · loss cone predicts ${(100 * p).toFixed(0)}%` : `loss cone predicts ${(100 * p).toFixed(0)}%`, 'modelled', 'B_top / B_ground, averaged over the drawn lines']);
         }
     }
+    if (pickup) {
+        const su = pickup.summary();
+        rows.push(['Na⁺ picked up, drawn now', `${su.live} ions · ${su.born} born of ${su.offered} ionisations offered (${su.keptShare != null ? (100 * su.keptShare).toFixed(0) : '–'}% kept)`, 'modelled', `trajectories.js Boris step · ${FX.PICKUP.timeScale}× real time`]);
+        if (su.ended >= 20) rows.push(['Na⁺ that came back to the ground', `${(100 * su.returnShare).toFixed(0)}% of ${su.ended} ended · mean impact ${fmt(su.meanReturnEeV, 2)} eV`, 'modelled', 'the rest left the 9 R_M box']);
+    }
+    if (f.camMode === 'ir') rows.push(['10 µm camera', `Planck radiance of the model ground · 700 K → 1, ${FX.IR_CAMERA.decades} decades`, 'derived', 'emissivity 1 (assumed)']);
     rows.push(['Sodium thrown up by landings now', `${f.splashAtoms} atoms in flight`, 'modelled', `drawn ${FX.SPLASH.atomsPerLanding} per landing · ${FX.SPLASH.timeScale}× time`]);
     $('mc-kv-motion').innerHTML = kv(rows);
 }
