@@ -471,11 +471,23 @@ test.describe('nav — touch', () => {
                 // queued but not yet started is counted as running: two equal
                 // reads taken BEFORE it starts (8px of padding, seen once on a
                 // starved WebKit runner) are not 'settled'.
+                // Done the moment the accordion shows all of its content.
+                // Short of that, it is 'settled' only when the height has held
+                // for 800 ms: a starved WebKit runner skipped frames long
+                // enough for two back-to-back reads to agree mid-transition
+                // (Earth read 164 of 1141 px). A real clip holds still, so it
+                // still reaches the assertion below with its true height.
+                const content = menu.querySelector('.nav-drop-inner').scrollHeight;
+                if (h > 0 && h >= content - 2) return true;
                 const moving = menu.getAnimations({ subtree: true }).some(a => a.playState === 'running' || a.playState === 'pending');
-                const settled = !moving && menu.dataset.lastH === String(h);
-                menu.dataset.lastH = String(h);
-                return settled && h > 0;
-            }, i), { timeout: 5000, intervals: [100, 100, 150, 200, 300] }).toBe(true);
+                const now = performance.now();
+                if (moving || menu.dataset.lastH !== String(h)) {
+                    menu.dataset.lastH = String(h);
+                    menu.dataset.since = String(now);
+                    return false;
+                }
+                return h > 0 && now - Number(menu.dataset.since) >= 800;
+            }, i), { timeout: 8000, intervals: [100, 100, 150, 200, 300] }).toBe(true);
 
             const result = await page.evaluate(i => {
                 const drop = document.querySelectorAll('.nav-drop')[i];
@@ -560,7 +572,10 @@ test.describe('nav — touch', () => {
         await page.waitForTimeout(100);
 
         // A real tap on a menu link inside the overlap must follow that link
-        // (before the fix it landed on the banner's text).
+        // (before the fix it landed on the banner's text). Wait for the
+        // navigation to COMMIT, not for the next page's 'load': the link is
+        // often Pricing, whose live feeds hang in CI and held 'load' past the
+        // timeout while the tap had already worked.
         const link = await page.evaluate(() => {
             const b = document.querySelector('.pp-consent-banner').getBoundingClientRect();
             for (const a of document.querySelectorAll('#nav-menu a[href]')) {
@@ -575,7 +590,8 @@ test.describe('nav — touch', () => {
         });
         expect(link, 'no menu link sits in the banner area — nothing to tap').not.toBeNull();
         await Promise.all([
-            page.waitForURL(u => u.href.split('#')[0] === link.href.split('#')[0], { timeout: 10000 }),
+            page.waitForURL(u => u.href.split('#')[0] === link.href.split('#')[0],
+                { timeout: 10000, waitUntil: 'commit' }),
             page.touchscreen.tap(link.x, link.y),
         ]);
     });
@@ -656,10 +672,27 @@ test.describe('nav — touch', () => {
                 await tap(page, page.locator(target.selector).first());
                 await page.waitForTimeout(250);
 
-                expect(await page.evaluate(() => !!document.querySelector('#nav-menu.open')),
+                // The tap navigates. If the read lands while the next page is
+                // replacing this one (WebKit, a loaded runner), the context is
+                // destroyed mid-evaluate: read again once the page has settled
+                // rather than fail on the timing.
+                const read = async () => {
+                    for (let i = 0; ; i++) {
+                        try {
+                            return await page.evaluate(() => ({
+                                open: !!document.querySelector('#nav-menu.open'),
+                                lock: document.body.style.overflow,
+                            }));
+                        } catch (e) {
+                            if (i >= 3 || !/context was destroyed|navigat/i.test(String(e))) throw e;
+                            await page.waitForLoadState('domcontentloaded');
+                        }
+                    }
+                };
+                const state = await read();
+                expect(state.open,
                     `panel stayed open over the page after tapping ${target.what} at ${width}px`).toBe(false);
-                expect(await page.evaluate(() => document.body.style.overflow),
-                    `scroll lock left on at ${width}px`).toBe('');
+                expect(state.lock, `scroll lock left on at ${width}px`).toBe('');
             }
         });
     }

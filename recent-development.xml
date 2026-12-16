@@ -29,6 +29,16 @@
     </item>
 
     <item>
+      <title>Every simulation now shows the date it was created, and the menus got a new look</title>
+      <link>https://parkersphysics.com/recent-development.html#menu-dates</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#menu-dates</guid>
+      <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Tools</category>
+      <description>&lt;p&gt;The &amp;quot;NEW&amp;quot; tags are gone from the menus, the section pages and the catalogue: 45 of 71 simulations wore one, and it never said how new. Every simulation now shows the date it first went live instead, taken from the site&amp;#39;s own history.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The Exoplanet Simulator is now in the Deep Space menu, under Stars, beside the Star Simulator.&lt;/li&gt;&lt;li&gt;Each menu section has its own colour, icons sit in small tiles, and the date of each simulation lines up at the right edge of its row. The columns are a little wider, so the one-line descriptions no longer wrap.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>The Moon page now uses JPL&#39;s own Moon: exact distance, phase and libration</title>
       <link>https://parkersphysics.com/recent-development.html#moon-de440</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#moon-de440</guid>
@@ -506,16 +516,6 @@
       <category>Platform</category>
       <category>Platform</category>
       <description>&lt;p&gt;Everything that ships is now recorded on one page, sprint by sprint, written for visitors rather than reviewers, with a feed you can subscribe to. The hand-written changelog it replaces had stopped in May.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/recent-development.html&quot;&gt;Open Recent Development&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/feedback.html&quot;&gt;Open Feedback&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>A daylight theme: white and blue while your Sun is up</title>
-      <link>https://parkersphysics.com/recent-development.html#light-theme</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#light-theme</guid>
-      <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Platform</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;Reading pages — the home page, the catalogue, the section hubs, pricing, the blog — now switch to a light theme between your local sunrise and sunset. A switch under the logo pins either one.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The simulations themselves stay dark on purpose: space is black.&lt;/li&gt;&lt;li&gt;Sunrise and sunset come from your saved location; without one the page uses 07:00–19:00 local time and says which.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

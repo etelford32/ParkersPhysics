@@ -47,6 +47,12 @@ jobs:
       - name: site sections gate
         run: node tests/site-sections.mjs
 
+      # Creation dates replaced the NEW badges (menu, hubs, catalog). One
+      # formatter, js/created-date.js — this pins it, including the
+      # west-of-Greenwich off-by-one a Date()-based version would have.
+      - name: creation date formatter
+        run: node tests/created-date.mjs
+
       # The five section hub pages are generated whole-file from
       # js/site-sections.js. A hand-edit or a stale bake would otherwise ship a
       # page that disagrees with the menu pointing at it.

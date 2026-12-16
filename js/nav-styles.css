@@ -163,8 +163,10 @@ nav {
     margin-left: 3px; vertical-align: middle; line-height: 1.4;
 }
 
-/* NEW badge — rendered as a small superscript pill so it reads as a
-   typographic mark next to the menu label, not a separate chip. */
+/* Status note (IN DEV · PRO PREVIEW) on a menu label. The NEW pill is gone
+   (2026-12-14): every simulation shows its creation date instead, `.ndl-date`
+   below. `.nav-badge-new` is kept for anything outside the menus still using it. */
+.nav-badge-note { background: rgba(0,200,200,.12); color: #3cd6d6; border-color: rgba(0,200,200,.28); }
 .nav-badge-new {
     display: inline-block;
     font-size: .48rem; font-weight: 800; letter-spacing: .10em;
@@ -371,6 +373,88 @@ html.theme-light .nav-drop-all:hover { color: var(--pl-blue-deep, #0b4aa8); }
     border-top: 1px solid rgba(255,255,255,.06); margin-top: 3px;
 }
 .nav-drop-section:first-child { border-top: none; margin-top: 0; padding-top: 4px; }
+
+/* ── Menu look, 2026-12 pass ──────────────────────────────────────────────
+ * Each section has an accent (`--nav-acc`) that tints the icon tiles and the
+ * section headers, so the seven panels are told apart at a glance. Icons sit
+ * in a small rounded tile; the panel gets a lit top edge. All of it is paint
+ * only — row heights move by ≤2px, and tests/nav-responsive.spec.js measures
+ * every panel against a 768px-tall screen.
+ *
+ * DATES: `.ndl-date` is the simulation's creation date (js/created-date.js),
+ * right-aligned in its own column with tabular figures so the column reads as
+ * a list of dates, not a row of labels. */
+.nav-drop-menu { --nav-acc: 255,210,122; }
+#navdrop-earth-orbit   { --nav-acc: 96,214,190; }
+#navdrop-space-weather { --nav-acc: 255,196,84; }
+#navdrop-local-space   { --nav-acc: 255,152,96; }
+#navdrop-deep-space    { --nav-acc: 178,150,255; }
+#navdrop-missions      { --nav-acc: 94,196,255; }
+#navdrop-research      { --nav-acc: 255,128,170; }
+#navdrop-tools         { --nav-acc: 170,182,204; }
+
+.nav-drop-menu {
+    background:
+        radial-gradient(120% 60% at 0% 0%, rgba(var(--nav-acc),.07), transparent 60%),
+        rgba(7,5,20,.97);
+    border-radius: 12px;
+    box-shadow: 0 18px 48px rgba(0,0,0,.78), inset 0 1px 0 rgba(255,255,255,.05);
+}
+/* The lit top edge. ::before is the hover bridge (see above) — never reuse it. */
+.nav-drop-menu::after {
+    content: ''; position: absolute; top: 0; left: 18px; right: 18px; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(var(--nav-acc),.55), transparent);
+    pointer-events: none;
+}
+.nav-drop-link { margin: 0 6px; border-radius: 8px; padding-left: 10px; padding-right: 10px; }
+/* Room for the date column without wrapping the one-line subs (measured:
+   at 312px most subs broke onto a second line and the Earth panel grew 140px). */
+.nav-drop-menu { min-width: 350px; }
+.nav-drop-col { min-width: 392px; }
+.ndl-icon {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: rgba(var(--nav-acc),.08);
+    border: 1px solid rgba(var(--nav-acc),.16);
+    color: rgb(var(--nav-acc)); opacity: .8;
+}
+.ndl-icon .pp-glyph { width: 17px; height: 17px; }
+.nav-drop-link:hover .ndl-icon,
+.nav-drop-link:focus-visible .ndl-icon { color: rgb(var(--nav-acc)); opacity: 1; background: rgba(var(--nav-acc),.15); border-color: rgba(var(--nav-acc),.34); }
+.nav-drop-link.active .ndl-icon { background: rgba(255,200,0,.12); border-color: rgba(255,200,0,.32); color: #ffd700; opacity: 1; }
+.ndl-body { min-width: 0; }
+.ndl-title { color: #d4d6de; }
+.ndl-sub { color: #646b80; }
+.nav-drop-link--child { padding: 3px 10px 3px 49px; }
+.nav-drop-link--child .ndl-icon { width: 15px; height: 15px; background: none; border: none; opacity: .65; }
+.nav-drop-link--child .ndl-icon .pp-glyph { width: 15px; height: 15px; }
+.nav-drop-section {
+    display: flex; align-items: center; gap: 7px;
+    color: rgba(var(--nav-acc),.72); padding-left: 16px;
+}
+.nav-drop-section::before {
+    content: ''; width: 10px; height: 2px; border-radius: 2px; flex-shrink: 0;
+    background: rgba(var(--nav-acc),.7);
+}
+.ndl-date {
+    margin-left: auto; padding-left: 14px; flex-shrink: 0; align-self: center;
+    font-size: .64rem; line-height: 1; white-space: nowrap; letter-spacing: .01em;
+    font-variant-numeric: tabular-nums; color: #5a6176;
+    transition: color .15s;
+}
+.nav-drop-link:hover .ndl-date, .nav-drop-link:focus-visible .ndl-date { color: #9aa1b4; }
+.nav-drop-link--child .ndl-date { font-size: .6rem; }
+.nav-drop-all { color: rgb(var(--nav-acc)); }
+
+html.theme-light .nav-drop-menu { background: rgba(255,255,255,.98); }
+html.theme-light .nav-drop-menu::after { background: linear-gradient(90deg, transparent, rgba(21,96,212,.35), transparent); }
+html.theme-light .ndl-icon { background: #eef4fd; border-color: #d6e3f3; }
+html.theme-light .nav-drop-link:hover .ndl-icon { background: #e1ecfc; border-color: #b9d2f6; }
+html.theme-light .nav-drop-link--child .ndl-icon { background: none; border: none; }
+html.theme-light .nav-drop-section { color: var(--pl-text-4, #50698b); }
+html.theme-light .nav-drop-section::before { background: var(--pl-blue, #1560d4); opacity: .55; }
+html.theme-light .ndl-date { color: var(--pl-text-4, #50698b); }
+html.theme-light .nav-drop-link:hover .ndl-date { color: var(--pl-text-2, #23405f); }
+html.theme-light .nav-badge-note { background: #e3f4fc; color: #075d91; border-color: #9fd2ef; }
 
 /* ── Animated hamburger burger ──────────────────────────────────────────── */
 .nav-burger {
@@ -603,8 +687,11 @@ html.theme-light .nav-drop-all:hover { color: var(--pl-blue-deep, #0b4aa8); }
     .nav-drop-col + .nav-drop-col { border-left: none; }
     .nav-drop-link--child { min-height: 44px; padding: 6px 12px 6px 36px; }
     .nav-drop-all { display: flex; align-items: center; min-height: 44px; margin: 4px 0 0; padding: 0 12px; }
-    .ndl-icon { font-size: .9rem; width: 18px; height: 18px; }
-    .ndl-icon .pp-glyph { width: 18px; height: 18px; }
+    .ndl-icon { font-size: .9rem; width: 24px; height: 24px; border-radius: 7px; }
+    .ndl-icon .pp-glyph { width: 15px; height: 15px; }
+    .nav-drop-link { margin: 0; }
+    .nav-drop-menu::after { display: none; }
+    .ndl-date { font-size: .6rem; padding-left: 10px; }
 
     /* Visual indicator for open dropdown */
     .nav-drop.open .nav-drop-btn:not(.active) {
