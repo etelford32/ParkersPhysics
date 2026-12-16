@@ -191,6 +191,7 @@ const NAV_ITEMS = {
     'local-space': [
         { section: 'Planets & moons' },
         { href: 'solar-system.html',   label: 'Solar System',   sub: 'The live orrery · every planet, today',   tier: 'public', icon: 'solar-system', id: 'solar', created: '2026-05-24' },
+        { href: 'mercury.html',        label: 'Mercury',        sub: 'Solar-wind sputtering · the sodium tail', tier: 'public', icon: 'planet', id: 'mercury', created: '2026-12-14' },
         { href: 'moon.html',           label: 'The Moon',       sub: 'Today’s phase · interior · land on it',   tier: 'public', icon: 'moon', created: '2026-04-10' },
         { href: 'colony.html',         label: 'Lunar Colony',   child: true, tier: 'public', icon: 'moon', id: 'colony', created: '2026-07-31' },
         { href: 'mars.html',           label: 'Real-Time Mars', sub: 'Perseverance on a NASA terrain globe',    tier: 'public', icon: 'planet', id: 'mars', created: '2026-08-06' },

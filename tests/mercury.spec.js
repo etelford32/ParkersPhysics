@@ -1,0 +1,312 @@
+// mercury.spec.js — browser gate for mercury.html
+//   env -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY -u http_proxy npx playwright test tests/mercury.spec.js
+// The page fetches nothing on boot; the L1 button's two SWPC products are mocked.
+import { test, expect } from '@playwright/test';
+
+test.describe.configure({ timeout: 150_000 });
+const NOISE = /supabase|Failed to load resource|ERR_|net::|favicon|GL Driver|GPU stall/i;
+
+async function boot(page, query = '') {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error' && !NOISE.test(m.text())) errors.push(m.text()); });
+    await page.goto('/mercury.html' + query);
+    await page.addStyleTag({ content: '.pp-consent-banner{display:none!important}' });
+    await page.waitForFunction(() => window.__mercury && window.__mercury.map, null, { timeout: 90_000 });
+    return errors;
+}
+const standoff = (page) => page.evaluate(() => window.__mercury.map.Rss);
+
+test('boots, traces the magnetosphere in a worker and draws it, with no errors', async ({ page }) => {
+    const errors = await boot(page);
+    await expect(page.locator('#mc-tiles .mc-tile')).toHaveCount(6);
+    const m = await page.evaluate(() => ({ mode: window.__mercury.mode, Rss: window.__mercury.map.Rss,
+        north: window.__mercury.map.cusp.N.mean, rate: window.__mercury.assembled.rates.ions.total }));
+    expect(m.mode).toBe('worker');
+    expect(m.north).toBeGreaterThan(55);
+    await expect(page.locator('#mc-tiles .mc-tile').nth(2)).toContainText(`${m.Rss.toFixed(2)} R_M`);
+    await expect(page.locator('#mc-status')).toContainText('traced in a worker');
+    // Every printed row carries a provenance badge
+    const rows = await page.locator('.mc-kv dd').count();
+    expect(await page.locator('.mc-kv dd .mc-kind').count()).toBe(rows);
+    // The 3D view drew something: the centre of the canvas is not the clear colour
+    await page.waitForTimeout(2500);
+    const lit = await page.evaluate(() => {
+        const st = window.__mercuryStage; st.render(0);
+        const gl = st.renderer.getContext();
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4 * 25);
+        let sum = 0;
+        for (let i = 0; i < 25; i++) { gl.readPixels(Math.round(w * (0.5 + 0.03 * (i % 5))), Math.round(h * (0.45 + 0.03 * Math.floor(i / 5))), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); sum += px[0] + px[1] + px[2]; }
+        return sum;
+    });
+    expect(lit).toBeGreaterThan(25 * 30);
+    await expect(page.locator('#mc-ledger tr')).toHaveCount(16);
+    // The overlay bar and the camera bar share the top edge of the view and must not cover each other.
+    const [ob, vb] = await Promise.all([page.locator('.mc-overbar').boundingBox(), page.locator('.mc-views').boundingBox()]);
+    expect(ob.x + ob.width <= vb.x || ob.y + ob.height <= vb.y || vb.y + vb.height <= ob.y).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('a CME pushes the magnetopause below the ground; a slow wind does not', async ({ page }) => {
+    await boot(page);
+    const slow = await standoff(page);
+    expect(slow).toBeGreaterThan(1);
+    await expect(page.locator('#mc-kv-mag')).toContainText('none');
+    await page.click('[data-preset="icme"]');
+    await page.waitForFunction((s) => window.__mercury.map.Rss !== s, slow);
+    expect(await standoff(page)).toBeLessThan(1);
+    await expect(page.locator('#mc-tiles')).toContainText('BELOW THE SURFACE');
+    const bare = await page.evaluate(() => window.__mercury.assembled.rates.ions.exposed);
+    expect(bare).toBeGreaterThan(1e26);
+});
+
+test('the overlay switch repaints the key; the theory yield raises the sputter rate', async ({ page }) => {
+    await boot(page);
+    await page.click('[data-overlay="topology"]');
+    await expect(page.locator('#mc-key')).toContainText('Cusp');
+    await page.click('[data-overlay="temp"]');
+    await expect(page.locator('#mc-key')).toContainText('720 K');
+    const ref = await page.evaluate(() => window.__mercury.assembled.sputter.YH);
+    await page.click('[data-yield="theory"]');
+    await page.waitForFunction((r) => window.__mercury.assembled.sputter.YH !== r, ref);
+    const th = await page.evaluate(() => window.__mercury.assembled.sputter.YH);
+    expect(th / ref).toBeGreaterThan(2.5);
+});
+
+test('the L1 wind is scaled and labelled; a dead feed leaves the wind alone and says so', async ({ page }) => {
+    let live = true;
+    await page.route('https://services.swpc.noaa.gov/**', (route) => {
+        if (!live) return route.fulfill({ status: 503, body: 'down' });
+        const url = route.request().url();
+        const t = '2026-12-14 12:00:00.000';
+        const body = url.includes('plasma')
+            ? [['time_tag', 'density', 'speed', 'temperature'], [t, '12.0', '520.0', '90000']]
+            : [['time_tag', 'bx_gsm', 'by_gsm', 'bz_gsm', 'lon_gsm', 'lat_gsm', 'bt'], [t, '2', '3', '-6.0', '0', '0', '9.0']];
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    await boot(page);
+    await page.click('#mc-live');
+    await expect(page.locator('#mc-live-note')).toContainText('520 km/s');
+    await expect(page.locator('#mc-live-note')).toContainText('heliolongitude');
+    await page.waitForFunction(() => window.__mercury.settings.wind.v === 520);
+    await expect(page.locator('#mc-kv-wind')).toContainText('measured');
+    // Negative control: the feed down — the wind stays what it was
+    live = false;
+    await page.click('[data-preset="fast"]');
+    await page.waitForFunction(() => window.__mercury.settings.wind.v === 700);
+    await page.click('#mc-live');
+    await expect(page.locator('#mc-live-note')).toContainText('did not answer');
+    expect(await page.evaluate(() => window.__mercury.settings.wind.v)).toBe(700);
+});
+
+test('without a worker the model runs on the page and says so', async ({ page }) => {
+    await boot(page, '?worker=0');
+    await expect(page.locator('#mc-status')).toContainText('traced on the page');
+    expect(await page.evaluate(() => window.__mercury.mode)).toBe('inline');
+    // the heat-flow field and the terminator landers also run inline
+    await page.waitForFunction(() => window.__mercury.thermalField && window.__mercury.term(), null, { timeout: 90_000 });
+    expect(await page.evaluate(() => window.__mercury.assembled.tempSource)).toBe('heat-flow');
+});
+
+const canvasInk = (page, id) => page.evaluate((id) => {
+    const c = document.getElementById(id), g = c.getContext('2d');
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0; for (let i = 0; i < d.length; i += 16) if (d[i] + d[i + 1] + d[i + 2] > 200) n++;
+    return n;
+}, id);
+
+test('the ground temperature is the heat-flow field: dusk warmer than dawn, the switch goes back to no storage', async ({ page }) => {
+    await boot(page);
+    await page.waitForFunction(() => window.__mercury.thermalField && window.__mercury.term(), null, { timeout: 90_000 });
+    await page.waitForFunction(() => window.__mercury.assembled.tempSource === 'heat-flow');
+    const t = await page.evaluate(() => {
+        const a = window.__mercury.assembled, T = a.cells.tempK, E = a.cells.tempEqK;
+        // equator band (rows 44, 45), hour angle just past dusk (+97.5°) and just before dawn (−97.5°)
+        const at = (arr, j) => 0.5 * (arr[44 * 72 + j] + arr[45 * 72 + j]);
+        const dusk = Math.floor((97.5 + 180) / 5), dawn = Math.floor((-97.5 + 180) / 5);
+        return { dusk: at(T, dusk), dawn: at(T, dawn), eqDusk: at(E, dusk), eqDawn: at(E, dawn) };
+    });
+    expect(t.dusk).toBeGreaterThan(t.dawn + 5);
+    expect(t.eqDusk).toBe(t.eqDawn);                    // no storage: mirror images (the control)
+    await expect(page.locator('#mc-kv-therm')).toContainText('K per hour');
+    for (const id of ['mc-chart-day', 'mc-chart-term', 'mc-chart-depth']) expect(await canvasInk(page, id)).toBeGreaterThan(200);
+    await page.click('[data-place="warm"]');
+    await expect(page.locator('#mc-day-note')).toContainText('rises 2 times');
+    await page.click('[data-thermal="instant"]');
+    await page.waitForFunction(() => window.__mercury.assembled.tempSource === 'instantaneous');
+    await page.click('[data-overlay="temp"]');
+    await expect(page.locator('#mc-key')).toContainText('no heat storage');
+});
+
+test('the plasma chain is drawn; the cold-beam switch changes the sputtering energies', async ({ page }) => {
+    await boot(page);
+    await expect(page.locator('#mc-plasma tr')).toHaveCount(4);
+    await expect(page.locator('#mc-kv-plasma')).toContainText('quasi-parallel');
+    const sheath = await page.evaluate(() => window.__mercury.assembled.sputter.EHkeV);
+    await page.click('[data-ionenergy="beam"]');
+    await page.waitForFunction((e) => window.__mercury.assembled.sputter.EHkeV !== e, sheath);
+    const beam = await page.evaluate(() => window.__mercury.assembled);
+    expect(beam.ionEnergy).toBe('beam');
+    expect(beam.sputter.EHkeV).toBeGreaterThan(sheath);
+    for (const id of ['mc-chart-spectrum', 'mc-chart-dline']) expect(await canvasInk(page, id)).toBeGreaterThan(200);
+});
+
+test('single paths are flown and drawn; the IMF sector flips which way the pick-up ions go', async ({ page }) => {
+    await boot(page);
+    await page.waitForFunction(() => window.__mercury.paths() && window.__mercuryStage.pathCount > 0, null, { timeout: 60_000 });
+    expect(await canvasInk(page, 'mc-chart-paths')).toBeGreaterThan(300);
+    await expect(page.locator('#mc-kv-paths')).toContainText('Na⁺ gyroradius');
+    // Ions born OUTSIDE the magnetopause feel the wind's convection field, E_z = v·B_y: the sector flips it.
+    // (Ions born inside are held by the planet's own field — they are not the test.)
+    const zSum = () => page.evaluate(() => {
+        const Rss = window.__mercury.map.Rss;
+        return window.__mercury.paths().chart.panels[1].paths
+            .filter(p => Math.hypot(p.pts[0][0], p.pts[0][1]) > 1.5 * Rss)
+            .reduce((s, p) => s + p.pts[Math.min(6, p.pts.length - 1)][1] - p.pts[0][1], 0);
+    });
+    const away = await zSum();
+    const before = await page.evaluate(() => window.__mercury.paths());
+    await page.click('[data-sector="-1"]');
+    await page.waitForFunction((b) => window.__mercury.paths() !== b && window.__mercury.settings.knobs.sector === -1, before);
+    await page.waitForFunction(() => window.__mercury.paths().chart.panels[1].sub.includes('toward'));
+    const toward = await zSum();
+    expect(Math.sign(away)).not.toBe(Math.sign(toward));
+});
+
+test('lighting and motion come from the model: sunlight follows the orbit, ions obey the loss cone, landings splash, the shadow is dark at 589 nm', async ({ page }) => {
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__mercuryStage && window.__mercuryStage.fx().rain, null, { timeout: 60_000 });
+    // Sunlight: the globe's illumination is (a/r)² at this orbit point, and moves with it.
+    const at = async (nu) => {
+        await page.click('[data-orbit="nu"]');
+        await page.locator('#mc-nu').fill(String(nu));
+        await page.locator('#mc-nu').dispatchEvent('input');
+        await page.waitForFunction((n) => Math.abs(window.__mercury.orbit.nuDeg - n) < 1e-6 && window.__mercury.assembled, nu);
+        await page.waitForTimeout(400);
+        return page.evaluate(() => ({ illum: window.__mercuryStage.fx().globeIllum, r: window.__mercury.orbit.rAU }));
+    };
+    const peri = await at(0), aph = await at(180);
+    expect(Math.abs(peri.illum - (0.38709831 / peri.r) ** 2)).toBeLessThan(1e-9);
+    expect(peri.illum / aph.illum).toBeCloseTo((aph.r / peri.r) ** 2, 6);
+    expect(peri.illum / aph.illum).toBeGreaterThan(2.2);
+    // Let the cusp ions run until both hemispheres have a sample.
+    await page.waitForFunction(() => {
+        const f = window.__mercuryStage.fx(); if (!f.rain) return false;
+        const b = f.rain.stats.byHemi;
+        return b.N.landed + b.N.mirrored > 150 && b.S.landed + b.S.mirrored > 150 && f.landings > 5;
+    }, null, { timeout: 90_000 });
+    const f = await page.evaluate(() => window.__mercuryStage.fx());
+    for (const h of ['N', 'S']) {
+        const ls = f.rain.lines.filter(l => l.hemi === h);
+        const pred = ls.reduce((s, l) => s + l.Btop / l.Bground, 0) / ls.length;
+        const st = f.rain.stats.byHemi[h], n = st.landed + st.mirrored;
+        // Lines are drawn with equal probability, so the drawn share estimates the line-averaged loss cone.
+        expect(Math.abs(st.landed / n - pred)).toBeLessThan(4 * Math.sqrt(pred * (1 - pred) / n) + 0.03);
+    }
+    expect(f.splashAtoms + f.flashes).toBeGreaterThan(0);
+    // 589 nm: some atoms sit in the shadow and are drawn dark; in 'by source' mode nothing is dark.
+    await page.waitForFunction(() => window.__mercuryStage.fx().naShadowed > 0, null, { timeout: 30_000 });
+    await page.click('[data-namode="source"]');
+    await page.waitForFunction(() => window.__mercuryStage.fx().naMode === 'source' && window.__mercuryStage.fx().naShadowed === 0);
+    await expect(page.locator('#mc-kv-motion')).toContainText('loss cone predicts');
+    expect(errors).toEqual([]);
+});
+
+test('fourth pass: Na⁺ are born from the Monte Carlo and flown live; the 10 µm camera and the bloom draw; the haze follows its layer', async ({ page }) => {
+    const errors = await boot(page, '?bloom=1');
+    await page.waitForFunction(() => window.__mercury.pickup && window.__mercury.pickup() && window.__mercury.pickup().summary().born > 20, null, { timeout: 90_000 });
+    const s = await page.evaluate(() => {
+        const pu = window.__mercury.pickup(), su = pu.summary(), f = window.__mercuryStage.fx();
+        // Every live ion started where an atom was ionised: inside the Monte Carlo's box, outside the planet.
+        const births = pu.ions.map(io => Math.hypot(...io.birth));
+        return { su, live: f.pickup.live, trail: f.pickup.trailSegs, births, haze: f.haze, bloom: f.bloom };
+    });
+    expect(s.live).toBe(s.su.live);
+    expect(s.trail).toBeGreaterThan(0);
+    expect(s.births.every(r => r >= 1 && r < 31)).toBe(true);
+    expect(s.su.born).toBeLessThanOrEqual(s.su.offered);
+    // Bloom forced on: the chain is built and the frame is not black (the black-stage scar).
+    await page.waitForFunction(() => window.__mercuryStage.fx().bloom === true, null, { timeout: 30_000 });
+    await page.locator('#mc-stage').scrollIntoViewIfNeeded();
+    // The 10 µm camera: the dayside goes from grey to the warm false-colour ramp.
+    const centre = async () => {
+        await page.evaluate(() => window.__mercuryStage.flyTo('dayside'));
+        await page.waitForTimeout(2500);
+        const png = await page.locator('#mc-stage canvas').screenshot();
+        return page.evaluate(async (b64) => {
+            const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+            const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+            const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+            const d = g.getImageData(Math.floor(img.width * 0.47), Math.floor(img.height * 0.5), 12, 12).data;
+            let r = 0, gg = 0, bb = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; bb += d[i + 2]; }
+            const n = d.length / 4; return [r / n, gg / n, bb / n];
+        }, png.toString('base64'));
+    };
+    const vis = await centre();
+    expect(vis[0] + vis[1] + vis[2]).toBeGreaterThan(90);
+    await page.click('[data-cam="ir"]');
+    await page.waitForFunction(() => window.__mercuryStage.fx().camMode === 'ir');
+    const ir = await centre();
+    expect(ir[0] - ir[2]).toBeGreaterThan(vis[0] - vis[2] + 40);
+    await expect(page.locator('#mc-kv-motion')).toContainText('10 µm camera');
+    // The haze rides the 589 nm mode and its own layer switch.
+    expect(s.haze.drawn).toBeGreaterThan(100);
+    await page.locator('[data-layer="haze"]').uncheck();
+    await page.waitForFunction(() => window.__mercuryStage.fx().haze.visible === false);
+    expect(errors).toEqual([]);
+});
+
+test('fifth pass: impacts are remembered, the foreshock leans to dawn, open lines flow, the tour flies and a drag ends it', async ({ page }) => {
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__mercuryStage && window.__mercuryStage.fx().impacts.count > 20 && window.__mercuryStage.fx().impacts.lit > 0, null, { timeout: 90_000 });
+    const f = await page.evaluate(() => window.__mercuryStage.fx());
+    expect(f.lines.open).toBeGreaterThan(0);
+    expect(f.lines.flow).toBe(true);
+    await expect(page.locator('#mc-kv-motion')).toContainText('Bow shock quasi-parallel');
+    await expect(page.locator('#mc-kv-motion')).toContainText('Ion impacts remembered');
+    await page.locator('[data-layer="impacts"]').uncheck();
+    await page.waitForFunction(() => window.__mercuryStage.fx().impactOn === 0);
+    // The foreshock in pixels: with only the shock drawn, its dawn flank is warmer than its dusk flank;
+    // with no field (the control) the two match.
+    await page.evaluate(() => { const s = window.__mercuryStage;
+        for (const k of ['lines', 'mp', 'wind', 'ions', 'na', 'haze', 'pickup', 'paths', 'terminator', 'overlay']) s.setLayer(k, false);
+        s.camera.position.set(14, 0.6, 0); s.controls.target.set(0, 0, 0); s.controls.update(); });
+    await page.locator('#mc-stage').scrollIntoViewIfNeeded();
+    const flanks = async () => {
+        await page.waitForTimeout(1500);
+        const pts = await page.evaluate(() => {
+            const s = window.__mercuryStage, cam = s.camera, rect = s.renderer.domElement.getBoundingClientRect();
+            // A point on each flank of the drawn shock, from the stage's own geometry (MSO −y is dawn).
+            const at = (ph) => { const v = cam.position.clone().set(...s.shockPoint(1.15, ph)).project(cam);
+                return [(v.x + 1) / 2 * rect.width, (1 - v.y) / 2 * rect.height]; };
+            return { dawn: at(Math.PI), dusk: at(0) };
+        });
+        const png = await page.locator('#mc-stage canvas').screenshot();
+        return page.evaluate(async ({ b64, pts }) => {
+            const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+            const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+            const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+            // Mean warmth (R − B) over each side of the frame, in a band through the shock's centre.
+            const y0 = Math.round(img.height * 0.2), y1 = Math.round(img.height * 0.55), half = Math.floor(img.width / 2);
+            const side = (x0) => { const d = g.getImageData(x0, y0, half, y1 - y0).data;
+                let w = 0; for (let i = 0; i < d.length; i += 4) w += d[i] - d[i + 2]; return w / (d.length / 4); };
+            const left = side(0), right = side(half);
+            const dawnLeft = pts.dawn[0] < pts.dusk[0];
+            return { dawn: dawnLeft ? left : right, dusk: dawnLeft ? right : left, dawnLeft };
+        }, { b64: png.toString('base64'), pts });
+    };
+    const on = await flanks();
+    await page.evaluate(() => window.__mercuryStage.setIMF(null));
+    const off = await flanks();
+    expect(Math.abs(off.dawn - off.dusk)).toBeLessThan(1.5);
+    expect((on.dawn - on.dusk) - (off.dawn - off.dusk)).toBeGreaterThan(2);
+    // The tour flies, and a drag on the view ends it.
+    await page.click('[data-tour]');
+    await page.waitForFunction(() => window.__mercuryStage.touring && window.__mercuryStage.touring.t > 0.3, null, { timeout: 30_000 });
+    const box = await page.locator('#mc-stage canvas').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.4);
+    await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.45, { steps: 4 }); await page.mouse.up();
+    await page.waitForFunction(() => window.__mercuryStage.touring === null, null, { timeout: 15_000 });
+    expect(errors).toEqual([]);
+});
