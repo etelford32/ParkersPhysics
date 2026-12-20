@@ -13,6 +13,10 @@ async function boot(page, query = '') {
     await page.goto('/mercury.html' + query);
     await page.addStyleTag({ content: '.pp-consent-banner{display:none!important}' });
     await page.waitForFunction(() => window.__mercury && window.__mercury.map, null, { timeout: 90_000 });
+    // MESSENGER's ground loads after the first frame (decode + a 3840×1920 upload): let it land
+    // before anything is timed or read, so a flight or a pixel read never straddles it.
+    await page.waitForFunction(() => { const el = document.getElementById('mc-surface-src');
+        return !window.__mercuryStage || (el && !/loading/.test(el.textContent)); }, null, { timeout: 90_000 });
     return errors;
 }
 const standoff = (page) => page.evaluate(() => window.__mercury.map.Rss);
@@ -331,8 +335,9 @@ test('sixth pass: close to the ground — the view centre is read on the ground,
         expect(Math.abs(r.g.hit.lst - lst), v).toBeLessThan(0.25);
         expect(Math.abs(r.g.hit.sunElevDeg), v).toBeLessThan(2);
         expect(r.hud).toContain('of the disc up');
-        // Every number in the readout carries its kind.
-        expect(await page.locator('#mc-ground .mc-kind').count()).toBe(5);
+        // Every number in the readout carries its kind (three more rows once MESSENGER's ground is drawn).
+        const real = await page.evaluate(() => window.__mercuryStage.surface.on);
+        expect(await page.locator('#mc-ground .mc-kind').count()).toBe(real ? 8 : 5);
     }
     // A wheel pushed far in cannot take the camera into the ground.
     const box = await page.locator('#mc-stage canvas').boundingBox();
@@ -346,4 +351,67 @@ test('sixth pass: close to the ground — the view centre is read on the ground,
     expect(await page.evaluate(() => document.getElementById('mc-legend').open)).toBe(false);
     expect(await page.evaluate(() => localStorage.getItem('mc-legend-open'))).toBe('0');
     expect(errors).toEqual([]);
+});
+
+const meanRGB = (page) => page.evaluate(() => {
+    const st = window.__mercuryStage; st.render(0);
+    const gl = st.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+    const x = Math.round(W * 0.2), y = Math.round(H * 0.2), w = Math.round(W * 0.6), h = Math.round(H * 0.6);
+    const px = new Uint8Array(4 * w * h); gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    let v = 0, v2 = 0; for (let i = 0; i < px.length; i += 4) { const l = px[i] + px[i + 1] + px[i + 2]; v += l; v2 += l * l; }
+    const n = w * h; return { mean: v / n, sd: Math.sqrt(v2 / n - (v / n) ** 2) };
+});
+
+test('MESSENGER ground: the real map and heights are drawn, read back in the readout, and a failure or ?surface=stat says so', async ({ page }) => {
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__mercuryStage && window.__mercuryStage.surface.loaded, null, { timeout: 90_000 });
+    await expect(page.locator('#mc-surface-src')).toContainText('MESSENGER');
+    await expect(page.locator('[data-surface]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.mc-stage-notes')).toContainText('Becker et al. 2016');
+    await expect(page.locator('#mc-surface-src .mc-kind')).toHaveText(/measured/i);
+    await page.locator('#mc-stage').scrollIntoViewIfNeeded();
+    await page.click('[data-view="dawn"]'); await page.waitForTimeout(2600);
+    await page.waitForFunction(() => !window.__mercuryStage.flying); await page.waitForTimeout(800);
+    // The readout's elevation IS the kernel's at the view centre's body longitude.
+    const r = await page.evaluate(async () => {
+        const S = await import('/js/mercury/surface.js');
+        const st = window.__mercuryStage, g = st.groundProbe(), sf = st.surface;
+        const lon = ((g.subsolarLonDeg + g.hit.hDeg) % 360 + 540) % 360 - 180;
+        return { z: S.elevationAt(sf.dem, g.hit.latDeg, lon), exag: sf.exag, hud: document.getElementById('mc-ground').innerText };
+    });
+    const m = r.hud.match(/Elevation ([+−])([\d,]+) m/);
+    expect(m, r.hud).toBeTruthy();
+    expect((m[1] === '−' ? -1 : 1) * Number(m[2].replace(/,/g, ''))).toBe(Math.round(r.z));
+    expect(r.hud).toMatch(/Slope [\d.]+° facing \d+°/);
+    expect(r.exag).toBe(1);                                   // true scale at the close-up views
+    // The picture changes with the switch, and comes back.
+    const on = await meanRGB(page);
+    await page.click('[data-surface]');
+    await expect(page.locator('[data-surface]')).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => window.__mercuryStage.surface.on)).toBe(false);
+    await expect(page.locator('#mc-surface-src')).toContainText('statistical');
+    const off = await meanRGB(page);
+    expect(Math.abs(on.mean - off.mean) + Math.abs(on.sd - off.sd)).toBeGreaterThan(1);
+    await page.waitForTimeout(400);
+    expect(await page.locator('#mc-ground').innerText()).toContain('statistical');
+    await page.click('[data-surface]');
+    const back = await meanRGB(page);
+    // Back to the real ground (atoms keep moving between reads: compared against the switch's own effect).
+    expect(Math.abs(back.mean - on.mean) + Math.abs(back.sd - on.sd)).toBeLessThan(0.3 * (Math.abs(on.mean - off.mean) + Math.abs(on.sd - off.sd)));
+    expect(errors).toEqual([]);
+});
+
+test('MESSENGER ground: a missing file keeps the statistical globe and says why; ?surface=stat fetches nothing', async ({ page }) => {
+    await page.route('**/data/mercury/dem-8ppd.bin.gz', (r) => r.fulfill({ status: 404, body: 'gone' }));
+    await boot(page);
+    await expect(page.locator('#mc-surface-src')).toContainText('failed to load', { timeout: 90_000 });
+    expect(await page.evaluate(() => window.__mercuryStage.surface)).toMatchObject({ loaded: false, on: false });
+    await expect(page.locator('[data-surface]')).toHaveAttribute('aria-pressed', 'false');
+    const page2 = await page.context().newPage();
+    let asked = 0;
+    page2.on('request', (q) => { if (q.url().includes('/data/mercury/')) asked++; });
+    await boot(page2, '?surface=stat');
+    await expect(page2.locator('#mc-surface-src')).toContainText('?surface=stat');
+    await expect(page2.locator('[data-surface]')).toHaveAttribute('aria-pressed', 'false');
+    expect(asked).toBe(0);
 });

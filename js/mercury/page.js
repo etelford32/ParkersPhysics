@@ -16,6 +16,7 @@ import { drawOrbitChart, drawYieldChart, drawEnergyChart, drawLatitudeChart, dra
     drawDepthChart, drawSpectrumChart, drawLineProfileChart, drawPathsChart, fmt, SERIES } from './charts.js';
 import * as TH from './thermal.js';
 import * as FX from './fx.js';
+import * as SURF from './surface.js';
 import { ION_HEATING, speedKms } from './plasma.js';
 import { flyNeutral, makeIonFields, pushIon, cuspIon } from './trajectories.js';
 import { buildModel, imfMSO, traceFromSurface, bowShockGeometry } from './magnetosphere.js';
@@ -658,6 +659,11 @@ function wire() {
         document.querySelectorAll('[data-namode]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
         if (stage) stage.setSodiumMode(b.dataset.namode);
     }));
+    document.querySelectorAll('[data-surface]').forEach(el => el.addEventListener('click', () => {
+        if (!stage || !stage.surface.loaded) return;
+        const on = el.getAttribute('aria-pressed') !== 'true';
+        el.setAttribute('aria-pressed', String(on)); stage.setSurfaceOn(on); showSurfaceStatus();
+    }));
     document.querySelectorAll('[data-layer]').forEach(el => el.addEventListener('change', () => stage && stage.setLayer(el.dataset.layer, el.checked)));
     document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => stage && stage.flyTo(b.dataset.view)));
     // The layer key folds away (it covers the lower left of the view); the choice is remembered.
@@ -751,9 +757,55 @@ function renderGround(dt) {
             const T = TH.fieldTemperature(thermalField, h.latDeg, sun.lonSS + h.hDeg, TH.phaseFromMeanAnomaly(orbit.M));
             rows.push(`Ground temperature <b>${Math.round(T)} K</b> (${Math.round(T - 273.15)} °C) ${badge('modelled')}`);
         } else rows.push(`Ground temperature: heat-flow field ${thermalStatus}`);
-        rows.push(`<span style="font-size:.62rem">Level ground, no terrain — the crater pattern is statistical, not Mercury's map.</span>`);
+        const sf = stage.surface;
+        if (sf.on && sf.dem) {
+            const lon = ((g.subsolarLonDeg + h.hDeg) % 360 + 540) % 360 - 180;
+            const z = SURF.elevationAt(sf.dem, h.latDeg, lon), sl = SURF.slopeAt(sf.dem, h.latDeg, lon);
+            rows.push(`Longitude <b>${Math.abs(lon).toFixed(1)}° ${lon >= 0 ? 'E' : 'W'}</b> ${badge('derived')}`);
+            rows.push(`Elevation <b>${z >= 0 ? '+' : '−'}${Math.abs(Math.round(z)).toLocaleString('en-US')} m</b> above the 2,439.4 km sphere ${badge('measured')}`);
+            rows.push(`Slope <b>${sl.slopeDeg.toFixed(1)}°</b> facing <b>${Math.round(sl.aspectDeg)}°</b> over ${sl.baselineKm.toFixed(0)} km ${badge('derived')}`);
+            rows.push(`<span style="font-size:.62rem">Heights: USGS MESSENGER stereo DEM in 5.3 km cells — its real detail is coarser than the cells, and nothing finer is drawn. Sunlight and temperature are for level ground; cast shadows are not yet modelled. Relief drawn ×${sf.exag.toFixed(1)}.</span>`);
+        } else rows.push(`<span style="font-size:.62rem">Level ground, no terrain — the crater pattern is statistical, not Mercury's map.</span>`);
     } else rows.push('The view centre is off the planet.');
     el.innerHTML = rows[0] + rows.slice(1).join('<br>');
+}
+
+// ── MESSENGER's ground (MERCURY_MESSENGER_PLAN.md M1) ─────────────────────────
+// Baked by scripts/build-mercury-surface.py; loaded after the first frame. A failure keeps the
+// statistical globe and SAYS so; ?surface=stat keeps it on purpose (the A/B).
+let surfaceStatus = 'not loaded';
+async function gunzipBytes(buf) {
+    const u8 = new Uint8Array(buf);
+    if (u8[0] !== 0x1f || u8[1] !== 0x8b) return u8;      // the host already decompressed it
+    return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+function showSurfaceStatus() {
+    const el = $('mc-surface-src'); if (!el) return;
+    const sf = stage && stage.surface;
+    el.innerHTML = sf && sf.on
+        ? `MESSENGER ${badge('measured')}`
+        : sf && sf.loaded ? 'statistical craters (not Mercury\'s map)'
+        : `statistical craters — MESSENGER map ${surfaceStatus}`;
+}
+async function loadSurface() {
+    const box = document.querySelector('[data-surface]');
+    if (new URLSearchParams(location.search).get('surface') === 'stat') {
+        surfaceStatus = 'not loaded (?surface=stat)'; if (box) box.setAttribute('aria-pressed', 'false'); showSurfaceStatus(); return;
+    }
+    surfaceStatus = 'loading…'; showSurfaceStatus();
+    try {
+        const base = 'data/mercury/';
+        const meta = await (await fetch(base + 'surface.json')).json();
+        const [demBuf, img] = await Promise.all([
+            fetch(base + meta.dem.file).then(r => { if (!r.ok) throw new Error(`DEM ${r.status}`); return r.arrayBuffer(); }),
+            new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('albedo map')); im.src = base + meta.albedo.file; }),
+        ]);
+        const dem = SURF.decodeDem(meta.dem, await gunzipBytes(demBuf));
+        stage.setSurface({ dem, albedoImage: img, meta });
+        stage.setSurfaceOn(!box || box.getAttribute('aria-pressed') === 'true');
+        surfaceStatus = 'loaded';
+    } catch (err) { surfaceStatus = `failed to load (${err.message})`; if (box) box.setAttribute('aria-pressed', 'false'); }
+    showSurfaceStatus();
 }
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
@@ -774,6 +826,7 @@ async function boot() {
     loadThermal();
     await recompute();
     if (!stage) return;
+    loadSurface();
     let last = performance.now(), visible = true;
     new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe($('mc-stage'));
     const frame = (now) => {

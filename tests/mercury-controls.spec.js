@@ -26,6 +26,10 @@ async function boot(page, query = '') {
     await page.goto('/mercury.html' + query);
     await page.addStyleTag({ content: '.pp-consent-banner{display:none!important}' });
     await page.waitForFunction(() => window.__mercury && window.__mercury.map && window.__mercuryHooks.settled(), null, { timeout: 90_000 });
+    // MESSENGER's ground loads after the first frame (decode + a 3840×1920 upload): let it land
+    // before anything is timed or read, so a flight or a pixel read never straddles it.
+    await page.waitForFunction(() => { const el = document.getElementById('mc-surface-src');
+        return !window.__mercuryStage || (el && !/loading/.test(el.textContent)); }, null, { timeout: 90_000 });
     return errors;
 }
 /** Set a range input the way a drag does (value + input event), then wait for the model. */

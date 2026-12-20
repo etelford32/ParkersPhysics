@@ -51,6 +51,7 @@ import { R_MERCURY_KM } from './orbit.js';
 import { magnetopauseR, bowShockGeometry } from './magnetosphere.js';
 import { AIRLESS_GLSL, OPPOSITION } from '../airless-body.js';
 import * as FX from './fx.js';
+import * as SURF from './surface.js';
 
 export const toScene = (x, y, z) => new THREE.Vector3(x, z, -y);
 
@@ -63,10 +64,25 @@ const BANDS = [
 ].map(b => ({ ...b, occ: bandOccupancy({ cellKm: b.cellKm }, MERCURY_CRATER_AGE_GA).occupancy }));
 
 const GLOBE_VS = /* glsl */`
+    // MESSENGER relief (surface.js): the vertex rides the DEM at the DRAWN exaggeration u_exag
+    // (0 when the statistical globe is shown). The mesh is Sun-fixed; the body turns under it.
+    uniform sampler2D u_dem;      // heights in km, surface.js heightHalfFloats
+    uniform float u_real, u_exag, u_subsolarLon, u_R;
     varying vec3 vMso;
+    varying vec3 vDir;
+    ${SURF.SURFACE_GLSL}
     void main() {
-        vMso = vec3(position.x, -position.z, position.y);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec3 dir = vec3(position.x, -position.z, position.y);
+        float h = 0.0;
+        if (u_real > 0.5 && u_exag > 0.0) {
+            float c = cos(u_subsolarLon), s = sin(u_subsolarLon);
+            vec3 Nb = vec3(c * dir.x - s * dir.y, s * dir.x + c * dir.y, dir.z);
+            h = surfHeightKm(u_dem, asin(clamp(Nb.z, -1.0, 1.0)), atan(Nb.y, Nb.x));
+        }
+        float r = 1.0 + u_exag * h / u_R;
+        vDir = dir;
+        vMso = dir * r;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position * r, 1.0);
     }
 `;
 const GLOBE_FS = /* glsl */`
@@ -87,7 +103,13 @@ const GLOBE_FS = /* glsl */`
     uniform float u_impactOn;
     uniform float u_sunAng;     // the Sun's true angular radius from Mercury (fx.sunLook), rad
     uniform float u_isoTone[8]; // fx.IR_ISOTHERMS through fx.irTone: the 10 µm camera's isotherms (−1 = unused)
+    uniform float u_real;       // 1: MESSENGER's ground (surface.js), 0: the statistical crater pattern
+    uniform sampler2D u_dem;    // heights, km
+    uniform vec2 u_demSize;
+    uniform sampler2D u_albTex; // MDIS LOI brightness (DN/255)
+    uniform float u_albMedian;  // the mosaic's own median DN/255: brightness is RELATIVE to it
     varying vec3 vMso;
+    varying vec3 vDir;
     // False-colour ramp for the 10 µm camera (display): black → red → orange → yellow → white.
     vec3 irRamp(float t) {
         vec3 c = mix(vec3(0.0), vec3(0.42, 0.04, 0.14), smoothstep(0.0, 0.35, t));
@@ -98,31 +120,58 @@ const GLOBE_FS = /* glsl */`
     ${CRATER_GLSL}
     ${AIRLESS_GLSL}
     ${FX.DISC_INSOLATION_GLSL}
+    ${SURF.SURFACE_GLSL}
+    float albedoDn(float lat, float lon) {
+        vec2 uv = surfUv(lat, lon);
+    #if __VERSION__ >= 300
+        // The longitude wraps: take the texture's gradients across the seam the short way.
+        vec2 gx = dFdx(uv), gy = dFdy(uv);
+        gx.x -= floor(gx.x + 0.5); gy.x -= floor(gy.x + 0.5);
+        return textureGrad(u_albTex, uv, gx, gy).r;
+    #else
+        return texture2D(u_albTex, uv).r;
+    #endif
+    }
     void main() {
-        vec3 N = normalize(vMso);
+        vec3 N = normalize(vDir);
         vec3 L = vec3(1.0, 0.0, 0.0);
         vec3 V = normalize(u_camMso - vMso);
         float c = cos(u_subsolarLon), s = sin(u_subsolarLon);
         vec3 Nb = vec3(c * N.x - s * N.y, s * N.x + c * N.y, N.z);
         vec3 Lb = vec3(c, s, 0.0);
         vec3 P = Nb * u_R;
-        vec2 b0 = crBand(P, Nb, Lb, ${BANDS[0].cellKm.toFixed(1)}, u_crOcc0, ${BANDS[0].seed.toFixed(1)}, u_R);
-        vec2 b1 = crBand(P, Nb, Lb, ${BANDS[1].cellKm.toFixed(1)}, u_crOcc1, ${BANDS[1].seed.toFixed(1)}, u_R);
-        vec2 b2 = crBand(P, Nb, Lb, ${BANDS[2].cellKm.toFixed(1)}, u_crOcc2, ${BANDS[2].seed.toFixed(1)}, u_R);
-        // The crater pattern MODULATES the level; the level is the geometric albedo.
-        float relAlbedo = (0.12 + 0.22 * (b0.x + b1.x) + 0.12 * b2.x) / 0.12;
+        float relAlbedo, shade;
+        vec3 Nl = N;              // the normal the light sees
+        float sunEl = asin(clamp(dot(N, L), -1.0, 1.0));
+        if (u_real > 0.5) {
+            // MESSENGER: brightness pattern from the LOI mosaic, slope from the DEM (TRUE slope —
+            // only the drawn height is exaggerated). Nothing below the grid's scale is synthesised.
+            vec3 Ns = surfNormal(u_dem, u_demSize, Nb, u_R);
+            Nl = vec3(c * Ns.x + s * Ns.y, -s * Ns.x + c * Ns.y, Ns.z);
+            relAlbedo = clamp(albedoDn(asin(clamp(Nb.z, -1.0, 1.0)), atan(Nb.y, Nb.x)) / u_albMedian, 0.15, 3.0);
+            shade = 1.0;
+        } else {
+            vec2 b0 = crBand(P, Nb, Lb, ${BANDS[0].cellKm.toFixed(1)}, u_crOcc0, ${BANDS[0].seed.toFixed(1)}, u_R);
+            vec2 b1 = crBand(P, Nb, Lb, ${BANDS[1].cellKm.toFixed(1)}, u_crOcc1, ${BANDS[1].seed.toFixed(1)}, u_R);
+            vec2 b2 = crBand(P, Nb, Lb, ${BANDS[2].cellKm.toFixed(1)}, u_crOcc2, ${BANDS[2].seed.toFixed(1)}, u_R);
+            // The crater pattern MODULATES the level; the level is the geometric albedo.
+            relAlbedo = (0.12 + 0.22 * (b0.x + b1.x) + 0.12 * b2.x) / 0.12;
+            shade = b0.y * b1.y * mix(1.0, b2.y, 0.6);
+            if (u_crDetail > 1.5) {
+                vec2 b3 = crBand(P, Nb, Lb, ${BANDS[3].cellKm.toFixed(1)}, u_crOcc3, ${BANDS[3].seed.toFixed(1)}, u_R);
+                vec2 b4 = crBand(P, Nb, Lb, ${BANDS[4].cellKm.toFixed(1)}, u_crOcc4, ${BANDS[4].seed.toFixed(1)}, u_R);
+                shade *= mix(1.0, b3.y, 0.5) * mix(1.0, b4.y, 0.4);
+                relAlbedo *= 1.0 + 0.2 * (b3.x + b4.x);
+            }
+        }
         // The Sun is a DISC (0.6–0.9° in radius here): it sets over a band ~70 km wide, not on a line.
-        float mu0 = discInsolation(asin(clamp(dot(N, L), -1.0, 1.0)), u_sunAng);
-        float mu = max(dot(N, V), 1e-3);
+        // On a slope the local horizon tilts; past the sphere's own terminator by more than ~3°
+        // (the highest relief's reach) nothing is lit. Cast shadows are NOT modelled (plan M3).
+        float mu0 = discInsolation(asin(clamp(dot(Nl, L), -1.0, 1.0)), u_sunAng)
+                  * smoothstep(-0.05, 0.0, sunEl + u_sunAng);
+        float mu = max(dot(Nl, V), 1e-3);
         float phase = acos(clamp(dot(L, V), -1.0, 1.0));
         float brdf = lommelSeeliger(mu0, mu) * oppositionSurge(phase, u_B0, u_hOpp);
-        float shade = b0.y * b1.y * mix(1.0, b2.y, 0.6);
-        if (u_crDetail > 1.5) {
-            vec2 b3 = crBand(P, Nb, Lb, ${BANDS[3].cellKm.toFixed(1)}, u_crOcc3, ${BANDS[3].seed.toFixed(1)}, u_R);
-            vec2 b4 = crBand(P, Nb, Lb, ${BANDS[4].cellKm.toFixed(1)}, u_crOcc4, ${BANDS[4].seed.toFixed(1)}, u_R);
-            shade *= mix(1.0, b3.y, 0.5) * mix(1.0, b4.y, 0.4);
-            relAlbedo *= 1.0 + 0.2 * (b3.x + b4.x);
-        }
         float radiance = u_albedo * relAlbedo * u_illum * brdf * shade;
         vec3 col = vec3(airlessTone(radiance, u_gain, u_stretch)) * vec3(1.0, 0.965, 0.92);
         col += vec3(0.045, 0.05, 0.065);                   // display floor: the night side is not black on screen
@@ -372,6 +421,11 @@ export function createStage(host) {
     irTex.magFilter = THREE.LinearFilter; irTex.minFilter = THREE.LinearFilter;
     irTex.wrapS = THREE.RepeatWrapping; irTex.needsUpdate = true;
     // Impact memory (fx.createImpactMap): every drawn landing, fading by an exact exponential.
+    const placeholderTex = (type) => {
+        const t = new THREE.DataTexture(type === THREE.HalfFloatType ? new Uint16Array(1) : new Uint8Array(4),
+            1, 1, type === THREE.HalfFloatType ? THREE.RedFormat : THREE.RGBAFormat, type);
+        t.needsUpdate = true; return t;
+    };
     const impacts = FX.createImpactMap();
     const impactData = new Uint8Array(impacts.nLon * impacts.nLat * 4);
     const impactTex = new THREE.DataTexture(impactData, impacts.nLon, impacts.nLat, THREE.RGBAFormat);
@@ -392,13 +446,40 @@ export function createStage(host) {
             u_irTex: { value: irTex }, u_camIR: { value: 0 },
             u_impact: { value: impactTex }, u_impactOn: { value: 1 },
             u_sunAng: { value: 0.0127 },
+            u_real: { value: 0 }, u_exag: { value: 0 },
+            u_dem: { value: placeholderTex(THREE.HalfFloatType) }, u_demSize: { value: new THREE.Vector2(1, 1) },
+            u_albTex: { value: placeholderTex(THREE.UnsignedByteType) }, u_albMedian: { value: 0.5 },
             u_isoTone: { value: FX.IR_ISOTHERMS.map(T => { const t = FX.irTone(T); return t > 0.01 && t < 0.999 ? t : -1; })
                 .concat(Array(8).fill(-1)).slice(0, 8) },
         },
         extensions: { derivatives: true },
     });
-    const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 120), globeMat);
+    // Fine enough that the drawn relief (×5 from far out) is carried by the vertices: 0.75° facets.
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 480, 240), globeMat);
     scene.add(globe);
+
+    // ── MESSENGER's ground (surface.js; MERCURY_MESSENGER_PLAN.md M1) ──────────────────
+    // The page hands the baked grids over once they have loaded; until then (or if they fail, or
+    // with ?surface=stat) the statistical crater pattern is drawn and the page says so.
+    const surface = { loaded: false, on: false, exag: 0, dem: null, meta: null };
+    function setSurface({ dem, albedoImage, meta }) {
+        const t = new THREE.DataTexture(SURF.heightHalfFloats(dem), dem.nx, dem.ny, THREE.RedFormat, THREE.HalfFloatType);
+        t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+        t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+        const a = new THREE.Texture(albedoImage);
+        a.colorSpace = THREE.NoColorSpace; a.wrapS = THREE.RepeatWrapping; a.wrapT = THREE.ClampToEdgeWrapping;
+        a.minFilter = THREE.LinearMipmapLinearFilter; a.magFilter = THREE.LinearFilter;
+        a.anisotropy = renderer.capabilities.getMaxAnisotropy(); a.needsUpdate = true;
+        const u = globeMat.uniforms;
+        u.u_dem.value = t; u.u_demSize.value.set(dem.nx, dem.ny);
+        u.u_albTex.value = a; u.u_albMedian.value = meta.albedo.median_dn / 255;
+        Object.assign(surface, { loaded: true, dem, meta });
+        setSurfaceOn(true);
+    }
+    function setSurfaceOn(on) {
+        surface.on = !!on && surface.loaded;
+        globeMat.uniforms.u_real.value = surface.on ? 1 : 0;
+    }
 
     const shellMat = (color, opacity) => new THREE.ShaderMaterial({
         vertexShader: SHELL_VS, fragmentShader: SHELL_FS, transparent: true, depthWrite: false,
@@ -899,6 +980,8 @@ export function createStage(host) {
         if (Math.abs(camera.near - near) > 1e-6) { camera.near = near; camera.updateProjectionMatrix(); }
         inv.copy(camera.position);
         globeMat.uniforms.u_camMso.value.set(inv.x, -inv.z, inv.y);
+        surface.exag = surface.on ? SURF.exaggerationAt(camera.position.length()) : 0;
+        globeMat.uniforms.u_exag.value = surface.exag;
         if (post && post.on) post.composer.render(dt); else renderer.render(scene, camera);
     }
 
@@ -914,8 +997,11 @@ export function createStage(host) {
         groundProbe() {
             const c = camera.position, d = new THREE.Vector3(); camera.getWorldDirection(d);
             const g = FX.groundUnderView([c.x, -c.z, c.y], [d.x, -d.z, d.y]);
-            return { ...g, sunAngDeg: sunlight.angRadiusDeg };
+            return { ...g, sunAngDeg: sunlight.angRadiusDeg, subsolarLonDeg: globeMat.uniforms.u_subsolarLon.value / Math.PI * 180 };
         },
+        setSurface, setSurfaceOn,
+        /** MESSENGER's ground: loaded, drawn, the drawn exaggeration and the grids. */
+        get surface() { return { loaded: surface.loaded, on: surface.on, exag: surface.exag, dem: surface.dem, meta: surface.meta }; },
         setBloom(on) { if (post) post.on = !!on; else if (on) initPost().catch(() => {}); },
         get bloomAvailable() { return !!post; }, get software() { return software; },
         get state() { return state; }, get pathCount() { return pathGroup.children.length; },

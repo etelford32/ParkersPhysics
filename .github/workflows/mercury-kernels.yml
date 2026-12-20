@@ -24,6 +24,11 @@ on:
       - 'js/moon-craters.js'
       - 'js/horizons.js'
       - 'tests/mercury-kernels.mjs'
+      - 'tests/mercury-surface.mjs'
+      - 'data/mercury/**'
+      - 'scripts/build-mercury-surface.py'
+      - 'js/seafloor/bathy.js'
+      - 'js/earth-terrain-detail.js'
       - 'tests/mercury.spec.js'
       - 'tests/mercury-controls.spec.js'
       - 'mercury.html'
@@ -37,6 +42,11 @@ on:
       - 'js/moon-craters.js'
       - 'js/horizons.js'
       - 'tests/mercury-kernels.mjs'
+      - 'tests/mercury-surface.mjs'
+      - 'data/mercury/**'
+      - 'scripts/build-mercury-surface.py'
+      - 'js/seafloor/bathy.js'
+      - 'js/earth-terrain-detail.js'
       - 'tests/mercury.spec.js'
       - 'tests/mercury-controls.spec.js'
       - 'mercury.html'
@@ -62,6 +72,8 @@ jobs:
           node-version: '22'
       - name: Mercury kernels
         run: node tests/mercury-kernels.mjs
+      - name: MESSENGER surface (the baked files and the frame gate)
+        run: node tests/mercury-surface.mjs
 
   browser:
     name: Mercury page + controls (Playwright, Chromium)

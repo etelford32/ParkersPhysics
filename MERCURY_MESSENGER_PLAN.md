@@ -1,6 +1,7 @@
 # Mercury from MESSENGER — real surface for mission planning
 
-Status: **PLAN, nothing built** (2026-12-20). Owner goal: mercury.html detailed
+Status: **M0 + M1 BUILT** (2026-12-20) — `scripts/build-mercury-surface.py`, `js/mercury/surface.js`,
+`tests/mercury-surface.mjs`; M2–M6 planned. Owner goal: mercury.html detailed
 enough to plan missions to Mercury. Today the globe's craters are a STATISTICAL
 pattern (`moon-craters.js` bands) and the page says so; every close-up number
 that depends on the ground (elevation, slope, shadow, sunlit hours) is missing.
@@ -29,11 +30,11 @@ from the bucket; §5 (poles) is the one phase that needs a host allowed.
 
 Measured on the DEM (every 32nd row × 16th column, 518,400 samples): **no
 nodata anywhere** (holes were filled upstream), range **−5,334 m … +4,359 m**,
-median −268 m. The south-polar rows vary by only ±0.1 km where the north pole
-varies by ~1 km: the southern high latitudes are **interpolated**, not measured
-(MESSENGER's orbit put periapsis over the north). The file carries no
-per-pixel quality layer, so the page must state coverage by latitude band,
-from the DEM paper, and must not quote a southern elevation as measured.
+median −268 m. ~~The southern high latitudes are interpolated~~ — CORRECTED
+2026-12-20 on the full bake: that came from one row at 89.5° S (a row that close
+to the pole is a tiny circle). Cell-to-cell relief on the 5.3 km grid is 46–68 m
+south of 55° S against 33–58 m north of 55° N, so the south is NOT smoother and
+no such claim is made. The file carries no per-pixel quality layer.
 
 The DEM's real resolving power is coarser than its 665 m posting (stereo +
 MLA tracks; the effective scale is km). Every readout prints the posting AND
@@ -68,9 +69,10 @@ Before drawing a pixel, prove the map and the page agree on WHERE things are.
 md5 of the full source verified while streaming) writes:
 - `data/mercury/dem-8ppd.bin.gz`: 2880×1440 int16 metres (5.3 km/px), BOX MEANS
   of 8×8 source pixels, row-delta + byte-shuffled (the sea-floor world-grid
-  encoding, read by its ONE decoder). ~2–4 MB.
-- `data/mercury/albedo-16ppd.webp` (5760×2880) from the LOI mosaic, box means,
-  with the stretch recorded.
+  encoding, read by its ONE decoder). (built: 4.6 MB).
+- `data/mercury/albedo-10ppd.jpg` (3840×1920, ≈4 km; 24×24 box means — 3840 stays
+  under the 4096 texture limit of many phones) from the LOI mosaic, JPEG q85.
+- Built sizes: DEM 4.6 MB, albedo 2.2 MB (6.8 MB, loaded after the first frame).
 Renderer (stage.js, which still computes no physics):
 - The globe becomes displaced relief through ONE `radiusAt` that every ground
   layer reads (the moon-relief / Mars anchoring rule), exaggeration printed and
@@ -88,9 +90,9 @@ Renderer (stage.js, which still computes no physics):
   below 5 km" (the Mars / sun.html rule). `?surface=stat` keeps today's globe as
   the A/B.
 - Ground HUD: elevation (measured, DEM, with posting), slope and aspect
-  (derived), and "the southern high latitudes are interpolated" where it applies.
-- Hover / click picks a lat/lon on the real ground (analytic ray–sphere, then
-  the DEM; the EarthView antipode lesson).
+  (derived).
+- NOT built in M1: hover / click picking of a lat/lon on the real ground (the
+  readout reads the view centre only).
 
 ### M2 — Close-ups (regional tiles on demand)
 
@@ -133,7 +135,7 @@ Permanently shadowed regions and the radar-bright (ice) deposits are a prime
 mission target. Needed: MLA polar topography + published PSR / illumination
 maps from **pds-geosciences.wustl.edu** (blocked here — ask to allow it when
 this phase starts). Until then: the bucket's 250 m polar MDIS mosaics + our own
-M3 illumination run on the 665 m DEM, NORTH ONLY (south is interpolated). Gate
+M3 illumination run on the 665 m DEM. Gate
 our PSR map against the published one once it can be fetched.
 
 ### M6 — Mission geometry (beyond MESSENGER's map)
