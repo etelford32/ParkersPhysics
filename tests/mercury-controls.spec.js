@@ -395,7 +395,7 @@ test('overlays, the 10 µm camera, the sodium colouring and the bloom each chang
 test('every camera view flies somewhere different and lands; a drag ends a flight', async ({ page }) => {
     const errors = await boot(page);
     const views = await page.evaluate(() => Array.from(document.querySelectorAll('[data-view]')).map(e => e.dataset.view));
-    expect(views.length).toBe(7);
+    expect(views.length).toBe(9);
     const landed = {};
     for (const v of views) {
         await page.click(`[data-view="${v}"]`);

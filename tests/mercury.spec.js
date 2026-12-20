@@ -310,3 +310,40 @@ test('fifth pass: impacts are remembered, the foreshock leans to dawn, open line
     await page.waitForFunction(() => window.__mercuryStage.touring === null, null, { timeout: 15_000 });
     expect(errors).toEqual([]);
 });
+
+test('sixth pass: close to the ground — the view centre is read on the ground, the terminators sit at 06:00 and 18:00, the camera stays out of the rock', async ({ page }) => {
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__mercury.thermalField, null, { timeout: 90_000 });
+    await page.locator('#mc-stage').scrollIntoViewIfNeeded();
+    const land = async (v) => { await page.click(`[data-view="${v}"]`); await page.waitForTimeout(2600);
+        await page.waitForFunction(() => !window.__mercuryStage.flying); await page.waitForTimeout(600);
+        return page.evaluate(() => ({ g: window.__mercuryStage.groundProbe(), hud: document.getElementById('mc-ground').innerText,
+            hidden: document.getElementById('mc-ground').hidden })); };
+    // From the overview the readout stays out of the way.
+    expect((await land('overview')).hidden).toBe(true);
+    const ss = await land('subsolar');
+    expect(ss.hidden).toBe(false);
+    expect(ss.g.altKm).toBeLessThan(2000);
+    expect(ss.g.hit.sunElevDeg).toBeGreaterThan(70);
+    expect(ss.hud).toMatch(/Ground temperature \d+ K/);
+    for (const [v, lst] of [['dawn', 6], ['dusk', 18]]) {
+        const r = await land(v);
+        expect(Math.abs(r.g.hit.lst - lst), v).toBeLessThan(0.25);
+        expect(Math.abs(r.g.hit.sunElevDeg), v).toBeLessThan(2);
+        expect(r.hud).toContain('of the disc up');
+        // Every number in the readout carries its kind.
+        expect(await page.locator('#mc-ground .mc-kind').count()).toBe(5);
+    }
+    // A wheel pushed far in cannot take the camera into the ground.
+    const box = await page.locator('#mc-stage canvas').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 25; i++) { await page.mouse.wheel(0, -600); await page.waitForTimeout(30); }
+    await page.waitForTimeout(800);
+    const r = await page.evaluate(() => window.__mercuryStage.camera.position.length());
+    expect(r).toBeGreaterThanOrEqual(1.0099);
+    // The layer key folds away and remembers it.
+    await page.click('#mc-legend summary');
+    expect(await page.evaluate(() => document.getElementById('mc-legend').open)).toBe(false);
+    expect(await page.evaluate(() => localStorage.getItem('mc-legend-open'))).toBe('0');
+    expect(errors).toEqual([]);
+});

@@ -746,4 +746,64 @@ console.log('\nfx.js fifth pass');
     ok(`the tour is continuous (its largest step halves with the time step: ${maxJump.toFixed(3)} → ${half.toFixed(3)} R_M), holds still, arrives exactly and stays ${minR.toFixed(2)} R_M from the centre`);
 }
 
+console.log('\nfx.js sixth pass — close to the ground');
+{
+    // 1. The GLSL disc insolation IS thermal.js's, transliterated back and run.
+    const src = Fx.DISC_INSOLATION_GLSL;
+    const body = src.slice(src.indexOf('{') + 1, src.lastIndexOf('}'))
+        .replace(/float /g, 'let ').replace(/\bsin\(/g, 'Math.sin(').replace(/\bsqrt\(/g, 'Math.sqrt(')
+        .replace(/\bacos\(/g, 'Math.acos(').replace(/\bmax\(/g, 'Math.max(').replace(/(\d)\.0\b/g, '$1');
+    const glsl = new Function('e', 'a', body);
+    let worst = 0;
+    for (const a of [0.0105, 0.0127, 0.0158]) for (let k = -60; k <= 60; k++) {
+        const e = a * k / 40;
+        worst = Math.max(worst, Math.abs(glsl(e, a) - Th.discInsolation(e, a)));
+    }
+    assert.ok(worst < 1e-12, `GLSL = JS (${worst})`);
+    // The finite disc softens the terminator over ±a: at the centre's sunset, half the disc
+    // shines and the level ground still gets light (a point Sun gives exactly zero there).
+    const a = 0.0127;
+    assert.ok(Th.discInsolation(0, a) > 0 && Math.max(0, Math.sin(0)) === 0);
+    close(Th.discVisibleFraction(0, a), 0.5, 1e-12, 'half the disc at the centre\'s sunset');
+    const bandKm = 2 * a * 2439.7;
+    assert.ok(bandKm > 50 && bandKm < 80, `sunset band ${bandKm} km`);
+    ok(`the globe's finite-disc terminator is thermal.js discInsolation exactly (worst ${worst.toExponential(1)}); the band is ${bandKm.toFixed(0)} km wide at the mean distance`);
+
+    // 2. The ground under the view: exact geometry.
+    let g = Fx.groundUnderView([3, 0, 0], [-1, 0, 0]);
+    close(g.hit.sunElevDeg, 90, 1e-12, 'subsolar'); close(g.hit.lst, 12, 1e-12, 'noon');
+    close(g.altKm, 2 * O.R_MERCURY_KM, 1e-6, "altitude"); close(g.hit.rangeKm, 2 * O.R_MERCURY_KM, 1e-6, 'range');
+    g = Fx.groundUnderView([0, 2, 0], [0, -1, 0]);                       // over the dusk terminator
+    close(g.hit.hDeg, 90, 1e-12, 'dusk hour angle'); close(g.hit.lst, 18, 1e-12, 'dusk 18:00'); close(g.hit.sunElevDeg, 0, 1e-12, 'Sun on the horizon');
+    g = Fx.groundUnderView([0, -2, 0], [0, 1, 0]);
+    close(g.hit.lst, 6, 1e-12, 'dawn 06:00');
+    g = Fx.groundUnderView([Math.SQRT1_2 * 2, 0, Math.SQRT1_2 * 2], [-1, 0, -1]);
+    close(g.hit.latDeg, 45, 1e-9, 'latitude'); close(g.hit.sunElevDeg, 45, 1e-9, 'sun elevation = 90 − zenith');
+    assert.equal(Fx.groundUnderView([0, 2, 0], [0, 1, 0]).hit, null, 'looking away misses');
+    ok('the ground under the view: subsolar noon, dusk 18:00 and dawn 06:00 on the terminator, latitude and Sun elevation exact');
+
+    // 3. The flight between two close views goes AROUND the planet; a straight line goes through it.
+    const dawnV = { pos: [0.62, 0.34, 1.26], target: [0, 0.08, 1] }, duskV = { pos: [0.62, 0.34, -1.26], target: [0, 0.08, -1] };
+    let minR = Infinity, minLin = Infinity;
+    for (let k = 0; k <= 1000; k++) {
+        const e = k / 1000;
+        minR = Math.min(minR, Math.hypot(...Fx.orbitFlightAt(dawnV, duskV, e).pos));
+        minLin = Math.min(minLin, Math.hypot(...dawnV.pos.map((v, i) => v + (duskV.pos[i] - v) * e)));
+    }
+    const r0 = Math.hypot(...dawnV.pos);
+    assert.ok(minR >= r0 - 1e-9, `never below the ends (${minR})`);
+    assert.ok(minLin < 1, `negative control: the chord enters the planet (${minLin})`);
+    assert.deepEqual(Fx.orbitFlightAt(dawnV, duskV, 1).pos.map(v => +v.toFixed(12)), duskV.pos);
+    // Clearance: a point inside is pushed out radially; one outside is untouched.
+    close(Math.hypot(...Fx.clearGround([0.5, 0, 0])), 1 + Fx.CLEARANCE_RM, 1e-12, 'pushed out');
+    assert.deepEqual(Fx.clearGround([2, 0, 0]), [2, 0, 0]);
+    ok(`a flight dawn → dusk terminator stays ${minR.toFixed(3)} R_M from the centre (the chord dips to ${minLin.toFixed(2)} — inside the rock)`);
+
+    // 4. Sprite caps: an atom stops growing and keeps its brightness; the haze fades as (cap/size)².
+    assert.deepEqual(Fx.spriteCap(10, 14, false), { px: 10, k: 1 });
+    assert.deepEqual(Fx.spriteCap(28, 14, false), { px: 14, k: 1 });
+    close(Fx.spriteCap(144, 72, true).k, 0.25, 1e-12, 'haze fade');
+    ok('close-up caps: atoms stay markers, the haze kernel fades where it cannot be drawn');
+}
+
 console.log(`\n${passed} checks passed`);

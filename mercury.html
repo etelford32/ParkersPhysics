@@ -63,7 +63,17 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 .mc-overbar { position:absolute; left:10px; top:10px; display:flex; flex-direction:column; gap:6px; z-index:2; max-width:calc(50% - 16px); }
 .mc-overbar .mc-seg, .mc-views .mc-seg { flex-wrap:wrap; }
 .mc-views .mc-seg { justify-content:flex-end; }
-.mc-overbar .mc-seg { background:rgba(6,9,20,.82); }
+.mc-overbar .mc-seg, .mc-views .mc-seg { background:rgba(6,9,20,.86); backdrop-filter:blur(3px); }
+/* The ground under the view: shown only close in (page.js renderGround). */
+#mc-ground { background:rgba(6,9,20,.86); border:1px solid rgba(255,255,255,.12); border-radius:9px; padding:7px 10px; font-size:.7rem; color:#aab3cb; line-height:1.55; min-width:220px; }
+#mc-ground[hidden] { display:none; }
+#mc-ground b { color:#f3f5ff; font-weight:600; font-variant-numeric:tabular-nums; }
+#mc-ground .mc-gh { font-size:.62rem; letter-spacing:.08em; text-transform:uppercase; color:#8a93ad; margin-bottom:2px; }
+.mc-legend summary { cursor:pointer; color:#e6ebfa; font-size:.72rem; list-style:none; user-select:none; }
+.mc-legend summary::-webkit-details-marker { display:none; }
+.mc-legend summary::before { content:'▾ '; color:#7fb0ff; }
+.mc-legend:not([open]) summary::before { content:'▸ '; }
+.mc-legend[open] summary { margin-bottom:4px; }
 .mc-views { position:absolute; right:10px; top:10px; z-index:2; display:flex; flex-direction:column; gap:6px; align-items:flex-end; max-width:calc(50% - 16px); }
 .mc-legend { position:absolute; left:10px; bottom:10px; z-index:2; background:rgba(6,9,20,.82); border:1px solid rgba(255,255,255,.1); border-radius:9px; padding:8px 10px; font-size:.7rem; color:#aab3cb; max-width:min(560px, calc(100% - 20px)); line-height:1.5; }
 .mc-legend .mc-row { display:flex; gap:4px 12px; flex-wrap:wrap; }
@@ -173,10 +183,12 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
     <div class="mc-views">
       <div class="mc-seg" role="group" aria-label="Camera">
         <button data-view="overview">Overview</button><button data-view="dayside">Dayside</button>
-        <button data-view="north">North cusp</button><button data-view="south">South cusp</button><button data-view="tail">Tail</button><button data-view="dawn">Dawn terminator</button><button data-view="limb">Sun over the limb</button><button data-tour title="A flight through the views; any drag or zoom ends it">▶ Tour</button>
+        <button data-view="north">North cusp</button><button data-view="south">South cusp</button><button data-view="tail">Tail</button><button data-view="subsolar" title="About 1000 km above the ground, looking down at the hottest ground">Subsolar close-up</button><button data-view="dawn" title="Low over the day side, looking across the dawn terminator">Dawn terminator</button><button data-view="dusk" title="Low over the day side, looking across the dusk terminator">Dusk terminator</button><button data-view="limb">Sun over the limb</button><button data-tour title="A flight through the views; any drag or zoom ends it">▶ Tour</button>
       </div>
+      <div id="mc-ground" hidden aria-live="off"></div>
     </div>
-    <div class="mc-legend">
+    <details class="mc-legend" id="mc-legend" open>
+      <summary>Layers &amp; key</summary>
       <div class="mc-row">
         <label><input type="checkbox" data-layer="lines" checked><i class="line" style="background:#6f7fa6"></i>closed field</label>
         <label><i class="line" style="background:#e76624"></i>cusp (open, dayside)</label>
@@ -210,7 +222,7 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
       </div>
       <div class="mc-key" id="mc-key"></div>
       <div style="margin-top:4px">Sun to the right (+x). Model vs display: see below the view.</div>
-    </div>
+    </details>
     <div id="mc-status">Starting…</div>
     </div>
     <div class="mc-stage-notes">

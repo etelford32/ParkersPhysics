@@ -660,6 +660,12 @@ function wire() {
     }));
     document.querySelectorAll('[data-layer]').forEach(el => el.addEventListener('change', () => stage && stage.setLayer(el.dataset.layer, el.checked)));
     document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => stage && stage.flyTo(b.dataset.view)));
+    // The layer key folds away (it covers the lower left of the view); the choice is remembered.
+    const leg = $('mc-legend');
+    if (leg) {
+        try { if (localStorage.getItem('mc-legend-open') === '0') leg.open = false; } catch {}
+        leg.addEventListener('toggle', () => { try { localStorage.setItem('mc-legend-open', leg.open ? '1' : '0'); } catch {} });
+    }
     document.querySelectorAll('[data-tour]').forEach(b => b.addEventListener('click', () => stage && stage.startTour()));
     $('mc-speed').addEventListener('input', (ev) => { $('mc-speed-o').textContent = `${ev.target.value} min/s`; });
     window.addEventListener('resize', () => { if (assembled) drawCharts(); });
@@ -718,6 +724,38 @@ function renderLedger() {
     $('mc-ledger').innerHTML = rows.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`).join('');
 }
 
+// ── The ground under the view (close in) ─────────────────────────────────────
+// Geometry is exact (fx.groundUnderView on the stage's own camera); the incident
+// sunlight uses the finite solar disc (thermal.js absorbedFlux, albedo 0); the
+// temperature is the heat-flow field read at that place and moment (modelled).
+const GROUND_HUD_MAX_KM = 3000;
+let groundClock = 0;
+function renderGround(dt) {
+    groundClock += dt; if (groundClock < 0.25) return; groundClock = 0;
+    const el = $('mc-ground'); if (!el || !stage || !orbit) return;
+    const g = stage.groundProbe();
+    if (!(g.altKm < GROUND_HUD_MAX_KM)) { el.hidden = true; return; }
+    el.hidden = false;
+    const rows = [`<div class="mc-gh">Close to the ground</div>`, `Camera altitude <b>${Math.round(g.altKm).toLocaleString('en-US')} km</b> ${badge('derived')}`];
+    if (g.hit) {
+        const h = g.hit, lst = h.lst, hh = Math.floor(lst), mm = Math.floor((lst - hh) * 60);
+        const lat = `${Math.abs(h.latDeg).toFixed(1)}° ${h.latDeg >= 0 ? 'N' : 'S'}`;
+        const aRad = g.sunAngDeg * DEG;
+        const up = TH.discVisibleFraction(h.sunElevDeg * DEG, aRad);
+        const flux = TH.absorbedFlux(h.latDeg, h.hDeg, { lonSS: 0, rAU: orbit.rAU, angRadius: aRad }, { albedo: 0 });
+        rows.push(`View centre <b>${lat}</b> · local solar time <b>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</b> ${badge('derived')}`);
+        rows.push(`Sun's centre <b>${h.sunElevDeg.toFixed(2)}°</b> above the horizon · <b>${Math.round(100 * up)}%</b> of the disc up ${badge('derived')}`);
+        rows.push(`Sunlight on level ground <b>${Math.round(flux).toLocaleString('en-US')} W/m²</b> ${badge('derived')}`);
+        if (thermalField) {
+            const sun = TH.sunAtMeanAnomaly(orbit.M);
+            const T = TH.fieldTemperature(thermalField, h.latDeg, sun.lonSS + h.hDeg, TH.phaseFromMeanAnomaly(orbit.M));
+            rows.push(`Ground temperature <b>${Math.round(T)} K</b> (${Math.round(T - 273.15)} °C) ${badge('modelled')}`);
+        } else rows.push(`Ground temperature: heat-flow field ${thermalStatus}`);
+        rows.push(`<span style="font-size:.62rem">Level ground, no terrain — the crater pattern is statistical, not Mercury's map.</span>`);
+    } else rows.push('The view centre is off the planet.');
+    el.innerHTML = rows[0] + rows.slice(1).join('<br>');
+}
+
 // ── Boot ─────────────────────────────────────────────────────────────────────
 async function boot() {
     syncWindInputs(); wire(); renderLedger();
@@ -758,6 +796,7 @@ async function boot() {
         stage.stepDisplay(dt);
         stage.render(dt);
         renderMotion();
+        renderGround(dt);
     };
     requestAnimationFrame(frame);
 }
@@ -787,7 +826,7 @@ function renderMotion() {
     }
     if (foreshock) rows.push(['Bow shock quasi-parallel (foreshock)', `${(100 * foreshock.share).toFixed(0)}% of the dayside shock · θ_Bn ${foreshock.noseThetaDeg.toFixed(0)}° at the nose`, 'derived', `θ_Bn < ${FX.FORESHOCK.thetaDeg}° against the IMF, area-weighted`]);
     if (f.impacts) rows.push(['Ion impacts remembered', `${f.impacts.lit} cells lit · ${f.impacts.count} landings so far`, 'modelled', `energy per area, fading with τ = ${f.impacts.tauS} s (display)`]);
-    if (f.camMode === 'ir') rows.push(['10 µm camera', `Planck radiance of the model ground · 700 K → 1, ${FX.IR_CAMERA.decades} decades`, 'derived', 'emissivity 1 (assumed)']);
+    if (f.camMode === 'ir') rows.push(['10 µm camera', `Planck radiance of the model ground · 700 K → 1, ${FX.IR_CAMERA.decades} decades`, 'derived', 'emissivity 1 (assumed); isotherms every 100 K; the 589 nm haze is not drawn — it is invisible at 10 µm']);
     rows.push(['Sodium thrown up by landings now', `${f.splashAtoms} atoms in flight`, 'modelled', `drawn ${FX.SPLASH.atomsPerLanding} per landing · ${FX.SPLASH.timeScale}× time`]);
     $('mc-kv-motion').innerHTML = kv(rows);
 }

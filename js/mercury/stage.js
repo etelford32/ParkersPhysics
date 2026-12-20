@@ -58,6 +58,8 @@ export const toScene = (x, y, z) => new THREE.Vector3(x, z, -y);
 export const MERCURY_CRATER_AGE_GA = 4.0;
 const BANDS = [
     { cellKm: 520, seed: 11.0 }, { cellKm: 260, seed: 23.0 }, { cellKm: 130, seed: 37.0 },
+    // Finer bands for the close-up views (sixth pass); skipped on software renderers (u_crDetail).
+    { cellKm: 65, seed: 53.0 }, { cellKm: 32, seed: 71.0 },
 ].map(b => ({ ...b, occ: bandOccupancy({ cellKm: b.cellKm }, MERCURY_CRATER_AGE_GA).occupancy }));
 
 const GLOBE_VS = /* glsl */`
@@ -74,7 +76,8 @@ const GLOBE_FS = /* glsl */`
     uniform float u_subsolarLon;
     uniform vec3 u_camMso;
     uniform float u_R;
-    uniform float u_crOcc0; uniform float u_crOcc1; uniform float u_crOcc2;
+    uniform float u_crOcc0; uniform float u_crOcc1; uniform float u_crOcc2; uniform float u_crOcc3; uniform float u_crOcc4;
+    uniform float u_crDetail;   // 1: the three coarse bands; 2: all five (GPU)
     uniform float u_albedo;     // geometric albedo (fx.js MERCURY_PHOTOMETRY)
     uniform float u_illum;      // sunlight / sunlight at the mean distance (fx.js sunLook)
     uniform float u_gain; uniform float u_stretch; uniform float u_B0; uniform float u_hOpp;
@@ -82,6 +85,8 @@ const GLOBE_FS = /* glsl */`
     uniform float u_camIR;      // 0 visible, 1 the 10 µm camera
     uniform sampler2D u_impact; // fx.createImpactMap tone (energy per area, log), in R
     uniform float u_impactOn;
+    uniform float u_sunAng;     // the Sun's true angular radius from Mercury (fx.sunLook), rad
+    uniform float u_isoTone[8]; // fx.IR_ISOTHERMS through fx.irTone: the 10 µm camera's isotherms (−1 = unused)
     varying vec3 vMso;
     // False-colour ramp for the 10 µm camera (display): black → red → orange → yellow → white.
     vec3 irRamp(float t) {
@@ -92,6 +97,7 @@ const GLOBE_FS = /* glsl */`
     }
     ${CRATER_GLSL}
     ${AIRLESS_GLSL}
+    ${FX.DISC_INSOLATION_GLSL}
     void main() {
         vec3 N = normalize(vMso);
         vec3 L = vec3(1.0, 0.0, 0.0);
@@ -105,11 +111,18 @@ const GLOBE_FS = /* glsl */`
         vec2 b2 = crBand(P, Nb, Lb, ${BANDS[2].cellKm.toFixed(1)}, u_crOcc2, ${BANDS[2].seed.toFixed(1)}, u_R);
         // The crater pattern MODULATES the level; the level is the geometric albedo.
         float relAlbedo = (0.12 + 0.22 * (b0.x + b1.x) + 0.12 * b2.x) / 0.12;
-        float mu0 = max(dot(N, L), 0.0);
+        // The Sun is a DISC (0.6–0.9° in radius here): it sets over a band ~70 km wide, not on a line.
+        float mu0 = discInsolation(asin(clamp(dot(N, L), -1.0, 1.0)), u_sunAng);
         float mu = max(dot(N, V), 1e-3);
         float phase = acos(clamp(dot(L, V), -1.0, 1.0));
         float brdf = lommelSeeliger(mu0, mu) * oppositionSurge(phase, u_B0, u_hOpp);
         float shade = b0.y * b1.y * mix(1.0, b2.y, 0.6);
+        if (u_crDetail > 1.5) {
+            vec2 b3 = crBand(P, Nb, Lb, ${BANDS[3].cellKm.toFixed(1)}, u_crOcc3, ${BANDS[3].seed.toFixed(1)}, u_R);
+            vec2 b4 = crBand(P, Nb, Lb, ${BANDS[4].cellKm.toFixed(1)}, u_crOcc4, ${BANDS[4].seed.toFixed(1)}, u_R);
+            shade *= mix(1.0, b3.y, 0.5) * mix(1.0, b4.y, 0.4);
+            relAlbedo *= 1.0 + 0.2 * (b3.x + b4.x);
+        }
         float radiance = u_albedo * relAlbedo * u_illum * brdf * shade;
         vec3 col = vec3(airlessTone(radiance, u_gain, u_stretch)) * vec3(1.0, 0.965, 0.92);
         col += vec3(0.045, 0.05, 0.065);                   // display floor: the night side is not black on screen
@@ -124,6 +137,15 @@ const GLOBE_FS = /* glsl */`
             // NOT applied — the model's temperature knows nothing of the craters.
             float t = texture2D(u_irTex, uv).r;
             col = irRamp(t) + vec3(0.02, 0.02, 0.035);
+            // Isotherms of the model ground, every 100 K: the dayside spans only the top of the
+            // log stretch, so without them it reads as one flat colour.
+            float fw = max(fwidth(t), 1e-4);
+            float iso = 0.0;
+            for (int k = 0; k < 8; k++) {
+                if (u_isoTone[k] < 0.0) continue;
+                iso = max(iso, 1.0 - smoothstep(0.6 * fw, 1.6 * fw, abs(t - u_isoTone[k])));
+            }
+            col = mix(col, vec3(0.06, 0.03, 0.1), 0.7 * iso);
         }
         vec4 ov = texture2D(u_overlay, uv);
         // The relief shows through the overlay: it is tinted by the crater pattern, not painted over it.
@@ -141,11 +163,16 @@ const GLOW_VS = /* glsl */`
     attribute vec3 aColor;
     attribute float aSize;
     uniform float u_pxPerUnit;
+    uniform float u_maxPx;      // fx.CLOSE_UP: past this size a sprite stops growing (display)
+    uniform float u_fade;       // 1: and fades as (cap/size)² — the haze kernel (fx.spriteCap)
+    uniform float u_gain;       // fx.CLOSE_UP.irMarkerGain in the 10 µm view (markers over a bright ground), else 1
     varying vec3 vColor;
     void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vColor = aColor;
-        gl_PointSize = clamp(aSize * u_pxPerUnit / max(1e-3, -mv.z), 1.5, 56.0);
+        float px = aSize * u_pxPerUnit / max(1e-3, -mv.z);
+        float k = (px > u_maxPx && u_fade > 0.5) ? (u_maxPx / px) * (u_maxPx / px) : 1.0;
+        vColor = aColor * k * u_gain;
+        gl_PointSize = clamp(px, 1.5, u_maxPx);
         gl_Position = projectionMatrix * mv;
     }
 `;
@@ -279,7 +306,10 @@ export function createStage(host) {
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(-1.0, 0, 0);
     controls.enableDamping = true; controls.dampingFactor = 0.08;
-    controls.minDistance = 1.35; controls.maxDistance = 60;
+    // The close-up views stand a few hundred km above the ground and look at a point ON it,
+    // so the orbit distance may be small; the ground clearance (fx.clearGround) is what keeps
+    // the camera out of the rock.
+    controls.minDistance = 0.08; controls.maxDistance = 60;
     controls.update();
     const dot = dotTexture();
 
@@ -329,6 +359,7 @@ export function createStage(host) {
         halo.scale.setScalar(rDisc * 14 * Math.sqrt(sunlight.illum));
         halo.material.opacity = Math.min(0.85, 0.42 * sunlight.illum);
         globeMat.uniforms.u_illum.value = sunlight.illum;
+        globeMat.uniforms.u_sunAng.value = sunlight.angRadiusRad;
     }
 
     // Globe
@@ -354,12 +385,17 @@ export function createStage(host) {
             u_overlay: { value: overlayTex }, u_overlayOn: { value: 1 }, u_subsolarLon: { value: 0 },
             u_camMso: { value: new THREE.Vector3() }, u_R: { value: R_MERCURY_KM },
             u_crOcc0: { value: BANDS[0].occ }, u_crOcc1: { value: BANDS[1].occ }, u_crOcc2: { value: BANDS[2].occ },
+            u_crOcc3: { value: BANDS[3].occ }, u_crOcc4: { value: BANDS[4].occ }, u_crDetail: { value: 1 },
             u_albedo: { value: FX.MERCURY_PHOTOMETRY.geometricAlbedo }, u_illum: { value: 1 },
             u_gain: { value: FX.MERCURY_DISPLAY.gain }, u_stretch: { value: FX.MERCURY_DISPLAY.stretch },
             u_B0: { value: OPPOSITION.B0 }, u_hOpp: { value: OPPOSITION.h },
             u_irTex: { value: irTex }, u_camIR: { value: 0 },
             u_impact: { value: impactTex }, u_impactOn: { value: 1 },
+            u_sunAng: { value: 0.0127 },
+            u_isoTone: { value: FX.IR_ISOTHERMS.map(T => { const t = FX.irTone(T); return t > 0.01 && t < 0.999 ? t : -1; })
+                .concat(Array(8).fill(-1)).slice(0, 8) },
         },
+        extensions: { derivatives: true },
     });
     const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 120), globeMat);
     scene.add(globe);
@@ -385,7 +421,12 @@ export function createStage(host) {
 
     // ── Glow points + streaks: one material each, shared by every particle kind ──
     const glowMat = new THREE.ShaderMaterial({ vertexShader: GLOW_VS, fragmentShader: GLOW_FS,
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { u_pxPerUnit: { value: 600 } } });
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: { u_pxPerUnit: { value: 600 }, u_maxPx: { value: FX.CLOSE_UP.markerPx }, u_fade: { value: 0 }, u_gain: { value: 1 } } });
+    // Sodium atoms are MARKERS: their own material, capped small so up close they stay dots.
+    const naMat = glowMat.clone(); naMat.uniforms.u_pxPerUnit = glowMat.uniforms.u_pxPerUnit;
+    naMat.uniforms.u_maxPx = { value: FX.CLOSE_UP.atomPx }; naMat.uniforms.u_fade = { value: 0 };
+    naMat.uniforms.u_gain = glowMat.uniforms.u_gain;
     function glowPoints(max) {
         const g = new THREE.BufferGeometry();
         const pos = new Float32Array(max * 3), col = new Float32Array(max * 3), size = new Float32Array(max);
@@ -421,8 +462,9 @@ export function createStage(host) {
     };
 
     // The sodium haze: a second, wide, coreless pass over the same atoms.
-    const hazeMat = new THREE.ShaderMaterial({ vertexShader: GLOW_VS.replace('1.5, 56.0', '2.0, 72.0'), fragmentShader: HAZE_FS,
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { u_pxPerUnit: glowMat.uniforms.u_pxPerUnit } });
+    const hazeMat = new THREE.ShaderMaterial({ vertexShader: GLOW_VS, fragmentShader: HAZE_FS,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: { u_pxPerUnit: glowMat.uniforms.u_pxPerUnit, u_maxPx: { value: FX.CLOSE_UP.hazePx }, u_fade: { value: 1 }, u_gain: { value: 1 } } });
     let hazeG = null;
     // Adaptive kernel: narrow near the ground where atoms are dense and the cloud is thin,
     // wide out in the tail where they are sparse (bandwidth grows with altitude — display).
@@ -579,7 +621,7 @@ export function createStage(host) {
         const n = src.length;
         if (!naG || naG.max < n) {
             if (naG) { scene.remove(naG.pts); scene.remove(naS.ls); }
-            naG = glowPoints(n); naS = streaks(n);
+            naG = glowPoints(n); naS = streaks(n); naG.pts.material = naMat;
             if (hazeG) scene.remove(hazeG.pts);
             hazeG = glowPoints(Math.ceil(n / HAZE.stride)); hazeG.pts.material = hazeMat; hazeG.pts.renderOrder = 1;
         }
@@ -720,11 +762,14 @@ export function createStage(host) {
         ionG.pts.visible = ionS.ls.visible = splashG.pts.visible = layers.ions && !!rain;
         beadG.pts.visible = beadS.ls.visible = layers.paths;
         if (naG) naG.pts.visible = naS.ls.visible = layers.na;
-        if (hazeG) hazeG.pts.visible = layers.na && layers.haze && naMode === 'glow';
+        const ir = camMode === 'ir';
+        // The haze is the 589 nm emission: a 10 µm camera cannot see it (the atoms stay as markers).
+        if (hazeG) hazeG.pts.visible = layers.na && layers.haze && naMode === 'glow' && !ir;
         puG.pts.visible = puS.ls.visible = layers.pickup;
         // The 10 µm camera sees no sunlight: the Sun's disc and glare are dimmed behind it.
-        const ir = camMode === 'ir';
         halo.visible = corona.visible = !ir;
+        // Particle markers are symbols, not 10 µm light: dimmed so they do not saturate on the hot ground.
+        glowMat.uniforms.u_gain.value = ir ? FX.CLOSE_UP.irMarkerGain : 1;
     }
 
     function setLayer(name, on) {
@@ -747,7 +792,13 @@ export function createStage(host) {
         north: { pos: [0.6, 6.2, 0.4], target: [0, 0, 0] },
         south: { pos: [0.6, -6.2, 0.4], target: [0, 0, 0] },
         tail: { pos: [-2, 4, 17], target: [-5, 0, 0] },
-        dawn: { pos: [1.5, 1.1, 3.7], target: [0, 0.05, 0.6] },
+        // Close to the ground (≈ 500–1000 km up): the subsolar region, and each terminator seen
+        // from the day side across the finite-disc sunset band. Scene z = −MSO y: dawn is +z.
+        subsolar: { pos: [1.42, 0.40, 0.26], target: [1.0, 0.0, -0.06] },
+        // Standing over the terminator south of the view and looking north ALONG it, so day and
+        // night fall on either side of the screen (looking at it from the day side put it on the horizon).
+        dawn: { pos: [0.06, -0.42, 1.36], target: [0.0, 0.1, 1.0] },
+        dusk: { pos: [0.06, -0.42, -1.36], target: [0.0, 0.1, -1.0] },
         // From the night side, the Sun just clearing the limb (its true size: the disc
         // is 0.6–0.9° in radius; the planet hides it by ordinary depth testing).
         limb: { pos: [-3.2, 0.06, 1.07], target: [2.0, 0.0, 0.0] },
@@ -766,8 +817,7 @@ export function createStage(host) {
     function flyTo(name) {
         const v = VIEWS[name]; if (!v) return;
         tour = null;
-        flight = { t: 0, from: camera.position.clone(), to: new THREE.Vector3(...v.pos),
-            tFrom: controls.target.clone(), tTo: new THREE.Vector3(...v.target) };
+        flight = { t: 0, from: { pos: camera.position.toArray(), target: controls.target.toArray() }, to: v };
     }
 
     function resize() {
@@ -789,6 +839,10 @@ export function createStage(host) {
     const glName = (() => { try { const gl = renderer.getContext(); const ext = gl.getExtension('WEBGL_debug_renderer_info');
         return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch { return ''; } })();
     const software = /swiftshader|llvmpipe|software|basic render/i.test(glName);
+    // Crater detail: all five bands on a GPU, the three coarse ones on a software renderer
+    // (fill rate); ?craters=1|2 forces either.
+    const crParam = new URLSearchParams(location.search).get('craters');
+    globeMat.uniforms.u_crDetail.value = crParam === '1' ? 1 : crParam === '2' ? 2 : (software ? 1 : 2);
     const bloomParam = new URLSearchParams(location.search).get('bloom');
     const wantBloom = bloomParam === '1' || (bloomParam !== '0' && !software);
     const BLOOM = { strength: 0.5, radius: 0.5, threshold: 0.92 };
@@ -830,11 +884,19 @@ export function createStage(host) {
         if (flight) {
             flight.t = Math.min(1, flight.t + dt / 1.4);
             const e = flight.t < 0.5 ? 2 * flight.t * flight.t : 1 - Math.pow(-2 * flight.t + 2, 2) / 2;
-            camera.position.lerpVectors(flight.from, flight.to, e);
-            controls.target.lerpVectors(flight.tFrom, flight.tTo, e);
+            // Around the planet, never through it (fx.orbitFlightAt).
+            const q = FX.orbitFlightAt(flight.from, flight.to, e);
+            camera.position.set(...q.pos); controls.target.set(...q.target);
             if (flight.t >= 1) flight = null;
         }
         controls.update();
+        // Ground clearance: whatever moved the camera (a wheel, a pan, the tour), it stays above the rock.
+        const cl = FX.clearGround(camera.position.toArray());
+        camera.position.set(...cl);
+        // Near plane rides the altitude so a camera 25 km up does not clip the ground in front of it.
+        const alt = Math.max(0.002, camera.position.length() - 1);
+        const near = Math.min(0.01, alt * 0.25);
+        if (Math.abs(camera.near - near) > 1e-6) { camera.near = near; camera.updateProjectionMatrix(); }
         inv.copy(camera.position);
         globeMat.uniforms.u_camMso.value.set(inv.x, -inv.z, inv.y);
         if (post && post.on) post.composer.render(dt); else renderer.render(scene, camera);
@@ -848,6 +910,12 @@ export function createStage(host) {
         /** A point on the drawn bow shock (polar angle th about its focus, azimuth ph about x), scene coords. */
         shockPoint(th, ph) { const g = bowShockGeometry(state.Rbs), r = g.r(th), rho = r * Math.sin(th);
             return toScene(g.focusX + r * Math.cos(th), rho * Math.cos(ph), state.offset + rho * Math.sin(ph)).toArray(); }, get flying() { return !!flight; }, get touring() { return tour ? { t: tour.t, duration: tour.sched.duration } : null; },
+        /** Where the view's centre meets the ground, MSO (fx.groundUnderView): exact geometry. */
+        groundProbe() {
+            const c = camera.position, d = new THREE.Vector3(); camera.getWorldDirection(d);
+            const g = FX.groundUnderView([c.x, -c.z, c.y], [d.x, -d.z, d.y]);
+            return { ...g, sunAngDeg: sunlight.angRadiusDeg };
+        },
         setBloom(on) { if (post) post.on = !!on; else if (on) initPost().catch(() => {}); },
         get bloomAvailable() { return !!post; }, get software() { return software; },
         get state() { return state; }, get pathCount() { return pathGroup.children.length; },
