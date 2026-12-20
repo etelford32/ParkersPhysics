@@ -4,11 +4,23 @@
 
 > **Phase 0 status (2026-12-20)** — gates: `node tests/earth-detail-inset.mjs tests/earth-drainage.mjs`
 > + `npx playwright test tests/earth-terrain-zoom.spec.js --workers=1`.
-> - **0.1 B1 BUILT, cause still to confirm on production.** Daily swath layers ask GIBS for
->   YESTERDAY UTC (`layerTime`), never `default`; pixels with r, g, b ≤ 6 are masked to alpha 0
+> - **0.1 B1 FIXED — cause CONFIRMED on live GIBS (2026-12-20).** Two causes, both measured:
+>   (1) GIBS's own capabilities show `VIIRS_SNPP_CorrectedReflectance_TrueColor` ENDING on
+>   2026-11-02, and its `default` tile over Oklahoma is 100 % black — production had drawn black
+>   ground there every day since; (2) on the live layers (NOAA-20, NOAA-21) `default` is today,
+>   still being imaged, and is 100 % black too, while yesterday is complete (0 % black). The
+>   layer is now VIIRS on NOAA-20, asked for YESTERDAY UTC (`layerTime`), falling back one more
+>   day on a 404 (`DAILY_FALLBACK_DAYS`); pixels with r, g, b ≤ 6 are masked to alpha 0
 >   (`maskNoData`) and `DETAIL_GLSL` blends the inset PREMULTIPLIED, so a gap is the base map.
->   The readout prints the imagery's date and how much of the view it imaged. `?imagerymask=0`
->   is the A/B and the browser gate's control.
+>   The readout prints the imagery's date and coverage. Live A/B over Oklahoma at 1.3 Mm: old
+>   behaviour 56 % of the view black, fixed 0.2 %. `?imagerymask=0` is the A/B and the browser
+>   gate's control.
+> - **B10 (found by that check) FIXED: blocky dark streaks over every close-up.** The topology
+>   inset (`ASTER_GDEM_Greyscale_Shaded_Relief`) is a HILL-SHADED 8-bit JPEG and the bump pass
+>   differentiated it as height, so its JPEG blocks and 8-bit steps drew streaks everywhere — the
+>   black ground had hidden them. Measured live: present with it, gone with only that layer
+>   blocked. It is now off by default (`?topoinset=1`); the 16-bit SRTM15+ relief and the DEM
+>   terrain patch carry close-range relief.
 > - **0.2 B2 FIXED.** The stale 0.012 pivot clamp is `MIN_PIVOT_DIST` 0.002; the wheel now
 >   reaches CAM_FLOOR (25.5 km, was 44.6 km).
 > - **0.3 B3 FIXED — cause found.** The drag's own closing `click` reached the click fallback,

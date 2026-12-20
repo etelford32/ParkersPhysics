@@ -146,8 +146,9 @@ export const DEV_LOG = [
     { id: 'earthview-close-zoom-fixes', date: '2026-12-20', pr: null,
       title: 'EarthView: no more black ground when you zoom in, and the camera gets closer', kind: 'fix',
       section: 'earth-orbit', icon: 'earth',
-      summary: 'Zooming in on EarthView could turn sunlit ground black. The close-up satellite imagery was being requested for the current day, which the satellite has often not finished imaging, and the missing areas arrived as black pixels drawn at full strength. EarthView now asks for yesterday\'s complete day, and anything still missing shows the base map instead of black.',
+      summary: 'Zooming in on EarthView could turn sunlit ground black. The close-up imagery came from a satellite whose daily pictures stop on 2 November 2026, and it was requested for the current day, which is never fully imaged; the missing areas arrived as black pixels drawn at full strength. EarthView now uses VIIRS on NOAA-20, asks for yesterday\'s complete day, and shows the base map wherever a picture is still missing.',
       highlights: [
+          'Close up, the ground was also covered in dark blocky streaks. They came from a shaded-relief picture being used as if it were a height map; it is switched off, and EarthView\'s own elevation data carries the relief.',
           'The location readout now says which day the close-up imagery is from and how much of your view it covers.',
           'The camera now comes down to about 25 km above the ground. A leftover limit had been stopping it at about 45 km.',
           'Dragging the globe while zoomed all the way in no longer throws you out to 2,200 km. The end of a drag was being read as a click on the nearest city.',

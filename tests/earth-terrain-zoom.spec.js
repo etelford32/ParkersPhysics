@@ -33,7 +33,7 @@ function plantWmts(seen) {
             // Only the DAILY imagery layer is stubbed: the base map is ALSO stitched from
             // GIBS (Blue Marble), and a black-striped base would make the mask's
             // "show the base map" indistinguishable from black. Other layers: no tile.
-            if (!/VIIRS_SNPP_CorrectedReflectance/.test(url)) return route.fulfill({ status: 404, body: '' });
+            if (!/VIIRS_NOAA20_CorrectedReflectance/.test(url)) return route.fulfill({ status: 404, body: '' });
             seen.push(url);
             const col = Number(url.match(/\/(\d+)\.(?:jpg|png)(?:\?|$)/)?.[1] ?? 0);
             const body = solidPng(512, 512, (col & 1) ? [40, 170, 60] : [0, 0, 0]);

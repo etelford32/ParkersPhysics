@@ -11385,11 +11385,20 @@ document.addEventListener('earth-detail-clear', () => {
 // the global height map (0.176°/texel) has nothing left to give. Tighter
 // activation than the imagery inset — relief detail only reads at close
 // range, and every active inset is another fetch stream on pan.
-const topoDetailInset = new EarthDetailInset({
-    layer: GIBS_LAYERS.topology,
-    activateSpanDeg: 25,
-    eventPrefix: 'earth-topo-detail',
-});
+//
+// OFF BY DEFAULT since 2026-12-20 (`?topoinset=1` turns it on). The layer is a
+// HILL-SHADED 8-bit JPEG — already lit — and the bump pass differentiates it as
+// if it were height, so its JPEG blocks and 8-bit steps drew dark blocky streaks
+// over the whole close-up (measured on live GIBS over Oklahoma: present with it,
+// gone with only that layer blocked; the black-ground bug had hidden them). The
+// 16-bit SRTM15+ relief and the DEM terrain patch carry close-range relief now.
+const topoDetailInset = new URLSearchParams(location.search).get('topoinset') === '1'
+    ? new EarthDetailInset({
+        layer: GIBS_LAYERS.topology,
+        activateSpanDeg: 25,
+        eventPrefix: 'earth-topo-detail',
+    })
+    : null;
 
 document.addEventListener('earth-topo-detail-inset', (ev) => {
     const { canvas, bounds } = ev.detail;

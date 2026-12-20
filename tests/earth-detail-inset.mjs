@@ -57,7 +57,7 @@ globalThis.createImageBitmap = async (blob) => ({ url: blob.url });
 const {
     tileSpanDeg, tilesAcross, tilesDown, buildTileUrl,
     zoomForSpan, planInset, stitchTiles, GIBS_LAYERS, EarthDetailInset,
-    layerTime, maskNoData, NO_DATA_MAX,
+    layerTime, maskNoData, NO_DATA_MAX, DAILY_FALLBACK_DAYS,
 } = await import('../js/earth-detail-inset.js');
 
 let pass = 0, fail = 0;
@@ -105,7 +105,7 @@ await check('buildTileUrl: GIBS REST shape (daily layer asks for the last COMPLE
     const url = buildTileUrl(GIBS_LAYERS.imagery, 6, 13, 36, now);
     assert.equal(url,
         'https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/'
-        + 'VIIRS_SNPP_CorrectedReflectance_TrueColor/default/2026-12-19/250m/6/13/36.jpg');
+        + 'VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/2026-12-19/250m/6/13/36.jpg');
     // Negative control: 'default' is GIBS's newest day, i.e. today, half imaged.
     assert.notEqual(layerTime(GIBS_LAYERS.imagery, now), 'default');
     // Just after midnight UTC the previous day is still the complete one.
@@ -113,6 +113,12 @@ await check('buildTileUrl: GIBS REST shape (daily layer asks for the last COMPLE
     // Static layers are unchanged.
     assert.equal(layerTime(GIBS_LAYERS.blueMarble, now), 'default');
     assert.equal(layerTime(GIBS_LAYERS.topology, now), 'default');
+    // A day not yet published falls back one day (the stitch retries on a 404).
+    assert.match(buildTileUrl(GIBS_LAYERS.imagery, 6, 13, 36, now, 2), /\/default\/2026-12-18\//);
+    assert.equal(DAILY_FALLBACK_DAYS, 2);
+    // Suomi-NPP's VIIRS layer ENDS on 2026-11-02 in GIBS's own capabilities (read
+    // 2026-12-20; its tile over Oklahoma that day is 100 % black): never again.
+    assert.doesNotMatch(GIBS_LAYERS.imagery.id, /SNPP/);
 });
 
 await check('maskNoData: black no-data pixels become transparent, imagery stays opaque', () => {
