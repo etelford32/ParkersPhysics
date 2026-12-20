@@ -1,0 +1,168 @@
+# Mercury from MESSENGER — real surface for mission planning
+
+Status: **PLAN, nothing built** (2026-12-20). Owner goal: mercury.html detailed
+enough to plan missions to Mercury. Today the globe's craters are a STATISTICAL
+pattern (`moon-craters.js` bands) and the page says so; every close-up number
+that depends on the ground (elevation, slope, shadow, sunlit hours) is missing.
+This plan replaces the invented ground with MESSENGER's, layer by layer, with the
+same rules as the rest of the site: baked, pinned, gated against an independent
+read, every number badged measured / derived / modelled / assumed.
+
+---
+
+## 1. What exists, and where (MEASURED 2026-12-20)
+
+USGS Astrogeology's public bucket **`asc-pds-services.s3.us-west-2.amazonaws.com`**
+is reachable from this environment AND from a browser (CORS `*`, `Range` allowed).
+The PDS nodes (pds-imaging.jpl.nasa.gov, pds-geosciences.wustl.edu), USGS's web
+hosts and messenger.jhuapl.edu are NOT reachable here. Everything in §2 comes
+from the bucket; §5 (poles) is the one phase that needs a host allowed.
+
+| Product | Key (bucket) | Layout | Notes |
+|---|---|---|---|
+| USGS global DEM v2 (Becker et al. 2016), 64 ppd = 665 m/px | `mosaic/Mercury_Messenger_USGS_DEM_Global_665m_v2.tif` (530,934,581 B, md5 `3f23d69d…fa3`) | **uncompressed** int16, 23040×11520, 1 row/strip, data from byte 92981, clon 180°, scale 0.5 m, offset 0, radius 2439.4 km | Also a COG (LZW, 512² tiles, 6 overviews, clon 0): `wms_basemaps3/Mercury/Messenger/…_DEM_Global_665m_v2_32bit_clon0_cog_noOffset.tif` |
+| MDIS low-incidence (LOI) basemap, 256 ppd = 166 m/px | `mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif` (4.25 GB, md5 `51a4a939…374b`) | uncompressed uint8, 92160×46080 | `MESS-H-MDIS-5-RDR-LOI-V1.0`. Low Sun ⇒ mostly ALBEDO, little shading |
+| MDIS BDR basemap, 166 m/px | `mosaic/…_BDR_Mosaic_Global_166m.tif` (4.25 GB) + COG `wms_basemaps3/…/…_BDR_…_256ppd_cog.tif` (JPEG, 512² tiles, 6 overviews) | | `MESS-H-MDIS-5-RDR-BDR-V1.0`, moderate incidence: morphology + albedo mixed |
+| MDIS v8 750 nm mosaic, 250 m/px | `wms_basemaps3/…/mdis_v8_750nm_250mpp_dd0_cog.tif` (JPEG COG, 61200×30600) | | final mono mosaic |
+| Enhanced / MD3 colour, 665 m/px | `mosaic/…EnhancedColor…665m.tif`, `…MD3Color…665m.tif` | 3-band uint8 | colour units (PC/ratio stretch) — a LAYER, never the true colour of the ground |
+| Polar mosaics, 250 m/px | `wms_basemaps3/Mercury/{north,south}_pole/*_cog.tif` | JPEG COG, polar stereographic | |
+
+Measured on the DEM (every 32nd row × 16th column, 518,400 samples): **no
+nodata anywhere** (holes were filled upstream), range **−5,334 m … +4,359 m**,
+median −268 m. The south-polar rows vary by only ±0.1 km where the north pole
+varies by ~1 km: the southern high latitudes are **interpolated**, not measured
+(MESSENGER's orbit put periapsis over the north). The file carries no
+per-pixel quality layer, so the page must state coverage by latitude band,
+from the DEM paper, and must not quote a southern elevation as measured.
+
+The DEM's real resolving power is coarser than its 665 m posting (stereo +
+MLA tracks; the effective scale is km). Every readout prints the posting AND
+says the effective resolution is coarser.
+
+Licence: NASA mission data and USGS products are US-government works (public
+domain). Credit line: *NASA / Johns Hopkins APL / Carnegie Institution of
+Washington; USGS Astrogeology (DEM: Becker et al. 2016)*.
+
+---
+
+## 2. Phases
+
+### M0 — Frame and provenance gate (first, small)
+
+Before drawing a pixel, prove the map and the page agree on WHERE things are.
+- `data/mercury/SOURCES.md`: every key, size, md5 (the bucket's own `.md5`), label fields.
+- Prime meridian: IAU puts 20° W through crater Hun Kal. The page's body frame is
+  `orbit.js IAU_ROTATION` (from memory, checked only by consequence). Gate: a
+  bake-time DEM/image check that named features sit where the nomenclature says
+  (Caloris, Rachmaninoff, Rembrandt, Hun Kal: deepest/brightest point within a
+  few km of the catalogue centre). The centres are from memory (`verified:
+  false`) unless the IAU gazetteer can be fetched — mark them so.
+- Both clon conventions exist in the bucket (180° in the uncompressed DEM, 0° in
+  the COG). The reader resolves it from each file's own georeference, never
+  from the filename (the GLO-30 PixelIsPoint lesson): planted-pixel test + a
+  negative control with the half-turn applied.
+
+### M1 — The real globe (baked baseline, in the repo)
+
+`scripts/build-mercury-surface.py` (stdlib + numpy, `--check` byte-for-byte,
+md5 of the full source verified while streaming) writes:
+- `data/mercury/dem-8ppd.bin.gz`: 2880×1440 int16 metres (5.3 km/px), BOX MEANS
+  of 8×8 source pixels, row-delta + byte-shuffled (the sea-floor world-grid
+  encoding, read by its ONE decoder). ~2–4 MB.
+- `data/mercury/albedo-16ppd.webp` (5760×2880) from the LOI mosaic, box means,
+  with the stretch recorded.
+Renderer (stage.js, which still computes no physics):
+- The globe becomes displaced relief through ONE `radiusAt` that every ground
+  layer reads (the moon-relief / Mars anchoring rule), exaggeration printed and
+  removable (×1 must be one click).
+- The lighting normal comes from the DEM's slope (2-node Sobel with cos φ, the
+  EarthView / Climalytix rule), so the terminator gets real ridges and basins;
+  the finite-disc insolation from the sixth pass stays.
+- The albedo map multiplies the airless law. **The LOI mosaic still holds some
+  shading from its original lighting**: measure its correlation with the DEM's
+  shading at low incidence; if it is not negligible, divide it out (gated, with
+  the raw mosaic as the negative control). Never multiply image shading by
+  model shading without that check.
+- The statistical crater bands fade out wherever the real data out-resolves
+  them and remain only BELOW the map's resolution, labelled "synthesised
+  below 5 km" (the Mars / sun.html rule). `?surface=stat` keeps today's globe as
+  the A/B.
+- Ground HUD: elevation (measured, DEM, with posting), slope and aspect
+  (derived), and "the southern high latitudes are interpolated" where it applies.
+- Hover / click picks a lat/lon on the real ground (analytic ray–sphere, then
+  the DEM; the EarthView antipode lesson).
+
+### M2 — Close-ups (regional tiles on demand)
+
+At the subsolar / terminator altitudes (~1,000 km) the baseline is ~5 km/px; the
+source is 166 m (image) and 665 m (DEM). A regional patch (the sea-floor / EarthView
+pattern) loads finer data under the camera:
+- `/api/mercury/tile?layer=dem|image&z&x&y`: a FIXED catalogue (no passthrough
+  URL), immutable at the edge, 200 + `freshness:'expired'` + `reasons` when the
+  bucket fails, registered in `js/pipeline-registry.js`.
+  - DEM: reads the LZW COG's tiles (JS LZW decoder, gated bit-for-bit against
+    the uncompressed file read by plain byte ranges — two independent paths).
+  - Image: the BDR / v8 COG's JPEG tiles are returned as JPEG with the file's
+    JPEGTables spliced in (the browser decodes; no server-side JPEG decoder).
+- Decision for the owner: the bucket allows browser-direct range reads, so the
+  route is optional. The route buys edge caching and one place to change the source.
+- Patch draws only under the default layer; missing tile ⇒ the baseline shows
+  through and the HUD says so.
+
+### M3 — Shadows and sunlight at a site (the first planning tool)
+
+Mercury's Sun stands low over the terminator for weeks (one solar day = 176 Earth
+days; the 3:2 lock gives double sunrises at 90°/270° E), so terrain shadows are long
+and decide power and temperature.
+- Generalise Climalytix `sun-terrain.js` (`shadowGrid`, `horizonProfile`,
+  `sunDay`) to take a body radius (default Earth, bit-identical) and run it on the
+  patch → cast shadows drawn, and a **"Sun at this site"** chart: terrain horizon,
+  the Sun's track over the whole solar day from `orbit.js` (finite disc), sunlit
+  hours per solar day, longest night, maximum elevation.
+- Gate: a planted crater with a closed-form shadow; flat ground ≡ no shadow;
+  curvature on vs off.
+
+### M4 — Temperature on real slopes
+
+`thermal.js` columns driven by the TILTED, SHADOWED insolation of M3 (today it
+is level ground). Modelled, badged so; the level-ground column is the A/B.
+
+### M5 — The poles (needs a host)
+
+Permanently shadowed regions and the radar-bright (ice) deposits are a prime
+mission target. Needed: MLA polar topography + published PSR / illumination
+maps from **pds-geosciences.wustl.edu** (blocked here — ask to allow it when
+this phase starts). Until then: the bucket's 250 m polar MDIS mosaics + our own
+M3 illumination run on the 665 m DEM, NORTH ONLY (south is interpolated). Gate
+our PSR map against the published one once it can be fetched.
+
+### M6 — Mission geometry (beyond MESSENGER's map)
+
+BepiColombo MPO/Mio and MESSENGER's own orbits from JPL Horizons
+(`ssd.jpl.nasa.gov` is allowed): ground tracks over the real map, eclipse
+seasons, the planet's IR load on a spacecraft at periapsis (a Mercury design
+driver), and landing-site screening (slope, sunlit hours, temperature). Scoped
+separately once M1–M3 exist.
+
+---
+
+## 3. Order and cost
+
+M0 → M1 is the visible step (real globe, real terminator, real HUD numbers);
+~1 bake script, 1 decoder module, stage.js changes, ~4 MB of data. M2 and M3
+are the planning step. M4–M6 follow.
+
+## 4. Open decisions (owner)
+
+1. Tiles: route (`/api/mercury/tile`) or browser-direct from the USGS bucket.
+2. Repo budget for the baseline (~4–6 MB proposed).
+3. Default vertical exaggeration on the real relief (proposal: ×1 up close,
+   ×5 from orbit, printed).
+4. Allow `pds-geosciences.wustl.edu` when M5 starts.
+
+## 5. Gates to add
+
+`node tests/mercury-surface.mjs` (decoder vs a second read of the same bytes,
+clon/half-turn control, named features, LOI shading check, M3 closed forms) +
+`python3 scripts/build-mercury-surface.py --check` + the existing
+`tests/mercury-kernels.mjs` and both Mercury browser specs.
