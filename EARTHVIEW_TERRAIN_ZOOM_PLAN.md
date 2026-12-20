@@ -1,6 +1,27 @@
 # EarthView — terrain and close-zoom plan
 
-*Written 2026-12-20. Status: PLAN — nothing below is built except where it says "exists".*
+*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4 (see the status block below); Phases 1–5 are PLAN.*
+
+> **Phase 0 status (2026-12-20)** — gates: `node tests/earth-detail-inset.mjs tests/earth-drainage.mjs`
+> + `npx playwright test tests/earth-terrain-zoom.spec.js --workers=1`.
+> - **0.1 B1 BUILT, cause still to confirm on production.** Daily swath layers ask GIBS for
+>   YESTERDAY UTC (`layerTime`), never `default`; pixels with r, g, b ≤ 6 are masked to alpha 0
+>   (`maskNoData`) and `DETAIL_GLSL` blends the inset PREMULTIPLIED, so a gap is the base map.
+>   The readout prints the imagery's date and how much of the view it imaged. `?imagerymask=0`
+>   is the A/B and the browser gate's control.
+> - **0.2 B2 FIXED.** The stale 0.012 pivot clamp is `MIN_PIVOT_DIST` 0.002; the wheel now
+>   reaches CAM_FLOOR (25.5 km, was 44.6 km).
+> - **0.3 B3 FIXED — cause found.** The drag's own closing `click` reached the click fallback,
+>   which resolved it as a tap on the nearest city dot, and `_selectCity` flew to
+>   max(dist, 1.35) R = 2 229 km. A click that ends a drag is now refused, and a city tap keeps
+>   the altitude (capped at 3.2 R).
+> - **0.4 B4 MEASURED, NOT CHANGED.** 200 → 60 km re-planned and settled after 14.8 s; 60 →
+>   200 km after 2.5 s: the zoom-in cost is cold tile loads for the finer rings, not the
+>   footprint throttle. Re-measure on a GPU with production's edge cache before changing it.
+> - **0.5 B5 FIXED.** A river is drawn at its modelled width in ground metres
+>   (`riverWidthM` = 0.6·√A m, `verified: false`) and fades below a texel instead of keeping a
+>   pixel floor: a 262 000 km² trunk on a 4 km/px ring covers ~300 m of light, where the old
+>   log-area law drew 17 km (kept as the node gate's control).
 *Read with: `EARTHVIEW_LOD_UX_PLAN.md` (data + LOD framework), `EARTHVIEW_VISUAL_DIALIN_PLAN.md`
 (colour / compositing), the CLAUDE.md row "EarthView 3D terrain" (what #1106 built and why).*
 

@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Mon, 14 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sun, 20 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>EarthView: no more black ground when you zoom in, and the camera gets closer</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-close-zoom-fixes</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-close-zoom-fixes</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Correctness fix</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Zooming in on EarthView could turn sunlit ground black. The close-up satellite imagery was being requested for the current day, which the satellite has often not finished imaging, and the missing areas arrived as black pixels drawn at full strength. EarthView now asks for yesterday&amp;#39;s complete day, and anything still missing shows the base map instead of black.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The location readout now says which day the close-up imagery is from and how much of your view it covers.&lt;/li&gt;&lt;li&gt;The camera now comes down to about 25 km above the ground. A leftover limit had been stopping it at about 45 km.&lt;/li&gt;&lt;li&gt;Dragging the globe while zoomed all the way in no longer throws you out to 2,200 km. The end of a drag was being read as a click on the nearest city.&lt;/li&gt;&lt;li&gt;Rivers are now drawn at a modelled width in real metres (about 19 m for a river draining 1,000 km²) instead of a fixed number of pixels, so zoomed out they no longer cover the map in thick blue lines.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Mercury in the Solar Wind: where the wind reaches the ground, and the sodium it knocks loose</title>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Earth</category>
       <description>&lt;p&gt;A new page follows 48 glaciers with NASA ITS_LIVE satellite velocities — a decade of annual speeds plus image pairs from the last few weeks — beside WGMS mass-balance records, and lists every one of Earth&amp;#39;s 274,531 glaciers from the RGI 7.0 inventory.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&amp;quot;Faster than usual&amp;quot; is judged against each glacier&amp;#39;s own seasonal cycle and needs to clear the measurement error.&lt;/li&gt;&lt;li&gt;Where a glacier moves too slowly for the satellites to resolve, the page says that instead of plotting noise.&lt;/li&gt;&lt;li&gt;Ice thickness and bed shape are a model inverted from the observed speed, and are labelled as a model everywhere.&lt;/li&gt;&lt;li&gt;Missing mass-balance years are left as gaps and never counted as zero change.&lt;/li&gt;&lt;li&gt;Also an EarthView layer: tracked glaciers, and the full inventory on the globe.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/glacier-watch.html&quot;&gt;Open Glacier Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Recent Development: this build log, and an RSS feed</title>
-      <link>https://parkersphysics.com/recent-development.html#recent-development-page</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#recent-development-page</guid>
-      <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Platform</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;Everything that ships is now recorded on one page, sprint by sprint, written for visitors rather than reviewers, with a feed you can subscribe to. The hand-written changelog it replaces had stopped in May.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/recent-development.html&quot;&gt;Open Recent Development&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/feedback.html&quot;&gt;Open Feedback&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

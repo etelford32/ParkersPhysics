@@ -47,6 +47,13 @@ export const GIBS_LAYERS = Object.freeze({
     imagery: Object.freeze({
         id: 'VIIRS_SNPP_CorrectedReflectance_TrueColor',
         matrixSet: '250m', maxLevel: 8, ext: 'jpg', time: 'default',
+        // A daily SWATH layer: GIBS's 'default' time is its newest day, which is
+        // often TODAY and only partly imaged — unacquired ground is pure black JPEG.
+        // So it is asked for the last COMPLETE UTC day (`daily`, see layerTime) and
+        // its no-data pixels are masked out of the stitch (`noDataMask`, see
+        // maskNoData) so the base map shows through. Measured on production
+        // 2026-12-20 20:38 UTC: sunlit Oklahoma drew black (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1).
+        daily: true, noDataMask: true,
     }),
     // Static Blue Marble Next Generation — used by stitchGlobalBase() to
     // upgrade the 4K CDN base texture to an 8K composite.
@@ -86,8 +93,43 @@ export function tileSpanDeg(z)  { return 288 / 2 ** z; }
 export function tilesAcross(z)  { return Math.ceil(360 / tileSpanDeg(z)); }
 export function tilesDown(z)    { return Math.ceil(180 / tileSpanDeg(z)); }
 
-export function buildTileUrl(layer, z, row, col) {
-    return `${GIBS_BASE}/${layer.id}/default/${layer.time ?? 'default'}`
+/**
+ * The {Time} segment a layer is asked for. A `daily` swath layer gets the
+ * previous UTC day (YYYY-MM-DD) — the newest day that is fully imaged — never
+ * 'default', which GIBS resolves to a day still being filled in. Static layers
+ * keep their own `time` ('default').
+ */
+export function layerTime(layer, nowMs = Date.now()) {
+    if (!layer?.daily) return layer?.time ?? 'default';
+    const d = new Date(Math.floor(nowMs / 86_400_000) * 86_400_000 - 86_400_000);
+    return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Pure-black pixels are GIBS's NO DATA (unimaged swath gaps, tiles past the
+ * acquired area): make them transparent so the shader shows the base map there
+ * instead of black ground. Mutates an RGBA buffer in place; returns the share of
+ * pixels that carry data. Real imagery never reads this dark — a night or open
+ * ocean pixel in corrected reflectance is ≥ ~10 counts in some channel — and the
+ * ceiling allows a few JPEG-noise levels around the hard edge of a gap.
+ */
+export const NO_DATA_MAX = 6;
+export function maskNoData(data) {
+    let covered = 0;
+    const n = data.length >> 2;
+    for (let i = 0; i < data.length; i += 4) {
+        if (data[i] <= NO_DATA_MAX && data[i + 1] <= NO_DATA_MAX && data[i + 2] <= NO_DATA_MAX) {
+            data[i] = data[i + 1] = data[i + 2] = 0;
+            data[i + 3] = 0;
+        } else {
+            covered++;
+        }
+    }
+    return n ? covered / n : 0;
+}
+
+export function buildTileUrl(layer, z, row, col, nowMs = Date.now()) {
+    return `${GIBS_BASE}/${layer.id}/default/${layerTime(layer, nowMs)}`
         + `/${layer.matrixSet}/${z}/${row}/${col}.${layer.ext ?? 'jpg'}`;
 }
 
@@ -217,6 +259,16 @@ export async function stitchTiles({
         }
         return null;
     }
+    // No-data pixels become transparent (alpha = coverage). The canvas stores
+    // premultiplied colour, so they upload as (0,0,0,0) and the shader blends
+    // the texture PREMULTIPLIED (DETAIL_GLSL) — bilinear filtering across a gap
+    // edge then fades to the base map instead of through black.
+    canvas.coverage = 1;
+    if (layer.noDataMask && typeof ctx.getImageData === 'function') {
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        canvas.coverage = maskNoData(img.data);
+        if (canvas.coverage < 1) ctx.putImageData(img, 0, 0);
+    }
     return canvas;
 }
 
@@ -298,6 +350,7 @@ export class EarthDetailInset {
             this._clear();
             return;
         }
+        plan.key += `@${layerTime(this._layer)}`;   // a new day is a new inset
         if (plan.key === this._liveKey || plan.key === this._wantKey) return;
 
         this._abort?.abort();
@@ -320,6 +373,8 @@ export class EarthDetailInset {
                 level:   plan.z,
                 key:     plan.key,
                 layerId: this._layer.id,
+                date:     layerTime(this._layer),
+                coverage: canvas.coverage ?? 1,
             },
         }));
     }

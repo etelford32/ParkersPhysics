@@ -11351,7 +11351,11 @@ function _refreshGridReadout() {
 // threshold it stitches VIIRS true-colour WMTS tiles over the visible
 // footprint (down to ~150 m/px at full zoom) and the surface shader blends
 // them over the Blue Marble base with the shared inset-edge falloff.
-const earthDetailInset = new EarthDetailInset();
+// `?imagerymask=0` is the A/B for the no-data mask (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1):
+// the unimaged swath gaps of the daily VIIRS mosaic are drawn as the black they arrive as.
+const earthDetailInset = new EarthDetailInset(
+    new URLSearchParams(location.search).get('imagerymask') === '0'
+        ? { layer: { ...GIBS_LAYERS.imagery, noDataMask: false } } : {});
 
 document.addEventListener('earth-detail-inset', (ev) => {
     const { canvas, bounds } = ev.detail;
@@ -16013,7 +16017,7 @@ function _setWildfireHover(hit, cx, cy) {
 //   a mouse during a "tap". OrbitControls' own drag/rotate is undisturbed
 //   — we only observe the events, never preventDefault.
 {
-    let _downX = 0, _downY = 0, _isTap = false, _touchMode = false;
+    let _downX = null, _downY = null, _isTap = false, _touchMode = false, _lastPointerDragged = false;
     let _lastTapHandled = 0;
     const CLICK_PX_MOUSE = 10;
     const CLICK_PX_TOUCH = 14;
@@ -16167,19 +16171,28 @@ function _setWildfireHover(hit, cx, cy) {
     function _onPrimaryTap(e) {
         // Dedup: if pointerup already handled this tap, skip the click echo.
         if (Date.now() - _lastTapHandled < 400) return;
+        // A CLICK that ends a DRAG is not a tap. The pointerup handler already
+        // refuses it, but the browser still fires 'click' (same element, down and
+        // up) and this fallback used to resolve it — at the camera floor the nearest
+        // city dot caught it and the camera flew from 44 km to 2 229 km on the end
+        // of an ordinary drag (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B3, measured).
+        if (e.type === 'click' && _downX != null) {
+            const threshold = _touchMode ? CLICK_PX_TOUCH : CLICK_PX_MOUSE;
+            if (_lastPointerDragged || Math.hypot(e.clientX - _downX, e.clientY - _downY) > threshold) return;
+        }
         _lastTapHandled = Date.now();
         _resolveTap(e.clientX, e.clientY);
     }
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
-        _downX = e.clientX; _downY = e.clientY; _isTap = true;
+        _downX = e.clientX; _downY = e.clientY; _isTap = true; _lastPointerDragged = false;
         _touchMode = e.pointerType === 'touch';
     }, { passive: true });
 
     renderer.domElement.addEventListener('pointermove', (e) => {
         if (!_isTap) return;
         const threshold = _touchMode ? CLICK_PX_TOUCH : CLICK_PX_MOUSE;
-        if (Math.hypot(e.clientX - _downX, e.clientY - _downY) > threshold) _isTap = false;
+        if (Math.hypot(e.clientX - _downX, e.clientY - _downY) > threshold) { _isTap = false; _lastPointerDragged = true; }
     }, { passive: true });
 
     renderer.domElement.addEventListener('pointerup', (e) => {
@@ -16234,8 +16247,10 @@ function _setWildfireHover(hit, cx, cy) {
             lat: city.lat, lon: city.lon,
             city: city.n, displayName: `${city.n}, ${city.c}`,
         });
-        flyToLatLon(city.lat, city.lon,
-            Math.min(Math.max(camera.position.length(), 1.35), 3.2));
+        // Re-centre on the city at the CURRENT altitude (closer from far out, never
+        // farther): the old max(…, 1.35) threw a camera 44 km up to 2 229 km — a tap
+        // must not undo the reader's zoom (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B3).
+        flyToLatLon(city.lat, city.lon, Math.min(camera.position.length(), 3.2));
         // A tap never gets a hover-out event — drop the tooltip explicitly.
         _setCityHover(null);
         try { telemetry.recordFeature('city_markers', 'select', { city: city.n }); } catch { /* fire-and-forget */ }
@@ -17267,6 +17282,13 @@ let _tiltBlend = 0;
 // That is the wanted behaviour — the horizon should already be level by the
 // time you are flying inside the wind stack — so the value stays put.
 const TILT_NEAR_D = 0.035;
+// Smallest camera-to-PIVOT distance OrbitControls may hold. It was 0.012 — set
+// when CAM_FLOOR was 1.025, where CAM_FLOOR − 0.995 = 0.030 never reached it. Once
+// the floor became the 1.0040 ground clearance, 0.012 won over 1.004 − 0.995 =
+// 0.009 and the REAL floor became 0.995 + 0.012 = 1.007 R (44.6 km, not the
+// 25 km CAM_FLOOR says — measured, EARTHVIEW_TERRAIN_ZOOM_PLAN.md B2). This only
+// keeps the controls from collapsing onto the pivot; the globe floor is CAM_FLOOR.
+const MIN_PIVOT_DIST = 0.002;
 const TILT_FAR_D  = 0.16;    // dSurf where tilt begins
 function _updateCameraDepth(dt) {
     const camR  = camera.position.length();
@@ -17306,7 +17328,7 @@ function _updateCameraDepth(dt) {
         // arrival puts the camera-to-target radius far below CAM_FLOOR;
         // without this OrbitControls would clamp it and yank the camera).
         _tiltBlend = Math.min(1, controls.target.length() / (R_EARTH * 0.995));
-        controls.minDistance = Math.max(0.012, CAM_FLOOR - controls.target.length());
+        controls.minDistance = Math.max(MIN_PIVOT_DIST, CAM_FLOOR - controls.target.length());
         return;
     }
 
@@ -17327,7 +17349,7 @@ function _updateCameraDepth(dt) {
 
     // OrbitControls clamps radius FROM THE TARGET — keep the effective
     // globe-distance floor constant as the pivot slides outward.
-    controls.minDistance = Math.max(0.012, CAM_FLOOR - controls.target.length());
+    controls.minDistance = Math.max(MIN_PIVOT_DIST, CAM_FLOOR - controls.target.length());
 }
 
 // Debug/console probe (same family as window.__evCloudMode). Used by
@@ -17358,7 +17380,9 @@ window.__evCamera = () => ({
 // Clamped to the live control limits so a test cannot park the camera
 // somewhere the user could never reach and then assert about it.
 window.__evSetCamDist = (d) => {
-    const want = Math.max(controls.minDistance,
+    // A GLOBE distance, so it is clamped to the globe floor — controls.minDistance
+    // is the camera-to-PIVOT distance and is not comparable with it.
+    const want = Math.max(CAM_FLOOR,
                           Math.min(controls.maxDistance, Number(d) || 1));
     camera.position.normalize().multiplyScalar(want);
     controls.update();
@@ -17722,7 +17746,13 @@ document.addEventListener('cloud-detail-change', (e) => { _lodSources.clouds = e
 document.addEventListener('earth-detail-inset', (e) => {
     // GIBS 4326 tiles are 512 px spanning 288/2^z degrees (earth-detail-inset.js).
     const z = Number(e.detail?.level);
-    _lodSources.imagery = Number.isFinite(z) ? { kmPerPx: (288 / 2 ** z / 512) * 111.195 } : null;
+    // The date and the imaged share come from the inset itself (a daily swath has
+    // gaps; those pixels show the base map — EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1).
+    _lodSources.imagery = Number.isFinite(z) ? {
+        kmPerPx: (288 / 2 ** z / 512) * 111.195,
+        date: e.detail?.date ?? null,
+        coverage: Number.isFinite(e.detail?.coverage) ? e.detail.coverage : 1,
+    } : null;
 });
 document.addEventListener('earth-detail-clear', () => { _lodSources.imagery = null; });
 document.addEventListener('weather-patch-update', (e) => {
@@ -17767,7 +17797,12 @@ function _tickLodReadout(nowMs) {
     const c = _lodSources.clouds;
     if (c?.status === 'live') parts.push(`Clouds ${formatScale(c.kmPerPx)} (${c.used.join(', ')})`);
     else if (c?.status === 'loading' || c?.status === 'waiting') parts.push('Clouds: loading regional detail…');
-    if (_lodSources.imagery) parts.push(`Imagery ${formatScale(_lodSources.imagery.kmPerPx)}`);
+    if (_lodSources.imagery) {
+        const im = _lodSources.imagery;
+        const when = im.date && /^\d{4}-/.test(im.date) ? ` (${im.date}` : ' (';
+        const cov = im.coverage < 0.995 ? `${im.date ? ', ' : ''}${Math.round(100 * im.coverage)} % imaged, base map elsewhere)` : (im.date ? ')' : '');
+        parts.push(`Imagery ${formatScale(im.kmPerPx)}${when === ' (' && !cov ? '' : when + cov}`);
+    }
     if (_lodSources.weather) parts.push(`Weather ${_lodSources.weather.stepDeg}°`);
     if (_relief.state === 'live' && tier.id !== 'global') parts.push('Relief SRTM15+ 9 km');
     if (terrainPatch?.visible) {
@@ -17799,7 +17834,7 @@ function _tickLodReadout(nowMs) {
         const rv = terrainPatch.riversEnabled ? terrainPatch.riverState : null;
         if (rv?.state === 'ok' && rv.segments > 0) {
             const a = rv.minAreaKm2 < 100 ? Math.round(rv.minAreaKm2) : Math.round(rv.minAreaKm2 / 10) * 10;
-            parts.push(`Modelled drainage: channels draining ≥ ${a} km² inside the view (larger ones only, farther out)`);
+            parts.push(`Modelled drainage: channels draining ≥ ${a} km² inside the view (larger ones only, farther out; width ∝ √area, modelled)`);
         } else if (rv?.state === 'holes') parts.push('Modelled drainage: waiting for complete elevation');
 
     }

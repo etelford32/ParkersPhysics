@@ -64,7 +64,7 @@
 
 import { GEO_GLSL } from './geo/coords.glsl.js';
 import { sunMoved } from './earth-terrain-light.js';
-import { segmentWidthPx } from './earth-drainage.js';
+import { segmentStroke, riverMetresPerPx } from './earth-drainage.js';
 import {
     SEGS, PX_PER_CELL, MAX_LEVELS, MORPH_BAND, planClipmap, holeFor, sampleParent,
     inheritMask, viewerUv,
@@ -902,13 +902,19 @@ export class EarthTerrainPatch {
         const ctx = s.riverCanvas.getContext('2d');
         ctx.clearRect(0, 0, S, S);
         ctx.strokeStyle = '#fff'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        // TRUE width: each stroke is the river's modelled width in this ring's ground metres
+        // (js/earth-drainage.js segmentStroke), fading out where it is thinner than a texel.
+        const mpp = riverMetresPerPx(r, S);
         for (const sg of r.segments || []) {
-            ctx.lineWidth = segmentWidthPx(sg, r.minAreaKm2, S);
+            const st = segmentStroke(sg, mpp);
+            ctx.lineWidth = st.width;
+            ctx.globalAlpha = st.alpha;
             ctx.beginPath();
             ctx.moveTo(sg.a[0] * S, (1 - sg.a[1]) * S);
             ctx.lineTo(sg.b[0] * S, (1 - sg.b[1]) * S);
             ctx.stroke();
         }
+        ctx.globalAlpha = 1;
         s.riverTex.needsUpdate = true;
     }
 

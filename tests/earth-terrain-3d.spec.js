@@ -217,7 +217,10 @@ test('3D terrain carries modelled drainage down a valley floor (drainage-off con
     await mockDem(page, { heightAt: valleyAt });
     const errors = await boot(page, '?terrain3d=1', { clouds: false });
     await flyAndSettle(page, LAT, LON, DIST);
-    await page.waitForFunction(() => window.__evTerrain().rivers?.state, null, { timeout: 120_000 });
+    // Settled too: a one-pixel river must be read from the layout it was painted for
+    // (a run taken mid re-plan found the line drawn for the previous rings).
+    await page.waitForFunction(() => window.__evTerrain().rivers?.state && window.__evTerrain().settled, null, { timeout: 120_000 });
+    await page.waitForTimeout(1_500);
     await page.evaluate(() => window.__evTerrain().setGlobalBump(0));
     const { p } = await cameraFrame(page);
     await setSun(page, p);                                   // Sun overhead: colour, not shading
@@ -232,13 +235,22 @@ test('3D terrain carries modelled drainage down a valley floor (drainage-off con
     });
     const colAt = (lon) => cols.lon.reduce((b, v, x) => (v != null && Math.abs(v - lon) < Math.abs(cols.lon[b] - lon) ? x : b), cols.lon.findIndex((v) => v != null));
     const at = { floor: colAt(VALLEY.lon), east: colAt(VALLEY.lon + 0.08), west: colAt(VALLEY.lon - 0.08) };
-    const blue = (img, x) => {                                // (B − R) over a 5×21 block on the middle row
-        let s = 0, n = 0;
+    // (B − R) of the BLUEST single column within ±6 px, each column averaged over 21 rows of
+    // the middle row. Since 2026-12-20 a river is drawn at its modelled width in ground metres
+    // (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B5): at 300 km this trunk is about one pixel wide, and a
+    // 5-px block average diluted it below any threshold. The walls get the same max, so a line
+    // drawn on them would show too.
+    const blue = (img, x) => {
         const k = img.width / cols.W, cx = Math.round(x * k), cy = Math.round(img.height / 2);
-        for (let dy = -10; dy <= 10; dy++) for (let dx = -2; dx <= 2; dx++) {
-            const o = ((cy + dy) * img.width + cx + dx) * 4; s += img.data[o + 2] - img.data[o]; n++;
+        let best = -Infinity;
+        for (let dx = -6; dx <= 6; dx++) {
+            let s = 0;
+            for (let dy = -10; dy <= 10; dy++) {
+                const o = ((cy + dy) * img.width + cx + dx) * 4; s += img.data[o + 2] - img.data[o];
+            }
+            best = Math.max(best, s / 21);
         }
-        return s / n;
+        return best;
     };
     const read = (img) => Object.fromEntries(Object.entries(at).map(([k, x]) => [k, blue(img, x)]));
     await expect.poll(() => page.evaluate(() => window.__evLod().text), { timeout: 10_000 })

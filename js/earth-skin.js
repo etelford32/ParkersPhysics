@@ -154,7 +154,11 @@ vec3 detailBlendDay(vec3 dayCol, vec2 uv) {
     vec2 uvD = insetUV(uv, u_detail_bounds);
     float wgt = insetWeight(uvD);
     if (wgt < 0.001) return dayCol;
-    return mix(dayCol, texture2D(u_detail, uvD).rgb, wgt);
+    // PREMULTIPLIED: alpha is the stitch's COVERAGE (js/earth-detail-inset.js
+    // maskNoData) — a no-data pixel is (0,0,0,0) and shows the base map. Where the
+    // tile is opaque (a = 1) this is exactly mix(dayCol, rgb, wgt), as before.
+    vec4 det = texture2D(u_detail, uvD);
+    return dayCol * (1.0 - wgt * det.a) + wgt * det.rgb;
 }
 `;
 

@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-close-zoom-fixes', date: '2026-12-20', pr: null,
+      title: 'EarthView: no more black ground when you zoom in, and the camera gets closer', kind: 'fix',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Zooming in on EarthView could turn sunlit ground black. The close-up satellite imagery was being requested for the current day, which the satellite has often not finished imaging, and the missing areas arrived as black pixels drawn at full strength. EarthView now asks for yesterday\'s complete day, and anything still missing shows the base map instead of black.',
+      highlights: [
+          'The location readout now says which day the close-up imagery is from and how much of your view it covers.',
+          'The camera now comes down to about 25 km above the ground. A leftover limit had been stopping it at about 45 km.',
+          'Dragging the globe while zoomed all the way in no longer throws you out to 2,200 km. The end of a drag was being read as a click on the nearest city.',
+          'Rivers are now drawn at a modelled width in real metres (about 19 m for a river draining 1,000 km²) instead of a fixed number of pixels, so zoomed out they no longer cover the map in thick blue lines.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'mercury-solar-wind', date: '2026-12-14', pr: null,
       title: 'Mercury in the Solar Wind: where the wind reaches the ground, and the sodium it knocks loose', kind: 'simulation',
       section: 'local-space', icon: 'planet',
