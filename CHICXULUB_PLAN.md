@@ -263,6 +263,39 @@ stretching up the wall; the grid's winding makes "up" its BACK face, so the wate
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
 
+### R. The overturning's seasons — *built 2026-12-20*
+
+The Brewer–Dobson circulation in `dust-zonal.js` ran the same −P₂ pattern all
+year. `BD_SEASONS` gives it seasons, on the vortex's own lagged calendar
+(d = (bgN − bgS)/contrastMaxK): the winter pole takes `winterSplit` (0.8) more of
+the sinking and the summer one less; the summer pole's sinking fades above
+`summerTopKm` (20 km, over 5 km), because planetary waves cannot climb through the
+summer easterlies; the whole pattern is scaled by 1 + b·d with
+b = (r − 1)/(r + 1), r = `nhWinterRatio` (2); tropical upwelling is rescaled at
+every face so the pattern keeps zero area mean (continuity, gated: an even tracer
+stays even). Under the global-mean Sun, or `bdSeasons: false`, the old pattern is
+used bit for bit (gated with `Object.is`).
+
+Checked against search results ('search' rows in `ZONAL_RECORD`): the summer cell
+below ~50 hPa (Rosenlof 1995 via Young et al. 2012; Birner & Bönisch 2011's single
+deep winter cell) and the factor-of-two annual cycle of tropical upwelling with a
+northern-winter maximum (ACP 2019 also finds it semi-annual higher up — not
+modelled). The 0.8 split is a sketch (`bd-split`, false).
+
+MEASURED, nothing tuned: winter descent at 30 km 1.19 mm/s north / 0.61 south
+(0.51 without seasons); upwelling swing 0.68–1.32 (ratio 1.95, annual mean 1.001),
+peaking ~36 days after the December solstice. Darkness 3.91 → 3.79 yr, clear
+6.14 → 5.91 yr, poles ~0.2 yr shorter, hemispheres even after 1.25 yr instead of
+1.48 from the cap start, loft 0.3 clear 6.55 → 6.41 yr. The same at 18, 36 and 72
+bands. A stronger winter circulation brings dust DOWN faster; it does not explain
+the 15-yr lifetime. The stronger flow's upwind spreading (~v·Δy/2) is no longer
+under half the eddy K, so the §19 spreading gate was re-based on refinement
+(J = 36 within 2 % of J = 18).
+
+The page draws the tropics' upwelling and each pole's descent for three years
+against the run without seasons (dashed), with a now-line and a readout; the note's
+numbers are the runs' own.
+
 ### Q. The air's numbers, checked row by row — *done 2026-12-20*
 
 Every recalled number in the dust column and the latitude model now has its own row (`COLUMN_RECORD`, `ZONAL_RECORD`) with a

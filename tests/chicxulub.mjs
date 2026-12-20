@@ -958,7 +958,13 @@ section('19. the dust across latitudes (dust-zonal.js)');
     ok(main.massErr < 1e-12, `mass conserved over 20 years (${main.massErr.toExponential(1)})`);
     let vmax = 0; for (const v of main.vMs) for (const x of v) vmax = Math.max(vmax, Math.abs(x));
     const numK = vmax * Rm * Math.PI / main.J / 2;
-    ok(numK < DZ.MERIDIONAL.stratosphere / 2, `the upwind scheme's own spreading (~v·Δy/2 = ${numK.toExponential(1)} m²/s) is under half the eddies' ${DZ.MERIDIONAL.stratosphere.toExponential(0)}`);
+    // the upwind scheme's own spreading ~v·Δy/2: with the overturning's seasons (§21) the winter drift makes it
+    // comparable to the eddies, so what is gated is that the ANSWER does not depend on it — doubling the bands
+    // halves the spreading and must leave the global darkness and clearing where they are (measured: 3.79 / 5.90 yr
+    // at 18, 36 and 72 bands)
+    const fine = DZ.runZonal({ J: 36, dtDays: 2, years: 12, fields: false });
+    ok(numK < DZ.MERIDIONAL.stratosphere && Math.abs(fine.darkEndS - main.darkEndS) < 0.02 * main.darkEndS && Math.abs(fine.clearS - main.clearS) < 0.02 * main.clearS,
+        `the upwind scheme's own spreading (~v·Δy/2 = ${numK.toExponential(1)} m²/s, eddies ${DZ.MERIDIONAL.stratosphere.toExponential(0)}) does not steer the result: at 36 bands dark ${(fine.darkEndS / Y).toFixed(2)} / clear ${(fine.clearS / Y).toFixed(2)} yr vs ${(main.darkEndS / Y).toFixed(2)} / ${(main.clearS / Y).toFixed(2)} at 18`);
     const bdk = main.bandDarkEndS, J = main.J, pole = Math.min(bdk[0], bdk[J - 1]), trop = Math.max(bdk[J / 2 - 1], bdk[J / 2]);
     ok(pole > 1.3 * trop, `the poles stay dark longest: ${(pole / Y).toFixed(1)} yr against ${(trop / Y).toFixed(1)} yr at the equator (a low Sun through a longer path)`);
     const noBD = DZ.runZonal({ dtDays: 2, brewerDobson: false, fields: false });
@@ -973,8 +979,8 @@ section('19. the dust across latitudes (dust-zonal.js)');
         const rec = DZ.ZONAL_RECORD;
         const tableOk = (name) => { const rows = rec.filter((r) => r.table === name); return DZ[name].verified === (rows.length && rows.every((r) => r.verified === 'search') && name !== 'BREWER_DOBSON' ? 'search' : false); };
         ok(rec.every((r) => r.id && r.label && r.value && r.evidence && (r.verified === 'search' || r.verified === false) && DZ[r.table] && typeof DZ[r.table][r.key] === 'number')
-            && rec.filter((r) => r.verified === false).map((r) => r.id).join() === 'kyy-strat,kyy-trop,vortex-contrast,vortex-barrier,vortex-onset,start-cap'
-            && ['TROPOPAUSE', 'MERIDIONAL', 'BREWER_DOBSON', 'START_CAP', 'VORTEX'].every(tableOk),
+            && rec.filter((r) => r.verified === false).map((r) => r.id).join() === 'bd-split,kyy-strat,kyy-trop,vortex-contrast,vortex-barrier,vortex-onset,start-cap'
+            && ['TROPOPAUSE', 'MERIDIONAL', 'BREWER_DOBSON', 'BD_SEASONS', 'START_CAP', 'VORTEX'].every(tableOk),
             `the latitude model's record: tropopause and upwelling checked, latitude mixing and the start patch still recalled or sketched (a table says 'search' only when every number in it is)`);
     }
 
@@ -1012,6 +1018,48 @@ section('19. the dust across latitudes (dust-zonal.js)');
         ok(d > 2 && d < 10 && dd <= 3, `a 15-day lag centres the winter ${d.toFixed(1)} days earlier and changes its vortex-days by ${dd}`);
     }
 }
+
+// ── 21 THE OVERTURNING'S SEASONS (dust-zonal.js BD_SEASONS) ─────────────────
+section("21. the overturning's seasons (dust-zonal.js BD_SEASONS)");
+{
+    const YR = 365.25 * 86400;
+    // under the global-mean Sun there is no season, and the overturning is the old one bit for bit
+    const m1 = DZ.runZonal({ dtDays: 2, years: 3, sun: 'mean', fields: false }), m0 = DZ.runZonal({ dtDays: 2, years: 3, sun: 'mean', fields: false, bdSeasons: false });
+    ok(m1.bandTau.every((a, i) => a.every((x, j) => Object.is(x, m0.bandTau[i][j]))), 'under the global-mean Sun the seasonal overturning is the old one bit for bit');
+    // continuity holds at every face in every season: an evenly mixed tracer stays even, with the seasons on
+    const kit = DC.columnKit({});
+    const even = (bdSeasons) => {
+        const z = DZ.runZonal({ v: 0, K: 0, rain: false, heating: false, meridional: false, vortex: false, initial: Float64Array.from(kit.rho, (x) => x * 1000 * 1e-6), bins: 1, years: 1, dtDays: 1, wTropicsMmS: 3, bdSeasons, fieldSample: 360 });
+        const d = z.dust.at(-1); let mx = 0;
+        for (let j = 0; j < z.J; j++) for (let k = 0; k < z.N; k++) mx = Math.max(mx, Math.abs(d[j * z.N + k] / (kit.rho[k] * 1000) / 1e-6 - 1));
+        return { mx, z };
+    };
+    const ev = even(true);
+    ok(ev.mx < 1e-6 && ev.z.massErr < 1e-12 && Math.min(...ev.z.bdWinterN) < -0.9, `with the seasons on an evenly mixed tracer stays even through a whole year (worst ${ev.mx.toExponential(1)}) and no dust is lost`);
+    // the seasons themselves, on the stored fields of one year
+    const yr = (o) => DZ.runZonal({ dtDays: 1, years: 2, sample: 1, fieldSample: 5, heating: false, ...o });
+    const on = yr({}), off = yr({ bdSeasons: false });
+    const J = on.J, N1 = on.wMms[0].length / J, fz = (z) => Math.round(z / on.options.dzKm);
+    const w = (r, i, j, z) => r.wMms[i][j * N1 + fz(z)];
+    const second = (r) => r.fieldT.map((t, i) => i).filter((i) => r.fieldT[i] >= YR);
+    const strongest = (r, j, z) => second(r).reduce((a, i) => (w(r, i, j, z) < w(r, a, j, z) ? i : a), second(r)[0]);
+    const iN = strongest(on, J - 1, 30), iS = strongest(on, 0, 30);
+    const dayN = (on.fieldT[iN] / YR % 1) * 365.25, dayS = (on.fieldT[iS] / YR % 1) * 365.25;
+    ok(-w(on, iN, J - 1, 30) > 5 * -w(on, iN, 0, 30) && -w(on, iS, 0, 30) > 5 * -w(on, iS, J - 1, 30) && dayN > 274 && dayS > 91 && dayS < 274,
+        `at 30 km each pole sinks hardest in its own winter (north day ${dayN.toFixed(0)}: ${w(on, iN, J - 1, 30).toFixed(2)} vs ${w(on, iN, 0, 30).toFixed(2)} mm/s; south day ${dayS.toFixed(0)}: ${w(on, iS, 0, 30).toFixed(2)} vs ${w(on, iS, J - 1, 30).toFixed(2)})`);
+    ok(second(off).every((i) => w(off, i, J - 1, 30) === w(off, i, 0, 30)), 'without the seasons the two poles sink alike all year (negative control)');
+    // the summer cell is shallow: above its top the summer pole barely sinks, below it the summer cell still turns
+    ok(-w(on, iN, 0, 30) < 0.05 * -w(on, iN, J - 1, 30) && -w(on, iN, 0, 16) > 0.1 * -w(on, iN, J - 1, 16), `the summer cell stops near ${BD_S().summerTopKm} km: southern sinking ${w(on, iN, 0, 16).toFixed(3)} mm/s at 16 km, ${w(on, iN, 0, 30).toFixed(3)} at 30`);
+    // the tropical upwelling swings by the quoted ratio, peaks after the December solstice, and keeps its annual mean
+    const sc = on.bdScale.slice(366), ratio = Math.max(...sc) / Math.min(...sc), mean = sc.reduce((a, b) => a + b) / sc.length;
+    const peak = ((on.t[366 + sc.indexOf(Math.max(...sc))] / YR) % 1) * 365.25;
+    ok(Math.abs(ratio - BD_S().nhWinterRatio) < 0.15 && Math.abs(mean - 1) < 0.02 && peak > 274 && peak < 365, `tropical upwelling swings ${ratio.toFixed(2)}× over the year (quoted ~${BD_S().nhWinterRatio}), annual mean ×${mean.toFixed(3)}, strongest on day ${peak.toFixed(0)} (the December solstice is day 274)`);
+    // what it does to the dust, measured (not tuned): a little faster everywhere
+    const d1 = DZ.runZonal({ dtDays: 2, fields: false }), d0 = DZ.runZonal({ dtDays: 2, fields: false, bdSeasons: false });
+    ok(d1.darkEndS < d0.darkEndS && d0.darkEndS - d1.darkEndS < 0.5 * YR && d1.clearS < d0.clearS, `with the seasons the sky is dark ${(d1.darkEndS / YR).toFixed(2)} yr (was ${(d0.darkEndS / YR).toFixed(2)}) and clears at ${(d1.clearS / YR).toFixed(2)} yr (was ${(d0.clearS / YR).toFixed(2)}): the winter descent flushes dust, it does not hold it up`);
+    ok(DZ.BD_SEASONS.verified === false && DZ.ZONAL_RECORD.some((r) => r.table === 'BD_SEASONS' && r.verified === 'search'), 'the seasons\' split is a sketch; the summer cell\'s top and the upwelling swing are search-checked rows');
+}
+function BD_S() { return DZ.BD_SEASONS; }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);
 if (failed) process.exit(1);

@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-overturning-seasons', date: '2026-12-20', pr: null,
+      title: 'Chicxulub: the stratosphere\'s circulation follows the seasons', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The slow circulation that carries the dust now sinks over whichever pole is in winter, stays shallow on the summer side and swings twice as strong in northern winter. A new chart follows it for three years. It brings dust down a little faster: the darkness ends about six weeks sooner.',
+      highlights: [
+          'Each winter pole sinks up to 1.2 mm/s (north) and 0.6 (south), against 0.5 all year before.',
+          'The summer cell stopping near 20 km and the twofold swing are supported by search results; the share of sinking at the winter pole is a sketch.',
+          'Measured at 18, 36 and 72 latitude bands: the result does not depend on the grid.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-air-numbers-checked', date: '2026-12-20', pr: null,
       title: 'Chicxulub: the dust and vortex numbers, checked', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

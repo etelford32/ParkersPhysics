@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Chicxulub: the stratosphere&#39;s circulation follows the seasons</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-overturning-seasons</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-overturning-seasons</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The slow circulation that carries the dust now sinks over whichever pole is in winter, stays shallow on the summer side and swings twice as strong in northern winter. A new chart follows it for three years. It brings dust down a little faster: the darkness ends about six weeks sooner.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each winter pole sinks up to 1.2 mm/s (north) and 0.6 (south), against 0.5 all year before.&lt;/li&gt;&lt;li&gt;The summer cell stopping near 20 km and the twofold swing are supported by search results; the share of sinking at the winter pole is a sketch.&lt;/li&gt;&lt;li&gt;Measured at 18, 36 and 72 latitude bands: the result does not depend on the grid.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Chicxulub: the dust and vortex numbers, checked</title>
       <link>https://parkersphysics.com/recent-development.html#chicxulub-air-numbers-checked</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-air-numbers-checked</guid>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Earth</category>
       <description>&lt;p&gt;A new page shows the whole ocean floor as a relief globe. Click anywhere on the sea and dive under the surface to the bottom; at 28 trenches and abyssal plains the water on the way down is the deepest real temperature profile ever archived there.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Turn the globe, drain the ocean with one tick, and click any point of sea to read its depth. Dive there and the page loads the sea floor around it at 1.8 km detail and flies you under.&lt;/li&gt;&lt;li&gt;On the way down a readout gives your depth, the pressure, how much sunlight is left and the height of the floor below you. About 1 % of surface light remains at 115 m and none below a few hundred metres.&lt;/li&gt;&lt;li&gt;Temperature is from 221 real casts in NOAA&amp;#39;s World Ocean Database, including a 1992 cast to 10,861 m in the Mariana Trench. Where no cast lies within 150 km the page shows no temperature at all.&lt;/li&gt;&lt;li&gt;The water at the bottom of Challenger Deep is 2.46 °C, a full degree warmer than the coldest water 6 km above it. Compression alone does that, and the page shows it on the measured profile.&lt;/li&gt;&lt;li&gt;Fire the echo sounder: an echo from 10.8 km takes 13.9 seconds, and at the 1500 m/s a sounder assumes it reads about 370 m too shallow. A wide beam reads shallower still, from an echo off the trench wall.&lt;/li&gt;&lt;li&gt;Under water the sea is drawn clear and the floor is lit artificially, because real sea water lets you see only tens of metres. The page says so on the view.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Homepage: the newest simulations first</title>
-      <link>https://parkersphysics.com/recent-development.html#home-launchpad</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#home-launchpad</guid>
-      <pubDate>Sun, 22 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;The first screen of the homepage is now a launchpad: a carousel of the simulations most recently built or improved, drawn from this build log, beside six real-time simulations that are always one click away.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The carousel is this log: when an entry is added here, its simulation moves to the front of the homepage with the date and what changed.&lt;/li&gt;&lt;li&gt;Six permanent doors — Galaxy, Solar System, EarthView, Climalytix, Real-Time Mars and Sun Watch — each showing its most recent logged change.&lt;/li&gt;&lt;li&gt;The newest log entries and all five sections are listed directly under the carousel.&lt;/li&gt;&lt;li&gt;The live magnetosphere and personal sky console that used to open the homepage now have their own page.&lt;/li&gt;&lt;li&gt;A one-tap &amp;quot;Sign up with Google&amp;quot; button sits above the dashboard button: no form and no password. Signed-in visitors do not see it.&lt;/li&gt;&lt;li&gt;A strip under the headline gives the live counts: simulations, what shipped in the last 30 days, and the date of the last update.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/index.html&quot;&gt;Open Home&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/live-sky.html&quot;&gt;Open Live Sky Console&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

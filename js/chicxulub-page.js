@@ -552,10 +552,11 @@ function drawLoft() {
 // ── the dust across latitudes (dust-zonal.js) ─────────────────────────────────
 // Five runs, all in Workers (a few seconds each): the model, without the overturning, starting near the crater,
 // and the lofting dial at 30 % with and without the return flow. The model's run arrives first and draws the maps.
-const ZON = { main: null, noBD: null, cap: null, loft: null, loftNoReturn: null, noVortex: null, wMax: 0, vMax: 0 };
+const ZON = { main: null, noBD: null, cap: null, loft: null, loftNoReturn: null, noVortex: null, noSeasons: null, wMax: 0, vMax: 0 };
 const LAT_RUNS = [
     ['main', { dtDays: 2 }],
     ['noVortex', { dtDays: 2, vortex: false, fields: false }],
+    ['noSeasons', { dtDays: 2, bdSeasons: false, fields: false }],
     ['noBD', { dtDays: 2, brewerDobson: false, fields: false }],
     ['cap', { dtDays: 2, start: 'cap', fields: false }],
     ['loft', { dtDays: 2, loft: 0.3, fields: false }],
@@ -573,7 +574,7 @@ function renderZonal() {
             drawLatMap(); drawLatSlice();
             W.stage?.setDust(ZON.main);
         }
-        drawLatTiles(); drawLatDark(); drawLatLoft(); drawVortex();
+        drawLatTiles(); drawLatDark(); drawLatLoft(); drawVortex(); drawOverturning();
         window.__chicxulub.zonal = ZON;
     };
     const inline = (list) => { let i = 0; const next = () => { if (i >= list.length) return; const [k, o] = list[i++]; got(k, DZ.zonalData(DZ.runZonal(o))); setTimeout(next, 30); }; setTimeout(next, 50); };
@@ -643,7 +644,7 @@ function drawLatMap() {
     drawLatNow();
 }
 function drawLatNow() {
-    drawVortexNow();
+    drawVortexNow(); drawOverturningNow();
     const ln = $('chx-lat-now'); if (!ln) return;
     const Wd = 900, l = 64, pw = Wd - l - 16;
     if (W.t > 0) { const xx = colX(W.t, l, pw); ln.setAttribute('x1', xx); ln.setAttribute('x2', xx); ln.setAttribute('visibility', 'visible'); } else ln.setAttribute('visibility', 'hidden');
@@ -746,6 +747,50 @@ function drawVortex() {
     drawVortexNow();
     drawVortexTiles();
 }
+// ── the overturning's seasons (dust-zonal.js BD_SEASONS): the kernel's own readouts, nothing derived here ──
+const BD_YEARS = 3;
+const bdGeom = () => ({ Wd: 900, m: { l: 64, r: 16, t: 22, b: 38 }, ph: 220 });
+function drawOverturning() {
+    const r = ZON.main; if (!r || !$('chx-bd') || !r.wEqMms) return;
+    const Y = SM.YEAR_S, { Wd, m, ph } = bdGeom(), pw = Wd - m.l - m.r, H = m.t + ph + m.b;
+    const idx = []; for (let i = 0; i < r.t.length && r.t[i] <= BD_YEARS * Y; i++) idx.push(i);
+    let lo = 0, hi = 0; for (const i of idx) { lo = Math.min(lo, r.wNorthMms[i], r.wSouthMms[i]); hi = Math.max(hi, r.wEqMms[i]); }
+    lo = Math.floor(lo * 4) / 4; hi = Math.ceil(hi * 4) / 4;
+    const x = (t) => m.l + pw * t / (BD_YEARS * Y), y = (w) => m.t + ph * (hi - w) / (hi - lo);
+    const path = (a) => idx.map((i, n) => `${n ? 'L' : 'M'}${x(r.t[i]).toFixed(1)} ${y(a[i]).toFixed(1)}`).join('');
+    const ns = ZON.noSeasons, flat = ns?.wEqMms ? [ns.wEqMms, ns.wNorthMms] : null;
+    const ticks = []; for (let w = lo; w <= hi + 1e-9; w += 0.25) ticks.push(w);
+    $('chx-bd').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="The stratosphere's overturning over the first three years: rising over the tropics, sinking over each pole">
+      ${ticks.map((w) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${y(w)}" y2="${y(w)}" stroke="${Math.abs(w) < 1e-9 ? MUTED : GRID}"/><text x="${m.l - 6}" y="${y(w) + 4}" fill="${MUTED}" font-size="10" text-anchor="end">${fx(w, 2)}</text>`).join('')}
+      ${flat ? `<path d="${idx.map((i, n) => `${n ? 'L' : 'M'}${x(r.t[i]).toFixed(1)} ${y(flat[0][Math.min(i, flat[0].length - 1)]).toFixed(1)}`).join('')}" fill="none" stroke="${MUTED}" stroke-width="1.2" stroke-dasharray="4 4"/>
+      <path d="${idx.map((i, n) => `${n ? 'L' : 'M'}${x(r.t[i]).toFixed(1)} ${y(flat[1][Math.min(i, flat[1].length - 1)]).toFixed(1)}`).join('')}" fill="none" stroke="${MUTED}" stroke-width="1.2" stroke-dasharray="4 4"/>` : ''}
+      <path d="${path(r.wEqMms)}" fill="none" stroke="${ORANGE}" stroke-width="1.8"/>
+      <path d="${path(r.wNorthMms)}" fill="none" stroke="${BLUE}" stroke-width="1.8"/>
+      <path d="${path(r.wSouthMms)}" fill="none" stroke="${AQUA}" stroke-width="1.8"/>
+      <text x="${m.l}" y="${m.t - 8}" fill="${INK2}" font-size="11">air rising (+) and sinking (−), mm/s — over the tropics at 22 km, over each pole at 30 km</text>
+      ${[0, 1, 2, 3].map((yy) => `<line x1="${x(yy * Y)}" x2="${x(yy * Y)}" y1="${m.t + ph}" y2="${m.t + ph + 4}" stroke="${MUTED}"/><text x="${x(yy * Y)}" y="${H - 20}" fill="${MUTED}" font-size="11" text-anchor="middle">${yy}</text>`).join('')}
+      <text x="${m.l + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="11" text-anchor="middle">years after the impact (it struck in the northern spring)</text>
+      <line id="chx-bd-now" x1="0" x2="0" y1="${m.t}" y2="${m.t + ph}" stroke="${INK}" stroke-width="1.5" stroke-dasharray="3 3" visibility="hidden"/>
+      <rect id="chx-bd-hit" x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
+    $('chx-bd-legend').innerHTML = `<span><i class="line" style="background:${ORANGE}"></i>rising over the tropics</span><span><i class="line" style="background:${BLUE}"></i>sinking over the north pole</span><span><i class="line" style="background:${AQUA}"></i>sinking over the south pole</span><span><i class="line" style="background:none;height:0;border-top:2px dashed ${MUTED}"></i>the same circulation without seasons</span>`;
+    const svg = $('chx-bd').querySelector('svg');
+    $('chx-bd-hit').addEventListener('pointermove', (e) => {
+        const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse());
+        const t = Math.max(0, (q.x - m.l) / pw * BD_YEARS * Y), i = r.indexAt(t), d = r.bdWinterN[i];
+        const season = Math.abs(d) < 0.15 ? 'between seasons' : d > 0 ? `northern winter (${Math.round(d * 100)} %)` : `southern winter (${Math.round(-d * 100)} %)`;
+        $('chx-bd-read').textContent = `${tDur(t)} after, ${season}: tropics rising ${fx(r.wEqMms[i], 2)} mm/s · north pole ${r.wNorthMms[i] < 0 ? `sinking ${fx(-r.wNorthMms[i], 2)}` : `rising ${fx(r.wNorthMms[i], 2)}`} · south pole ${r.wSouthMms[i] < 0 ? `sinking ${fx(-r.wSouthMms[i], 2)}` : `rising ${fx(r.wSouthMms[i], 2)}`} mm/s`;
+    });
+    drawOverturningNow();
+    const Yr = Y, B = DZ.BD_SEASONS;
+    $('chx-bd-note').textContent = ns
+        ? `What the seasons do, measured with nothing tuned. In each winter the pole sinks up to ${fx(-Math.min(...idx.map((i) => r.wNorthMms[i])), 1)} mm/s in the north and ${fx(-Math.min(...idx.map((i) => r.wSouthMms[i])), 1)} in the south, against ${fx(-ns.wNorthMms[ns.wNorthMms.length - 1], 2)} all year without seasons, while the summer pole barely moves at 30 km. That descent carries dust down into the polar troposphere, where rain removes it, so the seasons shorten things a little: the planet is dark for ${fx(r.darkEndS / Yr, 2)} years (${fx(ns.darkEndS / Yr, 2)} without them) and clears after ${fx(r.clearS / Yr, 2)} (${fx(ns.clearS / Yr, 2)}). The same comes out with 36 and 72 latitude bands, so it is not the grid. A stronger winter circulation does not keep dust up longer; it brings it down faster. Checked against search results: the summer cell's top near 50 hPa (${B.summerTopKm} km) and the tropical swing of about ${B.nhWinterRatio}× (table below). A sketch: how much of the sinking moves to the winter pole (${Math.round(B.winterSplit * 100)} %). The seasons follow the vortex's own lagged calendar, so the two cannot disagree. Not in it: the upper stratosphere's half-yearly cycle and the dust's own heating changing the waves.`
+        : 'Running the same circulation without seasons, for comparison…';
+}
+function drawOverturningNow() {
+    const ln = $('chx-bd-now'); if (!ln || !ZON.main) return;
+    const { Wd, m } = bdGeom(), pw = Wd - m.l - m.r, t = W.t, Y = SM.YEAR_S;
+    if (t > 0 && t <= BD_YEARS * Y) { const xx = m.l + pw * t / (BD_YEARS * Y); ln.setAttribute('x1', xx); ln.setAttribute('x2', xx); ln.setAttribute('visibility', 'visible'); } else ln.setAttribute('visibility', 'hidden');
+}
 function drawVortexNow() {
     const ln = $('chx-vx-now'), r = ZON.main; if (!ln || !r) return;
     const { Wd, m } = vxGeom(), pw = Wd - m.l - m.r, t = W.t;
@@ -775,7 +820,7 @@ function drawVortexTiles() {
         t(`+${fx(peak, 1)} °C`, 'the most the dust adds to the contrast', `${tDur(peakT)} after the impact`),
         nv ? t(`${fx(pole(r) / Y, 2)} yr`, 'poles dark, with the vortex', `${fx(pole(nv) / Y, 2)} yr without it`) : t('…', 'poles dark, with the vortex', 'running'),
     ].join('');
-    $('chx-vx-note').textContent = `What the vortex does here, measured, nothing tuned. It is a real barrier: dust held inside the northern polar cap over a winter stays ${Math.round(vortexBarrier().on * 100)} % put behind it and only ${Math.round(vortexBarrier().off * 100)} % without it. But the impact spread the dust over the whole planet from the start, and a barrier only holds back a difference; with the same dust on both sides of the ring, it has little to hold${nv ? `, and the polar darkness ends after ${fx(pole(r) / Y, 2)} years with it and ${fx(pole(nv) / Y, 2)} without it` : ''}. The dust's heating does change the vortex: it warms the sunlit stratosphere and not the dark pole, so it adds up to ${fx(peak, 0)} °C to the contrast and keeps the vortex a few days longer each winter while the dust lasts. The season's own contrast (${DZ.VORTEX.contrastMaxK} °C in deep winter), the tenfold slowdown and the contrasts at which the vortex forms and is full are recalled numbers, not solved ones; the edge at ${DZ.VORTEX.edgeDeg}° and the ${DZ.VORTEX.tauRadDays}-day lag behind the Sun are supported by search results (the table below). Not in it: the planetary waves that break up the northern vortex early, the vortex's own winds and its stronger sinking, and ozone.`;
+    $('chx-vx-note').textContent = `What the vortex does here, measured, nothing tuned. It is a real barrier: dust held inside the northern polar cap over a winter stays ${Math.round(vortexBarrier().on * 100)} % put behind it and only ${Math.round(vortexBarrier().off * 100)} % without it. But the impact spread the dust over the whole planet from the start, and a barrier only holds back a difference; with the same dust on both sides of the ring, it has little to hold${nv ? `, and the polar darkness ends after ${fx(pole(r) / Y, 2)} years with it and ${fx(pole(nv) / Y, 2)} without it` : ''}. The dust's heating does change the vortex: it warms the sunlit stratosphere and not the dark pole, so it adds up to ${fx(peak, 0)} °C to the contrast and keeps the vortex a few days longer each winter while the dust lasts. The season's own contrast (${DZ.VORTEX.contrastMaxK} °C in deep winter), the tenfold slowdown and the contrasts at which the vortex forms and is full are recalled numbers, not solved ones; the edge at ${DZ.VORTEX.edgeDeg}° and the ${DZ.VORTEX.tauRadDays}-day lag behind the Sun are supported by search results (the table below). The overturning now sinks hardest over the winter pole, inside the vortex (the next chart). Not in it: the planetary waves that break up the northern vortex early, the vortex's own winds, and ozone.`;
 }
 function drawLatDark() {
     const r = ZON.main; if (!r || !$('chx-lat-dark')) return;

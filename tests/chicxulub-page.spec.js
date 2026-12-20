@@ -304,11 +304,11 @@ test('the earthquake and the volcanoes: drawn from seismic.js / volcanism.js, th
     await expect(page.locator('#chx-deccan-record .chx-badge.ok')).toHaveCount(7);
     await expect(page.locator('#chx-deccan-record tr[data-row="magma"] .chx-badge.no')).toHaveCount(1);
     // the dust and vortex models' recalled numbers: one row each, the badges are the kernels' own flags
-    await expect(page.locator('#chx-air-record tbody tr')).toHaveCount(16);
-    await expect(page.locator('#chx-air-record .chx-badge.ok')).toHaveCount(8);
-    for (const id of ['kzz-trop', 'ir', 'kyy-strat', 'kyy-trop', 'vortex-contrast', 'vortex-barrier', 'vortex-onset', 'start-cap'])
+    await expect(page.locator('#chx-air-record tbody tr')).toHaveCount(19);
+    await expect(page.locator('#chx-air-record .chx-badge.ok')).toHaveCount(10);
+    for (const id of ['bd-split', 'kzz-trop', 'ir', 'kyy-strat', 'kyy-trop', 'vortex-contrast', 'vortex-barrier', 'vortex-onset', 'start-cap'])
         await expect(page.locator(`#chx-air-record tr[data-row="${id}"] .chx-badge.no`)).toHaveCount(1);
-    await expect(page.locator('#chx-air-record-note')).toContainText('8 of 16 numbers');
+    await expect(page.locator('#chx-air-record-note')).toContainText('10 of 19 numbers');
     await expect(page.locator('#chx-readings [data-reading="acceleration"]')).toContainText('Richards et al. (2015)');
     await expect(page.locator('#chx-readings [data-reading="antipode"]')).toContainText(`${k.gain.toFixed(0)}× harder`);
     await expect(page.locator('#chx-stress svg circle[data-tip]')).toHaveCount(k.n);
@@ -482,5 +482,30 @@ test('the polar vortexes: the contrast over ten years, the wall on the slice and
         expect(r0.veil).toBe(true); expect(r0.rings).toEqual([false, false]);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('the overturning\'s seasons: each pole sinks in its own winter, drawn from dust-zonal.js against the run without seasons', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.zonal?.main?.wEqMms && window.__chicxulub.zonal?.noSeasons?.wEqMms, null, { timeout: 120_000 });
+    await expect(page.locator('#chx-bd svg path')).toHaveCount(5);              // three lines + two dashed no-season lines
+    await expect(page.locator('#chx-bd-note')).toContainText('without them');
+    // the note's numbers are the runs' own
+    const note = await page.evaluate(() => { const z = window.__chicxulub.zonal, Y = 3.156e7, t = document.getElementById('chx-bd-note').textContent; return { t, dark: (z.main.darkEndS / Y).toFixed(2), dark0: (z.noSeasons.darkEndS / Y).toFixed(2) }; });
+    expect(note.t).toContain(`dark for ${note.dark} years (${note.dark0} without them)`);
+    // the readout in the first northern winter: the north pole sinks far harder than the south
+    await page.locator('#chx-bd').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chx-bd-hit').boundingBox();
+    await page.mouse.move(box.x + box.width * (0.83 / 3), box.y + box.height * 0.5);
+    await expect(page.locator('#chx-bd-read')).toContainText('northern winter');
+    const sink = await page.evaluate(() => { const m = document.getElementById('chx-bd-read').textContent.match(/north pole sinking ([\d.]+) · south pole (?:sinking|rising) ([\d.]+)/); return m ? [Number(m[1]), Number(m[2])] : null; });
+    expect(sink).not.toBeNull(); expect(sink[0]).toBeGreaterThan(5 * sink[1]);
+    // negative control: the run without seasons sinks the same at both poles all year
+    const flat = await page.evaluate(() => { const r = window.__chicxulub.zonal.noSeasons, i = r.indexAt(0.83 * 3.156e7); return [r.wNorthMms[i], r.wSouthMms[i]]; });
+    expect(Math.abs(flat[0] - flat[1])).toBeLessThan(0.02 * Math.abs(flat[0]));
+    // the now line follows the slider and leaves the chart past three years
+    const vis = (t) => page.evaluate(async (tt) => { window.__chicxulub.setStageTime(tt); await new Promise((r) => requestAnimationFrame(r)); return document.getElementById('chx-bd-now').getAttribute('visibility'); }, t);
+    expect(await vis(1.0 * 3.156e7)).toBe('visible'); expect(await vis(5 * 3.156e7)).toBe('hidden');
     expect(errors).toEqual([]);
 });

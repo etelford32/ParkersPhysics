@@ -30,7 +30,16 @@
  *      poleward flow is DERIVED from the vertical one by mass continuity, so
  *      the air is neither made nor lost — an evenly mixed tracer stays exactly
  *      even (gated; a vertical flow with no matching poleward flow is the
- *      negative control).
+ *      negative control). It has SEASONS (`BD_SEASONS`, 2026-12-20): in deep
+ *      winter most of the polar sinking moves to the winter pole, the summer
+ *      cell stops near 20 km (waves cannot climb through the summer easterlies),
+ *      and the whole pattern swings ×2 between northern winter and summer — the
+ *      tropical upwelling is rescaled at every height so the pattern still has
+ *      zero area mean. The calendar is the vortex's own lagged season; under the
+ *      global-mean Sun, or with `bdSeasons: false`, it is the old overturning
+ *      bit for bit. MEASURED: the winter descent flushes dust a little faster
+ *      (dark 3.91 → 3.79 yr, clear 6.14 → 5.90 yr), the same at 18, 36 and 72
+ *      bands — it does not hold dust up.
  *   5. SELF-LOFTING WITH CONTINUITY — the column could only treat the dust's
  *      own heating as a dial (`loft`), because a global-mean column cannot
  *      hold net ascent. Here the same share `loft` of the heating drives
@@ -93,6 +102,17 @@ export const TROPOPAUSE = Object.freeze({ equatorKm: 17, poleKm: 9, verified: 's
 export const MERIDIONAL = Object.freeze({ troposphere: 1e6, stratosphere: 3e5, verified: false });
 /** Brewer–Dobson overturning: tropical upwelling at its strongest, and where it runs — a recalled SKETCH. */
 export const BREWER_DOBSON = Object.freeze({ wTropicsMmS: 0.3, rampKm: [12, 18], topKm: [35, 55], verified: false });
+/**
+ * The overturning's SEASONS (2026-12-20): planetary waves drive it, and they reach the stratosphere only through
+ * winter westerlies, so at the solstices the deep branch is one cell sinking into the WINTER pole while the summer
+ * cell is weak and confined below the easterlies (~50 hPa ≈ 20 km), and the tropical upwelling itself swings by
+ * about two between northern winter (strongest) and northern summer. `winterSplit` is the share of the sinking
+ * moved from the summer pole to the winter one in deep winter (a SKETCH); `summerTopKm` where the summer cell
+ * stops and `nhWinterRatio` the upwelling swing are from search results (see ZONAL_RECORD). How 'deep winter' a
+ * hemisphere is comes from the vortex's own lagged season (its dust-free contrast ÷ `contrastMaxK`), so the
+ * overturning and the vortex keep one calendar; under the global-mean Sun it is the old overturning bit for bit.
+ */
+export const BD_SEASONS = Object.freeze({ winterSplit: 0.8, summerTopKm: 20, summerFadeKm: 5, nhWinterRatio: 2, verified: false });
 /** The dust's starting spread for the 'cap' experiment: within this angle of the crater (a SKETCH; the default start is global). */
 export const START_CAP = Object.freeze({ radiusDeg: 60, verified: false });
 /**
@@ -114,6 +134,12 @@ export const ZONAL_RECORD = Object.freeze([
       evidence: 'quoted: "the annual average reaching approximately 16 km in the tropics and 8 km in the polar regions" (ACP 2025); Australian Antarctic Division ~16 / ~8 km; Wikipedia ~17 / ~9 km. Ours sits at the top of that spread; it varies with season and weather, which one profile does not carry.' },
     { id: 'upwelling', table: 'BREWER_DOBSON', key: 'wTropicsMmS', label: 'Tropical upwelling', value: '0.3 mm/s', verified: 'search',
       evidence: 'quoted: "upwelling in the range of 0.21–0.33 mm s−1 for 73–28 hPa" from Aura/MLS + SWOOSH water vapour, agreeing with ERA5, JRA-3Q and MERRA-2 (ACP 2026); "the ascent rate at the Equator is on the average 0.2 mm s−1" (ACP 2013). The ramp (12–18 km) and the top (35–55 km) of the overturning were not checked.' },
+    { id: 'bd-summer-top', table: 'BD_SEASONS', key: 'summerTopKm', label: 'Top of the summer cell', value: '20 km (about 50 hPa)', verified: 'search',
+      evidence: 'quoted: "In the summer hemisphere, vertical Rossby wave propagation is impeded by easterly winds above about 50 hPa, but a shallower and weaker meridional overturning cell develops in the lower stratosphere (Rosenlof 1995)"; one deep cell "with downwelling into the winter hemisphere" at the solstices (Birner & Bönisch 2011, as cited by Young et al. 2012). 50 hPa is ~20 km; the 5 km over which it fades is ours.' },
+    { id: 'bd-annual', table: 'BD_SEASONS', key: 'nhWinterRatio', label: 'Tropical upwelling, northern winter ÷ summer', value: '2', verified: 'search',
+      evidence: 'quoted: a strong annual cycle in tropical upwelling "with a maximum during Northern Hemisphere (NH) winter", roughly a factor of two between boreal winter and summer (Randel et al. / Abalos et al., via search); the upward mass flux "is maximized in the boreal winter in the lower stratosphere" (ACP 2019). Used here at every height, which the 2019 paper says is not so in the upper stratosphere (semi-annual there).' },
+    { id: 'bd-split', table: 'BD_SEASONS', key: 'winterSplit', label: 'Sinking moved to the winter pole in deep winter', value: '80 %', verified: false,
+      evidence: 'not found as a number — the winter-dominant single cell is confirmed (row above), its share is a sketch.' },
     { id: 'kyy-strat', table: 'MERIDIONAL', key: 'stratosphere', label: 'Latitude mixing, stratosphere', value: '3 × 10⁵ m²/s', verified: false,
       evidence: 'not found as a value. Nearest: Schneider et al. 2000, "CO2 measurements require Kyy to exceed a threshold value of approximately 10^5 m2 s−1 for most of the year" — ours is above that threshold, which is a bound, not a confirmation.' },
     { id: 'kyy-trop', table: 'MERIDIONAL', key: 'troposphere', label: 'Latitude mixing, troposphere', value: '10⁶ m²/s', verified: false,
@@ -187,7 +213,7 @@ function ramp(z, a, b) { if (z <= a) return 0; if (z >= b) return 1; return 0.5 
  *   sun: 'seasons' | 'mean' (the global-mean Sun in every band — the column's),
  *   tropopause: 'latitude' | 'flat',
  *   meridional (latitude mixing on/off), Kyy (constant override), metric: 'sphere' | 'flat' (the control),
- *   brewerDobson (on/off), wTropicsMmS, loft ∈ [0,1], continuity: true | false (the control: vertical flow only),
+ *   brewerDobson (on/off), wTropicsMmS, loft ∈ [0,1], continuity: true | false (the control: vertical flow only), bdSeasons (the overturning follows the seasons, BD_SEASONS; false = the old all-year pattern),
  *   heating, start: 'global' | 'cap' | Float64Array of J band weights (mean 1),
  *   seasonPhase (fraction of a year after the equinox at impact), obliquityDeg,
  *   fields (store the latitude × height fields; false keeps only t = 0).
@@ -198,7 +224,7 @@ export function runZonal(opts = {}) {
         sun = 'seasons', tropopause = 'latitude', meridional = true, Kyy = null, metric = 'sphere',
         brewerDobson = true, wTropicsMmS = BREWER_DOBSON.wTropicsMmS, loft = 0, continuity = true, heating = true,
         start = 'global', seasonPhase = 0, obliquityDeg = OBLIQUITY_DEG, fields = true,
-        vortex = true, vortexDust = true, vortexLagDays = VORTEX.tauRadDays,
+        vortex = true, vortexDust = true, vortexLagDays = VORTEX.tauRadDays, bdSeasons = true,
     } = opts;
     const kit = columnKit(opts), { N, dz, dt, zc, rho, rhoF } = kit, BB = kit.bins, NB = BB.length;
     const bd = bands(J), A = bd.area;
@@ -225,6 +251,33 @@ export function runZonal(opts = {}) {
     { let mx = 0; for (let j = 0; j < J; j++) { const x0 = -1 + 2 * j / J, x1 = -1 + 2 * (j + 1) / J; bdPat[j] = -p2mean(x0, x1); mx = Math.max(mx, bdPat[j]); } for (let j = 0; j < J; j++) bdPat[j] /= mx; }
     const bdShape = new Float64Array(N + 1);
     for (let f = 0; f <= N; f++) { const z = f * dz / 1000; bdShape[f] = f === 0 || f === N ? 0 : ramp(z, ...BREWER_DOBSON.rampKm) * (1 - ramp(z, ...BREWER_DOBSON.topKm)); }
+    // its seasons (BD_SEASONS): d = how deep in winter the NORTH is (−1 … 1, from the vortex's own lagged contrast),
+    // the sinking split toward the winter pole, the summer pole's sinking faded above the summer cell's top, the
+    // tropical upwelling rescaled AT EVERY FACE so the pattern keeps zero area mean (continuity: an even tracer stays
+    // even), and the whole pattern swung by the northern-winter ratio. d = 0 (global-mean Sun) uses bdPat unchanged.
+    const bdSeasonPat = Array.from({ length: N + 1 }, () => new Float64Array(J));
+    const bdAnnual = (BD_SEASONS.nhWinterRatio - 1) / (BD_SEASONS.nhWinterRatio + 1);
+    let bdSeason = false, bdD = 0, bdScale = 1;
+    const seasonalPattern = () => {
+        bdD = bdSeasons && brewerDobson ? Math.max(-1, Math.min(1, (bgN - bgS) / VORTEX.contrastMaxK)) : 0;
+        bdSeason = bdD !== 0;
+        if (!bdSeason) { bdScale = 1; return; }
+        bdScale = 1 + bdAnnual * bdD;
+        for (let f = 1; f < N; f++) {
+            const z = f * dz / 1000, row = bdSeasonPat[f];
+            let sink = 0, up = 0;
+            for (let j = 0; j < J; j++) {
+                const p = bdPat[j];
+                if (p >= 0) { up += p; row[j] = p; continue; }
+                const dh = bd.centres[j] > 0 ? bdD : -bdD;            // + in this hemisphere's winter
+                const fade = dh < 0 ? 1 + dh * ramp(z, BD_SEASONS.summerTopKm, BD_SEASONS.summerTopKm + BD_SEASONS.summerFadeKm) : 1;
+                row[j] = p * (1 + BD_SEASONS.winterSplit * dh) * fade;
+                sink -= row[j];
+            }
+            const u = up > 0 ? sink / up : 0;
+            for (let j = 0; j < J; j++) row[j] = (bdPat[j] >= 0 ? row[j] * u : row[j]) * bdScale;
+        }
+    };
 
     // circulation: F[j][f] air mass flux up through face f of band j (kg m⁻² s⁻¹), M[f][k] air mass flux north across band boundary f at level k (kg s⁻¹)
     const F = Array.from({ length: J }, () => new Float64Array(N + 1));
@@ -252,13 +305,14 @@ export function runZonal(opts = {}) {
             kit.warm(cols[j], (k) => heating ? H[k] - loft * (H[k] - meanH[k]) : 0);
         }
         // (b) circulation: vertical mass flux, then the poleward flux from continuity
+        seasonalPattern();
         circ = false;
         for (let j = 0; j < J; j++) {
             const Fj = F[j]; Fj.fill(0);
             const H = cols[j].Hs;
             for (let f = 1; f < N; f++) {
                 let fl = 0;
-                if (brewerDobson && wTropicsMmS) fl += rhoF[f] * wTropicsMmS * 1e-3 * bdShape[f] * bdPat[j];
+                if (brewerDobson && wTropicsMmS) fl += rhoF[f] * wTropicsMmS * 1e-3 * bdShape[f] * (bdSeason ? bdSeasonPat[f][j] : bdPat[j]);
                 if (loft > 0) {
                     const hj = 0.5 * (H[f - 1] + H[f]), hm = 0.5 * (meanH[f - 1] + meanH[f]);
                     fl += rhoF[f] * loft * (hj - hm) / stability(f * dz / 1000);
@@ -373,8 +427,9 @@ export function runZonal(opts = {}) {
     vort.bgN = vort.N = strength(bgN); vort.bgS = vort.S = strength(bgS);
 
     // ── storage ──
+    const fEq = Math.round(22000 / dz), fPole = Math.round(30000 / dz);   // the overturning's readouts: tropical upwelling at 22 km, polar sinking at 30 km
     const steps = Math.round(years * YEAR / dt), every = Math.max(1, Math.round(sample / dtDays)), everyF = Math.max(1, Math.round(fieldSample / dtDays));
-    const out = { t: [], light: [], tau: [], aloft: [], rained: [], fallen: [], centroidKm: [], north: [], bandTau: [], bandLight: [], bandQ: [], vortexN: [], vortexS: [], vortexBgN: [], vortexBgS: [], vortexDustKN: [], vortexDustKS: [], vortexKN: [], vortexKS: [], vortexBgKN: [], vortexBgKS: [], fieldT: [], dust: [], dT: [], wMms: [], vMs: [], courant: [] };
+    const out = { t: [], light: [], tau: [], aloft: [], rained: [], fallen: [], centroidKm: [], north: [], bandTau: [], bandLight: [], bandQ: [], vortexN: [], vortexS: [], vortexBgN: [], vortexBgS: [], vortexDustKN: [], vortexDustKS: [], vortexKN: [], vortexKS: [], vortexBgKN: [], vortexBgKS: [], bdWinterN: [], bdScale: [], wEqMms: [], wNorthMms: [], wSouthMms: [], fieldT: [], dust: [], dT: [], wMms: [], vMs: [], courant: [] };
     const store = (t) => {
         let m = 0, mz = 0, rr = 0, ff = 0, mN = 0, num = 0, den = 0, tauM = 0;
         const bt = new Float32Array(J), bl = new Float32Array(J), bq = new Float32Array(J);
@@ -390,7 +445,8 @@ export function runZonal(opts = {}) {
         out.aloft.push(m / J / m0); out.rained.push(rr / J / m0); out.fallen.push(ff / J / m0);
         out.centroidKm.push(m > 0 ? mz / m : 0); out.north.push(m > 0 ? mN / m : 0.5);
         out.bandTau.push(bt); out.bandLight.push(bl); out.bandQ.push(bq); out.courant.push(cour);
-        out.vortexN.push(vort.N); out.vortexS.push(vort.S); out.vortexBgN.push(vort.bgN); out.vortexBgS.push(vort.bgS); out.vortexDustKN.push(vort.dustN); out.vortexDustKS.push(vort.dustS); out.vortexKN.push(bgN + vort.dustN); out.vortexKS.push(bgS + vort.dustS); out.vortexBgKN.push(bgN); out.vortexBgKS.push(bgS);
+        out.vortexN.push(vort.N); out.vortexS.push(vort.S); out.vortexBgN.push(vort.bgN); out.vortexBgS.push(vort.bgS); out.vortexDustKN.push(vort.dustN); out.vortexDustKS.push(vort.dustS); out.vortexKN.push(bgN + vort.dustN); out.vortexKS.push(bgS + vort.dustS); out.vortexBgKN.push(bgN); out.vortexBgKS.push(bgS); out.bdWinterN.push(bdD); out.bdScale.push(bdScale);
+        out.wEqMms.push(0.5 * (F[J / 2 - 1][fEq] + F[J / 2][fEq]) / rhoF[fEq] * 1000); out.wNorthMms.push(F[J - 1][fPole] / rhoF[fPole] * 1000); out.wSouthMms.push(F[0][fPole] / rhoF[fPole] * 1000);
     };
     const storeField = (t) => {
         const du = new Float32Array(J * N), te = new Float32Array(J * N), ww = new Float32Array(J * (N + 1)), vv = new Float32Array((J + 1) * N);
@@ -442,7 +498,7 @@ export function runZonal(opts = {}) {
         ...out, J, N, zc: Array.from(zc), latDeg: bd.centres.map((x) => x / DEG), edgesDeg: bd.edges.map((x) => x / DEG),
         tropopauseKm: cols.map((c) => c.tropopauseKm), bandMuYear, startWeights: Array.from(wts), m0, massErr,
         darkEndS, bandDarkEndS, clearS, halfMassS, evenS, vortexDays, vortexEdgeDeg: { north: bd.edges[fN] / DEG, south: bd.edges[fS] / DEG }, vortexEdgeIndex: { north: fN, south: fS },
-        options: { vortex, vortexDust, vortexLagDays, J, years, dtDays, sun, tropopause, meridional, metric, brewerDobson, wTropicsMmS, loft, continuity, heating, start: typeof start === 'string' ? start : 'custom', seasonPhase, dzKm: kit.dz / 1000, bins: NB },
+        options: { vortex, vortexDust, vortexLagDays, J, years, dtDays, sun, tropopause, meridional, metric, brewerDobson, bdSeasons, wTropicsMmS, loft, continuity, heating, start: typeof start === 'string' ? start : 'custom', seasonPhase, dzKm: kit.dz / 1000, bins: NB },
     });
 }
 /**
