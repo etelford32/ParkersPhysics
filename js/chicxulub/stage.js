@@ -304,13 +304,36 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const VEIL_LIFT = 60;    // km above the surface (display: the dust is at 20–60 km; drawn at its top so it clears the ground)
     const veilGeo = new THREE.SphereGeometry(R_KM + VEIL_LIFT, 128, 96);
     const veilMottle = new Float32Array(veilGeo.attributes.position.count), veilTheta = new Float32Array(veilGeo.attributes.position.count), veilCol = new Float32Array(veilGeo.attributes.position.count * 4);
-    { const vp = veilGeo.attributes.position; for (let i = 0; i < vp.count; i++) { veilTheta[i] = Math.acos(Math.max(-1, Math.min(1, vp.getY(i) / (R_KM + VEIL_LIFT)))); const X = vp.getX(i) / 900, Y = vp.getY(i) / 900, Z = vp.getZ(i) / 900; const m = 0.72 + 0.12 * Math.sin(1.7 * X + 2.3 * Math.sin(1.1 * Z + 0.7 * Y)) + 0.09 * Math.sin(3.1 * Z - 2.6 * Math.cos(1.9 * Y - 0.8 * X)) + 0.07 * Math.sin(5.3 * Y + 4.1 * X * Z); /* display mottle */ veilMottle[i] = 0.7 + 0.3 * m; veilCol[4 * i] = 0.55 * m; veilCol[4 * i + 1] = 0.44 * m; veilCol[4 * i + 2] = 0.32 * m; } }
+    { const vp = veilGeo.attributes.position; for (let i = 0; i < vp.count; i++) { veilTheta[i] = Math.acos(Math.max(-1, Math.min(1, vp.getY(i) / (R_KM + VEIL_LIFT)))); const X = vp.getX(i) / 900, Y = vp.getY(i) / 900, Z = vp.getZ(i) / 900; const m = 0.72 + 0.12 * Math.sin(1.7 * X + 2.3 * Math.sin(1.1 * Z + 0.7 * Y)) + 0.09 * Math.sin(3.1 * Z - 2.6 * Math.cos(1.9 * Y - 0.8 * X)) + 0.07 * Math.sin(5.3 * Y + 4.1 * X * Z); /* display mottle */ veilMottle[i] = 0.7 + 0.3 * m; veilCol[4 * i] = 0.74 * m; veilCol[4 * i + 1] = 0.52 * m; veilCol[4 * i + 2] = 0.30 * m; } }
     // each vertex's sine of latitude about the 66 Ma pole (north is −z at the crater): picks its band in the zonal dust model
     const veilSinLat = new Float32Array(veilGeo.attributes.position.count);
     { const vp = veilGeo.attributes.position, la = IMPACT_LAT_DEG * Math.PI / 180, py = Math.sin(la), pz = -Math.cos(la);
       for (let i = 0; i < vp.count; i++) veilSinLat[i] = (vp.getY(i) * py + vp.getZ(i) * pz) / (R_KM + VEIL_LIFT); }
     veilGeo.setAttribute('color', new THREE.BufferAttribute(veilCol, 4));
-    const veil = new THREE.Mesh(veilGeo, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false }));
+    // The veil is lit by the UNDIMMED Sun: the darkness the kernel computes is UNDER the dust, while the top of the
+    // layer (single-scattering albedo ~0.9) is in full sunlight — from space the post-impact Earth is a bright tan
+    // ball with a day side and a night side, not a grey one. A soft terminator (the layer is ~40 km thick, so the
+    // twilight band is a few degrees) and a faint earthshine-level floor on the night side are display choices.
+    const veilMat = new THREE.ShaderMaterial({
+        uniforms: { uSunDir: { value: sun.position.clone().normalize() }, uOpacity: { value: 1 } },
+        vertexShader: `
+            attribute vec4 color;
+            varying vec4 vCol; varying vec3 vN;
+            void main() { vCol = color; vN = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `
+            uniform vec3 uSunDir; uniform float uOpacity;
+            varying vec4 vCol; varying vec3 vN;
+            void main() {
+                float mu = dot(normalize(vN), uSunDir);
+                float day = smoothstep(-0.08, 0.12, mu);                 // the twilight band across the terminator
+                float lit = 0.035 + 1.05 * day * (0.4 + 0.6 * max(mu, 0.0));
+                gl_FragColor = vec4(vCol.rgb * lit, vCol.a * uOpacity);
+                #include <tonemapping_fragment>
+                #include <colorspace_fragment>
+            }`,
+        transparent: true, depthWrite: false, fog: false,
+    });
+    const veil = new THREE.Mesh(veilGeo, veilMat);
     veil.position.copy(centre); veil.renderOrder = 2; scene.add(veil);
     let veilKey = '';
     const VEIL_X = DUSTX;
@@ -348,6 +371,13 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     }
     const deepEdgeKm = Math.max(0, -SM.seaFloorOffsetKm(SM.SCENE_RADIUS_KM, SM.SEA_FLOOR.axisDeg * Math.PI / 180));
     S.sea = true;
+    // the melt sheet's cracks: a fixed display pattern per vertex, worked out once (it was a noise call per vertex per frame)
+    const crackAt = new Float32Array(nV);
+    for (let k = 0; k < nV; k++) crackAt[k] = 0.75 + 0.25 * Math.sin(17 * SM.lumpiness(pos[3 * k] / 40, 0.3, pos[3 * k + 2] / 40, 7));
+    // heights last drawn: when nothing moved (a settled crater, no ripple, same exaggeration) positions and normals are kept
+    const Hprev = new Float64Array(nV).fill(NaN);
+    let shapeKey = '';
+    S.skippedShape = 0;
     function updateGround() {
         const p = gGeo.attributes.position, cA = gGeo.attributes.color;
         field.heightsAt(S.t, H);
@@ -355,9 +385,14 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         const ripple = new Float32Array(RINGS + 1);
         if (S.shake && S.t > 0) for (let i = 1; i <= RINGS; i++) if (ringWave[i]) ripple[i] = rippleM(ringWave[i], S.t) * SHAKE_DRAWN_X / 1000;
         S.shaking = ripple.some((x) => x !== 0);
+        const key = `${S.exaggeration}|${S.shaking}`;
+        let same = !S.shaking && key === shapeKey;
+        if (same) for (let k = 0; k < nV; k++) if (H[k] !== Hprev[k]) { same = false; break; }
+        if (same) S.skippedShape++;
+        shapeKey = S.shaking ? '' : key; Hprev.set(H);
         for (let k = 0; k < nV; k++) {
             const r = vr[k], h = H[k], ring = k ? 1 + Math.floor((k - 1) / SEGS) : 0;
-            p.array[3 * k + 1] = h * S.exaggeration - SM.curvatureDropKm(r) + ripple[ring];
+            if (!same) p.array[3 * k + 1] = h * S.exaggeration - SM.curvatureDropKm(r) + ripple[ring];
             c3.copy(GROUND);
             if (S.t > 0 && r < Math.max(land, Rc) && r >= Rc) c3.lerp(BLANKET, 0.55 * Math.min(1, (Rc * 1.6 / Math.max(r, 1)) ** 2 + 0.25));
             if (r < Rc) {
@@ -370,12 +405,13 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 c3.lerp(GRANITE, 0.4 * field.ringAt(S.t, k));
                 // the melt sheet pools inside the peak ring and cools from its edge inward (display; the kernel's meltGlow sets how hot)
                 const inner = Math.max(0, 1 - r / Math.max(1, Math.min(Rc, tl.peakRingRadiusKm * 1.05)));
-                const crack = 0.75 + 0.25 * Math.sin(17 * SM.lumpiness(pos[3 * k] / 40, 0.3, pos[3 * k + 2] / 40, 7));
+                const crack = crackAt[k];
                 c3.lerp(HOT, glow * (0.35 + 0.65 * inner)).lerp(MELT, 0.6 * Math.min(1, glow * 4) * inner * crack * (S.t > tl.formS ? 1 : 0));
             }
             cA.array[3 * k] = c3.r; cA.array[3 * k + 1] = c3.g; cA.array[3 * k + 2] = c3.b;
         }
-        p.needsUpdate = true; cA.needsUpdate = true; gGeo.computeVertexNormals();
+        cA.needsUpdate = true;
+        if (!same) { p.needsUpdate = true; gGeo.computeVertexNormals(); }
         updateWater();
     }
     function updateWater() {
@@ -615,8 +651,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         halo.visible = dCam > 6000; halo.material.opacity = Math.min(1, (dCam - 6000) / 6000) * shadeDim;
         rings.visible = dCam < 4000;
         // the veil is drawn only from far enough out that it is not a ceiling over the local scene
-        veil.visible = S.veil && S.veil.alpha > 0.005 && dCam > 2500; veil.material.opacity = Math.min(1, (dCam - 2500) / 2500);
-        for (const vr of vortexRings) { vr.line.visible = veil.visible && vr.V > 0.05; vr.line.material.opacity = (0.25 + 0.6 * (vr.V ?? 0)) * veil.material.opacity; vr.tag.visible = vr.line.visible && vr.V > 0.3; }
+        veil.visible = S.veil && S.veil.alpha > 0.005 && dCam > 2500; veilMat.uniforms.uOpacity.value = Math.min(1, (dCam - 2500) / 2500);
+        for (const vr of vortexRings) { vr.line.visible = veil.visible && vr.V > 0.05; vr.line.material.opacity = (0.25 + 0.6 * (vr.V ?? 0)) * veilMat.uniforms.uOpacity.value; vr.tag.visible = vr.line.visible && vr.V > 0.3; }
         for (const st of siteObjs) { st.dot.visible = st.tag.visible = dCam > 2500; }
         // labels hold a constant size on screen
         const hPx = canvas.clientHeight || 1, k = 2 * Math.tan(camera.fov * Math.PI / 360) / hPx;
@@ -635,6 +671,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         setShake(on) { S.shake = !!on && !!quake; apply(); },
         setSea(on) { S.sea = !!on; apply(); },
         /** Hand the stage the dust column (dust-column.js runColumn) or the zonal model (dust-zonal.js runZonal): the veil then follows its optical depth and height — band by band for the zonal one. */
+        /** test hook: point the veil's light somewhere else (the browser gate's negative control); null restores the Sun. */
+        setVeilSun(v) { veilMat.uniforms.uSunDir.value.copy(v ? new THREE.Vector3(...v).normalize() : sun.position.clone().normalize()); S.dirty = true; },
         setDust(col) { if (col?.tauAt) { DM = col; veilKey = ''; apply(); } },
         fly,
         /** capture hook: put the camera somewhere by hand (a one-shot, like a preset). */

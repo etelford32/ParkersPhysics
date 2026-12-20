@@ -509,3 +509,36 @@ test('the overturning\'s seasons: each pole sinks in its own winter, drawn from 
     expect(await vis(1.0 * 3.156e7)).toBe('visible'); expect(await vis(5 * 3.156e7)).toBe('hidden');
     expect(errors).toEqual([]);
 });
+
+test('the dust veil from space is lit by the undimmed Sun: a bright day side and a dark night side however dark it is underneath', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.stageReady && window.__chicxulub.zonal?.main, null, { timeout: 180_000 });
+    if (!(await page.evaluate(() => !!window.__chicxulub.stage))) return;
+    await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
+    await page.locator('#chx-stage').scrollIntoViewIfNeeded();
+    // left / right halves of the drawn ball, at 120 days (darkest under the dust); the Sun is up and to the left
+    const halves = async () => {
+        await page.evaluate(async () => { const c = window.__chicxulub; c.setFollow(false); c.setStageTime(120 * 86400); c.stage.fly('planet', { instant: true }); for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r)); });
+        const bb = await page.locator('#chx-stage').boundingBox(); const buf = await page.screenshot({ clip: bb, animations: 'allow', timeout: 60_000 });
+        return page.evaluate(async (b64) => {
+            const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+            const cv = new OffscreenCanvas(img.width, img.height), g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+            const d = g.getImageData(0, 0, img.width, img.height).data, W = img.width, H = img.height;
+            let x0 = W, x1 = 0; const row = Math.round(H * 0.5);
+            for (let x = 0; x < W; x++) { const i = 4 * (row * W + x); if (d[i] + d[i + 1] + d[i + 2] > 45) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }
+            const mean = (a, b) => { let s = 0, n = 0; for (let y = row - 20; y <= row + 20; y++) for (let x = a; x < b; x++) { const i = 4 * (y * W + x); s += d[i] + d[i + 1] + d[i + 2]; n++; } return s / n / 3; };
+            const w = x1 - x0; return { w, left: mean(x0 + Math.round(w * 0.1), x0 + Math.round(w * 0.3)), right: mean(x1 - Math.round(w * 0.3), x1 - Math.round(w * 0.1)) };
+        }, buf.toString('base64'));
+    };
+    const lit = await halves();
+    expect(lit.w).toBeGreaterThan(100);
+    expect(lit.left).toBeGreaterThan(60);                    // sunlit dust, though the ground beneath gets < 0.1 % of the light
+    // negative control: light the veil from the right instead and the sunward (left) side goes to night
+    await page.evaluate(() => window.__chicxulub.stage.setVeilSun([620, 230, 160]));
+    const flip = await halves();
+    expect(lit.left).toBeGreaterThan(2 * flip.left);
+    expect(flip.right).toBeGreaterThan(lit.right);
+    await page.evaluate(() => window.__chicxulub.stage.setVeilSun(null));
+    expect(errors).toEqual([]);
+});

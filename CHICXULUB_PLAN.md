@@ -263,6 +263,48 @@ stretching up the wall; the grid's winding makes "up" its BACK face, so the wate
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
 
+### S. Lofting with seasons, speed, and the veil seen from space — *done 2026-12-20*
+
+LOFTING WITH THE SEASONS (measured, `runZonal`, dt 2 d): the share of the dust's
+heat that lifts it — 0 / 0.1 / 0.3 / 0.6 — clears the sky at 6.14 / 6.32 / 6.55 /
+6.67 yr without seasons and 5.91 / 6.18 / 6.41 / 6.50 yr with them; darkness 3.6–3.8
+yr in every case. The seasonal overturning takes ~0.15 yr OFF every lofting case.
+Neither gets near the published ~15 yr: in this model rising heat plus a seasonal
+stratosphere does not hold the dust up. What is left to try is outside the model:
+mesospheric transport above 60 km, coagulation, and the published model's own
+injection height and size distribution.
+
+SPEED (measured on SwiftShader, 1440×900): the posterior's eight weighted quantiles
+sorted 664 200 indices with a comparator each — now a stable LSD radix sort of the
+values' IEEE bits (`sortedOrder`, gated ≡ the comparator order incl. ties, −0 and
+negatives, with a tie-reversed order as the control; every reconstruction output
+byte-identical): 1.16 → 0.71 s per reconstruction, longest load task 1.85 → 1.45 s.
+The stage no longer recomputes positions and normals when the ground has not moved
+(`skippedShape`), the melt-sheet crack pattern is worked out once per vertex, and the
+sea field looks up each point's returning-sea speed once (`front[k]` = `frontAt(az)`,
+gated against `edgeKm`; a 400-instant hash of levels/candidates/flow is identical to
+the committed code). Scrubbing late in the timeline 31 → 11 ms. Frame time on a
+software renderer is GPU emulation (~0.5 s/frame, 544 k triangles with the shadow
+pass) — not JavaScript.
+
+THE VEIL FROM SPACE: it was Lambert-lit by the same Sun the darkness dims, so the
+post-impact planet read as a flat grey ball. The darkness is UNDER the dust; the
+top of a layer with single-scattering albedo ~0.9 is in full sunlight. The veil now
+has its own shader lit by the UNDIMMED Sun (day side, soft terminator, faint night
+floor — display). Gate: the sunward half is bright at 120 days (< 0.1 % light below)
+and goes dark when the light is turned round (`setVeilSun`, the control).
+
+NEXT STEPS TOWARD A REALISTIC PICTURE (not built): (1) the 66 Ma continents from the
+plate model (`js/paleo/*`, Müller 2019 — the coastlines are today's carried back and
+must be labelled so) on the globe; (2) a scattering atmosphere shell (impact-parameter
+shading, never `pow(rim, n)` on a back face) so the limb and the sky over the crater
+read as air; (3) a volumetric dust plume and veil (ray-marched density from the
+zonal model's own fields instead of a textured shell); (4) a shallow-water solver
+for the returning sea (waves, run-up, the seiche) in place of the level-filling
+sketch; (5) HDR bloom on the fireball and re-entering ejecta, and night-side glow
+from the ~hours of infrared pulse; (6) a GPU-instanced ejecta curtain with
+per-fragment cooling colour from its own flight.
+
 ### R. The overturning's seasons — *built 2026-12-20*
 
 The Brewer–Dobson circulation in `dust-zonal.js` ran the same −P₂ pattern all

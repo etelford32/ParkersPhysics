@@ -143,6 +143,15 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-veil-from-space', date: '2026-12-20', pr: null,
+      title: 'Chicxulub: the dusty Earth seen from space, and a faster page', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'From space the dust veil is now lit by the full Sun, with a day side and a night side, because the darkness is under the dust. The page opens faster and scrubbing late in the timeline is three times quicker, with identical results. Lofting with seasons still clears the sky in about 6.4 years, not 15.',
+      highlights: [
+          'The impactor estimate is worked out 40 % faster, with byte-identical numbers.',
+          'The stage skips work when the crater has stopped changing.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-overturning-seasons', date: '2026-12-20', pr: null,
       title: 'Chicxulub: the stratosphere\'s circulation follows the seasons', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

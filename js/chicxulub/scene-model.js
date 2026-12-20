@@ -497,9 +497,10 @@ export function seaTimeline(tl, { sillKm = SEA.sillKm, seaLevelKm = SEA_LEVEL_KM
  */
 export function seaField(tl, rs, azs) {
     const sea = seaTimeline(tl), n = rs.length, Rf = tl.finalRadiusKm, s = sea.levelKm;
-    const arrive = new Float64Array(n), crestIdx = new Int16Array(n);
+    const arrive = new Float64Array(n), crestIdx = new Int16Array(n), front = new Float64Array(n);
     for (let k = 0; k < n; k++) {
         const r = rs[k], az = azs[k];
+        front[k] = sea.frontAt(az);           // the returning sea's speed along this point's azimuth (fixed; edgeKm's own)
         arrive[k] = r < Rf ? sea.sheetArrivalS(r * Math.sin(az), -r * Math.cos(az)) : Infinity;
         const a = ((az / RAD) % 360 + 360) % 360; crestIdx[k] = Math.min(sea.crest.length - 1, Math.floor(a / (360 / sea.crest.length)));
     }
@@ -508,11 +509,13 @@ export function seaField(tl, rs, azs) {
         /** `cand` (optional) receives the level the water WOULD have at each point (NaN where none applies) — the
          *  stage lays a dry point's surface there, so the shoreline is a flat sheet fading out, not a skirt up the wall. */
         levelsAt(t, ground, out, cand = null, flow = null) {
-            const hb = sea.levelAt(t), film = SEA.cascadeFilmKm, front = t - sea.inflowS;
+            const hb = sea.levelAt(t), film = SEA.cascadeFilmKm;
+            // sea.edgeKm(t, az) with the per-azimuth speed looked up once (the same arithmetic, gated)
+            const early = !(t > 0) ? 0 : t < tl.formS ? SEA.cavityFactor * craterRadiusKm(tl, t) : null, back = t - tl.formS, pushed = sea.pushedKm;
             for (let k = 0; k < n; k++) {
                 const r = rs[k], g = ground[k];
                 let L = NaN, f = 0;
-                if (t <= 0 || r >= sea.edgeKm(t, azs[k])) L = s;                              // the open sea (and the sea floor not yet dug)
+                if (t <= 0 || r >= (early !== null ? early : Math.max(Rf, pushed - front[k] * back))) L = s;                              // the open sea (and the sea floor not yet dug)
                 else if (r < Rf && hb !== null && t >= arrive[k]) {
                     // the sheet has reached this point: the pool, or a thin film of moving water on the ground above it
                     const since = t - arrive[k], thin = film * Math.exp(-since / SEA.sheetDrainS);

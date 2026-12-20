@@ -765,6 +765,15 @@ section('16. the returning sea (scene-model.js seaTimeline / seaField)');
         for (let k = 0; k < rs.length; k++) if (L[k] === L[k] && !(L[k] > G[k])) wetAbove = false;
     }
     ok(wetAbove, 'water is drawn only where its surface is above the ground');
+    // the per-point speed lookup in levelsAt is sea.edgeKm exactly: open sea wherever r ≥ edgeKm(t, az), at every t
+    {
+        const sea = sf.sea, C = new Float64Array(rs.length); let same = true;
+        for (const t of [-5, 30, 200, tl.formS + 1, tl.formS + 600, tl.collapseEndS + 3600, 86400]) {
+            gf.heightsAt(t, G); sf.levelsAt(t, G, L, C);
+            for (let k = 0; k < rs.length; k++) if ((t <= 0 || rs[k] >= sea.edgeKm(t, as[k])) && C[k] !== SM.SEA_LEVEL_KM) same = false;
+        }
+        ok(same, 'the sea field reads the edge of the pushed-back sea through sea.edgeKm\'s own arithmetic');
+    }
     gf.heightsAt(-5, G); sf.levelsAt(-5, G, L);
     ok(L.every((x) => x === SM.SEA_LEVEL_KM), 'before impact the sea covers the whole site at its depth');
     gf.heightsAt(tl.collapseEndS - 1, G); sf.levelsAt(tl.collapseEndS - 1, G, L);
@@ -1060,6 +1069,23 @@ section("21. the overturning's seasons (dust-zonal.js BD_SEASONS)");
     ok(DZ.BD_SEASONS.verified === false && DZ.ZONAL_RECORD.some((r) => r.table === 'BD_SEASONS' && r.verified === 'search'), 'the seasons\' split is a sketch; the summer cell\'s top and the upwelling swing are search-checked rows');
 }
 function BD_S() { return DZ.BD_SEASONS; }
+
+section('22. performance rewrites give the same answers');
+{
+    // the radix order IS the stable comparator order: ties in index order, negatives, −0, repeated grid values
+    let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+    const pools = [Array.from({ length: 5000 }, () => [1.5, 2.5, 0.75, 3][Math.floor(rnd() * 4)]),
+                   Array.from({ length: 5000 }, () => (rnd() - 0.5) * 1e6),
+                   Array.from({ length: 5000 }, () => [0, -0, -1e-300, 1e-300, -2, 7e20][Math.floor(rnd() * 6)]),
+                   Array.from({ length: 5000 }, () => Math.exp((rnd() - 0.5) * 60))];
+    for (const [i, a] of pools.entries()) {
+        const want = Array.from(a.keys()).sort((x, y) => a[x] - a[y]), got = Array.from(R._sortedOrder(Float64Array.from(a)));
+        ok(want.every((x, k) => x === got[k]), `radix order ≡ the stable comparator sort (pool ${i})`);
+    }
+    // negative control: an UNSTABLE order of the same values is caught (ties reversed)
+    const a0 = pools[0], rev = Array.from(a0.keys()).sort((x, y) => a0[x] - a0[y] || y - x), got0 = Array.from(R._sortedOrder(Float64Array.from(a0)));
+    ok(!rev.every((x, k) => x === got0[k]), 'control: a tie-reversed order is told apart');
+}
 
 console.log(`\n${checks - failed}/${checks} checks passed`);
 if (failed) process.exit(1);
