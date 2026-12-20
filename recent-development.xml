@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Tue, 15 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sun, 20 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Chicxulub: the dust and vortex numbers, checked</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-air-numbers-checked</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-air-numbers-checked</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Every recalled number behind the dust and polar-vortex models now has its own row on the Chicxulub page, with the evidence found for it. Eight of sixteen are supported by published values; eight are still from memory, and the page says which.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Supported: the tropopause heights, the tropical upwelling, the vertical mixing, the rain-out time, the cooling times, and the vortex edge and lag.&lt;/li&gt;&lt;li&gt;Not found: how fast dust mixes between latitudes, and how tightly the vortex holds it, so those results lean on memory.&lt;/li&gt;&lt;li&gt;The dust&amp;#39;s albedo is at the dark end of what desert dust measures. At the typical value the stratosphere warms half as much, and the darkness does not change.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Chicxulub: the polar vortexes after the impact</title>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Platform</category>
       <description>&lt;p&gt;The first screen of the homepage is now a launchpad: a carousel of the simulations most recently built or improved, drawn from this build log, beside six real-time simulations that are always one click away.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The carousel is this log: when an entry is added here, its simulation moves to the front of the homepage with the date and what changed.&lt;/li&gt;&lt;li&gt;Six permanent doors — Galaxy, Solar System, EarthView, Climalytix, Real-Time Mars and Sun Watch — each showing its most recent logged change.&lt;/li&gt;&lt;li&gt;The newest log entries and all five sections are listed directly under the carousel.&lt;/li&gt;&lt;li&gt;The live magnetosphere and personal sky console that used to open the homepage now have their own page.&lt;/li&gt;&lt;li&gt;A one-tap &amp;quot;Sign up with Google&amp;quot; button sits above the dashboard button: no form and no password. Signed-in visitors do not see it.&lt;/li&gt;&lt;li&gt;A strip under the headline gives the live counts: simulations, what shipped in the last 30 days, and the date of the last update.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/index.html&quot;&gt;Open Home&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/live-sky.html&quot;&gt;Open Live Sky Console&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Bz Column: the Sun&#39;s north–south field followed from L1 to the ground</title>
-      <link>https://parkersphysics.com/recent-development.html#bz-column</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#bz-column</guid>
-      <pubDate>Fri, 20 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;A new page follows the interplanetary field down through ten altitudes, from three spacecraft a million and a half kilometres upstream to fourteen observatories on the ground, and marks every value as measured, estimated or forecast. Each prediction it makes is scored in public against the simplest alternative.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The page opens on a cut through Earth from noon to midnight: each arrow is one minute of solar wind an L1 spacecraft has already measured, drawn where that wind is right now on its way in.&lt;/li&gt;&lt;li&gt;Three L1 spacecraft are kept separate and combined into one value with an error bar, instead of the single-spacecraft number most displays show.&lt;/li&gt;&lt;li&gt;USGS ground data is read once a second. A one-minute product reads the peak rate of change several times too low, and the page prints both.&lt;/li&gt;&lt;li&gt;Tested over 131 days of our own record: given the measured wind, the ring-current model beats &amp;quot;no change&amp;quot; during disturbed periods from 2 to 24 hours. As a forecast beyond about an hour it does not, and the page says so.&lt;/li&gt;&lt;li&gt;Where a prediction loses to its control it is shown as losing. On the first live day, two of them did.&lt;/li&gt;&lt;li&gt;One rung, low Earth orbit, is marked &amp;quot;not built&amp;quot;: no public instrument reports there in real time.&lt;/li&gt;&lt;li&gt;Correction: the route that feeds live observatory data to TIGA and Inner Earth was reading station coordinates from a field USGS does not send, and returned an error while USGS was healthy. It now returns all fourteen stations.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/bz.html&quot;&gt;Open Bz Column&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/tiga.html&quot;&gt;Open TIGA · Geomagnetic&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

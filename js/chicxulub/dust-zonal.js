@@ -88,7 +88,7 @@ const DEG = Math.PI / 180;
 /** Obliquity: today's (it oscillates 22–24.5° over 41 kyr; 66 Ma is not knowable). */
 export const OBLIQUITY_DEG = 23.44;
 /** Tropopause height by latitude, z = eq − (eq − pole)·sin²φ — RECALLED. */
-export const TROPOPAUSE = Object.freeze({ equatorKm: 17, poleKm: 9, verified: false });
+export const TROPOPAUSE = Object.freeze({ equatorKm: 17, poleKm: 9, verified: 'search' });   // ZONAL_RECORD 'tropopause'
 /** Eddy mixing along latitude (m²/s) — RECALLED typical values of 2-D stratospheric models. */
 export const MERIDIONAL = Object.freeze({ troposphere: 1e6, stratosphere: 3e5, verified: false });
 /** Brewer–Dobson overturning: tropical upwelling at its strongest, and where it runs — a recalled SKETCH. */
@@ -102,6 +102,35 @@ export const START_CAP = Object.freeze({ radiusDeg: 60, verified: false });
  * lag, and the contrast at which it starts / is at full strength.
  */
 export const VORTEX = Object.freeze({ edgeDeg: 60, barrier: 0.1, topKm: 50, layerKm: [20, 40], contrastMaxK: 50, tauRadDays: 25, onK: 15, fullK: 35, midFromDeg: 30, verified: false });
+
+/**
+ * What the latitude model's recalled numbers rest on, ONE ROW PER NUMBER
+ * (2026-12-20) — the COLUMN_RECORD convention: 'search' = a search result
+ * quoting a source supports it, false = still from memory. A table whose
+ * every number is supported says 'search' (TROPOPAUSE); the rest stay false.
+ */
+export const ZONAL_RECORD = Object.freeze([
+    { id: 'tropopause', table: 'TROPOPAUSE', key: 'equatorKm', label: 'Tropopause height', value: '17 km at the equator, 9 km at the poles', verified: 'search',
+      evidence: 'quoted: "the annual average reaching approximately 16 km in the tropics and 8 km in the polar regions" (ACP 2025); Australian Antarctic Division ~16 / ~8 km; Wikipedia ~17 / ~9 km. Ours sits at the top of that spread; it varies with season and weather, which one profile does not carry.' },
+    { id: 'upwelling', table: 'BREWER_DOBSON', key: 'wTropicsMmS', label: 'Tropical upwelling', value: '0.3 mm/s', verified: 'search',
+      evidence: 'quoted: "upwelling in the range of 0.21–0.33 mm s−1 for 73–28 hPa" from Aura/MLS + SWOOSH water vapour, agreeing with ERA5, JRA-3Q and MERRA-2 (ACP 2026); "the ascent rate at the Equator is on the average 0.2 mm s−1" (ACP 2013). The ramp (12–18 km) and the top (35–55 km) of the overturning were not checked.' },
+    { id: 'kyy-strat', table: 'MERIDIONAL', key: 'stratosphere', label: 'Latitude mixing, stratosphere', value: '3 × 10⁵ m²/s', verified: false,
+      evidence: 'not found as a value. Nearest: Schneider et al. 2000, "CO2 measurements require Kyy to exceed a threshold value of approximately 10^5 m2 s−1 for most of the year" — ours is above that threshold, which is a bound, not a confirmation.' },
+    { id: 'kyy-trop', table: 'MERIDIONAL', key: 'troposphere', label: 'Latitude mixing, troposphere', value: '10⁶ m²/s', verified: false,
+      evidence: 'not found.' },
+    { id: 'vortex-edge', table: 'VORTEX', key: 'edgeDeg', label: 'Polar vortex edge', value: '60°', verified: 'search',
+      evidence: 'quoted: "60°N at about 30 km … is the usual starting point" for looking at the vortex (NOAA Climate.gov); Nash et al. 1996\'s maximum-PV-gradient edge places the Antarctic vortex "at or south of 65° equivalent latitude". The real edge moves through the winter; ours is fixed.' },
+    { id: 'vortex-lag', table: 'VORTEX', key: 'tauRadDays', label: 'Vortex lag behind the Sun', value: '25 days', verified: 'search',
+      evidence: 'the lower-stratosphere radiative time — "about 25 days in the lower tropical stratosphere", 28 days global mean at 100 hPa (the radiative relaxation row). But the vortex is read at 20–40 km, where ~15 days is quoted: MEASURED here, a 15-day lag brings the winter\'s centre ~5 days earlier (18 → 13 days after the solstice) and changes vortex-days by 1–2 a winter.' },
+    { id: 'vortex-contrast', table: 'VORTEX', key: 'contrastMaxK', label: 'Deep-winter pole–midlatitude contrast', value: '50 °C', verified: false,
+      evidence: 'not found as a number. Found only: inside the Antarctic vortex "temperatures are below 192 K … over a deep layer (15–27 km)"; "extremely low air temperatures (<195 K) inside the polar vortex".' },
+    { id: 'vortex-barrier', table: 'VORTEX', key: 'barrier', label: 'Mixing across the edge', value: '÷10', verified: false,
+      evidence: 'the barrier itself is confirmed — effective diffusivity is LOW at the edge where PV gradients are steep (Haynes & Shuckburgh 2000 via citing papers), and the edge is "leaky" and often "bifurcated" (ACP 2018) — but no search result gave the factor.' },
+    { id: 'vortex-onset', table: 'VORTEX', key: 'onK', label: 'Contrasts at which the vortex forms / is full', value: '15 / 35 °C', verified: false,
+      evidence: 'a sketch; no published equivalent sought.' },
+    { id: 'start-cap', table: 'START_CAP', key: 'radiusDeg', label: 'Where the dust starts', value: 'within 60° of the crater', verified: false,
+      evidence: 'a sketch of where the ballistic debris fell first; not a published number.' },
+]);
 
 export function tropopauseKm(latRad) { const s = Math.sin(latRad); return TROPOPAUSE.equatorKm - (TROPOPAUSE.equatorKm - TROPOPAUSE.poleKm) * s * s; }
 

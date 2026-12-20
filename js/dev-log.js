@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-air-numbers-checked', date: '2026-12-20', pr: null,
+      title: 'Chicxulub: the dust and vortex numbers, checked', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'Every recalled number behind the dust and polar-vortex models now has its own row on the Chicxulub page, with the evidence found for it. Eight of sixteen are supported by published values; eight are still from memory, and the page says which.',
+      highlights: [
+          'Supported: the tropopause heights, the tropical upwelling, the vertical mixing, the rain-out time, the cooling times, and the vortex edge and lag.',
+          'Not found: how fast dust mixes between latitudes, and how tightly the vortex holds it, so those results lean on memory.',
+          'The dust\'s albedo is at the dark end of what desert dust measures. At the typical value the stratosphere warms half as much, and the darkness does not change.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-polar-vortex', date: '2026-12-15', pr: null,
       title: 'Chicxulub: the polar vortexes after the impact', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

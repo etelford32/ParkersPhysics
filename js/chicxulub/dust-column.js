@@ -62,6 +62,29 @@ export const OPTICS = Object.freeze({ omega: 0.92, irRatio: 0.5, verified: false
 /** Background (CO₂) radiative relaxation time: ~30 days at 20 km, shorter above — RECALLED. */
 export const RELAX = Object.freeze({ days20: 30, scaleKm: 17, minDays: 2, maxDays: 60, verified: false });
 
+/**
+ * What the column's recalled numbers rest on, ONE ROW PER NUMBER (2026-12-20).
+ * Checked against search results that quote the sources — the papers' own
+ * pages were not read. 'search' = a search result quoting a source supports
+ * the number (or the range it sits in); false = nothing found, still from
+ * memory. A table's own `verified` stays false while any of its rows is.
+ * `table`/`key` name the constant the row is about (the gate reads it back).
+ */
+export const COLUMN_RECORD = Object.freeze([
+    { id: 'kzz-strat', table: 'MIXING', key: 'k20', label: 'Vertical mixing at 20 km', value: '0.2 m²/s', verified: 'search',
+      evidence: 'quoted: Kzz "near 0.1 m²/s during quiet periods" and ~0.3–1.4 m²/s during a major warming (wintertime stratosphere, Lagrangian parcels); "about 0.3 m²/s", "consistent with radioactive-fallout estimates of 0.1 to 1.0 m²/s". How fast it grows with height (12 km e-fold, 200 m²/s cap) was not checked.' },
+    { id: 'kzz-trop', table: 'MIXING', key: 'troposphere', label: 'Vertical mixing in the troposphere', value: '10 m²/s', verified: false,
+      evidence: 'not found: no search result gave a tropospheric value for Earth. It only has to be fast against the 5-day rain-out, which any plausible value is.' },
+    { id: 'rain', table: 'RAIN', key: 'days', label: 'Rain-out below the tropopause', value: '5 days (e-folding)', verified: 'search',
+      evidence: 'quoted: "The lifetime of sulfate aerosols in the troposphere is on the order of days to weeks (Boucher, 2015)"; wet scavenging "the dominant atmospheric aerosol sink". 5 days is one choice inside that range, not a quoted number.' },
+    { id: 'omega', table: 'OPTICS', key: 'omega', label: 'Single-scattering albedo of the dust', value: '0.92', verified: 'search',
+      evidence: 'quoted (IPCC AR4 WG1 2.4.4.6): pure dust at 0.67 µm "predominantly in the range 0.90 to 0.99, with a central global estimate of 0.96"; Johnson & Osborne 2011: 0.92–0.99 at 0.55 µm. So 0.92 is inside the measured range but at its absorbing end — and those are desert dusts, not impact ejecta. MEASURED here: at 0.96 the stratosphere warms half as much (+8 °C instead of +16) and the darkness does not change.' },
+    { id: 'ir', table: 'OPTICS', key: 'irRatio', label: 'Infrared opacity ÷ visible', value: '0.5', verified: false,
+      evidence: 'not checked.' },
+    { id: 'relax', table: 'RELAX', key: 'days20', label: 'Radiative relaxation (30 d at 20 km, e-fold 17 km)', value: '38 d at 16 km · 17 d at 30 km · 6 d at 48 km', verified: 'search',
+      evidence: 'quoted: damping times "range from an annual global average of 28 days (100 hPa) to 4 days (1 hPa)"; "about 25 days in the lower tropical stratosphere"; an idealised profile "from 25 days in the lower stratosphere to 5 days in the upper"; ~14.5 days in the middle and ~6 days in the upper stratosphere (McGill 2021). The profile is within ~35 % of these; 70–80 days are quoted for the lower Arctic stratosphere in winter, which one profile for every latitude does not carry.' },
+]);
+
 export function mixingK(zKm, tropopauseKm = RAIN.tropopauseKm) {
     if (zKm < tropopauseKm) return MIXING.troposphere;
     return Math.min(MIXING.max, MIXING.k20 * Math.exp((zKm - 20) / MIXING.scaleKm));

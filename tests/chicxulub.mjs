@@ -891,6 +891,19 @@ section('18. the dust and the air over time (dust-column.js)');
     ok(base.clearS < l1.clearS && l1.clearS < l3.clearS, `clear sky at ${(base.clearS / Y).toFixed(1)} → ${(l1.clearS / Y).toFixed(1)} → ${(l3.clearS / Y).toFixed(1)} yr for 0 / 10 / 30 % of the heat into ascent`);
     ok(l1.wMax.some((x) => x > 0), 'with loft > 0 the heated air rises');
     ok([DC.MIXING, DC.RAIN, DC.OPTICS, DC.RELAX].every((t) => t.verified === false), 'mixing, rain, optics and relaxation are recalled and say so');
+    // the per-number record (2026-12-20): every row names a real constant, a checked row quotes its evidence, and the
+    // unchecked rows are exactly these — moving one either way is a deliberate edit to this list
+    {
+        const rowsOk = (rec, mod) => rec.every((r) => r.id && r.label && r.value && r.evidence && (r.verified === 'search' || r.verified === false)
+            && mod[r.table] && typeof mod[r.table][r.key] === 'number');
+        ok(rowsOk(DC.COLUMN_RECORD, DC) && DC.COLUMN_RECORD.filter((r) => r.verified === false).map((r) => r.id).join() === 'kzz-trop,ir'
+            && DC.COLUMN_RECORD.filter((r) => r.verified === 'search').every((r) => /quoted/.test(r.evidence)),
+            `the column's record: ${DC.COLUMN_RECORD.filter((r) => r.verified === 'search').length} numbers checked against search results, ${DC.COLUMN_RECORD.filter((r) => !r.verified).length} still from memory`);
+        // the albedo row's measured claim: a less absorbing dust (0.96, the measured central value) halves the warming and leaves the darkness
+        const a92 = DC.runColumn(), a96 = DC.runColumn({ omega: 0.96 }), peak = (r) => Math.max(...r.dT.map((c) => Math.max(...c)));
+        ok(a96.darkEndS === a92.darkEndS && peak(a96) < 0.6 * peak(a92) && peak(a96) > 0.35 * peak(a92),
+            `at the measured central albedo 0.96 the stratosphere warms +${peak(a96).toFixed(1)} °C instead of +${peak(a92).toFixed(1)}; the darkness is unchanged`);
+    }
 }
 
 section('19. the dust across latitudes (dust-zonal.js)');
@@ -956,7 +969,14 @@ section('19. the dust across latitudes (dust-zonal.js)');
     ok(lc.clearS < ln.clearS && ln.clearS < c3.clearS, `30 % of the heat into rising: clear after ${(lc.clearS / Y).toFixed(1)} yr with the return flow < ${(ln.clearS / Y).toFixed(1)} without < ${(c3.clearS / Y).toFixed(1)} in one column`);
     const a1 = main.veilAlphaAt(3 * Y);
     ok(a1[0] > a1[J / 2] && a1[J - 1] > a1[J / 2], 'the stage veil reads darker near the poles (the same law, each band\'s own slant)');
-    ok([DZ.TROPOPAUSE, DZ.MERIDIONAL, DZ.BREWER_DOBSON, DZ.START_CAP].every((t) => t.verified === false), 'tropopause, latitude mixing, overturning and the start patch are recalled or sketched and say so');
+    {
+        const rec = DZ.ZONAL_RECORD;
+        const tableOk = (name) => { const rows = rec.filter((r) => r.table === name); return DZ[name].verified === (rows.length && rows.every((r) => r.verified === 'search') && name !== 'BREWER_DOBSON' ? 'search' : false); };
+        ok(rec.every((r) => r.id && r.label && r.value && r.evidence && (r.verified === 'search' || r.verified === false) && DZ[r.table] && typeof DZ[r.table][r.key] === 'number')
+            && rec.filter((r) => r.verified === false).map((r) => r.id).join() === 'kyy-strat,kyy-trop,vortex-contrast,vortex-barrier,vortex-onset,start-cap'
+            && ['TROPOPAUSE', 'MERIDIONAL', 'BREWER_DOBSON', 'START_CAP', 'VORTEX'].every(tableOk),
+            `the latitude model's record: tropopause and upwelling checked, latitude mixing and the start patch still recalled or sketched (a table says 'search' only when every number in it is)`);
+    }
 
     section('20. the polar vortexes (dust-zonal.js VORTEX)');
     // with no seasons there is no vortex, and a vortex of strength 0 changes nothing, bit for bit
@@ -985,7 +1005,12 @@ section('19. the dust across latitudes (dust-zonal.js)');
     const added = sum(vd.vortexDays.north) + sum(vd.vortexDays.south) - sum(vd.vortexDays.northBg) - sum(vd.vortexDays.southBg);
     ok(added > 0 && vd0.vortexDays.north.every((x, i) => x === vd0.vortexDays.northBg[i]) && vd0.vortexDays.south.every((x, i) => x === vd0.vortexDays.southBg[i]),
         `the dust's heating lengthens the vortex seasons by ${added.toFixed(0)} days over five years in both hemispheres together (none when the dust's contrast is left out)`);
-    ok(DZ.VORTEX.verified === false, 'the vortex is a recalled sketch and says so');
+    ok(DZ.VORTEX.verified === false, 'the vortex is a recalled sketch and says so (its edge and lag are checked, its contrast and barrier are not)');
+    {   // the lag row's measured claim: the mid-stratosphere's ~15 d instead of 25 d brings the winter a few days earlier
+        const l15 = DZ.runZonal({ dtDays: 1, years: 1, sample: 1, heating: false, fields: false, vortexLagDays: 15 });
+        const d = lag - lagOf(l15, 0.75 * Y), dd = Math.abs(l15.vortexDays.northBg[0] - sd);
+        ok(d > 2 && d < 10 && dd <= 3, `a 15-day lag centres the winter ${d.toFixed(1)} days earlier and changes its vortex-days by ${dd}`);
+    }
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);

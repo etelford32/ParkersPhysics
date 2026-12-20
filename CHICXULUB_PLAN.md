@@ -263,6 +263,31 @@ stretching up the wall; the grid's winding makes "up" its BACK face, so the wate
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
 
+### Q. The air's numbers, checked row by row — *done 2026-12-20*
+
+Every recalled number in the dust column and the latitude model now has its own row (`COLUMN_RECORD`, `ZONAL_RECORD`) with a
+`verified` flag and the evidence: `'search'` when a search result quoting a source supports the number or the range it sits in,
+`false` when nothing was found. The papers' own pages were not reachable, so no row says it was read from the paper. The page
+draws the table (`#chx-air-record`).
+
+| Number | Used | Result |
+|---|---|---|
+| Vertical mixing at 20 km | 0.2 m²/s | supported (0.1–1 m²/s quoted) |
+| Rain-out | 5 days | supported ("days to weeks") |
+| Dust albedo | 0.92 | supported, but at the absorbing end (central 0.96) |
+| Radiative relaxation profile | 38 → 6 days | supported within ~35 % (28 d at 100 hPa → 4 d at 1 hPa) |
+| Tropopause | 17 / 9 km | supported (16–17 / 8–9 km) |
+| Tropical upwelling | 0.3 mm/s | supported (0.21–0.33 mm/s) |
+| Vortex edge | 60° | supported (60°N convention; Nash edge ≤ 65° S) |
+| Vortex lag | 25 days | supported for the lower stratosphere; ~15 d at 20–40 km |
+| Tropospheric vertical mixing, IR ratio | 10 m²/s, 0.5 | not found |
+| Latitude mixing (Kyy) | 3e5 / 1e6 m²/s | not found (Schneider 2000: > ~1e5 required) |
+| Vortex contrast, barrier, onset | 50 °C, ÷10, 15/35 °C | not found / sketch |
+
+Measured (gated), not tuned: at albedo 0.96 the column's stratospheric warming falls from +16.3 to +8.1 °C and the darkness is
+unchanged; a 15-day vortex lag centres the winter 5.5 days earlier and changes vortex-days by 1–2. Next: the Kyy and barrier
+numbers need the 2-D model papers themselves (Newman et al. 1988; Haynes & Shuckburgh 2000).
+
 ### P. The polar vortexes — *built 2026-12-15*
 
 `dust-zonal.js` `VORTEX` (recalled SKETCH, `verified: false`). Each hemisphere's vortex strength V ∈ [0, 1] ramps from

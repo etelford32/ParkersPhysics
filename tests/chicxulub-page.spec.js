@@ -303,6 +303,12 @@ test('the earthquake and the volcanoes: drawn from seismic.js / volcanism.js, th
     await expect(page.locator('#chx-deccan-record tbody tr')).toHaveCount(8);
     await expect(page.locator('#chx-deccan-record .chx-badge.ok')).toHaveCount(7);
     await expect(page.locator('#chx-deccan-record tr[data-row="magma"] .chx-badge.no')).toHaveCount(1);
+    // the dust and vortex models' recalled numbers: one row each, the badges are the kernels' own flags
+    await expect(page.locator('#chx-air-record tbody tr')).toHaveCount(16);
+    await expect(page.locator('#chx-air-record .chx-badge.ok')).toHaveCount(8);
+    for (const id of ['kzz-trop', 'ir', 'kyy-strat', 'kyy-trop', 'vortex-contrast', 'vortex-barrier', 'vortex-onset', 'start-cap'])
+        await expect(page.locator(`#chx-air-record tr[data-row="${id}"] .chx-badge.no`)).toHaveCount(1);
+    await expect(page.locator('#chx-air-record-note')).toContainText('8 of 16 numbers');
     await expect(page.locator('#chx-readings [data-reading="acceleration"]')).toContainText('Richards et al. (2015)');
     await expect(page.locator('#chx-readings [data-reading="antipode"]')).toContainText(`${k.gain.toFixed(0)}× harder`);
     await expect(page.locator('#chx-stress svg circle[data-tip]')).toHaveCount(k.n);
