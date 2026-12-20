@@ -39,6 +39,7 @@ import { wavefrontsAt, rippleM, SHAKE_DRAWN_X } from './seismic.js';
 import * as AT from './atmosphere.js';
 import { VEIL_HEIGHT_X as DUSTX } from './dust-column.js';
 import { IMPACT_LAT_DEG } from './dust-zonal.js';
+import * as PM from './paleo-map.js';
 
 // ground mesh: uniform 0.5 km rings across the crater and its rim (the terraces are a few km wide), stretching beyond
 const INNER_KM = 112, INNER_RINGS = 224, RINGS = INNER_RINGS + 70, SEGS = 288;
@@ -163,8 +164,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     water.receiveShadow = false; water.renderOrder = 1;
     scene.add(water);
 
-    // ── the planet: a plain sphere with a graticule, true radius, the crater on top ──
-    // Plain on purpose: the continents of 66 million years ago are not in this model.
+    // ── the planet: a sphere with a graticule, true radius, the crater on top ──
+    // The 66 Ma continents are laid on it by setPaleoMap (the plate model's crust, baked by
+    // scripts/build-chicxulub-paleo-map.mjs); without them the planet is plain ocean-blue.
     const centre = new THREE.Vector3(0, -R_KM, 0);
     const globeMat = new THREE.MeshStandardMaterial({ color: GROUND, roughness: 0.95, metalness: 0 });
     const globe = new THREE.Mesh(new THREE.SphereGeometry(R_KM - GLOBE_SINK_KM, 96, 64, 0, Math.PI * 2, GLOBE_HOLE_RAD, Math.PI - GLOBE_HOLE_RAD), globeMat);
@@ -197,7 +199,38 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         return { ...st, dot, tag, wave: quake ? quake.at(Math.min(st.rKm, SM.HALF_CIRCUMFERENCE_KM)) : null };
     });
 
-    // range rings every 100 km + compass
+    // the 66 Ma continents (setPaleoMap): continental CRUST (land or shallow sea) and today's coastlines
+    // carried back on their plates — neither is a 66 Ma shoreline. Positions are the baked plate model's;
+    // this only lays them on the globe (lift clears the globe by 6 km: depth precision at 40 000 km is ~1 km).
+    const LAND = new THREE.Color('#857d5c');
+    const landMat = new THREE.MeshStandardMaterial({ color: LAND, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+    const land = new THREE.Mesh(new THREE.BufferGeometry(), landMat); land.visible = false; scene.add(land);
+    const coastLine = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#e2d6ad', transparent: true, opacity: 0.55, depthWrite: false }));
+    coastLine.visible = false; scene.add(coastLine);
+    const LAND_HOLE_DEG = SM.SCENE_RADIUS_KM / R_KM * 180 / Math.PI;   // the local scene has its own ground and sea
+    let landStats = { triangles: 0, coastSegments: 0, loaded: false };
+    function buildLand(json) {
+        const M = PM.decodeMap(json);
+        const tri = PM.meshRings(M.rings, (c) => THREE.ShapeUtils.triangulateShape(c.map((p) => new THREE.Vector2(p.x, p.y)), []), { maxEdgeDeg: 2, holeDeg: LAND_HOLE_DEG });
+        const pos = new Float32Array(tri.length / 2 * 3);
+        for (let i = 0, k = 0; i < tri.length; i += 2, k += 3) { const v = ringPoint(tri[i] * Math.PI / 180, tri[i + 1], 4); pos[k] = v.x; pos[k + 1] = v.y; pos[k + 2] = v.z; }
+        land.geometry.dispose(); land.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)); land.geometry.computeVertexNormals();
+        const cp = [];
+        for (const line of M.lines) for (let i = 0; i + 3 < line.length; i += 2) {
+            if (line[i] < LAND_HOLE_DEG && line[i + 2] < LAND_HOLE_DEG) continue;
+            const a = ringPoint(line[i] * Math.PI / 180, line[i + 1], 8), b = ringPoint(line[i + 2] * Math.PI / 180, line[i + 3], 8);
+            cp.push(a.x, a.y, a.z, b.x, b.y, b.z);
+        }
+        coastLine.geometry.dispose(); coastLine.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(cp), 3));
+        // coverage: the drawn triangles' area on the sphere ÷ the polygons' own (the browser gate's number; the hole is left out of both)
+        const full = PM.meshRings(M.rings, (c) => THREE.ShapeUtils.triangulateShape(c.map((p) => new THREE.Vector2(p.x, p.y)), []), { maxEdgeDeg: 2 });
+        let ta = 0, ra = 0;
+        for (let i = 0; i < full.length; i += 6) ta += PM.triangleArea(PM.toVec(full[i], full[i + 1]), PM.toVec(full[i + 2], full[i + 3]), PM.toVec(full[i + 4], full[i + 5]));
+        for (const r of M.rings) ra += PM.sphericalArea(r.pts);
+        landStats = { triangles: tri.length / 6, coastSegments: cp.length / 6, loaded: true, rings: M.rings.length, coverage: ta / ra, landShare: ra / (4 * Math.PI) };
+    }
+
+
     const rings = new THREE.Group(); scene.add(rings);
     for (let km = 100; km <= 400; km += 100) {
         const pts = []; for (let j = 0; j <= 128; j++) { const a = j / 128 * Math.PI * 2; pts.push(new THREE.Vector3(km * Math.sin(a), 0.6 - SM.curvatureDropKm(km), -km * Math.cos(a))); }
@@ -356,7 +389,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     scene.traverse((o) => { if (o.isSprite && o.userData.px) labels.push(o); });
 
     // ── state ────────────────────────────────────────────────────────────────
-    const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1, shake: !!quake, shaking: false };
+    const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1, shake: !!quake, shaking: false, land: true };
     const dim = new THREE.Color();
     const c3 = new THREE.Color();
     const field = SM.groundField(tl, vr, va), H = new Float64Array(nV);
@@ -596,7 +629,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         // darkness dims the ground; never to black, so the scene stays readable (the readout carries the number)
         const shade = SM.skyShade(t);
         S.light = shade.light;
-        sun.intensity = 2.2 * shade.dim; globeMat.color.copy(dim.copy(GROUND).multiplyScalar(shade.dim));
+        sun.intensity = 2.2 * shade.dim; globeMat.color.copy(dim.copy(GROUND).multiplyScalar(shade.dim)); landMat.color.copy(dim.copy(LAND).multiplyScalar(shade.dim));
         globeMat.emissive.setRGB(0.02 * shade.cold, 0.05 * shade.cold, 0.09 * shade.cold);      // a cold cast as the oceans give up heat
         S.dirty = true;
     }
@@ -654,6 +687,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         veil.visible = S.veil && S.veil.alpha > 0.005 && dCam > 2500; veilMat.uniforms.uOpacity.value = Math.min(1, (dCam - 2500) / 2500);
         for (const vr of vortexRings) { vr.line.visible = veil.visible && vr.V > 0.05; vr.line.material.opacity = (0.25 + 0.6 * (vr.V ?? 0)) * veilMat.uniforms.uOpacity.value; vr.tag.visible = vr.line.visible && vr.V > 0.3; }
         for (const st of siteObjs) { st.dot.visible = st.tag.visible = dCam > 2500; }
+        land.visible = coastLine.visible = S.land && landStats.loaded && dCam > 1800;
         // labels hold a constant size on screen
         const hPx = canvas.clientHeight || 1, k = 2 * Math.tan(camera.fov * Math.PI / 360) / hPx;
         for (const l of labels) { const d = tmp.setFromMatrixPosition(l.matrixWorld).distanceTo(camera.position), s = l.userData.px * k * d; l.scale.set(s * l.userData.aspect, s, 1); }
@@ -670,6 +704,15 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         setExaggeration(x) { S.exaggeration = x; apply(); },
         setShake(on) { S.shake = !!on && !!quake; apply(); },
         setSea(on) { S.sea = !!on; apply(); },
+        /** Lay the 66 Ma continents (data/chicxulub/paleo-map-66.json) on the globe; setLand(false) hides them (the browser control). */
+        setPaleoMap(json) { buildLand(json); S.dirty = true; },
+        setLand(on) { S.land = !!on; S.dirty = true; },
+        /** test hook: where a point (distance°, bearing° from the crater at 66 Ma) lands on the canvas, in CSS px, and whether it faces the camera. */
+        screenAt(dDeg, bDeg, lift = 4) {
+            const v = ringPoint(dDeg * Math.PI / 180, bDeg, lift), n = v.clone().sub(centre).normalize(), toCam = camera.position.clone().sub(v).normalize();
+            const p = v.clone().project(camera);
+            return { x: (p.x + 1) / 2 * canvas.clientWidth, y: (1 - p.y) / 2 * canvas.clientHeight, facing: n.dot(toCam) > 0.2 };
+        },
         /** Hand the stage the dust column (dust-column.js runColumn) or the zonal model (dust-zonal.js runZonal): the veil then follows its optical depth and height — band by band for the zonal one. */
         /** test hook: point the veil's light somewhere else (the browser gate's negative control); null restores the Sun. */
         setVeilSun(v) { veilMat.uniforms.uSunDir.value.copy(v ? new THREE.Vector3(...v).normalize() : sun.position.clone().normalize()); S.dirty = true; },
@@ -677,7 +720,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         fly,
         /** capture hook: put the camera somewhere by hand (a one-shot, like a preset). */
         pose(pos, target) { tween = null; camera.position.set(...pos); controls.target.set(...target); controls.update(); S.dirty = true; },
-        get state() { return { t: S.t, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X, airborne: S.airborne ?? 0, sea: S.sea, filled: seaF.sea.filled(S.t) }; },
+        get state() { return { t: S.t, exaggeration: S.exaggeration, preset: S.preset, frames: S.frames, flying: !!tween, light: S.light, shake: S.shake, shaking: S.shaking, shakeX: SHAKE_DRAWN_X, airborne: S.airborne ?? 0, sea: S.sea, land: S.land, filled: seaF.sea.filled(S.t) }; },
         /** test hook: world positions and sizes of what is drawn (no physics). */
         probe() {
             const p = gGeo.attributes.position.array;
@@ -692,6 +735,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),
                 globe: { radius: globe.geometry.parameters.radius, y: globe.position.y, holeKm: globe.geometry.parameters.thetaStart * R_KM, shadows: renderer.shadowMap.enabled && sun.castShadow && ground.receiveShadow, tint: globeMat.color.r / GROUND.r }, sun: sun.intensity,
                 ripple: (() => { let mx = 0; for (let i = 1; i <= RINGS; i++) mx = Math.max(mx, Math.abs((ringWave[i] ? rippleM(ringWave[i], S.t) : 0))); return mx; })(),
+                land: { ...landStats, on: S.land, visible: land.visible, coastVisible: coastLine.visible },
                 sites: siteObjs.map((st) => ({ key: st.key, x: st.dot.position.x, y: st.dot.position.y, z: st.dot.position.z, lit: st.dot.scale.x > 200 })),
             };
         },

@@ -1056,6 +1056,7 @@ function renderStageText() {
     ];
     if (!local) rows.push(['Sky', `${sky.light < 0.001 ? 'less than 0.1' : sky.light < 0.1 ? (sky.light * 100).toFixed(1) : Math.round(sky.light * 100)} % of normal sunlight · ${sky.tempK > -0.05 ? 'no cooling yet' : `${Math.abs(sky.tempK).toFixed(1)} °C colder`}`]);
     if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km (veil drawn ×${DC.VEIL_HEIGHT_X} higher) · under the dust alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
+    if (!local) rows.push(['Continents', !st0?.land ? 'hidden' : W.landState === 'loaded' ? 'where the plate model puts them 66 million years ago — continental crust, much of it under shallow sea; pale lines are today\'s coastlines carried back' : W.landState === 'failed' ? 'the 66 Ma map did not load — plain globe' : 'loading the 66 Ma map…']);
     $('chx-stage-kv').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
     drawProfile();
     drawLatSlice();
@@ -1098,6 +1099,7 @@ $('chx-play').addEventListener('click', () => {
     setPlaying(!W.playing);
 });
 $('chx-follow').addEventListener('click', () => setFollow(!W.follow));
+$('chx-land').addEventListener('click', () => { const on = $('chx-land').getAttribute('aria-pressed') !== 'true'; $('chx-land').setAttribute('aria-pressed', String(on)); W.stage?.setLand(on); renderStageText(); });
 $('chx-sea').addEventListener('click', () => { const on = $('chx-sea').getAttribute('aria-pressed') !== 'true'; $('chx-sea').setAttribute('aria-pressed', String(on)); W.stage?.setSea(on); renderStageText(); });
 $('chx-shake').addEventListener('click', () => { const on = $('chx-shake').getAttribute('aria-pressed') !== 'true'; $('chx-shake').setAttribute('aria-pressed', String(on)); W.stage?.setShake(on); renderStageText(); });
 $('chx-view').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; setFollow(false); setView(b.dataset.v); });
@@ -1111,6 +1113,11 @@ async function bootStage() {
             sites: places.filter((p) => p.key === 'deccan' || p.key === 'tanis').map((p) => ({ key: p.key, label: p.key === 'deccan' ? 'Deccan Traps' : 'Tanis', rKm: p.rKm, bearingDeg: p.bearingDeg })) });
         if (COL.run) W.stage.setDust(COL.run);
         W.stage.setTime(W.t);
+        // the 66 Ma continents (plate model, baked): a failed load leaves the plain ocean-blue globe and says so
+        W.landState = 'loading';
+        fetch('data/chicxulub/paleo-map-66.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+            .then((j) => { W.stage.setPaleoMap(j); W.landState = 'loaded'; }, (e) => { W.landState = 'failed'; console.warn('[chicxulub] 66 Ma map unavailable:', e?.message ?? e); })
+            .finally(() => { renderStageText(); window.__chicxulub.landState = W.landState; });
     } catch (err) {
         console.warn('[chicxulub] 3-D stage unavailable:', err?.message ?? err);
         $('chx-stage').hidden = true; $('chx-stage').style.display = 'none'; $('chx-stage-fail').hidden = false;

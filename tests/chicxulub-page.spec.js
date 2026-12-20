@@ -448,7 +448,8 @@ test('the dust across latitudes: maps, darkness by band, the return flow and a b
 test('the polar vortexes: the contrast over ten years, the wall on the slice and the ring on the stage follow the season', async ({ page }) => {
     test.setTimeout(240_000);
     const errors = await boot(page);
-    await page.waitForFunction(() => window.__chicxulub.zonal?.main?.vortexKN, null, { timeout: 120_000 });
+    // every background run must have landed: each one redraws the chart, and a redraw mid-hover detaches the element under the mouse
+    await page.waitForFunction(() => { const z = window.__chicxulub.zonal; return z?.main?.vortexKN && ['noVortex', 'noSeasons', 'noBD', 'cap', 'loft', 'loftNoReturn'].every((k) => z[k]); }, null, { timeout: 180_000 });
     await expect(page.locator('#chx-vx svg path')).toHaveCount(4);             // two lines in each of two panels
     await expect(page.locator('#chx-vx-tiles .chx-tile')).toHaveCount(4);
     await expect(page.locator('#chx-vx-note')).toContainText('recalled numbers');
@@ -540,5 +541,54 @@ test('the dust veil from space is lit by the undimmed Sun: a bright day side and
     expect(lit.left).toBeGreaterThan(2 * flip.left);
     expect(flip.right).toBeGreaterThan(lit.right);
     await page.evaluate(() => window.__chicxulub.stage.setVeilSun(null));
+    expect(errors).toEqual([]);
+});
+
+test('the 66 Ma continents: the plate model\'s crust is laid on the globe where the map puts it, and the toggle takes it away', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.stageReady && window.__chicxulub.landState, null, { timeout: 180_000 });
+    if (!(await page.evaluate(() => !!window.__chicxulub.stage))) return;
+    expect(await page.evaluate(() => window.__chicxulub.landState)).toBe('loaded');
+    await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
+    await page.locator('#chx-stage').scrollIntoViewIfNeeded();
+    const land = await page.evaluate(() => window.__chicxulub.stage.probe().land);
+    expect(land.rings).toBe(420);
+    expect(Math.abs(land.coverage - 1)).toBeLessThan(0.005);              // three's triangulation covers exactly the crust
+    expect(land.landShare).toBeGreaterThan(0.3); expect(land.landShare).toBeLessThan(0.45);
+    expect(land.coastSegments).toBeGreaterThan(5000);
+    // a point inside South America's crust and a point in open ocean, from the baked map itself, before impact (no dust)
+    const pts = await page.evaluate(async () => {
+        const PM = await import('/js/chicxulub/paleo-map.js');
+        const M = PM.decodeMap(await (await fetch('/data/chicxulub/paleo-map-66.json')).json());
+        const inAny = (d, b) => M.rings.some((r) => PM.contains(r.pts, d, b));
+        const c = window.__chicxulub; c.setFollow(false); c.setStageTime(-5); c.stage.fly('planet', { instant: true });
+        for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+        const ok = (d, b, want) => { const s = c.stage.screenAt(d, b); return s.facing && inAny(d, b) === want && [-1, 0, 1].every((i) => [-1, 0, 1].every((j) => inAny(d + i, b + 3 * j) === want)) ? s : null; };
+        let landPt = null, seaPt = null;
+        for (let d = 25; d <= 60 && !landPt; d += 1) for (let b = 100; b <= 170 && !landPt; b += 5) landPt = ok(d, b, true) && { d, b, ...c.stage.screenAt(d, b) };
+        for (let d = 20; d <= 60 && !seaPt; d += 1) for (let b = 190; b <= 260 && !seaPt; b += 5) seaPt = ok(d, b, false) && { d, b, ...c.stage.screenAt(d, b) };
+        return { landPt, seaPt };
+    });
+    expect(pts.landPt).toBeTruthy(); expect(pts.seaPt).toBeTruthy();
+    const colours = async () => {
+        await page.evaluate(async () => { window.__chicxulub.stage.renderNow(); for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); });
+        const bb = await page.locator('#chx-stage').boundingBox(); const buf = await page.screenshot({ clip: bb, animations: 'allow', timeout: 60_000 });
+        return page.evaluate(async ([b64, P]) => {
+            const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+            const cv = new OffscreenCanvas(img.width, img.height), g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+            const at = (p) => { const d = g.getImageData(Math.round(p.x) - 2, Math.round(p.y) - 2, 5, 5).data; let r = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; b += d[i + 2]; } return { r: r / 25, b: b / 25 }; };
+            return { land: at(P.landPt), sea: at(P.seaPt) };
+        }, [buf.toString('base64'), pts]);
+    };
+    const on = await colours();
+    expect(on.land.r).toBeGreaterThan(on.land.b);                          // tan crust
+    expect(on.sea.b).toBeGreaterThan(on.sea.r);                            // blue ocean
+    // negative control: with the continents switched off the same land point is ocean blue
+    await page.evaluate(() => window.__chicxulub.stage.setLand(false));
+    const off = await colours();
+    expect(off.land.b).toBeGreaterThan(off.land.r);
+    expect(await page.evaluate(() => window.__chicxulub.stage.probe().land.visible)).toBe(false);
+    await page.evaluate(() => window.__chicxulub.stage.setLand(true));
     expect(errors).toEqual([]);
 });

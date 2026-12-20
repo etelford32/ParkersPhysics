@@ -10,7 +10,9 @@
 #                   cross-checks against PB2002 and against pyGPlates (the
 #                   baked tests/fixtures/paleo/ oracles, for BOTH models —
 #                   Müller 2019 and Merdith 2021); the 66 Ma site table
-#                   is regenerated and compared inside chicxulub.mjs §12.
+#                   is regenerated and compared inside chicxulub.mjs §12, and
+#                   the 66 Ma continent map (data/chicxulub/paleo-map-66.json)
+#                   inside §23.
 #   deep-time-earth.mjs  the deep-time-earth.html page model, including its
 #                   reads of the SHARED modules it now uses: the Seton 2020
 #                   age grid (js/earth-interior/seafloor-age.js) and the site
@@ -34,6 +36,8 @@ on:
       - 'data/paleo/**'
       - 'tests/paleo-rotations.mjs'
       - 'scripts/build-chicxulub-paleo.mjs'
+      - 'scripts/build-chicxulub-paleo-map.mjs'
+      - 'data/chicxulub/**'
       - 'js/deep-time/**'
       - 'tests/deep-time-earth.mjs'
       - 'tests/fixtures/paleo/**'
@@ -60,6 +64,8 @@ on:
       - 'data/paleo/**'
       - 'tests/paleo-rotations.mjs'
       - 'scripts/build-chicxulub-paleo.mjs'
+      - 'scripts/build-chicxulub-paleo-map.mjs'
+      - 'data/chicxulub/**'
       - 'js/deep-time/**'
       - 'tests/deep-time-earth.mjs'
       - 'tests/fixtures/paleo/**'

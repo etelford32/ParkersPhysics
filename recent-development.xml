@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Chicxulub: the continents of 66 million years ago on the planet</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-continents-66ma</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-continents-66ma</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Zoom out on the Chicxulub stage and the planet now shows where the plate model puts the continents at the moment of impact, with today&amp;#39;s coastlines carried back on their plates. India sits far south of Asia, and the Deccan Traps marker lands on it. The shapes are continental crust, much of it under shallow sea then.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Rotating the plates keeps the continents&amp;#39; total area exactly, and a test checks it.&lt;/li&gt;&lt;li&gt;Switch the continents off with the new Show continents button.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Chicxulub: the dusty Earth seen from space, and a faster page</title>
       <link>https://parkersphysics.com/recent-development.html#chicxulub-veil-from-space</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-veil-from-space</guid>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Earth</category>
       <description>&lt;p&gt;The trench model now includes the one both published studies use: a plate that is thinner near the trench than beyond it. The page fits it at every cross-section, says where it is needed, and checks each answer against Zhang and others (2018).&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The new plate is solved exactly. With its two thicknesses equal it becomes the earlier single-thickness plate, so the two are compared on the same sea floor.&lt;/li&gt;&lt;li&gt;A second thickness counts only when it beats one by more than chance. It does at 28 of the 72 cross-sections, and at Tonga it halves the misfit (152 m to 60 m).&lt;/li&gt;&lt;li&gt;Both thicknesses are pinned down at 8 sections. Beyond the break the data often give only a lower limit, and the page says &amp;quot;at least&amp;quot;.&lt;/li&gt;&lt;li&gt;Middle America is the one trench with three sections that agree well enough to quote: about 16 km near the trench, with a break about 30 km out.&lt;/li&gt;&lt;li&gt;At 4 of the 8 sections, Zhang and others&amp;#39; published thicknesses and break distance fall within ours (Tonga twice, Izu–Bonin, Middle America). At the other 4 they do not, and the page says so.&lt;/li&gt;&lt;li&gt;The bending chart draws the two-thickness plate beside the single-thickness one and marks where the plate breaks.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=tonga&quot;&gt;Open Sea Floor: Tonga Trench&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: the plates behind the trenches</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-plates</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-plates</guid>
-      <pubDate>Sun, 22 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The Sea Floor page now shows why each trench is where it is: the plate boundaries on the globe, which plate sinks under which and how fast, where the sunken plate goes, and a first model of the plate bending as it goes down.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Plate boundaries are drawn on the globe and on each 3D block, coloured by whether the plates there are colliding, spreading or sliding. They are Peter Bird&amp;#39;s 2003 plate model.&lt;/li&gt;&lt;li&gt;Each trench names its plates and their speed. At Tonga the Pacific plate goes under at 109 mm a year, the width of a hand; at the Mariana Trench it is 25 mm a year, coming in at a 42° slant.&lt;/li&gt;&lt;li&gt;A true-scale section shows the sunken plate from the USGS Slab2 model. Under Japan it goes down at 26°, under the Marianas at 56°, and at true scale the deepest trench on Earth is a notch.&lt;/li&gt;&lt;li&gt;New model: seaward of a trench the plate bends like a stiff sheet and pushes up a low outer rise. The page fits that curve to 500 km of sea floor at five cross-sections 80 km apart along each trench, and reads a plate thickness from it.&lt;/li&gt;&lt;li&gt;Four trenches give an answer: about 6 km at the Middle America Trench, 16 km at Kuril, 21 km at Japan and 26 km at the Aleutian. The five sections disagree by up to a factor of two along one trench, and the page prints that range beside every number.&lt;/li&gt;&lt;li&gt;Every fit is shown with its tests, and seamounts left out of a fit are shaded on the chart. Most trenches fail, the Mariana among them, and the page then draws the rejected curve and quotes no thickness.&lt;/li&gt;&lt;li&gt;Each number is shown beside two published studies of the same trench (Garcia and others 2019; Zhang and others 2018). Ours fall inside the published range for the bent plate at all four trenches, and the page also shows the published thickness of the plate before it bends, which is two to three times greater.&lt;/li&gt;&lt;li&gt;The Romanche, Cayman and Puerto Rico deeps are shown as what Bird&amp;#39;s model says they are: places where plates slide past each other, with no sinking plate.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=kuril&quot;&gt;Open Sea Floor: Kuril–Kamchatka Trench&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

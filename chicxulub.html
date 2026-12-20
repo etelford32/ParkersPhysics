@@ -195,6 +195,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       </span>
       <button type="button" class="chx-play" id="chx-shake" aria-pressed="true" title="Draw the seismic waves crossing the ground, magnified so they can be seen">Show shaking</button>
       <button type="button" class="chx-play" id="chx-sea" aria-pressed="true" title="Draw the sea: over the site before impact, pushed back by it, and pouring back in over the drowned north-east rim">Show sea</button>
+      <button type="button" class="chx-play" id="chx-land" aria-pressed="true" title="Draw the continents of 66 million years ago (the plate model's continental crust, with today's coastlines carried back) on the planet view">Show continents</button>
     </div>
     <div id="chx-stage-wrap">
       <canvas id="chx-stage" aria-label="3-D view of the Chicxulub impact"></canvas>
@@ -223,8 +224,14 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       height of the debris curtain, and the fireball's growth and fading are an interpolation timed to the published picture, not a
       shock-physics simulation. The finished basin's terraces, the broken ring of peaks and the outer ring faults follow the shape of the
       published seismic sections, but their number and size are drawn, not measured; the sun is set low on purpose, because a basin
-      this shallow only shows its relief in raking light. The asteroid's lumpy shape is invented; nothing is known about it. The ground is drawn plain because
-      the coastline of 66 million years ago is not in this model, and the layered rock is not drawn.
+      this shallow only shows its relief in raking light. The asteroid's lumpy shape is invented; nothing is known about it. The local ground is drawn plain
+      (the coastline around the crater at 66 million years ago is not in this model), and the layered rock is not drawn.
+      <b>The continents on the planet</b> are where the plate model puts them 66 million years ago (Müller et al. 2019, EarthByte,
+      CC BY-SA 4.0, carried back with this site's own reconstruction code — the Deep-Time Earth page uses the same model). Two
+      cautions: the filled shapes are <em>continental crust</em>, and much of it was under shallow sea then (the crater itself was cut
+      into a flooded platform); and the pale lines are <em>today's</em> coastlines carried back on their plates, not the shoreline of
+      66 million years ago. Positions are in the model's mantle frame, not a palaeomagnetic one. India is the check: the reconstructed
+      Deccan Traps fall inside India's crust, far south of where India is today.
       <b>The sea floor slopes</b>: shallow to the south-west and deeper to the north-east, as the seismic surveys found. The slope
       passes through the three water depths in the evidence table (0.1 km, 1 km at the crater, 2 km), but its shape and how quickly it
       deepens are drawn, not measured. The crater is cut into that tilted floor, so the north-east rim stands deeper than the south-west

@@ -263,6 +263,40 @@ stretching up the wall; the grid's winding makes "up" its BACK face, so the wate
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
 
+### T. The continents of 66 Ma on the globe — *built 2026-12-20*
+
+Next step (1) from §S. `scripts/build-chicxulub-paleo-map.mjs` runs the plate kernel
+(`js/paleo/rotations.js` on Müller et al. 2019, CC BY-SA 4.0 — the derived file
+carries that licence) on every continental-crust polygon that exists at 66.04 Ma and
+on today's coastlines, and writes each point as (distance°, bearing°) from the crater
+at 66 Ma (`data/chicxulub/paleo-map-66.json`, 373 KB, `--check`) — the frame the
+stage already places the 66 Ma sites in. `js/chicxulub/paleo-map.js` (PURE) holds the
+ONE `azimuthal`, point-in-polygon, spherical area, and the mesher; the stage only lays
+the triangles on the globe 6 km up (depth precision at 40 000 km is ~1 km) and hides
+them inside the local scene (the disc has its own ground and sea) and below 1800 km of
+camera range.
+
+MEASURED, not tuned: 420 of 420 polygons drawn, none dropped near the antipode; the
+crust covers 38.56 % of the planet at 66 Ma and the same polygons today (rotation
+preserves area, gated to 1e-4; measured flat in the crater-centred plane it reads
+2.1× — the control); the reconstructed Deccan site lies in plate 501's crust (India)
+and in NO crust if the plates are not moved (the control); Tanis lies in plate 101's.
+
+ONE BUG FOUND ON THE WAY: triangulated in the crater-centred azimuthal plane, plate
+566 (166–175° from the crater) overfilled 3.4× — near the antipode that plane
+stretches a small polygon across 56° of bearing and its edges cross. Each ring is now
+triangulated in an azimuthal plane about ITS OWN centre (`meshRings` `local: true`;
+`local: false` is the gate's control): the drawn triangles cover the crust to 0.03 %
+(worst polygon 7 %, the coarse rings' trapezoid area), and no edge is over 2° so no
+chord sags under the 6 km lift. The browser gate reads a South-American crust point
+as tan and an ocean point as blue, and the land point as ocean blue with the layer off.
+
+WHAT IT IS NOT, and the page says so: the fill is continental CRUST, much of it under
+shallow sea at 66 Ma (the crater sat in a flooded platform); the lines are TODAY's
+coastlines carried back, not a palaeo-shoreline; the frame is the model's mantle frame,
+not palaeomagnetic. A 66 Ma shoreline (a palaeogeography such as PALEOMAP's) would be a
+separate, differently licensed dataset — not built.
+
 ### S. Lofting with seasons, speed, and the veil seen from space — *done 2026-12-20*
 
 LOFTING WITH THE SEASONS (measured, `runZonal`, dt 2 d): the share of the dust's

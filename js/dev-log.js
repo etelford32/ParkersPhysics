@@ -143,6 +143,15 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-continents-66ma', date: '2026-12-20', pr: null,
+      title: 'Chicxulub: the continents of 66 million years ago on the planet', kind: 'feature',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'Zoom out on the Chicxulub stage and the planet now shows where the plate model puts the continents at the moment of impact, with today\'s coastlines carried back on their plates. India sits far south of Asia, and the Deccan Traps marker lands on it. The shapes are continental crust, much of it under shallow sea then.',
+      highlights: [
+          'Rotating the plates keeps the continents\' total area exactly, and a test checks it.',
+          'Switch the continents off with the new Show continents button.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-veil-from-space', date: '2026-12-20', pr: null,
       title: 'Chicxulub: the dusty Earth seen from space, and a faster page', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

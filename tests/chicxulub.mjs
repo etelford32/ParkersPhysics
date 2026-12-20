@@ -1087,5 +1087,48 @@ section('22. performance rewrites give the same answers');
     ok(!rev.every((x, k) => x === got0[k]), 'control: a tie-reversed order is told apart');
 }
 
+section('23. the continents of 66 Ma (paleo-map.js + the baked map)');
+{
+    const { execFileSync } = await import('node:child_process');
+    const fsx = await import('node:fs');
+    const PM = await import('../js/chicxulub/paleo-map.js');
+    const PLx = await import('../js/paleo/plates.js');
+    const { PALEO_SITES: PS, PALEO_AGE_MA: AGE } = await import('../js/chicxulub/paleo-sites.js');
+    const root = new URL('..', import.meta.url);
+    let fresh = true;
+    try { execFileSync(process.execPath, [new URL('../scripts/build-chicxulub-paleo-map.mjs', import.meta.url).pathname, '--check'], { stdio: 'pipe' }); } catch { fresh = false; }
+    ok(fresh, 'data/chicxulub/paleo-map-66.json is what the baker writes from the plate model (stale ⇒ re-run scripts/build-chicxulub-paleo-map.mjs)');
+    const json = JSON.parse(fsx.readFileSync(new URL('data/chicxulub/paleo-map-66.json', root), 'utf8'));
+    const M = PM.decodeMap(json), c = json.meta.counts;
+    ok(c.continentsDrawn === c.continentsExisting && c.continentsNearAntipode === 0 && c.continentsUncovered === 0, `every continental polygon that exists at 66 Ma is drawn (${c.continentsDrawn} of ${c.continentsExisting}; none dropped near the antipode, none outside the model)`);
+    ok(json.meta.licence === 'CC BY-SA 4.0' && /not palaeomagnetic/.test(json.meta.frame) && /TODAY/.test(json.meta.note), 'the map carries its licence, its frame (mantle, not palaeomagnetic) and the warning that the coast is today\'s');
+    // the identity: a rigid rotation preserves area — continents at 66 Ma enclose what the same polygons enclose today
+    const c66 = PS.chicxulub.at66;
+    const plates = PLx.decodePlates(JSON.parse(fsx.readFileSync(new URL('data/paleo/muller2019-plates.json', root), 'utf8')));
+    const today = plates.continents.filter((p) => PLx.existsAt(p, AGE)).map((p) => ({ plate: p.plate, pts: Float64Array.from(p.rings[0].flatMap(([lon, lat]) => PM.azimuthal(lat, lon, c66.latDeg, c66.lonDeg))) }));
+    const sum = (rs, f) => rs.reduce((a, r) => a + f(r.pts), 0);
+    const a66 = sum(M.rings, PM.sphericalArea), aT = sum(today, PM.sphericalArea), aFlat = sum(M.rings, PM.planeArea);
+    ok(Math.abs(a66 / aT - 1) < 1e-4, `the reconstructed crust covers ${(a66 / (4 * Math.PI) * 100).toFixed(2)} % of the planet, the same polygons today ${(aT / (4 * Math.PI) * 100).toFixed(2)} % (rotation preserves area)`);
+    ok(Math.abs(aFlat / aT - 1) > 0.3, `control: measured flat in the crater-centred plane the same crust reads ${(aFlat / aT).toFixed(2)}× — the sphere is not optional`);
+    // India is the check: the reconstructed Deccan site falls in India's crust, and in no crust if the plates are not moved
+    const dec = PS.deccan, dD = dec.distance66Km / 6371 * 180 / Math.PI, bD = dec.bearing66Deg;
+    const in66 = M.rings.filter((r) => PM.contains(r.pts, dD, bD)).map((r) => r.plate), inToday = today.filter((r) => PM.contains(r.pts, dD, bD)).map((r) => r.plate);
+    ok(in66.includes(dec.plate), `the Deccan Traps' 66 Ma position (${dD.toFixed(1)}° from the crater, bearing ${bD.toFixed(0)}°) lies inside plate ${dec.plate}'s crust`);
+    ok(inToday.length === 0, 'control: against today\'s unmoved continents that position is open ocean');
+    const tan = PS.tanis, dT = tan.distance66Km / 6371 * 180 / Math.PI;
+    ok(M.rings.some((r) => r.plate === tan.plate && PM.contains(r.pts, dT, tan.bearing66Deg)), `Tanis lies inside plate ${tan.plate}'s crust at 66 Ma`);
+    // the mesh the stage draws covers exactly the crust (each ring triangulated about its own centre)
+    const area = (m) => { let a = 0; for (let i = 0; i < m.length; i += 6) a += PM.triangleArea(PM.toVec(m[i], m[i + 1]), PM.toVec(m[i + 2], m[i + 3]), PM.toVec(m[i + 4], m[i + 5])); return a; };
+    const worst = (local) => Math.max(...M.rings.filter((r) => PM.sphericalArea(r.pts) > 1e-3).map((r) => Math.abs(area(PM.meshRings([r], PM.earClip, { local })) / PM.sphericalArea(r.pts) - 1)));
+    const meshA = area(PM.meshRings(M.rings, PM.earClip));
+    const wl = worst(true), wp = worst(false);
+    ok(Math.abs(meshA / a66 - 1) < 0.005 && wl < 0.1, `the drawn triangles cover the crust to ${(Math.abs(meshA / a66 - 1) * 100).toFixed(2)} % (worst polygon ${(wl * 100).toFixed(1)} %)`);
+    ok(wp > 1, `control: triangulated in the crater-centred plane a polygon near the antipode overfills by ${(wp * 100).toFixed(0)} % (its edges cross)`);
+    const m = PM.meshRings(M.rings, PM.earClip, { maxEdgeDeg: 2 });
+    let longest = 0;
+    for (let i = 0; i < m.length; i += 6) for (const [p, q] of [[0, 2], [2, 4], [4, 0]]) { const u = PM.toVec(m[i + p], m[i + p + 1]), v = PM.toVec(m[i + q], m[i + q + 1]); longest = Math.max(longest, Math.acos(Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])) * 180 / Math.PI); }
+    ok(longest < 2.1, `no drawn edge is longer than ${longest.toFixed(2)}° (a chord that long sags ${(6371 * (1 - Math.cos(longest * Math.PI / 360))).toFixed(1)} km — under the 6 km the land is lifted)`);
+}
+
 console.log(`\n${checks - failed}/${checks} checks passed`);
 if (failed) process.exit(1);
