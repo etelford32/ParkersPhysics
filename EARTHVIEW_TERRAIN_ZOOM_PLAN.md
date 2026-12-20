@@ -1,0 +1,179 @@
+# EarthView — terrain and close-zoom plan
+
+*Written 2026-12-20. Status: PLAN — nothing below is built except where it says "exists".*
+*Read with: `EARTHVIEW_LOD_UX_PLAN.md` (data + LOD framework), `EARTHVIEW_VISUAL_DIALIN_PLAN.md`
+(colour / compositing), the CLAUDE.md row "EarthView 3D terrain" (what #1106 built and why).*
+
+The goal: a visitor can zoom from the whole planet down to a few hundred metres above a real
+valley and see **real** ground the whole way — real elevation, real imagery, real light — with
+no black holes, no pops, no camera that fights them. "Bleeding edge" here means what Google
+Earth / Cesium / MSFS-class globes do, built the way this repo builds things: every pixel traced
+to a dataset or a disclosed model, every claim gated with a negative control.
+
+---
+
+## 1. What is wrong today — MEASURED
+
+Two sources: the owner's production screenshot (Firefox, macOS, 2026-12-20 20:38 UTC, 1.3 Mm
+over Oklahoma) and a scripted zoom ladder over the Alps on this branch
+(`?terrain3d=1&at=46.5,8.0,800`, SwiftShader, real AWS + GLO-30 tiles through the dev server).
+
+| # | Symptom | Measured | Likely cause | Confidence |
+|---|---|---|---|---|
+| B1 | **The sunlit ground draws BLACK** (production) | Oklahoma at 13:56 local solar time, readout says "Imagery 2.0 km/px"; ground black, only rivers + city lights visible | `earthDetailInset` requests VIIRS with `time: 'default'` = GIBS's most recent day, which for a daily swath layer is often **today, partly unacquired** — no-data is black JPEG, and `detailBlendDay` mixes it in at full weight (no no-data test). GIBS is egress-blocked here, so not reproduced | High — reproduce on a networked machine first |
+| B2 | **The camera floor is 45 km, not 25 km** | `__evSetCamDist(1+25/6371)` lands at **44.6 km** | `controls.minDistance = max(0.012, CAM_FLOOR − targetR)`: with the tilt pivot at 0.995 R the 0.012 clamp wins → floor = 0.995 + 0.012 = 1.007 R | Certain (arithmetic + measurement) |
+| B3 | **A drag at the floor throws the camera to 2 200 km** | one 150 px drag at 45 km → `dist` 1.35 R, band "regional", LOD dropped to 2 rings at 11 km | Not isolated. Candidates: the drag's pointerup read as a globe click (location pick + fly — the "Fly here" panel appeared), or the tilt pivot / `minDistance` feedback | Measured; cause open |
+| B4 | **Terrain lags a zoom step** | 200 → 60 km: 4.5 s later still `settled:false`, still the 200 km plan (1.4 km mesh) | focus-footprint throttle + generational relayout waits for every ring's heights | Measured once on SwiftShader; re-measure on a GPU |
+| B5 | **Rivers read as fat blue veins** (production) | at 1.3 Mm, "channels draining ≥ 16 370 km²" on a 7.9 km grid draw as a continuous bright network over the black ground | drainage is painted as WATER with a pixel floor; at coarse rings a channel cell is km wide. B1 makes it worse (only thing lit) | High |
+| B6 | **Imagery is 10–100× coarser than the terrain** | at 45 km the mesh is 340 m, slope 170 m, GLO-30 30 m; imagery VIIRS 250 m at best (2 km/px at 1.3 Mm) | ONE stitched inset canvas over the footprint, VIIRS max level 8 | Certain |
+| B7 | **No way below ~45 km** | floor is a constant shell; terrain-aware clearance does not exist | by design (CLAUDE.md: floor 1.0040) | Certain |
+| B8 | **Float32 precision runs out near the ground** | globe radius = 1.0; float32 ε ≈ 6e-8 → 0.38 m steps in world space, worse after the view transform | positions are absolute, not camera-relative | Arithmetic; will show as vertex jitter below ~2 km |
+| B9 | Data-layer noise in the owner's view | "Cloud Cover: met-norway:72x36 fallback upstream" chip | the weather-grid fallback (`EARTHVIEW_LOD_UX_PLAN.md` Phase 0 / Open-Meteo rate limits) | Known, separate plan |
+
+---
+
+## 2. Phase 0 — make what exists work (days, not weeks)
+
+Each item ships with a gate that FAILS on the old code.
+
+- **0.1 No black ground (B1).** (a) Ask GIBS for **yesterday UTC** (a complete day) for daily
+  swath layers, never `default`; (b) stitch with a COVERAGE alpha: a tile pixel that is pure
+  black (≤ 2 code values in all channels) is alpha 0, and `detailBlendDay` multiplies its weight
+  by that alpha, so the Blue Marble base shows through; (c) the LOD readout says "imagery
+  YYYY-MM-DD, N % covered". Gate: a stubbed GIBS tile half black → ground under the black half
+  equals the base texture; control = old blend. *First:* load production on a networked machine
+  at the same UT and confirm VIIRS is the black layer (swap `?detail=0` if that switch exists, or
+  add one).
+- **0.2 The real floor (B2).** `minDistance` computed so the floor is CAM_FLOOR *as a globe
+  distance* regardless of pivot — drop the 0.012 clamp or derive it from the pivot. Gate:
+  `__evSetCamDist(floor)` lands within 1 % of the floor with tilt = 1.
+- **0.3 A drag never changes altitude (B3).** Reproduce with the recorded pointer path; isolate
+  click-vs-drag (the pick must use the repo's TAP rule: pointerup ≤ 6 px / 700 ms on
+  `event.timeStamp`). Gate: 20 seeded drags at the floor, |Δalt| < 5 %.
+- **0.4 Terrain follows a zoom (B4).** Emit the footprint at once when the *finest cell* would
+  change (not only on span/centre thresholds); draw the new inner rings from the global map while
+  heights load instead of holding the whole generation. Gate: after a zoom step the plan matches
+  the camera within 1 s of wall time on a GPU, within N frames headless.
+- **0.5 Rivers sized by the river, not the cell (B5).** Width ∝ √(upstream area) in METRES
+  (hydraulic geometry, coefficients `verified: false`), alpha fading to 0 below one pixel; never
+  a pixel floor on a channel wider than its cell. Gate: at 1.3 Mm drawn channel coverage < X %.
+
+## 3. Phase 1 — a camera that can land
+
+- **1.1 Terrain-aware clearance.** Replace the constant floor with `max(ground(lat,lon)·exag +
+  clearance(alt), 1.0040 R)` sampled from the terrain kernel's own heights (the Mars
+  `anchorRadiusAtLatLon` lesson: ONE `radiusAt`). Floor goes from 45 km to **~300 m AGL**.
+- **1.2 Exaggeration to 1× at the ground.** `terrainExaggerationAt` already falls with range;
+  extend it so below ~20 km the drawn relief is TRUE scale (true-scale-on-final, the Mars ramp),
+  driven by camera distance only (the AGL feedback trap).
+- **1.3 Three camera modes, one rig** (the Mars architecture, ported): *Orbit* (today),
+  *Map* (nadir, north-up, pan + zoom-to-cursor), *Fly* (local horizon, WASD, look around).
+  `camera.up` = local radial in Map/Fly ⇒ `controls` is a `let` and gets REBUILT
+  (vendored-r160 orbit-axis scar). Zoom-through (two wheel pushes at a limit) moves between them.
+- **1.4 Zoom to cursor** on the globe: dolly toward the analytic ray–sphere hit (`globeHits`,
+  never a mesh UV), so the ground under the cursor stays under the cursor (Sea Floor
+  `globe-view.js` already does this — import its rule).
+- **1.5 Camera-relative rendering (B8).** Earth-local positions split into high/low float pairs
+  (RTE, "relative to eye") for the terrain rings, or a floating origin re-centred on the
+  sub-camera point; uniforms carry the camera offset in double-split form. Gate: vertex jitter
+  < 0.25 px at 200 m altitude between two frames 1 cm apart.
+- **1.6 Logarithmic depth** for the near/far range (0.3 m … 10 R) — the orbit-precision page
+  already runs three's log depth buffer; every EarthView raw shader must include the chunks.
+
+## 4. Phase 2 — imagery as fine as the terrain (the biggest visible win)
+
+Replace the single stitched inset with a **quadtree of imagery tiles on the terrain rings**
+(a virtual texture: one atlas + an indirection table, or per-ring texture arrays).
+
+- **2.1 Imagery ladder**, each tier disclosed with source, date and native resolution:
+  | Tier | Source | Res | Licence / access | Status |
+  |---|---|---|---|---|
+  | base | Blue Marble NG (self-hosted, exists) | 500 m | public domain | exists |
+  | daily | GIBS VIIRS / MODIS true colour, *yesterday* | 250 m | public, browser-direct | exists (fix B1) |
+  | 30 m | GIBS HLS (Harmonized Landsat–Sentinel) or our own Landsat-8/9 bake | 30 m | public | verify GIBS layer ids |
+  | 10 m | **Our own cloudless Sentinel-2 mosaic**, baked from the public L2A COGs on AWS (`sentinel-cogs`), median of the clear pixels over a season, int8 RGB → KTX2/JPEG tiles in R2 | 10 m | Copernicus free & open (attribution) | new bake; EOX s2cloudless is the reference look (2016 = CC BY 4.0, later years NC — from memory, verify) |
+  | 1 m (US) | NAIP on AWS (`naip-visualization`) | 0.6–1 m | public domain (verify requester-pays) | optional |
+  Claims rule: the map is ARCHIVAL, the view is LIVE (the Mars rule) — every tier prints its
+  epoch; nothing is called a current observation.
+- **2.2 Colour-matched tiers.** Each finer tier is histogram-matched to the one below over its
+  overlap (a per-tile gain/offset fitted on the overlap, stored with the tile), so the handoff
+  is a sharpening, not a colour jump. Gate: ΔE at the tier seam < 3 on real tiles.
+- **2.3 Sampling done right.** Anisotropic filtering, mips per tile, trilinear across tiers by
+  screen-space derivative (never a hard tier edge), KTX2/Basis-compressed GPU textures.
+- **2.4 Imagery is ALBEDO, not a photograph.** Satellite RGB has the sun, haze and shadows of
+  its acquisition baked in. De-light it once at bake time (divide by a cos-incidence estimate
+  from the DEM at acquisition sun angle, subtract a dark-object haze) so our own lighting is the
+  only lighting. Disclosed; A/B switch.
+
+## 5. Phase 3 — terrain geometry to the source's limit
+
+- **3.1 Clipmap down to 1″ (exists in principle).** With 1.1 the finest ring reaches GLO-30's
+  30 m; add a ring below it with **disclosed procedural sub-30 m detail** (fractal displacement
+  constrained to the measured local roughness, area-mean zero — the `SYNTHESISED` suffix the Sun
+  page uses), off by default in Map mode (anything invented is indistinguishable from data in a
+  plan view — the Mars rule).
+- **3.2 Heights on the GPU.** Move per-vertex `aDem` to a height texture array per ring
+  (R16F/R32F), fetched in the vertex shader; the CPU only uploads tiles. Ring re-snaps become
+  a uniform change, not a geometry rebuild (kills most of B4's cost).
+- **3.3 Silhouette quality.** Per-ring geomorphing exists; add screen-space-error ring selection
+  (CDLOD: Strugar 2010) so oblique views spend vertices near the horizon line where silhouettes are.
+- **3.4 Bathymetry.** Draw the sea floor under translucent water near coasts from SRTM15+
+  (Sea Floor's archive — import its reader, never a second one).
+- **3.5 Seams with the globe.** The clipmap's outer ring blends into the icosphere; verify no
+  crack at any latitude incl. the lon-factor switch latitudes (gate exists — extend to Fly mode).
+
+## 6. Phase 4 — light and air at the ground
+
+- **4.1 Physically based atmosphere seen from inside.** Precomputed scattering (Bruneton & Neyret
+  2008 / Hillaire 2020 LUTs: transmittance, multi-scattering, sky-view, aerial-perspective froxels)
+  so the sky, the horizon haze and the blueing of distant ridges come from one model. The
+  existing march shell stays the orbit view; the LUT path takes over below ~50 km.
+- **4.2 Terrain shadows at pixel scale.** Cast shadows exist per vertex (stepped on the Alps);
+  move to a **horizon map** per ring (8–16 azimuths, baked in the worker) → soft, per-pixel,
+  sun-angle-correct shadows; plus horizon-based ambient occlusion from the same data.
+- **4.3 Cloud shadows on the ground** from the cloud volume's own optical depth (one copy of the
+  cloud field; no second shadow model).
+- **4.4 Materials from land cover.** ESA WorldCover 10 m (CC BY 4.0 — verify) classes → roughness,
+  specular, water mask; snow from the daily MODIS snow product; water gets the existing Cox–Munk
+  glint with the live 10 m wind plus small-scale normal maps.
+- **4.5 HDR + exposure.** Ground views need eye adaptation (the Sun page's exposure controller is
+  the pattern: meter, accommodate, never let framing change brightness).
+
+## 7. Phase 5 — beyond the ground (optional, owner's call)
+
+- 3D buildings from Overture Maps (ODbL/CDLA — verify) as extruded footprints beyond ~2 km
+  zoom; vegetation impostors from WorldCover + canopy height (Meta/WRI 1 m canopy, verify licence).
+- WebGPU renderer behind a flag (three r16x WebGPURenderer) once the shader set is ported —
+  compute-shader tile decode, mesh shading-like culling. Not before Phases 0–4.
+
+## 8. Performance budget
+
+Desktop GPU: 60 fps at 1440p in Fly mode at 300 m AGL. Phone: 30 fps, imagery to 30 m, no
+procedural detail. Software GL: terrain stays off (exists). Rules: all tile decode in workers
+(the DEM store pattern), GPU-compressed textures, one generation swap per frame max, render
+cost measured per phase on a GPU and recorded here — headless timings are not a budget.
+
+## 9. Gates (every one with a negative control)
+
+Node: B2 floor arithmetic; river width law; tier colour match; RTE split exactness;
+terrain-clearance never below ground. Browser (`tests/earth-terrain-zoom.spec.js`, new): the
+zoom ladder above (orbit → 300 m) asserting plan, floor, imagery tier and no black ground at
+each rung; seeded drags at the floor (B3); stubbed half-black GIBS tile (B1). Real-hardware:
+a `@gpu` visual baseline at five fixed poses (Alps, Grand Canyon, Himalaya oblique, Oklahoma
+noon — the owner's view —, Norwegian coast), captured on a networked GPU machine.
+
+## 10. Order and rough size
+
+| Phase | What | Size |
+|---|---|---|
+| 0 | B1–B5 fixes | 1 PR each, small |
+| 1 | landable camera, RTE, log depth | 2–3 PRs |
+| 2 | imagery quadtree + Sentinel-2 bake | the big one: bake pipeline + renderer, 3–5 PRs |
+| 3 | GPU heights, CDLOD, sub-30 m synthesis | 2–3 PRs |
+| 4 | atmosphere LUTs, horizon maps, materials | 3–4 PRs |
+| 5 | buildings / WebGPU | owner's call |
+
+Decisions the owner needs to make: (1) is 0.1's fix — yesterday's VIIRS + coverage alpha — the
+right default, or should the base be a cloudless mosaic and VIIRS an opt-in "today" layer?
+(2) build our own Sentinel-2 cloudless mosaic (R2 storage + a GitHub Actions bake) vs. a third-
+party tile service; (3) is disclosed procedural sub-30 m detail acceptable on this site at all.
