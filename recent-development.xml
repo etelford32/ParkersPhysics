@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Mon, 14 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sun, 20 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Physics you can check: a new homepage line and a public validation record</title>
+      <link>https://parkersphysics.com/recent-development.html#physics-you-can-check</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#physics-you-can-check</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Research</category>
+      <description>&lt;p&gt;Parkers Physics now says what it can actually prove. A new page collects what the simulations are checked against, the numbers, and a link to the test that pins each one, including the places where we are still behind.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Orbits measured against JPL&amp;#39;s DE440 ephemeris (the Moon 0.1 m off after 30 days), satellite positions against Vallado&amp;#39;s published SGP4 test set (worst row 0.2 mm), and plate reconstructions against pyGPlates.&lt;/li&gt;&lt;li&gt;A separate section lists where we are behind: the forecast at geostationary orbit loses to persistence, and the ring-current forecast falls behind past 6 hours. Coefficients written from memory are flagged as unchecked.&lt;/li&gt;&lt;li&gt;The homepage headline is now &amp;quot;Physics you can check.&amp;quot; It runs as a test against the previous line, so we can see whether the new one costs clicks.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/validation.html&quot;&gt;Open validation.html&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/index.html&quot;&gt;Open index.html&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Mercury in the Solar Wind: where the wind reaches the ground, and the sodium it knocks loose</title>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Earth</category>
       <description>&lt;p&gt;A new page follows 48 glaciers with NASA ITS_LIVE satellite velocities — a decade of annual speeds plus image pairs from the last few weeks — beside WGMS mass-balance records, and lists every one of Earth&amp;#39;s 274,531 glaciers from the RGI 7.0 inventory.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&amp;quot;Faster than usual&amp;quot; is judged against each glacier&amp;#39;s own seasonal cycle and needs to clear the measurement error.&lt;/li&gt;&lt;li&gt;Where a glacier moves too slowly for the satellites to resolve, the page says that instead of plotting noise.&lt;/li&gt;&lt;li&gt;Ice thickness and bed shape are a model inverted from the observed speed, and are labelled as a model everywhere.&lt;/li&gt;&lt;li&gt;Missing mass-balance years are left as gaps and never counted as zero change.&lt;/li&gt;&lt;li&gt;Also an EarthView layer: tracked glaciers, and the full inventory on the globe.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/glacier-watch.html&quot;&gt;Open Glacier Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Recent Development: this build log, and an RSS feed</title>
-      <link>https://parkersphysics.com/recent-development.html#recent-development-page</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#recent-development-page</guid>
-      <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Platform</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;Everything that ships is now recorded on one page, sprint by sprint, written for visitors rather than reviewers, with a feed you can subscribe to. The hand-written changelog it replaces had stopped in May.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/recent-development.html&quot;&gt;Open Recent Development&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/feedback.html&quot;&gt;Open Feedback&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

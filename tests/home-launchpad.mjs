@@ -189,19 +189,22 @@ section('index.html mounts the launchpad and no longer boots the live hero; live
 // ── 7. the title experiment ─────────────────────────────────────────────────
 // experiments.js imports browser-only modules, so its registry is read as text.
 const T = await import(path.join(ROOT, 'js/home-title-variants.js'));
-section('home_title_v2: registry ≡ copy module, control ≡ the static markup', () => {
+section('home_title_v3: registry ≡ copy module, control ≡ the static markup', () => {
     const exp = readFileSync(path.join(ROOT, 'js/experiments.js'), 'utf8');
-    if (T.TITLE_EXPERIMENT !== 'home_title_v2') fail(`copy module names ${T.TITLE_EXPERIMENT}, the gate expects home_title_v2`);
-    const block = exp.match(/\n    home_title_v2: \{\s*status: '(\w+)',\s*variants: \[([\s\S]*?)\]/);
-    if (!block) return fail('js/experiments.js has no home_title_v2 experiment');
-    if (block[1] !== 'running') fail(`home_title_v2 is ${block[1]} — index.html still assigns it`);
+    if (T.TITLE_EXPERIMENT !== 'home_title_v3') fail(`copy module names ${T.TITLE_EXPERIMENT}, the gate expects home_title_v3`);
+    const block = exp.match(/\n    home_title_v3: \{\s*status: '(\w+)',\s*variants: \[([\s\S]*?)\]/);
+    if (!block) return fail('js/experiments.js has no home_title_v3 experiment');
+    if (block[1] !== 'running') fail(`home_title_v3 is ${block[1]} — index.html still assigns it`);
+    // v2 is retired unconcluded (2026-12-20 re-brand): kept, PAUSED, for admin history.
+    const v2 = exp.match(/\n    home_title_v2: \{\s*status: '(\w+)'/);
+    if (!v2 || v2[1] !== 'paused') fail('home_title_v2 must stay in the registry, PAUSED, for admin history');
     // The retired v1 copy must never be assigned again (its exposures were for other lines).
     const v1 = exp.match(/\n    home_title: \{\s*status: '(\w+)'/);
     if (!v1 || v1[1] !== 'paused') fail('home_title (v1) must stay in the registry, PAUSED, for admin history');
     const ids = [...block[2].matchAll(/id: '([\w-]+)'/g)].map((m) => m[1]);
     if (ids[0] !== 'control') fail('the first variant must be control (paused experiments serve the first)');
     if (ids.join() !== Object.keys(T.TITLE_VARIANTS).join()) fail(`registry variants [${ids}] ≠ copy module [${Object.keys(T.TITLE_VARIANTS)}]`);
-    if (!/\n    home_title_v2: \[/.test(exp)) fail('home_title_v2 has no EXPERIMENT_GOALS entry (admin charts nothing)');
+    if (!/\n    home_title_v3: \[/.test(exp)) fail('home_title_v3 has no EXPERIMENT_GOALS entry (admin charts nothing)');
     const strip = (x) => x.replace(/<[^>]+>/g, '');
     const h1 = html.match(/<h1 class="hero-h1" data-lp-title>([\s\S]*?)<\/h1>/);
     const sub = html.match(/<p class="hero-sub" data-lp-sub>([\s\S]*?)<\/p>/);
@@ -210,6 +213,10 @@ section('home_title_v2: registry ≡ copy module, control ≡ the static markup'
     if (!sub || decode(sub[1]) !== c.sub) fail('static sub line is not the control variant');
     for (const v of Object.values(T.TITLE_VARIANTS)) {
         if (/space weather happen|cosmic web|working universe/i.test(v.a + v.b)) fail('a retired v1 headline came back');
+        // No unbackable superlatives (owner re-brand 2026-12-20: the brand is what can be checked).
+        if (/most advanced|ever built|world'?s (first|best)|best in the world/i.test(v.a + v.b + v.sub)) fail('a superlative the site cannot back up');
+        // A link in only one arm must not count as a launchpad CTA click (it would bias the primary metric).
+        if (/data-funnel-cta/.test(v.sub)) fail('title copy must not carry a funnel CTA id');
     }
     for (const [id, v] of Object.entries(T.TITLE_VARIANTS)) {
         if (!v.a || !v.b || !v.sub) fail(`${id}: a / b / sub are all required`);

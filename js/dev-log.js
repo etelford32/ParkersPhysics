@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'physics-you-can-check', date: '2026-12-20', pr: null,
+      title: 'Physics you can check: a new homepage line and a public validation record', kind: 'improvement',
+      section: 'research', icon: 'target',
+      summary: 'Parkers Physics now says what it can actually prove. A new page collects what the simulations are checked against, the numbers, and a link to the test that pins each one, including the places where we are still behind.',
+      highlights: [
+          'Orbits measured against JPL\'s DE440 ephemeris (the Moon 0.1 m off after 30 days), satellite positions against Vallado\'s published SGP4 test set (worst row 0.2 mm), and plate reconstructions against pyGPlates.',
+          'A separate section lists where we are behind: the forecast at geostationary orbit loses to persistence, and the ring-current forecast falls behind past 6 hours. Coefficients written from memory are flagged as unchecked.',
+          'The homepage headline is now "Physics you can check." It runs as a test against the previous line, so we can see whether the new one costs clicks.',
+      ],
+      links: [{ href: 'validation.html' }, { href: 'index.html' }] },
     { id: 'mercury-solar-wind', date: '2026-12-14', pr: null,
       title: 'Mercury in the Solar Wind: where the wind reaches the ground, and the sodium it knocks loose', kind: 'simulation',
       section: 'local-space', icon: 'planet',

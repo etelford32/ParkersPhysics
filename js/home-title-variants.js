@@ -1,7 +1,7 @@
 /**
  * home-title-variants.js — the homepage launchpad's headline copy, per variant
  * ═══════════════════════════════════════════════════════════════════════════
- * PURE data. The experiment is `home_title_v2` in js/experiments.js (ids here
+ * PURE data. The experiment is `home_title_v3` in js/experiments.js (ids here
  * must match its variants — tests/home-launchpad.mjs gates both directions).
  * index.html's inline title script applies one of these to #hero's <h1> and
  * sub line; `control` is ALSO the static markup, so a visitor with no
@@ -19,27 +19,32 @@
  *   b    the second, accented line (kept short — it is the punch)
  *   sub  one sentence under it. `{n}` becomes the live simulation count.
  *
+ * v3 (2026-12-20, owner: re-brand on "physics you can check"): the brand
+ * line becomes the claim the site can actually back — every simulation names
+ * its model and is tested against independent references, collected on
+ * validation.html. `control` is the new line (and the static markup); the
+ * single challenger `explore` is v2's control copy UNCHANGED, so the chart
+ * says whether the re-brand costs launchpad clicks. v2 is paused, kept for
+ * admin history; its lines were never edited. The control sub's link to
+ * validation.html carries NO data-funnel-cta on purpose: it would count as a
+ * launchpad CTA click in one arm only and bias the primary metric.
+ *
  * Copy rules (CLAUDE.md §7): physics-first, name real things the site runs,
  * no "AI-powered" framing, and nothing a page cannot back up — every noun in
  * these lines is a page in js/simulations-catalog.js.
  */
-export const TITLE_EXPERIMENT = 'home_title_v2';
+export const TITLE_EXPERIMENT = 'home_title_v3';
 
 export const TITLE_VARIANTS = Object.freeze({
     control: {
+        a: 'Physics you can',
+        b: 'check.',
+        sub: 'The Sun, Earth, Mars and deep space — <em>{n} simulations on live NASA and NOAA data</em>, built on published models — and every check against JPL, NOAA and real storms is in the open. Free, in your browser. <a href="validation.html">See the receipts →</a>',
+    },
+    explore: {
         a: 'Explore the universe',
         b: 'as it is right now.',
         sub: 'Fly over Mars, watch today’s Sun erupt, follow a solar storm out to Earth — <em>{n} simulations running on live NASA and NOAA data</em>. Free, in your browser.',
-    },
-    verbs: {
-        a: 'Fly to Mars. Chase a solar storm.',
-        b: 'Free, right now.',
-        sub: 'Drop to the floor of Jezero Crater, scrub a CME’s path to Earth, look up at tonight’s sky — <em>{n} live simulations on real NASA and NOAA data</em>, no download.',
-    },
-    real: {
-        a: 'The real Sun, Earth and Mars,',
-        b: 'running live.',
-        sub: 'Not renders, not videos: <em>{n} physics simulations fed by NASA and NOAA every few minutes</em>. Open one and steer it — free, in your browser.',
     },
 });
 
