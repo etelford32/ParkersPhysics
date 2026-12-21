@@ -217,6 +217,60 @@ console.log('3. the seam');
     check(m.every((x) => x === 0 || x === 1), 'an inherited mask stays 0/1');
 }
 
+// ── 3b. The seam stays closed in Fly mode (plan 3.5) ─────────────────────────
+// Fly mode is a camera 300 m up that keeps moving, so the rings are LAGGED (section 2b) and the
+// longitude factor switches during a flight. With its hysteresis (2^±0.65) the factor goes
+// 1 → 2 at 50.4°, 2 → 4 at 71.4° and 4 → 8 at 80.8°, so each flight starts from a plan made at a
+// lower latitude (the factor it carries) and flies 0.2° north across the switch. Every adjacent ring pair of every
+// plan along such flights must still nest, and its child edge must still lie on the parent's
+// triangles.
+console.log('3b. the seam in Fly mode (lagged rings, longitude-factor switches)');
+{
+    const field = (lat, lon) => 1500 + 700 * Math.sin(lat * 97) * Math.cos(lon * 61) + 40 * Math.sin(lat * 900 + lon * 700);
+    const triAt = (parent, fi, fj) => {
+        const S = parent.segs;
+        const i0 = Math.min(S - 1, Math.floor(fi)), j0 = Math.min(S - 1, Math.floor(fj)), ti = fi - i0, tj = fj - j0;
+        const h = (i, j) => field((parent.I + i) * parent.cellLat, (parent.J + j) * parent.cellLon);
+        const A = h(i0, j0), B = h(i0, j0 + 1), C = h(i0 + 1, j0), D = h(i0 + 1, j0 + 1);
+        return ti + tj <= 1 ? A + (B - A) * tj + (C - A) * ti : D + (C - D) * (1 - tj) + (B - D) * (1 - ti);
+    };
+    let pairs = 0, unnested = 0, worst = 0, plans = 0;
+    const factors = new Set();
+    let switches = 0;
+    for (const [seedLat, lat0] of [[null, 0.2], [44.9, 50.30], [69.0, 71.30], [79.5, 80.70]]) {
+        let prev = seedLat == null ? null : planClipmap({ lat: seedLat, lon: 7.3, altKm: 0.3, heightPx: 900 });
+        // ~22 km north (and a little east) at 300 m, a plan every ~28 m.
+        for (let step = 0; step <= 800; step++) {
+            const lat = lat0 + step * 0.00025, lon = 7.3 + step * 0.0002;
+            const was = prev?.lonFactor;
+            const P = planClipmap({ lat, lon, altKm: 0.3, heightPx: 900, prev });
+            if (was != null && was !== P.lonFactor) switches++;
+            prev = P; plans++; factors.add(P.lonFactor);
+            // check every ~1 km and on the step where the factor switched (the arithmetic is heavy)
+            if (step % 40 && !(was != null && was !== P.lonFactor)) continue;
+            for (let k = 0; k + 1 < P.levels.length; k++) {
+                const child = P.levels[k], parent = P.levels[k + 1];
+                pairs++;
+                if (!holeFor(parent, child)) { unnested++; continue; }
+                const nv = parent.segs + 1, ph = new Float32Array(nv * nv);
+                for (let i = 0; i < nv; i++) for (let j = 0; j < nv; j++)
+                    ph[i * nv + j] = field((parent.I + i) * parent.cellLat, (parent.J + j) * parent.cellLon);
+                const { v } = sampleParent(ph, parent, child);
+                const cv = child.segs + 1;
+                for (let i = 0; i < cv; i++) for (let j = 0; j < cv; j++) {
+                    if (!(i === 0 || j === 0 || i === child.segs || j === child.segs)) continue;
+                    const fi = (child.I + i) / 2 - parent.I, fj = (child.J + j) / 2 - parent.J;
+                    worst = Math.max(worst, Math.abs(v[i * cv + j] - triAt(parent, fi, fj)));
+                }
+            }
+        }
+    }
+    console.log(`MEASURE terrain_fly_seam_worst_m ${worst.toExponential(2)}`);
+    check(switches === 3 && factors.size === 4, `the flights cross all three longitude-factor switches (${switches}; factors ${[...factors].sort().join(', ')})`);
+    check(unnested === 0, `every ring nests in its parent along ${plans} Fly-mode plans (${pairs} pairs checked)`);
+    check(worst < 2e-3, `and every child edge lies on its parent's triangles (worst ${worst.toExponential(1)} m)`);
+}
+
 // ── 4. Water crosses the rings ───────────────────────────────────────────────
 console.log('4. water across rings');
 {

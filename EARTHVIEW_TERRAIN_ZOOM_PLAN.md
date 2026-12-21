@@ -319,9 +319,10 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
 > finest ring's middle half, and the outermost ring still reaching the horizon from wherever it
 > lags (its stop rule now counts the lag). 3.2 proper (heights in textures, toroidal updates, the
 > ring geometry reused across re-centres) is DEFERRED until a GPU measurement says the remaining
-> re-centres still hitch. 3.1 waits on the owner's decision (3).
+> re-centres still hitch. **3.1 is CANCELLED: the owner decided REAL DATA ONLY (2026-12-21)** —
+> nothing finer than GLO-30's 30 m is drawn, and no synthesised relief is added below it.
 
-- **3.1 Clipmap down to 1″ (exists in principle).** With 1.1 the finest ring reaches GLO-30's
+- ~~**3.1 Clipmap down to 1″ (exists in principle).**~~ *Cancelled — real data only (owner, 2026-12-21).* With 1.1 the finest ring reaches GLO-30's
   30 m; add a ring below it with **disclosed procedural sub-30 m detail** (fractal displacement
   constrained to the measured local roughness, area-mean zero — the `SYNTHESISED` suffix the Sun
   page uses), off by default in Map mode (anything invented is indistinguishable from data in a
@@ -335,6 +336,12 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
   (Sea Floor's archive — import its reader, never a second one).
 - **3.5 Seams with the globe.** The clipmap's outer ring blends into the icosphere; verify no
   crack at any latitude incl. the lon-factor switch latitudes (gate exists — extend to Fly mode).
+  **Ring-to-ring part done 2026-12-21** (`tests/earth-terrain-lod.mjs` §3b): four 22 km Fly
+  flights at 300 m (the equator, and across the three longitude-factor switches at 50.4°, 71.4°
+  and 80.8°, hysteresis included), lagged rings, every adjacent pair every ~1 km and at each
+  switch — all nest, and every child edge lies on its parent's triangles (worst 2.4e-4 m). The
+  OUTERMOST ring's join to the globe's icosphere is still covered only by its skirt and is not
+  gated.
 
 ## 6. Phase 4 — light and air at the ground
 
@@ -391,3 +398,5 @@ Decisions the owner needs to make: (1) is 0.1's fix — yesterday's VIIRS + cove
 right default, or should the base be a cloudless mosaic and VIIRS an opt-in "today" layer?
 (2) build our own Sentinel-2 cloudless mosaic (R2 storage + a GitHub Actions bake) vs. a third-
 party tile service; (3) is disclosed procedural sub-30 m detail acceptable on this site at all.
+**Answered:** (2) build our own (2026-12-21, built); (3) NO — real data only (2026-12-21): the
+finest terrain is GLO-30's own 1″ posting and nothing is synthesised beneath it.
