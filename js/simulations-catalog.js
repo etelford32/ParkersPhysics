@@ -366,6 +366,14 @@ export const SIMULATIONS = [
       category: 'missions', group: 'plan-track',
       tier: 'public', icon: 'rocket', created: '2026-04-21',
       blurb: 'Upcoming launches next to the range weather that decides whether they fly.' },
+    { id: 'station-traffic', href: 'station-traffic.html', title: 'Station Traffic',
+      category: 'missions', group: 'plan-track',
+      tier: 'public', icon: 'satellite', created: '2026-12-21',
+      blurb: 'Crew and cargo vehicles arriving at, docked to and leaving the ISS and Tiangong.' },
+    { id: 'orbit-bands', href: 'orbit-bands.html', title: 'Orbit Bands',
+      category: 'missions', group: 'plan-track',
+      tier: 'public', icon: 'atmosphere', created: '2026-12-21',
+      blurb: 'The air in each band of low Earth orbit: drag, decay, lifetime, storms, and who flies there.' },
     { id: 'operations', href: 'operations.html', title: 'Operations',
       category: 'missions', group: 'plan-track',
       tier: 'public', icon: 'operations', badge: 'PRO PREVIEW', created: '2026-04-28',
@@ -445,6 +453,7 @@ export const NON_SIMULATION_PAGES = new Set([
     'pricing.html',
     'privacy.html',
     'recent-development.html',  // build log — js/dev-log.js
+    'validation.html',          // validation record — the "physics you can check" receipts
     'request-access.html',
     'research.html',            // section hub
     'sample-fleet-assessment.html', // operator marketing page (Storm-Season Fleet Assessment proof + simulator)

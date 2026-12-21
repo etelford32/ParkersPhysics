@@ -14,28 +14,35 @@ name: missions-kernels
 #                                  Horizons: candidate walk, self-report,
 #                                  200+stale on a dead upstream
 #   missions-manifest.mjs          the launch manifest + just-launched rails
-#   pipeline-registry.mjs          the two new feed rows are registered
+#   station-traffic.mjs            vehicles at the ISS / Tiangong (real SGP4,
+#                                  real 2026-12-21 catalogue)
+#   orbit-bands.mjs                per-band drag/lifetime/storm bookkeeping over
+#                                  the density engine + the occupancy route
+#   pipeline-registry.mjs          the feed rows are registered
 #
 # The browser gate (tests/missions-smoke.spec.js, feeds mocked) runs with the
 # rest of the Playwright suite.
 
 on:
-  push:
-    paths:
-      - 'js/space-missions.js'
-      - 'js/mission-positions.js'
-      - 'js/mission-ephemeris.js'
-      - 'js/missions-manifest.js'
-      - 'api/missions/**'
-      - 'tests/mission-*.mjs'
-      - 'tests/missions-*.mjs'
-      - '.github/workflows/missions-kernels.yml'
   pull_request:
     paths:
       - 'js/space-missions.js'
       - 'js/mission-positions.js'
       - 'js/mission-ephemeris.js'
       - 'js/missions-manifest.js'
+      - 'js/station-traffic.js'
+      - 'js/satellite-tracker.js'
+      - 'js/sgp4-wasm/**'
+      - 'api/_lib/omm.js'
+      - 'tests/station-traffic.mjs'
+      - 'tests/fixtures/station-traffic/**'
+      - 'js/orbit-bands.js'
+      - 'js/upper-atmosphere-engine.js'
+      - 'js/upper-atmosphere-ops-bands.js'
+      - 'js/upper-atmosphere-datum.js'
+      - 'api/orbit-bands/**'
+      - 'tests/orbit-bands.mjs'
+      - 'tests/fixtures/orbit-bands/**'
       - 'api/missions/**'
       - 'tests/mission-*.mjs'
       - 'tests/missions-*.mjs'
@@ -67,5 +74,9 @@ jobs:
         run: node tests/missions-ephemeris-route.mjs
       - name: Launch rails model
         run: node tests/missions-manifest.mjs
+      - name: Station traffic kernel
+        run: node tests/station-traffic.mjs
+      - name: Orbit bands kernel + occupancy route
+        run: node tests/orbit-bands.mjs
       - name: Pipeline registry
         run: node tests/pipeline-registry.mjs

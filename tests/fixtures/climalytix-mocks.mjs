@@ -30,6 +30,8 @@
  *   modelZ: 2000            the GFS field also carries MSLP for a model surface at this height (m) —
  *                           turns Temperature’s terrain detail on (default: no MSLP ⇒ detail unavailable)
  *   earth: 'blocked'        the self-hosted Blue Marble underlay (assets/earth/day-*) 404s
+ *   ecmwf: 'fresh'          our ECMWF archive serves a run (default 'none': no run published,
+ *                           so the rain outlook falls back to GEFS — ecmwfFixture)
  */
 import { labFixture } from './climate-lab-fixtures.mjs';
 import { normalizeArchive, degradedArchive, parseArchiveQuery } from '../../js/climalytix/archive-request.js';
@@ -290,6 +292,29 @@ export function gefsFixture(nowMs, site, { ageH = 30 } = {}) {
 }
 
 /**
+ * Our ECMWF archive's body for one site (source=ecmwf): the 00z run of the day ~9 h before
+ * now (as production publishes it — usually a day NEWER than the GEFS run above), the
+ * 50-member mean only, 6–360 h every 6 h. Its wet spell is the SAME absolute hours as the
+ * GEFS fixture's (4 mm every 6 h) but at 6 mm, so a test can tell which model answered.
+ */
+export const ECMWF_WET_MM = 6;
+export function ecmwfFixture(nowMs, site, { ageH = 9, gefsAgeH = 30 } = {}) {
+    const H = 3_600_000;
+    const runMs = Math.floor((nowMs - ageH * H) / (24 * H)) * 24 * H;
+    const gRun = Math.floor((nowMs - gefsAgeH * H) / (24 * H)) * 24 * H;
+    const leadsH = Array.from({ length: 60 }, (_, i) => 6 * (i + 1));
+    const times = leadsH.map((h) => runMs + h * H);
+    const man = {
+        schema: SCHEMA, source: 'ecmwf', grid: '0p50', run: new Date(runMs).toISOString().slice(0, 16) + 'Z', runMs,
+        dlat: 0.5, dlon: 0.5, vars: [{ id: 'precipMm', unit: 'mm' }], times, leadsH,
+        intervalH: { precipMm: 6 }, missing: [], notes: [],
+    };
+    const wet = (start) => start >= gRun + GEFS_WET_LEAD_H[0] * H && start < gRun + GEFS_WET_LEAD_H[1] * H;
+    const v = { precipMm: leadsH.map((L) => (wet(runMs + (L - 6) * H) ? ECMWF_WET_MM : 0)) };
+    return siteBody(man, { nodeLat: Math.ceil(site.lat * 2) / 2, nodeLon: Math.floor(site.lon * 2) / 2 + 360 }, v, { ...site, nowMs });
+}
+
+/**
  * Closed-form PM2.5 for the mock air-quality field: a background that is
  * DIRTY when the mock site wind (nwpFixture) blows from the north (v < 0) and
  * clean from the south, plus a LINEAR spatial gradient — bilinear on the
@@ -388,7 +413,7 @@ export function marineUpstreamFixture(nowMs, site, { drop = [] } = {}) {
     return { latitude: site.lat, longitude: site.lon - 0.08, hourly };
 }
 
-export async function installClimalytixMocks(page, { gefs = 'fresh', marine = 'none', dem = 'up', demHeight, windFn = null, cloudFn, cloud = 'up', thermal = 'up', updraft = 'up', convection = 'up', onDem, down = null, archiveExpired = false, nwp = 'fresh', gibs = 'up', earth = 'up', aq = 'up', monitors = 'up', modelZ = null, onTile, onRequest } = {}) {
+export async function installClimalytixMocks(page, { gefs = 'fresh', ecmwf = 'none', marine = 'none', dem = 'up', demHeight, windFn = null, cloudFn, cloud = 'up', thermal = 'up', updraft = 'up', convection = 'up', onDem, down = null, archiveExpired = false, nwp = 'fresh', gibs = 'up', earth = 'up', aq = 'up', monitors = 'up', modelZ = null, onTile, onRequest } = {}) {
     const nwpOpt = nwp;   // a string, or a function read per request (an archive that comes up mid-session)
     const isDown = (id) => down === 'all' || (down instanceof Set && down.has(id));
     await page.route('**/*', async (route) => {
@@ -412,6 +437,12 @@ export async function installClimalytixMocks(page, { gefs = 'fresh', marine = 'n
                 const q = parseSite(Object.fromEntries(url.searchParams));
                 if (gefs === 'unpublished') return route.fulfill({ json: degradedNwp(q, '0p50', 'no_run_published', now, 'gefs') });
                 return route.fulfill({ json: gefsFixture(now, q) });
+            }
+            if (p === '/api/climalytix/nwp' && url.searchParams.get('source') === 'ecmwf') {
+                // default 'none': our ECMWF archive has published nothing (the rain outlook falls back to GEFS)
+                const q = parseSite(Object.fromEntries(url.searchParams));
+                if (ecmwf !== 'fresh') return route.fulfill({ json: degradedNwp(q, '0p50', 'no_run_published', now, 'ecmwf') });
+                return route.fulfill({ json: ecmwfFixture(now, q) });
             }
             if (p === '/api/climalytix/nwp') {
                 if (isDown('gfs')) return route.fulfill({ status: 503, json: { error: 'upstream_unavailable' } });

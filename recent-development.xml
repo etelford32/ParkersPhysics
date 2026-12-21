@@ -11,12 +11,62 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Mon, 14 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Mon, 21 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Rain odds now come from the ECMWF ensemble, after it won a head-to-head test</title>
+      <link>https://parkersphysics.com/recent-development.html#rain-odds-ecmwf</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#rain-odds-ecmwf</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The daily rain odds on Climalytix and EarthView now come from the European ECMWF ensemble instead of NOAA&amp;#39;s GEFS. We scored both the same way, on the same 834 rain gauges and 91 forecasts, and ECMWF was better on every day from 1 to 13.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Chance of a wet day, scored against each gauge&amp;#39;s own normal: 0.43 on day 1 instead of 0.39, 0.25 on day 5 instead of 0.19, about a day and a half of extra lead.&lt;/li&gt;&lt;li&gt;Averaging the two models did not beat ECMWF alone, so we did not ship a blend.&lt;/li&gt;&lt;li&gt;ECMWF&amp;#39;s free data stops at 15 days, so weeks 2 to 4 still come from GEFS. If ECMWF has no run, GEFS answers with its own calibration and the card says so.&lt;/li&gt;&lt;li&gt;Every card names the model behind its numbers and credits ECMWF&amp;#39;s open data (CC BY 4.0). The validation page now draws both models&amp;#39; skill side by side.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/validation.html&quot;&gt;Open Validation record&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Ring Current: a 7-day Dst outlook, scored on our own archive</title>
+      <link>https://parkersphysics.com/recent-development.html#dst-outlook</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#dst-outlook</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Space Weather</category>
+      <description>&lt;p&gt;The Ring Current page now forecasts the Dst index hour by hour for the next seven days, every day, not only when a CME is on its way, and only from what has already been measured: the L1 solar wind that has already passed the spacecraft out to a day and a half, then how Dst decays toward its typical level and where it stood one solar rotation earlier.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Every lead time was scored on 131 days of our own archive, on weeks the fit never saw, against two references: Dst staying where it is, and Dst at its typical level. Against the first, error falls by about a third in the first hours and by about half at 2–7 days. Against the typical level the margin is large in the first day but only about a tenth at 2–7 days. The table shows both, with 95 % intervals.&lt;/li&gt;&lt;li&gt;The wind terms cut the error at 1 hour from 4.4 to 3.6 nT and at 1 day from 15.4 to 12.0 nT. In storm hours the first-hour forecast is now well ahead of Dst staying put, where Dst&amp;#39;s history alone could not beat it.&lt;/li&gt;&lt;li&gt;Each term is used only at the lead times where it measurably helped. The 27-day term shifted to 21, 25, 30 or 34 days never helps, so the effect is the Sun&amp;#39;s rotation and not a fitting accident. If the wind feed has a gap, the first day falls back to Dst alone and the panel says so.&lt;/li&gt;&lt;li&gt;The shaded band is the range the forecast missed by 80 % of the time on held-out weeks, and it covers 78–80 % of them.&lt;/li&gt;&lt;li&gt;It cannot see a CME or stream that has not reached L1 yet, and storm onsets are its biggest misses. When a CME is in flight, the flux-rope forecast of its Dst is drawn beside it in violet, never blended.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/ring-current.html&quot;&gt;Open Ring Current&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Orbit Bands: the air, the drag and the traffic in each band of low Earth orbit</title>
+      <link>https://parkersphysics.com/recent-development.html#orbit-bands</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#orbit-bands</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Missions</category>
+      <description>&lt;p&gt;A new page that takes the altitude bands mission planners think in, from the entry interface at 80 km to the top of low Earth orbit at 2000 km, and asks of each one: how thick is the air, how fast does it bring a spacecraft down, how much does that change with the Sun and in a storm, and how many objects actually fly there.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Density, drag, height lost per day and orbital lifetime for every band under today&amp;#39;s NOAA solar and geomagnetic indices, for the kind of spacecraft you pick, from a Starlink-class bus to a dense upper stage.&lt;/li&gt;&lt;li&gt;A lifetime-against-altitude chart at solar minimum, now and solar maximum, with the 5-year and 25-year deorbit rules marked, on the same altitude axis as a histogram of the real catalogue: over 11,000 of the 17,000 active satellites live between 450 and 600 km.&lt;/li&gt;&lt;li&gt;What each named storm does to each band, measured against the same day&amp;#39;s Sun with a quiet magnetic field. The page says where the model overshoots: for the May 2024 storm it gives about five times the drag at the station band, where the measured jump was about two.&lt;/li&gt;&lt;li&gt;Most break-up debris is on stretched orbits that cross several bands, so each band counts what lives there and what passes through.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/orbit-bands.html&quot;&gt;Open Orbit Bands&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/station-traffic.html&quot;&gt;Open Station Traffic&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Station Traffic: who is arriving at, docked to and leaving the ISS and Tiangong</title>
+      <link>https://parkersphysics.com/recent-development.html#station-traffic</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#station-traffic</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Missions</category>
+      <description>&lt;p&gt;A new page that tracks every crew and cargo vehicle around the two crewed stations — Crew and Cargo Dragon, Cygnus, Soyuz, Progress, Starliner, HTV-X, Shenzhou and Tianzhou — from the public orbital elements alone, and says for each one whether it is at the station, approaching, departing or flying somewhere else.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Every status comes from the orbits, not a schedule: a vehicle is approaching when it is in the station&amp;#39;s orbital plane and closing in phase, which happens when it flies a lower, faster orbit behind the station.&lt;/li&gt;&lt;li&gt;A phasing chart puts the station at the centre and every vehicle at its true distance ahead or behind along the orbit and its height above or below, with a line showing where it drifts in the next orbit.&lt;/li&gt;&lt;li&gt;Pick a vehicle to see its range to the station over the next 48 hours and its closest coasting approach. These are computed with no engine burns, and the page says so: a real rendezvous is a planned series of burns.&lt;/li&gt;&lt;li&gt;Checked against the real catalogue: every vehicle docked at the ISS is published with the ISS&amp;#39;s own orbital elements, and each row now says when that is so. Docked and holding nearby still look the same from the elements, the docking port is unknown, and every set&amp;#39;s age is shown with old ones flagged.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/station-traffic.html&quot;&gt;Open Station Traffic&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Physics you can check: a new homepage line and a public validation record</title>
+      <link>https://parkersphysics.com/recent-development.html#physics-you-can-check</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#physics-you-can-check</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Research</category>
+      <description>&lt;p&gt;Parkers Physics now says what it can actually prove. A new page collects what the simulations are checked against, the numbers, and a link to the test that pins each one, including the places where we are still behind.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Orbits measured against JPL&amp;#39;s DE440 ephemeris (the Moon 0.1 m off after 30 days), satellite positions against Vallado&amp;#39;s published SGP4 test set (worst row 0.2 mm), and plate reconstructions against pyGPlates.&lt;/li&gt;&lt;li&gt;A separate section lists where we are behind: the forecast at geostationary orbit loses to persistence, and the ring-current forecast falls behind past 6 hours. Coefficients written from memory are flagged as unchecked.&lt;/li&gt;&lt;li&gt;Nothing on the page is typed by hand. A script runs the 23 tests behind it, reads each number from the test&amp;#39;s own output or the data file it checks, and refuses to build if a number cannot be found. A failing test shows as failing and its number is withheld.&lt;/li&gt;&lt;li&gt;Three charts drawn from the same data: the Moon&amp;#39;s error falling as each force is added, rain skill against days ahead beside a control that uses no forecast, and the ring-current forecast&amp;#39;s skill with its 95 % intervals.&lt;/li&gt;&lt;li&gt;Where a verdict follows from the numbers it is computed. If a simpler model stops beating ours on CME arrivals, that row leaves &amp;quot;behind&amp;quot; by itself.&lt;/li&gt;&lt;li&gt;The homepage headline is now &amp;quot;Physics you can check.&amp;quot; It runs as a test against the previous line, so we can see whether the new one costs clicks.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/validation.html&quot;&gt;Open Validation record&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/index.html&quot;&gt;Open Homepage&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Mercury in the Solar Wind: where the wind reaches the ground, and the sodium it knocks loose</title>
@@ -466,56 +516,6 @@
       <category>New layer / feature</category>
       <category>Research</category>
       <description>&lt;p&gt;The Climalytix map now corrects the forecast temperature for the actual height of the ground, then adds modelled warming on sunlit slopes, cooling in terrain shadow and cold air settling in valleys at night. The System Status page also says why a feed is not healthy.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The lapse rate is fitted from the forecast itself for each view and instant, so night-time inversions are kept rather than erased by a textbook constant.&lt;/li&gt;&lt;li&gt;Cast shadows include the curvature of the Earth, and a new chart shows today&amp;#39;s sun path at the site against its terrain horizon.&lt;/li&gt;&lt;li&gt;The map clock is the current minute: fields are interpolated between forecast frames instead of showing the nearest three-hourly one.&lt;/li&gt;&lt;li&gt;The colour scale fits the range in view by default and says so; the absolute scale is one click away.&lt;/li&gt;&lt;li&gt;These are modelled terms on top of the GFS forecast — direction and timing are the claims, sizes are approximate — and every surface labels them.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>CME forecast calendar: every day now says what was checked</title>
-      <link>https://parkersphysics.com/recent-development.html#cme-calendar-daily-ledger</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#cme-calendar-daily-ledger</guid>
-      <pubDate>Mon, 09 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;The calendar had shown nothing newer than mid-October and could not say whether that was a quiet Sun or a stalled pipeline. It was a quiet Sun — and each day now carries the record that proves it, alongside eruption odds that had been locking at 0 % by mistake.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The header states when the daily forecast run last happened and what it found (&amp;quot;44 CMEs screened, 2 Earth-relevant, none Earth-directed&amp;quot;), and turns amber if a run is more than a day late. It used to show the time you loaded the page.&lt;/li&gt;&lt;li&gt;Each day cell shows the locked eruption odds for that day and a mark for whether the run happened; a day with no run on record is hatched as a gap rather than left looking quiet.&lt;/li&gt;&lt;li&gt;Glancing CMEs — aimed just outside the cone our flux-rope engine forecasts — now appear as hollow markers with the drag-model or WSA-ENLIL arrival time, labelled as a baseline and never as our forecast. Three since mid-October had been invisible.&lt;/li&gt;&lt;li&gt;Correction: NOAA publishes a new day&amp;#39;s sunspot regions hours before it fills in their flare probabilities, so the 06:30 UT outlook read 0 % for every region on 9 of its first 13 days — including a region NOAA rated 60 % for M-class flares. The outlook now carries the previous day&amp;#39;s odds until the new ones are published, and says so. Past issues stay as they were locked.&lt;/li&gt;&lt;li&gt;The ledger tape lists the newest resolved forecasts first; it had been pinned to the oldest ones, from August.&lt;/li&gt;&lt;li&gt;A daily automated check of the production ledger now fails if the run did not happen.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Homepage: a daylight theme that works, and a showcase of the simulations</title>
-      <link>https://parkersphysics.com/recent-development.html#home-showcase-light-hero</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#home-showcase-light-hero</guid>
-      <pubDate>Mon, 09 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;In daylight the homepage is now white and blue end to end, with the live magnetosphere framed in a dark instrument window instead of a black block; below it, a new Simulation Showcase replaces the background slideshow and the embedded EarthView with one card per simulation.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each card names the physics the page runs, the data behind it and what you can do there; hover plays a short captured loop, click opens the simulation.&lt;/li&gt;&lt;li&gt;Filter the showcase by the site&amp;#39;s own sections — Space Weather, Earth &amp;amp; Orbit, Local Space, Deep Space.&lt;/li&gt;&lt;li&gt;A new &amp;quot;Built like an instrument&amp;quot; band for researchers and operators: named published models, hindcast receipts, the locked-then-scored forecast ledger, provenance rules, and where to start by who you are.&lt;/li&gt;&lt;li&gt;Captures are dated on every card and say when they were rendered in software; the pages themselves run live.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/index.html&quot;&gt;Open Home&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Climalytix: one place, every dataset on one clock</title>
-      <link>https://parkersphysics.com/recent-development.html#climalytix</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#climalytix</guid>
-      <pubDate>Mon, 09 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Research</category>
-      <description>&lt;p&gt;A new workspace for a single location: the reanalysis record, the current forecast, climate indices and geomagnetic activity on one shared time axis, under a map of temperature, airflow, air quality and terrain.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Series are aligned by instant and never upsampled; a gap is drawn as a gap, not as zero.&lt;/li&gt;&lt;li&gt;The forecast comes from our own archive of NOAA&amp;#39;s GFS model. When that archive is unavailable the page says so and substitutes nothing.&lt;/li&gt;&lt;li&gt;Map layers include 10 m airflow, PM2.5, elevation and slope, sun exposure, orographic lift, slope winds, thermals and storm ingredients — each with its assumptions stated beside it.&lt;/li&gt;&lt;li&gt;Public data only.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Glacier Watch: 48 glaciers tracked from orbit</title>
-      <link>https://parkersphysics.com/recent-development.html#glacier-watch</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#glacier-watch</guid>
-      <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;A new page follows 48 glaciers with NASA ITS_LIVE satellite velocities — a decade of annual speeds plus image pairs from the last few weeks — beside WGMS mass-balance records, and lists every one of Earth&amp;#39;s 274,531 glaciers from the RGI 7.0 inventory.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&amp;quot;Faster than usual&amp;quot; is judged against each glacier&amp;#39;s own seasonal cycle and needs to clear the measurement error.&lt;/li&gt;&lt;li&gt;Where a glacier moves too slowly for the satellites to resolve, the page says that instead of plotting noise.&lt;/li&gt;&lt;li&gt;Ice thickness and bed shape are a model inverted from the observed speed, and are labelled as a model everywhere.&lt;/li&gt;&lt;li&gt;Missing mass-balance years are left as gaps and never counted as zero change.&lt;/li&gt;&lt;li&gt;Also an EarthView layer: tracked glaciers, and the full inventory on the globe.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/glacier-watch.html&quot;&gt;Open Glacier Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Recent Development: this build log, and an RSS feed</title>
-      <link>https://parkersphysics.com/recent-development.html#recent-development-page</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#recent-development-page</guid>
-      <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Platform</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;Everything that ships is now recorded on one page, sprint by sprint, written for visitors rather than reviewers, with a feed you can subscribe to. The hand-written changelog it replaces had stopped in May.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/recent-development.html&quot;&gt;Open Recent Development&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/feedback.html&quot;&gt;Open Feedback&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -16,7 +16,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildPrecipOutlook, MEMBER_KEYS } from '../js/climalytix/precip-site.js';
-import { rainLane, rainCardView, laneAt, laneText, localMidnightMs, dayNoonMs, tzOffsetS, DAY_MS } from '../js/verdict-rain-model.js';
+import { rainLane, rainCardView, laneAt, laneText, localMidnightMs, dayNoonMs, tzOffsetS, DAY_MS, sourcesLine } from '../js/verdict-rain-model.js';
 import { timeToX } from '../js/time-strip-model.js';
 import { weeklyOutlook, NO_HEADLINE_PHRASE } from '../js/precip-outlook.js';
 
@@ -121,6 +121,27 @@ const X0 = 30, X1 = 830;
     assert.equal(none.gauge, null);
     ok('card: no past days, refusals in words, no amount on a likely-dry day, no headline where none is earned');
 }
+{
+    // which model answered is SAID, and a fallback to GEFS is said too
+    const line = sourcesLine(model);
+    // this model has only a GEFS run, and the shipped calibration's days are ECMWF-fitted: GEFS's fallback, said
+    assert.match(line, /^Days: NOAA's GEFS ensemble, run of .+\. Weeks: NOAA's GEFS ensemble/);
+    assert.match(line, /ECMWF had no run, so GEFS answers with its own \(lower\) calibration\.$/);
+    const clean = { ...model, days: model.days.map((d) => ({ ...d, fallback: false })), weeks: model.weeks.map((w) => ({ ...w, fallback: false })) };
+    assert.ok(!/ECMWF/.test(sourcesLine(clean)), 'nothing from ECMWF, no fallback: ECMWF is not named');
+    const fake = { ...model, runs: { gefs: model.runs.gefs, ecmwf: { runMs: model.runMs + DAY_MS, freshness: 'fresh' } },
+                   days: model.days.map((d) => ({ ...d, forecast: 'ecmwf', fallback: false })) };
+    assert.match(sourcesLine(fake), /Days: the ECMWF ensemble \(ECMWF open data, CC BY 4\.0\), run of /);
+    const fell = { ...model, days: model.days.map((d) => ({ ...d, fallback: true })) };
+    assert.match(sourcesLine(fell), /ECMWF had no run, so GEFS answers with its own \(lower\) calibration/);
+    const offByADay = { ...fake, weeks: model.weeks.map((w) => ({ ...w, fallback: w.week === 1 })) };
+    assert.match(sourcesLine(offByADay), /Week 1: GEFS with its own \(lower\) calibration, because ECMWF's newest run does not cover those dates/);
+    assert.ok(!/had no run/.test(sourcesLine(offByADay)), 'ECMWF did run: never say it did not');
+    assert.equal(rainCardView(model).sources, line);
+    const lane = rainLane(fake, { t0: model.runMs, t1: model.runMs + 30 * DAY_MS }, 0, 1000, 0);
+    assert.match(laneText(lane.find((c) => c.kind === 'day')), /calibrated ECMWF/);
+    ok('the serving model is named on the card and the lane; ECMWF carries its CC BY credit; a fallback says so');
+}
 
 // 4 ── down archive, time zones ───────────────────────────────────────────────
 {
@@ -128,7 +149,7 @@ const X0 = 30, X1 = 830;
     assert.deepEqual(rainLane(down, domain, X0, X1, OFF), []);
     const v = rainCardView(down);
     assert.equal(v.state, 'down');
-    assert.match(v.text, /no GEFS run/);
+    assert.match(v.text, /no ensemble run/);
     assert.equal(rainCardView(null).state, 'loading');
     assert.equal(tzOffsetS('America/Denver', Date.UTC(2026, 11, 8, 12)), -7 * 3600);
     assert.equal(tzOffsetS('America/Denver', Date.UTC(2026, 6, 8, 12)), -6 * 3600);

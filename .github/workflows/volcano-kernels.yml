@@ -16,17 +16,6 @@
 name: volcano-kernels
 
 on:
-  push:
-    paths:
-      - 'js/volcano-engine.js'
-      - 'js/earth-volcano-layer.js'
-      - 'js/volcanoes-page.js'
-      - 'data/volcanoes/**'
-      - 'scripts/build-volcano-catalog.mjs'
-      - 'api/volcanoes/**'
-      - 'api/_lib/volcano-activity.js'
-      - 'tests/volcano-*.mjs'
-      - '.github/workflows/volcano-kernels.yml'
   pull_request:
     paths:
       - 'js/volcano-engine.js'

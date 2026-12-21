@@ -241,6 +241,13 @@ export const PIPELINES = [
       warnAgeS:  15 * 60, critAgeS: 60 * 60,
       notes: 'B5 of the Bz engine: the 14 USGS observatories at ONE SECOND (dB/dt with what a minute product would have read, Pc3-5 bands, per-station equivalent current, a REGIONAL electrojet proxy that is not AL/AU, sudden impulses and the timing score against predicted pressure-jump arrivals) plus the ring-current rung (hourly Dst beside js/ring-current-model.js driven by the arrived wind). Fans out 28 USGS requests; a station that fails is a dropout named in reasons (stations_down:…) and the row reads stale, not broken. No station at all = freshness:expired. No query parameter selects a station or URL.' },
 
+    { id: 'ring-current-dst-hourly', label: 'Ring current · 30 days of hourly Dst',
+      endpoint: '/api/ring-current/dst-hourly',
+      category: 'space-weather', upstream: 'Kyoto WDC Dst (our sw_geomag_dataset)',
+      cadence_s: 3600,  prewarm: 'medium', probeTimeoutMs: 20_000,
+      warnAgeS:  6 * 3600, critAgeS: 12 * 3600,
+      notes: 'History for the 1–7 day Dst outlook on ring-current.html (js/dst-outlook.js): its 27-day recurrence term needs a full solar rotation, which the 1-day NOAA product cannot give. Read from our own dataset in parallel 6-day chunks (Postgres + sealed R2 days); minutes collapse to hours by the native dst_t. Never a 5xx: an empty read is 200 + freshness:expired + reasons.' },
+
     { id: 'bz-geo-mag',         label: 'Bz engine · GOES magnetometers',
       endpoint: '/api/bz/feeds?feed=geo-mag',
       probePath: '/api/bz/feeds?feed=geo-mag&meta=1',
@@ -385,6 +392,17 @@ export const PIPELINES = [
       warnAgeS: 54 * 3600, critAgeS: 78 * 3600,
       notes: 'Written daily by the gefs job of .github/workflows/climalytix-ingest.yml (scripts/climalytix_ingest/gefs.py). Feeds the Rain outlook (js/climalytix/precip-view.js). Graded stale >54 h / expired >78 h by the route (point-tile.js RUN_LIMITS.gefs); R2 unset / no run is 200 + freshness:expired + reasons, never a 5xx.' },
 
+    { id: 'climalytix-ecmwf', label: 'Climalytix ECMWF ensemble precipitation archive (50-member mean)',
+      endpoint: '/api/climalytix/nwp?source=ecmwf',
+      // Same route, the ECMWF archive: the daily rain outlook's input since the
+      // 2026-12-21 bake-off. The 00z run is complete ~08:30 UT; its limits are its own.
+      probePath: '/api/climalytix/nwp?lat=40.00&lon=-105.25&source=ecmwf',
+      probeTimeoutMs: 15_000,
+      category: 'weather', upstream: 'ECMWF IFS ensemble 00z, open data CC BY 4.0 (Google Cloud mirror) → our R2 point tiles',
+      cadence_s: 86_400, prewarm: null,
+      warnAgeS: 36 * 3600, critAgeS: 60 * 3600,
+      notes: 'Written daily by the ecmwf job of .github/workflows/climalytix-ingest.yml (scripts/climalytix_ingest/ecmwf.py). Feeds the daily rain odds (days 1-10). Graded stale >36 h / expired >60 h by the route (point-tile.js RUN_LIMITS.ecmwf); R2 unset / no run is 200 + freshness:expired + reasons, never a 5xx.' },
+
     { id: 'climalytix-rain-gauges', label: 'Climalytix rain-gauge weeks (GEFS weekly totals + normals at 11,659 gauges)',
       endpoint: '/api/climalytix/rain-gauges',
       probeTimeoutMs: 20_000,
@@ -494,6 +512,17 @@ export const PIPELINES = [
       cadence_s: 21_600, prewarm: 'cold',
       warnAgeS:  24 * 3600, critAgeS: 72 * 3600,
       notes: 'Fans out to 4 per-event groups; partial failures still serve.' },
+
+    // Orbit Bands occupancy — CelesTrak `active` + the four debris groups,
+    // binned server-side into the operational altitude bands so the page
+    // downloads kilobytes, not the 7 MB active catalogue.  Group failures
+    // are listed in `reasons` with freshness 'stale'.
+    { id: 'orbit-bands-occupancy', label: 'Orbit Bands · objects per band',
+      endpoint: '/api/orbit-bands/occupancy',
+      category: 'orbital', upstream: 'CelesTrak GP / 18 SDS',
+      cadence_s: 21_600, prewarm: 'cold', probeTimeoutMs: 30_000,
+      warnAgeS:  24 * 3600, critAgeS: 72 * 3600,
+      notes: 'Reads ~7 MB from CelesTrak per cold run; cached 6 h.' },
 
     // SOCRATES daily conjunction feed (rebranded "Aristotle" in our UI to
     // disambiguate from the LLM that took the original name). Powers the

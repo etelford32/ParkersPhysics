@@ -17,7 +17,12 @@
     "test:cloud-live": "CLOUD_LIVE=1 npx playwright test tests/cloud-live.spec.js --project=chromium",
     "fixtures:clouds": "node scripts/fetch-cloud-fixtures.mjs --probe",
     "probe:dashboard": "node scripts/probe-dashboard.mjs",
-    "probe:dashboard:local": "node scripts/probe-dashboard.mjs http://localhost:8000/dashboard.html"
+    "probe:dashboard:local": "node scripts/probe-dashboard.mjs http://localhost:8000/dashboard.html",
+    "ci": "node scripts/ci-local.mjs",
+    "ci:browser": "node scripts/ci-local.mjs --browser",
+    "ci:all": "node scripts/ci-local.mjs --all --keep-going",
+    "ci:list": "node scripts/ci-local.mjs --list --browser",
+    "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "@vercel/edge": "^1.1.1"

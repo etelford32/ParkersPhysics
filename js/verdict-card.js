@@ -1404,7 +1404,7 @@ export class VerdictCard {
         if (!this._rain || !inputs.loc || this._rain.state === 'idle') return '';
         const v = rainCardView(this._rain.model);
         const head = `<div class="ev-verdict-mini">Rain odds · next 10 days, then 4 weeks</div>`;
-        if (v.state === 'loading') return `<div class="ev-verdict-rain" data-state="loading">${head}<div class="ev-verdict-rnote">Loading the GEFS ensemble and the local rain normal…</div></div>`;
+        if (v.state === 'loading') return `<div class="ev-verdict-rain" data-state="loading">${head}<div class="ev-verdict-rnote">Loading the ensemble forecasts and the local rain normal…</div></div>`;
         if (v.state === 'down') return `<div class="ev-verdict-rain" data-state="down" data-why="${esc(v.why)}">${head}<div class="ev-verdict-rnote">No rain odds: ${esc(v.text)}. Nothing is shown in their place.</div></div>`;
         const pcv = (p) => `${Math.round(p * 100)}%`;
         const off = this._rain.offsetS;
@@ -1431,7 +1431,7 @@ export class VerdictCard {
         return `<div class="ev-verdict-rain" data-state="ok">${head}
             <div class="ev-verdict-rgrid">${days}</div>
             <div class="ev-verdict-rweeks">${weeks}</div>
-            <div class="ev-verdict-rnote">Chance of a ≥ 1 mm day from the GEFS ensemble, calibrated against rain gauges and scored out of sample (2025–26, checked on 20 years of reforecasts); the tick is the normal for the date. Past day 10 there is no daily skill, so only weekly odds against this place's normal, and past week 2 no call — just the odds. Our GEFS archive · ${gauge}.</div>
+            <div class="ev-verdict-rnote">Chance of a ≥ 1 mm day, calibrated against rain gauges and scored out of sample (2025–26); the tick is the normal for the date. Past day 10 there is no daily skill, so only weekly odds against this place's normal, and past week 2 no call — just the odds. ${esc(v.sources ?? '')} Our archive · ${gauge}.</div>
         </div>`;
     }
 

@@ -28,22 +28,6 @@
 name: orbit-precision-kernels
 
 on:
-  push:
-    paths:
-      - 'js/orbit-precision/**'
-      - 'js/hero-sun-model.js'
-      - 'js/sun-observed.js'
-      - 'js/de440-moon.js'
-      - 'js/moon-ephemeris.js'
-      - 'data/moon/**'
-      - 'tests/de440-moon.mjs'
-      - 'js/gravity-lab/physics.js'
-      - 'data/orbit-precision/**'
-      - 'scripts/bake-orbit-*.py'
-      - 'tests/orbit-precision*'
-      - 'orbit-precision.html'
-      - 'playwright.config.js'
-      - '.github/workflows/orbit-precision-kernels.yml'
   pull_request:
     paths:
       - 'js/orbit-precision/**'
@@ -105,6 +89,8 @@ jobs:
 
   browser:
     name: Orbit Precision Lab page (Playwright)
+    # Manual only (local-first CI, 2026-12-21): run locally with `node scripts/ci-local.mjs --browser`.
+    if: github.event_name == 'workflow_dispatch'
     # Pinned like exoplanet-kernels.yml: Playwright cannot install browsers on ubuntu 26.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
