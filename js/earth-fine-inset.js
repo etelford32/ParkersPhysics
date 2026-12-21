@@ -24,6 +24,18 @@
  * route answers 404 (nothing clear) or fails on keeps the 30 m picture.
  * `s2: false` (EarthView's `?s2=0`) is the A/B.
  *
+ * COLOUR-MATCHED TIERS (plan 2.2, js/tier-match.js): the 30 m composite is
+ * matched to the VIIRS window beneath it (the last 'earth-detail-inset' this
+ * module heard), and the 10 m tiles to that matched 30 m picture — one robust
+ * gain/offset per channel per WINDOW, fitted on ~0.5 km / ~120 m block means
+ * so detail and misregistration stay out of it, pooled over every tile so no
+ * seam appears between them, refitted as tiles arrive (every tile is redrawn
+ * with the newest fit). A fit the kernel refuses leaves that tier as it is;
+ * either way the result is reported in `match` and the readout says so.
+ * OPT-IN (`match: true`, EarthView's `?tiermatch=1`): on real tiles it halves the
+ * 10 m mosaic's contrast (js/tier-match.js header) and the reference look is the
+ * owner's call.
+ *
  * Nothing is invented: a pixel no satellite saw clearly enough is transparent.
  * The page never throws because of this module; a failed run leaves the
  * previous window (or none).
@@ -34,6 +46,13 @@ import {
     HLS_MAX_LEVEL, HLS_TILE_PX, HLS_MAX_LOOKS, HLS_MIN_LOOKS, HLS_MIN_LOOK_COVER,
     candidateLooks, hlsTileUrl, validFraction, medianComposite, tileAt,
 } from './hls-composite.js';
+import { pairBlocks, poolPairs, fitTierMatch, applyTierMatch } from './tier-match.js';
+
+/** Block sizes for the fit, in GROUND metres (several coarse pixels each). */
+export const MATCH_BLOCK_M = { viirs: 500, hls: 120 };
+/** Metres a pixel at GIBS 4326 level z (512-px tiles of 288/2^z degrees), on the meridian. */
+export function levelMetres(z) { return (288 / 2 ** z) / HLS_TILE_PX * 111320; }
+export function blockPx(z, metres) { return Math.max(2, Math.round(metres / levelMetres(z))); }
 
 /** The footprint at which the window switches on: two level-10 tiles (61 m/px). */
 export const ACTIVATE_SPAN_DEG = 0.3;
@@ -119,7 +138,9 @@ export function placeOn(a, b) {
 
 export class EarthFineInset {
     constructor({ activateSpanDeg = ACTIVATE_SPAN_DEG, maxTilesAcross = MAX_TILES_ACROSS, now = () => Date.now(),
-        s2 = true, s2Route = S2_ROUTE } = {}) {
+        s2 = true, s2Route = S2_ROUTE, match = false } = {}) {
+        this._match = match;
+        this._viirs = null;        // the last VIIRS window: { canvas, bounds }
         this._opts = { activateSpanDeg, maxTilesAcross, maxLevel: HLS_MAX_LEVEL };
         this._s2Opts = s2 ? { activateSpanDeg: S2_ACTIVATE_SPAN_DEG, maxTilesAcross: S2_MAX_TILES_ACROSS, maxLevel: Math.max(...S2_ZOOMS) } : null;
         this._s2Route = s2Route;
@@ -132,12 +153,18 @@ export class EarthFineInset {
         this.state = 'off';        // off | probing | compositing | s2 | live | none | error
         this.s2 = null;            // the last 10 m run: { tiles, served, failed, dates, coverage }
         this._onFootprint = this._onFootprint.bind(this);
+        this._onViirs = (e) => { this._viirs = e.detail?.canvas ? { canvas: e.detail.canvas, bounds: e.detail.bounds } : null; };
+        this._onViirsClear = () => { this._viirs = null; };
         document.addEventListener('focus-footprint-change', this._onFootprint);
+        document.addEventListener('earth-detail-inset', this._onViirs);
+        document.addEventListener('earth-detail-clear', this._onViirsClear);
     }
 
     stop() {
         this._stopped = true;
         document.removeEventListener('focus-footprint-change', this._onFootprint);
+        document.removeEventListener('earth-detail-inset', this._onViirs);
+        document.removeEventListener('earth-detail-clear', this._onViirsClear);
         this._abort?.abort();
         this._cache.clear();
         this._clear();
@@ -233,7 +260,28 @@ export class EarthFineInset {
         }
         const coverage = nTiles ? covSum / nTiles : 0;
         if (coverage <= 0) return null;
-        return { canvas, looks, coverage, meanLooks: covSum ? looksSum / covSum : 0 };
+        const match = this._matchToViirs(ctx, plan);
+        return { canvas, looks, coverage, meanLooks: covSum ? looksSum / covSum : 0, match };
+    }
+
+    /** Match the 30 m picture (in `ctx`) to the VIIRS window under it. */
+    _matchToViirs(ctx, plan) {
+        if (!this._match) return { ok: false, reason: 'off' };
+        const v = this._viirs;
+        if (!v) return { ok: false, reason: 'no-coarse-tier' };
+        try {
+            const W = plan.canvasW, H = plan.canvasH;
+            const img = ctx.getImageData(0, 0, W, H);
+            const vctx = v.canvas.getContext('2d', { willReadFrequently: true });
+            const coarse = { data: vctx.getImageData(0, 0, v.canvas.width, v.canvas.height).data,
+                w: v.canvas.width, h: v.canvas.height, bounds: v.bounds };
+            const fit = fitTierMatch(pairBlocks({ data: img.data, w: W, h: H, bounds: plan.bounds },
+                coarse, blockPx(plan.z, MATCH_BLOCK_M.viirs)));
+            if (fit.ok) { applyTierMatch(img.data, fit); ctx.putImageData(img, 0, 0); }
+            return fit;
+        } catch (e) {
+            return { ok: false, reason: 'unreadable' };
+        }
     }
 
     /** The 10 m window: the 30 m composite of the same ground first, then our mosaic over it. */
@@ -256,6 +304,7 @@ export class EarthFineInset {
                 detail: {
                     canvas, bounds: plan.bounds, level: plan.z, key: plan.key,
                     looks: hls?.looks || [], coverage: hls?.coverage || 0, meanLooks: hls?.meanLooks || 0, s2,
+                    match: hls?.match || { ok: false, reason: 'no-30m' },
                 },
             }));
         };
@@ -265,13 +314,32 @@ export class EarthFineInset {
             try { hls = await this._build(hp, fp, looksAll, signal); }
             catch (e) { if (e?.name === 'AbortError' || signal.aborted) return; hls = null; }
             if (signal.aborted || this._stopped) return;
+            let ref = null;          // the matched 30 m picture under the 10 m tiles, read once
             if (hls) {
                 const at = placeOn(hp, plan);
                 ctx.imageSmoothingEnabled = true;
                 ctx.drawImage(hls.canvas, at.x, at.y, at.w, at.h);
+                if (this._match) {
+                    try { ref = { data: ctx.getImageData(0, 0, plan.canvasW, plan.canvasH).data,
+                        w: plan.canvasW, h: plan.canvasH, bounds: plan.bounds }; } catch { ref = null; }
+                }
             }
+            const got = [];          // received 10 m tiles: { r, c, raw, pairs }
+            const block = blockPx(plan.z, MATCH_BLOCK_M.hls);
+            const tileSpan = 288 / 2 ** plan.z;
+            let s2match = !this._match ? { ok: false, reason: 'off' } : (ref ? null : { ok: false, reason: 'no-coarse-tier' });
+            const tileCtx = (() => {
+                const t = document.createElement('canvas'); t.width = t.height = HLS_TILE_PX;
+                return t.getContext('2d', { willReadFrequently: true });
+            })();
+            const drawTile = (g, fit) => {
+                const data = g.raw.slice();
+                if (fit?.ok) applyTierMatch(data, fit);
+                tileCtx.putImageData(new ImageData(data, HLS_TILE_PX, HLS_TILE_PX), 0, 0);
+                ctx.drawImage(tileCtx.canvas, g.c * HLS_TILE_PX, g.r * HLS_TILE_PX);
+            };
             this.state = 's2';
-            const run = { period, tiles: plan.nRows * plan.nCols, served: 0, empty: 0, failed: 0, dates: [], coverage: 0, pending: true };
+            const run = { period, tiles: plan.nRows * plan.nCols, served: 0, empty: 0, failed: 0, dates: [], coverage: 0, pending: true, match: s2match };
             this.s2 = run;
             if (hls) dispatch({ ...run });
             // 2. our mosaic, tile by tile, newest picture after each
@@ -289,8 +357,24 @@ export class EarthFineInset {
                     if (!res.ok) { run.failed++; return; }
                     const bmp = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
                     if (signal.aborted) { bmp.close?.(); return; }
-                    ctx.drawImage(bmp, c * HLS_TILE_PX, r * HLS_TILE_PX, HLS_TILE_PX, HLS_TILE_PX);
+                    tileCtx.clearRect(0, 0, HLS_TILE_PX, HLS_TILE_PX);
+                    tileCtx.drawImage(bmp, 0, 0, HLS_TILE_PX, HLS_TILE_PX);
                     bmp.close?.();
+                    const g = { r, c, raw: tileCtx.getImageData(0, 0, HLS_TILE_PX, HLS_TILE_PX).data.slice(), pairs: null };
+                    got.push(g);
+                    if (ref) {
+                        g.pairs = pairBlocks({ data: g.raw, w: HLS_TILE_PX, h: HLS_TILE_PX, bounds: {
+                            latMin: plan.bounds.latMin + plan.bounds.latSpan - (r + 1) * tileSpan, latSpan: tileSpan,
+                            lonMin: plan.bounds.lonMin + c * tileSpan, lonSpan: tileSpan } }, ref, block);
+                        const fit = fitTierMatch(poolPairs(got.map(x => x.pairs)));
+                        // one transform for the whole window: redraw every tile with the newest fit
+                        if (fit.ok || s2match?.ok) for (const x of got) drawTile(x, fit);
+                        else drawTile(g, fit);
+                        s2match = fit;
+                    } else {
+                        drawTile(g, null);
+                    }
+                    run.match = s2match;
                     for (const d of (res.headers.get('X-S2-Looks') || '').split(',')) if (d) dates.add(d);
                     covSum += Number(res.headers.get('X-S2-Coverage')) || 0;
                     run.served++;

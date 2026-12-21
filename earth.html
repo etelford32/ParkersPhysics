@@ -4774,6 +4774,7 @@ import { WeatherPatchFeed }      from './js/weather-patch.js';
 import { EarthDetailInset, stitchGlobalBase, GIBS_LAYERS } from './js/earth-detail-inset.js';
 import { EarthFineInset } from './js/earth-fine-inset.js';
 import { describeLooks } from './js/hls-composite.js';
+import { describeMatch } from './js/tier-match.js';
 import { describeS2 } from './js/s2-mosaic.js';
 import { TracerSkillTracker } from './js/tracer-skill-tracker.js';
 import { WindShearProxy } from './js/wind-shear-proxy.js';
@@ -11417,7 +11418,7 @@ document.addEventListener('earth-detail-clear', () => {
 const earthFineInset = (() => {
     const q = new URLSearchParams(location.search);
     if (q.get('hls') === '0' || q.get('topoinset') === '1') return null;
-    return new EarthFineInset({ s2: q.get('s2') !== '0' });
+    return new EarthFineInset({ s2: q.get('s2') !== '0', match: q.get('tiermatch') === '1' });
 })();
 window.__evFineInset = earthFineInset;
 document.addEventListener('earth-fine-inset', (ev) => {
@@ -18136,6 +18137,7 @@ document.addEventListener('earth-fine-inset', (e) => {
     _lodSources.fine = Number.isFinite(z) ? {
         kmPerPx: (288 / 2 ** z / 512) * 111.195,
         looks: e.detail.looks, coverage: e.detail.coverage, s2: e.detail.s2 || null,
+        match: e.detail.match || null,
     } : null;
 });
 document.addEventListener('earth-fine-clear', () => { _lodSources.fine = null; });
@@ -18190,8 +18192,8 @@ function _tickLodReadout(nowMs) {
     if (_lodSources.fine) {
         const f = _lodSources.fine;
         const cov = f.coverage < 0.995 ? `, ${Math.round(100 * f.coverage)} % clear, coarser elsewhere` : '';
-        if (f.s2) parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeS2(f.s2)}${f.looks?.length ? `; under it ${describeLooks(f.looks)}` : ''})`);
-        else parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeLooks(f.looks)}${cov})`);
+        if (f.s2) parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeS2(f.s2)}${describeMatch(f.s2.match) ? ` · ${describeMatch(f.s2.match)} to 30 m` : ''}${f.looks?.length ? `; under it ${describeLooks(f.looks)}` : ''})`);
+        else parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeLooks(f.looks)}${cov}${describeMatch(f.match) ? ` · ${describeMatch(f.match)} to VIIRS` : ''})`);
     }
     if (_lodSources.weather) parts.push(`Weather ${_lodSources.weather.stepDeg}°`);
     if (_relief.state === 'live' && tier.id !== 'global') parts.push('Relief SRTM15+ 9 km');

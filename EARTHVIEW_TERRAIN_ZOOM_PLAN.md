@@ -270,6 +270,17 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
   | 1 m (US) | NAIP on AWS (`naip-visualization`) | 0.6–1 m | public domain (verify requester-pays) | optional |
   Claims rule: the map is ARCHIVAL, the view is LIVE (the Mars rule) — every tier prints its
   epoch; nothing is called a current observation.
+> **STATUS 2026-12-21 — 2.2 BUILT, OPT-IN (`?tiermatch=1`), REFERENCE LOOK UNDECIDED.**
+> `js/tier-match.js` fits one robust per-channel gain/offset per window on block means
+> (Theil–Sen start + trimmed least squares; refused, with a reason, when the scenes
+> disagree) — 30 m → the VIIRS window, 10 m (pooled over every tile) → the matched 30 m.
+> Measured live: Denver 10 m→30 m ΔE 12.7 → 4.2 (gain ≈ 0.45), 30 m→VIIRS REFUSED
+> (negative gain: yesterday's swath was snow/cloud-bright); Giza 10 m→30 m ΔE 26.3 → 2.5
+> (gain ≈ 0.35), 30 m→VIIRS ΔE 15.4 → 3.2. The seams close, but matching DOWN gives the
+> 10 m tier the 30 m composite's low contrast — GIBS's HLS rendering is the pale one, so
+> the plan's rule below costs the sharpest tier its look. Owner decision pending: match
+> down (this rule), match the 30 m UP to our 10 m look, or leave the tiers as published.
+> A single VIIRS day is a weather-dependent reference either way.
 - **2.2 Colour-matched tiers.** Each finer tier is histogram-matched to the one below over its
   overlap (a per-tile gain/offset fitted on the overlap, stored with the tile), so the handoff
   is a sharpening, not a colour jump. Gate: ΔE at the tier seam < 3 on real tiles.
