@@ -23,14 +23,6 @@ on:
       - 'tests/helpers/nav-*.mjs'
       - 'scripts/real-browser-nav.mjs'
       - '.github/workflows/nav-real-browsers.yml'
-  push:
-    paths:
-      - 'js/nav.js'
-      - 'js/nav-styles.css'
-      - 'js/theme-switch.js'
-      - 'tests/helpers/nav-*.mjs'
-      - 'scripts/real-browser-nav.mjs'
-      - '.github/workflows/nav-real-browsers.yml'
   workflow_dispatch:
 
 permissions:
@@ -38,6 +30,8 @@ permissions:
 
 jobs:
   real:
+    # Manual only (local-first CI, 2026-12-21): the paths above say what it guards; run it locally with `node scripts/ci-local.mjs --browser`.
+    if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 25
     strategy:
       fail-fast: false

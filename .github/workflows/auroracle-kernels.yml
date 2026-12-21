@@ -22,25 +22,6 @@
 name: auroracle-kernels
 
 on:
-  push:
-    paths:
-      - 'api/_lib/ovation-power.js'
-      - 'js/ovation-power.js'
-      - 'js/swpc-feed.js'
-      - 'js/aurora-history.js'
-      - 'api/noaa/aurora.js'
-      - 'api/noaa/aurora-grid.js'
-      - 'api/_lib/aurora-tiers.js'
-      - 'tests/ovation-power.mjs'
-      - 'tests/aurora-tiers.mjs'
-      - 'js/ovation-grid.js'
-      - 'js/hero-aurora.js'
-      - 'tests/ovation-grid.mjs'
-      - 'js/ovation-analysis.js'
-      - 'tests/ovation-analysis.mjs'
-      - 'tests/hero-aurora.mjs'
-      - 'tests/fixtures/aurora/**'
-      - '.github/workflows/auroracle-kernels.yml'
   pull_request:
     paths:
       - 'api/_lib/ovation-power.js'

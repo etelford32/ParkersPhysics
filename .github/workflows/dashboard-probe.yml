@@ -9,7 +9,7 @@ name: Dashboard console probe
 
 on:
   schedule:
-    - cron: '17 */4 * * *'   # every 4 hours, offset to avoid the top of the hour
+    - cron: '17 13 * * *'    # daily (was every 4 h; local-first CI 2026-12-21 — `npm run probe:dashboard` any time)
   workflow_dispatch:
     inputs:
       url:

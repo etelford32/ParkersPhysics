@@ -24,29 +24,6 @@ name: missions-kernels
 # rest of the Playwright suite.
 
 on:
-  push:
-    paths:
-      - 'js/space-missions.js'
-      - 'js/mission-positions.js'
-      - 'js/mission-ephemeris.js'
-      - 'js/missions-manifest.js'
-      - 'js/station-traffic.js'
-      - 'js/satellite-tracker.js'
-      - 'js/sgp4-wasm/**'
-      - 'api/_lib/omm.js'
-      - 'tests/station-traffic.mjs'
-      - 'tests/fixtures/station-traffic/**'
-      - 'js/orbit-bands.js'
-      - 'js/upper-atmosphere-engine.js'
-      - 'js/upper-atmosphere-ops-bands.js'
-      - 'js/upper-atmosphere-datum.js'
-      - 'api/orbit-bands/**'
-      - 'tests/orbit-bands.mjs'
-      - 'tests/fixtures/orbit-bands/**'
-      - 'api/missions/**'
-      - 'tests/mission-*.mjs'
-      - 'tests/missions-*.mjs'
-      - '.github/workflows/missions-kernels.yml'
   pull_request:
     paths:
       - 'js/space-missions.js'

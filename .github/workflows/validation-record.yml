@@ -3,15 +3,13 @@ name: validation record
 # validation.html is generated from data/validation/record.json, which
 # scripts/build-validation.mjs --measure writes by RUNNING the tests that pin each
 # number (js/validation-receipts.js). Two jobs:
-#   sync    — every PR/push: the page, the record and the receipt definitions agree (seconds).
+#   sync    — every PR (pull_request only — local-first CI, 2026-12-21): the page, the record and the receipt definitions agree (seconds).
 #   verify  — weekly + on demand + PRs that touch the record's own files: re-run every gate
 #             and fail if any measured value moved (~3 min). A moved number is re-baked on
 #             purpose: node scripts/build-validation.mjs --measure, then commit both files.
 
 on:
   pull_request:
-  push:
-    branches: [main]
   schedule:
     - cron: '17 6 * * 1'
   workflow_dispatch:

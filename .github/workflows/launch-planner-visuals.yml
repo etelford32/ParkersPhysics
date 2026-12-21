@@ -19,12 +19,6 @@ on:
       - 'playwright.config.js'
       - 'dev-server.mjs'
       - '.github/workflows/launch-planner-visuals.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'launch-planner.html'
-      - 'js/launch-*.js'
-      - 'tests/launch-planner-*.spec.js'
   workflow_dispatch:
 
 permissions:
@@ -32,6 +26,8 @@ permissions:
 
 jobs:
   chromium:
+    # Manual only (local-first CI, 2026-12-21): the paths above say what it guards; run it locally with `node scripts/ci-local.mjs --browser`.
+    if: github.event_name == 'workflow_dispatch'
     # Pinned for the same reason as e2e-auth.yml: Playwright 1.56 cannot
     # install browsers on ubuntu 26.04.
     runs-on: ubuntu-24.04
@@ -69,6 +65,8 @@ jobs:
           retention-days: 7
 
   cross-browser:
+    # Manual only (local-first CI, 2026-12-21): the paths above say what it guards; run it locally with `node scripts/ci-local.mjs --browser`.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:

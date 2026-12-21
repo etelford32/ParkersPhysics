@@ -143,6 +143,10 @@ This is **parkersphysics.com** — a physics-first space weather forecasting pla
 
 ---
 
+## 3a. CI is local-first (owner decision 2026-12-21)
+
+GitHub Actions is kept ultra light; **testing happens locally**. `node scripts/ci-local.mjs` (`npm run ci`) reads `.github/workflows/*.yml` — each workflow's `paths:` filter decides which gates your change touches, its `run:` steps are what runs — and runs them here against `origin/main` + the working tree; `--browser` adds the Playwright jobs, `--all`, `--wf a,b`, `--list`. The workflows stay the ONE source of truth: add a gate to a workflow and the local runner runs it too. Opt-in pre-push hook: `npm run hooks:install`. On GitHub: test workflows run on `pull_request` ONLY (never `push` — push + PR ran every gate twice), every Playwright / macOS / Windows / device job is `if: github.event_name == 'workflow_dispatch'` (the `paths:` stay so the local runner knows what they guard; a skipped job costs no runner time), `build-wasm.yml` builds the toy `rust/` crate only when `rust/**` changes, and the Playwright dashboard probe is daily. Production schedules (ingests, refreshes, the CME ledger check, pq-tls weekly) are unchanged. Where a row above says "CI runs" a browser spec, it now means: run it locally (`--browser`) or dispatch it by hand. `node tests/ci-local.mjs` (in nav-lint) gates the runner's YAML reader against PyYAML on every workflow and fails if a test workflow regains a `push` trigger or a PR-triggered browser job. Run the relevant gates locally BEFORE pushing; say so when you could not.
+
 ## 4. Load-bearing invariants — do not "clean these up"
 
 These are things that **look** wrong to a fresh reader, **are** intentional, and have been re-broken at least once already. Every item here has scar tissue behind it.

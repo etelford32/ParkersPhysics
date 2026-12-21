@@ -35,22 +35,6 @@
 name: glacier-kernels
 
 on:
-  push:
-    paths:
-      - 'js/glacier-*.js'
-      - 'js/earth-glacier-layer.js'
-      - 'js/earth-glacier-catalog-layer.js'
-      - 'js/vendor/jsfive-0.4.0.mjs'
-      - 'data/glaciers/**'
-      - 'scripts/build-glacier-*'
-      - 'scripts/check-glacier-refresh.mjs'
-      - 'api/glaciers/**'
-      - 'tests/glacier-engine.mjs'
-      - 'tests/glacier-catalog.mjs'
-      - 'tests/glacier_elevation_test.py'
-      - 'tests/glacier_velocity_test.py'
-      - 'tests/fixtures/glaciers/**'
-      - '.github/workflows/glacier-kernels.yml'
   pull_request:
     paths:
       - 'js/glacier-*.js'

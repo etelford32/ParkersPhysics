@@ -19,22 +19,6 @@ name: trojan-kernels
 # The weekly data refresh is a separate workflow (trojans-refresh.yml).
 
 on:
-  push:
-    paths:
-      - 'api/trojans/**'
-      - 'api/_lib/trojan-sources.js'
-      - 'api/_lib/neo-sources.js'
-      - 'js/trojan-dynamics.js'
-      - 'js/frequency-analysis.js'
-      - 'api/_lib/astdys-proper.js'
-      - 'scripts/compare-astdys.mjs'
-      - 'js/neo-orbits.js'
-      - 'js/pipeline-registry.js'
-      - 'scripts/analyze-trojans.mjs'
-      - 'scripts/build-trojan-report.mjs'
-      - 'tests/trojan-*.mjs'
-      - 'tests/fixtures/trojans/**'
-      - '.github/workflows/trojan-kernels.yml'
   pull_request:
     paths:
       - 'api/trojans/**'
