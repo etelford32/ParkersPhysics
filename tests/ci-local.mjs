@@ -123,6 +123,11 @@ print(json.dumps(out,default=str))`, WF], { encoding: 'utf8' });
             }
         }
     }
+    for (const id of ['nav-lint', 'validation-record']) {
+        const w = wfs.find((x) => x.id === id);
+        assert.ok(w && w.always, `${id}: an unfiltered pull_request workflow must run locally on every change`);
+    }
+    assert.ok(!wfs.find((x) => x.id === 'sun-kernels').always, 'a path-filtered workflow is not "always"');
     const guarded = wfs.filter((w) => w.paths.length);
     assert.ok(guarded.length >= 30, 'path-filtered workflows found');
     for (const w of guarded) assert.ok(w.jobs.some((j) => j.steps.some((s) => !s.skip) || j.jobSkip), `${w.id}: nothing runnable locally`);

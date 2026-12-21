@@ -250,6 +250,11 @@ export function loadWorkflows(dir = WF_DIR) {
             const p = on?.[ev]?.paths;
             if (Array.isArray(p)) p.forEach((x) => paths.add(x));
         }
+        // A pull_request trigger with no paths filter runs on EVERY pull request
+        // (nav-lint, validation-record) — so it runs locally on every change too.
+        const always = 'pull_request' in (on || {})
+            && !(Array.isArray(on.pull_request?.paths) && on.pull_request.paths.length)
+            && !Array.isArray(on.pull_request?.['paths-ignore']);
         const jobs = [];
         for (const [id, job] of Object.entries(doc.jobs || {})) {
             for (const mx of expandMatrix(job.strategy?.matrix)) {
@@ -278,7 +283,7 @@ export function loadWorkflows(dir = WF_DIR) {
                             name: sub(job.name) || id, steps, browser, jobSkip });
             }
         }
-        return { file: f, id: basename(f).replace(/\.ya?ml$/, ''), paths: [...paths], jobs };
+        return { file: f, id: basename(f).replace(/\.ya?ml$/, ''), paths: [...paths], always, jobs };
     });
 }
 
@@ -314,7 +319,7 @@ function main() {
         if (!ch.baseFound) console.log(`(no merge-base with ${base} — comparing the working tree only; try: git fetch origin main)`);
         console.log(`${files.length} changed file(s) vs ${base}`);
     }
-    const picked = wfs.filter((w) => only ? only.includes(w.id) : (flag('--all') ? w.paths.length > 0 : matchesPaths(files, w.paths)));
+    const picked = wfs.filter((w) => only ? only.includes(w.id) : (flag('--all') ? (w.paths.length > 0 || w.always) : (w.always || matchesPaths(files, w.paths))));
     if (!picked.length) { console.log('No CI gate guards these files. Nothing to run.'); return 0; }
 
     const failures = [];
