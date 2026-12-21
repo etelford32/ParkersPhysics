@@ -385,6 +385,17 @@ export const PIPELINES = [
       warnAgeS: 54 * 3600, critAgeS: 78 * 3600,
       notes: 'Written daily by the gefs job of .github/workflows/climalytix-ingest.yml (scripts/climalytix_ingest/gefs.py). Feeds the Rain outlook (js/climalytix/precip-view.js). Graded stale >54 h / expired >78 h by the route (point-tile.js RUN_LIMITS.gefs); R2 unset / no run is 200 + freshness:expired + reasons, never a 5xx.' },
 
+    { id: 'climalytix-ecmwf', label: 'Climalytix ECMWF ensemble precipitation archive (50-member mean)',
+      endpoint: '/api/climalytix/nwp?source=ecmwf',
+      // Same route, the ECMWF archive: the daily rain outlook's input since the
+      // 2026-12-21 bake-off. The 00z run is complete ~08:30 UT; its limits are its own.
+      probePath: '/api/climalytix/nwp?lat=40.00&lon=-105.25&source=ecmwf',
+      probeTimeoutMs: 15_000,
+      category: 'weather', upstream: 'ECMWF IFS ensemble 00z, open data CC BY 4.0 (Google Cloud mirror) → our R2 point tiles',
+      cadence_s: 86_400, prewarm: null,
+      warnAgeS: 36 * 3600, critAgeS: 60 * 3600,
+      notes: 'Written daily by the ecmwf job of .github/workflows/climalytix-ingest.yml (scripts/climalytix_ingest/ecmwf.py). Feeds the daily rain odds (days 1-10). Graded stale >36 h / expired >60 h by the route (point-tile.js RUN_LIMITS.ecmwf); R2 unset / no run is 200 + freshness:expired + reasons, never a 5xx.' },
+
     { id: 'climalytix-rain-gauges', label: 'Climalytix rain-gauge weeks (GEFS weekly totals + normals at 11,659 gauges)',
       endpoint: '/api/climalytix/rain-gauges',
       probeTimeoutMs: 20_000,

@@ -10,7 +10,7 @@
 // the page said "no GFS run has been ingested yet".
 //
 //   node scripts/check-climalytix-nwp.mjs [--base https://www.parkersphysics.com]
-//        [--expect-run 2026-11-16T00:00Z] [--wait-s 780] [--source gfs|gefs]
+//        [--expect-run 2026-11-16T00:00Z] [--wait-s 780] [--source gfs|gefs|ecmwf]
 //
 // --source gefs probes the GEFS precipitation archive (scripts/climalytix_ingest/gefs.py)
 // and requires a finite ensemble-mean precipitation series instead of temperature.
@@ -29,8 +29,8 @@ const arg = (name, fallback) => {
 const base = arg('--base', 'https://www.parkersphysics.com').replace(/\/$/, '');
 const expectRun = arg('--expect-run', null);
 const source = arg('--source', 'gfs');
-if (!['gfs', 'gefs'].includes(source)) { console.error('--source must be gfs or gefs'); process.exit(2); }
-const needVar = source === 'gefs' ? 'precipMm' : 'tempC';
+if (!['gfs', 'gefs', 'ecmwf'].includes(source)) { console.error('--source must be gfs, gefs or ecmwf'); process.exit(2); }
+const needVar = source === 'gfs' ? 'tempC' : 'precipMm';
 const deadline = Date.now() + Number(arg('--wait-s', '780')) * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
