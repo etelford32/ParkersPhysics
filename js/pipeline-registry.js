@@ -495,6 +495,17 @@ export const PIPELINES = [
       warnAgeS:  24 * 3600, critAgeS: 72 * 3600,
       notes: 'Fans out to 4 per-event groups; partial failures still serve.' },
 
+    // Orbit Bands occupancy — CelesTrak `active` + the four debris groups,
+    // binned server-side into the operational altitude bands so the page
+    // downloads kilobytes, not the 7 MB active catalogue.  Group failures
+    // are listed in `reasons` with freshness 'stale'.
+    { id: 'orbit-bands-occupancy', label: 'Orbit Bands · objects per band',
+      endpoint: '/api/orbit-bands/occupancy',
+      category: 'orbital', upstream: 'CelesTrak GP / 18 SDS',
+      cadence_s: 21_600, prewarm: 'cold', probeTimeoutMs: 30_000,
+      warnAgeS:  24 * 3600, critAgeS: 72 * 3600,
+      notes: 'Reads ~7 MB from CelesTrak per cold run; cached 6 h.' },
+
     // SOCRATES daily conjunction feed (rebranded "Aristotle" in our UI to
     // disambiguate from the LLM that took the original name). Powers the
     // Aristotle decision-deck panel on operations.html.
