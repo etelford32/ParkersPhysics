@@ -1,0 +1,26 @@
+! P0 toolchain test of CAM's CARMA "meteor_impact" model (Bardeen; Toon et al.
+! 2012 source shape: Gaussians at the ground and at the tropopause). CAM's
+! build-namelist lists every CARMA bin in rad_climate as ACTIVE ('A:'), so the
+! dust absorbs and scatters sunlight; carma_do_optics makes CARMA write the
+! Mie tables RRTMG reads (on the initial run). PRESENT-DAY geography, CAM6's
+! 40 km top. NOT a reconstruction: it checks the code path and its cost.
+carma_do_optics      = .true.
+!
+! Mass: the page's fine-dust estimate, 2e6 Tg = 2e15 kg
+! (js/chicxulub/atmosphere.js VOLATILES.fineDustTg, 'search' grade).
+! Box: the f19 column containing present-day Chicxulub (21.4 N, 89.5 W).
+! Emitted over the first model hour.
+carma_emis_dust      = 2.0e15
+carma_emis_soot      = 0.0
+carma_emis_startdate = 1001
+carma_emis_starttime = 0
+carma_emis_stopdate  = 1001
+carma_emis_stoptime  = 3600
+carma_emis_minlat    = 20.0
+carma_emis_maxlat    = 23.0
+carma_emis_minlon    = 269.0
+carma_emis_maxlon    = 272.0
+! 6-hourly means on tape 2 for the plots.
+nhtfrq = 0, -6
+mfilt  = 1, 40
+fincl2 = 'CRDUSTMD','CRDUSTMR','CRDUSTRE','Z3','PS','TS','FSDS','CLDTOT','PRECT','LANDFRAC','FSDSC','FSNTOA','TREFHT','U','V','T'

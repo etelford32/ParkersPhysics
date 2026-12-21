@@ -71,7 +71,8 @@ NCAR's data archive is the cheapest path by far — see §7 decision 3.
 
 ## 4. Phases
 
-**P0 — toolchain, on this machine (no HPC yet).** A `cesm-kpg/` container on
+**P0 — toolchain, on this machine (no HPC yet). DONE for CAM6 + CARMA
+2026-12-21 (§5); the WACCM throughput is still to measure.** A `cesm-kpg/` container on
 the `swmf/` pattern (multi-stage, gfortran + OpenMPI + NetCDF/PnetCDF, CIME
 machine file for a generic Linux box). Gate: an out-of-the-box coarse test case
 (a few model days, a low-resolution atmosphere-only compset) builds and runs,
@@ -121,12 +122,67 @@ and a new step on the page shows the curves with the ensemble spread.
   question the page has carried since plan §N: if CESM's self-lofting holds the
   dust up and our dial does not, the dial was the missing physics.
 
-## 5. Cost — to be MEASURED in P0
+## 5. Cost — MEASURED in P0 (2026-12-21, `cesm-kpg/results/`)
 
-No number is written here until P0 measures one. What is known to dominate
-[memory]: WACCM costs several times CAM per model year; the deep-ocean
-spin-up dwarfs the impact runs unless a published restart is reused; an
-ensemble of ~20–30 members × 10–30 years each is the impact-phase bill.
+P0 ran on this session's machine: 4 cores of an Intel Xeon VM, the
+`cesm-kpg` container, `release-cesm2.1.3`, 1.9°×2.5° (`f19_f19_mg17`),
+`F2000climo` (CAM6, prescribed ocean), 4 MPI tasks. CIME's own timing files are
+committed beside the figures.
+
+| Case | Core-hours per simulated year | Simulated years per day on 4 cores | Seconds per model day |
+|---|---|---|---|
+| CAM6 alone (`p0-cam6-f19`, 5 days) | **193** | 0.50 | 477 (atmosphere 96 %) |
+| CAM6 + CARMA `meteor_impact`, dust radiatively active (`p0-carma-impact`, 3 days) | **273** | 0.35 | ~700 |
+
+What follows from that, and what does NOT yet:
+- CARMA's 42 size-bin tracers cost +41 % on CAM6 — measured.
+- **WACCM is NOT measured yet.** The plan's configuration (§3) is WACCM4 +
+  CARMA; WACCM's 66+ levels and chemistry cost several times CAM [memory].
+  Measuring it is P0's remaining step (more input data, ~1 h per model day
+  on 4 cores).
+- A low-top ensemble at the measured rate: 24 members × 15 years × 273 ≈
+  **98 000 core-hours** (an NSF ACCESS "Explore"/"Discover" scale request
+  [memory]); WACCM multiplies that by its measured factor once known. The
+  deep-ocean spin-up (P2) is not in it.
+- Per-core speed on an HPC node will differ from this VM; the core-hour
+  figure is the portable one, and P1's first job is to re-measure on the
+  target machine.
+
+**Determinism, measured:** the impact branch was run twice from scratch (fresh
+build, same container, same 4-task layout); the dust field of all 13 output
+records was **bit-for-bit identical** (`repeat_bitwise_identical: true`). The
+control branch, with no injection, has no dust beyond CARMA's 1.5×10⁻³⁹ kg/kg
+floor.
+
+**What the test showed physically (present-day Earth, NOT a reconstruction):**
+2×10¹⁵ kg of dust (the page's `VOLATILES` estimate) put into the column over
+Chicxulub in the first hour, with Toon et al. 2012's vertical shape (half at the
+ground, half about the tropopause — written for a 1 km impact, not for
+Chicxulub's worldwide ballistic re-entry): the airborne mass peaks at
+1.70×10⁶ Tg in the first six hours and is
+0.64×10⁶ Tg after three days (the ground-level half
+falls out first); the plume rides the westerlies across the Atlantic and
+reaches the 40 km model top within three days; on day 3 the surface beneath it
+is dark by day (impact/control sunlight ratio reaches 0) and the global-mean
+surface sunlight is -13.7 W/m² below the control. The
+difference map also shows small changes everywhere: the two branches' weather
+has started to diverge — the reason P3 needs initial-condition members.
+
+**Three upstream breakages P0 had to work around (all in `cesm-kpg/`):**
+GitHub retired its Subversion bridge, so the tag's COSP2 external is cloned by
+git at the same tag (`fetch-cesm.sh`); CIME 5.6.32 crashes on its own ftp
+fallback and on the svn server's missing checksum list, so input data comes by
+svn over HTTPS and the checksum list from ftp.cgd.ucar.edu over HTTPS
+(`run-p0.sh`); gfortran 11 needs `-fallow-argument-mismatch
+-fallow-invalid-boz` for CESM 2.1's Fortran (`cime/config_compilers.xml`). Of
+the 72 input files the f19 case needed, 19 had an entry in NCAR's checksum list
+and passed; 53 have no entry (CIME then cannot verify them).
+
+**A finding for P3:** CESM 2.1.3 already ships Bardeen's CARMA
+`meteor_impact` model (dust + soot, 21 bins each, an emission box, mass and
+time window in the namelist) — the impact forcing does not have to be written,
+only given Chicxulub's injection (global re-entry, not one column) and
+radiatively active optics (`carma_do_optics`, which P0 used).
 
 ## 6. Storage and naming (follow `HINDCAST_DATABASE_STANDARD.md`)
 

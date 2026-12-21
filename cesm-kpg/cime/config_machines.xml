@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<!-- cesm-kpg: one generic Linux container (the toolchain in ../Dockerfile).
+     MAX_TASKS_PER_NODE is overridden per run by run-p0.sh from `nproc`. -->
+<config_machines version="2.0">
+  <machine MACH="kpg-container">
+    <DESC>cesm-kpg container: Ubuntu 22.04, gfortran 11, OpenMPI, NetCDF</DESC>
+    <NODENAME_REGEX>.*</NODENAME_REGEX>
+    <OS>LINUX</OS>
+    <COMPILERS>gnu</COMPILERS>
+    <MPILIBS>openmpi</MPILIBS>
+    <PROJECT>none</PROJECT>
+    <SAVE_TIMING_DIR> </SAVE_TIMING_DIR>
+    <CIME_OUTPUT_ROOT>/work/scratch</CIME_OUTPUT_ROOT>
+    <DIN_LOC_ROOT>/work/inputdata</DIN_LOC_ROOT>
+    <DIN_LOC_ROOT_CLMFORC>/work/inputdata/atm/datm7</DIN_LOC_ROOT_CLMFORC>
+    <DOUT_S_ROOT>/work/archive/$CASE</DOUT_S_ROOT>
+    <BASELINE_ROOT>/work/baselines</BASELINE_ROOT>
+    <CCSM_CPRNC>/work/tools/cprnc</CCSM_CPRNC>
+    <GMAKE>make</GMAKE>
+    <GMAKE_J>4</GMAKE_J>
+    <BATCH_SYSTEM>none</BATCH_SYSTEM>
+    <SUPPORTED_BY>parkersphysics</SUPPORTED_BY>
+    <MAX_TASKS_PER_NODE>4</MAX_TASKS_PER_NODE>
+    <MAX_MPITASKS_PER_NODE>4</MAX_MPITASKS_PER_NODE>
+    <PROJECT_REQUIRED>FALSE</PROJECT_REQUIRED>
+    <mpirun mpilib="default">
+      <executable>mpirun</executable>
+      <arguments>
+        <arg name="ntasks"> -np {{ total_tasks }} --oversubscribe </arg>
+      </arguments>
+    </mpirun>
+    <module_system type="none"/>
+    <environment_variables>
+      <env name="OMP_STACKSIZE">256M</env>
+    </environment_variables>
+  </machine>
+</config_machines>
