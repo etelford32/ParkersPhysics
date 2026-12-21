@@ -3,7 +3,7 @@
 Status: **M0 + M1 BUILT** (2026-12-20) — `scripts/build-mercury-surface.py`, `js/mercury/surface.js`,
 `tests/mercury-surface.mjs`; **M3 BUILT** (2026-12-21) — `js/mercury/shadow.js`,
 `tests/mercury-shadow.mjs`; **M2 BUILT** (2026-12-21) — `js/mercury/cog.js`,
-`js/mercury/tiles.js`, `api/mercury/tile.js`, `tests/mercury-tiles.mjs`; M4–M6 planned. Owner goal: mercury.html detailed
+`js/mercury/tiles.js`, `api/mercury/tile.js`, `tests/mercury-tiles.mjs`; M4 BUILT (`js/mercury/slope-thermal.js`, `tests/mercury-slope-thermal.mjs`); M5–M6 planned. Owner goal: mercury.html detailed
 enough to plan missions to Mercury. Today the globe's craters are a STATISTICAL
 pattern (`moon-craters.js` bands) and the page says so; every close-up number
 that depends on the ground (elevation, slope, shadow, sunlit hours) is missing.
@@ -212,10 +212,36 @@ shadow multiplies the slope's Lambert term (a slope already turning from the Sun
 twice over less than a solar radius), Mercury's 2′ obliquity and the Sun's 0.003° parallax
 are ignored, sunlight is on level ground (no panel tilt).
 
-### M4 — Temperature on real slopes
+### M4 — Temperature on real slopes — BUILT (2026-12-21)
 
-`thermal.js` columns driven by the TILTED, SHADOWED insolation of M3 (today it
-is level ground). Modelled, badged so; the level-ground column is the A/B.
+`js/mercury/slope-thermal.js` (PURE) drives the SAME regolith column
+(`thermal.js runColumn`, through an additive `flux` hook — omitted, bit-identical)
+with what a FACET at a site absorbs: the direct Sun on the tilted surface, cut by
+the facet's own plane and by M3's horizon profile (taken as the smaller visible
+share — exact on level ground, where it IS M3's sunlight × (1 − A), gated to
+1e-14); plus, from the share Ψ of its sky that is ground — max((1 − cos β)/2,
+⟨sin²H⁺⟩), never the sum, because the horizon march already sees the hillside
+the facet lies on — that ground's infrared (ε²σT_g⁴) and once-scattered sunlight,
+with the ground at the LEVEL-ground temperature of the same moment (an estimate,
+said). Level ground with no terrain is bit-identical to the page's column
+(Object.is). The site card ("The ground's temperature here") runs it in the
+worker (`'sitethermal'`, ~35 ms on the DEM's own slope) for the DEM's slope, level
+ground, or a facet the reader types (a pad, a radiator), beside level ground with
+no terrain on the site chart's time axis.
+
+Measured / gated: at 60° N a 20° equator-facing slope peaks at 664 K against level
+ground's 594 K and a pole-facing one at 465 K; noon peaks sit within 12 K of
+radiative equilibrium at the facet's own Sun elevation; at 90° E a 25° east
+slope peaks at hour angle −38° and a west one at +38° (level 0°); a 15° rim makes
+6.7 % of the floor's sky ground and warms its night minimum by more than 3 K
+against the same rim with Ψ forced to 0 (the control). At the default site
+(Rachmaninoff's floor) the DEM's slope is 0.7° over 11 km and the floor's
+temperature barely differs from level ground — the planning value is at sites
+with real slopes and in typed facets.
+
+Not modelled, said on the page: lateral heat flow, roughness below the 5.3 km
+grid (which warms the morning side of every small crater), different regolith on
+slopes, a wall's own temperature (it is taken as level ground's).
 
 ### M5 — The poles (needs a host)
 

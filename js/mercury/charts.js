@@ -553,3 +553,40 @@ export function drawSiteSunChart(canvas, tip, data) {
             `Sunlight on level ground ${Math.round(data.fluxT[s])} W/m² (no terrain: ${Math.round(data.fluxF[s])})`] };
     }, draw);
 }
+
+// ── The ground's temperature at one site (slope-thermal.js siteThermal, plan M4) ─
+
+/**
+ * One solar day of surface temperature at a site: the site's facet under its horizon against
+ * level ground with no terrain (the A/B), on the SAME time axis as drawSiteSunChart.
+ */
+export function drawSiteTempChart(canvas, tip, data) {
+    const H = 260;
+    const N = data.steps, D = data.dayDays;
+    const lo = Math.floor(Math.min(data.level.min, data.site.min) / 100) * 100;
+    const hi = Math.ceil(Math.max(data.level.max, data.site.max) / 100) * 100;
+    const draw = (hx) => {
+        const { g, w } = setupCanvas(canvas, H);
+        g.fillStyle = SURF; g.fillRect(0, 0, w, H);
+        const x0 = 52, x1 = w - 14, y0 = 22, y1 = H - 42;
+        const xf = (d) => x0 + (x1 - x0) * d / D, yf = (v) => y1 - (y1 - y0) * (v - lo) / (hi - lo);
+        const yt = []; for (let v = lo; v <= hi; v += 100) yt.push({ v, label: v + ' K' });
+        axes(g, { x0, x1, y0, y1 }, { xTicks: [0, 22, 44, 66, 88, 110, 132, 154, 176].map(v => ({ v, label: String(v) })), yTicks: yt, xf, yf,
+            xLabel: 'Earth days after a perihelion with the Sun over 0° E (one solar day = 176 Earth days)' });
+        g.fillStyle = MUTED; g.font = '11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'bottom';
+        g.fillText(`Surface temperature (K) — ${data.facetTxt} facet, modelled`, x0, y0 - 4);
+        line(g, Array.from(data.Tlevel, (v, s) => [xf(data.days[s]), yf(v)]), 'rgba(207,214,234,0.6)', { dash: [4, 4], width: 1.4 });
+        line(g, Array.from(data.Tsite, (v, s) => [xf(data.days[s]), yf(v)]), SERIES.orange);
+        if (data.nowDays != null) { g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xf(data.nowDays), y0); g.lineTo(xf(data.nowDays), y1); g.stroke(); }
+        if (hx != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, y0); g.lineTo(hx, y1); g.stroke(); }
+        draw.box = { x0, x1 }; draw.xinv = (px) => D * (px - x0) / (x1 - x0);
+    };
+    draw(null);
+    hover(canvas, tip, (px) => {
+        if (px < draw.box.x0 || px > draw.box.x1) return null;
+        const s = Math.min(N - 1, Math.max(0, Math.round(draw.xinv(px) / D * N)));
+        return { x: px, lines: [`Day ${data.days[s].toFixed(1)} of the solar day · Sun over ${data.lonSS[s].toFixed(1)}° E`,
+            `This facet ${data.Tsite[s].toFixed(0)} K · level ground ${data.Tlevel[s].toFixed(0)} K`,
+            `Absorbed ${Math.round(data.Fsite[s])} W/m² (level ground ${Math.round(data.Flevel[s])})`] };
+    }, draw);
+}

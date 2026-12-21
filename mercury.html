@@ -133,6 +133,8 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 .mc-assumed { color:#c2c7d6; border-color:rgba(194,199,214,.4); }
 
 .mc-site-pick { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:10px 0 4px; font-size:.78rem; color:#aab3cb; }
+.mc-site-pick select { background:#0b0e15; color:#e6ebf7; border:1px solid rgba(255,255,255,.2); border-radius:6px; padding:5px 7px; font:inherit; min-height:32px; margin-left:4px; max-width:100%; }
+.mc-site-pick input:disabled { opacity:.65; }
 .mc-site-pick input { width:7.5em; background:#0b0e15; color:#e6ebf7; border:1px solid rgba(255,255,255,.2); border-radius:6px; padding:5px 7px; font:inherit; min-height:32px; margin-left:4px; }
 .mc-site-pick > button { background:#13203b; color:#dce4f7; border:1px solid rgba(255,255,255,.18); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; min-height:32px; }
 .mc-site-pick > button:focus-visible, .mc-site-pick input:focus-visible { outline:2px solid #7fb0ff; outline-offset:1px; }
@@ -461,6 +463,26 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
       <div>
         <div class="mc-chart"><canvas id="mc-site-chart" role="img" aria-label="The Sun's elevation through one Mercury solar day at the chosen site, with the terrain's horizon toward the Sun"></canvas></div>
         <div class="mc-legend2"><span><i style="background:#e76624"></i>Sun's centre</span><span><i style="background:rgba(205,195,180,0.85)"></i>terrain toward the Sun</span><span><i class="dash" style="color:#cfd6ea"></i>horizon without terrain</span><span>shaded: night · white line: now</span></div>
+      </div>
+    </div>
+    <h3 id="mc-sitetemp-h" style="margin-top:18px">The ground's temperature here</h3>
+    <div class="mc-site-pick" id="mc-site-facet-row">
+      <label>Facet <select id="mc-site-facet">
+        <option value="ground">the ground's own slope (MESSENGER)</option>
+        <option value="level">level ground</option>
+        <option value="custom">a facet I set (pad, radiator…)</option>
+      </select></label>
+      <label>Slope ° <input id="mc-site-slope" type="number" step="0.1" min="0" max="89" inputmode="decimal"></label>
+      <label>Faces (azimuth °) <input id="mc-site-aspect" type="number" step="1" min="0" max="359" inputmode="decimal"></label>
+    </div>
+    <p class="mc-body" id="mc-sitetemp-status">Pick a site.</p>
+    <div class="mc-grid2">
+      <div><dl class="mc-kv" id="mc-kv-sitetemp"></dl>
+        <p class="mc-body" style="font-size:.74rem">The page's regolith column (heat flow, lunar-like regolith — assumed) driven by what this facet absorbs: the direct Sun on the TILTED surface, cut by the facet's own plane and by the terrain's horizon above; plus, from the share of its sky that is ground (the hillside it tilts toward, or the crater walls around it — the larger, never both), that ground's infrared and scattered sunlight, with the ground taken at the LEVEL-ground temperature of the same moment (an estimate: a real wall is not level ground). Level ground with no terrain is exactly the model used elsewhere on the page. Not modelled: heat flowing sideways, roughness below the 5.3 km grid (which warms the morning side of every small crater), different regolith on slopes.</p>
+      </div>
+      <div>
+        <div class="mc-chart"><canvas id="mc-site-temp" role="img" aria-label="Surface temperature through one Mercury solar day at the chosen site: the site's facet against level ground"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#e76624"></i>this facet, under its horizon</span><span><i class="dash" style="color:#cfd6ea"></i>level ground, no terrain</span><span>white line: now</span></div>
       </div>
     </div>
   </section>

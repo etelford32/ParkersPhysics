@@ -13,6 +13,9 @@
 #   mercury-tiles.mjs  the close-up tiles (M2): the COG/LZW reader on REAL
 #                   bytes from both USGS files against the uncompressed files,
 #                   the pyramid, the window, its GLSL twin, the route's failures.
+#   mercury-slope-thermal.mjs  the regolith column on a real slope (M4):
+#                   level ground is bit-identical to the level column, the
+#                   level facet under terrain is M3's sunlight, energy closes.
 #
 # The browser gates (tests/mercury.spec.js — the model and the 3D view;
 # tests/mercury-controls.spec.js — every slider, preset, switch, layer, camera
@@ -32,6 +35,7 @@ on:
       - 'tests/mercury-surface.mjs'
       - 'tests/mercury-shadow.mjs'
       - 'tests/mercury-tiles.mjs'
+      - 'tests/mercury-slope-thermal.mjs'
       - 'tests/fixtures/mercury/**'
       - 'api/mercury/**'
       - 'data/mercury/**'
@@ -55,6 +59,7 @@ on:
       - 'tests/mercury-surface.mjs'
       - 'tests/mercury-shadow.mjs'
       - 'tests/mercury-tiles.mjs'
+      - 'tests/mercury-slope-thermal.mjs'
       - 'tests/fixtures/mercury/**'
       - 'api/mercury/**'
       - 'data/mercury/**'
@@ -93,6 +98,8 @@ jobs:
         run: node tests/mercury-shadow.mjs
       - name: Close-up tiles (the LZW reader on real bytes, the pyramid, the window, the route)
         run: node tests/mercury-tiles.mjs
+      - name: Slope temperature (M4)
+        run: node tests/mercury-slope-thermal.mjs
 
   browser:
     name: Mercury page + controls (Playwright, Chromium)

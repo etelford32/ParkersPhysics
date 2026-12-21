@@ -13,12 +13,13 @@ import { sputterYield, yieldFor, REFERENCE_YIELDS, REFERENCE_META, YIELD_MODEL, 
     SOURCES, thompsonPdf, thompsonCdf, escapeEnergyEv, maxwellFluxEscapeFraction, ionEnergyKeV, TARGET } from './sputtering.js';
 import { radiationAccel, createSodiumSim, D_LINE_PROFILE, NA_AMU, residualIntensity, D_LINES } from './sodium.js';
 import { drawOrbitChart, drawYieldChart, drawEnergyChart, drawLatitudeChart, drawDayChart, drawTerminatorChart,
-    drawDepthChart, drawSpectrumChart, drawLineProfileChart, drawPathsChart, drawSiteSunChart, fmt, SERIES } from './charts.js';
+    drawDepthChart, drawSpectrumChart, drawLineProfileChart, drawPathsChart, drawSiteSunChart, drawSiteTempChart, fmt, SERIES } from './charts.js';
 import * as TH from './thermal.js';
 import * as FX from './fx.js';
 import * as SURF from './surface.js';
 import * as SH from './shadow.js';
 import * as TL from './tiles.js';
+import * as ST from './slope-thermal.js';
 import { toHalf } from '../earth-terrain-detail.js';
 import { ION_HEATING, speedKms } from './plasma.js';
 import { flyNeutral, makeIonFields, pushIon, cuspIon } from './trajectories.js';
@@ -47,6 +48,7 @@ const INLINE = {
         const t0 = performance.now(), r = SH.shadowHorizonGrid(surfaceDem, req.lonSSDeg);
         return { half: SH.horizonHalfFloats(r.H, toHalf), lonSSDeg: req.lonSSDeg, stats: r.stats, ms: performance.now() - t0 };
     },
+    sitethermal: (req) => { const t0 = performance.now(), r = ST.siteThermal(req.lat, req.lon, req.opts); return { r, ms: performance.now() - t0 }; },
     winshadow: (req) => {
         const t0 = performance.now(), r = SH.windowHorizonGrid(req.win, surfaceDem, req.lonSSDeg, { stride: req.stride });
         return { half: SH.horizonHalfFloats(r.H, toHalf), nx: r.nx, ny: r.ny, lonSSDeg: req.lonSSDeg, stats: r.stats, ms: performance.now() - t0 };
@@ -71,7 +73,7 @@ const requestMap = (req) => requestWorker('map', req).then(r => r.map);
 let pending = false, busy = false, mapReq = null, recomputes = 0;
 // Test hooks (inert unless a test sets onTraceStart): whether a recompute is queued or running, and the request the drawn map was traced for.
 window.__mercuryHooks = { busy: () => busy, settled: () => !busy && !pending && debounce == null, req: () => mapReq, recomputes: () => recomputes,
-    shadows: () => ({ ...shadowInfo, busy: shadowBusy, pending: shadowPending, lonSSNow }), site: () => siteDay,
+    shadows: () => ({ ...shadowInfo, busy: shadowBusy, pending: shadowPending, lonSSNow }), site: () => siteDay, siteThermal: () => ({ ...siteTherm, r: siteTherm.r }),
     closeup: () => closeupInfo() };
 async function recompute() {
     if (busy) { pending = true; return; }
@@ -706,6 +708,8 @@ function wire() {
         if (!g || !g.hit) { $('mc-site-note').textContent = 'The view centre is off the planet — turn the globe so it points at the ground.'; return; }
         setSite(g.hit.latDeg, ((g.subsolarLonDeg + g.hit.hDeg) % 360 + 540) % 360 - 180, 'view');
     });
+    $('mc-site-facet')?.addEventListener('change', () => { syncFacetInputs(); scheduleSiteThermal(); });
+    ['mc-site-slope', 'mc-site-aspect'].forEach(id => $(id)?.addEventListener('change', () => { if ($('mc-site-facet').value === 'custom') scheduleSiteThermal(); }));
     document.querySelectorAll('[data-site]').forEach(b => b.addEventListener('click', () => {
         const [la, lo] = b.dataset.site.split(',').map(Number); setSite(la, lo, b.textContent.trim());
     }));
@@ -771,6 +775,7 @@ function renderLedger() {
         ['Regolith thermal properties', TH.REGOLITH.source, 'gated: energy closes over the day; noon within 1% of equilibrium; a slab reproduces the analytic skin depth'],
         ['Shock heating split', ION_HEATING.source, 'the shock jump itself is exact (six conservation laws, gated)'],
         ['Mercury’s geometric albedo (the globe’s brightness)', FX.MERCURY_PHOTOMETRY.source, 'sets the level only; the shading law is the site’s airless-body one'],
+        ['Slope temperature: the ground around a facet', ST.FACET.source, 'gated: level ground with no terrain is bit-identical to the level column; the direct Sun on level ground under terrain is the shadow model’s exactly; energy closes'],
     ];
     $('mc-ledger').innerHTML = rows.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`).join('');
 }
@@ -1064,7 +1069,69 @@ function setSite(lat, lon, label) {
     siteLabel = label;
     $('mc-site-lat').value = lat.toFixed(2); $('mc-site-lon').value = lon.toFixed(2);
     siteDay = SH.siteSunDay(surfaceDem, lat, lon);
+    syncFacetInputs();
     renderSite();
+    scheduleSiteThermal();
+}
+
+// ── The ground's temperature at the site (slope-thermal.js, plan M4) ──────────
+// Two regolith columns over one solar day, in the worker: level ground with no terrain (the
+// model the rest of the page uses — the A/B) and the site's FACET under its horizon. The facet is
+// the DEM's own slope at the site (5.3 km grid, 11 km baseline), level ground, or one the reader
+// types (a lander pad, a tilted radiator…).
+const siteTherm = { r: null, busy: false, token: 0, ms: null, error: null, facet: null };
+function facetNow() {
+    const mode = $('mc-site-facet')?.value || 'ground';
+    if (mode === 'level') return { mode, slopeDeg: 0, aspectDeg: 0 };
+    if (mode === 'custom') {
+        const b = Math.min(Math.max(Number($('mc-site-slope').value) || 0, 0), 89), a = ((Number($('mc-site-aspect').value) || 0) % 360 + 360) % 360;
+        return { mode, slopeDeg: b, aspectDeg: a };
+    }
+    if (!surfaceDem || !siteDay) return { mode, slopeDeg: 0, aspectDeg: 0 };
+    const sl = SURF.slopeAt(surfaceDem, siteDay.latDeg, siteDay.lonDeg);
+    return { mode, slopeDeg: sl.slopeDeg, aspectDeg: sl.aspectDeg, baselineKm: sl.baselineKm };
+}
+function syncFacetInputs() {
+    const f = facetNow(), custom = f.mode === 'custom';
+    for (const id of ['mc-site-slope', 'mc-site-aspect']) { const el = $(id); if (el) el.disabled = !custom; }
+    if (!custom) { $('mc-site-slope').value = f.slopeDeg.toFixed(1); $('mc-site-aspect').value = Math.round(f.aspectDeg); }
+}
+async function scheduleSiteThermal() {
+    if (!siteDay) return;
+    const token = ++siteTherm.token, f = facetNow();
+    siteTherm.busy = true; siteTherm.error = null; renderSiteThermal();
+    try {
+        const out = await requestWorker('sitethermal', { lat: siteDay.latDeg, lon: siteDay.lonDeg,
+            opts: { slopeDeg: f.slopeDeg, aspectDeg: f.aspectDeg, profile: { azStepDeg: siteDay.profile.azStepDeg, el: Float32Array.from(siteDay.profile.el) } } });
+        if (token !== siteTherm.token) return;
+        siteTherm.r = out.r; siteTherm.ms = out.ms; siteTherm.facet = f;
+    } catch (err) {
+        if (token !== siteTherm.token) return;
+        siteTherm.r = null; siteTherm.error = String(err.message || err);
+    }
+    siteTherm.busy = false;
+    renderSiteThermal();
+}
+const compass = (a) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((a % 360) + 360) % 360 / 45) % 8];
+function renderSiteThermal() {
+    const host = $('mc-kv-sitetemp'); if (!host) return;
+    const st = $('mc-sitetemp-status'), r = siteTherm.r;
+    if (siteTherm.busy && !r) { st.textContent = 'Running the regolith column at this site…'; host.innerHTML = ''; return; }
+    if (siteTherm.error) { st.textContent = `The site's temperature could not be computed (${siteTherm.error}).`; host.innerHTML = ''; return; }
+    if (!r) return;
+    const f = siteTherm.facet, K = (v) => `${Math.round(v)} K (${Math.round(v - 273.15)} °C)`;
+    const facetTxt = f.slopeDeg < 0.05 ? 'level' : `${f.slopeDeg.toFixed(1)}° facing ${compass(f.aspectDeg)} (${Math.round(f.aspectDeg)}°)`;
+    st.innerHTML = `${siteTherm.busy ? 'Updating… ' : ''}Facet: <b>${facetTxt}</b> ${badge(f.mode === 'ground' ? 'measured' : 'assumed')}${f.mode === 'ground' ? ` — MESSENGER's slope over ${f.baselineKm.toFixed(0)} km` : f.mode === 'custom' ? ' — typed' : ''}; ground in its sky ${(100 * r.psi).toFixed(1)} %.`;
+    host.innerHTML = kv([
+        ['Hottest', K(r.site.max), 'modelled', `level ground, no terrain: ${K(r.level.max)}`],
+        ['Coldest', K(r.site.min), 'modelled', `level ground: ${K(r.level.min)}`],
+        ['Mean over the solar day', K(r.site.mean), 'modelled', `level ground: ${K(r.level.mean)}`],
+        ['Hours above 400 K', `${Math.round(r.hoursAbove400.site).toLocaleString('en-US')} h`, 'modelled', `level ground: ${Math.round(r.hoursAbove400.level).toLocaleString('en-US')} h`],
+        [`${(100 * r.depth.m).toFixed(0)} cm down`, `${Math.round(r.depth.min)}–${Math.round(r.depth.max)} K`, 'modelled', `mean ${Math.round(r.depth.mean)} K`],
+    ]);
+    const canvas = $('mc-site-temp');
+    const now = orbit ? SH.solarDayNow(orbit.M, lonSSNow ?? 0) : null;
+    if (canvas) drawSiteTempChart(canvas, tip, { ...r, nowDays: now, facetTxt });
 }
 function renderSite() {
     const d = siteDay; if (!d) return;
@@ -1083,6 +1150,7 @@ function renderSite() {
     ]);
     const canvas = $('mc-site-chart');
     if (canvas) drawSiteSunChart(canvas, tip, { ...d, nowDays: now });
+    if (siteTherm.r) renderSiteThermal();
 }
 
 // ── Boot ─────────────────────────────────────────────────────────────────────

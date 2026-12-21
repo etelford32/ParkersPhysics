@@ -52,7 +52,7 @@ test('boots, traces the magnetosphere in a worker and draws it, with no errors',
         return sum;
     });
     expect(lit).toBeGreaterThan(25 * 30);
-    await expect(page.locator('#mc-ledger tr')).toHaveCount(16);
+    await expect(page.locator('#mc-ledger tr')).toHaveCount(17);
     // The overlay bar and the camera bar share the top edge of the view and must not cover each other.
     const [ob, vb] = await Promise.all([page.locator('.mc-overbar').boundingBox(), page.locator('.mc-views').boundingBox()]);
     expect(ob.x + ob.width <= vb.x || ob.y + ob.height <= vb.y || vb.y + vb.height <= ob.y).toBe(true);
@@ -508,6 +508,58 @@ test('M3 the Sun at a site: the card is shadow.js siteSunDay, typed or taken fro
     expect(errors).toEqual([]);
 });
 
+// ── M4 the ground's temperature at a site (slope-thermal.js) ─────────────────────────────
+test('M4 temperature on a real slope: the card is slope-thermal.js siteThermal; level is the level column; a typed facet moves it', async ({ page }) => {
+    const errors = await boot(page);
+    const sec = page.locator('#mc-site-sec');
+    await page.waitForFunction(() => window.__mercuryHooks.siteThermal().r && !window.__mercuryHooks.siteThermal().busy, null, { timeout: 90_000 });
+    await expect(page.locator('#mc-kv-sitetemp dd')).toHaveCount(5);
+    expect(await page.locator('#mc-kv-sitetemp dd .mc-kind.mc-modelled').count()).toBe(5);
+    // The card's numbers are the kernel's, on the DEM's own slope and the site's own horizon.
+    const k = await page.evaluate(async () => {
+        const ST = await import('/js/mercury/slope-thermal.js'), SURF = await import('/js/mercury/surface.js');
+        const dem = window.__mercuryStage.surface.dem, h = window.__mercuryHooks.site(), t = window.__mercuryHooks.siteThermal();
+        const sl = SURF.slopeAt(dem, h.latDeg, h.lonDeg);
+        const r = ST.siteThermal(h.latDeg, h.lonDeg, { slopeDeg: sl.slopeDeg, aspectDeg: sl.aspectDeg, profile: h.profile });
+        return { max: r.site.max, hook: t.r.site.max, mode: t.facet.mode, slope: t.facet.slopeDeg, want: sl.slopeDeg };
+    });
+    expect(k.mode).toBe('ground');
+    expect(k.slope).toBe(k.want);
+    expect(k.hook).toBe(k.max);
+    await expect(sec).toContainText(`${Math.round(k.max)} K`);
+    // Level ground: the facet IS the level column, point for point.
+    await page.selectOption('#mc-site-facet', 'level');
+    await page.waitForFunction(() => window.__mercuryHooks.siteThermal().facet?.mode === 'level' && !window.__mercuryHooks.siteThermal().busy);
+    // Level ground keeps the site's horizon (a level floor still sits under its walls): it is the
+    // kernel with slope 0 and that horizon, and with the horizon removed it is the level column.
+    const lv = await page.evaluate(async () => {
+        const ST = await import('/js/mercury/slope-thermal.js'), h = window.__mercuryHooks.site(), r = window.__mercuryHooks.siteThermal().r;
+        const k = ST.siteThermal(h.latDeg, h.lonDeg, { profile: h.profile }), bare = ST.siteThermal(h.latDeg, h.lonDeg);
+        let same = true; for (let i = 0; i < r.steps; i++) if (!Object.is(r.Tsite[i], k.Tsite[i]) || !Object.is(bare.Tsite[i], r.Tlevel[i])) same = false;
+        return { same, slope: window.__mercuryHooks.siteThermal().facet.slopeDeg };
+    });
+    expect(lv.slope).toBe(0);
+    expect(lv.same).toBe(true);
+    // A typed facet: 30° facing south (the equator) at 27.6° N is hotter at its peak; facing north colder.
+    await page.selectOption('#mc-site-facet', 'custom');
+    expect(await page.locator('#mc-site-slope').isDisabled()).toBe(false);
+    const peak = async (aspect) => {
+        await page.fill('#mc-site-slope', '30'); await page.fill('#mc-site-aspect', String(aspect)); await page.dispatchEvent('#mc-site-aspect', 'change');
+        await page.waitForFunction((a) => { const t = window.__mercuryHooks.siteThermal(); return t.facet?.mode === 'custom' && t.facet.aspectDeg === a && !t.busy; }, aspect);
+        return page.evaluate(() => window.__mercuryHooks.siteThermal().r);
+    };
+    const south = await peak(180), north = await peak(0);
+    expect(south.site.max).toBeGreaterThan(south.level.max + 10);
+    expect(north.site.max).toBeLessThan(north.level.max - 30);
+    await expect(page.locator('#mc-sitetemp-status')).toContainText('30.0° facing N');
+    // The chart drew both lines.
+    await page.locator('#mc-site-temp').scrollIntoViewIfNeeded();
+    const inked = await page.evaluate(() => { const c = document.getElementById('mc-site-temp'), g = c.getContext('2d');
+        const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 150 && d[i + 1] < 140) n++; return n; });
+    expect(inked).toBeGreaterThan(200);
+    expect(errors).toEqual([]);
+});
+
 // ── M2 close-ups (tiles.js) ─────────────────────────────────────────────────────────────────
 // A tile server of our own: every height tile one planted level, every image tile one bright DN
 // (the baked map's median is ~100), so what the window draws and reads is unmistakable.
@@ -568,9 +620,12 @@ test('M2 close-ups: under the camera the finer tiles are fetched, drawn and read
         return c.drawn && !c.loading && c.drawn.plan.demPpd === 64 && c.stage.horizon && !c.shadow.busy; }, null, { timeout: 90_000 });
     await page.waitForTimeout(700);
     hud = await page.locator('#mc-ground').innerText();
-    const pl = (await page.evaluate(() => window.__mercuryHooks.closeup())).drawn.plan;
+    const ci = await page.evaluate(() => window.__mercuryHooks.closeup()), pl = ci.drawn.plan;
     expect(hud).toContain(`heights 665 m · image ${Math.round(TL.postingM(pl.imagePpd))} m`);
-    expect(hud).toContain("shadows from the window's 665 m heights");
+    // the march runs at the window's pixel, or every 2nd/3rd one when the window is wider than
+    // 560 nodes (the camera can settle anywhere from ~80 to ~130 km here — measured)
+    expect(ci.shadow.stride).toBeLessThanOrEqual(2);
+    expect(hud).toContain(`shadows from the window's ${Math.round(TL.postingM(64) * ci.shadow.stride)} m heights`);
     expect(errors).toEqual([]);
 });
 

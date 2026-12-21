@@ -11,7 +11,9 @@
  *   'shadow'     the horizon toward the Sun at every DEM node (shadow.js, ~1 s; again only once
  *                the Sun has moved by half the grid's margin), half floats for the GPU;
  *   'winshadow'  the same over the close-up window's finer heights (plan M2), the global DEM
- *                beyond it.
+ *                beyond it;
+ *   'sitethermal' two regolith columns at one site over a solar day — level ground and the
+ *                site's tilted, shadowed facet (slope-thermal.js, plan M4; ~0.1 s).
  * The page falls back to computing each inline when no module Worker is
  * available (and says so in its status line).
  */
@@ -19,6 +21,7 @@ import { computeMap } from './model.js';
 import { computeThermalField, terminatorCrossings, depthProfiles } from './thermal.js';
 import { shadowHorizonGrid, horizonHalfFloats, windowHorizonGrid } from './shadow.js';
 import { toHalf } from '../earth-terrain-detail.js';
+import { siteThermal } from './slope-thermal.js';
 
 let dem = null;
 
@@ -45,6 +48,9 @@ self.onmessage = (ev) => {
             const t0 = performance.now(), r = windowHorizonGrid(req.win, dem, req.lonSSDeg, { stride: req.stride });
             const half = horizonHalfFloats(r.H, toHalf);
             self.postMessage({ id, half, nx: r.nx, ny: r.ny, lonSSDeg: req.lonSSDeg, stats: r.stats, ms: performance.now() - t0 }, [half.buffer]);
+        } else if (kind === 'sitethermal') {
+            const t0 = performance.now(), r = siteThermal(req.lat, req.lon, req.opts);
+            self.postMessage({ id, r, ms: performance.now() - t0 });
         } else if (kind === 'terminator') {
             self.postMessage({ id, term: terminatorCrossings(req.M) });
         }
