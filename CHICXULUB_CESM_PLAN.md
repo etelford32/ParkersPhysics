@@ -71,8 +71,9 @@ NCAR's data archive is the cheapest path by far — see §7 decision 3.
 
 ## 4. Phases
 
-**P0 — toolchain, on this machine (no HPC yet). DONE for CAM6 + CARMA
-2026-12-21 (§5); the WACCM throughput is still to measure.** A `cesm-kpg/` container on
+**P0 — toolchain, on this machine (no HPC yet). DONE 2026-12-21 (§5): CAM6,
+CAM6 + CARMA, and WACCM6 with specified and with full chemistry all built,
+ran and were timed.** A `cesm-kpg/` container on
 the `swmf/` pattern (multi-stage, gfortran + OpenMPI + NetCDF/PnetCDF, CIME
 machine file for a generic Linux box). Gate: an out-of-the-box coarse test case
 (a few model days, a low-resolution atmosphere-only compset) builds and runs,
@@ -133,17 +134,52 @@ committed beside the figures.
 |---|---|---|---|
 | CAM6 alone (`p0-cam6-f19`, 5 days) | **193** | 0.50 | 477 (atmosphere 96 %) |
 | CAM6 + CARMA `meteor_impact`, dust radiatively active (`p0-carma-impact`, 3 days) | **273** | 0.35 | ~700 |
+| WACCM6 specified chemistry, `FWsc2000climo`, default output (`p0-waccm-sc`, 2 days) | **418** | 0.23 | 1 030 |
+| WACCM6 specified chemistry, short output list (`p0-waccm-sc-lean`, 2 days) | **406** | 0.24 | 1 002 (atmosphere 98 %) |
+| WACCM6 full chemistry, `FW2000climo`, short output list (`p0-waccm-full-lean`, 2 days) | **1 213** | 0.08 | 2 991 (atmosphere 99 %) |
+
+![P0 cost](cesm-kpg/results/p0-cost.png)
 
 What follows from that, and what does NOT yet:
 - CARMA's 42 size-bin tracers cost +41 % on CAM6 — measured.
-- **WACCM is NOT measured yet.** The plan's configuration (§3) is WACCM4 +
-  CARMA; WACCM's 66+ levels and chemistry cost several times CAM [memory].
-  Measuring it is P0's remaining step (more input data, ~1 h per model day
-  on 4 cores).
-- A low-top ensemble at the measured rate: 24 members × 15 years × 273 ≈
-  **98 000 core-hours** (an NSF ACCESS "Explore"/"Discover" scale request
-  [memory]); WACCM multiplies that by its measured factor once known. The
-  deep-ocean spin-up (P2) is not in it.
+- **WACCM6 full chemistry costs 6.3× CAM6 and 3.0× WACCM6 with specified
+  chemistry — measured.** Against published numbers (Gettelman et al. 2019,
+  ~1°, NCAR's machines [search]): WACCM6 ~7× CAM6 (Danabasoglu et al. 2020
+  quote ~22 700 core-hours per year) and specified chemistry ~4× cheaper than
+  full (their table: 5 700 vs 21 000–30 000). Our ratios sit just below
+  theirs. Our absolute numbers are ~19× smaller: 1.9° has a quarter of the
+  columns of 1° (both use a 30-minute step); the rest is machine, layout and
+  scaling, not separated here.
+- **Output is a few per cent:** WACCM6's default history (hundreds of 3-D
+  fields) costs 3 % over a nine-field list (418 vs 406).
+- **Full chemistry does not fit in 15 GB.** Four ranks were OOM-killed at
+  ~4 GB each, two ranks at ~8 GB each, and a nine-field output list did not
+  change that: the memory is the model, not its output. With a 12 GB swap file
+  it started (peak ≈ 13.2 GB RAM + 2.4 GB swap) and the timed part was CPU-bound
+  (0 % I/O wait; ~100 MB swapped back in over 100 minutes), so its timing is the
+  model's. Plan **≥ 4 GB per rank** on the HPC target (a 1° run needs more).
+- **Two configurations were tried and abandoned, recorded so nobody retries
+  them blind:** WACCM6 at 4°×5° (no `GBXAR` on CESM 2.1.3's 4×5 topography
+  file; with the old orographic gravity-wave scheme instead, the FV dynamics
+  failed with crossing Lagrangian levels within 12 steps from the old CESM1
+  initial state), and `FW2000climo` as shipped: its `SSTICE_DATA_FILENAME`
+  names `atm/cam/sst/f2000.waccm-mam3_*.nc`, which does not exist on NCAR's
+  server (that file is a WACCM initial state in `atm/waccm/ic/`) — `run-p0.sh`'s
+  `P0_XMLCHANGE` gives it the 2000 climatological SST that `FWsc2000climo` uses.
+- **WACCM4 itself was NOT timed.** CESM 2.1.3 carries WACCM4 physics only as
+  `FW4madHIST` / `FW4madSD` (historical and specified-dynamics compsets), not
+  as a 2000 time-slice. It also ships `waccm_carma_bc_2013_cam4`, a WACCM4 +
+  CARMA black-carbon use case with its own initial state (5 Tg of soot over
+  India–Pakistan) [measured: in the source tree] — the nearest ready-made
+  relative of the published K-Pg soot runs, and the natural first step of P1.
+- **The ensemble, re-estimated (NOT measured as one run):** WACCM6 full
+  chemistry + CARMA ≈ 1 213 + CARMA's cost. CARMA added 80 core-hours a year to
+  32-level CAM6; scaled by levels (70/32) that is ~175, so **~1 400 core-hours
+  per simulated year** at 1.9° [estimate]. 24 members × 15 years × 1 400 ≈
+  **500 000 core-hours** (an ACCESS "Accelerate" or NCAR university-allocation
+  scale request [memory]); specified chemistry would be ~600 × 360 ≈ 220 000,
+  but it cannot destroy ozone, which is one of the results. The deep-ocean
+  spin-up (P2) is not in either.
 - Per-core speed on an HPC node will differ from this VM; the core-hour
   figure is the portable one, and P1's first job is to re-measure on the
   target machine.

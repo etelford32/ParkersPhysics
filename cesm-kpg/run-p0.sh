@@ -19,6 +19,12 @@ cd "$CASEDIR"
 ./xmlchange NTASKS=$NTASKS,NTHRDS=1,ROOTPE=0
 ./xmlchange STOP_OPTION=ndays,STOP_N=$STOP_N,REST_OPTION=never,DOUT_S=FALSE
 [ -n "$CAMOPTS" ] && ./xmlchange --append CAM_CONFIG_OPTS="$CAMOPTS"
+# Optional extra xmlchange settings (P0_XMLCHANGE="A=b,C=d"). FW2000climo in
+# CESM 2.1.3 points SSTICE_DATA_FILENAME at atm/cam/sst/f2000.waccm-mam3_*.nc,
+# which does not exist on NCAR's server (that file is a WACCM initial state
+# under atm/waccm/ic/): the WACCM P0 run gives it the 2000 climatological SST
+# that FWsc2000climo uses.
+[ -n "${P0_XMLCHANGE:-}" ] && ./xmlchange "$P0_XMLCHANGE"
 # Optional per-case namelist additions, committed beside this script.
 [ -f /work/user_nl/$CASE.cam ] && cat /work/user_nl/$CASE.cam >> user_nl_cam
 ./case.setup
