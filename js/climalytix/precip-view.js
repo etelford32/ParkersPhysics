@@ -133,9 +133,9 @@ export function mountPrecipOutlook(root, deps) {
         const m = P.model;
         return {
             state: P.state, why: P.why, run: m?.run ?? null, gauge: m?.gauge?.id ?? null,
-            days: m?.days?.map((d) => ({ lead: d.lead, date: d.date, past: d.past, ok: d.outlook.ok, reason: d.outlook.reason ?? null,
+            days: m?.days?.map((d) => ({ lead: d.lead, date: d.date, past: d.past, ok: d.outlook.ok, reason: d.outlook.reason ?? null, forecast: d.forecast, fallback: d.fallback,
                 pWet: d.outlook.pWet ?? null, membersWet: d.membersWet })) ?? [],
-            weeks: m?.weeks?.map((w) => ({ week: w.week, ok: w.outlook.ok, reason: w.outlook.reason ?? null, tilt: w.outlook.tilt ?? null })) ?? [],
+            weeks: m?.weeks?.map((w) => ({ week: w.week, ok: w.outlook.ok, reason: w.outlook.reason ?? null, tilt: w.outlook.tilt ?? null, forecast: w.forecast, fallback: w.fallback })) ?? [],
         };
     }
 

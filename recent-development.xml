@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Sun, 20 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Mon, 21 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Rain odds now come from the ECMWF ensemble, after it won a head-to-head test</title>
+      <link>https://parkersphysics.com/recent-development.html#rain-odds-ecmwf</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#rain-odds-ecmwf</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The daily rain odds on Climalytix and EarthView now come from the European ECMWF ensemble instead of NOAA&amp;#39;s GEFS. We scored both the same way, on the same 834 rain gauges and 91 forecasts, and ECMWF was better on every day from 1 to 13.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Chance of a wet day, scored against each gauge&amp;#39;s own normal: 0.43 on day 1 instead of 0.39, 0.25 on day 5 instead of 0.19, about a day and a half of extra lead.&lt;/li&gt;&lt;li&gt;Averaging the two models did not beat ECMWF alone, so we did not ship a blend.&lt;/li&gt;&lt;li&gt;ECMWF&amp;#39;s free data stops at 15 days, so weeks 2 to 4 still come from GEFS. If ECMWF has no run, GEFS answers with its own calibration and the card says so.&lt;/li&gt;&lt;li&gt;Every card names the model behind its numbers and credits ECMWF&amp;#39;s open data (CC BY 4.0). The validation page now draws both models&amp;#39; skill side by side.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/validation.html&quot;&gt;Open validation.html&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Physics you can check: a new homepage line and a public validation record</title>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Research</category>
       <description>&lt;p&gt;A new workspace for a single location: the reanalysis record, the current forecast, climate indices and geomagnetic activity on one shared time axis, under a map of temperature, airflow, air quality and terrain.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Series are aligned by instant and never upsampled; a gap is drawn as a gap, not as zero.&lt;/li&gt;&lt;li&gt;The forecast comes from our own archive of NOAA&amp;#39;s GFS model. When that archive is unavailable the page says so and substitutes nothing.&lt;/li&gt;&lt;li&gt;Map layers include 10 m airflow, PM2.5, elevation and slope, sun exposure, orographic lift, slope winds, thermals and storm ingredients — each with its assumptions stated beside it.&lt;/li&gt;&lt;li&gt;Public data only.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Glacier Watch: 48 glaciers tracked from orbit</title>
-      <link>https://parkersphysics.com/recent-development.html#glacier-watch</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#glacier-watch</guid>
-      <pubDate>Sun, 08 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;A new page follows 48 glaciers with NASA ITS_LIVE satellite velocities — a decade of annual speeds plus image pairs from the last few weeks — beside WGMS mass-balance records, and lists every one of Earth&amp;#39;s 274,531 glaciers from the RGI 7.0 inventory.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&amp;quot;Faster than usual&amp;quot; is judged against each glacier&amp;#39;s own seasonal cycle and needs to clear the measurement error.&lt;/li&gt;&lt;li&gt;Where a glacier moves too slowly for the satellites to resolve, the page says that instead of plotting noise.&lt;/li&gt;&lt;li&gt;Ice thickness and bed shape are a model inverted from the observed speed, and are labelled as a model everywhere.&lt;/li&gt;&lt;li&gt;Missing mass-balance years are left as gaps and never counted as zero change.&lt;/li&gt;&lt;li&gt;Also an EarthView layer: tracked glaciers, and the full inventory on the globe.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/glacier-watch.html&quot;&gt;Open Glacier Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

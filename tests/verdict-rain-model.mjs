@@ -124,13 +124,19 @@ const X0 = 30, X1 = 830;
 {
     // which model answered is SAID, and a fallback to GEFS is said too
     const line = sourcesLine(model);
+    // this model has only a GEFS run, and the shipped calibration's days are ECMWF-fitted: GEFS's fallback, said
     assert.match(line, /^Days: NOAA's GEFS ensemble, run of .+\. Weeks: NOAA's GEFS ensemble/);
-    assert.ok(!/ECMWF/.test(line), 'a v2 calibration never names ECMWF');
+    assert.match(line, /ECMWF had no run, so GEFS answers with its own \(lower\) calibration\.$/);
+    const clean = { ...model, days: model.days.map((d) => ({ ...d, fallback: false })), weeks: model.weeks.map((w) => ({ ...w, fallback: false })) };
+    assert.ok(!/ECMWF/.test(sourcesLine(clean)), 'nothing from ECMWF, no fallback: ECMWF is not named');
     const fake = { ...model, runs: { gefs: model.runs.gefs, ecmwf: { runMs: model.runMs + DAY_MS, freshness: 'fresh' } },
-                   days: model.days.map((d) => ({ ...d, forecast: 'ecmwf' })) };
+                   days: model.days.map((d) => ({ ...d, forecast: 'ecmwf', fallback: false })) };
     assert.match(sourcesLine(fake), /Days: the ECMWF ensemble \(ECMWF open data, CC BY 4\.0\), run of /);
     const fell = { ...model, days: model.days.map((d) => ({ ...d, fallback: true })) };
     assert.match(sourcesLine(fell), /ECMWF had no run, so GEFS answers with its own \(lower\) calibration/);
+    const offByADay = { ...fake, weeks: model.weeks.map((w) => ({ ...w, fallback: w.week === 1 })) };
+    assert.match(sourcesLine(offByADay), /Week 1: GEFS with its own \(lower\) calibration, because ECMWF's newest run does not cover those dates/);
+    assert.ok(!/had no run/.test(sourcesLine(offByADay)), 'ECMWF did run: never say it did not');
     assert.equal(rainCardView(model).sources, line);
     const lane = rainLane(fake, { t0: model.runMs, t1: model.runMs + 30 * DAY_MS }, 0, 1000, 0);
     assert.match(laneText(lane.find((c) => c.kind === 'day')), /calibrated ECMWF/);

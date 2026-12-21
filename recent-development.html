@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 97 updates, logged sprint by sprint, last updated Dec 20, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Physics you can check: a new homepage line and a public validation record.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Physics you can check: a new homepage line and a public validation record.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 98 updates, logged sprint by sprint, last updated Dec 21, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Rain odds now come from the ECMWF ensemble, after it won a head-to-head test.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Rain odds now come from the ECMWF ensemble, after it won a head-to-head test.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>97</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 20, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>98</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 21, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>22</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>7</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>16</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="physics-you-can-check" data-kind="improvement" data-section="research">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>22</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>7</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>17</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="rain-odds-ecmwf" data-kind="improvement" data-section="earth-orbit">
+  <div class="rd-entry-date"><time datetime="2026-12-21">Dec 21</time></div>
+  <div class="rd-entry-icon" aria-hidden="true">null</div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-improvement">Improvement</span><span class="rd-section">Earth</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#rain-odds-ecmwf" class="rd-anchor" title="Link to this update">Rain odds now come from the ECMWF ensemble, after it won a head-to-head test</a></h3>
+    <p class="rd-entry-summary">The daily rain odds on Climalytix and EarthView now come from the European ECMWF ensemble instead of NOAA&#39;s GEFS. We scored both the same way, on the same 834 rain gauges and 91 forecasts, and ECMWF was better on every day from 1 to 13.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(4)</span></summary><ul><li>Chance of a wet day, scored against each gauge&#39;s own normal: 0.43 on day 1 instead of 0.39, 0.25 on day 5 instead of 0.19, about a day and a half of extra lead.</li><li>Averaging the two models did not beat ECMWF alone, so we did not ship a blend.</li><li>ECMWF&#39;s free data stops at 15 days, so weeks 2 to 4 still come from GEFS. If ECMWF has no run, GEFS answers with its own calibration and the card says so.</li><li>Every card names the model behind its numbers and credits ECMWF&#39;s open data (CC BY 4.0). The validation page now draws both models&#39; skill side by side.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="climalytix.html">Open Climalytix <span aria-hidden="true">&rarr;</span></a><a class="rd-open" href="earth.html">Open EarthView <span aria-hidden="true">&rarr;</span></a><a class="rd-open" href="validation.html">Open validation.html <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="physics-you-can-check" data-kind="improvement" data-section="research">
   <div class="rd-entry-date"><time datetime="2026-12-20">Dec 20</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg></div>
   <div class="rd-entry-body">
@@ -395,7 +405,7 @@
   <div class="rd-entry-date"><time datetime="2026-12-06">Dec 6</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
   <div class="rd-entry-body">
-    <div class="rd-entry-meta"><span class="rd-kind rd-kind-layer">Layer</span><span class="rd-section">Deep Space</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-layer">Layer</span><span class="rd-section">Deep Space</span></div>
     <h3 class="rd-entry-title"><a href="#exoplanet-history" class="rd-anchor" title="Link to this update">Exoplanet Simulator: watch a planet live its whole life</a></h3>
     <p class="rd-entry-summary">A new &quot;Through time&quot; panel grows any planet&#39;s history, from the disk of gas and dust its star was born in to a billion years past today, and lets you scrub or play through it in 3D: the star brightening, the plates drifting, the oceans filling and the climate holding steady (or not).</p>
     <details class="rd-details"><summary>What changed <span class="rd-dim">(6)</span></summary><ul><li>It opens on the disk: dust and gas circling the young star, a planet assembling from it, giant impacts flashing, and a molten surface that freezes once the last impact is over.</li><li>The star changes as it ages. Young stars are far brighter while they contract, and the Sun started about 30 % fainter than today. A red dwarf like TRAPPIST-1 spends its first billion years so bright that a planet in its habitable zone today can boil off several oceans first; the page shows that loss, and the water coming back out of the rock afterwards.</li><li>Plates drift through time: ridges open new ocean floor, trenches swallow old floor, continents collide and raise mountain ranges that slowly wear down, and the plate boundaries are redrawn every 150–300 million years. Continents grow at volcanic arcs.</li><li>A carbon-dioxide thermostat keeps the climate in range: when the star is faint, CO₂ builds up; as it brightens, rain and rock pull CO₂ out of the air. Earth&#39;s history comes out at about 288 K and close to pre-industrial CO₂ today, with far more CO₂ early on, which is how it got past the faint young Sun.</li><li>Five small charts on one time axis show the starlight, temperature, CO₂, water and continents, with a list of key moments you can jump to. The past is labelled a reconstruction and anything after today a projection.</li><li>The disk, the impacts and the magma ocean are a sketch of planet-formation results, and the other coefficients were written from memory and are marked unverified. The history lands on today&#39;s star, water and continent area, but its plates have moved for billions of years, so its coastlines are its own.</li></ul></details>
@@ -405,7 +415,7 @@
   <div class="rd-entry-date"><time datetime="2026-12-06">Dec 6</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4"/><path d="M12 3.8c2.4 2.3 3.6 5.1 3.6 8.2s-1.2 5.9-3.6 8.2c-2.4-2.3-3.6-5.1-3.6-8.2S9.6 6.1 12 3.8z"/></svg></div>
   <div class="rd-entry-body">
-    <div class="rd-entry-meta"><span class="rd-kind rd-kind-fix">Fix</span><span class="rd-section">Earth</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-fix">Fix</span><span class="rd-section">Earth</span></div>
     <h3 class="rd-entry-title"><a href="#earthview-card-sooner" class="rd-anchor" title="Link to this update">EarthView: the location card appears seconds sooner, and Storm Watch is never buried</a></h3>
     <p class="rd-entry-summary">EarthView&#39;s location card used to wait until every image on the page had finished loading, which on a slow connection or phone could be 20 seconds or more. It now starts as soon as the globe is up. Visitors who had once dragged the Storm Watch panel could find it hidden under the card for good; a panel left mostly covered is now moved back beside the card.</p>
     <details class="rd-details"><summary>What changed <span class="rd-dim">(2)</span></summary><ul><li>Measured before the change: the card showed after 18 to 28 seconds in a test browser. It now shows when the page&#39;s own code is ready, without waiting for the satellite images still downloading.</li><li>We also measured how accurate a month-long rain forecast can be, against real rain gauges: useful daily for about ten days, weekly odds with a small edge out to four weeks. That work comes next.</li></ul></details>

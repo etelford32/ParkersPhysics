@@ -79,8 +79,13 @@ export function sourcesLine(model) {
     };
     const live = model.days.filter((d) => !d.past);
     const bits = [part('Days', live), part('Weeks', model.weeks)].filter(Boolean);
-    const fell = [...live, ...model.weeks].some((x) => x.fallback);
-    if (fell) bits.push('ECMWF had no run, so GEFS answers with its own (lower) calibration');
+    const fell = [...live, ...model.weeks].filter((x) => x.fallback);
+    if (fell.length && !model.runs?.ecmwf) bits.push('ECMWF had no run, so GEFS answers with its own (lower) calibration');
+    else if (fell.length) {
+        // ECMWF ran, but its newest run is a day off the GEFS weeks' dates (a week is the bake's 7 lead days)
+        const what = fell.map((x) => (x.week ? `week ${x.week}` : `day ${x.lead}`)).join(', ');
+        bits.push(`${what[0].toUpperCase()}${what.slice(1)}: GEFS with its own (lower) calibration, because ECMWF's newest run does not cover those dates as a calibrated lead`);
+    }
     return bits.length ? `${bits.join('. ')}.` : null;
 }
 

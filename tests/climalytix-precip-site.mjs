@@ -14,6 +14,17 @@ import { dailyOutlook, weeklyOutlook } from '../js/precip-outlook.js';
 import { doyIndex } from '../js/precip-normals.js';
 
 const cal = JSON.parse(readFileSync(new URL('../data/precip/calibration.json', import.meta.url)));
+// The SHIPPED calibration (v3: ECMWF rows with GEFS fallbacks) and its GEFS-only view —
+// every ECMWF row replaced by its own fallback — for the single-model checks below.
+const shipped = cal;
+const gcal = JSON.parse(JSON.stringify(cal));
+for (const list of [gcal.daily, gcal.weekly]) {
+    list.forEach((r, i) => {
+        if (r.forecast !== 'ecmwf') return;
+        list[i] = r.fallback ? { ...r, ...r.fallback } : { ...r, forecast: 'gefs' };
+        delete list[i].fallback;
+    });
+}
 let n = 0;
 const ok = (name) => { n++; console.log('  ok', name); };
 
@@ -61,7 +72,7 @@ const gauge = { id: 'TEST0000001', km: 12.5, lat: 40, lon: -105, elev: 1600,
                 wet: flat(300), heavy: flat(40), wkm: flat(120), q1: flat(40), q2: flat(150) };
 const site = { lat: 40, lon: -105 };
 {
-    const m = buildPrecipOutlook({ body, site, gauge, samples, cal, today: '2026-12-08' });
+    const m = buildPrecipOutlook({ body, site, gauge, samples, cal: gcal, today: '2026-12-08' });
     assert.equal(m.state, 'ok');
     assert.equal(m.shiftH, 6);
     assert.equal(m.days.length, 10);
@@ -69,7 +80,7 @@ const site = { lat: 40, lon: -105 };
     assert.equal(m.days[0].past, true, 'a day before the site’s today is marked past');
     assert.equal(m.days[1].past, false);
     for (const d of m.days) {
-        const want = dailyOutlook(cal, { lead: d.lead, lat: 40, ensMeanMm: 4, climWet: 0.3, climHeavy: 0.04 });
+        const want = dailyOutlook(gcal, { lead: d.lead, lat: 40, ensMeanMm: 4, climWet: 0.3, climHeavy: 0.04 });
         assert.equal(d.ensMeanMm, 4);
         assert.deepEqual(d.outlook, want, `day ${d.lead} must be precip-outlook's own answer`);
         assert.deepEqual(d.membersWet, { wet: 2, of: 5 }, 'members 3 and 4 (1.2, 1.6 mm) reach 1 mm');
@@ -79,7 +90,7 @@ const site = { lat: 40, lon: -105 };
         assert.equal(w.ensWeekMm, 28);
         assert.equal(w.normalMm, 12);
         assert.deepEqual(w.normalRange, [4, 15]);
-        assert.deepEqual(w.outlook, weeklyOutlook(cal, { week: w.week, ensWeekMm: 28, climWeekMm: 12 }));
+        assert.deepEqual(w.outlook, weeklyOutlook(gcal, { week: w.week, ensWeekMm: 28, climWeekMm: 12 }));
     }
     assert.equal(m.weeks[3].from, '2026-12-28');
     assert.equal(m.weeks[3].to, '2027-01-03');
@@ -89,20 +100,20 @@ const site = { lat: 40, lon: -105 };
 
 // 4 ── refusals carry through, never a zero ──────────────────────────────────
 {
-    const none = buildPrecipOutlook({ body, site, gauge: null, samples, cal, today: '2026-12-08' });
+    const none = buildPrecipOutlook({ body, site, gauge: null, samples, cal: gcal, today: '2026-12-08' });
     assert.ok(none.days.every((d) => !d.outlook.ok && d.outlook.reason === 'no-normal'));
     assert.ok(none.weeks.every((w) => !w.outlook.ok && w.outlook.reason === 'no-normal'));
     assert.ok(none.days.every((d) => d.ensMeanMm === 4), 'the ensemble total is still there to show');
     const holed = { ...body, series: { ...series, precipMm: series.precipMm.map((v, i) => (i === 30 ? null : v)) } };
-    const h = buildPrecipOutlook({ body: holed, site, gauge, samples, cal, today: '2026-12-08' });
+    const h = buildPrecipOutlook({ body: holed, site, gauge, samples, cal: gcal, today: '2026-12-08' });
     const gapDay = h.days.find((d) => d.ensMeanMm == null);
     assert.equal(gapDay.outlook.reason, 'no-forecast');
     assert.equal(h.weeks[0].outlook.reason, 'no-forecast', 'a week with a missing day refuses');
     assert.ok(h.weeks[1].outlook.ok);
-    const down = buildPrecipOutlook({ body: { series: null, reasons: ['no_run_published'] }, site, gauge, samples, cal });
+    const down = buildPrecipOutlook({ body: { series: null, reasons: ['no_run_published'] }, site, gauge, samples, cal: gcal });
     assert.deepEqual([down.state, down.reasons[0]], ['down', 'no_run_published']);
     const noMembers = { ...body, series: { precipMm: series.precipMm } };
-    assert.equal(buildPrecipOutlook({ body: noMembers, site, gauge, samples, cal }).days[0].membersWet, null);
+    assert.equal(buildPrecipOutlook({ body: noMembers, site, gauge, samples, cal: gcal }).days[0].membersWet, null);
     ok('no gauge ⇒ no-normal; a hole ⇒ no-forecast for that day and its week; archive down ⇒ state down');
 }
 
@@ -111,7 +122,7 @@ const site = { lat: 40, lon: -105 };
     // A v3-shaped calibration from the real one: days 1–10 and week 1 "fitted on ECMWF"
     // (the real coefficients, nudged so the two models give DIFFERENT odds for the same
     // total), with the real GEFS rows kept whole as the fallback.
-    const v3 = JSON.parse(JSON.stringify(cal));
+    const v3 = JSON.parse(JSON.stringify(gcal));
     const nudge = (w) => Object.fromEntries(Object.entries(w).map(([z, c]) => [z, [c[0] + 0.7, c[1], c[2]]]));
     for (const r of v3.daily.filter((r) => r.wet)) {
         const fb = { source: r.source, zoned: r.zoned, skill_oos: { ...r.skill_oos, bss_wet: r.skill_oos.bss_wet - 0.04 },
@@ -165,9 +176,9 @@ const site = { lat: 40, lon: -105 };
     assert.equal(gdown.weeks[0].forecast, 'ecmwf');
     assert.ok(gdown.weeks.slice(1).every((w) => !w.outlook.ok && w.outlook.reason === 'no-forecast'));
     // A v2 (all-GEFS) calibration with an ECMWF body: ECMWF is never used — nothing is calibrated on it
-    const v2 = buildPrecipOutlook({ body, ecmwf: ecmwfBody(1, 2.0), site, gauge, samples, cal, today: '2026-12-08' });
+    const v2 = buildPrecipOutlook({ body, ecmwf: ecmwfBody(1, 2.0), site, gauge, samples, cal: gcal, today: '2026-12-08' });
     assert.ok(v2.days.every((d) => d.forecast === 'gefs' && !d.fallback && d.modelLead === d.lead), 'anchored on GEFS, every day its own lead');
-    assert.deepEqual(v2.days.map((d) => d.outlook), m.days.map((_, i) => dailyOutlook(cal, { lead: i + 1, lat: 40, ensMeanMm: 4, climWet: 0.3, climHeavy: 0.04 })));
+    assert.deepEqual(v2.days.map((d) => d.outlook), m.days.map((_, i) => dailyOutlook(gcal, { lead: i + 1, lat: 40, ensMeanMm: 4, climWet: 0.3, climHeavy: 0.04 })));
     // and where days ARE anchored on ECMWF but a lead's row is GEFS-fitted, GEFS answers at ITS lead for that date
     const mixed = JSON.parse(JSON.stringify(v3));
     const r5 = mixed.daily[4]; Object.assign(r5, r5.fallback); delete r5.fallback;     // lead 5: GEFS-fitted only
@@ -178,6 +189,20 @@ const site = { lat: 40, lon: -105 };
     assert.deepEqual([d12.forecast, d12.fallback, d12.modelLead], ['gefs', true, 6]);   // GEFS lead 6's fallback row answers
     assert.deepEqual(d12.outlook, dailyOutlook(mixed, { lead: 6, lat: 40, ensMeanMm: 4, climWet: 0.3, climHeavy: 0.04, model: 'fallback' }));
     ok('two models: ECMWF rows only on ECMWF totals, GEFS rows (or the fallback) only on GEFS totals, each at its own lead');
+}
+
+// 6 ── the SHIPPED calibration: ECMWF answers days 1–10 when it has a run, GEFS's fallback when not ──
+{
+    const eLeads = Array.from({ length: 60 }, (_, i) => 6 * (i + 1));
+    const E = { run: 'e', runMs: runMs + 86_400_000, leadsH: eLeads, freshness: 'fresh', series: { precipMm: eLeads.map(() => 2.0) } };
+    const withE = buildPrecipOutlook({ body, ecmwf: E, site, gauge, samples, cal: shipped, today: '2026-12-08' });
+    assert.ok(withE.days.every((d) => d.forecast === 'ecmwf' && !d.fallback && d.outlook.ok));
+    const noE = buildPrecipOutlook({ body, site, gauge, samples, cal: shipped, today: '2026-12-08' });
+    assert.ok(noE.days.every((d) => d.forecast === 'gefs' && d.fallback && d.outlook.ok), 'no ECMWF run: every day from GEFS\'s own rows');
+    assert.deepEqual(noE.days.map((d) => d.outlook.pWet), buildPrecipOutlook({ body, site, gauge, samples, cal: gcal, today: '2026-12-08' }).days.map((d) => d.outlook.pWet),
+        'the fallback IS the GEFS calibration');
+    assert.ok(withE.days[1].skill.bss > noE.days[1].skill.bss, 'the ECMWF row carries the higher measured skill');
+    ok('shipped calibration: ECMWF days when it has a run; otherwise GEFS\'s own rows, at GEFS\'s skill');
 }
 
 console.log(`climalytix-precip-site: ${n} checks passed`);

@@ -222,15 +222,20 @@ export const RECEIPTS = Object.freeze([
       page: 'climalytix.html', pageLabel: 'Climalytix',
       data: { file: 'data/precip/calibration.json', values: (d) => {
           const at = (k) => d.daily.find((r) => r.lead_day === k).skill_oos.bss_wet;
-          return { d1: at(1), d5: at(5), d10: at(10), n: d.daily[0].n_oos };
+          const g = (k) => d.daily.find((r) => r.lead_day === k).skill_oos.bss_wet_gefs ?? null;
+          return { d1: at(1), d5: at(5), d10: at(10), n: d.daily[0].n_oos, g1: g(1), g5: g(5), g10: g(10) };
       } },
-      result: (v) => `Brier skill ${n(v.d1, 3)} on day 1, ${n(v.d5, 3)} on day 5, ${n(v.d10, 3)} on day 10 (about ${n(v.n, 0)} gauge-days per lead). Past day 10 the site shows no daily rain numbers, because there is no skill to show.`,
+      result: (v) => `Brier skill ${n(v.d1, 3)} on day 1, ${n(v.d5, 3)} on day 5, ${n(v.d10, 3)} on day 10 (about ${n(v.n, 0)} gauge-days per lead)`
+          + (v.g5 != null ? `, from the ECMWF ensemble; NOAA's GEFS, scored the same way on the same gauges, reaches ${n(v.g1, 3)}, ${n(v.g5, 3)} and ${n(v.g10, 3)} and is kept only as the fallback.` : '.')
+          + ' Past day 10 the site shows no daily rain numbers, because there is no skill to show.',
       status: () => 'range',
       chart: (d) => ({
           kind: 'lines', title: 'Will it rain? Skill by days ahead', yLabel: 'Brier skill score (0 = no better than climatology)',
           xLabels: d.daily.map((r) => String(r.lead_day)), xTitle: 'days ahead', zero: true,
           series: [
-              { name: 'calibrated forecast', values: d.daily.map((r) => r.skill_oos.bss_wet) },
+              { name: 'shipped forecast', values: d.daily.map((r) => r.skill_oos.bss_wet) },
+              ...(d.daily.some((r) => r.skill_oos.bss_wet_gefs != null)
+                  ? [{ name: 'GEFS alone', values: d.daily.map((r) => r.skill_oos.bss_wet_gefs ?? r.skill_oos.bss_wet) }] : []),
               { name: 'no-forecast control', values: d.daily.map((r) => r.skill_oos.bss_wet_no_forecast_control ?? 0) },
           ] }) },
     { id: 'rain-weekly', group: 'weather', gate: 'precip-outlook',

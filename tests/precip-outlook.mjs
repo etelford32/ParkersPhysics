@@ -155,13 +155,29 @@ ok('tilt only at ≥ 40 %; tercile probabilities sum to 1');
     assert.ok(cal.weekly.every((r) => r.skill_oos.rpss > -0.02), 'no shipped week is worse than chance out of sample');
     ok(`skill falls with lead (BSS d1 ${d(1)}, d5 ${d(5)}, d10 ${d(10)}); week 4 trusts a signal less than week 1`);
 }
-// 5 ── the two-candidate rule (slice 2) ──────────────────────────────────────
+// 5 ── the candidate rule (slice 2: two GEFS fits; v3: + ECMWF) ─────────────
 {
-    assert.ok(cal.training.candidates?.reforecast && cal.training.candidates?.operational, 'both candidates recorded');
+    assert.ok(cal.training.candidates?.reforecast && cal.training.candidates?.operational, 'both GEFS candidates recorded');
+    const gefsBest = (s) => Math.max(s.bss_wet_reforecast_fit, s.bss_wet_operational_fit);
     for (const r of cal.daily) {
-        const s = r.skill_oos, best = Math.max(s.bss_wet_reforecast_fit, s.bss_wet_operational_fit);
-        assert.equal(s.bss_wet, best, `day ${r.lead_day}: the shipped score must be the better candidate's`);
-        assert.equal(r.source, s.bss_wet_reforecast_fit >= s.bss_wet_operational_fit ? 'reforecast' : 'operational');
+        const s = r.skill_oos;
+        const fit = { ecmwf: s.bss_wet_ecmwf_fit ?? -Infinity, gefs: gefsBest(s) };
+        assert.equal(r.forecast, fit.ecmwf > fit.gefs ? 'ecmwf' : 'gefs', `day ${r.lead_day}: the better model ships`);
+        assert.equal(s.bss_wet, Math.max(fit.ecmwf, fit.gefs), `day ${r.lead_day}: the shipped score must be the better candidate's`);
+        if (r.forecast === 'ecmwf') {
+            assert.equal(r.source, 'ecmwf');
+            assert.equal(s.bss_wet_gefs, gefsBest(s), 'the GEFS score beside it is the better GEFS fit');
+            assert.ok(r.lead_day <= 13, 'ECMWF open data stops at 360 h: no ECMWF row past day 13');
+            if (r.wet) {
+                const fb = r.fallback;
+                assert.ok(fb?.wet && fb.amount_map && fb.forecast === 'gefs', `day ${r.lead_day}: an ECMWF row keeps its GEFS fallback whole`);
+                assert.equal(fb.skill_oos.bss_wet, gefsBest(s), 'the fallback carries its OWN score');
+                assert.equal(fb.source, s.bss_wet_reforecast_fit >= s.bss_wet_operational_fit ? 'reforecast' : 'operational');
+            }
+        } else {
+            assert.equal(r.source, s.bss_wet_reforecast_fit >= s.bss_wet_operational_fit ? 'reforecast' : 'operational');
+            assert.ok(!r.fallback, 'a GEFS row has no fallback');
+        }
         assert.equal(r.amount_source, r.source, 'the amount map follows the probability model, never chosen by MAE');
         if (r.lead_day <= DAILY_MAX_LEAD) {
             assert.ok(s.bss_wet > s.bss_wet_no_forecast_control + 0.01,
@@ -171,14 +187,22 @@ ok('tilt only at ≥ 40 %; tercile probabilities sum to 1');
     }
     for (const r of cal.weekly) {
         const s = r.skill_oos;
-        assert.equal(s.rpss, Math.max(s.rpss_reforecast_fit, s.rpss_operational_fit));
+        const g = Math.max(s.rpss_reforecast_fit, s.rpss_operational_fit);
+        assert.equal(s.rpss, Math.max(g, s.rpss_ecmwf_fit ?? -Infinity));
+        if (r.forecast === 'ecmwf') assert.ok(r.fallback?.above && r.fallback.skill_oos.rpss === g && r.week === 1);
         assert.ok(Number.isFinite(s.rpss_no_forecast_control), 'the forecast-free control is recorded');
     }
     // The control is the honest floor: week 4's margin over it is small. If a re-bake
     // ever shows week 4 far above its control, look for leakage before celebrating.
     const w4 = cal.weekly.find((r) => r.week === 4).skill_oos;
     assert.ok(w4.rpss - w4.rpss_no_forecast_control < 0.05, 'week 4 margin over the forecast-free control is implausibly large');
-    ok('shipped = better candidate on 2025–26; amount map follows it; controls recorded and cleared');
+    // MEASURED 2026-12-21 (the bake-off, re-run inside the bake): ECMWF wins every day 1–13 and week 1.
+    if (cal.version >= 3) {
+        assert.ok(cal.daily.filter((r) => r.lead_day <= 10).every((r) => r.forecast === 'ecmwf'));
+        assert.equal(cal.weekly[0].forecast, 'ecmwf');
+        assert.ok(cal.weekly.slice(1).every((r) => r.forecast === 'gefs'), 'weeks 2–4 are past ECMWF open data');
+    }
+    ok('shipped = the better of three candidates on 2025–26; an ECMWF row keeps its GEFS fallback; controls cleared');
 }
 
 const chip = skillPhrase(skillFor(cal, { lead: 7 }));

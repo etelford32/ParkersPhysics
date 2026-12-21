@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'rain-odds-ecmwf', date: '2026-12-21', pr: null,
+      title: 'Rain odds now come from the ECMWF ensemble, after it won a head-to-head test', kind: 'improvement',
+      section: 'earth-orbit', icon: 'cloud',
+      summary: 'The daily rain odds on Climalytix and EarthView now come from the European ECMWF ensemble instead of NOAA\'s GEFS. We scored both the same way, on the same 834 rain gauges and 91 forecasts, and ECMWF was better on every day from 1 to 13.',
+      highlights: [
+          'Chance of a wet day, scored against each gauge\'s own normal: 0.43 on day 1 instead of 0.39, 0.25 on day 5 instead of 0.19, about a day and a half of extra lead.',
+          'Averaging the two models did not beat ECMWF alone, so we did not ship a blend.',
+          'ECMWF\'s free data stops at 15 days, so weeks 2 to 4 still come from GEFS. If ECMWF has no run, GEFS answers with its own calibration and the card says so.',
+          'Every card names the model behind its numbers and credits ECMWF\'s open data (CC BY 4.0). The validation page now draws both models\' skill side by side.',
+      ],
+      links: [{ href: 'climalytix.html' }, { href: 'earth.html' }, { href: 'validation.html' }] },
     { id: 'physics-you-can-check', date: '2026-12-20', pr: null,
       title: 'Physics you can check: a new homepage line and a public validation record', kind: 'improvement',
       section: 'research', icon: 'target',
