@@ -146,7 +146,7 @@ export const DEV_LOG = [
     { id: 'dst-outlook', date: '2026-12-21', pr: null,
       title: 'Ring Current: a 7-day Dst outlook, scored on our own archive', kind: 'improvement',
       section: 'space-weather', icon: 'chart',
-      summary: 'The Ring Current page now forecasts the Dst index hour by hour for the next seven days, every day, not only when a CME is on its way. It forecasts only from what has already been measured. Out to a day and a half it uses the L1 solar wind that has already passed the spacecraft: the southward field, the pressure and the speed over the last two days. Further out it uses how Dst decays back toward its typical level and where it stood one solar rotation (27.3 days) earlier.',
+      summary: 'The Ring Current page now forecasts the Dst index hour by hour for the next seven days, every day, not only when a CME is on its way, and only from what has already been measured: the L1 solar wind that has already passed the spacecraft out to a day and a half, then how Dst decays toward its typical level and where it stood one solar rotation earlier.',
       highlights: [
         'Every lead time was scored on 131 days of our own archive, on weeks the fit never saw, against two references: Dst staying where it is, and Dst at its typical level. Against the first, error falls by about a third in the first hours and by about half at 2–7 days. Against the typical level the margin is large in the first day but only about a tenth at 2–7 days. The table shows both, with 95 % intervals.',
         'The wind terms cut the error at 1 hour from 4.4 to 3.6 nT and at 1 day from 15.4 to 12.0 nT. In storm hours the first-hour forecast is now well ahead of Dst staying put, where Dst\'s history alone could not beat it.',
