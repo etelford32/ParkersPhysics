@@ -11,7 +11,7 @@ import {
     utmZone, utmForward, mgrsSquare, latBand, bandsFor, parseSceneName, parseListing, sceneUrl,
     periodFor, periodWindow, windowMonths, scenesInWindow, tileBounds, validTile, planTile, sourceBox,
     tilesForBox, unpredictBytes, checkS2Cog, clearFraction, sampleLook, pickScenes, compositeLooks,
-    r2Key, S2_TILE_PX, S2_WINDOW_DAYS, monthPrefix, listUrl,
+    r2Key, S2_TILE_PX, S2_WINDOW_DAYS, monthPrefix, listUrl, neighbourZone, regroupInZone, buildS2Tile,
 } from '../js/s2-mosaic.js';
 
 let passed = 0;
@@ -197,6 +197,17 @@ check('bilinear between pixel centres: a ramp in x reads back its own coordinate
     assert.ok(worst <= 0.51, `ramp off by ${worst}`);
 });
 
+check('a file edge ON the square edge: pixels within half a source pixel of it are held to the edge (the Venice hairline); a file 6 m short is the control', () => {
+    const edgeX = Math.floor(g0.minE / 10) * 10;            // the file starts on the square's westmost pixel's 10 m column
+    const flush = fakeScene(g0, edgeX, 4400040, () => [90, 100, 110], () => 4);
+    const a = new Uint8ClampedArray(S2_TILE_PX * S2_TILE_PX * 4);
+    assert.equal(sampleLook(g0, flush.tci, flush.getTci, flush.scl, flush.getScl, a), g0.idx.length, 'every pixel sampled');
+    // control: a file starting 6 m EAST of the westmost pixel centre really does not cover it
+    const short = fakeScene(g0, g0.minE + 6, 4400040, () => [90, 100, 110], () => 4);
+    const b = new Uint8ClampedArray(S2_TILE_PX * S2_TILE_PX * 4);
+    assert.ok(sampleLook(g0, short.tci, short.getTci, short.scl, short.getScl, b) < g0.idx.length, 'beyond half a pixel is not invented');
+});
+
 check('clouds out: two cloudy scenes and three clear ones composite to the ground; SCL-blind is the control', () => {
     const ground = [40, 120, 50], cloud = [250, 250, 250];
     const scenes = [
@@ -237,6 +248,41 @@ check('nodata (0,0,0) at a stencil corner is not a look', () => {
     const n = sampleLook(g0, sc.tci, sc.getTci, sc.scl, sc.getScl, rgba);
     assert.ok(n > 0 && n < g0.idx.length * 0.8, `${n} of ${g0.idx.length}`);
 });
+
+
+// ── a square ESA never published: its ground is filed under the neighbouring zone ──
+// Measured 2026-12-21: Venice (12.2–12.4° E, zone 33) is square 33TTL, which has NO
+// scenes; 32TQR covers it. The first bake drew 0 % there and 100 % one tile east.
+{
+    const z = 13, span = 288 / 8192, row = Math.floor((90 - 45.44) / span), col = Math.floor((12.25 + 180) / span);
+    const plan = planTile(z, row, col);
+    const listed = [];
+    const io = {
+        fetchText: async (url) => {
+            listed.push(decodeURIComponent(url));
+            const m = decodeURIComponent(url).match(/prefix=([^&]*)/)[1];
+            const hasData = /\/32\/T\/QR\//.test(m);
+            const name = hasData ? `${m}S2B_32TQR_20261210_0_L2A/` : null;
+            return `<ListBucketResult>${name ? `<CommonPrefixes><Prefix>${name}</Prefix></CommonPrefixes>` : ''}</ListBucketResult>`;
+        },
+        fetchRange: async () => null, inflate: (b) => b, parseTiffIfds, cache: new Map(),
+    };
+    const out = await buildS2Tile({ z, row, col, period: '2026-12-16' }, io);
+    check('a square with no published scenes falls back to the neighbouring zone\'s square (Venice: 33TTL → 32TQR); a wrong-way fallback is the control', () => {
+        assert.deepEqual(plan.squares.map((g) => g.square.id), ['33TTL']);
+        assert.equal(neighbourZone(33, plan.squares[0].square.E), 32);
+        assert.equal(neighbourZone(1, 2e5), 60);             // the zone numbers wrap
+        const alt = regroupInZone(plan.squares[0], plan.bounds, 32);
+        assert.deepEqual(alt.map((g) => g.square.id), ['32TQR']);
+        assert.equal(alt[0].idx.length, plan.squares[0].idx.length, 'every pixel moves');
+        const moved = out.squares.find((q) => q.id === '33TTL');
+        assert.deepEqual(moved?.movedTo, ['32TQR']);
+        assert.equal(out.squares.find((q) => q.id === '32TQR')?.candidates, 1);
+        assert.ok(listed.some((u) => /\/32\/T\/QR\//.test(u)), 'the neighbour square was listed');
+        // control: the other way (zone 34) is beyond its lettered columns here — nothing to fall back to
+        assert.equal(regroupInZone(plan.squares[0], plan.bounds, 34).length, 0);
+    });
+}
 
 // ── the route, with the archive unreachable (no network in the gate) ──
 const { default: route } = await import('../api/imagery/s2.js');

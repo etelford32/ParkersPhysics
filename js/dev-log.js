@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-10m-showcase', date: '2026-12-21', pr: null,
+      title: 'EarthView: eight places ready at 10 m the moment you arrive', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Downtown Denver, the Grand Canyon, Manhattan, the Giza pyramids, Palm Jumeirah, Venice, Cape Town and Uluru now have their 10 m imagery built ahead of time, so they load straight away instead of taking about 15 seconds a tile on a first visit.',
+      highlights: [
+          'They are rebuilt every two weeks from the newest passes, and each has a link that lands you in the Map view 6 km above it.',
+          'A link can now open EarthView directly in the Map or Fly camera at a chosen height (add &cam=map or &cam=fly to an ?at= link).',
+          'Fixed on the way: near the edge of a map zone some ground was missing from the 10 m imagery, because the satellite data there is filed under the neighbouring zone. Venice went from 20 % to fully covered, and a one-pixel line where two zones meet is gone.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-10m-imagery', date: '2026-12-21', pr: null,
       title: 'EarthView: our own 10 m cloud-free Sentinel-2 mosaic for the closest views', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',

@@ -227,7 +227,7 @@ Each item ships with a gate that FAILS on the old code.
 > 30 m green where it 404s, no grey; `?s2=0` asks nothing). NOT YET: TCI is ESA's display
 > stretch — looks of different dates differ in sun and season and are not colour-balanced to the
 > 30 m tier (2.2); a seam can appear where two squares chose different days; the first view of
-> a place waits ~15 s per tile (a pre-warm bake for curated regions would hide it); the window
+> a place waits ~15 s per tile (the showcase places are now baked ahead — below); the window
 > is still a footprint inset, not tiles on the rings (2.1).
 >
 > **FOUND WHILE TESTING IT, FIXED (2026-12-21)**: `js/focus-footprint.js` — the one tracker every
@@ -236,6 +236,26 @@ Each item ships with a gate that FAILS on the old code.
 > 10 m, clouds, terrain) froze at its 3.2 km state and a close-up pan never re-planned. Now 1 m
 > and 1e-5°; `node tests/focus-footprint.mjs`. The readout also printed 15 m as "20 m/px" and 2 m
 > as "0 m/px" (`formatScale` now reads to the metre below 100 m).
+>
+> **SHOWCASE BAKE (2026-12-21, owner's call: pre-build first)**: eight places
+> (`js/s2-showcase.js`: Denver, Grand Canyon, Manhattan, Giza, Palm Jumeirah, Venice, Cape
+> Town, Uluru — 680 tiles) are built AHEAD of each period by `scripts/build-s2-showcase.mjs`
+> (workflow `s2-showcase.yml`, the 2nd and 17th) through `api/_lib/s2-tile.js`, the route's OWN
+> build/encode/keep code, so a baked tile is what the route would have made. The tile list is
+> derived from the client's planner (≤ 2 tiles across a footprint, snapped outward ⇒ wander + 2
+> tile spans) and sampled against `planInset` itself. Each place has a link,
+> `earth.html?at=lat,lon,6&cam=map`, that lands the Map camera at 6 km — the orbit camera's `?at=`
+> floor is ~89 km, above the 10 m tier, so a plain `?at=` link never reached it. MEASURED here
+> (no R2 in the sandbox, so built but not kept): Giza 67 tiles 1.9 min, Manhattan 85 tiles, both
+> 100 % clear; ~6.5 s a tile at 4 in parallel, ~540 KB a tile (~370 MB a period for all eight).
+> Venice came out 20 % clear — not cloud: ESA publishes NO tile for square 33TTL (zone 33's
+> western edge); the ground is filed under 32TQR. A square with nothing listed now re-groups into
+> the neighbouring zone (`neighbourZone`/`regroupInZone`) → Venice 100 %; and pixels within half a
+> source pixel of a file's edge are held to it (`clampEdge`), which removed a 1-px hairline on that
+> cross-zone join. All eight places then measured 100 % clear (412 tiles for the other five in 11.5
+> min); 7 tiles were lost to transient network errors, so one archive request is now retried once
+> on a network error and the bake re-runs failed tiles once (injected 1-in-150 request failures:
+> 0 tiles lost). Old periods' tiles are never read again and are not yet pruned.
 
 Replace the single stitched inset with a **quadtree of imagery tiles on the terrain rings**
 (a virtual texture: one atlas + an indirection table, or per-ring texture arrays).

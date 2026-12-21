@@ -121,8 +121,8 @@ export function latBand(lat) {
  * `band` is the point's own band; a square that straddles a band line may be
  * published under the other — the route tries `bandsFor` in order.
  */
-export function mgrsSquare(lat, lon) {
-    const zone = utmZone(lat, lon), south = lat < 0;
+export function mgrsSquare(lat, lon, zoneOverride = null) {
+    const zone = zoneOverride ?? utmZone(lat, lon), south = lat < 0;
     const { E, N } = utmForward(lat, lon, zone, south);
     const ce = Math.floor(E / 1e5), cn = Math.floor(N / 1e5);
     const colL = COLS[(zone - 1) % 3][ce - 1];
@@ -133,6 +133,18 @@ export function mgrsSquare(lat, lon) {
         x0: ce * 1e5, y0: (cn + 1) * 1e5, E, N,
         epsg: (south ? 32700 : 32600) + zone,
     };
+}
+
+/**
+ * The zone a square's pixels fall back to when ESA publishes no tile for the
+ * square at all — near a zone's edge the same ground is filed under the
+ * NEIGHBOURING zone's grid (measured 2026-12-21: Venice, 12.2–12.4° E, is in
+ * zone 33, but 33TTL does not exist; 32TQR covers it). West of the central
+ * meridian (E < 500 km) that is the zone to the west, else the one to the east.
+ */
+export function neighbourZone(zone, E) {
+    const z = E < 5e5 ? zone - 1 : zone + 1;
+    return ((z - 1 + 60) % 60) + 1;
 }
 
 /** The band letters to try for a square: the point's own, then its neighbours. */
@@ -256,6 +268,33 @@ export function validTile(z, row, col) {
  * square with the pixel indices it owns; `sourceBox` turns them into a
  * file's pixel coordinates once its tie point is known.
  */
+/**
+ * Re-group a square's pixels into `zone`'s 100 km squares (the fallback when
+ * the first square has no data). May split one group into several.
+ */
+export function regroupInZone(group, bounds, zone) {
+    const P = S2_TILE_PX, groups = new Map();
+    for (let k = 0; k < group.idx.length; k++) {
+        const p = group.idx[k], j = Math.floor(p / P), i = p - j * P;
+        const lat = bounds.lat0 - (j + 0.5) * bounds.px, lon = bounds.lon0 + (i + 0.5) * bounds.px;
+        const south = lat < 0;
+        const { E, N } = utmForward(lat, lon, zone, south);
+        const ce = Math.floor(E / 1e5), cn = Math.floor(N / 1e5);
+        if (ce < 1 || ce > 8) continue;                      // beyond the zone's lettered columns
+        const key = `${zone}:${south ? 'S' : 'N'}:${ce}:${cn}`;
+        let g = groups.get(key);
+        if (!g) {
+            g = { key, square: mgrsSquare(lat, lon, zone), bands: group.bands, idx: [], E: [], N: [], fallback: true,
+                minE: Infinity, minN: Infinity, maxE: -Infinity, maxN: -Infinity };
+            groups.set(key, g);
+        }
+        g.idx.push(p); g.E.push(E); g.N.push(N);
+        if (E < g.minE) g.minE = E; if (E > g.maxE) g.maxE = E;
+        if (N < g.minN) g.minN = N; if (N > g.maxN) g.maxN = N;
+    }
+    return [...groups.values()].map((g) => ({ ...g, idx: Int32Array.from(g.idx), E: Float64Array.from(g.E), N: Float64Array.from(g.N) }));
+}
+
 export function planTile(z, row, col) {
     const b = tileBounds(z, row, col);
     const P = S2_TILE_PX, groups = new Map();
@@ -366,6 +405,13 @@ export function clearFraction(group, scl, getScl) {
  * between TCI pixel centres; a pixel is a look only if its SCL is ground and
  * none of its four RGB neighbours is nodata (0,0,0).
  */
+/** A source coordinate held to [0, n − 1] when it is within half a pixel outside. */
+function clampEdge(f, n) {
+    if (f < 0 && f >= -0.5) return 0;
+    if (f > n - 1 && f <= n - 0.5) return n - 1;
+    return f;
+}
+
 export function sampleLook(group, tci, getTci, scl, getScl, rgba) {
     const rgb = makeSampler(tci.lv, getTci), cls = makeSampler(scl.lv, getScl);
     const t = tci.geo, s = scl.geo;
@@ -373,8 +419,13 @@ export function sampleLook(group, tci, getTci, scl, getScl, rgba) {
     for (let k = 0; k < group.idx.length; k++) {
         const E = group.E[k], N = group.N[k];
         if (!SCL_GROUND[cls(Math.floor((E - s.x0) / s.res), Math.floor((s.y0 - N) / s.res), 0)]) continue;
-        const fx = (E - t.x0) / t.res - 0.5, fy = (t.y0 - N) / t.res - 0.5;
-        const x0 = Math.floor(fx), y0 = Math.floor(fy), ax = fx - x0, ay = fy - y0;
+        // Within HALF a pixel of the file's edge there is no pixel centre beyond it to
+        // interpolate toward, so the edge row/column is held (≤ 5 m). Refusing those
+        // pixels left a 1-px hairline where a square's neighbour is in another UTM
+        // zone (measured on Venice's 33TUL / 32TQR join, 2026-12-21).
+        const fx = clampEdge((E - t.x0) / t.res - 0.5, tci.lv.width), fy = clampEdge((t.y0 - N) / t.res - 0.5, tci.lv.height);
+        const x0 = Math.min(Math.floor(fx), tci.lv.width - 2), y0 = Math.min(Math.floor(fy), tci.lv.height - 2);
+        const ax = fx - x0, ay = fy - y0;
         let ok = true;
         const v = [0, 0, 0];
         for (let c = 0; c < 3 && ok; c++) {
@@ -495,11 +546,23 @@ export async function buildS2Tile({ z, row, col, period }, io) {
     if (!w) throw new Error('bad period');
     const plan = planTile(z, row, col);
     const stack = [], looks = [], squares = [];
-    for (const g of plan.squares) {
+    const queue = plan.squares.slice();
+    while (queue.length) {
+        const g = queue.shift();
         let names = [], band = null;
         for (const b of g.bands) {
             names = await listSquare(g.square, b, w, io);
             if (names.length) { band = b; break; }
+        }
+        // No tile published for this square at all: its ground is filed under the
+        // neighbouring zone's grid (once — a fallback square never falls back again).
+        if (!band && !g.fallback) {
+            const alt = regroupInZone(g, plan.bounds, neighbourZone(g.square.zone, g.square.E));
+            if (alt.length) {
+                squares.push({ id: g.square.id, pixels: g.idx.length, candidates: 0, picked: 0, failed: 0, movedTo: alt.map((a) => a.square.id) });
+                queue.push(...alt);
+                continue;
+            }
         }
         if (band && band !== g.square.band) g.square = { ...g.square, band, id: `${g.square.zone}${band}${g.square.sq}` };
         const scenes = scenesInWindow(names, w).slice(0, S2_MAX_CANDIDATES);

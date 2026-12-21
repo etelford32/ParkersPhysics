@@ -21,14 +21,12 @@
  * frozen host (no passthrough). Node runtime for node:zlib, with the dual-mode
  * default export (the trojans scar).
  */
-import zlib from 'node:zlib';
-import { parseTiffIfds, encodePng } from '../../js/glo30.js';
 import {
-    buildS2Tile, validTile, periodFor, periodWindow, r2Key, mgrsSquare, listSquare, parseSceneName,
-    readSceneFile, planTile, S2_ATTRIBUTION, S2_TILE_PX, S2_VERSION,
+    validTile, periodFor, periodWindow, mgrsSquare, listSquare, parseSceneName,
+    readSceneFile, planTile, S2_ATTRIBUTION, S2_VERSION,
 } from '../../js/s2-mosaic.js';
-import { fetchWithTimeout, jsonOk, jsonError } from '../_lib/responses.js';
-import { R2_CONFIGURED, getSignedUrl, putObject } from '../_lib/r2-client.js';
+import { jsonOk, jsonError } from '../_lib/responses.js';
+import { s2Io, buildEncoded, readStored, store, R2_CONFIGURED } from '../_lib/s2-tile.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
@@ -40,23 +38,9 @@ const TILE_HEADERS = {
 };
 const EMPTY_HEADERS = { 'Cache-Control': 'public, max-age=86400, s-maxage=2592000', 'Access-Control-Allow-Origin': '*' };
 
-async function fetchText(url) {
-    const r = await fetchWithTimeout(url, { timeoutMs: 15_000 });
-    if (!r.ok) throw new Error(`listing HTTP ${r.status}`);
-    return r.text();
-}
-async function fetchRange(url, start, end) {
-    const r = await fetchWithTimeout(url, { timeoutMs: 20_000, headers: { Range: `bytes=${start}-${end}` } });
-    if (r.status === 404 || r.status === 403) return null;          // S3 says 403 for a missing key without list rights
-    if (r.status !== 206 && r.status !== 200) throw new Error(`upstream HTTP ${r.status}`);
-    return new Uint8Array(await r.arrayBuffer());
-}
 // One header cache per warm instance: neighbouring tiles share scenes.
-const _cache = new Map();
-const io = () => {
-    if (_cache.size > 400) _cache.clear();
-    return { fetchText, fetchRange, inflate: (b) => zlib.inflateSync(b), parseTiffIfds, cache: _cache };
-};
+const _io = s2Io();
+const io = () => _io;
 
 function parseQuery(q) {
     const z = Number(q.z), row = Number(q.row), col = Number(q.col);
@@ -96,50 +80,32 @@ async function probe() {
     }
 }
 
-async function fromR2(key) {
-    if (!R2_CONFIGURED) return undefined;
-    try {
-        const r = await fetch(await getSignedUrl(key, { expiresIn: 300 }), { signal: AbortSignal.timeout(8000) });
-        if (r.status === 404) return undefined;
-        if (!r.ok) return undefined;
-        return { bytes: new Uint8Array(await r.arrayBuffer()), looks: r.headers.get('x-amz-meta-looks') || '', coverage: r.headers.get('x-amz-meta-coverage') || '' };
-    } catch { return undefined; }
-}
-
 async function handler(req) {
     const url = new URL(req.url, 'http://localhost');
     const q = Object.fromEntries(url.searchParams);
     if (!('z' in q) && !('row' in q) && !('col' in q)) return probe();
     const t = parseQuery(q);
     if (t.error) return jsonError('bad_request', t.error, { status: 400 });
-    const key = r2Key(t.period, t.z, t.row, t.col);
-
-    const hit = await fromR2(key);
+    const hit = await readStored(t);
     if (hit) {
         if (!hit.bytes.length) return new Response(null, { status: 404, headers: EMPTY_HEADERS });
         return new Response(hit.bytes, { status: 200, headers: { ...TILE_HEADERS, 'X-S2-Looks': hit.looks, 'X-S2-Coverage': hit.coverage, 'X-S2-Period': t.period, 'X-S2-Cache': 'r2' } });
     }
 
-    let out;
+    let enc;
     try {
-        out = await buildS2Tile(t, io());
+        enc = await buildEncoded(t, io());
     } catch (e) {
         return new Response(JSON.stringify({ error: 'upstream', detail: String(e?.message || e).slice(0, 100) }), {
             status: 502, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' },
         });
     }
-    const dates = [...new Set(out.looks.map((l) => l.date))].sort();
-    const looksHdr = dates.join(','), covHdr = out.coverage.toFixed(3);
-    const empty = out.coverage <= 0;
-    const png = empty ? new Uint8Array(0) : encodePng(out.rgba, S2_TILE_PX, S2_TILE_PX, (raw) => zlib.deflateSync(raw, { level: 9 }), { paeth: true, rgbIfOpaque: true });
-    if (R2_CONFIGURED && !out.squares.some((s) => s.failed)) {
-        // a run with failed reads is served but not kept: the next request may do better
-        try {
-            await putObject(key, png, { contentType: 'image/png', metadata: { looks: looksHdr, coverage: covHdr } });
-        } catch { /* serving the tile matters more than keeping it */ }
+    // a run with failed reads is served but not kept: the next request may do better
+    if (R2_CONFIGURED && enc.storable) {
+        try { await store(t, enc); } catch { /* serving the tile matters more than keeping it */ }
     }
-    if (empty) return new Response(null, { status: 404, headers: EMPTY_HEADERS });
-    return new Response(png, { status: 200, headers: { ...TILE_HEADERS, 'X-S2-Looks': looksHdr, 'X-S2-Coverage': covHdr, 'X-S2-Period': t.period, 'X-S2-Cache': 'built' } });
+    if (enc.empty) return new Response(null, { status: 404, headers: EMPTY_HEADERS });
+    return new Response(enc.png, { status: 200, headers: { ...TILE_HEADERS, 'X-S2-Looks': enc.looks, 'X-S2-Coverage': enc.coverage, 'X-S2-Period': t.period, 'X-S2-Cache': 'built' } });
 }
 
 export default async function entry(req, res) {

@@ -18100,9 +18100,19 @@ window.flyToRegion = (id) => flyToRegion(regionById(id));
     // and its arrival turns auto-rotate off like any other fly-to.
     const qs = new URLSearchParams(location.search);
     const reg = regionById(qs.get('region') ?? '');
-    const at = reg ? null : parseAtParam(qs.get('at'), { minDist: CAM_FLOOR + 0.01, maxDist: controls.maxDistance });
+    // `&cam=map` (or `fly`) lands the GROUND camera straight at the given height —
+    // the orbit camera's floor (CAM_FLOOR + 0.01 R, ~89 km) is far above the 10 m
+    // imagery tier, so a showcase link (js/s2-showcase.js) could never reach it by
+    // flying. The ground camera keeps its own floor above the drawn ground.
+    const camQ = (qs.get('cam') || '').toLowerCase();
+    const ground = !reg && (camQ === 'map' || camQ === 'fly') ? parseAtParam(qs.get('at'), { minDist: 1, maxDist: 2 }) : null;
+    const at = reg || ground ? null : parseAtParam(qs.get('at'), { minDist: CAM_FLOOR + 0.01, maxDist: controls.maxDistance });
     const go = reg ? regionCameraView(reg) : at;
     if (go) setTimeout(() => flyToLatLon(go.lat, go.lon, go.dist), 600);
+    if (ground) setTimeout(() => _setCamMode(camQ, {
+        state: { lat: ground.lat, lon: ground.lon, altM: (ground.dist - 1) * 6371000, heading: 0, pitch: camQ === 'map' ? -35 : -20 },
+        via: 'link',
+    }), 600);
 }
 
 // Which detail windows are LOADED (not merely wanted) — fed by the layers'

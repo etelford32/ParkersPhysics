@@ -98,3 +98,50 @@ test('Phase 2 10 m: our mosaic draws where it has clear ground and the 30 m comp
     expect(off.orange, 'control: no 10 m tiles').toBeLessThan(0.02);
     expect(off.green, 'control: the 30 m composite alone').toBeGreaterThan(0.5);
 });
+
+/**
+ * A SHOWCASE link (js/s2-showcase.js `showcaseLink`, baked ahead of time by
+ * scripts/build-s2-showcase.mjs) must land in the Map camera at its height,
+ * reach the 10 m tier, and ask the route ONLY for tiles the bake built.
+ * CONTROL: the same `?at=` without `&cam=map` is the orbit camera, whose floor
+ * (~89 km) is above the tier — it asks the route for nothing.
+ */
+test('a showcase link lands in the Map at 6 km and asks only for baked tiles (orbit-camera control asks for none)', async ({ browser }) => {
+    const { SHOWCASE_PLACES, showcaseLink, showcaseTiles } = await import('../js/s2-showcase.js');
+    const place = SHOWCASE_PLACES.find((p) => p.id === 'giza');
+    const baked = new Set(showcaseTiles(place).map((t) => `${t.z}/${t.row}/${t.col}`));
+    const link = showcaseLink(place).replace(/^earth\.html/, '');
+
+    async function land(query) {
+        const page = await browser.newPage();
+        const seen = [];
+        const errors = await boot(page, query, { clouds: false, routes: routes(seen) });
+        let st = null;
+        for (let i = 0; i < 60; i++) {
+            st = await page.evaluate(() => ({ mode: window.__evCameraMode.get(), cam: window.__evCameraMode.state(), fine: window.__evFineInset?.state ?? null }));
+            if (st.mode === 'map' && st.fine === 'live') break;
+            if (i > 15 && st.mode === 'orbit') break;
+            await page.waitForTimeout(2_000);
+        }
+        const altKm = await page.evaluate(() => {
+            const c = window.__evCameraMode.state();
+            return c ? c.altM / 1000 : null;
+        });
+        await page.close();
+        const tiles = seen.map((q) => { const u = new URLSearchParams(q); return `${u.get('z')}/${u.get('row')}/${u.get('col')}`; });
+        return { ...st, altKm, tiles, errors };
+    }
+
+    const on = await land(`${link}&terrain3d=0`);
+    const off = await land(`${link.replace('&cam=map', '')}&terrain3d=0`);
+    console.log(`showcase link: mode ${on.mode}, ${on.altKm?.toFixed(1)} km, fine ${on.fine}, ${on.tiles.length} tile requests (${on.tiles.filter((k) => !baked.has(k)).length} not baked); control: mode ${off.mode}, ${off.tiles.length} requests`);
+    expect(on.errors).toEqual([]);
+    expect(on.mode).toBe('map');
+    expect(Math.abs(on.cam.lat - place.lat)).toBeLessThan(1e-3);
+    expect(Math.abs(on.altKm - 6)).toBeLessThan(0.01);
+    expect(on.fine).toBe('live');
+    expect(on.tiles.length, 'the 10 m tier was reached').toBeGreaterThan(0);
+    expect(on.tiles.filter((k) => !baked.has(k)), 'every tile asked for was baked').toEqual([]);
+    expect(off.mode, 'control: orbit camera').toBe('orbit');
+    expect(off.tiles.length, 'control: above the 10 m tier, nothing asked').toBe(0);
+});
