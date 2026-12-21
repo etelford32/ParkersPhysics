@@ -13,10 +13,12 @@ import { sputterYield, yieldFor, REFERENCE_YIELDS, REFERENCE_META, YIELD_MODEL, 
     SOURCES, thompsonPdf, thompsonCdf, escapeEnergyEv, maxwellFluxEscapeFraction, ionEnergyKeV, TARGET } from './sputtering.js';
 import { radiationAccel, createSodiumSim, D_LINE_PROFILE, NA_AMU, residualIntensity, D_LINES } from './sodium.js';
 import { drawOrbitChart, drawYieldChart, drawEnergyChart, drawLatitudeChart, drawDayChart, drawTerminatorChart,
-    drawDepthChart, drawSpectrumChart, drawLineProfileChart, drawPathsChart, fmt, SERIES } from './charts.js';
+    drawDepthChart, drawSpectrumChart, drawLineProfileChart, drawPathsChart, drawSiteSunChart, fmt, SERIES } from './charts.js';
 import * as TH from './thermal.js';
 import * as FX from './fx.js';
 import * as SURF from './surface.js';
+import * as SH from './shadow.js';
+import { toHalf } from '../earth-terrain-detail.js';
 import { ION_HEATING, speedKms } from './plasma.js';
 import { flyNeutral, makeIonFields, pushIon, cuspIon } from './trajectories.js';
 import { buildModel, imfMSO, traceFromSurface, bowShockGeometry } from './magnetosphere.js';
@@ -39,6 +41,11 @@ const INLINE = {
     map: (req) => ({ map: M.computeMap(req) }),
     thermal: (req) => { const field = TH.computeThermalField(req || {}); return { field, depth: { hot: TH.depthProfiles(0, 0), warm: TH.depthProfiles(0, 90) } }; },
     terminator: (req) => ({ term: TH.terminatorCrossings(req.M) }),
+    dem: () => ({ ok: true }),
+    shadow: (req) => {
+        const t0 = performance.now(), r = SH.shadowHorizonGrid(surfaceDem, req.lonSSDeg);
+        return { half: SH.horizonHalfFloats(r.H, toHalf), lonSSDeg: req.lonSSDeg, stats: r.stats, ms: performance.now() - t0 };
+    },
 };
 function requestWorker(kind, req) {
     const id = ++reqId;
@@ -58,7 +65,8 @@ const requestMap = (req) => requestWorker('map', req).then(r => r.map);
 // ── Recompute ────────────────────────────────────────────────────────────────
 let pending = false, busy = false, mapReq = null, recomputes = 0;
 // Test hooks (inert unless a test sets onTraceStart): whether a recompute is queued or running, and the request the drawn map was traced for.
-window.__mercuryHooks = { busy: () => busy, settled: () => !busy && !pending && debounce == null, req: () => mapReq, recomputes: () => recomputes };
+window.__mercuryHooks = { busy: () => busy, settled: () => !busy && !pending && debounce == null, req: () => mapReq, recomputes: () => recomputes,
+    shadows: () => ({ ...shadowInfo, busy: shadowBusy, pending: shadowPending, lonSSNow }), site: () => siteDay };
 async function recompute() {
     if (busy) { pending = true; return; }
     busy = true;
@@ -202,7 +210,10 @@ function render() {
         stage.setFieldLines(map.lines);
         stage.setOverlay(overlayRGBA(settings.overlay ?? 'na'));
         const ss = subsolarPoint(Date.now());
-        stage.setSubsolarLon((o.source === 'clock' ? ss.lonEastDeg : subsolarAtNu(o.nuDeg)) * DEG);
+        lonSSNow = o.source === 'clock' ? ss.lonEastDeg : subsolarAtNu(o.nuDeg);
+        stage.setSubsolarLon(lonSSNow * DEG);
+        scheduleShadows();
+        if (siteDay) renderSite();
         // Lighting and particle dynamics: every number the animation uses comes from here.
         stage.setSunlight(o.rAU);
         stage.setRadiation(a.radiation.accelMs2);
@@ -664,6 +675,26 @@ function wire() {
         const on = el.getAttribute('aria-pressed') !== 'true';
         el.setAttribute('aria-pressed', String(on)); stage.setSurfaceOn(on); showSurfaceStatus();
     }));
+    document.querySelectorAll('[data-shadows]').forEach(el => el.addEventListener('click', () => {
+        const on = el.getAttribute('aria-pressed') !== 'true';
+        el.setAttribute('aria-pressed', String(on));
+        if (stage) stage.setShadowsOn(on);
+        showSurfaceStatus();
+    }));
+    const siteGo = () => {
+        const la = Number($('mc-site-lat').value), lo = Number($('mc-site-lon').value);
+        if (Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 89.5) setSite(la, lo, 'typed');
+    };
+    $('mc-site-go')?.addEventListener('click', siteGo);
+    ['mc-site-lat', 'mc-site-lon'].forEach(id => $(id)?.addEventListener('keydown', (e) => { if (e.key === 'Enter') siteGo(); }));
+    $('mc-site-view')?.addEventListener('click', () => {
+        const g = stage && stage.groundProbe();
+        if (!g || !g.hit) { $('mc-site-note').textContent = 'The view centre is off the planet — turn the globe so it points at the ground.'; return; }
+        setSite(g.hit.latDeg, ((g.subsolarLonDeg + g.hit.hDeg) % 360 + 540) % 360 - 180, 'view');
+    });
+    document.querySelectorAll('[data-site]').forEach(b => b.addEventListener('click', () => {
+        const [la, lo] = b.dataset.site.split(',').map(Number); setSite(la, lo, b.textContent.trim());
+    }));
     document.querySelectorAll('[data-layer]').forEach(el => el.addEventListener('change', () => stage && stage.setLayer(el.dataset.layer, el.checked)));
     document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => stage && stage.flyTo(b.dataset.view)));
     // The layer key folds away (it covers the lower left of the view); the choice is remembered.
@@ -751,7 +782,21 @@ function renderGround(dt) {
         const flux = TH.absorbedFlux(h.latDeg, h.hDeg, { lonSS: 0, rAU: orbit.rAU, angRadius: aRad }, { albedo: 0 });
         rows.push(`View centre <b>${lat}</b> · local solar time <b>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</b> ${badge('derived')}`);
         rows.push(`Sun's centre <b>${h.sunElevDeg.toFixed(2)}°</b> above the horizon · <b>${Math.round(100 * up)}%</b> of the disc up ${badge('derived')}`);
-        rows.push(`Sunlight on level ground <b>${Math.round(flux).toLocaleString('en-US')} W/m²</b> ${badge('derived')}`);
+        const sfNow = stage.surface;
+        let keep = 1, terrainRow = null;
+        if (sfNow.on && sfNow.dem) {
+            // Cast shadow at the view centre: the same march the globe's grid uses, toward the Sun now.
+            const lonC = ((g.subsolarLonDeg + h.hDeg) % 360 + 540) % 360 - 180;
+            const sun = SH.sunAt(h.latDeg, lonC, g.subsolarLonDeg);
+            if (sun.e > -aRad) {
+                const H = SH.horizonToward(sfNow.dem, h.latDeg, lonC, sun.az / DEG);
+                keep = SH.terrainShadow(sun.e, H, aRad);
+                const word = keep >= 0.999 ? 'clear of it' : keep <= 0.001 ? '<b>in its shadow</b>' : `<b>${Math.round(100 * keep)}%</b> of the visible disc clears it`;
+                terrainRow = `Terrain toward the Sun (az ${Math.round(sun.az / DEG)}°) rises to <b>${(H / DEG).toFixed(2)}°</b> · ${word} ${badge('derived')}`;
+            }
+        }
+        rows.push(`Sunlight on level ground <b>${Math.round(flux * keep).toLocaleString('en-US')} W/m²</b>${keep < 0.999 ? ` (${Math.round(flux).toLocaleString('en-US')} without the terrain)` : ''} ${badge('derived')}`);
+        if (terrainRow) rows.push(terrainRow);
         if (thermalField) {
             const sun = TH.sunAtMeanAnomaly(orbit.M);
             const T = TH.fieldTemperature(thermalField, h.latDeg, sun.lonSS + h.hDeg, TH.phaseFromMeanAnomaly(orbit.M));
@@ -764,7 +809,7 @@ function renderGround(dt) {
             rows.push(`Longitude <b>${Math.abs(lon).toFixed(1)}° ${lon >= 0 ? 'E' : 'W'}</b> ${badge('derived')}`);
             rows.push(`Elevation <b>${z >= 0 ? '+' : '−'}${Math.abs(Math.round(z)).toLocaleString('en-US')} m</b> above the 2,439.4 km sphere ${badge('measured')}`);
             rows.push(`Slope <b>${sl.slopeDeg.toFixed(1)}°</b> facing <b>${Math.round(sl.aspectDeg)}°</b> over ${sl.baselineKm.toFixed(0)} km ${badge('derived')}`);
-            rows.push(`<span style="font-size:.62rem">Heights: USGS MESSENGER stereo DEM in 5.3 km cells — its real detail is coarser than the cells, and nothing finer is drawn. Sunlight and temperature are for level ground; cast shadows are not yet modelled. Relief drawn ×${sf.exag.toFixed(1)}.</span>`);
+            rows.push(`<span style="font-size:.62rem">USGS MESSENGER DEM, 5.3 km cells: nothing finer is drawn or casts a shadow. Temperature: level ground. Relief ×${sf.exag.toFixed(1)}.</span>`);
         } else rows.push(`<span style="font-size:.62rem">Level ground, no terrain — the crater pattern is statistical, not Mercury's map.</span>`);
     } else rows.push('The view centre is off the planet.');
     el.innerHTML = rows[0] + rows.slice(1).join('<br>');
@@ -804,8 +849,73 @@ async function loadSurface() {
         stage.setSurface({ dem, albedoImage: img, meta });
         stage.setSurfaceOn(!box || box.getAttribute('aria-pressed') === 'true');
         surfaceStatus = 'loaded';
+        surfaceDem = dem;
+        const sb = document.querySelector('[data-shadows]');
+        if (new URLSearchParams(location.search).get('shadows') === '0' && sb) sb.setAttribute('aria-pressed', 'false');
+        stage.setShadowsOn(!sb || sb.getAttribute('aria-pressed') === 'true');
+        try { await requestWorker('dem', { nx: dem.nx, ny: dem.ny, z: dem.z }); }
+        catch { worker = null; mode = 'inline'; }
+        scheduleShadows();
+        if (!siteDay) setSite(SITE_DEFAULT.lat, SITE_DEFAULT.lon, SITE_DEFAULT.label);
     } catch (err) { surfaceStatus = `failed to load (${err.message})`; if (box) box.setAttribute('aria-pressed', 'false'); }
     showSurfaceStatus();
+}
+
+// ── Cast shadows (shadow.js; MERCURY_MESSENGER_PLAN.md M3) ────────────────────
+// The horizon toward the Sun at every DEM node, computed in the worker (~1 s) when the Sun has
+// moved by half the grid's margin (shadow.js shadowGridStale); one request at a time, the newest
+// Sun position wins.
+let surfaceDem = null, lonSSNow = null, shadowBusy = false, shadowPending = false;
+let shadowInfo = { lonSSDeg: null, ms: null, marched: 0, computed: 0 };
+async function scheduleShadows() {
+    if (!stage || !surfaceDem || lonSSNow == null) return;
+    if (shadowBusy) { shadowPending = true; return; }
+    if (!SH.shadowGridStale(stage.shadows.lonSSDeg, lonSSNow)) return;
+    shadowBusy = true; shadowPending = false;
+    const want = lonSSNow;
+    try {
+        const r = await requestWorker('shadow', { lonSSDeg: want });
+        stage.setShadowHorizon(r.half, surfaceDem.nx, surfaceDem.ny, r.lonSSDeg);
+        shadowInfo = { lonSSDeg: r.lonSSDeg, ms: r.ms, marched: r.stats.marched, computed: shadowInfo.computed + 1 };
+    } catch (err) {
+        shadowInfo = { ...shadowInfo, error: String(err.message || err) };
+    }
+    shadowBusy = false;
+    showSurfaceStatus();
+    if (shadowPending) scheduleShadows();
+}
+
+// ── The Sun at one site over a solar day (shadow.js siteSunDay) ───────────────
+// The site starts at Rachmaninoff's floor (a basin 290 km across, 4 km deep) because its walls
+// show what the terrain does to the day; the reader types another, picks a preset or takes the
+// view centre.
+const SITE_DEFAULT = { lat: 27.6, lon: 57.6, label: 'Rachmaninoff floor' };
+let siteDay = null, siteLabel = '';
+const fmtLat = (v) => `${Math.abs(v).toFixed(2)}° ${v >= 0 ? 'N' : 'S'}`, fmtLon = (v) => `${Math.abs(v).toFixed(2)}° ${v >= 0 ? 'E' : 'W'}`;
+function setSite(lat, lon, label) {
+    if (!surfaceDem) { const n = $('mc-site-note'); if (n) n.textContent = 'MESSENGER\'s map is not loaded — the site needs its heights.'; return; }
+    siteLabel = label;
+    $('mc-site-lat').value = lat.toFixed(2); $('mc-site-lon').value = lon.toFixed(2);
+    siteDay = SH.siteSunDay(surfaceDem, lat, lon);
+    renderSite();
+}
+function renderSite() {
+    const d = siteDay; if (!d) return;
+    const now = orbit ? SH.solarDayNow(orbit.M, lonSSNow ?? 0) : null;
+    const dd = (v) => `${v.toFixed(1)} Earth days`, d1 = (v) => v.toFixed(1);
+    const lost = d.litDays.level - d.litDays.terrain;
+    $('mc-site-note').innerHTML = `${siteLabel === 'typed' ? 'Typed site' : siteLabel === 'view' ? 'The view centre' : siteLabel}: <b>${fmtLat(d.latDeg)}, ${fmtLon(d.lonDeg)}</b>, ${d.elevationM >= 0 ? '+' : '−'}${Math.abs(Math.round(d.elevationM)).toLocaleString('en-US')} m ${badge('measured')}`;
+    const rise = d.events.terrain.filter(e => e.kind === 'rise').length;
+    $('mc-kv-site').innerHTML = kv([
+        ['Sun up (centre above the terrain)', `${d1(d.litDays.terrain)} of ${dd(d.dayDays)}`, 'derived', `level ground, no terrain: ${dd(d.litDays.level)}`],
+        ['Sunlight the terrain takes away', lost > 0.05 ? `${dd(lost)} (${(24 * lost).toFixed(0)} h)` : lost < -0.05 ? `none — the site sees ${dd(-lost)} MORE sun (its horizon dips)` : 'none to within the samples', 'derived'],
+        ['Longest night', dd(d.longestDarkDays.terrain), 'derived', `level ground: ${dd(d.longestDarkDays.level)}`],
+        ['Sunrises in one solar day', String(rise), 'derived', rise > 1 ? 'the Sun reverses near perihelion: it rises, sets and rises again' : ''],
+        ['Sun’s highest', `${d.maxElevationDeg.toFixed(1)}°`, 'derived'],
+        ['Mean sunlight on level ground', `${Math.round(d.meanFlux.terrain).toLocaleString('en-US')} W/m²`, 'derived', `without the terrain: ${Math.round(d.meanFlux.level).toLocaleString('en-US')} W/m²`],
+    ]);
+    const canvas = $('mc-site-chart');
+    if (canvas) drawSiteSunChart(canvas, tip, { ...d, nowDays: now });
 }
 
 // ── Boot ─────────────────────────────────────────────────────────────────────

@@ -1,7 +1,8 @@
 # Mercury from MESSENGER — real surface for mission planning
 
 Status: **M0 + M1 BUILT** (2026-12-20) — `scripts/build-mercury-surface.py`, `js/mercury/surface.js`,
-`tests/mercury-surface.mjs`; M2–M6 planned. Owner goal: mercury.html detailed
+`tests/mercury-surface.mjs`; **M3 BUILT** (2026-12-21) — `js/mercury/shadow.js`,
+`tests/mercury-shadow.mjs`; M2, M4–M6 planned. Owner goal: mercury.html detailed
 enough to plan missions to Mercury. Today the globe's craters are a STATISTICAL
 pattern (`moon-craters.js` bands) and the page says so; every close-up number
 that depends on the ground (elevation, slope, shadow, sunlit hours) is missing.
@@ -111,18 +112,56 @@ pattern) loads finer data under the camera:
 - Patch draws only under the default layer; missing tile ⇒ the baseline shows
   through and the HUD says so.
 
-### M3 — Shadows and sunlight at a site (the first planning tool)
+### M3 — Shadows and sunlight at a site (the first planning tool) — BUILT 2026-12-21
 
 Mercury's Sun stands low over the terminator for weeks (one solar day = 176 Earth
 days; the 3:2 lock gives double sunrises at 90°/270° E), so terrain shadows are long
 and decide power and temperature.
-- Generalise Climalytix `sun-terrain.js` (`shadowGrid`, `horizonProfile`,
-  `sunDay`) to take a body radius (default Earth, bit-identical) and run it on the
-  patch → cast shadows drawn, and a **"Sun at this site"** chart: terrain horizon,
-  the Sun's track over the whole solar day from `orbit.js` (finite disc), sunlit
-  hours per solar day, longest night, maximum elevation.
-- Gate: a planted crater with a closed-form shadow; flat ground ≡ no shadow;
-  curvature on vs off.
+
+**Built, and how it departs from the plan above.** Climalytix `sun-terrain.js` was NOT
+generalised: it marches a fixed bearing in a tangent plane with a d²/2R drop and takes
+ONE Sun position for its whole grid — fine for a ±4° map, wrong for a global grid where
+the Sun's direction differs at every node. `js/mercury/shadow.js` (PURE) marches the
+GREAT CIRCLE toward the Sun from every DEM node, exact on the sphere
+(elevation = atan2((R+h) cos θ − (R+h₀), (R+h) sin θ)), and Climalytix is untouched.
+- **The globe** reads the horizon toward the Sun per node (half-float texture, same layout
+  as the DEM) and multiplies the slope's lighting by the share of the solar DISC above it,
+  relative to the sphere's own horizon (`terrainShadow` / `SHADOW_GLSL`, transliterated
+  back by the gate). Switch: **Shadows** in the camera bar; `?shadows=0` is the A/B.
+- **The grid is computed in the worker** — MEASURED: 1.0–1.5 s for 2.2 M marched nodes
+  (~12.8 M samples) — and again only when the subsolar longitude has moved by 0.25°
+  (`shadowGridStale`). The march stores max(horizon, e − 0.9° − 0.5°): below that floor
+  it cannot touch the disc while the Sun is within the 0.5° margin, which is what lets most
+  of the planet stop after a step or two. A local 5×5-block height bound lets it stop
+  sooner still; the gate requires the grid to be IDENTICAL with and without it, and every
+  floored node's full horizon to be under its floor.
+- **The first sample** of a march is 5.3 km away; on a smooth sphere it lies −Δθ/2 below
+  the horizontal, which a naive march would report as a dip. The bilinear ground between
+  the point and that sample has elevation → the local slope as θ → 0, so the horizon of a
+  smooth sphere is exactly 0 (gated).
+- **"The Sun at one place"** (`siteSunDay`, new section on the page): the horizon profile
+  at 1° steps, the Sun's elevation and azimuth over one solar day (2880 steps, uniform in
+  time) against it, terrain sunrises/sunsets (the disc's centre crossing the horizon),
+  sunlit days vs level ground, the longest night, the highest Sun, mean sunlight on level
+  ground; typed coordinates, four example sites (centres from memory), or the view centre.
+  The ground readout gained the terrain's height toward the Sun and the shadowed sunlight.
+
+**MEASURED, recorded, not tuned:**
+- Curvature decides more than relief: a 3 km wall's shadow on the equator reaches the
+  terminator whenever the Sun is below 4.9° at the wall (closed form: min of
+  H/(Rθ) + θ/2), and a 3 km wall 128 km away is below the horizon (flat ground would put it
+  1.3° up — the gate's negative control).
+- From Rachmaninoff's floor (27.6° N 57.6° E, centre from memory) the rim 145 km away is
+  hidden by curvature: the terrain takes only 0.5 Earth days of sunlight per solar day.
+  The basin's shadow at a low morning Sun lies inside its EAST (sunward) wall — gated, with
+  marching away from the Sun as the control.
+- The near-polar example (85.8° N, "Prokofiev", centre from memory) is NOT in permanent
+  shadow at 5.3 km cells: its permanently shadowed floors are below this grid's scale (M5).
+
+Limits, said on the page: 5.3 km cells (no crater under ~20 km casts a shadow), the
+shadow multiplies the slope's Lambert term (a slope already turning from the Sun is dimmed
+twice over less than a solar radius), Mercury's 2′ obliquity and the Sun's 0.003° parallax
+are ignored, sunlight is on level ground (no panel tilt).
 
 ### M4 — Temperature on real slopes
 

@@ -25,6 +25,7 @@ on:
       - 'js/horizons.js'
       - 'tests/mercury-kernels.mjs'
       - 'tests/mercury-surface.mjs'
+      - 'tests/mercury-shadow.mjs'
       - 'data/mercury/**'
       - 'scripts/build-mercury-surface.py'
       - 'js/seafloor/bathy.js'
@@ -43,6 +44,7 @@ on:
       - 'js/horizons.js'
       - 'tests/mercury-kernels.mjs'
       - 'tests/mercury-surface.mjs'
+      - 'tests/mercury-shadow.mjs'
       - 'data/mercury/**'
       - 'scripts/build-mercury-surface.py'
       - 'js/seafloor/bathy.js'
@@ -74,6 +76,8 @@ jobs:
         run: node tests/mercury-kernels.mjs
       - name: MESSENGER surface (the baked files and the frame gate)
         run: node tests/mercury-surface.mjs
+      - name: Cast shadows and the Sun at a site
+        run: node tests/mercury-shadow.mjs
 
   browser:
     name: Mercury page + controls (Playwright, Chromium)

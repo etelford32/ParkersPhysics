@@ -494,3 +494,62 @@ export function drawPathsChart(canvas, tip, data) {
     };
     canvas.onpointerleave = () => { tip.hidden = true; };
 }
+
+// ── The Sun at one site (shadow.js siteSunDay) ──────────────────────────────
+
+/**
+ * One solar day at one place: the Sun's elevation against Earth days, with the terrain's
+ * horizon in the Sun's direction drawn as the ground it is. Two panels on ONE time axis — the
+ * whole path, and the horizon zoomed (−3° to +12°) where the terrain decides sunrise and sunset.
+ * Night (the disc's centre below the terrain) shaded; the moment in use marked.
+ */
+export function drawSiteSunChart(canvas, tip, data) {
+    const H = 360;
+    const N = data.steps, D = data.dayDays;
+    const draw = (hx) => {
+        const { g, w } = setupCanvas(canvas, H);
+        g.fillStyle = SURF; g.fillRect(0, 0, w, H);
+        const x0 = 52, x1 = w - 14;
+        const xf = (d) => x0 + (x1 - x0) * d / D;
+        const eMax = Math.max(15, Math.ceil((data.maxElevationDeg + 5) / 15) * 15);
+        const panels = [
+            { y0: 22, y1: 176, lo: Math.min(-5, Math.floor(Math.min(...data.hDeg) - 1)), hi: eMax, title: 'The Sun’s path (elevation, °)' },
+            { y0: 214, y1: H - 42, lo: -3, hi: 12, title: 'Near the horizon, zoomed (°)' },
+        ];
+        for (const p of panels) {
+            const yf = (v) => p.y1 - (p.y1 - p.y0) * (Math.min(Math.max(v, p.lo), p.hi) - p.lo) / (p.hi - p.lo);
+            p.yf = yf;
+            // night: the disc's centre below the terrain
+            g.fillStyle = 'rgba(120,140,200,0.07)';
+            for (let s = 0; s < N; s++) if (data.eDeg[s] <= data.hDeg[s]) g.fillRect(xf(data.days[s]), p.y0, (x1 - x0) / N + 0.5, p.y1 - p.y0);
+            const step = p.hi - p.lo > 40 ? 15 : 3, yt = [];
+            for (let v = Math.ceil(p.lo / step) * step; v <= p.hi; v += step) yt.push({ v, label: v + '°' });
+            axes(g, { x0, x1, y0: p.y0, y1: p.y1 }, { xTicks: p === panels[1] ? [0, 22, 44, 66, 88, 110, 132, 154, 176].map(v => ({ v, label: String(v) })) : [],
+                yTicks: yt, xf, yf, xLabel: p === panels[1] ? 'Earth days after a perihelion with the Sun over 0° E (one solar day = 176 Earth days)' : null });
+            g.fillStyle = MUTED; g.font = '11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText(p.title, x0, p.y0 - 4);
+            // the terrain toward the Sun, drawn as ground
+            g.save(); g.beginPath(); g.moveTo(xf(0), p.y1);
+            for (let s = 0; s < N; s++) g.lineTo(xf(data.days[s]), yf(data.hDeg[s]));
+            g.lineTo(xf(D), p.y1); g.closePath(); g.fillStyle = 'rgba(160,150,135,0.32)'; g.fill(); g.restore();
+            line(g, Array.from(data.hDeg, (v, s) => [xf(data.days[s]), yf(v)]), 'rgba(205,195,180,0.85)', { width: 1.2 });
+            // the sphere's own horizon (no terrain)
+            g.save(); g.strokeStyle = 'rgba(207,214,234,0.45)'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(x0, yf(0)); g.lineTo(x1, yf(0)); g.stroke(); g.restore();
+            // the Sun's centre; broken where it is below its plotted range
+            line(g, Array.from(data.eDeg, (v, s) => [xf(data.days[s]), v < p.lo - 0.5 || v > p.hi + 0.5 ? NaN : yf(v)]), SERIES.orange);
+            if (data.nowDays != null) { g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xf(data.nowDays), p.y0); g.lineTo(xf(data.nowDays), p.y1); g.stroke(); }
+            if (hx != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, p.y0); g.lineTo(hx, p.y1); g.stroke(); }
+        }
+        if (data.nowDays != null) { g.fillStyle = INK; g.font = '10px system-ui'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText('now', xf(data.nowDays), panels[0].y0 - 4); }
+        draw.box = { x0, x1 }; draw.xinv = (px) => D * (px - x0) / (x1 - x0);
+    };
+    draw(null);
+    hover(canvas, tip, (px) => {
+        if (px < draw.box.x0 || px > draw.box.x1) return null;
+        const s = Math.min(N - 1, Math.max(0, Math.round(draw.xinv(px) / D * N)));
+        const up = data.eDeg[s] > data.hDeg[s];
+        return { x: px, lines: [`Day ${data.days[s].toFixed(1)} of the solar day · Sun over ${data.lonSS[s].toFixed(1)}° E`,
+            `Sun’s centre ${data.eDeg[s].toFixed(2)}° high, azimuth ${data.azDeg[s].toFixed(0)}°`,
+            `Terrain toward it ${data.hDeg[s].toFixed(2)}° · ${up ? 'Sun up' : 'below the terrain'} (${Math.round(100 * data.visT[s])}% of the disc visible)`,
+            `Sunlight on level ground ${Math.round(data.fluxT[s])} W/m² (no terrain: ${Math.round(data.fluxF[s])})`] };
+    }, draw);
+}

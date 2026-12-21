@@ -52,6 +52,7 @@ import { magnetopauseR, bowShockGeometry } from './magnetosphere.js';
 import { AIRLESS_GLSL, OPPOSITION } from '../airless-body.js';
 import * as FX from './fx.js';
 import * as SURF from './surface.js';
+import { SHADOW_GLSL } from './shadow.js';
 
 export const toScene = (x, y, z) => new THREE.Vector3(x, z, -y);
 
@@ -108,6 +109,8 @@ const GLOBE_FS = /* glsl */`
     uniform vec2 u_demSize;
     uniform sampler2D u_albTex; // MDIS LOI brightness (DN/255)
     uniform float u_albMedian;  // the mosaic's own median DN/255: brightness is RELATIVE to it
+    uniform sampler2D u_hor;    // shadow.js: the terrain's horizon toward the Sun per DEM node, rad
+    uniform float u_shadowOn;   // 1: cast shadows drawn (needs u_real and a computed grid)
     varying vec3 vMso;
     varying vec3 vDir;
     // False-colour ramp for the 10 µm camera (display): black → red → orange → yellow → white.
@@ -121,6 +124,7 @@ const GLOBE_FS = /* glsl */`
     ${AIRLESS_GLSL}
     ${FX.DISC_INSOLATION_GLSL}
     ${SURF.SURFACE_GLSL}
+    ${SHADOW_GLSL}
     float albedoDn(float lat, float lon) {
         vec2 uv = surfUv(lat, lon);
     #if __VERSION__ >= 300
@@ -166,9 +170,14 @@ const GLOBE_FS = /* glsl */`
         }
         // The Sun is a DISC (0.6–0.9° in radius here): it sets over a band ~70 km wide, not on a line.
         // On a slope the local horizon tilts; past the sphere's own terminator by more than ~3°
-        // (the highest relief's reach) nothing is lit. Cast shadows are NOT modelled (plan M3).
+        // (the highest relief's reach) nothing is lit.
         float mu0 = discInsolation(asin(clamp(dot(Nl, L), -1.0, 1.0)), u_sunAng)
                   * smoothstep(-0.05, 0.0, sunEl + u_sunAng);
+        // Cast shadows (shadow.js): the share of the disc the terrain's horizon toward the Sun leaves.
+        if (u_real > 0.5 && u_shadowOn > 0.5) {
+            float H = texture2D(u_hor, surfUv(asin(clamp(Nb.z, -1.0, 1.0)), atan(Nb.y, Nb.x))).r;
+            mu0 *= terrainShadow(sunEl, H, u_sunAng);
+        }
         float mu = max(dot(Nl, V), 1e-3);
         float phase = acos(clamp(dot(L, V), -1.0, 1.0));
         float brdf = lommelSeeliger(mu0, mu) * oppositionSurge(phase, u_B0, u_hOpp);
@@ -447,6 +456,7 @@ export function createStage(host) {
             u_impact: { value: impactTex }, u_impactOn: { value: 1 },
             u_sunAng: { value: 0.0127 },
             u_real: { value: 0 }, u_exag: { value: 0 },
+            u_hor: { value: placeholderTex(THREE.HalfFloatType) }, u_shadowOn: { value: 0 },
             u_dem: { value: placeholderTex(THREE.HalfFloatType) }, u_demSize: { value: new THREE.Vector2(1, 1) },
             u_albTex: { value: placeholderTex(THREE.UnsignedByteType) }, u_albMedian: { value: 0.5 },
             u_isoTone: { value: FX.IR_ISOTHERMS.map(T => { const t = FX.irTone(T); return t > 0.01 && t < 0.999 ? t : -1; })
@@ -479,6 +489,25 @@ export function createStage(host) {
     function setSurfaceOn(on) {
         surface.on = !!on && surface.loaded;
         globeMat.uniforms.u_real.value = surface.on ? 1 : 0;
+    }
+    // ── Cast shadows (shadow.js; plan M3): the page computes the horizon grid (in the worker)
+    // whenever the Sun has moved by half its margin and hands it over here.
+    const shadows = { want: true, lonSSDeg: null, tex: null };
+    function setShadowHorizon(half, nx, ny, lonSSDeg) {
+        if (!shadows.tex || shadows.tex.image.width !== nx || shadows.tex.image.height !== ny) {
+            if (shadows.tex) shadows.tex.dispose();
+            const t = new THREE.DataTexture(half, nx, ny, THREE.RedFormat, THREE.HalfFloatType);
+            t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+            t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+            shadows.tex = t; globeMat.uniforms.u_hor.value = t;
+        } else shadows.tex.image.data = half;
+        shadows.tex.needsUpdate = true;
+        shadows.lonSSDeg = lonSSDeg;
+        globeMat.uniforms.u_shadowOn.value = shadows.want ? 1 : 0;
+    }
+    function setShadowsOn(on) {
+        shadows.want = !!on;
+        globeMat.uniforms.u_shadowOn.value = shadows.want && shadows.tex ? 1 : 0;
     }
 
     const shellMat = (color, opacity) => new THREE.ShaderMaterial({
@@ -999,7 +1028,8 @@ export function createStage(host) {
             const g = FX.groundUnderView([c.x, -c.z, c.y], [d.x, -d.z, d.y]);
             return { ...g, sunAngDeg: sunlight.angRadiusDeg, subsolarLonDeg: globeMat.uniforms.u_subsolarLon.value / Math.PI * 180 };
         },
-        setSurface, setSurfaceOn,
+        setSurface, setSurfaceOn, setShadowHorizon, setShadowsOn,
+        get shadows() { return { want: shadows.want, drawn: globeMat.uniforms.u_shadowOn.value > 0.5 && surface.on, lonSSDeg: shadows.lonSSDeg }; },
         /** MESSENGER's ground: loaded, drawn, the drawn exaggeration and the grids. */
         get surface() { return { loaded: surface.loaded, on: surface.on, exag: surface.exag, dem: surface.dem, meta: surface.meta }; },
         setBloom(on) { if (post) post.on = !!on; else if (on) initPost().catch(() => {}); },

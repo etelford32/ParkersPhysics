@@ -129,6 +129,10 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 .mc-modelled { color:#f1b48f; border-color:rgba(231,102,36,.55); }
 .mc-assumed { color:#c2c7d6; border-color:rgba(194,199,214,.4); }
 
+.mc-site-pick { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:10px 0 4px; font-size:.78rem; color:#aab3cb; }
+.mc-site-pick input { width:7.5em; background:#0b0e15; color:#e6ebf7; border:1px solid rgba(255,255,255,.2); border-radius:6px; padding:5px 7px; font:inherit; min-height:32px; margin-left:4px; }
+.mc-site-pick > button { background:#13203b; color:#dce4f7; border:1px solid rgba(255,255,255,.18); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; min-height:32px; }
+.mc-site-pick > button:focus-visible, .mc-site-pick input:focus-visible { outline:2px solid #7fb0ff; outline-offset:1px; }
 .mc-grid2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; }
 @media (max-width: 900px) { .mc-grid2 { grid-template-columns:minmax(0, 1fr); } }
 .mc-chart canvas { display:block; width:100%; }
@@ -175,10 +179,11 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         <button data-overlay="none" aria-pressed="false">Off</button>
       </div>
       <div class="mc-seg" role="group" aria-label="What the camera sees">
-        <button data-cam="visible" aria-pressed="true">Visible light</button>
-        <button data-cam="ir" aria-pressed="false" title="The Planck radiance of the model ground at 10 µm, false colour, log stretch">Thermal IR · 10 µm</button>
+        <button data-cam="visible" aria-pressed="true" title="What an eye or a camera would see">Visible</button>
+        <button data-cam="ir" aria-pressed="false" title="The Planck radiance of the model ground at 10 µm, false colour, log stretch">IR · 10 µm</button>
         <button data-bloom aria-pressed="false" title="A lens-like spread of the brightest light (display only)">Bloom</button>
-        <button data-surface aria-pressed="true" title="MESSENGER's map of Mercury: heights from the USGS global DEM, brightness from the MDIS low-incidence mosaic. Off: the statistical crater field (not Mercury's map).">MESSENGER ground</button>
+        <button data-surface aria-pressed="true" title="MESSENGER's map of Mercury: heights from the USGS global DEM, brightness from the MDIS low-incidence mosaic. Off: the statistical crater field (not Mercury's map).">MESSENGER</button>
+        <button data-shadows aria-pressed="true" title="Shadows cast by MESSENGER's terrain, from the horizon toward the Sun at every 5.3 km cell; the Sun is a disc, so edges are soft">Shadows</button>
       </div>
     </div>
     <div class="mc-views">
@@ -230,12 +235,15 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
     <div class="mc-stage-notes">
       <p><b>Lighting.</b> The Sun is drawn at its true size as seen from Mercury (the halo around it is display). The ground is shaded with the
         site's one airless-body law (Lommel–Seeliger with the opposition surge), at Mercury's albedo, and brightens with the sunlight at this point
-        of the orbit; the brightness curve is a disclosed display compression. The ground is MESSENGER's (switch: “MESSENGER ground”): heights from
+        of the orbit; the brightness curve is a disclosed display compression. The ground is MESSENGER's (switch: “MESSENGER”): heights from
         the USGS global DEM (Becker et al. 2016; MESSENGER stereo, 5.3 km cells here — its real detail is coarser, and no per-pixel quality layer is
         published), brightness from the MDIS low-incidence mosaic (4 km cells, relative to its own median, so the mean albedo is unchanged; 15 % of
         the cells poleward of 80° had no low-incidence image and repeat the nearest one toward the equator). Light falls on the DEM's true slopes;
-        the drawn height is ×5 from afar and true scale inside 1.5 planet radii (display). Nothing finer than the cells is synthesised, and cast
-        shadows are not modelled yet. Credit: MESSENGER — NASA / Johns Hopkins APL / Carnegie Institution of Washington; DEM — USGS Astrogeology.
+        the drawn height is ×5 from afar and true scale inside 1.5 planet radii (display). Nothing finer than the cells is synthesised. Cast
+        shadows (switch: “Shadows”) come from the terrain's horizon toward the Sun at every cell, marched along great circles on the
+        sphere and recomputed when the Sun has moved 0.25°; the Sun is a disc, so their edges are soft. They are as coarse as the cells — a
+        crater under ~20 km casts none here — and the shadow multiplies the slope's own lighting, so a slope already turning from the Sun
+        is dimmed twice over less than a solar radius. Credit: MESSENGER — NASA / Johns Hopkins APL / Carnegie Institution of Washington; DEM — USGS Astrogeology.
         With the switch off (or if the map fails to load) the ground is the Moon page's statistical crater field at Mercury's radius, not
         Mercury's map.</p>
       <p><b>The model's:</b> field lines, boundaries, the overlay; the sodium atoms and how brightly each one scatters 589 nm sunlight at its own
@@ -426,6 +434,30 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         <h2 style="font-size:.9rem;margin:0">Below the ground<small>The equator at the chosen place: profiles at local dawn, noon and dusk, the day's range shaded, the daily mean dotted.</small></h2>
         <div class="mc-chart"><canvas id="mc-chart-depth" role="img" aria-label="Temperature against depth below the surface"></canvas></div>
         <div class="mc-legend2"><span><i style="background:#338ced"></i>dawn</span><span><i style="background:#e76624"></i>noon</span><span><i style="background:#00a888"></i>dusk</span><span>band: daily range</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-site-sec">
+    <div class="mc-step">Mission planning · sunlight at a site</div>
+    <h2>The Sun at one place, against its own horizon<small>MESSENGER's heights give every place a horizon. Over one 176-day solar day the Sun crosses it — later behind a crater wall, earlier from a hilltop. A lander's power and its longest night are set here.</small></h2>
+    <div class="mc-site-pick">
+      <label>Latitude <input id="mc-site-lat" type="number" step="0.01" min="-89.5" max="89.5" inputmode="decimal"></label>
+      <label>Longitude (east) <input id="mc-site-lon" type="number" step="0.01" min="-180" max="360" inputmode="decimal"></label>
+      <button id="mc-site-go">Show this site</button>
+      <button id="mc-site-view" title="The ground under the centre of the 3D view">Use the view centre</button>
+      <span class="mc-seg" role="group" aria-label="Example sites">
+        <button data-site="27.6,57.6">Rachmaninoff floor</button><button data-site="85.8,-62.8">Prokofiev (north polar)</button><button data-site="30.5,-170.2">Caloris centre</button><button data-site="0,90">Warm pole, 90° E</button>
+      </span>
+    </div>
+    <p class="mc-body" id="mc-site-note">Loading MESSENGER's map…</p>
+    <div class="mc-grid2">
+      <div><dl class="mc-kv" id="mc-kv-site"></dl>
+        <p class="mc-body" style="font-size:.74rem">Exact geometry on the sphere: the Sun stands over the subsolar point of the mean orbit (Mercury's obliquity, 2′, ignored), its disc 0.6–0.9° in radius; the horizon is marched along great circles over the USGS DEM in 5.3 km cells, so a wall closer than ~10 km, a boulder or the lander itself is not in it. Sunrise and sunset are the disc's centre crossing that horizon. Sunlight is on level ground (a solar panel's tilt is not modelled). Example sites' centres are from memory, not the official gazetteer.</p>
+      </div>
+      <div>
+        <div class="mc-chart"><canvas id="mc-site-chart" role="img" aria-label="The Sun's elevation through one Mercury solar day at the chosen site, with the terrain's horizon toward the Sun"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#e76624"></i>Sun's centre</span><span><i style="background:rgba(205,195,180,0.85)"></i>terrain toward the Sun</span><span><i class="dash" style="color:#cfd6ea"></i>horizon without terrain</span><span>shaded: night · white line: now</span></div>
       </div>
     </div>
   </section>
