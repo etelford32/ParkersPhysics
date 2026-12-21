@@ -662,6 +662,10 @@ body {
              ensemble engine via the SolarWindDriver contract. Self-mounting,
              fail-quiet (js/ring-current-outlook.js) — absent when the DONKI
              catalog has no Earth-directed CME. -->
+        <!-- 1–7 day Dst outlook: Dst's own history (decay + 27-day recurrence), scored
+             out of sample on our archive (js/dst-outlook.js, data/ring-current/dst-outlook.json). -->
+        <div id="rc-dst-outlook"></div>
+
         <div id="rc-flux-outlook"></div>
 
         <section class="rc-panel">
@@ -2069,6 +2073,9 @@ window.addEventListener('resize', () => drawChart(replayState ?? lastState));
 
 <script type="module">
 // Flux-rope forecast outlook — isolated module; must never break the page.
+import('./js/ring-current-dst-outlook.js')
+    .then((m) => m.mountDstOutlook('rc-dst-outlook'))
+    .catch(() => { const h = document.getElementById('rc-dst-outlook'); if (h) h.textContent = 'Dst outlook unavailable.'; });
 import('./js/ring-current-outlook.js')
     .then((m) => m.mountRingCurrentOutlook('rc-flux-outlook'))
     .catch(() => { const h = document.getElementById('rc-flux-outlook'); if (h) h.style.display = 'none'; });

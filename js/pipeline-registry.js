@@ -241,6 +241,13 @@ export const PIPELINES = [
       warnAgeS:  15 * 60, critAgeS: 60 * 60,
       notes: 'B5 of the Bz engine: the 14 USGS observatories at ONE SECOND (dB/dt with what a minute product would have read, Pc3-5 bands, per-station equivalent current, a REGIONAL electrojet proxy that is not AL/AU, sudden impulses and the timing score against predicted pressure-jump arrivals) plus the ring-current rung (hourly Dst beside js/ring-current-model.js driven by the arrived wind). Fans out 28 USGS requests; a station that fails is a dropout named in reasons (stations_down:…) and the row reads stale, not broken. No station at all = freshness:expired. No query parameter selects a station or URL.' },
 
+    { id: 'ring-current-dst-hourly', label: 'Ring current · 30 days of hourly Dst',
+      endpoint: '/api/ring-current/dst-hourly',
+      category: 'space-weather', upstream: 'Kyoto WDC Dst (our sw_geomag_dataset)',
+      cadence_s: 3600,  prewarm: 'medium', probeTimeoutMs: 20_000,
+      warnAgeS:  6 * 3600, critAgeS: 12 * 3600,
+      notes: 'History for the 1–7 day Dst outlook on ring-current.html (js/dst-outlook.js): its 27-day recurrence term needs a full solar rotation, which the 1-day NOAA product cannot give. Read from our own dataset in parallel 6-day chunks (Postgres + sealed R2 days); minutes collapse to hours by the native dst_t. Never a 5xx: an empty read is 200 + freshness:expired + reasons.' },
+
     { id: 'bz-geo-mag',         label: 'Bz engine · GOES magnetometers',
       endpoint: '/api/bz/feeds?feed=geo-mag',
       probePath: '/api/bz/feeds?feed=geo-mag&meta=1',

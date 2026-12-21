@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'dst-outlook', date: '2026-12-21', pr: null,
+      title: 'Ring Current: a 7-day Dst outlook, scored on our own archive', kind: 'improvement',
+      section: 'space-weather', icon: 'chart',
+      summary: 'The Ring Current page now forecasts the Dst index hour by hour for the next seven days, every day, not only when a CME is on its way. It forecasts from Dst\'s own recent history: the ring current decays back toward its typical level, and from two days out the forecast also uses where Dst stood one solar rotation (27.3 days) earlier.',
+      highlights: [
+          'Every lead time was scored on 131 days of our own archive, on weeks the fit never saw, against two references: Dst staying where it is, and Dst at its typical level. It beats the first by about half at 2–7 days, but beats the typical level only by about a tenth; the table shows both, with 95 % intervals.',
+          'The 27-day term is used only where it measurably helped. The same term shifted to 21, 25, 30 or 34 days never helps, so the effect is the Sun\'s rotation and not a fitting accident.',
+          'The shaded band is the range the forecast missed by 80 % of the time on held-out weeks, and it covers 78–80 % of them.',
+          'It cannot see a CME or stream that has not arrived yet, and storm onsets are its biggest misses. When a CME is in flight, the flux-rope forecast of its Dst is drawn beside it in violet, never blended.',
+      ],
+      links: [{ href: 'ring-current.html' }] },
     { id: 'mercury-solar-wind', date: '2026-12-14', pr: null,
       title: 'Mercury in the Solar Wind: where the wind reaches the ground, and the sodium it knocks loose', kind: 'simulation',
       section: 'local-space', icon: 'planet',
