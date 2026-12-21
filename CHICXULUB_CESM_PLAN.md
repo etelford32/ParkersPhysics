@@ -96,8 +96,10 @@ Forcing comes FROM THE PAGE'S OWN KERNELS where they exist (one source of
 truth): dust mass and sizes (`js/chicxulub/atmosphere.js` `VOLATILES`, Senel
 2023's 0.8–8 µm), the ejecta re-entry pattern that sets WHERE material enters
 the upper atmosphere (`scene-model.js` fragments), injection heights; soot,
-sulfur and water from the published ranges (soot up to ~70 000 Tg in Bardeen
-et al. [search]; sulfur from the target's evaporites [memory]). Members: dust
+sulfur and water from the published ranges (15 000 Tg of soot is "the amount
+estimated to be present at the Cretaceous-Paleogene boundary" in Bardeen et al.
+2017's abstract [search: UCAR library record], their runs spanning up to
+~70 000 Tg [search]; sulfur from the target's evaporites [memory]). Members: dust
 only, soot only, sulfur only, all three, × low/central/high amounts, × 2–3
 initial conditions. Each member is a frozen config.
 
@@ -146,9 +148,13 @@ ensemble of ~20–30 members × 10–30 years each is the impact-phase bill.
 3. **Ask the authors.** The NCAR K-Pg group's boundary files and spun-up
    restarts would save the most expensive phase. Contacting them is an outreach
    decision.
-4. **Network access for P0–P1.** This session cannot reach `data.ucar.edu`
-   (the published dataset record for Tabor et al. 2020) or
-   `www.cesm.ucar.edu`; CESM's input-data server will also need allowing.
+   MEASURED 2026-12-21: NCAR's data-archive entries for Bardeen et al. 2017 and
+   Tabor et al. 2020 are LIBRARY records of the papers (resource type
+   `publication`, a homepage link only) — no model output, boundary files or
+   restarts are published there, so the authors are the route to them.
+4. **Network access for P0–P1.** `data.ucar.edu` and `www.cesm.ucar.edu` were
+   allowed on 2026-12-21; CESM's input-data server will also need allowing
+   before P0 can run a case.
 
 ## 8. What this plan does NOT change
 
