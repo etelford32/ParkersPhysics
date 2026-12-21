@@ -1,0 +1,49 @@
+{
+ "source": "sentinel-cogs.s3.us-west-2.amazonaws.com sentinel-s2-l2a-cogs/13/S/DD/2026/12/S2B_13SDD_20261206_0_L2A, first bytes of TCI.tif and SCL.tif (REAL, fetched 2026-12-21 \u2014 never hand-edit)",
+ "tiles": {
+  "TCI": [
+   {
+    "sha256": "4013b0b9bdb70bc30da883a4f5bd2429d777cadcd8630fe13fde040a4400cfd6",
+    "mean": 254.86869303385416,
+    "nonzero": 262144
+   },
+   {
+    "sha256": "144922b38e25b158187bfbc3d1b95dfc268e835d9955558801c7e06e4f88208e",
+    "mean": 87.1578000386556,
+    "nonzero": 89600
+   },
+   {
+    "sha256": "984933c9829e32632e04e2bfe1c0d3bbd713a5bc536c7e79dc061e31c18e2bb7",
+    "mean": 87.158203125,
+    "nonzero": 89600
+   },
+   {
+    "sha256": "05101e18c24d4275f5c1ece3817df810393ef90867eb5851e3775b9ac997509f",
+    "mean": 29.790401458740234,
+    "nonzero": 30625
+   }
+  ],
+  "SCL": [
+   {
+    "sha256": "b7b87ab283dc32e1152daaa672e29d3badb7f21e8fdecbb28a48556f3d9d071a",
+    "mean": 8.010787963867188,
+    "nonzero": 65536
+   },
+   {
+    "sha256": "a2af3726513ccceb1bfeda2ea41a658c447a1c2535ca072f05e887d27e0340ff",
+    "mean": 2.7778472900390625,
+    "nonzero": 22528
+   },
+   {
+    "sha256": "1416647ec68231989e582d76b991c3e122c5c07738a2f50e07538020a00f743d",
+    "mean": 2.7005615234375,
+    "nonzero": 22528
+   },
+   {
+    "sha256": "27a6f1f12669bb49e59611cc2b7619ce7eb3915eb440e0ea4fd9cdceba2f2ab7",
+    "mean": 0.946044921875,
+    "nonzero": 7744
+   }
+  ]
+ }
+}

@@ -54,6 +54,10 @@ const DEG2RAD = Math.PI / 180;
 
 // Overscan beyond the visible frustum so small pans stay inside the patch.
 const SPAN_MARGIN = 1.25;
+/** Below this height (Earth radii — 1 m) the camera is on the sphere and no footprint is computed. */
+export const MIN_ALT_R = 1 / 6_371_000;
+/** The smallest centre move (degrees, ≈ 1 m) that can count as "moved". */
+export const MIN_MOVE_DEG = 1e-5;
 
 export class FocusFootprint {
     /**
@@ -117,7 +121,11 @@ export class FocusFootprint {
 
         const r = this._v.length();
         const R = this._radius;
-        if (!(r > R * 1.0005)) return null;   // inside / on the sphere — undefined view
+        // Inside or ON the sphere the view is undefined. The margin is 1 m:
+        // it was 1.0005 R (3.2 km) until 2026-12-21, which froze every
+        // footprint consumer (imagery, clouds, terrain) at its 3.2 km state
+        // once the ground cameras could fly down to 300 m.
+        if (!(r > R * (1 + MIN_ALT_R))) return null;
 
         // Sub-camera point, earth-local. Inverse of the canonical
         // (cosφ·cosλ, sinφ, −cosφ·sinλ) mapping (js/geo/coords.js).
@@ -157,7 +165,11 @@ export class FocusFootprint {
         const spanRatio = fp.spanLatDeg / Math.max(1e-6, prev.spanLatDeg);
         if (spanRatio > 1.25 || spanRatio < 0.80) return true;
 
-        const tol = Math.max(0.5, prev.spanLatDeg * this._moveFrac);
+        // A move counts once it is a fraction of the SPAN. The floor is tiny on
+        // purpose: it was 0.5° (≈ 55 km) until 2026-12-21, so a close-up pan
+        // never re-planned the windows under it until it had travelled tens of
+        // kilometres (at 2 km up the span is ~0.02°).
+        const tol = Math.max(MIN_MOVE_DEG, prev.spanLatDeg * this._moveFrac);
         const dLat = Math.abs(fp.centerLat - prev.centerLat);
         let dLon = Math.abs(fp.centerLon - prev.centerLon);
         if (dLon > 180) dLon = 360 - dLon;

@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-10m-imagery', date: '2026-12-21', pr: null,
+      title: 'EarthView: our own 10 m cloud-free Sentinel-2 mosaic for the closest views', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Zoom in to a few kilometres and EarthView now draws a 10 m mosaic we build ourselves from Sentinel-2, three times sharper than the 30 m tier. Downtown Denver shows its ballpark, tower shadows and street grid.',
+      highlights: [
+          'Each tile is built from the last 75 days of passes, picking the clearest ones by each pass\'s own cloud mask over just that spot.',
+          'For every pixel the middle look by brightness is kept whole, and a spot with fewer than two clear looks shows the 30 m picture instead; nothing is invented.',
+          'The 30 m picture appears first and the 10 m tiles draw over it as they arrive; the first view of a new place takes about 15 seconds a tile, then it is kept.',
+          'The detail line says what you are seeing and when it was taken, and credits the Copernicus Sentinel data.',
+          'Fixed on the way: below 3.2 km up, and for any pan shorter than about 55 km, EarthView stopped updating its close-up imagery and detail; both now follow the camera all the way down.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-30m-imagery', date: '2026-12-21', pr: null,
       title: 'EarthView: 30 m satellite imagery close to the ground, with the clouds taken out', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',

@@ -15,11 +15,21 @@
  *   4. dispatches 'earth-fine-inset' { canvas, bounds, level, key, looks,
  *      coverage, meanLooks } — or 'earth-fine-clear'.
  *
+ * Closer still (S2_ACTIVATE_SPAN_DEG, GIBS levels 12–13 = 15 / 7.6 m a pixel)
+ * it switches to OUR OWN 10 m Sentinel-2 mosaic (/api/imagery/s2, built by
+ * js/s2-mosaic.js from each scene's own cloud mask): the 30 m composite of
+ * the same ground is drawn first and dispatched at once, then each 10 m tile
+ * is drawn OVER it as it arrives (its transparent pixels — too few clear looks
+ * — keep showing the 30 m one) and the window is dispatched again. A tile the
+ * route answers 404 (nothing clear) or fails on keeps the 30 m picture.
+ * `s2: false` (EarthView's `?s2=0`) is the A/B.
+ *
  * Nothing is invented: a pixel no satellite saw clearly enough is transparent.
  * The page never throws because of this module; a failed run leaves the
  * previous window (or none).
  */
 import { planInset } from './earth-detail-inset.js';
+import { periodFor, S2_ZOOMS } from './s2-mosaic.js';
 import {
     HLS_MAX_LEVEL, HLS_TILE_PX, HLS_MAX_LOOKS, HLS_MIN_LOOKS, HLS_MIN_LOOK_COVER,
     candidateLooks, hlsTileUrl, validFraction, medianComposite, tileAt,
@@ -28,6 +38,11 @@ import {
 /** The footprint at which the window switches on: two level-10 tiles (61 m/px). */
 export const ACTIVATE_SPAN_DEG = 0.3;
 export const MAX_TILES_ACROSS  = 2;
+/** The footprint at which the 10 m tier takes over: three level-12 tiles (15 m/px). */
+export const S2_ACTIVATE_SPAN_DEG = 0.14;
+export const S2_MAX_TILES_ACROSS  = 3;
+export const S2_ROUTE = '/api/imagery/s2';
+const S2_CONCURRENCY = 3;
 const PROBE_CONCURRENCY = 4;
 const FETCH_CONCURRENCY = 6;
 
@@ -76,16 +91,46 @@ async function pool(items, n, fn) {
 
 const yieldFrame = () => new Promise(r => setTimeout(r, 0));
 
+/** The tiles of GIBS level `z` that cover geographic bounds (columns unwrapped). */
+export function coverPlan(b, z) {
+    const span = 288 / 2 ** z, eps = 1e-9;
+    const latMax = b.latMin + b.latSpan;
+    const rowMin = Math.floor((90 - latMax) / span + eps);
+    const rowMax = Math.floor((90 - b.latMin) / span - eps);
+    const colStart = Math.floor((b.lonMin + 180) / span + eps);
+    const colEnd = Math.floor((b.lonMin + b.lonSpan + 180) / span - eps);
+    const nRows = rowMax - rowMin + 1, nCols = colEnd - colStart + 1;
+    return {
+        z, rowMin, nRows, colStart, nCols, canvasW: nCols * HLS_TILE_PX, canvasH: nRows * HLS_TILE_PX,
+        bounds: { latMin: 90 - (rowMax + 1) * span, latSpan: nRows * span, lonMin: colStart * span - 180, lonSpan: nCols * span },
+        key: `${z}/${rowMin}+${nRows}/${colStart}+${nCols}`,
+    };
+}
+
+/** Where plan `a`'s canvas lands on plan `b`'s (pixels of b): both on the same 4326 grid family. */
+export function placeOn(a, b) {
+    const sa = 288 / 2 ** a.z, sb = 288 / 2 ** b.z, ppd = HLS_TILE_PX / sb;
+    return {
+        x: (a.colStart * sa - b.colStart * sb) * ppd,
+        y: (a.rowMin * sa - b.rowMin * sb) * ppd,
+        w: a.nCols * sa * ppd, h: a.nRows * sa * ppd,
+    };
+}
+
 export class EarthFineInset {
-    constructor({ activateSpanDeg = ACTIVATE_SPAN_DEG, maxTilesAcross = MAX_TILES_ACROSS, now = () => Date.now() } = {}) {
+    constructor({ activateSpanDeg = ACTIVATE_SPAN_DEG, maxTilesAcross = MAX_TILES_ACROSS, now = () => Date.now(),
+        s2 = true, s2Route = S2_ROUTE } = {}) {
         this._opts = { activateSpanDeg, maxTilesAcross, maxLevel: HLS_MAX_LEVEL };
+        this._s2Opts = s2 ? { activateSpanDeg: S2_ACTIVATE_SPAN_DEG, maxTilesAcross: S2_MAX_TILES_ACROSS, maxLevel: Math.max(...S2_ZOOMS) } : null;
+        this._s2Route = s2Route;
         this._now = now;
         this._cache = new RgbaLRU();
         this._abort = null;
         this._liveKey = null;
         this._wantKey = null;
         this._stopped = false;
-        this.state = 'off';        // off | probing | compositing | live | none | error
+        this.state = 'off';        // off | probing | compositing | s2 | live | none | error
+        this.s2 = null;            // the last 10 m run: { tiles, served, failed, dates, coverage }
         this._onFootprint = this._onFootprint.bind(this);
         document.addEventListener('focus-footprint-change', this._onFootprint);
     }
@@ -109,6 +154,8 @@ export class EarthFineInset {
     async _onFootprint(ev) {
         if (this._stopped) return;
         const fp = ev.detail;
+        const s2plan = this._s2Opts ? planInset(fp, this._s2Opts) : null;
+        if (s2plan && s2plan.z >= Math.min(...S2_ZOOMS)) return this._runS2(s2plan, fp);
         const plan = planInset(fp, this._opts);
         if (!plan || plan.z < 9) {                // coarser than 122 m/px: VIIRS does as well
             this._abort?.abort();
@@ -187,6 +234,86 @@ export class EarthFineInset {
         const coverage = nTiles ? covSum / nTiles : 0;
         if (coverage <= 0) return null;
         return { canvas, looks, coverage, meanLooks: covSum ? looksSum / covSum : 0 };
+    }
+
+    /** The 10 m window: the 30 m composite of the same ground first, then our mosaic over it. */
+    async _runS2(plan, fp) {
+        const looksAll = candidateLooks(this._now());
+        const period = periodFor(this._now());
+        plan.key += `@s2:${period}`;
+        if (plan.key === this._liveKey || plan.key === this._wantKey) return;
+        this._abort?.abort();
+        const ac = new AbortController(), signal = ac.signal;
+        this._abort = ac;
+        this._wantKey = plan.key;
+        const canvas = document.createElement('canvas');
+        canvas.width = plan.canvasW; canvas.height = plan.canvasH;
+        const ctx = canvas.getContext('2d');
+        let hls = null;
+        const dispatch = (s2) => {
+            this._liveKey = plan.key;
+            document.dispatchEvent(new CustomEvent('earth-fine-inset', {
+                detail: {
+                    canvas, bounds: plan.bounds, level: plan.z, key: plan.key,
+                    looks: hls?.looks || [], coverage: hls?.coverage || 0, meanLooks: hls?.meanLooks || 0, s2,
+                },
+            }));
+        };
+        try {
+            // 1. the 30 m picture of the same ground, scaled under the 10 m tiles
+            const hp = coverPlan(plan.bounds, HLS_MAX_LEVEL);
+            try { hls = await this._build(hp, fp, looksAll, signal); }
+            catch (e) { if (e?.name === 'AbortError' || signal.aborted) return; hls = null; }
+            if (signal.aborted || this._stopped) return;
+            if (hls) {
+                const at = placeOn(hp, plan);
+                ctx.imageSmoothingEnabled = true;
+                ctx.drawImage(hls.canvas, at.x, at.y, at.w, at.h);
+            }
+            this.state = 's2';
+            const run = { period, tiles: plan.nRows * plan.nCols, served: 0, empty: 0, failed: 0, dates: [], coverage: 0, pending: true };
+            this.s2 = run;
+            if (hls) dispatch({ ...run });
+            // 2. our mosaic, tile by tile, newest picture after each
+            const across = Math.round(360 / (288 / 2 ** plan.z));
+            const jobs = [];
+            for (let r = 0; r < plan.nRows; r++) for (let c = 0; c < plan.nCols; c++) jobs.push({ r, c });
+            let covSum = 0;
+            const dates = new Set();
+            await pool(jobs, S2_CONCURRENCY, async ({ r, c }) => {
+                const row = plan.rowMin + r, col = (((plan.colStart + c) % across) + across) % across;
+                const url = `${this._s2Route}?z=${plan.z}&row=${row}&col=${col}&period=${period}`;
+                try {
+                    const res = await fetch(url, { signal });
+                    if (res.status === 404) { run.empty++; return; }
+                    if (!res.ok) { run.failed++; return; }
+                    const bmp = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+                    if (signal.aborted) { bmp.close?.(); return; }
+                    ctx.drawImage(bmp, c * HLS_TILE_PX, r * HLS_TILE_PX, HLS_TILE_PX, HLS_TILE_PX);
+                    bmp.close?.();
+                    for (const d of (res.headers.get('X-S2-Looks') || '').split(',')) if (d) dates.add(d);
+                    covSum += Number(res.headers.get('X-S2-Coverage')) || 0;
+                    run.served++;
+                    run.dates = [...dates].sort();
+                    run.coverage = covSum / run.tiles;
+                    dispatch({ ...run });
+                } catch (e) {
+                    if (e?.name === 'AbortError' || signal.aborted) throw e;
+                    run.failed++;
+                }
+            });
+            if (signal.aborted || this._stopped) return;
+            run.pending = false;
+            this._wantKey = null;
+            if (!run.served && !hls) { this.state = 'none'; this._clear(); return; }
+            this.state = 'live';
+            dispatch({ ...run });
+        } catch (err) {
+            if (err?.name === 'AbortError' || signal.aborted) return;
+            this._wantKey = null;
+            this.state = 'error';
+            console.info('[FineInset] 10 m run failed:', err?.message);
+        }
     }
 
     _clear() {

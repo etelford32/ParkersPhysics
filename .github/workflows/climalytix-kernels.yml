@@ -132,6 +132,9 @@ on:
       - 'js/earth-terrain-lod.js'
       - 'js/earth-terrain-detail.js'
       - 'js/hls-composite.js'
+      - 'js/s2-mosaic.js'
+      - 'js/focus-footprint.js'
+      - 'api/imagery/s2.js'
       - 'js/earth-fine-inset.js'
       - 'js/earth-camera-modes.js'
       - 'js/earth-terrain-worker.js'
@@ -153,6 +156,9 @@ on:
       - 'tests/earth-terrain-lod.mjs'
       - 'tests/earth-terrain-detail.mjs'
       - 'tests/hls-composite.mjs'
+      - 'tests/s2-mosaic.mjs'
+      - 'tests/focus-footprint.mjs'
+      - 'tests/fixtures/s2/**'
       - 'tests/earth-camera-modes.mjs'
       - 'tests/earth-relief.mjs'
       - 'tests/earth-drainage.mjs'
@@ -198,6 +204,9 @@ on:
       - 'js/earth-terrain-lod.js'
       - 'js/earth-terrain-detail.js'
       - 'js/hls-composite.js'
+      - 'js/s2-mosaic.js'
+      - 'js/focus-footprint.js'
+      - 'api/imagery/s2.js'
       - 'js/earth-fine-inset.js'
       - 'js/earth-camera-modes.js'
       - 'js/earth-terrain-worker.js'
@@ -219,6 +228,9 @@ on:
       - 'tests/earth-terrain-lod.mjs'
       - 'tests/earth-terrain-detail.mjs'
       - 'tests/hls-composite.mjs'
+      - 'tests/s2-mosaic.mjs'
+      - 'tests/focus-footprint.mjs'
+      - 'tests/fixtures/s2/**'
       - 'tests/earth-camera-modes.mjs'
       - 'tests/earth-relief.mjs'
       - 'tests/earth-drainage.mjs'
@@ -296,7 +308,7 @@ jobs:
       - name: shared elevation-tile store (one cache for Climalytix + EarthView)
         run: node tests/dem-tiles.mjs
       - name: EarthView 3D terrain (real heights per vertex, metres, bounded exaggeration)
-        run: node tests/earth-dem-inset.mjs && node tests/earth-terrain-patch.mjs && node tests/earth-terrain-light.mjs && node tests/earth-terrain-lod.mjs && node tests/earth-terrain-detail.mjs && node tests/hls-composite.mjs && node tests/earth-camera-modes.mjs && node tests/earth-relief.mjs && node tests/earth-drainage.mjs && node tests/glo30.mjs && node tests/atmo-scale.mjs
+        run: node tests/earth-dem-inset.mjs && node tests/earth-terrain-patch.mjs && node tests/earth-terrain-light.mjs && node tests/earth-terrain-lod.mjs && node tests/earth-terrain-detail.mjs && node tests/hls-composite.mjs && node tests/s2-mosaic.mjs && node tests/focus-footprint.mjs && node tests/earth-camera-modes.mjs && node tests/earth-relief.mjs && node tests/earth-drainage.mjs && node tests/glo30.mjs && node tests/atmo-scale.mjs
       - name: EarthView ↔ Climalytix hand-off
         run: node tests/earth-climalytix-link.mjs
       - name: orographic lift

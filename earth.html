@@ -4774,6 +4774,7 @@ import { WeatherPatchFeed }      from './js/weather-patch.js';
 import { EarthDetailInset, stitchGlobalBase, GIBS_LAYERS } from './js/earth-detail-inset.js';
 import { EarthFineInset } from './js/earth-fine-inset.js';
 import { describeLooks } from './js/hls-composite.js';
+import { describeS2 } from './js/s2-mosaic.js';
 import { TracerSkillTracker } from './js/tracer-skill-tracker.js';
 import { WindShearProxy } from './js/wind-shear-proxy.js';
 import { AdvectionGainTracker } from './js/advection-gain-tracker.js';
@@ -11410,11 +11411,13 @@ document.addEventListener('earth-detail-clear', () => {
 // Close in, a per-pixel median of the newest HLS looks (Landsat + Sentinel-2,
 // js/hls-composite.js) is drawn over the VIIRS window; a pixel without enough
 // clear looks stays transparent. ?hls=0 is the A/B (and ?topoinset=1, which
-// takes its sampler slot back).
+// takes its sampler slot back). Closer still (≤ 0.14° across) the same window
+// carries OUR OWN 10 m Sentinel-2 mosaic (/api/imagery/s2, js/s2-mosaic.js)
+// drawn over the 30 m composite of the same ground; ?s2=0 is its A/B.
 const earthFineInset = (() => {
     const q = new URLSearchParams(location.search);
     if (q.get('hls') === '0' || q.get('topoinset') === '1') return null;
-    return new EarthFineInset();
+    return new EarthFineInset({ s2: q.get('s2') !== '0' });
 })();
 window.__evFineInset = earthFineInset;
 document.addEventListener('earth-fine-inset', (ev) => {
@@ -18122,7 +18125,7 @@ document.addEventListener('earth-fine-inset', (e) => {
     const z = Number(e.detail?.level);
     _lodSources.fine = Number.isFinite(z) ? {
         kmPerPx: (288 / 2 ** z / 512) * 111.195,
-        looks: e.detail.looks, coverage: e.detail.coverage,
+        looks: e.detail.looks, coverage: e.detail.coverage, s2: e.detail.s2 || null,
     } : null;
 });
 document.addEventListener('earth-fine-clear', () => { _lodSources.fine = null; });
@@ -18177,7 +18180,8 @@ function _tickLodReadout(nowMs) {
     if (_lodSources.fine) {
         const f = _lodSources.fine;
         const cov = f.coverage < 0.995 ? `, ${Math.round(100 * f.coverage)} % clear, coarser elsewhere` : '';
-        parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeLooks(f.looks)}${cov})`);
+        if (f.s2) parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeS2(f.s2)}${f.looks?.length ? `; under it ${describeLooks(f.looks)}` : ''})`);
+        else parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeLooks(f.looks)}${cov})`);
     }
     if (_lodSources.weather) parts.push(`Weather ${_lodSources.weather.stepDeg}°`);
     if (_relief.state === 'live' && tier.id !== 'global') parts.push('Relief SRTM15+ 9 km');

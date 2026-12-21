@@ -190,8 +190,52 @@ Each item ships with a gate that FAILS on the old code.
 > `MIN_DAY_COVERAGE` (5 %) now also steps back and the better-covered day is drawn.
 > NOT YET: the window is a footprint-centred inset, not tiles on the terrain rings (2.1's
 > quadtree); no colour matching to VIIRS (2.2); no de-lighting (2.4); the median's dates float
-> with "now" (a cached window is re-keyed daily); the 10 m tier awaits the owner's decision
-> (own Sentinel-2 bake vs a third-party service).
+> with "now" (a cached window is re-keyed daily).
+>
+> **STATUS 2026-12-21 — SLICE 2 BUILT: the 10 m tier, our own Sentinel-2 mosaic (owner's
+> decision: build it ourselves).** Source: the public Sentinel-2 L2A COGs on
+> `sentinel-cogs.s3.us-west-2.amazonaws.com` (listable; per scene `TCI.tif` 8-bit RGB 10 m,
+> DEFLATE + predictor 2, 1024² tiles, nodata 0; `SCL.tif` 20 m classes; MEASURED, not assumed).
+> Built ON DEMAND per GIBS-4326 tile at levels 12 (15 m/px) and 13 (7.6 m/px) by
+> `/api/imagery/s2` over the PURE `js/s2-mosaic.js`, then kept in R2 under
+> `imagery/s2/v1/<period>/<z>/<row>/<col>.png` — a PERIOD is the 1st or 16th and its window the
+> 75 days before it, so a tile is immutable and cached for a year; only tiles someone looked at
+> are ever built. Per output pixel: its MGRS 100 km square (UTM by the Krüger series; zone
+> exceptions 32V / 31–37X), that square's scenes in the window RANKED BY THEIR OWN SCL PIXELS
+> OVER THE TILE (a scene's whole-scene cloud figure is unreliable — `tileinfo` said 0.0 % for a
+> 98.4 % cloudy scene — and says nothing about 4 km), the clearest 5 sampled (bilinear RGB,
+> nearest SCL; a pixel is a look only on ground classes 2/4/5/6/7/11 with no nodata in its
+> stencil), and hls-composite's lower median by luminance kept as one whole sample, ≥ 2 looks
+> else transparent. Three things the real data taught: (1) a tile's origin is NOT a fixed
+> offset from its square (0, 20 or 40 m, measured on four tiles), so the reader takes it from
+> each file's own tie point and refuses one > 100 m from the square; (2) a square straddling a
+> band line is filed under either band (Denver's 13TDE is a "T" square at 39.75°), so bands are
+> tried in order; (3) ESA's STAC footprint is the tile inset by exactly 1 m — the UTM gate uses
+> that and matches to 0.1 mm. MEASURED cold over downtown Denver (z13): 4 squares, 37 candidate
+> scenes each, 5 looks per square 2026-11-16 → 12-13, 100 % clear, 13–15 s, 354 range requests,
+> ~66 MB read, a 580 KB lossless PNG (Paeth + RGB-if-opaque); Coors Field, tower shadows and the
+> street grid are sharp and the four squares meet without a visible seam. In EarthView
+> (`js/earth-fine-inset.js`): below a 0.14° footprint the window becomes ≤ 3×3 level-12/13
+> tiles; the 30 m HLS composite of the same ground is drawn first and dispatched at once, then
+> each 10 m tile is drawn OVER it as it arrives (a route 404 = nothing clear, or a failure,
+> keeps the 30 m picture under it), and the readout says "our Sentinel-2 10 m mosaic · dates ·
+> N/M tiles · contains modified Copernicus Sentinel data; under it median of …". `?s2=0` is the
+> A/B. Gates: `node tests/s2-mosaic.mjs` (UTM against ESA's corners with a wrong-zone control;
+> MGRS ids of four real tiles with a row-parity control; real TCI/SCL tiles decoded bit-identical
+> to numpy with undifferenced / wrong-spp controls; tie-point refusal; cloud rejection with an
+> SCL-blind control) and `tests/earth-s2.spec.js` (route stubbed: 10 m tiles where served, the
+> 30 m green where it 404s, no grey; `?s2=0` asks nothing). NOT YET: TCI is ESA's display
+> stretch — looks of different dates differ in sun and season and are not colour-balanced to the
+> 30 m tier (2.2); a seam can appear where two squares chose different days; the first view of
+> a place waits ~15 s per tile (a pre-warm bake for curated regions would hide it); the window
+> is still a footprint inset, not tiles on the rings (2.1).
+>
+> **FOUND WHILE TESTING IT, FIXED (2026-12-21)**: `js/focus-footprint.js` — the one tracker every
+> close-up window subscribes to — computed NO footprint below 1.0005 R (3.2 km) and counted no move
+> under 0.5° (~55 km), so since Phase 1 let the camera down to 300 m every window (imagery, 30 m,
+> 10 m, clouds, terrain) froze at its 3.2 km state and a close-up pan never re-planned. Now 1 m
+> and 1e-5°; `node tests/focus-footprint.mjs`. The readout also printed 15 m as "20 m/px" and 2 m
+> as "0 m/px" (`formatScale` now reads to the metre below 100 m).
 
 Replace the single stitched inset with a **quadtree of imagery tiles on the terrain rings**
 (a virtual texture: one atlas + an indirection table, or per-ring texture arrays).

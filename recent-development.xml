@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>EarthView: our own 10 m cloud-free Sentinel-2 mosaic for the closest views</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-10m-imagery</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-10m-imagery</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Zoom in to a few kilometres and EarthView now draws a 10 m mosaic we build ourselves from Sentinel-2, three times sharper than the 30 m tier. Downtown Denver shows its ballpark, tower shadows and street grid.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each tile is built from the last 75 days of passes, picking the clearest ones by each pass&amp;#39;s own cloud mask over just that spot.&lt;/li&gt;&lt;li&gt;For every pixel the middle look by brightness is kept whole, and a spot with fewer than two clear looks shows the 30 m picture instead; nothing is invented.&lt;/li&gt;&lt;li&gt;The 30 m picture appears first and the 10 m tiles draw over it as they arrive; the first view of a new place takes about 15 seconds a tile, then it is kept.&lt;/li&gt;&lt;li&gt;The detail line says what you are seeing and when it was taken, and credits the Copernicus Sentinel data.&lt;/li&gt;&lt;li&gt;Fixed on the way: below 3.2 km up, and for any pan shorter than about 55 km, EarthView stopped updating its close-up imagery and detail; both now follow the camera all the way down.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>EarthView: 30 m satellite imagery close to the ground, with the clouds taken out</title>
       <link>https://parkersphysics.com/recent-development.html#earthview-30m-imagery</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-30m-imagery</guid>
@@ -506,16 +516,6 @@
       <category>New layer / feature</category>
       <category>Research</category>
       <description>&lt;p&gt;The Climalytix map now corrects the forecast temperature for the actual height of the ground, then adds modelled warming on sunlit slopes, cooling in terrain shadow and cold air settling in valleys at night. The System Status page also says why a feed is not healthy.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The lapse rate is fitted from the forecast itself for each view and instant, so night-time inversions are kept rather than erased by a textbook constant.&lt;/li&gt;&lt;li&gt;Cast shadows include the curvature of the Earth, and a new chart shows today&amp;#39;s sun path at the site against its terrain horizon.&lt;/li&gt;&lt;li&gt;The map clock is the current minute: fields are interpolated between forecast frames instead of showing the nearest three-hourly one.&lt;/li&gt;&lt;li&gt;The colour scale fits the range in view by default and says so; the absolute scale is one click away.&lt;/li&gt;&lt;li&gt;These are modelled terms on top of the GFS forecast — direction and timing are the claims, sizes are approximate — and every surface labels them.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/status.html&quot;&gt;Open System status&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>CME forecast calendar: every day now says what was checked</title>
-      <link>https://parkersphysics.com/recent-development.html#cme-calendar-daily-ledger</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#cme-calendar-daily-ledger</guid>
-      <pubDate>Mon, 09 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;The calendar had shown nothing newer than mid-October and could not say whether that was a quiet Sun or a stalled pipeline. It was a quiet Sun — and each day now carries the record that proves it, alongside eruption odds that had been locking at 0 % by mistake.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The header states when the daily forecast run last happened and what it found (&amp;quot;44 CMEs screened, 2 Earth-relevant, none Earth-directed&amp;quot;), and turns amber if a run is more than a day late. It used to show the time you loaded the page.&lt;/li&gt;&lt;li&gt;Each day cell shows the locked eruption odds for that day and a mark for whether the run happened; a day with no run on record is hatched as a gap rather than left looking quiet.&lt;/li&gt;&lt;li&gt;Glancing CMEs — aimed just outside the cone our flux-rope engine forecasts — now appear as hollow markers with the drag-model or WSA-ENLIL arrival time, labelled as a baseline and never as our forecast. Three since mid-October had been invisible.&lt;/li&gt;&lt;li&gt;Correction: NOAA publishes a new day&amp;#39;s sunspot regions hours before it fills in their flare probabilities, so the 06:30 UT outlook read 0 % for every region on 9 of its first 13 days — including a region NOAA rated 60 % for M-class flares. The outlook now carries the previous day&amp;#39;s odds until the new ones are published, and says so. Past issues stay as they were locked.&lt;/li&gt;&lt;li&gt;The ledger tape lists the newest resolved forecasts first; it had been pinned to the oldest ones, from August.&lt;/li&gt;&lt;li&gt;A daily automated check of the production ledger now fails if the run did not happen.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>
