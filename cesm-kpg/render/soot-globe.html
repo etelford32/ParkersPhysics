@@ -41,7 +41,7 @@
 <div id="cap"><div class="eyebrow">CESM 2.1.3 · WACCM4 + CARMA</div><h1 id="title">5 Tg of soot</h1><div class="when" id="when"></div></div>
 <div id="stats"></div>
 <div id="foot"></div>
-<div id="clegend" style="position:absolute;right:34px;bottom:74px;width:260px;font-size:12px;color:#9aa7bd;display:none;pointer-events:none"><div style="letter-spacing:.12em;text-transform:uppercase;font-size:11.5px;margin-bottom:6px">curtain: soot concentration</div><div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#341409,#ff8c29 60%,#fff0b8)"></div><div style="display:flex;justify-content:space-between;margin-top:5px"><span>0.1</span><span>1</span><span>10</span><span>100</span><span>1000 µg/m³</span></div><div style="margin-top:6px">grid lines every 10 km of true height</div></div>
+<div id="clegend" style="position:absolute;right:34px;bottom:74px;width:300px;font-size:12px;color:#9aa7bd;display:none;pointer-events:none"><div style="letter-spacing:.12em;text-transform:uppercase;font-size:11.5px;margin-bottom:6px">curtain: soot concentration</div><div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#341409,#ff8c29 60%,#fff0b8)"></div><div style="display:flex;justify-content:space-between;margin-top:5px"><span>0.1</span><span>1</span><span>10</span><span>100</span><span>1000 µg/m³</span></div><div style="margin-top:6px">grid lines every 10 km of true height</div></div>
 <div id="hlegend" style="position:absolute;right:34px;bottom:74px;font-size:12.5px;color:#9aa7bd;display:none;pointer-events:none"><div style="letter-spacing:.12em;text-transform:uppercase;font-size:11.5px;margin-bottom:6px">soot colour = height (display)</div><div style="display:flex;gap:14px;align-items:center"><span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#6b6666;margin-right:5px;vertical-align:-1px"></span>below 8 km</span><span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#ff9e38;margin-right:5px;vertical-align:-1px"></span>16 km</span><span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#ff5c9e;margin-right:5px;vertical-align:-1px"></span>30 km+</span></div></div>
 <script type="module">
 import * as THREE from 'three';
@@ -100,6 +100,19 @@ function sunTex(off) {
 }
 const vols = meta.frames.map(f => volTex(f.volume));
 const suns = meta.frames.map(f => sunTex(f.sunlight));
+function mapTex(off, fill) {                          // a 2-D per-column field (tropopause), 0 = none
+  const t = new THREE.DataTexture(off == null ? new Uint8Array(PIX).fill(fill) : bin.subarray(off, off + PIX), NX, NY,
+    THREE.RedFormat, THREE.UnsignedByteType);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; return t;
+}
+const trops = meta.frames.map(f => mapTex(f.tropopause, 0));
+// soot-minus-control fields (K/day heating, K temperature); 128 = no difference. Absent ⇒ a flat 128 volume.
+const flat128 = (() => { const t = new THREE.Data3DTexture(new Uint8Array(VOX).fill(128), NX, NY, NZ);
+  t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.wrapS = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t; })();
+const FIELD = P.get('field') || 'soot';             // soot | heat | dT (curtain only)
+const anom = meta.frames.map(f => f[FIELD] != null ? volTex(f[FIELD]) : flat128);
+const ASCALE = (meta.anomaly_scales || {})[FIELD === 'heat' ? 'heat_K_day' : 'dT_K'] || 1;
 
 const GEO_GLSL = /* glsl */`
   const float PI = 3.141592653589793;
@@ -232,13 +245,15 @@ const CUT_LON = Number(P.get('lon') || 77);
 const CUT = view === 'curtain';
 const curtainMat = new THREE.ShaderMaterial({
   glslVersion: THREE.GLSL3,
-  uniforms: { uA: { value: vols[0] }, uB: { value: vols[0] }, uMix: { value: 0 } },
+  uniforms: { uA: { value: vols[0] }, uB: { value: vols[0] }, uMix: { value: 0 },
+    uTA: { value: trops[0] }, uTB: { value: trops[0] }, uFA: { value: anom[0] }, uFB: { value: anom[0] },
+    uMode: { value: FIELD === 'soot' ? 0 : 1 } },
   transparent: true, depthWrite: false, side: THREE.DoubleSide,
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   vertexShader: /* glsl */`out vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: /* glsl */`
     precision highp float; precision highp sampler3D;
-    uniform sampler3D uA, uB; uniform float uMix; in vec3 vP; out vec4 outColor;
+    uniform sampler3D uA, uB, uFA, uFB; uniform sampler2D uTA, uTB; uniform float uMix, uMode; in vec3 vP; out vec4 outColor;
     ${GEO_GLSL}
     const float R_OUT = ${R_OUT.toFixed(6)};
     const float LOG_LO = ${meta.log_lo.toFixed(3)}, LOG_HI = ${meta.log_hi.toFixed(3)};
@@ -251,8 +266,29 @@ const curtainMat = new THREE.ShaderMaterial({
       vec3 c = mix(vec3(0.20, 0.08, 0.05), vec3(1.0, 0.55, 0.16), smoothstep(0.0, 0.6, u));
       c = mix(c, vec3(1.0, 0.93, 0.72), smoothstep(0.6, 1.0, u));
       float a = lg < -10.0 ? 0.10 : 0.30 + 0.62 * u;   // empty air keeps a faint glass so the slice reads
-      // height grid every 10 km (true)
       float zk = (length(vP) - 1.0) * ${(RE/1e3).toFixed(1)} / ${EXAG.toFixed(3)};
+      if (uMode > 0.5) {
+        // soot − control on the same slice: blue cooler / grey none / red warmer, linear to the printed scale
+        float x = (mix(texture(uFA, s3).r, texture(uFB, s3).r, uMix) * 255.0 - 128.0) / 127.0;
+        vec3 warm = vec3(1.0, 0.36, 0.22), cool = vec3(0.26, 0.56, 1.0), mid = vec3(0.30, 0.31, 0.34);
+        c = x > 0.0 ? mix(mid, warm, clamp(x, 0.0, 1.0)) : mix(mid, cool, clamp(-x, 0.0, 1.0));
+        a = 0.22 + 0.70 * clamp(abs(x), 0.0, 1.0);
+        // where the soot is: one contour at 1 ug/m3 (the model's own soot, drawn as a line)
+        float w = fwidth(lg) * 1.2 + 1e-4;
+        float ring = 1.0 - smoothstep(0.0, w, abs(lg + 9.0));
+        c = mix(c, vec3(1.0, 0.92, 0.70), ring * 0.9); a = max(a, ring * 0.9);
+      }
+      // the model's own tropopause (WMO lapse-rate rule), a pale dashed line
+      vec2 uv2 = gridUV(latLonOf(vP));
+      float ta = texture(uTA, uv2).r * 255.0, tb = texture(uTB, uv2).r * 255.0;
+      float tk = mix(ta, tb, uMix) * 0.25;
+      if (ta > 0.5 && tb > 0.5) {
+        float tw = fwidth(zk) * 1.4 + 0.05;
+        float line = 1.0 - smoothstep(tw * 0.5, tw, abs(zk - tk));
+        float dash = step(0.5, fract(degrees(latLonOf(vP).x) * 0.8));
+        c = mix(c, vec3(0.75, 0.95, 1.0), line * dash); a = max(a, line * dash * 0.95);
+      }
+      // height grid every 10 km (true)
       float g = 1.0 - smoothstep(0.0, 0.25, abs(fract(zk / 10.0 + 0.5) - 0.5) * 10.0);
       c = mix(c, vec3(0.6, 0.8, 1.0), 0.35 * g); a = max(a, 0.35 * g);
       outColor = vec4(pow(c, vec3(1.0/2.2)) * a, a);
@@ -327,6 +363,8 @@ function setTime(h) {                                // h hours after the start,
   const H = meta.hours; let i = 0; while (i < H.length - 2 && H[i + 1] <= h) i++;
   const j = Math.min(i + 1, H.length - 1), f = j === i ? 0 : Math.min(Math.max((h - H[i]) / (H[j] - H[i]), 0), 1);
   curtainMat.uniforms.uA.value = vols[i]; curtainMat.uniforms.uB.value = vols[j]; curtainMat.uniforms.uMix.value = f;
+  curtainMat.uniforms.uTA.value = trops[i]; curtainMat.uniforms.uTB.value = trops[j];
+  curtainMat.uniforms.uFA.value = anom[i]; curtainMat.uniforms.uFB.value = anom[j];
   sootMat.uniforms.uA.value = vols[i]; sootMat.uniforms.uB.value = vols[j]; sootMat.uniforms.uMix.value = f;
   earthMat.uniforms.uSunA.value = suns[i]; earthMat.uniforms.uSunB.value = suns[j]; earthMat.uniforms.uMix.value = f;
   earthMat.uniforms.uHasRatio.value = meta.has_sunlight_ratio && i > 0 ? 1 : 0;
@@ -375,7 +413,21 @@ function drawRuler() {
   rulerLines.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x9fd4ff, transparent: true, opacity: 0.6, depthTest: false })));
 }
 function frame() { airMat.uniforms.uCam.value.copy(camera.position); sootMat.uniforms.uCam.value.copy(camera.position); drawRuler(); renderer.render(scene, camera); }
-if (CUT) document.getElementById('clegend').style.display = '';
+if (CUT) {
+  const L = document.getElementById('clegend'); L.style.display = '';
+  const trop = '<div style="margin-top:5px"><span style="display:inline-block;width:18px;border-top:2px dashed #bff2ff;vertical-align:3px;margin-right:6px"></span>the model\'s tropopause (WMO lapse-rate rule)</div>';
+  if (FIELD !== 'soot') {
+    const unit = FIELD === 'heat' ? 'K/day' : 'K', sc = ASCALE, f = v => (Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(1));
+    const name = FIELD === 'heat' ? 'sunlight heating, soot − control' : 'temperature, soot − control';
+    L.innerHTML = `<div style="letter-spacing:.12em;text-transform:uppercase;font-size:11.5px;margin-bottom:6px">curtain: ${name}</div>` +
+      '<div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#4290ff,#4d4f57 50%,#ff5c38)"></div>' +
+      `<div style="display:flex;justify-content:space-between;margin-top:5px"><span>−${f(sc)}</span><span>0</span><span>+${f(sc)} ${unit}</span></div>` +
+      '<div style="margin-top:5px"><span style="display:inline-block;width:18px;border-top:2px solid #ffebb3;vertical-align:3px;margin-right:6px"></span>soot at 1 µg/m³ (the model\'s own)</div>' + trop +
+      '<div style="margin-top:5px">grid lines every 10 km of true height</div>';
+  } else {
+    L.insertAdjacentHTML('beforeend', trop);
+  }
+}
 if (P.get('color') === 'height') document.getElementById('hlegend').style.display = '';
 window.__soot = { setTime: (h) => { setTime(h); frame(); }, meta, frame, ready: true };
 setTime(Number(P.get('t') || 0)); frame();
