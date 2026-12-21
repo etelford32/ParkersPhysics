@@ -90,12 +90,15 @@ export function horizonDeg(altKm) {
 export function planClipmap({
     lat, lon, altKm, fovDeg = 40, heightPx = 900, segs = SEGS,
     pxPerCell = PX_PER_CELL, maxLevels = MAX_LEVELS, maxReachDeg = MAX_REACH_DEG,
-    prev = null,
+    prev = null, reachAltKm = null,
 }) {
     const pixelM = pixelMetres(altKm, fovDeg, heightPx);
     const c0Arcsec = finestCellArcsec(pxPerCell * pixelM, prev?.c0Arcsec ?? null);
     const f = lonFactor(lat, prev?.lonFactor ?? null);
-    const reachDeg = Math.min(maxReachDeg, horizonDeg(altKm));
+    // altKm sizes the finest cell (height above the GROUND looked at); the horizon is a matter
+    // of height above SEA LEVEL (reachAltKm when the caller knows both — a camera 300 m above a
+    // 3 km plateau still sees ~200 km).
+    const reachDeg = Math.min(maxReachDeg, horizonDeg(reachAltKm ?? altKm));
     const levels = [];
     for (let k = 0; k < maxLevels; k++) {
         const cellLat = c0Arcsec * 2 ** k * ARCSEC, cellLon = cellLat * f;
@@ -154,6 +157,26 @@ export function sampleParent(values, parent, child, { stride = 1, comp = 0, weig
         }
     }
     return { v, w };
+}
+
+/**
+ * A ring's vertex values read at one (lat, lon): bilinear between the four vertices of the cell
+ * that holds the point — the same interpolation the mesh draws between its vertices (row i is
+ * latitude, column j longitude, as buildPatchArrays lays them out). Null outside the ring or where
+ * any of the four is not known (weight < ½): the caller must not invent a height there.
+ */
+export function sampleLevel(values, weights, level, latDeg, lonDeg) {
+    if (!values || !level) return null;
+    const segs = level.segs, nv = segs + 1;
+    const lonC = level.lonMin + level.lonSpan / 2;
+    const lon = lonDeg + 360 * Math.round((lonC - lonDeg) / 360);
+    const fi = (latDeg - level.latMin) / level.cellLat, fj = (lon - level.lonMin) / level.cellLon;
+    if (!(fi >= 0 && fj >= 0 && fi <= segs && fj <= segs)) return null;
+    const i0 = Math.min(segs - 1, Math.floor(fi)), j0 = Math.min(segs - 1, Math.floor(fj));
+    const ti = fi - i0, tj = fj - j0;
+    const a = i0 * nv + j0, b = a + 1, c = a + nv, d = c + 1;
+    if (weights && !(weights[a] > 0.5 && weights[b] > 0.5 && weights[c] > 0.5 && weights[d] > 0.5)) return null;
+    return (values[a] * (1 - tj) + values[b] * tj) * (1 - ti) + (values[c] * (1 - tj) + values[d] * tj) * ti;
 }
 
 /** A 0/1 parent mask read at the child's vertices (bilinear ≥ ½). */

@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-land-camera', date: '2026-12-21', pr: null,
+      title: 'EarthView: come down to 300 m above the ground, and zoom toward where you point', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'With 3D terrain on, the camera now comes down to 300 m above the ground drawn under it, where it used to stop at 25 km. The height is read from the same terrain the view draws, so the camera can never end up inside a hill, and at that height the relief is drawn at its true scale.',
+      highlights: [
+          'The scroll wheel now zooms toward the ground under the pointer instead of the middle of the screen. Pointed at a valley off to one side, the valley stays under the pointer as you zoom.',
+          'Close to the ground the terrain no longer shakes as the camera moves. Its positions are now stored relative to a nearby point, so the graphics card\'s rounding no longer moves the ground by up to a pixel.',
+          'The detail of the terrain mesh now follows your height above the ground, not above sea level. Over high mountains it gets as fine as it should, while the view still reaches the horizon.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-close-zoom-fixes', date: '2026-12-20', pr: null,
       title: 'EarthView: no more black ground when you zoom in, and the camera gets closer', kind: 'fix',
       section: 'earth-orbit', icon: 'earth',

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { boot, flyAndSettle, sunBehindCamera, canvasShot, lum } from './helpers/earthview-harness.mjs';
-import { solidPng } from './fixtures/climalytix-mocks.mjs';
+import { boot, flyAndSettle, sunBehindCamera, canvasShot, lum, cameraFrame } from './helpers/earthview-harness.mjs';
+import { solidPng, demTilePng } from './fixtures/climalytix-mocks.mjs';
 
 /**
  * earth-terrain-zoom.spec.js — EarthView's close-zoom Phase 0
@@ -107,4 +107,110 @@ test('0.2 + 0.3 zoom reaches the 25.5 km floor and a drag there keeps the altitu
     expect(cam.flying, 'the drag started no flight').toBe(false);
     expect(Math.abs(afterKm - floorKm) / floorKm, 'the drag kept the altitude').toBeLessThan(0.05);
     expect(errors).toEqual([]);
+});
+
+// ── Phase 1 (EARTHVIEW_TERRAIN_ZOOM_PLAN.md §3) ──────────────────────────────────────────────
+// A 2 km plateau with gentle 20 m swells every ~250 m: flat enough to know the ground exactly,
+// textured enough that a frame shows when it moves.
+const PLATEAU_M = 2000;
+const plateau = (lat, lon) => PLATEAU_M + 20 * Math.sin(lat * 444) * Math.sin(lon * 340);
+
+async function mockPlateau(page) {
+    await page.route(/\/api\/elevation\/glo30\?/, (route) => route.fulfill({ status: 404, body: '' }));
+    await page.route(/\/api\/climalytix\/dem\?/, (route) => {
+        const u = new URL(route.request().url());
+        const [z, x, y] = ['z', 'x', 'y'].map((k) => Number(u.searchParams.get(k)));
+        return route.fulfill({ status: 200, contentType: 'image/png', body: demTilePng(z, x, y, plateau) });
+    });
+}
+
+async function landOnPlateau(page, query) {
+    await mockPlateau(page);
+    const errors = await boot(page, query, { clouds: false });
+    await flyAndSettle(page, 40.0, -105.0, 1 + 60 / R_KM);
+    await page.waitForFunction(() => window.__evTerrain().dem && window.__evTerrain().settled, null, { timeout: 180_000 });
+    // Ask for the ground repeatedly: the floor follows the terrain as its finer rings land.
+    for (let i = 0; i < 8; i++) {
+        await page.evaluate(() => window.__evSetCamDist(1.0));
+        await page.waitForTimeout(2_500);
+    }
+    await page.waitForFunction(() => window.__evTerrain().settled, null, { timeout: 180_000 });
+    await page.evaluate(() => window.__evSetCamDist(1.0));
+    await page.waitForTimeout(2_000);
+    return errors;
+}
+
+test('1.1 + 1.2 the camera comes down to ~300 m above the drawn ground, at true scale (?camfloor=fixed control)', async ({ browser }) => {
+    const a = await browser.newPage();
+    const errors = await landOnPlateau(a, '?terrain3d=1');
+    const cam = await a.evaluate(() => window.__evCamera());
+    const terr = await a.evaluate(() => window.__evTerrain());
+    const aslKm = (cam.dist - 1) * R_KM;
+    console.log(`floor: ${aslKm.toFixed(3)} km above sea level, ground ${cam.ground?.m?.toFixed(0)} m (ring ${cam.ground?.k}, cell ${cam.ground?.cellM?.toFixed(0)} m), AGL ${cam.aglM.toFixed(0)} m, exaggeration ×${terr.exaggeration}`);
+    expect(cam.ground, 'the floor read the ground from the terrain rings').not.toBeNull();
+    expect(Math.abs(cam.ground.m - PLATEAU_M), 'the ground it read is the plateau').toBeLessThan(25);
+    expect(cam.aglM, 'the camera stands ~300 m above the drawn ground').toBeGreaterThan(280);
+    expect(cam.aglM).toBeLessThan(330);
+    expect(terr.exaggeration, 'at the floor the relief is drawn at true scale').toBe(1);
+    expect(errors).toEqual([]);
+    await a.close();
+
+    const b = await browser.newPage();
+    await landOnPlateau(b, '?terrain3d=1&camfloor=fixed');
+    const fixedKm = await b.evaluate(() => (window.__evCamera().dist - 1) * 6371);
+    console.log(`control (?camfloor=fixed): ${fixedKm.toFixed(1)} km`);
+    expect(fixedKm, 'control: the constant 25 km floor').toBeGreaterThan(24);
+    await b.close();
+});
+
+/** Wheel in at an off-centre canvas point; how far the ground under the cursor moved (km). */
+async function zoomDrift(page, query) {
+    const errors = await boot(page, query, { clouds: false });
+    await flyAndSettle(page, 39.0, -105.5, 1 + 400 / R_KM);
+    const pt = await page.evaluate(() => {
+        const c = document.getElementById('c'), r = c.getBoundingClientRect();
+        for (let fy = 0.62; fy < 0.9; fy += 0.03) for (let fx = 0.66; fx > 0.2; fx -= 0.03) {
+            const x = r.left + r.width * fx, y = r.top + r.height * fy;
+            if (document.elementFromPoint(x, y) === c && Math.abs(fx - 0.5) > 0.12)
+                return { x, y, ndc: [(x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1] };
+        }
+        return null;
+    });
+    expect(pt, 'an off-centre point on the canvas').not.toBeNull();
+    const pick = async () => (await page.evaluate((n) => window.__evPickMany([n]), pt.ndc))[0];
+    const D = Math.PI / 180;
+    const gc = (p, q) => {
+        const dlat = (q[0] - p[0]) * D, dlon = (q[1] - p[1]) * D;
+        const a = Math.sin(dlat / 2) ** 2 + Math.cos(p[0] * D) * Math.cos(q[0] * D) * Math.sin(dlon / 2) ** 2;
+        return 2 * R_KM * Math.asin(Math.sqrt(a));
+    };
+    // Let the arrival's damping and the horizon tilt finish first: a camera still easing moves
+    // the ground under a still cursor on its own (measured: ~10 km in the first seconds).
+    await page.waitForTimeout(8_000);
+    const idle0 = await pick();
+    await page.waitForTimeout(3_000);
+    const idleKm = gc(idle0, await pick());
+    const before = await pick();
+    const km0 = await page.evaluate(() => (window.__evCamera().dist - 1) * 6371);
+    await page.mouse.move(pt.x, pt.y);
+    for (let i = 0; i < 10; i++) { await page.mouse.wheel(0, -200); await page.waitForTimeout(120); }
+    await page.waitForTimeout(2_500);
+    const after = await pick();
+    const km1 = await page.evaluate(() => (window.__evCamera().dist - 1) * 6371);
+    return { driftKm: gc(before, after), idleKm, km0, km1, errors };
+}
+
+test('1.4 the wheel zooms toward the ground under the cursor (?zoomcursor=0 control)', async ({ browser }) => {
+    const a = await browser.newPage();
+    const on = await zoomDrift(a, '');
+    await a.close();
+    const b = await browser.newPage();
+    const off = await zoomDrift(b, '?zoomcursor=0');
+    await b.close();
+    console.log(`zoom ${on.km0.toFixed(0)} → ${on.km1.toFixed(0)} km: ground under the cursor moved ${on.driftKm.toFixed(2)} km (idle, no wheel, 3 s: ${on.idleKm.toFixed(2)} km); control ${off.km0.toFixed(0)} → ${off.km1.toFixed(0)} km moved ${off.driftKm.toFixed(1)} km`);
+    expect(on.km1, 'the wheel zoomed in').toBeLessThan(on.km0 * 0.7);
+    expect(off.km1).toBeLessThan(off.km0 * 0.7);
+    expect(off.driftKm, 'control: a centre dolly slides the cursor\'s ground away').toBeGreaterThan(20);
+    expect(on.driftKm, 'the cursor\'s ground stays under it').toBeLessThan(off.driftKm * 0.1);
+    expect(on.errors).toEqual([]);
 });

@@ -1,6 +1,6 @@
 # EarthView — terrain and close-zoom plan
 
-*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4 (see the status block below); Phases 1–5 are PLAN.*
+*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1, 1.2, 1.4, 1.5 BUILT on 2026-12-21, 1.3 and 1.6 open (status blocks below); Phases 2–5 are PLAN.*
 
 > **Phase 0 status (2026-12-20)** — gates: `node tests/earth-detail-inset.mjs tests/earth-drainage.mjs`
 > + `npx playwright test tests/earth-terrain-zoom.spec.js --workers=1`.
@@ -34,6 +34,39 @@
 >   (`riverWidthM` = 0.6·√A m, `verified: false`) and fades below a texel instead of keeping a
 >   pixel floor: a 262 000 km² trunk on a 4 km/px ring covers ~300 m of light, where the old
 >   log-area law drew 17 km (kept as the node gate's control).
+> **Phase 1 status (2026-12-21)** — gates: `node tests/earth-terrain-lod.mjs tests/earth-terrain-patch.mjs`
+> + `npx playwright test tests/earth-terrain-zoom.spec.js --workers=1`.
+> - **1.1 BUILT — the camera comes down to 300 m above the DRAWN ground.** `terrainPatch.groundHeightAt`
+>   reads the finest ring holding the point (`sampleLevel` in the LOD kernel: bilinear between that
+>   ring's vertices, null outside it or next to an unknown vertex), × the drawn exaggeration, + 300 m
+>   (`GROUND_CLEARANCE_M`); where no ring knows the height the constant 25 km floor stands. Measured on a
+>   planted 2 km plateau: floor 2.289 km above sea level, 300 m above the ground it read (1989 m), ring 0
+>   at a 31 m cell; `?camfloor=fixed` (the control) stops at 25.5 km. The near plane follows the height
+>   above the ground (down to 1e-5 R = 64 m; the old 0.0005 R clamp was 3.2 km), and the finest cell is
+>   sized from the height above the GROUND while the horizon still comes from the height above SEA LEVEL
+>   (`planClipmap`'s `reachAltKm`).
+> - **1.2 ALREADY TRUE — the exaggeration is ×1 below ~14.7 km** (`terrainExaggerationAt`: 0.6 ×
+>   altitude ÷ Everest, floored at 1), so at the floor relief is true scale; the gate asserts ×1 there.
+>   Above that its headroom rule keeps drawn Everest under 60 % of the camera's height, so the floor never
+>   binds where the ground is exaggerated — no feedback between floor and factor.
+> - **1.4 BUILT — the wheel zooms toward the ground under the cursor.** The point under the cursor when
+>   the wheel starts (`globeHits`, analytic, stored in the EARTH's frame) is held under it by turning the
+>   camera and its pivot about the globe's centre, through OrbitControls' damping tail, never longer than
+>   1.5 s past the last notch (the page may start a motion, it may not hold the camera). Measured at 400 →
+>   244 km: the cursor's ground moved 0.25 km; with `?zoomcursor=0` (the old centre dolly, the control)
+>   37.6 km.
+> - **1.5 BUILT (terrain) — ring vertices are stored RELATIVE TO THE RING'S CENTRE** (`u_center` in
+>   TERRAIN_VERT; the centre rides `mesh.position`, composed in float64 by three). A frame comparison
+>   cannot see this (a camera moved centimetres does not cross float32's 0.4–0.8 m steps — tried, both
+>   arms identical), so the node gate emulates the GPU's float32 model-view product operation by
+>   operation over a camera gliding 2 m at 300 m up: absolute positions 1.04 px off (the control),
+>   centre-relative 0.0001 px. `?terrainrtc=0` is the browser A/B. The globe, clouds and overlays are
+>   still absolute — they are under or beyond the terrain at the floor.
+> - **1.3 OPEN** (Orbit / Map / Fly modes). Near the ground the orbit pivot still sits ~32 km under the
+>   surface (the horizon tilt), so a drag at the floor swings the camera wide; the modes fix that.
+> - **1.6 NOT NEEDED YET — measured.** At the 300 m floor (near 64 m, far 200 R) a daylight oblique view
+>   of a planted ridge 13 km away drew no depth fighting on SwiftShader. Re-check on a GPU and when
+>   Phase 3 adds closer geometry before converting EarthView's raw shaders to log depth.
 *Read with: `EARTHVIEW_LOD_UX_PLAN.md` (data + LOD framework), `EARTHVIEW_VISUAL_DIALIN_PLAN.md`
 (colour / compositing), the CLAUDE.md row "EarthView 3D terrain" (what #1106 built and why).*
 

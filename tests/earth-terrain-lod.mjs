@@ -16,6 +16,7 @@
  *      shadowGrid with occluders = its own ground is bit-identical to the plain call.
  */
 import {
+    sampleLevel,
     ARCSEC, ARCSEC_M, SEGS, PX_PER_CELL, MAX_LEVELS, MORPH_BAND,
     planClipmap, holeFor, sampleParent, inheritMask, morphAlpha, viewerUv, lonFactor,
     finestCellArcsec, pixelMetres, parentInflow, horizonDeg,
@@ -268,6 +269,28 @@ console.log('5. shadow across rings');
     check(lb.ext.every((x, q) => x === ext[q]) && lb.shadow.every((x, q) => x === own[q]), 'the worker\'s all-rings light job returns the same shadow and outside shadow');
     const inherited = inheritMask(ext, parent, child);
     check(inherited[(child.segs / 2) * (child.segs + 1) + 2] === 1, 'the child inherits the outside shadow at its own vertices');
+}
+
+// ── The camera's floor reads the ground the mesh DRAWS (plan 1.1, sampleLevel) ────────────────
+{
+    const P = planClipmap({ lat: 46.5, lon: 8.0, altKm: 2, fovDeg: 40, heightPx: 900 });
+    const l = P.levels[0], nv = l.segs + 1;
+    const h = new Float32Array(nv * nv), w = new Float32Array(nv * nv).fill(1);
+    // A plane h = 100 + 7·i + 3·j is reproduced EXACTLY by bilinear interpolation.
+    for (let i = 0; i < nv; i++) for (let j = 0; j < nv; j++) h[i * nv + j] = 100 + 7 * i + 3 * j;
+    const at = (fi, fj) => sampleLevel(h, w, l, l.latMin + fi * l.cellLat, l.lonMin + fj * l.cellLon);
+    check(Math.abs(at(10, 20) - (100 + 70 + 60)) < 1e-3, 'on a vertex it is that vertex');
+    check(Math.abs(at(10.25, 20.5) - (100 + 7 * 10.25 + 3 * 20.5)) < 1e-3, 'between vertices it is bilinear (exact on a plane)');
+    check(Math.abs(sampleLevel(h, w, l, l.latMin + 5 * l.cellLat, l.lonMin + 6 * l.cellLon + 360) - (100 + 35 + 18)) < 1e-3,
+        'a longitude one turn away reads the same point');
+    check(at(-1, 5) === null && at(5, l.segs + 1) === null, 'outside the ring there is no height (null, never 0)');
+    w[10 * nv + 21] = 0;
+    check(at(10.5, 20.5) === null && at(30, 30) != null, 'a cell touching an unknown vertex has no height');
+    // the horizon follows the height above SEA LEVEL, the finest cell the height above the ground
+    const a = planClipmap({ lat: 46.5, lon: 8.0, altKm: 0.3, fovDeg: 40, heightPx: 900 });
+    const b = planClipmap({ lat: 46.5, lon: 8.0, altKm: 0.3, fovDeg: 40, heightPx: 900, reachAltKm: 3.3 });
+    check(a.c0Arcsec === b.c0Arcsec && b.reachDeg > 3 * a.reachDeg && b.levels.length > a.levels.length,
+        'a camera 300 m above a 3 km plateau keeps the finest cell of 300 m and the horizon of 3.3 km');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

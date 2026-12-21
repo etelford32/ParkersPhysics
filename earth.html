@@ -5514,6 +5514,9 @@ try {
         // Each ring's slope at twice its mesh resolution, lit per pixel (js/earth-terrain-detail.js);
         // ?terraindetail=0 is the A/B (the per-vertex slope alone).
         detail: new URLSearchParams(location.search).get('terraindetail') !== '0',
+        // Ring vertices stored relative to the ring's centre (plan 1.5: no float32 jitter close
+        // in); ?terrainrtc=0 is the A/B — absolute positions, the old jitter.
+        rtc: new URLSearchParams(location.search).get('terrainrtc') !== '0',
     });
     // Real elevation per vertex, through the shared tile store. A dead tile
     // route leaves the calibrated global map standing in — never fatal.
@@ -17220,6 +17223,7 @@ function _animateFrame() {
     _updateCameraDepth(dt);
 
     controls.update();
+    _holdZoomAnchor();
 
     // Hard radial floor. With the orbit pivot eased off-centre at high zoom
     // (horizon tilt), OrbitControls' radius clamp bounds distance-to-TARGET,
@@ -17229,7 +17233,7 @@ function _animateFrame() {
     // low-oblique view the split shells exist for.
     {
         const camR = camera.position.length();
-        if (camR < CAM_FLOOR) camera.position.multiplyScalar(CAM_FLOOR / camR);
+        if (camR < _camFloorR) camera.position.multiplyScalar(_camFloorR / camR);
     }
 
     // Test hook (__evTestPose): a camera the orbit rig cannot reach — e.g. a
@@ -17298,10 +17302,111 @@ const TILT_NEAR_D = 0.035;
 // 25 km CAM_FLOOR says — measured, EARTHVIEW_TERRAIN_ZOOM_PLAN.md B2). This only
 // keeps the controls from collapsing onto the pivot; the globe floor is CAM_FLOOR.
 const MIN_PIVOT_DIST = 0.002;
+// ── The terrain-aware floor (EARTHVIEW_TERRAIN_ZOOM_PLAN.md 1.1) ─────────────
+// The camera may come down to GROUND_CLEARANCE_M above the ground the terrain
+// mesh DRAWS under it (terrainPatch.groundHeightAt: the finest ring holding the
+// point, × the drawn exaggeration — one source, so the camera can never sit
+// inside a drawn hill), and never below sea level + the clearance. Where no ring
+// knows the height (terrain off, tiles still loading, a hole) the old constant
+// CAM_FLOOR (25 km) stands. The exaggeration is a function of camera DISTANCE
+// only (js/atmo-scale.js terrainExaggerationAt, the AGL feedback trap) and is
+// already ×1 below ~15 km, so near the ground the floor is over TRUE relief;
+// above that its headroom rule keeps drawn Everest under 60 % of the camera's
+// height, so the floor never binds there. ?camfloor=fixed is the A/B and the
+// browser gate's negative control.
+const GROUND_CLEARANCE_M = 300;
+// ── Zoom to the cursor (EARTHVIEW_TERRAIN_ZOOM_PLAN.md 1.4) ───────────────────
+// OrbitControls dollies toward its pivot (the screen centre); close in, that
+// sends a wheel aimed at a valley off to the side somewhere else entirely. While
+// the wheel is turning, the ground point that was under the cursor when the
+// turning began is kept under the cursor: each frame the camera and its pivot
+// are turned about the globe's centre by the rotation that takes the point now
+// under the cursor back to it (the Sea Floor globe's rule; radius is untouched,
+// so the floor still holds). The point is found ANALYTICALLY (globeHits: ray ∩
+// sphere, never a mesh UV) and stored in the EARTH's frame, so the turning globe
+// does not drag it. The page holds nothing once the wheel stops (ZOOM_ANCHOR_MS):
+// it may start a motion, it may not hold the camera. ?zoomcursor=0 is the A/B
+// and the browser gate's negative control. Over the sky (no hit) it is the old
+// dolly to the centre.
+const ZOOM_ANCHOR_MS = 450;
+const ZOOM_TAIL_MS = 1500;
+const _ZOOM_TO_CURSOR = new URLSearchParams(location.search).get('zoomcursor') !== '0';
+let _zoomAnchor = null;          // { ndc: Vector2, dir: Vector3 (earth-local unit), until: ms }
+const _zaRay = new THREE.Raycaster(), _zaQ = new THREE.Quaternion(), _zaW = new THREE.Vector3(), _zaC = new THREE.Vector3();
+function _cursorNdc(e) {
+    const r = renderer.domElement.getBoundingClientRect();
+    return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+}
+if (_ZOOM_TO_CURSOR) {
+    renderer.domElement.addEventListener('wheel', (e) => {
+        const ndc = _cursorNdc(e), now = performance.now();
+        const fresh = !_zoomAnchor || now > _zoomAnchor.until || _zoomAnchor.ndc.distanceTo(ndc) > 0.01;
+        if (fresh) {
+            _zaRay.setFromCamera(ndc, camera);
+            const hit = globeHits(_zaRay)[0];
+            if (!hit) { _zoomAnchor = null; return; }
+            _zoomAnchor = { ndc, dir: earthMesh.worldToLocal(hit.point.clone()).normalize(), until: 0 };
+        }
+        _zoomAnchor.until = now + ZOOM_ANCHOR_MS;
+    }, { passive: true, capture: true });
+}
+function _holdZoomAnchor() {
+    const a = _zoomAnchor;
+    if (!a) return;
+    // Live while the wheel turns, and through OrbitControls' damping tail after it (the dolly
+    // keeps easing for a while — released at the last notch, the cursor's ground slid 2 km),
+    // never longer than ZOOM_TAIL_MS past the last notch.
+    const now = performance.now(), r = camera.position.length();
+    const easing = a.lastR != null && Math.abs(r - a.lastR) > r * 2e-5;
+    a.lastR = r;
+    if ((now > a.until && !(easing && now < a.until + ZOOM_TAIL_MS)) || _flyTarget || _testPose) { _zoomAnchor = null; return; }
+    // A few passes: each re-aims the camera the way OrbitControls does (lookAt, +Y up), which
+    // rolls it a little, so the next pass corrects what the roll moved. Converged, the pose is
+    // one OrbitControls itself would keep — nothing shifts when the anchor lets go.
+    _zaW.copy(a.dir); earthMesh.localToWorld(_zaW).normalize();
+    for (let it = 0; it < 4; it++) {
+        camera.updateMatrixWorld();
+        _zaRay.setFromCamera(a.ndc, camera);
+        const hit = globeHits(_zaRay)[0];
+        if (!hit) return;
+        _zaC.copy(hit.point).normalize();
+        if (_zaC.angleTo(_zaW) < 1e-10) break;
+        _zaQ.setFromUnitVectors(_zaC, _zaW);
+        camera.position.applyQuaternion(_zaQ);
+        controls.target.applyQuaternion(_zaQ);
+        camera.lookAt(controls.target);
+    }
+    camera.updateMatrixWorld();
+}
+window.__evZoomAnchor = () => _zoomAnchor && { ndc: _zoomAnchor.ndc.toArray(), dir: _zoomAnchor.dir.toArray(), live: performance.now() < _zoomAnchor.until };
+const R_EARTH_M_CAM = 6371000;
+const _CAMFLOOR_FIXED = new URLSearchParams(location.search).get('camfloor') === 'fixed';
+let _camFloorR = CAM_FLOOR;
+let _camGround = null;          // { m, k, cellM } under the camera, or null
+const _floorV = new THREE.Vector3();
+function _updateCamFloor() {
+    _camGround = null;
+    if (_CAMFLOOR_FIXED || !terrainPatch?.visible) { _camFloorR = CAM_FLOOR; return _camFloorR; }
+    _floorV.copy(camera.position);
+    earthMesh.worldToLocal(_floorV);
+    const r = _floorV.length();
+    if (!(r > 0)) { _camFloorR = CAM_FLOOR; return _camFloorR; }
+    const lat = Math.asin(Math.max(-1, Math.min(1, _floorV.y / r))) * 180 / Math.PI;
+    const lon = Math.atan2(-_floorV.z, _floorV.x) * 180 / Math.PI;
+    const g = terrainPatch.groundHeightAt(lat, lon);
+    if (!g) { _camFloorR = CAM_FLOOR; return _camFloorR; }
+    _camGround = g;
+    const drawnM = g.m * AtmoScale.terrainExaggerationAt(camera.position.length());
+    _camFloorR = R_EARTH + (drawnM + GROUND_CLEARANCE_M) / R_EARTH_M_CAM;
+    return _camFloorR;
+}
 const TILT_FAR_D  = 0.16;    // dSurf where tilt begins
 function _updateCameraDepth(dt) {
     const camR  = camera.position.length();
     const dSurf = Math.max(1e-4, camR - R_EARTH);
+    const floorR = _updateCamFloor();
+    // Height above the DRAWN ground where it is known (else above sea level), in globe radii.
+    const dAgl = Math.max(1e-6, camR - floorR + GROUND_CLEARANCE_M / R_EARTH_M_CAM);
 
     // Dynamic near plane: ~22% of the height above the surface, clamped.
     // At orbit (dSurf 2) it rests at the 0.05 cap; at the CAM_FLOOR (now the
@@ -17314,7 +17419,10 @@ function _updateCameraDepth(dt) {
     // geometry. Do not raise the lower clamp to "fix" a shimmer without
     // checking which layer is actually fighting — see the Mars depth-ratio
     // note in CLAUDE.md.
-    const near = Math.min(0.05, Math.max(0.0005, dSurf * 0.22));
+    // Near the ground it follows the height above the DRAWN ground, down to 1e-5 R (64 m) at
+    // the 300 m floor — the old 0.0005 R (3.2 km) clamp would cut the hillside in front of a
+    // camera standing on it.
+    const near = Math.min(0.05, Math.max(1e-5, Math.min(dSurf, dAgl) * 0.22));
     if (Math.abs(near - camera.near) > camera.near * 0.15) {
         camera.near = near;
         camera.updateProjectionMatrix();
@@ -17322,7 +17430,7 @@ function _updateCameraDepth(dt) {
 
     // Dolly feel: full speed from orbit, easing toward ~quarter speed at
     // the floor so the last 0.035 R⊕ is a glide, not a cliff.
-    controls.zoomSpeed = Math.max(0.25, Math.min(1.0, dSurf * 2.4));
+    controls.zoomSpeed = Math.max(0.25, Math.min(1.0, dAgl * 2.4));
 
     // Altitude band for progressive UI density (Phase 3.4): CSS/JS
     // consumers key off body[data-ev-alt] instead of re-deriving camera
@@ -17337,7 +17445,7 @@ function _updateCameraDepth(dt) {
         // arrival puts the camera-to-target radius far below CAM_FLOOR;
         // without this OrbitControls would clamp it and yank the camera).
         _tiltBlend = Math.min(1, controls.target.length() / (R_EARTH * 0.995));
-        controls.minDistance = Math.max(MIN_PIVOT_DIST, CAM_FLOOR - controls.target.length());
+        controls.minDistance = Math.max(MIN_PIVOT_DIST, floorR - controls.target.length());
         return;
     }
 
@@ -17358,7 +17466,7 @@ function _updateCameraDepth(dt) {
 
     // OrbitControls clamps radius FROM THE TARGET — keep the effective
     // globe-distance floor constant as the pivot slides outward.
-    controls.minDistance = Math.max(MIN_PIVOT_DIST, CAM_FLOOR - controls.target.length());
+    controls.minDistance = Math.max(MIN_PIVOT_DIST, floorR - controls.target.length());
 }
 
 // Debug/console probe (same family as window.__evCloudMode). Used by
@@ -17376,6 +17484,11 @@ window.__evCamera = () => ({
     // altitude-stack gate included — also needs the camera distance that
     // produced it, and reading them from two calls can straddle a frame.
     exag:    _atmoExag,
+    // The terrain-aware floor (plan 1.1): the radius the camera may not go below, and the
+    // ground it was taken from (null = no ring knows the height; the constant floor stands).
+    floorR:  _camFloorR,
+    ground:  _camGround,
+    aglM:    (camera.position.length() - R_EARTH) * R_EARTH_M_CAM - (_camGround ? _camGround.m * AtmoScale.terrainExaggerationAt(camera.position.length()) : 0),
     radii:   _atmoRadii,
 });
 
@@ -17391,7 +17504,7 @@ window.__evCamera = () => ({
 window.__evSetCamDist = (d) => {
     // A GLOBE distance, so it is clamped to the globe floor — controls.minDistance
     // is the camera-to-PIVOT distance and is not comparable with it.
-    const want = Math.max(CAM_FLOOR,
+    const want = Math.max(_updateCamFloor(),
                           Math.min(controls.maxDistance, Number(d) || 1));
     camera.position.normalize().multiplyScalar(want);
     controls.update();

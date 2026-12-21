@@ -67,7 +67,7 @@ import { sunMoved } from './earth-terrain-light.js';
 import { segmentStroke, riverMetresPerPx } from './earth-drainage.js';
 import {
     SEGS, PX_PER_CELL, MAX_LEVELS, MORPH_BAND, planClipmap, holeFor, sampleParent,
-    inheritMask, viewerUv,
+    inheritMask, viewerUv, sampleLevel,
 } from './earth-terrain-lod.js';
 import { runTerrainJob } from './earth-terrain-worker.js';
 import { DETAIL, DETAIL_GLSL, parentUvAffine } from './earth-terrain-detail.js';
@@ -223,7 +223,8 @@ attribute vec2  aPatchUv;          // (east, north) 0→1 over the ring — the 
 attribute vec2  aDemC;
 attribute vec3  aDemGradC;
 uniform vec3 u_morph;
-uniform vec2 u_morph_cfg;          // (cells per side, blend band in cells)
+uniform vec2 u_morph_cfg;
+uniform vec3 u_center;             // the ring's centre vertex; position is an OFFSET from it (RTC)          // (cells per side, blend band in cells)
 
 varying vec2  vPatchUv;
 varying float vMorph;              // the morph alpha, for the per-pixel detail slope's blend (EARTH_FRAG)
@@ -240,7 +241,10 @@ varying vec3 vWorldPos;
 const float EARTH_RADIUS_M = 6371000.0;
 
 void main() {
-    vec3 dir = normalize(position);
+    // position is relative to the ring's centre (RTC — see _setGeometry); the globe point is
+    // u_center + position, used here only as a DIRECTION.
+    vec3 gp  = u_center + position;
+    vec3 dir = normalize(gp);
     vNormalLocal = dir;
     vWorldNormal = normalize((modelMatrix * vec4(normal, 0.0)).xyz);
 
@@ -281,7 +285,9 @@ void main() {
     vTEastW     = (modelMatrix * vec4(tEast, 0.0)).xyz;
     vTNorthW    = (modelMatrix * vec4(tNorth, 0.0)).xyz;
 
-    vec3 dpos = position * (1.0 + disp);
+    // (u_center + position)(1 + disp) − u_center, without ever forming the ~1 R sum the
+    // model-view product would have to cancel.
+    vec3 dpos = position + gp * disp;
     vWorldPos = (modelMatrix * vec4(dpos, 1.0)).xyz;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(dpos, 1.0);
 }
@@ -324,8 +330,9 @@ export class EarthTerrainPatch {
         THREE, earthMesh, earthUniforms, fragmentShader,
         segs = SEGS, activateSpanDeg = 18, maxLevels = MAX_LEVELS, pxPerCell = PX_PER_CELL,
         exaggeration = 1, skirtDepth = 0.02,
-        heightSource = null, light = true, rivers = true, worker = true, detail = true,
+        heightSource = null, light = true, rivers = true, worker = true, detail = true, rtc = true,
     }) {
+        this._rtc = !!rtc;                 // positions relative to each ring's centre (false = the A/B)
         this._THREE   = THREE;
         this._parent  = earthMesh;
         this._earthUniforms = earthUniforms;
@@ -382,6 +389,7 @@ export class EarthTerrainPatch {
         const uniforms = Object.assign({}, this._earthUniforms, this._shared, {
             u_river:     { value: blank },
             u_morph:     { value: new THREE.Vector3(0.5, 0.5, 0) },
+            u_center:    { value: new THREE.Vector3(0, 0, 0) },   // this ring's centre vertex (positions are offsets from it)
             u_morph_cfg: { value: new THREE.Vector2(this._segs, MORPH_BAND * this._segs / SEGS) },
             u_tdet:       { value: blank },
             u_tdet_cells: { value: 1 },
@@ -467,6 +475,23 @@ export class EarthTerrainPatch {
     setRiversEnabled(on) { this._shared.u_river_on.value = on ? 1 : 0; }
     get riversEnabled() { return this._shared.u_river_on.value > 0.5; }
     get exaggeration() { return this._shared.u_terrain_exag.value; }
+    /**
+     * The real ground (metres above sea level, bathymetry not drawn) at (lat, lon), as the mesh
+     * draws it: the FINEST ring on screen that holds the point and has its elevation there,
+     * bilinear between that ring's vertices (sampleLevel). Null where no ring knows the height —
+     * the caller keeps its own floor and never invents one. The drawn height is this × the
+     * exaggeration. Inside a ring's morph band the drawn surface blends toward the parent; the
+     * camera stands at its finest ring's centre, where the blend is 0.
+     */
+    groundHeightAt(latDeg, lonDeg) {
+        if (!this._active) return null;
+        for (const s of this._slots) {
+            if (!s.plan || !s.mesh.visible || !s.groundM) continue;
+            const m = sampleLevel(s.groundM, s.dem.w, s.plan, latDeg, lonDeg);
+            if (m != null) return { m, k: s.k, cellM: ringCellM(s.plan) };
+        }
+        return null;
+    }
     get visible() { return this._slots.some((s) => s.mesh.visible); }
     get segs() { return this._segs; }
     /** No re-layout in flight and every ring on screen has had its elevation answer. */
@@ -534,11 +559,11 @@ export class EarthTerrainPatch {
         this._relayout(fp.centerLat, fp.centerLon, altKm, this._camFov ?? 40, this._viewH ?? 900);
     }
 
-    _relayout(lat, lon, altKm, fovDeg, heightPx) {
+    _relayout(lat, lon, altKm, fovDeg, heightPx, reachAltKm = null) {
         if (!this._active) return;
-        if (this._gen) { this._pendingView = [lat, lon, altKm, fovDeg, heightPx]; return; }
+        if (this._gen) { this._pendingView = [lat, lon, altKm, fovDeg, heightPx, reachAltKm]; return; }
         const plan = planClipmap({
-            lat, lon, altKm, fovDeg, heightPx, segs: this._segs,
+            lat, lon, altKm, fovDeg, heightPx, segs: this._segs, reachAltKm,
             pxPerCell: this._pxPerCell, maxLevels: this._maxLevels, prev: this._plan,
         });
         if (!plan.levels.length) { this._dropLayout(); return; }
@@ -606,7 +631,22 @@ export class EarthTerrainPatch {
 
     _setGeometry(s, l, arrays) {
         const THREE = this._THREE;
-        const { positions, normals, skirt, latLon, patchUv, gridCount } = arrays;
+        const { normals, skirt, latLon, patchUv, gridCount } = arrays;
+        // RELATIVE TO CENTRE (plan item 1.5): float32 holds a position on the unit globe to
+        // ~6e-8 R = 0.38 m, and the GPU's model-view product cancels a ~1 R translation against
+        // ~1 R positions — that rounding moved the ground by up to a pixel per frame close in.
+        // The ring's vertices are stored as offsets from its centre vertex (small, exact to
+        // millimetres) and the centre rides the mesh's own position, which three composes with
+        // the view matrix in float64 on the CPU. TERRAIN_VERT gets the centre back as u_center
+        // only where it needs a DIRECTION (normals, map lookups), never for the final position.
+        const nvC = l.segs + 1, ci = (l.segs >> 1) * nvC + (l.segs >> 1);
+        const cx = this._rtc ? arrays.positions[3 * ci] : 0, cy = this._rtc ? arrays.positions[3 * ci + 1] : 0, cz = this._rtc ? arrays.positions[3 * ci + 2] : 0;
+        const positions = new Float32Array(arrays.positions.length);
+        for (let q = 0; q < positions.length; q += 3) {
+            positions[q] = arrays.positions[q] - cx; positions[q + 1] = arrays.positions[q + 1] - cy; positions[q + 2] = arrays.positions[q + 2] - cz;
+        }
+        s.mesh.position.set(cx, cy, cz);
+        s.uniforms.u_center.value.set(cx, cy, cz);
         const g = new THREE.BufferGeometry();
         const n = positions.length / 3;
         g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -624,7 +664,7 @@ export class EarthTerrainPatch {
         s.mesh.geometry = g; s.geo = g;
         old?.dispose();
         s.plan = l; s.latLon = latLon; s.gridCount = gridCount; s.hole = undefined;
-        s.dem = null; s.landed = false; s.light = null; s.inherited = null; s.drain = null;
+        s.dem = null; s.groundM = null; s.landed = false; s.light = null; s.inherited = null; s.drain = null;
         this._clearRivers(s);
         this._clearDetail(s);
         s.mesh.visible = this._active;
@@ -632,11 +672,15 @@ export class EarthTerrainPatch {
 
     _applyHeights(s, r) {
         s.landed = true;
-        if (!r) { s.dem = null; return; }
+        if (!r) { s.dem = null; s.groundM = null; return; }
         const n = s.gridCount;
         const h = Float32Array.from(r.h.subarray(0, n)), w = Float32Array.from(r.w.subarray(0, n));
         s.geo.attributes.aDem.array.set(h); s.geo.attributes.aDemW.array.set(w);
         s.geo.attributes.aDem.needsUpdate = true; s.geo.attributes.aDemW.needsUpdate = true;
+        // What the mesh draws as ground: max(0, h) per vertex (bathymetry is not drawn), for the
+        // camera's floor (groundHeightAt).
+        s.groundM = new Float32Array(n);
+        for (let q = 0; q < n; q++) s.groundM[q] = h[q] > 0 ? h[q] : 0;
         s.dem = { h, w, z: r.z, valid: r.valid, n: r.n, tiles: r.tiles, loaded: r.loaded, maxM: r.maxM, sources: r.sources ?? null };
         s.detailWant = r.detailTiles ? { dem: s.dem, tiles: r.detailTiles } : null;
     }
@@ -781,7 +825,11 @@ export class EarthTerrainPatch {
         const now = performance.now();
         if (now - this._checkAt > 200) {
             this._checkAt = now;
-            try { this._relayout(lat, lon, (r - 1) * 6371.0088, this._camFov, this._viewH); } catch (e) { /* keep what is drawn */ }
+            // The finest cell is sized for the camera's height above the GROUND it looks at, not
+            // above sea level: over a 3 km plateau a camera 300 m up is 300 m from the ground.
+            const g = this.groundHeightAt(lat, lon);
+            const altKm = Math.max(0.05, (r - 1) * 6371.0088 - (g ? g.m * this.exaggeration / 1000 : 0));
+            try { this._relayout(lat, lon, altKm, this._camFov, this._viewH, (r - 1) * 6371.0088); } catch (e) { /* keep what is drawn */ }
         }
         this._tickLight(now);
     }
