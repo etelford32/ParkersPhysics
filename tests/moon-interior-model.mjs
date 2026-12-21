@@ -205,6 +205,9 @@ const near = (a, b, tol, msg) =>
     const moi = momentOfInertiaFactor();
     const err = Math.abs(moi - MOI_MEASURED) / MOI_MEASURED;
     assert.ok(err < 0.003, `C/MR² within 0.3% of GRAIL+LLR 0.3931 (model ${moi.toFixed(4)})`);
+    // MEASURE lines feed the public validation record (validation.html via scripts/build-validation.mjs).
+    console.log(`MEASURE moon_moi_model ${moi.toFixed(4)}`);
+    console.log(`MEASURE moon_moi_measured ${MOI_MEASURED}`);
     assert.ok(moi < 0.4, 'less than a uniform sphere — there IS a dense core');
     assert.ok(moi > 0.38, 'but barely — the core is small (Earth is 0.331)');
     // A model with the core's density painted onto the mantle must fail

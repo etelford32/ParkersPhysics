@@ -4,7 +4,7 @@
  * fetch, no ambient time. Node-gated by tests/verdict-rain-model.mjs.
  *
  * Every number comes from js/climalytix/precip-site.js `buildPrecipOutlook` (precip-outlook.js
- * on our GEFS archive + the nearest gauge's normal); this module only places and words them.
+ * on our ECMWF and GEFS archives + the nearest gauge's normal); this module only places and words them.
  * The rules it keeps (EARTHVIEW_PRECIP_OUTLOOK_PLAN.md §5):
  *   · daily odds for days 1–10 only, never a past day; past day 10 the lane turns WEEKLY —
  *     the same ladder the cloud layer has (cloud-time.js: a nowcast that fades into
@@ -46,8 +46,48 @@ export const REFUSAL_TEXT = {
 };
 export const ARCHIVE_TEXT = {
     r2_not_configured: 'our forecast archive is not published yet',
-    no_run_published: 'no GEFS run has been ingested yet',
+    no_run_published: 'no ensemble run has been ingested yet',
 };
+
+/** The two models by name, as a reader sees them. ECMWF's open data is CC BY 4.0: the
+ *  credit is part of the name wherever it is shown. */
+export const MODEL_NAME = Object.freeze({
+    ecmwf: 'the ECMWF ensemble (ECMWF open data, CC BY 4.0)',
+    gefs: "NOAA's GEFS ensemble",
+});
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WDS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function runText(r) {
+    if (!r || !Number.isFinite(r.runMs)) return null;
+    const d = new Date(r.runMs);
+    return `${WDS[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]} 00 UTC`
+        + (r.freshness && r.freshness !== 'fresh' ? ` (${r.freshness})` : '');
+}
+
+/**
+ * Which model served the days and which the weeks, in one sentence — and, where a day or
+ * week fell back to GEFS because ECMWF had no run, that it did. Every surface that shows
+ * the odds prints this; a model is never implied.
+ */
+export function sourcesLine(model) {
+    if (!model || model.state !== 'ok') return null;
+    const used = (list) => [...new Set(list.filter((x) => x.forecast).map((x) => x.forecast))];
+    const part = (label, list) => {
+        const names = used(list);
+        if (!names.length) return null;
+        return `${label}: ${names.map((n) => `${MODEL_NAME[n]}, run of ${runText(model.runs?.[n]) ?? '—'}`).join('; ')}`;
+    };
+    const live = model.days.filter((d) => !d.past);
+    const bits = [part('Days', live), part('Weeks', model.weeks)].filter(Boolean);
+    const fell = [...live, ...model.weeks].filter((x) => x.fallback);
+    if (fell.length && !model.runs?.ecmwf) bits.push('ECMWF had no run, so GEFS answers with its own (lower) calibration');
+    else if (fell.length) {
+        // ECMWF ran, but its newest run is a day off the GEFS weeks' dates (a week is the bake's 7 lead days)
+        const what = fell.map((x) => (x.week ? `week ${x.week}` : `day ${x.lead}`)).join(', ');
+        bits.push(`${what[0].toUpperCase()}${what.slice(1)}: GEFS with its own (lower) calibration, because ECMWF's newest run does not cover those dates as a calibrated lead`);
+    }
+    return bits.length ? `${bits.join('. ')}.` : null;
+}
 
 /**
  * The card's view of a buildPrecipOutlook model.
@@ -81,7 +121,7 @@ export function rainCardView(model, { units = 'imperial' } = {}) {
             skillText: w.skillText,
         };
     });
-    return { state: 'ok', gauge: model.gauge, run: model.run, days, weeks,
+    return { state: 'ok', gauge: model.gauge, run: model.run, days, weeks, sources: sourcesLine(model),
              anyOk: days.some((d) => d.ok) || weeks.some((w) => w.ok) };
 }
 
@@ -112,7 +152,7 @@ export function rainLane(model, domain, x0, x1, offsetS) {
         const t0 = localMidnightMs(d.date, offsetS);
         dailyEnd = Math.max(dailyEnd, t0 + DAY_MS);
         if (d.past || !d.outlook.ok) continue;
-        push({ kind: 'day', lead: d.lead, t0, t1: t0 + DAY_MS, p: d.outlook.pWet });
+        push({ kind: 'day', lead: d.lead, t0, t1: t0 + DAY_MS, p: d.outlook.pWet, forecast: d.forecast ?? 'gefs' });
     }
     for (const w of model.weeks) {
         if (!w.outlook.ok) continue;
@@ -133,7 +173,7 @@ export function laneAt(lane, t) {
 /** One line for the strip's tooltip. */
 export function laneText(cell) {
     if (!cell) return null;
-    if (cell.kind === 'day') return `Rain odds (calibrated GEFS) · ${pc(cell.p)} chance of ≥ 1 mm`;
+    if (cell.kind === 'day') return `Rain odds (calibrated ${cell.forecast === 'ecmwf' ? 'ECMWF' : 'GEFS'}) · ${pc(cell.p)} chance of ≥ 1 mm`;
     const odds = `drier ${pc(cell.below)} · near ${pc(cell.near)} · wetter ${pc(cell.above)}`;
     return `Week ${cell.week} rain vs normal · ${odds}`;
 }

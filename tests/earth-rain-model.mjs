@@ -111,7 +111,7 @@ ok('calls: the class IS weeklyOutlook\'s tilt; a week with no measured headline 
         const row = cal.weekly.find((r) => r.week === week);
         for (let i = 0; i < d.n; i++) {
             const o = weeklyOutlook(cal, { week, ensWeekMm: Number.isNaN(d.fc[week - 1][i]) ? null : d.fc[week - 1][i],
-                climWeekMm: d.clim[week - 1][i] });
+                climWeekMm: d.clim[week - 1][i], model: M.gefsModel(cal, week) });
             const want = !o.ok ? M.CLS.NONE : (!o.headline || !o.tilt) ? M.CLS.NOCALL
                 : { wetter: M.CLS.WETTER, drier: M.CLS.DRIER, near: M.CLS.NEAR }[o.tilt];
             assert.equal(calls.cls[i], want);
@@ -127,6 +127,30 @@ ok('calls: the class IS weeklyOutlook\'s tilt; a week with no measured headline 
     const w1 = M.gaugeCalls(d, cal, 1);
     assert.ok(w1.counts.wetter + w1.counts.drier > 0, JSON.stringify(w1.counts));
     assert.ok(M.gaugeCalls(d, cal, 4).counts.refused > 0, 'a planted gap is a refusal, not a colour');
+});
+
+ok('GEFS totals take GEFS coefficients: a week fitted on ECMWF is drawn from its GEFS fallback, never the ECMWF row', () => {
+    const d = M.decodeGaugeWeeks(prod);
+    const v3 = JSON.parse(JSON.stringify(cal));
+    const w1 = v3.weekly[0];
+    w1.fallback = { source: w1.source, above: w1.above, below: w1.below, skill_oos: w1.skill_oos,
+                    top_tercile_reliability: w1.top_tercile_reliability, tilt_min: w1.tilt_min, forecast: 'gefs' };
+    Object.assign(w1, { forecast: 'ecmwf', above: [w1.above[0] + 1.5, w1.above[1]], below: [w1.below[0] - 1.5, w1.below[1]] });
+    assert.equal(M.gefsModel(v3, 1), 'fallback'); assert.equal(M.gefsModel(v3, 2), 'primary');
+    const got = M.gaugeCalls(d, v3, 1), base = M.gaugeCalls(d, cal, 1);
+    assert.deepEqual([...got.cls], [...base.cls], 'the fallback IS the GEFS row: same calls as the v2 calibration');
+    // NEGATIVE CONTROL: the ECMWF row on the same GEFS totals calls a different map
+    let diff = 0;
+    for (let i = 0; i < d.n; i++) {
+        const f = d.fc[0][i]; if (Number.isNaN(f)) continue;
+        const a = weeklyOutlook(v3, { week: 1, ensWeekMm: f, climWeekMm: d.clim[0][i] });
+        if (a.ok && a.tilt !== weeklyOutlook(v3, { week: 1, ensWeekMm: f, climWeekMm: d.clim[0][i], model: 'fallback' }).tilt) diff++;
+    }
+    assert.ok(diff > 0, 'the control must change some calls');
+    // no GEFS row at all for a week ⇒ every gauge refused, never the ECMWF row
+    delete w1.fallback;
+    assert.equal(M.gefsModel(v3, 1), null);
+    assert.equal(M.gaugeCalls(d, v3, 1).counts.refused, d.n);
 });
 
 ok('dots: refused is not drawn, a stronger call is larger, no call is small', () => {

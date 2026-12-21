@@ -453,6 +453,7 @@ export const NON_SIMULATION_PAGES = new Set([
     'pricing.html',
     'privacy.html',
     'recent-development.html',  // build log — js/dev-log.js
+    'validation.html',          // validation record — the "physics you can check" receipts
     'request-access.html',
     'research.html',            // section hub
     'sample-fleet-assessment.html', // operator marketing page (Storm-Season Fleet Assessment proof + simulator)

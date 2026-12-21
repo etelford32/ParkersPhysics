@@ -37,6 +37,15 @@
  *   - A missing input is a refusal with a reason, never a 0 (no rain ≠ no data).
  *   - Every value carries its OUT-OF-SAMPLE skill (`skillFor`), read from the
  *     bake; the plan's ledger replaces those numbers once it has its own.
+ *
+ * TWO FORECAST MODELS (calibration v3, the 2026-12-21 bake-off): a row's coefficients
+ * were fitted on ONE model's ensemble mean, named in `row.forecast` ('ecmwf' | 'gefs';
+ * absent = 'gefs'). Where ECMWF won, the row also carries `fallback` — the better GEFS
+ * candidate, whole, with its own skill — for a reader with no ECMWF run. The caller
+ * passes `model: 'fallback'` to evaluate it and must feed THAT model's mean: ECMWF
+ * coefficients applied to a GEFS mean (or the reverse) is a different, unscored model.
+ * `forecastFor(cal, …)` says which mean a lead/week wants; every answer says which
+ * model it used (`forecast`, `fallback`).
  */
 
 export const DAILY_MAX_LEAD = 10;
@@ -81,8 +90,24 @@ export function interp(x, xs, ys) {
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const refuse = (reason) => ({ ok: false, reason });
 
-function dailyRow(cal, lead) {
-    return cal?.daily?.find((r) => r.lead_day === lead) ?? null;
+function pick(row, model) {
+    if (!row) return null;
+    if (model === 'fallback') return row.fallback ? { ...row.fallback, lead_day: row.lead_day, week: row.week, days: row.days } : null;
+    return row;
+}
+function dailyRow(cal, lead, model) {
+    return pick(cal?.daily?.find((r) => r.lead_day === lead) ?? null, model);
+}
+function weeklyRow(cal, week, model) {
+    return pick(cal?.weekly?.find((r) => r.week === week) ?? null, model);
+}
+
+/** Which model's ensemble mean a lead day / week is calibrated on: { primary, fallback }
+ *  ('ecmwf' | 'gefs'; fallback null when the row has none). */
+export function forecastFor(cal, { lead, week } = {}) {
+    const row = Number.isInteger(lead) ? dailyRow(cal, lead) : Number.isInteger(week) ? weeklyRow(cal, week) : null;
+    if (!row) return null;
+    return { primary: row.forecast ?? 'gefs', fallback: row.fallback ? (row.fallback.forecast ?? 'gefs') : null };
 }
 
 export function leadWord(lead) {
@@ -95,7 +120,7 @@ export function leadWord(lead) {
 /**
  * Daily outlook at one place for one lead day.
  * @param {object} cal   the baked calibration
- * @param {object} q     { lead, lat, ensMeanMm, climWet, climHeavy }
+ * @param {object} q     { lead, lat, ensMeanMm, climWet, climHeavy[, model] }
  *   ensMeanMm  ensemble-mean calendar-day total at the place (mm)
  *   climWet    the place's normal frequency of a ≥ 1 mm day for this date (0–1)
  *   climHeavy  the same for ≥ 10 mm (optional — no heavy-rain odds without it)
@@ -104,8 +129,8 @@ export function dailyOutlook(cal, q = {}) {
     const lead = q.lead;
     if (!Number.isInteger(lead) || lead < 1) return refuse('bad-lead');
     if (lead > DAILY_MAX_LEAD) return refuse('beyond-daily-skill');
-    const row = dailyRow(cal, lead);
-    if (!row?.wet) return refuse('no-calibration');
+    const row = dailyRow(cal, lead, q.model);
+    if (!row?.wet) return refuse(q.model === 'fallback' ? 'no-fallback' : 'no-calibration');
     const f = num(q.ensMeanMm), cw = num(q.climWet);
     if (f === null || f < 0) return refuse('no-forecast');
     if (cw === null) return refuse('no-normal');
@@ -121,13 +146,14 @@ export function dailyOutlook(cal, q = {}) {
     return {
         ok: true, lead, word: leadWord(lead), zone: row.zoned ? key : null,
         pWet, pHeavy, amountMm, normalWet: cw,
-        skill: skillFor(cal, { lead }),
+        forecast: row.forecast ?? 'gefs', fallback: q.model === 'fallback',
+        skill: skillFor(cal, { lead, model: q.model }),
     };
 }
 
 /**
  * Weekly tercile outlook.
- * @param {object} q  { week, ensWeekMm, climWeekMm }
+ * @param {object} q  { week, ensWeekMm, climWeekMm[, model] }
  *   ensWeekMm   ensemble-mean 7-day total for that week (mm)
  *   climWeekMm  the place's normal 7-day total for that week (mm)
  */
@@ -135,8 +161,8 @@ export function weeklyOutlook(cal, q = {}) {
     const week = q.week;
     if (!Number.isInteger(week) || week < 1) return refuse('bad-week');
     if (week > WEEKS_MAX) return refuse('beyond-weekly-range');
-    const row = cal?.weekly?.find((r) => r.week === week);
-    if (!row?.above) return refuse('no-calibration');
+    const row = weeklyRow(cal, week, q.model);
+    if (!row?.above) return refuse(q.model === 'fallback' ? 'no-fallback' : 'no-calibration');
     const f = num(q.ensWeekMm), cm = num(q.climWeekMm);
     if (f === null || f < 0) return refuse('no-forecast');
     if (cm === null || cm < 0) return refuse('no-normal');
@@ -148,7 +174,8 @@ export function weeklyOutlook(cal, q = {}) {
     const probs = { below: b / s, near: n / s, above: a / s };
     const tiltMin = 'tilt_min' in row ? row.tilt_min : TILT_MIN;
     return { ok: true, week, days: row.days, ...probs, normalMm: cm, tiltMin, ...tiltOf(probs, tiltMin),
-             skill: skillFor(cal, { week }) };
+             forecast: row.forecast ?? 'gefs', fallback: q.model === 'fallback',
+             skill: skillFor(cal, { week, model: q.model }) };
 }
 
 /**
@@ -167,18 +194,18 @@ export function tiltOf({ below, near, above }, tiltMin = TILT_MIN) {
 }
 
 /** Out-of-sample skill for a lead day or a week, straight from the bake. */
-export function skillFor(cal, { lead, week } = {}) {
+export function skillFor(cal, { lead, week, model } = {}) {
     if (Number.isInteger(lead)) {
-        const r = dailyRow(cal, lead);
+        const r = dailyRow(cal, lead, model);
         if (!r) return null;
-        return { kind: 'daily', lead, bss: r.skill_oos.bss_wet, hitRate: r.skill_oos.hit_rate_wet,
+        return { kind: 'daily', lead, forecast: r.forecast ?? 'gefs', bss: r.skill_oos.bss_wet, hitRate: r.skill_oos.hit_rate_wet,
                  hitRateNormal: r.skill_oos.hit_rate_wet_normal, n: r.n_oos,
                  basis: 'out-of-sample, ' + (cal.training?.inits?.join(' → ') ?? '') };
     }
     if (Number.isInteger(week)) {
-        const r = cal?.weekly?.find((x) => x.week === week);
+        const r = weeklyRow(cal, week, model);
         if (!r) return null;
-        return { kind: 'weekly', week, rpss: r.skill_oos.rpss, hitRate: r.skill_oos.tercile_hit_rate,
+        return { kind: 'weekly', week, forecast: r.forecast ?? 'gefs', rpss: r.skill_oos.rpss, hitRate: r.skill_oos.tercile_hit_rate,
                  hitRateChance: 1 / 3, n: r.n_oos,
                  basis: 'out-of-sample, ' + (cal.training?.inits?.join(' → ') ?? '') };
     }

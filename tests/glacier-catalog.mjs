@@ -71,6 +71,11 @@ for (const o1 of meta.o1) {
 const globalArea = Object.values(tot).reduce((s, r) => s + r.area_km2, 0);
 ok(Math.abs(globalArea - 706744) <= 1e-5 * 706744,   // 1 km² of rounding + 0.0144 % per-glacier steps, summed
     `global area ${globalArea.toFixed(1)} km² (official 706 744); worst region ${worst.toFixed(2)} km²`);
+// MEASURE lines feed the public validation record (validation.html via scripts/build-validation.mjs).
+console.log(`MEASURE rgi_glaciers ${pts.n}`);
+console.log(`MEASURE rgi_regions_o1 ${meta.o1.length}`);
+console.log(`MEASURE rgi_regions_o2 ${Object.keys(meta.official.o2region).length}`);
+console.log(`MEASURE rgi_area_km2 ${globalArea.toFixed(0)}`);
 ok(pts.lat.every(v => v >= -90 && v <= 90) && pts.lon.every(v => v >= -180 && v <= 180) && pts.area.every(a => a > 0 && a < 6000), 'every centroid on the globe, every area 0–6000 km²');
 // NEGATIVE CONTROL: the same bytes read row-interleaved (no unshuffle) are not a glacier inventory
 {

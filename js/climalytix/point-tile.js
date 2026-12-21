@@ -112,6 +112,10 @@ export const RUN_STALE_S = 54 * 3600;
 export const RUN_LIMITS = Object.freeze({
     gfs: Object.freeze({ fresh: RUN_FRESH_S, stale: RUN_STALE_S }),
     gefs: Object.freeze({ fresh: 54 * 3600, stale: 78 * 3600 }),
+    // ECMWF's 00z ensemble is complete on the Google mirror ~08:30 UT (measured
+    // 2026-12-19/20) and is ingested at 09:17 with a 14:17 catch-up: a run is ~9 h old
+    // when published and ~33 h old when the next one replaces it.
+    ecmwf: Object.freeze({ fresh: 36 * 3600, stale: 60 * 3600 }),
 });
 export function runFreshness(runMs, nowMs, source = 'gfs') {
     const lim = RUN_LIMITS[source] || RUN_LIMITS.gfs;
@@ -123,6 +127,7 @@ export function runFreshness(runMs, nowMs, source = 'gfs') {
 export const NWP_SOURCES = Object.freeze({
     gfs: Object.freeze({ root: 'climalytix/nwp/gfs', grids: Object.freeze(['0p25', '0p50', '1p00']), grid: '0p25' }),
     gefs: Object.freeze({ root: 'climalytix/nwp/gefs', grids: Object.freeze(['0p50']), grid: '0p50' }),
+    ecmwf: Object.freeze({ root: 'climalytix/nwp/ecmwf', grids: Object.freeze(['0p50']), grid: '0p50' }),
 });
 
 /**

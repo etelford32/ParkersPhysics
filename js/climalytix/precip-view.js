@@ -18,6 +18,7 @@
 
 import { NORMAL_MAX_KM } from '../precip-normals.js';
 import { loadPrecipOutlook } from '../precip-feed.js';
+import { sourcesLine } from '../verdict-rain-model.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pc = (p) => (p == null ? '—' : `${Math.round(p * 100)} %`);
@@ -32,7 +33,7 @@ const REASONS = {
 };
 const ARCHIVE_REASONS = {
     r2_not_configured: 'our archive is not published yet',
-    no_run_published: 'no GEFS run has been ingested yet',
+    no_run_published: 'no ensemble run has been ingested yet',
 };
 
 export function mountPrecipOutlook(root, deps) {
@@ -115,14 +116,15 @@ export function mountPrecipOutlook(root, deps) {
                 + (d.membersWet ? ` · ${d.membersWet.wet} of ${d.membersWet.of} members ≥ 1 mm` : '') + '</li>').join('');
         const run = new Date(m.runMs);
         const runText = Number.isFinite(m.runMs) ? `${WD[run.getUTCDay()]} ${run.getUTCDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][run.getUTCMonth()]} 00 UTC` : m.run;
-        body.innerHTML = `<p class="cx-rn-lead">Calibrated odds of rain from the GEFS ensemble run of ${esc(runText)}${fresh}. ${gaugeLine}</p>`
+        void runText; void fresh;
+        body.innerHTML = `<p class="cx-rn-lead">Calibrated odds of rain. <span class="cx-rn-src">${esc(sourcesLine(m) ?? '')}</span> ${gaugeLine}</p>`
             + `<h3 class="cx-rn-h3">Next days <span>chance of ≥ 1 mm · tick = the normal</span></h3>`
             + `<ol class="cx-rn-days">${days.map(dayCell).join('')}</ol>`
             + `<p class="cx-rn-chip">${esc(days[0]?.skillText ?? '')}${days.length ? ' · days 6–10 are an outlook: skill falls to near the normal by day 10' : ''}</p>`
             + `<h3 class="cx-rn-h3">Weeks ahead <span>vs this place's normal for the week</span></h3>`
             + `<ol class="cx-rn-weeks">${m.weeks.map(weekRow).join('')}</ol>`
             + `<details class="cx-rn-more"><summary>How this is made</summary>`
-            + `<p>GEFS v12 (NOAA's 31-member ensemble), ingested into our archive daily. A day is the site's local calendar day to the nearest 6 hours; the calibration was fitted on each gauge's own reporting day. Odds come from logistic fits on the ensemble mean and the local normal, scored out of sample on 2025–26 forecasts against ~840 rain gauges — every skill line is that score. There are no daily odds past day 10 because there is no measured skill there; weeks 3–4 carry only a small edge over the normal.</p>`
+            + `<p>Two ensembles are ingested into our archive daily: ECMWF's (the mean of its 50 perturbed members, ECMWF open data, CC BY 4.0) answers days 1–10 and week 1, because it beat GEFS at every lead from day 1 to 13 when both were scored the same way on the same gauges (2026-12-21); NOAA's GEFS v12 answers weeks 2–4, which ECMWF's open data does not reach, and stands in with its own calibration when ECMWF has no run. A day is the site's local calendar day to the nearest 6 hours; the calibration was fitted on each gauge's own reporting day. Odds come from logistic fits on the ensemble mean and the local normal, scored out of sample on 2025–26 forecasts against ~840 rain gauges — every skill line is that score. There are no daily odds past day 10 because there is no measured skill there; weeks 3–4 carry only a small edge over the normal.</p>`
             + (raw ? `<p class="cx-rn-rawh">The ensemble itself (raw — not calibrated, no track record):</p><ul class="cx-rn-raw">${raw}</ul>` : '')
             + `</details>`;
     }
@@ -131,9 +133,9 @@ export function mountPrecipOutlook(root, deps) {
         const m = P.model;
         return {
             state: P.state, why: P.why, run: m?.run ?? null, gauge: m?.gauge?.id ?? null,
-            days: m?.days?.map((d) => ({ lead: d.lead, date: d.date, past: d.past, ok: d.outlook.ok, reason: d.outlook.reason ?? null,
+            days: m?.days?.map((d) => ({ lead: d.lead, date: d.date, past: d.past, ok: d.outlook.ok, reason: d.outlook.reason ?? null, forecast: d.forecast, fallback: d.fallback,
                 pWet: d.outlook.pWet ?? null, membersWet: d.membersWet })) ?? [],
-            weeks: m?.weeks?.map((w) => ({ week: w.week, ok: w.outlook.ok, reason: w.outlook.reason ?? null, tilt: w.outlook.tilt ?? null })) ?? [],
+            weeks: m?.weeks?.map((w) => ({ week: w.week, ok: w.outlook.ok, reason: w.outlook.reason ?? null, tilt: w.outlook.tilt ?? null, forecast: w.forecast, fallback: w.fallback })) ?? [],
         };
     }
 

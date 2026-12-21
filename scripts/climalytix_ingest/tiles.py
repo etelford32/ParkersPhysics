@@ -88,6 +88,15 @@ GEFS_VARS = [
     for m in GEFS_MEMBERS
 ]
 
+# The ECMWF worker's table (scripts/climalytix_ingest/ecmwf.py) — its own run under
+# climalytix/nwp/ecmwf/0p50/. ONE var: the 6-hourly mean of the IFS ensemble's 50
+# perturbed members to 360 h, on GEFS's 0.5 deg nodes. It beat the GEFS mean at every
+# lead 1-13 in the 2026-12-21 bake-off (EARTHVIEW_PRECIP_OUTLOOK_PLAN.md P4). Append only.
+ECMWF_VARS = [
+    {'id': 'precipMm', 'member': 'mean50', 'grib': ('tp', 'sfc'), 'kind': 'acc', 'unit': 'mm',
+     'quantity': 'precip', 'agg': 'sum', 'scale': 0.01, 'offset': 0.0, 'convert': None, 'floor': 0.0},
+]
+
 def convert(field, how):
     if how is None:
         return field

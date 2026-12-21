@@ -150,6 +150,10 @@ section('6. Pinatubo through the forcing chain');
     ok(s.forcing[kf] < -2.5 && s.forcing[kf] > -4, `peak forcing ${s.forcing[kf].toFixed(2)} W m⁻² (−3 ± 0.5 published)`);
     ok(s.t[kf] - 1991.45 > 0.1 && s.t[kf] - 1991.45 < 0.8, `forcing peaks ${((s.t[kf] - 1991.45) * 12).toFixed(0)} months after the eruption`);
     ok(s.temperature[kt] < -0.25 && s.temperature[kt] > -0.6, `peak cooling ${s.temperature[kt].toFixed(2)} K (observed ~0.4)`);
+    // MEASURE lines feed the public validation record (validation.html via scripts/build-validation.mjs).
+    console.log(`MEASURE pinatubo_forcing_wm2 ${s.forcing[kf].toFixed(2)}`);
+    console.log(`MEASURE pinatubo_cooling_k ${s.temperature[kt].toFixed(2)}`);
+    console.log(`MEASURE pinatubo_peak_aod ${c.peakAod.toFixed(3)}`);
     ok(s.temperature[kt] > s.forcing[kf] / E.EBM_FEEDBACK, 'transient cooling stays short of the equilibrium F/λ (thermal inertia)');
 }
 {
