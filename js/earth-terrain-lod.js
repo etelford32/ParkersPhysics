@@ -51,6 +51,17 @@ export const MAX_LEVELS = 8;
 export const MAX_REACH_DEG = 12;                // the rings stop here even if the horizon is farther
 export const MAX_LAT = 84.5;                    // the elevation tiles end at ±85°
 export const MORPH_BAND = SEGS / 8;             // cells over which a level blends into its parent
+/**
+ * RE-SNAP HYSTERESIS (plan 3.2, measured 2026-12-21): a ring re-centred on the camera every time
+ * the camera moved TWO of its cells — at the ground the finest ring (1″ cells) every 62 m, each
+ * re-centre a new 256² mesh (~19 ms on the main thread), new heights and new light / drainage /
+ * detail passes. A ring now stays where it is until the camera is LAG_CELLS of its own cells off
+ * its centre. The nesting still holds: a child at most LAG cells off the camera inside a parent
+ * at most LAG of ITS cells off — the child's far edge reaches 2·LAG + SEGS/2 = 192 of the parent's
+ * 256 child-cell half-width (holeFor needs it a parent cell inside). `lagCells: 0` is the old
+ * rule and the gate's negative control.
+ */
+export const LAG_CELLS = SEGS / 8;
 const R_KM = 6371.0088;
 
 /** Ground metres per screen pixel straight below a camera `altKm` up (vertical fov in degrees). */
@@ -90,7 +101,7 @@ export function horizonDeg(altKm) {
 export function planClipmap({
     lat, lon, altKm, fovDeg = 40, heightPx = 900, segs = SEGS,
     pxPerCell = PX_PER_CELL, maxLevels = MAX_LEVELS, maxReachDeg = MAX_REACH_DEG,
-    prev = null, reachAltKm = null,
+    prev = null, reachAltKm = null, lagCells = LAG_CELLS,
 }) {
     const pixelM = pixelMetres(altKm, fovDeg, heightPx);
     const c0Arcsec = finestCellArcsec(pxPerCell * pixelM, prev?.c0Arcsec ?? null);
@@ -102,8 +113,14 @@ export function planClipmap({
     const levels = [];
     for (let k = 0; k < maxLevels; k++) {
         const cellLat = c0Arcsec * 2 ** k * ARCSEC, cellLon = cellLat * f;
-        const I = 2 * Math.round((lat / cellLat - segs / 2) / 2);
-        const J = 2 * Math.round((lon / cellLon - segs / 2) / 2);
+        let I = 2 * Math.round((lat / cellLat - segs / 2) / 2);
+        let J = 2 * Math.round((lon / cellLon - segs / 2) / 2);
+        // Keep the previous origin while the camera is within lagCells of that ring's centre
+        // (same lattice only: same finest cell, longitude factor and size).
+        const p = prev?.levels?.[k];
+        if (lagCells > 0 && p && p.cellLat === cellLat && p.cellLon === cellLon && p.segs === segs
+            && Math.abs(lat / cellLat - (p.I + segs / 2)) <= lagCells
+            && Math.abs(lon / cellLon - (p.J + segs / 2)) <= lagCells) { I = p.I; J = p.J; }
         const latMin = I * cellLat, latMax = (I + segs) * cellLat;
         if (latMin < -MAX_LAT || latMax > MAX_LAT || segs * cellLon > 360) break;
         levels.push({
@@ -111,7 +128,8 @@ export function planClipmap({
             lonMin: J * cellLon, lonSpan: segs * cellLon, segs,
             key: `${k}:${c0Arcsec}:${f}:${I}:${J}:${segs}`,
         });
-        if (segs / 2 * cellLat >= reachDeg) break;
+        // A ring may lag the camera by lagCells, so it must reach the horizon from that far off.
+        if ((segs / 2 - lagCells) * cellLat >= reachDeg) break;
     }
     return { c0Arcsec, lonFactor: f, reachDeg, pixelM, levels };
 }

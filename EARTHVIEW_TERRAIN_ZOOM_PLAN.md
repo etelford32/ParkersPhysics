@@ -308,6 +308,19 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
 
 ## 5. Phase 3 — terrain geometry to the source's limit
 
+> **STATUS 2026-12-21 — 3.2 MEASURED FIRST, AND A CHEAPER FIX SHIPPED.** What GPU heights would
+> buy is the cost of a ring RE-CENTRE: each ring re-centred on the camera every two of its own
+> cells — at the ground the finest ring (1″ cells) every 62 m, each a new 256² mesh (~19 ms of
+> `buildPatchArrays` on the main thread, measured in node) plus new heights and new light /
+> drainage / detail passes. So in Fly mode the finest ring was rebuilt several times a second.
+> `planClipmap` now keeps a ring where it is until the camera is `LAG_CELLS` (SEGS/8 = 32) of its
+> cells off its centre (`lagCells: 0` is the old rule and the gate's control): over a 20 km flight
+> at 300 m, 23 ring re-centres instead of 608, every child still nested, the camera always in the
+> finest ring's middle half, and the outermost ring still reaching the horizon from wherever it
+> lags (its stop rule now counts the lag). 3.2 proper (heights in textures, toroidal updates, the
+> ring geometry reused across re-centres) is DEFERRED until a GPU measurement says the remaining
+> re-centres still hitch. 3.1 waits on the owner's decision (3).
+
 - **3.1 Clipmap down to 1″ (exists in principle).** With 1.1 the finest ring reaches GLO-30's
   30 m; add a ring below it with **disclosed procedural sub-30 m detail** (fractal displacement
   constrained to the measured local roughness, area-mean zero — the `SYNTHESISED` suffix the Sun

@@ -17,7 +17,7 @@
  */
 import {
     sampleLevel,
-    ARCSEC, ARCSEC_M, SEGS, PX_PER_CELL, MAX_LEVELS, MORPH_BAND,
+    ARCSEC, ARCSEC_M, SEGS, PX_PER_CELL, MAX_LEVELS, MORPH_BAND, LAG_CELLS,
     planClipmap, holeFor, sampleParent, inheritMask, morphAlpha, viewerUv, lonFactor,
     finestCellArcsec, pixelMetres, parentInflow, horizonDeg,
 } from '../js/earth-terrain-lod.js';
@@ -86,8 +86,10 @@ console.log('1. the plan');
 // ── 2. Panning re-snaps by whole cells ───────────────────────────────────────
 console.log('2. panning');
 {
-    const A = planClipmap({ lat: 46.55, lon: 8.0, altKm: 30, heightPx: 900 });
-    const B = planClipmap({ lat: 46.5523, lon: 8.0071, altKm: 30, heightPx: 900, prev: A });
+    // lagCells 0 = re-centre on every snap (the rule this test was written for); the default lag
+    // is section 2b's.
+    const A = planClipmap({ lat: 46.55, lon: 8.0, altKm: 30, heightPx: 900, lagCells: 0 });
+    const B = planClipmap({ lat: 46.5523, lon: 8.0071, altKm: 30, heightPx: 900, prev: A, lagCells: 0 });
     let whole = true, moved = 0;
     for (let k = 0; k < A.levels.length; k++) {
         const a = A.levels[k], b = B.levels[k];
@@ -100,6 +102,36 @@ console.log('2. panning');
     }
     check(whole, 'a pan moves rings by whole cells on an unchanged lattice');
     check(moved >= 1 && moved < A.levels.length, `only the rings the pan crossed a snap of move (${moved} of ${A.levels.length})`);
+}
+
+// ── 2b. Re-snap hysteresis: a ring lags the camera by up to LAG_CELLS of its cells ──
+console.log('2b. re-snap hysteresis');
+{
+    // Fly 20 km east-north-east at 300 m above the ground, one plan every 10 m.
+    const fly = (lagCells) => {
+        let prev = null, snaps = 0, nested = true, inside = true, worstOff = 0, horizonShort = false;
+        for (let s = 0; s <= 2000; s++) {
+            const lat = 46.50 + s * 10 * 0.3 / 111195, lon = 8.00 + s * 10 * 0.95 / (111195 * Math.cos(46.5 * Math.PI / 180));
+            const P = planClipmap({ lat, lon, altKm: 0.3, heightPx: 900, prev, lagCells });
+            if (prev) for (let k = 0; k < P.levels.length; k++) if (prev.levels[k]?.key !== P.levels[k].key) snaps++;
+            for (let k = 0; k + 1 < P.levels.length; k++) if (!holeFor(P.levels[k + 1], P.levels[k])) nested = false;
+            const f = P.levels[0], ui = lat / f.cellLat - f.I, uj = lon / f.cellLon - f.J;
+            if (ui < f.segs / 4 || ui > 3 * f.segs / 4 || uj < f.segs / 4 || uj > 3 * f.segs / 4) inside = false;
+            worstOff = Math.max(worstOff, Math.abs(ui - f.segs / 2), Math.abs(uj - f.segs / 2));
+            const o = P.levels[P.levels.length - 1];
+            const toEdge = Math.min(lat - o.latMin, o.latMax - lat);
+            if (toEdge < P.reachDeg - 1e-9) horizonShort = true;
+            prev = P;
+        }
+        return { snaps, nested, inside, worstOff, horizonShort };
+    };
+    const on = fly(LAG_CELLS), off = fly(0);
+    console.log(`    MEASURE terrain_resnaps_20km_lag ${on.snaps}`);
+    console.log(`    MEASURE terrain_resnaps_20km_nolag ${off.snaps}`);
+    check(off.snaps >= 8 * on.snaps, `ring re-centres over 20 km at the ground: ${on.snaps} with the lag vs ${off.snaps} without (negative control)`);
+    check(!on.horizonShort, 'the outermost ring still reaches the horizon from wherever it lags');
+    check(on.nested, 'every child stays nested in its parent along the whole flight');
+    check(on.inside && on.worstOff <= LAG_CELLS + 1, `the camera stays in the finest ring's middle half (worst ${on.worstOff.toFixed(1)} cells off centre, lag ${LAG_CELLS})`);
 }
 
 // ── 3. The seam is closed ────────────────────────────────────────────────────
