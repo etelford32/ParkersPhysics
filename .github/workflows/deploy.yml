@@ -1,9 +1,12 @@
 name: Deploy Celestial Simulator to GitHub Pages
 
+# Manual only (local-first CI, 2026-12-21). The live site deploys through
+# Vercel; this GitHub Pages copy (+ the Docker image) is built on demand from
+# Actions → "Deploy Celestial Simulator to GitHub Pages" → Run workflow. It ran on
+# every push to main and failed there from 2026-12-10: the gh-pages bundle carries
+# parkersphysics.tar.gz / .apk over GitHub's 100 MB file limit — fix that before
+# relying on a manual run.
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
