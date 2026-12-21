@@ -71,12 +71,37 @@ test('daily odds and four weeks from our GEFS archive, against the nearest gauge
     expect(errors).toEqual([]);
 });
 
+test('with an ECMWF run, days 1–10 come from ECMWF (credited); without one, GEFS answers from its own rows and says so', async ({ page }) => {
+    const errors = await boot(page, { mocks: { ecmwf: 'fresh' } });
+    const r = await rain(page);
+    expect(r.state).toBe('ok');
+    const shown = r.days.filter((d) => !d.past);
+    expect(shown.every((d) => d.forecast === 'ecmwf' && !d.fallback && d.ok)).toBe(true);
+    const card = page.locator('#cx-rain');
+    await expect(card.locator('.cx-rn-src')).toContainText('the ECMWF ensemble (ECMWF open data, CC BY 4.0)');
+    await expect(card.locator('.cx-rn-src')).not.toContainText('ECMWF had no run');
+    // the mock's ECMWF run is a day newer than GEFS's (as in production most of the day), so
+    // week 1 — on GEFS's dates — is GEFS's own calibration, and the line says why
+    expect(r.weeks[0].fallback).toBe(true);
+    await expect(card.locator('.cx-rn-src')).toContainText("Week 1: GEFS with its own (lower) calibration");
+    // weeks 2–4 are GEFS's (past ECMWF's 360 h)
+    expect(r.weeks.slice(1).every((w) => w.forecast === 'gefs')).toBe(true);
+    expect(errors).toEqual([]);
+
+    const p2 = await page.context().newPage();
+    const errors2 = await boot(p2);                  // default mocks: no ECMWF run published
+    const r2 = await rain(p2);
+    expect(r2.days.filter((d) => !d.past).every((d) => d.forecast === 'gefs' && d.fallback)).toBe(true);
+    await expect(p2.locator('#cx-rain .cx-rn-src')).toContainText('ECMWF had no run, so GEFS answers with its own (lower) calibration');
+    expect(errors2).toEqual([]);
+});
+
 test('NEGATIVE CONTROL: no GEFS run ⇒ the card says so and draws no odds', async ({ page }) => {
     const errors = await boot(page, { mocks: { gefs: 'unpublished' } });
     const r = await rain(page);
     expect(r.state).toBe('down');
     expect(r.why).toBe('no_run_published');
-    await expect(page.locator('#cx-rain .cx-rn-down')).toContainText('no GEFS run has been ingested yet');
+    await expect(page.locator('#cx-rain .cx-rn-down')).toContainText('no ensemble run has been ingested yet');
     await expect(page.locator('#cx-rain .cx-rn-day')).toHaveCount(0);
     await expect(page.locator('#cx-rain .cx-rn-week')).toHaveCount(0);
     expect(errors).toEqual([]);

@@ -47,28 +47,6 @@
 name: earth-interior-kernels
 
 on:
-  push:
-    paths:
-      - 'earth-interior.html'
-      - 'data/earth-interior/**'
-      - 'scripts/build-ground-models.mjs'
-      - 'scripts/build-chaos.mjs'
-      - 'scripts/build-plates.mjs'
-      - 'scripts/build-slab2.mjs'
-      - 'scripts/build-seafloor-age.mjs'
-      - 'scripts/slab2-pins.json'
-      - 'tests/geomag-chaos.mjs'
-      - 'tests/fixtures/geomag/**'
-      - 'api/geomag/observatories.js'
-      - 'js/geomag/**'
-      - 'js/frequency-analysis.js'
-      - 'js/earth-interior/**'
-      - 'js/volcano-engine.js'
-      - 'js/earth-volcano-layer.js'
-      - 'data/volcanoes/**'
-      - 'tests/earth-interior-*.mjs'
-      - 'tests/fixtures/earth-interior/**'
-      - '.github/workflows/earth-interior-kernels.yml'
   pull_request:
     paths:
       - 'earth-interior.html'

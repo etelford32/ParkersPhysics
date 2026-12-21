@@ -37,24 +37,6 @@ name: skyview-kernels
 # server; run it locally per the CLAUDE.md SkyView row.
 
 on:
-  push:
-    paths:
-      - 'js/skyview/**'
-      - 'data/skyview/**'
-      - 'galactic-map.html'
-      - 'scripts/build-skyview-catalog.mjs'
-      - 'js/neo-space.js'
-      - 'js/neo-orbits.js'
-      - 'js/horizons.js'
-      - 'js/outer-planets.js'
-      - 'js/earth-orbit.js'
-      - 'tests/skyview-*.mjs'
-      - 'js/orrery-planets.js'
-      - 'tests/orrery-planets.mjs'
-      - 'tests/horizons-params.mjs'
-      - 'js/mission-ephemeris.js'
-      - 'tests/fixtures/orrery-planets-astronomy-engine.json'
-      - '.github/workflows/skyview-kernels.yml'
   pull_request:
     paths:
       - 'js/skyview/**'

@@ -36,37 +36,6 @@ name: flux-rope-validation
 # kernel gate green.
 
 on:
-  push:
-    paths:
-      - 'js/flux-rope*.js'
-      - 'js/flux-rope/**'
-      - 'js/flux-rope-wasm/**'
-      - 'js/forecast-verification.js'
-      - 'js/validation-scoring.js'
-      - 'js/solar-wind-driver.js'
-      - 'api/cron/validation-rerun.js'
-      - 'api/cme/skill.js'
-      - 'api/_lib/donki-upstream.js'
-      - 'tests/flux-rope-*.mjs'
-      - 'tests/validation-*.mjs'
-      - 'tests/donki-upstream.mjs'
-      - 'tests/forecast-verification.mjs'
-      - 'tests/fixtures/flux-rope-ledger-*.json'
-      - 'js/cme-source-prior.js'
-      - 'js/cme-outlook*.js'
-      - 'js/cme-ledger-status.js'
-      - 'js/cme-forecast-page.js'
-      - 'js/pipeline-registry.js'
-      - 'scripts/check-cme-ledger.mjs'
-      - 'scripts/bake-flux-rope-instability.mjs'
-      - 'tests/cme-ledger-status.mjs'
-      - '.github/workflows/cme-ledger-daily.yml'
-      - 'vercel.json'
-      - 'js/hero-sun-model.js'
-      - 'api/_lib/noaa-regions.js'
-      - 'tests/cme-source-prior.mjs'
-      - 'tests/cme-outlook*.mjs'
-      - '.github/workflows/flux-rope-validation.yml'
   pull_request:
     paths:
       - 'js/flux-rope*.js'

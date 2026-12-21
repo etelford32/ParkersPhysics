@@ -1,6 +1,6 @@
 """Bake the precipitation-outlook calibration (EARTHVIEW_PRECIP_OUTLOOK_PLAN.md P1).
 
-    python3 scripts/build-precip-calibration.py RFDIR GEFSDIR GHCNDIR [--check]
+    python3 scripts/build-precip-calibration.py RFDIR GEFSDIR GHCNDIR [ECMWFDIR] [--check]
 
 RFDIR    the GEFS v12 REFORECAST at the reforecast-era gauges:
          scripts/precip_skill_spike/reforecast_stations.py -> stations.npy/.txt, obs.npy
@@ -9,6 +9,10 @@ RFDIR    the GEFS v12 REFORECAST at the reforecast-era gauges:
 GEFSDIR  the spike's OPERATIONAL GEFS v12 ensemble-mean grids (fetch_gefs.py:
          YYYYMMDD_avg.npy, float16 [140, 361, 720] mm per 6 h), 92 weekly inits 2025-26
 GHCNDIR  the GHCN-Daily extracts (ghcn_prcp.py) + ghcnd-stations.txt
+ECMWFDIR (optional) the ECMWF IFS ensemble's 50-member-mean grids for the same inits
+         (scripts/precip_skill_spike/fetch_ecmwf.py: YYYYMMDD_ens.npy, float16
+         [60, 361, 720] mm per 6 h to 360 h). With it, the operational set is the inits
+         BOTH models have, and ECMWF is a THIRD candidate (below).
 
 Writes
   data/precip/calibration.json                  the coefficients js/precip-outlook.js evaluates
@@ -34,6 +38,15 @@ TWO CANDIDATE TRAINING SETS, AND HOW ONE IS CHOSEN (per lead day and per week):
   reforecast's own 20-year score is kept in skill_reforecast). Choosing by the same
   numbers that are reported is a mild optimism; both candidates' numbers are stored
   so it can be judged.
+  "ecmwf"        (with ECMWFDIR) the ECMWF ensemble mean at the same operational gauges,
+                 inits and reporting offsets (chosen from GEFS, as the bake-off did),
+                 2-fold by calendar year — the same score as "operational". It is
+                 offered for lead days 1-13 and week 1 only: ECMWF open data stops at
+                 360 h, so a local day 14 is not inside it everywhere. When it wins, the
+                 better GEFS candidate is kept beside it as `fallback` (its coefficients,
+                 amount map and its OWN out-of-sample skill) so a reader with no ECMWF
+                 run can still be answered — on GEFS, and saying so. `forecast` names
+                 the model a row's coefficients were fitted on.
   A member-SPREAD term (share of the 5 members >= 1 mm) is MEASURED on the reforecast
   only (skill_reforecast.spread_gain_oos) and NOT shipped: nothing at inference
   supplies members yet.
@@ -47,9 +60,12 @@ from precip_climatology import climatology, WET, HEAVY   # ONE copy, shared with
 
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 CHECK = "--check" in sys.argv
-if len(ARGS) != 3:
+if len(ARGS) not in (3, 4):
     sys.exit(__doc__)
-RF, GEFS, GHCN = ARGS
+RF, GEFS, GHCN = ARGS[:3]
+ECM = ARGS[3] if len(ARGS) == 4 else None
+ECMWF_MAX_LEAD = 13                 # every reporting offset's day fits inside 360 h
+ECMWF_WEEKS = (1,)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "data", "precip", "calibration.json")
 FIX = os.path.join(ROOT, "tests", "fixtures", "precip", "calibration-check.json")
@@ -260,6 +276,9 @@ def sample(a):
     return ((1 - wi) * (1 - wj) * a[:, i0, j0] + (1 - wi) * wj * a[:, i0, j1]
             + wi * (1 - wj) * a[:, i0 + 1, j0] + wi * wj * a[:, i0 + 1, j1])
 op_files = sorted(glob.glob(os.path.join(GEFS, "*_avg.npy")))
+if ECM:   # the operational set is the inits BOTH models have, so every candidate is scored on the same pairs
+    have = {os.path.basename(f)[:8] for f in glob.glob(os.path.join(ECM, "*_ens.npy"))}
+    op_files = [f for f in op_files if os.path.basename(f)[:8] in have]
 op_inits = [pd.Timestamp(os.path.basename(f)[:8]) for f in op_files]
 OF6 = np.stack([sample(np.load(f, mmap_mode="r")) for f in op_files])
 op = Data(OF6, op_inits, OP_OBS, days_v[0], op_lat)
@@ -268,9 +287,21 @@ SH_OP_FOLD = {y: op.best_shift(op.year != y) for y in (2025, 2026)}
 OFD_ALL, _ = op.assemble(lambda i: SH_OP_ALL)
 OFD_OOS, _ = op.assemble(lambda i: SH_OP_FOLD[op.year[i]])
 print("operational", OF6.shape, flush=True)
+EF6 = ec = None
+if ECM:
+    # 60 buckets to 360 h, padded with NaN to the bake's 140 so the same daily() applies;
+    # a day reaching past 360 h comes out NaN (cumsum carries the NaN), never a short day.
+    EF6 = np.full_like(OF6, np.nan)
+    EF6[:, :60] = np.stack([sample(np.load(os.path.join(ECM, os.path.basename(f)[:8] + "_ens.npy"), mmap_mode="r"))[:60]
+                            for f in op_files])
+    ec = Data(EF6, op_inits, OP_OBS, days_v[0], op_lat)
+    # the GAUGE's reporting offset, chosen from GEFS — one offset per gauge for every model
+    EFD_ALL, _ = ec.assemble(lambda i: SH_OP_ALL)
+    EFD_OOS, _ = ec.assemble(lambda i: SH_OP_FOLD[ec.year[i]])
+    print("ecmwf", EF6.shape, flush=True)
 
 h = hashlib.sha256()
-for a in (RM, rf_obs, OF6, OP_OBS, OP_CL["wkq"]): h.update(np.ascontiguousarray(a).data)
+for a in (RM, rf_obs, OF6, OP_OBS, OP_CL["wkq"]) + ((EF6[:, :60],) if ECM else ()): h.update(np.ascontiguousarray(a).data)
 h.update("\n".join(rf_ids).encode())
 digest = h.hexdigest()
 print("inputs", digest[:16], flush=True)
@@ -279,8 +310,45 @@ rf_clim_all = lambda i: CL_ALL
 rf_clim_oos = lambda i: CL_FOLD[fold_of[i]]
 op_clim = lambda i: OP_CL
 
+def ecmwf_daily(k, oo, yop, hop, oyr, pc):
+    """The ECMWF candidate at lead k on EXACTLY the GEFS pairs `oo` (same inits, gauges,
+    offsets, truth), 2-fold by year, pooled or zoned by its own out-of-sample score.
+    None when the pairs differ (a day past 360 h somewhere) — then it is no candidate."""
+    if not ECM or k > ECMWF_MAX_LEAD:
+        return None
+    eo = daily_pairs(ec, EFD_OOS, None, op_clim, k)
+    if len(eo["o"]) != len(oo["o"]) or not (np.array_equal(eo["i"], oo["i"]) and np.array_equal(eo["s"], oo["s"])):
+        return None
+    best = None
+    for zoned in (False, True):
+        pw = np.zeros(len(yop)); ph = np.zeros(len(yop)); qa = np.zeros(len(yop))
+        for y in (2025, 2026):
+            tr, te = oyr != y, oyr == y
+            ptr, pte = eo.sub(tr), eo.sub(te)
+            pw[te] = predict_daily(fit_daily(ptr, zoned, "wet"), pte, "wet")
+            ph[te] = predict_daily(fit_daily(ptr, zoned, "heavy"), pte, "heavy")
+            qa[te] = np.interp(eo["f"][te], np.quantile(eo["f"][tr], QGRID), np.quantile(eo["o"][tr], QGRID))
+        sc = brier_ss(pw, yop, oo["cw"])
+        if best is None or sc > best["bss"]: best = {"bss": sc, "zoned": zoned, "pw": pw, "ph": ph, "qa": qa}
+    zm = zone_of(op_lat[oo["s"]]); pw, ph = best["pw"], best["ph"]
+    best["skill"] = {
+        "bss_wet": round(best["bss"], 4),
+        "bss_wet_by_zone": {z: round(brier_ss(pw[zm == z], yop[zm == z], oo["cw"][zm == z]), 4) for z in ZONES},
+        "bss_wet_no_forecast_control": round(brier_ss(pc, yop, oo["cw"]), 4),
+        "bss_heavy": round(brier_ss(ph, hop, oo["ch"]), 4),
+        "hit_rate_wet": round(float(np.mean((pw >= 0.5) == (yop > 0.5))), 4),
+        "hit_rate_wet_normal": round(float(np.mean((oo["cw"] >= 0.5) == (yop > 0.5))), 4),
+        "mae_amount_mm": round(float(np.mean(np.abs(best["qa"] - oo["o"]))), 3),
+        "mae_normal_mm": round(float(np.mean(np.abs(oo["mn"] - oo["o"]))), 3)}
+    if k in DAILY_LEADS:
+        ea = daily_pairs(ec, EFD_ALL, None, op_clim, k)
+        best["coef"] = {w: fit_daily(ea, best["zoned"], w) for w in ("wet", "heavy")}
+        best["amap"] = (np.quantile(ea["f"], QGRID), np.quantile(ea["o"], QGRID))
+    return best
+
+
 # ── 3. daily ─────────────────────────────────────────────────────────────────
-cal = {"version": 2, "daily": [], "weekly": []}
+cal = {"version": 3 if ECM else 2, "daily": [], "weekly": []}
 for k in SKILL_LEADS:
     # 3a. the reforecast, 4-fold out of sample: pooled vs zoned, and the spread term
     po = daily_pairs(rf, RFD_OOS, RWF_OOS, rf_clim_oos, k)
@@ -380,8 +448,25 @@ for k in SKILL_LEADS:
             ao = daily_pairs(op, OFD_ALL, None, op_clim, k)
             fq, oq = np.quantile(ao["f"], QGRID), np.quantile(ao["o"], QGRID)
         row["amount_map"] = {"fcst_mm": [round(float(v), 3) for v in fq], "obs_mm": [round(float(v), 3) for v in oq]}
+    row["forecast"] = "gefs"
+    e = ecmwf_daily(k, oo, yop, hop, oyr, pc)
+    if e is not None:
+        row["skill_oos"]["bss_wet_ecmwf_fit"] = round(e["bss"], 4)
+        if e["bss"] > row["skill_oos"]["bss_wet"]:
+            # ECMWF wins: it becomes the row, and the GEFS answer is kept whole as the fallback
+            fb = {kk: row[kk] for kk in ("source", "zoned", "skill_oos", "wet", "heavy", "amount_map", "forecast") if kk in row}
+            gefs_fit = {kk: row["skill_oos"][kk] for kk in ("bss_wet_reforecast_fit", "bss_wet_operational_fit")}
+            row.update({"source": "ecmwf", "amount_source": "ecmwf", "zoned": bool(e["zoned"]), "forecast": "ecmwf",
+                        "skill_oos": {**e["skill"], **gefs_fit, "bss_wet_ecmwf_fit": round(e["bss"], 4),
+                                      "bss_wet_gefs": fb["skill_oos"]["bss_wet"]}})
+            if "coef" in e:
+                row["wet"] = {z: [round(float(v), 6) for v in w] for z, w in e["coef"]["wet"].items()}
+                row["heavy"] = {z: [round(float(v), 6) for v in w] for z, w in e["coef"]["heavy"].items()}
+                row["amount_map"] = {"fcst_mm": [round(float(v), 3) for v in e["amap"][0]],
+                                     "obs_mm": [round(float(v), 3) for v in e["amap"][1]]}
+                row["fallback"] = fb
     cal["daily"].append(row)
-    print("day", k, src, "op-era bss", row["skill_oos"]["bss_wet"], "(rf fit", round(r_bss, 4), "op fit", round(o_bss, 4),
+    print("day", k, row.get("forecast"), row["source"], "| ecmwf fit", row["skill_oos"].get("bss_wet_ecmwf_fit"), "| op-era bss", row["skill_oos"]["bss_wet"], "(rf fit", round(r_bss, 4), "op fit", round(o_bss, 4),
           "control", row["skill_oos"]["bss_wet_no_forecast_control"], ") rf-oos", skill_rf["bss_wet"], "spread +", skill_rf["spread_gain_oos"],
           "| mae rf", round(r_mae, 3), "op", round(o_mae, 3), flush=True)
 
@@ -445,8 +530,43 @@ for w in WEEKS:
                          "tilt_hit_rate": round(float(np.mean(np.argmax(P[tilt], 1) == cato[tilt])), 4) if tilt.any() else None},
            "top_tercile_reliability": reliab, "tilt_min": tilt_min,
            "skill_reforecast": skill_rf}
+    row["forecast"] = "gefs"
+    if ECM and w in ECMWF_WEEKS:
+        efo, ecmo, ecato, eio, eso = weekly_pairs(ec, EFD_OOS, op_clim, w)
+        if len(efo) == len(fo) and np.array_equal(eio, io) and np.array_equal(eso, so) and np.array_equal(ecato, cato):
+            Xe = wk_X(efo, ecmo); Pe = np.zeros((len(efo), 3))
+            for y in (2025, 2026):
+                tr, te = oyr != y, oyr == y
+                Pe[te] = terciles(Xe[te], fit_logistic(Xe[tr], (cato[tr] == 2).astype(float)),
+                                  fit_logistic(Xe[tr], (cato[tr] == 0).astype(float)))
+            row["skill_oos"]["rpss_ecmwf_fit"] = round(rpss(Pe, cato), 4)
+            if rpss(Pe, cato) > rpss(P, cato):
+                fb = {kk: row[kk] for kk in ("source", "above", "below", "skill_oos", "top_tercile_reliability", "tilt_min", "forecast")}
+                efa, ecma, ecata, _, _ = weekly_pairs(ec, EFD_ALL, op_clim, w)
+                Xa = wk_X(efa, ecma)
+                eab = (fit_logistic(Xa, (ecata == 2).astype(float)), fit_logistic(Xa, (ecata == 0).astype(float)))
+                etop, ehit = Pe.max(1), np.argmax(Pe, 1) == cato
+                erel = [{"p_min": t, "share": round(float(np.mean(etop >= t)), 4),
+                         "hit_rate": round(float(np.mean(ehit[etop >= t])), 4) if np.any(etop >= t) else None}
+                        for t in TILT_STEPS]
+                etilt = Pe.max(1) >= 0.40
+                row.update({"source": "ecmwf", "forecast": "ecmwf",
+                            "above": [round(float(v), 6) for v in eab[0]], "below": [round(float(v), 6) for v in eab[1]],
+                            "skill_oos": {"rpss": round(rpss(Pe, cato), 4),
+                                          "rpss_reforecast_fit": row["skill_oos"]["rpss_reforecast_fit"],
+                                          "rpss_operational_fit": row["skill_oos"]["rpss_operational_fit"],
+                                          "rpss_ecmwf_fit": round(rpss(Pe, cato), 4), "rpss_gefs": fb["skill_oos"]["rpss"],
+                                          "rpss_no_forecast_control": row["skill_oos"]["rpss_no_forecast_control"],
+                                          "rpss_by_zone": {z: round(rpss(Pe[zm == z], cato[zm == z]), 4) for z in ZONES},
+                                          "tercile_hit_rate": round(float(np.mean(ehit)), 4),
+                                          "tilt_share": round(float(etilt.mean()), 4),
+                                          "tilt_hit_rate": round(float(np.mean(ehit[etilt])), 4) if etilt.any() else None},
+                            "top_tercile_reliability": erel,
+                            "tilt_min": next((r["p_min"] for r in erel if r["hit_rate"] is not None
+                                              and r["hit_rate"] >= TILT_HIT_TARGET and r["share"] >= TILT_SHARE_MIN), None),
+                            "fallback": fb})
     cal["weekly"].append(row)
-    print("week", w, src, row["skill_oos"]["rpss"], "(rf fit", row["skill_oos"]["rpss_reforecast_fit"],
+    print("week", w, row["forecast"], "| ecmwf fit", row["skill_oos"].get("rpss_ecmwf_fit"), "|", src, row["skill_oos"]["rpss"], "(rf fit", row["skill_oos"]["rpss_reforecast_fit"],
           "op fit", row["skill_oos"]["rpss_operational_fit"], "control", row["skill_oos"]["rpss_no_forecast_control"], ") rf-oos", skill_rf["rpss"], flush=True)
 
 # SKILL DOES NOT COME BACK WITH LEAD. Each week's threshold is read on the same pairs it is
@@ -481,6 +601,13 @@ cal["training"] = {
                         "normals": "each gauge's own 2016-2024 (+-15 d)",
                         "skill": "2-fold out of sample by calendar year"}},
     "inits": [str(op_inits[0].date()), str(op_inits[-1].date())],
+    **({"ecmwf": {"forecast": "ECMWF IFS ensemble, mean of the 50 perturbed members (open data, CC BY 4.0), "
+                              "0.25 deg subsampled to the 0.5 deg nodes, 00Z, the same inits as operational",
+                  "n_inits": len(op_inits), "lead_days": [1, ECMWF_MAX_LEAD], "weeks": list(ECMWF_WEEKS),
+                  "offsets": "each gauge's reporting offset chosen from GEFS (the gauge's, not the model's)",
+                  "skill": "2-fold out of sample by calendar year, on the same pairs as operational",
+                  "fallback": "where ECMWF wins, `fallback` keeps the better GEFS candidate whole, with its own skill"}}
+       if ECM else {}),
     "choice": "per lead day / week, the candidate that scores better ON THE OPERATIONAL 2025-26 PAIRS "
               "(the product runs on operational forecasts); row.source says which",
     "truth": "GHCN-Daily PRCP, QC-passed, one gauge per 2-degree box", "wet_mm": WET, "heavy_mm": HEAVY,
@@ -495,26 +622,29 @@ cal["training"] = {
 # ── the JS gate's fixture: evaluated here, re-evaluated by js/precip-outlook.js ─
 rng = np.random.default_rng(7)
 cases = []
-for r in cal["daily"]:
-    if "wet" not in r: continue
-    for _ in range(6):
-        f = float(np.round(rng.choice([0, 0.2, 1.5, 4, 12, 40]) * rng.uniform(0.5, 1.5), 3))
-        cw = float(np.round(rng.uniform(0.03, 0.7), 4)); ch = float(np.round(cw * rng.uniform(0.05, 0.4), 4))
-        la = float(np.round(rng.uniform(-60, 70), 2))
-        z = str(zone_of(np.array([la]))[0])
-        key = z if r["zoned"] else "all"
-        pw = float(sigm(np.dot(r["wet"][key], [1, np.log1p(f), logit(cw)])))
-        ph = float(sigm(np.dot(r["heavy"][key], [1, np.log1p(f), logit(ch)])))
-        amt = float(np.interp(f, r["amount_map"]["fcst_mm"], r["amount_map"]["obs_mm"]))
-        cases.append({"kind": "daily", "lead": r["lead_day"], "lat": la, "ensMeanMm": f, "climWet": cw,
-                      "climHeavy": ch, "pWet": pw, "pHeavy": ph, "amountMm": amt})
-for r in cal["weekly"]:
-    for _ in range(6):
-        f = float(np.round(rng.choice([0, 3, 15, 40, 120]) * rng.uniform(0.5, 1.5), 3))
-        cm = float(np.round(rng.uniform(2, 60), 3))
-        P = terciles(wk_X(np.array([f]), np.array([cm])), np.array(r["above"]), np.array(r["below"]))[0]
-        cases.append({"kind": "weekly", "week": r["week"], "ensWeekMm": f, "climWeekMm": cm,
-                      "below": float(P[0]), "near": float(P[1]), "above": float(P[2])})
+for r0 in cal["daily"]:
+    if "wet" not in r0: continue
+    for model, r in (("primary", r0),) + ((("fallback", r0["fallback"]),) if "fallback" in r0 else ()):
+        for _ in range(6):
+            f = float(np.round(rng.choice([0, 0.2, 1.5, 4, 12, 40]) * rng.uniform(0.5, 1.5), 3))
+            cw = float(np.round(rng.uniform(0.03, 0.7), 4)); ch = float(np.round(cw * rng.uniform(0.05, 0.4), 4))
+            la = float(np.round(rng.uniform(-60, 70), 2))
+            z = str(zone_of(np.array([la]))[0])
+            key = z if r["zoned"] else "all"
+            pw = float(sigm(np.dot(r["wet"][key], [1, np.log1p(f), logit(cw)])))
+            ph = float(sigm(np.dot(r["heavy"][key], [1, np.log1p(f), logit(ch)])))
+            amt = float(np.interp(f, r["amount_map"]["fcst_mm"], r["amount_map"]["obs_mm"]))
+            cases.append({"kind": "daily", "lead": r0["lead_day"], "model": model, "forecast": r["forecast"], "lat": la,
+                          "ensMeanMm": f, "climWet": cw, "climHeavy": ch, "pWet": pw, "pHeavy": ph, "amountMm": amt})
+for r0 in cal["weekly"]:
+    for model, r in (("primary", r0),) + ((("fallback", r0["fallback"]),) if "fallback" in r0 else ()):
+        for _ in range(6):
+            f = float(np.round(rng.choice([0, 3, 15, 40, 120]) * rng.uniform(0.5, 1.5), 3))
+            cm = float(np.round(rng.uniform(2, 60), 3))
+            P = terciles(wk_X(np.array([f]), np.array([cm])), np.array(r["above"]), np.array(r["below"]))[0]
+            cases.append({"kind": "weekly", "week": r0["week"], "model": model, "forecast": r["forecast"],
+                          "ensWeekMm": f, "climWeekMm": cm,
+                          "below": float(P[0]), "near": float(P[1]), "above": float(P[2])})
 fixture = {"note": "written by scripts/build-precip-calibration.py - never hand-edit", "cases": cases}
 
 text = json.dumps(cal, indent=1) + "\n"

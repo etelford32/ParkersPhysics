@@ -1,16 +1,6 @@
 name: DSMC backend E2E
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'dsmc/**'
-      - 'js/upper-atmosphere-*.js'
-      - 'upper-atmosphere.html'
-      - 'tests/upper-atmosphere-e2e.spec.js'
-      - '.github/workflows/dsmc-e2e.yml'
-      - 'playwright.config.js'
   pull_request:
     paths:
       - 'dsmc/**'
@@ -29,6 +19,8 @@ concurrency:
 jobs:
   e2e:
     name: Auto → SPARTA pill path
+    # Manual only (local-first CI, 2026-12-21): the paths above say what it guards; run it locally with `node scripts/ci-local.mjs --browser`.
+    if: github.event_name == 'workflow_dispatch'
     # PINNED, not ubuntu-latest: ubuntu-latest moved to 26.04 and Playwright
     # 1.56 cannot install browsers there ("Playwright does not support chromium
     # on ubuntu26.04-x64") - the job died at install before any test ran.

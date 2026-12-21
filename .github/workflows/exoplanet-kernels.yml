@@ -35,30 +35,6 @@
 name: exoplanet-kernels
 
 on:
-  push:
-    paths:
-      - 'js/exoplanet/**'
-      - 'data/exoplanets/**'
-      - 'tests/exoplanet-model.mjs'
-      - 'tests/exoplanet-transit.mjs'
-      - 'tests/exoplanet-orbit.mjs'
-      - 'tests/exoplanet-impacts.mjs'
-      - 'tests/exoplanet-accretion.mjs'
-      - 'tests/exoplanet-migration.mjs'
-      - 'tests/exoplanet-trajectory.mjs'
-      - 'tests/exoplanet-star.mjs'
-      - 'js/moon-craters.js'
-      - 'js/sun-disc.js'
-      - 'js/chicxulub/impact-model.js'
-      - 'tests/exoplanet-ebm.mjs'
-      - 'tests/exoplanet-geology.mjs'
-      - 'tests/exoplanet-history.mjs'
-      - 'tests/exoplanet.spec.js'
-      - 'js/seafloor/age.js'
-      - 'exoplanet.html'
-      - 'playwright.config.js'
-      - 'dev-server.mjs'
-      - '.github/workflows/exoplanet-kernels.yml'
   pull_request:
     paths:
       - 'js/exoplanet/**'
@@ -119,6 +95,8 @@ jobs:
 
   browser:
     name: Exoplanet page (Playwright, Chromium)
+    # Manual only (local-first CI, 2026-12-21): run locally with `node scripts/ci-local.mjs --browser`.
+    if: github.event_name == 'workflow_dispatch'
     # Pinned for the same reason as e2e-auth.yml: Playwright 1.56 cannot
     # install browsers on ubuntu 26.04.
     runs-on: ubuntu-24.04

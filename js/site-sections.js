@@ -249,6 +249,19 @@ export const SITE_SECTIONS = [
         // The 2026-07-25 "run vs read" split is preserved: the Hindcast Lab
         // group above is run, this is read.
         extras: [
+            // The validation record (2026-12-20, "physics you can check"
+            // re-brand): every number the site is checked against, the test
+            // that pins it, and where we are behind. Read, not run.
+            {
+                id: 'validation',
+                label: 'Validation record',
+                note: 'What each model is checked against — JPL, published test sets, real storms — and where it still falls short.',
+                countNoun: 'record',
+                links: [
+                    { href: 'validation.html', title: 'Physics you can check', icon: 'target',
+                      blurb: 'The numbers, the reference behind each one, the test that pins it — and the places we are behind.' },
+                ],
+            },
             {
                 id: 'field-notes',
                 label: 'Field Notes',

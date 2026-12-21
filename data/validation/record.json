@@ -1,0 +1,585 @@
+{
+ "schema": 1,
+ "what": "The Parkers Physics validation record: every number on validation.html, measured by running the tests that pin it. Written by scripts/build-validation.mjs --measure — never hand-edit.",
+ "measuredAt": "2026-12-21T15:31:03.425Z",
+ "commit": "7de3b38",
+ "node": "22.23.5",
+ "dirty": false,
+ "totalSeconds": 120,
+ "suite": {
+  "nodeTests": 381,
+  "browserSpecs": 172,
+  "workflows": 40,
+  "kernels": 11
+ },
+ "gates": {
+  "orbit-precision-ladder": {
+   "ok": true,
+   "seconds": 2.6
+  },
+  "orbit-precision-earth": {
+   "ok": true,
+   "seconds": 2.2
+  },
+  "de440-moon": {
+   "ok": true,
+   "seconds": 0.8
+  },
+  "sgp4-vallado": {
+   "ok": true,
+   "seconds": 0.1
+  },
+  "sun-precise": {
+   "ok": true,
+   "seconds": 0.1
+  },
+  "paleo-rotations": {
+   "ok": true,
+   "seconds": 2
+  },
+  "earth-interior-plates": {
+   "ok": true,
+   "seconds": 0.3
+  },
+  "earth-interior-seafloor-age": {
+   "ok": true,
+   "seconds": 0.3
+  },
+  "seafloor-kernels": {
+   "ok": true,
+   "seconds": 48
+  },
+  "glacier-catalog": {
+   "ok": true,
+   "seconds": 3
+  },
+  "moon-interior-model": {
+   "ok": true,
+   "seconds": 0
+  },
+  "volcano-engine": {
+   "ok": true,
+   "seconds": 0.9
+  },
+  "exoplanet-ebm": {
+   "ok": true,
+   "seconds": 9.8
+  },
+  "chicxulub": {
+   "ok": true,
+   "seconds": 15.1
+  },
+  "flux-rope-kernel-smoke": {
+   "ok": true,
+   "seconds": 2.5
+  },
+  "flux-rope-ledger-real": {
+   "ok": true,
+   "seconds": 0.1
+  },
+  "fleet-drag-outlook-fit": {
+   "ok": true,
+   "seconds": 0.3
+  },
+  "ovation-power": {
+   "ok": true,
+   "seconds": 0.1
+  },
+  "precip-outlook": {
+   "ok": true,
+   "seconds": 0
+  },
+  "bootes-reconstruct": {
+   "ok": true,
+   "seconds": 112.3
+  },
+  "bz-hindcast": {
+   "ok": true,
+   "seconds": 1.4
+  },
+  "geomag-osse": {
+   "ok": true,
+   "seconds": 9.1
+  },
+  "orrery-planets": {
+   "ok": true,
+   "seconds": 0.1
+  }
+ },
+ "receipts": {
+  "moon-ladder": {
+   "gate": "orbit-precision-ladder",
+   "values": {
+    "m30": 0.10781417678871469,
+    "m365": 4.419022596071036,
+    "m3652": 267.84255845463673
+   }
+  },
+  "earth-orbit": {
+   "gate": "orbit-precision-earth",
+   "values": {
+    "m30": 0.5448796754672792,
+    "m365": 173.83193814572581,
+    "m3652": 1410.0795475807788
+   }
+  },
+  "eih": {
+   "gate": "orbit-precision-ladder",
+   "values": {
+    "model": 42.98,
+    "einstein": 42.98
+   }
+  },
+  "de440-moon": {
+   "gate": "de440-moon",
+   "values": {
+    "n": 16,
+    "tol": 1e-13,
+    "meeusKm": 478
+   }
+  },
+  "sgp4": {
+   "gate": "sgp4-vallado",
+   "values": {
+    "cases": 33,
+    "rows": 666,
+    "drKm": 2.049e-7,
+    "dvKms": 8.529e-10
+   }
+  },
+  "sun": {
+   "gate": "sun-precise",
+   "values": {
+    "meeus25b_lon_arcsec": 0.269,
+    "nrel_zenith_arcsec": 0.064,
+    "nrel_azimuth_arcsec": 0.296
+   }
+  },
+  "pygplates": {
+   "gate": "paleo-rotations",
+   "values": {
+    "n": 12712,
+    "tol": 7.6e-10,
+    "crossover": 0.00018
+   }
+  },
+  "bird": {
+   "gate": "earth-interior-plates",
+   "values": {
+    "steps": 5819,
+    "mm": 0.07,
+    "deg": 0.51
+   }
+  },
+  "seafloor-age": {
+   "gate": "earth-interior-seafloor-age",
+   "values": {
+    "steps": 886,
+    "medMyr": 1.19,
+    "r": 0.907,
+    "rControl": 0.111
+   }
+  },
+  "adiabat": {
+   "gate": "seafloor-kernels",
+   "values": {
+    "casts": 17,
+    "rms": 0.009,
+    "held": 0.204,
+    "wins": 17,
+    "of": 17
+   }
+  },
+  "rgi": {
+   "gate": "glacier-catalog",
+   "values": {
+    "rgi_glaciers": 274531,
+    "rgi_regions_o1": 20,
+    "rgi_regions_o2": 91,
+    "rgi_area_km2": 706740
+   }
+  },
+  "moon-moi": {
+   "gate": "moon-interior-model",
+   "values": {
+    "moon_moi_model": 0.393,
+    "moon_moi_measured": 0.3931
+   }
+  },
+  "pinatubo": {
+   "gate": "volcano-engine",
+   "values": {
+    "pinatubo_forcing_wm2": -3.05,
+    "pinatubo_cooling_k": -0.34,
+    "pinatubo_peak_aod": 0.145
+   }
+  },
+  "ebm": {
+   "gate": "exoplanet-ebm",
+   "values": {
+    "meanK": 288,
+    "contrastK": 44,
+    "f1": 0.8,
+    "f2": 0.79,
+    "m1": 1,
+    "m2": 1.02
+   }
+  },
+  "chicxulub-impactors": {
+   "gate": "chicxulub",
+   "values": {
+    "published_impactors_n": 3,
+    "published_impactors_crater_min_km": 131,
+    "published_impactors_crater_max_km": 147,
+    "crater_rim_km": 155
+   }
+  },
+  "beloc": {
+   "gate": "chicxulub",
+   "values": {
+    "beloc_heldout_z": -0.29
+   }
+  },
+  "outer-ring": {
+   "gate": "chicxulub",
+   "values": {
+    "outer_ring_heldout_z": -2.49
+   }
+  },
+  "gannon": {
+   "gate": "flux-rope-kernel-smoke",
+   "values": {
+    "model": -43.8,
+    "obs": -44.2,
+    "r": 0.714,
+    "samples": 805,
+    "dtH": 1
+   }
+  },
+  "cme-unique": {
+   "gate": "flux-rope-ledger-real",
+   "values": {
+    "n": 3,
+    "mae": 6.67,
+    "hits": 3,
+    "of": 3
+   }
+  },
+  "drag": {
+   "gate": "fleet-drag-outlook-fit",
+   "values": {
+    "issObs": -23.9,
+    "issModel": -7.2,
+    "ratios": [
+     3.33,
+     3,
+     1.66,
+     2.14,
+     1.86,
+     1.66
+    ]
+   }
+  },
+  "aurora-power": {
+   "gate": "ovation-power",
+   "values": {
+    "pct": 25
+   }
+  },
+  "rain-daily": {
+   "gate": "precip-outlook",
+   "values": {
+    "d1": 0.4286,
+    "d5": 0.2494,
+    "d10": 0.0457,
+    "n": 74647,
+    "g1": 0.3919,
+    "g5": 0.1945,
+    "g10": 0.0254
+   }
+  },
+  "rain-weekly": {
+   "gate": "precip-outlook",
+   "values": {
+    "w1": 0.2806,
+    "w3": 0.0092,
+    "w4": 0.0029
+   }
+  },
+  "bootes": {
+   "gate": "bootes-reconstruct",
+   "values": {
+    "in9": 5.2,
+    "out9": 17.3,
+    "in4": 3.4,
+    "out4": 11,
+    "in0": 1.7,
+    "out0": 5.7
+   }
+  },
+  "dst": {
+   "gate": "bz-hindcast",
+   "values": {
+    "measured3": 0.434,
+    "measured24": 0.439,
+    "frozen3": -0.036,
+    "frozen6": -0.682,
+    "days": 131,
+    "windows": 509
+   }
+  },
+  "cme-paired": {
+   "gate": "flux-rope-ledger-real",
+   "values": {
+    "ballistic": 19.3,
+    "fluxRope": 21.7,
+    "dbm": 22.6,
+    "enlil": 30
+   }
+  },
+  "tiga": {
+   "gate": "geomag-osse",
+   "values": {
+    "c68": 41.9,
+    "c95": 69.2
+   }
+  },
+  "adiabat-shallow": {
+   "gate": "seafloor-kernels",
+   "values": {
+    "casts": 17,
+    "rms": 0.197,
+    "held": 0.15,
+    "wins": 3,
+    "of": 17
+   }
+  },
+  "jupiter": {
+   "gate": "orrery-planets",
+   "values": {
+    "deg": 0.832
+   }
+  }
+ },
+ "charts": {
+  "moon-ladder": {
+   "kind": "log-lines",
+   "title": "Moon position error against DE440 as forces are added",
+   "yLabel": "Peak position error (log scale)",
+   "xTitle": "forces in the model (each adds to the one before)",
+   "xLabels": [
+    "Earth’s shape",
+    "+ planets",
+    "+ relativity",
+    "+ Moon J2",
+    "+ Moon C22"
+   ],
+   "series": [
+    {
+     "name": "after 30 days",
+     "values": [
+      313.77674102120176,
+      264.45056331195957,
+      47.821111457779025,
+      19.919385200074505,
+      0.10781417678871469
+     ]
+    },
+    {
+     "name": "after 1 year",
+     "values": [
+      4642.509750106471,
+      3747.329876363423,
+      688.0656528542894,
+      287.89684371970316,
+      4.419022596071036
+     ]
+    },
+    {
+     "name": "after 10 years",
+     "values": [
+      64010.3656143601,
+      37915.65038992117,
+      6730.732997233683,
+      2725.8385864398033,
+      267.84255845463673
+     ]
+    }
+   ],
+   "unit": "m"
+  },
+  "rain-daily": {
+   "kind": "lines",
+   "title": "Will it rain? Skill by days ahead",
+   "yLabel": "Brier skill score (0 = no better than climatology)",
+   "xLabels": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14"
+   ],
+   "xTitle": "days ahead",
+   "zero": true,
+   "series": [
+    {
+     "name": "shipped forecast",
+     "values": [
+      0.4286,
+      0.3837,
+      0.3351,
+      0.3065,
+      0.2494,
+      0.1897,
+      0.1446,
+      0.1128,
+      0.0703,
+      0.0457,
+      0.0391,
+      0.0274,
+      0.0194,
+      0.0061
+     ]
+    },
+    {
+     "name": "GEFS alone",
+     "values": [
+      0.3919,
+      0.3389,
+      0.2852,
+      0.2533,
+      0.1945,
+      0.1385,
+      0.0945,
+      0.0723,
+      0.0449,
+      0.0254,
+      0.0225,
+      0.0161,
+      0.0111,
+      0.0061
+     ]
+    },
+    {
+     "name": "no-forecast control",
+     "values": [
+      0.0009,
+      0.0006,
+      0.0007,
+      0.0007,
+      -0.0005,
+      0.0013,
+      0.001,
+      0.001,
+      0.0003,
+      0.0007,
+      0.0004,
+      -0.0005,
+      0.0015,
+      0.001
+     ]
+    }
+   ]
+  },
+  "dst": {
+   "kind": "lines",
+   "title": "Ring-current forecast skill against persistence, all windows (shaded: 95 % interval)",
+   "yLabel": "Skill vs persistence (0 = no better)",
+   "xLabels": [
+    "1 h",
+    "2 h",
+    "3 h",
+    "6 h",
+    "12 h",
+    "24 h"
+   ],
+   "xTitle": "hours ahead",
+   "zero": true,
+   "series": [
+    {
+     "name": "given the real wind",
+     "values": [
+      -0.224,
+      0.224,
+      0.253,
+      0.12,
+      0.124,
+      -0.09
+     ],
+     "band": [
+      [
+       -0.499,
+       -0.001
+      ],
+      [
+       0.085,
+       0.321
+      ],
+      [
+       0.13,
+       0.35
+      ],
+      [
+       -0.049,
+       0.261
+      ],
+      [
+       -0.136,
+       0.301
+      ],
+      [
+       -0.386,
+       0.133
+      ]
+     ]
+    },
+    {
+     "name": "as a forecast",
+     "values": [
+      0.106,
+      0.16,
+      -0.036,
+      -0.682,
+      -1.299,
+      -1.985
+     ],
+     "band": [
+      [
+       -0.134,
+       0.279
+      ],
+      [
+       -0.031,
+       0.332
+      ],
+      [
+       -0.218,
+       0.123
+      ],
+      [
+       -0.962,
+       -0.434
+      ],
+      [
+       -1.843,
+       -0.882
+      ],
+      [
+       -2.835,
+       -1.278
+      ]
+     ]
+    }
+   ]
+  }
+ }
+}

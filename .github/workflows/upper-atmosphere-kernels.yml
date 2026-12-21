@@ -38,27 +38,6 @@ name: upper-atmosphere-kernels
 # signal before a PR exists; it costs seconds.
 
 on:
-  push:
-    paths:
-      - 'js/upper-atmosphere-*.js'
-      - 'js/sun-altitude.js'
-      - 'js/ionosphere-fountain.js'
-      - 'js/ionosphere-descent.js'
-      - 'js/ionosphere-cells.js'
-      - 'js/ring-current-efield.js'
-      - 'js/stage/scale.js'
-      - 'js/stage/model.js'
-      - 'js/corridor/corridor-model.js'
-      - 'js/flux-rope/view.js'
-      - 'js/flux-rope-kernel.js'
-      - 'js/flux-rope-wasm/**'
-      - 'js/sgp4-wasm/**'
-      - 'js/satellite-tracker.js'
-      - 'api/celestrak/tle.js'
-      - 'tests/upper-atmosphere-*.mjs'
-      - 'tests/image-metrics.mjs'
-      - 'tests/helpers/image-metrics.mjs'
-      - '.github/workflows/upper-atmosphere-kernels.yml'
   pull_request:
     paths:
       - 'js/upper-atmosphere-*.js'
