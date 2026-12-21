@@ -15,7 +15,8 @@
  *   - the file carries NO per-pixel quality layer; the planning doc once claimed the far south
  *     was interpolated — MEASURED on this grid it is not smoother than the north (cell-to-cell
  *     relief 46–68 m south of 55° S vs 33–58 m north of 55° N; tests/mercury-surface.mjs), so no
- *     such claim is made;
+ *     such claim is made AT THIS GRID'S SCALE — at the DEM's own 665 m posting the south polar cap
+ *     DOES carry planar (TIN) interpolations around the pole, which polar.js (plan M5) flags;
  *   - brightness is the LOI mosaic relative to its own median, so the page's mean albedo is
  *     unchanged and only the PATTERN is MESSENGER's (`relativeAlbedo`);
  *   - slope is DERIVED from the heights (2-node central difference, cos φ), at the grid's scale.

@@ -94,7 +94,8 @@ function trigTable(dTheta) {
  * upper bound that FALLS with θ, so once it is below the horizon found so far nothing further can
  * raise it. Returns the horizon elevation (rad) and the steps taken.
  */
-function march(g, Px, Py, Pz, Tx, Ty, Tz, h0, floor, dTheta, Rmax, out, RnearMax = Rmax, nearTheta = 0) {
+function march(g, Px, Py, Pz, Tx, Ty, Tz, h0, floor, dTheta, Rmax, out, RnearMax = Rmax, nearTheta = 0,
+    sample = heightAtDir, ceil = Infinity) {
     const Rp = R_M + h0;
     // Compared through tan H (both run lengths are positive): atan2 only when the horizon rises.
     let H = floor, tH = Math.tan(H), k = 0, n = 0;
@@ -108,7 +109,7 @@ function march(g, Px, Py, Pz, Tx, Ty, Tz, h0, floor, dTheta, Rmax, out, RnearMax
             break;
         }
         const qx = Px * c + Tx * s, qy = Py * c + Ty * s, qz = Pz * c + Tz * s;
-        const hq = heightAtDir(g, qx, qy, qz), Rq = R_M + hq; n++;
+        const hq = sample(g, qx, qy, qz), Rq = R_M + hq; n++;
         if (k === 1) {
             // Between the point and the first sample the ground is the DEM's bilinear surface; its
             // elevation as θ → 0 is the slope toward the azimuth (on a smooth sphere exactly 0 —
@@ -117,6 +118,7 @@ function march(g, Px, Py, Pz, Tx, Ty, Tz, h0, floor, dTheta, Rmax, out, RnearMax
             if (sl > H) { H = sl; tH = Math.tan(H); }
         }
         if (Rq * c - Rp > Rq * s * tH) { H = Math.atan2(Rq * c - Rp, Rq * s); tH = Math.tan(H); }
+        if (H >= ceil) break;
     }
     if (out) out.steps += n;
     return H;
@@ -193,6 +195,23 @@ export function horizonAt(profile, azDeg) {
     const k0 = Math.floor(f), k1 = (k0 + 1) % n, t = f - k0;
     return profile.el[k0] * (1 - t) + profile.el[k1] * t;
 }
+
+/**
+ * The same march over ANY height field (the polar stereographic caps, polar.js): `sample(grid, x,
+ * y, z)` returns metres at a body-frame unit vector, `zMax` bounds the field, `RnearMax` /
+ * `nearTheta` are an optional local bound, and `ceil` (rad) stops once the horizon reaches it —
+ * a caller that only needs to know whether a Sun at elevation e with radius ≤ a is hidden stores
+ * clamp(H, e − a, e + a), which decides the same visibility. Defaults leave the global march as it was.
+ */
+export function marchWith(sample, grid, P, T, h0, { floor = -Math.PI / 2, ceil = Infinity, dTheta, zMax,
+    RnearMax = null, nearTheta = 0, stats = null } = {}) {
+    const Rmax = R_M + zMax;
+    return march(grid, P[0], P[1], P[2], T[0], T[1], T[2], h0, floor, dTheta, Rmax, stats,
+        RnearMax == null ? Rmax : RnearMax, nearTheta, sample, ceil);
+}
+
+/** The local east / north / up frame (exported for polar.js). */
+export { enu };
 
 /** The Sun's elevation and compass azimuth (rad) at (lat, lon) with the Sun over λ☉ on the equator. */
 export function sunAt(latDeg, lonDeg, lonSSDeg) {

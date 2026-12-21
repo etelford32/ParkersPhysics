@@ -1,0 +1,264 @@
+{
+  "generated_by": "scripts/build-mercury-polar.mjs",
+  "licence": "NASA / USGS — US government works (public domain)",
+  "credit": "MESSENGER: NASA / JHU APL / Carnegie Institution of Washington · DEM: USGS Astrogeology (Becker et al. 2016) · polar mosaics: USGS Astrogeology",
+  "projection": "polar stereographic on the 2439.4 km sphere, true scale at the pole, central meridian 0° E (js/mercury/polar.js)",
+  "sources": {
+    "dem": {
+      "key": "wms_basemaps3/Mercury/Messenger/Mercury_Messenger_USGS_DEM_Global_665m_v2_32bit_clon0_cog_noOffset.tif",
+      "etag": "068bc0920a58acafc4d02a249753db3f-73",
+      "bytes": 611686846
+    },
+    "loi": {
+      "key": "mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_256ppd.tif",
+      "etag": "4685b28f355f005330b6f6062149e734-382",
+      "bytes": 3200583592
+    },
+    "baseN": {
+      "key": "wms_basemaps3/Mercury/north_pole/Mercury_MESS_basemap_250mpp_NP_8bit_cog.tif",
+      "etag": "a298757368656bff937b9899866cdbb1-10",
+      "bytes": 83411473
+    },
+    "baseS": {
+      "key": "wms_basemaps3/Mercury/south_pole/Mercury_MESS_basemap_250mpp_SP_8bit_cog.tif",
+      "etag": "84cc9bcc88632331a8cb9533d88e5d9b-9",
+      "bytes": 69740081
+    },
+    "c750N": {
+      "key": "wms_basemaps3/Mercury/north_pole/mdis_v8_750nm_250mpp_npolar_cog.tif",
+      "etag": "ca2a48d1542683a66e8a315a39aefbc5-12",
+      "bytes": 95679716
+    },
+    "c750S": {
+      "key": "wms_basemaps3/Mercury/south_pole/mdis_v8_750nm_250mpp_spolar_cog.tif",
+      "etag": "6e580d413e3ad7c61a8b087a413f9275-10",
+      "bytes": 79387818
+    }
+  },
+  "polar": {
+    "capDeg": 72,
+    "mapDeg": 80,
+    "heightCellM": 500,
+    "mapCellM": 1000,
+    "hStepDeg": 1,
+    "daySteps": 720,
+    "aMaxDeg": 0.9,
+    "declMaxDeg": 0.034,
+    "block": 32,
+    "mosaicRadiusM": 2440000
+  },
+  "planar": {
+    "d2MaxM": 1,
+    "half": 2,
+    "radiusM": 4000,
+    "share": 0.15
+  },
+  "poles": {
+    "north": {
+      "file": "polar-north.bin.gz",
+      "pole": "north",
+      "n": 855,
+      "cellM": 1000,
+      "radiusM": 2439400,
+      "mapDeg": 80,
+      "layers": [
+        "elev int16 LE (m above 2439.4 km; -32768 off the map)",
+        "sunlit uint8 (0 = permanent shadow; else round(fraction × 255), ≥ 1)",
+        "image uint8 (250 m basemap box-meaned; 0 = no image)",
+        "flags uint8 (bit 0: DEM is a planar interpolation here)"
+      ],
+      "rawSha256": "812cb9b5466f830221c53d5fa863d892d8d01dd32d382ffc8a8cee98d6a74926",
+      "fileSha256": "524b4f2f79c624cb4c2283d2c228678cbd07fd9e9339ccdeae1965c138fb6ecb",
+      "elevRangeM": [
+        -4133,
+        471
+      ],
+      "mosaic": {
+        "key": "wms_basemaps3/Mercury/north_pole/Mercury_MESS_basemap_250mpp_NP_8bit_cog.tif",
+        "geo": {
+          "latOrigin": 90,
+          "scale": 1,
+          "fe": 0,
+          "fn": 0,
+          "lon0": 0,
+          "a": 2440000,
+          "b": 2440000,
+          "x0": -1081998.0344256,
+          "y0": 1081998.0344256,
+          "px": 249.99954584695,
+          "width": 8655,
+          "height": 8655
+        }
+      },
+      "stats": [
+        {
+          "latDeg": 80,
+          "areaKm2": 568002,
+          "psrKm2": 1906.9,
+          "psrInterpKm2": 0,
+          "interpKm2": 146.6,
+          "psrPct": 0.336,
+          "sunlitMean": 0.4329,
+          "capAreaKm2": 568026
+        },
+        {
+          "latDeg": 85,
+          "areaKm2": 142278,
+          "psrKm2": 1062,
+          "psrInterpKm2": 0,
+          "interpKm2": 146.6,
+          "psrPct": 0.746,
+          "sunlitMean": 0.3851,
+          "capAreaKm2": 142277
+        },
+        {
+          "latDeg": 88,
+          "areaKm2": 22806,
+          "psrKm2": 214.9,
+          "psrInterpKm2": 0,
+          "interpKm2": 0,
+          "psrPct": 0.942,
+          "sunlitMean": 0.319,
+          "capAreaKm2": 22776
+        }
+      ],
+      "checks": {
+        "frame": {
+          "reference": "tiled LOI global mosaic (256 px/°), 50 points in each of 120 of its 1° tiles",
+          "mosaic": "wms_basemaps3/Mercury/north_pole/mdis_v8_750nm_250mpp_npolar_cog.tif",
+          "ring": [
+            66,
+            79
+          ],
+          "as-read": {
+            "r": 0.3378,
+            "n": 5715
+          },
+          "mirror": {
+            "r": 0.0731,
+            "n": 5716
+          },
+          "quarter": {
+            "r": -0.0351,
+            "n": 5714
+          }
+        },
+        "darkness": {
+          "psrImagedDarkShare": 0.862,
+          "allMedianDn": 85,
+          "psrMedianDn": 4,
+          "psrN": 1916,
+          "turnedMedianDn": 58,
+          "turnedN": 1916,
+          "mirroredMedianDn": 54,
+          "mirroredN": 1916
+        },
+        "planarFlaggedPct": 0.026,
+        "offGridSamples": 0
+      }
+    },
+    "south": {
+      "file": "polar-south.bin.gz",
+      "pole": "south",
+      "n": 855,
+      "cellM": 1000,
+      "radiusM": 2439400,
+      "mapDeg": 80,
+      "layers": [
+        "elev int16 LE (m above 2439.4 km; -32768 off the map)",
+        "sunlit uint8 (0 = permanent shadow; else round(fraction × 255), ≥ 1)",
+        "image uint8 (250 m basemap box-meaned; 0 = no image)",
+        "flags uint8 (bit 0: DEM is a planar interpolation here)"
+      ],
+      "rawSha256": "b295602a81388199d041a98d60ea8b0c5bec908a8343ac65c4badee46994d12a",
+      "fileSha256": "1ca66a8db7b476f7912f843fd7bb9daef93487c737a75d3787b24639c86a24a7",
+      "elevRangeM": [
+        -3365,
+        1490
+      ],
+      "mosaic": {
+        "key": "wms_basemaps3/Mercury/south_pole/Mercury_MESS_basemap_250mpp_SP_8bit_cog.tif",
+        "geo": {
+          "latOrigin": -90,
+          "scale": 1,
+          "fe": 0,
+          "fn": 0,
+          "lon0": 0,
+          "a": 2440000,
+          "b": 2440000,
+          "x0": -1081998.0344256,
+          "y0": 1081998.0344256,
+          "px": 249.99954584695,
+          "width": 8655,
+          "height": 8655
+        }
+      },
+      "stats": [
+        {
+          "latDeg": 80,
+          "areaKm2": 568002,
+          "psrKm2": 2596.1,
+          "psrInterpKm2": 0,
+          "interpKm2": 12722.8,
+          "psrPct": 0.457,
+          "sunlitMean": 0.4126,
+          "capAreaKm2": 568026
+        },
+        {
+          "latDeg": 85,
+          "areaKm2": 142278,
+          "psrKm2": 1140.6,
+          "psrInterpKm2": 0,
+          "interpKm2": 12495.1,
+          "psrPct": 0.802,
+          "sunlitMean": 0.3718,
+          "capAreaKm2": 142277
+        },
+        {
+          "latDeg": 88,
+          "areaKm2": 22806,
+          "psrKm2": 256.9,
+          "psrInterpKm2": 0,
+          "interpKm2": 4266.3,
+          "psrPct": 1.126,
+          "sunlitMean": 0.3616,
+          "capAreaKm2": 22776
+        }
+      ],
+      "checks": {
+        "frame": {
+          "reference": "tiled LOI global mosaic (256 px/°), 50 points in each of 120 of its 1° tiles",
+          "mosaic": "wms_basemaps3/Mercury/south_pole/mdis_v8_750nm_250mpp_spolar_cog.tif",
+          "ring": [
+            -79,
+            -66
+          ],
+          "as-read": {
+            "r": 0.2118,
+            "n": 5481
+          },
+          "mirror": {
+            "r": -0.0177,
+            "n": 5471
+          },
+          "quarter": {
+            "r": 0.0128,
+            "n": 5481
+          }
+        },
+        "darkness": {
+          "psrImagedDarkShare": 0.397,
+          "allMedianDn": 80,
+          "psrMedianDn": 14,
+          "psrN": 2610,
+          "turnedMedianDn": 55,
+          "turnedN": 2551,
+          "mirroredMedianDn": 55,
+          "mirroredN": 2599
+        },
+        "planarFlaggedPct": 2.226,
+        "offGridSamples": 0
+      }
+    }
+  }
+}

@@ -197,8 +197,9 @@ export function coalesce(ranges, gap = COALESCE_GAP, maxBytes = COALESCE_MAX) {
  * Header and table blocks are cached for the reader's life; decoded tiles in a small LRU.
  */
 export class CogReader {
-    constructor({ fetchRange, headerBytes = HEADER_BYTES, maxTiles = 96 }) {
+    constructor({ fetchRange, headerBytes = HEADER_BYTES, maxTiles = 96, global = true }) {
         this._fetch = fetchRange;
+        this._global = global;          // false: a projected file that is NOT a global grid (the polar mosaics)
         this._headerBytes = headerBytes;
         this._tiff = null;
         this._blocks = new Map();
@@ -229,7 +230,7 @@ export class CogReader {
                     }
                 }
                 t.header = h;
-                t.frame = geoFrame(t);
+                t.frame = this._global ? geoFrame(t) : null;
                 return t;
             })();
             this._tiff.catch(() => { this._tiff = null; });   // a failed open is retried next time

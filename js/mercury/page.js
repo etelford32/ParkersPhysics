@@ -20,6 +20,7 @@ import * as SURF from './surface.js';
 import * as SH from './shadow.js';
 import * as TL from './tiles.js';
 import * as ST from './slope-thermal.js';
+import { mountPolar } from './polar-view.js';
 import { toHalf } from '../earth-terrain-detail.js';
 import { ION_HEATING, speedKms } from './plasma.js';
 import { flyNeutral, makeIonFields, pushIon, cuspIon } from './trajectories.js';
@@ -74,7 +75,8 @@ let pending = false, busy = false, mapReq = null, recomputes = 0;
 // Test hooks (inert unless a test sets onTraceStart): whether a recompute is queued or running, and the request the drawn map was traced for.
 window.__mercuryHooks = { busy: () => busy, settled: () => !busy && !pending && debounce == null, req: () => mapReq, recomputes: () => recomputes,
     shadows: () => ({ ...shadowInfo, busy: shadowBusy, pending: shadowPending, lonSSNow }), site: () => siteDay, siteThermal: () => ({ ...siteTherm, r: siteTherm.r }),
-    closeup: () => closeupInfo() };
+    closeup: () => closeupInfo(), polar: () => polarView && { ...polarView.state(), meta: polarView.meta(), cellAt: polarView.cellAt } };
+let polarView = null;
 async function recompute() {
     if (busy) { pending = true; return; }
     busy = true;
@@ -1147,10 +1149,21 @@ function renderSite() {
         ['Sunrises in one solar day', String(rise), 'derived', rise > 1 ? 'the Sun reverses near perihelion: it rises, sets and rises again' : ''],
         ['Sun’s highest', `${d.maxElevationDeg.toFixed(1)}°`, 'derived'],
         ['Mean sunlight on level ground', `${Math.round(d.meanFlux.terrain).toLocaleString('en-US')} W/m²`, 'derived', `without the terrain: ${Math.round(d.meanFlux.level).toLocaleString('en-US')} W/m²`],
+        ...polarSiteRow(d),
     ]);
     const canvas = $('mc-site-chart');
     if (canvas) drawSiteSunChart(canvas, tip, { ...d, nowDays: now });
     if (siteTherm.r) renderSiteThermal();
+}
+
+/** Within 10° of a pole the 1 km polar map (plan M5) is finer than this card's 5.3 km horizon: say what it says. */
+function polarSiteRow(d) {
+    if (Math.abs(d.latDeg) < 80) return [];
+    const c = polarView && polarView.cellAt(d.latDeg, d.lonDeg);
+    if (!c) return [['On the 1 km polar map', 'not loaded yet — scroll to "the poles"', 'derived']];
+    if (c.interpolated) return [['On the 1 km polar map', 'DEM interpolated here — nothing claimed', 'measured']];
+    return [['On the 1 km polar map', c.psr ? 'permanently dark' : `sunlit ${(100 * c.frac).toFixed(1)} % of the solar day`, 'derived',
+        'finer heights than this card\'s 5.3 km horizon; the two can differ at a crater wall']];
 }
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
@@ -1169,6 +1182,10 @@ async function boot() {
         $('mc-stage').innerHTML = `<p class="mc-nogl">The 3D view could not start (${err.message}). Every number below still comes from the model.</p>`;
     }
     loadThermal();
+    try {
+        polarView = mountPolar({ base: 'data/mercury/', badge, gunzip: gunzipBytes, onLoaded: () => { if (siteDay) renderSite(); },
+            onPick: (lat, lon) => { setSite(lat, lon, 'Picked on the polar map'); $('mc-site-sec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+    } catch (err) { const s = $('mc-poles-status'); if (s) s.textContent = `The polar maps could not start (${err.message}).`; }
     await recompute();
     if (!stage) return;
     loadSurface();

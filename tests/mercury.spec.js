@@ -648,3 +648,57 @@ test('M2 close-ups: a dead tile route keeps the baked map and says so; ?closeup=
     expect(await page2.locator('#mc-ground').innerText()).toMatch(/Close-up\s+off/);
 });
 
+
+test('M5 poles: the polar maps are polar.js\'s bake, read back under the pointer; the overlays switch; a polar site says what the 1 km map says', async ({ page }) => {
+    const errors = await boot(page);
+    await page.locator('#mc-poles-sec').scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => window.__mercuryHooks.polar()?.loaded, null, { timeout: 60_000 });
+    await expect(page.locator('#mc-kv-poles dd')).toHaveCount(6);       // 3 rows a pole (both have some interpolated DEM)
+    // the drawn canvas carries the permanent-shadow colour; switched off it carries none (control)
+    const psrPixels = () => page.evaluate(() => {
+        let n = 0;
+        for (const id of ['mc-pole-n', 'mc-pole-s']) {
+            const c = document.getElementById(id), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+            for (let k = 0; k < d.length; k += 4) if (d[k] === 64 && d[k + 1] === 170 && d[k + 2] === 255) n++;
+        }
+        return n;
+    });
+    const on = await psrPixels();
+    const want = await page.evaluate(() => { const m = window.__mercuryHooks.polar().meta; return m.poles.north.checks.darkness.psrN + m.poles.south.checks.darkness.psrN; });
+    expect(on).toBeGreaterThan(0.9 * want);    // the PSR cells (those the bake counted with imagery), less what the graticule covers
+    await page.locator('#mc-poles-psr').uncheck();
+    expect(await psrPixels()).toBe(0);
+    await page.locator('#mc-poles-psr').check();
+    // hover reads the cell polar.js finds at that point
+    const cv = page.locator('#mc-pole-n');
+    await cv.hover({ position: { x: 0.62 * (await cv.boundingBox()).width, y: 0.41 * (await cv.boundingBox()).height } });
+    await expect(page.locator('#mc-poles-read')).toContainText('North ·');
+    const read = await page.locator('#mc-poles-read').innerText();
+    expect(read).toMatch(/North · \d+\.\d\d° N, \d+\.\d\d° [EW] · [+−][\d,]+ m/);
+    const m = read.match(/(\d+\.\d\d)° N, (\d+\.\d\d)° ([EW])/);
+    const lat = Number(m[1]), lon = Number(m[2]) * (m[3] === 'E' ? 1 : -1);
+    const cell = await page.evaluate(({ lat, lon }) => window.__mercuryHooks.polar().cellAt(lat, lon), { lat, lon });
+    expect(read).toContain(`${cell.elevM >= 0 ? '+' : '−'}${Math.abs(cell.elevM).toLocaleString('en-US')} m`);
+    if (!cell.psr && !cell.interpolated) expect(read).toContain(`${(100 * cell.frac).toFixed(1)} %`);
+    // the base switches repaint
+    const sample = () => page.evaluate(() => { const c = document.getElementById('mc-pole-n'); return Array.from(c.getContext('2d').getImageData(300, 300, 1, 1).data).join(','); });
+    const img = await sample();
+    await page.click('[data-polar-mode="sun"]');
+    expect(await sample()).not.toBe(img);
+    // a polar site: the site card carries the 1 km map's verdict
+    await page.click('[data-site="86.35,56.82"]');
+    await expect(page.locator('#mc-kv-site')).toContainText('On the 1 km polar map');
+    await expect(page.locator('#mc-kv-site')).toContainText('permanently dark');
+    // a south cell where the DEM is interpolated claims nothing
+    const interp = await page.evaluate(() => {
+        for (let la = -89.4; la < -86; la += 0.05) for (let lo = -180; lo < 180; lo += 2) {
+            const c = window.__mercuryHooks.polar().cellAt(la, lo); if (c && c.interpolated) return [la, lo];
+        }
+        return null;
+    });
+    expect(interp).not.toBeNull();
+    await page.fill('#mc-site-lat', interp[0].toFixed(2)); await page.fill('#mc-site-lon', interp[1].toFixed(2));
+    await page.click('#mc-site-go');
+    await expect(page.locator('#mc-kv-site')).toContainText(/DEM interpolated here — nothing claimed|not loaded/);
+    expect(errors).toEqual([]);
+});

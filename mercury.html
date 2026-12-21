@@ -136,8 +136,16 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 .mc-site-pick select { background:#0b0e15; color:#e6ebf7; border:1px solid rgba(255,255,255,.2); border-radius:6px; padding:5px 7px; font:inherit; min-height:32px; margin-left:4px; max-width:100%; }
 .mc-site-pick input:disabled { opacity:.65; }
 .mc-site-pick input { width:7.5em; background:#0b0e15; color:#e6ebf7; border:1px solid rgba(255,255,255,.2); border-radius:6px; padding:5px 7px; font:inherit; min-height:32px; margin-left:4px; }
+.mc-site-pick input[type=checkbox] { width:18px; height:18px; min-height:0; padding:0; margin:0 4px 0 0; vertical-align:-3px; accent-color:#3f8fe0; }
+.mc-site-pick label:has(input[type=checkbox]) { display:inline-flex; align-items:center; min-height:32px; cursor:pointer; }
 .mc-site-pick > button { background:#13203b; color:#dce4f7; border:1px solid rgba(255,255,255,.18); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; min-height:32px; }
 .mc-site-pick > button:focus-visible, .mc-site-pick input:focus-visible { outline:2px solid #7fb0ff; outline-offset:1px; }
+.mc-poles figure { margin:0; }
+.mc-poles canvas { width:100%; aspect-ratio:1; display:block; cursor:crosshair; border-radius:50%; background:#05070d; touch-action:manipulation; }
+.mc-poles figcaption { font-size:.72rem; color:#8a93ad; margin-top:4px; text-align:center; }
+.mc-swatch { display:inline-block; width:12px; height:12px; border-radius:2px; vertical-align:-2px; margin-left:3px; }
+.mc-swatch-hatch { background:repeating-linear-gradient(45deg, rgb(235,80,120) 0 3px, transparent 3px 7px); border:1px solid rgba(235,80,120,.6); }
+.mc-muted { color:#8a93ad; }
 .mc-grid2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; }
 @media (max-width: 900px) { .mc-grid2 { grid-template-columns:minmax(0, 1fr); } }
 .mc-chart canvas { display:block; width:100%; }
@@ -452,7 +460,7 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
       <button id="mc-site-go">Show this site</button>
       <button id="mc-site-view" title="The ground under the centre of the 3D view">Use the view centre</button>
       <span class="mc-seg" role="group" aria-label="Example sites">
-        <button data-site="27.6,57.6">Rachmaninoff floor</button><button data-site="85.8,-62.8">Prokofiev (north polar)</button><button data-site="30.5,-170.2">Caloris centre</button><button data-site="0,90">Warm pole, 90° E</button>
+        <button data-site="27.6,57.6">Rachmaninoff floor</button><button data-site="86.35,56.82" title="The deepest crater floor within 5° of the north pole on the USGS DEM — permanently dark on the 1 km polar map">North polar crater floor</button><button data-site="30.5,-170.2">Caloris centre</button><button data-site="0,90">Warm pole, 90° E</button>
       </span>
     </div>
     <p class="mc-body" id="mc-site-note">Loading MESSENGER's map…</p>
@@ -485,6 +493,26 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         <div class="mc-legend2"><span><i style="background:#e76624"></i>this facet, under its horizon</span><span><i class="dash" style="color:#cfd6ea"></i>level ground, no terrain</span><span>white line: now</span></div>
       </div>
     </div>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-poles-sec">
+    <div class="mc-step">Mission planning · the poles</div>
+    <h2>Where the Sun never reaches<small>Mercury's spin axis stands almost straight up (2′ of tilt), so near the poles the Sun only skims the horizon. A crater floor there can stay dark for ever — the cold traps where MESSENGER found radar-bright ice. Here: every 1 km cell poleward of 80°, the share of the 176-day solar day it is in sunlight, and the cells the Sun never reaches.</small></h2>
+    <div class="mc-site-pick">
+      <span class="mc-seg" role="group" aria-label="Map base">
+        <button data-polar-mode="image" aria-pressed="true">MESSENGER image</button><button data-polar-mode="sun" aria-pressed="false">Sunlit share</button><button data-polar-mode="height" aria-pressed="false">Heights</button>
+      </span>
+      <label><input type="checkbox" id="mc-poles-psr" checked> Permanent shadow <i class="mc-swatch" style="background:rgb(64,170,255)"></i></label>
+      <label><input type="checkbox" id="mc-poles-interp" checked> DEM interpolated <i class="mc-swatch mc-swatch-hatch"></i></label>
+    </div>
+    <p class="mc-body" id="mc-poles-status">The polar maps load when this section comes into view.</p>
+    <div class="mc-grid2 mc-poles">
+      <figure><canvas id="mc-pole-n" role="img" aria-label="North polar map poleward of 80 degrees: MESSENGER imagery, sunlit share or heights, with the permanently shadowed cells"></canvas><figcaption>North pole · 0° E at the bottom, 90° E to the right</figcaption></figure>
+      <figure><canvas id="mc-pole-s" role="img" aria-label="South polar map poleward of 80 degrees: MESSENGER imagery, sunlit share or heights, with the permanently shadowed cells"></canvas><figcaption>South pole · 0° E at the top, 90° E to the right</figcaption></figure>
+    </div>
+    <p class="mc-body" id="mc-poles-read">Point at either map to read a cell.</p>
+    <dl class="mc-kv" id="mc-kv-poles"></dl>
+    <p class="mc-body" style="font-size:.74rem">How it is made: the heights are the same USGS DEM v2 as the globe (665 m posting), put on a polar stereographic grid; for every cell the Sun is walked through every hour angle and the terrain toward it marched along great circles (the same march as the cast shadows above). A cell is <b>permanently dark</b> only if no part of the Sun's disc ever clears its horizon even with the Sun at its largest (0.9°) and raised by its full 2′ declination — a conservative test. The <b>sunlit share</b> is the time-average of the visible part of the disc over one solar day on level ground. What this map cannot see, and what a lander would: craters smaller than ~2 km (the DEM's resolution — and the small cold traps are where much of the ice is), terrain past 72° (it casts no shadow in here), light scattered from sunlit walls, and the ice itself (that is radar data, not yet loaded). The south polar DEM is weaker: where it is a planar interpolation (hatched) nothing is claimed — its darkest crater near the pole is one of those places. The map has not yet been checked against the published permanent-shadow maps (MESSENGER laser altimetry); MESSENGER's own images are the check so far: permanently dark cells are dark in them (north: 86 % image at ≤ 10 DN).</p>
   </section>
 
   <section class="mc-panel mc-span" id="mc-plasma-sec">

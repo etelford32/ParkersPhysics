@@ -3,7 +3,7 @@
 Status: **M0 + M1 BUILT** (2026-12-20) — `scripts/build-mercury-surface.py`, `js/mercury/surface.js`,
 `tests/mercury-surface.mjs`; **M3 BUILT** (2026-12-21) — `js/mercury/shadow.js`,
 `tests/mercury-shadow.mjs`; **M2 BUILT** (2026-12-21) — `js/mercury/cog.js`,
-`js/mercury/tiles.js`, `api/mercury/tile.js`, `tests/mercury-tiles.mjs`; M4 BUILT (`js/mercury/slope-thermal.js`, `tests/mercury-slope-thermal.mjs`); M5–M6 planned. Owner goal: mercury.html detailed
+`js/mercury/tiles.js`, `api/mercury/tile.js`, `tests/mercury-tiles.mjs`; M4 BUILT (`js/mercury/slope-thermal.js`, `tests/mercury-slope-thermal.mjs`); M5 BUILT on the bucket's data (`scripts/build-mercury-polar.mjs`, `js/mercury/polar.js`, `js/mercury/polar-view.js`, `tests/mercury-polar.mjs` — the check against published permanent-shadow maps still owed); M6 planned. Owner goal: mercury.html detailed
 enough to plan missions to Mercury. Today the globe's craters are a STATISTICAL
 pattern (`moon-craters.js` bands) and the page says so; every close-up number
 that depends on the ground (elevation, slope, shadow, sunlit hours) is missing.
@@ -204,8 +204,10 @@ GREAT CIRCLE toward the Sun from every DEM node, exact on the sphere
   hidden by curvature: the terrain takes only 0.5 Earth days of sunlight per solar day.
   The basin's shadow at a low morning Sun lies inside its EAST (sunward) wall — gated, with
   marching away from the Sun as the control.
-- The near-polar example (85.8° N, "Prokofiev", centre from memory) is NOT in permanent
-  shadow at 5.3 km cells: its permanently shadowed floors are below this grid's scale (M5).
+- The near-polar example first used (85.8° N 62.8° W, "Prokofiev", centre from memory) turned out,
+  on M5's 1 km polar map, to be PLAINS (−1.5 km, sunlit 42 % of the day): the big deep crater near
+  86° N is at 56–63° E. The example is now "North polar crater floor" at 86.35° N 56.82° E (the
+  deepest floor within 5° of the pole, permanently dark on the polar map); no name is claimed.
 
 Limits, said on the page: 5.3 km cells (no crater under ~20 km casts a shadow), the
 shadow multiplies the slope's Lambert term (a slope already turning from the Sun is dimmed
@@ -243,14 +245,43 @@ Not modelled, said on the page: lateral heat flow, roughness below the 5.3 km
 grid (which warms the morning side of every small crater), different regolith on
 slopes, a wall's own temperature (it is taken as level ground's).
 
-### M5 — The poles (needs a host)
+### M5 — The poles — BUILT on the bucket's data (2026-12-21)
 
-Permanently shadowed regions and the radar-bright (ice) deposits are a prime
-mission target. Needed: MLA polar topography + published PSR / illumination
-maps from **pds-geosciences.wustl.edu** (blocked here — ask to allow it when
-this phase starts). Until then: the bucket's 250 m polar MDIS mosaics + our own
-M3 illumination run on the 665 m DEM. Gate
-our PSR map against the published one once it can be fetched.
+Built: `scripts/build-mercury-polar.mjs` (Node; reads the bucket through `js/mercury/cog.js`, whose
+`CogReader` gained an additive `global: false` for projected files) → `data/mercury/polar-{north,south}.bin.gz`
++ `polar.json` (`--check` recomputes byte for byte; ~5 min on 4 cores, ~300 MB downloaded) →
+`js/mercury/polar.js` (PURE) → `js/mercury/polar-view.js` (the page's "the poles" section) and a row on the
+site card for sites within 10° of a pole.
+
+- **Grid:** polar stereographic on the 2439.4 km sphere, true scale at the pole, central meridian 0° —
+  the projection USGS's polar mosaics use (their GeoKeys are read and checked: transform 15, PixelIsArea,
+  sphere 2440 km, scale 1). Heights are the SAME USGS DEM v2 (its 64 px/° COG, polar caps to 71°)
+  resampled to 500 m; the map is 1 km poleward of 80°.
+- **Shadow:** shadow.js's march, made reusable (`marchWith`: any sampler, a ceiling as well as a floor —
+  additive, the global march is unchanged and its 39 checks still pass). For every cell the Sun is walked
+  through every hour angle (1°); the horizon toward it is clamped to [e − m, e + m] with m = 0.9° + 2′,
+  which decides the disc's visible share exactly and stops most marches at once. Permanently dark = no part
+  of the disc ever visible with the Sun at its largest and raised by its full declination (conservative).
+  Sunlit share = the time-average of the visible share over one solar day (720 samples, uniform in time).
+- **Measured:** north 1,907 km² permanently dark poleward of 80° (0.34 %), 1,062 km² poleward of 85°;
+  south 2,596 km² (0.46 %) and 1,141 km². Mean sunlit share poleward of 80°: 43 % north, 41 % south.
+- **Checks** (`tests/mercury-polar.mjs`, 54): map heights against M1's independently baked 5.3 km DEM
+  r 0.9987 / 0.9984 (mirrored: 0.06 / −0.05); permanently dark cells image at a median 4 DN (north) and
+  14 DN (south) in MESSENGER's basemap against 85 / 80 overall, the same cells turned 180° or mirrored at
+  54–58 DN; 86 % of north permanent-shadow cells image at ≤ 10 DN (south 40 %); permanent shadow lies below
+  its 5 km neighbourhood 88–89 % of the time against 51–53 % for all cells; the polar march equals the
+  global march on one analytic hill to 0.002°; a walled pit at the pole is dark iff the wall stands above
+  the raised Sun. The 750 nm polar mosaic against the tiled LOI is only weakly correlated (r 0.34 / 0.21,
+  controls ≤ 0.07 — its images carry their own shading); the darkness check carries the orientation.
+- **The south polar DEM has planar interpolations** (TIN facets) around the pole: 12,700 km² poleward of
+  80° (2.2 %; 19 % of the cap poleward of 88°), detected as a 5 × 5 native window of second differences
+  ≤ 1 m and flagged per cell; nothing is claimed there — and one of those places is the darkest crater in
+  the south's imagery. The north has 147 km². (This corrects M1's statement that the far south is not
+  interpolated: at 5.3 km cells it is not visible; at 665 m it is.)
+- **Not done / owed:** the check against published permanent-shadow maps (MLA-based; needs
+  `pds-geosciences.wustl.edu`); the radar-bright deposits (ice); craters under ~2 km (the DEM's resolution —
+  our map surely undercounts); terrain past 72°; scattered light; temperatures in permanent shadow
+  (M4's column at a polar cell is the next step).
 
 ### M6 — Mission geometry (beyond MESSENGER's map)
 
