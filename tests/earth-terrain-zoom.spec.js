@@ -214,3 +214,155 @@ test('1.4 the wheel zooms toward the ground under the cursor (?zoomcursor=0 cont
     expect(on.driftKm, 'the cursor\'s ground stays under it').toBeLessThan(off.driftKm * 0.1);
     expect(on.errors).toEqual([]);
 });
+
+/** A point on the bare canvas (not under chrome), near the given fractions. */
+async function canvasPoint(page, fx0 = 0.55, fy0 = 0.55) {
+    return page.evaluate(([fx0, fy0]) => {
+        const c = document.getElementById('c'), r = c.getBoundingClientRect();
+        for (let d = 0; d < 0.3; d += 0.02) for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+            const fx = fx0 + sx * d, fy = fy0 + sy * d;
+            const x = r.left + r.width * fx, y = r.top + r.height * fy;
+            if (document.elementFromPoint(x, y) === c)
+                return { x, y, ndc: [(x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1] };
+        }
+        return null;
+    }, [fx0, fy0]);
+}
+const gcKm = (p, q) => {
+    const D = Math.PI / 180, dlat = (q[0] - p[0]) * D, dlon = (q[1] - p[1]) * D;
+    const a = Math.sin(dlat / 2) ** 2 + Math.cos(p[0] * D) * Math.cos(q[0] * D) * Math.sin(dlon / 2) ** 2;
+    return 2 * R_KM * Math.asin(Math.sqrt(a));
+};
+const radial = (cam) => { const n = Math.hypot(...cam.pos); return cam.pos.map((c) => c / n); };
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+test('1.3 Map and Fly: zoom-through lands in a north-up nadir map, a drag pans the ground under the pointer, Esc returns to the orbit rig', async ({ page }) => {
+    const errors = await boot(page, '', { clouds: false });
+    await flyAndSettle(page, 40.0, -105.0, 1 + 80 / R_KM);
+    await page.evaluate(() => window.__evSetCamDist(1.0));
+    await page.waitForTimeout(1_500);
+    const pt = await canvasPoint(page);
+    expect(pt, 'a bare canvas point').not.toBeNull();
+    await page.mouse.move(pt.x, pt.y);
+    const under = (await page.evaluate((n) => window.__evPickMany([n]), pt.ndc))[0];
+    // One push only arms; the second crosses into the Map. The pushes are dispatched IN the page:
+    // a software renderer delivers CDP input when it is free, so two page.mouse.wheel calls 400 ms
+    // apart arrived with event.timeStamps 1.3 s apart (measured — the mars.html double-tap scar),
+    // which is no longer a double push. Busy-waiting between them pins the gap.
+    await page.evaluate(([x, y]) => {
+        const c = document.getElementById('c');
+        const one = () => c.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+        one();
+        const t0 = performance.now(); while (performance.now() - t0 < 900) { /* past the window */ }
+        one();
+    }, [pt.x, pt.y]);
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.__evCameraMode.get()), 'pushes 0.9 s apart only re-arm').toBe('orbit');
+    await page.evaluate(([x, y]) => {
+        const c = document.getElementById('c');
+        const one = () => c.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+        one();
+        const t0 = performance.now(); while (performance.now() - t0 < 300) { /* a second push, 0.3 s later */ }
+        one();
+    }, [pt.x, pt.y]);
+    await page.waitForTimeout(1_200);
+    expect(await page.evaluate(() => window.__evCameraMode.get()), 'a second push crosses into the Map').toBe('map');
+    const st = await page.evaluate(() => window.__evCameraMode.state());
+    console.log(`zoom-through: map at ${st.lat.toFixed(3)}, ${st.lon.toFixed(3)} (pointer's ground ${under[0].toFixed(3)}, ${under[1].toFixed(3)}), ${(st.altM / 1000).toFixed(1)} km`);
+    expect(gcKm([st.lat, st.lon], under), 'the Map opens over the ground that was under the pointer').toBeLessThan(2);
+
+    let cam = await page.evaluate(() => window.__evCamera());
+    expect(dot3(cam.fwd, radial(cam)), 'the Map looks straight down').toBeLessThan(-0.9999);
+    expect(cam.controls, 'the orbit rig rests while the Map drives').toBe(false);
+    const centre = (await page.evaluate(() => window.__evPickMany([[0, 0], [0, 0.5]])));
+    expect(centre[1][0], 'north is up on the Map').toBeGreaterThan(centre[0][0]);
+
+    // A drag carries the ground under the pointer with it.
+    const g0 = (await page.evaluate((n) => window.__evPickMany([n]), pt.ndc))[0];
+    const dx = -90, dy = 60;
+    await page.mouse.move(pt.x, pt.y); await page.mouse.down();
+    for (let i = 1; i <= 6; i++) { await page.mouse.move(pt.x + dx * i / 6, pt.y + dy * i / 6); await page.waitForTimeout(60); }
+    await page.mouse.up(); await page.waitForTimeout(1_000);
+    const ndc1 = await page.evaluate(([x, y]) => {
+        const r = document.getElementById('c').getBoundingClientRect();
+        return [(x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1];
+    }, [pt.x + dx, pt.y + dy]);
+    const g1 = (await page.evaluate((n) => window.__evPickMany([n]), ndc1))[0];
+    const gStill = (await page.evaluate((n) => window.__evPickMany([n]), pt.ndc))[0];
+    const followKm = gcKm(g0, g1), movedKm = gcKm(g0, gStill);
+    console.log(`drag: the grabbed ground is ${(followKm * 1000).toFixed(0)} m from the pointer; the ground at the old pointer moved ${movedKm.toFixed(2)} km`);
+    expect(movedKm, 'the drag moved the map').toBeGreaterThan(0.5);
+    expect(followKm, 'the grabbed ground followed the pointer').toBeLessThan(movedKm * 0.05);
+    expect(await page.evaluate(() => window.__evCameraMode.get()), 'a drag is not a tap (no fly-off)').toBe('map');
+
+    // The wheel zooms toward the pointer in the Map too.
+    const a0 = (await page.evaluate(() => window.__evCameraMode.state())).altM;
+    const p2 = await canvasPoint(page, 0.62, 0.62);
+    const w0 = (await page.evaluate((n) => window.__evPickMany([n]), p2.ndc))[0];
+    await page.mouse.move(p2.x, p2.y);
+    for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, -100); await page.waitForTimeout(100); }
+    await page.waitForTimeout(800);
+    const w1 = (await page.evaluate((n) => window.__evPickMany([n]), p2.ndc))[0];
+    const a1 = (await page.evaluate(() => window.__evCameraMode.state())).altM;
+    console.log(`map zoom ${(a0 / 1000).toFixed(1)} → ${(a1 / 1000).toFixed(1)} km: the pointer's ground moved ${(gcKm(w0, w1) * 1000).toFixed(0)} m`);
+    expect(a1, 'the wheel zoomed in').toBeLessThan(a0 * 0.6);
+    expect(gcKm(w0, w1) * 1000, 'the pointer\'s ground stayed under it').toBeLessThan(a0 * 0.01);
+
+    // Fly: W moves along the heading; the camera's up is the local vertical.
+    await page.click('#ev-cam-mode button[data-mode="fly"]');
+    await page.waitForTimeout(500);
+    const f0 = await page.evaluate(() => window.__evCameraMode.state());
+    await page.mouse.move(pt.x, pt.y);
+    await page.keyboard.down('w'); await page.waitForTimeout(1_500); await page.keyboard.up('w');
+    await page.waitForTimeout(300);
+    const f1 = await page.evaluate(() => window.__evCameraMode.state());
+    cam = await page.evaluate(() => window.__evCamera());
+    const brg = Math.atan2(Math.sin((f1.lon - f0.lon) * Math.PI / 180) * Math.cos(f1.lat * Math.PI / 180),
+        Math.cos(f0.lat * Math.PI / 180) * Math.sin(f1.lat * Math.PI / 180) - Math.sin(f0.lat * Math.PI / 180) * Math.cos(f1.lat * Math.PI / 180) * Math.cos((f1.lon - f0.lon) * Math.PI / 180)) * 180 / Math.PI;
+    const dBrg = Math.abs(((brg - f0.heading) % 360 + 540) % 360 - 180);
+    console.log(`fly: W moved ${(gcKm([f0.lat, f0.lon], [f1.lat, f1.lon]) * 1000).toFixed(0)} m on bearing ${brg.toFixed(1)}° (heading ${f0.heading.toFixed(1)}°)`);
+    expect(gcKm([f0.lat, f0.lon], [f1.lat, f1.lon]), 'W moved the camera').toBeGreaterThan(0.1);
+    expect(dBrg, 'along the heading').toBeLessThan(2);
+    expect(dot3(cam.up, radial(cam)), 'Fly keeps the local vertical up').toBeGreaterThan(0.9999);
+
+    // Esc hands back to the orbit rig with its own up vector, and the wheel works again.
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(800);
+    cam = await page.evaluate(() => window.__evCamera());
+    expect(cam.mode).toBe('orbit');
+    expect(cam.controls, 'the orbit rig drives again').toBe(true);
+    expect(cam.up, 'camera.up is back to the axis OrbitControls cached').toEqual([0, 1, 0]);
+    const d0 = cam.dist;
+    await page.mouse.move(pt.x, pt.y);
+    for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 300); await page.waitForTimeout(120); }
+    await page.waitForTimeout(1_500);
+    expect((await page.evaluate(() => window.__evCamera())).dist, 'the orbit wheel zooms out again').toBeGreaterThan(d0);
+    expect(errors).toEqual([]);
+});
+
+/** Map at 6 km over the plains with the globe turning; how far the ground under the centre slides in 12 s (km). */
+async function mapRideDrift(page, query) {
+    await page.addInitScript(() => localStorage.setItem('parkersphysics.planetRotation', '1'));
+    const errors = await boot(page, query, { clouds: false });
+    await flyAndSettle(page, 38.0, -98.0, 1 + 80 / R_KM);
+    await page.evaluate(() => window.__evCameraMode.set('map', { lat: 38, lon: -98, altM: 6000, heading: 0 }));
+    await page.waitForTimeout(1_500);
+    const c0 = (await page.evaluate(() => window.__evPickMany([[0, 0]])))[0];
+    await page.waitForTimeout(12_000);
+    const c1 = (await page.evaluate(() => window.__evPickMany([[0, 0]])))[0];
+    return { km: gcKm(c0, c1), c0, errors };
+}
+
+test('1.3 the Map rides the turning Earth (?camride=0 control)', async ({ browser }) => {
+    const a = await browser.newPage();
+    const on = await mapRideDrift(a, '');
+    await a.close();
+    const b = await browser.newPage();
+    const off = await mapRideDrift(b, '?camride=0');
+    await b.close();
+    console.log(`centre ground slid ${(on.km * 1000).toFixed(1)} m in 12 s riding the Earth; ${(off.km * 1000).toFixed(0)} m held in world space`);
+    expect(gcKm(on.c0, [38, -98]), 'the Map is over its place').toBeLessThan(0.5);
+    expect(off.km, 'control: a world-fixed camera loses its place as the globe turns').toBeGreaterThan(1);
+    expect(on.km, 'riding the Earth it stays over its place').toBeLessThan(off.km * 0.02);
+    expect(on.errors).toEqual([]);
+});

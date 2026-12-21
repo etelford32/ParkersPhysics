@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>EarthView: a Map view that looks straight down, and a Fly view over the ground</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-map-fly-cameras</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-map-fly-cameras</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Close to the ground the globe camera swung in wide arcs, because it turns about a point deep under the surface. EarthView now has two ground cameras: Map looks straight down with north up, and Fly stands on the horizon.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;In the Map, drag to move the ground with the pointer and scroll to zoom toward where you point. In Fly, W A S D move, Q and E go down and up, and a drag looks around.&lt;/li&gt;&lt;li&gt;Scroll in at the closest globe view and push once more: you land in the Map over the place under the pointer. Push out twice at the top of the Map to return to the globe. Esc also returns.&lt;/li&gt;&lt;li&gt;The Map and Fly views ride the turning Earth, so they stay over their place while the clock runs.&lt;/li&gt;&lt;li&gt;The Orbit / Map / Fly switch is in the layer panel under &amp;quot;Go to a region&amp;quot;, with a N↑ button to turn north up.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>EarthView: come down to 300 m above the ground, and zoom toward where you point</title>
       <link>https://parkersphysics.com/recent-development.html#earthview-land-camera</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-land-camera</guid>
@@ -35,7 +45,7 @@
       <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
       <category>Correctness fix</category>
       <category>Earth</category>
-      <description>&lt;p&gt;Zooming in on EarthView could turn sunlit ground black. The close-up imagery came from a satellite whose daily pictures stop on 2 November 2026, and it was requested for the current day, which is never fully imaged; the missing areas arrived as black pixels drawn at full strength. EarthView now uses VIIRS on NOAA-20, asks for yesterday&amp;#39;s complete day, and shows the base map wherever a picture is still missing.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Close up, the ground was also covered in dark blocky streaks. They came from a shaded-relief picture being used as if it were a height map; it is switched off, and EarthView&amp;#39;s own elevation data carries the relief.&lt;/li&gt;&lt;li&gt;The location readout now says which day the close-up imagery is from and how much of your view it covers.&lt;/li&gt;&lt;li&gt;The camera now comes down to about 25 km above the ground. A leftover limit had been stopping it at about 45 km.&lt;/li&gt;&lt;li&gt;Dragging the globe while zoomed all the way in no longer throws you out to 2,200 km. The end of a drag was being read as a click on the nearest city.&lt;/li&gt;&lt;li&gt;Rivers are now drawn at a modelled width in real metres (about 19 m for a river draining 1,000 km²) instead of a fixed number of pixels, so zoomed out they no longer cover the map in thick blue lines.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+      <description>&lt;p&gt;Zooming in on EarthView could turn sunlit ground black. EarthView now takes its close-up imagery from VIIRS on NOAA-20, asks for yesterday&amp;#39;s complete day, and shows the base map wherever a picture is still missing.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The old close-up imagery came from a satellite whose daily pictures stop on 2 November 2026, and it was asked for the current day, which is never fully imaged; the missing areas arrived as black pixels drawn at full strength.&lt;/li&gt;&lt;li&gt;Close up, the ground was also covered in dark blocky streaks. They came from a shaded-relief picture being used as if it were a height map; it is switched off, and EarthView&amp;#39;s own elevation data carries the relief.&lt;/li&gt;&lt;li&gt;The location readout now says which day the close-up imagery is from and how much of your view it covers.&lt;/li&gt;&lt;li&gt;The camera now comes down to about 25 km above the ground. A leftover limit had been stopping it at about 45 km.&lt;/li&gt;&lt;li&gt;Dragging the globe while zoomed all the way in no longer throws you out to 2,200 km. The end of a drag was being read as a click on the nearest city.&lt;/li&gt;&lt;li&gt;Rivers are now drawn at a modelled width in real metres (about 19 m for a river draining 1,000 km²) instead of a fixed number of pixels, so zoomed out they no longer cover the map in thick blue lines.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
     <item>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Platform</category>
       <description>&lt;p&gt;In daylight the homepage is now white and blue end to end, with the live magnetosphere framed in a dark instrument window instead of a black block; below it, a new Simulation Showcase replaces the background slideshow and the embedded EarthView with one card per simulation.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each card names the physics the page runs, the data behind it and what you can do there; hover plays a short captured loop, click opens the simulation.&lt;/li&gt;&lt;li&gt;Filter the showcase by the site&amp;#39;s own sections — Space Weather, Earth &amp;amp; Orbit, Local Space, Deep Space.&lt;/li&gt;&lt;li&gt;A new &amp;quot;Built like an instrument&amp;quot; band for researchers and operators: named published models, hindcast receipts, the locked-then-scored forecast ledger, provenance rules, and where to start by who you are.&lt;/li&gt;&lt;li&gt;Captures are dated on every card and say when they were rendered in software; the pages themselves run live.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/index.html&quot;&gt;Open Home&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Climalytix: one place, every dataset on one clock</title>
-      <link>https://parkersphysics.com/recent-development.html#climalytix</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#climalytix</guid>
-      <pubDate>Mon, 09 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Research</category>
-      <description>&lt;p&gt;A new workspace for a single location: the reanalysis record, the current forecast, climate indices and geomagnetic activity on one shared time axis, under a map of temperature, airflow, air quality and terrain.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Series are aligned by instant and never upsampled; a gap is drawn as a gap, not as zero.&lt;/li&gt;&lt;li&gt;The forecast comes from our own archive of NOAA&amp;#39;s GFS model. When that archive is unavailable the page says so and substitutes nothing.&lt;/li&gt;&lt;li&gt;Map layers include 10 m airflow, PM2.5, elevation and slope, sun exposure, orographic lift, slope winds, thermals and storm ingredients — each with its assumptions stated beside it.&lt;/li&gt;&lt;li&gt;Public data only.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

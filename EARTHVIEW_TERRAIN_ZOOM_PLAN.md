@@ -1,6 +1,6 @@
 # EarthView — terrain and close-zoom plan
 
-*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1, 1.2, 1.4, 1.5 BUILT on 2026-12-21, 1.3 and 1.6 open (status blocks below); Phases 2–5 are PLAN.*
+*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet (status blocks below); Phases 2–5 are PLAN.*
 
 > **Phase 0 status (2026-12-20)** — gates: `node tests/earth-detail-inset.mjs tests/earth-drainage.mjs`
 > + `npx playwright test tests/earth-terrain-zoom.spec.js --workers=1`.
@@ -62,8 +62,22 @@
 >   operation over a camera gliding 2 m at 300 m up: absolute positions 1.04 px off (the control),
 >   centre-relative 0.0001 px. `?terrainrtc=0` is the browser A/B. The globe, clouds and overlays are
 >   still absolute — they are under or beyond the terrain at the floor.
-> - **1.3 OPEN** (Orbit / Map / Fly modes). Near the ground the orbit pivot still sits ~32 km under the
->   surface (the horizon tilt), so a drag at the floor swings the camera wide; the modes fix that.
+> - **1.3 BUILT** (Orbit / Map / Fly). `js/earth-camera-modes.js` (PURE, `node tests/earth-camera-modes.mjs`,
+>   98 checks) holds the state `{ lat, lon, heading, pitch, altM }` in the EARTH's frame and every pose and
+>   move: Map = nadir, screen-up the heading; Fly = local horizon; great-circle moves that TRANSPORT the
+>   heading (holding the bearing is the control: 100+ km off a 4000 km circle); a Map drag keeps the
+>   grabbed ground under the pointer, the wheel zooms toward it (centre zoom is the control). earth.html
+>   does NOT rebuild OrbitControls: it is disabled while a ground camera drives and `camera.up` returns to
+>   +Y before it takes over. Zoom-through: a second wheel push in at the orbit floor lands in the Map at the
+>   pointer, a second push out at the Map's 1 500 km ceiling returns; one push or one long fling only arms
+>   (events closer than 150 ms are one push). Browser gate (`tests/earth-terrain-zoom.spec.js`, two 1.3
+>   tests): Map opens over the pointer's ground (< 2 km), looks straight down with north up, a drag keeps
+>   the grabbed ground under the pointer (0 m vs 2.5 km moved), Map zoom held the pointer's ground to 10 m
+>   over 21 → 9 km, W flew along the heading, Esc gives back `camera.up` = +Y and a working orbit wheel;
+>   with the globe turning the Map's centre ground moved 0.0 m in 12 s vs 4.4 km with `?camride=0` (the
+>   control: the pose held in world space). On a software renderer CDP wheel events arrive 1.3 s apart
+>   whatever the test waits, so the gate dispatches the double push in the page. NOT YET: touch pinch in
+>   Map/Fly (one finger pans/looks), terrain AHEAD of a Fly camera (only the ground under it is held).
 > - **1.6 NOT NEEDED YET — measured.** At the 300 m floor (near 64 m, far 200 R) a daylight oblique view
 >   of a planted ridge 13 km away drew no depth fighting on SwiftShader. Re-check on a GPU and when
 >   Phase 3 adds closer geometry before converting EarthView's raw shaders to log depth.

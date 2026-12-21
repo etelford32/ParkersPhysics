@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-map-fly-cameras', date: '2026-12-21', pr: null,
+      title: 'EarthView: a Map view that looks straight down, and a Fly view over the ground', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Close to the ground the globe camera swung in wide arcs, because it turns about a point deep under the surface. EarthView now has two ground cameras: Map looks straight down with north up, and Fly stands on the horizon.',
+      highlights: [
+          'In the Map, drag to move the ground with the pointer and scroll to zoom toward where you point. In Fly, W A S D move, Q and E go down and up, and a drag looks around.',
+          'Scroll in at the closest globe view and push once more: you land in the Map over the place under the pointer. Push out twice at the top of the Map to return to the globe. Esc also returns.',
+          'The Map and Fly views ride the turning Earth, so they stay over their place while the clock runs.',
+          'The Orbit / Map / Fly switch is in the layer panel under "Go to a region", with a N↑ button to turn north up.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-land-camera', date: '2026-12-21', pr: null,
       title: 'EarthView: come down to 300 m above the ground, and zoom toward where you point', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',
@@ -156,8 +167,9 @@ export const DEV_LOG = [
     { id: 'earthview-close-zoom-fixes', date: '2026-12-20', pr: null,
       title: 'EarthView: no more black ground when you zoom in, and the camera gets closer', kind: 'fix',
       section: 'earth-orbit', icon: 'earth',
-      summary: 'Zooming in on EarthView could turn sunlit ground black. The close-up imagery came from a satellite whose daily pictures stop on 2 November 2026, and it was requested for the current day, which is never fully imaged; the missing areas arrived as black pixels drawn at full strength. EarthView now uses VIIRS on NOAA-20, asks for yesterday\'s complete day, and shows the base map wherever a picture is still missing.',
+      summary: 'Zooming in on EarthView could turn sunlit ground black. EarthView now takes its close-up imagery from VIIRS on NOAA-20, asks for yesterday\'s complete day, and shows the base map wherever a picture is still missing.',
       highlights: [
+          'The old close-up imagery came from a satellite whose daily pictures stop on 2 November 2026, and it was asked for the current day, which is never fully imaged; the missing areas arrived as black pixels drawn at full strength.',
           'Close up, the ground was also covered in dark blocky streaks. They came from a shaded-relief picture being used as if it were a height map; it is switched off, and EarthView\'s own elevation data carries the relief.',
           'The location readout now says which day the close-up imagery is from and how much of your view it covers.',
           'The camera now comes down to about 25 km above the ground. A leftover limit had been stopping it at about 45 km.',
