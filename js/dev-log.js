@@ -150,6 +150,9 @@ export const DEV_LOG = [
       highlights: [
           'Orbits measured against JPL\'s DE440 ephemeris (the Moon 0.1 m off after 30 days), satellite positions against Vallado\'s published SGP4 test set (worst row 0.2 mm), and plate reconstructions against pyGPlates.',
           'A separate section lists where we are behind: the forecast at geostationary orbit loses to persistence, and the ring-current forecast falls behind past 6 hours. Coefficients written from memory are flagged as unchecked.',
+          'Nothing on the page is typed by hand. A script runs the 23 tests behind it, reads each number from the test\'s own output or the data file it checks, and refuses to build if a number cannot be found. A failing test shows as failing and its number is withheld.',
+          'Three charts drawn from the same data: the Moon\'s error falling as each force is added, rain skill against days ahead beside a control that uses no forecast, and the ring-current forecast\'s skill with its 95 % intervals.',
+          'Where a verdict follows from the numbers it is computed. If a simpler model stops beating ours on CME arrivals, that row leaves "behind" by itself.',
           'The homepage headline is now "Physics you can check." It runs as a test against the previous line, so we can see whether the new one costs clicks.',
       ],
       links: [{ href: 'validation.html' }, { href: 'index.html' }] },

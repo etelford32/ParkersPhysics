@@ -1,0 +1,56 @@
+name: validation record
+
+# validation.html is generated from data/validation/record.json, which
+# scripts/build-validation.mjs --measure writes by RUNNING the tests that pin each
+# number (js/validation-receipts.js). Two jobs:
+#   sync    — every PR/push: the page, the record and the receipt definitions agree (seconds).
+#   verify  — weekly + on demand + PRs that touch the record's own files: re-run every gate
+#             and fail if any measured value moved (~3 min). A moved number is re-baked on
+#             purpose: node scripts/build-validation.mjs --measure, then commit both files.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/build-validation.mjs --check
+      - run: node tests/validation-record.mjs
+
+  verify:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Only for the record's own files on pull requests
+        id: scope
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --depth=1 origin "${{ github.base_ref }}"
+          if git diff --name-only FETCH_HEAD HEAD | grep -qE '^(js/validation-|scripts/build-validation\.mjs|data/validation/|validation\.html)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.scope.outputs.run != 'false'
+        with:
+          node-version: '22'
+      - name: Re-measure every receipt
+        if: steps.scope.outputs.run != 'false'
+        run: node scripts/build-validation.mjs --verify
