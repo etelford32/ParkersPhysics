@@ -263,6 +263,14 @@ stretching up the wall; the grid's winding makes "up" its BACK face, so the wate
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
 
+### U. A full climate model (CESM on HPC) — *planned 2026-12-21*
+
+The owner chose to run the reconstruction on CESM on real HPC rather than a small
+model here. The plan is its own document, `CHICXULUB_CESM_PLAN.md`: reproduce a
+published NCAR K-Pg run first, then a 66 Ma control and an impact ensemble forced
+from this page's own kernels, baked into a replay bundle and scored against the
+record and against `dust-column.js` / `dust-zonal.js`. Nothing is built yet.
+
 ### T. The continents of 66 Ma on the globe — *built 2026-12-20*
 
 Next step (1) from §S. `scripts/build-chicxulub-paleo-map.mjs` runs the plate kernel
