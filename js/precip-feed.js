@@ -4,7 +4,10 @@
  * (js/verdict-rain.js). It fetches and hands them to js/climalytix/precip-site.js — the one
  * assembly — and computes nothing itself:
  *
- *   · /api/climalytix/nwp?source=gefs  OUR GEFS archive (31-member mean + 5 members)
+ *   · /api/climalytix/nwp?source=ecmwf OUR ECMWF ensemble archive (50-member mean to 360 h) —
+ *                                      days 1–10 and week 1 since the 2026-12-21 bake-off
+ *   · /api/climalytix/nwp?source=gefs  OUR GEFS archive (31-member mean + 5 members) — weeks
+ *                                      2–4, and the fallback when ECMWF has no run
  *   · data/precip/normals/             the nearest long-record rain gauge's normals
  *   · data/precip/calibration.json     the coefficients and their measured skill
  *   · /api/climalytix/rain-gauges      the run's weekly totals + normals at EVERY gauge, for
@@ -48,14 +51,13 @@ export function siteOffsetS(site, utcOffsetS) {
  * Returns { model, normalsFailed } — model is buildPrecipOutlook's answer.
  */
 export async function loadPrecipOutlook(site, { utcOffsetS, nowMs = Date.now(), base = 'data/precip' } = {}) {
-    const [nwp, normals, cal] = await Promise.all([
-        fetch(nwpPath({ ...site, source: 'gefs' }), { headers: { Accept: 'application/json' } })
-            .then((r) => (r.ok ? r.json() : null)).catch(() => null),
-        loadNormals(site, base),
-        getJson(`${base}/calibration.json`),
+    const nwp = (source) => fetch(nwpPath({ ...site, source }), { headers: { Accept: 'application/json' } })
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const [gefs, ecmwf, normals, cal] = await Promise.all([
+        nwp('gefs'), nwp('ecmwf'), loadNormals(site, base), getJson(`${base}/calibration.json`),
     ]);
     const today = isoDate(nowMs + siteOffsetS(site, utcOffsetS) * 1000);
-    const model = buildPrecipOutlook({ body: nwp, site, gauge: normals.gauge, samples: normals.samples, cal, today });
+    const model = buildPrecipOutlook({ body: gefs, ecmwf, site, gauge: normals.gauge, samples: normals.samples, cal, today });
     return { model, normalsFailed: !!normals.failed };
 }
 

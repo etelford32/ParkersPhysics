@@ -29,12 +29,14 @@ const ok = (name) => { n++; console.log('  ok', name); };
     let worst = 0, cases = 0;
     for (const c of fix.cases) {
         if (c.kind === 'daily') {
-            const r = dailyOutlook(cal, { lead: c.lead, lat: c.lat, ensMeanMm: c.ensMeanMm, climWet: c.climWet, climHeavy: c.climHeavy });
+            const r = dailyOutlook(cal, { lead: c.lead, lat: c.lat, ensMeanMm: c.ensMeanMm, climWet: c.climWet, climHeavy: c.climHeavy, model: c.model });
             assert.ok(r.ok, `daily case refused: ${r.reason}`);
+            if (c.forecast) assert.equal(r.forecast, c.forecast);
             worst = Math.max(worst, Math.abs(r.pWet - c.pWet), Math.abs(r.pHeavy - c.pHeavy), Math.abs(r.amountMm - c.amountMm));
         } else {
-            const r = weeklyOutlook(cal, { week: c.week, ensWeekMm: c.ensWeekMm, climWeekMm: c.climWeekMm });
+            const r = weeklyOutlook(cal, { week: c.week, ensWeekMm: c.ensWeekMm, climWeekMm: c.climWeekMm, model: c.model });
             assert.ok(r.ok, `weekly case refused: ${r.reason}`);
+            if (c.forecast) assert.equal(r.forecast, c.forecast);
             worst = Math.max(worst, Math.abs(r.below - c.below), Math.abs(r.near - c.near), Math.abs(r.above - c.above));
         }
         cases++;
@@ -43,7 +45,7 @@ const ok = (name) => { n++; console.log('  ok', name); };
     assert.ok(worst < 1e-9, `JS differs from the bake by ${worst}`);
     // Negative control: the normal entered as a probability, not its logit.
     let ctrl = 0;
-    for (const c of fix.cases.filter((c) => c.kind === 'daily')) {
+    for (const c of fix.cases.filter((c) => c.kind === 'daily' && c.model !== 'fallback')) {
         const row = cal.daily.find((r) => r.lead_day === c.lead);
         const w = row.wet[row.zoned ? zoneOf(c.lat) : 'all'];
         ctrl = Math.max(ctrl, Math.abs(sigmoid(w[0] + w[1] * Math.log1p(c.ensMeanMm) + w[2] * c.climWet) - c.pWet));

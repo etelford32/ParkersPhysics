@@ -106,4 +106,78 @@ const site = { lat: 40, lon: -105 };
     ok('no gauge ⇒ no-normal; a hole ⇒ no-forecast for that day and its week; archive down ⇒ state down');
 }
 
+// 5 ── two models (calibration v3): each answers only on its own mean, at its own lead ──
+{
+    // A v3-shaped calibration from the real one: days 1–10 and week 1 "fitted on ECMWF"
+    // (the real coefficients, nudged so the two models give DIFFERENT odds for the same
+    // total), with the real GEFS rows kept whole as the fallback.
+    const v3 = JSON.parse(JSON.stringify(cal));
+    const nudge = (w) => Object.fromEntries(Object.entries(w).map(([z, c]) => [z, [c[0] + 0.7, c[1], c[2]]]));
+    for (const r of v3.daily.filter((r) => r.wet)) {
+        const fb = { source: r.source, zoned: r.zoned, skill_oos: { ...r.skill_oos, bss_wet: r.skill_oos.bss_wet - 0.04 },
+                     wet: r.wet, heavy: r.heavy, amount_map: r.amount_map, forecast: 'gefs' };
+        Object.assign(r, { forecast: 'ecmwf', source: 'ecmwf', wet: nudge(r.wet), heavy: nudge(r.heavy), fallback: fb });
+    }
+    const w1 = v3.weekly[0];
+    w1.fallback = { source: w1.source, above: w1.above, below: w1.below, skill_oos: w1.skill_oos,
+                    top_tercile_reliability: w1.top_tercile_reliability, tilt_min: w1.tilt_min, forecast: 'gefs' };
+    Object.assign(w1, { forecast: 'ecmwf', source: 'ecmwf', above: [w1.above[0] + 0.5, w1.above[1]] });
+
+    const eLeads = Array.from({ length: 60 }, (_, i) => 6 * (i + 1));          // 6 … 360
+    const ecmwfBody = (dayOffset, mm) => ({ run: 'e', runMs: runMs + dayOffset * 86_400_000, leadsH: eLeads, freshness: 'fresh',
+                                            series: { precipMm: eLeads.map(() => mm) } });
+    // ECMWF one day NEWER than GEFS (the usual case: it lands ~08:30 UT the same day), 2 mm / 6 h
+    const m = buildPrecipOutlook({ body, ecmwf: ecmwfBody(1, 2.0), site, gauge, samples, cal: v3, today: '2026-12-08' });
+    assert.equal(m.days[0].date, '2026-12-08', 'days are anchored on the ECMWF run (Dec 7) + 1');
+    for (const d of m.days) {
+        assert.equal(d.forecast, 'ecmwf'); assert.equal(d.fallback, false); assert.equal(d.modelLead, d.lead);
+        assert.equal(d.ensMeanMm, 8, 'ECMWF\'s own daily total');
+        assert.deepEqual(d.outlook, dailyOutlook(v3, { lead: d.lead, lat: 40, ensMeanMm: 8, climWet: 0.3, climHeavy: 0.04, model: 'primary' }));
+        // NEGATIVE CONTROL: the same lead's ECMWF coefficients on the GEFS total is a different number
+        const cross = dailyOutlook(v3, { lead: d.lead, lat: 40, ensMeanMm: 4, climWet: 0.3, climHeavy: 0.04 });
+        assert.ok(Math.abs(cross.pWet - d.outlook.pWet) > 1e-3, 'the control must differ');
+    }
+    // weeks stay on GEFS's run dates; week 1's ECMWF leads would be 0–6 (not the bake's week), so GEFS's fallback answers
+    assert.equal(m.weeks[0].from, '2026-12-07');
+    assert.equal(m.weeks[0].forecast, 'gefs'); assert.equal(m.weeks[0].fallback, true);
+    assert.deepEqual(m.weeks[0].outlook, weeklyOutlook(v3, { week: 1, ensWeekMm: 28, climWeekMm: 12, model: 'fallback' }));
+    assert.equal(m.weeks[1].forecast, 'gefs'); assert.equal(m.weeks[1].fallback, false);
+    assert.equal(m.runs.ecmwf.runMs, runMs + 86_400_000); assert.equal(m.runs.gefs.runMs, runMs);
+
+    // Same run date: week 1 is ECMWF's own 7 days
+    const same = buildPrecipOutlook({ body, ecmwf: ecmwfBody(0, 2.0), site, gauge, samples, cal: v3, today: '2026-12-08' });
+    assert.equal(same.weeks[0].forecast, 'ecmwf'); assert.equal(same.weeks[0].fallback, false);
+    assert.deepEqual(same.weeks[0].outlook, weeklyOutlook(v3, { week: 1, ensWeekMm: 56, climWeekMm: 12, model: 'primary' }));
+
+    // ECMWF down: GEFS answers every day from its own fallback rows, at its own leads, and says so
+    const down = buildPrecipOutlook({ body, ecmwf: { series: null, reasons: ['no_run_published'] }, site, gauge, samples, cal: v3, today: '2026-12-08' });
+    assert.equal(down.days[0].date, '2026-12-07', 'anchored on the GEFS run when ECMWF has none');
+    for (const d of down.days) {
+        assert.equal(d.forecast, 'gefs'); assert.equal(d.fallback, true);
+        assert.deepEqual(d.outlook, dailyOutlook(v3, { lead: d.lead, lat: 40, ensMeanMm: 4, climWet: 0.3, climHeavy: 0.04, model: 'fallback' }));
+        assert.equal(d.skill.bss, v3.daily[d.lead - 1].fallback.skill_oos.bss_wet, 'the fallback carries its OWN (lower) skill');
+    }
+    assert.deepEqual(down.down.ecmwf, ['no_run_published']);
+    // GEFS down, ECMWF up: days still answered; weeks 2–4 refuse (ECMWF's open data stops at 360 h)
+    const gdown = buildPrecipOutlook({ body: { series: null, reasons: ['no_run_published'] }, ecmwf: ecmwfBody(0, 2.0), site, gauge, samples, cal: v3, today: '2026-12-08' });
+    assert.equal(gdown.state, 'ok');
+    assert.ok(gdown.days.every((d) => d.forecast === 'ecmwf' && d.outlook.ok));
+    assert.equal(gdown.weeks[0].forecast, 'ecmwf');
+    assert.ok(gdown.weeks.slice(1).every((w) => !w.outlook.ok && w.outlook.reason === 'no-forecast'));
+    // A v2 (all-GEFS) calibration with an ECMWF body: ECMWF is never used — nothing is calibrated on it
+    const v2 = buildPrecipOutlook({ body, ecmwf: ecmwfBody(1, 2.0), site, gauge, samples, cal, today: '2026-12-08' });
+    assert.ok(v2.days.every((d) => d.forecast === 'gefs' && !d.fallback && d.modelLead === d.lead), 'anchored on GEFS, every day its own lead');
+    assert.deepEqual(v2.days.map((d) => d.outlook), m.days.map((_, i) => dailyOutlook(cal, { lead: i + 1, lat: 40, ensMeanMm: 4, climWet: 0.3, climHeavy: 0.04 })));
+    // and where days ARE anchored on ECMWF but a lead's row is GEFS-fitted, GEFS answers at ITS lead for that date
+    const mixed = JSON.parse(JSON.stringify(v3));
+    const r5 = mixed.daily[4]; Object.assign(r5, r5.fallback); delete r5.fallback;     // lead 5: GEFS-fitted only
+    const mm = buildPrecipOutlook({ body, ecmwf: ecmwfBody(1, 2.0), site, gauge, samples, cal: mixed, today: '2026-12-08' });
+    const d4 = mm.days[3];                                                              // Dec 11: ECMWF lead 4 (ECMWF-fitted)
+    assert.equal(d4.forecast, 'ecmwf');
+    const d12 = mm.days.find((x) => x.date === '2026-12-12');                           // ECMWF lead 5 is GEFS-fitted ⇒ not ECMWF;
+    assert.deepEqual([d12.forecast, d12.fallback, d12.modelLead], ['gefs', true, 6]);   // GEFS lead 6's fallback row answers
+    assert.deepEqual(d12.outlook, dailyOutlook(mixed, { lead: 6, lat: 40, ensMeanMm: 4, climWet: 0.3, climHeavy: 0.04, model: 'fallback' }));
+    ok('two models: ECMWF rows only on ECMWF totals, GEFS rows (or the fallback) only on GEFS totals, each at its own lead');
+}
+
 console.log(`climalytix-precip-site: ${n} checks passed`);

@@ -76,7 +76,7 @@ test('NEGATIVE CONTROL: no GEFS run ⇒ the card says so and draws no odds', asy
     const r = await rain(page);
     expect(r.state).toBe('down');
     expect(r.why).toBe('no_run_published');
-    await expect(page.locator('#cx-rain .cx-rn-down')).toContainText('no GEFS run has been ingested yet');
+    await expect(page.locator('#cx-rain .cx-rn-down')).toContainText('no ensemble run has been ingested yet');
     await expect(page.locator('#cx-rain .cx-rn-day')).toHaveCount(0);
     await expect(page.locator('#cx-rain .cx-rn-week')).toHaveCount(0);
     expect(errors).toEqual([]);
