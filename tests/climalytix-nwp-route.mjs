@@ -272,10 +272,35 @@ await ok('source=gefs reads the GEFS archive (its own pointer, its own freshness
     assert.equal(d.source, 'climalytix-gefs');
     assert.match(d.note, /GEFS archive/);
     assert.equal((await call('lat=40&lon=-105&source=gefs&grid=0p25')).status, 400, 'GEFS is 0.5° only');
-    assert.equal((await call('lat=40&lon=-105&source=ecmwf')).status, 400);
+    assert.equal((await call('lat=40&lon=-105&source=icon')).status, 400, 'an unknown source is a 400');
     const { nwpPath } = await import('../js/climalytix/point-tile.js');
     assert.equal(nwpPath({ lat: 40, lon: -105.25, source: 'gefs' }), '/api/climalytix/nwp?lat=40.00&lon=-105.25&source=gefs');
     assert.equal(nwpPath({ lat: 40, lon: -105.25 }), '/api/climalytix/nwp?lat=40.00&lon=-105.25', 'the GFS URL is unchanged');
+});
+
+await ok('source=ecmwf reads the ECMWF archive with its OWN limits (fresh 36 h, not GEFS\'s 54 h); nothing published says so', async () => {
+    const { RUN_LIMITS, nwpPath } = await import('../js/climalytix/point-tile.js');
+    assert.ok(RUN_LIMITS.ecmwf.fresh < RUN_LIMITS.gefs.fresh, 'ECMWF lands ~8.5 h after run time, GEFS ~27 h');
+    for (const [ageH, want] of [[20, 'fresh'], [40, 'stale'], [70, 'expired']]) {
+        const runMs = Date.now() - ageH * 3600_000;
+        resetBucket({ runMs, publish: false });
+        const m = { ...man, runMs, source: 'ecmwf', grid: '0p50' };
+        objects.set('fixture/manifest.json.gz', gzipSync(JSON.stringify(m)));
+        objects.set('climalytix/nwp/ecmwf/0p50/latest.json.gz',
+            gzipSync(JSON.stringify({ schema: 'climalytix.latest.v1', run: m.run, runMs, manifest: 'fixture/manifest.json.gz' })));
+        const e = await call('lat=40.00&lon=-105.25&source=ecmwf');
+        assert.equal(e.status, 200);
+        assert.equal(e.body.source, 'climalytix-ecmwf');
+        assert.equal(e.body.freshness, want, `${ageH} h old`);
+        assert.ok(requests.some((r) => r.key === 'climalytix/nwp/ecmwf/0p50/latest.json.gz'));
+        assert.ok(!requests.some((r) => r.key.startsWith('climalytix/nwp/gefs/')), 'never borrows the GEFS archive');
+    }
+    resetBucket({ publish: false });
+    const d = (await call('lat=40&lon=-105&source=ecmwf')).body;
+    assert.equal(d.series, null);
+    assert.match(d.note, /ECMWF archive/);
+    assert.equal((await call('lat=40&lon=-105&source=ecmwf&grid=0p25')).status, 400, 'the ECMWF archive is 0.5° only');
+    assert.equal(nwpPath({ lat: 40, lon: -105.25, source: 'ecmwf' }), '/api/climalytix/nwp?lat=40.00&lon=-105.25&source=ecmwf');
 });
 
 console.log(`\n${passed} passed`);

@@ -460,6 +460,10 @@
       "destination": "/for-operators.html"
     },
     {
+      "source": "/validation",
+      "destination": "/validation.html"
+    },
+    {
       "source": "/educators",
       "destination": "/for-educators.html"
     },

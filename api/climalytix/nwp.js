@@ -1,5 +1,5 @@
 /**
- * Vercel Edge Function: /api/climalytix/nwp?lat=&lon=[&grid=0p25][&source=gfs|gefs]
+ * Vercel Edge Function: /api/climalytix/nwp?lat=&lon=[&grid=0p25][&source=gfs|gefs|ecmwf]
  *
  * One site's forecast from OUR OWN archive — the newest GFS run the ingest
  * worker (scripts/climalytix_ingest/gfs.py, on GitHub Actions) wrote to R2 as
@@ -21,6 +21,11 @@
  * the 31-member mean + five members, 6-hourly to 840 h, 0.5°) through the SAME
  * reader — the precipitation outlook's input. Its freshness limits are its own
  * (point-tile.js RUN_LIMITS: a GEFS 00z run is ~27 h old when it is complete).
+ *
+ * `source=ecmwf` reads the ECMWF ensemble precipitation archive
+ * (scripts/climalytix_ingest/ecmwf.py: the 50-member mean, 6-hourly to 360 h, 0.5°,
+ * ECMWF open data CC BY 4.0) — the daily rain outlook's input since it beat GEFS in
+ * the 2026-12-21 bake-off.
  */
 import { jsonOk, jsonError } from '../_lib/responses.js';
 import { R2_CONFIGURED } from '../_lib/r2-archive.js';
@@ -38,7 +43,7 @@ export default async function handler(req) {
     if (q.error) return jsonError('bad_request', q.error, { status: 400 });
     const source = url.searchParams.get('source') || 'gfs';
     const src = NWP_SOURCES[source];
-    if (!src) return jsonError('bad_request', 'source must be gfs or gefs', { status: 400 });
+    if (!src) return jsonError('bad_request', 'source must be gfs, gefs or ecmwf', { status: 400 });
     const grid = url.searchParams.get('grid') || src.grid;
     if (!GRIDS.has(grid) || !src.grids.includes(grid)) {
         return jsonError('bad_request', `grid must be one of ${src.grids.join(', ')} for ${source}`, { status: 400 });

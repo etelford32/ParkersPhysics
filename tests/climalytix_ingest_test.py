@@ -649,6 +649,138 @@ def _():
         os.environ.update(saved[2])
 
 
+ECFIX = FIX / 'ecmwf'
+
+
+@ok('ECMWF index: exactly the 50 perturbed tp members are read — the 2025 control and every tprate line are not')
+def _():
+    """The REAL tp + tprate lines of two ECMWF open-data indexes (2025-01-01 24 h, which
+    still carries the control; 2026-09-30 6 h, which does not). tprate is the near-miss
+    name. Negative controls: a 49-member index and a duplicated member are refused."""
+    import ecmwf as W
+    for name, ncf in (('20250101000000-24h', 1), ('20260930000000-6h', 0)):
+        text = gzip.decompress((ECFIX / f'{name}-enfo-ef.tp.index.gz').read_bytes()).decode()
+        rows = [json.loads(l) for l in text.splitlines()]
+        assert sum(r['param'] == 'tp' and r['type'] == 'cf' for r in rows) == ncf
+        assert any(r['param'] == 'tprate' for r in rows)
+        rng = W.tp_ranges(text)
+        assert len(rng) == 50 and all(b >= a for a, b in rng)
+        pf = {(int(r['_offset']), int(r['_offset']) + int(r['_length']) - 1)
+              for r in rows if r['param'] == 'tp' and r['type'] == 'pf'}
+        assert set(rng) == pf
+    lines = text.splitlines()
+    tp_pf = [l for l in lines if '"param": "tp"' in l and '"type": "pf"' in l]
+    for bad in ('\n'.join(tp_pf[:-1]), '\n'.join(tp_pf[:-1] + [tp_pf[0]])):
+        try:
+            W.tp_ranges(bad)
+        except ValueError:
+            continue
+        raise AssertionError('a short or duplicated member list was accepted')
+
+
+@ok('ECMWF grid: 0.25 deg from 180E -> 0.5 deg from 0E, by subsampling, a planted cell lands on its longitude')
+def _():
+    """A canonical 0.25 deg field as grid.orient returns ECMWF's (lon0 180): plant a value
+    at 37.5N 90.5E and at 10S 200E. After half_degree they must sit at those lat/lon on
+    GEFS's 0.5 deg layout (row 0 = 90N, col 0 = 0E). Negative control: the same field
+    taken as if column 0 were 0E puts the 90.5E cell at 270.5E."""
+    import ecmwf as W
+    meta = {'ni': 1440, 'nj': 721, 'lat0': 90.0, 'dlat': 0.25, 'lon0': 180.0, 'dlon': 0.25}
+    f = np.zeros((721, 1440), np.float32)
+    def put(lat, lon, v):
+        f[int(round((90 - lat) / 0.25)), int(round(((lon - 180) % 360) / 0.25))] = v
+    put(37.5, 90.5, 7.0); put(-10.0, 200.0, 3.0)
+    out, m = W.half_degree(f, meta)
+    assert out.shape == (361, 720) and m == {'ni': 720, 'nj': 361, 'lat0': 90.0, 'dlat': 0.5, 'lon0': 0.0, 'dlon': 0.5}
+    assert out[int((90 - 37.5) / 0.5), int(90.5 / 0.5)] == 7.0
+    assert out[int((90 + 10) / 0.5), int(200 / 0.5)] == 3.0
+    assert out.sum() == 10.0, 'subsampled, never averaged'
+    wrong = f[::2, ::2]
+    assert wrong[int((90 - 37.5) / 0.5), int(270.5 / 0.5)] == 7.0
+    try:
+        W.half_degree(f[::2, ::2], {**meta, 'ni': 720, 'nj': 361, 'dlat': 0.5, 'dlon': 0.5})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('a grid that is not ECMWF 0.25 deg was accepted')
+
+
+@ok('ECMWF accumulations: 6 h amounts are differences of the means, clamped at 0, and a missing step costs BOTH neighbours')
+def _():
+    import ecmwf as W
+    z = lambda v: np.full((2, 2), v, float)
+    means = {0: z(0), 6: z(0.002), 12: z(0.0019999), 24: z(0.010)}
+    a = W.six_hour_amounts(means, [6, 12, 18, 24])
+    assert np.allclose(a[6], 2.0) and np.all(a[12] == 0.0)
+    assert a[18] is None and a[24] is None, 'no 18 h step: neither (12,18] nor (18,24] may be guessed'
+
+
+@ok('ECMWF worker end to end: real index lines, stubbed bytes — the 50-member mean, 6 h buckets, gaps named')
+def _():
+    """ecmwf.run_ingest with HTTP and the decoder stubbed: every member m at step L
+    decodes to (L/1000)*(1 + (m - 25.5)/100) m, so the 50-member mean is exactly L/1000
+    and each 6 h bucket is 6 mm. Then the 12 h step's index is withheld: the 6-12 and
+    12-18 buckets must both be gaps with reasons, the run still publishes (2 of 3
+    missing is under the 0.7 threshold set here) and the 0-6 bucket is untouched."""
+    import os
+    import tempfile
+    import types
+    import ecmwf as W
+    text = gzip.decompress((ECFIX / '20260930000000-6h-enfo-ef.tp.index.gz').read_bytes()).decode()
+    pf = [json.loads(l) for l in text.splitlines() if '"param": "tp"' in l and '"type": "pf"' in l]
+    by_off = {int(r['_offset']): int(r['number']) for r in pf}
+
+    def make_get(drop):
+        def http_get(url, rng=None, retries=4, timeout=60):
+            L = int(__import__('re').search(r'-(\d+)h-enfo-ef', url).group(1))
+            if url.endswith('.index'):
+                return None if L in drop else text.replace('"step": "6"', f'"step": "{L}"').encode()
+            a = int(rng.split('=')[1].split('-')[0])
+            return json.dumps({'m': by_off[a], 'L': L}).encode()
+        return http_get
+
+    class FakeEc:
+        def codes_new_from_message(self, raw): return json.loads(raw)
+        def codes_release(self, h): pass
+        def codes_get(self, h, k): return {'shortName': 'tp', 'units': 'm', 'stepRange': f"0-{h['L']}"}[k]
+
+    def from_handle(h, ec):
+        v = (h['L'] / 1000.0) * (1 + (h['m'] - 25.5) / 100.0)
+        return (np.full((721, 1440), v, np.float32),
+                {'ni': 1440, 'nj': 721, 'lat0': 90.0, 'dlat': 0.25, 'lon0': 180.0, 'dlon': 0.25})
+
+    saved = (W.G0.http_get, W.Gr.from_handle, {k: os.environ.pop(k) for k in list(os.environ) if k.startswith('R2_')})
+    W.Gr.from_handle = from_handle
+    import sys as _s
+    _s.modules['eccodes'] = FakeEc()
+    try:
+        for drop in (set(), {12}):
+            W.G0.http_get = make_get(drop)
+            with tempfile.TemporaryDirectory() as out:
+                args = types.SimpleNamespace(run='2026093000', max_lead=18, tile=20, keep=2, workers=3,
+                                             upload_workers=2, max_missing_frac=0.7, out=out)
+                assert W.run_ingest(args) == 0
+                root = pathlib.Path(out) / W.ARCHIVE_ROOT / '0p50' / '20260930T00Z'
+                man = json.loads(gzip.decompress((root / 'manifest.json.gz').read_bytes()))
+                assert man['source'] == 'ecmwf' and man['grid'] == '0p50' and man['leadsH'] == [6, 12, 18]
+                assert (man['lon0'], man['dlon'], man['ni'], man['nj']) == (0.0, 0.5, 720, 361)
+                assert man['vars'][0]['id'] == 'precipMm' and 'CC BY 4.0' in man['licence']
+                raw = np.frombuffer((root / 't' / 'r00-c00.i16').read_bytes(), dtype='<i2')
+                cell = T.dequantise(raw[:3], 0.01, 0.0)
+                if not drop:
+                    assert man['missing'] == [] and np.allclose(cell, 6.0, atol=0.005), cell
+                else:
+                    assert {(m['leadH'], m['reason']) for m in man['missing']} == {
+                        (12, 'index-missing'), (18, 'neighbour-step-missing')}
+                    assert np.isclose(cell[0], 6.0, atol=0.005) and np.isnan(cell[1]) and np.isnan(cell[2])
+        args.run = '2026093012'
+        assert W.run_ingest(args) == 3, 'only the 00z run is ingested'
+    finally:
+        W.G0.http_get, W.Gr.from_handle = saved[0], saved[1]
+        _s.modules.pop('eccodes', None)
+        os.environ.update(saved[2])
+
+
 GWFIX = ROOT / 'tests' / 'fixtures' / 'precip' / 'gauge-weeks'
 
 

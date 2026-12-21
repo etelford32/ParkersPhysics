@@ -32,24 +32,24 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.json">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Parkers Physics — Watch Space Weather Happen. Live.</title>
+<title>Parkers Physics — Physics You Can Check</title>
 <link rel="canonical" href="https://parkersphysics.com/">
 <meta property="og:site_name" content="Parkers Physics">
 <meta property="og:url" content="https://parkersphysics.com/">
-<meta property="og:image:alt" content="Parkers Physics — live space weather simulations">
+<meta property="og:image:alt" content="Parkers Physics — physics you can check">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Parkers Physics — Watch Space Weather Happen. Live.">
-<meta name="twitter:description" content="Your sky's space-weather risks, live: aurora odds for your location, NOAA storm scales, satellite drag and GPS impact — driven by live NASA and NOAA satellite data. Free to start.">
+<meta name="twitter:title" content="Parkers Physics — Physics You Can Check">
+<meta name="twitter:description" content="Simulations of the Sun, Earth, Mars and deep space on live NASA and NOAA data, tested against JPL, NOAA and real storms — with the receipts published. Free in your browser.">
 <meta name="twitter:image" content="https://parkersphysics.com/static/og/index.jpg">
 
-<meta name="description" content="Your sky's space-weather risks, live: aurora odds for your exact location, NOAA storm scales, satellite drag and GPS impact — driven by live NASA and NOAA satellite data, validated against the May 2024 Gannon G5 superstorm.">
+<meta name="description" content="Simulations of the Sun, Earth, Mars and deep space on live NASA and NOAA data — built on published models and tested against JPL's DE440 ephemeris, Vallado's SGP4 test set and real storms, with the receipts published. Free in your browser.">
 <meta name="theme-color" content="#03010e">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Parkers Physics">
-<meta property="og:title" content="Parkers Physics — Watch Space Weather Happen. Live.">
-<meta property="og:description" content="Your sky's space-weather risks, live: aurora odds for your location, NOAA storm scales, satellite drag and GPS impact — driven by live NASA and NOAA satellite data. Free to start.">
+<meta property="og:title" content="Parkers Physics — Physics You Can Check">
+<meta property="og:description" content="Simulations of the Sun, Earth, Mars and deep space on live NASA and NOAA data, tested against JPL, NOAA and real storms — with the receipts published. Free in your browser.">
 <meta property="og:image" content="https://parkersphysics.com/static/og/index.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -141,6 +141,8 @@ img{display:block}
 .hero-h1 .lp-t2{display:block;margin-top:.12em;background:linear-gradient(100deg,#8ff0ff 0%,#9d3aff 48%,#ff1f9c 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;filter:drop-shadow(0 0 22px rgba(157,58,255,.45))}
 .hero-sub{font-size:clamp(.9rem,1.25vw,1.04rem);color:var(--fg-3);line-height:1.6;max-width:68ch;transition:opacity .35s ease}
 .hero-sub em{font-style:normal;color:var(--fg-1)}
+.hero-sub a{color:var(--fg-1);text-decoration:underline;text-decoration-color:rgba(143,240,255,.55);text-underline-offset:3px;white-space:nowrap}
+.hero-sub a:hover{text-decoration-color:currentColor}
 #hero.lp-title-pending .hero-h1,#hero.lp-title-pending .hero-sub{opacity:0}
 /* Telemetry strip: four derived numbers (js/home-launchpad-model.js
    launchpadStats) — the dense line under a roomy title. */
@@ -827,7 +829,7 @@ html.theme-light #cta-rail .rail-x:hover{color:var(--pl-text-1)}
                     tests/home-launchpad.mjs pins it to FIXTURE_IDS, the
                     catalogue titles/hrefs and the model's copy.
        • THE LOG  — newest entries → recent-development.html, + the hubs.
-     The H1 is the home_title_v2 experiment's control (js/home-title-variants.js)
+     The H1 is the home_title_v3 experiment's control (js/home-title-variants.js)
      — reword it only through a new experiment. The ask group is ONE ask
      (Google sign-up) plus one free simulation; see the note on it below. -->
 <section id="hero" class="lp" aria-label="Newest simulations and the real-time worlds">
@@ -835,9 +837,9 @@ html.theme-light #cta-rail .rail-x:hover{color:var(--pl-text-1)}
     <div class="lp-head" data-signup-scope>
       <div class="lp-head-copy">
         <div class="hero-badge" role="status">Live NASA &amp; NOAA data · updated every 60 seconds</div>
-        <h1 class="hero-h1" data-lp-title><span class="lp-t1" data-lp-t1>Explore the universe</span> <span class="lp-t2" data-lp-t2>as it is right now.</span></h1>
+        <h1 class="hero-h1" data-lp-title><span class="lp-t1" data-lp-t1>Physics you can</span> <span class="lp-t2" data-lp-t2>check.</span></h1>
         <script>
-        /* Hold the title transparent until the home_title_v2 variant is applied
+        /* Hold the title transparent until the home_title_v3 variant is applied
            (the module below), so a challenger arm never flashes the control
            copy. 900 ms backstop: a module that never arrives shows control. */
         (function () {
@@ -846,7 +848,7 @@ html.theme-light #cta-rail .rail-x:hover{color:var(--pl-text-1)}
           setTimeout(function () { h.classList.remove('lp-title-pending'); }, 900);
         })();
         </script>
-        <p class="hero-sub" data-lp-sub>Fly over Mars, watch today’s Sun erupt, follow a solar storm out to Earth — <em>dozens of simulations running on live NASA and NOAA data</em>. Free, in your browser.</p>
+        <p class="hero-sub" data-lp-sub>The Sun, Earth, Mars and deep space — <em>dozens of simulations on live NASA and NOAA data</em>, built on published models — and every check against JPL, NOAA and real storms is in the open. Free, in your browser. <a href="validation.html">See the receipts →</a></p>
         <dl class="lp-stats" data-lp-stats hidden></dl>
       </div>
       <!-- THE ASK (2026-11-22, owner request): one-tap sign-up ABOVE the
@@ -941,7 +943,7 @@ html.theme-light #cta-rail .rail-x:hover{color:var(--pl-text-1)}
   </div>
 </section>
 <script type="module">
-  // The title first: the home_title_v2 experiment (js/experiments.js) picks the
+  // The title first: the home_title_v3 experiment (js/experiments.js) picks the
   // headline + sub; control is the static markup. Then the launchpad itself —
   // the permanent tiles and every link above already work without it.
   import { experiments } from './js/experiments.js';
@@ -1265,7 +1267,7 @@ window.addEventListener('message', (e) => {
   <div class="section-inner">
     <div class="section-label fade-in">For researchers &amp; operators</div>
     <h2 class="section-h2 fade-in" id="methods-heading">Built like an instrument, not a demo</h2>
-    <p class="section-sub fade-in">Every simulation here names the model it runs, carries the data it runs on, and is pinned by a test you can read. Forecasts are locked before the event and scored against what actually arrived.</p>
+    <p class="section-sub fade-in">Every simulation here names the model it runs, carries the data it runs on, and is pinned by a test you can read. Forecasts are locked before the event and scored against what actually arrived. <a href="validation.html" data-funnel-cta="methods_validation">The full validation record, including where we are behind →</a></p>
     <div class="methods-grid">
 
       <article class="method fade-in" style="--m-acc:#8ff0ff">
@@ -1459,7 +1461,7 @@ window.addEventListener('message', (e) => {
       <div class="footer-brand">
         <img src="ParkersPhysics_logo2.jpg" alt="Parkers Physics logo" class="footer-brand-logo">
         <p class="footer-brand-name">Parkers Physics</p>
-        <p class="footer-tagline">Watch space weather happen. Live.</p>
+        <p class="footer-tagline">Physics you can check.</p>
         <p class="footer-attribution">&copy; 2026 Parkers Physics.<br>All rights reserved.</p>
       </div>
 
