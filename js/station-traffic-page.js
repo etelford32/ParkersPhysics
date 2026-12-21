@@ -109,18 +109,26 @@ function motionCell(v) {
     return `${r >= 0 ? 'opening' : 'closing'} ${Math.abs(r).toFixed(2)} km/s`;
 }
 
+/** Signed fixed-point that never prints "-0.000" for a value that rounds to zero. */
+function signedFixed(x, d) {
+    const t = x.toFixed(d);
+    if (Number(t) === 0) return (0).toFixed(d);
+    return (x > 0 ? '+' : '') + t;
+}
+
 function rowHtml(v, stationId) {
     const sel = S.sel && S.sel.norad === v.norad ? ' st-sel' : '';
     const fam = v.family ? `${esc(v.family.label)} · ${esc(v.family.role)} · ${esc(v.family.operator)}` : 'unidentified object';
     const warn = [];
     if (v.stale) warn.push(`elements ${v.ageDays.toFixed(1)} d old — position unreliable`);
     else if (v.status === 'at-station' && v.olderThanStation) warn.push('set older than the station’s');
+    const note = v.sharedElements ? '<span class="st-fam st-shared">catalogue gives it the station’s own element set</span>' : '';
     return `<tr class="st-row${sel}" data-norad="${v.norad}" data-station="${stationId}" tabindex="0">
-        <td><span class="st-name">${esc(v.name)}</span><span class="st-fam">${fam}</span>${warn.map((w) => `<span class="st-warn">${esc(w)}</span>`).join('')}</td>
+        <td><span class="st-name">${esc(v.name)}</span><span class="st-fam">${fam}</span>${note}${warn.map((w) => `<span class="st-warn">${esc(w)}</span>`).join('')}</td>
         <td>${chip(v.status)}</td>
         <td class="num">${T.formatRange(v.rangeKm)}</td>
-        <td class="num">${v.phaseDeg >= 0 ? '+' : ''}${v.phaseDeg.toFixed(v.rangeKm < 100 ? 3 : 1)}°</td>
-        <td class="num">${v.dOrbitHeightKm >= 0 ? '+' : ''}${v.dOrbitHeightKm.toFixed(1)} km</td>
+        <td class="num">${signedFixed(v.phaseDeg, v.rangeKm < 100 ? 3 : 1)}°</td>
+        <td class="num">${signedFixed(v.dOrbitHeightKm, 1)} km</td>
         <td class="num">${motionCell(v)}</td>
         <td class="num">${v.ageDays.toFixed(1)} d</td>
     </tr>`;

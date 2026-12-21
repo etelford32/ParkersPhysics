@@ -34,10 +34,17 @@
  * orbit normal.  Velocity comes from a central difference of the injected
  * propagator (±0.5 s), so a positions-only propagator is enough.
  *
- * THE THRESHOLDS ARE CHOSEN, NOT MEASURED (`CLASSIFY.verified: false`): the
- * scatter between a docked vehicle's element set and the station's has not
- * yet been measured on production data.  Re-check them against a day of real
- * `stations` responses before tightening anything.
+ * THE THRESHOLDS ARE CHOSEN; ONE REAL SNAPSHOT HAS BEEN MEASURED
+ * (`CLASSIFY.verified: false`).  CelesTrak's `stations` group of 2026-12-21
+ * (17 objects): every vehicle docked at the ISS (Soyuz MS-29, Progress MS-34/
+ * 35/36, Crew Dragon 13, Cygnus NG-25) carries the ISS's OWN element set —
+ * same epoch, same numbers — so its range is exactly 0; Tianzhou-10 and
+ * Shenzhou-24 share one set 15 h older than Tianhe's and sit 0.82 km from it.
+ * So "docked" in the catalogue mostly means "given the station's elements",
+ * which `sharedElements` reports as a fact.  30 km / 0.6° are far wider than
+ * that scatter; they are kept wide for vehicles in free flight near the
+ * station, which this snapshot did not contain.  Re-measure on a day with a
+ * vehicle arriving or leaving before tightening anything.
  *
  * Name recognition is a CANDIDATE LIST (CelesTrak's object names are written
  * by the 18th SDS and are not a published schema).  A name the list misses is
@@ -68,9 +75,12 @@ export const STATUS = Object.freeze({
 
 export const STATIONS = Object.freeze([
     Object.freeze({ id: 'iss', label: 'ISS', name: 'International Space Station', norad: 25544,
-        names: [/^ISS \(ZARYA\)$/i], modulePrefix: /^ISS \(/i }),
+        names: [/^ISS \(ZARYA\)$/i], modulePrefix: /^ISS \(/i,
+        // Modules CelesTrak names WITHOUT the station prefix (measured 2026-12-21:
+        // "POISK" is the MRM-2 module, listed beside "ISS (NAUKA)").
+        moduleNames: [/^POISK$/i] }),
     Object.freeze({ id: 'css', label: 'Tiangong', name: 'Tiangong (China Space Station)', norad: 48274,
-        names: [/^CSS \(TIANHE\)$/i], modulePrefix: /^CSS \(/i }),
+        names: [/^CSS \(TIANHE\)$/i], modulePrefix: /^CSS \(/i, moduleNames: [] }),
 ]);
 
 /** Visiting-vehicle families.  ORDER MATTERS: crew Dragon before Dragon. */
@@ -91,6 +101,11 @@ export const VEHICLE_FAMILIES = Object.freeze([
       names: [/^SOYUZ[- ]?MS/i, /^SOYUZ\b/i] },
     { id: 'progress',     label: 'Progress',     role: 'cargo', operator: 'Roscosmos',  home: 'iss',
       names: [/^PROGRESS[- ]?MS/i, /^PROGRESS\b/i] },
+    // A Shenzhou leaves its ORBITAL MODULE in orbit when it comes home
+    // ("SZ-21 MODULE", measured 2026-12-21) — a discarded part, not a
+    // spacecraft.  Before the Shenzhou pattern, which would take it.
+    { id: 'shenzhou-om',  label: 'Shenzhou orbital module', role: 'left in orbit', operator: 'CMSA', home: 'css',
+      names: [/^(SHENZHOU|SZ)-?\s*\d+\b.*\bMODULE\b/i] },
     { id: 'shenzhou',     label: 'Shenzhou',     role: 'crew',  operator: 'CMSA',       home: 'css',
       names: [/^SHENZHOU\b/i, /^SZ-\d+/i] },
     { id: 'tianzhou',     label: 'Tianzhou',     role: 'cargo', operator: 'CMSA',       home: 'css',
@@ -128,7 +143,8 @@ export function stationOf(rec) {
 export function classifyName(name) {
     const n = String(name ?? '').trim();
     for (const s of STATIONS) {
-        if (s.modulePrefix.test(n) && !/\bDEB\b|\bOBJECT\b/i.test(n)) {
+        if ((s.modulePrefix.test(n) || s.moduleNames.some((re) => re.test(n)))
+            && !/\bDEB\b|\bOBJECT\b/i.test(n)) {
             return { kind: 'module', station: s.id, family: null };
         }
     }
@@ -236,6 +252,14 @@ export function rangeTrack(positionAt, stationRec, vehicleRec, t0Ms, hours = 48,
  *   nowMs       the instant
  *   positionAt  (rec, ms) → [x,y,z] km TEME, or null
  */
+const ELEMENT_KEYS = ['epoch_ms', 'mean_motion', 'eccentricity', 'inclination', 'raan', 'arg_perigee', 'mean_anomaly'];
+
+/** True when two records carry the same element set (same epoch and elements). */
+export function sameElements(a, b) {
+    if (!a || !b) return false;
+    return ELEMENT_KEYS.every((k) => Number.isFinite(a[k]) && a[k] === b[k]);
+}
+
 export function trafficSnapshot(records, nowMs, positionAt, C = CLASSIFY) {
     const recs = Array.isArray(records) ? records : [];
     const stations = [];
@@ -298,6 +322,9 @@ export function trafficSnapshot(records, nowMs, positionAt, C = CLASSIFY) {
             // A docked vehicle whose set is OLDER than the station's may be a
             // copy of an earlier station set, or simply not refitted since.
             olderThanStation: ageDays - (best.st.ageDays ?? 0) > 1,
+            // The catalogue gave this object the station's OWN element set
+            // (what CelesTrak does for docked vehicles — measured 2026-12-21).
+            sharedElements: sameElements(rec, best.st.rec),
             rec,
         };
         if (id.kind === 'vehicle') {

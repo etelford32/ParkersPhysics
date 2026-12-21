@@ -3,8 +3,9 @@
  *
  * Runs the REAL SGP4 kernel (js/sgp4-wasm, the committed binary) on
  * SYNTHETIC element sets built through the route's own normaliser
- * (api/_lib/omm.js).  CelesTrak is not reachable at build time, so no
- * production names or scatter are pinned here — see CLASSIFY.verified.
+ * (api/_lib/omm.js), and on ONE REAL CelesTrak `stations` response
+ * (tests/fixtures/station-traffic/celestrak-stations-2026-12-21.json, saved
+ * byte-exact — never hand-edit; sha256 pinned below).
  *
  * Every geometric claim is checked against something the kernel did not
  * compute itself: LVLH components against hand-built vectors, the
@@ -182,6 +183,64 @@ ok('formatting', () => {
     assert.equal(T.formatRange(0.25), '250 m');
     assert.equal(T.formatRange(12.34), '12.3 km');
     assert.equal(T.formatRange(12345), '12,345 km');
+});
+
+// ── the real catalogue (2026-12-21) ─────────────────────────────────────────
+const FIX = here('./fixtures/station-traffic/celestrak-stations-2026-12-21.json');
+const fixBytes = await readFile(FIX);
+const { createHash } = await import('node:crypto');
+const REAL = JSON.parse(fixBytes.toString('utf8')).map(normalizeOmmRecord).filter(Boolean);
+const REAL_NOW = Date.parse('2026-12-21T00:00:00Z');
+
+ok('real catalogue: fixture is the saved bytes, and every object normalises', () => {
+    assert.equal(createHash('sha256').update(fixBytes).digest('hex'),
+        '04e33902a17818f1d5350ab2628c474f03db0d2112af6f223899d5e99c2b660c');
+    assert.equal(REAL.length, 17);
+});
+
+ok('real catalogue: every docked vehicle is at its station, named, and none is unrecognised', () => {
+    const s = T.trafficSnapshot(REAL, REAL_NOW, positionAt);
+    const iss = s.stations.find((x) => x.id === 'iss');
+    const css = s.stations.find((x) => x.id === 'css');
+    assert.deepEqual(iss.visitors.map((v) => v.name).sort(),
+        ['CREW DRAGON 13', 'CYGNUS NG-25', 'PROGRESS-MS 34', 'PROGRESS-MS 35', 'PROGRESS-MS 36', 'SOYUZ-MS 29']);
+    assert.deepEqual(css.visitors.map((v) => v.name).sort(), ['SHENZHOU-24 (SZ-24)', 'TIANZHOU-10']);
+    for (const v of [...iss.visitors, ...css.visitors]) {
+        assert.equal(v.status, 'at-station', v.name);
+        assert.ok(v.family, v.name);
+    }
+    // POISK has no "ISS (" prefix; it is a module, never a visitor.
+    assert.deepEqual(iss.modules.sort(), ['ISS (NAUKA)', 'POISK']);
+    assert.deepEqual(css.modules.sort(), ['CSS (MENGTIAN)', 'CSS (WENTIAN)']);
+    assert.deepEqual(s.unrecognised, []);
+    assert.equal(T.classifyName('POISK').station, 'iss');
+});
+
+ok('real catalogue: the measured scatter — ISS visitors carry its own set, Tiangong 0.8 km', () => {
+    const s = T.trafficSnapshot(REAL, REAL_NOW, positionAt);
+    const iss = s.stations.find((x) => x.id === 'iss');
+    const css = s.stations.find((x) => x.id === 'css');
+    for (const v of iss.visitors) {
+        assert.equal(v.sharedElements, true, v.name);
+        assert.ok(v.rangeKm < 1e-3, `${v.name} ${v.rangeKm}`);   // ~2 mm measured
+    }
+    for (const v of css.visitors) {
+        assert.equal(v.sharedElements, false, v.name);
+        assert.ok(v.rangeKm > 0.5 && v.rangeKm < 1.5, `${v.name} ${v.rangeKm}`);
+        assert.ok(v.planeDeg < 0.01, `${v.name} ${v.planeDeg}`);
+    }
+    // The thresholds are wide of that scatter by design (see CLASSIFY).
+    assert.ok(T.CLASSIFY.atStationKm > 10 * Math.max(...css.visitors.map((v) => v.rangeKm)));
+});
+
+ok('real catalogue: a discarded Shenzhou orbital module is a part, not a spacecraft', () => {
+    const id = T.classifyName('SZ-21 MODULE');
+    assert.equal(id.family.id, 'shenzhou-om');
+    assert.equal(T.classifyName('SHENZHOU-24 (SZ-24)').family.id, 'shenzhou');
+    const s = T.trafficSnapshot(REAL, REAL_NOW, positionAt);
+    const m = s.elsewhere.find((x) => x.name === 'SZ-21 MODULE');
+    assert.equal(m.status, 'elsewhere');
+    assert.ok(!s.stations.some((st) => st.visitors.some((v) => v.name === 'SZ-21 MODULE')));
 });
 
 console.log(`station-traffic: ${passed} checks passed`);

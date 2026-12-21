@@ -140,11 +140,14 @@ table.st-table tr.st-row.st-sel td { background:rgba(120,160,255,.12); }
                 approaching; opening within <span data-k="departPhaseDeg"></span>° is departing. Two orbits share a
                 plane when their normals are within <span data-k="planeTolDeg"></span>°.</li>
             <li><b>The ETA is a coasting estimate.</b> Real rendezvous burns change it, sometimes by hours.</li>
-            <li><b>Docked vehicles' element sets</b> are often not refitted after docking, or are copies of an older
-                station set; propagated far from their epoch they drift away from the station on paper. A set older
-                than <span data-k="staleDays"></span> days is flagged, and the age of every set is shown.</li>
-            <li><b>These thresholds were chosen, not measured</b> — the scatter between a docked vehicle's elements and
-                the station's has not yet been measured on a run of real data.</li>
+            <li><b>Docked vehicles are usually given the station's own element set.</b> On the catalogue of
+                21 December 2026 all six vehicles at the ISS carried exactly the ISS's elements (range 0), and the two
+                at Tiangong shared a set 15 hours older than Tianhe's (0.8 km off). The page says when a vehicle
+                carries the station's set. A set older than <span data-k="staleDays"></span> days is flagged, and the
+                age of every set is shown.</li>
+            <li><b>The thresholds were chosen, then checked once</b> against that one catalogue: they are far wider than
+                the scatter it showed, on purpose, for vehicles flying free near a station — which that day had none
+                of. They will be re-checked on a day with an arrival or a departure.</li>
             <li><b>Names</b> are matched against a list of known vehicle names. An unnamed object close to a station
                 is still shown (as <i>unidentified</i>), never dropped.<span id="st-unrec"></span></li>
         </ul>

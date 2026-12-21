@@ -9,7 +9,12 @@
  * control — a dead feed draws no vehicle and says so.
  */
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { normalizeOmmRecord } from '../api/_lib/omm.js';
+
+// The REAL CelesTrak response of 2026-12-21 (never hand-edit).
+const REAL = JSON.parse(readFileSync(new URL('./fixtures/station-traffic/celestrak-stations-2026-12-21.json', import.meta.url), 'utf8'))
+    .map(normalizeOmmRecord).filter(Boolean);
 
 function payload(nowMs) {
     const epoch = new Date(nowMs - 3600e3).toISOString().replace('Z', '');
@@ -32,10 +37,12 @@ function payload(nowMs) {
     return { group: 'stations', count: satellites.length, satellites };
 }
 
-async function open(page, { dead = false } = {}) {
+async function open(page, { dead = false, real = false } = {}) {
+    if (real) await page.clock.setFixedTime(new Date('2026-12-21T00:00:00Z'));
+    const body = real ? { group: 'stations', count: REAL.length, satellites: REAL } : payload(Date.now());
     await page.route('**/api/celestrak/tle**', (route) => dead
         ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { message: 'upstream_unavailable' } }) })
-        : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload(Date.now())) }));
+        : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }));
     await page.goto('/station-traffic.html');
     await page.addStyleTag({ content: '.pp-consent-banner{display:none!important}' });
     await page.waitForFunction(() => window.__stationTraffic?.state.ready, null, { timeout: 30000 });
@@ -89,4 +96,15 @@ test('a dead feed draws no vehicle and says so (negative control)', async ({ pag
     await expect(page.locator('#st-feed')).toContainText('unavailable');
     await expect(page.locator('tr.st-row')).toHaveCount(0);
     await expect(page.locator('#st-iss')).toContainText('nothing is placed');
+});
+
+test('the real catalogue of 2026-12-21: eight vehicles at the two stations, modules not listed', async ({ page }) => {
+    await open(page, { real: true });
+    const iss = page.locator('#st-iss'), css = page.locator('#st-css');
+    await expect(iss.locator('tr.st-row')).toHaveCount(6);
+    await expect(css.locator('tr.st-row')).toHaveCount(2);
+    await expect(iss.locator('tr.st-row', { hasText: 'POISK' })).toHaveCount(0);
+    await expect(iss.locator('tr.st-row', { hasText: 'CREW DRAGON 13' })).toContainText('station’s own element set');
+    await expect(page.locator('#st-elsewhere-body')).toContainText('SZ-21 MODULE');
+    await expect(page.locator('#st-elsewhere-body')).toContainText('Shenzhou orbital module');
 });
