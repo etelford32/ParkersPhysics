@@ -8,9 +8,6 @@ name: nav-lint
 
 on:
   pull_request:
-  push:
-    branches: [main]
-
 permissions:
   contents: read
 
@@ -22,6 +19,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: local CI runner reads every workflow (local-first CI)
+        run: node tests/ci-local.mjs
       - name: nav structural lint
         run: node scripts/lint-nav.mjs
 

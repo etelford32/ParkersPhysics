@@ -23,30 +23,6 @@
 name: seafloor-kernels
 
 on:
-  push:
-    paths:
-      - 'js/seafloor/**'
-      - 'data/seafloor/**'
-      - 'js/earth-interior/plates.js'
-      - 'js/earth-interior/plates-model.js'
-      - 'js/earth-interior/slabs.js'
-      - 'data/earth-interior/plates-pb2002.json.gz'
-      - 'data/earth-interior/slab2.json.gz'
-      - 'tests/seafloor-kernels.mjs'
-      - 'tests/seafloor-srtm15.mjs'
-      - 'tests/seafloor-gravity.mjs'
-      - 'tests/seafloor-swath.mjs'
-      - 'tests/seafloor-survey.mjs'
-      - 'tests/seafloor-globe-view.mjs'
-      - 'scripts/build-seafloor-survey.mjs'
-      - 'tests/seafloor_multibeam_test.py'
-      - 'scripts/build-seafloor-multibeam.py'
-      - 'scripts/build-seafloor-gravity-scores.mjs'
-      - 'js/frequency-analysis.js'
-      - 'api/seafloor/**'
-      - 'tests/fixtures/seafloor/**'
-      - 'sea-floor.html'
-      - '.github/workflows/seafloor-kernels.yml'
   pull_request:
     paths:
       - 'js/seafloor/**'

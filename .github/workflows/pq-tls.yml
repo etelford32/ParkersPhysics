@@ -18,18 +18,6 @@ name: pq-tls
 on:
   schedule:
     - cron: '37 9 * * 1'   # Mondays 09:37 UT
-  push:
-    paths:
-      - 'js/crypto-inventory.js'
-      - 'api/_lib/pq-tls-probe.js'
-      - 'api/security/pq-tls.js'
-      - 'scripts/check-pq-tls.mjs'
-      - 'tests/pq-tls.mjs'
-      - 'api/auth/log-failure.js'
-      - 'tests/auth-failure-pepper.mjs'
-      - 'api/**/*.js'
-      - 'tests/supabase-keys.mjs'
-      - '.github/workflows/pq-tls.yml'
   pull_request:
     paths:
       - 'js/crypto-inventory.js'

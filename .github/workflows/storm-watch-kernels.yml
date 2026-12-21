@@ -13,12 +13,6 @@ on:
       - 'tests/storms-feed.mjs'
       - 'tests/storm-watch-model.mjs'
       - '.github/workflows/storm-watch-kernels.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'api/_lib/storms.js'
-      - 'js/storm-*.js'
-
 jobs:
   kernels:
     runs-on: ubuntu-latest

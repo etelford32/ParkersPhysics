@@ -28,19 +28,6 @@ on:
       - 'tests/mercury-controls.spec.js'
       - 'mercury.html'
       - '.github/workflows/mercury-kernels.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'js/mercury/**'
-      - 'js/moon-exosphere-model.js'
-      - 'js/moon-exosphere-hops.js'
-      - 'js/moon-craters.js'
-      - 'js/horizons.js'
-      - 'tests/mercury-kernels.mjs'
-      - 'tests/mercury.spec.js'
-      - 'tests/mercury-controls.spec.js'
-      - 'mercury.html'
-      - '.github/workflows/mercury-kernels.yml'
   workflow_dispatch:
 
 permissions:
@@ -65,6 +52,8 @@ jobs:
 
   browser:
     name: Mercury page + controls (Playwright, Chromium)
+    # Manual only (local-first CI, 2026-12-21): run locally with `node scripts/ci-local.mjs --browser`.
+    if: github.event_name == 'workflow_dispatch'
     # Pinned for the same reason as e2e-auth.yml: Playwright 1.56 cannot
     # install browsers on ubuntu 26.04.
     runs-on: ubuntu-24.04

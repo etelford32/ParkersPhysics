@@ -45,29 +45,6 @@ on:
       - 'js/earth-interior/seafloor-age.js'
       - 'data/earth-interior/seafloor-age.*'
       - '.github/workflows/chicxulub-kernels.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'js/chicxulub/**'
-      - 'js/chicxulub-page.js'
-      - 'js/volcano-engine.js'
-      - 'js/neo-space.js'
-      - 'tests/chicxulub.mjs'
-      - 'js/paleo/**'
-      - 'data/paleo/**'
-      - 'tests/paleo-rotations.mjs'
-      - 'scripts/build-chicxulub-paleo.mjs'
-      - 'js/deep-time/**'
-      - 'tests/deep-time-earth.mjs'
-      - 'tests/fixtures/paleo/**'
-      - 'tests/helpers/paleo-oracle.mjs'
-      - 'scripts/build-paleo-merdith.py'
-      - 'js/plate-history/rotations.js'
-      - 'js/plate-history/geotime.js'
-      - 'data/plate-history/rotations.json.gz'
-      - 'js/earth-interior/seafloor-age.js'
-      - 'data/earth-interior/seafloor-age.*'
-      - '.github/workflows/chicxulub-kernels.yml'
   workflow_dispatch:
 
 permissions:

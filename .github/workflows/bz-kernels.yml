@@ -13,38 +13,6 @@
 name: bz-kernels
 
 on:
-  push:
-    paths:
-      - 'js/bz/**'
-      - 'js/bz-engine-provider.js'
-      - 'js/bz-page.js'
-      - 'data/bz/**'
-      - 'api/cron/bz-archive.js'
-      - 'api/bz/**'
-      - 'vercel.json'
-      - 'scripts/bz-hindcast.mjs'
-      - 'js/dst-outlook.js'
-      - 'scripts/build-dst-outlook.mjs'
-      - 'data/ring-current/**'
-      - 'api/ring-current/dst-hourly.js'
-      - 'js/bz-planet-canvas.js'
-      - 'js/flux-rope-forecast.js'
-      - 'bz.html'
-      - 'js/ring-current-model.js'
-      - 'js/geomag/dipole.js'
-      - 'js/geomag/geospace.js'
-      - 'js/geomag/igrf.js'
-      - 'js/geomag/observatories.js'
-      - 'api/_lib/bz-ground-fetch.js'
-      - 'tests/helpers/bz-planted-ground.mjs'
-      - 'tests/helpers/bz-planted-wind.mjs'
-      - 'js/flux-rope-noise.js'
-      - 'api/_lib/bz-fetch.js'
-      - 'api/bz/**'
-      - 'tests/bz-*.mjs'
-      - 'tests/fixtures/bz/**'
-      - 'scripts/probe-bz-feeds.mjs'
-      - '.github/workflows/bz-kernels.yml'
   pull_request:
     paths:
       - 'js/bz/**'

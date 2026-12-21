@@ -15,15 +15,6 @@
 name: status-kernels
 
 on:
-  push:
-    paths:
-      - 'js/status-health.js'
-      - 'js/pipeline-registry.js'
-      - 'status.html'
-      - 'api/health.js'
-      - 'tests/status-health.mjs'
-      - 'tests/pipeline-registry.mjs'
-      - '.github/workflows/status-kernels.yml'
   pull_request:
     paths:
       - 'js/status-health.js'

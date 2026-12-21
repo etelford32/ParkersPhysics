@@ -30,20 +30,6 @@ name: decay-kernels
 # through the committed binary, so a rebuild must re-run them.
 
 on:
-  push:
-    paths:
-      - 'js/decay/**'
-      - 'js/operations/msis-drag.js'
-      - 'js/sgp4-wasm/**'
-      - 'tests/operations-msis-drag.mjs'
-      - 'tests/decay-*.mjs'
-      - 'tests/fleet-drag-outlook.mjs'
-      - 'tests/fleet-drag-outlook-fit.mjs'
-      - 'tests/fixtures/decay/**'
-      - 'tests/operations-fleet-io.mjs'
-      - 'js/operations/fleet-io.js'
-      - 'js/ring-current-model.js'
-      - '.github/workflows/decay-kernels.yml'
   pull_request:
     paths:
       - 'js/decay/**'
