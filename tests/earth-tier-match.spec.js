@@ -12,9 +12,10 @@ import { encodePng } from '../js/glo30.js';
  * lat/lon, `truth`), but each records it differently — VIIRS as it is, the
  * 30 m HLS looks with one gain/offset, our 10 m mosaic with another. The
  * window's own canvas is read at every 'earth-fine-inset' and compared, block
- * by block, with the truth: with `?tiermatch=1` both finer tiers must land on the VIIRS
- * colour. CONTROL: the default (matching off — opt-in, the owner's call) keeps each
- * tier's own colour and must miss.
+ * by block, with the truth: with `?tiermatch=down` both finer tiers must land on the VIIRS
+ * colour (CONTROL: `?tiermatch=0` keeps each tier's own colour and must miss).
+ * The DEFAULT is match UP: the 30 m tier through the baked tone curve
+ * (js/tier-looks-data.js), the 10 m tiles as recorded.
  */
 test.describe.configure({ timeout: 420_000 });
 
@@ -72,13 +73,21 @@ function routes() {
     ];
 }
 
-async function run(browser, query) {
+async function run(browser, query, expectSpec = null) {
     const page = await browser.newPage();
-    await page.addInitScript((TRUTH) => {
-        const truth = eval(TRUTH);
+    await page.addInitScript(([TRUTH, spec]) => {
+        const truth0 = eval(TRUTH);
+        // With `spec`, each tier is compared with what it should DRAW: its own
+        // recorded colour, through the tone curve where the spec says so.
+        const rec = (t, look) => t.map((v, ch) => Math.max(0, Math.min(255, Math.round((v - look.o[ch]) / look.g[ch]))));
+        const truthFor = (isS2) => !spec ? truth0 : (lat, lon) => {
+            const r = rec(truth0(lat, lon), isS2 ? spec.s2 : spec.hls);
+            return (!isS2 && spec.lut) ? r.map((v, ch) => spec.lut[ch][v]) : r;
+        };
         window.__tm = [];
         document.addEventListener('earth-fine-inset', async (e) => {
             const { canvas, bounds, s2, match } = e.detail;
+            const truth = truthFor(!!(s2 && s2.served > 0));
             const { srgbToLab, deltaE76 } = await import('/js/tier-match.js');
             const W = canvas.width, H = canvas.height, d = canvas.getContext('2d').getImageData(0, 0, W, H).data;
             const B = 32;
@@ -98,7 +107,7 @@ async function run(browser, query) {
             window.__tm.push({ s2: s2 ? { served: s2.served, tiles: s2.tiles, pending: s2.pending, match: s2.match } : null,
                 match, dE: n ? sum / n : NaN, blocks: n });
         });
-    }, TRUTH);
+    }, [TRUTH, expectSpec]);
     const errors = await boot(page, query, { clouds: false, routes: routes() });
     await page.evaluate(() => window.__evCameraMode.set('map', { lat: 38.02, lon: -98.02, heading: 0, pitch: -90, altM: 5_000 }));
     let last = null;
@@ -115,9 +124,9 @@ async function run(browser, query) {
     return { first30, last, lod, errors };
 }
 
-test('2.2: the 30 m and 10 m tiers land on the colour of the tier beneath (the default, off, keeps their own)', async ({ browser }) => {
-    const on = await run(browser, '?terrain3d=0&tiermatch=1');
-    const off = await run(browser, '?terrain3d=0');
+test('2.2 match DOWN (?tiermatch=down, not the default): the 30 m and 10 m tiers land on the colour beneath; off keeps their own', async ({ browser }) => {
+    const on = await run(browser, '?terrain3d=0&tiermatch=down');
+    const off = await run(browser, '?terrain3d=0&tiermatch=0');
     const f = (x) => (Number.isFinite(x) ? x.toFixed(2) : String(x));
     console.log(`matched: 30 m ΔE ${f(on.first30?.dE)} (${on.first30?.match?.reason ?? 'ok'}), 10 m ΔE ${f(on.last?.dE)} (${on.last?.s2?.match?.reason ?? 'ok'}, ${on.last?.s2?.served}/${on.last?.s2?.tiles} tiles)` +
         `; control: 30 m ΔE ${f(off.first30?.dE)}, 10 m ΔE ${f(off.last?.dE)}`);
@@ -133,4 +142,29 @@ test('2.2: the 30 m and 10 m tiers land on the colour of the tier beneath (the d
     expect(off.first30?.match?.reason).toBe('off');
     expect(off.first30.dE, 'control: 30 m keeps its own colour').toBeGreaterThan(3);
     expect(off.last.dE, 'control: 10 m keeps its own colour').toBeGreaterThan(3);
+});
+
+test('2.2 match UP (the default): the 30 m tier is drawn through the baked tone curve, the 10 m tiles as they are; ?tiermatch=0 draws both as published', async ({ browser }) => {
+    const { HLS_TO_S2_LUT } = await import('../js/tier-looks-data.js');
+    const lut = HLS_TO_S2_LUT.map(a => Array.from(a));
+    const toned = { hls: HLS, s2: S2, lut };
+    const asIs = { hls: HLS, s2: S2, lut: null };
+    const up = await run(browser, '?terrain3d=0', toned);
+    const upCtl = await run(browser, '?terrain3d=0', asIs);          // the default page judged as if NOT toned
+    const off = await run(browser, '?terrain3d=0&tiermatch=0', asIs);
+    const f = (x) => (Number.isFinite(x) ? x.toFixed(2) : String(x));
+    console.log(`up: 30 m ΔE to the toned colour ${f(up.first30?.dE)}, to its own ${f(upCtl.first30?.dE)}; 10 m ΔE to its own ${f(up.last?.dE)}` +
+        `; off: 30 m ${f(off.first30?.dE)}, 10 m ${f(off.last?.dE)}`);
+    console.log(up.lod);
+    expect(up.errors).toEqual([]);
+    expect(up.first30?.match?.ok, '30 m toned').toBe(true);
+    expect(up.first30.dE, '30 m drawn through the curve').toBeLessThan(1);
+    expect(up.last?.s2?.served).toBe(up.last?.s2?.tiles);
+    expect(up.last.dE, '10 m tiles untouched').toBeLessThan(1);
+    expect(up.lod).toMatch(/toned to the 10 m look \(pooled curve/);
+    // CONTROLS: the curve visibly moved the 30 m tier; off draws it as recorded
+    expect(upCtl.first30.dE, 'control: the toned 30 m tier is not its recorded colour').toBeGreaterThan(3);
+    expect(off.first30?.match?.reason).toBe('off');
+    expect(off.first30.dE, 'off: 30 m as recorded').toBeLessThan(1);
+    expect(off.last.dE, 'off: 10 m as recorded').toBeLessThan(1);
 });

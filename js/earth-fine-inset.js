@@ -32,9 +32,17 @@
  * seam appears between them, refitted as tiles arrive (every tile is redrawn
  * with the newest fit). A fit the kernel refuses leaves that tier as it is;
  * either way the result is reported in `match` and the readout says so.
- * OPT-IN (`match: true`, EarthView's `?tiermatch=1`): on real tiles it halves the
- * 10 m mosaic's contrast (js/tier-match.js header) and the reference look is the
- * owner's call.
+ * That per-window MATCH-DOWN is `match: 'down'` (EarthView's `?tiermatch=down`)
+ * and is NOT the default: on real tiles it halves the 10 m mosaic's contrast.
+ *
+ * THE DEFAULT IS 'up' (owner decision 2026-12-21: the tiers share the 10 m
+ * look): the 30 m composite is TONED to our 10 m mosaic's look through ONE
+ * baked per-channel curve (js/tier-looks-data.js, fitted from real tiles at 13
+ * places by scripts/build-tier-looks.mjs), applied after the median; the 10 m
+ * tiles and VIIRS are never touched. Measured on places the curve was not
+ * fitted to: median block ΔE to the 10 m look 16.2 → 8.7, but WORSE over
+ * bright desert (Sahara, Palm Jumeirah) — the curve is pooled, not local.
+ * `match: 'off'` (`?tiermatch=0`) draws the tiers as published.
  *
  * Nothing is invented: a pixel no satellite saw clearly enough is transparent.
  * The page never throws because of this module; a failed run leaves the
@@ -46,7 +54,8 @@ import {
     HLS_MAX_LEVEL, HLS_TILE_PX, HLS_MAX_LOOKS, HLS_MIN_LOOKS, HLS_MIN_LOOK_COVER,
     candidateLooks, hlsTileUrl, validFraction, medianComposite, tileAt,
 } from './hls-composite.js';
-import { pairBlocks, poolPairs, fitTierMatch, applyTierMatch } from './tier-match.js';
+import { pairBlocks, poolPairs, fitTierMatch, applyTierMatch, applyToneCurve } from './tier-match.js';
+import { HLS_TO_S2_LUT, TIER_LOOK_MEASURED_AT } from './tier-looks-data.js';
 
 /** Block sizes for the fit, in GROUND metres (several coarse pixels each). */
 export const MATCH_BLOCK_M = { viirs: 500, hls: 120 };
@@ -138,8 +147,8 @@ export function placeOn(a, b) {
 
 export class EarthFineInset {
     constructor({ activateSpanDeg = ACTIVATE_SPAN_DEG, maxTilesAcross = MAX_TILES_ACROSS, now = () => Date.now(),
-        s2 = true, s2Route = S2_ROUTE, match = false } = {}) {
-        this._match = match;
+        s2 = true, s2Route = S2_ROUTE, match = 'up' } = {}) {
+        this._match = match === true ? 'down' : (match || 'off');
         this._viirs = null;        // the last VIIRS window: { canvas, bounds }
         this._opts = { activateSpanDeg, maxTilesAcross, maxLevel: HLS_MAX_LEVEL };
         this._s2Opts = s2 ? { activateSpanDeg: S2_ACTIVATE_SPAN_DEG, maxTilesAcross: S2_MAX_TILES_ACROSS, maxLevel: Math.max(...S2_ZOOMS) } : null;
@@ -260,13 +269,25 @@ export class EarthFineInset {
         }
         const coverage = nTiles ? covSum / nTiles : 0;
         if (coverage <= 0) return null;
-        const match = this._matchToViirs(ctx, plan);
+        const match = this._match === 'up' ? this._toneUp(ctx, plan) : this._matchToViirs(ctx, plan);
         return { canvas, looks, coverage, meanLooks: covSum ? looksSum / covSum : 0, match };
+    }
+
+    /** Tone the 30 m picture (in `ctx`) to the 10 m look through the baked curve. */
+    _toneUp(ctx, plan) {
+        try {
+            const img = ctx.getImageData(0, 0, plan.canvasW, plan.canvasH);
+            applyToneCurve(img.data, HLS_TO_S2_LUT);
+            ctx.putImageData(img, 0, 0);
+            return { ok: true, look: `pooled curve, measured ${TIER_LOOK_MEASURED_AT}` };
+        } catch (e) {
+            return { ok: false, look: 'curve', reason: 'unreadable' };
+        }
     }
 
     /** Match the 30 m picture (in `ctx`) to the VIIRS window under it. */
     _matchToViirs(ctx, plan) {
-        if (!this._match) return { ok: false, reason: 'off' };
+        if (this._match !== 'down') return { ok: false, reason: 'off' };
         const v = this._viirs;
         if (!v) return { ok: false, reason: 'no-coarse-tier' };
         try {
@@ -319,7 +340,7 @@ export class EarthFineInset {
                 const at = placeOn(hp, plan);
                 ctx.imageSmoothingEnabled = true;
                 ctx.drawImage(hls.canvas, at.x, at.y, at.w, at.h);
-                if (this._match) {
+                if (this._match === 'down') {
                     try { ref = { data: ctx.getImageData(0, 0, plan.canvasW, plan.canvasH).data,
                         w: plan.canvasW, h: plan.canvasH, bounds: plan.bounds }; } catch { ref = null; }
                 }
@@ -327,7 +348,7 @@ export class EarthFineInset {
             const got = [];          // received 10 m tiles: { r, c, raw, pairs }
             const block = blockPx(plan.z, MATCH_BLOCK_M.hls);
             const tileSpan = 288 / 2 ** plan.z;
-            let s2match = !this._match ? { ok: false, reason: 'off' } : (ref ? null : { ok: false, reason: 'no-coarse-tier' });
+            let s2match = this._match !== 'down' ? { ok: false, reason: 'off' } : (ref ? null : { ok: false, reason: 'no-coarse-tier' });
             const tileCtx = (() => {
                 const t = document.createElement('canvas'); t.width = t.height = HLS_TILE_PX;
                 return t.getContext('2d', { willReadFrequently: true });

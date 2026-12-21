@@ -30,8 +30,9 @@
  *           30 m → VIIRS gain 0.56–0.92, offset −24…+33, 3385/3976 kept, ΔE 15.4 → 3.2
  * i.e. our 10 m mosaic (ESA's TCI stretch) carries 2–3× the contrast of GIBS's
  * HLS rendering. Matching DOWN therefore makes every 10 m view as pale as the
- * 30 m one — which is why EarthView ships this OPT-IN (`?tiermatch=1`) until
- * the owner picks the reference look (EARTHVIEW_TERRAIN_ZOOM_PLAN.md 2.2).
+ * 30 m one — so this per-window MATCH-DOWN is only an A/B (`?tiermatch=down`).
+ * The owner chose the 10 m look (2026-12-21): the DEFAULT is the pooled tone
+ * curve at the bottom of this file, which tones the 30 m tier UP to it.
  * A single VIIRS day is a weather-dependent reference; a negative gain means
  * the two pictures are of different weather, never a colour, and is refused.
  *
@@ -149,6 +150,26 @@ function theilSen(f, c, n, ch) {
     return { g, o: median(xs.map((x, i) => ys[i] - g * x)) };
 }
 
+function momentFit(f, c, keep, ch) {
+    let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0;
+    for (let i = 0; i < keep.length; i++) {
+        if (!keep[i]) continue;
+        const x = f[i * 3 + ch], y = c[i * 3 + ch];
+        n++; sx += x; sy += y; sxx += x * x; syy += y * y;
+    }
+    const mx = sx / n, my = sy / n;
+    const vx = sxx / n - mx * mx, vy = syy / n - my * my;
+    if (vx < MIN_SPREAD * MIN_SPREAD) return { g: 1, o: my - mx };
+    const g = Math.sqrt(Math.max(vy, 0) / vx);
+    return { g, o: my - g * mx };
+}
+
+/** The inverse transform of a fit (moved ↔ reference). */
+export function invertFit(fit) {
+    const gain = fit.gain.map(g => 1 / g), offset = fit.offset.map((o, ch) => -o / fit.gain[ch]);
+    return { ...fit, gain, offset };
+}
+
 function median(a) {
     const s = Array.from(a).sort((x, y) => x - y);
     const m = s.length >> 1;
@@ -160,7 +181,7 @@ function median(a) {
  * before, after } where before/after are the mean ΔE (CIE76) over the KEPT
  * blocks without and with the fit. `robust: false` is the negative control.
  */
-export function fitTierMatch(pairs, { robust = true } = {}) {
+export function fitTierMatch(pairs, { robust = true, estimator = 'line' } = {}) {
     const { f, c, n } = pairs;
     const ident = { gain: [1, 1, 1], offset: [0, 0, 0] };
     if (n < MIN_BLOCKS) return { ok: false, reason: 'too-few-blocks', ...ident, n, kept: 0, before: NaN, after: NaN };
@@ -190,6 +211,14 @@ export function fitTierMatch(pairs, { robust = true } = {}) {
         if (!changed) break;
     }
     let kept = 0; for (let i = 0; i < n; i++) kept += keep[i];
+    // 'moments' = histogram matching on the KEPT blocks (the robust line only
+    // decides which blocks are the same ground): gain = σ_ref / σ_moved, so the
+    // fit is SYMMETRIC — swapping the two pictures gives exactly its inverse.
+    // The 'line' (least squares of the reference on the moved picture) is
+    // biased toward 0 by anything that scatters the moved picture's block
+    // means — noise, a sharper picture's texture — so it is NOT a colour
+    // transform between two looks (measured on real tiles: see the header).
+    if (estimator === 'moments' && kept >= MIN_BLOCKS) fit = [0, 1, 2].map(ch => momentFit(f, c, keep, ch));
     const gain = fit.map(x => x.g), offset = fit.map(x => x.o);
     const { before, after } = matchDeltaE(pairs, { gain, offset }, keep);
     const out = { gain, offset, n, kept, before, after };
@@ -252,6 +281,99 @@ export function matchDeltaE(pairs, fit, keep = null) {
 /** One line for the LOD readout. */
 export function describeMatch(fit) {
     if (!fit || fit.reason === 'off') return '';
+    if (fit.look) return fit.ok ? `toned to the 10 m look (${fit.look})` : `not toned (${fit.reason})`;
     if (!fit.ok) return `colour not matched (${fit.reason})`;
     return `colour-matched: ΔE ${fit.before.toFixed(1)} → ${fit.after.toFixed(1)} on ${fit.kept}/${fit.n} blocks`;
+}
+
+/* ── THE 10 m LOOK FOR THE 30 m TIER (plan 2.2, owner decision 2026-12-21: "match UP") ──
+ *
+ * The tiers share our 10 m mosaic's look (ESA's TCI stretch), so the 30 m HLS
+ * composite is TONED UP to it — the 10 m tiles are never touched. A per-window
+ * line cannot do it: the 30 m view has no 10 m tiles to fit against, and the
+ * relation is not a line anyway (TCI saturates bright ground; measured per-place
+ * gains ran 0.5–2.5). It is ONE MONOTONE CURVE PER CHANNEL, pooled over block
+ * pairs from many places (scripts/build-tier-looks.mjs bakes it from real
+ * tiles): each moved value's bin holds the MEDIAN of the reference values seen
+ * with it (robust to clouds and changed ground the way trimming is for the
+ * line), bins with fewer than `minBin` blocks are left out, the medians are
+ * made non-decreasing by pool-adjacent-violators weighted by bin count (a tone
+ * curve that reverses would invert contrast), and values between knots are
+ * interpolated linearly. Below the first knot the curve runs at slope 1 (held
+ * ≥ 0); above the last it is HELD — what the pairs show there is saturation.
+ */
+export const CURVE_MIN_BIN = 5;
+
+/** Fit the per-channel curve. `pairsList`: [{ f: moved, c: reference, n }]. */
+export function fitToneCurve(pairsList, { minBin = CURVE_MIN_BIN } = {}) {
+    const lut = [];
+    const knots = [];
+    let n = 0;
+    for (const p of pairsList) n += p.n;
+    for (let ch = 0; ch < 3; ch++) {
+        const bins = Array.from({ length: 256 }, () => []);
+        for (const p of pairsList) for (let i = 0; i < p.n; i++) {
+            const v = Math.max(0, Math.min(255, Math.round(p.f[i * 3 + ch])));
+            bins[v].push(p.c[i * 3 + ch]);
+        }
+        const blocks = [];
+        for (let v = 0; v < 256; v++) {
+            const b = bins[v];
+            if (b.length < minBin) continue;
+            b.sort((a, c) => a - c);
+            const m = b.length & 1 ? b[b.length >> 1] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2;
+            blocks.push({ x0: v, x1: v, xw: v * b.length, y: m, w: b.length });
+            while (blocks.length > 1 && blocks[blocks.length - 2].y > blocks[blocks.length - 1].y) {
+                const q = blocks.pop(), a = blocks.pop();
+                blocks.push({ x0: a.x0, x1: q.x1, xw: a.xw + q.xw, y: (a.y * a.w + q.y * q.w) / (a.w + q.w), w: a.w + q.w });
+            }
+        }
+        if (blocks.length < 2) return { ok: false, reason: 'too-few-blocks', n };
+        // a pooled block's knot sits at its count-weighted mean value
+        const kx = blocks.map(b => b.xw / b.w), ky = blocks.map(b => b.y);
+        const L = new Uint8Array(256);
+        let j = 0;
+        for (let v = 0; v < 256; v++) {
+            let y;
+            if (v <= kx[0]) y = ky[0] + (v - kx[0]);
+            else if (v >= kx[kx.length - 1]) y = ky[ky.length - 1];
+            else {
+                while (kx[j + 1] < v) j++;
+                y = ky[j] + (v - kx[j]) / (kx[j + 1] - kx[j]) * (ky[j + 1] - ky[j]);
+            }
+            L[v] = Math.max(0, Math.min(255, Math.round(y)));
+        }
+        lut.push(L);
+        knots.push(kx.length);
+    }
+    return { ok: true, lut, knots, n };
+}
+
+/** Apply a curve (three 256-entry LUTs) to RGBA in place; alpha untouched. */
+export function applyToneCurve(data, lut) {
+    if (!lut) return data;
+    for (let i = 0; i < data.length; i += 4) {
+        data[i] = lut[0][data[i]]; data[i + 1] = lut[1][data[i + 1]]; data[i + 2] = lut[2][data[i + 2]];
+    }
+    return data;
+}
+
+/** Median per-block ΔE between the reference and the moved values through `map(ch, v)`. */
+export function blockMedianDeltaE(p, map = (ch, v) => v) {
+    const e = new Float64Array(p.n);
+    for (let i = 0; i < p.n; i++) {
+        const a = srgbToLab(p.c[i * 3], p.c[i * 3 + 1], p.c[i * 3 + 2]);
+        const b = srgbToLab(map(0, p.f[i * 3]), map(1, p.f[i * 3 + 1]), map(2, p.f[i * 3 + 2]));
+        e[i] = deltaE76(a, b);
+    }
+    e.sort();
+    return e.length ? e[e.length >> 1] : NaN;
+}
+
+/** `map` for blockMedianDeltaE through a LUT, interpolating between entries. */
+export function lutMap(lut) {
+    return (ch, v) => {
+        const x = Math.max(0, Math.min(255, v)), i = Math.floor(x), t = x - i;
+        return lut[ch][i] * (1 - t) + lut[ch][Math.min(255, i + 1)] * t;
+    };
 }

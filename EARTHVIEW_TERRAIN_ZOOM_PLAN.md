@@ -281,6 +281,21 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
 > the plan's rule below costs the sharpest tier its look. Owner decision pending: match
 > down (this rule), match the 30 m UP to our 10 m look, or leave the tiers as published.
 > A single VIIRS day is a weather-dependent reference either way.
+>
+> **STATUS 2026-12-21 (later) — OWNER CHOSE "MATCH UP"; BUILT AS THE DEFAULT.** The 30 m
+> composite is drawn through ONE baked per-channel tone curve to our 10 m look; the 10 m tiles
+> and VIIRS are untouched. Why a curve and not a line: measured at 13 places (real HLS medians
+> against real 10 m tiles, 8-px blocks), per-place moment-fit gains ran 0.5–2.5 with offsets
+> −240…+54 — the TCI stretch saturates bright ground, so the relation is a tone CURVE, and the
+> 30 m view has no 10 m tiles to fit a local line against anyway. `fitToneCurve` (bin medians +
+> weighted PAV, held above the last knot) over the pooled pairs; `scripts/build-tier-looks.mjs`
+> bakes `js/tier-looks-data.js` from `data/imagery/tier-looks-pairs.json.gz` (REAL, `--measure`
+> to refresh, `--check` in CI). LEAVE-ONE-OUT median block ΔE to the 10 m look: 16.2 → 8.7
+> (each place's own in-sample line: 7.1). WORSE at 2 of 13 — Sahara 19.3 → 24.7 and Palm
+> Jumeirah 15.5 → 21.0 (bright desert, where the pooled curve over-stretches); the Amazon is
+> unchanged (16.6). `?tiermatch=0` = as published; `?tiermatch=down` = the per-window match-down
+> above. NOT YET: a curve per land-cover class or latitude band (would likely fix the deserts);
+> VIIRS is not toned (a 250 m swath with a weather-dependent look).
 - **2.2 Colour-matched tiers.** Each finer tier is histogram-matched to the one below over its
   overlap (a per-tile gain/offset fitted on the overlap, stored with the tile), so the handoff
   is a sharpening, not a colour jump. Gate: ΔE at the tier seam < 3 on real tiles.

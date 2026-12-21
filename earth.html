@@ -11418,7 +11418,7 @@ document.addEventListener('earth-detail-clear', () => {
 const earthFineInset = (() => {
     const q = new URLSearchParams(location.search);
     if (q.get('hls') === '0' || q.get('topoinset') === '1') return null;
-    return new EarthFineInset({ s2: q.get('s2') !== '0', match: q.get('tiermatch') === '1' });
+    return new EarthFineInset({ s2: q.get('s2') !== '0', match: ({ '0': 'off', off: 'off', down: 'down', '1': 'down' })[q.get('tiermatch')] || 'up' });
 })();
 window.__evFineInset = earthFineInset;
 document.addEventListener('earth-fine-inset', (ev) => {
@@ -18192,8 +18192,8 @@ function _tickLodReadout(nowMs) {
     if (_lodSources.fine) {
         const f = _lodSources.fine;
         const cov = f.coverage < 0.995 ? `, ${Math.round(100 * f.coverage)} % clear, coarser elsewhere` : '';
-        if (f.s2) parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeS2(f.s2)}${describeMatch(f.s2.match) ? ` · ${describeMatch(f.s2.match)} to 30 m` : ''}${f.looks?.length ? `; under it ${describeLooks(f.looks)}` : ''})`);
-        else parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeLooks(f.looks)}${cov}${describeMatch(f.match) ? ` · ${describeMatch(f.match)} to VIIRS` : ''})`);
+        if (f.s2) parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeS2(f.s2)}${describeMatch(f.s2.match) ? ` · ${describeMatch(f.s2.match)} to 30 m` : ''}${f.looks?.length ? `; under it ${describeLooks(f.looks)}${f.match?.look ? `, ${describeMatch(f.match)}` : ''}` : ''})`);
+        else parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeLooks(f.looks)}${cov}${describeMatch(f.match) ? ` · ${describeMatch(f.match)}${f.match.look ? '' : ' to VIIRS'}` : ''})`);
     }
     if (_lodSources.weather) parts.push(`Weather ${_lodSources.weather.stepDeg}°`);
     if (_relief.state === 'live' && tier.id !== 'global') parts.push('Relief SRTM15+ 9 km');

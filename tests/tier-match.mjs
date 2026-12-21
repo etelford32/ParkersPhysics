@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import {
     pairBlocks, poolPairs, fitTierMatch, applyTierMatch, matchDeltaE, srgbToLab, deltaE76,
-    MIN_BLOCKS,
+    MIN_BLOCKS, fitToneCurve, applyToneCurve, blockMedianDeltaE, lutMap, invertFit,
 } from '../js/tier-match.js';
+import { execFileSync } from 'node:child_process';
 
 let pass = 0, fail = 0;
 function t(name, fn) {
@@ -144,6 +145,68 @@ t('srgbToLab: white, black and a known red', () => {
     assert.ok(Math.abs(w[0] - 100) < 0.05 && Math.hypot(w[1], w[2]) < 0.05);
     assert.ok(Math.abs(k[0]) < 1e-9);
     assert.ok(Math.abs(r[0] - 53.24) < 0.1 && Math.abs(r[1] - 80.09) < 0.2 && Math.abs(r[2] - 67.20) < 0.2);
+});
+
+// ── match UP: the pooled tone curve ──
+// A planted S-shaped, SATURATING tone curve (what a TCI stretch does), with
+// 15 % of blocks replaced by cloud in the reference only.
+function lcg(seed) { let x = seed >>> 0; return () => ((x = (1664525 * x + 1013904223) >>> 0) / 2 ** 32); }
+const planted = (ch, v) => Math.min(255, 255 / (1 + Math.exp(-(v - (110 + 10 * ch)) / (28 + 4 * ch))));
+function curvePairs(seed, n, cloudy = 0.15) {
+    const r = lcg(seed), f = new Float32Array(3 * n), c = new Float32Array(3 * n);
+    for (let i = 0; i < n; i++) {
+        const base = 20 + 210 * r(), isCloud = r() < cloudy;
+        for (let ch = 0; ch < 3; ch++) {
+            const v = Math.max(0, Math.min(255, base + 25 * (r() - 0.5)));
+            f[i * 3 + ch] = v;
+            c[i * 3 + ch] = isCloud ? 245 : planted(ch, v) + 3 * (r() - 0.5);
+        }
+    }
+    return { f, c, n };
+}
+
+t('fitToneCurve recovers a planted saturating curve through clouds; a line cannot (negative control)', () => {
+    const train = [curvePairs(1, 6000), curvePairs(2, 6000)], held = curvePairs(3, 6000, 0);
+    const fit = fitToneCurve(train);
+    assert.ok(fit.ok);
+    let worst = 0;
+    for (let ch = 0; ch < 3; ch++) for (let v = 30; v <= 225; v++) worst = Math.max(worst, Math.abs(fit.lut[ch][v] - planted(ch, v)));
+    assert.ok(worst < 4, `curve within 4 levels of the planted one over the data range (worst ${worst.toFixed(1)})`);
+    const viaCurve = blockMedianDeltaE(held, lutMap(fit.lut));
+    const line = fitTierMatch(poolPairs(train), { estimator: 'moments' });
+    const g = line.fitted?.gain || line.gain, o = line.fitted?.offset || line.offset;
+    const viaLine = blockMedianDeltaE(held, (ch, v) => g[ch] * v + o[ch]);
+    console.log(`    MEASURE tone_curve_synth_curve ${viaCurve.toFixed(2)}`);
+    console.log(`    MEASURE tone_curve_synth_line ${viaLine.toFixed(2)}`);
+    assert.ok(viaCurve < 1.5, `held-out ΔE through the curve ${viaCurve.toFixed(2)}`);
+    assert.ok(viaLine > 2 * viaCurve, `a line is worse (${viaLine.toFixed(2)})`);
+});
+
+t('fitToneCurve is monotone even when the bin medians are not; applyToneCurve leaves alpha alone', () => {
+    const p = curvePairs(4, 4000);
+    for (let i = 0; i < p.n; i++) if (Math.round(p.f[i * 3]) >= 100 && Math.round(p.f[i * 3]) < 110) p.c[i * 3] = 10;   // a dip
+    const fit = fitToneCurve([p]);
+    for (let ch = 0; ch < 3; ch++) for (let v = 1; v < 256; v++) assert.ok(fit.lut[ch][v] >= fit.lut[ch][v - 1], `ch ${ch} non-decreasing at ${v}`);
+    const d = new Uint8ClampedArray([100, 100, 100, 7, 200, 50, 0, 255]);
+    applyToneCurve(d, fit.lut);
+    assert.equal(d[3], 7); assert.equal(d[7], 255);
+    assert.equal(d[0], fit.lut[0][100]); assert.equal(d[5], fit.lut[1][50]);
+    assert.equal(fitToneCurve([{ f: new Float32Array(3), c: new Float32Array(3), n: 1 }]).ok, false);
+});
+
+t('invertFit undoes a fit; the moments estimator is symmetric (moved↔reference gives the inverse)', () => {
+    const p = curvePairs(5, 3000, 0);
+    for (let i = 0; i < p.n * 3; i++) p.c[i] = 1.4 * p.f[i] - 20 + 2 * Math.sin(i);      // a line, no saturation
+    const a = fitTierMatch(p, { estimator: 'moments' }), b = fitTierMatch({ f: p.c, c: p.f, n: p.n }, { estimator: 'moments' });
+    const inv = invertFit(a);
+    for (let ch = 0; ch < 3; ch++) {
+        assert.ok(Math.abs(inv.gain[ch] - b.gain[ch]) < 0.01, `gain ${inv.gain[ch]} vs ${b.gain[ch]}`);
+        assert.ok(Math.abs(inv.offset[ch] - b.offset[ch]) < 1.5, `offset ${inv.offset[ch]} vs ${b.offset[ch]}`);
+    }
+});
+
+t('js/tier-looks-data.js is the bake of the stored REAL pairs (scripts/build-tier-looks.mjs --check)', () => {
+    execFileSync(process.execPath, [new URL('../scripts/build-tier-looks.mjs', import.meta.url).pathname, '--check'], { stdio: 'pipe' });
 });
 
 console.log(`${pass} passed${fail ? `, ${fail} failed` : ''}`);

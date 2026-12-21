@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>EarthView: the 30 m imagery now matches the colour of the 10 m imagery</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-30m-toned-to-10m</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-30m-toned-to-10m</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Zooming from the 30 m Landsat/Sentinel-2 view into our 10 m mosaic used to change the colours as well as the sharpness, because NASA renders the 30 m imagery much paler. The 30 m view is now drawn in the 10 m mosaic&amp;#39;s colours, so zooming in mostly just sharpens the picture.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;It is one colour curve per channel, measured from real imagery at 13 places from Denver to the Amazon. On places the curve was not fitted to, the typical colour difference between the two views fell by about half.&lt;/li&gt;&lt;li&gt;It is worse over bright desert: at the Sahara and Palm Jumeirah the 30 m view now differs more from the 10 m one than before. That is a known limit of using one curve for the whole planet.&lt;/li&gt;&lt;li&gt;The 10 m mosaic is never altered. Add ?tiermatch=0 to the address to see both as published.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>EarthView: eight places ready at 10 m the moment you arrive</title>
       <link>https://parkersphysics.com/recent-development.html#earthview-10m-showcase</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-10m-showcase</guid>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Earth</category>
       <description>&lt;p&gt;The page now knows how old the sea floor under each trench is. As the published studies do, it removes the deepening that comes with age before fitting the two-thickness plate, and that is what lets the stiffer plate further from the trench show up.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Sea-floor ages come from the map of Seton and others (2020). Where it overlaps Garcia and others&amp;#39; table, the ages agree to within about 2 million years.&lt;/li&gt;&lt;li&gt;On the old plates of the western Pacific, cooling explains almost none of the tilt the earlier fit had taken up. That tilt had been standing in for the stiffer plate further out.&lt;/li&gt;&lt;li&gt;With the cooling removed, both thicknesses are pinned down at 19 of 72 cross-sections instead of 8. Four trenches can now be quoted: Philippine, Izu–Bonin, Japan and Middle America.&lt;/li&gt;&lt;li&gt;At Izu–Bonin the plate is 30 km thick near the trench and at least 38–56 km before it bends. Zhang and others give 31 and 57.&lt;/li&gt;&lt;li&gt;Each section also shows how deep a cooling plate of its age stays below 600 °C. At 8 of the 19 sections the fit asks for more than that, and the page says to read those with care.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: Izu–Bonin Trench&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: a plate that weakens as it bends</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-two-plates</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-two-plates</guid>
-      <pubDate>Mon, 23 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The trench model now includes the one both published studies use: a plate that is thinner near the trench than beyond it. The page fits it at every cross-section, says where it is needed, and checks each answer against Zhang and others (2018).&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The new plate is solved exactly. With its two thicknesses equal it becomes the earlier single-thickness plate, so the two are compared on the same sea floor.&lt;/li&gt;&lt;li&gt;A second thickness counts only when it beats one by more than chance. It does at 28 of the 72 cross-sections, and at Tonga it halves the misfit (152 m to 60 m).&lt;/li&gt;&lt;li&gt;Both thicknesses are pinned down at 8 sections. Beyond the break the data often give only a lower limit, and the page says &amp;quot;at least&amp;quot;.&lt;/li&gt;&lt;li&gt;Middle America is the one trench with three sections that agree well enough to quote: about 16 km near the trench, with a break about 30 km out.&lt;/li&gt;&lt;li&gt;At 4 of the 8 sections, Zhang and others&amp;#39; published thicknesses and break distance fall within ours (Tonga twice, Izu–Bonin, Middle America). At the other 4 they do not, and the page says so.&lt;/li&gt;&lt;li&gt;The bending chart draws the two-thickness plate beside the single-thickness one and marks where the plate breaks.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=tonga&quot;&gt;Open Sea Floor: Tonga Trench&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

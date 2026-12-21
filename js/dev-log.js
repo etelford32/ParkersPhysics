@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-30m-toned-to-10m', date: '2026-12-21', pr: null,
+      title: 'EarthView: the 30 m imagery now matches the colour of the 10 m imagery', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Zooming from the 30 m Landsat/Sentinel-2 view into our 10 m mosaic used to change the colours as well as the sharpness, because NASA renders the 30 m imagery much paler. The 30 m view is now drawn in the 10 m mosaic\'s colours, so zooming in mostly just sharpens the picture.',
+      highlights: [
+          'It is one colour curve per channel, measured from real imagery at 13 places from Denver to the Amazon. On places the curve was not fitted to, the typical colour difference between the two views fell by about half.',
+          'It is worse over bright desert: at the Sahara and Palm Jumeirah the 30 m view now differs more from the 10 m one than before. That is a known limit of using one curve for the whole planet.',
+          'The 10 m mosaic is never altered. Add ?tiermatch=0 to the address to see both as published.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-10m-showcase', date: '2026-12-21', pr: null,
       title: 'EarthView: eight places ready at 10 m the moment you arrive', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',
