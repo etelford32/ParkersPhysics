@@ -28,6 +28,8 @@
   #stats .v { font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; }
   #stats .u { font-size: 15px; color: #9aa7bd; margin-left: 4px; font-weight: 500; }
   #foot { position: absolute; left: 34px; right: 34px; bottom: 22px; font-size: 12.5px; color: #8590a6; pointer-events: none; }
+  #cap, #stats, #foot, .ruler, .tick { text-shadow: 0 1px 3px #000, 0 0 10px #000; }
+  .tick { position: absolute; font-size: 12px; color: #c9d3e4; transform: translate(-50%, 6px); pointer-events: none; white-space: nowrap; }
   .ruler { position: absolute; font-size: 12px; color: #9fd4ff; transform: translate(6px, -50%); pointer-events: none; white-space: nowrap; }
   #bar { position: absolute; right: 34px; bottom: 74px; width: 230px; pointer-events: none; }
   #bar .ramp { height: 10px; border-radius: 5px; background: linear-gradient(90deg, rgba(60,40,28,0), rgba(60,40,28,.55), rgb(28,18,12)); border: 1px solid #2b3446; }
@@ -39,11 +41,14 @@
 <div id="cap"><div class="eyebrow">CESM 2.1.3 · WACCM4 + CARMA</div><h1 id="title">5 Tg of soot</h1><div class="when" id="when"></div></div>
 <div id="stats"></div>
 <div id="foot"></div>
+<div id="clegend" style="position:absolute;right:34px;bottom:74px;width:260px;font-size:12px;color:#9aa7bd;display:none;pointer-events:none"><div style="letter-spacing:.12em;text-transform:uppercase;font-size:11.5px;margin-bottom:6px">curtain: soot concentration</div><div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#341409,#ff8c29 60%,#fff0b8)"></div><div style="display:flex;justify-content:space-between;margin-top:5px"><span>0.1</span><span>1</span><span>10</span><span>100</span><span>1000 µg/m³</span></div><div style="margin-top:6px">grid lines every 10 km of true height</div></div>
+<div id="hlegend" style="position:absolute;right:34px;bottom:74px;font-size:12.5px;color:#9aa7bd;display:none;pointer-events:none"><div style="letter-spacing:.12em;text-transform:uppercase;font-size:11.5px;margin-bottom:6px">soot colour = height (display)</div><div style="display:flex;gap:14px;align-items:center"><span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#6b6666;margin-right:5px;vertical-align:-1px"></span>below 8 km</span><span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#ff9e38;margin-right:5px;vertical-align:-1px"></span>16 km</span><span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#ff5c9e;margin-right:5px;vertical-align:-1px"></span>30 km+</span></div></div>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const P = new URLSearchParams(location.search);
+const view = P.get('view') || 'hero';
 const EXAG = Number(P.get('exag') || 30);          // heights drawn ×EXAG (printed on the image)
 const MEC = 9.0e3;                                  // m²/kg (9 m²/g): drawing optics, ASSUMED
 const OMEGA = 0.25;                                 // single-scattering albedo: drawing optics, ASSUMED
@@ -157,13 +162,13 @@ scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.06, 128, 64), airMat));
 const sootMat = new THREE.ShaderMaterial({
   glslVersion: THREE.GLSL3,
   uniforms: { uA: { value: vols[0] }, uB: { value: vols[0] }, uMix: { value: 0 }, uCam: { value: camera.position },
-    uSun: { value: new THREE.Vector3() }, uGain: { value: Number(P.get('gain') || 1) } },
+    uSun: { value: new THREE.Vector3() }, uGain: { value: Number(P.get('gain') || 1) }, uHeightCol: { value: P.get('color') === 'height' ? 1 : 0 }, uCut: { value: 0 }, uCutN: { value: new THREE.Vector3(1, 0, 0) } },
   transparent: true, depthWrite: false, depthTest: false, side: THREE.BackSide,
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   vertexShader: /* glsl */`out vec3 vW; void main(){ vW = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW,1.0); }`,
   fragmentShader: /* glsl */`
     precision highp float; precision highp sampler3D;
-    uniform sampler3D uA, uB; uniform float uMix, uGain; uniform vec3 uCam, uSun;
+    uniform sampler3D uA, uB; uniform float uMix, uGain, uHeightCol, uCut; uniform vec3 uCutN; uniform vec3 uCam, uSun;
     in vec3 vW; out vec4 outColor;
     ${GEO_GLSL}
     const float R_OUT = ${R_OUT.toFixed(6)};
@@ -193,6 +198,7 @@ const sootMat = new THREE.ShaderMaterial({
       float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
       for (int i = 0; i < N; i++) {
         vec3 p = uCam + d * (t0 + (float(i) + jitter) * dt);
+        if (uCut > 0.5 && dot(p, uCutN) > 0.0) continue;   // cut-away: the half in front of the curtain is not drawn
         float c = conc(p) * uGain; if (c <= 0.0) continue;
         float tau = MEC * c * trueLen(p, d) * dt;
         // light reaching p: Earth's shadow, then the soot toward the Sun (6 steps)
@@ -202,6 +208,12 @@ const sootMat = new THREE.ShaderMaterial({
           sun *= exp(-tl); }
         vec3 sunCol = vec3(1.0, 0.96, 0.9) * 3.2;
         vec3 smoke = vec3(0.62, 0.46, 0.34);              // warm brown for black carbon (drawing choice)
+        if (uHeightCol > 0.5) {                           // DISPLAY encoding: hue by true height (legend on the frame)
+          float zk = (length(p) - 1.0) / (R_OUT - 1.0) * ${(TOP/1e3).toFixed(1)};
+          smoke = mix(vec3(0.42, 0.40, 0.40), vec3(1.0, 0.62, 0.22), smoothstep(8.0, 16.0, zk));
+          smoke = mix(smoke, vec3(1.0, 0.36, 0.62), smoothstep(18.0, 30.0, zk));
+          smoke *= 2.2;
+        }
         vec3 S = smoke * OMEGA * (sunCol * sun * ph * 4.0 * PI * 0.25 + vec3(0.03, 0.035, 0.05));
         float a = 1.0 - exp(-tau);
         acc += trans * S * a; trans *= exp(-tau);
@@ -213,6 +225,52 @@ const sootMat = new THREE.ShaderMaterial({
     }`
 });
 scene.add(new THREE.Mesh(new THREE.SphereGeometry(R_OUT, 128, 64), sootMat));
+
+
+// ---- the curtain: a vertical slice of the SAME volume along one meridian, coloured by concentration
+const CUT_LON = Number(P.get('lon') || 77);
+const CUT = view === 'curtain';
+const curtainMat = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  uniforms: { uA: { value: vols[0] }, uB: { value: vols[0] }, uMix: { value: 0 } },
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  vertexShader: /* glsl */`out vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: /* glsl */`
+    precision highp float; precision highp sampler3D;
+    uniform sampler3D uA, uB; uniform float uMix; in vec3 vP; out vec4 outColor;
+    ${GEO_GLSL}
+    const float R_OUT = ${R_OUT.toFixed(6)};
+    const float LOG_LO = ${meta.log_lo.toFixed(3)}, LOG_HI = ${meta.log_hi.toFixed(3)};
+    void main(){
+      float z = (length(vP) - 1.0) / (R_OUT - 1.0);
+      vec3 s3 = vec3(gridUV(latLonOf(vP)), z);
+      float q = mix(texture(uA, s3).r, texture(uB, s3).r, uMix) * 255.0;
+      float lg = q < 0.5 ? -99.0 : LOG_LO + (q - 1.0) / 254.0 * (LOG_HI - LOG_LO);
+      float u = clamp((lg + 10.0) / 4.0, 0.0, 1.0);    // 1e-10 … 1e-6 kg/m3 = 0.1 … 1000 ug/m3
+      vec3 c = mix(vec3(0.20, 0.08, 0.05), vec3(1.0, 0.55, 0.16), smoothstep(0.0, 0.6, u));
+      c = mix(c, vec3(1.0, 0.93, 0.72), smoothstep(0.6, 1.0, u));
+      float a = lg < -10.0 ? 0.10 : 0.30 + 0.62 * u;   // empty air keeps a faint glass so the slice reads
+      // height grid every 10 km (true)
+      float zk = (length(vP) - 1.0) * ${(RE/1e3).toFixed(1)} / ${EXAG.toFixed(3)};
+      float g = 1.0 - smoothstep(0.0, 0.25, abs(fract(zk / 10.0 + 0.5) - 0.5) * 10.0);
+      c = mix(c, vec3(0.6, 0.8, 1.0), 0.35 * g); a = max(a, 0.35 * g);
+      outColor = vec4(pow(c, vec3(1.0/2.2)) * a, a);
+    }`
+});
+if (CUT) {
+  const lat0 = Number(P.get('lat0') || -15), lat1 = Number(P.get('lat1') || 70), nLat = 180, nR = 48;
+  const pos = [], idx = [];
+  for (let i = 0; i <= nLat; i++) for (let j = 0; j <= nR; j++) {
+    const v = dir(lat0 + (lat1 - lat0) * i / nLat, CUT_LON).multiplyScalar(1.0005 + (R_OUT - 1.0005) * j / nR);
+    pos.push(v.x, v.y, v.z);
+  }
+  for (let i = 0; i < nLat; i++) for (let j = 0; j < nR; j++) { const a = i * (nR + 1) + j, b = a + nR + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, curtainMat); m.renderOrder = 2; scene.add(m);
+  const b = CUT_LON * Math.PI / 180;
+  sootMat.uniforms.uCut.value = 1; sootMat.uniforms.uCutN.value.set(-Math.sin(b), 0, -Math.cos(b)); // east of the meridian
+}
 
 // ---- stars
 { const n = 4000, a = new Float32Array(n * 3); let s = 7;
@@ -228,17 +286,28 @@ const rulerEls = rulerKm.map(k => { const e = document.createElement('div'); e.c
 const rulerLines = new THREE.Group(); scene.add(rulerLines);
 
 // ---- state
-const view = P.get('view') || 'hero';
+
 let controls;
 function placeCamera(sun) {
   const nI = dir(25, 74);
   let target, up;
   if (view === 'limb') {
     // India's plume on the horizon: a sightline tangent to the r = 1.02 sphere over India, seen from the west
+    // az = compass direction the camera LOOKS (0 north = standing south of India, 90 east = standing west)
     const east = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), nI).normalize();
+    const north = new THREE.Vector3().crossVectors(nI, east).normalize();
+    const az = Number(P.get('az') ?? 0) * Math.PI / 180;
+    const look = north.clone().multiplyScalar(Math.cos(az)).addScaledVector(east, Math.sin(az));
     const p0 = nI.clone().multiplyScalar(1.012);
-    camera.position.copy(p0).addScaledVector(east, -Number(P.get('range') || 1.05)).addScaledVector(nI, 0.06);
+    camera.position.copy(p0).addScaledVector(look, -Number(P.get('range') || 1.4)).addScaledVector(nI, Number(P.get('lift') || 0.1));
     target = p0; up = nI.clone();
+  } else if (view === 'curtain') {
+    const b = CUT_LON * Math.PI / 180, eastN = new THREE.Vector3(-Math.sin(b), 0, -Math.cos(b));
+    const mid = dir(Number(P.get('clat') || 28), CUT_LON);
+    // face-on: the meridian plane is seen square, so its curtain is a latitude × height section standing on the horizon
+    const lift = Number(P.get('lift') || 0.03);
+    camera.position.copy(mid).addScaledVector(eastN, Number(P.get('range') || 2.3)).addScaledVector(mid, lift);
+    target = mid.clone().multiplyScalar(1.0 + lift); up = mid.clone();
   } else {
     // from the sunlit side: the camera sits between India and the Sun so the plume is lit and the terminator shows
     const v = nI.clone().multiplyScalar(view === 'wide' ? 0.7 : 0.8).addScaledVector(sun, view === 'wide' ? 0.55 : 0.45).normalize();
@@ -257,6 +326,7 @@ try { extra = await (await fetch('data/soot-stats.json')).json(); } catch { /* o
 function setTime(h) {                                // h hours after the start, fractional between records
   const H = meta.hours; let i = 0; while (i < H.length - 2 && H[i + 1] <= h) i++;
   const j = Math.min(i + 1, H.length - 1), f = j === i ? 0 : Math.min(Math.max((h - H[i]) / (H[j] - H[i]), 0), 1);
+  curtainMat.uniforms.uA.value = vols[i]; curtainMat.uniforms.uB.value = vols[j]; curtainMat.uniforms.uMix.value = f;
   sootMat.uniforms.uA.value = vols[i]; sootMat.uniforms.uB.value = vols[j]; sootMat.uniforms.uMix.value = f;
   earthMat.uniforms.uSunA.value = suns[i]; earthMat.uniforms.uSunB.value = suns[j]; earthMat.uniforms.uMix.value = f;
   earthMat.uniforms.uHasRatio.value = meta.has_sunlight_ratio && i > 0 ? 1 : 0;
@@ -278,7 +348,18 @@ function setTime(h) {                                // h hours after the start,
     (meta.has_sunlight_ratio ? 'ground dimmed by the model\'s own surface-sunlight ratio · ' : '') +
     'Earth: NASA Blue Marble (archival) · Sun approximate · present-day toolchain test, not a Chicxulub run';
 }
+const cutTicks = [];
+if (CUT) {
+  const lat1 = Number(P.get('lat1') || 70);
+  for (const k of [10, 20, 30, 40, 50]) cutTicks.push({ p: dir(lat1, CUT_LON).multiplyScalar(1 + EXAG * k * 1e3 / RE), t: k + ' km', cls: 'ruler' });
+  for (const L of [-10, 0, 10, 20, 30, 40, 50, 60]) cutTicks.push({ p: dir(L, CUT_LON).multiplyScalar(1 + EXAG * 66e3 / RE), t: L === 0 ? 'Equator' : Math.abs(L) + '°' + (L > 0 ? 'N' : 'S'), cls: 'tick' });
+  for (const c of cutTicks) { c.el = document.createElement('div'); c.el.className = c.cls; c.el.textContent = c.t; document.body.append(c.el); }
+  const note = document.createElement('div'); note.className = 'tick'; note.style.transform = 'translate(-50%, 0)';
+  note.textContent = `slice along ${CUT_LON}°E · the soot in front of it is cut away`; document.body.append(note);
+  cutTicks.push({ p: dir(Number(P.get('lat0') || -15), CUT_LON).multiplyScalar(1 + EXAG * 76e3 / RE), el: note });
+}
 function drawRuler() {
+  for (const c of cutTicks) { const q = c.p.clone().project(camera); c.el.style.left = ((q.x + 1) / 2 * innerWidth) + 'px'; c.el.style.top = ((1 - q.y) / 2 * innerHeight) + 'px'; }
   const show = view === 'limb'; rulerLines.clear();
   rulerEls.forEach(e => e.style.display = show ? '' : 'none'); if (!show) return;
   const fwd = new THREE.Vector3().subVectors(controls.target, camera.position).normalize();
@@ -294,6 +375,8 @@ function drawRuler() {
   rulerLines.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x9fd4ff, transparent: true, opacity: 0.6, depthTest: false })));
 }
 function frame() { airMat.uniforms.uCam.value.copy(camera.position); sootMat.uniforms.uCam.value.copy(camera.position); drawRuler(); renderer.render(scene, camera); }
+if (CUT) document.getElementById('clegend').style.display = '';
+if (P.get('color') === 'height') document.getElementById('hlegend').style.display = '';
 window.__soot = { setTime: (h) => { setTime(h); frame(); }, meta, frame, ready: true };
 setTime(Number(P.get('t') || 0)); frame();
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); frame(); });

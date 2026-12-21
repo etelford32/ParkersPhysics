@@ -10,11 +10,11 @@ const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleF
 p.on('console', m => { if (m.type() === 'error') console.log('page:', m.text()); });
 p.on('pageerror', e => console.log('pageerror:', e.message));
 for (const s of list) {
-  const [view, h, exag = '30'] = s.split(':');
-  await p.goto(`${base}/cesm-kpg/render/soot-globe.html?view=${view}&t=${h}&exag=${exag}&dpr=1`);
+  const [view, h, exag = '30', color = '', extra = ''] = s.split(':');
+  await p.goto(`${base}/cesm-kpg/render/soot-globe.html?view=${view}&t=${h}&exag=${exag}&dpr=1&color=${color}&${extra}`);
   await p.waitForFunction(() => window.__soot?.ready, null, { timeout: 120000 });
   await p.waitForTimeout(500);
-  const f = `${out}/soot-${view}-${String(h).padStart(3, '0')}h.png`;
-  await p.screenshot({ path: f }); console.log(f);
+  const f = `${out}/soot-${view}-${String(h).padStart(3, '0')}h${color ? '-' + color : ''}.png`;
+  await p.screenshot({ path: f, timeout: 900000 }); console.log(f);
 }
 await b.close();

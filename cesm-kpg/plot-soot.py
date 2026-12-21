@@ -35,12 +35,19 @@ def load(d):
     ds = [nc.Dataset(f) for f in fs]
     return ds[0], (lambda v: np.concatenate([x[v][:] for x in ds]).astype('f8'))
 
-d0, I = load(imp_dir)
-_, C = load(ctl_dir)
-n = min(len(I('time')), len(C('time')))                 # both branches to the same time
+d0, I0 = load(imp_dir)
+assert d0['time'].units.startswith('days since 2013-01-01'), d0['time'].units
+# the t = 0 record (zero-width bounds) repeats the starting state: keep records after it.
+# A record's stamp is the END of its 6-h mean.
+keep = I0('time') > 0
+I = lambda v: I0(v)[keep]
+HAVE_CTL = ctl_dir != '-'
+if HAVE_CTL:
+    _, C0 = load(ctl_dir); keepC = C0('time') > 0; C = lambda v: C0(v)[keepC]
+n = min(len(I('time')), len(C('time'))) if HAVE_CTL else len(I('time'))
 lat = d0['lat'][:].astype('f8'); lon = d0['lon'][:].astype('f8')
 land = d0['LANDFRAC'][0]
-hours = (I('time')[:n] - float(d0['time'][0]) + 0.25) * 24   # record end, hours after start
+hours = I('time')[:n] * 24                                    # record end, hours after start
 hyai, hybi = d0['hyai'][:].astype('f8'), d0['hybi'][:].astype('f8')
 hyam, hybm = d0['hyam'][:].astype('f8'), d0['hybm'][:].astype('f8')
 p0 = float(d0['P0'][:]); g = 9.80616; R = 6.37122e6
@@ -90,6 +97,9 @@ def km_axis(ax):
     sec = ax.secondary_yaxis('right', functions=(lambda p: H_LABEL_KM * np.log(1000 / np.maximum(p, 1e-3)),
                                                    lambda z: 1000 * np.exp(-z / H_LABEL_KM)))
     sec.set_ylabel('≈ km (7 km scale height, label only)')
+    from matplotlib.ticker import FixedLocator, FormatStrFormatter, NullLocator
+    sec.yaxis.set_major_locator(FixedLocator([5, 10, 15, 20, 25, 30, 35, 40, 50]))
+    sec.yaxis.set_minor_locator(NullLocator()); sec.yaxis.set_major_formatter(FormatStrFormatter('%g'))
 
 picks = [0] + [int(np.argmin(np.abs(T - h))) for h in (24, 72, T[-1])]
 def lab(i): return 'starting state (NCAR file)' if i == 0 else f'{T[i]-6:.0f}–{T[i]:.0f} h (6-h mean)'
@@ -128,6 +138,14 @@ fig, axs = plt.subplots(3, 1, figsize=(8, 8.4), sharex=True, constrained_layout=
 axs[0].plot(T, med / 100, color='#f0a54a', lw=2, marker='o', ms=3, label='half the soot above')
 axs[0].plot(T, p10 / 100, color='#9aa7bd', lw=2, marker='o', ms=3, label='10 % of the soot above')
 axs[0].set_yscale('log'); axs[0].invert_yaxis(); axs[0].set_ylabel('pressure (hPa)')
+from matplotlib.ticker import FixedLocator, FormatStrFormatter, NullLocator
+axs[0].yaxis.set_major_locator(FixedLocator([300, 200, 100, 70, 50, 30, 20, 10, 7]))
+axs[0].yaxis.set_minor_locator(NullLocator()); axs[0].yaxis.set_major_formatter(FormatStrFormatter('%g'))
+# daylight over India (77°E: local noon 06:52 UT; sunrise ~01:30, sunset ~12:15 UT in early January, rounded)
+for ax in axs:
+    for d0 in range(0, int(T[-1]) + 24, 24):
+        ax.axvspan(d0 + 1.5, min(d0 + 12.25, T[-1] + 3), color='#f0a54a', alpha=0.07, lw=0)
+axs[2].text(T[-1], 0.25, 'shaded: daylight over India', ha='right', color='#9aa7bd', fontsize=9)
 axs[0].legend(facecolor=BG, edgecolor='#3a4660', labelcolor=FG, fontsize=9); km_axis(axs[0])
 axs[1].plot(T, a100 * 100, color='#f0a54a', lw=2, marker='o', ms=3, label='above 100 hPa')
 axs[1].plot(T, a50 * 100, color='#9aa7bd', lw=2, marker='o', ms=3, label='above 50 hPa')
@@ -140,6 +158,12 @@ fig.suptitle('How high the soot is, and how much is left', fontsize=12)
 fig.savefig(os.path.join(out, 'p0-soot-rise.png'), dpi=110)
 
 # 4. heating and temperature, soot − control, last day
+if not HAVE_CTL:
+    res = dict(hours=[round(float(h), 1) for h in T], airborne_Tg=[round(float(x) / 1e9, 4) for x in tot],
+      median_soot_hPa=[round(float(x) / 100, 1) for x in med], p10_soot_hPa=[round(float(x) / 100, 1) for x in p10],
+      share_above_100hPa=[round(float(x), 4) for x in a100], share_above_50hPa=[round(float(x), 4) for x in a50], records=int(n), control=False)
+    json.dump(res, open(os.path.join(out, 'p0-soot-results.json'), 'w'), indent=1)
+    print(json.dumps({k: (v[-1] if isinstance(v, list) else v) for k, v in res.items()}, indent=1)); sys.exit(0)
 last = slice(max(0, n - 4), n)
 pzc = (hyam[:, None] * p0 + hybm[:, None] * psI[last].mean(axis=(0, 2))[None]) / 100
 fig, axs = plt.subplots(1, 2, figsize=(14, 4.6), sharey=True, constrained_layout=True)

@@ -166,12 +166,25 @@ What follows from that, and what does NOT yet:
   names `atm/cam/sst/f2000.waccm-mam3_*.nc`, which does not exist on NCAR's
   server (that file is a WACCM initial state in `atm/waccm/ic/`) — `run-p0.sh`'s
   `P0_XMLCHANGE` gives it the 2000 climatological SST that `FWsc2000climo` uses.
-- **WACCM4 itself was NOT timed.** CESM 2.1.3 carries WACCM4 physics only as
-  `FW4madHIST` / `FW4madSD` (historical and specified-dynamics compsets), not
-  as a 2000 time-slice. It also ships `waccm_carma_bc_2013_cam4`, a WACCM4 +
-  CARMA black-carbon use case with its own initial state (5 Tg of soot over
-  India–Pakistan) [measured: in the source tree] — the nearest ready-made
-  relative of the published K-Pg soot runs, and the natural first step of P1.
+- **WACCM4 + CARMA soot, RUN 2026-12-21** (`FW4madHIST` + `-carma=bc_strat`,
+  NCAR's `waccm_carma_bc_2013_cam4` initial state: 5.00 Tg of black carbon over
+  India–Pakistan, half of it below 229 hPa ≈ 10 km, none above 100 hPa
+  [measured: in the file]; 5 days from 2013-01-01, 4 ranks, f19, user_nl in
+  `cesm-kpg/user_nl/p0-soot-*.cam`). Cost **734 core-hours per simulated year**
+  [measured: CESM timing file], 3.8× CAM6 and ~2.7× CAM6 + CARMA `meteor_impact`,
+  peak ~8.7 GB. What the model did, with nothing tuned [measured:
+  `cesm-kpg/results/p0-soot-results.json`]: **the soot lifted itself** — half of
+  it above 61.5 hPa (≈ 19 km) after 120 h, 66 % above 100 hPa and 37 % above
+  50 hPa, 10 % above 10.7 hPa (≈ 31 km); 4.71 Tg still airborne (6 % rained or
+  settled out). The rise comes in DAYLIGHT STEPS: the 6-h records that span
+  night over India are flat (42–48, 66–72, 90–96, 108–114 h) — sunlight heating
+  the black carbon is the lift, the signature of self-lofting. This is the
+  mechanism the K-Pg soot runs depend on, reproduced by the toolchain we would
+  use; it is PRESENT-DAY Earth with a 5 Tg (not 15 000 Tg) load and is never a
+  Chicxulub result. The matching no-soot control (same file, SOOT01 = 0,
+  `cesm-kpg/zero-soot.py`) gives the heating, temperature and surface-sunlight
+  differences. Rendered by `cesm-kpg/render/` (volumetric globe + a meridional
+  curtain; drawing optics and exaggeration printed on every frame).
 - **The ensemble, re-estimated (NOT measured as one run):** WACCM6 full
   chemistry + CARMA ≈ 1 213 + CARMA's cost. CARMA added 80 core-hours a year to
   32-level CAM6; scaled by levels (70/32) that is ~175, so **~1 400 core-hours

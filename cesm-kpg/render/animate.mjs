@@ -15,7 +15,7 @@ await p.waitForFunction(() => window.__soot?.ready, null, { timeout: 120000 });
 let n = 0;
 for (let h = Number(h0); h <= Number(h1) + 1e-9; h += Number(step)) {
   await p.evaluate(x => window.__soot.setTime(x), h);
-  await p.screenshot({ path: `${dir}/f${String(n++).padStart(4, '0')}.png` });
+  await p.screenshot({ timeout: 900000, path: `${dir}/f${String(n++).padStart(4, '0')}.png` });
   if (n % 10 === 0) console.log('frame', n, 'h', h);
 }
 await b.close();

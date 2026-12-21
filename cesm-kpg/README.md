@@ -33,6 +33,21 @@ start-up peak sits in it and the timed part stays CPU-bound. Costs and the
 chart (`plot-p0-cost.py results/` → `results/p0-cost.png`) are in
 `CHICXULUB_CESM_PLAN.md` §5.
 
+WACCM4 + CARMA soot (P0, 2026-12-21): `FW4madHIST`, `-carma=bc_strat`, 5 days
+from `RUN_STARTDATE=2013-01-01` with `user_nl/p0-soot-impact.cam` (NCAR's 5 Tg
+India–Pakistan initial state) and `p0-soot-control.cam` (the same file with the
+soot zeroed by `zero-soot.py`). Then, in the container:
+`plot-soot.py <soot-run> <control-run|-> <out> <ic-file>` (charts + numbers;
+`-` = soot-only) and `bake-soot-view.py <ic-file> render/data <soot-run>
+[<control-run>]` (the render volume, git-ignored). `python3 -m http.server`
+at the repo root, then `node render/shoot.mjs <dir> http://localhost:8765
+curtain:102` (stills: `view:hours[:exag[:height][:extra-query]]`, views
+hero / limb / curtain / wide) or `node render/animate.mjs <out.mp4> curtain 0
+120 1` (set `PW_CHROMIUM` to a Chromium binary if Playwright's own is absent).
+The renderer computes no physics: concentration is the model's SOOT01 × air
+density, drawn heights are exaggerated and the drawing optics are assumed —
+both printed on every frame.
+
 Hosts it needs: github.com, svn-ccsm-models.cgd.ucar.edu (CARMA and chem_proc
 source), svn-ccsm-inputdata.cgd.ucar.edu (input data by svn over HTTPS) and
 ftp.cgd.ucar.edu (the checksum list, over HTTPS).

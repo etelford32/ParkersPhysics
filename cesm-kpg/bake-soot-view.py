@@ -73,7 +73,12 @@ if run_dir:
     ds = [nc.Dataset(f) for f in fs]
     cat = lambda d, k: np.concatenate([x[k][:] for x in d]).astype('f8')
     S, T, PS, tt = cat(ds, 'SOOT01'), cat(ds, 'T'), cat(ds, 'PS'), cat(ds, 'time')
-    t0 = float(ic['time'][0]) if 'time' in ic.variables else tt[0] - 0.25
+    # tape times count days from the run's own start (RUN_STARTDATE); the starting-state file's
+    # 'time' is on another calendar origin, so it is never used. The t = 0 record (zero-width
+    # bounds) repeats the starting state and is skipped.
+    unit = ds[0]['time'].units
+    assert unit.startswith('days since 2013-01-01'), unit
+    t0 = 0.0
     if ctl_dir:
         cs = [nc.Dataset(f) for f in sorted(glob.glob(os.path.join(ctl_dir, '*.cam.h1.*.nc')))]
         Fi, Fc = cat(ds, 'FSDS'), cat(cs, 'FSDS')
@@ -81,6 +86,7 @@ if run_dir:
     else:
         n = len(tt)
     for i in range(n):
+        if tt[i] <= 0: continue
         v, col = volume(S[i], T[i], PS[i])
         frames.append(encode(v)); hours.append(round((tt[i] - t0) * 24, 2))
         totals.append(float((col * cell[:, None]).sum())); peaks.append(float(v.max()))
