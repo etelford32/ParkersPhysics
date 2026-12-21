@@ -1,0 +1,93 @@
+{
+ "generated_by": "scripts/build-mercury-tile-fixtures.py",
+ "bucket": "https://asc-pds-services.s3.us-west-2.amazonaws.com/",
+ "pieces": [
+  {
+   "label": "loi-header",
+   "key": "mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_256ppd.tif",
+   "at": 0,
+   "length": 16384,
+   "pos": 0,
+   "sha256": "42437191894d3520e5a8fc59468b566179a0adab898c873fb98d6c4581d8fe41"
+  },
+  {
+   "label": "loi-geo",
+   "key": "mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_256ppd.tif",
+   "at": 518630,
+   "length": 8192,
+   "pos": 16384,
+   "sha256": "f93069e0b453f1eb48237a2ba17a41d087cddeb8df4efec1b8b4e23165189ae8"
+  },
+  {
+   "label": "loi-offsets-block",
+   "key": "mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_256ppd.tif",
+   "at": 345446,
+   "length": 4096,
+   "pos": 24576,
+   "sha256": "4951281d94183664ae12a44b449433a57a10f723234ce81ca2ffdc4ab2090521"
+  },
+  {
+   "label": "loi-counts-block",
+   "key": "mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_256ppd.tif",
+   "at": 86246,
+   "length": 4096,
+   "pos": 28672,
+   "sha256": "0c161446e7b5f6af3a1637c9b1fa106b3b64249e6f17a4fa8b51bd2b08d274f9"
+  },
+  {
+   "label": "loi-tile",
+   "key": "mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_256ppd.tif",
+   "at": 1154138810,
+   "length": 46612,
+   "pos": 32768,
+   "sha256": "c607a6820d93fd049b57365a745e18666d2fac368467cf5b0faed4d1149435ce"
+  },
+  {
+   "label": "dem-header",
+   "key": "wms_basemaps3/Mercury/Messenger/Mercury_Messenger_USGS_DEM_Global_665m_v2_32bit_clon0_cog_noOffset.tif",
+   "at": 0,
+   "length": 16384,
+   "pos": 79380,
+   "sha256": "bc48ec00fd285147e907d434c7d58856286931bae8b13a7f782795b5d79d119f"
+  },
+  {
+   "label": "dem-tile-prefix",
+   "key": "wms_basemaps3/Mercury/Messenger/Mercury_Messenger_USGS_DEM_Global_665m_v2_32bit_clon0_cog_noOffset.tif",
+   "at": 305704265,
+   "length": 49152,
+   "pos": 95764,
+   "sha256": "3016a9b55235305dd1259cef32ce6853a6958edb8f2a511a565e46ff8197f832"
+  }
+ ],
+ "references": {
+  "loi": {
+   "read": "uncompressed mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif by byte ranges",
+   "rows": 256,
+   "cols": 256,
+   "dtype": "uint8",
+   "tile": [
+    60,
+    237
+   ],
+   "sha256": "03e1784f1a6742cf9ada44cc82c72c83ea1e8d09bf04c08fe07b4491f15cc54d",
+   "pos": 144916,
+   "gz_length": 42105
+  },
+  "dem": {
+   "read": "uncompressed mosaic/Mercury_Messenger_USGS_DEM_Global_665m_v2.tif by byte ranges, 0.5 m per DN, clon 180",
+   "rows": 56,
+   "cols": 512,
+   "dtype": "int16",
+   "tile": [
+    7,
+    25
+   ],
+   "tile_index": 340,
+   "sha256": "cce79fff76b74a426f4a42f70e71e15c3ec6eb71b347f2b52d25b28ecc18998c",
+   "pos": 187021,
+   "gz_length": 41734
+  }
+ },
+ "loi_tile_index": 21837,
+ "note": "REAL bytes from the USGS bucket. Never hand-edit; re-run the script."
+}

@@ -19,10 +19,13 @@ import { test, expect } from '@playwright/test';
 test.describe.configure({ timeout: 240_000 });
 const NOISE = /supabase|Failed to load resource|ERR_|net::|favicon|GL Driver|GPU stall/i;
 
-async function boot(page, query = '') {
+async function boot(page, query = '', { tiles = false } = {}) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error' && !NOISE.test(m.text())) errors.push(m.text()); });
+    // The close-up tiles (plan M2) come from USGS's bucket through /api/mercury/tile: no test may
+    // reach it. Unless a test serves its own, the route is down and the page draws the baked map.
+    if (!tiles) await page.route('**/api/mercury/tile**', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"no tiles in tests"}' }));
     await page.goto('/mercury.html' + query);
     await page.addStyleTag({ content: '.pp-consent-banner{display:none!important}' });
     await page.waitForFunction(() => window.__mercury && window.__mercury.map && window.__mercuryHooks.settled(), null, { timeout: 90_000 });

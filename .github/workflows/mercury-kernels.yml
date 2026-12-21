@@ -8,6 +8,11 @@
 #                   dayside under a CME), sputtering (stopping, threshold,
 #                   Thompson identities) and the sodium Monte Carlo (Swings
 #                   maxima, escape shares, radiation-pressure tail control).
+#   mercury-surface.mjs / mercury-shadow.mjs  MESSENGER's baked ground (M0+M1)
+#                   and its cast shadows (M3), the close-up window's too (M2).
+#   mercury-tiles.mjs  the close-up tiles (M2): the COG/LZW reader on REAL
+#                   bytes from both USGS files against the uncompressed files,
+#                   the pyramid, the window, its GLSL twin, the route's failures.
 #
 # The browser gates (tests/mercury.spec.js — the model and the 3D view;
 # tests/mercury-controls.spec.js — every slider, preset, switch, layer, camera
@@ -26,8 +31,12 @@ on:
       - 'tests/mercury-kernels.mjs'
       - 'tests/mercury-surface.mjs'
       - 'tests/mercury-shadow.mjs'
+      - 'tests/mercury-tiles.mjs'
+      - 'tests/fixtures/mercury/**'
+      - 'api/mercury/**'
       - 'data/mercury/**'
       - 'scripts/build-mercury-surface.py'
+      - 'scripts/build-mercury-tile-fixtures.py'
       - 'js/seafloor/bathy.js'
       - 'js/earth-terrain-detail.js'
       - 'tests/mercury.spec.js'
@@ -45,8 +54,12 @@ on:
       - 'tests/mercury-kernels.mjs'
       - 'tests/mercury-surface.mjs'
       - 'tests/mercury-shadow.mjs'
+      - 'tests/mercury-tiles.mjs'
+      - 'tests/fixtures/mercury/**'
+      - 'api/mercury/**'
       - 'data/mercury/**'
       - 'scripts/build-mercury-surface.py'
+      - 'scripts/build-mercury-tile-fixtures.py'
       - 'js/seafloor/bathy.js'
       - 'js/earth-terrain-detail.js'
       - 'tests/mercury.spec.js'
@@ -78,6 +91,8 @@ jobs:
         run: node tests/mercury-surface.mjs
       - name: Cast shadows and the Sun at a site
         run: node tests/mercury-shadow.mjs
+      - name: Close-up tiles (the LZW reader on real bytes, the pyramid, the window, the route)
+        run: node tests/mercury-tiles.mjs
 
   browser:
     name: Mercury page + controls (Playwright, Chromium)

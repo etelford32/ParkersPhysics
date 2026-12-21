@@ -53,6 +53,7 @@ import { AIRLESS_GLSL, OPPOSITION } from '../airless-body.js';
 import * as FX from './fx.js';
 import * as SURF from './surface.js';
 import { SHADOW_GLSL } from './shadow.js';
+import { INSET_GLSL } from './tiles.js';
 
 export const toScene = (x, y, z) => new THREE.Vector3(x, z, -y);
 
@@ -67,23 +68,37 @@ const BANDS = [
 const GLOBE_VS = /* glsl */`
     // MESSENGER relief (surface.js): the vertex rides the DEM at the DRAWN exaggeration u_exag
     // (0 when the statistical globe is shown). The mesh is Sun-fixed; the body turns under it.
+    // PATCH (plan M2): the close-up window's own mesh. Its vertices are BODY-frame directions
+    // (the window is fixed to the ground), turned into the Sun-fixed frame here; inside the window
+    // the height is the window's finer DEM, blended to the baseline over the feather band so the
+    // patch's edge lies on the globe.
     uniform sampler2D u_dem;      // heights in km, surface.js heightHalfFloats
     uniform float u_real, u_exag, u_subsolarLon, u_R;
     varying vec3 vMso;
     varying vec3 vDir;
     ${SURF.SURFACE_GLSL}
+    ${INSET_GLSL}
     void main() {
+    #ifdef PATCH
+        float cs = cos(u_subsolarLon), sn = sin(u_subsolarLon);
+        vec3 dir = vec3(cs * position.x + sn * position.y, -sn * position.x + cs * position.y, position.z);
+    #else
         vec3 dir = vec3(position.x, -position.z, position.y);
+    #endif
         float h = 0.0;
         if (u_real > 0.5 && u_exag > 0.0) {
             float c = cos(u_subsolarLon), s = sin(u_subsolarLon);
             vec3 Nb = vec3(c * dir.x - s * dir.y, s * dir.x + c * dir.y, dir.z);
-            h = surfHeightKm(u_dem, asin(clamp(Nb.z, -1.0, 1.0)), atan(Nb.y, Nb.x));
+            float lat = asin(clamp(Nb.z, -1.0, 1.0)), lon = atan(Nb.y, Nb.x);
+            h = surfHeightKm(u_dem, lat, lon);
+            vec2 iu = insUv(lat, lon);
+            float w = insWeight(iu);
+            if (w > 0.0) h = mix(h, insHeightKm(iu), w);
         }
         float r = 1.0 + u_exag * h / u_R;
         vDir = dir;
         vMso = dir * r;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position * r, 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(vec3(dir.x, dir.z, -dir.y) * r, 1.0);
     }
 `;
 const GLOBE_FS = /* glsl */`
@@ -111,6 +126,8 @@ const GLOBE_FS = /* glsl */`
     uniform float u_albMedian;  // the mosaic's own median DN/255: brightness is RELATIVE to it
     uniform sampler2D u_hor;    // shadow.js: the terrain's horizon toward the Sun per DEM node, rad
     uniform float u_shadowOn;   // 1: cast shadows drawn (needs u_real and a computed grid)
+    uniform sampler2D u_insHor; // the close-up window's own horizon toward the Sun (shadow.js windowHorizonGrid), rad
+    uniform float u_insHorOn;
     varying vec3 vMso;
     varying vec3 vDir;
     // False-colour ramp for the 10 µm camera (display): black → red → orange → yellow → white.
@@ -125,6 +142,7 @@ const GLOBE_FS = /* glsl */`
     ${FX.DISC_INSOLATION_GLSL}
     ${SURF.SURFACE_GLSL}
     ${SHADOW_GLSL}
+    ${INSET_GLSL}
     float albedoDn(float lat, float lon) {
         vec2 uv = surfUv(lat, lon);
     #if __VERSION__ >= 300
@@ -151,8 +169,22 @@ const GLOBE_FS = /* glsl */`
             // MESSENGER: brightness pattern from the LOI mosaic, slope from the DEM (TRUE slope —
             // only the drawn height is exaggerated). Nothing below the grid's scale is synthesised.
             vec3 Ns = surfNormal(u_dem, u_demSize, Nb, u_R);
+            float latb = asin(clamp(Nb.z, -1.0, 1.0)), lonb = atan(Nb.y, Nb.x);
+            float aDn = albedoDn(latb, lonb);
+            // The close-up window (plan M2): the finer DEM's slope and the finer LOI brightness,
+            // blended into the baseline over the window's feather band; no image (DN 0) keeps the baseline.
+            vec2 iu = insUv(latb, lonb);
+            float wIn = insWeight(iu);
+            if (wIn > 0.0) {
+                Ns = normalize(mix(Ns, insNormal(iu, Nb, latb, lonb, u_R), wIn));
+                float ai = texture2D(u_insImg, iu).r;
+                aDn = mix(aDn, ai, wIn * step(0.5 / 255.0, ai));
+            }
+        #ifndef PATCH
+            if (wIn >= 0.999) discard;      // the patch's own finer mesh draws the window's core
+        #endif
             Nl = vec3(c * Ns.x + s * Ns.y, -s * Ns.x + c * Ns.y, Ns.z);
-            relAlbedo = clamp(albedoDn(asin(clamp(Nb.z, -1.0, 1.0)), atan(Nb.y, Nb.x)) / u_albMedian, 0.15, 3.0);
+            relAlbedo = clamp(aDn / u_albMedian, 0.15, 3.0);
             shade = 1.0;
         } else {
             vec2 b0 = crBand(P, Nb, Lb, ${BANDS[0].cellKm.toFixed(1)}, u_crOcc0, ${BANDS[0].seed.toFixed(1)}, u_R);
@@ -175,7 +207,13 @@ const GLOBE_FS = /* glsl */`
                   * smoothstep(-0.05, 0.0, sunEl + u_sunAng);
         // Cast shadows (shadow.js): the share of the disc the terrain's horizon toward the Sun leaves.
         if (u_real > 0.5 && u_shadowOn > 0.5) {
-            float H = texture2D(u_hor, surfUv(asin(clamp(Nb.z, -1.0, 1.0)), atan(Nb.y, Nb.x))).r;
+            float latS = asin(clamp(Nb.z, -1.0, 1.0)), lonS = atan(Nb.y, Nb.x);
+            float H = texture2D(u_hor, surfUv(latS, lonS)).r;
+            if (u_insHorOn > 0.5) {
+                vec2 iuS = insUv(latS, lonS);
+                float wS = insWeight(iuS);
+                if (wS > 0.0) H = mix(H, texture2D(u_insHor, iuS).r, wS);
+            }
             mu0 *= terrainShadow(sunEl, H, u_sunAng);
         }
         float mu = max(dot(Nl, V), 1e-3);
@@ -459,6 +497,9 @@ export function createStage(host) {
             u_hor: { value: placeholderTex(THREE.HalfFloatType) }, u_shadowOn: { value: 0 },
             u_dem: { value: placeholderTex(THREE.HalfFloatType) }, u_demSize: { value: new THREE.Vector2(1, 1) },
             u_albTex: { value: placeholderTex(THREE.UnsignedByteType) }, u_albMedian: { value: 0.5 },
+            u_insDem: { value: placeholderTex(THREE.HalfFloatType) }, u_insImg: { value: placeholderTex(THREE.UnsignedByteType) },
+            u_insRect: { value: new THREE.Vector4(0, 0, 1, 1) }, u_insDemSize: { value: new THREE.Vector2(1, 1) }, u_insOn: { value: 0 },
+            u_insHor: { value: placeholderTex(THREE.HalfFloatType) }, u_insHorOn: { value: 0 },
             u_isoTone: { value: FX.IR_ISOTHERMS.map(T => { const t = FX.irTone(T); return t > 0.01 && t < 0.999 ? t : -1; })
                 .concat(Array(8).fill(-1)).slice(0, 8) },
         },
@@ -489,6 +530,87 @@ export function createStage(host) {
     function setSurfaceOn(on) {
         surface.on = !!on && surface.loaded;
         globeMat.uniforms.u_real.value = surface.on ? 1 : 0;
+        syncInset();
+    }
+    // ── Close-ups (tiles.js; plan M2) ───────────────────────────────────────────────────
+    // The page fetches the window's tiles and hands over its grids; the PATCH draws the window on
+    // its own mesh (same shaders, same uniforms, define PATCH) and the globe discards the window's
+    // core. Shadows stay the 5.3 km grid's.
+    const patchMat = new THREE.ShaderMaterial({
+        vertexShader: GLOBE_VS, fragmentShader: GLOBE_FS, uniforms: globeMat.uniforms, defines: { PATCH: 1 },
+        extensions: { derivatives: true }, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    });
+    const patch = new THREE.Mesh(new THREE.BufferGeometry(), patchMat);
+    patch.frustumCulled = false; patch.visible = false;
+    scene.add(patch);
+    const inset = { want: true, plan: null, demTex: null, imgTex: null, horTex: null, horLonSS: null, segs: [0, 0] };
+    function patchGeometry(w) {
+        const nx = Math.max(8, Math.min(256, w.demW)), ny = Math.max(8, Math.min(256, w.demH));
+        const D = Math.PI / 180, pos = new Float32Array((nx + 1) * (ny + 1) * 3), idx = [];
+        for (let j = 0; j <= ny; j++) {
+            const lat = (w.north - (w.north - w.south) * j / ny) * D, cl = Math.cos(lat), sl = Math.sin(lat);
+            for (let i = 0; i <= nx; i++) {
+                const lon = (w.west + (w.east - w.west) * i / nx) * D, q = 3 * (j * (nx + 1) + i);
+                pos[q] = cl * Math.cos(lon); pos[q + 1] = cl * Math.sin(lon); pos[q + 2] = sl;
+            }
+        }
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+            const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+            idx.push(a, c, b, b, c, d);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        g.setIndex(idx);
+        inset.segs = [nx, ny];
+        return g;
+    }
+    /** Draw a close-up window: w from tiles.planWindow, heights as half floats in KM (demW × demH), LOI DN (imgW × imgH). */
+    function setInset(w, demHalf, img) {
+        const u = globeMat.uniforms;
+        if (inset.demTex) inset.demTex.dispose();
+        if (inset.imgTex) inset.imgTex.dispose();
+        const t = new THREE.DataTexture(demHalf, w.demW, w.demH, THREE.RedFormat, THREE.HalfFloatType);
+        t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+        t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+        const a = new THREE.DataTexture(img, w.imgW, w.imgH, THREE.RedFormat, THREE.UnsignedByteType);
+        a.magFilter = THREE.LinearFilter; a.minFilter = THREE.LinearMipmapLinearFilter; a.generateMipmaps = true;
+        a.wrapS = a.wrapT = THREE.ClampToEdgeWrapping; a.unpackAlignment = 1;
+        a.anisotropy = renderer.capabilities.getMaxAnisotropy(); a.needsUpdate = true;
+        inset.demTex = t; inset.imgTex = a; inset.plan = w;
+        u.u_insDem.value = t; u.u_insImg.value = a; u.u_insDemSize.value.set(w.demW, w.demH);
+        const D = Math.PI / 180;
+        u.u_insRect.value.set(w.west * D, w.north * D, (w.east - w.west) * D, (w.north - w.south) * D);
+        patch.geometry.dispose(); patch.geometry = patchGeometry(w);
+        setInsetHorizon(null);            // a new window: its shadows are computed afresh
+        syncInset();
+    }
+    /** The window's own horizon toward the Sun (nx × ny rad half floats spanning the window), or null to drop it. */
+    function setInsetHorizon(half, nx, ny, lonSSDeg) {
+        if (inset.horTex) { inset.horTex.dispose(); inset.horTex = null; }
+        inset.horLonSS = null;
+        if (half && inset.plan) {
+            const t = new THREE.DataTexture(half, nx, ny, THREE.RedFormat, THREE.HalfFloatType);
+            t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+            t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+            inset.horTex = t; inset.horLonSS = lonSSDeg;
+            globeMat.uniforms.u_insHor.value = t;
+        }
+        globeMat.uniforms.u_insHorOn.value = inset.horTex ? 1 : 0;
+    }
+    function clearInset() {
+        setInsetHorizon(null);
+        if (inset.demTex) inset.demTex.dispose();
+        if (inset.imgTex) inset.imgTex.dispose();
+        inset.demTex = inset.imgTex = inset.plan = null;
+        globeMat.uniforms.u_insDem.value = placeholderTex(THREE.HalfFloatType);
+        globeMat.uniforms.u_insImg.value = placeholderTex(THREE.UnsignedByteType);
+        syncInset();
+    }
+    function setInsetOn(on) { inset.want = !!on; syncInset(); }
+    function syncInset() {
+        const on = inset.want && !!inset.plan && surface.on;
+        globeMat.uniforms.u_insOn.value = on ? 1 : 0;
+        patch.visible = on;
     }
     // ── Cast shadows (shadow.js; plan M3): the page computes the horizon grid (in the worker)
     // whenever the Sun has moved by half its margin and hands it over here.
@@ -1028,7 +1150,9 @@ export function createStage(host) {
             const g = FX.groundUnderView([c.x, -c.z, c.y], [d.x, -d.z, d.y]);
             return { ...g, sunAngDeg: sunlight.angRadiusDeg, subsolarLonDeg: globeMat.uniforms.u_subsolarLon.value / Math.PI * 180 };
         },
-        setSurface, setSurfaceOn, setShadowHorizon, setShadowsOn,
+        setSurface, setSurfaceOn, setShadowHorizon, setShadowsOn, setInset, clearInset, setInsetOn, setInsetHorizon,
+        get inset() { return { want: inset.want, drawn: patch.visible, plan: inset.plan, segs: inset.segs.slice(),
+            horizon: !!inset.horTex && patch.visible, horizonLonSS: inset.horLonSS }; },
         get shadows() { return { want: shadows.want, drawn: globeMat.uniforms.u_shadowOn.value > 0.5 && surface.on, lonSSDeg: shadows.lonSSDeg }; },
         /** MESSENGER's ground: loaded, drawn, the drawn exaggeration and the grids. */
         get surface() { return { loaded: surface.loaded, on: surface.on, exag: surface.exag, dem: surface.dem, meta: surface.meta }; },

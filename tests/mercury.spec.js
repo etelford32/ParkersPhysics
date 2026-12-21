@@ -2,14 +2,19 @@
 //   env -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY -u http_proxy npx playwright test tests/mercury.spec.js
 // The page fetches nothing on boot; the L1 button's two SWPC products are mocked.
 import { test, expect } from '@playwright/test';
+import zlib from 'node:zlib';
+import * as TL from '../js/mercury/tiles.js';
 
 test.describe.configure({ timeout: 150_000 });
 const NOISE = /supabase|Failed to load resource|ERR_|net::|favicon|GL Driver|GPU stall/i;
 
-async function boot(page, query = '') {
+async function boot(page, query = '', { tiles = false } = {}) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error' && !NOISE.test(m.text())) errors.push(m.text()); });
+    // The close-up tiles (plan M2) come from USGS's bucket through /api/mercury/tile: no test may
+    // reach it. Unless a test serves its own, the route is down and the page draws the baked map.
+    if (!tiles) await page.route('**/api/mercury/tile**', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"no tiles in tests"}' }));
     await page.goto('/mercury.html' + query);
     await page.addStyleTag({ content: '.pp-consent-banner{display:none!important}' });
     await page.waitForFunction(() => window.__mercury && window.__mercury.map, null, { timeout: 90_000 });
@@ -338,9 +343,11 @@ test('sixth pass: close to the ground — the view centre is read on the ground,
         expect(Math.abs(r.g.hit.lst - lst), v).toBeLessThan(0.25);
         expect(Math.abs(r.g.hit.sunElevDeg), v).toBeLessThan(2);
         expect(r.hud).toContain('of the disc up');
-        // Every number in the readout carries its kind (three more rows once MESSENGER's ground is drawn).
+        // Every number in the readout carries its kind (elevation and slope once MESSENGER's ground is
+        // drawn; the longitude is on the view-centre row; a drawn close-up adds its own).
         const real = await page.evaluate(() => window.__mercuryStage.surface.on);
-        expect(await page.locator('#mc-ground .mc-kind').count()).toBe(real ? 8 + (/Terrain toward the Sun/.test(r.hud) ? 1 : 0) : 5);
+        const close = await page.evaluate(() => !!window.__mercuryHooks.closeup().drawn);
+        expect(await page.locator('#mc-ground .mc-kind').count()).toBe(real ? 7 + (/Terrain toward the Sun/.test(r.hud) ? 1 : 0) + (close ? 1 : 0) : 5);
     }
     // A wheel pushed far in cannot take the camera into the ground.
     const box = await page.locator('#mc-stage canvas').boundingBox();
@@ -500,3 +507,89 @@ test('M3 the Sun at a site: the card is shadow.js siteSunDay, typed or taken fro
     await expect(page.locator('#mc-site-note')).toContainText('The view centre');
     expect(errors).toEqual([]);
 });
+
+// ── M2 close-ups (tiles.js) ─────────────────────────────────────────────────────────────────
+// A tile server of our own: every height tile one planted level, every image tile one bright DN
+// (the baked map's median is ~100), so what the window draws and reads is unmistakable.
+async function serveTiles(page, { demM = 1234, dn = 230, fail = false } = {}) {
+    const seen = [];
+    const dem = zlib.gzipSync(TL.encodeTileBody('dem', new Int16Array(512 * 512).fill(demM)));
+    const img = zlib.gzipSync(TL.encodeTileBody('image', new Uint8Array(256 * 256).fill(dn)));
+    await page.route('**/api/mercury/tile**', (r) => {
+        const u = new URL(r.request().url());
+        seen.push(u.search);
+        if (fail) return r.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"upstream"}' });
+        return r.fulfill({ status: 200, contentType: 'application/octet-stream', body: u.searchParams.get('layer') === 'dem' ? dem : img });
+    });
+    return seen;
+}
+const closeTo = async (page, altKm) => page.evaluate((altKm) => {
+    const s = window.__mercuryStage, c = s.camera.position, t = s.controls.target;
+    for (let k = 0; k < 80; k++) { const alt = (c.length() - 1) * 2439.4; if (Math.abs(alt - altKm) < 1) break; c.lerp(t, Math.min(0.5, (alt - altKm) / alt * 0.9)); }
+    s.controls.update();
+}, altKm);
+
+test('M2 close-ups: under the camera the finer tiles are fetched, drawn and read back; the switch takes them away and back', async ({ page }) => {
+    const seen = await serveTiles(page);
+    const errors = await boot(page, '', { tiles: true });
+    await page.locator('#mc-stage').scrollIntoViewIfNeeded();
+    expect(seen.length).toBe(0);                                   // nothing is fetched from afar
+    await page.click('[data-view="subsolar"]'); await page.waitForTimeout(2600);
+    await page.waitForFunction(() => !window.__mercuryStage.flying);
+    await page.waitForFunction(() => { const c = window.__mercuryHooks.closeup(); return c.drawn && !c.loading; }, null, { timeout: 90_000 });
+    const c = await page.evaluate(() => window.__mercuryHooks.closeup());
+    expect(c.status).toBe('drawn');
+    expect(c.failed).toBe(0);
+    expect(c.stage.drawn).toBe(true);
+    expect(seen.length).toBeGreaterThanOrEqual(c.total);
+    expect(seen.every((q) => /layer=(dem|image)&ppd=\d+&x=\d+&y=\d+$/.test(q))).toBe(true);
+    // The readout reads the WINDOW: the planted height at the view centre, at the window's posting.
+    await page.waitForTimeout(700);
+    let hud = await page.locator('#mc-ground').innerText();
+    expect(hud).toMatch(/Elevation \+1,234 m above the 2,439\.4 km sphere \(\d+ m grid\)/);
+    expect(hud).toMatch(/Close-up\s+on\s+heights \d+ m · image \d+ m over \d+° × \d+°/);
+    // The planted bright image is what the window draws; the switch takes it away, and back.
+    await page.evaluate(() => { const st = window.__mercuryStage; for (const l of ['na', 'pickup', 'ions', 'impacts', 'wind', 'flow']) st.setLayer(l, false); st.stepDisplay = () => {}; });
+    await page.waitForTimeout(300);
+    const on = await meanRGB(page);
+    await page.click('[data-closeup]');
+    await page.waitForFunction(() => !window.__mercuryStage.inset.drawn);
+    await page.waitForTimeout(600);
+    expect(await page.locator('#mc-ground').innerText()).toMatch(/Close-up\s+off/);
+    const off = await meanRGB(page);
+    expect(on.mean).toBeGreaterThan(off.mean + 3);
+    await page.click('[data-closeup]');
+    await page.waitForFunction(() => { const c = window.__mercuryHooks.closeup(); return c.drawn && !c.loading && window.__mercuryStage.inset.drawn; }, null, { timeout: 60_000 });
+    const back = await meanRGB(page);
+    expect(Math.abs(back.mean - on.mean)).toBeLessThan(0.3 * (on.mean - off.mean));
+    // Low enough for the DEM's full 64 px/°: the window casts its own shadows, and the readout says so.
+    await closeTo(page, 80);
+    await page.waitForFunction(() => { const c = window.__mercuryHooks.closeup();
+        return c.drawn && !c.loading && c.drawn.plan.demPpd === 64 && c.stage.horizon && !c.shadow.busy; }, null, { timeout: 90_000 });
+    await page.waitForTimeout(700);
+    hud = await page.locator('#mc-ground').innerText();
+    const pl = (await page.evaluate(() => window.__mercuryHooks.closeup())).drawn.plan;
+    expect(hud).toContain(`heights 665 m · image ${Math.round(TL.postingM(pl.imagePpd))} m`);
+    expect(hud).toContain("shadows from the window's 665 m heights");
+    expect(errors).toEqual([]);
+});
+
+test('M2 close-ups: a dead tile route keeps the baked map and says so; ?closeup=0 fetches nothing', async ({ page }) => {
+    await serveTiles(page, { fail: true });
+    await boot(page, '', { tiles: true });
+    await page.locator('#mc-stage').scrollIntoViewIfNeeded();
+    await page.click('[data-view="subsolar"]'); await page.waitForTimeout(2600);
+    await page.waitForFunction(() => window.__mercuryHooks.closeup().status === 'unavailable', null, { timeout: 90_000 });
+    expect(await page.evaluate(() => window.__mercuryStage.inset.drawn)).toBe(false);
+    await page.waitForTimeout(600);
+    expect(await page.locator('#mc-ground').innerText()).toMatch(/unavailable \(HTTP 502\) — the 5\.3 km map is drawn/);
+
+    const page2 = await page.context().newPage();
+    const seen = await serveTiles(page2);
+    await boot(page2, '?closeup=0', { tiles: true });
+    await page2.locator('#mc-stage').scrollIntoViewIfNeeded();
+    await page2.click('[data-view="subsolar"]'); await page2.waitForTimeout(4000);
+    expect(seen.length).toBe(0);
+    expect(await page2.locator('#mc-ground').innerText()).toMatch(/Close-up\s+off/);
+});
+

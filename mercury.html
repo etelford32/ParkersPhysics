@@ -65,9 +65,12 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 .mc-views .mc-seg { justify-content:flex-end; }
 .mc-overbar .mc-seg, .mc-views .mc-seg { background:rgba(6,9,20,.86); backdrop-filter:blur(3px); }
 /* The ground under the view: shown only close in (page.js renderGround). */
-#mc-ground { background:rgba(6,9,20,.86); border:1px solid rgba(255,255,255,.12); border-radius:9px; padding:7px 10px; font-size:.7rem; color:#aab3cb; line-height:1.55; min-width:220px; }
+#mc-ground { background:rgba(6,9,20,.86); border:1px solid rgba(255,255,255,.12); border-radius:9px; padding:7px 10px; font-size:.7rem; color:#aab3cb; line-height:1.55; min-width:220px; overflow-y:auto; overscroll-behavior:contain; }
 #mc-ground[hidden] { display:none; }
 #mc-ground b { color:#f3f5ff; font-weight:600; font-variant-numeric:tabular-nums; }
+#mc-ground .mc-closeup-btn { font:inherit; font-size:.62rem; padding:1px 7px; min-height:22px; border-radius:6px; border:1px solid rgba(255,255,255,.22); background:#1a2340; color:#e6ebfa; cursor:pointer; }
+#mc-ground .mc-closeup-btn[aria-pressed="false"] { background:transparent; color:#8a93ad; }
+@media (pointer:coarse) { #mc-ground .mc-closeup-btn { min-height:30px; padding:2px 10px; } }
 #mc-ground .mc-gh { font-size:.62rem; letter-spacing:.08em; text-transform:uppercase; color:#8a93ad; margin-bottom:2px; }
 .mc-legend summary { cursor:pointer; color:#e6ebfa; font-size:.72rem; list-style:none; user-select:none; }
 .mc-legend summary::-webkit-details-marker { display:none; }

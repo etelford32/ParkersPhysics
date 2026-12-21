@@ -2,7 +2,8 @@
 
 Status: **M0 + M1 BUILT** (2026-12-20) — `scripts/build-mercury-surface.py`, `js/mercury/surface.js`,
 `tests/mercury-surface.mjs`; **M3 BUILT** (2026-12-21) — `js/mercury/shadow.js`,
-`tests/mercury-shadow.mjs`; M2, M4–M6 planned. Owner goal: mercury.html detailed
+`tests/mercury-shadow.mjs`; **M2 BUILT** (2026-12-21) — `js/mercury/cog.js`,
+`js/mercury/tiles.js`, `api/mercury/tile.js`, `tests/mercury-tiles.mjs`; M4–M6 planned. Owner goal: mercury.html detailed
 enough to plan missions to Mercury. Today the globe's craters are a STATISTICAL
 pattern (`moon-craters.js` bands) and the page says so; every close-up number
 that depends on the ground (elevation, slope, shadow, sunlit hours) is missing.
@@ -95,22 +96,70 @@ Renderer (stage.js, which still computes no physics):
 - NOT built in M1: hover / click picking of a lat/lon on the real ground (the
   readout reads the view centre only).
 
-### M2 — Close-ups (regional tiles on demand)
+### M2 — Close-ups (regional tiles on demand) — BUILT 2026-12-21
 
 At the subsolar / terminator altitudes (~1,000 km) the baseline is ~5 km/px; the
-source is 166 m (image) and 665 m (DEM). A regional patch (the sea-floor / EarthView
-pattern) loads finer data under the camera:
-- `/api/mercury/tile?layer=dem|image&z&x&y`: a FIXED catalogue (no passthrough
-  URL), immutable at the edge, 200 + `freshness:'expired'` + `reasons` when the
-  bucket fails, registered in `js/pipeline-registry.js`.
-  - DEM: reads the LZW COG's tiles (JS LZW decoder, gated bit-for-bit against
-    the uncompressed file read by plain byte ranges — two independent paths).
-  - Image: the BDR / v8 COG's JPEG tiles are returned as JPEG with the file's
-    JPEGTables spliced in (the browser decodes; no server-side JPEG decoder).
-- Decision for the owner: the bucket allows browser-direct range reads, so the
-  route is optional. The route buys edge caching and one place to change the source.
-- Patch draws only under the default layer; missing tile ⇒ the baseline shows
-  through and the HUD says so.
+sources are 166 m (image) and 665 m (DEM). Under the camera the page now draws a
+regional WINDOW of the same two products, finer.
+
+**What was measured on the bucket first (2026-12-21):**
+- The tiled MDIS LOI file (`mosaic/…LOI_Mosaic_Global_256ppd.tif`, 3.2 GB) is the
+  SAME mosaic as the uncompressed one M1 baked from: one real tile matched
+  99.71 % of pixels exactly and the rest by ±1 DN (r = 1.00000; one row off,
+  r = 0.961). It is LZW, 256² tiles, NO overviews, tiles contiguous row by row,
+  and its georeference sits AFTER its 518 KB tile tables (a fixed-size header
+  read misses it — the reader fetches what it lacks).
+- The DEM COG holds the uncompressed DEM's heights (0.5 m per DN) rounded to
+  whole metres: |difference| ≤ 0.5 m on every pixel read. LZW without a
+  predictor barely compresses int16 heights (454 KB per 512² tile, 87 % of raw);
+  the route re-sends them row-differenced and byte-shuffled, 192 KB gzipped.
+  Its tiles sit 8 bytes apart (GDAL's leader/trailer) — one request spans them.
+- The image used is the LOI, NOT the sharper-looking BDR: the BDR carries its
+  own Sun's shading, and the page lights the ground itself (M1's reason).
+
+**Built:**
+- `js/mercury/cog.js` (PURE): classic-TIFF IFDs (values fetched wherever they
+  lie), the tile tables read in 4 KB blocks, LZW (MSB-first, early change),
+  neighbouring tiles coalesced into one range, a decoded-tile LRU.
+- `js/mercury/tiles.js` (PURE): the pyramid — heights at 16 / 32 / 64 px/° as
+  the file's OWN 512² tiles (no resampling), brightness at 256 px/° as the file's
+  own 256² tiles or the mean of 2×2 / 4×4 / 8×8 of them (zeros = no image, left
+  out); the transfer encoding; the window plan (`planWindow`: below 3,000 km,
+  within 78° of the equator, half-width 30 km + 1 × altitude ≤ 1,000 km, ≤ 8 tiles
+  a side, the finest image level ≤ 2 × what the screen resolves, heights capped
+  at 64 px/°); assembly with the baseline filling any missing height; bilinear
+  reads at the GPU's texel centres; `INSET_GLSL`.
+- `api/mercury/tile` (Node, dual-mode export): a FROZEN two-file catalogue,
+  validated layer / ppd / x / y, gzip body, immutable at the edge; upstream down
+  is a 502 with no-store, never a cached hole; the no-argument probe opens both
+  files (registered: `mercury-tiles`). Decision 1 below: built as a route (edge
+  caching, one place to change the source); browser-direct stays possible.
+- Renderer: the window is its OWN mesh (≤ 256² segments, body-frame vertices,
+  same shaders with `#define PATCH`, shared uniforms); the globe discards the
+  window's core; the outer 12 % feathers both height and brightness into the
+  baseline, so the patch's edge lies on the globe.
+- **The window casts its own shadows** (`shadow.js windowHorizonGrid` /
+  `horizonTowardWindow`): the M3 march at the window's pixel while inside it, the
+  global grid's step beyond; same geometry, floor, staleness rule and first-sample
+  slope term. Only for 64 px/° windows (≤ ~300 km up), ≤ 560 nodes a side.
+  MEASURED on Rachmaninoff's 8° window: 2.9 s in the worker at a 2° Sun (0.4 s
+  at 30°); at a 10° Sun it finds 4,617 shaded pixels where the 5.3 km map finds
+  1,516 (small craters), at 2° 28 % of the window against 20 %.
+- Readout: elevation and slope from the window at its posting (labelled
+  "665 m grid"), the terrain toward the Sun marched over the window, and a
+  Close-up row with an on/off switch and its tile count / failures; `?closeup=0`.
+
+**Measured on real tiles (dev server, empty cache):** 1,000 km dusk view → a
+56° × 56° window at 1.3 km (32 px/°), 69 tiles, 19 s; 112 km → 8° × 8° at 166 m
+image / 665 m heights, 66 tiles, 13 s. Per tile 0.3–1.0 s cold; cached at the
+edge thereafter. The improvement is large: craters, rims and rays that were a
+blur at 4–5 km are sharp (screenshots in the PR / session).
+
+**Limits (said where they matter):** the DEM's real resolving power is coarser
+than its 665 m posting; no window poleward of 78° (M5); the patch is ≤ 256
+segments, so a 56° window's geometry is ~10 km facets (its LIGHT is per pixel);
+beyond the window the baked map draws; shadows from a window at 32 px/° or
+coarser are the global grid's.
 
 ### M3 — Shadows and sunlight at a site (the first planning tool) — BUILT 2026-12-21
 
@@ -195,7 +244,7 @@ are the planning step. M4–M6 follow.
 
 ## 4. Open decisions (owner)
 
-1. Tiles: route (`/api/mercury/tile`) or browser-direct from the USGS bucket.
+1. Tiles: route (`/api/mercury/tile`) or browser-direct from the USGS bucket. — BUILT as a route (2026-12-21); say if browser-direct is wanted.
 2. Repo budget for the baseline (~4–6 MB proposed).
 3. Default vertical exaggeration on the real relief (proposal: ×1 up close,
    ×5 from orbit, printed).

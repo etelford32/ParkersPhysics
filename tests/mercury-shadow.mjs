@@ -171,5 +171,53 @@ const g = S.decodeDem(meta.dem, zlib.gunzipSync(fs.readFileSync(new URL(meta.dem
     for (const s2 of [17, 190, 211, 377]) near(SH.solarDayNow(t[s2].M, t[s2].lonSS), s2 / 400 * TH.SOLAR_DAY_DAYS, 1e-6, `solarDayNow at sample ${s2}`);
 }
 
+// ── 8. The close-up window (plan M2): finer heights cast their own shadows ─────────────────
+{
+    const flat = grid(720, 360);
+    const W = 128, P = 64;
+    // Row W/2 is centred ON the equator, so a march west along it lands on pixel centres.
+    const N0 = (W / 2 + 0.5) / P;
+    const mk = (f) => ({ west: 10, east: 12, north: N0, south: N0 - 2, ppd: P, w: W, h: W,
+        z: Float32Array.from({ length: W * W }, (_, k) => f(k % W, Math.floor(k / W))) });
+    // (a) A smooth window on a smooth sphere: the horizon is the sphere's own, exactly 0 (or the floor above it).
+    const smooth = SH.windowHorizonGrid(mk(() => 0), flat, 11 - 70);
+    let worst = 0;
+    for (let b = 0; b < W; b += 9) for (let a = 0; a < W; a += 9) {
+        const sun = SH.sunAt(N0 - (b + 0.5) / P, 10 + (a + 0.5) / P, 11 - 70);
+        const floor = sun.e - (SH.FLOOR.aMaxDeg + SH.FLOOR.marginDeg) * DEG;
+        worst = Math.max(worst, Math.abs(smooth.H[b * W + a] - Math.max(floor, 0)));
+    }
+    ok(worst < 1e-7, `smooth window: horizon = the sphere's, to float32 (worst ${worst})`);
+    // (b) A ridge ONE window pixel wide (665 m) and 800 m high, north–south, the Sun low in the west on
+    // the equator: every sample of the march lands on a pixel centre, so the horizon east of the
+    // ridge is the crest's exact elevation angle.
+    const ir = 40, Hw = 800;
+    const win = mk((i) => (i === ir ? Hw : 0));
+    const lonSS = 11 - 87;                          // the Sun 3° up at 11° E, in the west
+    const r = SH.windowHorizonGrid(win, flat, lonSS);
+    const jEq = W / 2;                              // the row whose centre is nearest the equator
+    let worstRidge = 0, shadowed = 0;
+    for (let d = 1; d <= 30; d++) {
+        const a = ir + d, lat = N0 - (jEq + 0.5) / P, lon = 10 + (a + 0.5) / P;
+        const th = d * DEG / P;                         // west along the equator: d window pixels of arc
+        // (the first sample also counts the bilinear ground's slope toward it — M3's rule — which
+        // for a crest one pixel away is a little steeper than the curved sightline)
+        const exact = Math.atan2((R + Hw) * Math.cos(th) - R, (R + Hw) * Math.sin(th));
+        const want = d === 1 ? Math.max(exact, Math.atan2(Hw, R * th)) : exact;
+        const got = r.H[jEq * W + a];
+        if (d <= 10) worstRidge = Math.max(worstRidge, Math.abs(got - want));
+        const sun = SH.sunAt(lat, lon, lonSS);
+        if (SH.terrainShadow(sun.e, got, 0.012) < 0.5) shadowed++;
+    }
+    ok(Math.abs(N0 - (jEq + 0.5) / P) < 1e-12 && worstRidge < 1e-6, `a one-pixel ridge's horizon is its crest's exact elevation (worst ${worstRidge.toExponential(2)} rad)`);
+    // Its shadow at a 3° Sun reaches Hw / tan 3° ≈ 15 km (~23 window pixels), less the curvature.
+    ok(shadowed >= 18 && shadowed <= 25, `the ridge shades ${shadowed} pixels east of it (closed form ≈ 23)`);
+    // Negative control: the 5.3 km map cannot see a 665 m ridge.
+    ok(SH.horizonToward(flat, 0, 10 + (ir + 5.5) / P, 270) === 0, 'control: the global map sees no ridge there');
+    // horizonTowardWindow is the same march for one point.
+    const one = SH.horizonTowardWindow(win, flat, 0, 10 + (ir + 5.5) / P, SH.sunAt(0, 10 + (ir + 5.5) / P, lonSS).az / DEG);
+    ok(Math.abs(one - r.H[jEq * W + ir + 5]) < 1e-7, `horizonTowardWindow = the grid at that node, to float32 (${Math.abs(one - r.H[jEq * W + ir + 5])})`);
+}
+
 console.log(`mercury-shadow: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

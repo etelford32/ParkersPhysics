@@ -265,6 +265,91 @@ export function shadowHorizonGrid(g, lonSSDeg, { out = null, useNear = true } = 
     return { H, lonSSDeg, stats };
 }
 
+// ── The close-up window (plan M2) ───────────────────────────────────────────────
+/**
+ * A close-up window's finer heights (tiles.js): `win` = { west, east, north, south (deg, west may
+ * pass −180 / east pass 180), ppd, w, h, z: Float32Array metres, rows north → south } — texel
+ * centres at lon west + (i + ½)/ppd, lat north − (j + ½)/ppd, the GPU's own convention.
+ * Outside it the global grid answers.
+ */
+function windowHeight(win, g, x, y, z, flag) {
+    const lat = Math.asin(Math.max(-1, Math.min(1, z))) / DEG, lon = Math.atan2(y, x) / DEG;
+    let d = lon - win.west; d -= 360 * Math.floor(d / 360);
+    const u = d / (win.east - win.west), v = (win.north - lat) / (win.north - win.south);
+    if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) { if (flag) flag.out = true; return heightAtDir(g, x, y, z); }
+    const fx = Math.min(Math.max(u * win.w - 0.5, 0), win.w - 1), fy = Math.min(Math.max(v * win.h - 0.5, 0), win.h - 1);
+    const i0 = Math.min(Math.floor(fx), win.w - 2), j0 = Math.min(Math.floor(fy), win.h - 2);
+    const a = fx - i0, b = fy - j0, Z = win.z, W = win.w, r0 = j0 * W, r1 = r0 + W;
+    return (Z[r0 + i0] * (1 - a) + Z[r0 + i0 + 1] * a) * (1 - b) + (Z[r1 + i0] * (1 - a) + Z[r1 + i0 + 1] * a) * b;
+}
+function windowMax(win) {
+    if (win._zMax != null) return win._zMax;
+    let m = -Infinity; for (let k = 0; k < win.z.length; k++) if (win.z[k] > m) m = win.z[k];
+    Object.defineProperty(win, '_zMax', { value: m, enumerable: false });
+    return m;
+}
+
+/**
+ * The march of `march` over a window: at the window's own pixel (1/ppd of a degree of arc) while
+ * the samples lie in it, then at the global grid's step over the global grid. Same exact
+ * great-circle geometry, same falling upper bound, same first-sample slope term.
+ */
+function marchWindow(win, g, Px, Py, Pz, Tx, Ty, Tz, h0, floor, Rmax, out) {
+    const Rp = R_M + h0, flag = { out: false };
+    let H = floor, tH = Math.tan(H), th = 0, c = 1, s = 0, n = 0;
+    let step = DEG / win.ppd, cd = Math.cos(step), sd = Math.sin(step);
+    const coarse = marchStep(g);
+    for (let k = 1; k < 20000; k++) {
+        const c1 = c * cd - s * sd; s = s * cd + c * sd; c = c1; th += step;
+        if (Rmax * c - Rp <= Rmax * s * tH && (k > 1 || Rmax - Rp <= Rp * th * tH)) break;
+        const qx = Px * c + Tx * s, qy = Py * c + Ty * s, qz = Pz * c + Tz * s;
+        const hq = windowHeight(win, g, qx, qy, qz, flag), Rq = R_M + hq; n++;
+        if (k === 1) { const sl = Math.atan2(hq - h0, Rp * th); if (sl > H) { H = sl; tH = Math.tan(H); } }
+        if (Rq * c - Rp > Rq * s * tH) { H = Math.atan2(Rq * c - Rp, Rq * s); tH = Math.tan(H); }
+        if (flag.out && step < coarse) { step = coarse; cd = Math.cos(step); sd = Math.sin(step); }
+    }
+    if (out) out.steps += n;
+    return H;
+}
+
+/** horizonToward over a close-up window (the readout's "terrain toward the Sun" inside it). */
+export function horizonTowardWindow(win, g, latDeg, lonDeg, azDeg, { floor = -Math.PI / 2 } = {}) {
+    const { P, E, N } = enu(latDeg, lonDeg), a = azDeg * DEG, ca = Math.cos(a), sa = Math.sin(a);
+    const h0 = windowHeight(win, g, P[0], P[1], P[2], null);
+    return marchWindow(win, g, P[0], P[1], P[2], ca * N[0] + sa * E[0], ca * N[1] + sa * E[1], ca * N[2] + sa * E[2],
+        h0, floor, R_M + Math.max(gridMax(g), windowMax(win)), null);
+}
+
+/**
+ * The horizon toward the Sun over a close-up window, every `stride` window pixels: Float32 rad,
+ * nx × ny (rows north → south), node (a, b) at the CENTRE of its texel of an nx × ny texture
+ * spanning the window. Floors and night as shadowHorizonGrid.
+ */
+export function windowHorizonGrid(win, g, lonSSDeg, { stride = 1 } = {}) {
+    const nx = Math.ceil(win.w / stride), ny = Math.ceil(win.h / stride), H = new Float32Array(nx * ny);
+    const lim = (FLOOR.aMaxDeg + FLOOR.marginDeg) * DEG, Rmax = R_M + Math.max(gridMax(g), windowMax(win));
+    const Sx = Math.cos(lonSSDeg * DEG), Sy = Math.sin(lonSSDeg * DEG);
+    const W = win.east - win.west, Hd = win.north - win.south;
+    const stats = { marched: 0, steps: 0 };
+    for (let b = 0; b < ny; b++) {
+        const φ = (win.north - (b + 0.5) * Hd / ny) * DEG, cφ = Math.cos(φ), sφ = Math.sin(φ);
+        for (let a = 0; a < nx; a++) {
+            const λ = (win.west + (a + 0.5) * W / nx) * DEG;
+            const Px = cφ * Math.cos(λ), Py = cφ * Math.sin(λ), Pz = sφ, k = b * nx + a;
+            const sE = Px * Sx + Py * Sy, e = Math.asin(Math.max(-1, Math.min(1, sE))), floor = e - lim;
+            H[k] = floor;
+            if (e < -lim) continue;
+            let Tx = Sx - sE * Px, Ty = Sy - sE * Py, Tz = -sE * Pz;
+            const tl = Math.hypot(Tx, Ty, Tz);
+            if (tl < 1e-9) continue;
+            Tx /= tl; Ty /= tl; Tz /= tl;
+            stats.marched++;
+            H[k] = marchWindow(win, g, Px, Py, Pz, Tx, Ty, Tz, windowHeight(win, g, Px, Py, Pz, null), floor, Rmax, stats);
+        }
+    }
+    return { H, nx, ny, lonSSDeg, stats };
+}
+
 /** The grid in half floats (radians) for the GPU, same layout. */
 export function horizonHalfFloats(H, toHalf) {
     const out = new Uint16Array(H.length);

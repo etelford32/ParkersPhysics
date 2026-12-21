@@ -723,6 +723,13 @@ export const PIPELINES = [
       warnAgeS: 24 * 3600, critAgeS: 72 * 3600,
       notes: 'Capability probe, not a data feed: the no-coordinate form reports which candidate layer id answered per layer. Amber means at least one of the four mosaics is unreachable and mars.html has fallen back to the bundled 1440x720 Viking texture for it. The tiles themselves are archival and cached immutable for a year.' },
 
+    { id: 'mercury-tiles',      label: 'Mercury close-up tiles (USGS MESSENGER COGs)',
+      endpoint: '/api/mercury/tile',
+      category: 'planetary', upstream: 'USGS Astrogeology bucket (asc-pds-services)',
+      cadence_s: 86_400, prewarm: null, probeTimeoutMs: 20_000,
+      warnAgeS: 24 * 3600, critAgeS: 72 * 3600,
+      notes: 'Capability probe, not a data feed: the no-coordinate form opens both cloud-optimised files (the USGS DEM v2 COG and the tiled MDIS LOI mosaic) and reports their levels. Amber = a file did not open; mercury.html then draws its baked 5.3 km map under the camera and its readout says the close-up is unavailable. MESSENGER ended in 2015: tiles are archival and cached immutable for a year.' },
+
     // ── Small bodies · NEOs (solar-system.html) ────────────────────────────
     // Both answer 200 with `freshness:'stale'` when JPL is down (the page shows
     // "feed down", never a stale population). The SBDB / CAD / Sentry /
