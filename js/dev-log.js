@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'orbit-bands', date: '2026-12-21', pr: null,
+      title: 'Orbit Bands: the air, the drag and the traffic in each band of low Earth orbit', kind: 'simulation',
+      section: 'missions', icon: 'atmosphere',
+      summary: 'A new page that takes the altitude bands mission planners think in, from the entry interface at 80 km to the top of low Earth orbit at 2000 km, and asks of each one: how thick is the air, how fast does it bring a spacecraft down, how much does that change with the Sun and in a storm, and how many objects actually fly there.',
+      highlights: [
+          'Density, drag, height lost per day and orbital lifetime for every band under today\'s NOAA solar and geomagnetic indices, for the kind of spacecraft you pick, from a Starlink-class bus to a dense upper stage.',
+          'A lifetime-against-altitude chart at solar minimum, now and solar maximum, with the 5-year and 25-year deorbit rules marked, on the same altitude axis as a histogram of the real catalogue: over 11,000 of the 17,000 active satellites live between 450 and 600 km.',
+          'What each named storm does to each band, measured against the same day\'s Sun with a quiet magnetic field. The page says where the model overshoots: for the May 2024 storm it gives about five times the drag at the station band, where the measured jump was about two.',
+          'Most break-up debris is on stretched orbits that cross several bands, so each band counts what lives there and what passes through.',
+      ],
+      links: [{ href: 'orbit-bands.html' }, { href: 'station-traffic.html' }] },
     { id: 'station-traffic', date: '2026-12-21', pr: null,
       title: 'Station Traffic: who is arriving at, docked to and leaving the ISS and Tiangong', kind: 'simulation',
       section: 'missions', icon: 'satellite',
@@ -151,7 +162,7 @@ export const DEV_LOG = [
           'Every status comes from the orbits, not a schedule: a vehicle is approaching when it is in the station\'s orbital plane and closing in phase, which happens when it flies a lower, faster orbit behind the station.',
           'A phasing chart puts the station at the centre and every vehicle at its true distance ahead or behind along the orbit and its height above or below, with a line showing where it drifts in the next orbit.',
           'Pick a vehicle to see its range to the station over the next 48 hours and its closest coasting approach. These are computed with no engine burns, and the page says so: a real rendezvous is a planned series of burns.',
-          'What the elements cannot tell you is said plainly. Docked and holding nearby look the same, the docking port is unknown, and a docked vehicle\'s element set is often an old copy that drifts away on paper; every set\'s age is shown and old ones are flagged.',
+          'Checked against the real catalogue: every vehicle docked at the ISS is published with the ISS\'s own orbital elements, and each row now says when that is so. Docked and holding nearby still look the same from the elements, the docking port is unknown, and every set\'s age is shown with old ones flagged.',
       ],
       links: [{ href: 'station-traffic.html' }] },
     { id: 'mercury-solar-wind', date: '2026-12-14', pr: null,
