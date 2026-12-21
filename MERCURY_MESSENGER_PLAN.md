@@ -3,7 +3,7 @@
 Status: **M0 + M1 BUILT** (2026-12-20) — `scripts/build-mercury-surface.py`, `js/mercury/surface.js`,
 `tests/mercury-surface.mjs`; **M3 BUILT** (2026-12-21) — `js/mercury/shadow.js`,
 `tests/mercury-shadow.mjs`; **M2 BUILT** (2026-12-21) — `js/mercury/cog.js`,
-`js/mercury/tiles.js`, `api/mercury/tile.js`, `tests/mercury-tiles.mjs`; M4 BUILT (`js/mercury/slope-thermal.js`, `tests/mercury-slope-thermal.mjs`); M5 BUILT on the bucket's data (`scripts/build-mercury-polar.mjs`, `js/mercury/polar.js`, `js/mercury/polar-view.js`, `tests/mercury-polar.mjs` — the check against published permanent-shadow maps still owed); M6 planned. Owner goal: mercury.html detailed
+`js/mercury/tiles.js`, `api/mercury/tile.js`, `tests/mercury-tiles.mjs`; M4 BUILT (`js/mercury/slope-thermal.js`, `tests/mercury-slope-thermal.mjs`); M5 BUILT on the bucket's data (`scripts/build-mercury-polar.mjs`, `js/mercury/polar.js`, `js/mercury/polar-view.js`, `tests/mercury-polar.mjs`; north heights MLA since 2026-12-21, checked against the published cold traps — south an undercount, measured); M6 planned. Owner goal: mercury.html detailed
 enough to plan missions to Mercury. Today the globe's craters are a STATISTICAL
 pattern (`moon-craters.js` bands) and the page says so; every close-up number
 that depends on the ground (elevation, slope, shadow, sunlit hours) is missing.
@@ -206,8 +206,10 @@ GREAT CIRCLE toward the Sun from every DEM node, exact on the sphere
   marching away from the Sun as the control.
 - The near-polar example first used (85.8° N 62.8° W, "Prokofiev", centre from memory) turned out,
   on M5's 1 km polar map, to be PLAINS (−1.5 km, sunlit 42 % of the day): the big deep crater near
-  86° N is at 56–63° E. The example is now "North polar crater floor" at 86.35° N 56.82° E (the
-  deepest floor within 5° of the pole, permanently dark on the polar map); no name is claimed.
+  86° N is at 56–63° E. The example was then "North polar crater floor" at 86.35° N 56.82° E; on the MLA-height map
+  (2026-12-21) that floor is sunlit 21 % of the day, so the example is now "North polar cold trap"
+  at 87.76° N 79.56° E — NP 3, the largest published northern cold trap (Deutsch et al. 2016 as
+  reprinted by Steckloff et al. 2026), permanently dark on the polar map.
 
 Limits, said on the page: 5.3 km cells (no crater under ~20 km casts a shadow), the
 shadow multiplies the slope's Lambert term (a slope already turning from the Sun is dimmed
@@ -263,7 +265,7 @@ site card for sites within 10° of a pole.
   which decides the disc's visible share exactly and stops most marches at once. Permanently dark = no part
   of the disc ever visible with the Sun at its largest and raised by its full declination (conservative).
   Sunlit share = the time-average of the visible share over one solar day (720 samples, uniform in time).
-- **Measured:** north 1,907 km² permanently dark poleward of 80° (0.34 %), 1,062 km² poleward of 85°;
+- **Measured (first build, DEM v2 at both poles; the north is superseded below):** north 1,907 km² permanently dark poleward of 80° (0.34 %), 1,062 km² poleward of 85°;
   south 2,596 km² (0.46 %) and 1,141 km². Mean sunlit share poleward of 80°: 43 % north, 41 % south.
 - **Checks** (`tests/mercury-polar.mjs`, 54): map heights against M1's independently baked 5.3 km DEM
   r 0.9987 / 0.9984 (mirrored: 0.06 / −0.05); permanently dark cells image at a median 4 DN (north) and
@@ -278,8 +280,24 @@ site card for sites within 10° of a pole.
   ≤ 1 m and flagged per cell; nothing is claimed there — and one of those places is the darkest crater in
   the south's imagery. The north has 147 km². (This corrects M1's statement that the far south is not
   interpolated: at 5.3 km cells it is not visible; at 665 m it is.)
-- **Not done / owed:** the check against published permanent-shadow maps (MLA-based; needs
-  `pds-geosciences.wustl.edu`); the radar-bright deposits (ice); craters under ~2 km (the DEM's resolution —
+- **Checked against the published cold traps (2026-12-21).** The PDS node (now reachable) holds no
+  permanent-shadow or illumination product, only MLA's gridded topography; the published traps were
+  taken from Steckloff et al. 2026 (arXiv:2606.05024) Tables A1–A2, which reprint the 20 largest
+  northern (Deutsch et al. 2016) and southern (Chabot et al. 2018) cold traps as equal-area circles
+  (`js/mercury/polar-literature.js`, `verified: 'search'` — a CHECK, never imported by polar.js).
+  On DEM v2 heights the north map recovered only 14–16 % of the published area: DEM v2 is ~3×
+  smoother than MLA at 1 km (relief 28–36 m vs 88–93 m) and its correlation with MLA falls from
+  0.93 at 80–84° to 0.29 at 88–90°. **The north is now built on MLA's 250 m polar grid**
+  (`hdem_75n_250m.img`, PDS MESSMLA_2101, sha-pinned; box-averaged to 1 km — the box size chosen by
+  the IMAGE check, not by any total; blended in from DEM v2 over 75.5–76°). Measured: published traps
+  found 95 % (84–90°) and 69 % (80–84°) by area (mirrored / turned circles: 34 % / 7 %); north
+  permanent shadow 18,804 km² poleward of 80°, 9,686 km² poleward of 85°; 77 % of it images at
+  ≤ 10 DN. **The south has no MLA grid** (MESSENGER's orbit was eccentric over the north) and stays on
+  DEM v2: it finds 6 % (84–90°) and 19 % (80–84°) of the published southern traps — pinned in the gate
+  as a MEASURED SHORTFALL (the largest published southern trap, SP 271, is a shallow, half-sunlit
+  floor on the DEM while imaging at 1 DN). The published totals (north 12,500–14,600 km², south
+  43,000 ± 14,000 km²) are quoted on the page and NOT compared: their latitude range is not stated.
+- **Not done / owed:** a southern grid fine enough to find the published traps; the radar-bright deposits (ice); craters under ~2 km (the DEM's resolution —
   our map surely undercounts); terrain past 72°; scattered light; temperatures in permanent shadow
   (M4's column at a polar cell is the next step).
 
@@ -305,7 +323,7 @@ are the planning step. M4–M6 follow.
 2. Repo budget for the baseline (~4–6 MB proposed).
 3. Default vertical exaggeration on the real relief (proposal: ×1 up close,
    ×5 from orbit, printed).
-4. Allow `pds-geosciences.wustl.edu` when M5 starts.
+4. Allow `pds-geosciences.wustl.edu` when M5 starts. — DONE; it serves MLA's north polar grid (no PSR product).
 
 ## 5. Gates to add
 

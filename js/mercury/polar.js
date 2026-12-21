@@ -310,5 +310,40 @@ export function polarStats(Mp, bands = [80, 85, 88]) {
     return out;
 }
 
+/**
+ * Our permanent shadow at PUBLISHED traps (circles of equal area: [lat, lon°E, radius km, …]).
+ * A trap's circle is not its outline, so our shadow is summed within `scale`·r + `padKm` of the
+ * centre (measured relief only) and compared with the circle's AREA. Two controls ride along: the
+ * same circles MIRRORED (lon → −lon) and TURNED 180° about the pole — shadow that is really at the
+ * traps falls there, shadow spread evenly does not. Traps off the map (< mapDeg) are skipped and
+ * counted. Returns per latitude band { n, publishedKm2, oursKm2, mirroredKm2, turnedKm2, recall }.
+ */
+export function trapScore(Mp, traps, { bands = [[80, 84], [84, 90]], scale = 1.5, padKm = 2 } = {}) {
+    const R = Mp.R / 1000, c2 = (Mp.cell / 1000) ** 2, pts = [];
+    for (let j = 0; j < Mp.n; j++) for (let i = 0; i < Mp.n; i++) {
+        const k = j * Mp.n + i;
+        if (Mp.elev[k] === ELEV_NONE || Mp.sunlit[k] !== 0 || (Mp.flags && (Mp.flags[k] & 1))) continue;
+        const { lat, lon } = stereoInverse(Mp.pole, (i - Mp.half) * Mp.cell, (Mp.half - j) * Mp.cell, Mp.R);
+        pts.push([Math.sin(lat * DEG), Math.cos(lat * DEG), lon * DEG, c2 / stereoScale(lat) ** 2]);
+    }
+    const near = (la, lo, rk) => {
+        const s0 = Math.sin(la * DEG), k0 = Math.cos(la * DEG), cmin = Math.cos(rk / R);
+        let a = 0;
+        for (const [s, c, l, A] of pts) if (s0 * s + k0 * c * Math.cos(l - lo * DEG) >= cmin) a += A;
+        return a;
+    };
+    const out = bands.map(([lo, hi]) => ({ latFrom: lo, latTo: hi, n: 0, publishedKm2: 0, oursKm2: 0, mirroredKm2: 0, turnedKm2: 0 }));
+    let skipped = 0;
+    for (const [la, lo, r] of traps) {
+        const b = out.find((o) => Math.abs(la) >= o.latFrom && Math.abs(la) < o.latTo);
+        if (!b || Math.abs(la) < Mp.mapDeg) { skipped++; continue; }
+        const rk = scale * r + padKm;
+        b.n++; b.publishedKm2 += Math.PI * r * r;
+        b.oursKm2 += near(la, lo, rk); b.mirroredKm2 += near(la, -lo, rk); b.turnedKm2 += near(la, lo + 180, rk);
+    }
+    for (const b of out) b.recall = b.publishedKm2 ? b.oursKm2 / b.publishedKm2 : null;
+    return { bands: out, skipped };
+}
+
 /** The exact ground area (km²) of the spherical cap poleward of latitude φ — the stats' check. */
 export const capAreaKm2 = (latDeg) => 2 * Math.PI * (R_M / 1000) ** 2 * (1 - Math.sin(Math.abs(latDeg) * DEG));

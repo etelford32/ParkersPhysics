@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import * as P from '../js/mercury/polar.js';
+import * as LIT from '../js/mercury/polar-literature.js';
 import * as SH from '../js/mercury/shadow.js';
 import * as S from '../js/mercury/surface.js';
 import * as TH from '../js/mercury/thermal.js';
@@ -146,11 +147,14 @@ const arcDeg = (la1, lo1, la2, lo2) => {
         const raw = zlib.gunzipSync(gz);
         ok(crypto.createHash('sha256').update(raw).digest('hex') === pm.rawSha256, `${name}: bytes are the baked ones`);
         const Mp = P.decodePolar(pm, new Uint8Array(raw));
-        // (a) heights against M1's independently baked 5.3 km DEM, 80–88°, box-meaned to match;
-        //     the map read MIRRORED (x → −x) is the control
+        // (a) heights against M1's independently baked 5.3 km DEM, box-meaned to match; the map
+        //     read MIRRORED (x → −x) is the control. The NORTH's heights are MLA's (the bake's
+        //     header says why), which agree with DEM v2 to r 0.94 at 80–84° and drift apart toward
+        //     the pole where DEM v2 is smooth — so the north is held to M1 over 80–84° only.
         const pole = Mp.pole, a = [], b = [], c = [];
+        const span = pm.checks.heights && /MLA/.test(pm.checks.heights.source) ? 3.5 : 7.5;
         for (let q = 0; q < 3000; q++) {
-            const la = pole * (80.5 + 7.5 * ((q * 0.618034) % 1)), lo = -180 + 360 * ((q * 0.414214) % 1);
+            const la = pole * (80.5 + span * ((q * 0.618034) % 1)), lo = -180 + 360 * ((q * 0.414214) % 1);
             const box = (sgn) => {
                 let s = 0, n = 0;
                 for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
@@ -164,7 +168,7 @@ const arcDeg = (la1, lo1, la2, lo2) => {
             if (Number.isFinite(v) && Number.isFinite(w)) { a.push(v); b.push(g); c.push(w); }
         }
         const r = pearson(a, b), rc = pearson(c, b);
-        ok(r > 0.95, `${name}: map heights vs M1's global DEM r = ${r.toFixed(4)}`);
+        ok(r > (span < 7 ? 0.9 : 0.95), `${name}: map heights vs M1's global DEM r = ${r.toFixed(4)} (80.5–${80.5 + span}°)`);
         ok(rc < r - 0.3, `${name}: control — the map mirrored, r = ${rc.toFixed(4)}`);
         // (b) the frame of the MOSAIC, as the bake measured it: the 750 nm polar mosaic against the
         //     tiled LOI global mosaic; mirrored and quarter-turned projections must fail
@@ -197,7 +201,28 @@ const arcDeg = (la1, lo1, la2, lo2) => {
             near(b1.areaKm2 / P.capAreaKm2(b0.latDeg), 1, 0.003, `${name}: mapped area poleward of ${b0.latDeg}° is the cap`);
         }
         ok(pm.checks.offGridSamples === 0, `${name}: no march left the height grid`);
+        // (f) THE PUBLISHED COLD TRAPS (js/mercury/polar-literature.js — Deutsch 2016 / Chabot 2018 as
+        //     reprinted): our shadow near each trap against its area. The score re-derives from the
+        //     bytes; in every band our shadow is far more than the same circles mirrored or turned.
+        const ts = P.trapScore(Mp, LIT.TRAPS[name]);
+        ts.bands.forEach((bb, q) => {
+            const rec = pm.checks.traps.bands[q];
+            near(bb.oursKm2, rec.oursKm2, 0.5, `${name}: trap score ${bb.latFrom}–${bb.latTo}° re-derives (${Math.round(bb.oursKm2)} of ${Math.round(bb.publishedKm2)} km²)`);
+            ok(bb.oursKm2 > 1.5 * Math.max(bb.mirroredKm2, bb.turnedKm2),
+                `${name}: ${bb.latFrom}–${bb.latTo}° shadow sits on the published traps (${Math.round(bb.oursKm2)} vs mirrored ${Math.round(bb.mirroredKm2)}, turned ${Math.round(bb.turnedKm2)} km²)`);
+        });
+        const [lowB, highB] = ts.bands;
+        if (name === 'north') {
+            // MLA's heights: most of the published shadow is found (on DEM v2 it was 16 % / 14 %)
+            ok(highB.recall > 0.8 && lowB.recall > 0.5, `north: published shadow recovered — ${(100 * lowB.recall).toFixed(0)} % at 80–84°, ${(100 * highB.recall).toFixed(0)} % at 84–90°`);
+        } else {
+            // MEASURED, pinned as measured: DEM v2 at the south pole finds a small part of the published
+            // shadow (no MLA grid exists there). A better source must trip this and be re-pinned.
+            ok(highB.recall < 0.3 && lowB.recall < 0.3, `south: the shortfall is still the measured one — ${(100 * lowB.recall).toFixed(0)} % at 80–84°, ${(100 * highB.recall).toFixed(0)} % at 84–90°`);
+        }
     }
+    // polar.js scores against the literature; it must never be fed by it
+    ok(!/polar-literature/.test(fs.readFileSync(new URL('../js/mercury/polar.js', import.meta.url), 'utf8')), 'polar.js does not import the published table');
     // the north's relief is measured; the south's has planar interpolations near the pole (said on the page)
     ok(meta.poles.north.checks.planarFlaggedPct < 0.5 && meta.poles.south.checks.planarFlaggedPct > meta.poles.north.checks.planarFlaggedPct,
         `planar interpolation: north ${meta.poles.north.checks.planarFlaggedPct}%, south ${meta.poles.south.checks.planarFlaggedPct}% of the map`);

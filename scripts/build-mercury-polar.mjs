@@ -3,10 +3,23 @@
  * build-mercury-polar.mjs — Mercury's poles for the page (MERCURY_MESSENGER_PLAN.md M5).
  * ═══════════════════════════════════════════════════════════════════════════════════════
  * Reads, from USGS Astrogeology's public bucket (asc-pds-services, the source M1–M3 use):
- *   - the USGS global DEM v2 COG (64 px/°, 665 m) — the polar caps poleward of 71°;
+ *   - the USGS global DEM v2 COG (64 px/°, 665 m) — the polar caps poleward of 71°, the SOUTH's
+ *     heights and the north's beyond 76°;
  *   - the 250 m polar stereographic MDIS mosaics (the MESSENGER morphology basemap, and the
  *     750 nm mosaic for the frame check);
  *   - the tiled LOI global mosaic at 32 px/° (the frame check's independent reference).
+ * and from the PDS Geosciences Node:
+ *   - MLA's 250 m north polar height grid (HDEM_75N_250M, MESS-E/V/H-MLA-4-GDR-V2.0) — the
+ *     NORTH's heights poleward of 76°, box-meaned to 1 km (MLA below).
+ *
+ * WHY MLA IN THE NORTH (measured 2026-12-21, against the published cold traps in
+ * js/mercury/polar-literature.js): on DEM v2 the sweep found 14–16 % of the published permanent
+ * shadow at those traps — DEM v2 is ~3× smoother than MLA at 1 km and its near-polar craters are
+ * shallow (r with MLA 0.93 at 80–84°, 0.29 poleward of 88°); on MLA's heights it finds 67–94 %,
+ * and the cells only MLA calls dark image dark in MESSENGER's basemap (68 / 78 / 92 % at ≤ 10 DN
+ * in 80–84 / 84–87 / 87–90° against 2 / 9 / 28 % of lit ground). The 1 km box mean is chosen BY
+ * that image check (250 m point samples: 57 / 70 / 88 %, recall 96 / 70 %), not by any total.
+ * MLA has no south polar grid, so the south stays on DEM v2 and the page prints its shortfall.
  * and writes, per pole, a 1 km polar stereographic map poleward of 80° (js/mercury/polar.js
  * decodePolar): heights, the sunlit fraction / permanent shadow from OUR OWN sweep of the Sun
  * through the solar day over the DEM (polar.js nodeSun), the basemap box-meaned to the cell, and
@@ -19,7 +32,7 @@
  *   --cache <dir>   keep downloaded caps / mosaic pieces between runs (development)
  *   --workers <n>   sweep threads (default: CPU count)
  *
- * Needs network (NODE_USE_ENV_PROXY=1 behind a proxy). ~5 min on 4 cores; ~300 MB downloaded.
+ * Needs network (NODE_USE_ENV_PROXY=1 behind a proxy). ~5 min on 4 cores; ~350 MB downloaded.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -30,6 +43,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { fileURLToPath } from 'node:url';
 import { CogReader } from '../js/mercury/cog.js';
 import * as P from '../js/mercury/polar.js';
+import * as LIT from '../js/mercury/polar-literature.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, '..', 'data', 'mercury');
@@ -42,6 +56,16 @@ const SRC = {
     c750: { north: 'wms_basemaps3/Mercury/north_pole/mdis_v8_750nm_250mpp_npolar_cog.tif',
         south: 'wms_basemaps3/Mercury/south_pole/mdis_v8_750nm_250mpp_spolar_cog.tif' },
 };
+// MLA HDEM_75N_250M: 5120² int16 LE, DN × 0.5 m above 2440 km, polar stereographic north,
+// 250 m, centre at pixel 2559.5 (both axes), line increasing away from +y — the label's numbers,
+// and the bake's frame check (`checks.heights`) holds it against DEM v2 with flipped controls.
+const MLA = Object.freeze({
+    url: 'https://pds-geosciences.wustl.edu/messenger/mess-e_v_h-mla-3_4-cdr_rdr-data-v2/messmla_2101/gdr/img/hdem_75n_250m.img',
+    label: 'https://pds-geosciences.wustl.edu/messenger/mess-e_v_h-mla-3_4-cdr_rdr-data-v2/messmla_2101/gdr/img/hdem_75n_250m.lbl',
+    n: 5120, cellM: 250, centre: 2559.5, scale: 0.5, offsetM: 2440000 - P.R_M,
+    bytes: 52428800, sha256: '314a1e3aaab5a201d1539fcb1920fc5788a92c49f6baa0dbc4098b670d985ad1',
+    fromDeg: 75.5, fullDeg: 76, box: 2,          // blend 75.5→76°; box = half-width in pixels (4 × 4 = 1 km)
+});
 const DEM_PPD = 64, DEM_W = 360 * DEM_PPD, DEM_H = 180 * DEM_PPD, CAP_ROWS = 19 * DEM_PPD;   // to 71°
 
 // Planar-interpolation detector (the DEM's TIN-filled gaps): a native pixel is PLANAR when every
@@ -82,6 +106,31 @@ async function headOf(key) {
     const res = await fetch(BUCKET + key, { method: 'HEAD' });
     if (!res.ok) throw new Error(`HEAD ${key}: ${res.status}`);
     return { etag: (res.headers.get('etag') || '').replace(/"/g, ''), bytes: Number(res.headers.get('content-length')) };
+}
+async function loadMla(cache) {
+    const f = cache && path.join(cache, 'mla-hdem_75n_250m.img');
+    let b;
+    if (f && fs.existsSync(f)) b = fs.readFileSync(f);
+    else {
+        const res = await fetch(MLA.url);
+        if (!res.ok) throw new Error(`MLA: HTTP ${res.status}`);
+        b = Buffer.from(await res.arrayBuffer());
+        if (f) fs.writeFileSync(f, b);
+    }
+    if (b.length !== MLA.bytes) throw new Error(`MLA: ${b.length} bytes, expected ${MLA.bytes}`);
+    const sha = crypto.createHash('sha256').update(b).digest('hex');
+    if (sha !== MLA.sha256) throw new Error(`MLA: sha256 ${sha} — the file moved; check it before accepting`);
+    const H = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+    const N = MLA.n, B = MLA.box;
+    // box mean of the (2B)² native pixels nearest the point; NaN off the grid
+    const at = (xs, ys) => {
+        const ic = Math.round(MLA.centre + xs / MLA.cellM), jc = Math.round(MLA.centre - ys / MLA.cellM);
+        if (ic - B < 0 || jc - B < 0 || ic + B > N || jc + B > N) return NaN;
+        let s = 0;
+        for (let dj = -B; dj < B; dj++) for (let di = -B; di < B; di++) s += H[(jc + dj) * N + ic + di];
+        return s / (4 * B * B) * MLA.scale + MLA.offsetM;
+    };
+    return { at, sha };
 }
 const reader = (key, global = true) => new CogReader({ fetchRange: (s, e) => fetchRange(BUCKET + key, s, e), maxTiles: 64, global });
 
@@ -204,7 +253,7 @@ const pearson = (a, b) => {
     return cov / Math.sqrt((saa / n - (sa / n) ** 2) * (sbb / n - (sb / n) ** 2));
 };
 
-async function buildPole(name, cache, workers, loiRows) {
+async function buildPole(name, cache, workers, loiRows, mla) {
     const pole = name === 'north' ? 1 : -1;
     const t0 = Date.now();
     // 1. the DEM cap
@@ -220,12 +269,21 @@ async function buildPole(name, cache, workers, loiRows) {
     }
     for (const v of cap.data) if (v === -32768) throw new Error(`${name}: DEM cap has no-data`);
     const capAt = capSampler(cap, pole);
+    // THE HEIGHTS: MLA in the north poleward of 76° (blended in from 75.5°), DEM v2 elsewhere
+    const mlaW = (latDeg) => (pole > 0 && mla) ? Math.min(1, Math.max(0, (latDeg - MLA.fromDeg) / (MLA.fullDeg - MLA.fromDeg))) : 0;
+    const heightAt = (latDeg, lonDeg) => {
+        const w = mlaW(latDeg), d = capAt(latDeg, lonDeg);
+        if (w <= 0) return d;
+        const [x, y] = P.stereoForward(pole, latDeg, lonDeg);
+        const m = mla.at(x, y);
+        return Number.isFinite(m) ? d * (1 - w) + m * w : d;
+    };
     // 2. the 500 m height grid to 72°
     const G = P.gridGeometry(pole, P.POLAR.capDeg, P.POLAR.heightCellM);
     G.z = new Float32Array(G.n * G.n);
     for (let j = 0; j < G.n; j++) for (let i = 0; i < G.n; i++) {
         const [x, y] = P.nodeXY(G, i, j), { lat, lon } = P.stereoInverse(pole, x, y);
-        G.z[j * G.n + i] = Math.abs(lat) >= P.POLAR.capDeg - 0.5 ? capAt(lat, lon) : -1e4;   // past the cap: below everything
+        G.z[j * G.n + i] = Math.abs(lat) >= P.POLAR.capDeg - 0.5 ? heightAt(lat, lon) : -1e4;   // past the cap: below everything
     }
     // 3. the 1 km map
     const M = P.gridGeometry(pole, P.POLAR.mapDeg, P.POLAR.mapCellM);
@@ -270,6 +328,7 @@ async function buildPole(name, cache, workers, loiRows) {
     const flags = new Uint8Array(nn);
     const rCells = Math.round(PLANAR.radiusM / M.cell * 2);     // half-km sampling
     for (const k of nodes) {
+        if (mlaW(lat[k]) > 0) continue;                 // the flag describes DEM v2; MLA's heights are not it
         const i = k % M.n, j = Math.floor(k / M.n);
         let f = 0, t = 0;
         for (let dy = -rCells; dy <= rCells; dy++) for (let dx = -rCells; dx <= rCells; dx++) {
@@ -311,7 +370,7 @@ async function buildPole(name, cache, workers, loiRows) {
     }
     // 7. heights at the map cells, whole metres
     const elev = new Int16Array(nn).fill(P.ELEV_NONE);
-    for (const k of nodes) elev[k] = Math.round(capAt(lat[k], lon[k]));
+    for (const k of nodes) elev[k] = Math.round(heightAt(lat[k], lon[k]));
     const sunlit = new Uint8Array(nn);
     for (const k of nodes) sunlit[k] = P.encodeSunlit(psr[k] === 1, frac[k]);
 
@@ -373,6 +432,35 @@ async function buildPole(name, cache, workers, loiRows) {
     let flagged = 0; for (const k of nodes) if (flags[k]) flagged++;
     checks.planarFlaggedPct = +(100 * flagged / nodes.length).toFixed(3);
     checks.offGridSamples = offGrid;
+    // (d) the heights' source, and — for MLA — its frame against DEM v2 in latitude bands, with
+    //     the mirrored (x → −x) and flipped (y → −y) MLA grids as controls
+    if (mlaW(90 * pole) > 0) {
+        const cmp = (lo, hi, fx, fy) => {
+            const a = [], b = [];
+            for (const k of nodes) {
+                if (Math.abs(lat[k]) < lo || Math.abs(lat[k]) >= hi || (k % 3)) continue;
+                const [x, y] = P.stereoForward(pole, lat[k], lon[k]);
+                const m = mla.at(fx * x, fy * y);
+                if (Number.isFinite(m)) { a.push(capAt(lat[k], lon[k])); b.push(m); }
+            }
+            const d = a.map((v, q) => v - b[q]).sort((p, q) => p - q);
+            return { r: +pearson(a, b).toFixed(4), medianDemMinusMlaM: Math.round(d[d.length >> 1]), n: a.length };
+        };
+        checks.heights = { source: 'MLA HDEM_75N_250M (1 km box mean) poleward of 76°, DEM v2 below', mlaSha256: mla.sha,
+            bands: [[80, 84], [84, 88], [88, 90]].map(([lo, hi]) => ({ lat: [lo, hi], ...cmp(lo, hi, 1, 1),
+                mirroredR: cmp(lo, hi, -1, 1).r, flippedR: cmp(lo, hi, 1, -1).r })) };
+    } else checks.heights = { source: 'USGS DEM v2 (no MLA polar grid for this pole)' };
+    // (e) THE PUBLISHED TRAPS (js/mercury/polar-literature.js): our shadow near each published
+    //     cold trap against its area, with mirrored and turned circles as controls
+    {
+        const Mq = P.decodePolar({ pole: name, n: M.n, cellM: M.cell, radiusM: M.R, mapDeg: P.POLAR.mapDeg },
+            (() => { const r = new Uint8Array(nn * 5), dv = new DataView(r.buffer); for (let k = 0; k < nn; k++) dv.setInt16(2 * k, elev[k], true);
+                r.set(sunlit, 2 * nn); r.set(image, 3 * nn); r.set(flags, 4 * nn); return r; })());
+        const ts = P.trapScore(Mq, LIT.TRAPS[name]);
+        checks.traps = { source: LIT.SOURCE.traps, skipped: ts.skipped, bands: ts.bands.map((b) => ({ lat: [b.latFrom, b.latTo], n: b.n,
+            publishedKm2: Math.round(b.publishedKm2), oursKm2: Math.round(b.oursKm2), mirroredKm2: Math.round(b.mirroredKm2),
+            turnedKm2: Math.round(b.turnedKm2), recall: +b.recall.toFixed(3) })) };
+    }
 
     // ── write ──
     const raw = Buffer.alloc(nn * 5);
@@ -388,7 +476,7 @@ async function buildPole(name, cache, workers, loiRows) {
         gz, meta: {
             file: `polar-${name}.bin.gz`, pole: name, n: M.n, cellM: M.cell, radiusM: M.R, mapDeg: P.POLAR.mapDeg,
             layers: ['elev int16 LE (m above 2439.4 km; -32768 off the map)', 'sunlit uint8 (0 = permanent shadow; else round(fraction × 255), ≥ 1)',
-                'image uint8 (250 m basemap box-meaned; 0 = no image)', 'flags uint8 (bit 0: DEM is a planar interpolation here)'],
+                'image uint8 (250 m basemap box-meaned; 0 = no image)', 'flags uint8 (bit 0: DEM v2 is a planar interpolation here — never set where the heights are MLA\'s)'],
             rawSha256: crypto.createHash('sha256').update(raw).digest('hex'),
             fileSha256: crypto.createHash('sha256').update(gz).digest('hex'),
             elevRangeM: [zMin, zMax], mosaic: { key: SRC.base[name], geo: { ...geo } },
@@ -403,6 +491,8 @@ async function main() {
     const workers = Number(arg('--workers', os.cpus().length));
     const heads = {};
     for (const [k, v] of Object.entries({ dem: SRC.dem, loi: SRC.loi, baseN: SRC.base.north, baseS: SRC.base.south, c750N: SRC.c750.north, c750S: SRC.c750.south })) heads[k] = { key: v, ...(await headOf(v)) };
+    const mla = await loadMla(cache);
+    heads.mla = { url: MLA.url, label: MLA.label, bytes: MLA.bytes, sha256: mla.sha };
     // the frame check's reference: the tiled LOI global mosaic (256 px/°, no overviews), read at
     // 120 of its 1° tiles per pole in the 66–79° ring — 50 points inside each tile
     const loiRd = reader(SRC.loi), loiT = await loiRd.open(), lv = loiT.levels[0];
@@ -435,13 +525,13 @@ async function main() {
     const meta = {
         generated_by: 'scripts/build-mercury-polar.mjs',
         licence: 'NASA / USGS — US government works (public domain)',
-        credit: 'MESSENGER: NASA / JHU APL / Carnegie Institution of Washington · DEM: USGS Astrogeology (Becker et al. 2016) · polar mosaics: USGS Astrogeology',
+        credit: 'MESSENGER: NASA / JHU APL / Carnegie Institution of Washington · DEM: USGS Astrogeology (Becker et al. 2016) · north polar heights: MESSENGER MLA team, NASA PDS Geosciences Node · polar mosaics: USGS Astrogeology',
         projection: 'polar stereographic on the 2439.4 km sphere, true scale at the pole, central meridian 0° E (js/mercury/polar.js)',
-        sources: heads, polar: { ...P.POLAR }, planar: { ...PLANAR }, poles: {},
+        sources: heads, polar: { ...P.POLAR }, planar: { ...PLANAR }, mla: { fromDeg: MLA.fromDeg, fullDeg: MLA.fullDeg, boxKm: 2 * MLA.box * MLA.cellM / 1000, offsetM: MLA.offsetM }, poles: {},
     };
     const files = {};
     for (const name of ['north', 'south']) {
-        const r = await buildPole(name, cache, workers, loiRows);
+        const r = await buildPole(name, cache, workers, loiRows, mla);
         files[r.meta.file] = r.gz; meta.poles[name] = r.meta;
     }
     files['polar.json'] = Buffer.from(JSON.stringify(meta, null, 2) + '\n');

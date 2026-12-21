@@ -48,7 +48,7 @@ export function mountPolar({ base, badge, gunzip, onPick, onLoaded }) {
 
     function renderStatus() {
         const d = st.meta.poles;
-        status.innerHTML = `Polar stereographic, 1 km cells poleward of 80°. Heights: USGS DEM v2 ${badge('measured')} · permanent shadow and sunlit share: our sweep of the Sun over those heights through the 176-day solar day ${badge('derived')} · imagery: MESSENGER's 250 m polar basemap ${badge('measured')}. North permanent-shadow cells image at a median ${d.north.checks.darkness.psrMedianDn} DN against ${d.north.checks.darkness.allMedianDn} overall; south ${d.south.checks.darkness.psrMedianDn} against ${d.south.checks.darkness.allMedianDn}.`;
+        status.innerHTML = `Polar stereographic, 1 km cells poleward of 80°. Heights: north MESSENGER laser altimetry (MLA, 250 m, averaged to 1 km) ${badge('measured')}, south USGS DEM v2 ${badge('measured')} · permanent shadow and sunlit share: our sweep of the Sun over those heights through the 176-day solar day ${badge('derived')} · imagery: MESSENGER's 250 m polar basemap ${badge('measured')}. North permanent-shadow cells image at a median ${d.north.checks.darkness.psrMedianDn} DN against ${d.north.checks.darkness.allMedianDn} overall (${Math.round(100 * d.north.checks.darkness.psrImagedDarkShare)} % at ≤ 10 DN); south ${d.south.checks.darkness.psrMedianDn} against ${d.south.checks.darkness.allMedianDn} (${Math.round(100 * d.south.checks.darkness.psrImagedDarkShare)} %).`;
     }
 
     function renderStats() {
@@ -60,6 +60,12 @@ export function mountPolar({ base, badge, gunzip, onPick, onLoaded }) {
             rows.push([`${name === 'north' ? 'North' : 'South'}: permanent shadow poleward of 80°`, `${km(b80.psrKm2)} (${b80.psrPct.toFixed(2)} %)`, 'derived', `poleward of 85°: ${km(b85.psrKm2)} (${b85.psrPct.toFixed(2)} %)`]);
             rows.push([`${name === 'north' ? 'North' : 'South'}: mean sunlit share poleward of 80°`, `${(100 * b80.sunlitMean).toFixed(1)} % of the solar day`, 'derived', 'level ground, the disc\'s visible share']);
             if (b80.interpKm2 > 1) rows.push([`${name === 'north' ? 'North' : 'South'}: DEM interpolated (no measured relief)`, km(b80.interpKm2), 'measured', 'planar facets in the DEM; no shadow is claimed there']);
+            const tr = st.maps[name].pm.checks.traps;
+            if (tr) {
+                const [lo, hi] = tr.bands;
+                rows.push([`${name === 'north' ? 'North' : 'South'}: published cold traps found`, `${Math.round(100 * hi.recall)} % of their area at 84–90°, ${Math.round(100 * lo.recall)} % at 80–84°`, 'derived',
+                    `our shadow within 1.5 r + 2 km of each of ${lo.n + hi.n} traps (Deutsch 2016 / Chabot 2018, as reprinted) against its area`]);
+            }
         }
         $('mc-kv-poles').innerHTML = rows.map(([k, v, kind, note]) => `<dt>${k}${note ? `<small>${note}</small>` : ''}</dt><dd>${v} ${badge(kind)}</dd>`).join('');
     }

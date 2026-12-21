@@ -653,7 +653,7 @@ test('M5 poles: the polar maps are polar.js\'s bake, read back under the pointer
     const errors = await boot(page);
     await page.locator('#mc-poles-sec').scrollIntoViewIfNeeded();
     await page.waitForFunction(() => window.__mercuryHooks.polar()?.loaded, null, { timeout: 60_000 });
-    await expect(page.locator('#mc-kv-poles dd')).toHaveCount(6);       // 3 rows a pole (both have some interpolated DEM)
+    await expect(page.locator('#mc-kv-poles dd')).toHaveCount(7);       // north 3 (MLA heights: nothing interpolated), south 4 (+ interpolated DEM)
     // the drawn canvas carries the permanent-shadow colour; switched off it carries none (control)
     const psrPixels = () => page.evaluate(() => {
         let n = 0;
@@ -686,7 +686,7 @@ test('M5 poles: the polar maps are polar.js\'s bake, read back under the pointer
     await page.click('[data-polar-mode="sun"]');
     expect(await sample()).not.toBe(img);
     // a polar site: the site card carries the 1 km map's verdict
-    await page.click('[data-site="86.35,56.82"]');
+    await page.click('[data-site="87.76,79.56"]');
     await expect(page.locator('#mc-kv-site')).toContainText('On the 1 km polar map');
     await expect(page.locator('#mc-kv-site')).toContainText('permanently dark');
     // a south cell where the DEM is interpolated claims nothing

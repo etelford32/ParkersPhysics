@@ -1,7 +1,7 @@
 {
   "generated_by": "scripts/build-mercury-polar.mjs",
   "licence": "NASA / USGS — US government works (public domain)",
-  "credit": "MESSENGER: NASA / JHU APL / Carnegie Institution of Washington · DEM: USGS Astrogeology (Becker et al. 2016) · polar mosaics: USGS Astrogeology",
+  "credit": "MESSENGER: NASA / JHU APL / Carnegie Institution of Washington · DEM: USGS Astrogeology (Becker et al. 2016) · north polar heights: MESSENGER MLA team, NASA PDS Geosciences Node · polar mosaics: USGS Astrogeology",
   "projection": "polar stereographic on the 2439.4 km sphere, true scale at the pole, central meridian 0° E (js/mercury/polar.js)",
   "sources": {
     "dem": {
@@ -33,6 +33,12 @@
       "key": "wms_basemaps3/Mercury/south_pole/mdis_v8_750nm_250mpp_spolar_cog.tif",
       "etag": "6e580d413e3ad7c61a8b087a413f9275-10",
       "bytes": 79387818
+    },
+    "mla": {
+      "url": "https://pds-geosciences.wustl.edu/messenger/mess-e_v_h-mla-3_4-cdr_rdr-data-v2/messmla_2101/gdr/img/hdem_75n_250m.img",
+      "label": "https://pds-geosciences.wustl.edu/messenger/mess-e_v_h-mla-3_4-cdr_rdr-data-v2/messmla_2101/gdr/img/hdem_75n_250m.lbl",
+      "bytes": 52428800,
+      "sha256": "314a1e3aaab5a201d1539fcb1920fc5788a92c49f6baa0dbc4098b670d985ad1"
     }
   },
   "polar": {
@@ -53,6 +59,12 @@
     "radiusM": 4000,
     "share": 0.15
   },
+  "mla": {
+    "fromDeg": 75.5,
+    "fullDeg": 76,
+    "boxKm": 1,
+    "offsetM": 600
+  },
   "poles": {
     "north": {
       "file": "polar-north.bin.gz",
@@ -65,13 +77,13 @@
         "elev int16 LE (m above 2439.4 km; -32768 off the map)",
         "sunlit uint8 (0 = permanent shadow; else round(fraction × 255), ≥ 1)",
         "image uint8 (250 m basemap box-meaned; 0 = no image)",
-        "flags uint8 (bit 0: DEM is a planar interpolation here)"
+        "flags uint8 (bit 0: DEM v2 is a planar interpolation here — never set where the heights are MLA's)"
       ],
-      "rawSha256": "812cb9b5466f830221c53d5fa863d892d8d01dd32d382ffc8a8cee98d6a74926",
-      "fileSha256": "524b4f2f79c624cb4c2283d2c228678cbd07fd9e9339ccdeae1965c138fb6ecb",
+      "rawSha256": "4b89ce2e64f5f24bd6a2fb6bec29676307d635286f588caf6e0aa27c468cc76b",
+      "fileSha256": "4e69b5365563eb07f171c6d7bc8dad9da75cd3d6da7190c949523d4386908e51",
       "elevRangeM": [
-        -4133,
-        471
+        -5619,
+        651
       ],
       "mosaic": {
         "key": "wms_basemaps3/Mercury/north_pole/Mercury_MESS_basemap_250mpp_NP_8bit_cog.tif",
@@ -94,31 +106,31 @@
         {
           "latDeg": 80,
           "areaKm2": 568002,
-          "psrKm2": 1906.9,
+          "psrKm2": 18803.6,
           "psrInterpKm2": 0,
-          "interpKm2": 146.6,
-          "psrPct": 0.336,
-          "sunlitMean": 0.4329,
+          "interpKm2": 0,
+          "psrPct": 3.31,
+          "sunlitMean": 0.3815,
           "capAreaKm2": 568026
         },
         {
           "latDeg": 85,
           "areaKm2": 142278,
-          "psrKm2": 1062,
+          "psrKm2": 9685.5,
           "psrInterpKm2": 0,
-          "interpKm2": 146.6,
-          "psrPct": 0.746,
-          "sunlitMean": 0.3851,
+          "interpKm2": 0,
+          "psrPct": 6.807,
+          "sunlitMean": 0.2984,
           "capAreaKm2": 142277
         },
         {
           "latDeg": 88,
           "areaKm2": 22806,
-          "psrKm2": 214.9,
+          "psrKm2": 3156.2,
           "psrInterpKm2": 0,
           "interpKm2": 0,
-          "psrPct": 0.942,
-          "sunlitMean": 0.319,
+          "psrPct": 13.839,
+          "sunlitMean": 0.2093,
           "capAreaKm2": 22776
         }
       ],
@@ -144,17 +156,86 @@
           }
         },
         "darkness": {
-          "psrImagedDarkShare": 0.862,
+          "psrImagedDarkShare": 0.771,
           "allMedianDn": 85,
-          "psrMedianDn": 4,
-          "psrN": 1916,
-          "turnedMedianDn": 58,
-          "turnedN": 1916,
-          "mirroredMedianDn": 54,
-          "mirroredN": 1916
+          "psrMedianDn": 5,
+          "psrN": 18892,
+          "turnedMedianDn": 61,
+          "turnedN": 18892,
+          "mirroredMedianDn": 63,
+          "mirroredN": 18892
         },
-        "planarFlaggedPct": 0.026,
-        "offGridSamples": 0
+        "planarFlaggedPct": 0,
+        "offGridSamples": 0,
+        "heights": {
+          "source": "MLA HDEM_75N_250M (1 km box mean) poleward of 76°, DEM v2 below",
+          "mlaSha256": "314a1e3aaab5a201d1539fcb1920fc5788a92c49f6baa0dbc4098b670d985ad1",
+          "bands": [
+            {
+              "lat": [
+                80,
+                84
+              ],
+              "r": 0.9368,
+              "medianDemMinusMlaM": 13,
+              "n": 122328,
+              "mirroredR": -0.0845,
+              "flippedR": 0.0365
+            },
+            {
+              "lat": [
+                84,
+                88
+              ],
+              "r": 0.7879,
+              "medianDemMinusMlaM": -1,
+              "n": 60843,
+              "mirroredR": 0.0882,
+              "flippedR": -0.0439
+            },
+            {
+              "lat": [
+                88,
+                90
+              ],
+              "r": 0.2942,
+              "medianDemMinusMlaM": 34,
+              "n": 7603,
+              "mirroredR": 0.0696,
+              "flippedR": -0.0728
+            }
+          ]
+        },
+        "traps": {
+          "source": "Steckloff et al. 2026 (arXiv:2606.05024) Tables A1–A2, from Deutsch et al. 2016 (north) and Chabot et al. 2018 (south)",
+          "skipped": 1,
+          "bands": [
+            {
+              "lat": [
+                80,
+                84
+              ],
+              "n": 7,
+              "publishedKm2": 1561,
+              "oursKm2": 1070,
+              "mirroredKm2": 59,
+              "turnedKm2": 125,
+              "recall": 0.685
+            },
+            {
+              "lat": [
+                84,
+                90
+              ],
+              "n": 12,
+              "publishedKm2": 6682,
+              "oursKm2": 6348,
+              "mirroredKm2": 2243,
+              "turnedKm2": 455,
+              "recall": 0.95
+            }
+          ]
+        }
       }
     },
     "south": {
@@ -168,7 +249,7 @@
         "elev int16 LE (m above 2439.4 km; -32768 off the map)",
         "sunlit uint8 (0 = permanent shadow; else round(fraction × 255), ≥ 1)",
         "image uint8 (250 m basemap box-meaned; 0 = no image)",
-        "flags uint8 (bit 0: DEM is a planar interpolation here)"
+        "flags uint8 (bit 0: DEM v2 is a planar interpolation here — never set where the heights are MLA's)"
       ],
       "rawSha256": "b295602a81388199d041a98d60ea8b0c5bec908a8343ac65c4badee46994d12a",
       "fileSha256": "1ca66a8db7b476f7912f843fd7bb9daef93487c737a75d3787b24639c86a24a7",
@@ -257,7 +338,40 @@
           "mirroredN": 2599
         },
         "planarFlaggedPct": 2.226,
-        "offGridSamples": 0
+        "offGridSamples": 0,
+        "heights": {
+          "source": "USGS DEM v2 (no MLA polar grid for this pole)"
+        },
+        "traps": {
+          "source": "Steckloff et al. 2026 (arXiv:2606.05024) Tables A1–A2, from Deutsch et al. 2016 (north) and Chabot et al. 2018 (south)",
+          "skipped": 0,
+          "bands": [
+            {
+              "lat": [
+                80,
+                84
+              ],
+              "n": 7,
+              "publishedKm2": 2559,
+              "oursKm2": 492,
+              "mirroredKm2": 23,
+              "turnedKm2": 9,
+              "recall": 0.192
+            },
+            {
+              "lat": [
+                84,
+                90
+              ],
+              "n": 13,
+              "publishedKm2": 9768,
+              "oursKm2": 589,
+              "mirroredKm2": 288,
+              "turnedKm2": 285,
+              "recall": 0.06
+            }
+          ]
+        }
       }
     }
   }
