@@ -15,7 +15,7 @@
  * Fail-quiet: any throw leaves a one-line notice, never a broken page.
  * Styles are rdo- namespaced. Hook: window.__rcDstOutlook.
  */
-import { hourlySeries, forecast, OUTLOOK_DEFAULTS, HOUR } from './dst-outlook.js';
+import { hourlySeries, attachWind, forecast, OUTLOOK_DEFAULTS, HOUR } from './dst-outlook.js';
 
 const CSS = `
 .rdo-panel { background:rgba(13,16,38,.72); border:1px solid rgba(90,110,160,.25); border-radius:12px;
@@ -47,7 +47,8 @@ const CSS = `
 `;
 
 const C = { obs: '#e8ecf5', med: '#4fc3f7', band: 'rgba(79,195,247,.18)', clim: '#8b94ad', storm: '#ff6e6e', cme: '#c792ea', grid: 'rgba(139,148,173,.18)' };
-const TABLE_LEADS = [6, 24, 48, 72, 120, 168];
+const TABLE_LEADS = [1, 6, 24, 48, 72, 168];
+const MODEL_LABEL = { relax: 'decay', recur: 'decay + 27-d', wind: 'measured wind' };
 const fmtUtc = (t) => new Date(t).toISOString().slice(5, 16).replace('T', ' ');
 const fmtLead = (h) => (h < 24 ? `${h} h` : `${h / 24} d`);
 const sign = (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)}`;
@@ -68,7 +69,10 @@ export async function loadOutlook({ fetchImpl = fetch, nowMs = Date.now() } = {}
     const hist = histRes.value;
     const pairs = (hist?.data?.hours ?? []).map(([h, v]) => [Date.parse(`${h}:00:00Z`), v]);
     if (!pairs.length) return { ok: false, why: `no Dst history in the feed${hist?.reasons ? ` (${hist.reasons.join(', ')})` : ''}`, bake };
-    const series = hourlySeries(pairs);
+    // Hourly L1 wind from the same feed; a missing value stays NaN, never 0.
+    const num = (x) => (x == null ? NaN : Number(x));
+    const wind = (hist?.data?.wind ?? []).map(([h, vbs, sqp, v]) => [Date.parse(`${h}:00:00Z`), num(vbs), num(sqp), num(v)]);
+    const series = attachWind(hourlySeries(pairs), wind);
     const fc = forecast(bake, series);
     if (!fc.ok) return { ok: false, why: fc.why === 'short_history' ? 'not enough recent Dst to anchor the forecast' : fc.why, bake };
     const ageH = (nowMs - fc.anchorMs) / HOUR;
@@ -136,12 +140,15 @@ function render(host, st) {
         const r = bake.leads.find((x) => x.lead_h === L);
         if (!r) return '';
         const sk = (s) => `${sign(s.skill)}<span class="rdo-v ${s.verdict}">${s.verdict}</span>`;
-        return `<tr><td>${fmtLead(L)}</td><td>${r.model === 'recur' ? 'decay + 27-d' : 'decay'}</td>
+        return `<tr><td>${fmtLead(L)}</td><td>${MODEL_LABEL[r.model] ?? r.model}</td>
             <td>${r.all.vs_persistence.rmse.toFixed(1)}</td>
             <td>${sk(r.all.vs_persistence)}</td><td>${sk(r.all.vs_climatology)}</td>
             <td>${r.disturbed.vs_climatology.skill.toFixed(2)}</td></tr>`;
     }).join('');
     const fell = fc.points.some((p) => p.fell_back);
+    const fellWind = fc.points.some((p) => p.fell_back && bake.leads.some((x) => x.model === 'wind' && x.lead_h >= p.lead_h));
+    const windTo = Math.max(0, ...bake.leads.filter((x) => x.model === 'wind').map((x) => x.lead_h));
+    const recurFrom = Math.min(...bake.leads.filter((x) => x.model === 'recur').map((x) => x.lead_h));
     host.innerHTML = `
       <div class="rdo-panel" data-state="ok">
         <div class="rdo-title"><span class="rdo-pip"></span>Dst outlook · next 7 days</div>
@@ -166,11 +173,15 @@ function render(host, st) {
           <tbody>${rows}</tbody>
         </table>
         <div class="rdo-foot">
-          Forecast from Dst's own history: it decays toward the typical level, and from 2 days out it adds the value
-          one solar rotation (27.3 d) earlier — used only where that was measured to help (the same term at 21, 25, 30
-          or 34 days does not). Skill is out-of-sample on ${Math.round(bake.archive.hours / 24)} days of our own archive,
-          scored against persistence (Dst stays put) and against the typical level; ahead/behind only when the 95 %
-          interval clears zero. ${fell ? '<b>Recent Dst history is too short for the 27-day term, so this run uses decay only.</b> ' : ''}
+          Forecast from what has already been measured. Out to ${fmtLead(windTo)} it uses the L1 solar wind that has
+          already passed (the southward-field coupling VBs, the dynamic pressure and the speed over the last 2 days, and
+          one solar rotation earlier) with Dst's own recent history; it never assumes a future wind. From ${fmtLead(recurFrom)} on
+          it uses Dst's decay toward the typical level plus Dst one solar rotation (27.3 d) earlier. Each term is used only at leads where it was
+          measured to help (the 27-day term at 21, 25, 30 or 34 days does not). Skill is out-of-sample on
+          ${Math.round(bake.archive.hours / 24)} days of our own archive, scored against persistence (Dst stays put) and against
+          the typical level; ahead/behind only when the 95 % interval clears zero.
+          ${fellWind ? '<b>The recent L1 wind has a gap, so the near-term hours of this run use Dst alone.</b> ' : ''}
+          ${fell && !fellWind ? '<b>Recent Dst history is too short for the 27-day term, so this run uses decay only.</b> ' : ''}
           ${st.freshness === 'stale' ? '<b>The latest Dst is more than 6 h old.</b> ' : ''}
           <details><summary>What it cannot do</summary>${bake.limits.map((s) => `<div>• ${s}</div>`).join('')}</details>
         </div>

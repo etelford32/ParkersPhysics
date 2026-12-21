@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loadArchive } from '../scripts/bz-hindcast.mjs';
+import { hourlyWind } from '../js/dst-outlook.js';
 
 /**
  * ring-current-dst-outlook.spec.js — the 1–7 day Dst outlook panel on ring-current.html.
@@ -10,7 +11,10 @@ import { loadArchive } from '../scripts/bz-hindcast.mjs';
  *      storm-chance tile, a six-row skill table, and a chart with ink in it;
  *   2. the CME-driven track is drawn only when js/ring-current-outlook.js
  *      publishes one (its key hidden before, shown after the event);
- *   3. NEGATIVE CONTROL: the history route 503 → no forecast is drawn and
+ *   3. the near-term leads run on the archive's own L1 wind ('measured wind'
+ *      in the table); with the wind left out of the feed they fall back and
+ *      the panel says the wind has a gap;
+ *   4. NEGATIVE CONTROL: the history route 503 → no forecast is drawn and
  *      the panel says why.
  */
 
@@ -20,7 +24,14 @@ const { archive } = loadArchive();
 const raw = archive.dst.slice(-30 * 24);
 const shift = Math.floor(Date.now() / 3600e3) * 3600e3 - 3600e3 - raw.at(-1)[0];
 const tail = raw.map(([t, v]) => [new Date(t + shift).toISOString().slice(0, 13), v]);
-const fresh = { freshness: 'fresh', age_min: 30, data: { updated: tail.at(-1)[0], days: 30, hours: tail } };
+const wind = hourlyWind((function* () {
+    const from = raw[0][0] - 3 * 86400e3;
+    for (let i = Math.max(0, Math.floor((from - archive.t0Ms) / archive.stepMs)); i < archive.speed.length; i++) {
+        yield { t: archive.t0Ms + i * archive.stepMs, v: archive.speed[i], n: archive.density[i], bz: archive.bz[i] };
+    }
+})()).map(([t, b, p, v]) => [new Date(t + shift).toISOString().slice(0, 13), ...[b, p, v].map((x) => (Number.isFinite(x) ? x : null))]);
+const fresh = { freshness: 'fresh', age_min: 30, data: { updated: tail.at(-1)[0], days: 30, hours: tail, wind } };
+const noWind = { ...fresh, reasons: ['no_wind_in_window'], data: { ...fresh.data, wind: [] } };
 const old = { freshness: 'stale', data: { hours: raw.map(([t, v]) => [new Date(t).toISOString().slice(0, 13), v]) } };
 
 async function open(page, route) {
@@ -40,6 +51,9 @@ test('the outlook renders on real archive Dst and draws a CME track only when on
     await expect(panel).toHaveAttribute('data-state', 'ok');
     await expect(panel.locator('.rdo-stat[data-lead]')).toHaveCount(3);
     await expect(panel.locator('.rdo-skill tbody tr')).toHaveCount(6);
+    await expect(panel.locator('.rdo-skill tbody tr').first()).toContainText('measured wind');
+    await expect(panel.locator('.rdo-foot')).not.toContainText('wind has a gap');
+    expect(await page.evaluate(() => window.__rcDstOutlook.fc.points.slice(0, 6).every((p) => p.model === 'wind' && !p.fell_back))).toBe(true);
     await expect(panel.locator('.rdo-stat').first()).toContainText(`${Math.round(archive.dst.at(-1)[1])} nT`);
 
     const ink = await page.evaluate(() => {
@@ -85,4 +99,12 @@ test('NEGATIVE CONTROL: history whose newest hour is weeks old draws no forecast
     await expect(panel).toHaveAttribute('data-state', 'down');
     await expect(panel).toContainText('h old');
     await expect(panel.locator('canvas')).toHaveCount(0);
+});
+
+test('with no L1 wind in the feed the near-term leads fall back one rung and the panel says so', async ({ page }) => {
+    await open(page, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(noWind) }));
+    const panel = page.locator('#rc-dst-outlook .rdo-panel');
+    await expect(panel).toHaveAttribute('data-state', 'ok');
+    await expect(panel.locator('.rdo-foot')).toContainText('wind has a gap');
+    expect(await page.evaluate(() => window.__rcDstOutlook.fc.points.slice(0, 6).every((p) => p.model !== 'wind' && p.fell_back))).toBe(true);
 });
