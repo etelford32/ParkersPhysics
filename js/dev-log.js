@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'dst-outlook', date: '2026-12-21', pr: null,
+      title: 'Ring Current: a 7-day Dst outlook, scored on our own archive', kind: 'improvement',
+      section: 'space-weather', icon: 'chart',
+      summary: 'The Ring Current page now forecasts the Dst index hour by hour for the next seven days, every day, not only when a CME is on its way, and only from what has already been measured: the L1 solar wind that has already passed the spacecraft out to a day and a half, then how Dst decays toward its typical level and where it stood one solar rotation earlier.',
+      highlights: [
+        'Every lead time was scored on 131 days of our own archive, on weeks the fit never saw, against two references: Dst staying where it is, and Dst at its typical level. Against the first, error falls by about a third in the first hours and by about half at 2–7 days. Against the typical level the margin is large in the first day but only about a tenth at 2–7 days. The table shows both, with 95 % intervals.',
+        'The wind terms cut the error at 1 hour from 4.4 to 3.6 nT and at 1 day from 15.4 to 12.0 nT. In storm hours the first-hour forecast is now well ahead of Dst staying put, where Dst\'s history alone could not beat it.',
+        'Each term is used only at the lead times where it measurably helped. The 27-day term shifted to 21, 25, 30 or 34 days never helps, so the effect is the Sun\'s rotation and not a fitting accident. If the wind feed has a gap, the first day falls back to Dst alone and the panel says so.',
+        'The shaded band is the range the forecast missed by 80 % of the time on held-out weeks, and it covers 78–80 % of them.',
+        'It cannot see a CME or stream that has not reached L1 yet, and storm onsets are its biggest misses. When a CME is in flight, the flux-rope forecast of its Dst is drawn beside it in violet, never blended.',
+      ],
+      links: [{ href: 'ring-current.html' }] },
     { id: 'orbit-bands', date: '2026-12-21', pr: null,
       title: 'Orbit Bands: the air, the drag and the traffic in each band of low Earth orbit', kind: 'simulation',
       section: 'missions', icon: 'atmosphere',

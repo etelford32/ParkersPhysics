@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Ring Current: a 7-day Dst outlook, scored on our own archive</title>
+      <link>https://parkersphysics.com/recent-development.html#dst-outlook</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#dst-outlook</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Space Weather</category>
+      <description>&lt;p&gt;The Ring Current page now forecasts the Dst index hour by hour for the next seven days, every day, not only when a CME is on its way, and only from what has already been measured: the L1 solar wind that has already passed the spacecraft out to a day and a half, then how Dst decays toward its typical level and where it stood one solar rotation earlier.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Every lead time was scored on 131 days of our own archive, on weeks the fit never saw, against two references: Dst staying where it is, and Dst at its typical level. Against the first, error falls by about a third in the first hours and by about half at 2–7 days. Against the typical level the margin is large in the first day but only about a tenth at 2–7 days. The table shows both, with 95 % intervals.&lt;/li&gt;&lt;li&gt;The wind terms cut the error at 1 hour from 4.4 to 3.6 nT and at 1 day from 15.4 to 12.0 nT. In storm hours the first-hour forecast is now well ahead of Dst staying put, where Dst&amp;#39;s history alone could not beat it.&lt;/li&gt;&lt;li&gt;Each term is used only at the lead times where it measurably helped. The 27-day term shifted to 21, 25, 30 or 34 days never helps, so the effect is the Sun&amp;#39;s rotation and not a fitting accident. If the wind feed has a gap, the first day falls back to Dst alone and the panel says so.&lt;/li&gt;&lt;li&gt;The shaded band is the range the forecast missed by 80 % of the time on held-out weeks, and it covers 78–80 % of them.&lt;/li&gt;&lt;li&gt;It cannot see a CME or stream that has not reached L1 yet, and storm onsets are its biggest misses. When a CME is in flight, the flux-rope forecast of its Dst is drawn beside it in violet, never blended.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/ring-current.html&quot;&gt;Open Ring Current&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Orbit Bands: the air, the drag and the traffic in each band of low Earth orbit</title>
       <link>https://parkersphysics.com/recent-development.html#orbit-bands</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#orbit-bands</guid>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Platform</category>
       <description>&lt;p&gt;In daylight the homepage is now white and blue end to end, with the live magnetosphere framed in a dark instrument window instead of a black block; below it, a new Simulation Showcase replaces the background slideshow and the embedded EarthView with one card per simulation.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each card names the physics the page runs, the data behind it and what you can do there; hover plays a short captured loop, click opens the simulation.&lt;/li&gt;&lt;li&gt;Filter the showcase by the site&amp;#39;s own sections — Space Weather, Earth &amp;amp; Orbit, Local Space, Deep Space.&lt;/li&gt;&lt;li&gt;A new &amp;quot;Built like an instrument&amp;quot; band for researchers and operators: named published models, hindcast receipts, the locked-then-scored forecast ledger, provenance rules, and where to start by who you are.&lt;/li&gt;&lt;li&gt;Captures are dated on every card and say when they were rendered in software; the pages themselves run live.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/index.html&quot;&gt;Open Home&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Climalytix: one place, every dataset on one clock</title>
-      <link>https://parkersphysics.com/recent-development.html#climalytix</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#climalytix</guid>
-      <pubDate>Mon, 09 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Research</category>
-      <description>&lt;p&gt;A new workspace for a single location: the reanalysis record, the current forecast, climate indices and geomagnetic activity on one shared time axis, under a map of temperature, airflow, air quality and terrain.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Series are aligned by instant and never upsampled; a gap is drawn as a gap, not as zero.&lt;/li&gt;&lt;li&gt;The forecast comes from our own archive of NOAA&amp;#39;s GFS model. When that archive is unavailable the page says so and substitutes nothing.&lt;/li&gt;&lt;li&gt;Map layers include 10 m airflow, PM2.5, elevation and slope, sun exposure, orographic lift, slope winds, thermals and storm ingredients — each with its assumptions stated beside it.&lt;/li&gt;&lt;li&gt;Public data only.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

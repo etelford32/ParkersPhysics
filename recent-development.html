@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 98 updates, logged sprint by sprint, last updated Dec 21, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Orbit Bands: the air, the drag and the traffic in each band of low Earth orbit.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Orbit Bands: the air, the drag and the traffic in each band of low Earth orbit.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 99 updates, logged sprint by sprint, last updated Dec 21, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Ring Current: a 7-day Dst outlook, scored on our own archive.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Ring Current: a 7-day Dst outlook, scored on our own archive.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>98</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 21, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>99</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 21, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>24</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>7</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>15</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="orbit-bands" data-kind="simulation" data-section="missions">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>24</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>7</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>16</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="dst-outlook" data-kind="improvement" data-section="space-weather">
+  <div class="rd-entry-date"><time datetime="2026-12-21">Dec 21</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.6 4v16.4h16.8"/><path d="M7.4 16.6V11M11.6 16.6V7.4M15.8 16.6v-4"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-improvement">Improvement</span><span class="rd-section">Space Weather</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#dst-outlook" class="rd-anchor" title="Link to this update">Ring Current: a 7-day Dst outlook, scored on our own archive</a></h3>
+    <p class="rd-entry-summary">The Ring Current page now forecasts the Dst index hour by hour for the next seven days, every day, not only when a CME is on its way, and only from what has already been measured: the L1 solar wind that has already passed the spacecraft out to a day and a half, then how Dst decays toward its typical level and where it stood one solar rotation earlier.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(5)</span></summary><ul><li>Every lead time was scored on 131 days of our own archive, on weeks the fit never saw, against two references: Dst staying where it is, and Dst at its typical level. Against the first, error falls by about a third in the first hours and by about half at 2–7 days. Against the typical level the margin is large in the first day but only about a tenth at 2–7 days. The table shows both, with 95 % intervals.</li><li>The wind terms cut the error at 1 hour from 4.4 to 3.6 nT and at 1 day from 15.4 to 12.0 nT. In storm hours the first-hour forecast is now well ahead of Dst staying put, where Dst&#39;s history alone could not beat it.</li><li>Each term is used only at the lead times where it measurably helped. The 27-day term shifted to 21, 25, 30 or 34 days never helps, so the effect is the Sun&#39;s rotation and not a fitting accident. If the wind feed has a gap, the first day falls back to Dst alone and the panel says so.</li><li>The shaded band is the range the forecast missed by 80 % of the time on held-out weeks, and it covers 78–80 % of them.</li><li>It cannot see a CME or stream that has not reached L1 yet, and storm onsets are its biggest misses. When a CME is in flight, the flux-rope forecast of its Dst is drawn beside it in violet, never blended.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="ring-current.html">Open Ring Current <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="orbit-bands" data-kind="simulation" data-section="missions">
   <div class="rd-entry-date"><time datetime="2026-12-21">Dec 21</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.6 19a9.4 9.4 0 0 1 18.8 0"/><path d="M5.6 19a6.4 6.4 0 0 1 12.8 0"/><path d="M8.8 19a3.2 3.2 0 0 1 6.4 0"/></svg></div>
   <div class="rd-entry-body">
