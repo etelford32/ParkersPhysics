@@ -324,4 +324,15 @@ jobs:
           node-version: '22'
       - name: Production is serving this run
         if: steps.ingest.outputs.store == 'r2'
-        run: node scripts/check-climalytix-nwp.mjs --source ecmwf --expect-run "${{ steps.ingest.outputs.run }}"
+        # Exit 3 = production's route predates this source: only possible before the
+        # pull request that adds it is merged, so it is a notice there and a failure
+        # on a schedule (scripts/check-climalytix-nwp.mjs header).
+        run: |
+          set +e
+          node scripts/check-climalytix-nwp.mjs --source ecmwf --expect-run "${{ steps.ingest.outputs.run }}"
+          code=$?
+          if [ "$code" -eq 3 ] && [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "::notice title=ECMWF published, route lands with this PR::Production does not serve source=ecmwf until this pull request is merged; the ingest and its read-back passed."
+            exit 0
+          fi
+          exit "$code"

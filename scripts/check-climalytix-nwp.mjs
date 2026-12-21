@@ -18,7 +18,13 @@
 // The rule is checkNwpProbe (js/climalytix/point-tile.js, gated by
 // tests/climalytix-nwp-route.mjs). An OLDER run than --expect-run is retried
 // for --wait-s: an isolate caches the manifest for 10 minutes. Exit 1 on a
-// problem, 2 when the route is unreachable.
+// problem, 2 when the route is unreachable, 3 when the site answers 400 for
+// the source itself — the deployed route does not know it yet. That happens
+// exactly once per new source: the pull request that adds the ingest also adds
+// the route, and the ingest's own PR run probes production BEFORE the merge
+// (measured 2026-12-21: ECMWF published, production said "source must be gfs or
+// gefs"). The workflow treats 3 as a notice on a pull request and a failure on
+// a schedule. A 400 is never retried — waiting does not deploy anything.
 
 import { checkNwpProbe } from '../js/climalytix/point-tile.js';
 
@@ -36,12 +42,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let last = { problems: ['never probed'], retry: true };
 let unreachable = false;
+let unknownSource = false;
 for (let attempt = 1; ; attempt += 1) {
     // Cache-buster: a fresh answer is CDN-cached 30 min by URL.
     const url = `${base}/api/climalytix/nwp?lat=40.00&lon=-105.25${source === 'gfs' ? '' : `&source=${source}`}&probe=${Date.now()}`;
     try {
         const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'parkersphysics-climalytix-probe' },
             signal: AbortSignal.timeout(30_000) });
+        if (res.status === 400) {
+            const err = await res.json().catch(() => null);
+            if (/source must be/i.test(err?.error?.message ?? err?.message ?? JSON.stringify(err ?? ''))) {
+                unknownSource = true;
+                last = { problems: [`${base} does not serve source=${source} yet (HTTP 400: the deployed route predates it)`], retry: false };
+                console.log(`attempt ${attempt}: ${last.problems[0]}`);
+                break;
+            }
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const body = await res.json();
         unreachable = false;
@@ -57,6 +73,10 @@ for (let attempt = 1; ; attempt += 1) {
     await sleep(45_000);
 }
 
+if (unknownSource) {
+    console.error(`::warning title=Climalytix ${source.toUpperCase()} not deployed yet::${last.problems[0]}`);
+    process.exit(3);
+}
 if (last.problems.length) {
     for (const p of last.problems) console.error(`::error title=Climalytix archive not served::${p}`);
     process.exit(unreachable ? 2 : 1);
