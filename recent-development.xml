@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>EarthView: 30 m satellite imagery close to the ground, with the clouds taken out</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-30m-imagery</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-30m-imagery</guid>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Close in, EarthView now draws Landsat and Sentinel-2 imagery at up to 30 m per pixel, about eight times sharper than before. It is built from the last few weeks of passes, keeping for each spot a look where the ground was clear.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;For every pixel the middle look by brightness is kept whole, so clouds (the brightest) and their shadows (the darkest) drop out while at least half the passes saw clear ground.&lt;/li&gt;&lt;li&gt;Where fewer than three passes saw the ground, the coarser daily imagery shows instead; nothing is filled in from a single look.&lt;/li&gt;&lt;li&gt;The detail line says what you are looking at, for example &amp;quot;median of 7 looks · 2026-12-11 – 2026-12-19 · Landsat + Sentinel-2&amp;quot;.&lt;/li&gt;&lt;li&gt;Fixed on the way: when yesterday&amp;#39;s daily image existed but had not covered your area, EarthView now shows the day before instead of the base map.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>EarthView: a Map view that looks straight down, and a Fly view over the ground</title>
       <link>https://parkersphysics.com/recent-development.html#earthview-map-fly-cameras</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-map-fly-cameras</guid>
@@ -506,16 +516,6 @@
       <category>Correctness fix</category>
       <category>Space Weather</category>
       <description>&lt;p&gt;The calendar had shown nothing newer than mid-October and could not say whether that was a quiet Sun or a stalled pipeline. It was a quiet Sun — and each day now carries the record that proves it, alongside eruption odds that had been locking at 0 % by mistake.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The header states when the daily forecast run last happened and what it found (&amp;quot;44 CMEs screened, 2 Earth-relevant, none Earth-directed&amp;quot;), and turns amber if a run is more than a day late. It used to show the time you loaded the page.&lt;/li&gt;&lt;li&gt;Each day cell shows the locked eruption odds for that day and a mark for whether the run happened; a day with no run on record is hatched as a gap rather than left looking quiet.&lt;/li&gt;&lt;li&gt;Glancing CMEs — aimed just outside the cone our flux-rope engine forecasts — now appear as hollow markers with the drag-model or WSA-ENLIL arrival time, labelled as a baseline and never as our forecast. Three since mid-October had been invisible.&lt;/li&gt;&lt;li&gt;Correction: NOAA publishes a new day&amp;#39;s sunspot regions hours before it fills in their flare probabilities, so the 06:30 UT outlook read 0 % for every region on 9 of its first 13 days — including a region NOAA rated 60 % for M-class flares. The outlook now carries the previous day&amp;#39;s odds until the new ones are published, and says so. Past issues stay as they were locked.&lt;/li&gt;&lt;li&gt;The ledger tape lists the newest resolved forecasts first; it had been pinned to the oldest ones, from August.&lt;/li&gt;&lt;li&gt;A daily automated check of the production ledger now fails if the run did not happen.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Homepage: a daylight theme that works, and a showcase of the simulations</title>
-      <link>https://parkersphysics.com/recent-development.html#home-showcase-light-hero</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#home-showcase-light-hero</guid>
-      <pubDate>Mon, 09 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;In daylight the homepage is now white and blue end to end, with the live magnetosphere framed in a dark instrument window instead of a black block; below it, a new Simulation Showcase replaces the background slideshow and the embedded EarthView with one card per simulation.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each card names the physics the page runs, the data behind it and what you can do there; hover plays a short captured loop, click opens the simulation.&lt;/li&gt;&lt;li&gt;Filter the showcase by the site&amp;#39;s own sections — Space Weather, Earth &amp;amp; Orbit, Local Space, Deep Space.&lt;/li&gt;&lt;li&gt;A new &amp;quot;Built like an instrument&amp;quot; band for researchers and operators: named published models, hindcast receipts, the locked-then-scored forecast ledger, provenance rules, and where to start by who you are.&lt;/li&gt;&lt;li&gt;Captures are dated on every card and say when they were rendered in software; the pages themselves run live.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/index.html&quot;&gt;Open Home&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

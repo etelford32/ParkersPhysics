@@ -1,6 +1,6 @@
 # EarthView — terrain and close-zoom plan
 
-*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet (status blocks below); Phases 2–5 are PLAN.*
+*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet; PHASE 2 SLICE 1 (the 30 m HLS median tier) BUILT on 2026-12-21 (status blocks below); the rest of Phases 2–5 are PLAN.*
 
 > **Phase 0 status (2026-12-20)** — gates: `node tests/earth-detail-inset.mjs tests/earth-drainage.mjs`
 > + `npx playwright test tests/earth-terrain-zoom.spec.js --workers=1`.
@@ -161,6 +161,37 @@ Each item ships with a gate that FAILS on the old code.
   already runs three's log depth buffer; every EarthView raw shader must include the chunks.
 
 ## 4. Phase 2 — imagery as fine as the terrain (the biggest visible win)
+
+> **STATUS 2026-12-21 — SLICE 1 BUILT: the 30 m tier, browser-side, no bake.**
+> GIBS serves HLS as two DAILY swath layers at 31.25 m (`HLS_S30_Nadir_BRDF_Adjusted_Reflectance`
+> = Sentinel-2, `HLS_L30_…` = Landsat; matrix set `31.25m`, levels 0–11, 512-px PNG, read from
+> GIBS's WMTSCapabilities). Measured on the live tiles: a day with no pass is a fully transparent
+> ~1.1 KB PNG, alpha is binary where a satellite passed, and a look keeps its clouds (a
+> 2026-12-03 Front Range look was a white sheet) — so no single day is the picture.
+> `js/hls-composite.js` (PURE, `node tests/hls-composite.mjs`, 30 checks) keeps, per pixel, the
+> LOWER MEDIAN BY LUMINANCE of the valid samples as a WHOLE sample (never a channel-wise median,
+> which invents colours) — cloud above and shadow below both drop out while ≥ half the looks are
+> clear — and leaves a pixel with < 3 valid looks TRANSPARENT (the VIIRS window shows), never
+> filled from one look. `js/earth-fine-inset.js` switches on below a 0.3° footprint (level ≥ 9,
+> 122 m/px; level 10–11 = 61–31 m/px closer in; ≤ 2×2 tiles), probes the tile under the camera
+> newest-first over 45 days × both sensors until it has 7 looks that imaged ≥ 5 % of it, fetches
+> the rest of the window for those looks only, composites tile by tile (yielding), and dispatches
+> `earth-fine-inset`. Measured LIVE over the Front Range at 14 km: 7 looks 2026-12-11 → 12-19,
+> 96 % clear, drawn 13–16 s after arrival; Denver's street grid and the snow on the foothills
+> appear where VIIRS alone (that day: one cloud) showed grey. The readout prints
+> "Imagery 60 m/px (median of 7 looks · dates · Landsat + Sentinel-2 (HLS), N % clear)".
+> **The sampler slot**: the terrain patch's program already binds 16 samplers (measured; 16 is
+> the WebGL2 minimum and many laptop/phone GPUs have exactly 16), so `u_fine` is compiled under
+> `EARTH_FINE_IMAGERY` in place of the shaded-relief inset's `u_topo_detail` (off by default since
+> Phase 0); `?topoinset=1` swaps back, `?hls=0` is the A/B. Gate: `tests/earth-hls.spec.js`
+> (stub: two newest looks cloud, three older clear → the window draws the clear looks and says
+> "median of 5"; control `?hls=0`). Found on the way and fixed: VIIRS's "yesterday" can EXIST and
+> be 0 % imaged (Front Range, 2026-12-20) — the inset only stepped back on a 404; a day under
+> `MIN_DAY_COVERAGE` (5 %) now also steps back and the better-covered day is drawn.
+> NOT YET: the window is a footprint-centred inset, not tiles on the terrain rings (2.1's
+> quadtree); no colour matching to VIIRS (2.2); no de-lighting (2.4); the median's dates float
+> with "now" (a cached window is re-keyed daily); the 10 m tier awaits the owner's decision
+> (own Sentinel-2 bake vs a third-party service).
 
 Replace the single stitched inset with a **quadtree of imagery tiles on the terrain rings**
 (a virtual texture: one atlas + an indirection table, or per-ring texture arrays).

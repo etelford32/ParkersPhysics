@@ -115,6 +115,9 @@ export function layerTime(layer, nowMs = Date.now(), daysBack = 1) {
  * the day before. An older day is a different picture and is not substituted.
  */
 export const DAILY_FALLBACK_DAYS = 2;
+/** A day whose window is less imaged than this counts as a miss and the older
+ *  day is tried (the better-covered of the two is drawn). */
+export const MIN_DAY_COVERAGE = 0.05;
 
 /**
  * Pure-black pixels are GIBS's NO DATA (unimaged swath gaps, tiles past the
@@ -371,15 +374,21 @@ export class EarthDetailInset {
 
         // A daily layer whose newest day is not published yet (a 404) falls back
         // one day at a time, up to DAILY_FALLBACK_DAYS; the readout prints the day drawn.
-        let canvas = null, daysBack = 1;
+        // A day whose tiles exist but are (almost) all unimaged is a miss too:
+        // measured 2026-12-21, the Front Range tile of 2026-12-20 was 0 % imaged while
+        // 12-19 was whole — keep stepping back, and keep the best-covered day found.
+        let canvas = null, daysBack = 1, best = null, bestDays = 1;
         const lastDay = this._layer.daily ? DAILY_FALLBACK_DAYS : 1;
-        for (; daysBack <= lastDay; daysBack++) {
-            canvas = await stitchTiles({
+        for (let d = 1; d <= lastDay; d++) {
+            const c = await stitchTiles({
                 layer: this._layer, ...plan,
-                signal: ac.signal, tileCache: this._cache, daysBack,
+                signal: ac.signal, tileCache: this._cache, daysBack: d,
             });
-            if (canvas || ac.signal.aborted || this._stopped) break;
+            if (ac.signal.aborted || this._stopped) return;
+            if (c && (!best || (c.coverage ?? 1) > (best.coverage ?? 1))) { best = c; bestDays = d; }
+            if (c && !(this._layer.noDataMask && (c.coverage ?? 1) < MIN_DAY_COVERAGE)) break;
         }
+        canvas = best; daysBack = bestDays;
         if (!canvas || ac.signal.aborted || this._stopped) return;
 
         this._liveKey = plan.key;

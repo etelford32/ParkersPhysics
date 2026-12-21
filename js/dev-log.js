@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-30m-imagery', date: '2026-12-21', pr: null,
+      title: 'EarthView: 30 m satellite imagery close to the ground, with the clouds taken out', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Close in, EarthView now draws Landsat and Sentinel-2 imagery at up to 30 m per pixel, about eight times sharper than before. It is built from the last few weeks of passes, keeping for each spot a look where the ground was clear.',
+      highlights: [
+          'For every pixel the middle look by brightness is kept whole, so clouds (the brightest) and their shadows (the darkest) drop out while at least half the passes saw clear ground.',
+          'Where fewer than three passes saw the ground, the coarser daily imagery shows instead; nothing is filled in from a single look.',
+          'The detail line says what you are looking at, for example "median of 7 looks · 2026-12-11 – 2026-12-19 · Landsat + Sentinel-2".',
+          'Fixed on the way: when yesterday\'s daily image existed but had not covered your area, EarthView now shows the day before instead of the base map.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-map-fly-cameras', date: '2026-12-21', pr: null,
       title: 'EarthView: a Map view that looks straight down, and a Fly view over the ground', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',

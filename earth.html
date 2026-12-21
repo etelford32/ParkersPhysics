@@ -4772,6 +4772,8 @@ import { makeScreenSegments } from './js/screen-line.js';
 import { ovalSummary, isolines as ovationIsolines, probabilityAt as ovationProbabilityAt, ISO_LEVELS as OVATION_ISO_LEVELS } from './js/ovation-analysis.js';
 import { WeatherPatchFeed }      from './js/weather-patch.js';
 import { EarthDetailInset, stitchGlobalBase, GIBS_LAYERS } from './js/earth-detail-inset.js';
+import { EarthFineInset } from './js/earth-fine-inset.js';
+import { describeLooks } from './js/hls-composite.js';
 import { TracerSkillTracker } from './js/tracer-skill-tracker.js';
 import { WindShearProxy } from './js/wind-shear-proxy.js';
 import { AdvectionGainTracker } from './js/advection-gain-tracker.js';
@@ -5471,6 +5473,9 @@ const EARTH_SURFACE_FRAG = (() => {
     const q = new URLSearchParams(location.search);
     let frag = q.get('earthlight') === 'legacy' ? EARTH_FRAG : EARTH_FRAG_PHYSICAL;
     if (q.get('relief') === 'forward') frag = '#define EARTH_RELIEF_FORWARD\n' + frag;
+    // The 30 m HLS window takes the shaded-relief inset's sampler slot (16 is the
+    // WebGL2 minimum and the terrain patch already binds 16): ?topoinset=1 swaps back.
+    if (q.get('topoinset') !== '1') frag = '#define EARTH_FINE_IMAGERY\n' + frag;
     return GEO_SEAMLESS_ON ? frag : frag.replace('#define GEO_SEAMLESS\n', '');
 })();
 const SEAMLESS_DEFINES = GEO_SEAMLESS_ON ? { GEO_SEAMLESS: 1 } : {};
@@ -11400,6 +11405,33 @@ document.addEventListener('earth-detail-inset', (ev) => {
 document.addEventListener('earth-detail-clear', () => {
     earthU.u_detail_on.value = 0;
 });
+
+// ── The 30 m tier (EARTHVIEW_TERRAIN_ZOOM_PLAN.md Phase 2) ─────────────────
+// Close in, a per-pixel median of the newest HLS looks (Landsat + Sentinel-2,
+// js/hls-composite.js) is drawn over the VIIRS window; a pixel without enough
+// clear looks stays transparent. ?hls=0 is the A/B (and ?topoinset=1, which
+// takes its sampler slot back).
+const earthFineInset = (() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('hls') === '0' || q.get('topoinset') === '1') return null;
+    return new EarthFineInset();
+})();
+window.__evFineInset = earthFineInset;
+document.addEventListener('earth-fine-inset', (ev) => {
+    const { canvas, bounds } = ev.detail;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.flipY      = true;                        // canvas row 0 = north, insetUV v = 0 = south
+    tex.wrapS      = THREE.ClampToEdgeWrapping;
+    tex.wrapT      = THREE.ClampToEdgeWrapping;
+    tex.anisotropy = EARTH_TEX_ANISO;
+    const old = earthU.u_fine.value;
+    earthU.u_fine.value = tex;
+    earthU.u_fine_bounds.value.set(bounds.lonMin, bounds.latMin, bounds.lonSpan, bounds.latSpan);
+    earthU.u_fine_on.value = 1;
+    if (old !== tex) old?.dispose?.();
+});
+document.addEventListener('earth-fine-clear', () => { earthU.u_fine_on.value = 0; });
 
 // ── Topology detail inset (zoom LOD, bump pass) ─────────────────────────────
 // Third subscriber to the same footprint: a GIBS shaded-relief window that
@@ -18072,7 +18104,7 @@ window.flyToRegion = (id) => flyToRegion(regionById(id));
 
 // Which detail windows are LOADED (not merely wanted) — fed by the layers'
 // own events, so the readout can only report what reached the shaders.
-const _lodSources = { clouds: null, imagery: null, weather: null };
+const _lodSources = { clouds: null, imagery: null, weather: null, fine: null };
 document.addEventListener('cloud-detail-change', (e) => { _lodSources.clouds = e.detail; });
 document.addEventListener('earth-detail-inset', (e) => {
     // GIBS 4326 tiles are 512 px spanning 288/2^z degrees (earth-detail-inset.js).
@@ -18086,6 +18118,14 @@ document.addEventListener('earth-detail-inset', (e) => {
     } : null;
 });
 document.addEventListener('earth-detail-clear', () => { _lodSources.imagery = null; });
+document.addEventListener('earth-fine-inset', (e) => {
+    const z = Number(e.detail?.level);
+    _lodSources.fine = Number.isFinite(z) ? {
+        kmPerPx: (288 / 2 ** z / 512) * 111.195,
+        looks: e.detail.looks, coverage: e.detail.coverage,
+    } : null;
+});
+document.addEventListener('earth-fine-clear', () => { _lodSources.fine = null; });
 document.addEventListener('weather-patch-update', (e) => {
     _lodSources.weather = Number.isFinite(e.detail?.stepDeg) ? { stepDeg: e.detail.stepDeg } : null;
 });
@@ -18133,6 +18173,11 @@ function _tickLodReadout(nowMs) {
         const when = im.date && /^\d{4}-/.test(im.date) ? ` (${im.date}` : ' (';
         const cov = im.coverage < 0.995 ? `${im.date ? ', ' : ''}${Math.round(100 * im.coverage)} % imaged, base map elsewhere)` : (im.date ? ')' : '');
         parts.push(`Imagery ${formatScale(im.kmPerPx)}${when === ' (' && !cov ? '' : when + cov}`);
+    }
+    if (_lodSources.fine) {
+        const f = _lodSources.fine;
+        const cov = f.coverage < 0.995 ? `, ${Math.round(100 * f.coverage)} % clear, coarser elsewhere` : '';
+        parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeLooks(f.looks)}${cov})`);
     }
     if (_lodSources.weather) parts.push(`Weather ${_lodSources.weather.stepDeg}°`);
     if (_relief.state === 'live' && tier.id !== 'global') parts.push('Relief SRTM15+ 9 km');

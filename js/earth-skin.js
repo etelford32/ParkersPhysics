@@ -148,6 +148,25 @@ uniform sampler2D u_detail;         // stitched GIBS imagery window
 uniform highp vec4  u_detail_bounds; // lonMin, latMin, lonSpan, latSpan (degrees)
 uniform float u_detail_on;
 
+#ifdef EARTH_FINE_IMAGERY
+// The 30 m tier (js/hls-composite.js): a per-pixel median of recent HLS looks,
+// drawn OVER the VIIRS window. Alpha is coverage (too few looks ⇒ 0, the coarser
+// imagery shows). It takes the shaded-relief inset's sampler slot: the terrain
+// patch's program already binds 16 samplers, the WebGL2 minimum (measured
+// 2026-12-21), so the two windows are compiled one-or-the-other.
+uniform sampler2D u_fine;
+uniform highp vec4  u_fine_bounds;
+uniform float u_fine_on;
+vec3 fineBlendDay(vec3 col, vec2 uv) {
+    if (u_fine_on < 0.5) return col;
+    vec2 uvF = insetUV(uv, u_fine_bounds);
+    float wgt = insetWeight(uvF);
+    if (wgt < 0.001) return col;
+    vec4 f = texture2D(u_fine, uvF);       // premultiplied, like u_detail
+    return col * (1.0 - wgt * f.a) + wgt * f.rgb;
+}
+#endif
+
 // Blend the imagery inset over the global day-texture colour.
 vec3 detailBlendDay(vec3 dayCol, vec2 uv) {
     if (u_detail_on < 0.5) return dayCol;
@@ -158,7 +177,11 @@ vec3 detailBlendDay(vec3 dayCol, vec2 uv) {
     // maskNoData) — a no-data pixel is (0,0,0,0) and shows the base map. Where the
     // tile is opaque (a = 1) this is exactly mix(dayCol, rgb, wgt), as before.
     vec4 det = texture2D(u_detail, uvD);
-    return dayCol * (1.0 - wgt * det.a) + wgt * det.rgb;
+    vec3 col = dayCol * (1.0 - wgt * det.a) + wgt * det.rgb;
+#ifdef EARTH_FINE_IMAGERY
+    col = fineBlendDay(col, uv);
+#endif
+    return col;
 }
 `;
 
@@ -166,7 +189,9 @@ vec3 detailBlendDay(vec3 dayCol, vec2 uv) {
 // window drives the existing bump pass harder at close range, where the
 // 0.176°/texel global height map has no sub-synoptic relief left to give.
 const TOPO_GLSL = /* glsl */`
+#ifndef EARTH_FINE_IMAGERY
 uniform sampler2D u_topo_detail;          // stitched GIBS shaded-relief window
+#endif
 uniform highp vec4  u_topo_detail_bounds; // lonMin, latMin, lonSpan, latSpan (degrees)
 uniform float u_topo_detail_on;
 uniform vec2  u_topo_detail_texel;        // (1/canvasW, 1/canvasH)
@@ -214,6 +239,7 @@ vec2 topoGradient(vec2 uv) {
     float hDx = (texture2D(u_topology, uv + vec2(tt.x, 0.0)).r - hC) * tk.x;
     float hDy = (texture2D(u_topology, uv + vec2(0.0, tt.y)).r - hC) * tk.y;
 #endif
+#ifndef EARTH_FINE_IMAGERY
     if (u_topo_detail_on > 0.5) {
         vec2 uvT = insetUV(uv, u_topo_detail_bounds);
         float wgt = insetWeight(uvT);
@@ -245,6 +271,7 @@ vec2 topoGradient(vec2 uv) {
             hDy = mix(hDy, clamp(tDy * ky * TOPO_DETAIL_BOOST, -0.06, 0.06), wgt);
         }
     }
+#endif
     return vec2(hDx, hDy);
 }
 `;
@@ -2154,6 +2181,11 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_detail:       { value: _blackTex() },
         u_detail_bounds:{ value: new THREE.Vector4(0, 0, 1, 1) },
         u_detail_on:    { value: 0 },
+        // 30 m HLS median window (js/hls-composite.js) — compiled only under
+        // EARTH_FINE_IMAGERY, which earth.html sets; off by default everywhere.
+        u_fine:         { value: _blackTex() },
+        u_fine_bounds:  { value: new THREE.Vector4(0, 0, 1, 1) },
+        u_fine_on:      { value: 0 },
         // GIBS topology detail inset — drives the bump pass at close range.
         u_topo_detail:        { value: _blackTex() },
         u_topo_detail_bounds: { value: new THREE.Vector4(0, 0, 1, 1) },
