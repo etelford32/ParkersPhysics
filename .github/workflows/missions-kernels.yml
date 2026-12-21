@@ -26,6 +26,11 @@ on:
       - 'js/mission-positions.js'
       - 'js/mission-ephemeris.js'
       - 'js/missions-manifest.js'
+      - 'js/station-traffic.js'
+      - 'js/satellite-tracker.js'
+      - 'js/sgp4-wasm/**'
+      - 'api/_lib/omm.js'
+      - 'tests/station-traffic.mjs'
       - 'api/missions/**'
       - 'tests/mission-*.mjs'
       - 'tests/missions-*.mjs'
@@ -36,6 +41,11 @@ on:
       - 'js/mission-positions.js'
       - 'js/mission-ephemeris.js'
       - 'js/missions-manifest.js'
+      - 'js/station-traffic.js'
+      - 'js/satellite-tracker.js'
+      - 'js/sgp4-wasm/**'
+      - 'api/_lib/omm.js'
+      - 'tests/station-traffic.mjs'
       - 'api/missions/**'
       - 'tests/mission-*.mjs'
       - 'tests/missions-*.mjs'
@@ -67,5 +77,7 @@ jobs:
         run: node tests/missions-ephemeris-route.mjs
       - name: Launch rails model
         run: node tests/missions-manifest.mjs
+      - name: Station traffic kernel
+        run: node tests/station-traffic.mjs
       - name: Pipeline registry
         run: node tests/pipeline-registry.mjs

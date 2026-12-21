@@ -239,6 +239,7 @@ const NAV_ITEMS = {
         { href: 'missions.html',        label: 'Space Missions',  sub: 'Live fleet map · every mission flying now', tier: 'public', icon: 'probe', id: 'missions', created: '2026-04-22' },
         { href: 'mission-planner.html', label: 'Mission Planner', sub: 'Plan a transfer to the Moon or Mars',      tier: 'public', icon: 'target', id: 'mission-planner', created: '2026-05-04' },
         { href: 'launch-planner.html',  label: 'Launch Planner',  sub: 'Upcoming launches + launch-day weather',   tier: 'public', icon: 'rocket', id: 'launch-planner', created: '2026-04-21' },
+        { href: 'station-traffic.html', label: 'Station Traffic', sub: 'Arrivals & departures at the ISS and Tiangong', tier: 'public', icon: 'satellite', id: 'station-traffic', created: '2026-12-21' },
         { href: 'operations.html',      label: 'Operations',      sub: 'Fleet & debris analysis console',          tier: 'public', icon: 'operations', badge: 'PRO PREVIEW', id: 'operations', created: '2026-04-28' },
         { section: 'Build & fly' },
         { href: 'spaceship-designer.html', label: 'Space Ship Designer', sub: 'Build a rocket · fly it to orbit in 3D', tier: 'public', icon: 'rocket', id: 'spaceship-designer', created: '2026-06-07' },

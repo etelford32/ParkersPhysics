@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'station-traffic', date: '2026-12-21', pr: null,
+      title: 'Station Traffic: who is arriving at, docked to and leaving the ISS and Tiangong', kind: 'simulation',
+      section: 'missions', icon: 'satellite',
+      summary: 'A new page that tracks every crew and cargo vehicle around the two crewed stations — Crew and Cargo Dragon, Cygnus, Soyuz, Progress, Starliner, HTV-X, Shenzhou and Tianzhou — from the public orbital elements alone, and says for each one whether it is at the station, approaching, departing or flying somewhere else.',
+      highlights: [
+          'Every status comes from the orbits, not a schedule: a vehicle is approaching when it is in the station\'s orbital plane and closing in phase, which happens when it flies a lower, faster orbit behind the station.',
+          'A phasing chart puts the station at the centre and every vehicle at its true distance ahead or behind along the orbit and its height above or below, with a line showing where it drifts in the next orbit.',
+          'Pick a vehicle to see its range to the station over the next 48 hours and its closest coasting approach. These are computed with no engine burns, and the page says so: a real rendezvous is a planned series of burns.',
+          'What the elements cannot tell you is said plainly. Docked and holding nearby look the same, the docking port is unknown, and a docked vehicle\'s element set is often an old copy that drifts away on paper; every set\'s age is shown and old ones are flagged.',
+      ],
+      links: [{ href: 'station-traffic.html' }] },
     { id: 'mercury-solar-wind', date: '2026-12-14', pr: null,
       title: 'Mercury in the Solar Wind: where the wind reaches the ground, and the sodium it knocks loose', kind: 'simulation',
       section: 'local-space', icon: 'planet',
