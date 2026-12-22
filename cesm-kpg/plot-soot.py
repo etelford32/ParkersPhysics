@@ -90,8 +90,10 @@ plt.rcParams.update({'figure.facecolor': BG, 'axes.facecolor': BG, 'savefig.face
   'text.color': FG, 'axes.labelcolor': FG, 'xtick.color': FG, 'ytick.color': FG,
   'axes.edgecolor': '#3a4660', 'font.size': 11})
 L2 = np.where(lon > 180, lon - 360, lon); o = np.argsort(L2)
-TAG = ('CESM 2.1.3 · WACCM4 + CARMA bc_strat · NCAR\'s 5 Tg India–Pakistan soot start state'
-       ' · PRESENT-DAY Earth toolchain test, not a Chicxulub run')
+# an optional 5th argument names the load when the starting state was scaled (scale-soot.py)
+LOAD = sys.argv[5] if len(sys.argv) > 5 else "NCAR's 5 Tg India–Pakistan soot start state"
+TAG = (f'CESM 2.1.3 · WACCM4 + CARMA bc_strat · {LOAD}'
+       ' · PRESENT-DAY Earth, not a Chicxulub run')
 H_LABEL_KM = 7.0
 def km_axis(ax):
     sec = ax.secondary_yaxis('right', functions=(lambda p: H_LABEL_KM * np.log(1000 / np.maximum(p, 1e-3)),
