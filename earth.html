@@ -4730,6 +4730,7 @@ import { createVolumeUniforms, createVolumeMesh, marchLadder, writeFlowUniforms,
 import { PrecipShafts, gpuMassProfile, plantedWeatherTextures } from './js/precip-shafts.js';
 import { CloudShadowMap } from './js/cloud-shadow-map.js';
 import { EarthSkyPass } from './js/earth-sky-pass.js';
+import { cameraTarget as expoTarget, adaptGain as expoAdapt, appliedExposure as expoApplied, EXPOSURE as EXPO } from './js/earth-exposure.js';
 import { normalToLatLon as csNormalToLatLon } from './js/cloud-shadow.js';
 import { decalShellAltKm as W_decalAlt, decalRadius as W_decalRadius } from './js/weather-derived.js';
 import { clampedLeadSec, windGainAt, AGE_FULL_SCALE_S as SAT_AGE_FULL_SCALE_S, R_EARTH_M as CLOUD_R_EARTH_M } from './js/cloud-time.js';
@@ -5792,6 +5793,38 @@ function _tickSky() {
     }
 }
 const _skyCamUp = new THREE.Vector3();
+// ── Eye adaptation from inside the atmosphere (plan 4.5, js/earth-exposure.js) ──
+// The exposure follows the LIGHT FALLING ON THE GROUND AT THE CAMERA (the
+// sky model's own slant-path beam + skylight + night floor), never the frame:
+// turning the camera cannot change it. Brighten-only (×1 with the Sun ≥ 30°
+// up), capped at ×4, applied as gain^w with the sky's inside weight, so from
+// orbit the exposure is TONE_EXPOSURE exactly. Adapts on WALL time.
+// `?exposure=0` is the A/B; __evExposure() the hook.
+var _expoOn = HDR_ON && new URLSearchParams(location.search).get('exposure') !== '0';
+var _expoGain = 1, _expoLastMs = 0, _expoInfo = null;
+const _expoKm = new THREE.Vector3();
+function _tickExposure(nowMs = performance.now(), snap = false) {
+    if (!HDR_ON) return;
+    if (!_expoOn) { renderer.toneMappingExposure = TONE_EXPOSURE; _expoGain = 1; _expoInfo = null; return; }
+    _expoKm.copy(camera.position).multiplyScalar(6371 / R_EARTH);
+    const t = expoTarget(_expoKm.toArray(), _sunDirScratch.toArray());
+    // NOT capped: the step is an exact exponential, so a slow frame lands where
+    // a fast renderer would after the same wall time (a cap made the slow one lag).
+    const dt = _expoLastMs ? (nowMs - _expoLastMs) / 1000 : 0;
+    _expoLastMs = nowMs;
+    _expoGain = snap ? t.gain : expoAdapt(_expoGain, t.gain, dt);
+    renderer.toneMappingExposure = expoApplied(TONE_EXPOSURE, _expoGain, t.weight);
+    _expoInfo = t;
+}
+window.__evExposure = () => ({
+    on: _expoOn, gain: _expoGain, target: _expoInfo?.gain ?? 1, E: _expoInfo?.E ?? null,
+    weight: _expoInfo?.weight ?? 0, exposure: renderer.toneMappingExposure, base: TONE_EXPOSURE,
+    settle() { _tickExposure(performance.now(), true); return window.__evExposure(); },
+    setEnabled(on) { _expoOn = HDR_ON && !!on; _tickExposure(performance.now(), true); },
+    // Start adapting from `gain` now (tests time the law against the page's own clock).
+    restart(gain = 1) { _expoGain = gain; _expoLastMs = performance.now(); return _expoLastMs; },
+    get lastMs() { return _expoLastMs; },
+});
 // Test hook (inert): what the inside-the-atmosphere path is doing this frame.
 window.__evSky = () => ({
     on: !!skyPass, weight: _skyWeight, inside: earthU.u_ap_inside.value,
@@ -17430,6 +17463,7 @@ function _animateFrame() {
     _tickCloudShadowMap();
     // The sky + the haze from inside the atmosphere (plan 4.1), on the final camera.
     _tickSky();
+    _tickExposure();
     // Volumetric clouds march into their half-res target first; the quad in
     // the scene composites the result at renderOrder 3 (see the shell block).
     if (cloudVolumeMesh?.visible && cloudVolumeCompositor) {
@@ -18357,6 +18391,11 @@ function _tickLodReadout(nowMs) {
             parts.push(`Modelled drainage: channels draining ≥ ${a} km² inside the view (larger ones only, farther out; width ∝ √area, modelled)`);
         } else if (rv?.state === 'holes') parts.push('Modelled drainage: waiting for complete elevation');
 
+    }
+    // Eye adaptation (plan 4.5): a display choice — say when it is brightening the view.
+    const ex = window.__evExposure?.();
+    if (ex?.on && ex.weight > 0.01 && ex.gain > 1.05) {
+        parts.push(`eye adapted ×${(ex.gain ** ex.weight).toFixed(1)} to the light at the camera (display choice, ≤ ×${EXPO.maxGain})`);
     }
     _setLod('sources', parts.length ? `Detail: ${parts.join(' · ')}` : '');
     // Hand the place to Climalytix once the view IS a place (regional tier inward).

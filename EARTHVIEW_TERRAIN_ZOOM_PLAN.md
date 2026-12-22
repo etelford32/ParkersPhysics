@@ -1,6 +1,6 @@
 # EarthView — terrain and close-zoom plan
 
-*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet; PHASE 2 SLICE 1 (the 30 m HLS median tier) BUILT on 2026-12-21 (status blocks below); 4.1 (the sky and the haze from inside the atmosphere), 4.2 SLICE 1 (soft per-pixel terrain shadows), 4.3 (cloud shadows from the cloud field) and 4.4 SLICE 1 (WorldCover 10 m water) BUILT on 2026-12-22; the rest of Phases 2–5 are PLAN.*
+*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet; PHASE 2 SLICE 1 (the 30 m HLS median tier) BUILT on 2026-12-21 (status blocks below); 4.1 (the sky and the haze from inside the atmosphere), 4.2 SLICE 1 (soft per-pixel terrain shadows), 4.3 (cloud shadows from the cloud field) 4.4 SLICE 1 (WorldCover 10 m water) and 4.5 (eye adaptation) BUILT on 2026-12-22; the rest of Phases 2–5 are PLAN.*
 
 > **Phase 0 status (2026-12-20)** — gates: `node tests/earth-detail-inset.mjs tests/earth-drainage.mjs`
 > + `npx playwright test tests/earth-terrain-zoom.spec.js --workers=1`.
@@ -468,6 +468,26 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
 - **4.4 Materials from land cover.** ESA WorldCover 10 m (CC BY 4.0 — verify) classes → roughness,
   specular, water mask; snow from the daily MODIS snow product; water gets the existing Cox–Munk
   glint with the live 10 m wind plus small-scale normal maps.
+- **4.5 STATUS (2026-12-22): BUILT — EYE ADAPTATION.** `js/earth-exposure.js` (PURE, `node
+  tests/earth-exposure.mjs`) sets the exposure from THE LIGHT AT THE CAMERA, never from the frame:
+  the sky model's own beam (`sunTransmittance`, weighted by the Sun's height above the APPARENT
+  horizon, so a camera above the sunset keeps it) + the surface model's skylight + night floor. So
+  no framing can move it — the Sun page's controller had to learn that a frame mean is not a light
+  level; here the model already knows the light. Gain = (E_ref/E)^0.5, BRIGHTEN-ONLY (exactly 1
+  with the Sun ≥ 30° up, so every daylight number is unchanged), capped ×4 (night stays night),
+  opening over 3 s and closing over 0.6 s on wall time (exact exponential), applied as gain^w with
+  the sky's inside weight (exactly TONE_EXPOSURE above 100 km). All four numbers are DISPLAY
+  choices, printed in the LOD readout while it brightens. MEASURED at 2 km: ×1.29 at 15°, ×2.45
+  at 5°, ×3.63 at 2°, ×4 from twilight. `?exposure=0` / `__evExposure().setEnabled(false)` is the
+  A/B; `tests/earth-exposure.spec.js` holds four poses at one point to the same exposure while the
+  frame mean moves > 2× (the control). Not done: the rain layer's dots are colour-matched to the
+  BASE exposure and drift brighter at dusk; the `?hdr=0` path has no exposure to adapt.
+  FOUND WHILE GATING IT: `tests/earth-sky.spec.js`'s orbit check (two PAGE LOADS compared at
+  400 km, < 1 % of pixels moved) fails this evening WITHOUT this change too — 16.2 % moved with
+  `exposure=0` on both sides, 4.4 % with it on; it read 0.00 % the same morning. A cross-load
+  frame comparison is not reproducible on this page (a probe found two loads of the same URL
+  67 % apart at another framing). Not fixed here; the exposure gate checks orbit as a NUMBER
+  (exactly TONE_EXPOSURE) inside one page instead.
 - **4.5 HDR + exposure.** Ground views need eye adaptation (the Sun page's exposure controller is
   the pattern: meter, accommodate, never let framing change brightness).
 

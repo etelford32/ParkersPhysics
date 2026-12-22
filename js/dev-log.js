@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-eye-adaptation', date: '2026-12-22', pr: null,
+      title: 'EarthView: your eyes adjust to dusk close to the ground', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Close to the ground at dusk, EarthView used to show the same brightness as a sunlit planet from orbit, so the landscape went nearly black. It now brightens the view the way your eyes adjust, by an amount set by how much light falls where the camera is, not by what is in the picture, so turning to look at the sky or a dark valley never changes it.',
+      highlights: [
+          'Daylight views and the view from orbit are exactly as before.',
+          'The brightening is partial and stops at four times, so dusk still looks like dusk and night like night.',
+          'Add ?exposure=0 to the address to compare with the old view.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-landcover-water', date: '2026-12-22', pr: null,
       title: 'EarthView: real lakes, reservoirs and coastlines up close', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',
