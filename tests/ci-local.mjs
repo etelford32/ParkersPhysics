@@ -105,7 +105,7 @@ print(json.dumps(out,default=str))`, WF], { encoding: 'utf8' });
 // 5. The local-first policy.
 {
     const wfs = loadWorkflows(WF);
-    const allowedPush = new Set(['deploy']);
+    const allowedPush = new Set(); // deploy.yml went manual-only too (2026-12-21)
     for (const f of files) {
         const doc = parseYaml(readFileSync(join(WF, f), 'utf8'));
         const on = doc.on ?? doc.true;
