@@ -23,6 +23,8 @@ import * as TL from './tiles.js';
 import * as ST from './slope-thermal.js';
 import { mountPolar } from './polar-view.js';
 import { mountCraft } from './orbit-view.js';
+import { mountLanding } from './landing-view.js';
+import { landingRun } from './landing.js';
 import * as SC from './spacecraft.js';
 import { toHalf } from '../earth-terrain-detail.js';
 import { ION_HEATING, speedKms } from './plasma.js';
@@ -43,6 +45,7 @@ try {
     if (new URLSearchParams(location.search).get('worker') === '0') throw new Error('off');
     worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 } catch { worker = null; mode = 'inline'; }
+const INLINE_LANDING = {};
 const INLINE = {
     map: (req) => ({ map: M.computeMap(req) }),
     thermal: (req) => { const field = TH.computeThermalField(req || {}); return { field, depth: { hot: TH.depthProfiles(0, 0), warm: TH.depthProfiles(0, 90) } }; },
@@ -52,6 +55,7 @@ const INLINE = {
         const t0 = performance.now(), r = SH.shadowHorizonGrid(surfaceDem, req.lonSSDeg);
         return { half: SH.horizonHalfFloats(r.H, toHalf), lonSSDeg: req.lonSSDeg, stats: r.stats, ms: performance.now() - t0 };
     },
+    landing: (req) => landingRun(INLINE_LANDING, surfaceDem, req),
     sitethermal: (req) => { const t0 = performance.now(), r = ST.siteThermal(req.lat, req.lon, req.opts); return { r, ms: performance.now() - t0 }; },
     winshadow: (req) => {
         const t0 = performance.now(), r = SH.windowHorizonGrid(req.win, surfaceDem, req.lonSSDeg, { stride: req.stride });
@@ -78,8 +82,8 @@ let pending = false, busy = false, mapReq = null, recomputes = 0;
 // Test hooks (inert unless a test sets onTraceStart): whether a recompute is queued or running, and the request the drawn map was traced for.
 window.__mercuryHooks = { busy: () => busy, settled: () => !busy && !pending && debounce == null, req: () => mapReq, recomputes: () => recomputes,
     shadows: () => ({ ...shadowInfo, busy: shadowBusy, pending: shadowPending, lonSSNow }), site: () => siteDay, siteThermal: () => ({ ...siteTherm, r: siteTherm.r }),
-    closeup: () => closeupInfo(), polar: () => polarView && { ...polarView.state(), meta: polarView.meta(), cellAt: polarView.cellAt } };
-let polarView = null;
+    closeup: () => closeupInfo(), landing: () => landingView && landingView.state(), polar: () => polarView && { ...polarView.state(), meta: polarView.meta(), cellAt: polarView.cellAt } };
+let polarView = null, landingView = null;
 async function recompute() {
     if (busy) { pending = true; return; }
     busy = true;
@@ -148,6 +152,7 @@ async function loadThermal() {
     } catch (err) { thermalStatus = 'failed: ' + err.message; }
     window.__mercury && (window.__mercury.thermalField = thermalField);
     if (craftView) craftView.refresh();
+    if (landingView) landingView.setField(thermalField);
     if (map) { assembled = M.assemble(settings, orbit, map, { thermal: thermalForOrbit() }); render(); requestTerminator(); }
 }
 async function requestTerminator() {
@@ -1059,6 +1064,7 @@ async function loadSurface() {
         try { await requestWorker('dem', { nx: dem.nx, ny: dem.ny, z: dem.z }); }
         catch { worker = null; mode = 'inline'; }
         scheduleShadows();
+        if (landingView) landingView.setDem();
         if (!siteDay) setSite(SITE_DEFAULT.lat, SITE_DEFAULT.lon, SITE_DEFAULT.label);
     } catch (err) { surfaceStatus = `failed to load (${err.message})`; if (box) box.setAttribute('aria-pressed', 'false'); }
     showSurfaceStatus();
@@ -1218,6 +1224,11 @@ async function boot() {
             onPick: (lat, lon) => { setSite(lat, lon, 'Picked on the ground-track map'); $('mc-site-sec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
         window.__mercuryCraft = craftView;
     } catch (err) { const s = $('mc-craft-status'); if (s) s.textContent = `The spacecraft section could not start (${err.message}).`; }
+    try {
+        landingView = mountLanding({ run: (req) => requestWorker('landing', req), badge, tip,
+            onPick: (lat, lon, label) => { setSite(lat, lon, label); $('mc-site-sec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+        if (thermalStatus !== 'computing') landingView.setField(thermalField);
+    } catch (err) { const s = $('mc-ld-status'); if (s) s.textContent = `The landing screen could not start (${err.message}).`; }
     try {
         polarView = mountPolar({ base: 'data/mercury/', badge, gunzip: gunzipBytes, onLoaded: () => { if (siteDay) renderSite(); },
             onPick: (lat, lon) => { setSite(lat, lon, 'Picked on the polar map'); $('mc-site-sec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });

@@ -13,7 +13,9 @@
  *   'winshadow'  the same over the close-up window's finer heights (plan M2), the global DEM
  *                beyond it;
  *   'sitethermal' two regolith columns at one site over a solar day — level ground and the
- *                site's tilted, shadowed facet (slope-thermal.js, plan M4; ~0.1 s).
+ *                site's tilted, shadowed facet (slope-thermal.js, plan M4; ~0.1 s);
+ *   'landing'    the landing-site screen (landing.js, plan M6): prepared once from the DEM and
+ *                the heat-flow field (~0.6 s), then re-judged per change of limits (~70 ms).
  * The page falls back to computing each inline when no module Worker is
  * available (and says so in its status line).
  */
@@ -22,8 +24,10 @@ import { computeThermalField, terminatorCrossings, depthProfiles } from './therm
 import { shadowHorizonGrid, horizonHalfFloats, windowHorizonGrid } from './shadow.js';
 import { toHalf } from '../earth-terrain-detail.js';
 import { siteThermal } from './slope-thermal.js';
+import { landingRun } from './landing.js';
 
 let dem = null;
+const landingState = {};
 
 self.onmessage = (ev) => {
     const { id, kind = 'map', req } = ev.data;
@@ -51,6 +55,10 @@ self.onmessage = (ev) => {
         } else if (kind === 'sitethermal') {
             const t0 = performance.now(), r = siteThermal(req.lat, req.lon, req.opts);
             self.postMessage({ id, r, ms: performance.now() - t0 });
+        } else if (kind === 'landing') {
+            if (!dem) throw new Error('no DEM in the worker');
+            const out = landingRun(landingState, dem, req);
+            self.postMessage({ id, ...out });
         } else if (kind === 'terminator') {
             self.postMessage({ id, term: terminatorCrossings(req.M) });
         }

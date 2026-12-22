@@ -4,6 +4,9 @@
 import { test, expect } from '@playwright/test';
 import zlib from 'node:zlib';
 import * as TL from '../js/mercury/tiles.js';
+import fs from 'node:fs';
+import * as SURF from '../js/mercury/surface.js';
+import * as LD from '../js/mercury/landing.js';
 
 test.describe.configure({ timeout: 150_000 });
 const NOISE = /supabase|Failed to load resource|ERR_|net::|favicon|GL Driver|GPU stall/i;
@@ -758,5 +761,54 @@ test('M6 spacecraft: the readouts are spacecraft.js on the baked Horizons track;
     await expect(page.locator('#mc-craft-now')).toBeDisabled();       // 2011 is not now
     const span = await page.evaluate(() => window.__mercuryCraft.state.span);
     expect(new Date(span[0]).getUTCFullYear()).toBe(2011);
+    expect(errors).toEqual([]);
+});
+
+test('M6 landing screen: the map and the sites are landing.js on the page\'s own DEM and field; limits move it; a site opens in the site card', async ({ page }) => {
+    const errors = await boot(page);
+    await page.locator('#mc-ld-sec').scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => { const s = window.__mercuryHooks.landing(); return s && s.res && !s.busy; }, null, { timeout: 120_000 });
+    // the same screen, run here on the file and the page's own heat-flow field
+    const field = await page.evaluate(() => { const f = window.__mercury.thermalField;
+        return { lats: [...f.lats], lons: [...f.lons], steps: f.steps, Ts: [...f.Ts], lonSSu: [...f.lonSSu] }; });
+    const meta = JSON.parse(fs.readFileSync('data/mercury/surface.json'));
+    const g = SURF.decodeDem(meta.dem, zlib.gunzipSync(fs.readFileSync('data/mercury/' + meta.dem.file)));
+    const prep = LD.prepareScreen(g, { ...field, lats: Float32Array.from(field.lats), lons: Float32Array.from(field.lons), Ts: Float32Array.from(field.Ts) });
+    const ref = LD.screen(prep), refSites = LD.rankSites(prep, ref);
+    const page0 = await page.evaluate(() => { const r = window.__mercuryHooks.landing().res; return { share: r.passArea / r.totalArea, sites: r.sites, heat: r.heatTested }; });
+    expect(page0.heat).toBe(true);
+    expect(page0.share).toBeCloseTo(ref.passArea / ref.totalArea, 6);
+    expect(page0.sites.map(s => [s.latDeg, s.lonDeg])).toEqual(refSites.map(s => [s.latDeg, s.lonDeg]));
+    await expect(page.locator('#mc-ld-status')).toContainText(`${(100 * page0.share).toFixed(1)} % of Mercury passes every limit`);
+    await expect(page.locator('#mc-ld-sites tbody tr')).toHaveCount(10);
+    await page.click('[data-ld-mode="why"]');
+    // "Why not": a cell that fails on heat alone is drawn red, one that fails on slope alone amber
+    const px = await page.evaluate(() => { const r = window.__mercuryHooks.landing().res, cv = document.getElementById('mc-ld-map'), w = cv.width, h = cv.height;
+        const find = (f) => { for (let j = 60; j < 120; j++) for (let i = 0; i < 360; i++) { const c = j * 360 + i;
+            if (r.fails[c] === f && r.fails[c - 1] === f && r.fails[c + 1] === f && r.fails[c - 360] === f && r.fails[c + 360] === f) return [i, j]; } return null; };
+        const at = ([i, j]) => Array.from(cv.getContext('2d').getImageData(Math.round((i + 0.5) / 360 * w), Math.round((j + 0.5) / 180 * h), 1, 1).data);
+        return { heat: at(find(2)), slope: at(find(1)) }; });
+    expect(px.heat[0]).toBeGreaterThan(px.heat[2] + 40);        // red over blue
+    expect(px.heat[0]).toBeGreaterThan(px.heat[1] + 25);        // …and over green: not amber
+    expect(px.slope[1]).toBeGreaterThan(px.slope[2] + 40);      // amber: green over blue
+    // the pointer reads the cell: the hot pole is too hot
+    const box = await page.locator('#mc-ld-map').boundingBox();
+    await page.mouse.move(box.x + box.width * (180.5 / 360), box.y + box.height * (89.5 / 180));
+    await expect(page.locator('#mc-tip')).toContainText('too hot');
+    await page.mouse.move(0, 0);
+    // tightening the slope limit passes a subset, and the status follows
+    await page.locator('#mc-ld-slope').fill('1');
+    await page.waitForFunction((s0) => { const s = window.__mercuryHooks.landing(); return !s.busy && s.criteria.maxSlopeDeg === 1 && s.res.criteria.maxSlopeDeg === 1; }, null, { timeout: 30_000 });
+    const tight = await page.evaluate(() => { const r = window.__mercuryHooks.landing().res; return r.passArea / r.totalArea; });
+    expect(tight).toBeLessThan(page0.share);
+    expect(tight).toBeCloseTo(LD.screen(prep, { maxSlopeDeg: 1 }).passArea / ref.totalArea, 6);
+    await page.click('#mc-ld-reset');
+    await page.waitForFunction(() => { const s = window.__mercuryHooks.landing(); return !s.busy && s.res.criteria.maxSlopeDeg === 3; }, null, { timeout: 30_000 });
+    // a site opens in "The Sun at one place"
+    const first = refSites[0];
+    await page.click('[data-ld-rank="1"]');
+    await page.waitForFunction((la) => window.__mercuryHooks.site() && Math.abs(window.__mercuryHooks.site().latDeg - la) < 1e-9, first.latDeg, { timeout: 30_000 });
+    await expect(page.locator('#mc-site-lat')).toHaveValue(first.latDeg.toFixed(2));
+    await expect(page.locator('#mc-site-lon')).toHaveValue(first.lonDeg.toFixed(2));
     expect(errors).toEqual([]);
 });

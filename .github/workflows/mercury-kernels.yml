@@ -24,6 +24,10 @@
 #                   against Horizons' own 1-minute rows, sub-spacecraft points
 #                   and Sun vectors; Kepler elements, eclipse and the planet's
 #                   load on a plate against identities and a ground integral.
+#   mercury-landing.mjs  the landing-site screen (M6): node slopes = slopeAt, light
+#                   days = direct sampling (no cos φ is the control), extremes
+#                   against column runs, synthetic flat / tilted DEMs, regions
+#                   across the antimeridian, and the screen on the real DEM.
 #
 # The browser gates (tests/mercury.spec.js — the model and the 3D view;
 # tests/mercury-controls.spec.js — every slider, preset, switch, layer, camera
@@ -47,6 +51,7 @@ on:
       - 'tests/mercury-polar.mjs'
       - 'scripts/build-mercury-polar.mjs'
       - 'tests/mercury-spacecraft.mjs'
+      - 'tests/mercury-landing.mjs'
       - 'scripts/build-mercury-orbits.mjs'
       - 'js/eclipse-geometry.js'
       - 'js/mission-ephemeris.js'
@@ -94,6 +99,8 @@ jobs:
         run: node tests/mercury-polar.mjs
       - name: Spacecraft in orbit (M6)
         run: node tests/mercury-spacecraft.mjs
+      - name: Landing-site screen (M6)
+        run: node tests/mercury-landing.mjs
 
   browser:
     name: Mercury page + controls (Playwright, Chromium)

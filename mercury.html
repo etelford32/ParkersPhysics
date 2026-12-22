@@ -158,6 +158,11 @@ table.mc-table th.num { text-align:right; }
 table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.05); vertical-align:top; color:#cfd6ea; }
 .mc-craft-time { display:flex; flex-direction:column; gap:4px; font-size:.78rem; color:#cfd6ea; margin:10px 0 4px; }
 .mc-craft-time input { width:100%; min-height:28px; }
+.mc-ld-ctl { grid-template-columns:auto 1fr auto; max-width:760px; }
+.mc-ld-table { width:100%; border-collapse:collapse; font-size:.76rem; margin-top:10px; font-variant-numeric:tabular-nums; }
+.mc-ld-table th { text-align:left; color:#aab3cb; font-weight:500; padding:4px 6px; border-bottom:1px solid rgba(255,255,255,.14); }
+.mc-ld-table td { padding:4px 6px; border-bottom:1px solid rgba(255,255,255,.06); color:#f3f5ff; }
+#mc-ld-sites { overflow-x:auto; }
 .mc-craft-mapfig canvas { width:100%; display:block; border-radius:6px; cursor:crosshair; }
 .mc-btn[disabled] { opacity:.4; cursor:default; }
 .mc-btn[aria-pressed=true] { background:#1c3a6b; color:#fff; }
@@ -454,6 +459,30 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         <div class="mc-legend2"><span><i style="background:#338ced"></i>dawn</span><span><i style="background:#e76624"></i>noon</span><span><i style="background:#00a888"></i>dusk</span><span>band: daily range</span></div>
       </div>
     </div>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-ld-sec">
+    <div class="mc-step">Mission planning · where could a lander go?</div>
+    <h2>A first screen for landing sites<small>Every 1° cell of the planet judged on three things a lander team asks first: is the ground gentle enough, does it get too hot, and does the Sun stand low enough, long enough, to land by. Set your own limits; the cells that pass are teal and the ten smoothest are numbered. Tap a cell or a site to open it in "The Sun at one place", which adds the terrain horizon and the slope's own temperature.</small></h2>
+    <div class="mc-ctl mc-ld-ctl">
+      <label for="mc-ld-slope">Steepest slope (11 km baseline)</label><input id="mc-ld-slope" type="range" min="0.5" max="10" step="0.5"><output id="mc-ld-slope-o"></output>
+      <label for="mc-ld-safe">…on at least this share of the cell</label><input id="mc-ld-safe" type="range" min="0.5" max="1" step="0.01"><output id="mc-ld-safe-o"></output>
+      <label for="mc-ld-peak">Hottest level ground</label><input id="mc-ld-peak" type="range" min="400" max="720" step="10"><output id="mc-ld-peak-o"></output>
+      <label for="mc-ld-lo">Landing Sun from</label><input id="mc-ld-lo" type="range" min="0" max="45" step="1"><output id="mc-ld-lo-o"></output>
+      <label for="mc-ld-hi">…up to</label><input id="mc-ld-hi" type="range" min="5" max="60" step="1"><output id="mc-ld-hi-o"></output>
+      <label for="mc-ld-days">…for at least</label><input id="mc-ld-days" type="range" min="0" max="60" step="1"><output id="mc-ld-days-o"></output>
+    </div>
+    <div class="mc-site-pick">
+      <span class="mc-seg" role="group" aria-label="Map colouring">
+        <button data-ld-mode="pass" aria-pressed="true">Passes</button><button data-ld-mode="why" aria-pressed="false">Why not</button>
+      </span>
+      <button type="button" class="mc-btn" id="mc-ld-reset">Default limits</button>
+    </div>
+    <p class="mc-body" id="mc-ld-status">The screen runs once MESSENGER's heights and the heat-flow field have loaded.</p>
+    <figure class="mc-craft-mapfig"><canvas id="mc-ld-map" role="img" aria-label="Landing screen over MESSENGER's brightness map: 1 degree cells that pass every limit in teal, the rest darkened or coloured by the limit they fail, and the ten smoothest passing sites numbered"></canvas>
+      <figcaption><i class="mc-swatch" style="background:rgb(63,182,168)"></i> passes every limit · "Why not": <i class="mc-swatch" style="background:rgb(224,160,48)"></i> too steep · <i class="mc-swatch" style="background:rgb(224,90,79)"></i> too hot · <i class="mc-swatch" style="background:rgb(91,141,239)"></i> too little landing light · <i class="mc-swatch" style="background:rgb(150,150,160)"></i> more than one. 180° W at the left edge, east to the right.</figcaption></figure>
+    <div id="mc-ld-sites"></div>
+    <p class="mc-body" style="font-size:.74rem">How it is made: the <b>slope</b> is MESSENGER's heights (the USGS DEM v2 on the page's 5.3 km grid) differenced over 11 km at every grid node, and a cell passes when enough of its 64 nodes are under the limit. A lander meets slopes on its own few-metre scale, which are steeper than an 11 km average — so passing here is necessary, not sufficient; the relief in the cell (highest minus lowest node) is shown beside it. The <b>hottest and coldest ground</b> are level ground from the page's heat-flow model over a solar day (modelled; a slope facing the Sun runs hotter — the site card computes it). The <b>landing light</b> is how many Earth days in each 176-day solar day the centre of the Sun stands between your two elevations on level ground — a low Sun throws the long shadows that show a lander's camera the hazards, and the 3:2 spin–orbit lock makes it the same at λ and λ + 180°; the terrain horizon is not in it here (the site card has it). The <b>ranking</b> is smoothness only — median slope, then relief — and sites are kept at least 400 km apart. Not in the screen: rocks and craters below the DEM's resolution (5.3 km cells; the close-up view goes to 665 m), the polar maps' finer 1 km shadows, communication with Earth, how a spacecraft gets there, and the science. The default limits are a starting point, not any mission's requirements.</p>
   </section>
 
   <section class="mc-panel mc-span" id="mc-site-sec">

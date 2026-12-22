@@ -245,7 +245,8 @@ test('a fast drag ends on the last value: the drawn map is traced for the final 
 test('every slider at both ends: nothing prints NaN, nothing throws', async ({ page }) => {
     const errors = await boot(page);
     const ids = await page.evaluate(() => Array.from(document.querySelectorAll('input[type="range"]')).map(e => e.id));
-    expect(ids.sort()).toEqual(['mc-alpha', 'mc-b1', 'mc-bz1', 'mc-craft-time', 'mc-eta', 'mc-kpen', 'mc-n1', 'mc-nu', 'mc-speed', 'mc-v'].sort());
+    expect(ids.sort()).toEqual(['mc-alpha', 'mc-b1', 'mc-bz1', 'mc-craft-time', 'mc-eta', 'mc-kpen', 'mc-n1', 'mc-nu', 'mc-speed', 'mc-v',
+        'mc-ld-slope', 'mc-ld-safe', 'mc-ld-peak', 'mc-ld-lo', 'mc-ld-hi', 'mc-ld-days'].sort());
     for (const corner of ['min', 'max']) {
         for (const id of ids) {
             await page.evaluate(([id, c]) => {

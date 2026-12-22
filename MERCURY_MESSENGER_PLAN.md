@@ -3,7 +3,7 @@
 Status: **M0 + M1 BUILT** (2026-12-20) — `scripts/build-mercury-surface.py`, `js/mercury/surface.js`,
 `tests/mercury-surface.mjs`; **M3 BUILT** (2026-12-21) — `js/mercury/shadow.js`,
 `tests/mercury-shadow.mjs`; **M2 BUILT** (2026-12-21) — `js/mercury/cog.js`,
-`js/mercury/tiles.js`, `api/mercury/tile.js`, `tests/mercury-tiles.mjs`; M4 BUILT (`js/mercury/slope-thermal.js`, `tests/mercury-slope-thermal.mjs`); M5 BUILT on the bucket's data (`scripts/build-mercury-polar.mjs`, `js/mercury/polar.js`, `js/mercury/polar-view.js`, `tests/mercury-polar.mjs`; north heights MLA since 2026-12-21, checked against the published cold traps — south an undercount, measured); M6 first slice BUILT (spacecraft in orbit: `scripts/build-mercury-orbits.mjs`, `js/mercury/spacecraft.js`, `js/mercury/orbit-view.js`, `tests/mercury-spacecraft.mjs`; landing-site screening still to do). Owner goal: mercury.html detailed
+`js/mercury/tiles.js`, `api/mercury/tile.js`, `tests/mercury-tiles.mjs`; M4 BUILT (`js/mercury/slope-thermal.js`, `tests/mercury-slope-thermal.mjs`); M5 BUILT on the bucket's data (`scripts/build-mercury-polar.mjs`, `js/mercury/polar.js`, `js/mercury/polar-view.js`, `tests/mercury-polar.mjs`; north heights MLA since 2026-12-21, checked against the published cold traps — south an undercount, measured); M6 first slice BUILT (spacecraft in orbit: `scripts/build-mercury-orbits.mjs`, `js/mercury/spacecraft.js`, `js/mercury/orbit-view.js`, `tests/mercury-spacecraft.mjs`; landing-site screening BUILT 2026-12-22: `js/mercury/landing.js`, `js/mercury/landing-view.js`, `tests/mercury-landing.mjs`). Owner goal: mercury.html detailed
 enough to plan missions to Mercury. Today the globe's craters are a STATISTICAL
 pattern (`moon-craters.js` bands) and the page says so; every close-up number
 that depends on the ground (elevation, slope, shadow, sunlit hours) is missing.
@@ -356,9 +356,46 @@ driver), and landing-site screening (slope, sunlit hours, temperature).
   mission is known for.
 - **Not done / owed:** Mio (no trajectory); thermal loads for other plate
   orientations and the spacecraft's own attitude; terrain in the planet's view
-  (the load sees a sphere); landing-site screening (slope × sunlit hours ×
-  temperature from M3/M4/M5); a refresh path when ESA revises MPO's plan (re-run
+  (the load sees a sphere); a refresh path when ESA revises MPO's plan (re-run
   the bake; the fixture moves with it).
+
+**Second slice BUILT (2026-12-22): landing-site screening.**
+- **Kernel** `js/mercury/landing.js` (PURE): every 1° cell judged on three things
+  a lander team asks first, each from a model the page already runs —
+  - *slope*: the share of the cell's 64 DEM nodes whose slope (surface.js
+    `slopeAt`'s own central difference over 11 km, computed once per node; equal
+    to `slopeAt` at 400 nodes to 1e-4°, no cos φ is the control) is under the
+    limit. A lower bound on what a lander meets at its few-metre scale, said;
+  - *hottest level ground* over the solar day: the heat-flow field's per-column
+    maxima, interpolated (within 6 K of a column run at 25° N 37° E; the 3:2 lock
+    checked by running 217° E: same peak to 0.5 K);
+  - *landing light*: Earth days per solar day with the Sun's centre between two
+    elevations, level ground. With the axis upright sin e = cos φ cos(λ − λ☉), so
+    it is a fraction of ONE sorted list of cos(λ − λ☉(t)) per longitude, read at
+    sin e / cos φ — equal to direct sampling within one time step (dropping cos φ
+    misses by > 5 d, the control).
+  Passing cells are grouped 8-connected across the antimeridian (wrap off is the
+  control) and the SMOOTHEST passing cells (median slope, then relief in the
+  cell), ≥ 400 km apart, are the ranked candidate sites. A flat synthetic DEM
+  passes the slope test everywhere, a 5° tilt fails a 3° limit everywhere.
+- **Defaults** (3° on ≥ 95 % of the cell, ≤ 600 K, Sun 5–30° for ≥ 10 d) are the
+  reader's starting point, `verified: false` — no mission's requirements were read.
+- **MEASURED on the real DEM:** 25.6 % of the surface passes, in 681 patches;
+  the hot poles (0°/180° E) fail on heat (705 K peak vs 573 K at the warm pole) and
+  the high latitudes on light; the smoothest sites are equatorial plains near the
+  warm poles (≈ 586 K peak, ~43 d of landing light) and southern plains around
+  60–70° S (80 m relief in a 1° cell). Smooth on a 5.3 km grid can also mean
+  poorly resolved: the screen cannot tell the two apart.
+- **Page** (`#mc-ld-sec`, `js/mercury/landing-view.js`, computes nothing; the
+  screen runs in the worker, `'landing'`, ~0.6 s once then ~70 ms per change):
+  limit sliders, the map (teal passes; "Why not" colours each failing cell by the
+  limit it fails), the ranked table, a hover read-out per cell, and a tap or
+  "Open" that hands the point to "The Sun at one place" for the terrain horizon
+  and the slope's own temperature. The browser gate holds the page's pass share
+  and sites equal to the kernel run in node on the page's own field.
+- **Not in the screen (said):** rocks and craters below 5.3 km, the polar maps'
+  1 km shadows, the terrain horizon (the site card), communication with Earth,
+  reachability, the science.
 
 ---
 
