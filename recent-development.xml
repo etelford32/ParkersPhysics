@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>EarthView: cloud shadows that fall where the clouds really cast them</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-cloud-shadows</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-cloud-shadows</guid>
+      <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Cloud shadows used to assume every cloud sat 7.5 km up. They are now traced from the ground toward the Sun through the same 3D clouds EarthView draws in the sky, at their real height, so a low cloud&amp;#39;s shadow sits beside it at noon and stretches out at sunset.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;In a test with a cloud layer 0.7 to 2.3 km up, the shadow fell 4 km away with the Sun 25° up and 13 km away at 8°, as geometry predicts.&lt;/li&gt;&lt;li&gt;Under a thick cloud the ground loses its direct sunlight but keeps the light from the sky, instead of a fixed one-third dimming.&lt;/li&gt;&lt;li&gt;Add ?cloudshadow=legacy to the address to compare with the old shadows.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>EarthView: soft mountain shadows that follow the ridges</title>
       <link>https://parkersphysics.com/recent-development.html#earthview-soft-terrain-shadows</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-soft-terrain-shadows</guid>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Earth</category>
       <description>&lt;p&gt;Most of the sea floor has never been reached by a ship, so its depth comes from satellites that measure the shape of the sea surface. The page now does that itself from the satellite gravity map, then checks the result against ship soundings it was never shown.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;For each of 27 sites you see three maps side by side: the gravity the satellites measured, the depth we predict from it, and where ships actually measured.&lt;/li&gt;&lt;li&gt;The test is strict: each one-degree block of ship-measured sea floor is hidden and predicted by a model that never saw it. Across 75,560 hidden cells the typical error is 525 m, against 747 m from the ship soundings alone.&lt;/li&gt;&lt;li&gt;Continuing the gravity back down to the sea floor helps for small seamounts, but in these trench-sized windows it comes out level with not doing it. The page says so.&lt;/li&gt;&lt;li&gt;In the Argentine Basin gravity adds nothing, because thick sediment buries the relief.&lt;/li&gt;&lt;li&gt;A new slider asks whether a seamount of a given height, width and depth would show up in the satellite data at all.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=ne-pacific&quot;&gt;Open Sea Floor: measuring from space&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: how much of the ocean floor has anyone actually measured?</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-measured</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-measured</guid>
-      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The globe and every dive now use SRTM15+ V2.7, the 15-arc-second grid GEBCO is built on, instead of the 2008 ETOPO1 grid. Every cell of it says whether a ship measured that depth or a satellite predicted it, and the page now adds that up.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;13.2 % of the ocean floor has had its depth fixed by a ship or a survey when counted in 460 m cells. The rest is predicted from the shape of the sea surface measured by satellites.&lt;/li&gt;&lt;li&gt;The same soundings count as 32 % in 1.9 km cells and 65 % in 9 km cells, because a coarse cell counts as measured if any sounding touched it. The page shows all three.&lt;/li&gt;&lt;li&gt;The deep trenches are the best-surveyed sea floor (28 % below 6 km); the shelves are the least (7 %), and the Southern and Arctic oceans lag at about 6–7 %.&lt;/li&gt;&lt;li&gt;A new globe layer colours the ocean by what measured it: multibeam, single-beam tracks, charts and other surveys.&lt;/li&gt;&lt;li&gt;Dives anywhere read the finer grid and say what share of the window a ship measured. If the new archive cannot be reached, a dive uses the old grid and says so.&lt;/li&gt;&lt;li&gt;The 28 named sites still use the old grid for now; a table compares their deepest points (Mariana: 10,822 m before, 11,058 m now).&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -1,6 +1,6 @@
 # EarthView — terrain and close-zoom plan
 
-*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet; PHASE 2 SLICE 1 (the 30 m HLS median tier) BUILT on 2026-12-21 (status blocks below); 4.2 SLICE 1 (soft per-pixel terrain shadows) BUILT on 2026-12-22; the rest of Phases 2–5 are PLAN.*
+*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet; PHASE 2 SLICE 1 (the 30 m HLS median tier) BUILT on 2026-12-21 (status blocks below); 4.2 SLICE 1 (soft per-pixel terrain shadows) and 4.3 (cloud shadows from the cloud field) BUILT on 2026-12-22; the rest of Phases 2–5 are PLAN.*
 
 > **Phase 0 status (2026-12-20)** — gates: `node tests/earth-detail-inset.mjs tests/earth-drainage.mjs`
 > + `npx playwright test tests/earth-terrain-zoom.spec.js --workers=1`.
@@ -391,6 +391,28 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
 > mesh (the 16-sampler limit — the margin rides a vertex attribute for that reason).
 - **4.3 Cloud shadows on the ground** from the cloud volume's own optical depth (one copy of the
   cloud field; no second shadow model).
+
+> **STATUS 2026-12-22 — 4.3 BUILT.** `js/cloud-volume.js` now exports the field as ONE chunk,
+> `CLOUD_FIELD_GLSL` (uniforms, noise, column, `densityGeo(nObj, altKm, …)`, `sigmaPerKm`); the
+> march's `densityAt` only converts its exaggerated world point to those two and calls it.
+> `js/cloud-shadow-map.js` renders, over a window round the camera (`js/cloud-shadow.js`
+> `shadowBox`: the horizon angle × 1.4, snapped; the globe past 50°), the Sun's beam
+> transmittance exp(−τ) from each ground point up through THAT field in REAL km (24 samples
+> uniform in altitude, the cancellation-free path length), 512² (256² on a software renderer),
+> re-rendered only when the window, the Sun or the cloud clock moves (≥ 250 ms / 2 s apart).
+> EARTH_FRAG (`EARTH_CLOUD_SHADOW_MAP`, earth.html's physical path only) multiplies the DIRECT
+> BEAM by it — the sky light is untouched, so a shadowed field keeps its skylight. Outside the
+> window the globe keeps the legacy model shade, feathered in; the terrain patch compiles
+> without it, which FREES two samplers (16 → 14, measured). MEASURED (planted 0.7–2.3 km deck,
+> the Sun in the west): the shadow pattern lies due east of the same pattern marched straight
+> up by 4.0 km at a 25° Sun and 13.2 km at 8° (inside h·cot e for the deck: 1.5–4.9 and
+> 5.0–16.3 km), ratio 3.26 against cot's 3.32; shaded ground ×0.32, sunlit ground ×0.99. The
+> legacy shade put a fixed 7.5 km deck's offset at H / max(sin e, 0.20): 4× too far at noon
+> and frozen below 11.5° (the node gate's control). `?cloudshadow=legacy` is the A/B.
+> Not done: the ground is the sphere (terrain height is not subtracted, as for the drawn
+> volume); one Sun direction per window; the cost (~1 ms per render on a desktop GPU, by
+> estimate) is unmeasured on real hardware. Gates: `node tests/cloud-shadow.mjs` +
+> `npx playwright test tests/earth-cloud-shadow.spec.js --workers=1`.
 - **4.4 Materials from land cover.** ESA WorldCover 10 m (CC BY 4.0 — verify) classes → roughness,
   specular, water mask; snow from the daily MODIS snow product; water gets the existing Cox–Munk
   glint with the live 10 m wind plus small-scale normal maps.

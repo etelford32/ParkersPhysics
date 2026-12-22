@@ -4728,6 +4728,8 @@ import * as AtmoScale from './js/atmo-scale.js';
 import { createVolumeUniforms, createVolumeMesh, marchLadder, writeFlowUniforms,
          VolumeCompositor, SAT_ADVECT_ALT_KM, createNeutralWindTexture } from './js/cloud-volume.js';
 import { PrecipShafts, gpuMassProfile, plantedWeatherTextures } from './js/precip-shafts.js';
+import { CloudShadowMap } from './js/cloud-shadow-map.js';
+import { normalToLatLon as csNormalToLatLon } from './js/cloud-shadow.js';
 import { decalShellAltKm as W_decalAlt, decalRadius as W_decalRadius } from './js/weather-derived.js';
 import { clampedLeadSec, windGainAt, AGE_FULL_SCALE_S as SAT_AGE_FULL_SCALE_S, R_EARTH_M as CLOUD_R_EARTH_M } from './js/cloud-time.js';
 import { WindColumns } from './js/wind-column.js';
@@ -5478,6 +5480,10 @@ const EARTH_SURFACE_FRAG = (() => {
     // The 30 m HLS window takes the shaded-relief inset's sampler slot (16 is the
     // WebGL2 minimum and the terrain patch already binds 16): ?topoinset=1 swaps back.
     if (q.get('topoinset') !== '1') frag = '#define EARTH_FINE_IMAGERY\n' + frag;
+    // Cloud shadows cast by the cloud volume's own field (plan 4.3,
+    // js/cloud-shadow-map.js): physical path only. ?cloudshadow=legacy is the
+    // fixed-height model shade (the A/B and the browser gate's control).
+    if (q.get('earthlight') !== 'legacy' && q.get('cloudshadow') !== 'legacy') frag = '#define EARTH_CLOUD_SHADOW_MAP\n' + frag;
     return GEO_SEAMLESS_ON ? frag : frag.replace('#define GEO_SEAMLESS\n', '');
 })();
 const SEAMLESS_DEFINES = GEO_SEAMLESS_ON ? { GEO_SEAMLESS: 1 } : {};
@@ -5727,6 +5733,59 @@ var cloudVolumeCompositor = null;
     cloudVolumeCompositor.quad.renderOrder = 3.0;
     scene.add(cloudVolumeCompositor.quad);
 }
+
+// ── Cloud shadows on the ground (plan 4.3) ───────────────────────────────────
+// The Sun's beam transmittance through the VOLUME's own cloud field, marched
+// in real km over a window round the camera (js/cloud-shadow-map.js) and
+// multiplied into the direct beam by EARTH_FRAG (EARTH_CLOUD_SHADOW_MAP). It
+// renders whenever the ground's cloud shadow is on (the governor's
+// u_cloud_shadow tier), whichever cloud path draws the sky, and only when the
+// window, the Sun or the cloud clock moved.
+var cloudShadowMap = null;
+if (cloudVolumeU && EARTH_SURFACE_FRAG.includes('#define EARTH_CLOUD_SHADOW_MAP')) {
+    cloudShadowMap = new CloudShadowMap(renderer, cloudVolumeU,
+        { size: _softwareGL ? 256 : 512, intervalMs: _softwareGL ? 2000 : 250 });
+    earthU.u_cshadow.value = cloudShadowMap.texture;
+}
+const _csCamObj = new THREE.Vector3();
+var _csHeldOff = false;   // test hook only (__evCloudShadow().enable(false))
+function _tickCloudShadowMap(force = false) {
+    if (!cloudShadowMap) return;
+    if (earthU.u_cloud_shadow.value < 0.5 || _csHeldOff) { earthU.u_cs_on.value = 0; return; }
+    _csCamObj.copy(camera.position).applyAxisAngle(_Y_AXIS, -earthMesh.rotation.y);
+    const r = _csCamObj.length();
+    const ll = csNormalToLatLon(_csCamObj.toArray());
+    cloudShadowMap.tick(renderer, performance.now(), {
+        view: { lat: ll.lat, lon: ll.lon, altKm: Math.max(0, (r - R_EARTH) * 6371) },
+        sunObj: earthU.u_sun_dir_obj.value, simSec: cloudVolumeU.u_sim_time.value, force,
+    });
+    const b = cloudShadowMap.box;
+    if (b) earthU.u_cs_bounds.value.set(b.lonMin, b.latMin, b.lonSpan, b.latSpan);
+    earthU.u_cs_on.value = b ? 1 : 0;
+}
+// Test hook: the map's state, a forced render, its texels (row 0 = south),
+// and the vertical-ray control (the beam marched straight up: no offset).
+window.__evCloudShadow = () => cloudShadowMap && ({
+    on: earthU.u_cs_on.value, size: cloudShadowMap.size, renders: cloudShadowMap.renders,
+    box: cloudShadowMap.box, sunObj: earthU.u_sun_dir_obj.value.toArray(),
+    render: () => { _tickCloudShadowMap(true); return cloudShadowMap.renders; },
+    read: () => Array.from(cloudShadowMap.read(renderer)),
+    setVertical: (on) => { cloudShadowMap.uniforms.u_cs_vertical.value = on ? 1 : 0; },
+    enable: (on) => { _csHeldOff = !on; return !_csHeldOff; },
+    // Hold the Sun at elevation e / azimuth az (deg, from north) over (lat, lon).
+    sunAt: (lat, lon, e, az) => {
+        const D = Math.PI / 180, la = lat * D, lo = lon * D, cl = Math.cos(la);
+        const n = new THREE.Vector3(cl * Math.cos(lo), Math.sin(la), -cl * Math.sin(lo));
+        const east = new THREE.Vector3(n.z, 0, -n.x).normalize();
+        const north = new THREE.Vector3().crossVectors(n, east);
+        const obj = n.clone().multiplyScalar(Math.sin(e * D))
+            .addScaledVector(north, Math.cos(e * D) * Math.cos(az * D))
+            .addScaledVector(east, Math.cos(e * D) * Math.sin(az * D));
+        const w = obj.applyAxisAngle(_Y_AXIS, earthMesh.rotation.y);
+        window.__evSetSunDir(w.x, w.y, w.z);
+        return w.toArray();
+    },
+});
 
 // ── The low deck stands on the LCL (EARTHVIEW_WEATHER_TIME_ENGINE_PLAN.md task 8)
 // The march draws the low deck from each column's lifting condensation level
@@ -17316,6 +17375,8 @@ function _animateFrame() {
         camera.updateMatrixWorld();
     }
 
+    // The ground's cloud shadow (plan 4.3) before anything samples it.
+    _tickCloudShadowMap();
     // Volumetric clouds march into their half-res target first; the quad in
     // the scene composites the result at renderOrder 3 (see the shell block).
     if (cloudVolumeMesh?.visible && cloudVolumeCompositor) {

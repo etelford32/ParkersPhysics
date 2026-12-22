@@ -210,7 +210,7 @@ ok('cost at the shipped mesh measured');
     const patch = readFileSync(new URL('../js/earth-terrain-patch.js', import.meta.url), 'utf8');
     const page = readFileSync(new URL('../earth.html', import.meta.url), 'utf8');
     // The hook lives in EARTH_FRAG behind the define …
-    assert.equal((skin.match(/#ifdef EARTH_TERRAIN_DEM/g) || []).length, 4, 'EARTH_FRAG: declarations, normal, shadow, drainage (js/earth-drainage.js)');
+    assert.equal((skin.match(/#ifdef EARTH_TERRAIN_DEM/g) || []).length, 5, 'EARTH_FRAG: declarations, normal, shadow, drainage (js/earth-drainage.js), and the cloud-shadow map without the legacy shade (js/cloud-shadow-map.js)');
     // … which only the patch material sets: the globe and the six other pages compile the same text as before.
     assert.ok(!/#define EARTH_TERRAIN_DEM/.test(skin), 'earth-skin.js never defines it');
     assert.ok(!/EARTH_TERRAIN_DEM/.test(page), 'earth.html never defines it');

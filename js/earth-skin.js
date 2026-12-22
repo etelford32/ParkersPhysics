@@ -32,6 +32,7 @@ import { buildTempLUTPixels, TEMP_RAMP_STOPS, TEMP_LUT_SIZE } from './temp-ramp.
 import { EARTH_LIGHT_GLSL } from './earth-surface-light.js';
 import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
 import { OVATION_DISPLAY_GLSL_EARTH } from './ovation-grid.js';
+import { CLOUD_SHADOW } from './cloud-shadow.js';
 import { CLOUD_BASE_GLSL, CLOUD_UNDERSIDE_GLSL, DECK_SHELL_GLSL } from './weather-derived.js';
 
 // ── Version-pinned CDN — avoids broken URLs from three-globe package updates ──
@@ -463,6 +464,36 @@ float cloudShadowShade(vec3 N_sphere) {
     return shade;
 }
 
+#ifdef EARTH_CLOUD_SHADOW_MAP
+// ── Cloud shadows from the cloud field (plan 4.3, js/cloud-shadow-map.js) ──
+// The Sun's beam transmittance exp(-tau) from this ground point up through
+// the cloud VOLUME's own field, marched in real km by a separate pass over a
+// window round the camera. Beyond the window the globe keeps the legacy model
+// shade (feathered in); the terrain patch never reaches past it, and it
+// compiles WITHOUT the legacy shade so its three samplers are not bound.
+uniform sampler2D u_cshadow;
+uniform highp vec4 u_cs_bounds;   // lonMin, latMin, lonSpan, latSpan (degrees)
+uniform float u_cs_on;
+float cloudBeamTransmittance(vec3 N_sphere) {
+    float w = 0.0, Tm = 1.0;
+    if (u_cs_on > 0.5) {
+        vec2 uvP = insetUV(normalToUV(N_sphere), u_cs_bounds);
+        vec2 e   = min(uvP, 1.0 - uvP);
+        if (u_cs_bounds.z >= 359.9) e.x = 1.0;   // a full-longitude window has no east/west edge
+        // …and a pole is not an edge (js/cloud-shadow.js boxWeight).
+        e.y = min(u_cs_bounds.y <= -89.99 ? 1.0 : uvP.y, u_cs_bounds.y + u_cs_bounds.w >= 89.99 ? 1.0 : 1.0 - uvP.y);
+        w = smoothstep(0.0, ${CLOUD_SHADOW.feather.toFixed(2)}, min(e.x, e.y));
+        if (w > 0.001) Tm = texture2D(u_cshadow, uvP).r;
+    }
+#ifdef EARTH_TERRAIN_DEM
+    return mix(1.0, Tm, w);
+#else
+    if (w > 0.999) return Tm;
+    return mix(1.0 - EL_CLOUD_SHADOW * cloudShadowShade(N_sphere), Tm, w);
+#endif
+}
+#endif
+
 void main() {
     // Reconstruct equirectangular UV from the INTERPOLATED surface normal
     // instead of trusting the mesh uv attribute. On stock SphereGeometry
@@ -555,7 +586,11 @@ void main() {
     water  = max(water, river);
 #endif
 
+#ifdef EARTH_CLOUD_SHADOW_MAP
+    float block = cloudBeamTransmittance(N_sphere);
+#else
     float block = 1.0 - EL_CLOUD_SHADOW * cloudShadowShade(N_sphere);
+#endif
 #ifdef EARTH_TERRAIN_DEM
     // A ridge between this ground and the Sun takes the direct beam (and the
     // glint on a shaded lake); the sky still lights it.
@@ -2213,6 +2248,10 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_satellite_on: { value: 0 },
         u_sat_weight:   { value: 1 },             // cloud-time.js mode confidence
         u_cloud_shadow: { value: 0 },
+        // Plan 4.3 cloud-shadow map (EARTH_CLOUD_SHADOW_MAP only; js/cloud-shadow-map.js).
+        u_cshadow:   { value: _blackTex() },
+        u_cs_bounds: { value: new THREE.Vector4(-180, -90, 360, 180) },
+        u_cs_on:     { value: 0 },
         u_sun_dir_obj:  { value: sunDir.clone() },
         u_time:         { value: 0 },
         u_kp:           { value: 0 },

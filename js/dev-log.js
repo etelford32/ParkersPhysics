@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-cloud-shadows', date: '2026-12-22', pr: null,
+      title: 'EarthView: cloud shadows that fall where the clouds really cast them', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Cloud shadows used to assume every cloud sat 7.5 km up. They are now traced from the ground toward the Sun through the same 3D clouds EarthView draws in the sky, at their real height, so a low cloud\'s shadow sits beside it at noon and stretches out at sunset.',
+      highlights: [
+          'In a test with a cloud layer 0.7 to 2.3 km up, the shadow fell 4 km away with the Sun 25° up and 13 km away at 8°, as geometry predicts.',
+          'Under a thick cloud the ground loses its direct sunlight but keeps the light from the sky, instead of a fixed one-third dimming.',
+          'Add ?cloudshadow=legacy to the address to compare with the old shadows.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-soft-terrain-shadows', date: '2026-12-22', pr: null,
       title: 'EarthView: soft mountain shadows that follow the ridges', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',
