@@ -30,3 +30,14 @@ empty_htapes = .true.
 nhtfrq = 0, -6
 mfilt  = 1, 40
 fincl2 = 'CRSOOTMD','CRSOOTMR','CRSOOTRE','T','Z3','PS','QRS','FSDS','FSDSC','FSNT','TS','TREFHT','LANDFRAC','U','V'
+! STABILITY (after the first 50 Tg run crashed at step 164, ~82 h: "te_map:
+! Lagrangian levels are crossing", results/p0-soot-x10-crash.txt). Bardeen et
+! al. 2017 (SI, "Changes to Model Dynamics") raised WACCM's 8 dynamical
+! substeps to 128 and remapped every 8 (16 remaps per 1800 s step). We go part
+! of the way at ~4x the dynamics cost: 32 substeps, remapping every 2 — the
+! same 112.5 s between remaps as theirs. Their other changes (tendencies
+! applied in fractions, dry adjustment everywhere, implicit chemistry, RRTMG
+! limits) are code changes and are NOT made here.
+fv_nsplit   = 32
+fv_nspltrac = 16
+fv_nspltvrm = 16
