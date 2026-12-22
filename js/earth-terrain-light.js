@@ -25,7 +25,18 @@
  *                     whose Lambert cosine against the Sun IS Climalytix's
  *                     `incidence(slope, aspect, alt, az)` (the node gate's oracle)
  *   · `lightAttributes` the per-vertex arrays the patch uploads: aDemGrad
- *                     (gx, gy, weight) and aShadow (1 = a ridge blocks the Sun)
+ *                     (gx, gy, weight), aShadow (1 = a ridge blocks the Sun) and
+ *                     the terrain's HORIZON toward the Sun (deg), from which the
+ *                     page forms aSunMargin = Sun altitude − horizon
+ *
+ * SOFT SHADOWS (plan 4.2, 2026-12-22): the shadow test is Climalytix's
+ * `horizonGrid` — shadowGrid's own ray followed to the end, so it says by how
+ * many degrees the Sun clears or misses the ridge (the node gate holds the two
+ * to the same mask). That margin varies smoothly over the ground where the 0/1
+ * mask steps, so interpolated across each triangle and put through the EXACT
+ * visible share of the Sun's disc (`sunDiscVisible`) per PIXEL it places the
+ * shadow edge between the vertices, with the Sun's own 0.53° penumbra — the 0/1
+ * per vertex drew every shadow edge as a staircase of triangles.
  *
  * LIMITS (each disclosed where the result is shown — the LOD readout and the
  * CLAUDE.md row):
@@ -43,9 +54,17 @@
  * Node gate: tests/earth-terrain-light.mjs.
  */
 import { slopeAspect } from './climalytix/terrain.js';
-import { shadowGrid } from './climalytix/sun-terrain.js';
+import { horizonGrid } from './climalytix/sun-terrain.js';
 
 const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+
+/**
+ * How far below the Sun the horizon is still MEASURED (deg). Below it a horizon is reported as
+ * (Sun − this): that vertex is fully lit either way, and the only thing the floor can move is
+ * where an interpolated margin crosses zero in a triangle whose lit vertex clears the ridge by
+ * more than this — measured in tests/earth-terrain-light.mjs (§9) against the unfloored march.
+ */
+export const HORIZON_WINDOW_DEG = 16;
 
 /** Local east / north / up at (lat, lon) in the globe frame of js/earth-terrain-patch.js latLonToLocal. */
 export function localFrame(latDeg, lonDeg) {
@@ -150,19 +169,22 @@ export function lightAttributes(h, w, box, sunObj, { curvature = true, shadows =
     const sun = sunAltAz(sunObj, latC, lonC);
     const { grad, withSlope } = slopeGradient(h, w, box, g);
 
-    const shadow = new Float32Array(n);
-    let shaded = 0, lit = 0, night = !(sun.altitudeDeg > 0);
-    if (shadows) {
-        const s = shadowGrid(g, sun, { curvature });
-        night = s.night; shaded = s.shaded; lit = s.lit;
+    const shadow = new Float32Array(n), horizon = new Float32Array(n);
+    let shaded = 0, lit = 0;
+    const night = !(sun.altitudeDeg > 0);
+    if (shadows && !night) {
+        const H = horizonGrid(g, sun.azimuthDeg, { curvature, floorDeg: Math.max(0, sun.altitudeDeg - HORIZON_WINDOW_DEG) });
         for (let i = 0; i < nv; i++) {
             const r = box.segs - i;
             for (let j = 0; j < nv; j++) {
-                if (s.mask[r * nv + j] === 1) shadow[i * nv + j] = 1;
+                const a = H[r * nv + j];
+                if (Number.isNaN(a)) continue;               // no terrain: no horizon, no shadow
+                horizon[i * nv + j] = a;
+                if (a > sun.altitudeDeg) { shadow[i * nv + j] = 1; shaded++; } else lit++;
             }
         }
     }
-    return { grad, shadow, sun, night, shaded, lit, withSlope };
+    return { grad, shadow, horizon, sun, night, shaded, lit, withSlope };
 }
 
 /**
@@ -173,22 +195,35 @@ export function lightAttributes(h, w, box, sunObj, { curvature = true, shadows =
  * @returns {Float32Array} 1 where the outside terrain blocks the Sun, in PATCH vertex order
  */
 export function externalShadow(h, w, box, sunObj, hole, { curvature = true } = {}) {
+    const { horizon, sun } = externalHorizon(h, w, box, sunObj, hole, { curvature });
+    const out = new Float32Array(horizon.length);
+    if (sun.altitudeDeg > 0) for (let q = 0; q < out.length; q++) if (horizon[q] > sun.altitudeDeg) out[q] = 1;
+    return out;
+}
+
+/**
+ * The HORIZON toward the Sun that the terrain OUTSIDE the hole raises over every node (deg,
+ * PATCH vertex order, 0 = nothing): externalShadow's geometry, kept as an angle so the inner
+ * ring can take the larger of its own horizon and this one (plan 4.2).
+ * @returns {{ horizon:Float32Array, sun:{altitudeDeg, azimuthDeg} }}
+ */
+export function externalHorizon(h, w, box, sunObj, hole, { curvature = true } = {}) {
     const g = patchGrid(h, w, box);
     const nv = box.segs + 1, out = new Float32Array(nv * nv);
     const latC = (box.latMin + box.latMax) / 2, lonC = box.lonMin + box.lonSpan / 2;
     const sun = sunAltAz(sunObj, latC, lonC);
-    if (!hole || !(sun.altitudeDeg > 0)) return out;
+    if (!hole || !(sun.altitudeDeg > 0)) return { horizon: out, sun };
     const occ = Float32Array.from(g.values);
     for (let i = hole.i0; i <= hole.i0 + hole.size; i++) {
         const r = box.segs - i;
         for (let j = hole.j0; j <= hole.j0 + hole.size; j++) occ[r * nv + j] = NaN;
     }
-    const s = shadowGrid(g, sun, { curvature, occluders: occ });
+    const H = horizonGrid(g, sun.azimuthDeg, { curvature, occluders: occ, floorDeg: Math.max(0, sun.altitudeDeg - HORIZON_WINDOW_DEG) });
     for (let i = 0; i < nv; i++) {
         const r = box.segs - i;
-        for (let j = 0; j < nv; j++) if (s.mask[r * nv + j] === 1) out[i * nv + j] = 1;
+        for (let j = 0; j < nv; j++) { const a = H[r * nv + j]; if (!Number.isNaN(a)) out[i * nv + j] = a; }
     }
-    return out;
+    return { horizon: out, sun };
 }
 
 /**

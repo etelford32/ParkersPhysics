@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-soft-terrain-shadows', date: '2026-12-22', pr: null,
+      title: 'EarthView: soft mountain shadows that follow the ridges', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'The shadows that mountains cast on the 3D terrain used to be decided once per corner of the terrain mesh, so their edges came out as a staircase of triangles. EarthView now works out how far above or below the ridge the Sun sits at every point, and draws the edge where it really falls, softened by the size of the Sun\'s disc.',
+      highlights: [
+          'In a test with a straight cliff, the shadow edge now lands within 1 % of a mesh cell of where geometry puts it; the old edge could be off by half a cell.',
+          'Ridges between the sampling points are found more precisely, so diagonal ridges no longer cast sawtooth shadows.',
+          'Add ?softshadow=0 to the address to compare with the old shadows.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-fly-terrain-ahead', date: '2026-12-22', pr: null,
       title: 'EarthView: sharper terrain ahead of you when flying low', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',

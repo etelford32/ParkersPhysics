@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>EarthView: soft mountain shadows that follow the ridges</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-soft-terrain-shadows</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-soft-terrain-shadows</guid>
+      <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The shadows that mountains cast on the 3D terrain used to be decided once per corner of the terrain mesh, so their edges came out as a staircase of triangles. EarthView now works out how far above or below the ridge the Sun sits at every point, and draws the edge where it really falls, softened by the size of the Sun&amp;#39;s disc.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;In a test with a straight cliff, the shadow edge now lands within 1 % of a mesh cell of where geometry puts it; the old edge could be off by half a cell.&lt;/li&gt;&lt;li&gt;Ridges between the sampling points are found more precisely, so diagonal ridges no longer cast sawtooth shadows.&lt;/li&gt;&lt;li&gt;Add ?softshadow=0 to the address to compare with the old shadows.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>EarthView: sharper terrain ahead of you when flying low</title>
       <link>https://parkersphysics.com/recent-development.html#earthview-fly-terrain-ahead</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-fly-terrain-ahead</guid>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Earth</category>
       <description>&lt;p&gt;The globe and every dive now use SRTM15+ V2.7, the 15-arc-second grid GEBCO is built on, instead of the 2008 ETOPO1 grid. Every cell of it says whether a ship measured that depth or a satellite predicted it, and the page now adds that up.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;13.2 % of the ocean floor has had its depth fixed by a ship or a survey when counted in 460 m cells. The rest is predicted from the shape of the sea surface measured by satellites.&lt;/li&gt;&lt;li&gt;The same soundings count as 32 % in 1.9 km cells and 65 % in 9 km cells, because a coarse cell counts as measured if any sounding touched it. The page shows all three.&lt;/li&gt;&lt;li&gt;The deep trenches are the best-surveyed sea floor (28 % below 6 km); the shelves are the least (7 %), and the Southern and Arctic oceans lag at about 6–7 %.&lt;/li&gt;&lt;li&gt;A new globe layer colours the ocean by what measured it: multibeam, single-beam tracks, charts and other surveys.&lt;/li&gt;&lt;li&gt;Dives anywhere read the finer grid and say what share of the window a ship measured. If the new archive cannot be reached, a dive uses the old grid and says so.&lt;/li&gt;&lt;li&gt;The 28 named sites still use the old grid for now; a table compares their deepest points (Mariana: 10,822 m before, 11,058 m now).&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: the weight of the sediment taken off the plate</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-sediment</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-sediment</guid>
-      <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Sediment lying on a plate weighs it down, and a thick pile near a margin can look like bending. The page now removes that weight before fitting the two-thickness plate, as the published trench studies do.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Sediment thickness comes from GlobSed (Straume and others, 2019). The copy used is unofficial, so the page checks it against the sea-floor age map: the sediment thins toward young sea floor, as it should.&lt;/li&gt;&lt;li&gt;The weight is taken off with the densities in Zhang and others&amp;#39; table, so each metre of sediment deepens the sea floor by 0.57 m.&lt;/li&gt;&lt;li&gt;Fewer sections now pin down both thicknesses (16 of 72 instead of 19). Only Philippine and Izu–Bonin are quoted; Japan and Middle America drop out.&lt;/li&gt;&lt;li&gt;Where a section is pinned down, Zhang and others&amp;#39; numbers fall inside ours more often for every quantity. All three agree at 7 of 15 sections, up from 5 of 19.&lt;/li&gt;&lt;li&gt;Each section shows how much sediment it carries. If the sediment map cannot be loaded, the page says the sediment was not removed.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=philippine&quot;&gt;Open Sea Floor: Philippine Trench&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -9,7 +9,7 @@
  * js/earth-drainage.js) and returns their arrays. js/earth-terrain-patch.js runs the very same
  * functions inline when a Worker cannot be made, so the two paths cannot disagree.
  */
-import { lightAttributes, externalShadow } from './earth-terrain-light.js';
+import { lightAttributes, externalHorizon } from './earth-terrain-light.js';
 import { drainageNetwork, cellAreaKm2 } from './earth-drainage.js';
 import { parentInflow, holeFor } from './earth-terrain-lod.js';
 import { detailTexture } from './earth-terrain-detail.js';
@@ -18,10 +18,17 @@ import { detailTexture } from './earth-terrain-detail.js';
 export function runTerrainJob(job) {
     if (job.kind === 'light') {
         const r = lightAttributes(job.h, job.w, job.box, job.sun);
-        const ext = job.hole ? externalShadow(job.h, job.w, job.box, job.sun, job.hole) : null;
+        // The outside terrain's horizon over the hole (plan 4.2) — and its 0/1 shadow, derived
+        // from it exactly as externalShadow does, for the per-vertex A/B.
+        let ext = null, extH = null;
+        if (job.hole) {
+            extH = externalHorizon(job.h, job.w, job.box, job.sun, job.hole).horizon;
+            ext = new Float32Array(extH.length);
+            if (r.sun.altitudeDeg > 0) for (let q = 0; q < ext.length; q++) if (extH[q] > r.sun.altitudeDeg) ext[q] = 1;
+        }
         return {
-            result: { grad: r.grad, shadow: r.shadow, ext, sun: r.sun, night: r.night, shaded: r.shaded, lit: r.lit, withSlope: r.withSlope },
-            transfer: [r.grad.buffer, r.shadow.buffer, ...(ext ? [ext.buffer] : [])],
+            result: { grad: r.grad, shadow: r.shadow, horizon: r.horizon, ext, extH, sun: r.sun, night: r.night, shaded: r.shaded, lit: r.lit, withSlope: r.withSlope },
+            transfer: [r.grad.buffer, r.shadow.buffer, r.horizon.buffer, ...(ext ? [ext.buffer, extH.buffer] : [])],
         };
     }
     if (job.kind === 'drain') {

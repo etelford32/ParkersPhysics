@@ -1,6 +1,6 @@
 # EarthView — terrain and close-zoom plan
 
-*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet; PHASE 2 SLICE 1 (the 30 m HLS median tier) BUILT on 2026-12-21 (status blocks below); the rest of Phases 2–5 are PLAN.*
+*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet; PHASE 2 SLICE 1 (the 30 m HLS median tier) BUILT on 2026-12-21 (status blocks below); 4.2 SLICE 1 (soft per-pixel terrain shadows) BUILT on 2026-12-22; the rest of Phases 2–5 are PLAN.*
 
 > **Phase 0 status (2026-12-20)** — gates: `node tests/earth-detail-inset.mjs tests/earth-drainage.mjs`
 > + `npx playwright test tests/earth-terrain-zoom.spec.js --workers=1`.
@@ -367,6 +367,28 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
 - **4.2 Terrain shadows at pixel scale.** Cast shadows exist per vertex (stepped on the Alps);
   move to a **horizon map** per ring (8–16 azimuths, baked in the worker) → soft, per-pixel,
   sun-angle-correct shadows; plus horizon-based ambient occlusion from the same data.
+
+> **STATUS 2026-12-22 — 4.2 SLICE 1 BUILT: soft per-pixel shadows from the horizon toward the
+> Sun.** Not a multi-azimuth horizon MAP yet — one azimuth, the Sun's, recomputed when the Sun
+> moves (the existing light pass, in the worker). What changed: Climalytix's `horizonGrid`
+> (js/climalytix/sun-terrain.js) is shadowGrid's own ray followed to the end, so each vertex
+> carries the terrain's horizon ANGLE toward the Sun instead of a 0/1 flag; the page uploads
+> `aSunMargin` = Sun altitude − horizon (its own ring's terrain and what the outer rings hand in,
+> `externalHorizon` + `sampleParent`), and EARTH_FRAG turns the interpolated margin into the EXACT
+> visible share of the Sun's 0.53° disc per pixel (`sunDiscVisible` / `SUN_DISC_GLSL`, the patch
+> prepends it). The margin varies smoothly over the ground where the 0/1 mask steps, so the edge
+> lands BETWEEN the vertices. Measured: horizon > Sun ⇔ shadowGrid's shadow at all 208 400
+> node-Sun cases with `refine: 1` (real Grand Canyon + synthetic); a cliff's shadow edge within
+> 0.009 cell of the closed form vs 0.49 cell for the per-vertex mask; the crest REFINED to 1/8 step
+> (on a diagonal cliff the whole-cell march read the crest a step short or long, node by node — a
+> sawtooth no interpolation removes) — mean horizon error 0.037° vs 0.207° against a 1/16-step
+> reference on the real canyon; in the browser a diagonal cliff's shadow edge scatters 33 m about
+> a straight line vs 95 m per vertex (finest cell 494 m), mean within 2 % of the geometry. The
+> march stops 16° under the Sun (`HORIZON_WINDOW_DEG`; moves no edge > 0.143 cell, measured).
+> Cost: ~110–130 ms per 257² ring at a low Sun (was ~50), ~20 ms at midday — worker side.
+> `?softshadow=0` / `__evTerrain().setSoftShadow(false)` is the A/B and the browser control. STILL
+> OPEN: horizon AO (needs the multi-azimuth map) and a texture so the shadow is finer than the
+> mesh (the 16-sampler limit — the margin rides a vertex attribute for that reason).
 - **4.3 Cloud shadows on the ground** from the cloud volume's own optical depth (one copy of the
   cloud field; no second shadow model).
 - **4.4 Materials from land cover.** ESA WorldCover 10 m (CC BY 4.0 — verify) classes → roughness,

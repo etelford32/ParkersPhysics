@@ -5546,6 +5546,9 @@ try {
         // The rings lead a low view along the heading (plan 3.3); ?terrainlead=0 is the A/B —
         // camera-centred rings.
         lead: new URLSearchParams(location.search).get('terrainlead') !== '0',
+        // Soft per-pixel shadows from the terrain's horizon toward the Sun (plan 4.2);
+        // ?softshadow=0 is the A/B — the 0/1 shadow mask per vertex.
+        softShadow: new URLSearchParams(location.search).get('softshadow') !== '0',
     });
     // Real elevation per vertex, through the shared tile store. A dead tile
     // route leaves the calibrated global map standing in — never fatal.
@@ -5567,6 +5570,8 @@ window.__evTerrain = () => ({
     dem: terrainPatch?.demState ?? null,
     light: terrainPatch ? { enabled: terrainPatch.lightEnabled, ...(terrainPatch.lightState || {}) } : null,
     setLight: (on) => terrainPatch?.setLightEnabled(on),
+    softShadow: terrainPatch?.softShadow ?? null,
+    setSoftShadow: (on) => terrainPatch?.setSoftShadow(on),
     rivers: terrainPatch ? { enabled: terrainPatch.riversEnabled, ...(terrainPatch.riverState || {}) } : null,
     // The nested rings on screen, finest first (cell, reach, tile zoom, sources).
     levels: terrainPatch?.levels ?? [],

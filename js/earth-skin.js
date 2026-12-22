@@ -345,7 +345,12 @@ varying vec3 vWorldPos;
 uniform float u_terrain_light;     // 1 = DEM light on, 0 = the globe's bump (A/B, control)
 varying vec3  vDemN;               // world-space slope normal
 varying float vDemGW;              // 1 where the vertex has a real-elevation slope
-varying float vTerrShadow;         // 1 where a ridge blocks the Sun
+varying float vTerrShadow;         // 1 where a ridge blocks the Sun (per vertex — the A/B)
+// SOFT SHADOWS (plan 4.2): the Sun's altitude above the terrain's horizon toward it (deg),
+// interpolated per pixel and turned into the visible share of the Sun's disc by
+// sunDiscVisible() (js/climalytix/sun-terrain.js SUN_DISC_GLSL, which the patch prepends).
+varying float vSunMargin;
+uniform float u_soft_shadow;       // 1 = the disc share per pixel, 0 = the 0/1 per-vertex mask (A/B)
 // Modelled drainage (js/earth-drainage.js: the Mars flow code on the patch's heights),
 // channel coverage in .a over the footprint. Drawn as WATER: river albedo + the glint path.
 uniform sampler2D u_river;
@@ -554,7 +559,8 @@ void main() {
 #ifdef EARTH_TERRAIN_DEM
     // A ridge between this ground and the Sun takes the direct beam (and the
     // glint on a shaded lake); the sky still lights it.
-    block *= 1.0 - vTerrShadow * u_terrain_light;
+    float tShade = u_soft_shadow > 0.5 ? 1.0 - sunDiscVisible(vSunMargin) : vTerrShadow;
+    block *= 1.0 - tShade * u_terrain_light;
 #endif
     vec3  beam  = elBeamRel(muS);
     vec3  sky   = elSkyIrradiance(muS);

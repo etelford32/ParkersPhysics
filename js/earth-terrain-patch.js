@@ -71,6 +71,7 @@ import {
 } from './earth-terrain-lod.js';
 import { runTerrainJob } from './earth-terrain-worker.js';
 import { DETAIL, DETAIL_GLSL, parentUvAffine } from './earth-terrain-detail.js';
+import { SUN_DISC_GLSL } from './climalytix/sun-terrain.js';
 
 const DEG = Math.PI / 180;
 
@@ -215,6 +216,7 @@ attribute float aDem;              // real elevation at this vertex (m), js/eart
 attribute float aDemW;             // 1 where aDem is known, 0 where the tiles have a hole / are loading
 attribute vec3  aDemGrad;          // (rise toward east, rise toward north, weight), m per m — js/earth-terrain-light.js
 attribute float aShadow;           // 1 where a ridge blocks the Sun (Climalytix shadowGrid)
+attribute float aSunMargin;        // Sun altitude − the terrain's horizon toward it (deg; plan 4.2)
 attribute vec2  aPatchUv;          // (east, north) 0→1 over the ring — the drainage texture's address
 // THE NESTED RINGS (js/earth-terrain-lod.js): near its outer edge a ring blends into the ring
 // outside it, so the two meet with no crack. aDemC / aDemGradC are the PARENT ring's height
@@ -234,6 +236,7 @@ varying vec3  vTNorthW;
 varying vec3  vDemN;
 varying float vDemGW;
 varying float vTerrShadow;
+varying float vSunMargin;
 varying vec3 vNormalLocal;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
@@ -282,6 +285,7 @@ void main() {
     vDemN       = normalize((modelMatrix * vec4(nLoc, 0.0)).xyz);
     vDemGW      = grad.z * (1.0 - aSkirt);
     vTerrShadow = aShadow * (1.0 - aSkirt);
+    vSunMargin  = mix(aSunMargin, 90.0, aSkirt);   // a skirt is never shaded
     vPatchUv    = aPatchUv;
     vMorph      = alpha;
     vTEastW     = (modelMatrix * vec4(tEast, 0.0)).xyz;
@@ -333,7 +337,7 @@ export class EarthTerrainPatch {
         segs = SEGS, activateSpanDeg = 18, maxLevels = MAX_LEVELS, pxPerCell = PX_PER_CELL,
         exaggeration = 1, skirtDepth = 0.02,
         heightSource = null, light = true, rivers = true, worker = true, detail = true, rtc = true,
-        lead = true,
+        lead = true, softShadow = true,
     }) {
         this._rtc = !!rtc;
         this._lead = !!lead;              // rings lead a low view (plan 3.3); false = camera-centred, the A/B                 // positions relative to each ring's centre (false = the A/B)
@@ -373,6 +377,7 @@ export class EarthTerrainPatch {
             u_topo_m:        { value: TOPO_M_PER_UNIT },
             u_terrain_skirt: { value: skirtDepth },
             u_terrain_light: { value: light ? 1 : 0 },
+            u_soft_shadow:   { value: softShadow ? 1 : 0 },
             u_river_on:      { value: rivers ? 1 : 0 },
         };
         this._slots = [];
@@ -436,7 +441,7 @@ export class EarthTerrainPatch {
     _detailFrag() {
         const anchor = 'const vec3 RIVER_ALBEDO';
         if (!this._frag.includes(anchor)) throw new Error('EARTH_FRAG terrain hook moved: the detail lookup has no anchor');
-        return this._frag.replace(anchor, DETAIL_GLSL + anchor);
+        return this._frag.replace(anchor, DETAIL_GLSL + SUN_DISC_GLSL + anchor);
     }
 
     _startWorker() {
@@ -474,6 +479,9 @@ export class EarthTerrainPatch {
     setExaggeration(v) { this._shared.u_terrain_exag.value = v; }
     /** DEM normal + cast shadows on (1) or the globe's bump shading (0) — the A/B. */
     setLightEnabled(on) { this._shared.u_terrain_light.value = on ? 1 : 0; }
+    /** Soft per-pixel shadows (plan 4.2) on/off — off is the 0/1 per-vertex mask, the A/B. */
+    setSoftShadow(on) { this._shared.u_soft_shadow.value = on ? 1 : 0; }
+    get softShadow() { return this._shared.u_soft_shadow.value > 0.5; }
     get lightEnabled() { return this._shared.u_terrain_light.value > 0.5; }
     /** Modelled drainage drawn (1) or not (0) — the A/B. */
     setRiversEnabled(on) { this._shared.u_river_on.value = on ? 1 : 0; }
@@ -668,6 +676,7 @@ export class EarthTerrainPatch {
         g.setAttribute('aDemGrad', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
         g.setAttribute('aDemGradC', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
         g.setAttribute('aShadow',  new THREE.BufferAttribute(new Float32Array(n), 1));
+        g.setAttribute('aSunMargin', new THREE.BufferAttribute(new Float32Array(n).fill(90), 1));
         g.setIndex(new THREE.BufferAttribute(gridIndex(l.segs, null), 1));
         const old = s.geo;
         s.mesh.geometry = g; s.geo = g;
@@ -880,11 +889,16 @@ export class EarthTerrainPatch {
             // its parent's terrain casts into it AND what the parent itself was handed.
             for (const s of on) {
                 const parent = this._slots[s.k + 1];
-                s.inherited = null;
+                s.inherited = null; s.inheritedH = null;
                 if (parent?.plan && parent.light && holeFor(parent.plan, s.plan)) {
                     const pm = parent.light.ext ? Float32Array.from(parent.light.ext) : new Float32Array(parent.light.shadow.length);
                     if (parent.inherited) for (let q = 0; q < pm.length; q++) pm[q] = Math.max(pm[q], parent.inherited[q]);
                     s.inherited = inheritMask(pm, parent.plan, s.plan);
+                    // The same hand-down as an ANGLE (plan 4.2): the outside terrain's horizon,
+                    // and what the parent was itself handed, read at this ring's vertices.
+                    const ph = parent.light.extH ? Float32Array.from(parent.light.extH) : new Float32Array(parent.light.shadow.length);
+                    if (parent.inheritedH) for (let q = 0; q < ph.length; q++) ph[q] = Math.max(ph[q], parent.inheritedH[q]);
+                    s.inheritedH = sampleParent(ph, parent.plan, s.plan).v;
                 }
             }
             return true;
@@ -895,6 +909,7 @@ export class EarthTerrainPatch {
             for (const s of on) {
                 const L = s.light, n = s.gridCount, parent = this._slots[s.k + 1];
                 const gA = s.geo.attributes.aDemGrad, gC = s.geo.attributes.aDemGradC, sA = s.geo.attributes.aShadow;
+                const mA = s.geo.attributes.aSunMargin, alt = L.sun?.altitudeDeg ?? -90;
                 gA.array.set(L.grad);
                 gC.array.fill(0);
                 if (parent?.light && parent.plan && holeFor(parent.plan, s.plan)) {
@@ -906,9 +921,13 @@ export class EarthTerrainPatch {
                 for (let q = 0; q < n; q++) {
                     const sh = Math.max(L.shadow[q], s.inherited ? s.inherited[q] : 0);
                     sA.array[q] = sh;
+                    // The Sun's height above the horizon this vertex sees toward it: its own ring's
+                    // terrain and everything handed in from outside. Night is not a shadow.
+                    const hz = Math.max(L.horizon ? L.horizon[q] : 0, s.inheritedH ? s.inheritedH[q] : 0);
+                    mA.array[q] = L.night || !(alt > 0) ? 90 : alt - hz;
                     if (!night && s.dem.w[q] > 0.5) { if (sh) shaded++; else lit++; }
                 }
-                gA.needsUpdate = true; gC.needsUpdate = true; sA.needsUpdate = true;
+                gA.needsUpdate = true; gC.needsUpdate = true; sA.needsUpdate = true; mA.needsUpdate = true;
                 withSlope += L.withSlope; night = L.night; sunAA = L.sun;
             }
             if (night) { shaded = 0; lit = 0; }
