@@ -13,6 +13,8 @@
 | Constraint lab: 7 fitted rows, 5 held out, sensitivities, stiff/loose directions | built |
 | 3-D stage, one clock T−20 s → T+30 yr, planet view with four fronts | built — software-rendered only |
 | Climate: one-reservoir box anchored on published darkness and peak cooling | built — cannot do the recovery |
+| Earthquake (`seismic.js`): PREM arrival times, surface-wave ground motion and dynamic stress, antipodal focus, ripple on the stage | built 2026-12-14 — order of magnitude, coefficients from memory |
+| Volcanism (`volcanism.js`): where the Deccan was, how hard it shook, the energy budget, three readings | built 2026-12-14 — interpretive; Deccan numbers from memory |
 
 Current answer: a 13–21 km body at 13–25 km/s, 45–60° from the north-east,
 with 5–20 % of its iridium in the global layer.
@@ -157,6 +159,366 @@ Each step names what it would change and how we would know it worked.
   (menus are at their cap) or stays on the Earth & Orbit hub.
 - Cross-link: Near-Earth Watch (what a 10 km object looks like in the
   catalogue), Volcanoes (same climate box), Inner Earth (crater in section).
+
+### H. The earthquake and the volcanoes — *built 2026-12-14*
+
+`js/chicxulub/seismic.js` + `js/chicxulub/volcanism.js` (both PURE, `tests/chicxulub.mjs` §13–14),
+drawn in the page's Step 3½ and on the stage (P / S / surface-wave rings on the planet, a ripple
+crossing the ground ×1000, the Deccan / Tanis / antipode markers lighting as the surface waves pass).
+
+* **When** is the Inner Earth page's PREM tracer (`js/earth-interior/phases.js`), read, never a second
+  table: first P through the core reaches the antipode at ~20 min; the surface waves at 3.7 km/s
+  converge there at ~1.5 h and come back.
+* **How hard** is a surface-wave energy model written here (Rayleigh share of 10⁻⁴ of the energy on
+  a ring 2πR·sinΔ, floored at one wavelength at the antipode, a train lengthening with dispersion, Q
+  200, energy in a third of a wavelength): ~0.5 m/s and ~4 MPa at 1000 km, ~2 cm/s and ~0.15 MPa at
+  the Deccan, never below ~0.13 MPa anywhere. Absolute numbers good to ×3–10; the page leans on
+  RATIOS (antipode ÷ Deccan, the impact against a modern M 9 through the same model), in which the
+  efficiency cancels exactly (gated).
+* **MEASURED from the plate model:** at 66 Ma the Deccan was 129° from the crater, 51° short of the
+  antipode (India, plate 501, via `paleo/plates.js plateAt` in `scripts/build-chicxulub-paleo.mjs`).
+  The antipodal focus shook ~7× harder than the Deccan felt — antipodal focusing does not fit it.
+* **The energy argument (robust):** the Deccan lava's heat (~5×10²⁴ J for 10⁶ km³) is ~7× the whole
+  impact and ~10⁸× the wave energy that reached India — an impact cannot make a flood basalt; at
+  most it released magma a plume had made. Gated across the volume and efficiency ranges.
+* **Tanis:** P 6 min, surface waves 14 min, first debris 17 min — shaking first, the order its
+  deposit has been read in.
+* **Collins' effective magnitude** is read with the far-branch distance in RADIANS (the only reading
+  under which its branches nearly meet at 700 km); it reads lower than the energy model and the
+  page says so.
+
+**Checked against the record (2026-12-14, `DECCAN_RECORD`).** The papers' own hosts were blocked, so
+each row is `'search'` (confirmed in a search result quoting the paper) or `false`, printed per row on
+the page: volume 0.6–1.3 × 10⁶ km³ (the old Jay & Widdowson attribution was NOT confirmed — they give
+per-flow volumes); main phase began 250–400 kyr before the boundary (Schoene 2015 U–Pb 66.288 Ma,
+Sprain 2019 Ar–Ar ~66.38 Ma); 80–90 % of the volume in 753 ± 38 kyr (Schoene 2015); U–Pb: four
+pulses ≤ 100 kyr, one starting tens of kyr BEFORE the impact (Schoene 2019); Ar–Ar: > 75 % around or
+after the boundary, rate possibly up after it (Sprain 2019); one date resolves ± ~30 kyr. The
+triggering scale changed: the recalled 0.1–1 MPa "volcanic unrest" band was NOT confirmed; Manga &
+Brodsky 2006 give 0.01–0.1 MPa as typical of earthquakes followed by distant eruptions (up to a few
+MPa) and van der Elst & Brodsky 2010 triggering thresholds of 0.1–90 kPa — the Deccan's 0.15 MPa now
+reads 1.5× ABOVE the typical band. **An independent check that passed:** Richards et al. 2015's
+abstract gives seismic energy densities of 0.1–1 J/m³ in the upper ~200 km; this model's ½ρv² at the
+Deccan is 0.54 J/m³ (0.05–5 across the efficiency range) — inside, unfitted (gated). The magma's
+thermal constants are still from memory. Still to do: read the papers themselves (the hosts need
+allowing), an azimuthal radiation pattern for an oblique impact, mid-ocean-ridge volcanism as a
+fourth reading.
+
+### I. The ejecta as fragments — *built 2026-12-14*
+
+`scene-model.js` `ejectaFragments` / `fragmentAt` (`EJECTA.verified: false`, gated in §15): material
+leaves the growing bowl as its edge passes, at the Housen–Holsapple point-source speed
+v = C₂√(gR)(x/R)^(−1/μ) (μ 0.55, C₂ 0.6, recalled), 45°, uniform in excavated volume, flat-Earth
+ballistic in vacuum (drag NOT modelled; inside the 460 km scene the flat arc is the exact Kepler flight
+to 1.7 % in speed, 4 % in time — gated). MEASURED, not fitted: the mass landing beyond d falls as
+d^−0.99 (the blanket law's r⁻³ gives d^−1), and the foot of the falling fragments lands within ~25 %
+of the sketched `curtainState` at 90/150/300 s — the curtain EMERGES from the fragments. ~1 % of the
+volume leaves above escape speed. The stage draws 5000 of them (white-hot → orange → dust by time
+since launch — a display choice) and the old solid curtain is now a faint dust sheet. Also on the
+stage, all display: a glowing wake behind the body while it is in the air (none above 100 km), a
+fireball that cools white → orange → smoke as the kernel's fade runs, the crater tinted by its own
+height (deeper darker, rims and the peak ring lighter) with the melt pooling inside the peak ring,
+and a limb glow on the planet.
+
+### J. The finished basin's structure — *built 2026-12-15*
+
+At true scale the old final crater was a smooth dish (1.8 km deep across 148 km — shallower for its width
+than a dinner plate) and read as "not much of a crater". `scene-model.js` `finalProfile` now draws the
+STRUCTURE the published seismic sections show (Morgan et al. 1997; Gulick et al. 2008/2013), all of it
+`SKETCH` (`verified: false`) in counts and sizes: a flat melt-sheet floor, a peak ring of hills (height
+±50 % round the circle, crest wandering ±2 km) centred 5 % of the diameter DOWNRANGE (Collins et al.
+2020, the `TRAJECTORY.evidence` row — the crest sits ~12 km farther out on the downrange side, gated),
+an annular trough, four slump blocks tilted back toward the rim with fault scarps between them
+(`terraceLevel`, exactly 0 → 1 floor → rim, gated), an outer ring of down-thrown faults at the measured
+190 km rim scaled to the model's crater (a 150 m step, gated), and a lumpy ejecta blanket. The blocks
+break away only in the second half of the collapse (gated: ≤ 1 bench early, ≥ 3 at the end). The
+azimuth is an OPTIONAL argument: without it `surfaceHeightKm` is the radial profile every earlier gate
+reads. `groundField` gives the stage the same numbers at 85 000 points with the structure worked out
+once (the final profile is linear in how far the terraces have broken away), gated equal to
+`surfaceHeightKm` to 1e-9 km — 64 → 17 ms a frame. The stage adds a LOW SUN (19°, from the west) with
+cast shadows, which is how relief this shallow reads at ×1; a granite tint on the peak ring (IODP 364
+cored uplifted granite there); a finer mesh (0.5 km rings inside 112 km); a lower crater camera; and a
+hole in the planet sphere under the crater — at ×5 the basin's floor sank below the sphere, which drew
+over it, and the floor read as sky (the browser gate's floor-pixel check fails with the hole removed).
+NOT drawn: the sea returning into the basin (built next, §K).
+
+### K. The returning sea — *built 2026-12-15*
+
+`scene-model.js` `SEA` / `seaTimeline` / `seaField` (PURE, `tests/chicxulub.mjs` §16). The sea level is the
+evidence table's ONE water depth (`TARGET.waterDepthKm`, 1 km). THE FINDING THAT SHAPED IT: the model's rim
+(1.02 km) stands above that sea, so an unbreached rim lets NO water in — the gate's negative control closes the
+breach and the basin stays dry. The drill cores (Gulick et al. 2019, 'search') show the sea came in through an
+EMBAYMENT in the north-east rim, the deeper-water side (Gulick et al. 2008, 'search': ~100 m SW, over 1 km NE);
+the breach (`channelWeight`, NE, 30 km wide, cut to the old sea floor) is a SKETCH, applied to the finished
+profile WITH azimuth only (the radial profile every older gate reads is unchanged) and opening with the terraces
+(linear in their break-away, so `groundField` stays exact). PHYSICS, two laws: the pushed-back water returns at
+Ritter's dam-break speed 2√(gd) (198 m/s) and the breach passes critical flow over a broad-crested weir,
+q = (2/3)^1.5 √g H^1.5 per metre (1.6 km³/s), drowned by Villemonte's (1 − (h₂/h₁)^1.5)^0.385 (exponents
+recalled) as the basin rises; the level is the INTEGRAL of that flow into the kernel's own hypsometry (gated: the
+water that came through is the water in the basin, to 1 %). MEASURED, not tuned: 90 m of water over the peak
+ring 45 min after the breach opens, the basin 99 % full in 7.7 h — the cores' "breccia on the ring within an
+hour" and "flooded within the first day". The stage draws the sea on the ground's own grid at the kernel's level
+(×exaggeration), dry points laid flat UNDER the ground at the level they would have so the shore fades instead of
+stretching up the wall; the grid's winding makes "up" its BACK face, so the water's normal is −y (an up normal
+drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
+NOT modelled: seiches, overflow back out, sediment.
+
+### U. A full climate model (CESM on HPC) — *planned 2026-12-21*
+
+The owner chose to run the reconstruction on CESM on real HPC rather than a small
+model here. The plan is its own document, `CHICXULUB_CESM_PLAN.md`: reproduce a
+published NCAR K-Pg run first, then a 66 Ma control and an impact ensemble forced
+from this page's own kernels, baked into a replay bundle and scored against the
+record and against `dust-column.js` / `dust-zonal.js`. Nothing is built yet.
+
+### T. The continents of 66 Ma on the globe — *built 2026-12-20*
+
+Next step (1) from §S. `scripts/build-chicxulub-paleo-map.mjs` runs the plate kernel
+(`js/paleo/rotations.js` on Müller et al. 2019, CC BY-SA 4.0 — the derived file
+carries that licence) on every continental-crust polygon that exists at 66.04 Ma and
+on today's coastlines, and writes each point as (distance°, bearing°) from the crater
+at 66 Ma (`data/chicxulub/paleo-map-66.json`, 373 KB, `--check`) — the frame the
+stage already places the 66 Ma sites in. `js/chicxulub/paleo-map.js` (PURE) holds the
+ONE `azimuthal`, point-in-polygon, spherical area, and the mesher; the stage only lays
+the triangles on the globe 6 km up (depth precision at 40 000 km is ~1 km) and hides
+them inside the local scene (the disc has its own ground and sea) and below 1800 km of
+camera range.
+
+MEASURED, not tuned: 420 of 420 polygons drawn, none dropped near the antipode; the
+crust covers 38.56 % of the planet at 66 Ma and the same polygons today (rotation
+preserves area, gated to 1e-4; measured flat in the crater-centred plane it reads
+2.1× — the control); the reconstructed Deccan site lies in plate 501's crust (India)
+and in NO crust if the plates are not moved (the control); Tanis lies in plate 101's.
+
+ONE BUG FOUND ON THE WAY: triangulated in the crater-centred azimuthal plane, plate
+566 (166–175° from the crater) overfilled 3.4× — near the antipode that plane
+stretches a small polygon across 56° of bearing and its edges cross. Each ring is now
+triangulated in an azimuthal plane about ITS OWN centre (`meshRings` `local: true`;
+`local: false` is the gate's control): the drawn triangles cover the crust to 0.03 %
+(worst polygon 7 %, the coarse rings' trapezoid area), and no edge is over 2° so no
+chord sags under the 6 km lift. The browser gate reads a South-American crust point
+as tan and an ocean point as blue, and the land point as ocean blue with the layer off.
+
+WHAT IT IS NOT, and the page says so: the fill is continental CRUST, much of it under
+shallow sea at 66 Ma (the crater sat in a flooded platform); the lines are TODAY's
+coastlines carried back, not a palaeo-shoreline; the frame is the model's mantle frame,
+not palaeomagnetic. A 66 Ma shoreline (a palaeogeography such as PALEOMAP's) would be a
+separate, differently licensed dataset — not built.
+
+### S. Lofting with seasons, speed, and the veil seen from space — *done 2026-12-20*
+
+LOFTING WITH THE SEASONS (measured, `runZonal`, dt 2 d): the share of the dust's
+heat that lifts it — 0 / 0.1 / 0.3 / 0.6 — clears the sky at 6.14 / 6.32 / 6.55 /
+6.67 yr without seasons and 5.91 / 6.18 / 6.41 / 6.50 yr with them; darkness 3.6–3.8
+yr in every case. The seasonal overturning takes ~0.15 yr OFF every lofting case.
+Neither gets near the published ~15 yr: in this model rising heat plus a seasonal
+stratosphere does not hold the dust up. What is left to try is outside the model:
+mesospheric transport above 60 km, coagulation, and the published model's own
+injection height and size distribution.
+
+SPEED (measured on SwiftShader, 1440×900): the posterior's eight weighted quantiles
+sorted 664 200 indices with a comparator each — now a stable LSD radix sort of the
+values' IEEE bits (`sortedOrder`, gated ≡ the comparator order incl. ties, −0 and
+negatives, with a tie-reversed order as the control; every reconstruction output
+byte-identical): 1.16 → 0.71 s per reconstruction, longest load task 1.85 → 1.45 s.
+The stage no longer recomputes positions and normals when the ground has not moved
+(`skippedShape`), the melt-sheet crack pattern is worked out once per vertex, and the
+sea field looks up each point's returning-sea speed once (`front[k]` = `frontAt(az)`,
+gated against `edgeKm`; a 400-instant hash of levels/candidates/flow is identical to
+the committed code). Scrubbing late in the timeline 31 → 11 ms. Frame time on a
+software renderer is GPU emulation (~0.5 s/frame, 544 k triangles with the shadow
+pass) — not JavaScript.
+
+THE VEIL FROM SPACE: it was Lambert-lit by the same Sun the darkness dims, so the
+post-impact planet read as a flat grey ball. The darkness is UNDER the dust; the
+top of a layer with single-scattering albedo ~0.9 is in full sunlight. The veil now
+has its own shader lit by the UNDIMMED Sun (day side, soft terminator, faint night
+floor — display). Gate: the sunward half is bright at 120 days (< 0.1 % light below)
+and goes dark when the light is turned round (`setVeilSun`, the control).
+
+NEXT STEPS TOWARD A REALISTIC PICTURE (not built): (1) the 66 Ma continents from the
+plate model (`js/paleo/*`, Müller 2019 — the coastlines are today's carried back and
+must be labelled so) on the globe; (2) a scattering atmosphere shell (impact-parameter
+shading, never `pow(rim, n)` on a back face) so the limb and the sky over the crater
+read as air; (3) a volumetric dust plume and veil (ray-marched density from the
+zonal model's own fields instead of a textured shell); (4) a shallow-water solver
+for the returning sea (waves, run-up, the seiche) in place of the level-filling
+sketch; (5) HDR bloom on the fireball and re-entering ejecta, and night-side glow
+from the ~hours of infrared pulse; (6) a GPU-instanced ejecta curtain with
+per-fragment cooling colour from its own flight.
+
+### R. The overturning's seasons — *built 2026-12-20*
+
+The Brewer–Dobson circulation in `dust-zonal.js` ran the same −P₂ pattern all
+year. `BD_SEASONS` gives it seasons, on the vortex's own lagged calendar
+(d = (bgN − bgS)/contrastMaxK): the winter pole takes `winterSplit` (0.8) more of
+the sinking and the summer one less; the summer pole's sinking fades above
+`summerTopKm` (20 km, over 5 km), because planetary waves cannot climb through the
+summer easterlies; the whole pattern is scaled by 1 + b·d with
+b = (r − 1)/(r + 1), r = `nhWinterRatio` (2); tropical upwelling is rescaled at
+every face so the pattern keeps zero area mean (continuity, gated: an even tracer
+stays even). Under the global-mean Sun, or `bdSeasons: false`, the old pattern is
+used bit for bit (gated with `Object.is`).
+
+Checked against search results ('search' rows in `ZONAL_RECORD`): the summer cell
+below ~50 hPa (Rosenlof 1995 via Young et al. 2012; Birner & Bönisch 2011's single
+deep winter cell) and the factor-of-two annual cycle of tropical upwelling with a
+northern-winter maximum (ACP 2019 also finds it semi-annual higher up — not
+modelled). The 0.8 split is a sketch (`bd-split`, false).
+
+MEASURED, nothing tuned: winter descent at 30 km 1.19 mm/s north / 0.61 south
+(0.51 without seasons); upwelling swing 0.68–1.32 (ratio 1.95, annual mean 1.001),
+peaking ~36 days after the December solstice. Darkness 3.91 → 3.79 yr, clear
+6.14 → 5.91 yr, poles ~0.2 yr shorter, hemispheres even after 1.25 yr instead of
+1.48 from the cap start, loft 0.3 clear 6.55 → 6.41 yr. The same at 18, 36 and 72
+bands. A stronger winter circulation brings dust DOWN faster; it does not explain
+the 15-yr lifetime. The stronger flow's upwind spreading (~v·Δy/2) is no longer
+under half the eddy K, so the §19 spreading gate was re-based on refinement
+(J = 36 within 2 % of J = 18).
+
+The page draws the tropics' upwelling and each pole's descent for three years
+against the run without seasons (dashed), with a now-line and a readout; the note's
+numbers are the runs' own.
+
+### Q. The air's numbers, checked row by row — *done 2026-12-20*
+
+Every recalled number in the dust column and the latitude model now has its own row (`COLUMN_RECORD`, `ZONAL_RECORD`) with a
+`verified` flag and the evidence: `'search'` when a search result quoting a source supports the number or the range it sits in,
+`false` when nothing was found. The papers' own pages were not reachable, so no row says it was read from the paper. The page
+draws the table (`#chx-air-record`).
+
+| Number | Used | Result |
+|---|---|---|
+| Vertical mixing at 20 km | 0.2 m²/s | supported (0.1–1 m²/s quoted) |
+| Rain-out | 5 days | supported ("days to weeks") |
+| Dust albedo | 0.92 | supported, but at the absorbing end (central 0.96) |
+| Radiative relaxation profile | 38 → 6 days | supported within ~35 % (28 d at 100 hPa → 4 d at 1 hPa) |
+| Tropopause | 17 / 9 km | supported (16–17 / 8–9 km) |
+| Tropical upwelling | 0.3 mm/s | supported (0.21–0.33 mm/s) |
+| Vortex edge | 60° | supported (60°N convention; Nash edge ≤ 65° S) |
+| Vortex lag | 25 days | supported for the lower stratosphere; ~15 d at 20–40 km |
+| Tropospheric vertical mixing, IR ratio | 10 m²/s, 0.5 | not found |
+| Latitude mixing (Kyy) | 3e5 / 1e6 m²/s | not found (Schneider 2000: > ~1e5 required) |
+| Vortex contrast, barrier, onset | 50 °C, ÷10, 15/35 °C | not found / sketch |
+
+Measured (gated), not tuned: at albedo 0.96 the column's stratospheric warming falls from +16.3 to +8.1 °C and the darkness is
+unchanged; a 15-day vortex lag centres the winter 5.5 days earlier and changes vortex-days by 1–2. Next: the Kyy and barrier
+numbers need the 2-D model papers themselves (Newman et al. 1988; Haynes & Shuckburgh 2000).
+
+### P. The polar vortexes — *built 2026-12-15*
+
+`dust-zonal.js` `VORTEX` (recalled SKETCH, `verified: false`). Each hemisphere's vortex strength V ∈ [0, 1] ramps from
+15 to 35 °C of a stratospheric CONTRAST (mid-latitudes 30°–edge minus the polar cap, 20–40 km) made of two parts: the
+season's own (the cap's night beyond twelve hours, scaled to 50 °C, lagged by a 25-day radiative relaxation, spun up
+three years before the impact) and the DUST's (this model's own warming of the mid-latitude stratosphere minus the cap's).
+Latitude mixing across the band boundary nearest 60°, from the local tropopause to 50 km, is multiplied by 1 − 0.9·V.
+The dust-free contrast is carried beside it, so the comparison is inside one run. Gates (§20): no seasons ⇒ bit-identical
+to `vortex: false`; the winter is centred ~18 d after the solstice (lag 0 the control, 1 d); ~111 days a winter at half
+strength; a cap tracer keeps 87 % of its dust over a winter with the vortex, 51 % without (the control); the dust adds 48
+vortex-days over five years (its contrast off the control: 0).
+
+MEASURED, nothing tuned: the darkness does not move (poles 6.85 yr with and without), because the dust starts evenly spread
+and a barrier only holds back a difference — even the 60° cap start loses its hemispheric difference across the equator,
+not across the vortex. The dust adds at most ~3 °C to a 50 °C seasonal contrast: its heating peaks at 35–43 km, above most
+of the 20–40 km layer. The vortex is drawn on the page (contrast over ten years, small multiples per hemisphere), as a
+wall on the latitude slice and as a ring on the stage's veil. NOT in it: planetary waves (the northern vortex breaks up
+early in reality), the vortex's own winds and stronger descent, ozone, a seasonal Brewer–Dobson. Next, if wanted: make the
+winter cell of the overturning stronger and its descent concentrate inside the vortex.
+
+### O. The dust across latitudes — *built 2026-12-15*
+
+`js/chicxulub/dust-zonal.js` (PURE) runs §N's column in J = 18 equal-area latitude bands — one copy of the
+column's machinery, `columnKit` in dust-column.js (runColumn was refactored onto it, bit-identical: every
+pinned §N number unchanged) — and adds what a column cannot hold:
+
+- **The Sun by latitude and season**: daily-mean insolation and its sunlight-weighted mean slant in closed
+  form (gated against quadrature; the year's area-mean is exactly S₀/4), circular orbit, today's obliquity,
+  the run starting at the northern spring equinox (the impact's season is recalled, not checked).
+- **The tropopause by latitude** (17 km → 9 km, recalled): rain and tropospheric mixing below the local one.
+- **Eddy mixing along latitude** of the mixing ratio on the sphere (K_yy recalled): the north–south pattern
+  decays at 2K/a² (ratio 0.997 at J 36); a flat strip is the control (1.13).
+- **The Brewer–Dobson overturning**, a recalled SKETCH (0.3 mm/s tropical upwelling, 12–55 km), one P₂ pattern
+  with zero area-mean at every height and the poleward drift from continuity — an even mixing ratio stays
+  even (float32 storage, 6e-8); dropping the drift piles it up hundreds-fold (the control).
+- **Self-lofting with continuity**: `loft` drives ascent only from the heating's anomaly about its band mean
+  at each height (the diabatic circulation); the even part warms the air.
+
+Gates (`tests/chicxulub.mjs` §19): the column identity (every band's optical depth equal to the column's at
+every step with the global-mean Sun, a flat tropopause and no exchange), mass to 1e-12, the upwind scheme's own
+spread (~v·Δy/2 = 1.1e5 m²/s) under half of K_yy.
+
+MEASURED, nothing tuned:
+
+| | dark (whole planet, last day) | sky clear |
+|---|---|---|
+| the model | 3.9 yr | 6.1 yr |
+| without the overturning | 2.9 yr | 4.7 yr |
+| 30 % of the heat into rising, with the return flow | 3.6 yr | 6.5 yr |
+| — the same, no return flow (control) | 4.9 yr | 8.9 yr |
+| — one column, all heat lifts (§N) | 4.2 yr | 15.1 yr |
+
+The poles stay dark ~6.5–7 yr (a low Sun through a long slant; every winter darkens them again), the tropics
+~3.8. Dust starting within 60° of the crater evens out between hemispheres in ~1.5 yr and changes the
+darkness by < 2 %. **Lofting does not explain Senel et al.'s ~15 years** in this model: most of the dust's
+heating is spread evenly over the planet and cannot lift anything once the air that rises must sink elsewhere.
+Not modelled: the circulation answering the cooled ground, the polar vortex, longitude, the young Sun.
+On the stage the veil's thickness follows each band (the column's veil law at the band's year-mean slant,
+`veilAlphaAt`); the five page runs go through `dust-worker.js` (two Workers, inline fallback).
+
+### N. The dust and the air over time — *built 2026-12-15*
+
+`js/chicxulub/dust-column.js` (PURE) puts §M's grains in a global-mean COLUMN of air, 0–100 km in 1 km cells, twelve sizes, daily steps for 20 years, and lets the air act on them and them on it. Settling is atmosphere.js's own `settlingSpeed` (imported). Transport is a REMAP: each step the cell faces ride dz/dt = u(z) (RK4, sub-stepped) and each cell's mass, with a monotonised-central linear slope, is laid back on the grid — exactly conservative and positive at any Courant number. The first version used implicit upwind, and its blurring alone kept the dust up ~60 % longer at 1 km cells (it stays as `advect: 'upwind'`, the gate's control). Eddy mixing acts on the MIXING RATIO (flux −Kρ∂(c/ρ)/∂z); mixing the concentration would push dust up into thin air (the control). Rain washes out below 15 km over 5 days. Sunlight S₀/4 at μ = 0.5 is dimmed cell by cell from the top, 1 − ω = 8 % of each cell's extinction is absorbed, and each cell warms until the background (Newtonian) cooling and the dust's own linearised infrared emission balance it, solved implicitly.
+
+MEASURED, nothing tuned: dark (light < 1 %) for **3.5 yr** with mixing and rain (2.1 falling alone; Senel ~620 d), sky clear (τ < 0.1) at **4.7 yr** (Senel's dust ~15 yr), **99.7 %** leaves by rain, the stratosphere warms by **+16 °C** — small because the thick layer radiates the sunlight straight back (without the dust's IR, several times more: gated). Halving the cells moves the darkness < 4 % (gated).
+
+LOFTING IS A DIAL, NOT A RESULT: a global-mean column cannot hold net ascent (mass continuity), so `loft` ∈ [0, 1] is the share of the absorbed heat that goes into rising at w = Q/S instead of warming the air. 10 % → clear at 8.2 yr, 30 % → 15.1 yr — the ~15 yr is reached at about 30 % — while the darkness hardly moves (3.9, 4.2 yr): lifting stretches the faint tail, not the dark years. Whether the real dust rose that much needs winds between places; this column says so.
+
+Recalled, `verified: false`: the K(z) profile, the 5-day rain-out, ω = 0.92, the IR/visible ratio 0.5, the background cooling time. Not modelled: coagulation, ground IR heating the dust, the young Sun (~0.6 % dimmer), transport between latitudes, the darkness weakening rain. The page draws a height–time map of the dust and of the warming (one soft-log time axis), the column's profile at the slider's time beside it, and the lofting chart; the stage's veil follows the column's optical depth and sits at its mean height ×20 (disclosed). The Sky row on the stage is still Step 4's published climate track, and the stage says the two differ. Next: transport between latitudes (a 2-D zonal model), coagulation, and checking the recalled coefficients.
+
+### M. The air and the dust — *built 2026-12-15*
+
+`js/chicxulub/atmosphere.js` (PURE, `tests/chicxulub.mjs` §17, browser test 'the air and the dust').
+- **Passage**: drag on a constant-mass sphere through an exponential atmosphere, ln(v/v₀) = −3C_DΣ/(4ρD), Σ = (p₀/g)/sin θ —
+  gated against RK4 on the same equation; the vertical column is the control. MEASURED: ~6 m/s lost of 18 km/s, 0.06 % of the energy;
+  each kg of swept air takes ½C_D v² (~160 MJ/kg), the identity gated.
+- **Air above the horizon**: m = 2π(p₀/g)H(R+2H), derived exactly for an exponential atmosphere on a sphere, gated against a
+  volume quadrature (3.5×10¹⁵ kg, 0.066 %). Escaping it would cost ~30 % of the impact energy. Vickery & Melosh's ~25 km/s minimum
+  and ≤ 7 % escaped are QUOTED (`BLOWOFF`, 'search'), never derived.
+- **Rock to space**: scene-model's own EJECTA law (imported) — 7.7 % above the 100 km speed, 0.39 % above escape, gated against a
+  count of `ejectaFragments` (a mass law ∝ x is the control).
+- **Dust**: `VOLATILES.fineDustTg` is now 2×10⁶ Tg, 'search', from the EGU24-6595 ABSTRACT (not the paper). Stokes settling with
+  Cunningham slip (slip off is the control: ×10 longer darkness), geometric extinction κ = 3Q/4ρr (reproduces the climate table's
+  0.7 m²/g at r = 0.8 µm). MEASURED, not fitted: 2.1 yr of darkness (Senel: ~2 yr / 620 days), insensitive to mass (×100 → < 5 %),
+  1.2–2.8 yr across the removal height 12–20 km; but settling clears the sky by ~2.1 yr where Senel kept dust ~15 yr — eddy mixing,
+  solar lofting and coagulation are NOT modelled. Size shape (equal mass per log size), 20–60 km layer, 15 km removal are SKETCH.
+- **Stage**: the hot tunnel (`WAKE`) and the plume venting up it (`PLUME`) are SKETCH puff clouds; the dust veil follows the debris
+  front at `veilState`'s display stretch of τ (≤ 0.6, never opaque) and is drawn only from > 2500 km out (it would be a ceiling over
+  the local scene).
+- Next: eddy diffusion + solar lofting in the settling (would test the 15 yr), a size distribution from the paper, coagulation.
+
+### L. The sloping sea floor — *built 2026-12-15*
+
+`scene-model.js` `SEA_FLOOR` / `waterDepthKm` / `seaFloorOffsetKm` / `rimCrest` (PURE, `tests/chicxulub.mjs` §16).
+The platform shoaled SW and deepened NE (Gulick et al. 2008, 'search'); the ramp runs through the evidence
+table's OWN three depths (`TARGET.waterDepthKm` lo 0.1 / value 1 / hi 2 km — one copy) as a tanh along the NE
+axis, length 120 km (SKETCH). The ground is the crater's relief (`craterHeightKm`, unchanged — every structure
+gate reads it) PLUS the old sea floor; with no azimuth there is no slope, so the radial profile is untouched.
+THE FINDING: on this floor the 1.02 km rim is UNDER the sea along 48 % of its length (N round to SE), so the
+inflow is no longer one breach — every crest below the sea is a broad-crested weir (`rimCrest`, 1° azimuths, the
+highest ground 0.85–1.3 R_f), drowned per crest; the breach stays the LOWEST crest (−0.51 km, at 45°, gated) and
+closing it still lets the sea in over the drowned rim, more slowly (4.1 h vs 2.5 h — gated, the old "closed breach
+⇒ dry" control is gone because the slope removed it; the new control is a sea below every crest ⇒ dry). The
+hypsometry is now 2-D (every azimuth, the finished ground with breach and slope). The pushed-back sea returns at
+2√(gd) over ITS OWN depth at the rim (NE 247 m/s, SW 141 m/s), and a SHEET
+pours across the empty floor at 2√(gH) over the crest it came over (244 m/s over the breach): NE floor in 1.9 min,
+centre 4.6, SW 7.3 (gated); behind its front it drains off high ground (display) and its leading edge and the
+falls over the crest are drawn white (`flow`, 0–1). MEASURED, not tuned: 99 % full 2.5 h after the sea comes over
+(was 7.7 h through the breach alone), 90 m over the peak ring at 16 min — both inside the cores' "within an hour" /
+"within the first day". The stage tints the crater's relief NET of the slope (`groundField.rampAt`) and lowers the
+globe by the deepest edge × exaggeration so it never covers the disc. A SCAR found here: the planet's graticule,
+faded to opacity 0 near the ground, still WROTE DEPTH and cut a dark line through the (depth-write-off) water
+drawn after it — now depthWrite false and hidden at 0; the browser gate's pixel row catches it (52 vs < 15).
+NOT modelled: the sheet speeding up down the walls, the platform's real (non-axial) bathymetry.
 
 ## 4. Recommended order
 

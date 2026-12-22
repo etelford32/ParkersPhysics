@@ -42,6 +42,7 @@ const SKIP_DIRS = new Set(['.git', 'node_modules', 'rust/target', 'rust/www',
 const EXCLUDE_FILES = new Set([
     'js/geo/selftest.html',
     'docs/observatory-3d/schwarzschild-proto.html',   // ray-tracer dev harness
+    'cesm-kpg/render/soot-globe.html',                // offline CESM render page (headless captures), not a site page
 ]);
 
 function walk(dir, acc = []) {

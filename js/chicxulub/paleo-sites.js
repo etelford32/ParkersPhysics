@@ -31,7 +31,8 @@ export const PALEO_SITES = Object.freeze({
             0
         ],
         "distanceTodayKm": 0,
-        "distance66Km": 0
+        "distance66Km": 0,
+        "bearing66Deg": null
     },
     "el-mimbral": {
         "plate": 104,
@@ -54,7 +55,8 @@ export const PALEO_SITES = Object.freeze({
             0
         ],
         "distanceTodayKm": 968.9915,
-        "distance66Km": 968.9915
+        "distance66Km": 968.9915,
+        "bearing66Deg": 296.3014
     },
     "raton": {
         "plate": 101,
@@ -76,7 +78,8 @@ export const PALEO_SITES = Object.freeze({
             0
         ],
         "distanceTodayKm": 2264.3739,
-        "distance66Km": 2264.3739
+        "distance66Km": 2264.3739,
+        "bearing66Deg": 335.7735
     },
     "beloc": {
         "plate": 2048,
@@ -104,7 +107,8 @@ export const PALEO_SITES = Object.freeze({
             0
         ],
         "distanceTodayKm": 1796.204,
-        "distance66Km": 1078.4496
+        "distance66Km": 1078.4496,
+        "bearing66Deg": 179.4167
     },
     "tanis": {
         "plate": 101,
@@ -126,7 +130,31 @@ export const PALEO_SITES = Object.freeze({
             0
         ],
         "distanceTodayKm": 3019.1098,
-        "distance66Km": 3019.1098
+        "distance66Km": 3019.1098,
+        "bearing66Deg": 350.7654
+    },
+    "deccan": {
+        "plate": 501,
+        "plateName": "India",
+        "plateRule": "plateAt: only polygon",
+        "today": {
+            "latDeg": 17.92,
+            "lonDeg": 73.66
+        },
+        "at66": {
+            "latDeg": -21.5311,
+            "lonDeg": 50.1978
+        },
+        "chain": [
+            501,
+            511,
+            802,
+            701,
+            0
+        ],
+        "distanceTodayKm": 15280.5587,
+        "distance66Km": 14338.9092,
+        "bearing66Deg": 100.5463
     }
 });
 /** A bearing at the crater measured today → the same direction at 66.04 Ma. */

@@ -222,8 +222,8 @@ export const VOLATILES = Object.freeze({
     co2Gt: row({ value: 425, sigma: 160, kind: 'inferred', source: 'Artemieva & Morgan 2017 GRL', verified: 'search',
         note: '425 Gt confirmed; the ±160 is recalled.' }),
     sootTg: row({ value: 15000, kind: 'inferred', source: 'Bardeen et al. 2017 PNAS (from Wolbach\'s boundary soot)', verified: 'search' }),
-    fineDustTg: row({ value: null, kind: 'inferred', source: 'Senel et al. 2023 Nature Geoscience (0.8–8 µm silicate dust)', verified: false,
-        note: 'The injected mass was not confirmed and is not recalled reliably (a 1000× ambiguity) — left empty rather than guessed.' }),
+    fineDustTg: row({ value: 2e6, kind: 'inferred', source: 'Senel et al. 2023 Nature Geoscience (0.8–8 µm silicate dust); mass from the same group\'s EGU 2024 abstract (EGU24-6595)', verified: 'search',
+        note: 'A plume of 2 × 10¹⁸ g of micrometre-sized silicate dust, quoted in a search result of the EGU 2024 abstract — an ABSTRACT, not the Nature Geoscience paper, whose own number was not read.' }),
 });
 
 export const CLIMATE_TARGETS = Object.freeze([

@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as PR from '../js/paleo/rotations.js';
+import * as PL from '../js/paleo/plates.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const AGE_MA = 66.04;                   // Renne et al. 2013, the age already in observations.js
@@ -20,6 +21,25 @@ const R_KM = 6371;
 const rot = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/paleo/muller2019-rotations.json'), 'utf8'));
 const { sites } = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/paleo/muller2019-sites.json'), 'utf8'));
 const model = PR.createModel(rot);
+const plates = PL.decodePlates(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/paleo/muller2019-plates.json'), 'utf8')));
+
+// Places the seismic and volcanism analysis asks about (js/chicxulub/volcanism.js).
+// They are not in the Python bake, so their plate comes from the baked static
+// polygons through js/paleo/plates.js plateAt (highest plate id first).
+const EXTRA = {
+    // the Deccan Traps' thickest section, the Western Ghats escarpment near Mahabaleshwar
+    deccan: { lat: 17.92, lon: 73.66, note: 'Deccan Traps, Western Ghats (Mahabaleshwar)' },
+};
+for (const [key, e] of Object.entries(EXTRA)) {
+    if (sites[key]) throw new Error(`${key} is already a baked site`);
+    const hit = PL.plateAt(plates, e.lat, e.lon);
+    if (!hit) throw new Error(`no plate under ${key}`);
+    sites[key] = { lat: e.lat, lon: e.lon, plate: hit.plate, name: hit.name, rule: hit.overlaps ? `plateAt: highest of ${hit.overlaps + 1}` : 'plateAt: only polygon' };
+}
+const bearingDeg = (la1, lo1, la2, lo2) => {
+    const r = Math.PI / 180, p1 = la1 * r, p2 = la2 * r, dl = (lo2 - lo1) * r;
+    return ((Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / r) + 360) % 360;
+};
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const out = {};
@@ -33,6 +53,7 @@ for (const [key, s] of Object.entries(sites)) {
         chain: model.total(s.plate, AGE_MA).chain,
         distanceTodayKm: r4(PR.angularDistance(c.lat, c.lon, s.lat, s.lon) * Math.PI / 180 * R_KM),
         distance66Km: r4(PR.angularDistance(c66.lat, c66.lon, p.lat, p.lon) * Math.PI / 180 * R_KM),
+        bearing66Deg: key === 'chicxulub' ? null : r4(bearingDeg(c66.lat, c66.lon, p.lat, p.lon)),
     };
 }
 // a bearing measured today at the crater, turned by the plate's rotation

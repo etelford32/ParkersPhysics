@@ -1,0 +1,18 @@
+{
+ "case": "p0-soot-control",
+ "compset": "FW4madHIST",
+ "res": "f19_f19_mg17",
+ "stop_days": 5,
+ "ntasks": 4,
+ "cam_config_opts": "-carma=bc_strat",
+ "source_tag": "release-cesm2.1.3",
+ "input_download_s": 142,
+ "build_s": 101,
+ "run_wall_s": 9358,
+ "model_years_per_day": 0.13,
+ "model_cost_pe_hrs_per_year": 754.0,
+ "init_s": 59.7,
+ "run_s": 9295.919,
+ "cpu": "Intel(R) Xeon(R) Processor",
+ "timing_file": "timing/cesm_timing.p0-soot-control.261221-230037"
+}

@@ -1,0 +1,161 @@
+---------------- TIMING PROFILE ---------------------
+  Case        : p0-soot-control
+  LID         : 261221-230037
+  Machine     : kpg-container
+  Caseroot    : /work/cases/p0-soot-control
+  Timeroot    : /work/cases/p0-soot-control/Tools
+  User        : cesm
+  Curr Date   : Tue Dec 22 01:36:34 2026
+  grid        : a%1.9x2.5_l%1.9x2.5_oi%1.9x2.5_r%r05_g%null_w%null_m%gx1v7
+  compset     : HIST_CAM40%WCMD_CLM40%SP_CICE%PRES_DOCN%DOM_RTM_SGLC_SWAV
+  run_type    : startup, continue_run = FALSE (inittype = TRUE)
+  stop_option : ndays, stop_n = 5
+  run_length  : 5 days (4.979166666666667 for ocean)
+
+  component       comp_pes    root_pe   tasks  x threads instances (stride) 
+  ---------        ------     -------   ------   ------  ---------  ------  
+  cpl = cpl        4           0        4      x 1       1      (1     ) 
+  atm = cam        4           0        4      x 1       1      (1     ) 
+  lnd = clm        4           0        4      x 1       1      (1     ) 
+  ice = cice       4           0        4      x 1       1      (1     ) 
+  ocn = docn       4           0        4      x 1       1      (1     ) 
+  rof = rtm        4           0        4      x 1       1      (1     ) 
+  glc = sglc       4           0        4      x 1       1      (1     ) 
+  wav = swav       4           0        4      x 1       1      (1     ) 
+  esp = sesp       4           0        4      x 1       1      (1     ) 
+
+  total pes active           : 4 
+  mpi tasks per node               : 4 
+  pe count for cost estimate : 4 
+
+  Overall Metrics: 
+    Model Cost:             754.00   pe-hrs/simulated_year 
+    Model Throughput:         0.13   simulated_years/day 
+
+    Init Time   :      59.700 seconds 
+    Run Time    :    9295.919 seconds     1859.184 seconds/day 
+    Final Time  :       0.007 seconds 
+
+    Actual Ocn Init Wait Time     :       0.024 seconds 
+    Estimated Ocn Init Run Time   :       0.000 seconds 
+    Estimated Run Time Correction :       0.000 seconds 
+      (This correction has been applied to the ocean and total run times) 
+
+Runs Time in total seconds, seconds/model-day, and model-years/wall-day 
+CPL Run Time represents time in CPL pes alone, not including time associated with data exchange with other components 
+
+    TOT Run Time:    9295.919 seconds     1859.184 seconds/mday         0.13 myears/wday 
+    CPL Run Time:       2.951 seconds        0.590 seconds/mday       401.07 myears/wday 
+    CPL COMM Time:     42.434 seconds        8.487 seconds/mday        27.89 myears/wday 
+    ATM Run Time:    9259.567 seconds     1851.913 seconds/mday         0.13 myears/wday 
+    CPL COMM Time:     42.434 seconds        8.487 seconds/mday        27.89 myears/wday 
+    LND Run Time:      14.871 seconds        2.974 seconds/mday        79.59 myears/wday 
+    CPL COMM Time:     42.434 seconds        8.487 seconds/mday        27.89 myears/wday 
+    ICE Run Time:       1.528 seconds        0.306 seconds/mday       774.58 myears/wday 
+    CPL COMM Time:     42.434 seconds        8.487 seconds/mday        27.89 myears/wday 
+    OCN Run Time:       0.064 seconds        0.013 seconds/mday     18416.10 myears/wday 
+    CPL COMM Time:     42.434 seconds        8.487 seconds/mday        27.89 myears/wday 
+    ROF Run Time:       0.845 seconds        0.169 seconds/mday      1400.66 myears/wday 
+    CPL COMM Time:     42.434 seconds        8.487 seconds/mday        27.89 myears/wday 
+    GLC Run Time:       0.000 seconds        0.000 seconds/mday         0.00 myears/wday 
+    CPL COMM Time:     42.434 seconds        8.487 seconds/mday        27.89 myears/wday 
+    WAV Run Time:       0.000 seconds        0.000 seconds/mday         0.00 myears/wday 
+    CPL COMM Time:     42.434 seconds        8.487 seconds/mday        27.89 myears/wday 
+    ESP Run Time:       0.000 seconds        0.000 seconds/mday         0.00 myears/wday 
+    CPL COMM Time:     42.434 seconds        8.487 seconds/mday        27.89 myears/wday 
+
+
+---------------- DRIVER TIMING FLOWCHART --------------------- 
+
+   NOTE: min:max driver timers (seconds/day):   
+                            CPL (pes 0 to 3) 
+                                                OCN (pes 0 to 3) 
+                                                LND (pes 0 to 3) 
+                                                ROF (pes 0 to 3) 
+                                                ICE (pes 0 to 3) 
+                                                ATM (pes 0 to 3) 
+                                                GLC (pes 0 to 3) 
+                                                WAV (pes 0 to 3) 
+
+  CPL:CLOCK_ADVANCE           0.003:   0.003 
+  CPL:OCNPRE1                 0.047:   0.049 
+  CPL:LNDPREP                 0.013:   0.021 
+  CPL:C2L                        <---->           0.008:   0.017 
+  CPL:ICEPREP                 0.044:   0.047 
+  CPL:C2I                        <---->           0.056:   0.059 
+  CPL:ROFPREP                 0.124:   0.167 
+  CPL:C2R                        <---->           0.013:   0.057 
+  CPL:ICE_RUN                                     0.294:   0.306 
+  CPL:LND_RUN                                     2.905:   2.974 
+  CPL:ROF_RUN                                     0.113:   0.169 
+  CPL:OCNT_RUN                                    0.011:   0.013 
+  CPL:O2CT                       <---->           0.003:   0.141 
+  CPL:OCNPOSTT                0.000:   0.000 
+  CPL:ATMOCNP                 0.069:   0.085 
+  CPL:L2C                                         0.442:   1.198 
+  CPL:LNDPOST                 0.002:   0.004 
+  CPL:R2C                        <---->           0.009:   0.014 
+  CPL:ROFPOST                 0.030:   0.046 
+  CPL:I2C                        <---->           0.038:   0.052 
+  CPL:ICEPOST                 0.000:   0.000 
+  CPL:FRACSET                 0.014:   0.014 
+  CPL:ATMPREP                 0.179:   0.184 
+  CPL:C2A                        <---->           0.066:   0.067 
+  CPL:ATM_RUN                                  1846.702:1851.913 
+  CPL:A2C                        <---->           2.836:   8.047 
+  CPL:ATMPOST                 0.000:   0.000 
+  CPL:HISTORY                 0.000:   0.000 
+  CPL:TSTAMP_WRITE            0.000:   0.000 
+  CPL:TPROF_WRITE             0.000:   0.000 
+  CPL:RUN_LOOP_BSTOP          0.000:   0.000 
+
+
+More info on coupler timing:
+
+  CPL:OCNPRE1                 0.047:   0.049 
+  CPL:ocnpre1_atm2ocn         0.047:   0.048 
+
+
+  CPL:LNDPREP                 0.013:   0.021 
+  CPL:lndprep_atm2lnd         0.007:   0.008 
+  CPL:lndprep_mrgx2l          0.005:   0.013 
+
+  CPL:ICEPREP                 0.044:   0.047 
+  CPL:iceprep_ocn2ice         0.004:   0.005 
+  CPL:iceprep_atm2ice         0.012:   0.016 
+  CPL:iceprep_mrgx2i          0.026:   0.027 
+
+
+  CPL:ROFPREP                 0.124:   0.167 
+  CPL:rofprep_l2xavg          0.000:   0.000 
+  CPL:rofprep_lnd2rof         0.117:   0.158 
+  CPL:rofprep_mrgx2r          0.007:   0.009 
+
+
+  CPL:ATMPREP                 0.179:   0.184 
+  CPL:atmprep_xao2atm         0.025:   0.027 
+  CPL:atmprep_ocn2atm         0.012:   0.013 
+  CPL:atmprep_alb2atm         0.007:   0.007 
+  CPL:atmprep_ice2atm         0.033:   0.033 
+  CPL:atmprep_lnd2atm         0.035:   0.041 
+  CPL:atmprep_mrgx2a          0.063:   0.070 
+
+  CPL:ATMOCNP                 0.069:   0.085 
+  CPL:atmocnp_fluxo           0.057:   0.074 
+  CPL:atmocnp_ocnalb          0.010:   0.012 
+
+
+  CPL:OCNPOSTT                0.000:   0.000 
+
+  CPL:LNDPOST                 0.002:   0.004 
+
+  CPL:rofpost_rof2lnd         0.030:   0.045 
+
+  CPL:ICEPOST                 0.000:   0.000 
+
+
+
+  CPL:ATMPOST                 0.000:   0.000 
+
+
+

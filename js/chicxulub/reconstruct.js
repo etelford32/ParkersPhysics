@@ -138,8 +138,40 @@ function axis([lo, hi, n], log = false) {
     }
     return out;
 }
+/**
+ * Weighted quantiles: walk the samples in value order (ties in index order —
+ * the order a stable comparison sort gives) until the weight reaches q.
+ * The order comes from a stable LSD RADIX sort of the values' IEEE bits
+ * (sign-flipped so the unsigned order is the numeric one; −0 counted as +0,
+ * as the comparison does): the same order exactly, gated against the old
+ * comparator sort, and ~10× faster on the 664 200-cell grid — its eight
+ * comparator sorts were the page's longest task on load.
+ */
+const F64 = new Float64Array(1), U32 = new Uint32Array(F64.buffer);
+function sortedOrder(samples) {
+    const n = samples.length, hi = new Uint32Array(n), lo = new Uint32Array(n);
+    for (let i = 0; i < n; i++) {
+        F64[0] = samples[i] === 0 ? 0 : samples[i];
+        const h = U32[1], l = U32[0];
+        if (h >>> 31) { hi[i] = ~h >>> 0; lo[i] = ~l >>> 0; } else { hi[i] = (h | 0x80000000) >>> 0; lo[i] = l; }
+    }
+    let idx = new Uint32Array(n), tmp = new Uint32Array(n);
+    for (let i = 0; i < n; i++) idx[i] = i;
+    const count = new Uint32Array(257);
+    for (let pass = 0; pass < 8; pass++) {
+        const key = pass < 4 ? lo : hi, sh = (pass & 3) * 8;
+        count.fill(0);
+        for (let i = 0; i < n; i++) count[((key[idx[i]] >>> sh) & 255) + 1]++;
+        if (count[1] === n || count.some((c, b) => b > 0 && c === n)) continue;     // every value shares this byte
+        for (let b = 0; b < 256; b++) count[b + 1] += count[b];
+        for (let i = 0; i < n; i++) { const v = idx[i]; tmp[count[(key[v] >>> sh) & 255]++] = v; }
+        [idx, tmp] = [tmp, idx];
+    }
+    return idx;
+}
+export const _sortedOrder = sortedOrder;     // for the gate
 function quantiles(samples, weights, qs) {
-    const idx = Array.from(samples.keys()).sort((a, b) => samples[a] - samples[b]);
+    const idx = sortedOrder(samples);
     let total = 0; for (const w of weights) total += w;
     const out = []; let acc = 0, k = 0;
     for (const q of qs) {

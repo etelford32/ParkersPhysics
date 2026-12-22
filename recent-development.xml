@@ -79,6 +79,116 @@
     </item>
 
     <item>
+      <title>Chicxulub: the continents of 66 million years ago on the planet</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-continents-66ma</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-continents-66ma</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Zoom out on the Chicxulub stage and the planet now shows where the plate model puts the continents at the moment of impact, with today&amp;#39;s coastlines carried back on their plates. India sits far south of Asia, and the Deccan Traps marker lands on it. The shapes are continental crust, much of it under shallow sea then.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Rotating the plates keeps the continents&amp;#39; total area exactly, and a test checks it.&lt;/li&gt;&lt;li&gt;Switch the continents off with the new Show continents button.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the dusty Earth seen from space, and a faster page</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-veil-from-space</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-veil-from-space</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;From space the dust veil is now lit by the full Sun, with a day side and a night side, because the darkness is under the dust. The page opens faster and scrubbing late in the timeline is three times quicker, with identical results. Lofting with seasons still clears the sky in about 6.4 years, not 15.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The impactor estimate is worked out 40 % faster, with byte-identical numbers.&lt;/li&gt;&lt;li&gt;The stage skips work when the crater has stopped changing.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the stratosphere&#39;s circulation follows the seasons</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-overturning-seasons</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-overturning-seasons</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The slow circulation that carries the dust now sinks over whichever pole is in winter, stays shallow on the summer side and swings twice as strong in northern winter. A new chart follows it for three years. It brings dust down a little faster: the darkness ends about six weeks sooner.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each winter pole sinks up to 1.2 mm/s (north) and 0.6 (south), against 0.5 all year before.&lt;/li&gt;&lt;li&gt;The summer cell stopping near 20 km and the twofold swing are supported by search results; the share of sinking at the winter pole is a sketch.&lt;/li&gt;&lt;li&gt;Measured at 18, 36 and 72 latitude bands: the result does not depend on the grid.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the dust and vortex numbers, checked</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-air-numbers-checked</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-air-numbers-checked</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Every recalled number behind the dust and polar-vortex models now has its own row on the Chicxulub page, with the evidence found for it. Eight of sixteen are supported by published values; eight are still from memory, and the page says which.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Supported: the tropopause heights, the tropical upwelling, the vertical mixing, the rain-out time, the cooling times, and the vortex edge and lag.&lt;/li&gt;&lt;li&gt;Not found: how fast dust mixes between latitudes, and how tightly the vortex holds it, so those results lean on memory.&lt;/li&gt;&lt;li&gt;The dust&amp;#39;s albedo is at the dark end of what desert dust measures. At the typical value the stratosphere warms half as much, and the darkness does not change.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the polar vortexes after the impact</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-polar-vortex</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-polar-vortex</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The dust model now has a polar vortex in each hemisphere: a ring of fast wind that forms over the pole every winter, slows air and dust crossing it, and breaks up in spring. A new chart follows both vortexes for ten years, and the latitude slice and the 3-D globe show the ring as it comes and goes.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;It is a real barrier: over one winter, dust held inside the northern polar cap stays 87 % put with the vortex and 51 % without it.&lt;/li&gt;&lt;li&gt;It barely changes the darkness, because the impact spread the dust evenly and a barrier only holds back a difference. The poles stay dark for the same 6.85 years either way.&lt;/li&gt;&lt;li&gt;The dust heats the sunlit stratosphere but not the dark pole, so it adds up to 3 °C to the contrast that drives the vortex and keeps it standing a few days longer each winter.&lt;/li&gt;&lt;li&gt;The vortex&amp;#39;s timing and strength are recalled numbers, not solved ones, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the impact dust from pole to pole</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-dust-latitudes</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-dust-latitudes</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The dust model now runs in eighteen bands of latitude, each with its own Sun and seasons. Eddies mix the bands, and the stratosphere slowly lifts air in the tropics and lowers it over the poles. New charts show the sunlight reaching the ground at every latitude for 20 years, and the dust and moving air at the time on the slider.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The poles stay too dark for plants for about 7 years, the tropics about 4: a low Sun shines through a longer path in the dust. Nothing was tuned to get either number.&lt;/li&gt;&lt;li&gt;The stratosphere&amp;#39;s slow overturning keeps the planet dark about a year longer than it would be without it.&lt;/li&gt;&lt;li&gt;Dust that started near the crater reaches the far hemisphere in about a year and a half.&lt;/li&gt;&lt;li&gt;Rising heat does not explain the 15-year lifetime a published model found. Once the air that rises has to sink somewhere else, 30 % of the heat keeps the sky hazy for 6.5 years, not 15.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: watch the dust and the air act on each other for 20 years</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-dust-column</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-dust-column</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The Chicxulub page now follows the impact dust through a column of air for 20 years. Height-against-time maps show the layer sinking, the finest grains spreading through the stratosphere, rain washing out what drifts low, and the warm band the sunlit dust puts in the stratosphere. A profile beside them follows the time slider.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;With mixing and rain the world stays too dark for plants for about 3.5 years, against 2.1 when the grains just fall. Nothing was tuned to get either number.&lt;/li&gt;&lt;li&gt;The dust warms the stratosphere by about 16 °C. That is less than you might expect, because a thick dust layer radiates the heat straight back out.&lt;/li&gt;&lt;li&gt;The sky clears in under 5 years, not the 15 a published climate model found. A new chart asks how much of the dust&amp;#39;s heat would have to go into lifting it to match: about 30 %. A single column of air cannot say whether that happened.&lt;/li&gt;&lt;li&gt;On the stage, the dust veil now follows this model and sits at the dust&amp;#39;s height, drawn 20 times higher so you can see it fall.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the hole through the sky, and the dust that stayed up</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-air-and-dust</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-air-and-dust</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;A new step on the Chicxulub page follows the impact through the air. The rock crossed the atmosphere in about six seconds and hardly slowed, but it left a tunnel of superheated air behind it; on the stage the vapour plume now vents back up that tunnel, and a veil of dust spreads over the planet with the falling debris.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;How much air could the impact throw into space? At most the air above the horizon at the impact point, about 0.07 % of the atmosphere, and throwing all of it off would have taken a third of the impact&amp;#39;s energy. The atmosphere was not stripped.&lt;/li&gt;&lt;li&gt;About 8 % of the rock blasted out was thrown above 100 km, and a fraction of a percent faster than escape speed.&lt;/li&gt;&lt;li&gt;The fine dust: each grain size is followed as it falls through the stratosphere. Falling alone keeps the world dark for about 2 years, which matches a published climate model without being tuned to it. The amount of dust barely matters; the finest grains set how long it lasts.&lt;/li&gt;&lt;li&gt;Where it disagrees, the page says so: falling alone clears the sky in about 2 years, while the climate model kept dust up for about 15. Mixing and sunlight lofting the dark grains are not modelled.&lt;/li&gt;&lt;li&gt;The plume&amp;#39;s speed and shape and the veil&amp;#39;s look are drawn to read, not computed; the page marks which numbers are which.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the sea floor slopes, and the sea pours over the drowned rim</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-sea-floor-slope</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-sea-floor-slope</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The sea floor under Chicxulub sloped: shallow to the south-west, more than a kilometre deeper to the north-east. The stage now draws that slope, and it changed the story: on that floor about half the crater rim sits under the sea, so the water pours back in over the whole drowned north-east rim, not only through the breach.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The slope runs through the three water depths in the evidence table: 0.1 km, 1 km at the crater, 2 km. Its exact shape is drawn, not measured, and the page says so.&lt;/li&gt;&lt;li&gt;Every stretch of rim below the sea passes water like a weir. The breach is still the lowest point, but even with it closed the crater fills, just more slowly.&lt;/li&gt;&lt;li&gt;Watch a white-fronted sheet of water race across the empty crater floor from the north-east in a few minutes, at the speed of a breaking dam.&lt;/li&gt;&lt;li&gt;Measured, not tuned: 90 m of water over the peak ring after about 16 minutes, and the crater full about 2.5 hours after the water starts pouring in. Both fit the drill cores.&lt;/li&gt;&lt;li&gt;Fixed: a faint dark line across the water, from the planet&amp;#39;s grid lines.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the sea comes back into the crater</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-returning-sea</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-returning-sea</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The Chicxulub crater was cut in a shallow sea, and the sea came back. The stage now draws it: the water over the site before impact, pushed back by it, and pouring back into the crater through a breach in the north-east rim, where the drill cores show it entered, until the basin is full.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The crater&amp;#39;s rim stands higher than the sea, so the water can only get in through the breach. Close the breach and the crater stays dry; that is one of the checks.&lt;/li&gt;&lt;li&gt;How fast it fills is worked out, not timed: the water returns at the speed of a breaking dam and pours through the breach at the most a channel that size can carry, into the basin&amp;#39;s own shape.&lt;/li&gt;&lt;li&gt;Measured, not tuned: the peak ring is under 90 m of water about 45 minutes after the water starts pouring in, and the crater is full in under 8 hours. The cores say the ring was buried within an hour and the crater flooded within the first day.&lt;/li&gt;&lt;li&gt;A &amp;quot;Show sea&amp;quot; button turns the water off, and the stage says how full the crater is.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the finished crater has its real structure</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-crater-structure</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-crater-structure</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The finished Chicxulub crater was a smooth dish that hardly read as a crater. It now has the structure the seismic surveys found: slumped terraces stepping up to the rim, a broken ring of granite hills, a flat floor and an outer ring of faults, lit by a low sun that casts shadows.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Terraces: four great blocks of crust slid inward as the crater collapsed, each tilted back toward the rim. They break away late in the collapse, as the animation now shows.&lt;/li&gt;&lt;li&gt;The peak ring is a ring of hills, not a wall, and it sits a few kilometres off-centre in the direction the asteroid was travelling, as Collins et al. (2020) found from the 3-D shape of the real crater.&lt;/li&gt;&lt;li&gt;A low sun with cast shadows makes the relief readable even at true scale, where the basin is only 1.8 km deep across 148 km, shallower for its width than a dinner plate. The ×5 button shows the shape.&lt;/li&gt;&lt;li&gt;Fixed: at ×5 the crater floor sank below the planet sphere drawn under the scene, and the inside of the crater showed as sky.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Mercury in the Solar Wind: where the wind reaches the ground, and the sodium it knocks loose</title>
       <link>https://parkersphysics.com/recent-development.html#mercury-solar-wind</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#mercury-solar-wind</guid>
@@ -96,6 +206,26 @@
       <category>Improvement</category>
       <category>Tools</category>
       <description>&lt;p&gt;The &amp;quot;NEW&amp;quot; tags are gone from the menus, the section pages and the catalogue: 45 of 71 simulations wore one, and it never said how new. Every simulation now shows the date it first went live instead, taken from the site&amp;#39;s own history.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The Exoplanet Simulator is now in the Deep Space menu, under Stars, beside the Star Simulator.&lt;/li&gt;&lt;li&gt;Each menu section has its own colour, icons sit in small tiles, and the date of each simulation lines up at the right edge of its row. The columns are a little wider, so the one-line descriptions no longer wrap.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the ejecta curtain made of real arcs, and the Deccan numbers checked</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-ejecta-deccan-check</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-ejecta-deccan-check</guid>
+      <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The rock thrown out of the Chicxulub crater is now thousands of fragments, each on its own ballistic arc, and the familiar cone-shaped curtain appears from them on its own. The numbers about the Deccan Traps are now checked one by one against the published papers, and one of them changed the picture.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Watch the crater open: material leaves the bowl as its edge passes, the fast centre first, white-hot and cooling to dust as it flies. Where it comes down matches the earlier sketched curtain to within about a quarter, and how the amount falls off with distance matches the ejecta-blanket law, without either being fitted.&lt;/li&gt;&lt;li&gt;The asteroid now trails a glowing wake through the air (and none above 100 km, where there is no air), the fireball cools from white to orange to smoke, and the finished crater shows its rim and ring of peaks with the melt pooled inside.&lt;/li&gt;&lt;li&gt;A new table lists each published number about the Deccan with a badge saying how it was checked: its volume (0.6–1.3 million km³), that its main phase began 250–400 thousand years before the impact, and what the two dating methods say about the eruption rate.&lt;/li&gt;&lt;li&gt;One check changed the reading: earthquakes that have been followed by eruptions far away typically bring 0.01–0.1 megapascals. The impact brought the Deccan about 0.15, above that range rather than inside it.&lt;/li&gt;&lt;li&gt;An independent check that passed: Richards et al. (2015) estimated the impact put 0.1–1 joule per cubic metre of seismic energy into the upper mantle. This page&amp;#39;s model gives about 0.5 at the Deccan, without being tuned to it.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the earthquake that rang the whole planet, and whether it set off the Deccan Traps</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-earthquake</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-earthquake</guid>
+      <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The Chicxulub page now follows the impact&amp;#39;s earthquake, a magnitude 10 event larger than any ever recorded, across the planet, and asks whether it could have triggered the volcanoes erupting in India at the time. The volcano question is left open: the page shows what each explanation needs and what the numbers say, without declaring a winner.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;In the 3-D view, the P waves, S waves and slower surface waves now cross the planet as three rings. The surface waves squeeze together on the far side about an hour and a half after impact and come back. In the crater view a ripple crosses the ground at the computed size, magnified ×1000 (the view says so).&lt;/li&gt;&lt;li&gt;Where the Deccan Traps were 66 million years ago, from the plate model: 129° from the crater, 51° short of the point opposite it. The waves focused there and shook about seven times harder than the Deccan felt, so &amp;quot;the shock focused on the far side&amp;quot; does not fit them.&lt;/li&gt;&lt;li&gt;How hard the Deccan shook: roughly what a magnitude 9 earthquake does 3,100 km away. Nowhere on Earth felt less than about a tenth of a megapascal of passing stress.&lt;/li&gt;&lt;li&gt;An energy budget: the heat carried by the Deccan&amp;#39;s lava was about seven times the whole impact and a hundred million times the wave energy that reached India. An impact cannot make a flood basalt; at most it could have released magma that was already there. The eruptions had also begun some 300,000 years before the impact.&lt;/li&gt;&lt;li&gt;At Tanis, North Dakota, the ground shook about 14 minutes after impact, before the first debris fell at 17 minutes. That is the order in which the site&amp;#39;s river deposit has been read.&lt;/li&gt;&lt;li&gt;The marks under the time slider can all be clicked now. Two of them, &amp;quot;debris&amp;quot; and &amp;quot;blast&amp;quot;, were covered by their neighbours and could not be clicked before.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth-interior.html&quot;&gt;Open Inner Earth (the seismic model)&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
     <item>
@@ -386,136 +516,6 @@
       <category>New simulation</category>
       <category>Earth</category>
       <description>&lt;p&gt;Every active hurricane, typhoon and cyclone on Earth now has a full page: ranked by wind, on a map that zooms to the storms, with each storm&amp;#39;s projected 5-day track, a scrubber, and a table of which ocean basins the feeds can currently see.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The Storm Watch panel on EarthView was unreadable in the daytime light theme: storm names were drawn in pale peach on white. Every colour on its cards now has a light-theme version.&lt;/li&gt;&lt;li&gt;The page and the panel read the same feed and print the same sentences. A dead feed is never shown as a quiet ocean, and a basin whose feed is down reads &amp;quot;unknown&amp;quot;, never zero.&lt;/li&gt;&lt;li&gt;Select a storm for its details and a table of projected positions with valid times. The projection follows the storm&amp;#39;s current motion; it is not NHC&amp;#39;s or JTWC&amp;#39;s official forecast, and the page links to theirs.&lt;/li&gt;&lt;li&gt;The panel on EarthView now lists every active storm. It used to stop at five, even when its header counted more.&lt;/li&gt;&lt;li&gt;On phones the Storm Watch panel, and every button in the bottom bar, now work about two seconds into a visit instead of ten.&lt;/li&gt;&lt;li&gt;The phone sheet now sits on top of the bottom bar instead of sliding behind it, so the last storms in the list can be reached.&lt;/li&gt;&lt;li&gt;The panel on EarthView has a new ⤢ button that opens the full page, and the page links each storm back to the globe.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/storm-watch.html&quot;&gt;Open Storm Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: zoom straight down to the sea floor from space</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-globe-zoom</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-globe-zoom</guid>
-      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The sea-floor globe now zooms toward whatever is under your cursor, smoothly, from the whole planet down to 25 km above the waves, and finer depth data fades in as you come down instead of the view stopping at 1,400 km.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Scroll over a trench, a seamount or a ridge and the camera closes in on that spot; each notch eases in over a few frames.&lt;/li&gt;&lt;li&gt;Below 1,500 km a finer grid of the same data a dive uses fades in over the 25 km overview, down to a few hundred metres up close; hovering says which grid you are reading.&lt;/li&gt;&lt;li&gt;The 30× relief eases toward true scale as you come down, so the sea floor never towers over the camera, and the page prints the exaggeration in use at every height.&lt;/li&gt;&lt;li&gt;Dragging turns the globe exactly as before.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor: the globe&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: how long would it take to map the rest?</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-survey-plan</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-survey-plan</guid>
-      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;A survey simulator now works out how many ship-years it would take to map the sea floor nobody has measured. It uses the swath widths real ships actually achieved rather than a sonar&amp;#39;s rated maximum, and every assumption is a slider.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;With the default assumptions the deep ocean (below 200 m) needs about 1,550 ship-years; with no overlap, no transit and surveying all year, about 610. The often-quoted figure of about 350 is shown beside ours for comparison, not fitted to it.&lt;/li&gt;&lt;li&gt;The page says where its answer is weakest: 80 % of that ship time falls in shallower water than any of the cruises sailed, where the swath width is held rather than measured.&lt;/li&gt;&lt;li&gt;Add research ships and robot boats and watch the measured share grow year by year, then paint the plan onto the globe for any year.&lt;/li&gt;&lt;li&gt;A priority map shows where a ship would most improve on the satellite estimate: deep, unmeasured, and where the gravity data is noisiest.&lt;/li&gt;&lt;li&gt;Click twice on the globe to draw a survey line and see how many days it takes and how much never-measured sea floor it would cover.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: the plan to measure the rest&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: real survey ships, replayed beam by beam</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-ship-instrument</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-ship-instrument</guid>
-      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Twelve sites now carry a real research cruise from NOAA&amp;#39;s multibeam archive: 58.5 million soundings that you can replay as the ship maps the sea floor swath by swath. Each cruise is the one the modern global grid itself credits for that sea floor, and every file was checked against the processing software&amp;#39;s own summary before it was used.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Press Replay to watch the cruise sail its track and paint the cells its sonar reached, with the depth under the ship and the swath width live.&lt;/li&gt;&lt;li&gt;One real ping is drawn with its beams, and with the rays bent through the site&amp;#39;s own temperature cast. It also shows where the echoes would land if the sound-speed profile were ignored, which is tens of metres off at the outer beams.&lt;/li&gt;&lt;li&gt;The ship and the grid are compared cell by cell. Where the grid is built from this cruise they agree to a metre or two. Where the grid marks cells as never measured but the ship did map them, they still agree on average but scatter more.&lt;/li&gt;&lt;li&gt;A textbook model of how wide a sonar can see was tested on 8 cruises and does not predict them; the operator&amp;#39;s settings decide. The page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: the ship instrument&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: measuring the ocean floor from space, and scoring it honestly</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-from-space</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-from-space</guid>
-      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Most of the sea floor has never been reached by a ship, so its depth comes from satellites that measure the shape of the sea surface. The page now does that itself from the satellite gravity map, then checks the result against ship soundings it was never shown.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;For each of 27 sites you see three maps side by side: the gravity the satellites measured, the depth we predict from it, and where ships actually measured.&lt;/li&gt;&lt;li&gt;The test is strict: each one-degree block of ship-measured sea floor is hidden and predicted by a model that never saw it. Across 75,560 hidden cells the typical error is 525 m, against 747 m from the ship soundings alone.&lt;/li&gt;&lt;li&gt;Continuing the gravity back down to the sea floor helps for small seamounts, but in these trench-sized windows it comes out level with not doing it. The page says so.&lt;/li&gt;&lt;li&gt;In the Argentine Basin gravity adds nothing, because thick sediment buries the relief.&lt;/li&gt;&lt;li&gt;A new slider asks whether a seamount of a given height, width and depth would show up in the satellite data at all.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=ne-pacific&quot;&gt;Open Sea Floor: measuring from space&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: how much of the ocean floor has anyone actually measured?</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-measured</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-measured</guid>
-      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The globe and every dive now use SRTM15+ V2.7, the 15-arc-second grid GEBCO is built on, instead of the 2008 ETOPO1 grid. Every cell of it says whether a ship measured that depth or a satellite predicted it, and the page now adds that up.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;13.2 % of the ocean floor has had its depth fixed by a ship or a survey when counted in 460 m cells. The rest is predicted from the shape of the sea surface measured by satellites.&lt;/li&gt;&lt;li&gt;The same soundings count as 32 % in 1.9 km cells and 65 % in 9 km cells, because a coarse cell counts as measured if any sounding touched it. The page shows all three.&lt;/li&gt;&lt;li&gt;The deep trenches are the best-surveyed sea floor (28 % below 6 km); the shelves are the least (7 %), and the Southern and Arctic oceans lag at about 6–7 %.&lt;/li&gt;&lt;li&gt;A new globe layer colours the ocean by what measured it: multibeam, single-beam tracks, charts and other surveys.&lt;/li&gt;&lt;li&gt;Dives anywhere read the finer grid and say what share of the window a ship measured. If the new archive cannot be reached, a dive uses the old grid and says so.&lt;/li&gt;&lt;li&gt;The 28 named sites still use the old grid for now; a table compares their deepest points (Mariana: 10,822 m before, 11,058 m now).&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: the weight of the sediment taken off the plate</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-sediment</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-sediment</guid>
-      <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Sediment lying on a plate weighs it down, and a thick pile near a margin can look like bending. The page now removes that weight before fitting the two-thickness plate, as the published trench studies do.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Sediment thickness comes from GlobSed (Straume and others, 2019). The copy used is unofficial, so the page checks it against the sea-floor age map: the sediment thins toward young sea floor, as it should.&lt;/li&gt;&lt;li&gt;The weight is taken off with the densities in Zhang and others&amp;#39; table, so each metre of sediment deepens the sea floor by 0.57 m.&lt;/li&gt;&lt;li&gt;Fewer sections now pin down both thicknesses (16 of 72 instead of 19). Only Philippine and Izu–Bonin are quoted; Japan and Middle America drop out.&lt;/li&gt;&lt;li&gt;Where a section is pinned down, Zhang and others&amp;#39; numbers fall inside ours more often for every quantity. All three agree at 7 of 15 sections, up from 5 of 19.&lt;/li&gt;&lt;li&gt;Each section shows how much sediment it carries. If the sediment map cannot be loaded, the page says the sediment was not removed.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=philippine&quot;&gt;Open Sea Floor: Philippine Trench&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: the age of the sea floor, and the plate before it bends</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-age</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-age</guid>
-      <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The page now knows how old the sea floor under each trench is. As the published studies do, it removes the deepening that comes with age before fitting the two-thickness plate, and that is what lets the stiffer plate further from the trench show up.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Sea-floor ages come from the map of Seton and others (2020). Where it overlaps Garcia and others&amp;#39; table, the ages agree to within about 2 million years.&lt;/li&gt;&lt;li&gt;On the old plates of the western Pacific, cooling explains almost none of the tilt the earlier fit had taken up. That tilt had been standing in for the stiffer plate further out.&lt;/li&gt;&lt;li&gt;With the cooling removed, both thicknesses are pinned down at 19 of 72 cross-sections instead of 8. Four trenches can now be quoted: Philippine, Izu–Bonin, Japan and Middle America.&lt;/li&gt;&lt;li&gt;At Izu–Bonin the plate is 30 km thick near the trench and at least 38–56 km before it bends. Zhang and others give 31 and 57.&lt;/li&gt;&lt;li&gt;Each section also shows how deep a cooling plate of its age stays below 600 °C. At 8 of the 19 sections the fit asks for more than that, and the page says to read those with care.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: Izu–Bonin Trench&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: a plate that weakens as it bends</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-two-plates</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-two-plates</guid>
-      <pubDate>Mon, 23 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The trench model now includes the one both published studies use: a plate that is thinner near the trench than beyond it. The page fits it at every cross-section, says where it is needed, and checks each answer against Zhang and others (2018).&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The new plate is solved exactly. With its two thicknesses equal it becomes the earlier single-thickness plate, so the two are compared on the same sea floor.&lt;/li&gt;&lt;li&gt;A second thickness counts only when it beats one by more than chance. It does at 28 of the 72 cross-sections, and at Tonga it halves the misfit (152 m to 60 m).&lt;/li&gt;&lt;li&gt;Both thicknesses are pinned down at 8 sections. Beyond the break the data often give only a lower limit, and the page says &amp;quot;at least&amp;quot;.&lt;/li&gt;&lt;li&gt;Middle America is the one trench with three sections that agree well enough to quote: about 16 km near the trench, with a break about 30 km out.&lt;/li&gt;&lt;li&gt;At 4 of the 8 sections, Zhang and others&amp;#39; published thicknesses and break distance fall within ours (Tonga twice, Izu–Bonin, Middle America). At the other 4 they do not, and the page says so.&lt;/li&gt;&lt;li&gt;The bending chart draws the two-thickness plate beside the single-thickness one and marks where the plate breaks.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=tonga&quot;&gt;Open Sea Floor: Tonga Trench&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: the plates behind the trenches</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-plates</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-plates</guid>
-      <pubDate>Sun, 22 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The Sea Floor page now shows why each trench is where it is: the plate boundaries on the globe, which plate sinks under which and how fast, where the sunken plate goes, and a first model of the plate bending as it goes down.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Plate boundaries are drawn on the globe and on each 3D block, coloured by whether the plates there are colliding, spreading or sliding. They are Peter Bird&amp;#39;s 2003 plate model.&lt;/li&gt;&lt;li&gt;Each trench names its plates and their speed. At Tonga the Pacific plate goes under at 109 mm a year, the width of a hand; at the Mariana Trench it is 25 mm a year, coming in at a 42° slant.&lt;/li&gt;&lt;li&gt;A true-scale section shows the sunken plate from the USGS Slab2 model. Under Japan it goes down at 26°, under the Marianas at 56°, and at true scale the deepest trench on Earth is a notch.&lt;/li&gt;&lt;li&gt;New model: seaward of a trench the plate bends like a stiff sheet and pushes up a low outer rise. The page fits that curve to 500 km of sea floor at five cross-sections 80 km apart along each trench, and reads a plate thickness from it.&lt;/li&gt;&lt;li&gt;Four trenches give an answer: about 6 km at the Middle America Trench, 16 km at Kuril, 21 km at Japan and 26 km at the Aleutian. The five sections disagree by up to a factor of two along one trench, and the page prints that range beside every number.&lt;/li&gt;&lt;li&gt;Every fit is shown with its tests, and seamounts left out of a fit are shaded on the chart. Most trenches fail, the Mariana among them, and the page then draws the rejected curve and quotes no thickness.&lt;/li&gt;&lt;li&gt;Each number is shown beside two published studies of the same trench (Garcia and others 2019; Zhang and others 2018). Ours fall inside the published range for the bent plate at all four trenches, and the page also shows the published thickness of the plate before it bends, which is two to three times greater.&lt;/li&gt;&lt;li&gt;The Romanche, Cayman and Puerto Rico deeps are shown as what Bird&amp;#39;s model says they are: places where plates slide past each other, with no sinking plate.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=kuril&quot;&gt;Open Sea Floor: Kuril–Kamchatka Trench&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: a 3D globe of the ocean floor you can dive beneath</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor</guid>
-      <pubDate>Sun, 22 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;A new page shows the whole ocean floor as a relief globe. Click anywhere on the sea and dive under the surface to the bottom; at 28 trenches and abyssal plains the water on the way down is the deepest real temperature profile ever archived there.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Turn the globe, drain the ocean with one tick, and click any point of sea to read its depth. Dive there and the page loads the sea floor around it at 1.8 km detail and flies you under.&lt;/li&gt;&lt;li&gt;On the way down a readout gives your depth, the pressure, how much sunlight is left and the height of the floor below you. About 1 % of surface light remains at 115 m and none below a few hundred metres.&lt;/li&gt;&lt;li&gt;Temperature is from 221 real casts in NOAA&amp;#39;s World Ocean Database, including a 1992 cast to 10,861 m in the Mariana Trench. Where no cast lies within 150 km the page shows no temperature at all.&lt;/li&gt;&lt;li&gt;The water at the bottom of Challenger Deep is 2.46 °C, a full degree warmer than the coldest water 6 km above it. Compression alone does that, and the page shows it on the measured profile.&lt;/li&gt;&lt;li&gt;Fire the echo sounder: an echo from 10.8 km takes 13.9 seconds, and at the 1500 m/s a sounder assumes it reads about 370 m too shallow. A wide beam reads shallower still, from an echo off the trench wall.&lt;/li&gt;&lt;li&gt;Under water the sea is drawn clear and the floor is lit artificially, because real sea water lets you see only tens of metres. The page says so on the view.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Homepage: the newest simulations first</title>
-      <link>https://parkersphysics.com/recent-development.html#home-launchpad</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#home-launchpad</guid>
-      <pubDate>Sun, 22 Nov 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Platform</category>
-      <description>&lt;p&gt;The first screen of the homepage is now a launchpad: a carousel of the simulations most recently built or improved, drawn from this build log, beside six real-time simulations that are always one click away.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The carousel is this log: when an entry is added here, its simulation moves to the front of the homepage with the date and what changed.&lt;/li&gt;&lt;li&gt;Six permanent doors — Galaxy, Solar System, EarthView, Climalytix, Real-Time Mars and Sun Watch — each showing its most recent logged change.&lt;/li&gt;&lt;li&gt;The newest log entries and all five sections are listed directly under the carousel.&lt;/li&gt;&lt;li&gt;The live magnetosphere and personal sky console that used to open the homepage now have their own page.&lt;/li&gt;&lt;li&gt;A one-tap &amp;quot;Sign up with Google&amp;quot; button sits above the dashboard button: no form and no password. Signed-in visitors do not see it.&lt;/li&gt;&lt;li&gt;A strip under the headline gives the live counts: simulations, what shipped in the last 30 days, and the date of the last update.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/index.html&quot;&gt;Open Home&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/live-sky.html&quot;&gt;Open Live Sky Console&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Bz Column: the Sun&#39;s north–south field followed from L1 to the ground</title>
-      <link>https://parkersphysics.com/recent-development.html#bz-column</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#bz-column</guid>
-      <pubDate>Fri, 20 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;A new page follows the interplanetary field down through ten altitudes, from three spacecraft a million and a half kilometres upstream to fourteen observatories on the ground, and marks every value as measured, estimated or forecast. Each prediction it makes is scored in public against the simplest alternative.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The page opens on a cut through Earth from noon to midnight: each arrow is one minute of solar wind an L1 spacecraft has already measured, drawn where that wind is right now on its way in.&lt;/li&gt;&lt;li&gt;Three L1 spacecraft are kept separate and combined into one value with an error bar, instead of the single-spacecraft number most displays show.&lt;/li&gt;&lt;li&gt;USGS ground data is read once a second. A one-minute product reads the peak rate of change several times too low, and the page prints both.&lt;/li&gt;&lt;li&gt;Tested over 131 days of our own record: given the measured wind, the ring-current model beats &amp;quot;no change&amp;quot; during disturbed periods from 2 to 24 hours. As a forecast beyond about an hour it does not, and the page says so.&lt;/li&gt;&lt;li&gt;Where a prediction loses to its control it is shown as losing. On the first live day, two of them did.&lt;/li&gt;&lt;li&gt;One rung, low Earth orbit, is marked &amp;quot;not built&amp;quot;: no public instrument reports there in real time.&lt;/li&gt;&lt;li&gt;Correction: the route that feeds live observatory data to TIGA and Inner Earth was reading station coordinates from a field USGS does not send, and returned an error while USGS was healthy. It now returns all fourteen stations.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/bz.html&quot;&gt;Open Bz Column&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/tiga.html&quot;&gt;Open TIGA · Geomagnetic&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Inner Earth: live earthquakes crossing a true-radius planet</title>
-      <link>https://parkersphysics.com/recent-development.html#inner-earth</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#inner-earth</guid>
-      <pubDate>Thu, 19 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;A new page opens on the latest USGS earthquakes and draws their seismic waves travelling through the Earth to where you are, on a cutaway built from the PREM reference model. It also carries the observed magnetic field at the core, the tectonic plates and the subducting slabs in 3D.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Rays and wavefronts are traced through PREM, the standard one-dimensional Earth model, and the structure is checked against an independent seismology library.&lt;/li&gt;&lt;li&gt;Each arrival is listed with its phase, its travel time and its relative strength; where the earthquake has a published mechanism, the radiation pattern is the event&amp;#39;s own.&lt;/li&gt;&lt;li&gt;The magnetic field view is the CHAOS-8.1 field model from 1997 to now, drawn at the core–mantle boundary. It is the observed field, not a dynamo simulation.&lt;/li&gt;&lt;li&gt;Plates are Bird&amp;#39;s PB2002 boundaries with their velocities; slabs are USGS Slab2 surfaces, shown at true depth with live hypocentres.&lt;/li&gt;&lt;li&gt;A geoelectric nowcast estimates the electric field a geomagnetic disturbance induces in the ground beneath an observatory.&lt;/li&gt;&lt;li&gt;If the earthquake feed is down, no earthquake is drawn.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth-interior.html&quot;&gt;Open Inner Earth&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

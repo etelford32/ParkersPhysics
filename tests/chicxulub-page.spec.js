@@ -91,17 +91,68 @@ test('3-D stage: the asteroid comes down the reconstructed path and the hole ope
     expect(a.p.rock.x).toBeGreaterThan(0); expect(a.p.rock.z).toBeLessThan(0);          // north-east
     expect(a.p.centreY).toBeCloseTo(0, 6); expect(a.p.fireball.visible).toBe(false);
     expect(a.clock).toBe('T−8.0 s');
+    // in the air the body trails a glowing wake as long as the air it has crossed; above the air there is none
+    // (it crosses the 100 km line ~7 s before contact, so at T−8 it is still in space)
+    expect(a.p.wake.visible).toBe(false); expect(a.p.fragments.airborne).toBe(0);
+    const inAir = await at(-3); expect(inAir.p.wake.visible).toBe(true);
+    expect(inAir.p.wake.length).toBeGreaterThan(inAir.st.radiusKm); expect(inAir.p.wake.length).toBeLessThan(200);
     // after: the rock is gone, the ground at the centre is the kernel's depth, fire and curtain are up
     const b = await at(40);
     expect(b.p.rock.visible).toBe(false);
     expect(b.p.centreY).toBeCloseTo(b.hole, 4); expect(b.hole).toBeLessThan(-15);
     expect(b.p.fireball.visible).toBe(true); expect(b.p.curtain.visible).toBe(true);
     expect(b.phase).toBe('The hole opens');
+    // the curtain is made of the kernel's fragments: the count in flight is the kernel's own
+    const fr = await page.evaluate(() => { const c = window.__chicxulub, F = c.SM.ejectaFragments(c.TL, { n: 5000 }); return F.filter((f) => c.SM.fragmentAt(f, 40)).length; });
+    expect(b.p.fragments.drawn).toBe(true); expect(b.p.fragments.airborne).toBe(fr); expect(fr).toBeGreaterThan(500);
     // relief ×5 scales the ground only
     await page.locator('#chx-exag button[data-v="5"]').click();
     const c = await at(40);
     expect(c.p.centreY).toBeCloseTo(5 * b.hole, 3);
     await expect(page.locator('#chx-stage-note')).toContainText('×5');
+    // the finished basin at ×5 is drawn — the planet sphere has a hole under it (it used to swallow the floor, which read as sky) —
+    // and it casts shadows
+    const floor = await page.evaluate(() => {
+        const c = window.__chicxulub; c.stage.setSea(false); c.stage.fly('crater', { instant: true }); c.setStageTime(900); c.stage.renderNow();
+        const gl = c.stage.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4);
+        gl.readPixels(Math.floor(w / 2), Math.floor(h / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        const out = { r: px[0], b: px[2], probe: c.stage.probe() }; c.stage.setSea(true); return out;
+    });
+    expect(floor.probe.globe.holeKm).toBeGreaterThan(150); expect(floor.probe.globe.shadows).toBe(true);
+    expect(floor.r).toBeGreaterThanOrEqual(floor.b);                  // rock, not the blue of sky or planet
+    // the sea comes back: dry crater when the collapse ends, sea a day later — drawn at the kernel's level, and the
+    // same pixel without the sea is rock (the control)
+    const sea = await page.evaluate(() => {
+        const c = window.__chicxulub, S = c.SM.seaTimeline(c.TL), read = () => {
+            c.stage.fly('crater', { instant: true }); c.stage.renderNow();
+            const gl = c.stage.renderer.getContext(), px = new Uint8Array(4);
+            gl.readPixels(Math.floor(gl.drawingBufferWidth / 2), Math.floor(gl.drawingBufferHeight / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            return { r: px[0], g: px[1], b: px[2] };
+        };
+        c.setStageTime(c.TL.collapseEndS - 1); const dry = c.stage.probe().water;
+        c.setStageTime(S.inflowS + 240); const sheet = c.stage.probe().water;
+        c.setStageTime(S.inflowS + 86400); const full = c.stage.probe().water, px = read(), st = c.stage.state;
+        c.stage.setSea(false); const off = read(); c.stage.setSea(true);
+        return { dry, sheet, full, px, off, filled: st.filled, level: S.levelKm, exag: st.exaggeration, hi: c.TARGET?.waterDepthKm?.hi };
+    });
+    expect(sea.full.centreY).toBeCloseTo(sea.level * sea.exag, 2);
+    expect(sea.full.centreAlpha).toBeGreaterThan(0.5); expect(sea.filled).toBeCloseTo(1, 3);
+    expect(sea.full.wet).toBeGreaterThan(sea.dry.wet);
+    // the sloping floor, read off the drawn water: deep at the NE edge, shallow at the SW; the sheet racing in is moving water
+    expect(sea.full.deepNE).toBeGreaterThan(1.7); expect(sea.full.deepSW).toBeLessThan(0.3); expect(sea.full.deepSW).toBeGreaterThan(0.05);
+    expect(sea.sheet.flowing).toBeGreaterThan(200); expect(sea.full.flowing).toBeLessThan(sea.sheet.flowing / 4);
+    expect(sea.px.b).toBeGreaterThan(sea.px.r);                         // water over the crater
+    expect(sea.off.r).toBeGreaterThanOrEqual(sea.off.b);                // control: the same pixel without it is rock
+    // no seam through the sea: from straight above, a row across the flooded basin is even (a faded graticule line once wrote
+    // depth at opacity 0 and cut a dark line through the water — 51 counts of dip on this row before the fix)
+    const seam = await page.evaluate(() => {
+        const c = window.__chicxulub, S = c.SM.seaTimeline(c.TL); c.setStageTime(S.inflowS + 3600); c.stage.pose([0, 400, 1], [0, 0, 0]); c.stage.renderNow();
+        const gl = c.stage.renderer.getContext(), W = gl.drawingBufferWidth, Hh = gl.drawingBufferHeight, px = new Uint8Array(4 * 41);
+        gl.readPixels(Math.floor(W / 2) - 20, Math.floor(Hh * 0.55), 41, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        let mn = 999, avg = 0; for (let i = 0; i < 41; i++) { const l = px[4 * i] + px[4 * i + 1] + px[4 * i + 2]; avg += l / 41; mn = Math.min(mn, l); }
+        return avg - mn;
+    });
+    expect(seam).toBeLessThan(15);
     await page.locator('#chx-exag button[data-v="1"]').click();
     // the canvas is actually lit (not a black or blown-out frame)
     const lum = await page.evaluate(() => {
@@ -178,7 +229,13 @@ test('one clock: marks jump the time, the camera follows the story, and the plan
     await page.waitForFunction(() => window.__chicxulub.stageReady, null, { timeout: 60000 });
     const settle = () => page.waitForFunction(() => !window.__chicxulub.stage.state.flying, null, { timeout: 30000 });
     const snap = () => page.evaluate(() => { const c = window.__chicxulub; c.stage.renderNow(); return { W: { t: c.state.W.t, follow: c.state.W.follow, view: c.state.W.view }, p: c.stage.probe(), st: c.stage.state, fr: c.SM.frontsAt(c.state.W.t), slider: Number(document.getElementById('chx-time').value) }; });
-    await expect(page.locator('#chx-clock-marks button')).toHaveCount(9);
+    await expect(page.locator('#chx-clock-marks button')).toHaveCount(10);   // the scene's 9 + the antipode
+    // every mark is the topmost element at its own centre (a lower row's box once covered the labels above it)
+    await page.locator('#chx-clock').scrollIntoViewIfNeeded();
+    const covered = await page.evaluate(() => [...document.querySelectorAll('#chx-clock-marks button')].filter((b) => {
+        const q = b.getBoundingClientRect(), c = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return !(c === b || b.contains(c));
+    }).map((b) => b.dataset.ev));
+    expect(covered).toEqual([]);
     // a mark sets the clock to the kernel's own event time and the slider to its position
     await page.locator('#chx-clock-marks button[data-ev="crater"]').click();
     await settle();
@@ -193,12 +250,12 @@ test('one clock: marks jump the time, the camera follows the story, and the plan
     s = await snap();
     expect(s.W.view).toBe('planet'); expect(s.p.camera[1]).toBeGreaterThan(5000);
     expect(s.p.up).toEqual([0, 1, 0]);
-    expect(s.p.fronts.seismic.visible).toBe(false);                   // already right round the planet
+    expect(s.p.fronts.P.visible).toBe(false);                         // P waves already right round the planet
     expect(s.p.fronts.tsunami.visible).toBe(true); expect(s.p.fronts.blast.visible).toBe(true);
     const R = 6371, ang = (f) => Math.acos((f.y + R) / Math.hypot(f.x, f.y + R, f.z)) * R;
     expect(ang(s.p.fronts.tsunami) / s.fr.tsunami.km).toBeCloseTo(1, 2);
     expect(ang(s.p.fronts.blast) / s.fr.blast.km).toBeCloseTo(1, 2);
-    await expect(page.locator('#chx-stage-kv')).toContainText('shaking right round the planet');
+    await expect(page.locator('#chx-stage-kv')).toContainText('P right round the planet');
     const bright = s.p.globe.tint;
     // the dark years: the planet is drawn dimmer (never black) and the readout carries the number
     await page.locator('#chx-clock-marks button[data-ev="dark"]').click();
@@ -230,5 +287,308 @@ test('one clock: marks jump the time, the camera follows the story, and the plan
     expect((await snap()).W.follow).toBe(false);
     expect(box.width).toBeGreaterThan(200);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('the earthquake and the volcanoes: drawn from seismic.js / volcanism.js, the ripple and the Deccan on the stage', async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = await boot(page);
+    await expect(page.locator('#chx-quake-tiles .chx-tile')).toHaveCount(5);
+    const k = await page.evaluate(() => { const b = window.__chicxulub.quake(); return { M: b.q.magnitude, n: b.places.length, deccanDeg: b.assess.geometry.deg, gain: b.assess.antipodeGain }; });
+    await expect(page.locator('#chx-quake-tiles .chx-tile').first()).toContainText(`M ${k.M.toFixed(1)}`);
+    await expect(page.locator('#chx-quake-sites tbody tr')).toHaveCount(k.n);
+    await expect(page.locator('#chx-quake-sites')).toContainText(`${Math.round(k.deccanDeg)}° from the crater`);
+    await expect(page.locator('#chx-readings .chx-reading')).toHaveCount(3);
+    // the published record: one row per number, each with its badge; only the magma constants unchecked
+    await expect(page.locator('#chx-deccan-record tbody tr')).toHaveCount(8);
+    await expect(page.locator('#chx-deccan-record .chx-badge.ok')).toHaveCount(7);
+    await expect(page.locator('#chx-deccan-record tr[data-row="magma"] .chx-badge.no')).toHaveCount(1);
+    // the dust and vortex models' recalled numbers: one row each, the badges are the kernels' own flags
+    await expect(page.locator('#chx-air-record tbody tr')).toHaveCount(19);
+    await expect(page.locator('#chx-air-record .chx-badge.ok')).toHaveCount(10);
+    for (const id of ['bd-split', 'kzz-trop', 'ir', 'kyy-strat', 'kyy-trop', 'vortex-contrast', 'vortex-barrier', 'vortex-onset', 'start-cap'])
+        await expect(page.locator(`#chx-air-record tr[data-row="${id}"] .chx-badge.no`)).toHaveCount(1);
+    await expect(page.locator('#chx-air-record-note')).toContainText('10 of 19 numbers');
+    await expect(page.locator('#chx-readings [data-reading="acceleration"]')).toContainText('Richards et al. (2015)');
+    await expect(page.locator('#chx-readings [data-reading="antipode"]')).toContainText(`${k.gain.toFixed(0)}× harder`);
+    await expect(page.locator('#chx-stress svg circle[data-tip]')).toHaveCount(k.n);
+    await expect(page.locator('#chx-energy svg rect')).toHaveCount(4);
+    // the stage: a ripple crosses the ground while the surface waves pass, and stops with "Show shaking" off
+    await page.waitForFunction(() => window.__chicxulub.stageReady);
+    test.skip(!(await page.evaluate(() => !!window.__chicxulub.stage)), 'no WebGL here');
+    const at = (t) => page.evaluate((tt) => { const c = window.__chicxulub; c.setFollow(false); c.setStageTime(tt); return { p: c.stage.probe(), st: c.stage.state }; }, t);
+    let s = await at(150);
+    expect(s.st.shaking).toBe(true); expect(s.p.ripple).toBeGreaterThan(0.5);
+    await expect(page.locator('#chx-stage-note')).toContainText(`shaking drawn ×${s.st.shakeX}`);
+    await page.locator('#chx-shake').click();
+    s = await at(150);
+    expect(s.st.shaking).toBe(false);
+    await expect(page.locator('#chx-stage-note')).not.toContainText('shaking drawn');
+    // the Deccan marker lights while its surface waves pass, and sits at its 66 Ma distance on the globe
+    const dec = await page.evaluate(() => window.__chicxulub.quake().places.find((p) => p.key === 'deccan'));
+    s = await at(dec.w.rS + dec.w.trainS / 2);
+    const d = s.p.sites.find((x) => x.key === 'deccan'), R = 6371;
+    expect(d.lit).toBe(true);
+    expect(Math.acos((d.y + R) / Math.hypot(d.x, d.y + R, d.z)) * R / dec.rKm).toBeCloseTo(1, 2);
+    s = await at(dec.w.rS - 60);
+    expect(s.p.sites.find((x) => x.key === 'deccan').lit).toBe(false);
+    expect(errors).toEqual([]);
+});
+
+test('the air and the dust: drawn from atmosphere.js — the tunnel, the plume up it, the veil from far out only', async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = await boot(page);
+    await expect(page.locator('#chx-air-tiles .chx-tile')).toHaveCount(5);
+    const k = await page.evaluate(() => { const { AT, SM } = window.__chicxulub, d = AT.dustModel(); return { darkYr: d.darkEndS / SM.YEAR_S, tau0: d.tau0 }; });
+    await expect(page.locator('#chx-air-tiles .chx-tile').last()).toContainText(`${k.darkYr.toFixed(1)} yr`);
+    await expect(page.locator('#chx-air-note')).toContainText(Math.round(k.tau0).toLocaleString('en-US'));
+    await expect(page.locator('#chx-dust svg path')).toHaveCount(4);
+    await page.waitForFunction(() => window.__chicxulub.stageReady);
+    test.skip(!(await page.evaluate(() => !!window.__chicxulub.stage)), 'no WebGL here');
+    const at = (t, view) => page.evaluate(async ([tt, v]) => {
+        const c = window.__chicxulub; c.setFollow(false); c.setStageTime(tt); if (v) c.stage.fly(v, { instant: true });
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return c.stage.probe();
+    }, [t, view]);
+    let p = await at(-2);
+    expect(p.plume.visible).toBe(false); expect(p.tunnel.visible).toBe(false);
+    p = await at(8, 'approach');
+    const want = await page.evaluate(() => { const { AT, SM, TL } = window.__chicxulub, s = AT.plumeState(TL, 8); return Math.min(s.headKm, 3 * SM.REFERENCE.karmanKm / Math.sin(TL.angleDeg * Math.PI / 180)) * 0.92; });
+    expect(p.plume.visible).toBe(true); expect(p.tunnel.visible).toBe(true);
+    expect(p.plume.headKm / want).toBeCloseTo(1, 3);
+    // the head goes UP the tunnel: back along the path the body came down
+    const dir = await page.evaluate(() => window.__chicxulub.SM.travelDirection(window.__chicxulub.TL));
+    expect(p.plume.head[1]).toBeGreaterThan(0);
+    expect(p.plume.head[0] * -dir.east + p.plume.head[2] * dir.north).toBeGreaterThan(0);
+    // the veil: thick an hour in, seen from the planet view; never drawn as a ceiling over the crater
+    p = await at(3600, 'planet');
+    expect(p.veil.visible).toBe(true); expect(p.veil.alpha).toBeGreaterThan(0.5); expect(p.veil.light).toBeLessThan(1e-6);
+    p = await at(3600, 'crater');
+    expect(p.veil.visible).toBe(false);
+    // gone once the dust is down (the column's clearing, 4.7 yr; the veil follows the column once it has run)
+    await page.waitForFunction(() => window.__chicxulub.column?.run);
+    p = await at(8 * 3.156e7, 'planet');
+    expect(p.veil.column).toBe(true);
+    expect(p.veil.alpha).toBeLessThan(0.01); expect(p.veil.visible).toBe(false);
+    expect(errors).toEqual([]);
+});
+
+test('the dust in the air over time: maps, profile and veil drawn from dust-column.js', async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.column?.run);
+    const k = await page.evaluate(() => { const r = window.__chicxulub.column.run, Y = window.__chicxulub.SM.YEAR_S; return { dark: r.darkEndS / Y, clear: r.clearS / Y, pk: Math.max(...r.peakDT) }; });
+    const tiles = page.locator('#chx-col-tiles .chx-tile');
+    await expect(tiles).toHaveCount(4);
+    await expect(tiles.nth(0)).toContainText(`${k.dark.toFixed(1)} yr`);
+    await expect(tiles.nth(1)).toContainText(`${k.clear.toFixed(1)} yr`);
+    await expect(tiles.nth(2)).toContainText(`+${Math.round(k.pk)} °C`);
+    await expect(page.locator('#chx-col-map svg image')).toHaveCount(2);
+    // the profile follows the slider: before the impact there is no dust, a year in there is
+    const prof = (t) => page.evaluate(async (tt) => { window.__chicxulub.setStageTime(tt); await new Promise((r) => requestAnimationFrame(r)); return { head: document.querySelector('#chx-col-prof svg text:nth-of-type(5)')?.textContent ?? document.getElementById('chx-col-prof').textContent, now: document.getElementById('chx-col-now').getAttribute('visibility'), x: Number(document.getElementById('chx-col-now').getAttribute('x1')) }; }, t);
+    const p0 = await prof(-5), p1 = await prof(3.156e7), p2 = await prof(2 * 3.156e7);
+    expect(p0.now).toBe('hidden'); expect(p1.now).toBe('visible');
+    expect(p2.x).toBeGreaterThan(p1.x);
+    await expect(page.locator('#chx-col-prof')).toContainText('after');
+    // the lofting cases arrive (worker, or inline) and the clear-sky time grows with the share of heat into rising
+    await page.waitForFunction(() => window.__chicxulub.column?.loft, null, { timeout: 120_000 });
+    const lofts = await page.evaluate(() => window.__chicxulub.column.loft.map((c) => c.clearS));
+    expect(lofts[0]).toBeGreaterThan(k.clear * 3.156e7); expect(lofts[1]).toBeGreaterThan(lofts[0]);
+    await expect(page.locator('#chx-loft svg path')).toHaveCount(4);
+    await expect(page.locator('#chx-col-note')).toContainText('a column cannot answer');
+    // hover reads the map back
+    await page.locator('#chx-col-map').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chx-col-hit').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.2);
+    await expect(page.locator('#chx-col-read')).toContainText('km up: dust');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('the dust across latitudes: maps, darkness by band, the return flow and a banded veil, from dust-zonal.js', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.zonal?.main, null, { timeout: 120_000 });
+    const k = await page.evaluate(() => { const r = window.__chicxulub.zonal.main, Y = window.__chicxulub.SM.YEAR_S; return { dark: r.darkEndS / Y, J: r.J, bands: r.bandDarkEndS.map((x) => x / Y) }; });
+    expect(k.J).toBe(18);
+    await expect(page.locator('#chx-lat-tiles .chx-tile').nth(0)).toContainText(`${k.dark.toFixed(1)} yr`);
+    expect(Math.max(k.bands[0], k.bands[17])).toBeGreaterThan(1.3 * Math.max(k.bands[8], k.bands[9]));
+    await expect(page.locator('#chx-lat-map svg image')).toHaveCount(1);
+    // the slice follows the slider: its heading names the time, and the latitude map's now line moves right
+    const at = (t) => page.evaluate(async (tt) => { window.__chicxulub.setStageTime(tt); await new Promise((r) => requestAnimationFrame(r)); return { head: document.querySelector('#chx-lat-slice svg')?.textContent ?? '', now: document.getElementById('chx-lat-now').getAttribute('visibility'), x: Number(document.getElementById('chx-lat-now').getAttribute('x1')) }; }, t);
+    const a0 = await at(-5), a1 = await at(3.156e7), a2 = await at(4 * 3.156e7);
+    expect(a0.now).toBe('hidden'); expect(a1.now).toBe('visible'); expect(a2.x).toBeGreaterThan(a1.x);
+    expect(a0.head).toContain('at the impact'); expect(a2.head).toContain('after');
+    expect(await page.locator('#chx-lat-slice svg g path').count()).toBeGreaterThan(10);
+    // the other runs arrive; the return flow weakens the lift, the single column lifts most
+    await page.waitForFunction(() => { const z = window.__chicxulub.zonal; return z.noBD && z.cap && z.loft && z.loftNoReturn && window.__chicxulub.column?.loft; }, null, { timeout: 200_000 });
+    const L = await page.evaluate(() => { const z = window.__chicxulub.zonal; return { lc: z.loft.clearS, ln: z.loftNoReturn.clearS ?? 1e12, c3: window.__chicxulub.column.loft.find((c) => c.loft === 0.3).clearS, bd: z.main.darkEndS, nobd: z.noBD.darkEndS }; });
+    expect(L.lc).toBeLessThan(L.ln); expect(L.ln).toBeLessThan(L.c3); expect(L.bd).toBeGreaterThan(L.nobd);
+    await expect(page.locator('#chx-lat-dark svg path')).toHaveCount(3);
+    await expect(page.locator('#chx-lat-loft .chx-tile')).toHaveCount(4);
+    await expect(page.locator('#chx-lat-note')).toContainText('does not explain');
+    // the stage veil carries the bands, darker toward the poles at 3 years
+    await page.evaluate(() => window.__chicxulub.setStageTime(3 * 3.156e7));
+    await page.waitForFunction(() => window.__chicxulub.stage?.probe().veil.bands === 18, null, { timeout: 30_000 });
+    const ba = await page.evaluate(() => window.__chicxulub.stage.probe().veil.bandAlpha);
+    expect(ba[0]).toBeGreaterThan(ba[9]); expect(ba[17]).toBeGreaterThan(ba[8]);
+    // hover reads both charts back
+    await page.locator('#chx-lat-map').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chx-lat-hit').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
+    await expect(page.locator('#chx-lat-read')).toContainText('optical depth');
+    await page.locator('#chx-lat-dark').scrollIntoViewIfNeeded();
+    const b2 = await page.locator('#chx-lat-dhit').boundingBox();
+    await page.mouse.move(b2.x + b2.width * 0.5, b2.y + b2.height * 0.5);
+    await expect(page.locator('#chx-lat-dark-read')).toContainText('the model:');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('the polar vortexes: the contrast over ten years, the wall on the slice and the ring on the stage follow the season', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    // every background run must have landed: each one redraws the chart, and a redraw mid-hover detaches the element under the mouse
+    await page.waitForFunction(() => { const z = window.__chicxulub.zonal; return z?.main?.vortexKN && ['noVortex', 'noSeasons', 'noBD', 'cap', 'loft', 'loftNoReturn'].every((k) => z[k]); }, null, { timeout: 180_000 });
+    await expect(page.locator('#chx-vx svg path')).toHaveCount(4);             // two lines in each of two panels
+    await expect(page.locator('#chx-vx-tiles .chx-tile')).toHaveCount(4);
+    await expect(page.locator('#chx-vx-note')).toContainText('recalled numbers');
+    // the barrier numbers come from the kernel: held in more than twice as well with the vortex
+    const bar = await page.evaluate(() => { const m = document.getElementById('chx-vx-note').textContent.match(/stays (\d+) % put behind it and only (\d+) %/); return m ? [Number(m[1]), Number(m[2])] : null; });
+    expect(bar).not.toBeNull(); expect(100 - bar[0]).toBeLessThan((100 - bar[1]) / 3);
+    // the slice: January (northern winter) has the northern wall, July the southern one
+    const walls = (t) => page.evaluate(async (tt) => { window.__chicxulub.setStageTime(tt); await new Promise((r) => requestAnimationFrame(r)); const xs = [...document.querySelectorAll('#chx-lat-slice svg line')].filter((l) => l.getAttribute('stroke') === '#bfe0ff').map((l) => Number(l.getAttribute('x1'))); const mid = Number(document.querySelector('#chx-lat-slice svg image').getAttribute('x')) + Number(document.querySelector('#chx-lat-slice svg image').getAttribute('width')) / 2; return { n: xs.filter((x) => x > mid).length, s: xs.filter((x) => x < mid).length }; }, t);
+    const Y = 3.156e7, jan = await walls(0.83 * Y), jul = await walls(1.33 * Y);
+    expect(jan).toEqual({ n: 1, s: 0 }); expect(jul).toEqual({ n: 0, s: 1 });
+    // negative control: a run with no vortex draws no wall
+    const off = await page.evaluate(async () => { const z = window.__chicxulub.zonal, keep = z.main.vortexAt; z.main.vortexAt = null; window.__chicxulub.setStageTime(0.83 * 3.156e7 + 1); await new Promise((r) => requestAnimationFrame(r)); const n = [...document.querySelectorAll('#chx-lat-slice svg line')].filter((l) => l.getAttribute('stroke') === '#bfe0ff').length; z.main.vortexAt = keep; return n; });
+    expect(off).toBe(0);
+    // the chart reads back, and its now line follows the slider
+    await page.locator('#chx-vx').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chx-vx-hit').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.085, box.y + box.height * 0.2);
+    await expect(page.locator('#chx-vx-read')).toContainText('north: contrast');
+    expect(await page.evaluate(() => document.getElementById('chx-vx-now').getAttribute('visibility'))).toBe('visible');
+    // the stage: a ring about the northern pole in January, about the southern one in July
+    await page.waitForFunction(() => window.__chicxulub.stageReady);
+    if (await page.evaluate(() => !!window.__chicxulub.stage)) {
+        await page.waitForFunction(() => window.__chicxulub.stage.probe().veil.bands === 18, null, { timeout: 30_000 }).catch(() => {});
+        await page.locator('#chx-stage').scrollIntoViewIfNeeded();         // the stage draws only while on screen
+        const ring = (t) => page.evaluate(async (tt) => { const c = window.__chicxulub; c.setFollow(false); c.setStageTime(tt); c.stage.fly('planet', { instant: true }); for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r)); return c.stage.probe().vortex; }, t);
+        const rj = await ring(0.83 * Y), rl = await ring(1.33 * Y);
+        expect(rj.north).toBeGreaterThan(0.9); expect(rj.south).toBe(0); expect(rj.ringsVisible).toEqual([true, false]);
+        expect(rl.south).toBeGreaterThan(0.9); expect(rl.ringsVisible).toEqual([false, true]);
+        // negative control: the same veil with no vortex in the run draws no ring
+        const r0 = await page.evaluate(async () => { const c = window.__chicxulub, m = c.zonal.main, keep = m.vortexAt; m.vortexAt = null; c.setStageTime(0.83 * 3.156e7 + 2); for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r)); const v = c.stage.probe(); m.vortexAt = keep; return { rings: v.vortex.ringsVisible, veil: v.veil.visible }; });
+        expect(r0.veil).toBe(true); expect(r0.rings).toEqual([false, false]);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('the overturning\'s seasons: each pole sinks in its own winter, drawn from dust-zonal.js against the run without seasons', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.zonal?.main?.wEqMms && window.__chicxulub.zonal?.noSeasons?.wEqMms, null, { timeout: 120_000 });
+    await expect(page.locator('#chx-bd svg path')).toHaveCount(5);              // three lines + two dashed no-season lines
+    await expect(page.locator('#chx-bd-note')).toContainText('without them');
+    // the note's numbers are the runs' own
+    const note = await page.evaluate(() => { const z = window.__chicxulub.zonal, Y = 3.156e7, t = document.getElementById('chx-bd-note').textContent; return { t, dark: (z.main.darkEndS / Y).toFixed(2), dark0: (z.noSeasons.darkEndS / Y).toFixed(2) }; });
+    expect(note.t).toContain(`dark for ${note.dark} years (${note.dark0} without them)`);
+    // the readout in the first northern winter: the north pole sinks far harder than the south
+    await page.locator('#chx-bd').scrollIntoViewIfNeeded();
+    const box = await page.locator('#chx-bd-hit').boundingBox();
+    await page.mouse.move(box.x + box.width * (0.83 / 3), box.y + box.height * 0.5);
+    await expect(page.locator('#chx-bd-read')).toContainText('northern winter');
+    const sink = await page.evaluate(() => { const m = document.getElementById('chx-bd-read').textContent.match(/north pole sinking ([\d.]+) · south pole (?:sinking|rising) ([\d.]+)/); return m ? [Number(m[1]), Number(m[2])] : null; });
+    expect(sink).not.toBeNull(); expect(sink[0]).toBeGreaterThan(5 * sink[1]);
+    // negative control: the run without seasons sinks the same at both poles all year
+    const flat = await page.evaluate(() => { const r = window.__chicxulub.zonal.noSeasons, i = r.indexAt(0.83 * 3.156e7); return [r.wNorthMms[i], r.wSouthMms[i]]; });
+    expect(Math.abs(flat[0] - flat[1])).toBeLessThan(0.02 * Math.abs(flat[0]));
+    // the now line follows the slider and leaves the chart past three years
+    const vis = (t) => page.evaluate(async (tt) => { window.__chicxulub.setStageTime(tt); await new Promise((r) => requestAnimationFrame(r)); return document.getElementById('chx-bd-now').getAttribute('visibility'); }, t);
+    expect(await vis(1.0 * 3.156e7)).toBe('visible'); expect(await vis(5 * 3.156e7)).toBe('hidden');
+    expect(errors).toEqual([]);
+});
+
+test('the dust veil from space is lit by the undimmed Sun: a bright day side and a dark night side however dark it is underneath', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.stageReady && window.__chicxulub.zonal?.main, null, { timeout: 180_000 });
+    if (!(await page.evaluate(() => !!window.__chicxulub.stage))) return;
+    await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
+    await page.locator('#chx-stage').scrollIntoViewIfNeeded();
+    // left / right halves of the drawn ball, at 120 days (darkest under the dust); the Sun is up and to the left
+    const halves = async () => {
+        await page.evaluate(async () => { const c = window.__chicxulub; c.setFollow(false); c.setStageTime(120 * 86400); c.stage.fly('planet', { instant: true }); for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r)); });
+        const bb = await page.locator('#chx-stage').boundingBox(); const buf = await page.screenshot({ clip: bb, animations: 'allow', timeout: 60_000 });
+        return page.evaluate(async (b64) => {
+            const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+            const cv = new OffscreenCanvas(img.width, img.height), g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+            const d = g.getImageData(0, 0, img.width, img.height).data, W = img.width, H = img.height;
+            let x0 = W, x1 = 0; const row = Math.round(H * 0.5);
+            for (let x = 0; x < W; x++) { const i = 4 * (row * W + x); if (d[i] + d[i + 1] + d[i + 2] > 45) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }
+            const mean = (a, b) => { let s = 0, n = 0; for (let y = row - 20; y <= row + 20; y++) for (let x = a; x < b; x++) { const i = 4 * (y * W + x); s += d[i] + d[i + 1] + d[i + 2]; n++; } return s / n / 3; };
+            const w = x1 - x0; return { w, left: mean(x0 + Math.round(w * 0.1), x0 + Math.round(w * 0.3)), right: mean(x1 - Math.round(w * 0.3), x1 - Math.round(w * 0.1)) };
+        }, buf.toString('base64'));
+    };
+    const lit = await halves();
+    expect(lit.w).toBeGreaterThan(100);
+    expect(lit.left).toBeGreaterThan(60);                    // sunlit dust, though the ground beneath gets < 0.1 % of the light
+    // negative control: light the veil from the right instead and the sunward (left) side goes to night
+    await page.evaluate(() => window.__chicxulub.stage.setVeilSun([620, 230, 160]));
+    const flip = await halves();
+    expect(lit.left).toBeGreaterThan(2 * flip.left);
+    expect(flip.right).toBeGreaterThan(lit.right);
+    await page.evaluate(() => window.__chicxulub.stage.setVeilSun(null));
+    expect(errors).toEqual([]);
+});
+
+test('the 66 Ma continents: the plate model\'s crust is laid on the globe where the map puts it, and the toggle takes it away', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.stageReady && window.__chicxulub.landState, null, { timeout: 180_000 });
+    if (!(await page.evaluate(() => !!window.__chicxulub.stage))) return;
+    expect(await page.evaluate(() => window.__chicxulub.landState)).toBe('loaded');
+    await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
+    await page.locator('#chx-stage').scrollIntoViewIfNeeded();
+    const land = await page.evaluate(() => window.__chicxulub.stage.probe().land);
+    expect(land.rings).toBe(420);
+    expect(Math.abs(land.coverage - 1)).toBeLessThan(0.005);              // three's triangulation covers exactly the crust
+    expect(land.landShare).toBeGreaterThan(0.3); expect(land.landShare).toBeLessThan(0.45);
+    expect(land.coastSegments).toBeGreaterThan(5000);
+    // a point inside South America's crust and a point in open ocean, from the baked map itself, before impact (no dust)
+    const pts = await page.evaluate(async () => {
+        const PM = await import('/js/chicxulub/paleo-map.js');
+        const M = PM.decodeMap(await (await fetch('/data/chicxulub/paleo-map-66.json')).json());
+        const inAny = (d, b) => M.rings.some((r) => PM.contains(r.pts, d, b));
+        const c = window.__chicxulub; c.setFollow(false); c.setStageTime(-5); c.stage.fly('planet', { instant: true });
+        for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+        const ok = (d, b, want) => { const s = c.stage.screenAt(d, b); return s.facing && inAny(d, b) === want && [-1, 0, 1].every((i) => [-1, 0, 1].every((j) => inAny(d + i, b + 3 * j) === want)) ? s : null; };
+        let landPt = null, seaPt = null;
+        for (let d = 25; d <= 60 && !landPt; d += 1) for (let b = 100; b <= 170 && !landPt; b += 5) landPt = ok(d, b, true) && { d, b, ...c.stage.screenAt(d, b) };
+        for (let d = 20; d <= 60 && !seaPt; d += 1) for (let b = 190; b <= 260 && !seaPt; b += 5) seaPt = ok(d, b, false) && { d, b, ...c.stage.screenAt(d, b) };
+        return { landPt, seaPt };
+    });
+    expect(pts.landPt).toBeTruthy(); expect(pts.seaPt).toBeTruthy();
+    const colours = async () => {
+        await page.evaluate(async () => { window.__chicxulub.stage.renderNow(); for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); });
+        const bb = await page.locator('#chx-stage').boundingBox(); const buf = await page.screenshot({ clip: bb, animations: 'allow', timeout: 60_000 });
+        return page.evaluate(async ([b64, P]) => {
+            const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+            const cv = new OffscreenCanvas(img.width, img.height), g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+            const at = (p) => { const d = g.getImageData(Math.round(p.x) - 2, Math.round(p.y) - 2, 5, 5).data; let r = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; b += d[i + 2]; } return { r: r / 25, b: b / 25 }; };
+            return { land: at(P.landPt), sea: at(P.seaPt) };
+        }, [buf.toString('base64'), pts]);
+    };
+    const on = await colours();
+    expect(on.land.r).toBeGreaterThan(on.land.b);                          // tan crust
+    expect(on.sea.b).toBeGreaterThan(on.sea.r);                            // blue ocean
+    // negative control: with the continents switched off the same land point is ocean blue
+    await page.evaluate(() => window.__chicxulub.stage.setLand(false));
+    const off = await colours();
+    expect(off.land.b).toBeGreaterThan(off.land.r);
+    expect(await page.evaluate(() => window.__chicxulub.stage.probe().land.visible)).toBe(false);
+    await page.evaluate(() => window.__chicxulub.stage.setLand(true));
     expect(errors).toEqual([]);
 });
