@@ -96,6 +96,8 @@ const EXCLUDE = new Map([
    'copied satellite-operator/ into build/web, so it has never existed in production. ' +
    'The /satellite-operator, /satellite-operators and /for-operators rewrites now point ' +
    'at for-operators.html. Kept on disk, out of the index.'],
+  ['cesm-kpg/render/soot-globe.html',
+   'offline CESM render page for headless captures (needs a local bake); not a site page'],
 ]);
 
 /* Directories deploy.yml copies into build/web. Anything else is not in

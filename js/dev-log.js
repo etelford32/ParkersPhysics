@@ -214,7 +214,7 @@ export const DEV_LOG = [
       ],
       links: [{ href: 'validation.html', label: 'Validation record' }, { href: 'index.html', label: 'Homepage' }] },
     { id: 'chicxulub-continents-66ma', date: '2026-12-20', pr: null,
-      title: 'Chicxulub: the continents of 66 million years ago on the planet', kind: 'feature',
+      title: 'Chicxulub: the continents of 66 million years ago on the planet', kind: 'layer',
       section: 'earth-orbit', icon: 'volcano',
       summary: 'Zoom out on the Chicxulub stage and the planet now shows where the plate model puts the continents at the moment of impact, with today\'s coastlines carried back on their plates. India sits far south of Asia, and the Deccan Traps marker lands on it. The shapes are continental crust, much of it under shallow sea then.',
       highlights: [
