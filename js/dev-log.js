@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-sky-from-inside', date: '2026-12-22', pr: null,
+      title: 'EarthView: a real sky, and haze that grows with distance, close to the ground', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Flying low over the 3D terrain used to show a black, starry sky in broad daylight, and the ground was buried under haze meant for a view from orbit. EarthView now draws the sky from inside the atmosphere, blue by day and red at sunset, and hazes the ground by how much air really lies between you and it, so near hills are clear and distant ridges fade into the horizon.',
+      highlights: [
+          'The sky and the haze come from one model of the same air, so a distant ridge fades into exactly the colour of the sky behind it.',
+          'Looking straight down, the imagery is shown as before; from orbit nothing changes.',
+          'Add ?sky=0 to the address to compare with the old view.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-cloud-shadows', date: '2026-12-22', pr: null,
       title: 'EarthView: cloud shadows that fall where the clouds really cast them', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',

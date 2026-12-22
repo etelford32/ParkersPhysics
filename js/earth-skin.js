@@ -33,6 +33,7 @@ import { EARTH_LIGHT_GLSL } from './earth-surface-light.js';
 import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
 import { OVATION_DISPLAY_GLSL_EARTH } from './ovation-grid.js';
 import { CLOUD_SHADOW } from './cloud-shadow.js';
+import { EARTH_SKY_GLSL } from './earth-sky.js';
 import { CLOUD_BASE_GLSL, CLOUD_UNDERSIDE_GLSL, DECK_SHELL_GLSL } from './weather-derived.js';
 
 // ── Version-pinned CDN — avoids broken URLs from three-globe package updates ──
@@ -464,6 +465,15 @@ float cloudShadowShade(vec3 N_sphere) {
     return shade;
 }
 
+#ifdef EARTH_SKY_INSIDE
+// ── The haze in front of the ground seen from INSIDE the atmosphere (plan 4.1,
+// js/earth-sky.js). u_ap_inside is the page's camera-altitude weight: 1 below
+// 60 km, 0 above 100 km, where the orbit rule (elBeamRel / elPathRadiance of the
+// view angle at the ground) is unchanged.
+uniform float u_ap_inside;
+${EARTH_SKY_GLSL}
+#endif
+
 #ifdef EARTH_CLOUD_SHADOW_MAP
 // ── Cloud shadows from the cloud field (plan 4.3, js/cloud-shadow-map.js) ──
 // The Sun's beam transmittance exp(-tau) from this ground point up through
@@ -619,7 +629,20 @@ void main() {
 
     // Aerial perspective: the view path dims the ground and adds the
     // sunlit air in front of it (haze to the limb, red twilight band).
-    base = base * elBeamRel(muV) + elPathRadiance(muS, muV, dot(-L, V));
+    vec3 viewT = elBeamRel(muV);
+    vec3 viewS = elPathRadiance(muS, muV, dot(-L, V));
+#ifdef EARTH_SKY_INSIDE
+    // From inside the atmosphere the view path is the segment camera → ground,
+    // marched by the sky's own function, kept in excess of the vertical column
+    // from the ground up to the camera (nadir = the imagery as published).
+    if (u_ap_inside > 0.0) {
+        vec3 tIn;
+        vec3 sIn = esGroundHaze(cameraPosition * ES_R, vWorldPos * ES_R, L, ES_GROUND_STEPS, tIn);
+        viewT = mix(viewT, tIn, u_ap_inside);
+        viewS = mix(viewS, sIn, u_ap_inside);
+    }
+#endif
+    base = base * viewT + viewS;
 
     // ── Emitters and overlays: after the lighting, never dimmed by it ──
     // Each legacy space-weather glow was multiplied by the old lighting
@@ -1777,6 +1800,9 @@ void main() {
 export const ATM_FRAG = /* glsl */`
 precision highp float;
 uniform vec3 u_sun_dir;
+#ifdef ATM_FADE
+uniform float u_atm_fade;   // earth.html: 0 inside the atmosphere, where the sky pass takes over (plan 4.1)
+#endif
 varying vec3 vWorldNormal;
 varying vec3 vViewDir;
 
@@ -1855,6 +1881,9 @@ void main() {
     alpha = clamp(alpha, 0.0, 1.0);
 
     gl_FragColor = vec4(col * rim * 1.6, alpha);
+#ifdef ATM_FADE
+    gl_FragColor *= u_atm_fade;
+#endif
 }`;
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -2252,6 +2281,7 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_cshadow:   { value: _blackTex() },
         u_cs_bounds: { value: new THREE.Vector4(-180, -90, 360, 180) },
         u_cs_on:     { value: 0 },
+        u_ap_inside: { value: 0 },                // plan 4.1 (EARTH_SKY_INSIDE only; js/earth-sky.js)
         u_sun_dir_obj:  { value: sunDir.clone() },
         u_time:         { value: 0 },
         u_kp:           { value: 0 },

@@ -1,6 +1,6 @@
 # EarthView — terrain and close-zoom plan
 
-*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet; PHASE 2 SLICE 1 (the 30 m HLS median tier) BUILT on 2026-12-21 (status blocks below); 4.2 SLICE 1 (soft per-pixel terrain shadows) and 4.3 (cloud shadows from the cloud field) BUILT on 2026-12-22; the rest of Phases 2–5 are PLAN.*
+*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet; PHASE 2 SLICE 1 (the 30 m HLS median tier) BUILT on 2026-12-21 (status blocks below); 4.1 (the sky and the haze from inside the atmosphere), 4.2 SLICE 1 (soft per-pixel terrain shadows) and 4.3 (cloud shadows from the cloud field) BUILT on 2026-12-22; the rest of Phases 2–5 are PLAN.*
 
 > **Phase 0 status (2026-12-20)** — gates: `node tests/earth-detail-inset.mjs tests/earth-drainage.mjs`
 > + `npx playwright test tests/earth-terrain-zoom.spec.js --workers=1`.
@@ -364,6 +364,39 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
   2008 / Hillaire 2020 LUTs: transmittance, multi-scattering, sky-view, aerial-perspective froxels)
   so the sky, the horizon haze and the blueing of distant ridges come from one model. The
   existing march shell stays the orbit view; the LUT path takes over below ~50 km.
+
+> **STATUS 2026-12-22 — 4.1 BUILT (direct evaluation, no LUTs yet).** MEASURED FIRST: from a Fly
+> camera 2.5 km up in daylight the sky was black space with stars, and the terrain sat under
+> limb-strength haze — the surface model's haze is the Kasten–Young air mass of the view angle
+> AT THE GROUND, which for a camera just above the terrain is grazing (9.3 air masses at a ridge
+> 5 km away seen from 500 m above it: blue transmittance 0.06), so with a 5° Sun ahead no terrain
+> showed at all. `js/earth-sky.js` (PURE) is ONE model for the sky and the haze, built on the
+> surface model's OWN column (Rayleigh / aerosol / ozone optical depths, aerosol phase, skylight;
+> the vertical column integrates back to `SURFACE_LIGHT` to 0.3 %, gated): optical depth along
+> any segment in CLOSED FORM (Chapman as √(πX/2)·erfcx(μ√(X/2)), erfcx by a two-parameter
+> rational FITTED here, 0.29 % worst; within 0.5 % of quadrature below the horizon too, 0.67 %
+> on a chord that dips below both ends), the sky as single scattering marched along the view
+> ray (24 steps; 12 on a software renderer) with the Sun's transmittance and the Earth's shadow
+> at every sample + an isotropic second order lit by the surface model's own skylight, and the
+> haze in front of the ground as the SAME march stopped at the ground point — so a far ridge
+> fades into exactly the sky at its horizon (gated to 1 %). The imagery keeps the surface
+> model's convention: only the EXCESS over the vertical column from the ground up to the camera
+> is added (straight down: exactly nothing — the Map camera shows the imagery as published).
+> EARTH_FRAG runs it under `EARTH_SKY_INSIDE` (physical path only, interpolating
+> `EARTH_SKY_GLSL` — never a second copy); `js/earth-sky-pass.js` draws the sky as an additive
+> far-plane triangle in the transparent queue; the page fades both in below 100 km of camera
+> altitude (whole below 60 km), fades the orbit glow shells out over the same band
+> (`ATM_FADE`, earth.html's copies only) and dims the star points by day. `?sky=0` is the A/B.
+> Gates: `node tests/earth-sky.mjs` (quadrature, the surface column, march convergence, the
+> nadir/seam/orbit-join rules, the orbit rule as the low-view NEGATIVE CONTROL) and
+> `tests/earth-sky.spec.js` (the GLSL compiled alone reproduces the JS to 0.045 %; on the page:
+> day sky 37,71,122 vs black space 6,22,47, stars by day 0 vs 79 and back at night (90), far/near
+> ground brightness 3.0 vs 1.6 — the haze now grows with distance — and the near ground no
+> longer buried, 48 vs 106; the Map view at nadir and the orbit frame unchanged). STILL OPEN:
+> the LUTs (sky-view + aerial-perspective froxels) as the cost step if a GPU measurement says
+> the direct march is too dear; multiple scattering beyond the isotropic second order; ground
+> bounce; the clouds and rain shafts get no aerial perspective yet; exposure is the orbit view's
+> (dusk from the ground reads very dark — an eye adapts, the page does not; that is 4.5).
 - **4.2 Terrain shadows at pixel scale.** Cast shadows exist per vertex (stepped on the Alps);
   move to a **horizon map** per ring (8–16 azimuths, baked in the worker) → soft, per-pixel,
   sun-angle-correct shadows; plus horizon-based ambient occlusion from the same data.

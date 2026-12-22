@@ -4729,6 +4729,7 @@ import { createVolumeUniforms, createVolumeMesh, marchLadder, writeFlowUniforms,
          VolumeCompositor, SAT_ADVECT_ALT_KM, createNeutralWindTexture } from './js/cloud-volume.js';
 import { PrecipShafts, gpuMassProfile, plantedWeatherTextures } from './js/precip-shafts.js';
 import { CloudShadowMap } from './js/cloud-shadow-map.js';
+import { EarthSkyPass } from './js/earth-sky-pass.js';
 import { normalToLatLon as csNormalToLatLon } from './js/cloud-shadow.js';
 import { decalShellAltKm as W_decalAlt, decalRadius as W_decalRadius } from './js/weather-derived.js';
 import { clampedLeadSec, windGainAt, AGE_FULL_SCALE_S as SAT_AGE_FULL_SCALE_S, R_EARTH_M as CLOUD_R_EARTH_M } from './js/cloud-time.js';
@@ -5278,6 +5279,7 @@ function _governResolution(frameMs) {
 let _prLastFrameMs = 0;
 
 // ─── Starfield ────────────────────────────────────────────────
+var _starMat = null;   // dimmed by day from inside the atmosphere (plan 4.1, _tickSky)
 {
     const pos = new Float32Array(5000 * 3);
     for (let i = 0; i < 5000; i++) {
@@ -5290,9 +5292,8 @@ let _prLastFrameMs = 0;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    scene.add(new THREE.Points(geo, new THREE.PointsMaterial({
-        color: 0xffffff, size: 0.05, sizeAttenuation: true
-    })));
+    _starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.05, sizeAttenuation: true });
+    scene.add(new THREE.Points(geo, _starMat));
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -5337,8 +5338,8 @@ earthU.u_sat_detail_bounds = cloudU.u_sat_detail_bounds;
 earthU.u_sat_detail_on     = cloudU.u_sat_detail_on;
 // Share weather texture between Earth surface and cloud shaders
 // (set after weather DataTexture is created below)
-const atmU   = { u_sun_dir: { value: SUN_EQ.clone() } };
-const stratU = { u_sun_dir: { value: SUN_EQ.clone() } };
+const atmU   = { u_sun_dir: { value: SUN_EQ.clone() }, u_atm_fade: { value: 1 } };
+const stratU = { u_sun_dir: { value: SUN_EQ.clone() }, u_atm_fade: { value: 1 } };
 
 // ── Debug: cloud data imprint strength ──────────────────────────────────────
 // Controls how strongly u_cloud_layers (Open-Meteo 36×18 grid upsampled to
@@ -5484,6 +5485,10 @@ const EARTH_SURFACE_FRAG = (() => {
     // js/cloud-shadow-map.js): physical path only. ?cloudshadow=legacy is the
     // fixed-height model shade (the A/B and the browser gate's control).
     if (q.get('earthlight') !== 'legacy' && q.get('cloudshadow') !== 'legacy') frag = '#define EARTH_CLOUD_SHADOW_MAP\n' + frag;
+    // The sky and the haze seen from INSIDE the atmosphere (plan 4.1,
+    // js/earth-sky.js): physical path only. ?sky=0 keeps the orbit rule at
+    // every altitude and draws no sky (the A/B and the browser gate's control).
+    if (q.get('earthlight') !== 'legacy' && q.get('sky') !== '0') frag = '#define EARTH_SKY_INSIDE\n' + frag;
     return GEO_SEAMLESS_ON ? frag : frag.replace('#define GEO_SEAMLESS\n', '');
 })();
 const SEAMLESS_DEFINES = GEO_SEAMLESS_ON ? { GEO_SEAMLESS: 1 } : {};
@@ -5747,6 +5752,44 @@ if (cloudVolumeU && EARTH_SURFACE_FRAG.includes('#define EARTH_CLOUD_SHADOW_MAP'
         { size: _softwareGL ? 256 : 512, intervalMs: _softwareGL ? 2000 : 250 });
     earthU.u_cshadow.value = cloudShadowMap.texture;
 }
+// ── The sky from inside the atmosphere (plan 4.1, js/earth-sky-pass.js) ─────
+// The same march as the haze in front of the ground (EARTH_FRAG under
+// EARTH_SKY_INSIDE). Both fade in below 100 km of camera altitude and are
+// whole below 60 km; the orbit shells (atm/strat) fade out over the same band
+// and the star points dim as the sky they sit in brightens.
+var skyPass = null;
+var _skyWeight = 0;
+const _SKY_ON = EARTH_SURFACE_FRAG.includes('#define EARTH_SKY_INSIDE');
+if (_SKY_ON) {
+    skyPass = new EarthSkyPass({ steps: _softwareGL ? 12 : 24 });
+    scene.add(skyPass.mesh);
+}
+function _tickSky() {
+    if (!skyPass) { _skyWeight = 0; return; }
+    _skyWeight = skyPass.update(camera, _sunDirScratch, R_EARTH);
+    earthU.u_ap_inside.value = _skyWeight;
+    const fade = 1 - _skyWeight;
+    if (atmU.u_atm_fade) atmU.u_atm_fade.value = fade;
+    if (stratU.u_atm_fade) stratU.u_atm_fade.value = fade;
+    if (_starMat) {
+        // Daylight at the camera: the Sun's elevation over the camera's own horizon.
+        const up = _skyCamUp.copy(camera.position).normalize();
+        const day = THREE.MathUtils.smoothstep(up.dot(_sunDirScratch), -0.18, 0.05);
+        _starMat.opacity = 1 - _skyWeight * day;
+        // An opaque material compiles with OPAQUE (alpha forced to 1): the
+        // switch needs a recompile, which happens only at the day/space edge.
+        const tr = _starMat.opacity < 1;
+        if (tr !== _starMat.transparent) { _starMat.transparent = tr; _starMat.needsUpdate = true; }
+        _starMat.visible = _starMat.opacity > 0.002;
+    }
+}
+const _skyCamUp = new THREE.Vector3();
+// Test hook (inert): what the inside-the-atmosphere path is doing this frame.
+window.__evSky = () => ({
+    on: !!skyPass, weight: _skyWeight, inside: earthU.u_ap_inside.value,
+    visible: !!skyPass?.mesh.visible, steps: skyPass?.uniforms.u_steps.value ?? 0,
+    starOpacity: _starMat?.opacity ?? null,
+});
 const _csCamObj = new THREE.Vector3();
 var _csHeldOff = false;   // test hook only (__evCloudShadow().enable(false))
 function _tickCloudShadowMap(force = false) {
@@ -6307,7 +6350,7 @@ earthMesh.add(tempVolMesh);
 
 const stratGeo = new THREE.SphereGeometry(R_STRAT, 40, 40);
 const stratMat = new THREE.ShaderMaterial({
-    vertexShader: ATM_VERT, fragmentShader: ATM_FRAG,  // reuse rim shader at tighter radius
+    vertexShader: ATM_VERT, fragmentShader: '#define ATM_FADE\n' + ATM_FRAG,  // reuse rim shader at tighter radius
     uniforms: stratU, transparent: true, depthWrite: false,
     side: THREE.BackSide, blending: THREE.AdditiveBlending,
 });
@@ -6317,7 +6360,7 @@ scene.add(stratMesh);
 
 const atmGeo = new THREE.SphereGeometry(R_ATM, 40, 40);
 const atmMat = new THREE.ShaderMaterial({
-    vertexShader: ATM_VERT, fragmentShader: ATM_FRAG,
+    vertexShader: ATM_VERT, fragmentShader: '#define ATM_FADE\n' + ATM_FRAG,
     uniforms: atmU, transparent: true, depthWrite: false,
     side: THREE.BackSide, blending: THREE.AdditiveBlending,
 });
@@ -17377,6 +17420,8 @@ function _animateFrame() {
 
     // The ground's cloud shadow (plan 4.3) before anything samples it.
     _tickCloudShadowMap();
+    // The sky + the haze from inside the atmosphere (plan 4.1), on the final camera.
+    _tickSky();
     // Volumetric clouds march into their half-res target first; the quad in
     // the scene composites the result at renderOrder 3 (see the shell block).
     if (cloudVolumeMesh?.visible && cloudVolumeCompositor) {
