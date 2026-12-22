@@ -143,7 +143,8 @@ export function bodyMatrix(jd) {
     return { R: mul(rz(W), mul(rx(b), rz(a))), Wdeg: W / DEG };
 }
 
-const eclToEq = ([x, y, z]) => [
+/** Ecliptic J2000 → ICRF equatorial (the obliquity of J2000). */
+export const eclToEq = ([x, y, z]) => [
     x,
     y * Math.cos(OBLIQUITY_J2000) - z * Math.sin(OBLIQUITY_J2000),
     y * Math.sin(OBLIQUITY_J2000) + z * Math.cos(OBLIQUITY_J2000),

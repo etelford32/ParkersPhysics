@@ -156,6 +156,11 @@ table.mc-table { width:100%; border-collapse:collapse; font-size:.76rem; margin-
 table.mc-table th { text-align:left; color:#8a93ad; font-weight:600; padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.1); }
 table.mc-table th.num { text-align:right; }
 table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.05); vertical-align:top; color:#cfd6ea; }
+.mc-craft-time { display:flex; flex-direction:column; gap:4px; font-size:.78rem; color:#cfd6ea; margin:10px 0 4px; }
+.mc-craft-time input { width:100%; min-height:28px; }
+.mc-craft-mapfig canvas { width:100%; display:block; border-radius:6px; cursor:crosshair; }
+.mc-btn[disabled] { opacity:.4; cursor:default; }
+.mc-btn[aria-pressed=true] { background:#1c3a6b; color:#fff; }
 #mc-tip { position:fixed; z-index:95; pointer-events:none; background:#101831; border:1px solid rgba(160,190,255,.3); color:#e6ebfa; font-size:.72rem; line-height:1.45; padding:6px 9px; border-radius:7px; max-width:290px; white-space:pre-line; }
 #mc-tip[hidden] { display:none; }
 .mc-list { margin:6px 0 0 18px; font-size:.8rem; color:#b9c2da; line-height:1.6; }
@@ -513,6 +518,27 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
     <p class="mc-body" id="mc-poles-read">Point at either map to read a cell.</p>
     <dl class="mc-kv" id="mc-kv-poles"></dl>
     <p class="mc-body" style="font-size:.74rem">How it is made: in the <b>north</b> the heights are MESSENGER's laser altimetry (MLA's 250 m polar grid, averaged to 1 km); in the <b>south</b>, where MLA made no such grid, they are the same USGS DEM v2 as the globe (665 m posting). Both are put on a polar stereographic grid; for every cell the Sun is walked through every hour angle and the terrain toward it marched along great circles (the same march as the cast shadows above). A cell is <b>permanently dark</b> only if no part of the Sun's disc ever clears its horizon even with the Sun at its largest (0.9°) and raised by its full 2′ declination — a conservative test. The <b>sunlit share</b> is the time-average of the visible part of the disc over one solar day on level ground. What this map cannot see, and what a lander would: craters smaller than ~2 km (the DEM's resolution — and the small cold traps are where much of the ice is), terrain past 72° (it casts no shadow in here), light scattered from sunlit walls, and the ice itself (that is radar data, not yet loaded). <b>Checked against the published cold traps</b> (the 20 largest around each pole, from Deutsch et al. 2016 and Chabot et al. 2018 as reprinted by Steckloff et al. 2026): in the north this map finds most of their area (the figures above) — on the USGS DEM it found only a sixth, because that DEM smooths the near-polar craters, which is why the north now uses MLA. <b>The south falls well short</b>: the USGS DEM there misses craters MESSENGER's images show to be dark (the largest published southern cold trap is a flat, half-sunlit plain on it), so the southern permanent shadow is an <b>undercount</b>, and where the DEM is a planar interpolation (hatched) nothing is claimed at all. MESSENGER's own images are the second check: permanently dark cells are dark in them (the shares are in the line above the maps). The published totals — about 12,500–14,600 km² in the north and 43,000 ± 14,000 km² in the south — are quoted for regions not stated in our source, so they are not compared with one band here.</p>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-craft-sec">
+    <div class="mc-step">Mission planning · in orbit</div>
+    <h2>Spacecraft at Mercury<small>BepiColombo's planetary orbiter as JPL Horizons predicts it, and MESSENGER as it flew: where each was over the ground, when it was in Mercury's shadow, and how much heat the planet put on it. Drag the time, pick another orbiter, or tap the map to send a point to "The Sun at one place".</small></h2>
+    <div class="mc-site-pick">
+      <span class="mc-seg" role="group" aria-label="Spacecraft" id="mc-craft-pick"></span>
+      <button type="button" class="mc-btn" id="mc-craft-now">Now</button>
+      <button type="button" class="mc-btn" id="mc-craft-play" aria-pressed="false">▶ Play</button>
+      <label><input type="checkbox" id="mc-craft-3d" checked> Draw the orbit in the 3D view</label>
+    </div>
+    <label class="mc-craft-time"><span id="mc-craft-when">—</span><input type="range" id="mc-craft-time" aria-label="Time along the trajectory"></label>
+    <p class="mc-body" id="mc-craft-status">The trajectories load when this section comes into view.</p>
+    <figure class="mc-craft-mapfig"><canvas id="mc-craft-map" role="img" aria-label="Ground track over MESSENGER's brightness map: one orbit either side of the chosen time, orange in sunlight and blue in Mercury's shadow, the night side darkened, the spacecraft's horizon dashed and the periapsis marked"></canvas>
+      <figcaption>Ground track, one orbit before (faint) and after · <i class="mc-swatch" style="background:#e76624"></i> spacecraft in sunlight · <i class="mc-swatch" style="background:#338ced"></i> in Mercury's shadow · thicker below 2,000 km · <i class="mc-swatch" style="background:#00a888"></i> periapsis · dashed: the spacecraft's horizon · darkened: Mercury's night side. 180° W at the left edge, east to the right.</figcaption></figure>
+    <dl class="mc-kv" id="mc-kv-craft"></dl>
+    <div class="mc-grid2">
+      <figure class="mc-chart"><canvas id="mc-craft-orbit" role="img" aria-label="One orbit: altitude, and the infrared and reflected sunlight from Mercury on a nadir-facing plate, with eclipse shaded"></canvas><figcaption>This orbit, periapsis to periapsis · <i class="mc-swatch" style="background:#e76624"></i> infrared · <i class="mc-swatch" style="background:#00a888"></i> reflected sunlight</figcaption></figure>
+      <figure class="mc-chart"><canvas id="mc-craft-season" role="img" aria-label="The whole trajectory, one point per orbit: minutes in eclipse, the Sun's angle above the orbit plane, and periapsis altitude"></canvas><figcaption>Every orbit in the file — click a point to go to that orbit</figcaption></figure>
+    </div>
+    <p class="mc-body" style="font-size:.74rem">How it is made: the spacecraft's position comes from <b>JPL Horizons</b> (BepiColombo MPO is ID −121, MESSENGER −236), fetched every 5 minutes and stored in the page (<code>scripts/build-mercury-orbits.mjs</code>); between samples it is cubic-Hermite interpolated, checked against Horizons' own 1-minute rows to ≤ 0.32 km. The point below the spacecraft is turned into Mercury's frame with the page's IAU rotation, and agrees with Horizons' own sub-spacecraft point to 0.016° (the gate). <b>MPO's trajectory is a prediction</b> — ESA's plan from the last orbit determination, revised as manoeuvres are flown, so anything after the next burn will move; MESSENGER's is the reconstructed flight path. <b>Mio</b> (the Japanese magnetospheric orbiter) separated on 9 December 2026 and Horizons has no trajectory for it yet. Eclipse is the share of the Sun's disc visible past the planet at true radii (umbra and penumbra); "in shadow" in the counts means less than half the disc. The planet's load is what a flat plate facing straight down would receive: every direction it sees is followed to the ground, which glows at the page's ground temperature (εσT⁴) and reflects sunlight with the Bond albedo — a Lambert planet, no terrain, the same ground model as the globe above. The orbit elements are osculating two-body elements about Mercury's equator; Mercury's flattening, the Sun's pull and solar pressure bend the real orbit away from them, which the Horizons trajectory already contains.</p>
   </section>
 
   <section class="mc-panel mc-span" id="mc-plasma-sec">

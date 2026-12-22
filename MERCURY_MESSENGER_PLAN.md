@@ -3,7 +3,7 @@
 Status: **M0 + M1 BUILT** (2026-12-20) — `scripts/build-mercury-surface.py`, `js/mercury/surface.js`,
 `tests/mercury-surface.mjs`; **M3 BUILT** (2026-12-21) — `js/mercury/shadow.js`,
 `tests/mercury-shadow.mjs`; **M2 BUILT** (2026-12-21) — `js/mercury/cog.js`,
-`js/mercury/tiles.js`, `api/mercury/tile.js`, `tests/mercury-tiles.mjs`; M4 BUILT (`js/mercury/slope-thermal.js`, `tests/mercury-slope-thermal.mjs`); M5 BUILT on the bucket's data (`scripts/build-mercury-polar.mjs`, `js/mercury/polar.js`, `js/mercury/polar-view.js`, `tests/mercury-polar.mjs`; north heights MLA since 2026-12-21, checked against the published cold traps — south an undercount, measured); M6 planned. Owner goal: mercury.html detailed
+`js/mercury/tiles.js`, `api/mercury/tile.js`, `tests/mercury-tiles.mjs`; M4 BUILT (`js/mercury/slope-thermal.js`, `tests/mercury-slope-thermal.mjs`); M5 BUILT on the bucket's data (`scripts/build-mercury-polar.mjs`, `js/mercury/polar.js`, `js/mercury/polar-view.js`, `tests/mercury-polar.mjs`; north heights MLA since 2026-12-21, checked against the published cold traps — south an undercount, measured); M6 first slice BUILT (spacecraft in orbit: `scripts/build-mercury-orbits.mjs`, `js/mercury/spacecraft.js`, `js/mercury/orbit-view.js`, `tests/mercury-spacecraft.mjs`; landing-site screening still to do). Owner goal: mercury.html detailed
 enough to plan missions to Mercury. Today the globe's craters are a STATISTICAL
 pattern (`moon-craters.js` bands) and the page says so; every close-up number
 that depends on the ground (elevation, slope, shadow, sunlit hours) is missing.
@@ -306,8 +306,59 @@ site card for sites within 10° of a pole.
 BepiColombo MPO/Mio and MESSENGER's own orbits from JPL Horizons
 (`ssd.jpl.nasa.gov` is allowed): ground tracks over the real map, eclipse
 seasons, the planet's IR load on a spacecraft at periapsis (a Mercury design
-driver), and landing-site screening (slope, sunlit hours, temperature). Scoped
-separately once M1–M3 exist.
+driver), and landing-site screening (slope, sunlit hours, temperature).
+
+**First slice BUILT (2026-12-21): spacecraft in orbit.**
+- **Data.** `scripts/build-mercury-orbits.mjs` fetches Horizons state vectors
+  (ICRF, Mercury-centred, TDB, 5-minute step, CSV) and packs them as delta-coded,
+  byte-shuffled int32 metres and mm/s (`data/mercury/orbits/*.bin.gz`, ~0.7 MB
+  for four tracks; index `data/mercury/orbits.json` carries each file's Horizons
+  revision date). `--check` re-fetches and names what moved. Tracks: BepiColombo
+  MPO (−121, 2026-11-21 → 2027-04-11, revised 2026-12-15 — a PREDICTION past the
+  last executed manoeuvre), MESSENGER (−236) for its first Mercury year, a 2012
+  week in the 8-hour orbit and its last week. Mio has no Horizons trajectory yet
+  (said on the page).
+- **MEASURED, against Horizons itself** (`tests/fixtures/mercury/orbits-check.json`,
+  REAL, written by the bake — never hand-edit): cubic Hermite at 5 min reproduces
+  Horizons' 1-minute rows to 0.10 km (MPO), 0.32 km (MESSENGER 2015, 200 km
+  periapsis); linear interpolation is the control. The sub-spacecraft point,
+  turned into Mercury's frame with the page's own IAU rotation (`bodyMatrix`,
+  recalled constants), agrees with Horizons' own planetodetic sub-observer point
+  to 0.016° on all three — which also checks those IAU constants and the
+  UTC→TDB step; reading UTC as TDB is the control. The Sun direction from the
+  page's mean elements agrees with Horizons to 0.01°. MPO's science orbit reads
+  474.6 × 1506.7 km, 2.361 h, i ≈ 90°.
+- **Kernel** `js/mercury/spacecraft.js` (PURE): the pack, Hermite state, body
+  point, osculating elements about Mercury's equator (round trip gated), eclipse
+  as the visible share of the solar disc at true radii (`eclipse-geometry.js`),
+  β, orbit cutting by periapsis, and the planet's load on a nadir-facing plate
+  — every direction the plate sees followed to the ground (rings uniform in
+  τ = 1 − √(1 − w/w_max), refining the limb: uniform in w a terminator near the
+  limb cost 10 %, measured), εσT⁴ from the page's ground temperature plus
+  Lambert-reflected sunlight at the Bond albedo. Gated as an identity on a
+  uniform sphere (εσT⁴(R/r)², exact) and against an independent integral over
+  the GROUND on a non-uniform field (≤ 1 %); the plate without its cosine is the
+  control.
+- **Page** (`#mc-craft-sec`, `js/mercury/orbit-view.js`, computes nothing): picker,
+  time slider within the track, Now (only inside the span), Play (one orbit in
+  20 s); ground track over MESSENGER's brightness map with the night side, the
+  spacecraft's horizon and the periapsis, orange in sunlight / blue in shadow; the
+  readouts (altitude, sub-point, speed, sunlight on the spacecraft, β, osculating
+  orbit, this orbit's eclipse, the planet's load); one orbit's altitude and load;
+  every orbit's eclipse minutes, β and periapsis altitude (click to go there). A
+  map tap sends the point to "The Sun at one place". The orbit is also drawn on
+  the 3D stage over the ground it overflies (`toStageMso`, the stage's drawn
+  subsolar longitude), switch `#mc-craft-3d`.
+- **MEASURED on MPO's file:** eclipses up to 102 min per orbit in the early
+  8.3-hour orbit and ~40 min per 2.36-hour orbit in March 2027, in seasons set by
+  β; at a dayside periapsis the planet puts ~3.7 kW/m² of infrared on a
+  nadir-facing plate (with the heat-flow ground) — the design driver the
+  mission is known for.
+- **Not done / owed:** Mio (no trajectory); thermal loads for other plate
+  orientations and the spacecraft's own attitude; terrain in the planet's view
+  (the load sees a sphere); landing-site screening (slope × sunlit hours ×
+  temperature from M3/M4/M5); a refresh path when ESA revises MPO's plan (re-run
+  the bake; the fixture moves with it).
 
 ---
 

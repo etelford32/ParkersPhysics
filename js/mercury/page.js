@@ -15,12 +15,15 @@ import { radiationAccel, createSodiumSim, D_LINE_PROFILE, NA_AMU, residualIntens
 import { drawOrbitChart, drawYieldChart, drawEnergyChart, drawLatitudeChart, drawDayChart, drawTerminatorChart,
     drawDepthChart, drawSpectrumChart, drawLineProfileChart, drawPathsChart, drawSiteSunChart, drawSiteTempChart, fmt, SERIES } from './charts.js';
 import * as TH from './thermal.js';
+import * as O from './orbit.js';
 import * as FX from './fx.js';
 import * as SURF from './surface.js';
 import * as SH from './shadow.js';
 import * as TL from './tiles.js';
 import * as ST from './slope-thermal.js';
 import { mountPolar } from './polar-view.js';
+import { mountCraft } from './orbit-view.js';
+import * as SC from './spacecraft.js';
 import { toHalf } from '../earth-terrain-detail.js';
 import { ION_HEATING, speedKms } from './plasma.js';
 import { flyNeutral, makeIonFields, pushIon, cuspIon } from './trajectories.js';
@@ -112,6 +115,30 @@ function thermalForOrbit() {
     }
     return msoThermal;
 }
+/**
+ * The ground temperature the spacecraft section puts under an orbit (plan M6): the heat-flow
+ * field at the orbit's own date, or — until the worker has it — no heat storage, said so.
+ */
+let craftView = null, craftTrack = null;
+/** The orbit on the 3D stage, over the ground it flies over at the stage's drawn instant. */
+function pushCraft() {
+    if (!stage || !stage.setCraft || lonSSNow == null) return;
+    if (!craftTrack) { stage.setCraft(null); return; }
+    const L = lonSSNow;
+    stage.setCraft({ pts: craftTrack.pts.map(b => SC.toStageMso(b, L)), lit: craftTrack.lit, past: craftTrack.past,
+                     marker: craftTrack.marker ? SC.toStageMso(craftTrack.marker, L) : null });
+}
+function craftTempAt(ms) {
+    const st = O.mercuryState(ms);
+    if (thermalField) {
+        const ph = TH.phaseFromMeanAnomaly(st.M);
+        return { at: (lat, lon) => TH.fieldTemperature(thermalField, lat, lon, ph), label: 'ground: heat flow in a regolith column, modelled' };
+    }
+    const ss = O.subsolarPoint(ms), D = Math.PI / 180;
+    const s = [Math.cos(ss.latDeg * D) * Math.cos(ss.lonEastDeg * D), Math.cos(ss.latDeg * D) * Math.sin(ss.lonEastDeg * D), Math.sin(ss.latDeg * D)];
+    return { at: (lat, lon) => O.surfaceTemperatureK(Math.cos(lat * D) * Math.cos(lon * D) * s[0] + Math.cos(lat * D) * Math.sin(lon * D) * s[1] + Math.sin(lat * D) * s[2], st.rAU),
+             label: 'ground: no heat storage (the heat-flow field is still computing)' };
+}
 async function loadThermal() {
     const t0 = performance.now();
     try {
@@ -120,6 +147,7 @@ async function loadThermal() {
         thermalStatus = `computed in ${Math.round(performance.now() - t0)} ms (${r.field.lats.length * r.field.lons.length} columns, worst energy imbalance ${(100 * r.field.worstImbalance).toExponential(1)}%)`;
     } catch (err) { thermalStatus = 'failed: ' + err.message; }
     window.__mercury && (window.__mercury.thermalField = thermalField);
+    if (craftView) craftView.refresh();
     if (map) { assembled = M.assemble(settings, orbit, map, { thermal: thermalForOrbit() }); render(); requestTerminator(); }
 }
 async function requestTerminator() {
@@ -222,6 +250,7 @@ function render() {
         const ss = subsolarPoint(Date.now());
         lonSSNow = o.source === 'clock' ? ss.lonEastDeg : subsolarAtNu(o.nuDeg);
         stage.setSubsolarLon(lonSSNow * DEG);
+        pushCraft();
         scheduleShadows(); scheduleWinShadow();
         if (siteDay) renderSite();
         // Lighting and particle dynamics: every number the animation uses comes from here.
@@ -1182,6 +1211,13 @@ async function boot() {
         $('mc-stage').innerHTML = `<p class="mc-nogl">The 3D view could not start (${err.message}). Every number below still comes from the model.</p>`;
     }
     loadThermal();
+    try {
+        craftView = mountCraft({ base: 'data/mercury/', badge, gunzip: gunzipBytes, tip, tempAt: craftTempAt,
+            onTrack: (t) => { craftTrack = t; pushCraft(); },
+            onLayer: (on) => { if (stage) stage.setLayer('craft', on); },
+            onPick: (lat, lon) => { setSite(lat, lon, 'Picked on the ground-track map'); $('mc-site-sec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+        window.__mercuryCraft = craftView;
+    } catch (err) { const s = $('mc-craft-status'); if (s) s.textContent = `The spacecraft section could not start (${err.message}).`; }
     try {
         polarView = mountPolar({ base: 'data/mercury/', badge, gunzip: gunzipBytes, onLoaded: () => { if (siteDay) renderSite(); },
             onPick: (lat, lon) => { setSite(lat, lon, 'Picked on the polar map'); $('mc-site-sec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });

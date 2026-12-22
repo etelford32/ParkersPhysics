@@ -20,6 +20,10 @@
 #                   march against the global march on one terrain, closed forms
 #                   for a walled pit, and the shipped maps against M1's DEM and
 #                   MESSENGER's own images (dark where we say permanently dark).
+#   mercury-spacecraft.mjs  spacecraft in orbit (M6): the baked Horizons tracks
+#                   against Horizons' own 1-minute rows, sub-spacecraft points
+#                   and Sun vectors; Kepler elements, eclipse and the planet's
+#                   load on a plate against identities and a ground integral.
 #
 # The browser gates (tests/mercury.spec.js — the model and the 3D view;
 # tests/mercury-controls.spec.js — every slider, preset, switch, layer, camera
@@ -42,6 +46,10 @@ on:
       - 'tests/mercury-slope-thermal.mjs'
       - 'tests/mercury-polar.mjs'
       - 'scripts/build-mercury-polar.mjs'
+      - 'tests/mercury-spacecraft.mjs'
+      - 'scripts/build-mercury-orbits.mjs'
+      - 'js/eclipse-geometry.js'
+      - 'js/mission-ephemeris.js'
       - 'tests/fixtures/mercury/**'
       - 'api/mercury/**'
       - 'data/mercury/**'
@@ -84,6 +92,8 @@ jobs:
         run: node tests/mercury-slope-thermal.mjs
       - name: The poles (M5)
         run: node tests/mercury-polar.mjs
+      - name: Spacecraft in orbit (M6)
+        run: node tests/mercury-spacecraft.mjs
 
   browser:
     name: Mercury page + controls (Playwright, Chromium)

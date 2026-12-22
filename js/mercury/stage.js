@@ -733,7 +733,7 @@ export function createStage(host) {
     let naG = null, naS = null, naMode = 'glow', naShadowed = 0, naShown = 0;
 
     let state = { Rss: 1.3, offset: 0.196, alpha: 0.5, Rbs: 1.9 };
-    const layers = { lines: true, mp: true, bs: true, wind: true, ions: true, na: true, overlay: true, terminator: true, paths: true, pickup: true, haze: true, impacts: true, flow: true };
+    const layers = { lines: true, mp: true, bs: true, wind: true, ions: true, na: true, overlay: true, terminator: true, paths: true, pickup: true, haze: true, impacts: true, flow: true, craft: true };
 
     // Terminator ring (x = 0 great circle, just above the ground)
     const termGroup = new THREE.Group(); scene.add(termGroup);
@@ -745,6 +745,35 @@ export function createStage(host) {
         }
         const g = new THREE.BufferGeometry().setFromPoints(pts);
         termGroup.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: COLORS[side], transparent: true, opacity: 0.9 })));
+    }
+
+    // A spacecraft's orbit (plan M6): points already in the stage's frame (spacecraft.js
+    // toStageMso), R_M; orange in sunlight, blue in Mercury's shadow, the spacecraft a fixed-size dot.
+    const craftGroup = new THREE.Group(); scene.add(craftGroup);
+    const craftDotMat = new THREE.PointsMaterial({ color: 0xffffff, size: 9, sizeAttenuation: false, map: dot, transparent: true, depthWrite: false });
+    let craftState = null;
+    function setCraft(c) {
+        for (const o of [...craftGroup.children]) { o.geometry.dispose(); if (o.material !== craftDotMat) o.material.dispose(); craftGroup.remove(o); }
+        craftState = c ? { n: c.pts.length, marker: c.marker ? c.marker.slice() : null } : null;
+        if (!c || c.pts.length < 2) return;
+        const col = { lit: new THREE.Color(0xe76624), dark: new THREE.Color(0x338ced) };
+        const pos = [], cols = [];
+        for (let i = 0; i + 1 < c.pts.length; i++) {
+            const a = toScene(...c.pts[i]), b = toScene(...c.pts[i + 1]);
+            const k = c.lit[i] >= 0.5 ? col.lit : col.dark, f = c.past && c.past[i] ? 0.4 : 1;
+            pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+            for (let r = 0; r < 2; r++) cols.push(k.r * f, k.g * f, k.b * f);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95 }));
+        ls.frustumCulled = false; craftGroup.add(ls);
+        if (c.marker) {
+            const mg = new THREE.BufferGeometry().setFromPoints([toScene(...c.marker)]);
+            const m = new THREE.Points(mg, craftDotMat); m.frustumCulled = false; craftGroup.add(m);
+        }
+        craftGroup.visible = layers.craft;
     }
 
     // Particle paths (+ a bead riding each on the path's own clock)
@@ -1006,7 +1035,7 @@ export function createStage(host) {
 
     function setLayer(name, on) {
         layers[name] = on;
-        lineGroup.visible = layers.lines; mpMesh.visible = layers.mp; bsMesh.visible = layers.bs;
+        lineGroup.visible = layers.lines; craftGroup.visible = layers.craft; mpMesh.visible = layers.mp; bsMesh.visible = layers.bs;
         globeMat.uniforms.u_overlayOn.value = layers.overlay ? 1 : 0;
         globeMat.uniforms.u_impactOn.value = layers.impacts ? 1 : 0;
         lineFlow = layers.flow;
@@ -1140,7 +1169,7 @@ export function createStage(host) {
     return { renderer, scene, camera, controls, buildShells, setFieldLines, setOverlay, setSubsolarLon,
         setSodium, setSodiumMode, setPaths, stepDisplay, setLayer, flyTo, render, layers,
         setSunlight, setIonTemperature, setWindGeometry, setRadiation, setPickupIons, setThermalIR, setCamera,
-        setIMF, startTour,
+        setIMF, startTour, setCraft, get craft() { return craftState; },
         /** A point on the drawn bow shock (polar angle th about its focus, azimuth ph about x), scene coords. */
         shockPoint(th, ph) { const g = bowShockGeometry(state.Rbs), r = g.r(th), rho = r * Math.sin(th);
             return toScene(g.focusX + r * Math.cos(th), rho * Math.cos(ph), state.offset + rho * Math.sin(ph)).toArray(); }, get flying() { return !!flight; }, get touring() { return tour ? { t: tour.t, duration: tour.sched.duration } : null; },

@@ -596,7 +596,12 @@ test('M2 close-ups: under the camera the finer tiles are fetched, drawn and read
     expect(seen.length).toBeGreaterThanOrEqual(c.total);
     expect(seen.every((q) => /layer=(dem|image)&ppd=\d+&x=\d+&y=\d+$/.test(q))).toBe(true);
     // The readout reads the WINDOW: the planted height at the view centre, at the window's posting.
+    // The camera's damping can carry the view far enough to re-plan the window once after it was
+    // first drawn (measured on SwiftShader, before and after M6): wait for the window under the
+    // settled camera, then for the readout to say it.
     await page.waitForTimeout(700);
+    await page.waitForFunction(() => { const c = window.__mercuryHooks.closeup(); return c.drawn && !c.loading; }, null, { timeout: 90_000 });
+    await expect(page.locator('#mc-ground')).toContainText(/Close-up\s+on\s+heights/, { timeout: 10_000 });
     let hud = await page.locator('#mc-ground').innerText();
     expect(hud).toMatch(/Elevation \+1,234 m above the 2,439\.4 km sphere \(\d+ m grid\)/);
     expect(hud).toMatch(/Close-up\s+on\s+heights \d+ m · image \d+ m over \d+° × \d+°/);
@@ -618,7 +623,10 @@ test('M2 close-ups: under the camera the finer tiles are fetched, drawn and read
     await closeTo(page, 80);
     await page.waitForFunction(() => { const c = window.__mercuryHooks.closeup();
         return c.drawn && !c.loading && c.drawn.plan.demPpd === 64 && c.stage.horizon && !c.shadow.busy; }, null, { timeout: 90_000 });
-    await page.waitForTimeout(700);
+    // …and the same settle race as above: the readout must be showing THAT window, not one before it.
+    await page.waitForFunction(() => { const c = window.__mercuryHooks.closeup();
+        return !window.__mercuryStage.flying && c.drawn && !c.loading && c.drawn.plan.demPpd === 64 && c.stage.horizon && !c.shadow.busy
+            && /heights 665 m/.test(document.getElementById('mc-ground').innerText); }, null, { timeout: 90_000 });
     hud = await page.locator('#mc-ground').innerText();
     const ci = await page.evaluate(() => window.__mercuryHooks.closeup()), pl = ci.drawn.plan;
     expect(hud).toContain(`heights 665 m · image ${Math.round(TL.postingM(pl.imagePpd))} m`);
@@ -644,8 +652,9 @@ test('M2 close-ups: a dead tile route keeps the baked map and says so; ?closeup=
     await boot(page2, '?closeup=0', { tiles: true });
     await page2.locator('#mc-stage').scrollIntoViewIfNeeded();
     await page2.click('[data-view="subsolar"]'); await page2.waitForTimeout(4000);
+    await page2.waitForFunction(() => !window.__mercuryStage.flying, null, { timeout: 60_000 });
+    await expect(page2.locator('#mc-ground')).toContainText(/Close-up\s+off/, { timeout: 15_000 });
     expect(seen.length).toBe(0);
-    expect(await page2.locator('#mc-ground').innerText()).toMatch(/Close-up\s+off/);
 });
 
 
@@ -700,5 +709,54 @@ test('M5 poles: the polar maps are polar.js\'s bake, read back under the pointer
     await page.fill('#mc-site-lat', interp[0].toFixed(2)); await page.fill('#mc-site-lon', interp[1].toFixed(2));
     await page.click('#mc-site-go');
     await expect(page.locator('#mc-kv-site')).toContainText(/DEM interpolated here — nothing claimed|not loaded/);
+    expect(errors).toEqual([]);
+});
+
+test('M6 spacecraft: the readouts are spacecraft.js on the baked Horizons track; the orbit is drawn on the map and the stage; another orbiter reloads it all', async ({ page }) => {
+    const errors = await boot(page);
+    await page.locator('#mc-craft-sec').scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => window.__mercuryCraft?.state.loaded, null, { timeout: 60_000 });
+    // MPO's science orbit, inside the baked span
+    const t = Date.UTC(2027, 2, 20, 1, 0, 0);
+    await page.evaluate((t) => window.__mercuryCraft.setTime(t), t);
+    await expect(page.locator('#mc-craft-when')).toHaveText('2027-03-20 01:00 UTC');
+    const c = await page.evaluate(() => { const c = window.__mercuryCraft.current(); return { alt: c.bp.altKm, lat: c.bp.latDeg, lon: c.bp.lonEastDeg, lit: c.lit, peri: c.el.periAltKm, period: c.el.periodH }; });
+    await expect(page.locator('#mc-kv-craft')).toContainText(`${c.alt.toFixed(1)} km`);
+    await expect(page.locator('#mc-kv-craft')).toContainText(`${c.lat.toFixed(2)}°, ${c.lon.toFixed(2)}° E`);
+    expect(c.period).toBeGreaterThan(2.2); expect(c.period).toBeLessThan(2.5);          // the 2.36 h science orbit
+    expect(c.peri).toBeGreaterThan(400); expect(c.peri).toBeLessThan(560);
+    // the orbit is on the stage, over the ground, with the spacecraft at the readout's position
+    const craft = await page.evaluate(() => window.__mercuryStage && window.__mercuryStage.craft);
+    if (craft) {
+        expect(craft.n).toBeGreaterThan(100);
+        expect(Math.hypot(...craft.marker) * 2439.4 - 2439.4).toBeCloseTo(c.alt, 0);
+        // the 3D switch hides it (control: the group was drawn before)
+        await page.locator('#mc-craft-3d').uncheck();
+        expect(await page.evaluate(() => window.__mercuryStage.layers.craft)).toBe(false);
+        await page.locator('#mc-craft-3d').check();
+    }
+    // the ground-track map: the spacecraft's dot is drawn where its sub-point is
+    const px = await page.evaluate(({ lat, lon }) => {
+        const cv = document.getElementById('mc-craft-map'), w = cv.width, h = cv.height;
+        const x = Math.round(((lon + 540) % 360) / 360 * w), y = Math.round((90 - lat) / 180 * h);
+        return Array.from(cv.getContext('2d').getImageData(x, y, 1, 1).data);
+    }, { lat: c.lat, lon: c.lon });
+    expect(px[0]).toBeGreaterThan(240); expect(px[1]).toBeGreaterThan(240); expect(px[2]).toBeGreaterThan(240);
+    // the load panel uses the heat-flow ground once the field is ready
+    await page.waitForFunction(() => window.__mercury.thermalField, null, { timeout: 60_000 });
+    await page.waitForFunction(() => window.__mercuryCraft.state.profileFlux, null, { timeout: 30_000 });
+    await expect(page.locator('#mc-kv-craft')).toContainText('heat flow in a regolith column');
+    // the season chart: clicking a point moves the time to that orbit's periapsis
+    const sv = page.locator('#mc-craft-season'), bb = await sv.boundingBox();
+    await sv.click({ position: { x: bb.width * 0.3, y: bb.height * 0.5 } });
+    const t2 = await page.evaluate(() => window.__mercuryCraft.state.t);
+    expect(t2).not.toBe(t);
+    // MESSENGER: another file, another span, measured
+    await page.click('[data-craft="messenger-2011"]');
+    await page.waitForFunction(() => window.__mercuryCraft.state.id === 'messenger-2011');
+    await expect(page.locator('#mc-craft-status')).toContainText('-236');
+    await expect(page.locator('#mc-craft-now')).toBeDisabled();       // 2011 is not now
+    const span = await page.evaluate(() => window.__mercuryCraft.state.span);
+    expect(new Date(span[0]).getUTCFullYear()).toBe(2011);
     expect(errors).toEqual([]);
 });
