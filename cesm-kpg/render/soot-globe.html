@@ -346,7 +346,11 @@ function placeCamera(sun) {
     target = mid.clone().multiplyScalar(1.0 + lift); up = mid.clone();
   } else {
     // from the sunlit side: the camera sits between India and the Sun so the plume is lit and the terminator shows
-    const v = nI.clone().multiplyScalar(view === 'wide' ? 0.7 : 0.8).addScaledVector(sun, view === 'wide' ? 0.55 : 0.45).normalize();
+    // ?camlat=&camlon= pins the viewpoint over a place (a time-lapse then sees day and night pass under it);
+    // without them the camera leans toward the Sun so the frame opens on a lit plume
+    const v = P.get('camlat') != null
+      ? dir(Number(P.get('camlat')), Number(P.get('camlon') || 74))
+      : nI.clone().multiplyScalar(view === 'wide' ? 0.7 : 0.8).addScaledVector(sun, view === 'wide' ? 0.55 : 0.45).normalize();
     camera.position.copy(v.multiplyScalar(view === 'wide' ? 4.4 : 2.7));
     target = nI.clone().multiplyScalar(view === 'wide' ? 0 : 0.25); up = new THREE.Vector3(0, 1, 0);
   }
