@@ -1,0 +1,119 @@
+{
+  "generated_by": "scripts/build-mercury-surface.py",
+  "licence": "NASA / USGS \u2014 US government works (public domain)",
+  "credit": "NASA / Johns Hopkins APL / Carnegie Institution of Washington; USGS Astrogeology (DEM: Becker et al. 2016)",
+  "sources": {
+    "dem": {
+      "url": "https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/Mercury_Messenger_USGS_DEM_Global_665m_v2.tif",
+      "md5": "3f23d69ddfaff704d4aa1a6f1ca53fa3",
+      "product": "USGS MESSENGER global DEM v2, 64 ppd (665 m/px), 0.5 m/DN above 2439.4 km"
+    },
+    "albedo": {
+      "url": "https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif",
+      "md5": "51a4a93923b191e5b266e06d1238374b",
+      "product": "MESS-H-MDIS-5-RDR-LOI-V1.0, 256 ppd (166 m/px), uint8",
+      "zero_fraction": 0.053591
+    }
+  },
+  "grid": {
+    "rows": "north to south",
+    "first_column_west_edge_lon": -180.0,
+    "lat": "planetocentric",
+    "lon": "east-positive",
+    "radius_km": 2439.4
+  },
+  "dem": {
+    "file": "dem-8ppd.bin.gz",
+    "encoding": "q-delta-rows-shuffled",
+    "quant_m": 1,
+    "nx": 2880,
+    "ny": 1440,
+    "step_deg": 0.125,
+    "polar_cap_deg": 0,
+    "box": "8x8 source pixels",
+    "raw_sha256": "14d4fe39d55ac810b86fcb4cfc2d3a845bce4c6e3df17fe2d4819b53889507a8",
+    "file_sha256": "a496ad475a2ab07b613c8c307ce5a7d018095fb1c284b369061e951dce3cd745",
+    "min_m": -5362,
+    "max_m": 4424
+  },
+  "albedo": {
+    "file": "albedo-10ppd.jpg",
+    "nx": 3840,
+    "ny": 1920,
+    "step_deg": 0.09375,
+    "box": "24x24 source pixels, zeros excluded",
+    "gaps": {
+      "filled_cells": 132061,
+      "filled_equatorward_limit_north": 56.766,
+      "filled_equatorward_limit_south": -46.172,
+      "filled_share_poleward_of_80": 0.15
+    },
+    "median_dn": 100,
+    "mean_dn": 105.46,
+    "raw_sha256": "4bc86ac8835846b80cc22aa4900c51c32570470508cd2bdc3e4db29442c19162",
+    "file_sha256": "13b7be6279410ef66a2ee227532f95755ac2301f41047cf870cb08e86913aecb",
+    "jpeg": "quality 85",
+    "pillow": "13.0.0"
+  },
+  "cog_check": {
+    "overview": "1440x720",
+    "best_lag_cols": 0,
+    "r_at_lag0": 0.99989,
+    "r_half_turn": 0.38916,
+    "metres_per_cog_dn": 0.9975
+  },
+  "features": {
+    "global_min": {
+      "m": -5362.3,
+      "lat": 27.69,
+      "lon": 57.06
+    },
+    "global_max": {
+      "m": 4424.1
+    },
+    "basins": [
+      {
+        "name": "Rachmaninoff",
+        "lat": 27.6,
+        "lon": 57.6,
+        "radius_km": 145.0,
+        "mean_inside_m": -4413.7,
+        "mean_ring_m": -630.6,
+        "dist_global_min_km": 20.6
+      },
+      {
+        "name": "Rembrandt",
+        "lat": -33.2,
+        "lon": 87.6,
+        "radius_km": 357.0,
+        "mean_inside_m": -1477.5,
+        "mean_ring_m": -412.8,
+        "dist_global_min_km": 2871.0
+      },
+      {
+        "name": "Caloris",
+        "lat": 30.5,
+        "lon": 189.8,
+        "radius_km": 775.0,
+        "mean_inside_m": 319.9,
+        "mean_ring_m": 123.4,
+        "dist_global_min_km": 4529.1
+      },
+      {
+        "name": "Beethoven",
+        "lat": -20.0,
+        "lon": 236.0,
+        "radius_km": 315.0,
+        "mean_inside_m": -1049.9,
+        "mean_ring_m": 62.7,
+        "dist_global_min_km": 7333.7
+      }
+    ]
+  },
+  "shading": {
+    "grid": "960x480, |lat|<72",
+    "r_highpass_vs_east_slope": -0.0254,
+    "r_highpass_vs_north_slope": -0.0417,
+    "r_brightness_vs_height": -0.0525
+  }
+}

@@ -8,6 +8,26 @@
 #                   dayside under a CME), sputtering (stopping, threshold,
 #                   Thompson identities) and the sodium Monte Carlo (Swings
 #                   maxima, escape shares, radiation-pressure tail control).
+#   mercury-surface.mjs / mercury-shadow.mjs  MESSENGER's baked ground (M0+M1)
+#                   and its cast shadows (M3), the close-up window's too (M2).
+#   mercury-tiles.mjs  the close-up tiles (M2): the COG/LZW reader on REAL
+#                   bytes from both USGS files against the uncompressed files,
+#                   the pyramid, the window, its GLSL twin, the route's failures.
+#   mercury-slope-thermal.mjs  the regolith column on a real slope (M4):
+#                   level ground is bit-identical to the level column, the
+#                   level facet under terrain is M3's sunlight, energy closes.
+#   mercury-polar.mjs  the poles (M5): the stereographic projection, the polar
+#                   march against the global march on one terrain, closed forms
+#                   for a walled pit, and the shipped maps against M1's DEM and
+#                   MESSENGER's own images (dark where we say permanently dark).
+#   mercury-spacecraft.mjs  spacecraft in orbit (M6): the baked Horizons tracks
+#                   against Horizons' own 1-minute rows, sub-spacecraft points
+#                   and Sun vectors; Kepler elements, eclipse and the planet's
+#                   load on a plate against identities and a ground integral.
+#   mercury-landing.mjs  the landing-site screen (M6): node slopes = slopeAt, light
+#                   days = direct sampling (no cos φ is the control), extremes
+#                   against column runs, synthetic flat / tilted DEMs, regions
+#                   across the antimeridian, and the screen on the real DEM.
 #
 # The browser gates (tests/mercury.spec.js — the model and the 3D view;
 # tests/mercury-controls.spec.js — every slider, preset, switch, layer, camera
@@ -24,6 +44,24 @@ on:
       - 'js/moon-craters.js'
       - 'js/horizons.js'
       - 'tests/mercury-kernels.mjs'
+      - 'tests/mercury-surface.mjs'
+      - 'tests/mercury-shadow.mjs'
+      - 'tests/mercury-tiles.mjs'
+      - 'tests/mercury-slope-thermal.mjs'
+      - 'tests/mercury-polar.mjs'
+      - 'scripts/build-mercury-polar.mjs'
+      - 'tests/mercury-spacecraft.mjs'
+      - 'tests/mercury-landing.mjs'
+      - 'scripts/build-mercury-orbits.mjs'
+      - 'js/eclipse-geometry.js'
+      - 'js/mission-ephemeris.js'
+      - 'tests/fixtures/mercury/**'
+      - 'api/mercury/**'
+      - 'data/mercury/**'
+      - 'scripts/build-mercury-surface.py'
+      - 'scripts/build-mercury-tile-fixtures.py'
+      - 'js/seafloor/bathy.js'
+      - 'js/earth-terrain-detail.js'
       - 'tests/mercury.spec.js'
       - 'tests/mercury-controls.spec.js'
       - 'mercury.html'
@@ -49,6 +87,20 @@ jobs:
           node-version: '22'
       - name: Mercury kernels
         run: node tests/mercury-kernels.mjs
+      - name: MESSENGER surface (the baked files and the frame gate)
+        run: node tests/mercury-surface.mjs
+      - name: Cast shadows and the Sun at a site
+        run: node tests/mercury-shadow.mjs
+      - name: Close-up tiles (the LZW reader on real bytes, the pyramid, the window, the route)
+        run: node tests/mercury-tiles.mjs
+      - name: Slope temperature (M4)
+        run: node tests/mercury-slope-thermal.mjs
+      - name: The poles (M5)
+        run: node tests/mercury-polar.mjs
+      - name: Spacecraft in orbit (M6)
+        run: node tests/mercury-spacecraft.mjs
+      - name: Landing-site screen (M6)
+        run: node tests/mercury-landing.mjs
 
   browser:
     name: Mercury page + controls (Playwright, Chromium)

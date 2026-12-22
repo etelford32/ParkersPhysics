@@ -72,7 +72,7 @@ import { radiationAccel, NA_KG } from './sodium.js';
 import { thompsonSample, THOMPSON, EV_J, AMU_KG } from './sputtering.js';
 import { R_MERCURY_KM, GM_MERCURY_KM3S2 } from './orbit.js';
 import { magnetopauseR } from './magnetosphere.js';
-import { ORBIT_MEAN } from './thermal.js';
+import { ORBIT_MEAN, discInsolation } from './thermal.js';
 import { borisStep } from './trajectories.js';
 
 const Q_E = 1.602176634e-19;
@@ -760,4 +760,95 @@ export function tourAt(sched, t) {
     const dir = slerpDir(oa.map(v => v / ra), ob.map(v => v / rb), e);
     const r = Math.exp(Math.log(ra) + (Math.log(rb) - Math.log(ra)) * e);
     return { pos: dir.map((v, i) => target[i] + v * r), target, done: false, index: k };
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 12. CLOSE TO THE GROUND (sixth pass). What the low-altitude views need:
+//   · the terminator lit by the Sun's FINITE disc — thermal.js `discInsolation`
+//     (one copy, already gated against quadrature) written once more in GLSL
+//     for the globe; the gate transliterates the GLSL back and runs it;
+//   · where the view's centre meets the ground (lat, hour angle, the Sun's
+//     elevation there, local solar time) — exact geometry on the sphere;
+//   · a flight that goes AROUND the planet (the camera's direction from the
+//     centre slerped, its distance in log) so two close views never join
+//     through the rock;
+//   · a ground clearance, and the screen-size caps that keep a marker a marker
+//     up close (display).
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** GLSL twin of thermal.js discInsolation(e, a): the effective sin(elevation) of a disc of angular radius a. */
+export const DISC_INSOLATION_GLSL = /* glsl */`
+float discInsolation(float e, float a) {
+    if (e >= a) return sin(e);
+    if (e <= -a) return 0.0;
+    float h = e / a;
+    float s = sqrt(max(0.0, 1.0 - h * h));
+    return a * (h * (acos(-h) + h * s) + (2.0 / 3.0) * s * s * s) / 3.14159265358979;
+}
+`;
+export { discInsolation };
+
+/** The lowest the camera may go above the ground, R_M (≈ 25 km — display). */
+export const CLEARANCE_RM = 0.01;
+/** Push a point outside the clearance sphere, radially (MSO or scene: it is a sphere). */
+export function clearGround(p, minR = 1 + CLEARANCE_RM) {
+    const r = Math.hypot(p[0], p[1], p[2]);
+    if (r >= minR || r === 0) return p.slice();
+    return p.map(v => v * minR / r);
+}
+
+/**
+ * Where a ray from the camera meets the ground. MSO frame (x → Sun, y → dusk, z → north),
+ * R_M units. Returns null if the ray misses. lat, hour angle h (deg, + toward dusk, 0 at
+ * noon), the Sun's centre elevation there (deg), local solar time (h, 12 at noon) and the
+ * camera's altitude above the ground directly beneath it (km).
+ */
+export function groundUnderView(cam, dir) {
+    const dl = Math.hypot(dir[0], dir[1], dir[2]);
+    const d = dir.map(v => v / dl);
+    const b = cam[0] * d[0] + cam[1] * d[1] + cam[2] * d[2];
+    const c = cam[0] * cam[0] + cam[1] * cam[1] + cam[2] * cam[2] - 1;
+    const disc = b * b - c;
+    const altKm = (Math.sqrt(c + 1) - 1) * R_MERCURY_KM;
+    if (disc < 0) return { hit: null, altKm };
+    const t = -b - Math.sqrt(disc);
+    if (t < 0) return { hit: null, altKm };
+    const p = cam.map((v, i) => v + d[i] * t);
+    const latDeg = Math.asin(Math.max(-1, Math.min(1, p[2]))) * 180 / Math.PI;
+    const hDeg = Math.atan2(p[1], p[0]) * 180 / Math.PI;
+    const sunElevDeg = Math.asin(Math.max(-1, Math.min(1, p[0]))) * 180 / Math.PI;
+    const lst = (((12 + hDeg / 15) % 24) + 24) % 24;
+    return { hit: { p, latDeg, hDeg, sunElevDeg, lst, rangeKm: t * R_MERCURY_KM }, altKm };
+}
+
+/** Effective sunlight on level ground at Sun elevation eDeg, for a disc of radius aDeg (fraction of the overhead Sun). */
+export function groundSunlight(eDeg, aDeg) {
+    return discInsolation(eDeg * Math.PI / 180, aDeg * Math.PI / 180);
+}
+
+/**
+ * A one-shot flight between two views that goes AROUND the planet: the camera's direction
+ * from the centre turns on a great circle, its distance from the centre moves in log (so it
+ * never drops below the nearer end's), the look-at point moves straight. e ∈ [0, 1], eased by
+ * the caller.
+ */
+export function orbitFlightAt(from, to, e) {
+    const ra = Math.hypot(...from.pos), rb = Math.hypot(...to.pos);
+    const dir = slerpDir(from.pos.map(v => v / ra), to.pos.map(v => v / rb), e);
+    const r = Math.exp(Math.log(ra) + (Math.log(rb) - Math.log(ra)) * e);
+    return { pos: dir.map(v => v * r), target: lerp3(from.target, to.target, e) };
+}
+
+/**
+ * Screen-size caps for the glow sprites (DISPLAY). A sodium atom is a marker: past
+ * `atomPx` it stops growing. The haze is a kernel density estimate: past `hazePx` its
+ * kernel cannot be drawn,  so its light fades as (cap/size)² (what is left on screen
+ * is the part of the kernel the cap holds) — clamped, it drew as discrete blobs.
+ */
+/** The 10 µm camera's isotherms (K) — contours of the model ground temperature (display of a modelled field). */
+export const IR_ISOTHERMS = Object.freeze([200, 300, 400, 500, 600, 700]);
+export const CLOSE_UP = Object.freeze({ atomPx: 14, markerPx: 22, hazePx: 72, irMarkerGain: 0.35 });
+export function spriteCap(px, capPx, fade) {
+    if (px <= capPx) return { px, k: 1 };
+    return { px: capPx, k: fade ? (capPx / px) ** 2 : 1 };
 }

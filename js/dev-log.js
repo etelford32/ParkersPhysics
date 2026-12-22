@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'mercury-mission-planning', date: '2026-12-22', pr: 1121,
+      title: 'Mercury: MESSENGER\'s real ground, shadows, the poles, spacecraft orbits and a landing-site screen', kind: 'improvement',
+      section: 'local-space', icon: 'planet',
+      summary: 'The Mercury page now stands on MESSENGER\'s own heights and imagery instead of a statistical crater pattern, and adds the tools to plan a mission: terrain shadows and the Sun at any site, ground temperatures on real slopes, permanently shadowed craters at the poles, BepiColombo and MESSENGER in orbit, and a first screen for where a lander could go.',
+      highlights: [
+          'The globe wears the USGS elevation map and MESSENGER\'s low-Sun image mosaic, with finer tiles loaded under the camera below 3,000 km (heights to 665 m, images to 166 m).',
+          'Terrain casts shadows, and any site gets its horizon, sunrises and sunsets, longest night and ground temperature over a 176-day solar day, on its real slope.',
+          'Both poles at 1 km: which ground never sees the Sun. In the north, on MESSENGER\'s laser altimetry, the map finds 95 % of the published cold-trap area near the pole; the south is an undercount and the page says so.',
+          'BepiColombo\'s planned orbit and MESSENGER\'s flown one from JPL Horizons: ground tracks, eclipses and the planet\'s heat on the spacecraft, checked against Horizons to 0.016°.',
+          'A landing screen judges every 1° cell on slope, peak ground temperature and low-Sun landing light against your own limits, and hands any site to the detailed site card. It ranks smoothness only; rocks below the map\'s 5 km scale are not in it.',
+      ],
+      links: [{ href: 'mercury.html' }] },
     { id: 'rain-odds-ecmwf', date: '2026-12-21', pr: null,
       title: 'Rain odds now come from the ECMWF ensemble, after it won a head-to-head test', kind: 'improvement',
       section: 'earth-orbit', icon: 'atmosphere',

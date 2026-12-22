@@ -63,7 +63,20 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 .mc-overbar { position:absolute; left:10px; top:10px; display:flex; flex-direction:column; gap:6px; z-index:2; max-width:calc(50% - 16px); }
 .mc-overbar .mc-seg, .mc-views .mc-seg { flex-wrap:wrap; }
 .mc-views .mc-seg { justify-content:flex-end; }
-.mc-overbar .mc-seg { background:rgba(6,9,20,.82); }
+.mc-overbar .mc-seg, .mc-views .mc-seg { background:rgba(6,9,20,.86); backdrop-filter:blur(3px); }
+/* The ground under the view: shown only close in (page.js renderGround). */
+#mc-ground { background:rgba(6,9,20,.86); border:1px solid rgba(255,255,255,.12); border-radius:9px; padding:7px 10px; font-size:.7rem; color:#aab3cb; line-height:1.55; min-width:220px; overflow-y:auto; overscroll-behavior:contain; }
+#mc-ground[hidden] { display:none; }
+#mc-ground b { color:#f3f5ff; font-weight:600; font-variant-numeric:tabular-nums; }
+#mc-ground .mc-closeup-btn { font:inherit; font-size:.62rem; padding:1px 7px; min-height:22px; border-radius:6px; border:1px solid rgba(255,255,255,.22); background:#1a2340; color:#e6ebfa; cursor:pointer; }
+#mc-ground .mc-closeup-btn[aria-pressed="false"] { background:transparent; color:#8a93ad; }
+@media (pointer:coarse) { #mc-ground .mc-closeup-btn { min-height:30px; padding:2px 10px; } }
+#mc-ground .mc-gh { font-size:.62rem; letter-spacing:.08em; text-transform:uppercase; color:#8a93ad; margin-bottom:2px; }
+.mc-legend summary { cursor:pointer; color:#e6ebfa; font-size:.72rem; list-style:none; user-select:none; }
+.mc-legend summary::-webkit-details-marker { display:none; }
+.mc-legend summary::before { content:'▾ '; color:#7fb0ff; }
+.mc-legend:not([open]) summary::before { content:'▸ '; }
+.mc-legend[open] summary { margin-bottom:4px; }
 .mc-views { position:absolute; right:10px; top:10px; z-index:2; display:flex; flex-direction:column; gap:6px; align-items:flex-end; max-width:calc(50% - 16px); }
 .mc-legend { position:absolute; left:10px; bottom:10px; z-index:2; background:rgba(6,9,20,.82); border:1px solid rgba(255,255,255,.1); border-radius:9px; padding:8px 10px; font-size:.7rem; color:#aab3cb; max-width:min(560px, calc(100% - 20px)); line-height:1.5; }
 .mc-legend .mc-row { display:flex; gap:4px 12px; flex-wrap:wrap; }
@@ -119,6 +132,20 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 .mc-modelled { color:#f1b48f; border-color:rgba(231,102,36,.55); }
 .mc-assumed { color:#c2c7d6; border-color:rgba(194,199,214,.4); }
 
+.mc-site-pick { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:10px 0 4px; font-size:.78rem; color:#aab3cb; }
+.mc-site-pick select { background:#0b0e15; color:#e6ebf7; border:1px solid rgba(255,255,255,.2); border-radius:6px; padding:5px 7px; font:inherit; min-height:32px; margin-left:4px; max-width:100%; }
+.mc-site-pick input:disabled { opacity:.65; }
+.mc-site-pick input { width:7.5em; background:#0b0e15; color:#e6ebf7; border:1px solid rgba(255,255,255,.2); border-radius:6px; padding:5px 7px; font:inherit; min-height:32px; margin-left:4px; }
+.mc-site-pick input[type=checkbox] { width:18px; height:18px; min-height:0; padding:0; margin:0 4px 0 0; vertical-align:-3px; accent-color:#3f8fe0; }
+.mc-site-pick label:has(input[type=checkbox]) { display:inline-flex; align-items:center; min-height:32px; cursor:pointer; }
+.mc-site-pick > button { background:#13203b; color:#dce4f7; border:1px solid rgba(255,255,255,.18); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; min-height:32px; }
+.mc-site-pick > button:focus-visible, .mc-site-pick input:focus-visible { outline:2px solid #7fb0ff; outline-offset:1px; }
+.mc-poles figure { margin:0; }
+.mc-poles canvas { width:100%; aspect-ratio:1; display:block; cursor:crosshair; border-radius:50%; background:#05070d; touch-action:manipulation; }
+.mc-poles figcaption { font-size:.72rem; color:#8a93ad; margin-top:4px; text-align:center; }
+.mc-swatch { display:inline-block; width:12px; height:12px; border-radius:2px; vertical-align:-2px; margin-left:3px; }
+.mc-swatch-hatch { background:repeating-linear-gradient(45deg, rgb(235,80,120) 0 3px, transparent 3px 7px); border:1px solid rgba(235,80,120,.6); }
+.mc-muted { color:#8a93ad; }
 .mc-grid2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; }
 @media (max-width: 900px) { .mc-grid2 { grid-template-columns:minmax(0, 1fr); } }
 .mc-chart canvas { display:block; width:100%; }
@@ -129,6 +156,16 @@ table.mc-table { width:100%; border-collapse:collapse; font-size:.76rem; margin-
 table.mc-table th { text-align:left; color:#8a93ad; font-weight:600; padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.1); }
 table.mc-table th.num { text-align:right; }
 table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.05); vertical-align:top; color:#cfd6ea; }
+.mc-craft-time { display:flex; flex-direction:column; gap:4px; font-size:.78rem; color:#cfd6ea; margin:10px 0 4px; }
+.mc-craft-time input { width:100%; min-height:28px; }
+.mc-ld-ctl { grid-template-columns:auto 1fr auto; max-width:760px; }
+.mc-ld-table { width:100%; border-collapse:collapse; font-size:.76rem; margin-top:10px; font-variant-numeric:tabular-nums; }
+.mc-ld-table th { text-align:left; color:#aab3cb; font-weight:500; padding:4px 6px; border-bottom:1px solid rgba(255,255,255,.14); }
+.mc-ld-table td { padding:4px 6px; border-bottom:1px solid rgba(255,255,255,.06); color:#f3f5ff; }
+#mc-ld-sites { overflow-x:auto; }
+.mc-craft-mapfig canvas { width:100%; display:block; border-radius:6px; cursor:crosshair; }
+.mc-btn[disabled] { opacity:.4; cursor:default; }
+.mc-btn[aria-pressed=true] { background:#1c3a6b; color:#fff; }
 #mc-tip { position:fixed; z-index:95; pointer-events:none; background:#101831; border:1px solid rgba(160,190,255,.3); color:#e6ebfa; font-size:.72rem; line-height:1.45; padding:6px 9px; border-radius:7px; max-width:290px; white-space:pre-line; }
 #mc-tip[hidden] { display:none; }
 .mc-list { margin:6px 0 0 18px; font-size:.8rem; color:#b9c2da; line-height:1.6; }
@@ -165,18 +202,22 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         <button data-overlay="none" aria-pressed="false">Off</button>
       </div>
       <div class="mc-seg" role="group" aria-label="What the camera sees">
-        <button data-cam="visible" aria-pressed="true">Visible light</button>
-        <button data-cam="ir" aria-pressed="false" title="The Planck radiance of the model ground at 10 µm, false colour, log stretch">Thermal IR · 10 µm</button>
+        <button data-cam="visible" aria-pressed="true" title="What an eye or a camera would see">Visible</button>
+        <button data-cam="ir" aria-pressed="false" title="The Planck radiance of the model ground at 10 µm, false colour, log stretch">IR · 10 µm</button>
         <button data-bloom aria-pressed="false" title="A lens-like spread of the brightest light (display only)">Bloom</button>
+        <button data-surface aria-pressed="true" title="MESSENGER's map of Mercury: heights from the USGS global DEM, brightness from the MDIS low-incidence mosaic. Off: the statistical crater field (not Mercury's map).">MESSENGER</button>
+        <button data-shadows aria-pressed="true" title="Shadows cast by MESSENGER's terrain, from the horizon toward the Sun at every 5.3 km cell; the Sun is a disc, so edges are soft">Shadows</button>
       </div>
     </div>
     <div class="mc-views">
       <div class="mc-seg" role="group" aria-label="Camera">
         <button data-view="overview">Overview</button><button data-view="dayside">Dayside</button>
-        <button data-view="north">North cusp</button><button data-view="south">South cusp</button><button data-view="tail">Tail</button><button data-view="dawn">Dawn terminator</button><button data-view="limb">Sun over the limb</button><button data-tour title="A flight through the views; any drag or zoom ends it">▶ Tour</button>
+        <button data-view="north">North cusp</button><button data-view="south">South cusp</button><button data-view="tail">Tail</button><button data-view="subsolar" title="About 1000 km above the ground, looking down at the hottest ground">Subsolar close-up</button><button data-view="dawn" title="Low over the day side, looking across the dawn terminator">Dawn terminator</button><button data-view="dusk" title="Low over the day side, looking across the dusk terminator">Dusk terminator</button><button data-view="limb">Sun over the limb</button><button data-tour title="A flight through the views; any drag or zoom ends it">▶ Tour</button>
       </div>
+      <div id="mc-ground" hidden aria-live="off"></div>
     </div>
-    <div class="mc-legend">
+    <details class="mc-legend" id="mc-legend" open>
+      <summary>Layers &amp; key</summary>
       <div class="mc-row">
         <label><input type="checkbox" data-layer="lines" checked><i class="line" style="background:#6f7fa6"></i>closed field</label>
         <label><i class="line" style="background:#e76624"></i>cusp (open, dayside)</label>
@@ -200,6 +241,7 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         <label><i class="line" style="background:#9fd6ff"></i>cusp protons</label>
         <label><input type="checkbox" data-layer="overlay" checked>ground overlay</label>
       </div>
+
       <div class="mc-row" style="margin-top:4px">
         <span>Na atoms:</span>
         <div class="mc-seg" role="group" aria-label="How the sodium atoms are drawn">
@@ -209,15 +251,24 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         <span class="mc-src-key"><i style="background:#ff9a3c"></i>sputtered <i style="background:#8a7438"></i>desorbed</span>
       </div>
       <div class="mc-key" id="mc-key"></div>
-      <div style="margin-top:4px">Sun to the right (+x). Model vs display: see below the view.</div>
-    </div>
+      <div style="margin-top:4px">Ground: <span id="mc-surface-src">loading the map…</span> · Sun to the right (+x); model vs display below the view.</div>
+    </details>
     <div id="mc-status">Starting…</div>
     </div>
     <div class="mc-stage-notes">
       <p><b>Lighting.</b> The Sun is drawn at its true size as seen from Mercury (the halo around it is display). The ground is shaded with the
         site's one airless-body law (Lommel–Seeliger with the opposition surge), at Mercury's albedo, and brightens with the sunlight at this point
-        of the orbit; the brightness curve is a disclosed display compression. Craters are the Moon page's statistical crater field at Mercury's
-        radius — Mercury's real map is not loaded.</p>
+        of the orbit; the brightness curve is a disclosed display compression. The ground is MESSENGER's (switch: “MESSENGER”): heights from
+        the USGS global DEM (Becker et al. 2016; MESSENGER stereo, 5.3 km cells here — its real detail is coarser, and no per-pixel quality layer is
+        published), brightness from the MDIS low-incidence mosaic (4 km cells, relative to its own median, so the mean albedo is unchanged; 15 % of
+        the cells poleward of 80° had no low-incidence image and repeat the nearest one toward the equator). Light falls on the DEM's true slopes;
+        the drawn height is ×5 from afar and true scale inside 1.5 planet radii (display). Nothing finer than the cells is synthesised. Cast
+        shadows (switch: “Shadows”) come from the terrain's horizon toward the Sun at every cell, marched along great circles on the
+        sphere and recomputed when the Sun has moved 0.25°; the Sun is a disc, so their edges are soft. They are as coarse as the cells — a
+        crater under ~20 km casts none here — and the shadow multiplies the slope's own lighting, so a slope already turning from the Sun
+        is dimmed twice over less than a solar radius. Credit: MESSENGER — NASA / Johns Hopkins APL / Carnegie Institution of Washington; DEM — USGS Astrogeology.
+        With the switch off (or if the map fails to load) the ground is the Moon page's statistical crater field at Mercury's radius, not
+        Mercury's map.</p>
       <p><b>The model's:</b> field lines, boundaries, the overlay; the sodium atoms and how brightly each one scatters 589 nm sunlight at its own
         Doppler shift (none in Mercury's shadow); where each cusp ion mirrors or lands, and its gyroradius (true scale); the speed and arcs of the
         sodium a landing throws up; the wind's slow-down across the shock. <b>Display:</b> the wind's pace and its path through the sheath, the
@@ -408,6 +459,115 @@ table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.0
         <div class="mc-legend2"><span><i style="background:#338ced"></i>dawn</span><span><i style="background:#e76624"></i>noon</span><span><i style="background:#00a888"></i>dusk</span><span>band: daily range</span></div>
       </div>
     </div>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-ld-sec">
+    <div class="mc-step">Mission planning · where could a lander go?</div>
+    <h2>A first screen for landing sites<small>Every 1° cell of the planet judged on three things a lander team asks first: is the ground gentle enough, does it get too hot, and does the Sun stand low enough, long enough, to land by. Set your own limits; the cells that pass are teal and the ten smoothest are numbered. Tap a cell or a site to open it in "The Sun at one place", which adds the terrain horizon and the slope's own temperature.</small></h2>
+    <div class="mc-ctl mc-ld-ctl">
+      <label for="mc-ld-slope">Steepest slope (11 km baseline)</label><input id="mc-ld-slope" type="range" min="0.5" max="10" step="0.5"><output id="mc-ld-slope-o"></output>
+      <label for="mc-ld-safe">…on at least this share of the cell</label><input id="mc-ld-safe" type="range" min="0.5" max="1" step="0.01"><output id="mc-ld-safe-o"></output>
+      <label for="mc-ld-peak">Hottest level ground</label><input id="mc-ld-peak" type="range" min="400" max="720" step="10"><output id="mc-ld-peak-o"></output>
+      <label for="mc-ld-lo">Landing Sun from</label><input id="mc-ld-lo" type="range" min="0" max="45" step="1"><output id="mc-ld-lo-o"></output>
+      <label for="mc-ld-hi">…up to</label><input id="mc-ld-hi" type="range" min="5" max="60" step="1"><output id="mc-ld-hi-o"></output>
+      <label for="mc-ld-days">…for at least</label><input id="mc-ld-days" type="range" min="0" max="60" step="1"><output id="mc-ld-days-o"></output>
+    </div>
+    <div class="mc-site-pick">
+      <span class="mc-seg" role="group" aria-label="Map colouring">
+        <button data-ld-mode="pass" aria-pressed="true">Passes</button><button data-ld-mode="why" aria-pressed="false">Why not</button>
+      </span>
+      <button type="button" class="mc-btn" id="mc-ld-reset">Default limits</button>
+    </div>
+    <p class="mc-body" id="mc-ld-status">The screen runs once MESSENGER's heights and the heat-flow field have loaded.</p>
+    <figure class="mc-craft-mapfig"><canvas id="mc-ld-map" role="img" aria-label="Landing screen over MESSENGER's brightness map: 1 degree cells that pass every limit in teal, the rest darkened or coloured by the limit they fail, and the ten smoothest passing sites numbered"></canvas>
+      <figcaption><i class="mc-swatch" style="background:rgb(63,182,168)"></i> passes every limit · "Why not": <i class="mc-swatch" style="background:rgb(224,160,48)"></i> too steep · <i class="mc-swatch" style="background:rgb(224,90,79)"></i> too hot · <i class="mc-swatch" style="background:rgb(91,141,239)"></i> too little landing light · <i class="mc-swatch" style="background:rgb(150,150,160)"></i> more than one. 180° W at the left edge, east to the right.</figcaption></figure>
+    <div id="mc-ld-sites"></div>
+    <p class="mc-body" style="font-size:.74rem">How it is made: the <b>slope</b> is MESSENGER's heights (the USGS DEM v2 on the page's 5.3 km grid) differenced over 11 km at every grid node, and a cell passes when enough of its 64 nodes are under the limit. A lander meets slopes on its own few-metre scale, which are steeper than an 11 km average — so passing here is necessary, not sufficient; the relief in the cell (highest minus lowest node) is shown beside it. The <b>hottest and coldest ground</b> are level ground from the page's heat-flow model over a solar day (modelled; a slope facing the Sun runs hotter — the site card computes it). The <b>landing light</b> is how many Earth days in each 176-day solar day the centre of the Sun stands between your two elevations on level ground — a low Sun throws the long shadows that show a lander's camera the hazards, and the 3:2 spin–orbit lock makes it the same at λ and λ + 180°; the terrain horizon is not in it here (the site card has it). The <b>ranking</b> is smoothness only — median slope, then relief — and sites are kept at least 400 km apart. Not in the screen: rocks and craters below the DEM's resolution (5.3 km cells; the close-up view goes to 665 m), the polar maps' finer 1 km shadows, communication with Earth, how a spacecraft gets there, and the science. The default limits are a starting point, not any mission's requirements.</p>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-site-sec">
+    <div class="mc-step">Mission planning · sunlight at a site</div>
+    <h2>The Sun at one place, against its own horizon<small>MESSENGER's heights give every place a horizon. Over one 176-day solar day the Sun crosses it — later behind a crater wall, earlier from a hilltop. A lander's power and its longest night are set here.</small></h2>
+    <div class="mc-site-pick">
+      <label>Latitude <input id="mc-site-lat" type="number" step="0.01" min="-89.5" max="89.5" inputmode="decimal"></label>
+      <label>Longitude (east) <input id="mc-site-lon" type="number" step="0.01" min="-180" max="360" inputmode="decimal"></label>
+      <button id="mc-site-go">Show this site</button>
+      <button id="mc-site-view" title="The ground under the centre of the 3D view">Use the view centre</button>
+      <span class="mc-seg" role="group" aria-label="Example sites">
+        <button data-site="27.6,57.6">Rachmaninoff floor</button><button data-site="87.76,79.56" title="The largest published cold trap near the north pole (NP 3 in Deutsch et al. 2016, as reprinted in Steckloff et al. 2026) — permanently dark on the 1 km polar map">North polar cold trap</button><button data-site="30.5,-170.2">Caloris centre</button><button data-site="0,90">Warm pole, 90° E</button>
+      </span>
+    </div>
+    <p class="mc-body" id="mc-site-note">Loading MESSENGER's map…</p>
+    <div class="mc-grid2">
+      <div><dl class="mc-kv" id="mc-kv-site"></dl>
+        <p class="mc-body" style="font-size:.74rem">Exact geometry on the sphere: the Sun stands over the subsolar point of the mean orbit (Mercury's obliquity, 2′, ignored), its disc 0.6–0.9° in radius; the horizon is marched along great circles over the USGS DEM in 5.3 km cells, so a wall closer than ~10 km, a boulder or the lander itself is not in it. Sunrise and sunset are the disc's centre crossing that horizon. Sunlight is on level ground (a solar panel's tilt is not modelled). Example sites' centres are from memory, not the official gazetteer.</p>
+      </div>
+      <div>
+        <div class="mc-chart"><canvas id="mc-site-chart" role="img" aria-label="The Sun's elevation through one Mercury solar day at the chosen site, with the terrain's horizon toward the Sun"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#e76624"></i>Sun's centre</span><span><i style="background:rgba(205,195,180,0.85)"></i>terrain toward the Sun</span><span><i class="dash" style="color:#cfd6ea"></i>horizon without terrain</span><span>shaded: night · white line: now</span></div>
+      </div>
+    </div>
+    <h3 id="mc-sitetemp-h" style="margin-top:18px">The ground's temperature here</h3>
+    <div class="mc-site-pick" id="mc-site-facet-row">
+      <label>Facet <select id="mc-site-facet">
+        <option value="ground">the ground's own slope (MESSENGER)</option>
+        <option value="level">level ground</option>
+        <option value="custom">a facet I set (pad, radiator…)</option>
+      </select></label>
+      <label>Slope ° <input id="mc-site-slope" type="number" step="0.1" min="0" max="89" inputmode="decimal"></label>
+      <label>Faces (azimuth °) <input id="mc-site-aspect" type="number" step="1" min="0" max="359" inputmode="decimal"></label>
+    </div>
+    <p class="mc-body" id="mc-sitetemp-status">Pick a site.</p>
+    <div class="mc-grid2">
+      <div><dl class="mc-kv" id="mc-kv-sitetemp"></dl>
+        <p class="mc-body" style="font-size:.74rem">The page's regolith column (heat flow, lunar-like regolith — assumed) driven by what this facet absorbs: the direct Sun on the TILTED surface, cut by the facet's own plane and by the terrain's horizon above; plus, from the share of its sky that is ground (the hillside it tilts toward, or the crater walls around it — the larger, never both), that ground's infrared and scattered sunlight, with the ground taken at the LEVEL-ground temperature of the same moment (an estimate: a real wall is not level ground). Level ground with no terrain is exactly the model used elsewhere on the page. Not modelled: heat flowing sideways, roughness below the 5.3 km grid (which warms the morning side of every small crater), different regolith on slopes.</p>
+      </div>
+      <div>
+        <div class="mc-chart"><canvas id="mc-site-temp" role="img" aria-label="Surface temperature through one Mercury solar day at the chosen site: the site's facet against level ground"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#e76624"></i>this facet, under its horizon</span><span><i class="dash" style="color:#cfd6ea"></i>level ground, no terrain</span><span>white line: now</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-poles-sec">
+    <div class="mc-step">Mission planning · the poles</div>
+    <h2>Where the Sun never reaches<small>Mercury's spin axis stands almost straight up (2′ of tilt), so near the poles the Sun only skims the horizon. A crater floor there can stay dark for ever — the cold traps where MESSENGER found radar-bright ice. Here: every 1 km cell poleward of 80°, the share of the 176-day solar day it is in sunlight, and the cells the Sun never reaches.</small></h2>
+    <div class="mc-site-pick">
+      <span class="mc-seg" role="group" aria-label="Map base">
+        <button data-polar-mode="image" aria-pressed="true">MESSENGER image</button><button data-polar-mode="sun" aria-pressed="false">Sunlit share</button><button data-polar-mode="height" aria-pressed="false">Heights</button>
+      </span>
+      <label><input type="checkbox" id="mc-poles-psr" checked> Permanent shadow <i class="mc-swatch" style="background:rgb(64,170,255)"></i></label>
+      <label><input type="checkbox" id="mc-poles-interp" checked> DEM interpolated <i class="mc-swatch mc-swatch-hatch"></i></label>
+    </div>
+    <p class="mc-body" id="mc-poles-status">The polar maps load when this section comes into view.</p>
+    <div class="mc-grid2 mc-poles">
+      <figure><canvas id="mc-pole-n" role="img" aria-label="North polar map poleward of 80 degrees: MESSENGER imagery, sunlit share or heights, with the permanently shadowed cells"></canvas><figcaption>North pole · 0° E at the bottom, 90° E to the right</figcaption></figure>
+      <figure><canvas id="mc-pole-s" role="img" aria-label="South polar map poleward of 80 degrees: MESSENGER imagery, sunlit share or heights, with the permanently shadowed cells"></canvas><figcaption>South pole · 0° E at the top, 90° E to the right</figcaption></figure>
+    </div>
+    <p class="mc-body" id="mc-poles-read">Point at either map to read a cell.</p>
+    <dl class="mc-kv" id="mc-kv-poles"></dl>
+    <p class="mc-body" style="font-size:.74rem">How it is made: in the <b>north</b> the heights are MESSENGER's laser altimetry (MLA's 250 m polar grid, averaged to 1 km); in the <b>south</b>, where MLA made no such grid, they are the same USGS DEM v2 as the globe (665 m posting). Both are put on a polar stereographic grid; for every cell the Sun is walked through every hour angle and the terrain toward it marched along great circles (the same march as the cast shadows above). A cell is <b>permanently dark</b> only if no part of the Sun's disc ever clears its horizon even with the Sun at its largest (0.9°) and raised by its full 2′ declination — a conservative test. The <b>sunlit share</b> is the time-average of the visible part of the disc over one solar day on level ground. What this map cannot see, and what a lander would: craters smaller than ~2 km (the DEM's resolution — and the small cold traps are where much of the ice is), terrain past 72° (it casts no shadow in here), light scattered from sunlit walls, and the ice itself (that is radar data, not yet loaded). <b>Checked against the published cold traps</b> (the 20 largest around each pole, from Deutsch et al. 2016 and Chabot et al. 2018 as reprinted by Steckloff et al. 2026): in the north this map finds most of their area (the figures above) — on the USGS DEM it found only a sixth, because that DEM smooths the near-polar craters, which is why the north now uses MLA. <b>The south falls well short</b>: the USGS DEM there misses craters MESSENGER's images show to be dark (the largest published southern cold trap is a flat, half-sunlit plain on it), so the southern permanent shadow is an <b>undercount</b>, and where the DEM is a planar interpolation (hatched) nothing is claimed at all. MESSENGER's own images are the second check: permanently dark cells are dark in them (the shares are in the line above the maps). The published totals — about 12,500–14,600 km² in the north and 43,000 ± 14,000 km² in the south — are quoted for regions not stated in our source, so they are not compared with one band here.</p>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-craft-sec">
+    <div class="mc-step">Mission planning · in orbit</div>
+    <h2>Spacecraft at Mercury<small>BepiColombo's planetary orbiter as JPL Horizons predicts it, and MESSENGER as it flew: where each was over the ground, when it was in Mercury's shadow, and how much heat the planet put on it. Drag the time, pick another orbiter, or tap the map to send a point to "The Sun at one place".</small></h2>
+    <div class="mc-site-pick">
+      <span class="mc-seg" role="group" aria-label="Spacecraft" id="mc-craft-pick"></span>
+      <button type="button" class="mc-btn" id="mc-craft-now">Now</button>
+      <button type="button" class="mc-btn" id="mc-craft-play" aria-pressed="false">▶ Play</button>
+      <label><input type="checkbox" id="mc-craft-3d" checked> Draw the orbit in the 3D view</label>
+    </div>
+    <label class="mc-craft-time"><span id="mc-craft-when">—</span><input type="range" id="mc-craft-time" aria-label="Time along the trajectory"></label>
+    <p class="mc-body" id="mc-craft-status">The trajectories load when this section comes into view.</p>
+    <figure class="mc-craft-mapfig"><canvas id="mc-craft-map" role="img" aria-label="Ground track over MESSENGER's brightness map: one orbit either side of the chosen time, orange in sunlight and blue in Mercury's shadow, the night side darkened, the spacecraft's horizon dashed and the periapsis marked"></canvas>
+      <figcaption>Ground track, one orbit before (faint) and after · <i class="mc-swatch" style="background:#e76624"></i> spacecraft in sunlight · <i class="mc-swatch" style="background:#338ced"></i> in Mercury's shadow · thicker below 2,000 km · <i class="mc-swatch" style="background:#00a888"></i> periapsis · dashed: the spacecraft's horizon · darkened: Mercury's night side. 180° W at the left edge, east to the right.</figcaption></figure>
+    <dl class="mc-kv" id="mc-kv-craft"></dl>
+    <div class="mc-grid2">
+      <figure class="mc-chart"><canvas id="mc-craft-orbit" role="img" aria-label="One orbit: altitude, and the infrared and reflected sunlight from Mercury on a nadir-facing plate, with eclipse shaded"></canvas><figcaption>This orbit, periapsis to periapsis · <i class="mc-swatch" style="background:#e76624"></i> infrared · <i class="mc-swatch" style="background:#00a888"></i> reflected sunlight</figcaption></figure>
+      <figure class="mc-chart"><canvas id="mc-craft-season" role="img" aria-label="The whole trajectory, one point per orbit: minutes in eclipse, the Sun's angle above the orbit plane, and periapsis altitude"></canvas><figcaption>Every orbit in the file — click a point to go to that orbit</figcaption></figure>
+    </div>
+    <p class="mc-body" style="font-size:.74rem">How it is made: the spacecraft's position comes from <b>JPL Horizons</b> (BepiColombo MPO is ID −121, MESSENGER −236), fetched every 5 minutes and stored in the page (<code>scripts/build-mercury-orbits.mjs</code>); between samples it is cubic-Hermite interpolated, checked against Horizons' own 1-minute rows to ≤ 0.32 km. The point below the spacecraft is turned into Mercury's frame with the page's IAU rotation, and agrees with Horizons' own sub-spacecraft point to 0.016° (the gate). <b>MPO's trajectory is a prediction</b> — ESA's plan from the last orbit determination, revised as manoeuvres are flown, so anything after the next burn will move; MESSENGER's is the reconstructed flight path. <b>Mio</b> (the Japanese magnetospheric orbiter) separated on 9 December 2026 and Horizons has no trajectory for it yet. Eclipse is the share of the Sun's disc visible past the planet at true radii (umbra and penumbra); "in shadow" in the counts means less than half the disc. The planet's load is what a flat plate facing straight down would receive: every direction it sees is followed to the ground, which glows at the page's ground temperature (εσT⁴) and reflects sunlight with the Bond albedo — a Lambert planet, no terrain, the same ground model as the globe above. The orbit elements are osculating two-body elements about Mercury's equator; Mercury's flattening, the Sun's pull and solar pressure bend the real orbit away from them, which the Horizons trajectory already contains.</p>
   </section>
 
   <section class="mc-panel mc-span" id="mc-plasma-sec">

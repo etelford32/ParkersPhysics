@@ -51,6 +51,9 @@ import { R_MERCURY_KM } from './orbit.js';
 import { magnetopauseR, bowShockGeometry } from './magnetosphere.js';
 import { AIRLESS_GLSL, OPPOSITION } from '../airless-body.js';
 import * as FX from './fx.js';
+import * as SURF from './surface.js';
+import { SHADOW_GLSL } from './shadow.js';
+import { INSET_GLSL } from './tiles.js';
 
 export const toScene = (x, y, z) => new THREE.Vector3(x, z, -y);
 
@@ -58,13 +61,44 @@ export const toScene = (x, y, z) => new THREE.Vector3(x, z, -y);
 export const MERCURY_CRATER_AGE_GA = 4.0;
 const BANDS = [
     { cellKm: 520, seed: 11.0 }, { cellKm: 260, seed: 23.0 }, { cellKm: 130, seed: 37.0 },
+    // Finer bands for the close-up views (sixth pass); skipped on software renderers (u_crDetail).
+    { cellKm: 65, seed: 53.0 }, { cellKm: 32, seed: 71.0 },
 ].map(b => ({ ...b, occ: bandOccupancy({ cellKm: b.cellKm }, MERCURY_CRATER_AGE_GA).occupancy }));
 
 const GLOBE_VS = /* glsl */`
+    // MESSENGER relief (surface.js): the vertex rides the DEM at the DRAWN exaggeration u_exag
+    // (0 when the statistical globe is shown). The mesh is Sun-fixed; the body turns under it.
+    // PATCH (plan M2): the close-up window's own mesh. Its vertices are BODY-frame directions
+    // (the window is fixed to the ground), turned into the Sun-fixed frame here; inside the window
+    // the height is the window's finer DEM, blended to the baseline over the feather band so the
+    // patch's edge lies on the globe.
+    uniform sampler2D u_dem;      // heights in km, surface.js heightHalfFloats
+    uniform float u_real, u_exag, u_subsolarLon, u_R;
     varying vec3 vMso;
+    varying vec3 vDir;
+    ${SURF.SURFACE_GLSL}
+    ${INSET_GLSL}
     void main() {
-        vMso = vec3(position.x, -position.z, position.y);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    #ifdef PATCH
+        float cs = cos(u_subsolarLon), sn = sin(u_subsolarLon);
+        vec3 dir = vec3(cs * position.x + sn * position.y, -sn * position.x + cs * position.y, position.z);
+    #else
+        vec3 dir = vec3(position.x, -position.z, position.y);
+    #endif
+        float h = 0.0;
+        if (u_real > 0.5 && u_exag > 0.0) {
+            float c = cos(u_subsolarLon), s = sin(u_subsolarLon);
+            vec3 Nb = vec3(c * dir.x - s * dir.y, s * dir.x + c * dir.y, dir.z);
+            float lat = asin(clamp(Nb.z, -1.0, 1.0)), lon = atan(Nb.y, Nb.x);
+            h = surfHeightKm(u_dem, lat, lon);
+            vec2 iu = insUv(lat, lon);
+            float w = insWeight(iu);
+            if (w > 0.0) h = mix(h, insHeightKm(iu), w);
+        }
+        float r = 1.0 + u_exag * h / u_R;
+        vDir = dir;
+        vMso = dir * r;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(vec3(dir.x, dir.z, -dir.y) * r, 1.0);
     }
 `;
 const GLOBE_FS = /* glsl */`
@@ -74,7 +108,8 @@ const GLOBE_FS = /* glsl */`
     uniform float u_subsolarLon;
     uniform vec3 u_camMso;
     uniform float u_R;
-    uniform float u_crOcc0; uniform float u_crOcc1; uniform float u_crOcc2;
+    uniform float u_crOcc0; uniform float u_crOcc1; uniform float u_crOcc2; uniform float u_crOcc3; uniform float u_crOcc4;
+    uniform float u_crDetail;   // 1: the three coarse bands; 2: all five (GPU)
     uniform float u_albedo;     // geometric albedo (fx.js MERCURY_PHOTOMETRY)
     uniform float u_illum;      // sunlight / sunlight at the mean distance (fx.js sunLook)
     uniform float u_gain; uniform float u_stretch; uniform float u_B0; uniform float u_hOpp;
@@ -82,7 +117,19 @@ const GLOBE_FS = /* glsl */`
     uniform float u_camIR;      // 0 visible, 1 the 10 µm camera
     uniform sampler2D u_impact; // fx.createImpactMap tone (energy per area, log), in R
     uniform float u_impactOn;
+    uniform float u_sunAng;     // the Sun's true angular radius from Mercury (fx.sunLook), rad
+    uniform float u_isoTone[8]; // fx.IR_ISOTHERMS through fx.irTone: the 10 µm camera's isotherms (−1 = unused)
+    uniform float u_real;       // 1: MESSENGER's ground (surface.js), 0: the statistical crater pattern
+    uniform sampler2D u_dem;    // heights, km
+    uniform vec2 u_demSize;
+    uniform sampler2D u_albTex; // MDIS LOI brightness (DN/255)
+    uniform float u_albMedian;  // the mosaic's own median DN/255: brightness is RELATIVE to it
+    uniform sampler2D u_hor;    // shadow.js: the terrain's horizon toward the Sun per DEM node, rad
+    uniform float u_shadowOn;   // 1: cast shadows drawn (needs u_real and a computed grid)
+    uniform sampler2D u_insHor; // the close-up window's own horizon toward the Sun (shadow.js windowHorizonGrid), rad
+    uniform float u_insHorOn;
     varying vec3 vMso;
+    varying vec3 vDir;
     // False-colour ramp for the 10 µm camera (display): black → red → orange → yellow → white.
     vec3 irRamp(float t) {
         vec3 c = mix(vec3(0.0), vec3(0.42, 0.04, 0.14), smoothstep(0.0, 0.35, t));
@@ -92,24 +139,86 @@ const GLOBE_FS = /* glsl */`
     }
     ${CRATER_GLSL}
     ${AIRLESS_GLSL}
+    ${FX.DISC_INSOLATION_GLSL}
+    ${SURF.SURFACE_GLSL}
+    ${SHADOW_GLSL}
+    ${INSET_GLSL}
+    float albedoDn(float lat, float lon) {
+        vec2 uv = surfUv(lat, lon);
+    #if __VERSION__ >= 300
+        // The longitude wraps: take the texture's gradients across the seam the short way.
+        vec2 gx = dFdx(uv), gy = dFdy(uv);
+        gx.x -= floor(gx.x + 0.5); gy.x -= floor(gy.x + 0.5);
+        return textureGrad(u_albTex, uv, gx, gy).r;
+    #else
+        return texture2D(u_albTex, uv).r;
+    #endif
+    }
     void main() {
-        vec3 N = normalize(vMso);
+        vec3 N = normalize(vDir);
         vec3 L = vec3(1.0, 0.0, 0.0);
         vec3 V = normalize(u_camMso - vMso);
         float c = cos(u_subsolarLon), s = sin(u_subsolarLon);
         vec3 Nb = vec3(c * N.x - s * N.y, s * N.x + c * N.y, N.z);
         vec3 Lb = vec3(c, s, 0.0);
         vec3 P = Nb * u_R;
-        vec2 b0 = crBand(P, Nb, Lb, ${BANDS[0].cellKm.toFixed(1)}, u_crOcc0, ${BANDS[0].seed.toFixed(1)}, u_R);
-        vec2 b1 = crBand(P, Nb, Lb, ${BANDS[1].cellKm.toFixed(1)}, u_crOcc1, ${BANDS[1].seed.toFixed(1)}, u_R);
-        vec2 b2 = crBand(P, Nb, Lb, ${BANDS[2].cellKm.toFixed(1)}, u_crOcc2, ${BANDS[2].seed.toFixed(1)}, u_R);
-        // The crater pattern MODULATES the level; the level is the geometric albedo.
-        float relAlbedo = (0.12 + 0.22 * (b0.x + b1.x) + 0.12 * b2.x) / 0.12;
-        float mu0 = max(dot(N, L), 0.0);
-        float mu = max(dot(N, V), 1e-3);
+        float relAlbedo, shade;
+        vec3 Nl = N;              // the normal the light sees
+        float sunEl = asin(clamp(dot(N, L), -1.0, 1.0));
+        if (u_real > 0.5) {
+            // MESSENGER: brightness pattern from the LOI mosaic, slope from the DEM (TRUE slope —
+            // only the drawn height is exaggerated). Nothing below the grid's scale is synthesised.
+            vec3 Ns = surfNormal(u_dem, u_demSize, Nb, u_R);
+            float latb = asin(clamp(Nb.z, -1.0, 1.0)), lonb = atan(Nb.y, Nb.x);
+            float aDn = albedoDn(latb, lonb);
+            // The close-up window (plan M2): the finer DEM's slope and the finer LOI brightness,
+            // blended into the baseline over the window's feather band; no image (DN 0) keeps the baseline.
+            vec2 iu = insUv(latb, lonb);
+            float wIn = insWeight(iu);
+            if (wIn > 0.0) {
+                Ns = normalize(mix(Ns, insNormal(iu, Nb, latb, lonb, u_R), wIn));
+                float ai = texture2D(u_insImg, iu).r;
+                aDn = mix(aDn, ai, wIn * step(0.5 / 255.0, ai));
+            }
+        #ifndef PATCH
+            if (wIn >= 0.999) discard;      // the patch's own finer mesh draws the window's core
+        #endif
+            Nl = vec3(c * Ns.x + s * Ns.y, -s * Ns.x + c * Ns.y, Ns.z);
+            relAlbedo = clamp(aDn / u_albMedian, 0.15, 3.0);
+            shade = 1.0;
+        } else {
+            vec2 b0 = crBand(P, Nb, Lb, ${BANDS[0].cellKm.toFixed(1)}, u_crOcc0, ${BANDS[0].seed.toFixed(1)}, u_R);
+            vec2 b1 = crBand(P, Nb, Lb, ${BANDS[1].cellKm.toFixed(1)}, u_crOcc1, ${BANDS[1].seed.toFixed(1)}, u_R);
+            vec2 b2 = crBand(P, Nb, Lb, ${BANDS[2].cellKm.toFixed(1)}, u_crOcc2, ${BANDS[2].seed.toFixed(1)}, u_R);
+            // The crater pattern MODULATES the level; the level is the geometric albedo.
+            relAlbedo = (0.12 + 0.22 * (b0.x + b1.x) + 0.12 * b2.x) / 0.12;
+            shade = b0.y * b1.y * mix(1.0, b2.y, 0.6);
+            if (u_crDetail > 1.5) {
+                vec2 b3 = crBand(P, Nb, Lb, ${BANDS[3].cellKm.toFixed(1)}, u_crOcc3, ${BANDS[3].seed.toFixed(1)}, u_R);
+                vec2 b4 = crBand(P, Nb, Lb, ${BANDS[4].cellKm.toFixed(1)}, u_crOcc4, ${BANDS[4].seed.toFixed(1)}, u_R);
+                shade *= mix(1.0, b3.y, 0.5) * mix(1.0, b4.y, 0.4);
+                relAlbedo *= 1.0 + 0.2 * (b3.x + b4.x);
+            }
+        }
+        // The Sun is a DISC (0.6–0.9° in radius here): it sets over a band ~70 km wide, not on a line.
+        // On a slope the local horizon tilts; past the sphere's own terminator by more than ~3°
+        // (the highest relief's reach) nothing is lit.
+        float mu0 = discInsolation(asin(clamp(dot(Nl, L), -1.0, 1.0)), u_sunAng)
+                  * smoothstep(-0.05, 0.0, sunEl + u_sunAng);
+        // Cast shadows (shadow.js): the share of the disc the terrain's horizon toward the Sun leaves.
+        if (u_real > 0.5 && u_shadowOn > 0.5) {
+            float latS = asin(clamp(Nb.z, -1.0, 1.0)), lonS = atan(Nb.y, Nb.x);
+            float H = texture2D(u_hor, surfUv(latS, lonS)).r;
+            if (u_insHorOn > 0.5) {
+                vec2 iuS = insUv(latS, lonS);
+                float wS = insWeight(iuS);
+                if (wS > 0.0) H = mix(H, texture2D(u_insHor, iuS).r, wS);
+            }
+            mu0 *= terrainShadow(sunEl, H, u_sunAng);
+        }
+        float mu = max(dot(Nl, V), 1e-3);
         float phase = acos(clamp(dot(L, V), -1.0, 1.0));
         float brdf = lommelSeeliger(mu0, mu) * oppositionSurge(phase, u_B0, u_hOpp);
-        float shade = b0.y * b1.y * mix(1.0, b2.y, 0.6);
         float radiance = u_albedo * relAlbedo * u_illum * brdf * shade;
         vec3 col = vec3(airlessTone(radiance, u_gain, u_stretch)) * vec3(1.0, 0.965, 0.92);
         col += vec3(0.045, 0.05, 0.065);                   // display floor: the night side is not black on screen
@@ -124,6 +233,15 @@ const GLOBE_FS = /* glsl */`
             // NOT applied — the model's temperature knows nothing of the craters.
             float t = texture2D(u_irTex, uv).r;
             col = irRamp(t) + vec3(0.02, 0.02, 0.035);
+            // Isotherms of the model ground, every 100 K: the dayside spans only the top of the
+            // log stretch, so without them it reads as one flat colour.
+            float fw = max(fwidth(t), 1e-4);
+            float iso = 0.0;
+            for (int k = 0; k < 8; k++) {
+                if (u_isoTone[k] < 0.0) continue;
+                iso = max(iso, 1.0 - smoothstep(0.6 * fw, 1.6 * fw, abs(t - u_isoTone[k])));
+            }
+            col = mix(col, vec3(0.06, 0.03, 0.1), 0.7 * iso);
         }
         vec4 ov = texture2D(u_overlay, uv);
         // The relief shows through the overlay: it is tinted by the crater pattern, not painted over it.
@@ -141,11 +259,16 @@ const GLOW_VS = /* glsl */`
     attribute vec3 aColor;
     attribute float aSize;
     uniform float u_pxPerUnit;
+    uniform float u_maxPx;      // fx.CLOSE_UP: past this size a sprite stops growing (display)
+    uniform float u_fade;       // 1: and fades as (cap/size)² — the haze kernel (fx.spriteCap)
+    uniform float u_gain;       // fx.CLOSE_UP.irMarkerGain in the 10 µm view (markers over a bright ground), else 1
     varying vec3 vColor;
     void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vColor = aColor;
-        gl_PointSize = clamp(aSize * u_pxPerUnit / max(1e-3, -mv.z), 1.5, 56.0);
+        float px = aSize * u_pxPerUnit / max(1e-3, -mv.z);
+        float k = (px > u_maxPx && u_fade > 0.5) ? (u_maxPx / px) * (u_maxPx / px) : 1.0;
+        vColor = aColor * k * u_gain;
+        gl_PointSize = clamp(px, 1.5, u_maxPx);
         gl_Position = projectionMatrix * mv;
     }
 `;
@@ -279,7 +402,10 @@ export function createStage(host) {
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(-1.0, 0, 0);
     controls.enableDamping = true; controls.dampingFactor = 0.08;
-    controls.minDistance = 1.35; controls.maxDistance = 60;
+    // The close-up views stand a few hundred km above the ground and look at a point ON it,
+    // so the orbit distance may be small; the ground clearance (fx.clearGround) is what keeps
+    // the camera out of the rock.
+    controls.minDistance = 0.08; controls.maxDistance = 60;
     controls.update();
     const dot = dotTexture();
 
@@ -329,6 +455,7 @@ export function createStage(host) {
         halo.scale.setScalar(rDisc * 14 * Math.sqrt(sunlight.illum));
         halo.material.opacity = Math.min(0.85, 0.42 * sunlight.illum);
         globeMat.uniforms.u_illum.value = sunlight.illum;
+        globeMat.uniforms.u_sunAng.value = sunlight.angRadiusRad;
     }
 
     // Globe
@@ -341,6 +468,11 @@ export function createStage(host) {
     irTex.magFilter = THREE.LinearFilter; irTex.minFilter = THREE.LinearFilter;
     irTex.wrapS = THREE.RepeatWrapping; irTex.needsUpdate = true;
     // Impact memory (fx.createImpactMap): every drawn landing, fading by an exact exponential.
+    const placeholderTex = (type) => {
+        const t = new THREE.DataTexture(type === THREE.HalfFloatType ? new Uint16Array(1) : new Uint8Array(4),
+            1, 1, type === THREE.HalfFloatType ? THREE.RedFormat : THREE.RGBAFormat, type);
+        t.needsUpdate = true; return t;
+    };
     const impacts = FX.createImpactMap();
     const impactData = new Uint8Array(impacts.nLon * impacts.nLat * 4);
     const impactTex = new THREE.DataTexture(impactData, impacts.nLon, impacts.nLat, THREE.RGBAFormat);
@@ -354,15 +486,151 @@ export function createStage(host) {
             u_overlay: { value: overlayTex }, u_overlayOn: { value: 1 }, u_subsolarLon: { value: 0 },
             u_camMso: { value: new THREE.Vector3() }, u_R: { value: R_MERCURY_KM },
             u_crOcc0: { value: BANDS[0].occ }, u_crOcc1: { value: BANDS[1].occ }, u_crOcc2: { value: BANDS[2].occ },
+            u_crOcc3: { value: BANDS[3].occ }, u_crOcc4: { value: BANDS[4].occ }, u_crDetail: { value: 1 },
             u_albedo: { value: FX.MERCURY_PHOTOMETRY.geometricAlbedo }, u_illum: { value: 1 },
             u_gain: { value: FX.MERCURY_DISPLAY.gain }, u_stretch: { value: FX.MERCURY_DISPLAY.stretch },
             u_B0: { value: OPPOSITION.B0 }, u_hOpp: { value: OPPOSITION.h },
             u_irTex: { value: irTex }, u_camIR: { value: 0 },
             u_impact: { value: impactTex }, u_impactOn: { value: 1 },
+            u_sunAng: { value: 0.0127 },
+            u_real: { value: 0 }, u_exag: { value: 0 },
+            u_hor: { value: placeholderTex(THREE.HalfFloatType) }, u_shadowOn: { value: 0 },
+            u_dem: { value: placeholderTex(THREE.HalfFloatType) }, u_demSize: { value: new THREE.Vector2(1, 1) },
+            u_albTex: { value: placeholderTex(THREE.UnsignedByteType) }, u_albMedian: { value: 0.5 },
+            u_insDem: { value: placeholderTex(THREE.HalfFloatType) }, u_insImg: { value: placeholderTex(THREE.UnsignedByteType) },
+            u_insRect: { value: new THREE.Vector4(0, 0, 1, 1) }, u_insDemSize: { value: new THREE.Vector2(1, 1) }, u_insOn: { value: 0 },
+            u_insHor: { value: placeholderTex(THREE.HalfFloatType) }, u_insHorOn: { value: 0 },
+            u_isoTone: { value: FX.IR_ISOTHERMS.map(T => { const t = FX.irTone(T); return t > 0.01 && t < 0.999 ? t : -1; })
+                .concat(Array(8).fill(-1)).slice(0, 8) },
         },
+        extensions: { derivatives: true },
     });
-    const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 120), globeMat);
+    // Fine enough that the drawn relief (×5 from far out) is carried by the vertices: 0.75° facets.
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 480, 240), globeMat);
     scene.add(globe);
+
+    // ── MESSENGER's ground (surface.js; MERCURY_MESSENGER_PLAN.md M1) ──────────────────
+    // The page hands the baked grids over once they have loaded; until then (or if they fail, or
+    // with ?surface=stat) the statistical crater pattern is drawn and the page says so.
+    const surface = { loaded: false, on: false, exag: 0, dem: null, meta: null };
+    function setSurface({ dem, albedoImage, meta }) {
+        const t = new THREE.DataTexture(SURF.heightHalfFloats(dem), dem.nx, dem.ny, THREE.RedFormat, THREE.HalfFloatType);
+        t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+        t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+        const a = new THREE.Texture(albedoImage);
+        a.colorSpace = THREE.NoColorSpace; a.wrapS = THREE.RepeatWrapping; a.wrapT = THREE.ClampToEdgeWrapping;
+        a.minFilter = THREE.LinearMipmapLinearFilter; a.magFilter = THREE.LinearFilter;
+        a.anisotropy = renderer.capabilities.getMaxAnisotropy(); a.needsUpdate = true;
+        const u = globeMat.uniforms;
+        u.u_dem.value = t; u.u_demSize.value.set(dem.nx, dem.ny);
+        u.u_albTex.value = a; u.u_albMedian.value = meta.albedo.median_dn / 255;
+        Object.assign(surface, { loaded: true, dem, meta });
+        setSurfaceOn(true);
+    }
+    function setSurfaceOn(on) {
+        surface.on = !!on && surface.loaded;
+        globeMat.uniforms.u_real.value = surface.on ? 1 : 0;
+        syncInset();
+    }
+    // ── Close-ups (tiles.js; plan M2) ───────────────────────────────────────────────────
+    // The page fetches the window's tiles and hands over its grids; the PATCH draws the window on
+    // its own mesh (same shaders, same uniforms, define PATCH) and the globe discards the window's
+    // core. Shadows stay the 5.3 km grid's.
+    const patchMat = new THREE.ShaderMaterial({
+        vertexShader: GLOBE_VS, fragmentShader: GLOBE_FS, uniforms: globeMat.uniforms, defines: { PATCH: 1 },
+        extensions: { derivatives: true }, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    });
+    const patch = new THREE.Mesh(new THREE.BufferGeometry(), patchMat);
+    patch.frustumCulled = false; patch.visible = false;
+    scene.add(patch);
+    const inset = { want: true, plan: null, demTex: null, imgTex: null, horTex: null, horLonSS: null, segs: [0, 0] };
+    function patchGeometry(w) {
+        const nx = Math.max(8, Math.min(256, w.demW)), ny = Math.max(8, Math.min(256, w.demH));
+        const D = Math.PI / 180, pos = new Float32Array((nx + 1) * (ny + 1) * 3), idx = [];
+        for (let j = 0; j <= ny; j++) {
+            const lat = (w.north - (w.north - w.south) * j / ny) * D, cl = Math.cos(lat), sl = Math.sin(lat);
+            for (let i = 0; i <= nx; i++) {
+                const lon = (w.west + (w.east - w.west) * i / nx) * D, q = 3 * (j * (nx + 1) + i);
+                pos[q] = cl * Math.cos(lon); pos[q + 1] = cl * Math.sin(lon); pos[q + 2] = sl;
+            }
+        }
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+            const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+            idx.push(a, c, b, b, c, d);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        g.setIndex(idx);
+        inset.segs = [nx, ny];
+        return g;
+    }
+    /** Draw a close-up window: w from tiles.planWindow, heights as half floats in KM (demW × demH), LOI DN (imgW × imgH). */
+    function setInset(w, demHalf, img) {
+        const u = globeMat.uniforms;
+        if (inset.demTex) inset.demTex.dispose();
+        if (inset.imgTex) inset.imgTex.dispose();
+        const t = new THREE.DataTexture(demHalf, w.demW, w.demH, THREE.RedFormat, THREE.HalfFloatType);
+        t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+        t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+        const a = new THREE.DataTexture(img, w.imgW, w.imgH, THREE.RedFormat, THREE.UnsignedByteType);
+        a.magFilter = THREE.LinearFilter; a.minFilter = THREE.LinearMipmapLinearFilter; a.generateMipmaps = true;
+        a.wrapS = a.wrapT = THREE.ClampToEdgeWrapping; a.unpackAlignment = 1;
+        a.anisotropy = renderer.capabilities.getMaxAnisotropy(); a.needsUpdate = true;
+        inset.demTex = t; inset.imgTex = a; inset.plan = w;
+        u.u_insDem.value = t; u.u_insImg.value = a; u.u_insDemSize.value.set(w.demW, w.demH);
+        const D = Math.PI / 180;
+        u.u_insRect.value.set(w.west * D, w.north * D, (w.east - w.west) * D, (w.north - w.south) * D);
+        patch.geometry.dispose(); patch.geometry = patchGeometry(w);
+        setInsetHorizon(null);            // a new window: its shadows are computed afresh
+        syncInset();
+    }
+    /** The window's own horizon toward the Sun (nx × ny rad half floats spanning the window), or null to drop it. */
+    function setInsetHorizon(half, nx, ny, lonSSDeg) {
+        if (inset.horTex) { inset.horTex.dispose(); inset.horTex = null; }
+        inset.horLonSS = null;
+        if (half && inset.plan) {
+            const t = new THREE.DataTexture(half, nx, ny, THREE.RedFormat, THREE.HalfFloatType);
+            t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+            t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+            inset.horTex = t; inset.horLonSS = lonSSDeg;
+            globeMat.uniforms.u_insHor.value = t;
+        }
+        globeMat.uniforms.u_insHorOn.value = inset.horTex ? 1 : 0;
+    }
+    function clearInset() {
+        setInsetHorizon(null);
+        if (inset.demTex) inset.demTex.dispose();
+        if (inset.imgTex) inset.imgTex.dispose();
+        inset.demTex = inset.imgTex = inset.plan = null;
+        globeMat.uniforms.u_insDem.value = placeholderTex(THREE.HalfFloatType);
+        globeMat.uniforms.u_insImg.value = placeholderTex(THREE.UnsignedByteType);
+        syncInset();
+    }
+    function setInsetOn(on) { inset.want = !!on; syncInset(); }
+    function syncInset() {
+        const on = inset.want && !!inset.plan && surface.on;
+        globeMat.uniforms.u_insOn.value = on ? 1 : 0;
+        patch.visible = on;
+    }
+    // ── Cast shadows (shadow.js; plan M3): the page computes the horizon grid (in the worker)
+    // whenever the Sun has moved by half its margin and hands it over here.
+    const shadows = { want: true, lonSSDeg: null, tex: null };
+    function setShadowHorizon(half, nx, ny, lonSSDeg) {
+        if (!shadows.tex || shadows.tex.image.width !== nx || shadows.tex.image.height !== ny) {
+            if (shadows.tex) shadows.tex.dispose();
+            const t = new THREE.DataTexture(half, nx, ny, THREE.RedFormat, THREE.HalfFloatType);
+            t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+            t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+            shadows.tex = t; globeMat.uniforms.u_hor.value = t;
+        } else shadows.tex.image.data = half;
+        shadows.tex.needsUpdate = true;
+        shadows.lonSSDeg = lonSSDeg;
+        globeMat.uniforms.u_shadowOn.value = shadows.want ? 1 : 0;
+    }
+    function setShadowsOn(on) {
+        shadows.want = !!on;
+        globeMat.uniforms.u_shadowOn.value = shadows.want && shadows.tex ? 1 : 0;
+    }
 
     const shellMat = (color, opacity) => new THREE.ShaderMaterial({
         vertexShader: SHELL_VS, fragmentShader: SHELL_FS, transparent: true, depthWrite: false,
@@ -385,7 +653,12 @@ export function createStage(host) {
 
     // ── Glow points + streaks: one material each, shared by every particle kind ──
     const glowMat = new THREE.ShaderMaterial({ vertexShader: GLOW_VS, fragmentShader: GLOW_FS,
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { u_pxPerUnit: { value: 600 } } });
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: { u_pxPerUnit: { value: 600 }, u_maxPx: { value: FX.CLOSE_UP.markerPx }, u_fade: { value: 0 }, u_gain: { value: 1 } } });
+    // Sodium atoms are MARKERS: their own material, capped small so up close they stay dots.
+    const naMat = glowMat.clone(); naMat.uniforms.u_pxPerUnit = glowMat.uniforms.u_pxPerUnit;
+    naMat.uniforms.u_maxPx = { value: FX.CLOSE_UP.atomPx }; naMat.uniforms.u_fade = { value: 0 };
+    naMat.uniforms.u_gain = glowMat.uniforms.u_gain;
     function glowPoints(max) {
         const g = new THREE.BufferGeometry();
         const pos = new Float32Array(max * 3), col = new Float32Array(max * 3), size = new Float32Array(max);
@@ -421,8 +694,9 @@ export function createStage(host) {
     };
 
     // The sodium haze: a second, wide, coreless pass over the same atoms.
-    const hazeMat = new THREE.ShaderMaterial({ vertexShader: GLOW_VS.replace('1.5, 56.0', '2.0, 72.0'), fragmentShader: HAZE_FS,
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { u_pxPerUnit: glowMat.uniforms.u_pxPerUnit } });
+    const hazeMat = new THREE.ShaderMaterial({ vertexShader: GLOW_VS, fragmentShader: HAZE_FS,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: { u_pxPerUnit: glowMat.uniforms.u_pxPerUnit, u_maxPx: { value: FX.CLOSE_UP.hazePx }, u_fade: { value: 1 }, u_gain: { value: 1 } } });
     let hazeG = null;
     // Adaptive kernel: narrow near the ground where atoms are dense and the cloud is thin,
     // wide out in the tail where they are sparse (bandwidth grows with altitude — display).
@@ -459,7 +733,7 @@ export function createStage(host) {
     let naG = null, naS = null, naMode = 'glow', naShadowed = 0, naShown = 0;
 
     let state = { Rss: 1.3, offset: 0.196, alpha: 0.5, Rbs: 1.9 };
-    const layers = { lines: true, mp: true, bs: true, wind: true, ions: true, na: true, overlay: true, terminator: true, paths: true, pickup: true, haze: true, impacts: true, flow: true };
+    const layers = { lines: true, mp: true, bs: true, wind: true, ions: true, na: true, overlay: true, terminator: true, paths: true, pickup: true, haze: true, impacts: true, flow: true, craft: true };
 
     // Terminator ring (x = 0 great circle, just above the ground)
     const termGroup = new THREE.Group(); scene.add(termGroup);
@@ -471,6 +745,35 @@ export function createStage(host) {
         }
         const g = new THREE.BufferGeometry().setFromPoints(pts);
         termGroup.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: COLORS[side], transparent: true, opacity: 0.9 })));
+    }
+
+    // A spacecraft's orbit (plan M6): points already in the stage's frame (spacecraft.js
+    // toStageMso), R_M; orange in sunlight, blue in Mercury's shadow, the spacecraft a fixed-size dot.
+    const craftGroup = new THREE.Group(); scene.add(craftGroup);
+    const craftDotMat = new THREE.PointsMaterial({ color: 0xffffff, size: 9, sizeAttenuation: false, map: dot, transparent: true, depthWrite: false });
+    let craftState = null;
+    function setCraft(c) {
+        for (const o of [...craftGroup.children]) { o.geometry.dispose(); if (o.material !== craftDotMat) o.material.dispose(); craftGroup.remove(o); }
+        craftState = c ? { n: c.pts.length, marker: c.marker ? c.marker.slice() : null } : null;
+        if (!c || c.pts.length < 2) return;
+        const col = { lit: new THREE.Color(0xe76624), dark: new THREE.Color(0x338ced) };
+        const pos = [], cols = [];
+        for (let i = 0; i + 1 < c.pts.length; i++) {
+            const a = toScene(...c.pts[i]), b = toScene(...c.pts[i + 1]);
+            const k = c.lit[i] >= 0.5 ? col.lit : col.dark, f = c.past && c.past[i] ? 0.4 : 1;
+            pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+            for (let r = 0; r < 2; r++) cols.push(k.r * f, k.g * f, k.b * f);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95 }));
+        ls.frustumCulled = false; craftGroup.add(ls);
+        if (c.marker) {
+            const mg = new THREE.BufferGeometry().setFromPoints([toScene(...c.marker)]);
+            const m = new THREE.Points(mg, craftDotMat); m.frustumCulled = false; craftGroup.add(m);
+        }
+        craftGroup.visible = layers.craft;
     }
 
     // Particle paths (+ a bead riding each on the path's own clock)
@@ -579,7 +882,7 @@ export function createStage(host) {
         const n = src.length;
         if (!naG || naG.max < n) {
             if (naG) { scene.remove(naG.pts); scene.remove(naS.ls); }
-            naG = glowPoints(n); naS = streaks(n);
+            naG = glowPoints(n); naS = streaks(n); naG.pts.material = naMat;
             if (hazeG) scene.remove(hazeG.pts);
             hazeG = glowPoints(Math.ceil(n / HAZE.stride)); hazeG.pts.material = hazeMat; hazeG.pts.renderOrder = 1;
         }
@@ -720,16 +1023,19 @@ export function createStage(host) {
         ionG.pts.visible = ionS.ls.visible = splashG.pts.visible = layers.ions && !!rain;
         beadG.pts.visible = beadS.ls.visible = layers.paths;
         if (naG) naG.pts.visible = naS.ls.visible = layers.na;
-        if (hazeG) hazeG.pts.visible = layers.na && layers.haze && naMode === 'glow';
+        const ir = camMode === 'ir';
+        // The haze is the 589 nm emission: a 10 µm camera cannot see it (the atoms stay as markers).
+        if (hazeG) hazeG.pts.visible = layers.na && layers.haze && naMode === 'glow' && !ir;
         puG.pts.visible = puS.ls.visible = layers.pickup;
         // The 10 µm camera sees no sunlight: the Sun's disc and glare are dimmed behind it.
-        const ir = camMode === 'ir';
         halo.visible = corona.visible = !ir;
+        // Particle markers are symbols, not 10 µm light: dimmed so they do not saturate on the hot ground.
+        glowMat.uniforms.u_gain.value = ir ? FX.CLOSE_UP.irMarkerGain : 1;
     }
 
     function setLayer(name, on) {
         layers[name] = on;
-        lineGroup.visible = layers.lines; mpMesh.visible = layers.mp; bsMesh.visible = layers.bs;
+        lineGroup.visible = layers.lines; craftGroup.visible = layers.craft; mpMesh.visible = layers.mp; bsMesh.visible = layers.bs;
         globeMat.uniforms.u_overlayOn.value = layers.overlay ? 1 : 0;
         globeMat.uniforms.u_impactOn.value = layers.impacts ? 1 : 0;
         lineFlow = layers.flow;
@@ -747,7 +1053,13 @@ export function createStage(host) {
         north: { pos: [0.6, 6.2, 0.4], target: [0, 0, 0] },
         south: { pos: [0.6, -6.2, 0.4], target: [0, 0, 0] },
         tail: { pos: [-2, 4, 17], target: [-5, 0, 0] },
-        dawn: { pos: [1.5, 1.1, 3.7], target: [0, 0.05, 0.6] },
+        // Close to the ground (≈ 500–1000 km up): the subsolar region, and each terminator seen
+        // from the day side across the finite-disc sunset band. Scene z = −MSO y: dawn is +z.
+        subsolar: { pos: [1.42, 0.40, 0.26], target: [1.0, 0.0, -0.06] },
+        // Standing over the terminator south of the view and looking north ALONG it, so day and
+        // night fall on either side of the screen (looking at it from the day side put it on the horizon).
+        dawn: { pos: [0.06, -0.42, 1.36], target: [0.0, 0.1, 1.0] },
+        dusk: { pos: [0.06, -0.42, -1.36], target: [0.0, 0.1, -1.0] },
         // From the night side, the Sun just clearing the limb (its true size: the disc
         // is 0.6–0.9° in radius; the planet hides it by ordinary depth testing).
         limb: { pos: [-3.2, 0.06, 1.07], target: [2.0, 0.0, 0.0] },
@@ -766,8 +1078,7 @@ export function createStage(host) {
     function flyTo(name) {
         const v = VIEWS[name]; if (!v) return;
         tour = null;
-        flight = { t: 0, from: camera.position.clone(), to: new THREE.Vector3(...v.pos),
-            tFrom: controls.target.clone(), tTo: new THREE.Vector3(...v.target) };
+        flight = { t: 0, from: { pos: camera.position.toArray(), target: controls.target.toArray() }, to: v };
     }
 
     function resize() {
@@ -789,6 +1100,10 @@ export function createStage(host) {
     const glName = (() => { try { const gl = renderer.getContext(); const ext = gl.getExtension('WEBGL_debug_renderer_info');
         return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch { return ''; } })();
     const software = /swiftshader|llvmpipe|software|basic render/i.test(glName);
+    // Crater detail: all five bands on a GPU, the three coarse ones on a software renderer
+    // (fill rate); ?craters=1|2 forces either.
+    const crParam = new URLSearchParams(location.search).get('craters');
+    globeMat.uniforms.u_crDetail.value = crParam === '1' ? 1 : crParam === '2' ? 2 : (software ? 1 : 2);
     const bloomParam = new URLSearchParams(location.search).get('bloom');
     const wantBloom = bloomParam === '1' || (bloomParam !== '0' && !software);
     const BLOOM = { strength: 0.5, radius: 0.5, threshold: 0.92 };
@@ -830,13 +1145,23 @@ export function createStage(host) {
         if (flight) {
             flight.t = Math.min(1, flight.t + dt / 1.4);
             const e = flight.t < 0.5 ? 2 * flight.t * flight.t : 1 - Math.pow(-2 * flight.t + 2, 2) / 2;
-            camera.position.lerpVectors(flight.from, flight.to, e);
-            controls.target.lerpVectors(flight.tFrom, flight.tTo, e);
+            // Around the planet, never through it (fx.orbitFlightAt).
+            const q = FX.orbitFlightAt(flight.from, flight.to, e);
+            camera.position.set(...q.pos); controls.target.set(...q.target);
             if (flight.t >= 1) flight = null;
         }
         controls.update();
+        // Ground clearance: whatever moved the camera (a wheel, a pan, the tour), it stays above the rock.
+        const cl = FX.clearGround(camera.position.toArray());
+        camera.position.set(...cl);
+        // Near plane rides the altitude so a camera 25 km up does not clip the ground in front of it.
+        const alt = Math.max(0.002, camera.position.length() - 1);
+        const near = Math.min(0.01, alt * 0.25);
+        if (Math.abs(camera.near - near) > 1e-6) { camera.near = near; camera.updateProjectionMatrix(); }
         inv.copy(camera.position);
         globeMat.uniforms.u_camMso.value.set(inv.x, -inv.z, inv.y);
+        surface.exag = surface.on ? SURF.exaggerationAt(camera.position.length()) : 0;
+        globeMat.uniforms.u_exag.value = surface.exag;
         if (post && post.on) post.composer.render(dt); else renderer.render(scene, camera);
     }
 
@@ -844,10 +1169,22 @@ export function createStage(host) {
     return { renderer, scene, camera, controls, buildShells, setFieldLines, setOverlay, setSubsolarLon,
         setSodium, setSodiumMode, setPaths, stepDisplay, setLayer, flyTo, render, layers,
         setSunlight, setIonTemperature, setWindGeometry, setRadiation, setPickupIons, setThermalIR, setCamera,
-        setIMF, startTour,
+        setIMF, startTour, setCraft, get craft() { return craftState; },
         /** A point on the drawn bow shock (polar angle th about its focus, azimuth ph about x), scene coords. */
         shockPoint(th, ph) { const g = bowShockGeometry(state.Rbs), r = g.r(th), rho = r * Math.sin(th);
             return toScene(g.focusX + r * Math.cos(th), rho * Math.cos(ph), state.offset + rho * Math.sin(ph)).toArray(); }, get flying() { return !!flight; }, get touring() { return tour ? { t: tour.t, duration: tour.sched.duration } : null; },
+        /** Where the view's centre meets the ground, MSO (fx.groundUnderView): exact geometry. */
+        groundProbe() {
+            const c = camera.position, d = new THREE.Vector3(); camera.getWorldDirection(d);
+            const g = FX.groundUnderView([c.x, -c.z, c.y], [d.x, -d.z, d.y]);
+            return { ...g, sunAngDeg: sunlight.angRadiusDeg, subsolarLonDeg: globeMat.uniforms.u_subsolarLon.value / Math.PI * 180 };
+        },
+        setSurface, setSurfaceOn, setShadowHorizon, setShadowsOn, setInset, clearInset, setInsetOn, setInsetHorizon,
+        get inset() { return { want: inset.want, drawn: patch.visible, plan: inset.plan, segs: inset.segs.slice(),
+            horizon: !!inset.horTex && patch.visible, horizonLonSS: inset.horLonSS }; },
+        get shadows() { return { want: shadows.want, drawn: globeMat.uniforms.u_shadowOn.value > 0.5 && surface.on, lonSSDeg: shadows.lonSSDeg }; },
+        /** MESSENGER's ground: loaded, drawn, the drawn exaggeration and the grids. */
+        get surface() { return { loaded: surface.loaded, on: surface.on, exag: surface.exag, dem: surface.dem, meta: surface.meta }; },
         setBloom(on) { if (post) post.on = !!on; else if (on) initPost().catch(() => {}); },
         get bloomAvailable() { return !!post; }, get software() { return software; },
         get state() { return state; }, get pathCount() { return pathGroup.children.length; },
