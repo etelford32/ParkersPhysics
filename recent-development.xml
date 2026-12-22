@@ -19,13 +19,23 @@
     </image>
 
     <item>
+      <title>EarthView: real lakes, reservoirs and coastlines up close</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-landcover-water</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-landcover-water</guid>
+      <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Up close, EarthView used to decide what was water from a global map with pixels about 20 km across, so reservoirs and lakes on the 3D terrain were drawn as land and coastlines were off by kilometres. It now reads ESA WorldCover, a 10 m map of what covers the ground, so lakes and rivers catch the sunlight and the sea meets the shore where it really does.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The water map is ESA WorldCover 2021, so a reservoir drained since then still shows as water.&lt;/li&gt;&lt;li&gt;Its position was checked against an independent elevation map: the ground is flattest exactly under the water it marks.&lt;/li&gt;&lt;li&gt;Add ?landcover=0 to the address to compare with the old view.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>EarthView: a real sky, and haze that grows with distance, close to the ground</title>
       <link>https://parkersphysics.com/recent-development.html#earthview-sky-from-inside</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-sky-from-inside</guid>
       <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
       <category>Improvement</category>
       <category>Earth</category>
-      <description>&lt;p&gt;Flying low over the 3D terrain used to show a black, starry sky in broad daylight, and the ground was buried under haze meant for a view from orbit. EarthView now draws the sky from inside the atmosphere, blue by day and red at sunset, and hazes the ground by how much air really lies between you and it, so near hills are clear and distant ridges fade into the horizon.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The sky and the haze come from one model of the same air, so a distant ridge fades into exactly the colour of the sky behind it.&lt;/li&gt;&lt;li&gt;Looking straight down, the imagery is shown as before; from orbit nothing changes.&lt;/li&gt;&lt;li&gt;Add ?sky=0 to the address to compare with the old view.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+      <description>&lt;p&gt;Flying low over the 3D terrain used to show a black, starry sky in broad daylight, and the ground was buried under haze meant for a view from orbit. EarthView now draws the sky from inside the atmosphere, blue by day, red at sunset, and hazes the ground by how much air lies between you and it: near hills stay clear and distant ridges fade into the horizon.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The sky and the haze come from one model of the same air, so a distant ridge fades into exactly the colour of the sky behind it.&lt;/li&gt;&lt;li&gt;Looking straight down, the imagery is shown as before; from orbit nothing changes.&lt;/li&gt;&lt;li&gt;Add ?sky=0 to the address to compare with the old view.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
     <item>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Earth</category>
       <description>&lt;p&gt;A survey simulator now works out how many ship-years it would take to map the sea floor nobody has measured. It uses the swath widths real ships actually achieved rather than a sonar&amp;#39;s rated maximum, and every assumption is a slider.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;With the default assumptions the deep ocean (below 200 m) needs about 1,550 ship-years; with no overlap, no transit and surveying all year, about 610. The often-quoted figure of about 350 is shown beside ours for comparison, not fitted to it.&lt;/li&gt;&lt;li&gt;The page says where its answer is weakest: 80 % of that ship time falls in shallower water than any of the cruises sailed, where the swath width is held rather than measured.&lt;/li&gt;&lt;li&gt;Add research ships and robot boats and watch the measured share grow year by year, then paint the plan onto the globe for any year.&lt;/li&gt;&lt;li&gt;A priority map shows where a ship would most improve on the satellite estimate: deep, unmeasured, and where the gravity data is noisiest.&lt;/li&gt;&lt;li&gt;Click twice on the globe to draw a survey line and see how many days it takes and how much never-measured sea floor it would cover.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: the plan to measure the rest&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: real survey ships, replayed beam by beam</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-ship-instrument</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-ship-instrument</guid>
-      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Twelve sites now carry a real research cruise from NOAA&amp;#39;s multibeam archive: 58.5 million soundings that you can replay as the ship maps the sea floor swath by swath. Each cruise is the one the modern global grid itself credits for that sea floor, and every file was checked against the processing software&amp;#39;s own summary before it was used.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Press Replay to watch the cruise sail its track and paint the cells its sonar reached, with the depth under the ship and the swath width live.&lt;/li&gt;&lt;li&gt;One real ping is drawn with its beams, and with the rays bent through the site&amp;#39;s own temperature cast. It also shows where the echoes would land if the sound-speed profile were ignored, which is tens of metres off at the outer beams.&lt;/li&gt;&lt;li&gt;The ship and the grid are compared cell by cell. Where the grid is built from this cruise they agree to a metre or two. Where the grid marks cells as never measured but the ship did map them, they still agree on average but scatter more.&lt;/li&gt;&lt;li&gt;A textbook model of how wide a sonar can see was tested on 8 cruises and does not predict them; the operator&amp;#39;s settings decide. The page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: the ship instrument&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

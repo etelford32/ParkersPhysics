@@ -143,10 +143,20 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-landcover-water', date: '2026-12-22', pr: null,
+      title: 'EarthView: real lakes, reservoirs and coastlines up close', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Up close, EarthView used to decide what was water from a global map with pixels about 20 km across, so reservoirs and lakes on the 3D terrain were drawn as land and coastlines were off by kilometres. It now reads ESA WorldCover, a 10 m map of what covers the ground, so lakes and rivers catch the sunlight and the sea meets the shore where it really does.',
+      highlights: [
+          'The water map is ESA WorldCover 2021, so a reservoir drained since then still shows as water.',
+          'Its position was checked against an independent elevation map: the ground is flattest exactly under the water it marks.',
+          'Add ?landcover=0 to the address to compare with the old view.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-sky-from-inside', date: '2026-12-22', pr: null,
       title: 'EarthView: a real sky, and haze that grows with distance, close to the ground', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',
-      summary: 'Flying low over the 3D terrain used to show a black, starry sky in broad daylight, and the ground was buried under haze meant for a view from orbit. EarthView now draws the sky from inside the atmosphere, blue by day and red at sunset, and hazes the ground by how much air really lies between you and it, so near hills are clear and distant ridges fade into the horizon.',
+      summary: 'Flying low over the 3D terrain used to show a black, starry sky in broad daylight, and the ground was buried under haze meant for a view from orbit. EarthView now draws the sky from inside the atmosphere, blue by day, red at sunset, and hazes the ground by how much air lies between you and it: near hills stay clear and distant ridges fade into the horizon.',
       highlights: [
           'The sky and the haze come from one model of the same air, so a distant ridge fades into exactly the colour of the sky behind it.',
           'Looking straight down, the imagery is shown as before; from orbit nothing changes.',

@@ -370,6 +370,10 @@ uniform sampler2D u_tdet_p;       // the parent ring's
 uniform float u_tdet_pcells;
 uniform vec4  u_tdet_pa;          // child uv → parent uv: (sx, sy, ox, oy)
 uniform float u_tdet_pon;         // 1 = the parent's texture is there to blend into
+// LAND COVER (plan 4.4, js/worldcover.js): the detail texture's ALPHA is ESA WorldCover's 10 m
+// water fraction where it knows the ground (≤ 1) and 2 where it does not; wcAlphaWater() (the
+// patch prepends WC_ALPHA_GLSL) puts it in place of the globe's 20 km mask. u_wc_on is the A/B.
+uniform float u_wc_on;
 varying float vMorph;               // TERRAIN_VERT's morph alpha (0 at the viewer, 1 on the ring's edge)
 varying vec3  vTEastW;              // world east / north tangents (the vertex normal's own frame)
 varying vec3  vTNorthW;
@@ -556,10 +560,12 @@ void main() {
     // Per pixel where the detail texture has a slope: the GLSL twin of terrainNormal again,
     // n = normalize(up − gx·east − gy·north) — the TRUE slope, at the texture's resolution.
     vec3  demN = normalize(vDemN);
+    float wcA  = 2.0;                   // land cover: 2 = none known here
     if (u_tdet_on > 0.5) {
         vec4  gO = texture2D(u_tdet, detailTexel(vPatchUv, u_tdet_cells));
         vec4  gP = texture2D(u_tdet_p, detailTexel(vPatchUv * u_tdet_pa.xy + u_tdet_pa.zw, u_tdet_pcells));
         vec3  g  = mix(gO.xyz, gP.xyz, vMorph * u_tdet_pon);
+        wcA = mix(gO.w, gP.w, vMorph * u_tdet_pon);
         // No parent texture yet: hand the band over to the (morphing) vertex slope instead, so the
         // ring's edge still matches the ring outside it.
         g.z *= 1.0 - vMorph * (1.0 - u_tdet_pon);
@@ -587,6 +593,10 @@ void main() {
     // coarsest mip — a vertical line down the Pacific.
     vec2  vUvT   = normalToUVMip(N_sphere);
     float water  = texture2D(u_specular, vUvT).r;
+#ifdef EARTH_TERRAIN_DEM
+    // WorldCover's 10 m water where it knows the ground; the globe's mask everywhere else.
+    if (u_wc_on > 0.5) water = wcAlphaWater(wcA, water);
+#endif
     vec3 albedo = texture2D(u_day, vUvT).rgb;
     albedo = mix(albedo, EL_DEEP_OCEAN, EL_SEAFLOOR_FADE * water);
     albedo = detailBlendDay(albedo, vUv);

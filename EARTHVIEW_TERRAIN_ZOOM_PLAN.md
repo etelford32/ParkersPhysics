@@ -1,6 +1,6 @@
 # EarthView — terrain and close-zoom plan
 
-*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet; PHASE 2 SLICE 1 (the 30 m HLS median tier) BUILT on 2026-12-21 (status blocks below); 4.1 (the sky and the haze from inside the atmosphere), 4.2 SLICE 1 (soft per-pixel terrain shadows) and 4.3 (cloud shadows from the cloud field) BUILT on 2026-12-22; the rest of Phases 2–5 are PLAN.*
+*Written 2026-12-20. Status: PHASE 0 BUILT on 2026-12-20 except 0.4; PHASE 1 items 1.1–1.5 BUILT on 2026-12-21, 1.6 measured not needed yet; PHASE 2 SLICE 1 (the 30 m HLS median tier) BUILT on 2026-12-21 (status blocks below); 4.1 (the sky and the haze from inside the atmosphere), 4.2 SLICE 1 (soft per-pixel terrain shadows), 4.3 (cloud shadows from the cloud field) and 4.4 SLICE 1 (WorldCover 10 m water) BUILT on 2026-12-22; the rest of Phases 2–5 are PLAN.*
 
 > **Phase 0 status (2026-12-20)** — gates: `node tests/earth-detail-inset.mjs tests/earth-drainage.mjs`
 > + `npx playwright test tests/earth-terrain-zoom.spec.js --workers=1`.
@@ -446,6 +446,25 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
 > volume); one Sun direction per window; the cost (~1 ms per render on a desktop GPU, by
 > estimate) is unmeasured on real hardware. Gates: `node tests/cloud-shadow.mjs` +
 > `npx playwright test tests/earth-cloud-shadow.spec.js --workers=1`.
+- **4.4 STATUS (2026-12-22): SLICE 1 BUILT — WATER.** ESA WorldCover v200 (2021, 10 m, CC BY 4.0 —
+  checked: the dataset's own attribution text is in `WC_ATTRIBUTION` and on the LOD readout's
+  hover) is read by `/api/landcover/worldcover` (range reads of the public COGs on
+  esa-worldcover.s3.eu-central-1.amazonaws.com — reachable from the sandbox; 3° files, 8-bit,
+  DEFLATE, PixelIsArea, 7 overviews) through the PURE `js/worldcover.js`, which writes each
+  Mercator tile as MATERIAL FRACTIONS (R water, G permanent snow/ice, B tree, A coverage) from a
+  4 × 4 grid of samples per output pixel — fractions filter, class codes do not. The client loads
+  them through the ONE tile store beside each ring's heights (never awaited by the mesh; the detail
+  pass re-runs once when they land) and folds water + coverage into the detail texture's unused
+  ALPHA as `w·c + 2·(1 − c)`, so the terrain shader reads it with NO new sampler (14 of 16 still)
+  and `wcAlphaWater` puts it in place of the globe's 20 km mask; where WorldCover has no file (open
+  sea) the globe's mask decides as before. Water then gets the existing glint/Fresnel/seafloor path.
+  MEASURED: on the real Chatfield Reservoir tile (Denver, z12) the independent AWS elevation is
+  flattest under WorldCover's water at ZERO offset (median deviation 0.24 m; every 1–6 px shift is
+  worse, 5 px doubles it); cold tile 1.9 s, a neighbour 0.9 s. Browser gate: a planted lake over
+  Colorado (where the globe mask says land) draws as water (colour gap 45 vs 0.9 with it off).
+  Open: snow/ice and trees are in the tiles but not drawn yet (seasonal snow needs MODIS);
+  roughness per class; small-scale water normals; the map is 2021's (a reservoir drained since is
+  still water) and is not yet checked against the 10 m imagery's own water.
 - **4.4 Materials from land cover.** ESA WorldCover 10 m (CC BY 4.0 — verify) classes → roughness,
   specular, water mask; snow from the daily MODIS snow product; water gets the existing Cox–Munk
   glint with the live 10 m wind plus small-scale normal maps.

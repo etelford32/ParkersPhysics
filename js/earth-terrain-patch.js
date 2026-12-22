@@ -72,6 +72,7 @@ import {
 import { runTerrainJob } from './earth-terrain-worker.js';
 import { DETAIL, DETAIL_GLSL, parentUvAffine } from './earth-terrain-detail.js';
 import { SUN_DISC_GLSL } from './climalytix/sun-terrain.js';
+import { WC_ALPHA_GLSL } from './worldcover.js';
 
 const DEG = Math.PI / 180;
 
@@ -379,6 +380,7 @@ export class EarthTerrainPatch {
             u_terrain_light: { value: light ? 1 : 0 },
             u_soft_shadow:   { value: softShadow ? 1 : 0 },
             u_river_on:      { value: rivers ? 1 : 0 },
+            u_wc_on:         { value: 1 },     // ESA WorldCover water from the detail texture's alpha (plan 4.4)
         };
         this._slots = [];
         for (let k = 0; k < maxLevels; k++) this._slots.push(this._makeSlot(k));
@@ -441,7 +443,7 @@ export class EarthTerrainPatch {
     _detailFrag() {
         const anchor = 'const vec3 RIVER_ALBEDO';
         if (!this._frag.includes(anchor)) throw new Error('EARTH_FRAG terrain hook moved: the detail lookup has no anchor');
-        return this._frag.replace(anchor, DETAIL_GLSL + SUN_DISC_GLSL + anchor);
+        return this._frag.replace(anchor, DETAIL_GLSL + SUN_DISC_GLSL + WC_ALPHA_GLSL + anchor);
     }
 
     _startWorker() {
@@ -486,6 +488,9 @@ export class EarthTerrainPatch {
     /** Modelled drainage drawn (1) or not (0) — the A/B. */
     setRiversEnabled(on) { this._shared.u_river_on.value = on ? 1 : 0; }
     get riversEnabled() { return this._shared.u_river_on.value > 0.5; }
+    /** WorldCover's 10 m water mask drawn (1) or the globe's own mask alone (0) — the A/B. */
+    setLandcoverEnabled(on) { this._shared.u_wc_on.value = on ? 1 : 0; }
+    get landcoverEnabled() { return this._shared.u_wc_on.value > 0.5; }
     get exaggeration() { return this._shared.u_terrain_exag.value; }
     /**
      * The real ground (metres above sea level, bathymetry not drawn) at (lat, lon), as the mesh
@@ -701,6 +706,17 @@ export class EarthTerrainPatch {
         for (let q = 0; q < n; q++) s.groundM[q] = h[q] > 0 ? h[q] : 0;
         s.dem = { h, w, z: r.z, valid: r.valid, n: r.n, tiles: r.tiles, loaded: r.loaded, maxM: r.maxM, sources: r.sources ?? null };
         s.detailWant = r.detailTiles ? { dem: s.dem, tiles: r.detailTiles } : null;
+        // LAND COVER (plan 4.4): its tiles load beside the heights and are never awaited by the
+        // mesh. When they land after this ring's detail pass already ran without them, run it
+        // again (once) so the water mask reaches the texture.
+        if (r.landcover && typeof r.landcover.then === 'function') {
+            const dem = s.dem;
+            r.landcover.then(() => {
+                if (s.dem !== dem) return;
+                s.landcoverReady = dem;
+                if (s.detailFor === dem && !s.detailInfo?.landcover) { s.detailFor = null; this._runDetail(); }
+            }, () => {});
+        }
     }
 
     /** After any swap or landing: holes, morph targets, the aggregate DEM summary, and new passes. */
@@ -753,7 +769,8 @@ export class EarthTerrainPatch {
         tex.generateMipmaps = false; tex.flipY = false;
         tex.needsUpdate = true;
         s.detailTex?.dispose();
-        s.detailTex = tex; s.detailCells = res.cells; s.detailInfo = { valid: res.valid, n: res.n, withSlope: res.withSlope };
+        s.detailTex = tex; s.detailCells = res.cells;
+        s.detailInfo = { valid: res.valid, n: res.n, withSlope: res.withSlope, landcover: res.landcover ?? null };
     }
 
     _clearDetail(s) {
@@ -783,6 +800,7 @@ export class EarthTerrainPatch {
             rings, of: on, on: this._detailOn,
             texelM: ringCellM(finest.plan) / DETAIL, cells: finest.detailCells,
             withSlope: finest.detailInfo?.withSlope ?? 0, n: finest.detailInfo?.n ?? 0,
+            landcover: finest.detailInfo?.landcover ?? null,
             ms: this._detailMs ?? null,
         } : (on ? { rings: 0, of: on, on: this._detailOn } : null);
     }
