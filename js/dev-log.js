@@ -143,7 +143,7 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
-    { id: 'mercury-mission-planning', date: '2026-12-22', pr: null,
+    { id: 'mercury-mission-planning', date: '2026-12-22', pr: 1121,
       title: 'Mercury: MESSENGER\'s real ground, shadows, the poles, spacecraft orbits and a landing-site screen', kind: 'improvement',
       section: 'local-space', icon: 'planet',
       summary: 'The Mercury page now stands on MESSENGER\'s own heights and imagery instead of a statistical crater pattern, and adds the tools to plan a mission: terrain shadows and the Sun at any site, ground temperatures on real slopes, permanently shadowed craters at the poles, BepiColombo and MESSENGER in orbit, and a first screen for where a lander could go.',
