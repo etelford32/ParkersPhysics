@@ -182,9 +182,22 @@ What follows from that, and what does NOT yet:
   mechanism the K-Pg soot runs depend on, reproduced by the toolchain we would
   use; it is PRESENT-DAY Earth with a 5 Tg (not 15 000 Tg) load and is never a
   Chicxulub result. The matching no-soot control (same file, SOOT01 = 0,
-  `cesm-kpg/zero-soot.py`) gives the heating, temperature and surface-sunlight
-  differences. Rendered by `cesm-kpg/render/` (volumetric globe + a meridional
-  curtain; drawing optics and exaggeration printed on every frame).
+  `cesm-kpg/zero-soot.py`) RAN 2026-12-22 (754 core-hours per simulated year
+  [measured]; the first attempt was killed by a machine restart at step 23 and
+  rerun from the start). Soot − control, with nothing tuned [measured:
+  `cesm-kpg/results/p0-soot-results.json`]: on the last day the zonal-mean
+  sunlight heating peaks at **+12.7 K/day** near 10.7 hPa over 6.6°S, the
+  stratosphere is **up to +7.9 K warmer** (43 hPa, 21.8°N) with the warming
+  confined above the tropopause, and the GLOBAL-mean surface sunlight is
+  **−10.3 W/m²** on the last day — concentrated over South and South-East Asia
+  and the western Pacific (−150 to −200 W/m² in the darkest cells); away from
+  the plume the difference is weather noise of both signs. Rendered by
+  `cesm-kpg/render/` (volumetric globe + a meridional curtain that also draws
+  the model's WMO tropopause and, with `?field=heat|dT`, the soot − control
+  heating and temperature; drawing optics and exaggeration printed on every
+  frame). Measured on the renders: from space the 5 Tg plume over India is
+  optically thick and draws as a sheet; the model's ground darkening seen from
+  space is lost in the terminator — the 2-D sunlight map shows it better.
 - **The ensemble, re-estimated (NOT measured as one run):** WACCM6 full
   chemistry + CARMA ≈ 1 213 + CARMA's cost. CARMA added 80 core-hours a year to
   32-level CAM6; scaled by levels (70/32) that is ~175, so **~1 400 core-hours

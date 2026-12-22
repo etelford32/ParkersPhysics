@@ -14,7 +14,8 @@ for (const s of list) {
   await p.goto(`${base}/cesm-kpg/render/soot-globe.html?view=${view}&t=${h}&exag=${exag}&dpr=1&color=${color}&${extra}`);
   await p.waitForFunction(() => window.__soot?.ready, null, { timeout: 120000 });
   await p.waitForTimeout(500);
-  const f = `${out}/soot-${view}-${String(h).padStart(3, '0')}h${color ? '-' + color : ''}.png`;
+  const tag = extra.replace(/[^a-z0-9]+/gi, '-');
+  const f = `${out}/soot-${view}-${String(h).padStart(3, '0')}h${color ? '-' + color : ''}${tag ? '-' + tag : ''}.png`;
   await p.screenshot({ path: f, timeout: 900000 }); console.log(f);
 }
 await b.close();

@@ -41,7 +41,7 @@ soot zeroed by `zero-soot.py`). Then, in the container:
 `-` = soot-only) and `bake-soot-view.py <ic-file> render/data <soot-run>
 [<control-run>]` (the render volume, git-ignored). `python3 -m http.server`
 at the repo root, then `node render/shoot.mjs <dir> http://localhost:8765
-curtain:102` (stills: `view:hours[:exag[:height][:extra-query]]`, views
+curtain:102` (stills: `view:hours[:exag[:height][:extra-query]]`, e.g. `curtain:102:30::field=heat`, views
 hero / limb / curtain / wide) or `node render/animate.mjs <out.mp4> curtain 0
 120 1` (set `PW_CHROMIUM` to a Chromium binary if Playwright's own is absent).
 The renderer computes no physics: concentration is the model's SOOT01 × air

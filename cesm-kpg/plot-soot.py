@@ -166,10 +166,14 @@ if not HAVE_CTL:
     print(json.dumps({k: (v[-1] if isinstance(v, list) else v) for k, v in res.items()}, indent=1)); sys.exit(0)
 last = slice(max(0, n - 4), n)
 pzc = (hyam[:, None] * p0 + hybm[:, None] * psI[last].mean(axis=(0, 2))[None]) / 100
+extremes = {}
 fig, axs = plt.subplots(1, 2, figsize=(14, 4.6), sharey=True, constrained_layout=True)
 for ax, (v, unit, scale, title) in zip(axs, [('QRS', 'K/day', 86400, 'sunlight heating'), ('T', 'K', 1, 'temperature')]):
     d = (I(v)[:n][last] - C(v)[:n][last]).mean(axis=(0, 3)) * scale
-    lim = float(np.nanpercentile(np.abs(d), 99.5)) or 1
+    shown = pzc >= 1.0                                    # the scale follows what is DRAWN (1000–1 hPa), not the model top
+    lim = float(np.nanpercentile(np.abs(d[shown]), 99.5)) or 1
+    k = np.unravel_index(np.nanargmax(np.where(shown, d, -np.inf)), d.shape)
+    extremes[v] = dict(max=round(float(d[k]), 2), at_hPa=round(float(pzc[k]), 1), at_lat=round(float(lat[k[1]]), 1), unit=unit)
     cs = ax.contourf(np.broadcast_to(lat, pzc.shape), pzc, d, levels=np.linspace(-lim, lim, 21), cmap='RdBu_r', norm=TwoSlopeNorm(0, -lim, lim), extend='both')
     fig.colorbar(cs, ax=ax, label=unit)
     ax.set_yscale('log'); ax.set_ylim(1000, 1); ax.set_xlabel('latitude (°)'); ax.axhline(100, color='#7fd4ff', ls=':', lw=1)
@@ -200,6 +204,6 @@ res = dict(hours=[round(float(h), 1) for h in T], airborne_Tg=[round(float(x) / 
   median_soot_hPa=[round(float(x) / 100, 1) for x in med], p10_soot_hPa=[round(float(x) / 100, 1) for x in p10],
   share_above_100hPa=[round(float(x), 4) for x in a100], share_above_50hPa=[round(float(x), 4) for x in a50],
   global_fsds_soot=[round(float(x), 2) for x in gi], global_fsds_control=[round(float(x), 2) for x in gc],
-  last_day_global_dF=float(wmean(dmap[None])[0]), records=int(n))
+  last_day_global_dF=float(wmean(dmap[None])[0]), zonal_last_day_peaks=extremes, records=int(n))
 json.dump(res, open(os.path.join(out, 'p0-soot-results.json'), 'w'), indent=1)
 print(json.dumps({k: (v[-1] if isinstance(v, list) else v) for k, v in res.items()}, indent=1))
