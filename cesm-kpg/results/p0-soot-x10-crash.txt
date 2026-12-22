@@ -5,13 +5,7 @@ last completed step: 164 of 240 (1800 s steps)
  imp_sol: time step    1800.000     failed to converge @ (lchnk,vctrpos,nstep) =      213     245     155
  imp_sol: time step    1800.000     failed to converge @ (lchnk,vctrpos,nstep) =      215     277     156
  imp_sol: time step    1800.000     failed to converge @ (lchnk,vctrpos,nstep) =      217     277     157
---- cesm.log (copied from the session transcript: the rerun cleared the run directory before this file was written)
- Lagrangian levels are crossing   9.9999999999999994E-012
- Run will ABORT!
- Suggest to increase NSPLTVRM
- ERROR: te_map: Lagrangian levels are crossing
- #3  __te_map_mod_MOD_te_map  <-  #4 __dyn_comp_MOD_dyn_run  <-  #5 __stepon_MOD_stepon_run1
- MPI_ABORT was invoked on rank 3 in communicator MPI_COMM_WORLD with errorcode 1001.
+--- cesm.log
  imp_sol: time step    1800.000     failed to converge @ (lchnk,vctrpos,nstep) =      314     263     140
   max rss=2023.1 MB
  Lagrangian levels are crossing   9.9999999999999994E-012
