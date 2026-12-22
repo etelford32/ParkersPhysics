@@ -59,6 +59,8 @@ const RE = 6.37122e6;
 const SET = (P.get('set') || '').replace(/[^a-z0-9_-]/gi, '');
 const DATA = SET ? `data/${SET}/` : 'data/';
 const meta = await (await fetch(DATA + 'soot-view.json')).json();
+// the title names the load the bake STARTED with (its own t = 0 burden), never a typed number
+{ const t0 = meta.airborne_Tg[0]; document.getElementById('title').textContent = `${t0 >= 10 ? Math.round(t0) : t0.toFixed(0)} Tg of soot`; }
 const bin = new Uint8Array(await (await fetch(DATA + 'soot-view.bin')).arrayBuffer());
 const NX = meta.nlon, NY = meta.nlat, NZ = meta.nz, VOX = NX * NY * NZ, PIX = NX * NY;
 const TOP = NZ * meta.dz_m;                         // m

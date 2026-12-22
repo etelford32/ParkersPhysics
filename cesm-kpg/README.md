@@ -48,6 +48,14 @@ The renderer computes no physics: concentration is the model's SOOT01 × air
 density, drawn heights are exaggerated and the drawing optics are assumed —
 both printed on every frame.
 
+More soot: `scale-soot.py <ic> <out> <factor>` multiplies the starting soot, and
+`user_nl/p0-soot-x10|x100|x1000.cam` carry the dynamics substeps (32/16/16) a
+50 Tg plume needs (it crashed without them). Bake each load into its own
+folder (`render/data/x10`, with its `plot-soot.py` results copied in as
+`soot-stats.json`) and draw it with `?set=x10` (e.g.
+`curtain:120:30::set=x10`); `compare-soot-loads.py <out-dir> "5 Tg=a.json"
+"50 Tg=b.json" …` charts the loads against each other.
+
 Hosts it needs: github.com, svn-ccsm-models.cgd.ucar.edu (CARMA and chem_proc
 source), svn-ccsm-inputdata.cgd.ucar.edu (input data by svn over HTTPS) and
 ftp.cgd.ucar.edu (the checksum list, over HTTPS).

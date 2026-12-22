@@ -198,6 +198,29 @@ What follows from that, and what does NOT yet:
   frame). Measured on the renders: from space the 5 Tg plume over India is
   optically thick and draws as a sheet; the model's ground darkening seen from
   space is lost in the terminator — the 2-D sunlight map shows it better.
+  **THE SAME PLUME WITH MORE SOOT (2026-12-22, `cesm-kpg/scale-soot.py`).** The
+  starting soot ×10 (50 Tg) CRASHED at step 164 of 240 (82 h) with
+  `te_map: Lagrangian levels are crossing` after chemistry-solver failures —
+  the instability Bardeen et al. 2017 had to engineer around at K-Pg loads
+  [record: `cesm-kpg/results/p0-soot-x10-crash.txt`]. Rerun with 32 dynamics
+  substeps per physics step and a remap every 2 (`fv_nsplit`/`fv_nspltrac`/
+  `fv_nspltvrm` = 32/16/16: the same 112.5 s between remaps as their 128/8 —
+  their code changes were NOT made) it ran the full 5 days (1 128 core-hours
+  per simulated year [measured]). Against the SAME no-soot control (which ran
+  with the default 8/2/2 — Bardeen reports the setting barely moved their
+  control; disclosed), nothing tuned [measured:
+  `cesm-kpg/results/p0-soot-x10-results.json`, `p0-soot-loads.png`]: ten times
+  the soot does NOT loft ten times as well — the share above 100 hPa after
+  114 h is **30 %** (5 Tg: 66 %) and the level with half the soot above it
+  stays at **~230 hPa, ending at 267** (5 Tg: rose to 62 hPa), while its top
+  tenth still climbs to 20 hPa; zonal-mean heating peaks at **45.5 K/day**
+  (1.2 hPa), warming **+22 K**, global surface sunlight **−25.6 W/m²**. The
+  likely reason is SELF-SHADING (the top of an optically thick plume takes the
+  sunlight and heats; the soot below it is in its shadow) — inferred from the
+  heating map, not separately tested. Loads ×100 and ×1000 and a WACCM6 +
+  CARMA `meteor_impact` run at 15 000 Tg (Bardeen-style: global, tropopause
+  Gaussian, fractal soot with coagulation) are queued with the same
+  substeps.
 - **The ensemble, re-estimated (NOT measured as one run):** WACCM6 full
   chemistry + CARMA ≈ 1 213 + CARMA's cost. CARMA added 80 core-hours a year to
   32-level CAM6; scaled by levels (70/32) that is ~175, so **~1 400 core-hours
