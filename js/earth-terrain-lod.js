@@ -62,6 +62,45 @@ export const MORPH_BAND = SEGS / 8;             // cells over which a level blen
  * rule and the gate's negative control.
  */
 export const LAG_CELLS = SEGS / 8;
+
+/**
+ * RINGS LEAD A LOW VIEW (plan 3.3, measured 2026-12-21). Concentric rings spend half their
+ * vertices behind the camera, and in a low, near-horizontal view (Fly mode) every cell beyond the
+ * finest ring is 10–20 px tall on screen (4 px is the target under the camera; a ring's cells are
+ * 1/64–1/128 rad at its own distance band, whatever the ring). While the view is low each ring's
+ * centre moves LEAD × half its span ahead along the (quantised) heading, so the same vertices
+ * cover 1 + LEAD times as far forward and a cell at a given distance is 1 + LEAD times finer.
+ * Nesting costs margin: child half-span S/4·(1 + LEAD) plus both lags (½λ + λ, in parent cells) +
+ * rounding must stay inside S/2 − 1 — with LEAD 0.5 the lag drops to LEAD_LAG_CELLS (16). The
+ * outermost ring must still reach the horizon BEHIND the camera. The heading is quantised to
+ * HEADING_STEP with hysteresis: turning further re-centres every ring (one rebuild per turn).
+ * The lead switches on below LEAD_ON_DEG of pitch and off above LEAD_OFF_DEG. `lead: 0` is the
+ * old camera-centred rings and the gate's control.
+ */
+export const LEAD = 0.5;
+export const LEAD_LAG_CELLS = 16;
+export const HEADING_STEP = 45;
+export const HEADING_HOLD = 35;              // keep the quantised heading while within this of it
+export const LEAD_ON_DEG = 35;               // view pitch below the horizon (deg)
+export const LEAD_OFF_DEG = 45;
+
+/** The quantised heading (deg, clockwise from north) a plan leads along, with hysteresis. */
+export function leadHeading(headingDeg, prev = null) {
+    if (headingDeg == null || !Number.isFinite(headingDeg)) return null;
+    const h = ((headingDeg % 360) + 360) % 360;
+    if (prev != null) {
+        const d = Math.abs(((h - prev + 540) % 360) - 180);
+        if (d <= HEADING_HOLD) return prev;
+    }
+    return (Math.round(h / HEADING_STEP) * HEADING_STEP) % 360;
+}
+
+/** How far the rings lead (fraction of half a span): LEAD while the view is low, with hysteresis. */
+export function leadFraction(pitchDownDeg, prevLead = 0, lead = LEAD) {
+    if (pitchDownDeg == null || !Number.isFinite(pitchDownDeg) || !(lead > 0)) return 0;
+    const limit = prevLead > 0 ? LEAD_OFF_DEG : LEAD_ON_DEG;
+    return pitchDownDeg < limit ? lead : 0;
+}
 const R_KM = 6371.0088;
 
 /** Ground metres per screen pixel straight below a camera `altKm` up (vertical fov in degrees). */
@@ -102,6 +141,7 @@ export function planClipmap({
     lat, lon, altKm, fovDeg = 40, heightPx = 900, segs = SEGS,
     pxPerCell = PX_PER_CELL, maxLevels = MAX_LEVELS, maxReachDeg = MAX_REACH_DEG,
     prev = null, reachAltKm = null, lagCells = LAG_CELLS,
+    headingDeg = null, pitchDownDeg = null, lead = LEAD,
 }) {
     const pixelM = pixelMetres(altKm, fovDeg, heightPx);
     const c0Arcsec = finestCellArcsec(pxPerCell * pixelM, prev?.c0Arcsec ?? null);
@@ -110,17 +150,27 @@ export function planClipmap({
     // of height above SEA LEVEL (reachAltKm when the caller knows both — a camera 300 m above a
     // 3 km plateau still sees ~200 km).
     const reachDeg = Math.min(maxReachDeg, horizonDeg(reachAltKm ?? altKm));
+    const L = leadFraction(pitchDownDeg, prev?.lead ?? 0, lead);
+    const hq = L > 0 ? leadHeading(headingDeg, prev?.lead > 0 ? prev.heading : null) : null;
+    const lag = L > 0 ? Math.min(lagCells, LEAD_LAG_CELLS) : lagCells;
+    // The lead in this plan's own cells: north in latitude cells, east in longitude cells (a
+    // longitude cell is f latitude cells wide in degrees, cos φ of that on the ground).
+    const hr = (hq ?? 0) * Math.PI / 180;
+    const leadN = L * (segs / 2) * Math.cos(hr);
+    const leadE = L * (segs / 2) * Math.sin(hr) / (Math.max(1e-6, Math.cos(lat * Math.PI / 180)) * f);
     const levels = [];
     for (let k = 0; k < maxLevels; k++) {
         const cellLat = c0Arcsec * 2 ** k * ARCSEC, cellLon = cellLat * f;
-        let I = 2 * Math.round((lat / cellLat - segs / 2) / 2);
-        let J = 2 * Math.round((lon / cellLon - segs / 2) / 2);
+        const cI = lat / cellLat + leadN, cJ = lon / cellLon + leadE;   // the ring's target centre
+        let I = 2 * Math.round((cI - segs / 2) / 2);
+        let J = 2 * Math.round((cJ - segs / 2) / 2);
         // Keep the previous origin while the camera is within lagCells of that ring's centre
         // (same lattice only: same finest cell, longitude factor and size).
         const p = prev?.levels?.[k];
-        if (lagCells > 0 && p && p.cellLat === cellLat && p.cellLon === cellLon && p.segs === segs
-            && Math.abs(lat / cellLat - (p.I + segs / 2)) <= lagCells
-            && Math.abs(lon / cellLon - (p.J + segs / 2)) <= lagCells) { I = p.I; J = p.J; }
+        if (lag > 0 && p && p.cellLat === cellLat && p.cellLon === cellLon && p.segs === segs
+            && (prev.lead ?? 0) === L && (prev.heading ?? null) === hq
+            && Math.abs(cI - (p.I + segs / 2)) <= lag
+            && Math.abs(cJ - (p.J + segs / 2)) <= lag) { I = p.I; J = p.J; }
         const latMin = I * cellLat, latMax = (I + segs) * cellLat;
         if (latMin < -MAX_LAT || latMax > MAX_LAT || segs * cellLon > 360) break;
         levels.push({
@@ -128,10 +178,14 @@ export function planClipmap({
             lonMin: J * cellLon, lonSpan: segs * cellLon, segs,
             key: `${k}:${c0Arcsec}:${f}:${I}:${J}:${segs}`,
         });
-        // A ring may lag the camera by lagCells, so it must reach the horizon from that far off.
-        if ((segs / 2 - lagCells) * cellLat >= reachDeg) break;
+        // A ring may lag the camera by `lag` cells and lead it by L·S/2, so it must reach the
+        // horizon BEHIND the camera from that far off (its shortest side).
+        const backN = segs / 2 - lag - Math.abs(leadN);
+        const backE = (segs / 2 - lag - Math.abs(leadE)) * f * Math.cos(lat * Math.PI / 180);
+        // (lead 0 keeps the old latitude-only rule exactly)
+        if ((L > 0 ? Math.min(backN, backE) : backN) * cellLat >= reachDeg) break;
     }
-    return { c0Arcsec, lonFactor: f, reachDeg, pixelM, levels };
+    return { c0Arcsec, lonFactor: f, reachDeg, pixelM, levels, lead: L, heading: hq };
 }
 
 /**
@@ -217,10 +271,13 @@ export function viewerUv(level, latDeg, lonDeg) {
  * rising over `band` cells to 1 at (segs/2 − 2) cells from the viewer (Chebyshev), and 1 on the
  * level's own edge whatever the viewer does — the edge is what must meet the parent.
  */
-export function morphAlpha(uv, view, segs = SEGS, band = MORPH_BAND) {
+export function morphAlpha(uv, view = null, segs = SEGS, band = MORPH_BAND) {
+    // `view` is kept for callers but no longer used: the band is measured from the ring's
+    // CENTRE, which is the old viewer-centred law exactly when the camera is at the centre, and
+    // keeps the full band on every side when the ring lags or leads the camera.
     const edge = Math.min(uv[0], uv[1], 1 - uv[0], 1 - uv[1]) < 1e-6;
     if (edge) return 1;
-    const d = Math.max(Math.abs(uv[0] - view[0]), Math.abs(uv[1] - view[1])) * segs;
+    const d = Math.max(Math.abs(uv[0] - 0.5), Math.abs(uv[1] - 0.5)) * segs;
     return Math.min(1, Math.max(0, (d - (segs / 2 - 2 - band)) / band));
 }
 

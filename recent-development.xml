@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Mon, 21 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 22 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>EarthView: sharper terrain ahead of you when flying low</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-fly-terrain-ahead</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-fly-terrain-ahead</guid>
+      <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;In Fly mode near the ground, the 3D terrain used to spend half its detail behind the camera. When you look toward the horizon it now shifts that detail ahead of you, so the hills and ridges you are looking at are drawn about 1.3 times finer, with no extra cost to draw.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Measured from 2 to 60 km ahead at 300 m up: the terrain mesh cells you see shrank from about 14 to about 10 pixels on screen on average.&lt;/li&gt;&lt;li&gt;Flying low no longer rebuilds the nearest terrain every 62 m; it now rebuilds a few times over 20 km.&lt;/li&gt;&lt;li&gt;Turning sharply rebuilds the terrain once, which can cause a short pause. Add ?terrainlead=0 to the address to compare with the old behaviour.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>EarthView: the 30 m imagery now matches the colour of the 10 m imagery</title>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Earth</category>
       <description>&lt;p&gt;Sediment lying on a plate weighs it down, and a thick pile near a margin can look like bending. The page now removes that weight before fitting the two-thickness plate, as the published trench studies do.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Sediment thickness comes from GlobSed (Straume and others, 2019). The copy used is unofficial, so the page checks it against the sea-floor age map: the sediment thins toward young sea floor, as it should.&lt;/li&gt;&lt;li&gt;The weight is taken off with the densities in Zhang and others&amp;#39; table, so each metre of sediment deepens the sea floor by 0.57 m.&lt;/li&gt;&lt;li&gt;Fewer sections now pin down both thicknesses (16 of 72 instead of 19). Only Philippine and Izu–Bonin are quoted; Japan and Middle America drop out.&lt;/li&gt;&lt;li&gt;Where a section is pinned down, Zhang and others&amp;#39; numbers fall inside ours more often for every quantity. All three agree at 7 of 15 sections, up from 5 of 19.&lt;/li&gt;&lt;li&gt;Each section shows how much sediment it carries. If the sediment map cannot be loaded, the page says the sediment was not removed.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=philippine&quot;&gt;Open Sea Floor: Philippine Trench&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: the age of the sea floor, and the plate before it bends</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-age</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-age</guid>
-      <pubDate>Wed, 25 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The page now knows how old the sea floor under each trench is. As the published studies do, it removes the deepening that comes with age before fitting the two-thickness plate, and that is what lets the stiffer plate further from the trench show up.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Sea-floor ages come from the map of Seton and others (2020). Where it overlaps Garcia and others&amp;#39; table, the ages agree to within about 2 million years.&lt;/li&gt;&lt;li&gt;On the old plates of the western Pacific, cooling explains almost none of the tilt the earlier fit had taken up. That tilt had been standing in for the stiffer plate further out.&lt;/li&gt;&lt;li&gt;With the cooling removed, both thicknesses are pinned down at 19 of 72 cross-sections instead of 8. Four trenches can now be quoted: Philippine, Izu–Bonin, Japan and Middle America.&lt;/li&gt;&lt;li&gt;At Izu–Bonin the plate is 30 km thick near the trench and at least 38–56 km before it bends. Zhang and others give 31 and 57.&lt;/li&gt;&lt;li&gt;Each section also shows how deep a cooling plate of its age stays below 600 °C. At 8 of the 19 sections the fit asks for more than that, and the page says to read those with care.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html?site=izu-bonin&quot;&gt;Open Sea Floor: Izu–Bonin Trench&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

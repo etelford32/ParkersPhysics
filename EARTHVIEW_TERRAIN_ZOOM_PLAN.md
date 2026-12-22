@@ -332,6 +332,21 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
   a uniform change, not a geometry rebuild (kills most of B4's cost).
 - **3.3 Silhouette quality.** Per-ring geomorphing exists; add screen-space-error ring selection
   (CDLOD: Strugar 2010) so oblique views spend vertices near the horizon line where silhouettes are.
+  **Measured and a first step built 2026-12-21.** At 300 m looking at the horizon, every cell
+  beyond the finest ring was 10–20 px tall on screen (a ring's cells span 1/64–1/128 rad of its
+  own distance band, whatever the ring; 4 px is the target under the camera) — and half of every
+  ring lay behind the camera. While the view is less than 35° below the horizon (off above 45°)
+  each ring's centre now LEADS half its half-span along the heading, quantised to 45° and held
+  within 35°: over 2–60 km ahead, across the 40° view, a cell is ×1.22–×1.4 finer on screen
+  (mean ×1.28; geometric-mean cell 13.7 → 9.9 px looking north, 8.1 px north-east), for the
+  same vertices plus at most one ring (the horizon BEHIND the camera stays covered). Costs: the
+  lag drops to 16 cells while leading (nesting margin), and a turn past 35° re-centres every ring
+  once. The morph band is now measured from each ring's CENTRE, not the viewer — identical with
+  the camera at the centre, and a viewer-centred band collapsed on the side nearer a lagging or
+  leading camera. `?terrainlead=0` is the A/B and both gates' control. Still open: a true
+  screen-space-error quadtree (CDLOD) with frustum culling — roughly 4× fewer cells than needed
+  for 4 px to the horizon would fit the same budget, but it replaces the ring system that light,
+  drainage, detail and inflow are all built on.
 - **3.4 Bathymetry.** Draw the sea floor under translucent water near coasts from SRTM15+
   (Sea Floor's archive — import its reader, never a second one).
 - **3.5 Seams with the globe.** The clipmap's outer ring blends into the icosphere; verify no

@@ -366,3 +366,42 @@ test('1.3 the Map rides the turning Earth (?camride=0 control)', async ({ browse
     expect(on.km, 'riding the Earth it stays over its place').toBeLessThan(off.km * 0.02);
     expect(on.errors).toEqual([]);
 });
+
+// ── 3.3 THE RINGS LEAD A LOW VIEW ──────────────────────────────────────────────────────────
+// Fly mode 300 m above the plateau looking east, 5° below the horizon: the rings' centres sit
+// ahead of the camera along the heading (js/earth-terrain-lod.js LEAD), so the same vertices
+// cover farther forward. CONTROL: ?terrainlead=0 — camera-centred rings.
+async function flyEast(page, query) {
+    await mockPlateau(page);
+    const errors = await boot(page, query, { clouds: false });
+    await flyAndSettle(page, 40.0, -105.0, 1 + 60 / R_KM);
+    await page.evaluate((m) => window.__evCameraMode.set('fly', { lat: 40, lon: -105, altM: m, heading: 90, pitch: -5 }), PLATEAU_M + 300);
+    await page.waitForTimeout(2_000);
+    await page.waitForFunction(() => window.__evTerrain().dem && window.__evTerrain().settled, null, { timeout: 180_000 });
+    const t = await page.evaluate(() => window.__evTerrain());
+    const f = t.levels[0];
+    const centreLon = f.lonMin + f.lonSpan / 2, centreLat = (f.latMin + f.latMax) / 2;
+    // how far ahead (east) of the camera the finest ring's centre is, in its own cells
+    const aheadCells = (centreLon - (-105)) / (f.lonSpan / 256);
+    return { t, aheadCells, offNorthCells: (centreLat - 40) / f.cellLat, errors };
+}
+
+test('3.3 in Fly mode the rings lead the view along the heading (?terrainlead=0 control)', async ({ browser }) => {
+    const a = await browser.newPage();
+    const on = await flyEast(a, '?terrain3d=1');
+    await a.close();
+    const b = await browser.newPage();
+    const off = await flyEast(b, '?terrain3d=1&terrainlead=0');
+    await b.close();
+    console.log(`lead ${on.t.lead?.lead} heading ${on.t.lead?.heading}° (view ${on.t.view?.headingDeg?.toFixed(1)}°, ${on.t.view?.pitchDownDeg?.toFixed(1)}° down): finest ring centre ${on.aheadCells.toFixed(1)} cells ahead; control ${off.aheadCells.toFixed(1)}`);
+    expect(on.t.view.pitchDownDeg, 'the terrain reads the camera looking just below the horizon').toBeLessThan(10);
+    expect(Math.abs(on.t.view.headingDeg - 90), 'and looking east').toBeLessThan(2);
+    expect(on.t.lead.lead, 'the rings lead a low view').toBe(0.5);
+    expect(on.t.lead.heading).toBe(90);
+    expect(on.aheadCells, 'the finest ring is centred LEAD × S/2 = 64 cells of ground ahead (84 of its narrower longitude cells at 40°)').toBeGreaterThan(70);
+    expect(on.aheadCells).toBeLessThan(100);
+    expect(Math.abs(on.offNorthCells), 'and not to the side').toBeLessThan(18);
+    expect(off.t.lead.lead, 'control: no lead').toBe(0);
+    expect(Math.abs(off.aheadCells), 'control: the ring is centred on the camera').toBeLessThan(18);
+    expect(on.errors).toEqual([]);
+});

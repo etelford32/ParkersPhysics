@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-fly-terrain-ahead', date: '2026-12-22', pr: null,
+      title: 'EarthView: sharper terrain ahead of you when flying low', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'In Fly mode near the ground, the 3D terrain used to spend half its detail behind the camera. When you look toward the horizon it now shifts that detail ahead of you, so the hills and ridges you are looking at are drawn about 1.3 times finer, with no extra cost to draw.',
+      highlights: [
+          'Measured from 2 to 60 km ahead at 300 m up: the terrain mesh cells you see shrank from about 14 to about 10 pixels on screen on average.',
+          'Flying low no longer rebuilds the nearest terrain every 62 m; it now rebuilds a few times over 20 km.',
+          'Turning sharply rebuilds the terrain once, which can cause a short pause. Add ?terrainlead=0 to the address to compare with the old behaviour.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-30m-toned-to-10m', date: '2026-12-21', pr: null,
       title: 'EarthView: the 30 m imagery now matches the colour of the 10 m imagery', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',

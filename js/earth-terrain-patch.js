@@ -257,10 +257,12 @@ void main() {
     // The real elevation wherever this vertex has it. Bathymetry is not drawn:
     // the ocean's surface is sea level.
     metres = mix(metres, max(0.0, aDem), aDemW);
-    // Blend toward the parent ring: 0 at the viewer, 1 on this ring's own edge (always — the edge
-    // is what must meet the parent), rising over the band in between (morphAlpha's twin).
+    // Blend toward the parent ring: 0 inside, 1 on this ring's own edge (always — the edge is
+    // what must meet the parent), rising over the band next to the edge (morphAlpha's twin). The
+    // band is measured from the RING'S CENTRE, not the viewer: rings lag and lead the camera
+    // (plan 3.2/3.3), and a viewer-centred band collapsed on the side nearer the camera.
     float edge  = min(min(aPatchUv.x, aPatchUv.y), min(1.0 - aPatchUv.x, 1.0 - aPatchUv.y)) < 1e-6 ? 1.0 : 0.0;
-    float dCell = max(abs(aPatchUv.x - u_morph.x), abs(aPatchUv.y - u_morph.y)) * u_morph_cfg.x;
+    float dCell = max(abs(aPatchUv.x - 0.5), abs(aPatchUv.y - 0.5)) * u_morph_cfg.x;
     float alpha = u_morph.z * max(edge, clamp((dCell - (0.5 * u_morph_cfg.x - 2.0 - u_morph_cfg.y)) / u_morph_cfg.y, 0.0, 1.0));
     metres = mix(metres, mix(baseM, max(0.0, aDemC.x), aDemC.y), alpha);
     float disp = u_terrain_exag * metres / EARTH_RADIUS_M;
@@ -331,8 +333,10 @@ export class EarthTerrainPatch {
         segs = SEGS, activateSpanDeg = 18, maxLevels = MAX_LEVELS, pxPerCell = PX_PER_CELL,
         exaggeration = 1, skirtDepth = 0.02,
         heightSource = null, light = true, rivers = true, worker = true, detail = true, rtc = true,
+        lead = true,
     }) {
-        this._rtc = !!rtc;                 // positions relative to each ring's centre (false = the A/B)
+        this._rtc = !!rtc;
+        this._lead = !!lead;              // rings lead a low view (plan 3.3); false = camera-centred, the A/B                 // positions relative to each ring's centre (false = the A/B)
         this._THREE   = THREE;
         this._parent  = earthMesh;
         this._earthUniforms = earthUniforms;
@@ -497,11 +501,15 @@ export class EarthTerrainPatch {
     /** No re-layout in flight and every ring on screen has had its elevation answer. */
     get settled() { return this._active && !this._gen && this._slots.some((s) => s.plan) && this._slots.every((s) => !s.plan || s.landed); }
     /** The rings on screen, finest first: what each resolves and where its heights came from. */
+    /** How the current plan leads the view: { lead, heading } (plan 3.3), or null. */
+    get leadState() { return this._plan ? { lead: this._plan.lead, heading: this._plan.heading, enabled: this._lead } : null; }
+
     get levels() {
         return this._slots.filter((s) => s.plan).map((s) => ({
             k: s.k, cellM: ringCellM(s.plan), cellLat: s.plan.cellLat, halfSpanKm: s.plan.segs / 2 * s.plan.cellLat * 111.195,
             z: s.dem?.z ?? null, valid: s.dem?.valid ?? 0, n: s.gridCount, sources: s.dem?.sources ?? null,
             maxM: s.dem?.maxM ?? null, lonMin: s.plan.lonMin, lonSpan: s.plan.lonSpan,
+            latMin: s.plan.latMin, latMax: s.plan.latMax,
             hole: !!s.hole,
         }));
     }
@@ -559,11 +567,12 @@ export class EarthTerrainPatch {
         this._relayout(fp.centerLat, fp.centerLon, altKm, this._camFov ?? 40, this._viewH ?? 900);
     }
 
-    _relayout(lat, lon, altKm, fovDeg, heightPx, reachAltKm = null) {
+    _relayout(lat, lon, altKm, fovDeg, heightPx, reachAltKm = null, headingDeg = null, pitchDownDeg = null) {
         if (!this._active) return;
-        if (this._gen) { this._pendingView = [lat, lon, altKm, fovDeg, heightPx, reachAltKm]; return; }
+        if (this._gen) { this._pendingView = [lat, lon, altKm, fovDeg, heightPx, reachAltKm, headingDeg, pitchDownDeg]; return; }
         const plan = planClipmap({
             lat, lon, altKm, fovDeg, heightPx, segs: this._segs, reachAltKm,
+            headingDeg, pitchDownDeg: this._lead ? pitchDownDeg : null,
             pxPerCell: this._pxPerCell, maxLevels: this._maxLevels, prev: this._plan,
         });
         if (!plan.levels.length) { this._dropLayout(); return; }
@@ -829,7 +838,22 @@ export class EarthTerrainPatch {
             // above sea level: over a 3 km plateau a camera 300 m up is 300 m from the ground.
             const g = this.groundHeightAt(lat, lon);
             const altKm = Math.max(0.05, (r - 1) * 6371.0088 - (g ? g.m * this.exaggeration / 1000 : 0));
-            try { this._relayout(lat, lon, altKm, this._camFov, this._viewH, (r - 1) * 6371.0088); } catch (e) { /* keep what is drawn */ }
+            // Where the camera looks, in the Earth's frame: heading (clockwise from north) and
+            // pitch below the local horizon — the rings lead a low view (plan 3.3).
+            let headingDeg = null, pitchDownDeg = null;
+            if (camera.getWorldDirection && this._parent.getWorldQuaternion) {
+                const T = this._THREE;
+                const q = this._parent.getWorldQuaternion(new T.Quaternion()).invert();
+                const d = camera.getWorldDirection(new T.Vector3()).applyQuaternion(q);
+                const la = lat * DEG, lo = lon * DEG;
+                const up = v.clone().divideScalar(r);
+                const east = new T.Vector3(-Math.sin(lo), 0, -Math.cos(lo));
+                const north = new T.Vector3(-Math.sin(la) * Math.cos(lo), Math.cos(la), Math.sin(la) * Math.sin(lo));
+                pitchDownDeg = Math.asin(Math.max(-1, Math.min(1, -d.dot(up)))) / DEG;
+                headingDeg = Math.atan2(d.dot(east), d.dot(north)) / DEG;
+            }
+            this.view = { headingDeg, pitchDownDeg };
+            try { this._relayout(lat, lon, altKm, this._camFov, this._viewH, (r - 1) * 6371.0088, headingDeg, pitchDownDeg); } catch (e) { /* keep what is drawn */ }
         }
         this._tickLight(now);
     }

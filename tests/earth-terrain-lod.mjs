@@ -19,6 +19,7 @@ import {
     sampleLevel,
     ARCSEC, ARCSEC_M, SEGS, PX_PER_CELL, MAX_LEVELS, MORPH_BAND, LAG_CELLS,
     planClipmap, holeFor, sampleParent, inheritMask, morphAlpha, viewerUv, lonFactor,
+    LEAD, LEAD_LAG_CELLS, leadHeading, leadFraction,
     finestCellArcsec, pixelMetres, parentInflow, horizonDeg,
 } from '../js/earth-terrain-lod.js';
 import { drainageNetwork } from '../js/earth-drainage.js';
@@ -134,6 +135,64 @@ console.log('2b. re-snap hysteresis');
     check(on.inside && on.worstOff <= LAG_CELLS + 1, `the camera stays in the finest ring's middle half (worst ${on.worstOff.toFixed(1)} cells off centre, lag ${LAG_CELLS})`);
 }
 
+// ── 2c. The rings lead a low view (plan 3.3) ─────────────────────────────────
+// At 300 m looking at the horizon, camera-centred rings put every cell beyond the finest ring at
+// 10–20 px on screen. Leading by LEAD × half a span along the heading makes a cell at a given
+// distance ahead finer by up to 1 + LEAD. Measured as the geometric mean, over 2–60 km ahead and
+// every heading in the 40° view, of a cell's height on screen. CONTROL: lead 0.
+console.log('2c. the rings lead a low view');
+{
+    const lat = 46.5, lon = 8, fov = 40, H = 900, f = H / (2 * Math.tan(fov * Math.PI / 360));
+    const pxAhead = (P, hdg) => {
+        let s = 0, n = 0;
+        for (let a = -20; a <= 20; a += 5) for (let q = 0; q <= 60; q++) {
+            const d = 2 * Math.pow(30, q / 60), hr = (hdg + a) * Math.PI / 180;
+            const la = lat + d * Math.cos(hr) / 111.195, lo = lon + d * Math.sin(hr) / (111.195 * Math.cos(lat * Math.PI / 180));
+            const L = P.levels.find((l) => la > l.latMin && la < l.latMax && lo > l.lonMin && lo < l.lonMin + l.lonSpan);
+            if (!L) return Infinity;
+            s += Math.log(L.cellLat * 111195 / (d * 1000) * f); n++;
+        }
+        return Math.exp(s / n);
+    };
+    let gainMin = Infinity, gainLog = 0, nH = 0, allNest = true, backOk = true, sameAtZero = true;
+    for (let hdg = 0; hdg < 360; hdg += 15) {
+        const base = { lat, lon, altKm: 0.3, fovDeg: fov, heightPx: H, headingDeg: hdg, pitchDownDeg: 5 };
+        const led = planClipmap(base), off = planClipmap({ ...base, lead: 0 });
+        const g = pxAhead(off, hdg) / pxAhead(led, hdg);
+        gainMin = Math.min(gainMin, g); gainLog += Math.log(g); nH++;
+        if (!led.levels.slice(0, -1).every((c, k) => holeFor(led.levels[k + 1], c))) allNest = false;
+        // the horizon BEHIND the camera is still inside the outermost ring
+        const hb = (hdg + 180) * Math.PI / 180, out = led.levels[led.levels.length - 1];
+        const lb = lat + led.reachDeg * Math.cos(hb), ob = lon + led.reachDeg * Math.sin(hb) / Math.cos(lat * Math.PI / 180);
+        if (!(lb > out.latMin && lb < out.latMax && ob > out.lonMin && ob < out.lonMin + out.lonSpan)) backOk = false;
+        const centred = planClipmap({ lat, lon, altKm: 0.3, fovDeg: fov, heightPx: H });
+        if (JSON.stringify(off.levels) !== JSON.stringify(centred.levels)) sameAtZero = false;
+    }
+    console.log(`MEASURE terrain_lead_gain_min ${gainMin.toFixed(2)}`);
+    console.log(`MEASURE terrain_lead_gain_mean ${Math.exp(gainLog / nH).toFixed(2)}`);
+    check(gainMin > 1.15, `a cell ahead is finer on screen at every heading (worst ×${gainMin.toFixed(2)}, mean ×${Math.exp(gainLog / nH).toFixed(2)} over lead 0)`);
+    check(allNest, 'every ring still nests in its parent at every heading');
+    check(backOk, 'the horizon behind the camera is still inside the outermost ring');
+    check(sameAtZero, 'lead 0 is the camera-centred plan exactly (the control)');
+    check(planClipmap({ lat, lon, altKm: 0.3, headingDeg: 0, pitchDownDeg: 60 }).lead === 0, 'a view looking down does not lead');
+    // Hysteresis: heading quantised to 45° and held within 35°; lead on below 35°, off above 45°.
+    check(leadHeading(20) === 0 && leadHeading(30, 0) === 0 && leadHeading(40, 0) === 45 && leadHeading(-10) === 0,
+        'the heading is quantised to 45° and held within 35° of the last');
+    check(leadFraction(40, 0) === 0 && leadFraction(40, LEAD) === LEAD && leadFraction(50, LEAD) === 0, 'the lead switches on below 35° and off above 45°');
+    // A low flight that turns: nested throughout, the lag at LEAD_LAG_CELLS, a re-centre per big turn.
+    let prev = null, nested = true, rebuilds = 0, flown = 0;
+    for (let step = 0; step <= 600; step++) {
+        const hdg = step < 300 ? 10 : 100;       // one 90° turn half way
+        const la = lat + step * 0.0003 * Math.cos(hdg * Math.PI / 180), lo = lon + step * 0.0004 * Math.sin(hdg * Math.PI / 180);
+        const P = planClipmap({ lat: la, lon: lo, altKm: 0.3, headingDeg: hdg + 8 * Math.sin(step / 7), pitchDownDeg: 4, prev });
+        if (prev && P.levels[0].key !== prev.levels[0].key) rebuilds++;
+        if (!P.levels.slice(0, -1).every((c, k) => holeFor(P.levels[k + 1], c))) nested = false;
+        prev = P; flown++;
+    }
+    check(nested, `every ring nests along a ${flown}-plan low flight with a turn (finest ring re-centred ${rebuilds}×)`);
+    check(rebuilds < 40, `wobbling the heading ±8° does not re-centre the rings (${rebuilds} re-centres)`);
+}
+
 // ── 3. The seam is closed ────────────────────────────────────────────────────
 console.log('3. the seam');
 {
@@ -181,14 +240,14 @@ console.log('3. the seam');
     // The shader's morph IS morphAlpha: the GLSL lines, transliterated, against the JS on a sweep.
     const glslLines = [
         'float edge  = min(min(aPatchUv.x, aPatchUv.y), min(1.0 - aPatchUv.x, 1.0 - aPatchUv.y)) < 1e-6 ? 1.0 : 0.0;',
-        'float dCell = max(abs(aPatchUv.x - u_morph.x), abs(aPatchUv.y - u_morph.y)) * u_morph_cfg.x;',
+        'float dCell = max(abs(aPatchUv.x - 0.5), abs(aPatchUv.y - 0.5)) * u_morph_cfg.x;',
         'float alpha = u_morph.z * max(edge, clamp((dCell - (0.5 * u_morph_cfg.x - 2.0 - u_morph_cfg.y)) / u_morph_cfg.y, 0.0, 1.0));',
         'metres = mix(metres, mix(baseM, max(0.0, aDemC.x), aDemC.y), alpha);',
     ];
     check(glslLines.every((l) => TERRAIN_VERT.includes(l)), 'TERRAIN_VERT carries the morph lines this gate transliterates');
     const glslAlpha = (uv, view, segs, band) => {
         const edge = Math.min(Math.min(uv[0], uv[1]), Math.min(1 - uv[0], 1 - uv[1])) < 1e-6 ? 1 : 0;
-        const dCell = Math.max(Math.abs(uv[0] - view[0]), Math.abs(uv[1] - view[1])) * segs;
+        const dCell = Math.max(Math.abs(uv[0] - 0.5), Math.abs(uv[1] - 0.5)) * segs;
         return 1 * Math.max(edge, Math.min(1, Math.max(0, (dCell - (0.5 * segs - 2 - band)) / band)));
     };
     let agree = true;
