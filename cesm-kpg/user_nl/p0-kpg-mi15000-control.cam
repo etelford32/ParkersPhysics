@@ -1,0 +1,32 @@
+! CONTROL for p0-kpg-mi15000: identical, with NO soot emitted.
+! K-Pg SOOT, laid out the way the published run did it (Bardeen et al. 2017,
+! PNAS, methods read 2026-12-22 on PMC5594694): fine soot in a Gaussian centred
+! on the LOCAL tropopause, worldwide, put in over 24 h, fractal particles from
+! 30 nm monomers with coagulation. That is CESM's own CARMA "meteor_impact"
+! source (Toon et al.), so this file sets only its namelist:
+!   - box = the whole globe (the paper: global fires), 24 h from the start;
+!   - the code splits every emission EQUALLY between a Gaussian at the
+!     tropopause (3 km) and a half-Gaussian at the ground (1 km), so 3.0e16 kg
+!     puts 15 000 Tg at the tropopause — the paper's fine soot — and another
+!     15 000 Tg near the ground, of the SAME size (the paper treated its
+!     near-ground soot as coarse; it rains out within days either way);
+!   - no water vapour, CO2 or fire heat (the paper had cases with and without).
+! WACCM6 (FWsc2000climo, specified chemistry, RRTMG): CARMA writes size-resolved
+! optics only for RRTMG, which WACCM4's CAM4 radiation does not use. Modern
+! continents and composition, as the paper's own runs. NOT a reconstruction.
+carma_do_optics      = .true.
+carma_fractal_soot   = .true.
+carma_emis_dust      = 0.0
+carma_emis_soot      = 0.0
+carma_emis_startdate = 1001
+carma_emis_starttime = 0
+carma_emis_stopdate  = 1002
+carma_emis_stoptime  = 0
+carma_emis_minlat    = -90.0
+carma_emis_maxlat    = 90.0
+carma_emis_minlon    = 0.0
+carma_emis_maxlon    = 360.0
+empty_htapes = .true.
+nhtfrq = 0, -6
+mfilt  = 1, 40
+fincl2 = 'CRSOOTMD','CRSOOTMR','CRSOOTRE','T','Z3','PS','QRS','FSDS','FSDSC','FSNT','TS','TREFHT','LANDFRAC','U','V'
