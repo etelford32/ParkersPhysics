@@ -62,13 +62,18 @@ def column_state(soot, ps):
     m = soot * np.diff(pi, axis=1) / g * cell[None, None, :, None]
     return m, pm
 
-ic = nc.Dataset(ic_file)
-s0 = ic['SOOT01'][:].astype('f8'); ps0 = ic['PS'][:].astype('f8')
-sI, psI = I('SOOT01')[:n], I('PS')[:n]
-m0, pm0 = column_state(s0, ps0)
+# the soot's mass mixing ratio: SOOT01 (bc_strat) or CRSOOTMR (meteor_impact, all bins), SOOT_VAR overrides
+SOOT_VAR = os.environ.get('SOOT_VAR', 'SOOT01')
+sI, psI = I(SOOT_VAR)[:n], I('PS')[:n]
 mI, pmI = column_state(sI, psI)
-M = np.concatenate([m0, mI]); PM = np.concatenate([pm0, pmI])
-T = np.concatenate([[0.0], hours])
+if ic_file != '-':                                            # a starting state that already holds the soot
+    ic = nc.Dataset(ic_file)
+    s0 = ic['SOOT01'][:].astype('f8'); ps0 = ic['PS'][:].astype('f8')
+    m0, pm0 = column_state(s0, ps0)
+    M = np.concatenate([m0, mI]); PM = np.concatenate([pm0, pmI])
+    T = np.concatenate([[0.0], hours])
+else:                                                         # '-': the soot is EMITTED during the run
+    M, PM, T = mI, pmI, hours
 tot = M.sum(axis=(1, 2, 3))
 
 def median_p(m, pm):
@@ -92,7 +97,7 @@ plt.rcParams.update({'figure.facecolor': BG, 'axes.facecolor': BG, 'savefig.face
 L2 = np.where(lon > 180, lon - 360, lon); o = np.argsort(L2)
 # an optional 5th argument names the load when the starting state was scaled (scale-soot.py)
 LOAD = sys.argv[5] if len(sys.argv) > 5 else "NCAR's 5 Tg India–Pakistan soot start state"
-TAG = (f'CESM 2.1.3 · WACCM4 + CARMA bc_strat · {LOAD}'
+TAG = (f'CESM 2.1.3 · {os.environ.get("MODEL_TAG", "WACCM4 + CARMA bc_strat")} · {LOAD}'
        ' · PRESENT-DAY Earth, not a Chicxulub run')
 H_LABEL_KM = 7.0
 def km_axis(ax):
