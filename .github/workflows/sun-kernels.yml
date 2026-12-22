@@ -30,26 +30,6 @@
 name: sun-kernels
 
 on:
-  push:
-    paths:
-      - 'sun.html'
-      - 'js/sun-*.js'
-      - 'js/flare-*.js'
-      - 'js/corona-*.js'
-      - 'js/suvi-geometry.js'
-      - 'js/lasco-sources.js'
-      - 'js/hek-filaments.js'
-      - 'api/solar/**'
-      - 'tests/sun-*.mjs'
-      - 'tests/flare-*.mjs'
-      - 'tests/corona-volumetric.mjs'
-      - 'tests/suvi-*.mjs'
-      - 'tests/coronagraph-route.mjs'
-      - 'tests/hek-filaments.mjs'
-      - 'tests/fixtures/sdo/**'
-      - 'scripts/lib/sdo-synth.mjs'
-      - 'scripts/bake-sdo-real-thumbs.py'
-      - '.github/workflows/sun-kernels.yml'
   pull_request:
     paths:
       - 'sun.html'

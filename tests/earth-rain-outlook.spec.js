@@ -95,7 +95,7 @@ test('NEGATIVE CONTROL: no GEFS run ⇒ the card says so, draws no odds, and the
     const card = page.locator('.ev-verdict-rain');
     await expect(card).toHaveAttribute('data-state', 'down');
     await expect(card).toHaveAttribute('data-why', 'no_run_published');
-    await expect(card.locator('.ev-verdict-rnote')).toContainText('no GEFS run has been ingested yet');
+    await expect(card.locator('.ev-verdict-rnote')).toContainText('no ensemble run has been ingested yet');
     await expect(card.locator('.ev-verdict-rday')).toHaveCount(0);
     const lane = await page.evaluate(() => window.__evTimeStrip?.debug().rain ?? []);
     expect(lane).toEqual([]);

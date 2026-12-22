@@ -72,6 +72,12 @@ export async function mountRingCurrentOutlook(hostId) {
         let minDst = Infinity, minT = null;
         for (const p of track) if (p.dst < minDst) { minDst = p.dst; minT = p.t; }
         const cls = stormClass(minDst).label.replace(/ \(.*\)/, '');
+        // Publish the CME-driven track so the 1–7 day Dst outlook (js/ring-current-dst-outlook.js)
+        // can draw it BESIDE its own forecast — computed once, here; never blended.
+        try {
+            window.__rcCmeDstTrack = { track: track.map((p) => ({ t: p.t, dst: p.dst })), launchMs, assumedStart: assumed };
+            window.dispatchEvent(new CustomEvent('rc-cme-dst-track', { detail: window.__rcCmeDstTrack }));
+        } catch { /* never break the page */ }
 
         const fmtUtc = (t) => new Date(t).toISOString().slice(5, 16).replace('T', ' ');
         const pct = (v) => `${Math.round(v * 100)}%`;

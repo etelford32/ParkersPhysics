@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Local-first CI (2026-12-21): run the CI gates for what this push changes, here,
+# before GitHub sees it. Node gates only; add browser jobs with
+#   CI_LOCAL_BROWSER=1 git push
+# Skip once with: git push --no-verify
+# Enable once per clone:  git config core.hooksPath .githooks
+set -e
+args=()
+[ "${CI_LOCAL_BROWSER:-}" = "1" ] && args+=(--browser)
+exec node scripts/ci-local.mjs "${args[@]}"

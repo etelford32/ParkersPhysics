@@ -31,6 +31,8 @@ const wrap = (d) => ((d + 540) % 360) - 180;
     near(g.apparentLonDeg, 199 + 54 / 60 + 21.818 / 3600, 0.6 * AS, 'apparent longitude');
     near(g.raDeg, 15 * (13 + 13 / 60 + 30.749 / 3600), 1 * AS, 'apparent right ascension');
     near(g.decDeg, -(7 + 47 / 60 + 1.74 / 3600), 0.6 * AS, 'apparent declination');
+    // MEASURE lines feed the public validation record (validation.html via scripts/build-validation.mjs).
+    console.log(`MEASURE meeus25b_lon_arcsec ${(Math.abs(g.apparentLonDeg - (199 + 54 / 60 + 21.818 / 3600)) * 3600).toFixed(3)}`);
 }
 
 // ── NREL SPA's test case ────────────────────────────────────────────────────
@@ -39,6 +41,8 @@ const wrap = (d) => ((d + 540) % 360) - 180;
         { elevationM: 1830.14, pressureHpa: 820, temperatureC: 11, deltaTSec: 67 });
     near(90 - p.altitudeDeg, 50.11162, 2 * AS, 'topocentric zenith angle (refracted)');
     near(p.azimuthDeg, 194.34024, 2 * AS, 'azimuth, eastward from north');
+    console.log(`MEASURE nrel_zenith_arcsec ${(Math.abs((90 - p.altitudeDeg) - 50.11162) * 3600).toFixed(3)}`);
+    console.log(`MEASURE nrel_azimuth_arcsec ${(Math.abs(p.azimuthDeg - 194.34024) * 3600).toFixed(3)}`);
     near(p.rightAscensionDeg, 202.22704, 2 * AS, 'topocentric right ascension');
     near(p.declinationDeg, -9.316179, 2 * AS, 'topocentric declination');
     near(p.hourAngleDeg, 11.105902, 3 * AS, 'topocentric local hour angle');

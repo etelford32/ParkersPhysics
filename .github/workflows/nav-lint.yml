@@ -8,9 +8,6 @@ name: nav-lint
 
 on:
   pull_request:
-  push:
-    branches: [main]
-
 permissions:
   contents: read
 
@@ -22,6 +19,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: local CI runner reads every workflow (local-first CI)
+        run: node tests/ci-local.mjs
       - name: nav structural lint
         run: node scripts/lint-nav.mjs
 
@@ -46,6 +45,12 @@ jobs:
       # tests/nav-responsive.spec.js measures the real rendered height.
       - name: site sections gate
         run: node tests/site-sections.mjs
+
+      # Creation dates replaced the NEW badges (menu, hubs, catalog). One
+      # formatter, js/created-date.js — this pins it, including the
+      # west-of-Greenwich off-by-one a Date()-based version would have.
+      - name: creation date formatter
+        run: node tests/created-date.mjs
 
       # The five section hub pages are generated whole-file from
       # js/site-sections.js. A hand-edit or a stale bake would otherwise ship a

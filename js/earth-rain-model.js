@@ -27,8 +27,19 @@
  *     days (the product's rule), at most 12 h apart; disclosed.
  *   - The GEFS run is ~1 day old when published and does not move with the cloud nowcast:
  *     the clouds show the hour on the slider, the dots show the WEEK it falls in.
+ *   - THE NUMBERS ARE GEFS'S, SO THE COEFFICIENTS ARE TOO (calibration v3): where a week's
+ *     shipped row was fitted on ECMWF (week 1 since the 2026-12-21 bake-off), the dots use
+ *     that row's GEFS `fallback` — its own coefficients, threshold and skill — never the
+ *     ECMWF coefficients on a GEFS total (`gefsModel`). A week with neither is refused.
  */
-import { weeklyOutlook, WEEKS_MAX } from './precip-outlook.js';
+import { weeklyOutlook, forecastFor, WEEKS_MAX } from './precip-outlook.js';
+
+/** The outlook-kernel `model` that evaluates a GEFS weekly total for `week`, or null. */
+export function gefsModel(cal, week) {
+    const f = forecastFor(cal, { week });
+    if (!f) return null;
+    return f.primary === 'gefs' ? 'primary' : f.fallback === 'gefs' ? 'fallback' : null;
+}
 
 export const SCHEMA = 'climalytix.gauge-weeks.v1';
 export const DAY_MS = 86_400_000;
@@ -167,8 +178,9 @@ export function gaugeCalls(data, cal, week) {
     const f = data.fc[week - 1], c = data.clim[week - 1];
     if (!f || !c) return { cls, top, counts: { ...counts, refused: n }, week, headlineWeek: false };
     let headlineWeek = false;
+    const model = gefsModel(cal, week);
     for (let i = 0; i < n; i++) {
-        const o = weeklyOutlook(cal, { week, ensWeekMm: Number.isNaN(f[i]) ? null : f[i], climWeekMm: Number.isNaN(c[i]) ? null : c[i] });
+        const o = weeklyOutlook(cal, { week, ensWeekMm: Number.isNaN(f[i]) || !model ? null : f[i], climWeekMm: Number.isNaN(c[i]) ? null : c[i], model });
         const k = classOf(o);
         cls[i] = k;
         if (o.ok) { top[i] = Math.max(o.below, o.near, o.above); if (o.tiltMin != null) headlineWeek = true; }
@@ -187,7 +199,8 @@ export function dotPx(cls, top) {
 /** Everything the tooltip prints for gauge i in `week`. */
 export function describeGauge(data, cal, week, i) {
     const f = data.fc[week - 1]?.[i], c = data.clim[week - 1]?.[i];
-    const o = weeklyOutlook(cal, { week, ensWeekMm: Number.isFinite(f) ? f : null, climWeekMm: Number.isFinite(c) ? c : null });
+    const model = gefsModel(cal, week);
+    const o = weeklyOutlook(cal, { week, ensWeekMm: Number.isFinite(f) && model ? f : null, climWeekMm: Number.isFinite(c) ? c : null, model });
     const w = data.weeks?.[week - 1] ?? null;
     return {
         index: i, id: data.ids[i], lat: data.lat[i], lon: data.lon[i], week,

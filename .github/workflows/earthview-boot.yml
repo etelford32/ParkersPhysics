@@ -38,11 +38,6 @@ on:
       - 'tests/storm-watch-earthview.spec.js'
       - 'tests/storm-watch-visibility.spec.js'
       - '.github/workflows/earthview-boot.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'earth.html'
-      - 'js/**'
   workflow_dispatch:
 
 concurrency:
@@ -52,6 +47,8 @@ concurrency:
 jobs:
   browser:
     name: EarthView boot gates (Playwright, Chromium)
+    # Manual only (local-first CI, 2026-12-21): the paths above say what it guards; run it locally with `node scripts/ci-local.mjs --browser`.
+    if: github.event_name == 'workflow_dispatch'
     # Pinned for the same reason as e2e-auth.yml: Playwright 1.56 cannot
     # install browsers on ubuntu 26.04.
     runs-on: ubuntu-24.04

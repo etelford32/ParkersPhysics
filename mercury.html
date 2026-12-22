@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script src="js/preview-mode.js"></script>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mercury in the Solar Wind · Parkers Physics</title>
+<link rel="canonical" href="https://parkersphysics.com/mercury.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Parkers Physics">
+<meta property="og:url" content="https://parkersphysics.com/mercury.html">
+<meta property="og:title" content="Mercury in the Solar Wind — sputtering, cusps and the sodium tail">
+<meta property="og:description" content="Mercury's tiny magnetosphere, traced field line by field line: where the solar wind reaches the ground, how many atoms each ion knocks loose, and where that sodium goes.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Mercury in the Solar Wind">
+<meta name="twitter:description" content="Solar-wind sputtering of Mercury's surface, the magnetospheric cusps that let it in, and the sodium exosphere it feeds.">
+<meta name="description" content="A physics model of how the solar wind reaches Mercury's surface: the wind scaled to Mercury's eccentric orbit, an offset dipole magnetosphere traced field line by field line, sputtering yields from nuclear stopping, and a Monte Carlo of the sodium atoms that are knocked loose.">
+
+<script type="importmap">
+{
+    "imports": {
+        "three":         "/js/vendor/three-0.160.0/three.module.js",
+        "three/addons/": "/js/vendor/three-0.160.0/jsm/"
+    }
+}
+</script>
+<link rel="stylesheet" href="colors_and_type.css">
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+html { height:auto; overflow-y:auto; }
+body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:#cfd6ea; font-family:'Segoe UI', system-ui, sans-serif; }
+#mc-app { display:grid; grid-template-columns:minmax(0, 1fr) 380px; gap:14px; padding:14px; max-width:1560px; margin:0 auto; }
+@media (max-width: 1100px) { #mc-app { grid-template-columns:minmax(0, 1fr); } }
+@media (max-width: 768px) { #mc-app { padding:10px; gap:10px; } }
+.mc-panel { background:#0a0e1e; border:1px solid rgba(120,160,255,.14); border-radius:12px; padding:14px 16px; min-width:0; }
+.mc-span { grid-column:1 / -1; }
+.mc-panel h2 { font-size:.95rem; color:#f3f5ff; font-weight:700; margin-bottom:4px; }
+.mc-panel h2 small { display:block; font-size:.74rem; color:#8a93ad; font-weight:500; margin-top:2px; line-height:1.45; }
+.mc-panel h3 { font-size:.68rem; letter-spacing:.12em; text-transform:uppercase; color:#7fb0ff; margin:14px 0 6px; }
+.mc-step { font-size:.62rem; letter-spacing:.14em; text-transform:uppercase; color:#7fb0ff; font-weight:700; margin-bottom:5px; }
+.mc-body { font-size:.82rem; color:#b9c2da; line-height:1.6; margin-top:8px; }
+.mc-body b { color:#f3f5ff; }
+.mc-fine { font-size:.72rem; color:#8a93ad; line-height:1.55; margin-top:8px; }
+.num { text-align:right; font-variant-numeric:tabular-nums; }
+#mc-hero h1 { font-size:1.5rem; font-weight:800; color:#f3f5ff; }
+#mc-hero p { font-size:.86rem; color:#aab3cb; line-height:1.6; margin-top:6px; max-width:1050px; }
+.mc-tiles { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+.mc-tile { padding:8px 13px; border-radius:9px; background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.07); min-width:140px; }
+.mc-tile b { display:block; font-size:1.08rem; color:#f3f5ff; font-variant-numeric:tabular-nums; }
+.mc-tile span { font-size:.66rem; color:#8a93ad; display:block; line-height:1.35; }
+.mc-tile i { font-style:normal; font-size:.66rem; color:#aab3cb; }
+
+#mc-stage-panel { padding:0; overflow:hidden; position:relative; display:flex; flex-direction:column; }
+.mc-stage-wrap { position:relative; flex:1 1 auto; display:flex; flex-direction:column; }
+#mc-stage { position:relative; width:100%; flex:1 1 auto; min-height:clamp(460px, calc(100vh - 150px), 820px); background:#02030a; }
+#mc-stage canvas { display:block; touch-action:none; }
+.mc-nogl { padding:40px; color:#aab3cb; }
+.mc-overbar { position:absolute; left:10px; top:10px; display:flex; flex-direction:column; gap:6px; z-index:2; max-width:calc(50% - 16px); }
+.mc-overbar .mc-seg, .mc-views .mc-seg { flex-wrap:wrap; }
+.mc-views .mc-seg { justify-content:flex-end; }
+.mc-overbar .mc-seg, .mc-views .mc-seg { background:rgba(6,9,20,.86); backdrop-filter:blur(3px); }
+/* The ground under the view: shown only close in (page.js renderGround). */
+#mc-ground { background:rgba(6,9,20,.86); border:1px solid rgba(255,255,255,.12); border-radius:9px; padding:7px 10px; font-size:.7rem; color:#aab3cb; line-height:1.55; min-width:220px; overflow-y:auto; overscroll-behavior:contain; }
+#mc-ground[hidden] { display:none; }
+#mc-ground b { color:#f3f5ff; font-weight:600; font-variant-numeric:tabular-nums; }
+#mc-ground .mc-closeup-btn { font:inherit; font-size:.62rem; padding:1px 7px; min-height:22px; border-radius:6px; border:1px solid rgba(255,255,255,.22); background:#1a2340; color:#e6ebfa; cursor:pointer; }
+#mc-ground .mc-closeup-btn[aria-pressed="false"] { background:transparent; color:#8a93ad; }
+@media (pointer:coarse) { #mc-ground .mc-closeup-btn { min-height:30px; padding:2px 10px; } }
+#mc-ground .mc-gh { font-size:.62rem; letter-spacing:.08em; text-transform:uppercase; color:#8a93ad; margin-bottom:2px; }
+.mc-legend summary { cursor:pointer; color:#e6ebfa; font-size:.72rem; list-style:none; user-select:none; }
+.mc-legend summary::-webkit-details-marker { display:none; }
+.mc-legend summary::before { content:'▾ '; color:#7fb0ff; }
+.mc-legend:not([open]) summary::before { content:'▸ '; }
+.mc-legend[open] summary { margin-bottom:4px; }
+.mc-views { position:absolute; right:10px; top:10px; z-index:2; display:flex; flex-direction:column; gap:6px; align-items:flex-end; max-width:calc(50% - 16px); }
+.mc-legend { position:absolute; left:10px; bottom:10px; z-index:2; background:rgba(6,9,20,.82); border:1px solid rgba(255,255,255,.1); border-radius:9px; padding:8px 10px; font-size:.7rem; color:#aab3cb; max-width:min(560px, calc(100% - 20px)); line-height:1.5; }
+.mc-legend .mc-row { display:flex; gap:4px 12px; flex-wrap:wrap; }
+.mc-legend label { display:inline-flex; align-items:center; gap:5px; cursor:pointer; }
+.mc-legend i, .mc-key i, #mc-budget i, #mc-sim i { width:10px; height:10px; border-radius:3px; display:inline-block; margin-right:4px; vertical-align:-1px; }
+.mc-legend i.line { height:2px; width:14px; border-radius:0; vertical-align:3px; }
+.mc-key { display:flex; gap:4px 12px; flex-wrap:wrap; margin-top:5px; }
+.mc-ramp { display:inline-flex; align-items:center; gap:6px; }
+.mc-ramp em { display:inline-block; width:120px; height:8px; border-radius:4px; }
+.mc-ramp b { color:#e6ebfa; font-weight:600; font-variant-numeric:tabular-nums; }
+@media (max-width: 768px) {
+  #mc-stage-panel .mc-overbar, #mc-stage-panel .mc-views, #mc-stage-panel .mc-legend, #mc-stage-panel #mc-status { position:static; margin:8px; max-width:none; }
+  #mc-stage-panel .mc-overbar { order:1; } #mc-stage-panel .mc-views { order:2; align-items:flex-start; }
+  #mc-stage { order:3; min-height:420px; } #mc-stage-panel .mc-legend { order:4; } #mc-stage-panel #mc-status { order:5; align-self:flex-start; }
+}
+.mc-stage-notes { padding:10px 14px 12px; font-size:.74rem; color:#aab3cb; line-height:1.55; border-top:1px solid rgba(255,255,255,.08); }
+.mc-stage-notes p { margin:0 0 6px; }
+.mc-stage-notes b { color:#e8ecf8; }
+.mc-stage-notes .mc-kv { max-width:760px; }
+#mc-status { position:absolute; right:10px; bottom:10px; z-index:2; font-size:.66rem; color:#8a93ad; background:rgba(6,9,20,.75); padding:4px 8px; border-radius:6px; }
+
+.mc-seg { display:inline-flex; flex-wrap:wrap; border:1px solid rgba(255,255,255,.16); border-radius:8px; overflow:hidden; }
+.mc-seg button { background:none; border:0; color:#aab3cb; font:inherit; font-size:.74rem; padding:6px 10px; cursor:pointer; min-height:32px; }
+.mc-seg button + button { border-left:1px solid rgba(255,255,255,.16); }
+.mc-seg button[aria-pressed=true] { background:#1c3a6b; color:#fff; }
+.mc-seg button:focus-visible, .mc-ctl input:focus-visible, .mc-btn:focus-visible { outline:2px solid #7fb0ff; outline-offset:1px; }
+.mc-btn { background:#13234a; border:1px solid rgba(127,176,255,.35); color:#e6ebfa; font:inherit; font-size:.74rem; padding:6px 11px; border-radius:8px; cursor:pointer; min-height:32px; }
+.mc-ctl { display:grid; grid-template-columns:auto 1fr auto; gap:6px 10px; align-items:center; font-size:.76rem; color:#aab3cb; margin-top:6px; }
+.mc-ctl input[type=range] { width:100%; accent-color:#3987e5; }
+/* A finger needs more than the 16 px a range input is by default (measured on a 390 px phone). */
+@media (pointer: coarse) {
+  .mc-ctl input[type=range] { min-height:32px; }
+  /* The layer boxes are the 3D view's controls: a 13 px box was the whole tap target on a phone. */
+  .mc-legend label:has(input) { min-height:30px; padding-right:4px; }
+  .mc-legend input[type=checkbox] { width:18px; height:18px; margin:0 2px 0 0; }
+}
+.mc-ctl output { color:#f3f5ff; font-variant-numeric:tabular-nums; min-width:64px; text-align:right; }
+#mc-live-note { font-size:.72rem; color:#aab3cb; line-height:1.5; margin-top:6px; }
+#mc-live-note b { color:#f3f5ff; }
+
+.mc-kv { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:5px 12px; font-size:.78rem; }
+.mc-kv dt { color:#aab3cb; }
+.mc-kv dt small { display:block; font-size:.64rem; color:#6f7894; }
+.mc-kv dd { color:#f3f5ff; font-variant-numeric:tabular-nums; text-align:right; }
+.mc-kv dd { min-width:0; overflow-wrap:anywhere; }
+@media (max-width: 600px) {
+  .mc-kv { grid-template-columns:minmax(0, 1fr); gap:1px 0; }
+  .mc-kv dd { text-align:left; margin:0 0 6px; }
+}
+.mc-kind { display:inline-block; font-size:.56rem; letter-spacing:.06em; text-transform:uppercase; padding:1px 5px; border-radius:4px; margin-left:4px; vertical-align:1px; border:1px solid; }
+.mc-measured { color:#9fe3c9; border-color:rgba(0,168,136,.6); }
+.mc-derived { color:#a9c8f5; border-color:rgba(51,140,237,.55); }
+.mc-modelled { color:#f1b48f; border-color:rgba(231,102,36,.55); }
+.mc-assumed { color:#c2c7d6; border-color:rgba(194,199,214,.4); }
+
+.mc-site-pick { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:10px 0 4px; font-size:.78rem; color:#aab3cb; }
+.mc-site-pick select { background:#0b0e15; color:#e6ebf7; border:1px solid rgba(255,255,255,.2); border-radius:6px; padding:5px 7px; font:inherit; min-height:32px; margin-left:4px; max-width:100%; }
+.mc-site-pick input:disabled { opacity:.65; }
+.mc-site-pick input { width:7.5em; background:#0b0e15; color:#e6ebf7; border:1px solid rgba(255,255,255,.2); border-radius:6px; padding:5px 7px; font:inherit; min-height:32px; margin-left:4px; }
+.mc-site-pick input[type=checkbox] { width:18px; height:18px; min-height:0; padding:0; margin:0 4px 0 0; vertical-align:-3px; accent-color:#3f8fe0; }
+.mc-site-pick label:has(input[type=checkbox]) { display:inline-flex; align-items:center; min-height:32px; cursor:pointer; }
+.mc-site-pick > button { background:#13203b; color:#dce4f7; border:1px solid rgba(255,255,255,.18); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; min-height:32px; }
+.mc-site-pick > button:focus-visible, .mc-site-pick input:focus-visible { outline:2px solid #7fb0ff; outline-offset:1px; }
+.mc-poles figure { margin:0; }
+.mc-poles canvas { width:100%; aspect-ratio:1; display:block; cursor:crosshair; border-radius:50%; background:#05070d; touch-action:manipulation; }
+.mc-poles figcaption { font-size:.72rem; color:#8a93ad; margin-top:4px; text-align:center; }
+.mc-swatch { display:inline-block; width:12px; height:12px; border-radius:2px; vertical-align:-2px; margin-left:3px; }
+.mc-swatch-hatch { background:repeating-linear-gradient(45deg, rgb(235,80,120) 0 3px, transparent 3px 7px); border:1px solid rgba(235,80,120,.6); }
+.mc-muted { color:#8a93ad; }
+.mc-grid2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; }
+@media (max-width: 900px) { .mc-grid2 { grid-template-columns:minmax(0, 1fr); } }
+.mc-chart canvas { display:block; width:100%; }
+.mc-legend2 { display:flex; gap:6px 16px; flex-wrap:wrap; font-size:.72rem; color:#aab3cb; margin-top:6px; }
+.mc-legend2 i { width:16px; height:2px; display:inline-block; margin-right:6px; vertical-align:3px; }
+.mc-legend2 i.dash { background:repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 8px) !important; height:2px; }
+table.mc-table { width:100%; border-collapse:collapse; font-size:.76rem; margin-top:6px; }
+table.mc-table th { text-align:left; color:#8a93ad; font-weight:600; padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.1); }
+table.mc-table th.num { text-align:right; }
+table.mc-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,.05); vertical-align:top; color:#cfd6ea; }
+.mc-craft-time { display:flex; flex-direction:column; gap:4px; font-size:.78rem; color:#cfd6ea; margin:10px 0 4px; }
+.mc-craft-time input { width:100%; min-height:28px; }
+.mc-ld-ctl { grid-template-columns:auto 1fr auto; max-width:760px; }
+.mc-ld-table { width:100%; border-collapse:collapse; font-size:.76rem; margin-top:10px; font-variant-numeric:tabular-nums; }
+.mc-ld-table th { text-align:left; color:#aab3cb; font-weight:500; padding:4px 6px; border-bottom:1px solid rgba(255,255,255,.14); }
+.mc-ld-table td { padding:4px 6px; border-bottom:1px solid rgba(255,255,255,.06); color:#f3f5ff; }
+#mc-ld-sites { overflow-x:auto; }
+.mc-craft-mapfig canvas { width:100%; display:block; border-radius:6px; cursor:crosshair; }
+.mc-btn[disabled] { opacity:.4; cursor:default; }
+.mc-btn[aria-pressed=true] { background:#1c3a6b; color:#fff; }
+#mc-tip { position:fixed; z-index:95; pointer-events:none; background:#101831; border:1px solid rgba(160,190,255,.3); color:#e6ebfa; font-size:.72rem; line-height:1.45; padding:6px 9px; border-radius:7px; max-width:290px; white-space:pre-line; }
+#mc-tip[hidden] { display:none; }
+.mc-list { margin:6px 0 0 18px; font-size:.8rem; color:#b9c2da; line-height:1.6; }
+.mc-list b { color:#f3f5ff; }
+</style>
+</head>
+<body>
+
+<link rel="stylesheet" href="js/nav-styles.css">
+<nav></nav>
+<script type="module">import { initNav } from "./js/nav.js?v=20260424"; initNav("mercury");</script>
+
+<div id="mc-app">
+
+  <section class="mc-panel mc-span" id="mc-hero">
+    <h1>Mercury in the solar wind</h1>
+    <p>Mercury has a magnetic field — about one per cent as strong as Earth's — and it sits where the solar wind is five to ten times
+      denser. Its magnetosphere stands only a few hundred kilometres above the dayside, and the wind gets down to the rock through two
+      funnels near the poles, the <b>cusps</b>, or straight onto the dayside when a CME squeezes the field below the ground. Each
+      ion that lands knocks atoms out of the surface. This page follows that chain from the Sun to the sodium tail: the wind at
+      Mercury's distance today, the field lines it can enter along, how many atoms each ion sputters, and where those atoms go.</p>
+    <div class="mc-tiles" id="mc-tiles"></div>
+  </section>
+
+  <section class="mc-panel" id="mc-stage-panel" aria-label="3D view">
+    <div class="mc-stage-wrap">
+    <div id="mc-stage"></div>
+    <div class="mc-overbar">
+      <div class="mc-seg" role="group" aria-label="Ground overlay">
+        <button data-overlay="na" aria-pressed="true">Sodium sputtered</button>
+        <button data-overlay="ions" aria-pressed="false">Ion flux</button>
+        <button data-overlay="topology" aria-pressed="false">Open / closed</button>
+        <button data-overlay="temp" aria-pressed="false">Temperature</button>
+        <button data-overlay="none" aria-pressed="false">Off</button>
+      </div>
+      <div class="mc-seg" role="group" aria-label="What the camera sees">
+        <button data-cam="visible" aria-pressed="true" title="What an eye or a camera would see">Visible</button>
+        <button data-cam="ir" aria-pressed="false" title="The Planck radiance of the model ground at 10 µm, false colour, log stretch">IR · 10 µm</button>
+        <button data-bloom aria-pressed="false" title="A lens-like spread of the brightest light (display only)">Bloom</button>
+        <button data-surface aria-pressed="true" title="MESSENGER's map of Mercury: heights from the USGS global DEM, brightness from the MDIS low-incidence mosaic. Off: the statistical crater field (not Mercury's map).">MESSENGER</button>
+        <button data-shadows aria-pressed="true" title="Shadows cast by MESSENGER's terrain, from the horizon toward the Sun at every 5.3 km cell; the Sun is a disc, so edges are soft">Shadows</button>
+      </div>
+    </div>
+    <div class="mc-views">
+      <div class="mc-seg" role="group" aria-label="Camera">
+        <button data-view="overview">Overview</button><button data-view="dayside">Dayside</button>
+        <button data-view="north">North cusp</button><button data-view="south">South cusp</button><button data-view="tail">Tail</button><button data-view="subsolar" title="About 1000 km above the ground, looking down at the hottest ground">Subsolar close-up</button><button data-view="dawn" title="Low over the day side, looking across the dawn terminator">Dawn terminator</button><button data-view="dusk" title="Low over the day side, looking across the dusk terminator">Dusk terminator</button><button data-view="limb">Sun over the limb</button><button data-tour title="A flight through the views; any drag or zoom ends it">▶ Tour</button>
+      </div>
+      <div id="mc-ground" hidden aria-live="off"></div>
+    </div>
+    <details class="mc-legend" id="mc-legend" open>
+      <summary>Layers &amp; key</summary>
+      <div class="mc-row">
+        <label><input type="checkbox" data-layer="lines" checked><i class="line" style="background:#6f7fa6"></i>closed field</label>
+        <label><i class="line" style="background:#e76624"></i>cusp (open, dayside)</label>
+        <label><i class="line" style="background:#00a888"></i>lobe (open, tail)</label>
+        <label><input type="checkbox" data-layer="flow" checked><i class="line" style="background:linear-gradient(90deg,#e76624,#fff 50%,#e76624)"></i>flow down open lines</label>
+        <label><input type="checkbox" data-layer="mp" checked><i style="background:#338ced"></i>magnetopause</label>
+        <label><input type="checkbox" data-layer="bs" checked><i style="background:#9aa6c8"></i>bow shock, quasi-perpendicular</label>
+        <label><i style="background:#f2b26f"></i>quasi-parallel (foreshock)</label>
+        <label><input type="checkbox" data-layer="wind" checked><i style="background:#bcd2ff"></i>wind</label>
+        <label><i style="background:#eaf3ff"></i>shocked sheath (brighter = denser)</label>
+        <label><input type="checkbox" data-layer="ions" checked><i style="background:#ffb27a"></i>cusp ions down</label>
+        <label><i style="background:#8fd2ff"></i>mirrored, going back up</label>
+        <label><i style="background:#ffd27a"></i>sputter splash</label>
+        <label><input type="checkbox" data-layer="impacts" checked><i style="background:#c79eff"></i>impact memory</label>
+        <label><input type="checkbox" data-layer="na" checked><i style="background:#ffc04a"></i>Na atoms</label>
+        <label><input type="checkbox" data-layer="haze" checked><i style="background:rgba(255,192,74,.45)"></i>Na glow haze</label>
+        <label><input type="checkbox" data-layer="pickup" checked><i style="background:#c99bff"></i>Na⁺ picked up (live)</label>
+        <label><input type="checkbox" data-layer="terminator" checked><i class="line" style="background:linear-gradient(90deg,#338ced 50%,#e76624 50%)"></i>terminator (dawn · dusk)</label>
+        <label><input type="checkbox" data-layer="paths" checked><i class="line" style="background:#ffc36b"></i>single paths: Na atoms</label>
+        <label><i class="line" style="background:#c99bff"></i>Na⁺ ions</label>
+        <label><i class="line" style="background:#9fd6ff"></i>cusp protons</label>
+        <label><input type="checkbox" data-layer="overlay" checked>ground overlay</label>
+      </div>
+
+      <div class="mc-row" style="margin-top:4px">
+        <span>Na atoms:</span>
+        <div class="mc-seg" role="group" aria-label="How the sodium atoms are drawn">
+          <button data-namode="glow" aria-pressed="true">Glow at 589 nm</button>
+          <button data-namode="source" aria-pressed="false">By source</button>
+        </div>
+        <span class="mc-src-key"><i style="background:#ff9a3c"></i>sputtered <i style="background:#8a7438"></i>desorbed</span>
+      </div>
+      <div class="mc-key" id="mc-key"></div>
+      <div style="margin-top:4px">Ground: <span id="mc-surface-src">loading the map…</span> · Sun to the right (+x); model vs display below the view.</div>
+    </details>
+    <div id="mc-status">Starting…</div>
+    </div>
+    <div class="mc-stage-notes">
+      <p><b>Lighting.</b> The Sun is drawn at its true size as seen from Mercury (the halo around it is display). The ground is shaded with the
+        site's one airless-body law (Lommel–Seeliger with the opposition surge), at Mercury's albedo, and brightens with the sunlight at this point
+        of the orbit; the brightness curve is a disclosed display compression. The ground is MESSENGER's (switch: “MESSENGER”): heights from
+        the USGS global DEM (Becker et al. 2016; MESSENGER stereo, 5.3 km cells here — its real detail is coarser, and no per-pixel quality layer is
+        published), brightness from the MDIS low-incidence mosaic (4 km cells, relative to its own median, so the mean albedo is unchanged; 15 % of
+        the cells poleward of 80° had no low-incidence image and repeat the nearest one toward the equator). Light falls on the DEM's true slopes;
+        the drawn height is ×5 from afar and true scale inside 1.5 planet radii (display). Nothing finer than the cells is synthesised. Cast
+        shadows (switch: “Shadows”) come from the terrain's horizon toward the Sun at every cell, marched along great circles on the
+        sphere and recomputed when the Sun has moved 0.25°; the Sun is a disc, so their edges are soft. They are as coarse as the cells — a
+        crater under ~20 km casts none here — and the shadow multiplies the slope's own lighting, so a slope already turning from the Sun
+        is dimmed twice over less than a solar radius. Credit: MESSENGER — NASA / Johns Hopkins APL / Carnegie Institution of Washington; DEM — USGS Astrogeology.
+        With the switch off (or if the map fails to load) the ground is the Moon page's statistical crater field at Mercury's radius, not
+        Mercury's map.</p>
+      <p><b>The model's:</b> field lines, boundaries, the overlay; the sodium atoms and how brightly each one scatters 589 nm sunlight at its own
+        Doppler shift (none in Mercury's shadow); where each cusp ion mirrors or lands, and its gyroradius (true scale); the speed and arcs of the
+        sodium a landing throws up; the wind's slow-down across the shock. <b>Display:</b> the wind's pace and its path through the sheath, the
+        ions' pace and gyration rate, streak lengths (an atom's true speed × 2 minutes, capped), how many splash atoms are drawn and their
+        300× time, each bead's loop on the single paths.</p>
+      <p><b>Fourth pass.</b> The <b>haze</b> spreads each atom's 589 nm light over a soft kernel that is narrow near the ground and widens with altitude (every
+        second atom, double weight), so the cloud brightens where atoms crowd — an estimate of the column emission whose width is display. <b>Na⁺ picked up (live)</b>:
+        every ion is born where the Monte Carlo photoionised an atom, with that atom's velocity, and is flown by the same Boris step and the same
+        fields as the single paths below (bit for bit) — at 6× real time, on its own clock; when more atoms ionise in a frame than there are free
+        slots, the newborn are picked at random so neither population is favoured. A violet flash is an ion coming back down. <b>Thermal IR</b>
+        shows the Planck radiance at 10 µm of the model ground temperature (emissivity taken as 1), in false colour on a log stretch over four
+        decades — sunlight is not in it, and neither are the craters (the temperature model does not know them). <b>Bloom</b> is display; it
+        starts on with a graphics card and off on a software renderer.</p>
+      <p><b>Fifth pass.</b> The <b>bow shock</b> is coloured by θ<sub>Bn</sub>, the angle between the interplanetary field and the shock's own
+        normal, computed per pixel: below 45° it is <i>quasi-parallel</i> — ions stream back up the field and the shock is a turbulent
+        foreshock (warm, rippled) — above it a thin quasi-perpendicular ramp. At Mercury the spiral is close to radial, so the nose is
+        quasi-parallel, and the foreshock leans to the DAWN flank, as it does at Earth (the spiral trails the Sun's rotation). Flipping the
+        field's sector changes nothing — θ<sub>Bn</sub> does not care which way the field points — but a faster wind straightens the spiral
+        and swings the foreshock toward the nose. Where it is drawn is θ<sub>Bn</sub>; the ripple is display.
+        <b>Impact memory</b> marks where drawn ions (cusp protons and returning Na⁺) struck in the last few seconds — energy per unit
+        area on true cell areas, fading with a 5 s time constant (display; real impacts give off X-rays and secondary electrons, not visible
+        light). The drawn cusp ions ride the field lines drawn in the four noon–midnight and dawn–dusk planes, so the memory traces
+        those planes, not the whole cusp — the ground overlay is the cusp's full footprint. <b>Open field lines</b> are brighter where the field is stronger (log |B| along each traced line) and carry pulses running down
+        to the ground, the way plasma precipitates along them; the pace is display. <b>▶ Tour</b> flies through the views with holds;
+        any drag or zoom ends it.</p>
+      <dl class="mc-kv" id="mc-kv-motion" aria-label="What the 3D view is doing"></dl>
+    </div>
+  </section>
+
+  <aside class="mc-panel" id="mc-console">
+    <div class="mc-step">Where Mercury is</div>
+    <div class="mc-seg" role="group" aria-label="Orbit">
+      <button data-orbit="now" aria-pressed="true">Today</button>
+      <button data-orbit="nu" aria-pressed="false">Choose a point in the orbit</button>
+    </div>
+    <div class="mc-ctl">
+      <label for="mc-nu">True anomaly</label><input id="mc-nu" type="range" min="0" max="358" step="2" value="60" disabled><output id="mc-nu-o">60°</output>
+    </div>
+    <p class="mc-fine">Next perihelion: <b id="mc-next-peri">—</b>. At perihelion the wind is 2.3× denser than at aphelion.</p>
+
+    <div class="mc-step" style="margin-top:14px">The solar wind (given at 1 AU)</div>
+    <div class="mc-seg" role="group" aria-label="Solar wind preset">
+      <button data-preset="slow" aria-pressed="true">Slow</button><button data-preset="fast">Fast</button>
+      <button data-preset="north">North IMF</button><button data-preset="south">South IMF</button><button data-preset="icme">CME</button>
+    </div>
+    <div class="mc-ctl">
+      <label for="mc-n1">Density</label><input id="mc-n1" type="range" min="1" max="60" step="0.5"><output id="mc-n1-o"></output>
+      <label for="mc-v">Speed</label><input id="mc-v" type="range" min="250" max="1200" step="10"><output id="mc-v-o"></output>
+      <label for="mc-b1">Field |B|</label><input id="mc-b1" type="range" min="1" max="40" step="0.5"><output id="mc-b1-o"></output>
+      <label for="mc-bz1">B north–south</label><input id="mc-bz1" type="range" min="-30" max="30" step="0.5"><output id="mc-bz1-o"></output>
+      <label for="mc-alpha">Alphas</label><input id="mc-alpha" type="range" min="0" max="0.12" step="0.005"><output id="mc-alpha-o"></output>
+    </div>
+    <button class="mc-btn" id="mc-live" style="margin-top:8px">Use the wind at L1 now (scaled)</button>
+    <div id="mc-live-note"></div>
+
+    <div class="mc-step" style="margin-top:14px">Model choices</div>
+    <div class="mc-ctl">
+      <label for="mc-eta">Cusp entry η</label><input id="mc-eta" type="range" min="0.005" max="0.3" step="0.005" value="0.05"><output id="mc-eta-o">0.05</output>
+      <label for="mc-kpen">IMF penetration</label><input id="mc-kpen" type="range" min="0" max="0.6" step="0.02" value="0.2"><output id="mc-kpen-o">0.2</output>
+      <label for="mc-speed">Sodium clock</label><input id="mc-speed" type="range" min="1" max="60" step="1" value="10"><output id="mc-speed-o">10 min/s</output>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px">
+      <div class="mc-seg" role="group" aria-label="Sputter yield normalisation">
+        <button data-yield="reference" aria-pressed="true">Yield: reference-scaled</button><button data-yield="theory" aria-pressed="false">Sigmund theory</button>
+      </div>
+      <div class="mc-seg" role="group" aria-label="Cusp ion energies">
+        <button data-ionenergy="sheath" aria-pressed="true">Cusp ions: heated sheath</button><button data-ionenergy="beam" aria-pressed="false">Cold solar-wind beam</button>
+      </div>
+      <div class="mc-seg" role="group" aria-label="IMF sector">
+        <button data-sector="1" aria-pressed="true">Away sector</button><button data-sector="-1" aria-pressed="false">Toward</button>
+      </div>
+    </div>
+
+    <h3>Orbit</h3><dl class="mc-kv" id="mc-kv-orbit"></dl>
+    <h3>Wind at Mercury</h3><dl class="mc-kv" id="mc-kv-wind"></dl>
+  </aside>
+
+  <section class="mc-panel">
+    <div class="mc-step">1 · The magnetosphere</div>
+    <h2>Where the field lets the wind in<small>Every ground cell launches a field line. It is closed if it comes back down, a cusp line if it leaves through the dayside magnetopause, a lobe line if it leaves down the tail.</small></h2>
+    <dl class="mc-kv" id="mc-kv-mag" style="margin-top:10px"></dl>
+    <p class="mc-body">The dipole sits about <b>480 km north</b> of the planet's centre, so the southern hemisphere's field is weaker at the ground and the
+      southern cusp comes out larger and further from the pole than the northern one. Nothing here is told that — it falls out of the tracing.
+      Try the <b>CME</b> preset: the standoff drops below one planetary radius and the dayside is bare.</p>
+  </section>
+
+  <section class="mc-panel">
+    <div class="mc-step">2 · Sputtering</div>
+    <h2>What each ion knocks loose<small>Ions are counted into the cusps in proportion to the magnetic flux through each cell, so the totals are conserved exactly.</small></h2>
+    <dl class="mc-kv" id="mc-kv-sput" style="margin-top:10px"></dl>
+    <p class="mc-body">Alpha particles are a few per cent of the wind but, being four times heavier, sputter about ten times as much each — they do
+      roughly a third of the work. Heavier, highly charged minor ions (O⁶⁺, Fe¹⁰⁺) can sputter insulators by their charge alone; that is <b>not</b> in this model.</p>
+  </section>
+
+  <section class="mc-panel mc-span">
+    <div class="mc-step">3 · The sodium budget</div>
+    <h2>How much of Mercury's sodium the solar wind supplies<small>Atoms per second leaving the whole planet, by source, at the wind and orbit above.</small></h2>
+    <table class="mc-table">
+      <thead><tr><th>Source</th><th class="num">Na atoms / s</th><th class="num">Share</th><th>Where and how</th></tr></thead>
+      <tbody id="mc-budget"></tbody>
+    </table>
+    <p class="mc-body">Sputtering is a small share of the total — sunlight releasing sodium from grain surfaces dominates — but it is the share that
+      follows the solar wind within minutes, and it is concentrated at high latitudes. Ground-based telescopes have long seen Mercury's sodium
+      brighten at high northern and southern latitudes and change from day to day, and cusp sputtering (directly, and by freeing sodium for
+      the sunlight to release) is the leading explanation.</p>
+  </section>
+
+  <section class="mc-panel mc-span">
+    <div class="mc-step">4 · Where the sodium goes</div>
+    <h2>A Monte Carlo of the atoms<small>Seeded particles flown under Mercury's gravity and the Sun's radiation pressure on the D lines. <span id="mc-sim-time"></span></small></h2>
+    <div class="mc-grid2">
+      <div>
+        <dl class="mc-kv" id="mc-kv-na" style="margin-top:10px"></dl>
+      </div>
+      <div>
+        <table class="mc-table">
+          <thead><tr><th>Population</th><th class="num">Escaped</th><th class="num">Ionised</th><th class="num">Stuck at night</th><th class="num">Atoms per drawn dot</th></tr></thead>
+          <tbody id="mc-sim"></tbody>
+        </table>
+        <p class="mc-fine">Shares of atoms whose flight has ended. A day-side landing re-emits the atom at the local ground temperature;
+          a night-side one sticks. The two populations are drawn with different weights so the rare sputtered atoms stay visible.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="mc-panel">
+    <h2>Mercury's orbit sets the push on its sodium<small>One true-anomaly axis, two panels. The marker is the orbit point in use.</small></h2>
+    <div class="mc-chart"><canvas id="mc-chart-orbit" role="img" aria-label="Radiation pressure on sodium and magnetopause standoff around Mercury's orbit"></canvas></div>
+    <div class="mc-legend2"><span><i style="background:#e76624"></i>sunlight push on Na</span><span><i style="background:#338ced"></i>magnetopause standoff</span></div>
+    <p class="mc-fine">The Sun's own sodium lines are dark Fraunhofer lines. At perihelion and aphelion Mercury is not moving toward or away from
+      the Sun, its sodium sees the dark line cores and is barely pushed; in between, a 10 km/s Doppler shift moves it onto the bright
+      wings — the Swings effect.</p>
+  </section>
+
+  <section class="mc-panel">
+    <h2>Sputtering yield against ion energy<small>Atoms per ion at normal incidence on Mercury's mean surface composition.</small></h2>
+    <div class="mc-chart"><canvas id="mc-chart-yield" role="img" aria-label="Sputtering yield of protons and alpha particles against energy"></canvas></div>
+    <div class="mc-legend2"><span style="color:#338ced"><i style="background:#338ced"></i>H⁺</span><span style="color:#e76624"><i style="background:#e76624"></i>He²⁺</span><span><i class="dash" style="color:#aab3cb"></i>Sigmund theory</span><span>bars: recalled reference ranges · dots: today's wind</span></div>
+  </section>
+
+  <section class="mc-panel">
+    <h2>How fast the sodium leaves<small>Launch-energy distributions per log-energy, each scaled to its peak. Right of the dashed line, an atom escapes.</small></h2>
+    <div class="mc-chart"><canvas id="mc-chart-energy" role="img" aria-label="Launch energy distributions of sputtered and desorbed sodium"></canvas></div>
+    <div class="mc-legend2"><span><i style="background:#e76624"></i>sputtered (Thompson, U = 2 eV)</span><span><i style="background:#338ced"></i>desorbed (1200 K)</span></div>
+  </section>
+
+  <section class="mc-panel">
+    <h2>Sodium sputtered per latitude band<small>North and south folded onto one axis. The offset dipole makes them differ.</small></h2>
+    <div class="mc-chart"><canvas id="mc-chart-lat" role="img" aria-label="Sodium sputtering rate against latitude, north and south"></canvas></div>
+    <div class="mc-legend2"><span><i style="background:#338ced"></i>north</span><span><i style="background:#e76624"></i>south</span></div>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-thermal">
+    <div class="mc-step">5 · Temperature at the terminator</div>
+    <h2>How the ground heats at dawn and cools at dusk<small>Heat flow in a regolith column, 120 columns over one 176-day solar day. The first version of this page used instantaneous equilibrium, which puts 0 K on the horizon and has no memory.</small></h2>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px">
+      <div class="mc-seg" role="group" aria-label="Ground temperature model">
+        <button data-thermal="flow" aria-pressed="true">Heat flow (stores the day’s heat)</button><button data-thermal="instant" aria-pressed="false">No heat storage</button>
+      </div>
+    </div>
+    <div class="mc-grid2">
+      <div>
+        <dl class="mc-kv" id="mc-kv-therm"></dl>
+        <p class="mc-body">By day the ground is close to equilibrium with the Sun — it conducts poorly, so noon is within a percent of the
+          no-storage number. The difference is at the terminator and through the night: the top few centimetres hand back the heat
+          they took in, so <b>dusk is warmer than dawn</b> at the same Sun angle, the night cools fast at first and then barely at all, and
+          the last hours before sunrise are the coldest of Mercury's 176-day solar day.</p>
+        <p class="mc-body">Near perihelion Mercury's orbital motion briefly outruns its spin, so the Sun stops and goes <b>backwards</b> in
+          the sky for about eight Earth days. On the meridians at the terminator then (90° and 270° E) the Sun rises, sets again and rises a
+          second time. The model sees that in its sunlight without being told.</p>
+      </div>
+      <div>
+        <h2 style="font-size:.9rem;margin:0">A solar day at one place<small id="mc-day-note"></small></h2>
+        <div class="mc-seg" role="group" aria-label="Place" style="margin:6px 0">
+          <button data-place="hot" aria-pressed="true">Hot pole, 0° E</button><button data-place="warm" aria-pressed="false">Warm pole, 90° E</button>
+        </div>
+        <div class="mc-chart"><canvas id="mc-chart-day" role="img" aria-label="Ground temperature through one Mercury solar day at three latitudes"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#338ced"></i>equator</span><span><i style="background:#e76624"></i>45°</span><span><i style="background:#00a888"></i>70°</span><span><i class="dash" style="color:#cfd6ea"></i>equator, no heat storage</span><span>↑ sunrise ↓ sunset · shaded: night</span></div>
+      </div>
+      <div>
+        <h2 style="font-size:.9rem;margin:0">Landers on the terminator now<small>Two landers on the equator, one at dawn and one at dusk, followed six Earth days each way from the orbit point in use.</small></h2>
+        <div class="mc-chart"><canvas id="mc-chart-term" role="img" aria-label="Ground temperature through sunrise and sunset at the equator"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#338ced"></i>dawn lander</span><span><i style="background:#e76624"></i>dusk lander</span><span>dashed: no heat storage</span></div>
+      </div>
+      <div>
+        <h2 style="font-size:.9rem;margin:0">Below the ground<small>The equator at the chosen place: profiles at local dawn, noon and dusk, the day's range shaded, the daily mean dotted.</small></h2>
+        <div class="mc-chart"><canvas id="mc-chart-depth" role="img" aria-label="Temperature against depth below the surface"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#338ced"></i>dawn</span><span><i style="background:#e76624"></i>noon</span><span><i style="background:#00a888"></i>dusk</span><span>band: daily range</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-ld-sec">
+    <div class="mc-step">Mission planning · where could a lander go?</div>
+    <h2>A first screen for landing sites<small>Every 1° cell of the planet judged on three things a lander team asks first: is the ground gentle enough, does it get too hot, and does the Sun stand low enough, long enough, to land by. Set your own limits; the cells that pass are teal and the ten smoothest are numbered. Tap a cell or a site to open it in "The Sun at one place", which adds the terrain horizon and the slope's own temperature.</small></h2>
+    <div class="mc-ctl mc-ld-ctl">
+      <label for="mc-ld-slope">Steepest slope (11 km baseline)</label><input id="mc-ld-slope" type="range" min="0.5" max="10" step="0.5"><output id="mc-ld-slope-o"></output>
+      <label for="mc-ld-safe">…on at least this share of the cell</label><input id="mc-ld-safe" type="range" min="0.5" max="1" step="0.01"><output id="mc-ld-safe-o"></output>
+      <label for="mc-ld-peak">Hottest level ground</label><input id="mc-ld-peak" type="range" min="400" max="720" step="10"><output id="mc-ld-peak-o"></output>
+      <label for="mc-ld-lo">Landing Sun from</label><input id="mc-ld-lo" type="range" min="0" max="45" step="1"><output id="mc-ld-lo-o"></output>
+      <label for="mc-ld-hi">…up to</label><input id="mc-ld-hi" type="range" min="5" max="60" step="1"><output id="mc-ld-hi-o"></output>
+      <label for="mc-ld-days">…for at least</label><input id="mc-ld-days" type="range" min="0" max="60" step="1"><output id="mc-ld-days-o"></output>
+    </div>
+    <div class="mc-site-pick">
+      <span class="mc-seg" role="group" aria-label="Map colouring">
+        <button data-ld-mode="pass" aria-pressed="true">Passes</button><button data-ld-mode="why" aria-pressed="false">Why not</button>
+      </span>
+      <button type="button" class="mc-btn" id="mc-ld-reset">Default limits</button>
+    </div>
+    <p class="mc-body" id="mc-ld-status">The screen runs once MESSENGER's heights and the heat-flow field have loaded.</p>
+    <figure class="mc-craft-mapfig"><canvas id="mc-ld-map" role="img" aria-label="Landing screen over MESSENGER's brightness map: 1 degree cells that pass every limit in teal, the rest darkened or coloured by the limit they fail, and the ten smoothest passing sites numbered"></canvas>
+      <figcaption><i class="mc-swatch" style="background:rgb(63,182,168)"></i> passes every limit · "Why not": <i class="mc-swatch" style="background:rgb(224,160,48)"></i> too steep · <i class="mc-swatch" style="background:rgb(224,90,79)"></i> too hot · <i class="mc-swatch" style="background:rgb(91,141,239)"></i> too little landing light · <i class="mc-swatch" style="background:rgb(150,150,160)"></i> more than one. 180° W at the left edge, east to the right.</figcaption></figure>
+    <div id="mc-ld-sites"></div>
+    <p class="mc-body" style="font-size:.74rem">How it is made: the <b>slope</b> is MESSENGER's heights (the USGS DEM v2 on the page's 5.3 km grid) differenced over 11 km at every grid node, and a cell passes when enough of its 64 nodes are under the limit. A lander meets slopes on its own few-metre scale, which are steeper than an 11 km average — so passing here is necessary, not sufficient; the relief in the cell (highest minus lowest node) is shown beside it. The <b>hottest and coldest ground</b> are level ground from the page's heat-flow model over a solar day (modelled; a slope facing the Sun runs hotter — the site card computes it). The <b>landing light</b> is how many Earth days in each 176-day solar day the centre of the Sun stands between your two elevations on level ground — a low Sun throws the long shadows that show a lander's camera the hazards, and the 3:2 spin–orbit lock makes it the same at λ and λ + 180°; the terrain horizon is not in it here (the site card has it). The <b>ranking</b> is smoothness only — median slope, then relief — and sites are kept at least 400 km apart. Not in the screen: rocks and craters below the DEM's resolution (5.3 km cells; the close-up view goes to 665 m), the polar maps' finer 1 km shadows, communication with Earth, how a spacecraft gets there, and the science. The default limits are a starting point, not any mission's requirements.</p>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-site-sec">
+    <div class="mc-step">Mission planning · sunlight at a site</div>
+    <h2>The Sun at one place, against its own horizon<small>MESSENGER's heights give every place a horizon. Over one 176-day solar day the Sun crosses it — later behind a crater wall, earlier from a hilltop. A lander's power and its longest night are set here.</small></h2>
+    <div class="mc-site-pick">
+      <label>Latitude <input id="mc-site-lat" type="number" step="0.01" min="-89.5" max="89.5" inputmode="decimal"></label>
+      <label>Longitude (east) <input id="mc-site-lon" type="number" step="0.01" min="-180" max="360" inputmode="decimal"></label>
+      <button id="mc-site-go">Show this site</button>
+      <button id="mc-site-view" title="The ground under the centre of the 3D view">Use the view centre</button>
+      <span class="mc-seg" role="group" aria-label="Example sites">
+        <button data-site="27.6,57.6">Rachmaninoff floor</button><button data-site="87.76,79.56" title="The largest published cold trap near the north pole (NP 3 in Deutsch et al. 2016, as reprinted in Steckloff et al. 2026) — permanently dark on the 1 km polar map">North polar cold trap</button><button data-site="30.5,-170.2">Caloris centre</button><button data-site="0,90">Warm pole, 90° E</button>
+      </span>
+    </div>
+    <p class="mc-body" id="mc-site-note">Loading MESSENGER's map…</p>
+    <div class="mc-grid2">
+      <div><dl class="mc-kv" id="mc-kv-site"></dl>
+        <p class="mc-body" style="font-size:.74rem">Exact geometry on the sphere: the Sun stands over the subsolar point of the mean orbit (Mercury's obliquity, 2′, ignored), its disc 0.6–0.9° in radius; the horizon is marched along great circles over the USGS DEM in 5.3 km cells, so a wall closer than ~10 km, a boulder or the lander itself is not in it. Sunrise and sunset are the disc's centre crossing that horizon. Sunlight is on level ground (a solar panel's tilt is not modelled). Example sites' centres are from memory, not the official gazetteer.</p>
+      </div>
+      <div>
+        <div class="mc-chart"><canvas id="mc-site-chart" role="img" aria-label="The Sun's elevation through one Mercury solar day at the chosen site, with the terrain's horizon toward the Sun"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#e76624"></i>Sun's centre</span><span><i style="background:rgba(205,195,180,0.85)"></i>terrain toward the Sun</span><span><i class="dash" style="color:#cfd6ea"></i>horizon without terrain</span><span>shaded: night · white line: now</span></div>
+      </div>
+    </div>
+    <h3 id="mc-sitetemp-h" style="margin-top:18px">The ground's temperature here</h3>
+    <div class="mc-site-pick" id="mc-site-facet-row">
+      <label>Facet <select id="mc-site-facet">
+        <option value="ground">the ground's own slope (MESSENGER)</option>
+        <option value="level">level ground</option>
+        <option value="custom">a facet I set (pad, radiator…)</option>
+      </select></label>
+      <label>Slope ° <input id="mc-site-slope" type="number" step="0.1" min="0" max="89" inputmode="decimal"></label>
+      <label>Faces (azimuth °) <input id="mc-site-aspect" type="number" step="1" min="0" max="359" inputmode="decimal"></label>
+    </div>
+    <p class="mc-body" id="mc-sitetemp-status">Pick a site.</p>
+    <div class="mc-grid2">
+      <div><dl class="mc-kv" id="mc-kv-sitetemp"></dl>
+        <p class="mc-body" style="font-size:.74rem">The page's regolith column (heat flow, lunar-like regolith — assumed) driven by what this facet absorbs: the direct Sun on the TILTED surface, cut by the facet's own plane and by the terrain's horizon above; plus, from the share of its sky that is ground (the hillside it tilts toward, or the crater walls around it — the larger, never both), that ground's infrared and scattered sunlight, with the ground taken at the LEVEL-ground temperature of the same moment (an estimate: a real wall is not level ground). Level ground with no terrain is exactly the model used elsewhere on the page. Not modelled: heat flowing sideways, roughness below the 5.3 km grid (which warms the morning side of every small crater), different regolith on slopes.</p>
+      </div>
+      <div>
+        <div class="mc-chart"><canvas id="mc-site-temp" role="img" aria-label="Surface temperature through one Mercury solar day at the chosen site: the site's facet against level ground"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#e76624"></i>this facet, under its horizon</span><span><i class="dash" style="color:#cfd6ea"></i>level ground, no terrain</span><span>white line: now</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-poles-sec">
+    <div class="mc-step">Mission planning · the poles</div>
+    <h2>Where the Sun never reaches<small>Mercury's spin axis stands almost straight up (2′ of tilt), so near the poles the Sun only skims the horizon. A crater floor there can stay dark for ever — the cold traps where MESSENGER found radar-bright ice. Here: every 1 km cell poleward of 80°, the share of the 176-day solar day it is in sunlight, and the cells the Sun never reaches.</small></h2>
+    <div class="mc-site-pick">
+      <span class="mc-seg" role="group" aria-label="Map base">
+        <button data-polar-mode="image" aria-pressed="true">MESSENGER image</button><button data-polar-mode="sun" aria-pressed="false">Sunlit share</button><button data-polar-mode="height" aria-pressed="false">Heights</button>
+      </span>
+      <label><input type="checkbox" id="mc-poles-psr" checked> Permanent shadow <i class="mc-swatch" style="background:rgb(64,170,255)"></i></label>
+      <label><input type="checkbox" id="mc-poles-interp" checked> DEM interpolated <i class="mc-swatch mc-swatch-hatch"></i></label>
+    </div>
+    <p class="mc-body" id="mc-poles-status">The polar maps load when this section comes into view.</p>
+    <div class="mc-grid2 mc-poles">
+      <figure><canvas id="mc-pole-n" role="img" aria-label="North polar map poleward of 80 degrees: MESSENGER imagery, sunlit share or heights, with the permanently shadowed cells"></canvas><figcaption>North pole · 0° E at the bottom, 90° E to the right</figcaption></figure>
+      <figure><canvas id="mc-pole-s" role="img" aria-label="South polar map poleward of 80 degrees: MESSENGER imagery, sunlit share or heights, with the permanently shadowed cells"></canvas><figcaption>South pole · 0° E at the top, 90° E to the right</figcaption></figure>
+    </div>
+    <p class="mc-body" id="mc-poles-read">Point at either map to read a cell.</p>
+    <dl class="mc-kv" id="mc-kv-poles"></dl>
+    <p class="mc-body" style="font-size:.74rem">How it is made: in the <b>north</b> the heights are MESSENGER's laser altimetry (MLA's 250 m polar grid, averaged to 1 km); in the <b>south</b>, where MLA made no such grid, they are the same USGS DEM v2 as the globe (665 m posting). Both are put on a polar stereographic grid; for every cell the Sun is walked through every hour angle and the terrain toward it marched along great circles (the same march as the cast shadows above). A cell is <b>permanently dark</b> only if no part of the Sun's disc ever clears its horizon even with the Sun at its largest (0.9°) and raised by its full 2′ declination — a conservative test. The <b>sunlit share</b> is the time-average of the visible part of the disc over one solar day on level ground. What this map cannot see, and what a lander would: craters smaller than ~2 km (the DEM's resolution — and the small cold traps are where much of the ice is), terrain past 72° (it casts no shadow in here), light scattered from sunlit walls, and the ice itself (that is radar data, not yet loaded). <b>Checked against the published cold traps</b> (the 20 largest around each pole, from Deutsch et al. 2016 and Chabot et al. 2018 as reprinted by Steckloff et al. 2026): in the north this map finds most of their area (the figures above) — on the USGS DEM it found only a sixth, because that DEM smooths the near-polar craters, which is why the north now uses MLA. <b>The south falls well short</b>: the USGS DEM there misses craters MESSENGER's images show to be dark (the largest published southern cold trap is a flat, half-sunlit plain on it), so the southern permanent shadow is an <b>undercount</b>, and where the DEM is a planar interpolation (hatched) nothing is claimed at all. MESSENGER's own images are the second check: permanently dark cells are dark in them (the shares are in the line above the maps). The published totals — about 12,500–14,600 km² in the north and 43,000 ± 14,000 km² in the south — are quoted for regions not stated in our source, so they are not compared with one band here.</p>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-craft-sec">
+    <div class="mc-step">Mission planning · in orbit</div>
+    <h2>Spacecraft at Mercury<small>BepiColombo's planetary orbiter as JPL Horizons predicts it, and MESSENGER as it flew: where each was over the ground, when it was in Mercury's shadow, and how much heat the planet put on it. Drag the time, pick another orbiter, or tap the map to send a point to "The Sun at one place".</small></h2>
+    <div class="mc-site-pick">
+      <span class="mc-seg" role="group" aria-label="Spacecraft" id="mc-craft-pick"></span>
+      <button type="button" class="mc-btn" id="mc-craft-now">Now</button>
+      <button type="button" class="mc-btn" id="mc-craft-play" aria-pressed="false">▶ Play</button>
+      <label><input type="checkbox" id="mc-craft-3d" checked> Draw the orbit in the 3D view</label>
+    </div>
+    <label class="mc-craft-time"><span id="mc-craft-when">—</span><input type="range" id="mc-craft-time" aria-label="Time along the trajectory"></label>
+    <p class="mc-body" id="mc-craft-status">The trajectories load when this section comes into view.</p>
+    <figure class="mc-craft-mapfig"><canvas id="mc-craft-map" role="img" aria-label="Ground track over MESSENGER's brightness map: one orbit either side of the chosen time, orange in sunlight and blue in Mercury's shadow, the night side darkened, the spacecraft's horizon dashed and the periapsis marked"></canvas>
+      <figcaption>Ground track, one orbit before (faint) and after · <i class="mc-swatch" style="background:#e76624"></i> spacecraft in sunlight · <i class="mc-swatch" style="background:#338ced"></i> in Mercury's shadow · thicker below 2,000 km · <i class="mc-swatch" style="background:#00a888"></i> periapsis · dashed: the spacecraft's horizon · darkened: Mercury's night side. 180° W at the left edge, east to the right.</figcaption></figure>
+    <dl class="mc-kv" id="mc-kv-craft"></dl>
+    <div class="mc-grid2">
+      <figure class="mc-chart"><canvas id="mc-craft-orbit" role="img" aria-label="One orbit: altitude, and the infrared and reflected sunlight from Mercury on a nadir-facing plate, with eclipse shaded"></canvas><figcaption>This orbit, periapsis to periapsis · <i class="mc-swatch" style="background:#e76624"></i> infrared · <i class="mc-swatch" style="background:#00a888"></i> reflected sunlight</figcaption></figure>
+      <figure class="mc-chart"><canvas id="mc-craft-season" role="img" aria-label="The whole trajectory, one point per orbit: minutes in eclipse, the Sun's angle above the orbit plane, and periapsis altitude"></canvas><figcaption>Every orbit in the file — click a point to go to that orbit</figcaption></figure>
+    </div>
+    <p class="mc-body" style="font-size:.74rem">How it is made: the spacecraft's position comes from <b>JPL Horizons</b> (BepiColombo MPO is ID −121, MESSENGER −236), fetched every 5 minutes and stored in the page (<code>scripts/build-mercury-orbits.mjs</code>); between samples it is cubic-Hermite interpolated, checked against Horizons' own 1-minute rows to ≤ 0.32 km. The point below the spacecraft is turned into Mercury's frame with the page's IAU rotation, and agrees with Horizons' own sub-spacecraft point to 0.016° (the gate). <b>MPO's trajectory is a prediction</b> — ESA's plan from the last orbit determination, revised as manoeuvres are flown, so anything after the next burn will move; MESSENGER's is the reconstructed flight path. <b>Mio</b> (the Japanese magnetospheric orbiter) separated on 9 December 2026 and Horizons has no trajectory for it yet. Eclipse is the share of the Sun's disc visible past the planet at true radii (umbra and penumbra); "in shadow" in the counts means less than half the disc. The planet's load is what a flat plate facing straight down would receive: every direction it sees is followed to the ground, which glows at the page's ground temperature (εσT⁴) and reflects sunlight with the Bond albedo — a Lambert planet, no terrain, the same ground model as the globe above. The orbit elements are osculating two-body elements about Mercury's equator; Mercury's flattening, the Sun's pull and solar pressure bend the real orbit away from them, which the Horizons trajectory already contains.</p>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-plasma-sec">
+    <div class="mc-step">6 · Plasma and radiation</div>
+    <h2>From the solar wind to the ground, and the sunlight on the sodium<small>The bow shock turns the wind's flow into heat; the sheath slows against the magnetopause; its hot ions stream down the cusps — and most of them mirror before they land.</small></h2>
+    <table class="mc-table">
+      <thead><tr><th>Where</th><th class="num">Density cm⁻³</th><th class="num">Flow km/s</th><th class="num">Ions</th><th class="num">Electrons</th><th class="num">|B| nT</th><th class="num">β</th><th></th></tr></thead>
+      <tbody id="mc-plasma"></tbody>
+    </table>
+    <div class="mc-grid2" style="margin-top:10px">
+      <div><dl class="mc-kv" id="mc-kv-plasma"></dl>
+        <p class="mc-body">The shock jump is exact: the six conservation laws of ideal MHD, solved for the compression, at the angle the
+          interplanetary field makes with the shock at the nose. How the heat is split between ions and electrons is not in those laws
+          and is assumed. The sheath's own structure (the foreshock, the field piling up against the magnetopause) is not modelled.</p>
+      </div>
+      <div>
+        <h2 style="font-size:.9rem;margin:0">Energies of the ions reaching the ground<small>Flux per log energy, each scaled to its peak. Dashed: the same times the sputter yield — where the sputtered atoms come from. Dotted verticals: the cold-beam energy.</small></h2>
+        <div class="mc-chart"><canvas id="mc-chart-spectrum" role="img" aria-label="Energy spectra of cusp protons and alpha particles"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#338ced"></i>H⁺</span><span><i style="background:#e76624"></i>He²⁺</span><span>dashed: weighted by yield</span></div>
+        <h2 style="font-size:.9rem;margin:12px 0 0">The sunlight a sodium atom sees<small>The Sun's spectrum at the D2 line. Mercury's motion toward or away from the Sun shifts where its sodium reads it; the shaded band is the range over one orbit.</small></h2>
+        <div class="mc-chart"><canvas id="mc-chart-dline" role="img" aria-label="Solar residual intensity around the sodium D2 line"></canvas></div>
+        <div class="mc-legend2"><span><i style="background:#338ced"></i>solar spectrum</span><span><i style="background:#e76624"></i>where Mercury's sodium sits now</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mc-panel mc-span" id="mc-paths-sec">
+    <div class="mc-step">7 · How particle paths change</div>
+    <h2>One particle at a time<small>Projected on the noon–midnight plane, the Sun to the right. <span id="mc-paths-time"></span> · move the orbit point, the wind or the sector and the paths change.</small></h2>
+    <div class="mc-chart"><canvas id="mc-chart-paths" role="img" aria-label="Trajectories of sodium atoms, sodium ions and cusp protons"></canvas></div>
+    <div class="mc-legend2"><span><i style="background:#ffb05a"></i>Na atoms (1, 2.5, 6 eV)</span><span><i style="background:#c99bff"></i>Na⁺ ions</span><span><i style="background:#9fd6ff"></i>proton inside the loss cone</span><span><i class="dash" style="color:#e7f3ff"></i>proton outside it</span><span><i style="background:#e76624"></i>the cusp field line</span></div>
+    <div class="mc-grid2" style="margin-top:8px">
+      <div><dl class="mc-kv" id="mc-kv-paths"></dl></div>
+      <div>
+        <p class="mc-body">A <b>sodium atom</b> follows Mercury's gravity and the Sun's push on its D lines. At perihelion and aphelion the push
+          almost vanishes and slow atoms fall back like thrown balls; in between it is a third of gravity and the same atoms are swept
+          into the tail. Atoms faster than about 2.1 eV leave either way.</p>
+        <p class="mc-body">Once sunlight ionises it, a <b>sodium ion</b> feels the electric field of the moving solar wind. Its gyroradius is
+          about the size of the planet, so it does not drift smoothly — it is flung. Ions born outside the magnetopause are carried off
+          in loops a planet wide; some of those born closer in come back down, at energies set by how far the field swung them, and sputter
+          in turn — the shares on the left are for the atoms in the Monte Carlo right now. Which hemisphere they are swept to follows the
+          interplanetary field's sector.</p>
+        <p class="mc-body">A <b>proton</b> in a cusp spirals down its field line. The field strengthens toward the ground and, unless its
+          pitch angle is inside the loss cone, it mirrors and goes back out.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="mc-panel mc-span">
+    <h2>What the model is, and what it is not</h2>
+    <ul class="mc-list">
+      <li><b>Orbit</b> — Kepler's equation solved on Meeus/Standish mean elements; the 3:2 spin from the IAU rotation model, checked by the hot poles at perihelion.</li>
+      <li><b>Wind</b> — the 1 AU wind carried inward by radial expansion and a Parker spiral. The live option is a sample of the heliosphere at Earth's longitude, not Mercury's own wind.</li>
+      <li><b>Field</b> — an offset dipole, its Chapman–Ferraro image and a fraction of the interplanetary field, traced. Not modelled: induction in the core (it stiffens the dayside), reconnection erosion, the magnetotail current sheet, the plasma sheet's own precipitation, kinetic effects of Mercury's small size.</li>
+      <li><b>Sputtering</b> — Sigmund–Bohdansky yields with ZBL nuclear stopping, stoichiometric sodium, Thompson energies, normal incidence. Not modelled: potential sputtering by heavy ions, grain-scale roughness and porosity (both reduce yields), sheath heating of the ions.</li>
+      <li><b>Sodium</b> — ballistic atoms with radiation pressure and photoionisation. Not modelled: diffusion and depletion of surface sodium in time, the rotation of the planet during a flight.</li>
+      <li><b>Ground temperature</b> — one-dimensional heat flow in a lunar-like regolith column with radiative conductivity and a finite solar disc. Not modelled: topography, roughness and crater shadows (the real terminator is ragged), lateral heat flow, the composition's own albedo map.</li>
+      <li><b>Plasma</b> — an exact oblique MHD shock jump at the nose, adiabatic slowing to the magnetopause, an isotropic Maxwellian into the cusps and the adiabatic loss cone. Not modelled: the foreshock, the plasma depletion layer, parallel electric fields, wave heating, the plasma sheet.</li>
+      <li><b>Single particles</b> — the same forces as the model above, followed one at a time (Verlet for atoms, the Boris scheme for ions). Ions feel the IMF and its convection field outside the magnetopause and the model field with the penetrating fraction of that convection inside; the sheath's own slowed, compressed flow is not in their fields.</li>
+    </ul>
+    <h3>Numbers written from memory, not yet checked against their papers</h3>
+    <table class="mc-table">
+      <thead><tr><th>Quantity</th><th>Source as recalled</th><th>How it is checked here</th></tr></thead>
+      <tbody id="mc-ledger"></tbody>
+    </table>
+  </section>
+
+</div>
+<div id="mc-tip" hidden></div>
+
+<script type="module" src="js/mercury/page.js"></script>
+</body>
+</html>

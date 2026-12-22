@@ -1,0 +1,53 @@
+{
+ "generator": "scripts/build-mercury-orbits.mjs",
+ "source": "JPL Horizons (ssd.jpl.nasa.gov), Mercury-centred ICRF, TDB",
+ "stepS": 300,
+ "format": "spacecraft.js packTrack: int32 x,y,z m + vx,vy,vz mm/s, delta-coded, byte-shuffled, gzip",
+ "tracks": [
+  {
+   "id": "mpo",
+   "command": "-121",
+   "label": "BepiColombo MPO",
+   "note": "ESA/JAXA BepiColombo — the Mercury Planetary Orbiter (with Mio until its separation on 2026-12-09). Past the last executed manoeuvre the Horizons file is ESA's PLANNED trajectory.",
+   "horizonsRevised": "Dec 15, 2026",
+   "t0Jd": 2461365.5,
+   "n": 40609,
+   "file": "orbits/mpo.bin.gz",
+   "bytes": 448232
+  },
+  {
+   "id": "messenger-2011",
+   "command": "-236",
+   "label": "MESSENGER, first Mercury year",
+   "note": "NASA MESSENGER — the first 88 days of its 12-hour, 200 × 15 000 km orbit (reconstructed).",
+   "horizonsRevised": "Apr 03, 2015",
+   "t0Jd": 2455644.5,
+   "n": 25345,
+   "file": "orbits/messenger-2011.bin.gz",
+   "bytes": 231892
+  },
+  {
+   "id": "messenger-2012",
+   "command": "-236",
+   "label": "MESSENGER, 8-hour orbit",
+   "note": "NASA MESSENGER — after the April 2012 burns shortened the orbit to 8 hours (reconstructed).",
+   "horizonsRevised": "Apr 03, 2015",
+   "t0Jd": 2456079.5,
+   "n": 1153,
+   "file": "orbits/messenger-2012.bin.gz",
+   "bytes": 12304
+  },
+  {
+   "id": "messenger-2015",
+   "command": "-236",
+   "label": "MESSENGER, last days",
+   "note": "NASA MESSENGER — the final week, periapsis a few kilometres up, before impact on 2015-04-30 (reconstructed).",
+   "horizonsRevised": "Apr 03, 2015",
+   "t0Jd": 2457136.5,
+   "n": 1945,
+   "file": "orbits/messenger-2015.bin.gz",
+   "bytes": 21421
+  }
+ ],
+ "fetched": "2026-12-21"
+}

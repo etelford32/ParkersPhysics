@@ -103,7 +103,7 @@
  *             of coming from the catalog, for pages that belong on a hub but
  *             are not simulations — the Field Notes essays under Research are
  *             the case this exists for. Same shape as `groups`, plus a `links`
- *             array of { href, title, blurb, icon, badge? }. They render as
+ *             array of { href, title, blurb, icon, badge? } (badge: never 'NEW' — see created-date.js). They render as
  *             ordinary cards after the catalog groups. Do NOT use this to
  *             smuggle a simulation onto a hub without cataloguing it: the
  *             catalog's drift gate cannot see these, so tests/site-sections.mjs
@@ -249,6 +249,19 @@ export const SITE_SECTIONS = [
         // The 2026-07-25 "run vs read" split is preserved: the Hindcast Lab
         // group above is run, this is read.
         extras: [
+            // The validation record (2026-12-20, "physics you can check"
+            // re-brand): every number the site is checked against, the test
+            // that pins it, and where we are behind. Read, not run.
+            {
+                id: 'validation',
+                label: 'Validation record',
+                note: 'What each model is checked against — JPL, published test sets, real storms — and where it still falls short.',
+                countNoun: 'record',
+                links: [
+                    { href: 'validation.html', title: 'Physics you can check', icon: 'target',
+                      blurb: 'The numbers, the reference behind each one, the test that pins it — and the places we are behind.' },
+                ],
+            },
             {
                 id: 'field-notes',
                 label: 'Field Notes',
@@ -258,7 +271,7 @@ export const SITE_SECTIONS = [
                     { href: 'blog.html', title: 'All Field Notes', icon: 'notebook',
                       blurb: 'Every post in one place: post-mortems, hindcast papers, method notes.' },
                     { href: 'blog-why-aurora-forecasts-miss.html', title: 'NOAA said G1. Earth got G3.',
-                      icon: 'chart-down', badge: 'NEW',
+                      icon: 'chart-down',
                       blurb: 'July 2026 — why the Bz gap keeps turning quiet forecasts into real storms.' },
                     { href: 'blog-gannon-hindcast.html', title: 'The Index That Lied', icon: 'paper',
                       blurb: 'The Gannon G5 write-up, and the density the Ap ceiling could not report.' },
@@ -277,7 +290,6 @@ export const SITE_SECTIONS = [
                 countNoun: 'log',
                 links: [
                     { href: 'recent-development.html', title: 'Recent Development', icon: 'hourglass',
-                      badge: 'NEW',
                       blurb: 'Every simulation, data set, layer and fix, grouped by sprint, with a link to open each one.' },
                 ],
             },

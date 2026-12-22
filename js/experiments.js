@@ -140,11 +140,23 @@ export const EXPERIMENTS = Object.freeze({
     // js/home-title-variants.js (ids gated both ways by
     // tests/home-launchpad.mjs). QA-force: ?exp_home_title_v2=verbs|real|control.
     home_title_v2: {
-        status: 'running',
+        status: 'paused',
         variants: [
             { id: 'control', w: 34 },   // "Explore the universe as it is right now."
             { id: 'verbs',   w: 33 },   // "Fly to Mars. Chase a solar storm. Free, right now."
             { id: 'real',    w: 33 },   // "The real Sun, Earth and Mars, running live."
+        ],
+    },
+    // Homepage launchpad TITLE, v3 — the "physics you can check" re-brand
+    // (2026-12-20, owner decision). PAUSED v2 above unconcluded. control = the
+    // new static markup ("Physics you can check."); `explore` = v2's control
+    // copy unchanged, so the chart answers "did the re-brand cost clicks?".
+    // Copy in js/home-title-variants.js. QA-force: ?exp_home_title_v3=explore|control.
+    home_title_v3: {
+        status: 'running',
+        variants: [
+            { id: 'control', w: 50 },   // "Physics you can check."
+            { id: 'explore', w: 50 },   // "Explore the universe as it is right now." (v2 control)
         ],
     },
     // CONCLUDED 2026-07 — the redesign shipped in place as index.html and
@@ -216,6 +228,11 @@ export const EXPERIMENT_GOALS = Object.freeze({
         { stage: 'signup_succeeded',   label: 'Signup' },
     ],
     home_title_v2: [
+        { stage: 'landing_cta_click',  label: 'Launchpad CTA click (primary)' },
+        { stage: 'signup_succeeded',   label: 'Signup' },
+        { stage: 'scroll_depth',       label: 'Scroll past first screen' },
+    ],
+    home_title_v3: [
         { stage: 'landing_cta_click',  label: 'Launchpad CTA click (primary)' },
         { stage: 'signup_succeeded',   label: 'Signup' },
         { stage: 'scroll_depth',       label: 'Scroll past first screen' },

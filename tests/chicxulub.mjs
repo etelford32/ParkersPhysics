@@ -137,13 +137,20 @@ section('3. ballistic flight');
 // ── 4 ───────────────────────────────────────────────────────────────────────
 section('4. published impactors through the laws');
 {
+    const finals = [];
     for (const p of O.PUBLISHED_IMPACTORS) {
         const w = M.forward({ diameterKm: p.diameterKm, speedKms: p.speedKms, angleDeg: p.angleDeg, density: p.density });
+        finals.push(w.finalKm);
         ok(w.finalKm > 125 && w.finalKm < 200, `${p.label}: final crater ${w.finalKm.toFixed(0)} km in 125–200`);
         ok(w.seismicM > 9.5 && w.seismicM < 11, `${p.label}: Mw ${w.seismicM.toFixed(1)} in the published 10–11 band (±0.5)`);
         ok(w.energyJ > 1e23 && w.energyJ < 1e24, `${p.label}: energy ${w.energyJ.toExponential(1)} J`);
         ok(w.iridiumNgCm2 > 3 * O.IRIDIUM.fluenceNgCm2.value, `${p.label}: carries ${(w.iridiumNgCm2 / 55).toFixed(0)}× the layer's iridium`);
     }
+    // MEASURE lines feed the public validation record (validation.html via scripts/build-validation.mjs).
+    console.log(`MEASURE published_impactors_n ${finals.length}`);
+    console.log(`MEASURE published_impactors_crater_min_km ${Math.min(...finals).toFixed(0)}`);
+    console.log(`MEASURE published_impactors_crater_max_km ${Math.max(...finals).toFixed(0)}`);
+    console.log(`MEASURE crater_rim_km ${R.DEFAULTS.craterKm}`);
     // negative control: the body the iridium layer weighs, at an asteroid's speed, digs too small a crater
     const m = M.massFromIridium({ fluenceNgCm2: 55, abundanceNgG: 595 });
     const small = M.forward({ diameterKm: M.diameterFromMass(m, 2200) / 1000, speedKms: 20, angleDeg: 55 });
@@ -480,6 +487,8 @@ section('10. constraints: fit, tests, and the system of variables');
     ok(Object.keys(held).length === 5, 'five held-out rows');
     ok(held.outerRing < -2, `the outer ring as the rim is ${held.outerRing.toFixed(1)}σ off — the law describes the inner rim (pinned as measured)`);
     ok(Math.abs(held.peakRing) < 2 && Math.abs(held.quake) < 2 && Math.abs(held.energy) < 2, `peak ring ${held.peakRing.toFixed(1)}σ, quake ${held.quake.toFixed(1)}σ, energy ${held.energy.toFixed(1)}σ — predicted within 2σ`);
+    console.log(`MEASURE beloc_heldout_z ${held.beloc.toFixed(2)}`);
+    console.log(`MEASURE outer_ring_heldout_z ${held.outerRing.toFixed(2)}`);
     ok(Math.abs(held.beloc) < 1, `Beloc, at its 66 Ma distance from the plate model, is predicted within 1σ (${held.beloc.toFixed(1)}σ; at today's distance it missed by −1.7σ — §12)`);
     // NEGATIVE CONTROL: fitting the outer ring instead breaks the ejecta rows
     const outer = M.forward({ diameterKm: f.vars.diameterKm * (190 / f.pred.finalKm) ** (1 / (M.SCALING.finalExp * M.SCALING.expL)), speedKms: f.vars.speedKms, angleDeg: f.vars.angleDeg, density: f.vars.density });

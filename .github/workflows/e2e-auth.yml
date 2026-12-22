@@ -22,12 +22,6 @@ on:
       - 'playwright.config.js'
       - 'dev-server.mjs'
       - '.github/workflows/e2e-auth.yml'
-  push:
-    branches: [main]
-  schedule:
-    # Daily at 12:50 UTC — just after the synthetic-auth-daily backend robot,
-    # so a green morning means both layers passed.
-    - cron: '50 12 * * *'
   workflow_dispatch:
 
 permissions:
@@ -35,6 +29,8 @@ permissions:
 
 jobs:
   e2e-auth:
+    # Manual only (local-first CI, 2026-12-21): the paths above say what it guards; run it locally with `node scripts/ci-local.mjs --browser`.
+    if: github.event_name == 'workflow_dispatch'
     # PINNED, not ubuntu-latest: ubuntu-latest moved to 26.04 and Playwright
     # 1.56 cannot install browsers there ("Playwright does not support chromium
     # on ubuntu26.04-x64") - the job died at install before any test ran.
