@@ -54,8 +54,12 @@ const MEC = 9.0e3;                                  // m²/kg (9 m²/g): drawing
 const OMEGA = 0.25;                                 // single-scattering albedo: drawing optics, ASSUMED
 const RE = 6.37122e6;
 
-const meta = await (await fetch('data/soot-view.json')).json();
-const bin = new Uint8Array(await (await fetch('data/soot-view.bin')).arrayBuffer());
+// ?set=<name> reads a second bake from data/<name>/ (one bake per soot load);
+// without it the default bake in data/ is drawn, as before.
+const SET = (P.get('set') || '').replace(/[^a-z0-9_-]/gi, '');
+const DATA = SET ? `data/${SET}/` : 'data/';
+const meta = await (await fetch(DATA + 'soot-view.json')).json();
+const bin = new Uint8Array(await (await fetch(DATA + 'soot-view.bin')).arrayBuffer());
 const NX = meta.nlon, NY = meta.nlat, NZ = meta.nz, VOX = NX * NY * NZ, PIX = NX * NY;
 const TOP = NZ * meta.dz_m;                         // m
 const R_OUT = 1 + EXAG * TOP / RE;
@@ -361,7 +365,7 @@ function placeCamera(sun) {
 const fmt = (x, d = 2) => Number(x).toFixed(d);
 const startMs = Date.parse(meta.start);
 let extra = {};
-try { extra = await (await fetch('data/soot-stats.json')).json(); } catch { /* optional */ }
+try { extra = await (await fetch(DATA + 'soot-stats.json')).json(); } catch { /* optional */ }
 
 function setTime(h) {                                // h hours after the start, fractional between records
   const H = meta.hours; let i = 0; while (i < H.length - 2 && H[i + 1] <= h) i++;
