@@ -347,6 +347,27 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
   screen-space-error quadtree (CDLOD) with frustum culling — roughly 4× fewer cells than needed
   for 4 px to the horizon would fit the same budget, but it replaces the ring system that light,
   drainage, detail and inflow are all built on.
+- **3.4 STATUS (2026-12-23): SLICE 1 BUILT — THE WATER BY ITS DEPTH, MESH AT SEA LEVEL.** Two
+  facts measured first: the SRTM15+ archive is NOT published (`/api/seafloor/tile` on production →
+  `no_archive_published`), and the AWS Terrain Tiles carry the sea floor only to z10 — at z12 (the
+  close-up zoom) the sea is exactly 0 m off the Florida Keys, the Bahamas, Palm Jumeirah and Tampa,
+  while z10 over the Keys is 80.6 % sea floor, 74 % of it 0–30 m deep (fixture
+  `tests/fixtures/water-depth/`, REAL). So `EarthDemSource` reads depths at `BATHY_Z` 10 (~150 m a
+  pixel) through the ONE tile store, only for rings that draw sea level somewhere, never awaited,
+  into a per-vertex `aBathy` (no new sampler). The MESH STAYS AT SEA LEVEL — the surface, its glint
+  and sky reflection are what a camera sees — and `js/earth-water-depth.js` (PURE) changes only the
+  light coming back up from the floor: T = exp(−K·d·(1/cos θw − 1)) per channel, θw by Snell
+  (n 1.34), a RATIO to the nadir view (exactly 1 straight down: the photo as published), mixing the
+  water toward `EL_DEEP_OCEAN` — the shallow-water form R∞ + (R_b − R∞)e^(−K·path) as a change from
+  nadir. Refraction caps the extra path at +51 %. K (r 0.40, g 0.08, b 0.045 m⁻¹, clear coastal
+  water) is FROM MEMORY, `verified: false`. `?bathy=0` / `__evTerrain().setBathy(false)` is the A/B.
+  Browser gate (`tests/earth-water-depth.spec.js`, planted 3 m bank beside an 80 m sea, Fly camera 35°
+  down): the deep half moves 18.6 colour units and loses its red (24,34,53 → 9,28,54), the bank 3.1;
+  halves apart 15.7 on, 0.1 off (the control); Map centre within 0.1 on and off (nadir identity).
+  Open: the 15″ archive as the source once published (plug into `bathyPlan`), floor GEOMETRY under a
+  translucent surface (parallax — only matters in the top ~30 m, and the depth data are coarser than
+  the 10 m imagery that already shows the floor), a measured K map, and the deep-water colour is the
+  shader's constant rather than each place's own.
 - **3.4 Bathymetry.** Draw the sea floor under translucent water near coasts from SRTM15+
   (Sea Floor's archive — import its reader, never a second one).
 - **3.5 Seams with the globe.** The clipmap's outer ring blends into the icosphere; verify no

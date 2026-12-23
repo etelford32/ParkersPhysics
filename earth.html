@@ -5571,7 +5571,10 @@ try {
     // What the ground is made of (plan 4.4): ESA WorldCover's 10 m water mask, through
     // /api/landcover/worldcover into each ring's detail texture. ?landcover=0 fetches none of it.
     const _lcOn = new URLSearchParams(location.search).get('landcover') !== '0';
-    demSource = new EarthDemSource({ store: getDemTileStore(), glo30: new URLSearchParams(location.search).get('glo30') !== '0', landcover: _lcOn });
+    // The sea floor's depth under the water (plan 3.4, js/earth-water-depth.js). ?bathy=0 = none.
+    const _bathyOn = new URLSearchParams(location.search).get('bathy') !== '0';
+    demSource = new EarthDemSource({ store: getDemTileStore(), glo30: new URLSearchParams(location.search).get('glo30') !== '0', landcover: _lcOn, bathymetry: _bathyOn });
+    terrainPatch.setBathymetryEnabled(_bathyOn);
     terrainPatch.setLandcoverEnabled(_lcOn);
     // Forest / snow scattering from the same tiles (plan 4.4 slice 2). ?materials=0 = Lambert.
     terrainPatch.setMaterialsEnabled(new URLSearchParams(location.search).get('materials') !== '0');
@@ -5606,6 +5609,9 @@ window.__evTerrain = () => ({
     // The canopy / snow BRDF (js/earth-canopy-brdf.js) and its A/B.
     materials: terrainPatch ? terrainPatch.materialsEnabled : null,
     setMaterials: (on) => terrainPatch?.setMaterialsEnabled(on),
+    // The water by its depth (plan 3.4): the finest ring's depth counts, and the A/B.
+    bathy: terrainPatch ? { enabled: terrainPatch.bathymetryEnabled, ...(terrainPatch.bathyState || {}) } : null,
+    setBathy: (on) => terrainPatch?.setBathymetryEnabled(on),
     // The per-pixel detail slope (js/earth-terrain-detail.js): rings with a texture, texel size.
     detail: terrainPatch?.detailState ?? null,
     setDetail: (on) => terrainPatch?.setDetailEnabled(on),
@@ -18391,8 +18397,10 @@ function _tickLodReadout(nowMs) {
         const lcMat = lc?.known && terrainPatch.materialsEnabled && (lc.tree || lc.snow)
             ? `, ${[lc.tree ? 'forest' : '', lc.snow ? 'snow/ice' : ''].filter(Boolean).join(' and ')} scattering modelled` : '';
         const lcTxt = lc?.known ? `; water${lcMat} from ESA WorldCover 2021 (10 m)` : '';
+        const bz = terrainPatch.bathymetryEnabled ? terrainPatch.bathyState : null;
+        const bzTxt = bz?.wet ? '; water drawn by its depth (Terrain Tiles z10 sea floor, ~150 m; clarity assumed)' : '';
         if (_lodEls.sources) _lodEls.sources.title = [sv?.glo30 ? GLO30_ATTRIBUTION : '', lc?.known ? WC_ATTRIBUTION : ''].filter(Boolean).join('\n');
-        parts.push(dz ? `3D terrain every ${fmtM(resM)} under the view${reachTxt}${srcTxt} (${exTxt}${lightTxt}${lcTxt})` : `3D terrain: loading elevation… (${exTxt})`);
+        parts.push(dz ? `3D terrain every ${fmtM(resM)} under the view${reachTxt}${srcTxt} (${exTxt}${lightTxt}${lcTxt}${bzTxt})` : `3D terrain: loading elevation… (${exTxt})`);
         // Drainage is a MODEL of where the elevation sends water — say so, and its threshold.
         const rv = terrainPatch.riversEnabled ? terrainPatch.riverState : null;
         if (rv?.state === 'ok' && rv.segments > 0) {

@@ -74,6 +74,7 @@ import { DETAIL, DETAIL_GLSL, parentUvAffine } from './earth-terrain-detail.js';
 import { SUN_DISC_GLSL } from './climalytix/sun-terrain.js';
 import { WC_ALPHA_GLSL } from './worldcover.js';
 import { CANOPY_BRDF_GLSL } from './earth-canopy-brdf.js';
+import { WATER_DEPTH_GLSL } from './earth-water-depth.js';
 
 const DEG = Math.PI / 180;
 
@@ -220,6 +221,7 @@ attribute vec3  aDemGrad;          // (rise toward east, rise toward north, weig
 attribute float aShadow;           // 1 where a ridge blocks the Sun (Climalytix shadowGrid)
 attribute float aSunMargin;        // Sun altitude − the terrain's horizon toward it (deg; plan 4.2)
 attribute vec2  aPatchUv;          // (east, north) 0→1 over the ring — the drainage texture's address
+attribute float aBathy;            // sea-floor depth under drawn sea level (m, 0 = land / unknown) — plan 3.4
 // THE NESTED RINGS (js/earth-terrain-lod.js): near its outer edge a ring blends into the ring
 // outside it, so the two meet with no crack. aDemC / aDemGradC are the PARENT ring's height
 // (+ weight) and slope read at this vertex (sampleParent: exact at shared vertices, linear along
@@ -231,6 +233,7 @@ uniform vec2 u_morph_cfg;
 uniform vec3 u_center;             // the ring's centre vertex; position is an OFFSET from it (RTC)          // (cells per side, blend band in cells)
 
 varying vec2  vPatchUv;
+varying float vBathy;
 varying float vMorph;              // the morph alpha, for the per-pixel detail slope's blend (EARTH_FRAG)
 varying vec3  vTEastW;             // world east / north tangents of this vertex's frame
 varying vec3  vTNorthW;
@@ -289,6 +292,7 @@ void main() {
     vTerrShadow = aShadow * (1.0 - aSkirt);
     vSunMargin  = mix(aSunMargin, 90.0, aSkirt);   // a skirt is never shaded
     vPatchUv    = aPatchUv;
+    vBathy      = aBathy * (1.0 - aSkirt);
     vMorph      = alpha;
     vTEastW     = (modelMatrix * vec4(tEast, 0.0)).xyz;
     vTNorthW    = (modelMatrix * vec4(tNorth, 0.0)).xyz;
@@ -383,6 +387,7 @@ export class EarthTerrainPatch {
             u_river_on:      { value: rivers ? 1 : 0 },
             u_wc_on:         { value: 1 },     // ESA WorldCover water from the detail texture's alpha (plan 4.4)
             u_mat_on:        { value: 1 },     // the canopy / snow BRDF from WorldCover (plan 4.4 slice 2)
+            u_bathy_on:      { value: 1 },     // the view through the water by its depth (plan 3.4)
         };
         this._slots = [];
         for (let k = 0; k < maxLevels; k++) this._slots.push(this._makeSlot(k));
@@ -447,7 +452,7 @@ export class EarthTerrainPatch {
     _detailFrag() {
         const anchor = 'const vec3 RIVER_ALBEDO';
         if (!this._frag.includes(anchor)) throw new Error('EARTH_FRAG terrain hook moved: the detail lookup has no anchor');
-        return this._frag.replace(anchor, DETAIL_GLSL + SUN_DISC_GLSL + WC_ALPHA_GLSL + CANOPY_BRDF_GLSL + anchor);
+        return this._frag.replace(anchor, DETAIL_GLSL + SUN_DISC_GLSL + WC_ALPHA_GLSL + CANOPY_BRDF_GLSL + WATER_DEPTH_GLSL + anchor);
     }
 
     _startWorker() {
@@ -498,6 +503,9 @@ export class EarthTerrainPatch {
     /** Forest / snow scattering (the canopy BRDF, plan 4.4 slice 2) on (1) or Lambert (0) — the A/B. */
     setMaterialsEnabled(on) { this._shared.u_mat_on.value = on ? 1 : 0; }
     get materialsEnabled() { return this._shared.u_mat_on.value > 0.5; }
+    /** The water's look by its depth (plan 3.4) on (1) or as published at every angle (0) — the A/B. */
+    setBathymetryEnabled(on) { this._shared.u_bathy_on.value = on ? 1 : 0; }
+    get bathymetryEnabled() { return this._shared.u_bathy_on.value > 0.5; }
     get exaggeration() { return this._shared.u_terrain_exag.value; }
     /**
      * The real ground (metres above sea level, bathymetry not drawn) at (lat, lon), as the mesh
@@ -689,6 +697,7 @@ export class EarthTerrainPatch {
         g.setAttribute('aDemGradC', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
         g.setAttribute('aShadow',  new THREE.BufferAttribute(new Float32Array(n), 1));
         g.setAttribute('aSunMargin', new THREE.BufferAttribute(new Float32Array(n).fill(90), 1));
+        g.setAttribute('aBathy',   new THREE.BufferAttribute(new Float32Array(n), 1));
         g.setIndex(new THREE.BufferAttribute(gridIndex(l.segs, null), 1));
         const old = s.geo;
         s.mesh.geometry = g; s.geo = g;
@@ -716,6 +725,20 @@ export class EarthTerrainPatch {
         // LAND COVER (plan 4.4): its tiles load beside the heights and are never awaited by the
         // mesh. When they land after this ring's detail pass already ran without them, run it
         // again (once) so the water mask reaches the texture.
+        // THE SEA FLOOR (plan 3.4): depths land later, from coarser tiles; the mesh never waits.
+        s.bathy = null;
+        if (r.bathymetry && typeof r.bathymetry.then === 'function') {
+            const dem = s.dem, geo = s.geo;
+            r.bathymetry.then((b) => {
+                if (s.dem !== dem || s.geo !== geo || !b) return;
+                const A = geo.attributes.aBathy;
+                A.array.set(b.depth.subarray(0, Math.min(b.depth.length, n)));
+                A.needsUpdate = true;
+                s.bathy = { z: b.z, wet: b.wet, deep: b.deep, n: b.n };
+                this._summariseBathy();
+            }, () => {});
+        }
+        this._summariseBathy();
         if (r.landcover && typeof r.landcover.then === 'function') {
             const dem = s.dem;
             r.landcover.then(() => {
@@ -834,6 +857,12 @@ export class EarthTerrainPatch {
             for (let q = 0; q < n; q++) { C.array[2 * q] = v[q]; C.array[2 * q + 1] = w[q]; }
         }
         C.needsUpdate = true;
+    }
+
+    /** The finest ring with depths, for the LOD readout and the gates. */
+    _summariseBathy() {
+        const s = this._slots.find((x) => x.plan && x.bathy);
+        this.bathyState = s ? { ...s.bathy, ring: s.k, on: this.bathymetryEnabled } : null;
     }
 
     _summariseDem(on) {

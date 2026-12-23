@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-water-depth', date: '2026-12-23', pr: null,
+      title: 'EarthView: shallow seas look shallow from an angle', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Close to the coast, EarthView now knows how deep the water is. Looking straight down the sea is the satellite photo as before; looking out at an angle, deep water fades to deep-ocean blue while a shallow bank keeps its colour, as real water does, because light from the sea floor has further to travel back up through it.',
+      highlights: [
+          'Depths come from public elevation tiles at about 150 m, so reefs and channels smaller than that are not in them.',
+          'How clear the water is, is an assumption: it varies a lot from a tropical bank to a muddy estuary.',
+          'Add ?bathy=0 to the address to compare with the old view.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-forest-light', date: '2026-12-23', pr: null,
       title: 'EarthView: forests catch the light like forests', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',

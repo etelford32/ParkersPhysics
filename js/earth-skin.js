@@ -381,6 +381,12 @@ uniform float u_wc_on;
 uniform sampler2D u_tmat;
 uniform float u_tmat_has;          // 1 = this ring has its material texture (and detail is on)
 uniform float u_mat_on;            // 1 = the BRDF, 0 = Lambert (A/B, the browser control)
+// THE WATER BY ITS DEPTH (plan 3.4, js/earth-water-depth.js): the sea-floor depth under drawn sea
+// level, per vertex. The photo shows the floor through the water from straight above; at an angle
+// the floor's light fades toward optically deep water by waterUpwellRatio() (WATER_DEPTH_GLSL,
+// which the patch prepends) — exactly 1 at nadir. The surface (glint, sky) stays at sea level.
+varying float vBathy;
+uniform float u_bathy_on;
 varying float vMorph;               // TERRAIN_VERT's morph alpha (0 at the viewer, 1 on the ring's edge)
 varying vec3  vTEastW;              // world east / north tangents (the vertex normal's own frame)
 varying vec3  vTNorthW;
@@ -608,6 +614,10 @@ void main() {
     albedo = mix(albedo, EL_DEEP_OCEAN, EL_SEAFLOOR_FADE * water);
     albedo = detailBlendDay(albedo, vUv);
 #ifdef EARTH_TERRAIN_DEM
+    if (u_bathy_on > 0.5 && vBathy > 0.0) {
+        vec3 tUp = waterUpwellRatio(vBathy, max(dot(N_base, V), 0.0));
+        albedo = mix(albedo, mix(EL_DEEP_OCEAN, albedo, tUp), water);
+    }
     float river = texture2D(u_river, vPatchUv).a * u_river_on;
     albedo = mix(albedo, RIVER_ALBEDO, river);
     water  = max(water, river);

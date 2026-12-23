@@ -214,7 +214,7 @@ ok('cost at the shipped mesh measured');
     // … which only the patch material sets: the globe and the six other pages compile the same text as before.
     assert.ok(!/#define EARTH_TERRAIN_DEM/.test(skin), 'earth-skin.js never defines it');
     assert.ok(!/EARTH_TERRAIN_DEM/.test(page), 'earth.html never defines it');
-    assert.ok(/'#define EARTH_TERRAIN_DEM\\n' \+ this\._detailFrag\(\)/.test(patch) && /return this\._frag\.replace\(anchor, DETAIL_GLSL \+ SUN_DISC_GLSL \+ WC_ALPHA_GLSL \+ CANOPY_BRDF_GLSL \+ anchor\)/.test(patch), 'the patch material prepends it (EARTH_FRAG + the detail lookup + the Sun disc + the land-cover reading)');
+    assert.ok(/'#define EARTH_TERRAIN_DEM\\n' \+ this\._detailFrag\(\)/.test(patch) && /return this\._frag\.replace\(anchor, DETAIL_GLSL \+ SUN_DISC_GLSL \+ WC_ALPHA_GLSL \+ CANOPY_BRDF_GLSL \+ WATER_DEPTH_GLSL \+ anchor\)/.test(patch), 'the patch material prepends it (EARTH_FRAG + the detail lookup + the Sun disc + the land-cover reading)');
     // The vertex shader's normal is terrainNormal's expression (up − gx·east − gy·north, east from (z, 0, −x)),
     // on the ring's own slope blended toward its parent ring's over the morph band (the nested rings).
     assert.ok(/vec3  grad  = mix\(aDemGrad, aDemGradC, alpha\);/.test(patch), 'the slope morphs with the height');
@@ -325,7 +325,7 @@ ok('the light hook is the patch’s alone; its GLSL normal is terrainNormal');
     }
     const patchSrc = readFileSync(new URL('../js/earth-terrain-patch.js', import.meta.url), 'utf8');
     const skinSrc = readFileSync(new URL('../js/earth-skin.js', import.meta.url), 'utf8');
-    assert.ok(patchSrc.includes('DETAIL_GLSL + SUN_DISC_GLSL + WC_ALPHA_GLSL + CANOPY_BRDF_GLSL + anchor'), 'the patch prepends SUN_DISC_GLSL');
+    assert.ok(patchSrc.includes('DETAIL_GLSL + SUN_DISC_GLSL + WC_ALPHA_GLSL + CANOPY_BRDF_GLSL + WATER_DEPTH_GLSL + anchor'), 'the patch prepends SUN_DISC_GLSL');
     assert.ok(!/float sunDiscVisible\(/.test(skinSrc), 'EARTH_FRAG carries no second copy');
     assert.ok(/#ifdef EARTH_TERRAIN_DEM[\s\S]*sunDiscVisible\(vSunMargin\)[\s\S]*#endif/.test(skinSrc), 'only the terrain path reads it');
     ok(`the visible share of the Sun's disc is the exact segment area (quadrature ${worst.toExponential(1)}); the GLSL is its twin`);

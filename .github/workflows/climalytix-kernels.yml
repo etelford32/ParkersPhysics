@@ -152,9 +152,12 @@ on:
       - 'js/glo30.js'
       - 'js/worldcover.js'
       - 'js/earth-canopy-brdf.js'
+      - 'js/earth-water-depth.js'
       - 'api/landcover/**'
       - 'tests/worldcover.mjs'
       - 'tests/earth-canopy-brdf.mjs'
+      - 'tests/earth-water-depth.mjs'
+      - 'tests/fixtures/water-depth/**'
       - 'js/earth-exposure.js'
       - 'tests/earth-exposure.mjs'
       - 'tests/earth-exposure.spec.js'
@@ -264,7 +267,7 @@ jobs:
       - name: shared elevation-tile store (one cache for Climalytix + EarthView)
         run: node tests/dem-tiles.mjs
       - name: EarthView 3D terrain (real heights per vertex, metres, bounded exaggeration)
-        run: node tests/earth-dem-inset.mjs && node tests/earth-terrain-patch.mjs && node tests/earth-terrain-light.mjs && node tests/earth-terrain-lod.mjs && node tests/earth-terrain-detail.mjs && node tests/cloud-shadow.mjs && node tests/earth-sky.mjs && node tests/hls-composite.mjs && node tests/tier-match.mjs && node tests/s2-mosaic.mjs && node tests/s2-showcase.mjs && node tests/focus-footprint.mjs && node tests/earth-camera-modes.mjs && node tests/earth-relief.mjs && node tests/earth-drainage.mjs && node tests/glo30.mjs && node tests/worldcover.mjs && node tests/earth-canopy-brdf.mjs && node tests/earth-exposure.mjs && node tests/atmo-scale.mjs
+        run: node tests/earth-dem-inset.mjs && node tests/earth-terrain-patch.mjs && node tests/earth-terrain-light.mjs && node tests/earth-terrain-lod.mjs && node tests/earth-terrain-detail.mjs && node tests/cloud-shadow.mjs && node tests/earth-sky.mjs && node tests/hls-composite.mjs && node tests/tier-match.mjs && node tests/s2-mosaic.mjs && node tests/s2-showcase.mjs && node tests/focus-footprint.mjs && node tests/earth-camera-modes.mjs && node tests/earth-relief.mjs && node tests/earth-drainage.mjs && node tests/glo30.mjs && node tests/worldcover.mjs && node tests/earth-canopy-brdf.mjs && node tests/earth-water-depth.mjs && node tests/earth-exposure.mjs && node tests/atmo-scale.mjs
       - name: EarthView ↔ Climalytix hand-off
         run: node tests/earth-climalytix-link.mjs
       - name: orographic lift

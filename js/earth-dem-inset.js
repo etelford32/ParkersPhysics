@@ -33,6 +33,7 @@ import { tilesFor, demZoomFor, DEM_MIN_Z, DEM_MAX_Z, TILE_PX } from './climalyti
 import { getDemTileStore, tileKey } from './dem-tiles.js';
 import { GLO30_MIN_Z } from './glo30.js';
 import { WC_MIN_Z, WC_MAX_Z } from './worldcover.js';
+import { bathyPlan, sampleDepths, BATHY_Z } from './earth-water-depth.js';
 
 export const DEM_MAX_TILES = 16;
 const MERC_LAT = 84.5;
@@ -119,11 +120,12 @@ export function fillHeights(latLon, first, sample) {
  * says how many vertices each source supplied; the LOD readout prints it.
  */
 export class EarthDemSource {
-    constructor({ store = getDemTileStore(), maxTiles = DEM_MAX_TILES, glo30 = true, landcover = true } = {}) {
+    constructor({ store = getDemTileStore(), maxTiles = DEM_MAX_TILES, glo30 = true, landcover = true, bathymetry = true } = {}) {
         this.store = store;
         this.maxTiles = maxTiles;
         this.glo30 = glo30;
         this.landcover = landcover;     // ESA WorldCover material fractions (js/worldcover.js) for the detail texture
+        this.bathymetry = bathymetry;   // sea-floor depth under drawn sea level (js/earth-water-depth.js, plan 3.4)
         this._seqs = new Map();    // channel → latest request number
         this._keys = new Map();    // channel → the tile keys its latest request needs
         this.last = null;          // { z, tiles, loaded, valid, n, ms, sources } — read by the LOD readout + gates
@@ -182,7 +184,26 @@ export class EarthDemSource {
         // is downloaded twice and a ring that never asks costs nothing.
         const tileSet = { z, tiles, glo: useGlo, aws: !useGlo || (sources.awsTiles > 0), wc: useWc };
         const detailTiles = () => this.tileData(tileSet);
-        return out.valid ? { ...out, z, tiles: tiles.length, loaded, sources, detailTiles, landcover } : null;
+        // THE SEA FLOOR (plan 3.4): only where this ring draws sea level somewhere, read from the
+        // Terrain Tiles at BATHY_Z (finer tiles carry no sea floor near coasts — measured), NOT
+        // awaited: the mesh never waits on it.
+        let bathymetry = null;
+        if (this.bathymetry && out.valid) {
+            let sea = false;
+            for (let i = 0; i < out.n && !sea; i++) sea = !out.w[i] || out.h[i] <= 0;
+            if (sea) {
+                const bp = bathyPlan(padBox(box, Math.min(z, BATHY_Z)), z);
+                const bk = bp.tiles.map((t) => tileKey(t.z, t.x, t.y, 'aws'));
+                for (const k of bk) keys.add(k);
+                this.store.retain(new Set([...all, ...bk]));
+                bathymetry = this.store.loadAll(bp.tiles, 'aws').then((got) => {
+                    if (!got) return null;
+                    const r = sampleDepths(latLon, out.h.map((v, i) => (out.w[i] ? v : 0)), this.store.sampler(bp.z, 'aws'));
+                    return { ...r, z: bp.z, tiles: bp.tiles.length, loaded: got };
+                });
+            }
+        }
+        return out.valid ? { ...out, z, tiles: tiles.length, loaded, sources, detailTiles, landcover, bathymetry } : null;
     }
 
     /** { z, glo, aws } with each the [{ x, y, data }] the store still holds (an evicted tile is simply absent). */
