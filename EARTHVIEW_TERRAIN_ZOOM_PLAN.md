@@ -474,6 +474,13 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
 > mesh; on the browser cliff the edge sits at 8.66 km vs 8.56 for the mesh margin (truth 8.66),
 > scatter 43 vs 49 m — on SMOOTH ground the vertex margin was already close; the gain is ridges
 > the mesh cannot carry. Further rings keep the vertex margin. `?fineshadow=0` is the A/B.
+>
+> **MEASURED 2026-12-23 — 3.4 does NOT need the 15″ archive.** SRTM15+ V2.7 read by HTTP range from
+> Scripps against the z10 Terrain Tiles at the same points: in water < 50 m deep they agree to a
+> median 0.7–1.0 m (Keys, Palm Jumeirah, Tampa Bay; 0.7–1.2 m on SRTM15+'s MEASURED cells) and the
+> drawn fade moves by a median 0.013–0.020; the one big difference (Bahamas, ~126 m) is on a wall
+> deeper than the effect resolves. Publishing the archive (workflow `seafloor-srtm15`, by hand —
+> this session's token cannot dispatch it) is for the Sea Floor page's dives, not for EarthView.
 - **4.3 Cloud shadows on the ground** from the cloud volume's own optical depth (one copy of the
   cloud field; no second shadow model).
 
