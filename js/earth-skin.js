@@ -353,6 +353,10 @@ varying float vTerrShadow;         // 1 where a ridge blocks the Sun (per vertex
 // sunDiscVisible() (js/climalytix/sun-terrain.js SUN_DISC_GLSL, which the patch prepends).
 varying float vSunMargin;
 uniform float u_soft_shadow;       // 1 = the disc share per pixel, 0 = the 0/1 per-vertex mask (A/B)
+// The share of the sky the terrain leaves this ground (plan 4.2; js/earth-terrain-light.js
+// skyViewRings): it scales the diffuse skylight only — 1 on open flat ground.
+varying float vSkyView;
+uniform float u_ao_on;
 // Modelled drainage (js/earth-drainage.js: the Mars flow code on the patch's heights),
 // channel coverage in .a over the footprint. Drawn as WATER: river albedo + the glint path.
 uniform sampler2D u_river;
@@ -637,6 +641,9 @@ void main() {
     vec3  beam  = elBeamRel(muS);
     vec3  sky   = elSkyIrradiance(muS);
     float brdf  = 1.0;
+#ifdef EARTH_TERRAIN_DEM
+    sky *= mix(1.0, clamp(vSkyView, 0.0, 1.0), u_ao_on * u_terrain_light);
+#endif
 #ifdef EARTH_TERRAIN_DEM
     // A canopy is a volume of leaves, not paint: brighter with the Sun behind the camera, darker
     // looking toward it. The angles are taken about the TERRAIN normal; φ is the azimuth between

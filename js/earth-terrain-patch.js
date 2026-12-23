@@ -222,6 +222,7 @@ attribute float aShadow;           // 1 where a ridge blocks the Sun (Climalytix
 attribute float aSunMargin;        // Sun altitude − the terrain's horizon toward it (deg; plan 4.2)
 attribute vec2  aPatchUv;          // (east, north) 0→1 over the ring — the drainage texture's address
 attribute float aBathy;            // sea-floor depth under drawn sea level (m, 0 = land / unknown) — plan 3.4
+attribute vec2  aSkyView;          // (sky-view factor, the parent ring's) — js/earth-terrain-light.js skyViewRings
 // THE NESTED RINGS (js/earth-terrain-lod.js): near its outer edge a ring blends into the ring
 // outside it, so the two meet with no crack. aDemC / aDemGradC are the PARENT ring's height
 // (+ weight) and slope read at this vertex (sampleParent: exact at shared vertices, linear along
@@ -234,6 +235,7 @@ uniform vec3 u_center;             // the ring's centre vertex; position is an O
 
 varying vec2  vPatchUv;
 varying float vBathy;
+varying float vSkyView;            // the share of the sky the terrain leaves this ground (plan 4.2)
 varying float vMorph;              // the morph alpha, for the per-pixel detail slope's blend (EARTH_FRAG)
 varying vec3  vTEastW;             // world east / north tangents of this vertex's frame
 varying vec3  vTNorthW;
@@ -293,6 +295,7 @@ void main() {
     vSunMargin  = mix(aSunMargin, 90.0, aSkirt);   // a skirt is never shaded
     vPatchUv    = aPatchUv;
     vBathy      = aBathy * (1.0 - aSkirt);
+    vSkyView    = mix(mix(aSkyView.x, aSkyView.y, alpha), 1.0, aSkirt);
     vMorph      = alpha;
     vTEastW     = (modelMatrix * vec4(tEast, 0.0)).xyz;
     vTNorthW    = (modelMatrix * vec4(tNorth, 0.0)).xyz;
@@ -343,7 +346,7 @@ export class EarthTerrainPatch {
         segs = SEGS, activateSpanDeg = 18, maxLevels = MAX_LEVELS, pxPerCell = PX_PER_CELL,
         exaggeration = 1, skirtDepth = 0.02,
         heightSource = null, light = true, rivers = true, worker = true, detail = true, rtc = true,
-        lead = true, softShadow = true,
+        lead = true, softShadow = true, ao = true,
     }) {
         this._rtc = !!rtc;
         this._lead = !!lead;              // rings lead a low view (plan 3.3); false = camera-centred, the A/B                 // positions relative to each ring's centre (false = the A/B)
@@ -374,6 +377,9 @@ export class EarthTerrainPatch {
         this._lightBusy = false;
         this._drainDirty = false;
         this._drainBusy = false;
+        this._skyDirty = false;
+        this._skyBusy = false;
+        this.skyViewState = null;
         this._detailOn = !!detail;     // the per-pixel detail slope (js/earth-terrain-detail.js)
         this._detailBusy = false;
         this.detailState = null;
@@ -388,6 +394,7 @@ export class EarthTerrainPatch {
             u_wc_on:         { value: 1 },     // ESA WorldCover water from the detail texture's alpha (plan 4.4)
             u_mat_on:        { value: 1 },     // the canopy / snow BRDF from WorldCover (plan 4.4 slice 2)
             u_bathy_on:      { value: 1 },     // the view through the water by its depth (plan 3.4)
+            u_ao_on:         { value: ao ? 1 : 0 },   // the sky the terrain leaves (plan 4.2 sky view)
         };
         this._slots = [];
         for (let k = 0; k < maxLevels; k++) this._slots.push(this._makeSlot(k));
@@ -395,6 +402,10 @@ export class EarthTerrainPatch {
         this._jobs = inlineJobs;
         if (worker && typeof Worker !== 'undefined') {
             try { this._jobs = this._startWorker(); } catch (e) { this._jobs = inlineJobs; }
+            // The sky-view pass (~2 s for seven rings) gets a worker of its OWN, so it never
+            // queues the Sun's shadows behind it; with no worker it is not run at all (open sky)
+            // — two seconds on the page's thread is a freeze, not a feature.
+            try { this._skyJobs = this._startWorker(); } catch (e) { this._skyJobs = null; }
         }
 
         this._onFootprint = this._onFootprint.bind(this);
@@ -471,7 +482,7 @@ export class EarthTerrainPatch {
             if (ev.data.error) p.reject(new Error(ev.data.error)); else p.resolve(ev.data.result);
         };
         w.onerror = fail;
-        this._worker = w;
+        (this._workers ||= []).push(w);
         return {
             run: (job) => dead ? inlineJobs.run(job) : new Promise((resolve, reject) => {
                 const id = ++seq;
@@ -698,6 +709,7 @@ export class EarthTerrainPatch {
         g.setAttribute('aShadow',  new THREE.BufferAttribute(new Float32Array(n), 1));
         g.setAttribute('aSunMargin', new THREE.BufferAttribute(new Float32Array(n).fill(90), 1));
         g.setAttribute('aBathy',   new THREE.BufferAttribute(new Float32Array(n), 1));
+        g.setAttribute('aSkyView', new THREE.BufferAttribute(new Float32Array(2 * n).fill(1), 2));
         g.setIndex(new THREE.BufferAttribute(gridIndex(l.segs, null), 1));
         const old = s.geo;
         s.mesh.geometry = g; s.geo = g;
@@ -716,6 +728,8 @@ export class EarthTerrainPatch {
         const h = Float32Array.from(r.h.subarray(0, n)), w = Float32Array.from(r.w.subarray(0, n));
         s.geo.attributes.aDem.array.set(h); s.geo.attributes.aDemW.array.set(w);
         s.geo.attributes.aDem.needsUpdate = true; s.geo.attributes.aDemW.needsUpdate = true;
+        // New ground, open sky until skyViewRings lands for it (never the previous ground's AO).
+        s.geo.attributes.aSkyView.array.fill(1); s.geo.attributes.aSkyView.needsUpdate = true;
         // What the mesh draws as ground: max(0, h) per vertex (bathymetry is not drawn), for the
         // camera's floor (groundHeightAt).
         s.groundM = new Float32Array(n);
@@ -763,8 +777,9 @@ export class EarthTerrainPatch {
         }
         this._summariseDem(on);
         this._topo++;
-        this._lightDirty = true; this._drainDirty = true;
+        this._lightDirty = true; this._drainDirty = true; this._skyDirty = true;
         this._runDrain();
+        this._runSky();
         this._syncDetail();
         this._runDetail();
     }
@@ -1003,6 +1018,35 @@ export class EarthTerrainPatch {
 
     _box(l) { return { latMin: l.latMin, latMax: l.latMax, lonMin: l.lonMin, lonSpan: l.lonSpan, segs: l.segs }; }
 
+    // ── the sky-view factor: per ring, coarse → fine, each taking its parent's horizon ───────
+    setAOEnabled(on) { this._shared.u_ao_on.value = on ? 1 : 0; }
+    get aoEnabled() { return this._shared.u_ao_on.value > 0.5; }
+
+    _runSky() {
+        if (this._skyBusy || !this._skyDirty) return;
+        if (!this._skyJobs) { this.skyViewState = { state: 'no-worker' }; return; }
+        const on = this._slots.filter((s) => s.plan && s.dem).reverse();
+        if (!on.length) return;
+        this._skyBusy = true; this._skyDirty = false;
+        const topo = this._topo, t0 = performance.now();
+        this._skyJobs.run({ kind: 'skyRings', rings: on.map((s) => ({ h: s.dem.h, w: s.dem.w, box: this._box(s.plan) })) })
+            .then((res) => {
+                this._skyBusy = false;
+                if (topo !== this._topo) { this._skyDirty = true; this._runSky(); return; }
+                on.forEach((s, i) => {
+                    const a = s.geo.attributes.aSkyView;
+                    a.array.set(res.rings[i].view); a.needsUpdate = true;
+                });
+                const fine = res.rings[res.rings.length - 1];
+                this.skyViewState = {
+                    rings: on.length, min: Math.min(...res.rings.map((r) => r.min)),
+                    fineMean: fine.mean, fineMin: fine.min, ms: performance.now() - t0,
+                };
+                if (this._skyDirty) this._runSky();
+            })
+            .catch(() => { this._skyBusy = false; this.skyViewState = { state: 'error' }; });
+    }
+
     // ── drainage: per ring, coarse → fine, each ring handing the next the water it routes in ──
     _runDrain() {
         if (this._drainBusy || !this._drainDirty) return;
@@ -1076,7 +1120,7 @@ export class EarthTerrainPatch {
 
     dispose() {
         document.removeEventListener('focus-footprint-change', this._onFootprint);
-        this._worker?.terminate();
+        for (const w of this._workers || []) w.terminate();
         for (const s of this._slots) {
             this._parent.remove(s.mesh);
             s.geo.dispose(); s.mat.dispose(); s.riverTex?.dispose();

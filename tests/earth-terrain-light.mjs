@@ -210,7 +210,7 @@ ok('cost at the shipped mesh measured');
     const patch = readFileSync(new URL('../js/earth-terrain-patch.js', import.meta.url), 'utf8');
     const page = readFileSync(new URL('../earth.html', import.meta.url), 'utf8');
     // The hook lives in EARTH_FRAG behind the define …
-    assert.equal((skin.match(/#ifdef EARTH_TERRAIN_DEM/g) || []).length, 7, 'EARTH_FRAG: declarations, normal, shadow, drainage (js/earth-drainage.js), the cloud-shadow map without the legacy shade (js/cloud-shadow-map.js), WorldCover water (js/worldcover.js) and the canopy BRDF (js/earth-canopy-brdf.js)');
+    assert.equal((skin.match(/#ifdef EARTH_TERRAIN_DEM/g) || []).length, 8, 'EARTH_FRAG: declarations, normal, shadow, drainage (js/earth-drainage.js), the cloud-shadow map without the legacy shade (js/cloud-shadow-map.js), WorldCover water (js/worldcover.js), the canopy BRDF (js/earth-canopy-brdf.js) and the sky-view factor');
     // … which only the patch material sets: the globe and the six other pages compile the same text as before.
     assert.ok(!/#define EARTH_TERRAIN_DEM/.test(skin), 'earth-skin.js never defines it');
     assert.ok(!/EARTH_TERRAIN_DEM/.test(page), 'earth.html never defines it');
@@ -394,6 +394,80 @@ ok('the light hook is the patch’s alone; its GLSL normal is terrainNormal');
     console.log(`    (floor ${HORIZON_WINDOW_DEG}° under the Sun: ${edges} shadow edges, the largest moved ${moved.toFixed(3)} cell)`);
     assert.ok(edges > 100 && moved < 0.2, `the floor moves an edge by ${moved.toFixed(3)} cell`);
     ok(`the ${HORIZON_WINDOW_DEG}° floor under the Sun moves no shadow edge by more than ${moved.toFixed(3)} cell (${edges} edges)`);
+}
+
+// ── 11. The sky the terrain leaves (plan 4.2, horizon AO) ──────────────────
+{
+    const { skyViewRings, SKY_VIEW } = await import('../js/earth-terrain-light.js');
+    const M = 111_195;
+    // A ring at the equator (cos φ = 1) whose heights are f(x_east_m, y_north_m).
+    const ringOf = (segs, spanDeg, f, lat0 = 0, lon0 = 0) => {
+        const box = { latMin: lat0 - spanDeg / 2, latMax: lat0 + spanDeg / 2, lonMin: lon0 - spanDeg / 2, lonSpan: spanDeg, segs };
+        const nv = segs + 1, h = new Float32Array(nv * nv), w = new Float32Array(nv * nv).fill(1);
+        for (let i = 0; i < nv; i++) for (let j = 0; j < nv; j++) {
+            const y = (box.latMin + i * spanDeg / segs - lat0) * M, x = (box.lonMin + j * spanDeg / segs - lon0) * M;
+            h[i * nv + j] = f(x, y);
+        }
+        return { h, w, box };
+    };
+    const centre = (r) => { const nv = r.box.segs + 1, c = (nv * nv - 1) / 2; return c; };
+    const V = (res, i, k) => res.rings[i].view[2 * k];
+    const opt = { curvature: false };
+
+    // (a) Flat open ground is exactly 1, everywhere.
+    {
+        const r = ringOf(64, 0.05, () => 1234);
+        const res = skyViewRings([r], opt);
+        assert.ok(res.rings[0].view.every((v) => v === 1), 'flat ground: V = 1 at every vertex');
+    }
+    // (b) A node on an infinite plane of slope α reads the tilted surface's own view factor (1 + cos α)/2.
+    let worstPlane = 0;
+    for (const aDeg of [10, 25, 40]) {
+        const t = Math.tan(aDeg * D2R);
+        const r = ringOf(64, 0.05, (x) => 2000 + t * x);
+        const v = V(skyViewRings([r], opt), 0, centre(r)), want = (1 + Math.cos(aDeg * D2R)) / 2;
+        worstPlane = Math.max(worstPlane, Math.abs(v - want));
+    }
+    assert.ok(worstPlane < 2e-3, `plane: |V − (1+cos α)/2| ${worstPlane.toExponential(2)}`);
+    // (c) The floor of an infinite V-trough whose walls rise at β reads cos β.
+    let worstTrough = 0, trough40 = 0;
+    for (const bDeg of [20, 40, 60]) {
+        const t = Math.tan(bDeg * D2R);
+        const r = ringOf(64, 0.05, (x) => 1500 + t * Math.abs(x));
+        const v = V(skyViewRings([r], opt), 0, centre(r));
+        worstTrough = Math.max(worstTrough, Math.abs(v - Math.cos(bDeg * D2R)));
+        if (bDeg === 40) trough40 = v;
+    }
+    assert.ok(worstTrough < 5e-3, `trough floor: |V − cos β| ${worstTrough.toExponential(2)}`);
+    ok(`sky view: flat ground exactly 1; a slope reads (1 + cos α)/2 to ${worstPlane.toExponential(1)}; a V-trough floor cos β to ${worstTrough.toExponential(1)} (β 40°: ${trough40.toFixed(4)} vs ${Math.cos(40 * D2R).toFixed(4)}), ${SKY_VIEW.azimuths} azimuths`);
+
+    // (d) THE RINGS: a valley wider than the finest ring. Alone, the finest ring sees open sky at
+    //     the valley floor (the control); with its parent's horizon it sees the walls, and agrees
+    //     with the parent at the shared ground.
+    {
+        const t = Math.tan(35 * D2R), W = 1500;
+        const f = (x) => 800 + t * Math.max(0, Math.abs(x) - W);
+        const fine = ringOf(128, 0.02, f), coarse = ringOf(128, 0.08, f);
+        const alone = V(skyViewRings([fine], opt), 0, centre(fine));
+        const both = skyViewRings([coarse, fine], opt);
+        const withParent = V(both, 1, centre(fine)), parentHere = V(both, 0, centre(coarse));
+        assert.equal(alone, 1, 'control: the finest ring alone cannot see walls outside it');
+        assert.ok(withParent < 0.97, `with its parent the valley floor is shaded (V ${withParent.toFixed(3)})`);
+        assert.ok(Math.abs(withParent - parentHere) < 0.01, `the two rings agree at the shared ground (${withParent.toFixed(4)} vs ${parentHere.toFixed(4)})`);
+        assert.ok(Math.abs(both.rings[1].view[2 * centre(fine) + 1] - parentHere) < 1e-6, 'viewC is the parent\'s V at the vertex (the morph target)');
+        ok(`a 3 km valley floor in a 2.2 km ring: V ${alone} alone (control), ${withParent.toFixed(3)} with its parent's horizon (parent ${parentHere.toFixed(3)})`);
+    }
+    // (e) Cost: the shipped clipmap (7 rings of 256 cells) over real-looking relief, in the worker.
+    {
+        const rings = [6, 5, 4, 3, 2, 1, 0].map((k) => ringOf(256, 0.01 * 2 ** k,
+            (x, y) => 2000 + 800 * Math.sin(y / 9000) * Math.cos(x / 8000) + 200 * Math.sin(y / 700 + x / 900), 39.5, -105.5));
+        const t0 = performance.now();
+        const res = skyViewRings(rings);
+        const ms = performance.now() - t0;
+        console.log(`MEASURE terrain_sky_view_7_rings_ms ${ms.toFixed(0)}`);
+        assert.ok(res.rings.every((r) => r.min > 0.2 && r.min <= 1), 'V stays in (0.2, 1]');
+        ok(`cost: 7 rings of 256 cells ${ms.toFixed(0)} ms in the worker (once per change of heights, never per Sun move)`);
+    }
 }
 
 console.log(`earth-terrain-light: ${pass} checks passed`);

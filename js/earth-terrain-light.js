@@ -238,3 +238,92 @@ export function sunMoved(a, b, minDeg = 0.1) {
         ((Math.hypot(...a) || 1) * (Math.hypot(...b) || 1));
     return Math.acos(Math.max(-1, Math.min(1, c))) * R2D > minDeg;
 }
+
+// ── THE SKY THE TERRAIN LEAVES (plan 4.2, horizon AO) ─────────────────────────────────────────
+/**
+ * How much of the sky each vertex sees — the SKY-VIEW FACTOR, which scales the diffuse skylight
+ * (EARTH_FRAG's `sky`): a valley floor between two walls is lit by the strip of sky between them,
+ * a ridge top by all of it. It is Sun-independent, so it is computed when the HEIGHTS change,
+ * never when the Sun moves.
+ *
+ *   V = (1/N) Σ_k cos² e_k        e_k = the terrain's horizon at azimuth k, floored at 0
+ *
+ * the isotropic sky's irradiance on a HORIZONTAL receiver under that horizon (an N-point
+ * quadrature of (1/2π)∮cos²e dφ). Flat open ground is exactly 1. Two identities the node gate
+ * holds it to: a node ON an infinite plane of slope α reads (1 + cos α)/2 — the tilted surface's
+ * own isotropic view factor, so the plane's slope enters through its own horizon and no separate
+ * slope term is needed (EARTH_FRAG's sky has none) — and the floor of an infinite V-trough whose
+ * walls rise at β reads cos β. Over real terrain the horizontal-receiver weighting is an
+ * APPROXIMATION for a tilted facet (disclosed).
+ *
+ * THE RINGS: each ring marches only SKY_VIEW.steps of its own cells (sparse, to 48) (a LOCAL horizon — the
+ * full march to its edge cost seconds per ring), and every ring below the coarsest takes, per
+ * azimuth, the larger of its own horizon and its PARENT's at the same ground point (the parent's
+ * already holds its own parent's), so a valley floor in the finest ring is shaded by walls three
+ * rings out. Both are estimates of one horizon; the finer sees near features the coarser smooths.
+ * `viewC` is the parent's V at each vertex, which the vertex shader morphs to in the ring's
+ * outer band exactly as it does the slope.
+ *
+ * @param rings coarse → fine, each { h, w, box }   (consecutive rings of one clipmap)
+ * @returns {{ rings: { view:Float32Array, min:number, mean:number }[] }}  view = (V, V_parent) per vertex
+ */
+// The march: 12 step multiples out to 48 cells, denser near the node (a horizon's angle changes
+// fastest close in). Every cell to 48 cost ~1 s per ring (measured); this ~0.25 s.
+export const SKY_VIEW = { azimuths: 12, steps: [1, 2, 3, 4, 6, 8, 11, 15, 20, 27, 36, 48] };
+
+export function skyViewRings(rings, { azimuths = SKY_VIEW.azimuths, steps = SKY_VIEW.steps, curvature = true } = {}) {
+    const out = [];
+    let parent = null;                                 // { box, hz: Float32Array[] per azimuth (patch order), V }
+    for (const r of rings) {
+        const g = patchGrid(r.h, r.w, r.box);
+        const nv = r.box.segs + 1, n = nv * nv;
+        const hz = [];
+        for (let a = 0; a < azimuths; a++) {
+            const H = horizonGrid(g, (360 * a) / azimuths, { curvature, floorDeg: 0, refine: 1, steps });
+            const t = new Float32Array(n);
+            for (let i = 0; i < nv; i++) {
+                const row = (r.box.segs - i) * nv;
+                for (let j = 0; j < nv; j++) { const e = H[row + j]; t[i * nv + j] = Number.isNaN(e) ? 0 : e; }
+            }
+            if (parent) {
+                const pa = parent.hz[a];
+                for (let k = 0; k < n; k++) {
+                    const p = sampleRing(parent.box, pa, r.box, k);
+                    if (p > t[k]) t[k] = p;
+                }
+            }
+            hz.push(t);
+        }
+        const view = new Float32Array(2 * n);
+        let min = 1, sum = 0;
+        for (let k = 0; k < n; k++) {
+            let v = 0;
+            for (let a = 0; a < azimuths; a++) { const c = Math.cos(hz[a][k] * D2R); v += c * c; }
+            v /= azimuths;
+            view[2 * k] = v;
+            view[2 * k + 1] = parent ? sampleRing(parent.box, parent.V, r.box, k) : v;
+            if (v < min) min = v; sum += v;
+        }
+        const V = new Float32Array(n);
+        for (let k = 0; k < n; k++) V[k] = view[2 * k];
+        out.push({ view, min, mean: sum / n });
+        parent = { box: r.box, hz, V };
+    }
+    return { rings: out };
+}
+
+/** The parent ring's per-vertex value (patch order) bilinear at the child's vertex k; held at its edge. */
+function sampleRing(pb, vals, cb, k) {
+    const cn = cb.segs + 1, ci = Math.floor(k / cn), cj = k - ci * cn;
+    const lat = cb.latMin + (ci * (cb.latMax - cb.latMin)) / cb.segs;
+    let dlon = cb.lonMin + (cj * cb.lonSpan) / cb.segs - pb.lonMin;
+    dlon = ((dlon % 360) + 540) % 360 - 180;
+    if (dlon < -1e-9 && dlon + 360 <= pb.lonSpan + 1e-9) dlon += 360;
+    const pn = pb.segs + 1;
+    const fi = Math.max(0, Math.min(pb.segs, ((lat - pb.latMin) / (pb.latMax - pb.latMin)) * pb.segs));
+    const fj = Math.max(0, Math.min(pb.segs, (dlon / pb.lonSpan) * pb.segs));
+    const i0 = Math.min(pb.segs - 1, Math.floor(fi)), j0 = Math.min(pb.segs - 1, Math.floor(fj));
+    const a = fi - i0, b = fj - j0;
+    return vals[i0 * pn + j0] * (1 - a) * (1 - b) + vals[i0 * pn + j0 + 1] * (1 - a) * b
+         + vals[(i0 + 1) * pn + j0] * a * (1 - b) + vals[(i0 + 1) * pn + j0 + 1] * a * b;
+}

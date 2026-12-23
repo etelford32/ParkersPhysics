@@ -107,9 +107,12 @@ export function shadowGrid(g, sun, { curvature = true, occluders = null } = {}) 
  * march to roughly shadowGrid's cost. `refine` (default 8) re-reads the best step's
  * neighbourhood at 1/8 of a step; `refine: 1` is shadowGrid's own march exactly (gated).
  * EarthView's terrain rings (js/earth-terrain-light.js) turn it into a soft, per-pixel shadow.
+ * `steps` (default: every step, unlimited) is an increasing list of step multiples to march
+ * instead — a LOCAL, sparse horizon for EarthView's sky-view factor, whose outer rings supply
+ * the far one. (The refine pass is for the Sun's edge; pass `refine: 1` with it.)
  * @returns {Float32Array} angle per node (row 0 = north), NaN where there is no terrain
  */
-export function horizonGrid(g, azimuthDeg, { curvature = true, occluders = null, floorDeg = 0, refine = 8 } = {}) {
+export function horizonGrid(g, azimuthDeg, { curvature = true, occluders = null, floorDeg = 0, refine = 8, steps = null } = {}) {
     const n = g.nRows * g.nCols, out = new Float32Array(n);
     const og = occluders ? { ...g, values: occluders } : g;
     const at = sampler(og), zMax = gridMax(og);
@@ -129,7 +132,8 @@ export function horizonGrid(g, azimuthDeg, { curvature = true, occluders = null,
                 const z = at(fi, fj), d = s * step;
                 return Number.isNaN(z) ? -Infinity : (z - z0 - (curvature ? d * d / (2 * R_EARTH) : 0)) / d;
             };
-            for (let s = 1; ; s++) {
+            for (let q = 1; steps ? q <= steps.length : true; q++) {
+                const s = steps ? steps[q - 1] : q;   // `steps`: a LOCAL, sparse march (EarthView's sky view)
                 const d = s * step;
                 if ((zMax - z0) / d <= best) break;          // nothing left in the grid can beat it
                 const fi = i + s * di, fj = j + s * dj;

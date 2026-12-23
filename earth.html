@@ -5562,6 +5562,9 @@ try {
         // Soft per-pixel shadows from the terrain's horizon toward the Sun (plan 4.2);
         // ?softshadow=0 is the A/B — the 0/1 shadow mask per vertex.
         softShadow: new URLSearchParams(location.search).get('softshadow') !== '0',
+        // The share of the sky the terrain leaves each point (plan 4.2 horizon AO): darkens
+        // the skylight in valleys. ?ao=0 is the A/B — open sky everywhere.
+        ao: new URLSearchParams(location.search).get('ao') !== '0',
     });
     // Real elevation per vertex, through the shared tile store. A dead tile
     // route leaves the calibrated global map standing in — never fatal.
@@ -5594,6 +5597,8 @@ window.__evTerrain = () => ({
     setLight: (on) => terrainPatch?.setLightEnabled(on),
     softShadow: terrainPatch?.softShadow ?? null,
     setSoftShadow: (on) => terrainPatch?.setSoftShadow(on),
+    ao: terrainPatch ? { enabled: terrainPatch.aoEnabled, ...(terrainPatch.skyViewState || {}) } : null,
+    setAO: (on) => terrainPatch?.setAOEnabled(on),
     rivers: terrainPatch ? { enabled: terrainPatch.riversEnabled, ...(terrainPatch.riverState || {}) } : null,
     // The nested rings on screen, finest first (cell, reach, tile zoom, sources).
     levels: terrainPatch?.levels ?? [],

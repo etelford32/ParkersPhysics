@@ -9,7 +9,7 @@
  * js/earth-drainage.js) and returns their arrays. js/earth-terrain-patch.js runs the very same
  * functions inline when a Worker cannot be made, so the two paths cannot disagree.
  */
-import { lightAttributes, externalHorizon } from './earth-terrain-light.js';
+import { lightAttributes, externalHorizon, skyViewRings } from './earth-terrain-light.js';
 import { drainageNetwork, cellAreaKm2 } from './earth-drainage.js';
 import { parentInflow, holeFor } from './earth-terrain-lod.js';
 import { detailTexture } from './earth-terrain-detail.js';
@@ -45,6 +45,11 @@ export function runTerrainJob(job) {
             out.push(one.result); transfer.push(...one.transfer);
         }
         return { result: { rings: out }, transfer };
+    }
+    // THE SKY-VIEW FACTOR (plan 4.2): coarse → fine, each ring taking its parent's horizon.
+    if (job.kind === 'skyRings') {
+        const res = skyViewRings(job.rings);
+        return { result: res, transfer: res.rings.map((r) => r.view.buffer) };
     }
     if (job.kind === 'drainRings') {
         // Each ring is handed the water its parent (the ring before it in the list) routes in.

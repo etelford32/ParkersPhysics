@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-valley-shade', date: '2026-12-23', pr: null,
+      title: 'EarthView: valleys see less of the sky', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'On the 3D terrain, a valley floor between two steep walls is now lit only by the strip of sky between them, and a ridge top by all of it. EarthView works out how much of the sky each point can see from the real elevation, so the soft light from the sky fades into gorges and hollows while direct sunlight is drawn as before.',
+      highlights: [
+          'Open flat ground is unchanged; only the light from the sky is reduced, never the Sun.',
+          'Walls well outside the sharpest part of the view still count, read from the coarser terrain around it.',
+          'Add ?ao=0 to the address to compare with the old view.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-water-depth', date: '2026-12-23', pr: null,
       title: 'EarthView: shallow seas look shallow from an angle', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',

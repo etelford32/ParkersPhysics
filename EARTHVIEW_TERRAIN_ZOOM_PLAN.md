@@ -441,8 +441,28 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
 > march stops 16° under the Sun (`HORIZON_WINDOW_DEG`; moves no edge > 0.143 cell, measured).
 > Cost: ~110–130 ms per 257² ring at a low Sun (was ~50), ~20 ms at midday — worker side.
 > `?softshadow=0` / `__evTerrain().setSoftShadow(false)` is the A/B and the browser control. STILL
-> OPEN: horizon AO (needs the multi-azimuth map) and a texture so the shadow is finer than the
-> mesh (the 16-sampler limit — the margin rides a vertex attribute for that reason).
+> OPEN: a texture so the shadow is finer than the mesh (the 16-sampler limit — the margin rides a
+> vertex attribute for that reason).
+>
+> **STATUS 2026-12-23 — 4.2 SLICE 2 BUILT: horizon AO, the sky the terrain leaves.**
+> `skyViewRings` (`js/earth-terrain-light.js`) gives every vertex its SKY-VIEW FACTOR
+> V = (1/N)Σ cos² e_k over N = 12 azimuths of Climalytix `horizonGrid` (floor 0, refine 1, a new
+> additive `steps` option: a SPARSE local march of 12 step multiples to 48 cells — every cell to
+> 48 cost ~1 s per ring), the isotropic sky on a horizontal receiver under that horizon. It
+> multiplies EARTH_FRAG's skylight only (`aSkyView` vec2 → `vSkyView`, morphed to the parent's V in
+> the outer band like the slope; skirts 1); the beam is untouched. Identities, gated
+> (`tests/earth-terrain-light.mjs` §11): flat ground exactly 1; a node on a plane of slope α reads
+> (1 + cos α)/2 (4e-6) — the tilted surface's own view factor, so the slope needs no separate term;
+> a V-trough floor reads cos β (1.4e-3). THE RINGS: each ring takes, per azimuth, the larger of
+> its own horizon and its PARENT's at the same ground (the parent's already holds its parent's), so
+> a valley wider than the finest ring still shades its floor — alone, that ring reads 1 (the
+> control). Sun-independent: computed once per change of heights, ~2.2 s for seven rings, in a
+> worker of its OWN (it must never queue the Sun's shadows behind it; no worker ⇒ not run, open
+> sky). New heights reset to 1 until it lands. LIMITS: the horizontal-receiver weighting is an
+> approximation on a tilted facet; mesh resolution; the sparse march can miss a notch narrower
+> than its step. `?ao=0` / `__evTerrain().setAO(false)` is the A/B; browser gate
+> `tests/earth-terrain-ao.spec.js` (a planted N–S valley, the Sun along it: floor darker, upland
+> unchanged).
 - **4.3 Cloud shadows on the ground** from the cloud volume's own optical depth (one copy of the
   cloud field; no second shadow model).
 
