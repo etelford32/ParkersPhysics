@@ -353,6 +353,10 @@ varying float vTerrShadow;         // 1 where a ridge blocks the Sun (per vertex
 // sunDiscVisible() (js/climalytix/sun-terrain.js SUN_DISC_GLSL, which the patch prepends).
 varying float vSunMargin;
 uniform float u_soft_shadow;       // 1 = the disc share per pixel, 0 = the 0/1 per-vertex mask (A/B)
+// The finest rings' margin marched on the DETAIL grid (plan 4.2 slice 3), 16 bits in B/A of the
+// material texture u_tmat (fineMargin, FINE_MARGIN_GLSL from js/earth-terrain-light.js).
+uniform float u_tshd_on;
+uniform float u_fine_shd_on;
 // The share of the sky the terrain leaves this ground (plan 4.2; js/earth-terrain-light.js
 // skyViewRings): it scales the diffuse skylight only — 1 on open flat ground.
 varying float vSkyView;
@@ -636,6 +640,12 @@ void main() {
     // A ridge between this ground and the Sun takes the direct beam (and the
     // glint on a shaded lake); the sky still lights it.
     float tShade = u_soft_shadow > 0.5 ? 1.0 - sunDiscVisible(vSunMargin) : vTerrShadow;
+    if (u_soft_shadow > 0.5 && u_tshd_on * u_fine_shd_on > 0.5) {
+        // Finer than the mesh; it hands over to the vertex margin across the morph band, as the
+        // detail slope does, so the ring meets the next coarser one on the same shadow.
+        float fm = fineMargin(texture2D(u_tmat, detailTexel(vPatchUv, u_tdet_cells)).ba);
+        tShade = mix(1.0 - sunDiscVisible(fm), tShade, vMorph);
+    }
     block *= 1.0 - tShade * u_terrain_light;
 #endif
     vec3  beam  = elBeamRel(muS);

@@ -132,7 +132,9 @@ export function detailTexture(box, tiles, { factor = DETAIL } = {}) {
             if (sn > 0.5) lcSnow++;
         }
     }
-    return { tex, size: d.box.segs + 1, cells: d.box.segs, valid: d.valid, n, withSlope,
+    // The heights themselves go back too: the finest rings' shadows are marched on them
+    // (js/earth-terrain-light.js detailHorizon, plan 4.2 slice 3).
+    return { tex, size: d.box.segs + 1, cells: d.box.segs, valid: d.valid, n, withSlope, h: d.h, w: d.w, box: d.box,
         mat, landcover: lc ? { known: lcKnown, water: lcWater, tree: lcTree, snow: lcSnow } : null };
 }
 

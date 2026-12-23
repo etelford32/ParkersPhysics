@@ -63,7 +63,7 @@
  */
 
 import { GEO_GLSL } from './geo/coords.glsl.js';
-import { sunMoved } from './earth-terrain-light.js';
+import { sunMoved, FINE_SHADOW, fineMarginBytes, FINE_MARGIN_GLSL } from './earth-terrain-light.js';
 import { segmentStroke, riverMetresPerPx } from './earth-drainage.js';
 import {
     SEGS, PX_PER_CELL, MAX_LEVELS, MORPH_BAND, planClipmap, holeFor, sampleParent,
@@ -346,7 +346,7 @@ export class EarthTerrainPatch {
         segs = SEGS, activateSpanDeg = 18, maxLevels = MAX_LEVELS, pxPerCell = PX_PER_CELL,
         exaggeration = 1, skirtDepth = 0.02,
         heightSource = null, light = true, rivers = true, worker = true, detail = true, rtc = true,
-        lead = true, softShadow = true, ao = true,
+        lead = true, softShadow = true, ao = true, fineShadow = true,
     }) {
         this._rtc = !!rtc;
         this._lead = !!lead;              // rings lead a low view (plan 3.3); false = camera-centred, the A/B                 // positions relative to each ring's centre (false = the A/B)
@@ -395,6 +395,7 @@ export class EarthTerrainPatch {
             u_mat_on:        { value: 1 },     // the canopy / snow BRDF from WorldCover (plan 4.4 slice 2)
             u_bathy_on:      { value: 1 },     // the view through the water by its depth (plan 3.4)
             u_ao_on:         { value: ao ? 1 : 0 },   // the sky the terrain leaves (plan 4.2 sky view)
+            u_fine_shd_on:   { value: fineShadow ? 1 : 0 },   // shadows on the detail grid (plan 4.2 slice 3)
         };
         this._slots = [];
         for (let k = 0; k < maxLevels; k++) this._slots.push(this._makeSlot(k));
@@ -429,6 +430,7 @@ export class EarthTerrainPatch {
             u_tdet_pon:   { value: 0 },
             u_tmat:       { value: blank },     // this ring's tree / snow fractions (R, G)
             u_tmat_has:   { value: 0 },
+            u_tshd_on:    { value: 0 },         // B/A of u_tmat hold this ring's fine shadow margin
         });
         const mat = new THREE.ShaderMaterial({
             vertexShader:   TERRAIN_VERT,
@@ -463,7 +465,7 @@ export class EarthTerrainPatch {
     _detailFrag() {
         const anchor = 'const vec3 RIVER_ALBEDO';
         if (!this._frag.includes(anchor)) throw new Error('EARTH_FRAG terrain hook moved: the detail lookup has no anchor');
-        return this._frag.replace(anchor, DETAIL_GLSL + SUN_DISC_GLSL + WC_ALPHA_GLSL + CANOPY_BRDF_GLSL + WATER_DEPTH_GLSL + anchor);
+        return this._frag.replace(anchor, DETAIL_GLSL + SUN_DISC_GLSL + WC_ALPHA_GLSL + CANOPY_BRDF_GLSL + WATER_DEPTH_GLSL + FINE_MARGIN_GLSL + anchor);
     }
 
     _startWorker() {
@@ -816,8 +818,12 @@ export class EarthTerrainPatch {
         s.detailTex?.dispose();
         s.detailTex = tex; s.detailCells = res.cells;
         s.matTex?.dispose(); s.matTex = null;
-        if (res.mat) {
-            const m = new THREE.DataTexture(res.mat, res.size, res.size, THREE.RGBAFormat, THREE.UnsignedByteType);
+        // ALWAYS a material texture now: R/G the canopy (zero without land cover — u_tmat_has says
+        // whether there is any), B/A the fine shadow margin the light pass writes (plan 4.2 slice 3).
+        s.matHas = !!res.mat; s.fineOn = false;
+        s.fineDem = res.h ? { h: res.h, w: res.w, box: res.box, dem: s.detailFor } : null;
+        {
+            const m = new THREE.DataTexture(res.mat || new Uint8Array(res.size * res.size * 4), res.size, res.size, THREE.RGBAFormat, THREE.UnsignedByteType);
             m.minFilter = THREE.LinearFilter; m.magFilter = THREE.LinearFilter;
             m.wrapS = m.wrapT = THREE.ClampToEdgeWrapping;
             m.generateMipmaps = false; m.flipY = false;
@@ -825,10 +831,11 @@ export class EarthTerrainPatch {
             s.matTex = m;
         }
         s.detailInfo = { valid: res.valid, n: res.n, withSlope: res.withSlope, landcover: res.landcover ?? null };
+        if (s.k < FINE_SHADOW.rings) this._lightDirty = true;      // march its shadow on the new grid
     }
 
     _clearDetail(s) {
-        s.detailTex?.dispose(); s.matTex?.dispose(); s.matTex = null;
+        s.detailTex?.dispose(); s.matTex?.dispose(); s.matTex = null; s.matHas = false; s.fineOn = false; s.fineDem = null;
         s.detailTex = null; s.detailFor = null; s.detailWant = null; s.detailInfo = null;
     }
 
@@ -842,7 +849,8 @@ export class EarthTerrainPatch {
             U.u_tdet_cells.value = has ? s.detailCells : 1;
             U.u_tdet_on.value = has && this._detailOn ? 1 : 0;
             U.u_tmat.value = has && s.matTex ? s.matTex : s.blank;
-            U.u_tmat_has.value = has && s.matTex && this._detailOn ? 1 : 0;
+            U.u_tmat_has.value = has && s.matTex && s.matHas && this._detailOn ? 1 : 0;
+            U.u_tshd_on.value = has && s.matTex && s.fineOn && this._detailOn ? 1 : 0;
             const parent = this._slots[s.k + 1];
             const link = has && parent?.plan && parent.detailTex && holeFor(parent.plan, s.plan);
             U.u_tdet_p.value = link ? parent.detailTex : s.blank;
@@ -1013,12 +1021,49 @@ export class EarthTerrainPatch {
             if (night) { shaded = 0; lit = 0; }
             this._lightSun = sun; this._lightAt = performance.now();
             this.lightState = { sun: sunAA, night, shaded, lit, withSlope, rings: on.length, ms: performance.now() - t0 };
+            this._fineDirty = true;
+            this._runFineShadow(sun, topo);
         }).catch(() => { this._lightBusy = false; this._lightSun = sun; this._lightAt = performance.now(); });
     }
 
     _box(l) { return { latMin: l.latMin, latMax: l.latMax, lonMin: l.lonMin, lonSpan: l.lonSpan, segs: l.segs }; }
 
     // ── the sky-view factor: per ring, coarse → fine, each taking its parent's horizon ───────
+    // ── the finest rings' shadow on their DETAIL grid (plan 4.2 slice 3) ─────────────────────
+    /** After a vertex light pass: march the finest rings' detail heights toward the same Sun on
+     *  the second worker, then write the margin (own fine horizon vs the horizon the vertex pass
+     *  handed in from outside) into B/A of each ring's material texels. No worker ⇒ not run. */
+    _runFineShadow(sun, topo) {
+        if (this._fineBusy || !this._fineDirty || !this._skyJobs || !this._detailOn) return;
+        const rings = this._slots.filter((s) => s.plan && s.dem && s.k < FINE_SHADOW.rings && s.light
+            && s.matTex && s.fineDem && s.fineDem.dem === s.dem && s.detailFor === s.dem);
+        if (!rings.length) return;
+        this._fineBusy = true; this._fineDirty = false;
+        const t0 = performance.now();
+        const hand = rings.map((s) => ({ s, light: s.light, inh: s.inheritedH, dem: s.dem }));
+        this._skyJobs.run({ kind: 'fineShadow', sun, rings: rings.map((s) => ({ h: s.fineDem.h, w: s.fineDem.w, box: s.fineDem.box })) })
+            .then((res) => {
+                this._fineBusy = false;
+                // A newer Sun since the request is applied anyway (the next pass is already dirty and
+                // follows); only a new layout makes the result meaningless.
+                if (topo !== this._topo) { this._fineDirty = true; this._runFineShadow(this._lightSun, this._topo); return; }
+                hand.forEach(({ s, light, inh, dem }, i) => {
+                    if (s.dem !== dem || !s.matTex || s.fineDem?.dem !== dem) return;
+                    const alt = light.sun?.altitudeDeg ?? -90;
+                    fineMarginBytes(s.matTex.image.data, res.rings[i], alt, light.night, inh, s.plan.segs, DETAIL);
+                    s.matTex.needsUpdate = true; s.fineOn = true;
+                });
+                this.fineShadowState = { rings: hand.length, ms: performance.now() - t0 };
+                this._syncDetail();
+                if (this._fineDirty) this._runFineShadow(this._lightSun, this._topo);
+            })
+            .catch(() => { this._fineBusy = false; this.fineShadowState = { state: 'error' }; });
+    }
+
+    /** The A/B for the detail-grid shadow (plan 4.2 slice 3): off = the per-vertex margin. */
+    setFineShadowEnabled(on) { this._shared.u_fine_shd_on.value = on ? 1 : 0; }
+    get fineShadowEnabled() { return this._shared.u_fine_shd_on.value > 0.5; }
+
     setAOEnabled(on) { this._shared.u_ao_on.value = on ? 1 : 0; }
     get aoEnabled() { return this._shared.u_ao_on.value > 0.5; }
 

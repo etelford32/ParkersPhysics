@@ -327,3 +327,72 @@ function sampleRing(pb, vals, cb, k) {
     return vals[i0 * pn + j0] * (1 - a) * (1 - b) + vals[i0 * pn + j0 + 1] * (1 - a) * b
          + vals[(i0 + 1) * pn + j0] * a * (1 - b) + vals[(i0 + 1) * pn + j0 + 1] * a * b;
 }
+
+// ── SHADOWS FINER THAN THE MESH (plan 4.2 slice 3) ───────────────────────────────────────────
+/**
+ * The cast shadow on each ring's DETAIL grid (js/earth-terrain-detail.js: DETAIL × the mesh's
+ * cells, read from the same tiles): the SAME horizonGrid march as the vertex margin, on the finer
+ * heights, so a shadow edge follows ridges the mesh cannot carry. Only the finest
+ * FINE_SHADOW.rings rings get it (the cost is ~4× a vertex pass per ring; further out a mesh
+ * cell is already a pixel or two). The page combines it with the horizon handed in from outside
+ * the ring (`fineMarginBytes`) and uploads it into the material texture's free B/A channels as a
+ * 16-bit margin — the terrain program has no sampler to spare.
+ */
+export const FINE_SHADOW = { rings: 2, range: 32 };
+
+/** The detail grid's own horizon toward the Sun (deg, patch order, 0 where nothing rises). */
+export function detailHorizon(dh, dw, dbox, sunObj, { curvature = true } = {}) {
+    const g = patchGrid(dh, dw, dbox);
+    const nv = dbox.segs + 1, out = new Float32Array(nv * nv);
+    const latC = (dbox.latMin + dbox.latMax) / 2, lonC = dbox.lonMin + dbox.lonSpan / 2;
+    const sun = sunAltAz(sunObj, latC, lonC);
+    if (!(sun.altitudeDeg > 0)) return { horizon: out, sun, night: true };
+    const H = horizonGrid(g, sun.azimuthDeg, { curvature, floorDeg: Math.max(0, sun.altitudeDeg - HORIZON_WINDOW_DEG) });
+    for (let i = 0; i < nv; i++) {
+        const r = dbox.segs - i;
+        for (let j = 0; j < nv; j++) { const a = H[r * nv + j]; out[i * nv + j] = Number.isNaN(a) ? 0 : a; }
+    }
+    return { horizon: out, sun, night: false };
+}
+
+/**
+ * The margin the shader reads, Sun altitude − max(the detail grid's own horizon, the horizon
+ * handed in from outside the ring, bilinear from the mesh vertices), clamped to ±range and
+ * written as 16 bits in (B, A) of an RGBA8 buffer (`into`, the ring's material texels). B and A
+ * are filtered separately and recombined linearly, so LINEAR filtering interpolates the margin
+ * itself. Night is not a shadow: +range everywhere.
+ */
+export function fineMarginBytes(into, detailH, alt, night, inheritedH, meshSegs, factor, range = FINE_SHADOW.range) {
+    const dn = meshSegs * factor + 1, mn = meshSegs + 1;
+    for (let i = 0; i < dn; i++) {
+        const fi = i / factor, i0 = Math.min(meshSegs - 1, Math.floor(fi)), a = fi - i0;
+        for (let j = 0; j < dn; j++) {
+            const k = i * dn + j;
+            let m = range;
+            if (!night && alt > 0) {
+                let ext = 0;
+                if (inheritedH) {
+                    const fj = j / factor, j0 = Math.min(meshSegs - 1, Math.floor(fj)), b = fj - j0;
+                    ext = inheritedH[i0 * mn + j0] * (1 - a) * (1 - b) + inheritedH[i0 * mn + j0 + 1] * (1 - a) * b
+                        + inheritedH[(i0 + 1) * mn + j0] * a * (1 - b) + inheritedH[(i0 + 1) * mn + j0 + 1] * a * b;
+                }
+                m = alt - Math.max(detailH[k], ext);
+            }
+            const q = encodeMargin(m, range);
+            into[4 * k + 2] = q >> 8; into[4 * k + 3] = q & 255;
+        }
+    }
+    return into;
+}
+
+export function encodeMargin(m, range = FINE_SHADOW.range) {
+    const x = Math.max(-range, Math.min(range, m));
+    return Math.round(((x + range) / (2 * range)) * 65535);
+}
+export function decodeMargin(hi, lo, range = FINE_SHADOW.range) {
+    return ((hi * 256 + lo) / 65535) * 2 * range - range;
+}
+/** The shader's twin: `ba` is texture2D(...).ba, each in [0, 1] as an 8-bit channel. */
+export const FINE_MARGIN_GLSL = /* glsl */`
+float fineMargin(vec2 ba) { return (ba.x * 255.0 * 256.0 + ba.y * 255.0) / 65535.0 * ${(2 * FINE_SHADOW.range).toFixed(1)} - ${FINE_SHADOW.range.toFixed(1)}; }
+`;

@@ -463,6 +463,17 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
 > than its step. `?ao=0` / `__evTerrain().setAO(false)` is the A/B; browser gate
 > `tests/earth-terrain-ao.spec.js` (a planted N–S valley, the Sun along it: floor darker, upland
 > unchanged).
+>
+> **STATUS 2026-12-23 — 4.2 SLICE 3 BUILT: shadows finer than the mesh.** The finest two rings
+> march the same `horizonGrid` on their DETAIL grid (2× the mesh's cells, from the same tiles —
+> `detailHorizon`), on the second worker after each vertex light pass (~0.9 s a 513² ring at an
+> 8° Sun, measured — inside the light job it would have held the vertex shadows back ~2 s), and
+> the margin (Sun − max(own fine horizon, the horizon handed in from outside)) rides as 16 bits in
+> the FREE B/A channels of the ring's material texture, which is now always made — no new sampler.
+> Measured: a fin narrower than a mesh cell shades 100 % right on the detail grid vs 53 % from the
+> mesh; on the browser cliff the edge sits at 8.66 km vs 8.56 for the mesh margin (truth 8.66),
+> scatter 43 vs 49 m — on SMOOTH ground the vertex margin was already close; the gain is ridges
+> the mesh cannot carry. Further rings keep the vertex margin. `?fineshadow=0` is the A/B.
 - **4.3 Cloud shadows on the ground** from the cloud volume's own optical depth (one copy of the
   cloud field; no second shadow model).
 

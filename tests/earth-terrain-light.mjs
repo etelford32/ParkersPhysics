@@ -214,7 +214,7 @@ ok('cost at the shipped mesh measured');
     // … which only the patch material sets: the globe and the six other pages compile the same text as before.
     assert.ok(!/#define EARTH_TERRAIN_DEM/.test(skin), 'earth-skin.js never defines it');
     assert.ok(!/EARTH_TERRAIN_DEM/.test(page), 'earth.html never defines it');
-    assert.ok(/'#define EARTH_TERRAIN_DEM\\n' \+ this\._detailFrag\(\)/.test(patch) && /return this\._frag\.replace\(anchor, DETAIL_GLSL \+ SUN_DISC_GLSL \+ WC_ALPHA_GLSL \+ CANOPY_BRDF_GLSL \+ WATER_DEPTH_GLSL \+ anchor\)/.test(patch), 'the patch material prepends it (EARTH_FRAG + the detail lookup + the Sun disc + the land-cover reading)');
+    assert.ok(/'#define EARTH_TERRAIN_DEM\\n' \+ this\._detailFrag\(\)/.test(patch) && /return this\._frag\.replace\(anchor, DETAIL_GLSL \+ SUN_DISC_GLSL \+ WC_ALPHA_GLSL \+ CANOPY_BRDF_GLSL \+ WATER_DEPTH_GLSL \+ FINE_MARGIN_GLSL \+ anchor\)/.test(patch), 'the patch material prepends it (EARTH_FRAG + the detail lookup + the Sun disc + the land-cover reading)');
     // The vertex shader's normal is terrainNormal's expression (up − gx·east − gy·north, east from (z, 0, −x)),
     // on the ring's own slope blended toward its parent ring's over the morph band (the nested rings).
     assert.ok(/vec3  grad  = mix\(aDemGrad, aDemGradC, alpha\);/.test(patch), 'the slope morphs with the height');
@@ -325,7 +325,7 @@ ok('the light hook is the patch’s alone; its GLSL normal is terrainNormal');
     }
     const patchSrc = readFileSync(new URL('../js/earth-terrain-patch.js', import.meta.url), 'utf8');
     const skinSrc = readFileSync(new URL('../js/earth-skin.js', import.meta.url), 'utf8');
-    assert.ok(patchSrc.includes('DETAIL_GLSL + SUN_DISC_GLSL + WC_ALPHA_GLSL + CANOPY_BRDF_GLSL + WATER_DEPTH_GLSL + anchor'), 'the patch prepends SUN_DISC_GLSL');
+    assert.ok(patchSrc.includes('DETAIL_GLSL + SUN_DISC_GLSL + WC_ALPHA_GLSL + CANOPY_BRDF_GLSL + WATER_DEPTH_GLSL + FINE_MARGIN_GLSL + anchor'), 'the patch prepends SUN_DISC_GLSL');
     assert.ok(!/float sunDiscVisible\(/.test(skinSrc), 'EARTH_FRAG carries no second copy');
     assert.ok(/#ifdef EARTH_TERRAIN_DEM[\s\S]*sunDiscVisible\(vSunMargin\)[\s\S]*#endif/.test(skinSrc), 'only the terrain path reads it');
     ok(`the visible share of the Sun's disc is the exact segment area (quadrature ${worst.toExponential(1)}); the GLSL is its twin`);
@@ -468,6 +468,89 @@ ok('the light hook is the patch’s alone; its GLSL normal is terrainNormal');
         assert.ok(res.rings.every((r) => r.min > 0.2 && r.min <= 1), 'V stays in (0.2, 1]');
         ok(`cost: 7 rings of 256 cells ${ms.toFixed(0)} ms in the worker (once per change of heights, never per Sun move)`);
     }
+}
+
+// ── 12. Shadows finer than the mesh (plan 4.2 slice 3) ──────────────────────
+{
+    const { detailHorizon, fineMarginBytes, encodeMargin, decodeMargin, FINE_MARGIN_GLSL, FINE_SHADOW } = await import('../js/earth-terrain-light.js');
+    const { DETAIL, detailBox } = await import('../js/earth-terrain-detail.js');
+    // (a) the 16-bit margin: round trip and the shader's decode.
+    let worst = 0;
+    for (let m = -FINE_SHADOW.range; m <= FINE_SHADOW.range; m += 0.0137) {
+        const q = encodeMargin(m), d = decodeMargin(q >> 8, q & 255);
+        worst = Math.max(worst, Math.abs(d - m));
+    }
+    const body = FINE_MARGIN_GLSL.match(/return (.*);/)[1].replace(/ba\.x/g, 'bx').replace(/ba\.y/g, 'by');
+    const glsl = new Function('bx', 'by', `return ${body};`);
+    let glslWorst = 0;
+    for (const m of [-31.5, -3.2, -0.2665, 0, 0.11, 7.7, 31.9]) {
+        const q = encodeMargin(m);
+        glslWorst = Math.max(glslWorst, Math.abs(glsl((q >> 8) / 255, (q & 255) / 255) - decodeMargin(q >> 8, q & 255)));
+    }
+    assert.ok(worst < 6e-4 && glslWorst < 1e-9, `margin round trip ${worst}, GLSL ${glslWorst}`);
+    ok(`fine margin: 16 bits over ±${FINE_SHADOW.range}° round-trips to ${worst.toExponential(1)}°; the GLSL decode is the JS one`);
+
+    // (b) A WALL THINNER THAN A MESH CELL: a triangular fin 1 mesh cell wide at the base, its crest
+    //     half-way between two mesh columns, so every mesh vertex stands at its foot (height 0) and
+    //     the mesh margin sees no wall at all — the control. The detail grid (DETAIL × finer) has a
+    //     node on the crest. Sun from the west at 20°; truth: shaded where 0 < x − crest < H / tan α.
+    const segs = 32, cellDeg = 0.001, span = segs * cellDeg, M = 111_195;
+    const box = { latMin: -span / 2, latMax: span / 2, lonMin: -span / 2, lonSpan: span, segs };
+    const crestX = (0.5 - 4) * cellDeg * M, halfW = 0.5 * cellDeg * M, H = 200;
+    const fin = (x) => Math.max(0, H * (1 - Math.abs(x - crestX) / halfW));
+    const heights = (b) => {
+        const nv = b.segs + 1, h = new Float32Array(nv * nv), w = new Float32Array(nv * nv).fill(1);
+        for (let i = 0; i < nv; i++) for (let j = 0; j < nv; j++) h[i * nv + j] = fin((b.lonMin + j * b.lonSpan / b.segs) * M);
+        return { h, w };
+    };
+    const { up, east } = localFrame(0, 0), alt = 20, a = alt * D2R;
+    const sun = [0, 1, 2].map((k) => Math.sin(a) * up[k] - Math.cos(a) * east[k]);     // from the WEST
+    const mesh = heights(box), dbox = detailBox(box), det = heights(dbox);
+    const meshL = lightAttributes(mesh.h, mesh.w, box, sun, { curvature: false });
+    const fineH = detailHorizon(det.h, det.w, dbox, sun, { curvature: false }).horizon;
+    const bytes = fineMarginBytes(new Uint8Array(fineH.length * 4), fineH, meshL.sun.altitudeDeg, false, null, segs, DETAIL);
+    const dn = dbox.segs + 1, L = H / Math.tan(a);
+    let fineWrong = 0, meshWrong = 0, cases = 0;
+    for (let i = 0; i < dn; i++) for (let j = 0; j < dn; j++) {
+        const x = (dbox.lonMin + j * dbox.lonSpan / dbox.segs) * M - crestX;
+        if (x <= halfW || x > 2 * L) continue;                         // the plain east of the fin, out past the shadow
+        const truth = x < L;
+        const k = i * dn + j, fm = decodeMargin(bytes[4 * k + 2], bytes[4 * k + 3]);
+        // the vertex margin, bilinear at this detail node (what the shader interpolates)
+        const fj = j / DETAIL, j0 = Math.min(segs - 1, Math.floor(fj)), t = fj - j0, ii = Math.min(segs, Math.round(i / DETAIL));
+        const hz = (1 - t) * meshL.horizon[ii * (segs + 1) + j0] + t * meshL.horizon[ii * (segs + 1) + j0 + 1];
+        const mm = meshL.sun.altitudeDeg - hz;
+        cases++;
+        if ((fm < 0) !== truth) fineWrong++;
+        if ((mm < 0) !== truth) meshWrong++;
+    }
+    const fShare = fineWrong / cases, mShare = meshWrong / cases;
+    console.log(`MEASURE terrain_fine_shadow_wrong ${fShare.toFixed(4)}`);
+    console.log(`MEASURE terrain_mesh_shadow_wrong ${mShare.toFixed(4)}`);
+    assert.ok(mShare > 0.4, `control: the mesh cannot see a fin narrower than its cell (${mShare.toFixed(3)} wrong)`);
+    assert.ok(fShare < 0.06, `the detail grid casts its shadow (${fShare.toFixed(3)} wrong)`);
+    ok(`a fin narrower than a mesh cell: its shadow ${(100 * (1 - fShare)).toFixed(1)} % right on the detail grid, ${(100 * (1 - mShare)).toFixed(1)} % from the mesh (the control) over ${cases} nodes`);
+
+    // (c) night is not a shadow; an outside horizon handed in shades the whole ring.
+    const nb = fineMarginBytes(new Uint8Array(fineH.length * 4), fineH, -5, true, null, segs, DETAIL);
+    assert.ok(decodeMargin(nb[2], nb[3]) === FINE_SHADOW.range, 'night: +range');
+    const inh = new Float32Array((segs + 1) ** 2).fill(alt + 5);
+    const ib = fineMarginBytes(new Uint8Array(fineH.length * 4), fineH, alt, false, inh, segs, DETAIL);
+    let allShaded = true;
+    for (let k = 0; k < fineH.length; k++) if (decodeMargin(ib[4 * k + 2], ib[4 * k + 3]) > -4.99) allShaded = false;
+    assert.ok(allShaded, 'a horizon handed in from outside shades every detail node');
+    ok('night reads +range; a horizon handed in from outside the ring shades every detail node');
+
+    // (d) cost: one shipped ring's detail grid (513²) at a low Sun.
+    const big = { latMin: 39.4, latMax: 39.6, lonMin: -105.6, lonSpan: 0.2, segs: 512 };
+    const nb2 = 513, bh = new Float32Array(nb2 * nb2), bw = new Float32Array(nb2 * nb2).fill(1);
+    for (let i = 0; i < nb2; i++) for (let j = 0; j < nb2; j++) bh[i * nb2 + j] = 2000 + 600 * Math.sin(i / 23) * Math.cos(j / 31) + 80 * Math.sin(i / 3.1 + j / 4.3);
+    const { up: u2, east: e2 } = localFrame(39.5, -105.5), a2 = 8 * D2R;
+    const t0 = performance.now();
+    detailHorizon(bh, bw, big, [0, 1, 2].map((k) => Math.sin(a2) * u2[k] + Math.cos(a2) * e2[k]));
+    const ms = performance.now() - t0;
+    console.log(`MEASURE terrain_fine_shadow_ms ${ms.toFixed(0)}`);
+    ok(`cost: one ring's 513² detail grid at a Sun 8° up: ${ms.toFixed(0)} ms in the worker (the finest ${FINE_SHADOW.rings} rings only)`);
 }
 
 console.log(`earth-terrain-light: ${pass} checks passed`);

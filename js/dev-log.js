@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-fine-shadows', date: '2026-12-23', pr: null,
+      title: 'EarthView: shadows as sharp as the terrain data', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Close to the ground, the 3D terrain now casts its shadows from elevation twice as fine as the mesh it draws, so a narrow ridge or a rock fin throws a shadow even where the mesh is too coarse to show the ridge itself, and shadow edges land where the real crest is.',
+      highlights: [
+          'In a test, a wall narrower than one mesh cell cast its shadow correctly everywhere, where the mesh alone got about half of it right.',
+          'The finer shadows cover the area nearest the camera; further out the existing shadows are already a pixel or two across.',
+          'Add ?fineshadow=0 to the address to compare with the old shadows.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-valley-shade', date: '2026-12-23', pr: null,
       title: 'EarthView: valleys see less of the sky', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',

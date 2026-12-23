@@ -5565,6 +5565,9 @@ try {
         // The share of the sky the terrain leaves each point (plan 4.2 horizon AO): darkens
         // the skylight in valleys. ?ao=0 is the A/B — open sky everywhere.
         ao: new URLSearchParams(location.search).get('ao') !== '0',
+        // The finest rings' shadows marched on the detail grid (plan 4.2 slice 3); ?fineshadow=0
+        // is the A/B — the per-vertex margin everywhere.
+        fineShadow: new URLSearchParams(location.search).get('fineshadow') !== '0',
     });
     // Real elevation per vertex, through the shared tile store. A dead tile
     // route leaves the calibrated global map standing in — never fatal.
@@ -5599,6 +5602,9 @@ window.__evTerrain = () => ({
     setSoftShadow: (on) => terrainPatch?.setSoftShadow(on),
     ao: terrainPatch ? { enabled: terrainPatch.aoEnabled, ...(terrainPatch.skyViewState || {}) } : null,
     setAO: (on) => terrainPatch?.setAOEnabled(on),
+    fineShadow: terrainPatch?.fineShadowEnabled ?? null,
+    fine: terrainPatch?.fineShadowState ?? null,
+    setFineShadow: (on) => terrainPatch?.setFineShadowEnabled(on),
     rivers: terrainPatch ? { enabled: terrainPatch.riversEnabled, ...(terrainPatch.riverState || {}) } : null,
     // The nested rings on screen, finest first (cell, reach, tile zoom, sources).
     levels: terrainPatch?.levels ?? [],

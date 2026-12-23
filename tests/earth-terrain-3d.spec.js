@@ -247,8 +247,10 @@ test('3D terrain shadows are soft and lie between the vertices (per-vertex contr
         for (const y of rows) for (let x = 0; x < W; x++) pts.push([2 * (x + 0.5) / W - 1, 1 - 2 * (y + 0.5) / Hh]);
         return { W, Hh, rows, picks: window.__evPickMany(pts) };
     });
-    const edges = async (soft) => {
-        await page.evaluate((on) => window.__evTerrain().setSoftShadow(on), soft);
+    // The finest rings' shadow is marched on the detail grid (plan 4.2 slice 3); wait for it.
+    await page.waitForFunction(() => (window.__evTerrain().fine?.rings || 0) > 0, null, { timeout: 120_000 });
+    const edges = async (soft, fine = true) => {
+        await page.evaluate(([on, f]) => { window.__evTerrain().setSoftShadow(on); window.__evTerrain().setFineShadow(f); }, [soft, fine]);
         await page.waitForTimeout(800);
         const shot = await canvasShot(page), img = shot.img, kx = img.width / grid.W, ky = img.height / grid.Hh;
         const out = [];
@@ -274,7 +276,7 @@ test('3D terrain shadows are soft and lie between the vertices (per-vertex contr
                 if ((a < 0) !== (b < 0)) { const t = a / (a - b); out.push([r, s[x - 1] + t * (s[x] - s[x - 1])]); break; }
             }
         });
-        if (process.env.TERRAIN_SHOTS) (await import('node:fs')).writeFileSync(`${process.env.TERRAIN_SHOTS}/soft-shadow-${soft ? 'on' : 'off'}.png`, shot.png);
+        if (process.env.TERRAIN_SHOTS) (await import('node:fs')).writeFileSync(`${process.env.TERRAIN_SHOTS}/soft-shadow-${soft ? 'on' : 'off'}${fine ? '' : '-mesh'}.png`, shot.png);
         return out;
     };
     // The Sun's altitude changes across a 30 km scene (one direction, a curved Earth), so the
@@ -288,14 +290,19 @@ test('3D terrain shadows are soft and lie between the vertices (per-vertex contr
         const sd = Math.sqrt(pts.reduce((p, [x, y]) => p + (y - my - b * (x - mx)) ** 2, 0) / n);
         return { n, mean: my, sd };
     };
-    const on = stat(await edges(true)), off = stat(await edges(false));
+    const on = stat(await edges(true)), mesh = stat(await edges(true, false)), off = stat(await edges(false));
     const levels = (await page.evaluate(() => window.__evTerrain().levels)) || [];
     console.log('  rings (cell m):', levels.map((l) => Math.round(l.cellM ?? l.cellLatM ?? (l.latMax - l.latMin) / l.segs * 111195)).join(' '));
-    console.log(`  shadow edge, truth ${truthKm.toFixed(2)} km: soft mean ${on.mean.toFixed(2)} sd ${on.sd.toFixed(3)} km (${on.n} rows); per-vertex mean ${off.mean.toFixed(2)} sd ${off.sd.toFixed(3)} km (${off.n} rows)`);
+    console.log(`  shadow edge, truth ${truthKm.toFixed(2)} km: detail-grid mean ${on.mean.toFixed(2)} sd ${on.sd.toFixed(3)} km (${on.n} rows); mesh margin mean ${mesh.mean.toFixed(2)} sd ${mesh.sd.toFixed(3)} km (${mesh.n}); per-vertex mean ${off.mean.toFixed(2)} sd ${off.sd.toFixed(3)} km (${off.n} rows)`);
     expect(on.n, 'the edge is found on most rows').toBeGreaterThan(20);
     expect(off.n).toBeGreaterThan(20);
     expect(Math.abs(on.mean - truthKm), 'the soft edge sits where the geometry puts it').toBeLessThan(0.15 * truthKm);
     expect(on.sd, 'the soft edge is a straight line').toBeLessThan(off.sd / 2);
+    // The detail-grid shadow (plan 4.2 slice 3) against the mesh margin it replaces in the finest
+    // rings: measured 8.66 vs 8.56 km against a truth of 8.66 (the mesh's triangles round the
+    // crest off between vertices), scatter 43 vs 49 m. It must sit closer and be no rougher.
+    expect(Math.abs(on.mean - truthKm), 'the detail grid puts the edge nearer the geometry than the mesh does').toBeLessThan(Math.abs(mesh.mean - truthKm));
+    expect(on.sd, 'and no rougher').toBeLessThan(mesh.sd * 1.1);
     expect(errors).toEqual([]);
 });
 

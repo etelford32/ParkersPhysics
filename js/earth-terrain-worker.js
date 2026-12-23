@@ -9,7 +9,7 @@
  * js/earth-drainage.js) and returns their arrays. js/earth-terrain-patch.js runs the very same
  * functions inline when a Worker cannot be made, so the two paths cannot disagree.
  */
-import { lightAttributes, externalHorizon, skyViewRings } from './earth-terrain-light.js';
+import { lightAttributes, externalHorizon, skyViewRings, detailHorizon } from './earth-terrain-light.js';
 import { drainageNetwork, cellAreaKm2 } from './earth-drainage.js';
 import { parentInflow, holeFor } from './earth-terrain-lod.js';
 import { detailTexture } from './earth-terrain-detail.js';
@@ -46,6 +46,12 @@ export function runTerrainJob(job) {
         }
         return { result: { rings: out }, transfer };
     }
+    // THE FINEST RINGS' SHADOW ON THEIR DETAIL GRID (plan 4.2 slice 3): ~0.9 s a ring at a low
+    // Sun, so it runs on its own worker after the vertex light pass, never inside it.
+    if (job.kind === 'fineShadow') {
+        const out = job.rings.map((r) => detailHorizon(r.h, r.w, r.box, job.sun).horizon);
+        return { result: { rings: out }, transfer: out.map((h) => h.buffer) };
+    }
     // THE SKY-VIEW FACTOR (plan 4.2): coarse → fine, each ring taking its parent's horizon.
     if (job.kind === 'skyRings') {
         const res = skyViewRings(job.rings);
@@ -68,7 +74,7 @@ export function runTerrainJob(job) {
     // thread), take Climalytix's slope on it, pack it as half floats.
     if (job.kind === 'detail') {
         const r = detailTexture(job.box, job.tiles);
-        return { result: r, transfer: r.mat ? [r.tex.buffer, r.mat.buffer] : [r.tex.buffer] };
+        return { result: r, transfer: [r.tex.buffer, r.h.buffer, r.w.buffer, ...(r.mat ? [r.mat.buffer] : [])] };
     }
     throw new Error(`unknown terrain job ${job.kind}`);
 }
