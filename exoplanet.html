@@ -100,6 +100,7 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-badge[data-kind="modelled"] { border-style:dashed; }
 .xp-badge[data-kind="assumed"] { border-color:rgba(255,211,107,.6); color:#ffd36b; }
 .xp-badge[data-kind="whatif"] { border-color:rgba(255,120,190,.6); color:#ff9fd0; }
+.xp-badge[data-kind="designed"] { border-color:rgba(179,157,255,.65); color:#cdbdff; }
 .xp-bar { display:flex; height:14px; border-radius:4px; overflow:hidden; background:#1a2234; }
 .xp-keys { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.72rem; color:var(--xp-ink-2); margin-top:6px; }
 .xp-keys i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
@@ -166,6 +167,7 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-tile[data-kind="modelled"] { border-left-color:#8794ad; }
 .xp-tile[data-kind="assumed"] { border-left-color:#ffd36b; }
 .xp-tile[data-kind="whatif"] { border-left-color:#ff78be; }
+.xp-tile[data-kind="designed"] { border-left-color:#b39dff; }
 .xp-overlay { position:absolute; z-index:3; font-size:.72rem; color:var(--xp-ink); background:rgba(4,8,16,.72); border:1px solid rgba(140,190,255,.2); border-radius:6px; padding:5px 9px; pointer-events:none; }
 .xp-overlay[hidden] { display:none; }
 .xp-season { left:10px; top:10px; }
@@ -229,6 +231,37 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 #xp-weather { overflow-x:auto; }
 .xp-profile .xp-band-sea { fill:rgba(143,211,255,.22); }
 #xp-card h2 { margin-bottom:6px; }
+/* the designer */
+.xp-make { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin-top:10px; }
+.xp-btn-go { color:#e9e2ff; border-color:rgba(179,157,255,.7); background:rgba(179,157,255,.14); font-weight:600; }
+.xp-btn-go:hover { background:rgba(179,157,255,.24); }
+#xp-saved { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+#xp-saved:empty { display:none; }
+.xp-saved-l { font-size:.72rem; color:var(--xp-ink-3); }
+.xp-saved-i { display:inline-flex; align-items:stretch; border:1px solid rgba(179,157,255,.45); border-radius:6px; overflow:hidden; }
+.xp-saved-i[data-on="1"] { border-color:#b39dff; background:rgba(179,157,255,.16); }
+.xp-saved-i button { font:inherit; font-size:.78rem; color:var(--xp-ink-2); background:transparent; border:0; padding:4px 9px; min-height:30px; cursor:pointer; }
+.xp-saved-i button:hover { color:var(--xp-ink); }
+.xp-saved-i button[data-del] { padding:4px 8px; border-left:1px solid rgba(179,157,255,.3); color:var(--xp-ink-3); }
+#xp-g-design { border-left:3px solid #b39dff; }
+#xp-g-design .xp-grp-body > .xd-wide { grid-column:1 / -1; }
+#xd-name { width:100%; font:inherit; font-size:.9rem; font-weight:600; color:var(--xp-ink); background:#0b1120; border:1px solid var(--xp-line); border-radius:6px; padding:6px 9px; }
+.xd-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.xd-sub { font-size:.7rem; font-weight:650; letter-spacing:.04em; text-transform:uppercase; color:#cdbdff; margin:4px 0 -4px; }
+#xd-status { margin:0; }
+#xd-status[data-dirty="1"]::before { content:'● '; color:#ffd36b; }
+#xd-status[data-dirty="0"]::before { content:'✓ '; color:#3fbf7f; }
+body:not([data-design]) #xp-g-design, body:not([data-design]) .xp-design-only { display:none; }
+body[data-design] #xp-g-body, body[data-design] .xp-swap, body[data-design] .xp-real-only, body[data-design] #xp-sa-ctl { display:none; }
+body[data-design] .xp-ctl[data-changed="1"] > label::before, body[data-design] .xp-grp-n { display:none; }
+.xp-check { list-style:none; display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:6px 14px; margin:0; padding:0; }
+.xp-check li { display:grid; grid-template-columns:22px minmax(0,1fr); gap:2px 6px; font-size:.8rem; line-height:1.4; padding:6px 0; border-top:1px solid var(--xp-line); }
+.xp-check li b { font-weight:650; } .xp-check li span.xp-check-t { grid-column:2; color:var(--xp-ink-2); }
+.xp-check-i { width:18px; height:18px; border-radius:50%; display:inline-grid; place-items:center; font-size:.7rem; font-weight:700; color:#0b1120; margin-top:1px; }
+.xp-check li[data-state="yes"] .xp-check-i { background:#3fbf7f; }
+.xp-check li[data-state="partly"] .xp-check-i { background:#ffd36b; }
+.xp-check li[data-state="no"] .xp-check-i { background:#e0705a; }
+.xp-check li[data-state="info"] .xp-check-i { background:#8794ad; }
 #xp-star { overflow-x:auto; }
 </style>
 </head>
@@ -246,11 +279,16 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
       <h1 aria-hidden="true">Exoplanet Simulator</h1>
       <span class="xp-chip" id="xp-chip-cat" data-state="loading">Catalogue: loading…</span>
     </div>
-    <p>Pick a real planet around another star. Its star, orbit and size are <b>measured</b>; what its air and surface are like is an <b>assumption</b> you can change in the panel beside the view — and the world changes with it. No exoplanet's surface has ever been imaged: the 3D world is the model's.</p>
+    <p>Pick a real planet around another star, or <b>design a world of your own</b> from scratch. A real planet's star, orbit and size are <b>measured</b>; what its air and surface are like is an <b>assumption</b> you can change in the panel beside the view — and the world changes with it. No exoplanet's surface has ever been imaged: the 3D world is the model's.</p>
     <div class="xp-pick">
       <div class="xp-search"><input id="xp-search" type="search" placeholder="Search 4,500 planets — e.g. Kepler-62 f, WASP-39 b" autocomplete="off" aria-label="Search the catalogue">
         <ul id="xp-results" hidden></ul></div>
       <div id="xp-featured" role="group" aria-label="Featured planets"></div>
+    </div>
+    <div class="xp-make">
+      <button class="xp-btn xp-btn-go" type="button" id="xp-design-new" title="Choose a star, an orbit and a planet yourself; the same model then works out its climate, land and weather">✚ Design your own world</button>
+      <button class="xp-btn xp-real-only" type="button" id="xp-remix" title="Copy this planet into the designer and change anything about it">✎ Remix this planet</button>
+      <div id="xp-saved" role="group" aria-label="Your saved worlds"></div>
     </div>
   </section>
 
@@ -291,6 +329,7 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
           </select>
         </label>
         <button class="xp-btn" type="button" id="xp-play">❚❚ Pause</button>
+        <button class="xp-btn" type="button" id="xp-snap" title="Save the view as a picture (PNG)">⤓ Picture</button>
         <label class="xp-stagebar-l">Speed
           <select id="xp-rate">
             <option value="0.25">¼ orbit / 20 s</option>
@@ -304,6 +343,11 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
         <span>drag to orbit · scroll to zoom · point at the planet to read the temperature there · click another planet of the system to open it (their positions along their orbits are illustrative; their periods are real)</span>
       </div>
       <p class="xp-note" id="xp-scale-note"></p>
+    </section>
+    <section class="xp-panel" id="xp-check-panel">
+      <h2>Checklist <small>what the model says about this world, at a glance</small></h2>
+      <ul class="xp-check" id="xp-check"></ul>
+      <p class="xp-note">Each line reads a number from the panels below. It says where water could stay liquid — not whether anything lives there.</p>
     </section>
     <section class="xp-panel" id="xp-history">
       <h2>Through time <small>from the disk its star was born in to a billion years past today — watch the star brighten, the plates drift and the oceans come and go</small></h2>
@@ -407,13 +451,39 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
   <div class="xp-right">
     <section class="xp-panel xp-rail" id="xp-params" aria-label="Simulation parameters">
       <div class="xp-rail-head">
-        <h2>Parameters <small>change an assumption — its badge turns pink and the world follows</small></h2>
+        <h2>Parameters <small class="xp-real-only">change an assumption — its badge turns pink and the world follows</small><small class="xp-design-only">every control here is part of your design — the world follows as you move it</small></h2>
         <div class="xp-rail-nav">
-          <a href="#xp-g-air">Air &amp; climate</a><a href="#xp-g-orbit">Spin &amp; orbit</a><a href="#xp-g-body">Planet</a><a href="#xp-geo-ctls">World</a>
-          <button class="xp-btn" type="button" id="xp-reset" title="Back to the catalogue planet and its own assumptions">↺ Reset all</button>
+          <a href="#xp-g-design" class="xp-design-only">Star &amp; planet</a><a href="#xp-g-air">Air &amp; climate</a><a href="#xp-g-orbit">Spin &amp; orbit</a><a href="#xp-g-body" class="xp-real-only">Planet</a><a href="#xp-geo-ctls">World</a>
+          <button class="xp-btn" type="button" id="xp-reset" title="Back to the planet's own assumptions (in the designer: back to the world as last saved or opened)">↺ Reset all</button>
         </div>
       </div>
       <div class="xp-rail-body" id="xp-rail-body">
+        <details class="xp-grp" open id="xp-g-design">
+          <summary><span class="xp-grp-t">Your world</span><small>the star, the orbit and the planet are yours; the model works out the rest</small></summary>
+          <div class="xp-grp-body">
+            <div class="xp-ctl xd-wide"><label for="xd-name">Name</label><input id="xd-name" type="text" maxlength="40" autocomplete="off" spellcheck="false"></div>
+            <div class="xp-ctl xd-wide"><label for="xd-starter">Start again from <small id="xd-starter-blurb"></small></label><select id="xd-starter"></select></div>
+            <div class="xd-actions xd-wide">
+              <button class="xp-btn" type="button" id="xd-random" title="Roll a random star, orbit, planet and world">🎲 Surprise me</button>
+              <button class="xp-btn xp-btn-go" type="button" id="xd-save" title="Keep this world in this browser">Save</button>
+              <button class="xp-btn" type="button" id="xd-link" title="Copy a link that rebuilds exactly this world">Copy link</button>
+              <button class="xp-btn" type="button" id="xd-copy" title="Keep this one and work on a copy">Duplicate</button>
+            </div>
+            <p id="xd-status" class="xp-note xd-wide" role="status"></p>
+            <div class="xd-sub xd-wide">The star</div>
+            <div class="xp-ctl"><label for="xd-smass">Star mass <output id="xd-smass-v"></output></label><input id="xd-smass" type="range" min="-1.046" max="0.204" step="0.002"></div>
+            <div class="xp-ctl"><label for="xd-sage">Age of the system <output id="xd-sage-v"></output></label><input id="xd-sage" type="range" min="0.1" max="12" step="0.1"></div>
+            <p id="xd-star-note" class="xp-note xd-wide"></p>
+            <div class="xd-sub xd-wide">The orbit</div>
+            <div class="xp-ctl"><label for="xd-light">Starlight received <output id="xd-light-v"></output></label><input id="xd-light" type="range" min="-2" max="3.477" step="0.005"></div>
+            <div class="xp-ctl"><label for="xd-ecc">Eccentricity <output id="xd-ecc-v"></output></label><input id="xd-ecc" type="range" min="0" max="0.8" step="0.01"></div>
+            <p id="xd-orbit-note" class="xp-note xd-wide"></p>
+            <div class="xd-sub xd-wide">The planet</div>
+            <div class="xp-ctl"><label for="xd-pmass">Mass <output id="xd-pmass-v"></output></label><input id="xd-pmass" type="range" min="-1.699" max="3.477" step="0.005"></div>
+            <div class="xp-ctl"><label for="xd-prad">Radius <output id="xd-prad-v"></output><button class="xp-ctl-def" type="button" id="xd-prad-auto" title="Let the mass–radius relation choose the radius">auto</button></label><input id="xd-prad" type="range" min="-0.699" max="1.398" step="0.005"></div>
+            <p id="xd-planet-note" class="xp-note xd-wide"></p>
+          </div>
+        </details>
         <details class="xp-grp" data-grp="air" open id="xp-g-air">
           <summary><span class="xp-grp-t">Air &amp; climate</span><span class="xp-grp-n" data-grp-n="air"></span><small>what the atmosphere is and how the climate is solved</small></summary>
           <div class="xp-grp-body">
@@ -455,7 +525,7 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
             <option value="locked">Tidally locked</option>
             <option value="free">Rotating freely</option>
           </select></div>
-            <div class="xp-ctl"><label for="xp-sa">Orbit distance <output id="xp-sa-v"></output></label><input id="xp-sa" type="range" min="-3" max="3" step="0.01"></div>
+            <div class="xp-ctl" id="xp-sa-ctl"><label for="xp-sa">Orbit distance <output id="xp-sa-v"></output></label><input id="xp-sa" type="range" min="-3" max="3" step="0.01"></div>
           </div>
         </details>
         <details class="xp-grp" data-grp="body" open id="xp-g-body">
@@ -494,7 +564,7 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
                   <p id="xp-desc"></p>
       <ul id="xp-notes" hidden></ul>
       <div id="xp-readouts"><p class="xp-empty">Loading…</p></div>
-      <p class="xp-note"><span class="xp-badge" data-kind="measured">measured</span> from the catalogue · <span class="xp-badge" data-kind="minimum">minimum</span> a lower bound · <span class="xp-badge" data-kind="derived">derived</span> exact from measured numbers · <span class="xp-badge" data-kind="modelled">modelled</span> an empirical fit · <span class="xp-badge" data-kind="assumed">assumed</span> nobody knows · <span class="xp-badge" data-kind="whatif">what-if</span> you changed it</p>
+      <p class="xp-note"><span class="xp-badge" data-kind="measured">measured</span> from the catalogue · <span class="xp-badge" data-kind="minimum">minimum</span> a lower bound · <span class="xp-badge" data-kind="derived">derived</span> exact from measured numbers · <span class="xp-badge" data-kind="modelled">modelled</span> an empirical fit · <span class="xp-badge" data-kind="assumed">assumed</span> nobody knows · <span class="xp-badge" data-kind="whatif">what-if</span> you changed it · <span class="xp-badge" data-kind="designed">your design</span> a world you made</p>
     </section>
 
     <section class="xp-panel">
@@ -521,6 +591,7 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
     <p><b>Temperature.</b> The equilibrium temperature balances absorbed starlight against thermal emission for a stated reflectivity (Bond albedo). The surface temperature adds a grey greenhouse, T⁴ = T<sub>eq</sub>⁴(1 + ¾τ), whose strength for the "Earth-like", "Venus-like" and "Mars-like" atmospheres is solved from those planets' own measured temperatures — so each preset reproduces its own planet, and putting Earth's atmosphere on TRAPPIST-1 e is a what-if, not a prediction. How heat spreads from day to night (ε) is an assumption; a real answer needs a climate model of that particular atmosphere.</p>
     <p><b>Climate model.</b> By default a solid planet's climate is a one-dimensional energy-balance model: sunlight in, heat out through the same greenhouse, and heat carried poleward (or, on a locked planet, from the day side to the night side) at a rate set by how much air there is. Where the surface drops below freezing and water is assumed, ice forms and reflects more light — which can make two climates possible, one warm and one frozen, under the same star. The model is tuned on Earth (288 K on average, 44 K warmer at the equator than the pole) and puts Earth's ice edge at 70° on its own. It has no seasons, no clouds that respond, and no carbon cycle to thaw a snowball, so its tipping points are the model's, not the planet's.</p>
     <p><b>Seasons.</b> The climate model gives the year's average, which is the same over land and sea at one latitude. What makes a continent different from the ocean beside it is the year: a tilted planet's sunlight swings between summer and winter, land holds little heat and follows it within weeks, and a layer of ocean holds so much that it barely moves and runs a season late. The page works that swing out as a linear response about the average climate — the sunlight's yearly and half-yearly parts at each latitude, the air column's heat capacity from its pressure and gravity, heat conducted into the ground (exactly), an assumed 50 m ocean layer, and air that mixes the coast over an assumed 800 km. On Earth, with nothing fitted, it gives ±30 K in the middle of a continent at 50° north, a month after the solstice, and ±3.4 K over open ocean nearly three months after — the right sizes, with the land at the harsh end of the real range (the model has no clouds, snow or soil moisture to soften it). The planet is drawn tilted, so the season on screen is the one its place on the orbit gives; the orbit is treated as circular for this, the ice's brightness does not follow the season, and a tidally locked planet has none.</p>
+    <p><b>Your own worlds.</b> A designed world goes through the same model as a real planet. You choose the star's mass and age, the starlight the planet receives, its eccentricity, mass and radius; the air, spin, water and land are the same controls every planet has. The star is a main-sequence star of your mass read between seven real stars from the catalogue (TRAPPIST-1, Proxima Centauri, GJ 887, HD 219134, the Sun, Upsilon Andromedae A and KELT-19 A) — real stars of one mass differ with age and composition, and between 0.12 and 0.49 solar masses there is no star in that set, so a star there is a wide interpolation. The orbit is wherever that star gives the light you asked for. Saved worlds are kept in this browser only; the link in the address bar rebuilds a world exactly. The checklist reads the model's numbers and says where water could stay liquid — it is not a statement about life.</p>
     <p><b>Weather.</b> No exoplanet's weather has been observed; this is the weather the planet could have. How far the tropical overturning cell reaches follows the planet's spin (Held &amp; Hou 1980) with one factor set so Earth's ends at 30°; beyond it the belts have the width turbulence gives on a turning sphere (Rhines). Winds at the ground flow toward rising air and are turned by the spin. Open water evaporates a share of the absorbed sunlight (Priestley–Taylor), all of it rains out somewhere (water is conserved exactly), and where it falls follows rising air, warmth, and the wind's path from the sea — so interiors are dry and mountain ranges are wet on one side and dry on the other. Land is then named by temperature and by rain against potential evaporation (Budyko); no vegetation is implied. The length of an exoplanet's day is unknown: 24 hours is assumed until you move the slider. Not modelled: storms, monsoons, ocean currents, clouds' effect on the climate. Coefficients are from memory and unchecked.</p>
     <p><b>Transits.</b> The light curve is the starlight the planet's disc covers, integrated across a limb-darkened star (one Sun-like law for every star). Where the catalogue gives the orbit's tilt, it says whether we can see the crossing from Earth.</p>
     <p><b>Rotation.</b> A planet close to its star is despun by tides. The page compares a textbook despinning time (Gladman et al. 1996, with assumed tidal parameters) to the system's age; the answer is an order of magnitude. A tidally locked planet keeps one face to its star, and its temperature map is drawn that way.</p>

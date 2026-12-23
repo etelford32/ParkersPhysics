@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-world-designer', date: '2026-12-23', pr: null,
+      title: 'Exoplanet Simulator: design your own world from scratch', kind: 'simulation',
+      section: 'deep-space', icon: 'planet',
+      summary: 'Build a planet of your own: pick the star, the starlight it gets, its mass and size, then its air, spin, water and continents. The same model that runs the real planets works out its climate, land and weather. Save your worlds and share one with a link.',
+      highlights: [
+          'Start from one of eleven starters (Earth twin, ocean world, red-dwarf eyeball, lava world, gas giant…), roll a random world, or press Remix on any real planet to copy it into the designer.',
+          'The star is a main-sequence star of the mass you choose, read between seven real stars in the catalogue. Change the star and the planet keeps its light by moving its orbit.',
+          'Everything in a designed world is badged "your design" — nothing is presented as measured.',
+          'A new Checklist on every planet: star, starlight, air, liquid water, climate, day and night, land and sea, rain — each read from the model. It says where water could stay liquid, not whether anything lives there.',
+          'Saved worlds stay in this browser; the address-bar link rebuilds a world exactly. A Picture button saves the view as a PNG.',
+          'Limits: one planet per design (no moons or sibling planets), and no star hotter than 1.6 or cooler than 0.09 solar masses.',
+      ],
+      links: [{ href: 'exoplanet.html' }] },
     { id: 'exoplanet-weather-land', date: '2026-12-23', pr: null,
       title: 'Exoplanet Simulator: winds, rain and deserts that follow the planet\'s spin, and more kinds of continents', kind: 'layer',
       section: 'deep-space', icon: 'planet',

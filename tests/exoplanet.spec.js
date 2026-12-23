@@ -28,6 +28,7 @@ async function boot(page, url = '/exoplanet.html') {
     await page.waitForSelector('body[data-ready="1"]', { timeout: 60_000 });
     await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
 }
+const slide = (page, id, v) => page.locator(`#${id}`).evaluate((el, val) => { el.value = String(val); el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
 const rowText = (page, label) => page.locator('.xp-table tr', { has: page.locator(`th:text-is("${label}")`) }).first();
 
 test('boots on TRAPPIST-1 e, draws the stage, and labels the atmosphere as assumed', async ({ page }) => {
@@ -596,5 +597,139 @@ test('land masses: continent size and where the land sits are controls, world ty
     await page.locator('#xp-reset').click();
     await expect.poll(async () => (await land()).count, { timeout: 30_000 }).toBe(base.count);
     expect((await land()).opts.grain).toBe(1);
+    expect(errors).toEqual([]);
+});
+
+test('design a world from scratch: nothing is badged measured, the star and orbit sliders move the model, a starter rebuilds it, and it is saved and reopened from its link (a damaged link is the control)', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    await expect(page.locator('#xp-g-design')).toBeHidden();
+    await expect(page.locator('#xp-check li[data-check="water"]')).toHaveAttribute('data-state', 'yes');
+    await page.click('#xp-design-new');
+    await expect(page.locator('body')).toHaveAttribute('data-design', '1');
+    await expect(page.locator('#xp-title')).toHaveText('My world');
+    await expect(page.locator('#xp-g-design')).toBeVisible();
+    await expect(page.locator('#xp-g-body')).toBeHidden();
+    await expect(page.locator('#xp-remix')).toBeHidden();
+    // nothing in a designed world is measured, and none of it is a what-if
+    await expect(page.locator('.xp-table .xp-badge[data-kind="measured"]')).toHaveCount(0);
+    await expect(page.locator('.xp-table .xp-badge[data-kind="whatif"]')).toHaveCount(0);
+    expect(await page.locator('.xp-table .xp-badge[data-kind="designed"]').count()).toBeGreaterThan(3);
+    await expect(rowText(page, 'Temperature').locator('.xp-badge')).toHaveAttribute('data-kind', 'modelled');
+    const read = () => page.evaluate(() => { const S = window.__exo, r = S.result; return { S: r.light.S, a: r.orbit.aAU, teff: r.star.teffK, T: r.climate.meanK, g: r.size.gravity, custom: S.planet.custom === true, known: r.atmosphere.known, ocean: S.geoInfo?.geo?.stats?.oceanFraction ?? null, seed: S.geoOpts.seed }; });
+    const earth = await read();
+    expect(earth.custom).toBe(true);
+    expect(earth.known).toBe(false);
+    expect(Math.abs(earth.S - 1)).toBeLessThan(1e-6);
+    expect(Math.abs(earth.T - 288)).toBeLessThan(3);
+    expect(earth.ocean).toBeGreaterThan(0.4);
+    // a smaller star: cooler, and the planet keeps its light by moving in
+    await slide(page, 'xd-smass', (Math.log10(0.5)));
+    await page.waitForFunction(() => window.__exo.result.star.teffK < 4000);
+    const dwarf = await read();
+    expect(Math.abs(dwarf.S - 1)).toBeLessThan(1e-6);
+    expect(dwarf.a).toBeLessThan(earth.a * 0.4);
+    await expect(page.locator('#xd-star-note')).toContainText('GJ 887');
+    // less light: a colder world, and the checklist follows
+    await slide(page, 'xd-light', (Math.log10(0.3)));
+    await page.waitForFunction(() => window.__exo.result.light.S < 0.31);
+    expect((await read()).T).toBeLessThan(earth.T - 30);
+    await expect(page.locator('#xp-check li[data-check="water"]')).toHaveAttribute('data-state', 'no');
+    // heavier planet ⇒ more gravity; an explicit radius is kept and "auto" hands it back
+    await slide(page, 'xd-pmass', (Math.log10(4)));
+    await page.waitForFunction(g0 => window.__exo.result.size.gravity > g0 * 1.15, earth.g);
+    await slide(page, 'xd-prad', (Math.log10(2.5)));
+    await page.waitForFunction(() => Math.abs(window.__exo.result.size.rE - 2.5) < 0.02);
+    await expect(page.locator('#xd-prad-auto')).toBeVisible();
+    await page.click('#xd-prad-auto');
+    await page.waitForFunction(() => window.__exo.result.provenance.radius === 'modelled');
+    // a starter rebuilds the world but keeps the name
+    await page.locator('#xd-name').fill('Tessera');
+    await page.selectOption('#xd-starter', 'desert');
+    await page.waitForFunction(() => window.__exo.geoOpts.world === 'desert' && window.__exo.result.light.S > 1.1);
+    await expect(page.locator('#xp-title')).toHaveText('Tessera');
+    await page.waitForFunction(() => (window.__exo.geoInfo?.geo?.stats?.oceanFraction ?? 1) < 0.45);
+    // save it: a chip appears, the status says saved, and the link rebuilds exactly this world
+    await expect(page.locator('#xd-status')).toHaveAttribute('data-dirty', '1');
+    await page.click('#xd-save');
+    await expect(page.locator('#xd-status')).toHaveAttribute('data-dirty', '0');
+    await expect(page.locator('#xp-saved [data-open]')).toHaveText('Tessera');
+    // the address bar is written a moment after a change: wait until it carries the world just saved
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('design') === JSON.parse(localStorage.getItem('pp_exo_designs_v1'))[0].code);
+    const before = await read();
+    const url = page.url();
+    expect(url).not.toContain('planet=');
+    await boot(page, url);
+    await expect(page.locator('#xp-title')).toHaveText('Tessera');
+    await expect(page.locator('#xd-status')).toHaveAttribute('data-dirty', '0');
+    const after = await read();
+    expect(after.seed).toBe(before.seed);
+    expect(Math.abs(after.T - before.T)).toBeLessThan(1e-6);
+    expect(Math.abs(after.ocean - before.ocean)).toBeLessThan(1e-9);
+    // a change marks it unsaved; Reset all returns to the saved world
+    await slide(page, 'xd-ecc', '0.3');
+    await expect(page.locator('#xd-status')).toHaveAttribute('data-dirty', '1');
+    await page.click('#xp-reset');
+    await expect(page.locator('#xd-status')).toHaveAttribute('data-dirty', '0');
+    // leaving for a real planet ends the design; the saved chip brings it back; × deletes it
+    await page.click('#xp-featured button[data-display="Mars"]');
+    await expect(page.locator('#xp-title')).toHaveText('Mars');
+    await expect(page.locator('#xp-g-design')).toBeHidden();
+    expect(page.url()).not.toContain('design=');
+    await expect(rowText(page, 'Atmosphere').locator('.xp-badge')).toHaveAttribute('data-kind', 'measured');
+    await page.click('#xp-saved [data-open]');
+    await expect(page.locator('#xp-title')).toHaveText('Tessera');
+    await page.click('#xp-saved [data-del]');
+    await expect(page.locator('#xp-saved [data-open]')).toHaveCount(0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pp_exo_designs_v1')).length)).toBe(0);
+    // control: a damaged link is not a design — the page opens on its default planet
+    await boot(page, '/exoplanet.html?design=not-a-design');
+    await expect(page.locator('#xp-title')).toHaveText('TRAPPIST-1 e');
+    await expect(page.locator('#xp-g-design')).toBeHidden();
+    expect(errors).toEqual([]);
+});
+
+test('remix a real planet and roll a random one: the remix keeps the planet’s light, air and seed; a world named Earth gets no measured air; the picture button gives a PNG', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    const read = () => page.evaluate(() => { const S = window.__exo, r = S.result; return { S: r.light.S, T: r.climate.meanK, m: r.size.mE, key: r.atmosphere.key, known: r.atmosphere.known, tilt: r.climate.obliquityDeg, day: r.rotation.dayHours, dayKind: r.rotation.day.kind, seed: S.geoOpts.seed, name: S.planet.name }; });
+    const real = await read();
+    const realSeed = await page.evaluate(() => window.__exo.geoInfo.seed ?? null);
+    expect(real.known).toBe(true);
+    await page.click('#xp-remix');
+    await expect(page.locator('#xp-title')).toHaveText('Earth remix');
+    const mix = await read();
+    expect(Math.abs(mix.S / real.S - 1)).toBeLessThan(1e-4);
+    expect(Math.abs(mix.m - real.m)).toBeLessThan(1e-4);
+    expect(mix.key).toBe(real.key);
+    expect(mix.known).toBe(false);
+    expect(Math.abs(mix.tilt - real.tilt)).toBeLessThan(1e-3);
+    expect(Math.abs(mix.day - real.day)).toBeLessThan(1e-3);
+    expect(mix.dayKind).toBe('whatif');
+    expect(Math.abs(mix.T - real.T)).toBeLessThan(2);
+    if (realSeed != null) expect(mix.seed).toBe(realSeed);
+    // the name alone must not make a designed world "Earth"
+    await page.locator('#xd-name').fill('Earth');
+    await expect(page.locator('#xp-title')).toHaveText('Earth');
+    expect((await read()).known).toBe(false);
+    await expect(page.locator('.xp-table .xp-badge[data-kind="measured"]')).toHaveCount(0);
+    // surprise me: a different, valid world each time, unsaved
+    await page.click('#xd-random');
+    await page.waitForFunction(() => window.__exo.planet.name !== 'Earth' && window.__exo.result.ok);
+    const a = await read();
+    await page.click('#xd-random');
+    await page.waitForFunction(n => window.__exo.planet.name !== n && window.__exo.result.ok, a.name);
+    const b = await read();
+    expect(b.S === a.S && b.m === a.m).toBe(false);
+    await expect(page.locator('#xd-status')).toHaveAttribute('data-dirty', '1');
+    await expect(page.locator('#xp-check li').first()).toBeVisible();
+    // the picture
+    const png = await page.evaluate(() => window.__exo.stage ? window.__exo.stage.snapshot() : null);
+    if (png) {
+        expect(png.startsWith('data:image/png;base64,')).toBe(true);
+        expect(png.length).toBeGreaterThan(5000);
+        const [download] = await Promise.all([page.waitForEvent('download'), page.click('#xp-snap')]);
+        expect(download.suggestedFilename()).toMatch(/\.png$/);
+    }
     expect(errors).toEqual([]);
 });

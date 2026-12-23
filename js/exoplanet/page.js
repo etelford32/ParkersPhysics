@@ -18,6 +18,7 @@ import * as HF from './history-frame.js';
 import * as SK from './star.js';
 import * as SE from './seasons.js';
 import * as WX from './weather.js';
+import * as DZ from './designer.js';
 
 const $ = id => document.getElementById(id);
 const S = {
@@ -27,13 +28,18 @@ const S = {
     swap: { id: null, mode: 'sunlight' },     // S3 · another star in the planet's place (what-if)
     geoOpts: { world: 'auto', regime: 'auto', gelM: null, continentalFraction: null, seed: null, nPlates: null, nPlumes: null, clump: 0, grain: 1, latBias: 0 },
     geo: null, tect: null, tectKey: '', finKey: '', lastInput: 0,
+    design: null, designId: null, designOrigin: null, designSaved: null, saved: [], anchors: [],
 };
 window.__exo = S;
 
 const KIND_LABEL = {
-    measured: 'measured', minimum: 'minimum', derived: 'derived', modelled: 'modelled', assumed: 'assumed', whatif: 'what-if',
+    measured: 'measured', minimum: 'minimum', derived: 'derived', modelled: 'modelled', assumed: 'assumed', whatif: 'what-if', designed: 'your design',
 };
-const badge = k => `<span class="xp-badge" data-kind="${k}">${KIND_LABEL[k] || k}</span>`;
+// In a world the reader designed nothing is measured and nothing is a
+// departure from a catalogue: both kinds read "your design".
+const kindOf = k => (S.planet?.custom && (k === 'measured' || k === 'whatif') ? 'designed' : k);
+const badge = k0 => { const k = kindOf(k0); return `<span class="xp-badge" data-kind="${k}">${KIND_LABEL[k] || k}</span>`; };
+const knownOf = () => (S.planet?.custom ? null : M.KNOWN_ATMOSPHERES[S.planet.name]);
 const fmt = (v, d = 2) => (v == null || !Number.isFinite(v) ? '—' : Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(d - 1 > 0 ? d - 1 : 1) : v.toFixed(d));
 const sig = (v, n = 3) => (v == null || !Number.isFinite(v) ? '—' : Number(v.toPrecision(n)).toLocaleString('en-US', { maximumSignificantDigits: n }));
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -86,7 +92,7 @@ function assessBase() {
     }
     if (S.scale.m !== 1 && w.massME) w.massME *= S.scale.m;
     if (S.scale.r !== 1 && w.radiusRE) w.radiusRE *= S.scale.r;
-    const known = M.KNOWN_ATMOSPHERES[S.planet.name];
+    const known = knownOf();
     const o = { ...S.opts };
     const opts = {};
     if (o.atmosphere !== 'auto') opts.atmosphere = o.atmosphere;
@@ -113,7 +119,7 @@ const DAY_ASSUMED_H = 24;
 function dayLength(r) {
     if (r.rotation.locked) return { hours: r.orbit.periodDays * 24, kind: 'derived', why: 'locked: one turn per orbit' };
     if (S.opts.dayHours != null) return { hours: S.opts.dayHours, kind: 'whatif', why: 'your choice' };
-    const known = M.KNOWN_ATMOSPHERES[S.planet.name];
+    const known = knownOf();
     if (known?.dayHours && !S.swap.id) return { hours: known.dayHours, kind: 'measured', why: '' };
     return { hours: DAY_ASSUMED_H, kind: 'assumed', why: 'unknown for exoplanets' };
 }
@@ -153,6 +159,8 @@ function recompute({ restage = true } = {}) {
     S.wx = wx;
     renderWeather(r, geo, wx);
     renderGlance(r, geo, year, wx);
+    renderCheck(r, geo, wx);
+    if (S.design) designSynced();
     if (restage && S.stage) {
         const tempAt = geo ? geo.tempAt : r.climate.tempAt;
         const tex = M.temperatureTexture({
@@ -191,7 +199,7 @@ function geography(r) {
     const regime = def.regime === 'magma' ? 'magma' : (o.regime === 'auto' ? def.regime : o.regime);
     const gelM = !water ? 0 : (o.gelM ?? GEO.GEL_PRESETS[r.atmosphere.water] ?? 0);
     const seed = seedNow();
-    const tectKey = [S.planet.name, regime, seed, r.size.gravity.toFixed(3), r.size.rE.toFixed(3), o.continentalFraction, o.nPlates, o.nPlumes, o.clump, o.grain, o.latBias].join('|');
+    const tectKey = [S.planet.custom ? '~design' : S.planet.name, regime, seed, r.size.gravity.toFixed(3), r.size.rE.toFixed(3), o.continentalFraction, o.nPlates, o.nPlumes, o.clump, o.grain, o.latBias].join('|');
     if (tectKey !== S.tectKey) {
         S.tect = GEO.buildTectonics({
             seed, gravity: r.size.gravity, radiusEarth: r.size.rE, regime, continentalFraction: o.continentalFraction ?? undefined,
@@ -579,8 +587,8 @@ function renderReadouts(r) {
     const shoreTxt = { 'likely-retains': 'Likely to keep an atmosphere', marginal: 'Marginal', 'likely-stripped': 'Likely stripped bare' }[shore.verdict];
     const rows = [
         `<tr class="xp-sec"><th colspan="3">Host star — ${esc(h.name)}${h.spectralType ? ` <small>${esc(h.spectralType)}</small>` : ''}${h.swapped ? ' <small>swapped in (what-if)</small>' : ''}</th></tr>`,
-        row('Temperature', `${sig(h.teffK, 4)} K`, h.swapped ? 'whatif' : 'measured'),
-        row('Radius / mass', `${sig(r.star.radiusSun, 3)} R☉ / ${sig(r.star.massSun, 3)} M☉`, r.star.estimated.length ? 'modelled' : 'measured', r.star.estimated.length ? `${r.star.estimated.join(', ')} from a main-sequence relation` : ''),
+        row('Temperature', `${sig(h.teffK, 4)} K`, h.designed ? 'modelled' : h.swapped ? 'whatif' : 'measured', h.designed ? 'for a main-sequence star of the mass you chose' : ''),
+        row('Radius / mass', `${sig(r.star.radiusSun, 3)} R☉ / ${sig(r.star.massSun, 3)} M☉`, h.designed || r.star.estimated.length ? 'modelled' : 'measured', h.designed ? 'the mass is yours; the radius is read between real stars' : r.star.estimated.length ? `${r.star.estimated.join(', ')} from a main-sequence relation` : ''),
         row('Luminosity', `${sig(r.star.luminositySun, 3)} L☉`, pv.luminosity, 'R² T⁴'),
         h.distancePc ? row('Distance', `${sig(h.distancePc * 3.2616, 3)} light-years`, 'measured') : '',
         `<tr class="xp-sec"><th colspan="3">Orbit</th></tr>`,
@@ -612,8 +620,9 @@ function renderReadouts(r) {
     ];
     $('xp-readouts').innerHTML = `<table class="xp-table">${rows.join('')}</table>`;
     $('xp-title').textContent = S.display || p.name;
-    $('xp-sub').textContent = [p.method ? `found by ${p.method}` : null, p.year, p.host?.system].filter(Boolean).join(' · ');
-    $('xp-desc').textContent = p.description || '';
+    $('xp-sub').textContent = p.custom ? 'a world you designed — nothing here is observed'
+        : [p.method ? `found by ${p.method}` : null, p.year, p.host?.system].filter(Boolean).join(' · ');
+    $('xp-desc').textContent = p.custom ? `${p.name} is your own design. Its star, orbit and size are the ones you chose; its climate, land and weather are worked out by the same model the real planets go through.` : (p.description || '');
 }
 
 function renderSurface(r, geo) {
@@ -655,7 +664,7 @@ function renderGlance(r, geo, year, wx) {
         tiles.push([wx.wet && st.meanRainMPerYr > 0.001 ? `${sig(st.meanRainMPerYr * 1000, 2)} mm` : cells,
             wx.wet && st.meanRainMPerYr > 0.001 ? `rain a year · ${cells}` : 'winds, no rain', 'modelled']);
     }
-    $('xp-glance').innerHTML = tiles.map(([v, l, k]) => `<div class="xp-tile" data-kind="${k}" title="${KIND_LABEL[k] || k}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+    $('xp-glance').innerHTML = tiles.map(([v, l, k0]) => { const k = kindOf(k0); return `<div class="xp-tile" data-kind="${k}" title="${KIND_LABEL[k] || k}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`; }).join('');
 }
 
 // ── the year: how far land and sea swing (js/exoplanet/seasons.js) ─────────
@@ -781,6 +790,7 @@ function applyWorld(id) {
 /** After any geography control: recompute, and write seed/world into the URL so the link reproduces the world. */
 function geoChanged() {
     recompute();
+    if (S.design) return;                                    // a designed world's link is its whole design
     const u = new URL(location.href);
     if (S.geoOpts.seed != null) u.searchParams.set('seed', String(S.geoOpts.seed)); else u.searchParams.delete('seed');
     if (S.geoOpts.world !== 'auto') u.searchParams.set('world', S.geoOpts.world); else u.searchParams.delete('world');
@@ -1263,6 +1273,7 @@ function swapUrl() {
 }
 
 function resetWhatIf(redraw) {
+    if (redraw && S.design) { const d = DZ.decodeDesign(S.designOrigin); if (d) return enterDesign(d, { id: S.designId, keepOrigin: true }); }
     S.opts = { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm', dayHours: null };
     S.scale = { a: 1, m: 1, r: 1 };
     S.swap = { id: null, mode: 'sunlight' };
@@ -1313,6 +1324,155 @@ function drawHz(r) {
     dot(r.light.S, r.star.teffK, '#ffd36b', 5, S.display || S.planet.name);
 }
 
+
+// ── the designer (js/exoplanet/designer.js) ────────────────────────────────
+// A designed world is a record of the catalogue's own shape, built by the
+// kernel from S.design (name, star, planet); its air, spin, water and land
+// are the page's ordinary controls (S.opts, S.geoOpts). Together they are
+// the design: saved in this browser and written into the link.
+const designNow = () => DZ.normalizeDesign({ ...S.design, opts: S.opts, geo: S.geoOpts });
+function applyDesignRecord() {
+    S.planet = DZ.designToRecord(S.design, S.anchors);
+    S.display = S.planet.name;
+}
+function enterDesign(design, { world = null, id = null, keepOrigin = false } = {}) {
+    if (S.hist || S.histRun) leaveHistory({ stale: true, redraw: false });
+    const d = DZ.normalizeDesign(design);
+    S.design = { name: d.name, star: d.star, planet: d.planet };
+    S.opts = { ...d.opts }; S.geoOpts = { ...d.geo };
+    S.scale = { a: 1, m: 1, r: 1 }; S.swap = { id: null, mode: 'sunlight' }; S.siblings = [];
+    applyDesignRecord();
+    if (world && world !== 'auto') { const keep = { ...S.opts }; applyWorld(world); for (const k of ['locked', 'obliquityDeg', 'dayHours', 'climateStart', 'climateModel']) S.opts[k] = keep[k]; if (keep.atmosphere !== 'auto') S.opts.atmosphere = keep.atmosphere; if (keep.water !== 'auto') S.opts.water = keep.water; }
+    if (S.geoOpts.seed == null) S.geoOpts.seed = Math.floor(Math.random() * 1000000);
+    S.designId = id;
+    const code = DZ.encodeDesign(designNow());
+    if (!keepOrigin) S.designOrigin = code;
+    S.designSaved = id && S.saved.find(x => x.id === id)?.code || null;
+    document.body.dataset.design = '1';
+    for (const b of $('xp-featured').querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
+    $('xd-starter').value = ''; $('xd-starter-blurb').textContent = '';
+    recompute();
+    renderSaved();
+}
+function leaveDesign() {
+    if (!S.design) return;
+    S.design = null; S.designId = null; S.designOrigin = null; S.designSaved = null;
+    delete document.body.dataset.design;
+    renderSaved();
+}
+// After every recompute in the designer: the controls, the status and the link.
+let designUrlTimer = 0;
+function designSynced() {
+    const d = S.design, p = S.planet, r = S.result;
+    const set = (id, v, txt) => { const el = $(id); if (document.activeElement !== el) el.value = v; $(id + '-v').textContent = txt; };
+    if (document.activeElement !== $('xd-name')) $('xd-name').value = d.name;
+    set('xd-smass', Math.log10(d.star.massSun), `${sig(d.star.massSun, 3)} M☉`);
+    set('xd-sage', d.star.ageGyr, `${sig(d.star.ageGyr, 3)} Gyr`);
+    set('xd-light', Math.log10(d.planet.sRel), `${sig(d.planet.sRel, 3)} × Earth’s`);
+    set('xd-ecc', d.planet.e, fmt(d.planet.e, 2));
+    set('xd-pmass', Math.log10(d.planet.massME), d.planet.massME >= 100 ? `${sig(d.planet.massME / M.ME_PER_MJ, 3)} Jupiters` : `${sig(d.planet.massME, 3)} M⊕`);
+    const rNow = r?.ok ? r.size.rE : d.planet.radiusRE;
+    set('xd-prad', Math.log10(rNow || 1), `${sig(rNow, 3)} R⊕${d.planet.radiusRE == null ? ' (auto)' : ''}`);
+    $('xd-prad-auto').hidden = d.planet.radiusRE == null;
+    const h = p.host;
+    $('xd-star-note').textContent = `A main-sequence star of ${sig(h.teffK, 4)} K and ${sig(h.radiusSun, 3)} R☉, read between two real stars: ${h.between[0]} (${h.kinds[0]}) and ${h.between[1]} (${h.kinds[1]}).${h.gap ? ' No real star in the page’s set lies between them, so this one is a wide interpolation.' : ''}`;
+    if (r?.ok) {
+        $('xd-orbit-note').textContent = `That light is found ${sig(r.orbit.aAU, 3)} AU from this star; the year is ${r.orbit.periodDays < 2 ? sig(r.orbit.periodDays * 24, 3) + ' hours' : sig(r.orbit.periodDays, 4) + ' days'}. Change the star and the planet keeps its light, not its distance.`;
+        $('xd-planet-note').textContent = `${r.size.bulk.label}: ${sig(r.size.densityGcc, 3)} g/cm³, ${sig(r.size.gravity / 9.80665, 3)} g.${r.climate.solidSurface ? '' : ' It has no solid surface, so the land and weather controls do not apply.'}`;
+    }
+    const code = DZ.encodeDesign(designNow());
+    const dirty = code !== S.designSaved;
+    $('xd-status').dataset.dirty = dirty ? '1' : '0';
+    $('xd-status').textContent = dirty ? (S.designSaved ? 'Changed since you saved it.' : 'Not saved yet — Save keeps it in this browser; the link in the address bar always rebuilds it.') : 'Saved in this browser.';
+    $('xd-save').textContent = S.designSaved && dirty ? 'Save changes' : 'Save';
+    clearTimeout(designUrlTimer);
+    designUrlTimer = setTimeout(() => {
+        if (!S.design) return;
+        const u = new URL(location.href);
+        for (const k of ['planet', 'seed', 'world', 'star', 'starmode']) u.searchParams.delete(k);
+        u.searchParams.set('design', DZ.encodeDesign(designNow()));
+        try { history.replaceState(null, '', u); } catch { /* rate-limited: the next change writes it */ }
+    }, 250);
+}
+function storeSaved() { try { localStorage.setItem(DZ.STORAGE_KEY, JSON.stringify(S.saved)); return true; } catch { return false; } }
+function renderSaved() {
+    $('xp-saved').innerHTML = S.saved.length ? `<span class="xp-saved-l">Your worlds</span>` + S.saved.map(x =>
+        `<span class="xp-saved-i" data-on="${x.id === S.designId ? 1 : 0}"><button type="button" data-open="${x.id}">${esc(x.name)}</button><button type="button" data-del="${x.id}" aria-label="Delete ${esc(x.name)}" title="Delete this saved world">×</button></span>`).join('') : '';
+}
+function designEdited(mutate) { mutate(S.design); const n = DZ.normalizeDesign(S.design); S.design = { name: n.name, star: n.star, planet: n.planet }; applyDesignRecord(); recompute(); }
+function remixDesign() {
+    const r = S.result; if (!r?.ok) return null;
+    const known = knownOf(), o = { ...S.opts };
+    if (o.atmosphere === 'auto' && known) o.atmosphere = known.atmosphere;
+    if (o.water === 'auto' && known) o.water = known.water;
+    if (o.obliquityDeg == null && r.climate.obliquityDeg != null) o.obliquityDeg = r.climate.obliquityDeg;
+    if (o.dayHours == null && r.rotation.day?.kind === 'measured') o.dayHours = r.rotation.dayHours;
+    return DZ.normalizeDesign({
+        name: `${S.display || S.planet.name} remix`,
+        star: { massSun: r.star.massSun, ageGyr: hostNow().ageGyr ?? r.rotation.ageGyrUsed },
+        planet: { massME: r.size.mE, radiusRE: S.planet.radiusRJ > 0 ? r.size.rE : null, sRel: r.light.S, e: r.orbit.e },
+        opts: o, geo: { ...S.geoOpts, seed: seedNow() },
+    });
+}
+function wireDesigner() {
+    const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
+    $('xd-starter').innerHTML = `<option value="">a starter…</option>` + DZ.STARTERS.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+    on('xp-design-new', 'click', () => { const s = DZ.starterDesign('earth', 'My world'); enterDesign(s.design, { world: s.world }); $('xp-params').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); $('xd-name').focus({ preventScroll: true }); $('xd-name').select(); });
+    on('xp-remix', 'click', () => { const d = remixDesign(); if (d) enterDesign(d); });
+    on('xd-starter', 'change', e => {
+        const id = e.target.value; if (!id) return;
+        const s = DZ.starterDesign(id, S.design.name);
+        $('xd-starter-blurb').textContent = s.starter.blurb;
+        enterDesign({ ...s.design, geo: { seed: S.geoOpts.seed } }, { world: s.world, id: S.designId, keepOrigin: true });
+        $('xd-starter').value = id;
+    });
+    on('xd-random', 'click', () => { const s = DZ.randomDesign(Math.floor(Math.random() * 4294967296)); enterDesign(s.design, { world: s.world, id: null }); });
+    on('xd-name', 'input', e => designEdited(d => { d.name = e.target.value; }));
+    on('xd-name', 'change', e => { e.target.value = S.design.name; if (S.designSaved) renderSaved(); });
+    on('xd-smass', 'input', e => designEdited(d => { d.star = { ...d.star, massSun: 10 ** +e.target.value }; }));
+    on('xd-sage', 'input', e => designEdited(d => { d.star = { ...d.star, ageGyr: +e.target.value }; }));
+    on('xd-light', 'input', e => designEdited(d => { d.planet = { ...d.planet, sRel: 10 ** +e.target.value }; }));
+    on('xd-ecc', 'input', e => designEdited(d => { d.planet = { ...d.planet, e: +e.target.value }; }));
+    on('xd-pmass', 'input', e => designEdited(d => { d.planet = { ...d.planet, massME: 10 ** +e.target.value }; }));
+    on('xd-prad', 'input', e => designEdited(d => { d.planet = { ...d.planet, radiusRE: 10 ** +e.target.value }; }));
+    on('xd-prad-auto', 'click', () => designEdited(d => { d.planet = { ...d.planet, radiusRE: null }; }));
+    on('xd-save', 'click', () => {
+        if (!S.designId) S.designId = DZ.newId(Math.random);
+        S.saved = DZ.upsertSaved(S.saved, S.designId, designNow(), Date.now());
+        const ok = storeSaved();
+        S.designSaved = ok ? S.saved[0].code : null; S.designOrigin = S.saved[0].code;
+        renderSaved(); designSynced();
+        if (!ok) $('xd-status').textContent = 'This browser would not store it (private window or storage full). The link still rebuilds it.';
+    });
+    on('xd-copy', 'click', () => { enterDesign({ ...designNow(), name: `${S.design.name} copy`.slice(0, DZ.NAME_MAX) }, { id: null }); });
+    on('xd-link', 'click', async () => {
+        const u = new URL(location.href);
+        for (const k of [...u.searchParams.keys()]) u.searchParams.delete(k);
+        u.searchParams.set('design', DZ.encodeDesign(designNow()));
+        try { await navigator.clipboard.writeText(u.href); $('xd-link').textContent = 'Link copied'; }
+        catch { $('xd-link').textContent = 'Copy it from the address bar'; }
+        setTimeout(() => { $('xd-link').textContent = 'Copy link'; }, 2200);
+    });
+    $('xp-saved').addEventListener('click', e => {
+        const open = e.target.closest('button[data-open]'), del = e.target.closest('button[data-del]');
+        if (open) { const x = S.saved.find(y => y.id === open.dataset.open); const d = x && DZ.decodeDesign(x.code); if (d) enterDesign(d, { id: x.id }); }
+        if (del) {
+            S.saved = DZ.removeSaved(S.saved, del.dataset.del); storeSaved();
+            if (S.designId === del.dataset.del) { S.designId = null; S.designSaved = null; if (S.design) designSynced(); }
+            renderSaved();
+        }
+    });
+    renderSaved();
+}
+
+// ── checklist (designer.js designReport reads the assessment) ──────────────
+const CHECK_MARK = { yes: '✓', partly: '~', no: '×', info: 'i' };
+const CHECK_WORD = { yes: 'yes', partly: 'partly', no: 'no', info: 'note' };
+function renderCheck(r, geo, wx) {
+    const rows = DZ.designReport(r, { geoStats: geo?.geo?.stats || null, wxStats: wx?.active && wx.wet ? wx.stats : null });
+    $('xp-check').innerHTML = rows.map(x => `<li data-state="${x.state}" data-check="${x.id}"><span class="xp-check-i" aria-label="${CHECK_WORD[x.state]}">${CHECK_MARK[x.state]}</span><b>${esc(x.label)}</b><span class="xp-check-t">${esc(x.text)}</span></li>`).join('');
+}
+
 // ── picker ─────────────────────────────────────────────────────────────────
 function renderFeatured() {
     $('xp-featured').innerHTML = S.cat.featured.map(f => `<button type="button" data-name="${esc(f.planet.name)}" data-display="${esc(f.display)}">${esc(f.display)}</button>`).join('');
@@ -1357,12 +1517,13 @@ function siblingsOf(p) {
 
 function choose(p, display) {
     if (!p) return;
+    leaveDesign();
     S.planet = p;
     S.siblings = siblingsOf(p);
     S.display = display || S.cat.featured.find(f => f.planet === p)?.display || p.name;
     resetWhatIf(false);
     for (const b of $('xp-featured').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.name === p.name));
-    const u = new URL(location.href); u.searchParams.set('planet', S.display); u.searchParams.delete('seed'); u.searchParams.delete('world'); u.searchParams.delete('star'); u.searchParams.delete('starmode'); history.replaceState(null, '', u);
+    const u = new URL(location.href); u.searchParams.set('planet', S.display); u.searchParams.delete('design'); u.searchParams.delete('seed'); u.searchParams.delete('world'); u.searchParams.delete('star'); u.searchParams.delete('starmode'); history.replaceState(null, '', u);
     recompute();
 }
 
@@ -1379,9 +1540,12 @@ async function boot() {
         $('xp-chip-cat').textContent = `Catalogue failed to load (${e.message})`;
         return;
     }
+    S.anchors = DZ.starAnchors(S.cat.stars);
+    try { S.saved = DZ.readSaved(localStorage.getItem(DZ.STORAGE_KEY)); } catch { S.saved = []; }
     renderFeatured();
     wireSearch();
     wireControls();
+    wireDesigner();
     wireHistory();
     try {
         const { ExoStage } = await import('./stage.js');
@@ -1404,9 +1568,24 @@ async function boot() {
         $('xp-play').textContent = p ? '▶ Play' : '❚❚ Pause';
     });
     $('xp-rate').addEventListener('change', e => S.stage?.setRate(+e.target.value));
+    $('xp-snap').addEventListener('click', () => {
+        const url = S.stage?.snapshot();
+        if (!url) return;
+        const a = document.createElement('a');
+        a.href = url; a.download = `${(S.display || S.planet.name).replace(/[^\w.-]+/g, '-')}.png`;
+        document.body.appendChild(a); a.click(); a.remove();
+    });
     window.addEventListener('resize', () => S.result?.ok && drawHz(S.result));
-    const want = new URL(location.href).searchParams.get('planet');
+    const q0 = new URL(location.href).searchParams;
+    const want = q0.get('planet');
     const q = new URL(location.href).searchParams;           // read before choose() tidies the URL
+    const qDesign = DZ.decodeDesign(q0.get('design'));
+    if (qDesign) {                                           // ?design= rebuilds a shared or saved world
+        const mine = S.saved.find(x => x.code === DZ.encodeDesign(qDesign));
+        enterDesign(qDesign, { id: mine?.id ?? null });
+        document.body.dataset.ready = '1';
+        return;
+    }
     const first = (want && findPlanet(S.cat, want)) || S.cat.featured.find(f => f.display === 'TRAPPIST-1 e')?.planet || S.cat.featured[0].planet;
     choose(first, want && findPlanet(S.cat, want) ? (S.cat.featured.find(f => f.display.toLowerCase() === want.toLowerCase())?.display || null) : null);
     // ?seed= and ?world= reproduce a shared world (unknown values are ignored)

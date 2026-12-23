@@ -997,6 +997,13 @@ export class ExoStage {
         }
     }
 
+    /** The view as a PNG data URL (drawn and read in one task, so the buffer is still there). */
+    snapshot() {
+        if (!this.state) return null;
+        this.renderer.render(this.scene, this.camera);
+        return this.renderer.domElement.toDataURL('image/png');
+    }
+
     setEpoch(e) {
         this.epoch = e || null;
         const d = e?.draw;

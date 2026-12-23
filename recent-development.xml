@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: design your own world from scratch</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-world-designer</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-world-designer</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;Build a planet of your own: pick the star, the starlight it gets, its mass and size, then its air, spin, water and continents. The same model that runs the real planets works out its climate, land and weather. Save your worlds and share one with a link.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Start from one of eleven starters (Earth twin, ocean world, red-dwarf eyeball, lava world, gas giant…), roll a random world, or press Remix on any real planet to copy it into the designer.&lt;/li&gt;&lt;li&gt;The star is a main-sequence star of the mass you choose, read between seven real stars in the catalogue. Change the star and the planet keeps its light by moving its orbit.&lt;/li&gt;&lt;li&gt;Everything in a designed world is badged &amp;quot;your design&amp;quot; — nothing is presented as measured.&lt;/li&gt;&lt;li&gt;A new Checklist on every planet: star, starlight, air, liquid water, climate, day and night, land and sea, rain — each read from the model. It says where water could stay liquid, not whether anything lives there.&lt;/li&gt;&lt;li&gt;Saved worlds stay in this browser; the address-bar link rebuilds a world exactly. A Picture button saves the view as a PNG.&lt;/li&gt;&lt;li&gt;Limits: one planet per design (no moons or sibling planets), and no star hotter than 1.6 or cooler than 0.09 solar masses.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: winds, rain and deserts that follow the planet&#39;s spin, and more kinds of continents</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-weather-land</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-weather-land</guid>
@@ -506,16 +516,6 @@
       <category>Correctness fix</category>
       <category>Earth</category>
       <description>&lt;p&gt;EarthView&amp;#39;s location card used to wait until every image on the page had finished loading, which on a slow connection or phone could be 20 seconds or more. It now starts as soon as the globe is up. Visitors who had once dragged the Storm Watch panel could find it hidden under the card for good; a panel left mostly covered is now moved back beside the card.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Measured before the change: the card showed after 18 to 28 seconds in a test browser. It now shows when the page&amp;#39;s own code is ready, without waiting for the satellite images still downloading.&lt;/li&gt;&lt;li&gt;We also measured how accurate a month-long rain forecast can be, against real rain gauges: useful daily for about ten days, weekly odds with a small edge out to four weeks. That work comes next.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: continents, oceans and rivers that follow from rules</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-geology</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-geology</guid>
-      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;No exoplanet&amp;#39;s surface has ever been seen, so the simulator now grows one: plates, mountain ranges, volcanoes, ocean basins and rivers that come out of simple versions of the processes that shape real planets, started from a random seed you can re-roll. A new Geography panel shows the numbers behind the picture.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Plates move, and where they meet the page decides what happens from their actual motion: mountain ranges where continents collide, volcanic arcs and deep trenches where one plate sinks under another, ridges where they part.&lt;/li&gt;&lt;li&gt;Heights come from floating crust: thick, light continental crust stands kilometres above thin ocean floor, and the ocean floor deepens as it ages away from its ridge. That is why a plate planet&amp;#39;s heights fall into two groups, as Earth&amp;#39;s do; a planet with one rigid shell, like Mars or Venus, does not.&lt;/li&gt;&lt;li&gt;Volcanoes grow until rock can bear no more, and that limit falls with gravity: about 10 km on Earth and 26 km on Mars, which is why Mars can carry Olympus Mons. On a moving plate a volcano hotspot leaves a chain of older and older volcanoes, like Hawaii.&lt;/li&gt;&lt;li&gt;You set how much water the planet has. The oceans fill until they hold exactly that much, so the coastlines move as you change it. With Earth&amp;#39;s amount of water an Earth-like planet comes out about 70 % ocean.&lt;/li&gt;&lt;li&gt;Where the climate lets rain fall as liquid, rivers run downhill, cut valleys and carry every bit of eroded rock out to sea. Mountains are colder than lowlands, so high ground can carry snow.&lt;/li&gt;&lt;li&gt;The seed and the fine texture are invented, and the page says so. Whether a given planet has moving plates at all is an open question, so the default is labelled an assumption you can change.&lt;/li&gt;&lt;li&gt;You choose the world: pick a world type (Earth-like, supercontinent, archipelago, ocean world, desert world, Mars-like, Venus-like), type or roll a seed, and set the number of plates and volcano hotspots. The link carries the seed and world type, so anyone who opens it grows the same planet.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html?planet=Earth&quot;&gt;Open Exoplanet Simulator: a re-grown Earth&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/exoplanet.html?planet=Mars&quot;&gt;Open Exoplanet Simulator: Mars, one rigid shell&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

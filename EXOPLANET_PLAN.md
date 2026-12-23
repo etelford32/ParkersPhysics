@@ -99,6 +99,7 @@ behind a publisher cannot be read from here.
 | The year: seasonal swing of land vs sea (linear response about the EBM), the planet drawn tilted, the season following the orbit | `seasons.js`, `stage.js` | 2026-12-23 |
 | The temperature map (kernel ramp, isotherms, freezing line, coast) + the probe under the pointer; ground tone by temperature in natural colour | `model.js TEMP_RAMP`, `stage.js`, `page.js` | 2026-12-23 |
 | Potential weather: circulation cells from the spin (Held–Hou + Rhines belts), winds at the ground, evaporation, rain with dry interiors and rain shadows, the land's climate classes; rain feeds the rivers; clouds drawn where it rains; the Rain & wind map; a Length-of-day control | `weather.js`, `stage.js`, `page.js` | 2026-12-23 |
+| The world designer: a planet from scratch (star mass and age, starlight, eccentricity, mass, radius) through the SAME model as the real planets; eleven starters, a seeded random world, Remix of any real planet, worlds saved in the browser, a link that rebuilds the design exactly; the "your design" badge; the Checklist card (every planet); the Picture button | `designer.js`, `page.js`, `stage.js snapshot` | 2026-12-23 |
 | Land masses: continent size (grain) and where the land sits (latitude bias) as controls, a land-mass census, three more world types | `geology.js`, `page.js` | 2026-12-23 |
 | Page layout: planet picker in the hero, at-a-glance tiles over the view, ALL what-if and geography controls in a parameter rail beside the canvas (moved controls marked and counted) | `exoplanet.html`, `page.js` | 2026-12-23 |
 
@@ -195,6 +196,20 @@ westerlies the rain falls 691 → 177 → 64 mm from the windward coast inward
 wet to windward and dry behind (orography off is the control). Water is
 conserved to 1e-9 in every case. The page's river network now follows the
 runoff (Earth: 706 river reaches where the all-or-nothing rule drew 364).
+
+**The designer (2026-12-23).** A design is plain data and adds no physics. Its star is a
+main-sequence star of the chosen mass read between the seven REAL catalogue stars the star
+swap already uses (log-interpolated: TRAPPIST-1 0.089, Proxima 0.12, GJ 887 0.49, HD 219134
+0.81, the Sun, υ And A 1.27, KELT-19 A 1.62 M☉) — no mass–luminosity law was typed, so there
+is no new ledger row; the cost is a wide gap (0.12–0.49 M☉, flagged on the page) and that each
+anchor is one star with its own age and composition (υ And A is already 1.63 R☉). The orbit is
+set by starlight and the distance comes from `model.js instellation`, so a new star keeps the
+planet's light. Numbers are held to six significant figures so the design in memory IS its
+link. The checklist's cut-offs (10 % / 50 % of the surface for "partly" / "yes") are reading
+aids, not physics. **Open on the designer:** (1) one planet only — no designed siblings or
+moons; (2) Teff and radius cannot be set apart from the mass (no evolved or young stars);
+(3) saved worlds live in this browser only (no account sync); (4) no colour or palette
+choices — the surface colours stay the model's; (5) a starter's numbers were picked by hand.
 
 **Open on the weather:** (1) the moisture length (2,000 km) and the recycled
 share (0.65) were CHOSEN so an equatorial continent stays wet to ~3,000 km —
