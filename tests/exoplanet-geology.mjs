@@ -264,4 +264,29 @@ t('one copy of the cooling law: geology imports GDH1 from the Sea Floor kernel',
     assert.ok(!/5651|2473|0\.0278/.test(src), 'GDH1 coefficients retyped');
 });
 
+t('continent size and where the land sits: off is bit-identical, on does what it says (measured; the unset field is the control)', () => {
+    const b = { gravity: 9.80665, radiusEarth: 1, regime: 'mobile', gelM: G.EARTH_GEL_M, erosionSteps: 0, continentalFraction: 0.33, width: W, height: H };
+    const polarShare = g => { let p = 0, a = 0; for (let j = 0; j < g.height; j++) for (let i = 0; i < g.width; i++) if (!g.ocean[j * g.width + i]) { a += g.grid.area[j]; if (Math.abs(g.grid.lat[j]) > Math.PI / 4) p += g.grid.area[j]; } return p / a; };
+    const rows = [];
+    for (const seed of [1, 2, 3, 4]) {
+        const plain = G.initialState({ ...b, seed }), same = G.initialState({ ...b, seed, continentGrain: 1, continentLatBias: 0 });
+        assert.deepEqual(same.continental, plain.continental, 'grain 1 and bias 0 leave the crust field untouched');
+        const g0 = G.buildGeology({ ...b, seed }), fine = G.buildGeology({ ...b, seed, continentGrain: 2.4 }), broad = G.buildGeology({ ...b, seed, continentGrain: 0.5 });
+        const pol = G.buildGeology({ ...b, seed, continentLatBias: 0.8 }), eq = G.buildGeology({ ...b, seed, continentLatBias: -0.8 });
+        rows.push({ n0: g0.stats.landMasses.count, fine: fine.stats.landMasses.count, top0: g0.stats.landMasses.largestShareOfLand, topFine: fine.stats.landMasses.largestShareOfLand,
+            p0: polarShare(g0), pol: polarShare(pol), eq: polarShare(eq), contBroad: broad.stats.continents, cont0: g0.stats.continents, contFine: fine.stats.continents });
+        // the census adds up to the land, largest first
+        const lm = g0.stats.landMasses;
+        assert.ok(Math.abs(lm.land - g0.stats.landFraction) < 1e-9, 'the pieces add up to the land');
+        for (let i = 1; i < lm.list.length; i++) assert.ok(lm.list[i].share <= lm.list[i - 1].share);
+    }
+    for (const r of rows) {
+        assert.ok(r.fine > 1.8 * r.n0 && r.contFine > r.cont0, `finer grain, more land masses: ${JSON.stringify(r)}`);
+        assert.ok(r.topFine < r.top0 + 0.02, `… and no single one dominating more: ${JSON.stringify(r)}`);
+        assert.ok(r.contBroad <= r.cont0, `broader grain, fewer large land masses: ${JSON.stringify(r)}`);
+        assert.ok(r.pol > 0.65 && r.eq < 0.1 && r.p0 > 0.15 && r.p0 < 0.5, `latitude bias moves the land (control ${r.p0.toFixed(2)}): ${JSON.stringify(r)}`);
+    }
+    console.log(`    MEASURE land masses  seeded ${rows.map(r => r.n0).join('/')} · finer ×2.4 ${rows.map(r => r.fine).join('/')} · land poleward of 45°: seeded ${rows.map(r => (r.p0 * 100).toFixed(0)).join('/')} %, polar ${rows.map(r => (r.pol * 100).toFixed(0)).join('/')} %, equatorial ${rows.map(r => (r.eq * 100).toFixed(0)).join('/')} %`);
+});
+
 console.log(`${passed} passed`);

@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 116 updates, logged sprint by sprint, last updated Dec 23, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: seasons on the continents, a temperature map, and the controls beside the view.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: seasons on the continents, a temperature map, and the controls beside the view.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 117 updates, logged sprint by sprint, last updated Dec 23, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: winds, rain and deserts that follow the planet&#39;s spin, and more kinds of continents.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: winds, rain and deserts that follow the planet&#39;s spin, and more kinds of continents.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>116</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 23, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>117</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 23, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -69,6 +69,15 @@
   <div class="rd-spotlight" id="rd-spotlight">
 <!-- RD:SPOTLIGHT:BEGIN -->
 <article class="rd-spot">
+  <div class="rd-spot-top">
+    <span class="rd-spot-icon" aria-hidden="true"><svg class="pp-glyph" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></span>
+    <span class="rd-spot-meta"><span class="rd-kind rd-kind-layer">Layer</span><span class="sim-badge sim-badge-new">NEW</span></span>
+  </div>
+  <time class="rd-spot-date" datetime="2026-12-23">Dec 23, 2026 · Solar system, the Moon, and Earth hazards</time>
+  <h3 class="rd-spot-title"><a href="#exoplanet-weather-land">Exoplanet Simulator: winds, rain and deserts that follow the planet&#39;s spin, and more kinds of continents</a></h3>
+  <p class="rd-spot-summary">Each rocky planet now gets the weather it could have: wind belts set by how fast it turns, rain that dries out far from the sea or behind mountains, and land named as desert, humid or ice sheet. New sliders set the length of the day, the size of the continents and where the land sits.</p>
+  <a class="rd-open rd-open-primary" href="exoplanet.html">Open Exoplanet Simulator <span aria-hidden="true">&rarr;</span></a>
+</article><article class="rd-spot">
   <div class="rd-spot-top">
     <span class="rd-spot-icon" aria-hidden="true"><svg class="pp-glyph" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.6 19a9.4 9.4 0 0 1 18.8 0"/><path d="M5.6 19a6.4 6.4 0 0 1 12.8 0"/><path d="M8.8 19a3.2 3.2 0 0 1 6.4 0"/></svg></span>
     <span class="rd-spot-meta"><span class="rd-kind rd-kind-simulation">Simulation</span><span class="sim-badge sim-badge-new">NEW</span></span>
@@ -86,15 +95,6 @@
   <h3 class="rd-spot-title"><a href="#station-traffic">Station Traffic: who is arriving at, docked to and leaving the ISS and Tiangong</a></h3>
   <p class="rd-spot-summary">A new page that tracks every crew and cargo vehicle around the two crewed stations — Crew and Cargo Dragon, Cygnus, Soyuz, Progress, Starliner, HTV-X, Shenzhou and Tianzhou — from the public orbital elements alone, and says for each one whether it is at the station, approaching, departing or flying somewhere else.</p>
   <a class="rd-open rd-open-primary" href="station-traffic.html">Open Station Traffic <span aria-hidden="true">&rarr;</span></a>
-</article><article class="rd-spot">
-  <div class="rd-spot-top">
-    <span class="rd-spot-icon" aria-hidden="true"><svg class="pp-glyph" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.6 20.4h18.8"/><path d="M4.2 20.4l5.4-9.2h4.8l5.4 9.2"/><path d="M10.4 11.2l1.6 1.4 1.6-1.4"/><ellipse cx="13.6" cy="5.6" rx="4.2" ry="2.2" transform="rotate(-20 13.6 5.6)"/><circle cx="12" cy="9.2" r="1.1" fill="currentColor" stroke="none"/></svg></span>
-    <span class="rd-spot-meta"><span class="rd-kind rd-kind-layer">Layer</span><span class="sim-badge sim-badge-new">NEW</span></span>
-  </div>
-  <time class="rd-spot-date" datetime="2026-12-20">Dec 20, 2026 · Solar system, the Moon, and Earth hazards</time>
-  <h3 class="rd-spot-title"><a href="#chicxulub-continents-66ma">Chicxulub: the continents of 66 million years ago on the planet</a></h3>
-  <p class="rd-spot-summary">Zoom out on the Chicxulub stage and the planet now shows where the plate model puts the continents at the moment of impact, with today&#39;s coastlines carried back on their plates. India sits far south of Asia, and the Deccan Traps marker lands on it. The shapes are continental crust, much of it under shallow sea then.</p>
-  <a class="rd-open rd-open-primary" href="chicxulub.html">Open Chicxulub, Backwards <span aria-hidden="true">&rarr;</span></a>
 </article>
 <!-- RD:SPOTLIGHT:END -->
 </div>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>24</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>8</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>32</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="exoplanet-seasons-rail" data-kind="improvement" data-section="deep-space">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>24</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>9</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>32</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>13</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="exoplanet-weather-land" data-kind="layer" data-section="deep-space">
+  <div class="rd-entry-date"><time datetime="2026-12-23">Dec 23</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-layer">Layer</span><span class="rd-section">Deep Space</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#exoplanet-weather-land" class="rd-anchor" title="Link to this update">Exoplanet Simulator: winds, rain and deserts that follow the planet&#39;s spin, and more kinds of continents</a></h3>
+    <p class="rd-entry-summary">Each rocky planet now gets the weather it could have: wind belts set by how fast it turns, rain that dries out far from the sea or behind mountains, and land named as desert, humid or ice sheet. New sliders set the length of the day, the size of the continents and where the land sits.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(6)</span></summary><ul><li>A model, not a forecast — nobody has observed weather on an exoplanet, and the page says so. One factor is set so Earth&#39;s tropical cell ends at 30°; Earth&#39;s three wind belts and about 0.9 m of rain a year then come out with nothing fitted to rain (the real figure is about 1.0, so it runs a little dry).</li><li>Length of day is a new slider: a 6-hour day gives a narrow tropical belt and many wind belts, a day of several Earth days gives one cell from equator to pole. For exoplanets the real day is unknown — 24 hours is assumed and labelled.</li><li>Rain &amp; wind map: yearly rain in one colour scale with the wind drifting across it; point at a place for its rain, wind direction and climate.</li><li>Rivers now follow the rain, clouds are drawn where it rains, dry land is pale and wet land dark, and frozen ground with no snowfall stays bare.</li><li>Land: a Continent size slider (a few broad continents to a scatter of small ones), a slider for land at the equator or the poles, and three new world types.</li><li>Not included: storms, monsoons, ocean currents, and weather in the &quot;Through time&quot; history. The coefficients are from memory and unchecked.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="exoplanet.html">Open Exoplanet Simulator <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="exoplanet-seasons-rail" data-kind="improvement" data-section="deep-space">
   <div class="rd-entry-date"><time datetime="2026-12-23">Dec 23</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
   <div class="rd-entry-body">

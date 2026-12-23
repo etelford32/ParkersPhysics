@@ -397,9 +397,9 @@ test('the parameters sit beside the view; a moved control is marked and counted,
     expect(rail.x).toBeGreaterThan(stage.x + stage.width);                       // to the right of the canvas
     expect(rail.y).toBeLessThan(stage.y + stage.height); expect(rail.y + rail.height).toBeGreaterThan(stage.y);   // and level with it
     // every what-if control lives in the rail
-    for (const id of ['xp-model', 'xp-atm', 'xp-water', 'xp-albedo', 'xp-tau', 'xp-pres', 'xp-obl', 'xp-lock', 'xp-sa', 'xp-sm', 'xp-sr', 'xp-world', 'xp-seed', 'xp-regime', 'xp-gel', 'xp-plates'])
+    for (const id of ['xp-model', 'xp-atm', 'xp-water', 'xp-albedo', 'xp-tau', 'xp-pres', 'xp-obl', 'xp-lock', 'xp-sa', 'xp-sm', 'xp-sr', 'xp-world', 'xp-seed', 'xp-regime', 'xp-gel', 'xp-plates', 'xp-day', 'xp-grain', 'xp-latbias'])
         expect(await page.locator(`#xp-params #${id}`).count(), id).toBe(1);
-    await expect(page.locator('#xp-glance .xp-tile')).toHaveCount(7);
+    await expect(page.locator('#xp-glance .xp-tile')).toHaveCount(8);          // the eighth is the weather's
     await expect(page.locator('[data-grp-n="air"]')).toHaveText('');
     await page.locator('#xp-tau').evaluate(el => { el.value = '0.3'; el.dispatchEvent(new Event('input', { bubbles: true })); });
     await expect(page.locator('[data-grp-n="air"]')).toHaveText('1 changed');
@@ -480,5 +480,121 @@ test('the temperature map: a legend from the kernel’s ramp, different pixels f
     await expect(page.locator('#xp-probe')).toContainText(/°[NS]/);
     await page.mouse.move(box.x + 6, box.y + 6);
     await expect(page.locator('#xp-probe')).toBeHidden();
+    expect(errors).toEqual([]);
+});
+
+test('weather: Earth gets three cells, rain that balances evaporation, a rain map and a probe; the day’s length changes the belts; no water ⇒ no rain and no air ⇒ no weather (controls)', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    const wx = () => page.evaluate(() => { const w = window.__exo.wx; return w && { active: w.active, wet: w.wet, regime: w.circ.regime, cells: w.circ.cellsPerHemisphere, hadley: w.circ.hadleyDeg, rain: w.stats.meanRainMPerYr, evap: w.stats.evaporationMPerYr, desert: w.stats.desertShare, has: window.__exo.stage.hasWeather }; });
+    const e = await wx();
+    expect(e.regime).toBe('banded'); expect(e.cells).toBe(3); expect(Math.abs(e.hadley - 30)).toBeLessThan(0.2);
+    expect(e.rain).toBeGreaterThan(0.7); expect(e.rain).toBeLessThan(1.2);
+    expect(Math.abs(e.rain / e.evap - 1)).toBeLessThan(1e-8);                    // water conserved on the page's own field
+    expect(e.has).toBe(true);
+    await expect(page.locator('#xp-weather')).toContainText('3 cells per hemisphere');
+    await expect(page.locator('#xp-weather')).toContainText('easterly (trade winds)');
+    await expect(page.locator('#xp-weather')).toContainText('The land’s climates');
+    await expect(rowText(page, 'Length of day').locator('.xp-badge')).toHaveAttribute('data-kind', 'measured');
+    await expect(rowText(page, 'Rain on land / at sea')).toContainText('mm');
+    expect(await page.evaluate(() => window.__exo.geoInfo.geo.rivers.length)).toBeGreaterThan(50);    // the rain feeds the rivers
+    // the rain map
+    await page.locator('[data-view="planet"]').click();
+    await page.waitForTimeout(2000);
+    await page.evaluate(() => { window.scrollTo(0, 0); window.__exo.stage.setPaused(true); });
+    const meanRGB = () => page.evaluate(() => {
+        const st = window.__exo.stage; st.frame();
+        const c = st.renderer.domElement, g = document.createElement('canvas'); g.width = 64; g.height = 64;
+        const x = g.getContext('2d'); x.drawImage(c, c.width * 0.4, c.height * 0.4, c.width * 0.2, c.height * 0.2, 0, 0, 64, 64);
+        const d = x.getImageData(0, 0, 64, 64).data; const s = [0, 0, 0];
+        for (let i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; }
+        return s.map(v => v / (d.length / 4));
+    });
+    await page.locator('[data-surface="rain"]').click();
+    await expect(page.locator('#xp-tlegend')).toContainText('Rain a year');
+    expect(await page.evaluate(() => window.__exo.stage.planetMat.uniforms.uView.value)).toBe(2);
+    const rain = await meanRGB();
+    expect(rain[2]).toBeGreaterThan(rain[0] + 25);                               // the one-hue blue ramp
+    const box = await page.locator('#xp-stage').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2 + 2);
+    await expect(page.locator('#xp-probe')).toContainText('mm of rain a year');
+    await expect(page.locator('#xp-probe')).toContainText(/wind from the [NSEW]|calm/);
+    // a 6-hour day: a narrow tropical cell and more belts; the control is marked as moved
+    await page.locator('#xp-day').evaluate(el => { el.value = String(Math.log10(6)); el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await expect.poll(async () => (await wx()).cells, { timeout: 15_000 }).toBeGreaterThan(4);
+    expect((await wx()).hadley).toBeLessThan(10);
+    await expect(rowText(page, 'Length of day').locator('.xp-badge')).toHaveAttribute('data-kind', 'whatif');
+    expect(await page.locator('#xp-day').evaluate(el => el.closest('.xp-ctl').dataset.changed)).toBe('1');
+    // a very long day: one cell from equator to pole
+    await page.locator('#xp-day').evaluate(el => { el.value = String(Math.log10(1500)); el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await expect.poll(async () => (await wx()).regime, { timeout: 15_000 }).toBe('single');
+    await page.locator('#xp-reset').click();
+    await expect.poll(async () => (await wx()).cells, { timeout: 15_000 }).toBe(3);
+    // CONTROL 1: no water ⇒ winds, no rain, no rivers
+    await page.locator('#xp-water').selectOption('none');
+    await expect.poll(async () => (await wx()).wet, { timeout: 15_000 }).toBe(false);
+    expect((await wx()).rain).toBe(0);
+    await expect(rowText(page, 'Rain')).toContainText('None');
+    expect(await page.evaluate(() => window.__exo.geoInfo.geo.rivers.length)).toBe(0);
+    await expect(page.locator('#xp-tlegend')).toContainText('no rain on this world');
+    // CONTROL 2: no air ⇒ no weather at all, the rain view is refused
+    await page.locator('#xp-atm').selectOption('airless');
+    await expect.poll(async () => (await wx())?.active, { timeout: 15_000 }).toBe(false);
+    await expect(page.locator('[data-surface="rain"]')).toBeDisabled();
+    await expect(page.locator('[data-surface="natural"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(rowText(page, 'Weather')).toContainText('None');
+    expect(errors).toEqual([]);
+});
+
+test('weather on a locked planet and on an exoplanet whose day is unknown: one overturning cell; the assumed day is said to be assumed', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page);
+    const w = await page.evaluate(() => { const x = window.__exo.wx; return { regime: x.circ.regime, rain: x.stats.meanRainMPerYr, evap: x.stats.evaporationMPerYr, day: window.__exo.result.rotation.day }; });
+    expect(w.regime).toBe('locked'); expect(w.day.kind).toBe('derived');
+    expect(Math.abs(w.rain / w.evap - 1)).toBeLessThan(1e-8);
+    await expect(page.locator('#xp-weather')).toContainText('day side to night side');
+    await expect(page.locator('#xp-day')).toBeDisabled();
+    // set it spinning: the day becomes an ASSUMPTION and the page says so
+    await page.locator('#xp-lock').selectOption('free');
+    await expect.poll(() => page.evaluate(() => window.__exo.result.rotation.day.kind), { timeout: 15_000 }).toBe('assumed');
+    await expect(rowText(page, 'Length of day').locator('.xp-badge')).toHaveAttribute('data-kind', 'assumed');
+    await expect(page.locator('#xp-weather')).toContainText('The length of this planet’s day is unknown');
+    await expect(page.locator('#xp-day')).toBeEnabled();
+    expect(errors).toEqual([]);
+});
+
+test('land masses: continent size and where the land sits are controls, world types set them, and Reset clears them (the seeded world is the control)', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    const land = () => page.evaluate(() => {
+        const g = window.__exo.geoInfo.geo; let p = 0, a = 0;
+        for (let j = 0; j < g.height; j++) for (let i = 0; i < g.width; i++) if (!g.ocean[j * g.width + i]) { a += g.grid.area[j]; if (Math.abs(g.grid.lat[j]) > Math.PI / 4) p += g.grid.area[j]; }
+        return { count: g.stats.landMasses.count, top: g.stats.landMasses.largestShareOfLand, polar: p / a, opts: { ...window.__exo.geoOpts } };
+    });
+    const set = (id, v) => page.locator(id).evaluate((el, v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+    const base = await land();
+    expect(base.opts.grain).toBe(1); expect(base.opts.latBias).toBe(0);
+    await expect(rowText(page, 'Land masses')).toContainText('the largest holds');
+    await set('#xp-grain', 1.4);
+    await expect.poll(async () => (await land()).count, { timeout: 30_000 }).toBeGreaterThan(1.6 * base.count);
+    await expect(page.locator('#xp-grain-v')).toContainText('finer');
+    expect(await page.locator('#xp-grain').evaluate(el => el.closest('.xp-ctl').dataset.changed)).toBe('1');
+    await set('#xp-grain', 0);
+    await expect.poll(async () => (await land()).count, { timeout: 30_000 }).toBe(base.count);        // back to the seeded world exactly
+    await set('#xp-latbias', 0.8);
+    await expect.poll(async () => (await land()).polar, { timeout: 30_000 }).toBeGreaterThan(0.6);
+    expect(base.polar).toBeLessThan(0.5);
+    await expect(page.locator('#xp-latbias-v')).toContainText('poles');
+    // a world type sets the same controls
+    await page.locator('#xp-world').selectOption('equatorial');
+    await expect.poll(async () => (await land()).polar, { timeout: 30_000 }).toBeLessThan(0.1);
+    expect((await land()).opts.latBias).toBe(-0.8);
+    await page.locator('#xp-world').selectOption('scattered');
+    await expect.poll(async () => (await land()).opts.grain, { timeout: 30_000 }).toBe(2.4);
+    expect((await land()).count).toBeGreaterThan(1.6 * base.count);
+    await page.locator('#xp-reset').click();
+    await expect.poll(async () => (await land()).count, { timeout: 30_000 }).toBe(base.count);
+    expect((await land()).opts.grain).toBe(1);
     expect(errors).toEqual([]);
 });

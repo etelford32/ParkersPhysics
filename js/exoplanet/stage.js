@@ -32,6 +32,7 @@ import { orbitPosition, blackbodyRGB, decodeTemp, HC_OVER_LK_600, glowNormalisat
 import { FROZEN_SHARE_GLSL, solarLongitude, axisDirection } from './seasons.js';
 import { UNITS } from './geology.js';
 import { STAR_LIMB_GLSL } from './star.js';
+import { WEATHER_GLSL } from './weather.js';
 
 const NOISE_GLSL = /* glsl */ `
 vec3 hash3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)), dot(p,vec3(269.5,183.3,246.1)), dot(p,vec3(113.5,271.9,124.6)));
@@ -86,6 +87,8 @@ uniform vec3 uUnitCol[${UNIT_COLOURS.length}]; uniform float uBoilK;
 uniform sampler2D uSeason; uniform vec4 uSeasonCS; uniform float uSeasonOn; uniform float uSeasonHas;
 // the temperature map (model.js TEMP_RAMP): 1 = on; (lo, white point, hi) in K; isotherm spacing in K
 uniform float uView; uniform vec3 uRamp; uniform float uIsoStep;
+// the weather (weather.js): (rain, its two seasonal terms, aridity) per texel; (zone, wind u, wind v, cyclone)
+uniform sampler2D uWx; uniform sampler2D uWxK; uniform float uWxHas;
 varying vec2 vUv; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vPosW;
 varying vec3 vEastW; varying vec3 vNorthW;
 ${NOISE_GLSL}
@@ -93,6 +96,7 @@ ${TEMP_GLSL}
 ${SURFACE_CLASS_GLSL}
 ${FROZEN_SHARE_GLSL}
 ${TEMP_RAMP_GLSL}
+${WEATHER_GLSL}
 vec3 unitColour(float u){ vec3 c = uUnitCol[0]; for (int i = 1; i < ${UNIT_COLOURS.length}; i++) { if (abs(u - float(i)) < 0.5) c = uUnitCol[i]; } return c; }
 float elevAt(vec2 k){ return texture2D(uElev, k).r; }
 void main(){
@@ -107,6 +111,8 @@ void main(){
   vec4 sc = uSeasonHas > 0.5 ? texture2D(uSeason, uvk) : vec4(0.0);
   float swing = length(sc.rg) + length(sc.ba);
   if (uSeasonOn > 0.5) T = max(T + dot(sc, uSeasonCS), 3.0);
+  vec4 wx = uWxHas > 0.5 ? texture2D(uWx, uvk) : vec4(0.0, 0.0, 0.0, 1.0);
+  float rainNow = rainAt(wx, uSeasonOn > 0.5 ? uSeasonCS : vec4(0.0));
   float ed = 1.0; float coastE = 1.0; float hasCoast = 0.0;
   vec3 q = normalize(vLocal);
   vec3 L = normalize(uStarPos - vPosW);
@@ -169,6 +175,19 @@ void main(){
     toned = mix(toned, warm, smoothstep(14.0, 30.0, tc));
     toned = mix(toned, hot, smoothstep(30.0, 55.0, tc));
     rock = toned;
+    // THE GROUND'S TONE ALSO FOLLOWS ITS RAIN (weather.js aridity = rain ÷
+    // potential evaporation; display tint, no vegetation): damp and dark where
+    // it is wet, bleached and sandy where it is arid. And snow needs snowfall:
+    // frozen ground with almost no rain stays bare (a frozen desert).
+    float snowAvail = 1.0;
+    if (uWxHas > 0.5 && uWaterOn > 0.5) {
+      float dry = 1.0 - smoothstep(0.12, 0.65, wx.a);
+      float thawed = smoothstep(-6.0, 8.0, tc);
+      vec3 damp = rock * vec3(0.66, 0.72, 0.68);
+      vec3 sand = mix(rock, vec3(0.86, 0.72, 0.50), 0.55) * (0.94 + 0.12 * fbm(q * 60.0 + vec3(uSeed + 11.0)));
+      rock = mix(rock, mix(damp, sand, dry), thawed * 0.85);
+      snowAvail = mix(0.10, 1.0, smoothstep(0.008, 0.06, wx.r));
+    }
     vec3 snow = mix(vec3(0.86,0.9,0.95), vec3(0.97,0.98,1.0), h*0.5+0.5);
     if (sea) {
       float d = max(-ed, 0.0);
@@ -181,7 +200,7 @@ void main(){
     } else if (cls < 1.5 && uWaterOn > 0.5) {
       float river = texture2D(uRiver, uvk).a * (1.0 - fz);
       if (mod(floor(flags / 4.0), 2.0) > 0.5) river = 1.0 - fz;                  // a lake
-      base = mix(mix(rock, vec3(0.08, 0.24, 0.36), river), snow, snowCover);
+      base = mix(mix(rock, vec3(0.08, 0.24, 0.36), river), snow, snowCover * snowAvail);
       wet = river;
     } else if (cls < 1.5) {
       base = rock * 1.05;                                                           // cold or mild bare rock, no water
@@ -207,6 +226,26 @@ void main(){
   }
   base = pow(base, vec3(2.2));               // the picks above are sRGB; light adds in linear
   float mu = dot(N, L);
+  if (uView > 1.5 && uMode < 0.5) {
+    // THE RAIN MAP: the kernel's rain through the kernel's ramp, a dark line
+    // on the coast, and a speckle that drifts DOWN the kernel's surface wind
+    // (the speckle is display; its direction is not).
+    vec3 rc = rainRamp(rainRampU(rainNow));
+    vec2 wv = (texture2D(uWxK, uvk).gb * 255.0 - 128.0) / 127.0;
+    vec3 E3 = normalize(vec3(q.z, 0.0, -q.x) + vec3(1e-6, 0.0, 0.0));
+    vec3 W3 = wv.x * E3 + wv.y * cross(q, E3);
+    float ph = fract(uTime * 0.22); float ph2 = fract(ph + 0.5);
+    float n1 = gnoise((q - W3 * 0.07 * ph) * 64.0 + vec3(uSeed));
+    float n2 = gnoise((q - W3 * 0.07 * ph2) * 64.0 + vec3(uSeed + 13.0));
+    rc *= 1.0 + 0.30 * mix(n1, n2, abs(1.0 - 2.0 * ph)) * step(0.05, length(wv));
+    if (hasCoast > 0.5) {
+      float dC = abs(coastE) / max(fwidth(coastE), 1e-6);
+      rc = mix(rc, vec3(0.02, 0.03, 0.05), (1.0 - smoothstep(0.3, 1.2, dC)) * 0.8);
+    }
+    gl_FragColor = vec4(pow(rc, vec3(2.2)) * (0.50 + 0.50 * max(mu, 0.0)), 1.0);
+    #include <colorspace_fragment>
+    return;
+  }
   if (uView > 0.5 && uMode < 0.5) {
     // THE TEMPERATURE MAP: the kernel's temperature through the kernel's ramp,
     // with isotherms, the freezing line (white) and the coast (dark). Lit only
@@ -267,12 +306,28 @@ const ATMO_VS = /* glsl */ `varying vec3 vPosW; void main(){ vec4 w = modelMatri
 
 const CLOUD_FS = /* glsl */ `
 uniform vec3 uStarPos; uniform float uCover; uniform float uTime; uniform float uSeed; uniform vec3 uTint;
+// with a weather field the cover FOLLOWS THE MODELLED RAIN (weather.js cloudCover, a display mapping); the swirl stays invented
+uniform sampler2D uWx; uniform float uWxHas; uniform vec4 uSeasonCS;
 varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vPosW; varying vec2 vUv;
 ${NOISE_GLSL}
+${WEATHER_GLSL}
 void main(){
   vec3 q = normalize(vLocal);
   float n = fbm(q * 3.0 + vec3(uSeed + 7.0, uTime * 0.01, 0.0)) * 0.5 + 0.5;
-  float a = uCover >= 0.99 ? 1.0 : smoothstep(1.0 - uCover, 1.0 - uCover + 0.18, n);
+  float cover = uCover;
+  if (uWxHas > 0.5) {
+    n = clamp(0.5 + 1.25 * (0.55 * fbm(q * 3.0 + vec3(uSeed + 7.0, uTime * 0.01, 0.0)) + 0.45 * fbm(q * 11.0 + vec3(uSeed + 3.0, uTime * 0.02, 1.7))), 0.0, 1.0);
+    vec2 uvk = vec2(vUv.x, 1.0 - vUv.y); vec2 d = vec2(2.0 / 360.0, 2.0 / 180.0);
+    // a weather system is wider than one cell of the rain field: average a few cells, and cap a mountain's spike
+    float pr = 0.0;
+    pr += min(rainAt(texture2D(uWx, uvk), uSeasonCS), 2.5) * 0.4;
+    pr += min(rainAt(texture2D(uWx, uvk + vec2(d.x, 0.0)), uSeasonCS), 2.5) * 0.15;
+    pr += min(rainAt(texture2D(uWx, uvk - vec2(d.x, 0.0)), uSeasonCS), 2.5) * 0.15;
+    pr += min(rainAt(texture2D(uWx, uvk + vec2(0.0, d.y)), uSeasonCS), 2.5) * 0.15;
+    pr += min(rainAt(texture2D(uWx, uvk - vec2(0.0, d.y)), uSeasonCS), 2.5) * 0.15;
+    cover = cloudCover(pr);
+  }
+  float a = uCover >= 0.99 ? 1.0 : smoothstep(1.0 - cover, 1.0 - cover + (uWxHas > 0.5 ? 0.26 : 0.18), n);
   float mu = dot(normalize(vNormalW), normalize(uStarPos - vPosW));
   vec3 tint = pow(uTint, vec3(2.2));
   vec3 c = tint * max(mu, 0.0) + tint * 0.01;
@@ -392,6 +447,7 @@ export class ExoStage {
                 uElev: { value: null }, uGeo: { value: null }, uRiver: { value: null },
                 uHasGeo: { value: 0 }, uSeaOn: { value: 0 }, uTexel: { value: new THREE.Vector2(1, 1) }, uRelief: { value: 12 }, uRadiusKm: { value: 6371 },
                 uUnitCol: { value: UNIT_COLOURS.map(c => new THREE.Vector3(...c)) }, uBoilK: { value: -1 },
+                uWx: { value: null }, uWxK: { value: null }, uWxHas: { value: 0 },
                 uSeason: { value: null }, uSeasonCS: { value: new THREE.Vector4(1, 0, 1, 0) }, uSeasonOn: { value: 0 }, uSeasonHas: { value: 0 },
                 uView: { value: 0 }, uRamp: { value: new THREE.Vector3(200, WATER.freezeK, 320) }, uIsoStep: { value: 10 },
             },
@@ -401,7 +457,8 @@ export class ExoStage {
         this.planetMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), this.planetMat);
         this.planet.add(this.planetMesh);
         this.cloudMat = new THREE.ShaderMaterial({
-            uniforms: { uStarPos: { value: new THREE.Vector3() }, uCover: { value: 0 }, uTime: { value: 0 }, uSeed: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) } },
+            uniforms: { uStarPos: { value: new THREE.Vector3() }, uCover: { value: 0 }, uTime: { value: 0 }, uSeed: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) },
+                uWx: { value: null }, uWxHas: { value: 0 }, uSeasonCS: { value: new THREE.Vector4(1, 0, 1, 0) } },
             vertexShader: PLANET_VS, fragmentShader: CLOUD_FS, transparent: true, depthWrite: false, premultipliedAlpha: true,
         });
         this.clouds = new THREE.Mesh(new THREE.SphereGeometry(1.012, 96, 48), this.cloudMat);
@@ -436,6 +493,7 @@ export class ExoStage {
         this.scene.add(this.skyStar, this.skyGlow);
 
         this.view = 'system';
+        this._noSeason = new THREE.Vector4(0, 0, 0, 0);
         this.surfaceView = 'natural';    // 'natural' | 'temperature'
         this.seasonMode = 'orbit';       // 'orbit' (the year follows the drawn orbit) | 'mean' (the year's average)
         this.seasonTex = null;
@@ -492,9 +550,10 @@ export class ExoStage {
      * `geo` is the geology's textures + river segments (js/exoplanet/geology.js
      * geologyTextures / riverSegments), or null for the plain noise terrain.
      */
-    setPlanet(r, tex, { seed = 0, drawnScale, geo = null, starLook = null, seasons = null, ramp = null } = {}) {
+    setPlanet(r, tex, { seed = 0, drawnScale, geo = null, starLook = null, seasons = null, ramp = null, weather = null } = {}) {
         this.state = r;
         this.setSeasons(seasons, r);
+        this.setWeather(weather);
         const rp = ramp || tempRampRange(r.climate.minK, r.climate.maxK, { water: r.atmosphere.water !== 'none' });
         this.ramp = rp;
         this.planetMat.uniforms.uRamp.value.set(rp.loK, rp.midK, rp.hiK);
@@ -658,8 +717,27 @@ export class ExoStage {
         t.flipY = false; t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
         pu.uSeason.value = t;
     }
-    /** 'natural' (rock, water, snow) or 'temperature' (the kernel's temperature through model.js TEMP_RAMP). */
-    setSurfaceView(v) { this.surfaceView = v === 'temperature' ? 'temperature' : 'natural'; }
+    /**
+     * Upload the weather (weather.js weatherTextures): rain and aridity as a
+     * half-float texture, zone and wind as bytes. `wet` false ⇒ winds only
+     * (no rain to draw clouds or snow from). null ⇒ none.
+     */
+    setWeather(wx) {
+        const pu = this.planetMat.uniforms, cu = this.cloudMat.uniforms;
+        this.wxTex?.dispose(); this.wxKTex?.dispose(); this.wxTex = this.wxKTex = null;
+        pu.uWxHas.value = wx ? 1 : 0; cu.uWxHas.value = wx && wx.wet ? 1 : 0;
+        this.hasWeather = !!wx;
+        if (!wx) { pu.uWx.value = pu.uWxK.value = cu.uWx.value = null; return; }
+        const half = new Uint16Array(wx.field.length);
+        for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(wx.field[i]);
+        const t = this.wxTex = new THREE.DataTexture(half, wx.width, wx.height, THREE.RGBAFormat, THREE.HalfFloatType);
+        t.flipY = false; t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+        const k = this.wxKTex = new THREE.DataTexture(wx.klass, wx.width, wx.height, THREE.RGBAFormat);
+        k.flipY = false; k.magFilter = k.minFilter = THREE.NearestFilter; k.wrapS = THREE.RepeatWrapping; k.wrapT = THREE.ClampToEdgeWrapping; k.needsUpdate = true;
+        pu.uWx.value = cu.uWx.value = t; pu.uWxK.value = k;
+    }
+    /** 'natural' (rock, water, snow), 'temperature' (model.js TEMP_RAMP) or 'rain' (weather.js RAIN_RAMP + the wind). */
+    setSurfaceView(v) { this.surfaceView = v === 'temperature' || v === 'rain' ? v : 'natural'; }
     /** 'orbit' — the year follows the planet round its orbit; 'mean' — the year's average. */
     setSeasonMode(m) { this.seasonMode = m === 'mean' ? 'mean' : 'orbit'; }
     /** Put the planet where the solar longitude is `lambda` (π/2 = northern summer solstice). */
@@ -773,7 +851,9 @@ export class ExoStage {
         // spin: locked ⇒ the kernel's substellar meridian (texture u = 0.5 = local +X) faces the star.
         const toStar = ppos.clone().negate();
         const faceStar = Math.atan2(-toStar.z, toStar.x);
-        const rotDays = r.climate.solidSurface ? 1 : 0.42;   // ILLUSTRATIVE for a free rotator (disclosed)
+        // a solid planet turns at the day length the page gives it (weather.js reads the same number), never
+        // faster than 5 h on screen; a giant's 10 h is ILLUSTRATIVE (disclosed)
+        const rotDays = r.climate.solidSurface ? Math.max(r.rotation.dayHours > 0 ? r.rotation.dayHours / 24 : 1, 0.2) : 0.42;
         this.planetMesh.rotation.y = r.rotation.locked ? faceStar : (this.simDays / rotDays) * 2 * Math.PI;
 
         const starW = new THREE.Vector3(0, 0, 0);
@@ -792,7 +872,8 @@ export class ExoStage {
         pu.uSeasonOn.value = yearOn ? 1 : 0;
         pu.uSeasonCS.value.set(Math.cos(lam), Math.sin(lam), Math.cos(2 * lam), Math.sin(2 * lam));
         this.seasonLambda = pu.uSeasonHas.value > 0.5 ? lam : null;
-        pu.uView.value = this.surfaceView === 'temperature' && r.climate.solidSurface ? 1 : 0;
+        pu.uView.value = !r.climate.solidSurface ? 0 : this.surfaceView === 'temperature' ? 1 : this.surfaceView === 'rain' && this.hasWeather ? 2 : 0;
+        this.cloudMat.uniforms.uSeasonCS.value.copy(yearOn ? pu.uSeasonCS.value : this._noSeason);
         this.clouds.visible = pu.uView.value < 0.5 && this._cloudsOn;
         this.cloudMat.uniforms.uTime.value = this.simDays;
 

@@ -17,6 +17,9 @@
 #                         transit, symmetry, eclipse identities, HD 189733 b from the catalogue.
 #   exoplanet-seasons.mjs the year: insolation harmonics, the column's exact response vs RK4, exact ground
 #                         conduction vs finite differences, Earth's land/sea swing MEASURED, coast mixing
+#   exoplanet-weather.mjs the weather: the Earth-solved calibration re-derived, Held–Hou scaling, wind
+#                         directions derived, water conserved, dry interiors and rain shadows with controls,
+#                         Earth-like rain MEASURED, the shader's ramp transliterated back
 #   exoplanet-ebm.mjs     the energy-balance climate against model.js at both transport limits,
 #                         energy closure, the baked Earth calibration (and its re-derivation),
 #                         and the ice-albedo hysteresis with the over-smoothed step as control.
@@ -54,6 +57,7 @@ on:
       - 'js/chicxulub/impact-model.js'
       - 'tests/exoplanet-ebm.mjs'
       - 'tests/exoplanet-seasons.mjs'
+      - 'tests/exoplanet-weather.mjs'
       - 'tests/exoplanet-geology.mjs'
       - 'tests/exoplanet-history.mjs'
       - 'tests/exoplanet.spec.js'
@@ -94,6 +98,7 @@ jobs:
           node tests/exoplanet-star.mjs
           node tests/exoplanet-ebm.mjs
           node tests/exoplanet-seasons.mjs
+          node tests/exoplanet-weather.mjs
           node tests/exoplanet-geology.mjs
           node tests/exoplanet-history.mjs
 

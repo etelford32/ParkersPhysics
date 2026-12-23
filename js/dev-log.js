@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-weather-land', date: '2026-12-23', pr: null,
+      title: 'Exoplanet Simulator: winds, rain and deserts that follow the planet\'s spin, and more kinds of continents', kind: 'layer',
+      section: 'deep-space', icon: 'planet',
+      summary: 'Each rocky planet now gets the weather it could have: wind belts set by how fast it turns, rain that dries out far from the sea or behind mountains, and land named as desert, humid or ice sheet. New sliders set the length of the day, the size of the continents and where the land sits.',
+      highlights: [
+          'A model, not a forecast — nobody has observed weather on an exoplanet, and the page says so. One factor is set so Earth\'s tropical cell ends at 30°; Earth\'s three wind belts and about 0.9 m of rain a year then come out with nothing fitted to rain (the real figure is about 1.0, so it runs a little dry).',
+          'Length of day is a new slider: a 6-hour day gives a narrow tropical belt and many wind belts, a day of several Earth days gives one cell from equator to pole. For exoplanets the real day is unknown — 24 hours is assumed and labelled.',
+          'Rain & wind map: yearly rain in one colour scale with the wind drifting across it; point at a place for its rain, wind direction and climate.',
+          'Rivers now follow the rain, clouds are drawn where it rains, dry land is pale and wet land dark, and frozen ground with no snowfall stays bare.',
+          'Land: a Continent size slider (a few broad continents to a scatter of small ones), a slider for land at the equator or the poles, and three new world types.',
+          'Not included: storms, monsoons, ocean currents, and weather in the "Through time" history. The coefficients are from memory and unchecked.',
+      ],
+      links: [{ href: 'exoplanet.html' }] },
     { id: 'exoplanet-seasons-rail', date: '2026-12-23', pr: null,
       title: 'Exoplanet Simulator: seasons on the continents, a temperature map, and the controls beside the view', kind: 'improvement',
       section: 'deep-space', icon: 'planet',

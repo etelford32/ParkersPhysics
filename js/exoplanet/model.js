@@ -332,10 +332,11 @@ export const ATMOSPHERES = {
 // airless Mercury). For these the page's default is a measurement, not an
 // assumption. Keyed by catalogue name.
 export const KNOWN_ATMOSPHERES = {
-    Mercury: { atmosphere: 'airless', water: 'none', obliquityDeg: 0.03 },
-    Venus: { atmosphere: 'venus', water: 'none', obliquityDeg: 2.6 },
-    Earth: { atmosphere: 'earth', water: 'seas', obliquityDeg: 23.44 },
-    Mars: { atmosphere: 'mars', water: 'none', obliquityDeg: 25.19 },
+    // dayHours: the sidereal rotation period (Venus turns backwards; only its length matters here)
+    Mercury: { atmosphere: 'airless', water: 'none', obliquityDeg: 0.03, dayHours: 1407.5 },
+    Venus: { atmosphere: 'venus', water: 'none', obliquityDeg: 2.6, dayHours: 5832.5 },
+    Earth: { atmosphere: 'earth', water: 'seas', obliquityDeg: 23.44, dayHours: 23.9345 },
+    Mars: { atmosphere: 'mars', water: 'none', obliquityDeg: 25.19, dayHours: 24.6229 },
 };
 
 /** Grey surface temperature: T_s⁴ = T_eq⁴ (1 + ¾τ). */

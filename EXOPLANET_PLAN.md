@@ -98,6 +98,8 @@ behind a publisher cannot be read from here.
 | S1 · the host star beside the Sun: class, gravity, density, escape speed, age, spin (Barnes 2010), activity and X-rays (Wright et al. 2011), the two saturation estimates side by side | `star.js` | 2026-12-11 |
 | The year: seasonal swing of land vs sea (linear response about the EBM), the planet drawn tilted, the season following the orbit | `seasons.js`, `stage.js` | 2026-12-23 |
 | The temperature map (kernel ramp, isotherms, freezing line, coast) + the probe under the pointer; ground tone by temperature in natural colour | `model.js TEMP_RAMP`, `stage.js`, `page.js` | 2026-12-23 |
+| Potential weather: circulation cells from the spin (Held–Hou + Rhines belts), winds at the ground, evaporation, rain with dry interiors and rain shadows, the land's climate classes; rain feeds the rivers; clouds drawn where it rains; the Rain & wind map; a Length-of-day control | `weather.js`, `stage.js`, `page.js` | 2026-12-23 |
+| Land masses: continent size (grain) and where the land sits (latitude bias) as controls, a land-mass census, three more world types | `geology.js`, `page.js` | 2026-12-23 |
 | Page layout: planet picker in the hero, at-a-glance tiles over the view, ALL what-if and geography controls in a parameter rail beside the canvas (moved controls marked and counted) | `exoplanet.html`, `page.js` | 2026-12-23 |
 
 ## 2. Measured (pinned in the gates — do not tune toward or away)
@@ -177,6 +179,35 @@ frame bundle would have to ship the field); (5) the climate chart does not yet
 draw the summer/winter envelope; (6) the EBM's annual mean itself has no
 land–sea difference (surface albedo by surface type is the next physical
 step); (7) row 50 below is unchecked.
+
+**Weather (2026-12-23, `tests/exoplanet-weather.mjs`).** One factor (the
+tropopause at 2.40 scale heights) is SOLVED so Earth's Hadley cell ends at 30°,
+and the eddy wind is anchored at 15 m/s on Earth; nothing is fitted to rain.
+MEASURED, pinned, never a target: Earth's three cells per hemisphere come out
+unasked (belts 0–30–60–90°, Rhines width 32°); on three Earth-like seeds the
+global rain is 0.86–0.97 m a year (Earth ~1.0), the latent heat 62–69 W m⁻²
+(Earth ~80 — the model runs ~20 % dry), land rain 0.64–0.77 m, land runoff
+0.16–0.21 m (Earth ~0.3), deserts 5–18 % of the land, cyclone-warm seas
+23–28 %. A day of 6 h gives a 7.5° tropical cell and 6 belts beyond it; 96 h
+or longer gives one cell per hemisphere. On a flat planted continent in the
+westerlies the rain falls 691 → 177 → 64 mm from the windward coast inward
+(776 mm everywhere without the march — the control), and a 3.5 km range is
+wet to windward and dry behind (orography off is the control). Water is
+conserved to 1e-9 in every case. The page's river network now follows the
+runoff (Earth: 706 river reaches where the all-or-nothing rule drew 364).
+
+**Open on the weather:** (1) the moisture length (2,000 km) and the recycled
+share (0.65) were CHOSEN so an equatorial continent stays wet to ~3,000 km —
+they are not derived, and row 51 is unchecked; (2) no monsoon (the rain belt
+moves by 0.4 × the tilt, the same over land and sea); (3) Held–Hou is known to
+under-predict how the cell widens with warming, and the Rhines belts use one
+eddy-speed scaling; (4) a fast-turning locked planet's east–west jets are
+flagged, not drawn; (5) the unknown day length of every exoplanet is an
+ASSUMED 24 h (a slider) — the largest single uncertainty in this layer;
+(6) history frames carry no weather (their rain is still all-or-nothing);
+(7) clouds do not feed back on the climate's albedo; (8) no ocean currents,
+so west and east coasts differ only by the wind; (9) storms are named where
+their ingredients exist, never simulated.
 
 ## 3. Open (ranked roadmap, rewritten 2026-12-11)
 
@@ -431,7 +462,9 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 | 49 | star · Sun's rotation | ~25 d equator to ~35 d poles, Carrington 25.38 d | textbook | false | from memory; used only as the Sun's comparison band |
 | 50 | seasons · heat capacities and mixing | 50 m mixed layer; water ρc 4.1e6, soil ρc 2.0e6 J m⁻³ K⁻¹; soil κ 1e-6 m² s⁻¹; air mixing 800 km; cap at 0.7 of the mean | textbook orders of magnitude | false | from memory; the mixed-layer depth and the mixing length are assumptions the land/sea contrast near coasts depends on |
 
-Progress: 31 of 50 rows checked (2026-12-11: rows 12–15, 18, 20, 22–25, 28, 35, 39–42 — row 18 DID change (Mars 210 → 208 K), rows 21 and 34 are recorded FINDINGS; 2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
+| 51 | weather.js · circulation, evaporation, rain, classes (`WX`, `EARTH_WX`) | Held–Hou φ_H = √(5R/3); Rhines width π√(U/β); Earth's cell edge 30° and eddy wind 15 m/s (the two calibration targets); friction 3e-5 s⁻¹; surface net radiation 0.41 of absorbed sunlight; Priestley–Taylor α 1.26; Budyko's curve; moisture length 2,000 km, vapour scale height 2.5 km, recycling 0.65; rain belt shift 0.4 × tilt; UNEP aridity 0.2 / 0.5 / 0.65; Köppen 18 °C; cyclone sea 26.5 °C and 5° latitude; Earth's land runoff 0.3 m/yr | Held & Hou 1980; Rhines 1975; Priestley & Taylor 1972; Budyko 1974; Trenberth, Fasullo & Kiehl 2009; Gray 1968; UNEP 1992 | false | every number from memory; the moisture length and recycling were chosen by look (see "Open on the weather") |
+
+Progress: 31 of 51 rows checked (2026-12-11: rows 12–15, 18, 20, 22–25, 28, 35, 39–42 — row 18 DID change (Mars 210 → 208 K), rows 21 and 34 are recorded FINDINGS; 2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
 
 Order of work: rows 1, 2, 4, 5 (they set the runaway and steam phases), then
 6–12 (the carbon cycle and the star's history, which set the whole time line),
@@ -443,6 +476,7 @@ then the rest.
   29 · `exoplanet-ebm` 14 · `exoplanet-geology` 19 · `exoplanet-transit` 9 ·
   `exoplanet-history` 35 — 106 checks.
 - `exoplanet-seasons` 12 (2026-12-23).
+- `exoplanet-weather` 16 · `exoplanet-geology` 20 (2026-12-23).
 - **Browser (CI job `browser`, since 2026-12-09)**: `tests/exoplanet.spec.js`,
   12 tests, ~1.2 min on Chromium/SwiftShader. Until 2026-12-09 it ran only by
   hand.
