@@ -7,8 +7,16 @@
  * carry no bathymetry); at z10 the same places carry real depths (off the Keys 74 % of the tile
  * lies 0–30 m deep; the Bahamas tile runs from banks to a 2.7 km trench). So depths are read at
  * BATHY_Z = 10 (~150 m a pixel at 25°), never finer — a finer tile would read "0 m" for open sea.
- * The Sea Floor page's 15″ SRTM15+ archive is the intended source once it is published (it was
- * not on 2026-12-23: /api/seafloor/tile → no_archive_published); this module is where it plugs in.
+ * THE 15″ SRTM15+ ARCHIVE WAS MEASURED AGAINST THESE TILES AND IS NOT WORTH THE SWITCH HERE
+ * (2026-12-23, read by HTTP range straight from Scripps' SRTM15_V2.7.nc + SID_V2.7.nc, 60 × 60
+ * pixel-centre points of each 0.25° box, the z10 Terrarium value at the same points): where both
+ * call it sea and either is < 50 m deep, the median difference is 0.7 m (Florida Keys), 1.0 m (off
+ * Palm Jumeirah), 0.9 m (Tampa Bay) — 0.7–1.2 m on the cells SRTM15+ marks MEASURED too — and the
+ * drawn fade (green, 35° down) moves by a median 0.013–0.020 (p90 0.05–0.14). The Bahamas box
+ * differs by ~126 m on the wall of the Tongue of the Ocean, all of it deeper than this module
+ * resolves (both fade to the deep colour). Wet/dry calls differ on 2–8 % of points, at the shore,
+ * where WorldCover already decides the water. So the archive (published or not) stays the Sea
+ * Floor page's; it plugs in at bathyPlan if a coast is ever found where the two disagree.
  *
  * THE MESH STAYS AT SEA LEVEL: the water's SURFACE is what a camera sees, and its glint and sky
  * reflection stay there. What depth changes is the light coming back UP from the sea floor: the
