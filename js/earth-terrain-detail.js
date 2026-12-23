@@ -24,7 +24,7 @@
 import { tileSampler } from './climalytix/terrain.js';
 import { sampleHeights, fillHeights } from './earth-dem-inset.js';
 import { slopeGradient } from './earth-terrain-light.js';
-import { landcoverSampler, WC_NONE } from './worldcover.js';
+import { landcoverSampler, materialSampler, WC_NONE } from './worldcover.js';
 
 /** Detail cells per mesh cell. 2 = the elevation tiles' own pixel (planDemZoom: pixel ≤ ½ cell). */
 export const DETAIL = 2;
@@ -112,7 +112,11 @@ export function detailTexture(box, tiles, { factor = DETAIL } = {}) {
     // (no tiles yet, open sea, or ?landcover=0), so the globe's own mask decides there.
     const n = d.n, tex = new Uint16Array(n * 4), none = toHalf(WC_NONE);
     const lc = tiles.wc?.length ? landcoverSampler(tiles.z, tileGetter(tiles.wc)) : null;
-    let lcKnown = 0, lcWater = 0;
+    // The canopy BRDF's inputs (plan 4.4 slice 2): tree and snow/ice fractions, 8-bit, one texel
+    // per detail texel (R tree, G snow; B, A unused) — the terrain's ONE material texture.
+    const ms = tiles.wc?.length ? materialSampler(tiles.z, tileGetter(tiles.wc)) : null;
+    const mat = ms ? new Uint8Array(n * 4) : null;
+    let lcKnown = 0, lcWater = 0, lcTree = 0, lcSnow = 0;
     for (let k = 0; k < n; k++) {
         tex[4 * k] = toHalf(grad[3 * k]); tex[4 * k + 1] = toHalf(grad[3 * k + 1]);
         tex[4 * k + 2] = toHalf(grad[3 * k + 2]);
@@ -121,9 +125,15 @@ export function detailTexture(box, tiles, { factor = DETAIL } = {}) {
             tex[4 * k + 3] = toHalf(a);
             if (a < 1.5) { lcKnown++; if (a > 0.5) lcWater++; }
         } else tex[4 * k + 3] = none;
+        if (ms) {
+            const [tr, sn] = ms(d.latLon[2 * k], d.latLon[2 * k + 1]);
+            mat[4 * k] = Math.round(tr * 255); mat[4 * k + 1] = Math.round(sn * 255);
+            if (tr > 0.5) lcTree++;
+            if (sn > 0.5) lcSnow++;
+        }
     }
     return { tex, size: d.box.segs + 1, cells: d.box.segs, valid: d.valid, n, withSlope,
-        landcover: lc ? { known: lcKnown, water: lcWater } : null };
+        mat, landcover: lc ? { known: lcKnown, water: lcWater, tree: lcTree, snow: lcSnow } : null };
 }
 
 /**

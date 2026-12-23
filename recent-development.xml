@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Tue, 22 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Wed, 23 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>EarthView: forests catch the light like forests</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-forest-light</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-forest-light</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Seen at an angle, a forest on the 3D terrain used to be lit like flat paint. It now scatters light the way a canopy does, using the 10 m land-cover map to find the trees: brighter with the Sun behind you, when no shadows between the crowns are visible, and darker looking toward the Sun.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Looking straight down the picture is exactly as before.&lt;/li&gt;&lt;li&gt;Permanent snow and ice are mapped too but are drawn close to as before: this lighting model cannot show snow&amp;#39;s glare toward the Sun.&lt;/li&gt;&lt;li&gt;Add ?materials=0 to the address to compare with the old lighting.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>EarthView: your eyes adjust to dusk close to the ground</title>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Earth</category>
       <description>&lt;p&gt;Every active hurricane, typhoon and cyclone on Earth now has a full page: ranked by wind, on a map that zooms to the storms, with each storm&amp;#39;s projected 5-day track, a scrubber, and a table of which ocean basins the feeds can currently see.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The Storm Watch panel on EarthView was unreadable in the daytime light theme: storm names were drawn in pale peach on white. Every colour on its cards now has a light-theme version.&lt;/li&gt;&lt;li&gt;The page and the panel read the same feed and print the same sentences. A dead feed is never shown as a quiet ocean, and a basin whose feed is down reads &amp;quot;unknown&amp;quot;, never zero.&lt;/li&gt;&lt;li&gt;Select a storm for its details and a table of projected positions with valid times. The projection follows the storm&amp;#39;s current motion; it is not NHC&amp;#39;s or JTWC&amp;#39;s official forecast, and the page links to theirs.&lt;/li&gt;&lt;li&gt;The panel on EarthView now lists every active storm. It used to stop at five, even when its header counted more.&lt;/li&gt;&lt;li&gt;On phones the Storm Watch panel, and every button in the bottom bar, now work about two seconds into a visit instead of ten.&lt;/li&gt;&lt;li&gt;The phone sheet now sits on top of the bottom bar instead of sliding behind it, so the last storms in the list can be reached.&lt;/li&gt;&lt;li&gt;The panel on EarthView has a new ⤢ button that opens the full page, and the page links each storm back to the globe.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/storm-watch.html&quot;&gt;Open Storm Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Sea Floor: zoom straight down to the sea floor from space</title>
-      <link>https://parkersphysics.com/recent-development.html#sea-floor-globe-zoom</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#sea-floor-globe-zoom</guid>
-      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The sea-floor globe now zooms toward whatever is under your cursor, smoothly, from the whole planet down to 25 km above the waves, and finer depth data fades in as you come down instead of the view stopping at 1,400 km.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Scroll over a trench, a seamount or a ridge and the camera closes in on that spot; each notch eases in over a few frames.&lt;/li&gt;&lt;li&gt;Below 1,500 km a finer grid of the same data a dive uses fades in over the 25 km overview, down to a few hundred metres up close; hovering says which grid you are reading.&lt;/li&gt;&lt;li&gt;The 30× relief eases toward true scale as you come down, so the sea floor never towers over the camera, and the page prints the exaggeration in use at every height.&lt;/li&gt;&lt;li&gt;Dragging turns the globe exactly as before.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/sea-floor.html&quot;&gt;Open Sea Floor: the globe&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -455,7 +455,7 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
   4 × 4 grid of samples per output pixel — fractions filter, class codes do not. The client loads
   them through the ONE tile store beside each ring's heights (never awaited by the mesh; the detail
   pass re-runs once when they land) and folds water + coverage into the detail texture's unused
-  ALPHA as `w·c + 2·(1 − c)`, so the terrain shader reads it with NO new sampler (14 of 16 still)
+  ALPHA as `w·c + 2·(1 − c)`, so the terrain shader reads it with NO new sampler (14 of 16 then; slice 2 took the 15th)
   and `wcAlphaWater` puts it in place of the globe's 20 km mask; where WorldCover has no file (open
   sea) the globe's mask decides as before. Water then gets the existing glint/Fresnel/seafloor path.
   MEASURED: on the real Chatfield Reservoir tile (Denver, z12) the independent AWS elevation is
@@ -465,6 +465,23 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
   Open: snow/ice and trees are in the tiles but not drawn yet (seasonal snow needs MODIS);
   roughness per class; small-scale water normals; the map is 2021's (a reservoir drained since is
   still water) and is not yet checked against the 10 m imagery's own water.
+- **4.4 STATUS (2026-12-23): SLICE 2 BUILT — FORESTS (and snow/ice plumbed).** The WorldCover
+  tiles' tree and permanent snow/ice fractions go into one RGBA8 material texture per ring
+  (`materialSampler`, coverage-premultiplied, bilinear; ~1 MB a ring), the terrain's 15th of 16
+  samplers. `js/earth-canopy-brdf.js` (PURE) is MODIS's kernel-driven BRDF (RossThick with
+  Maignan's 1.5° hotspot + LiSparse-Reciprocal, the operational h/b = 2, b/r = 1) drawn as the
+  RATIO R(view)/R(nadir) under the same Sun, multiplying the direct beam only: straight down it is
+  exactly 1 (the imagery as published), oblique it brightens a canopy with the Sun behind the camera
+  (the hotspot: 1.19× at θs 30°/θv 45°) and darkens it looking toward the Sun (0.77×). Angles are
+  taken about the TERRAIN normal. The class weights (tree f_vol 0.6, f_geo 0.2; snow f_vol 0.1) are
+  FROM MEMORY, `verified: false` — a search found the product's definition but no per-class table.
+  Snow stays near Lambert on purpose: real snow peaks FORWARD at grazing angles, which this kernel
+  family cannot express. MEASURED on the real Chatfield tile: tree share 6.3 % on the detail grid vs
+  6.1 % in the tile's own pixels. Browser gate (`tests/earth-canopy.spec.js`, planted forest half, Fly
+  camera 35° down): forest/bare 1.336 with the Sun behind vs 0.868 ahead (×1.54); Lambert 1.009 / 1.009
+  (the control); Map centre 41.47 both ways (nadir identity). Open: snow's forward peak (needs a snow BRDF), seasonal snow
+  (MODIS), canopy colour change with angle (the ratio is grey), and the ring-edge sharpness step
+  (no parent material texture — the 16th sampler is not spent on it).
 - **4.4 Materials from land cover.** ESA WorldCover 10 m (CC BY 4.0 — verify) classes → roughness,
   specular, water mask; snow from the daily MODIS snow product; water gets the existing Cox–Munk
   glint with the live 10 m wind plus small-scale normal maps.

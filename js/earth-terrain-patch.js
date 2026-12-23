@@ -73,6 +73,7 @@ import { runTerrainJob } from './earth-terrain-worker.js';
 import { DETAIL, DETAIL_GLSL, parentUvAffine } from './earth-terrain-detail.js';
 import { SUN_DISC_GLSL } from './climalytix/sun-terrain.js';
 import { WC_ALPHA_GLSL } from './worldcover.js';
+import { CANOPY_BRDF_GLSL } from './earth-canopy-brdf.js';
 
 const DEG = Math.PI / 180;
 
@@ -381,6 +382,7 @@ export class EarthTerrainPatch {
             u_soft_shadow:   { value: softShadow ? 1 : 0 },
             u_river_on:      { value: rivers ? 1 : 0 },
             u_wc_on:         { value: 1 },     // ESA WorldCover water from the detail texture's alpha (plan 4.4)
+            u_mat_on:        { value: 1 },     // the canopy / snow BRDF from WorldCover (plan 4.4 slice 2)
         };
         this._slots = [];
         for (let k = 0; k < maxLevels; k++) this._slots.push(this._makeSlot(k));
@@ -409,6 +411,8 @@ export class EarthTerrainPatch {
             u_tdet_pcells: { value: 1 },
             u_tdet_pa:    { value: new THREE.Vector4(1, 1, 0, 0) },
             u_tdet_pon:   { value: 0 },
+            u_tmat:       { value: blank },     // this ring's tree / snow fractions (R, G)
+            u_tmat_has:   { value: 0 },
         });
         const mat = new THREE.ShaderMaterial({
             vertexShader:   TERRAIN_VERT,
@@ -443,7 +447,7 @@ export class EarthTerrainPatch {
     _detailFrag() {
         const anchor = 'const vec3 RIVER_ALBEDO';
         if (!this._frag.includes(anchor)) throw new Error('EARTH_FRAG terrain hook moved: the detail lookup has no anchor');
-        return this._frag.replace(anchor, DETAIL_GLSL + SUN_DISC_GLSL + WC_ALPHA_GLSL + anchor);
+        return this._frag.replace(anchor, DETAIL_GLSL + SUN_DISC_GLSL + WC_ALPHA_GLSL + CANOPY_BRDF_GLSL + anchor);
     }
 
     _startWorker() {
@@ -491,6 +495,9 @@ export class EarthTerrainPatch {
     /** WorldCover's 10 m water mask drawn (1) or the globe's own mask alone (0) — the A/B. */
     setLandcoverEnabled(on) { this._shared.u_wc_on.value = on ? 1 : 0; }
     get landcoverEnabled() { return this._shared.u_wc_on.value > 0.5; }
+    /** Forest / snow scattering (the canopy BRDF, plan 4.4 slice 2) on (1) or Lambert (0) — the A/B. */
+    setMaterialsEnabled(on) { this._shared.u_mat_on.value = on ? 1 : 0; }
+    get materialsEnabled() { return this._shared.u_mat_on.value > 0.5; }
     get exaggeration() { return this._shared.u_terrain_exag.value; }
     /**
      * The real ground (metres above sea level, bathymetry not drawn) at (lat, lon), as the mesh
@@ -770,11 +777,20 @@ export class EarthTerrainPatch {
         tex.needsUpdate = true;
         s.detailTex?.dispose();
         s.detailTex = tex; s.detailCells = res.cells;
+        s.matTex?.dispose(); s.matTex = null;
+        if (res.mat) {
+            const m = new THREE.DataTexture(res.mat, res.size, res.size, THREE.RGBAFormat, THREE.UnsignedByteType);
+            m.minFilter = THREE.LinearFilter; m.magFilter = THREE.LinearFilter;
+            m.wrapS = m.wrapT = THREE.ClampToEdgeWrapping;
+            m.generateMipmaps = false; m.flipY = false;
+            m.needsUpdate = true;
+            s.matTex = m;
+        }
         s.detailInfo = { valid: res.valid, n: res.n, withSlope: res.withSlope, landcover: res.landcover ?? null };
     }
 
     _clearDetail(s) {
-        s.detailTex?.dispose();
+        s.detailTex?.dispose(); s.matTex?.dispose(); s.matTex = null;
         s.detailTex = null; s.detailFor = null; s.detailWant = null; s.detailInfo = null;
     }
 
@@ -787,6 +803,8 @@ export class EarthTerrainPatch {
             U.u_tdet.value = has ? s.detailTex : s.blank;
             U.u_tdet_cells.value = has ? s.detailCells : 1;
             U.u_tdet_on.value = has && this._detailOn ? 1 : 0;
+            U.u_tmat.value = has && s.matTex ? s.matTex : s.blank;
+            U.u_tmat_has.value = has && s.matTex && this._detailOn ? 1 : 0;
             const parent = this._slots[s.k + 1];
             const link = has && parent?.plan && parent.detailTex && holeFor(parent.plan, s.plan);
             U.u_tdet_p.value = link ? parent.detailTex : s.blank;

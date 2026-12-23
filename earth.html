@@ -5573,6 +5573,8 @@ try {
     const _lcOn = new URLSearchParams(location.search).get('landcover') !== '0';
     demSource = new EarthDemSource({ store: getDemTileStore(), glo30: new URLSearchParams(location.search).get('glo30') !== '0', landcover: _lcOn });
     terrainPatch.setLandcoverEnabled(_lcOn);
+    // Forest / snow scattering from the same tiles (plan 4.4 slice 2). ?materials=0 = Lambert.
+    terrainPatch.setMaterialsEnabled(new URLSearchParams(location.search).get('materials') !== '0');
     terrainPatch.setHeightSource((box, latLon, segs, opts) => demSource.heightsFor(box, latLon, segs, opts));
     terrainPatch.setEnabled(TERRAIN3D_ON);
 } catch (e) {
@@ -5601,6 +5603,9 @@ window.__evTerrain = () => ({
     // ESA WorldCover water (plan 4.4): the finest ring's counts, and the A/B.
     landcover: terrainPatch ? { enabled: terrainPatch.landcoverEnabled, ...(terrainPatch.detailState?.landcover || {}) } : null,
     setLandcover: (on) => terrainPatch?.setLandcoverEnabled(on),
+    // The canopy / snow BRDF (js/earth-canopy-brdf.js) and its A/B.
+    materials: terrainPatch ? terrainPatch.materialsEnabled : null,
+    setMaterials: (on) => terrainPatch?.setMaterialsEnabled(on),
     // The per-pixel detail slope (js/earth-terrain-detail.js): rings with a texture, texel size.
     detail: terrainPatch?.detailState ?? null,
     setDetail: (on) => terrainPatch?.setDetailEnabled(on),
@@ -18383,7 +18388,9 @@ function _tickLodReadout(nowMs) {
             : sv.glo30 ? ', Copernicus GLO-30 © DLR/Airbus' : ', Terrain Tiles';
         // Land cover (plan 4.4): ESA WorldCover's water where it knows the ground — CC BY 4.0, credited.
         const lc = terrainPatch.landcoverEnabled ? terrainPatch.detailState?.landcover : null;
-        const lcTxt = lc?.known ? '; water from ESA WorldCover 2021 (10 m)' : '';
+        const lcMat = lc?.known && terrainPatch.materialsEnabled && (lc.tree || lc.snow)
+            ? `, ${[lc.tree ? 'forest' : '', lc.snow ? 'snow/ice' : ''].filter(Boolean).join(' and ')} scattering modelled` : '';
+        const lcTxt = lc?.known ? `; water${lcMat} from ESA WorldCover 2021 (10 m)` : '';
         if (_lodEls.sources) _lodEls.sources.title = [sv?.glo30 ? GLO30_ATTRIBUTION : '', lc?.known ? WC_ATTRIBUTION : ''].filter(Boolean).join('\n');
         parts.push(dz ? `3D terrain every ${fmtM(resM)} under the view${reachTxt}${srcTxt} (${exTxt}${lightTxt}${lcTxt})` : `3D terrain: loading elevation… (${exTxt})`);
         // Drainage is a MODEL of where the elevation sends water — say so, and its threshold.

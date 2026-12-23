@@ -311,6 +311,37 @@ export function landcoverSampler(z, getTile) {
         return wc + WC_NONE * (1 - c);                                 // = wcAlpha(wc / c, c)
     };
 }
+/**
+ * The tree and permanent snow/ice fractions for the canopy BRDF (plan 4.4 slice 2,
+ * js/earth-canopy-brdf.js): (lat, lon) → [tree, snow], bilinear between pixel centres on the
+ * COVERAGE-PREMULTIPLIED fractions (Σ wt·B·A, Σ wt·G·A). Where WorldCover has no file the
+ * fractions fall to 0 — i.e. Lambert, which is how the ground is lit without land cover.
+ */
+export function materialSampler(z, getTile) {
+    const n = 2 ** z, S = TILE_PX, W = n * S;
+    const at = (gx, gy) => {
+        if (gy < 0 || gy >= W) return null;
+        const X = ((gx % W) + W) % W, tx = Math.floor(X / S), ty = Math.floor(gy / S);
+        const d = getTile(z, tx, ty);
+        if (!d) return null;
+        return [d, ((gy - ty * S) * S + (X - tx * S)) * 4];
+    };
+    return (lat, lon) => {
+        const t = tileXY(lat, lon, z);
+        const fx = t.x * S - 0.5, fy = t.y * S - 0.5;
+        const x0 = Math.floor(fx), y0 = Math.floor(fy), ax = fx - x0, ay = fy - y0;
+        const p = [at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1)];
+        const wts = [(1 - ax) * (1 - ay), ax * (1 - ay), (1 - ax) * ay, ax * ay];
+        let tree = 0, snow = 0;
+        for (let i = 0; i < 4; i++) {
+            if (!p[i]) continue;
+            const [d, o] = p[i], c = d[o + 3] / 255;
+            tree += wts[i] * (d[o + 2] / 255) * c;
+            snow += wts[i] * (d[o + 1] / 255) * c;
+        }
+        return [tree, snow];
+    };
+}
 export const wcAlpha = (w, c) => w * c + WC_NONE * (1 - c);
 export function wcAlphaWater(a, globalWater) {
     const t = Math.min(Math.max(a - 1, 0), 1);

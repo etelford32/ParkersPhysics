@@ -199,6 +199,24 @@ ok(WC_CLASS.water === 80 && WC_CLASS.snow === 70 && WC_CLASS.tree === 10, 'ESA l
     let same = true;
     for (let k = 0; k < withLc.n * 4; k++) if (k % 4 !== 3 && withLc.tex[k] !== without.tex[k]) { same = false; break; }
     ok(same, 'the slope (rgb) is bit-identical with and without land cover');
+    // The canopy BRDF's inputs (plan 4.4 slice 2): the tree / snow fractions on the detail grid
+    // must be the tile's own share over the same box — and absent without land cover.
+    ok(without.mat === null && withLc.mat && withLc.mat.length === withLc.n * 4, 'material texture only with land-cover tiles');
+    const meanCh = (ch) => { let t = 0; for (let k = 0; k < withLc.n; k++) t += withLc.mat[4 * k + ch] / 255; return t / withLc.n; };
+    let trBox = 0, snBox = 0;
+    for (let i = 0; i < S * S; i++) {
+        const p = at(i);
+        if (p.lat < box.latMin || p.lat > box.latMax || p.lon < box.lonMin || p.lon > box.lonMin + box.lonSpan) continue;
+        const c = out.rgba[4 * i + 3] / 255;
+        trBox += (out.rgba[4 * i + 2] / 255) * c; snBox += (out.rgba[4 * i + 1] / 255) * c;
+    }
+    const trT = trBox / inBox, snT = snBox / inBox, trD = meanCh(0), snD = meanCh(1);
+    console.log(`MEASURE worldcover_detail_tree ${trD.toFixed(4)} tile ${trT.toFixed(4)} snow ${snD.toFixed(4)} tile ${snT.toFixed(4)}`);
+    ok(Math.abs(trD - trT) < 0.01 && Math.abs(snD - snT) < 0.005, `tree ${(100 * trD).toFixed(1)} % (tile ${(100 * trT).toFixed(1)} %), snow ${(100 * snD).toFixed(2)} %`);
+    ok(trT > 0.01, 'the real tile carries some tree cover, so the check means something');
+    const mS = (await import('../js/worldcover.js')).materialSampler(12, get);
+    const offT = mS(off.lat, off.lon);
+    ok(offT[0] === 0 && offT[1] === 0, 'a missing tile reads as no tree and no snow (Lambert), not as a guess');
 }
 
 console.log(`worldcover: ${passed} checks passed`);

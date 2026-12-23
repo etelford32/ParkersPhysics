@@ -374,6 +374,13 @@ uniform float u_tdet_pon;         // 1 = the parent's texture is there to blend 
 // water fraction where it knows the ground (≤ 1) and 2 where it does not; wcAlphaWater() (the
 // patch prepends WC_ALPHA_GLSL) puts it in place of the globe's 20 km mask. u_wc_on is the A/B.
 uniform float u_wc_on;
+// FOREST AND SNOW SCATTERING (plan 4.4 slice 2, js/earth-canopy-brdf.js): WorldCover's tree and
+// permanent snow/ice fractions (R, G) on the detail grid, and the kernel-driven BRDF factor
+// canopySurfaceFactor() (CANOPY_BRDF_GLSL, which the patch prepends) — R(view)/R(nadir) under the
+// same Sun, so straight down it is exactly 1 and the imagery is as published.
+uniform sampler2D u_tmat;
+uniform float u_tmat_has;          // 1 = this ring has its material texture (and detail is on)
+uniform float u_mat_on;            // 1 = the BRDF, 0 = Lambert (A/B, the browser control)
 varying float vMorph;               // TERRAIN_VERT's morph alpha (0 at the viewer, 1 on the ring's edge)
 varying vec3  vTEastW;              // world east / north tangents (the vertex normal's own frame)
 varying vec3  vTNorthW;
@@ -619,7 +626,22 @@ void main() {
 #endif
     vec3  beam  = elBeamRel(muS);
     vec3  sky   = elSkyIrradiance(muS);
-    vec3  base  = albedo * (beam * mu0 * block + sky);
+    float brdf  = 1.0;
+#ifdef EARTH_TERRAIN_DEM
+    // A canopy is a volume of leaves, not paint: brighter with the Sun behind the camera, darker
+    // looking toward it. The angles are taken about the TERRAIN normal; φ is the azimuth between
+    // the Sun and the camera on that ground's tangent plane (0 = the camera on the Sun's side).
+    if (u_tmat_has * u_mat_on > 0.5) {
+        vec2  tsn = texture2D(u_tmat, detailTexel(vPatchUv, u_tdet_cells)).rg;
+        vec3  lp  = L - N * dot(N, L);
+        vec3  vp  = V - N * dot(N, V);
+        float ll  = length(lp), lv = length(vp);
+        float cphi = (ll > 1e-5 && lv > 1e-5) ? dot(lp, vp) / (ll * lv) : 1.0;
+        float sphi = sqrt(max(0.0, 1.0 - cphi * cphi));
+        brdf = canopySurfaceFactor(tsn.r, tsn.g, dot(N, L), dot(N, V), cphi, sphi);
+    }
+#endif
+    vec3  base  = albedo * (beam * mu0 * block * brdf + sky);
 
     // Ocean: Cox–Munk glint (slopes from the LIVE 10 m wind) × Fresnel,
     // plus the Fresnel-weighted sky beyond the map's own nadir F0. Water is

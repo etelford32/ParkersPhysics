@@ -208,7 +208,7 @@ function slopeError(L, tiles) {
     const skin = fs.readFileSync(new URL('../js/earth-skin.js', import.meta.url), 'utf8');
     const patch = fs.readFileSync(new URL('../js/earth-terrain-patch.js', import.meta.url), 'utf8');
     assert.ok(!/vec2\s+detailTexel\s*\(/.test(skin), 'EARTH_FRAG defines no second detailTexel');
-    assert.ok(/this\._frag\.replace\(anchor, DETAIL_GLSL \+ SUN_DISC_GLSL \+ WC_ALPHA_GLSL \+ anchor\)/.test(patch), 'the patch inserts DETAIL_GLSL');
+    assert.ok(/this\._frag\.replace\(anchor, DETAIL_GLSL \+ SUN_DISC_GLSL \+ WC_ALPHA_GLSL \+ CANOPY_BRDF_GLSL \+ anchor\)/.test(patch), 'the patch inserts DETAIL_GLSL');
     // every detail uniform/use sits inside an EARTH_TERRAIN_DEM block
     const blocks = [...skin.matchAll(/#ifdef EARTH_TERRAIN_DEM([\s\S]*?)#endif/g)].map((m) => m[1]).join('\n');
     const outside = skin.replace(/#ifdef EARTH_TERRAIN_DEM[\s\S]*?#endif/g, '');

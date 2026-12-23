@@ -63,7 +63,7 @@ export function runTerrainJob(job) {
     // thread), take Climalytix's slope on it, pack it as half floats.
     if (job.kind === 'detail') {
         const r = detailTexture(job.box, job.tiles);
-        return { result: r, transfer: [r.tex.buffer] };
+        return { result: r, transfer: r.mat ? [r.tex.buffer, r.mat.buffer] : [r.tex.buffer] };
     }
     throw new Error(`unknown terrain job ${job.kind}`);
 }

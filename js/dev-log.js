@@ -143,6 +143,16 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-forest-light', date: '2026-12-23', pr: null,
+      title: 'EarthView: forests catch the light like forests', kind: 'improvement',
+      section: 'earth-orbit', icon: 'earth',
+      summary: 'Seen at an angle, a forest on the 3D terrain used to be lit like flat paint. It now scatters light the way a canopy does, using the 10 m land-cover map to find the trees: brighter with the Sun behind you, when no shadows between the crowns are visible, and darker looking toward the Sun.',
+      highlights: [
+          'Looking straight down the picture is exactly as before.',
+          'Permanent snow and ice are mapped too but are drawn close to as before: this lighting model cannot show snow\'s glare toward the Sun.',
+          'Add ?materials=0 to the address to compare with the old lighting.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'earthview-eye-adaptation', date: '2026-12-22', pr: null,
       title: 'EarthView: your eyes adjust to dusk close to the ground', kind: 'improvement',
       section: 'earth-orbit', icon: 'earth',
