@@ -28,7 +28,8 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { orbitPosition, blackbodyRGB, decodeTemp, HC_OVER_LK_600, glowNormalisation, SURFACE_CLASS_GLSL, TEMP_TEXEL_GLSL, WATER } from './model.js';
+import { orbitPosition, blackbodyRGB, decodeTemp, HC_OVER_LK_600, glowNormalisation, SURFACE_CLASS_GLSL, TEMP_TEXEL_GLSL, TEMP_RAMP_GLSL, tempRampRange, phaseOfTrueAnomaly, WATER } from './model.js';
+import { FROZEN_SHARE_GLSL, solarLongitude, axisDirection } from './seasons.js';
 import { UNITS } from './geology.js';
 import { STAR_LIMB_GLSL } from './star.js';
 
@@ -81,17 +82,32 @@ uniform float uWaterOn;
 uniform sampler2D uElev; uniform sampler2D uGeo; uniform sampler2D uRiver;
 uniform float uHasGeo; uniform float uSeaOn; uniform vec2 uTexel; uniform float uRelief; uniform float uRadiusKm;
 uniform vec3 uUnitCol[${UNIT_COLOURS.length}]; uniform float uBoilK;
+// the year (seasons.js): the anomaly's four coefficients per texel, and (cos λ, sin λ, cos 2λ, sin 2λ)
+uniform sampler2D uSeason; uniform vec4 uSeasonCS; uniform float uSeasonOn; uniform float uSeasonHas;
+// the temperature map (model.js TEMP_RAMP): 1 = on; (lo, white point, hi) in K; isotherm spacing in K
+uniform float uView; uniform vec3 uRamp; uniform float uIsoStep;
 varying vec2 vUv; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vPosW;
 varying vec3 vEastW; varying vec3 vNorthW;
 ${NOISE_GLSL}
 ${TEMP_GLSL}
 ${SURFACE_CLASS_GLSL}
+${FROZEN_SHARE_GLSL}
+${TEMP_RAMP_GLSL}
 vec3 unitColour(float u){ vec3 c = uUnitCol[0]; for (int i = 1; i < ${UNIT_COLOURS.length}; i++) { if (abs(u - float(i)) < 0.5) c = uUnitCol[i]; } return c; }
 float elevAt(vec2 k){ return texture2D(uElev, k).r; }
 void main(){
   vec2 uvk = vec2(vUv.x, 1.0 - vUv.y);                    // kernel row 0 = north; sphere v = 1 at the north pole
   vec4 t = texture2D(uTemp, uvk);
   float T = decodeTexelT(t);
+  // THE YEAR: the kernel's seasonal anomaly about that annual mean, at the
+  // solar longitude the planet stands at on its drawn orbit. Tmean is kept:
+  // in the year-average view the snow shown is the SHARE OF THE YEAR a place
+  // spends frozen (seasons.js frozenShare), not a line.
+  float Tmean = T;
+  vec4 sc = uSeasonHas > 0.5 ? texture2D(uSeason, uvk) : vec4(0.0);
+  float swing = length(sc.rg) + length(sc.ba);
+  if (uSeasonOn > 0.5) T = max(T + dot(sc, uSeasonCS), 3.0);
+  float ed = 1.0; float coastE = 1.0; float hasCoast = 0.0;
   vec3 q = normalize(vLocal);
   vec3 L = normalize(uStarPos - vPosW);
   vec3 N = normalize(vNormalW);
@@ -115,7 +131,7 @@ void main(){
     float flags = floor(geo.b * 255.0 + 0.5);
     float e = elevAt(uvk);
     h = fbm(q * 28.0 + vec3(uSeed));                         // sub-grid roughness: INVENTED, ±~0.2 km
-    float ed = e + 0.18 * h;
+    ed = e + 0.18 * h; coastE = e; hasCoast = uSeaOn;
     // hillshade from the kernel's heights (exaggerated ×uRelief, disclosed);
     // over the sea the surface is the water's, so a coast casts no shadow
     float lo = uSeaOn > 0.5 ? 0.0 : -1e4;
@@ -133,17 +149,39 @@ void main(){
     // the freeze line, antialiased over about a pixel of temperature change
     float fw = max(fwidth(T) * 1.5, 0.25);
     float fz = uWaterOn > 0.5 ? smoothstep(${WATER.freezeK.toFixed(2)} + fw, ${WATER.freezeK.toFixed(2)} - fw, T) : 0.0;
+    if (uWaterOn > 0.5 && uSeasonOn < 0.5 && swing > 0.5) fz = frozenShare(Tmean, swing, ${WATER.freezeK.toFixed(2)});
+    // partial snow is PATCHY, not a grey wash: the share of ground covered follows fz (pattern invented)
+    float snowPatch = 0.5 + 0.5 * clamp(fbm(q * 46.0 + vec3(uSeed + 7.0)) * 2.2, -1.0, 1.0);
+    float snowCover = smoothstep(snowPatch - 0.14, snowPatch + 0.14, fz * 1.28 - 0.14);
+    // THE GROUND'S TONE FOLLOWS ITS TEMPERATURE (a display tint on the unit's own
+    // colour, disclosed — no vegetation is drawn): frost-pale below freezing,
+    // dark and damp in the cool belts, ochre where it is warm, bleached sand
+    // where it is hot. The temperature is the kernel's; the palette is not physics.
+    float tc = T - ${WATER.freezeK.toFixed(2)};
+    float lum = dot(rock, vec3(0.30, 0.59, 0.11));
+    vec3 cold = mix(rock, vec3(lum), 0.65) * vec3(1.06, 1.10, 1.18);
+    vec3 cool = mix(rock, vec3(lum), 0.25) * vec3(0.74, 0.76, 0.74);
+    vec3 mild = rock * vec3(1.00, 0.96, 0.84);
+    vec3 warm = rock * vec3(1.24, 1.02, 0.72);
+    vec3 hot  = rock * vec3(1.42, 1.16, 0.84);
+    vec3 toned = mix(cold, cool, smoothstep(-22.0, 2.0, tc));
+    toned = mix(toned, mild, smoothstep(2.0, 14.0, tc));
+    toned = mix(toned, warm, smoothstep(14.0, 30.0, tc));
+    toned = mix(toned, hot, smoothstep(30.0, 55.0, tc));
+    rock = toned;
     vec3 snow = mix(vec3(0.86,0.9,0.95), vec3(0.97,0.98,1.0), h*0.5+0.5);
     if (sea) {
       float d = max(-ed, 0.0);
       vec3 water = mix(vec3(0.12,0.36,0.46), vec3(0.015,0.06,0.18), smoothstep(0.0, 1.0, sqrt(d / 2.5)));
       vec3 ice = mix(vec3(0.84,0.89,0.95), vec3(0.93,0.96,1.0), h*0.5+0.5);
-      base = mix(water, ice, fz);
-      glint = 1.0 - fz;
+      // sea ice for part of the year is drawn as PACK ice (patches), not a haze over the water
+      float iceCover = mix(fz, snowCover, step(0.02, fz) * step(fz, 0.98));
+      base = mix(water, ice, iceCover);
+      glint = 1.0 - iceCover;
     } else if (cls < 1.5 && uWaterOn > 0.5) {
       float river = texture2D(uRiver, uvk).a * (1.0 - fz);
       if (mod(floor(flags / 4.0), 2.0) > 0.5) river = 1.0 - fz;                  // a lake
-      base = mix(mix(rock, vec3(0.08, 0.24, 0.36), river), snow, fz);
+      base = mix(mix(rock, vec3(0.08, 0.24, 0.36), river), snow, snowCover);
       wet = river;
     } else if (cls < 1.5) {
       base = rock * 1.05;                                                           // cold or mild bare rock, no water
@@ -169,6 +207,26 @@ void main(){
   }
   base = pow(base, vec3(2.2));               // the picks above are sRGB; light adds in linear
   float mu = dot(N, L);
+  if (uView > 0.5 && uMode < 0.5) {
+    // THE TEMPERATURE MAP: the kernel's temperature through the kernel's ramp,
+    // with isotherms, the freezing line (white) and the coast (dark). Lit only
+    // enough to show the relief and where the day is; nothing glows.
+    vec3 rc = tempRamp(tempRampU(T, uRamp.x, uRamp.y, uRamp.z));
+    float iso = T / uIsoStep;
+    float dI = abs(fract(iso - 0.5) - 0.5) / max(fwidth(iso), 1e-6);
+    rc = mix(rc, rc * 0.42, (1.0 - smoothstep(0.5, 1.5, dI)) * 0.65);
+    if (uWaterOn > 0.5) {
+      float dF = abs(T - ${WATER.freezeK.toFixed(2)}) / max(fwidth(T), 1e-6);
+      rc = mix(rc, vec3(1.0), (1.0 - smoothstep(0.9, 2.2, dF)) * 0.95);
+    }
+    if (hasCoast > 0.5) {
+      float dC = abs(coastE) / max(fwidth(coastE), 1e-6);
+      rc = mix(rc, vec3(0.02, 0.03, 0.05), (1.0 - smoothstep(0.3, 1.2, dC)) * 0.7);
+    }
+    gl_FragColor = vec4(pow(rc, vec3(2.2)) * (0.50 + 0.50 * max(mu, 0.0)), 1.0);
+    #include <colorspace_fragment>
+    return;
+  }
   vec3 lit = base * uStarColour * max(mu, 0.0) + base * 0.015;
   if (glint + wet > 0.0) {                    // sunlight off open water (display highlight)
     vec3 V = normalize(cameraPosition - vPosW);
@@ -334,6 +392,8 @@ export class ExoStage {
                 uElev: { value: null }, uGeo: { value: null }, uRiver: { value: null },
                 uHasGeo: { value: 0 }, uSeaOn: { value: 0 }, uTexel: { value: new THREE.Vector2(1, 1) }, uRelief: { value: 12 }, uRadiusKm: { value: 6371 },
                 uUnitCol: { value: UNIT_COLOURS.map(c => new THREE.Vector3(...c)) }, uBoilK: { value: -1 },
+                uSeason: { value: null }, uSeasonCS: { value: new THREE.Vector4(1, 0, 1, 0) }, uSeasonOn: { value: 0 }, uSeasonHas: { value: 0 },
+                uView: { value: 0 }, uRamp: { value: new THREE.Vector3(200, WATER.freezeK, 320) }, uIsoStep: { value: 10 },
             },
             vertexShader: PLANET_VS, fragmentShader: PLANET_FS,
         });
@@ -376,6 +436,11 @@ export class ExoStage {
         this.scene.add(this.skyStar, this.skyGlow);
 
         this.view = 'system';
+        this.surfaceView = 'natural';    // 'natural' | 'temperature'
+        this.seasonMode = 'orbit';       // 'orbit' (the year follows the drawn orbit) | 'mean' (the year's average)
+        this.seasonTex = null;
+        this.seasonLambda = null;        // the solar longitude drawn this frame (null: no seasons)
+        this.onProbe = null;             // (lat, lon, clientX, clientY) | (null) — the point of the planet under the pointer
         this.simDays = 0;
         this.rate = 1;          // orbits per 20 s by default (set by page)
         this.paused = false;
@@ -400,6 +465,8 @@ export class ExoStage {
         // each sibling's projected centre.
         const el = this.renderer.domElement;
         el.addEventListener('pointerdown', e => { this._down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
+        el.addEventListener('pointermove', e => { this._probeAt = e.buttons ? null : { x: e.clientX, y: e.clientY }; this._probeDirty = true; });
+        el.addEventListener('pointerleave', () => { this._probeAt = null; this._probeDirty = true; });
         el.addEventListener('pointerup', e => {
             const d = this._down; this._down = null;
             if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || e.timeStamp - d.t > 700) return;
@@ -425,8 +492,13 @@ export class ExoStage {
      * `geo` is the geology's textures + river segments (js/exoplanet/geology.js
      * geologyTextures / riverSegments), or null for the plain noise terrain.
      */
-    setPlanet(r, tex, { seed = 0, drawnScale, geo = null, starLook = null } = {}) {
+    setPlanet(r, tex, { seed = 0, drawnScale, geo = null, starLook = null, seasons = null, ramp = null } = {}) {
         this.state = r;
+        this.setSeasons(seasons, r);
+        const rp = ramp || tempRampRange(r.climate.minK, r.climate.maxK, { water: r.atmosphere.water !== 'none' });
+        this.ramp = rp;
+        this.planetMat.uniforms.uRamp.value.set(rp.loK, rp.midK, rp.hiK);
+        this.planetMat.uniforms.uIsoStep.value = rp.isoStepK;
         // the star's look (star.js starLook): temperature for the limb law, the
         // spot DISPLAY level (null ⇒ none drawn), and its modelled spin period
         const su = this.starMat.uniforms;
@@ -505,7 +577,8 @@ export class ExoStage {
         // the limb ~15, so the disc stays clear and the limb glows. Grows with
         // pressure (display law, disclosed as such).
         this.atmoMat.uniforms.uDensity.value = giant ? 0.035 : Math.min(0.012 + 0.03 * Math.log10(1 + 10 * (atm.pressureBar || 0)), 0.25);
-        this.clouds.visible = !giant && atm.preset.clouds > 0;
+        this._cloudsOn = !giant && atm.preset.clouds > 0;
+        this.clouds.visible = this._cloudsOn;
         this.cloudMat.uniforms.uCover.value = atm.preset.clouds >= 1 ? 1 : atm.preset.clouds * 0.75;   // drawn cover (display)
         this.cloudMat.uniforms.uTint.value.setRGB(...(atm.preset.haze === 'sulfur' ? [0.95, 0.88, 0.66] : [1, 1, 1]));
         this.atmo.scale.setScalar(1);
@@ -561,6 +634,50 @@ export class ExoStage {
             if (d < bestD) { bestD = d; best = q; }
         }
         return best;
+    }
+
+    /**
+     * The year (seasons.js `seasonTexture`): the anomaly's coefficients as a
+     * half-float texture, or null for a planet with no seasons. The planet is
+     * drawn TILTED by the climate's obliquity, its axis leaning toward +X
+     * (seasons.js `axisDirection`), so the season follows from where it
+     * stands on its orbit (`solarLongitude`).
+     */
+    setSeasons(seasons, r = this.state) {
+        const pu = this.planetMat.uniforms;
+        this.seasonTex?.dispose(); this.seasonTex = null;
+        const ob = r?.rotation?.locked ? 0 : (r?.climate?.obliquityDeg || 0);
+        const ax = axisDirection(ob);
+        this.planet.rotation.set(0, 0, -Math.atan2(ax[0], ax[1]));
+        this.obliquityDeg = ob;
+        pu.uSeasonHas.value = seasons ? 1 : 0;
+        if (!seasons) { pu.uSeason.value = null; return; }
+        const half = new Uint16Array(seasons.data.length);
+        for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(seasons.data[i]);
+        const t = this.seasonTex = new THREE.DataTexture(half, seasons.width, seasons.height, THREE.RGBAFormat, THREE.HalfFloatType);
+        t.flipY = false; t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+        pu.uSeason.value = t;
+    }
+    /** 'natural' (rock, water, snow) or 'temperature' (the kernel's temperature through model.js TEMP_RAMP). */
+    setSurfaceView(v) { this.surfaceView = v === 'temperature' ? 'temperature' : 'natural'; }
+    /** 'orbit' — the year follows the planet round its orbit; 'mean' — the year's average. */
+    setSeasonMode(m) { this.seasonMode = m === 'mean' ? 'mean' : 'orbit'; }
+    /** Put the planet where the solar longitude is `lambda` (π/2 = northern summer solstice). */
+    jumpToSeason(lambda) {
+        const r = this.state; if (!r) return;
+        const e = this.epoch?.draw?.e ?? r.orbit.e;
+        this.simDays = (Math.floor(this.simDays / r.orbit.periodDays) + phaseOfTrueAnomaly(lambda + Math.PI / 2, e)) * r.orbit.periodDays;
+    }
+    /** The planet's lat/lon under a screen point (the kernel's frame), or null off the disc. */
+    probe(cx, cy) {
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        const ndc = new THREE.Vector2((cx - rect.left) / rect.width * 2 - 1, 1 - (cy - rect.top) / rect.height * 2);
+        const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera);
+        const c = this.planet.getWorldPosition(new THREE.Vector3());
+        const hit = ray.ray.intersectSphere(new THREE.Sphere(c, this.planet.scale.x), new THREE.Vector3());
+        if (!hit) return null;
+        const q = this.planetMesh.worldToLocal(hit).normalize();
+        return { lat: Math.asin(Math.max(-1, Math.min(1, q.y))), lon: Math.atan2(-q.z, q.x) };
     }
 
     // ── camera ────────────────────────────────────────────────────────────
@@ -668,6 +785,15 @@ export class ExoStage {
         this.atmoMat.uniforms.uH.value = this.planetScaleSystem * (r.climate.solidSurface ? 0.035 : 0.05);
         this.atmo.scale.setScalar(1 + (r.climate.solidSurface ? 0.035 : 0.05));
         this.planetMat.uniforms.uTime.value = now / 1000;
+        // the season: the solar longitude at this point of the orbit, for the kernel's anomaly
+        const pu = this.planetMat.uniforms;
+        const lam = solarLongitude(o.x, o.y);
+        const yearOn = pu.uSeasonHas.value > 0.5 && this.seasonMode === 'orbit';
+        pu.uSeasonOn.value = yearOn ? 1 : 0;
+        pu.uSeasonCS.value.set(Math.cos(lam), Math.sin(lam), Math.cos(2 * lam), Math.sin(2 * lam));
+        this.seasonLambda = pu.uSeasonHas.value > 0.5 ? lam : null;
+        pu.uView.value = this.surfaceView === 'temperature' && r.climate.solidSurface ? 1 : 0;
+        this.clouds.visible = pu.uView.value < 0.5 && this._cloudsOn;
         this.cloudMat.uniforms.uTime.value = this.simDays;
 
         // planet view: the star at its TRUE angular size from here, along its true direction
@@ -741,6 +867,11 @@ export class ExoStage {
         }
         this.renderer.render(this.scene, this.camera);
         this.lastPhase = phase;
+        if (this.onProbe && (this._probeDirty || (this._probeAt && !this.paused))) {
+            this._probeDirty = false;
+            const at = this._probeAt, hit = at && this.probe(at.x, at.y);
+            if (hit) this.onProbe(hit.lat, hit.lon, at.x, at.y); else this.onProbe(null);
+        }
     }
 
     /**

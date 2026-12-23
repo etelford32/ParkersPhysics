@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-seasons-rail', date: '2026-12-23', pr: null,
+      title: 'Exoplanet Simulator: seasons on the continents, a temperature map, and the controls beside the view', kind: 'improvement',
+      section: 'deep-space', icon: 'planet',
+      summary: 'A tilted planet now has a year: land follows the Sun within weeks while the sea barely moves, so continents show their own climate. The planet is drawn tilted, the snow line moves with the seasons, and a temperature map with a scale shows the numbers. Every adjustable assumption now sits in one panel next to the 3D view.',
+      highlights: [
+          'Seasons are computed, not painted: on Earth the model gives ±30 K in the middle of a continent at 50° north and ±3.4 K over open ocean, with nothing fitted — the land is at the harsh end of the real range, and the page says so.',
+          'Temperature map: the model\'s surface temperature in colour with lines every few kelvin, the freezing line and the coast; point at the planet to read the temperature, its yearly range, the height and the rock.',
+          'Go to a season, or switch to the year\'s average, where partly frozen ground and sea show as patches.',
+          'All the what-if sliders — air, tilt, orbit, size, plates, water, seed — are in a panel beside the canvas; each one you move is marked, and one button resets them.',
+          'Not yet: seasons in the "Through time" history, and seasons from an eccentric orbit\'s changing distance.',
+      ],
+      links: [{ href: 'exoplanet.html' }] },
     { id: 'mercury-mission-planning', date: '2026-12-22', pr: 1121,
       title: 'Mercury: MESSENGER\'s real ground, shadows, the poles, spacecraft orbits and a landing-site screen', kind: 'improvement',
       section: 'local-space', icon: 'planet',

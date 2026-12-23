@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Tue, 22 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Wed, 23 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Exoplanet Simulator: seasons on the continents, a temperature map, and the controls beside the view</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-seasons-rail</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-seasons-rail</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A tilted planet now has a year: land follows the Sun within weeks while the sea barely moves, so continents show their own climate. The planet is drawn tilted, the snow line moves with the seasons, and a temperature map with a scale shows the numbers. Every adjustable assumption now sits in one panel next to the 3D view.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Seasons are computed, not painted: on Earth the model gives ±30 K in the middle of a continent at 50° north and ±3.4 K over open ocean, with nothing fitted — the land is at the harsh end of the real range, and the page says so.&lt;/li&gt;&lt;li&gt;Temperature map: the model&amp;#39;s surface temperature in colour with lines every few kelvin, the freezing line and the coast; point at the planet to read the temperature, its yearly range, the height and the rock.&lt;/li&gt;&lt;li&gt;Go to a season, or switch to the year&amp;#39;s average, where partly frozen ground and sea show as patches.&lt;/li&gt;&lt;li&gt;All the what-if sliders — air, tilt, orbit, size, plates, water, seed — are in a panel beside the canvas; each one you move is marked, and one button resets them.&lt;/li&gt;&lt;li&gt;Not yet: seasons in the &amp;quot;Through time&amp;quot; history, and seasons from an eccentric orbit&amp;#39;s changing distance.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Mercury: MESSENGER&#39;s real ground, shadows, the poles, spacecraft orbits and a landing-site screen</title>
@@ -506,16 +516,6 @@
       <category>New simulation</category>
       <category>Deep Space</category>
       <description>&lt;p&gt;Pick any of 4,563 confirmed exoplanets and see it in 3D beside its star: how much starlight it gets, whether it sits in the habitable zone, whether tides have locked one face to its star, whether its gravity can hold air, and a map of where its surface would be frozen, temperate, dry or molten.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The star, the orbit and the planet&amp;#39;s mass or radius come from the Open Exoplanet Catalogue. Nobody has measured the atmosphere of a small exoplanet, so the page assumes one, says so, and lets you change it.&lt;/li&gt;&lt;li&gt;The greenhouse is calibrated on Venus, Earth and Mars: each of those atmospheres reproduces its own planet&amp;#39;s temperature exactly. Putting Earth&amp;#39;s on TRAPPIST-1 e is a what-if, not a prediction.&lt;/li&gt;&lt;li&gt;Every number carries a badge: measured, minimum, derived, modelled, assumed, or what-if.&lt;/li&gt;&lt;li&gt;A hot world glows on the same exposure as the starlight it reflects, so a lava planet&amp;#39;s day side glows only as brightly as Planck&amp;#39;s law allows.&lt;/li&gt;&lt;li&gt;Close-up, the planet&amp;#39;s star hangs in its sky at its true angular size. TRAPPIST-1 looks about four times as wide from planet e as the Sun does from Earth.&lt;/li&gt;&lt;li&gt;A climate model with heat transport and ice: tuned only on Earth&amp;#39;s average temperature and its equator-to-pole difference, it puts Earth&amp;#39;s ice edge at 70° on its own. Tidally locked worlds come out as &amp;quot;eyeballs&amp;quot;, open water under the star and ice on the night side.&lt;/li&gt;&lt;li&gt;Some planets can hold two climates under the same starlight, warm or frozen solid. The page shows both, and you can switch the globe between them (TRAPPIST-1 f is one).&lt;/li&gt;&lt;li&gt;The whole planetary system is drawn, and you can click any other planet of the star to open it.&lt;/li&gt;&lt;li&gt;A transit chart: the dip in starlight as the planet crosses its star, how long the crossing takes, whether it can be seen from Earth at all, and how deep the eclipse is when the planet goes behind the star.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/exoplanet.html?planet=55%20Cancri%20e&quot;&gt;Open Exoplanet Simulator: 55 Cancri e, a lava world&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Storm Watch gets its own page, and the EarthView panel is readable again by day</title>
-      <link>https://parkersphysics.com/recent-development.html#storm-watch-page</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#storm-watch-page</guid>
-      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Every active hurricane, typhoon and cyclone on Earth now has a full page: ranked by wind, on a map that zooms to the storms, with each storm&amp;#39;s projected 5-day track, a scrubber, and a table of which ocean basins the feeds can currently see.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The Storm Watch panel on EarthView was unreadable in the daytime light theme: storm names were drawn in pale peach on white. Every colour on its cards now has a light-theme version.&lt;/li&gt;&lt;li&gt;The page and the panel read the same feed and print the same sentences. A dead feed is never shown as a quiet ocean, and a basin whose feed is down reads &amp;quot;unknown&amp;quot;, never zero.&lt;/li&gt;&lt;li&gt;Select a storm for its details and a table of projected positions with valid times. The projection follows the storm&amp;#39;s current motion; it is not NHC&amp;#39;s or JTWC&amp;#39;s official forecast, and the page links to theirs.&lt;/li&gt;&lt;li&gt;The panel on EarthView now lists every active storm. It used to stop at five, even when its header counted more.&lt;/li&gt;&lt;li&gt;On phones the Storm Watch panel, and every button in the bottom bar, now work about two seconds into a visit instead of ten.&lt;/li&gt;&lt;li&gt;The phone sheet now sits on top of the bottom bar instead of sliding behind it, so the last storms in the list can be reached.&lt;/li&gt;&lt;li&gt;The panel on EarthView has a new ⤢ button that opens the full page, and the page links each storm back to the globe.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/storm-watch.html&quot;&gt;Open Storm Watch&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

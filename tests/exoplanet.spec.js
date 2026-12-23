@@ -388,3 +388,97 @@ test('swap the star: keep the sunlight moves the planet, keep the orbit changes 
     expect(page.url()).not.toContain('star=');
     expect(errors).toEqual([]);
 });
+
+// ── 2026-12-23: parameters beside the view, seasons, the temperature map ────
+test('the parameters sit beside the view; a moved control is marked and counted, and Reset clears it', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    const stage = await page.locator('#xp-stage').boundingBox(), rail = await page.locator('#xp-params').boundingBox();
+    expect(rail.x).toBeGreaterThan(stage.x + stage.width);                       // to the right of the canvas
+    expect(rail.y).toBeLessThan(stage.y + stage.height); expect(rail.y + rail.height).toBeGreaterThan(stage.y);   // and level with it
+    // every what-if control lives in the rail
+    for (const id of ['xp-model', 'xp-atm', 'xp-water', 'xp-albedo', 'xp-tau', 'xp-pres', 'xp-obl', 'xp-lock', 'xp-sa', 'xp-sm', 'xp-sr', 'xp-world', 'xp-seed', 'xp-regime', 'xp-gel', 'xp-plates'])
+        expect(await page.locator(`#xp-params #${id}`).count(), id).toBe(1);
+    await expect(page.locator('#xp-glance .xp-tile')).toHaveCount(7);
+    await expect(page.locator('[data-grp-n="air"]')).toHaveText('');
+    await page.locator('#xp-tau').evaluate(el => { el.value = '0.3'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await expect(page.locator('[data-grp-n="air"]')).toHaveText('1 changed');
+    expect(await page.locator('#xp-tau').evaluate(el => el.closest('.xp-ctl').dataset.changed)).toBe('1');
+    expect(await page.locator('#xp-albedo').evaluate(el => el.closest('.xp-ctl').dataset.changed)).toBeUndefined();
+    await page.locator('#xp-reset').click();
+    await expect(page.locator('[data-grp-n="air"]')).toHaveText('');
+    expect(errors).toEqual([]);
+});
+
+test('a tilted planet has a year: it is drawn tilted, the season follows the orbit, and land swings further than the sea (a locked planet is the control)', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    const st = await page.evaluate(() => { const S = window.__exo; return { stats: S.year.stats, tiltZ: S.stage.planet.rotation.z, has: S.stage.planetMat.uniforms.uSeasonHas.value }; });
+    expect(st.has).toBe(1);
+    expect(Math.abs(st.tiltZ * 180 / Math.PI + 23.44)).toBeLessThan(0.01);       // the axis leans by the obliquity
+    expect(st.stats.land.halfRangeK).toBeGreaterThan(2 * st.stats.sea.halfRangeK);
+    expect(st.stats.land.lagDays).toBeLessThan(st.stats.sea.lagDays);
+    await expect(page.locator('#xp-seasons')).toContainText('Through the year');
+    await expect(page.locator('#xp-year-seg')).toBeVisible();
+    // jumping to a solstice puts the planet there and the chip says so; the shader's (cos λ, sin λ) follows
+    await page.locator('#xp-jump').selectOption('90');
+    await expect(page.locator('#xp-season')).toContainText('Northern summer');
+    await expect.poll(() => page.evaluate(() => window.__exo.stage.planetMat.uniforms.uSeasonCS.value.y)).toBeGreaterThan(0.999);
+    await page.locator('#xp-jump').selectOption('270');
+    await expect(page.locator('#xp-season')).toContainText('Northern winter');
+    await expect.poll(() => page.evaluate(() => window.__exo.stage.planetMat.uniforms.uSeasonCS.value.y)).toBeLessThan(-0.999);
+    expect(await page.evaluate(() => window.__exo.stage.planetMat.uniforms.uSeasonOn.value)).toBe(1);
+    // the year's average switches the anomaly off in the shader
+    await page.locator('[data-year="mean"]').click();
+    await expect.poll(() => page.evaluate(() => window.__exo.stage.planetMat.uniforms.uSeasonOn.value)).toBe(0);
+    await expect(page.locator('#xp-season')).toContainText('Year average');
+    // no tilt ⇒ no year
+    await page.locator('#xp-obl').evaluate(el => { el.value = '0'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await expect.poll(() => page.evaluate(() => window.__exo.year)).toBeNull();
+    await expect(page.locator('#xp-year-seg')).toBeHidden();
+    await expect(page.locator('#xp-seasons')).toContainText('no seasons');
+    // CONTROL: a tidally locked planet has none either, and is not tilted
+    await page.locator('#xp-featured button', { hasText: /^TRAPPIST-1 e$/ }).click();
+    await expect(page.locator('#xp-title')).toHaveText('TRAPPIST-1 e');
+    expect(await page.evaluate(() => [window.__exo.year, window.__exo.stage.planet.rotation.z, window.__exo.stage.planetMat.uniforms.uSeasonHas.value])).toEqual([null, -0, 0]);
+    await expect(page.locator('#xp-season')).toBeHidden();
+    expect(errors).toEqual([]);
+});
+
+test('the temperature map: a legend from the kernel’s ramp, different pixels from natural colour, and a probe that reads the kernel under the pointer', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    await page.locator('[data-view="planet"]').click();
+    await page.waitForTimeout(2500);
+    await page.evaluate(() => { window.scrollTo(0, 0); window.__exo.stage.setPaused(true); });
+    // mean colour of the disc's middle, read from the canvas on a frame drawn for the read
+    const meanRGB = () => page.evaluate(() => {
+        const st = window.__exo.stage; st.frame();
+        const c = st.renderer.domElement, g = document.createElement('canvas'); g.width = 64; g.height = 64;
+        const x = g.getContext('2d'); x.drawImage(c, c.width * 0.4, c.height * 0.4, c.width * 0.2, c.height * 0.2, 0, 0, 64, 64);
+        const d = x.getImageData(0, 0, 64, 64).data; const s = [0, 0, 0];
+        for (let i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; }
+        return s.map(v => v / (d.length / 4));
+    });
+    await expect(page.locator('#xp-tlegend')).toBeHidden();
+    const nat = await meanRGB();
+    await page.locator('[data-surface="temperature"]').click();
+    await expect(page.locator('#xp-tlegend')).toBeVisible();
+    await expect(page.locator('#xp-tlegend')).toContainText('0 °C');           // Earth's range straddles freezing: the white point sits on it
+    expect(await page.evaluate(() => window.__exo.stage.planetMat.uniforms.uView.value)).toBe(1);
+    const map = await meanRGB();
+    expect(Math.abs(map[0] - nat[0]) + Math.abs(map[1] - nat[1]) + Math.abs(map[2] - nat[2])).toBeGreaterThan(40);
+    // the ramp on the stage is the kernel's range for what the year reaches
+    const rp = await page.evaluate(() => { const S = window.__exo; return { ramp: S.stage.ramp, min: S.year.stats.minK, max: S.year.stats.maxK }; });
+    expect(rp.ramp.loK).toBeLessThanOrEqual(rp.min); expect(rp.ramp.hiK).toBeGreaterThanOrEqual(rp.max);
+    // the probe: over the disc it prints a temperature; off the disc it hides (the control)
+    const box = await page.locator('#xp-stage').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2 + 2);
+    await expect(page.locator('#xp-probe')).toBeVisible();
+    await expect(page.locator('#xp-probe')).toContainText('°C');
+    await expect(page.locator('#xp-probe')).toContainText(/°[NS]/);
+    await page.mouse.move(box.x + 6, box.y + 6);
+    await expect(page.locator('#xp-probe')).toBeHidden();
+    expect(errors).toEqual([]);
+});

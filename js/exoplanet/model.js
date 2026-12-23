@@ -525,6 +525,58 @@ float decodeTexelT(vec4 t) {
   float b = (t.r * ${(255 * 256).toFixed(1)} + t.b * 255.0) / ${TEMP_TEX_LEVELS.toFixed(1)};
   return ${TEMP_TEX_RANGE[0].toFixed(1)} * pow(${(TEMP_TEX_RANGE[1] / TEMP_TEX_RANGE[0]).toFixed(6)}, b);
 }`;
+// ── The temperature MAP's colours (display; the ONE copy) ──────────────────
+// The stage's "Temperature" view and its legend read these. A diverging
+// blue–white–red ramp (ColorBrewer RdBu, reversed: cold is blue). Its white
+// middle is put ON water's freezing point when the planet has water and the
+// range straddles it — the one temperature on the map that changes what the
+// surface IS — and at the middle of the range otherwise. The ramp is a
+// DISPLAY choice; the temperatures it colours are the kernel's.
+export const TEMP_RAMP = Object.freeze([
+    [0x05, 0x30, 0x61], [0x21, 0x66, 0xac], [0x43, 0x93, 0xc3], [0x92, 0xc5, 0xde], [0xd1, 0xe5, 0xf0], [0xf7, 0xf7, 0xf7],
+    [0xfd, 0xdb, 0xc7], [0xf4, 0xa5, 0x82], [0xd6, 0x60, 0x4d], [0xb2, 0x18, 0x2b], [0x67, 0x00, 0x1f],
+].map(c => Object.freeze(c.map(v => v / 255))));
+/** Position on the ramp (0…1) of a temperature: piecewise linear, `midK` at 0.5. */
+export function tempRampU(T, loK, midK, hiK) {
+    const c = x => Math.min(Math.max(x, 0), 1);
+    return T < midK ? 0.5 * c((T - loK) / (midK - loK)) : 0.5 + 0.5 * c((T - midK) / (hiK - midK));
+}
+/** The ramp's colour (sRGB, 0…1) at u ∈ [0, 1]. */
+export function tempRampColour(u) {
+    const n = TEMP_RAMP.length - 1, x = Math.min(Math.max(u, 0), 1) * n, i = Math.min(Math.floor(x), n - 1), f = x - i;
+    return TEMP_RAMP[i].map((v, k) => v + (TEMP_RAMP[i + 1][k] - v) * f);
+}
+/**
+ * The range a map is drawn over, from the coldest and hottest temperature it
+ * has to show: rounded outward to 10 K, the white point (above), and an
+ * isotherm spacing that gives at most a dozen lines.
+ */
+export function tempRampRange(minK, maxK, { water = false } = {}) {
+    let loK = Math.floor(minK / 10) * 10, hiK = Math.ceil(maxK / 10) * 10;
+    if (hiK - loK < 20) { loK -= 10; hiK += 10; }
+    const straddles = water && WATER.freezeK > loK + 5 && WATER.freezeK < hiK - 5;
+    const isoStepK = [5, 10, 20, 50, 100, 200, 500, 1000].find(s => (hiK - loK) / s <= 12) || 1000;
+    return { loK, midK: straddles ? WATER.freezeK : (loK + hiK) / 2, hiK, isoStepK, onFreeze: straddles };
+}
+/** `tempRampU` and `tempRampColour` for the shader, generated from the same table. */
+export const TEMP_RAMP_GLSL = `
+float tempRampU(float T, float lo, float mid, float hi) {
+  return T < mid ? 0.5 * clamp((T - lo) / (mid - lo), 0.0, 1.0) : 0.5 + 0.5 * clamp((T - mid) / (hi - mid), 0.0, 1.0);
+}
+vec3 tempRamp(float u) {
+  float x = clamp(u, 0.0, 1.0) * ${(TEMP_RAMP.length - 1).toFixed(1)};
+  vec3 c = vec3(${TEMP_RAMP[0].map(v => v.toFixed(4)).join(', ')});
+${TEMP_RAMP.slice(1).map((s, i) => `  c = mix(c, vec3(${s.map(v => v.toFixed(4)).join(', ')}), clamp(x - ${i.toFixed(1)}, 0.0, 1.0));`).join('\n')}
+  return c;
+}`;
+
+/** The orbit phase (0…1 from periapsis) at which the planet stands at true anomaly ν — `orbitPosition`'s inverse. */
+export function phaseOfTrueAnomaly(nu, e = 0) {
+    const E = 2 * Math.atan2(Math.sqrt(1 - e) * Math.sin(nu / 2), Math.sqrt(1 + e) * Math.cos(nu / 2));
+    const Mn = E - e * Math.sin(E);
+    return ((Mn / (2 * Math.PI)) % 1 + 1) % 1;
+}
+
 export function temperatureTexture({ tempAt, meanK, epsilon, locked, boilK, solidSurface, width = 256, height = 128 }) {
     const at = tempAt || patternTempAt(meanK, epsilon, locked);
     const data = new Uint8Array(width * height * 4);

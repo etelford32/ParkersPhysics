@@ -16,6 +16,7 @@ import * as HI from './history.js';
 import * as HV from './history-view.js';
 import * as HF from './history-frame.js';
 import * as SK from './star.js';
+import * as SE from './seasons.js';
 
 const $ = id => document.getElementById(id);
 const S = {
@@ -127,6 +128,10 @@ function recompute({ restage = true } = {}) {
     S.geoInfo = geo;
     renderSurface(r, geo);
     renderGeography(r, geo);
+    const year = seasons(r, geo);
+    S.year = year;
+    renderSeasons(r, geo, year);
+    renderGlance(r, geo, year);
     if (restage && S.stage) {
         const tempAt = geo ? geo.tempAt : r.climate.tempAt;
         const tex = M.temperatureTexture({
@@ -138,7 +143,11 @@ function recompute({ restage = true } = {}) {
             rivers: GEO.riverSegments(geo.geo),
             hasOcean: geo.geo.seaKm != null && geo.geo.stats.oceanFraction > 0,
         };
-        S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g, starLook: lookOf(r, hostNow().ageGyr) });
+        // the map's range holds everything the year reaches, so the colours do not shift with the season
+        const span = year?.active ? year.stats : (geo?.range || r.climate);
+        const ramp = M.tempRampRange(span.minK, span.maxK, { water: r.atmosphere.water !== 'none' });
+        S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g, starLook: lookOf(r, hostNow().ageGyr), seasons: year?.active ? SE.seasonTexture(year) : null, ramp });
+        syncStageUi();
         S.stage.selName = S.display || S.planet.name;
         S.stage.setSiblings(S.swap.id ? [] : (S.siblings || []));   // a swapped star: the siblings' orbits no longer belong to it
         $('xp-scale-note').textContent = `System view: 1 grid unit = 1 % of the orbit's semi-major axis; the star is drawn at its true size, the planet ×${sig(S.stage.enlargement, 2)} enlarged so it can be seen. Planet view: the star is shown at its true angular size from the planet (${sig(angularSizeDeg(r), 2)}° across; the Sun from Earth is 0.53°). ${starDrawNote(r)}`;
@@ -190,8 +199,33 @@ function geography(r) {
     }
     const geo = S.geo?.geo || dry0;
     const tempAt = GEO.lapseAdjust(r.climate.tempAt, geo, lapse.kPerKm);
-    const fractions = M.surfaceFractions({ tempAt, boilK: r.climate.boilK, n: 90 }).fractions;
-    return { geo, tempAt, lapse, regime, regimeDefault: def, gelM, fractions, stale: finKey !== S.finKey };
+    const sf = M.surfaceFractions({ tempAt, boilK: r.climate.boilK, n: 90 });
+    return { geo, tempAt, lapse, regime, regimeDefault: def, gelM, fractions: sf.fractions, range: { minK: sf.minK, maxK: sf.maxK }, stale: finKey !== S.finKey };
+}
+
+// ── the year (js/exoplanet/seasons.js) ─────────────────────────────────────
+// The seasonal anomaly about the climate's annual mean, on the geology's grid
+// (land holds little heat, the sea a lot). Only the energy-balance climate of
+// a tilted, freely rotating planet has one. Cached by its inputs; while a
+// slider is dragged the previous field is kept and the new one follows.
+function seasons(r, geo) {
+    const e = r.climate.ebm;
+    if (!geo || !e || r.rotation.locked || !(r.climate.obliquityDeg > 0)) { S.yearKey = ''; S.yearField = null; return null; }
+    const a = r.atmosphere;
+    const key = [S.finKey, r.light.S, a.tau, e.openAlbedo, e.D, a.pressureBar, a.mu, a.water, r.climate.obliquityDeg, r.orbit.periodDays, r.size.gravity, r.size.rE, e.start, geo.lapse.kPerKm].join('|');
+    if (key === S.yearKey && S.yearField) return S.yearField;
+    if (S.yearField && performance.now() - S.lastInput < 60) {
+        clearTimeout(S._yearTimer);
+        S._yearTimer = setTimeout(() => recompute(), 260);
+        return S.yearField;
+    }
+    S.yearField = SE.seasonalField({
+        geo: geo.geo, tempAt: geo.tempAt, S: r.light.S, tau: a.tau, openAlbedo: e.openAlbedo, water: a.water !== 'none', D: e.D,
+        pressureBar: a.pressureBar, gravity: r.size.gravity, mu: a.mu, periodDays: r.orbit.periodDays, radiusKm: r.size.rE * GEO.R_EARTH_KM,
+        obliquityDeg: r.climate.obliquityDeg, locked: false,
+    });
+    S.yearKey = key;
+    return S.yearField;
 }
 
 // ── the planet through time (js/exoplanet/history.js) ──────────────────────
@@ -384,6 +418,7 @@ function showFrame(H, b) {
     if (!b.ok || !S.stage) return;
     S.stage.setPlanet(b.r, b.tex, { seed: shaderSeed(seedNow()), geo: b.geo, starLook: lookOf(b.r, b.tMyr / 1000) });   // the star as it was then: a young star spins fast
     S.stage.setEpoch(b.epoch);
+    syncStageUi();
 }
 
 function requestFrame(H, tMyr) {
@@ -534,9 +569,55 @@ function renderSurface(r, geo) {
     el.innerHTML = `<div class="xp-bar">${segs}</div><div class="xp-keys">${keys}</div><p class="xp-note">Share of the surface area in each regime under the chosen atmosphere${geo && geo.lapse.kPerKm > 0 ? `, with mountains colder by ${sig(geo.lapse.kPerKm, 2)} K per km of height` : ''}. ${water}</p>`;
 }
 
+// ── at a glance (the tiles above the view) ─────────────────────────────────
+const cTxt = k => `${sig(k - M.WATER.freezeK, 3)} °C`;
+function renderGlance(r, geo, year) {
+    const wi = r.whatIf ? 'whatif' : null;
+    const tKind = r.climate.solidSurface ? (r.atmosphere.known && !r.tuned ? 'modelled' : 'assumed') : 'derived';
+    const atmKind = r.atmosphere.known ? 'measured' : r.atmosphere.assumed ? 'assumed' : 'whatif';
+    const hzShort = { 'too-hot': 'too hot', 'optimistic-inner': 'inner edge', conservative: 'in the zone', 'optimistic-outer': 'outer edge', 'too-cold': 'too cold' }[r.light.placement] || '—';
+    const P = r.orbit.periodDays;
+    const tiles = [
+        [`${sig(r.light.S, 3)}×`, 'Earth’s starlight', wi || 'derived'],
+        [r.climate.solidSurface ? cTxt(r.climate.meanK) : `${sig(r.climate.teqK, 3)} K`, r.climate.solidSurface ? `mean surface · ${sig(r.climate.meanK, 3)} K` : 'cloud tops', tKind],
+        [hzShort, 'habitable zone', 'modelled'],
+        [P < 2 ? `${sig(P * 24, 3)} h` : `${sig(P, 3)} d`, 'year', wi || r.provenance.period],
+        [`${sig(r.size.gravity / 9.80665, 2)} g`, `gravity · ${sig(r.size.rE, 3)} R⊕`, 'derived'],
+        [r.rotation.locked ? 'locked' : 'spinning', r.rotation.locked ? 'one side always lit' : (year?.active ? `tilt ${sig(r.climate.obliquityDeg, 3)}° · seasons` : 'day and night'), r.rotation.locked !== r.rotation.lockedModel ? 'whatif' : 'modelled'],
+        [r.atmosphere.preset.label.replace(/ \(.*\)$/, ''), r.atmosphere.pressureBar > 0 ? `air · ${sig(r.atmosphere.pressureBar, 2)} bar` : 'air', atmKind],
+    ];
+    $('xp-glance').innerHTML = tiles.map(([v, l, k]) => `<div class="xp-tile" data-kind="${k}" title="${KIND_LABEL[k] || k}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+}
+
+// ── the year: how far land and sea swing (js/exoplanet/seasons.js) ─────────
+function renderSeasons(r, geo, year) {
+    const box = $('xp-seasons');
+    if (!r.climate.solidSurface) { box.innerHTML = ''; return; }
+    if (!year?.active) {
+        const why = r.rotation.locked ? 'A tidally locked planet keeps the same face to its star: it has a day side and a night side, not seasons.'
+            : !r.climate.ebm ? 'The simple pattern has no seasons; the energy-balance climate does.'
+                : 'With no axial tilt there are no seasons: every day of the year is the same. Give it a tilt under “Spin & orbit”.';
+        box.innerHTML = `<p class="xp-note xp-seas-t"><b>Seasons.</b> ${why}</p>`;
+        return;
+    }
+    const st = year.stats, P = r.orbit.periodDays;
+    const lagTxt = d => (d == null ? '—' : P >= 20 ? `${sig(d, 2)} days after the solstice` : `${sig(d / P * 100, 2)} % of a year after the solstice`);
+    const kind = S.opts.obliquityDeg != null ? 'whatif' : r.obliquityKnown && r.atmosphere.known && !r.tuned ? 'modelled' : 'assumed';
+    const rows = [
+        `<tr class="xp-sec"><th colspan="3">Through the year <small>tilt ${sig(r.climate.obliquityDeg, 3)}° — the swing about the yearly mean</small></th></tr>`,
+        st.land.halfRangeK != null ? row('Land', `±${sig(st.land.halfRangeK, 2)} K`, kind, `warmest ${lagTxt(st.land.lagDays)}`) : '',
+        st.sea.halfRangeK != null ? row('Open sea', `±${sig(st.sea.halfRangeK, 2)} K`, kind, `warmest ${lagTxt(st.sea.lagDays)}`) : '',
+        row('Largest swing', `±${sig(st.largest.halfRangeK, 2)} K`, kind, `at ${latLonTxt(st.largest.lat, st.largest.lon)}${st.largest.ocean ? ' (sea ice)' : ''}`),
+        row('Coldest / hottest of the year', `${sig(st.minK, 3)} K / ${sig(st.maxK, 3)} K`, kind, `${cTxt(st.minK)} / ${cTxt(st.maxK)}`),
+    ];
+    const capped = st.cappedShare > 0.005 ? ` Over ${sig(st.cappedShare * 100, 2)} % of the surface the swing was capped: it is too large for a linear response to be trusted there.` : '';
+    box.innerHTML = `<table class="xp-table xp-seas-t">${rows.join('')}</table>
+      <p class="xp-note">Land holds little heat and follows the Sun; water holds a lot and barely moves, a season late — so the middle of a continent has a harsher year than its coast, and the coast than the open sea. The swing is a linear response about the climate above (heat conducted into the ground, a ${SE.SEASON.mixedLayerM} m ocean layer and air that mixes it over ~${SE.SEASON.airMixKm} km are assumptions); the orbit is taken as circular.${capped}</p>`;
+}
+
 function renderNotes(r) {
     const notes = [...r.notes];
-    if (r.atmosphere.assumed) notes.unshift('No measurement constrains this planet’s atmosphere: the one shown is a default assumption (Earth-like where the planet could hold air, bare where it likely could not, an envelope for gas planets). Change it under “What if”.');
+    if (r.atmosphere.assumed) notes.unshift('No measurement constrains this planet’s atmosphere: the one shown is a default assumption (Earth-like where the planet could hold air, bare where it likely could not, an envelope for gas planets). Change it in the Parameters panel beside the view.');
     if (r.light.hz?.extrapolated) notes.push('This star is outside the temperature range the habitable-zone fit was made for; its edges are evaluated at the nearest valid temperature.');
     $('xp-notes').innerHTML = notes.map(n => `<li>${esc(n)}</li>`).join('');
     $('xp-notes').hidden = !notes.length;
@@ -855,6 +936,117 @@ function renderControls(r) {
     set('xp-sr', Math.log2(S.scale.r), `×${sig(S.scale.r, 3)}`);
     $('xp-sm').disabled = !(S.planet.massMJ > 0);
     $('xp-sr').disabled = !(S.planet.radiusRJ > 0);
+    // which controls the reader has moved (a pink dot each, a count per group)
+    const o = S.opts, g = S.geoOpts;
+    const changed = {
+        'xp-model': o.climateModel !== 'ebm', 'xp-atm': o.atmosphere !== 'auto', 'xp-water': o.water !== 'auto', 'xp-albedo': o.albedo != null,
+        'xp-tau': o.tau != null, 'xp-eps': o.epsilon != null, 'xp-pres': o.pressureBar != null, 'xp-obl': o.obliquityDeg != null, 'xp-lock': o.locked !== 'auto',
+        'xp-sa': S.scale.a !== 1, 'xp-sm': S.scale.m !== 1, 'xp-sr': S.scale.r !== 1,
+        'xp-world': g.world !== 'auto', 'xp-regime': g.regime !== 'auto', 'xp-gel': g.gelM != null, 'xp-cont': g.continentalFraction != null,
+        'xp-clump': g.clump > 0, 'xp-plates': g.nPlates != null, 'xp-plumes': g.nPlumes != null,
+    };
+    const counts = {};
+    for (const [id, on] of Object.entries(changed)) {
+        const ctl = $(id).closest('.xp-ctl'); if (!ctl) continue;
+        if (on) ctl.dataset.changed = '1'; else delete ctl.dataset.changed;
+        const grp = ctl.closest('[data-grp]')?.dataset.grp;
+        if (grp && on) counts[grp] = (counts[grp] || 0) + 1;
+    }
+    if (g.seed != null) counts.world = (counts.world || 0) + 1;
+    for (const el of document.querySelectorAll('[data-grp-n]')) { const c = counts[el.dataset.grpN]; el.textContent = c ? `${c} changed` : ''; }
+}
+
+// ── the view's own controls and overlays (surface, seasons, legend, probe) ─
+const VIEW = { surface: 'natural', year: 'orbit' };
+function syncStageUi() {
+    const st = S.stage; if (!st) return;
+    const r = st.state, solid = !!r?.climate.solidSurface;
+    st.setSurfaceView(VIEW.surface); st.setSeasonMode(VIEW.year);
+    const hasYear = st.seasonTex != null;
+    for (const b of document.querySelectorAll('[data-surface]')) { b.setAttribute('aria-pressed', String(b.dataset.surface === VIEW.surface)); b.disabled = !solid && b.dataset.surface === 'temperature'; }
+    for (const b of document.querySelectorAll('[data-year]')) b.setAttribute('aria-pressed', String(b.dataset.year === VIEW.year));
+    $('xp-year-seg').hidden = !hasYear; $('xp-jump-wrap').hidden = !hasYear || VIEW.year !== 'orbit';
+    // the temperature map's legend: the kernel's ramp over the range the stage draws
+    const leg = $('xp-tlegend'), rp = st.ramp;
+    leg.hidden = !(VIEW.surface === 'temperature' && solid && rp);
+    if (!leg.hidden) {
+        const stops = [];
+        for (let i = 0; i <= 20; i++) {
+            const T = rp.loK + (rp.hiK - rp.loK) * i / 20;
+            const c = M.tempRampColour(M.tempRampU(T, rp.loK, rp.midK, rp.hiK)).map(v => Math.round(v * 255));
+            stops.push(`rgb(${c.join(',')}) ${i * 5}%`);
+        }
+        const pos = T => `${((T - rp.loK) / (rp.hiK - rp.loK) * 100).toFixed(1)}%`;
+        const ticks = [rp.loK, ...(rp.onFreeze ? [M.WATER.freezeK] : []), rp.hiK];
+        leg.innerHTML = `<b>Surface temperature</b> <span class="xp-badge" data-kind="modelled">modelled</span>
+          <div class="xp-tlegend-bar" style="background:linear-gradient(90deg, ${stops.join(', ')})"></div>
+          <div class="xp-tlegend-ax">${ticks.map(T => `<span style="left:${pos(T)}">${T === M.WATER.freezeK ? '0 °C' : `${sig(T, 3)} K`}</span>`).join('')}</div>
+          <small>lines every ${rp.isoStepK} K${rp.onFreeze ? ' · white line: freezing' : ''}${st.planetMat.uniforms.uSeaOn.value > 0.5 ? ' · dark line: the coast' : ''}</small>`;
+    }
+    tickSeason();
+}
+function tickSeason() {
+    const st = S.stage, el = $('xp-season'); if (!st) return;
+    const lam = st.seasonLambda;
+    if (lam == null) { el.hidden = true; return; }
+    el.hidden = false;
+    if (VIEW.year === 'mean') { el.innerHTML = '<b>Year average</b><small>snow = the share of the year a place is frozen</small>'; return; }
+    const n = SE.seasonName(lam);
+    el.innerHTML = `<b>${n.name}</b><small>${n.mark ? `${n.mark} · ` : ''}L<sub>s</sub> ${n.lsDeg.toFixed(0)}°</small>`;
+}
+// What is under the pointer: the kernel's temperature there (the year's mean, now, and its range), the height and the rock.
+function showProbe(lat, lon, cx, cy) {
+    const el = $('xp-probe'), st = S.stage, r = st?.state, info = S.geoInfo;
+    if (lat == null || !r || S.hist || !r.climate.solidSurface) { el.hidden = true; return; }
+    const tempAt = info ? info.tempAt : r.climate.tempAt;
+    const Tm = tempAt(lat, lon), year = S.year?.active ? S.year : null;
+    const lam = st.seasonLambda;
+    const now = year && VIEW.year === 'orbit' && lam != null ? Tm + SE.anomalyAt(year, lat, lon, lam) : null;
+    const lines = [`<small>${latLonTxt(lat, lon)}</small>`];
+    lines.push(now != null ? `<b>${cTxt(now)}</b> now <small>${sig(now, 3)} K · year mean ${cTxt(Tm)}</small>` : `<b>${cTxt(Tm)}</b> <small>${sig(Tm, 3)} K · ${year ? 'the year’s mean' : 'steady'}</small>`);
+    if (year) {
+        const g = info.geo, j = Math.min(g.height - 1, Math.max(0, Math.floor((Math.PI / 2 - lat) / Math.PI * g.height)));
+        const i = ((Math.floor((lon + Math.PI) / (2 * Math.PI) * g.width) % g.width) + g.width) % g.width;
+        const x = SE.yearExtremes(year, j * g.width + i);
+        lines.push(`<small>through the year ${cTxt(Tm + x.lo)} … ${cTxt(Tm + x.hi)}</small>`);
+    }
+    if (info) {
+        const g = info.geo, j = Math.min(g.height - 1, Math.max(0, Math.floor((Math.PI / 2 - lat) / Math.PI * g.height)));
+        const i = ((Math.floor((lon + Math.PI) / (2 * Math.PI) * g.width) % g.width) + g.width) % g.width, k = j * g.width + i;
+        const sea = !!g.ocean[k];
+        lines.push(`<small>${sea ? `sea, ${sig(Math.max(-g.surf[k], 0), 2)} km deep` : `${sig(GEO.surfaceHeightAt(g, lat, lon), 2)} km ${g.seaKm != null ? 'above the sea' : 'above the mean'}`} · ${esc(GEO.UNITS[g.unit[k]]?.name || '')}</small>`);
+    }
+    el.innerHTML = lines.join('');
+    el.hidden = false;
+    const host = $('xp-stage').getBoundingClientRect();
+    const w = el.offsetWidth, h = el.offsetHeight;
+    let x = cx - host.left + 14, y = cy - host.top + 14;
+    if (x + w > host.width - 6) x = cx - host.left - w - 12;
+    if (y + h > host.height - 6) y = cy - host.top - h - 12;
+    el.style.transform = `translate(${Math.max(4, x).toFixed(0)}px, ${Math.max(4, y).toFixed(0)}px)`;
+}
+function wireStageUi() {
+    for (const b of document.querySelectorAll('[data-surface]')) b.addEventListener('click', () => { VIEW.surface = b.dataset.surface; syncStageUi(); });
+    for (const b of document.querySelectorAll('[data-year]')) b.addEventListener('click', () => { VIEW.year = b.dataset.year; syncStageUi(); });
+    $('xp-jump').addEventListener('change', e => {
+        if (e.target.value === '' || !S.stage) return;
+        S.stage.jumpToSeason(+e.target.value * Math.PI / 180);
+        S.stage.setPaused(true); $('xp-play').textContent = '▶ Play';
+        e.target.value = '';
+    });
+    if (S.stage) S.stage.onProbe = showProbe;
+    setInterval(tickSeason, 200);
+    // the rail's quick links scroll the rail itself, never the page
+    for (const a of document.querySelectorAll('.xp-rail-nav a')) a.addEventListener('click', ev => {
+        ev.preventDefault();
+        const t = document.querySelector(a.getAttribute('href')), body = $('xp-rail-body');
+        if (!t) return;
+        t.open = true;
+        if (body.scrollHeight > body.clientHeight + 4) body.scrollTo({ top: t.offsetTop - body.offsetTop, behavior: 'smooth' });
+        else t.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    // on a narrow screen the rail sits under the view at full height: open only its first group
+    if (matchMedia('(max-width: 1080px)').matches) for (const d of [...document.querySelectorAll('.xp-grp')].slice(1)) d.open = false;
 }
 
 function wireControls() {
@@ -1032,6 +1224,7 @@ async function boot() {
     } catch (e) {
         $('xp-stage-msg').textContent = `3D view unavailable (${e.message}). Every number on the page still works.`;
     }
+    wireStageUi();
     for (const b of document.querySelectorAll('[data-view]')) {
         b.addEventListener('click', () => {
             S.stage?.applyView(b.dataset.view);

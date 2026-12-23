@@ -96,6 +96,9 @@ behind a publisher cannot be read from here.
 | S2 · the star drawn from the kernel: grey-atmosphere limb darkening per channel, its modelled spin, spots as a display of its activity | `star.js starLook`, `stage.js` | 2026-12-11 |
 | S3 · swap the star (seven real catalogue stars; keep the sunlight or keep the orbit) | `star.js swapStar` | 2026-12-11 |
 | S1 · the host star beside the Sun: class, gravity, density, escape speed, age, spin (Barnes 2010), activity and X-rays (Wright et al. 2011), the two saturation estimates side by side | `star.js` | 2026-12-11 |
+| The year: seasonal swing of land vs sea (linear response about the EBM), the planet drawn tilted, the season following the orbit | `seasons.js`, `stage.js` | 2026-12-23 |
+| The temperature map (kernel ramp, isotherms, freezing line, coast) + the probe under the pointer; ground tone by temperature in natural colour | `model.js TEMP_RAMP`, `stage.js`, `page.js` | 2026-12-23 |
+| Page layout: planet picker in the hero, at-a-glance tiles over the view, ALL what-if and geography controls in a parameter rail beside the canvas (moved controls marked and counted) | `exoplanet.html`, `page.js` | 2026-12-23 |
 
 ## 2. Measured (pinned in the gates — do not tune toward or away)
 
@@ -155,6 +158,25 @@ behind a publisher cannot be read from here.
   ends (spin route vs Johnstone's XUV) agree within 1.6× for 0.3–1.0 M☉:
   0.35 M☉ 1.05 vs 1.12 Gyr, 0.6 M☉ 0.23 vs 0.31, 1 M☉ 44 vs 59 Myr; at 0.15 M☉
   the spin route is about half (1.45 vs 2.73) — shown, not reconciled.
+**Seasons (2026-12-23, `tests/exoplanet-seasons.mjs`; nothing fitted).** On
+the calibrated Earth at 50° N a land column swings ±29.7 K, warmest 33 days
+after the solstice; an open-ocean column ±3.4 K, 86 days after. Recalled real
+values (unverified): ±15–25 K / ~30 d (Siberia ±30 K) and ±3–5 K / ~75 d — the
+land is at the harsh end (no clouds, snow or soil moisture in the model). On
+the page's own Earth geography (area means, coasts mixed): land ±13.6 K, sea
+±4.5 K, largest ±30.5 K. The closed form equals an RK4 integration with the
+full insolation to 0.5 %; the ground term equals a finite-difference
+conduction column to 2 % (a one-skin-depth slab runs > 7 days late — the
+control).
+
+**Open on the seasons:** (1) no seasonal ice-albedo feedback (the anomaly sees
+the annual mean's ice); (2) eccentric orbits: no distance seasons and time is
+uniform in solar longitude; (3) the land's swing is not softened by snow,
+cloud or soil moisture; (4) history frames carry no seasons (the worker's
+frame bundle would have to ship the field); (5) the climate chart does not yet
+draw the summer/winter envelope; (6) the EBM's annual mean itself has no
+land–sea difference (surface albedo by surface type is the next physical
+step); (7) row 50 below is unchecked.
 
 ## 3. Open (ranked roadmap, rewritten 2026-12-11)
 
@@ -407,8 +429,9 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 | 47 | star · activity law | log R_X,sat −3.13 at Ro ≤ 0.13; R_X ∝ Ro^−2.70 | Wright et al. 2011 | true | 2026-12-11: READ on arXiv 1109.4634 (§3, §3.1.1); their −2.18 all-sample fit over-predicts the Sun 2–3× (the gate's negative control uses −2) |
 | 48 | star · spectral bands | Harvard class by Teff (O > 30 000 K … M 2400–3700 K) | textbook | false | from memory; the subclass is a linear position in the band, approximate |
 | 49 | star · Sun's rotation | ~25 d equator to ~35 d poles, Carrington 25.38 d | textbook | false | from memory; used only as the Sun's comparison band |
+| 50 | seasons · heat capacities and mixing | 50 m mixed layer; water ρc 4.1e6, soil ρc 2.0e6 J m⁻³ K⁻¹; soil κ 1e-6 m² s⁻¹; air mixing 800 km; cap at 0.7 of the mean | textbook orders of magnitude | false | from memory; the mixed-layer depth and the mixing length are assumptions the land/sea contrast near coasts depends on |
 
-Progress: 31 of 49 rows checked (2026-12-11: rows 12–15, 18, 20, 22–25, 28, 35, 39–42 — row 18 DID change (Mars 210 → 208 K), rows 21 and 34 are recorded FINDINGS; 2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
+Progress: 31 of 50 rows checked (2026-12-11: rows 12–15, 18, 20, 22–25, 28, 35, 39–42 — row 18 DID change (Mars 210 → 208 K), rows 21 and 34 are recorded FINDINGS; 2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
 
 Order of work: rows 1, 2, 4, 5 (they set the runaway and steam phases), then
 6–12 (the carbon cycle and the star's history, which set the whole time line),
@@ -419,6 +442,7 @@ then the rest.
 - **Node gates (CI `exoplanet-kernels.yml`, job `kernels`)**: `exoplanet-model`
   29 · `exoplanet-ebm` 14 · `exoplanet-geology` 19 · `exoplanet-transit` 9 ·
   `exoplanet-history` 35 — 106 checks.
+- `exoplanet-seasons` 12 (2026-12-23).
 - **Browser (CI job `browser`, since 2026-12-09)**: `tests/exoplanet.spec.js`,
   12 tests, ~1.2 min on Chromium/SwiftShader. Until 2026-12-09 it ran only by
   hand.
