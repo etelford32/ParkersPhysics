@@ -5830,6 +5830,8 @@ window.__evSky = () => ({
     on: !!skyPass, weight: _skyWeight, inside: earthU.u_ap_inside.value,
     visible: !!skyPass?.mesh.visible, steps: skyPass?.uniforms.u_steps.value ?? 0,
     starOpacity: _starMat?.opacity ?? null,
+    // Inert unless called: force the inside weight (null = the real rule).
+    force(w = null) { if (skyPass) skyPass.forceWeight = w; },
 });
 const _csCamObj = new THREE.Vector3();
 var _csHeldOff = false;   // test hook only (__evCloudShadow().enable(false))

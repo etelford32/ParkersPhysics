@@ -482,12 +482,14 @@ Replace the single stitched inset with a **quadtree of imagery tiles on the terr
   A/B; `tests/earth-exposure.spec.js` holds four poses at one point to the same exposure while the
   frame mean moves > 2× (the control). Not done: the rain layer's dots are colour-matched to the
   BASE exposure and drift brighter at dusk; the `?hdr=0` path has no exposure to adapt.
-  FOUND WHILE GATING IT: `tests/earth-sky.spec.js`'s orbit check (two PAGE LOADS compared at
-  400 km, < 1 % of pixels moved) fails this evening WITHOUT this change too — 16.2 % moved with
-  `exposure=0` on both sides, 4.4 % with it on; it read 0.00 % the same morning. A cross-load
-  frame comparison is not reproducible on this page (a probe found two loads of the same URL
-  67 % apart at another framing). Not fixed here; the exposure gate checks orbit as a NUMBER
-  (exactly TONE_EXPOSURE) inside one page instead.
+  FOUND WHILE GATING IT, AND FIXED (2026-12-23): `tests/earth-sky.spec.js`'s orbit check compared
+  two PAGE LOADS at 400 km (< 1 % of pixels moved) and failed 4–16 % with the inside path off on both
+  sides. Two causes, both measured: the shot was taken while the page was still redrawing after the
+  fly and the Sun move (first pair of shots 47 % apart, every later pair 0.00 %), and two loads of the
+  SAME url a minute apart, settled, still differ by 7.9 % on the lit globe (A vs `?sky=0`: 0.7 %) —
+  something drawn follows the wall clock between loads. The gate now takes SETTLED shots and judges
+  orbit inside one page: the frame repeats (0.00 %), and `__evSky().force(1)` at the same pose — the
+  negative control — moves 69 %. The cross-load number is logged, not gated.
 - **4.5 HDR + exposure.** Ground views need eye adaptation (the Sun page's exposure controller is
   the pattern: meter, accommodate, never let framing change brightness).
 

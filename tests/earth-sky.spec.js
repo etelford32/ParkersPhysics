@@ -16,7 +16,8 @@ import { EARTH_SKY, EARTH_SKY_GLSL, skyRadiance, groundHaze } from '../js/earth-
  *      · the haze GROWS WITH DISTANCE (far ground brighter than near) instead
  *        of burying the near ground too;
  *      · straight down (the Map camera) the picture is the imagery as before;
- *      · from orbit (400 km) the frame is unchanged.
+ *      · from orbit (400 km) the inside path has no weight and the frame is
+ *        stable, while forcing its weight to 1 there changes it (control).
  *   NEGATIVE CONTROL: ?sky=0 (the orbit rule at every altitude, no sky) —
  *   black sky with stars by day, near ground washed out like the far.
  *
@@ -133,9 +134,35 @@ function stars(img, y0, y1) {
     return lums.filter((v) => v > med + 60).length;
 }
 async function shoot(page) { return (await canvasShot(page)).img; }
+// A frame the page has STOPPED changing: after a fly and a Sun move the page
+// keeps redrawing for a round or two (measured at 400 km: the first pair of
+// shots 47 % apart, every later pair 0.00 %), and a shot taken inside that
+// made the A-vs-B orbit check depend on timing.
+async function settledShot(page, tries = 6) {
+    let a = await shoot(page);
+    for (let i = 0; i < tries; i++) {
+        await frames(page, 4);
+        const b = await shoot(page);
+        const m = diff(a, b).moved;
+        if (m < 0.002) return { img: b, rounds: i + 1, last: m };
+        a = b;
+    }
+    return { img: a, rounds: tries, last: null };
+}
 
 async function scenes(page, query) {
     await mockDem(page);
+    // The same random sequence on both loads: the star field is drawn from
+    // Math.random at boot, so two loads otherwise compare two different skies.
+    await page.addInitScript(() => {
+        let s = 0x2545F491;
+        Math.random = () => {
+            s = (s + 0x6D2B79F5) | 0;
+            let t = Math.imul(s ^ (s >>> 15), 1 | s);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    });
     const errors = await boot(page, '?terrain3d=1' + query, { clouds: false });
     await page.evaluate(({ lat, lon, alt }) => window.__evCameraMode.set('fly', { lat, lon, altM: alt, heading: 0, pitch: 1 }),
         { lat: LAT, lon: LON, alt: ALT_M });
@@ -161,15 +188,27 @@ async function scenes(page, query) {
     await page.waitForTimeout(2_000);
     await page.waitForFunction(() => window.__evTerrain().settled, null, { timeout: 300_000 });
     await frames(page, 4);
-    out.nadir = await shoot(page);
+    out.nadirShot = await settledShot(page);
+    out.nadir = out.nadirShot.img;
     out.state = await page.evaluate(() => ({ ap: window.__evSky?.().inside, sky: window.__evSky?.().visible }));
     // Orbit, 400 km: nothing of this may show.
     await page.evaluate(() => window.__evCameraMode.set('orbit'));
     await flyAndSettle(page, LAT, LON, 1 + 400 / 6371);
     await page.evaluate(({ lat, lon }) => window.__evCloudShadow().sunAt(lat, lon, 40, 180), { lat: LAT, lon: LON });
     await frames(page, 4);
-    out.orbit = await shoot(page);
+    out.orbitShot = await settledShot(page);
+    out.orbit = out.orbitShot.img;
     out.orbitState = await page.evaluate(() => window.__evSky?.() ?? null);
+    // The same pose again (the page's own frame-to-frame noise floor), then
+    // with the inside path FORCED on at 400 km — the negative control: a
+    // check that cannot see a leaking inside path proves nothing.
+    await frames(page, 4);
+    out.orbit2 = await shoot(page);
+    await page.evaluate(() => window.__evSky?.().force(1));
+    await frames(page, 4);
+    out.orbitForced = await shoot(page);
+    out.forcedState = await page.evaluate(() => window.__evSky?.() ?? null);
+    await page.evaluate(() => window.__evSky?.().force(null));
     return out;
 }
 
@@ -207,14 +246,43 @@ test('from inside the atmosphere: a blue sky, haze that grows with distance, Map
     // load, so frames from two loads are compared by the share of pixels that
     // moved by more than 2 levels, not pixel for pixel.
     const dN = diff(A.nadir, B.nadir), dO = diff(A.orbit, B.orbit);
-    console.log(`MEASURE nadir_mean_abs_diff ${dN.mean.toFixed(2)} moved ${(100 * dN.moved).toFixed(2)} %; orbit mean ${dO.mean.toFixed(3)} moved ${(100 * dO.moved).toFixed(2)} %`);
+    console.log(`MEASURE nadir_mean_abs_diff ${dN.mean.toFixed(2)} moved ${(100 * dN.moved).toFixed(2)} %; orbit mean ${dO.mean.toFixed(3)} moved ${(100 * dO.moved).toFixed(2)} % (settled after ${A.orbitShot.rounds}/${B.orbitShot.rounds} rounds; logged, not gated)`);
+    const dS = diffSplit(A.orbit, B.orbit);
+    console.log(`MEASURE orbit_moved_split space ${(100 * dS.space).toFixed(2)} % lit ${(100 * dS.lit).toFixed(2)} %`);
+    expect(A.orbitShot.last, 'the orbit frame settled').not.toBeNull();
+    expect(B.orbitShot.last, 'the control orbit frame settled').not.toBeNull();
     expect(dN.mean, 'the Map camera shows the imagery as before').toBeLessThan(3);
-    expect(dO.moved, 'the orbit frame is unchanged (but for the random stars)').toBeLessThan(0.01);
+    // THE ORBIT FRAME IS JUDGED INSIDE ONE PAGE (2026-12-23). The old gate
+    // compared the two page loads A and B (< 1 % of pixels moved) and failed
+    // 4–16 % with the inside path off on BOTH sides. MEASURED: two loads of
+    // the SAME url a minute apart, settled, differ by 7.9 % on the lit globe
+    // and A vs ?sky=0 by 0.7 % — the page draws something that follows the
+    // wall clock between loads (~10 min apart here), so a cross-load frame
+    // comparison measures time, not the sky. It is logged above. Here the
+    // settled frame at 400 km must match itself a few frames later, and
+    // forcing the inside weight to 1 at the same pose must change it — the
+    // negative control the cross-load gate never had.
+    const dRep = diff(A.orbit, A.orbit2), dF = diff(A.orbit, A.orbitForced);
+    console.log(`MEASURE orbit_repeat moved ${(100 * dRep.moved).toFixed(2)} % · forced inside path moved ${(100 * dF.moved).toFixed(2)} % (weight ${A.forcedState?.weight})`);
+    expect(dRep.moved, 'from 400 km the frame is stable (no inside path at work)').toBeLessThan(0.01);
+    expect(A.forcedState?.weight, 'control: the force hook reached the pass').toBe(1);
+    expect(dF.moved, 'control: a leaking inside path WOULD be seen').toBeGreaterThan(Math.max(0.05, 5 * dRep.moved));
     expect(A.orbitState.weight, 'from 400 km the inside path has no weight').toBe(0);
     expect(A.orbitState.inside, '… and the ground shader runs the orbit rule').toBe(0);
     console.log(`MEASURE frame_ms inside ${A.ms.toFixed(0)} control ${B.ms.toFixed(0)}`);
 });
 
+// Where the moved pixels are: space (both frames dark) or the lit globe.
+function diffSplit(a, b) {
+    let space = 0, lit = 0;
+    for (let i = 0; i < a.data.length; i += 4) {
+        let m = 0, la = 0, lb = 0;
+        for (let c = 0; c < 3; c++) { m = Math.max(m, Math.abs(a.data[i + c] - b.data[i + c])); la = Math.max(la, a.data[i + c]); lb = Math.max(lb, b.data[i + c]); }
+        if (m > 2) { if (Math.max(la, lb) < 40) space++; else lit++; }
+    }
+    const n = a.data.length / 4;
+    return { space: space / n, lit: lit / n };
+}
 function diff(a, b) {
     let s = 0, mx = 0, n = 0, moved = 0;
     for (let i = 0; i < a.data.length; i += 4) {

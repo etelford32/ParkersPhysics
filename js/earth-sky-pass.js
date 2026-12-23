@@ -83,6 +83,10 @@ export class EarthSkyPass {
         this.mesh.renderOrder = -20;
         this.mesh.visible = false;
         this.enabled = true;
+        // Test hook only: a weight to use instead of the camera's altitude
+        // (null = the real rule). The orbit gate forces 1 at 400 km as its
+        // negative control: a leaking inside path must change the frame.
+        this.forceWeight = null;
         this._m = new THREE.Matrix4();
     }
 
@@ -93,7 +97,7 @@ export class EarthSkyPass {
      */
     update(camera, sunWorld, rEarth = 1) {
         const hKm = (camera.position.length() / rEarth - 1) * EARTH_SKY.R;
-        const w = this.enabled ? insideWeight(hKm) : 0;
+        const w = !this.enabled ? 0 : (this.forceWeight ?? insideWeight(hKm));
         this.uniforms.u_weight.value = w;
         this.mesh.visible = w > 0;
         if (w <= 0) return 0;
