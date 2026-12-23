@@ -197,6 +197,17 @@ wet to windward and dry behind (orography off is the control). Water is
 conserved to 1e-9 in every case. The page's river network now follows the
 runoff (Earth: 706 river reaches where the all-or-nothing rule drew 364).
 
+**UI pass (2026-12-23).** Measured before/after at 1440×900 on Earth: the canvas started at
+y = 519 and now at 313, with its buttons and the whole parameter rail on the first screen; the page
+is 3,930 px tall instead of 6,640 (phone 9,670 instead of 16,580). A slider step cost ~1.2 s of
+main thread (SwiftShader machine) and now ~70 ms: the drag state is an explicit flag (`S.live`,
+set by a range `input`, cleared 200 ms after the last one or by `change`, then ONE full pass if
+anything was held back) — the old "under 60 ms since the input" test was already false by the time
+`recompute` reached the heavy fields, so nothing was ever deferred; the habitable-zone chart
+re-assessed all 24 featured planets on every redraw (now once); and a mass/radius drag keeps the
+land already grown until the hand stops. Not done: tabs for the analysis cards, a settings search,
+real-GPU check of the look.
+
 **The designer (2026-12-23).** A design is plain data and adds no physics. Its star is a
 main-sequence star of the chosen mass read between the seven REAL catalogue stars the star
 swap already uses (log-interpolated: TRAPPIST-1 0.089, Proxima 0.12, GJ 887 0.49, HD 219134

@@ -161,6 +161,9 @@ function recompute({ restage = true } = {}) {
     renderGlance(r, geo, year, wx);
     renderCheck(r, geo, wx);
     if (S.design) designSynced();
+    paintRanges();
+    const who = `${S.designId || ''}|${S.planet.name}|${S.saved?.length}`;
+    if (who !== S._stripFor) { S._stripFor = who; requestAnimationFrame(() => stripSync(true)); }
     if (restage && S.stage) {
         const tempAt = geo ? geo.tempAt : r.climate.tempAt;
         const tex = M.temperatureTexture({
@@ -191,7 +194,7 @@ function recompute({ restage = true } = {}) {
 // it re-runs when the climate moves — deferred while a slider is being
 // dragged (the previous landscape is shown meanwhile, re-coloured).
 function geography(r) {
-    if (!r.climate.solidSurface) { S.geo = null; return null; }
+    if (!r.climate.solidSurface) { S.geo = null; S.lastGeo = null; return null; }
     const fr = r.climate.fractions;
     const water = r.atmosphere.water !== 'none';
     const def = GEO.defaultRegime({ massEarth: r.size.mE, liquidWater: water && fr[M.SURFACE.temperate] > 0.01, moltenFraction: fr[M.SURFACE.molten] });
@@ -200,6 +203,9 @@ function geography(r) {
     const gelM = !water ? 0 : (o.gelM ?? GEO.GEL_PRESETS[r.atmosphere.water] ?? 0);
     const seed = seedNow();
     const tectKey = [S.planet.custom ? '~design' : S.planet.name, regime, seed, r.size.gravity.toFixed(3), r.size.rE.toFixed(3), o.continentalFraction, o.nPlates, o.nPlumes, o.clump, o.grain, o.latBias].join('|');
+    // a mass or radius slider changes gravity on every step: while it is dragged the land already
+    // grown is kept (the numbers above it still follow), and the new world is built when the hand stops
+    if (tectKey !== S.tectKey && S.live && S.lastGeo) { S.stale = true; return { ...S.lastGeo, stale: true }; }
     if (tectKey !== S.tectKey) {
         S.tect = GEO.buildTectonics({
             seed, gravity: r.size.gravity, radiusEarth: r.size.rE, regime, continentalFraction: o.continentalFraction ?? undefined,
@@ -209,7 +215,9 @@ function geography(r) {
     }
     const lapse = GEO.lapseRate({ gravity: r.size.gravity, pressureBar: r.atmosphere.pressureBar, mu: r.atmosphere.preset.mu, water });
     // rain falls where water is liquid at the ground's own height
-    const dry0 = GEO.finishGeology(S.tect, { gelM, erosionSteps: 0 });
+    const dryKey = tectKey + '|' + gelM;
+    if (S.dryKey !== dryKey) { S.dry0 = GEO.finishGeology(S.tect, { gelM, erosionSteps: 0 }); S.dryKey = dryKey; }
+    const dry0 = S.dry0;
     const t0 = GEO.lapseAdjust(r.climate.tempAt, dry0, lapse.kPerKm);
     const boil = r.climate.boilK;
     // … and how MUCH runs off is the weather's (weather.js: rain less what evaporates again, Earth's land mean = 1),
@@ -223,12 +231,9 @@ function geography(r) {
     let mask = '';
     if (runoffAt) for (let la = -85; la <= 85; la += 10) for (let lo = -175; lo <= 175; lo += 10) mask += Math.min(9, Math.round(3 * runoffAt(la * Math.PI / 180, lo * Math.PI / 180)));
     const finKey = [tectKey, gelM, mask].join('|');
-    const dragging = performance.now() - S.lastInput < 60;
     if (finKey !== S.finKey) {
-        if (dragging && S.geo?.tectKey === tectKey) {
-            clearTimeout(S._geoTimer);
-            S._geoTimer = setTimeout(() => recompute(), 220);
-        } else {
+        if (S.live && S.geo?.tectKey === tectKey) S.stale = true;
+        else {
             const geo = runoffAt ? GEO.finishGeology(S.tect, { gelM, runoffAt }) : dry0;
             S.geo = { geo, tectKey };
             S.finKey = finKey;
@@ -237,7 +242,7 @@ function geography(r) {
     const geo = S.geo?.geo || dry0;
     const tempAt = GEO.lapseAdjust(r.climate.tempAt, geo, lapse.kPerKm);
     const sf = M.surfaceFractions({ tempAt, boilK: r.climate.boilK, n: 90 });
-    return { geo, tempAt, lapse, regime, regimeDefault: def, gelM, fractions: sf.fractions, range: { minK: sf.minK, maxK: sf.maxK }, stale: finKey !== S.finKey };
+    return (S.lastGeo = { geo, tempAt, lapse, regime, regimeDefault: def, gelM, fractions: sf.fractions, range: { minK: sf.minK, maxK: sf.maxK }, stale: finKey !== S.finKey });
 }
 
 // ── the weather (js/exoplanet/weather.js) ──────────────────────────────────
@@ -257,11 +262,7 @@ function weatherOn(r, g, tempAt, year, slot, geoKey) {
         r.size.gravity, r.size.rE, r.climate.meanK, r.climate.model, e?.start, S.yearKey && year ? S.yearKey : ''].join('|');
     const c = (S.wxCache ||= {})[slot];
     if (c && c.key === key) return c.field;
-    if (c && performance.now() - S.lastInput < 60) {
-        clearTimeout(S._wxTimer);
-        S._wxTimer = setTimeout(() => recompute(), 300);
-        return c.field;
-    }
+    if (c && S.live) { S.stale = true; return c.field; }
     const field = WX.weatherField({
         geo: g, tempAt, circ: circulationOf(r), S: r.light.S, albedo: r.climate.effectiveAlbedo, pressureBar: a.pressureBar || 0, mu: a.mu,
         water: a.water !== 'none', boilK: r.climate.boilK, obliquityDeg: r.climate.obliquityDeg, locked: r.rotation.locked, seasons: year,
@@ -285,11 +286,7 @@ function seasons(r, geo) {
     const a = r.atmosphere;
     const key = [S.finKey, r.light.S, a.tau, e.openAlbedo, e.D, a.pressureBar, a.mu, a.water, r.climate.obliquityDeg, r.orbit.periodDays, r.size.gravity, r.size.rE, e.start, geo.lapse.kPerKm].join('|');
     if (key === S.yearKey && S.yearField) return S.yearField;
-    if (S.yearField && performance.now() - S.lastInput < 60) {
-        clearTimeout(S._yearTimer);
-        S._yearTimer = setTimeout(() => recompute(), 260);
-        return S.yearField;
-    }
+    if (S.yearField && S.live) { S.stale = true; return S.yearField; }
     S.yearField = SE.seasonalField({
         geo: geo.geo, tempAt: geo.tempAt, S: r.light.S, tau: a.tau, openAlbedo: e.openAlbedo, water: a.water !== 'none', D: e.D,
         pressureBar: a.pressureBar, gravity: r.size.gravity, mu: a.mu, periodDays: r.orbit.periodDays, radiusKm: r.size.rE * GEO.R_EARTH_KM,
@@ -1220,6 +1217,71 @@ function wireStageUi() {
     if (matchMedia('(max-width: 1080px)').matches) for (const d of [...document.querySelectorAll('.xp-grp')].slice(1)) d.open = false;
 }
 
+// ── page chrome: slider fills, the planet strip, full screen, the jump bar ──
+// Display only — nothing here reads or changes the model.
+function paintRange(el) {
+    const lo = +el.min || 0, hi = el.max === '' ? 100 : +el.max;
+    el.style.setProperty('--xp-fill', `${hi > lo ? Math.min(Math.max((+el.value - lo) / (hi - lo), 0), 1) * 100 : 0}%`);
+}
+function paintRanges() { for (const el of document.querySelectorAll('.xp-ctl input[type=range]')) paintRange(el); }
+function stripSync(reveal) {
+    const st = $('xp-strip');
+    if (reveal) {
+        const on = st.querySelector('#xp-saved [data-on="1"], #xp-featured button[aria-pressed="true"]');
+        if (on) {
+            const a = on.getBoundingClientRect(), b = st.getBoundingClientRect();
+            if (a.left < b.left + 8 || a.right > b.right - 36) st.scrollLeft += a.left - b.left - 24;
+        }
+    }
+    st.dataset.end = st.scrollLeft + st.clientWidth >= st.scrollWidth - 4 ? '1' : '0';
+}
+function wireChrome() {
+    document.addEventListener('input', e => { if (e.target?.type === 'range') paintRange(e.target); }, true);
+    $('xp-strip').addEventListener('scroll', () => stripSync(false), { passive: true });
+    addEventListener('resize', () => stripSync(false));
+    // full screen: the whole stage panel, so the view's own buttons come along
+    const full = $('xp-full'), panel = $('xp-stage-panel');
+    if (!panel.requestFullscreen || document.fullscreenEnabled === false) full.hidden = true;
+    else {
+        full.addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else panel.requestFullscreen().catch(() => {}); });
+        document.addEventListener('fullscreenchange', () => {
+            const on = document.fullscreenElement === panel;
+            full.setAttribute('aria-pressed', String(on)); full.textContent = on ? '⛶ Leave full screen' : '⛶ Full screen';
+        });
+    }
+    // the jump bar appears once the view has scrolled away, and marks the section being read
+    const bar = $('xp-jump-nav'), links = [...bar.querySelectorAll('a')];
+    const targets = links.map(a => document.querySelector(a.getAttribute('href')));
+    let tick = 0;
+    if ('IntersectionObserver' in window) new IntersectionObserver(([en]) => { bar.hidden = en.isIntersecting; if (!bar.hidden) spy(); }, { threshold: 0.12 }).observe($('xp-stage'));
+    const spy = () => {
+        tick = 0;
+        if (bar.hidden) return;
+        let best = -1;
+        targets.forEach((t, i) => { if (i && t && t.offsetParent && t.getBoundingClientRect().top < 140) { if (best < 0 || t.getBoundingClientRect().top > targets[best].getBoundingClientRect().top) best = i; } });
+        links.forEach((a, i) => { if (i === best) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+        const cur = links[best];
+        if (cur) { const a = cur.getBoundingClientRect(), b = bar.getBoundingClientRect(); if (a.left < b.left || a.right > b.right) bar.scrollLeft += a.left - b.left - 40; }
+    };
+    addEventListener('scroll', () => { if (!tick) tick = requestAnimationFrame(spy); }, { passive: true });
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    bar.addEventListener('click', e => {
+        const a = e.target.closest('a'); if (!a) return;
+        e.preventDefault();
+        const t = document.querySelector(a.getAttribute('href')); if (!t) return;
+        if (t.tagName === 'DETAILS') t.open = true;
+        t.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    });
+    // the rail's quick links mark the group in view
+    const body = $('xp-rail-body'), rl = [...document.querySelectorAll('.xp-rail-nav a')];
+    const railSpy = () => {
+        let best = null;
+        for (const a of rl) { const t = document.querySelector(a.getAttribute('href')); if (t && t.offsetParent && t.offsetTop - body.offsetTop <= body.scrollTop + 24) best = a; }
+        for (const a of rl) { if (a === best && body.scrollHeight > body.clientHeight + 4) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }
+    };
+    body.addEventListener('scroll', railSpy, { passive: true }); railSpy();
+}
+
 function wireControls() {
     const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
     on('xp-atm', 'change', e => { S.opts.atmosphere = e.target.value; S.opts.albedo = S.opts.tau = S.opts.epsilon = S.opts.pressureBar = null; recompute(); });
@@ -1262,7 +1324,19 @@ function wireControls() {
     on('xp-plates', 'input', e => { $('xp-plates-v').textContent = +e.target.value ? `${e.target.value}` : 'auto'; });
     on('xp-plumes', 'change', e => { S.geoOpts.nPlumes = +e.target.value < 0 ? null : +e.target.value; geoChanged(); });
     on('xp-plumes', 'input', e => { $('xp-plumes-v').textContent = +e.target.value < 0 ? 'auto' : `${e.target.value}`; });
-    document.addEventListener('input', () => { S.lastInput = performance.now(); }, true);
+    // While a slider is being dragged the heavy fields (erosion, weather, seasons) keep their last
+    // value and ONE full pass follows when the hand stops. The flag is explicit: a clock test
+    // ("under 60 ms since the input") was already false by the time recompute reached those fields.
+    const settle = () => { clearTimeout(S._settle); S.live = false; if (S.stale) { S.stale = false; recompute(); } };
+    document.addEventListener('input', e => {
+        S.lastInput = performance.now();
+        if (e.target?.type !== 'range') return;
+        S.live = true; clearTimeout(S._settle); S._settle = setTimeout(settle, 200);
+    }, true);
+    document.addEventListener('change', e => {
+        if (e.target?.type !== 'range') { S.live = false; return; }
+        S.live = false; clearTimeout(S._settle); S._settle = setTimeout(settle, 0);   // after the slider's own change handlers
+    }, true);
 }
 
 function swapUrl() {
@@ -1316,11 +1390,13 @@ function drawHz(r) {
         g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fillStyle = fill; g.fill();
         if (label) { g.fillStyle = '#e3eaf6'; g.textAlign = 'left'; g.font = '600 11px system-ui'; g.fillText(label, x + rad + 3, y + 4); }
     };
-    for (const f of S.cat.featured) {
+    // the featured planets never move: assess them once (it used to be 24 climate solves per redraw)
+    S.hzDots ||= S.cat.featured.map(f => {
         const { planet, star } = modelInputs(f.planet);
         const rr = M.assessPlanet(planet, star);
-        if (rr.ok) dot(rr.light.S, star.teffK, 'rgba(170,182,204,.55)', 2.5);
-    }
+        return rr.ok ? [rr.light.S, star.teffK] : null;
+    }).filter(Boolean);
+    for (const [s, t] of S.hzDots) dot(s, t, 'rgba(170,182,204,.55)', 2.5);
     dot(r.light.S, r.star.teffK, '#ffd36b', 5, S.display || S.planet.name);
 }
 
@@ -1546,6 +1622,7 @@ async function boot() {
     wireSearch();
     wireControls();
     wireDesigner();
+    wireChrome();
     wireHistory();
     try {
         const { ExoStage } = await import('./stage.js');

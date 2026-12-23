@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-ui-first-screen', date: '2026-12-23', pr: null,
+      title: 'Exoplanet Simulator: the view on the first screen, and sliders that keep up', kind: 'improvement',
+      section: 'deep-space', icon: 'planet',
+      summary: 'The 3D view, its buttons and the parameters now fit one laptop screen, and dragging a slider no longer freezes the page.',
+      highlights: [
+          'A slider step used to block the page for over a second; it now takes well under a tenth. While you drag, the numbers follow at once and the rivers, weather and seasons are redone when you let go.',
+          'The planet picker is one row you scroll sideways, so the view starts higher up — on a phone as well.',
+          'A bar of section links follows you down the page, and a Full screen button fills the screen with the view.',
+          'The long "How it works" text is folded until you open it.',
+      ],
+      links: [{ href: 'exoplanet.html' }] },
     { id: 'exoplanet-world-designer', date: '2026-12-23', pr: null,
       title: 'Exoplanet Simulator: design your own world from scratch', kind: 'simulation',
       section: 'deep-space', icon: 'planet',

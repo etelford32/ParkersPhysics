@@ -733,3 +733,51 @@ test('remix a real planet and roll a random one: the remix keeps the planet’s 
     }
     expect(errors).toEqual([]);
 });
+
+// ── 2026-12-23 UI pass: the view on the first screen, quick sliders, the jump bar ──
+test('the view and its controls fit the first screen; a dragged slider keeps the grown world and one full pass follows; the jump bar and the method fold', async ({ page }) => {
+    const errors = recorder(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await boot(page, '/exoplanet.html?planet=Earth');
+    // the canvas, its buttons and the rail are all on the first screen (the canvas used to start at y = 519 of 900)
+    const stage = await page.locator('#xp-stage').boundingBox(), bar = await page.locator('.xp-stagebar').first().boundingBox(), rail = await page.locator('#xp-params').boundingBox();
+    expect(stage.y).toBeLessThan(340);
+    expect(bar.y + bar.height).toBeLessThanOrEqual(900);
+    expect(rail.y + rail.height).toBeLessThanOrEqual(900);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+    // every featured planet is still reachable: the strip scrolls sideways instead of wrapping
+    const strip = await page.locator('#xp-strip').evaluate(el => ({ sw: el.scrollWidth, cw: el.clientWidth, h: el.clientHeight }));
+    expect(strip.sw).toBeGreaterThan(strip.cw); expect(strip.h).toBeLessThan(50);
+    await expect(page.locator('#xp-glance .xp-tile')).toHaveCount(8);
+    // a slider step during a drag: the mean temperature follows at once, the rain (a heavy field) waits …
+    const rain = () => rowText(page, 'Rain, whole planet').locator('td').first().innerText();
+    const meanT = () => page.locator('#xp-glance .xp-tile').nth(1).locator('b').innerText();
+    const rain0 = await rain(), t0 = await meanT();
+    const during = await page.evaluate(() => {
+        const el = document.getElementById('xp-tau'); el.value = String(+el.value + 0.25);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        const row = [...document.querySelectorAll('.xp-table tr')].find(tr => tr.querySelector('th')?.textContent === 'Rain, whole planet');
+        return { t: document.querySelectorAll('#xp-glance .xp-tile b')[1].textContent, rain: row.querySelector('td').innerText, fill: el.style.getPropertyValue('--xp-fill') };
+    });
+    expect(during.t).not.toBe(t0);
+    expect(during.rain).toBe(rain0);                      // negative control for the next line: it had not moved yet
+    expect(during.fill).toMatch(/%$/);
+    // … and the one full pass after the hand stops brings it
+    await expect.poll(rain, { timeout: 15_000 }).not.toBe(rain0);
+    await page.locator('#xp-reset').click();
+    // the jump bar is out of the way at the top, appears once the view has scrolled off, and opens the folded method
+    await expect(page.locator('#xp-jump-nav')).toBeHidden();
+    expect(await page.locator('#xp-method').evaluate(el => el.open)).toBe(false);
+    await page.evaluate(() => scrollTo(0, 1600));
+    await expect(page.locator('#xp-jump-nav')).toBeVisible();
+    await page.locator('#xp-jump-nav a[href="#xp-method"]').click();
+    await expect.poll(() => page.locator('#xp-method').evaluate(el => el.open)).toBe(true);
+    await page.locator('#xp-jump-nav .xp-jump-top').click();
+    await expect(page.locator('#xp-jump-nav')).toBeHidden();
+    // a phone: nothing wider than the screen, and the view starts within the first screen and a half
+    await page.setViewportSize({ width: 390, height: 844 });
+    await boot(page, '/exoplanet.html?planet=Earth');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect((await page.locator('#xp-stage').boundingBox()).y).toBeLessThan(560);
+    expect(errors).toEqual([]);
+});
