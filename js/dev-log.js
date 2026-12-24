@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'earthview-cloud-look', date: '2026-12-24', pr: null,
+      title: 'EarthView: 3-D clouds with real shape, sunset colour and a proper night side', kind: 'improvement',
+      section: 'earth-orbit', icon: 'atmosphere',
+      summary: 'The 3-D clouds on EarthView have been redrawn. They are rounded, billowing bodies with shaded sides instead of flat rectangular patches, they stay detailed when you zoom in, and the light on them now follows the Sun: white at midday, gold then copper toward the terminator, faint blue at night, with city light glowing under cloud.',
+      highlights: [
+          'Cloud shapes no longer follow a square grid, and their sides are as structured as their tops, so a close-up shows towers and billows rather than streaks.',
+          'Finer cloud detail appears as you zoom in, down to about 4 km, and only at cloud edges: it never adds cloud the weather data does not show.',
+          'The Sun\'s colour on a cloud is worked out from the air its light crosses, so high cloud stays lit and pale after low cloud has gone red and dark.',
+          'At night clouds are a faint blue instead of a grey veil, and cloud over a city carries its lamp light.',
+          'The speckle in still frames is gone: the picture settles within about a third of a second once the view stops moving.',
+          'This applies on desktop graphics cards, where EarthView draws clouds in 3-D. Phones still get the flat cloud layer. The old look is at earth.html?cloudlook=legacy for comparison.',
+      ],
+      links: [{ href: 'earth.html' }] },
     { id: 'mercury-mission-planning', date: '2026-12-22', pr: 1121,
       title: 'Mercury: MESSENGER\'s real ground, shadows, the poles, spacecraft orbits and a landing-site screen', kind: 'improvement',
       section: 'local-space', icon: 'planet',

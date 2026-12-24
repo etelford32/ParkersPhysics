@@ -139,6 +139,42 @@ import {
 } from './atmo-scale.js';
 import { CLOUD_BASE_GLSL, OBS_TOP_FADE_KM, MARCH_CAP } from './weather-derived.js';
 import { FLOW, R_EARTH_M, AGE_FULL_SCALE_S, windGainAt, flowPhase } from './cloud-time.js';
+import { CLOUD_LIGHT, CLOUD_LIGHT_GLSL } from './cloud-light.js';
+
+/**
+ * THE LOOK (2026-12-24, `u_look`: 1 = shipped, 0 = the look until then —
+ * `?cloudlook=legacy`, the A/B and the gates' negative control). Four
+ * things, each answering something measured on the old frames:
+ *
+ *   SHAPE   The base field was value noise whose octaves all shared one
+ *           axis-aligned lattice, so clouds were 2.6° rectangles (1/22 rad —
+ *           the lattice cell). It is now gradient noise with every octave
+ *           ROTATED. Its spread equals the value FBM's (σ 0.1126 vs 0.1132 at
+ *           4 octaves, 0.1366 vs 0.1374 at 2 — measured), so the coverage
+ *           remap gives the same cloud amount.
+ *   DETAIL  Edges are eroded by cellular (Worley) billows instead of more
+ *           value noise, and by finer tiers that switch on only where a
+ *           pixel resolves them (`u_px_angle`: target radians per pixel ×
+ *           the sample's distance). The finest noise used to be 28 km, so a
+ *           close-up was mush. Detail erodes EDGES only — it never adds
+ *           cover the data did not supply.
+ *   LIGHT   js/cloud-light.js: the Sun's colour through the air above the
+ *           cloud (it was white until 16° elevation, then one orange), a
+ *           twilight-blue sky, a faint blue night floor (it was a grey
+ *           veil), lamp light under cloud over cities, and the air in front
+ *           of the cloud toward the limb.
+ *   NOISE   The start-offset jitter is integrated over frames while the
+ *           view holds still (VolumeCompositor `accumulate`) instead of
+ *           being left as a stipple for the bloom to hide.
+ */
+export const LOOK = Object.freeze({
+    // Edge-erosion tiers: [frequency × the base field's, strength, cellular?].
+    // Wavelengths 67 / 26 / 10 / 4 km on the 290 km base cell.
+    billowA: 4.3, billowB: 11.0, wispC: 28.0, wispD: 70.0,
+    // A tier is drawn where its wavelength spans this many target pixels.
+    resolvePx: Object.freeze([2.0, 5.0]),
+    baseScale: 22.0,
+});
 
 /**
  * Primary / light march step budget per quality tier. Mirrors the tiering of
@@ -284,6 +320,10 @@ ${SAT_DETAIL_GLSL}
 uniform float u_density;            // global optical-depth scale (tuning knob)
 uniform int   u_steps;              // primary march steps
 uniform int   u_light_steps;        // light march steps
+uniform float u_look;               // 1 = the 2026-12 look, 0 = legacy (A/B, negative control)
+uniform sampler2D u_night;          // the surface's city-light map (linear red)
+uniform float u_city_lights;        // the Lights layer's switch
+uniform float u_px_angle;           // radians per TARGET pixel (the half-res buffer's)
 
 const float R_EARTH_KM_C   = ${R_EARTH_KM.toFixed(1)};
 const float R_EARTH_M_C    = ${R_EARTH_M.toFixed(1)};
@@ -354,6 +394,70 @@ float fbm3(vec3 p, int octaves) {
         a *= 0.5;       // re-aligning into visible lattice grids
     }
     return v / max(norm, 1e-5);
+}
+
+// ── The 2026-12 shape field (u_look = 1) ─────────────────────────────────────
+vec3 hash33(vec3 p) {
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.xxy + p.yxx) * p.zyx);
+}
+// Gradient noise, about [-0.6, 0.6]. Its zero set is not tied to the lattice
+// the way a value noise's blobs are, which is what removes the rectangles.
+float gnoise3(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    vec3 u = f * f * (3.0 - 2.0 * f);
+    float n000 = dot(hash33(i) * 2.0 - 1.0, f);
+    float n100 = dot(hash33(i + vec3(1.0, 0.0, 0.0)) * 2.0 - 1.0, f - vec3(1.0, 0.0, 0.0));
+    float n010 = dot(hash33(i + vec3(0.0, 1.0, 0.0)) * 2.0 - 1.0, f - vec3(0.0, 1.0, 0.0));
+    float n110 = dot(hash33(i + vec3(1.0, 1.0, 0.0)) * 2.0 - 1.0, f - vec3(1.0, 1.0, 0.0));
+    float n001 = dot(hash33(i + vec3(0.0, 0.0, 1.0)) * 2.0 - 1.0, f - vec3(0.0, 0.0, 1.0));
+    float n101 = dot(hash33(i + vec3(1.0, 0.0, 1.0)) * 2.0 - 1.0, f - vec3(1.0, 0.0, 1.0));
+    float n011 = dot(hash33(i + vec3(0.0, 1.0, 1.0)) * 2.0 - 1.0, f - vec3(0.0, 1.0, 1.0));
+    float n111 = dot(hash33(i + vec3(1.0, 1.0, 1.0)) * 2.0 - 1.0, f - vec3(1.0, 1.0, 1.0));
+    return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+               mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z);
+}
+// Every octave turned by a fixed rotation, so no two share lattice axes.
+const mat3 OCT_ROT = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
+// Centred on 0.5 with the value FBM's spread (measured — see LOOK), clamped
+// to the unit interval the coverage remap assumes.
+float gfbm3(vec3 p, int octaves) {
+    float v = 0.0, a = 0.5, norm = 0.0;
+    for (int i = 0; i < 5; i++) {
+        if (i >= octaves) break;
+        v += a * gnoise3(p);
+        norm += a;
+        p = OCT_ROT * p * 2.17;
+        a *= 0.5;
+    }
+    return clamp(0.5 + v / max(norm, 1e-5), 0.0, 1.0);
+}
+// Cellular (Worley) F1 distance, 0 at a feature point. 1 - worley3 is a field
+// of rounded bumps: eroding a cloud edge with it leaves billows. Searched over
+// the 2x2x2 cells around the point (8 hashes, not 27): it misses the true
+// nearest point now and then, which an erosion pattern does not show.
+float worley3(vec3 p) {
+    vec3 i = floor(p - 0.5);
+    vec3 f = p - i;
+    float d = 1.0;
+    for (int x = 0; x <= 1; x++) {
+        for (int y = 0; y <= 1; y++) {
+            for (int z = 0; z <= 1; z++) {
+                vec3 g = vec3(float(x), float(y), float(z));
+                vec3 r = g + hash33(i + g) - f;
+                d = min(d, dot(r, r));
+            }
+        }
+    }
+    return sqrt(d);
+}
+// 1 where a noise of frequency 'freq' (in base-field units) spans enough
+// target pixels at distance 'dist' to be drawn, 0 where it would alias.
+float resolved(float freq, float dist) {
+    float px = (1.0 / (${LOOK.baseScale.toFixed(1)} * freq)) / max(dist * u_px_angle, 1e-7);
+    return smoothstep(${LOOK.resolvePx[0].toFixed(1)}, ${LOOK.resolvePx[1].toFixed(1)}, px);
 }
 
 // Interleaved gradient noise (Jimenez 2014): a per-pixel jitter with a far
@@ -488,7 +592,7 @@ Column columnAt(vec3 nObj) {
 // The 'cheap' flag skips the detail octaves — used by the light march and by the
 // empty-space skip, where only "is there anything here" matters. This split
 // is the difference between ~48 and ~300 noise evaluations per pixel.
-float densityAt(vec3 pWorld, Column col, bool cheap) {
+float densityAt(vec3 pWorld, Column col, bool cheap, float dist) {
     float r     = length(pWorld);
     float altKm = altitudeKm(r);
     if (altKm < VOL_BASE_KM || altKm > VOL_TOP_KM) return 0.0;
@@ -577,8 +681,24 @@ float densityAt(vec3 pWorld, Column col, bool cheap) {
     // Vertical detail is sampled in REAL km so the noise cell shape is
     // physical — without this the exaggeration stretches every cloud
     // vertically as the ramp climbs, and the whole stack smears on zoom.
-    qA.y += altKm * 0.42;
-    qB.y += altKm * 0.42;
+    //
+    // u_look = 1: the field is sampled at the DRAWN 3-D point instead (unit
+    // direction × drawn radius), so it is isotropic in the geometry the eye
+    // sees. In real km at 0.42 one cell was 290 km wide and 2.4 km tall — a
+    // cloud was a stack of unrelated thin sheets that slid over each other
+    // into shards at any angle off the vertical; with no vertical term at
+    // all a cloud is an extruded prism, and close in (stack drawn ×50) its
+    // sides were streaks radiating from the point under the camera. Both
+    // measured on captures. The cost, stated: the field shifts with the
+    // exaggeration, so clouds evolve a little while the camera zooms through
+    // the ramp (0.8 of a base cell at 5 km over the whole ramp).
+    float vK = u_look > 0.5 ? 0.0 : 0.42;
+    if (u_look > 0.5) {
+        qA = (qA - vec3(0.0, 0.0, drift)) * r + vec3(0.0, 0.0, drift);
+        qB = (qB - vec3(0.0, 0.0, drift)) * r + vec3(0.0, 0.0, drift);
+    }
+    qA.y += altKm * vK;
+    qB.y += altKm * vK;
 
     // DOMAIN WARP — not optional. Value noise on a cubic-interpolated lattice
     // leaves axis-aligned straight edges, and the coverage threshold below
@@ -596,8 +716,8 @@ float densityAt(vec3 pWorld, Column col, bool cheap) {
     // Applied on BOTH the cheap and detailed paths on purpose: the light march
     // uses the cheap one, and if the two disagree about where a cloud IS, the
     // self-shadowing lands next to the cloud casting it.
-    vec3 q0 = nObj * 22.0 + vec3(0.0, 0.0, drift);
-    q0.y += altKm * 0.42;
+    vec3 q0 = nObj * (u_look > 0.5 ? 22.0 * r : 22.0) + vec3(0.0, 0.0, drift);
+    q0.y += altKm * vK;
     vec3 warp = vec3(
         vnoise3(q0 * 0.55 + vec3( 17.3, -3.1,  0.0)),
         vnoise3(q0 * 0.55 + vec3( -9.6, 12.4,  5.2)),
@@ -610,9 +730,15 @@ float densityAt(vec3 pWorld, Column col, bool cheap) {
     // zero weight is simply not evaluated.
     int   oct   = cheap ? 2 : 4;
     float shape;
-    if      (u_flow.z < 0.01) shape = fbm3(qA, oct);
-    else if (u_flow.z > 0.99) shape = fbm3(qB, oct);
-    else                      shape = mix(fbm3(qA, oct), fbm3(qB, oct), u_flow.z);
+    if (u_look > 0.5) {
+        if      (u_flow.z < 0.01) shape = gfbm3(qA, oct);
+        else if (u_flow.z > 0.99) shape = gfbm3(qB, oct);
+        else                      shape = mix(gfbm3(qA, oct), gfbm3(qB, oct), u_flow.z);
+    } else {
+        if      (u_flow.z < 0.01) shape = fbm3(qA, oct);
+        else if (u_flow.z > 0.99) shape = fbm3(qB, oct);
+        else                      shape = mix(fbm3(qA, oct), fbm3(qB, oct), u_flow.z);
+    }
 
     // Coverage-thresholded remap: as cov → 1 the threshold → 0 and the
     // column fills. Standard, and the reason clear cells read as truly clear.
@@ -630,9 +756,28 @@ float densityAt(vec3 pWorld, Column col, bool cheap) {
         // which is where real clouds are wispy. Applying it everywhere just
         // lowers the mean density and brings back the haze. The detail rides
         // layer A's advected frame so it streams with the cloud it erodes.
-        float det  = fbm3(qA * 4.3 + vec3(11.7, 3.1, 0.0), 2);
         float edge = 1.0 - smoothstep(0.0, 0.30, d);
-        d = clamp(d - det * edge * 0.42, 0.0, 1.0);
+        if (u_look > 0.5) {
+            if (edge > 0.01) {
+                // Billows at the low and mid decks, fibres in the cirrus veil
+                // (a cellular pattern on cirrus reads as scales).
+                float veil = clamp(pHigh, 0.0, 1.0);
+                float wA = resolved(${LOOK.billowA.toFixed(1)}, dist);
+                float wB = resolved(${LOOK.billowB.toFixed(1)}, dist);
+                float wC = resolved(${LOOK.wispC.toFixed(1)}, dist);
+                float wD = resolved(${LOOK.wispD.toFixed(1)}, dist);
+                float e = 0.0;
+                if (wA > 0.0) e += wA * 0.34 * mix(worley3(qA * ${LOOK.billowA.toFixed(1)} + vec3(11.7, 3.1, 0.0)),
+                                                  vnoise3(qA * ${LOOK.billowA.toFixed(1)} * vec3(1.0, 3.0, 1.0)), veil);
+                if (wB > 0.0) e += wB * 0.22 * worley3(qA * ${LOOK.billowB.toFixed(1)} + vec3(-4.2, 9.9, 2.7)) * (1.0 - 0.6 * veil);
+                if (wC > 0.0) e += wC * 0.16 * vnoise3(qA * ${LOOK.wispC.toFixed(1)} + vec3(3.3, -7.1, 5.5));
+                if (wD > 0.0) e += wD * 0.11 * vnoise3(qA * ${LOOK.wispD.toFixed(1)} + vec3(-8.8, 1.9, -2.4));
+                d = clamp(d - e * edge, 0.0, 1.0);
+            }
+        } else {
+            float det  = fbm3(qA * 4.3 + vec3(11.7, 3.1, 0.0), 2);
+            d = clamp(d - det * edge * 0.42, 0.0, 1.0);
+        }
     }
     return d * u_density;
 }
@@ -696,6 +841,7 @@ vec3 msScatter(float lt, float cosT, vec3 sunCol) {
     return sum / norm;
 }
 
+${CLOUD_LIGHT_GLSL}
 // Planet shadow with a penumbra. A hard raySphere test gives a razor-sharp
 // terminator, which is wrong twice over: the Sun is a 0.53 deg disc, not a
 // point, and the atmosphere refracts and scatters light well past the
@@ -730,7 +876,7 @@ float lightTransmittance(vec3 p, Column col) {
         vec3 sp = p + u_sun_dir * t;
         // Cheap density: the light march only needs bulk opacity, and the
         // detail octaves cost more here than anywhere (n× per primary step).
-        tau += densityAt(sp, col, true) * dt;
+        tau += densityAt(sp, col, true, 0.0) * dt;
         // Geometric step growth — the far end of a light ray contributes
         // little and does not deserve uniform sampling.
         t  += dt;
@@ -786,6 +932,10 @@ void main() {
     // stale value from clear air.
     float lt      = 1.0;
     bool  ltValid = false;
+    // The light's colour and the skylight ride the same cadence (u_look = 1):
+    // both vary as slowly along the ray as the transmittance does.
+    vec3  sunColC  = vec3(1.0);
+    vec3  ambientC = vec3(0.0);
 
     for (int i = 0; i < ${MAX_PRIMARY_STEPS}; i++) {
         if (i >= n || transmittance < 0.012) break;
@@ -795,19 +945,37 @@ void main() {
         vec3  nObj = rotateY(p / r, -u_earth_rot);
         Column col = columnAt(nObj);
 
-        float d = densityAt(p, col, false);
+        float d = densityAt(p, col, false, t);
         if (d > 0.002) {
             float sigma = d * sigK;
+            float sunEl = dot(p / r, u_sun_dir);
+            float hKm   = altitudeKm(r);
+            float up    = clamp(hKm / VOL_TOP_KM, 0.0, 1.0);
             if (!ltValid || mod(float(i), 2.0) < 0.5) {
                 lt = lightTransmittance(p, col);
                 ltValid = true;
+                if (u_look > 0.5) {
+                    // The tangent height of the sun ray in the DRAWN geometry
+                    // (the planet shadow's own), in real kilometres.
+                    float along = dot(p, u_sun_dir);
+                    float tanKm = altitudeKm(length(p - u_sun_dir * along));
+                    sunColC  = clSunColour(hKm, sunEl, tanKm);
+                    ambientC = clSkyAmbient(sunEl, up);
+                    float dark = clDarkness(sunEl);
+                    if (u_city_lights > 0.5 && dark > 0.0) {
+                        // The lamps under the column, spread by a mip bias:
+                        // cloud diffuses a city into a glow.
+                        float lamp = clLampFraction(texture2D(u_night, normalToUV(nObj), ${CLOUD_LIGHT.cityMipBias.toFixed(1)}).r);
+                        ambientC += clCityGlow(lamp, dark, up);
+                    }
+                }
             }
 
             // Sun colour reddens through the long slant path near the
             // terminator — the same reason a real sunset is orange. Driven by
             // the local solar elevation, so it tracks the shadow line exactly.
-            float sunEl = dot(p / r, u_sun_dir);
-            vec3  sunCol = mix(vec3(1.00, 0.52, 0.24), vec3(1.00, 0.97, 0.93),
+            vec3  sunCol = u_look > 0.5 ? sunColC
+                         : mix(vec3(1.00, 0.52, 0.24), vec3(1.00, 0.97, 0.93),
                                smoothstep(-0.02, 0.28, sunEl));
 
             // Powder / dark-edge term: an approximation of the multiple
@@ -824,7 +992,6 @@ void main() {
 
             // Sky ambient: bright from above, dim and blue from below, so
             // undersides fill with sky rather than going black.
-            float up  = clamp(altitudeKm(r) / VOL_TOP_KM, 0.0, 1.0);
             vec3 ambient = mix(vec3(0.13, 0.17, 0.26), vec3(0.42, 0.50, 0.64), up);
             // Ambient must also die on the night side or the dark hemisphere
             // glows with daylight sky — but NOT to zero. A night cloud is a
@@ -835,8 +1002,15 @@ void main() {
             // night. The floor is deliberately low enough that the terminator
             // still reads as a terminator.
             ambient *= clamp(sunEl * 1.6 + 0.36, 0.11, 1.0);
+            if (u_look > 0.5) ambient = ambientC;
 
             vec3 S = msScatter(lt, cosT, sunCol) * powder + ambient;
+            if (u_look > 0.5) {
+                // The air between the camera and this sample (excess over a
+                // vertical column: a cloud seen straight down is unchanged).
+                float muV = dot(p / r, -rd);
+                S = S * clAirTrans(hKm, muV) + clAirAdd(hKm, muV, sunEl, cosT, sunCol);
+            }
 
             // Energy-conserving integration of a constant-density step:
             // ∫ S·T dt over the step, in closed form. Summing S·T·dt instead
@@ -914,6 +1088,12 @@ export function createVolumeUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_density:      { value: 1.0 },
         u_steps:        { value: ladder.primary },
         u_light_steps:  { value: ladder.light },
+        // The 2026-12 look (see LOOK). earth.html shares the surface's
+        // u_night / u_city_lights entries.
+        u_look:         { value: 1 },
+        u_night:        { value: null },
+        u_city_lights:  { value: 0 },
+        u_px_angle:     { value: 0.003 },
     };
 }
 
@@ -987,6 +1167,35 @@ void main() {
     gl_FragColor = texture2D(u_tex, vUv);
 }`;
 
+// Frame accumulation: history ← mix(history, this frame, alpha).
+const ACCUM_FRAG = /* glsl */`
+precision highp float;
+uniform sampler2D u_cur;
+uniform sampler2D u_hist;
+uniform float u_alpha;
+varying vec2 vUv;
+void main() {
+    gl_FragColor = mix(texture2D(u_hist, vUv), texture2D(u_cur, vUv), u_alpha);
+}`;
+
+/**
+ * How much of the new frame the accumulation takes, from how far the picture
+ * moved since the last one. PURE. `motion` = Σ|Δ camera matrix| + the page's
+ * own term (Sun, planet spin, exaggeration, a clock jump).
+ *   still        → ACCUM.still: the jitter averages out over ~1/still frames
+ *   drifting     → ACCUM.drift: an auto-rotating camera smears by ~2 px
+ *   really moved → 1: nothing of the old view is kept
+ * There is no reprojection: a moving view shows this frame's jitter, which
+ * motion hides, rather than a ghost of the last view.
+ */
+export const ACCUM = Object.freeze({ still: 0.12, drift: 0.4, driftAt: 0.03, movedAt: 0.3 });
+export function accumAlpha(motion) {
+    if (!(motion >= 0)) return 1;
+    const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    return ACCUM.still + (ACCUM.drift - ACCUM.still) * ss(0, ACCUM.driftAt, motion)
+         + (1 - ACCUM.drift) * ss(ACCUM.driftAt, ACCUM.movedAt, motion);
+}
+
 /**
  * Renders the volumetric carrier mesh into an offscreen target at a fraction
  * of the drawing-buffer resolution and composites it into the main scene
@@ -1004,7 +1213,7 @@ void main() {
  * brightest sunlit tops at 1.0 before the tonemap.
  */
 export class VolumeCompositor {
-    constructor(renderer, mesh, { scale = 0.5 } = {}) {
+    constructor(renderer, mesh, { scale = 0.5, accumulate = false } = {}) {
         this.scene = new THREE.Scene();
         this.scene.add(mesh);
         this.mesh  = mesh;
@@ -1044,6 +1253,44 @@ export class VolumeCompositor {
 
         this._size  = new THREE.Vector2();
         this._clear = new THREE.Color();
+
+        // FRAME ACCUMULATION (opt-in; the cloud march asks for it, the rain
+        // shafts do not). 'rt' stays the RAW march — probes and gates read it
+        // — and the quad shows the accumulated history. Needs a half-float
+        // target: an 8-bit running mean bands and never converges.
+        this.accumulate = !!accumulate && canHalf;
+        this.extraMotion = 0;      // the page's own motion term for the next render
+        this.lastAlpha = 1;
+        if (this.accumulate) {
+            const mk = () => new THREE.WebGLRenderTarget(2, 2, {
+                type: THREE.HalfFloatType, format: THREE.RGBAFormat,
+                minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+                depthBuffer: false, stencilBuffer: false, generateMipmaps: false,
+            });
+            this._acc = [mk(), mk()];
+            this._accIdx = 0;
+            this._accValid = false;
+            this._accMat = new THREE.ShaderMaterial({
+                vertexShader: COMPOSITE_VERT, fragmentShader: ACCUM_FRAG,
+                uniforms: { u_cur: { value: this.rt.texture }, u_hist: { value: null }, u_alpha: { value: 1 } },
+                depthWrite: false, depthTest: false, blending: THREE.NoBlending,
+            });
+            const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this._accMat);
+            q.frustumCulled = false;
+            this._accScene = new THREE.Scene();
+            this._accScene.add(q);
+            this._lastCam = new Float64Array(32);
+        }
+    }
+
+    /** Drop the accumulated history (the next frame is shown as it is). */
+    resetAccumulation() { this._accValid = false; }
+    setAccumulate(on) {
+        if (!this._acc) return false;
+        this.accumulate = !!on;
+        this._accValid = false;
+        if (!on) this.quad.material.uniforms.u_tex.value = this.rt.texture;
+        return this.accumulate;
     }
 
     /** Resolution fraction of the drawing buffer, clamped to [0.25, 1]. */
@@ -1060,7 +1307,13 @@ export class VolumeCompositor {
         renderer.getDrawingBufferSize(this._size);
         const w = Math.max(1, Math.round(this._size.x * this.scale));
         const h = Math.max(1, Math.round(this._size.y * this.scale));
-        if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h);
+        let resized = false;
+        if (this.rt.width !== w || this.rt.height !== h) { this.rt.setSize(w, h); resized = true; }
+        // Radians per target pixel, for the march's resolve-limited detail.
+        const uPx = this.mesh.material?.uniforms?.u_px_angle;
+        if (uPx && camera.isPerspectiveCamera) {
+            uPx.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / (h * (camera.zoom || 1));
+        }
 
         const prevTarget = renderer.getRenderTarget();
         const prevAuto   = renderer.autoClear;
@@ -1073,6 +1326,27 @@ export class VolumeCompositor {
         renderer.clear(true, false, false);
         renderer.render(this.scene, camera);
 
+        if (this.accumulate) {
+            const [a, b] = this._acc;
+            if (resized || a.width !== w || a.height !== h) { a.setSize(w, h); b.setSize(w, h); this._accValid = false; }
+            const e = camera.matrixWorld.elements, pj = camera.projectionMatrix.elements;
+            let motion = this.extraMotion;
+            for (let i = 0; i < 16; i++) {
+                motion += Math.abs(e[i] - this._lastCam[i]) + Math.abs(pj[i] - this._lastCam[16 + i]);
+                this._lastCam[i] = e[i]; this._lastCam[16 + i] = pj[i];
+            }
+            const alpha = this._accValid ? accumAlpha(motion) : 1;
+            this.lastAlpha = alpha;
+            const src = this._acc[this._accIdx], dst = this._acc[1 - this._accIdx];
+            this._accMat.uniforms.u_hist.value  = src.texture;
+            this._accMat.uniforms.u_alpha.value = alpha;
+            renderer.setRenderTarget(dst);
+            renderer.render(this._accScene, camera);
+            this._accIdx = 1 - this._accIdx;
+            this._accValid = true;
+            this.quad.material.uniforms.u_tex.value = dst.texture;
+        }
+
         renderer.setRenderTarget(prevTarget);
         renderer.setClearColor(this._clear, prevAlpha);
         renderer.autoClear = prevAuto;
@@ -1080,6 +1354,7 @@ export class VolumeCompositor {
 
     dispose() {
         this.rt.dispose();
+        if (this._acc) { this._acc[0].dispose(); this._acc[1].dispose(); this._accMat.dispose(); }
         this.quad.geometry.dispose();
         this.quad.material.dispose();
     }
