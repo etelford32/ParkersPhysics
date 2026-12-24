@@ -19,13 +19,23 @@ import { test, expect } from '@playwright/test';
 test.describe.configure({ timeout: 240_000 });
 const NOISE = /supabase|Failed to load resource|ERR_|net::|favicon|GL Driver|GPU stall/i;
 
-async function boot(page, query = '') {
+async function boot(page, query = '', { tiles = false } = {}) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error' && !NOISE.test(m.text())) errors.push(m.text()); });
+    // The close-up tiles (plan M2) come from USGS's bucket through /api/mercury/tile: no test may
+    // reach it. Unless a test serves its own, the route is down and the page draws the baked map.
+    if (!tiles) await page.route('**/api/mercury/tile**', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"no tiles in tests"}' }));
     await page.goto('/mercury.html' + query);
     await page.addStyleTag({ content: '.pp-consent-banner{display:none!important}' });
     await page.waitForFunction(() => window.__mercury && window.__mercury.map && window.__mercuryHooks.settled(), null, { timeout: 90_000 });
+    // MESSENGER's ground loads after the first frame (decode + a 3840×1920 upload): let it land
+    // before anything is timed or read, so a flight or a pixel read never straddles it.
+    await page.waitForFunction(() => { const el = document.getElementById('mc-surface-src');
+        return !window.__mercuryStage || (el && !/loading/.test(el.textContent)); }, null, { timeout: 90_000 });
+    // …and its first cast-shadow grid (~1–2 s in the worker), so no pixel read straddles that either.
+    await page.waitForFunction(() => { const st = window.__mercuryStage;
+        return !st || !st.surface.loaded || !st.shadows.want || (st.shadows.drawn && !window.__mercuryHooks.shadows().busy); }, null, { timeout: 90_000 });
     return errors;
 }
 /** Set a range input the way a drag does (value + input event), then wait for the model. */
@@ -235,7 +245,8 @@ test('a fast drag ends on the last value: the drawn map is traced for the final 
 test('every slider at both ends: nothing prints NaN, nothing throws', async ({ page }) => {
     const errors = await boot(page);
     const ids = await page.evaluate(() => Array.from(document.querySelectorAll('input[type="range"]')).map(e => e.id));
-    expect(ids.sort()).toEqual(['mc-alpha', 'mc-b1', 'mc-bz1', 'mc-eta', 'mc-kpen', 'mc-n1', 'mc-nu', 'mc-speed', 'mc-v'].sort());
+    expect(ids.sort()).toEqual(['mc-alpha', 'mc-b1', 'mc-bz1', 'mc-craft-time', 'mc-eta', 'mc-kpen', 'mc-n1', 'mc-nu', 'mc-speed', 'mc-v',
+        'mc-ld-slope', 'mc-ld-safe', 'mc-ld-peak', 'mc-ld-lo', 'mc-ld-hi', 'mc-ld-days'].sort());
     for (const corner of ['min', 'max']) {
         for (const id of ids) {
             await page.evaluate(([id, c]) => {
@@ -381,13 +392,15 @@ test('overlays, the 10 µm camera, the sodium colouring and the bloom each chang
     // Bloom: toggles its button and the picture; off then on is the same picture.
     const btn = page.locator('[data-bloom]');
     const before = await btn.getAttribute('aria-pressed');
-    const a = await pixels(page, [0.1, 0.1, 0.9, 0.9]);
+    // Read over the disc, where the bright ground is: averaged over 80 % of the frame the bloom moved the mean
+    // only 0.18 on 2026-12-21 (it depends on which MESSENGER ground is under the Sun that day) — 0.4 on the disc.
+    const a = await pixels(page, disc);
     await btn.click();
     expect(await btn.getAttribute('aria-pressed')).not.toBe(before);
-    const b = await pixels(page, [0.1, 0.1, 0.9, 0.9]);
+    const b = await pixels(page, disc);
     expect(diff(a, b)).toBeGreaterThan(0.2);
     await btn.click();
-    expect(diff(a, await pixels(page, [0.1, 0.1, 0.9, 0.9]))).toBeLessThan(0.6);
+    expect(diff(a, await pixels(page, disc))).toBeLessThan(0.6);
     expect(await badText(page)).toEqual([]);
     expect(errors).toEqual([]);
 });
@@ -395,7 +408,7 @@ test('overlays, the 10 µm camera, the sodium colouring and the bloom each chang
 test('every camera view flies somewhere different and lands; a drag ends a flight', async ({ page }) => {
     const errors = await boot(page);
     const views = await page.evaluate(() => Array.from(document.querySelectorAll('[data-view]')).map(e => e.dataset.view));
-    expect(views.length).toBe(7);
+    expect(views.length).toBe(9);
     const landed = {};
     for (const v of views) {
         await page.click(`[data-view="${v}"]`);

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- gfortran >= 10 rejects argument-type mismatches and BOZ literals that
+     CESM 2.1's Fortran still contains; these two flags restore the gfortran 9
+     behaviour (they change diagnostics, not code generation). -->
+<config_compilers version="2.0">
+  <compiler COMPILER="gnu" MACH="kpg-container">
+    <FFLAGS>
+      <append> -fallow-argument-mismatch -fallow-invalid-boz </append>
+    </FFLAGS>
+    <NETCDF_PATH>/opt/netcdf</NETCDF_PATH>
+    <SLIBS>
+      <append> -L/usr/lib/x86_64-linux-gnu -lnetcdff -lnetcdf -llapack -lblas </append>
+    </SLIBS>
+    <MPI_PATH>/usr/lib/x86_64-linux-gnu/openmpi</MPI_PATH>
+  </compiler>
+</config_compilers>

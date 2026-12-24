@@ -68,6 +68,9 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 
 .chx-chart { position:relative; margin-top:6px; }
 .chx-chart svg, .chx-chart canvas { display:block; width:100%; height:auto; }
+.chx-col-grid { display:grid; grid-template-columns:minmax(0,2.4fr) minmax(0,1fr); gap:14px; align-items:start; }
+@media (max-width:760px) { .chx-col-grid { grid-template-columns:minmax(0,1fr); } }
+.chx-readout { min-height:1.4em; color:#cfd6ea; }
 .chx-legend { display:flex; gap:6px 16px; flex-wrap:wrap; font-size:.72rem; color:#aab3cb; margin-top:8px; }
 .chx-legend span { display:inline-flex; align-items:center; gap:6px; }
 .chx-legend i { width:11px; height:11px; border-radius:3px; display:inline-block; }
@@ -88,6 +91,13 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
 .chx-badge.ok { color:#7fd6ae; border-color:rgba(127,214,174,.45); }
 .chx-badge.no { color:#e3b765; border-color:rgba(227,183,101,.5); }
 .chx-badge.model { color:#a9b6e8; border-color:rgba(169,182,232,.4); }
+.chx-h3 { font-size:.86rem; color:#f3f5ff; margin:16px 0 4px; font-weight:700; }
+.chx-h3 small { display:block; font-weight:400; color:#8a93ad; font-size:.72rem; margin-top:2px; line-height:1.45; }
+.chx-readings { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-top:8px; }
+@media (max-width: 900px) { .chx-readings { grid-template-columns:minmax(0, 1fr); } }
+.chx-reading { padding:10px 12px; border-radius:9px; background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.07); font-size:.78rem; line-height:1.5; color:#b9c2da; }
+.chx-reading b { color:#f3f5ff; display:block; margin-bottom:4px; }
+.chx-reading i { font-style:normal; color:#8a93ad; display:block; margin-bottom:6px; }
 .chx-timeline { list-style:none; margin-top:8px; }
 .chx-timeline li { display:grid; grid-template-columns:92px 1fr; gap:12px; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.06); font-size:.8rem; line-height:1.5; }
 .chx-timeline li b { color:#f3f5ff; font-variant-numeric:tabular-nums; }
@@ -113,10 +123,12 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
 #chx-clock-strip { padding:0 calc(var(--thumb) / 2); }
 #chx-clock-strip svg { display:block; width:100%; height:auto; overflow:visible; }
 #chx-clock-marks { position:relative; height:66px; margin:0 calc(var(--thumb) / 2); }
-#chx-clock-marks button { position:absolute; top:0; transform:translateX(-50%); background:none; border:0; color:#aab3cb; font:inherit; font-size:.66rem; line-height:1.2; padding:14px 3px 2px; cursor:pointer; white-space:nowrap; min-height:24px; }
-#chx-clock-marks button::before { content:''; position:absolute; left:50%; top:0; width:1px; height:11px; background:#8a93ad; }
-#chx-clock-marks button[data-row="1"] { padding-top:30px; } #chx-clock-marks button[data-row="1"]::before { height:27px; }
-#chx-clock-marks button[data-row="2"] { padding-top:46px; } #chx-clock-marks button[data-row="2"]::before { height:43px; }
+/* rows are placed with TOP and the tick hangs above the label (pointer-events:none): with rows made of
+   padding, a lower row's box covered the label above it and took its clicks (measured: debris, blast) */
+#chx-clock-marks button { position:absolute; top:12px; transform:translateX(-50%); background:none; border:0; color:#aab3cb; font:inherit; font-size:.66rem; line-height:1.2; padding:2px 3px 1px; cursor:pointer; white-space:nowrap; }
+#chx-clock-marks button::before { content:''; position:absolute; left:50%; top:-12px; width:1px; height:13px; background:#8a93ad; pointer-events:none; }
+#chx-clock-marks button[data-row="1"] { top:28px; } #chx-clock-marks button[data-row="1"]::before { top:-28px; height:29px; }
+#chx-clock-marks button[data-row="2"] { top:44px; } #chx-clock-marks button[data-row="2"]::before { top:-44px; height:45px; }
 #chx-clock-marks button:hover, #chx-clock-marks button:focus-visible { color:#f3f5ff; outline:none; text-decoration:underline; }
 #chx-clock-marks button[data-past="1"] { color:#f3f5ff; }
 #chx-follow[aria-pressed=false] { background:none; color:#aab3cb; }
@@ -181,6 +193,9 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
         <button type="button" data-v="1" aria-pressed="true">Relief ×1</button>
         <button type="button" data-v="5" aria-pressed="false">×5</button>
       </span>
+      <button type="button" class="chx-play" id="chx-shake" aria-pressed="true" title="Draw the seismic waves crossing the ground, magnified so they can be seen">Show shaking</button>
+      <button type="button" class="chx-play" id="chx-sea" aria-pressed="true" title="Draw the sea: over the site before impact, pushed back by it, and pouring back in over the drowned north-east rim">Show sea</button>
+      <button type="button" class="chx-play" id="chx-land" aria-pressed="true" title="Draw the continents of 66 million years ago (the plate model's continental crust, with today's coastlines carried back) on the planet view">Show continents</button>
     </div>
     <div id="chx-stage-wrap">
       <canvas id="chx-stage" aria-label="3-D view of the Chicxulub impact"></canvas>
@@ -196,17 +211,39 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     </div>
     <dl class="chx-kv" id="chx-stage-kv"></dl>
     <p class="chx-fine"><b>The clock</b> is linear for the approach and stretches after impact, so seconds, hours and decades each
-      get room; the strip above the slider shows sunlight (white) and global temperature (blue) on that same stretched axis. The four
-      rings on the planet are how far the shaking, the falling debris, the air blast and the tsunami have reached, at the speeds used in
-      Step 3 — they stop being drawn at the far side of the planet. The darkness lasts as long as the published climate model found, and
+      get room; the strip above the slider shows sunlight (white) and global temperature (blue) on that same stretched axis. The rings
+      on the planet are how far the falling debris, the air blast and the tsunami have reached (Step 3), and the three seismic fronts
+      of Step 3½: P waves through the Earth, then S waves, then the slower surface waves, which squeeze together at the antipode about
+      an hour and a half after impact and come back. The ripple crossing the ground in the crater view is the surface waves'
+      computed motion, magnified ×1000 so a few metres can be seen on a 900 km disc. The orange dot is where the Deccan Traps were. The darkness lasts as long as the published climate model found, and
       the temperature is the simple model from Step 4: it gets the depth of the cold right by construction and its recovery is too slow,
       so the clock stops at 30 years. The planet darkens with the sky but is never drawn black.</p>
     <p class="chx-fine"><b>What is real here:</b> the body's size, speed, angle and bearing, the two crater sizes and depths, the time it
       takes to cross the air and to bury itself, where thrown-out rock is landing, and the peak ring's measured radius.
       <b>What is a sketch:</b> how the hole gets from one shape to the next — the growth of the bowl, the rebound of its floor, the
       height of the debris curtain, and the fireball's growth and fading are an interpolation timed to the published picture, not a
-      shock-physics simulation. The asteroid's lumpy shape is invented; nothing is known about it. The ground is drawn plain because
-      the coastline of 66 million years ago is not in this model, and the sea, the layered rock and the returning water are not drawn.</p>
+      shock-physics simulation. The finished basin's terraces, the broken ring of peaks and the outer ring faults follow the shape of the
+      published seismic sections, but their number and size are drawn, not measured; the sun is set low on purpose, because a basin
+      this shallow only shows its relief in raking light. The asteroid's lumpy shape is invented; nothing is known about it. The local ground is drawn plain
+      (the coastline around the crater at 66 million years ago is not in this model), and the layered rock is not drawn.
+      <b>The continents on the planet</b> are where the plate model puts them 66 million years ago (Müller et al. 2019, EarthByte,
+      CC BY-SA 4.0, carried back with this site's own reconstruction code — the Deep-Time Earth page uses the same model). Two
+      cautions: the filled shapes are <em>continental crust</em>, and much of it was under shallow sea then (the crater itself was cut
+      into a flooded platform); and the pale lines are <em>today's</em> coastlines carried back on their plates, not the shoreline of
+      66 million years ago. Positions are in the model's mantle frame, not a palaeomagnetic one. India is the check: the reconstructed
+      Deccan Traps fall inside India's crust, far south of where India is today.
+      <b>The sea floor slopes</b>: shallow to the south-west and deeper to the north-east, as the seismic surveys found. The slope
+      passes through the three water depths in the evidence table (0.1 km, 1 km at the crater, 2 km), but its shape and how quickly it
+      deepens are drawn, not measured. The crater is cut into that tilted floor, so the north-east rim stands deeper than the south-west
+      one. A finding, not a choice: on this floor the 1 km rim is <em>under</em> the sea along about half its length, from north round
+      to south-east, so the sea comes back over the drowned rim as well as through the breach where the drill cores show it entered,
+      which stays the lowest point. Two parts are physics: the returning water advances at the speed of a breaking dam,
+      2√(g·depth), over its own depth (faster to the north-east), and every stretch of rim below the sea passes water like a weir,
+      the fastest flow a channel can carry, slowing as the basin's level rises toward the sea's. How full the basin is at each moment
+      comes from that flow and the basin's own shape. The sheet of water racing across the empty floor also moves at the dam-break
+      speed, without speeding up down the walls. The breach's width and depth, how far the impact pushed the water back, how long
+      the sheet lingers on high ground, the brown of the inflow and the white water are drawn, not measured. Not modelled: waves
+      sloshing back and forth in the basin, and water flowing back out.</p>
   </section>
 
   <section class="chx-panel">
@@ -265,6 +302,157 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     <ul class="chx-timeline" id="chx-timeline"></ul>
     <div class="chx-chart" id="chx-ejecta"></div>
     <p class="chx-fine" id="chx-ejecta-note"></p>
+  </section>
+
+  <section class="chx-panel chx-span" id="chx-quake">
+    <div class="chx-step">Step 3½ · the earthquake, and the volcanoes</div>
+    <h2>The whole planet rang
+      <small>Most of the impact's energy went into heat and moving rock, but about one part in ten thousand became seismic waves:
+        an earthquake larger than any ever recorded. Did it set volcanoes off? This part is interpretive — the numbers bound the
+        question, they do not settle it.</small></h2>
+    <div class="chx-tiles" id="chx-quake-tiles"></div>
+    <h3 class="chx-h3">How hard the ground moved, with distance <small>Dynamic stress in the rock as the surface waves pass, on a
+      log scale. The band is a tenfold uncertainty in how much of the impact became seismic waves, either way.</small></h3>
+    <div class="chx-chart" id="chx-stress"></div>
+    <div class="chx-legend" id="chx-stress-legend"></div>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-quake-sites">
+      <thead><tr><th>Place, where it was 66 Ma</th><th class="num">Distance</th><th class="num">First P</th><th class="num">Surface waves</th><th class="num">Ground moved</th><th class="num">Like an earthquake of</th><th>Felt as</th></tr></thead><tbody></tbody>
+    </table></div>
+    <p class="chx-fine" id="chx-quake-note"></p>
+    <h3 class="chx-h3">Did it trigger the Deccan Traps? <small>Three readings. None is marked true; each says what it needs and what
+      this page measured for it.</small></h3>
+    <div class="chx-readings" id="chx-readings"></div>
+    <div class="chx-chart" id="chx-energy"></div>
+    <h3 class="chx-h3">What the published record says <small>Each number checked against a search result that quotes the paper
+      (the papers' own pages could not be reached from here) or marked as written from memory.</small></h3>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-deccan-record">
+      <thead><tr><th>About the Deccan</th><th>Published</th><th>Checked</th><th>Evidence</th></tr></thead><tbody></tbody>
+    </table></div>
+    <p class="chx-fine" id="chx-volc-note"></p>
+    <p class="chx-fine"><b>How this is computed.</b> Arrival times of the waves that go through the Earth come from the Inner Earth
+      page's ray tracer through PREM, the standard Earth model. The surface waves are a model written here: their share of the
+      seismic energy spreads round a ring that shrinks again towards the antipode, along a wave train that lengthens with distance,
+      and is absorbed on the way; the ground's peak speed follows from the energy in that volume and the stress from the speed. The
+      coefficients — the seismic efficiency, the surface waves' share, their speed, depth and absorption — are typical values written
+      from memory, so the absolute numbers are good to about a factor of three to ten. Comparisons made through the same model (here
+      against the antipode, the impact against a modern earthquake) are much firmer, because most of those coefficients cancel. The
+      Deccan's position is the plate model's (Müller et al. 2019); its volume and dates are checked row by row in the table above. The "felt as" column is the Collins et al. (2005) scaling the rest of the page uses, which is an independent estimate
+      and reads lower than the energy model.</p>
+  </section>
+
+  <section class="chx-panel chx-span" id="chx-air">
+    <div class="chx-step">Step 3¾ · the air, and the dust</div>
+    <h2>A hole through the sky
+      <small>The rock crossed the whole atmosphere in seconds, left a tunnel of hot air behind it, and threw rock and dust above it.
+        How much air could it blow off into space, and how long did the dust stay up?</small></h2>
+    <div class="chx-tiles" id="chx-air-tiles"></div>
+    <h3 class="chx-h3">How long the dust stays up <small>Each size of grain falling through the stratosphere, then the sunlight that
+      gets through what is left. One time axis, two charts.</small></h3>
+    <div class="chx-chart" id="chx-dust"></div>
+    <div class="chx-legend" id="chx-dust-legend"></div>
+    <p class="chx-fine" id="chx-air-note"></p>
+    <h3 class="chx-h3" id="chx-col-h">The dust in the air, year by year <small>The same grains in a column of air that acts on
+      them: they fall, eddies mix them, rain washes out whatever reaches the lower air, and sunlight warms the dust, which warms the
+      stratosphere around it. Move the time slider above the stage and the profile on the right follows.</small></h3>
+    <div class="chx-tiles" id="chx-col-tiles"></div>
+    <div class="chx-col-grid">
+      <div class="chx-chart" id="chx-col-map"></div>
+      <div class="chx-chart" id="chx-col-prof"></div>
+    </div>
+    <div class="chx-legend" id="chx-col-legend"></div>
+    <p class="chx-fine chx-readout" id="chx-col-read" aria-live="polite">Point at either map to read it.</p>
+    <h3 class="chx-h3">Could rising heat keep it up for 15 years? <small>In a column averaged over the whole planet, heated
+      air cannot rise: something would have to sink to make room. Real heated dust rises where clear air sinks elsewhere, which a
+      column cannot hold. So the share of the heat that goes into rising is a dial, and this asks how far it would have to turn.</small></h3>
+    <div class="chx-chart" id="chx-loft"></div>
+    <div class="chx-legend" id="chx-loft-legend"></div>
+    <p class="chx-fine chx-readout" id="chx-loft-read">Point at the chart to read it.</p>
+    <p class="chx-fine" id="chx-col-note"></p>
+    <h3 class="chx-h3" id="chx-lat-h">The dust from pole to pole <small>The same column, now one for each of eighteen bands
+      of latitude, each with its own Sun and seasons. Eddies mix the bands, the stratosphere's slow overturning lifts air in the
+      tropics and lowers it over the poles, and whatever rises somewhere must come down somewhere else.</small></h3>
+    <div class="chx-tiles" id="chx-lat-tiles"><p class="chx-fine">Running the eighteen columns…</p></div>
+    <div class="chx-col-grid">
+      <div class="chx-chart" id="chx-lat-map"></div>
+      <div class="chx-chart" id="chx-lat-slice"></div>
+    </div>
+    <div class="chx-legend" id="chx-lat-legend"></div>
+    <p class="chx-fine chx-readout" id="chx-lat-read" aria-live="polite">Point at either chart to read it.</p>
+    <h3 class="chx-h3">How long each latitude stays dark <small>The last day too dark for plants, band by band. The poles see
+      the Sun low, through a longer path in the dust, so they stay dark longest.</small></h3>
+    <div class="chx-chart" id="chx-lat-dark"></div>
+    <div class="chx-legend" id="chx-lat-dark-legend"></div>
+    <p class="chx-fine chx-readout" id="chx-lat-dark-read">Point at the chart to read it.</p>
+    <h3 class="chx-h3">The heat, again, with somewhere to come down <small>The dial from above, set to the same 30 % of the
+      heat going into rising, in three versions of the air.</small></h3>
+    <div class="chx-tiles" id="chx-lat-loft"></div>
+    <p class="chx-fine" id="chx-lat-note"></p>
+    <h3 class="chx-h3" id="chx-vx-h">The polar vortexes, winter by winter <small>Each winter the stratosphere over the pole cools
+      in the dark and a ring of fast wind forms around it, which air and dust cross only slowly. It breaks up in spring. The dust
+      heats the sunlit stratosphere and not the dark pole, so it deepens the contrast that drives the ring.</small></h3>
+    <div class="chx-tiles" id="chx-vx-tiles"><p class="chx-fine">Running…</p></div>
+    <div class="chx-chart" id="chx-vx"></div>
+    <div class="chx-legend" id="chx-vx-legend"></div>
+    <p class="chx-fine chx-readout" id="chx-vx-read" aria-live="polite">Point at the chart to read it.</p>
+    <p class="chx-fine" id="chx-vx-note"></p>
+    <h3 class="chx-h3" id="chx-bd-h">The overturning's seasons <small>The stratosphere's slow circulation is driven by planetary
+      waves, and they climb only through winter westerlies: in each winter one deep cell sinks over the winter pole, the summer cell
+      stays below about 20 km, and the rising branch over the tropics is about twice as strong in northern winter as in northern
+      summer.</small></h3>
+    <div class="chx-chart" id="chx-bd"></div>
+    <div class="chx-legend" id="chx-bd-legend"></div>
+    <p class="chx-fine chx-readout" id="chx-bd-read" aria-live="polite">Point at the chart to read it.</p>
+    <p class="chx-fine" id="chx-bd-note"></p>
+    <h3 class="chx-h3" id="chx-air-record-h">What the air's numbers rest on <small>Each recalled number in the dust and vortex
+      models, checked against a search result that quotes a source (the papers' own pages could not be reached from here) or
+      marked as written from memory.</small></h3>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-air-record">
+      <thead><tr><th>Number</th><th>Used here</th><th>Checked</th><th>Evidence</th></tr></thead><tbody></tbody>
+    </table></div>
+    <p class="chx-fine" id="chx-air-record-note"></p>
+    <p class="chx-fine"><b>How this is computed.</b> The passage: drag on a sphere through an exponential atmosphere, which integrates in
+      closed form, checked against a step-by-step integration. The air that can be thrown off: the mass above the plane that touches the
+      ground at the impact point, worked out exactly for an exponential atmosphere on a sphere and checked against a numerical sum
+      over the volume. Rock to space: the same launch-speed law that draws the flying fragments on the stage. The dust: each grain
+      size falls at its Stokes speed, sped up where the air is thin by the Cunningham slip correction, and blocks light in proportion
+      to its cross-section. Checked in search results: the dust's size range (0.8–8 µm) and the ~2 years of darkness and ~15-year
+      lifetime it gave in Senel et al. 2023; the dust mass, 2×10¹⁸ g, from the same group's 2024 conference abstract, not the paper;
+      and Vickery &amp; Melosh's ~25 km/s minimum for blowing off air and their finding that at most ~7 % of the vapour and air
+      escaped a K–Pg-size impact. Written from memory or assumed: the drag coefficient, the grains' density, an even spread of mass
+      over the sizes, the 20–60 km layer the dust starts in, and rain washing it out below 15 km. On the stage the tunnel's glow, the
+      plume's speed and shape, the veil's mottling and how dark it is drawn are display choices; where the veil reaches is the
+      debris front and how thick it is drawn follows the dust's optical depth. From space the veil is drawn lit by the full Sun,
+      with a day side and a night side: the darkness is UNDER the dust, while the top of a layer this reflective is in sunlight, so
+      the post-impact Earth would have looked like a bright tan ball. Its colour and the width of the twilight band are display
+      choices.</p>
+    <p class="chx-fine"><b>How the column is computed.</b> The global-mean air from the ground to 100 km in 1 km cells, twelve grain
+      sizes. Each day: the grains fall at the same Stokes-plus-slip speed as above; the cell edges are carried with the flow and the
+      dust laid back on the grid, which conserves it exactly and does not blur it (a simpler scheme was tried first and its blurring
+      alone kept the dust up 60 % longer); eddies mix the dust's share of the air, never its concentration (mixing concentration would
+      push it up into thin air — the check shows that); rain washes it out below 15 km over about 5 days. Sunlight, a quarter of today's
+      1361 W/m² averaged over day and night, is dimmed cell by cell from the top; 8 % of what each cell stops is absorbed, the rest
+      scattered and not followed. Each cell warms until the background air (on a ~30-day time at 20 km) and the dust's own infrared
+      radiate the heat away. Checked: no dust is lost; mixing alone ends with the dust's share of the air even; settling against mixing
+      reaches its exact steady profile; halving the cells changes the darkness by under 4 %. Checked against search results (the table
+      below): the mixing at 20 km, the 5-day rain-out (inside the quoted "days to weeks"), the share of sunlight a grain absorbs (8 %,
+      at the absorbing end of measured desert dust) and the background cooling time. Still from memory: how the mixing grows with
+      height, the tropospheric mixing and the infrared the dust gives off. Not modelled: grains sticking together, the ground's own heat reaching the dust, the young Sun being ~0.6 % dimmer,
+      winds carrying dust between latitudes, and the darkness weakening the rain. On the stage the veil is drawn at the dust's mean
+      height, ×20 higher than it is, so the reader can see it fall.</p>
+    <p class="chx-fine"><b>How the latitudes are computed.</b> Eighteen bands of equal area, each the column above with its own
+      sunlight: the daily mean at its latitude and season for a circular orbit at today's tilt, starting at the northern spring
+      equinox (the impact is thought to have come in the northern spring), and its own slant through the dust (the sunlight-weighted
+      mean over the day, worked out exactly and checked against a numerical sum; over a year the whole planet still gets exactly a
+      quarter of the Sun's output, checked). The tropopause is high in the tropics and low at the poles, so rain reaches up further in
+      the tropics. Eddies mix the bands along the sphere (checked: the slowest north-minus-south pattern fades at the rate the
+      sphere's geometry sets, and on a flat strip it would fade 12 % faster). The stratosphere's overturning lifts the tropics and
+      lowers the poles, and its poleward drift is worked out from the lifting so no air is made or lost (checked: dust spread evenly
+      through the air stays even; without the poleward drift it piles up hundreds-fold). The simple scheme that carries the dust along the
+      drift spreads it a little on its own, about a third as much as the eddies do (measured). Checked against search
+      results: the tropopause heights and the tropical upwelling. Written from memory or assumed: how strongly eddies mix along
+      latitude, the overturning's ramp and depth, the 60° patch the dust starts in for the "near the crater" case, and the northern
+      spring. Not modelled: winds answering the cooling of the ground and anything that varies with longitude (the polar vortex is
+      below).</p>
   </section>
 
   <section class="chx-panel chx-span">

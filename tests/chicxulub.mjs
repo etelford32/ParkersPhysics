@@ -19,6 +19,28 @@
  *      the leading side) — a mirrored frame gives a plausible, wrong orbit;
  *   8. the climate box: the exact step, the darkness it is anchored on, and
  *      the measured over-cooling of a mixed-layer box.
+ *  13. the earthquake (seismic.js): the magnitude identity, PREM arrival times
+ *      read from the Inner Earth tracer itself, energy bookkeeping, the
+ *      antipodal focus (with the wavelength floor's negative control), and
+ *      that the ratios the page leans on cancel the efficiency exactly;
+ *  14. the volcanoes (volcanism.js): where the Deccan was, and that the
+ *      "the impact cannot make a flood basalt" claim survives every range.
+ *  17. the atmosphere (atmosphere.js): the drag passage against its own ODE
+ *      (vertical column as control), the tangent-plane air mass against a
+ *      volume integral, rock to space against a fragment count, and dust
+ *      settling against an RK4 fall (Cunningham slip off as control).
+ *  20. the polar vortexes: none without seasons (bit-identical), the radiative lag (lag 0 the control), the barrier
+ *      against a cap tracer (vortex off the control), the dust's added season (its contrast off the control).
+ *  19. the dust across latitudes (dust-zonal.js): the sun's closed form (μ against quadrature, the
+ *      year's area-mean = S₀/4); every band ≡ the column with the global-mean Sun and no exchange; mass
+ *      conserved; latitude mixing decays the north–south pattern at 2K/a² (flat-strip control off by >10 %);
+ *      the overturning keeps an even mixing ratio even (no-continuity control piles it up); the upwind
+ *      scheme's own spreading under half of K_yy; the measured results (poles dark longest, the overturning
+ *      lengthens the darkness, lofting with a return flow < without < the column).
+ *  18. the dust and the air over time (dust-column.js): mass conserved; mixing acts on
+ *      the mixing ratio (c ∝ ρ alone; concentration is the control); settling vs mixing
+ *      reaches its closed-form profile; the remap is grid-independent where upwind is not;
+ *      absorbed sunlight = S₀/4·(1−ω)(1−e^(−τ/μ)); the dust's own IR caps the warming.
  */
 
 import * as O from '../js/chicxulub/observations.js';
@@ -29,6 +51,12 @@ import fs from 'node:fs';
 import * as C from '../js/chicxulub/constraints.js';
 import * as CL from '../js/chicxulub/collapse.js';
 import * as PS from '../js/chicxulub/paleo-sites.js';
+import * as Q from '../js/chicxulub/seismic.js';
+import * as V from '../js/chicxulub/volcanism.js';
+import * as AT from '../js/chicxulub/atmosphere.js';
+import * as DC from '../js/chicxulub/dust-column.js';
+import * as DZ from '../js/chicxulub/dust-zonal.js';
+import { travelTimeTable, arrivals } from '../js/earth-interior/phases.js';
 import { execFileSync } from 'node:child_process';
 import { impactEnergy } from '../js/neo-space.js';
 import { EBM_HEAT_CAPACITY, EBM_FEEDBACK } from '../js/volcano-engine.js';
@@ -320,6 +348,42 @@ section('9. the 3-D scene kernel');
     const mid = (tl.formS + tl.collapseEndS) / 2;
     ok(SM.surfaceHeightKm(tl, 0, mid) > 0 && SM.surfaceHeightKm(tl, 0, mid) < tl.transientDepthKm, `the centre rebounds above the surface mid-collapse (+${SM.surfaceHeightKm(tl, 0, mid).toFixed(1)} km) and falls back`);
     ok(rel(SM.curvatureDropKm(100), 0.785) < 0.01, 'Earth curves 0.78 km in 100 km');
+    // the final basin's structure (a sketch of the published seismic sections: terraces, a broken peak ring, outer ring faults)
+    {
+        let tj = 0; for (let u = 0; u < 1; u += 1e-4) tj = Math.max(tj, Math.abs(SM.terraceLevel(u + 1e-4) - SM.terraceLevel(u)));
+        ok(SM.terraceLevel(0) === 0 && SM.terraceLevel(1) === 1 && tj < 0.01, `terraces climb floor → rim with no jump (${tj.toExponential(1)} per 1e-4)`);
+        let rises = 0; for (let u = 0.005; u < 1; u += 0.005) if (SM.terraceLevel(u + 0.005) - SM.terraceLevel(u) > 0.02) rises++;
+        let dips = 0; for (let u = 0.005; u < 1; u += 0.005) if (SM.terraceLevel(u + 0.005) < SM.terraceLevel(u)) dips++;
+        ok(rises > 0 && rises < 40 && dips > 100, `the wall is ${SM.SKETCH.terraceBlocks} back-tilted blocks and scarps, not a ramp (${rises} steep, ${dips} tilted-back steps of 199)`);
+        // (the crater's OWN relief — the sloping old sea floor under it is the next section's)
+        const fin = (r, az) => SM.craterHeightKm(tl, r, SM.END_S, az);
+        let cliff = 0, mean = 0, n = 0;
+        for (let a = 0; a < 360; a += 3) { const az = a * Math.PI / 180; for (let r = 0; r < 300; r += 0.05) cliff = Math.max(cliff, Math.abs(fin(r + 0.05, az) - fin(r, az))); }
+        ok(cliff < 0.6, `with the structure, still no cliff taller than ${cliff.toFixed(2)} km per 50 m`);
+        for (let a = 0; a < 360; a += 1) { const az = a * Math.PI / 180; mean += fin(30, az); n++; }
+        ok(near(mean / n, -tl.finalDepthKm, 3 * SM.SKETCH.floorHummockKm), `the floor is −${tl.finalDepthKm.toFixed(2)} km on average round the circle (${(mean / n).toFixed(2)})`);
+        ok(near(fin(tl.finalRadiusKm, 1.234), tl.finalRimKm, 0.15), 'the rim is still the rim height wherever you stand on it');
+        // the peak ring is centred DOWNRANGE: its crest is farther out on the downrange side
+        const crest = (az) => { let best = -9, at = 0; for (let r = 30; r < SM.terraceStartKm(tl); r += 0.1) { const h = fin(r, az); if (h > best) { best = h; at = r; } } return at; };
+        let dn = 0, up = 0; for (let k = -6; k <= 6; k++) { dn += crest(tl.downrangeAzRad + k * 0.05); up += crest(tl.downrangeAzRad + Math.PI + k * 0.05); }
+        ok(dn / 13 - up / 13 > tl.peakRingOffsetKm, `peak-ring crest ${(dn / 13).toFixed(1)} km downrange vs ${(up / 13).toFixed(1)} km uprange (centre offset ${tl.peakRingOffsetKm.toFixed(1)} km, Collins et al. 2020)`);
+        // the outer ring faults drop the ground inside them
+        const blanket = (r) => SM.surfaceHeightKm(tl, r, SM.END_S) - tl.finalRimKm * (tl.finalRadiusKm / r) ** 3;
+        ok(near(blanket(tl.outerRingRadiusKm - 4), -SM.SKETCH.outerThrowKm, 0.01) && Math.abs(blanket(tl.outerRingRadiusKm + 4)) < 1e-6, `the outer ring at ${(2 * tl.outerRingRadiusKm).toFixed(0)} km (the measured 190 km rim, scaled) is a down-thrown step`);
+        // the blocks break away late: half-way through the collapse the wall is still smooth
+        const halfS = tl.formS + 0.3 * (tl.collapseEndS - tl.formS);
+        const minima = (t) => { let m = 0; for (let r = SM.terraceStartKm(tl) + 0.1; r < tl.finalRadiusKm - 0.1; r += 0.1) { const a = SM.surfaceHeightKm(tl, r - 0.1, t), b = SM.surfaceHeightKm(tl, r, t), c = SM.surfaceHeightKm(tl, r + 0.1, t); if (b < a && b < c) m++; } return m; };
+        ok(SM.collapseProgress(tl, halfS) < 0.5 && minima(halfS) <= 1 && minima(SM.END_S) >= SM.SKETCH.terraceBlocks - 1, `the blocks break away late in the collapse (${minima(halfS)} benches early, ${minima(SM.END_S)} at the end)`);
+        // the stage's cached field is the same numbers
+        { const rs = [], az = []; for (let i = 0; i < 400; i++) { rs.push((i * 0.731) % 140); az.push(i * 2.399); }
+          const fld = SM.groundField(tl, rs, az), out = new Float64Array(rs.length); let worst = 0, wr = 0;
+          for (const t of [-3, 0.5, 20, tl.formS - 0.1, tl.formS + 1, 150, 250, tl.collapseEndS - 0.1, 600]) {
+              fld.heightsAt(t, out);
+              for (let i = 0; i < rs.length; i++) { worst = Math.max(worst, Math.abs(out[i] - SM.surfaceHeightKm(tl, rs[i], t, az[i]))); wr = Math.max(wr, Math.abs(fld.ringAt(t, i) - SM.peakRingWeight(tl, rs[i], az[i], t))); }
+          }
+          ok(worst < 1e-9 && wr < 1e-12, `the stage's cached ground field equals surfaceHeightKm (${worst.toExponential(1)} km) and the ring weight`); }
+        ok(SM.surfaceHeightKm(tl, 50, SM.END_S, 1.0) === SM.surfaceHeightKm(tl, 50, SM.END_S, 1.0) && SM.peakRingWeight(tl, tl.peakRingRadiusKm, tl.downrangeAzRad, 10) === 0, 'deterministic; no peak ring before the collapse');
+    }
 
     // the sky
     ok(SM.landingRadiusKm(10) === 0 && SM.landingRadiusKm(SM.END_S) > 2000, 'debris front starts at the crater and is past 2000 km in 15 min');
@@ -384,7 +448,7 @@ section('9. the 3-D scene kernel');
     const sh = SM.skyShade(cl.darkStartS * 3);
     ok(sh.dim >= 0.45 && sh.dim < 0.5 && SM.skyShade(-1).dim === 1 && near(SM.skyShade(cl.coldestS).cold, 1, 0.01), 'display shade: dim never below 0.45, cold tracks the cooling');
     const evs = SM.timelineEvents(tl);
-    ok(evs.length === 9 && evs.every((e, i) => i === 0 || (e.t >= evs[i - 1].t && e.slider >= evs[i - 1].slider)) && evs[0].id === 'contact' && evs.every((e) => near(SM.sliderToTime(e.slider), e.t, 1e-6 * Math.max(1, e.t))), 'nine marks, in order, each at its own slider position');
+    ok(evs.length === 9 && evs.every((e, i) => i === 0 || (e.t >= evs[i - 1].t && e.slider >= evs[i - 1].slider)) && evs[0].id === 'contact' && evs.every((e) => near(SM.sliderToTime(e.slider), e.t, 1e-6 * Math.max(1, e.t))), 'nine marks, in order, each at its own slider position (no mark for the flooding: the stretch after the crater is full — measured)');
 
     // the renderer holds no physics: no scaling-law call, no typed crater number
     const src = fs.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8');
@@ -526,6 +590,553 @@ section('12. the geography at 66 Ma (plate model: js/paleo/rotations.js, gated b
     const hcT = R.hourConstraint({ latDeg: R.TRAJECTORY_SITE.todayLatDeg, speeds: [14, 20, 28], speedWeights: [14, 20, 28].map(R.asteroidSpeedDensity), hours: 24 });
     ok(Math.abs(hcP.overall - hcT.overall) < 0.05 && hcP.bestHour === hcT.bestHour, `the orbit answer barely moves with the 66 Ma geography (main-belt share ${(hcP.overall * 100).toFixed(0)} % vs ${(hcT.overall * 100).toFixed(0)} % today; best hour ${hcP.bestHour} h both) — measured`);
     ok(/mantle/.test(PS.PALEO_MODEL.frame) && !O.OPEN_DATA.some((s) => /palaeolatitude and rotation/.test(s)), 'the frame is disclosed as the mantle\'s; OPEN_DATA now asks for the spin-axis position instead');
+}
+
+section('13. the earthquake (seismic.js; arrival times from js/earth-interior/phases.js)');
+{
+    const b = R.reconstructImpactor({ scenario: 'asteroid', craterKm: 155 });
+    const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med, fDep: b.fDep.med });
+    const tl = SM.timeline(fwd), q = Q.impactQuake(fwd, { sourceDurationS: tl.formS });
+    ok(Q.SEISMIC.verified === false, 'the surface-wave coefficients are flagged unverified');
+    ok(Math.abs(Q.magnitudeFromEnergy(Q.seismicEnergy(fwd.energyJ)) - M.seismicMagnitude(fwd.energyJ)) < 0.1,
+        `impact-model's magnitude IS Gutenberg–Richter on 10⁻⁴ of the energy (M ${M.seismicMagnitude(fwd.energyJ).toFixed(2)} vs ${Q.magnitudeFromEnergy(q.Es).toFixed(2)}: 0.67 is 2/3 rounded)`);
+    ok(near(Q.magnitudeFromEnergy(Q.energyFromMagnitude(9.1)), 9.1, 1e-12), 'magnitude ↔ energy round trip');
+    // Collins' effective magnitude: branches meet at 60 km, and nearly at 700 km only if the far branch reads radians
+    const Mx = 10, gap700 = Math.abs(Q.effectiveMagnitude(Mx, 699.999) - Q.effectiveMagnitude(Mx, 700));
+    const gapDeg = Math.abs((Mx - 0.0048 * 700 - 1.1644) - (Mx - 1.66 * Math.log10(700 / 111.195) - 6.399));
+    ok(Math.abs(Q.effectiveMagnitude(Mx, 59.999) - Q.effectiveMagnitude(Mx, 60)) < 0.03 && gap700 < 0.35 && gapDeg > 2,
+        `effective magnitude continuous at 60 km and within ${gap700.toFixed(2)} at 700 km with Δ in radians (in degrees: ${gapDeg.toFixed(1)}, the control)`);
+    // PREM arrivals ARE the tracer's: same numbers as asking phases.js directly
+    const tab = travelTimeTable(0, { names: ['P', 'Pdiff', 'PKP', 'PKIKP', 'S', 'Sdiff', 'SKS'] });
+    const direct = (d, ph) => arrivals(d, tab).find((a) => ph.includes(a.phase))?.timeS;
+    ok([20, 40, 60, 80].every((d) => rel(Q.arrivalS('P', d), direct(d, ['P', 'Pdiff', 'PKP', 'PKIKP'])) < 1e-9 && rel(Q.arrivalS('S', d), direct(d, ['S', 'Sdiff', 'SKS'])) < 1e-9),
+        'first P and S at 20–80° are the PREM tracer\'s own times');
+    const t180 = Q.arrivalS('P', 180);
+    ok(t180 > 1150 && t180 < 1260, `P through the core reaches the antipode at ${t180.toFixed(0)} s (~20 min)`);
+    let mono = true; for (let d = 1; d <= 180; d += 1) mono &&= Q.arrivalS('P', d) >= Q.arrivalS('P', d - 1) && Q.arrivalS('S', d) > Q.arrivalS('P', d) && Q.arrivalS('R', d) > Q.arrivalS('P', d);
+    ok(mono, 'first arrivals never run backwards, and P comes before S and the surface waves everywhere');
+    ok([600, 900, 3000].every((t) => { const w = Q.wavefrontsAt(t); return w.P.done || rel(Q.arrivalS('P', w.P.km / Q.HALF_CIRCUMFERENCE_KM * 180), t) < 1e-6; }), 'the drawn P front inverts the arrival time');
+    ok(near(Q.wavefrontsAt(Q.arrivalS('R', 180) * 1.5).R.orbit, 2, 0) && Q.wavefrontsAt(Q.arrivalS('R', 180) * 1.5).R.km === Q.HALF_CIRCUMFERENCE_KM, 'surface waves pass through the antipode and come back (orbit 2)');
+    // energy bookkeeping: the ring carries exactly the attenuated Rayleigh share
+    for (const d of [0.3, 1.5, 2.9]) {
+        const w = Q.surfaceWaveAt(d, { Es: q.Es, sourceDurationS: tl.formS });
+        ok(rel(w.energyPerM * w.ringM, Q.SEISMIC.rayleighShare * q.Es * w.attenuation) < 1e-12, `energy round the ring at ${(d * 180 / Math.PI).toFixed(0)}° = share × Es × attenuation`);
+    }
+    const noQ = Q.surfaceWaveAt(1, { Es: q.Es, sourceDurationS: tl.formS, Q: Infinity });
+    ok(noQ.attenuation === 1, 'no absorption ⇒ attenuation 1');
+    const v1 = Q.surfaceWaveAt(1, { Es: q.Es, sourceDurationS: 60 }).velocityMs, v10 = Q.surfaceWaveAt(1, { Es: 10 * q.Es, sourceDurationS: 60 }).velocityMs;
+    ok(rel(v10 / v1, Math.sqrt(10)) < 1e-12, 'ground speed goes as √energy');
+    const at = (r) => q.at(r).velocityMs;
+    let minR = 0, minV = Infinity; for (let r = 1000; r <= 20015; r += 50) { const v = at(r); if (v < minV) { minV = v; minR = r; } }
+    ok(minR > 10000 && minR < 19500 && at(Q.HALF_CIRCUMFERENCE_KM) > 3 * minV && Number.isFinite(at(Q.HALF_CIRCUMFERENCE_KM)),
+        `shaking falls to its least ${minR} km out, then the antipodal focus raises it ${(at(Q.HALF_CIRCUMFERENCE_KM) / minV).toFixed(1)}× — finite`);
+    const w0 = Q.surfaceWaveAt(Math.PI, { Es: q.Es, sourceDurationS: tl.formS });
+    ok(w0.ringM === Q.SEISMIC.groupKms * 1000 * w0.periodS, 'at the antipode the ring is one wavelength (the floor); without it the focus is infinite (control)');
+    // the ratios the page leans on: the efficiency cancels exactly
+    const g1 = q.at(20015).velocityMs / q.at(14000).velocityMs, g2 = q.at(20015, { eff: 1e-3 }).velocityMs / q.at(14000, { eff: 1e-3 }).velocityMs;
+    ok(rel(g1, g2) < 1e-12, 'antipode ÷ elsewhere does not depend on the seismic efficiency');
+    for (const target of [0.02, 0.1]) { const d = Q.equivalentDistanceKm(target, 9); ok(d && rel(Q.earthquakeAt(d, 9).velocityMs, target) < 1e-6, `an M 9 shakes the ground at ${target} m/s at ${d?.toFixed(0)} km (inverted exactly)`); }
+    // the drawn ripple: zero outside the train, never above the model's peak, and it reaches it
+    const w = q.at(800); let pk = 0;
+    for (let tt = 0; tt < w.arrivalS + w.trainS + 50; tt += 0.25) { const z = Q.rippleM(w, tt); if ((tt < w.arrivalS || tt > w.arrivalS + w.trainS) && z !== 0) pk = Infinity; pk = Math.max(pk, Math.abs(z)); }
+    ok(pk <= w.displacementM && pk > 0.9 * w.displacementM, `the stage's ripple peaks at ${(pk / w.displacementM * 100).toFixed(0)} % of the model's displacement and is zero outside its train`);
+    // Tanis: shaking before debris (the order its deposit has been read in)
+    const tanisKm = PS.PALEO_SITES.tanis.distance66Km, tw = q.at(tanisKm), deb = M.ballisticFlight(tanisKm * 1000).timeS;
+    ok(tw.pS < tw.sS && tw.sS < tw.rS && tw.rS < deb, `at Tanis: P ${tw.pS.toFixed(0)} s < S ${tw.sS.toFixed(0)} s < surface ${tw.rS.toFixed(0)} s < first debris ${deb.toFixed(0)} s`);
+    ok(q.nearFieldKm === Q.SEISMIC.nearFieldRadii * fwd.transientKm / 2 && q.at(50).nearField, 'inside a few transient radii the place is flagged near-field');
+}
+
+section('14. the volcanoes (volcanism.js)');
+{
+    const b = R.reconstructImpactor({ scenario: 'asteroid', craterKm: 155 });
+    const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med, fDep: b.fDep.med });
+    const tl = SM.timeline(fwd), a = V.volcanismAssessment(fwd, { sourceDurationS: tl.formS });
+    ok(V.DECCAN.verified === false && V.TRIGGERING.verified === 'search', 'the Deccan thermal constants stay unverified; the triggering ranges were checked in search results');
+    ok(V.DECCAN_RECORD.every((r) => (r.verified === 'search' || r.verified === false) && r.evidence && r.value && r.label)
+        && V.DECCAN_RECORD.filter((r) => r.verified === false).map((r) => r.id).join() === 'magma',
+        'every Deccan record row has a value, a badge and evidence; only the magma\'s thermal constants are from memory');
+    // Richards et al. 2015's energy density, as an INDEPENDENT check: their 0.1–1 J/m³ against this model's ½ρv² at the Deccan
+    ok(a.energyDensityJm3 >= V.DECCAN.richardsEnergyDensityJm3[0] && a.energyDensityJm3 <= V.DECCAN.richardsEnergyDensityJm3[1],
+        `this model's energy density at the Deccan, ${a.energyDensityJm3.toFixed(2)} J/m³, falls inside Richards et al. 2015's 0.1–1 J/m³ (${a.energyDensityRangeJm3.map((x) => x.toFixed(2)).join('–')} across the efficiency range)`);
+    ok(a.triggering.overTypicalEruption > 1 && a.triggering.belowEruptionMax, `the Deccan's stress is ${a.triggering.overTypicalEruption.toFixed(1)}× the top of the typical far-field eruption band and below the "few MPa" maximum`);
+    const g = a.geometry, P = PS.PALEO_SITES.deccan;
+    ok(P.plate === 501 && g.deg > 120 && g.deg < 140 && g.fromAntipodeDeg > 40,
+        `the plate model puts the Deccan ${g.deg.toFixed(1)}° from the crater at 66 Ma — ${g.fromAntipodeDeg.toFixed(1)}° short of the antipode (measured, India plate 501)`);
+    ok(Math.abs(P.distance66Km - P.distanceTodayKm) > 500, `…which is not today's distance (${P.distanceTodayKm.toFixed(0)} km): India has moved, so the 66 Ma position is the one that counts`);
+    ok(a.antipodeGain > 3, `the antipode shook ${a.antipodeGain.toFixed(1)}× harder than the Deccan`);
+    ok(rel(V.magmaHeatJ(2e6), 2 * V.magmaHeatJ(1e6)) < 1e-12, 'magma heat is linear in volume');
+    // "an impact cannot make a flood basalt" survives every range we carry
+    const lowHeat = V.magmaHeatJ(V.DECCAN.volumeRangeKm3[0]);
+    const hiIntercept = a.energy.interceptedJ * V.SEISMIC_MAX_FACTOR;
+    ok(lowHeat > fwd.energyJ && lowHeat / hiIntercept > 1e4,
+        `even the smallest Deccan (${(lowHeat).toExponential(1)} J) outweighs the whole impact (${fwd.energyJ.toExponential(1)} J), and the waves at 10⁻³ efficiency by ${(lowHeat / hiIntercept).toExponential(0)}×`);
+    ok(a.stressRangePa[0] < a.deccan.stressPa && a.deccan.stressPa < a.stressRangePa[1] && rel(a.stressRangePa[1] / a.stressRangePa[0], 10) < 1e-9, 'the stress band is √(10⁻³ ÷ 10⁻⁵) = 10× wide, the central value inside it');
+    ok(a.triggering.globalFloorPa > 0 && a.triggering.globalFloorPa <= a.deccan.stressPa * 1.0001, 'no place beyond the near field felt less than the floor');
+    ok(a.melt.share > 0 && a.melt.share < 0.02, `the crater's own melt is ${(a.melt.share * 100).toFixed(1)} % of the Deccan's volume`);
+    const rd = V.readings(a);
+    ok(rd.length === 3 && rd.every((r) => r.needs && r.found && !('verdict' in r)), 'three readings, each with what it needs and what was found, none marked true');
+    ok(a.equivalent.m9Km > 1000 && a.equivalent.m7Km < a.equivalent.m8Km && a.equivalent.m8Km < a.equivalent.m9Km, `the Deccan shook like an M 9 at ${a.equivalent.m9Km.toFixed(0)} km (M 8 at ${a.equivalent.m8Km.toFixed(0)}, M 7 at ${a.equivalent.m7Km.toFixed(0)})`);
+}
+
+section('15. the ejecta as fragments (scene-model.js ejectaFragments)');
+{
+    const b = R.reconstructImpactor({ scenario: 'asteroid', craterKm: 155 });
+    const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med, fDep: b.fDep.med });
+    const tl = SM.timeline(fwd), fr = SM.ejectaFragments(tl, { n: 4000 });
+    ok(SM.EJECTA.verified === false && fr.length === 4000, 'the launch laws are flagged recalled');
+    ok(JSON.stringify(SM.ejectaFragments(tl, { n: 50 })) === JSON.stringify(SM.ejectaFragments(tl, { n: 50 })), 'fragments are deterministic in their seed');
+    // flight: lands where it says, launched no earlier than the bowl reaches it, the fast ones first
+    ok(fr.every((f) => Math.abs(SM.fragmentAt(f, f.tLaunch + f.flightS * (1 - 1e-12))?.h ?? 0) < 1e-6 && SM.fragmentAt(f, f.tLaunch - 1e-6) === null), 'every fragment leaves the ground at its launch time and is back on it at the end of its flight');
+    ok(fr.every((f) => f.tLaunch <= tl.formS + 1e-9) && fr.every((f, i) => i === 0 || f.speedKms <= fr[i - 1].speedKms + 1e-12),
+        'material leaves while the bowl opens, the centre first and fastest');
+    // flat flight is the exact spherical flight inside the scene (independent: impact-model's Kepler ellipse)
+    let worstV = 0, worstT = 0;
+    for (const d of [50, 100, 200, 300, SM.SCENE_RADIUS_KM]) {
+        const ex = M.ballisticFlight(d * 1000), vf = Math.sqrt(M.G0 * d * 1000), tf = 2 * vf * Math.SQRT1_2 / M.G0;
+        worstV = Math.max(worstV, rel(vf, ex.speed)); worstT = Math.max(worstT, rel(tf, ex.timeS));
+    }
+    ok(worstV < 0.03 && worstT < 0.05, `inside the ${SM.SCENE_RADIUS_KM} km scene the flat-Earth arc is the exact Kepler flight to ${(worstV * 100).toFixed(1)} % in speed and ${(worstT * 100).toFixed(1)} % in time`);
+    // the mass falloff the fragments give vs the blanket law: two recalled laws, measured
+    const P = (D) => fr.filter((f) => f.landKm > D).length / fr.length;
+    const slope = -Math.log(P(400) / P(100)) / Math.log(4);
+    ok(slope > 0.85 && slope < 1.15, `mass landing beyond d falls as d^−${slope.toFixed(2)} (the blanket law's r⁻³ thickness gives d^−1)`);
+    // the curtain EMERGES: the foot of the falling fragments against the sketched curtain
+    for (const t of [90, 150, 300]) {
+        const low = fr.map((f) => SM.fragmentAt(f, t)).filter((a) => a && a.h < 10 && !a.rising).map((a) => a.r).sort((x, y) => x - y);
+        const foot = low[low.length >> 1], c = SM.curtainState(tl, t);
+        ok(low.length > 10 && rel(foot, c.baseKm) < 0.3, `at T+${t} s the fragments come down ${foot.toFixed(0)} km out; the sketched curtain stands at ${c.baseKm.toFixed(0)} km`);
+    }
+    const esc = fr.filter((f) => f.speedKms > M.V_ESC / 1000).length / fr.length;
+    ok(esc > 0 && esc < 0.05, `${(esc * 100).toFixed(1)} % of the launched volume leaves faster than escape speed`);
+}
+
+section('16. the returning sea (scene-model.js seaTimeline / seaField)');
+{
+    const b = R.reconstructImpactor({ scenario: 'asteroid' });
+    const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med });
+    const tl = SM.timeline(fwd, { fromAzimuthDeg: 45 }), sea = SM.seaTimeline(tl), RAD = Math.PI / 180;
+    ok(SM.SEA.verified === false && SM.SEA_LEVEL_KM === O.TARGET.waterDepthKm.value, 'the sea is the evidence table\'s water depth; its breach and timing are flagged a sketch');
+    // the sloping sea floor: the evidence table's three depths, one copy
+    const WD = O.TARGET.waterDepthKm, NE = 45 * RAD, SW = 225 * RAD;
+    ok(SM.SEA_FLOOR.verified === false && SM.waterDepthKm(0, NE) === WD.value && SM.seaFloorOffsetKm(0, SW) === 0, 'the slope keeps the table\'s 1 km at the crater centre (its shape is flagged a sketch)');
+    ok(rel(SM.waterDepthKm(5000, NE), WD.hi) < 1e-9 && rel(SM.waterDepthKm(5000, SW), WD.lo) < 1e-9, `far out the floor reaches the table's own extremes: ${WD.lo} km to the SW, ${WD.hi} km to the NE`);
+    ok(SM.waterDepthKm(200, NE) > SM.waterDepthKm(100, NE) && SM.waterDepthKm(200, SW) < SM.waterDepthKm(100, SW) && Math.abs(SM.waterDepthKm(200, 135 * RAD) - WD.value) < 1e-9, 'deeper toward the NE, shallower toward the SW, level along the axis across it');
+    ok(SM.seaFloorOffsetKm(80, null) === 0 && SM.waterDepthKm(80, null) === WD.value, 'without an azimuth (the radial profile) there is no slope');
+    { const rs = [10, 100, 300, 100], as = [NE, NE, SW, 300 * RAD], gf = SM.groundField(tl, rs, as), G = new Float64Array(4); gf.heightsAt(-5, G);
+      ok(rs.every((r, k) => G[k] === SM.seaFloorOffsetKm(r, as[k]) && gf.rampAt(k) === G[k]), 'before the impact the ground IS the sloping sea floor'); }
+    // the two laws, as identities
+    ok(rel(SM.damBreakSpeedKms(1), 2 * Math.sqrt(M.G0 * 1000) / 1000) < 1e-12, 'Ritter\'s dam-break speed 2√(gd)');
+    const Rf = tl.finalRadiusKm;
+    ok(rel(sea.frontAt(NE), SM.damBreakSpeedKms(SM.waterDepthKm(Rf, NE))) < 1e-12 && sea.frontAt(NE) > sea.frontAt(SW), `the pushed-back sea returns at 2√(gd) over its OWN depth: ${(sea.frontAt(NE) * 1000).toFixed(0)} m/s from the NE, ${(sea.frontAt(SW) * 1000).toFixed(0)} m/s from the SW`);
+    for (const az of [NE, SW]) { const e1 = sea.edgeKm(tl.formS + 10, az), e2 = sea.edgeKm(tl.formS + 30, az);
+      ok(rel((e1 - e2) / 20, sea.frontAt(az)) < 1e-9, `the pushed-back sea closes in at exactly that speed (${az === NE ? 'NE' : 'SW'})`); }
+    // critical flow over a crest: q = √g h_c^1.5 with h_c = 2H/3
+    for (const H of [10, 300, 1000]) ok(rel(SM.weirDischarge(H), Math.sqrt(M.G0) * (2 * H / 3) ** 1.5) < 1e-12, `the weir passes critical flow at ${H} m head`);
+    const sum = sea.over.reduce((q, c) => q + SM.weirDischarge((SM.SEA_LEVEL_KM - c.crestKm) * 1000) * c.widthKm * 1000, 0);
+    ok(rel(sea.peakFlowM3s, sum) < 1e-12, `free flow is the sum of a weir over every crest below the sea: ${(sea.peakFlowM3s / 1e9).toFixed(2)} km³/s`);
+    ok(sea.discharge(SM.SEA_LEVEL_KM) === 0 && sea.discharge(0) < sea.discharge(sea.floorKm) && sea.discharge(sea.floorKm) === sea.peakFlowM3s, 'drowned as the basin rises past the crests, nothing once it is at sea level');
+    // the level is an integral: the water that came over the rim is the water in the basin
+    let V = 0; const t0 = sea.inflowS, t1 = sea.fullS, n = 20000;
+    for (let i = 0; i < n; i++) { const ta = t0 + (t1 - t0) * i / n, tb = t0 + (t1 - t0) * (i + 1) / n; V += sea.discharge(sea.levelAt(0.5 * (ta + tb))) * (tb - ta); }
+    const held = (sea.hypsometry.volume(sea.levelAt(t1)) - sea.hypsometry.volume(sea.floorKm)) * 1e9;
+    ok(rel(V, held) < 0.01, `the inflow integrated over time is the water in the basin (${(V / 1e9).toFixed(0)} vs ${(held / 1e9).toFixed(0)} km³)`);
+    let mono = true; for (let t = t0; t < t0 + 30 * 3600; t += 60) if (sea.levelAt(t + 60) < sea.levelAt(t) - 1e-12) mono = false;
+    ok(mono && sea.levelAt(t0) === sea.floorKm && sea.levelAt(t0 + 86400) === SM.SEA_LEVEL_KM, 'the basin fills from its floor to sea level and never drains');
+    // MEASURED (not tuned): the cores say flooded within the first day; ~90 m of breccia on the ring within an hour
+    ok(sea.fullS - t0 > 0.5 * 3600 && sea.fullS - t0 < 12 * 3600, `the basin is 99 % full ${((sea.fullS - t0) / 3600).toFixed(1)} h after the sea comes over the rim — within the first day`);
+    const ringTop = tl.peakRingReliefKm - tl.finalDepthKm, over = sea.table.ts.find((t, i) => sea.table.hs[i] > ringTop + 0.09) - t0;
+    ok(over > 120 && over < 2 * 3600, `90 m of water over the peak ring ${(over / 60).toFixed(0)} min after it starts`);
+    // the rim on the slope: MEASURED — the NE half is drowned, the SW stands clear, and the breach is still the lowest crest
+    ok(SM.SEA_LEVEL_KM < tl.finalRimKm, `the rim (${tl.finalRimKm.toFixed(2)} km) stands above the sea on a LEVEL floor — the slope is what drowns it`);
+    ok(sea.overShare > 0.2 && sea.overShare < 0.8, `on the sloping floor ${Math.round(sea.overShare * 100)} % of the rim is under the sea`);
+    const crestAt = (deg) => sea.crest[Math.floor(deg)].crestKm;
+    ok([180, 225, 270].every((d) => crestAt(d) > SM.SEA_LEVEL_KM) && crestAt(45) < SM.SEA_LEVEL_KM, `the SW rim stands clear (${crestAt(225).toFixed(2)} km), the NE rim is drowned`);
+    ok(Math.abs(sea.lowest.az / RAD - SM.SEA.channelAzDeg) < 5 && sea.lowest.crestKm < Math.min(crestAt(0), crestAt(90)) - 0.3, `the breach is the lowest crest (${sea.lowest.crestKm.toFixed(2)} km, at ${(sea.lowest.az / RAD).toFixed(0)}°)`);
+    // CONTROLS: a sea below every crest never gets in; with the breach closed the drowned rim still lets it in (MEASURED, a consequence of the slope)
+    const dry = SM.seaTimeline(tl, { seaLevelKm: Math.min(...sea.crest.map((c) => c.crestKm)) - 0.01 });
+    ok(dry.fullS === Infinity && dry.levelAt(1e6) === null && dry.peakFlowM3s === 0, 'control: with the sea below the lowest crest the basin never fills');
+    const closed = SM.seaTimeline(tl, { sillKm: tl.finalRimKm + 0.1 });
+    ok(Number.isFinite(closed.fullS) && closed.fullS > sea.fullS && closed.peakFlowM3s < sea.peakFlowM3s, `with the breach closed the drowned rim still lets the sea in, more slowly (${((closed.fullS - closed.inflowS) / 3600).toFixed(1)} h)`);
+    // the sheet that pours in: 2√(g H) from each crest it crosses; it reaches the NE of the floor before the SW
+    ok(rel(sea.sheetKms, SM.damBreakSpeedKms(SM.SEA_LEVEL_KM - sea.lowest.crestKm)) < 1e-12, `the inflow sheet runs at 2√(gH) over the lowest crest: ${(sea.sheetKms * 1000).toFixed(0)} m/s`);
+    const at = (r, az) => sea.sheetArrivalS(r * Math.sin(az), -r * Math.cos(az)) - t0;
+    ok(at(40, NE) < at(0, 0) && at(0, 0) < at(40, SW) && at(40, SW) < 3600, `it crosses the floor in minutes: NE ${(at(40, NE) / 60).toFixed(1)} min, centre ${(at(0, 0) / 60).toFixed(1)}, SW ${(at(40, SW) / 60).toFixed(1)}`);
+    ok(SM.surfaceHeightKm(tl, 80, SM.END_S) === SM.surfaceHeightKm(tl, 80, SM.END_S, null), 'the radial profile (no azimuth) is unchanged by the breach');
+    ok(SM.channelWeight(tl, 80, 225 * RAD) === 0 && SM.channelWeight(tl, 80, 45 * RAD) > 0.99, 'the breach is on the NE side only');
+    ok(SM.craterHeightKm(tl, 80, SM.END_S, NE) + SM.seaFloorOffsetKm(80, NE) === SM.surfaceHeightKm(tl, 80, SM.END_S, NE), 'the ground is the crater cut into the sloping floor');
+    // the drawn water: wet only where it is above the ground; the open sea before impact; dry crater before the breach opens
+    const rs = [], as = [];
+    for (let r = 2; r < 300; r += 3) for (let a = 0; a < 360; a += 15) { rs.push(r); as.push(a * RAD); }
+    const gf = SM.groundField(tl, rs, as), sf = SM.seaField(tl, rs, as), G = new Float64Array(rs.length), L = new Float64Array(rs.length);
+    let wetAbove = true;
+    for (const t of [-5, 30, 200, tl.collapseEndS + 1, tl.collapseEndS + 3600, 86400]) {
+        gf.heightsAt(t, G); sf.levelsAt(t, G, L);
+        for (let k = 0; k < rs.length; k++) if (L[k] === L[k] && !(L[k] > G[k])) wetAbove = false;
+    }
+    ok(wetAbove, 'water is drawn only where its surface is above the ground');
+    // the per-point speed lookup in levelsAt is sea.edgeKm exactly: open sea wherever r ≥ edgeKm(t, az), at every t
+    {
+        const sea = sf.sea, C = new Float64Array(rs.length); let same = true;
+        for (const t of [-5, 30, 200, tl.formS + 1, tl.formS + 600, tl.collapseEndS + 3600, 86400]) {
+            gf.heightsAt(t, G); sf.levelsAt(t, G, L, C);
+            for (let k = 0; k < rs.length; k++) if ((t <= 0 || rs[k] >= sea.edgeKm(t, as[k])) && C[k] !== SM.SEA_LEVEL_KM) same = false;
+        }
+        ok(same, 'the sea field reads the edge of the pushed-back sea through sea.edgeKm\'s own arithmetic');
+    }
+    gf.heightsAt(-5, G); sf.levelsAt(-5, G, L);
+    ok(L.every((x) => x === SM.SEA_LEVEL_KM), 'before impact the sea covers the whole site at its depth');
+    gf.heightsAt(tl.collapseEndS - 1, G); sf.levelsAt(tl.collapseEndS - 1, G, L);
+    ok(rs.every((r, k) => r >= tl.finalRadiusKm || !(L[k] === L[k])), 'until the breach opens the crater is dry');
+    gf.heightsAt(86400, G); sf.levelsAt(86400, G, L);
+    ok(rs.every((r, k) => r >= tl.finalRadiusKm || G[k] >= SM.SEA_LEVEL_KM || L[k] === SM.SEA_LEVEL_KM), 'a day later the crater is sea');
+    // the sheet on the drawn grid: shortly after it starts the NE floor is wet and moving, the SW floor still dry
+    { const tt = t0 + 240, F = new Float32Array(rs.length); gf.heightsAt(tt, G); sf.levelsAt(tt, G, L, null, F);
+      const inside = (k, az) => rs[k] < 0.6 * tl.finalRadiusKm && rs[k] > 20 && Math.abs(as[k] - az) < 1e-9;
+      const ne = rs.map((_, k) => k).filter((k) => inside(k, NE)), sw = rs.map((_, k) => k).filter((k) => inside(k, SW));
+      ok(ne.some((k) => L[k] === L[k] && F[k] > 0.3) && sw.every((k) => !(L[k] === L[k])), `four minutes in, white water on the NE floor and the SW floor still dry`);
+      ok(F.every((f, k) => f >= 0 && f <= 1 && (f === 0 || L[k] === L[k])), 'moving water is a 0–1 weight, only where there is water'); }
+}
+
+section('17. the atmosphere (atmosphere.js)');
+{
+    const RAD = Math.PI / 180;
+    const b = R.reconstructImpactor({ scenario: 'asteroid', craterKm: 155 });
+    const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med, fDep: b.fDep.med });
+    const tl = SM.timeline(fwd);
+    const body = { diameterM: fwd.input.diameterKm * 1000, density: fwd.input.density, speed: fwd.input.speedKms * 1000, angleDeg: fwd.input.angleDeg };
+    ok(near(AT.AIR.rho0 * AT.AIR.scaleHeightM, AT.COLUMN_KG_M2, 1e-6), 'the scale height is derived: ρ₀H = p₀/g exactly');
+    // 1. the passage
+    const e = AT.entryPassage(body), en = AT.entryPassageNumeric(body);
+    ok(Math.abs(Math.log(e.speedRatio) / Math.log(en.speedRatio) - 1) < 1e-4, `closed-form drag loss = RK4 through the exponential air (${(1 - e.speedRatio).toExponential(3)} vs ${(1 - en.speedRatio).toExponential(3)})`);
+    const ev = AT.entryPassage({ ...body, slant: false });
+    ok(rel(Math.log(e.speedRatio) / Math.log(ev.speedRatio), 1 / Math.sin(body.angleDeg * RAD)) < 1e-9 && rel(e.speedRatio, ev.speedRatio) > 0, 'control: the vertical column (no slant) loses 1/sin θ less');
+    ok(e.energyShare < 0.01 && e.speedLostMs < 50, `the air barely slows it: ${e.speedLostMs.toFixed(1)} m/s lost, ${(e.energyShare * 100).toFixed(3)} % of its energy to the air`);
+    ok(rel(e.specificEnergyJkg, 0.5 * AT.ENTRY.dragCoeff * body.speed ** 2) < 1e-3, `each kg of air it sweeps gets ½ C_D v² (${(e.specificEnergyJkg / 1e6).toFixed(0)} MJ/kg)`);
+    ok(e.crossingS > 3 && e.crossingS < 15, `100 km to the ground in ${e.crossingS.toFixed(1)} s`);
+    // 2. the air above the horizon
+    const cap = AT.tangentCap(), capN = AT.tangentCapNumeric();
+    ok(rel(cap.capKg, capN.capKg) < 2e-4, `air above the tangent plane: closed form ${cap.capKg.toExponential(4)} = quadrature ${capN.capKg.toExponential(4)} kg`);
+    ok(rel(cap.share, AT.AIR.scaleHeightM / (2 * M.R_EARTH)) < 0.01, `that is ~H/2R of the atmosphere (${(cap.share * 100).toFixed(3)} %)`);
+    ok(rel(cap.capKg, 2 * Math.PI * M.R_EARTH * AT.AIR.scaleHeightM * AT.COLUMN_KG_M2) < 0.01 && cap.capKg !== 2 * Math.PI * M.R_EARTH * AT.AIR.scaleHeightM * AT.COLUMN_KG_M2, 'the flat 2πRH·p₀/g estimate is within 1 % but is not the exact mass');
+    ok(AT.BLOWOFF.verified === 'search' && AT.BLOWOFF.evidence && fwd.input.speedKms < AT.BLOWOFF.minSpeedKms, `the reconstructed ${fwd.input.speedKms.toFixed(1)} km/s is below the ~${AT.BLOWOFF.minSpeedKms} km/s blow-off minimum (quoted)`);
+    ok(cap.escapeEnergyJ / fwd.energyJ > 0.1, `throwing that air to escape speed would take ${(cap.escapeEnergyJ / fwd.energyJ * 100).toFixed(0)} % of the impact's energy`);
+    // 3. rock to space, against the scene's own fragments
+    const FR = SM.ejectaFragments(tl, { n: 20000 });
+    for (const v of [AT.speedToReach(AT.SPACE_M), 3000, M.V_ESC]) {
+        const count = FR.filter((f) => f.speedKms * 1000 > v).length / FR.length, law = AT.ejectaAboveSpeed(tl.transientRadiusKm, v);
+        ok(Math.abs(count - law) < 0.004, `rock faster than ${(v / 1000).toFixed(2)} km/s: law ${(law * 100).toFixed(2)} % = fragment count ${(count * 100).toFixed(2)} %`);
+    }
+    const wrong = Math.min(1, (AT.speedToReach(AT.SPACE_M) / (SM.EJECTA.c2 * Math.sqrt(M.G0 * tl.transientRadiusKm * 1000))) ** (-SM.EJECTA.mu));
+    ok(Math.abs(wrong - AT.ejectaAboveSpeed(tl.transientRadiusKm, AT.speedToReach(AT.SPACE_M))) > 0.05, 'control: a mass law ∝ x (not x³) misses the count');
+    ok(near(AT.speedToReach(AT.SPACE_M) ** 2 * 0.5 / (2 * M.G0), AT.SPACE_M, 1e-6), 'the 45° speed to reach 100 km is the vacuum apex identity');
+    // 4. the dust
+    ok(O.VOLATILES.fineDustTg.verified === 'search' && /abstract/i.test(O.VOLATILES.fineDustTg.note) && AT.DUST.massKg === O.VOLATILES.fineDustTg.value * 1e9, 'the dust mass is the searched abstract\'s, labelled as an abstract');
+    const r1 = 0.5e-6;
+    ok(rel(AT.fallTime(r1, 40e3, 15e3), AT.fallTimeNumeric(r1, 40e3, 15e3)) < 1e-5, 'fall time by quadrature = an RK4 fall');
+    const cont = AT.fallTime(r1, 40e3, 15e3, { slip: false }), stokes = 25e3 * 9 * AT.AIR.viscosity / (2 * AT.DUST.density * M.G0 * r1 * r1);
+    ok(rel(cont, stokes) < 1e-3, 'without slip it is plain Stokes: Δz / v_Stokes');
+    ok(cont / AT.fallTime(r1, 40e3, 15e3) > 3, `control: slip off, a 1 µm grain falls ${(cont / AT.fallTime(r1, 40e3, 15e3)).toFixed(1)}× slower`);
+    { const z = 15e3, r = 4e-6, v = AT.settlingSpeed(r, z); ok(AT.airDensity(z) * v * 2 * r / AT.AIR.viscosity < 1e-3, 'Stokes holds: Reynolds number ≪ 1 for the biggest grain'); }
+    ok(rel(AT.extinctionPerKg(0.8e-6) / 1000, M.EXTINCTION_M2_G['fine silicate dust']) < 0.05, 'geometric extinction at r = 0.8 µm is the 0.7 m²/g the climate table carries');
+    const d = AT.dustModel(), Y = SM.YEAR_S;
+    ok(rel(d.tau0, AT.DUST.massKg * d.meanKappa / M.A_EARTH) < 1e-12 && d.bins.every((bb) => d.remaining(bb, 0) === 1), 'at the start every grain is up: τ₀ = M κ̄ / A');
+    ok(d.bins.every((bb) => [0.1, 0.5, 1, 2].map((y) => d.remaining(bb, y * Y)).every((f, i, a) => i === 0 || f <= a[i - 1])), 'each size only ever falls out');
+    ok(d.bins[0].T.at(-1) > d.bins.at(-1).T.at(-1), 'small grains stay up longest');
+    ok(d.darkEndS / Y > 1 && d.darkEndS / Y < 4, `settling alone keeps it dark ${(d.darkEndS / Y).toFixed(2)} yr (Senel et al.: almost 2 yr) — a check, not a fit`);
+    const many = AT.dustModel({ massKg: AT.DUST.massKg * 10 }), few = AT.dustModel({ massKg: AT.DUST.massKg / 10 });
+    ok(Math.abs(many.darkEndS - few.darkEndS) / d.darkEndS < 0.05, 'the darkness is set by the fall, not by the mass (×100 in mass moves it < 5 %)');
+    ok(d.clearS / Y < 5, `settling alone clears the sky by ${(d.clearS / Y).toFixed(1)} yr — far short of the ~15 yr Senel et al. found (the mixing and lofting it leaves out)`);
+    const ns = AT.dustModel({ slip: false });
+    ok(ns.darkEndS > 3 * d.darkEndS, `control: slip off, the darkness lasts ${(ns.darkEndS / Y).toFixed(1)} yr`);
+    // the stage sketches
+    ok(AT.PLUME.verified === false && AT.WAKE.verified === false && !AT.plumeState(tl, -1).visible && AT.plumeState(tl, 10).headKm > 50, 'the plume and tunnel are sketches, after contact only');
+    const v0 = AT.veilState(d, 1000, 3000), v1 = AT.veilState(d, 3 * Y, 30000);
+    ok(v0.alpha > 0.55 && v1.alpha < 0.01 && v0.alpha <= AT.VEIL_SHOW.maxAlpha && v1.capRad === Math.PI, 'the drawn veil is thick while dark, gone once the dust is down, never opaque');
+}
+
+// ── 18 THE DUST AND THE AIR OVER TIME (dust-column.js) ──────────────────────
+section('18. the dust and the air over time (dust-column.js)');
+{
+    const Y = DC.YEAR;
+    const base = DC.runColumn({});
+    const bal = (r) => r.aloft.map((a, i) => Math.abs(a + r.rained[i] + r.fallen[i] - 1)).reduce((x, y) => Math.max(x, y), 0);
+    ok(bal(base) < 1e-9, `mass is conserved: aloft + rained + fallen = injected (worst ${bal(base).toExponential(1)})`);
+    const lofted = DC.runColumn({ loft: 0.3, years: 3, dtDays: 2 });
+    ok(bal(lofted) < 1e-9, 'mass is conserved with lofting too');
+
+    // mixing acts on the MIXING RATIO: alone, a closed column relaxes to c ∝ ρ
+    const N = Math.round(DC.GRID.topKm / DC.GRID.dzKm), flat = new Float64Array(N).fill(1e-3);
+    const mixOnly = (diffuse) => DC.runColumn({ v: 0, K: 50, rain: false, heating: false, bottom: 'closed', initial: flat, bins: 1, years: 6, dtDays: 2, sample: 1000, diffuse });
+    const q = (r) => { const c = r.dust[r.dust.length - 1]; return r.zc.map((z, k) => c[k] / AT.airDensity(z * 1000)).slice(0, 60); };
+    const qm = q(mixOnly('mixing-ratio')), qc = q(mixOnly('concentration'));
+    const spread = (a) => Math.max(...a) / Math.min(...a);
+    ok(spread(qm) < 1.02, `mixing evens the dust's share of the air: q flat to ${((spread(qm) - 1) * 100).toFixed(2)} % over 0–60 km`);
+    ok(spread(qc) > 100, `negative control — mixing the concentration instead drives dust into thin air: q varies ×${spread(qc).toExponential(1)}`);
+
+    // settling against mixing, closed bottom: steady c ∝ exp(−z (v/K + 1/H))
+    const vv = 0.002, KK = 100, H = AT.AIR.scaleHeightM;
+    const ss = DC.runColumn({ v: vv, K: KK, rain: false, heating: false, bottom: 'closed', initial: flat, bins: 1, years: 8, dtDays: 2, sample: 730 });
+    const cs = ss.dust[ss.dust.length - 1];
+    const slope = (Math.log(cs[10]) - Math.log(cs[40])) / ((ss.zc[40] - ss.zc[10]) * 1000), want = vv / KK + 1 / H;
+    ok(Math.abs(slope / want - 1) < 0.03, `settling against mixing reaches the closed-form profile: e-fold ${(1 / slope / 1000).toFixed(2)} km vs ${(1 / want / 1000).toFixed(2)}`);
+
+    // the transport is grid-independent; the plain upwind scheme is not (its own blurring kept dust up)
+    const fine = DC.runColumn({ dzKm: 0.25, years: 8 });
+    ok(Math.abs(base.darkEndS / fine.darkEndS - 1) < 0.04, `darkness at 1 km cells vs ¼ km: ${(base.darkEndS / Y).toFixed(2)} vs ${(fine.darkEndS / Y).toFixed(2)} yr`);
+    const still = AT.dustModel();
+    const rm = DC.runColumn({ mixing: false, heating: false, dzKm: 0.25, years: 6 }), up = DC.runColumn({ mixing: false, heating: false, dzKm: 0.25, years: 6, advect: 'upwind' });
+    ok(Math.abs(rm.darkEndS / still.darkEndS - 1) < 0.1, `settling alone in the column agrees with the grain-by-grain fall: ${(rm.darkEndS / Y).toFixed(2)} vs ${(still.darkEndS / Y).toFixed(2)} yr`);
+    ok(Math.abs(up.darkEndS / still.darkEndS - 1) > 2 * Math.abs(rm.darkEndS / still.darkEndS - 1), `negative control — upwind on the same grid misses by more: ${(up.darkEndS / Y).toFixed(2)} yr`);
+
+    // the sunlight a cell absorbs is what the beam loses there × (1 − ω); while thick, the whole 340 W/m² × (1 − ω)
+    const thick = base.t.findIndex((t) => t >= 0.5 * Y);
+    ok(Math.abs(base.absorbed[thick] / (DC.S0 / 4 * (1 - DC.OPTICS.omega)) - 1) < 1e-6, `while the sky is thick the dust absorbs S₀/4·(1−ω) = ${(DC.S0 / 4 * (1 - DC.OPTICS.omega)).toFixed(1)} W/m²`);
+    const thin = base.t.findIndex((t) => t >= 4 * Y), exp4 = DC.S0 / 4 * (1 - DC.OPTICS.omega) * (1 - Math.exp(-base.tau[thin] / 0.5));
+    ok(Math.abs(base.absorbed[thin] / exp4 - 1) < 0.05, 'once thin it absorbs S₀/4·(1−ω)(1−e^(−τ/μ))');
+    const peak = Math.max(...base.peakDT);
+    ok(peak > 8 && peak < 30, `the dust warms the stratosphere by ${peak.toFixed(1)} K (measured, not tuned)`);
+    const noIR = DC.runColumn({ irRatio: 0, years: 2 });
+    ok(Math.max(...noIR.peakDT) > 3 * Math.max(...base.peakDT.slice(0, noIR.peakDT.length)), `negative control — without the dust's own infrared the thick layer would warm ×${(Math.max(...noIR.peakDT) / peak).toFixed(0)} more: the dust radiates the sunlight back`);
+    ok(base.wMax.every((x) => x === 0), 'with loft 0 the column does not rise (mass continuity)');
+
+    // what mixing and rain do, measured
+    ok(base.darkEndS > still.darkEndS * 1.3 && base.darkEndS < 5 * Y, `mixing keeps it dark longer: ${(base.darkEndS / Y).toFixed(2)} yr against ${(still.darkEndS / Y).toFixed(2)} falling alone`);
+    ok(base.rained[base.rained.length - 1] > 0.95, `almost all of it leaves by rain below the tropopause (${(base.rained[base.rained.length - 1] * 100).toFixed(1)} %)`);
+    const c1 = base.centroidKm[base.t.findIndex((t) => t >= Y)];
+    ok(c1 > 15 && c1 < 22, `after a year the dust sits just above the tropopause (${c1.toFixed(1)} km)`);
+    // lofting lengthens the life of the dust, monotonically in the share of heat that goes into ascent
+    const l1 = DC.runColumn({ loft: 0.1, dtDays: 2 }), l3 = DC.runColumn({ loft: 0.3, dtDays: 2 });
+    ok(base.clearS < l1.clearS && l1.clearS < l3.clearS, `clear sky at ${(base.clearS / Y).toFixed(1)} → ${(l1.clearS / Y).toFixed(1)} → ${(l3.clearS / Y).toFixed(1)} yr for 0 / 10 / 30 % of the heat into ascent`);
+    ok(l1.wMax.some((x) => x > 0), 'with loft > 0 the heated air rises');
+    ok([DC.MIXING, DC.RAIN, DC.OPTICS, DC.RELAX].every((t) => t.verified === false), 'mixing, rain, optics and relaxation are recalled and say so');
+    // the per-number record (2026-12-20): every row names a real constant, a checked row quotes its evidence, and the
+    // unchecked rows are exactly these — moving one either way is a deliberate edit to this list
+    {
+        const rowsOk = (rec, mod) => rec.every((r) => r.id && r.label && r.value && r.evidence && (r.verified === 'search' || r.verified === false)
+            && mod[r.table] && typeof mod[r.table][r.key] === 'number');
+        ok(rowsOk(DC.COLUMN_RECORD, DC) && DC.COLUMN_RECORD.filter((r) => r.verified === false).map((r) => r.id).join() === 'kzz-trop,ir'
+            && DC.COLUMN_RECORD.filter((r) => r.verified === 'search').every((r) => /quoted/.test(r.evidence)),
+            `the column's record: ${DC.COLUMN_RECORD.filter((r) => r.verified === 'search').length} numbers checked against search results, ${DC.COLUMN_RECORD.filter((r) => !r.verified).length} still from memory`);
+        // the albedo row's measured claim: a less absorbing dust (0.96, the measured central value) halves the warming and leaves the darkness
+        const a92 = DC.runColumn(), a96 = DC.runColumn({ omega: 0.96 }), peak = (r) => Math.max(...r.dT.map((c) => Math.max(...c)));
+        ok(a96.darkEndS === a92.darkEndS && peak(a96) < 0.6 * peak(a92) && peak(a96) > 0.35 * peak(a92),
+            `at the measured central albedo 0.96 the stratosphere warms +${peak(a96).toFixed(1)} °C instead of +${peak(a92).toFixed(1)}; the darkness is unchanged`);
+    }
+}
+
+section('19. the dust across latitudes (dust-zonal.js)');
+{
+    const Y = DZ.YEAR, Rm = DZ.EARTH_RADIUS_M;
+    // the Sun: closed form against quadrature, polar night, the year's area-mean
+    const e = DZ.dailySun(0, 0);
+    ok(Math.abs(e.Q - DC.S0 / Math.PI) < 1e-9 && Math.abs(e.mu - Math.PI / 4) < 1e-12, `equator at equinox: Q = S₀/π, μ = π/4 (${e.Q.toFixed(2)} W/m², ${e.mu.toFixed(4)})`);
+    let worst = 0;
+    for (const [la, de] of [[0.3, 0.2], [-0.9, 0.35], [1.2, -0.1], [0.7, 0.4], [-0.2, -0.4]]) {
+        const s = DZ.dailySun(la, de), n = 20000; let i1 = 0, i2 = 0;
+        for (let i = 0; i < n; i++) { const h = -Math.PI + 2 * Math.PI * (i + 0.5) / n, cz = Math.sin(la) * Math.sin(de) + Math.cos(la) * Math.cos(de) * Math.cos(h); if (cz > 0) { i1 += cz; i2 += cz * cz; } }
+        worst = Math.max(worst, Math.abs(s.mu - i2 / i1), Math.abs(s.Q - DC.S0 * i1 / n) / DC.S0);
+    }
+    ok(worst < 1e-5, `daily sunlight and its weighted slant match a numerical sum over the day (worst ${worst.toExponential(1)})`);
+    const pn = DZ.dailySun(1.4, -0.3);
+    ok(pn.Q === 0 && pn.mu === null, 'polar night: no sunlight and no slant');
+    let sq = 0; const nd = 730, nl = 360;
+    for (let i = 0; i < nd; i++) { const d = DZ.declination((i + 0.5) / nd * Y); for (let l = 0; l < nl; l++) sq += DZ.dailySun(Math.asin(-1 + 2 * (l + 0.5) / nl), d).Q; }
+    ok(Math.abs(sq / nd / nl / (DC.S0 / 4) - 1) < 2e-4, `over a year the whole planet gets S₀/4 (${(sq / nd / nl).toFixed(2)} W/m²)`);
+    const q4 = DZ.declination(Y / 4);
+    ok(DZ.dailySun(0.8, q4).Q > 1.5 * DZ.dailySun(-0.8, q4).Q, 'a quarter year after the equinox the north is in summer');
+    // every band IS the column with the global-mean Sun and no exchange
+    const col = DC.runColumn({ years: 2 }), id = DZ.runZonal({ years: 2, J: 4, sun: 'mean', tropopause: 'flat', meridional: false, brewerDobson: false });
+    let same = col.t.length === id.t.length;
+    for (let i = 0; same && i < col.t.length; i++) for (let j = 0; j < 4; j++) if (id.bandTau[i][j] !== Math.fround(col.tau[i])) same = false;
+    ok(same, 'with the global-mean Sun, the column\'s tropopause and no exchange, every band is the column (optical depth identical at every step)');
+    // latitude mixing on a sphere: the north-minus-south pattern decays at 2K/a²
+    const p1 = (metric) => {
+        const JJ = 36, bd = DZ.bands(JJ), K = 1e6;
+        const z = DZ.runZonal({ J: JJ, v: 0, K: 0, rain: false, heating: false, brewerDobson: false, Kyy: K, metric, initial: new Float64Array(100).fill(1e-3), bins: 1, start: Float64Array.from(bd.centres, (p) => 1 + 0.5 * Math.sin(p)), years: 0.6, dtDays: 1, sample: 1, sun: 'mean', fields: false });
+        const amp = (i) => { let a = 0, n = 0; for (let j = 0; j < JJ; j++) { a += z.bandTau[i][j] * Math.sin(bd.centres[j]); n += Math.sin(bd.centres[j]) ** 2; } return a / n; };
+        const i1 = z.t.findIndex((t) => t >= 200 * 86400);
+        return -Math.log(amp(i1) / amp(0)) / z.t[i1] / (2 * K / Rm / Rm);
+    };
+    const sph = p1('sphere'), flat = p1('flat');
+    ok(Math.abs(sph - 1) < 0.01, `on the sphere the north–south pattern fades at 2K/a² (ratio ${sph.toFixed(4)})`);
+    ok(Math.abs(flat - 1) > 0.1, `on a flat strip it would not (negative control: ratio ${flat.toFixed(3)})`);
+    // the overturning makes and loses no air: an evenly mixed tracer stays even
+    const kit = DC.columnKit({});
+    const even = (continuity) => {
+        const z = DZ.runZonal({ v: 0, K: 0, rain: false, heating: false, meridional: false, initial: Float64Array.from(kit.rho, (x) => x * 1000 * 1e-6), bins: 1, years: 1, dtDays: 2, wTropicsMmS: 3, continuity, sun: 'mean', fieldSample: 360 });
+        const d = z.dust.at(-1); let mx = 0;
+        for (let j = 0; j < z.J; j++) for (let k = 0; k < z.N; k++) mx = Math.max(mx, Math.abs(d[j * z.N + k] / (kit.rho[k] * 1000) / 1e-6 - 1));
+        return { mx, z };
+    };
+    const ev = even(true), ev0 = even(false);
+    ok(ev.mx < 1e-6 && ev.z.massErr < 1e-12, `with the poleward drift from continuity an evenly mixed tracer stays even (worst ${ev.mx.toExponential(1)}, float32 storage) and no dust is lost`);
+    ok(ev0.mx > 10, `without the poleward drift it piles up (negative control: ${ev0.mx.toFixed(0)}-fold)`);
+    // the model
+    const main = DZ.runZonal({ dtDays: 2 });
+    ok(main.massErr < 1e-12, `mass conserved over 20 years (${main.massErr.toExponential(1)})`);
+    let vmax = 0; for (const v of main.vMs) for (const x of v) vmax = Math.max(vmax, Math.abs(x));
+    const numK = vmax * Rm * Math.PI / main.J / 2;
+    // the upwind scheme's own spreading ~v·Δy/2: with the overturning's seasons (§21) the winter drift makes it
+    // comparable to the eddies, so what is gated is that the ANSWER does not depend on it — doubling the bands
+    // halves the spreading and must leave the global darkness and clearing where they are (measured: 3.79 / 5.90 yr
+    // at 18, 36 and 72 bands)
+    const fine = DZ.runZonal({ J: 36, dtDays: 2, years: 12, fields: false });
+    ok(numK < DZ.MERIDIONAL.stratosphere && Math.abs(fine.darkEndS - main.darkEndS) < 0.02 * main.darkEndS && Math.abs(fine.clearS - main.clearS) < 0.02 * main.clearS,
+        `the upwind scheme's own spreading (~v·Δy/2 = ${numK.toExponential(1)} m²/s, eddies ${DZ.MERIDIONAL.stratosphere.toExponential(0)}) does not steer the result: at 36 bands dark ${(fine.darkEndS / Y).toFixed(2)} / clear ${(fine.clearS / Y).toFixed(2)} yr vs ${(main.darkEndS / Y).toFixed(2)} / ${(main.clearS / Y).toFixed(2)} at 18`);
+    const bdk = main.bandDarkEndS, J = main.J, pole = Math.min(bdk[0], bdk[J - 1]), trop = Math.max(bdk[J / 2 - 1], bdk[J / 2]);
+    ok(pole > 1.3 * trop, `the poles stay dark longest: ${(pole / Y).toFixed(1)} yr against ${(trop / Y).toFixed(1)} yr at the equator (a low Sun through a longer path)`);
+    const noBD = DZ.runZonal({ dtDays: 2, brewerDobson: false, fields: false });
+    ok(main.darkEndS > 1.15 * noBD.darkEndS, `the overturning lengthens the darkness: ${(main.darkEndS / Y).toFixed(1)} against ${(noBD.darkEndS / Y).toFixed(1)} yr without it`);
+    const cap = DZ.runZonal({ dtDays: 2, start: 'cap', years: 4, fields: false });
+    ok(cap.north[0] > 0.7 && cap.evenS > 0.3 * Y && cap.evenS < 3 * Y, `dust starting near the crater: ${(cap.north[0] * 100).toFixed(0)} % in the north at first, even within 5 % after ${(cap.evenS / Y).toFixed(1)} yr`);
+    const lc = DZ.runZonal({ dtDays: 2, loft: 0.3, fields: false }), ln = DZ.runZonal({ dtDays: 2, loft: 0.3, continuity: false, fields: false }), c3 = DC.runColumn({ loft: 0.3, dtDays: 2 });
+    ok(lc.clearS < ln.clearS && ln.clearS < c3.clearS, `30 % of the heat into rising: clear after ${(lc.clearS / Y).toFixed(1)} yr with the return flow < ${(ln.clearS / Y).toFixed(1)} without < ${(c3.clearS / Y).toFixed(1)} in one column`);
+    const a1 = main.veilAlphaAt(3 * Y);
+    ok(a1[0] > a1[J / 2] && a1[J - 1] > a1[J / 2], 'the stage veil reads darker near the poles (the same law, each band\'s own slant)');
+    {
+        const rec = DZ.ZONAL_RECORD;
+        const tableOk = (name) => { const rows = rec.filter((r) => r.table === name); return DZ[name].verified === (rows.length && rows.every((r) => r.verified === 'search') && name !== 'BREWER_DOBSON' ? 'search' : false); };
+        ok(rec.every((r) => r.id && r.label && r.value && r.evidence && (r.verified === 'search' || r.verified === false) && DZ[r.table] && typeof DZ[r.table][r.key] === 'number')
+            && rec.filter((r) => r.verified === false).map((r) => r.id).join() === 'bd-split,kyy-strat,kyy-trop,vortex-contrast,vortex-barrier,vortex-onset,start-cap'
+            && ['TROPOPAUSE', 'MERIDIONAL', 'BREWER_DOBSON', 'BD_SEASONS', 'START_CAP', 'VORTEX'].every(tableOk),
+            `the latitude model's record: tropopause and upwelling checked, latitude mixing and the start patch still recalled or sketched (a table says 'search' only when every number in it is)`);
+    }
+
+    section('20. the polar vortexes (dust-zonal.js VORTEX)');
+    // with no seasons there is no vortex, and a vortex of strength 0 changes nothing, bit for bit
+    const mOn = DZ.runZonal({ dtDays: 2, years: 2, sun: 'mean', fields: false }), mOff = DZ.runZonal({ dtDays: 2, years: 2, sun: 'mean', fields: false, vortex: false });
+    ok(mOn.vortexN.every((v) => v === 0) && mOn.tau.every((x, i) => Object.is(x, mOff.tau[i])) && mOn.bandTau.every((a, i) => a.every((x, j) => Object.is(x, mOff.bandTau[i][j]))), 'no seasons, no vortex: identical to the run without it, bit for bit');
+    // the season's own vortex forms in autumn, peaks AFTER midwinter (the radiative lag) and is gone in summer; lag 0 is the control
+    // the winter's centre: the contrast-weighted mean time over the northern half-year of night (a plateau has no single peak)
+    const lagOf = (r, solstice) => { let w = 0, wt = 0; for (let i = 0; i < r.t.length; i++) if (r.t[i] > 0.5 * Y) { w += r.vortexBgKN[i]; wt += r.vortexBgKN[i] * r.t[i]; } return (wt / w - solstice) / 86400; };
+    const sea = DZ.runZonal({ dtDays: 1, years: 1, sample: 1, heating: false, fields: false }), sea0 = DZ.runZonal({ dtDays: 1, years: 1, sample: 1, heating: false, fields: false, vortexLagDays: 0.01 });
+    const lag = lagOf(sea, 0.75 * Y), lag0 = lagOf(sea0, 0.75 * Y), summer = sea.vortexBgN[Math.round(0.25 * Y / 86400)];
+    ok(lag > 5 && lag < 60 && Math.abs(lag0) <= 4 && summer === 0, `the northern vortex's winter is centred ${lag.toFixed(0)} days after the winter solstice (radiative lag ${DZ.VORTEX.tauRadDays} d; with no lag ${lag0.toFixed(0)} d) and absent in summer`);
+    const sd = sea.vortexDays.northBg[0], ss = sea.vortexDays.southBg[0];
+    ok(sd > 60 && sd < 200 && ss > 60 && ss < 200, `each winter: ${sd.toFixed(0)} days at half strength or more in the north, ${ss.toFixed(0)} in the south`);
+    // the barrier: dust held in the northern cap above the tropopause leaks out far more slowly while the vortex stands
+    {
+        const JJ = 18, init = new Float64Array(100); for (let k = 20; k < 45; k++) init[k] = 1e-3;
+        const st = new Float64Array(JJ); st[JJ - 1] = JJ;
+        const go = (vortex) => DZ.runZonal({ J: JJ, v: 0, K: 0, rain: false, heating: false, brewerDobson: false, bins: 1, initial: init, start: st, years: 0.25, seasonPhase: 0.72, dtDays: 1, sample: 1, fields: false, vortex });
+        const keep = (r) => r.bandTau.at(-1)[JJ - 1] / r.bandTau[0][JJ - 1];
+        const kOn = keep(go(true)), kOff = keep(go(false));
+        ok((1 - kOn) < (1 - kOff) / 3, `over a winter the cap keeps ${(kOn * 100).toFixed(0)} % of its dust behind the vortex, ${(kOff * 100).toFixed(0)} % without it (negative control)`);
+    }
+    // the dust's own heating adds to the contrast (no Sun, so no heating, in polar night); vortexDust false is the control
+    const vd = DZ.runZonal({ dtDays: 2, years: 5, fields: false }), vd0 = DZ.runZonal({ dtDays: 2, years: 5, fields: false, vortexDust: false });
+    const sum = (a) => a.reduce((x, y) => x + y, 0);
+    const added = sum(vd.vortexDays.north) + sum(vd.vortexDays.south) - sum(vd.vortexDays.northBg) - sum(vd.vortexDays.southBg);
+    ok(added > 0 && vd0.vortexDays.north.every((x, i) => x === vd0.vortexDays.northBg[i]) && vd0.vortexDays.south.every((x, i) => x === vd0.vortexDays.southBg[i]),
+        `the dust's heating lengthens the vortex seasons by ${added.toFixed(0)} days over five years in both hemispheres together (none when the dust's contrast is left out)`);
+    ok(DZ.VORTEX.verified === false, 'the vortex is a recalled sketch and says so (its edge and lag are checked, its contrast and barrier are not)');
+    {   // the lag row's measured claim: the mid-stratosphere's ~15 d instead of 25 d brings the winter a few days earlier
+        const l15 = DZ.runZonal({ dtDays: 1, years: 1, sample: 1, heating: false, fields: false, vortexLagDays: 15 });
+        const d = lag - lagOf(l15, 0.75 * Y), dd = Math.abs(l15.vortexDays.northBg[0] - sd);
+        ok(d > 2 && d < 10 && dd <= 3, `a 15-day lag centres the winter ${d.toFixed(1)} days earlier and changes its vortex-days by ${dd}`);
+    }
+}
+
+// ── 21 THE OVERTURNING'S SEASONS (dust-zonal.js BD_SEASONS) ─────────────────
+section("21. the overturning's seasons (dust-zonal.js BD_SEASONS)");
+{
+    const YR = 365.25 * 86400;
+    // under the global-mean Sun there is no season, and the overturning is the old one bit for bit
+    const m1 = DZ.runZonal({ dtDays: 2, years: 3, sun: 'mean', fields: false }), m0 = DZ.runZonal({ dtDays: 2, years: 3, sun: 'mean', fields: false, bdSeasons: false });
+    ok(m1.bandTau.every((a, i) => a.every((x, j) => Object.is(x, m0.bandTau[i][j]))), 'under the global-mean Sun the seasonal overturning is the old one bit for bit');
+    // continuity holds at every face in every season: an evenly mixed tracer stays even, with the seasons on
+    const kit = DC.columnKit({});
+    const even = (bdSeasons) => {
+        const z = DZ.runZonal({ v: 0, K: 0, rain: false, heating: false, meridional: false, vortex: false, initial: Float64Array.from(kit.rho, (x) => x * 1000 * 1e-6), bins: 1, years: 1, dtDays: 1, wTropicsMmS: 3, bdSeasons, fieldSample: 360 });
+        const d = z.dust.at(-1); let mx = 0;
+        for (let j = 0; j < z.J; j++) for (let k = 0; k < z.N; k++) mx = Math.max(mx, Math.abs(d[j * z.N + k] / (kit.rho[k] * 1000) / 1e-6 - 1));
+        return { mx, z };
+    };
+    const ev = even(true);
+    ok(ev.mx < 1e-6 && ev.z.massErr < 1e-12 && Math.min(...ev.z.bdWinterN) < -0.9, `with the seasons on an evenly mixed tracer stays even through a whole year (worst ${ev.mx.toExponential(1)}) and no dust is lost`);
+    // the seasons themselves, on the stored fields of one year
+    const yr = (o) => DZ.runZonal({ dtDays: 1, years: 2, sample: 1, fieldSample: 5, heating: false, ...o });
+    const on = yr({}), off = yr({ bdSeasons: false });
+    const J = on.J, N1 = on.wMms[0].length / J, fz = (z) => Math.round(z / on.options.dzKm);
+    const w = (r, i, j, z) => r.wMms[i][j * N1 + fz(z)];
+    const second = (r) => r.fieldT.map((t, i) => i).filter((i) => r.fieldT[i] >= YR);
+    const strongest = (r, j, z) => second(r).reduce((a, i) => (w(r, i, j, z) < w(r, a, j, z) ? i : a), second(r)[0]);
+    const iN = strongest(on, J - 1, 30), iS = strongest(on, 0, 30);
+    const dayN = (on.fieldT[iN] / YR % 1) * 365.25, dayS = (on.fieldT[iS] / YR % 1) * 365.25;
+    ok(-w(on, iN, J - 1, 30) > 5 * -w(on, iN, 0, 30) && -w(on, iS, 0, 30) > 5 * -w(on, iS, J - 1, 30) && dayN > 274 && dayS > 91 && dayS < 274,
+        `at 30 km each pole sinks hardest in its own winter (north day ${dayN.toFixed(0)}: ${w(on, iN, J - 1, 30).toFixed(2)} vs ${w(on, iN, 0, 30).toFixed(2)} mm/s; south day ${dayS.toFixed(0)}: ${w(on, iS, 0, 30).toFixed(2)} vs ${w(on, iS, J - 1, 30).toFixed(2)})`);
+    ok(second(off).every((i) => w(off, i, J - 1, 30) === w(off, i, 0, 30)), 'without the seasons the two poles sink alike all year (negative control)');
+    // the summer cell is shallow: above its top the summer pole barely sinks, below it the summer cell still turns
+    ok(-w(on, iN, 0, 30) < 0.05 * -w(on, iN, J - 1, 30) && -w(on, iN, 0, 16) > 0.1 * -w(on, iN, J - 1, 16), `the summer cell stops near ${BD_S().summerTopKm} km: southern sinking ${w(on, iN, 0, 16).toFixed(3)} mm/s at 16 km, ${w(on, iN, 0, 30).toFixed(3)} at 30`);
+    // the tropical upwelling swings by the quoted ratio, peaks after the December solstice, and keeps its annual mean
+    const sc = on.bdScale.slice(366), ratio = Math.max(...sc) / Math.min(...sc), mean = sc.reduce((a, b) => a + b) / sc.length;
+    const peak = ((on.t[366 + sc.indexOf(Math.max(...sc))] / YR) % 1) * 365.25;
+    ok(Math.abs(ratio - BD_S().nhWinterRatio) < 0.15 && Math.abs(mean - 1) < 0.02 && peak > 274 && peak < 365, `tropical upwelling swings ${ratio.toFixed(2)}× over the year (quoted ~${BD_S().nhWinterRatio}), annual mean ×${mean.toFixed(3)}, strongest on day ${peak.toFixed(0)} (the December solstice is day 274)`);
+    // what it does to the dust, measured (not tuned): a little faster everywhere
+    const d1 = DZ.runZonal({ dtDays: 2, fields: false }), d0 = DZ.runZonal({ dtDays: 2, fields: false, bdSeasons: false });
+    ok(d1.darkEndS < d0.darkEndS && d0.darkEndS - d1.darkEndS < 0.5 * YR && d1.clearS < d0.clearS, `with the seasons the sky is dark ${(d1.darkEndS / YR).toFixed(2)} yr (was ${(d0.darkEndS / YR).toFixed(2)}) and clears at ${(d1.clearS / YR).toFixed(2)} yr (was ${(d0.clearS / YR).toFixed(2)}): the winter descent flushes dust, it does not hold it up`);
+    ok(DZ.BD_SEASONS.verified === false && DZ.ZONAL_RECORD.some((r) => r.table === 'BD_SEASONS' && r.verified === 'search'), 'the seasons\' split is a sketch; the summer cell\'s top and the upwelling swing are search-checked rows');
+}
+function BD_S() { return DZ.BD_SEASONS; }
+
+section('22. performance rewrites give the same answers');
+{
+    // the radix order IS the stable comparator order: ties in index order, negatives, −0, repeated grid values
+    let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+    const pools = [Array.from({ length: 5000 }, () => [1.5, 2.5, 0.75, 3][Math.floor(rnd() * 4)]),
+                   Array.from({ length: 5000 }, () => (rnd() - 0.5) * 1e6),
+                   Array.from({ length: 5000 }, () => [0, -0, -1e-300, 1e-300, -2, 7e20][Math.floor(rnd() * 6)]),
+                   Array.from({ length: 5000 }, () => Math.exp((rnd() - 0.5) * 60))];
+    for (const [i, a] of pools.entries()) {
+        const want = Array.from(a.keys()).sort((x, y) => a[x] - a[y]), got = Array.from(R._sortedOrder(Float64Array.from(a)));
+        ok(want.every((x, k) => x === got[k]), `radix order ≡ the stable comparator sort (pool ${i})`);
+    }
+    // negative control: an UNSTABLE order of the same values is caught (ties reversed)
+    const a0 = pools[0], rev = Array.from(a0.keys()).sort((x, y) => a0[x] - a0[y] || y - x), got0 = Array.from(R._sortedOrder(Float64Array.from(a0)));
+    ok(!rev.every((x, k) => x === got0[k]), 'control: a tie-reversed order is told apart');
+}
+
+section('23. the continents of 66 Ma (paleo-map.js + the baked map)');
+{
+    const { execFileSync } = await import('node:child_process');
+    const fsx = await import('node:fs');
+    const PM = await import('../js/chicxulub/paleo-map.js');
+    const PLx = await import('../js/paleo/plates.js');
+    const { PALEO_SITES: PS, PALEO_AGE_MA: AGE } = await import('../js/chicxulub/paleo-sites.js');
+    const root = new URL('..', import.meta.url);
+    let fresh = true;
+    try { execFileSync(process.execPath, [new URL('../scripts/build-chicxulub-paleo-map.mjs', import.meta.url).pathname, '--check'], { stdio: 'pipe' }); } catch { fresh = false; }
+    ok(fresh, 'data/chicxulub/paleo-map-66.json is what the baker writes from the plate model (stale ⇒ re-run scripts/build-chicxulub-paleo-map.mjs)');
+    const json = JSON.parse(fsx.readFileSync(new URL('data/chicxulub/paleo-map-66.json', root), 'utf8'));
+    const M = PM.decodeMap(json), c = json.meta.counts;
+    ok(c.continentsDrawn === c.continentsExisting && c.continentsNearAntipode === 0 && c.continentsUncovered === 0, `every continental polygon that exists at 66 Ma is drawn (${c.continentsDrawn} of ${c.continentsExisting}; none dropped near the antipode, none outside the model)`);
+    ok(json.meta.licence === 'CC BY-SA 4.0' && /not palaeomagnetic/.test(json.meta.frame) && /TODAY/.test(json.meta.note), 'the map carries its licence, its frame (mantle, not palaeomagnetic) and the warning that the coast is today\'s');
+    // the identity: a rigid rotation preserves area — continents at 66 Ma enclose what the same polygons enclose today
+    const c66 = PS.chicxulub.at66;
+    const plates = PLx.decodePlates(JSON.parse(fsx.readFileSync(new URL('data/paleo/muller2019-plates.json', root), 'utf8')));
+    const today = plates.continents.filter((p) => PLx.existsAt(p, AGE)).map((p) => ({ plate: p.plate, pts: Float64Array.from(p.rings[0].flatMap(([lon, lat]) => PM.azimuthal(lat, lon, c66.latDeg, c66.lonDeg))) }));
+    const sum = (rs, f) => rs.reduce((a, r) => a + f(r.pts), 0);
+    const a66 = sum(M.rings, PM.sphericalArea), aT = sum(today, PM.sphericalArea), aFlat = sum(M.rings, PM.planeArea);
+    ok(Math.abs(a66 / aT - 1) < 1e-4, `the reconstructed crust covers ${(a66 / (4 * Math.PI) * 100).toFixed(2)} % of the planet, the same polygons today ${(aT / (4 * Math.PI) * 100).toFixed(2)} % (rotation preserves area)`);
+    ok(Math.abs(aFlat / aT - 1) > 0.3, `control: measured flat in the crater-centred plane the same crust reads ${(aFlat / aT).toFixed(2)}× — the sphere is not optional`);
+    // India is the check: the reconstructed Deccan site falls in India's crust, and in no crust if the plates are not moved
+    const dec = PS.deccan, dD = dec.distance66Km / 6371 * 180 / Math.PI, bD = dec.bearing66Deg;
+    const in66 = M.rings.filter((r) => PM.contains(r.pts, dD, bD)).map((r) => r.plate), inToday = today.filter((r) => PM.contains(r.pts, dD, bD)).map((r) => r.plate);
+    ok(in66.includes(dec.plate), `the Deccan Traps' 66 Ma position (${dD.toFixed(1)}° from the crater, bearing ${bD.toFixed(0)}°) lies inside plate ${dec.plate}'s crust`);
+    ok(inToday.length === 0, 'control: against today\'s unmoved continents that position is open ocean');
+    const tan = PS.tanis, dT = tan.distance66Km / 6371 * 180 / Math.PI;
+    ok(M.rings.some((r) => r.plate === tan.plate && PM.contains(r.pts, dT, tan.bearing66Deg)), `Tanis lies inside plate ${tan.plate}'s crust at 66 Ma`);
+    // the mesh the stage draws covers exactly the crust (each ring triangulated about its own centre)
+    const area = (m) => { let a = 0; for (let i = 0; i < m.length; i += 6) a += PM.triangleArea(PM.toVec(m[i], m[i + 1]), PM.toVec(m[i + 2], m[i + 3]), PM.toVec(m[i + 4], m[i + 5])); return a; };
+    const worst = (local) => Math.max(...M.rings.filter((r) => PM.sphericalArea(r.pts) > 1e-3).map((r) => Math.abs(area(PM.meshRings([r], PM.earClip, { local })) / PM.sphericalArea(r.pts) - 1)));
+    const meshA = area(PM.meshRings(M.rings, PM.earClip));
+    const wl = worst(true), wp = worst(false);
+    ok(Math.abs(meshA / a66 - 1) < 0.005 && wl < 0.1, `the drawn triangles cover the crust to ${(Math.abs(meshA / a66 - 1) * 100).toFixed(2)} % (worst polygon ${(wl * 100).toFixed(1)} %)`);
+    ok(wp > 1, `control: triangulated in the crater-centred plane a polygon near the antipode overfills by ${(wp * 100).toFixed(0)} % (its edges cross)`);
+    const m = PM.meshRings(M.rings, PM.earClip, { maxEdgeDeg: 2 });
+    let longest = 0;
+    for (let i = 0; i < m.length; i += 6) for (const [p, q] of [[0, 2], [2, 4], [4, 0]]) { const u = PM.toVec(m[i + p], m[i + p + 1]), v = PM.toVec(m[i + q], m[i + q + 1]); longest = Math.max(longest, Math.acos(Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])) * 180 / Math.PI); }
+    ok(longest < 2.1, `no drawn edge is longer than ${longest.toFixed(2)}° (a chord that long sags ${(6371 * (1 - Math.cos(longest * Math.PI / 360))).toFixed(1)} km — under the 6 km the land is lifted)`);
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);

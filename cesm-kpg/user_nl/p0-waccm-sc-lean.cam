@@ -1,0 +1,9 @@
+! P0 throughput run, WACCM6 at 1.9x2.5 with a SHORT history list, so the
+! specified- and full-chemistry costs compare on the same output. WACCM6's
+! default history keeps several hundred 3-D fields; dropping them saved 3 % of
+! the time (418 vs 406 core-hours per year, specified chemistry) and did NOT
+! bring full chemistry under this machine's 15 GB — that memory is the model.
+empty_htapes = .true.
+nhtfrq = 0
+mfilt  = 1
+fincl1 = 'T','U','V','Q','PS','TS','FSDS','O3','Z3'

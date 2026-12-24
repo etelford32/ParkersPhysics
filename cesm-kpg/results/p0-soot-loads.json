@@ -1,0 +1,22 @@
+[
+ {
+  "label": "5 Tg",
+  "load_Tg": 5.0,
+  "left_Tg": 4.71,
+  "median_hPa_end": 61.5,
+  "above_100hPa_end": 0.661,
+  "peak_heating_K_day": 12.71,
+  "peak_warming_K": 7.92,
+  "global_dF_last_day": -10.257157800904283
+ },
+ {
+  "label": "50 Tg",
+  "load_Tg": 50.0,
+  "left_Tg": 46.2,
+  "median_hPa_end": 267.3,
+  "above_100hPa_end": 0.3106,
+  "peak_heating_K_day": 45.49,
+  "peak_warming_K": 22.05,
+  "global_dF_last_day": -25.563795471569136
+ }
+]

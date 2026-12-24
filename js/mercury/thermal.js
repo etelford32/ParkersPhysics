@@ -222,13 +222,18 @@ export function absorbedFlux(latDeg, lonDeg, row, { point = false, albedo = THER
  * `record` (optional): { every } stores the full profile every N steps.
  */
 export function runColumn(latDeg, lonDeg, { steps = 1440, sun = null, col = null, maxCycles = 8,
-    tol = 2e-4, record = null, point = false, Q = REGOLITH.Q, spinSteps = SPIN_UP.steps, spinCycles = SPIN_UP.cycles } = {}) {
+    tol = 2e-4, record = null, point = false, Q = REGOLITH.Q, spinSteps = SPIN_UP.steps, spinCycles = SPIN_UP.cycles,
+    flux = null } = {}) {
+    // `flux(row, phase)` (optional): the absorbed flux for a Sun row at a fraction `phase` of the
+    // solar day — slope-thermal.js drives a tilted, shadowed facet through it. Omitted, the column
+    // is level ground, exactly as before.
+    const fluxOf = flux || ((row) => absorbedFlux(latDeg, lonDeg, row, { point }));
     sun ||= sunTable(steps);
     col ||= makeColumn();
     const dt = SOLAR_DAY_DAYS * 86400 / steps;
     const F = new Float64Array(steps);
     let Fmean = 0;
-    for (let s = 0; s < steps; s++) { F[s] = absorbedFlux(latDeg, lonDeg, sun[s], { point }); Fmean += F[s]; }
+    for (let s = 0; s < steps; s++) { F[s] = fluxOf(sun[s], s / steps); Fmean += F[s]; }
     Fmean /= steps;
     const es = THERMAL.emissivity * SIGMA_SB;
     const T = new Float64Array(col.n).fill(Math.max(60, 0.95 * Math.pow((Fmean + Q) / es, 0.25)));
@@ -236,7 +241,7 @@ export function runColumn(latDeg, lonDeg, { steps = 1440, sun = null, col = null
     // which relaxes over many solar days; implicit steps make a coarse day cheap.
     if (spinCycles > 0) {
         const sunC = sunTable(spinSteps), dtC = SOLAR_DAY_DAYS * 86400 / spinSteps;
-        const FC = sunC.map(r => absorbedFlux(latDeg, lonDeg, r, { point }));
+        const FC = sunC.map((r, s) => fluxOf(r, s / spinSteps));
         for (let c = 0; c < spinCycles; c++) for (let s = 0; s < spinSteps; s++) stepColumn(col, T, dtC, FC[s], { Q });
     }
     const Ts = new Float32Array(steps);

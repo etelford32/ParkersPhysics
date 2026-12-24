@@ -1,0 +1,17 @@
+p0-soot-x10 (50 Tg, x10 NCAR's plume), WACCM4 + CARMA bc_strat, default FV substeps (fv_nsplit 8, nspltrac 2, nspltvrm 2)
+last completed step: 164 of 240 (1800 s steps)
+--- atm.log (last imp_sol warnings)
+ imp_sol: time step    1800.000     failed to converge @ (lchnk,vctrpos,nstep) =       69     245     155
+ imp_sol: time step    1800.000     failed to converge @ (lchnk,vctrpos,nstep) =      213     245     155
+ imp_sol: time step    1800.000     failed to converge @ (lchnk,vctrpos,nstep) =      215     277     156
+ imp_sol: time step    1800.000     failed to converge @ (lchnk,vctrpos,nstep) =      217     277     157
+--- cesm.log
+ imp_sol: time step    1800.000     failed to converge @ (lchnk,vctrpos,nstep) =      314     263     140
+  max rss=2023.1 MB
+ Lagrangian levels are crossing   9.9999999999999994E-012
+ Run will ABORT!
+ Suggest to increase NSPLTVRM
+ ERROR: te_map: Lagrangian levels are crossing
+#0  0x7f58b7e19960 in ???
+#1  0x55aa78781054 in __shr_abort_mod_MOD_shr_abort_backtrace
+#2  0x55aa787811fd in __shr_abort_mod_MOD_shr_abort_abort

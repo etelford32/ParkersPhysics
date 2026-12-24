@@ -494,3 +494,206 @@ export function drawPathsChart(canvas, tip, data) {
     };
     canvas.onpointerleave = () => { tip.hidden = true; };
 }
+
+// ── The Sun at one site (shadow.js siteSunDay) ──────────────────────────────
+
+/**
+ * One solar day at one place: the Sun's elevation against Earth days, with the terrain's
+ * horizon in the Sun's direction drawn as the ground it is. Two panels on ONE time axis — the
+ * whole path, and the horizon zoomed (−3° to +12°) where the terrain decides sunrise and sunset.
+ * Night (the disc's centre below the terrain) shaded; the moment in use marked.
+ */
+export function drawSiteSunChart(canvas, tip, data) {
+    const H = 360;
+    const N = data.steps, D = data.dayDays;
+    const draw = (hx) => {
+        const { g, w } = setupCanvas(canvas, H);
+        g.fillStyle = SURF; g.fillRect(0, 0, w, H);
+        const x0 = 52, x1 = w - 14;
+        const xf = (d) => x0 + (x1 - x0) * d / D;
+        const eMax = Math.max(15, Math.ceil((data.maxElevationDeg + 5) / 15) * 15);
+        const panels = [
+            { y0: 22, y1: 176, lo: Math.min(-5, Math.floor(Math.min(...data.hDeg) - 1)), hi: eMax, title: 'The Sun’s path (elevation, °)' },
+            { y0: 214, y1: H - 42, lo: -3, hi: 12, title: 'Near the horizon, zoomed (°)' },
+        ];
+        for (const p of panels) {
+            const yf = (v) => p.y1 - (p.y1 - p.y0) * (Math.min(Math.max(v, p.lo), p.hi) - p.lo) / (p.hi - p.lo);
+            p.yf = yf;
+            // night: the disc's centre below the terrain
+            g.fillStyle = 'rgba(120,140,200,0.07)';
+            for (let s = 0; s < N; s++) if (data.eDeg[s] <= data.hDeg[s]) g.fillRect(xf(data.days[s]), p.y0, (x1 - x0) / N + 0.5, p.y1 - p.y0);
+            const step = p.hi - p.lo > 40 ? 15 : 3, yt = [];
+            for (let v = Math.ceil(p.lo / step) * step; v <= p.hi; v += step) yt.push({ v, label: v + '°' });
+            axes(g, { x0, x1, y0: p.y0, y1: p.y1 }, { xTicks: p === panels[1] ? [0, 22, 44, 66, 88, 110, 132, 154, 176].map(v => ({ v, label: String(v) })) : [],
+                yTicks: yt, xf, yf, xLabel: p === panels[1] ? 'Earth days after a perihelion with the Sun over 0° E (one solar day = 176 Earth days)' : null });
+            g.fillStyle = MUTED; g.font = '11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText(p.title, x0, p.y0 - 4);
+            // the terrain toward the Sun, drawn as ground
+            g.save(); g.beginPath(); g.moveTo(xf(0), p.y1);
+            for (let s = 0; s < N; s++) g.lineTo(xf(data.days[s]), yf(data.hDeg[s]));
+            g.lineTo(xf(D), p.y1); g.closePath(); g.fillStyle = 'rgba(160,150,135,0.32)'; g.fill(); g.restore();
+            line(g, Array.from(data.hDeg, (v, s) => [xf(data.days[s]), yf(v)]), 'rgba(205,195,180,0.85)', { width: 1.2 });
+            // the sphere's own horizon (no terrain)
+            g.save(); g.strokeStyle = 'rgba(207,214,234,0.45)'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(x0, yf(0)); g.lineTo(x1, yf(0)); g.stroke(); g.restore();
+            // the Sun's centre; broken where it is below its plotted range
+            line(g, Array.from(data.eDeg, (v, s) => [xf(data.days[s]), v < p.lo - 0.5 || v > p.hi + 0.5 ? NaN : yf(v)]), SERIES.orange);
+            if (data.nowDays != null) { g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xf(data.nowDays), p.y0); g.lineTo(xf(data.nowDays), p.y1); g.stroke(); }
+            if (hx != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, p.y0); g.lineTo(hx, p.y1); g.stroke(); }
+        }
+        if (data.nowDays != null) { g.fillStyle = INK; g.font = '10px system-ui'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText('now', xf(data.nowDays), panels[0].y0 - 4); }
+        draw.box = { x0, x1 }; draw.xinv = (px) => D * (px - x0) / (x1 - x0);
+    };
+    draw(null);
+    hover(canvas, tip, (px) => {
+        if (px < draw.box.x0 || px > draw.box.x1) return null;
+        const s = Math.min(N - 1, Math.max(0, Math.round(draw.xinv(px) / D * N)));
+        const up = data.eDeg[s] > data.hDeg[s];
+        return { x: px, lines: [`Day ${data.days[s].toFixed(1)} of the solar day · Sun over ${data.lonSS[s].toFixed(1)}° E`,
+            `Sun’s centre ${data.eDeg[s].toFixed(2)}° high, azimuth ${data.azDeg[s].toFixed(0)}°`,
+            `Terrain toward it ${data.hDeg[s].toFixed(2)}° · ${up ? 'Sun up' : 'below the terrain'} (${Math.round(100 * data.visT[s])}% of the disc visible)`,
+            `Sunlight on level ground ${Math.round(data.fluxT[s])} W/m² (no terrain: ${Math.round(data.fluxF[s])})`] };
+    }, draw);
+}
+
+// ── The ground's temperature at one site (slope-thermal.js siteThermal, plan M4) ─
+
+/**
+ * One solar day of surface temperature at a site: the site's facet under its horizon against
+ * level ground with no terrain (the A/B), on the SAME time axis as drawSiteSunChart.
+ */
+export function drawSiteTempChart(canvas, tip, data) {
+    const H = 260;
+    const N = data.steps, D = data.dayDays;
+    const lo = Math.floor(Math.min(data.level.min, data.site.min) / 100) * 100;
+    const hi = Math.ceil(Math.max(data.level.max, data.site.max) / 100) * 100;
+    const draw = (hx) => {
+        const { g, w } = setupCanvas(canvas, H);
+        g.fillStyle = SURF; g.fillRect(0, 0, w, H);
+        const x0 = 52, x1 = w - 14, y0 = 22, y1 = H - 42;
+        const xf = (d) => x0 + (x1 - x0) * d / D, yf = (v) => y1 - (y1 - y0) * (v - lo) / (hi - lo);
+        const yt = []; for (let v = lo; v <= hi; v += 100) yt.push({ v, label: v + ' K' });
+        axes(g, { x0, x1, y0, y1 }, { xTicks: [0, 22, 44, 66, 88, 110, 132, 154, 176].map(v => ({ v, label: String(v) })), yTicks: yt, xf, yf,
+            xLabel: 'Earth days after a perihelion with the Sun over 0° E (one solar day = 176 Earth days)' });
+        g.fillStyle = MUTED; g.font = '11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'bottom';
+        g.fillText(`Surface temperature (K) — ${data.facetTxt} facet, modelled`, x0, y0 - 4);
+        line(g, Array.from(data.Tlevel, (v, s) => [xf(data.days[s]), yf(v)]), 'rgba(207,214,234,0.6)', { dash: [4, 4], width: 1.4 });
+        line(g, Array.from(data.Tsite, (v, s) => [xf(data.days[s]), yf(v)]), SERIES.orange);
+        if (data.nowDays != null) { g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xf(data.nowDays), y0); g.lineTo(xf(data.nowDays), y1); g.stroke(); }
+        if (hx != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, y0); g.lineTo(hx, y1); g.stroke(); }
+        draw.box = { x0, x1 }; draw.xinv = (px) => D * (px - x0) / (x1 - x0);
+    };
+    draw(null);
+    hover(canvas, tip, (px) => {
+        if (px < draw.box.x0 || px > draw.box.x1) return null;
+        const s = Math.min(N - 1, Math.max(0, Math.round(draw.xinv(px) / D * N)));
+        return { x: px, lines: [`Day ${data.days[s].toFixed(1)} of the solar day · Sun over ${data.lonSS[s].toFixed(1)}° E`,
+            `This facet ${data.Tsite[s].toFixed(0)} K · level ground ${data.Tlevel[s].toFixed(0)} K`,
+            `Absorbed ${Math.round(data.Fsite[s])} W/m² (level ground ${Math.round(data.Flevel[s])})`] };
+    }, draw);
+}
+
+/**
+ * One orbit of a spacecraft (plan M6): two panels on ONE time axis (minutes after periapsis).
+ *   top: altitude above the 2439.4 km sphere (km)
+ *   bottom: the planet's load on a nadir-facing plate — infrared (orange) and reflected
+ *           sunlight (aqua), W/m² (modelled)
+ * Eclipse (less than half the solar disc visible) is shaded across both panels.
+ * data: { tMin[], altKm[], lit[], irWm2[] | null, albWm2[] | null, nowMin, title }
+ */
+export function drawCraftOrbitChart(canvas, tip, data) {
+    const H = 320, N = data.tMin.length, T = data.tMin[N - 1] || 1;
+    const altMax = Math.max(...data.altKm) * 1.05;
+    const fl = data.irWm2 ? Math.max(1, ...data.irWm2.map((v, i) => Math.max(v || 0, (data.albWm2 && data.albWm2[i]) || 0))) * 1.08 : 1;
+    const nice = (v) => { const p = 10 ** Math.floor(Math.log10(v)); return Math.ceil(v / p) * p; };
+    const draw = (hx) => {
+        const { g, w } = setupCanvas(canvas, H);
+        g.fillStyle = SURF; g.fillRect(0, 0, w, H);
+        const x0 = 58, x1 = w - 14, xf = (m) => x0 + (x1 - x0) * m / T;
+        const panels = [
+            { y0: 22, y1: 136, hi: nice(altMax), title: 'Altitude (km)' },
+            { y0: 176, y1: H - 42, hi: nice(fl), title: data.irWm2 ? 'Planet on a nadir-facing plate (W/m²) — infrared and reflected sunlight, modelled' : 'Planet on a nadir-facing plate — waiting for the ground temperature' },
+        ];
+        const xt = []; const st = T > 300 ? 60 : T > 120 ? 30 : 15;
+        for (let m = 0; m <= T; m += st) xt.push({ v: m, label: String(m) });
+        for (const p of panels) {
+            p.yf = (v) => p.y1 - (p.y1 - p.y0) * Math.min(Math.max(v, 0), p.hi) / p.hi;
+            g.fillStyle = 'rgba(51,140,237,0.16)';
+            for (let i = 0; i < N - 1; i++) if (data.lit[i] < 0.5) g.fillRect(xf(data.tMin[i]), p.y0, xf(data.tMin[i + 1]) - xf(data.tMin[i]) + 0.5, p.y1 - p.y0);
+            const yt = []; for (let k = 0; k <= 4; k++) yt.push({ v: p.hi * k / 4, label: String(Math.round(p.hi * k / 4)) });
+            axes(g, { x0, x1, y0: p.y0, y1: p.y1 }, { xTicks: p === panels[1] ? xt : [], yTicks: yt, xf, yf: p.yf,
+                xLabel: p === panels[1] ? 'Minutes after periapsis (blue band: in Mercury\u2019s shadow)' : null });
+            g.fillStyle = MUTED; g.font = '11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText(p.title, x0, p.y0 - 4);
+        }
+        line(g, data.tMin.map((m, i) => [xf(m), panels[0].yf(data.altKm[i])]), INK, { width: 1.6 });
+        if (data.irWm2) {
+            line(g, data.tMin.map((m, i) => [xf(m), panels[1].yf(data.irWm2[i])]), SERIES.orange);
+            line(g, data.tMin.map((m, i) => [xf(m), panels[1].yf(data.albWm2[i])]), SERIES.aqua);
+        }
+        if (data.nowMin != null) { g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xf(data.nowMin), panels[0].y0); g.lineTo(xf(data.nowMin), panels[1].y1); g.stroke(); }
+        if (hx != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, panels[0].y0); g.lineTo(hx, panels[1].y1); g.stroke(); }
+        draw.box = { x0, x1 }; draw.xinv = (px) => T * (px - x0) / (x1 - x0);
+    };
+    draw(null);
+    hover(canvas, tip, (px) => {
+        if (px < draw.box.x0 || px > draw.box.x1) return null;
+        const m = draw.xinv(px); let i = 0; while (i < N - 1 && data.tMin[i + 1] <= m) i++;
+        const lines = [`${data.tMin[i].toFixed(0)} min after periapsis · ${data.altKm[i].toFixed(0)} km up`,
+                       data.lit[i] >= 1 ? 'In full sunlight' : data.lit[i] <= 0 ? 'In Mercury\u2019s shadow' : `Partial shadow: ${Math.round(data.lit[i] * 100)} % of the Sun's disc`];
+        if (data.irWm2) lines.push(`Infrared ${fmt(data.irWm2[i])} W/m² · reflected ${fmt(data.albWm2[i])} W/m² (modelled)`);
+        return { x: px, lines };
+    }, draw);
+    return draw;
+}
+
+/**
+ * A whole track, one point per orbit (plan M6): three panels on ONE date axis.
+ *   eclipse minutes per orbit (blue) · β, the Sun above the orbit plane (orange) · periapsis
+ *   altitude (aqua). data: { passes[], nowMs }
+ */
+export function drawCraftSeasonChart(canvas, tip, data) {
+    const H = 380, P = data.passes, N = P.length;
+    if (!N) { const { g, w } = setupCanvas(canvas, 60); g.fillStyle = SURF; g.fillRect(0, 0, w, 60); return null; }
+    const t0 = P[0].periMs, t1 = P[N - 1].periMs, span = Math.max(1, t1 - t0);
+    const eMax = Math.max(10, Math.ceil(Math.max(...P.map(p => p.eclipseMin)) / 10) * 10);
+    const pMax = Math.max(...P.map(p => p.periAltKm)), pMin = Math.min(0, ...P.map(p => p.periAltKm));
+    const draw = (hx) => {
+        const { g, w } = setupCanvas(canvas, H);
+        g.fillStyle = SURF; g.fillRect(0, 0, w, H);
+        const x0 = 58, x1 = w - 14, xf = (t) => x0 + (x1 - x0) * (t - t0) / span;
+        const panels = [
+            { y0: 22, y1: 112, lo: 0, hi: eMax, title: 'Eclipse per orbit (min)', ticks: [0, eMax / 2, eMax] },
+            { y0: 142, y1: 232, lo: -90, hi: 90, title: 'β — the Sun above the orbit plane (°)', ticks: [-90, -45, 0, 45, 90] },
+            { y0: 262, y1: H - 42, lo: pMin, hi: pMax * 1.05 + 1, title: 'Periapsis altitude (km)', ticks: null },
+        ];
+        const days = span / 86400000;
+        const xt = []; const stepD = days > 60 ? 14 : days > 20 ? 7 : 1;
+        for (let t = t0; t <= t1; t += stepD * 86400000) xt.push({ v: t, label: new Date(t).toISOString().slice(5, 10) });
+        for (const p of panels) {
+            p.yf = (v) => p.y1 - (p.y1 - p.y0) * (Math.min(Math.max(v, p.lo), p.hi) - p.lo) / (p.hi - p.lo);
+            const tk = p.ticks || [p.lo, (p.lo + p.hi) / 2, p.hi];
+            axes(g, { x0, x1, y0: p.y0, y1: p.y1 }, { xTicks: p === panels[2] ? xt : [], yTicks: tk.map(v => ({ v, label: String(Math.round(v)) })), xf, yf: p.yf,
+                xLabel: p === panels[2] ? `Date (UTC, ${new Date(t0).getUTCFullYear()}${new Date(t1).getUTCFullYear() !== new Date(t0).getUTCFullYear() ? '–' + new Date(t1).getUTCFullYear() : ''}) — one point per orbit` : null });
+            g.fillStyle = MUTED; g.font = '11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText(p.title, x0, p.y0 - 4);
+        }
+        const dot = (x, y, c) => { g.fillStyle = c; g.fillRect(x - 1, y - 1, 2.2, 2.2); };
+        for (const p of P) {
+            const x = xf(p.periMs);
+            dot(x, panels[0].yf(p.eclipseMin), SERIES.blue);
+            dot(x, panels[1].yf(p.betaDeg), SERIES.orange);
+            dot(x, panels[2].yf(p.periAltKm), SERIES.aqua);
+        }
+        if (data.nowMs != null && data.nowMs >= t0 && data.nowMs <= t1) { g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xf(data.nowMs), panels[0].y0); g.lineTo(xf(data.nowMs), panels[2].y1); g.stroke(); }
+        if (hx != null) { g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, panels[0].y0); g.lineTo(hx, panels[2].y1); g.stroke(); }
+        draw.box = { x0, x1 }; draw.tinv = (px) => t0 + span * (px - x0) / (x1 - x0);
+    };
+    draw(null);
+    const nearest = (t) => { let b = 0; for (let i = 1; i < N; i++) if (Math.abs(P[i].periMs - t) < Math.abs(P[b].periMs - t)) b = i; return P[b]; };
+    hover(canvas, tip, (px) => {
+        if (px < draw.box.x0 || px > draw.box.x1) return null;
+        const p = nearest(draw.tinv(px));
+        return { x: px, lines: [`Orbit from ${new Date(p.periMs).toISOString().slice(0, 16).replace('T', ' ')} UTC (click to go there)`,
+            `Periapsis ${p.periAltKm.toFixed(0)} km at ${p.periLatDeg.toFixed(1)}°, apoapsis ${p.apoAltKm.toFixed(0)} km, ${p.periodH.toFixed(2)} h`,
+            `β ${p.betaDeg.toFixed(1)}° · eclipse ${p.eclipseMin.toFixed(0)} min${p.penumbraMin ? ` (penumbra ${p.penumbraMin.toFixed(1)} min)` : ''}`] };
+    }, draw);
+    draw.nearest = nearest;
+    return draw;
+}

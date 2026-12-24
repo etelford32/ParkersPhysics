@@ -13,9 +13,20 @@ import { sputterYield, yieldFor, REFERENCE_YIELDS, REFERENCE_META, YIELD_MODEL, 
     SOURCES, thompsonPdf, thompsonCdf, escapeEnergyEv, maxwellFluxEscapeFraction, ionEnergyKeV, TARGET } from './sputtering.js';
 import { radiationAccel, createSodiumSim, D_LINE_PROFILE, NA_AMU, residualIntensity, D_LINES } from './sodium.js';
 import { drawOrbitChart, drawYieldChart, drawEnergyChart, drawLatitudeChart, drawDayChart, drawTerminatorChart,
-    drawDepthChart, drawSpectrumChart, drawLineProfileChart, drawPathsChart, fmt, SERIES } from './charts.js';
+    drawDepthChart, drawSpectrumChart, drawLineProfileChart, drawPathsChart, drawSiteSunChart, drawSiteTempChart, fmt, SERIES } from './charts.js';
 import * as TH from './thermal.js';
+import * as O from './orbit.js';
 import * as FX from './fx.js';
+import * as SURF from './surface.js';
+import * as SH from './shadow.js';
+import * as TL from './tiles.js';
+import * as ST from './slope-thermal.js';
+import { mountPolar } from './polar-view.js';
+import { mountCraft } from './orbit-view.js';
+import { mountLanding } from './landing-view.js';
+import { landingRun } from './landing.js';
+import * as SC from './spacecraft.js';
+import { toHalf } from '../earth-terrain-detail.js';
 import { ION_HEATING, speedKms } from './plasma.js';
 import { flyNeutral, makeIonFields, pushIon, cuspIon } from './trajectories.js';
 import { buildModel, imfMSO, traceFromSurface, bowShockGeometry } from './magnetosphere.js';
@@ -34,10 +45,22 @@ try {
     if (new URLSearchParams(location.search).get('worker') === '0') throw new Error('off');
     worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 } catch { worker = null; mode = 'inline'; }
+const INLINE_LANDING = {};
 const INLINE = {
     map: (req) => ({ map: M.computeMap(req) }),
     thermal: (req) => { const field = TH.computeThermalField(req || {}); return { field, depth: { hot: TH.depthProfiles(0, 0), warm: TH.depthProfiles(0, 90) } }; },
     terminator: (req) => ({ term: TH.terminatorCrossings(req.M) }),
+    dem: () => ({ ok: true }),
+    shadow: (req) => {
+        const t0 = performance.now(), r = SH.shadowHorizonGrid(surfaceDem, req.lonSSDeg);
+        return { half: SH.horizonHalfFloats(r.H, toHalf), lonSSDeg: req.lonSSDeg, stats: r.stats, ms: performance.now() - t0 };
+    },
+    landing: (req) => landingRun(INLINE_LANDING, surfaceDem, req),
+    sitethermal: (req) => { const t0 = performance.now(), r = ST.siteThermal(req.lat, req.lon, req.opts); return { r, ms: performance.now() - t0 }; },
+    winshadow: (req) => {
+        const t0 = performance.now(), r = SH.windowHorizonGrid(req.win, surfaceDem, req.lonSSDeg, { stride: req.stride });
+        return { half: SH.horizonHalfFloats(r.H, toHalf), nx: r.nx, ny: r.ny, lonSSDeg: req.lonSSDeg, stats: r.stats, ms: performance.now() - t0 };
+    },
 };
 function requestWorker(kind, req) {
     const id = ++reqId;
@@ -57,7 +80,10 @@ const requestMap = (req) => requestWorker('map', req).then(r => r.map);
 // ── Recompute ────────────────────────────────────────────────────────────────
 let pending = false, busy = false, mapReq = null, recomputes = 0;
 // Test hooks (inert unless a test sets onTraceStart): whether a recompute is queued or running, and the request the drawn map was traced for.
-window.__mercuryHooks = { busy: () => busy, settled: () => !busy && !pending && debounce == null, req: () => mapReq, recomputes: () => recomputes };
+window.__mercuryHooks = { busy: () => busy, settled: () => !busy && !pending && debounce == null, req: () => mapReq, recomputes: () => recomputes,
+    shadows: () => ({ ...shadowInfo, busy: shadowBusy, pending: shadowPending, lonSSNow }), site: () => siteDay, siteThermal: () => ({ ...siteTherm, r: siteTherm.r }),
+    closeup: () => closeupInfo(), landing: () => landingView && landingView.state(), polar: () => polarView && { ...polarView.state(), meta: polarView.meta(), cellAt: polarView.cellAt } };
+let polarView = null, landingView = null;
 async function recompute() {
     if (busy) { pending = true; return; }
     busy = true;
@@ -93,6 +119,30 @@ function thermalForOrbit() {
     }
     return msoThermal;
 }
+/**
+ * The ground temperature the spacecraft section puts under an orbit (plan M6): the heat-flow
+ * field at the orbit's own date, or — until the worker has it — no heat storage, said so.
+ */
+let craftView = null, craftTrack = null;
+/** The orbit on the 3D stage, over the ground it flies over at the stage's drawn instant. */
+function pushCraft() {
+    if (!stage || !stage.setCraft || lonSSNow == null) return;
+    if (!craftTrack) { stage.setCraft(null); return; }
+    const L = lonSSNow;
+    stage.setCraft({ pts: craftTrack.pts.map(b => SC.toStageMso(b, L)), lit: craftTrack.lit, past: craftTrack.past,
+                     marker: craftTrack.marker ? SC.toStageMso(craftTrack.marker, L) : null });
+}
+function craftTempAt(ms) {
+    const st = O.mercuryState(ms);
+    if (thermalField) {
+        const ph = TH.phaseFromMeanAnomaly(st.M);
+        return { at: (lat, lon) => TH.fieldTemperature(thermalField, lat, lon, ph), label: 'ground: heat flow in a regolith column, modelled' };
+    }
+    const ss = O.subsolarPoint(ms), D = Math.PI / 180;
+    const s = [Math.cos(ss.latDeg * D) * Math.cos(ss.lonEastDeg * D), Math.cos(ss.latDeg * D) * Math.sin(ss.lonEastDeg * D), Math.sin(ss.latDeg * D)];
+    return { at: (lat, lon) => O.surfaceTemperatureK(Math.cos(lat * D) * Math.cos(lon * D) * s[0] + Math.cos(lat * D) * Math.sin(lon * D) * s[1] + Math.sin(lat * D) * s[2], st.rAU),
+             label: 'ground: no heat storage (the heat-flow field is still computing)' };
+}
 async function loadThermal() {
     const t0 = performance.now();
     try {
@@ -101,6 +151,8 @@ async function loadThermal() {
         thermalStatus = `computed in ${Math.round(performance.now() - t0)} ms (${r.field.lats.length * r.field.lons.length} columns, worst energy imbalance ${(100 * r.field.worstImbalance).toExponential(1)}%)`;
     } catch (err) { thermalStatus = 'failed: ' + err.message; }
     window.__mercury && (window.__mercury.thermalField = thermalField);
+    if (craftView) craftView.refresh();
+    if (landingView) landingView.setField(thermalField);
     if (map) { assembled = M.assemble(settings, orbit, map, { thermal: thermalForOrbit() }); render(); requestTerminator(); }
 }
 async function requestTerminator() {
@@ -201,7 +253,11 @@ function render() {
         stage.setFieldLines(map.lines);
         stage.setOverlay(overlayRGBA(settings.overlay ?? 'na'));
         const ss = subsolarPoint(Date.now());
-        stage.setSubsolarLon((o.source === 'clock' ? ss.lonEastDeg : subsolarAtNu(o.nuDeg)) * DEG);
+        lonSSNow = o.source === 'clock' ? ss.lonEastDeg : subsolarAtNu(o.nuDeg);
+        stage.setSubsolarLon(lonSSNow * DEG);
+        pushCraft();
+        scheduleShadows(); scheduleWinShadow();
+        if (siteDay) renderSite();
         // Lighting and particle dynamics: every number the animation uses comes from here.
         stage.setSunlight(o.rAU);
         stage.setRadiation(a.radiation.accelMs2);
@@ -658,8 +714,49 @@ function wire() {
         document.querySelectorAll('[data-namode]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
         if (stage) stage.setSodiumMode(b.dataset.namode);
     }));
+    document.querySelectorAll('[data-surface]').forEach(el => el.addEventListener('click', () => {
+        if (!stage || !stage.surface.loaded) return;
+        const on = el.getAttribute('aria-pressed') !== 'true';
+        el.setAttribute('aria-pressed', String(on)); stage.setSurfaceOn(on); showSurfaceStatus();
+    }));
+    document.querySelectorAll('[data-shadows]').forEach(el => el.addEventListener('click', () => {
+        const on = el.getAttribute('aria-pressed') !== 'true';
+        el.setAttribute('aria-pressed', String(on));
+        if (stage) stage.setShadowsOn(on);
+        showSurfaceStatus();
+    }));
+    // The close-up switch: one persistent button inside the ground readout (renderGround never replaces it).
+    const closeToggle = () => {
+        CLOSE.want = !CLOSE.want;
+        if (stage) stage.setInsetOn(CLOSE.want);
+        if (!CLOSE.want && stage) dropCloseup();
+        groundClock = 1;
+    };
+    $('mc-ground')?.addEventListener('click', (e) => { if (e.target.closest('[data-closeup]')) closeToggle(); });
+    const siteGo = () => {
+        const la = Number($('mc-site-lat').value), lo = Number($('mc-site-lon').value);
+        if (Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 89.5) setSite(la, lo, 'typed');
+    };
+    $('mc-site-go')?.addEventListener('click', siteGo);
+    ['mc-site-lat', 'mc-site-lon'].forEach(id => $(id)?.addEventListener('keydown', (e) => { if (e.key === 'Enter') siteGo(); }));
+    $('mc-site-view')?.addEventListener('click', () => {
+        const g = stage && stage.groundProbe();
+        if (!g || !g.hit) { $('mc-site-note').textContent = 'The view centre is off the planet — turn the globe so it points at the ground.'; return; }
+        setSite(g.hit.latDeg, ((g.subsolarLonDeg + g.hit.hDeg) % 360 + 540) % 360 - 180, 'view');
+    });
+    $('mc-site-facet')?.addEventListener('change', () => { syncFacetInputs(); scheduleSiteThermal(); });
+    ['mc-site-slope', 'mc-site-aspect'].forEach(id => $(id)?.addEventListener('change', () => { if ($('mc-site-facet').value === 'custom') scheduleSiteThermal(); }));
+    document.querySelectorAll('[data-site]').forEach(b => b.addEventListener('click', () => {
+        const [la, lo] = b.dataset.site.split(',').map(Number); setSite(la, lo, b.textContent.trim());
+    }));
     document.querySelectorAll('[data-layer]').forEach(el => el.addEventListener('change', () => stage && stage.setLayer(el.dataset.layer, el.checked)));
     document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => stage && stage.flyTo(b.dataset.view)));
+    // The layer key folds away (it covers the lower left of the view); the choice is remembered.
+    const leg = $('mc-legend');
+    if (leg) {
+        try { if (localStorage.getItem('mc-legend-open') === '0') leg.open = false; } catch {}
+        leg.addEventListener('toggle', () => { try { localStorage.setItem('mc-legend-open', leg.open ? '1' : '0'); } catch {} });
+    }
     document.querySelectorAll('[data-tour]').forEach(b => b.addEventListener('click', () => stage && stage.startTour()));
     $('mc-speed').addEventListener('input', (ev) => { $('mc-speed-o').textContent = `${ev.target.value} min/s`; });
     window.addEventListener('resize', () => { if (assembled) drawCharts(); });
@@ -714,8 +811,394 @@ function renderLedger() {
         ['Regolith thermal properties', TH.REGOLITH.source, 'gated: energy closes over the day; noon within 1% of equilibrium; a slab reproduces the analytic skin depth'],
         ['Shock heating split', ION_HEATING.source, 'the shock jump itself is exact (six conservation laws, gated)'],
         ['Mercury’s geometric albedo (the globe’s brightness)', FX.MERCURY_PHOTOMETRY.source, 'sets the level only; the shading law is the site’s airless-body one'],
+        ['Slope temperature: the ground around a facet', ST.FACET.source, 'gated: level ground with no terrain is bit-identical to the level column; the direct Sun on level ground under terrain is the shadow model’s exactly; energy closes'],
     ];
     $('mc-ledger').innerHTML = rows.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`).join('');
+}
+
+// ── The ground under the view (close in) ─────────────────────────────────────
+// Geometry is exact (fx.groundUnderView on the stage's own camera); the incident
+// sunlight uses the finite solar disc (thermal.js absorbedFlux, albedo 0); the
+// temperature is the heat-flow field read at that place and moment (modelled).
+const GROUND_HUD_MAX_KM = 3000;
+let groundClock = 0;
+function renderGround(dt) {
+    groundClock += dt; if (groundClock < 0.25) return; groundClock = 0;
+    const el = $('mc-ground'); if (!el || !stage || !orbit) return;
+    const g = stage.groundProbe();
+    closeupTick(g);
+    if (!(g.altKm < GROUND_HUD_MAX_KM)) { el.hidden = true; return; }
+    el.hidden = false;
+    const rows = [`<div class="mc-gh">Close to the ground</div>`, `Camera altitude <b>${Math.round(g.altKm).toLocaleString('en-US')} km</b> ${badge('derived')}`];
+    if (g.hit) {
+        const h = g.hit, lst = h.lst, hh = Math.floor(lst), mm = Math.floor((lst - hh) * 60);
+        const lat = `${Math.abs(h.latDeg).toFixed(1)}° ${h.latDeg >= 0 ? 'N' : 'S'}`;
+        const aRad = g.sunAngDeg * DEG;
+        const up = TH.discVisibleFraction(h.sunElevDeg * DEG, aRad);
+        const flux = TH.absorbedFlux(h.latDeg, h.hDeg, { lonSS: 0, rAU: orbit.rAU, angRadius: aRad }, { albedo: 0 });
+        const lonV = ((g.subsolarLonDeg + h.hDeg) % 360 + 540) % 360 - 180;
+        rows.push(`View centre <b>${lat} ${Math.abs(lonV).toFixed(1)}° ${lonV >= 0 ? 'E' : 'W'}</b> · local solar time <b>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</b> ${badge('derived')}`);
+        rows.push(`Sun's centre <b>${h.sunElevDeg.toFixed(2)}°</b> above the horizon · <b>${Math.round(100 * up)}%</b> of the disc up ${badge('derived')}`);
+        const sfNow = stage.surface;
+        let keep = 1, terrainRow = null;
+        if (sfNow.on && sfNow.dem) {
+            // Cast shadow at the view centre: the same march the globe's grid uses, toward the Sun now
+            // (over the close-up window's finer heights where it has its own shadows).
+            const lonC = ((g.subsolarLonDeg + h.hDeg) % 360 + 540) % 360 - 180;
+            const sun = SH.sunAt(h.latDeg, lonC, g.subsolarLonDeg);
+            const Wd = CLOSE.drawn && stage.inset.drawn && CLOSE.drawn.plan.demPpd >= WIN_SHADOW_PPD ? CLOSE.drawn : null;
+            const inW = Wd && TL.windowElevationAt(Wd.plan, Wd.dem, h.latDeg, lonC) != null;
+            if (sun.e > -aRad) {
+                const H = inW ? SH.horizonTowardWindow(winOf(Wd), sfNow.dem, h.latDeg, lonC, sun.az / DEG)
+                    : SH.horizonToward(sfNow.dem, h.latDeg, lonC, sun.az / DEG);
+                keep = SH.terrainShadow(sun.e, H, aRad);
+                const word = keep >= 0.999 ? 'clear of it' : keep <= 0.001 ? '<b>in its shadow</b>' : `<b>${Math.round(100 * keep)}%</b> of the visible disc clears it`;
+                terrainRow = `Terrain toward the Sun (az ${Math.round(sun.az / DEG)}°) rises to <b>${(H / DEG).toFixed(2)}°</b> · ${word} ${badge('derived')}`;
+            }
+        }
+        rows.push(`Sunlight on level ground <b>${Math.round(flux * keep).toLocaleString('en-US')} W/m²</b>${keep < 0.999 ? ` (${Math.round(flux).toLocaleString('en-US')} without the terrain)` : ''} ${badge('derived')}`);
+        if (terrainRow) rows.push(terrainRow);
+        if (thermalField) {
+            const sun = TH.sunAtMeanAnomaly(orbit.M);
+            const T = TH.fieldTemperature(thermalField, h.latDeg, sun.lonSS + h.hDeg, TH.phaseFromMeanAnomaly(orbit.M));
+            rows.push(`Ground temperature <b>${Math.round(T)} K</b> (${Math.round(T - 273.15)} °C) ${badge('modelled')}`);
+        } else rows.push(`Ground temperature: heat-flow field ${thermalStatus}`);
+        const sf = stage.surface;
+        if (sf.on && sf.dem) {
+            const lon = ((g.subsolarLonDeg + h.hDeg) % 360 + 540) % 360 - 180;
+            // Inside the close-up window the finer grid answers (plan M2), else the 5.3 km map.
+            const W = CLOSE.drawn && stage.inset.drawn ? CLOSE.drawn : null;
+            const zw = W ? TL.windowElevationAt(W.plan, W.dem, h.latDeg, lon) : null;
+            const slw = zw != null ? TL.windowSlopeAt(W.plan, W.dem, h.latDeg, lon) : null;
+            const z = zw != null ? zw : SURF.elevationAt(sf.dem, h.latDeg, lon);
+            const sl = slw || SURF.slopeAt(sf.dem, h.latDeg, lon);
+            const grid = zw != null ? `${Math.round(TL.postingM(W.plan.demPpd))} m grid` : '5.3 km grid';
+            rows.push(`Elevation <b>${z >= 0 ? '+' : '−'}${Math.abs(Math.round(z)).toLocaleString('en-US')} m</b> above the 2,439.4 km sphere (${grid}) ${badge('measured')}`);
+            rows.push(`Slope <b>${sl.slopeDeg.toFixed(1)}°</b> facing <b>${Math.round(sl.aspectDeg)}°</b> over ${sl.baselineKm < 10 ? sl.baselineKm.toFixed(1) : sl.baselineKm.toFixed(0)} km ${badge('derived')}`);
+            const shadowGrid = zw != null && stage.inset.horizon ? `shadows from the window's ${Math.round(TL.postingM(W.plan.demPpd) * (winShadow.stride || 1))} m heights` : 'shadows from the 5.3 km map';
+            rows.push(`<span style="font-size:.62rem">USGS MESSENGER DEM${zw != null ? ' at its posting (its own detail is coarser)' : ''}; ${shadowGrid}; temperature for level ground; relief ×${sf.exag.toFixed(1)}.</span>`);
+        } else rows.push(`<span style="font-size:.62rem">Level ground, no terrain — the crater pattern is statistical, not Mercury's map.</span>`);
+    } else rows.push('The view centre is off the planet.');
+    // The readout is redrawn 4× a second; the close-up switch is NOT part of that HTML (a button
+    // replaced every 250 ms cannot be pressed reliably) — it is one element, updated in place.
+    let body = el.querySelector('.mc-gbody'), close = el.querySelector('.mc-gclose');
+    if (!body) {
+        el.innerHTML = '<div class="mc-gh">Close to the ground</div><div class="mc-gclose">Close-up <button type="button" class="mc-closeup-btn" data-closeup></button> <span></span></div><div class="mc-gbody"></div>';
+        body = el.querySelector('.mc-gbody'); close = el.querySelector('.mc-gclose');
+    }
+    body.innerHTML = rows.slice(1).join('<br>');
+    const sfC = stage.surface;
+    close.hidden = !(g.hit && sfC.on && sfC.dem);
+    const btn = close.querySelector('button');
+    btn.setAttribute('aria-pressed', String(CLOSE.want)); btn.textContent = CLOSE.want ? 'on' : 'off';
+    close.querySelector('span').innerHTML = closeupRow();
+    // Never under the layer key: the readout ends above it (measured each update — the key folds)
+    // and scrolls inside that height when the gap is short (a laptop at 1280 × 720).
+    const key = $('mc-legend');
+    if (key) {
+        const a = el.getBoundingClientRect(), k = key.getBoundingClientRect();
+        const overlapX = k.left < a.right && k.right > a.left;
+        el.style.maxHeight = overlapX && k.top > a.top ? `${Math.max(120, Math.floor(k.top - a.top - 8))}px` : '';
+    }
+}
+
+// ── Close-ups (tiles.js; MERCURY_MESSENGER_PLAN.md M2) ─────────────────────────
+// Under the camera (below 3,000 km, within 78° of the equator) the page fetches the same two
+// MESSENGER products finer from /api/mercury/tile and hands the window to the stage. A failed
+// tile leaves the baseline showing there and the readout says how many; ?closeup=0 is the A/B.
+const CLOSE = { want: new URLSearchParams(location.search).get('closeup') !== '0', token: 0, tiles: new Map(),
+    loading: null, got: 0, total: 0, failed: 0, reason: null, drawn: null, status: 'idle', loads: 0 };
+const CLOSE_CONCURRENCY = 6, CLOSE_CACHE = 240, CLOSE_RETRY_MS = 30_000;
+const tileKey = (t) => `${t.layer}/${t.ppd}/${t.x}/${t.y}`;
+function closeupInfo() {
+    const d = CLOSE.drawn;
+    return { want: CLOSE.want, status: CLOSE.status, got: CLOSE.got, total: CLOSE.total, failed: CLOSE.failed, reason: CLOSE.reason,
+        loads: CLOSE.loads, loading: CLOSE.loading ? { ...CLOSE.loading } : null,
+        drawn: d ? { plan: { ...d.plan }, demFilled: d.demFilled, imageTilesMissing: d.imageTilesMissing, failed: d.failed } : null,
+        stage: stage ? stage.inset : null,
+        shadow: { busy: winShadow.busy, lonSSDeg: winShadow.lonSSDeg, ms: winShadow.ms, computed: winShadow.computed, stride: winShadow.stride, error: winShadow.error || null } };
+}
+function closeupTick(g) {
+    const sf = stage.surface;
+    if (!CLOSE.want || !sf.on || !surfaceDem) { if (CLOSE.drawn) dropCloseup(); CLOSE.status = CLOSE.want ? 'idle' : 'off'; return; }
+    let plan = null;
+    if (g.hit) {
+        const lon = ((g.subsolarLonDeg + g.hit.hDeg) % 360 + 540) % 360 - 180;
+        const cv = stage.renderer.domElement;
+        const kmPerPx = g.hit.rangeKm * 2 * Math.tan(stage.camera.fov * Math.PI / 360) / Math.max(1, cv.clientHeight);
+        plan = TL.planWindow({ latDeg: g.hit.latDeg, lonDeg: lon, altKm: g.altKm, kmPerPx });
+    }
+    if (!plan) { if (CLOSE.drawn || CLOSE.loading) dropCloseup(); CLOSE.status = g.altKm < TL.CLOSEUP.maxAltKm && g.hit ? 'poles' : 'idle'; return; }
+    // A window whose every tile failed is not asked for again for CLOSE_RETRY_MS (the route is
+    // down: retrying 4× a second would hammer it and flicker the status).
+    if (CLOSE.status === 'unavailable' && CLOSE.failedKey === planKey(plan) && performance.now() - CLOSE.failedAt < CLOSE_RETRY_MS) return;
+    const cur = CLOSE.loading || (CLOSE.drawn && CLOSE.drawn.plan);
+    if (TL.needsReplan(cur, plan)) loadCloseup(plan);
+}
+function dropCloseup() { CLOSE.token++; CLOSE.loading = null; CLOSE.drawn = null; stage.clearInset(); }
+async function loadCloseup(plan) {
+    const token = ++CLOSE.token;
+    CLOSE.loading = plan; CLOSE.status = 'loading';
+    const list = TL.windowTiles(plan);
+    // Counts belong to THIS load: a superseded load's requests still in flight must not add to the next one's.
+    const run = { got: 0, failed: 0, reason: null };
+    CLOSE.total = list.length; CLOSE.got = 0; CLOSE.failed = 0; CLOSE.reason = null;
+    let next = 0;
+    const one = async () => {
+        while (next < list.length) {
+            const t = list[next++];
+            if (token !== CLOSE.token) return;
+            const k = tileKey(t);
+            if (!CLOSE.tiles.has(k)) {
+                try {
+                    const r = await fetch(TL.tilePath(t));
+                    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                    CLOSE.tiles.set(k, TL.decodeTileBody(t.layer, await gunzipBytes(await r.arrayBuffer())));
+                } catch (e) { run.failed++; run.reason = String(e.message || e).slice(0, 60); }
+            } else { const v = CLOSE.tiles.get(k); CLOSE.tiles.delete(k); CLOSE.tiles.set(k, v); }
+            run.got++;
+            if (token === CLOSE.token) Object.assign(CLOSE, run);
+        }
+    };
+    await Promise.all(Array.from({ length: CLOSE_CONCURRENCY }, one));
+    if (token !== CLOSE.token) return;
+    Object.assign(CLOSE, run);
+    CLOSE.loading = null;
+    if (CLOSE.failed === list.length) {
+        CLOSE.status = 'unavailable'; CLOSE.failedKey = planKey(plan); CLOSE.failedAt = performance.now();
+        if (CLOSE.drawn) { CLOSE.drawn = null; stage.clearInset(); }
+        return;
+    }
+    const A = TL.assembleWindow(plan, (layer, ppd, x, y) => CLOSE.tiles.get(`${layer}/${ppd}/${x}/${y}`) || null,
+        (la, lo) => SURF.elevationAt(surfaceDem, la, lo));
+    const half = new Uint16Array(A.dem.length);
+    for (let i = 0; i < half.length; i++) half[i] = toHalf(A.dem[i] / 1000);
+    stage.setInset(plan, half, A.img);
+    CLOSE.drawn = { plan, dem: A.dem, demFilled: A.demFilled, imageTilesMissing: A.imageTilesMissing, failed: CLOSE.failed };
+    CLOSE.status = CLOSE.failed ? 'partial' : 'drawn'; CLOSE.loads++;
+    winShadow.planKey = null;
+    scheduleWinShadow();
+    // Keep the cache bounded; this window's tiles are the newest.
+    while (CLOSE.tiles.size > CLOSE_CACHE) CLOSE.tiles.delete(CLOSE.tiles.keys().next().value);
+}
+// The window's own cast shadows (shadow.js windowHorizonGrid) — only where its heights are the
+// DEM's full 64 px/° (8× the global grid; at 32 px/° and a 56° window the stride needed to keep
+// it fast would give the global grid back). Recomputed under the same staleness rule as the global grid.
+const WIN_SHADOW_PPD = 64, WIN_SHADOW_MAX = 560;
+let winShadow = { busy: false, pending: false, lonSSDeg: null, planKey: null, ms: null, computed: 0, stride: 1 };
+const winOf = (d) => ({ west: d.plan.west, east: d.plan.east, north: d.plan.north, south: d.plan.south, ppd: d.plan.demPpd,
+    w: d.plan.demW, h: d.plan.demH, z: d.dem });
+const planKey = (p) => `${p.imagePpd}/${p.x0}/${p.y0}/${p.x1}/${p.y1}`;
+async function scheduleWinShadow() {
+    const d = CLOSE.drawn;
+    if (!stage || !d || !surfaceDem || lonSSNow == null || d.plan.demPpd < WIN_SHADOW_PPD) return;
+    if (winShadow.busy) { winShadow.pending = true; return; }
+    const key = planKey(d.plan);
+    if (winShadow.planKey === key && !SH.shadowGridStale(winShadow.lonSSDeg, lonSSNow)) return;
+    winShadow.busy = true; winShadow.pending = false;
+    const stride = Math.max(1, Math.ceil(Math.max(d.plan.demW, d.plan.demH) / WIN_SHADOW_MAX));
+    try {
+        const r = await requestWorker('winshadow', { win: winOf(d), lonSSDeg: lonSSNow, stride });
+        if (CLOSE.drawn === d) {
+            stage.setInsetHorizon(r.half, r.nx, r.ny, r.lonSSDeg);
+            winShadow = { ...winShadow, lonSSDeg: r.lonSSDeg, planKey: key, ms: r.ms, computed: winShadow.computed + 1, stride };
+        }
+    } catch (e) { winShadow.error = String(e.message || e); }
+    winShadow.busy = false;
+    if (winShadow.pending) scheduleWinShadow();
+}
+function closeupRow() {
+    const d = CLOSE.drawn;
+    let txt;
+    if (!CLOSE.want) txt = 'off — the 5.3 km map is drawn';
+    else if (CLOSE.status === 'poles') txt = 'none poleward of 78° (the polar maps are plan M5)';
+    else if (CLOSE.status === 'unavailable') txt = `unavailable (${CLOSE.reason || 'tile route down'}) — the 5.3 km map is drawn`;
+    else if (CLOSE.loading && !d) txt = `loading ${CLOSE.got} of ${CLOSE.total} tiles…`;
+    else if (d) {
+        const p = d.plan;
+        txt = `heights <b>${Math.round(TL.postingM(p.demPpd))} m</b> · image <b>${Math.round(TL.postingM(p.imagePpd))} m</b> over ${(p.east - p.west).toFixed(0)}° × ${(p.north - p.south).toFixed(0)}°`
+            + (d.failed ? ` · <b>${d.failed}</b> tile${d.failed > 1 ? 's' : ''} missing (the 5.3 km map shows there)` : '')
+            + (CLOSE.loading ? ` · loading the next window ${CLOSE.got}/${CLOSE.total}` : '');
+    } else txt = 'waiting for the view to settle';
+    return `${txt} ${d && CLOSE.want ? badge('measured') : ''}`;
+}
+
+// ── MESSENGER's ground (MERCURY_MESSENGER_PLAN.md M1) ─────────────────────────
+// Baked by scripts/build-mercury-surface.py; loaded after the first frame. A failure keeps the
+// statistical globe and SAYS so; ?surface=stat keeps it on purpose (the A/B).
+let surfaceStatus = 'not loaded';
+async function gunzipBytes(buf) {
+    const u8 = new Uint8Array(buf);
+    if (u8[0] !== 0x1f || u8[1] !== 0x8b) return u8;      // the host already decompressed it
+    return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+function showSurfaceStatus() {
+    const el = $('mc-surface-src'); if (!el) return;
+    const sf = stage && stage.surface;
+    el.innerHTML = sf && sf.on
+        ? `MESSENGER ${badge('measured')}`
+        : sf && sf.loaded ? 'statistical craters (not Mercury\'s map)'
+        : `statistical craters — MESSENGER map ${surfaceStatus}`;
+}
+async function loadSurface() {
+    const box = document.querySelector('[data-surface]');
+    if (new URLSearchParams(location.search).get('surface') === 'stat') {
+        surfaceStatus = 'not loaded (?surface=stat)'; if (box) box.setAttribute('aria-pressed', 'false'); showSurfaceStatus(); return;
+    }
+    surfaceStatus = 'loading…'; showSurfaceStatus();
+    try {
+        const base = 'data/mercury/';
+        const meta = await (await fetch(base + 'surface.json')).json();
+        const [demBuf, img] = await Promise.all([
+            fetch(base + meta.dem.file).then(r => { if (!r.ok) throw new Error(`DEM ${r.status}`); return r.arrayBuffer(); }),
+            new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('albedo map')); im.src = base + meta.albedo.file; }),
+        ]);
+        const dem = SURF.decodeDem(meta.dem, await gunzipBytes(demBuf));
+        stage.setSurface({ dem, albedoImage: img, meta });
+        stage.setSurfaceOn(!box || box.getAttribute('aria-pressed') === 'true');
+        surfaceStatus = 'loaded';
+        surfaceDem = dem;
+        const sb = document.querySelector('[data-shadows]');
+        if (new URLSearchParams(location.search).get('shadows') === '0' && sb) sb.setAttribute('aria-pressed', 'false');
+        stage.setShadowsOn(!sb || sb.getAttribute('aria-pressed') === 'true');
+        try { await requestWorker('dem', { nx: dem.nx, ny: dem.ny, z: dem.z }); }
+        catch { worker = null; mode = 'inline'; }
+        scheduleShadows();
+        if (landingView) landingView.setDem();
+        if (!siteDay) setSite(SITE_DEFAULT.lat, SITE_DEFAULT.lon, SITE_DEFAULT.label);
+    } catch (err) { surfaceStatus = `failed to load (${err.message})`; if (box) box.setAttribute('aria-pressed', 'false'); }
+    showSurfaceStatus();
+}
+
+// ── Cast shadows (shadow.js; MERCURY_MESSENGER_PLAN.md M3) ────────────────────
+// The horizon toward the Sun at every DEM node, computed in the worker (~1 s) when the Sun has
+// moved by half the grid's margin (shadow.js shadowGridStale); one request at a time, the newest
+// Sun position wins.
+let surfaceDem = null, lonSSNow = null, shadowBusy = false, shadowPending = false;
+let shadowInfo = { lonSSDeg: null, ms: null, marched: 0, computed: 0 };
+async function scheduleShadows() {
+    if (!stage || !surfaceDem || lonSSNow == null) return;
+    if (shadowBusy) { shadowPending = true; return; }
+    if (!SH.shadowGridStale(stage.shadows.lonSSDeg, lonSSNow)) return;
+    shadowBusy = true; shadowPending = false;
+    const want = lonSSNow;
+    try {
+        const r = await requestWorker('shadow', { lonSSDeg: want });
+        stage.setShadowHorizon(r.half, surfaceDem.nx, surfaceDem.ny, r.lonSSDeg);
+        shadowInfo = { lonSSDeg: r.lonSSDeg, ms: r.ms, marched: r.stats.marched, computed: shadowInfo.computed + 1 };
+    } catch (err) {
+        shadowInfo = { ...shadowInfo, error: String(err.message || err) };
+    }
+    shadowBusy = false;
+    showSurfaceStatus();
+    if (shadowPending) scheduleShadows();
+}
+
+// ── The Sun at one site over a solar day (shadow.js siteSunDay) ───────────────
+// The site starts at Rachmaninoff's floor (a basin 290 km across, 4 km deep) because its walls
+// show what the terrain does to the day; the reader types another, picks a preset or takes the
+// view centre.
+const SITE_DEFAULT = { lat: 27.6, lon: 57.6, label: 'Rachmaninoff floor' };
+let siteDay = null, siteLabel = '';
+const fmtLat = (v) => `${Math.abs(v).toFixed(2)}° ${v >= 0 ? 'N' : 'S'}`, fmtLon = (v) => `${Math.abs(v).toFixed(2)}° ${v >= 0 ? 'E' : 'W'}`;
+function setSite(lat, lon, label) {
+    if (!surfaceDem) { const n = $('mc-site-note'); if (n) n.textContent = 'MESSENGER\'s map is not loaded — the site needs its heights.'; return; }
+    siteLabel = label;
+    $('mc-site-lat').value = lat.toFixed(2); $('mc-site-lon').value = lon.toFixed(2);
+    siteDay = SH.siteSunDay(surfaceDem, lat, lon);
+    syncFacetInputs();
+    renderSite();
+    scheduleSiteThermal();
+}
+
+// ── The ground's temperature at the site (slope-thermal.js, plan M4) ──────────
+// Two regolith columns over one solar day, in the worker: level ground with no terrain (the
+// model the rest of the page uses — the A/B) and the site's FACET under its horizon. The facet is
+// the DEM's own slope at the site (5.3 km grid, 11 km baseline), level ground, or one the reader
+// types (a lander pad, a tilted radiator…).
+const siteTherm = { r: null, busy: false, token: 0, ms: null, error: null, facet: null };
+function facetNow() {
+    const mode = $('mc-site-facet')?.value || 'ground';
+    if (mode === 'level') return { mode, slopeDeg: 0, aspectDeg: 0 };
+    if (mode === 'custom') {
+        const b = Math.min(Math.max(Number($('mc-site-slope').value) || 0, 0), 89), a = ((Number($('mc-site-aspect').value) || 0) % 360 + 360) % 360;
+        return { mode, slopeDeg: b, aspectDeg: a };
+    }
+    if (!surfaceDem || !siteDay) return { mode, slopeDeg: 0, aspectDeg: 0 };
+    const sl = SURF.slopeAt(surfaceDem, siteDay.latDeg, siteDay.lonDeg);
+    return { mode, slopeDeg: sl.slopeDeg, aspectDeg: sl.aspectDeg, baselineKm: sl.baselineKm };
+}
+function syncFacetInputs() {
+    const f = facetNow(), custom = f.mode === 'custom';
+    for (const id of ['mc-site-slope', 'mc-site-aspect']) { const el = $(id); if (el) el.disabled = !custom; }
+    if (!custom) { $('mc-site-slope').value = f.slopeDeg.toFixed(1); $('mc-site-aspect').value = Math.round(f.aspectDeg); }
+}
+async function scheduleSiteThermal() {
+    if (!siteDay) return;
+    const token = ++siteTherm.token, f = facetNow();
+    siteTherm.busy = true; siteTherm.error = null; renderSiteThermal();
+    try {
+        const out = await requestWorker('sitethermal', { lat: siteDay.latDeg, lon: siteDay.lonDeg,
+            opts: { slopeDeg: f.slopeDeg, aspectDeg: f.aspectDeg, profile: { azStepDeg: siteDay.profile.azStepDeg, el: Float32Array.from(siteDay.profile.el) } } });
+        if (token !== siteTherm.token) return;
+        siteTherm.r = out.r; siteTherm.ms = out.ms; siteTherm.facet = f;
+    } catch (err) {
+        if (token !== siteTherm.token) return;
+        siteTherm.r = null; siteTherm.error = String(err.message || err);
+    }
+    siteTherm.busy = false;
+    renderSiteThermal();
+}
+const compass = (a) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((a % 360) + 360) % 360 / 45) % 8];
+function renderSiteThermal() {
+    const host = $('mc-kv-sitetemp'); if (!host) return;
+    const st = $('mc-sitetemp-status'), r = siteTherm.r;
+    if (siteTherm.busy && !r) { st.textContent = 'Running the regolith column at this site…'; host.innerHTML = ''; return; }
+    if (siteTherm.error) { st.textContent = `The site's temperature could not be computed (${siteTherm.error}).`; host.innerHTML = ''; return; }
+    if (!r) return;
+    const f = siteTherm.facet, K = (v) => `${Math.round(v)} K (${Math.round(v - 273.15)} °C)`;
+    const facetTxt = f.slopeDeg < 0.05 ? 'level' : `${f.slopeDeg.toFixed(1)}° facing ${compass(f.aspectDeg)} (${Math.round(f.aspectDeg)}°)`;
+    st.innerHTML = `${siteTherm.busy ? 'Updating… ' : ''}Facet: <b>${facetTxt}</b> ${badge(f.mode === 'ground' ? 'measured' : 'assumed')}${f.mode === 'ground' ? ` — MESSENGER's slope over ${f.baselineKm.toFixed(0)} km` : f.mode === 'custom' ? ' — typed' : ''}; ground in its sky ${(100 * r.psi).toFixed(1)} %.`;
+    host.innerHTML = kv([
+        ['Hottest', K(r.site.max), 'modelled', `level ground, no terrain: ${K(r.level.max)}`],
+        ['Coldest', K(r.site.min), 'modelled', `level ground: ${K(r.level.min)}`],
+        ['Mean over the solar day', K(r.site.mean), 'modelled', `level ground: ${K(r.level.mean)}`],
+        ['Hours above 400 K', `${Math.round(r.hoursAbove400.site).toLocaleString('en-US')} h`, 'modelled', `level ground: ${Math.round(r.hoursAbove400.level).toLocaleString('en-US')} h`],
+        [`${(100 * r.depth.m).toFixed(0)} cm down`, `${Math.round(r.depth.min)}–${Math.round(r.depth.max)} K`, 'modelled', `mean ${Math.round(r.depth.mean)} K`],
+    ]);
+    const canvas = $('mc-site-temp');
+    const now = orbit ? SH.solarDayNow(orbit.M, lonSSNow ?? 0) : null;
+    if (canvas) drawSiteTempChart(canvas, tip, { ...r, nowDays: now, facetTxt });
+}
+function renderSite() {
+    const d = siteDay; if (!d) return;
+    const now = orbit ? SH.solarDayNow(orbit.M, lonSSNow ?? 0) : null;
+    const dd = (v) => `${v.toFixed(1)} Earth days`, d1 = (v) => v.toFixed(1);
+    const lost = d.litDays.level - d.litDays.terrain;
+    $('mc-site-note').innerHTML = `${siteLabel === 'typed' ? 'Typed site' : siteLabel === 'view' ? 'The view centre' : siteLabel}: <b>${fmtLat(d.latDeg)}, ${fmtLon(d.lonDeg)}</b>, ${d.elevationM >= 0 ? '+' : '−'}${Math.abs(Math.round(d.elevationM)).toLocaleString('en-US')} m ${badge('measured')}`;
+    const rise = d.events.terrain.filter(e => e.kind === 'rise').length;
+    $('mc-kv-site').innerHTML = kv([
+        ['Sun up (centre above the terrain)', `${d1(d.litDays.terrain)} of ${dd(d.dayDays)}`, 'derived', `level ground, no terrain: ${dd(d.litDays.level)}`],
+        ['Sunlight the terrain takes away', lost > 0.05 ? `${dd(lost)} (${(24 * lost).toFixed(0)} h)` : lost < -0.05 ? `none — the site sees ${dd(-lost)} MORE sun (its horizon dips)` : 'none to within the samples', 'derived'],
+        ['Longest night', dd(d.longestDarkDays.terrain), 'derived', `level ground: ${dd(d.longestDarkDays.level)}`],
+        ['Sunrises in one solar day', String(rise), 'derived', rise > 1 ? 'the Sun reverses near perihelion: it rises, sets and rises again' : ''],
+        ['Sun’s highest', `${d.maxElevationDeg.toFixed(1)}°`, 'derived'],
+        ['Mean sunlight on level ground', `${Math.round(d.meanFlux.terrain).toLocaleString('en-US')} W/m²`, 'derived', `without the terrain: ${Math.round(d.meanFlux.level).toLocaleString('en-US')} W/m²`],
+        ...polarSiteRow(d),
+    ]);
+    const canvas = $('mc-site-chart');
+    if (canvas) drawSiteSunChart(canvas, tip, { ...d, nowDays: now });
+    if (siteTherm.r) renderSiteThermal();
+}
+
+/** Within 10° of a pole the 1 km polar map (plan M5) is finer than this card's 5.3 km horizon: say what it says. */
+function polarSiteRow(d) {
+    if (Math.abs(d.latDeg) < 80) return [];
+    const c = polarView && polarView.cellAt(d.latDeg, d.lonDeg);
+    if (!c) return [['On the 1 km polar map', 'not loaded yet — scroll to "the poles"', 'derived']];
+    if (c.interpolated) return [['On the 1 km polar map', 'DEM interpolated here — nothing claimed', 'measured']];
+    return [['On the 1 km polar map', c.psr ? 'permanently dark' : `sunlit ${(100 * c.frac).toFixed(1)} % of the solar day`, 'derived',
+        'finer heights than this card\'s 5.3 km horizon; the two can differ at a crater wall']];
 }
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
@@ -734,8 +1217,25 @@ async function boot() {
         $('mc-stage').innerHTML = `<p class="mc-nogl">The 3D view could not start (${err.message}). Every number below still comes from the model.</p>`;
     }
     loadThermal();
+    try {
+        craftView = mountCraft({ base: 'data/mercury/', badge, gunzip: gunzipBytes, tip, tempAt: craftTempAt,
+            onTrack: (t) => { craftTrack = t; pushCraft(); },
+            onLayer: (on) => { if (stage) stage.setLayer('craft', on); },
+            onPick: (lat, lon) => { setSite(lat, lon, 'Picked on the ground-track map'); $('mc-site-sec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+        window.__mercuryCraft = craftView;
+    } catch (err) { const s = $('mc-craft-status'); if (s) s.textContent = `The spacecraft section could not start (${err.message}).`; }
+    try {
+        landingView = mountLanding({ run: (req) => requestWorker('landing', req), badge, tip,
+            onPick: (lat, lon, label) => { setSite(lat, lon, label); $('mc-site-sec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+        if (thermalStatus !== 'computing') landingView.setField(thermalField);
+    } catch (err) { const s = $('mc-ld-status'); if (s) s.textContent = `The landing screen could not start (${err.message}).`; }
+    try {
+        polarView = mountPolar({ base: 'data/mercury/', badge, gunzip: gunzipBytes, onLoaded: () => { if (siteDay) renderSite(); },
+            onPick: (lat, lon) => { setSite(lat, lon, 'Picked on the polar map'); $('mc-site-sec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+    } catch (err) { const s = $('mc-poles-status'); if (s) s.textContent = `The polar maps could not start (${err.message}).`; }
     await recompute();
     if (!stage) return;
+    loadSurface();
     let last = performance.now(), visible = true;
     new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe($('mc-stage'));
     const frame = (now) => {
@@ -758,6 +1258,7 @@ async function boot() {
         stage.stepDisplay(dt);
         stage.render(dt);
         renderMotion();
+        renderGround(dt);
     };
     requestAnimationFrame(frame);
 }
@@ -787,7 +1288,7 @@ function renderMotion() {
     }
     if (foreshock) rows.push(['Bow shock quasi-parallel (foreshock)', `${(100 * foreshock.share).toFixed(0)}% of the dayside shock · θ_Bn ${foreshock.noseThetaDeg.toFixed(0)}° at the nose`, 'derived', `θ_Bn < ${FX.FORESHOCK.thetaDeg}° against the IMF, area-weighted`]);
     if (f.impacts) rows.push(['Ion impacts remembered', `${f.impacts.lit} cells lit · ${f.impacts.count} landings so far`, 'modelled', `energy per area, fading with τ = ${f.impacts.tauS} s (display)`]);
-    if (f.camMode === 'ir') rows.push(['10 µm camera', `Planck radiance of the model ground · 700 K → 1, ${FX.IR_CAMERA.decades} decades`, 'derived', 'emissivity 1 (assumed)']);
+    if (f.camMode === 'ir') rows.push(['10 µm camera', `Planck radiance of the model ground · 700 K → 1, ${FX.IR_CAMERA.decades} decades`, 'derived', 'emissivity 1 (assumed); isotherms every 100 K; the 589 nm haze is not drawn — it is invisible at 10 µm']);
     rows.push(['Sodium thrown up by landings now', `${f.splashAtoms} atoms in flight`, 'modelled', `drawn ${FX.SPLASH.atomsPerLanding} per landing · ${FX.SPLASH.timeScale}× time`]);
     $('mc-kv-motion').innerHTML = kv(rows);
 }

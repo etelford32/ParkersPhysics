@@ -119,6 +119,16 @@
     </item>
 
     <item>
+      <title>Mercury: MESSENGER&#39;s real ground, shadows, the poles, spacecraft orbits and a landing-site screen</title>
+      <link>https://parkersphysics.com/recent-development.html#mercury-mission-planning</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#mercury-mission-planning</guid>
+      <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Solar System</category>
+      <description>&lt;p&gt;The Mercury page now stands on MESSENGER&amp;#39;s own heights and imagery instead of a statistical crater pattern, and adds the tools to plan a mission: terrain shadows and the Sun at any site, ground temperatures on real slopes, permanently shadowed craters at the poles, BepiColombo and MESSENGER in orbit, and a first screen for where a lander could go.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The globe wears the USGS elevation map and MESSENGER&amp;#39;s low-Sun image mosaic, with finer tiles loaded under the camera below 3,000 km (heights to 665 m, images to 166 m).&lt;/li&gt;&lt;li&gt;Terrain casts shadows, and any site gets its horizon, sunrises and sunsets, longest night and ground temperature over a 176-day solar day, on its real slope.&lt;/li&gt;&lt;li&gt;Both poles at 1 km: which ground never sees the Sun. In the north, on MESSENGER&amp;#39;s laser altimetry, the map finds 95 % of the published cold-trap area near the pole; the south is an undercount and the page says so.&lt;/li&gt;&lt;li&gt;BepiColombo&amp;#39;s planned orbit and MESSENGER&amp;#39;s flown one from JPL Horizons: ground tracks, eclipses and the planet&amp;#39;s heat on the spacecraft, checked against Horizons to 0.016°.&lt;/li&gt;&lt;li&gt;A landing screen judges every 1° cell on slope, peak ground temperature and low-Sun landing light against your own limits, and hands any site to the detailed site card. It ranks smoothness only; rocks below the map&amp;#39;s 5 km scale are not in it.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/mercury.html&quot;&gt;Open Mercury in the Solar Wind&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>EarthView: the 30 m imagery now matches the colour of the 10 m imagery</title>
       <link>https://parkersphysics.com/recent-development.html#earthview-30m-toned-to-10m</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-30m-toned-to-10m</guid>
@@ -239,6 +249,116 @@
     </item>
 
     <item>
+      <title>Chicxulub: the continents of 66 million years ago on the planet</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-continents-66ma</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-continents-66ma</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Zoom out on the Chicxulub stage and the planet now shows where the plate model puts the continents at the moment of impact, with today&amp;#39;s coastlines carried back on their plates. India sits far south of Asia, and the Deccan Traps marker lands on it. The shapes are continental crust, much of it under shallow sea then.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Rotating the plates keeps the continents&amp;#39; total area exactly, and a test checks it.&lt;/li&gt;&lt;li&gt;Switch the continents off with the new Show continents button.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the dusty Earth seen from space, and a faster page</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-veil-from-space</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-veil-from-space</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;From space the dust veil is now lit by the full Sun, with a day side and a night side, because the darkness is under the dust. The page opens faster and scrubbing late in the timeline is three times quicker, with identical results. Lofting with seasons still clears the sky in about 6.4 years, not 15.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The impactor estimate is worked out 40 % faster, with byte-identical numbers.&lt;/li&gt;&lt;li&gt;The stage skips work when the crater has stopped changing.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the stratosphere&#39;s circulation follows the seasons</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-overturning-seasons</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-overturning-seasons</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The slow circulation that carries the dust now sinks over whichever pole is in winter, stays shallow on the summer side and swings twice as strong in northern winter. A new chart follows it for three years. It brings dust down a little faster: the darkness ends about six weeks sooner.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each winter pole sinks up to 1.2 mm/s (north) and 0.6 (south), against 0.5 all year before.&lt;/li&gt;&lt;li&gt;The summer cell stopping near 20 km and the twofold swing are supported by search results; the share of sinking at the winter pole is a sketch.&lt;/li&gt;&lt;li&gt;Measured at 18, 36 and 72 latitude bands: the result does not depend on the grid.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the dust and vortex numbers, checked</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-air-numbers-checked</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-air-numbers-checked</guid>
+      <pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;Every recalled number behind the dust and polar-vortex models now has its own row on the Chicxulub page, with the evidence found for it. Eight of sixteen are supported by published values; eight are still from memory, and the page says which.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Supported: the tropopause heights, the tropical upwelling, the vertical mixing, the rain-out time, the cooling times, and the vortex edge and lag.&lt;/li&gt;&lt;li&gt;Not found: how fast dust mixes between latitudes, and how tightly the vortex holds it, so those results lean on memory.&lt;/li&gt;&lt;li&gt;The dust&amp;#39;s albedo is at the dark end of what desert dust measures. At the typical value the stratosphere warms half as much, and the darkness does not change.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the polar vortexes after the impact</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-polar-vortex</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-polar-vortex</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The dust model now has a polar vortex in each hemisphere: a ring of fast wind that forms over the pole every winter, slows air and dust crossing it, and breaks up in spring. A new chart follows both vortexes for ten years, and the latitude slice and the 3-D globe show the ring as it comes and goes.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;It is a real barrier: over one winter, dust held inside the northern polar cap stays 87 % put with the vortex and 51 % without it.&lt;/li&gt;&lt;li&gt;It barely changes the darkness, because the impact spread the dust evenly and a barrier only holds back a difference. The poles stay dark for the same 6.85 years either way.&lt;/li&gt;&lt;li&gt;The dust heats the sunlit stratosphere but not the dark pole, so it adds up to 3 °C to the contrast that drives the vortex and keeps it standing a few days longer each winter.&lt;/li&gt;&lt;li&gt;The vortex&amp;#39;s timing and strength are recalled numbers, not solved ones, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the impact dust from pole to pole</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-dust-latitudes</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-dust-latitudes</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The dust model now runs in eighteen bands of latitude, each with its own Sun and seasons. Eddies mix the bands, and the stratosphere slowly lifts air in the tropics and lowers it over the poles. New charts show the sunlight reaching the ground at every latitude for 20 years, and the dust and moving air at the time on the slider.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The poles stay too dark for plants for about 7 years, the tropics about 4: a low Sun shines through a longer path in the dust. Nothing was tuned to get either number.&lt;/li&gt;&lt;li&gt;The stratosphere&amp;#39;s slow overturning keeps the planet dark about a year longer than it would be without it.&lt;/li&gt;&lt;li&gt;Dust that started near the crater reaches the far hemisphere in about a year and a half.&lt;/li&gt;&lt;li&gt;Rising heat does not explain the 15-year lifetime a published model found. Once the air that rises has to sink somewhere else, 30 % of the heat keeps the sky hazy for 6.5 years, not 15.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: watch the dust and the air act on each other for 20 years</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-dust-column</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-dust-column</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The Chicxulub page now follows the impact dust through a column of air for 20 years. Height-against-time maps show the layer sinking, the finest grains spreading through the stratosphere, rain washing out what drifts low, and the warm band the sunlit dust puts in the stratosphere. A profile beside them follows the time slider.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;With mixing and rain the world stays too dark for plants for about 3.5 years, against 2.1 when the grains just fall. Nothing was tuned to get either number.&lt;/li&gt;&lt;li&gt;The dust warms the stratosphere by about 16 °C. That is less than you might expect, because a thick dust layer radiates the heat straight back out.&lt;/li&gt;&lt;li&gt;The sky clears in under 5 years, not the 15 a published climate model found. A new chart asks how much of the dust&amp;#39;s heat would have to go into lifting it to match: about 30 %. A single column of air cannot say whether that happened.&lt;/li&gt;&lt;li&gt;On the stage, the dust veil now follows this model and sits at the dust&amp;#39;s height, drawn 20 times higher so you can see it fall.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the hole through the sky, and the dust that stayed up</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-air-and-dust</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-air-and-dust</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;A new step on the Chicxulub page follows the impact through the air. The rock crossed the atmosphere in about six seconds and hardly slowed, but it left a tunnel of superheated air behind it; on the stage the vapour plume now vents back up that tunnel, and a veil of dust spreads over the planet with the falling debris.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;How much air could the impact throw into space? At most the air above the horizon at the impact point, about 0.07 % of the atmosphere, and throwing all of it off would have taken a third of the impact&amp;#39;s energy. The atmosphere was not stripped.&lt;/li&gt;&lt;li&gt;About 8 % of the rock blasted out was thrown above 100 km, and a fraction of a percent faster than escape speed.&lt;/li&gt;&lt;li&gt;The fine dust: each grain size is followed as it falls through the stratosphere. Falling alone keeps the world dark for about 2 years, which matches a published climate model without being tuned to it. The amount of dust barely matters; the finest grains set how long it lasts.&lt;/li&gt;&lt;li&gt;Where it disagrees, the page says so: falling alone clears the sky in about 2 years, while the climate model kept dust up for about 15. Mixing and sunlight lofting the dark grains are not modelled.&lt;/li&gt;&lt;li&gt;The plume&amp;#39;s speed and shape and the veil&amp;#39;s look are drawn to read, not computed; the page marks which numbers are which.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the sea floor slopes, and the sea pours over the drowned rim</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-sea-floor-slope</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-sea-floor-slope</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The sea floor under Chicxulub sloped: shallow to the south-west, more than a kilometre deeper to the north-east. The stage now draws that slope, and it changed the story: on that floor about half the crater rim sits under the sea, so the water pours back in over the whole drowned north-east rim, not only through the breach.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The slope runs through the three water depths in the evidence table: 0.1 km, 1 km at the crater, 2 km. Its exact shape is drawn, not measured, and the page says so.&lt;/li&gt;&lt;li&gt;Every stretch of rim below the sea passes water like a weir. The breach is still the lowest point, but even with it closed the crater fills, just more slowly.&lt;/li&gt;&lt;li&gt;Watch a white-fronted sheet of water race across the empty crater floor from the north-east in a few minutes, at the speed of a breaking dam.&lt;/li&gt;&lt;li&gt;Measured, not tuned: 90 m of water over the peak ring after about 16 minutes, and the crater full about 2.5 hours after the water starts pouring in. Both fit the drill cores.&lt;/li&gt;&lt;li&gt;Fixed: a faint dark line across the water, from the planet&amp;#39;s grid lines.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the sea comes back into the crater</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-returning-sea</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-returning-sea</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The Chicxulub crater was cut in a shallow sea, and the sea came back. The stage now draws it: the water over the site before impact, pushed back by it, and pouring back into the crater through a breach in the north-east rim, where the drill cores show it entered, until the basin is full.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The crater&amp;#39;s rim stands higher than the sea, so the water can only get in through the breach. Close the breach and the crater stays dry; that is one of the checks.&lt;/li&gt;&lt;li&gt;How fast it fills is worked out, not timed: the water returns at the speed of a breaking dam and pours through the breach at the most a channel that size can carry, into the basin&amp;#39;s own shape.&lt;/li&gt;&lt;li&gt;Measured, not tuned: the peak ring is under 90 m of water about 45 minutes after the water starts pouring in, and the crater is full in under 8 hours. The cores say the ring was buried within an hour and the crater flooded within the first day.&lt;/li&gt;&lt;li&gt;A &amp;quot;Show sea&amp;quot; button turns the water off, and the stage says how full the crater is.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the finished crater has its real structure</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-crater-structure</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-crater-structure</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The finished Chicxulub crater was a smooth dish that hardly read as a crater. It now has the structure the seismic surveys found: slumped terraces stepping up to the rim, a broken ring of granite hills, a flat floor and an outer ring of faults, lit by a low sun that casts shadows.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Terraces: four great blocks of crust slid inward as the crater collapsed, each tilted back toward the rim. They break away late in the collapse, as the animation now shows.&lt;/li&gt;&lt;li&gt;The peak ring is a ring of hills, not a wall, and it sits a few kilometres off-centre in the direction the asteroid was travelling, as Collins et al. (2020) found from the 3-D shape of the real crater.&lt;/li&gt;&lt;li&gt;A low sun with cast shadows makes the relief readable even at true scale, where the basin is only 1.8 km deep across 148 km, shallower for its width than a dinner plate. The ×5 button shows the shape.&lt;/li&gt;&lt;li&gt;Fixed: at ×5 the crater floor sank below the planet sphere drawn under the scene, and the inside of the crater showed as sky.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Mercury in the Solar Wind: where the wind reaches the ground, and the sodium it knocks loose</title>
       <link>https://parkersphysics.com/recent-development.html#mercury-solar-wind</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#mercury-solar-wind</guid>
@@ -256,6 +376,26 @@
       <category>Improvement</category>
       <category>Tools</category>
       <description>&lt;p&gt;The &amp;quot;NEW&amp;quot; tags are gone from the menus, the section pages and the catalogue: 45 of 71 simulations wore one, and it never said how new. Every simulation now shows the date it first went live instead, taken from the site&amp;#39;s own history.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The Exoplanet Simulator is now in the Deep Space menu, under Stars, beside the Star Simulator.&lt;/li&gt;&lt;li&gt;Each menu section has its own colour, icons sit in small tiles, and the date of each simulation lines up at the right edge of its row. The columns are a little wider, so the one-line descriptions no longer wrap.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the ejecta curtain made of real arcs, and the Deccan numbers checked</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-ejecta-deccan-check</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-ejecta-deccan-check</guid>
+      <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The rock thrown out of the Chicxulub crater is now thousands of fragments, each on its own ballistic arc, and the familiar cone-shaped curtain appears from them on its own. The numbers about the Deccan Traps are now checked one by one against the published papers, and one of them changed the picture.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Watch the crater open: material leaves the bowl as its edge passes, the fast centre first, white-hot and cooling to dust as it flies. Where it comes down matches the earlier sketched curtain to within about a quarter, and how the amount falls off with distance matches the ejecta-blanket law, without either being fitted.&lt;/li&gt;&lt;li&gt;The asteroid now trails a glowing wake through the air (and none above 100 km, where there is no air), the fireball cools from white to orange to smoke, and the finished crater shows its rim and ring of peaks with the melt pooled inside.&lt;/li&gt;&lt;li&gt;A new table lists each published number about the Deccan with a badge saying how it was checked: its volume (0.6–1.3 million km³), that its main phase began 250–400 thousand years before the impact, and what the two dating methods say about the eruption rate.&lt;/li&gt;&lt;li&gt;One check changed the reading: earthquakes that have been followed by eruptions far away typically bring 0.01–0.1 megapascals. The impact brought the Deccan about 0.15, above that range rather than inside it.&lt;/li&gt;&lt;li&gt;An independent check that passed: Richards et al. (2015) estimated the impact put 0.1–1 joule per cubic metre of seismic energy into the upper mantle. This page&amp;#39;s model gives about 0.5 at the Deccan, without being tuned to it.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Chicxulub: the earthquake that rang the whole planet, and whether it set off the Deccan Traps</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-earthquake</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-earthquake</guid>
+      <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The Chicxulub page now follows the impact&amp;#39;s earthquake, a magnitude 10 event larger than any ever recorded, across the planet, and asks whether it could have triggered the volcanoes erupting in India at the time. The volcano question is left open: the page shows what each explanation needs and what the numbers say, without declaring a winner.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;In the 3-D view, the P waves, S waves and slower surface waves now cross the planet as three rings. The surface waves squeeze together on the far side about an hour and a half after impact and come back. In the crater view a ripple crosses the ground at the computed size, magnified ×1000 (the view says so).&lt;/li&gt;&lt;li&gt;Where the Deccan Traps were 66 million years ago, from the plate model: 129° from the crater, 51° short of the point opposite it. The waves focused there and shook about seven times harder than the Deccan felt, so &amp;quot;the shock focused on the far side&amp;quot; does not fit them.&lt;/li&gt;&lt;li&gt;How hard the Deccan shook: roughly what a magnitude 9 earthquake does 3,100 km away. Nowhere on Earth felt less than about a tenth of a megapascal of passing stress.&lt;/li&gt;&lt;li&gt;An energy budget: the heat carried by the Deccan&amp;#39;s lava was about seven times the whole impact and a hundred million times the wave energy that reached India. An impact cannot make a flood basalt; at most it could have released magma that was already there. The eruptions had also begun some 300,000 years before the impact.&lt;/li&gt;&lt;li&gt;At Tanis, North Dakota, the ground shook about 14 minutes after impact, before the first debris fell at 17 minutes. That is the order in which the site&amp;#39;s river deposit has been read.&lt;/li&gt;&lt;li&gt;The marks under the time slider can all be clicked now. Two of them, &amp;quot;debris&amp;quot; and &amp;quot;blast&amp;quot;, were covered by their neighbours and could not be clicked before.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth-interior.html&quot;&gt;Open Inner Earth (the seismic model)&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
     <item>
@@ -376,146 +516,6 @@
       <category>Improvement</category>
       <category>Deep Space</category>
       <description>&lt;p&gt;The system view now draws a planet&amp;#39;s orbit as it was at each moment of its history, the track it drifted along while the gas disk lasted, and the path of each big impactor.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Scrub into the gas-disk era and the planet sits where it was then: a gold dashed ring marks where it formed, a blue one the snow line, and a gold spiral the drift so far. The spiral&amp;#39;s distances are the model&amp;#39;s; its few turns are only a picture of a track that really ran for thousands of orbits.&lt;/li&gt;&lt;li&gt;At a giant or late impact, the impactor&amp;#39;s final approach is drawn beside the planet: the curved path that arrives at the impact&amp;#39;s speed and angle. Its direction in space is illustrative, and the readout says so.&lt;/li&gt;&lt;li&gt;After the disk is gone the orbit keeps changing where the tides round it off, and the planet follows that ellipse.&lt;/li&gt;&lt;li&gt;When the planet&amp;#39;s track reaches far beyond today&amp;#39;s orbit, as for TRAPPIST-1&amp;#39;s planets, the view zooms out once to show all of it. Any drag still moves the camera freely.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: how a planet was built — giant impacts with real numbers, and the drift that brought it to its orbit</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-formation-migration</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-formation-migration</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;The opening act of a planet&amp;#39;s history now has physics: how fast its building blocks collided, how much each impact melted, where the planet formed, and the water that left it with.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each giant impact now has a speed, an energy and an angle. Earth&amp;#39;s arrive at about 9 km/s with roughly 10³¹ joules, enough to melt up to four-fifths of the mantle into a magma ocean over a thousand kilometres deep. The readout shows the latest one while you scrub.&lt;/li&gt;&lt;li&gt;Planets drift inward through the gas disk while it lasts, and the model works out where each one started so that it always ends on its catalogued orbit. Earth barely moved; TRAPPIST-1&amp;#39;s planets started far beyond their star&amp;#39;s snow line, so they were built from icy, water-rich material. These starting distances are likely too far out, and the page labels them as modelled.&lt;/li&gt;&lt;li&gt;How much water a planet was built with is now an output, and a wide range: rock from beyond the snow line is wet, and one impactor from out there can bring dozens of oceans to a dry planet. A new starting condition, &amp;quot;what its impacts delivered&amp;quot;, runs the history from that water.&lt;/li&gt;&lt;li&gt;Neighbouring planets whose orbits are in step, like TRAPPIST-1&amp;#39;s 3:2 pairs, are noted as likely caught in step while they migrated. That is a reading of today&amp;#39;s orbits, not a simulation, and the page says so. Migration can be switched off in Starting conditions.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: late impacts — asteroids keep hitting after the surface forms, and the big ones boil the oceans</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-late-impacts</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-late-impacts</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;A planet&amp;#39;s history now includes its bombardment: thousands of basin-sized impacts, most in the first billion years, drawn on the time line and on the globe.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;How many and how big come from the Moon&amp;#39;s crater record (the same one the Moon page uses), scaled to each planet&amp;#39;s size, gravity and orbital speed. Each impact&amp;#39;s crater uses the same physics as the Chicxulub page, so on Earth the craters match it exactly.&lt;/li&gt;&lt;li&gt;The largest impacts boil the whole ocean. Earth&amp;#39;s history shows several in its first 300 million years, each raining back out within a few thousand years. Above the runaway-greenhouse limit the water stays in the air.&lt;/li&gt;&lt;li&gt;Craters appear on the globe and fade over time. Early on, the giant basins hold so much water that much more land shows; by today they are gone.&lt;/li&gt;&lt;li&gt;A new &amp;quot;Large impacts&amp;quot; row on the chart marks every basin-sized impact, with ocean-boiling ones in red. The readout names the latest impact at any moment. In Starting conditions you can turn impacts off or roll another bombardment.&lt;/li&gt;&lt;li&gt;Assumed and said on the page: another star&amp;#39;s asteroids are unknown, so the Solar System&amp;#39;s bombardment is applied. Not modelled yet: the water and carbon dioxide impactors bring or blow away.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: eccentric orbits now round off over time, and close-in planets are heated by tides</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-tidal-orbits</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-tidal-orbits</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;A planet&amp;#39;s orbit is no longer frozen at today&amp;#39;s shape: the star&amp;#39;s tides round it off, and the energy they take out heats the planet from inside.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Running a planet&amp;#39;s history now evolves its orbit: an eccentric orbit was more stretched in the past and rounds off on a timescale set by tides, keeping the same orbital angular momentum. The starlight the planet received through time follows the orbit&amp;#39;s shape.&lt;/li&gt;&lt;li&gt;Close-in planets are heated by the tides once they keep one face to their star. TRAPPIST-1 b gets about 127 W per square metre from this, far more than Earth&amp;#39;s internal heat, and the climate warms with it. The readout shows the eccentricity, the orbit, and the tidal heat.&lt;/li&gt;&lt;li&gt;When a planet&amp;#39;s orbit could not have stayed this eccentric on its own (its past orbit would have been wildly stretched), the page says something must keep pumping it, likely its neighbours, and holds the eccentricity instead of inventing a past.&lt;/li&gt;&lt;li&gt;Earth&amp;#39;s orbit is unchanged by this, as it should be. Not modelled yet: the planet&amp;#39;s spin slowing down, and the neighbours that pump eccentricity.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView: clouds stand on their real cloud base, and rain falls out of them</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-clouds-cloud-base</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-clouds-cloud-base</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;EarthView used to draw every low cloud at the same fixed height. Each cloud now starts where the air at that spot would form one, worked out from the temperature and humidity at the ground, and rain or snow hangs from its base. In dry air the rain dries up before it reaches the ground, as virga.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Where a weather satellite measured a cloud top lower than the air suggests, the satellite wins and the cloud is drawn beneath it.&lt;/li&gt;&lt;li&gt;The mid and high cloud layers move to the height the satellite measured, and stay at their usual heights where it measured nothing.&lt;/li&gt;&lt;li&gt;Rain falls through drier air at the ground and evaporates faster in it; how far it falls comes from drop physics, checked against a step-by-step calculation of the same physics.&lt;/li&gt;&lt;li&gt;Seen from beneath, a thick cloud deck is darker than a thin wisp. Phones and computers without 3-D clouds get the same cloud bases and rain on their simpler flat cloud layers.&lt;/li&gt;&lt;li&gt;Fixed along the way: the clouds&amp;#39; depth effect slid sideways as you turned the globe, on every page that draws these cloud layers.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: water now escapes at the rate the star&#39;s X-ray and ultraviolet light allows</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-xuv-escape</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-xuv-escape</guid>
-      <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;The water-escape rate found wrong last time is rebuilt on the physics it should follow, and Earth&amp;#39;s far future changes with it.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each star now has an X-ray and extreme-ultraviolet history: very active while young (about a thousandth of its light for the Sun&amp;#39;s first ~60 million years, for billions of years around a red dwarf), then fading. The Sun&amp;#39;s curve passes through today&amp;#39;s measured value and the published fit of how it faded.&lt;/li&gt;&lt;li&gt;Water is driven off at the standard energy-limited rate set by that light, not by the star&amp;#39;s total brightness. For today&amp;#39;s Sun that is under a metre of ocean per million years, about 35 times slower than before.&lt;/li&gt;&lt;li&gt;What changes: when Earth&amp;#39;s oceans boil in about 420 million years they now stay in the air as a hot steam atmosphere for billions of years; about 70 % is still there 2 billion years from now. A planet with little water, or around a red dwarf, still dries out and becomes a carbon-dioxide hothouse.&lt;/li&gt;&lt;li&gt;Not modelled, and said on the page: the oxygen the escaping hydrogen leaves behind.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: volcanic CO₂ now counted in moles, and a known flaw in the water-escape rate</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-co2-moles</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-co2-moles</guid>
-      <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;Checking the next coefficients against their sources found one wrong number, now fixed, and one that does not hold, now marked as such.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Fixed: how much pressure the volcanoes&amp;#39; CO₂ adds. The model now counts it in moles at the published global rate (6×10¹² mol a year) and turns that into pressure exactly. The old constant was right while CO₂ is rare but too slow once CO₂ fills the air, so Earth&amp;#39;s far-future hothouse now reaches 787 K under 49 bar of CO₂ at +2 billion years (it was 740 K under 32 bar).&lt;/li&gt;&lt;li&gt;Found: the rate at which water escapes to space during the boiling phase is about 35 times faster than the standard energy-limited escape law gives for today&amp;#39;s Sun, and it follows the wrong kind of starlight. It is flagged as unverified and is next on the list to rebuild; the roughly 90-million-year steam phase depends on it.&lt;/li&gt;&lt;li&gt;Searched without finding a quoted source: how fast volcanoes wind down over billions of years, how long a young star takes to settle, and how a star&amp;#39;s lifetime scales with its mass. They stay marked as written from memory.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: the first coefficients checked against their sources</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-sources-checked</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-sources-checked</guid>
-      <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;Six of the simulator&amp;#39;s 31 numbers that were written from memory have now been checked against published sources, and the page&amp;#39;s automated tests now run on every change.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Confirmed: the 282 W m⁻² steam limit, the CO₂ warming law (5.35 ln C/C₀), the faint young Sun&amp;#39;s brightening law, the weathering law&amp;#39;s two exponents, and the habitable-zone edges for a Sun-like star, which match the published values to the second decimal.&lt;/li&gt;&lt;li&gt;The steam surface temperature turned out to be a range: one source puts it near 1400 K, the other near 1600 K. The readout now says so instead of quoting a single number.&lt;/li&gt;&lt;li&gt;Still unchecked, and labelled that way: how the habitable zone shifts for cooler and hotter stars, the escape rate, and 25 other numbers. A list of all of them is kept with the code, and a test fails if that list and the code ever disagree.&lt;/li&gt;&lt;li&gt;The page&amp;#39;s 12 browser tests now run automatically on every change; until today they ran only by hand.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: oceans boil into a steam atmosphere, and you set how a planet starts</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-steam</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-steam</guid>
-      <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;When a brightening star pushes a planet past the runaway greenhouse, its oceans now boil into a thick steam atmosphere near 1500 K before escaping, and the air&amp;#39;s pressure follows what is in it.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Earth&amp;#39;s future in this model: about 400 million years from now the oceans become some 230 bar of steam, the surface sits near 1500 K for about 90 million years while the water escapes, and then the dry hothouse takes over.&lt;/li&gt;&lt;li&gt;The steam phase is shaded on the history chart, and the readout shows the air&amp;#39;s total pressure, how much of it is steam and CO₂, and how much heat it carries toward the poles compared with today.&lt;/li&gt;&lt;li&gt;The air&amp;#39;s pressure now follows its CO₂ and steam, and a thicker air evens out the planet&amp;#39;s temperatures. Earth today is unchanged.&lt;/li&gt;&lt;li&gt;New &amp;quot;Starting conditions&amp;quot; controls: start with a set amount of water, choose the background gas pressure, or start the planet frozen over.&lt;/li&gt;&lt;li&gt;The steam model&amp;#39;s numbers (the 282 W m⁻² limit, the 1500 K window) were written from memory and marked unverified; both were checked the same day (see the next entry).&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Rain odds for the next month: daily for ten days, then weekly</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-rain-odds</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-rain-odds</guid>
-      <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;EarthView and Climalytix now show the chance of rain where you are: a daily outlook for the next ten days and weekly odds of a wetter, normal or drier week out to four weeks. Every number is calibrated against real rain gauges and says how often it has been right.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Daily forecasts stop at day 10 because past that, on our measurements, they are no better than the usual weather for the time of year.&lt;/li&gt;&lt;li&gt;Weeks three and four show their three odds but no headline: on our measurements they are not reliable enough to call.&lt;/li&gt;&lt;li&gt;A strip under EarthView&amp;#39;s time slider shows each day&amp;#39;s odds; tap a day and the clouds, wind and Sun move to it.&lt;/li&gt;&lt;li&gt;A new Rain odds layer on the globe colours over eleven thousand rain gauges by whether that week looks wetter or drier than usual.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/climalytix.html&quot;&gt;Open Climalytix&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: when the oceans are gone, the planet turns into Venus</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-hothouse</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-hothouse</guid>
-      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;Far in a planet&amp;#39;s future its brightening star boils the oceans away. The simulator used to stop there; now, with no rain left to remove volcanic carbon dioxide, the planet heats toward Venus.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Earth&amp;#39;s own future, as this model sees it: the oceans are gone about 400 million years from now, and 2 billion years from now the air holds about 34 times Earth&amp;#39;s whole atmosphere in carbon dioxide, with the surface near 746 K (470 °C).&lt;/li&gt;&lt;li&gt;The carbon dioxide builds up at the same rate the model already uses under a frozen &amp;quot;snowball&amp;quot; planet, through the same greenhouse law fitted to Earth and Venus. It stops at Venus&amp;#39;s 92 bar, where that law ends.&lt;/li&gt;&lt;li&gt;While oceans are still boiling away, the temperature shown is marked as a lower bound: this climate model has no steam atmosphere, and the readout says so.&lt;/li&gt;&lt;li&gt;The real path is probably faster: hot rock releasing its stored carbon, and the heat-spreading of a thick atmosphere, are not modelled. The readout says this too.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: a planet&#39;s history grows in the background</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-history-worker</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-history-worker</guid>
-      <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;Growing a planet&amp;#39;s history (thousands of climate solves and billions of years of plate motion) now runs in a background thread, and so does working out each moment&amp;#39;s climate and surface as you scrub or play through time, so the 3D planet keeps turning smoothly while it works.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Measured on a test machine without a graphics card: the page held about 60 frames a second while the history grew, against about 20 before, with no stall longer than 33 ms (before: 350 ms). The history itself took 9.2 s instead of 11.1 s.&lt;/li&gt;&lt;li&gt;Everything the 3D view needs at each moment of the history is now worked out in the background thread too: the climate at that age, the surface (where the plates stood then, under that moment&amp;#39;s water) and the maps drawn onto the globe. While the history plays, the test machine now draws a smooth 60 frames a second, with no frame longer than 33 ms. When the page does all of this itself, frames take up to 133 ms.&lt;/li&gt;&lt;li&gt;Changing the planet while its history is still growing now stops that run. Before, the old run could finish later and show a history for a planet that was no longer on screen.&lt;/li&gt;&lt;li&gt;Where a browser cannot run the background thread, the page grows the history itself, as it did before, and says which way it was done.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView answers taps faster on slow devices, and the cookie notice no longer hides the phone toolbar</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-taps-respond</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-taps-respond</guid>
-      <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;On a slow computer or phone EarthView spent nearly all its time drawing the globe, so a tap on a panel could wait a second or two before anything happened. The globe now leaves a gap between frames when it is slow and steps aside the moment you press a panel.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The location card and the Storm Watch buttons are also ready earlier, before the rest of the page finishes setting up.&lt;/li&gt;&lt;li&gt;Measured on a test computer slowed six times: a panel click now responds in about 0.85 seconds instead of about 1.6, and the location card appears two seconds sooner. On a fast graphics card nothing changes.&lt;/li&gt;&lt;li&gt;On phones the cookie notice used to sit on top of the bottom toolbar on a first visit; it now sits just above it.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: watch a planet live its whole life</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-history</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-history</guid>
-      <pubDate>Sun, 06 Dec 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;A new &amp;quot;Through time&amp;quot; panel grows any planet&amp;#39;s history, from the disk of gas and dust its star was born in to a billion years past today, and lets you scrub or play through it in 3D: the star brightening, the plates drifting, the oceans filling and the climate holding steady (or not).&lt;/p&gt;&lt;ul&gt;&lt;li&gt;It opens on the disk: dust and gas circling the young star, a planet assembling from it, giant impacts flashing, and a molten surface that freezes once the last impact is over.&lt;/li&gt;&lt;li&gt;The star changes as it ages. Young stars are far brighter while they contract, and the Sun started about 30 % fainter than today. A red dwarf like TRAPPIST-1 spends its first billion years so bright that a planet in its habitable zone today can boil off several oceans first; the page shows that loss, and the water coming back out of the rock afterwards.&lt;/li&gt;&lt;li&gt;Plates drift through time: ridges open new ocean floor, trenches swallow old floor, continents collide and raise mountain ranges that slowly wear down, and the plate boundaries are redrawn every 150–300 million years. Continents grow at volcanic arcs.&lt;/li&gt;&lt;li&gt;A carbon-dioxide thermostat keeps the climate in range: when the star is faint, CO₂ builds up; as it brightens, rain and rock pull CO₂ out of the air. Earth&amp;#39;s history comes out at about 288 K and close to pre-industrial CO₂ today, with far more CO₂ early on, which is how it got past the faint young Sun.&lt;/li&gt;&lt;li&gt;Five small charts on one time axis show the starlight, temperature, CO₂, water and continents, with a list of key moments you can jump to. The past is labelled a reconstruction and anything after today a projection.&lt;/li&gt;&lt;li&gt;The disk, the impacts and the magma ocean are a sketch of planet-formation results, and the other coefficients were written from memory and are marked unverified. The history lands on today&amp;#39;s star, water and continent area, but its plates have moved for billions of years, so its coastlines are its own.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView: the location card appears seconds sooner, and Storm Watch is never buried</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-card-sooner</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-card-sooner</guid>
-      <pubDate>Sun, 06 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;EarthView&amp;#39;s location card used to wait until every image on the page had finished loading, which on a slow connection or phone could be 20 seconds or more. It now starts as soon as the globe is up. Visitors who had once dragged the Storm Watch panel could find it hidden under the card for good; a panel left mostly covered is now moved back beside the card.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Measured before the change: the card showed after 18 to 28 seconds in a test browser. It now shows when the page&amp;#39;s own code is ready, without waiting for the satellite images still downloading.&lt;/li&gt;&lt;li&gt;We also measured how accurate a month-long rain forecast can be, against real rain gauges: useful daily for about ten days, weekly odds with a small edge out to four weeks. That work comes next.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>
