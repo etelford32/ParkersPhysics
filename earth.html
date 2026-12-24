@@ -1061,6 +1061,26 @@ body.theme-light .layer-tools {
 }
 #ev-gimbal .gm-btns button:hover, #ev-gimbal .gm-btns button:focus-visible { border-color:rgba(140,210,255,.85); color:#fff; outline:none; }
 #ev-gimbal .gm-btns svg { width:11px; height:11px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
+#ev-gimbal .gm-move { margin-top:4px; }
+#ev-gimbal .gm-aux { display:flex; gap:4px; align-self:start; margin-top:3px; }
+#ev-gimbal .gm-aux button {
+    height:19px; min-width:19px; padding:0 6px; border-radius:10px; cursor:pointer; color:inherit; font:inherit; letter-spacing:.08em;
+    background:rgba(6,12,26,.55); border:1px solid rgba(140,190,255,.22); backdrop-filter:blur(4px);
+}
+#ev-gimbal .gm-aux button:hover, #ev-gimbal .gm-aux button:focus-visible, #ev-gimbal .gm-aux button[aria-expanded="true"] { border-color:rgba(140,210,255,.85); color:#fff; outline:none; }
+#ev-gimbal .gm-move button { touch-action:none; }
+#ev-gimbal .gm-move button[data-held] { border-color:#ffd27a; color:#ffd27a; }
+#ev-gm-help {
+    position:absolute; left:0; bottom:calc(100% + 8px); width:300px; padding:9px 11px; border-radius:8px;
+    background:rgba(5,10,22,.86); border:1px solid rgba(140,190,255,.25); backdrop-filter:blur(8px);
+    font:400 10.5px/1.45 system-ui, sans-serif; letter-spacing:0;
+}
+#ev-gm-help[hidden] { display:none; }
+/* Open, the list stands over the draggable panels (their raised band tops out at 89). */
+#ev-gimbal:has(#ev-gm-help:not([hidden])) { z-index:92; }
+#ev-gm-help dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:2px 9px; }
+#ev-gm-help dt { color:#fff; white-space:nowrap; }
+#ev-gm-help dd { margin:0; color:rgba(200,220,245,.82); }
 #ev-gm-lens { display:block; width:100%; margin:5px 0 0; height:12px; opacity:.8; -webkit-appearance:none; appearance:none; background:transparent; cursor:pointer; }
 #ev-gm-lens::-webkit-slider-runnable-track { height:1px; background:rgba(150,205,255,.55); }
 #ev-gm-lens::-moz-range-track { height:1px; background:rgba(150,205,255,.55); }
@@ -1069,13 +1089,15 @@ body.theme-light .layer-tools {
 #ev-gm-lens:hover, #ev-gm-lens:focus { opacity:1; }
 @media (pointer:coarse) {
     #ev-gimbal .gm-btns button { width:22px; height:22px; margin:0 -1.5px; }
+    #ev-gimbal .gm-aux button { height:22px; }
     #ev-gm-lens { height:22px; }
 }
 @media (max-width:768px) {
     /* Phones: only while the Gimbal camera drives, above the toolbar; the ball and its keys alone. */
     #ev-gimbal { left:8px; bottom:calc(var(--ev-sheet-bottom, 56px) + 8px); grid-template-columns:132px; }
     body:not([data-ev-cam="free"]) #ev-gimbal { display:none; }
-    #ev-gimbal .gm-side { display:none; }
+    #ev-gimbal .gm-side, #ev-gimbal .gm-aux button[data-gm] { display:none; }
+    #ev-gm-help { width:min(300px, calc(100vw - 16px)); }
 }
 #ev-lod { margin-top:5px; font-size:9.5px; line-height:1.45; color:var(--c-text-muted); }
 #ev-lod-line { display:flex; gap:6px; align-items:baseline; min-width:0; }
@@ -3246,6 +3268,34 @@ import './js/telemetry.js';
             <button type="button" data-gm="ground" aria-label="Come down to the ground" title="Come down to the ground and look along the horizon (G)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 5 6 8 9 5M6 1.6V7.8M1.5 10.4H10.5"/></svg></button>
             <button type="button" data-gm="out" aria-label="Zoom out" title="Zoom out (−)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6H9.5"/></svg></button>
             <button type="button" data-gm="in" aria-label="Zoom in" title="Zoom in (+)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6H9.5M6 2.5V9.5"/></svg></button>
+        </div>
+        <div class="gm-aux">
+            <button type="button" data-gm="north" title="Turn north up (double-click the ball)">N</button>
+            <button type="button" id="ev-gm-exit" title="Back to the orbit camera (Esc)">ORBIT</button>
+            <button type="button" id="ev-gm-help-btn" aria-expanded="false" aria-controls="ev-gm-help" title="All the controls">?</button>
+        </div>
+        <div class="gm-btns gm-move" role="group" aria-label="Move — hold a key">
+            <button type="button" data-hold="a" aria-label="Move left" title="Hold: move left (A)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6 7.5 9.5"/></svg></button>
+            <button type="button" data-hold="w" aria-label="Move forward" title="Hold: move forward (W)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5 6 4 9.5 7.5"/></svg></button>
+            <button type="button" data-hold="s" aria-label="Move back" title="Hold: move back (S)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8 9.5 4.5"/></svg></button>
+            <button type="button" data-hold="d" aria-label="Move right" title="Hold: move right (D)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6 4.5 9.5"/></svg></button>
+            <button type="button" data-hold="e" aria-label="Climb" title="Hold: climb (E)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 5 6 2 9 5M6 2.2V8M2 10.4H10"/></svg></button>
+            <button type="button" data-hold="q" aria-label="Descend" title="Hold: descend (Q)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 5.4 6 8.4 9 5.4M6 2V8.2M2 10.4H10"/></svg></button>
+        </div>
+        <div id="ev-gm-help" hidden>
+            <dl>
+                <dt>Drag the view</dt><dd>pan — the ground you grab follows the pointer</dd>
+                <dt>Right-drag · Ctrl-drag</dt><dd>turn and tilt about the ground under the pointer</dd>
+                <dt>Shift-drag · drag on the sky</dt><dd>look around from where you are</dd>
+                <dt>Wheel · double-click</dt><dd>zoom toward the pointer</dd>
+                <dt>Alt-wheel · [ ]</dt><dd>lens</dd>
+                <dt>W A S D · Q E</dt><dd>move along the ground · down / up (Shift ×3)</dd>
+                <dt>Arrows</dt><dd>turn and tilt the head</dd>
+                <dt>T H U G</dt><dd>down · level · sky · ground</dd>
+                <dt>Two fingers</dt><dd>pinch to zoom, twist to turn, drag both to tilt</dd>
+                <dt>The ball</dt><dd>drag to turn and tilt · scroll to zoom</dd>
+                <dt>Esc</dt><dd>back to the orbit camera</dd>
+            </dl>
         </div>
     </div>
     <div id="scroll-hint">
@@ -18187,10 +18237,32 @@ function _gmDrawBall(s) {
     const lens = document.getElementById('ev-gm-lens');
     lens?.addEventListener('input', () => { if (engage()) { _gmFov = Gimbal.clampFov(Number(lens.value)); camera.fov = _gmFov; camera.updateProjectionMatrix(); _gmSyncDial(true); } });
     lens?.addEventListener('change', () => lens.blur());
-    document.querySelector('#ev-gimbal .gm-btns')?.addEventListener('click', (e) => {
+    document.getElementById('ev-gimbal')?.addEventListener('click', (e) => {
         const b = e.target.closest('button[data-gm]');
         if (b && engage()) _gmGo(b.dataset.gm);
     });
+    // The move keys: held, they are the same input as W A S D / Q E (eased in _gmFrame).
+    for (const b of document.querySelectorAll('#ev-gimbal .gm-move button[data-hold]')) {
+        const k = b.dataset.hold;
+        const off = () => { _gmKeys.delete(k); delete b.dataset.held; };
+        b.addEventListener('pointerdown', (e) => {
+            if (!engage()) return;
+            _gmCancelEased();
+            _gmKeys.add(k); b.dataset.held = '1';
+            try { b.setPointerCapture(e.pointerId); } catch {}
+            e.preventDefault();
+        });
+        for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, off);
+        // From the keyboard (Enter / Space) a press is a short push.
+        b.addEventListener('click', (e) => { if (e.detail === 0 && engage()) { _gmKeys.add(k); setTimeout(off, 350); } });
+    }
+    document.getElementById('ev-gm-exit')?.addEventListener('click', () => { if (_camMode !== 'orbit') _setCamMode('orbit', { via: 'ball' }); });
+    {
+        const hb = document.getElementById('ev-gm-help-btn'), hp = document.getElementById('ev-gm-help');
+        const set = (open) => { if (hp) hp.hidden = !open; hb?.setAttribute('aria-expanded', String(open)); };
+        hb?.addEventListener('click', () => set(hp.hidden));
+        document.addEventListener('pointerdown', (e) => { if (hp && !hp.hidden && !e.target.closest?.('#ev-gm-help, #ev-gm-help-btn')) set(false); });
+    }
     _gmSyncDial(true);
     // The canvas: no context menu under a right-drag, and a double-click zooms
     // toward the pointer instead of flying the orbit camera there.

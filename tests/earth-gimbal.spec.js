@@ -322,6 +322,41 @@ test('the attitude ball stands alone in the lower left and drives the camera', a
     expect((await page.evaluate(() => window.__evCamera())).mode).toBe('free');
     await expect(page.locator('#ev-gimbal')).toHaveAttribute('data-live', 'true');
 
+    // The keys round the ball: a held move key travels over the ground, N turns north up,
+    // the list of controls opens, and ORBIT hands the camera back.
+    await page.evaluate(() => window.__evCameraMode.set('free', { lat: 40, lon: -105, altM: 20_000, heading: 60, pitch: -30 }));
+    await page.waitForTimeout(600);
+    const m0 = await page.evaluate(() => window.__evCameraMode.state());
+    const fwd = await page.locator('#ev-gimbal button[data-hold="w"]').boundingBox();
+    await page.mouse.move(fwd.x + fwd.width / 2, fwd.y + fwd.height / 2);
+    await page.mouse.down(); await page.waitForTimeout(1_200); await page.mouse.up();
+    await page.waitForTimeout(600);
+    const m1 = await page.evaluate(() => window.__evCameraMode.state());
+    const movedKm = Math.hypot((m1.lat - m0.lat) * 111.2, (m1.lon - m0.lon) * 111.2 * Math.cos(40 * Math.PI / 180));
+    console.log('held forward key: moved', movedKm.toFixed(2), 'km, heading', m1.heading.toFixed(1));
+    expect(movedKm, 'a held key moves the eye').toBeGreaterThan(0.5);
+    expect(m1.lon, 'forward at heading 60 is east').toBeGreaterThan(m0.lon);
+    expect(Math.abs(m1.altM / m0.altM - 1), 'and keeps the height').toBeLessThan(0.02);
+    // Released, it eases to a stop (a few frames — seconds on a software renderer).
+    await expect.poll(async () => {
+        const a = await page.evaluate(() => window.__evCameraMode.state());
+        await page.waitForTimeout(700);
+        const b = await page.evaluate(() => window.__evCameraMode.state());
+        return Math.hypot(b.lat - a.lat, b.lon - a.lon);
+    }, { timeout: 30_000, message: 'released, it stops' }).toBeLessThan(1e-7);
+    await page.click('#ev-gimbal button[data-gm="north"]');
+    await expect.poll(async () => {
+        const n = await page.evaluate(() => window.__evCameraMode.state());
+        return Math.abs(((n.heading + 540) % 360) - 180);
+    }, { timeout: 30_000, message: 'N turns north up' }).toBeLessThan(1.5);
+    await page.click('#ev-gm-help-btn');
+    await expect(page.locator('#ev-gm-help')).toBeVisible();
+    await page.click('#ev-gm-help-btn');
+    await expect(page.locator('#ev-gm-help')).toBeHidden();
+    await page.click('#ev-gm-exit');
+    await page.waitForTimeout(600);
+    expect((await page.evaluate(() => window.__evCamera())).mode).toBe('orbit');
+
     // The ball is drawn: the sky half is lighter than the ground half on a level view.
     await page.evaluate(() => window.__evCameraMode.set('free', { lat: 40, lon: -105, altM: 20_000, heading: 0, pitch: 0 }));
     await page.waitForTimeout(600);
