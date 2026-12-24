@@ -49,8 +49,9 @@
  * The two instruments have different plate scales, so the disk fills a
  * different fraction of the frame: HMI (0.504″/px) ≈ 0.465 of the frame
  * radius, AIA (0.6″/px) ≈ 0.390. Both drift ±1.7 % over the year with the
- * Earth–Sun distance. The Stage (`js/stage/stage.js:307`) uses 0.485 for
- * both, which is ~25 % too large for AIA. Here the disk is MEASURED from the
+ * Earth–Sun distance. (The Stage used 0.485 for both — ~25 % too large for
+ * AIA — until 2026-12-24; it now reads frames through js/stage/sun-fusion.js,
+ * which seats an AIA disc from the same hour's HMI limb.) Here the disk is MEASURED from the
  * decoded frame (`measureDisk`: strongest outward luminance drop along eight
  * rays, median radius, centre from opposite pairs) and the per-instrument
  * constant is the fallback only when the measurement is implausible.

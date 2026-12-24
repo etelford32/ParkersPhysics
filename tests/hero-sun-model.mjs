@@ -8,7 +8,7 @@ import {
     stonyhurstDriftDegPerDay, wrap180, helioUnit, tangentAt, bipoleAxisAt,
     latestRegions, regionAt, regionTurnRad, limbCrossingMs, bipoleSize, activityHeat,
     regionLoops, flareSites, flareFlash, outlookWindow, activityCmes, buildOutlookForecast,
-    outlookMarks, MAX_REGIONS, OUTLOOK_HOURS,
+    outlookMarks, MAX_REGIONS, OUTLOOK_HOURS, REPORT_VALID_H,
 } from '../js/hero-sun-model.js';
 import { ropeFrame } from '../js/flux-rope/view.js';
 import { SUN_SYNODIC_DAYS } from '../js/flare-geometry.js';
@@ -56,7 +56,7 @@ for (const lat of [18, -18]) {
 // ── Regions: history → one row each, only the newest report day ─────────
 const rows = [
     { region: 4120, observed_date: '2026-09-22', location: 'N10W40', latitude_deg: 10, stonyhurst_lon_deg: 40, area: 300, mag_class: 'Beta', m_flare_probability: 20, x_flare_probability: 5 },
-    { region: 4120, observed_date: '2026-09-24', location: 'N10W78', latitude_deg: 10, stonyhurst_lon_deg: 78, area: 280, mag_class: 'BGD', m_flare_probability: 35, x_flare_probability: 10 },
+    { region: 4120, observed_date: '2026-09-24', location: 'N10W86', latitude_deg: 10, stonyhurst_lon_deg: 86, area: 280, mag_class: 'BGD', m_flare_probability: 35, x_flare_probability: 10 },
     { region: 4125, observed_date: '2026-09-24', location: 'S15E20', area: 90, mag_class: 'A', m_flare_probability: 1, x_flare_probability: 1 },
     { region: 4101, observed_date: '2026-09-20', location: 'S05W85', area: 500, mag_class: 'BG', m_flare_probability: 30, x_flare_probability: 5 },   // rotated off
     { region: 4126, observed_date: '2026-09-24', location: 'junk', area: 40 },                                                                   // unplaceable
@@ -64,8 +64,37 @@ const rows = [
 const regs = latestRegions(rows);
 assert.deepEqual(regs.map((r) => r.region), ['4120', '4125'], 'latest report per region, newest day only, unplaceable dropped');
 const r4120 = regs[0];
-assert.equal(r4120.lonDeg, 78, 'the LATEST report wins');
-assert.equal(r4120.anchorMs, Date.parse('2026-09-24T00:00:00Z'), 'anchored at 00 UTC of the report');
+assert.equal(r4120.lonDeg, 86, 'the LATEST report wins');
+assert.equal(r4120.anchorMs, Date.parse('2026-09-25T00:00:00Z'), 'anchored at 24:00 UT of the report day');
+// ── WHEN a report's positions are valid, measured on REAL feed snapshots ──
+// A row's Carrington minus Stonyhurst longitude IS L0 at its validity time.
+// Against the site's own L0 (sun-observed solarEphemeris, Meeus) it is the
+// END of observed_date; 00 UT of that day — the anchor until 2026-12-24 — is
+// one day of rotation (~13°) off, and is kept here as the negative control.
+{
+    const { solarEphemeris } = await import('../js/sun-observed.js');
+    const { parseStonyhurst } = await import('../js/flare-geometry.js');
+    const wrap = (a) => ((a + 180) % 360 + 360) % 360 - 180;
+    const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+    for (const f of ['noaa-solar-regions-2026-10-14.json', 'noaa-regions-2026-11-09.json']) {
+        const j = JSON.parse(readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'));
+        const rows = Array.isArray(j) ? j : (j.rows ?? j.data?.regions ?? j.regions ?? []);
+        const atValid = [], atMidnight = [];
+        for (const r of rows) {
+            const p = parseStonyhurst(r.location);
+            const carr = Number(r.carrington_longitude ?? r.carrington_lon_deg);
+            const t0 = Date.parse(`${String(r.observed_date).slice(0, 10)}T00:00:00Z`);
+            if (!p || !Number.isFinite(carr) || !Number.isFinite(t0) || Math.abs(p.lonDeg) > 80) continue;
+            const implied = carr - p.lonDeg;
+            atValid.push(wrap(implied - solarEphemeris(new Date(t0 + REPORT_VALID_H * HOUR)).l0Deg));
+            atMidnight.push(wrap(implied - solarEphemeris(new Date(t0)).l0Deg));
+        }
+        assert.ok(atValid.length >= 15, `${f}: enough on-disc rows (${atValid.length})`);
+        assert.ok(Math.abs(median(atValid)) < 1, `${f}: positions are valid at observed_date + ${REPORT_VALID_H} h (median ${median(atValid).toFixed(2)} deg)`);
+        assert.ok(Math.abs(median(atMidnight)) > 10, `${f}: negative control — 00 UT of the day misses by a day of rotation (${median(atMidnight).toFixed(2)} deg)`);
+        console.log(`MEASURE region_validity_${f.slice(-15, -5)} ${median(atValid).toFixed(2)} deg at +${REPORT_VALID_H} h, ${median(atMidnight).toFixed(2)} deg at 00 UT`);
+    }
+}
 assert.equal(r4120.complex, true, 'BGD is complex');
 assert.equal(regs[1].complex, false, 'A is not');
 near(r4120.pM, 0.35, 1e-12, 'probabilities read as fractions (feed-wide percent decision)');
@@ -75,10 +104,10 @@ assert.ok(latestRegions(Array.from({ length: 30 }, (_, i) => ({ region: 5000 + i
 
 // Carried forward: 12 h after the anchor is half a day of drift; sets within the day.
 const at = regionAt(r4120, r4120.anchorMs + 12 * HOUR);
-near(at.lonDeg, 78 + stonyhurstDriftDegPerDay(10) / 2, 1e-9, 'regionAt drifts at the synodic rate');
+near(at.lonDeg, wrap180(86 + stonyhurstDriftDegPerDay(10) / 2), 1e-9, 'regionAt drifts at the synodic rate');
 near(regionTurnRad(r4120, r4120.anchorMs + DAY), stonyhurstDriftDegPerDay(10) * Math.PI / 180, 1e-12, 'turn angle');
-const set = limbCrossingMs(r4120, NOW);
-assert.ok(set && set > NOW && set < NOW + OUTLOOK_HOURS * HOUR, 'a W78 region (at 00Z) sets inside the 24 h preview');
+const set = limbCrossingMs(r4120, r4120.anchorMs);
+assert.ok(set && set > r4120.anchorMs && set < r4120.anchorMs + OUTLOOK_HOURS * HOUR, 'a W86 region sets inside 24 h of its report');
 near(regionAt(r4120, set).lonDeg, 90, 1e-6, 'crossing is AT the limb');
 assert.equal(limbCrossingMs(regs[1], NOW), null, 'an E20 region does not set within a day');
 

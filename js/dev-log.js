@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'space-weather-live-sun', date: '2026-12-24', pr: null,
+      title: 'Space Weather dashboard: the Sun is today’s Sun', kind: 'improvement',
+      section: 'space-weather', icon: 'sun',
+      summary: 'The Sun on the Space Weather dashboard is now drawn from today’s observations: the latest NASA SDO image is laid onto the side of the Sun that faces Earth, with every numbered sunspot region, a structured corona, and flares shown where they happen. Open Solar Watch and switch between visible light, extreme ultraviolet and the magnetic map.',
+      highlights: [
+          'Three looks, each a real SDO image from the last few minutes: visible light (sunspots), extreme ultraviolet at 171 Å (coronal loops, with the corona you can see past the Sun’s edge), and the magnetic map (field toward us in orange, away in blue).',
+          'Every active region is ringed and named with its magnetic class and NOAA’s own chance of an M-class flare. Scrub the time bar and the surface turns at the Sun’s real rate, faster at the equator than near the poles.',
+          'A line under the look switch says what you are seeing: OBSERVED and which instrument, or MODEL when no image is available or the image is too old for the time you scrubbed to. The far side is always the model.',
+          'Fixed: the old Sun showed the SDO image mirrored east to west and at the wrong size, and tinted the whole near side blue. Sunspot regions were also drawn about 13° too far west on this page, the homepage Sun and the Orbit Precision Lab; they now sit on their own sunspots.',
+      ],
+      links: [{ href: 'space-weather.html' }] },
     { id: 'exoplanet-sky-from-the-ground', date: '2026-12-24', pr: null,
       title: 'Exoplanet Simulator: stand on the surface and look up', kind: 'layer',
       section: 'deep-space', icon: 'planet',

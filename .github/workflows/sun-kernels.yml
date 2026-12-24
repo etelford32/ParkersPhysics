@@ -20,6 +20,13 @@
 #   sun-coronagraph.mjs     SOHO/LASCO C2 + C3: measured geometry, occulter and
 #                           timestamp masks, per-frame level, C2 → C3 hand-over
 #   coronagraph-route.mjs   /api/solar/aia?channel=c2|c3 on a stubbed upstream
+#   stage-sun-fusion.mjs    the Stage's Sun (space-weather.html): SDO frames on
+#                           the Earth-facing hemisphere — west = image right,
+#                           B0, rotation carried per latitude, the AIA disc
+#                           seated from the HMI limb, the magnetogram read as
+#                           data; on REAL frames, each with its old bug as the
+#                           control. Browser half: tests/space-weather-sun.spec.js
+#                           (run locally: node scripts/ci-local.mjs --browser)
 #   + the gates that were already there: the observed disc, the off-limb ring
 #     (now with the detector-edge feather), SUVI geometry + route, the post
 #     chain, the volumetric corona, nanoflares, the flare DEM, HEK filaments,
@@ -39,6 +46,10 @@ on:
       - 'js/suvi-geometry.js'
       - 'js/lasco-sources.js'
       - 'js/hek-filaments.js'
+      - 'js/hero-sun*.js'
+      - 'js/stage/**'
+      - 'tests/hero-sun-*.mjs'
+      - 'tests/stage-*.mjs'
       - 'api/solar/**'
       - 'tests/sun-*.mjs'
       - 'tests/flare-*.mjs'
@@ -85,6 +96,11 @@ jobs:
         run: node tests/sun-post.mjs && node tests/corona-volumetric.mjs && node tests/sun-nanoflares.mjs
       - name: flares (DEM + geometry) + HEK filaments
         run: node tests/flare-dem.mjs && node tests/flare-geometry.mjs && node tests/hek-filaments.mjs
+      # The live Sun the homepage and the Stage (space-weather.html) share:
+      # where SWPC's region reports are valid (pinned on real snapshots), the
+      # flare flow, the Stage's model, and the SDO-frame fusion on real frames.
+      - name: live Sun (hero + Stage) + SDO fusion
+        run: node tests/hero-sun-model.mjs && node tests/hero-sun-flow.mjs && node tests/stage-model.mjs && node tests/stage-sun-fusion.mjs
       - name: pipeline registry
         run: node tests/pipeline-registry.mjs
       - name: real-frame thumbnails are current
