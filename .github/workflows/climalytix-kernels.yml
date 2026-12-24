@@ -205,6 +205,10 @@ on:
       - 'tests/earth-rain-model.mjs'
       - 'js/weather-derived.js'
       - 'tests/weather-derived.mjs'
+      - 'js/cloud-light.js'
+      - 'js/cloud-volume.js'
+      - 'js/earth-surface-light.js'
+      - 'tests/cloud-light.mjs'
       - 'data/precip/**'
       - 'tests/precip-*.mjs'
       - 'tests/fixtures/precip/**'
@@ -248,6 +252,8 @@ jobs:
           node tests/verdict-rain-model.mjs
           node tests/earth-rain-model.mjs
           node tests/weather-derived.mjs
+      - name: EarthView cloud light — slant paths vs quadrature, the generated GLSL
+        run: node tests/cloud-light.mjs
       - name: timeline model
         run: node tests/climalytix-timeline.mjs
       - name: archive route

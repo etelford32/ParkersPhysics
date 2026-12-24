@@ -21,7 +21,7 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 139 updates, logged sprint by sprint, last updated Dec 24, 2026, each with a link to open it.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 140 updates, logged sprint by sprint, last updated Dec 24, 2026, each with a link to open it.">
 <meta property="og:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: stand on the surface and look up.">
 <meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: stand on the surface and look up.">
 <!-- RD:HEAD:END -->
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>139</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 24, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>140</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 24, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,7 +120,7 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>25</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>12</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>49</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>14</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>25</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>12</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>50</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>14</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
 </header><div class="rd-entries"><article class="rd-entry" id="exoplanet-sky-from-the-ground" data-kind="layer" data-section="deep-space">
   <div class="rd-entry-date"><time datetime="2026-12-24">Dec 24</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
@@ -140,6 +140,16 @@
     <p class="rd-entry-summary">A switch, off by default, asks what Earth’s own plants would make of a planet’s climate: which biomes, how much growth, and what the land would look like. It is a what-if, not evidence of life.</p>
     <details class="rd-details"><summary>What changed <span class="rd-dim">(4)</span></summary><ul><li>Switched on, the globe grows foliage where the climate allows it, thinning in the cold and the dry season, and a Biomes card lists forests, grassland, tundra and desert as shares of the land.</li><li>Growth is scaled by the star’s usable light. Around a red dwarf it falls to a few percent of Earth’s, and you can choose whether the plants may use redder light.</li><li>The foliage colour is a guess from the star’s light: green under a Sun-like star, darker toward black under a red dwarf.</li><li>Checked on Earth-like test worlds with nothing fitted: land growth comes out at 650–810 grams per square metre a year, against about 800 on Earth.</li></ul></details>
     <div class="rd-links"><a class="rd-open rd-open-primary" href="exoplanet.html">Open Exoplanet Simulator <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="earthview-cloud-look" data-kind="improvement" data-section="earth-orbit">
+  <div class="rd-entry-date"><time datetime="2026-12-24">Dec 24</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.6 19a9.4 9.4 0 0 1 18.8 0"/><path d="M5.6 19a6.4 6.4 0 0 1 12.8 0"/><path d="M8.8 19a3.2 3.2 0 0 1 6.4 0"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-improvement">Improvement</span><span class="rd-section">Earth</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#earthview-cloud-look" class="rd-anchor" title="Link to this update">EarthView: 3-D clouds with real shape, sunset colour and a proper night side</a></h3>
+    <p class="rd-entry-summary">The 3-D clouds on EarthView have been redrawn. They are rounded, billowing bodies with shaded sides instead of flat rectangular patches, they stay detailed when you zoom in, and the light on them now follows the Sun: white at midday, gold then copper toward the terminator, faint blue at night, with city light glowing under cloud.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(6)</span></summary><ul><li>Cloud shapes no longer follow a square grid, and their sides are as structured as their tops, so a close-up shows towers and billows rather than streaks.</li><li>Finer cloud detail appears as you zoom in, down to about 4 km, and only at cloud edges: it never adds cloud the weather data does not show.</li><li>The Sun&#39;s colour on a cloud is worked out from the air its light crosses, so high cloud stays lit and pale after low cloud has gone red and dark.</li><li>At night clouds are a faint blue instead of a grey veil, and cloud over a city carries its lamp light.</li><li>The speckle in still frames is gone: the picture settles within about a third of a second once the view stops moving.</li><li>This applies on desktop graphics cards, where EarthView draws clouds in 3-D. Phones still get the flat cloud layer. The old look is at earth.html?cloudlook=legacy for comparison.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="earth.html">Open EarthView <span aria-hidden="true">&rarr;</span></a><a class="rd-pr" href="https://github.com/etelford32/ParkersPhysics/pull/1124" target="_blank" rel="noopener" title="The pull request that shipped this">PR #1124</a></div>
   </div>
 </article><article class="rd-entry" id="exoplanet-habitat-layer" data-kind="layer" data-section="deep-space">
   <div class="rd-entry-date"><time datetime="2026-12-23">Dec 23</time></div>

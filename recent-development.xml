@@ -39,6 +39,16 @@
     </item>
 
     <item>
+      <title>EarthView: 3-D clouds with real shape, sunset colour and a proper night side</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-cloud-look</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-cloud-look</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The 3-D clouds on EarthView have been redrawn. They are rounded, billowing bodies with shaded sides instead of flat rectangular patches, they stay detailed when you zoom in, and the light on them now follows the Sun: white at midday, gold then copper toward the terminator, faint blue at night, with city light glowing under cloud.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Cloud shapes no longer follow a square grid, and their sides are as structured as their tops, so a close-up shows towers and billows rather than streaks.&lt;/li&gt;&lt;li&gt;Finer cloud detail appears as you zoom in, down to about 4 km, and only at cloud edges: it never adds cloud the weather data does not show.&lt;/li&gt;&lt;li&gt;The Sun&amp;#39;s colour on a cloud is worked out from the air its light crosses, so high cloud stays lit and pale after low cloud has gone red and dark.&lt;/li&gt;&lt;li&gt;At night clouds are a faint blue instead of a grey veil, and cloud over a city carries its lamp light.&lt;/li&gt;&lt;li&gt;The speckle in still frames is gone: the picture settles within about a third of a second once the view stops moving.&lt;/li&gt;&lt;li&gt;This applies on desktop graphics cards, where EarthView draws clouds in 3-D. Phones still get the flat cloud layer. The old look is at earth.html?cloudlook=legacy for comparison.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: where liquid water could stand, and under how much light</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-habitat-layer</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-habitat-layer</guid>
@@ -506,16 +516,6 @@
       <category>Correctness fix</category>
       <category>Space Weather</category>
       <description>&lt;p&gt;Our forecast ledger matches each CME to the solar-wind shock seen at L1, one CME at a time, so a single shock could be credited to two or three CMEs at once. Those shared arrivals are now marked on the page and kept out of every arrival-time score until a person confirms which CME it was.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Fixed: the leaderboard averaged every claim, so one shock on 9 September, credited to three different CMEs, made our flux-rope model look about a day early on average. On arrivals with a shock of their own it is within 12 hours on all three, with a mean error of 6.7 hours.&lt;/li&gt;&lt;li&gt;Nothing is hidden: shared-shock arrivals stay in the record, are labelled &amp;quot;Shared shock at L1&amp;quot; with the CMEs they share it with, and still count for the magnetic-field scores. Each model on the leaderboard says how many arrivals were timed and how many were set aside.&lt;/li&gt;&lt;li&gt;The samples are small (two or three unique arrivals per model so far), so these timing numbers are still fragile. The count of shared arrivals is shown so you can judge that yourself.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Flux Rope Simulator: will this CME twist itself out of shape before it reaches Earth?</title>
-      <link>https://parkersphysics.com/recent-development.html#flux-rope-kink-stability</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#flux-rope-kink-stability</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;Every CME forecast now says how far the rope&amp;#39;s kink instability can grow on the way to Earth. A twisted magnetic rope can buckle into a corkscrew and turn, which would change the magnetic field it brings; the forecast assumes it arrives intact, and now checks that.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Built on recent research from NASA Goddard (Capellas Coderque, Balmaceda and Nieves-Chinchilla, 2026, and the 2020 study it extends): the growth rate of every way a twisted rope can buckle, worked out from the rope&amp;#39;s own magnetic structure. Our solver reproduces the published equations exactly and a classic threshold from 1962.&lt;/li&gt;&lt;li&gt;The answer for the CMEs we have fitted so far: the buckling grows too slowly in the solar wind to matter before Earth (at most about one e-folding against the 4–5 it needs). The forecast flags any ensemble member where that stops being true.&lt;/li&gt;&lt;li&gt;The Flux Rope Simulator has a new Kink stability panel: turn the twist and field up and watch the rope cross into the regime where its predicted orientation can no longer be trusted.&lt;/li&gt;&lt;li&gt;It is a check, not a change: the forecast fans and probabilities are exactly what they were. The rope density it assumes is recalled from the literature and the panel says so.&lt;/li&gt;&lt;li&gt;The live Compounding Watch carries it too: for every CME in flight, how far the kink can grow, re-weighted as real solar-wind data arrives. We checked it against all 30 forecasts our daily ledger has locked: none came close to the line, so it confirms those forecasts rather than changing them.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/flux-rope.html&quot;&gt;Open Flux Rope Simulator&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

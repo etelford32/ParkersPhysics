@@ -357,6 +357,15 @@ the same quantity, never a re-tuned one** (LOD plan §9.4).
 
 ### 6.1 Cloud lighting (the renderer work this plan adds)
 
+> **Status 2026-12-24: items 1 and 2 SHIPPED in the march, item 3 half.**
+> `js/cloud-light.js` (sun colour through the air above the cloud, twilight
+> sky, night floor, lamp light under cloud, air in front of the cloud) —
+> see `CLOUD_WIND_DEPTH_PLAN.md` §6.5, which also records the shape, detail
+> and frame-accumulation work done with it. Ground shadows now reach the mid
+> tier, not every tier; the terminator-aware shadow LENGTH is not built. The
+> gate is `tests/earth-cloud-look.spec.js` (legacy look as the control), not
+> the Lab-chroma case sketched below. Unseen on a GPU.
+
 The march's light model is physically shaped (HG dual lobe, Wrenninge
 octaves, powder, planet shadow) and was tuned at the terminator over a
 synthetic mosaic. Three things make clouds *read* as clouds and are not yet
