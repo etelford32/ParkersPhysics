@@ -95,6 +95,91 @@ export function shadowGrid(g, sun, { curvature = true, occluders = null } = {}) 
 }
 
 /**
+ * The terrain's horizon toward ONE azimuth at every node: the elevation angle (deg) of the
+ * highest ground along the ray, with the Earth's curvature — shadowGrid's ray, followed to the
+ * end instead of stopped at the first block, so the light can know by HOW MUCH the Sun clears
+ * (or misses) the ridge rather than only whether it does. With the Sun at altitude α > 0 a node
+ * is shaded exactly when its horizon exceeds α (the node gate holds the two to the same mask).
+ * Floored at `floorDeg` (default 0°, a flat or falling horizon): the march stops once no ground
+ * left in the grid could beat the floor, and a horizon below it is REPORTED as the floor. A
+ * caller that needs the angle only near the Sun passes a floor a few degrees under it — any
+ * floor below the Sun's altitude leaves the shaded/lit answer unchanged (gated) and cuts the
+ * march to roughly shadowGrid's cost. `refine` (default 8) re-reads the best step's
+ * neighbourhood at 1/8 of a step; `refine: 1` is shadowGrid's own march exactly (gated).
+ * EarthView's terrain rings (js/earth-terrain-light.js) turn it into a soft, per-pixel shadow.
+ * `steps` (default: every step, unlimited) is an increasing list of step multiples to march
+ * instead — a LOCAL, sparse horizon for EarthView's sky-view factor, whose outer rings supply
+ * the far one. (The refine pass is for the Sun's edge; pass `refine: 1` with it.)
+ * @returns {Float32Array} angle per node (row 0 = north), NaN where there is no terrain
+ */
+export function horizonGrid(g, azimuthDeg, { curvature = true, occluders = null, floorDeg = 0, refine = 8, steps = null } = {}) {
+    const n = g.nRows * g.nCols, out = new Float32Array(n);
+    const og = occluders ? { ...g, values: occluders } : g;
+    const at = sampler(og), zMax = gridMax(og);
+    const sAz = Math.sin(azimuthDeg * D2R), cAz = Math.cos(azimuthDeg * D2R);
+    const floorTan = Math.tan(Math.max(-89, Math.min(89, floorDeg)) * D2R);
+    for (let i = 0; i < g.nRows; i++) {
+        const { mx, my } = spacing(g, g.latN - i * g.dlat);
+        const step = Math.min(mx, my);
+        const di = -(cAz * step) / my, dj = (sAz * step) / mx;
+        for (let j = 0; j < g.nCols; j++) {
+            const k = i * g.nCols + j, z0 = g.values[k];
+            if (!Number.isFinite(z0)) { out[k] = NaN; continue; }
+            let best = floorTan, bestS = 0;                  // tan of the best angle so far, and where
+            const tanAt = (s) => {
+                const fi = i + s * di, fj = j + s * dj;
+                if (fi < 0 || fj < 0 || fi > g.nRows - 1 || fj > g.nCols - 1) return -Infinity;
+                const z = at(fi, fj), d = s * step;
+                return Number.isNaN(z) ? -Infinity : (z - z0 - (curvature ? d * d / (2 * R_EARTH) : 0)) / d;
+            };
+            for (let q = 1; steps ? q <= steps.length : true; q++) {
+                const s = steps ? steps[q - 1] : q;   // `steps`: a LOCAL, sparse march (EarthView's sky view)
+                const d = s * step;
+                if ((zMax - z0) / d <= best) break;          // nothing left in the grid can beat it
+                const fi = i + s * di, fj = j + s * dj;
+                if (fi < 0 || fj < 0 || fi > g.nRows - 1 || fj > g.nCols - 1) break;
+                const t = tanAt(s);
+                if (t > best) { best = t; bestS = s; }
+            }
+            // REFINE the winner: the steps are a whole cell apart, so on a ridge whose crest
+            // falls between two of them the march reads it up to a cell short or long — at a low
+            // Sun that moves the shadow's far edge by up to a cell, node by node, which draws a
+            // sawtooth no per-pixel interpolation can remove (measured: the browser gate's cliff).
+            // `refine` sub-steps either side of the best step find the crest to 1/refine of a step.
+            if (refine > 1 && bestS > 0) {
+                for (let q = -refine + 1; q < refine; q++) {
+                    if (q === 0) continue;
+                    const s = bestS + q / refine;
+                    if (s < 1) continue;            // the march never looks nearer than a step (the node's own facet)
+                    const t = tanAt(s);
+                    if (t > best) best = t;
+                }
+            }
+            out[k] = Math.atan(best) * R2D;
+        }
+    }
+    return out;
+}
+
+/**
+ * The share of the Sun's disc above a straight horizon whose angle is `marginDeg` BELOW the
+ * Sun's centre (negative: the centre is behind the ridge). Exact for a uniform disc of angular
+ * radius `rDeg` (0.2665° — the mean solar radius) cut by a straight edge; no limb darkening.
+ * EarthView's terrain shader carries the GLSL twin (SUN_DISC_GLSL), transliterated by the gate.
+ */
+export const SUN_RADIUS_DEG = 0.2665;
+export function sunDiscVisible(marginDeg, rDeg = SUN_RADIUS_DEG) {
+    const x = Math.max(-1, Math.min(1, marginDeg / rDeg));
+    return 0.5 + (x * Math.sqrt(1 - x * x) + Math.asin(x)) / Math.PI;
+}
+export const SUN_DISC_GLSL = /* glsl */`
+float sunDiscVisible(float marginDeg) {
+    float x = clamp(marginDeg / ${SUN_RADIUS_DEG.toFixed(4)}, -1.0, 1.0);
+    return 0.5 + (x * sqrt(1.0 - x * x) + asin(x)) / 3.14159265;
+}
+`;
+
+/**
  * The terrain horizon around (lat, lon): elevation angle (deg) of the highest
  * ground along each azimuth, seen from `eyeM` above the surface.
  * @returns {{ azStepDeg:number, angles:Float32Array, reachKm:Float32Array, groundM:number }|null}

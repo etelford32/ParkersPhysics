@@ -1,0 +1,42 @@
+{
+ "source": "esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map",
+ "fetched": "2026-12-22",
+ "tile": {
+  "z": 12,
+  "x": 852,
+  "y": 1557
+ },
+ "note": "REAL byte ranges of ESA WorldCover v200 (CC BY 4.0) read by WorldCoverReader for this tile; never hand-edit",
+ "ranges": [
+  {
+   "file": "ESA_WorldCover_10m_2021_v200_N39W108_Map.tif",
+   "start": 0,
+   "length": 65536,
+   "at": 0
+  },
+  {
+   "file": "ESA_WorldCover_10m_2021_v200_N39W108_Map.tif",
+   "start": 73726196,
+   "length": 43489,
+   "at": 65536
+  },
+  {
+   "file": "ESA_WorldCover_10m_2021_v200_N39W108_Map.tif",
+   "start": 72016300,
+   "length": 77029,
+   "at": 109025
+  },
+  {
+   "file": "ESA_WorldCover_10m_2021_v200_N39W108_Map.tif",
+   "start": 73769693,
+   "length": 61823,
+   "at": 186054
+  },
+  {
+   "file": "ESA_WorldCover_10m_2021_v200_N39W108_Map.tif",
+   "start": 72093337,
+   "length": 98992,
+   "at": 247877
+  }
+ ]
+}

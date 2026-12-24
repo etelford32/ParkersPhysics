@@ -57,6 +57,7 @@ globalThis.createImageBitmap = async (blob) => ({ url: blob.url });
 const {
     tileSpanDeg, tilesAcross, tilesDown, buildTileUrl,
     zoomForSpan, planInset, stitchTiles, GIBS_LAYERS, EarthDetailInset,
+    layerTime, maskNoData, NO_DATA_MAX, DAILY_FALLBACK_DAYS,
 } = await import('../js/earth-detail-inset.js');
 
 let pass = 0, fail = 0;
@@ -99,11 +100,44 @@ await check('zoomForSpan: clamps to [0, maxLevel], deeper for tighter spans', ()
     assert.ok(45 / tileSpanDeg(z45) <= 4.01, 'span fits the tile budget');
 });
 
-await check('buildTileUrl: GIBS REST shape', () => {
-    const url = buildTileUrl(GIBS_LAYERS.imagery, 6, 13, 36);
+await check('buildTileUrl: GIBS REST shape (daily layer asks for the last COMPLETE UTC day)', () => {
+    const now = Date.UTC(2026, 11, 20, 20, 38);          // the owner's black-ground screenshot
+    const url = buildTileUrl(GIBS_LAYERS.imagery, 6, 13, 36, now);
     assert.equal(url,
         'https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/'
-        + 'VIIRS_SNPP_CorrectedReflectance_TrueColor/default/default/250m/6/13/36.jpg');
+        + 'VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/2026-12-19/250m/6/13/36.jpg');
+    // Negative control: 'default' is GIBS's newest day, i.e. today, half imaged.
+    assert.notEqual(layerTime(GIBS_LAYERS.imagery, now), 'default');
+    // Just after midnight UTC the previous day is still the complete one.
+    assert.equal(layerTime(GIBS_LAYERS.imagery, Date.UTC(2027, 0, 1, 0, 1)), '2026-12-31');
+    // Static layers are unchanged.
+    assert.equal(layerTime(GIBS_LAYERS.blueMarble, now), 'default');
+    assert.equal(layerTime(GIBS_LAYERS.topology, now), 'default');
+    // A day not yet published falls back one day (the stitch retries on a 404).
+    assert.match(buildTileUrl(GIBS_LAYERS.imagery, 6, 13, 36, now, 2), /\/default\/2026-12-18\//);
+    assert.equal(DAILY_FALLBACK_DAYS, 2);
+    // Suomi-NPP's VIIRS layer ENDS on 2026-11-02 in GIBS's own capabilities (read
+    // 2026-12-20; its tile over Oklahoma that day is 100 % black): never again.
+    assert.doesNotMatch(GIBS_LAYERS.imagery.id, /SNPP/);
+});
+
+await check('maskNoData: black no-data pixels become transparent, imagery stays opaque', () => {
+    // 4 pixels: no-data black, JPEG-noise black, a dark ocean pixel, a bright land pixel.
+    const px = new Uint8ClampedArray([0,0,0,255,  5,3,6,255,  9,22,48,255,  180,150,110,255]);
+    const cov = maskNoData(px);
+    assert.equal(cov, 0.5);
+    assert.deepEqual([...px.slice(0, 8)], [0,0,0,0, 0,0,0,0]);
+    assert.deepEqual([...px.slice(8)], [9,22,48,255, 180,150,110,255], 'real pixels untouched');
+    // A pixel with ONE channel above the ceiling is data (a deep-blue sea).
+    const sea = new Uint8ClampedArray([2,3,NO_DATA_MAX + 1,255]);
+    assert.equal(maskNoData(sea), 1);
+    assert.equal(sea[3], 255);
+});
+
+await check('only the swath layer is masked; static layers are drawn as they come', () => {
+    assert.equal(GIBS_LAYERS.imagery.noDataMask, true);
+    assert.ok(!GIBS_LAYERS.blueMarble.noDataMask);
+    assert.ok(!GIBS_LAYERS.topology.noDataMask, 'shaded relief has real black (deep shadow)');
 });
 
 await check('planInset: inactive for wide footprints', () => {

@@ -41,7 +41,7 @@ export const GLO30_ATTRIBUTION =
     'Copernicus DEM GLO-30 — produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved';
 export const HEADER_BYTES = 16384;       // the IFDs and their arrays sit in the file's first ~1.3 KB
 
-const TAG = { W: 256, H: 257, BITS: 258, COMP: 259, PRED: 317, TW: 322, TH: 323, OFFS: 324, COUNTS: 325, FMT: 339,
+const TAG = { W: 256, H: 257, BITS: 258, COMP: 259, SPP: 277, PRED: 317, TW: 322, TH: 323, OFFS: 324, COUNTS: 325, FMT: 339,
     SCALE: 33550, TIE: 33922, GEOKEYS: 34735, NODATA: 42113 };
 const TYPE_SIZE = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 11: 4, 12: 8, 16: 8 };
 
@@ -61,11 +61,10 @@ const wrapLon0 = (lon0) => ((lon0 + 180) % 360 + 360) % 360 - 180;
 /**
  * Parse a classic little-endian TIFF's IFD chain. `bytes` must hold the
  * header region (HEADER_BYTES is plenty for GLO-30). Returns the levels
- * (full resolution first) with their tile tables, and the georeference.
- * Throws on anything this reader does not understand — a wrong height is
- * worse than no height.
+ * (full resolution first) with their tile tables and raw tags. Throws on a
+ * file that is not tiled or not DEFLATE — never guesses.
  */
-export function parseCog(bytes) {
+export function parseTiffIfds(bytes) {
     const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     if (u8[0] !== 0x49 || u8[1] !== 0x49 || dv.getUint16(2, true) !== 42) throw new Error('not a little-endian classic TIFF');
@@ -94,16 +93,31 @@ export function parseCog(bytes) {
             width: tags[TAG.W][0], height: tags[TAG.H][0],
             tileW: tags[TAG.TW]?.[0], tileH: tags[TAG.TH]?.[0],
             bits: tags[TAG.BITS]?.[0], compression: tags[TAG.COMP]?.[0], predictor: tags[TAG.PRED]?.[0] ?? 1,
-            format: tags[TAG.FMT]?.[0] ?? 1, offsets: tags[TAG.OFFS], counts: tags[TAG.COUNTS], tags,
+            format: tags[TAG.FMT]?.[0] ?? 1, spp: tags[TAG.SPP]?.[0] ?? 1,
+            offsets: tags[TAG.OFFS], counts: tags[TAG.COUNTS], tags,
         };
         if (!lv.tileW || !lv.offsets || !lv.counts) throw new Error('not a tiled TIFF');
-        if (lv.bits !== 32 || lv.format !== 3) throw new Error('expected float32 samples');
         if (lv.compression !== 8 && lv.compression !== 32946) throw new Error(`compression ${lv.compression} not supported`);
-        if (lv.predictor !== 1 && lv.predictor !== 3) throw new Error(`predictor ${lv.predictor} not supported`);
         lv.tilesAcross = Math.ceil(lv.width / lv.tileW);
         lv.tilesDown = Math.ceil(lv.height / lv.tileH);
         levels.push(lv);
         ifd = dv.getUint32(ifd + 2 + 12 * n, true);
+    }
+    if (!levels.length) throw new Error('no images');
+    return levels;
+}
+
+/**
+ * Parse a GLO-30 COG: the IFD chain (`parseTiffIfds`, shared with the
+ * Sentinel-2 reader in js/s2-mosaic.js), then the float32 checks and the
+ * geographic georeference. Throws on anything this reader does not
+ * understand — a wrong height is worse than no height.
+ */
+export function parseCog(bytes) {
+    const levels = parseTiffIfds(bytes);
+    for (const lv of levels) {
+        if (lv.bits !== 32 || lv.format !== 3) throw new Error('expected float32 samples');
+        if (lv.predictor !== 1 && lv.predictor !== 3) throw new Error(`predictor ${lv.predictor} not supported`);
     }
     const t0 = levels[0].tags;
     const scale = t0[TAG.SCALE], tie = t0[TAG.TIE], keys = t0[TAG.GEOKEYS];
@@ -380,9 +394,35 @@ export function crc32(bytes, crc = 0xffffffff) {
     return crc;
 }
 
-export function encodePng(rgba, w, h, deflate) {
-    const raw = new Uint8Array(h * (w * 4 + 1));
-    for (let r = 0; r < h; r++) raw.set(rgba.subarray(r * w * 4, (r + 1) * w * 4), r * (w * 4 + 1) + 1);
+export function encodePng(rgba, w, h, deflate, { paeth = false, rgbIfOpaque = false } = {}) {
+    // Options (off by default, so every existing caller's bytes are unchanged):
+    //  · rgbIfOpaque — a tile with no transparent pixel is written as RGB (¼ smaller);
+    //  · paeth — PNG filter 4 on every row (photographs compress ~30 % better).
+    let ch = 4;
+    if (rgbIfOpaque) {
+        let opaque = true;
+        for (let i = 3; i < rgba.length; i += 4) if (rgba[i] !== 255) { opaque = false; break; }
+        if (opaque) ch = 3;
+    }
+    const stride = w * ch;
+    const px = ch === 4 ? rgba : (() => {
+        const o = new Uint8Array(w * h * 3);
+        for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) { o[j] = rgba[i]; o[j + 1] = rgba[i + 1]; o[j + 2] = rgba[i + 2]; }
+        return o;
+    })();
+    const raw = new Uint8Array(h * (stride + 1));
+    for (let r = 0; r < h; r++) {
+        const o = r * (stride + 1), cur = px.subarray(r * stride, (r + 1) * stride);
+        if (!paeth) { raw.set(cur, o + 1); continue; }
+        raw[o] = 4;
+        const prev = r ? px.subarray((r - 1) * stride, r * stride) : null;
+        for (let i = 0; i < stride; i++) {
+            const a = i >= ch ? cur[i - ch] : 0, b = prev ? prev[i] : 0, c = prev && i >= ch ? prev[i - ch] : 0;
+            const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+            const pred = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+            raw[o + 1 + i] = (cur[i] - pred) & 255;
+        }
+    }
     const idat = deflate(raw);
     const chunk = (type, data) => {
         const out = new Uint8Array(12 + data.length), dv = new DataView(out.buffer);
@@ -393,7 +433,7 @@ export function encodePng(rgba, w, h, deflate) {
         return out;
     };
     const ihdr = new Uint8Array(13), dv = new DataView(ihdr.buffer);
-    dv.setUint32(0, w); dv.setUint32(4, h); ihdr[8] = 8; ihdr[9] = 6;
+    dv.setUint32(0, w); dv.setUint32(4, h); ihdr[8] = 8; ihdr[9] = ch === 4 ? 6 : 2;
     const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', idat), chunk('IEND', new Uint8Array(0))];
     const out = new Uint8Array(parts.reduce((a, p) => a + p.length, 0));
     let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }

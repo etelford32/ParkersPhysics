@@ -1,0 +1,98 @@
+name: s2-showcase
+
+# Bake EarthView's 10 m Sentinel-2 SHOWCASE places into R2 at the start of
+# every two-week period, so their first visitor does not wait ~15 s a tile
+# (EARTHVIEW_TERRAIN_ZOOM_PLAN.md Phase 2, slice 2). Places and the tiles each
+# needs: js/s2-showcase.js (PURE, gated by tests/s2-showcase.mjs). Building and
+# keeping a tile: api/_lib/s2-tile.js — the route's OWN code, so a baked tile
+# is byte-for-byte what /api/imagery/s2 would have built on first view.
+#
+# WHAT IT READS: sentinel-cogs on AWS (Sentinel-2 L2A COGs, public, no key).
+# WHAT IT WRITES: R2 only, under imagery/s2/v1/<period>/… — never a commit.
+#
+# SECRETS: the same four repository secrets the Climalytix ingest uses
+# (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET) — the
+# values the Vercel project uses; Vercel's environment is not visible here.
+#
+# A BAKE THAT KEEPS NOTHING IS RED (the Climalytix ingest's first week): the
+# script runs with --require-r2 (exit 4 without the secrets), round-trips one
+# object before building, and finally asks PRODUCTION for one baked tile and
+# fails unless it comes back from R2 — the job's bucket and the site's bucket
+# are two configurations and only that step compares them.
+#
+# WHEN: a period is the 1st or 16th (its window is the 75 days before it) and
+# the route serves it from the next day on, so the bake runs on the 2nd and
+# 17th. A tile already kept is skipped, so a re-run costs a HEAD per tile.
+# Measured 2026-12-21 (Giza, 67 tiles, 4 at a time): ~5–8 s a tile.
+
+on:
+  schedule:
+    - cron: '17 6 2,17 * *'
+  workflow_dispatch:
+    inputs:
+      places:
+        description: 'Comma-separated place ids (empty = all; see js/s2-showcase.js)'
+        required: false
+        default: ''
+      period:
+        description: 'Period YYYY-MM-01 or YYYY-MM-16 (empty = the current one)'
+        required: false
+        default: ''
+      check_site:
+        description: 'Ask production for a baked tile afterwards'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s2-showcase
+  cancel-in-progress: false
+
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Gate first
+        run: node tests/s2-mosaic.mjs && node tests/s2-showcase.mjs
+      - name: Bake
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID || vars.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID || vars.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY || vars.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET || vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT || vars.R2_ENDPOINT }}
+          PLACES: ${{ inputs.places }}
+          PERIOD: ${{ inputs.period }}
+          CHECK: ${{ github.event_name == 'schedule' || inputs.check_site }}
+        run: |
+          args="--require-r2 --concurrency 4 --report $RUNNER_TEMP/s2-showcase.json"
+          [ -n "$PLACES" ] && args="$args --places $PLACES"
+          [ -n "$PERIOD" ] && args="$args --period $PERIOD"
+          [ "$CHECK" = "true" ] && args="$args --check-base https://www.parkersphysics.com"
+          set +e
+          node scripts/build-s2-showcase.mjs $args
+          code=$?
+          set -e
+          case "$code" in
+            0) ;;
+            2) echo "::error title=s2-showcase bad input::Unknown place id or a period that has not ended." ;;
+            3) echo "::error title=s2-showcase too many failures::More than 10 % of tiles failed to build or keep; see the log. Failed tiles are built on first view instead." ;;
+            4) echo "::error title=s2-showcase cannot write to R2::Set the repository secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET to the values the Vercel project uses, with a token that may write objects. Nothing was kept." ;;
+            5) echo "::error title=s2-showcase not served by the site::The tiles were kept, but production built a baked tile again instead of reading it from R2 — the site's bucket is not the one this job wrote, or /api/imagery/s2 is not deployed." ;;
+            *) echo "::error title=s2-showcase crashed::exit $code — see the log." ;;
+          esac
+          exit "$code"
+      - name: Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s2-showcase-report
+          path: ${{ runner.temp }}/s2-showcase.json
+          if-no-files-found: ignore

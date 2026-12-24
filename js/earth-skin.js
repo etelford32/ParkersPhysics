@@ -32,6 +32,8 @@ import { buildTempLUTPixels, TEMP_RAMP_STOPS, TEMP_LUT_SIZE } from './temp-ramp.
 import { EARTH_LIGHT_GLSL } from './earth-surface-light.js';
 import { SAT_DETAIL_GLSL } from './cloud-mosaic-core.js';
 import { OVATION_DISPLAY_GLSL_EARTH } from './ovation-grid.js';
+import { CLOUD_SHADOW } from './cloud-shadow.js';
+import { EARTH_SKY_GLSL } from './earth-sky.js';
 import { CLOUD_BASE_GLSL, CLOUD_UNDERSIDE_GLSL, DECK_SHELL_GLSL } from './weather-derived.js';
 
 // ── Version-pinned CDN — avoids broken URLs from three-globe package updates ──
@@ -148,13 +150,40 @@ uniform sampler2D u_detail;         // stitched GIBS imagery window
 uniform highp vec4  u_detail_bounds; // lonMin, latMin, lonSpan, latSpan (degrees)
 uniform float u_detail_on;
 
+#ifdef EARTH_FINE_IMAGERY
+// The 30 m tier (js/hls-composite.js): a per-pixel median of recent HLS looks,
+// drawn OVER the VIIRS window. Alpha is coverage (too few looks ⇒ 0, the coarser
+// imagery shows). It takes the shaded-relief inset's sampler slot: the terrain
+// patch's program already binds 16 samplers, the WebGL2 minimum (measured
+// 2026-12-21), so the two windows are compiled one-or-the-other.
+uniform sampler2D u_fine;
+uniform highp vec4  u_fine_bounds;
+uniform float u_fine_on;
+vec3 fineBlendDay(vec3 col, vec2 uv) {
+    if (u_fine_on < 0.5) return col;
+    vec2 uvF = insetUV(uv, u_fine_bounds);
+    float wgt = insetWeight(uvF);
+    if (wgt < 0.001) return col;
+    vec4 f = texture2D(u_fine, uvF);       // premultiplied, like u_detail
+    return col * (1.0 - wgt * f.a) + wgt * f.rgb;
+}
+#endif
+
 // Blend the imagery inset over the global day-texture colour.
 vec3 detailBlendDay(vec3 dayCol, vec2 uv) {
     if (u_detail_on < 0.5) return dayCol;
     vec2 uvD = insetUV(uv, u_detail_bounds);
     float wgt = insetWeight(uvD);
     if (wgt < 0.001) return dayCol;
-    return mix(dayCol, texture2D(u_detail, uvD).rgb, wgt);
+    // PREMULTIPLIED: alpha is the stitch's COVERAGE (js/earth-detail-inset.js
+    // maskNoData) — a no-data pixel is (0,0,0,0) and shows the base map. Where the
+    // tile is opaque (a = 1) this is exactly mix(dayCol, rgb, wgt), as before.
+    vec4 det = texture2D(u_detail, uvD);
+    vec3 col = dayCol * (1.0 - wgt * det.a) + wgt * det.rgb;
+#ifdef EARTH_FINE_IMAGERY
+    col = fineBlendDay(col, uv);
+#endif
+    return col;
 }
 `;
 
@@ -162,7 +191,9 @@ vec3 detailBlendDay(vec3 dayCol, vec2 uv) {
 // window drives the existing bump pass harder at close range, where the
 // 0.176°/texel global height map has no sub-synoptic relief left to give.
 const TOPO_GLSL = /* glsl */`
+#ifndef EARTH_FINE_IMAGERY
 uniform sampler2D u_topo_detail;          // stitched GIBS shaded-relief window
+#endif
 uniform highp vec4  u_topo_detail_bounds; // lonMin, latMin, lonSpan, latSpan (degrees)
 uniform float u_topo_detail_on;
 uniform vec2  u_topo_detail_texel;        // (1/canvasW, 1/canvasH)
@@ -210,6 +241,7 @@ vec2 topoGradient(vec2 uv) {
     float hDx = (texture2D(u_topology, uv + vec2(tt.x, 0.0)).r - hC) * tk.x;
     float hDy = (texture2D(u_topology, uv + vec2(0.0, tt.y)).r - hC) * tk.y;
 #endif
+#ifndef EARTH_FINE_IMAGERY
     if (u_topo_detail_on > 0.5) {
         vec2 uvT = insetUV(uv, u_topo_detail_bounds);
         float wgt = insetWeight(uvT);
@@ -241,6 +273,7 @@ vec2 topoGradient(vec2 uv) {
             hDy = mix(hDy, clamp(tDy * ky * TOPO_DETAIL_BOOST, -0.06, 0.06), wgt);
         }
     }
+#endif
     return vec2(hDx, hDy);
 }
 `;
@@ -314,7 +347,20 @@ varying vec3 vWorldPos;
 uniform float u_terrain_light;     // 1 = DEM light on, 0 = the globe's bump (A/B, control)
 varying vec3  vDemN;               // world-space slope normal
 varying float vDemGW;              // 1 where the vertex has a real-elevation slope
-varying float vTerrShadow;         // 1 where a ridge blocks the Sun
+varying float vTerrShadow;         // 1 where a ridge blocks the Sun (per vertex — the A/B)
+// SOFT SHADOWS (plan 4.2): the Sun's altitude above the terrain's horizon toward it (deg),
+// interpolated per pixel and turned into the visible share of the Sun's disc by
+// sunDiscVisible() (js/climalytix/sun-terrain.js SUN_DISC_GLSL, which the patch prepends).
+varying float vSunMargin;
+uniform float u_soft_shadow;       // 1 = the disc share per pixel, 0 = the 0/1 per-vertex mask (A/B)
+// The finest rings' margin marched on the DETAIL grid (plan 4.2 slice 3), 16 bits in B/A of the
+// material texture u_tmat (fineMargin, FINE_MARGIN_GLSL from js/earth-terrain-light.js).
+uniform float u_tshd_on;
+uniform float u_fine_shd_on;
+// The share of the sky the terrain leaves this ground (plan 4.2; js/earth-terrain-light.js
+// skyViewRings): it scales the diffuse skylight only — 1 on open flat ground.
+varying float vSkyView;
+uniform float u_ao_on;
 // Modelled drainage (js/earth-drainage.js: the Mars flow code on the patch's heights),
 // channel coverage in .a over the footprint. Drawn as WATER: river albedo + the glint path.
 uniform sampler2D u_river;
@@ -332,6 +378,23 @@ uniform sampler2D u_tdet_p;       // the parent ring's
 uniform float u_tdet_pcells;
 uniform vec4  u_tdet_pa;          // child uv → parent uv: (sx, sy, ox, oy)
 uniform float u_tdet_pon;         // 1 = the parent's texture is there to blend into
+// LAND COVER (plan 4.4, js/worldcover.js): the detail texture's ALPHA is ESA WorldCover's 10 m
+// water fraction where it knows the ground (≤ 1) and 2 where it does not; wcAlphaWater() (the
+// patch prepends WC_ALPHA_GLSL) puts it in place of the globe's 20 km mask. u_wc_on is the A/B.
+uniform float u_wc_on;
+// FOREST AND SNOW SCATTERING (plan 4.4 slice 2, js/earth-canopy-brdf.js): WorldCover's tree and
+// permanent snow/ice fractions (R, G) on the detail grid, and the kernel-driven BRDF factor
+// canopySurfaceFactor() (CANOPY_BRDF_GLSL, which the patch prepends) — R(view)/R(nadir) under the
+// same Sun, so straight down it is exactly 1 and the imagery is as published.
+uniform sampler2D u_tmat;
+uniform float u_tmat_has;          // 1 = this ring has its material texture (and detail is on)
+uniform float u_mat_on;            // 1 = the BRDF, 0 = Lambert (A/B, the browser control)
+// THE WATER BY ITS DEPTH (plan 3.4, js/earth-water-depth.js): the sea-floor depth under drawn sea
+// level, per vertex. The photo shows the floor through the water from straight above; at an angle
+// the floor's light fades toward optically deep water by waterUpwellRatio() (WATER_DEPTH_GLSL,
+// which the patch prepends) — exactly 1 at nadir. The surface (glint, sky) stays at sea level.
+varying float vBathy;
+uniform float u_bathy_on;
 varying float vMorph;               // TERRAIN_VERT's morph alpha (0 at the viewer, 1 on the ring's edge)
 varying vec3  vTEastW;              // world east / north tangents (the vertex normal's own frame)
 varying vec3  vTNorthW;
@@ -427,6 +490,45 @@ float cloudShadowShade(vec3 N_sphere) {
     return shade;
 }
 
+#ifdef EARTH_SKY_INSIDE
+// ── The haze in front of the ground seen from INSIDE the atmosphere (plan 4.1,
+// js/earth-sky.js). u_ap_inside is the page's camera-altitude weight: 1 below
+// 60 km, 0 above 100 km, where the orbit rule (elBeamRel / elPathRadiance of the
+// view angle at the ground) is unchanged.
+uniform float u_ap_inside;
+${EARTH_SKY_GLSL}
+#endif
+
+#ifdef EARTH_CLOUD_SHADOW_MAP
+// ── Cloud shadows from the cloud field (plan 4.3, js/cloud-shadow-map.js) ──
+// The Sun's beam transmittance exp(-tau) from this ground point up through
+// the cloud VOLUME's own field, marched in real km by a separate pass over a
+// window round the camera. Beyond the window the globe keeps the legacy model
+// shade (feathered in); the terrain patch never reaches past it, and it
+// compiles WITHOUT the legacy shade so its three samplers are not bound.
+uniform sampler2D u_cshadow;
+uniform highp vec4 u_cs_bounds;   // lonMin, latMin, lonSpan, latSpan (degrees)
+uniform float u_cs_on;
+float cloudBeamTransmittance(vec3 N_sphere) {
+    float w = 0.0, Tm = 1.0;
+    if (u_cs_on > 0.5) {
+        vec2 uvP = insetUV(normalToUV(N_sphere), u_cs_bounds);
+        vec2 e   = min(uvP, 1.0 - uvP);
+        if (u_cs_bounds.z >= 359.9) e.x = 1.0;   // a full-longitude window has no east/west edge
+        // …and a pole is not an edge (js/cloud-shadow.js boxWeight).
+        e.y = min(u_cs_bounds.y <= -89.99 ? 1.0 : uvP.y, u_cs_bounds.y + u_cs_bounds.w >= 89.99 ? 1.0 : 1.0 - uvP.y);
+        w = smoothstep(0.0, ${CLOUD_SHADOW.feather.toFixed(2)}, min(e.x, e.y));
+        if (w > 0.001) Tm = texture2D(u_cshadow, uvP).r;
+    }
+#ifdef EARTH_TERRAIN_DEM
+    return mix(1.0, Tm, w);
+#else
+    if (w > 0.999) return Tm;
+    return mix(1.0 - EL_CLOUD_SHADOW * cloudShadowShade(N_sphere), Tm, w);
+#endif
+}
+#endif
+
 void main() {
     // Reconstruct equirectangular UV from the INTERPOLATED surface normal
     // instead of trusting the mesh uv attribute. On stock SphereGeometry
@@ -479,10 +581,12 @@ void main() {
     // Per pixel where the detail texture has a slope: the GLSL twin of terrainNormal again,
     // n = normalize(up − gx·east − gy·north) — the TRUE slope, at the texture's resolution.
     vec3  demN = normalize(vDemN);
+    float wcA  = 2.0;                   // land cover: 2 = none known here
     if (u_tdet_on > 0.5) {
         vec4  gO = texture2D(u_tdet, detailTexel(vPatchUv, u_tdet_cells));
         vec4  gP = texture2D(u_tdet_p, detailTexel(vPatchUv * u_tdet_pa.xy + u_tdet_pa.zw, u_tdet_pcells));
         vec3  g  = mix(gO.xyz, gP.xyz, vMorph * u_tdet_pon);
+        wcA = mix(gO.w, gP.w, vMorph * u_tdet_pon);
         // No parent texture yet: hand the band over to the (morphing) vertex slope instead, so the
         // ring's edge still matches the ring outside it.
         g.z *= 1.0 - vMorph * (1.0 - u_tdet_pon);
@@ -510,24 +614,61 @@ void main() {
     // coarsest mip — a vertical line down the Pacific.
     vec2  vUvT   = normalToUVMip(N_sphere);
     float water  = texture2D(u_specular, vUvT).r;
+#ifdef EARTH_TERRAIN_DEM
+    // WorldCover's 10 m water where it knows the ground; the globe's mask everywhere else.
+    if (u_wc_on > 0.5) water = wcAlphaWater(wcA, water);
+#endif
     vec3 albedo = texture2D(u_day, vUvT).rgb;
     albedo = mix(albedo, EL_DEEP_OCEAN, EL_SEAFLOOR_FADE * water);
     albedo = detailBlendDay(albedo, vUv);
 #ifdef EARTH_TERRAIN_DEM
+    if (u_bathy_on > 0.5 && vBathy > 0.0) {
+        vec3 tUp = waterUpwellRatio(vBathy, max(dot(N_base, V), 0.0));
+        albedo = mix(albedo, mix(EL_DEEP_OCEAN, albedo, tUp), water);
+    }
     float river = texture2D(u_river, vPatchUv).a * u_river_on;
     albedo = mix(albedo, RIVER_ALBEDO, river);
     water  = max(water, river);
 #endif
 
+#ifdef EARTH_CLOUD_SHADOW_MAP
+    float block = cloudBeamTransmittance(N_sphere);
+#else
     float block = 1.0 - EL_CLOUD_SHADOW * cloudShadowShade(N_sphere);
+#endif
 #ifdef EARTH_TERRAIN_DEM
     // A ridge between this ground and the Sun takes the direct beam (and the
     // glint on a shaded lake); the sky still lights it.
-    block *= 1.0 - vTerrShadow * u_terrain_light;
+    float tShade = u_soft_shadow > 0.5 ? 1.0 - sunDiscVisible(vSunMargin) : vTerrShadow;
+    if (u_soft_shadow > 0.5 && u_tshd_on * u_fine_shd_on > 0.5) {
+        // Finer than the mesh; it hands over to the vertex margin across the morph band, as the
+        // detail slope does, so the ring meets the next coarser one on the same shadow.
+        float fm = fineMargin(texture2D(u_tmat, detailTexel(vPatchUv, u_tdet_cells)).ba);
+        tShade = mix(1.0 - sunDiscVisible(fm), tShade, vMorph);
+    }
+    block *= 1.0 - tShade * u_terrain_light;
 #endif
     vec3  beam  = elBeamRel(muS);
     vec3  sky   = elSkyIrradiance(muS);
-    vec3  base  = albedo * (beam * mu0 * block + sky);
+    float brdf  = 1.0;
+#ifdef EARTH_TERRAIN_DEM
+    sky *= mix(1.0, clamp(vSkyView, 0.0, 1.0), u_ao_on * u_terrain_light);
+#endif
+#ifdef EARTH_TERRAIN_DEM
+    // A canopy is a volume of leaves, not paint: brighter with the Sun behind the camera, darker
+    // looking toward it. The angles are taken about the TERRAIN normal; φ is the azimuth between
+    // the Sun and the camera on that ground's tangent plane (0 = the camera on the Sun's side).
+    if (u_tmat_has * u_mat_on > 0.5) {
+        vec2  tsn = texture2D(u_tmat, detailTexel(vPatchUv, u_tdet_cells)).rg;
+        vec3  lp  = L - N * dot(N, L);
+        vec3  vp  = V - N * dot(N, V);
+        float ll  = length(lp), lv = length(vp);
+        float cphi = (ll > 1e-5 && lv > 1e-5) ? dot(lp, vp) / (ll * lv) : 1.0;
+        float sphi = sqrt(max(0.0, 1.0 - cphi * cphi));
+        brdf = canopySurfaceFactor(tsn.r, tsn.g, dot(N, L), dot(N, V), cphi, sphi);
+    }
+#endif
+    vec3  base  = albedo * (beam * mu0 * block * brdf + sky);
 
     // Ocean: Cox–Munk glint (slopes from the LIVE 10 m wind) × Fresnel,
     // plus the Fresnel-weighted sky beyond the map's own nadir F0. Water is
@@ -547,7 +688,20 @@ void main() {
 
     // Aerial perspective: the view path dims the ground and adds the
     // sunlit air in front of it (haze to the limb, red twilight band).
-    base = base * elBeamRel(muV) + elPathRadiance(muS, muV, dot(-L, V));
+    vec3 viewT = elBeamRel(muV);
+    vec3 viewS = elPathRadiance(muS, muV, dot(-L, V));
+#ifdef EARTH_SKY_INSIDE
+    // From inside the atmosphere the view path is the segment camera → ground,
+    // marched by the sky's own function, kept in excess of the vertical column
+    // from the ground up to the camera (nadir = the imagery as published).
+    if (u_ap_inside > 0.0) {
+        vec3 tIn;
+        vec3 sIn = esGroundHaze(cameraPosition * ES_R, vWorldPos * ES_R, L, ES_GROUND_STEPS, tIn);
+        viewT = mix(viewT, tIn, u_ap_inside);
+        viewS = mix(viewS, sIn, u_ap_inside);
+    }
+#endif
+    base = base * viewT + viewS;
 
     // ── Emitters and overlays: after the lighting, never dimmed by it ──
     // Each legacy space-weather glow was multiplied by the old lighting
@@ -1705,6 +1859,9 @@ void main() {
 export const ATM_FRAG = /* glsl */`
 precision highp float;
 uniform vec3 u_sun_dir;
+#ifdef ATM_FADE
+uniform float u_atm_fade;   // earth.html: 0 inside the atmosphere, where the sky pass takes over (plan 4.1)
+#endif
 varying vec3 vWorldNormal;
 varying vec3 vViewDir;
 
@@ -1783,6 +1940,9 @@ void main() {
     alpha = clamp(alpha, 0.0, 1.0);
 
     gl_FragColor = vec4(col * rim * 1.6, alpha);
+#ifdef ATM_FADE
+    gl_FragColor *= u_atm_fade;
+#endif
 }`;
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -2150,6 +2310,11 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_detail:       { value: _blackTex() },
         u_detail_bounds:{ value: new THREE.Vector4(0, 0, 1, 1) },
         u_detail_on:    { value: 0 },
+        // 30 m HLS median window (js/hls-composite.js) — compiled only under
+        // EARTH_FINE_IMAGERY, which earth.html sets; off by default everywhere.
+        u_fine:         { value: _blackTex() },
+        u_fine_bounds:  { value: new THREE.Vector4(0, 0, 1, 1) },
+        u_fine_on:      { value: 0 },
         // GIBS topology detail inset — drives the bump pass at close range.
         u_topo_detail:        { value: _blackTex() },
         u_topo_detail_bounds: { value: new THREE.Vector4(0, 0, 1, 1) },
@@ -2171,6 +2336,11 @@ export function createEarthUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_satellite_on: { value: 0 },
         u_sat_weight:   { value: 1 },             // cloud-time.js mode confidence
         u_cloud_shadow: { value: 0 },
+        // Plan 4.3 cloud-shadow map (EARTH_CLOUD_SHADOW_MAP only; js/cloud-shadow-map.js).
+        u_cshadow:   { value: _blackTex() },
+        u_cs_bounds: { value: new THREE.Vector4(-180, -90, 360, 180) },
+        u_cs_on:     { value: 0 },
+        u_ap_inside: { value: 0 },                // plan 4.1 (EARTH_SKY_INSIDE only; js/earth-sky.js)
         u_sun_dir_obj:  { value: sunDir.clone() },
         u_time:         { value: 0 },
         u_kp:           { value: 0 },

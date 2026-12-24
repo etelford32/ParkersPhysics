@@ -442,6 +442,20 @@ export const PIPELINES = [
       warnAgeS: 24 * 3600, critAgeS: 72 * 3600,
       notes: 'Capability probe, not a data feed: the no-coordinate form range-reads one file header (46°N 7°E) and reports its levels and raster type. Amber = the bucket did not answer; EarthView\'s 3D terrain then falls back to the Terrain Tiles on every vertex and says so. Tiles are archival, cached immutable for a year.' },
 
+    { id: 'worldcover-landcover', label: 'EarthView land cover (ESA WorldCover 10 m)',
+      endpoint: '/api/landcover/worldcover',
+      category: 'weather', upstream: 'ESA WorldCover v200 COGs (esa-worldcover.s3.eu-central-1.amazonaws.com)',
+      cadence_s: 86_400, prewarm: null, probeTimeoutMs: 20_000,
+      warnAgeS: 24 * 3600, critAgeS: 72 * 3600,
+      notes: 'Capability probe, not a data feed: the no-coordinate form range-reads one file header (N39W105) and reports its levels and raster type. Amber = the bucket did not answer; EarthView\'s 3D terrain then draws water from the globe\'s own 20 km mask alone, as before. The map is ARCHIVAL (2021); tiles are cached immutable for a year.' },
+
+    { id: 's2-mosaic', label: 'EarthView 10 m imagery (our Sentinel-2 mosaic)',
+      endpoint: '/api/imagery/s2',
+      category: 'weather', upstream: 'Sentinel-2 L2A COGs (sentinel-cogs.s3.us-west-2.amazonaws.com) → our R2 mosaic tiles',
+      cadence_s: 86_400, prewarm: null, probeTimeoutMs: 30_000,
+      warnAgeS: 24 * 3600, critAgeS: 72 * 3600,
+      notes: 'Capability probe, not a data feed: the no-coordinate form lists the Front Range square (13SDD) for the current period and reads its newest scene\'s SCL header. Amber = the bucket did not answer or its newest scene is > 12 days old; EarthView then draws the 30 m HLS composite alone. r2_not_configured means tiles are built on every request instead of once. Tiles are immutable per period (the 1st/16th), cached for a year.' },
+
     { id: 'climalytix-aq-field', label: 'Climalytix air-quality field (CAMS, bootstrap)',
       endpoint: '/api/climalytix/aq-field',
       // Requires ?lat&lon. One Open-Meteo request of 289 locations through js/open-meteo-request.js.

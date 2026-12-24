@@ -1022,6 +1022,17 @@ body.theme-light .layer-tools {
     color:var(--c-text-primary); font:inherit; font-size:11px; cursor:pointer;
 }
 #ev-region option, #ev-region optgroup { background:#0b1222; color:#dfe7f5; }
+/* Camera modes (js/earth-camera-modes.js, plan 1.3): Orbit · Map · Fly + a compass. */
+#ev-cam-mode { display:flex; gap:3px; margin-top:6px; align-items:center; }
+#ev-cam-mode button {
+    flex:1; height:24px; padding:0 6px; border-radius:6px; cursor:pointer; font:inherit; font-size:10.5px;
+    color:var(--c-text-muted); background:rgba(255,255,255,.04); border:1px solid var(--c-border, rgba(255,255,255,.12));
+}
+#ev-cam-mode button[aria-pressed="true"] { color:var(--c-text-primary); border-color:var(--c-accent-border-hi); background:rgba(var(--c-accent-rgb), .16); font-weight:600; }
+#ev-cam-mode #ev-cam-north { flex:0 0 26px; padding:0; }
+#ev-cam-mode #ev-cam-north[hidden] { display:none; }
+#ev-cam-hint { font-size:9.5px; color:var(--c-text-muted); margin-top:3px; line-height:1.4; }
+#ev-cam-hint:empty { display:none; }
 #ev-lod { margin-top:5px; font-size:9.5px; line-height:1.45; color:var(--c-text-muted); }
 #ev-lod-line { display:flex; gap:6px; align-items:baseline; min-width:0; }
 #ev-lod-tier { color:var(--c-text-primary); font-weight:600; white-space:nowrap; }
@@ -3346,6 +3357,13 @@ import './js/telemetry.js';
                         <option value="">Go to a region…</option>
                     </select>
                 </label>
+                <div id="ev-cam-mode" role="group" aria-label="Camera">
+                    <button type="button" data-mode="orbit" aria-pressed="true" title="Orbit the globe (Esc)">Orbit</button>
+                    <button type="button" data-mode="map" aria-pressed="false" title="Look straight down: drag to pan, wheel to zoom toward the pointer. Two wheel pushes at the closest orbit also land here.">Map</button>
+                    <button type="button" data-mode="fly" aria-pressed="false" title="Fly over the ground: W A S D move, Q E down / up, drag to look around">Fly</button>
+                    <button type="button" id="ev-cam-north" hidden aria-label="Turn north up" title="North up">N↑</button>
+                </div>
+                <div id="ev-cam-hint" aria-live="polite"></div>
                 <div id="ev-lod" aria-live="polite">
                     <div id="ev-lod-line"><span id="ev-lod-tier">Global view</span><span id="ev-lod-where"></span></div>
                     <div id="ev-lod-meta"><span id="ev-lod-alt">—</span> · <span id="ev-lod-scale">—</span></div>
@@ -4710,6 +4728,10 @@ import * as AtmoScale from './js/atmo-scale.js';
 import { createVolumeUniforms, createVolumeMesh, marchLadder, writeFlowUniforms,
          VolumeCompositor, SAT_ADVECT_ALT_KM, createNeutralWindTexture } from './js/cloud-volume.js';
 import { PrecipShafts, gpuMassProfile, plantedWeatherTextures } from './js/precip-shafts.js';
+import { CloudShadowMap } from './js/cloud-shadow-map.js';
+import { EarthSkyPass } from './js/earth-sky-pass.js';
+import { cameraTarget as expoTarget, adaptGain as expoAdapt, appliedExposure as expoApplied, EXPOSURE as EXPO } from './js/earth-exposure.js';
+import { normalToLatLon as csNormalToLatLon } from './js/cloud-shadow.js';
 import { decalShellAltKm as W_decalAlt, decalRadius as W_decalRadius } from './js/weather-derived.js';
 import { clampedLeadSec, windGainAt, AGE_FULL_SCALE_S as SAT_AGE_FULL_SCALE_S, R_EARTH_M as CLOUD_R_EARTH_M } from './js/cloud-time.js';
 import { WindColumns } from './js/wind-column.js';
@@ -4744,8 +4766,10 @@ import { makeWeatherFlowForecasters, WindAdvectionRK2Forecaster,
          DEFAULT_HORIZONTAL_DIFFUSION } from './js/weather-flow.js';
 import { FocusFootprint }        from './js/focus-footprint.js';
 import { EarthTerrainPatch }     from './js/earth-terrain-patch.js';
+import * as CamModes            from './js/earth-camera-modes.js';
 import { EarthDemSource }        from './js/earth-dem-inset.js';
 import { GLO30_ATTRIBUTION }     from './js/glo30.js';
+import { WC_ATTRIBUTION }        from './js/worldcover.js';
 import { getDemTileStore }       from './js/dem-tiles.js';
 import { climalytixUrl, offerClimalytix } from './js/earth-climalytix-link.js';
 import { decodeBand, probabilityTexture, P_FULL as OVATION_P_FULL, OVATION_GAMMA_EARTH } from './js/ovation-grid.js';
@@ -4753,6 +4777,10 @@ import { makeScreenSegments } from './js/screen-line.js';
 import { ovalSummary, isolines as ovationIsolines, probabilityAt as ovationProbabilityAt, ISO_LEVELS as OVATION_ISO_LEVELS } from './js/ovation-analysis.js';
 import { WeatherPatchFeed }      from './js/weather-patch.js';
 import { EarthDetailInset, stitchGlobalBase, GIBS_LAYERS } from './js/earth-detail-inset.js';
+import { EarthFineInset } from './js/earth-fine-inset.js';
+import { describeLooks } from './js/hls-composite.js';
+import { describeMatch } from './js/tier-match.js';
+import { describeS2 } from './js/s2-mosaic.js';
 import { TracerSkillTracker } from './js/tracer-skill-tracker.js';
 import { WindShearProxy } from './js/wind-shear-proxy.js';
 import { AdvectionGainTracker } from './js/advection-gain-tracker.js';
@@ -5256,6 +5284,7 @@ function _governResolution(frameMs) {
 let _prLastFrameMs = 0;
 
 // ─── Starfield ────────────────────────────────────────────────
+var _starMat = null;   // dimmed by day from inside the atmosphere (plan 4.1, _tickSky)
 {
     const pos = new Float32Array(5000 * 3);
     for (let i = 0; i < 5000; i++) {
@@ -5268,9 +5297,8 @@ let _prLastFrameMs = 0;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    scene.add(new THREE.Points(geo, new THREE.PointsMaterial({
-        color: 0xffffff, size: 0.05, sizeAttenuation: true
-    })));
+    _starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.05, sizeAttenuation: true });
+    scene.add(new THREE.Points(geo, _starMat));
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -5315,8 +5343,8 @@ earthU.u_sat_detail_bounds = cloudU.u_sat_detail_bounds;
 earthU.u_sat_detail_on     = cloudU.u_sat_detail_on;
 // Share weather texture between Earth surface and cloud shaders
 // (set after weather DataTexture is created below)
-const atmU   = { u_sun_dir: { value: SUN_EQ.clone() } };
-const stratU = { u_sun_dir: { value: SUN_EQ.clone() } };
+const atmU   = { u_sun_dir: { value: SUN_EQ.clone() }, u_atm_fade: { value: 1 } };
+const stratU = { u_sun_dir: { value: SUN_EQ.clone() }, u_atm_fade: { value: 1 } };
 
 // ── Debug: cloud data imprint strength ──────────────────────────────────────
 // Controls how strongly u_cloud_layers (Open-Meteo 36×18 grid upsampled to
@@ -5455,6 +5483,17 @@ const EARTH_SURFACE_FRAG = (() => {
     const q = new URLSearchParams(location.search);
     let frag = q.get('earthlight') === 'legacy' ? EARTH_FRAG : EARTH_FRAG_PHYSICAL;
     if (q.get('relief') === 'forward') frag = '#define EARTH_RELIEF_FORWARD\n' + frag;
+    // The 30 m HLS window takes the shaded-relief inset's sampler slot (16 is the
+    // WebGL2 minimum and the terrain patch already binds 16): ?topoinset=1 swaps back.
+    if (q.get('topoinset') !== '1') frag = '#define EARTH_FINE_IMAGERY\n' + frag;
+    // Cloud shadows cast by the cloud volume's own field (plan 4.3,
+    // js/cloud-shadow-map.js): physical path only. ?cloudshadow=legacy is the
+    // fixed-height model shade (the A/B and the browser gate's control).
+    if (q.get('earthlight') !== 'legacy' && q.get('cloudshadow') !== 'legacy') frag = '#define EARTH_CLOUD_SHADOW_MAP\n' + frag;
+    // The sky and the haze seen from INSIDE the atmosphere (plan 4.1,
+    // js/earth-sky.js): physical path only. ?sky=0 keeps the orbit rule at
+    // every altitude and draws no sky (the A/B and the browser gate's control).
+    if (q.get('earthlight') !== 'legacy' && q.get('sky') !== '0') frag = '#define EARTH_SKY_INSIDE\n' + frag;
     return GEO_SEAMLESS_ON ? frag : frag.replace('#define GEO_SEAMLESS\n', '');
 })();
 const SEAMLESS_DEFINES = GEO_SEAMLESS_ON ? { GEO_SEAMLESS: 1 } : {};
@@ -5517,13 +5556,37 @@ try {
         // Each ring's slope at twice its mesh resolution, lit per pixel (js/earth-terrain-detail.js);
         // ?terraindetail=0 is the A/B (the per-vertex slope alone).
         detail: new URLSearchParams(location.search).get('terraindetail') !== '0',
+        // Ring vertices stored relative to the ring's centre (plan 1.5: no float32 jitter close
+        // in); ?terrainrtc=0 is the A/B — absolute positions, the old jitter.
+        rtc: new URLSearchParams(location.search).get('terrainrtc') !== '0',
+        // The rings lead a low view along the heading (plan 3.3); ?terrainlead=0 is the A/B —
+        // camera-centred rings.
+        lead: new URLSearchParams(location.search).get('terrainlead') !== '0',
+        // Soft per-pixel shadows from the terrain's horizon toward the Sun (plan 4.2);
+        // ?softshadow=0 is the A/B — the 0/1 shadow mask per vertex.
+        softShadow: new URLSearchParams(location.search).get('softshadow') !== '0',
+        // The share of the sky the terrain leaves each point (plan 4.2 horizon AO): darkens
+        // the skylight in valleys. ?ao=0 is the A/B — open sky everywhere.
+        ao: new URLSearchParams(location.search).get('ao') !== '0',
+        // The finest rings' shadows marched on the detail grid (plan 4.2 slice 3); ?fineshadow=0
+        // is the A/B — the per-vertex margin everywhere.
+        fineShadow: new URLSearchParams(location.search).get('fineshadow') !== '0',
     });
     // Real elevation per vertex, through the shared tile store. A dead tile
     // route leaves the calibrated global map standing in — never fatal.
     // Close-up heights come from Copernicus GLO-30 (js/glo30.js through
     // /api/elevation/glo30) wherever it has a file; the Terrain Tiles fill the
     // rest. ?glo30=0 is the A/B (Terrain Tiles only).
-    demSource = new EarthDemSource({ store: getDemTileStore(), glo30: new URLSearchParams(location.search).get('glo30') !== '0' });
+    // What the ground is made of (plan 4.4): ESA WorldCover's 10 m water mask, through
+    // /api/landcover/worldcover into each ring's detail texture. ?landcover=0 fetches none of it.
+    const _lcOn = new URLSearchParams(location.search).get('landcover') !== '0';
+    // The sea floor's depth under the water (plan 3.4, js/earth-water-depth.js). ?bathy=0 = none.
+    const _bathyOn = new URLSearchParams(location.search).get('bathy') !== '0';
+    demSource = new EarthDemSource({ store: getDemTileStore(), glo30: new URLSearchParams(location.search).get('glo30') !== '0', landcover: _lcOn, bathymetry: _bathyOn });
+    terrainPatch.setBathymetryEnabled(_bathyOn);
+    terrainPatch.setLandcoverEnabled(_lcOn);
+    // Forest / snow scattering from the same tiles (plan 4.4 slice 2). ?materials=0 = Lambert.
+    terrainPatch.setMaterialsEnabled(new URLSearchParams(location.search).get('materials') !== '0');
     terrainPatch.setHeightSource((box, latLon, segs, opts) => demSource.heightsFor(box, latLon, segs, opts));
     terrainPatch.setEnabled(TERRAIN3D_ON);
 } catch (e) {
@@ -5538,12 +5601,31 @@ window.__evTerrain = () => ({
     dem: terrainPatch?.demState ?? null,
     light: terrainPatch ? { enabled: terrainPatch.lightEnabled, ...(terrainPatch.lightState || {}) } : null,
     setLight: (on) => terrainPatch?.setLightEnabled(on),
+    softShadow: terrainPatch?.softShadow ?? null,
+    setSoftShadow: (on) => terrainPatch?.setSoftShadow(on),
+    ao: terrainPatch ? { enabled: terrainPatch.aoEnabled, ...(terrainPatch.skyViewState || {}) } : null,
+    setAO: (on) => terrainPatch?.setAOEnabled(on),
+    fineShadow: terrainPatch?.fineShadowEnabled ?? null,
+    fine: terrainPatch?.fineShadowState ?? null,
+    setFineShadow: (on) => terrainPatch?.setFineShadowEnabled(on),
     rivers: terrainPatch ? { enabled: terrainPatch.riversEnabled, ...(terrainPatch.riverState || {}) } : null,
     // The nested rings on screen, finest first (cell, reach, tile zoom, sources).
     levels: terrainPatch?.levels ?? [],
+    // Whether the rings lead the view (plan 3.3) and the camera's heading / pitch they read.
+    lead: terrainPatch?.leadState ?? null,
+    view: terrainPatch?.view ?? null,
     settled: !!terrainPatch?.settled,
     resolution: terrainPatch?.resolution ?? null,
     setRivers: (on) => terrainPatch?.setRiversEnabled(on),
+    // ESA WorldCover water (plan 4.4): the finest ring's counts, and the A/B.
+    landcover: terrainPatch ? { enabled: terrainPatch.landcoverEnabled, ...(terrainPatch.detailState?.landcover || {}) } : null,
+    setLandcover: (on) => terrainPatch?.setLandcoverEnabled(on),
+    // The canopy / snow BRDF (js/earth-canopy-brdf.js) and its A/B.
+    materials: terrainPatch ? terrainPatch.materialsEnabled : null,
+    setMaterials: (on) => terrainPatch?.setMaterialsEnabled(on),
+    // The water by its depth (plan 3.4): the finest ring's depth counts, and the A/B.
+    bathy: terrainPatch ? { enabled: terrainPatch.bathymetryEnabled, ...(terrainPatch.bathyState || {}) } : null,
+    setBathy: (on) => terrainPatch?.setBathymetryEnabled(on),
     // The per-pixel detail slope (js/earth-terrain-detail.js): rings with a texture, texel size.
     detail: terrainPatch?.detailState ?? null,
     setDetail: (on) => terrainPatch?.setDetailEnabled(on),
@@ -5752,6 +5834,130 @@ window.__cloudLook = {
                  accumulated: accumulated && C.accumulate, lastAlpha: C.lastAlpha };
     },
 };
+// ── Cloud shadows on the ground (plan 4.3) ───────────────────────────────────
+// The Sun's beam transmittance through the VOLUME's own cloud field, marched
+// in real km over a window round the camera (js/cloud-shadow-map.js) and
+// multiplied into the direct beam by EARTH_FRAG (EARTH_CLOUD_SHADOW_MAP). It
+// renders whenever the ground's cloud shadow is on (the governor's
+// u_cloud_shadow tier), whichever cloud path draws the sky, and only when the
+// window, the Sun or the cloud clock moved.
+var cloudShadowMap = null;
+if (cloudVolumeU && EARTH_SURFACE_FRAG.includes('#define EARTH_CLOUD_SHADOW_MAP')) {
+    cloudShadowMap = new CloudShadowMap(renderer, cloudVolumeU,
+        { size: _softwareGL ? 256 : 512, intervalMs: _softwareGL ? 2000 : 250 });
+    earthU.u_cshadow.value = cloudShadowMap.texture;
+}
+// ── The sky from inside the atmosphere (plan 4.1, js/earth-sky-pass.js) ─────
+// The same march as the haze in front of the ground (EARTH_FRAG under
+// EARTH_SKY_INSIDE). Both fade in below 100 km of camera altitude and are
+// whole below 60 km; the orbit shells (atm/strat) fade out over the same band
+// and the star points dim as the sky they sit in brightens.
+var skyPass = null;
+var _skyWeight = 0;
+const _SKY_ON = EARTH_SURFACE_FRAG.includes('#define EARTH_SKY_INSIDE');
+if (_SKY_ON) {
+    skyPass = new EarthSkyPass({ steps: _softwareGL ? 12 : 24 });
+    scene.add(skyPass.mesh);
+}
+function _tickSky() {
+    if (!skyPass) { _skyWeight = 0; return; }
+    _skyWeight = skyPass.update(camera, _sunDirScratch, R_EARTH);
+    earthU.u_ap_inside.value = _skyWeight;
+    const fade = 1 - _skyWeight;
+    if (atmU.u_atm_fade) atmU.u_atm_fade.value = fade;
+    if (stratU.u_atm_fade) stratU.u_atm_fade.value = fade;
+    if (_starMat) {
+        // Daylight at the camera: the Sun's elevation over the camera's own horizon.
+        const up = _skyCamUp.copy(camera.position).normalize();
+        const day = THREE.MathUtils.smoothstep(up.dot(_sunDirScratch), -0.18, 0.05);
+        _starMat.opacity = 1 - _skyWeight * day;
+        // An opaque material compiles with OPAQUE (alpha forced to 1): the
+        // switch needs a recompile, which happens only at the day/space edge.
+        const tr = _starMat.opacity < 1;
+        if (tr !== _starMat.transparent) { _starMat.transparent = tr; _starMat.needsUpdate = true; }
+        _starMat.visible = _starMat.opacity > 0.002;
+    }
+}
+const _skyCamUp = new THREE.Vector3();
+// ── Eye adaptation from inside the atmosphere (plan 4.5, js/earth-exposure.js) ──
+// The exposure follows the LIGHT FALLING ON THE GROUND AT THE CAMERA (the
+// sky model's own slant-path beam + skylight + night floor), never the frame:
+// turning the camera cannot change it. Brighten-only (×1 with the Sun ≥ 30°
+// up), capped at ×4, applied as gain^w with the sky's inside weight, so from
+// orbit the exposure is TONE_EXPOSURE exactly. Adapts on WALL time.
+// `?exposure=0` is the A/B; __evExposure() the hook.
+var _expoOn = HDR_ON && new URLSearchParams(location.search).get('exposure') !== '0';
+var _expoGain = 1, _expoLastMs = 0, _expoInfo = null;
+const _expoKm = new THREE.Vector3();
+function _tickExposure(nowMs = performance.now(), snap = false) {
+    if (!HDR_ON) return;
+    if (!_expoOn) { renderer.toneMappingExposure = TONE_EXPOSURE; _expoGain = 1; _expoInfo = null; return; }
+    _expoKm.copy(camera.position).multiplyScalar(6371 / R_EARTH);
+    const t = expoTarget(_expoKm.toArray(), _sunDirScratch.toArray());
+    // NOT capped: the step is an exact exponential, so a slow frame lands where
+    // a fast renderer would after the same wall time (a cap made the slow one lag).
+    const dt = _expoLastMs ? (nowMs - _expoLastMs) / 1000 : 0;
+    _expoLastMs = nowMs;
+    _expoGain = snap ? t.gain : expoAdapt(_expoGain, t.gain, dt);
+    renderer.toneMappingExposure = expoApplied(TONE_EXPOSURE, _expoGain, t.weight);
+    _expoInfo = t;
+}
+window.__evExposure = () => ({
+    on: _expoOn, gain: _expoGain, target: _expoInfo?.gain ?? 1, E: _expoInfo?.E ?? null,
+    weight: _expoInfo?.weight ?? 0, exposure: renderer.toneMappingExposure, base: TONE_EXPOSURE,
+    settle() { _tickExposure(performance.now(), true); return window.__evExposure(); },
+    setEnabled(on) { _expoOn = HDR_ON && !!on; _tickExposure(performance.now(), true); },
+    // Start adapting from `gain` now (tests time the law against the page's own clock).
+    restart(gain = 1) { _expoGain = gain; _expoLastMs = performance.now(); return _expoLastMs; },
+    get lastMs() { return _expoLastMs; },
+});
+// Test hook (inert): what the inside-the-atmosphere path is doing this frame.
+window.__evSky = () => ({
+    on: !!skyPass, weight: _skyWeight, inside: earthU.u_ap_inside.value,
+    visible: !!skyPass?.mesh.visible, steps: skyPass?.uniforms.u_steps.value ?? 0,
+    starOpacity: _starMat?.opacity ?? null,
+    // Inert unless called: force the inside weight (null = the real rule).
+    force(w = null) { if (skyPass) skyPass.forceWeight = w; },
+});
+const _csCamObj = new THREE.Vector3();
+var _csHeldOff = false;   // test hook only (__evCloudShadow().enable(false))
+function _tickCloudShadowMap(force = false) {
+    if (!cloudShadowMap) return;
+    if (earthU.u_cloud_shadow.value < 0.5 || _csHeldOff) { earthU.u_cs_on.value = 0; return; }
+    _csCamObj.copy(camera.position).applyAxisAngle(_Y_AXIS, -earthMesh.rotation.y);
+    const r = _csCamObj.length();
+    const ll = csNormalToLatLon(_csCamObj.toArray());
+    cloudShadowMap.tick(renderer, performance.now(), {
+        view: { lat: ll.lat, lon: ll.lon, altKm: Math.max(0, (r - R_EARTH) * 6371) },
+        sunObj: earthU.u_sun_dir_obj.value, simSec: cloudVolumeU.u_sim_time.value, force,
+    });
+    const b = cloudShadowMap.box;
+    if (b) earthU.u_cs_bounds.value.set(b.lonMin, b.latMin, b.lonSpan, b.latSpan);
+    earthU.u_cs_on.value = b ? 1 : 0;
+}
+// Test hook: the map's state, a forced render, its texels (row 0 = south),
+// and the vertical-ray control (the beam marched straight up: no offset).
+window.__evCloudShadow = () => cloudShadowMap && ({
+    on: earthU.u_cs_on.value, size: cloudShadowMap.size, renders: cloudShadowMap.renders,
+    box: cloudShadowMap.box, sunObj: earthU.u_sun_dir_obj.value.toArray(),
+    render: () => { _tickCloudShadowMap(true); return cloudShadowMap.renders; },
+    read: () => Array.from(cloudShadowMap.read(renderer)),
+    setVertical: (on) => { cloudShadowMap.uniforms.u_cs_vertical.value = on ? 1 : 0; },
+    enable: (on) => { _csHeldOff = !on; return !_csHeldOff; },
+    // Hold the Sun at elevation e / azimuth az (deg, from north) over (lat, lon).
+    sunAt: (lat, lon, e, az) => {
+        const D = Math.PI / 180, la = lat * D, lo = lon * D, cl = Math.cos(la);
+        const n = new THREE.Vector3(cl * Math.cos(lo), Math.sin(la), -cl * Math.sin(lo));
+        const east = new THREE.Vector3(n.z, 0, -n.x).normalize();
+        const north = new THREE.Vector3().crossVectors(n, east);
+        const obj = n.clone().multiplyScalar(Math.sin(e * D))
+            .addScaledVector(north, Math.cos(e * D) * Math.cos(az * D))
+            .addScaledVector(east, Math.cos(e * D) * Math.sin(az * D));
+        const w = obj.applyAxisAngle(_Y_AXIS, earthMesh.rotation.y);
+        window.__evSetSunDir(w.x, w.y, w.z);
+        return w.toArray();
+    },
+});
 
 // ── The low deck stands on the LCL (EARTHVIEW_WEATHER_TIME_ENGINE_PLAN.md task 8)
 // The march draws the low deck from each column's lifting condensation level
@@ -6273,7 +6479,7 @@ earthMesh.add(tempVolMesh);
 
 const stratGeo = new THREE.SphereGeometry(R_STRAT, 40, 40);
 const stratMat = new THREE.ShaderMaterial({
-    vertexShader: ATM_VERT, fragmentShader: ATM_FRAG,  // reuse rim shader at tighter radius
+    vertexShader: ATM_VERT, fragmentShader: '#define ATM_FADE\n' + ATM_FRAG,  // reuse rim shader at tighter radius
     uniforms: stratU, transparent: true, depthWrite: false,
     side: THREE.BackSide, blending: THREE.AdditiveBlending,
 });
@@ -6283,7 +6489,7 @@ scene.add(stratMesh);
 
 const atmGeo = new THREE.SphereGeometry(R_ATM, 40, 40);
 const atmMat = new THREE.ShaderMaterial({
-    vertexShader: ATM_VERT, fragmentShader: ATM_FRAG,
+    vertexShader: ATM_VERT, fragmentShader: '#define ATM_FADE\n' + ATM_FRAG,
     uniforms: atmU, transparent: true, depthWrite: false,
     side: THREE.BackSide, blending: THREE.AdditiveBlending,
 });
@@ -11416,7 +11622,11 @@ function _refreshGridReadout() {
 // threshold it stitches VIIRS true-colour WMTS tiles over the visible
 // footprint (down to ~150 m/px at full zoom) and the surface shader blends
 // them over the Blue Marble base with the shared inset-edge falloff.
-const earthDetailInset = new EarthDetailInset();
+// `?imagerymask=0` is the A/B for the no-data mask (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1):
+// the unimaged swath gaps of the daily VIIRS mosaic are drawn as the black they arrive as.
+const earthDetailInset = new EarthDetailInset(
+    new URLSearchParams(location.search).get('imagerymask') === '0'
+        ? { layer: { ...GIBS_LAYERS.imagery, noDataMask: false } } : {});
 
 document.addEventListener('earth-detail-inset', (ev) => {
     const { canvas, bounds } = ev.detail;
@@ -11440,17 +11650,55 @@ document.addEventListener('earth-detail-clear', () => {
     earthU.u_detail_on.value = 0;
 });
 
+// ── The 30 m tier (EARTHVIEW_TERRAIN_ZOOM_PLAN.md Phase 2) ─────────────────
+// Close in, a per-pixel median of the newest HLS looks (Landsat + Sentinel-2,
+// js/hls-composite.js) is drawn over the VIIRS window; a pixel without enough
+// clear looks stays transparent. ?hls=0 is the A/B (and ?topoinset=1, which
+// takes its sampler slot back). Closer still (≤ 0.14° across) the same window
+// carries OUR OWN 10 m Sentinel-2 mosaic (/api/imagery/s2, js/s2-mosaic.js)
+// drawn over the 30 m composite of the same ground; ?s2=0 is its A/B.
+const earthFineInset = (() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('hls') === '0' || q.get('topoinset') === '1') return null;
+    return new EarthFineInset({ s2: q.get('s2') !== '0', match: ({ '0': 'off', off: 'off', down: 'down', '1': 'down' })[q.get('tiermatch')] || 'up' });
+})();
+window.__evFineInset = earthFineInset;
+document.addEventListener('earth-fine-inset', (ev) => {
+    const { canvas, bounds } = ev.detail;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.flipY      = true;                        // canvas row 0 = north, insetUV v = 0 = south
+    tex.wrapS      = THREE.ClampToEdgeWrapping;
+    tex.wrapT      = THREE.ClampToEdgeWrapping;
+    tex.anisotropy = EARTH_TEX_ANISO;
+    const old = earthU.u_fine.value;
+    earthU.u_fine.value = tex;
+    earthU.u_fine_bounds.value.set(bounds.lonMin, bounds.latMin, bounds.lonSpan, bounds.latSpan);
+    earthU.u_fine_on.value = 1;
+    if (old !== tex) old?.dispose?.();
+});
+document.addEventListener('earth-fine-clear', () => { earthU.u_fine_on.value = 0; });
+
 // ── Topology detail inset (zoom LOD, bump pass) ─────────────────────────────
 // Third subscriber to the same footprint: a GIBS shaded-relief window that
 // drives the surface bump pass harder once the camera is close enough that
 // the global height map (0.176°/texel) has nothing left to give. Tighter
 // activation than the imagery inset — relief detail only reads at close
 // range, and every active inset is another fetch stream on pan.
-const topoDetailInset = new EarthDetailInset({
-    layer: GIBS_LAYERS.topology,
-    activateSpanDeg: 25,
-    eventPrefix: 'earth-topo-detail',
-});
+//
+// OFF BY DEFAULT since 2026-12-20 (`?topoinset=1` turns it on). The layer is a
+// HILL-SHADED 8-bit JPEG — already lit — and the bump pass differentiates it as
+// if it were height, so its JPEG blocks and 8-bit steps drew dark blocky streaks
+// over the whole close-up (measured on live GIBS over Oklahoma: present with it,
+// gone with only that layer blocked; the black-ground bug had hidden them). The
+// 16-bit SRTM15+ relief and the DEM terrain patch carry close-range relief now.
+const topoDetailInset = new URLSearchParams(location.search).get('topoinset') === '1'
+    ? new EarthDetailInset({
+        layer: GIBS_LAYERS.topology,
+        activateSpanDeg: 25,
+        eventPrefix: 'earth-topo-detail',
+    })
+    : null;
 
 document.addEventListener('earth-topo-detail-inset', (ev) => {
     const { canvas, bounds } = ev.detail;
@@ -16078,7 +16326,7 @@ function _setWildfireHover(hit, cx, cy) {
 //   a mouse during a "tap". OrbitControls' own drag/rotate is undisturbed
 //   — we only observe the events, never preventDefault.
 {
-    let _downX = 0, _downY = 0, _isTap = false, _touchMode = false;
+    let _downX = null, _downY = null, _isTap = false, _touchMode = false, _lastPointerDragged = false;
     let _lastTapHandled = 0;
     const CLICK_PX_MOUSE = 10;
     const CLICK_PX_TOUCH = 14;
@@ -16232,19 +16480,28 @@ function _setWildfireHover(hit, cx, cy) {
     function _onPrimaryTap(e) {
         // Dedup: if pointerup already handled this tap, skip the click echo.
         if (Date.now() - _lastTapHandled < 400) return;
+        // A CLICK that ends a DRAG is not a tap. The pointerup handler already
+        // refuses it, but the browser still fires 'click' (same element, down and
+        // up) and this fallback used to resolve it — at the camera floor the nearest
+        // city dot caught it and the camera flew from 44 km to 2 229 km on the end
+        // of an ordinary drag (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B3, measured).
+        if (e.type === 'click' && _downX != null) {
+            const threshold = _touchMode ? CLICK_PX_TOUCH : CLICK_PX_MOUSE;
+            if (_lastPointerDragged || Math.hypot(e.clientX - _downX, e.clientY - _downY) > threshold) return;
+        }
         _lastTapHandled = Date.now();
         _resolveTap(e.clientX, e.clientY);
     }
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
-        _downX = e.clientX; _downY = e.clientY; _isTap = true;
+        _downX = e.clientX; _downY = e.clientY; _isTap = true; _lastPointerDragged = false;
         _touchMode = e.pointerType === 'touch';
     }, { passive: true });
 
     renderer.domElement.addEventListener('pointermove', (e) => {
         if (!_isTap) return;
         const threshold = _touchMode ? CLICK_PX_TOUCH : CLICK_PX_MOUSE;
-        if (Math.hypot(e.clientX - _downX, e.clientY - _downY) > threshold) _isTap = false;
+        if (Math.hypot(e.clientX - _downX, e.clientY - _downY) > threshold) { _isTap = false; _lastPointerDragged = true; }
     }, { passive: true });
 
     renderer.domElement.addEventListener('pointerup', (e) => {
@@ -16299,8 +16556,10 @@ function _setWildfireHover(hit, cx, cy) {
             lat: city.lat, lon: city.lon,
             city: city.n, displayName: `${city.n}, ${city.c}`,
         });
-        flyToLatLon(city.lat, city.lon,
-            Math.min(Math.max(camera.position.length(), 1.35), 3.2));
+        // Re-centre on the city at the CURRENT altitude (closer from far out, never
+        // farther): the old max(…, 1.35) threw a camera 44 km up to 2 229 km — a tap
+        // must not undo the reader's zoom (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B3).
+        flyToLatLon(city.lat, city.lon, Math.min(camera.position.length(), 3.2));
         // A tap never gets a hover-out event — drop the tooltip explicitly.
         _setCityHover(null);
         try { telemetry.recordFeature('city_markers', 'select', { city: city.n }); } catch { /* fire-and-forget */ }
@@ -17260,7 +17519,9 @@ function _animateFrame() {
     // ── Camera depth pipeline (Phase 3) — near plane, dolly feel, tilt ──
     _updateCameraDepth(dt);
 
-    controls.update();
+    // A ground camera (Map / Fly) drives the camera itself; the orbit rig rests.
+    if (_camMode === 'orbit') { controls.update(); _holdZoomAnchor(); }
+    else _cameraModeFrame(dt);
 
     // Hard radial floor. With the orbit pivot eased off-centre at high zoom
     // (horizon tilt), OrbitControls' radius clamp bounds distance-to-TARGET,
@@ -17268,9 +17529,10 @@ function _animateFrame() {
     // decks. Clamping the camera's radius instead turns pitch-down at the
     // floor into "skim along the cloud tops", which is exactly the
     // low-oblique view the split shells exist for.
-    {
+    // (A ground camera holds its own clearance above the ground it is drawn over.)
+    if (_camMode === 'orbit') {
         const camR = camera.position.length();
-        if (camR < CAM_FLOOR) camera.position.multiplyScalar(CAM_FLOOR / camR);
+        if (camR < _camFloorR) camera.position.multiplyScalar(_camFloorR / camR);
     }
 
     // Test hook (__evTestPose): a camera the orbit rig cannot reach — e.g. a
@@ -17285,6 +17547,11 @@ function _animateFrame() {
         camera.updateMatrixWorld();
     }
 
+    // The ground's cloud shadow (plan 4.3) before anything samples it.
+    _tickCloudShadowMap();
+    // The sky + the haze from inside the atmosphere (plan 4.1), on the final camera.
+    _tickSky();
+    _tickExposure();
     // Volumetric clouds march into their half-res target first; the quad in
     // the scene composites the result at renderOrder 3 (see the shell block).
     if (cloudVolumeMesh?.visible && cloudVolumeCompositor) {
@@ -17344,10 +17611,301 @@ let _tiltBlend = 0;
 // That is the wanted behaviour — the horizon should already be level by the
 // time you are flying inside the wind stack — so the value stays put.
 const TILT_NEAR_D = 0.035;
+// Smallest camera-to-PIVOT distance OrbitControls may hold. It was 0.012 — set
+// when CAM_FLOOR was 1.025, where CAM_FLOOR − 0.995 = 0.030 never reached it. Once
+// the floor became the 1.0040 ground clearance, 0.012 won over 1.004 − 0.995 =
+// 0.009 and the REAL floor became 0.995 + 0.012 = 1.007 R (44.6 km, not the
+// 25 km CAM_FLOOR says — measured, EARTHVIEW_TERRAIN_ZOOM_PLAN.md B2). This only
+// keeps the controls from collapsing onto the pivot; the globe floor is CAM_FLOOR.
+const MIN_PIVOT_DIST = 0.002;
+// ── The terrain-aware floor (EARTHVIEW_TERRAIN_ZOOM_PLAN.md 1.1) ─────────────
+// The camera may come down to GROUND_CLEARANCE_M above the ground the terrain
+// mesh DRAWS under it (terrainPatch.groundHeightAt: the finest ring holding the
+// point, × the drawn exaggeration — one source, so the camera can never sit
+// inside a drawn hill), and never below sea level + the clearance. Where no ring
+// knows the height (terrain off, tiles still loading, a hole) the old constant
+// CAM_FLOOR (25 km) stands. The exaggeration is a function of camera DISTANCE
+// only (js/atmo-scale.js terrainExaggerationAt, the AGL feedback trap) and is
+// already ×1 below ~15 km, so near the ground the floor is over TRUE relief;
+// above that its headroom rule keeps drawn Everest under 60 % of the camera's
+// height, so the floor never binds there. ?camfloor=fixed is the A/B and the
+// browser gate's negative control.
+const GROUND_CLEARANCE_M = 300;
+// ── Zoom to the cursor (EARTHVIEW_TERRAIN_ZOOM_PLAN.md 1.4) ───────────────────
+// OrbitControls dollies toward its pivot (the screen centre); close in, that
+// sends a wheel aimed at a valley off to the side somewhere else entirely. While
+// the wheel is turning, the ground point that was under the cursor when the
+// turning began is kept under the cursor: each frame the camera and its pivot
+// are turned about the globe's centre by the rotation that takes the point now
+// under the cursor back to it (the Sea Floor globe's rule; radius is untouched,
+// so the floor still holds). The point is found ANALYTICALLY (globeHits: ray ∩
+// sphere, never a mesh UV) and stored in the EARTH's frame, so the turning globe
+// does not drag it. The page holds nothing once the wheel stops (ZOOM_ANCHOR_MS):
+// it may start a motion, it may not hold the camera. ?zoomcursor=0 is the A/B
+// and the browser gate's negative control. Over the sky (no hit) it is the old
+// dolly to the centre.
+const ZOOM_ANCHOR_MS = 450;
+const ZOOM_TAIL_MS = 1500;
+const _ZOOM_TO_CURSOR = new URLSearchParams(location.search).get('zoomcursor') !== '0';
+let _zoomAnchor = null;          // { ndc: Vector2, dir: Vector3 (earth-local unit), until: ms }
+const _zaRay = new THREE.Raycaster(), _zaQ = new THREE.Quaternion(), _zaW = new THREE.Vector3(), _zaC = new THREE.Vector3();
+function _cursorNdc(e) {
+    const r = renderer.domElement.getBoundingClientRect();
+    return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+}
+if (_ZOOM_TO_CURSOR) {
+    renderer.domElement.addEventListener('wheel', (e) => {
+        if (_camMode !== 'orbit') { _zoomAnchor = null; return; }
+        const ndc = _cursorNdc(e), now = performance.now();
+        const fresh = !_zoomAnchor || now > _zoomAnchor.until || _zoomAnchor.ndc.distanceTo(ndc) > 0.01;
+        if (fresh) {
+            _zaRay.setFromCamera(ndc, camera);
+            const hit = globeHits(_zaRay)[0];
+            if (!hit) { _zoomAnchor = null; return; }
+            _zoomAnchor = { ndc, dir: earthMesh.worldToLocal(hit.point.clone()).normalize(), until: 0 };
+        }
+        _zoomAnchor.until = now + ZOOM_ANCHOR_MS;
+    }, { passive: true, capture: true });
+}
+// ── Camera modes: Orbit · Map · Fly (EARTHVIEW_TERRAIN_ZOOM_PLAN.md 1.3) ───────
+// The orbit camera is right from space and wrong on the ground: at the 300 m
+// floor its pivot is ~32 km down and every drag swings the camera along a wide
+// arc. MAP looks straight down (drag pans the ground under the pointer, the
+// wheel zooms toward it, N↑ turns north up); FLY stands on the local horizon
+// (W A S D move, Q E down/up, drag looks). The PURE kernel
+// js/earth-camera-modes.js owns every pose and move; this block only feeds it
+// input and turns its EARTH-frame state into a world pose through earthMesh each
+// frame, so the camera rides the turning globe. OrbitControls is NOT rebuilt:
+// it is disabled while a ground camera drives (controls.enabled = false, no
+// controls.update()), and camera.up returns to +Y before it takes over again —
+// the up vector it cached at construction (the Mars/Stage orbit-axis scar).
+// ZOOM-THROUGH: a second wheel push in against the orbit floor lands in Map at
+// the pointer; a second push out at the Map ceiling returns to the globe. One
+// push only arms it (CamModes.zoomThrough, on event.timeStamp). The ground
+// under the camera is terrainPatch.groundHeightAt — the ground the rings DRAW —
+// or sea level where no ring knows it (that is the sphere the globe draws).
+// ?camride=0 holds the pose in WORLD space (the browser gate's negative
+// control: the place slides away as the globe turns).
+const _CM_RIDE = new URLSearchParams(location.search).get('camride') !== '0';
+let _camMode = 'orbit';
+let _cms = null;                 // kernel state while in map / fly
+let _cmFixedM = null;            // control only: the Earth's matrix frozen at entry
+let _cmDrag = null, _cmZt = null;
+const _cmKeys = new Set();
+const _cmLook = new THREE.Vector3(), _cmTmp = new THREE.Vector3();
+const _CM_KEYMAP = { w: 'w', arrowup: 'w', s: 's', arrowdown: 's', a: 'a', arrowleft: 'a', d: 'd', arrowright: 'd', q: 'q', e: 'e' };
+const _CM_HINT = {
+    orbit: '',
+    map: 'Map · drag to pan · wheel zooms toward the pointer · two pushes out at the top, or Esc, return to the globe',
+    fly: 'Fly · W A S D move · Q E down / up · drag to look around · Esc returns to the globe',
+};
+
+function _cmGroundM(lat, lon) {
+    const g = terrainPatch?.groundHeightAt?.(lat, lon);
+    return g ? Math.max(0, g.m) * AtmoScale.terrainExaggerationAt(camera.position.length()) : 0;
+}
+function _cmEarthMatrix() {
+    earthMesh.updateMatrixWorld();
+    return (!_CM_RIDE && _cmFixedM) ? _cmFixedM : earthMesh.matrixWorld;
+}
+// Where a ground camera starts: the ground under `ndc` (else under the camera),
+// at the camera's present height above the ground.
+function _cmStateFromView(ndc) {
+    const camLocal = earthMesh.worldToLocal(camera.position.clone());
+    _zaRay.setFromCamera(ndc ?? new THREE.Vector2(0, 0), camera);
+    const hit = globeHits(_zaRay)[0];
+    const at = hit ? earthMesh.worldToLocal(hit.point.clone()) : camLocal.clone();
+    const ll = CamModes.stateFromPosition(at.toArray(), 0);
+    const here = CamModes.stateFromPosition(camLocal.toArray(), 0);
+    const altM = here.altM - _cmGroundM(here.lat, here.lon);
+    // Heading / pitch the camera already looks along (for Fly).
+    const fwd = _cmTmp.set(0, 0, -1).applyQuaternion(camera.quaternion)
+        .transformDirection(earthMesh.matrixWorld.clone().invert()).toArray();
+    const f = CamModes.enuFrame(here.lat, here.lon);
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const heading = Math.atan2(dot(fwd, f.east), dot(fwd, f.north)) * 180 / Math.PI;
+    const pitch = Math.asin(Math.max(-1, Math.min(1, dot(fwd, f.up)))) * 180 / Math.PI;
+    return { lat: ll.lat, lon: ll.lon, altM, heading, pitch, flyLat: here.lat, flyLon: here.lon };
+}
+function _setCamMode(mode, opt = {}) {
+    if (!['orbit', 'map', 'fly'].includes(mode)) return _camMode;
+    const prev = _camMode;
+    if (mode === prev && !opt.state) return prev;
+    _flyTarget = null; _zoomAnchor = null; _cmDrag = null; _cmKeys.clear(); _cmZt = null;
+    if (mode === 'orbit') {
+        _cms = null; _cmFixedM = null;
+        camera.up.set(0, 1, 0);                  // OrbitControls' cached axis
+        controls.target.copy(camera.position).normalize().multiplyScalar(R_EARTH * 0.995 * Math.max(_tiltBlend, 0.0001));
+        camera.lookAt(controls.target);
+        controls.enabled = true;
+        controls.update();
+    } else {
+        let s = opt.state;
+        if (!s) {
+            if (prev === 'orbit') {
+                const v = _cmStateFromView(opt.ndc);
+                s = mode === 'map'
+                    ? { lat: v.lat, lon: v.lon, altM: v.altM, heading: 0, pitch: -35 }
+                    : { lat: v.flyLat, lon: v.flyLon, altM: v.altM, heading: v.heading, pitch: Math.max(-60, Math.min(5, v.pitch)) };
+            } else {
+                s = { ..._cms, pitch: mode === 'fly' ? -25 : _cms.pitch };
+            }
+        }
+        _cms = CamModes.normalize(s, { maxAlt: mode === 'map' ? CamModes.MAP_MAX_ALT_M : CamModes.FLY_MAX_ALT_M });
+        controls.enabled = false;
+        controls.autoRotate = false;
+        if (!_CM_RIDE) { earthMesh.updateMatrixWorld(); _cmFixedM = earthMesh.matrixWorld.clone(); }
+    }
+    _camMode = mode;
+    document.body.dataset.evCam = mode;
+    for (const b of document.querySelectorAll('#ev-cam-mode button[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+    const north = document.getElementById('ev-cam-north');
+    if (north) north.hidden = mode === 'orbit';
+    const hint = document.getElementById('ev-cam-hint');
+    if (hint) hint.textContent = _CM_HINT[mode];
+    try { telemetry?.recordFeature?.('earth_camera', mode, { from: prev, via: opt.via ?? 'button' }); } catch {}
+    return mode;
+}
+// One frame of a ground camera: move (Fly keys), then pose it on the drawn ground.
+function _cameraModeFrame(dt) {
+    if (!_cms) return;
+    if (_camMode === 'fly' && _cmKeys.size) {
+        const k = (c) => (_cmKeys.has(c) ? 1 : 0);
+        _cms = CamModes.flyStep(_cms, { forward: k('w') - k('s'), right: k('d') - k('a'), up: k('e') - k('q') }, Math.min(0.1, dt || 0.016));
+    }
+    const pose = _camMode === 'map' ? CamModes.mapPose(_cms, _cmGroundM(_cms.lat, _cms.lon))
+                                    : CamModes.flyPose(_cms, _cmGroundM(_cms.lat, _cms.lon));
+    const M = _cmEarthMatrix();
+    camera.position.fromArray(pose.pos).applyMatrix4(M);
+    _cmLook.fromArray(pose.look).applyMatrix4(M);
+    camera.up.fromArray(pose.up).transformDirection(M);
+    camera.lookAt(_cmLook);
+    controls.target.copy(_cmLook);
+}
+function _cmViewPx(e) {
+    const r = renderer.domElement.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, W: r.width, H: r.height };
+}
+renderer.domElement.addEventListener('wheel', (e) => {
+    const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 800 : 1);
+    if (_camMode === 'orbit') {
+        if (dy >= 0 || _flyTarget) { _cmZt = null; return; }
+        const camR = camera.position.length();
+        const atFloor = camR - _camFloorR <= 0.03 * Math.max(1e-6, camR - R_EARTH);
+        const r = CamModes.zoomThrough(_cmZt, e.timeStamp, atFloor);
+        _cmZt = r.st;
+        if (r.cross) _setCamMode('map', { ndc: _cursorNdc(e), via: 'zoom-through' });
+        return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const f = Math.exp(Math.max(-0.5, Math.min(0.5, dy * 0.0015)));
+    if (_camMode === 'map') {
+        const atCeil = dy > 0 && _cms.altM >= CamModes.MAP_MAX_ALT_M * 0.999;
+        const r = CamModes.zoomThrough(_cmZt, e.timeStamp, atCeil);
+        _cmZt = r.st;
+        if (r.cross) { _setCamMode('orbit', { via: 'zoom-through' }); return; }
+        const v = _cmViewPx(e);
+        _cms = CamModes.mapZoomAt(_cms, f, v.x, v.y, v.W, v.H, camera.fov);
+    } else {
+        _cms = CamModes.normalize({ ..._cms, altM: _cms.altM * f }, { maxAlt: CamModes.FLY_MAX_ALT_M });
+    }
+}, { passive: false, capture: true });
+renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (_camMode === 'orbit' || e.button !== 0) return;
+    _cmDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+    if (!_cmDrag || e.pointerId !== _cmDrag.id || !_cms) return;
+    const dx = e.clientX - _cmDrag.x, dy = e.clientY - _cmDrag.y;
+    _cmDrag.x = e.clientX; _cmDrag.y = e.clientY;
+    const H = renderer.domElement.getBoundingClientRect().height;
+    _cms = _camMode === 'map' ? CamModes.mapPan(_cms, dx, dy, camera.fov, H)
+                              : CamModes.flyLook(_cms, dx, dy, camera.fov, H);
+});
+const _cmEndDrag = (e) => { if (_cmDrag && e.pointerId === _cmDrag.id) _cmDrag = null; };
+renderer.domElement.addEventListener('pointerup', _cmEndDrag);
+renderer.domElement.addEventListener('pointercancel', _cmEndDrag);
+window.addEventListener('keydown', (e) => {
+    if (_camMode === 'orbit' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+    if (e.key === 'Escape') { _setCamMode('orbit', { via: 'key' }); e.preventDefault(); return; }
+    const k = _CM_KEYMAP[e.key.toLowerCase()];
+    if (k && _camMode === 'fly') { _cmKeys.add(k); e.preventDefault(); }
+});
+window.addEventListener('keyup', (e) => { const k = _CM_KEYMAP[e.key?.toLowerCase?.()]; if (k) _cmKeys.delete(k); });
+window.addEventListener('blur', () => _cmKeys.clear());
+document.getElementById('ev-cam-mode')?.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'ev-cam-north') { if (_cms) _cms = { ..._cms, heading: 0 }; return; }
+    _setCamMode(b.dataset.mode);
+});
+// Test / console hook (inert unless called).
+window.__evCameraMode = {
+    get: () => _camMode,
+    set: (mode, state) => _setCamMode(mode, { state, via: 'hook' }),
+    state: () => (_cms ? { ..._cms } : null),
+};
+function _holdZoomAnchor() {
+    const a = _zoomAnchor;
+    if (!a) return;
+    // Live while the wheel turns, and through OrbitControls' damping tail after it (the dolly
+    // keeps easing for a while — released at the last notch, the cursor's ground slid 2 km),
+    // never longer than ZOOM_TAIL_MS past the last notch.
+    const now = performance.now(), r = camera.position.length();
+    const easing = a.lastR != null && Math.abs(r - a.lastR) > r * 2e-5;
+    a.lastR = r;
+    if ((now > a.until && !(easing && now < a.until + ZOOM_TAIL_MS)) || _flyTarget || _testPose) { _zoomAnchor = null; return; }
+    // A few passes: each re-aims the camera the way OrbitControls does (lookAt, +Y up), which
+    // rolls it a little, so the next pass corrects what the roll moved. Converged, the pose is
+    // one OrbitControls itself would keep — nothing shifts when the anchor lets go.
+    _zaW.copy(a.dir); earthMesh.localToWorld(_zaW).normalize();
+    for (let it = 0; it < 4; it++) {
+        camera.updateMatrixWorld();
+        _zaRay.setFromCamera(a.ndc, camera);
+        const hit = globeHits(_zaRay)[0];
+        if (!hit) return;
+        _zaC.copy(hit.point).normalize();
+        if (_zaC.angleTo(_zaW) < 1e-10) break;
+        _zaQ.setFromUnitVectors(_zaC, _zaW);
+        camera.position.applyQuaternion(_zaQ);
+        controls.target.applyQuaternion(_zaQ);
+        camera.lookAt(controls.target);
+    }
+    camera.updateMatrixWorld();
+}
+window.__evZoomAnchor = () => _zoomAnchor && { ndc: _zoomAnchor.ndc.toArray(), dir: _zoomAnchor.dir.toArray(), live: performance.now() < _zoomAnchor.until };
+const R_EARTH_M_CAM = 6371000;
+const _CAMFLOOR_FIXED = new URLSearchParams(location.search).get('camfloor') === 'fixed';
+let _camFloorR = CAM_FLOOR;
+let _camGround = null;          // { m, k, cellM } under the camera, or null
+const _floorV = new THREE.Vector3();
+function _updateCamFloor() {
+    _camGround = null;
+    if (_CAMFLOOR_FIXED || !terrainPatch?.visible) { _camFloorR = CAM_FLOOR; return _camFloorR; }
+    _floorV.copy(camera.position);
+    earthMesh.worldToLocal(_floorV);
+    const r = _floorV.length();
+    if (!(r > 0)) { _camFloorR = CAM_FLOOR; return _camFloorR; }
+    const lat = Math.asin(Math.max(-1, Math.min(1, _floorV.y / r))) * 180 / Math.PI;
+    const lon = Math.atan2(-_floorV.z, _floorV.x) * 180 / Math.PI;
+    const g = terrainPatch.groundHeightAt(lat, lon);
+    if (!g) { _camFloorR = CAM_FLOOR; return _camFloorR; }
+    _camGround = g;
+    const drawnM = g.m * AtmoScale.terrainExaggerationAt(camera.position.length());
+    _camFloorR = R_EARTH + (drawnM + GROUND_CLEARANCE_M) / R_EARTH_M_CAM;
+    return _camFloorR;
+}
 const TILT_FAR_D  = 0.16;    // dSurf where tilt begins
 function _updateCameraDepth(dt) {
     const camR  = camera.position.length();
     const dSurf = Math.max(1e-4, camR - R_EARTH);
+    const floorR = _updateCamFloor();
+    // Height above the DRAWN ground where it is known (else above sea level), in globe radii.
+    const dAgl = Math.max(1e-6, camR - floorR + GROUND_CLEARANCE_M / R_EARTH_M_CAM);
 
     // Dynamic near plane: ~22% of the height above the surface, clamped.
     // At orbit (dSurf 2) it rests at the 0.05 cap; at the CAM_FLOOR (now the
@@ -17360,7 +17918,10 @@ function _updateCameraDepth(dt) {
     // geometry. Do not raise the lower clamp to "fix" a shimmer without
     // checking which layer is actually fighting — see the Mars depth-ratio
     // note in CLAUDE.md.
-    const near = Math.min(0.05, Math.max(0.0005, dSurf * 0.22));
+    // Near the ground it follows the height above the DRAWN ground, down to 1e-5 R (64 m) at
+    // the 300 m floor — the old 0.0005 R (3.2 km) clamp would cut the hillside in front of a
+    // camera standing on it.
+    const near = Math.min(0.05, Math.max(1e-5, Math.min(dSurf, dAgl) * 0.22));
     if (Math.abs(near - camera.near) > camera.near * 0.15) {
         camera.near = near;
         camera.updateProjectionMatrix();
@@ -17368,7 +17929,7 @@ function _updateCameraDepth(dt) {
 
     // Dolly feel: full speed from orbit, easing toward ~quarter speed at
     // the floor so the last 0.035 R⊕ is a glide, not a cliff.
-    controls.zoomSpeed = Math.max(0.25, Math.min(1.0, dSurf * 2.4));
+    controls.zoomSpeed = Math.max(0.25, Math.min(1.0, dAgl * 2.4));
 
     // Altitude band for progressive UI density (Phase 3.4): CSS/JS
     // consumers key off body[data-ev-alt] instead of re-deriving camera
@@ -17383,7 +17944,7 @@ function _updateCameraDepth(dt) {
         // arrival puts the camera-to-target radius far below CAM_FLOOR;
         // without this OrbitControls would clamp it and yank the camera).
         _tiltBlend = Math.min(1, controls.target.length() / (R_EARTH * 0.995));
-        controls.minDistance = Math.max(0.012, CAM_FLOOR - controls.target.length());
+        controls.minDistance = Math.max(MIN_PIVOT_DIST, floorR - controls.target.length());
         return;
     }
 
@@ -17404,7 +17965,7 @@ function _updateCameraDepth(dt) {
 
     // OrbitControls clamps radius FROM THE TARGET — keep the effective
     // globe-distance floor constant as the pivot slides outward.
-    controls.minDistance = Math.max(0.012, CAM_FLOOR - controls.target.length());
+    controls.minDistance = Math.max(MIN_PIVOT_DIST, floorR - controls.target.length());
 }
 
 // Debug/console probe (same family as window.__evCloudMode). Used by
@@ -17422,7 +17983,16 @@ window.__evCamera = () => ({
     // altitude-stack gate included — also needs the camera distance that
     // produced it, and reading them from two calls can straddle a frame.
     exag:    _atmoExag,
+    // The terrain-aware floor (plan 1.1): the radius the camera may not go below, and the
+    // ground it was taken from (null = no ring knows the height; the constant floor stands).
+    floorR:  _camFloorR,
+    ground:  _camGround,
+    aglM:    (camera.position.length() - R_EARTH) * R_EARTH_M_CAM - (_camGround ? _camGround.m * AtmoScale.terrainExaggerationAt(camera.position.length()) : 0),
     radii:   _atmoRadii,
+    mode:    _camMode,
+    fwd:     camera.getWorldDirection(new THREE.Vector3()).toArray(),
+    up:      camera.up.toArray(),
+    controls: controls.enabled,
 });
 
 // Place the camera at a given distance from the globe centre, preserving
@@ -17435,7 +18005,9 @@ window.__evCamera = () => ({
 // Clamped to the live control limits so a test cannot park the camera
 // somewhere the user could never reach and then assert about it.
 window.__evSetCamDist = (d) => {
-    const want = Math.max(controls.minDistance,
+    // A GLOBE distance, so it is clamped to the globe floor — controls.minDistance
+    // is the camera-to-PIVOT distance and is not comparable with it.
+    const want = Math.max(_updateCamFloor(),
                           Math.min(controls.maxDistance, Number(d) || 1));
     camera.position.normalize().multiplyScalar(want);
     controls.update();
@@ -17707,6 +18279,7 @@ function _flyToUserLocation() {
  */
 function flyToLatLon(lat, lon, arriveDist = 4.2) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    if (_camMode !== 'orbit') _setCamMode('orbit', { via: 'fly-to' });
     const dist = Math.max(CAM_FLOOR + 0.01, arriveDist);
     const localPos = geoToXYZ(lat, lon);
     const worldPos = localPos.clone().applyEuler(earthMesh.rotation);
@@ -17790,21 +18363,46 @@ window.flyToRegion = (id) => flyToRegion(regionById(id));
     // and its arrival turns auto-rotate off like any other fly-to.
     const qs = new URLSearchParams(location.search);
     const reg = regionById(qs.get('region') ?? '');
-    const at = reg ? null : parseAtParam(qs.get('at'), { minDist: CAM_FLOOR + 0.01, maxDist: controls.maxDistance });
+    // `&cam=map` (or `fly`) lands the GROUND camera straight at the given height —
+    // the orbit camera's floor (CAM_FLOOR + 0.01 R, ~89 km) is far above the 10 m
+    // imagery tier, so a showcase link (js/s2-showcase.js) could never reach it by
+    // flying. The ground camera keeps its own floor above the drawn ground.
+    const camQ = (qs.get('cam') || '').toLowerCase();
+    const ground = !reg && (camQ === 'map' || camQ === 'fly') ? parseAtParam(qs.get('at'), { minDist: 1, maxDist: 2 }) : null;
+    const at = reg || ground ? null : parseAtParam(qs.get('at'), { minDist: CAM_FLOOR + 0.01, maxDist: controls.maxDistance });
     const go = reg ? regionCameraView(reg) : at;
     if (go) setTimeout(() => flyToLatLon(go.lat, go.lon, go.dist), 600);
+    if (ground) setTimeout(() => _setCamMode(camQ, {
+        state: { lat: ground.lat, lon: ground.lon, altM: (ground.dist - 1) * 6371000, heading: 0, pitch: camQ === 'map' ? -35 : -20 },
+        via: 'link',
+    }), 600);
 }
 
 // Which detail windows are LOADED (not merely wanted) — fed by the layers'
 // own events, so the readout can only report what reached the shaders.
-const _lodSources = { clouds: null, imagery: null, weather: null };
+const _lodSources = { clouds: null, imagery: null, weather: null, fine: null };
 document.addEventListener('cloud-detail-change', (e) => { _lodSources.clouds = e.detail; });
 document.addEventListener('earth-detail-inset', (e) => {
     // GIBS 4326 tiles are 512 px spanning 288/2^z degrees (earth-detail-inset.js).
     const z = Number(e.detail?.level);
-    _lodSources.imagery = Number.isFinite(z) ? { kmPerPx: (288 / 2 ** z / 512) * 111.195 } : null;
+    // The date and the imaged share come from the inset itself (a daily swath has
+    // gaps; those pixels show the base map — EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1).
+    _lodSources.imagery = Number.isFinite(z) ? {
+        kmPerPx: (288 / 2 ** z / 512) * 111.195,
+        date: e.detail?.date ?? null,
+        coverage: Number.isFinite(e.detail?.coverage) ? e.detail.coverage : 1,
+    } : null;
 });
 document.addEventListener('earth-detail-clear', () => { _lodSources.imagery = null; });
+document.addEventListener('earth-fine-inset', (e) => {
+    const z = Number(e.detail?.level);
+    _lodSources.fine = Number.isFinite(z) ? {
+        kmPerPx: (288 / 2 ** z / 512) * 111.195,
+        looks: e.detail.looks, coverage: e.detail.coverage, s2: e.detail.s2 || null,
+        match: e.detail.match || null,
+    } : null;
+});
+document.addEventListener('earth-fine-clear', () => { _lodSources.fine = null; });
 document.addEventListener('weather-patch-update', (e) => {
     _lodSources.weather = Number.isFinite(e.detail?.stepDeg) ? { stepDeg: e.detail.stepDeg } : null;
 });
@@ -17847,7 +18445,18 @@ function _tickLodReadout(nowMs) {
     const c = _lodSources.clouds;
     if (c?.status === 'live') parts.push(`Clouds ${formatScale(c.kmPerPx)} (${c.used.join(', ')})`);
     else if (c?.status === 'loading' || c?.status === 'waiting') parts.push('Clouds: loading regional detail…');
-    if (_lodSources.imagery) parts.push(`Imagery ${formatScale(_lodSources.imagery.kmPerPx)}`);
+    if (_lodSources.imagery) {
+        const im = _lodSources.imagery;
+        const when = im.date && /^\d{4}-/.test(im.date) ? ` (${im.date}` : ' (';
+        const cov = im.coverage < 0.995 ? `${im.date ? ', ' : ''}${Math.round(100 * im.coverage)} % imaged, base map elsewhere)` : (im.date ? ')' : '');
+        parts.push(`Imagery ${formatScale(im.kmPerPx)}${when === ' (' && !cov ? '' : when + cov}`);
+    }
+    if (_lodSources.fine) {
+        const f = _lodSources.fine;
+        const cov = f.coverage < 0.995 ? `, ${Math.round(100 * f.coverage)} % clear, coarser elsewhere` : '';
+        if (f.s2) parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeS2(f.s2)}${describeMatch(f.s2.match) ? ` · ${describeMatch(f.s2.match)} to 30 m` : ''}${f.looks?.length ? `; under it ${describeLooks(f.looks)}${f.match?.look ? `, ${describeMatch(f.match)}` : ''}` : ''})`);
+        else parts.push(`Imagery ${formatScale(f.kmPerPx)} (${describeLooks(f.looks)}${cov}${describeMatch(f.match) ? ` · ${describeMatch(f.match)}${f.match.look ? '' : ' to VIIRS'}` : ''})`);
+    }
     if (_lodSources.weather) parts.push(`Weather ${_lodSources.weather.stepDeg}°`);
     if (_relief.state === 'live' && tier.id !== 'global') parts.push('Relief SRTM15+ 9 km');
     if (terrainPatch?.visible) {
@@ -17873,15 +18482,27 @@ function _tickLodReadout(nowMs) {
         // GLO-30's licence asks for its credit wherever it is shown: short here, in full on hover.
         const srcTxt = !sv ? '' : sv.glo30 && sv.aws ? `, Copernicus GLO-30 © DLR/Airbus ${Math.round(100 * sv.glo30 / (sv.glo30 + sv.aws))} % + Terrain Tiles`
             : sv.glo30 ? ', Copernicus GLO-30 © DLR/Airbus' : ', Terrain Tiles';
-        if (_lodEls.sources) _lodEls.sources.title = sv?.glo30 ? GLO30_ATTRIBUTION : '';
-        parts.push(dz ? `3D terrain every ${fmtM(resM)} under the view${reachTxt}${srcTxt} (${exTxt}${lightTxt})` : `3D terrain: loading elevation… (${exTxt})`);
+        // Land cover (plan 4.4): ESA WorldCover's water where it knows the ground — CC BY 4.0, credited.
+        const lc = terrainPatch.landcoverEnabled ? terrainPatch.detailState?.landcover : null;
+        const lcMat = lc?.known && terrainPatch.materialsEnabled && (lc.tree || lc.snow)
+            ? `, ${[lc.tree ? 'forest' : '', lc.snow ? 'snow/ice' : ''].filter(Boolean).join(' and ')} scattering modelled` : '';
+        const lcTxt = lc?.known ? `; water${lcMat} from ESA WorldCover 2021 (10 m)` : '';
+        const bz = terrainPatch.bathymetryEnabled ? terrainPatch.bathyState : null;
+        const bzTxt = bz?.wet ? '; water drawn by its depth (Terrain Tiles z10 sea floor, ~150 m; clarity assumed)' : '';
+        if (_lodEls.sources) _lodEls.sources.title = [sv?.glo30 ? GLO30_ATTRIBUTION : '', lc?.known ? WC_ATTRIBUTION : ''].filter(Boolean).join('\n');
+        parts.push(dz ? `3D terrain every ${fmtM(resM)} under the view${reachTxt}${srcTxt} (${exTxt}${lightTxt}${lcTxt}${bzTxt})` : `3D terrain: loading elevation… (${exTxt})`);
         // Drainage is a MODEL of where the elevation sends water — say so, and its threshold.
         const rv = terrainPatch.riversEnabled ? terrainPatch.riverState : null;
         if (rv?.state === 'ok' && rv.segments > 0) {
             const a = rv.minAreaKm2 < 100 ? Math.round(rv.minAreaKm2) : Math.round(rv.minAreaKm2 / 10) * 10;
-            parts.push(`Modelled drainage: channels draining ≥ ${a} km² inside the view (larger ones only, farther out)`);
+            parts.push(`Modelled drainage: channels draining ≥ ${a} km² inside the view (larger ones only, farther out; width ∝ √area, modelled)`);
         } else if (rv?.state === 'holes') parts.push('Modelled drainage: waiting for complete elevation');
 
+    }
+    // Eye adaptation (plan 4.5): a display choice — say when it is brightening the view.
+    const ex = window.__evExposure?.();
+    if (ex?.on && ex.weight > 0.01 && ex.gain > 1.05) {
+        parts.push(`eye adapted ×${(ex.gain ** ex.weight).toFixed(1)} to the light at the camera (display choice, ≤ ×${EXPO.maxGain})`);
     }
     _setLod('sources', parts.length ? `Detail: ${parts.join(' · ')}` : '');
     // Hand the place to Climalytix once the view IS a place (regional tier inward).
