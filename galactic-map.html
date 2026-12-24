@@ -1150,6 +1150,81 @@ canvas { display:block; width:100% !important; height:100% !important; }
     .tour-btn { padding: 4px 8px; min-height: 26px; font-size: 10px; }
     .tour-arrow { width: 26px; height: 26px; min-height: 26px; font-size: 13px; }
 }
+/* ══════════════════════════════════════════════════════════════════════
+   MEASURED CHROME LAYOUT (2026-12-24) — keep this block LAST.
+   Every panel used to be placed by a typed constant, and the constants
+   had drifted: the stage ignored the live status strip (its last 32 px
+   were cut off), the two-row View Presets bar covered the Tour buttons,
+   the camera buttons sat under the sidebar and the profile card opened
+   on top of two panels. The stack is now derived from MEASURED sizes that
+   wireMeasuredLayout() publishes on #app:
+     --gm-top     where the stage starts (nav + status strip)
+     --gm-hud-h   HUD height           --gm-zoom-h  View Presets height
+     --gm-tour-h  Tour height          --gm-mini-h  phone orbit bar height
+   --gm-side is the docked sidebar's width (0 on a phone, where it is a
+   drawer). Gate: tests/galactic-map-ux.spec.js ("chrome" tests).
+   ══════════════════════════════════════════════════════════════════════ */
+#app {
+    --gm-side: 308px;
+    height: calc(100vh  - var(--gm-top, 82px));
+    height: calc(100dvh - var(--gm-top, 82px));
+}
+#sidebar { max-height: calc(100% - 4px); }
+#sidebar .gp-body {
+    max-height: calc(100vh  - var(--gm-top, 82px) - 44px);
+    max-height: calc(100dvh - var(--gm-top, 82px) - 44px);
+}
+#sun-time-panel { top: calc(14px + var(--gm-hud-h, 303px) + 10px); bottom: auto; }
+#cam-controls { right: calc(var(--gm-side) + 14px); left: auto; top: 50%; bottom: auto;
+                flex-direction: column; transform: translateY(-50%); }
+/* Centred in the clear band between the left column and the sidebar. */
+#zoom-bar, #tour-panel {
+    left: 308px; right: calc(var(--gm-side) + 14px);
+    margin-inline: auto; width: fit-content; max-width: none; transform: none;
+}
+#zoom-bar .gp-body { max-width: none; }
+#tour-panel { bottom: calc(18px + var(--gm-zoom-h, 64px) + 10px); }
+#igm-focus-bar {
+    left: 636px; right: auto; top: 52px; bottom: auto; transform: none;
+    max-width: calc(100% - 650px - var(--gm-side)); flex-wrap: wrap; row-gap: 2px;
+}
+#object-profile {
+    left: 302px; right: auto; top: 14px; bottom: auto; width: 320px;
+    max-width: calc(100% - 316px - var(--gm-side));
+    max-height: calc(100% - 62px - var(--gm-zoom-h, 64px) - var(--gm-tour-h, 165px));
+    display: flex; flex-direction: column;
+}
+#object-profile, #object-profile.visible { transform: none; }
+#object-profile .gp-header { flex-shrink: 0; }
+#object-profile .gp-body { overflow-y: auto; min-height: 0; }
+/* Opaque: the stat rows scroll underneath the pinned buttons. */
+#object-profile .op-actions { position: sticky; bottom: 0; background: #06101d; }
+/* Short windows: the left column (HUD, Time Controls, Camera) must fit. */
+@media (max-height: 800px) and (min-width: 601px) {
+    #hud { line-height: 1.3; padding: 6px 12px; }
+    #hud .gp-body { padding: var(--sp-2) var(--sp-4) var(--sp-3); }
+    #hud .sep { margin: 3px 0; }
+    #sun-time-panel { line-height: 1.25; }
+    #sun-time-panel .gp-body { padding: var(--sp-2) var(--sp-5) var(--sp-3); }
+    #sun-time-panel .stp-context { margin: 0 0 4px; }
+}
+@media (max-width: 600px) {
+    #app { --gm-side: 0px; }
+    #zoom-bar { left: 8px; right: 8px; bottom: 8px; width: auto; margin: 0; }
+    #zoom-bar .gp-body { flex-wrap: wrap; overflow: visible; gap: 4px; }
+    #zoom-bar button { padding: 7px 9px; min-height: 34px; }
+    #sun-time-mini { left: 8px; right: 8px; width: auto; max-width: none; transform: none;
+                     bottom: calc(8px + var(--gm-zoom-h, 120px) + 6px); }
+    #tour-panel { left: 8px; right: 8px; width: auto; margin: 0;
+                  bottom: calc(8px + var(--gm-zoom-h, 120px) + 6px + var(--gm-mini-h, 82px) + 6px); }
+    #cam-controls { right: 8px; top: 62px; transform: none; }
+    #igm-focus-bar { left: 8px; right: 56px; top: calc(8px + var(--gm-hud-h, 61px) + 6px); max-width: none; }
+    #object-profile {
+        left: 8px; right: 8px; width: auto; max-width: none; top: auto;
+        bottom: calc(8px + var(--gm-zoom-h, 120px) + 6px + var(--gm-mini-h, 82px) + 6px + var(--gm-tour-h, 31px) + 6px);
+        max-height: 38vh;
+    }
+}
 </style>
 <script type="application/ld+json">
 {
@@ -1319,15 +1394,15 @@ import './js/telemetry.js';
             <div class="gp-body">
                 <button id="zoom-solar-system" class="zb-btn-solar"
                         title="Cross-scale zoom out — open the Solar System simulator (solar-system.html).">
-                    ☀️ Solar Sys.
+                    ☀️<span class="zb-long"> Solar Sys.</span>
                 </button>
                 <span class="zb-sep" aria-hidden="true"></span>
                 <button id="zoom-local"
-                        title="Frame the Sun's immediate stellar neighborhood (within ~50 ly).">Local (&lt;50 ly)</button>
+                        title="Frame the Sun's immediate stellar neighborhood (within ~50 ly).">Local<span class="zb-long"> (&lt;50 ly)</span></button>
                 <button id="zoom-hood"
-                        title="Local stellar neighborhood (within ~1,000 ly).">Neighborhood (&lt;1 kly)</button>
+                        title="Local stellar neighborhood (within ~1,000 ly)."><span class="zb-long">Neighborhood (&lt;1 kly)</span><span class="zb-short">Nearby</span></button>
                 <button id="zoom-arm"
-                        title="The Sun's spiral-arm context (Orion Spur and adjacent arms, ~10,000 ly).">Local Arm (&lt;10 kly)</button>
+                        title="The Sun's spiral-arm context (Orion Spur and adjacent arms, ~10,000 ly)."><span class="zb-long">Local Arm (&lt;10 kly)</span><span class="zb-short">Arm</span></button>
                 <button id="zoom-galaxy" class="active"
                         title="Whole-galaxy view — frames the Milky Way disk and the Sun's orbit around Sgr A*.">Galaxy</button>
                 <button id="zoom-edge_on" class="zb-btn-edge"
@@ -1335,7 +1410,7 @@ import './js/telemetry.js';
                     ✦ Edge-on
                 </button>
                 <button id="zoom-universe" class="zb-btn-warn"
-                        title="Log-scale universe view — distances beyond 60 kly are radially compressed so extragalactic targets fit on screen.">Universe ⚠ log</button>
+                        title="Log-scale universe view — distances beyond 60 kly are radially compressed so extragalactic targets fit on screen.">Universe<span class="zb-long"> ⚠ log</span></button>
             </div>
         </div>
 
@@ -1422,11 +1497,6 @@ import './js/telemetry.js';
             <button type="button" class="cam-btn" id="cam-recenter"
                     title="Recenter on current view preset" aria-label="Recenter view">⌖</button>
         </div>
-        <div class="tog-row">
-            <input type="checkbox" id="tog-constellations" checked>
-            <label for="tog-constellations" title="Stick-figure asterism lines connecting bright stars in each constellation">Constellation lines</label>
-        </div>
-
         <!-- Sidebar toggle — only shown on mobile to slide drawer in/out -->
         <button type="button" id="sidebar-toggle" aria-label="Toggle catalog panel"
                 title="Open / close catalog">🛰</button>
@@ -1487,6 +1557,10 @@ import './js/telemetry.js';
                     <div class="tog-row" title="Floating name labels next to each catalog star — useful when zoomed into the local neighborhood.">
                         <input type="checkbox" id="tog-labels" checked>
                         <label for="tog-labels">Star labels</label>
+                    </div>
+                    <div class="tog-row" title="Stick-figure asterism lines connecting bright stars in each constellation — drawn near the Sun.">
+                        <input type="checkbox" id="tog-constellations" checked>
+                        <label for="tog-constellations">Constellation lines</label>
                     </div>
                     <div class="tog-row" title="The galactic plane (b = 0°) rendered as a translucent disk — helps orient when the camera is far above or below.">
                         <input type="checkbox" id="tog-plane" checked>
@@ -4649,6 +4723,9 @@ function setIgmFocus(s) {
 }
 
 function flyToStar(s) {
+    // The camera is leaving the preset's framing: stop lighting its button
+    // (currentZoom is kept — ⌖ still returns to the last preset).
+    document.querySelectorAll('#zoom-bar button').forEach(b => b.classList.remove('active'));
     const orbitDist = computeOrbitDist(s);
     // Build a camera position that approaches from a tasteful angle
     const dir = camera.position.clone().sub(controls.target).normalize();
@@ -9404,6 +9481,13 @@ function deselectStar() {
     const opBody = document.getElementById('op-body');
     if (op)     op.classList.remove('visible');
     if (opBody) opBody.innerHTML = '<div class="op-empty">Click any object in the scene or in the Catalog &amp; Display panel to see its profile here.</div>';
+    // The HUD and the sidebar summary describe the selection too: with
+    // nothing selected they must not go on naming the last object.
+    for (const id of ['hud-name', 'hud-dist', 'hud-l', 'hud-b', 'hud-gc']) {
+        document.getElementById(id).textContent = '—';
+    }
+    document.getElementById('info-panel').innerHTML =
+        '<div style="color:var(--c-text-faint);font-size:11px;text-align:center;padding:var(--sp-5) 0">Click a star to see details</div>';
 }
 
 function selectStar(id, doFly = false) {
@@ -9616,6 +9700,17 @@ for (const prefix of ['stp', 'stm']) {
 orbitFields['stp-speed'].addEventListener('input', e => {
     simSpeedMyrPerSec = 10 ** e.target.valueAsNumber;
 });
+// These three had a checkbox and no handler until 2026-12-24.
+document.getElementById('tog-fermi').addEventListener('change', e => {
+    fermiBubbles.visible = e.target.checked;
+});
+document.getElementById('tog-sgr-stream').addEventListener('change', e => {
+    sgrStream.visible = e.target.checked;
+});
+document.getElementById('tog-showpieces').addEventListener('change', e => {
+    // The 3-D visuals only: each object's catalogue marker stays selectable.
+    Object.values(showpieceGroups).forEach(g => { g.visible = e.target.checked; });
+});
 let constellationsEnabled = true;
 document.getElementById('tog-constellations').addEventListener('change', e => {
     constellationsEnabled = e.target.checked;
@@ -9730,7 +9825,10 @@ document.getElementById('igm-back-btn').addEventListener('click',  () => { setIg
         const maxX = window.innerWidth  - KEEP;
         const maxY = window.innerHeight - KEEP;
         const minX = -(w - KEEP);
-        const minY = 0;
+        // The stage starts below the site nav and the status strip, which
+        // are drawn over it: a header dropped above that line cannot be
+        // grabbed again.
+        const minY = Math.max(0, offsetParentRect(panel).top);
         return [Math.min(maxX, Math.max(minX, clientX)),
                 Math.min(maxY, Math.max(minY, clientY))];
     }
@@ -10560,7 +10658,16 @@ document.getElementById('zoom-solar-system').addEventListener('click', () => nav
     function loadClicks() {
         try {
             const raw = localStorage.getItem(STORAGE_CLICKS);
-            return raw ? JSON.parse(raw) : {};
+            const parsed = raw ? JSON.parse(raw) : {};
+            // Anything but a plain { id: count } object is discarded: a
+            // stored string made recordClick() throw and the tour select
+            // nothing.
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+            const clean = {};
+            for (const [id, n] of Object.entries(parsed)) {
+                if (Number.isFinite(n) && n > 0) clean[id] = n;
+            }
+            return clean;
         } catch { return {}; }
     }
     function saveClicks(c) {
@@ -10902,7 +11009,8 @@ document.getElementById('zoom-solar-system').addEventListener('click', () => nav
     // Keyboard: [ / ] cycle categories; , / . step objects; space toggles tour.
     window.addEventListener('keydown', (e) => {
         // Ignore when typing in a form field.
-        if (e.target && /^(input|textarea|select)$/i.test(e.target.tagName)) return;
+        // …or when a control has focus: Space / Enter there belong to it.
+        if (e.target && /^(input|textarea|select|button|a|summary)$/i.test(e.target.tagName)) return;
         if (e.key === '[') setCategoryByOffset(-1);
         else if (e.key === ']') setCategoryByOffset(+1);
         else if (e.key === ',') step(-1);
@@ -10928,6 +11036,46 @@ document.getElementById('zoom-solar-system').addEventListener('click', () => nav
     refreshCategoryItems();
     renderCategory();
     renderItem();
+})();
+
+// ══════════════════════════════════════════════════════════════════════════
+//  MEASURED CHROME LAYOUT — publishes the sizes the last CSS block stacks
+//  the panels from (see "MEASURED CHROME LAYOUT" there). Display only.
+// ══════════════════════════════════════════════════════════════════════════
+(function wireMeasuredLayout() {
+    const app = document.getElementById('app');
+    const shown = (el) => el && getComputedStyle(el).display !== 'none';
+    const heights = {
+        '--gm-hud-h': 'hud', '--gm-zoom-h': 'zoom-bar',
+        '--gm-tour-h': 'tour-panel', '--gm-mini-h': 'sun-time-mini',
+    };
+    const last = {};
+    function put(name, px) {
+        const v = Math.round(px) + 'px';
+        if (last[name] === v) return;
+        last[name] = v;
+        app.style.setProperty(name, v);
+    }
+    function publish() {
+        put('--gm-top', app.getBoundingClientRect().top + window.scrollY);
+        for (const [name, id] of Object.entries(heights)) {
+            const el = document.getElementById(id);
+            put(name, shown(el) ? el.offsetHeight : 0);
+        }
+    }
+    publish();
+    if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(publish);
+        Object.values(heights).forEach(id => { const el = document.getElementById(id); if (el) ro.observe(el); });
+        const nav = document.querySelector('body > nav');
+        if (nav) ro.observe(nav);
+        // The stage itself changes size when --gm-top lands: keep the
+        // drawing buffer in step (window 'resize' does not fire for that).
+        new ResizeObserver(() => resizeRenderer()).observe(container);
+    }
+    // The status strip is inserted above the stage after the nav boots.
+    new MutationObserver(publish).observe(document.body, { childList: true });
+    window.addEventListener('resize', publish);
 })();
 
 animate();

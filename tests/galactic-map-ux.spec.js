@@ -9,10 +9,11 @@
 // It reads the page through window.__galaxyMap (`state`, `catalog`,
 // `screenOf` — read-only, inert) and drives it only through real input.
 //
-// KNOWN BUGS are written as their own tests under test.fail(): each asserts
-// the CORRECT behaviour, so the suite is green while the bug stands and turns
-// red ("expected to fail, but passed") the day it is fixed — delete the
-// test.fail line then. They were found by this gate on 2026-12-24.
+// Twelve bugs this gate found on its first run (2026-12-24) were fixed the
+// same day; their tests carry a "Was broken until" note. A NEW bug should be
+// added as its own test under test.fail(true, '<what is wrong>') asserting
+// the CORRECT behaviour: the suite stays green while it stands and goes red
+// ("expected to fail, but passed") when it is fixed.
 //
 // The orbit timeline has its own gate: tests/galactic-map-orbit.spec.js.
 
@@ -195,8 +196,8 @@ test('clicking a list row selects it, fills HUD + profile + sidebar, and flies t
     expect(after.layers.selectionRing).toBe(false);
 });
 
-test('BUG: deselecting clears the HUD and the sidebar summary', async ({ page }) => {
-    test.fail(true, 'deselectStar() resets the profile card only: the HUD and the sidebar "Selected Object" keep the old object');
+test('deselecting clears the HUD and the sidebar summary', async ({ page }) => {
+    // Was broken until 2026-12-24: deselectStar() resets the profile card only: the HUD and the sidebar "Selected Object" keep the old object
     await loadMap(page);
     await page.locator('#li-sirius').click();
     await page.locator('#op-close-btn').click();
@@ -303,8 +304,8 @@ for (const [id, key, label] of [
     ['tog-sgr-stream', 'sgrStream', 'Sagittarius Stream'],
     ['tog-showpieces', 'showpieces', 'Galactic showpieces'],
 ]) {
-    test(`BUG: the "${label}" switch hides its layer`, async ({ page }) => {
-        test.fail(true, `#${id} has no change handler — the checkbox does nothing`);
+    test(`the "${label}" switch hides its layer`, async ({ page }) => {
+        // Was broken until 2026-12-24: the checkbox had no change handler.
         await loadMap(page);
         await page.waitForTimeout(500);
         expect((await layers(page))[key], label + ' drawn by default').toBeTruthy();
@@ -313,8 +314,8 @@ for (const [id, key, label] of [
     });
 }
 
-test('BUG: the constellation switch lives in the Display section with the other switches', async ({ page }) => {
-    test.fail(true, '#tog-constellations is a stray row inside #canvas-wrap, outside the Display section');
+test('the constellation switch lives in the Display section with the other switches', async ({ page }) => {
+    // Was broken until 2026-12-24: #tog-constellations is a stray row inside #canvas-wrap, outside the Display section
     await loadMap(page);
     expect(await page.locator('details[data-section-key="display"] #tog-constellations').count()).toBe(1);
 });
@@ -436,8 +437,8 @@ test('selecting a galaxy opens the focus bar; "← Milky Way" returns to the gal
     await expect(page.locator('#zoom-galaxy')).toHaveClass(/active/);
 });
 
-test('BUG: flying to an object clears the stale "active" view preset', async ({ page }) => {
-    test.fail(true, 'after flying to a galaxy the "Galaxy" preset stays lit and ⌖ still means that preset');
+test('flying to an object clears the stale "active" view preset', async ({ page }) => {
+    // Was broken until 2026-12-24: after flying to a galaxy the "Galaxy" preset stays lit and ⌖ still means that preset
     await loadMap(page);
     await page.locator('#li-m31').evaluate(el => el.click());
     await settled(page);
@@ -565,8 +566,8 @@ test('tour keyboard: ] [ change category, . , step, Space plays — and not whil
     await expect(page.locator('#tour-play')).toHaveText(/Tour/);
 });
 
-test('BUG: Space on a focused button presses that button only (it must not also toggle the tour)', async ({ page }) => {
-    test.fail(true, 'the window keydown handler ignores inputs but not buttons: Space on a focused button also starts the tour');
+test('Space on a focused button presses that button only (it must not also toggle the tour)', async ({ page }) => {
+    // Was broken until 2026-12-24: the window keydown handler ignores inputs but not buttons: Space on a focused button also starts the tour
     await loadMap(page);
     await page.locator('#stp-reset').focus();
     await page.keyboard.press('Space');
@@ -706,8 +707,8 @@ test('a corrupt saved layout does not break the page', async ({ page }) => {
     expect(errors).toEqual([]);
 });
 
-test('BUG: a corrupt click-history store does not break the tour', async ({ page }) => {
-    test.fail(true, 'pp.gmap.clicks.v1 is trusted to be an object: a stored string makes recordClick() throw, and Next / Play select nothing');
+test('a corrupt click-history store does not break the tour', async ({ page }) => {
+    // Was broken until 2026-12-24: pp.gmap.clicks.v1 is trusted to be an object: a stored string makes recordClick() throw, and Next / Play select nothing
     const errors = watchErrors(page);
     await loadMap(page, { storage: { 'pp.gmap.clicks.v1': '"oops"' } });
     await press(page, '#tour-next');
@@ -720,8 +721,8 @@ test('BUG: a corrupt click-history store does not break the tour', async ({ page
 //
 //  Everything below is MEASURED on the default layout with real hit-testing
 //  (document.elementFromPoint at each control's centre). On 2026-12-24 every
-//  one of these was failing at every desktop size; they are held as known
-//  bugs so the day the layout is fixed they flip.
+//  one of these failed at every desktop size; the page now stacks its panels
+//  from measured sizes (the "MEASURED CHROME LAYOUT" block in the page).
 // ───────────────────────────────────────────────────────────────────────────
 
 const PANELS = ['#hud', '#sun-time-panel', '#zoom-bar', '#tour-panel', '#coord-display',
@@ -789,45 +790,39 @@ const DESKTOPS = [{ width: 1280, height: 720 }, { width: 1440, height: 900 }, { 
 for (const vp of DESKTOPS) {
     const tag = `${vp.width}×${vp.height}`;
 
-    test(`BUG chrome ${tag}: the stage ends at the bottom of the window`, async ({ page }) => {
-        test.fail(true, '#app is calc(100vh − 50px) but sits under the 50 px nav AND the 32 px live status strip: its last 32 px are cut off (body does not scroll)');
+    test(`chrome ${tag}: the stage ends at the bottom of the window`, async ({ page }) => {
+        // Was broken until 2026-12-24: #app is calc(100vh − 50px) but sits under the 50 px nav AND the 32 px live status strip: its last 32 px are cut off (body does not scroll)
         await page.setViewportSize(vp);
         await loadMap(page);
         const cut = await page.evaluate(() => Math.round(document.getElementById('app').getBoundingClientRect().bottom - innerHeight));
         expect(cut, 'px of the stage below the window').toBeLessThanOrEqual(0);
     });
 
-    test(`BUG chrome ${tag}: every control can be reached by the pointer`, async ({ page }) => {
-        test.fail(true, 'the two-row View Presets bar covers the Tour buttons; the camera + / − / ⌖ buttons are under the Catalog sidebar');
+    test(`chrome ${tag}: every control can be reached by the pointer`, async ({ page }) => {
+        // Was broken until 2026-12-24: the two-row View Presets bar covers the Tour buttons; the camera + / − / ⌖ buttons are under the Catalog sidebar
         await page.setViewportSize(vp);
         await loadMap(page);
         expect(await unreachable(page, CONTROLS)).toEqual([]);
     });
 
-    test(`BUG chrome ${tag}: no panel sits on top of another`, async ({ page }) => {
-        test.fail(true, 'View Presets × Tour, HUD × Time Controls, camera buttons × sidebar');
+    test(`chrome ${tag}: no panel sits on top of another`, async ({ page }) => {
+        // Was broken until 2026-12-24: View Presets × Tour, HUD × Time Controls, camera buttons × sidebar
         await page.setViewportSize(vp);
         await loadMap(page);
         expect(await overlaps(page, PANELS)).toEqual([]);
     });
 }
 
-test('chrome: the controls that ARE reachable today stay reachable (1440×900)', async ({ page }) => {
-    await loadMap(page);
-    const ok = CONTROLS.filter(s => !/^#(tour-(obj-line|prev|play|next)|cam-)/.test(s));
-    expect(await unreachable(page, ok)).toEqual([]);
-});
-
-test('BUG chrome: the "← Milky Way" focus bar can be clicked', async ({ page }) => {
-    test.fail(true, '#igm-focus-bar opens underneath the View Presets bar');
+test('chrome: the "← Milky Way" focus bar can be clicked', async ({ page }) => {
+    // Was broken until 2026-12-24: #igm-focus-bar opens underneath the View Presets bar
     await loadMap(page);
     await page.locator('#li-m31').evaluate(el => el.click());
     await expect(page.locator('#igm-focus-bar')).toBeVisible();
     expect(await unreachable(page, ['#igm-back-btn'])).toEqual([]);
 });
 
-test('BUG chrome: the object profile card opens clear of the other panels', async ({ page }) => {
-    test.fail(true, '#object-profile opens at a fixed top:480px, on top of Time Controls and the Camera panel');
+test('chrome: the object profile card opens clear of the other panels', async ({ page }) => {
+    // Was broken until 2026-12-24: #object-profile opens at a fixed top:480px, on top of Time Controls and the Camera panel
     await loadMap(page);
     await page.locator('#li-sirius').click();
     await expect(page.locator('#object-profile')).toHaveClass(/visible/);
@@ -835,8 +830,8 @@ test('BUG chrome: the object profile card opens clear of the other panels', asyn
     expect(hits).toEqual([]);
 });
 
-test('BUG chrome: the profile card\'s own buttons can be reached where it opens', async ({ page }) => {
-    test.fail(true, 'at 1440×900 the card runs off the bottom of the window: "Fly To" / "Open Simulation" are below the screen and its header is under Time Controls');
+test('chrome: the profile card\'s own buttons can be reached where it opens', async ({ page }) => {
+    // Was broken until 2026-12-24: at 1440×900 the card runs off the bottom of the window: "Fly To" / "Open Simulation" are below the screen and its header is under Time Controls
     await loadMap(page);
     await page.locator('#li-sirius').click();
     await expect(page.locator('#object-profile')).toHaveClass(/visible/);
@@ -844,8 +839,8 @@ test('BUG chrome: the profile card\'s own buttons can be reached where it opens'
     expect(await unreachable(page, ['#op-close-btn', '#op-fly-btn', '#object-profile [data-min-btn]'])).toEqual([]);
 });
 
-test('BUG chrome: a panel cannot be dropped (or restored) underneath the site nav', async ({ page }) => {
-    test.fail(true, 'the drag clamp allows y = 0, which is behind the nav and status strip: the header can no longer be grabbed');
+test('chrome: a panel cannot be dropped (or restored) underneath the site nav', async ({ page }) => {
+    // Was broken until 2026-12-24: the drag clamp allows y = 0, which is behind the nav and status strip: the header can no longer be grabbed
     await loadMap(page);
     const grip = await page.locator('#tour-panel .gp-title').boundingBox();
     await page.mouse.move(grip.x + 6, grip.y + 6);
@@ -855,11 +850,12 @@ test('BUG chrome: a panel cannot be dropped (or restored) underneath the site na
     expect(await unreachable(page, ['#tour-panel .gp-title'])).toEqual([]);
 });
 
-test('BUG chrome: the constellation switch is not a stray strip across the top of the canvas', async ({ page }) => {
-    test.fail(true, 'its .tog-row is a full-width block at the top of #canvas-wrap, half hidden under the HUD');
+test('chrome: the constellation switch is not a stray strip across the top of the canvas', async ({ page }) => {
+    // Was broken until 2026-12-24: its .tog-row is a full-width block at the top of #canvas-wrap, half hidden under the HUD
     await loadMap(page);
     const w = await page.locator('#tog-constellations').evaluate(el => el.closest('.tog-row').getBoundingClientRect().width);
     expect(w).toBeLessThan(400);
+    await page.locator('#tog-constellations').scrollIntoViewIfNeeded();
     expect(await unreachable(page, ['#tog-constellations'])).toEqual([]);
 });
 
@@ -903,8 +899,8 @@ test('phone: the catalogue drawer opens, a tapped row selects and closes it', as
     expect(errors).toEqual([]);
 });
 
-test('BUG phone: the bottom controls do not sit on top of each other and fit the screen', async ({ page }) => {
-    test.fail(true, 'View Presets covers the orbit scrubber, the camera buttons and the Tour buttons, and runs off the bottom of the screen');
+test('phone: the bottom controls do not sit on top of each other and fit the screen', async ({ page }) => {
+    // Was broken until 2026-12-24: View Presets covers the orbit scrubber, the camera buttons and the Tour buttons, and runs off the bottom of the screen
     await page.setViewportSize({ width: 390, height: 844 });
     await loadMap(page);
     await press(page, '#tour-panel [data-min-btn]');           // the tour starts minimised on a phone
