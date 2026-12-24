@@ -125,14 +125,14 @@ body {
 .frl-role.leader { color:#4fc3f7; border:1px solid rgba(79,195,247,.4); }
 .frl-role.follower { color:#c792ea; border:1px solid rgba(199,146,234,.45); }
 .frl-role.predicted { color:#ff5cb8; border:1px dashed rgba(255,92,184,.6); margin-left:4px; }
-.frl-stage canvas.frl-sun { top:8px; right:8px; left:auto; bottom:auto; width:168px; height:184px; pointer-events:none; border-radius:10px; background:rgba(4,2,26,.55); }
+.frl-stage canvas.frl-sun { top:8px; right:8px; left:auto; bottom:auto; width:204px; height:222px; pointer-events:none; border-radius:10px; background:rgba(4,2,26,.55); }
 .frl-predbar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-top:8px; font-size:.74rem; color:#aab3c8; }
 .frl-predbar button { background:rgba(255,92,184,.12); color:#ffb3dc; border:1px solid rgba(255,92,184,.45); border-radius:8px; padding:4px 10px; font-size:.72rem; cursor:pointer; }
 .frl-predbar button:hover { background:rgba(255,92,184,.22); }
 #frl-blend { font-size:.7rem; color:#8b94ad; margin:6px 0 0; line-height:1.45; }
 .frl-src { display:grid; grid-template-columns:auto auto auto 1fr; gap:2px 10px; font-size:.72rem; color:#cdd5e4; font-variant-numeric:tabular-nums; margin:6px 0; }
 .frl-src .h { color:#68718a; font-size:.62rem; text-transform:uppercase; letter-spacing:.05em; }
-@media (max-width:768px) { .frl-stage canvas.frl-sun { width:118px; height:130px; } }
+@media (max-width:768px) { .frl-stage canvas.frl-sun { top:40px; width:124px; height:140px; } }
 .frl-role.solo { color:#8b94ad; border:1px solid rgba(90,110,160,.4); }
 
 .frl-kv { display:grid; grid-template-columns:auto 1fr; gap:3px 12px; font-size:.74rem; }
@@ -173,7 +173,7 @@ body {
 .frl-info a:hover { text-decoration:underline; }
 
 @media (max-width:900px) {
-    .frl-wrap, .frl-charts { grid-template-columns:1fr; }
+    .frl-wrap, .frl-charts { grid-template-columns:minmax(0,1fr); }
     .frl-stage { height:340px; }
 }
 @media (max-width:768px) {
@@ -1281,7 +1281,7 @@ function tick() {
                 index: i, launched: tS > (r.launchOffsetS || 0),
                 apexAu: probes[i].apexKm / AU_KM,
                 dir: helioDirection(r.latDeg, r.lonDeg),
-                label: `predicted · AR ${c?.region ?? '?'} ${c?.band ?? ''}`,
+                label: `predicted · AR ${c?.region ?? '?'} ${c?.band ?? ''}`.trim(),
             };
         }),
     };

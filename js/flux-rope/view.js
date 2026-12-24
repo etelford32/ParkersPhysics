@@ -538,7 +538,10 @@ void main() {
                 float mag = clamp(abs(bz) / max(u_bScale, 1e-6), 0.0, 1.2);
                 vec3 south = vec3(0.95, 0.30, 0.18);
                 vec3 north = vec3(0.15, 0.65, 0.95);
-                vec3 fieldCol = (bz < 0.0 ? south : north) * (0.30 + 0.70 * mag);
+                // The polarity edge is blended over a narrow band of Bz (display:
+                // a hard sign switch aliased into speckle along every neutral line).
+                float pol = smoothstep(-0.05, 0.05, bz / max(u_bScale, 1e-6));
+                vec3 fieldCol = mix(south, north, pol) * (0.30 + 0.70 * mag);
                 // Rim brightening against the DISTORTED boundary, plus a warm
                 // squeeze glow where a lobe is actively compressing (boost>1).
                 float rim = smoothstep(0.85, 1.0, sH / sigEff);
