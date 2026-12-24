@@ -1,0 +1,917 @@
+// Galaxy Map — functional UX gate (galactic-map.html).
+//
+// What a visitor can DO on the page, one control family per test: boot, the
+// catalogue list, picking in the scene, the display switches, the view
+// presets and camera buttons, the tour, the panels (minimise / drag /
+// remember), deep links, the extragalactic focus bar, the phone drawer, and
+// the layout of the chrome over the canvas.
+//
+// It reads the page through window.__galaxyMap (`state`, `catalog`,
+// `screenOf` — read-only, inert) and drives it only through real input.
+//
+// KNOWN BUGS are written as their own tests under test.fail(): each asserts
+// the CORRECT behaviour, so the suite is green while the bug stands and turns
+// red ("expected to fail, but passed") the day it is fixed — delete the
+// test.fail line then. They were found by this gate on 2026-12-24.
+//
+// The orbit timeline has its own gate: tests/galactic-map-orbit.spec.js.
+
+import { expect, test } from '@playwright/test';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+test.setTimeout(150000);
+// Functional tests run on a 1440×900 laptop screen; the layout tests below
+// set their own sizes (at 1280×720 the panels cover each other — see there).
+test.use({
+    viewport: { width: 1440, height: 900 },
+    actionTimeout: 15000,
+    launchOptions: { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] },
+});
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+const state   = (page) => page.evaluate(() => window.__galaxyMap.state);
+const layers  = async (page) => (await state(page)).layers;
+const catalog = (page) => page.evaluate(() => window.__galaxyMap.catalog);
+
+/** Collects uncaught exceptions and console errors that are the page's own. */
+function watchErrors(page) {
+    const errors = [];
+    page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+    page.on('console', m => {
+        if (m.type() !== 'error') return;
+        const t = m.text();
+        // The gate is offline on purpose: blocked requests are not page bugs.
+        if (/Failed to load resource|net::ERR_|ERR_FAILED|Failed to fetch/i.test(t)) return;
+        errors.push('console: ' + t);
+    });
+    return errors;
+}
+
+async function loadMap(page, { url = '/galactic-map.html', storage = null } = {}) {
+    await page.route('**/*', route => {
+        const u = new URL(route.request().url());
+        return !['localhost', '127.0.0.1'].includes(u.hostname) || u.pathname.startsWith('/api/')
+            ? route.abort()
+            : route.continue();
+    });
+    if (storage) {
+        await page.addInitScript(entries => {
+            for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
+        }, storage);
+    }
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#hud-galactic-yr')).toHaveText(/Today/, { timeout: 30000 });
+    await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
+}
+
+/** Wait for a camera flight to end (flights are wall-clock timed). */
+async function settled(page, timeout = 20000) {
+    await expect.poll(async () => (await state(page)).flying, { timeout }).toBe(false);
+}
+
+const dist = (a, b) => Math.hypot(...a.map((n, i) => n - b[i]));
+
+/**
+ * Activate a control WITHOUT hit-testing. Several controls are covered by
+ * another panel at the default layout (the "chrome" tests below measure
+ * that and hold it as a known bug); the functional tests use this so that a
+ * covered button does not hide whether the feature behind it works.
+ */
+const press = (page, sel) => page.locator(sel).evaluate(el => el.click());
+
+// ───────────────────────────────────────────────────────────────────────────
+//  Boot + catalogue
+// ───────────────────────────────────────────────────────────────────────────
+
+test('boots clean: WebGL scene, HUD, and a catalogue in which every object is drawn and listed', async ({ page }) => {
+    const errors = watchErrors(page);
+    await loadMap(page);
+
+    expect(await page.evaluate(() => {
+        const c = document.querySelector('#canvas-wrap canvas');
+        return !!c && c.width > 0 && c.height > 0;
+    })).toBe(true);
+
+    const cat = await catalog(page);
+    const objects = cat.filter(s => !s.isHeader);
+    expect(objects.length).toBeGreaterThan(100);
+
+    const ids = cat.map(s => s.id);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i), 'duplicate catalogue ids').toEqual([]);
+    expect(objects.filter(s => !s.hasMesh).map(s => s.id), 'objects with no pickable mesh').toEqual([]);
+    expect(objects.filter(s => !s.hasListItem).map(s => s.id), 'objects missing from the list').toEqual([]);
+    expect(objects.filter(s => !s.pos || s.pos.some(n => !Number.isFinite(n))).map(s => s.id),
+        'objects with a non-finite position').toEqual([]);
+    expect(await page.locator('#star-list .star-item').count()).toBe(objects.length);
+
+    // Simulation links point at pages that exist.
+    const dead = objects.filter(s => s.link && !existsSync(ROOT + s.link.split(/[?#]/)[0]))
+        .map(s => `${s.id} → ${s.link}`);
+    expect(dead, 'catalogue links to missing pages').toEqual([]);
+
+    // Default view and the live camera readouts.
+    const st = await state(page);
+    expect(st).toMatchObject({ selectedId: null, currentZoom: 'galaxy', igmFocus: null });
+    await expect(page.locator('#zoom-galaxy')).toHaveClass(/active/);
+    await expect(page.locator('#hud-name')).toHaveText('—');
+    await expect(page.locator('#hud-view')).not.toHaveText('—');
+    await expect(page.locator('#cd-dgc')).toHaveText(/ly|pc/);
+    await expect(page.locator('#object-profile')).not.toHaveClass(/visible/);
+
+    expect(errors, 'errors during boot').toEqual([]);
+});
+
+test('every catalogue object can be selected from the list without an error', async ({ page }) => {
+    const errors = watchErrors(page);
+    await loadMap(page);
+    const objects = (await catalog(page)).filter(s => !s.isHeader);
+
+    const bad = await page.evaluate(async (objs) => {
+        const out = [];
+        for (const o of objs) {
+            document.getElementById('li-' + o.id).click();
+            const st = window.__galaxyMap.state;
+            const hud = document.getElementById('hud-name').textContent;
+            const card = document.querySelector('#op-body .op-name')?.textContent;
+            const sel = document.querySelectorAll('.star-item.selected');
+            if (st.selectedId !== o.id) out.push(`${o.id}: selectedId is ${st.selectedId}`);
+            else if (hud !== o.name) out.push(`${o.id}: HUD says "${hud}"`);
+            else if (card !== o.name) out.push(`${o.id}: profile card says "${card}"`);
+            else if (sel.length !== 1 || sel[0].id !== 'li-' + o.id) out.push(`${o.id}: ${sel.length} rows highlighted`);
+            else if (!st.position.every(Number.isFinite)) out.push(`${o.id}: camera is not finite`);
+        }
+        return out;
+    }, objects);
+    expect(bad).toEqual([]);
+
+    // After the last flight ends the camera is still a real camera.
+    await settled(page);
+    const st = await state(page);
+    expect(st.position.every(Number.isFinite) && st.target.every(Number.isFinite)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+//  Selection
+// ───────────────────────────────────────────────────────────────────────────
+
+test('clicking a list row selects it, fills HUD + profile + sidebar, and flies the camera there', async ({ page }) => {
+    await loadMap(page);
+    const sirius = (await catalog(page)).find(s => s.id === 'sirius');
+    expect(sirius, 'sirius is in the catalogue').toBeTruthy();
+
+    await page.locator('#li-sirius').click();
+    await expect(page.locator('#hud-name')).toHaveText(sirius.name);
+    await expect(page.locator('#hud-dist')).toHaveText(/ly/);
+    await expect(page.locator('#hud-l')).toHaveText(/°/);
+    await expect(page.locator('#hud-gc')).toHaveText(/ly/);
+    await expect(page.locator('#object-profile')).toHaveClass(/visible/);
+    await expect(page.locator('#op-body .op-name')).toHaveText(sirius.name);
+    await expect(page.locator('#info-panel h3')).toHaveText(sirius.name);
+    await expect(page.locator('#li-sirius')).toHaveClass(/selected/);
+
+    await settled(page);
+    const st = await state(page);
+    expect(st.selectedId).toBe('sirius');
+    expect(dist(st.target, sirius.pos), 'camera looks at the object').toBeLessThan(1e-3);
+    expect(st.cameraDist, 'camera stands near the object').toBeLessThan(200);
+    expect(st.layers.selectionRing).toBe(true);
+
+    // "Fly To" on the card comes back after the user has moved away.
+    await page.locator('#zoom-galaxy').click();
+    await settled(page);
+    await page.locator('#op-fly-btn').click();
+    await settled(page);
+    expect(dist((await state(page)).target, sirius.pos)).toBeLessThan(1e-3);
+
+    // × deselects.
+    await page.locator('#op-close-btn').click();
+    await expect(page.locator('#object-profile')).not.toHaveClass(/visible/);
+    await expect(page.locator('#li-sirius')).not.toHaveClass(/selected/);
+    const after = await state(page);
+    expect(after.selectedId).toBe(null);
+    expect(after.layers.selectionRing).toBe(false);
+});
+
+test('BUG: deselecting clears the HUD and the sidebar summary', async ({ page }) => {
+    test.fail(true, 'deselectStar() resets the profile card only: the HUD and the sidebar "Selected Object" keep the old object');
+    await loadMap(page);
+    await page.locator('#li-sirius').click();
+    await page.locator('#op-close-btn').click();
+    await expect(page.locator('#hud-name')).toHaveText('—', { timeout: 3000 });
+    await expect(page.locator('#info-panel h3')).toHaveCount(0);
+});
+
+test('clicking an object in the scene selects it', async ({ page }) => {
+    await loadMap(page);
+    await page.locator('#zoom-local').click();
+    await settled(page);
+    await page.waitForTimeout(600);   // one more frame so marker sizes match the camera
+
+    // Pick a nearby star whose marker is on the bare canvas (not under a panel).
+    const pick = await page.evaluate(() => {
+        const g = window.__galaxyMap;
+        const canvas = document.querySelector('#canvas-wrap canvas');
+        for (const s of g.catalog) {
+            if (s.isHeader || s.isIntergalactic || s.isSstar || s.isGC || s.id === 'sun') continue;
+            const p = g.screenOf(s.id);
+            if (!p || !p.visible || !p.inFront) continue;
+            if (document.elementFromPoint(p.x, p.y) !== canvas) continue;
+            return { id: s.id, name: s.name, x: p.x, y: p.y };
+        }
+        return null;
+    });
+    expect(pick, 'a nearby star is drawn on clear canvas').toBeTruthy();
+
+    await page.mouse.click(pick.x, pick.y);
+    // Another marker may sit in front along the same ray; what must hold is
+    // that SOMETHING was picked and every surface agrees on what.
+    await expect.poll(async () => (await state(page)).selectedId, { timeout: 5000 }).not.toBe(null);
+    const id = (await state(page)).selectedId;
+    const picked = (await catalog(page)).find(s => s.id === id);
+    await expect(page.locator('#hud-name')).toHaveText(picked.name);
+    await expect(page.locator('#li-' + id)).toHaveClass(/selected/);
+    expect(id, 'the object under the cursor is the one selected').toBe(pick.id);
+
+    // A drag is a camera move, not a selection.
+    await page.locator('#op-close-btn').click();
+    const from = await page.evaluate(() => {
+        const r = document.querySelector('#canvas-wrap canvas').getBoundingClientRect();
+        return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.42 };
+    });
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(from.x + i * 8, from.y + i * 2);
+    await page.mouse.up();
+    expect((await state(page)).selectedId).toBe(null);
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+//  Display switches
+// ───────────────────────────────────────────────────────────────────────────
+
+// Toggle through the real checkbox (some sit in a scrolled sidebar section).
+const flip = (page, id) => page.locator('#' + id).evaluate(el => el.click());
+
+test('display switches: galaxy, rings, plane and labels hide and show their layer', async ({ page }) => {
+    await loadMap(page);
+    await page.waitForTimeout(500);
+    const on = await layers(page);
+    expect(on).toMatchObject({ galaxy: true, rings: true, plane: true });
+    expect(on.starLabels).toBeGreaterThan(0);
+
+    for (const [id, key] of [['tog-galaxy', 'galaxy'], ['tog-grid', 'rings'], ['tog-plane', 'plane']]) {
+        await flip(page, id);
+        await expect.poll(async () => (await layers(page))[key], { message: id + ' off' }).toBe(false);
+        await flip(page, id);
+        await expect.poll(async () => (await layers(page))[key], { message: id + ' on' }).toBe(true);
+    }
+
+    await flip(page, 'tog-labels');
+    await page.waitForTimeout(700);   // let the per-frame label pass run
+    expect((await layers(page)).starLabels, 'no star label is drawn with labels off').toBe(0);
+    await flip(page, 'tog-labels');
+    await expect.poll(async () => (await layers(page)).starLabels).toBeGreaterThan(0);
+});
+
+test('display switches: arm labels show only in the arm view and obey their switch', async ({ page }) => {
+    await loadMap(page);
+    await page.locator('#zoom-arm').click();
+    await settled(page);
+    await expect.poll(async () => (await layers(page)).armLabels).toBeGreaterThan(0);
+    await flip(page, 'tog-arms');
+    await expect.poll(async () => (await layers(page)).armLabels).toBe(0);
+    await flip(page, 'tog-arms');
+    await expect.poll(async () => (await layers(page)).armLabels).toBeGreaterThan(0);
+});
+
+test('display switches: constellation lines show near the Sun and obey their switch', async ({ page }) => {
+    await loadMap(page);
+    await page.locator('#zoom-hood').click();
+    await settled(page);
+    await expect.poll(async () => (await layers(page)).constellations).toBeGreaterThan(0);
+    await flip(page, 'tog-constellations');
+    await expect.poll(async () => (await layers(page)).constellations).toBe(0);
+    await flip(page, 'tog-constellations');
+    await expect.poll(async () => (await layers(page)).constellations).toBeGreaterThan(0);
+});
+
+for (const [id, key, label] of [
+    ['tog-fermi', 'fermi', 'Fermi Bubbles'],
+    ['tog-sgr-stream', 'sgrStream', 'Sagittarius Stream'],
+    ['tog-showpieces', 'showpieces', 'Galactic showpieces'],
+]) {
+    test(`BUG: the "${label}" switch hides its layer`, async ({ page }) => {
+        test.fail(true, `#${id} has no change handler — the checkbox does nothing`);
+        await loadMap(page);
+        await page.waitForTimeout(500);
+        expect((await layers(page))[key], label + ' drawn by default').toBeTruthy();
+        await flip(page, id);
+        await expect.poll(async () => !!(await layers(page))[key], { timeout: 3000 }).toBe(false);
+    });
+}
+
+test('BUG: the constellation switch lives in the Display section with the other switches', async ({ page }) => {
+    test.fail(true, '#tog-constellations is a stray row inside #canvas-wrap, outside the Display section');
+    await loadMap(page);
+    expect(await page.locator('details[data-section-key="display"] #tog-constellations').count()).toBe(1);
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+//  View presets + camera buttons
+// ───────────────────────────────────────────────────────────────────────────
+
+test('view presets fly to their framing and mark the active button', async ({ page }) => {
+    await loadMap(page);
+    const presets = await page.evaluate(() => Object.fromEntries(
+        Object.entries(window.__galaxyMap.ZOOM_PRESETS).map(([k, v]) =>
+            [k, { pos: v.pos.toArray(), target: v.target.toArray(), cinematic: !!v.cinematic }])));
+
+    for (const name of ['local', 'hood', 'arm', 'universe', 'edge_on', 'galaxy']) {
+        expect(presets[name], 'preset ' + name + ' exists').toBeTruthy();
+        await page.locator('#zoom-' + name).click();
+        await expect(page.locator('#zoom-' + name)).toHaveClass(/active/);
+        expect(await page.locator('#zoom-bar button.active').count(), 'one active preset').toBe(1);
+        await settled(page, 30000);
+        const st = await state(page);
+        expect(st.currentZoom).toBe(name);
+        const span = Math.max(1, dist(presets[name].pos, presets[name].target));
+        expect(dist(st.target, presets[name].target) / span, name + ': looks at the preset target').toBeLessThan(1e-3);
+        if (!presets[name].cinematic) {
+            expect(dist(st.position, presets[name].pos) / span, name + ': stands at the preset position').toBeLessThan(1e-3);
+        } else {
+            // A cinematic landing may drift on afterwards; its range must hold.
+            expect(Math.abs(st.cameraDist - span) / span, name + ': range').toBeLessThan(0.05);
+        }
+    }
+});
+
+test('camera buttons: + and − change the range about the same target, ⌖ returns to the preset', async ({ page }) => {
+    await loadMap(page);
+    await page.locator('#zoom-arm').click();
+    await settled(page);
+    const a = await state(page);
+
+    await press(page, '#cam-zoom-in');
+    await settled(page);
+    const b = await state(page);
+    expect(b.cameraDist / a.cameraDist).toBeCloseTo(0.6, 2);
+    expect(dist(b.target, a.target)).toBeLessThan(1e-6 * a.cameraDist);
+
+    await press(page, '#cam-zoom-out');
+    await settled(page);
+    const c = await state(page);
+    expect(c.cameraDist / b.cameraDist).toBeCloseTo(1.7, 2);
+
+    await press(page, '#cam-recenter');
+    await settled(page);
+    const d = await state(page);
+    expect(d.currentZoom).toBe('arm');
+    expect(dist(d.position, a.position) / a.cameraDist).toBeLessThan(1e-3);
+
+    // Zooming never leaves the controls' own limits.
+    const lim = await page.evaluate(() => {
+        const c = window.__galaxyMap.controls;
+        return { min: c.minDistance, max: c.maxDistance };
+    });
+    for (let i = 0; i < 4; i++) { await press(page, '#cam-zoom-out'); await settled(page); }
+    expect((await state(page)).cameraDist).toBeLessThanOrEqual(lim.max * (1 + 1e-9));
+});
+
+test('the mouse wheel zooms and a drag orbits the camera', async ({ page }) => {
+    await loadMap(page);
+    const at = await page.evaluate(() => {
+        const g = window.__galaxyMap;
+        const canvas = document.querySelector('#canvas-wrap canvas');
+        const r = canvas.getBoundingClientRect();
+        // A clear patch of canvas to work on.
+        for (const fy of [0.45, 0.35, 0.55, 0.25]) for (const fx of [0.4, 0.3, 0.5, 0.2]) {
+            const x = r.left + r.width * fx, y = r.top + r.height * fy;
+            if (document.elementFromPoint(x, y) === canvas) return { x, y };
+        }
+        return null;
+    });
+    expect(at, 'some canvas is clear of panels').toBeTruthy();
+
+    const a = await state(page);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.wheel(0, -600);
+    await expect.poll(async () => (await state(page)).cameraDist, { timeout: 8000 }).toBeLessThan(a.cameraDist * 0.98);
+
+    const b = await state(page);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(at.x + i * 12, at.y);
+    await page.mouse.up();
+    await expect.poll(async () => dist((await state(page)).position, b.position), { timeout: 8000 })
+        .toBeGreaterThan(b.cameraDist * 0.02);
+    const c = await state(page);
+    expect(dist(c.target, b.target), 'a left-drag orbits; it does not move the target').toBeLessThan(1e-6 * b.cameraDist);
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+//  Extragalactic focus bar + deep links
+// ───────────────────────────────────────────────────────────────────────────
+
+test('selecting a galaxy opens the focus bar; "← Milky Way" returns to the galaxy view', async ({ page }) => {
+    await loadMap(page);
+    const m31 = (await catalog(page)).find(s => s.id === 'm31');
+    expect(m31?.isIntergalactic).toBe(true);
+
+    await expect(page.locator('#igm-focus-bar')).toBeHidden();
+    await page.locator('#li-m31').evaluate(el => el.click());
+    await expect(page.locator('#igm-focus-bar')).toBeVisible();
+    await expect(page.locator('#igm-focus-dist')).toHaveText(/away/);
+    await settled(page);
+    const st = await state(page);
+    expect(st.igmFocus).toBe('m31');
+    expect(dist(st.target, m31.pos) / st.cameraDist).toBeLessThan(1e-3);
+    await expect(page.locator('#op-focus-btn')).toBeVisible();
+
+    await press(page, '#igm-back-btn');
+    await expect(page.locator('#igm-focus-bar')).toBeHidden();
+    await settled(page);
+    expect(await state(page)).toMatchObject({ igmFocus: null, currentZoom: 'galaxy' });
+    await expect(page.locator('#zoom-galaxy')).toHaveClass(/active/);
+});
+
+test('BUG: flying to an object clears the stale "active" view preset', async ({ page }) => {
+    test.fail(true, 'after flying to a galaxy the "Galaxy" preset stays lit and ⌖ still means that preset');
+    await loadMap(page);
+    await page.locator('#li-m31').evaluate(el => el.click());
+    await settled(page);
+    expect(await page.locator('#zoom-bar button.active').count()).toBe(0);
+});
+
+test('deep link ?focus=<id> selects and flies; an unknown id leaves the default view', async ({ page }) => {
+    await loadMap(page, { url: '/galactic-map.html?focus=betelgeuse' });
+    const b = (await catalog(page)).find(s => s.id === 'betelgeuse');
+    await expect(page.locator('#hud-name')).toHaveText(b.name);
+    await expect(page.locator('#object-profile')).toHaveClass(/visible/);
+    await settled(page);
+    expect(dist((await state(page)).target, b.pos)).toBeLessThan(1e-3);
+
+    await loadMap(page, { url: '/galactic-map.html?focus=__no_such_object' });
+    expect(await state(page)).toMatchObject({ selectedId: null, currentZoom: 'galaxy' });
+    await expect(page.locator('#hud-name')).toHaveText('—');
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+//  Tour
+// ───────────────────────────────────────────────────────────────────────────
+
+test('tour: categories cycle and wrap, Prev/Next step and select, the choice is remembered', async ({ page }) => {
+    await loadMap(page);
+    const name = page.locator('#tour-cat-name');
+    const rank = page.locator('#tour-obj-rank');
+    const first = await name.textContent();
+    await expect(rank).toHaveText(/^1\/\d+$/);
+
+    // Walk every category forward until it wraps; none is empty.
+    const seen = [first];
+    for (let i = 0; i < 40; i++) {
+        await press(page, '#tour-cat-next');
+        const n = await name.textContent();
+        if (n === first) break;
+        seen.push(n);
+        await expect(rank, n + ' is not empty').toHaveText(/^1\/[1-9]\d*$/);
+        await expect(page.locator('#tour-obj-name')).not.toHaveText(/^(—|\(no objects\))$/);
+    }
+    expect(seen.length).toBeGreaterThan(5);
+    expect(new Set(seen).size, 'category names are distinct').toBe(seen.length);
+    await press(page, '#tour-cat-prev');
+    await expect(name).toHaveText(seen[seen.length - 1]);
+
+    // Next selects object 2 and flies; Prev returns to object 1.
+    await press(page, '#tour-cat-next');
+    await press(page, '#tour-cat-next');
+    const total = Number((await rank.textContent()).split('/')[1]);
+    await press(page, '#tour-next');
+    await expect(rank).toHaveText('2/' + total);
+    const shown = await page.locator('#tour-obj-name').textContent();
+    await expect(page.locator('#hud-name')).toHaveText(shown);
+    await press(page, '#tour-prev');
+    await expect(rank).toHaveText('1/' + total);
+    await press(page, '#tour-prev');
+    await expect(rank, 'Prev wraps to the last object').toHaveText(total + '/' + total);
+
+    // Clicking the readout flies to the object shown without advancing.
+    await page.locator('#op-close-btn').click();
+    await press(page, '#tour-obj-line');
+    await expect(rank).toHaveText(total + '/' + total);
+    await expect(page.locator('#hud-name')).toHaveText(await page.locator('#tour-obj-name').textContent());
+
+    // The category survives a reload.
+    const chosen = await name.textContent();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#hud-galactic-yr')).toHaveText(/Today/, { timeout: 30000 });
+    await expect(name).toHaveText(chosen);
+});
+
+test('tour: Play flies at once, shows progress, and stops when the visitor takes over', async ({ page }) => {
+    await loadMap(page);
+    const play = page.locator('#tour-play');
+    await press(page, '#tour-play');
+    await expect(play).toHaveText(/Pause/);
+    await expect(play).toHaveClass(/playing/);
+    await expect.poll(async () => (await state(page)).selectedId).not.toBe(null);
+    await expect.poll(() => page.locator('#tour-progress-fill').evaluate(el => parseFloat(el.style.width) || 0),
+        { timeout: 5000 }).toBeGreaterThan(5);
+
+    // A preset click is the visitor taking the camera: the tour stops.
+    await page.locator('#zoom-galaxy').click();
+    await expect(play).toHaveText(/Tour/);
+    await expect(play).not.toHaveClass(/playing/);
+    await expect.poll(() => page.locator('#tour-progress-fill').evaluate(el => parseFloat(el.style.width) || 0)).toBe(0);
+
+    // It does not advance once stopped.
+    const rank = await page.locator('#tour-obj-rank').textContent();
+    await page.waitForTimeout(6800);
+    await expect(page.locator('#tour-obj-rank')).toHaveText(rank);
+
+    // Pause button itself.
+    await press(page, '#tour-play');
+    await expect(play).toHaveText(/Pause/);
+    await press(page, '#tour-play');
+    await expect(play).toHaveText(/Tour/);
+});
+
+test('tour: auto-advance moves to the next object after the dwell', async ({ page }) => {
+    await loadMap(page);
+    await press(page, '#tour-play');
+    await expect(page.locator('#tour-obj-rank')).toHaveText(/^1\//);
+    await expect(page.locator('#tour-obj-rank')).toHaveText(/^2\//, { timeout: 12000 });
+    await expect(page.locator('#hud-name')).toHaveText(await page.locator('#tour-obj-name').textContent());
+    await press(page, '#tour-play');
+});
+
+test('tour keyboard: ] [ change category, . , step, Space plays — and not while typing in a control', async ({ page }) => {
+    await loadMap(page);
+    const name = page.locator('#tour-cat-name');
+    const first = await name.textContent();
+    await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {});
+    await page.keyboard.press(']');
+    await expect(name).not.toHaveText(first);
+    await page.keyboard.press('[');
+    await expect(name).toHaveText(first);
+    await page.keyboard.press('.');
+    await expect(page.locator('#tour-obj-rank')).toHaveText(/^2\//);
+    await page.keyboard.press(',');
+    await expect(page.locator('#tour-obj-rank')).toHaveText(/^1\//);
+    await page.keyboard.press('Space');
+    await expect(page.locator('#tour-play')).toHaveText(/Pause/);
+    await page.keyboard.press('Space');
+    await expect(page.locator('#tour-play')).toHaveText(/Tour/);
+});
+
+test('BUG: Space on a focused button presses that button only (it must not also toggle the tour)', async ({ page }) => {
+    test.fail(true, 'the window keydown handler ignores inputs but not buttons: Space on a focused button also starts the tour');
+    await loadMap(page);
+    await page.locator('#stp-reset').focus();
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(300);
+    await expect(page.locator('#tour-play')).toHaveText(/Tour/);
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+//  Panels
+// ───────────────────────────────────────────────────────────────────────────
+
+test('panels minimise and expand, and remember it across a reload', async ({ page }) => {
+    await loadMap(page);
+    for (const id of ['hud', 'sun-time-panel', 'zoom-bar', 'tour-panel', 'coord-display', 'sidebar']) {
+        const panel = page.locator('#' + id);
+        const btn = panel.locator('[data-min-btn]');
+        const body = panel.locator('> .gp-body');
+        await expect(body, id + ' starts open').toBeVisible();
+        await btn.evaluate(el => el.click());
+        await expect(panel).toHaveClass(/minimized/);
+        await expect(body, id + ' body hidden').toBeHidden();
+        await expect(panel.locator('[data-drag-handle]'), id + ' header stays').toBeVisible();
+        await btn.evaluate(el => el.click());
+        await expect(panel).not.toHaveClass(/minimized/);
+        await expect(body).toBeVisible();
+    }
+
+    await press(page, '#tour-panel [data-min-btn]');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#hud-galactic-yr')).toHaveText(/Today/, { timeout: 30000 });
+    await expect(page.locator('#tour-panel')).toHaveClass(/minimized/);
+    await expect(page.locator('#hud')).not.toHaveClass(/minimized/);
+});
+
+test('panels drag by their header, stay on screen, and remember where they were put', async ({ page }) => {
+    await loadMap(page);
+    const box = async (id) => page.locator('#' + id).boundingBox();
+
+    for (const id of ['hud', 'tour-panel', 'zoom-bar', 'coord-display']) {
+        const before = await box(id);
+        const grip = await page.locator(`#${id} .gp-title`).boundingBox();
+        const gx = grip.x + 6, gy = grip.y + grip.height / 2;
+        // Bottom-docked panels are dragged up (down would hit the screen clamp).
+        const dy = before.y > page.viewportSize().height / 2 ? -90 : 90;
+        await page.mouse.move(gx, gy);
+        await page.mouse.down();
+        await page.mouse.move(gx + 40, gy + dy / 3, { steps: 4 });
+        await page.mouse.move(gx + 120, gy + dy, { steps: 4 });
+        await page.mouse.up();
+        const after = await box(id);
+        expect(after.x - before.x, id + ' moved in x').toBeCloseTo(120, 0);
+        expect(after.y - before.y, id + ' moved in y').toBeCloseTo(dy, 0);
+        // (The View Presets bar re-wraps once it is free of its centred anchor.)
+        if (id !== 'zoom-bar') expect(Math.abs(after.width - before.width), id + ' kept its width').toBeLessThan(2);
+    }
+
+    // Thrown far off screen, a panel keeps a grabbable part in view.
+    const grip = await page.locator('#hud .gp-title').boundingBox();
+    await page.mouse.move(grip.x + 6, grip.y + 6);
+    await page.mouse.down();
+    await page.mouse.move(-3000, -3000, { steps: 3 });
+    await page.mouse.up();
+    const vp = page.viewportSize();
+    const h = await box('hud');
+    expect(h.x + h.width, 'hud right edge on screen').toBeGreaterThanOrEqual(30);
+    expect(h.y).toBeGreaterThanOrEqual(0);
+    expect(h.x).toBeLessThan(vp.width);
+
+    const placed = await box('tour-panel');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#hud-galactic-yr')).toHaveText(/Today/, { timeout: 30000 });
+    const restored = await box('tour-panel');
+    expect(Math.abs(restored.x - placed.x)).toBeLessThan(2);
+    expect(Math.abs(restored.y - placed.y)).toBeLessThan(2);
+});
+
+test('dragging a panel header does not move the camera, and a header button is not a drag', async ({ page }) => {
+    await loadMap(page);
+    const a = await state(page);
+    const grip = await page.locator('#coord-display .gp-title').boundingBox();
+    await page.mouse.move(grip.x + 6, grip.y + 6);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + 80, grip.y - 60, { steps: 6 });
+    await page.mouse.up();
+    const b = await state(page);
+    expect(dist(a.position, b.position)).toBe(0);
+
+    const before = await page.locator('#hud').boundingBox();
+    const btn = await page.locator('#hud [data-min-btn]').boundingBox();
+    await page.mouse.move(btn.x + btn.width / 2, btn.y + btn.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(btn.x + 60, btn.y + 60, { steps: 4 });
+    await page.mouse.up();
+    const after = await page.locator('#hud').boundingBox();
+    expect(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeLessThan(1);
+});
+
+test('sidebar sections fold, and remember it across a reload', async ({ page }) => {
+    await loadMap(page);
+    const sec = (k) => page.locator(`details[data-section-key="${k}"]`);
+    await expect(sec('display')).toHaveAttribute('open', '');
+    await expect(sec('legend-spectral')).not.toHaveAttribute('open', '');
+    await sec('display').locator('summary').click();
+    await sec('legend-spectral').locator('summary').click();
+    await expect(sec('display')).not.toHaveAttribute('open', '');
+    await expect(sec('legend-spectral').locator('.legend-item').first()).toBeVisible();
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#hud-galactic-yr')).toHaveText(/Today/, { timeout: 30000 });
+    await expect(sec('display')).not.toHaveAttribute('open', '');
+    await expect(sec('legend-spectral')).toHaveAttribute('open', '');
+
+    // Selecting an object re-opens a folded "Selected Object" section.
+    await sec('selected').locator('summary').click();
+    await expect(sec('selected')).not.toHaveAttribute('open', '');
+    await page.locator('#li-sun').evaluate(el => el.click());
+    await expect(sec('selected')).toHaveAttribute('open', '');
+});
+
+test('a corrupt saved layout does not break the page', async ({ page }) => {
+    const errors = watchErrors(page);
+    await loadMap(page, { storage: {
+        'pp.gmap.panel.hud': '{not json',
+        'pp.gmap.panel.tour-panel': JSON.stringify({ x: 1e9, y: -1e9, minimized: 'yes' }),
+        'pp.gmap.panel.zoom-bar': JSON.stringify({ x: null, y: 'a' }),
+        'pp.gmap.section.display': '[]',
+        'pp.gmap.tour.category': 'no_such_category',
+    } });
+    const vp = page.viewportSize();
+    const t = await page.locator('#tour-panel').boundingBox();
+    expect(t.x).toBeLessThan(vp.width);
+    expect(t.y).toBeGreaterThanOrEqual(0);
+    expect(t.y).toBeLessThan(vp.height);
+    await expect(page.locator('#tour-cat-name')).not.toHaveText('');
+    await press(page, '#tour-next');
+    await expect.poll(async () => (await state(page)).selectedId).not.toBe(null);
+    expect(errors).toEqual([]);
+});
+
+test('BUG: a corrupt click-history store does not break the tour', async ({ page }) => {
+    test.fail(true, 'pp.gmap.clicks.v1 is trusted to be an object: a stored string makes recordClick() throw, and Next / Play select nothing');
+    const errors = watchErrors(page);
+    await loadMap(page, { storage: { 'pp.gmap.clicks.v1': '"oops"' } });
+    await press(page, '#tour-next');
+    await expect.poll(async () => (await state(page)).selectedId, { timeout: 4000 }).not.toBe(null);
+    expect(errors).toEqual([]);
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+//  The chrome over the canvas: can a pointer actually reach each control?
+//
+//  Everything below is MEASURED on the default layout with real hit-testing
+//  (document.elementFromPoint at each control's centre). On 2026-12-24 every
+//  one of these was failing at every desktop size; they are held as known
+//  bugs so the day the layout is fixed they flip.
+// ───────────────────────────────────────────────────────────────────────────
+
+const PANELS = ['#hud', '#sun-time-panel', '#zoom-bar', '#tour-panel', '#coord-display',
+    '#cam-controls', '#btn-sw', '#sidebar', '#sun-time-mini', '#sidebar-toggle', '#igm-focus-bar'];
+
+// The controls a visitor needs at the default view.
+const CONTROLS = [
+    '#zoom-solar-system', '#zoom-local', '#zoom-hood', '#zoom-arm', '#zoom-galaxy', '#zoom-edge_on', '#zoom-universe',
+    '#tour-cat-prev', '#tour-cat-next', '#tour-obj-line', '#tour-prev', '#tour-play', '#tour-next',
+    '#cam-zoom-in', '#cam-zoom-out', '#cam-recenter',
+    '#stp-live', '#stp-reset', '#stp-view', '#stp-scrub', '#stp-speed',
+    '#hud [data-min-btn]', '#sun-time-panel [data-min-btn]', '#zoom-bar [data-min-btn]',
+    '#tour-panel [data-min-btn]', '#coord-display [data-min-btn]', '#sidebar [data-min-btn]',
+    '#btn-sw', '#li-sgr_a',
+];
+
+/** Which of `sels` cannot be hit at their centre, and what is in the way. */
+function unreachable(page, sels) {
+    return page.evaluate((list) => {
+        const out = [];
+        for (const sel of list) {
+            const el = document.querySelector(sel);
+            if (!el) { out.push(sel + ' — missing'); continue; }
+            if (el.offsetParent === null) continue;              // not shown at this size
+            const r = el.getBoundingClientRect();
+            const x = r.left + r.width / 2, y = r.top + r.height / 2;
+            if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) {
+                out.push(`${sel} — off screen at ${Math.round(x)},${Math.round(y)}`);
+                continue;
+            }
+            const top = document.elementFromPoint(x, y);
+            if (top === el || el.contains(top)) continue;
+            const who = top?.closest('.gp-panel, nav, #lsb-bar, #cam-controls, #sun-time-mini');
+            out.push(`${sel} — under ${who?.id ? '#' + who.id : (top?.tagName || 'nothing')}`);
+        }
+        return out;
+    }, sels);
+}
+
+/** Pairs of visible chrome boxes that overlap by more than a hairline. */
+function overlaps(page, sels) {
+    return page.evaluate((list) => {
+        const boxes = [];
+        for (const sel of list) {
+            const el = document.querySelector(sel);
+            if (!el) continue;
+            const cs = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            if (cs.display === 'none' || cs.visibility === 'hidden' || r.width < 2 || r.height < 2) continue;
+            boxes.push({ sel, r });
+        }
+        const out = [];
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i].r, b = boxes[j].r;
+            const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (w > 2 && h > 2) out.push(`${boxes[i].sel} × ${boxes[j].sel} (${Math.round(w)}×${Math.round(h)} px)`);
+        }
+        return out;
+    }, sels);
+}
+
+const DESKTOPS = [{ width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }];
+
+for (const vp of DESKTOPS) {
+    const tag = `${vp.width}×${vp.height}`;
+
+    test(`BUG chrome ${tag}: the stage ends at the bottom of the window`, async ({ page }) => {
+        test.fail(true, '#app is calc(100vh − 50px) but sits under the 50 px nav AND the 32 px live status strip: its last 32 px are cut off (body does not scroll)');
+        await page.setViewportSize(vp);
+        await loadMap(page);
+        const cut = await page.evaluate(() => Math.round(document.getElementById('app').getBoundingClientRect().bottom - innerHeight));
+        expect(cut, 'px of the stage below the window').toBeLessThanOrEqual(0);
+    });
+
+    test(`BUG chrome ${tag}: every control can be reached by the pointer`, async ({ page }) => {
+        test.fail(true, 'the two-row View Presets bar covers the Tour buttons; the camera + / − / ⌖ buttons are under the Catalog sidebar');
+        await page.setViewportSize(vp);
+        await loadMap(page);
+        expect(await unreachable(page, CONTROLS)).toEqual([]);
+    });
+
+    test(`BUG chrome ${tag}: no panel sits on top of another`, async ({ page }) => {
+        test.fail(true, 'View Presets × Tour, HUD × Time Controls, camera buttons × sidebar');
+        await page.setViewportSize(vp);
+        await loadMap(page);
+        expect(await overlaps(page, PANELS)).toEqual([]);
+    });
+}
+
+test('chrome: the controls that ARE reachable today stay reachable (1440×900)', async ({ page }) => {
+    await loadMap(page);
+    const ok = CONTROLS.filter(s => !/^#(tour-(obj-line|prev|play|next)|cam-)/.test(s));
+    expect(await unreachable(page, ok)).toEqual([]);
+});
+
+test('BUG chrome: the "← Milky Way" focus bar can be clicked', async ({ page }) => {
+    test.fail(true, '#igm-focus-bar opens underneath the View Presets bar');
+    await loadMap(page);
+    await page.locator('#li-m31').evaluate(el => el.click());
+    await expect(page.locator('#igm-focus-bar')).toBeVisible();
+    expect(await unreachable(page, ['#igm-back-btn'])).toEqual([]);
+});
+
+test('BUG chrome: the object profile card opens clear of the other panels', async ({ page }) => {
+    test.fail(true, '#object-profile opens at a fixed top:480px, on top of Time Controls and the Camera panel');
+    await loadMap(page);
+    await page.locator('#li-sirius').click();
+    await expect(page.locator('#object-profile')).toHaveClass(/visible/);
+    const hits = (await overlaps(page, ['#object-profile', ...PANELS])).filter(s => s.startsWith('#object-profile'));
+    expect(hits).toEqual([]);
+});
+
+test('BUG chrome: the profile card\'s own buttons can be reached where it opens', async ({ page }) => {
+    test.fail(true, 'at 1440×900 the card runs off the bottom of the window: "Fly To" / "Open Simulation" are below the screen and its header is under Time Controls');
+    await loadMap(page);
+    await page.locator('#li-sirius').click();
+    await expect(page.locator('#object-profile')).toHaveClass(/visible/);
+    await page.waitForTimeout(400);   // the card fades in; it takes no clicks until then
+    expect(await unreachable(page, ['#op-close-btn', '#op-fly-btn', '#object-profile [data-min-btn]'])).toEqual([]);
+});
+
+test('BUG chrome: a panel cannot be dropped (or restored) underneath the site nav', async ({ page }) => {
+    test.fail(true, 'the drag clamp allows y = 0, which is behind the nav and status strip: the header can no longer be grabbed');
+    await loadMap(page);
+    const grip = await page.locator('#tour-panel .gp-title').boundingBox();
+    await page.mouse.move(grip.x + 6, grip.y + 6);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + 6, -400, { steps: 4 });
+    await page.mouse.up();
+    expect(await unreachable(page, ['#tour-panel .gp-title'])).toEqual([]);
+});
+
+test('BUG chrome: the constellation switch is not a stray strip across the top of the canvas', async ({ page }) => {
+    test.fail(true, 'its .tog-row is a full-width block at the top of #canvas-wrap, half hidden under the HUD');
+    await loadMap(page);
+    const w = await page.locator('#tog-constellations').evaluate(el => el.closest('.tog-row').getBoundingClientRect().width);
+    expect(w).toBeLessThan(400);
+    expect(await unreachable(page, ['#tog-constellations'])).toEqual([]);
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+//  Phone
+// ───────────────────────────────────────────────────────────────────────────
+
+test('phone: the catalogue drawer opens, a tapped row selects and closes it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const errors = watchErrors(page);
+    await loadMap(page);
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+        'no sideways scroll').toBe(true);
+
+    const toggle = page.locator('#sidebar-toggle');
+    const sidebar = page.locator('#sidebar');
+    await expect(toggle).toBeVisible();
+    await expect(sidebar).not.toHaveClass(/is-open/);
+    await toggle.click();
+    await expect(sidebar).toHaveClass(/is-open/);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#li-sirius')).toBeVisible();
+    await page.waitForTimeout(500);   // the drawer slides in
+    const d = await sidebar.boundingBox();
+    expect(d.x).toBeGreaterThanOrEqual(-1);
+    expect(d.x + d.width).toBeLessThanOrEqual(391);
+
+    await page.locator('#li-sirius').click();
+    await expect(sidebar).not.toHaveClass(/is-open/);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect((await state(page)).selectedId).toBe('sirius');
+    await expect(page.locator('#object-profile')).toHaveClass(/visible/);
+
+    // The profile card fits the phone and can be closed.
+    const card = await page.locator('#object-profile').boundingBox();
+    expect(card.x).toBeGreaterThanOrEqual(-1);
+    expect(card.x + card.width).toBeLessThanOrEqual(391);
+    await press(page, '#op-close-btn');
+    expect((await state(page)).selectedId).toBe(null);
+    expect(errors).toEqual([]);
+});
+
+test('BUG phone: the bottom controls do not sit on top of each other and fit the screen', async ({ page }) => {
+    test.fail(true, 'View Presets covers the orbit scrubber, the camera buttons and the Tour buttons, and runs off the bottom of the screen');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loadMap(page);
+    await press(page, '#tour-panel [data-min-btn]');           // the tour starts minimised on a phone
+    const report = [
+        ...await overlaps(page, PANELS),
+        ...await unreachable(page, ['#zoom-local', '#zoom-galaxy', '#tour-prev', '#tour-play', '#tour-next',
+            '#cam-zoom-in', '#cam-zoom-out', '#cam-recenter', '#stm-live', '#stm-reset', '#stm-view', '#stm-scrub']),
+    ];
+    expect(report).toEqual([]);
+});

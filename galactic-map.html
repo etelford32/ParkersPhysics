@@ -4391,6 +4391,46 @@ window.__galaxyMap = {
             position: orbitMarker.position.toArray(), present: SUN3.toArray(),
         };
     },
+    // Read-only state for the UX gate (tests/galactic-map-ux.spec.js). Inert:
+    // nothing on the page reads it, and it changes nothing.
+    get state() {
+        const count = (list) => list.reduce((n, o) => n + (o && o.visible ? 1 : 0), 0);
+        return {
+            selectedId, currentZoom, flying: flyRaf !== null, autoOrbit: autoOrbit !== null,
+            igmFocus: igmFocus ? igmFocus.id : null,
+            cameraDist: camera.position.distanceTo(controls.target),
+            target: controls.target.toArray(), position: camera.position.toArray(),
+            layers: {
+                galaxy: galaxyPoints.visible, rings: ringsGroup.visible, plane: galPlane.visible,
+                fermi: !!fermiBubbles?.visible, sgrStream: !!sgrStream?.visible,
+                showpieces: count(Object.values(showpieceGroups)),
+                showpiecesTotal: Object.keys(showpieceGroups).length,
+                starLabels: count(Object.values(starLabels)),
+                armLabels: count(armLabels),
+                constellations: count(constellationObjects.map(c => c.lineGroup)),
+                selectionRing: selectionRing.visible,
+            },
+        };
+    },
+    // The catalogue as the page built it (no positions are invented here).
+    get catalog() {
+        return CATALOG.map(s => ({
+            id: s.id, isHeader: !!s.isHeader, name: s.name ?? null,
+            isIntergalactic: !!s.isIntergalactic, isSstar: !!s.isSstar, isGC: !!s.isGC,
+            link: s.link ?? null, hasMesh: !!starMeshes[s.id], hasLabel: !!starLabels[s.id],
+            hasListItem: !!document.getElementById('li-' + s.id),
+            pos: s.pos3 ? s.pos3.toArray() : null,
+        }));
+    },
+    // Where a catalogue object is drawn right now, in CSS pixels of the page.
+    screenOf(id) {
+        const m = starMeshes[id];
+        if (!m) return null;
+        const p = m.getWorldPosition(new THREE.Vector3()).project(camera);
+        const r = renderer.domElement.getBoundingClientRect();
+        return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height,
+                 inFront: p.z > -1 && p.z < 1, visible: m.visible };
+    },
 };
 let flyRaf = null; // active fly animation handle
 // Auto-orbit state — set by cinematic landings, advanced in animate(),
