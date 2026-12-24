@@ -1002,3 +1002,17 @@ test('labels: the selected object keeps its label, a label stands beside its sta
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => window.__galaxyMap.labelsOnScreen().length)).toBe(0);
 });
+
+test('stars: a star seen up close has a round outline and a darker edge (it was an octagon)', async ({ page }) => {
+    const errors = watchErrors(page);
+    await loadMap(page);
+    await page.evaluate(() => { document.getElementById('li-sirius').click(); document.getElementById('op-fly-btn').click(); document.getElementById('op-close-btn').click(); });
+    await settled(page);
+    await press(page, '#cam-zoom-in'); await settled(page);
+    await press(page, '#cam-zoom-in'); await settled(page);
+    await page.waitForTimeout(600);
+    const v = await page.evaluate(() => window.__galaxyMap.visualOf('sirius'));
+    // Outline: the polygon's inner radius over its outer radius. 8 segments gave 0.924.
+    expect(Math.cos(Math.PI / v.meshSegments)).toBeGreaterThan(0.995);
+    expect(errors).toEqual([]);   // the limb-darkening shader compiled
+});

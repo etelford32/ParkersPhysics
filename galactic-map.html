@@ -4518,6 +4518,7 @@ window.__galaxyMap = {
         if (!m) return null;
         return {
             meshR: m.userData.baseR * m.scale.x, meshVisible: m.visible,
+            meshSegments: m.geometry.parameters.widthSegments,
             glowR: g ? g.scale.x : null, glowVisible: !!g?.visible,
             labelW: l ? l.scale.x : null, labelVisible: !!l?.visible,
             labelOpacity: l ? l.material.opacity : null,
@@ -7441,6 +7442,29 @@ function buildGalaxySprite(s, pos) {
     galaxySprites[s.id] = sprite;
 }
 
+const STAR_SPHERE_SEGS = [32, 16];
+const _starSphereGeos = new Map();
+function starSphereGeo(r) {
+    if (!_starSphereGeos.has(r)) _starSphereGeos.set(r, new THREE.SphereGeometry(r, ...STAR_SPHERE_SEGS));
+    return _starSphereGeos.get(r);
+}
+// A star's disc is brightest at its centre and dimmer toward the edge. The
+// amount (edge at 45 % of centre) is a display choice, the same for every
+// star; without it a resolved star is a flat coloured circle.
+function limbDarken(mat) {
+    mat.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying float vStarMu;')
+            .replace('#include <project_vertex>', '#include <project_vertex>\n' +
+                'vStarMu = max(dot(normalize(normalMatrix * normal), normalize(-mvPosition.xyz)), 0.0);');
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying float vStarMu;')
+            .replace('#include <color_fragment>', '#include <color_fragment>\n' +
+                'diffuseColor.rgb *= 0.45 + 0.55 * sqrt(vStarMu);');
+    };
+    mat.customProgramCacheKey = () => 'gm-star-limb';
+}
+
 CATALOG.forEach(s => {
     if (s.isHeader) return;  // sidebar separator — no 3D mesh
     const pos = s.pos3;
@@ -7449,7 +7473,9 @@ CATALOG.forEach(s => {
     const baseR = s.isGC    ? BASE_SPHERE_R.sgr_a
                 : s.isSstar ? BASE_SPHERE_R.sstar
                 : BASE_SPHERE_R.default;
-    const geo = new THREE.SphereGeometry(baseR, 8, 8);
+    // 32 × 16 segments, one geometry per size class. It was 8 × 8 per star:
+    // up close a star's outline was an octagon (Wolf 359 from 20 ly).
+    const geo = starSphereGeo(baseR);
     // Sgr A* + S-star raycasters are invisible — only there to catch clicks.
     // Real visuals come from the IIFE-built volumetrics + WASM-tracked stars.
     const transparentRaycaster = s.isGC || s.isSstar;
@@ -7459,6 +7485,7 @@ CATALOG.forEach(s => {
         opacity:     transparentRaycaster ? 0 : 1,
         depthWrite:  !transparentRaycaster,
     });
+    if (!transparentRaycaster) limbDarken(mat);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(pos);
     mesh.userData.starId = s.id;
