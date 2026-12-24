@@ -110,6 +110,6 @@ ok(VIEW_TIERS.find(t => t.id === 'regional').maxSpanDeg === REGIONAL_DETAIL.acti
 ok(viewTier(90).id === 'global' && viewTier(45).id === 'regional' && viewTier(30).id === 'regional' && viewTier(12).id === 'local' && viewTier(NaN).id === 'global', 'tiers by footprint span');
 ok(Math.abs(groundKmPerPx(1 + 720 / 6371, 40, 720) - 2 * 720 * Math.tan(20 * DEG) / 720) < 1e-9, 'km per pixel at nadir');
 ok(formatAltitude(1240) === '1.2 Mm' && formatAltitude(38.4) === '38 km' && formatAltitude(NaN) === '—', 'altitude strings (the HUD\'s format)');
-ok(formatScale(2.13) === '2.1 km/px' && formatScale(0.35) === '350 m/px' && formatScale(23.6) === '24 km/px' && formatScale(0) === '—', 'scale strings');
+ok(formatScale(2.13) === '2.1 km/px' && formatScale(0.35) === '350 m/px' && formatScale(23.6) === '24 km/px' && formatScale(0) === '—' && formatScale(0.0153) === '15 m/px' && formatScale(0.0024) === '2.4 m/px', 'scale strings (to the metre close in — 15 m read "20 m/px" and 2 m "0 m/px")');
 
 console.log(`earth-regions: ${n} assertions passed`);

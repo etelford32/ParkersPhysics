@@ -15,7 +15,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { drainageNetwork, segmentWidthPx, CONVERGENCE } from '../js/earth-drainage.js';
+import { drainageNetwork, CONVERGENCE, riverWidthM, segmentStroke, riverMetresPerPx, MIN_STROKE_PX } from '../js/earth-drainage.js';
 import { mulberry32 } from '../js/terrain-wfc.js';
 
 let pass = 0;
@@ -129,9 +129,34 @@ ok('drainage is terrain-wfc.js flowAccumulation (imported, not copied)');
     ok(`Grand Canyon (real tiles, ${r.resolutionKm.toFixed(2)} km cells): ${(100 * vChan).toFixed(1)} % of channel cells lie in valley floors (random cells ${(100 * vRand).toFixed(0)} %); the order-${top} trunk's median height ${trunk[trunk.length >> 1]} m is below the window's 10th percentile (${p10} m); ${ms.toFixed(0)} ms`);
 }
 
-// ── 8. width is a display rule on log area ───────────────────────────────────
-assert.equal(segmentWidthPx({ areaInsideKm2: 10 }, 10, 1024), 2);
-assert.ok(segmentWidthPx({ areaInsideKm2: 80 }, 10, 1024) > segmentWidthPx({ areaInsideKm2: 20 }, 10, 1024));
-ok('line width grows with log upstream area');
+// ── 8. a river is drawn at its modelled width in GROUND metres ───────────────
+// (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B5). The law it replaced, (size/512)·(1 + 0.8·log₂(A/A_min))
+// texture px, did not know how much ground a pixel covers: on an outer ring with 8 km cells a
+// trunk drew tens of km wide. It is kept here as the negative control.
+{
+    const oldWidthPx = (seg, minA, size) => Math.max(1, size / 512) * (1 + 0.8 * Math.log2(Math.max(1, seg.areaInsideKm2 / minA)));
+    assert.ok(Math.abs(riverWidthM(1e3) - 19) < 1, `1 000 km² → ${riverWidthM(1e3)} m`);
+    assert.ok(riverWidthM(3e6) > 900 && riverWidthM(3e6) < 1200);
+    assert.ok(riverWidthM(400) > riverWidthM(100));
+    // A coarse ring: 257 nodes of 8 km on a 512-px texture → 4 km per texture pixel.
+    const coarse = { resolutionKm: 8, cells: 257 };
+    const mpp = riverMetresPerPx(coarse, 512);
+    assert.equal(mpp, 4000);
+    const trunk = { areaInsideKm2: 16370 * 16 };     // a trunk 16× the screen threshold
+    const st = segmentStroke(trunk, mpp);
+    const drawnM = st.width * st.alpha * mpp;         // ground the stroke's light covers
+    assert.ok(drawnM < 2 * riverWidthM(trunk.areaInsideKm2), `drawn ${drawnM} m vs true ${riverWidthM(trunk.areaInsideKm2)} m`);
+    const oldM = oldWidthPx(trunk, 16370, 512) * mpp;
+    assert.ok(oldM > 10_000, `control: old law drew ${oldM} m`);
+    assert.ok(!(oldM < 2 * riverWidthM(trunk.areaInsideKm2)), 'negative control must fail the width test');
+    // Sub-texel rivers fade rather than vanish or fatten.
+    assert.equal(st.width, MIN_STROKE_PX);
+    assert.ok(st.alpha > 0 && st.alpha < 1);
+    // A fine ring (30 m texels): a big river is drawn wide and opaque.
+    const fine = segmentStroke({ areaInsideKm2: 2e5 }, 30);
+    assert.equal(fine.alpha, 1);
+    assert.ok(Math.abs(fine.width * 30 - riverWidthM(2e5)) < 1e-6);
+    ok(`river drawn at its true width: a ${trunk.areaInsideKm2} km² trunk covers ${drawnM.toFixed(0)} m on a 4 km/px ring (old law ${(oldM / 1000).toFixed(0)} km)`);
+}
 
 console.log(`earth-drainage: ${pass} checks passed`);

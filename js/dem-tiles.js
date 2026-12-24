@@ -32,6 +32,7 @@
 
 import { demPath, tileSampler, TILE_PX } from './climalytix/terrain.js';
 import { glo30Path } from './glo30.js';
+import { wcPath } from './worldcover.js';
 
 /**
  * TWO SOURCES, ONE STORE (2026-12): 'aws' — the Terrain Tiles through
@@ -40,7 +41,7 @@ import { glo30Path } from './glo30.js';
  * Terrarium encoding with ALPHA 0 for holes. A tile's key carries its source,
  * so the two never alias; the AWS key is unchanged (`z/x/y`).
  */
-export const DEM_SOURCES = Object.freeze({ aws: demPath, glo30: glo30Path });
+export const DEM_SOURCES = Object.freeze({ aws: demPath, glo30: glo30Path, wc: wcPath });
 export const tileKey = (z, x, y, src = 'aws') => (src === 'aws' ? `${z}/${x}/${y}` : `${src}:${z}/${x}/${y}`);
 const key = tileKey;
 
