@@ -258,18 +258,20 @@ export const SITE_SECTIONS = [
                 note: 'What each model is checked against — JPL, published test sets, real storms — and where it still falls short.',
                 countNoun: 'record',
                 links: [
-                    { href: 'validation.html', title: 'Physics you can check', icon: 'target',
+                    { href: 'validation.html', title: 'Model tests and results', icon: 'target',
                       blurb: 'The numbers, the reference behind each one, the test that pins it — and the places we are behind.' },
                 ],
             },
             {
                 id: 'field-notes',
                 label: 'Field Notes',
-                note: 'Post-mortems, hindcast papers and method notes — the analysis behind the replays.',
-                countNoun: 'field note',
+                note: 'Research notes, forecast comparisons and the methods behind our simulations.',
+                countNoun: 'link',
                 links: [
                     { href: 'blog.html', title: 'All Field Notes', icon: 'notebook',
                       blurb: 'Every post in one place: post-mortems, hindcast papers, method notes.' },
+                    { href: 'blog-physics-you-can-check.html', title: 'Physics you can check', icon: 'paper',
+                      blurb: 'How a straight line beat the ocean model, and what happened when we tested 16 more profiles.' },
                     { href: 'blog-why-aurora-forecasts-miss.html', title: 'NOAA said G1. Earth got G3.',
                       icon: 'chart-down',
                       blurb: 'July 2026 — why the Bz gap keeps turning quiet forecasts into real storms.' },

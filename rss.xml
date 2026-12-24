@@ -17,15 +17,24 @@
     <title>Parkers Physics — Field Notes</title>
     <link>https://parkersphysics.com/blog</link>
     <atom:link href="https://parkersphysics.com/rss.xml" rel="self" type="application/rss+xml"/>
-    <description>Space weather event post-mortems, hindcast write-ups and simulation methods. What was forecast, what actually arrived, and where our own models diverged.</description>
+    <description>How we test our simulations against observations and reference models, from the deep ocean to space weather.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Sat, 25 Jul 2026 08:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Thu, 24 Dec 2026 17:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Field Notes</title>
       <link>https://parkersphysics.com/blog</link>
     </image>
+
+    <item>
+      <title>Physics you can check</title>
+      <link>https://parkersphysics.com/blog-physics-you-can-check</link>
+      <guid isPermaLink="true">https://parkersphysics.com/blog-physics-you-can-check</guid>
+      <pubDate>Thu, 24 Dec 2026 17:00:00 GMT</pubDate>
+      <category>Model validation</category>
+      <description>A straight line beat our ocean model at 8,120 meters. What happened on the other 16 profiles? Try the comparison, then see how we test rain forecasts, lunar orbits and solar storms.</description>
+    </item>
 
     <item>
       <title>NOAA said G1. Earth got G3. The variable the models can't see.</title>
