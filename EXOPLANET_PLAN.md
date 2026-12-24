@@ -96,6 +96,12 @@ behind a publisher cannot be read from here.
 | S2 · the star drawn from the kernel: grey-atmosphere limb darkening per channel, its modelled spin, spots as a display of its activity | `star.js starLook`, `stage.js` | 2026-12-11 |
 | S3 · swap the star (seven real catalogue stars; keep the sunlight or keep the orbit) | `star.js swapStar` | 2026-12-11 |
 | S1 · the host star beside the Sun: class, gravity, density, escape speed, age, spin (Barnes 2010), activity and X-rays (Wright et al. 2011), the two saturation estimates side by side | `star.js` | 2026-12-11 |
+| The year: seasonal swing of land vs sea (linear response about the EBM), the planet drawn tilted, the season following the orbit | `seasons.js`, `stage.js` | 2026-12-23 |
+| The temperature map (kernel ramp, isotherms, freezing line, coast) + the probe under the pointer; ground tone by temperature in natural colour | `model.js TEMP_RAMP`, `stage.js`, `page.js` | 2026-12-23 |
+| Potential weather: circulation cells from the spin (Held–Hou + Rhines belts), winds at the ground, evaporation, rain with dry interiors and rain shadows, the land's climate classes; rain feeds the rivers; clouds drawn where it rains; the Rain & wind map; a Length-of-day control | `weather.js`, `stage.js`, `page.js` | 2026-12-23 |
+| The world designer: a planet from scratch (star mass and age, starlight, eccentricity, mass, radius) through the SAME model as the real planets; eleven starters, a seeded random world, Remix of any real planet, worlds saved in the browser, a link that rebuilds the design exactly; the "your design" badge; the Checklist card (every planet); the Picture button | `designer.js`, `page.js`, `stage.js snapshot` | 2026-12-23 |
+| Land masses: continent size (grain) and where the land sits (latitude bias) as controls, a land-mass census, three more world types | `geology.js`, `page.js` | 2026-12-23 |
+| Page layout: planet picker in the hero, at-a-glance tiles over the view, ALL what-if and geography controls in a parameter rail beside the canvas (moved controls marked and counted) | `exoplanet.html`, `page.js` | 2026-12-23 |
 
 ## 2. Measured (pinned in the gates — do not tune toward or away)
 
@@ -155,6 +161,110 @@ behind a publisher cannot be read from here.
   ends (spin route vs Johnstone's XUV) agree within 1.6× for 0.3–1.0 M☉:
   0.35 M☉ 1.05 vs 1.12 Gyr, 0.6 M☉ 0.23 vs 0.31, 1 M☉ 44 vs 59 Myr; at 0.15 M☉
   the spin route is about half (1.45 vs 2.73) — shown, not reconciled.
+**Seasons (2026-12-23, `tests/exoplanet-seasons.mjs`; nothing fitted).** On
+the calibrated Earth at 50° N a land column swings ±29.7 K, warmest 33 days
+after the solstice; an open-ocean column ±3.4 K, 86 days after. Recalled real
+values (unverified): ±15–25 K / ~30 d (Siberia ±30 K) and ±3–5 K / ~75 d — the
+land is at the harsh end (no clouds, snow or soil moisture in the model). On
+the page's own Earth geography (area means, coasts mixed): land ±13.6 K, sea
+±4.5 K, largest ±30.5 K. The closed form equals an RK4 integration with the
+full insolation to 0.5 %; the ground term equals a finite-difference
+conduction column to 2 % (a one-skin-depth slab runs > 7 days late — the
+control).
+
+**Open on the seasons:** (1) no seasonal ice-albedo feedback (the anomaly sees
+the annual mean's ice); (2) eccentric orbits: no distance seasons and time is
+uniform in solar longitude; (3) the land's swing is not softened by snow,
+cloud or soil moisture; (4) history frames carry no seasons (the worker's
+frame bundle would have to ship the field); (5) the climate chart does not yet
+draw the summer/winter envelope; (6) the EBM's annual mean itself has no
+land–sea difference (surface albedo by surface type is the next physical
+step); (7) row 50 below is unchecked.
+
+**Weather (2026-12-23, `tests/exoplanet-weather.mjs`).** One factor (the
+tropopause at 2.40 scale heights) is SOLVED so Earth's Hadley cell ends at 30°,
+and the eddy wind is anchored at 15 m/s on Earth; nothing is fitted to rain.
+MEASURED, pinned, never a target: Earth's three cells per hemisphere come out
+unasked (belts 0–30–60–90°, Rhines width 32°); on three Earth-like seeds the
+global rain is 0.86–0.97 m a year (Earth ~1.0), the latent heat 62–69 W m⁻²
+(Earth ~80 — the model runs ~20 % dry), land rain 0.64–0.77 m, land runoff
+0.16–0.21 m (Earth ~0.3), deserts 5–18 % of the land, cyclone-warm seas
+23–28 %. A day of 6 h gives a 7.5° tropical cell and 6 belts beyond it; 96 h
+or longer gives one cell per hemisphere. On a flat planted continent in the
+westerlies the rain falls 691 → 177 → 64 mm from the windward coast inward
+(776 mm everywhere without the march — the control), and a 3.5 km range is
+wet to windward and dry behind (orography off is the control). Water is
+conserved to 1e-9 in every case. The page's river network now follows the
+runoff (Earth: 706 river reaches where the all-or-nothing rule drew 364).
+
+**Habitat layer (2026-12-23, `js/exoplanet/habitat.js`, PURE — assumes NO life).** Three physical
+statements per place: the share of the year the ground is between freezing and boiling AND moist
+(a 15 cm soil bucket that rain fills, evaporation drains and snow tops up at the thaw; moist while
+≥ half full, which in a steady state IS rain ≥ ½ potential evaporation — gated as an identity);
+over the sea the ice-free share; and the usable light (Planck at the star's temperature as photons
+in 400–700 and 400–1100 nm). MEASURED, nothing fitted: Earth-like worlds (three seeds) are thawed
+and moist 31–40 % of the year on land (tropics ~80 %, middle latitudes ~20 % — short, because the
+seasons model's continental winters are harsh), the sea 88–91 % ice-free, the lost time split
+between cold and dryness; the Sun's visible share 36.6 % (2,277 µmol m⁻² s⁻¹); a 2,566 K star at
+the same starlight gives 0.117 of Earth's visible photons (0.46 counting to 1100 nm). The bucket
+moved Earth's land window by only +0.01 (kept: snowmelt and wet-season carry-over need it, both
+gated with the no-storage control). New surface view "Habitat" (one hue for the window; never
+thaws / never moist / past boiling / no water as categories; night side dimmed), a Habitat card,
+and the hover readout. NEXT (owner's call, not built): potential biomes as a labelled what-if
+switch, a ground-level sky view, habitat in "Through time" frames. Ledger row 52.
+
+**The life what-if (2026-12-24, `js/exoplanet/biomes.js`, PURE; OFF by default, `?life=1`).** With
+the reader's switch on: biome names from Köppen's lines on the warmest/coldest month and the
+aridity classes, growth from the Miami model cut to zero where the habitat layer finds the ground
+never thawed and moist, scaled by the star's usable photons (never above Earth's; the reader picks
+400–700 nm or out to 1100 nm). MEASURED, nothing fitted: Earth-like worlds grow 646–812 g m⁻² a
+year on land against Earth's ~800, 71–75 % of the land grows something, deserts 14–25 %;
+TRAPPIST-1 e 4.7 g m⁻² (6.5 % of Earth's visible light, half its land in permanent night). The
+globe draws foliage in natural colour only (cover from the growth; colour a guess from the star —
+green at the Sun, toward black at a red dwarf; thinning in the cold and the dry season is
+display), a pink chip marks the view, the Biomes card and the hover line are badged what-if. The
+default page still never speaks of life. NOT built: sea life, a categorical biome map, biomes in
+"Through time", the switch inside a saved design. Ledger row 53.
+
+**The sky from the ground (2026-12-24, `js/exoplanet/sky.js`, PURE → `js/exoplanet/sky-view.js`, the "The sky from the ground" panel).** Tap the planet and stand there. Four things are computed, none of them painted: where the star is (spherical astronomy from latitude, the season's declination and the hour; on a locked planet from the place's angle to the substellar point) and how large (2·asin(R★/d)); the air's Rayleigh optical depth (hydrostatic column p/(g·m), Earth air's cross-section solved from its measured 0.097 at 550 nm, a per-gas factor, λ⁻⁴, thinned with the site's height at the model's scale height); the sky's light per wavelength — the star as a blackbody scaled to the planet's starlight, the direct beam, single scattering in closed form, and what is scattered again as an even glow sized so the ground receives the Eddington two-stream transmission; and the colour a human eye would record (CIE 1931 → sRGB), with Y in real units so the ground's light is in lux. The horizon is the grown terrain's elevation angle round the compass on the sphere. MEASURED, nothing fitted, pinned in the gate: 6500 K → (0.3134, 0.3235) against the known (0.3135, 0.3237); the Sun above the air 125 klx; Earth's zenith chromaticity (0.234, 0.233) — blue — and 104–120 klx on the ground; a 2,566 K star through one bar gives a tan sky (red over blue 2–3×) and ~3.6 klx on TRAPPIST-1 e; 92 bar of CO₂ is flagged thick, loses the star's disc and is even. NOT in it, said on the page: clouds, dust and haze (so Mars is a thin dark blue, not butterscotch, and Venus has no cloud deck), absorption (ozone, water, the star's own lines), twilight, refraction, relief narrower than a grid cell (~100 km), and any adaptation of the eye to the star's colour. The ground's hue is the globe's own surface colour (display); its lighting is the model's. History frames have no sky view.
+
+**UI pass (2026-12-23).** Measured before/after at 1440×900 on Earth: the canvas started at
+y = 519 and now at 313, with its buttons and the whole parameter rail on the first screen; the page
+is 3,930 px tall instead of 6,640 (phone 9,670 instead of 16,580). A slider step cost ~1.2 s of
+main thread (SwiftShader machine) and now ~70 ms: the drag state is an explicit flag (`S.live`,
+set by a range `input`, cleared 200 ms after the last one or by `change`, then ONE full pass if
+anything was held back) — the old "under 60 ms since the input" test was already false by the time
+`recompute` reached the heavy fields, so nothing was ever deferred; the habitable-zone chart
+re-assessed all 24 featured planets on every redraw (now once); and a mass/radius drag keeps the
+land already grown until the hand stops. Not done: tabs for the analysis cards, a settings search,
+real-GPU check of the look.
+
+**The designer (2026-12-23).** A design is plain data and adds no physics. Its star is a
+main-sequence star of the chosen mass read between the seven REAL catalogue stars the star
+swap already uses (log-interpolated: TRAPPIST-1 0.089, Proxima 0.12, GJ 887 0.49, HD 219134
+0.81, the Sun, υ And A 1.27, KELT-19 A 1.62 M☉) — no mass–luminosity law was typed, so there
+is no new ledger row; the cost is a wide gap (0.12–0.49 M☉, flagged on the page) and that each
+anchor is one star with its own age and composition (υ And A is already 1.63 R☉). The orbit is
+set by starlight and the distance comes from `model.js instellation`, so a new star keeps the
+planet's light. Numbers are held to six significant figures so the design in memory IS its
+link. The checklist's cut-offs (10 % / 50 % of the surface for "partly" / "yes") are reading
+aids, not physics. **Open on the designer:** (1) one planet only — no designed siblings or
+moons; (2) Teff and radius cannot be set apart from the mass (no evolved or young stars);
+(3) saved worlds live in this browser only (no account sync); (4) no colour or palette
+choices — the surface colours stay the model's; (5) a starter's numbers were picked by hand.
+
+**Open on the weather:** (1) the moisture length (2,000 km) and the recycled
+share (0.65) were CHOSEN so an equatorial continent stays wet to ~3,000 km —
+they are not derived, and row 51 is unchecked; (2) no monsoon (the rain belt
+moves by 0.4 × the tilt, the same over land and sea); (3) Held–Hou is known to
+under-predict how the cell widens with warming, and the Rhines belts use one
+eddy-speed scaling; (4) a fast-turning locked planet's east–west jets are
+flagged, not drawn; (5) the unknown day length of every exoplanet is an
+ASSUMED 24 h (a slider) — the largest single uncertainty in this layer;
+(6) history frames carry no weather (their rain is still all-or-nothing);
+(7) clouds do not feed back on the climate's albedo; (8) no ocean currents,
+so west and east coasts differ only by the wind; (9) storms are named where
+their ingredients exist, never simulated.
 
 ## 3. Open (ranked roadmap, rewritten 2026-12-11)
 
@@ -407,8 +517,14 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 | 47 | star · activity law | log R_X,sat −3.13 at Ro ≤ 0.13; R_X ∝ Ro^−2.70 | Wright et al. 2011 | true | 2026-12-11: READ on arXiv 1109.4634 (§3, §3.1.1); their −2.18 all-sample fit over-predicts the Sun 2–3× (the gate's negative control uses −2) |
 | 48 | star · spectral bands | Harvard class by Teff (O > 30 000 K … M 2400–3700 K) | textbook | false | from memory; the subclass is a linear position in the band, approximate |
 | 49 | star · Sun's rotation | ~25 d equator to ~35 d poles, Carrington 25.38 d | textbook | false | from memory; used only as the Sun's comparison band |
+| 50 | seasons · heat capacities and mixing | 50 m mixed layer; water ρc 4.1e6, soil ρc 2.0e6 J m⁻³ K⁻¹; soil κ 1e-6 m² s⁻¹; air mixing 800 km; cap at 0.7 of the mean | textbook orders of magnitude | false | from memory; the mixed-layer depth and the mixing length are assumptions the land/sea contrast near coasts depends on |
 
-Progress: 31 of 49 rows checked (2026-12-11: rows 12–15, 18, 20, 22–25, 28, 35, 39–42 — row 18 DID change (Mars 210 → 208 K), rows 21 and 34 are recorded FINDINGS; 2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
+| 51 | weather.js · circulation, evaporation, rain, classes (`WX`, `EARTH_WX`) | Held–Hou φ_H = √(5R/3); Rhines width π√(U/β); Earth's cell edge 30° and eddy wind 15 m/s (the two calibration targets); friction 3e-5 s⁻¹; surface net radiation 0.41 of absorbed sunlight; Priestley–Taylor α 1.26; Budyko's curve; moisture length 2,000 km, vapour scale height 2.5 km, recycling 0.65; rain belt shift 0.4 × tilt; UNEP aridity 0.2 / 0.5 / 0.65; Köppen 18 °C; cyclone sea 26.5 °C and 5° latitude; Earth's land runoff 0.3 m/yr | Held & Hou 1980; Rhines 1975; Priestley & Taylor 1972; Budyko 1974; Trenberth, Fasullo & Kiehl 2009; Gray 1968; UNEP 1992 | false | every number from memory; the moisture length and recycling were chosen by look (see "Open on the weather") |
+| 52 | habitat.js · moisture threshold, soil bucket, light bands (`HAB`) | moist while the ground holds ≥ 0.5 of the air's demand (rain ≥ 0.5 × potential evaporation in a steady state); 15 cm soil bucket; photosynthetic band 400–700 nm, wider band 400–1100 nm | FAO length-of-growing-period rule; Manabe 1969; McCree 1972; Kiang et al. 2007 | false | from memory; the threshold decides where "moist" ends, so the dry share of the lost time moves with it |
+| 53 | biomes.js · the life what-if (`BIO`, `FOLIAGE`) | Miami model NPP = min(3000/(1+e^(1.315−0.119T)), 3000(1−e^(−0.000664P))); Köppen lines 0 / 10 / 18 / −3 °C; no Earth-like photosynthesis above a 50 °C warmest month; Earth's land mean ~800 g m⁻² yr⁻¹; foliage colour by star temperature | Lieth 1975; Köppen; Kiang et al. 2007 | false | from memory; a WHAT-IF, off by default — the foliage colour is display, not a result |
+| 54 | sky.js · the sky from the ground (`SKY`) | Rayleigh optical depth of Earth's air 0.097 at 550 nm (the anchor; the cross-section 4.5e-31 m² is solved from it); per-gas factor H₂/He 0.21 · H₂O 0.75 · air 1 · CO₂ 2.6; λ⁻⁴; single scattering I = F·P/4π·μ₀/(μ₀−μ)·(e^(−τ/μ₀) − e^(−τ/μ)); Eddington transmission (2/3 + μ₀ + (2/3 − μ₀)e^(−τ/μ₀))/(4/3 + τ); CIE 1931 observer as the Wyman–Sloan–Shirley 2013 multi-lobe fit; 683 lm/W; XYZ → sRGB matrix | Bodhaine et al. 1999; Chandrasekhar / any radiative-transfer text; Wyman, Sloan & Shirley 2013; IEC 61966-2-1 | false | from memory. Checked only by consequence (gated, nothing fitted): 6500 K and 2856 K blackbodies land within 0.002 of their known chromaticities, a 5772 K blackbody at 1361 W m⁻² gives 125 klx (measured ~128), the single-scattering form equals a numerical integration, Earth's zenith is blue and its low Sun red. The per-gas factors and the even shape of the again-scattered glow are the weakest parts |
+
+Progress: 31 of 54 rows checked (2026-12-11: rows 12–15, 18, 20, 22–25, 28, 35, 39–42 — row 18 DID change (Mars 210 → 208 K), rows 21 and 34 are recorded FINDINGS; 2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
 
 Order of work: rows 1, 2, 4, 5 (they set the runaway and steam phases), then
 6–12 (the carbon cycle and the star's history, which set the whole time line),
@@ -419,6 +535,8 @@ then the rest.
 - **Node gates (CI `exoplanet-kernels.yml`, job `kernels`)**: `exoplanet-model`
   29 · `exoplanet-ebm` 14 · `exoplanet-geology` 19 · `exoplanet-transit` 9 ·
   `exoplanet-history` 35 — 106 checks.
+- `exoplanet-seasons` 12 (2026-12-23).
+- `exoplanet-weather` 16 · `exoplanet-geology` 20 (2026-12-23).
 - **Browser (CI job `browser`, since 2026-12-09)**: `tests/exoplanet.spec.js`,
   12 tests, ~1.2 min on Chromium/SwiftShader. Until 2026-12-09 it ran only by
   hand.

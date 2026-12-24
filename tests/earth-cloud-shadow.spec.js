@@ -24,7 +24,7 @@ import { cloudBaseKm } from '../js/weather-derived.js';
  */
 test.describe.configure({ timeout: 420_000 });
 
-const SPEC = { lat: 38, lon: -100, radiusDeg: 2, tC: 20, rhPct: 70, low: 0.38 };
+const SPEC = { lat: 38, lon: -100, radiusDeg: 2, tC: 20, rhPct: 70, low: 0.9 };
 const D = Math.PI / 180;
 
 async function plantAndRead(page, e, az) {

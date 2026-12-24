@@ -19,6 +19,26 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: stand on the surface and look up</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-sky-from-the-ground</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-sky-from-the-ground</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;Tap any planet with a surface and see its sky from that spot: the star at its true size, the sky colour its air and its star’s light would make, and the terrain on the horizon.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Earth’s sky comes out blue and its sunset warm from the physics alone. Under the red dwarf TRAPPIST-1 the same air gives a tan sky, lit by a star four times the Sun’s size that never moves.&lt;/li&gt;&lt;li&gt;Drag the time of day or play a whole day and watch the star cross the sky. Airless worlds have a black sky over sunlit ground.&lt;/li&gt;&lt;li&gt;The light on the ground is given in lux beside Earth’s, and the air thins if you stand on a mountain.&lt;/li&gt;&lt;li&gt;Gas only: there are no clouds, dust or haze, so Mars and Venus look clearer than they are, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Exoplanet Simulator: a what-if switch for plants like Earth’s</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-life-what-if</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-life-what-if</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A switch, off by default, asks what Earth’s own plants would make of a planet’s climate: which biomes, how much growth, and what the land would look like. It is a what-if, not evidence of life.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Switched on, the globe grows foliage where the climate allows it, thinning in the cold and the dry season, and a Biomes card lists forests, grassland, tundra and desert as shares of the land.&lt;/li&gt;&lt;li&gt;Growth is scaled by the star’s usable light. Around a red dwarf it falls to a few percent of Earth’s, and you can choose whether the plants may use redder light.&lt;/li&gt;&lt;li&gt;The foliage colour is a guess from the star’s light: green under a Sun-like star, darker toward black under a red dwarf.&lt;/li&gt;&lt;li&gt;Checked on Earth-like test worlds with nothing fitted: land growth comes out at 650–810 grams per square metre a year, against about 800 on Earth.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>EarthView: 3-D clouds with real shape, sunset colour and a proper night side</title>
       <link>https://parkersphysics.com/recent-development.html#earthview-cloud-look</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-cloud-look</guid>
@@ -26,6 +46,56 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;The 3-D clouds on EarthView have been redrawn. They are rounded, billowing bodies with shaded sides instead of flat rectangular patches, they stay detailed when you zoom in, and the light on them now follows the Sun: white at midday, gold then copper toward the terminator, faint blue at night, with city light glowing under cloud.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Cloud shapes no longer follow a square grid, and their sides are as structured as their tops, so a close-up shows towers and billows rather than streaks.&lt;/li&gt;&lt;li&gt;Finer cloud detail appears as you zoom in, down to about 4 km, and only at cloud edges: it never adds cloud the weather data does not show.&lt;/li&gt;&lt;li&gt;The Sun&amp;#39;s colour on a cloud is worked out from the air its light crosses, so high cloud stays lit and pale after low cloud has gone red and dark.&lt;/li&gt;&lt;li&gt;At night clouds are a faint blue instead of a grey veil, and cloud over a city carries its lamp light.&lt;/li&gt;&lt;li&gt;The speckle in still frames is gone: the picture settles within about a third of a second once the view stops moving.&lt;/li&gt;&lt;li&gt;This applies on desktop graphics cards, where EarthView draws clouds in 3-D. Phones still get the flat cloud layer. The old look is at earth.html?cloudlook=legacy for comparison.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Exoplanet Simulator: where liquid water could stand, and under how much light</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-habitat-layer</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-habitat-layer</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A new Habitat map and card show, for every place on a planet, how much of the year the ground is thawed and moist and how much usable light it gets. No life is assumed.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The Habitat view colours land by the share of the year it is thawed and moist, and marks what shuts the rest out: cold, dryness or heat. The sea is shaded by how long it is free of ice.&lt;/li&gt;&lt;li&gt;Usable light is worked out from the star’s own colour. A red dwarf that warms a planet as much as the Sun warms Earth gives it about an eighth of Earth’s visible light.&lt;/li&gt;&lt;li&gt;On planets that keep one face to their star, the half the star never rises over is dimmed.&lt;/li&gt;&lt;li&gt;Checked on Earth-like test worlds with nothing fitted: land is thawed and moist for about a third of the year. That runs short at the middle latitudes, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Exoplanet Simulator: the view on the first screen, and sliders that keep up</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-ui-first-screen</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-ui-first-screen</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;The 3D view, its buttons and the parameters now fit one laptop screen, and dragging a slider no longer freezes the page.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;A slider step used to block the page for over a second; it now takes well under a tenth. While you drag, the numbers follow at once and the rivers, weather and seasons are redone when you let go.&lt;/li&gt;&lt;li&gt;The planet picker is one row you scroll sideways, so the view starts higher up — on a phone as well.&lt;/li&gt;&lt;li&gt;A bar of section links follows you down the page, and a Full screen button fills the screen with the view.&lt;/li&gt;&lt;li&gt;The long &amp;quot;How it works&amp;quot; text is folded until you open it.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Exoplanet Simulator: design your own world from scratch</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-world-designer</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-world-designer</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;Build a planet of your own: pick the star, the starlight it gets, its mass and size, then its air, spin, water and continents. The same model that runs the real planets works out its climate, land and weather. Save your worlds and share one with a link.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Start from one of eleven starters (Earth twin, ocean world, red-dwarf eyeball, lava world, gas giant…), roll a random world, or press Remix on any real planet to copy it into the designer.&lt;/li&gt;&lt;li&gt;The star is a main-sequence star of the mass you choose, read between seven real stars in the catalogue. Change the star and the planet keeps its light by moving its orbit.&lt;/li&gt;&lt;li&gt;Everything in a designed world is badged &amp;quot;your design&amp;quot; — nothing is presented as measured.&lt;/li&gt;&lt;li&gt;A new Checklist on every planet: star, starlight, air, liquid water, climate, day and night, land and sea, rain — each read from the model. It says where water could stay liquid, not whether anything lives there.&lt;/li&gt;&lt;li&gt;Saved worlds stay in this browser; the address-bar link rebuilds a world exactly. A Picture button saves the view as a PNG.&lt;/li&gt;&lt;li&gt;Limits: one planet per design (no moons or sibling planets), and no star hotter than 1.6 or cooler than 0.09 solar masses.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Exoplanet Simulator: winds, rain and deserts that follow the planet&#39;s spin, and more kinds of continents</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-weather-land</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-weather-land</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;Each rocky planet now gets the weather it could have: wind belts set by how fast it turns, rain that dries out far from the sea or behind mountains, and land named as desert, humid or ice sheet. New sliders set the length of the day, the size of the continents and where the land sits.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;A model, not a forecast — nobody has observed weather on an exoplanet, and the page says so. One factor is set so Earth&amp;#39;s tropical cell ends at 30°; Earth&amp;#39;s three wind belts and about 0.9 m of rain a year then come out with nothing fitted to rain (the real figure is about 1.0, so it runs a little dry).&lt;/li&gt;&lt;li&gt;Length of day is a new slider: a 6-hour day gives a narrow tropical belt and many wind belts, a day of several Earth days gives one cell from equator to pole. For exoplanets the real day is unknown — 24 hours is assumed and labelled.&lt;/li&gt;&lt;li&gt;Rain &amp;amp; wind map: yearly rain in one colour scale with the wind drifting across it; point at a place for its rain, wind direction and climate.&lt;/li&gt;&lt;li&gt;Rivers now follow the rain, clouds are drawn where it rains, dry land is pale and wet land dark, and frozen ground with no snowfall stays bare.&lt;/li&gt;&lt;li&gt;Land: a Continent size slider (a few broad continents to a scatter of small ones), a slider for land at the equator or the poles, and three new world types.&lt;/li&gt;&lt;li&gt;Not included: storms, monsoons, ocean currents, and weather in the &amp;quot;Through time&amp;quot; history. The coefficients are from memory and unchecked.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Exoplanet Simulator: seasons on the continents, a temperature map, and the controls beside the view</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-seasons-rail</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-seasons-rail</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A tilted planet now has a year: land follows the Sun within weeks while the sea barely moves, so continents show their own climate. The planet is drawn tilted, the snow line moves with the seasons, and a temperature map with a scale shows the numbers. Every adjustable assumption now sits in one panel next to the 3D view.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Seasons are computed, not painted: on Earth the model gives ±30 K in the middle of a continent at 50° north and ±3.4 K over open ocean, with nothing fitted — the land is at the harsh end of the real range, and the page says so.&lt;/li&gt;&lt;li&gt;Temperature map: the model&amp;#39;s surface temperature in colour with lines every few kelvin, the freezing line and the coast; point at the planet to read the temperature, its yearly range, the height and the rock.&lt;/li&gt;&lt;li&gt;Go to a season, or switch to the year&amp;#39;s average, where partly frozen ground and sea show as patches.&lt;/li&gt;&lt;li&gt;All the what-if sliders — air, tilt, orbit, size, plates, water, seed — are in a panel beside the canvas; each one you move is marked, and one button resets them.&lt;/li&gt;&lt;li&gt;Not yet: seasons in the &amp;quot;Through time&amp;quot; history, and seasons from an eccentric orbit&amp;#39;s changing distance.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
     <item>
@@ -446,76 +516,6 @@
       <category>Correctness fix</category>
       <category>Space Weather</category>
       <description>&lt;p&gt;Our forecast ledger matches each CME to the solar-wind shock seen at L1, one CME at a time, so a single shock could be credited to two or three CMEs at once. Those shared arrivals are now marked on the page and kept out of every arrival-time score until a person confirms which CME it was.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Fixed: the leaderboard averaged every claim, so one shock on 9 September, credited to three different CMEs, made our flux-rope model look about a day early on average. On arrivals with a shock of their own it is within 12 hours on all three, with a mean error of 6.7 hours.&lt;/li&gt;&lt;li&gt;Nothing is hidden: shared-shock arrivals stay in the record, are labelled &amp;quot;Shared shock at L1&amp;quot; with the CMEs they share it with, and still count for the magnetic-field scores. Each model on the leaderboard says how many arrivals were timed and how many were set aside.&lt;/li&gt;&lt;li&gt;The samples are small (two or three unique arrivals per model so far), so these timing numbers are still fragile. The count of shared arrivals is shown so you can judge that yourself.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Flux Rope Simulator: will this CME twist itself out of shape before it reaches Earth?</title>
-      <link>https://parkersphysics.com/recent-development.html#flux-rope-kink-stability</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#flux-rope-kink-stability</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;Every CME forecast now says how far the rope&amp;#39;s kink instability can grow on the way to Earth. A twisted magnetic rope can buckle into a corkscrew and turn, which would change the magnetic field it brings; the forecast assumes it arrives intact, and now checks that.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Built on recent research from NASA Goddard (Capellas Coderque, Balmaceda and Nieves-Chinchilla, 2026, and the 2020 study it extends): the growth rate of every way a twisted rope can buckle, worked out from the rope&amp;#39;s own magnetic structure. Our solver reproduces the published equations exactly and a classic threshold from 1962.&lt;/li&gt;&lt;li&gt;The answer for the CMEs we have fitted so far: the buckling grows too slowly in the solar wind to matter before Earth (at most about one e-folding against the 4–5 it needs). The forecast flags any ensemble member where that stops being true.&lt;/li&gt;&lt;li&gt;The Flux Rope Simulator has a new Kink stability panel: turn the twist and field up and watch the rope cross into the regime where its predicted orientation can no longer be trusted.&lt;/li&gt;&lt;li&gt;It is a check, not a change: the forecast fans and probabilities are exactly what they were. The rope density it assumes is recalled from the literature and the panel says so.&lt;/li&gt;&lt;li&gt;The live Compounding Watch carries it too: for every CME in flight, how far the kink can grow, re-weighted as real solar-wind data arrives. We checked it against all 30 forecasts our daily ledger has locked: none came close to the line, so it confirms those forecasts rather than changing them.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/flux-rope.html&quot;&gt;Open Flux Rope Simulator&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView: real 3D mountains when you zoom in, and one click to analyse the place in Climalytix</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-3d-terrain</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-3d-terrain</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>New simulation</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;Zoom in on EarthView and the ground now rises: mountain ranges stand up from the globe and break the horizon, built from real elevation measured from space (SRTM radar on land). Once the view is a region, a link opens Climalytix at the same place, and Climalytix can send you back to the globe.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Heights are real metres. Up close every point of the 3D surface uses the same 30 m-class elevation tiles Climalytix uses for its terrain, shadows and slope winds, so the two pages now agree about the ground.&lt;/li&gt;&lt;li&gt;Mountains are stretched upward so they can be seen, and the page says by how much. The stretch shrinks as you get closer and never makes a peak taller than the camera is high: near the ground the mountains are within 2× of their true height.&lt;/li&gt;&lt;li&gt;Fixed: the old experimental 3D terrain read the global height map with sea level in the wrong place, so every place lower than about 3,200 m (Denver, the Great Plains, the foothills of the Alps) was drawn completely flat.&lt;/li&gt;&lt;li&gt;Faster: both pages now share one elevation-tile cache and decode tiles in the background instead of on the page, so a place you open in one is already loaded in the other.&lt;/li&gt;&lt;li&gt;The mountains are lit by the real Sun on their own slopes, and ridges cast shadows across the valleys beside them. This uses the same shadow calculation as Climalytix, including the curve of the Earth. Sunward slopes brighten, lee slopes and the ground in a ridge&amp;#39;s shadow darken, and the shadows move as the Sun does. The light follows the true slope; only the height is stretched.&lt;/li&gt;&lt;li&gt;The whole globe&amp;#39;s built-in relief is new: SRTM15+, the global elevation model from Scripps that also underlies the GEBCO ocean maps, at twice the old map&amp;#39;s detail (about 9 km a point instead of 20) and in true metres instead of 25 m steps. The old map drew flat deserts and plains as stacks of terraces under a low Sun; the new one shades the actual ground. It is also what the 3D mountains stand on before the detailed tiles arrive.&lt;/li&gt;&lt;li&gt;Up close the mountains now carry modelled drainage: the channels water would follow downhill, worked out from the same elevation with the flow model the Mars page uses for its ancient river valleys. They are drawn as water, catch the Sun&amp;#39;s glint, and grow wider downstream. This is where the ground sends water, not a map of rivers: it knows nothing of rainfall, dams or canals, and the readout says so and gives the smallest area a channel drains.&lt;/li&gt;&lt;li&gt;Up close the heights now come from Copernicus GLO-30, the European Space Agency&amp;#39;s 30 m elevation model from the TanDEM-X radar satellites, read straight from its public files. Where it matters most is where the old tiles were weakest: at Mount Vinson in Antarctica they were 1.7 km too low across a whole tile, and they were coarse or offset over Greenland and the Arctic. Over the open sea, where GLO-30 has no file, the previous tiles fill in, and the readout says which source drew what.&lt;/li&gt;&lt;li&gt;The 3D ground now reaches the horizon. It used to be a single patch under the camera, about 25 km across near the ground, so the mountains you saw on the horizon from low down were the smooth globe. It is now a set of nested rings: fine right under you (from the lowest camera height, 100 to 350 m a cell depending on your screen, and never finer than GLO-30&amp;#39;s own 30 m spacing), each ring twice as coarse as the one inside it, out to the horizon. Ranges hundreds of kilometres away now break the skyline, and the readout says how fine the nearest ring is and how far the rings reach.&lt;/li&gt;&lt;li&gt;The light on the ground is now finer than the mesh it is drawn on: each ring&amp;#39;s slope is read at twice its mesh detail, the elevation tiles&amp;#39; own resolution, and shaded pixel by pixel. Ridges and gullies smaller than a mesh cell, which used to blur into smooth slopes, now catch the Sun. The shape of the ground and its cast shadows are still drawn at mesh resolution, and the readout gives both numbers.&lt;/li&gt;&lt;li&gt;The rings join without cracks: each ring blends into the next one&amp;#39;s surface at its edge. Water and shadows cross from ring to ring, so a river keeps its full size where it enters a finer ring, and a long evening shadow from a distant ridge reaches the ground under you.&lt;/li&gt;&lt;li&gt;If the elevation service is down, nothing is invented: the globe keeps its coarse built-in relief and the readout says the detailed elevation is still loading.&lt;/li&gt;&lt;li&gt;It is on by default on computers with a graphics card. Phones and software graphics keep the flat globe for now (add ?terrain3d=1 to try it).&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html?at=46.55,8.0,250&quot;&gt;Open EarthView: the Bernese Alps in 3D&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/climalytix.html?lat=46.55&amp;amp;lon=8&amp;amp;name=Bernese%20Alps&quot;&gt;Open Climalytix: the same place&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: each star now looks like itself</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-star-drawn</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-star-drawn</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;The star on the stage is drawn from the same model as its card: its edge darkens and reddens for its temperature, it turns at its own spin, and it carries spots in proportion to how active it is.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;A red dwarf is darker and redder toward its edge than the Sun; a hot A star is white and unspotted.&lt;/li&gt;&lt;li&gt;Scrub back through a planet&amp;#39;s history and its young star spins faster and shows more spots. The spot pattern itself is invented, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: put a different star at the centre of any planet&#39;s system</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-swap-star</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-swap-star</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;Swap a planet&amp;#39;s star for one of seven real stars, from a hot A star to a tiny red dwarf, and see what the planet becomes.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Keep the sunlight and the planet moves so it gets exactly the light it had; what still changes is the colour of that light, the tides, the year and the star&amp;#39;s X-rays.&lt;/li&gt;&lt;li&gt;Keep the orbit and the planet stays put while the light changes — Earth around TRAPPIST-1 gets a thousandth of its sunlight.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: meet the planet&#39;s star, side by side with the Sun</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-star-card</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-star-card</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;A new panel describes each planet&amp;#39;s star — its class, gravity, age, how fast it spins and how active that makes it — next to the Sun, worked out by the same rules.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Spin comes from how stars slow down as they age, and X-ray activity from that spin; run on the Sun, the rules give its real 26-day spin and X-ray output.&lt;/li&gt;&lt;li&gt;Stars too small or too large for those rules, like TRAPPIST-1 and Proxima Centauri, are shown without a spin and say why, rather than given a guess.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: red dwarfs stay at their most active for longer</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-mdwarf-xuv</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-mdwarf-xuv</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;A red dwarf now keeps its strongest X-ray and extreme-ultraviolet output for about a billion years at a third of the Sun&amp;#39;s mass, and four and a half billion at a tenth, read off the published curve in Johnstone et al. 2021. Sun-like stars are unchanged.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The old rule cut that phase to a few hundred million years, so planets around red dwarfs were losing their water to space too slowly. This fixes the problem the last check of the simulator&amp;#39;s numbers found.&lt;/li&gt;&lt;li&gt;The values come from the paper&amp;#39;s own figure for a star of typical spin, measured from the image; stars born spinning slower or faster can differ by up to about four times, and the simulator does not yet let you choose.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: 16 more of its numbers checked against published sources</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-ledger-pass-2</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-ledger-pass-2</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;A second pass through the simulator&amp;#39;s list of numbers written from memory: 25 of 42 are now checked, two values were corrected, and two problems are recorded for fixing.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Confirmed in quoted sources: how long gas disks last (~3 Myr), when Earth-like planets finish growing, how long magma oceans last, a rocky planet&amp;#39;s radius from its mass, the star&amp;#39;s mass–radius and lifetime laws, the tidal-locking and orbit-rounding formulas, the &amp;quot;cosmic shoreline&amp;quot;, the snow line, the planet-forming disk&amp;#39;s density, when a planet clears a gap, how much air a giant impact blows off, and the rock densities behind the landscape.&lt;/li&gt;&lt;li&gt;Corrected: Mars&amp;#39;s mean temperature in the calibration is now NASA&amp;#39;s 208 K (it was 210 K), and the rock-melting temperature is now labelled as mantle rock, which is what 1400 K is, rather than basalt.&lt;/li&gt;&lt;li&gt;Found, not yet fixed: the model has smaller red dwarfs leaving their most active X-ray phase too early, so their planets&amp;#39; early water loss is probably underestimated. And the way the page spreads heat from day to night is its own rule, not the published one it cited; the citation now says so.&lt;/li&gt;&lt;li&gt;Still unchecked because the papers can&amp;#39;t be reached from here: the mass–radius exponents, the disk-migration rate, the star&amp;#39;s limb darkening and the colour-matching fit.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

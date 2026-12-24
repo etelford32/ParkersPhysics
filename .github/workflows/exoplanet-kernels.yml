@@ -15,6 +15,19 @@
 #   exoplanet-orbit.mjs   tidal heat ≡ the orbital energy lost, a(1−e²) conserved, circular ⇒ nothing moves
 #   exoplanet-transit.mjs the ring integral against the EXACT two-circle overlap, Earth's 13 h
 #                         transit, symmetry, eclipse identities, HD 189733 b from the catalogue.
+#   exoplanet-seasons.mjs the year: insolation harmonics, the column's exact response vs RK4, exact ground
+#                         conduction vs finite differences, Earth's land/sea swing MEASURED, coast mixing
+#   exoplanet-weather.mjs the weather: the Earth-solved calibration re-derived, Held–Hou scaling, wind
+#                         directions derived, water conserved, dry interiors and rain shadows with controls,
+#                         Earth-like rain MEASURED, the shader's ramp transliterated back
+#   exoplanet-habitat.mjs the habitat layer (no life assumed): Planck integrates to σT⁴, the soil bucket's
+#                         steady state ≡ the no-storage rule, planted worlds with controls, Earth MEASURED
+#   exoplanet-sky.mjs     the sky from the ground: the star's place, the air's Rayleigh depth, single scattering
+#                         against a numerical integration, blackbody chromaticities, the horizon on the sphere
+#   exoplanet-biomes.mjs  the life WHAT-IF (off by default): the Miami model's limits, the class table,
+#                         nothing grows outside the habitat window or without light, Earth MEASURED
+#   exoplanet-designer.mjs a world of the reader's own: any input ⇒ an in-range design, a link rebuilds it
+#                         exactly, the star IS a catalogue star at its anchors, the designed light is received
 #   exoplanet-ebm.mjs     the energy-balance climate against model.js at both transport limits,
 #                         energy closure, the baked Earth calibration (and its re-derivation),
 #                         and the ice-albedo hysteresis with the over-smoothed step as control.
@@ -51,6 +64,12 @@ on:
       - 'js/sun-disc.js'
       - 'js/chicxulub/impact-model.js'
       - 'tests/exoplanet-ebm.mjs'
+      - 'tests/exoplanet-seasons.mjs'
+      - 'tests/exoplanet-weather.mjs'
+      - 'tests/exoplanet-designer.mjs'
+      - 'tests/exoplanet-habitat.mjs'
+      - 'tests/exoplanet-biomes.mjs'
+      - 'tests/exoplanet-sky.mjs'
       - 'tests/exoplanet-geology.mjs'
       - 'tests/exoplanet-history.mjs'
       - 'tests/exoplanet.spec.js'
@@ -90,6 +109,12 @@ jobs:
           node tests/exoplanet-trajectory.mjs
           node tests/exoplanet-star.mjs
           node tests/exoplanet-ebm.mjs
+          node tests/exoplanet-seasons.mjs
+          node tests/exoplanet-weather.mjs
+          node tests/exoplanet-designer.mjs
+          node tests/exoplanet-habitat.mjs
+          node tests/exoplanet-biomes.mjs
+          node tests/exoplanet-sky.mjs
           node tests/exoplanet-geology.mjs
           node tests/exoplanet-history.mjs
 

@@ -49,7 +49,10 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-chip[data-state="ok"]::before { background:#3fbf7f; } .xp-chip[data-state="down"]::before { background:#e05a5a; }
 .xp-left { display:flex; flex-direction:column; gap:14px; min-width:0; }
 .xp-right { display:flex; flex-direction:column; gap:14px; min-width:0; }
-#xp-stage { position:relative; width:100%; height:clamp(380px, 64vh, 760px); background:#02040a; border-radius:8px; overflow:hidden; }
+#xp-app { --xp-stage-h:clamp(360px, calc(100vh - 430px), 860px); }
+@supports (height: 100svh) { #xp-app { --xp-stage-h:clamp(360px, calc(100svh - 430px), 860px); } }
+@media (max-width: 1080px) { #xp-app { --xp-stage-h:clamp(340px, 62vh, 760px); } }
+#xp-stage { position:relative; width:100%; height:var(--xp-stage-h); background:#02040a; border-radius:8px; overflow:hidden; }
 #xp-stage-host { position:absolute; inset:0; touch-action:none; }
 #xp-stage-msg { position:absolute; inset:auto 12px 12px 12px; color:var(--xp-ink-2); font-size:.8rem; }
 #xp-stage-msg[hidden] { display:none; }
@@ -100,9 +103,19 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-badge[data-kind="modelled"] { border-style:dashed; }
 .xp-badge[data-kind="assumed"] { border-color:rgba(255,211,107,.6); color:#ffd36b; }
 .xp-badge[data-kind="whatif"] { border-color:rgba(255,120,190,.6); color:#ff9fd0; }
+.xp-badge[data-kind="designed"] { border-color:rgba(179,157,255,.65); color:#cdbdff; }
 .xp-bar { display:flex; height:14px; border-radius:4px; overflow:hidden; background:#1a2234; }
 .xp-keys { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.72rem; color:var(--xp-ink-2); margin-top:6px; }
 .xp-keys i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+.xp-life-chip { right:10px; top:10px; border-color:rgba(255,120,190,.6); color:#ff9fd0; font-weight:600; }
+.xp-life-chip small { color:var(--xp-ink-2); font-weight:400; margin-left:6px; }
+.xp-life-chip[hidden], #xp-biome-panel[hidden], .xp-jump a[hidden] { display:none; }
+.xp-whatif-panel { border-color:rgba(255,120,190,.45); }
+.xp-whatif { color:#ff9fd0; }
+.xp-check { display:flex; align-items:center; gap:8px; font-size:.8rem; color:var(--xp-ink); cursor:pointer; margin:2px 0 8px; flex-wrap:wrap; }
+.xp-check input { width:16px; height:16px; accent-color:#ff78be; }
+.xp-sw { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; box-shadow:0 0 0 1px rgba(255,255,255,.28); }
+.xp-tlegend .xp-keys i, .xp-habs td i { box-shadow:0 0 0 1px rgba(255,255,255,.28); }
 .xp-ctls { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px 14px; }
 @media (max-width: 520px) { .xp-ctls { grid-template-columns:minmax(0,1fr); } }
 .xp-ctl label { display:flex; justify-content:space-between; font-size:.74rem; color:var(--xp-ink-2); margin-bottom:3px; gap:8px; }
@@ -150,6 +163,212 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-events b { color:var(--xp-ink); font-weight:600; margin-right:4px; }
 #xp-hist-body[hidden] { display:none; }
 .xp-legend { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:.7rem; color:var(--xp-ink-3); margin-top:8px; align-items:center; }
+
+/* ── 2026-12-23 layout: picker in the hero, parameters beside the view ── */
+.xp-pick { display:grid; grid-template-columns:minmax(220px, 320px) minmax(0, 1fr); gap:10px 14px; align-items:start; margin-top:12px; }
+.xp-pick .xp-search { margin-top:0; }
+@media (max-width: 768px) { .xp-pick { grid-template-columns:minmax(0,1fr); } }
+.xp-head { display:flex; gap:10px 18px; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; margin-bottom:10px; }
+.xp-head-name { min-width:0; }
+.xp-glance { display:flex; gap:6px; flex-wrap:wrap; }
+.xp-tile { border:1px solid var(--xp-line); border-left-width:3px; border-radius:6px; padding:4px 9px 5px; min-width:86px; background:rgba(8,13,26,.6); }
+.xp-tile b { display:block; font-size:.92rem; font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.xp-tile span { display:block; font-size:.64rem; color:var(--xp-ink-3); white-space:nowrap; }
+.xp-tile[data-kind="measured"], .xp-tile[data-kind="minimum"] { border-left-color:#3fbf7f; }
+.xp-tile[data-kind="derived"] { border-left-color:#8fd3ff; }
+.xp-tile[data-kind="modelled"] { border-left-color:#8794ad; }
+.xp-tile[data-kind="assumed"] { border-left-color:#ffd36b; }
+.xp-tile[data-kind="whatif"] { border-left-color:#ff78be; }
+.xp-tile[data-kind="designed"] { border-left-color:#b39dff; }
+.xp-overlay { position:absolute; z-index:3; font-size:.72rem; color:var(--xp-ink); background:rgba(4,8,16,.72); border:1px solid rgba(140,190,255,.2); border-radius:6px; padding:5px 9px; pointer-events:none; }
+.xp-overlay[hidden] { display:none; }
+.xp-season { left:10px; top:10px; }
+.xp-season b { color:var(--xp-gold); font-weight:650; }
+.xp-season small { color:var(--xp-ink-3); margin-left:6px; }
+.xp-tlegend { left:10px; bottom:10px; width:min(330px, calc(100% - 20px)); }
+.xp-tlegend-bar { height:10px; border-radius:3px; margin:4px 0 2px; }
+.xp-tlegend-ax { position:relative; height:14px; font-size:.64rem; color:var(--xp-ink-2); font-variant-numeric:tabular-nums; }
+.xp-tlegend-ax span { position:absolute; top:0; transform:translateX(-50%); white-space:nowrap; }
+.xp-tlegend-ax span:first-child { transform:none; } .xp-tlegend-ax span:last-child { transform:translateX(-100%); }
+.xp-tlegend small { color:var(--xp-ink-3); display:block; margin-top:2px; line-height:1.35; }
+.xp-sky-wrap { position:relative; border-radius:10px; overflow:hidden; background:#000; border:1px solid var(--xp-line, rgba(255,255,255,.12)); }
+.xp-sky { display:block; width:100%; aspect-ratio:2 / 1; min-height:220px; max-height:520px; cursor:grab; touch-action:pan-y; }
+.xp-sky:active { cursor:grabbing; }
+.xp-sky:focus-visible { outline:2px solid #7fd0ff; outline-offset:-2px; }
+.xp-sky-cap { position:absolute; left:10px; top:8px; font-size:12px; line-height:1.45; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.9); pointer-events:none; max-width:70%; }
+.xp-sky-cap small { display:block; opacity:.85; }
+.xp-sky-state { position:absolute; left:50%; top:42%; transform:translate(-50%,-50%); padding:6px 12px; border-radius:8px; background:rgba(8,12,22,.78); color:#dfe7f5; font-size:13px; pointer-events:none; text-align:center; }
+.xp-sky-state[hidden], #xp-sky-panel[hidden], .xp-sky-time[hidden] { display:none; }
+.xp-sky-bar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:10px 0 4px; }
+.xp-sky-time { display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--xp-ink-2); flex:1 1 260px; }
+.xp-sky-time input { flex:1 1 120px; min-width:90px; }
+.xp-sky-time output { font-variant-numeric:tabular-nums; min-width:9.5em; color:var(--xp-ink); }
+.xp-sky-sw i { display:inline-block; width:22px; height:12px; border-radius:2px; margin-right:5px; vertical-align:-1px; box-shadow:0 0 0 1px rgba(255,255,255,.28); }
+.xp-sky-sw span { margin-right:12px; white-space:nowrap; }
+.xp-probe { left:0; top:0; min-width:150px; max-width:240px; line-height:1.45; }
+.xp-probe b { font-variant-numeric:tabular-nums; }
+.xp-probe small { color:var(--xp-ink-3); display:block; }
+.xp-seg { display:inline-flex; }
+.xp-seg .xp-btn { border-radius:0; margin-left:-1px; }
+.xp-seg .xp-btn:first-child { border-radius:6px 0 0 6px; margin-left:0; } .xp-seg .xp-btn:last-child { border-radius:0 6px 6px 0; }
+.xp-seg .xp-btn[aria-pressed="true"] { position:relative; z-index:1; }
+.xp-seg[hidden], #xp-jump-wrap[hidden] { display:none; }
+.xp-stagebar-l { font-size:.74rem; color:var(--xp-ink-3); display:inline-flex; gap:6px; align-items:center; }
+.xp-btn:disabled { opacity:.4; cursor:default; }
+.xp-rail { padding:0; display:flex; flex-direction:column; overflow:hidden; }
+.xp-rail-head { padding:12px 14px 8px; border-bottom:1px solid var(--xp-line); }
+.xp-rail-head h2 { margin-bottom:6px; }
+.xp-rail-nav { display:flex; gap:4px 6px; flex-wrap:wrap; align-items:center; }
+.xp-rail-nav a { font-size:.72rem; color:var(--xp-ink-2); text-decoration:none; border:1px solid var(--xp-line); border-radius:999px; padding:3px 10px; }
+.xp-rail-nav a:hover { color:var(--xp-ink); border-color:#3987e5; }
+.xp-rail-nav .xp-btn { margin-left:auto; }
+.xp-rail-body { overflow-y:auto; max-height:calc(var(--xp-stage-h) + 124px); scrollbar-width:thin; scroll-behavior:smooth; }
+@media (max-width: 1080px) {
+    .xp-rail-body { max-height:none; }
+    /* one column: the parameters come straight after the view, not after everything else */
+    .xp-left, .xp-right { display:contents; }
+    .xp-left > section, .xp-right > section { order:3; }
+    #xp-star-panel { order:4; }
+    #xp-stage-panel { order:1; } #xp-params { order:2; } .xp-method { order:9; }
+}
+.xp-grp { border-bottom:1px solid var(--xp-line); }
+.xp-grp:last-child { border-bottom:0; }
+.xp-grp[hidden] { display:none; }
+.xp-grp > summary { cursor:pointer; list-style:none; display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; padding:9px 14px; position:sticky; top:0; z-index:2; background:#0b1222; }
+.xp-grp > summary::-webkit-details-marker { display:none; }
+.xp-grp > summary::before { content:'▸'; color:var(--xp-ink-3); font-size:.7rem; width:.8em; }
+.xp-grp[open] > summary::before { content:'▾'; }
+.xp-grp-t { font-size:.84rem; font-weight:650; }
+.xp-grp > summary small { color:var(--xp-ink-3); font-size:.68rem; flex:1 1 140px; }
+.xp-grp-n { font-size:.64rem; color:#ff9fd0; border:1px solid rgba(255,120,190,.5); border-radius:999px; padding:0 7px; }
+.xp-grp-n:empty { display:none; }
+.xp-grp-body { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px 14px; padding:4px 14px 14px; }
+.xp-grp-body .xp-world, .xp-grp-body .xp-seedrow { grid-column:1 / -1; margin-bottom:0; }
+@media (max-width: 520px) { .xp-grp-body { grid-template-columns:minmax(0,1fr); } }
+.xp-ctl[data-changed="1"] > label::before { content:''; flex:0 0 7px; width:7px; height:7px; border-radius:50%; background:#ff78be; align-self:center; margin-right:-2px; }
+.xp-ctl > label > span:first-of-type, .xp-ctl > label { min-width:0; }
+.xp-ctl label { justify-content:flex-start; } .xp-ctl label output { margin-left:auto; }
+.xp-ctl-def { font:inherit; font-size:.64rem; color:#ff9fd0; background:transparent; border:0; padding:0 0 0 6px; cursor:pointer; }
+.xp-seas-t { margin-top:10px; }
+.xp-profile .xp-band { fill:rgba(255,211,107,.16); stroke:none; }
+.xp-zones td.xp-zbar { width:42%; } .xp-zbar span { display:block; height:8px; min-width:2px; border-radius:0 4px 4px 0; background:#3987e5; }
+.xp-habs td i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+#xp-habitat .xp-profile { max-width:560px; } #xp-habitat { overflow-x:auto; }
+.xp-zones td:last-child, .xp-belts td:first-child { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.xp-belts td { padding-top:3px; padding-bottom:3px; }
+#xp-weather .xp-profile { max-width:560px; }
+#xp-weather { overflow-x:auto; }
+.xp-profile .xp-band-sea { fill:rgba(143,211,255,.22); }
+#xp-card h2 { margin-bottom:6px; }
+/* the designer */
+.xp-make { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin-top:10px; }
+.xp-btn-go { color:#e9e2ff; border-color:rgba(179,157,255,.7); background:rgba(179,157,255,.14); font-weight:600; }
+.xp-btn-go:hover { background:rgba(179,157,255,.24); }
+#xp-saved { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+#xp-saved:empty { display:none; }
+.xp-saved-l { font-size:.72rem; color:var(--xp-ink-3); }
+.xp-saved-i { display:inline-flex; align-items:stretch; border:1px solid rgba(179,157,255,.45); border-radius:6px; overflow:hidden; }
+.xp-saved-i[data-on="1"] { border-color:#b39dff; background:rgba(179,157,255,.16); }
+.xp-saved-i button { font:inherit; font-size:.78rem; color:var(--xp-ink-2); background:transparent; border:0; padding:4px 9px; min-height:30px; cursor:pointer; }
+.xp-saved-i button:hover { color:var(--xp-ink); }
+.xp-saved-i button[data-del] { padding:4px 8px; border-left:1px solid rgba(179,157,255,.3); color:var(--xp-ink-3); }
+#xp-g-design { border-left:3px solid #b39dff; }
+#xp-g-design .xp-grp-body > .xd-wide { grid-column:1 / -1; }
+#xd-name { width:100%; font:inherit; font-size:.9rem; font-weight:600; color:var(--xp-ink); background:#0b1120; border:1px solid var(--xp-line); border-radius:6px; padding:6px 9px; }
+.xd-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.xd-sub { font-size:.7rem; font-weight:650; letter-spacing:.04em; text-transform:uppercase; color:#cdbdff; margin:4px 0 -4px; }
+#xd-status { margin:0; }
+#xd-status[data-dirty="1"]::before { content:'● '; color:#ffd36b; }
+#xd-status[data-dirty="0"]::before { content:'✓ '; color:#3fbf7f; }
+body:not([data-design]) #xp-g-design, body:not([data-design]) .xp-design-only { display:none; }
+body[data-design] #xp-g-body, body[data-design] .xp-swap, body[data-design] .xp-real-only, body[data-design] #xp-sa-ctl { display:none; }
+body[data-design] .xp-ctl[data-changed="1"] > label::before, body[data-design] .xp-grp-n { display:none; }
+.xp-check { list-style:none; display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:6px 14px; margin:0; padding:0; }
+.xp-check li { display:grid; grid-template-columns:22px minmax(0,1fr); gap:2px 6px; font-size:.8rem; line-height:1.4; padding:6px 0; border-top:1px solid var(--xp-line); }
+.xp-check li b { font-weight:650; } .xp-check li span.xp-check-t { grid-column:2; color:var(--xp-ink-2); }
+.xp-check-i { width:18px; height:18px; border-radius:50%; display:inline-grid; place-items:center; font-size:.7rem; font-weight:700; color:#0b1120; margin-top:1px; }
+.xp-check li[data-state="yes"] .xp-check-i { background:#3fbf7f; }
+.xp-check li[data-state="partly"] .xp-check-i { background:#ffd36b; }
+.xp-check li[data-state="no"] .xp-check-i { background:#e0705a; }
+.xp-check li[data-state="info"] .xp-check-i { background:#8794ad; }
+#xp-star { overflow-x:auto; }
+
+/* ── 2026-12-23 UI pass: the view fits the first screen ── */
+#xp-hero { padding:10px 14px 12px; }
+#xp-hero p { margin-top:4px; font-size:.8rem; max-width:none; }
+.xp-pick { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin-top:8px; }
+.xp-pick .xp-search { flex:0 1 270px; min-width:200px; }
+#xp-search { padding:5px 10px; min-height:32px; }
+.xp-make { margin-top:0; flex-wrap:nowrap; gap:6px; }
+.xp-btn, #xp-featured button { white-space:nowrap; }
+.xp-strip { flex:1 1 320px; min-width:0; display:flex; gap:6px; overflow-x:auto; scrollbar-width:thin; padding-bottom:2px;
+    -webkit-mask-image:linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image:linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.xp-strip[data-end="1"] { -webkit-mask-image:none; mask-image:none; }
+#xp-featured, #xp-saved { flex-wrap:nowrap; flex:0 0 auto; }
+#xp-featured button { flex:0 0 auto; }
+.xp-saved-l { white-space:nowrap; } .xp-saved-i { flex:0 0 auto; } .xp-saved-i button { white-space:nowrap; }
+#xp-saved:not(:empty) { padding-right:8px; margin-right:2px; border-right:1px solid var(--xp-line); }
+#xp-featured button:hover, .xp-btn:hover:not(:disabled) { color:var(--xp-ink); border-color:rgba(143,211,255,.5); }
+.xp-btn:focus-visible, #xp-featured button:focus-visible, .xp-rail-nav a:focus-visible, .xp-jump a:focus-visible, .xp-grp > summary:focus-visible, .xp-help > summary:focus-visible { outline:2px solid #8fd3ff; outline-offset:1px; }
+.xp-head { display:block; margin-bottom:8px; }
+.xp-head-name { display:flex; gap:4px 12px; align-items:baseline; flex-wrap:wrap; }
+#xp-sub { margin-top:0; }
+.xp-glance { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; margin-top:7px; }
+.xp-glance::-webkit-scrollbar { display:none; }
+.xp-tile { flex:1 0 auto; min-width:64px; padding:3px 9px 4px; }
+.xp-tile b { font-size:.88rem; }
+.xp-tile span { overflow:hidden; text-overflow:ellipsis; width:0; min-width:100%; }
+@media (max-width: 1080px) {
+    .xp-tile { flex:0 0 auto; }
+    .xp-glance { -webkit-mask-image:linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image:linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
+}
+.xp-help { margin-top:6px; }
+.xp-help > summary { cursor:pointer; list-style:none; font-size:.7rem; color:var(--xp-ink-3); }
+.xp-help > summary::-webkit-details-marker { display:none; }
+.xp-help > summary u { color:var(--xp-ink-2); text-underline-offset:2px; }
+.xp-help[open] > summary u { color:var(--xp-ink); }
+#xp-stage-panel:fullscreen { display:flex; flex-direction:column; border-radius:0; border:0; background:#04070f; overflow:auto; }
+#xp-stage-panel:fullscreen #xp-stage { flex:1 1 auto; height:auto; min-height:300px; }
+#xp-full[hidden] { display:none; }
+/* the rail's sliders: one look in every engine */
+.xp-ctl input[type=range] { -webkit-appearance:none; appearance:none; height:18px; background:transparent; cursor:pointer; }
+.xp-ctl input[type=range]::-webkit-slider-runnable-track { height:4px; border-radius:2px; background:linear-gradient(90deg, #3987e5 var(--xp-fill, 50%), #27324a var(--xp-fill, 50%)); }
+.xp-ctl input[type=range]::-moz-range-track { height:4px; border-radius:2px; background:#27324a; }
+.xp-ctl input[type=range]::-moz-range-progress { height:4px; border-radius:2px; background:#3987e5; }
+.xp-ctl input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; margin-top:-5px; border-radius:50%; background:#e3eaf6; border:2px solid #3987e5; }
+.xp-ctl input[type=range]::-moz-range-thumb { width:10px; height:10px; border-radius:50%; background:#e3eaf6; border:2px solid #3987e5; }
+.xp-ctl input[type=range]:hover::-webkit-slider-thumb { background:#fff; box-shadow:0 0 0 4px rgba(57,135,229,.22); }
+.xp-ctl input[type=range]:focus-visible { outline:2px solid #8fd3ff; outline-offset:2px; border-radius:4px; }
+.xp-ctl[data-changed="1"] input[type=range]::-webkit-slider-thumb { border-color:#ff78be; }
+.xp-ctl[data-changed="1"] input[type=range]::-moz-range-thumb { border-color:#ff78be; }
+#xp-g-design .xp-ctl input[type=range]::-webkit-slider-thumb { border-color:#b39dff; }
+@media (pointer: coarse) { .xp-ctl input[type=range] { height:30px; } .xp-ctl input[type=range]::-webkit-slider-thumb { width:20px; height:20px; margin-top:-8px; } }
+.xp-rail-nav a[aria-current="true"] { color:var(--xp-ink); border-color:#3987e5; background:rgba(57,135,229,.16); }
+/* the long page: the method folds, a jump bar follows you down */
+.xp-method > summary { cursor:pointer; list-style:none; }
+.xp-method > summary::-webkit-details-marker { display:none; }
+.xp-method > summary h2 { margin:0; }
+.xp-method > summary h2::before { content:'▸'; color:var(--xp-ink-3); font-size:.75rem; }
+.xp-method[open] > summary h2::before { content:'▾'; }
+.xp-method[open] > summary { margin-bottom:8px; }
+.xp-panel[id], .xp-method { scroll-margin-top:100px; }
+.xp-jump { position:fixed; z-index:40; top:58px; left:50%; transform:translateX(-50%); max-width:calc(100vw - 16px); display:flex; gap:4px; overflow-x:auto; scrollbar-width:none;
+    background:rgba(8,13,26,.94); border:1px solid var(--xp-line); border-radius:999px; padding:4px 6px; box-shadow:0 6px 22px rgba(0,0,0,.45); transition:opacity .18s, transform .18s; }
+.xp-jump::-webkit-scrollbar { display:none; }
+.xp-jump[hidden] { display:flex; opacity:0; pointer-events:none; visibility:hidden; transform:translate(-50%, -8px); }
+.xp-jump a { flex:0 0 auto; font-size:.72rem; color:var(--xp-ink-2); text-decoration:none; border-radius:999px; padding:4px 10px; white-space:nowrap; }
+.xp-jump a:hover { color:var(--xp-ink); background:rgba(57,135,229,.16); }
+.xp-jump a[aria-current="true"] { color:#04070f; background:#8fd3ff; }
+.xp-jump .xp-jump-top { color:var(--xp-gold); }
+@media (min-width: 1081px) { .xp-jump .xp-jump-narrow { display:none; } }
+@media (prefers-reduced-motion: reduce) { .xp-jump { transition:none; } .xp-rail-body { scroll-behavior:auto; } }
+@media (max-width: 768px) {
+    #xp-hero h1 { font-size:1.1rem; letter-spacing:.1em; }
+    #xp-hero p { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .xp-pick .xp-search { flex:1 1 100%; }
+    .xp-make { flex:1 1 100%; } .xp-make .xp-btn { flex:1 1 0; }
+    .xp-strip { flex-basis:100%; }
+}
 </style>
 </head>
 <body>
@@ -166,17 +385,63 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
       <h1 aria-hidden="true">Exoplanet Simulator</h1>
       <span class="xp-chip" id="xp-chip-cat" data-state="loading">Catalogue: loading…</span>
     </div>
-    <p>Pick a real planet around another star. Its star, orbit and size are <b>measured</b>; from those the page works out how much starlight it gets, whether it is likely tidally locked and whether its gravity can hold air. What its atmosphere is, nobody has measured for any small exoplanet — so that part is an <b>assumption</b> you can change, and the planet changes with it. No exoplanet's surface has ever been imaged: the 3D world shows where the model puts frozen, temperate, dry and molten ground, painted over an invented terrain.</p>
+    <p>Pick a real planet or <b>design a world of your own</b>. A real planet's star, orbit and size are <b>measured</b>; its air and surface are <b>assumptions</b> you can change beside the view. No exoplanet's surface has been imaged: the 3D world is the model's.</p>
+    <div class="xp-pick">
+      <div class="xp-search"><input id="xp-search" type="search" placeholder="Search 4,500 planets — e.g. Kepler-62 f, WASP-39 b" autocomplete="off" aria-label="Search the catalogue">
+        <ul id="xp-results" hidden></ul></div>
+      <div class="xp-make">
+        <button class="xp-btn xp-btn-go" type="button" id="xp-design-new" title="Choose a star, an orbit and a planet yourself; the same model then works out its climate, land and weather">✚ Design your own world</button>
+        <button class="xp-btn xp-real-only" type="button" id="xp-remix" title="Copy this planet into the designer and change anything about it">✎ Remix this planet</button>
+      </div>
+      <div class="xp-strip" id="xp-strip">
+        <div id="xp-saved" role="group" aria-label="Your saved worlds"></div>
+        <div id="xp-featured" role="group" aria-label="Featured planets"></div>
+      </div>
+    </div>
   </section>
 
   <div class="xp-left">
-    <section class="xp-panel">
-      <div id="xp-stage"><div id="xp-stage-host" aria-label="3D view of the planet and its star"></div><p id="xp-stage-msg">Loading the 3D view…</p></div>
+    <section class="xp-panel" id="xp-stage-panel">
+      <div class="xp-head">
+        <div class="xp-head-name"><div id="xp-title">—</div><div id="xp-sub"></div></div>
+        <div id="xp-glance" class="xp-glance" aria-label="The planet at a glance"></div>
+      </div>
+      <div id="xp-stage">
+        <div id="xp-stage-host" aria-label="3D view of the planet and its star"></div>
+        <p id="xp-stage-msg">Loading the 3D view…</p>
+        <div id="xp-season" class="xp-overlay xp-season" hidden></div>
+        <div id="xp-tlegend" class="xp-overlay xp-tlegend" hidden></div>
+        <div id="xp-probe" class="xp-overlay xp-probe" hidden></div>
+        <div id="xp-life-chip" class="xp-overlay xp-life-chip" hidden>What-if: plants like Earth’s <small>not a finding</small></div>
+      </div>
       <div class="xp-stagebar">
-        <button class="xp-btn" type="button" data-view="system" aria-pressed="true">System</button>
-        <button class="xp-btn" type="button" data-view="planet" aria-pressed="false">Planet close-up</button>
+        <span class="xp-seg" role="group" aria-label="What to look at">
+          <button class="xp-btn" type="button" data-view="system" aria-pressed="true">System</button>
+          <button class="xp-btn" type="button" data-view="planet" aria-pressed="false">Planet close-up</button>
+        </span>
+        <span class="xp-seg" role="group" aria-label="How the surface is drawn">
+          <button class="xp-btn" type="button" data-surface="natural" aria-pressed="true">Natural colour</button>
+          <button class="xp-btn" type="button" data-surface="temperature" aria-pressed="false">Temperature map</button>
+          <button class="xp-btn" type="button" data-surface="rain" aria-pressed="false" title="Rain a year and the wind at the ground (modelled)">Rain &amp; wind</button>
+          <button class="xp-btn" type="button" data-surface="habitat" aria-pressed="false" title="Where the surface is thawed and moist, and for how much of the year (modelled; no life assumed)">Habitat</button>
+        </span>
+        <span class="xp-seg" role="group" aria-label="Seasons" id="xp-year-seg">
+          <button class="xp-btn" type="button" data-year="orbit" aria-pressed="true" title="The surface follows the seasons as the planet goes round its star">Seasons</button>
+          <button class="xp-btn" type="button" data-year="mean" aria-pressed="false" title="The year's average temperature; snow shows the share of the year a place is frozen">Year average</button>
+        </span>
+        <label class="xp-stagebar-l" id="xp-jump-wrap">Go to
+          <select id="xp-jump" aria-label="Jump to a season">
+            <option value="">a season…</option>
+            <option value="90">Northern summer</option>
+            <option value="180">Northern autumn</option>
+            <option value="270">Northern winter</option>
+            <option value="0">Northern spring</option>
+          </select>
+        </label>
         <button class="xp-btn" type="button" id="xp-play">❚❚ Pause</button>
-        <label style="font-size:.74rem;color:var(--xp-ink-3)">Speed
+        <button class="xp-btn" type="button" id="xp-snap" title="Save the view as a picture (PNG)">⤓ Picture</button>
+        <button class="xp-btn" type="button" id="xp-full" aria-pressed="false" title="Fill the screen with the view (Esc to leave)">⛶ Full screen</button>
+        <label class="xp-stagebar-l">Speed
           <select id="xp-rate">
             <option value="0.25">¼ orbit / 20 s</option>
             <option value="1" selected>1 orbit / 20 s</option>
@@ -184,12 +449,47 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
           </select>
         </label>
       </div>
-      <div class="xp-legend">
-        <span><span class="xp-badge" style="border-color:rgba(63,191,127,.6)">green rings</span> habitable zone — bright: conservative, faint: optimistic</span>
-        <span>drag to orbit · scroll to zoom · click another planet of the system to open it (their positions along their orbits are illustrative; their periods are real)</span>
-      </div>
-      <p class="xp-note" id="xp-scale-note"></p>
+      <details class="xp-help">
+        <summary>drag to turn · scroll to zoom · point at the planet to read it · <u>about this view</u></summary>
+        <div class="xp-legend">
+          <span><span class="xp-badge" style="border-color:rgba(63,191,127,.6)">green rings</span> habitable zone — bright: conservative, faint: optimistic</span>
+          <span>click another planet of the system to open it (their positions along their orbits are illustrative; their periods are real)</span>
+        </div>
+        <p class="xp-note" id="xp-scale-note"></p>
+      </details>
     </section>
+    <section class="xp-panel" id="xp-check-panel">
+      <h2>Checklist <small>what the model says about this world, at a glance</small></h2>
+      <ul class="xp-check" id="xp-check"></ul>
+      <p class="xp-note">Each line reads a number from the panels below. It says where water could stay liquid — not whether anything lives there.</p>
+    </section>
+    <section class="xp-panel" id="xp-sky-panel" hidden>
+      <h2>The sky from the ground <small>stand at one place: the star at its true size, the sky the air and the star’s light make, and the terrain on the horizon</small></h2>
+      <div class="xp-sky-wrap">
+        <canvas id="xp-sky" class="xp-sky" tabindex="0" role="img" aria-label="The sky from the ground at the chosen place. Drag to look around."></canvas>
+        <div class="xp-sky-cap" id="xp-sky-cap"></div>
+        <div class="xp-sky-state" id="xp-sky-state" hidden></div>
+      </div>
+      <div class="xp-sky-bar">
+        <label class="xp-sky-time" id="xp-sky-time-wrap">Time of day
+          <input type="range" id="xp-sky-hour" min="0" max="1" step="0.0025" value="0.5" aria-label="Time of day at this place">
+          <output id="xp-sky-hour-o"></output>
+        </label>
+        <button class="xp-btn" type="button" id="xp-sky-play" aria-pressed="false" title="Run one day at this place">▶ Play a day</button>
+        <button class="xp-btn" type="button" id="xp-sky-face" title="Turn to face the star">Face the star</button>
+        <span class="xp-seg" role="group" aria-label="Field of view">
+          <button class="xp-btn" type="button" data-sky-fov="150" aria-pressed="true">Wide</button>
+          <button class="xp-btn" type="button" data-sky-fov="60" aria-pressed="false">Close</button>
+        </span>
+        <span class="xp-seg" role="group" aria-label="Exposure">
+          <button class="xp-btn" type="button" data-sky-exp="adapt" aria-pressed="true" title="Exposed for this sky, as an adapted eye would see it">Adapted eye</button>
+          <button class="xp-btn" type="button" data-sky-exp="earth" aria-pressed="false" title="A camera left on its setting for Earth's daytime sky">Earth camera</button>
+        </span>
+      </div>
+      <p class="xp-note" id="xp-sky-hint">Tap the planet in the view above to stand somewhere else. Drag the panorama to look around.</p>
+      <div id="xp-sky-rows"></div>
+    </section>
+
     <section class="xp-panel" id="xp-history">
       <h2>Through time <small>from the disk its star was born in to a billion years past today — watch the star brighten, the plates drift and the oceans come and go</small></h2>
       <div class="xp-stagebar">
@@ -250,48 +550,26 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
       </div>
     </section>
 
-    <section class="xp-panel">
-      <h2>What if… <small>change the assumptions; badges turn pink</small></h2>
-      <div class="xp-ctls">
-        <div class="xp-ctl"><label for="xp-model">Climate model</label>
-          <select id="xp-model">
-            <option value="ebm">Heat transport + ice (energy balance)</option>
-            <option value="pattern">Simple pattern (assumed ε, no ice)</option>
-          </select></div>
-        <div class="xp-ctl"><label for="xp-obl">Axial tilt <output id="xp-obl-v"></output></label><input id="xp-obl" type="range" min="0" max="90" step="0.5"></div>
-        <div class="xp-ctl"><label for="xp-atm">Atmosphere</label>
-          <select id="xp-atm">
-            <option value="auto">Default for this planet</option>
-            <option value="airless">No atmosphere</option>
-            <option value="mars">Thin CO₂ (Mars-like)</option>
-            <option value="earth">N₂–O₂ with water (Earth-like)</option>
-            <option value="venus">Thick CO₂ (Venus-like)</option>
-            <option value="envelope">Hydrogen–helium envelope</option>
-          </select></div>
-        <div class="xp-ctl"><label for="xp-water">Surface water</label>
-          <select id="xp-water">
-            <option value="auto">Default</option>
-            <option value="none">None</option>
-            <option value="seas">Seas and land</option>
-            <option value="ocean">Global ocean</option>
-          </select></div>
-        <div class="xp-ctl"><label for="xp-albedo"><span id="xp-albedo-label">Bond albedo</span> <output id="xp-albedo-v"></output></label><input id="xp-albedo" type="range" min="0" max="0.9" step="0.01"></div>
-        <div class="xp-ctl"><label for="xp-tau">Greenhouse (grey τ) <output id="xp-tau-v"></output></label><input id="xp-tau" type="range" min="-2" max="2.4" step="0.01"></div>
-        <div class="xp-ctl"><label for="xp-eps">Heat redistribution ε <output id="xp-eps-v"></output></label><input id="xp-eps" type="range" min="0" max="1" step="0.01"></div>
-        <div class="xp-ctl"><label for="xp-pres">Surface pressure <output id="xp-pres-v"></output></label><input id="xp-pres" type="range" min="-3" max="2.3" step="0.01"></div>
-        <div class="xp-ctl"><label for="xp-lock">Rotation</label>
-          <select id="xp-lock">
-            <option value="auto">As the tidal model says</option>
-            <option value="locked">Tidally locked</option>
-            <option value="free">Rotating freely</option>
-          </select></div>
-        <div class="xp-ctl"><label for="xp-sa">Orbit distance <output id="xp-sa-v"></output></label><input id="xp-sa" type="range" min="-3" max="3" step="0.01"></div>
-        <div class="xp-ctl"><label for="xp-sm">Planet mass <output id="xp-sm-v"></output></label><input id="xp-sm" type="range" min="-3" max="3" step="0.01"></div>
-        <div class="xp-ctl"><label for="xp-sr">Planet radius <output id="xp-sr-v"></output></label><input id="xp-sr" type="range" min="-2" max="2" step="0.01"></div>
+    <section class="xp-panel" id="xp-climate-panel">
+      <h2>Climate <small>surface temperature from pole to pole — or from noon to midnight on a locked planet</small></h2>
+      <div id="xp-climate"></div>
+      <div id="xp-seasons"></div>
+      <div id="xp-start-wrap" hidden>
+        <p class="xp-note" id="xp-bistable"></p>
+        <div class="xp-stagebar"><button class="xp-btn" type="button" data-start="warm" aria-pressed="true">Show the warm climate</button><button class="xp-btn" type="button" data-start="cold" aria-pressed="false">Show the frozen climate</button></div>
       </div>
-      <div class="xp-stagebar"><button class="xp-btn" type="button" id="xp-reset">Reset to the catalogue planet</button></div>
     </section>
 
+
+    <section class="xp-panel" id="xp-geo-panel">
+      <h2>Geography <small>plates, mountains, seas and rivers that follow from rules — grown from an invented seed</small></h2>
+      <div id="xp-geo"></div>
+    </section>
+
+
+    
+
+    
     <section class="xp-panel" id="xp-star-panel">
       <h2>The star <small>what kind of star it is, how fast it spins and how active that makes it — set beside the Sun, computed by the same rules</small></h2>
       <div class="xp-swap">
@@ -305,68 +583,136 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
       </div>
       <div id="xp-star"></div>
     </section>
+  </div>
 
-    <section class="xp-panel">
-      <h2>Where it sits <small>the habitable zone around stars of every temperature (Kopparapu et al. 2013)</small></h2>
-      <canvas id="xp-hz" aria-label="Habitable-zone chart: star temperature against starlight received"></canvas>
-      <p class="xp-note">Bright band: conservative habitable zone (runaway greenhouse → maximum greenhouse). Faint band: optimistic (recent Venus → early Mars). Grey dots: the featured planets. Being in the zone means liquid water is <i>possible</i> for an Earth-like planet there — not that it has any.</p>
-    </section>
-
-    <section class="xp-panel">
-      <h2>Climate <small>surface temperature from pole to pole — or from noon to midnight on a locked planet</small></h2>
-      <div id="xp-climate"></div>
-      <div id="xp-start-wrap" hidden>
-        <p class="xp-note" id="xp-bistable"></p>
-        <div class="xp-stagebar"><button class="xp-btn" type="button" data-start="warm" aria-pressed="true">Show the warm climate</button><button class="xp-btn" type="button" data-start="cold" aria-pressed="false">Show the frozen climate</button></div>
+  <div class="xp-right">
+    <section class="xp-panel xp-rail" id="xp-params" aria-label="Simulation parameters">
+      <div class="xp-rail-head">
+        <h2>Parameters <small class="xp-real-only">change an assumption and the world follows</small><small class="xp-design-only">every control is part of your design</small></h2>
+        <div class="xp-rail-nav">
+          <a href="#xp-g-design" class="xp-design-only">Star &amp; planet</a><a href="#xp-g-air">Air &amp; climate</a><a href="#xp-g-orbit">Spin &amp; orbit</a><a href="#xp-g-body" class="xp-real-only">Planet</a><a href="#xp-geo-ctls">World</a>
+          <button class="xp-btn" type="button" id="xp-reset" title="Back to the planet's own assumptions (in the designer: back to the world as last saved or opened)">↺ Reset all</button>
+        </div>
       </div>
-    </section>
-
-    <section class="xp-panel">
-      <h2>Geography <small>plates, mountains, seas and rivers that follow from rules — grown from an invented seed</small></h2>
-      <div id="xp-geo-ctls">
-        <div class="xp-ctl xp-world"><label for="xp-world">World type <small>a what-if: it sets the inputs below and the atmosphere</small></label><select id="xp-world"></select><p id="xp-world-blurb" class="xp-note"></p></div>
-        <div class="xp-seedrow">
+      <div class="xp-rail-body" id="xp-rail-body">
+        <details class="xp-grp" open id="xp-g-design">
+          <summary><span class="xp-grp-t">Your world</span><small>the star, the orbit and the planet are yours; the model works out the rest</small></summary>
+          <div class="xp-grp-body">
+            <div class="xp-ctl xd-wide"><label for="xd-name">Name</label><input id="xd-name" type="text" maxlength="40" autocomplete="off" spellcheck="false"></div>
+            <div class="xp-ctl xd-wide"><label for="xd-starter">Start again from <small id="xd-starter-blurb"></small></label><select id="xd-starter"></select></div>
+            <div class="xd-actions xd-wide">
+              <button class="xp-btn" type="button" id="xd-random" title="Roll a random star, orbit, planet and world">🎲 Surprise me</button>
+              <button class="xp-btn xp-btn-go" type="button" id="xd-save" title="Keep this world in this browser">Save</button>
+              <button class="xp-btn" type="button" id="xd-link" title="Copy a link that rebuilds exactly this world">Copy link</button>
+              <button class="xp-btn" type="button" id="xd-copy" title="Keep this one and work on a copy">Duplicate</button>
+            </div>
+            <p id="xd-status" class="xp-note xd-wide" role="status"></p>
+            <div class="xd-sub xd-wide">The star</div>
+            <div class="xp-ctl"><label for="xd-smass">Star mass <output id="xd-smass-v"></output></label><input id="xd-smass" type="range" min="-1.046" max="0.204" step="0.002"></div>
+            <div class="xp-ctl"><label for="xd-sage">Age of the system <output id="xd-sage-v"></output></label><input id="xd-sage" type="range" min="0.1" max="12" step="0.1"></div>
+            <p id="xd-star-note" class="xp-note xd-wide"></p>
+            <div class="xd-sub xd-wide">The orbit</div>
+            <div class="xp-ctl"><label for="xd-light">Starlight received <output id="xd-light-v"></output></label><input id="xd-light" type="range" min="-2" max="3.477" step="0.005"></div>
+            <div class="xp-ctl"><label for="xd-ecc">Eccentricity <output id="xd-ecc-v"></output></label><input id="xd-ecc" type="range" min="0" max="0.8" step="0.01"></div>
+            <p id="xd-orbit-note" class="xp-note xd-wide"></p>
+            <div class="xd-sub xd-wide">The planet</div>
+            <div class="xp-ctl"><label for="xd-pmass">Mass <output id="xd-pmass-v"></output></label><input id="xd-pmass" type="range" min="-1.699" max="3.477" step="0.005"></div>
+            <div class="xp-ctl"><label for="xd-prad">Radius <output id="xd-prad-v"></output><button class="xp-ctl-def" type="button" id="xd-prad-auto" title="Let the mass–radius relation choose the radius">auto</button></label><input id="xd-prad" type="range" min="-0.699" max="1.398" step="0.005"></div>
+            <p id="xd-planet-note" class="xp-note xd-wide"></p>
+          </div>
+        </details>
+        <details class="xp-grp" data-grp="air" open id="xp-g-air">
+          <summary><span class="xp-grp-t">Air &amp; climate</span><span class="xp-grp-n" data-grp-n="air"></span><small>what the atmosphere is and how the climate is solved</small></summary>
+          <div class="xp-grp-body">
+            <div class="xp-ctl"><label for="xp-model">Climate model</label>
+          <select id="xp-model">
+            <option value="ebm">Heat transport + ice (energy balance)</option>
+            <option value="pattern">Simple pattern (assumed ε, no ice)</option>
+          </select></div>
+            <div class="xp-ctl"><label for="xp-atm">Atmosphere</label>
+          <select id="xp-atm">
+            <option value="auto">Default for this planet</option>
+            <option value="airless">No atmosphere</option>
+            <option value="mars">Thin CO₂ (Mars-like)</option>
+            <option value="earth">N₂–O₂ with water (Earth-like)</option>
+            <option value="venus">Thick CO₂ (Venus-like)</option>
+            <option value="envelope">Hydrogen–helium envelope</option>
+          </select></div>
+            <div class="xp-ctl"><label for="xp-water">Surface water</label>
+          <select id="xp-water">
+            <option value="auto">Default</option>
+            <option value="none">None</option>
+            <option value="seas">Seas and land</option>
+            <option value="ocean">Global ocean</option>
+          </select></div>
+            <div class="xp-ctl"><label for="xp-albedo"><span id="xp-albedo-label">Bond albedo</span> <output id="xp-albedo-v"></output></label><input id="xp-albedo" type="range" min="0" max="0.9" step="0.01"></div>
+            <div class="xp-ctl"><label for="xp-tau">Greenhouse (grey τ) <output id="xp-tau-v"></output></label><input id="xp-tau" type="range" min="-2" max="2.4" step="0.01"></div>
+            <div class="xp-ctl"><label for="xp-eps">Heat redistribution ε <output id="xp-eps-v"></output></label><input id="xp-eps" type="range" min="0" max="1" step="0.01"></div>
+            <div class="xp-ctl"><label for="xp-pres">Surface pressure <output id="xp-pres-v"></output></label><input id="xp-pres" type="range" min="-3" max="2.3" step="0.01"></div>
+          </div>
+        </details>
+        <details class="xp-grp" data-grp="orbit" open id="xp-g-orbit">
+          <summary><span class="xp-grp-t">Spin &amp; orbit</span><span class="xp-grp-n" data-grp-n="orbit"></span><small>tilt gives seasons; distance sets the starlight</small></summary>
+          <div class="xp-grp-body">
+            <div class="xp-ctl"><label for="xp-obl">Axial tilt <output id="xp-obl-v"></output></label><input id="xp-obl" type="range" min="0" max="90" step="0.5"></div>
+            <div class="xp-ctl"><label for="xp-day">Length of day <output id="xp-day-v"></output></label><input id="xp-day" type="range" min="0.3" max="3.4" step="0.01" title="How fast the planet turns: it sets how many wind belts and rain belts there are"></div>
+            <div class="xp-ctl"><label for="xp-lock">Rotation</label>
+          <select id="xp-lock">
+            <option value="auto">As the tidal model says</option>
+            <option value="locked">Tidally locked</option>
+            <option value="free">Rotating freely</option>
+          </select></div>
+            <div class="xp-ctl" id="xp-sa-ctl"><label for="xp-sa">Orbit distance <output id="xp-sa-v"></output></label><input id="xp-sa" type="range" min="-3" max="3" step="0.01"></div>
+          </div>
+        </details>
+        <details class="xp-grp" data-grp="body" open id="xp-g-body">
+          <summary><span class="xp-grp-t">The planet</span><span class="xp-grp-n" data-grp-n="body"></span><small>scale the catalogue mass and radius</small></summary>
+          <div class="xp-grp-body">
+            <div class="xp-ctl"><label for="xp-sm">Planet mass <output id="xp-sm-v"></output></label><input id="xp-sm" type="range" min="-3" max="3" step="0.01"></div>
+            <div class="xp-ctl"><label for="xp-sr">Planet radius <output id="xp-sr-v"></output></label><input id="xp-sr" type="range" min="-2" max="2" step="0.01"></div>
+          </div>
+        </details>
+        <details class="xp-grp" data-grp="life" open id="xp-life-ctls">
+          <summary><span class="xp-grp-t">What if: life like Earth’s</span><small>off by default — nothing here is evidence of life</small></summary>
+          <div class="xp-grp-body">
+            <label class="xp-check" for="xp-life"><input id="xp-life" type="checkbox"> Draw the plants Earth’s rules would allow <span class="xp-badge" data-kind="whatif">what-if</span></label>
+            <div class="xp-ctl"><label for="xp-life-band">Light the plants can use</label>
+              <select id="xp-life-band" disabled>
+                <option value="par">Visible only, 400–700 nm (as on Earth)</option>
+                <option value="wide">Out to 1100 nm (a red-star guess)</option>
+              </select></div>
+          </div>
+        </details>
+        <details class="xp-grp" data-grp="world" open id="xp-geo-ctls">
+          <summary><span class="xp-grp-t">World</span><span class="xp-grp-n" data-grp-n="world"></span><small>the invented part: plates, water and land, grown from a seed</small></summary>
+          <div class="xp-grp-body">
+            <div class="xp-ctl xp-world"><label for="xp-world">World type <small>a what-if: it sets the inputs below and the atmosphere</small></label><select id="xp-world"></select><p id="xp-world-blurb" class="xp-note"></p></div>
+            <div class="xp-seedrow">
           <label for="xp-seed">Seed</label>
           <input id="xp-seed" type="number" min="0" max="999999" step="1" inputmode="numeric" aria-describedby="xp-seed-note">
           <button id="xp-reroll" type="button" class="xp-btn" title="Roll a new random seed">🎲 Random</button>
           <button id="xp-seed-own" type="button" class="xp-btn" title="Back to this planet's own seed">↺ Planet's own</button>
           <span id="xp-seed-note" class="xp-note">The same seed always grows the same world — share the link to share it.</span>
         </div>
-        <div class="xp-ctls">
-          <div class="xp-ctl"><label for="xp-regime">Tectonics</label><select id="xp-regime"><option value="auto">Default (assumed)</option><option value="mobile">Plate tectonics</option><option value="stagnant">Stagnant lid</option></select></div>
-          <div class="xp-ctl"><label for="xp-gel">Water (global layer) <output id="xp-gel-v"></output></label><input id="xp-gel" type="range" min="0" max="5" step="0.02"></div>
-          <div class="xp-ctl"><label for="xp-cont">Continental crust <output id="xp-cont-v"></output></label><input id="xp-cont" type="range" min="0" max="0.8" step="0.01"></div>
-          <div class="xp-ctl"><label for="xp-clump">Gather into a supercontinent <output id="xp-clump-v"></output></label><input id="xp-clump" type="range" min="0" max="1" step="0.05"></div>
-          <div class="xp-ctl"><label for="xp-plates">Plates <output id="xp-plates-v"></output></label><input id="xp-plates" type="range" min="0" max="40" step="1"></div>
-          <div class="xp-ctl"><label for="xp-plumes">Mantle plumes (hotspots) <output id="xp-plumes-v"></output></label><input id="xp-plumes" type="range" min="-1" max="16" step="1"></div>
-        </div>
-      </div>
-      <div id="xp-geo"></div>
-    </section>
-
-    <section class="xp-panel">
-      <h2>Seen from Earth <small>the dip in starlight as it crosses its star</small></h2>
-      <div id="xp-transit"></div>
-    </section>
-  </div>
-
-  <div class="xp-right">
-    <section class="xp-panel">
-      <h2>Choose a planet</h2>
-      <div id="xp-featured" role="group" aria-label="Featured planets"></div>
-      <div class="xp-search">
-        <input id="xp-search" type="search" placeholder="Search 4,500 planets — e.g. Kepler-62 f, WASP-39 b" autocomplete="off" aria-label="Search the catalogue">
-        <ul id="xp-results" hidden></ul>
+            <div class="xp-ctl"><label for="xp-regime">Tectonics</label><select id="xp-regime"><option value="auto">Default (assumed)</option><option value="mobile">Plate tectonics</option><option value="stagnant">Stagnant lid</option></select></div>
+            <div class="xp-ctl"><label for="xp-gel">Water (global layer) <output id="xp-gel-v"></output></label><input id="xp-gel" type="range" min="0" max="5" step="0.02"></div>
+            <div class="xp-ctl"><label for="xp-cont">Continental crust <output id="xp-cont-v"></output></label><input id="xp-cont" type="range" min="0" max="0.8" step="0.01"></div>
+            <div class="xp-ctl"><label for="xp-clump">Gather into a supercontinent <output id="xp-clump-v"></output></label><input id="xp-clump" type="range" min="0" max="1" step="0.05"></div>
+            <div class="xp-ctl"><label for="xp-grain">Continent size <output id="xp-grain-v"></output></label><input id="xp-grain" type="range" min="-1.3" max="2" step="0.05" title="Left: a few broad continents. Right: many small land masses"></div>
+            <div class="xp-ctl"><label for="xp-latbias">Where the land sits <output id="xp-latbias-v"></output></label><input id="xp-latbias" type="range" min="-1" max="1" step="0.05" title="Left: gathered at the equator. Right: gathered at the poles"></div>
+            <div class="xp-ctl"><label for="xp-plates">Plates <output id="xp-plates-v"></output></label><input id="xp-plates" type="range" min="0" max="40" step="1"></div>
+            <div class="xp-ctl"><label for="xp-plumes">Mantle plumes (hotspots) <output id="xp-plumes-v"></output></label><input id="xp-plumes" type="range" min="-1" max="16" step="1"></div>
+          </div>
+        </details>
       </div>
     </section>
 
-    <section class="xp-panel">
-      <div id="xp-title">—</div>
-      <div id="xp-sub"></div>
-      <p id="xp-desc"></p>
+    <section class="xp-panel" id="xp-card">
+      <h2>The numbers <small>every one says what kind of number it is</small></h2>
+                  <p id="xp-desc"></p>
       <ul id="xp-notes" hidden></ul>
       <div id="xp-readouts"><p class="xp-empty">Loading…</p></div>
-      <p class="xp-note"><span class="xp-badge" data-kind="measured">measured</span> from the catalogue · <span class="xp-badge" data-kind="minimum">minimum</span> a lower bound · <span class="xp-badge" data-kind="derived">derived</span> exact from measured numbers · <span class="xp-badge" data-kind="modelled">modelled</span> an empirical fit · <span class="xp-badge" data-kind="assumed">assumed</span> nobody knows · <span class="xp-badge" data-kind="whatif">what-if</span> you changed it</p>
+      <p class="xp-note"><span class="xp-badge" data-kind="measured">measured</span> from the catalogue · <span class="xp-badge" data-kind="minimum">minimum</span> a lower bound · <span class="xp-badge" data-kind="derived">derived</span> exact from measured numbers · <span class="xp-badge" data-kind="modelled">modelled</span> an empirical fit · <span class="xp-badge" data-kind="assumed">assumed</span> nobody knows · <span class="xp-badge" data-kind="whatif">what-if</span> you changed it · <span class="xp-badge" data-kind="designed">your design</span> a world you made</p>
     </section>
 
     <section class="xp-panel">
@@ -374,23 +720,72 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
       <div id="xp-surface"></div>
     </section>
 
+    <section class="xp-panel">
+      <h2>Where it sits <small>the habitable zone around stars of every temperature (Kopparapu et al. 2013)</small></h2>
+      <canvas id="xp-hz" aria-label="Habitable-zone chart: star temperature against starlight received"></canvas>
+      <p class="xp-note">Bright band: conservative habitable zone (runaway greenhouse → maximum greenhouse). Faint band: optimistic (recent Venus → early Mars). Grey dots: the featured planets. Being in the zone means liquid water is <i>possible</i> for an Earth-like planet there — not that it has any.</p>
+    </section>
+
+    <section class="xp-panel" id="xp-transit-panel">
+      <h2>Seen from Earth <small>the dip in starlight as it crosses its star</small></h2>
+      <div id="xp-transit"></div>
+    </section>
+
+    <section class="xp-panel" id="xp-habitat-panel">
+      <h2>Habitat <small>where liquid water could stand in the open, for how long, and under how much light — no life assumed</small></h2>
+      <div id="xp-habitat"></div>
+    </section>
+
+    <section class="xp-panel xp-whatif-panel" id="xp-biome-panel" hidden>
+      <h2>Biomes <small>a what-if you switched on: what Earth’s plants would make of this climate — not evidence of life</small></h2>
+      <div id="xp-biomes"></div>
+    </section>
+
+    <section class="xp-panel" id="xp-weather-panel">
+      <h2>Weather <small>the winds, rain and dry lands this planet could have — a model, never an observation</small></h2>
+      <div id="xp-weather"></div>
+    </section>
   </div>
 
-  <section class="xp-panel xp-span xp-method">
-    <h2>How it works — and what it cannot tell you</h2>
+  <details class="xp-panel xp-span xp-method" id="xp-method">
+    <summary><h2>How it works — and what it cannot tell you <small>what each number rests on, what is display and what is invented</small></h2></summary>
     <p><b>Starlight.</b> The star's luminosity is R²T⁴ from its catalogued radius and temperature; the light a planet receives is that over the orbit's distance squared (averaged over an eccentric orbit). The orbit's size comes from the catalogue, or from the period through Kepler's third law.</p>
     <p><b>Temperature.</b> The equilibrium temperature balances absorbed starlight against thermal emission for a stated reflectivity (Bond albedo). The surface temperature adds a grey greenhouse, T⁴ = T<sub>eq</sub>⁴(1 + ¾τ), whose strength for the "Earth-like", "Venus-like" and "Mars-like" atmospheres is solved from those planets' own measured temperatures — so each preset reproduces its own planet, and putting Earth's atmosphere on TRAPPIST-1 e is a what-if, not a prediction. How heat spreads from day to night (ε) is an assumption; a real answer needs a climate model of that particular atmosphere.</p>
     <p><b>Climate model.</b> By default a solid planet's climate is a one-dimensional energy-balance model: sunlight in, heat out through the same greenhouse, and heat carried poleward (or, on a locked planet, from the day side to the night side) at a rate set by how much air there is. Where the surface drops below freezing and water is assumed, ice forms and reflects more light — which can make two climates possible, one warm and one frozen, under the same star. The model is tuned on Earth (288 K on average, 44 K warmer at the equator than the pole) and puts Earth's ice edge at 70° on its own. It has no seasons, no clouds that respond, and no carbon cycle to thaw a snowball, so its tipping points are the model's, not the planet's.</p>
+    <p><b>Seasons.</b> The climate model gives the year's average, which is the same over land and sea at one latitude. What makes a continent different from the ocean beside it is the year: a tilted planet's sunlight swings between summer and winter, land holds little heat and follows it within weeks, and a layer of ocean holds so much that it barely moves and runs a season late. The page works that swing out as a linear response about the average climate — the sunlight's yearly and half-yearly parts at each latitude, the air column's heat capacity from its pressure and gravity, heat conducted into the ground (exactly), an assumed 50 m ocean layer, and air that mixes the coast over an assumed 800 km. On Earth, with nothing fitted, it gives ±30 K in the middle of a continent at 50° north, a month after the solstice, and ±3.4 K over open ocean nearly three months after — the right sizes, with the land at the harsh end of the real range (the model has no clouds, snow or soil moisture to soften it). The planet is drawn tilted, so the season on screen is the one its place on the orbit gives; the orbit is treated as circular for this, the ice's brightness does not follow the season, and a tidally locked planet has none.</p>
+    <p><b>Your own worlds.</b> A designed world goes through the same model as a real planet. You choose the star's mass and age, the starlight the planet receives, its eccentricity, mass and radius; the air, spin, water and land are the same controls every planet has. The star is a main-sequence star of your mass read between seven real stars from the catalogue (TRAPPIST-1, Proxima Centauri, GJ 887, HD 219134, the Sun, Upsilon Andromedae A and KELT-19 A) — real stars of one mass differ with age and composition, and between 0.12 and 0.49 solar masses there is no star in that set, so a star there is a wide interpolation. The orbit is wherever that star gives the light you asked for. Saved worlds are kept in this browser only; the link in the address bar rebuilds a world exactly. The checklist reads the model's numbers and says where water could stay liquid — it is not a statement about life.</p>
+    <p><b>Weather.</b> No exoplanet's weather has been observed; this is the weather the planet could have. How far the tropical overturning cell reaches follows the planet's spin (Held &amp; Hou 1980) with one factor set so Earth's ends at 30°; beyond it the belts have the width turbulence gives on a turning sphere (Rhines). Winds at the ground flow toward rising air and are turned by the spin. Open water evaporates a share of the absorbed sunlight (Priestley–Taylor), all of it rains out somewhere (water is conserved exactly), and where it falls follows rising air, warmth, and the wind's path from the sea — so interiors are dry and mountain ranges are wet on one side and dry on the other. Land is then named by temperature and by rain against potential evaporation (Budyko); no vegetation is implied. The length of an exoplanet's day is unknown: 24 hours is assumed until you move the slider. Not modelled: storms, monsoons, ocean currents, clouds' effect on the climate. Coefficients are from memory and unchecked.</p>
+    <p><b>Habitat.</b> This layer assumes no life. For each place it asks how much of the year the ground is between freezing and boiling and also moist — holding at least half the water the air could take from it. Temperature through the year is the climate plus the seasons; rain and the air's demand are the weather model's; the ground is a 15 cm bucket (Manabe 1969) that rain fills, evaporation drains and snow tops up at the thaw. Over the sea the window is the share of the year the surface is not frozen. The usable light is Planck's law at the star's temperature, counted as photons between 400 and 700 nm (the band Earth's photosynthesis uses, quoted as a yardstick) and between 400 and 1100 nm; a red dwarf that warms a planet as much as the Sun warms Earth gives it about an eighth of Earth's visible photons. Nothing here is fitted: Earth-like test worlds come out thawed and moist for 31–40 % of the year on land, which runs short at the middle latitudes because the seasons model's continental winters are harsh. The moisture threshold and bucket depth are from memory.</p>
+    <p><b>Biomes (a what-if).</b> Off unless you switch it on. No life is known anywhere but Earth, and the switch does not claim any here. It asks what Earth's own land plants would make of the modelled climate: biome names from Köppen's temperature lines (warmest and coldest month) and the aridity classes; growth from the Miami model, a fit to Earth's vegetation by temperature and rainfall, cut to zero where the ground is never thawed and moist and scaled by the star's usable light (never above Earth's). The foliage colour drawn on the globe is a guess from the star's light — green under a Sun-like star, darker toward black under a red dwarf — and that it thins in the cold and the dry season is display.</p>
+    <p><b>The sky from the ground.</b> Tap the planet to stand there. The star's place in the sky is plain geometry from the latitude, the season and the hour, and its size is its true angular size. The sky's colour is computed, not painted: the star is treated as a glowing body at its own temperature, its light is scattered by the gas of the air (more for blue than red, more under more air or weaker gravity), and the result is weighed as a human eye would see it. Light scattered once is exact for a flat layer of air; light scattered again is added as an even glow sized so the right total reaches the ground. The hills on the horizon are the grown terrain, seen over the curve of the planet. What is missing: clouds, dust and haze (so Mars and Venus look clearer than they are), gases that absorb light, twilight after the star sets, and anything smaller than about a hundred kilometres across. The colour of the ground is the globe's own surface colour; only its lighting is modelled.</p>
     <p><b>Transits.</b> The light curve is the starlight the planet's disc covers, integrated across a limb-darkened star (one Sun-like law for every star). Where the catalogue gives the orbit's tilt, it says whether we can see the crossing from Earth.</p>
     <p><b>Rotation.</b> A planet close to its star is despun by tides. The page compares a textbook despinning time (Gladman et al. 1996, with assumed tidal parameters) to the system's age; the answer is an order of magnitude. A tidally locked planet keeps one face to its star, and its temperature map is drawn that way.</p>
     <p><b>Keeping an atmosphere.</b> Small, strongly lit planets lose their air. The "cosmic shoreline" (Zahnle &amp; Catling 2017) separates Solar System bodies with atmospheres from those without by starlight against escape velocity⁴; the line here is calibrated on Mercury, the Moon, Venus, Earth, Mars and Titan. Red dwarfs blast young planets with far more X-rays than their total light suggests, so around them it is optimistic.</p>
     <p><b>Mass and radius.</b> Most planets have only one of the two measured. The other comes from the Chen &amp; Kipping (2017) mean mass–radius relation, and the planet's bulk class (rocky, water-rich, gas envelope, giant) from its size compared with an Earth-like rock of the same mass. A radial-velocity mass is a minimum.</p>
     <p><b>Geography.</b> No exoplanet's surface has been seen, so the landscape is GROWN from a seed by simple versions of the processes that shape real planets. The seed places the plates (and the way each one turns), the patches of continental crust and the mantle plumes; everything after that follows from rules. Where plates meet, their relative motion makes collision ranges, volcanic arcs over sinking plates, deep trenches (bent down like an elastic plate under a load), ridges where they part and rifts where a continent splits. Heights come from floating crust (Airy isostasy: thick, light continental crust stands high, thin dense ocean crust low), ocean floor that sinks as it cools and ages away from its ridge (the GDH1 law the Sea Floor page uses), and volcanoes that grow until rock can bear no more — the tallest anything can stand is taken as 10 km × Earth's gravity ÷ the planet's, which is why Mars can carry a 22-km Olympus Mons. On a moving plate a plume leaves a chain of volcanoes older downstream, like Hawaii; under a single rigid shell (a "stagnant lid", like Mars or Venus) it piles one giant shield. Whether a planet has moving plates is an open question: the default (plates where there is liquid water on a planet bigger than Mars) is an assumption you can change. The water you set is poured in, the sea level is found so the oceans hold exactly that much (with the floor pressed down by the water's weight), and where the climate says rain falls as liquid, rivers route downhill, cut by stream power, and every bit of rock removed is laid down offshore. Mountains are colder by a lapse rate tied to the air. The units (ridge, trench, shelf, fold mountains…) name the process that made each place. Coefficients written from memory are flagged unverified in the code; the river cutting is a sketch of tens of millions of years, not a calibrated age; relief on the globe is shaded at ×12; sub-grid roughness is invented; no vegetation is drawn.</p>
     <p><b>Through time.</b> The history runs the planet from its star's birth. The star's brightness comes from two laws joined where it settles down: a young star contracting at constant surface temperature (brightness falling as age<sup>−2/3</sup>, which follows from its contraction time) and the Sun's slow brightening on the main sequence (Gough 1981: 72 % of today's light at the start), stretched to the star's own lifetime. The disk lasts about 3 Myr; a rocky planet assembles by giant impacts in a time that grows with its orbital period (about 50 Myr at one year); the last impact melts the surface, which freezes in a few Myr if the starlight is below the runaway-greenhouse limit and stays molten for about 100 Myr above it (Hamano et al. 2013). Water escapes only while the starlight is above that limit: the hydrogen of the steam is driven off by the star's X-ray and extreme-ultraviolet light at the energy-limited rate (Luger &amp; Barnes 2015), and that light is not the star's total — a young star is saturated near a thousandth of its light for its first ~60 Myr (Gyr for a red dwarf), then fades as age<sup>−1.23</sup> (Ribas et al. 2005), so the late Sun drives off well under a metre of ocean per million years. The water comes out of the mantle over about half a billion years; by default the starting inventory is solved so the planet ends with today's water. The plates move as rigid caps on their own poles; where they part new ocean floor appears, where they meet the older, denser floor sinks and the other side grows a volcanic arc, and where continents collide the crust thickens into mountains that wear down over about 150 Myr. Continental area follows a growth curve that ends at today's amount (an assumption: how fast continents grew is debated), and the boundaries are redrawn every 150–300 Myr. For an Earth-like atmosphere with water and moving plates, the carbon dioxide in the air is set at every step by the balance between volcanoes and rock weathering (Walker, Hays &amp; Kasting 1981), with the greenhouse strength of CO₂ fitted through Earth's, Venus's and the CO₂-doubling forcing; a snowball keeps its ice until volcanic CO₂ builds up enough to melt it. Past the limit the oceans boil into a steam atmosphere near 1500 K, which on Earth lasts billions of years at that slow escape; a planet that does lose its water becomes a dry hothouse as volcanic CO₂ piles up. The history is drawn on a coarser grid than the snapshot, so its coastlines are blockier.</p>
-    <p><b>What is invented.</b> The geography's seed and fine roughness, the cloud swirls, a giant's band pattern and its colour family, and the spin rate of a planet that is not locked. The colours follow the model's surface classes, temperatures and geologic units. Fits marked "modelled" were written from the cited papers' published forms without access to the papers at build time and are flagged unverified in the code.</p>
+    <p><b>What is display.</b> In natural colour the ground's tone follows its temperature (pale when frozen, dark in the cool belts, ochre and sand where it is warm) so the climate can be read on the land; partly frozen ground and sea are drawn as patches whose share is the share of the year below freezing. The tones and the patch pattern are choices, not physics — the temperatures behind them are the model's, and the Temperature map shows them directly with a scale.</p>
+    <p><b>What is invented.</b> The geography's seed and fine roughness, the cloud swirls (how much cloud is drawn follows the modelled rain; its shapes are invented), a giant's band pattern and its colour family, and — unless it is one of the Solar System's — the length of day of a planet that is not locked (24 hours, a slider). The colours follow the model's surface classes, temperatures and geologic units. Fits marked "modelled" were written from the cited papers' published forms without access to the papers at build time and are flagged unverified in the code.</p>
     <p><b>Data.</b> Open Exoplanet Catalogue (Rein 2012), baked 2026-11-30; planets around two stars at once (circumbinary) and hosts without a temperature are not included.</p>
-  </section>
+  </details>
 
+</div>
+
+<div class="xp-jump" id="xp-jump-nav" role="navigation" aria-label="Sections of this page" hidden>
+  <a href="#xp-stage-panel" class="xp-jump-top">↑ The view</a>
+  <a href="#xp-params" class="xp-jump-narrow">Parameters</a>
+  <a href="#xp-check-panel">Checklist</a>
+  <a href="#xp-sky-panel">Sky</a>
+  <a href="#xp-history">Through time</a>
+  <a href="#xp-climate-panel">Climate</a>
+  <a href="#xp-weather-panel">Weather</a>
+  <a href="#xp-habitat-panel">Habitat</a>
+  <a href="#xp-biome-panel" hidden>Biomes</a>
+  <a href="#xp-geo-panel">Geography</a>
+  <a href="#xp-card">Numbers</a>
+  <a href="#xp-star-panel">Star</a>
+  <a href="#xp-transit-panel">From Earth</a>
+  <a href="#xp-method">How it works</a>
 </div>
 
 <script type="module" src="js/exoplanet/page.js"></script>

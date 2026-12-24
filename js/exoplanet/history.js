@@ -50,7 +50,7 @@ export const HISTORY = { dtMyr: 20, snapEveryMyr: 100, landEveryMyr: 250, future
  *   runawayS                             the runaway-greenhouse limit for this star (× Earth's)
  *   periodDays, gravity, radiusEarth, solidSurface, tLockYears, obliquityDeg
  *   atm: { key, tau, openAlbedo, D, water (bool), tauEarth, tauVenus }
- *   geo: { seed, regime, gelNowM, continentalFraction, nPlates, nPlumes, clump }
+ *   geo: { seed, regime, gelNowM, continentalFraction, nPlates, nPlumes, clump, grain, latBias }
  *   waterMode 'calibrated' | 'forward', gelStartM
  */
 export function* runHistory(p, cfg = {}) {
@@ -97,7 +97,7 @@ export function* runHistory(p, cfg = {}) {
 
     // ── the geology: first crust, then plates through time ──
     const W = C.width, H = C.height;
-    const geoBase = { seed, gravity: p.gravity, radiusEarth: p.radiusEarth, regime: p.geo.regime, nPlates: p.geo.nPlates, nPlumes: p.geo.nPlumes, continentClump: p.geo.clump, width: W, height: H };
+    const geoBase = { seed, gravity: p.gravity, radiusEarth: p.radiusEarth, regime: p.geo.regime, nPlates: p.geo.nPlates, nPlumes: p.geo.nPlumes, continentClump: p.geo.clump, continentGrain: p.geo.grain, continentLatBias: p.geo.latBias, width: W, height: H };
     const fcFinal = p.geo.regime === 'mobile' ? (p.geo.continentalFraction ?? GEO.initialState(geoBase).fc) : 0;
     const geoO = { ...geoBase, continentalFraction: fcFinal * EV.GROWTH.startFraction };
     const st0 = GEO.initialState(geoO);
@@ -614,7 +614,7 @@ export function historyInputs(r, g) {
             pressureBar: g.backgroundBar ?? (r.atmosphere.pressureBar || 0), mu: preset.mu || 29,
             tauEarth: ATMOSPHERES.earth.tau, tauVenus: ATMOSPHERES.venus.tau,
         },
-        geo: { seed: g.seed, regime: g.regime, gelNowM: g.gelNowM, continentalFraction: g.continentalFraction ?? null, nPlates: g.nPlates, nPlumes: g.nPlumes, clump: g.clump },
+        geo: { seed: g.seed, regime: g.regime, gelNowM: g.gelNowM, continentalFraction: g.continentalFraction ?? null, nPlates: g.nPlates, nPlumes: g.nPlumes, clump: g.clump, grain: g.grain, latBias: g.latBias },
         waterMode: g.waterMode || 'calibrated', gelStartM: g.gelStartM ?? null,
         startCold: !!g.startCold,
         impacts: g.impacts !== false, impactSeed: g.impactSeed ?? null,
