@@ -1003,6 +1003,62 @@ test('labels: the selected object keeps its label, a label stands beside its sta
     expect(await page.evaluate(() => window.__galaxyMap.labelsOnScreen().length)).toBe(0);
 });
 
+/** Star labels that touch page chrome, and arm / constellation names on a star label. */
+async function chromeReport(page) {
+    return page.evaluate(() => {
+        const g = window.__galaxyMap;
+        const L = g.labelsOnScreen().filter(l => l.opacity > 0.5), C = g.labelChrome(), N = g.nameLabels().filter(n => n.opacity > 0.5);
+        const hit = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+        return { chrome: C.length,
+                 under: L.filter(l => C.some(c => hit(l, c))).map(l => l.id),
+                 names: N.map(n => n.kind + ':' + n.name),
+                 nameOnStar: N.filter(n => L.some(l => hit(n, l))).map(n => n.name) };
+    });
+}
+
+test('labels: none is drawn half under a panel, and an arm or constellation name never sits on a star label', async ({ page }) => {
+    await loadMap(page);
+    let namesSeen = 0;
+    for (const v of LABEL_VIEWS) {
+        await press(page, '#zoom-' + v);
+        await labelsSettled(page);
+        await page.waitForTimeout(600);
+        const r = await chromeReport(page);
+        console.log(`MEASURE label chrome ${v}: ${r.chrome} chrome boxes, ${r.under.length} under chrome, names ${r.names.length}`);
+        expect(r.chrome, v).toBeGreaterThan(4);
+        expect(r.under, v).toEqual([]);
+        expect(r.nameOnStar, v).toEqual([]);
+        namesSeen += r.names.length;
+    }
+    expect(namesSeen, 'arm names are drawn in at least one view').toBeGreaterThan(0);
+});
+
+test('labels: the chrome rule is what keeps them clear (control: ?labelchrome=0 leaves labels under panels)', async ({ page }) => {
+    await loadMap(page, { url: '/galactic-map.html?labelchrome=0' });
+    let under = 0;
+    for (const v of ['local', 'universe']) {
+        await press(page, '#zoom-' + v);
+        await labelsSettled(page);
+        under += (await chromeReport(page)).under.length;
+    }
+    expect(under).toBeGreaterThan(0);
+});
+
+test('camera: a star flown to with its profile card open lands clear of the card', async ({ page }) => {
+    await loadMap(page);
+    await press(page, '#li-sirius');
+    await press(page, '#op-fly-btn');
+    await settled(page);
+    await page.waitForTimeout(1500);
+    const r = await page.evaluate(() => {
+        const p = window.__galaxyMap.screenOf('sirius');
+        const c = document.getElementById('object-profile').getBoundingClientRect();
+        return { x: p.x, y: p.y, card: { l: c.left, r: c.right, t: c.top, b: c.bottom } };
+    });
+    const inside = r.x > r.card.l - 12 && r.x < r.card.r + 12 && r.y > r.card.t && r.y < r.card.b;
+    expect(inside, JSON.stringify(r)).toBe(false);
+});
+
 test('stars: a star seen up close has a round outline and a darker edge (it was an octagon)', async ({ page }) => {
     const errors = watchErrors(page);
     await loadMap(page);

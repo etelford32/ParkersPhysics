@@ -4502,6 +4502,16 @@ window.__galaxyMap = {
     // Every star label drawn right now: its text box in CSS px of the canvas,
     // title height in px and opacity (inert).
     canvasRect() { const r = renderer.domElement.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; },
+    // Page chrome boxes the labels keep clear of, and the arm / constellation
+    // names with their boxes (canvas CSS px).
+    labelChrome() { return _lblChrome.map(r => ({ ...r })); },
+    nameLabels() {
+        const out = [];
+        const add = (kind, name, sp) => { if (sp.visible && sp.userData.box) out.push({ kind, name, ...sp.userData.box, opacity: sp.material.opacity, kept: !!sp.userData.kept }); };
+        armLabels.forEach((l, i) => add('arm', armDefs[i].name, l));
+        constellationObjects.forEach(c => add('constellation', c.id, c.label));
+        return out;
+    },
     labelsOnScreen() {
         const out = [];
         for (const [id, l] of Object.entries(starLabels)) {
@@ -6688,10 +6698,12 @@ function makeTextSprite(text, size = 200) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 256, 64);
+    const fracW = Math.min(1, (ctx.measureText(text).width + 16) / 512);
     const tex = new THREE.CanvasTexture(canvas);
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
     const sprite = new THREE.Sprite(mat);
     sprite.scale.set(size * 4, size, 1);
+    sprite.userData.fracW = fracW;
     return sprite;
 }
 
@@ -6735,7 +6747,46 @@ const LABEL = {
 const _lblV = new THREE.Vector3(), _lblFwd = new THREE.Vector3(),
       _lblRight = new THREE.Vector3(), _lblUp = new THREE.Vector3();
 let _lblEntries = [], _lblLastT = 0;
+let _lblCw = 1, _lblCh = 1, _lblWppK = 1;   // canvas CSS size and world-per-pixel factor, set each frame
 const _lblBlockers = [];   // screen boxes star labels must keep clear of
+// Page chrome over the canvas (panels, camera buttons…), in canvas CSS px,
+// measured with the safe frame. A label that would run under one is not
+// drawn: half a name sticking out from under a panel reads as a glitch.
+// `?labelchrome=0` is the A/B and the gate's control.
+let _lblChrome = [];
+const LABEL_CHROME = new URLSearchParams(location.search).get('labelchrome') !== '0';
+let _lblKept = [];         // boxes the star pass accepted this frame
+let _lblK = 1;             // this frame's fade step
+// Arm / constellation names: centred sprites, lowest priority. They yield to
+// star labels and to chrome, and ease like every other label.
+function declutterNameSprite(sp, wantA, fracW, fracH) {
+    const u = sp.userData;
+    if (u.showA === undefined) u.showA = 0;
+    let want = wantA > 0.004 ? 1 : 0;
+    if (want && LABEL.declutter) {
+        const depth = _lblV.subVectors(sp.position, camera.position).dot(_lblFwd);
+        if (depth <= camera.near) want = 0;
+        else {
+            const wpp = depth * _lblWppK;
+            const hw = sp.scale.x * fracW / wpp / 2, hh = sp.scale.y * fracH / wpp / 2;
+            _lblV.copy(sp.position).project(camera);
+            const cx = (_lblV.x * 0.5 + 0.5) * _lblCw, cy = (0.5 - _lblV.y * 0.5) * _lblCh;
+            const x0 = cx - hw, x1 = cx + hw, y0 = cy - hh, y1 = cy + hh;
+            u.box = { x0, x1, y0, y1 };
+            for (const r of _lblKept) {
+                if (x0 < r.x1 + LABEL.padPx && x1 > r.x0 - LABEL.padPx &&
+                    y0 < r.y1 + LABEL.padPx && y1 > r.y0 - LABEL.padPx) { want = 0; break; }
+            }
+            if (want) _lblKept.push(u.box);
+        }
+    }
+    u.showA += (want - u.showA) * _lblK;
+    if (Math.abs(want - u.showA) < 0.01) u.showA = want;
+    u.kept = !!want;
+    const a = wantA * u.showA;
+    sp.material.opacity = a;
+    sp.visible = a > 0.004;
+}
 const starSprites = {};
 
 // ── Selection ring + halo (one shared sprite pair, follows selected object) ──
@@ -7540,20 +7591,27 @@ CATALOG.forEach(s => {
     function paintLabel(canvas, selected) {
         const ctx = canvas.getContext('2d');
         ctx.clearRect(0, 0, LBL_W, LBL_H);
-        // Subtle pill backdrop when selected, transparent otherwise
+        // Subtle pill backdrop when selected, transparent otherwise. It is as
+        // wide as the text it holds (it used to span the whole canvas: a
+        // 220 px box behind a 60 px name).
         if (selected) {
+            ctx.font = 'bold 56px Segoe UI, sans-serif';
+            let tw = ctx.measureText(s.abbr).width;
+            ctx.font = '36px Segoe UI, sans-serif';
+            tw = Math.max(tw, ctx.measureText(s.type).width);
+            const PW = Math.min(LBL_W - 2, tw + 26), PH = Math.min(LBL_H - 2, 118);
             ctx.fillStyle = 'rgba(0, 200, 255, 0.18)';
             const rx = 16;
             ctx.beginPath();
-            ctx.moveTo(rx, 0);
-            ctx.lineTo(LBL_W - rx, 0);
-            ctx.quadraticCurveTo(LBL_W, 0, LBL_W, rx);
-            ctx.lineTo(LBL_W, LBL_H - rx);
-            ctx.quadraticCurveTo(LBL_W, LBL_H, LBL_W - rx, LBL_H);
-            ctx.lineTo(rx, LBL_H);
-            ctx.quadraticCurveTo(0, LBL_H, 0, LBL_H - rx);
-            ctx.lineTo(0, rx);
-            ctx.quadraticCurveTo(0, 0, rx, 0);
+            ctx.moveTo(rx, 1);
+            ctx.lineTo(PW - rx, 1);
+            ctx.quadraticCurveTo(PW, 1, PW, rx);
+            ctx.lineTo(PW, PH - rx);
+            ctx.quadraticCurveTo(PW, PH, PW - rx, PH);
+            ctx.lineTo(rx, PH);
+            ctx.quadraticCurveTo(1, PH, 1, PH - rx);
+            ctx.lineTo(1, rx);
+            ctx.quadraticCurveTo(1, 1, rx, 1);
             ctx.closePath();
             ctx.fill();
             ctx.strokeStyle = 'rgba(0, 200, 255, 0.65)';
@@ -9563,6 +9621,7 @@ const constellationObjects = [];   // [{ id, lineGroup, label, color }, ...]
         cx.fillStyle = hex + 'cc';   // ~80% opacity
         cx.textAlign = 'center';
         cx.fillText(c.name, 256, 48);
+        const cFracW = Math.min(1, (Math.max(cx.measureText(c.name).width, 190) + 16) / 512);
         cx.font = '18px Segoe UI, sans-serif';
         cx.fillStyle = hex + '88';
         cx.fillText('constellation · ' + c.lines.length + ' segments', 256, 76);
@@ -9575,6 +9634,7 @@ const constellationObjects = [];   // [{ id, lineGroup, label, color }, ...]
         lblSp.position.y += Math.max(50, meanDist * 0.06);
         const lblBase = Math.max(60, meanDist * 0.10);
         lblSp.scale.set(lblBase * 4, lblBase, 1);
+        lblSp.userData.fracW = cFracW;
         scene.add(lblSp);
         scene.add(lineGroup);
 
@@ -10175,9 +10235,9 @@ function updateLabelScales() {
     const labelsOn = orbitFields['tog-labels'].checked;
     camera.getWorldDirection(_lblFwd);
     _lblRight.setFromMatrixColumn(camera.matrixWorld, 0);
-    const _lblCw = renderer.domElement.clientWidth  || 1;
-    const _lblCh = renderer.domElement.clientHeight || 1;
-    const _lblWppK = 2 * Math.tan(camera.fov * Math.PI / 360) / _lblCh;
+    _lblCw = renderer.domElement.clientWidth  || 1;
+    _lblCh = renderer.domElement.clientHeight || 1;
+    _lblWppK = 2 * Math.tan(camera.fov * Math.PI / 360) / _lblCh;
     _lblEntries = [];
 
     CATALOG.forEach(s => {
@@ -10357,7 +10417,8 @@ function updateLabelScales() {
     _lblLastT  = nowT;
     const k    = 1 - Math.exp(-ldt / LABEL.fadeS);
     _lblEntries.sort((p, q) => q.pri - p.pri);
-    const kept = _lblBlockers.slice();
+    const kept = LABEL_CHROME ? _lblBlockers.concat(_lblChrome) : _lblBlockers.slice();
+    _lblKept = kept; _lblK = k;
     for (const e of _lblEntries) {
         const u = e.lbl.userData;
         let want = (u.ruleA > 0.004 && !u.ruleHide) ? 1 : 0;
@@ -10386,7 +10447,8 @@ function updateLabelScales() {
         const sz = Math.min(500, camDist * 0.010);
         l.scale.set(sz * 3, sz, 1);
         // Only show arm labels in arm-zoom range — not at galaxy overview or local zoom
-        l.visible = document.getElementById('tog-arms').checked && camDist > 4000 && camDist < 45000;
+        const on = document.getElementById('tog-arms').checked && camDist > 4000 && camDist < 45000;
+        declutterNameSprite(l, on ? 1 : 0, l.userData.fracW || 0.8, 0.34);
     });
 
     // ── Selection ring + halo (follows the selected object) ───────────
@@ -10666,13 +10728,12 @@ function animate() {
             // Apply toggle + zoom alpha
             const visible = togOn && alpha > 0.02;
             lineGroup.visible = visible;
-            label.visible     = visible && alpha > 0.4;
             if (visible) {
                 lineGroup.children.forEach(line => {
                     line.material.opacity = 0.62 * alpha;
                 });
-                label.material.opacity = alpha;
             }
+            declutterNameSprite(label, (visible && alpha > 0.4) ? alpha : 0, label.userData.fracW || 0.6, 0.62);
         });
     }
 
@@ -11373,6 +11434,12 @@ function measureSafeFrame() {
         if (w > 600 && b.l < w * 0.12 && b.r < w * 0.45) left = Math.max(left, b.r);
         else if (w <= 600 && b.t < h * 0.12 && b.b < h * 0.45) top = Math.max(top, b.b);
     }
+    // The open profile card stands beside the left column: the view centre
+    // moves past it too (a flown-to star used to land half under its edge).
+    {
+        const b = box('object-profile');
+        if (b && w > 600 && b.l < w * 0.5 && b.r < w * 0.62 && b.b - b.t > h * 0.25) left = Math.max(left, b.r);
+    }
     const side = box('sidebar');
     if (side && w > 600 && side.r > w * 0.88 && side.l > w * 0.55) right = Math.min(right, side.l);
     for (const id of ['zoom-bar', 'tour-panel', 'sun-time-mini']) {
@@ -11380,8 +11447,16 @@ function measureSafeFrame() {
         if (b && b.t > h * 0.40 && b.b > h * 0.60) bottom = Math.min(bottom, b.t);
     }
     // Too little left to matter: use the whole canvas.
-    if (right - left < w * 0.3 || bottom - top < h * 0.3) { left = 0; right = w; top = 0; bottom = h; }
+    if (right - left < Math.min(w * 0.3, 240) || bottom - top < Math.min(h * 0.3, 180)) { left = 0; right = w; top = 0; bottom = h; }
     safeFrame.clear = { left, right, top, bottom };
+    const chrome = [];
+    document.querySelectorAll('.gp-panel, #cam-controls, #igm-focus-bar, #sun-time-mini, #sidebar-toggle, #btn-sw').forEach(el => {
+        if (getComputedStyle(el).display === 'none' || getComputedStyle(el).visibility === 'hidden') return;
+        const r = el.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4 || r.right < cr.left || r.left > cr.right || r.bottom < cr.top || r.top > cr.bottom) return;
+        chrome.push({ x0: r.left - cr.left, x1: r.right - cr.left, y0: r.top - cr.top, y1: r.bottom - cr.top });
+    });
+    _lblChrome = chrome;
     safeFrame.tx = safeFrame.on ? w / 2 - (left + right) / 2 : 0;
     safeFrame.ty = safeFrame.on ? h / 2 - (top + bottom) / 2 : 0;
 }

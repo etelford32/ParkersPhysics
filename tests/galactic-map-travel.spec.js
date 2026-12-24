@@ -213,6 +213,9 @@ test('Edge-on: no lens snap on the first frame, and leaving it restores the lens
 });
 
 test('layers tied to one scale fade in; nothing appears in a single frame on the way to the Universe view', async ({ page }) => {
+    // A desktop window: at 900×600 the panels cover most of the stage and a
+    // label under a panel is (rightly) not drawn.
+    await page.setViewportSize({ width: 1440, height: 900 });
     await loadMap(page);
     await record(page, clickPreset, 'galaxy');
     const ids = ['m31', 'm87', 'ton618', 'ic1101', 'ngc6240', 'saraswati', 'm51'];
