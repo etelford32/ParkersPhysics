@@ -844,3 +844,65 @@ test('habitat: Earth’s land is thawed and moist about a third of the year and 
     await expect(page.locator('[data-surface="habitat"]')).toBeDisabled();
     expect(errors).toEqual([]);
 });
+
+test('the life what-if is off by default; switched on it draws foliage, opens a what-if Biomes card and marks the view; a link carries it; a red dwarf’s plants get a fraction of the light (off is the control)', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    await expect(page.locator('#xp-life')).not.toBeChecked();
+    await expect(page.locator('#xp-biome-panel')).toBeHidden();
+    await expect(page.locator('#xp-life-chip')).toBeHidden();
+    expect(await page.evaluate(() => window.__exo.bio)).toBeNull();
+    await page.locator('[data-view="planet"]').click();
+    const green = async () => {
+        await page.waitForTimeout(2500);
+        const shot = await page.locator('#xp-stage canvas').first().screenshot();
+        return page.evaluate(async (b64) => {
+            const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
+            const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+            const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+            const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0;
+            for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] + 18 && d[i + 1] > d[i + 2] + 18) n++;
+            return n;
+        }, shot.toString('base64'));
+    };
+    const off = await green();
+    await page.locator('#xp-life').check();
+    await expect.poll(() => page.evaluate(() => window.__exo.bio?.stats.landNpp ?? 0), { timeout: 20_000 }).toBeGreaterThan(500);
+    const st = await page.evaluate(() => window.__exo.bio.stats);
+    expect(st.landNpp).toBeLessThan(950);
+    await expect(page.locator('#xp-biome-panel')).toBeVisible();
+    await expect(page.locator('#xp-biomes')).toContainText('This is a what-if, not a finding');
+    await expect(page.locator('#xp-biomes .xp-badge[data-kind="whatif"]').first()).toBeVisible();
+    expect(await page.locator('#xp-biomes .xp-badge').evaluateAll(els => els.every(e => e.dataset.kind === 'whatif'))).toBe(true);
+    await expect(page.locator('#xp-life-chip')).toBeVisible();
+    const on = await green();
+    console.log(`green pixels: off ${off}, on ${on}`);
+    expect(on).toBeGreaterThan(off * 4 + 150);          // how much land faces the camera varies with the moment of the year
+    await expect.poll(() => page.url(), { timeout: 5000 }).toContain('life=1');
+    // the data views never show the foliage's what-if in their numbers: the habitat card is unchanged
+    await expect(page.locator('#xp-habitat')).toContainText('assumes no life');
+    // the hover readout names the biome, marked what-if
+    const box = await page.locator('#xp-stage').boundingBox();
+    await page.locator('[data-surface="habitat"]').click();
+    let found = false;
+    for (const [fx, fy] of [[0.5, 0.5], [0.42, 0.45], [0.58, 0.55], [0.5, 0.38], [0.45, 0.62], [0.56, 0.42], [0.38, 0.52], [0.62, 0.48]]) {
+        await page.mouse.move(box.x + box.width * fx, box.y + box.height * fy); await page.mouse.move(box.x + box.width * fx + 2, box.y + box.height * fy + 2);
+        if (await page.locator('#xp-probe .xp-whatif').count()) { found = true; break; }
+    }
+    expect(found).toBe(true);
+    // a link carries the switch; a red dwarf gives its plants a fraction of Earth's light
+    await boot(page, '/exoplanet.html?life=1');
+    await expect(page.locator('#xp-life')).toBeChecked();
+    await expect.poll(() => page.evaluate(() => window.__exo.bio?.lightFactor ?? 1), { timeout: 30_000 }).toBeLessThan(0.1);
+    const par = await page.evaluate(() => window.__exo.bio.stats.landNpp);
+    await page.locator('#xp-life-band').selectOption('wide');
+    await expect.poll(() => page.evaluate(() => window.__exo.bio.lightFactor), { timeout: 15_000 }).toBeGreaterThan(0.2);
+    expect(await page.evaluate(() => window.__exo.bio.stats.landNpp)).toBeGreaterThan(par * 2);
+    await expect(page.locator('#xp-biomes')).toContainText('near black');
+    // switching it off removes every trace
+    await page.locator('#xp-life').uncheck();
+    await expect(page.locator('#xp-biome-panel')).toBeHidden();
+    await expect(page.locator('#xp-life-chip')).toBeHidden();
+    await expect.poll(() => page.url(), { timeout: 5000 }).not.toContain('life=1');
+    expect(errors).toEqual([]);
+});

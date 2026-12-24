@@ -19,6 +19,7 @@ import * as SK from './star.js';
 import * as SE from './seasons.js';
 import * as WX from './weather.js';
 import * as HB from './habitat.js';
+import * as BI from './biomes.js';
 import * as DZ from './designer.js';
 
 const $ = id => document.getElementById(id);
@@ -32,6 +33,17 @@ const S = {
     design: null, designId: null, designOrigin: null, designSaved: null, saved: [], anchors: [],
 };
 window.__exo = S;
+// The what-if "life like Earth's" switch (biomes.js). OFF unless the reader turns it on or a link carries ?life=1.
+const _q0 = new URL(location.href).searchParams;
+const LIFE = { on: _q0.get('life') === '1', band: _q0.get('lifeband') === 'wide' ? 'wide' : 'par' };
+function lifeUrl() {
+    const u = new URL(location.href), had = u.searchParams.get('life'), hadB = u.searchParams.get('lifeband');
+    const want = LIFE.on ? '1' : null, wantB = LIFE.on && LIFE.band === 'wide' ? 'wide' : null;
+    if (had === want && hadB === wantB) return;
+    if (want) u.searchParams.set('life', want); else u.searchParams.delete('life');
+    if (wantB) u.searchParams.set('lifeband', wantB); else u.searchParams.delete('lifeband');
+    try { history.replaceState(null, '', u); } catch { /* rate-limited: the next pass writes it */ }
+}
 
 const KIND_LABEL = {
     measured: 'measured', minimum: 'minimum', derived: 'derived', modelled: 'modelled', assumed: 'assumed', whatif: 'what-if', designed: 'your design',
@@ -162,6 +174,10 @@ function recompute({ restage = true } = {}) {
     const hab = habitat(r, geo, year, wx);
     S.hab = hab;
     renderHabitat(r, geo, hab);
+    const bio = biomes(r, geo, year, wx, hab);
+    S.bio = bio;
+    renderBiomes(r, bio);
+    lifeUrl();
     renderGlance(r, geo, year, wx);
     renderCheck(r, geo, wx);
     if (S.design) designSynced();
@@ -184,7 +200,8 @@ function recompute({ restage = true } = {}) {
         const ramp = M.tempRampRange(span.minK, span.maxK, { water: r.atmosphere.water !== 'none' });
         S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g, starLook: lookOf(r, hostNow().ageGyr), seasons: year?.active ? SE.seasonTexture(year) : null, ramp,
             weather: wx?.active ? { ...WX.weatherTextures(wx), wet: wx.wet } : null,
-            habitat: hab && geo ? HB.habitatTexture(hab, geo.geo) : null });
+            habitat: hab && geo ? HB.habitatTexture(hab, geo.geo) : null,
+            biomes: bio ? { ...BI.biomeTexture(bio), colour: BI.foliageColour(r.star.teffK) } : null });
         syncStageUi();
         S.stage.selName = S.display || S.planet.name;
         S.stage.setSiblings(S.swap.id ? [] : (S.siblings || []));   // a swapped star: the siblings' orbits no longer belong to it
@@ -296,6 +313,49 @@ function habitat(r, geo, year, wx) {
     });
     S.habKey = key;
     return S.habField;
+}
+
+// ── the what-if: life like Earth's (js/exoplanet/biomes.js) ────────────────
+// Computed ONLY while the reader has the switch on. It reads the habitat
+// field, so it follows the same keys and is held while a slider is dragged.
+function biomes(r, geo, year, wx, hab) {
+    if (!LIFE.on || !geo || !hab || !r.climate.solidSurface) { S.bioField = null; S.bioKey = ''; return null; }
+    const lb = HB.lightBudget(r.star.teffK, r.light.S);
+    const light = lb ? (LIFE.band === 'wide' ? lb.wideVsEarth : lb.parVsEarth) : 1;
+    const key = [S.habKey, LIFE.band, r.star.teffK, r.light.S].join('|');
+    if (key === S.bioKey && S.bioField) return S.bioField;
+    if (S.bioField && S.live) { S.stale = true; return S.bioField; }
+    S.bioField = BI.biomeField({ geo: geo.geo, tempAt: geo.tempAt, wx, hab, seasons: year?.active ? year : null, lightVsEarth: light });
+    S.bioKey = key;
+    return S.bioField;
+}
+const WHATIF = '<span class="xp-badge" data-kind="whatif">what-if</span>';
+function renderBiomes(r, bio) {
+    const panel = $('xp-biome-panel'), box = $('xp-biomes'), chip = $('xp-life-chip');
+    document.body.toggleAttribute('data-life', LIFE.on);
+    $('xp-life').checked = LIFE.on; $('xp-life-band').value = LIFE.band; $('xp-life-band').disabled = !LIFE.on;
+    panel.hidden = !LIFE.on; chip.hidden = !(LIFE.on && bio);
+    for (const a of document.querySelectorAll('a[href="#xp-biome-panel"]')) a.hidden = !LIFE.on;
+    if (!LIFE.on) { box.innerHTML = ''; return; }
+    if (!bio) { box.innerHTML = `<p class="xp-note">${r.climate.solidSurface ? 'The world is still being worked out.' : 'No solid surface: there is no land for anything to grow on.'}</p>`; return; }
+    const st = bio.stats, wr = (label, value, hint = '') => `<tr><th scope="row">${label}</th><td>${value}${hint ? ` <small>${hint}</small>` : ''}</td><td>${WHATIF}</td></tr>`;
+    const fol = cssRgb(BI.foliageColour(r.star.teffK));
+    const rows = [];
+    if (!st.hasLand) rows.push(wr('Land', 'None', 'this world is all sea; only land plants are considered here'));
+    else {
+        rows.push(
+            wr('Growth on land', st.landNpp > 0.5 ? `${sig(st.landNpp, 2)} g m⁻² a year` : 'None', st.landNpp > 0.5 ? `${sig(st.vsEarth, 2)} × Earth’s land (about ${BI.BIO.earthLandNpp}) · dry plant matter, averaged over all the land` : 'nowhere is thawed, moist and lit'),
+            wr('Land where anything grows', `${sig(st.growingShare * 100, 2)} %`),
+            wr('Light the plants could use', `${sig(bio.lightFactor * 100, 2)} % of Earth’s`, LIFE.band === 'wide' ? 'counting photons out to 1100 nm, which Earth’s plants do not use' : 'photons between 400 and 700 nm, as Earth’s plants use' + (bio.lightFactor < 0.999 ? ' · growth is scaled down by this' : ' · never counted above Earth’s')),
+            wr('Drawn foliage colour', `<i class="xp-sw" style="background:${fol}"></i>${r.star.teffK < 3900 ? 'near black' : r.star.teffK < 5000 ? 'dark olive' : r.star.teffK < 6400 ? 'green' : 'blue-green'}`, 'a guess from the star’s light, not a result'),
+        );
+        if (st.best) rows.push(wr('Most productive land', `${sig(st.best.npp, 2)} g m⁻² a year`, `${esc(BI.BIOMES[st.best.klass].name.toLowerCase())} at ${latLonTxt(st.best.lat, st.best.lon)}`));
+    }
+    const bs = BI.BIOMES.map((b, i) => ({ b, a: st.landShareBy[i] })).filter(x => x.b.id > 0 && x.a > 0.004).sort((p, q) => q.a - p.a);
+    const bars = bs.length ? `<table class="xp-table xp-zones"><tr class="xp-sec"><th colspan="3">Biomes, if plants like Earth’s grew here <small>share of the land · Köppen’s temperature lines and the aridity classes</small></th></tr>
+      ${bs.map(({ b, a }) => `<tr><td>${esc(b.name)}</td><td class="xp-zbar"><span style="width:${(a * 100).toFixed(1)}%;background:#ff78be"></span></td><td>${sig(a * 100, 2)} %</td></tr>`).join('')}</table>` : '';
+    box.innerHTML = `<table class="xp-table">${rows.join('')}</table>${bars}
+      <p class="xp-note"><b>This is a what-if, not a finding.</b> No life is known anywhere but Earth, and nothing here says this planet has any. With the switch on, the page asks what Earth’s own plants would make of this climate: biome names come from Köppen’s temperature lines and the aridity classes, growth from the Miami model (a fit to Earth’s vegetation by temperature and rainfall), cut to zero where the ground is never thawed and moist and scaled by the star’s usable light. Life elsewhere need not follow any of it. The coefficients are from memory and unchecked; the same rules give Earth-like test worlds 650–810 g m⁻² a year against Earth’s roughly 800.</p>`;
 }
 
 // ── the year (js/exoplanet/seasons.js) ─────────────────────────────────────
@@ -1290,6 +1350,8 @@ function showProbe(lat, lon, cx, cy) {
         const what = sea ? 'free of ice' : 'thawed and moist';
         lines.push(`<small>${none ? `never ${what}` : all ? `${what} all year` : `${what} <b>${sig(h0.share * 100, 2)} %</b> of the year`}${all ? '' : ` · held back by ${h0.limit.name}`}</small>`);
     }
+    const b0 = S.bio && h0 && h0.klass.id > 2 ? BI.biomeAt(S.bio, lat, lon) : null;
+    if (b0) lines.push(`<small><span class="xp-whatif">what-if:</span> ${esc(b0.biome.name.toLowerCase())}${b0.npp > 0.5 ? ` · ${sig(b0.npp, 2)} g m⁻² a year` : ''}</small>`);
     if (h0) {
         const lb = HB.lightBudget(r.star.teffK, r.light.S);
         lines.push(`<small>${h0.dark ? 'the star never rises here' : lb ? `visible light ${sig(lb.parMicromol * h0.light / 4, 2)} µmol m⁻² s⁻¹, the year’s mean` : ''}</small>`);
@@ -1302,6 +1364,10 @@ function showProbe(lat, lon, cx, cy) {
     if (x + w > host.width - 6) x = cx - host.left - w - 12;
     if (y + h > host.height - 6) y = cy - host.top - h - 12;
     el.style.transform = `translate(${Math.max(4, x).toFixed(0)}px, ${Math.max(4, y).toFixed(0)}px)`;
+}
+function wireLife() {
+    $('xp-life').addEventListener('change', e => { LIFE.on = e.target.checked; recompute(true); });
+    $('xp-life-band').addEventListener('change', e => { LIFE.band = e.target.value === 'wide' ? 'wide' : 'par'; recompute(true); });
 }
 function wireStageUi() {
     for (const b of document.querySelectorAll('[data-surface]')) b.addEventListener('click', () => { VIEW.surface = b.dataset.surface; syncStageUi(); });
@@ -1733,6 +1799,7 @@ async function boot() {
     wireControls();
     wireDesigner();
     wireChrome();
+    wireLife();
     wireHistory();
     try {
         const { ExoStage } = await import('./stage.js');

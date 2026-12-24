@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-life-what-if', date: '2026-12-24', pr: null,
+      title: 'Exoplanet Simulator: a what-if switch for plants like Earth’s', kind: 'layer',
+      section: 'deep-space', icon: 'planet',
+      summary: 'A switch, off by default, asks what Earth’s own plants would make of a planet’s climate: which biomes, how much growth, and what the land would look like. It is a what-if, not evidence of life.',
+      highlights: [
+          'Switched on, the globe grows foliage where the climate allows it, thinning in the cold and the dry season, and a Biomes card lists forests, grassland, tundra and desert as shares of the land.',
+          'Growth is scaled by the star’s usable light. Around a red dwarf it falls to a few percent of Earth’s, and you can choose whether the plants may use redder light.',
+          'The foliage colour is a guess from the star’s light: green under a Sun-like star, darker toward black under a red dwarf.',
+          'Checked on Earth-like test worlds with nothing fitted: land growth comes out at 650–810 grams per square metre a year, against about 800 on Earth.',
+      ],
+      links: [{ href: 'exoplanet.html' }] },
     { id: 'exoplanet-habitat-layer', date: '2026-12-23', pr: null,
       title: 'Exoplanet Simulator: where liquid water could stand, and under how much light', kind: 'layer',
       section: 'deep-space', icon: 'planet',

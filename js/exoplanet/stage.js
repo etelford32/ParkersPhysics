@@ -91,6 +91,7 @@ uniform float uView; uniform vec3 uRamp; uniform float uIsoStep;
 // the weather (weather.js): (rain, its two seasonal terms, aridity) per texel; (zone, wind u, wind v, cyclone)
 uniform sampler2D uWx; uniform sampler2D uWxK; uniform float uWxHas;
 uniform sampler2D uHab; uniform sampler2D uHabK; uniform float uHabHas;
+uniform sampler2D uVeg; uniform float uVegOn; uniform vec3 uVegCol;
 varying vec2 vUv; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vPosW;
 varying vec3 vEastW; varying vec3 vNorthW;
 ${NOISE_GLSL}
@@ -190,6 +191,17 @@ void main(){
       vec3 sand = mix(rock, vec3(0.86, 0.72, 0.50), 0.55) * (0.94 + 0.12 * fbm(q * 60.0 + vec3(uSeed + 11.0)));
       rock = mix(rock, mix(damp, sand, dry), thawed * 0.85);
       snowAvail = mix(0.10, 1.0, smoothstep(0.008, 0.06, wx.r));
+    }
+    if (uVegOn > 0.5) {
+      // A WHAT-IF, drawn only when the reader switches it on (biomes.js): how
+      // much of the ground foliage would cover is the kernel's productivity;
+      // its colour is a guess from the star's light; that it thins in the
+      // cold and the dry season is display.
+      float cover = texture2D(uVeg, uvk).r;
+      float leaf = smoothstep(-2.0, 8.0, tc);
+      if (uWxHas > 0.5) leaf *= mix(0.45, 1.0, clamp(rainNow / max(wx.r, 1e-4), 0.0, 1.0));
+      vec3 leafCol = uVegCol * (0.80 + 0.40 * (0.5 + 0.5 * fbm(q * 38.0 + vec3(uSeed + 17.0))));
+      rock = mix(rock, leafCol, clamp(cover * leaf, 0.0, 1.0));
     }
     vec3 snow = mix(vec3(0.86,0.9,0.95), vec3(0.97,0.98,1.0), h*0.5+0.5);
     if (sea) {
@@ -466,6 +478,7 @@ export class ExoStage {
                 uUnitCol: { value: UNIT_COLOURS.map(c => new THREE.Vector3(...c)) }, uBoilK: { value: -1 },
                 uWx: { value: null }, uWxK: { value: null }, uWxHas: { value: 0 },
                 uHab: { value: null }, uHabK: { value: null }, uHabHas: { value: 0 },
+                uVeg: { value: null }, uVegOn: { value: 0 }, uVegCol: { value: new THREE.Vector3(0.18, 0.35, 0.13) },
                 uSeason: { value: null }, uSeasonCS: { value: new THREE.Vector4(1, 0, 1, 0) }, uSeasonOn: { value: 0 }, uSeasonHas: { value: 0 },
                 uView: { value: 0 }, uRamp: { value: new THREE.Vector3(200, WATER.freezeK, 320) }, uIsoStep: { value: 10 },
             },
@@ -568,11 +581,12 @@ export class ExoStage {
      * `geo` is the geology's textures + river segments (js/exoplanet/geology.js
      * geologyTextures / riverSegments), or null for the plain noise terrain.
      */
-    setPlanet(r, tex, { seed = 0, drawnScale, geo = null, starLook = null, seasons = null, ramp = null, weather = null, habitat = null } = {}) {
+    setPlanet(r, tex, { seed = 0, drawnScale, geo = null, starLook = null, seasons = null, ramp = null, weather = null, habitat = null, biomes = null } = {}) {
         this.state = r;
         this.setSeasons(seasons, r);
         this.setWeather(weather);
         this.setHabitat(habitat);
+        this.setBiomes(biomes);
         const rp = ramp || tempRampRange(r.climate.minK, r.climate.maxK, { water: r.atmosphere.water !== 'none' });
         this.ramp = rp;
         this.planetMat.uniforms.uRamp.value.set(rp.loK, rp.midK, rp.hiK);
@@ -766,6 +780,19 @@ export class ExoStage {
         if (!hb) { pu.uHab.value = pu.uHabK.value = null; return; }
         const mk = filter => { const t = new THREE.DataTexture(hb.data, hb.width, hb.height, THREE.RGBAFormat); t.flipY = false; t.magFilter = t.minFilter = filter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
         pu.uHab.value = this.habTex = mk(THREE.LinearFilter); pu.uHabK.value = this.habKTex = mk(THREE.NearestFilter);
+    }
+    /**
+     * The what-if foliage (biomes.js biomeTexture + foliageColour), or null to
+     * draw none. Natural colour only; the data views never show it.
+     */
+    setBiomes(bm) {
+        const pu = this.planetMat.uniforms;
+        this.vegTex?.dispose(); this.vegTex = null;
+        pu.uVegOn.value = bm ? 1 : 0; this.hasBiomes = !!bm;
+        if (!bm) { pu.uVeg.value = null; return; }
+        const t = this.vegTex = new THREE.DataTexture(bm.data, bm.width, bm.height, THREE.RGBAFormat);
+        t.flipY = false; t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+        pu.uVeg.value = t; pu.uVegCol.value.set(...bm.colour);
     }
     /** 'natural' (rock, water, snow), 'temperature' (model.js TEMP_RAMP), 'rain' (weather.js RAIN_RAMP + the wind) or 'habitat' (habitat.js). */
     setSurfaceView(v) { this.surfaceView = v === 'temperature' || v === 'rain' || v === 'habitat' ? v : 'natural'; }

@@ -107,6 +107,14 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-bar { display:flex; height:14px; border-radius:4px; overflow:hidden; background:#1a2234; }
 .xp-keys { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.72rem; color:var(--xp-ink-2); margin-top:6px; }
 .xp-keys i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+.xp-life-chip { right:10px; top:10px; border-color:rgba(255,120,190,.6); color:#ff9fd0; font-weight:600; }
+.xp-life-chip small { color:var(--xp-ink-2); font-weight:400; margin-left:6px; }
+.xp-life-chip[hidden], #xp-biome-panel[hidden], .xp-jump a[hidden] { display:none; }
+.xp-whatif-panel { border-color:rgba(255,120,190,.45); }
+.xp-whatif { color:#ff9fd0; }
+.xp-check { display:flex; align-items:center; gap:8px; font-size:.8rem; color:var(--xp-ink); cursor:pointer; margin:2px 0 8px; flex-wrap:wrap; }
+.xp-check input { width:16px; height:16px; accent-color:#ff78be; }
+.xp-sw { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; box-shadow:0 0 0 1px rgba(255,255,255,.28); }
 .xp-tlegend .xp-keys i, .xp-habs td i { box-shadow:0 0 0 1px rgba(255,255,255,.28); }
 .xp-ctls { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px 14px; }
 @media (max-width: 520px) { .xp-ctls { grid-template-columns:minmax(0,1fr); } }
@@ -390,6 +398,7 @@ body[data-design] .xp-ctl[data-changed="1"] > label::before, body[data-design] .
         <div id="xp-season" class="xp-overlay xp-season" hidden></div>
         <div id="xp-tlegend" class="xp-overlay xp-tlegend" hidden></div>
         <div id="xp-probe" class="xp-overlay xp-probe" hidden></div>
+        <div id="xp-life-chip" class="xp-overlay xp-life-chip" hidden>What-if: plants like Earth’s <small>not a finding</small></div>
       </div>
       <div class="xp-stagebar">
         <span class="xp-seg" role="group" aria-label="What to look at">
@@ -622,6 +631,17 @@ body[data-design] .xp-ctl[data-changed="1"] > label::before, body[data-design] .
             <div class="xp-ctl"><label for="xp-sr">Planet radius <output id="xp-sr-v"></output></label><input id="xp-sr" type="range" min="-2" max="2" step="0.01"></div>
           </div>
         </details>
+        <details class="xp-grp" data-grp="life" open id="xp-life-ctls">
+          <summary><span class="xp-grp-t">What if: life like Earth’s</span><small>off by default — nothing here is evidence of life</small></summary>
+          <div class="xp-grp-body">
+            <label class="xp-check" for="xp-life"><input id="xp-life" type="checkbox"> Draw the plants Earth’s rules would allow <span class="xp-badge" data-kind="whatif">what-if</span></label>
+            <div class="xp-ctl"><label for="xp-life-band">Light the plants can use</label>
+              <select id="xp-life-band" disabled>
+                <option value="par">Visible only, 400–700 nm (as on Earth)</option>
+                <option value="wide">Out to 1100 nm (a red-star guess)</option>
+              </select></div>
+          </div>
+        </details>
         <details class="xp-grp" data-grp="world" open id="xp-geo-ctls">
           <summary><span class="xp-grp-t">World</span><span class="xp-grp-n" data-grp-n="world"></span><small>the invented part: plates, water and land, grown from a seed</small></summary>
           <div class="xp-grp-body">
@@ -675,6 +695,11 @@ body[data-design] .xp-ctl[data-changed="1"] > label::before, body[data-design] .
       <div id="xp-habitat"></div>
     </section>
 
+    <section class="xp-panel xp-whatif-panel" id="xp-biome-panel" hidden>
+      <h2>Biomes <small>a what-if you switched on: what Earth’s plants would make of this climate — not evidence of life</small></h2>
+      <div id="xp-biomes"></div>
+    </section>
+
     <section class="xp-panel" id="xp-weather-panel">
       <h2>Weather <small>the winds, rain and dry lands this planet could have — a model, never an observation</small></h2>
       <div id="xp-weather"></div>
@@ -690,6 +715,7 @@ body[data-design] .xp-ctl[data-changed="1"] > label::before, body[data-design] .
     <p><b>Your own worlds.</b> A designed world goes through the same model as a real planet. You choose the star's mass and age, the starlight the planet receives, its eccentricity, mass and radius; the air, spin, water and land are the same controls every planet has. The star is a main-sequence star of your mass read between seven real stars from the catalogue (TRAPPIST-1, Proxima Centauri, GJ 887, HD 219134, the Sun, Upsilon Andromedae A and KELT-19 A) — real stars of one mass differ with age and composition, and between 0.12 and 0.49 solar masses there is no star in that set, so a star there is a wide interpolation. The orbit is wherever that star gives the light you asked for. Saved worlds are kept in this browser only; the link in the address bar rebuilds a world exactly. The checklist reads the model's numbers and says where water could stay liquid — it is not a statement about life.</p>
     <p><b>Weather.</b> No exoplanet's weather has been observed; this is the weather the planet could have. How far the tropical overturning cell reaches follows the planet's spin (Held &amp; Hou 1980) with one factor set so Earth's ends at 30°; beyond it the belts have the width turbulence gives on a turning sphere (Rhines). Winds at the ground flow toward rising air and are turned by the spin. Open water evaporates a share of the absorbed sunlight (Priestley–Taylor), all of it rains out somewhere (water is conserved exactly), and where it falls follows rising air, warmth, and the wind's path from the sea — so interiors are dry and mountain ranges are wet on one side and dry on the other. Land is then named by temperature and by rain against potential evaporation (Budyko); no vegetation is implied. The length of an exoplanet's day is unknown: 24 hours is assumed until you move the slider. Not modelled: storms, monsoons, ocean currents, clouds' effect on the climate. Coefficients are from memory and unchecked.</p>
     <p><b>Habitat.</b> This layer assumes no life. For each place it asks how much of the year the ground is between freezing and boiling and also moist — holding at least half the water the air could take from it. Temperature through the year is the climate plus the seasons; rain and the air's demand are the weather model's; the ground is a 15 cm bucket (Manabe 1969) that rain fills, evaporation drains and snow tops up at the thaw. Over the sea the window is the share of the year the surface is not frozen. The usable light is Planck's law at the star's temperature, counted as photons between 400 and 700 nm (the band Earth's photosynthesis uses, quoted as a yardstick) and between 400 and 1100 nm; a red dwarf that warms a planet as much as the Sun warms Earth gives it about an eighth of Earth's visible photons. Nothing here is fitted: Earth-like test worlds come out thawed and moist for 31–40 % of the year on land, which runs short at the middle latitudes because the seasons model's continental winters are harsh. The moisture threshold and bucket depth are from memory.</p>
+    <p><b>Biomes (a what-if).</b> Off unless you switch it on. No life is known anywhere but Earth, and the switch does not claim any here. It asks what Earth's own land plants would make of the modelled climate: biome names from Köppen's temperature lines (warmest and coldest month) and the aridity classes; growth from the Miami model, a fit to Earth's vegetation by temperature and rainfall, cut to zero where the ground is never thawed and moist and scaled by the star's usable light (never above Earth's). The foliage colour drawn on the globe is a guess from the star's light — green under a Sun-like star, darker toward black under a red dwarf — and that it thins in the cold and the dry season is display.</p>
     <p><b>Transits.</b> The light curve is the starlight the planet's disc covers, integrated across a limb-darkened star (one Sun-like law for every star). Where the catalogue gives the orbit's tilt, it says whether we can see the crossing from Earth.</p>
     <p><b>Rotation.</b> A planet close to its star is despun by tides. The page compares a textbook despinning time (Gladman et al. 1996, with assumed tidal parameters) to the system's age; the answer is an order of magnitude. A tidally locked planet keeps one face to its star, and its temperature map is drawn that way.</p>
     <p><b>Keeping an atmosphere.</b> Small, strongly lit planets lose their air. The "cosmic shoreline" (Zahnle &amp; Catling 2017) separates Solar System bodies with atmospheres from those without by starlight against escape velocity⁴; the line here is calibrated on Mercury, the Moon, Venus, Earth, Mars and Titan. Red dwarfs blast young planets with far more X-rays than their total light suggests, so around them it is optimistic.</p>
@@ -711,6 +737,7 @@ body[data-design] .xp-ctl[data-changed="1"] > label::before, body[data-design] .
   <a href="#xp-climate-panel">Climate</a>
   <a href="#xp-weather-panel">Weather</a>
   <a href="#xp-habitat-panel">Habitat</a>
+  <a href="#xp-biome-panel" hidden>Biomes</a>
   <a href="#xp-geo-panel">Geography</a>
   <a href="#xp-card">Numbers</a>
   <a href="#xp-star-panel">Star</a>

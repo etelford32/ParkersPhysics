@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Wed, 23 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Thu, 24 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Exoplanet Simulator: a what-if switch for plants like Earth’s</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-life-what-if</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-life-what-if</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A switch, off by default, asks what Earth’s own plants would make of a planet’s climate: which biomes, how much growth, and what the land would look like. It is a what-if, not evidence of life.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Switched on, the globe grows foliage where the climate allows it, thinning in the cold and the dry season, and a Biomes card lists forests, grassland, tundra and desert as shares of the land.&lt;/li&gt;&lt;li&gt;Growth is scaled by the star’s usable light. Around a red dwarf it falls to a few percent of Earth’s, and you can choose whether the plants may use redder light.&lt;/li&gt;&lt;li&gt;The foliage colour is a guess from the star’s light: green under a Sun-like star, darker toward black under a red dwarf.&lt;/li&gt;&lt;li&gt;Checked on Earth-like test worlds with nothing fitted: land growth comes out at 650–810 grams per square metre a year, against about 800 on Earth.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Exoplanet Simulator: where liquid water could stand, and under how much light</title>
@@ -506,16 +516,6 @@
       <category>Correctness fix</category>
       <category>Deep Space</category>
       <description>&lt;p&gt;Growing a planet&amp;#39;s history (thousands of climate solves and billions of years of plate motion) now runs in a background thread, and so does working out each moment&amp;#39;s climate and surface as you scrub or play through time, so the 3D planet keeps turning smoothly while it works.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Measured on a test machine without a graphics card: the page held about 60 frames a second while the history grew, against about 20 before, with no stall longer than 33 ms (before: 350 ms). The history itself took 9.2 s instead of 11.1 s.&lt;/li&gt;&lt;li&gt;Everything the 3D view needs at each moment of the history is now worked out in the background thread too: the climate at that age, the surface (where the plates stood then, under that moment&amp;#39;s water) and the maps drawn onto the globe. While the history plays, the test machine now draws a smooth 60 frames a second, with no frame longer than 33 ms. When the page does all of this itself, frames take up to 133 ms.&lt;/li&gt;&lt;li&gt;Changing the planet while its history is still growing now stops that run. Before, the old run could finish later and show a history for a planet that was no longer on screen.&lt;/li&gt;&lt;li&gt;Where a browser cannot run the background thread, the page grows the history itself, as it did before, and says which way it was done.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>EarthView answers taps faster on slow devices, and the cookie notice no longer hides the phone toolbar</title>
-      <link>https://parkersphysics.com/recent-development.html#earthview-taps-respond</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-taps-respond</guid>
-      <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;On a slow computer or phone EarthView spent nearly all its time drawing the globe, so a tap on a panel could wait a second or two before anything happened. The globe now leaves a gap between frames when it is slow and steps aside the moment you press a panel.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The location card and the Storm Watch buttons are also ready earlier, before the rest of the page finishes setting up.&lt;/li&gt;&lt;li&gt;Measured on a test computer slowed six times: a panel click now responds in about 0.85 seconds instead of about 1.6, and the location card appears two seconds sooner. On a fast graphics card nothing changes.&lt;/li&gt;&lt;li&gt;On phones the cookie notice used to sit on top of the bottom toolbar on a first visit; it now sits just above it.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

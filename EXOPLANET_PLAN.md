@@ -213,6 +213,19 @@ thaws / never moist / past boiling / no water as categories; night side dimmed),
 and the hover readout. NEXT (owner's call, not built): potential biomes as a labelled what-if
 switch, a ground-level sky view, habitat in "Through time" frames. Ledger row 52.
 
+**The life what-if (2026-12-24, `js/exoplanet/biomes.js`, PURE; OFF by default, `?life=1`).** With
+the reader's switch on: biome names from Köppen's lines on the warmest/coldest month and the
+aridity classes, growth from the Miami model cut to zero where the habitat layer finds the ground
+never thawed and moist, scaled by the star's usable photons (never above Earth's; the reader picks
+400–700 nm or out to 1100 nm). MEASURED, nothing fitted: Earth-like worlds grow 646–812 g m⁻² a
+year on land against Earth's ~800, 71–75 % of the land grows something, deserts 14–25 %;
+TRAPPIST-1 e 4.7 g m⁻² (6.5 % of Earth's visible light, half its land in permanent night). The
+globe draws foliage in natural colour only (cover from the growth; colour a guess from the star —
+green at the Sun, toward black at a red dwarf; thinning in the cold and the dry season is
+display), a pink chip marks the view, the Biomes card and the hover line are badged what-if. The
+default page still never speaks of life. NOT built: sea life, a categorical biome map, biomes in
+"Through time", the switch inside a saved design. Ledger row 53.
+
 **UI pass (2026-12-23).** Measured before/after at 1440×900 on Earth: the canvas started at
 y = 519 and now at 313, with its buttons and the whole parameter rail on the first screen; the page
 is 3,930 px tall instead of 6,640 (phone 9,670 instead of 16,580). A slider step cost ~1.2 s of
@@ -506,8 +519,9 @@ pmc.ncbi.nlm.nih.gov answer; arXiv, ADS, Nature, IOP and UW are blocked.
 
 | 51 | weather.js · circulation, evaporation, rain, classes (`WX`, `EARTH_WX`) | Held–Hou φ_H = √(5R/3); Rhines width π√(U/β); Earth's cell edge 30° and eddy wind 15 m/s (the two calibration targets); friction 3e-5 s⁻¹; surface net radiation 0.41 of absorbed sunlight; Priestley–Taylor α 1.26; Budyko's curve; moisture length 2,000 km, vapour scale height 2.5 km, recycling 0.65; rain belt shift 0.4 × tilt; UNEP aridity 0.2 / 0.5 / 0.65; Köppen 18 °C; cyclone sea 26.5 °C and 5° latitude; Earth's land runoff 0.3 m/yr | Held & Hou 1980; Rhines 1975; Priestley & Taylor 1972; Budyko 1974; Trenberth, Fasullo & Kiehl 2009; Gray 1968; UNEP 1992 | false | every number from memory; the moisture length and recycling were chosen by look (see "Open on the weather") |
 | 52 | habitat.js · moisture threshold, soil bucket, light bands (`HAB`) | moist while the ground holds ≥ 0.5 of the air's demand (rain ≥ 0.5 × potential evaporation in a steady state); 15 cm soil bucket; photosynthetic band 400–700 nm, wider band 400–1100 nm | FAO length-of-growing-period rule; Manabe 1969; McCree 1972; Kiang et al. 2007 | false | from memory; the threshold decides where "moist" ends, so the dry share of the lost time moves with it |
+| 53 | biomes.js · the life what-if (`BIO`, `FOLIAGE`) | Miami model NPP = min(3000/(1+e^(1.315−0.119T)), 3000(1−e^(−0.000664P))); Köppen lines 0 / 10 / 18 / −3 °C; no Earth-like photosynthesis above a 50 °C warmest month; Earth's land mean ~800 g m⁻² yr⁻¹; foliage colour by star temperature | Lieth 1975; Köppen; Kiang et al. 2007 | false | from memory; a WHAT-IF, off by default — the foliage colour is display, not a result |
 
-Progress: 31 of 52 rows checked (2026-12-11: rows 12–15, 18, 20, 22–25, 28, 35, 39–42 — row 18 DID change (Mars 210 → 208 K), rows 21 and 34 are recorded FINDINGS; 2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
+Progress: 31 of 53 rows checked (2026-12-11: rows 12–15, 18, 20, 22–25, 28, 35, 39–42 — row 18 DID change (Mars 210 → 208 K), rows 21 and 34 are recorded FINDINGS; 2026-12-09: rows 1, 2, 4, 6, 7, 10 — none needed its value changed; 2026-12-10: row 9, which DID — see its evidence; rows 32, 33 the new XUV history). Row 5 was checked, FAILED, and is now REBUILT (an XUV-driven energy-limited law); its ε stays `false`, the XUV inputs it now rests on are rows 32–33 (checked) and 34 (not). Rows 8, 11, 12 were searched without a source quoting the number. Since 2026-12-10 PubMed Central answers with a CAPTCHA, so no full text is readable from the sandbox. `tests/exoplanet-model.mjs` fails if this ledger's count of checked rows and the code's disagree, and on any checked row without evidence.
 
 Order of work: rows 1, 2, 4, 5 (they set the runaway and steam phases), then
 6–12 (the carbon cycle and the star's history, which set the whole time line),
