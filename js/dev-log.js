@@ -143,7 +143,7 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
-    { id: 'earthview-cloud-look', date: '2026-12-24', pr: null,
+    { id: 'earthview-cloud-look', date: '2026-12-24', pr: 1124,
       title: 'EarthView: 3-D clouds with real shape, sunset colour and a proper night side', kind: 'improvement',
       section: 'earth-orbit', icon: 'atmosphere',
       summary: 'The 3-D clouds on EarthView have been redrawn. They are rounded, billowing bodies with shaded sides instead of flat rectangular patches, they stay detailed when you zoom in, and the light on them now follows the Sun: white at midday, gold then copper toward the terminator, faint blue at night, with city light glowing under cloud.',
