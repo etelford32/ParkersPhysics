@@ -911,3 +911,94 @@ test('phone: the bottom controls do not sit on top of each other and fit the scr
     ];
     expect(report).toEqual([]);
 });
+
+// ── Star labels ─────────────────────────────────────────────────────────────
+// Until 2026-12-24 a label was 9 % of its distance wide, i.e. a ~6-7 px title
+// at every zoom, and nothing stopped labels drawing on top of each other
+// (two dozen stacked on the Sun in the Neighbourhood view). A title is now a
+// fixed pixel size and overlapping labels yield by priority.
+
+const LABEL_VIEWS = ['local', 'hood', 'arm', 'galaxy', 'universe'];
+
+/** Labels that are drawn solidly, and every pair of them whose text boxes overlap. */
+async function labelReport(page) {
+    return page.evaluate(() => {
+        const all = window.__galaxyMap.labelsOnScreen();
+        const cv = window.__galaxyMap.canvasRect();
+        const solid = all.filter(l => l.opacity > 0.5 &&
+            l.x1 > 0 && l.x0 < cv.width && l.y1 > 0 && l.y0 < cv.height);
+        const pairs = [];
+        for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
+            const a = solid[i], b = solid[j];
+            if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) pairs.push(a.id + '×' + b.id);
+        }
+        return { n: solid.length, minTitle: Math.min(...solid.map(l => l.titlePx)), pairs,
+                 ids: solid.map(l => l.id), fading: all.filter(l => l.opacity > 0.02 && l.opacity < 0.98 && !l.kept).length };
+    });
+}
+
+/** Wait until no label is still fading out. */
+async function labelsSettled(page) {
+    await settled(page);
+    await expect.poll(async () => (await labelReport(page)).fading, { timeout: 15000 }).toBe(0);
+}
+
+test('labels: readable and never on top of each other at every zoom level', async ({ page }) => {
+    const errors = watchErrors(page);
+    await loadMap(page);
+    for (const v of LABEL_VIEWS) {
+        await press(page, '#zoom-' + v);
+        await labelsSettled(page);
+        const r = await labelReport(page);
+        console.log(`MEASURE labels ${v}: ${r.n} drawn, title ${r.minTitle} px, ${r.pairs.length} overlapping`);
+        expect(r.n, v).toBeGreaterThanOrEqual(3);
+        expect(r.minTitle, v).toBeGreaterThanOrEqual(12);
+        expect(r.pairs, v).toEqual([]);
+    }
+    expect(errors).toEqual([]);
+});
+
+test('labels: the declutter is what keeps them apart (control: ?labeldeclutter=0 piles them up)', async ({ page }) => {
+    await loadMap(page, { url: '/galactic-map.html?labeldeclutter=0' });
+    await press(page, '#zoom-hood');
+    await labelsSettled(page);
+    const r = await labelReport(page);
+    expect(r.pairs.length).toBeGreaterThan(10);
+});
+
+test('labels: the selected object keeps its label, a label stands beside its star, and the switch hides them all', async ({ page }) => {
+    await loadMap(page);
+    await press(page, '#zoom-hood');
+    await labelsSettled(page);
+    // Pick a star whose label lost its place near the Sun.
+    const before = await labelReport(page);
+    const hidden = await page.evaluate(ids => {
+        const cat = window.__galaxyMap.catalog, sun = cat.find(s => s.id === 'sun').pos;
+        return cat.filter(s => s.hasLabel && s.pos && !s.isSstar && !ids.includes(s.id) &&
+            Math.hypot(s.pos[0] - sun[0], s.pos[1] - sun[1], s.pos[2] - sun[2]) < 20).map(s => s.id);
+    }, before.ids);
+    expect(hidden.length).toBeGreaterThan(0);
+    await page.evaluate(id => document.getElementById('li-' + id).click(), hidden[0]);
+    await labelsSettled(page);
+    const after = await page.evaluate(() => window.__galaxyMap.labelsOnScreen());
+    const sel = after.find(l => l.id === hidden[0]);
+    expect(sel, 'selected label drawn').toBeTruthy();
+    expect(sel.opacity).toBeGreaterThan(0.98);
+    expect(sel.titlePx).toBeGreaterThanOrEqual(16);
+    expect((await labelReport(page)).pairs).toEqual([]);
+
+    // Beside its star: the box starts just right of the star and is level with it.
+    const at = await page.evaluate(id => {
+        const cv = window.__galaxyMap.canvasRect();
+        const p = window.__galaxyMap.screenOf(id);
+        return { x: p.x - cv.left, y: p.y - cv.top };
+    }, hidden[0]);
+    expect(sel.x0 - at.x).toBeGreaterThan(0);
+    expect(sel.x0 - at.x).toBeLessThan(40);
+    expect(at.y).toBeGreaterThan(sel.y0 - 2);
+    expect(at.y).toBeLessThan(sel.y1 + 2);
+
+    await press(page, '#tog-labels');
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.__galaxyMap.labelsOnScreen().length)).toBe(0);
+});

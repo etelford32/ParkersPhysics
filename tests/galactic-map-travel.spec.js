@@ -215,12 +215,14 @@ test('Edge-on: no lens snap on the first frame, and leaving it restores the lens
 test('layers tied to one scale fade in; nothing appears in a single frame on the way to the Universe view', async ({ page }) => {
     await loadMap(page);
     await record(page, clickPreset, 'galaxy');
-    const ids = ['m31', 'm87', 'ton618'];
+    const ids = ['m31', 'm87', 'ton618', 'ic1101', 'ngc6240', 'saraswati', 'm51'];
     const frames = await record(page, clickPreset, 'universe', { watch: ids });
+    let shownAtEnd = 0;
     for (const id of ids) {
         const first = frames[0].watch[id], last = frames[frames.length - 1].watch[id];
-        expect(last.labelVisible, `${id} label shown at the Universe view`).toBe(true);
-        expect(last.labelOpacity).toBeCloseTo(1, 3);
+        // Labels are decluttered (2026-12-24): one that would overlap a
+        // higher-priority label stays hidden, so "shown" is counted below.
+        if (last.labelVisible && last.labelOpacity > 0.999) shownAtEnd++;
         expect(first.labelVisible && first.labelOpacity > 0.5, `${id} label not shown at the Galaxy view`).toBe(false);
         let step = 0;
         const alpha = (f) => (f.watch[id].labelVisible ? f.watch[id].labelOpacity : 0);
@@ -229,17 +231,19 @@ test('layers tied to one scale fade in; nothing appears in a single frame on the
         expect(step, `${id} label: largest opacity step in a frame`).toBeLessThan(0.15);
     }
 
+    expect(shownAtEnd, 'extragalactic labels shown at the Universe view').toBeGreaterThanOrEqual(3);
+
     // The Star labels switch holds at this scale too. Was broken until
     // 2026-12-24: the per-frame rule re-showed every extragalactic label.
     const shown = () => page.evaluate((dt) => {
         for (let i = 0; i < 3; i++) window.__step(dt);
         return window.__galaxyMap.state.layers.starLabels;
     }, FRAME_MS);
-    expect(await shown()).toBeGreaterThan(20);
+    expect(await shown()).toBeGreaterThan(10);   // decluttered: fewer than the catalogue holds
     await page.locator('#tog-labels').evaluate(el => el.click());
     expect(await shown()).toBe(0);
     await page.locator('#tog-labels').evaluate(el => el.click());
-    expect(await shown()).toBeGreaterThan(20);
+    expect(await shown()).toBeGreaterThan(10);   // decluttered: fewer than the catalogue holds
 });
 
 test('the place you fly to is in the clear part of the stage, not under a panel (control: ?safeframe=0)', async ({ page }) => {

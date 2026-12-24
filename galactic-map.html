@@ -4499,6 +4499,19 @@ window.__galaxyMap = {
             pos: s.pos3 ? s.pos3.toArray() : null,
         }));
     },
+    // Every star label drawn right now: its text box in CSS px of the canvas,
+    // title height in px and opacity (inert).
+    canvasRect() { const r = renderer.domElement.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; },
+    labelsOnScreen() {
+        const out = [];
+        for (const [id, l] of Object.entries(starLabels)) {
+            const r = l.userData.rect;
+            if (!r || !l.visible) continue;
+            out.push({ id, x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, titlePx: r.titlePx,
+                       opacity: l.material.opacity, kept: r.kept, selected: r.sel });
+        }
+        return out;
+    },
     // How large a catalogue object is drawn right now (scene units; inert).
     visualOf(id) {
         const m = starMeshes[id], g = starGlows[id], l = starLabels[id];
@@ -6700,6 +6713,28 @@ armDefs.forEach(a => {
 const starMeshes  = {};
 const starGlows   = {};
 const starLabels  = {};
+
+// ── Star labels: ONE size in screen pixels, decluttered ──────────────────
+// A label used to be 9 % of its distance wide whatever the lens or window,
+// i.e. a ~6-7 px title at every zoom, and nothing stopped labels drawing on
+// top of each other (two dozen stacked on the Sun in the Neighbourhood view).
+// Now the title is LABEL.titlePx CSS pixels tall at every zoom, the label
+// stands to the RIGHT of its star on screen, and where two would overlap the
+// lower-priority one fades out (selected, then the Sun, then catalogue size).
+// `?labeldeclutter=0` draws every label (the A/B and the gate's control).
+const LABEL = {
+    titlePx: 13, titlePxSelected: 16,   // CSS px of the title's font size
+    titleFont: 48, titleFontSelected: 56, // px in the label canvas
+    canvasH: 144,
+    anchorV: 0.79,       // sprite.center.y: the title's mid-height
+    gapPx: 5, padPx: 3,
+    fadeS: 0.14,
+    declutter: new URLSearchParams(location.search).get('labeldeclutter') !== '0',
+};
+const _lblV = new THREE.Vector3(), _lblFwd = new THREE.Vector3(),
+      _lblRight = new THREE.Vector3(), _lblUp = new THREE.Vector3();
+let _lblEntries = [], _lblLastT = 0;
+const _lblBlockers = [];   // screen boxes star labels must keep clear of
 const starSprites = {};
 
 // ── Selection ring + halo (one shared sprite pair, follows selected object) ──
@@ -7512,22 +7547,26 @@ CATALOG.forEach(s => {
         ctx.shadowBlur  = selected ? 6 : 4;
         ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 1;
         ctx.fillText(s.abbr, 12, 6);
+        let textW = ctx.measureText(s.abbr).width;
         // Type / subtitle
-        ctx.font = `${selected ? 30 : 28}px Segoe UI, sans-serif`;
+        ctx.font = `${selected ? 36 : 34}px Segoe UI, sans-serif`;
         ctx.fillStyle = selected ? 'rgba(190, 230, 255, 0.95)'
                                  : 'rgba(170, 155, 220, 0.82)';
         ctx.shadowBlur = 3;
-        ctx.fillText(s.type, 12, selected ? 70 : 64);
+        ctx.fillText(s.type, 12, selected ? 70 : 62);
+        textW = Math.max(textW, ctx.measureText(s.type).width);
         ctx.shadowColor = 'transparent';
+        // Share of the canvas the text really covers (the declutter's box).
+        return Math.min(1, (textW + 24) / LBL_W);
     }
     const lCanvas = document.createElement('canvas');
     lCanvas.width = LBL_W; lCanvas.height = LBL_H;
-    paintLabel(lCanvas, false);
+    const fracDefault = paintLabel(lCanvas, false);
     const lTex = new THREE.CanvasTexture(lCanvas);
 
     const lCanvasSel = document.createElement('canvas');
     lCanvasSel.width = LBL_W; lCanvasSel.height = LBL_H;
-    paintLabel(lCanvasSel, true);
+    const fracSelected = paintLabel(lCanvasSel, true);
     const lTexSel = new THREE.CanvasTexture(lCanvasSel);
 
     const label = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -7538,6 +7577,12 @@ CATALOG.forEach(s => {
     label.userData.texDefault  = lTex;
     label.userData.texSelected = lTexSel;
     label.userData.aspect      = LBL_H / LBL_W;
+    label.userData.fracDefault  = fracDefault;
+    label.userData.fracSelected = fracSelected;
+    label.userData.showA = 0;
+    // Anchored at its LEFT edge, level with the title's mid-height, so the
+    // name sits beside its star from every camera angle.
+    label.center.set(0, LABEL.anchorV);
     scene.add(label);
     starLabels[s.id] = label;
 });
@@ -10101,6 +10146,12 @@ function updateLabelScales() {
     // The Star labels switch. The per-frame rules below used to ignore it, so
     // extragalactic labels came back one frame after being switched off.
     const labelsOn = orbitFields['tog-labels'].checked;
+    camera.getWorldDirection(_lblFwd);
+    _lblRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    const _lblCw = renderer.domElement.clientWidth  || 1;
+    const _lblCh = renderer.domElement.clientHeight || 1;
+    const _lblWppK = 2 * Math.tan(camera.fov * Math.PI / 360) / _lblCh;
+    _lblEntries = [];
 
     CATALOG.forEach(s => {
         if (s.isHeader) return;
@@ -10160,19 +10211,32 @@ function updateLabelScales() {
         // 1.6× boost so it visually pops out of the surrounding field.
         const lbl  = starLabels[s.id];
         if (lbl) {
-            const distToObj = camera.position.distanceTo(s.pos3);
-            const isSel     = s.id === selectedId;
-            // Bumped from 0.055 → 0.090 so labels are readable at all zooms
-            const baseMul   = 0.090;
-            // For very close zoom (< 200 ly) give labels a small extra nudge
-            // because the surrounding glow halos are already large.
-            const closeBoost = camDist < 200 ? 1 + (200 - Math.max(camDist, 50)) / 600 : 1;
-            const selBoost   = isSel ? 1.65 : 1.0;
-            const lw         = distToObj * baseMul * closeBoost * selBoost;
-            const lh         = lw * (lbl.userData.aspect || 0.1875);
-            lbl.scale.set(lw, lh, 1);
-            const off = Math.max(drawR, baseGlow, minGlow) * 0.55 + lw * 0.04;
-            lbl.position.set(s.pos3.x + off, s.pos3.y + lh * 0.6, s.pos3.z);
+            const isSel = s.id === selectedId;
+            // World size of one CSS pixel at the label's depth.
+            const depth = _lblV.subVectors(s.pos3, camera.position).dot(_lblFwd);
+            const wpp   = Math.max(depth, 1e-9) * _lblWppK;
+            const hPx   = isSel ? LABEL.titlePxSelected * LABEL.canvasH / LABEL.titleFontSelected
+                                : LABEL.titlePx * LABEL.canvasH / LABEL.titleFont;
+            const wPx   = hPx / (lbl.userData.aspect || 0.1875);
+            lbl.scale.set(wPx * wpp, hPx * wpp, 1);
+            // Beside the star's drawn disc, to the right ON SCREEN.
+            const off = Math.max(drawR, glowR * 0.28) + LABEL.gapPx * wpp;
+            lbl.position.copy(s.pos3).addScaledVector(_lblRight, off);
+            lbl.userData.ruleA = (s.isSstar && !isSel && camDist >= 6) ? 0 : 1;
+            if (depth > camera.near) {
+                _lblV.copy(lbl.position).project(camera);
+                const ax = (_lblV.x * 0.5 + 0.5) * _lblCw, ay = (0.5 - _lblV.y * 0.5) * _lblCh;
+                const frac = isSel ? lbl.userData.fracSelected : lbl.userData.fracDefault;
+                _lblEntries.push({
+                    lbl, id: s.id, sel: isSel,
+                    pri: isSel ? 1e9 : s.id === 'sun' ? 1e8 : (s.size || 0) * 1e3 - _lblEntries.length,
+                    x0: ax, x1: ax + frac * wPx,
+                    y0: ay - (1 - LABEL.anchorV) * hPx, y1: ay + (0.70 - (1 - LABEL.anchorV)) * hPx,
+                    titlePx: isSel ? LABEL.titlePxSelected : LABEL.titlePx,
+                });
+            } else {
+                lbl.userData.ruleA = 0; lbl.userData.rect = null;
+            }
 
             // Selected label always rendered above neighbours
             lbl.renderOrder = isSel ? 5 : 0;
@@ -10189,8 +10253,7 @@ function updateLabelScales() {
                 const nearA     = 1 - ramp(camToObj, dSun * 0.26, dSun * 0.52);
                 const a = isSel ? 1 : Math.max(universeA, nearA);
                 // Selected intergalactic labels stay visible regardless of zoom
-                lbl.visible = labelsOn && a > 0.004;
-                lbl.material.opacity = a;
+                lbl.userData.ruleA = a;
             }
         }
 
@@ -10213,7 +10276,7 @@ function updateLabelScales() {
             if (mesh)  mesh.visible = bodyA > 0.5;      // the picking sphere
             fadeObject(glow, bodyA);
             fadeObject(gxSpr, bodyA);
-            if (lbl) { lbl.visible = labelsOn && labelA > 0.004; lbl.material.opacity = labelA; }
+            if (lbl) lbl.userData.ruleA = labelA;
 
             // Cap sprite size at 13k scene units so the now-sixteen cosmic-dawn
             // sprites don't merge at universe zoom (average radial separation
@@ -10244,7 +10307,7 @@ function updateLabelScales() {
             if (mesh)  mesh.visible = bodyA > 0.5;      // the picking sphere
             fadeObject(glow, bodyA);
             fadeObject(gxSpr, bodyA);
-            if (lbl) { lbl.visible = labelsOn && labelA > 0.004; lbl.material.opacity = labelA; }
+            if (lbl) lbl.userData.ruleA = labelA;
 
             // Cap sprite scale — these have intrinsically big "size" values
             // because they ARE big, but we shouldn't let any one structure
@@ -10258,6 +10321,37 @@ function updateLabelScales() {
                 if (cur > 11_000) glow.scale.setScalar(11_000);
             }
         }
+    });
+
+    // ── Declutter: highest priority first, a label that would overlap an
+    // accepted one fades out; every label eases, so nothing pops.
+    const nowT = performance.now();
+    const ldt  = Math.min(0.1, Math.max(0, (nowT - _lblLastT) / 1000));
+    _lblLastT  = nowT;
+    const k    = 1 - Math.exp(-ldt / LABEL.fadeS);
+    _lblEntries.sort((p, q) => q.pri - p.pri);
+    const kept = _lblBlockers.slice();
+    for (const e of _lblEntries) {
+        const u = e.lbl.userData;
+        let want = (u.ruleA > 0.004 && !u.ruleHide) ? 1 : 0;
+        const onScreen = e.x1 > 0 && e.x0 < _lblCw && e.y1 > 0 && e.y0 < _lblCh;
+        if (want && onScreen && LABEL.declutter) {
+            for (const r of kept) {
+                if (e.x0 < r.x1 + LABEL.padPx && e.x1 > r.x0 - LABEL.padPx &&
+                    e.y0 < r.y1 + LABEL.padPx && e.y1 > r.y0 - LABEL.padPx) { want = 0; break; }
+            }
+        }
+        if (want && onScreen) kept.push(e);
+        u.showA += (want - u.showA) * k;
+        if (Math.abs(want - u.showA) < 0.01) u.showA = want;
+        const a = u.ruleA * u.showA;
+        e.lbl.material.opacity = a;
+        e.lbl.visible = labelsOn && !u.ruleHide && a > 0.004;
+        u.rect = e; e.kept = !!want; e.opacity = a;
+    }
+    CATALOG.forEach(s => {       // behind the camera: no entry this frame
+        const l = starLabels[s.id];
+        if (l && l.userData.rect === null) { l.visible = false; l.userData.showA = 0; }
     });
 
     // ── Arm name labels ─────────────────────────────────────────
@@ -10599,7 +10693,8 @@ function updateSunOrbit(dt, camDistFromOrigin) {
     // The catalog Sun is fixed at the present-day heliocentric origin. Do not
     // render it as a second Sun while the galactic-scale simulation is visible.
     starMeshes.sun.visible = starGlows.sun.visible = !showOrbit;
-    starLabels.sun.visible = !showOrbit && showLabels;
+    starLabels.sun.userData.ruleHide = showOrbit;
+    if (!showOrbit) _lblBlockers.length = 0;
     if (showOrbit) {
         const { pos, vel } = state;
         const camDist = camera.position.distanceTo(pos);
@@ -10637,6 +10732,18 @@ function updateSunOrbit(dt, camDistFromOrigin) {
                     obj.position.copy(pos);
                     obj.scale.set(width, width / 3, 1);
                     obj.visible = showLabels;
+                    // The moving Sun's own label: star labels keep clear of it.
+                    _lblBlockers.length = 0;
+                    if (showLabels) {
+                        const v = _lblV.copy(obj.position).project(camera);
+                        if (v.z < 1) {
+                            const cw = renderer.domElement.clientWidth, ch = renderer.domElement.clientHeight;
+                            const hw = 0.035 * camDist / (camDist * 2 * Math.tan(camera.fov * Math.PI / 360) / ch);
+                            const cx = (v.x * 0.5 + 0.5) * cw + (0.5 - obj.center.x) * 2 * hw;
+                            const cy = (0.5 - v.y * 0.5) * ch - (0.5 - obj.center.y) * 2 * hw / 3;
+                            _lblBlockers.push({ x0: cx - hw, x1: cx + hw, y0: cy - hw / 3, y1: cy + hw / 3 });
+                        }
+                    }
                     break;
                 }
                 case 'trail': {
