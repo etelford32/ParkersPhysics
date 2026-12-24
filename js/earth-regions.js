@@ -169,6 +169,8 @@ export function formatAltitude(altKm) {
 /** "2.1 km/px" / "350 m/px". */
 export function formatScale(kmPerPx) {
     if (!Number.isFinite(kmPerPx) || kmPerPx <= 0) return '—';
+    if (kmPerPx < 0.0095) return `${(kmPerPx * 1000).toFixed(1)} m/px`;
+    if (kmPerPx < 0.1) return `${Math.round(kmPerPx * 1000)} m/px`;
     if (kmPerPx < 1) return `${Math.round(kmPerPx * 1000 / 10) * 10} m/px`;
     return `${kmPerPx < 10 ? kmPerPx.toFixed(1) : Math.round(kmPerPx)} km/px`;
 }

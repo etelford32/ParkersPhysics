@@ -114,10 +114,34 @@ export function drainageNetwork(h, w, box, { convergence = CONVERGENCE, inflow =
 }
 
 /**
- * Line width (texture px on a `size`-px canvas) for a segment: grows with log upstream area above
- * the threshold — a DISPLAY choice, stated in the readout as "width ∝ log upstream area".
+ * How wide a channel draining `areaKm2` is, in metres: the hydraulic-geometry
+ * form w = c·A^b (Leopold & Maddock's width–discharge law with discharge taken
+ * ∝ drainage area, i.e. no rainfall in the model). c, b are FROM MEMORY and
+ * `verified: false`: they put a 1 000 km² river at ~19 m and the Mississippi's
+ * 3·10⁶ km² at ~1 km — the right order, not a fit. The readout says "width ∝ √area".
  */
-export function segmentWidthPx(seg, minAreaKm2, size) {
-    const k = Math.log2(Math.max(1, seg.areaInsideKm2 / minAreaKm2));
-    return Math.max(1, size / 512) * (1 + 0.8 * k);
+export const RIVER_WIDTH = Object.freeze({ coefM: 0.6, exponent: 0.5, verified: false });
+export function riverWidthM(areaKm2) {
+    return RIVER_WIDTH.coefM * Math.max(0, areaKm2) ** RIVER_WIDTH.exponent;
+}
+
+/** Thinnest stroke actually drawn (texture px); thinner rivers keep this width and fade instead. */
+export const MIN_STROKE_PX = 0.75;
+
+/**
+ * Stroke for a segment on a texture whose pixel is `metresPerPx` of ground: the river's TRUE
+ * width, and below `MIN_STROKE_PX` a fixed thin line whose ALPHA carries what is left of the
+ * width (alpha is what the shader reads as "river"). The law it replaced was a DISPLAY width,
+ * (size/512)·(1 + 0.8·log₂(A/A_min)) texture px — independent of the ground a pixel covers, so
+ * on a coarse outer ring (8 km cells) a trunk drew tens of km wide: the blue veins over
+ * Oklahoma in the owner's 2026-12-20 screenshot (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B5).
+ */
+export function segmentStroke(seg, metresPerPx) {
+    const px = riverWidthM(seg.areaInsideKm2) / Math.max(1e-9, metresPerPx);
+    return px >= MIN_STROKE_PX ? { width: px, alpha: 1 } : { width: MIN_STROKE_PX, alpha: px / MIN_STROKE_PX };
+}
+
+/** Ground metres one texture pixel covers when a drainage result is painted on a `size`-px canvas. */
+export function riverMetresPerPx(result, size) {
+    return result.resolutionKm * 1000 * (result.cells - 1) / size;
 }

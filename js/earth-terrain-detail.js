@@ -24,6 +24,7 @@
 import { tileSampler } from './climalytix/terrain.js';
 import { sampleHeights, fillHeights } from './earth-dem-inset.js';
 import { slopeGradient } from './earth-terrain-light.js';
+import { landcoverSampler, materialSampler, WC_NONE } from './worldcover.js';
 
 /** Detail cells per mesh cell. 2 = the elevation tiles' own pixel (planDemZoom: pixel ≤ ½ cell). */
 export const DETAIL = 2;
@@ -66,7 +67,7 @@ export function detailHeights(box, tiles, { factor = DETAIL } = {}) {
     if (glo) r = fillHeights(latLon, sampleHeights(latLon, glo), aws);
     else if (aws) r = sampleHeights(latLon, aws);
     else { const n = latLon.length / 2; r = { h: new Float32Array(n), w: new Float32Array(n), valid: 0, n }; }
-    return { box: db, h: r.h, w: r.w, valid: r.valid, n: r.n };
+    return { box: db, h: r.h, w: r.w, valid: r.valid, n: r.n, latLon };
 }
 
 // ── half floats (the texture's storage; WebGL2 filters half floats linearly everywhere) ─────
@@ -100,18 +101,41 @@ export function fromHalf(b) {
 
 /**
  * The whole detail pass for one ring: heights → Climalytix slope → RGBA half-float texels
- * (gx, gy, weight, 1) in patch order (texture row 0 = SOUTH, which is what an un-flipped
+ * (gx, gy, weight, land cover) in patch order (texture row 0 = SOUTH, which is what an un-flipped
  * DataTexture's v = 0 is — the same orientation as aPatchUv).
  */
 export function detailTexture(box, tiles, { factor = DETAIL } = {}) {
     const d = detailHeights(box, tiles, { factor });
     const { grad, withSlope } = slopeGradient(d.h, d.w, d.box);
-    const n = d.n, tex = new Uint16Array(n * 4), one = toHalf(1);
+    // ALPHA = the land cover (plan 4.4, js/worldcover.js): wcAlpha(water fraction, coverage) —
+    // ≤ 1 the water fraction where WorldCover knows the ground, WC_NONE (2) where it does not
+    // (no tiles yet, open sea, or ?landcover=0), so the globe's own mask decides there.
+    const n = d.n, tex = new Uint16Array(n * 4), none = toHalf(WC_NONE);
+    const lc = tiles.wc?.length ? landcoverSampler(tiles.z, tileGetter(tiles.wc)) : null;
+    // The canopy BRDF's inputs (plan 4.4 slice 2): tree and snow/ice fractions, 8-bit, one texel
+    // per detail texel (R tree, G snow; B, A unused) — the terrain's ONE material texture.
+    const ms = tiles.wc?.length ? materialSampler(tiles.z, tileGetter(tiles.wc)) : null;
+    const mat = ms ? new Uint8Array(n * 4) : null;
+    let lcKnown = 0, lcWater = 0, lcTree = 0, lcSnow = 0;
     for (let k = 0; k < n; k++) {
         tex[4 * k] = toHalf(grad[3 * k]); tex[4 * k + 1] = toHalf(grad[3 * k + 1]);
-        tex[4 * k + 2] = toHalf(grad[3 * k + 2]); tex[4 * k + 3] = one;
+        tex[4 * k + 2] = toHalf(grad[3 * k + 2]);
+        if (lc) {
+            const a = lc(d.latLon[2 * k], d.latLon[2 * k + 1]);
+            tex[4 * k + 3] = toHalf(a);
+            if (a < 1.5) { lcKnown++; if (a > 0.5) lcWater++; }
+        } else tex[4 * k + 3] = none;
+        if (ms) {
+            const [tr, sn] = ms(d.latLon[2 * k], d.latLon[2 * k + 1]);
+            mat[4 * k] = Math.round(tr * 255); mat[4 * k + 1] = Math.round(sn * 255);
+            if (tr > 0.5) lcTree++;
+            if (sn > 0.5) lcSnow++;
+        }
     }
-    return { tex, size: d.box.segs + 1, cells: d.box.segs, valid: d.valid, n, withSlope };
+    // The heights themselves go back too: the finest rings' shadows are marched on them
+    // (js/earth-terrain-light.js detailHorizon, plan 4.2 slice 3).
+    return { tex, size: d.box.segs + 1, cells: d.box.segs, valid: d.valid, n, withSlope, h: d.h, w: d.w, box: d.box,
+        mat, landcover: lc ? { known: lcKnown, water: lcWater, tree: lcTree, snow: lcSnow } : null };
 }
 
 /**

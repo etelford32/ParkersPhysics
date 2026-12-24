@@ -42,11 +42,22 @@ const GIBS_BASE  = 'https://gibs.earthdata.nasa.gov/wmts/epsg4326/best';
 const TILE_PX    = 512;
 
 export const GIBS_LAYERS = Object.freeze({
-    // Daily true-colour imagery, ~250 m source resolution. VIIRS/SNPP has
-    // the best latency + fewest gaps of the corrected-reflectance family.
+    // Daily true-colour imagery, ~250 m source resolution, from VIIRS on NOAA-20.
+    // It was Suomi-NPP's VIIRS until 2026-12-20, when GIBS's own capabilities
+    // showed that layer ENDING on 2026-11-02 (and that day's tile over Oklahoma
+    // was 100 % black): its 'default' had drawn black ground ever since. NOAA-20
+    // and NOAA-21 both carried complete tiles for the previous day (measured
+    // 2026-12-20, 0 % black over Oklahoma) — NOAA-20 for its longer record.
     imagery: Object.freeze({
-        id: 'VIIRS_SNPP_CorrectedReflectance_TrueColor',
+        id: 'VIIRS_NOAA20_CorrectedReflectance_TrueColor',
         matrixSet: '250m', maxLevel: 8, ext: 'jpg', time: 'default',
+        // A daily SWATH layer: GIBS's 'default' time is its newest day, which is
+        // often TODAY and only partly imaged — unacquired ground is pure black JPEG.
+        // So it is asked for the last COMPLETE UTC day (`daily`, see layerTime) and
+        // its no-data pixels are masked out of the stitch (`noDataMask`, see
+        // maskNoData) so the base map shows through. Measured on production
+        // 2026-12-20 20:38 UTC: sunlit Oklahoma drew black (EARTHVIEW_TERRAIN_ZOOM_PLAN.md B1).
+        daily: true, noDataMask: true,
     }),
     // Static Blue Marble Next Generation — used by stitchGlobalBase() to
     // upgrade the 4K CDN base texture to an 8K composite.
@@ -86,8 +97,53 @@ export function tileSpanDeg(z)  { return 288 / 2 ** z; }
 export function tilesAcross(z)  { return Math.ceil(360 / tileSpanDeg(z)); }
 export function tilesDown(z)    { return Math.ceil(180 / tileSpanDeg(z)); }
 
-export function buildTileUrl(layer, z, row, col) {
-    return `${GIBS_BASE}/${layer.id}/default/${layer.time ?? 'default'}`
+/**
+ * The {Time} segment a layer is asked for. A `daily` swath layer gets the
+ * previous UTC day (YYYY-MM-DD) — the newest day that is fully imaged — never
+ * 'default', which GIBS resolves to a day still being filled in. Static layers
+ * keep their own `time` ('default').
+ */
+export function layerTime(layer, nowMs = Date.now(), daysBack = 1) {
+    if (!layer?.daily) return layer?.time ?? 'default';
+    const d = new Date(Math.floor(nowMs / 86_400_000) * 86_400_000 - daysBack * 86_400_000);
+    return d.toISOString().slice(0, 10);
+}
+
+/**
+ * How many days back a daily layer may reach when the newer day is not
+ * published yet (GIBS answers 404 for a day it does not have): yesterday, then
+ * the day before. An older day is a different picture and is not substituted.
+ */
+export const DAILY_FALLBACK_DAYS = 2;
+/** A day whose window is less imaged than this counts as a miss and the older
+ *  day is tried (the better-covered of the two is drawn). */
+export const MIN_DAY_COVERAGE = 0.05;
+
+/**
+ * Pure-black pixels are GIBS's NO DATA (unimaged swath gaps, tiles past the
+ * acquired area): make them transparent so the shader shows the base map there
+ * instead of black ground. Mutates an RGBA buffer in place; returns the share of
+ * pixels that carry data. Real imagery never reads this dark — a night or open
+ * ocean pixel in corrected reflectance is ≥ ~10 counts in some channel — and the
+ * ceiling allows a few JPEG-noise levels around the hard edge of a gap.
+ */
+export const NO_DATA_MAX = 6;
+export function maskNoData(data) {
+    let covered = 0;
+    const n = data.length >> 2;
+    for (let i = 0; i < data.length; i += 4) {
+        if (data[i] <= NO_DATA_MAX && data[i + 1] <= NO_DATA_MAX && data[i + 2] <= NO_DATA_MAX) {
+            data[i] = data[i + 1] = data[i + 2] = 0;
+            data[i + 3] = 0;
+        } else {
+            covered++;
+        }
+    }
+    return n ? covered / n : 0;
+}
+
+export function buildTileUrl(layer, z, row, col, nowMs = Date.now(), daysBack = 1) {
+    return `${GIBS_BASE}/${layer.id}/default/${layerTime(layer, nowMs, daysBack)}`
         + `/${layer.matrixSet}/${z}/${row}/${col}.${layer.ext ?? 'jpg'}`;
 }
 
@@ -174,7 +230,7 @@ async function fetchTileBitmap(url, signal) {
  */
 export async function stitchTiles({
     layer, z, rowMin, nRows, colStart, nCols,
-    signal = undefined, concurrency = 8, tileCache = null,
+    signal = undefined, concurrency = 8, tileCache = null, daysBack = 1,
 }) {
     const canvas = document.createElement('canvas');
     canvas.width  = nCols * TILE_PX;
@@ -196,7 +252,7 @@ export async function stitchTiles({
             const idx = cursor++;
             if (idx >= jobs.length) return;
             const { r, c, row, col } = jobs[idx];
-            const url = buildTileUrl(layer, z, row, col);
+            const url = buildTileUrl(layer, z, row, col, Date.now(), daysBack);
             try {
                 let bmp = tileCache?.get(url) ?? null;
                 if (!bmp) {
@@ -216,6 +272,16 @@ export async function stitchTiles({
             console.info('[DetailInset] tile stitch failed:', failed.message);
         }
         return null;
+    }
+    // No-data pixels become transparent (alpha = coverage). The canvas stores
+    // premultiplied colour, so they upload as (0,0,0,0) and the shader blends
+    // the texture PREMULTIPLIED (DETAIL_GLSL) — bilinear filtering across a gap
+    // edge then fades to the base map instead of through black.
+    canvas.coverage = 1;
+    if (layer.noDataMask && typeof ctx.getImageData === 'function') {
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        canvas.coverage = maskNoData(img.data);
+        if (canvas.coverage < 1) ctx.putImageData(img, 0, 0);
     }
     return canvas;
 }
@@ -298,6 +364,7 @@ export class EarthDetailInset {
             this._clear();
             return;
         }
+        plan.key += `@${layerTime(this._layer)}`;   // a new day is a new inset
         if (plan.key === this._liveKey || plan.key === this._wantKey) return;
 
         this._abort?.abort();
@@ -305,10 +372,23 @@ export class EarthDetailInset {
         this._abort   = ac;
         this._wantKey = plan.key;
 
-        const canvas = await stitchTiles({
-            layer: this._layer, ...plan,
-            signal: ac.signal, tileCache: this._cache,
-        });
+        // A daily layer whose newest day is not published yet (a 404) falls back
+        // one day at a time, up to DAILY_FALLBACK_DAYS; the readout prints the day drawn.
+        // A day whose tiles exist but are (almost) all unimaged is a miss too:
+        // measured 2026-12-21, the Front Range tile of 2026-12-20 was 0 % imaged while
+        // 12-19 was whole — keep stepping back, and keep the best-covered day found.
+        let canvas = null, daysBack = 1, best = null, bestDays = 1;
+        const lastDay = this._layer.daily ? DAILY_FALLBACK_DAYS : 1;
+        for (let d = 1; d <= lastDay; d++) {
+            const c = await stitchTiles({
+                layer: this._layer, ...plan,
+                signal: ac.signal, tileCache: this._cache, daysBack: d,
+            });
+            if (ac.signal.aborted || this._stopped) return;
+            if (c && (!best || (c.coverage ?? 1) > (best.coverage ?? 1))) { best = c; bestDays = d; }
+            if (c && !(this._layer.noDataMask && (c.coverage ?? 1) < MIN_DAY_COVERAGE)) break;
+        }
+        canvas = best; daysBack = bestDays;
         if (!canvas || ac.signal.aborted || this._stopped) return;
 
         this._liveKey = plan.key;
@@ -320,6 +400,8 @@ export class EarthDetailInset {
                 level:   plan.z,
                 key:     plan.key,
                 layerId: this._layer.id,
+                date:     layerTime(this._layer, Date.now(), daysBack),
+                coverage: canvas.coverage ?? 1,
             },
         }));
     }

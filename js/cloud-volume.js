@@ -247,12 +247,14 @@ void main() {
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-export const VOLUME_FRAG = /* glsl */`
-precision highp float;
-
+// ── THE CLOUD FIELD ──────────────────────────────────────────────────────────
+// Everything that defines WHERE the cloud is and how much light it stops:
+// uniforms, noise, the column, densityGeo/densityAt and sigmaScale. The march
+// (VOLUME_FRAG below) and the ground cloud-shadow map (js/cloud-shadow-map.js,
+// plan 4.3) both interpolate THIS string, so a shadow on the ground is cast by
+// the same field the sky draws — there is no second cloud model.
+export const CLOUD_FIELD_GLSL = /* glsl */`
 ${GEO_GLSL}
-
-varying vec3 vWorldPos;
 
 uniform sampler2D u_cloud_layers;   // R=low G=mid B=high A=precip  [0-1]
 uniform sampler2D u_satellite;      // R=cover  G=disc age code  B=IR top proxy  A=confidence
@@ -488,9 +490,17 @@ Column columnAt(vec3 nObj) {
 // The 'cheap' flag skips the detail octaves — used by the light march and by the
 // empty-space skip, where only "is there anything here" matters. This split
 // is the difference between ~48 and ~300 noise evaluations per pixel.
+// densityGeo is the field at an Earth-fixed unit direction and a REAL
+// altitude; densityAt (the march) only converts its exaggerated world
+// position to those two and calls it.
+float densityGeo(vec3 nObj, float altKm, Column col, bool cheap);
 float densityAt(vec3 pWorld, Column col, bool cheap) {
     float r     = length(pWorld);
     float altKm = altitudeKm(r);
+    if (altKm < VOL_BASE_KM || altKm > VOL_TOP_KM) return 0.0;
+    return densityGeo(rotateY(pWorld / r, -u_earth_rot), altKm, col, cheap);
+}
+float densityGeo(vec3 nObj, float altKm, Column col, bool cheap) {
     if (altKm < VOL_BASE_KM || altKm > VOL_TOP_KM) return 0.0;
 
     // Vertical coverage: each deck contributes over its own extent.
@@ -560,10 +570,9 @@ float densityAt(vec3 pWorld, Column col, bool cheap) {
     // cumulus crown.
     grad = mix(grad, 0.55, clamp(pHigh, 0.0, 1.0));
 
-    // Sampling direction in the Earth-fixed frame. Noise rides the SPHERE,
-    // never equirectangular UV — that is what keeps the poles free of the
-    // UV-stretch smear the decal shader had to fix the same way.
-    vec3 nObj = rotateY(pWorld / r, -u_earth_rot);
+    // Sampling direction in the Earth-fixed frame (nObj, from densityAt).
+    // Noise rides the SPHERE, never equirectangular UV — that is what keeps
+    // the poles free of the UV-stretch smear the decal shader had to fix.
 
     // FLOW MAP: two copies of the noise field, each displaced upstream by
     // its phase × period × wind (stronger aloft), cross-faded by u_flow.z.
@@ -649,6 +658,20 @@ float densityAt(vec3 pWorld, Column col, bool cheap) {
 float sigmaScale() {
     return u_density * 55.0 / max(u_r_top - u_r_base, 1e-5);
 }
+// The same extinction per PHYSICAL kilometre of path: a fully covered deck
+// reaches the same vertical optical depth whatever the drawn exaggeration,
+// and the ground shadow (which marches in real km) uses this one.
+float sigmaPerKm() {
+    return u_density * 55.0 / (VOL_TOP_KM - VOL_BASE_KM);
+}
+`;
+
+export const VOLUME_FRAG = /* glsl */`
+precision highp float;
+
+${CLOUD_FIELD_GLSL}
+
+varying vec3 vWorldPos;
 
 // ── Phase function ───────────────────────────────────────────────────────────
 // Dual-lobe Henyey-Greenstein: a strong forward lobe (the silver lining when

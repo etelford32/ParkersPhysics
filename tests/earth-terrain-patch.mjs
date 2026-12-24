@@ -142,6 +142,64 @@ const denverLevel = 71 / 255;
 assert(Math.max(0, denverLevel - 0.5) === 0 && denverLevel * TOPO_M_PER_UNIT > 1700,
     `control: Denver (${Math.round(denverLevel * TOPO_M_PER_UNIT)} m) was flat under the old sea level`);
 
+
+// ── RELATIVE TO CENTRE (plan 1.5): the GPU's float32 model-view product, emulated ────────────
+// The vertex shader forms modelView · position in float32. With ABSOLUTE positions (~1 R) and a
+// camera 300 m up, the ~1 R translation cancels against the ~1 R position and float32's 6e-8 R
+// steps (0.4–0.8 m) land on screen as pixels that jump as the camera moves. With positions
+// stored as offsets from the ring's centre (and the centre in the model matrix, composed in
+// float64 by three on the CPU) the product never sees the cancellation. Emulated here
+// operation by operation with Math.fround, against the float64 truth, over a camera gliding
+// 2 m in 1 cm steps; the absolute layout is the negative control.
+{
+    const f = Math.fround, R_M = 6371000;
+    const lat0 = 40, lon0 = -105, segs = 64, cell = 1 / 3600;
+    const A = buildPatchArrays({ latMin: lat0 - segs / 2 * cell, latMax: lat0 + segs / 2 * cell,
+        lonMinDeg: lon0 - segs / 2 * cell, lonSpanDeg: segs * cell, segs });
+    const nv = segs + 1, ci = (segs >> 1) * nv + (segs >> 1);
+    const C = [A.positions[3 * ci], A.positions[3 * ci + 1], A.positions[3 * ci + 2]];
+    const sub = (a, b) => a.map((x, k) => x - b[k]), add = (a, b) => a.map((x, k) => x + b[k]);
+    const sc = (a, s) => a.map((x) => x * s), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const nrm = (a) => sc(a, 1 / Math.hypot(...a));
+    const up = latLonToLocal(lat0, lon0), north = nrm(sub(latLonToLocal(lat0 + 1e-4, lon0), up)), east = cross(north, up);
+    // a camera 300 m up, looking 2 km north and down; the earth model rotated (GMST) by 1.234 rad
+    const th = 1.234, rot = (v) => [Math.cos(th) * v[0] + Math.sin(th) * v[2], v[1], -Math.sin(th) * v[0] + Math.cos(th) * v[2]];
+    const fy = 1 / Math.tan(20 * Math.PI / 180), H = 670;
+    // the vertices drawn: every 4th of the patch (the ground in view)
+    const pts = []; for (let q = 0; q < nv * nv; q += 4) pts.push([A.positions[3 * q], A.positions[3 * q + 1], A.positions[3 * q + 2]]);
+    function maxErrPx(rtc) {
+        const c = rtc ? C : [0, 0, 0];
+        let worst = 0;
+        for (let s = 0; s <= 200; s++) {
+            const eye = rot(add(sc(up, 1 + 300 / R_M), sc(east, s * 0.01 / R_M)));
+            const tgt = rot(add(add(sc(up, 1 - 100 / R_M), sc(north, 2000 / R_M)), sc(east, s * 0.01 / R_M)));
+            const zA = nrm(sub(eye, tgt)), xA = nrm(cross(rot(up), zA)), yA = cross(zA, xA);
+            // view·model in float64 (three on the CPU): rows xA, yA, zA; model = rotate, translate rot(c)
+            const mvRow = (ax) => { const r = [rot([1, 0, 0]), rot([0, 1, 0]), rot([0, 0, 1])].map((b) => dot(ax, b)); return [...r, dot(ax, sub(rot(c), eye))]; };
+            const M = [mvRow(xA), mvRow(yA), mvRow(zA)];
+            const M32 = M.map((r) => r.map(f));
+            for (const pAbs of pts) {
+                const p64 = sub(pAbs, c), p32 = p64.map(f);
+                const e64 = M.map((r) => r[0] * p64[0] + r[1] * p64[1] + r[2] * p64[2] + r[3]);
+                const e32 = M32.map((r) => f(f(f(f(r[0] * p32[0]) + f(r[1] * p32[1])) + f(r[2] * p32[2])) + r[3]));
+                if (e64[2] > -1e-7) continue;            // behind the camera
+                const sy64 = fy * e64[1] / -e64[2], sy32 = fy * e32[1] / -e32[2];
+                const sx64 = fy * e64[0] / -e64[2], sx32 = fy * e32[0] / -e32[2];
+                if (Math.abs(sy64) > 1 || Math.abs(sx64) > 2) continue;   // off screen
+                worst = Math.max(worst, Math.hypot(sx32 - sx64, sy32 - sy64) * H / 2);
+            }
+        }
+        return worst;
+    }
+    const rtcPx = maxErrPx(true), absPx = maxErrPx(false);
+    console.log(`  float32 placement error on screen, camera 300 m up gliding 2 m: centre-relative ${rtcPx.toFixed(4)} px, absolute ${absPx.toFixed(2)} px`);
+    assert(absPx > 0.5, 'control: absolute float32 positions put the ground half a pixel or more off, varying as the camera moves');
+    assert(rtcPx < 0.05, 'centre-relative positions hold every vertex within 0.05 px');
+    assert(/uniform vec3 u_center/.test(TERRAIN_VERT) && /vec3 dpos = position \+ gp \* disp;/.test(TERRAIN_VERT) && !/position \* \(1\.0 \+ disp\)/.test(TERRAIN_VERT),
+        'TERRAIN_VERT never forms the ~1 R absolute position for the final transform');
+}
+
 if (process.exitCode) {
     console.error('\nearth-terrain-patch: FAILED');
 } else {
