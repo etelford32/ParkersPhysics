@@ -1705,6 +1705,7 @@ import './js/live-status-bar.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { initScaleNav, navigateTo } from './js/scale-nav.js';
+import { planFlight, linearFlight, smootherstep } from './js/galaxy-flight.js';
 
 // ── S-star WASM orbital propagator (Rust → WebAssembly) ─────────────────────
 // Provides real-time Keplerian + 1PN Schwarzschild orbital propagation for
@@ -4458,6 +4459,8 @@ let currentZoom = 'galaxy';
 // headless, so a still is framed through the page's own camera and flights.
 window.__galaxyMap = {
     camera, controls, flyTo, flyToPos, ZOOM_PRESETS,
+    get lastFlight() { return lastFlight; },
+    get safeFrame() { return { ...safeFrame }; },
     get sunOrbit() {
         return {
             epochMyr: simGalacticYr, playing: liveMode,
@@ -4496,6 +4499,19 @@ window.__galaxyMap = {
             pos: s.pos3 ? s.pos3.toArray() : null,
         }));
     },
+    // How large a catalogue object is drawn right now (scene units; inert).
+    visualOf(id) {
+        const m = starMeshes[id], g = starGlows[id], l = starLabels[id];
+        if (!m) return null;
+        return {
+            meshR: m.userData.baseR * m.scale.x, meshVisible: m.visible,
+            glowR: g ? g.scale.x : null, glowVisible: !!g?.visible,
+            labelW: l ? l.scale.x : null, labelVisible: !!l?.visible,
+            labelOpacity: l ? l.material.opacity : null,
+            camDist: camera.position.distanceTo(m.getWorldPosition(new THREE.Vector3())),
+            fov: camera.fov,
+        };
+    },
     // Where a catalogue object is drawn right now, in CSS pixels of the page.
     screenOf(id) {
         const m = starMeshes[id];
@@ -4527,18 +4543,55 @@ const peakPulse = (t, p) => {
     return 0.5 + 0.5 * Math.cos(Math.PI * ((t - p) / Math.max(1 - p, 1e-6)));
 };
 
-function flyToPos(camPos, lookAt, duration = 1400) {
+// ── Camera flights ───────────────────────────────────────────────────────
+// The path is js/galaxy-flight.js (PURE, node-gated): distance in ln D,
+// direction in spherical angles, the target at constant ON-SCREEN speed, and a
+// duration that grows with the work. Straight lines in space (the path until
+// 2026-12-24) put a whole change of scale into a few frames — Universe → Local
+// zoomed ×2.29 and turned 22° in ONE frame. `?flight=linear` is that path,
+// kept as the A/B and the browser gate's negative control.
+const FLIGHT_LINEAR = new URLSearchParams(location.search).get('flight') === 'linear';
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+let lastFlight = null;   // what the last flight planned (read by the test hook)
+function planCameraFlight(camPos, lookAt, minMs, exactMs = null) {
+    const q = {
+        p0: camera.position.toArray(), t0: controls.target.toArray(),
+        p1: camPos.toArray(), t1: lookAt.toArray(), minMs, exactMs,
+    };
+    const plan = FLIGHT_LINEAR ? linearFlight(q) : planFlight(q);
+    lastFlight = { durationMs: plan.durationMs, efolds: plan.efolds, screens: plan.screens,
+                   swingRad: plan.swingRad, hump: plan.hump, linear: FLIGHT_LINEAR };
+    return plan;
+}
+
+// duration is a MINIMUM (a long change of scale takes longer) unless
+// opts.exact — the ± buttons' short dolly.
+function flyToPos(camPos, lookAt, duration = 1400, opts = {}) {
     if (flyRaf) { cancelAnimationFrame(flyRaf); flyRaf = null; }
     autoOrbit = null;
-    const startCam  = camera.position.clone();
-    const startLook = controls.target.clone();
+    const plan = planCameraFlight(camPos, lookAt, duration, opts.exact ? duration : null);
+    // A flight may start inside a cinematic one (rolled camera, breathing
+    // lens) or from Edge-on's telephoto: every flight lands upright on the
+    // page's own lens. Before, Edge-on left its 36° lens on every later view.
+    const startFov = camera.fov, endFov = adaptiveFovV();
+    const startUp  = camera.up.clone();
+    const fixLens  = Math.abs(startFov - endFov) > 1e-6;
+    const fixUp    = startUp.distanceToSquared(WORLD_UP) > 1e-12;
     const t0 = performance.now();
 
     function step(now) {
-        const raw  = Math.min((now - t0) / duration, 1);
-        const ease = easeInOutCubic(raw);
-        camera.position.lerpVectors(startCam,  camPos, ease);
-        controls.target.lerpVectors(startLook, lookAt, ease);
+        const raw = Math.min((now - t0) / plan.durationMs, 1);
+        const at  = plan.sample(raw);
+        camera.position.fromArray(at.pos);
+        controls.target.fromArray(at.target);
+        if (fixLens) {
+            camera.fov = raw < 1 ? startFov + (endFov - startFov) * smootherstep(raw) : endFov;
+            camera.updateProjectionMatrix();
+        }
+        if (fixUp) {
+            if (raw < 1) camera.up.lerpVectors(startUp, WORLD_UP, smootherstep(raw)).normalize();
+            else camera.up.copy(WORLD_UP);
+        }
         controls.update();
         flyRaf = raw < 1 ? requestAnimationFrame(step) : null;
     }
@@ -4564,15 +4617,20 @@ function flyToCinematic(camPos, lookAt, opts = {}) {
     const startUp   = camera.up.clone();
 
     const duration  = opts.duration ?? 3500;
-    const via       = opts.via ?? null;
+    // The swing "high above the disk, then down into the plane" is what the
+    // spherical path does by itself, at a steady zoom; the Bézier waypoint,
+    // the lens snapping to fovStart on the first frame and the position
+    // shake belong to the old straight-line path only (?flight=linear).
+    const plan      = planCameraFlight(camPos, lookAt, duration, duration);
+    const via       = FLIGHT_LINEAR ? (opts.via ?? null) : null;
     const viaT      = opts.viaT ?? 0.45;
-    const fovStart  = opts.fovStart ?? startFov;
+    const fovStart  = FLIGHT_LINEAR ? (opts.fovStart ?? startFov) : startFov;
     const fovPeak   = opts.fovPeak  ?? null;
     const fovEnd    = opts.fovEnd   ?? fovStart;
     const fovPeakT  = opts.fovPeakT ?? 0.55;
     const rollDeg   = opts.rollPeakDeg ?? 0;
     const rollT     = opts.rollPeakT ?? 0.55;
-    const shake     = opts.shake ?? 0;
+    const shake     = FLIGHT_LINEAR ? (opts.shake ?? 0) : 0;
 
     // Precompute via-control: build a quadratic-Bezier tangent that passes
     // CLOSE to the via waypoint at parameter viaT.
@@ -4594,8 +4652,13 @@ function flyToCinematic(camPos, lookAt, opts = {}) {
         const raw  = Math.min((now - t0) / duration, 1);
         const ease = easeInOutQuint(raw);
 
-        // Position interpolation — bezier if a waypoint was supplied
-        if (bezierMid) {
+        // Position interpolation — the planned path; bezier / straight line
+        // only on the legacy A/B.
+        if (!FLIGHT_LINEAR) {
+            const at = plan.sample(raw);
+            camera.position.fromArray(at.pos);
+            controls.target.fromArray(at.target);
+        } else if (bezierMid) {
             const u = ease;
             const oneMinusU = 1 - u;
             const a = startCam.clone().multiplyScalar(oneMinusU * oneMinusU);
@@ -4605,7 +4668,7 @@ function flyToCinematic(camPos, lookAt, opts = {}) {
         } else {
             camera.position.lerpVectors(startCam, camPos, ease);
         }
-        controls.target.lerpVectors(startLook, lookAt, easeInOutCubic(raw));
+        if (FLIGHT_LINEAR) controls.target.lerpVectors(startLook, lookAt, easeInOutCubic(raw));
 
         // FOV breath — peaks at fovPeakT
         if (fovPeak !== null) {
@@ -5454,6 +5517,35 @@ const galacticWarp = (function buildGalacticWarp() {
 // ══════════════════════════════════════════════════════════════════════════
 //  BACKGROUND STARFIELD (distant/background stars)
 // ══════════════════════════════════════════════════════════════════════════
+// A PointsMaterial with no map draws SQUARES, and with size attenuation a
+// point near the camera has no upper size: flying past one put grey squares
+// tens of pixels wide on screen (seen at Sirius and at Sgr A*). softPoints
+// gives it a round soft-edged sprite and a ceiling in pixels.
+let _softDot = null;
+function softPoints(mat, maxPx) {
+    if (!_softDot) {
+        const c = document.createElement('canvas');
+        c.width = c.height = 64;
+        const g = c.getContext('2d');
+        const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.45, 'rgba(255,255,255,0.75)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 64, 64);
+        _softDot = new THREE.CanvasTexture(c);
+    }
+    mat.map = _softDot;
+    const cap = (maxPx * Math.min(window.devicePixelRatio || 1, 2)).toFixed(1);
+    mat.onBeforeCompile = (shader) => {
+        const anchor = '#include <logdepthbuf_vertex>';
+        if (!shader.vertexShader.includes(anchor)) throw new Error('softPoints: points shader anchor moved');
+        shader.vertexShader = shader.vertexShader.replace(anchor, 'gl_PointSize = min(gl_PointSize, ' + cap + ');\n' + anchor);
+    };
+    mat.customProgramCacheKey = () => 'softPoints:' + cap;
+    return mat;
+}
+
 (function buildStarfield() {
     const N   = 6000;
     const pos = new Float32Array(N * 3);
@@ -5475,10 +5567,10 @@ const galacticWarp = (function buildGalacticWarp() {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.PointsMaterial({
+    const mat = softPoints(new THREE.PointsMaterial({
         vertexColors: true, size: 120, sizeAttenuation: true,
         transparent: true, opacity: 0.45, depthWrite: false,
-    });
+    }), 4);
     scene.add(new THREE.Points(geo, mat));
 })();
 
@@ -7961,12 +8053,12 @@ function updateSstarPositions(dt) {
     const streamGeo = new THREE.BufferGeometry();
     streamGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     streamGeo.setAttribute('color',    new THREE.BufferAttribute(colors, 3));
-    const streamMat = new THREE.PointsMaterial({
+    const streamMat = softPoints(new THREE.PointsMaterial({
         size: 800, vertexColors: true,
         transparent: true, opacity: 0.28,
         depthWrite: false, blending: THREE.AdditiveBlending,
         sizeAttenuation: true,
-    });
+    }), 10);
     scene.add(new THREE.Points(streamGeo, streamMat));
 })();
 
@@ -9223,11 +9315,11 @@ const universeGuides = [];   // mesh objects toggled by camera distance
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.PointsMaterial({
+    const mat = softPoints(new THREE.PointsMaterial({
         vertexColors: true, size: 280, sizeAttenuation: true,
         transparent: true, opacity: 0.34, depthWrite: false,
         blending: THREE.AdditiveBlending,
-    });
+    }), 8);
     const web = new THREE.Points(geo, mat);
     web.visible = false;
     scene.add(web);
@@ -9750,7 +9842,7 @@ document.getElementById('igm-back-btn').addEventListener('click',  () => { setIg
                                           offset.length() * factor));
         offset.setLength(newDist);
         const dest = tgt.clone().add(offset);
-        flyToPos(dest, tgt, 320);
+        flyToPos(dest, tgt, 320, { exact: true });
     }
 
     zin.addEventListener('click',  () => dolly(0.6));
@@ -10006,6 +10098,9 @@ function updateCoordDisplay() {
 // ══════════════════════════════════════════════════════════════════════════
 function updateLabelScales() {
     const camDist = Math.max(1, camera.position.distanceTo(controls.target));
+    // The Star labels switch. The per-frame rules below used to ignore it, so
+    // extragalactic labels came back one frame after being switched off.
+    const labelsOn = orbitFields['tog-labels'].checked;
 
     CATALOG.forEach(s => {
         if (s.isHeader) return;
@@ -10086,10 +10181,16 @@ function updateLabelScales() {
             // Show them in universe view or when the camera is near the object itself
             if (s.isIntergalactic) {
                 const camToObj = camera.position.distanceTo(s.pos3);
-                const nearObj  = camToObj < s.pos3.distanceTo(SUN3) * 0.4;
-                const universeView = camDist > 200000;
+                const dSun     = s.pos3.distanceTo(SUN3);
+                // Fades in over 150–210 kly of camera distance, or on the
+                // approach to the object (both were switches: 27 labels
+                // appeared in one frame on the way to the Universe view).
+                const universeA = ramp(camDist, 150000, 210000);
+                const nearA     = 1 - ramp(camToObj, dSun * 0.26, dSun * 0.52);
+                const a = isSel ? 1 : Math.max(universeA, nearA);
                 // Selected intergalactic labels stay visible regardless of zoom
-                lbl.visible = isSel || nearObj || universeView;
+                lbl.visible = labelsOn && a > 0.004;
+                lbl.material.opacity = a;
             }
         }
 
@@ -10103,13 +10204,16 @@ function updateLabelScales() {
         //   • Labels suppressed unless deeply zoomed out OR closely approached.
         if (s.isCosmicDawn) {
             const camToObj   = camera.position.distanceTo(s.pos3);
-            const universeV  = camDist > 100_000;
-            const closeApp   = camToObj < 50_000;
-            const visible    = universeV || closeApp;
-            if (mesh)  mesh.visible  = visible;
-            if (glow)  glow.visible  = visible;
-            if (gxSpr) gxSpr.visible = visible;
-            if (lbl)   lbl.visible   = visible && (camDist > 180_000 || closeApp);
+            // Faded, not switched (see fadeObject): the shell used to appear
+            // in one frame at 100 kly and its labels at 180 kly.
+            const closeA  = 1 - ramp(camToObj, 44_000, 56_000);
+            const bodyA   = Math.max(ramp(camDist, 88_000, 116_000), closeA);
+            const labelA  = Math.max(ramp(camDist, 160_000, 205_000), closeA);
+            const visible = bodyA > 0.004;
+            if (mesh)  mesh.visible = bodyA > 0.5;      // the picking sphere
+            fadeObject(glow, bodyA);
+            fadeObject(gxSpr, bodyA);
+            if (lbl) { lbl.visible = labelsOn && labelA > 0.004; lbl.material.opacity = labelA; }
 
             // Cap sprite size at 13k scene units so the now-sixteen cosmic-dawn
             // sprites don't merge at universe zoom (average radial separation
@@ -10133,13 +10237,14 @@ function updateLabelScales() {
         // when the camera is within ~80k of the object itself.
         if (s.isLargest) {
             const camToObj  = camera.position.distanceTo(s.pos3);
-            const universeV = camDist > 90_000;
-            const closeApp  = camToObj < 80_000;
-            const visible   = universeV || closeApp;
-            if (mesh)  mesh.visible  = visible;
-            if (glow)  glow.visible  = visible;
-            if (gxSpr) gxSpr.visible = visible;
-            if (lbl)   lbl.visible   = visible && (camDist > 170_000 || closeApp);
+            const closeA  = 1 - ramp(camToObj, 72_000, 88_000);
+            const bodyA   = Math.max(ramp(camDist, 80_000, 106_000), closeA);
+            const labelA  = Math.max(ramp(camDist, 150_000, 195_000), closeA);
+            const visible = bodyA > 0.004;
+            if (mesh)  mesh.visible = bodyA > 0.5;      // the picking sphere
+            fadeObject(glow, bodyA);
+            fadeObject(gxSpr, bodyA);
+            if (lbl) { lbl.visible = labelsOn && labelA > 0.004; lbl.material.opacity = labelA; }
 
             // Cap sprite scale — these have intrinsically big "size" values
             // because they ARE big, but we shouldn't let any one structure
@@ -10242,6 +10347,31 @@ window.addEventListener('orientationchange', () => {
 // ══════════════════════════════════════════════════════════════════════════
 const clock = new THREE.Clock();
 let t = 0;
+
+// ── Fades for layers that belong to one range of scales ──────────────────
+// These used to switch on and off at a camera distance, so a flight through
+// the threshold popped whole layers in one frame (27 labels at once on the
+// way to the Universe view). ramp() is a smoothstep; fadeObject scales every
+// material's own opacity and hides the object only at zero.
+function ramp(x, lo, hi) {
+    const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
+    return t * t * (3 - 2 * t);
+}
+function fadeObject(obj, a) {
+    if (!obj) return;
+    if (obj.userData._fadeA === a) return;
+    obj.userData._fadeA = a;
+    obj.visible = a > 0.004;
+    if (!obj.visible) return;
+    obj.traverse(o => {
+        const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+        for (const m of mats) {
+            if (m.userData._fadeBase === undefined) m.userData._fadeBase = m.opacity;
+            m.transparent = true;
+            m.opacity = m.userData._fadeBase * a;
+        }
+    });
+}
 
 function animate() {
     requestAnimationFrame(animate);
@@ -10376,18 +10506,18 @@ function animate() {
     // ── Universe-scale reference guides (LG / Laniakea / Cosmic Dawn rings
     //    + cosmic-web filament background) — universe view only.
     {
-        const showGuides = camDistFromOrigin > 90000;
-        universeGuides.forEach(o => { o.visible = showGuides; });
+        const a = ramp(camDistFromOrigin, 85000, 115000);
+        universeGuides.forEach(o => fadeObject(o, a));
     }
 
     // ── Decade rings (10 kly · 100 kly · 1 Mly · ... · 10 Gly).  Each ring
     //    appears only when the camera is within a useful range of it: too
     //    close → ring is bigger than the view; too far → ring is a tiny dot.
     decadeGuides.forEach(({ ring, lbl, sceneR }) => {
-        const v = camDistFromOrigin > sceneR * 0.30
-               && camDistFromOrigin < sceneR * 8.0;
-        ring.visible = v;
-        lbl.visible  = v;
+        const a = ramp(camDistFromOrigin, sceneR * 0.27, sceneR * 0.36)
+                * (1 - ramp(camDistFromOrigin, sceneR * 6.5, sceneR * 8.0));
+        fadeObject(ring, a);
+        fadeObject(lbl, a);
     });
 
     // ── Constellation lines + labels — local-sky feature, fade in/out by
@@ -10426,12 +10556,13 @@ function animate() {
     }
 
     // ── M31 trajectory: show only in universe view ────────────────
-    const showTraj = camDistFromOrigin > 200000;
-    m31TrajObjects.forEach(o => { o.visible = showTraj; });
+    const trajAlpha = ramp(camDistFromOrigin, 170000, 220000);
+    m31TrajObjects.forEach(o => fadeObject(o, trajAlpha));
 
     // ── Scale-break label: show at galaxy/universe zoom only ──────
     if (scaleBreakLabelSprite) {
-        scaleBreakLabelSprite.visible = camDistFromOrigin > 40000 && camDistFromOrigin < 700000;
+        fadeObject(scaleBreakLabelSprite, ramp(camDistFromOrigin, 36000, 46000)
+            * (1 - ramp(camDistFromOrigin, 640000, 720000)));
     }
 
     // ── Sun's orbit around Sgr A* — animated marker, trail, vel arrow ──
@@ -10442,6 +10573,7 @@ function animate() {
 
     updateLabelScales();
     updateCoordDisplay();
+    tickSafeFrame(dt);
     renderer.render(scene, camera);
 }
 
@@ -11077,6 +11209,62 @@ document.getElementById('zoom-solar-system').addEventListener('click', () => nav
     new MutationObserver(publish).observe(document.body, { childList: true });
     window.addEventListener('resize', publish);
 })();
+
+// ── SAFE FRAME ───────────────────────────────────────────────────────────
+// The canvas runs full-bleed under the panels, so the middle of the canvas
+// is not the middle of what you can see: at 1280×720 a flight's destination
+// landed underneath the Tour panel. The projection's principal point is moved
+// to the centre of the rectangle the docked panels leave clear
+// (camera.setViewOffset — picking and screenOf read the same projection, so
+// nothing else changes). The rectangle is MEASURED from the panels' live
+// boxes: a panel dragged away from its edge, hidden or minimised stops
+// counting. `?safeframe=0` is the A/B.
+const safeFrame = { on: new URLSearchParams(location.search).get('safeframe') !== '0',
+                    x: 0, y: 0, tx: 0, ty: 0, w: 0, h: 0, tick: 0, clear: null };
+function measureSafeFrame() {
+    const cr = renderer.domElement.getBoundingClientRect();
+    const w = cr.width, h = cr.height;
+    let left = 0, right = w, top = 0, bottom = h;
+    const box = (id) => {
+        const el = document.getElementById(id);
+        if (!el || getComputedStyle(el).display === 'none') return null;
+        const r = el.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) return null;
+        return { l: r.left - cr.left, r: r.right - cr.left, t: r.top - cr.top, b: r.bottom - cr.top };
+    };
+    // A column on the left / right edge, a bar along the bottom / top edge.
+    for (const id of ['hud', 'sun-time-panel', 'coord-display']) {
+        const b = box(id);
+        if (!b) continue;
+        if (w > 600 && b.l < w * 0.12 && b.r < w * 0.45) left = Math.max(left, b.r);
+        else if (w <= 600 && b.t < h * 0.12 && b.b < h * 0.45) top = Math.max(top, b.b);
+    }
+    const side = box('sidebar');
+    if (side && w > 600 && side.r > w * 0.88 && side.l > w * 0.55) right = Math.min(right, side.l);
+    for (const id of ['zoom-bar', 'tour-panel', 'sun-time-mini']) {
+        const b = box(id);
+        if (b && b.t > h * 0.40 && b.b > h * 0.60) bottom = Math.min(bottom, b.t);
+    }
+    // Too little left to matter: use the whole canvas.
+    if (right - left < w * 0.3 || bottom - top < h * 0.3) { left = 0; right = w; top = 0; bottom = h; }
+    safeFrame.clear = { left, right, top, bottom };
+    safeFrame.tx = safeFrame.on ? w / 2 - (left + right) / 2 : 0;
+    safeFrame.ty = safeFrame.on ? h / 2 - (top + bottom) / 2 : 0;
+}
+function tickSafeFrame(dt) {
+    if (safeFrame.tick-- <= 0) { measureSafeFrame(); safeFrame.tick = 20; }
+    const w = W(), h = H();
+    // Ease on time, not per frame; snap when close.
+    const k = 1 - Math.exp(-Math.min(dt, 0.1) / 0.18);
+    let x = safeFrame.x + (safeFrame.tx - safeFrame.x) * k;
+    let y = safeFrame.y + (safeFrame.ty - safeFrame.y) * k;
+    if (Math.abs(safeFrame.tx - x) < 0.25) x = safeFrame.tx;
+    if (Math.abs(safeFrame.ty - y) < 0.25) y = safeFrame.ty;
+    if (x === safeFrame.x && y === safeFrame.y && w === safeFrame.w && h === safeFrame.h) return;
+    safeFrame.x = x; safeFrame.y = y; safeFrame.w = w; safeFrame.h = h;
+    if (x === 0 && y === 0) camera.clearViewOffset();
+    else camera.setViewOffset(w, h, x, y, w, h);
+}
 
 animate();
 console.log('%c[Galactic Map · Celestial Simulator]', 'color:#a060ff;font-weight:bold;font-size:13px');

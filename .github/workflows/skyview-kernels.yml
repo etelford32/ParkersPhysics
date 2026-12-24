@@ -49,6 +49,8 @@ on:
       - 'js/outer-planets.js'
       - 'js/earth-orbit.js'
       - 'tests/skyview-*.mjs'
+      - 'js/galaxy-flight.js'
+      - 'tests/galaxy-flight.mjs'
       - 'js/orrery-planets.js'
       - 'tests/orrery-planets.mjs'
       - 'tests/horizons-params.mjs'
@@ -80,6 +82,8 @@ jobs:
         run: node tests/skyview-predict.mjs
       - name: catalogue (drift vs galactic-map.html, map star positions)
         run: node tests/skyview-catalog.mjs
+      - name: Galaxy Map camera flights (steady zoom, straight line as control)
+        run: node tests/galaxy-flight.mjs
       - name: orrery planet placement (vs Astronomy Engine fixture)
         run: node tests/orrery-planets.mjs
       - name: Horizons query parameters (REF_PLANE, never REF_FRAME)
