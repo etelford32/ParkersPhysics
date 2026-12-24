@@ -5208,7 +5208,10 @@ function _setCloudQuality(q) {
     // Cloud shadows on the ground ride the same tier gate as the cloud
     // relief/self-shadow pass — they're embellishment, and the tier where
     // pixels are already being sacrificed is not where to spend 6 taps.
-    earthU.u_cloud_shadow.value = q > 0.83 ? 1 : 0;
+    // 2026-12-24: from the mid tier up (it was the top tier only) — the
+    // shadow is what seats a cloud on the ground it is over, and the march
+    // itself stays live at this tier (EARTHVIEW_VISUAL_DIALIN_PLAN.md §4.3).
+    earthU.u_cloud_shadow.value = q > 0.45 ? 1 : 0;
     // Volumetric march budget rides the same tier. `cloudVolumeU` is a var
     // hoisted from the block below — undefined on the init-time call.
     if (cloudVolumeU) {
@@ -5734,6 +5737,7 @@ var cloudShellMeshes = null;
 var cloudVolumeMesh = null;
 var cloudVolumeU    = null;
 var cloudVolumeCompositor = null;
+var _cloudAccKey = [0, 0, 0, 0, 0, 0];   // last frame's Sun / spin / exaggeration / clock (frame accumulation)
 {
     cloudVolumeU = createVolumeUniforms(SUN_EQ.clone());
     // Share the live data entries — NOT copies.
@@ -5753,6 +5757,10 @@ var cloudVolumeCompositor = null;
     cloudVolumeU.u_wind         = cloudU.u_wind;
     cloudVolumeU.u_wind_max     = cloudU.u_wind_max;
     cloudVolumeU.u_sat_weight   = cloudU.u_sat_weight;
+    // The 2026-12 look (js/cloud-volume.js LOOK): lamp light under cloud
+    // reads the surface's own night map and Lights switch — one entry each.
+    cloudVolumeU.u_night        = earthU.u_night;
+    cloudVolumeU.u_city_lights  = earthU.u_city_lights;
     cloudVolumeMesh = createVolumeMesh(cloudVolumeU);
     if (!GEO_SEAMLESS_ON) { delete cloudVolumeMesh.material.defines.GEO_SEAMLESS; cloudVolumeMesh.material.needsUpdate = true; }
     cloudVolumeMesh.visible = false;
@@ -5765,11 +5773,67 @@ var cloudVolumeCompositor = null;
     const resParam = Number(new URLSearchParams(location.search).get('cloud_res'));
     cloudVolumeCompositor = new VolumeCompositor(renderer, cloudVolumeMesh, {
         scale: Number.isFinite(resParam) && resParam > 0 ? resParam : 0.5,
+        // The march's jitter is integrated while the view holds still
+        // (`?cloudacc=0` shows each frame as marched — the A/B).
+        accumulate: new URLSearchParams(location.search).get('cloudacc') !== '0',
     });
     cloudVolumeCompositor.quad.renderOrder = 3.0;
     scene.add(cloudVolumeCompositor.quad);
 }
 
+// ── The cloud look (js/cloud-volume.js LOOK, js/cloud-light.js) ──────────────
+// `?cloudlook=legacy` is the march as it was drawn until 2026-12-24: the A/B
+// and the image gate's negative control. window.__cloudLook is the same
+// switch for tests and the console.
+if (cloudVolumeU && new URLSearchParams(location.search).get('cloudlook') === 'legacy') {
+    cloudVolumeU.u_look.value = 0;
+}
+window.__cloudLook = {
+    set: (on) => { cloudVolumeU.u_look.value = on ? 1 : 0; cloudVolumeCompositor?.resetAccumulation(); return cloudVolumeU.u_look.value; },
+    get: () => cloudVolumeU.u_look.value,
+    accumulate: (on) => cloudVolumeCompositor?.setAccumulate(on),
+    state: () => ({ look: cloudVolumeU.u_look.value, accumulate: !!cloudVolumeCompositor?.accumulate,
+                    alpha: cloudVolumeCompositor?.lastAlpha ?? null, pxAngle: cloudVolumeU.u_px_angle.value }),
+    // Test hook (inert): render the march ALONE `frames` times (a new jitter
+    // each) and return, over the pixels it covered (alpha > 0.05): the mean
+    // un-premultiplied colour (LINEAR, before the page's tone curve), the
+    // mean alpha, and `rough` — the mean |alpha difference| between
+    // horizontal neighbours, which is what the jitter stipple is. `accumulated`
+    // reads the frame-accumulated history the page shows; otherwise the last
+    // raw march.
+    soloStats: ({ steps = 24, frames = 1, accumulated = false } = {}) => {
+        const C = cloudVolumeCompositor;
+        const vis = cloudVolumeMesh.visible, st = cloudVolumeU.u_steps.value;
+        cloudVolumeMesh.visible = true;
+        cloudVolumeU.u_steps.value = steps;
+        cloudVolumeU.u_earth_rot.value = earthMesh.rotation.y;
+        C.extraMotion = 0;
+        C.resetAccumulation();
+        for (let i = 0; i < frames; i++) {
+            cloudVolumeU.u_frame.value = (cloudVolumeU.u_frame.value + 1) % 4096;
+            C.extraMotion = 0;
+            C.render(renderer, camera);
+        }
+        cloudVolumeMesh.visible = vis;
+        cloudVolumeU.u_steps.value = st;
+        const rt = (accumulated && C.accumulate) ? C._acc[C._accIdx] : C.rt;
+        const w = rt.width, h = rt.height, half = rt.texture.type === THREE.HalfFloatType;
+        const buf = half ? new Uint16Array(w * h * 4) : new Uint8Array(w * h * 4);
+        renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+        const v = (k) => half ? THREE.DataUtils.fromHalfFloat(buf[k]) : buf[k] / 255;
+        let n = 0, r = 0, g = 0, b = 0, a = 0, rough = 0, nr = 0;
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                const k = (y * w + x) * 4, al = v(k + 3);
+                if (al <= 0.05) continue;
+                n++; a += al; r += v(k) / al; g += v(k + 1) / al; b += v(k + 2) / al;
+                if (x + 1 < w) { const a2 = v(k + 7); if (a2 > 0.05) { rough += Math.abs(a2 - al); nr++; } }
+            }
+        }
+        return { w, h, n, rgb: n ? [r / n, g / n, b / n] : [0, 0, 0], alpha: n ? a / n : 0, rough: nr ? rough / nr : 0,
+                 accumulated: accumulated && C.accumulate, lastAlpha: C.lastAlpha };
+    },
+};
 // ── Cloud shadows on the ground (plan 4.3) ───────────────────────────────────
 // The Sun's beam transmittance through the VOLUME's own cloud field, marched
 // in real km over a window round the camera (js/cloud-shadow-map.js) and
@@ -17491,6 +17555,18 @@ function _animateFrame() {
     // Volumetric clouds march into their half-res target first; the quad in
     // the scene composites the result at renderOrder 3 (see the shell block).
     if (cloudVolumeMesh?.visible && cloudVolumeCompositor) {
+        // What moved the picture besides the camera — the Sun, the planet's
+        // spin, the exaggeration ramp, a jump of the clock — so the frame
+        // accumulation lets go of a view that no longer exists (cloud-volume.js
+        // accumAlpha). At 1× the clock adds 3e-5 a frame; an hour's scrub, 6.
+        const sd = cloudVolumeU.u_sun_dir.value, k = _cloudAccKey;
+        cloudVolumeCompositor.extraMotion =
+              (Math.abs(sd.x - k[0]) + Math.abs(sd.y - k[1]) + Math.abs(sd.z - k[2])) * 20
+            + Math.abs(cloudVolumeU.u_earth_rot.value - k[3]) * 10
+            + Math.abs(cloudVolumeU.u_exag.value - k[4]) * 0.1
+            + Math.abs(cloudVolumeU.u_sim_time.value - k[5]) / 600;
+        k[0] = sd.x; k[1] = sd.y; k[2] = sd.z; k[3] = cloudVolumeU.u_earth_rot.value;
+        k[4] = cloudVolumeU.u_exag.value; k[5] = cloudVolumeU.u_sim_time.value;
         cloudVolumeCompositor.render(renderer, camera);
     }
     // Rain shafts march into their own half-res target; quad at 2.95.
@@ -17997,6 +18073,9 @@ window.__evSetGlobeDetail = (d) => {
     _updateGlobeLod();
     return earthMesh.geometry.parameters.detail;
 };
+// Test hook (inert): the planet's spin about +Y, radians — a gate needs it
+// to turn an Earth-fixed lat/lon into the world direction it stands over.
+window.__evEarthRot = () => earthMesh.rotation.y;
 window.__evSetSunDir = (x, y, z) => {
     _sunDirOverride = (x == null) ? null : new THREE.Vector3(Number(x), Number(y), Number(z)).normalize();
     return _sunDirOverride?.toArray() ?? null;

@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Wed, 23 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Thu, 24 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>EarthView: 3-D clouds with real shape, sunset colour and a proper night side</title>
+      <link>https://parkersphysics.com/recent-development.html#earthview-cloud-look</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#earthview-cloud-look</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The 3-D clouds on EarthView have been redrawn. They are rounded, billowing bodies with shaded sides instead of flat rectangular patches, they stay detailed when you zoom in, and the light on them now follows the Sun: white at midday, gold then copper toward the terminator, faint blue at night, with city light glowing under cloud.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Cloud shapes no longer follow a square grid, and their sides are as structured as their tops, so a close-up shows towers and billows rather than streaks.&lt;/li&gt;&lt;li&gt;Finer cloud detail appears as you zoom in, down to about 4 km, and only at cloud edges: it never adds cloud the weather data does not show.&lt;/li&gt;&lt;li&gt;The Sun&amp;#39;s colour on a cloud is worked out from the air its light crosses, so high cloud stays lit and pale after low cloud has gone red and dark.&lt;/li&gt;&lt;li&gt;At night clouds are a faint blue instead of a grey veil, and cloud over a city carries its lamp light.&lt;/li&gt;&lt;li&gt;The speckle in still frames is gone: the picture settles within about a third of a second once the view stops moving.&lt;/li&gt;&lt;li&gt;This applies on desktop graphics cards, where EarthView draws clouds in 3-D. Phones still get the flat cloud layer. The old look is at earth.html?cloudlook=legacy for comparison.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>EarthView: shadows as sharp as the terrain data</title>
@@ -506,16 +516,6 @@
       <category>Correctness fix</category>
       <category>Deep Space</category>
       <description>&lt;p&gt;A second pass through the simulator&amp;#39;s list of numbers written from memory: 25 of 42 are now checked, two values were corrected, and two problems are recorded for fixing.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Confirmed in quoted sources: how long gas disks last (~3 Myr), when Earth-like planets finish growing, how long magma oceans last, a rocky planet&amp;#39;s radius from its mass, the star&amp;#39;s mass–radius and lifetime laws, the tidal-locking and orbit-rounding formulas, the &amp;quot;cosmic shoreline&amp;quot;, the snow line, the planet-forming disk&amp;#39;s density, when a planet clears a gap, how much air a giant impact blows off, and the rock densities behind the landscape.&lt;/li&gt;&lt;li&gt;Corrected: Mars&amp;#39;s mean temperature in the calibration is now NASA&amp;#39;s 208 K (it was 210 K), and the rock-melting temperature is now labelled as mantle rock, which is what 1400 K is, rather than basalt.&lt;/li&gt;&lt;li&gt;Found, not yet fixed: the model has smaller red dwarfs leaving their most active X-ray phase too early, so their planets&amp;#39; early water loss is probably underestimated. And the way the page spreads heat from day to night is its own rule, not the published one it cited; the citation now says so.&lt;/li&gt;&lt;li&gt;Still unchecked because the papers can&amp;#39;t be reached from here: the mass–radius exponents, the disk-migration rate, the star&amp;#39;s limb darkening and the colour-matching fit.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: watch a planet drift in through its disk, and see where impactors came from</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-dynamics-drawn</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-dynamics-drawn</guid>
-      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;The system view now draws a planet&amp;#39;s orbit as it was at each moment of its history, the track it drifted along while the gas disk lasted, and the path of each big impactor.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Scrub into the gas-disk era and the planet sits where it was then: a gold dashed ring marks where it formed, a blue one the snow line, and a gold spiral the drift so far. The spiral&amp;#39;s distances are the model&amp;#39;s; its few turns are only a picture of a track that really ran for thousands of orbits.&lt;/li&gt;&lt;li&gt;At a giant or late impact, the impactor&amp;#39;s final approach is drawn beside the planet: the curved path that arrives at the impact&amp;#39;s speed and angle. Its direction in space is illustrative, and the readout says so.&lt;/li&gt;&lt;li&gt;After the disk is gone the orbit keeps changing where the tides round it off, and the planet follows that ellipse.&lt;/li&gt;&lt;li&gt;When the planet&amp;#39;s track reaches far beyond today&amp;#39;s orbit, as for TRAPPIST-1&amp;#39;s planets, the view zooms out once to show all of it. Any drag still moves the camera freely.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

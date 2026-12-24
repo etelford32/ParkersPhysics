@@ -368,7 +368,59 @@ hemisphere is now part of the live gate for that reason.
 Gates: `node tests/cloud-time.mjs tests/cloud-mosaic-core.mjs` +
 `npx playwright test tests/cloud-timeline.spec.js tests/atmo-stack-smoke.spec.js tests/cloud-shells-smoke.spec.js tests/cloud-mosaic-e2e.spec.js`.
 
+### 6.5 The look (2026-12-24) — shape, detail, light, noise
+
+The owner asked for clouds that look a lot better. Five captures of the march
+(orbit day, terminator, night, low oblique, close-up; software rasteriser,
+synthetic cover) showed what was wrong, and each fix answers one of them.
+`u_look` 1 is the shipped look; `?cloudlook=legacy` (`u_look` 0) is the march
+as it was — the A/B and every gate's negative control.
+
+| What the old frames showed | Cause | Now |
+|---|---|---|
+| Clouds were 2.6° rectangles | value noise, every octave on ONE axis-aligned lattice | gradient noise, each octave rotated; same spread as before (σ 0.1126 vs 0.1132, measured), so the same cloud amount |
+| Shards and streaks at any angle off the vertical | noise sampled 120× faster vertically (0.42 / km) than horizontally: a cloud was a stack of unrelated sheets | the field is sampled at the DRAWN 3-D point, isotropic in the geometry the eye sees |
+| Close-ups were mush | finest noise 28 km | edge erosion in four tiers (67 / 26 / 10 / 4 km), cellular billows for the coarse two, each drawn only where a target pixel resolves it (`u_px_angle`) |
+| White Sun until 16°, then one orange; a grey veil at night | hand-typed colours | `js/cloud-light.js`: the beam through the air ABOVE the cloud (the surface model's optical depths, a Chapman slant factor gated against quadrature, a below-horizon chord), twilight-blue sky, a faint blue night floor, lamp light under cloud over cities, the air in front of the cloud toward the limb |
+| A dither stipple in every still | per-frame jitter, never integrated | `VolumeCompositor` accumulates frames while the view holds still (`accumAlpha`; no reprojection — a moving view shows the frame as marched). `?cloudacc=0` is the A/B |
+
+Three things tried or measured on the way, so they are not re-tried blind:
+
+- **No vertical term at all** (the field constant with height) removes the
+  shards and replaces them with extruded prisms: close in, where the stack is
+  drawn ×50, cloud sides became streaks radiating from the point under the
+  camera. Drawn-space sampling is what fixed both.
+- **The cost of drawn-space sampling, stated:** the field shifts with the
+  exaggeration, so clouds evolve a little while the camera zooms through the
+  ramp (0.8 of a base cell at 5 km over the whole ramp; more for the fine
+  tiers). Sampling in real km avoids that and brings the prisms back.
+- **A 27-cell Worley search** cost +34 % from orbit on the software
+  rasteriser; the 2×2×2 search (8 hashes) brought the whole look to about
+  +16 % from orbit and +20–60 % close in (same machine, noisy). Not measured
+  on a GPU.
+
+Ground shadows (`earthU.u_cloud_shadow`) now ride the mid tier too (q > 0.45,
+was > 0.83) — the tier the march itself stays live at.
+
+Measured by the browser gate, new against legacy: night cloud luminance
+0.0072 vs 0.0289; red kept at a 5° Sun 0.33 vs 0.53 of noon's; cloud over
+Tokyo at night (0.072, 0.045, 0.030) with the Lights layer on vs the blue
+floor with it off; pixel-to-pixel alpha noise 0.143 for one march, 0.047
+after 12 accumulated frames.
+
+Gates: `node tests/cloud-light.mjs` + `npx playwright test
+tests/earth-cloud-look.spec.js --workers=1`, on top of the gates above (all
+15 of atmo-stack / cloud-shells / cloud-timeline / earth-precip-volume pass
+unchanged).
+
 ## 7. Known limits / not yet done
+
+- **The 2026-12 look has only been seen on a software rasteriser over
+  synthetic cover** (§6.5). Its skylight levels, night floor and lamp gain
+  are display choices (`CLOUD_LIGHT.verified: false`) and want one look on a
+  GPU over a real mosaic; its cost on a GPU is unmeasured.
+- **The decal (fallback) shells do not have the new look.** Phones and
+  software renderers still draw CLOUD_FRAG, which six other pages share.
 
 - **Not validated against real imagery.** The build sandbox is egress-blocked
   from NASA GIBS, Open-Meteo and the Blue Marble CDN, so every screenshot
@@ -378,11 +430,11 @@ Gates: `node tests/cloud-time.mjs tests/cloud-mosaic-core.mjs` +
   tuning wants a pass against a live mosaic** — `u_density` in
   `createVolumeUniforms` is the single knob that trades "dramatic" against
   "washed out".
-- **The march is not temporally reprojected.** Each frame marches from
-  scratch with a per-frame (interleaved-gradient) jitter. A TAA-style
-  history buffer would let the step count drop further, at the cost of
-  ghosting on a rotating globe. Not attempted; the half-res compositor
-  (§6.1) took the cheaper win first.
+- **The march is accumulated, not reprojected** (§6.5). A still view
+  integrates its jitter over ~8 frames; a moving one shows each frame as
+  marched. Reprojection would keep the history through motion and let the
+  step count drop, at the cost of ghosting on a rotating globe. Not
+  attempted.
 - **The half-res upsample is plain bilinear.** Clouds are soft so it holds,
   but a depth-aware / nearest-depth upsample would tighten the planet limb
   by half a pixel if it ever reads as a halo.
