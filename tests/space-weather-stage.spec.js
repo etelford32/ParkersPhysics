@@ -42,6 +42,11 @@ test.describe('the Stage (S1) on space-weather.html', () => {
         // S7: block the SDO proxy too — the sun must stay procedural
         // (sun.live false) and never error when the photo can't load.
         await page.route('**/api/solar/**', (r) => r.abort());
+        // The Sun's region relay and HEK filaments too (the dev server can
+        // reach NOAA from some machines — a gate must not depend on today's
+        // Sun): with the relay down the Stage draws the BUS's regions.
+        await page.route('**/api/noaa/regions**', (r) => r.abort());
+        await page.route('**/api/hek/**', (r) => r.abort());
         await page.goto('/space-weather.html', { waitUntil: 'domcontentloaded' });
     });
 

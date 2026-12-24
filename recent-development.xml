@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Space Weather dashboard: the Sun is today’s Sun</title>
+      <link>https://parkersphysics.com/recent-development.html#space-weather-live-sun</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#space-weather-live-sun</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Space Weather</category>
+      <description>&lt;p&gt;The Sun on the Space Weather dashboard is now drawn from today’s observations: the latest NASA SDO image is laid onto the side of the Sun that faces Earth, with every numbered sunspot region, a structured corona, and flares shown where they happen. Open Solar Watch and switch between visible light, extreme ultraviolet and the magnetic map.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Three looks, each a real SDO image from the last few minutes: visible light (sunspots), extreme ultraviolet at 171 Å (coronal loops, with the corona you can see past the Sun’s edge), and the magnetic map (field toward us in orange, away in blue).&lt;/li&gt;&lt;li&gt;Every active region is ringed and named with its magnetic class and NOAA’s own chance of an M-class flare. Scrub the time bar and the surface turns at the Sun’s real rate, faster at the equator than near the poles.&lt;/li&gt;&lt;li&gt;A line under the look switch says what you are seeing: OBSERVED and which instrument, or MODEL when no image is available or the image is too old for the time you scrubbed to. The far side is always the model.&lt;/li&gt;&lt;li&gt;Fixed: the old Sun showed the SDO image mirrored east to west and at the wrong size, and tinted the whole near side blue. Sunspot regions were also drawn about 13° too far west on this page, the homepage Sun and the Orbit Precision Lab; they now sit on their own sunspots.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/space-weather.html&quot;&gt;Open Space Weather&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: stand on the surface and look up</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-sky-from-the-ground</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-sky-from-the-ground</guid>
@@ -506,16 +516,6 @@
       <category>Correctness fix</category>
       <category>Space Weather</category>
       <description>&lt;p&gt;Each CME arrival in our forecast ledger is now filled in with what the solar wind actually did: the speed it arrived at, its strongest southward magnetic field, and whether the jump looks like a real shock driven by a CME.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Fixed: every one of the ten arrivals on record was missing its arrival speed and its southward-field reading. They were filled in only while our own flux-rope forecast was still being scored, so older arrivals and CMEs we did not forecast were never filled in. That now runs on its own every day, and says what it did.&lt;/li&gt;&lt;li&gt;New: a shock signature beside each arrival, measured from the half hour either side of it: the speed jump, how much the density and field were compressed, and a plain verdict (shock, weak shock, or no shock signature).&lt;/li&gt;&lt;li&gt;What it already shows: the shared arrivals set aside last update are all weak or no shock. On 16 September the arrival claimed by two CMEs shows no speed jump and the density falling, so it may not be a CME arrival at all.&lt;/li&gt;&lt;li&gt;The verdict is a description, not a filter: it does not change any score. Its thresholds are from memory and are marked unchecked.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>CME Forecast: one shock, one score: arrivals claimed by several CMEs are now set aside until checked</title>
-      <link>https://parkersphysics.com/recent-development.html#cme-shared-shock-scoring</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#cme-shared-shock-scoring</guid>
-      <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;Our forecast ledger matches each CME to the solar-wind shock seen at L1, one CME at a time, so a single shock could be credited to two or three CMEs at once. Those shared arrivals are now marked on the page and kept out of every arrival-time score until a person confirms which CME it was.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Fixed: the leaderboard averaged every claim, so one shock on 9 September, credited to three different CMEs, made our flux-rope model look about a day early on average. On arrivals with a shock of their own it is within 12 hours on all three, with a mean error of 6.7 hours.&lt;/li&gt;&lt;li&gt;Nothing is hidden: shared-shock arrivals stay in the record, are labelled &amp;quot;Shared shock at L1&amp;quot; with the CMEs they share it with, and still count for the magnetic-field scores. Each model on the leaderboard says how many arrivals were timed and how many were set aside.&lt;/li&gt;&lt;li&gt;The samples are small (two or three unique arrivals per model so far), so these timing numbers are still fragile. The count of shared arrivals is shown so you can judge that yourself.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

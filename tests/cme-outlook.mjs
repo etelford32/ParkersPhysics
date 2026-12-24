@@ -21,7 +21,7 @@ import {
     outlookIssueRows, resolveOutlookRow,
 } from '../js/cme-outlook.js';
 import { RESPONSE_CELLS } from '../js/cme-outlook-response.js';
-import { regionAt } from '../js/hero-sun-model.js';
+import { REPORT_VALID_H, regionAt } from '../js/hero-sun-model.js';
 
 let failures = 0;
 function check(label, ok, detail = '') {
@@ -124,7 +124,7 @@ check('top region attributed', centre.days[2].topRegions[0].region === '14321');
     let seed = 12345;
     const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return (seed + 0.5) / 4294967296; };
     const gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
-    const reg = { region: '9', latDeg: 12, lonDeg: -20, anchorMs: Date.parse('2026-10-14T00:00:00Z') };
+    const reg = { region: '9', latDeg: 12, lonDeg: -20, anchorMs: Date.parse('2026-10-14T00:00:00Z') + REPORT_VALID_H * 3600e3 };   // a report is valid at 24:00 UT of its day
     const rates = bandRates({ pM: 0.6, pX: 0.15 });
     const day0 = Date.UTC(2026, 9, 14);
     const horizonEnd = day0 + 7 * 86400e3;
