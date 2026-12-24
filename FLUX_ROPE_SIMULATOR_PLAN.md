@@ -535,3 +535,43 @@ coupled to a ground-truth-validated geomagnetic index pipeline — delivered as
 an API and operator dashboard." The EEGGL/BATS-R-US bridge (already in
 `swmf/`) supplies the full-physics cross-check no competitor at this size can
 write. Phase I feasibility = working v1 + St. Patrick + Gannon hindcasts.
+
+---
+
+## 2026-12-24 — Solar Flux Rope Simulator: the rotating Sun and predicted eruptions
+
+`flux-rope-live.html` is renamed **Solar Flux Rope Simulator** (it was the
+Compounding Watch); `flux-rope.html` is now the **Flux Rope Sandbox Testing
+Lab**. URLs are unchanged.
+
+Built (owner decisions: seeded scenario draws; their odds blended into the
+headline):
+
+- `js/eruption-forecast.js` — eruptions that have not happened yet, sampled
+  from the CME outlook's own rates (SWPC per-region M/X odds × P(CME | flare)
+  × the class speed law), each launched from where differential rotation
+  will have carried its region. One draw is shown in the simulation; the
+  odds over 200 draws join the headline as an independent union with the
+  catalogued CMEs' odds.
+- `js/flux-rope/sun-rotation-model.js` + `sun-rotation-view.js` — the Sun
+  from Earth at the simulation time (Carrington grid, regions at their
+  latitude's rate) and a spoke per region in the 3-D view.
+
+Not done, in order of value:
+
+1. **Score it.** Nothing locks a scenario's odds. The outlook ledger
+   (`cme_outlook_issues`) scores P(arrival on day D); the page's 72-hour
+   P(hit) is a different quantity and needs its own daily lock before it is
+   quoted as a forecast.
+2. Predicted ropes use the cone-fit defaults (tilt and handedness unknown).
+   `js/cme-source-prior.js` could seed them from Hale + Joy — only once the
+   shadow model wins its ledger comparison.
+3. Far-side and newly emerging regions are missing, so later hours are lower
+   bounds. `js/farside/*` already projects far-side regions onto the disc.
+4. Filament eruptions (no flare, no SWPC odds) are not drawn.
+5. The headline treats predicted and catalogued CMEs as independent; a
+   predicted rope that catches a catalogued one is shown in the drawn future
+   but not counted.
+6. The Sun in the 3-D view is still a glow at true scale (the camera stops
+   0.5 AU out); the rotating disc is the inset.
+

@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'solar-flux-rope-simulator', date: '2026-12-24', pr: null,
+      title: 'Solar Flux Rope Simulator: the Sun now rotates, and launches the CMEs it may produce next', kind: 'improvement',
+      section: 'space-weather', icon: 'flux-rope',
+      summary: 'The Compounding Watch is now the Solar Flux Rope Simulator. Besides the CMEs already in flight, it shows the rotating Sun with today’s active regions and flies eruptions that have not happened yet, drawn from NOAA’s flare odds for each region.',
+      highlights: [
+          'A disc in the corner shows the Sun from Earth at the simulation time. Sunspot regions cross it at the rate for their latitude, and each has a spoke in the 3-D view pointing where a CME leaving it at that moment would go.',
+          'Press “Play the next 3 days” to watch predicted ropes leave the Sun and interact with the ones already in flight. Each is launched from where its region will have rotated to, and is tagged “predicted”.',
+          'One drawn future is a picture, not a forecast. “Another possible future” draws again, and the odds over 200 sampled futures now join the headline chance of an Earth hit.',
+          'The predicted half is new and has not been scored against what happened. The page says so, and shows the catalogued CMEs’ odds separately. If the active-region feed is down, no predicted rope is drawn.',
+          'The slider page for hand-fitting past storms, formerly the Flux Rope Simulator, is now the Flux Rope Sandbox Testing Lab.',
+      ],
+      links: [{ href: 'flux-rope-live.html' }, { href: 'flux-rope.html' }] },
     { id: 'exoplanet-sky-from-the-ground', date: '2026-12-24', pr: null,
       title: 'Exoplanet Simulator: stand on the surface and look up', kind: 'layer',
       section: 'deep-space', icon: 'planet',

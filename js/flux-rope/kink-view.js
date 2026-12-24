@@ -1,6 +1,6 @@
 /**
  * flux-rope/kink-view.js — the kink-instability visuals of the Flux Rope
- * Simulator and the Compounding Watch (FLUX_ROPE_PHYSICS_SPEC.md §22).
+ * Simulator and the Solar Flux Rope Simulator (FLUX_ROPE_PHYSICS_SPEC.md §22).
  *
  * A RENDERER: it draws numbers the PURE kernels computed and derives none.
  *   – the eigenfunction ξ(r), its wavenumber k̃ and the twist q come from

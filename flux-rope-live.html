@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.json">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Compounding Flux Rope Simulator · Parkers Physics</title>
+<title>Solar Flux Rope Simulator · Parkers Physics</title>
 <link rel="canonical" href="https://parkersphysics.com/flux-rope-live.html">
 <meta name="description" content="Real-time compounding CME flux ropes: every Earth-relevant eruption of the last 24 hours modeled as ONE interacting train — wake kinematics, rear compression, wake-conditioned shocks — with the measured solar-wind background noise the forecast must beat.">
 <meta property="og:type" content="website">
@@ -124,6 +124,15 @@ body {
 .frl-role { font-size:.62rem; font-weight:700; letter-spacing:.06em; border-radius:6px; padding:1px 7px; white-space:nowrap; }
 .frl-role.leader { color:#4fc3f7; border:1px solid rgba(79,195,247,.4); }
 .frl-role.follower { color:#c792ea; border:1px solid rgba(199,146,234,.45); }
+.frl-role.predicted { color:#ff5cb8; border:1px dashed rgba(255,92,184,.6); margin-left:4px; }
+.frl-stage canvas.frl-sun { top:8px; right:8px; left:auto; bottom:auto; width:168px; height:184px; pointer-events:none; border-radius:10px; background:rgba(4,2,26,.55); }
+.frl-predbar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-top:8px; font-size:.74rem; color:#aab3c8; }
+.frl-predbar button { background:rgba(255,92,184,.12); color:#ffb3dc; border:1px solid rgba(255,92,184,.45); border-radius:8px; padding:4px 10px; font-size:.72rem; cursor:pointer; }
+.frl-predbar button:hover { background:rgba(255,92,184,.22); }
+#frl-blend { font-size:.7rem; color:#8b94ad; margin:6px 0 0; line-height:1.45; }
+.frl-src { display:grid; grid-template-columns:auto auto auto 1fr; gap:2px 10px; font-size:.72rem; color:#cdd5e4; font-variant-numeric:tabular-nums; margin:6px 0; }
+.frl-src .h { color:#68718a; font-size:.62rem; text-transform:uppercase; letter-spacing:.05em; }
+@media (max-width:768px) { .frl-stage canvas.frl-sun { width:118px; height:130px; } }
 .frl-role.solo { color:#8b94ad; border:1px solid rgba(90,110,160,.4); }
 
 .frl-kv { display:grid; grid-template-columns:auto 1fr; gap:3px 12px; font-size:.74rem; }
@@ -182,8 +191,8 @@ body {
 <nav></nav>
 
 <header class="frl-hero">
-    <h1>Compounding Flux Rope Simulator</h1>
-    <span class="frl-sub">Every Earth-relevant CME in flight · one interacting train · real time</span>
+    <h1>Solar Flux Rope Simulator</h1>
+    <span class="frl-sub">The rotating Sun · every CME in flight · the eruptions it may launch next · real time</span>
     <span class="frl-badge" id="frl-mode">CONNECTING…</span>
 </header>
 <p class="frl-mode-note" id="frl-mode-note">Reaching the DONKI catalog and the L1 real-time feed…</p>
@@ -193,6 +202,7 @@ body {
         <div class="frl-stage">
             <canvas id="frl-gl"></canvas>
             <canvas id="frl-overlay"></canvas>
+            <canvas id="frl-sun" class="frl-sun" aria-label="the Sun as seen from Earth at the simulation time: rotating Carrington grid and today's active regions"></canvas>
             <div class="frl-hud">
                 <span>lead apex <b id="frl-hud-r">—</b></span>
                 <span>fastest <b id="frl-hud-v">—</b></span>
@@ -218,11 +228,35 @@ body {
             <div class="frl-stat"><div class="v" id="frl-s-arr">—</div><div class="k">median arrival</div></div>
             <div class="frl-stat"><div class="v" id="frl-s-minbz">—</div><div class="k">median min Bz</div></div>
         </div>
+        <p id="frl-blend"></p>
+        <div class="frl-predbar">
+            <label><input type="checkbox" id="frl-pred" checked style="accent-color:#ff5cb8;"> predicted eruptions</label>
+            <button id="frl-future" type="button" title="Run the clock forward from now at ×10000">▶ Play the next 3 days</button>
+            <button id="frl-reroll" type="button" title="Draw a different possible future from the same eruption rates">↻ Another possible future</button>
+        </div>
         <p id="frl-assim-status"></p>
         <div id="frl-t3d"></div>
     </section>
 
     <aside>
+        <div class="frl-panel" id="frl-outlook-panel" data-state="pending">
+            <h2>Eruption outlook <span style="float:right;color:#68718a;text-transform:none;letter-spacing:0;">next 72 h · not scored</span></h2>
+            <div id="frl-outlook"><p class="frl-fine">reading today's active regions…</p></div>
+        </div>
+
+        <div class="frl-panel">
+            <h2>The Sun's rotation</h2>
+            <div id="frl-rot"><p class="frl-fine">—</p></div>
+            <p class="frl-fine">The disc (top right of the view) is the Sun from Earth at the
+            simulation time. The grid is the Carrington coordinate system, turning once per
+            27.28 days; spots are today's NOAA regions carried by differential rotation at their
+            own latitude: near the equator they keep pace with the grid, at higher latitudes they
+            fall behind it. In the 3-D view each
+            region has a spoke: the direction a CME leaving it at that moment would take. A rope
+            keeps the direction it was launched in; the region underneath rotates on.
+            Spot size and spoke length are display choices.</p>
+        </div>
+
         <div class="frl-panel">
             <h2>Current train <span style="float:right;color:#68718a;text-transform:none;letter-spacing:0;">window
                 <select id="frl-window" aria-label="membership window">
@@ -261,7 +295,7 @@ body {
             length (turns τ), from the instability solver's baked table. Each arrow is a rope from
             21.5 R☉ to 1 AU (its twist grows as it expands); dots are its ensemble members at 1 AU
             (members the particle filter has ruled out are hidden). Hatched: q &gt; 4, held.
-            The full viewer (each mode drawn in 3D) is on the Flux Rope Simulator.</p>
+            The full viewer (each mode drawn in 3D) is on the Flux Rope Sandbox Testing Lab.</p>
             <p class="frl-fine">How far each rope's helical kink grows on its way to
             1 AU, in e-folds (×2.7 each), summed over every ensemble member's own
             twist, field, radius and speed and weighted by the particle filter.
@@ -324,11 +358,17 @@ body {
         squeezes it, and deepens the southward field beyond what either
         eruption could do alone. This page models the CURRENT state of the
         Sun–Earth corridor as one interacting flux-rope train, live from
-        the DONKI catalog, continuously corrected by L1 data.</p>
+        the DONKI catalog, continuously corrected by L1 data. It also looks
+        ahead: from today's active regions and NOAA's flare odds it draws
+        eruptions that have <b>not happened yet</b>, launches them from where
+        each region will have rotated to, and flies them through the same
+        engine. One drawn future is a picture, not a forecast — the odds
+        over many futures are what join the headline numbers, and nothing
+        about them has been scored yet.</p>
     </div>
     <div class="frl-panel">
-        <h3>Compared to the Simulator</h3>
-        <p>The <a href="flux-rope.html">Flux Rope Simulator</a> is the
+        <h3>Compared to the Sandbox</h3>
+        <p>The <a href="flux-rope.html">Flux Rope Sandbox Testing Lab</a> is the
         parameter sandbox — hand-fit hindcasts, sliders, STEREO-A
         conditioning. This page is the operational view of the same
         Rust/WASM engine: no sliders, data decides. Physics and validation
@@ -363,13 +403,36 @@ import { measureBzNoise, sheathDeltaFromNoise, assimSigmaFromNoise }
 import { trainSeed } from './js/flux-rope-forecast.js';
 import { mountTrain3d } from './js/flux-rope/train-3d-panel.js';
 import { ENVELOPE_COLOR, RECON_COLOR } from './js/flux-rope/interface-view.js';
+import {
+    eruptionSources, expectedEruptions, drawScenario, scenarioSeed, mergeTrain,
+    planScenarioEnsemble, flyPredicted, combineScenarioOdds, blendIndependent, HORIZON_H,
+} from './js/eruption-forecast.js';
+import { sunFrame, diskPoint, helioDirection, rotationReadout } from './js/flux-rope/sun-rotation-model.js';
+import { drawSunDisk, helioPainter } from './js/flux-rope/sun-rotation-view.js';
+import { latestRegions } from './js/hero-sun-model.js';
 
 const AU_KM = 1.495978707e8;
 const MEMBERS = 500;
 const $ = (id) => document.getElementById(id);
 
-const kernel = await loadFluxRopeKernel('./js/flux-rope-wasm/flux_rope_core.wasm');
+const KERNEL_URL = './js/flux-rope-wasm/flux_rope_core.wasm';
+const kernel = await loadFluxRopeKernel(KERNEL_URL);
+// Two more instances of the SAME kernel, loaded only once the active-region
+// feed answers: `kernelCat` flies the catalogued CMEs alone (the headline's
+// "in flight" half while predicted ropes share the drawn train), `kernelMc`
+// flies sampled futures for the eruption odds. Neither touches `kernel`.
+let kernelCat = null, kernelMc = null;
+async function sideKernels() {
+    try {
+        kernelCat ??= await loadFluxRopeKernel(KERNEL_URL);
+        kernelMc ??= await loadFluxRopeKernel(KERNEL_URL);
+    } catch { kernelCat = kernelMc = null; }
+    return !!(kernelCat && kernelMc);
+}
 const view = new HeliosphereView($('frl-gl'), $('frl-overlay'));
+// Predicted eruptions: on by default, one seeded future per UTC day;
+// `roll` picks another.
+const PRED = { on: true, roll: 0 };
 
 /** TauClock — the ring-simulator clock discipline (see flux-rope.html). */
 class TauClock {
@@ -403,7 +466,19 @@ const state = {
     tH: [],
     cursorH: 0,
     userTouched: false,    // a scrub/control means never yank the view
+    regionRows: null,      // /api/noaa/regions rows (null = feed down)
+    regionsReason: 'pending',
+    sources: null,         // eruption sources (eruption-forecast.js) or null
+    sunRegions: [],        // hero-sun-model latestRegions records (rotation)
+    oddsMap: null,         // region → P(CME in 24 h)
+    scenario: { events: [], shown: 0, dropped: 0 },
+    predIdx: new Set(),    // rope indices that are PREDICTED (not yet erupted)
+    catPreset: null,       // the catalogued CMEs alone (headline base)
+    cat: null,             // { ens, assim } on kernelCat while predicted ropes share the train
+    predOdds: null,        // Monte-Carlo odds from eruptions not yet seen
+    _mcToken: 0,
 };
+view.setOverlayPainter(helioPainter(() => state._helio));
 const clock = new TauClock(1);
 
 // The ropes in 3-D — the SAME panel flux-rope.html mounts
@@ -419,7 +494,7 @@ const t3dPanel = mountTrain3d({
     frameKey: () => `${state.mode}|${state.launchMs ?? ''}`,
     ropeColor, envelopeColor: ENVELOPE_COLOR, reconColor: RECON_COLOR,
     noEnvelopeNote: () => (state.ropes.length > 1
-        ? 'This page flies the train with the §16 interaction as fitted — wakes and squeezes, but no merging or reconnection — so no shared envelope forms; the Flux Rope Simulator’s “+ merging” shows that physics. '
+        ? 'This page flies the train with the §16 interaction as fitted — wakes and squeezes, but no merging or reconnection — so no shared envelope forms; the Flux Rope Sandbox Testing Lab’s “+ merging” shows that physics. '
         : ''),
 });
 
@@ -440,13 +515,24 @@ function nowH() { return state.launchMs ? (Date.now() - state.launchMs) / 3600e3
  * scope 'earth' = the Earth-relevant train; 'all' = the quiet-corridor view
  * (every CME still in flight, any direction — the kernel reports the miss).
  */
-function applyLiveTrain(sel, ambientWKms, scope = 'earth') {
+function applyLiveTrain(sel, ambientWKms, scope = 'earth', { keepClock = false } = {}) {
+    const keepAbsMs = keepClock && state.mode === 'live' && state.launchMs
+        ? state.launchMs + clock.simS() * 1000 : null;
     const preset = donkiToTrainPreset(sel, { ambientWKms });
     // Background-noise wiring (review F2): the sheath ambient-variability
     // seed δ is MEASURED, not the 2.5 nT climatology — disclosed in the
     // noise panel. Hindcast demo ropes keep their fitted δ untouched.
     const delta = sheathDeltaFromNoise(state.noise);
     preset.ropes = preset.ropes.map((r) => ({ ...r, sheathDeltaNt: delta }));
+    // Which ropes are PREDICTED, and the catalogued CMEs on their own (the
+    // seed and spreads the page used before predictions existed).
+    state.predIdx = new Set(preset.cmes.map((c, i) => (c.predicted ? i : -1)).filter((i) => i >= 0));
+    const catCmes = preset.cmes.filter((c) => !c.predicted);
+    state.catPreset = state.predIdx.size && catCmes.length
+        ? donkiToTrainPreset(catCmes, { ambientWKms }) : null;
+    if (state.catPreset) {
+        state.catPreset.ropes = state.catPreset.ropes.map((r) => ({ ...r, sheathDeltaNt: delta }));
+    }
     state.mode = 'live';
     state.scope = scope;
     state.preset = preset;
@@ -458,18 +544,36 @@ function applyLiveTrain(sel, ambientWKms, scope = 'earth') {
     state.obsDriver = state.rtsw;
     state.sigmaNt = assimSigmaFromNoise(state.noise);
     setGrid(preset.ropes[preset.ropes.length - 1].launchOffsetS);
-    const n = preset.ropes.length, plural = n > 1 ? 's' : '';
-    $('frl-mode').className = scope === 'all' ? 'frl-badge quiet' : 'frl-badge';
-    $('frl-mode').textContent = scope === 'all'
-        ? `LIVE · EARTH CORRIDOR QUIET · ${n} CME${plural} ELSEWHERE`
-        : `LIVE · ${n} CME${plural} IN FLIGHT`;
-    $('frl-focus').checked = true;
-    // Real time: the cursor IS wall-clock now, advancing at τ = 1.
-    clock.scrub(Math.min(GRID.hours, Math.max(0, nowH())) * 3600);
-    clock.setTau(1);
-    clock.setPaused(false);
-    $('frl-speed').value = '1';
-    $('frl-play').textContent = '❚❚';
+    const np = state.predIdx.size;
+    const n = preset.ropes.length - np, plural = n > 1 ? 's' : '';
+    const predTag = np ? ` · +${np} PREDICTED` : '';
+    $('frl-mode').className = scope === 'earth' ? 'frl-badge' : 'frl-badge quiet';
+    $('frl-mode').textContent = scope === 'predicted'
+        ? `LIVE · NO CME IN FLIGHT · ${np} PREDICTED — ONE POSSIBLE FUTURE`
+        : scope === 'all'
+            ? `LIVE · EARTH CORRIDOR QUIET · ${n} CME${plural} ELSEWHERE${predTag}`
+            : `LIVE · ${n} CME${plural} IN FLIGHT${predTag}`;
+    $('frl-focus').checked = scope !== 'predicted';
+    if (keepAbsMs != null) {
+        // A timer rebuilt the train while the reader holds the clock: keep
+        // the same instant under the cursor (the epoch may have moved).
+        clock.scrub(Math.min(GRID.hours, Math.max(0, (keepAbsMs - state.launchMs) / 3600e3)) * 3600);
+    } else if (scope === 'predicted') {
+        // Nothing has launched: the epoch is the first PREDICTED launch,
+        // ahead of now. Play that future from its start, looping.
+        clock.scrub(0);
+        clock.setTau(1000);
+        clock.setPaused(false);
+        $('frl-speed').value = '1000';
+        $('frl-play').textContent = '❚❚';
+    } else {
+        // Real time: the cursor IS wall-clock now, advancing at τ = 1.
+        clock.scrub(Math.min(GRID.hours, Math.max(0, nowH())) * 3600);
+        clock.setTau(1);
+        clock.setPaused(false);
+        $('frl-speed').value = '1';
+        $('frl-play').textContent = '❚❚';
+    }
     recompute();
 }
 
@@ -486,6 +590,9 @@ async function applyDemo(reasonHtml) {
     };
     state.mode = 'demo';
     state.scope = 'earth';
+    state.predIdx = new Set();
+    state.catPreset = null;
+    state.scenario = { events: [], shown: 0, dropped: 0 };
     state.preset = preset;
     state.launchMs = Date.parse(preset.launchIso);
     state.ropes = preset.ropes;
@@ -662,6 +769,21 @@ function recompute() {
     $('frl-ens-ms').textContent =
         `${MEMBERS} members ×3 (on/off/final) in ${(performance.now() - t0).toFixed(0)} ms`;
     view.setEnsemble(state.ens);
+    // While predicted ropes share the drawn train, the CMEs already in
+    // flight are also flown ALONE (their own seed and spreads — the numbers
+    // this page showed before predictions existed) for the headline's base.
+    state.cat = null;
+    if (state.predIdx.size) {
+        if (state.catPreset && kernelCat) {
+            kernelCat.setRopes(state.catPreset.ropes);
+            kernelCat.setInteraction({ enabled: true });
+            kernelCat.setSpreads(state.catPreset.spreads);
+            state.cat = {
+                ens: kernelCat.ensembleRun(trainSeed(state.catPreset.cmes), MEMBERS, GRID.t0S, GRID.dtS, GRID.n),
+                assim: null,
+            };
+        } else state.cat = { ens: null, assim: null };
+    }
     // Spec §22: each member's kink e-folds, computed ONCE per ensemble; the
     // particle filter only re-weights them (renderKink). Never fatal.
     try { state.kinkRaw = ensembleEfolds(state.ens, state.ropes); } catch { state.kinkRaw = null; }
@@ -736,6 +858,7 @@ function maybeAssimilate(force = false) {
     for (let i = 0; i < i1; i++) if (Number.isFinite(state.obsAligned[i])) nObs++;
     if (nObs < 3) {
         if (state.assim) { kernel.assimReset(); state.assim = null; view.setWeights(null); }
+        if (state.cat?.assim) { kernelCat.assimReset(); state.cat.assim = null; }
         $('frl-assim-status').textContent =
             'particle filter armed — conditions on observed L1 data left of the now-line';
     } else {
@@ -743,6 +866,11 @@ function maybeAssimilate(force = false) {
             obsBz: state.obsAligned, i0: 0, i1, sigmaNt: state.sigmaNt,
         });
         view.setWeights(state.assim.weights);
+        if (state.cat?.ens) {
+            state.cat.assim = kernelCat.assimilate({
+                obsBz: state.obsAligned, i0: 0, i1, sigmaNt: state.sigmaNt,
+            });
+        }
         const a = state.assim;
         $('frl-assim-status').textContent =
             `particle filter · ${nObs} obs · ESS ${a.ess.toFixed(0)}/${a.members}`
@@ -772,12 +900,12 @@ function renderTrain() {
         return `<div class="frl-cme">
             <div class="frl-cme-head">
                 <span>Rope ${i + 1} · ${fmtUtc(launch)}</span>
-                <span class="frl-role ${cls}">${role}</span>
+                <span><span class="frl-role ${cls}">${role}</span>${cme?.predicted ? '<span class="frl-role predicted">PREDICTED</span>' : ''}</span>
             </div>
             <div class="frl-cme-sub">
-                v₀ ${Math.round(r.v0Kms)} km/s · dir ${r.lonDeg >= 0 ? '+' : ''}${Math.round(r.lonDeg)}°/${r.latDeg >= 0 ? '+' : ''}${Math.round(r.latDeg)}° ·
+                ${cme?.predicted ? `<b style="color:#ff5cb8;">not yet erupted</b> · AR ${cme.region} · ${cme.band}-class · one seeded draw<br>` : ''}v₀ ${Math.round(r.v0Kms)} km/s · dir ${r.lonDeg >= 0 ? '+' : ''}${Math.round(r.lonDeg)}°/${r.latDeg >= 0 ? '+' : ''}${Math.round(r.latDeg)}° ·
                 σ₁AU ${r.sigma1AuAu.toFixed(3)} AU
-                ${cme ? ` · cone ½-angle ${Math.round(cme.halfAngleDeg)}°${cme.earthDirected ? ' · Earth-directed' : state.scope === 'all' ? ' · off the Sun–Earth line' : ' · glancing candidate'}` : ''}
+                ${cme ? ` · cone ½-angle ${Math.round(cme.halfAngleDeg)}°${cme.earthDirected ? ' · Earth-directed' : (state.scope === 'all' || cme.predicted) ? ' · off the Sun–Earth line' : ' · glancing candidate'}` : ''}
                 · apex <b class="frl-apex" data-idx="${i}">—</b>
             </div>
         </div>`;
@@ -1023,17 +1151,39 @@ function renderNoise() {
 }
 
 function updateStats() {
-    const src = state.assim ?? state.ens;
-    if (!src) return;
+    if (!state.ens) return;
+    // The CMEs IN FLIGHT: the drawn train's ensemble — or, while predicted
+    // ropes share that train, the catalogued CMEs flown alone.
+    const src = state.cat ? (state.cat.assim ?? state.cat.ens) : (state.assim ?? state.ens);
+    const baseEns = state.cat ? state.cat.ens : state.ens;
     const pct = (v) => `${Math.round(v * 100)}%`;
-    $('frl-s-phit').textContent = pct(src.pHit);
-    $('frl-s-p10').textContent = pct(src.pMinBzBelow(-10));
-    $('frl-s-p20').textContent = pct(src.pMinBzBelow(-20));
-    const arr = Array.from(state.ens.arrivalH).filter(Number.isFinite).sort((a, b) => a - b);
+    const inFlight = src ? [src.pHit, src.pMinBzBelow(-10), src.pMinBzBelow(-20)] : [0, 0, 0];
+    // …joined with the odds from eruptions NOT YET SEEN (many sampled
+    // futures, flown on their own; independence assumed and said).
+    const po = state.mode === 'live' && PRED.on ? state.predOdds : null;
+    const blended = po
+        ? [blendIndependent(inFlight[0], po.pHit), blendIndependent(inFlight[1], po.p10), blendIndependent(inFlight[2], po.p20)]
+        : inFlight;
+    $('frl-s-phit').textContent = pct(blended[0]);
+    $('frl-s-p10').textContent = pct(blended[1]);
+    $('frl-s-p20').textContent = pct(blended[2]);
+    $('frl-blend').dataset.blended = po ? '1' : '0';
+    $('frl-blend').textContent = po
+        ? `Headline odds join the CMEs in flight (${pct(inFlight[0])} hit · ${pct(inFlight[1])} below −10 nT) with eruptions not yet seen over the next ${HORIZON_H} h (+${pct(po.pHit)} hit · +${pct(po.p10)} below −10 nT, from ${po.draws} sampled futures, ${po.flown} flown). The two are treated as independent, and the predicted half has not been scored. Median arrival and min Bz are for the CMEs in flight only.`
+        : (state.mode === 'live' && PRED.on && state.sources && state._mcBusy
+            ? 'Sampling futures for the eruption odds… the headline shows the CMEs in flight only until that finishes.'
+            : '');
+    if (!baseEns) {
+        $('frl-s-arr').textContent = 'none in flight';
+        $('frl-s-minbz').textContent = '—';
+        $('frl-s-minbz').classList.remove('warn');
+        return;
+    }
+    const arr = Array.from(baseEns.arrivalH).filter(Number.isFinite).sort((a, b) => a - b);
     $('frl-s-arr').textContent = arr.length
         ? fmtUtc(state.launchMs + arr[arr.length >> 1] * 3600_000)
         : 'miss';
-    const mins = Array.from(state.ens.minBz).filter(Number.isFinite).sort((a, b) => a - b);
+    const mins = Array.from(baseEns.minBz).filter(Number.isFinite).sort((a, b) => a - b);
     const medMin = mins.length ? mins[mins.length >> 1] : NaN;
     $('frl-s-minbz').textContent = Number.isFinite(medMin) ? `${medMin.toFixed(0)} nT` : '—';
     $('frl-s-minbz').classList.toggle('warn', medMin < -20);
@@ -1098,7 +1248,7 @@ function tick() {
     if (!state.ropes.length) { requestAnimationFrame(tick); return; }
     let simH = clock.simS() / 3600;
     if (simH > GRID.hours) {
-        if (state.mode === 'demo') { clock.scrub(0); simH = 0; }
+        if (state.mode === 'demo' || state.scope === 'predicted') { clock.scrub(0); simH = 0; }
         else { clock.scrub(GRID.hours * 3600); simH = GRID.hours; }
     }
     if (simH < 0) simH = 0;
@@ -1119,7 +1269,30 @@ function tick() {
         apexVKms: kernel.apexVKmsAt(r, tS),
         upstreamKms: kernel.upstreamKmsAt(r, tS),
     }));
+    // The Sun at this instant: orientation + Carrington grid are ephemeris
+    // (true at any epoch); today's regions only belong to the live clock.
+    const tMs = state.launchMs + tS * 1000;
+    const frame = sunFrame(state.mode === 'live' ? state.sunRegions : [], tMs, state.oddsMap);
+    state._helio = {
+        frame,
+        predicted: [...state.predIdx].map((i) => {
+            const c = state.preset?.cmes?.[i], r = state.ropes[i];
+            return {
+                index: i, launched: tS > (r.launchOffsetS || 0),
+                apexAu: probes[i].apexKm / AU_KM,
+                dir: helioDirection(r.latDeg, r.lonDeg),
+                label: `predicted · AR ${c?.region ?? '?'} ${c?.band ?? ''}`,
+            };
+        }),
+    };
+    // A predicted flare flashes on the disc: 40 simulated minutes, or 1.5 s
+    // of wall time at the current rate, whichever is longer (display).
+    const flashMs = Math.max(40 * 60e3, 1500 * (clock.paused ? 1 : clock.tau));
+    const flashes = state.mode === 'live' ? state.scenario.events
+        .filter((e) => tMs >= e.flareMs && tMs < e.flareMs + flashMs)
+        .map((e) => ({ latDeg: e.latDeg, lonDeg: e.lonDeg, k: 1 - (tMs - e.flareMs) / flashMs })) : [];
     view.draw(tS, probes);
+    drawSunDisk($('frl-sun'), frame, { diskPoint, flashes });
     $('frl-t-label').textContent = fmtT(simH);
     // HUD: the train's leading edge + fastest launched member.
     let leadKm = 0, vMax = 0;
@@ -1218,6 +1391,18 @@ function tryLive(force = false) {
         scope = 'all';
         sel = selectTrainCmes(state.catalog, { ...opts, scope });
     }
+    // Eruptions that have not happened yet: ONE seeded draw of the outlook's
+    // rates, launched from where each region will have rotated to. They join
+    // the train after the catalogued CMEs (never displacing one).
+    const scenario = PRED.on && state.sources && kernelCat
+        ? drawScenario(state.sources, { nowMs: opts.nowMs, horizonH: HORIZON_H, seed: scenarioSeed(opts.nowMs, PRED.roll) })
+        : [];
+    const catSel = sel;
+    const merged = mergeTrain(catSel, scenario, kernel.maxRopes);
+    if (!sel.length && merged.cmes.length) scope = 'predicted';
+    sel = merged.cmes;
+    state.scenario = { events: scenario, shown: merged.predictedShown, dropped: merged.predictedDropped };
+    renderOutlook();
     if (!sel.length) {
         if (force || state.mode !== 'demo') {
             applyDemo(`<b>Heliosphere quiet</b> — the DONKI catalog is reachable but
@@ -1231,10 +1416,22 @@ function tryLive(force = false) {
         && state.preset.cmes.every((c, i) => c.id === sel[i].id)) {
         return true;   // same train — no churn
     }
-    applyLiveTrain(sel, liveAmbientW(), scope);
+    applyLiveTrain(sel, liveAmbientW(), scope, { keepClock: !force && state.userTouched });
     const winH = parseInt($('frl-window').value, 10);
-    const n = sel.length, plural = n > 1 ? 's' : '';
-    $('frl-mode-note').innerHTML = scope === 'all'
+    const n = catSel.length, plural = n > 1 ? 's' : '';
+    const ps = merged.predictedShown;
+    const predNote = ps
+        ? ` <b style="color:#ff5cb8;">${ps} rope${ps > 1 ? 's are' : ' is'} predicted</b> —
+            not yet erupted: one seeded draw of the eruption outlook, launched from where its region
+            will have rotated to. Scrub past now, or press “Play the next 3 days”, to see ${ps > 1 ? 'them' : 'it'} leave the Sun.`
+        : '';
+    $('frl-mode-note').innerHTML = (scope === 'predicted'
+        ? `<b>Live · nothing in flight</b> — DONKI holds no CME in flight in any direction,
+            so the engine is playing <b>one possible future</b>: ${ps} eruption${ps > 1 ? 's' : ''}
+            drawn from today's active regions and NOAA's flare odds, first launch
+            ${fmtUtc(state.launchMs)}. Most single futures will not happen as drawn; the eruption
+            outlook panel gives the odds. “Another possible future” draws again.`
+        : scope === 'all'
         ? `<b>Live · Earth corridor quiet</b> — no Earth-directed CME is in flight,
             so the engine is propagating the ${n} CME${plural} DONKI has catalogued
             elsewhere in the heliosphere (launched in the last ${winH} h or still in
@@ -1242,14 +1439,148 @@ function tryLive(force = false) {
             Their directions are DONKI's cone fits; the ensemble's P(hit) is the
             model's own answer to "does any of it reach Earth". The now-line runs
             in real time on live L1 data.`
-        : `<b>Live compounding watch</b> — modeling
+        : `<b>Live train</b> — modeling
             ${n} Earth-relevant CME${plural} (launched in the
             last ${winH} h or still in transit) as one §16-interacting train, epoch
             ${fmtUtc(state.launchMs)}. The now-line advances in real time; the ensemble
-            re-conditions on L1 data as it arrives.`;
-    renderMembership(sel);
+            re-conditions on L1 data as it arrives.`) + (scope === 'predicted' ? '' : predNote);
+    renderMembership(catSel);
     return true;
 }
+
+// ── The Sun: active regions, eruption outlook, rotation ─────────────────────
+const hg = (lat, lon) => `${lat >= 0 ? 'N' : 'S'}${String(Math.round(Math.abs(lat))).padStart(2, '0')}`
+    + `${lon >= 0 ? 'W' : 'E'}${String(Math.round(Math.abs(lon))).padStart(2, '0')}`;
+const REASON_TEXT = {
+    'feed-down': '⚠ Active-region feed unavailable — no predicted eruptions are drawn and the headline shows the CMEs in flight only. Broken feeds look broken, never quiet.',
+    'no-regions': 'NOAA lists no numbered active region on the disc today — nothing to launch a predicted eruption from.',
+    'no-probabilities': 'NOAA’s region list carries no flare probabilities right now (a new report day is published with zeros for some hours) — no predicted eruptions are drawn rather than guessing.',
+    'no-kernel': '⚠ The second kernel instance did not load — predicted eruptions are off.',
+    pending: 'reading today’s active regions…',
+};
+
+function renderOutlook() {
+    const box = $('frl-outlook'), panel = $('frl-outlook-panel');
+    if (!box) return;
+    if (!state.sources) {
+        panel.dataset.state = state.regionsReason;
+        box.innerHTML = `<p class="frl-fine">${REASON_TEXT[state.regionsReason] ?? REASON_TEXT['feed-down']}</p>`;
+        return;
+    }
+    panel.dataset.state = PRED.on ? 'ok' : 'off';
+    const nowMs = Date.now();
+    const exp = expectedEruptions(state.sources, { nowMs, horizonH: HORIZON_H });
+    const muOf = new Map(exp.byRegion.map((r) => [r.region, r.mu]));
+    const pc = (v) => (v == null ? '—' : v < 0.005 ? '<1%' : `${Math.round(v * 100)}%`);
+    const rows = state.sources
+        .slice().sort((a, b) => b.pCme24 - a.pCme24).slice(0, 8)
+        .map((s) => `<div>AR ${s.region}</div><div>${hg(s.latDeg, s.lonDeg)}</div>
+            <div>M ${pc(s.pM)} · X ${pc(s.pX)}</div>
+            <div>CME 24 h ${pc(s.pCme24)} · ${muOf.get(s.region).toFixed(2)} in ${HORIZON_H} h</div>`).join('');
+    const ev = state.scenario.events;
+    const evList = ev.length
+        ? ev.map((e) => `<div class="frl-fine" data-pred-event style="margin:2px 0;">AR ${e.region} · ${e.band}-class · leaves ${fmtUtc(Date.parse(e.timeIso))}
+            · ${e.speedKms} km/s · from ${hg(e.latDeg, e.lonDeg)}${e.earthDirected ? ' · <b>Earth-directed</b>' : ''}</div>`).join('')
+        : '<p class="frl-fine">In this drawn future nothing erupts in the window — the most common outcome on a quiet Sun.</p>';
+    const po = state.predOdds;
+    box.innerHTML = `
+        <div class="frl-src"><div class="h">region</div><div class="h">now</div><div class="h">NOAA flare odds, 24 h</div><div class="h">CME launched</div>${rows}</div>
+        <p class="frl-fine" id="frl-outlook-total">Expected CMEs launched in the next ${HORIZON_H} h: <b>${exp.total.toFixed(2)}</b>
+            · chance of at least one: <b>${pc(exp.pAny)}</b>${state.carriedFromDay
+                ? ` · flare odds carried from NOAA’s ${state.carriedFromDay} report (today’s are not filled in yet)` : ''}.</p>
+        ${PRED.on ? `<p class="frl-fine" style="margin-bottom:2px;"><b style="color:#ff5cb8;">This possible future</b>
+            (draw ${PRED.roll + 1}): ${ev.length} eruption${ev.length === 1 ? '' : 's'}${state.scenario.dropped
+                ? ` · ${state.scenario.dropped} more not drawn (the kernel flies ${kernel.maxRopes} ropes)` : ''}</p>${evList}`
+            : '<p class="frl-fine">Predicted eruptions are switched off — the simulation shows catalogued CMEs only.</p>'}
+        ${PRED.on ? `<p class="frl-fine" id="frl-outlook-odds">${po
+            ? `Over ${po.draws} sampled futures: a CME launches in ${pc(po.pAnyLaunch)} of them; one reaches Earth in <b>${pc(po.pHit)}</b>; Bz below −10 nT in <b>${pc(po.p10)}</b>.`
+            : 'Sampling futures for the odds…'}</p>` : ''}
+        <p class="frl-fine">How: NOAA’s per-region M and X flare probabilities, held as they are today, times the
+            share of such flares that launch a CME, with a speed drawn for the flare class; each CME leaves
+            radially from where differential rotation will have carried its region. Only regions on the disc
+            now are counted, so later hours are lower bounds. The flare-to-CME share and the speed law are
+            approximate and unchecked, and no forecast made this way has been scored yet.</p>`;
+}
+
+function renderRotation() {
+    const el = $('frl-rot');
+    if (!el) return;
+    const row = (lat) => {
+        const r = rotationReadout(lat);
+        return `<div>${lat}°</div><div>${r.siderealDays.toFixed(1)} d</div><div>${r.synodicDays.toFixed(1)} d</div>
+            <div>${r.vsGridDegPerDay >= 0 ? '+' : ''}${r.vsGridDegPerDay.toFixed(2)}°/day vs grid</div>`;
+    };
+    el.innerHTML = `<div class="frl-src"><div class="h">latitude</div><div class="h">one turn</div>
+        <div class="h">seen from Earth</div><div class="h">drift</div>${[0, 15, 30, 45].map(row).join('')}</div>`;
+}
+
+async function loadRegions() {
+    let rows = null;
+    try {
+        const r = await fetch('/api/noaa/regions', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(12_000) });
+        if (r.ok) rows = (await r.json())?.data?.regions ?? null;
+    } catch { rows = null; }
+    state.regionRows = Array.isArray(rows) ? rows : null;
+    const nowMs = Date.now();
+    const src = state.regionRows ? eruptionSources(state.regionRows, nowMs) : { ok: false, reason: 'feed-down' };
+    state.sunRegions = state.regionRows ? latestRegions(state.regionRows, { fallbackAnchorMs: nowMs }) : [];
+    if (src.ok && !(await sideKernels())) { src.ok = false; src.reason = 'no-kernel'; }
+    state.sources = src.ok ? src.sources : null;
+    state.carriedFromDay = src.ok ? src.carriedFromDay : null;
+    state.regionsReason = src.ok ? 'ok' : src.reason;
+    state.oddsMap = src.ok ? new Map(src.sources.map((s) => [s.region, s.pCme24])) : null;
+    renderOutlook();
+}
+
+/**
+ * The odds from eruptions not yet seen: many sampled futures, each flown
+ * ALONE on its own kernel instance, one per task so the page stays live.
+ */
+async function refreshPredOdds() {
+    const token = ++state._mcToken;
+    if (!state.sources || !kernelMc || !PRED.on) {
+        state.predOdds = null; state._mcBusy = false; updateStats(); renderOutlook(); return;
+    }
+    state._mcBusy = true;
+    const nowMs = Date.now();
+    const plan = planScenarioEnsemble(state.sources, {
+        nowMs, horizonH: HORIZON_H, seed: scenarioSeed(nowMs, 0), maxRopes: kernel.maxRopes,
+    });
+    const res = [];
+    for (const cmes of plan.flown) {
+        await new Promise((r) => setTimeout(r, 0));
+        if (token !== state._mcToken) return;
+        res.push(flyPredicted(kernelMc, cmes, { ambientWKms: liveAmbientW(), seed: res.length + 1 }));
+    }
+    if (token !== state._mcToken) return;
+    state.predOdds = combineScenarioOdds(plan, res);
+    state._mcBusy = false;
+    updateStats();
+    renderOutlook();
+}
+
+function playFuture() {
+    if (state.mode !== 'live') return;
+    state.userTouched = true;
+    if (state.scope !== 'predicted') clock.scrub(Math.min(GRID.hours, Math.max(0, nowH())) * 3600);
+    clock.setTau(10000);
+    clock.setPaused(false);
+    $('frl-speed').value = '10000';
+    $('frl-play').textContent = '❚❚';
+}
+$('frl-future').addEventListener('click', playFuture);
+$('frl-reroll').addEventListener('click', () => {
+    if (!state.sources) return;
+    PRED.roll++;
+    PRED.on = true;
+    $('frl-pred').checked = true;
+    if (tryLive(true)) playFuture();
+});
+$('frl-pred').addEventListener('change', () => {
+    PRED.on = $('frl-pred').checked;
+    tryLive(true);
+    refreshPredOdds();
+});
 
 // ── Per-flare validation ledger (/api/cme/skill → daily cron output) ─────────
 async function loadLedger() {
@@ -1320,12 +1651,15 @@ async function boot() {
         state.noise = measureBzNoise(state.rtsw.samples, { nowMs: Date.now() });
         state.noiseScope = 'live';
     }
+    renderRotation();
+    const regionsReady = loadRegions();
     try {
         state.catalog = await fetchDonkiCmes({ days: 7 });
     } catch (e) {
         state.catalog = null;
         console.info('flux-rope-live: DONKI unavailable', e?.message ?? e);
     }
+    await regionsReady;
     if (!state.catalog) {
         await applyDemo(`<b>Live catalog unreachable</b> — the DONKI relay did not
             answer (both NASA hosts down, or this network is offline). Retrying every
@@ -1335,6 +1669,14 @@ async function boot() {
     }
     renderNoise();
     loadLedger();   // fail-quiet; independent of the live/demo posture
+    refreshPredOdds();
+    // Active regions: every 30 min. A changed outlook re-draws the future
+    // only through tryLive's own no-churn rule.
+    setInterval(async () => {
+        await loadRegions();
+        if (state.catalog && (state.mode === 'live' || !state.userTouched)) tryLive();
+        refreshPredOdds();
+    }, 30 * 60e3);
 
     // Refresh cadence: L1 + noise every 5 min; catalog every 15 min. A new
     // live train only replaces the view automatically when the user hasn't
@@ -1371,6 +1713,14 @@ async function boot() {
     };
     setTimeout(refreshCatalog, (state.catalog ? 15 : 2) * 60e3);
 }
+
+// Inert test/inspection hook: what the simulation is drawing right now.
+window.__frlSim = {
+    helio: () => state._helio, scenario: () => state.scenario, predOdds: () => state.predOdds,
+    scope: () => state.scope, mode: () => state.mode, launchMs: () => state.launchMs,
+    ropes: () => state.ropes, predicted: () => [...state.predIdx], cursorH: () => state.cursorH,
+    cmes: () => state.preset?.cmes ?? null,
+};
 
 await boot();
 requestAnimationFrame(tick);

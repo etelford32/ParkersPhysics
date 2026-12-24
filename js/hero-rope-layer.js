@@ -1172,7 +1172,7 @@ export function createHeroRopeLayer({
     }
 
     function renderLegend(rows) {
-        const links = `<span class="hrs-links">${tab === 'outlook' ? '<a href="sun.html" data-funnel-cta="hero_sun_outlook">Open the live Sun →</a>' : ''}<a href="flux-rope-live.html" data-funnel-cta="hero_flux_rope">Open the Compounding Watch →</a></span>`;
+        const links = `<span class="hrs-links">${tab === 'outlook' ? '<a href="sun.html" data-funnel-cta="hero_sun_outlook">Open the live Sun →</a>' : ''}<a href="flux-rope-live.html" data-funnel-cta="hero_flux_rope">Open the Solar Flux Rope Simulator →</a></span>`;
         if (tab === 'outlook') {
             legend.innerHTML = outlookLegend(rows) + links;
             return;

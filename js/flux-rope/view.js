@@ -738,6 +738,15 @@ export class HeliosphereView {
         this.kink = k;
     }
 
+    /**
+     * Extra overlay annotations drawn through the SAME camera, after the
+     * body labels: fn(ctx, { project, dpr, w, h }) with project(world AU) →
+     * [x, y] px or null. Additive; null = none (the default).
+     */
+    setOverlayPainter(fn) {
+        this.overlayPainter = fn;
+    }
+
     /** Auxiliary-observer marker (STEREO-A): world [x,y,z] AU, or null. */
     setStaMarker(p) {
         this.staPos = p;
@@ -1047,6 +1056,13 @@ export class HeliosphereView {
                 ctx.fillStyle = 'rgba(127, 230, 195, 0.85)';
                 ctx.fillText('STEREO-A', s[0] + 8 * dpr, s[1] - 8 * dpr);
             }
+        }
+        if (this.overlayPainter) {
+            ctx.save();
+            try { this.overlayPainter(ctx, { project: (p) => this._project(p, cam), dpr, w, h }); }
+            catch { /* annotations never take the view down */ }
+            ctx.restore();
+            ctx.font = `${11 * dpr}px system-ui, sans-serif`;
         }
         ctx.fillStyle = 'rgba(120, 132, 160, 0.55)';
         ctx.fillText('drag to orbit · scroll to zoom · double-click to reset',
