@@ -24,7 +24,7 @@ import { cloudBaseKm } from '../js/weather-derived.js';
  */
 test.describe.configure({ timeout: 420_000 });
 
-const SPEC = { lat: 38, lon: -100, radiusDeg: 2, tC: 20, rhPct: 70, low: 0.9 };
+const SPEC = { lat: 38, lon: -100, radiusDeg: 2, tC: 20, rhPct: 70, low: 0.38 };
 const D = Math.PI / 180;
 
 async function plantAndRead(page, e, az) {
@@ -151,7 +151,12 @@ test('cloud shadows reach the ground and the 3D terrain, in its sampler budget (
     expect(globe.names).toContain('u_cshadow');
 
     // A half-covered deck over the view, the Sun 25° up in the west.
-    const spec = { lat, lon, radiusDeg: 6, tC: 20, rhPct: 70, low: 0.55 };
+    // The view is narrower than one cell of the cloud field, so how much of
+    // it is covered at a given `low` depends on the noise at this spot. With
+    // the 2026-12 look, 0.45 gives both groups room (50 shaded / 171 sunlit;
+    // 0.55 left 13 sunlit, 0.38 left 13 shaded — measured). Under
+    // ?cloudlook=legacy 0.55 gave 73 / 172.
+    const spec = { lat, lon, radiusDeg: 6, tC: 20, rhPct: 70, low: 0.45 };
     await page.evaluate(async (spec) => {
         window.__cloudBase.plant(spec);
         window.__evCloudShadow().sunAt(spec.lat, spec.lon, 25, 270);
