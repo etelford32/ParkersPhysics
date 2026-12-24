@@ -94,7 +94,7 @@
 >   of a planted ridge 13 km away drew no depth fighting on SwiftShader. Re-check on a GPU and when
 >   Phase 3 adds closer geometry before converting EarthView's raw shaders to log depth.
 *Read with: `EARTHVIEW_LOD_UX_PLAN.md` (data + LOD framework), `EARTHVIEW_VISUAL_DIALIN_PLAN.md`
-(colour / compositing), the CLAUDE.md row "EarthView 3D terrain" (what #1106 built and why).*
+(colour / compositing), the CLAUDE.md row "EarthView 3D terrain" (what #1106 built and why).* The on-screen control is a 3-D attitude ball standing alone in the lower left of the stage (same day, owner request): it replaced the dial in the layer panel, follows every camera, and takes the Gimbal camera when touched.
 
 The goal: a visitor can zoom from the whole planet down to a few hundred metres above a real
 valley and see **real** ground the whole way — real elevation, real imagery, real light — with

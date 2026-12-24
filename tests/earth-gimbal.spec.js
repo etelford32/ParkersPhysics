@@ -74,7 +74,7 @@ test('the Gimbal camera: pan, orbit, look, zoom, ground-to-sky, keys, lens and t
     expect(after.controls, 'the orbit rig rests').toBe(false);
     expect(Math.abs(after.dist / before.dist - 1), 'no jump in range').toBeLessThan(0.01);
     expect(dot3(after.fwd, before.fwd), 'no jump in direction').toBeGreaterThan(0.999);
-    await expect(page.locator('#ev-gimbal')).toBeVisible();
+    await expect(page.locator('#ev-gimbal')).toHaveAttribute('data-live', 'true');
     await expect(page.locator('#ev-cam-hint')).toContainText('Gimbal');
 
     // A close, tilted view over the Front Range.
@@ -186,8 +186,8 @@ test('the Gimbal camera: pan, orbit, look, zoom, ground-to-sky, keys, lens and t
     await page.waitForTimeout(500);
     expect((await page.evaluate(() => window.__evCamera())).fov, '] widens the lens').toBe(48);
     await expect(page.locator('#ev-gm-lens-v')).toHaveText('48°');
-    await expect(page.locator('#ev-gm-read')).toContainText('above the ground');
-    await expect(page.locator('#ev-gm-read')).toContainText('horizon');
+    await expect(page.locator('#ev-gm-read')).toContainText('ALT');
+    await expect(page.locator('#ev-gm-read')).toContainText('HRZN');
 
     // ── 7. two fingers ──
     await page.evaluate(() => window.__evCameraMode.set('free', { lat: 40, lon: -105, altM: 30000, heading: 0, pitch: -70 }));
@@ -229,7 +229,7 @@ test('the Gimbal camera: pan, orbit, look, zoom, ground-to-sky, keys, lens and t
     expect(back.controls).toBe(true);
     expect(back.fov, 'the lens is given back').toBe(40);
     expect(back.up).toEqual([0, 1, 0]);
-    await expect(page.locator('#ev-gimbal')).toBeHidden();
+    await expect(page.locator('#ev-gimbal')).toHaveAttribute('data-live', 'false');
     expect(errors).toEqual([]);
 });
 
@@ -258,5 +258,78 @@ test('from the ground the gimbal draws the horizon and the sky above it', async 
         console.log(`control (sky model off): ${(s / n).toFixed(1)}`);
         expect(s / n, 'control: without the sky model it is darker').toBeLessThan(top * 0.7);
     }
+    expect(errors).toEqual([]);
+});
+
+// The instrument: a 3-D attitude ball by itself in the lower-left corner of the stage.
+// Dragging it takes the Gimbal camera and turns the view by the kernel's ballDrag —
+// one ball radius of travel is one radian; a drag the other way is the control.
+test('the attitude ball stands alone in the lower left and drives the camera', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const errors = await boot(page, '', { clouds: false });
+    // (The cookie-consent banner covers the bottom of every page on a first visit.)
+    await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
+    await page.waitForTimeout(1_500);
+    const measure = () => page.evaluate(() => {
+        const r = (id) => { const e = document.querySelector(id); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+        const hit = (a, b) => a && b && b.w > 0 && b.h > 0 && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+        const g = r('#ev-gimbal'), app = r('#app');
+        const others = ['#layer-panel', '#sw-bar', '#time-controls', '#ev-verdict-card', '#storm-watch-panel', '#loc-panel', '#hud', '#wx-panel'];
+        return { g, app, inPanel: !!document.querySelector('#layer-panel #ev-gimbal'), overlaps: others.filter(id => hit(g, r(id))) };
+    });
+    const geo = await measure();
+    console.log('gimbal instrument', JSON.stringify(geo));
+    expect(geo.inPanel, 'not inside the layer panel').toBe(false);
+    expect(geo.g.l - geo.app.l, 'in the left half, beside any open left-hand panel').toBeLessThan(geo.app.w / 2);
+    expect(geo.app.b - geo.g.b, 'at the bottom edge').toBeLessThan(60);
+    expect(geo.g.b, 'inside the first screen').toBeLessThanOrEqual(900);
+    expect(geo.overlaps, 'covers no other panel').toEqual([]);
+    await expect(page.locator('#ev-gimbal')).toHaveAttribute('data-live', 'false');
+    // With the left-hand panels out of the corner it stands in the corner itself.
+    await page.addStyleTag({ content: '#ev-verdict-card, #storm-watch-panel, #wx-panel { display:none !important; }' });
+    await page.waitForTimeout(1_500);
+    const corner = await measure();
+    expect(corner.g.l - corner.app.l, 'the true corner when nothing is in it').toBeLessThan(20);
+
+    // Start from a known gimbal view, hand back to the orbit camera, then grab the ball.
+    await page.evaluate(() => window.__evCameraMode.set('free', { lat: 40, lon: -105, altM: 20_000, heading: 30, pitch: -40 }));
+    await page.waitForTimeout(800);
+    const box = await page.locator('#ev-gm-ball').boundingBox();
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const drag = async (dx, dy) => {
+        await page.mouse.move(cx, cy); await page.mouse.down();
+        for (let i = 1; i <= 6; i++) await page.mouse.move(cx + dx * i / 6, cy + dy * i / 6);
+        await page.mouse.up(); await page.waitForTimeout(500);
+        return page.evaluate(() => window.__evCameraMode.state());
+    };
+    const s0 = await page.evaluate(() => window.__evCameraMode.state());
+    const s1 = await drag(-23, 0);                    // half a radius left ⇒ half a radian right
+    const turn = ((s1.heading - s0.heading + 540) % 360) - 180;
+    console.log('ball drag: heading', s0.heading.toFixed(1), '→', s1.heading.toFixed(1), 'pitch', s1.pitch.toFixed(1));
+    expect(Math.abs(turn - 0.5 * 180 / Math.PI), 'half a radius is half a radian').toBeLessThan(2);
+    expect(Math.abs(s1.pitch - s0.pitch)).toBeLessThan(1);
+    const s2 = await drag(23, 0);                     // control: the other way undoes it
+    expect(Math.abs(((s2.heading - s0.heading + 540) % 360) - 180)).toBeLessThan(2);
+    const s3 = await drag(0, 12);                     // down ⇒ the view tilts up
+    expect(s3.pitch - s2.pitch).toBeGreaterThan(8);
+
+    // From the orbit camera, touching the ball takes the Gimbal camera.
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(600);
+    expect((await page.evaluate(() => window.__evCamera())).mode).toBe('orbit');
+    await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 4, cy); await page.mouse.up();
+    await page.waitForTimeout(600);
+    expect((await page.evaluate(() => window.__evCamera())).mode).toBe('free');
+    await expect(page.locator('#ev-gimbal')).toHaveAttribute('data-live', 'true');
+
+    // The ball is drawn: the sky half is lighter than the ground half on a level view.
+    await page.evaluate(() => window.__evCameraMode.set('free', { lat: 40, lon: -105, altM: 20_000, heading: 0, pitch: 0 }));
+    await page.waitForTimeout(600);
+    const px = await page.evaluate(() => {
+        const c = document.getElementById('ev-gm-ball'), g = c.getContext('2d'), k = c.width / 132;
+        const at = (x, y) => Array.from(g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data);
+        return { sky: at(54, 44), ground: at(54, 90) };
+    });
+    expect(px.sky[2], 'sky above the horizon line').toBeGreaterThan(px.ground[2] + 25);
     expect(errors).toEqual([]);
 });

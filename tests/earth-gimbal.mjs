@@ -16,6 +16,9 @@
  *   7. the dial finishes in place what the orbit could not take.
  *   8. a two-finger pinch keeps the pivot under the fingers; a twist turns the heading.
  *   9. MOVE covers height × time along the heading and holds the pitch.
+ *  11. the attitude ball: the view direction is its centre, the level horizon ahead sits
+ *      sin(pitch) of a radius below it, east is on the right facing north, and the
+ *      projection IS pose()'s own right/up/forward (control: a mirrored ball).
  *  10. the horizon: a ray at the dip angle grazes the sphere (one degree higher is sky),
  *      and the distance is the tangent length.
  */
@@ -238,6 +241,35 @@ ok(GIMBAL_MIN_ALT_M === MIN_ALT_M, 'one ground clearance for every ground camera
     const a = pose(s, 0), b = nrm([0.3, 0.5, -0.2]);
     const r = rotateRigid(s, nrm(a.pos), b);
     ok(len(sub(nrm(pose(r, 0).pos), b)) < 1e-9, 'a rigid turn carries the eye where asked');
+}
+
+// ── 11. the attitude ball ──
+{
+    const { ballPoint, ballDrag } = await import('../js/earth-gimbal.js');
+    const { enuFrame } = await import('../js/earth-camera-modes.js');
+    let worst = 0, mirrored = 0;
+    for (let i = 0; i < 200; i++) {
+        const h = (i * 37.3) % 360, p = -90 + ((i * 11.7) % 179), az = (i * 53.1) % 360, el = -90 + ((i * 7.9) % 180);
+        const s = normalize({ lat: -60 + (i % 13) * 9, lon: -170 + i * 1.7, heading: h, pitch: p, altM: 4000 });
+        const P = pose(s, 0), f = enuFrame(s.lat, s.lon);
+        const a = az * Math.PI / 180, e = el * Math.PI / 180;
+        const d = [0, 1, 2].map(k => Math.cos(e) * (Math.sin(a) * f.east[k] + Math.cos(a) * f.north[k]) + Math.sin(e) * f.up[k]);
+        const b = ballPoint(az, el, s.heading, s.pitch);
+        const dotv = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+        worst = Math.max(worst, Math.abs(b.x - dotv(d, P.right)), Math.abs(b.y - dotv(d, P.up)), Math.abs(b.z - dotv(d, P.forward)));
+        mirrored = Math.max(mirrored, Math.abs(-b.x - dotv(d, P.right)));
+    }
+    ok(worst < 1e-9, `the ball is pose()'s own right/up/forward (worst ${worst.toExponential(1)})`);
+    ok(mirrored > 0.5, 'control: a mirrored ball disagrees with the camera');
+    const c = ballPoint(123, -20, 123, -20);
+    ok(Math.abs(c.x) < 1e-12 && Math.abs(c.y) < 1e-12 && Math.abs(c.z - 1) < 1e-12, 'the direction looked along is the centre of the ball');
+    const hz = ballPoint(40, 0, 40, 25);
+    ok(Math.abs(hz.y + Math.sin(25 * Math.PI / 180)) < 1e-12 && Math.abs(hz.x) < 1e-12, 'looking 25° up, the horizon ahead is sin 25° of a radius below the centre');
+    ok(ballPoint(90, 0, 0, 0).x > 0.999, 'facing north, east is on the right');
+    ok(ballPoint(0, 90, 77, 0).y > 0.999, 'the zenith is at the top of a level view');
+    const g = ballDrag(50, 0, 50), v = ballDrag(0, 50, 50);
+    ok(Math.abs(g.dHeading + 180 / Math.PI) < 1e-9 && g.dPitch === 0, 'dragging the ball right by a radius turns the view one radian left');
+    ok(Math.abs(v.dPitch - 180 / Math.PI) < 1e-9, 'dragging the ball down by a radius tilts the view one radian up');
 }
 
 console.log(`earth-gimbal: ${pass} passed, ${fail} failed`);

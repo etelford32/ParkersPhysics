@@ -324,3 +324,38 @@ export function describeView(s) {
     if (s.pitch <= 1) return 'on the horizon';
     return 'looking up';
 }
+
+// ── The attitude ball ────────────────────────────────────────────────────────
+// The on-screen instrument is a spacecraft-style attitude ball: the sky sphere
+// round the camera, drawn from OUTSIDE with the direction the camera looks at
+// its centre. A direction at azimuth `az` (clockwise from north) and elevation
+// `el` above level lands at
+//     x =  d·right     (screen right)
+//     y =  d·up        (screen up)
+//     z =  d·forward   (> 0 = the near half of the ball, the half that is drawn)
+// in units of the ball's radius, with forward / right / up the SAME vectors
+// pose() builds, written in the local east-north-up frame. Orthographic, so the
+// horizon ahead sits sin(pitch) of a radius below the centre — exactly.
+
+/** Where the direction (azDeg, elDeg) sits on the ball for a view (headingDeg, pitchDeg). */
+export function ballPoint(azDeg, elDeg, headingDeg, pitchDeg) {
+    const a = azDeg * D, e = elDeg * D, h = headingDeg * D, p = pitchDeg * D;
+    const ce = Math.cos(e), cp = Math.cos(p), sp = Math.sin(p), sh = Math.sin(h), ch = Math.cos(h);
+    const d = [ce * Math.sin(a), ce * Math.cos(a), Math.sin(e)];           // east, north, up
+    const f = [cp * sh, cp * ch, sp];
+    const r = [ch, -sh, 0];
+    const u = [-sp * sh, -sp * ch, cp];
+    return { x: dot(d, r), y: dot(d, u), z: dot(d, f) };
+}
+
+/**
+ * A drag on the ball by (dxPx, dyPx) screen pixels (y down), ball radius `radiusPx`:
+ * the ball is GRABBED, so the sky follows the finger — dragging right brings what
+ * was on the left to the centre (heading falls), dragging down brings what was
+ * above (pitch rises). One radius of travel is one radian at the centre.
+ * Returns { dHeading, dPitch } in degrees.
+ */
+export function ballDrag(dxPx, dyPx, radiusPx) {
+    const k = 1 / (Math.max(1, radiusPx) * D);
+    return { dHeading: -dxPx * k, dPitch: dyPx * k };
+}
