@@ -16,22 +16,45 @@ import * as HI from './history.js';
 import * as HV from './history-view.js';
 import * as HF from './history-frame.js';
 import * as SK from './star.js';
+import * as SE from './seasons.js';
+import * as WX from './weather.js';
+import * as HB from './habitat.js';
+import * as BI from './biomes.js';
+import * as SKY from './sky.js';
+import { mountSkyView } from './sky-view.js';
+import * as DZ from './designer.js';
 
 const $ = id => document.getElementById(id);
 const S = {
     cat: null, planet: null, display: null, result: null, stage: null,
-    opts: { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm' },
+    opts: { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm', dayHours: null },
     scale: { a: 1, m: 1, r: 1 },
     swap: { id: null, mode: 'sunlight' },     // S3 · another star in the planet's place (what-if)
-    geoOpts: { world: 'auto', regime: 'auto', gelM: null, continentalFraction: null, seed: null, nPlates: null, nPlumes: null, clump: 0 },
+    geoOpts: { world: 'auto', regime: 'auto', gelM: null, continentalFraction: null, seed: null, nPlates: null, nPlumes: null, clump: 0, grain: 1, latBias: 0 },
     geo: null, tect: null, tectKey: '', finKey: '', lastInput: 0,
+    design: null, designId: null, designOrigin: null, designSaved: null, saved: [], anchors: [],
 };
 window.__exo = S;
+// The what-if "life like Earth's" switch (biomes.js). OFF unless the reader turns it on or a link carries ?life=1.
+const _q0 = new URL(location.href).searchParams;
+const LIFE = { on: _q0.get('life') === '1', band: _q0.get('lifeband') === 'wide' ? 'wide' : 'par' };
+function lifeUrl() {
+    const u = new URL(location.href), had = u.searchParams.get('life'), hadB = u.searchParams.get('lifeband');
+    const want = LIFE.on ? '1' : null, wantB = LIFE.on && LIFE.band === 'wide' ? 'wide' : null;
+    if (had === want && hadB === wantB) return;
+    if (want) u.searchParams.set('life', want); else u.searchParams.delete('life');
+    if (wantB) u.searchParams.set('lifeband', wantB); else u.searchParams.delete('lifeband');
+    try { history.replaceState(null, '', u); } catch { /* rate-limited: the next pass writes it */ }
+}
 
 const KIND_LABEL = {
-    measured: 'measured', minimum: 'minimum', derived: 'derived', modelled: 'modelled', assumed: 'assumed', whatif: 'what-if',
+    measured: 'measured', minimum: 'minimum', derived: 'derived', modelled: 'modelled', assumed: 'assumed', whatif: 'what-if', designed: 'your design',
 };
-const badge = k => `<span class="xp-badge" data-kind="${k}">${KIND_LABEL[k] || k}</span>`;
+// In a world the reader designed nothing is measured and nothing is a
+// departure from a catalogue: both kinds read "your design".
+const kindOf = k => (S.planet?.custom && (k === 'measured' || k === 'whatif') ? 'designed' : k);
+const badge = k0 => { const k = kindOf(k0); return `<span class="xp-badge" data-kind="${k}">${KIND_LABEL[k] || k}</span>`; };
+const knownOf = () => (S.planet?.custom ? null : M.KNOWN_ATMOSPHERES[S.planet.name]);
 const fmt = (v, d = 2) => (v == null || !Number.isFinite(v) ? '—' : Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(d - 1 > 0 ? d - 1 : 1) : v.toFixed(d));
 const sig = (v, n = 3) => (v == null || !Number.isFinite(v) ? '—' : Number(v.toPrecision(n)).toLocaleString('en-US', { maximumSignificantDigits: n }));
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -42,7 +65,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 function planetSeed(name) { let h = 2166136261; for (const c of name) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) % 1000000; }
 const seedNow = () => S.geoOpts.seed ?? planetSeed(S.planet.name);
 const shaderSeed = n => (n % 1000) / 37;
-const GEO_DEFAULTS = () => ({ world: 'auto', regime: 'auto', gelM: null, continentalFraction: null, seed: null, nPlates: null, nPlumes: null, clump: 0 });
+const GEO_DEFAULTS = () => ({ world: 'auto', regime: 'auto', gelM: null, continentalFraction: null, seed: null, nPlates: null, nPlumes: null, clump: 0, grain: 1, latBias: 0 });
 
 const PLACEMENT_TEXT = {
     'too-hot': 'Inside the inner edge (hotter than "recent Venus")',
@@ -84,7 +107,7 @@ function assessBase() {
     }
     if (S.scale.m !== 1 && w.massME) w.massME *= S.scale.m;
     if (S.scale.r !== 1 && w.radiusRE) w.radiusRE *= S.scale.r;
-    const known = M.KNOWN_ATMOSPHERES[S.planet.name];
+    const known = knownOf();
     const o = { ...S.opts };
     const opts = {};
     if (o.atmosphere !== 'auto') opts.atmosphere = o.atmosphere;
@@ -103,7 +126,24 @@ function assessBase() {
     };
 }
 
-const assess = () => HF.assessWith(assessBase());
+// THE DAY. A locked planet's day is its year; the Solar System's are
+// measured; for every other planet the spin is UNKNOWN, so 24 h is assumed
+// (labelled) until the reader moves the slider. The weather and the drawn
+// spin both read this one number.
+const DAY_ASSUMED_H = 24;
+function dayLength(r) {
+    if (r.rotation.locked) return { hours: r.orbit.periodDays * 24, kind: 'derived', why: 'locked: one turn per orbit' };
+    if (S.opts.dayHours != null) return { hours: S.opts.dayHours, kind: 'whatif', why: 'your choice' };
+    const known = knownOf();
+    if (known?.dayHours && !S.swap.id) return { hours: known.dayHours, kind: 'measured', why: '' };
+    return { hours: DAY_ASSUMED_H, kind: 'assumed', why: 'unknown for exoplanets' };
+}
+const dayTxt = h => (h < 100 ? `${sig(h, 3)} h` : `${sig(h / 24, 3)} days`);
+function assess() {
+    const r = HF.assessWith(assessBase());
+    if (r.ok) { const d = dayLength(r); r.rotation.dayHours = d.hours; r.rotation.day = d; }
+    return r;
+}
 // How the star is drawn (star.js starLook): its limb law's temperature, its
 // modelled spin and the spot DISPLAY level for its activity at that age.
 const lookOf = (r, ageGyr) => SK.starLook(r.star, SK.describeStar(r.star, { ageGyr }));
@@ -127,6 +167,26 @@ function recompute({ restage = true } = {}) {
     S.geoInfo = geo;
     renderSurface(r, geo);
     renderGeography(r, geo);
+    const year = seasons(r, geo);
+    S.year = year;
+    renderSeasons(r, geo, year);
+    const wx = weather(r, geo, year);
+    S.wx = wx;
+    renderWeather(r, geo, wx);
+    const hab = habitat(r, geo, year, wx);
+    S.hab = hab;
+    renderHabitat(r, geo, hab);
+    const bio = biomes(r, geo, year, wx, hab);
+    S.bio = bio;
+    renderBiomes(r, bio);
+    lifeUrl();
+    renderSky();
+    renderGlance(r, geo, year, wx);
+    renderCheck(r, geo, wx);
+    if (S.design) designSynced();
+    paintRanges();
+    const who = `${S.designId || ''}|${S.planet.name}|${S.saved?.length}`;
+    if (who !== S._stripFor) { S._stripFor = who; requestAnimationFrame(() => stripSync(true)); }
     if (restage && S.stage) {
         const tempAt = geo ? geo.tempAt : r.climate.tempAt;
         const tex = M.temperatureTexture({
@@ -138,7 +198,14 @@ function recompute({ restage = true } = {}) {
             rivers: GEO.riverSegments(geo.geo),
             hasOcean: geo.geo.seaKm != null && geo.geo.stats.oceanFraction > 0,
         };
-        S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g, starLook: lookOf(r, hostNow().ageGyr) });
+        // the map's range holds everything the year reaches, so the colours do not shift with the season
+        const span = year?.active ? year.stats : (geo?.range || r.climate);
+        const ramp = M.tempRampRange(span.minK, span.maxK, { water: r.atmosphere.water !== 'none' });
+        S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g, starLook: lookOf(r, hostNow().ageGyr), seasons: year?.active ? SE.seasonTexture(year) : null, ramp,
+            weather: wx?.active ? { ...WX.weatherTextures(wx), wet: wx.wet } : null,
+            habitat: hab && geo ? HB.habitatTexture(hab, geo.geo) : null,
+            biomes: bio ? { ...BI.biomeTexture(bio), colour: BI.foliageColour(r.star.teffK) } : null });
+        syncStageUi();
         S.stage.selName = S.display || S.planet.name;
         S.stage.setSiblings(S.swap.id ? [] : (S.siblings || []));   // a swapped star: the siblings' orbits no longer belong to it
         $('xp-scale-note').textContent = `System view: 1 grid unit = 1 % of the orbit's semi-major axis; the star is drawn at its true size, the planet ×${sig(S.stage.enlargement, 2)} enlarged so it can be seen. Planet view: the star is shown at its true angular size from the planet (${sig(angularSizeDeg(r), 2)}° across; the Sun from Earth is 0.53°). ${starDrawNote(r)}`;
@@ -152,7 +219,7 @@ function recompute({ restage = true } = {}) {
 // it re-runs when the climate moves — deferred while a slider is being
 // dragged (the previous landscape is shown meanwhile, re-coloured).
 function geography(r) {
-    if (!r.climate.solidSurface) { S.geo = null; return null; }
+    if (!r.climate.solidSurface) { S.geo = null; S.lastGeo = null; return null; }
     const fr = r.climate.fractions;
     const water = r.atmosphere.water !== 'none';
     const def = GEO.defaultRegime({ massEarth: r.size.mE, liquidWater: water && fr[M.SURFACE.temperate] > 0.01, moltenFraction: fr[M.SURFACE.molten] });
@@ -160,29 +227,38 @@ function geography(r) {
     const regime = def.regime === 'magma' ? 'magma' : (o.regime === 'auto' ? def.regime : o.regime);
     const gelM = !water ? 0 : (o.gelM ?? GEO.GEL_PRESETS[r.atmosphere.water] ?? 0);
     const seed = seedNow();
-    const tectKey = [S.planet.name, regime, seed, r.size.gravity.toFixed(3), r.size.rE.toFixed(3), o.continentalFraction, o.nPlates, o.nPlumes, o.clump].join('|');
+    const tectKey = [S.planet.custom ? '~design' : S.planet.name, regime, seed, r.size.gravity.toFixed(3), r.size.rE.toFixed(3), o.continentalFraction, o.nPlates, o.nPlumes, o.clump, o.grain, o.latBias].join('|');
+    // a mass or radius slider changes gravity on every step: while it is dragged the land already
+    // grown is kept (the numbers above it still follow), and the new world is built when the hand stops
+    if (tectKey !== S.tectKey && S.live && S.lastGeo) { S.stale = true; return { ...S.lastGeo, stale: true }; }
     if (tectKey !== S.tectKey) {
         S.tect = GEO.buildTectonics({
             seed, gravity: r.size.gravity, radiusEarth: r.size.rE, regime, continentalFraction: o.continentalFraction ?? undefined,
-            nPlates: o.nPlates, nPlumes: o.nPlumes, continentClump: o.clump,
+            nPlates: o.nPlates, nPlumes: o.nPlumes, continentClump: o.clump, continentGrain: o.grain, continentLatBias: o.latBias,
         });
         S.tectKey = tectKey; S.finKey = '';
     }
     const lapse = GEO.lapseRate({ gravity: r.size.gravity, pressureBar: r.atmosphere.pressureBar, mu: r.atmosphere.preset.mu, water });
     // rain falls where water is liquid at the ground's own height
-    const dry0 = GEO.finishGeology(S.tect, { gelM, erosionSteps: 0 });
+    const dryKey = tectKey + '|' + gelM;
+    if (S.dryKey !== dryKey) { S.dry0 = GEO.finishGeology(S.tect, { gelM, erosionSteps: 0 }); S.dryKey = dryKey; }
+    const dry0 = S.dry0;
     const t0 = GEO.lapseAdjust(r.climate.tempAt, dry0, lapse.kPerKm);
     const boil = r.climate.boilK;
-    const runoffAt = water && boil && gelM > 0 ? (lat, lon) => { const T = t0(lat, lon); return T >= M.WATER.freezeK && T <= boil ? 1 : 0; } : null;
+    // … and how MUCH runs off is the weather's (weather.js: rain less what evaporates again, Earth's land mean = 1),
+    // worked out on the un-eroded land; with no air to carry rain it is the old all-or-nothing rule
+    const wx0 = water && boil && gelM > 0 ? weatherOn(r, dry0, t0, null, 'wx0', tectKey + '|' + gelM) : null;
+    const runoffAt = water && boil && gelM > 0 ? (lat, lon) => {
+        const T = t0(lat, lon);
+        if (!(T >= M.WATER.freezeK && T <= boil)) return 0;
+        return wx0?.active ? WX.runoffIndex(WX.weatherAt(wx0, lat, lon).runoffMPerYr) : 1;
+    } : null;
     let mask = '';
-    if (runoffAt) for (let la = -85; la <= 85; la += 10) for (let lo = -175; lo <= 175; lo += 10) mask += runoffAt(la * Math.PI / 180, lo * Math.PI / 180);
+    if (runoffAt) for (let la = -85; la <= 85; la += 10) for (let lo = -175; lo <= 175; lo += 10) mask += Math.min(9, Math.round(3 * runoffAt(la * Math.PI / 180, lo * Math.PI / 180)));
     const finKey = [tectKey, gelM, mask].join('|');
-    const dragging = performance.now() - S.lastInput < 60;
     if (finKey !== S.finKey) {
-        if (dragging && S.geo?.tectKey === tectKey) {
-            clearTimeout(S._geoTimer);
-            S._geoTimer = setTimeout(() => recompute(), 220);
-        } else {
+        if (S.live && S.geo?.tectKey === tectKey) S.stale = true;
+        else {
             const geo = runoffAt ? GEO.finishGeology(S.tect, { gelM, runoffAt }) : dry0;
             S.geo = { geo, tectKey };
             S.finKey = finKey;
@@ -190,8 +266,120 @@ function geography(r) {
     }
     const geo = S.geo?.geo || dry0;
     const tempAt = GEO.lapseAdjust(r.climate.tempAt, geo, lapse.kPerKm);
-    const fractions = M.surfaceFractions({ tempAt, boilK: r.climate.boilK, n: 90 }).fractions;
-    return { geo, tempAt, lapse, regime, regimeDefault: def, gelM, fractions, stale: finKey !== S.finKey };
+    const sf = M.surfaceFractions({ tempAt, boilK: r.climate.boilK, n: 90 });
+    return (S.lastGeo = { geo, tempAt, lapse, regime, regimeDefault: def, gelM, fractions: sf.fractions, range: { minK: sf.minK, maxK: sf.maxK }, stale: finKey !== S.finKey });
+}
+
+// ── the weather (js/exoplanet/weather.js) ──────────────────────────────────
+// Circulation, winds, rain and the land's climate classes on the geology's
+// grid. Cached by its inputs under a slot name; while a slider is dragged the
+// previous field is kept and the new one follows (it costs ~0.2 s).
+function circulationOf(r) {
+    const a = r.atmosphere;
+    return WX.circulation({
+        rotationHours: r.rotation.dayHours, radiusKm: r.size.rE * GEO.R_EARTH_KM, gravity: r.size.gravity, meanK: r.climate.meanK,
+        mu: a.mu, obliquityDeg: r.climate.obliquityDeg, locked: r.rotation.locked, pressureBar: a.pressureBar || 0,
+    });
+}
+function weatherOn(r, g, tempAt, year, slot, geoKey) {
+    const a = r.atmosphere, e = r.climate.ebm;
+    const key = [geoKey, r.light.S, a.tau, r.climate.effectiveAlbedo, a.pressureBar, a.mu, a.water, r.climate.obliquityDeg, r.rotation.locked, r.rotation.dayHours,
+        r.size.gravity, r.size.rE, r.climate.meanK, r.climate.model, e?.start, S.yearKey && year ? S.yearKey : ''].join('|');
+    const c = (S.wxCache ||= {})[slot];
+    if (c && c.key === key) return c.field;
+    if (c && S.live) { S.stale = true; return c.field; }
+    const field = WX.weatherField({
+        geo: g, tempAt, circ: circulationOf(r), S: r.light.S, albedo: r.climate.effectiveAlbedo, pressureBar: a.pressureBar || 0, mu: a.mu,
+        water: a.water !== 'none', boilK: r.climate.boilK, obliquityDeg: r.climate.obliquityDeg, locked: r.rotation.locked, seasons: year,
+    });
+    S.wxCache[slot] = { key, field };
+    return field;
+}
+function weather(r, geo, year) {
+    if (!geo || !r.climate.solidSurface) return null;
+    return weatherOn(r, geo.geo, geo.tempAt, year?.active ? year : null, 'wx', S.finKey);
+}
+
+// ── the habitat layer (js/exoplanet/habitat.js) ────────────────────────────
+// Where and when the surface is thawed and moist, and the usable light. It
+// reads the climate, the year and the weather above; cached by their keys and
+// held while a slider is dragged.
+function habitat(r, geo, year, wx) {
+    if (!geo || !r.climate.solidSurface) { S.habField = null; S.habKey = ''; return null; }
+    const a = r.atmosphere, yr = year?.active ? year : null;
+    const key = [S.wxCache?.wx?.key, yr ? S.yearKey : '', r.orbit.periodDays, r.climate.boilK].join('|');
+    if (key === S.habKey && S.habField) return S.habField;
+    if (S.habField && S.live) { S.stale = true; return S.habField; }
+    S.habField = HB.habitatField({
+        geo: geo.geo, tempAt: geo.tempAt, wx, seasons: yr, S: r.light.S, albedo: r.climate.effectiveAlbedo, pressureBar: a.pressureBar || 0, mu: a.mu,
+        boilK: r.climate.boilK, obliquityDeg: r.climate.obliquityDeg, locked: r.rotation.locked, yearEarthYears: (r.orbit.periodDays || 365.25) / 365.25,
+    });
+    S.habKey = key;
+    return S.habField;
+}
+
+// ── the what-if: life like Earth's (js/exoplanet/biomes.js) ────────────────
+// Computed ONLY while the reader has the switch on. It reads the habitat
+// field, so it follows the same keys and is held while a slider is dragged.
+function biomes(r, geo, year, wx, hab) {
+    if (!LIFE.on || !geo || !hab || !r.climate.solidSurface) { S.bioField = null; S.bioKey = ''; return null; }
+    const lb = HB.lightBudget(r.star.teffK, r.light.S);
+    const light = lb ? (LIFE.band === 'wide' ? lb.wideVsEarth : lb.parVsEarth) : 1;
+    const key = [S.habKey, LIFE.band, r.star.teffK, r.light.S].join('|');
+    if (key === S.bioKey && S.bioField) return S.bioField;
+    if (S.bioField && S.live) { S.stale = true; return S.bioField; }
+    S.bioField = BI.biomeField({ geo: geo.geo, tempAt: geo.tempAt, wx, hab, seasons: year?.active ? year : null, lightVsEarth: light });
+    S.bioKey = key;
+    return S.bioField;
+}
+const WHATIF = '<span class="xp-badge" data-kind="whatif">what-if</span>';
+function renderBiomes(r, bio) {
+    const panel = $('xp-biome-panel'), box = $('xp-biomes'), chip = $('xp-life-chip');
+    document.body.toggleAttribute('data-life', LIFE.on);
+    $('xp-life').checked = LIFE.on; $('xp-life-band').value = LIFE.band; $('xp-life-band').disabled = !LIFE.on;
+    panel.hidden = !LIFE.on; chip.hidden = !(LIFE.on && bio);
+    for (const a of document.querySelectorAll('a[href="#xp-biome-panel"]')) a.hidden = !LIFE.on;
+    if (!LIFE.on) { box.innerHTML = ''; return; }
+    if (!bio) { box.innerHTML = `<p class="xp-note">${r.climate.solidSurface ? 'The world is still being worked out.' : 'No solid surface: there is no land for anything to grow on.'}</p>`; return; }
+    const st = bio.stats, wr = (label, value, hint = '') => `<tr><th scope="row">${label}</th><td>${value}${hint ? ` <small>${hint}</small>` : ''}</td><td>${WHATIF}</td></tr>`;
+    const fol = cssRgb(BI.foliageColour(r.star.teffK));
+    const rows = [];
+    if (!st.hasLand) rows.push(wr('Land', 'None', 'this world is all sea; only land plants are considered here'));
+    else {
+        rows.push(
+            wr('Growth on land', st.landNpp > 0.5 ? `${sig(st.landNpp, 2)} g m⁻² a year` : 'None', st.landNpp > 0.5 ? `${sig(st.vsEarth, 2)} × Earth’s land (about ${BI.BIO.earthLandNpp}) · dry plant matter, averaged over all the land` : 'nowhere is thawed, moist and lit'),
+            wr('Land where anything grows', `${sig(st.growingShare * 100, 2)} %`),
+            wr('Light the plants could use', `${sig(bio.lightFactor * 100, 2)} % of Earth’s`, LIFE.band === 'wide' ? 'counting photons out to 1100 nm, which Earth’s plants do not use' : 'photons between 400 and 700 nm, as Earth’s plants use' + (bio.lightFactor < 0.999 ? ' · growth is scaled down by this' : ' · never counted above Earth’s')),
+            wr('Drawn foliage colour', `<i class="xp-sw" style="background:${fol}"></i>${r.star.teffK < 3900 ? 'near black' : r.star.teffK < 5000 ? 'dark olive' : r.star.teffK < 6400 ? 'green' : 'blue-green'}`, 'a guess from the star’s light, not a result'),
+        );
+        if (st.best) rows.push(wr('Most productive land', `${sig(st.best.npp, 2)} g m⁻² a year`, `${esc(BI.BIOMES[st.best.klass].name.toLowerCase())} at ${latLonTxt(st.best.lat, st.best.lon)}`));
+    }
+    const bs = BI.BIOMES.map((b, i) => ({ b, a: st.landShareBy[i] })).filter(x => x.b.id > 0 && x.a > 0.004).sort((p, q) => q.a - p.a);
+    const bars = bs.length ? `<table class="xp-table xp-zones"><tr class="xp-sec"><th colspan="3">Biomes, if plants like Earth’s grew here <small>share of the land · Köppen’s temperature lines and the aridity classes</small></th></tr>
+      ${bs.map(({ b, a }) => `<tr><td>${esc(b.name)}</td><td class="xp-zbar"><span style="width:${(a * 100).toFixed(1)}%;background:#ff78be"></span></td><td>${sig(a * 100, 2)} %</td></tr>`).join('')}</table>` : '';
+    box.innerHTML = `<table class="xp-table">${rows.join('')}</table>${bars}
+      <p class="xp-note"><b>This is a what-if, not a finding.</b> No life is known anywhere but Earth, and nothing here says this planet has any. With the switch on, the page asks what Earth’s own plants would make of this climate: biome names come from Köppen’s temperature lines and the aridity classes, growth from the Miami model (a fit to Earth’s vegetation by temperature and rainfall), cut to zero where the ground is never thawed and moist and scaled by the star’s usable light. Life elsewhere need not follow any of it. The coefficients are from memory and unchecked; the same rules give Earth-like test worlds 650–810 g m⁻² a year against Earth’s roughly 800.</p>`;
+}
+
+// ── the year (js/exoplanet/seasons.js) ─────────────────────────────────────
+// The seasonal anomaly about the climate's annual mean, on the geology's grid
+// (land holds little heat, the sea a lot). Only the energy-balance climate of
+// a tilted, freely rotating planet has one. Cached by its inputs; while a
+// slider is dragged the previous field is kept and the new one follows.
+function seasons(r, geo) {
+    const e = r.climate.ebm;
+    if (!geo || !e || r.rotation.locked || !(r.climate.obliquityDeg > 0)) { S.yearKey = ''; S.yearField = null; return null; }
+    const a = r.atmosphere;
+    const key = [S.finKey, r.light.S, a.tau, e.openAlbedo, e.D, a.pressureBar, a.mu, a.water, r.climate.obliquityDeg, r.orbit.periodDays, r.size.gravity, r.size.rE, e.start, geo.lapse.kPerKm].join('|');
+    if (key === S.yearKey && S.yearField) return S.yearField;
+    if (S.yearField && S.live) { S.stale = true; return S.yearField; }
+    S.yearField = SE.seasonalField({
+        geo: geo.geo, tempAt: geo.tempAt, S: r.light.S, tau: a.tau, openAlbedo: e.openAlbedo, water: a.water !== 'none', D: e.D,
+        pressureBar: a.pressureBar, gravity: r.size.gravity, mu: a.mu, periodDays: r.orbit.periodDays, radiusKm: r.size.rE * GEO.R_EARTH_KM,
+        obliquityDeg: r.climate.obliquityDeg, locked: false,
+    });
+    S.yearKey = key;
+    return S.yearField;
 }
 
 // ── the planet through time (js/exoplanet/history.js) ──────────────────────
@@ -253,7 +441,7 @@ function historyRun() {
     const info = S.geoInfo;
     const inputs = HI.historyInputs(r, {
         seed: seedNow(), regime: info?.regime ?? 'stagnant', gelNowM: info?.gelM ?? 0,
-        continentalFraction: S.geoOpts.continentalFraction, nPlates: S.geoOpts.nPlates, nPlumes: S.geoOpts.nPlumes, clump: S.geoOpts.clump,
+        continentalFraction: S.geoOpts.continentalFraction, nPlates: S.geoOpts.nPlates, nPlumes: S.geoOpts.nPlumes, clump: S.geoOpts.clump, grain: S.geoOpts.grain, latBias: S.geoOpts.latBias,
         name: S.planet?.name ?? null, neighbours: (S.siblings || []).map(q => ({ name: q.name, periodDays: q.periodDays })),
         ...histStartConditions(info),
     });
@@ -318,6 +506,7 @@ function enterHistory(h, inputs, remote = null) {
         frames: { mode: h.remoteRelief && remote ? 'worker' : 'page', remote, last: null, inflight: null, pending: null, seq: 0, failed: null, ms: null },
     };
     if (S.hist.frames.mode === 'worker') wireFrameWorker(S.hist);
+    renderSky();
     $('xp-hist-body').hidden = false;
     $('xp-hist-status').textContent = h.kind === 'gas'
         ? 'A giant’s history: its star and the disk it formed in (no surface to evolve).'
@@ -384,6 +573,7 @@ function showFrame(H, b) {
     if (!b.ok || !S.stage) return;
     S.stage.setPlanet(b.r, b.tex, { seed: shaderSeed(seedNow()), geo: b.geo, starLook: lookOf(b.r, b.tMyr / 1000) });   // the star as it was then: a young star spins fast
     S.stage.setEpoch(b.epoch);
+    syncStageUi();
 }
 
 function requestFrame(H, tMyr) {
@@ -481,8 +671,8 @@ function renderReadouts(r) {
     const shoreTxt = { 'likely-retains': 'Likely to keep an atmosphere', marginal: 'Marginal', 'likely-stripped': 'Likely stripped bare' }[shore.verdict];
     const rows = [
         `<tr class="xp-sec"><th colspan="3">Host star — ${esc(h.name)}${h.spectralType ? ` <small>${esc(h.spectralType)}</small>` : ''}${h.swapped ? ' <small>swapped in (what-if)</small>' : ''}</th></tr>`,
-        row('Temperature', `${sig(h.teffK, 4)} K`, h.swapped ? 'whatif' : 'measured'),
-        row('Radius / mass', `${sig(r.star.radiusSun, 3)} R☉ / ${sig(r.star.massSun, 3)} M☉`, r.star.estimated.length ? 'modelled' : 'measured', r.star.estimated.length ? `${r.star.estimated.join(', ')} from a main-sequence relation` : ''),
+        row('Temperature', `${sig(h.teffK, 4)} K`, h.designed ? 'modelled' : h.swapped ? 'whatif' : 'measured', h.designed ? 'for a main-sequence star of the mass you chose' : ''),
+        row('Radius / mass', `${sig(r.star.radiusSun, 3)} R☉ / ${sig(r.star.massSun, 3)} M☉`, h.designed || r.star.estimated.length ? 'modelled' : 'measured', h.designed ? 'the mass is yours; the radius is read between real stars' : r.star.estimated.length ? `${r.star.estimated.join(', ')} from a main-sequence relation` : ''),
         row('Luminosity', `${sig(r.star.luminositySun, 3)} L☉`, pv.luminosity, 'R² T⁴'),
         h.distancePc ? row('Distance', `${sig(h.distancePc * 3.2616, 3)} light-years`, 'measured') : '',
         `<tr class="xp-sec"><th colspan="3">Orbit</th></tr>`,
@@ -514,8 +704,9 @@ function renderReadouts(r) {
     ];
     $('xp-readouts').innerHTML = `<table class="xp-table">${rows.join('')}</table>`;
     $('xp-title').textContent = S.display || p.name;
-    $('xp-sub').textContent = [p.method ? `found by ${p.method}` : null, p.year, p.host?.system].filter(Boolean).join(' · ');
-    $('xp-desc').textContent = p.description || '';
+    $('xp-sub').textContent = p.custom ? 'a world you designed — nothing here is observed'
+        : [p.method ? `found by ${p.method}` : null, p.year, p.host?.system].filter(Boolean).join(' · ');
+    $('xp-desc').textContent = p.custom ? `${p.name} is your own design. Its star, orbit and size are the ones you chose; its climate, land and weather are worked out by the same model the real planets go through.` : (p.description || '');
 }
 
 function renderSurface(r, geo) {
@@ -534,9 +725,197 @@ function renderSurface(r, geo) {
     el.innerHTML = `<div class="xp-bar">${segs}</div><div class="xp-keys">${keys}</div><p class="xp-note">Share of the surface area in each regime under the chosen atmosphere${geo && geo.lapse.kPerKm > 0 ? `, with mountains colder by ${sig(geo.lapse.kPerKm, 2)} K per km of height` : ''}. ${water}</p>`;
 }
 
+// ── at a glance (the tiles above the view) ─────────────────────────────────
+const cTxt = k => `${sig(k - M.WATER.freezeK, 3)} °C`;
+function renderGlance(r, geo, year, wx) {
+    const wi = r.whatIf ? 'whatif' : null;
+    const tKind = r.climate.solidSurface ? (r.atmosphere.known && !r.tuned ? 'modelled' : 'assumed') : 'derived';
+    const atmKind = r.atmosphere.known ? 'measured' : r.atmosphere.assumed ? 'assumed' : 'whatif';
+    const hzShort = { 'too-hot': 'too hot', 'optimistic-inner': 'inner edge', conservative: 'in the zone', 'optimistic-outer': 'outer edge', 'too-cold': 'too cold' }[r.light.placement] || '—';
+    const P = r.orbit.periodDays;
+    const tiles = [
+        [`${sig(r.light.S, 3)}×`, 'Earth’s starlight', wi || 'derived'],
+        [r.climate.solidSurface ? cTxt(r.climate.meanK) : `${sig(r.climate.teqK, 3)} K`, r.climate.solidSurface ? `mean surface · ${sig(r.climate.meanK, 3)} K` : 'cloud tops', tKind],
+        [hzShort, 'habitable zone', 'modelled'],
+        [P < 2 ? `${sig(P * 24, 3)} h` : `${sig(P, 3)} d`, 'year', wi || r.provenance.period],
+        [`${sig(r.size.gravity / 9.80665, 2)} g`, `gravity · ${sig(r.size.rE, 3)} R⊕`, 'derived'],
+        [r.rotation.locked ? 'locked' : `${dayTxt(r.rotation.dayHours)} day`, r.rotation.locked ? 'one side always lit' : (year?.active ? `tilt ${sig(r.climate.obliquityDeg, 3)}° · seasons` : 'day and night'), r.rotation.locked ? (r.rotation.locked !== r.rotation.lockedModel ? 'whatif' : 'modelled') : r.rotation.day.kind],
+        [r.atmosphere.preset.label.replace(/ \(.*\)$/, ''), r.atmosphere.pressureBar > 0 ? `air · ${sig(r.atmosphere.pressureBar, 2)} bar` : 'air', atmKind],
+    ];
+    if (wx?.active) {
+        const c = wx.circ, st = wx.stats;
+        const cells = c.regime === 'locked' ? 'day → night' : c.regime === 'single' ? '1 cell' : `${c.cellsPerHemisphere} cells`;
+        tiles.push([wx.wet && st.meanRainMPerYr > 0.001 ? `${sig(st.meanRainMPerYr * 1000, 2)} mm` : cells,
+            wx.wet && st.meanRainMPerYr > 0.001 ? `rain a year · ${cells}` : 'winds, no rain', 'modelled']);
+    }
+    $('xp-glance').innerHTML = tiles.map(([v, l, k0]) => { const k = kindOf(k0); return `<div class="xp-tile" data-kind="${k}" title="${KIND_LABEL[k] || k}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`; }).join('');
+}
+
+// ── the year: how far land and sea swing (js/exoplanet/seasons.js) ─────────
+function renderSeasons(r, geo, year) {
+    const box = $('xp-seasons');
+    if (!r.climate.solidSurface) { box.innerHTML = ''; return; }
+    if (!year?.active) {
+        const why = r.rotation.locked ? 'A tidally locked planet keeps the same face to its star: it has a day side and a night side, not seasons.'
+            : !r.climate.ebm ? 'The simple pattern has no seasons; the energy-balance climate does.'
+                : 'With no axial tilt there are no seasons: every day of the year is the same. Give it a tilt under “Spin & orbit”.';
+        box.innerHTML = `<p class="xp-note xp-seas-t"><b>Seasons.</b> ${why}</p>`;
+        return;
+    }
+    const st = year.stats, P = r.orbit.periodDays;
+    const lagTxt = d => (d == null ? '—' : P >= 20 ? `${sig(d, 2)} days after the solstice` : `${sig(d / P * 100, 2)} % of a year after the solstice`);
+    const kind = S.opts.obliquityDeg != null ? 'whatif' : r.obliquityKnown && r.atmosphere.known && !r.tuned ? 'modelled' : 'assumed';
+    const rows = [
+        `<tr class="xp-sec"><th colspan="3">Through the year <small>tilt ${sig(r.climate.obliquityDeg, 3)}° — the swing about the yearly mean</small></th></tr>`,
+        st.land.halfRangeK != null ? row('Land', `±${sig(st.land.halfRangeK, 2)} K`, kind, `warmest ${lagTxt(st.land.lagDays)}`) : '',
+        st.sea.halfRangeK != null ? row('Open sea', `±${sig(st.sea.halfRangeK, 2)} K`, kind, `warmest ${lagTxt(st.sea.lagDays)}`) : '',
+        row('Largest swing', `±${sig(st.largest.halfRangeK, 2)} K`, kind, `at ${latLonTxt(st.largest.lat, st.largest.lon)}${st.largest.ocean ? ' (sea ice)' : ''}`),
+        row('Coldest / hottest of the year', `${sig(st.minK, 3)} K / ${sig(st.maxK, 3)} K`, kind, `${cTxt(st.minK)} / ${cTxt(st.maxK)}`),
+    ];
+    const capped = st.cappedShare > 0.005 ? ` Over ${sig(st.cappedShare * 100, 2)} % of the surface the swing was capped: it is too large for a linear response to be trusted there.` : '';
+    box.innerHTML = `<table class="xp-table xp-seas-t">${rows.join('')}</table>
+      <p class="xp-note">Land holds little heat and follows the Sun; water holds a lot and barely moves, a season late — so the middle of a continent has a harsher year than its coast, and the coast than the open sea. The swing is a linear response about the climate above (heat conducted into the ground, a ${SE.SEASON.mixedLayerM} m ocean layer and air that mixes it over ~${SE.SEASON.airMixKm} km are assumptions); the orbit is taken as circular.${capped}</p>`;
+}
+
+// ── the weather card (js/exoplanet/weather.js) ─────────────────────────────
+const BELT_SERIES = '#3987e5';
+function renderWeather(r, geo, wx) {
+    const box = $('xp-weather');
+    if (!r.climate.solidSurface) { box.innerHTML = '<p class="xp-note">No solid surface: the bands drawn on a giant are an invented pattern, and no weather is modelled for it.</p>'; return; }
+    const d = r.rotation.day;
+    const dayRow = row('Length of day', dayTxt(d.hours), d.kind, d.why);
+    if (!wx?.active) {
+        box.innerHTML = `<table class="xp-table">${dayRow}${row('Weather', 'None', 'modelled', 'too little air to carry heat or water (below 1 mbar)')}</table>`;
+        return;
+    }
+    const c = wx.circ, st = wx.stats, P = r.orbit.periodDays;
+    const kind = r.atmosphere.known && !r.tuned && d.kind === 'measured' ? 'modelled' : (d.kind === 'whatif' ? 'whatif' : 'assumed');
+    const regime = c.regime === 'locked' ? 'One overturning cell, day side to night side'
+        : c.regime === 'single' ? 'One cell per hemisphere, equator to pole'
+            : `${c.cellsPerHemisphere} cells per hemisphere`;
+    const regimeWhy = c.regime === 'locked' ? (c.fastLocked ? 'it also turns fast enough for east–west jets, which are not drawn' : 'air rises under the star and sinks on the night side')
+        : c.regime === 'single' ? 'it turns too slowly to break the overturning into belts (like Venus or Titan)'
+            : `the tropical cell reaches ${sig(c.hadleyDeg, 2)}°; beyond it, belts ${sig(c.beltDeg, 2)}° wide`;
+    const mm = v => (v == null ? '—' : `${sig(v * 1000, 2)} mm a year`);
+    const pct = v => (v == null ? '—' : `${sig(v * 100, 2)} %`);
+    const rows = [dayRow, row('Circulation', regime, kind, regimeWhy)];
+    if (c.regime === 'banded') rows.push(row('Tropopause', `${sig(c.tropopauseKm, 2)} km`, 'modelled', `scale height ${sig(c.scaleHeightKm, 2)} km`));
+    if (wx.wet) {
+        rows.push(
+            row('Rain, whole planet', mm(st.meanRainMPerYr), kind, `Earth: about 1,000 mm · evaporation carries ${sig(st.latentWm2, 2)} W m⁻² (Earth ~80)`),
+            st.landRainMPerYr != null ? row('Rain on land / at sea', `${sig(st.landRainMPerYr * 1000, 2)} / ${sig((st.seaRainMPerYr ?? 0) * 1000, 2)} mm`, kind, st.landRunoffMPerYr != null ? `${sig(st.landRunoffMPerYr * 1000, 2)} mm of it runs off to the rivers` : '') : '',
+            st.wettest ? row('Wettest land', mm(st.wettest.mPerYr), kind, `at ${latLonTxt(st.wettest.lat, st.wettest.lon)} — a windward slope or the rain belt`) : '',
+            st.driest ? row('Driest thawed land', mm(st.driest.mPerYr), kind, `at ${latLonTxt(st.driest.lat, st.driest.lon)}`) : '',
+            st.cycloneSeaShare != null ? row('Cyclone seas', pct(st.cycloneSeaShare), kind, st.cycloneSeaShare > 0 ? 'of the sea is warm enough for tropical cyclones (above 26.5 °C) and far enough from the equator to spin' : (r.rotation.locked ? 'not assessed on a locked planet' : 'no sea is both warm enough and turning fast enough')) : '',
+        );
+    } else rows.push(row('Rain', 'None', 'modelled', 'no surface water: wind and dust only'));
+    // the belts: one row each, equator outward
+    const belts = c.belts.map(b => {
+        const rising = b.kind === 'hadley' ? 'rises at the equator, sinks at its edge' : b.kind === 'overturning' ? 'rises under the star' : '';
+        return `<tr><td>${c.regime === 'locked' ? 'whole planet' : `${sig(b.fromDeg, 2)}°–${sig(b.toDeg, 2)}°`}</td><td>${esc(b.wind)}</td><td class="xp-note">${rising}</td></tr>`;
+    }).join('');
+    // the land's climates, as shares of the land
+    let zones = '';
+    if (st.landShare > 0.001 && wx.wet) {
+        const zs = WX.ZONES.filter(z => z.id >= 2).map(z => ({ z, a: st.zoneArea[z.id] / st.landShare })).filter(x => x.a > 0.004).sort((p, q) => q.a - p.a);
+        zones = `<table class="xp-table xp-zones"><tr class="xp-sec"><th colspan="3">The land’s climates <small>share of the land · named by temperature and by rain ÷ potential evaporation · no vegetation is implied</small></th></tr>
+          ${zs.map(({ z, a }) => `<tr><td>${esc(z.name)}</td><td class="xp-zbar"><span style="width:${(a * 100).toFixed(1)}%"></span></td><td>${sig(a * 100, 2)} %</td></tr>`).join('')}</table>`;
+    }
+    // rain against latitude (zonal mean), one axis
+    let chart = '';
+    if (wx.wet && st.meanRainMPerYr > 0.001 && c.regime !== 'locked') {
+        const W = 460, H = 150, L = 44, R = 10, T = 10, B = 30;
+        const zm = WX.zonalMean(wx, 'rain', 36).map(p => ({ lat: p.latDeg, v: p.value * 1000 }));
+        const ymax = Math.max(...zm.map(p => p.v)) * 1.1 || 1;
+        const X = lat => L + (lat + 90) / 180 * (W - L - R), Y = v => T + (1 - v / ymax) * (H - T - B);
+        const step = [100, 200, 500, 1000, 2000, 5000].find(sv => ymax / sv <= 4) || 5000;
+        const yt = []; for (let v = 0; v <= ymax; v += step) yt.push(v);
+        const edges = [];
+        for (const b of c.belts) for (const sgn of [-1, 1]) if (b.toDeg < 89.5) edges.push(sgn * b.toDeg);
+        chart = `<svg viewBox="0 0 ${W} ${H}" class="xp-profile" role="img" aria-label="Rain against latitude, averaged round the planet">
+            ${yt.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="xp-grid"/><text x="${L - 5}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end" class="xp-ax">${v}</text>`).join('')}
+            ${edges.map(e => `<line x1="${X(e).toFixed(1)}" x2="${X(e).toFixed(1)}" y1="${T}" y2="${H - B}" class="xp-grid" stroke-dasharray="3 3"/>`).join('')}
+            ${[-90, -60, -30, 0, 30, 60, 90].map(v => `<text x="${X(v)}" y="${H - 14}" text-anchor="middle" class="xp-ax">${v === 0 ? '0°' : `${Math.abs(v)}°${v > 0 ? 'N' : 'S'}`}</text>`).join('')}
+            <text x="${(L + W - R) / 2}" y="${H - 2}" text-anchor="middle" class="xp-ax">latitude · rain (mm a year), averaged round the planet · dashed: cell edges</text>
+            <polyline fill="none" stroke="${BELT_SERIES}" stroke-width="2" stroke-linejoin="round" points="${zm.map(p => `${X(p.lat).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ')}"/>
+            ${zm.map(p => `<circle cx="${X(p.lat).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="7" fill="transparent"><title>${Math.abs(p.lat).toFixed(0)}°${p.lat >= 0 ? 'N' : 'S'}: ${sig(p.v, 2)} mm a year</title></circle>`).join('')}
+          </svg>`;
+    }
+    box.innerHTML = `<table class="xp-table">${rows.join('')}</table>
+      <table class="xp-table xp-belts"><tr class="xp-sec"><th colspan="3">Winds at the ground <small>${c.regime === 'locked' ? 'toward the place the star is overhead' : 'by latitude, the same in both hemispheres'}</small></th></tr>${belts}</table>
+      ${chart}${zones}
+      <p class="xp-note">This is the weather the planet <b>could</b> have, not a forecast: nobody has observed weather on an exoplanet. How far the tropical cell reaches follows the planet’s spin (Held &amp; Hou), with one factor set so Earth’s ends at 30°; Earth’s three cells then come out by themselves. Rain is what the open water evaporates, put where air rises and where the wind carries it: interiors far from the sea are dry, windward slopes are wet, and the far side of a range is in a rain shadow. No storms are simulated, no monsoon and no ocean currents; the coefficients are from memory and unchecked.${d.kind === 'assumed' ? ` <b>The length of this planet’s day is unknown</b> — ${DAY_ASSUMED_H} h is assumed; move “Length of day” to see how much it matters.` : ''}</p>`;
+}
+
+// ── the habitat card (js/exoplanet/habitat.js) ─────────────────────────────
+const HAB_SERIES = '#00a888';
+const cssRgb = c => `rgb(${c.map(v => Math.round(v * 255)).join(',')})`;
+function renderHabitat(r, geo, hab) {
+    const box = $('xp-habitat');
+    const pct = v => (v == null ? '—' : `${sig(v * 100, 2)} %`);
+    const lb = HB.lightBudget(r.star.teffK, r.light.S);
+    const rows = [];
+    if (lb) {
+        rows.push(
+            row('Visible light, facing the star', `${sig(lb.parMicromol, 3)} µmol m⁻² s⁻¹`, 'modelled', `${sig(lb.parVsEarth, 2)} × what Earth gets (${sig(lb.parEarthMicromol, 3)}) · 400–700 nm photons at the top of the air · ${sig(lb.parShare * 100, 2)} % of this star’s light is in that band (Sun ${sig(lb.parShareSun * 100, 2)} %)`),
+            row('… counting redder light too', `${sig(lb.wideVsEarth, 2)} × Earth’s`, 'modelled', '400–1100 nm · a cool star’s light is mostly here'),
+        );
+    }
+    const d = SK.describeStar(r.star, { ageGyr: hostNow().ageGyr });
+    if (d?.xuvNowRatio != null && SUN_D.xuvNowRatio) {
+        rows.push(row('X-rays + extreme UV at the top of the air', `${sig(r.light.S * d.xuvNowRatio / SUN_D.xuvNowRatio, 2)} × Earth’s`, 'modelled', 'air absorbs it before the ground; over time it strips water · flares are not modelled'));
+    }
+    if (!r.climate.solidSurface) {
+        box.innerHTML = `<table class="xp-table">${rows.join('')}</table><p class="xp-note">No solid surface: there is no ground or sea here to assess.</p>`;
+        return;
+    }
+    if (!hab) { box.innerHTML = `<table class="xp-table">${rows.join('')}</table>`; return; }
+    const st = hab.stats, P = r.orbit.periodDays, steady = hab.steps === 1;
+    if (st.darkShare > 0.001) rows.push(row('Ground the star never rises over', pct(st.darkShare), 'derived', 'this planet keeps one face to its star'));
+    let bars = '', chart = '';
+    if (!hab.wet) {
+        rows.push(row('Liquid water at the surface', 'None', 'modelled', r.atmosphere.water === 'none' ? 'this world has no surface water' : 'too little air, or nowhere between freezing and boiling'));
+    } else {
+        if (st.landWindow != null) {
+            rows.push(row('Land thawed and moist', steady ? `${pct(st.landWindow)} of the land` : `${pct(st.landWindow)} of the year`, 'modelled',
+                steady ? 'no seasons here, so a place is open all year or never' : `${sig(st.landWindow * P, 2)} of its ${sig(P, 3)} days, averaged over the land · the same model gives Earth-like worlds 31–40 %`));
+            if (st.lostTo) {
+                const parts = [['cold', st.lostTo.cold], ['dryness', st.lostTo.dry], ['heat', st.lostTo.hot]].filter(x => x[1] > 0.005).sort((p, q) => q[1] - p[1]);
+                rows.push(row('What shuts the land out', parts.length ? parts.map(([nm, v]) => `${nm} ${sig(v * 100, 2)} %`).join(' · ') : 'nothing', 'modelled', 'of the land’s time outside the window'));
+            }
+        }
+        if (st.seaOpen != null) rows.push(row('Sea free of ice', steady ? `${pct(st.seaOpen)} of the sea` : `${pct(st.seaOpen)} of the year`, 'modelled', steady ? '' : 'averaged over the sea'));
+        const cls = HB.HABITATS.map((h, i) => ({ h, a: st.classArea[i] })).filter(x => x.a > 0.004);
+        const sw = h => {
+            const m = { opensea: [1, 0, true], seasonalice: [0.5, 1, true], icesea: [0, 1, true], yearround: [1, 0, false], long: [0.72, 0, false], short: [0.3, 0, false], brief: [0.05, 0, false], frozen: [0, 1, false], dry: [0, 2, false], hot: [0, 3, false], nowater: [0, 4, false] }[h.key];
+            return cssRgb(HB.habitatColour(...m));
+        };
+        bars = `<table class="xp-table xp-zones xp-habs"><tr class="xp-sec"><th colspan="3">The surface, by its liquid-water window <small>share of the whole planet · colours as on the Habitat map</small></th></tr>
+          ${cls.map(({ h, a }) => `<tr><td><i style="background:${sw(h)}"></i>${esc(h.name)}</td><td class="xp-zbar"><span style="width:${(a * 100).toFixed(1)}%;background:${HAB_SERIES}"></span></td><td>${sig(a * 100, 2)} %</td></tr>`).join('')}</table>`;
+        const pts = st.profile.filter(p => p.share != null);
+        if (!r.rotation.locked && pts.length > 3) {
+            const W = 460, H = 150, L = 44, R = 10, T = 10, B = 30;
+            const X = lat => L + (lat + 90) / 180 * (W - L - R), Y = v => T + (1 - v) * (H - T - B);
+            // break the line where a latitude band has no land
+            const runs = []; let cur = [];
+            for (const p of st.profile) { if (p.share == null) { if (cur.length) runs.push(cur); cur = []; } else cur.push(p); }
+            if (cur.length) runs.push(cur);
+            chart = `<svg viewBox="0 0 ${W} ${H}" class="xp-profile" role="img" aria-label="Share of the year the land is thawed and moist, against latitude">
+              ${[0, 0.25, 0.5, 0.75, 1].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="xp-grid"/><text x="${L - 5}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end" class="xp-ax">${v * 100} %</text>`).join('')}
+              ${[-90, -60, -30, 0, 30, 60, 90].map(v => `<text x="${X(v)}" y="${H - 14}" text-anchor="${v === 90 ? 'end' : v === -90 ? 'start' : 'middle'}" class="xp-ax">${v === 0 ? '0°' : `${Math.abs(v)}°${v > 0 ? 'N' : 'S'}`}</text>`).join('')}
+              <text x="${(L + W - R) / 2}" y="${H - 2}" text-anchor="middle" class="xp-ax">latitude · share of the year the land is thawed and moist${runs.length > 1 ? ' · gaps: no land' : ''}</text>
+              ${runs.map(run => (run.length > 1 ? `<polyline fill="none" stroke="${HAB_SERIES}" stroke-width="2" stroke-linejoin="round" points="${run.map(p => `${X(p.latDeg).toFixed(1)},${Y(p.share).toFixed(1)}`).join(' ')}"/>` : `<circle cx="${X(run[0].latDeg).toFixed(1)}" cy="${Y(run[0].share).toFixed(1)}" r="2.5" fill="${HAB_SERIES}"/>`)).join('')}
+              ${pts.map(p => `<circle cx="${X(p.latDeg).toFixed(1)}" cy="${Y(p.share).toFixed(1)}" r="7" fill="transparent"><title>${Math.abs(p.latDeg).toFixed(0)}°${p.latDeg >= 0 ? 'N' : 'S'}: ${sig(p.share * 100, 2)} % of the year</title></circle>`).join('')}
+            </svg>`;
+        }
+    }
+    box.innerHTML = `<table class="xp-table">${rows.join('')}</table>${chart}${bars}
+      <p class="xp-note">This card assumes <b>no life</b>. It says where the surface could hold liquid water in the open, for how much of the year, and how much usable light falls there. “Thawed and moist” means the ground is between freezing and boiling and holds at least half the water the air could take from it; the ground is treated as a 15 cm bucket that rain fills, evaporation drains and snow tops up at the thaw. The light is a black body at the star’s temperature, without clouds; 400–700 nm is the band Earth’s photosynthesis uses, quoted as a yardstick. It runs short at Earth’s middle latitudes, where the seasons model’s winters are at the harsh end. No groundwater, no rivers feeding dry land, no ocean under ice. The threshold and the bucket depth are from memory and unchecked.</p>`;
+}
+
 function renderNotes(r) {
     const notes = [...r.notes];
-    if (r.atmosphere.assumed) notes.unshift('No measurement constrains this planet’s atmosphere: the one shown is a default assumption (Earth-like where the planet could hold air, bare where it likely could not, an envelope for gas planets). Change it under “What if”.');
+    if (r.atmosphere.assumed) notes.unshift('No measurement constrains this planet’s atmosphere: the one shown is a default assumption (Earth-like where the planet could hold air, bare where it likely could not, an envelope for gas planets). Change it in the Parameters panel beside the view.');
     if (r.light.hz?.extrapolated) notes.push('This star is outside the temperature range the habitable-zone fit was made for; its edges are evaluated at the nearest valid temperature.');
     $('xp-notes').innerHTML = notes.map(n => `<li>${esc(n)}</li>`).join('');
     $('xp-notes').hidden = !notes.length;
@@ -544,6 +923,8 @@ function renderNotes(r) {
 
 // ── the reader's world: type, seed, and the link that carries them ──────────
 const clumpTxt = v => (v > 0 ? `${Math.round(v * 100)} %` : 'off');
+const grainTxt = v => (Math.abs(v - 1) < 0.02 ? 'as seeded' : v < 1 ? `broader ×${sig(1 / v, 2)}` : `finer ×${sig(v, 2)}`);
+const latBiasTxt = v => (Math.abs(v) < 0.025 ? 'anywhere' : `${Math.round(Math.abs(v) * 100)} % toward the ${v > 0 ? 'poles' : 'equator'}`);
 /** A world type sets the reader's own inputs (geology + atmosphere/water); 'auto' clears them. */
 function applyWorld(id) {
     const w = GEO.WORLD_TYPES.find(x => x.id === id) || GEO.WORLD_TYPES[0];
@@ -551,7 +932,7 @@ function applyWorld(id) {
     S.geoOpts = { ...GEO_DEFAULTS(), seed, world: w.id };
     if (w.id === 'auto') { S.opts.atmosphere = 'auto'; S.opts.water = 'auto'; }
     else {
-        Object.assign(S.geoOpts, { regime: w.regime, gelM: w.gelM, continentalFraction: w.continentalFraction ?? null, nPlates: w.nPlates ?? null, clump: w.continentClump ?? 0 });
+        Object.assign(S.geoOpts, { regime: w.regime, gelM: w.gelM, continentalFraction: w.continentalFraction ?? null, nPlates: w.nPlates ?? null, clump: w.continentClump ?? 0, grain: w.continentGrain ?? 1, latBias: w.continentLatBias ?? 0 });
         S.opts.atmosphere = w.atmosphere; S.opts.water = w.water;
     }
     S.opts.albedo = S.opts.tau = S.opts.epsilon = S.opts.pressureBar = null;
@@ -559,6 +940,7 @@ function applyWorld(id) {
 /** After any geography control: recompute, and write seed/world into the URL so the link reproduces the world. */
 function geoChanged() {
     recompute();
+    if (S.design) return;                                    // a designed world's link is its whole design
     const u = new URL(location.href);
     if (S.geoOpts.seed != null) u.searchParams.set('seed', String(S.geoOpts.seed)); else u.searchParams.delete('seed');
     if (S.geoOpts.world !== 'auto') u.searchParams.set('world', S.geoOpts.world); else u.searchParams.delete('world');
@@ -593,7 +975,8 @@ function renderGeography(r, geo) {
         g.seaKm != null ? row('Ocean', `${sig(st.oceanFraction * 100, 3)} % of the surface`, 'modelled', st.meanOceanDepthKm != null ? `mean depth ${km(st.meanOceanDepthKm)} · deepest ${km(-st.deepest.km)} (${esc(GEO.UNITS.find(u => u.key === st.deepest.unit).name.toLowerCase())})` : '') : '',
         row(g.seaKm != null ? 'Highest point' : 'Highest point (above the median)', `${km(st.highest.km)}`, 'modelled', `${esc(GEO.UNITS.find(u => u.key === st.highest.unit).name.toLowerCase())}, ${latLonTxt(st.highest.lat, st.highest.lon)}`),
         row('Tallest a mountain can stand', km(g.capKm), 'modelled', `rock strength ÷ gravity: 10 km × (g⊕ / g)`),
-        g.seaKm != null ? row('Land masses', `${st.continents}`, 'modelled', st.meanLandKm != null ? `mean height ${km(st.meanLandKm)}` : '') : '',
+        g.seaKm != null ? row('Land masses', `${st.continents} large${st.landMasses.count > st.continents ? ` · ${st.landMasses.count - st.continents} islands` : ''}`, 'modelled',
+            `${st.landMasses.largestShareOfLand != null ? `the largest holds ${sig(st.landMasses.largestShareOfLand * 100, 2)} % of the land` : ''}${st.meanLandKm != null ? ` · mean height ${km(st.meanLandKm)}` : ''}`) : '',
         st.erodedKm3 > 0 ? row('Rivers', `${g.rivers.length} river reaches · ${st.lakes} lake cells`, 'modelled', `${big(st.erodedKm3)} km³ of rock carried to the sea`) : '',
         geo.lapse.kPerKm > 0 ? row('Colder with height', `${sig(geo.lapse.kPerKm, 2)} K per km`, 'assumed', `${esc(geo.lapse.basis)}; air couples to the ground ×${sig(geo.lapse.coupling, 2)}`) : '',
     ];
@@ -641,6 +1024,8 @@ function renderGeography(r, geo) {
     const mobile = geo.regime === 'mobile';
     const setR = (id, v, txt, dis) => { const el = $(id); if (document.activeElement !== el) el.value = v; $(id + '-v').textContent = txt; el.disabled = dis; };
     setR('xp-clump', o.clump, clumpTxt(o.clump), !mobile);
+    setR('xp-grain', Math.log2(o.grain), grainTxt(o.grain), !mobile);
+    setR('xp-latbias', o.latBias, latBiasTxt(o.latBias), !mobile);
     setR('xp-plates', o.nPlates ?? 0, o.nPlates ? `${st.plates}` : `auto (${st.plates})`, !mobile);
     setR('xp-plumes', o.nPlumes ?? -1, o.nPlumes != null ? `${g.volcanoes.length}` : `auto (${g.volcanoes.length})`, geo.regime === 'magma');
 }
@@ -843,6 +1228,8 @@ function renderControls(r) {
     $('xp-model').value = S.opts.climateModel;
     set('xp-obl', r.climate.obliquityDeg ?? 0, `${sig(r.climate.obliquityDeg ?? 0, 3)}°`);
     $('xp-obl').disabled = !r.climate.ebm || r.rotation.locked;
+    set('xp-day', Math.log10(r.rotation.dayHours), dayTxt(r.rotation.dayHours));
+    $('xp-day').disabled = r.rotation.locked || !r.climate.solidSurface;
     $('xp-eps').disabled = !!r.climate.ebm || !r.climate.solidSurface;
     $('xp-model').disabled = !r.climate.solidSurface;
     $('xp-albedo-label').textContent = r.climate.ebm ? 'Albedo of open ground' : 'Bond albedo';
@@ -855,6 +1242,386 @@ function renderControls(r) {
     set('xp-sr', Math.log2(S.scale.r), `×${sig(S.scale.r, 3)}`);
     $('xp-sm').disabled = !(S.planet.massMJ > 0);
     $('xp-sr').disabled = !(S.planet.radiusRJ > 0);
+    // which controls the reader has moved (a pink dot each, a count per group)
+    const o = S.opts, g = S.geoOpts;
+    const changed = {
+        'xp-model': o.climateModel !== 'ebm', 'xp-atm': o.atmosphere !== 'auto', 'xp-water': o.water !== 'auto', 'xp-albedo': o.albedo != null,
+        'xp-tau': o.tau != null, 'xp-eps': o.epsilon != null, 'xp-pres': o.pressureBar != null, 'xp-obl': o.obliquityDeg != null, 'xp-lock': o.locked !== 'auto', 'xp-day': o.dayHours != null,
+        'xp-sa': S.scale.a !== 1, 'xp-sm': S.scale.m !== 1, 'xp-sr': S.scale.r !== 1,
+        'xp-world': g.world !== 'auto', 'xp-regime': g.regime !== 'auto', 'xp-gel': g.gelM != null, 'xp-cont': g.continentalFraction != null,
+        'xp-clump': g.clump > 0, 'xp-grain': g.grain !== 1, 'xp-latbias': g.latBias !== 0, 'xp-plates': g.nPlates != null, 'xp-plumes': g.nPlumes != null,
+    };
+    const counts = {};
+    for (const [id, on] of Object.entries(changed)) {
+        const ctl = $(id).closest('.xp-ctl'); if (!ctl) continue;
+        if (on) ctl.dataset.changed = '1'; else delete ctl.dataset.changed;
+        const grp = ctl.closest('[data-grp]')?.dataset.grp;
+        if (grp && on) counts[grp] = (counts[grp] || 0) + 1;
+    }
+    if (g.seed != null) counts.world = (counts.world || 0) + 1;
+    for (const el of document.querySelectorAll('[data-grp-n]')) { const c = counts[el.dataset.grpN]; el.textContent = c ? `${c} changed` : ''; }
+}
+
+// ── the view's own controls and overlays (surface, seasons, legend, probe) ─
+const VIEW = { surface: 'natural', year: 'orbit' };
+function syncStageUi() {
+    const st = S.stage; if (!st) return;
+    const r = st.state, solid = !!r?.climate.solidSurface;
+    st.setSurfaceView(VIEW.surface); st.setSeasonMode(VIEW.year);
+    const hasYear = st.seasonTex != null;
+    for (const b of document.querySelectorAll('[data-surface]')) { b.setAttribute('aria-pressed', String(b.dataset.surface === VIEW.surface)); b.disabled = (!solid && b.dataset.surface !== 'natural') || (b.dataset.surface === 'rain' && !st.hasWeather) || (b.dataset.surface === 'habitat' && !st.hasHabitat); }
+    if (VIEW.surface === 'habitat' && (!solid || !st.hasHabitat)) { VIEW.surface = 'natural'; st.setSurfaceView('natural'); for (const b of document.querySelectorAll('[data-surface]')) b.setAttribute('aria-pressed', String(b.dataset.surface === 'natural')); }
+    if (VIEW.surface === 'rain' && (!solid || !st.hasWeather)) { VIEW.surface = 'natural'; st.setSurfaceView('natural'); for (const b of document.querySelectorAll('[data-surface]')) b.setAttribute('aria-pressed', String(b.dataset.surface === 'natural')); }
+    for (const b of document.querySelectorAll('[data-year]')) b.setAttribute('aria-pressed', String(b.dataset.year === VIEW.year));
+    $('xp-year-seg').hidden = !hasYear; $('xp-jump-wrap').hidden = !hasYear || VIEW.year !== 'orbit';
+    // the temperature map's legend: the kernel's ramp over the range the stage draws
+    const leg = $('xp-tlegend'), rp = st.ramp;
+    leg.hidden = !((VIEW.surface === 'temperature' && solid && rp) || VIEW.surface === 'rain' || VIEW.surface === 'habitat');
+    if (VIEW.surface === 'habitat') {
+        const stops = [];
+        for (let i = 0; i <= 12; i++) stops.push(`${cssRgb(HB.windowColour(i / 12))} ${(i / 12 * 100).toFixed(1)}%`);
+        const key = (c, t) => `<span><i style="background:${cssRgb(c)}"></i>${t}</span>`;
+        const steady = S.hab?.steps === 1;
+        leg.innerHTML = `<b>Thawed and moist</b> <span class="xp-badge" data-kind="modelled">modelled</span>
+          <div class="xp-tlegend-bar" style="background:linear-gradient(90deg, ${stops.join(', ')})"></div>
+          <div class="xp-tlegend-ax"><span style="left:0%">a few days</span><span style="left:50%">half the year</span><span style="left:100%">all year</span></div>
+          <div class="xp-keys">${key(HB.LIMIT_COLOURS.cold, 'never thaws')}${key(HB.LIMIT_COLOURS.dry, 'never moist')}${key(HB.LIMIT_COLOURS.hot, 'past boiling')}${key(HB.LIMIT_COLOURS.nowater, 'no water')}${key(HB.SEA_COLOURS.open, 'open sea')}${key(HB.SEA_COLOURS.ice, 'sea ice')}</div>
+          <small>${S.hab?.wet ? (steady ? 'no seasons here: a place is open all year or never' : 'land: share of the year · sea: share of the year free of ice') : 'no liquid water at this surface'}${S.hab?.stats.darkShare > 0.001 ? ' · dimmed: the star never rises' : ''} · no life is assumed</small>`;
+    } else if (VIEW.surface === 'rain') {
+        const RR = WX.RAIN_RANGE, stops = [];
+        for (let i = 0; i <= 12; i++) stops.push(`rgb(${WX.rainRampColour(i / 12).map(v => Math.round(v * 255)).join(',')}) ${(i / 12 * 100).toFixed(1)}%`);
+        const wet = S.wx?.wet && S.wx.stats.meanRainMPerYr > 0.001;
+        leg.innerHTML = `<b>Rain a year</b> <span class="xp-badge" data-kind="modelled">modelled</span>
+          <div class="xp-tlegend-bar" style="background:linear-gradient(90deg, ${stops.join(', ')})"></div>
+          <div class="xp-tlegend-ax">${RR.ticksMm.map(mm => `<span style="left:${(WX.rainRampU(mm / 1000) * 100).toFixed(1)}%">${mm >= 1000 ? `${mm / 1000} m` : mm}</span>`).join('')}</div>
+          <small>${wet ? 'mm of rain or snow a year (log scale) · ' : 'no rain on this world · '}the drifting speckle follows the wind at the ground${st.planetMat.uniforms.uSeaOn.value > 0.5 ? ' · dark line: the coast' : ''}</small>`;
+    } else if (!leg.hidden) {
+        const stops = [];
+        for (let i = 0; i <= 20; i++) {
+            const T = rp.loK + (rp.hiK - rp.loK) * i / 20;
+            const c = M.tempRampColour(M.tempRampU(T, rp.loK, rp.midK, rp.hiK)).map(v => Math.round(v * 255));
+            stops.push(`rgb(${c.join(',')}) ${i * 5}%`);
+        }
+        const pos = T => `${((T - rp.loK) / (rp.hiK - rp.loK) * 100).toFixed(1)}%`;
+        const ticks = [rp.loK, ...(rp.onFreeze ? [M.WATER.freezeK] : []), rp.hiK];
+        leg.innerHTML = `<b>Surface temperature</b> <span class="xp-badge" data-kind="modelled">modelled</span>
+          <div class="xp-tlegend-bar" style="background:linear-gradient(90deg, ${stops.join(', ')})"></div>
+          <div class="xp-tlegend-ax">${ticks.map(T => `<span style="left:${pos(T)}">${T === M.WATER.freezeK ? '0 °C' : `${sig(T, 3)} K`}</span>`).join('')}</div>
+          <small>lines every ${rp.isoStepK} K${rp.onFreeze ? ' · white line: freezing' : ''}${st.planetMat.uniforms.uSeaOn.value > 0.5 ? ' · dark line: the coast' : ''}</small>`;
+    }
+    tickSeason();
+}
+function tickSeason() {
+    const st = S.stage, el = $('xp-season'); if (!st) return;
+    const lam = st.seasonLambda;
+    if (lam == null) { el.hidden = true; return; }
+    el.hidden = false;
+    if (VIEW.year === 'mean') { el.innerHTML = '<b>Year average</b><small>snow = the share of the year a place is frozen</small>'; return; }
+    const n = SE.seasonName(lam);
+    el.innerHTML = `<b>${n.name}</b><small>${n.mark ? `${n.mark} · ` : ''}L<sub>s</sub> ${n.lsDeg.toFixed(0)}°</small>`;
+}
+// What is under the pointer: the kernel's temperature there (the year's mean, now, and its range), the height and the rock.
+function showProbe(lat, lon, cx, cy) {
+    const el = $('xp-probe'), st = S.stage, r = st?.state, info = S.geoInfo;
+    if (lat == null || !r || S.hist || !r.climate.solidSurface) { el.hidden = true; return; }
+    const tempAt = info ? info.tempAt : r.climate.tempAt;
+    const Tm = tempAt(lat, lon), year = S.year?.active ? S.year : null;
+    const lam = st.seasonLambda;
+    const now = year && VIEW.year === 'orbit' && lam != null ? Tm + SE.anomalyAt(year, lat, lon, lam) : null;
+    const lines = [`<small>${latLonTxt(lat, lon)}</small>`];
+    lines.push(now != null ? `<b>${cTxt(now)}</b> now <small>${sig(now, 3)} K · year mean ${cTxt(Tm)}</small>` : `<b>${cTxt(Tm)}</b> <small>${sig(Tm, 3)} K · ${year ? 'the year’s mean' : 'steady'}</small>`);
+    if (year) {
+        const g = info.geo, j = Math.min(g.height - 1, Math.max(0, Math.floor((Math.PI / 2 - lat) / Math.PI * g.height)));
+        const i = ((Math.floor((lon + Math.PI) / (2 * Math.PI) * g.width) % g.width) + g.width) % g.width;
+        const x = SE.yearExtremes(year, j * g.width + i);
+        lines.push(`<small>through the year ${cTxt(Tm + x.lo)} … ${cTxt(Tm + x.hi)}</small>`);
+    }
+    if (info) {
+        const g = info.geo, j = Math.min(g.height - 1, Math.max(0, Math.floor((Math.PI / 2 - lat) / Math.PI * g.height)));
+        const i = ((Math.floor((lon + Math.PI) / (2 * Math.PI) * g.width) % g.width) + g.width) % g.width, k = j * g.width + i;
+        const sea = !!g.ocean[k];
+        lines.push(`<small>${sea ? `sea, ${sig(Math.max(-g.surf[k], 0), 2)} km deep` : `${sig(GEO.surfaceHeightAt(g, lat, lon), 2)} km ${g.seaKm != null ? 'above the sea' : 'above the mean'}`} · ${esc(GEO.UNITS[g.unit[k]]?.name || '')}</small>`);
+    }
+    const w0 = S.wx?.active ? WX.weatherAt(S.wx, lat, lon, VIEW.year === 'orbit' && year ? lam : null) : null;
+    if (w0) {
+        const wind = w0.windFrom === 'calm' ? 'calm' : `wind from the ${w0.windFrom}`;
+        if (S.wx.wet) lines.push(`<small><b>${sig(w0.rainMPerYr * 1000, 2)} mm</b> of rain a year · ${wind}</small>`, `<small>${esc(w0.zone.name)}${w0.cyclone ? ' · cyclone waters' : ''}</small>`);
+        else lines.push(`<small>${wind} · no rain</small>`);
+    }
+    const h0 = S.hab ? HB.habitatAt(S.hab, lat, lon) : null;
+    if (h0 && S.hab.wet) {
+        const sea = h0.klass.id <= 2, all = h0.share >= 0.999, none = h0.share <= 0;
+        const what = sea ? 'free of ice' : 'thawed and moist';
+        lines.push(`<small>${none ? `never ${what}` : all ? `${what} all year` : `${what} <b>${sig(h0.share * 100, 2)} %</b> of the year`}${all ? '' : ` · held back by ${h0.limit.name}`}</small>`);
+    }
+    const b0 = S.bio && h0 && h0.klass.id > 2 ? BI.biomeAt(S.bio, lat, lon) : null;
+    if (b0) lines.push(`<small><span class="xp-whatif">what-if:</span> ${esc(b0.biome.name.toLowerCase())}${b0.npp > 0.5 ? ` · ${sig(b0.npp, 2)} g m⁻² a year` : ''}</small>`);
+    if (h0) {
+        const lb = HB.lightBudget(r.star.teffK, r.light.S);
+        lines.push(`<small>${h0.dark ? 'the star never rises here' : lb ? `visible light ${sig(lb.parMicromol * h0.light / 4, 2)} µmol m⁻² s⁻¹, the year’s mean` : ''}</small>`);
+    }
+    lines.push('<small>tap to stand here</small>');
+    el.innerHTML = lines.join('');
+    el.hidden = false;
+    const host = $('xp-stage').getBoundingClientRect();
+    const w = el.offsetWidth, h = el.offsetHeight;
+    let x = cx - host.left + 14, y = cy - host.top + 14;
+    if (x + w > host.width - 6) x = cx - host.left - w - 12;
+    if (y + h > host.height - 6) y = cy - host.top - h - 12;
+    el.style.transform = `translate(${Math.max(4, x).toFixed(0)}px, ${Math.max(4, y).toFixed(0)}px)`;
+}
+// ── the sky from the ground ───────────────────────────────────────────
+// Everything drawn or printed here is js/exoplanet/sky.js's (the star's place
+// and size, the air's depth, the sky's light, the terrain's horizon); this
+// block only chooses the place, the time of day and the way you face.
+const SITE = { lat: null, lon: null, auto: true, hour: 0.5, look: { azDeg: 180, altDeg: 20 }, fov: 150, exposure: 'adapt', playing: false, key: '', horizon: null, view: null, seen: true };
+// The surface colours of the globe's own shading for things the rock table does not hold (display).
+const GROUND_LOOK = { sea: [0.10, 0.19, 0.30], snow: [0.90, 0.92, 0.95] };
+function cellOf(g, lat, lon) {
+    const j = Math.min(g.height - 1, Math.max(0, Math.floor((Math.PI / 2 - lat) / Math.PI * g.height)));
+    const i = ((Math.floor((lon + Math.PI) / (2 * Math.PI) * g.width) % g.width) + g.width) % g.width;
+    return j * g.width + i;
+}
+/** Where to stand when the reader has not chosen: land, with the star up, where the ground is open longest. */
+function defaultSite(r, g, hab) {
+    let best = null, bestScore = -Infinity;
+    const locked = r.rotation.locked;
+    for (let j = 6; j < g.height - 6; j += 3) for (let i = 0; i < g.width; i += 3) {
+        const k = j * g.width + i; if (g.ocean[k]) continue;
+        const lat = Math.PI / 2 - (j + 0.5) / g.height * Math.PI, lon = (i + 0.5) / g.width * 2 * Math.PI - Math.PI;
+        const alt = locked ? SKY.lockedAltAz(lat, lon).altDeg : 45;
+        const score = (hab ? hab.share[k] : 0) + (alt > 12 && alt < 60 ? 1 : alt > 0 ? 0.4 : 0) - Math.abs(Math.abs(lat) - 0.5) * 0.3;
+        if (score > bestScore) { bestScore = score; best = { lat, lon }; }
+    }
+    return best || { lat: 0.45, lon: locked ? 0.7 : 0 };
+}
+function skyModel() {
+    const r = S.result, info = S.geoInfo;
+    if (!r?.ok || !r.climate.solidSurface || S.hist || !info?.geo) return null;
+    const g = info.geo, a = r.atmosphere;
+    const gkey = String(S.finKey);
+    if (SITE.auto && SITE.autoKey !== gkey) { Object.assign(SITE, defaultSite(r, g, S.hab)); SITE.autoKey = gkey; SITE.faced = false; }
+    if (SITE.lat == null) return null;
+    const { lat, lon } = SITE, k = cellOf(g, lat, lon), sea = !!g.ocean[k];
+    const radiusKm = r.size.rE * GEO.R_EARTH_KM;
+    const hkey = [gkey, lat.toFixed(4), lon.toFixed(4)].join('|');
+    if (SITE.key !== hkey) {
+        SITE.horizon = SKY.horizonProfile({ heightAt: (la, lo) => GEO.surfaceHeightAt(g, la, lo), lat, lon, radiusKm, eyeM: 2 });
+        SITE.key = hkey;
+    }
+    const year = S.year?.active ? S.year : null, lam = S.stage?.seasonLambda ?? 0;
+    const locked = !!r.rotation.locked;
+    const decl = locked ? 0 : SKY.declination(r.climate.obliquityDeg || 0, VIEW.year === 'orbit' ? lam : 0);
+    const pos = locked ? SKY.lockedAltAz(lat, lon) : SKY.starAltAz(lat, decl, (SITE.hour - 0.5) * 2 * Math.PI);
+    const tempAt = info.tempAt || r.climate.tempAt;
+    const Tm = tempAt(lat, lon), Tnow = year && VIEW.year === 'orbit' ? Tm + SE.anomalyAt(year, lat, lon, lam) : Tm;
+    // the air above THIS ground: thinner on a mountain (isothermal column at the model's own scale height)
+    const upKm = sea ? 0 : GEO.surfaceHeightAt(g, lat, lon), Hkm = a.mu > 0 ? M.scaleHeightKm(r.climate.meanK, a.mu, r.size.gravity) : 0;
+    const pHere = SKY.pressureAt(a.pressureBar || 0, upKm, Hkm);
+    const st = SKY.skyState({ teffK: r.star.teffK, S: r.light.S, pressureBar: pHere, gravity: r.size.gravity, mu: a.mu || 0, starAltDeg: pos.altDeg });
+    let albedo = sea ? GROUND_LOOK.sea : (GEO.UNITS[g.unit[k]]?.colour || [0.45, 0.42, 0.38]);
+    const frozen = Tnow < M.WATER.freezeK && (sea ? r.atmosphere.water !== 'none' : !!S.wx?.wet);
+    if (frozen) albedo = GROUND_LOOK.snow;
+    let foliage = 0;
+    if (!sea && !frozen && S.bio) { const b = BI.biomeAt(S.bio, lat, lon); foliage = b ? BI.coverOf(b.npp) : 0; if (foliage > 0) { const fc = BI.foliageColour(r.star.teffK); albedo = albedo.map((v, q) => v + (fc[q] - v) * foliage); } }
+    return {
+        r, g, k, sea, frozen, foliage, lat, lon, locked, decl, st, Tm, Tnow, radiusKm, upKm, pHere,
+        star: { altDeg: pos.altDeg, azDeg: pos.azDeg, diamDeg: SKY.angularDiameterDeg(r.star.radiusSun, r.orbit.aAU) },
+        horizon: SITE.horizon, path: locked ? null : SKY.dayPath(lat, decl, 96),
+        ground: { albedo }, look: SITE.look, fovDeg: SITE.fov, exposure: SITE.exposure,
+        dayShare: locked ? null : SKY.dayFraction(lat, decl),
+    };
+}
+const rgbCss = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+const COMPASS16 = ['north', 'north-north-east', 'north-east', 'east-north-east', 'east', 'east-south-east', 'south-east', 'south-south-east', 'south', 'south-south-west', 'south-west', 'west-south-west', 'west', 'west-north-west', 'north-west', 'north-north-west'];
+function renderSky({ light = false } = {}) {
+    const panel = $('xp-sky-panel'), m = skyModel();
+    panel.hidden = !m;
+    for (const el of document.querySelectorAll('.xp-jump a[href="#xp-sky-panel"]')) el.hidden = !m;
+    S.stage?.setSite(m ? m.lat : null, m ? m.lon : null);
+    if (!m) { SITE.playing = false; return; }
+    if (!SITE.view) SITE.view = mountSkyView($('xp-sky'));
+    if (!SITE.faced) { const upNow = m.star.altDeg > -5; SITE.look = { azDeg: upNow ? m.star.azDeg : 180, altDeg: SITE.view.aimFor(upNow ? m.star.altDeg : 0, SITE.fov) }; SITE.faced = true; m.look = SITE.look; }
+    const v = SITE.view.draw(m), st = m.st, r = m.r, E = SKY.earthReference();
+    S.sky = { model: m, drawn: v };
+    // caption on the picture
+    const where = `${latLonTxt(m.lat, m.lon)} · ${m.sea ? 'at sea' : `${sig(GEO.surfaceHeightAt(m.g, m.lat, m.lon), 2)} km up`}`;
+    $('xp-sky-cap').innerHTML = `${esc(S.display || r.name || 'This world')} — ${where}<small>${cTxt(m.Tnow)} ${m.Tnow === m.Tm ? '(the year’s mean)' : 'now'}${m.frozen ? ' · frozen ground' : ''}${m.foliage > 0.05 ? ' · <span class="xp-whatif">what-if foliage</span>' : ''}</small>`;
+    const state = $('xp-sky-state');
+    const hid = !st.night && m.star.altDeg < SKY.horizonAt(m.horizon, m.star.azDeg);
+    state.hidden = !(st.night || hid || (st.thick && st.beamKept < 0.002));
+    state.textContent = st.night ? (m.locked ? 'The star never rises here — permanent night' : 'Night — the star is below the horizon (no twilight is modelled)') : hid ? 'The star is behind the terrain' : 'The air is too thick to see the star’s disc';
+    // time of day
+    const hours = r.rotation.dayHours;
+    $('xp-sky-time-wrap').hidden = m.locked; $('xp-sky-play').hidden = m.locked;
+    $('xp-sky-hour').value = SITE.hour;
+    const hh = SITE.hour * 24, part = hh < 5 ? 'night' : hh < 11 ? 'morning' : hh < 13 ? 'midday' : hh < 18 ? 'afternoon' : hh < 20 ? 'evening' : 'night';
+    $('xp-sky-hour-o').textContent = `${dayTxt(SITE.hour * hours)} into a ${dayTxt(hours)} day · ${part}`;
+    $('xp-sky-play').setAttribute('aria-pressed', String(SITE.playing));
+    $('xp-sky-play').textContent = SITE.playing ? '❚❚ Pause' : '▶ Play a day';
+    for (const b of document.querySelectorAll('[data-sky-fov]')) b.setAttribute('aria-pressed', String(+b.dataset.skyFov === SITE.fov));
+    for (const b of document.querySelectorAll('[data-sky-exp]')) b.setAttribute('aria-pressed', String(b.dataset.skyExp === SITE.exposure));
+    if (light) return;
+    // the numbers
+    const rows = [];
+    const dir = COMPASS16[Math.round(m.star.azDeg / 22.5) % 16];
+    rows.push(row('The star now', m.star.altDeg > 0 ? `${sig(m.star.altDeg, 3)}° up, to the ${dir}` : `${sig(-m.star.altDeg, 3)}° below the horizon`, 'derived',
+        m.locked ? 'this planet keeps one face to its star, so the star stays at this point of the sky for ever' : `declination ${sig(m.decl * 180 / Math.PI, 2)}° ${VIEW.year === 'orbit' && S.year?.active ? 'at the season shown on the globe' : '(equinox)'}`));
+    rows.push(row('The star’s size in the sky', `${sig(m.star.diamDeg, 3)}° across`, 'derived',
+        `${sig(m.star.diamDeg / SKY.SKY.sunAngularDeg, 2)} × the Sun in Earth’s sky${v.starEnlarged ? ' · drawn at a 3-pixel minimum, larger than true at this zoom' : ' · drawn at true size'}`));
+    if (m.dayShare != null) rows.push(row('Daylight here today', m.dayShare >= 1 ? 'The star does not set' : m.dayShare <= 0 ? 'The star does not rise' : `${dayTxt(m.dayShare * hours)} of its ${dayTxt(hours)} day`, 'derived', 'star’s centre above a level horizon · no refraction'));
+    const air = st.airless ? 'None' : `optical depth ${sig(st.tau550, 2)} at 550 nm`;
+    rows.push(row('The air overhead', air, 'modelled', st.airless ? 'no gas to scatter light: the sky is black by day'
+        : `${sig(st.tau550 / E.tau550, 2)} × Earth’s at sea level${m.upKm > 0.3 ? ` · ${sig(m.pHere, 2)} bar at this height` : ''} · gas only — no clouds, dust or haze${st.thick ? ' · <b>thick</b>: most light is scattered more than once, drawn as an even glow' : ''}`));
+    if (!st.night) {
+        rows.push(row('Light on level ground', `${st.groundLux >= 1000 ? `${sig(st.groundLux / 1000, 3)} klx` : `${sig(st.groundLux, 3)} lx`}`, 'modelled',
+            `${sig(st.groundLux / E.groundLux, 2)} × Earth under an overhead Sun (${sig(E.groundLux / 1000, 3)} klx in this model) · ${sig(100 * st.directLux / Math.max(st.groundLux, 1e-9), 2)} % straight from the star, the rest from the sky · as a human eye weighs it`));
+        rows.push(row('Colours', `<span class="xp-sky-sw"><span><i style="background:${rgbCss(v.zenith)}"></i>overhead</span><span><i style="background:${rgbCss(v.horizon)}"></i>near the horizon</span><span><i style="background:${rgbCss(v.ground)}"></i>the ground</span></span>`, 'modelled',
+            `to a human eye with a daylight camera · ${SITE.exposure === 'earth' ? 'exposed as for Earth’s daytime sky' : v.stopsVsEarth == null ? '' : Math.abs(v.stopsVsEarth) < 0.3 ? 'exposed for this scene, about as bright as Earth at midday' : `exposed for this scene: ${sig(Math.abs(v.stopsVsEarth), 2)} stops ${v.stopsVsEarth < 0 ? 'dimmer' : 'brighter'} than Earth under an overhead Sun`}`));
+    }
+    const hz = m.horizon, top = Math.max(...hz.elevDeg), ti = hz.elevDeg.indexOf(top);
+    rows.push(row('Terrain on the horizon', top > hz.dipDeg + 0.05 ? `up to ${sig(top, 2)}° high, ${sig(hz.distKm[ti], 2)} km away to the ${COMPASS16[Math.round(hz.azDeg[ti] / 22.5) % 16]}` : 'Level all round', 'modelled',
+        `from the grown terrain, on the sphere · only relief wider than ~${sig(hz.cellKm, 2)} km is in the model, out to ${sig(hz.reachKm, 2)} km`));
+    $('xp-sky-rows').innerHTML = `<table class="xp-table">${rows.join('')}</table>`;
+}
+function standAt(lat, lon) {
+    if (S.hist || !S.result?.ok || !S.result.climate.solidSurface) return;
+    Object.assign(SITE, { lat, lon, auto: false, faced: false });
+    renderSky();
+}
+function wireSky() {
+    const cv = $('xp-sky');
+    $('xp-sky-hour').addEventListener('input', e => { SITE.hour = +e.target.value; SITE.playing = false; renderSky(); });
+    $('xp-sky-face').addEventListener('click', () => { SITE.faced = false; renderSky(); });
+    for (const b of document.querySelectorAll('[data-sky-fov]')) b.addEventListener('click', () => { SITE.fov = +b.dataset.skyFov; SITE.faced = false; renderSky(); });
+    for (const b of document.querySelectorAll('[data-sky-exp]')) b.addEventListener('click', () => { SITE.exposure = b.dataset.skyExp; renderSky(); });
+    // one day in 16 s of wall time; any hand on the slider stops it
+    let t0 = 0, h0 = 0;
+    const tick = t => {
+        if (!SITE.playing) return;
+        SITE.hour = (h0 + (t - t0) / 16000) % 1;
+        if (SITE.seen) renderSky({ light: Math.floor(t / 250) === Math.floor(SITE._t / 250) });
+        SITE._t = t;
+        requestAnimationFrame(tick);
+    };
+    $('xp-sky-play').addEventListener('click', () => {
+        SITE.playing = !SITE.playing;
+        if (SITE.playing) { t0 = performance.now(); SITE._t = t0; h0 = SITE.hour; requestAnimationFrame(tick); }
+        renderSky();
+    });
+    // drag to look around (the page's own pointer handling; the kernel is not involved)
+    let drag = null;
+    cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, az: SITE.look.azDeg, alt: SITE.look.altDeg }; cv.setPointerCapture?.(e.pointerId); });
+    cv.addEventListener('pointermove', e => {
+        if (!drag) return;
+        const k = SITE.view ? SITE.view.degPerPx() : 0.2;
+        SITE.look = { azDeg: ((drag.az - (e.clientX - drag.x) * k) % 360 + 360) % 360, altDeg: Math.max(0, Math.min(88, drag.alt + (e.clientY - drag.y) * k)) };
+        renderSky({ light: true });
+    });
+    const end = () => { if (drag) { drag = null; renderSky(); } };
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    cv.addEventListener('keydown', e => {
+        const d = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[e.key]; if (!d) return;
+        e.preventDefault();
+        SITE.look = { azDeg: ((SITE.look.azDeg + d[0]) % 360 + 360) % 360, altDeg: Math.max(0, Math.min(88, SITE.look.altDeg + d[1])) };
+        renderSky({ light: true });
+    });
+    new IntersectionObserver(es => { SITE.seen = es[0].isIntersecting; }).observe($('xp-sky-panel'));
+    new ResizeObserver(() => { if (S.sky && SITE.seen) SITE.view?.redraw(); }).observe(cv);
+    // the season on the globe moves on; follow it while the panel is on screen
+    setInterval(() => { if (SITE.seen && !SITE.playing && !S.live && !S.hist && S.sky && VIEW.year === 'orbit' && S.year?.active && !S.stage?.paused) renderSky({ light: true }); }, 2000);
+}
+function wireLife() {
+    $('xp-life').addEventListener('change', e => { LIFE.on = e.target.checked; recompute(true); });
+    $('xp-life-band').addEventListener('change', e => { LIFE.band = e.target.value === 'wide' ? 'wide' : 'par'; recompute(true); });
+}
+function wireStageUi() {
+    for (const b of document.querySelectorAll('[data-surface]')) b.addEventListener('click', () => { VIEW.surface = b.dataset.surface; syncStageUi(); });
+    for (const b of document.querySelectorAll('[data-year]')) b.addEventListener('click', () => { VIEW.year = b.dataset.year; syncStageUi(); });
+    $('xp-jump').addEventListener('change', e => {
+        if (e.target.value === '' || !S.stage) return;
+        S.stage.jumpToSeason(+e.target.value * Math.PI / 180);
+        S.stage.setPaused(true); $('xp-play').textContent = '▶ Play';
+        e.target.value = '';
+    });
+    if (S.stage) S.stage.onProbe = showProbe;
+    setInterval(tickSeason, 200);
+    // the rail's quick links scroll the rail itself, never the page
+    for (const a of document.querySelectorAll('.xp-rail-nav a')) a.addEventListener('click', ev => {
+        ev.preventDefault();
+        const t = document.querySelector(a.getAttribute('href')), body = $('xp-rail-body');
+        if (!t) return;
+        t.open = true;
+        if (body.scrollHeight > body.clientHeight + 4) body.scrollTo({ top: t.offsetTop - body.offsetTop, behavior: 'smooth' });
+        else t.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    // on a narrow screen the rail sits under the view at full height: open only its first group
+    if (matchMedia('(max-width: 1080px)').matches) for (const d of [...document.querySelectorAll('.xp-grp')].slice(1)) d.open = false;
+}
+
+// ── page chrome: slider fills, the planet strip, full screen, the jump bar ──
+// Display only — nothing here reads or changes the model.
+function paintRange(el) {
+    const lo = +el.min || 0, hi = el.max === '' ? 100 : +el.max;
+    el.style.setProperty('--xp-fill', `${hi > lo ? Math.min(Math.max((+el.value - lo) / (hi - lo), 0), 1) * 100 : 0}%`);
+}
+function paintRanges() { for (const el of document.querySelectorAll('.xp-ctl input[type=range]')) paintRange(el); }
+function stripSync(reveal) {
+    const st = $('xp-strip');
+    if (reveal) {
+        const on = st.querySelector('#xp-saved [data-on="1"], #xp-featured button[aria-pressed="true"]');
+        if (on) {
+            const a = on.getBoundingClientRect(), b = st.getBoundingClientRect();
+            if (a.left < b.left + 8 || a.right > b.right - 36) st.scrollLeft += a.left - b.left - 24;
+        }
+    }
+    st.dataset.end = st.scrollLeft + st.clientWidth >= st.scrollWidth - 4 ? '1' : '0';
+}
+function wireChrome() {
+    document.addEventListener('input', e => { if (e.target?.type === 'range') paintRange(e.target); }, true);
+    $('xp-strip').addEventListener('scroll', () => stripSync(false), { passive: true });
+    addEventListener('resize', () => stripSync(false));
+    // full screen: the whole stage panel, so the view's own buttons come along
+    const full = $('xp-full'), panel = $('xp-stage-panel');
+    if (!panel.requestFullscreen || document.fullscreenEnabled === false) full.hidden = true;
+    else {
+        full.addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else panel.requestFullscreen().catch(() => {}); });
+        document.addEventListener('fullscreenchange', () => {
+            const on = document.fullscreenElement === panel;
+            full.setAttribute('aria-pressed', String(on)); full.textContent = on ? '⛶ Leave full screen' : '⛶ Full screen';
+        });
+    }
+    // the jump bar appears once the view has scrolled away, and marks the section being read
+    const bar = $('xp-jump-nav'), links = [...bar.querySelectorAll('a')];
+    const targets = links.map(a => document.querySelector(a.getAttribute('href')));
+    let tick = 0;
+    if ('IntersectionObserver' in window) new IntersectionObserver(([en]) => { bar.hidden = en.isIntersecting; if (!bar.hidden) spy(); }, { threshold: 0.12 }).observe($('xp-stage'));
+    const spy = () => {
+        tick = 0;
+        if (bar.hidden) return;
+        let best = -1;
+        targets.forEach((t, i) => { if (i && t && t.offsetParent && t.getBoundingClientRect().top < 140) { if (best < 0 || t.getBoundingClientRect().top > targets[best].getBoundingClientRect().top) best = i; } });
+        links.forEach((a, i) => { if (i === best) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+        const cur = links[best];
+        if (cur) { const a = cur.getBoundingClientRect(), b = bar.getBoundingClientRect(); if (a.left < b.left || a.right > b.right) bar.scrollLeft += a.left - b.left - 40; }
+    };
+    addEventListener('scroll', () => { if (!tick) tick = requestAnimationFrame(spy); }, { passive: true });
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    bar.addEventListener('click', e => {
+        const a = e.target.closest('a'); if (!a) return;
+        e.preventDefault();
+        const t = document.querySelector(a.getAttribute('href')); if (!t) return;
+        if (t.tagName === 'DETAILS') t.open = true;
+        t.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    });
+    // the rail's quick links mark the group in view
+    const body = $('xp-rail-body'), rl = [...document.querySelectorAll('.xp-rail-nav a')];
+    const railSpy = () => {
+        let best = null;
+        for (const a of rl) { const t = document.querySelector(a.getAttribute('href')); if (t && t.offsetParent && t.offsetTop - body.offsetTop <= body.scrollTop + 24) best = a; }
+        for (const a of rl) { if (a === best && body.scrollHeight > body.clientHeight + 4) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }
+    };
+    body.addEventListener('scroll', railSpy, { passive: true }); railSpy();
 }
 
 function wireControls() {
@@ -874,6 +1641,12 @@ function wireControls() {
     for (const b of document.querySelectorAll('[data-swapmode]')) b.addEventListener('click', () => { S.swap.mode = b.dataset.swapmode; swapUrl(); geoChanged(); });
     on('xp-model', 'change', e => { S.opts.climateModel = e.target.value; recompute(); });
     on('xp-obl', 'input', e => { S.opts.obliquityDeg = +e.target.value; recompute(); });
+    on('xp-day', 'input', e => { S.opts.dayHours = 10 ** +e.target.value; recompute(); });
+    const snap = (v, at, tol) => (Math.abs(v - at) < tol ? at : v);
+    on('xp-grain', 'change', e => { S.geoOpts.grain = snap(2 ** +e.target.value, 1, 0.04); geoChanged(); });
+    on('xp-grain', 'input', e => { $('xp-grain-v').textContent = grainTxt(snap(2 ** +e.target.value, 1, 0.04)); });
+    on('xp-latbias', 'change', e => { S.geoOpts.latBias = snap(+e.target.value, 0, 0.025); geoChanged(); });
+    on('xp-latbias', 'input', e => { $('xp-latbias-v').textContent = latBiasTxt(+e.target.value); });
     for (const b of document.querySelectorAll('[data-start]')) b.addEventListener('click', () => { S.opts.climateStart = b.dataset.start; recompute(); });
     on('xp-regime', 'change', e => { S.geoOpts.regime = e.target.value; geoChanged(); });
     on('xp-gel', 'change', e => { S.geoOpts.gelM = 10 ** +e.target.value - 1; geoChanged(); });
@@ -893,7 +1666,19 @@ function wireControls() {
     on('xp-plates', 'input', e => { $('xp-plates-v').textContent = +e.target.value ? `${e.target.value}` : 'auto'; });
     on('xp-plumes', 'change', e => { S.geoOpts.nPlumes = +e.target.value < 0 ? null : +e.target.value; geoChanged(); });
     on('xp-plumes', 'input', e => { $('xp-plumes-v').textContent = +e.target.value < 0 ? 'auto' : `${e.target.value}`; });
-    document.addEventListener('input', () => { S.lastInput = performance.now(); }, true);
+    // While a slider is being dragged the heavy fields (erosion, weather, seasons) keep their last
+    // value and ONE full pass follows when the hand stops. The flag is explicit: a clock test
+    // ("under 60 ms since the input") was already false by the time recompute reached those fields.
+    const settle = () => { clearTimeout(S._settle); S.live = false; if (S.stale) { S.stale = false; recompute(); } };
+    document.addEventListener('input', e => {
+        S.lastInput = performance.now();
+        if (e.target?.type !== 'range') return;
+        S.live = true; clearTimeout(S._settle); S._settle = setTimeout(settle, 200);
+    }, true);
+    document.addEventListener('change', e => {
+        if (e.target?.type !== 'range') { S.live = false; return; }
+        S.live = false; clearTimeout(S._settle); S._settle = setTimeout(settle, 0);   // after the slider's own change handlers
+    }, true);
 }
 
 function swapUrl() {
@@ -904,7 +1689,8 @@ function swapUrl() {
 }
 
 function resetWhatIf(redraw) {
-    S.opts = { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm' };
+    if (redraw && S.design) { const d = DZ.decodeDesign(S.designOrigin); if (d) return enterDesign(d, { id: S.designId, keepOrigin: true }); }
+    S.opts = { atmosphere: 'auto', water: 'auto', albedo: null, tau: null, epsilon: null, pressureBar: null, locked: 'auto', climateModel: 'ebm', obliquityDeg: null, climateStart: 'warm', dayHours: null };
     S.scale = { a: 1, m: 1, r: 1 };
     S.swap = { id: null, mode: 'sunlight' };
     S.geoOpts = GEO_DEFAULTS();
@@ -946,12 +1732,163 @@ function drawHz(r) {
         g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fillStyle = fill; g.fill();
         if (label) { g.fillStyle = '#e3eaf6'; g.textAlign = 'left'; g.font = '600 11px system-ui'; g.fillText(label, x + rad + 3, y + 4); }
     };
-    for (const f of S.cat.featured) {
+    // the featured planets never move: assess them once (it used to be 24 climate solves per redraw)
+    S.hzDots ||= S.cat.featured.map(f => {
         const { planet, star } = modelInputs(f.planet);
         const rr = M.assessPlanet(planet, star);
-        if (rr.ok) dot(rr.light.S, star.teffK, 'rgba(170,182,204,.55)', 2.5);
-    }
+        return rr.ok ? [rr.light.S, star.teffK] : null;
+    }).filter(Boolean);
+    for (const [s, t] of S.hzDots) dot(s, t, 'rgba(170,182,204,.55)', 2.5);
     dot(r.light.S, r.star.teffK, '#ffd36b', 5, S.display || S.planet.name);
+}
+
+
+// ── the designer (js/exoplanet/designer.js) ────────────────────────────────
+// A designed world is a record of the catalogue's own shape, built by the
+// kernel from S.design (name, star, planet); its air, spin, water and land
+// are the page's ordinary controls (S.opts, S.geoOpts). Together they are
+// the design: saved in this browser and written into the link.
+const designNow = () => DZ.normalizeDesign({ ...S.design, opts: S.opts, geo: S.geoOpts });
+function applyDesignRecord() {
+    S.planet = DZ.designToRecord(S.design, S.anchors);
+    S.display = S.planet.name;
+}
+function enterDesign(design, { world = null, id = null, keepOrigin = false } = {}) {
+    if (S.hist || S.histRun) leaveHistory({ stale: true, redraw: false });
+    const d = DZ.normalizeDesign(design);
+    S.design = { name: d.name, star: d.star, planet: d.planet };
+    S.opts = { ...d.opts }; S.geoOpts = { ...d.geo };
+    S.scale = { a: 1, m: 1, r: 1 }; S.swap = { id: null, mode: 'sunlight' }; S.siblings = [];
+    applyDesignRecord();
+    if (world && world !== 'auto') { const keep = { ...S.opts }; applyWorld(world); for (const k of ['locked', 'obliquityDeg', 'dayHours', 'climateStart', 'climateModel']) S.opts[k] = keep[k]; if (keep.atmosphere !== 'auto') S.opts.atmosphere = keep.atmosphere; if (keep.water !== 'auto') S.opts.water = keep.water; }
+    if (S.geoOpts.seed == null) S.geoOpts.seed = Math.floor(Math.random() * 1000000);
+    S.designId = id;
+    const code = DZ.encodeDesign(designNow());
+    if (!keepOrigin) S.designOrigin = code;
+    S.designSaved = id && S.saved.find(x => x.id === id)?.code || null;
+    document.body.dataset.design = '1';
+    for (const b of $('xp-featured').querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
+    $('xd-starter').value = ''; $('xd-starter-blurb').textContent = '';
+    recompute();
+    renderSaved();
+}
+function leaveDesign() {
+    if (!S.design) return;
+    S.design = null; S.designId = null; S.designOrigin = null; S.designSaved = null;
+    delete document.body.dataset.design;
+    renderSaved();
+}
+// After every recompute in the designer: the controls, the status and the link.
+let designUrlTimer = 0;
+function designSynced() {
+    const d = S.design, p = S.planet, r = S.result;
+    const set = (id, v, txt) => { const el = $(id); if (document.activeElement !== el) el.value = v; $(id + '-v').textContent = txt; };
+    if (document.activeElement !== $('xd-name')) $('xd-name').value = d.name;
+    set('xd-smass', Math.log10(d.star.massSun), `${sig(d.star.massSun, 3)} M☉`);
+    set('xd-sage', d.star.ageGyr, `${sig(d.star.ageGyr, 3)} Gyr`);
+    set('xd-light', Math.log10(d.planet.sRel), `${sig(d.planet.sRel, 3)} × Earth’s`);
+    set('xd-ecc', d.planet.e, fmt(d.planet.e, 2));
+    set('xd-pmass', Math.log10(d.planet.massME), d.planet.massME >= 100 ? `${sig(d.planet.massME / M.ME_PER_MJ, 3)} Jupiters` : `${sig(d.planet.massME, 3)} M⊕`);
+    const rNow = r?.ok ? r.size.rE : d.planet.radiusRE;
+    set('xd-prad', Math.log10(rNow || 1), `${sig(rNow, 3)} R⊕${d.planet.radiusRE == null ? ' (auto)' : ''}`);
+    $('xd-prad-auto').hidden = d.planet.radiusRE == null;
+    const h = p.host;
+    $('xd-star-note').textContent = `A main-sequence star of ${sig(h.teffK, 4)} K and ${sig(h.radiusSun, 3)} R☉, read between two real stars: ${h.between[0]} (${h.kinds[0]}) and ${h.between[1]} (${h.kinds[1]}).${h.gap ? ' No real star in the page’s set lies between them, so this one is a wide interpolation.' : ''}`;
+    if (r?.ok) {
+        $('xd-orbit-note').textContent = `That light is found ${sig(r.orbit.aAU, 3)} AU from this star; the year is ${r.orbit.periodDays < 2 ? sig(r.orbit.periodDays * 24, 3) + ' hours' : sig(r.orbit.periodDays, 4) + ' days'}. Change the star and the planet keeps its light, not its distance.`;
+        $('xd-planet-note').textContent = `${r.size.bulk.label}: ${sig(r.size.densityGcc, 3)} g/cm³, ${sig(r.size.gravity / 9.80665, 3)} g.${r.climate.solidSurface ? '' : ' It has no solid surface, so the land and weather controls do not apply.'}`;
+    }
+    const code = DZ.encodeDesign(designNow());
+    const dirty = code !== S.designSaved;
+    $('xd-status').dataset.dirty = dirty ? '1' : '0';
+    $('xd-status').textContent = dirty ? (S.designSaved ? 'Changed since you saved it.' : 'Not saved yet — Save keeps it in this browser; the link in the address bar always rebuilds it.') : 'Saved in this browser.';
+    $('xd-save').textContent = S.designSaved && dirty ? 'Save changes' : 'Save';
+    clearTimeout(designUrlTimer);
+    designUrlTimer = setTimeout(() => {
+        if (!S.design) return;
+        const u = new URL(location.href);
+        for (const k of ['planet', 'seed', 'world', 'star', 'starmode']) u.searchParams.delete(k);
+        u.searchParams.set('design', DZ.encodeDesign(designNow()));
+        try { history.replaceState(null, '', u); } catch { /* rate-limited: the next change writes it */ }
+    }, 250);
+}
+function storeSaved() { try { localStorage.setItem(DZ.STORAGE_KEY, JSON.stringify(S.saved)); return true; } catch { return false; } }
+function renderSaved() {
+    $('xp-saved').innerHTML = S.saved.length ? `<span class="xp-saved-l">Your worlds</span>` + S.saved.map(x =>
+        `<span class="xp-saved-i" data-on="${x.id === S.designId ? 1 : 0}"><button type="button" data-open="${x.id}">${esc(x.name)}</button><button type="button" data-del="${x.id}" aria-label="Delete ${esc(x.name)}" title="Delete this saved world">×</button></span>`).join('') : '';
+}
+function designEdited(mutate) { mutate(S.design); const n = DZ.normalizeDesign(S.design); S.design = { name: n.name, star: n.star, planet: n.planet }; applyDesignRecord(); recompute(); }
+function remixDesign() {
+    const r = S.result; if (!r?.ok) return null;
+    const known = knownOf(), o = { ...S.opts };
+    if (o.atmosphere === 'auto' && known) o.atmosphere = known.atmosphere;
+    if (o.water === 'auto' && known) o.water = known.water;
+    if (o.obliquityDeg == null && r.climate.obliquityDeg != null) o.obliquityDeg = r.climate.obliquityDeg;
+    if (o.dayHours == null && r.rotation.day?.kind === 'measured') o.dayHours = r.rotation.dayHours;
+    return DZ.normalizeDesign({
+        name: `${S.display || S.planet.name} remix`,
+        star: { massSun: r.star.massSun, ageGyr: hostNow().ageGyr ?? r.rotation.ageGyrUsed },
+        planet: { massME: r.size.mE, radiusRE: S.planet.radiusRJ > 0 ? r.size.rE : null, sRel: r.light.S, e: r.orbit.e },
+        opts: o, geo: { ...S.geoOpts, seed: seedNow() },
+    });
+}
+function wireDesigner() {
+    const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
+    $('xd-starter').innerHTML = `<option value="">a starter…</option>` + DZ.STARTERS.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+    on('xp-design-new', 'click', () => { const s = DZ.starterDesign('earth', 'My world'); enterDesign(s.design, { world: s.world }); $('xp-params').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); $('xd-name').focus({ preventScroll: true }); $('xd-name').select(); });
+    on('xp-remix', 'click', () => { const d = remixDesign(); if (d) enterDesign(d); });
+    on('xd-starter', 'change', e => {
+        const id = e.target.value; if (!id) return;
+        const s = DZ.starterDesign(id, S.design.name);
+        $('xd-starter-blurb').textContent = s.starter.blurb;
+        enterDesign({ ...s.design, geo: { seed: S.geoOpts.seed } }, { world: s.world, id: S.designId, keepOrigin: true });
+        $('xd-starter').value = id;
+    });
+    on('xd-random', 'click', () => { const s = DZ.randomDesign(Math.floor(Math.random() * 4294967296)); enterDesign(s.design, { world: s.world, id: null }); });
+    on('xd-name', 'input', e => designEdited(d => { d.name = e.target.value; }));
+    on('xd-name', 'change', e => { e.target.value = S.design.name; if (S.designSaved) renderSaved(); });
+    on('xd-smass', 'input', e => designEdited(d => { d.star = { ...d.star, massSun: 10 ** +e.target.value }; }));
+    on('xd-sage', 'input', e => designEdited(d => { d.star = { ...d.star, ageGyr: +e.target.value }; }));
+    on('xd-light', 'input', e => designEdited(d => { d.planet = { ...d.planet, sRel: 10 ** +e.target.value }; }));
+    on('xd-ecc', 'input', e => designEdited(d => { d.planet = { ...d.planet, e: +e.target.value }; }));
+    on('xd-pmass', 'input', e => designEdited(d => { d.planet = { ...d.planet, massME: 10 ** +e.target.value }; }));
+    on('xd-prad', 'input', e => designEdited(d => { d.planet = { ...d.planet, radiusRE: 10 ** +e.target.value }; }));
+    on('xd-prad-auto', 'click', () => designEdited(d => { d.planet = { ...d.planet, radiusRE: null }; }));
+    on('xd-save', 'click', () => {
+        if (!S.designId) S.designId = DZ.newId(Math.random);
+        S.saved = DZ.upsertSaved(S.saved, S.designId, designNow(), Date.now());
+        const ok = storeSaved();
+        S.designSaved = ok ? S.saved[0].code : null; S.designOrigin = S.saved[0].code;
+        renderSaved(); designSynced();
+        if (!ok) $('xd-status').textContent = 'This browser would not store it (private window or storage full). The link still rebuilds it.';
+    });
+    on('xd-copy', 'click', () => { enterDesign({ ...designNow(), name: `${S.design.name} copy`.slice(0, DZ.NAME_MAX) }, { id: null }); });
+    on('xd-link', 'click', async () => {
+        const u = new URL(location.href);
+        for (const k of [...u.searchParams.keys()]) u.searchParams.delete(k);
+        u.searchParams.set('design', DZ.encodeDesign(designNow()));
+        try { await navigator.clipboard.writeText(u.href); $('xd-link').textContent = 'Link copied'; }
+        catch { $('xd-link').textContent = 'Copy it from the address bar'; }
+        setTimeout(() => { $('xd-link').textContent = 'Copy link'; }, 2200);
+    });
+    $('xp-saved').addEventListener('click', e => {
+        const open = e.target.closest('button[data-open]'), del = e.target.closest('button[data-del]');
+        if (open) { const x = S.saved.find(y => y.id === open.dataset.open); const d = x && DZ.decodeDesign(x.code); if (d) enterDesign(d, { id: x.id }); }
+        if (del) {
+            S.saved = DZ.removeSaved(S.saved, del.dataset.del); storeSaved();
+            if (S.designId === del.dataset.del) { S.designId = null; S.designSaved = null; if (S.design) designSynced(); }
+            renderSaved();
+        }
+    });
+    renderSaved();
+}
+
+// ── checklist (designer.js designReport reads the assessment) ──────────────
+const CHECK_MARK = { yes: '✓', partly: '~', no: '×', info: 'i' };
+const CHECK_WORD = { yes: 'yes', partly: 'partly', no: 'no', info: 'note' };
+function renderCheck(r, geo, wx) {
+    const rows = DZ.designReport(r, { geoStats: geo?.geo?.stats || null, wxStats: wx?.active && wx.wet ? wx.stats : null });
+    $('xp-check').innerHTML = rows.map(x => `<li data-state="${x.state}" data-check="${x.id}"><span class="xp-check-i" aria-label="${CHECK_WORD[x.state]}">${CHECK_MARK[x.state]}</span><b>${esc(x.label)}</b><span class="xp-check-t">${esc(x.text)}</span></li>`).join('');
 }
 
 // ── picker ─────────────────────────────────────────────────────────────────
@@ -998,12 +1935,13 @@ function siblingsOf(p) {
 
 function choose(p, display) {
     if (!p) return;
+    leaveDesign();
     S.planet = p;
     S.siblings = siblingsOf(p);
     S.display = display || S.cat.featured.find(f => f.planet === p)?.display || p.name;
     resetWhatIf(false);
     for (const b of $('xp-featured').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.name === p.name));
-    const u = new URL(location.href); u.searchParams.set('planet', S.display); u.searchParams.delete('seed'); u.searchParams.delete('world'); u.searchParams.delete('star'); u.searchParams.delete('starmode'); history.replaceState(null, '', u);
+    const u = new URL(location.href); u.searchParams.set('planet', S.display); u.searchParams.delete('design'); u.searchParams.delete('seed'); u.searchParams.delete('world'); u.searchParams.delete('star'); u.searchParams.delete('starmode'); history.replaceState(null, '', u);
     recompute();
 }
 
@@ -1020,18 +1958,26 @@ async function boot() {
         $('xp-chip-cat').textContent = `Catalogue failed to load (${e.message})`;
         return;
     }
+    S.anchors = DZ.starAnchors(S.cat.stars);
+    try { S.saved = DZ.readSaved(localStorage.getItem(DZ.STORAGE_KEY)); } catch { S.saved = []; }
     renderFeatured();
     wireSearch();
     wireControls();
+    wireDesigner();
+    wireChrome();
+    wireLife();
+    wireSky();
     wireHistory();
     try {
         const { ExoStage } = await import('./stage.js');
         S.stage = new ExoStage($('xp-stage-host'));
         S.stage.onPick = name => choose(findPlanet(S.cat, name));
+        S.stage.onTap = standAt;
         $('xp-stage-msg').hidden = true;
     } catch (e) {
         $('xp-stage-msg').textContent = `3D view unavailable (${e.message}). Every number on the page still works.`;
     }
+    wireStageUi();
     for (const b of document.querySelectorAll('[data-view]')) {
         b.addEventListener('click', () => {
             S.stage?.applyView(b.dataset.view);
@@ -1044,9 +1990,24 @@ async function boot() {
         $('xp-play').textContent = p ? '▶ Play' : '❚❚ Pause';
     });
     $('xp-rate').addEventListener('change', e => S.stage?.setRate(+e.target.value));
+    $('xp-snap').addEventListener('click', () => {
+        const url = S.stage?.snapshot();
+        if (!url) return;
+        const a = document.createElement('a');
+        a.href = url; a.download = `${(S.display || S.planet.name).replace(/[^\w.-]+/g, '-')}.png`;
+        document.body.appendChild(a); a.click(); a.remove();
+    });
     window.addEventListener('resize', () => S.result?.ok && drawHz(S.result));
-    const want = new URL(location.href).searchParams.get('planet');
+    const q0 = new URL(location.href).searchParams;
+    const want = q0.get('planet');
     const q = new URL(location.href).searchParams;           // read before choose() tidies the URL
+    const qDesign = DZ.decodeDesign(q0.get('design'));
+    if (qDesign) {                                           // ?design= rebuilds a shared or saved world
+        const mine = S.saved.find(x => x.code === DZ.encodeDesign(qDesign));
+        enterDesign(qDesign, { id: mine?.id ?? null });
+        document.body.dataset.ready = '1';
+        return;
+    }
     const first = (want && findPlanet(S.cat, want)) || S.cat.featured.find(f => f.display === 'TRAPPIST-1 e')?.planet || S.cat.featured[0].planet;
     choose(first, want && findPlanet(S.cat, want) ? (S.cat.featured.find(f => f.display.toLowerCase() === want.toLowerCase())?.display || null) : null);
     // ?seed= and ?world= reproduce a shared world (unknown values are ignored)

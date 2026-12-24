@@ -122,6 +122,12 @@ export const WORLD_TYPES = Object.freeze([
         blurb: 'Earth’s ingredients, with the continental crust gathered on one side — like Pangaea.' },
     { id: 'archipelago', name: 'Archipelago world', regime: 'mobile', gelM: 4200, continentalFraction: 0.18, nPlates: 22, atmosphere: 'earth', water: 'seas',
         blurb: 'Little continental crust, many plates and more water: island arcs and small land masses.' },
+    { id: 'scattered', name: 'Many small continents', regime: 'mobile', gelM: EARTH_GEL_M, continentalFraction: 0.33, continentGrain: 2.4, nPlates: 16, atmosphere: 'earth', water: 'seas',
+        blurb: 'Earth’s ingredients broken into many small land masses: no place is far from the sea.' },
+    { id: 'equatorial', name: 'Equatorial continents', regime: 'mobile', gelM: EARTH_GEL_M, continentalFraction: 0.33, continentLatBias: -0.8, atmosphere: 'earth', water: 'seas',
+        blurb: 'The land gathered in a belt around the equator, the poles open sea.' },
+    { id: 'polar', name: 'Polar continents', regime: 'mobile', gelM: EARTH_GEL_M, continentalFraction: 0.33, continentLatBias: 0.8, atmosphere: 'earth', water: 'seas',
+        blurb: 'The land gathered at the poles, where it can carry ice sheets; the tropics are open sea.' },
     { id: 'ocean', name: 'Ocean world', regime: 'mobile', gelM: 30000, continentalFraction: 0.3, atmosphere: 'earth', water: 'ocean',
         blurb: 'Thirty kilometres of water: nothing stands above the sea.' },
     { id: 'desert', name: 'Desert world', regime: 'mobile', gelM: 60, continentalFraction: 0.6, atmosphere: 'earth', water: 'seas',
@@ -466,10 +472,20 @@ export function initialState(o) {
         const clump = Math.max(0, Math.min(1, o.continentClump || 0));
         const cr = rng(seed + 5.5), cz = 2 * cr() - 1, cth = 2 * Math.PI * cr(), cs = Math.sqrt(1 - cz * cz);
         const cax = [cs * Math.cos(cth), cz, cs * Math.sin(cth)];
+        // GRAIN sets the size of the pieces: the crust field's wavelength is
+        // divided by it and the plates' own bias fades as it grows, so 0.5 is
+        // a few broad continents and 3 a scatter of small ones. LATITUDE BIAS
+        // pulls the crust toward the poles (+) or the equator (−) with a
+        // degree-2 term. Both are the reader's what-ifs; at 1 and 0 the field
+        // is EXACTLY the one without them (gated).
+        const grain = o.continentGrain > 0 ? Math.max(0.4, Math.min(4, o.continentGrain)) : 1;
+        const latBias = Math.max(-1, Math.min(1, o.continentLatBias || 0));
+        const fq = 1.4 * grain, wBias = grain === 1 ? 0.8 : 0.8 / grain;
         for (let k = 0; k < n; k++) {
             const [x, y, z] = P(k);
-            f[k] = N2.fbm(x * 1.4, y * 1.4, z * 1.4, 5) + 0.8 * (plates[plate[k]].continentBias - 0.5);
+            f[k] = N2.fbm(x * fq, y * fq, z * fq, 5) + wBias * (plates[plate[k]].continentBias - 0.5);
             if (clump > 0) f[k] += 2.4 * clump * (x * cax[0] + y * cax[1] + z * cax[2]);
+            if (latBias !== 0) f[k] += 1.6 * latBias * (1.5 * y * y - 0.5);
         }
         const thr = areaQuantile(f, grid, 1 - fc);
         for (let k = 0; k < n; k++) continental[k] = f[k] > thr ? 1 : 0;
@@ -846,6 +862,7 @@ export function finishGeology(t, o = {}) {
             highest: at(hi.k), deepest: at(lo.k),
             boundaryKm, erodedKm3, depositedKm3,
             continents: countComponents(k => !ocean[k], grid, 0.002),
+            landMasses: landMasses(ocean, grid),
             hypsometry: hyps,
             unitArea: Array.from(unitArea),
             lakes: lake.reduce((s, v) => s + v, 0),
@@ -886,6 +903,33 @@ export function hypsometryPeaks(h, minShare = 0.04) {
     }
     // merge peaks closer than 1.5 km (keep the larger)
     return peaks.filter((p, i) => !peaks.some((q, j) => j !== i && Math.abs(q.km - p.km) < 1.5 && (q.share > p.share || (q.share === p.share && j < i))));
+}
+
+/**
+ * The connected pieces of land, largest first: each one's share of the
+ * SPHERE and the latitude of its centre of area. `count` is every piece,
+ * `list` the eight largest; `largestShareOfLand` is how much of the land the
+ * biggest one holds (1 = a single supercontinent).
+ */
+export function landMasses(ocean, grid) {
+    const { n, width, nb, xyz } = grid, area = grid.area;
+    const seen = new Uint8Array(n), stack = [], out = [];
+    let land = 0;
+    for (let s = 0; s < n; s++) {
+        if (seen[s] || ocean[s]) continue;
+        let a = 0, cx = 0, cy = 0, cz = 0;
+        seen[s] = 1; stack.push(s);
+        while (stack.length) {
+            const k = stack.pop(), ak = area[(k / width) | 0];
+            a += ak; cx += xyz[3 * k] * ak; cy += xyz[3 * k + 1] * ak; cz += xyz[3 * k + 2] * ak;
+            for (let m = 0; m < 8; m++) { const q = nb[8 * k + m]; if (q >= 0 && !seen[q] && !ocean[q]) { seen[q] = 1; stack.push(q); } }
+        }
+        land += a;
+        const [lat, lon] = xyzToLatLon(...(h => [cx / h, cy / h, cz / h])(Math.hypot(cx, cy, cz) || 1));
+        out.push({ share: a, lat, lon });
+    }
+    out.sort((p, q) => q.share - p.share);
+    return { count: out.length, land, largestShareOfLand: land > 0 ? out[0].share / land : null, list: out.slice(0, 8) };
 }
 
 function countComponents(isIn, grid, minArea) {

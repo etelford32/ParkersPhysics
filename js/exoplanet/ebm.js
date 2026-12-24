@@ -89,6 +89,19 @@ export function grid(n = N_CELLS) {
 }
 
 /**
+ * Daily-mean insolation at latitude φ with the star at declination δ, in
+ * units of S (so ×4 gives units of the global mean S/4):
+ * (h₀ sinφ sinδ + cosφ cosδ sin h₀)/π, h₀ the sunset hour angle (0 in polar
+ * night, π in polar day). The ONE copy: the annual mean below and the
+ * seasonal harmonics (seasons.js) both sum it.
+ */
+export function dailyInsolation(latRad, decRad) {
+    const c = -Math.tan(latRad) * Math.tan(decRad);
+    const h0 = c >= 1 ? 0 : c <= -1 ? Math.PI : Math.acos(c);
+    return (h0 * Math.sin(latRad) * Math.sin(decRad) + Math.cos(latRad) * Math.cos(decRad) * Math.sin(h0)) / Math.PI;
+}
+
+/**
  * Annual-mean daily insolation at latitude φ for obliquity β, in units of the
  * global mean (S/4) — circular orbit, averaged over 360 solar longitudes.
  * Daily mean: (S/π)(h₀ sinφ sinδ + cosφ cosδ sin h₀).
@@ -99,9 +112,7 @@ export function annualInsolation(latRad, obliquityDeg, nSteps = 360) {
     for (let k = 0; k < nSteps; k++) {
         const lam = 2 * Math.PI * (k + 0.5) / nSteps;
         const dec = Math.asin(Math.sin(beta) * Math.sin(lam));
-        const c = -Math.tan(latRad) * Math.tan(dec);
-        const h0 = c >= 1 ? 0 : c <= -1 ? Math.PI : Math.acos(c);
-        s += (h0 * Math.sin(latRad) * Math.sin(dec) + Math.cos(latRad) * Math.cos(dec) * Math.sin(h0)) / Math.PI;
+        s += dailyInsolation(latRad, dec);
     }
     return 4 * s / nSteps;           // ×4: in units of S/4
 }
