@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-sky-from-the-ground', date: '2026-12-24', pr: null,
+      title: 'Exoplanet Simulator: stand on the surface and look up', kind: 'layer',
+      section: 'deep-space', icon: 'planet',
+      summary: 'Tap any planet with a surface and see its sky from that spot: the star at its true size, the sky colour its air and its star’s light would make, and the terrain on the horizon.',
+      highlights: [
+          'Earth’s sky comes out blue and its sunset warm from the physics alone. Under the red dwarf TRAPPIST-1 the same air gives a tan sky, lit by a star four times the Sun’s size that never moves.',
+          'Drag the time of day or play a whole day and watch the star cross the sky. Airless worlds have a black sky over sunlit ground.',
+          'The light on the ground is given in lux beside Earth’s, and the air thins if you stand on a mountain.',
+          'Gas only: there are no clouds, dust or haze, so Mars and Venus look clearer than they are, and the page says so.',
+      ],
+      links: [{ href: 'exoplanet.html' }] },
     { id: 'exoplanet-life-what-if', date: '2026-12-24', pr: null,
       title: 'Exoplanet Simulator: a what-if switch for plants like Earth’s', kind: 'layer',
       section: 'deep-space', icon: 'planet',

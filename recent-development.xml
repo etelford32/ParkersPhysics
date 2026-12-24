@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: stand on the surface and look up</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-sky-from-the-ground</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-sky-from-the-ground</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;Tap any planet with a surface and see its sky from that spot: the star at its true size, the sky colour its air and its star’s light would make, and the terrain on the horizon.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Earth’s sky comes out blue and its sunset warm from the physics alone. Under the red dwarf TRAPPIST-1 the same air gives a tan sky, lit by a star four times the Sun’s size that never moves.&lt;/li&gt;&lt;li&gt;Drag the time of day or play a whole day and watch the star cross the sky. Airless worlds have a black sky over sunlit ground.&lt;/li&gt;&lt;li&gt;The light on the ground is given in lux beside Earth’s, and the air thins if you stand on a mountain.&lt;/li&gt;&lt;li&gt;Gas only: there are no clouds, dust or haze, so Mars and Venus look clearer than they are, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: a what-if switch for plants like Earth’s</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-life-what-if</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-life-what-if</guid>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Deep Space</category>
       <description>&lt;p&gt;Far in a planet&amp;#39;s future its brightening star boils the oceans away. The simulator used to stop there; now, with no rain left to remove volcanic carbon dioxide, the planet heats toward Venus.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Earth&amp;#39;s own future, as this model sees it: the oceans are gone about 400 million years from now, and 2 billion years from now the air holds about 34 times Earth&amp;#39;s whole atmosphere in carbon dioxide, with the surface near 746 K (470 °C).&lt;/li&gt;&lt;li&gt;The carbon dioxide builds up at the same rate the model already uses under a frozen &amp;quot;snowball&amp;quot; planet, through the same greenhouse law fitted to Earth and Venus. It stops at Venus&amp;#39;s 92 bar, where that law ends.&lt;/li&gt;&lt;li&gt;While oceans are still boiling away, the temperature shown is marked as a lower bound: this climate model has no steam atmosphere, and the readout says so.&lt;/li&gt;&lt;li&gt;The real path is probably faster: hot rock releasing its stored carbon, and the heat-spreading of a thick atmosphere, are not modelled. The readout says this too.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: a planet&#39;s history grows in the background</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-history-worker</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-history-worker</guid>
-      <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;Growing a planet&amp;#39;s history (thousands of climate solves and billions of years of plate motion) now runs in a background thread, and so does working out each moment&amp;#39;s climate and surface as you scrub or play through time, so the 3D planet keeps turning smoothly while it works.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Measured on a test machine without a graphics card: the page held about 60 frames a second while the history grew, against about 20 before, with no stall longer than 33 ms (before: 350 ms). The history itself took 9.2 s instead of 11.1 s.&lt;/li&gt;&lt;li&gt;Everything the 3D view needs at each moment of the history is now worked out in the background thread too: the climate at that age, the surface (where the plates stood then, under that moment&amp;#39;s water) and the maps drawn onto the globe. While the history plays, the test machine now draws a smooth 60 frames a second, with no frame longer than 33 ms. When the page does all of this itself, frames take up to 133 ms.&lt;/li&gt;&lt;li&gt;Changing the planet while its history is still growing now stops that run. Before, the old run could finish later and show a history for a planet that was no longer on screen.&lt;/li&gt;&lt;li&gt;Where a browser cannot run the background thread, the page grows the history itself, as it did before, and says which way it was done.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

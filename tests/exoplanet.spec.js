@@ -906,3 +906,93 @@ test('the life what-if is off by default; switched on it draws foliage, opens a 
     await expect.poll(() => page.url(), { timeout: 5000 }).not.toContain('life=1');
     expect(errors).toEqual([]);
 });
+
+test('the sky from the ground: Earth’s is blue with a Sun at true size, a low Sun reddens, night is dark; a tap on the globe moves you; a red dwarf’s sky is not blue and airless Mercury’s is black', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    await expect(page.locator('#xp-sky-panel')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => !!window.__exo.sky), { timeout: 30_000 }).toBe(true);
+    await page.locator('[data-year="mean"]').click();                       // equinox: the star's declination is 0
+    const px = (fx, fy) => page.locator('#xp-sky').evaluate((c, [x, y]) => Array.from(c.getContext('2d').getImageData(Math.round(c.width * x), Math.round(c.height * y), 1, 1).data.slice(0, 3)), [fx, fy]);
+    const sky = () => page.evaluate(() => { const s = window.__exo.sky, m = s.model; return { alt: m.star.altDeg, az: m.star.azDeg, diam: m.star.diamDeg, lat: m.lat, lon: m.lon, tau: m.st.tau550, lux: m.st.groundLux, night: m.st.night, airless: m.st.airless, decl: m.decl, starXY: s.drawn.starXY, enlarged: s.drawn.starEnlarged, w: document.getElementById('xp-sky').clientWidth, h: document.getElementById('xp-sky').clientHeight }; });
+    // midday
+    await slide(page, 'xp-sky-hour', 0.5);
+    let s = await sky();
+    expect(Math.abs(s.decl)).toBeLessThan(1e-9);
+    expect(s.alt).toBeCloseTo(90 - Math.abs(s.lat) * 180 / Math.PI, 6);       // noon altitude = 90° − |latitude| at equinox
+    expect(s.diam).toBeCloseTo(0.533, 2);
+    expect(s.tau).toBeGreaterThan(0.05); expect(s.tau).toBeLessThan(0.1);
+    expect(s.lux).toBeGreaterThan(60_000); expect(s.lux).toBeLessThan(125_000);
+    const noonTop = await px(0.12, 0.12);
+    console.log(`Earth noon sky pixel ${noonTop}`);
+    expect(noonTop[2]).toBeGreaterThan(noonTop[0] + 25);                      // blue
+    await expect(rowText(page, 'The star’s size in the sky')).toContainText('1 × the Sun in Earth’s sky');
+    await expect(rowText(page, 'The star now').locator('.xp-badge')).toHaveAttribute('data-kind', 'derived');
+    await expect(rowText(page, 'The air overhead').locator('.xp-badge')).toHaveAttribute('data-kind', 'modelled');
+    // a low Sun: the light near it is warm, and the ground is dimmer than at noon
+    const lowHour = await page.evaluate(() => { const e = document.getElementById('xp-sky-hour'); for (let h = 0.5; h < 1; h += 0.0025) { e.value = h; e.dispatchEvent(new Event('input', { bubbles: true })); if (window.__exo.sky.model.star.altDeg < 4) return h; } return null; });
+    expect(lowHour).not.toBeNull();
+    await page.locator('#xp-sky-face').click();
+    const low = await sky();
+    expect(low.alt).toBeGreaterThan(0); expect(low.alt).toBeLessThan(4);
+    expect(low.az).toBeGreaterThan(180);                                      // afternoon: in the west
+    expect(low.lux).toBeLessThan(s.lux / 8);
+    const nearStar = await px(Math.min(0.98, low.starXY[0] / low.w + 0.03), low.starXY[1] / low.h - 0.02);
+    console.log(`Earth low-Sun pixel beside the star ${nearStar}`);
+    expect(nearStar[0]).toBeGreaterThan(nearStar[2] + 15);                    // warm, where noon was blue
+    // night
+    await slide(page, 'xp-sky-hour', 0.02);
+    expect((await sky()).night).toBe(true);
+    await expect(page.locator('#xp-sky-state')).toContainText('Night');
+    expect((await px(0.5, 0.2)).reduce((a, b) => a + b, 0)).toBeLessThan(6);
+    await expect(rowText(page, 'The star now')).toContainText('below the horizon');
+    // a tap on the globe moves you there, and the mark stands on that point
+    await slide(page, 'xp-sky-hour', 0.5);
+    await page.locator('[data-view="planet"]').click();
+    await page.waitForTimeout(1800);
+    const before = await sky();
+    const box = await page.locator('#xp-stage').boundingBox();
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.47);
+    await expect.poll(async () => { const n = await sky(); return Math.abs(n.lat - before.lat) + Math.abs(n.lon - before.lon); }, { timeout: 10_000 }).toBeGreaterThan(1e-3);
+    const mark = await page.evaluate(() => { const st = window.__exo.stage, m = st.siteMark, s = window.__exo.sky.model; const p = m.position.clone().normalize(); const c = Math.cos(s.lat); return { vis: m.visible, d: Math.hypot(p.x - c * Math.cos(s.lon), p.y - Math.sin(s.lat), p.z + c * Math.sin(s.lon)) }; });
+    expect(mark.vis).toBe(true); expect(mark.d).toBeLessThan(1e-6);
+    // drag looks around; the star's place in the sky does not change
+    const cv = await page.locator('#xp-sky').boundingBox();
+    await page.locator('#xp-sky').scrollIntoViewIfNeeded();
+    const cv2 = await page.locator('#xp-sky').boundingBox();
+    const look0 = await page.evaluate(() => ({ ...window.__exo.sky.model.look }));
+    await page.mouse.move(cv2.x + cv2.width * 0.5, cv2.y + cv2.height * 0.5); await page.mouse.down(); await page.mouse.move(cv2.x + cv2.width * 0.3, cv2.y + cv2.height * 0.5, { steps: 4 }); await page.mouse.up();
+    const look1 = await page.evaluate(() => ({ ...window.__exo.sky.model.look }));
+    expect(Math.abs(((look1.azDeg - look0.azDeg + 540) % 360) - 180)).toBeGreaterThan(10);
+    expect(cv.width).toBeGreaterThan(300);
+
+    // a red dwarf's planet: the star is fixed and four times the Sun's size; its sky is not blue (Earth's was: the control)
+    await boot(page, '/exoplanet.html');
+    await expect.poll(() => page.evaluate(() => !!window.__exo.sky), { timeout: 30_000 }).toBe(true);
+    await expect(page.locator('#xp-sky-time-wrap')).toBeHidden();
+    await expect(page.locator('#xp-sky-play')).toBeHidden();
+    const t = await sky();
+    expect(t.diam).toBeGreaterThan(1.8); expect(t.diam).toBeLessThan(2.6);
+    expect(t.alt).toBeGreaterThan(0);
+    const tTop = await px(0.9, 0.1);
+    console.log(`TRAPPIST-1 e sky pixel ${tTop}`);
+    expect(tTop[0]).toBeGreaterThan(tTop[2]);
+    await expect(rowText(page, 'The star now')).toContainText('one face to its star');
+
+    // airless Mercury: a black sky by day over lit ground
+    await boot(page, '/exoplanet.html?planet=Mercury');
+    await expect.poll(() => page.evaluate(() => !!window.__exo.sky), { timeout: 30_000 }).toBe(true);
+    await slide(page, 'xp-sky-hour', 0.5);
+    const me = await sky();
+    expect(me.airless).toBe(true); expect(me.night).toBe(false);
+    await expect(rowText(page, 'The air overhead')).toContainText('None');
+    const meTop = await px(0.1, 0.1), meGround = await px(0.5, 0.97);
+    console.log(`Mercury sky ${meTop} ground ${meGround}`);
+    expect(meTop.reduce((a, b) => a + b, 0)).toBeLessThan(6);
+    expect(meGround.reduce((a, b) => a + b, 0)).toBeGreaterThan(120);
+
+    // a planet with no ground has no sky view
+    await boot(page, '/exoplanet.html?planet=Jupiter');
+    await expect(page.locator('#xp-sky-panel')).toBeHidden();
+    expect(errors).toEqual([]);
+});

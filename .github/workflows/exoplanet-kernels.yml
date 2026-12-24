@@ -22,6 +22,8 @@
 #                         Earth-like rain MEASURED, the shader's ramp transliterated back
 #   exoplanet-habitat.mjs the habitat layer (no life assumed): Planck integrates to σT⁴, the soil bucket's
 #                         steady state ≡ the no-storage rule, planted worlds with controls, Earth MEASURED
+#   exoplanet-sky.mjs     the sky from the ground: the star's place, the air's Rayleigh depth, single scattering
+#                         against a numerical integration, blackbody chromaticities, the horizon on the sphere
 #   exoplanet-biomes.mjs  the life WHAT-IF (off by default): the Miami model's limits, the class table,
 #                         nothing grows outside the habitat window or without light, Earth MEASURED
 #   exoplanet-designer.mjs a world of the reader's own: any input ⇒ an in-range design, a link rebuilds it
@@ -67,6 +69,7 @@ on:
       - 'tests/exoplanet-designer.mjs'
       - 'tests/exoplanet-habitat.mjs'
       - 'tests/exoplanet-biomes.mjs'
+      - 'tests/exoplanet-sky.mjs'
       - 'tests/exoplanet-geology.mjs'
       - 'tests/exoplanet-history.mjs'
       - 'tests/exoplanet.spec.js'
@@ -111,6 +114,7 @@ jobs:
           node tests/exoplanet-designer.mjs
           node tests/exoplanet-habitat.mjs
           node tests/exoplanet-biomes.mjs
+          node tests/exoplanet-sky.mjs
           node tests/exoplanet-geology.mjs
           node tests/exoplanet-history.mjs
 

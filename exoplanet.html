@@ -191,6 +191,20 @@ h2 small { font-weight:400; color:var(--xp-ink-3); font-size:.72rem; }
 .xp-tlegend-ax span { position:absolute; top:0; transform:translateX(-50%); white-space:nowrap; }
 .xp-tlegend-ax span:first-child { transform:none; } .xp-tlegend-ax span:last-child { transform:translateX(-100%); }
 .xp-tlegend small { color:var(--xp-ink-3); display:block; margin-top:2px; line-height:1.35; }
+.xp-sky-wrap { position:relative; border-radius:10px; overflow:hidden; background:#000; border:1px solid var(--xp-line, rgba(255,255,255,.12)); }
+.xp-sky { display:block; width:100%; aspect-ratio:2 / 1; min-height:220px; max-height:520px; cursor:grab; touch-action:pan-y; }
+.xp-sky:active { cursor:grabbing; }
+.xp-sky:focus-visible { outline:2px solid #7fd0ff; outline-offset:-2px; }
+.xp-sky-cap { position:absolute; left:10px; top:8px; font-size:12px; line-height:1.45; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.9); pointer-events:none; max-width:70%; }
+.xp-sky-cap small { display:block; opacity:.85; }
+.xp-sky-state { position:absolute; left:50%; top:42%; transform:translate(-50%,-50%); padding:6px 12px; border-radius:8px; background:rgba(8,12,22,.78); color:#dfe7f5; font-size:13px; pointer-events:none; text-align:center; }
+.xp-sky-state[hidden], #xp-sky-panel[hidden], .xp-sky-time[hidden] { display:none; }
+.xp-sky-bar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:10px 0 4px; }
+.xp-sky-time { display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--xp-ink-2); flex:1 1 260px; }
+.xp-sky-time input { flex:1 1 120px; min-width:90px; }
+.xp-sky-time output { font-variant-numeric:tabular-nums; min-width:9.5em; color:var(--xp-ink); }
+.xp-sky-sw i { display:inline-block; width:22px; height:12px; border-radius:2px; margin-right:5px; vertical-align:-1px; box-shadow:0 0 0 1px rgba(255,255,255,.28); }
+.xp-sky-sw span { margin-right:12px; white-space:nowrap; }
 .xp-probe { left:0; top:0; min-width:150px; max-width:240px; line-height:1.45; }
 .xp-probe b { font-variant-numeric:tabular-nums; }
 .xp-probe small { color:var(--xp-ink-3); display:block; }
@@ -449,6 +463,33 @@ body[data-design] .xp-ctl[data-changed="1"] > label::before, body[data-design] .
       <ul class="xp-check" id="xp-check"></ul>
       <p class="xp-note">Each line reads a number from the panels below. It says where water could stay liquid — not whether anything lives there.</p>
     </section>
+    <section class="xp-panel" id="xp-sky-panel" hidden>
+      <h2>The sky from the ground <small>stand at one place: the star at its true size, the sky the air and the star’s light make, and the terrain on the horizon</small></h2>
+      <div class="xp-sky-wrap">
+        <canvas id="xp-sky" class="xp-sky" tabindex="0" role="img" aria-label="The sky from the ground at the chosen place. Drag to look around."></canvas>
+        <div class="xp-sky-cap" id="xp-sky-cap"></div>
+        <div class="xp-sky-state" id="xp-sky-state" hidden></div>
+      </div>
+      <div class="xp-sky-bar">
+        <label class="xp-sky-time" id="xp-sky-time-wrap">Time of day
+          <input type="range" id="xp-sky-hour" min="0" max="1" step="0.0025" value="0.5" aria-label="Time of day at this place">
+          <output id="xp-sky-hour-o"></output>
+        </label>
+        <button class="xp-btn" type="button" id="xp-sky-play" aria-pressed="false" title="Run one day at this place">▶ Play a day</button>
+        <button class="xp-btn" type="button" id="xp-sky-face" title="Turn to face the star">Face the star</button>
+        <span class="xp-seg" role="group" aria-label="Field of view">
+          <button class="xp-btn" type="button" data-sky-fov="150" aria-pressed="true">Wide</button>
+          <button class="xp-btn" type="button" data-sky-fov="60" aria-pressed="false">Close</button>
+        </span>
+        <span class="xp-seg" role="group" aria-label="Exposure">
+          <button class="xp-btn" type="button" data-sky-exp="adapt" aria-pressed="true" title="Exposed for this sky, as an adapted eye would see it">Adapted eye</button>
+          <button class="xp-btn" type="button" data-sky-exp="earth" aria-pressed="false" title="A camera left on its setting for Earth's daytime sky">Earth camera</button>
+        </span>
+      </div>
+      <p class="xp-note" id="xp-sky-hint">Tap the planet in the view above to stand somewhere else. Drag the panorama to look around.</p>
+      <div id="xp-sky-rows"></div>
+    </section>
+
     <section class="xp-panel" id="xp-history">
       <h2>Through time <small>from the disk its star was born in to a billion years past today — watch the star brighten, the plates drift and the oceans come and go</small></h2>
       <div class="xp-stagebar">
@@ -716,6 +757,7 @@ body[data-design] .xp-ctl[data-changed="1"] > label::before, body[data-design] .
     <p><b>Weather.</b> No exoplanet's weather has been observed; this is the weather the planet could have. How far the tropical overturning cell reaches follows the planet's spin (Held &amp; Hou 1980) with one factor set so Earth's ends at 30°; beyond it the belts have the width turbulence gives on a turning sphere (Rhines). Winds at the ground flow toward rising air and are turned by the spin. Open water evaporates a share of the absorbed sunlight (Priestley–Taylor), all of it rains out somewhere (water is conserved exactly), and where it falls follows rising air, warmth, and the wind's path from the sea — so interiors are dry and mountain ranges are wet on one side and dry on the other. Land is then named by temperature and by rain against potential evaporation (Budyko); no vegetation is implied. The length of an exoplanet's day is unknown: 24 hours is assumed until you move the slider. Not modelled: storms, monsoons, ocean currents, clouds' effect on the climate. Coefficients are from memory and unchecked.</p>
     <p><b>Habitat.</b> This layer assumes no life. For each place it asks how much of the year the ground is between freezing and boiling and also moist — holding at least half the water the air could take from it. Temperature through the year is the climate plus the seasons; rain and the air's demand are the weather model's; the ground is a 15 cm bucket (Manabe 1969) that rain fills, evaporation drains and snow tops up at the thaw. Over the sea the window is the share of the year the surface is not frozen. The usable light is Planck's law at the star's temperature, counted as photons between 400 and 700 nm (the band Earth's photosynthesis uses, quoted as a yardstick) and between 400 and 1100 nm; a red dwarf that warms a planet as much as the Sun warms Earth gives it about an eighth of Earth's visible photons. Nothing here is fitted: Earth-like test worlds come out thawed and moist for 31–40 % of the year on land, which runs short at the middle latitudes because the seasons model's continental winters are harsh. The moisture threshold and bucket depth are from memory.</p>
     <p><b>Biomes (a what-if).</b> Off unless you switch it on. No life is known anywhere but Earth, and the switch does not claim any here. It asks what Earth's own land plants would make of the modelled climate: biome names from Köppen's temperature lines (warmest and coldest month) and the aridity classes; growth from the Miami model, a fit to Earth's vegetation by temperature and rainfall, cut to zero where the ground is never thawed and moist and scaled by the star's usable light (never above Earth's). The foliage colour drawn on the globe is a guess from the star's light — green under a Sun-like star, darker toward black under a red dwarf — and that it thins in the cold and the dry season is display.</p>
+    <p><b>The sky from the ground.</b> Tap the planet to stand there. The star's place in the sky is plain geometry from the latitude, the season and the hour, and its size is its true angular size. The sky's colour is computed, not painted: the star is treated as a glowing body at its own temperature, its light is scattered by the gas of the air (more for blue than red, more under more air or weaker gravity), and the result is weighed as a human eye would see it. Light scattered once is exact for a flat layer of air; light scattered again is added as an even glow sized so the right total reaches the ground. The hills on the horizon are the grown terrain, seen over the curve of the planet. What is missing: clouds, dust and haze (so Mars and Venus look clearer than they are), gases that absorb light, twilight after the star sets, and anything smaller than about a hundred kilometres across. The colour of the ground is the globe's own surface colour; only its lighting is modelled.</p>
     <p><b>Transits.</b> The light curve is the starlight the planet's disc covers, integrated across a limb-darkened star (one Sun-like law for every star). Where the catalogue gives the orbit's tilt, it says whether we can see the crossing from Earth.</p>
     <p><b>Rotation.</b> A planet close to its star is despun by tides. The page compares a textbook despinning time (Gladman et al. 1996, with assumed tidal parameters) to the system's age; the answer is an order of magnitude. A tidally locked planet keeps one face to its star, and its temperature map is drawn that way.</p>
     <p><b>Keeping an atmosphere.</b> Small, strongly lit planets lose their air. The "cosmic shoreline" (Zahnle &amp; Catling 2017) separates Solar System bodies with atmospheres from those without by starlight against escape velocity⁴; the line here is calibrated on Mercury, the Moon, Venus, Earth, Mars and Titan. Red dwarfs blast young planets with far more X-rays than their total light suggests, so around them it is optimistic.</p>
@@ -733,6 +775,7 @@ body[data-design] .xp-ctl[data-changed="1"] > label::before, body[data-design] .
   <a href="#xp-stage-panel" class="xp-jump-top">↑ The view</a>
   <a href="#xp-params" class="xp-jump-narrow">Parameters</a>
   <a href="#xp-check-panel">Checklist</a>
+  <a href="#xp-sky-panel">Sky</a>
   <a href="#xp-history">Through time</a>
   <a href="#xp-climate-panel">Climate</a>
   <a href="#xp-weather-panel">Weather</a>

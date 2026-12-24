@@ -20,6 +20,8 @@ import * as SE from './seasons.js';
 import * as WX from './weather.js';
 import * as HB from './habitat.js';
 import * as BI from './biomes.js';
+import * as SKY from './sky.js';
+import { mountSkyView } from './sky-view.js';
 import * as DZ from './designer.js';
 
 const $ = id => document.getElementById(id);
@@ -178,6 +180,7 @@ function recompute({ restage = true } = {}) {
     S.bio = bio;
     renderBiomes(r, bio);
     lifeUrl();
+    renderSky();
     renderGlance(r, geo, year, wx);
     renderCheck(r, geo, wx);
     if (S.design) designSynced();
@@ -503,6 +506,7 @@ function enterHistory(h, inputs, remote = null) {
         frames: { mode: h.remoteRelief && remote ? 'worker' : 'page', remote, last: null, inflight: null, pending: null, seq: 0, failed: null, ms: null },
     };
     if (S.hist.frames.mode === 'worker') wireFrameWorker(S.hist);
+    renderSky();
     $('xp-hist-body').hidden = false;
     $('xp-hist-status').textContent = h.kind === 'gas'
         ? 'A giant’s history: its star and the disk it formed in (no surface to evolve).'
@@ -1356,6 +1360,7 @@ function showProbe(lat, lon, cx, cy) {
         const lb = HB.lightBudget(r.star.teffK, r.light.S);
         lines.push(`<small>${h0.dark ? 'the star never rises here' : lb ? `visible light ${sig(lb.parMicromol * h0.light / 4, 2)} µmol m⁻² s⁻¹, the year’s mean` : ''}</small>`);
     }
+    lines.push('<small>tap to stand here</small>');
     el.innerHTML = lines.join('');
     el.hidden = false;
     const host = $('xp-stage').getBoundingClientRect();
@@ -1364,6 +1369,167 @@ function showProbe(lat, lon, cx, cy) {
     if (x + w > host.width - 6) x = cx - host.left - w - 12;
     if (y + h > host.height - 6) y = cy - host.top - h - 12;
     el.style.transform = `translate(${Math.max(4, x).toFixed(0)}px, ${Math.max(4, y).toFixed(0)}px)`;
+}
+// ── the sky from the ground ───────────────────────────────────────────
+// Everything drawn or printed here is js/exoplanet/sky.js's (the star's place
+// and size, the air's depth, the sky's light, the terrain's horizon); this
+// block only chooses the place, the time of day and the way you face.
+const SITE = { lat: null, lon: null, auto: true, hour: 0.5, look: { azDeg: 180, altDeg: 20 }, fov: 150, exposure: 'adapt', playing: false, key: '', horizon: null, view: null, seen: true };
+// The surface colours of the globe's own shading for things the rock table does not hold (display).
+const GROUND_LOOK = { sea: [0.10, 0.19, 0.30], snow: [0.90, 0.92, 0.95] };
+function cellOf(g, lat, lon) {
+    const j = Math.min(g.height - 1, Math.max(0, Math.floor((Math.PI / 2 - lat) / Math.PI * g.height)));
+    const i = ((Math.floor((lon + Math.PI) / (2 * Math.PI) * g.width) % g.width) + g.width) % g.width;
+    return j * g.width + i;
+}
+/** Where to stand when the reader has not chosen: land, with the star up, where the ground is open longest. */
+function defaultSite(r, g, hab) {
+    let best = null, bestScore = -Infinity;
+    const locked = r.rotation.locked;
+    for (let j = 6; j < g.height - 6; j += 3) for (let i = 0; i < g.width; i += 3) {
+        const k = j * g.width + i; if (g.ocean[k]) continue;
+        const lat = Math.PI / 2 - (j + 0.5) / g.height * Math.PI, lon = (i + 0.5) / g.width * 2 * Math.PI - Math.PI;
+        const alt = locked ? SKY.lockedAltAz(lat, lon).altDeg : 45;
+        const score = (hab ? hab.share[k] : 0) + (alt > 12 && alt < 60 ? 1 : alt > 0 ? 0.4 : 0) - Math.abs(Math.abs(lat) - 0.5) * 0.3;
+        if (score > bestScore) { bestScore = score; best = { lat, lon }; }
+    }
+    return best || { lat: 0.45, lon: locked ? 0.7 : 0 };
+}
+function skyModel() {
+    const r = S.result, info = S.geoInfo;
+    if (!r?.ok || !r.climate.solidSurface || S.hist || !info?.geo) return null;
+    const g = info.geo, a = r.atmosphere;
+    const gkey = String(S.finKey);
+    if (SITE.auto && SITE.autoKey !== gkey) { Object.assign(SITE, defaultSite(r, g, S.hab)); SITE.autoKey = gkey; SITE.faced = false; }
+    if (SITE.lat == null) return null;
+    const { lat, lon } = SITE, k = cellOf(g, lat, lon), sea = !!g.ocean[k];
+    const radiusKm = r.size.rE * GEO.R_EARTH_KM;
+    const hkey = [gkey, lat.toFixed(4), lon.toFixed(4)].join('|');
+    if (SITE.key !== hkey) {
+        SITE.horizon = SKY.horizonProfile({ heightAt: (la, lo) => GEO.surfaceHeightAt(g, la, lo), lat, lon, radiusKm, eyeM: 2 });
+        SITE.key = hkey;
+    }
+    const year = S.year?.active ? S.year : null, lam = S.stage?.seasonLambda ?? 0;
+    const locked = !!r.rotation.locked;
+    const decl = locked ? 0 : SKY.declination(r.climate.obliquityDeg || 0, VIEW.year === 'orbit' ? lam : 0);
+    const pos = locked ? SKY.lockedAltAz(lat, lon) : SKY.starAltAz(lat, decl, (SITE.hour - 0.5) * 2 * Math.PI);
+    const tempAt = info.tempAt || r.climate.tempAt;
+    const Tm = tempAt(lat, lon), Tnow = year && VIEW.year === 'orbit' ? Tm + SE.anomalyAt(year, lat, lon, lam) : Tm;
+    // the air above THIS ground: thinner on a mountain (isothermal column at the model's own scale height)
+    const upKm = sea ? 0 : GEO.surfaceHeightAt(g, lat, lon), Hkm = a.mu > 0 ? M.scaleHeightKm(r.climate.meanK, a.mu, r.size.gravity) : 0;
+    const pHere = SKY.pressureAt(a.pressureBar || 0, upKm, Hkm);
+    const st = SKY.skyState({ teffK: r.star.teffK, S: r.light.S, pressureBar: pHere, gravity: r.size.gravity, mu: a.mu || 0, starAltDeg: pos.altDeg });
+    let albedo = sea ? GROUND_LOOK.sea : (GEO.UNITS[g.unit[k]]?.colour || [0.45, 0.42, 0.38]);
+    const frozen = Tnow < M.WATER.freezeK && (sea ? r.atmosphere.water !== 'none' : !!S.wx?.wet);
+    if (frozen) albedo = GROUND_LOOK.snow;
+    let foliage = 0;
+    if (!sea && !frozen && S.bio) { const b = BI.biomeAt(S.bio, lat, lon); foliage = b ? BI.coverOf(b.npp) : 0; if (foliage > 0) { const fc = BI.foliageColour(r.star.teffK); albedo = albedo.map((v, q) => v + (fc[q] - v) * foliage); } }
+    return {
+        r, g, k, sea, frozen, foliage, lat, lon, locked, decl, st, Tm, Tnow, radiusKm, upKm, pHere,
+        star: { altDeg: pos.altDeg, azDeg: pos.azDeg, diamDeg: SKY.angularDiameterDeg(r.star.radiusSun, r.orbit.aAU) },
+        horizon: SITE.horizon, path: locked ? null : SKY.dayPath(lat, decl, 96),
+        ground: { albedo }, look: SITE.look, fovDeg: SITE.fov, exposure: SITE.exposure,
+        dayShare: locked ? null : SKY.dayFraction(lat, decl),
+    };
+}
+const rgbCss = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+const COMPASS16 = ['north', 'north-north-east', 'north-east', 'east-north-east', 'east', 'east-south-east', 'south-east', 'south-south-east', 'south', 'south-south-west', 'south-west', 'west-south-west', 'west', 'west-north-west', 'north-west', 'north-north-west'];
+function renderSky({ light = false } = {}) {
+    const panel = $('xp-sky-panel'), m = skyModel();
+    panel.hidden = !m;
+    for (const el of document.querySelectorAll('.xp-jump a[href="#xp-sky-panel"]')) el.hidden = !m;
+    S.stage?.setSite(m ? m.lat : null, m ? m.lon : null);
+    if (!m) { SITE.playing = false; return; }
+    if (!SITE.view) SITE.view = mountSkyView($('xp-sky'));
+    if (!SITE.faced) { const upNow = m.star.altDeg > -5; SITE.look = { azDeg: upNow ? m.star.azDeg : 180, altDeg: SITE.view.aimFor(upNow ? m.star.altDeg : 0, SITE.fov) }; SITE.faced = true; m.look = SITE.look; }
+    const v = SITE.view.draw(m), st = m.st, r = m.r, E = SKY.earthReference();
+    S.sky = { model: m, drawn: v };
+    // caption on the picture
+    const where = `${latLonTxt(m.lat, m.lon)} · ${m.sea ? 'at sea' : `${sig(GEO.surfaceHeightAt(m.g, m.lat, m.lon), 2)} km up`}`;
+    $('xp-sky-cap').innerHTML = `${esc(S.display || r.name || 'This world')} — ${where}<small>${cTxt(m.Tnow)} ${m.Tnow === m.Tm ? '(the year’s mean)' : 'now'}${m.frozen ? ' · frozen ground' : ''}${m.foliage > 0.05 ? ' · <span class="xp-whatif">what-if foliage</span>' : ''}</small>`;
+    const state = $('xp-sky-state');
+    const hid = !st.night && m.star.altDeg < SKY.horizonAt(m.horizon, m.star.azDeg);
+    state.hidden = !(st.night || hid || (st.thick && st.beamKept < 0.002));
+    state.textContent = st.night ? (m.locked ? 'The star never rises here — permanent night' : 'Night — the star is below the horizon (no twilight is modelled)') : hid ? 'The star is behind the terrain' : 'The air is too thick to see the star’s disc';
+    // time of day
+    const hours = r.rotation.dayHours;
+    $('xp-sky-time-wrap').hidden = m.locked; $('xp-sky-play').hidden = m.locked;
+    $('xp-sky-hour').value = SITE.hour;
+    const hh = SITE.hour * 24, part = hh < 5 ? 'night' : hh < 11 ? 'morning' : hh < 13 ? 'midday' : hh < 18 ? 'afternoon' : hh < 20 ? 'evening' : 'night';
+    $('xp-sky-hour-o').textContent = `${dayTxt(SITE.hour * hours)} into a ${dayTxt(hours)} day · ${part}`;
+    $('xp-sky-play').setAttribute('aria-pressed', String(SITE.playing));
+    $('xp-sky-play').textContent = SITE.playing ? '❚❚ Pause' : '▶ Play a day';
+    for (const b of document.querySelectorAll('[data-sky-fov]')) b.setAttribute('aria-pressed', String(+b.dataset.skyFov === SITE.fov));
+    for (const b of document.querySelectorAll('[data-sky-exp]')) b.setAttribute('aria-pressed', String(b.dataset.skyExp === SITE.exposure));
+    if (light) return;
+    // the numbers
+    const rows = [];
+    const dir = COMPASS16[Math.round(m.star.azDeg / 22.5) % 16];
+    rows.push(row('The star now', m.star.altDeg > 0 ? `${sig(m.star.altDeg, 3)}° up, to the ${dir}` : `${sig(-m.star.altDeg, 3)}° below the horizon`, 'derived',
+        m.locked ? 'this planet keeps one face to its star, so the star stays at this point of the sky for ever' : `declination ${sig(m.decl * 180 / Math.PI, 2)}° ${VIEW.year === 'orbit' && S.year?.active ? 'at the season shown on the globe' : '(equinox)'}`));
+    rows.push(row('The star’s size in the sky', `${sig(m.star.diamDeg, 3)}° across`, 'derived',
+        `${sig(m.star.diamDeg / SKY.SKY.sunAngularDeg, 2)} × the Sun in Earth’s sky${v.starEnlarged ? ' · drawn at a 3-pixel minimum, larger than true at this zoom' : ' · drawn at true size'}`));
+    if (m.dayShare != null) rows.push(row('Daylight here today', m.dayShare >= 1 ? 'The star does not set' : m.dayShare <= 0 ? 'The star does not rise' : `${dayTxt(m.dayShare * hours)} of its ${dayTxt(hours)} day`, 'derived', 'star’s centre above a level horizon · no refraction'));
+    const air = st.airless ? 'None' : `optical depth ${sig(st.tau550, 2)} at 550 nm`;
+    rows.push(row('The air overhead', air, 'modelled', st.airless ? 'no gas to scatter light: the sky is black by day'
+        : `${sig(st.tau550 / E.tau550, 2)} × Earth’s at sea level${m.upKm > 0.3 ? ` · ${sig(m.pHere, 2)} bar at this height` : ''} · gas only — no clouds, dust or haze${st.thick ? ' · <b>thick</b>: most light is scattered more than once, drawn as an even glow' : ''}`));
+    if (!st.night) {
+        rows.push(row('Light on level ground', `${st.groundLux >= 1000 ? `${sig(st.groundLux / 1000, 3)} klx` : `${sig(st.groundLux, 3)} lx`}`, 'modelled',
+            `${sig(st.groundLux / E.groundLux, 2)} × Earth under an overhead Sun (${sig(E.groundLux / 1000, 3)} klx in this model) · ${sig(100 * st.directLux / Math.max(st.groundLux, 1e-9), 2)} % straight from the star, the rest from the sky · as a human eye weighs it`));
+        rows.push(row('Colours', `<span class="xp-sky-sw"><span><i style="background:${rgbCss(v.zenith)}"></i>overhead</span><span><i style="background:${rgbCss(v.horizon)}"></i>near the horizon</span><span><i style="background:${rgbCss(v.ground)}"></i>the ground</span></span>`, 'modelled',
+            `to a human eye with a daylight camera · ${SITE.exposure === 'earth' ? 'exposed as for Earth’s daytime sky' : v.stopsVsEarth == null ? '' : Math.abs(v.stopsVsEarth) < 0.3 ? 'exposed for this scene, about as bright as Earth at midday' : `exposed for this scene: ${sig(Math.abs(v.stopsVsEarth), 2)} stops ${v.stopsVsEarth < 0 ? 'dimmer' : 'brighter'} than Earth under an overhead Sun`}`));
+    }
+    const hz = m.horizon, top = Math.max(...hz.elevDeg), ti = hz.elevDeg.indexOf(top);
+    rows.push(row('Terrain on the horizon', top > hz.dipDeg + 0.05 ? `up to ${sig(top, 2)}° high, ${sig(hz.distKm[ti], 2)} km away to the ${COMPASS16[Math.round(hz.azDeg[ti] / 22.5) % 16]}` : 'Level all round', 'modelled',
+        `from the grown terrain, on the sphere · only relief wider than ~${sig(hz.cellKm, 2)} km is in the model, out to ${sig(hz.reachKm, 2)} km`));
+    $('xp-sky-rows').innerHTML = `<table class="xp-table">${rows.join('')}</table>`;
+}
+function standAt(lat, lon) {
+    if (S.hist || !S.result?.ok || !S.result.climate.solidSurface) return;
+    Object.assign(SITE, { lat, lon, auto: false, faced: false });
+    renderSky();
+}
+function wireSky() {
+    const cv = $('xp-sky');
+    $('xp-sky-hour').addEventListener('input', e => { SITE.hour = +e.target.value; SITE.playing = false; renderSky(); });
+    $('xp-sky-face').addEventListener('click', () => { SITE.faced = false; renderSky(); });
+    for (const b of document.querySelectorAll('[data-sky-fov]')) b.addEventListener('click', () => { SITE.fov = +b.dataset.skyFov; SITE.faced = false; renderSky(); });
+    for (const b of document.querySelectorAll('[data-sky-exp]')) b.addEventListener('click', () => { SITE.exposure = b.dataset.skyExp; renderSky(); });
+    // one day in 16 s of wall time; any hand on the slider stops it
+    let t0 = 0, h0 = 0;
+    const tick = t => {
+        if (!SITE.playing) return;
+        SITE.hour = (h0 + (t - t0) / 16000) % 1;
+        if (SITE.seen) renderSky({ light: Math.floor(t / 250) === Math.floor(SITE._t / 250) });
+        SITE._t = t;
+        requestAnimationFrame(tick);
+    };
+    $('xp-sky-play').addEventListener('click', () => {
+        SITE.playing = !SITE.playing;
+        if (SITE.playing) { t0 = performance.now(); SITE._t = t0; h0 = SITE.hour; requestAnimationFrame(tick); }
+        renderSky();
+    });
+    // drag to look around (the page's own pointer handling; the kernel is not involved)
+    let drag = null;
+    cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, az: SITE.look.azDeg, alt: SITE.look.altDeg }; cv.setPointerCapture?.(e.pointerId); });
+    cv.addEventListener('pointermove', e => {
+        if (!drag) return;
+        const k = SITE.view ? SITE.view.degPerPx() : 0.2;
+        SITE.look = { azDeg: ((drag.az - (e.clientX - drag.x) * k) % 360 + 360) % 360, altDeg: Math.max(0, Math.min(88, drag.alt + (e.clientY - drag.y) * k)) };
+        renderSky({ light: true });
+    });
+    const end = () => { if (drag) { drag = null; renderSky(); } };
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    cv.addEventListener('keydown', e => {
+        const d = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[e.key]; if (!d) return;
+        e.preventDefault();
+        SITE.look = { azDeg: ((SITE.look.azDeg + d[0]) % 360 + 360) % 360, altDeg: Math.max(0, Math.min(88, SITE.look.altDeg + d[1])) };
+        renderSky({ light: true });
+    });
+    new IntersectionObserver(es => { SITE.seen = es[0].isIntersecting; }).observe($('xp-sky-panel'));
+    new ResizeObserver(() => { if (S.sky && SITE.seen) SITE.view?.redraw(); }).observe(cv);
+    // the season on the globe moves on; follow it while the panel is on screen
+    setInterval(() => { if (SITE.seen && !SITE.playing && !S.live && !S.hist && S.sky && VIEW.year === 'orbit' && S.year?.active && !S.stage?.paused) renderSky({ light: true }); }, 2000);
 }
 function wireLife() {
     $('xp-life').addEventListener('change', e => { LIFE.on = e.target.checked; recompute(true); });
@@ -1800,11 +1966,13 @@ async function boot() {
     wireDesigner();
     wireChrome();
     wireLife();
+    wireSky();
     wireHistory();
     try {
         const { ExoStage } = await import('./stage.js');
         S.stage = new ExoStage($('xp-stage-host'));
         S.stage.onPick = name => choose(findPlanet(S.cat, name));
+        S.stage.onTap = standAt;
         $('xp-stage-msg').hidden = true;
     } catch (e) {
         $('xp-stage-msg').textContent = `3D view unavailable (${e.message}). Every number on the page still works.`;

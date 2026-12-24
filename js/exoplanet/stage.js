@@ -548,6 +548,7 @@ export class ExoStage {
         this.labelLayer.className = 'xp-labels';
         host.appendChild(this.labelLayer);
         this.onPick = null;
+        this.onTap = null;               // (lat, lon) — a tap on the planet itself (the page's 'stand here')
         // A TAP selects: pointerup within 6 px and 700 ms of its pointerdown,
         // on event.timeStamp (a busy frame delays the handler, not the event).
         // Anything longer is the camera's drag. Picking is in PIXELS against
@@ -560,7 +561,9 @@ export class ExoStage {
             const d = this._down; this._down = null;
             if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || e.timeStamp - d.t > 700) return;
             const hit = this.pickSibling(e.clientX, e.clientY);
-            if (hit && this.onPick) this.onPick(hit.name);
+            if (hit && this.onPick) { this.onPick(hit.name); return; }
+            const at = !hit && this.onTap ? this.probe(e.clientX, e.clientY) : null;
+            if (at) this.onTap(at.lat, at.lon);
         });
         new IntersectionObserver(es => { this._visible = es[0].isIntersecting; }).observe(host);
         this.renderer.setAnimationLoop(() => this.frame());
@@ -803,6 +806,21 @@ export class ExoStage {
         const r = this.state; if (!r) return;
         const e = this.epoch?.draw?.e ?? r.orbit.e;
         this.simDays = (Math.floor(this.simDays / r.orbit.periodDays) + phaseOfTrueAnomaly(lambda + Math.PI / 2, e)) * r.orbit.periodDays;
+    }
+    /** Mark the place the reader stands (display only): a ring on the ground at (lat, lon), or none. */
+    setSite(lat, lon) {
+        if (!this.siteMark) {
+            const m = new THREE.Mesh(new THREE.RingGeometry(0.034, 0.048, 48), new THREE.MeshBasicMaterial({ color: 0xffd36b, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }));
+            const dot = new THREE.Mesh(new THREE.CircleGeometry(0.011, 20), m.material);
+            m.add(dot); m.renderOrder = 5;
+            this.planetMesh.add(m); this.siteMark = m;
+        }
+        const m = this.siteMark;
+        m.visible = lat != null;
+        if (lat == null) return;
+        const c = Math.cos(lat);
+        m.position.set(c * Math.cos(lon), Math.sin(lat), -c * Math.sin(lon)).multiplyScalar(1.012);
+        m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), m.position.clone().normalize());
     }
     /** The planet's lat/lon under a screen point (the kernel's frame), or null off the disc. */
     probe(cx, cy) {
