@@ -1183,7 +1183,9 @@ canvas { display:block; width:100% !important; height:100% !important; }
     margin-inline: auto; width: fit-content; max-width: none; transform: none;
 }
 #zoom-bar .gp-body { max-width: none; }
-#tour-panel { bottom: calc(18px + var(--gm-zoom-h, 64px) + 10px); }
+/* The Tour stops short of the camera buttons, which stand at the band's
+   right end (at 1024 px wide its Next button ran under them). */
+#tour-panel { bottom: calc(18px + var(--gm-zoom-h, 64px) + 10px); right: calc(var(--gm-side) + 60px); }
 #igm-focus-bar {
     left: 636px; right: auto; top: 52px; bottom: auto; transform: none;
     max-width: calc(100% - 650px - var(--gm-side)); flex-wrap: wrap; row-gap: 2px;
@@ -1207,6 +1209,28 @@ canvas { display:block; width:100% !important; height:100% !important; }
     #sun-time-panel { line-height: 1.25; }
     #sun-time-panel .gp-body { padding: var(--sp-2) var(--sp-5) var(--sp-3); }
     #sun-time-panel .stp-context { margin: 0 0 4px; }
+}
+/* Short windows: the camera read-out no longer fits under Time Controls
+   (it sat on top of it at 900×600); the HUD carries the same position. */
+@media (max-height: 640px) and (min-width: 601px) {
+    #coord-display { display: none; }
+}
+/* Tablets and narrow windows (601–1000 px): a left column plus a docked
+   308 px sidebar leaves no room for the centre band (at 768 px the Tour and
+   View Presets ran under the sidebar). The catalogue becomes the same drawer
+   it is on a phone, opened from the toggle. DRAWER_MAX in the script must
+   equal this breakpoint. */
+@media (max-width: 1000px) {
+    #app { --gm-side: 0px; }
+    #sidebar { position:absolute; right:0; top:0; bottom:0; width:88vw;
+               max-width:340px; min-width:0; box-shadow:-6px 0 20px rgba(0,0,0,0.45);
+               margin-right:0; transition:transform .3s ease, opacity .3s ease;
+               z-index:500; transform:translateX(100%); opacity:0;
+               pointer-events:none; }
+    #sidebar.is-open { transform:translateX(0); opacity:1; pointer-events:auto; }
+    #sidebar-toggle { display:flex !important; }
+    #btn-sw { right: 64px !important; }
+    #cam-controls { top: 62px; transform: none; }
 }
 @media (max-width: 600px) {
     #app { --gm-side: 0px; }
@@ -10002,8 +10026,9 @@ document.getElementById('igm-back-btn').addEventListener('click',  () => { setIg
         toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
     // Close drawer when user taps a star list item, so they can see the result
+    const DRAWER_MAX = 1000;   // = the drawer's CSS breakpoint
     sidebar.addEventListener('click', (e) => {
-        if (window.innerWidth > 600) return;
+        if (window.innerWidth > DRAWER_MAX) return;
         const item = e.target.closest('.star-item, .gp-section-hdr');
         if (item && e.target.closest('.star-item')) {
             sidebar.classList.remove('is-open');

@@ -813,6 +813,43 @@ for (const vp of DESKTOPS) {
     });
 }
 
+// Tablets and narrow windows. Was broken until 2026-12-25: with the sidebar
+// docked there is no room for the centre band — at 768 px the Tour and View
+// Presets ran under the sidebar, at 1024 px the Tour's Next button sat under
+// the camera buttons, at 900×600 the camera read-out sat on Time Controls.
+// Up to 1000 px the catalogue is now the drawer it is on a phone.
+const TABLETS = [{ width: 768, height: 1024 }, { width: 820, height: 1180 }, { width: 900, height: 600 },
+    { width: 1000, height: 620 }, { width: 1001, height: 620 }, { width: 1024, height: 768 }];
+
+for (const vp of TABLETS) {
+    const tag = `${vp.width}×${vp.height}`;
+    test(`chrome ${tag}: no panel sits on another and every control can be reached`, async ({ page }) => {
+        await page.setViewportSize(vp);
+        await loadMap(page);
+        expect(await overlaps(page, PANELS)).toEqual([]);
+        const drawer = vp.width <= 1000;
+        const controls = CONTROLS.filter(c => !drawer || !/^#(sidebar|li-)/.test(c))
+            .filter(c => c !== '#coord-display [data-min-btn]' || vp.height > 640)
+            .concat(drawer ? ['#sidebar-toggle'] : []);
+        expect(await unreachable(page, controls)).toEqual([]);
+        const cut = await page.evaluate(() => Math.round(document.getElementById('app').getBoundingClientRect().bottom - innerHeight));
+        expect(cut, 'px of the stage below the window').toBeLessThanOrEqual(0);
+    });
+}
+
+test('tablet: the catalogue is a drawer — the toggle opens it, a tapped row selects and closes it', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await loadMap(page);
+    const box = () => page.evaluate(() => { const r = document.getElementById('sidebar').getBoundingClientRect(); return { l: r.left, o: +getComputedStyle(document.getElementById('sidebar')).opacity }; });
+    expect((await box()).o).toBe(0);
+    await page.locator('#sidebar-toggle').click();
+    await expect.poll(async () => (await box()).o, { timeout: 5000 }).toBe(1);
+    expect((await box()).l).toBeLessThan(768 - 250);
+    await page.locator('#li-sirius').click();
+    await expect.poll(async () => (await box()).o, { timeout: 5000 }).toBe(0);
+    expect(await page.evaluate(() => window.__galaxyMap.state.selectedId)).toBe('sirius');
+});
+
 test('chrome: the "← Milky Way" focus bar can be clicked', async ({ page }) => {
     // Was broken until 2026-12-24: #igm-focus-bar opens underneath the View Presets bar
     await loadMap(page);
