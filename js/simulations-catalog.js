@@ -433,6 +433,7 @@ export const NON_SIMULATION_PAGES = new Set([
     'api-policy.html',
     'auth-callback.html',
     'blog-gannon-hindcast.html',
+    'blog-physics-you-can-check.html',
     'blog-stpatrick-hindcast.html',
     'blog-why-aurora-forecasts-miss.html',
     'blog.html',

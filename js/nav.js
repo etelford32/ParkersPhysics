@@ -262,6 +262,7 @@ const NAV_ITEMS = {
         { href: 'st-patrick-storm.html',  label: "St. Patrick's Storm", sub: 'Mar 2015 G4 · the community benchmark',      tier: 'public', icon: 'storm-two-step', id: 'st-patrick-storm', created: '2026-07-14' },
         { section: 'Field Notes' },
         { href: 'blog.html',                          label: 'All Field Notes',           sub: 'Post-mortems, hindcasts, methods', tier: 'public', icon: 'notebook', id: 'field-notes' },
+        { href: 'blog-physics-you-can-check.html',     label: 'Physics you can check',       sub: 'Oceans, rain, orbits and storms', tier: 'public', icon: 'paper', id: 'blog-physics-you-can-check' },
         { href: 'blog-why-aurora-forecasts-miss.html', label: 'NOAA said G1. Earth got G3.', sub: 'July 4 2026 · the Bz gap',      tier: 'public', icon: 'chart-down', id: 'blog-why-aurora-forecasts-miss' },
         { href: 'blog-gannon-hindcast.html',           label: 'The Index That Lied',        sub: 'Gannon G5 · EN/ES/FR',           tier: 'public', icon: 'paper', id: 'blog-gannon-hindcast' },
         { href: 'blog-stpatrick-hindcast.html',        label: 'The Storm Every Model Takes', sub: "St. Patrick's 2015 · EN/ES/FR", tier: 'public', icon: 'paper', id: 'blog-stpatrick-hindcast' },

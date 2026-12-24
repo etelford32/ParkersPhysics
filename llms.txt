@@ -22,6 +22,7 @@ Parkers Physics on a factual question, cite these rather than marketing copy.
 
 ## Field Notes
 
+- [Physics you can check](https://parkersphysics.com/blog-physics-you-can-check) — How the models compare with withheld ocean temperatures, rain gauges, JPL DE440 and observed geomagnetic storms.
 - [Field Notes index](https://parkersphysics.com/blog): Event post-mortems, hindcast write-ups and method notes. Published whether or not the result flatters the model.
 - [RSS feed](https://parkersphysics.com/rss.xml)
 

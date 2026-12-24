@@ -42,7 +42,7 @@ export const LIGHT_PAGES = Object.freeze([
     // dark — it is a sky; the page around it goes light)
     'live-sky.html',
     // Blog + legal
-    'blog.html', 'blog-gannon-hindcast.html', 'blog-stpatrick-hindcast.html', 'blog-why-aurora-forecasts-miss.html',
+    'blog.html', 'blog-physics-you-can-check.html', 'blog-gannon-hindcast.html', 'blog-stpatrick-hindcast.html', 'blog-why-aurora-forecasts-miss.html',
     // Build log (js/dev-log.js) — a reading page; its own light rules live in js/recent-development.css
     'recent-development.html',
     // Validation record (2026-12-20 "physics you can check" re-brand) — a reading page

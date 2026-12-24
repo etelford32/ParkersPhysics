@@ -432,6 +432,10 @@
       "destination": "/blog.html"
     },
     {
+      "source": "/blog-physics-you-can-check",
+      "destination": "/blog-physics-you-can-check.html"
+    },
+    {
       "source": "/blog-why-aurora-forecasts-miss",
       "destination": "/blog-why-aurora-forecasts-miss.html"
     },
