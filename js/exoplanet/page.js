@@ -18,6 +18,7 @@ import * as HF from './history-frame.js';
 import * as SK from './star.js';
 import * as SE from './seasons.js';
 import * as WX from './weather.js';
+import * as HB from './habitat.js';
 import * as DZ from './designer.js';
 
 const $ = id => document.getElementById(id);
@@ -158,6 +159,9 @@ function recompute({ restage = true } = {}) {
     const wx = weather(r, geo, year);
     S.wx = wx;
     renderWeather(r, geo, wx);
+    const hab = habitat(r, geo, year, wx);
+    S.hab = hab;
+    renderHabitat(r, geo, hab);
     renderGlance(r, geo, year, wx);
     renderCheck(r, geo, wx);
     if (S.design) designSynced();
@@ -179,7 +183,8 @@ function recompute({ restage = true } = {}) {
         const span = year?.active ? year.stats : (geo?.range || r.climate);
         const ramp = M.tempRampRange(span.minK, span.maxK, { water: r.atmosphere.water !== 'none' });
         S.stage.setPlanet(r, tex, { seed: shaderSeed(seedNow()), geo: g, starLook: lookOf(r, hostNow().ageGyr), seasons: year?.active ? SE.seasonTexture(year) : null, ramp,
-            weather: wx?.active ? { ...WX.weatherTextures(wx), wet: wx.wet } : null });
+            weather: wx?.active ? { ...WX.weatherTextures(wx), wet: wx.wet } : null,
+            habitat: hab && geo ? HB.habitatTexture(hab, geo.geo) : null });
         syncStageUi();
         S.stage.selName = S.display || S.planet.name;
         S.stage.setSiblings(S.swap.id ? [] : (S.siblings || []));   // a swapped star: the siblings' orbits no longer belong to it
@@ -273,6 +278,24 @@ function weatherOn(r, g, tempAt, year, slot, geoKey) {
 function weather(r, geo, year) {
     if (!geo || !r.climate.solidSurface) return null;
     return weatherOn(r, geo.geo, geo.tempAt, year?.active ? year : null, 'wx', S.finKey);
+}
+
+// ── the habitat layer (js/exoplanet/habitat.js) ────────────────────────────
+// Where and when the surface is thawed and moist, and the usable light. It
+// reads the climate, the year and the weather above; cached by their keys and
+// held while a slider is dragged.
+function habitat(r, geo, year, wx) {
+    if (!geo || !r.climate.solidSurface) { S.habField = null; S.habKey = ''; return null; }
+    const a = r.atmosphere, yr = year?.active ? year : null;
+    const key = [S.wxCache?.wx?.key, yr ? S.yearKey : '', r.orbit.periodDays, r.climate.boilK].join('|');
+    if (key === S.habKey && S.habField) return S.habField;
+    if (S.habField && S.live) { S.stale = true; return S.habField; }
+    S.habField = HB.habitatField({
+        geo: geo.geo, tempAt: geo.tempAt, wx, seasons: yr, S: r.light.S, albedo: r.climate.effectiveAlbedo, pressureBar: a.pressureBar || 0, mu: a.mu,
+        boilK: r.climate.boilK, obliquityDeg: r.climate.obliquityDeg, locked: r.rotation.locked, yearEarthYears: (r.orbit.periodDays || 365.25) / 365.25,
+    });
+    S.habKey = key;
+    return S.habField;
 }
 
 // ── the year (js/exoplanet/seasons.js) ─────────────────────────────────────
@@ -760,6 +783,72 @@ function renderWeather(r, geo, wx) {
       <p class="xp-note">This is the weather the planet <b>could</b> have, not a forecast: nobody has observed weather on an exoplanet. How far the tropical cell reaches follows the planet’s spin (Held &amp; Hou), with one factor set so Earth’s ends at 30°; Earth’s three cells then come out by themselves. Rain is what the open water evaporates, put where air rises and where the wind carries it: interiors far from the sea are dry, windward slopes are wet, and the far side of a range is in a rain shadow. No storms are simulated, no monsoon and no ocean currents; the coefficients are from memory and unchecked.${d.kind === 'assumed' ? ` <b>The length of this planet’s day is unknown</b> — ${DAY_ASSUMED_H} h is assumed; move “Length of day” to see how much it matters.` : ''}</p>`;
 }
 
+// ── the habitat card (js/exoplanet/habitat.js) ─────────────────────────────
+const HAB_SERIES = '#00a888';
+const cssRgb = c => `rgb(${c.map(v => Math.round(v * 255)).join(',')})`;
+function renderHabitat(r, geo, hab) {
+    const box = $('xp-habitat');
+    const pct = v => (v == null ? '—' : `${sig(v * 100, 2)} %`);
+    const lb = HB.lightBudget(r.star.teffK, r.light.S);
+    const rows = [];
+    if (lb) {
+        rows.push(
+            row('Visible light, facing the star', `${sig(lb.parMicromol, 3)} µmol m⁻² s⁻¹`, 'modelled', `${sig(lb.parVsEarth, 2)} × what Earth gets (${sig(lb.parEarthMicromol, 3)}) · 400–700 nm photons at the top of the air · ${sig(lb.parShare * 100, 2)} % of this star’s light is in that band (Sun ${sig(lb.parShareSun * 100, 2)} %)`),
+            row('… counting redder light too', `${sig(lb.wideVsEarth, 2)} × Earth’s`, 'modelled', '400–1100 nm · a cool star’s light is mostly here'),
+        );
+    }
+    const d = SK.describeStar(r.star, { ageGyr: hostNow().ageGyr });
+    if (d?.xuvNowRatio != null && SUN_D.xuvNowRatio) {
+        rows.push(row('X-rays + extreme UV at the top of the air', `${sig(r.light.S * d.xuvNowRatio / SUN_D.xuvNowRatio, 2)} × Earth’s`, 'modelled', 'air absorbs it before the ground; over time it strips water · flares are not modelled'));
+    }
+    if (!r.climate.solidSurface) {
+        box.innerHTML = `<table class="xp-table">${rows.join('')}</table><p class="xp-note">No solid surface: there is no ground or sea here to assess.</p>`;
+        return;
+    }
+    if (!hab) { box.innerHTML = `<table class="xp-table">${rows.join('')}</table>`; return; }
+    const st = hab.stats, P = r.orbit.periodDays, steady = hab.steps === 1;
+    if (st.darkShare > 0.001) rows.push(row('Ground the star never rises over', pct(st.darkShare), 'derived', 'this planet keeps one face to its star'));
+    let bars = '', chart = '';
+    if (!hab.wet) {
+        rows.push(row('Liquid water at the surface', 'None', 'modelled', r.atmosphere.water === 'none' ? 'this world has no surface water' : 'too little air, or nowhere between freezing and boiling'));
+    } else {
+        if (st.landWindow != null) {
+            rows.push(row('Land thawed and moist', steady ? `${pct(st.landWindow)} of the land` : `${pct(st.landWindow)} of the year`, 'modelled',
+                steady ? 'no seasons here, so a place is open all year or never' : `${sig(st.landWindow * P, 2)} of its ${sig(P, 3)} days, averaged over the land · the same model gives Earth-like worlds 31–40 %`));
+            if (st.lostTo) {
+                const parts = [['cold', st.lostTo.cold], ['dryness', st.lostTo.dry], ['heat', st.lostTo.hot]].filter(x => x[1] > 0.005).sort((p, q) => q[1] - p[1]);
+                rows.push(row('What shuts the land out', parts.length ? parts.map(([nm, v]) => `${nm} ${sig(v * 100, 2)} %`).join(' · ') : 'nothing', 'modelled', 'of the land’s time outside the window'));
+            }
+        }
+        if (st.seaOpen != null) rows.push(row('Sea free of ice', steady ? `${pct(st.seaOpen)} of the sea` : `${pct(st.seaOpen)} of the year`, 'modelled', steady ? '' : 'averaged over the sea'));
+        const cls = HB.HABITATS.map((h, i) => ({ h, a: st.classArea[i] })).filter(x => x.a > 0.004);
+        const sw = h => {
+            const m = { opensea: [1, 0, true], seasonalice: [0.5, 1, true], icesea: [0, 1, true], yearround: [1, 0, false], long: [0.72, 0, false], short: [0.3, 0, false], brief: [0.05, 0, false], frozen: [0, 1, false], dry: [0, 2, false], hot: [0, 3, false], nowater: [0, 4, false] }[h.key];
+            return cssRgb(HB.habitatColour(...m));
+        };
+        bars = `<table class="xp-table xp-zones xp-habs"><tr class="xp-sec"><th colspan="3">The surface, by its liquid-water window <small>share of the whole planet · colours as on the Habitat map</small></th></tr>
+          ${cls.map(({ h, a }) => `<tr><td><i style="background:${sw(h)}"></i>${esc(h.name)}</td><td class="xp-zbar"><span style="width:${(a * 100).toFixed(1)}%;background:${HAB_SERIES}"></span></td><td>${sig(a * 100, 2)} %</td></tr>`).join('')}</table>`;
+        const pts = st.profile.filter(p => p.share != null);
+        if (!r.rotation.locked && pts.length > 3) {
+            const W = 460, H = 150, L = 44, R = 10, T = 10, B = 30;
+            const X = lat => L + (lat + 90) / 180 * (W - L - R), Y = v => T + (1 - v) * (H - T - B);
+            // break the line where a latitude band has no land
+            const runs = []; let cur = [];
+            for (const p of st.profile) { if (p.share == null) { if (cur.length) runs.push(cur); cur = []; } else cur.push(p); }
+            if (cur.length) runs.push(cur);
+            chart = `<svg viewBox="0 0 ${W} ${H}" class="xp-profile" role="img" aria-label="Share of the year the land is thawed and moist, against latitude">
+              ${[0, 0.25, 0.5, 0.75, 1].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="xp-grid"/><text x="${L - 5}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end" class="xp-ax">${v * 100} %</text>`).join('')}
+              ${[-90, -60, -30, 0, 30, 60, 90].map(v => `<text x="${X(v)}" y="${H - 14}" text-anchor="${v === 90 ? 'end' : v === -90 ? 'start' : 'middle'}" class="xp-ax">${v === 0 ? '0°' : `${Math.abs(v)}°${v > 0 ? 'N' : 'S'}`}</text>`).join('')}
+              <text x="${(L + W - R) / 2}" y="${H - 2}" text-anchor="middle" class="xp-ax">latitude · share of the year the land is thawed and moist${runs.length > 1 ? ' · gaps: no land' : ''}</text>
+              ${runs.map(run => (run.length > 1 ? `<polyline fill="none" stroke="${HAB_SERIES}" stroke-width="2" stroke-linejoin="round" points="${run.map(p => `${X(p.latDeg).toFixed(1)},${Y(p.share).toFixed(1)}`).join(' ')}"/>` : `<circle cx="${X(run[0].latDeg).toFixed(1)}" cy="${Y(run[0].share).toFixed(1)}" r="2.5" fill="${HAB_SERIES}"/>`)).join('')}
+              ${pts.map(p => `<circle cx="${X(p.latDeg).toFixed(1)}" cy="${Y(p.share).toFixed(1)}" r="7" fill="transparent"><title>${Math.abs(p.latDeg).toFixed(0)}°${p.latDeg >= 0 ? 'N' : 'S'}: ${sig(p.share * 100, 2)} % of the year</title></circle>`).join('')}
+            </svg>`;
+        }
+    }
+    box.innerHTML = `<table class="xp-table">${rows.join('')}</table>${chart}${bars}
+      <p class="xp-note">This card assumes <b>no life</b>. It says where the surface could hold liquid water in the open, for how much of the year, and how much usable light falls there. “Thawed and moist” means the ground is between freezing and boiling and holds at least half the water the air could take from it; the ground is treated as a 15 cm bucket that rain fills, evaporation drains and snow tops up at the thaw. The light is a black body at the star’s temperature, without clouds; 400–700 nm is the band Earth’s photosynthesis uses, quoted as a yardstick. It runs short at Earth’s middle latitudes, where the seasons model’s winters are at the harsh end. No groundwater, no rivers feeding dry land, no ocean under ice. The threshold and the bucket depth are from memory and unchecked.</p>`;
+}
+
 function renderNotes(r) {
     const notes = [...r.notes];
     if (r.atmosphere.assumed) notes.unshift('No measurement constrains this planet’s atmosphere: the one shown is a default assumption (Earth-like where the planet could hold air, bare where it likely could not, an envelope for gas planets). Change it in the Parameters panel beside the view.');
@@ -1116,14 +1205,25 @@ function syncStageUi() {
     const r = st.state, solid = !!r?.climate.solidSurface;
     st.setSurfaceView(VIEW.surface); st.setSeasonMode(VIEW.year);
     const hasYear = st.seasonTex != null;
-    for (const b of document.querySelectorAll('[data-surface]')) { b.setAttribute('aria-pressed', String(b.dataset.surface === VIEW.surface)); b.disabled = (!solid && b.dataset.surface !== 'natural') || (b.dataset.surface === 'rain' && !st.hasWeather); }
+    for (const b of document.querySelectorAll('[data-surface]')) { b.setAttribute('aria-pressed', String(b.dataset.surface === VIEW.surface)); b.disabled = (!solid && b.dataset.surface !== 'natural') || (b.dataset.surface === 'rain' && !st.hasWeather) || (b.dataset.surface === 'habitat' && !st.hasHabitat); }
+    if (VIEW.surface === 'habitat' && (!solid || !st.hasHabitat)) { VIEW.surface = 'natural'; st.setSurfaceView('natural'); for (const b of document.querySelectorAll('[data-surface]')) b.setAttribute('aria-pressed', String(b.dataset.surface === 'natural')); }
     if (VIEW.surface === 'rain' && (!solid || !st.hasWeather)) { VIEW.surface = 'natural'; st.setSurfaceView('natural'); for (const b of document.querySelectorAll('[data-surface]')) b.setAttribute('aria-pressed', String(b.dataset.surface === 'natural')); }
     for (const b of document.querySelectorAll('[data-year]')) b.setAttribute('aria-pressed', String(b.dataset.year === VIEW.year));
     $('xp-year-seg').hidden = !hasYear; $('xp-jump-wrap').hidden = !hasYear || VIEW.year !== 'orbit';
     // the temperature map's legend: the kernel's ramp over the range the stage draws
     const leg = $('xp-tlegend'), rp = st.ramp;
-    leg.hidden = !((VIEW.surface === 'temperature' && solid && rp) || VIEW.surface === 'rain');
-    if (VIEW.surface === 'rain') {
+    leg.hidden = !((VIEW.surface === 'temperature' && solid && rp) || VIEW.surface === 'rain' || VIEW.surface === 'habitat');
+    if (VIEW.surface === 'habitat') {
+        const stops = [];
+        for (let i = 0; i <= 12; i++) stops.push(`${cssRgb(HB.windowColour(i / 12))} ${(i / 12 * 100).toFixed(1)}%`);
+        const key = (c, t) => `<span><i style="background:${cssRgb(c)}"></i>${t}</span>`;
+        const steady = S.hab?.steps === 1;
+        leg.innerHTML = `<b>Thawed and moist</b> <span class="xp-badge" data-kind="modelled">modelled</span>
+          <div class="xp-tlegend-bar" style="background:linear-gradient(90deg, ${stops.join(', ')})"></div>
+          <div class="xp-tlegend-ax"><span style="left:0%">a few days</span><span style="left:50%">half the year</span><span style="left:100%">all year</span></div>
+          <div class="xp-keys">${key(HB.LIMIT_COLOURS.cold, 'never thaws')}${key(HB.LIMIT_COLOURS.dry, 'never moist')}${key(HB.LIMIT_COLOURS.hot, 'past boiling')}${key(HB.LIMIT_COLOURS.nowater, 'no water')}${key(HB.SEA_COLOURS.open, 'open sea')}${key(HB.SEA_COLOURS.ice, 'sea ice')}</div>
+          <small>${S.hab?.wet ? (steady ? 'no seasons here: a place is open all year or never' : 'land: share of the year · sea: share of the year free of ice') : 'no liquid water at this surface'}${S.hab?.stats.darkShare > 0.001 ? ' · dimmed: the star never rises' : ''} · no life is assumed</small>`;
+    } else if (VIEW.surface === 'rain') {
         const RR = WX.RAIN_RANGE, stops = [];
         for (let i = 0; i <= 12; i++) stops.push(`rgb(${WX.rainRampColour(i / 12).map(v => Math.round(v * 255)).join(',')}) ${(i / 12 * 100).toFixed(1)}%`);
         const wet = S.wx?.wet && S.wx.stats.meanRainMPerYr > 0.001;
@@ -1183,6 +1283,16 @@ function showProbe(lat, lon, cx, cy) {
         const wind = w0.windFrom === 'calm' ? 'calm' : `wind from the ${w0.windFrom}`;
         if (S.wx.wet) lines.push(`<small><b>${sig(w0.rainMPerYr * 1000, 2)} mm</b> of rain a year · ${wind}</small>`, `<small>${esc(w0.zone.name)}${w0.cyclone ? ' · cyclone waters' : ''}</small>`);
         else lines.push(`<small>${wind} · no rain</small>`);
+    }
+    const h0 = S.hab ? HB.habitatAt(S.hab, lat, lon) : null;
+    if (h0 && S.hab.wet) {
+        const sea = h0.klass.id <= 2, all = h0.share >= 0.999, none = h0.share <= 0;
+        const what = sea ? 'free of ice' : 'thawed and moist';
+        lines.push(`<small>${none ? `never ${what}` : all ? `${what} all year` : `${what} <b>${sig(h0.share * 100, 2)} %</b> of the year`}${all ? '' : ` · held back by ${h0.limit.name}`}</small>`);
+    }
+    if (h0) {
+        const lb = HB.lightBudget(r.star.teffK, r.light.S);
+        lines.push(`<small>${h0.dark ? 'the star never rises here' : lb ? `visible light ${sig(lb.parMicromol * h0.light / 4, 2)} µmol m⁻² s⁻¹, the year’s mean` : ''}</small>`);
     }
     el.innerHTML = lines.join('');
     el.hidden = false;

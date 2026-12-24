@@ -33,6 +33,7 @@ import { FROZEN_SHARE_GLSL, solarLongitude, axisDirection } from './seasons.js';
 import { UNITS } from './geology.js';
 import { STAR_LIMB_GLSL } from './star.js';
 import { WEATHER_GLSL } from './weather.js';
+import { HABITAT_GLSL } from './habitat.js';
 
 const NOISE_GLSL = /* glsl */ `
 vec3 hash3(vec3 p){ p = vec3(dot(p,vec3(127.1,311.7,74.7)), dot(p,vec3(269.5,183.3,246.1)), dot(p,vec3(113.5,271.9,124.6)));
@@ -89,6 +90,7 @@ uniform sampler2D uSeason; uniform vec4 uSeasonCS; uniform float uSeasonOn; unif
 uniform float uView; uniform vec3 uRamp; uniform float uIsoStep;
 // the weather (weather.js): (rain, its two seasonal terms, aridity) per texel; (zone, wind u, wind v, cyclone)
 uniform sampler2D uWx; uniform sampler2D uWxK; uniform float uWxHas;
+uniform sampler2D uHab; uniform sampler2D uHabK; uniform float uHabHas;
 varying vec2 vUv; varying vec3 vLocal; varying vec3 vNormalW; varying vec3 vPosW;
 varying vec3 vEastW; varying vec3 vNorthW;
 ${NOISE_GLSL}
@@ -97,6 +99,7 @@ ${SURFACE_CLASS_GLSL}
 ${FROZEN_SHARE_GLSL}
 ${TEMP_RAMP_GLSL}
 ${WEATHER_GLSL}
+${HABITAT_GLSL}
 vec3 unitColour(float u){ vec3 c = uUnitCol[0]; for (int i = 1; i < ${UNIT_COLOURS.length}; i++) { if (abs(u - float(i)) < 0.5) c = uUnitCol[i]; } return c; }
 float elevAt(vec2 k){ return texture2D(uElev, k).r; }
 void main(){
@@ -226,6 +229,20 @@ void main(){
   }
   base = pow(base, vec3(2.2));               // the picks above are sRGB; light adds in linear
   float mu = dot(N, L);
+  if (uView > 2.5 && uMode < 0.5) {
+    // THE HABITAT MAP: the share of the year a place is thawed and moist
+    // (sea: not frozen over), through the kernel's own colour rule. The share
+    // is read smoothly; what shuts a place and whether it is sea, per cell.
+    vec4 hk = texture2D(uHabK, uvk);
+    vec3 hc = habitatColour(texture2D(uHab, uvk).r, floor(hk.g * 255.0 + 0.5), hk.b, hk.r < 0.002 ? 1.0 : 0.0, hk.a);
+    if (hasCoast > 0.5) {
+      float dC = abs(coastE) / max(fwidth(coastE), 1e-6);
+      hc = mix(hc, vec3(0.02, 0.03, 0.05), (1.0 - smoothstep(0.3, 1.2, dC)) * 0.8);
+    }
+    gl_FragColor = vec4(pow(hc, vec3(2.2)) * (0.55 + 0.45 * max(mu, 0.0)), 1.0);
+    #include <colorspace_fragment>
+    return;
+  }
   if (uView > 1.5 && uMode < 0.5) {
     // THE RAIN MAP: the kernel's rain through the kernel's ramp, a dark line
     // on the coast, and a speckle that drifts DOWN the kernel's surface wind
@@ -448,6 +465,7 @@ export class ExoStage {
                 uHasGeo: { value: 0 }, uSeaOn: { value: 0 }, uTexel: { value: new THREE.Vector2(1, 1) }, uRelief: { value: 12 }, uRadiusKm: { value: 6371 },
                 uUnitCol: { value: UNIT_COLOURS.map(c => new THREE.Vector3(...c)) }, uBoilK: { value: -1 },
                 uWx: { value: null }, uWxK: { value: null }, uWxHas: { value: 0 },
+                uHab: { value: null }, uHabK: { value: null }, uHabHas: { value: 0 },
                 uSeason: { value: null }, uSeasonCS: { value: new THREE.Vector4(1, 0, 1, 0) }, uSeasonOn: { value: 0 }, uSeasonHas: { value: 0 },
                 uView: { value: 0 }, uRamp: { value: new THREE.Vector3(200, WATER.freezeK, 320) }, uIsoStep: { value: 10 },
             },
@@ -550,10 +568,11 @@ export class ExoStage {
      * `geo` is the geology's textures + river segments (js/exoplanet/geology.js
      * geologyTextures / riverSegments), or null for the plain noise terrain.
      */
-    setPlanet(r, tex, { seed = 0, drawnScale, geo = null, starLook = null, seasons = null, ramp = null, weather = null } = {}) {
+    setPlanet(r, tex, { seed = 0, drawnScale, geo = null, starLook = null, seasons = null, ramp = null, weather = null, habitat = null } = {}) {
         this.state = r;
         this.setSeasons(seasons, r);
         this.setWeather(weather);
+        this.setHabitat(habitat);
         const rp = ramp || tempRampRange(r.climate.minK, r.climate.maxK, { water: r.atmosphere.water !== 'none' });
         this.ramp = rp;
         this.planetMat.uniforms.uRamp.value.set(rp.loK, rp.midK, rp.hiK);
@@ -736,8 +755,20 @@ export class ExoStage {
         k.flipY = false; k.magFilter = k.minFilter = THREE.NearestFilter; k.wrapS = THREE.RepeatWrapping; k.wrapT = THREE.ClampToEdgeWrapping; k.needsUpdate = true;
         pu.uWx.value = cu.uWx.value = t; pu.uWxK.value = k;
     }
-    /** 'natural' (rock, water, snow), 'temperature' (model.js TEMP_RAMP) or 'rain' (weather.js RAIN_RAMP + the wind). */
-    setSurfaceView(v) { this.surfaceView = v === 'temperature' || v === 'rain' ? v : 'natural'; }
+    /**
+     * Upload the habitat map (habitat.js habitatTexture): ONE byte array read
+     * two ways — smoothly for the window's share, per cell for what shuts it.
+     */
+    setHabitat(hb) {
+        const pu = this.planetMat.uniforms;
+        this.habTex?.dispose(); this.habKTex?.dispose(); this.habTex = this.habKTex = null;
+        pu.uHabHas.value = hb ? 1 : 0; this.hasHabitat = !!hb;
+        if (!hb) { pu.uHab.value = pu.uHabK.value = null; return; }
+        const mk = filter => { const t = new THREE.DataTexture(hb.data, hb.width, hb.height, THREE.RGBAFormat); t.flipY = false; t.magFilter = t.minFilter = filter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
+        pu.uHab.value = this.habTex = mk(THREE.LinearFilter); pu.uHabK.value = this.habKTex = mk(THREE.NearestFilter);
+    }
+    /** 'natural' (rock, water, snow), 'temperature' (model.js TEMP_RAMP), 'rain' (weather.js RAIN_RAMP + the wind) or 'habitat' (habitat.js). */
+    setSurfaceView(v) { this.surfaceView = v === 'temperature' || v === 'rain' || v === 'habitat' ? v : 'natural'; }
     /** 'orbit' — the year follows the planet round its orbit; 'mean' — the year's average. */
     setSeasonMode(m) { this.seasonMode = m === 'mean' ? 'mean' : 'orbit'; }
     /** Put the planet where the solar longitude is `lambda` (π/2 = northern summer solstice). */
@@ -872,7 +903,7 @@ export class ExoStage {
         pu.uSeasonOn.value = yearOn ? 1 : 0;
         pu.uSeasonCS.value.set(Math.cos(lam), Math.sin(lam), Math.cos(2 * lam), Math.sin(2 * lam));
         this.seasonLambda = pu.uSeasonHas.value > 0.5 ? lam : null;
-        pu.uView.value = !r.climate.solidSurface ? 0 : this.surfaceView === 'temperature' ? 1 : this.surfaceView === 'rain' && this.hasWeather ? 2 : 0;
+        pu.uView.value = !r.climate.solidSurface ? 0 : this.surfaceView === 'temperature' ? 1 : this.surfaceView === 'rain' && this.hasWeather ? 2 : this.surfaceView === 'habitat' && this.hasHabitat ? 3 : 0;
         this.cloudMat.uniforms.uSeasonCS.value.copy(yearOn ? pu.uSeasonCS.value : this._noSeason);
         this.clouds.visible = pu.uView.value < 0.5 && this._cloudsOn;
         this.cloudMat.uniforms.uTime.value = this.simDays;

@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'exoplanet-habitat-layer', date: '2026-12-23', pr: null,
+      title: 'Exoplanet Simulator: where liquid water could stand, and under how much light', kind: 'layer',
+      section: 'deep-space', icon: 'planet',
+      summary: 'A new Habitat map and card show, for every place on a planet, how much of the year the ground is thawed and moist and how much usable light it gets. No life is assumed.',
+      highlights: [
+          'The Habitat view colours land by the share of the year it is thawed and moist, and marks what shuts the rest out: cold, dryness or heat. The sea is shaded by how long it is free of ice.',
+          'Usable light is worked out from the star’s own colour. A red dwarf that warms a planet as much as the Sun warms Earth gives it about an eighth of Earth’s visible light.',
+          'On planets that keep one face to their star, the half the star never rises over is dimmed.',
+          'Checked on Earth-like test worlds with nothing fitted: land is thawed and moist for about a third of the year. That runs short at the middle latitudes, and the page says so.',
+      ],
+      links: [{ href: 'exoplanet.html' }] },
     { id: 'exoplanet-ui-first-screen', date: '2026-12-23', pr: null,
       title: 'Exoplanet Simulator: the view on the first screen, and sliders that keep up', kind: 'improvement',
       section: 'deep-space', icon: 'planet',

@@ -781,3 +781,66 @@ test('the view and its controls fit the first screen; a dragged slider keeps the
     expect((await page.locator('#xp-stage').boundingBox()).y).toBeLessThan(560);
     expect(errors).toEqual([]);
 });
+
+test('habitat: Earth’s land is thawed and moist about a third of the year and the map shows it; a red dwarf’s planet is half in permanent night under a twelfth of Earth’s visible light; no water ⇒ no window (control)', async ({ page }) => {
+    const errors = recorder(page);
+    await boot(page, '/exoplanet.html?planet=Earth');
+    const hab = () => page.evaluate(() => { const h = window.__exo.hab; return h && { wet: h.wet, steps: h.steps, land: h.stats.landWindow, sea: h.stats.seaOpen, dark: h.stats.darkShare, lost: h.stats.lostTo }; });
+    await expect.poll(async () => (await hab())?.wet, { timeout: 30_000 }).toBe(true);
+    const e = await hab();
+    expect(e.steps).toBe(24);
+    expect(e.land).toBeGreaterThan(0.2); expect(e.land).toBeLessThan(0.5);
+    expect(e.sea).toBeGreaterThan(0.8); expect(e.dark).toBe(0);
+    expect(e.lost.cold).toBeGreaterThan(0.15); expect(e.lost.dry).toBeGreaterThan(0.15);
+    await expect(rowText(page, 'Land thawed and moist')).toContainText('% of the year');
+    await expect(rowText(page, 'Visible light, facing the star')).toContainText('1 × what Earth gets');
+    await expect(page.locator('#xp-habitat')).toContainText('assumes no life');
+    await expect(page.locator('#xp-habitat svg.xp-profile polyline').first()).toBeVisible();
+    // the map: teal land appears with the Habitat view and not in natural colour (the control)
+    await page.locator('[data-view="planet"]').click();
+    const teal = async () => {
+        await page.waitForTimeout(2500);
+        const shot = await page.locator('#xp-stage canvas').first().screenshot();
+        return page.evaluate(async (b64) => {
+            const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
+            const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+            const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+            const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0;
+            for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] + 40 && d[i + 1] > d[i + 2] + 8) n++;
+            return n;
+        }, shot.toString('base64'));
+    };
+    const natural = await teal();
+    await page.locator('[data-surface="habitat"]').click();
+    await expect(page.locator('[data-surface="habitat"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#xp-tlegend')).toContainText('Thawed and moist');
+    await expect(page.locator('#xp-tlegend')).toContainText('no life is assumed');
+    const mapped = await teal();
+    console.log(`teal pixels: natural ${natural}, habitat ${mapped}`);
+    expect(mapped).toBeGreaterThan(natural * 5 + 500);
+    // pointing at the planet reads the window there
+    const box = await page.locator('#xp-stage').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2 + 2);
+    await expect(page.locator('#xp-probe')).toContainText(/free of ice|thawed and moist/);
+    await expect(page.locator('#xp-probe')).toContainText('visible light');
+    // CONTROL: no water ⇒ no window anywhere
+    await page.locator('#xp-water').selectOption('none');
+    await expect.poll(async () => (await hab())?.wet, { timeout: 15_000 }).toBe(false);
+    await expect(rowText(page, 'Liquid water at the surface')).toContainText('None');
+    await expect(page.locator('#xp-tlegend')).toContainText('no liquid water at this surface');
+    // a locked planet of a red dwarf
+    await boot(page, '/exoplanet.html');
+    await expect.poll(async () => (await hab())?.steps, { timeout: 30_000 }).toBe(1);
+    const t = await hab();
+    expect(Math.abs(t.dark - 0.5)).toBeLessThan(0.03);
+    await expect(rowText(page, 'Ground the star never rises over')).toContainText('50 %');
+    const vis = await rowText(page, 'Visible light, facing the star').innerText();
+    expect(parseFloat(vis.match(/([0-9.]+) × what Earth gets/)[1])).toBeLessThan(0.1);
+    await expect(rowText(page, 'Land thawed and moist')).toContainText('of the land');
+    // a giant has no ground to assess, but its light is still given
+    await page.locator('#xp-featured button', { hasText: /^Jupiter$/ }).click();
+    await expect(page.locator('#xp-habitat')).toContainText('No solid surface');
+    await expect(page.locator('[data-surface="habitat"]')).toBeDisabled();
+    expect(errors).toEqual([]);
+});

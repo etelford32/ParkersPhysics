@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Exoplanet Simulator: where liquid water could stand, and under how much light</title>
+      <link>https://parkersphysics.com/recent-development.html#exoplanet-habitat-layer</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-habitat-layer</guid>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New layer / feature</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A new Habitat map and card show, for every place on a planet, how much of the year the ground is thawed and moist and how much usable light it gets. No life is assumed.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The Habitat view colours land by the share of the year it is thawed and moist, and marks what shuts the rest out: cold, dryness or heat. The sea is shaded by how long it is free of ice.&lt;/li&gt;&lt;li&gt;Usable light is worked out from the star’s own colour. A red dwarf that warms a planet as much as the Sun warms Earth gives it about an eighth of Earth’s visible light.&lt;/li&gt;&lt;li&gt;On planets that keep one face to their star, the half the star never rises over is dimmed.&lt;/li&gt;&lt;li&gt;Checked on Earth-like test worlds with nothing fitted: land is thawed and moist for about a third of the year. That runs short at the middle latitudes, and the page says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Exoplanet Simulator: the view on the first screen, and sliders that keep up</title>
       <link>https://parkersphysics.com/recent-development.html#exoplanet-ui-first-screen</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-ui-first-screen</guid>
@@ -506,16 +516,6 @@
       <category>Correctness fix</category>
       <category>Earth</category>
       <description>&lt;p&gt;On a slow computer or phone EarthView spent nearly all its time drawing the globe, so a tap on a panel could wait a second or two before anything happened. The globe now leaves a gap between frames when it is slow and steps aside the moment you press a panel.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The location card and the Storm Watch buttons are also ready earlier, before the rest of the page finishes setting up.&lt;/li&gt;&lt;li&gt;Measured on a test computer slowed six times: a panel click now responds in about 0.85 seconds instead of about 1.6, and the location card appears two seconds sooner. On a fast graphics card nothing changes.&lt;/li&gt;&lt;li&gt;On phones the cookie notice used to sit on top of the bottom toolbar on a first visit; it now sits just above it.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/earth.html&quot;&gt;Open EarthView&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Exoplanet Simulator: watch a planet live its whole life</title>
-      <link>https://parkersphysics.com/recent-development.html#exoplanet-history</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#exoplanet-history</guid>
-      <pubDate>Sun, 06 Dec 2026 00:00:00 GMT</pubDate>
-      <category>New layer / feature</category>
-      <category>Deep Space</category>
-      <description>&lt;p&gt;A new &amp;quot;Through time&amp;quot; panel grows any planet&amp;#39;s history, from the disk of gas and dust its star was born in to a billion years past today, and lets you scrub or play through it in 3D: the star brightening, the plates drifting, the oceans filling and the climate holding steady (or not).&lt;/p&gt;&lt;ul&gt;&lt;li&gt;It opens on the disk: dust and gas circling the young star, a planet assembling from it, giant impacts flashing, and a molten surface that freezes once the last impact is over.&lt;/li&gt;&lt;li&gt;The star changes as it ages. Young stars are far brighter while they contract, and the Sun started about 30 % fainter than today. A red dwarf like TRAPPIST-1 spends its first billion years so bright that a planet in its habitable zone today can boil off several oceans first; the page shows that loss, and the water coming back out of the rock afterwards.&lt;/li&gt;&lt;li&gt;Plates drift through time: ridges open new ocean floor, trenches swallow old floor, continents collide and raise mountain ranges that slowly wear down, and the plate boundaries are redrawn every 150–300 million years. Continents grow at volcanic arcs.&lt;/li&gt;&lt;li&gt;A carbon-dioxide thermostat keeps the climate in range: when the star is faint, CO₂ builds up; as it brightens, rain and rock pull CO₂ out of the air. Earth&amp;#39;s history comes out at about 288 K and close to pre-industrial CO₂ today, with far more CO₂ early on, which is how it got past the faint young Sun.&lt;/li&gt;&lt;li&gt;Five small charts on one time axis show the starlight, temperature, CO₂, water and continents, with a list of key moments you can jump to. The past is labelled a reconstruction and anything after today a projection.&lt;/li&gt;&lt;li&gt;The disk, the impacts and the magma ocean are a sketch of planet-formation results, and the other coefficients were written from memory and are marked unverified. The history lands on today&amp;#39;s star, water and continent area, but its plates have moved for billions of years, so its coastlines are its own.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>
