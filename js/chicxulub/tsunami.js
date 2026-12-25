@@ -76,7 +76,10 @@ const minmod = (a, b) => {
  *   s0, ds, n   the cells: centres at s0 + (i + ½) ds
  *   bed         Float64Array(n): floor height z (m; negative below the still sea)
  *   geometry    'planar' | 'radial' | 'sphere'
- *   inner/outer 'wall' | 'open'
+ *   inner/outer 'wall' | 'open'; inner may also be 'forced': a wave is sent in through the inner edge
+ *               (`sim.incident = (t) => η`, metres above the still sea there) while whatever comes back leaves —
+ *               the ghost state is built from the two Riemann invariants, u + 2c of the incident simple wave and
+ *               u − 2c of the water inside (run-up.js; the first cell must be under water).
  */
 export function createSWE({ s0 = 0, ds, n, bed, geometry = 'planar', manning = 0, inner = 'wall', outer = 'open', dry = SWE.dryM, cfl = SWE.cfl }) {
     const z = Float64Array.from(bed);
@@ -90,7 +93,8 @@ export function createSWE({ s0 = 0, ds, n, bed, geometry = 'planar', manning = 0
     const hm = new Float64Array(N), hp = new Float64Array(N), um = new Float64Array(N), up = new Float64Array(N), zm = new Float64Array(N), zp = new Float64Array(N);
     const Fh = new Float64Array(n + 1), FL = new Float64Array(n + 1), FR = new Float64Array(n + 1);
     const dh = new Float64Array(n), dq = new Float64Array(n), h1 = new Float64Array(n), q1 = new Float64Array(n);
-    let time = 0, steps = 0;
+    let time = 0, steps = 0, incident = null;
+    const d0 = Math.max(0, -z[0]), c0 = Math.sqrt(G * d0);
 
     function rhs(H, Q) {
         let smax = 0;
@@ -112,6 +116,12 @@ export function createSWE({ s0 = 0, ds, n, bed, geometry = 'planar', manning = 0
         }
         // ghosts
         hm[0] = hp[0] = hm[1]; zm[0] = zp[0] = zm[1]; um[0] = up[0] = inner === 'wall' ? -um[1] : um[1];
+        if (inner === 'forced' && d0 > 0) {
+            const eIn = incident ? Math.max(-0.95 * d0, incident(time)) : 0, cIn = Math.sqrt(G * (d0 + eIn));
+            const rPlus = 2 * (cIn - c0) + 2 * cIn, rMinus = um[1] - 2 * Math.sqrt(G * hm[1]);
+            const cg = Math.max(0, 0.25 * (rPlus - rMinus));
+            hm[0] = hp[0] = cg * cg / G; um[0] = up[0] = 0.5 * (rPlus + rMinus);
+        }
         hm[N - 1] = hp[N - 1] = hp[n]; zm[N - 1] = zp[N - 1] = zp[n]; um[N - 1] = up[N - 1] = outer === 'wall' ? -up[n] : up[n];
         for (let j = 0; j <= n; j++) {            // face j lies between padded cells j and j + 1
             const zf = Math.max(zp[j], zm[j + 1]);
@@ -161,6 +171,7 @@ export function createSWE({ s0 = 0, ds, n, bed, geometry = 'planar', manning = 0
     return {
         n, ds, s0, z, h, q, wc, wf, geometry,
         get time() { return time; }, set time(t) { time = t; }, get steps() { return steps; },
+        get incident() { return incident; }, set incident(f) { incident = f; },
         s: (i) => s0 + (i + 0.5) * ds,
         step,
         /** March to time t (never past it). */
@@ -375,8 +386,8 @@ export function createOcean({ nx, ny, latS, stepDeg, depth, manning = SWE.mannin
         /** Start the records from the state as it is now (call once the starting wave is laid down). */
         begin() { maxEta.fill(0); tracking = true; note(); },
         /** March to time t. */
-        runTo(t) {
-            while (time < t - 1e-6) { step(Math.min(dtMax, t - time)); if (tracking && steps % 2 === 0) note(); }
+        runTo(t, each = null) {
+            while (time < t - 1e-6) { step(Math.min(dtMax, t - time)); if (tracking && steps % 2 === 0) note(); if (each) each(); }
             if (tracking) note();
         },
         /** Volume of water above the still sea (m³) and wave energy (J). */
@@ -409,7 +420,13 @@ export function decodeRun(json) {
         const mins = a[2 * c] | (a[2 * c + 1] << 8); arriveS[c] = mins === 65535 ? Infinity : mins * 60;
         speedMs[c] = heightOf(sp[c]);
     }
-    return { meta: json.meta, summary: json.summary, decay: json.decay, nx: g.nx, ny: g.ny, latS: g.latS, lon0: g.lon0, stepDeg: g.stepDeg, depthM, maxM, arriveS, speedMs };
+    return { meta: json.meta, summary: json.summary, decay: json.decay, runup: decodeRunUp(json.runup), nx: g.nx, ny: g.ny, latS: g.latS, lon0: g.lon0, stepDeg: g.stepDeg, depthM, maxM, arriveS, speedMs };
+}
+/** The baked run-up lines (run-up.js; the bake's `runup`) as objects, or null if the file has none. */
+export function decodeRunUp(r) {
+    if (!r || !Array.isArray(r.sites)) return null;
+    const sites = r.sites.map((s) => ({ direct: s[0] === 0, d0: s[1], b0: s[2], d1: s[3], b1: s[4], km: s[5], incidentM: s[6], runupM: s[7], inlandKm: s[8], depthShoreM: s[9], speedShoreMs: s[10], arriveS: s[11] === null ? null : s[11] * 60, clipped: s[12] === 1 }));
+    return { sites, bands: r.bands, settings: r.settings };
 }
 /** The cell of the output grid under (lat, lon), or −1 outside it. */
 export function cellAt(run, lat, lon) {

@@ -282,6 +282,42 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         tsuMesh.material.opacity = shadeDim < 1 ? 0.55 + 0.45 * shadeDim : 1;
         return true;
     }
+    // the flooded land (run-up.js, baked): one strip per line, from the old shore to where the water stopped. Length,
+    // place and time are the run's; the strip's WIDTH is display (wide enough to see from orbit).
+    const runMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    runMesh.frustumCulled = false; runMesh.renderOrder = 2; runMesh.visible = false; scene.add(runMesh);
+    const [RUN_LO, RUN_HI] = SM.RUNUP_RAMP.map((c) => new THREE.Color(c));
+    let runSites = null;
+    function buildRunUp(sites) {
+        const live = sites.filter((s) => s.arriveS !== null && s.inlandKm > 0), p = new Float32Array(live.length * 12), c = new Float32Array(live.length * 16), idx = [], col = new THREE.Color();
+        const side = new THREE.Vector3(), up = new THREE.Vector3(), along = new THREE.Vector3();
+        live.forEach((s, q) => {
+            const a = ringPoint(s.d0 * Math.PI / 180, s.b0, 9), b = ringPoint(s.d1 * Math.PI / 180, s.b1, 9), minKm = SM.RUNUP_DRAW.minDeg * 111.2;
+            up.copy(a).sub(centre).normalize(); along.copy(b).sub(a);
+            // a flooded strip shorter than the smallest mark that can be seen from orbit is drawn at that length (display)
+            if (along.length() < 1e-3) along.copy(ringPoint((s.d0 + SM.RUNUP_DRAW.minDeg) * Math.PI / 180, s.b0, 9)).sub(a);
+            if (along.length() < minKm) along.setLength(minKm);
+            side.crossVectors(along, up).setLength((s.direct ? SM.RUNUP_DRAW.directHalfDeg : SM.RUNUP_DRAW.gaugeHalfDeg) * 111.2);
+            const e = a.clone().add(along);
+            [a.clone().sub(side), a.clone().add(side), e.clone().sub(side), e.clone().add(side)].forEach((v, k) => { p[12 * q + 3 * k] = v.x; p[12 * q + 3 * k + 1] = v.y; p[12 * q + 3 * k + 2] = v.z; });
+            col.copy(RUN_LO).lerp(RUN_HI, SM.runupShow(s.runupM));
+            for (let k = 0; k < 4; k++) { c[16 * q + 4 * k] = col.r; c[16 * q + 4 * k + 1] = col.g; c[16 * q + 4 * k + 2] = col.b; c[16 * q + 4 * k + 3] = 0; }
+            idx.push(4 * q, 4 * q + 1, 4 * q + 2, 4 * q + 2, 4 * q + 1, 4 * q + 3);
+        });
+        runMesh.geometry.dispose(); const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 4)); g.setIndex(idx); runMesh.geometry = g;
+        runSites = { live, key: null, shown: 0 };
+    }
+    function updateRunUp(t, on) {
+        if (!runSites || !on) { runMesh.visible = false; if (runSites) runSites.shown = 0; return; }
+        const key = Math.round(t / 30);
+        if (runSites.key !== key) {
+            runSites.key = key; const c = runMesh.geometry.attributes.color.array; let shown = 0;
+            runSites.live.forEach((s, q) => { const a = t >= s.arriveS ? 0.85 : 0; if (a) shown++; for (let k = 0; k < 4; k++) c[16 * q + 4 * k + 3] = a; });
+            runMesh.geometry.attributes.color.needsUpdate = true; runSites.shown = shown;
+        }
+        runMesh.visible = runSites.shown > 0;
+    }
     const coastLine = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#e2d6ad', transparent: true, opacity: 0.55, depthWrite: false }));
     coastLine.visible = false; scene.add(coastLine);
     const LAND_HOLE_DEG = SM.SCENE_RADIUS_KM / R_KM * 180 / Math.PI;   // the local scene has its own ground and sea
@@ -764,6 +800,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         // the planet: fronts and the sky
         const fr = { ...SM.frontsAt(t), ...wavefrontsAt(t) };
         const tsuOn = updateTsunami(t, FRONTS.find((f) => f.key === 'tsunami').az);
+        updateRunUp(t, tsuOn);
         for (const f of frontObjs) {
             const st2 = fr[f.key];
             // the surface waves pass through the antipode and come back: they are drawn for three passes, fading
@@ -796,6 +833,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         // the steam where the returning sea lands on the melt (sea-air.js): how wide, how high, how strong are the kernel's
         const stm = SA.steamHistory(tl).at(t); S.steam = stm;
         air.setSteam({ radiusKm: stm.radiusKm, topKm: stm.topM / 1000, opacity: S.sea ? SA.steamShow(stm.powerW) : 0, baseKm: Math.min(0, seaF.sea.floorKm) * S.exaggeration });
+        // … and what it comes back as: the cloud it spreads into and the rain under it (sea-air.js rainHistory)
+        const rh = SA.rainHistory(tl), cl = rh.cloudAt(t), rn = rh.at(t); S.rain = rn; S.cloud = cl;
+        air.setRain({ radiusKm: cl.radiusKm, levelKm: cl.baseKm, thickKm: cl.thickKm, cloud: S.sea ? SA.cloudShow(cl) : 0, rain: S.sea ? SA.rainShow(rn.rateMmH) : 0, rainRadiusKm: rn.radiusKm });
         S.dirty = true;
     }
     // The light on the scene. From far out it is the planet's (skyShade: the climate box's sunlight). Inside the local
@@ -897,8 +937,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         setPaleoMap(json) { buildLand(json); S.dirty = true; },
         setLand(on) { S.land = !!on; S.dirty = true; },
         /** The planet-wide tsunami run on its output grid ({ nx, ny, dDeg, bDeg (stage frame), maxM, arriveS, depthM }); setTsunamiOn(false) puts the round estimate back (the browser control). */
-        setTsunami(d) { buildTsunami(d); apply(); S.dirty = true; },
-        setTsunamiOn(on) { S.tsunami = !!on; if (tsu) tsu.key = null; apply(); S.dirty = true; },
+        setTsunami(d) { buildTsunami(d); if (d.runup) buildRunUp(d.runup); apply(); S.dirty = true; },
+        setTsunamiOn(on) { S.tsunami = !!on; if (tsu) tsu.key = null; if (runSites) runSites.key = null; apply(); S.dirty = true; },
         /** test hook: where a point (distance°, bearing° from the crater at 66 Ma) lands on the canvas, in CSS px, and whether it faces the camera. */
         screenAt(dDeg, bDeg, lift = 4) {
             const v = ringPoint(dDeg * Math.PI / 180, bDeg, lift), n = v.clone().sub(centre).normalize(), toCam = camera.position.clone().sub(v).normalize();
@@ -925,14 +965,14 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 vortex: { north: S.vortex?.north ?? 0, south: S.vortex?.south ?? 0, ringsVisible: vortexRings.map((vr) => vr.line.visible) },
                 wave: S.wave ? { km: S.wave.km, heightKm: S.wave.heightKm, drawnMax: aWave.array.reduce((a, x) => Math.max(a, x), 0) } : null,
                 blast: { visible: blastBand.visible, km: S.blast?.km ?? 0, show: S.blast?.show ?? 0, overpressurePa: S.blast?.overpressurePa ?? 0 },
-                steam: { powerW: S.steam?.powerW ?? 0, topM: S.steam?.topM ?? 0, areaKm2: S.steam?.areaKm2 ?? 0 }, localLight: S.localLight ?? 1, breaking: S.breaking ?? 0,
+                steam: { powerW: S.steam?.powerW ?? 0, topM: S.steam?.topM ?? 0, areaKm2: S.steam?.areaKm2 ?? 0 }, rain: { rateMmH: S.rain?.rateMmH ?? 0, rainRadiusKm: S.rain?.radiusKm ?? 0, radiusKm: S.cloud?.radiusKm ?? 0, levelKm: S.cloud?.baseKm ?? 0 }, localLight: S.localLight ?? 1, breaking: S.breaking ?? 0,
                 air: { on: S.air, quality: air.quality, ...air.state, reentryOn: !!S.reentryOn, reentry: S.reentry ?? null, skyVisible: air.sky.visible },
                 camera: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),
                 globe: { radius: globe.geometry.parameters.radius, y: globe.position.y, holeKm: globe.geometry.parameters.thetaStart * R_KM, shadows: renderer.shadowMap.enabled && sun.castShadow && ground.receiveShadow, tint: globeMat.color.r / OCEAN.r }, sun: sun.intensity,
                 ripple: (() => { let mx = 0; for (let i = 1; i <= RINGS; i++) mx = Math.max(mx, Math.abs((ringWave[i] ? rippleM(ringWave[i], S.t) : 0))); return mx; })(),
                 land: { ...landStats, on: S.land, visible: land.visible, coastVisible: coastLine.visible },
-                tsunami: { loaded: !!tsu, on: S.tsunami, visible: tsuMesh.visible, wetCells: tsu ? tsu.wetCells : 0, frontCells: tsu ? tsu.frontCells : 0, cells: tsu ? tsu.n : 0 },
+                tsunami: { loaded: !!tsu, on: S.tsunami, visible: tsuMesh.visible, wetCells: tsu ? tsu.wetCells : 0, frontCells: tsu ? tsu.frontCells : 0, cells: tsu ? tsu.n : 0, runupLines: runSites ? runSites.live.length : 0, runupShown: runSites ? runSites.shown : 0, runupVisible: runMesh.visible },
                 sites: siteObjs.map((st) => ({ key: st.key, x: st.dot.position.x, y: st.dot.position.y, z: st.dot.position.z, lit: st.dot.scale.x > 200 })),
             };
         },

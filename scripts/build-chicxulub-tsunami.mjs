@@ -2,7 +2,7 @@
 /**
  * build-chicxulub-tsunami.mjs — the tsunami run over the oceans of 66 Ma.
  *
- *     node scripts/build-chicxulub-tsunami.mjs [--check]      (~2–3 min)
+ *     node scripts/build-chicxulub-tsunami.mjs [--check]      (~6 min)
  *
  * 1. THE SEA FLOOR: data/chicxulub/paleodem-66.json.gz (Scotese & Wright 2018,
  *    CC BY 4.0, baked by scripts/build-chicxulub-paleodem.py), read bilinearly
@@ -19,6 +19,12 @@
  *    water, when it first rose a metre, the fastest flow; and the numbers the
  *    page prints (`summary`, `decay`).
  *
+ * 4. THE LAND (js/chicxulub/run-up.js): the same nonlinear solver run across
+ *    the shoreline and up the PaleoDEM's land. Near coasts (first shore within
+ *    1,500 km along a bearing) are run straight from the source; far coasts
+ *    are driven by the water level the planet run recorded at chosen coast
+ *    cells (half of it: a wall doubles a long wave). Kept: `runup`.
+ *
  * Output data/chicxulub/tsunami-66.json. --check fails if it is stale.
  */
 import fs from 'node:fs';
@@ -30,6 +36,7 @@ import { PALEO_SITES, PALEO_AGE_MA } from '../js/chicxulub/paleo-sites.js';
 import * as PM from '../js/chicxulub/paleo-map.js';
 import * as SM from '../js/chicxulub/scene-model.js';
 import * as TS from '../js/chicxulub/tsunami.js';
+import * as RU from '../js/chicxulub/run-up.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const OUT = path.join(ROOT, 'data/chicxulub/tsunami-66.json');
@@ -109,11 +116,33 @@ for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
 ocean.time = H.handS;
 const energy30J = ocean.energy();
 ocean.begin();
+
+// ── the far coasts whose water level is recorded for the run-up (step 4) ────
+export const RUNUP = Object.freeze({ nearKm: 1500, dsM: 2000, inlandKm: 600, directUntilS: 5 * 3600, gaugeEveryS: 120, gaugeApartDeg: 11, landLookCells: 3 });
+const isCoast = (c) => { const i = c % nx, j = Math.floor(c / nx); return ocean.wet[c] && (!ocean.wet[j * nx + (i + 1) % nx] || !ocean.wet[j * nx + (i + nx - 1) % nx] || (j > 0 && !ocean.wet[c - nx]) || (j < ny - 1 && !ocean.wet[c + nx])); };
+const gauges = [];
+for (let j = 8; j < ny - 8; j += 2) for (let i = 0; i < nx; i += 2) {
+    const c = j * nx + i; if (!isCoast(c) || dist[c] * TS.DEG_M / 1000 <= RUNUP.nearKm) continue;
+    const lat = latS + (j + 0.5) * stepDeg, lon = -180 + (i + 0.5) * stepDeg;
+    if (gauges.some((g) => PM.azimuthal(lat, lon, g.lat, g.lon)[0] < RUNUP.gaugeApartDeg)) continue;
+    // which way is inland: toward the middle of the dry cells around this one
+    let ex = 0, ny2 = 0, k = 0; const L = RUNUP.landLookCells;
+    for (let a = -L; a <= L; a++) for (let b = -L; b <= L; b++) {
+        const jj = j + a, ii = (i + b + nx) % nx; if (ocean.wet[jj * nx + ii]) continue;
+        ex += b * Math.cos(lat * DEG); ny2 += a; k++;
+    }
+    if (!k || Math.hypot(ex, ny2) < 1e-6) continue;
+    gauges.push({ c, lat, lon, inlandDeg: (Math.atan2(ex, ny2) / DEG + 360) % 360, times: [], eta: [] });
+}
+let nextGauge = H.handS;
+const sampleGauges = () => { if (ocean.time < nextGauge) return; nextGauge = ocean.time + RUNUP.gaugeEveryS; for (const g of gauges) { g.times.push(ocean.time); g.eta.push(ocean.eta[g.c]); } };
+sampleGauges();
 const pct = (xs, p) => { if (!xs.length) return null; const s = Float64Array.from(xs).sort(); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
 const r1 = (x) => (x == null || !Number.isFinite(x) ? null : Math.round(x * 10) / 10);
+const three = (xs) => ({ lo: r1(pct(xs, 0.1)), mid: r1(pct(xs, 0.5)), hi: r1(pct(xs, 0.9)) });
 let oneHour = null;
 for (let t = H.handS + 1800; t <= GRID.untilS + 1; t += 1800) {
-    ocean.runTo(t);
+    ocean.runTo(t, sampleGauges);
     if (t === 3600) {
         // the crest one hour after impact, by 30° sector (deep water only)
         const sect = new Float64Array(12);
@@ -147,6 +176,45 @@ for (let c = 0; c < nx * ny; c++) {
     if (l.run.maxSpeed[i] > ocean.maxSpeed[c]) ocean.maxSpeed[c] = l.run.maxSpeed[i];
 }
 
+// ── the land: run-up ────────────────────────────────────────────────────────
+const tR = Date.now(), sites = [];
+const r0 = (x) => Math.round(x), r2 = (x) => Math.round(x * 100) / 100;
+// near coasts: straight from the source along each bearing whose first shore is within reach
+for (let k = 0; k < H.lines; k++) {
+    const b = (k + 0.5) * 360 / H.lines, ds = RUNUP.dsM;
+    const depthAt = (sM) => { const [lat, lon] = TS.destination(c66.lat, c66.lon, sM / TS.DEG_M, b); return depthAtPoint(lat, lon); };
+    let sc = null;
+    for (let s = TS.SOURCE.radiusKm * 1000; s <= RUNUP.nearKm * 1000; s += ds) if (depthAt(s) < TS.JOIN.coastM) { sc = s; break; }
+    if (sc === null) continue;
+    const n = Math.round((sc + RUNUP.inlandKm * 1000 - H.fromM) / ds), bed = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const d = depthAt(H.fromM + (i + 0.5) * ds); bed[i] = d < TS.JOIN.coastM ? Math.max(0, -d) : -d; }
+    const r = RU.runUpLine({ bed, dsM: ds, s0: H.fromM, geometry: 'sphere', inner: 'open', fromS: TS.SOURCE.timeS, untilS: RUNUP.directUntilS, everyS: 60, start: (sim) => TS.addRing(sim) });
+    if (!(r.inlandKm > 0)) continue;
+    const off = r.sim.z.findIndex((z) => z >= 0);
+    sites.push({ kind: 'direct', d0: r.shoreM / TS.DEG_M, b0: b, d1: (r.shoreM + r.inlandKm * 1000) / TS.DEG_M, b1: b, km: r.shoreM / 1000, r, incidentM: null, off });
+}
+const nDirect = sites.length;
+// far coasts: driven by half the level the planet run recorded at the coast it treated as a wall
+for (const g of gauges) {
+    const ds = RUNUP.dsM, n = Math.round(RUNUP.inlandKm * 1000 / ds), bed = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const [lat, lon] = TS.destination(g.lat, g.lon, (i + 0.5) * ds / TS.DEG_M, g.inlandDeg); bed[i] = heightAt(lat, lon); }
+    bed[0] = Math.min(bed[0], -ocean.H[g.c]);
+    if (!bed.some((z) => z >= 0)) continue;                 // the line never leaves the sea (an island chain, a strait)
+    let peak = 0; for (const e of g.eta) peak = Math.max(peak, e);
+    if (!(peak > 0.2)) continue;
+    const r = RU.runUpLine({ bed, dsM: ds, incident: RU.incidentFromWall(g.times, g.eta), fromS: g.times[0], untilS: g.times[g.times.length - 1], everyS: 120 });
+    const [d0, b0] = azOf(...TS.destination(g.lat, g.lon, r.shore * ds / TS.DEG_M, g.inlandDeg)), [d1, b1] = azOf(...TS.destination(g.lat, g.lon, (r.shore * ds + r.inlandKm * 1000) / TS.DEG_M, g.inlandDeg));
+    sites.push({ kind: 'gauge', d0, b0, d1, b1, km: d0 * TS.DEG_M / 1000, r, incidentM: 0.5 * peak });
+}
+if (!process.argv.includes('--quiet')) process.stderr.write(`run-up: ${nDirect} direct + ${sites.length - nDirect} gauge lines, ${((Date.now() - tR) / 1000).toFixed(0)} s\n`);
+const band = (key) => sites.filter((s) => RU.bandOf(s.km) === key);
+const runup = {
+    note: 'Each row is one line run across the shoreline and up the PaleoDEM\'s land (1°): [kind (0 = straight from the source, 1 = driven by the planet run\'s coast level), shore distance° and bearing° from the crater, far end of the flooding (distance°, bearing°), km from the crater, incident wave m (driven lines), run-up m, inland km, deepest water at the old shore m, fastest flow there m/s, minutes after impact the shore flooded, 1 if the water reached the end of the line]',
+    settings: { ...RUNUP, manningN: RU.LAND.manningN, wetM: RU.LAND.wetM },
+    sites: sites.map((s) => [s.kind === 'direct' ? 0 : 1, r2(s.d0), r2(s.b0), r2(s.d1), r2(s.b1), r0(s.km), s.incidentM === null ? null : r1(s.incidentM), r1(s.r.runupM), r1(s.r.inlandKm), r1(s.r.depthShoreM), r1(s.r.speedShoreMs), s.r.arriveS === null ? null : r0(s.r.arriveS / 60), s.r.clipped ? 1 : 0]),
+    bands: Object.fromEntries(RU.BANDS.map((bd) => { const xs = band(bd.key); return [bd.key, { n: xs.length, runupM: three(xs.map((s) => s.r.runupM)), inlandKm: three(xs.map((s) => s.r.inlandKm)), flowMs: three(xs.map((s) => s.r.speedShoreMs)), clipped: xs.filter((s) => s.r.clipped).length }]; })),
+};
+
 // ── what is kept ────────────────────────────────────────────────────────────
 const coast = { near: [], far: [], nearSp: [], farSp: [], farArr: [] }, deep = [];
 const NB = 24, binKm = 500, bins = Array.from({ length: NB }, () => []);
@@ -163,7 +231,6 @@ for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
         else if (km > 3000) { coast.far.push(m); coast.farSp.push(ocean.maxSpeed[c]); if (ocean.arrive[c] < Infinity) coast.farArr.push(ocean.arrive[c]); }
     } else if (ocean.H[c] > 1000) { const q = Math.floor(km / binKm); if (q < NB) bins[q].push(m); deep.push(m); }
 }
-const three = (xs) => ({ lo: r1(pct(xs, 0.1)), mid: r1(pct(xs, 0.5)), hi: r1(pct(xs, 0.9)) });
 const summary = {
     energy10J: Number(energy10J.toPrecision(4)), energy30LinesJ: Number(energy30LinesJ.toPrecision(4)), energy30J: Number(energy30J.toPrecision(4)), energyEndJ: Number(ocean.energy().toPrecision(4)),
     oneHour, nearCoastM: three(coast.near), farCoastM: three(coast.far), nearCoastFlowMs: three(coast.nearSp), farCoastFlowMs: three(coast.farSp),
@@ -196,9 +263,9 @@ const out = {
         frame: 'latitude and longitude of the PaleoDEM at 66 Ma (a palaeomagnetic frame); bearingShiftDeg = how far the crater\'s block has turned since (a line bearing x° today bore x + shift then)',
         run: { grid: `${stepDeg}° from ${latS}° to ${-latS}°`, untilH: GRID.untilS / 3600, handoff: TS.HANDOFF, source: TS.SOURCE, join: TS.JOIN, manningN: TS.SWE.manningN },
         encoding: 'grid arrays are base64 bytes on the 1° output grid, cell (i, j) = j·nx + i, i east from lon0, j north from latS: depth = byte × depthStepM (0 = land); max and speed = 0.1 × 10^((byte − 1)/40) (0 = none); arrive = uint16 little-endian minutes (65535 = never rose 1 m)',
-        note: 'No dispersion, no rotation of the Earth, no flooding of land (coasts are walls), no u·∇u after the first half hour. The sea floor is known at 1°.',
+        note: 'No dispersion, no rotation of the Earth, no u·∇u after the first half hour; in the planet run coasts are walls — the flooding of land is `runup`, one line at a time. The sea floor is known at 1°.',
     },
-    summary, decay,
+    summary, decay, runup,
     grid: { nx: ox, ny: oy, latS, lon0: -180, stepDeg: stepDeg * K, depthStepM: DEPTH_STEP, depth: b64(oDepth), max: b64(oMax), arrive: b64(oArr), speed: b64(oSp) },
 };
 const text = JSON.stringify(out) + '\n';
@@ -209,5 +276,5 @@ if (process.argv.includes('--check')) {
 } else {
     fs.writeFileSync(OUT, text);
     console.log('wrote', path.relative(ROOT, OUT), (text.length / 1024).toFixed(0), 'KB');
-    console.log(JSON.stringify(summary, null, 1)); console.log(decay.map((d) => `${d.km}: ${d.lo}/${d.mid}/${d.hi}`).join('  '));
+    console.log(JSON.stringify(summary, null, 1)); console.log(JSON.stringify(runup.bands, null, 1)); for (const s of runup.sites) console.log(s.join(' ')); console.log(decay.map((d) => `${d.km}: ${d.lo}/${d.mid}/${d.hi}`).join('  '));
 }

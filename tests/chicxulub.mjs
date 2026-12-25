@@ -1397,5 +1397,141 @@ section('26. the sea on the melt, the steam, the sea under the glowing sky, the 
     console.log(`MEASURE steam_peak_kt_s ${(st.peak.steamKgS / 1e6).toFixed(0)}`);
 }
 
+// ── 27 THE RAIN THE STEAM COMES BACK AS (sea-air.js plumeColumn, rainHistory) ──
+section('27. rain-out: the plume equations, what the air can hold, the rain under the spreading cloud (sea-air.js)');
+{
+    const SA = await import('../js/chicxulub/sea-air.js'), fss = await import('node:fs');
+    const tls = SM.timeline(M.forward({ diameterKm: 17, speedKms: 18, angleDeg: 50 }));
+    // 1 the closed form in still air satisfies the plume equations it is the solution of
+    {
+        const F = 3e6, al = SA.RAIN.alpha, z = 2000, h = 1, a = SA.plumeUniform(F, z - h, al), b = SA.plumeUniform(F, z + h, al), c = SA.plumeUniform(F, z, al);
+        ok(rel((b.Q - a.Q) / (2 * h), 2 * al * Math.sqrt(c.M)) < 1e-6 && rel((b.M - a.M) / (2 * h), F * c.Q / c.M) < 1e-6, 'the still-air plume (radius 6α/5·z, speed ∝ z^-⅓) satisfies dQ/dz = 2α√M and dM/dz = FQ/M');
+    }
+    // 2 the integrated column: scale-free, converged, and its top against the recalled law
+    {
+        const a = SA.plumeColumn(1e10), b = SA.plumeColumn(1e14), fine = SA.plumeColumn(1e12, { dz: SA.plumeColumn(1e12).scaleM / 1600 }), c = SA.plumeColumn(1e12);
+        ok(rel(a.topCoeff, b.topCoeff) < 1e-3 && rel(a.nblCoeff, b.nblCoeff) < 1e-3, `the top and the spreading level scale as F^¼ N^-¾ at any power (coefficients ${a.topCoeff.toFixed(3)} and ${a.nblCoeff.toFixed(3)})`);
+        ok(rel(fine.topM, c.topM) < 3e-3 && rel(fine.volumeFlux, c.volumeFlux) < 5e-3, `a step four times finer moves the top by ${(100 * rel(fine.topM, c.topM)).toFixed(2)} %`);
+        ok(Math.abs(c.topCoeff / SA.PLUME_RISE.topCoeff - 1) < 0.2, `integrated top ${c.topCoeff.toFixed(2)} F^¼ N^-¾ for α = ${SA.RAIN.alpha}, against the recalled ${SA.PLUME_RISE.topCoeff} (within 20 %)`);
+        const wide = SA.plumeColumn(1e12, { alpha: 4 * SA.RAIN.alpha });
+        ok(rel(wide.topM / c.topM, 0.5) < 0.02, `a plume that mixes in air four times as fast tops out at half the height (${(wide.topM / c.topM).toFixed(3)}: the α^-½ of the equations) — the control`);
+        ok(rel(a.riseS * SA.PLUME_RISE.N, b.riseS * SA.PLUME_RISE.N) < 1e-3 && a.riseS > 60 && a.riseS < 600, `the climb to the spreading level takes ${a.riseS.toFixed(0)} s at any power (${(a.riseS * SA.PLUME_RISE.N).toFixed(2)} / N)`);
+        ok(c.nblM < c.topM && c.nblM > 0.6 * c.topM, 'the plume overshoots the level it spreads at');
+    }
+    // 3 water vapour
+    ok(rel(SA.saturationPa(273.15), 611.2) < 1e-9 && rel(SA.saturationPa(373.15), 101325) < 0.04, `saturation pressure: 611 Pa at freezing, ${(SA.saturationPa(373.15) / 1000).toFixed(1)} kPa at boiling (one atmosphere within 4 %)`);
+    ok(SA.saturationMix(0) > 0.008 && SA.saturationMix(0) < 0.013 && SA.saturationMix(12000) < SA.saturationMix(0) / 100, 'air at the sea surface holds about 1 % water; at 12 km under a hundredth of that');
+    // 4 the rain
+    const rn = SA.rainHistory(tls), stm = SA.steamHistory(tls);
+    ok(rn.ok && rel(rn.steamKg, stm.totalSteamKg) < 0.02, `the rain's steam is the steam (${(rn.steamKg / 1e12).toFixed(3)} against ${(stm.totalSteamKg / 1e12).toFixed(3)} km³)`);
+    ok(rn.rainKg <= (rn.steamKg + rn.entrainedKg) * (1 + 1e-9) && rn.rainKg > 0.9 * (rn.steamKg + rn.entrainedKg), `${(100 * rn.rainKg / (rn.steamKg + rn.entrainedKg)).toFixed(1)} % of the water that went up condenses; none is made`);
+    ok(rn.entrainedKg > 0 && rn.entrainedKg < 0.2 * rn.steamKg, `the air mixed in adds ${(100 * rn.entrainedKg / rn.steamKg).toFixed(1)} % to the steam`);
+    {
+        // what lands, summed at the ground, is what condensed
+        let kg = 0; const N = 4000;
+        for (let i = 0; i < N; i++) { const t = rn.startS + (rn.endS - rn.startS) * (i + 0.5) / N; kg += rn.at(t).condensedKgS * (rn.endS - rn.startS) / N; }
+        ok(rel(kg, rn.rainKg) < 0.03, `rain summed where it lands ${(kg / 1e12).toFixed(3)} km³ = what condensed ${(rn.rainKg / 1e12).toFixed(3)} km³`);
+        let m3 = 0; const R = rn.endRadiusKm, K = 3000;
+        for (let i = 0; i < K; i++) { const r = R * (i + 0.5) / K; m3 += rn.depthAt(r) * 2 * Math.PI * r * (R / K) * 1e6; }
+        ok(rel(m3 * 1000, rn.rainKg) < 0.05, `the depth of rain summed over the footprint ${(m3 / 1e9).toFixed(3)} km³ is the same water`);
+    }
+    {
+        let first = null; for (let t = stm.startS; t < rn.endS && first === null; t += 5) if (rn.at(t).rateMmH >= 0.1) first = t;
+        ok(first - stm.startS > 60 && rn.endS > stm.endS && rn.peak.delayS > 300, `the first rain falls ${Math.round(first - stm.startS)} s after the first steam and the last ${Math.round((rn.endS - stm.endS) / 60)} min after the last: the climb and the fall`);
+    }
+    ok(rn.at(stm.startS - 1).rateMmH === 0 && rn.at(rn.endS + 1).rateMmH === 0 && rn.cloudAt(stm.startS - 1).on === false, 'no rain and no cloud before the sea returns; no rain after the last of it has fallen');
+    ok(rn.endRadiusKm > 20 && rn.endRadiusKm < 400 && rn.depthAt(0) > rn.depthAt(0.5 * rn.endRadiusKm), `the cloud grows to ${rn.endRadiusKm.toFixed(0)} km; more rain falls under the column than half way out`);
+    ok(SA.rainShow(0.5) === 0 && SA.rainShow(1e4) === 1 && SA.cloudShow({ on: true, ageS: 0 }) === 1 && SA.cloudShow({ on: true, ageS: 2 * SA.RAIN_SHOW.lingerS }) === 0 && SA.cloudShow({ on: false, ageS: 0 }) === 0, 'the display stretches of rain and cloud are bounded');
+    ok(SA.RAIN.verified === false, 'the entrainment rate, the humidity and the spreading law say they are unchecked');
+    {
+        const stSrc = fss.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8'), airSrc = fss.readFileSync(new URL('../js/chicxulub/stage-air.js', import.meta.url), 'utf8');
+        ok(/SA\.rainHistory\(tl\)/.test(stSrc) && /air\.setRain\(/.test(stSrc) && !/from '\.\/sea-air|plumeColumn|saturation/.test(airSrc), 'the stage reads the cloud and the rain from the kernel; the shader holds none of it');
+    }
+    console.log(`MEASURE rain_total_km3 ${(rn.rainKg / 1e12).toFixed(3)}`);
+    console.log(`MEASURE rain_cloud_radius_km ${rn.endRadiusKm.toFixed(0)}`);
+}
+
+// ── 28 THE TSUNAMI ON LAND (run-up.js + the bake's `runup`) ─────────────────
+section('28. run-up: the forced edge, two closed forms, and the baked lines (run-up.js)');
+{
+    const RU = await import('../js/chicxulub/run-up.js'), TS = await import('../js/chicxulub/tsunami.js'), fss = await import('node:fs');
+    const g = TS.G;
+    // 1 the forced edge lets what comes back out
+    {
+        const n = 800, ds = 100, sim = TS.stillSea(TS.createSWE({ ds, n, bed: new Float64Array(n).fill(-100), inner: 'forced', outer: 'wall' }));
+        for (let i = 0; i < n; i++) { const e = Math.exp(-(((sim.s(i) - 40000) / 3000) ** 2)), d = sim.h[i], u = -2 * (Math.sqrt(g * (d + e)) - Math.sqrt(g * d)); sim.h[i] = d + e; sim.q[i] = (d + e) * u; }
+        const e0 = sim.energy(); sim.runTo(1.6 * 40000 / Math.sqrt(g * 100));
+        ok(sim.energy() / e0 < 1e-4, `a wave running out through the forced edge leaves (${(sim.energy() / e0).toExponential(1)} of its energy left)`);
+        const wall = TS.stillSea(TS.createSWE({ ds, n, bed: new Float64Array(n).fill(-100), inner: 'wall', outer: 'wall' }));
+        for (let i = 0; i < n; i++) { const e = Math.exp(-(((wall.s(i) - 40000) / 3000) ** 2)), d = wall.h[i], u = -2 * (Math.sqrt(g * (d + e)) - Math.sqrt(g * d)); wall.h[i] = d + e; wall.q[i] = (d + e) * u; }
+        const w0 = wall.energy(); wall.runTo(1.6 * 40000 / Math.sqrt(g * 100));
+        ok(wall.energy() / w0 > 0.9, 'against a wall there the same wave comes back whole — the control');
+    }
+    // 2 a wave sent in through it arrives as sent, and a wall doubles it
+    {
+        const n = 600, ds = 100, A = 0.5, T = 600, w = 2 * Math.PI / T, sim = TS.stillSea(TS.createSWE({ ds, n, bed: new Float64Array(n).fill(-100), inner: 'forced', outer: 'wall' }));
+        sim.incident = (t) => A * Math.sin(w * t) * Math.min(1, t / T);
+        let mid = 0, end = 0;
+        for (let t = 5; t <= 6 * T; t += 5) { sim.runTo(t); if (t < 60000 / Math.sqrt(g * 100) + 0.9 * T) mid = Math.max(mid, sim.h[100] - 100); end = Math.max(end, sim.h[n - 1] - 100); }
+        ok(rel(end, 2 * A) < 0.05, `a ${A} m wave sent in stands ${end.toFixed(3)} m at the far wall: doubled`);
+        const f = RU.incidentFromWall([0, 100, 200], [2, 4, 0]);
+        ok(f(0) === 1 && f(50) === 1.5 && f(100) === 2 && f(150) === 1 && f(999) === 0, 'the wave to send in is half the level recorded at a wall, between its samples');
+    }
+    // 3 Keller & Keller: a sine wave over a shelf meeting a plane beach
+    for (const T of [600, 1200, 2400]) {
+        const d = 50, L = 5000, A = 0.2, ds = 25, c = Math.sqrt(g * d), shelf = c * T, tan = d / L, law = RU.kellerRunUp(A, T, d, L);
+        const n = Math.round((shelf + L + 2 * law / tan + 10 * ds) / ds), bed = new Float64Array(n);
+        for (let i = 0; i < n; i++) { const x = (i + 0.5) * ds; bed[i] = x < shelf ? -d : -d + (x - shelf) * tan; }
+        const r = RU.runUpLine({ bed, dsM: ds, untilS: 10 * T + 3 * (shelf + L) / c, everyS: T / 60, manning: 0, wetM: 0.002, incident: (t) => A * Math.sin(2 * Math.PI * t / T) * Math.min(1, t / T) });
+        ok(rel(r.runupM, law) < 0.07, `a ${T / 60}-minute sine wave on a shelf and beach: the solver climbs ${r.runupM.toFixed(3)} m, Keller & Keller's linear theory ${law.toFixed(3)} m (${(100 * rel(r.runupM, law)).toFixed(1)} %)`);
+    }
+    ok(rel(RU.besselJ(0, 2.404825557695773), 0) < 1e-12 || Math.abs(RU.besselJ(0, 2.404825557695773)) < 1e-12, 'J₀ vanishes at its first zero');
+    ok(Math.abs(RU.besselJ(1, 3.8317059702075125)) < 1e-12 && rel(RU.besselJ(0, 1), 0.7651976865579666) < 1e-12, 'J₁ vanishes at its first zero; J₀(1) = 0.76520');
+    // 4 Synolakis: a solitary wave on a plane beach
+    const syn = (Hd, cot) => {
+        const d = 100, H = Hd * d, tan = 1 / cot, k = Math.sqrt(3 * H / (4 * d ** 3)), Lw = 2 / k * Math.acosh(Math.sqrt(20)), law = RU.synolakisRunUp(H, d, tan), ds = 10;
+        const flat = 1.5 * Lw + 300, n = Math.round((flat + d * cot + 2.5 * law.runupM * cot + 200) / ds), bed = new Float64Array(n), x0 = flat - Lw / 2 - 50;
+        for (let i = 0; i < n; i++) { const x = (i + 0.5) * ds; bed[i] = x < flat ? -d : -d + (x - flat) * tan; }
+        const r = RU.runUpLine({ bed, dsM: ds, untilS: 3.5 * (flat + d * cot) / Math.sqrt(g * d), everyS: 1.5, manning: 0, inner: 'open', wetM: 0.002 * H,
+            start: (sim) => { for (let i = 0; i < sim.n; i++) { const dd = sim.h[i]; if (!(dd > 0)) continue; const e = RU.solitary(sim.s(i), x0, H, d); sim.h[i] = dd + e; sim.q[i] = (dd + e) * 2 * (Math.sqrt(g * (dd + e)) - Math.sqrt(g * dd)); } } });
+        return { sim: r.runupM, law: law.runupM, breaks: law.breaks, r };
+    };
+    {
+        const a = syn(0.005, 19.85), b = syn(0.01, 19.85), gentle = syn(0.005, 19.85 * 2);
+        ok(!a.breaks && rel(a.sim, a.law) < 0.08 && rel(b.sim, b.law) < 0.08, `a solitary wave on a 1:19.85 beach: H/d 0.005 climbs ${a.sim.toFixed(3)} m (Synolakis ${a.law.toFixed(3)}), H/d 0.01 ${b.sim.toFixed(3)} m (${b.law.toFixed(3)})`);
+        ok(rel(gentle.sim / a.sim, Math.SQRT2) < 0.1, `on a beach half as steep it climbs ${(gentle.sim / a.sim).toFixed(2)} times as high (the law's √cot β: 1.41) — the control`);
+        ok(RU.synolakisRunUp(4, 100, 1 / 19.85).breaks, 'the law says when its wave would break');
+    }
+    // 5 nothing comes of nothing; water is kept
+    {
+        const n = 200, bed = Float64Array.from({ length: n }, (_, i) => -20 + 0.4 * i);
+        const still = RU.runUpLine({ bed, dsM: 100, untilS: 3600, incident: () => 0 });
+        ok(still.runupM === 0 && still.inlandKm === 0 && still.arriveS === null, 'a still sea floods nothing');
+        const closed = RU.runUpLine({ bed, dsM: 100, untilS: 1800, inner: 'wall', start: (sim) => { for (let i = 0; i < 20; i++) sim.h[i] += 5; } });
+        ok(rel(closed.sim.volume(), closed.volume0) < 1e-9 && closed.runupM > 0, 'between walls a surge runs up the land and not a litre is lost');
+        // a line that reaches another sea: only the first land counts, and it says so
+        const isl = Float64Array.from({ length: 200 }, (_, i) => (i < 40 ? -30 : i < 60 ? 2 : -30));
+        const over = RU.runUpLine({ bed: isl, dsM: 100, untilS: 3600, incident: (t) => 6 * Math.sin(2 * Math.PI * t / 900) });
+        ok(over.clipped && over.inlandKm <= 2.0 + 1e-9 && over.landEnd === 60, `over a low island the flooding stops at the far shore (${over.inlandKm} km) and is marked a lower bound`);
+    }
+    // 6 the baked lines
+    {
+        const json = JSON.parse(fss.readFileSync(new URL('../data/chicxulub/tsunami-66.json', import.meta.url), 'utf8')), run = TS.decodeRun(json), ru = run.runup;
+        ok(ru && ru.sites.length > 100 && RU.BANDS.reduce((a, b) => a + ru.bands[b.key].n, 0) === ru.sites.length, `${ru.sites.length} run-up lines are baked, every one in a band`);
+        ok(ru.sites.every((s) => RU.bandOf(s.km) && s.runupM >= 0 && s.inlandKm >= 0 && (s.direct ? s.incidentM === null && s.km <= json.runup.settings.nearKm : s.incidentM > 0 && s.km > json.runup.settings.nearKm)), 'near coasts are run straight from the source, far ones from the recorded coast level');
+        ok(ru.bands.near.runupM.mid > 5 * ru.bands.far.runupM.mid && ru.bands.near.inlandKm.mid > ru.bands.far.inlandKm.mid, `run-up ${ru.bands.near.runupM.mid} m near against ${ru.bands.far.runupM.mid} m far; ${ru.bands.near.inlandKm.mid} km inland against ${ru.bands.far.inlandKm.mid} km`);
+        const wet = ru.sites.filter((s) => !s.direct && s.runupM > 0), amp = wet.map((s) => s.runupM / s.incidentM).sort((a, b) => a - b), med = amp[Math.floor(amp.length / 2)];
+        ok(med > 1.5 && med < 3, `on the far coasts the water climbs to ${med.toFixed(2)} × the incident wave (a long wave at a shore: about 2)`);
+        ok(ru.sites.filter((s) => s.arriveS !== null).every((s) => s.arriveS > TS.SOURCE.timeS) && ru.sites.filter((s) => s.direct).every((s) => s.d1 >= s.d0 && s.b1 === s.b0), 'no shore floods before the wave exists; a direct line floods outward along its own bearing');
+        ok(json.runup.settings.manningN === RU.LAND.manningN && json.runup.settings.wetM === RU.LAND.wetM && RU.LAND.verified === false && RU.LAWS.verified === false, 'the bake used the kernel\'s land settings; they and the two laws say they are unchecked');
+        const bakeSrc = fss.readFileSync(new URL('../scripts/build-chicxulub-tsunami.mjs', import.meta.url), 'utf8'), stSrc = fss.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8'), pgSrc = fss.readFileSync(new URL('../js/chicxulub-page.js', import.meta.url), 'utf8');
+        ok(/RU\.runUpLine\(/.test(bakeSrc) && /RU\.incidentFromWall\(/.test(bakeSrc) && !/runUpLine|createSWE/.test(stSrc) && !/runUpLine\(|createSWE\(/.test(pgSrc), 'the bake runs the kernel; the stage and the page only draw what it baked');
+        ok(SM.runupShow(1) === 0 && SM.runupShow(1e4) === 1, 'the run-up colour stretch is bounded');
+        console.log(`MEASURE runup_near_m ${ru.bands.near.runupM.mid}`);
+        console.log(`MEASURE runup_far_m ${ru.bands.far.runupM.mid}`);
+        console.log(`MEASURE runup_far_amplification ${med.toFixed(2)}`);
+    }
+}
+
 console.log(`\n${checks - failed}/${checks} checks passed`);
 if (failed) process.exit(1);

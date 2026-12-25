@@ -777,3 +777,64 @@ test('the sea and the sky above it: the sea mirrors the glowing sky, the sky goe
     await expect(page.locator('#chx-sea-fine')).toContainText('km³'); await expect(page.locator('#chx-sea-fine')).toContainText('from memory');
     expect(errors).toEqual([]);
 });
+
+test('rain-out and run-up: the steam spreads into a cloud and rains (sea-air.js rainHistory); the tsunami floods land where the baked run-up lines say (run-up.js) — each with a control', async ({ page }) => {
+    test.setTimeout(300_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.stageReady, null, { timeout: 120_000 });
+    if (!(await page.evaluate(() => !!window.__chicxulub.stage))) return;
+    await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
+    await page.locator('#chx-stage').scrollIntoViewIfNeeded();
+    // 1. THE CLOUD AND THE RAIN are the kernel's: radius, level, rate; nothing before the sea returns; nothing with the sea off
+    const rn = await page.evaluate(() => {
+        const c = window.__chicxulub, SA = c.SA, h = SA.rainHistory(c.TL), t = 4000;
+        c.setFollow(false); c.stage.setSea(true); c.setStageTime(t);
+        const p = c.stage.probe(), k = h.at(t), cl = h.cloudAt(t), row = document.getElementById('chx-stage-kv').textContent;
+        c.setStageTime(SA.steamHistory(c.TL).startS - 30); const before = c.stage.probe();
+        c.stage.setSea(false); c.setStageTime(t); const off = c.stage.probe(); c.stage.setSea(true);
+        return { p, k, cl, row, before, off, show: SA.rainShow(k.rateMmH), total: h.rainKg, steam: h.steamKg };
+    });
+    expect(rn.k.rateMmH).toBeGreaterThan(5);
+    expect(rn.p.rain.rateMmH).toBeCloseTo(rn.k.rateMmH, 6); expect(rn.p.air.cloudR).toBeCloseTo(rn.cl.radiusKm, 6); expect(rn.p.air.rainR).toBeCloseTo(rn.k.radiusKm, 6);
+    expect(rn.p.air.rainA).toBeCloseTo(rn.show, 6); expect(rn.p.air.cloudA).toBe(1);
+    expect(rn.before.air.cloudA).toBe(0); expect(rn.before.air.rainA).toBe(0);
+    expect(rn.off.air.cloudA).toBe(0); expect(rn.off.air.rainA).toBe(0);               // the control: no sea, no steam, no cloud, no rain
+    expect(rn.row).toContain('Rain'); expect(rn.row).toContain('upper bound');
+    expect(rn.total).toBeGreaterThan(0.9 * rn.steam);
+    // the cloud is drawn: looked at from the crater view at 1 h 40 min it is far brighter than the sea it hides (sea off: no cloud)
+    const shot = async ({ t, view, sea, box }) => {
+        await page.evaluate(async ({ t, view, sea }) => {
+            const c = window.__chicxulub; c.stage.setAir(true); c.stage.setSea(sea); c.setStageTime(t); c.stage.fly(view, { instant: true });
+            for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+        }, { t, view, sea });
+        const bb = await page.locator('#chx-stage').boundingBox(); const buf = await page.screenshot({ clip: bb, animations: 'allow', timeout: 90_000 });
+        return page.evaluate(async ({ b64, box }) => {
+            const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+            const cv = new OffscreenCanvas(img.width, img.height), g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+            const d = g.getImageData(Math.round(box[0] * img.width), Math.round(box[1] * img.height), Math.max(1, Math.round(box[2] * img.width)), Math.max(1, Math.round(box[3] * img.height))).data;
+            let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+            return s / (d.length / 4);
+        }, { b64: buf.toString('base64'), box });
+    };
+    const box = [0.42, 0.36, 0.16, 0.1];
+    const cloud = await shot({ t: 6000, view: 'crater', sea: true, box }), bare = await shot({ t: 6000, view: 'crater', sea: false, box });
+    expect(cloud).toBeGreaterThan(bare + 80);
+    await expect(page.locator('#chx-rain-fine')).toContainText('km³ of rain'); await expect(page.locator('#chx-rain-fine')).toContainText('upper bound');
+    // 2. RUN-UP: the strips on the globe are the baked lines; none before the wave reaches a shore; none with the computed tsunami off
+    await page.waitForFunction(() => window.__chicxulub.stage.probe().tsunami.runupLines > 0, null, { timeout: 60_000 });
+    const ru = await page.evaluate(() => {
+        const c = window.__chicxulub, at = (t) => { c.stage.setSea(true); c.setStageTime(t); return c.stage.probe().tsunami; };
+        const early = at(900), later = at(4 * 3600), end = at(40 * 3600);
+        c.stage.setTsunamiOn(false); const off = at(4 * 3600); c.stage.setTsunamiOn(true);
+        const rows = [...document.querySelectorAll('#chx-tsu-runup tbody tr')].map((r) => r.textContent);
+        return { early, later, end, off, rows, note: document.getElementById('chx-tsu-runup-note').textContent };
+    });
+    expect(ru.later.runupLines).toBeGreaterThan(100);
+    expect(ru.early.runupShown).toBe(0); expect(ru.early.runupVisible).toBe(false);
+    expect(ru.later.runupShown).toBeGreaterThan(60); expect(ru.later.runupVisible).toBe(true);
+    expect(ru.end.runupShown).toBe(ru.end.runupLines);
+    expect(ru.off.runupVisible).toBe(false); expect(ru.off.runupShown).toBe(0);         // the control
+    expect(ru.rows.length).toBe(3); expect(ru.rows[0]).toContain('within 1,500 km'); expect(ru.rows[0]).toMatch(/\d+ m/);
+    expect(ru.note).toContain('PaleoDEM'); expect(ru.note).toContain('lower bounds');
+    expect(errors).toEqual([]);
+});

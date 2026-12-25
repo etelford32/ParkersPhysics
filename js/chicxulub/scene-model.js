@@ -683,6 +683,10 @@ export function tsunamiCrest(t, az = SEA_FLOOR.axisDeg * RAD) {
  * breaking ratio (0.78: McCowan's solitary-wave limit, recalled — `BREAKING.verified` false). 0 below `onset`
  * of that ratio, 1 at it: what the stage whitens. A trough that bares the floor counts as fully broken water.
  */
+/** DISPLAY: how flooded land is drawn on the planet — colour by run-up (log, 3 m → 300 m), and how wide a line's strip is (degrees of arc). */
+export const RUNUP_RAMP = Object.freeze(['#ffb454', '#ff4d6d']);
+export const RUNUP_DRAW = Object.freeze({ loM: 3, hiM: 300, directHalfDeg: 0.22, gaugeHalfDeg: 0.6, minDeg: 0.5 });
+export function runupShow(m) { return m > RUNUP_DRAW.loM ? Math.min(1, Math.log(m / RUNUP_DRAW.loM) / Math.log(RUNUP_DRAW.hiM / RUNUP_DRAW.loM)) : 0; }
 export const BREAKING = Object.freeze({ verified: false, ratio: 0.78, onset: 0.45 });
 export function tsunamiFoam(etaKm, depthKm) {
     if (!(depthKm > 0)) return 0;

@@ -33,6 +33,7 @@ on:
       - 'js/neo-space.js'
       - 'js/exoplanet/sky.js'        # glow.js colours hot things with its planck / cmf / xyzToLinearSrgb
       - 'js/earth-sky.js'            # stage-air.js draws the sky and haze from its EARTH_SKY_GLSL
+      - 'js/weather-derived.js'      # sea-air.js times the rain's fall with its drop laws
       - 'tests/chicxulub.mjs'
       - 'js/paleo/**'
       - 'data/paleo/**'

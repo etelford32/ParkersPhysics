@@ -46,6 +46,7 @@ import { AIR } from './atmosphere.js';
 import { MEAN_COS_ZENITH } from './impact-model.js';
 import { reentryPulse } from './glow.js';
 import { seaTimeline } from './scene-model.js';
+import { fallSpeedMs, medianDropMm } from '../weather-derived.js';
 
 /** Sea water (the climate box's own density and heat capacity) and its boiling. */
 export const WATER = Object.freeze({
@@ -171,6 +172,153 @@ export function steamHistory(tl) {
 /** Display stretch of the steam's power, 0–1 (log: 10¹² W faint, 10¹⁵ W full). */
 export const STEAM_SHOW = Object.freeze({ loW: 1e12, hiW: 1e15 });
 export function steamShow(powerW) { return powerW > STEAM_SHOW.loW ? Math.min(1, Math.log(powerW / STEAM_SHOW.loW) / Math.log(STEAM_SHOW.hiW / STEAM_SHOW.loW)) : 0; }
+
+// ── the rain the steam comes back as ────────────────────────────────────────
+/**
+ * RAIN-OUT. The steam does not stay up. A plume is a column of air that mixes in the air around it as it rises
+ * (Morton, Taylor & Turner 1956: the inflow speed is a fixed share α of the plume's own speed). With the plume's
+ * radius b, speed w and buoyancy g′ gathered into Q = b²w, M = b²w², F = b²w g′:
+ *       dQ/dz = 2 α √M        dM/dz = F Q / M        dF/dz = −N² Q
+ * `plumeColumn` integrates these (the gate holds it to the closed form in still unstratified air, and reads the top
+ * it gives against the recalled 5 F^¼ N^-¾). It gives where the plume stops being lighter than its surroundings
+ * (the level it spreads out at), how much air it has mixed in by then, and how long the climb took.
+ *
+ * The water: the steam itself, plus the vapour already in the air mixed in (humid sea air; RH assumed). At the
+ * spreading level that air is cold and can hold almost none of it: what it cannot hold condenses. ALL of the
+ * condensed water is taken to fall as rain (an upper bound: real storms rain out a third to a half, and nothing is
+ * taken off for drops that evaporate on the way down). It falls under the spreading cloud, whose radius grows as a
+ * gravity current at its own level, R³ = (3λN/2π)·V·t (Woods & Kienle 1994's law for a steady source, written with
+ * the volume V delivered so far; λ recalled), evenly (assumed). The drops' fall speed is EarthView's own law
+ * (js/weather-derived.js), so the rain arrives late by the climb plus the fall.
+ */
+export const RAIN = Object.freeze({
+    verified: false,
+    alpha: 0.1,               // entrainment coefficient, top-hat profiles (recalled: 0.09–0.13)
+    rh: 0.7,                  // relative humidity of the air mixed in (assumed: sea air)
+    lapseKm: 6.5, tropoKm: 11, // the air's temperature with height (standard atmosphere shape on PLUME_RISE.airK)
+    magnus: Object.freeze({ e0: 611.2, a: 17.62, b: 243.12 }),   // saturation pressure over water, Pa (WMO form, recalled)
+    lambda: 0.8,              // umbrella-cloud spreading constant (recalled)
+    efficiency: 1,            // share of the condensed water that reaches the ground (upper bound)
+});
+const RV = 461.5, EPS = 0.622;
+/** Air temperature (K) at height z (m). */
+export function airTempK(zM) { return PLUME_RISE.airK - RAIN.lapseKm * Math.min(zM / 1000, RAIN.tropoKm); }
+/** Saturation vapour pressure (Pa) at T (K). */
+export function saturationPa(TK) { const c = TK - 273.15, m = RAIN.magnus; return m.e0 * Math.exp(m.a * c / (m.b + c)); }
+/** Water vapour (kg per kg of dry air) that saturated air holds at height z. */
+export function saturationMix(zM) { const e = saturationPa(airTempK(zM)), p = AIR.p0 * Math.exp(-zM / AIR.scaleHeightM); return EPS * e / Math.max(1, p - e); }
+
+/** The closed form in still, unstratified air: { b, w, Q } at height z for buoyancy flux F (π-divided). */
+export function plumeUniform(F, zM, alpha = RAIN.alpha) {
+    const b = 1.2 * alpha * zM, w = (5 / (6 * alpha)) * Math.cbrt(0.9 * alpha * F) / Math.cbrt(zM);
+    return { b, w, Q: b * b * w, M: b * b * w * w };
+}
+/**
+ * Integrate the plume up through stratified air. Returns the spreading level (where F = 0), the top (where M = 0),
+ * the volume flux there (m³/s, the real one: π b² w), the time the climb to the spreading level takes, and the
+ * vapour the mixed-in air carried (kg/s, for relative humidity `rh`).
+ */
+export function plumeColumn(powerW, { N = PLUME_RISE.N, alpha = RAIN.alpha, rh = RAIN.rh, dz = null } = {}) {
+    if (!(powerW > 0)) return null;
+    const F0 = buoyancyFlux(powerW);
+    const scale = Math.pow(F0, 0.25) * Math.pow(N, -0.75);
+    const h = dz ?? scale / 400;
+    let z = 20 * h; const u0 = plumeUniform(F0, z, alpha);
+    let Q = u0.Q, M = u0.M, F = F0, tRise = 0, vap = 0, nbl = null;
+    // the vapour mixed in below the starting height (closed form Q ∝ z^(5/3), taken at the sea surface's humidity)
+    vap += AIR.rho0 * Math.PI * Q * rh * saturationMix(0.5 * z);
+    const f = (q, m, ff) => [2 * alpha * Math.sqrt(Math.max(m, 0)), m > 0 ? ff * q / m : 0, -N * N * q];
+    for (let guard = 0; guard < 200000; guard++) {
+        const k1 = f(Q, M, F), k2 = f(Q + 0.5 * h * k1[0], M + 0.5 * h * k1[1], F + 0.5 * h * k1[2]);
+        const k3 = f(Q + 0.5 * h * k2[0], M + 0.5 * h * k2[1], F + 0.5 * h * k2[2]), k4 = f(Q + h * k3[0], M + h * k3[1], F + h * k3[2]);
+        const dQ = h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]), dM = h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]), dF = h / 6 * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
+        const Mn = M + dM;
+        if (nbl === null) {
+            tRise += h * Q / Math.max(M, 1e-30);                    // dz / w, w = M / Q
+            vap += AIR.rho0 * Math.PI * dQ * rh * saturationMix(z + 0.5 * h);
+            if (F + dF <= 0) { const a = F / (F - (F + dF)); nbl = { zM: z + a * h, Q: Math.PI * (Q + a * dQ), b: (Q + a * dQ) / Math.sqrt(Math.max(M + a * dM, 1e-30)), w: (M + a * dM) / (Q + a * dQ) }; }
+        }
+        if (!(Mn > 0)) { z += h * M / (M - Mn); break; }
+        Q += dQ; M = Mn; F += dF; z += h;
+    }
+    return { F0, scaleM: scale, topM: z, topCoeff: z / scale, nblM: nbl.zM, nblCoeff: nbl.zM / scale, volumeFlux: nbl.Q, radiusNblM: nbl.b, riseS: tRise, entrainedVapourKgS: vap, airKgS: AIR.rho0 * nbl.Q };
+}
+
+const RAIN_CACHE = new WeakMap();
+/**
+ * The rain through the hours the crater steams. `at(t)` → what is falling at the ground then:
+ *   rateMmH (under the cloud), radiusKm (the cloud's), baseKm / topKm (the spreading level and the plume's top, both
+ *   scaled down together when the top is capped), condensedKgS, steamKgS, entrainedKgS, share (condensed ÷ water in),
+ *   delayS (climb + fall).
+ * Totals: rainKg, depthCentreM, depthAt(rKm) (m of rain at that distance over the whole event), endRadiusKm.
+ */
+export function rainHistory(tl) {
+    if (RAIN_CACHE.has(tl)) return RAIN_CACHE.get(tl);
+    const st = steamHistory(tl);
+    const none = { rateMmH: 0, radiusKm: 0, baseKm: 0, topKm: 0, thickKm: 0, condensedKgS: 0, steamKgS: 0, entrainedKgS: 0, share: 0, delayS: 0, capped: false };
+    if (!st.ok) { const o = { ok: false, at: () => none, cloudAt: () => ({ radiusKm: 0, baseKm: 0, thickKm: 0, ageS: 0, on: false }), rainKg: 0, depthCentreM: 0, depthAt: () => 0, endRadiusKm: 0, peak: none, samples: [] }; RAIN_CACHE.set(tl, o); return o; }
+    // sample the source: what leaves the floor at time te, and what the column does with it
+    const NS = 240, src = [];
+    let V = 0, prev = null;
+    for (let i = 0; i <= NS; i++) {
+        const te = st.startS + (st.endS - st.startS) * (i / NS) ** 2, s = st.at(te);
+        const col = s.powerW > 0 ? plumeColumn(s.powerW, { dz: null }) : null;
+        let e = { te, steamKgS: s.steamKgS, condensedKgS: 0, entrainedKgS: 0, share: 0, baseKm: 0, topKm: 0, flux: 0, riseS: 0, b: 0, capped: false };
+        if (col) {
+            const k = col.topM > PLUME_RISE.capM ? PLUME_RISE.capM / col.topM : 1;       // neither law is calibrated above the cap: heights scaled down together
+            const zN = col.nblM * k, hold = col.airKgS * saturationMix(zN), waterIn = s.steamKgS + col.entrainedVapourKgS;
+            const cond = Math.max(0, waterIn - hold) * RAIN.efficiency;
+            e = { te, steamKgS: s.steamKgS, condensedKgS: cond, entrainedKgS: col.entrainedVapourKgS, share: cond / waterIn, baseKm: zN / 1000, topKm: col.topM * k / 1000, flux: col.volumeFlux, riseS: col.riseS * k, b: col.radiusNblM / 1000, capped: k < 1 };
+        }
+        if (prev) V += 0.5 * (e.flux + prev.flux) * (te - prev.te);
+        e.V = V;
+        // the cloud: a gravity current at its own level, never narrower than the plume that feeds it
+        const tau = te - st.startS;
+        e.radiusKm = Math.max(e.b, Math.cbrt(3 * RAIN.lambda * PLUME_RISE.N * V * tau / (2 * Math.PI)) / 1000);
+        e.thickKm = e.radiusKm > 0 ? V / (Math.PI * (e.radiusKm * 1000) ** 2) / 1000 : 0;
+        e.rate = e.radiusKm > 0 ? e.condensedKgS / (Math.PI * (e.radiusKm * 1000) ** 2) : 0;     // kg m⁻² s⁻¹ = mm/s
+        // the fall: EarthView's drop law at this rain rate, from the spreading level
+        const mmH = e.rate * 3600, v = mmH > 0 ? fallSpeedMs(medianDropMm(Math.max(0.1, mmH))) : 0;
+        e.fallS = v > 0 ? e.baseKm * 1000 / v : 0; e.delayS = e.riseS + e.fallS; e.tg = te + e.delayS;
+        src.push(e); prev = e;
+    }
+    // the first sample has no plume yet (no power): its rain is as late as the first plume's
+    if (src.length > 1 && !(src[0].delayS > 0)) { src[0].delayS = src[1].delayS; src[0].tg = src[0].te + src[0].delayS; }
+    // arrival times must not run backwards (a later, lower cloud's rain cannot overtake in this picture)
+    for (let i = 1; i < src.length; i++) if (src[i].tg < src[i - 1].tg) src[i].tg = src[i - 1].tg;
+    function at(t) {
+        if (!(t > src[0].tg) || t >= src[src.length - 1].tg) return none;
+        let lo = 0, hi = src.length - 1;
+        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (src[m].tg <= t) lo = m; else hi = m; }
+        const a = src[lo], b = src[hi], f = b.tg > a.tg ? (t - a.tg) / (b.tg - a.tg) : 0, mix = (k) => (1 - f) * a[k] + f * b[k];
+        const win = (b.te - a.te) / Math.max(1e-9, b.tg - a.tg);        // rain sent over Δte lands over Δtg
+        const condensedKgS = mix('condensedKgS') * win, radiusKm = mix('radiusKm');
+        return { rateMmH: 3600 * condensedKgS / (Math.PI * (radiusKm * 1000) ** 2), radiusKm, baseKm: mix('baseKm'), topKm: mix('topKm'), thickKm: mix('thickKm'), condensedKgS, steamKgS: mix('steamKgS'), entrainedKgS: mix('entrainedKgS'), share: mix('share'), delayS: mix('delayS'), capped: a.capped || b.capped };
+    }
+    let rainKg = 0, steamKg = 0, entrKg = 0, peak = none;
+    for (let i = 1; i < src.length; i++) { const a = src[i - 1], b = src[i], dt = b.te - a.te; rainKg += 0.5 * (a.condensedKgS + b.condensedKgS) * dt; steamKg += 0.5 * (a.steamKgS + b.steamKgS) * dt; entrKg += 0.5 * (a.entrainedKgS + b.entrainedKgS) * dt; }
+    /** metres of rain at rKm over the whole event (the cloud must have reached it) */
+    const depthAt = (rKm) => { let d = 0; for (let i = 1; i < src.length; i++) { const a = src[i - 1], b = src[i]; d += 0.5 * ((a.radiusKm >= rKm ? a.rate : 0) + (b.radiusKm >= rKm ? b.rate : 0)) * (b.te - a.te); } return d / 1000; };
+    for (let i = 1; i < 400; i++) { const t = src[0].tg + (src[src.length - 1].tg - src[0].tg) * i / 400, r = at(t); if (r.rateMmH > peak.rateMmH) peak = { ...r, t }; }
+    /** the cloud itself at time t (it is there from the moment the steam rises; it lingers after the source stops): { radiusKm, baseKm, thickKm, ageS } */
+    const cloudAt = (t) => {
+        if (!(t > src[0].te)) return { radiusKm: 0, baseKm: 0, thickKm: 0, ageS: 0, on: false };
+        const last = src[src.length - 1];
+        if (t >= last.te) { let k = src.length - 1; while (k > 0 && !(src[k].baseKm > 0)) k--; return { radiusKm: last.radiusKm, baseKm: src[k].baseKm, thickKm: last.thickKm, ageS: t - last.te, on: true }; }
+        let lo = 0, hi = src.length - 1;
+        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (src[m].te <= t) lo = m; else hi = m; }
+        const a = src[lo], b = src[hi], f = (t - a.te) / (b.te - a.te);
+        return { radiusKm: (1 - f) * a.radiusKm + f * b.radiusKm, baseKm: (b.baseKm > 0 ? (a.baseKm > 0 ? (1 - f) * a.baseKm + f * b.baseKm : b.baseKm) : a.baseKm), thickKm: (1 - f) * a.thickKm + f * b.thickKm, ageS: 0, on: true };
+    };
+    const out = { ok: true, at, cloudAt, startS: src[0].tg, endS: src[src.length - 1].tg, rainKg, steamKg, entrainedKg: entrKg, depthCentreM: depthAt(0), depthAt, endRadiusKm: src[src.length - 1].radiusKm, peak, samples: src };
+    RAIN_CACHE.set(tl, out);
+    return out;
+}
+/** Display stretch of a rain rate, 0–1 (log: 1 mm/h faint, 300 mm/h full). */
+export const RAIN_SHOW = Object.freeze({ loMmH: 1, hiMmH: 300, lingerS: 3600 });
+/** DISPLAY: how solid the spreading cloud is drawn — full while it is fed, fading over `lingerS` once the steam stops. */
+export function cloudShow(c) { return !c.on ? 0 : Math.max(0, 1 - c.ageS / RAIN_SHOW.lingerS); }
+export function rainShow(mmH) { return mmH > RAIN_SHOW.loMmH ? Math.min(1, Math.log(mmH / RAIN_SHOW.loMmH) / Math.log(RAIN_SHOW.hiMmH / RAIN_SHOW.loMmH)) : 0; }
 
 // ── the sea under the glowing sky ───────────────────────────────────────────
 export const SKIN = Object.freeze({ verified: false, downShare: 0.5 });

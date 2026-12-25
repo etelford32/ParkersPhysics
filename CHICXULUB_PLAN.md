@@ -449,6 +449,43 @@ numbers are the runs' own.
 - Also added: Step 4½, what the fossil record says happened to life (`LIFE_RECORD`: 6 rows 'search', 3 recalled),
   set beside the effects the page computes. No biology is modelled.
 
+### Y. The rain the steam comes back as, and the tsunami on land — *built 2026-12-25*
+
+Asked for by the owner (the two items §X listed as not done).
+
+- **Rain-out (`js/chicxulub/sea-air.js` `plumeColumn`, `rainHistory`; gate §27).** The plume equations of Morton,
+  Taylor & Turner are INTEGRATED (top-hat, entrainment α = 0.1 recalled): they give the level where the plume stops
+  being lighter than the air and spreads, the air mixed in by then, and the climb time (1.57/N at any power). The
+  integrated top is 5.75 F^¼ N^-¾ against the recalled 5.0 — the first independent check that law has had here.
+  Water in = the steam + the vapour in the air mixed in (RH 0.7 assumed); the cold air at the spreading level holds
+  almost none of it, so 98 % condenses. ALL of it is taken to fall (upper bound), evenly under the cloud as it was
+  when the water went up; the cloud spreads as a gravity current (R³ = 3λN·V·t/2π, λ recalled); drops fall at
+  EarthView's own law (`js/weather-derived.js`, imported). MEASURED: 0.246 km³ of rain (0.241 steam + 0.009 from
+  the air), a cloud growing to 88 km radius, rain from ~8 min to 3.7 h; 10 mm spread over the footprint, 4 mm at
+  50 km, and a rough 0.4 m under the column (the even-spread rule concentrates early rain in a narrow cloud).
+  Heights are scaled down together where the top passes the 30 km cap.
+- **On the stage** (`stage-air.js`): the spreading cloud is a slab at the kernel's level, radius and thickness; the
+  rain is a grey veil under it out to the rain's own radius. Ragged edge and streaks are display. `half` is a
+  reserved GLSL word (hit here; `patch` and `flat` were hit on other pages).
+- **Run-up (`js/chicxulub/run-up.js`, PURE; gate §28).** `createSWE` gained a `'forced'` inner edge (characteristic
+  boundary: the incident simple wave's u + 2c in, the interior's u − 2c out; no other path changed — the bake's
+  summary, decay and grid came out byte-identical). `runUpLine` runs the solver across the shoreline and up the land.
+  It is held to two closed forms it was not built from: Keller & Keller's sine wave on a shelf and beach (2–4 %) and
+  Synolakis's solitary wave (6 %; a beach half as steep as the control). Both laws are recalled.
+- **The bake** (`scripts/build-chicxulub-tsunami.mjs` step 4, now ~6 min): 93 lines straight from the source for
+  coasts within 1,500 km, 91 lines for far coasts driven by HALF the level the planet run recorded at a coast cell
+  (a wall doubles a long wave). MEASURED: near coasts run-up 212 m (41–560), 202 km inland (78–310), flow 90 m/s at
+  the old shore; 1,500–5,000 km: 43 m, 22 km; beyond: 9 m (0–28), 2 km (0–12). On the far coasts the water climbs to
+  2.07 × the incident wave. 27 of 91 far lines stay dry (the PaleoDEM's shore rises too steeply for 0.5 m of water
+  to get onto its first 2 km of land). 24 of 93 near lines reach the end of their land (lower bounds).
+- **What limits it:** the land is the PaleoDEM's at 1°; distance inland goes as one over a slope that data cannot
+  resolve. One line has no sideways spreading and no valleys. One Manning n (0.03) for all land. The near field is
+  hundreds of metres of water moving at ~100 m/s: the shallow-water equations are being used far outside anything
+  they were tested on.
+- **Not done:** rain that evaporates on the way down; the heat the condensing steam gives the air; where the rain
+  falls when the wind blows (none here); sediment the flood carried; a 2-D flood over real coastal relief; the
+  published tsunami deposits as held-out checks (none was read).
+
 ### X. The sea, the hot rock and the air — *built 2026-12-25*
 
 Asked for by the owner ("atmospherics and oceanic effects in more detail"). Judged on frames first: the sea was a
@@ -474,8 +511,7 @@ showed it under dust; nothing stood over the crater once the fireball faded; a l
   (premultiplied blending, so it hides what is behind it) and the plume turns to lit ash as it cools.
 - **Fixed**: front labels were sized from a stale matrix after being moved (drawn ~100× too large for a frame).
 - **Not done**: the steam is one column over the centre (the sheet really enters from the north-east); the melt
-  under a thin crust convects (more heat than the half-space); fires; rain-out of the steam; the tsunami's
-  run-up; a look on a GPU.
+  under a thin crust convects (more heat than the half-space); fires; a look on a GPU. (Rain-out and run-up: §Y.)
 
 ### Q. The air's numbers, checked row by row — *done 2026-12-20*
 

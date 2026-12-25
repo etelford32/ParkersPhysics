@@ -64,6 +64,7 @@ export const AIR_DISPLAY = Object.freeze({
     seaGlint: 5,          // the Sun's glint on the sea, × the beam's colour
     cloudLight: Object.freeze([1.0, 0.94, 0.84]),   // a low Sun on white cloud (display)
     cloudAmbient: Object.freeze([0.30, 0.36, 0.46]),
+    rainKappa: 0.07,     // per km at the heaviest rain drawn: a shaft of rain greys out what is behind it over tens of km (display)
     cloudKappa: 0.3,     // per km at full density: a steam column is opaque across a few km
     ashAlbedo: Object.freeze([0.42, 0.36, 0.30]),
     dustTint: Object.freeze([0.74, 0.52, 0.30]),
@@ -120,8 +121,22 @@ uniform float uFbR; uniform float uFbY; uniform float uFbA; uniform float uFbT;
 uniform vec3 uPlAxis; uniform float uPlLen; uniform float uPlR0; uniform float uPlR1; uniform float uPlA; uniform float uPlT;
 uniform float uFireGain; uniform float uKappa; uniform float uTime; uniform int uStepsF; uniform int uOct;
 uniform sampler2D uReTex; uniform float uReOn; uniform float uShellR; uniform vec3 uReColor; uniform float uReGain; uniform float uSlantMax;
-uniform float uStR; uniform float uStTop; uniform float uStA; uniform float uStBase; uniform vec3 uSunDir; uniform vec3 uCloudLight; uniform vec3 uCloudAmb; uniform float uCloudK; uniform vec3 uAshAlbedo;
+uniform float uStR; uniform float uStTop; uniform float uStA; uniform float uStBase; uniform float uUmbR; uniform float uUmbZ; uniform float uUmbH; uniform float uUmbA; uniform float uRainA; uniform float uRainK; uniform float uRainR; uniform vec3 uSunDir; uniform vec3 uCloudLight; uniform vec3 uCloudAmb; uniform float uCloudK; uniform vec3 uAshAlbedo;
 ${NOISE_GLSL}
+// a ray against an upright cylinder of radius R about the y axis, and against the slab y0 < y < y1: (near, far), near > far = miss
+vec2 chxCyl(vec3 ro, vec3 d, float R) {
+    float a = dot(d.xz, d.xz);
+    if (a < 1e-9) return dot(ro.xz, ro.xz) < R * R ? vec2(-1e9, 1e9) : vec2(1.0, -1.0);
+    float b = dot(ro.xz, d.xz), c = dot(ro.xz, ro.xz) - R * R, h = b * b - a * c;
+    if (h < 0.0) return vec2(1.0, -1.0);
+    h = sqrt(h);
+    return vec2((-b - h) / a, (-b + h) / a);
+}
+vec2 chxSlab(float y, float dy, float y0, float y1) {
+    if (abs(dy) < 1e-6) return (y > y0 && y < y1) ? vec2(-1e9, 1e9) : vec2(1.0, -1.0);
+    float ta = (y0 - y) / dy, tb = (y1 - y) / dy;
+    return vec2(min(ta, tb), max(ta, tb));
+}
 vec2 chxSphere(vec3 oc, vec3 d, float r) {
     float b = dot(oc, d); float c = dot(oc, oc) - r * r; float h = b * b - c;
     if (h < 0.0) return vec2(1.0, -1.0);
@@ -250,6 +265,53 @@ void main() {
             Tb *= Ts;
         }
     }
+    // the cloud the steam spreads out into at the level where it stops rising, and the rain under it (sea-air.js
+    // rainHistory: radius, level, thickness and rain rate are the kernel's; the ragged edge and the streaks are drawn)
+    if (uUmbA > 0.003 && uUmbR > 0.5) {
+        float jit2 = fract(sin(dot(gl_FragCoord.xy, vec2(39.3468, 11.135))) * 24634.6345);
+        float hT = max(0.5 * uUmbH, 0.7);
+        vec3 ro = uCamWorld - vec3(0.0, uStBase, 0.0);
+        vec2 cy = chxCyl(ro, d, uUmbR * 1.15);
+        // the slab of cloud
+        vec2 sl = chxSlab(ro.y, d.y, uUmbZ - hT, uUmbZ + hT);
+        float a0 = max(max(cy.x, sl.x), 0.0); float a1 = min(min(cy.y, sl.y), tMax);
+        float Tu = 1.0;
+        if (a1 > a0) {
+            float dt = (a1 - a0) / 10.0;
+            for (int i = 0; i < 10; i++) {
+                vec3 p = ro + d * (a0 + (float(i) + jit2) * dt);
+                float n = chxFbm(vec3(p.x, p.y * 3.0, p.z) / (0.05 * uUmbR + 3.0) + vec3(uTime * 0.004), uOct);
+                float rr = length(p.xz) / uUmbR + 0.35 * (n - 0.5);
+                float zz = (p.y - uUmbZ) / hT;
+                float dens = (1.0 - smoothstep(0.82, 1.05, rr)) * (1.0 - smoothstep(0.55, 1.0, abs(zz) + 0.5 * (n - 0.5))) * (0.5 + n) * uUmbA;
+                if (dens < 0.003) continue;
+                float tau = dens * dt * uCloudK;
+                float lit = (0.3 + 0.7 * smoothstep(-0.8, 0.8, zz)) * (0.7 + 0.6 * n);          // bright on top, dark underneath (display)
+                col += Tb * Tu * (uCloudLight * lit + uCloudAmb) * (1.0 - exp(-tau));
+                Tu *= exp(-tau);
+                if (Tu < 0.02) break;
+            }
+        }
+        // the rain: a grey veil from the cloud's base to the sea, in streaks
+        float Tr = 1.0;
+        if (uRainA > 0.003 && uRainR > 0.05) {
+            vec2 rs = chxSlab(ro.y, d.y, 0.0, uUmbZ - hT);
+            vec2 cr = chxCyl(ro, d, uRainR);
+            float b0 = max(max(cr.x, rs.x), 0.0); float b1 = min(min(cr.y, rs.y), tMax);
+            if (b1 > b0) {
+                float dt = (b1 - b0) / 8.0;
+                for (int i = 0; i < 8; i++) {
+                    vec3 p = ro + d * (b0 + (float(i) + jit2) * dt);
+                    float st = chxNoise(vec3(p.x, 0.0, p.z) / (0.03 * uRainR + 1.0));
+                    float edge = 1.0 - smoothstep(0.7, 1.0, length(p.xz) / uRainR);
+                    float tau = uRainA * uRainK * dt * edge * (0.25 + 1.5 * st * st);
+                    col += Tb * Tu * Tr * (0.45 * uCloudLight + uCloudAmb) * 0.8 * (1.0 - exp(-tau));
+                    Tr *= exp(-tau);
+                }
+            }
+        }
+        Tb *= Tu * Tr;
+    }
     gl_FragColor = vec4(col, 1.0 - Tb);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -329,7 +391,7 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
         uPlAxis: { value: new THREE.Vector3(0, 1, 0) }, uPlLen: { value: 0 }, uPlR0: { value: 1 }, uPlR1: { value: 1 }, uPlA: { value: 0 }, uPlT: { value: 3000 },
         uFireGain: { value: AIR_DISPLAY.fireGain }, uKappa: { value: AIR_DISPLAY.fireKappa }, uTime: { value: 0 }, uStepsF: { value: hi ? 40 : 20 }, uOct: { value: hi ? 4 : 2 },
         uReTex: U.uReTex, uReOn: { value: 0 }, uShellR: U.uShellR, uReColor: U.uReColor, uReGain: { value: AIR_DISPLAY.reentryGain }, uSlantMax: { value: AIR_DISPLAY.slantMax },
-        uStR: { value: 1 }, uStTop: { value: 0 }, uStA: { value: 0 }, uStBase: { value: 0 }, uSunDir: U.uAirSun,
+        uStR: { value: 1 }, uStTop: { value: 0 }, uStA: { value: 0 }, uStBase: { value: 0 }, uUmbR: { value: 0 }, uUmbZ: { value: 0 }, uUmbH: { value: 0 }, uUmbA: { value: 0 }, uRainA: { value: 0 }, uRainK: { value: AIR_DISPLAY.rainKappa }, uRainR: { value: 0 }, uSunDir: U.uAirSun,
         uCloudLight: { value: new THREE.Vector3(...AIR_DISPLAY.cloudLight) }, uCloudAmb: { value: new THREE.Vector3(...AIR_DISPLAY.cloudAmbient) }, uCloudK: { value: AIR_DISPLAY.cloudKappa }, uAshAlbedo: { value: new THREE.Vector3(...AIR_DISPLAY.ashAlbedo) },
     }, { depthTest: false, order: 4 });
     const m4 = new THREE.Matrix4(), v = new THREE.Vector3();
@@ -387,6 +449,8 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
         },
         /** The steam column: radius of the steaming floor and the plume's top (km, the kernel's), opacity 0–1 (its display stretch), base height. */
         setSteam(st) { const u = emit.material.uniforms; u.uStR.value = st.radiusKm; u.uStTop.value = st.topKm; u.uStA.value = st.opacity; u.uStBase.value = st.baseKm ?? 0; },
+        /** The cloud the steam spreads into and the rain under it: radius, level and thickness (km, the kernel's), cloud opacity and rain strength 0–1 (its display stretches). */
+        setRain(r) { const u = emit.material.uniforms; u.uUmbR.value = r.radiusKm; u.uUmbZ.value = r.levelKm; u.uUmbH.value = r.thickKm; u.uUmbA.value = r.cloud; u.uRainA.value = r.rain; u.uRainR.value = r.rainRadiusKm ?? r.radiusKm; },
         setEnabled(on) { sky.visible = emit.visible = !!on; U.uAirOn.value = on ? 1 : 0; },
         /** Per frame, after the camera has moved. */
         update(camera) {
@@ -397,6 +461,6 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
             if (r < R + 0.02) v.multiplyScalar((R + 0.02) / r);
             U.uAirCam.value.copy(v);
         },
-        get state() { const u = emit.material.uniforms; return { reentryOn: u.uReOn.value > 0.5, fireballR: u.uFbR.value, fireballK: u.uFbT.value, plumeLen: u.uPlLen.value, plumeK: u.uPlT.value, steamTop: u.uStTop.value, steamOpacity: u.uStA.value, steamR: u.uStR.value, dust: U.uAirDust.value, steps: u.uStepsF.value, skySteps: sky.material.uniforms.uSteps.value }; },
+        get state() { const u = emit.material.uniforms; return { reentryOn: u.uReOn.value > 0.5, fireballR: u.uFbR.value, fireballK: u.uFbT.value, plumeLen: u.uPlLen.value, plumeK: u.uPlT.value, steamTop: u.uStTop.value, cloudR: u.uUmbR.value, cloudA: u.uUmbA.value, rainA: u.uRainA.value, rainR: u.uRainR.value, steamOpacity: u.uStA.value, steamR: u.uStR.value, dust: U.uAirDust.value, steps: u.uStepsF.value, skySteps: sky.material.uniforms.uSteps.value }; },
     };
 }

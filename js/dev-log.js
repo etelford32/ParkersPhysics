@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-rain-and-run-up', date: '2026-12-25', pr: null,
+      title: 'Chicxulub: the tsunami floods the land, and the steam comes back as rain', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The tsunami no longer stops at the coast: the wave is run across the shoreline and up the land of 66 million years ago. The steam off the flooding crater now spreads into a cloud and rains.',
+      highlights: [
+          'Near the Gulf the water climbs a typical 212 m above the old sea level and reaches about 200 km inland; an ocean away it climbs about 9 m and a couple of kilometres.',
+          'Flooded land is drawn on the globe and on the tsunami map, coloured by how high the water climbed. A new table in Step 3⅔ gives the range by distance.',
+          'The distances are only as good as the land data, which is known every 110 km, and the page says so. The heights are sturdier: far from the crater the water climbs to about twice the height of the wave that arrives.',
+          'The steam plume levels off, spreads into a flat cloud up to 88 km in radius and rains: a quarter of a cubic kilometre over about three and a half hours, counted as an upper bound.',
+          'The run-up solver is checked against two textbook results, and the plume equations are integrated and compared with the height law the page already used (5.75 against 5.0).',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-sea-and-sky', date: '2026-12-25', pr: null,
       title: 'Chicxulub: a sea that mirrors the burning sky, darkness under the dust, and steam off the flooding crater', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',
