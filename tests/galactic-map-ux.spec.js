@@ -473,7 +473,10 @@ test('the outskirts can be seen: halo stars, globular clusters and the Sagittari
     await loadMap(page, { url: '/galactic-map.html?safeframe=0' });
     const o = await page.evaluate(() => window.__galaxyMap.outskirts());
     expect(o.halo.n, 'halo stars').toBeGreaterThan(2000);
-    expect(o.globulars.n, 'globular clusters').toBe(80);
+    // the real catalogue's 161, less the three the page draws as objects
+    expect(o.globulars.inTable, 'the catalogued clusters').toBe(161);
+    expect(o.globulars.n, 'drawn as points').toBe(158);
+    expect(o.sgr.trackPoints, 'the measured track').toBeGreaterThan(400);
     expect(o.sgr.stars, 'stream stars').toBeGreaterThan(700);
     expect(o.sgr.puffs, 'stream glow').toBeGreaterThan(150);
     expect(o.sgr.children, 'glow, stars and the orbit line are one group').toBe(3);

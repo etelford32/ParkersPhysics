@@ -53,6 +53,9 @@ on:
       - 'tests/galaxy-flight.mjs'
       - 'js/galaxy-disc.js'
       - 'tests/galaxy-disc.mjs'
+      - 'js/galaxy-outskirts-data.js'
+      - 'tests/galaxy-outskirts.mjs'
+      - 'scripts/build-galaxy-outskirts.py'
       - 'js/orrery-planets.js'
       - 'tests/orrery-planets.mjs'
       - 'tests/horizons-params.mjs'
@@ -88,6 +91,8 @@ jobs:
         run: node tests/galaxy-flight.mjs
       - name: Galaxy Map disc light (one spiral with the page, Sun on the Orion ridge)
         run: node tests/galaxy-disc.mjs
+      - name: Galaxy outskirts (real globular clusters + Sagittarius track)
+        run: node tests/galaxy-outskirts.mjs
       - name: orrery planet placement (vs Astronomy Engine fixture)
         run: node tests/orrery-planets.mjs
       - name: Horizons query parameters (REF_PLANE, never REF_FRAME)

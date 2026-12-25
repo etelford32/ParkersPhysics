@@ -1731,6 +1731,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { initScaleNav, navigateTo } from './js/scale-nav.js';
 import { planFlight, linearFlight, smootherstep } from './js/galaxy-flight.js';
 import { GALAXY_DISC_GLSL, DISC as GALAXY_DISC } from './js/galaxy-disc.js';
+import { GALAXY_OUTSKIRTS } from './js/galaxy-outskirts-data.js';
 
 // ── S-star WASM orbital propagator (Rust → WebAssembly) ─────────────────────
 // Provides real-time Keplerian + 1PN Schwarzschild orbital propagation for
@@ -2540,13 +2541,13 @@ const CATALOG = [
     },
     {
         id: 'omega_cen', name: 'Omega Centauri (NGC 5139)', abbr: 'ω Cen', type: 'Globular Cluster',
-        l: 309.10, b: 14.97, dist: 17100,
+        l: 309.10, b: 14.97, dist: 17700,   // 5.43 kpc, Vasiliev & Baumgardt 2021 (js/galaxy-outskirts-data.js)
         temp: 5000, spectral: 'G',
         color: 0xffddaa, size: 3.5,
         desc: 'Largest and most massive globular cluster in the Milky Way. ~10 million stars in a sphere 150 ly across. Likely the stripped core of an ancient dwarf galaxy. Contains a possible intermediate-mass black hole (~40,000 M☉).',
         props: [
             ['Type', 'Globular Cluster'],
-            ['Distance', '~17,100 ly'],
+            ['Distance', '~17,700 ly'],
             ['Galactic l / b', '309.10° / +14.97°'],
             ['Mass', '~4 × 10⁶ M☉'],
             ['Star count', '~10 million'],
@@ -2557,13 +2558,13 @@ const CATALOG = [
     },
     {
         id: '47_tuc', name: '47 Tucanae (NGC 104)', abbr: '47 Tuc', type: 'Globular Cluster',
-        l: 305.90, b: -44.89, dist: 16700,
+        l: 305.90, b: -44.89, dist: 14700,   // 4.52 kpc, Vasiliev & Baumgardt 2021
         temp: 5000, spectral: 'G',
         color: 0xffddaa, size: 3.2,
         desc: 'Second-largest globular cluster. Located near the Small Magellanic Cloud in the sky, though physically unrelated. Rich in millisecond pulsars (~25 known) and exotic X-ray binaries.',
         props: [
             ['Type', 'Globular Cluster'],
-            ['Distance', '~16,700 ly'],
+            ['Distance', '~14,700 ly'],
             ['Galactic l / b', '305.90° / −44.89°'],
             ['Mass', '~7 × 10⁵ M☉'],
             ['Age', '~13 Gyr'],
@@ -2573,13 +2574,13 @@ const CATALOG = [
     },
     {
         id: 'm13', name: 'M13 — Hercules Cluster', abbr: 'M13', type: 'Globular Cluster',
-        l: 59.01, b: 40.91, dist: 22200,
+        l: 59.01, b: 40.91, dist: 24200,   // 7.42 kpc, Vasiliev & Baumgardt 2021
         temp: 5000, spectral: 'G',
         color: 0xffddaa, size: 3.0,
         desc: 'The Great Globular Cluster in Hercules — the most prominent globular visible from the northern hemisphere. Target of the 1974 Arecibo Message broadcast. Contains ~300,000 stars.',
         props: [
             ['Type', 'Globular Cluster'],
-            ['Distance', '~22,200 ly'],
+            ['Distance', '~24,200 ly'],
             ['Galactic l / b', '59.01° / +40.91°'],
             ['Star count', '~300,000'],
             ['Age', '~11.65 Gyr'],
@@ -3777,14 +3778,14 @@ const CATALOG = [
     },
     {
         id: 'sag_dwarf', name: 'Sagittarius Dwarf Spheroidal', abbr: 'Sgr dSph', type: 'Tidally Disrupted Dwarf',
-        l: 5.6, b: -14.1, dist: 65_000,
+        l: 5.6, b: -14.1, dist: 87_000,   // 26.7 kpc — its core, M54, is at 85,700 ly in the same table
         isIntergalactic: true,
         temp: 4500, spectral: 'K',
         color: 0xddbb88, size: 2.6,
         desc: 'A dwarf spheroidal galaxy on the opposite side of the galactic centre from us, currently being torn apart by Milky Way tides. Its stripped stars form the Sagittarius Stream — a vast tidal arc looping over our galactic poles — used as a sensitive probe of the Milky Way’s dark matter halo.',
         props: [
             ['Type', 'Dwarf spheroidal galaxy (in disruption)'],
-            ['Distance', '~65,000 ly (20 kpc)'],
+            ['Distance', '~87,000 ly (26.7 kpc)'],
             ['Galactic l / b', '5.6° / −14.1°'],
             ['Mass', '~4 × 10⁸ M☉ (luminous component)'],
             ['Tidal stream', 'Sagittarius Stream — wraps galactic halo'],
@@ -4573,7 +4574,7 @@ window.__galaxyMap = {
     // Halo, globular clusters and the Sagittarius stream (what is drawn).
     outskirts: () => ({
         halo: galaxyHalo.userData.stars ?? null,
-        globulars: { n: globularClusters.geometry.attributes.position.count },
+        globulars: { n: globularClusters.geometry.attributes.position.count, ...globularClusters.userData.real },
         sgr: sgrStream ? { ...sgrStream.userData.stream, visible: sgrStream.visible, children: sgrStream.children.length } : null,
     }),
     clouds: () => ({
@@ -5524,27 +5525,35 @@ const galaxyHII = (function buildHIIRegions() {
 //  Real MW: ~150 clusters orbit in the halo, mass 10⁴–10⁶ M☉ each.
 // ══════════════════════════════════════════════════════════════════════════
 const globularClusters = (function buildGlobularClusters() {
-    const N = 80;
+    // THE REAL ONES: the Milky Way's 161 catalogued globular clusters at
+    // their measured positions (js/galaxy-outskirts-data.js, baked from
+    // Vasiliev & Baumgardt 2021 as galpy records it), through the page's own
+    // distance mapping. Until 2026-12-25 these were 80 random points. A
+    // cluster the catalogue already draws as its own object (ω Cen, 47 Tuc,
+    // M13 — same sky position) is left to that object. Their sizes and
+    // brightnesses are NOT in the table: the drawn diameter is a display
+    // choice, alike for all.
+    const mine = CATALOG.filter(c => /Globular/.test(c.type || '') && c.l != null);
+    const rows = GALAXY_OUTSKIRTS.globulars.rows.filter(([, l, b]) => !mine.some(c => {
+        const R = Math.PI / 180;
+        const cs = Math.sin(b * R) * Math.sin(c.b * R) + Math.cos(b * R) * Math.cos(c.b * R) * Math.cos((l - c.l) * R);
+        return cs > Math.cos(0.5 * R);
+    }));
+    const N = rows.length;
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
     const sz  = new Float32Array(N);
-    for (let i = 0; i < N; i++) {
-        // Concentrated toward the centre, as the real system is (half of the
-        // Milky Way's globulars lie within ~16 kly of it).
-        const r = 2500 + Math.pow(Math.random(), 2.2) * 60000;
-        const phi = Math.acos(2 * Math.random() - 1);
-        const th  = Math.random() * Math.PI * 2;
-        pos[i*3]   = r * Math.sin(phi) * Math.cos(th);
-        pos[i*3+1] = r * Math.cos(phi);
-        pos[i*3+2] = r * Math.sin(phi) * Math.sin(th);
-        // Old metal-poor — pale yellow
-        col[i*3]   = 0.96 + Math.random() * 0.04;
-        col[i*3+1] = 0.84 + Math.random() * 0.10;
-        col[i*3+2] = 0.58 + Math.random() * 0.16;
-        // Diameter in ly of the light drawn (a cluster's bright body is
-        // some tens of ly across, its outskirts a few hundred).
-        sz[i]      = 160 + Math.random() * 220;
-    }
+    rows.forEach(([name, l, b, d], i) => {
+        const p = intergalacticPos(l, b, d);
+        pos[i*3] = p.x; pos[i*3+1] = p.y; pos[i*3+2] = p.z;
+        // Old metal-poor — pale yellow (a seeded tint per cluster, display)
+        let h = 0; for (let k = 0; k < name.length; k++) h = (h * 31 + name.charCodeAt(k)) >>> 0;
+        const u = (h % 1000) / 1000;
+        col[i*3]   = 0.96 + u * 0.04;
+        col[i*3+1] = 0.84 + (1 - u) * 0.10;
+        col[i*3+2] = 0.58 + u * 0.16;
+        sz[i]      = 260;
+    });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
@@ -5588,6 +5597,7 @@ const globularClusters = (function buildGlobularClusters() {
     });
     const pts = new THREE.Points(geo, mat);
     pts.onBeforeRender = (r) => { mat.uniforms.uHalfH.value = r.getDrawingBufferSize(new THREE.Vector2()).y * 0.5; };
+    pts.userData.real = { n: N, inTable: GALAXY_OUTSKIRTS.globulars.rows.length };
     scene.add(pts);
     return pts;
 })();
@@ -8511,47 +8521,38 @@ function updateSstarPositions(dt) {
 //  along the arc to give visible "leading"/"trailing" segments.
 // ══════════════════════════════════════════════════════════════════════════
 const sgrStream = (function buildSgrStream() {
-    const sgrDwarf = CATALOG.find(s => s.id === 'sag_dwarf');
-    if (!sgrDwarf) return null;
-
-    // Orbital parameters of the Sgr dSph (rough — Law & Majewski 2010):
-    //   apocenter ~80 kpc, pericenter ~14 kpc, inclination ~85° to disk
-    const A   = 70_000;     // semi-major axis (ly) — slightly compressed
-    const B   = 38_000;     // semi-minor axis (ly)
-    const TILT_X = 1.45;    // ~83° tilt (almost polar)
-    const TILT_Z = 0.35;    // small in-plane rotation (orbital ascending node)
-
-    // The stream is drawn twice over: its STARS (points, a brightness range)
-    // and the unresolved light of the rest as a diffuse ribbon of puffs.
-    // Scatter across the stream is Gaussian (a uniform box drew a
-    // hard-edged band) and its two arms fade toward their ends.
-    const cxT = Math.cos(TILT_X), sxT = Math.sin(TILT_X);
-    const czT = Math.cos(TILT_Z), szT = Math.sin(TILT_Z);
+    // THE MEASURED TRACK: the stream's path on the sky with distance
+    // (js/galaxy-outskirts-data.js — Antoja et al. 2020 from Gaia RR Lyrae, as
+    // galstreams records it), through the page's own distance mapping. Until
+    // 2026-12-25 this was a tilted ellipse with typed axes. What is NOT
+    // measured here and is a display choice: the stream's WIDTH (the source
+    // gives none — SGR_SIGMA_DEG, from memory of a stream several degrees
+    // across) and how its stars are spread ALONG it (evenly by track point).
+    const T = GALAXY_OUTSKIRTS.sgrTrack.rows;
+    const SGR_SIGMA_DEG = 3.5;
+    const R = Math.PI / 180;
     const gauss = () => { const u = Math.max(Math.random(), 1e-9), v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-    const place = (out, k, phi, dr, dz) => {
-        const r = (A + dr) * Math.cos(phi);
-        const t = (B + dr) * Math.sin(phi);
-        const y0 = t * cxT - dz * sxT;
-        const z0 = t * sxT + dz * cxT;
-        out[k*3]   = r * czT - z0 * szT;
-        out[k*3+1] = y0;
-        out[k*3+2] = r * szT + z0 * czT;
+    // A point of the stream: a track point, moved a little on the sky and
+    // in distance.
+    const place = (out, k) => {
+        const f = Math.random() * (T.length - 1), i0 = Math.floor(f), w = f - i0;
+        const a = T[i0], b = T[i0 + 1];
+        let dl = b[0] - a[0]; if (dl > 180) dl -= 360; if (dl < -180) dl += 360;
+        const lat = a[1] + (b[1] - a[1]) * w + gauss() * SGR_SIGMA_DEG;
+        const lon = a[0] + dl * w + gauss() * SGR_SIGMA_DEG / Math.max(0.2, Math.cos(lat * R));
+        const d = (a[2] + (b[2] - a[2]) * w) * (1 + gauss() * 0.05);
+        const p = intergalacticPos(lon, Math.max(-89.9, Math.min(89.9, lat)), d);
+        out[k*3] = p.x; out[k*3+1] = p.y; out[k*3+2] = p.z;
     };
-    // Two arms: density peaks near phase 0.25 and 0.65 of the orbit.
-    const armPhase = () => (Math.random() < 0.55
-        ? [0.25 * Math.PI * 2, 0.30 * Math.PI]
-        : [0.65 * Math.PI * 2, 0.27 * Math.PI]);
 
-    const N = Math.round(2600 * lodScale);
+    const N = Math.round(3200 * lodScale);
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
     const lum = new Float32Array(N);
     for (let i = 0; i < N; i++) {
-        const [c, w] = armPhase();
-        const g = gauss();
-        place(pos, i, c + g * w * 0.55, gauss() * 2200, gauss() * 1500);
+        place(pos, i);
         const L = Math.pow(Math.random(), 8);
-        const tint = (0.36 + 0.64 * L) * Math.exp(-g * g * 0.35);
+        const tint = 0.36 + 0.64 * L;
         col[i*3]   = 1.00 * tint;
         col[i*3+1] = 0.90 * tint;
         col[i*3+2] = 0.66 * tint;
@@ -8559,51 +8560,26 @@ const sgrStream = (function buildSgrStream() {
     }
     const stars = starPoints(pos, col, lum, { alpha: 0.55, basePx: 1.0, gainPx: 2.2 });
 
-    const M = Math.round(520 * lodScale);
+    const M = Math.round(620 * lodScale);
     const gPos = new Float32Array(M * 3), gCol = new Float32Array(M * 3), gSz = new Float32Array(M);
     for (let i = 0; i < M; i++) {
-        const [c, w] = armPhase();
-        const g = gauss();
-        place(gPos, i, c + g * w * 0.55, gauss() * 1800, gauss() * 1200);
-        const f = Math.exp(-g * g * 0.5);
-        gCol[i*3] = 1.00 * f; gCol[i*3+1] = 0.86 * f; gCol[i*3+2] = 0.62 * f;
+        place(gPos, i);
+        gCol[i*3] = 1.00; gCol[i*3+1] = 0.86; gCol[i*3+2] = 0.62;
         gSz[i] = 5000 + Math.random() * 5000;
     }
-    const glow = cloudPoints(gPos, gCol, gSz, { alpha: 0.011, maxPx: 170 });
+    const glow = cloudPoints(gPos, gCol, gSz, { alpha: 0.010, maxPx: 170 });
 
     const pts = new THREE.Group();
     pts.add(glow, stars);
-    pts.userData.stream = { stars: N, puffs: M };
+    pts.userData.stream = { stars: N, puffs: M, trackPoints: T.length };
     scene.add(pts);
 
-    // Faint backbone line through the orbit (helps the eye trace the arc)
-    {
-        const linePts = [];
-        const cx = Math.cos(TILT_X), sx = Math.sin(TILT_X);
-        const cz = Math.cos(TILT_Z), sz_ = Math.sin(TILT_Z);
-        for (let i = 0; i <= 220; i++) {
-            const phi = (i / 220) * Math.PI * 2;
-            const r = A * Math.cos(phi);
-            const t = B * Math.sin(phi);
-            const x0 = r;
-            const y0 = t * cx;
-            const z0 = t * sx;
-            linePts.push(new THREE.Vector3(
-                x0 * cz - z0 * sz_,
-                y0,
-                x0 * sz_ + z0 * cz,
-            ));
-        }
-        // (in the stream's group, so the Sagittarius Stream switch hides it
-        // too — it used to stay on screen with the switch off)
-        pts.add(new THREE.Line(
-            new THREE.BufferGeometry().setFromPoints(linePts),
-            new THREE.LineBasicMaterial({
-                color: 0xddc086, transparent: true, opacity: 0.07,
-                depthWrite: false,
-            })
-        ));
-    }
+    // The track itself, faint (in the stream's group, so the Sagittarius
+    // Stream switch hides it too — the old orbit line stayed on screen).
+    pts.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(T.map(([l, b, d]) => intergalacticPos(l, b, d))),
+        new THREE.LineBasicMaterial({ color: 0xddc086, transparent: true, opacity: 0.07, depthWrite: false })
+    ));
 
     return pts;
 })();
