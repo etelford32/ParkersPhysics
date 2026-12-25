@@ -424,6 +424,31 @@ The page draws the tropics' upwelling and each pole's descent for three years
 against the run without seasons (dashed), with a now-line and a readout; the note's
 numbers are the runs' own.
 
+### W. The tsunami, computed — *built 2026-12-25*
+
+`js/chicxulub/tsunami.js` (PURE) replaces the sketched wave and the 1/r rule on the stage and adds Step 3⅔.
+
+- **Start**: the published hand-off (Range et al. 2022, 'search'): 1.5 km high, ~50 km wide, 220 km out, 10 min.
+  The first ten minutes stay a sketch between two published points (`earlyWave`).
+- **First half hour**: a 1-D nonlinear shallow-water solver (`createSWE`: MUSCL + hydrostatic reconstruction +
+  HLL, wet/dry, Manning) along lines out from the crater; the wave breaks and the bore destroys energy
+  (1.5 → 0.9 × 10²¹ J). Gated on a lake at rest, Stoker, Ritter, √(gd), 1/√r, Green's law.
+- **The planet**: its state at 30 min laid on a ¼° grid, 75° S–75° N (`createOcean`: C grid, forward–backward,
+  depth-following speed, walls at coasts), run 40 h over the **Scotese & Wright 2018 PaleoDEM** (CC BY 4.0, from
+  EarthByte; `scripts/build-chicxulub-paleodem.py`), the crater placed by the PALEOMAP rotations. Gated against the
+  1-D solver on the sphere (two implementations, one answer) and for a continent's shadow.
+- **Measured, nothing fitted**: Gulf crest at 1 h 320–690 m (published > 100 or > 300 m); far coasts typically
+  7 m, most 0–27 m, 38 % over 10 m (published > 10 m on most N Atlantic and S Pacific coasts); flow there
+  typically 1 m/s (published > 1 m/s); half of far coasts reached in 22 h, nine in ten in 33 h; 98.5 % of the sea
+  rose ≥ 1 m. **Not matched and recorded**: the ring holds ~370,000× the 2004 tsunami's energy on our reading;
+  the published figure is up to 30,000×.
+- **A first version was measured out**: one line of sight per bearing over the plate model's continental crust —
+  119 of 120 lines stopped at a Gulf coast, because that model has no shorelines. Hence the PaleoDEM and 2-D.
+- **Not modelled**: dispersion, rotation, breaking after 30 min, run-up on land (coasts are walls), sub-1° sea
+  floor. Next: a dispersive (Boussinesq) term; named coasts read off the map (Brazos, Tanis' seaway); run-up.
+- Also added: Step 4½, what the fossil record says happened to life (`LIFE_RECORD`: 6 rows 'search', 3 recalled),
+  set beside the effects the page computes. No biology is modelled.
+
 ### Q. The air's numbers, checked row by row — *done 2026-12-20*
 
 Every recalled number in the dust column and the latitude model now has its own row (`COLUMN_RECORD`, `ZONAL_RECORD`) with a

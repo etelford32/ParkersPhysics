@@ -233,8 +233,8 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       put roughly a tenth of that on the ground (recalled, not checked). It is mostly infrared: to the eye the sky would be a dull
       orange; it also lights the ground beneath it, on the night side too. <b>The pale band</b> moving out along the surface is the
       air blast, at the speed of sound, drawn as strong as its pressure (a rough figure this far beyond the law it comes from).
-      <b>The tsunami</b> is drawn as a wave at its real height: 1.5 km in the first 220 km, the published figure, falling with
-      distance after that. How wide the wave is, and the trough behind it, are drawn, not computed.
+      <b>The tsunami</b> on the local sea is computed (Step 3⅔), drawn at its real height, and on the planet the sea it has
+      crossed is coloured by the highest water, with the front as a bright edge. Its first ten minutes are a sketch between two published points.
       <span id="chx-air-rung"></span></p>
     <p class="chx-fine"><b>What is real here:</b> the body's size, speed, angle and bearing, the two crater sizes and depths, the time it
       takes to cross the air and to bury itself, where thrown-out rock is landing, and the peak ring's measured radius.
@@ -356,6 +356,31 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       against the antipode, the impact against a modern earthquake) are much firmer, because most of those coefficients cancel. The
       Deccan's position is the plate model's (Müller et al. 2019); its volume and dates are checked row by row in the table above. The "felt as" column is the Collins et al. (2005) scaling the rest of the page uses, which is an independent estimate
       and reads lower than the energy model.</p>
+  </section>
+
+  <section class="chx-panel chx-span" id="chx-tsu">
+    <div class="chx-step">Step 3⅔ · the sea</div>
+    <h2>The tsunami, run across the oceans of 66 million years ago
+      <small>The first ten minutes need a shock-physics code; we start where the published one handed over: a ring of water
+        1.5 km high, about 50 km wide, 220 km from the crater. Everything after that is computed here.</small></h2>
+    <div class="chx-tiles" id="chx-tsu-tiles"></div>
+    <h3 class="chx-h3">The wave leaving the crater <small>The sea surface along two lines out from the crater, at five moments.
+      Same axes in both. Over the deep north-east the hump leans forward into a wall of water; over the shallow south-west it
+      breaks almost at once and crawls.</small></h3>
+    <div class="chx-chart" id="chx-tsu-profile"></div>
+    <h3 class="chx-h3" id="chx-tsu-map-h">Where it went <small>Seen from above the crater (centre); north of 66 million years ago is up and the edge is
+      the far side of the planet. Land and sea are those of 66 million years ago. Colour is the highest water the run recorded
+      in 40 hours; the dark lines are where the front stood every three hours. Hover for the numbers.</small></h3>
+    <div class="chx-chart" id="chx-tsu-map" style="max-width:720px"><canvas id="chx-tsu-canvas" width="720" height="720" role="img" aria-label="Map of the highest tsunami wave in every sea 66 million years ago, centred on the crater, with lines showing where the front stood every three hours"></canvas></div>
+    <p class="chx-fine" id="chx-tsu-key"></p>
+    <h3 class="chx-h3">How fast it shrank <small>Highest water in the open sea (deeper than 1 km) against distance from the crater: the typical
+      value and the range most of the sea falls in, beside the simple rule Step 3 uses. The run falls well below the rule once
+      the wave leaves the Gulf: the rule knows nothing of coasts.</small></h3>
+    <div class="chx-chart" id="chx-tsu-chart"></div>
+    <h3 class="chx-h3">Against the published run <small>Range et al. 2022 ran full ocean models. Their numbers were read in search
+      results, not in the paper.</small></h3>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-tsu-check"><thead><tr><th>Quantity</th><th>This model</th><th>Published</th><th>Reading</th></tr></thead><tbody></tbody></table></div>
+    <p class="chx-fine" id="chx-tsu-note"></p>
   </section>
 
   <section class="chx-panel chx-span" id="chx-air">
@@ -480,6 +505,15 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     <div class="chx-chart" id="chx-climate"></div>
     <div class="chx-legend" id="chx-climate-legend"></div>
     <p class="chx-fine" id="chx-climate-note"></p>
+  </section>
+
+  <section class="chx-panel chx-span" id="chx-life">
+    <div class="chx-step">Step 4½ · life</div>
+    <h2>What it did to life
+      <small>This page models rock, water, air and light, not living things. Here is what the fossil record says, set beside the
+        physical effects computed above that bear on each line.</small></h2>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-life-record"><thead><tr><th>In the record</th><th>What was found</th><th>Checked?</th><th>What on this page bears on it</th><th>Where the figure comes from</th></tr></thead><tbody></tbody></table></div>
+    <p class="chx-fine" id="chx-life-note"></p>
   </section>
 
   <section class="chx-panel chx-span" id="chx-test">

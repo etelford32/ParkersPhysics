@@ -196,7 +196,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         fragmentHead: 'varying float vGlowK;',
         // the lining glows at its own temperature (glow.js meltTemperatureK), coloured by Planck's law, power as T^4 (capped for the display)
         fragmentEmissive: 'if (vGlowK > 1.0) { float gu = clamp((vGlowK - uBBRange.x) / (uBBRange.y - uBBRange.x), 0.0, 1.0); float gp = vGlowK / 3000.0; gp *= gp; gp = min(gp * gp, 6.0); totalEmissiveRadiance += texture2D(uBB, vec2(gu, 0.5)).rgb * gp * 1.4; }' });
-    // the sea also carries the tsunami's crest (scene-model.js tsunamiHeightKm), at true height
+    // the sea also carries the tsunami (scene-model.js tsunamiSurfaceKm: the shallow-water run), at true height
     air.applyAir(water.material, { ...RIPPLE, vertexHead: `${RIPPLE.vertexHead} attribute float aWave; attribute float aWaveSlope;`, vertexMove: 'transformed.y += aRip + aWave;',
         vertexNormal: 'objectNormal = normalize(objectNormal + (aRipSlope + aWaveSlope) * vec3(normalize(position.xz + vec2(1e-6)), 0.0).xzy);' });
     air.applyAir(globeMat);
@@ -238,6 +238,47 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const landMat = new THREE.MeshStandardMaterial({ color: LAND, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
     air.applyAir(landMat);
     const land = new THREE.Mesh(new THREE.BufferGeometry(), landMat); land.visible = false; scene.add(land);
+    // the computed tsunami on the planet (setTsunami): where each ray's water has been, coloured by the highest wave
+    // the run recorded there, and the front as a line. Positions, times and heights are the baked run's.
+    const [TSU_LO, TSU_MID, TSU_HI] = SM.TSUNAMI_RAMP.map((c) => new THREE.Color(c));
+    const tsuMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    tsuMesh.frustumCulled = false; tsuMesh.renderOrder = 1; tsuMesh.visible = false; scene.add(tsuMesh);
+    let tsu = null;
+    const TSU_BAND_S = 1500;      // cells the front crossed within this long are drawn brighter: the front (display)
+    function buildTsunami(d) {
+        const { nx, ny } = d, n = nx * ny, p = new Float32Array(n * 3), c = new Float32Array(n * 4), rgb = new Float32Array(n * 3), base = new Float32Array(n), idx = [], col = new THREE.Color();
+        for (let q = 0; q < n; q++) {
+            const v = ringPoint(d.dDeg[q] * Math.PI / 180, d.bDeg[q], 7);
+            p[3 * q] = v.x; p[3 * q + 1] = v.y; p[3 * q + 2] = v.z;
+            const sea = d.depthM[q] > 0 && d.arriveS[q] < Infinity, s = sea ? SM.tsunamiShow(d.maxM[q]) : 0;
+            if (s < 0.5) col.copy(TSU_LO).lerp(TSU_MID, s * 2); else col.copy(TSU_MID).lerp(TSU_HI, s * 2 - 1);
+            rgb[3 * q] = col.r; rgb[3 * q + 1] = col.g; rgb[3 * q + 2] = col.b; base[q] = sea ? 0.22 + 0.5 * s : 0;
+        }
+        for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx; i++) { const a = j * nx + i, b = j * nx + (i + 1) % nx; idx.push(a, b, a + nx, a + nx, b, b + nx); }
+        tsuMesh.geometry.dispose(); const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 4)); g.setIndex(idx); tsuMesh.geometry = g;
+        tsu = { ...d, n, rgb, base, key: null, wetCells: 0, frontCells: 0, tagAt: null };
+    }
+    function updateTsunami(t, tagAz) {
+        const on = !!tsu && S.tsunami && t > 0;
+        S.tsuWant = on;
+        if (!on) { tsuMesh.visible = false; return false; }
+        const key = Math.round(t);
+        if (tsu.key !== key) {
+            tsu.key = key;
+            const c = tsuMesh.geometry.attributes.color.array; let wet = 0, front = 0, best = -1, bd = 999;
+            for (let q = 0; q < tsu.n; q++) {
+                const a = tsu.arriveS[q], reached = a <= t && tsu.base[q] > 0, fresh = reached && t - a < TSU_BAND_S, f = fresh ? 0.6 : 0;
+                c[4 * q] = tsu.rgb[3 * q] + (1 - tsu.rgb[3 * q]) * f; c[4 * q + 1] = tsu.rgb[3 * q + 1] + (1 - tsu.rgb[3 * q + 1]) * f; c[4 * q + 2] = tsu.rgb[3 * q + 2] + (1 - tsu.rgb[3 * q + 2]) * f;
+                c[4 * q + 3] = reached ? (fresh ? 0.9 : tsu.base[q]) : 0;
+                if (reached) wet++;
+                if (fresh) { front++; const dd = Math.abs(((tsu.bDeg[q] - tagAz + 540) % 360) - 180); if (dd < bd) { bd = dd; best = q; } }
+            }
+            tsuMesh.geometry.attributes.color.needsUpdate = true; tsu.wetCells = wet; tsu.frontCells = front; tsu.tagAt = best;
+        }
+        tsuMesh.material.opacity = shadeDim < 1 ? 0.55 + 0.45 * shadeDim : 1;
+        return true;
+    }
     const coastLine = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#e2d6ad', transparent: true, opacity: 0.55, depthWrite: false }));
     coastLine.visible = false; scene.add(coastLine);
     const LAND_HOLE_DEG = SM.SCENE_RADIUS_KM / R_KM * 180 / Math.PI;   // the local scene has its own ground and sea
@@ -427,7 +468,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     scene.traverse((o) => { if (o.isSprite && o.userData.px) labels.push(o); });
 
     // ── state ────────────────────────────────────────────────────────────────
-    const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1, shake: !!quake, shaking: false, land: true, air: !!airOn };
+    const S = { t: -SM.APPROACH_S, exaggeration: 1, dirty: true, preset: 'approach', visible: true, frames: 0, light: 1, shake: !!quake, shaking: false, land: true, tsunami: true, air: !!airOn };
     const dim = new THREE.Color();
     const c3 = new THREE.Color();
     const field = SM.groundField(tl, vr, va), H = new Float64Array(nV);
@@ -538,14 +579,17 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         // water depth at the disc's edge, deep-water axis and opposite (the slope, read off what is drawn)
         S.deepNE = Lw[kNE] === Lw[kNE] ? Lw[kNE] - H[kNE] : 0; S.deepSW = Lw[kSW] === Lw[kSW] ? Lw[kSW] - H[kSW] : 0;
         // the tsunami: the kernel's crest, ring by ring (the wave is round), with its slope for the light
-        const crest = SM.tsunamiCrest(S.t), inScene = crest && crest.km < SM.SCENE_RADIUS_KM + 80;
-        S.wave = inScene ? crest : null;
+        const inScene = SM.tsunamiActive(S.t);
+        S.wave = inScene ? SM.tsunamiCrest(S.t) : null;
         if (inScene || waved) {
-            const wr = new Float32Array(RINGS + 1);
-            if (inScene) for (let i = 0; i <= RINGS; i++) wr[i] = SM.tsunamiHeightKm(crest, ringR[i]);
             const wa = aWave.array, ws = aWaveSlope.array;
-            for (let k = 1; k < nV; k++) { const i = 1 + Math.floor((k - 1) / SEGS), j = Math.min(RINGS, i + 1); wa[k] = wr[i]; ws[k] = (wr[j] - wr[i - 1]) / (ringR[j] - ringR[i - 1]); }
-            aWave.needsUpdate = aWaveSlope.needsUpdate = true; waved = !!inScene;
+            if (inScene) {
+                // the surface the solver gives at every vertex (each azimuth its own run), then its slope outward for the light
+                for (let k = 1; k < nV; k++) wa[k] = SM.tsunamiSurfaceKm(S.t, vr[k], va[k]);
+                for (let k = 1; k < nV; k++) { const i = 1 + Math.floor((k - 1) / SEGS), up = i < RINGS ? k + SEGS : k, dn = i > 1 ? k - SEGS : k; ws[k] = up === dn ? 0 : (wa[up] - wa[dn]) / (vr[up] - vr[dn]); }
+            } else { wa.fill(0); ws.fill(0); }
+            wa[0] = 0; ws[0] = 0;
+            aWave.needsUpdate = aWaveSlope.needsUpdate = true; waved = inScene;
         }
         wGeo.attributes.position.needsUpdate = true; wGeo.attributes.color.needsUpdate = true;
     }
@@ -708,11 +752,18 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         updateBlast(t);
         // the planet: fronts and the sky
         const fr = { ...SM.frontsAt(t), ...wavefrontsAt(t) };
+        const tsuOn = updateTsunami(t, FRONTS.find((f) => f.key === 'tsunami').az);
         for (const f of frontObjs) {
             const st2 = fr[f.key];
             // the surface waves pass through the antipode and come back: they are drawn for three passes, fading
             const pathKm = f.key === 'R' ? st2.pathKm : st2.km, delta = pathKm / R_KM;
-            const show = t > 0 && pathKm > 30 && (f.key === 'R' ? st2.orbit <= 3 : !st2.done);
+            let show = t > 0 && pathKm > 30 && (f.key === 'R' ? st2.orbit <= 3 : !st2.done);
+            if (f.key === 'tsunami' && tsuOn) {
+                // the computed run replaces the round estimate: the front is the bright edge of tsuMesh; the label rides it
+                f.line.visible = false; f.tag.visible = tsu.tagAt >= 0;
+                if (tsu.tagAt >= 0) f.tag.position.copy(ringPoint(tsu.dDeg[tsu.tagAt] * Math.PI / 180, tsu.bDeg[tsu.tagAt], 60));
+                continue;
+            }
             f.line.visible = show; f.tag.visible = show;
             if (!show) continue;
             f.line.material.opacity = f.key === 'R' ? 0.95 / st2.orbit : 0.95;
@@ -787,6 +838,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         graticule.material.opacity = Math.min(0.32, Math.max(0, (dCam - 500) / 4000)); graticule.visible = graticule.material.opacity > 0;
         halo.visible = !S.air && dCam > 6000; halo.material.opacity = Math.min(1, (dCam - 6000) / 6000) * shadeDim;
         rings.visible = dCam < 4000;
+        tsuMesh.visible = !!S.tsuWant && dCam > 1200;
         // the veil is drawn only from far enough out that it is not a ceiling over the local scene
         veil.visible = S.veil && S.veil.alpha > 0.005 && dCam > 2500; veilMat.uniforms.uOpacity.value = Math.min(1, (dCam - 2500) / 2500);
         for (const vr of vortexRings) { vr.line.visible = veil.visible && vr.V > 0.05; vr.line.material.opacity = (0.25 + 0.6 * (vr.V ?? 0)) * veilMat.uniforms.uOpacity.value; vr.tag.visible = vr.line.visible && vr.V > 0.3; }
@@ -814,6 +866,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         /** Lay the 66 Ma continents (data/chicxulub/paleo-map-66.json) on the globe; setLand(false) hides them (the browser control). */
         setPaleoMap(json) { buildLand(json); S.dirty = true; },
         setLand(on) { S.land = !!on; S.dirty = true; },
+        /** The planet-wide tsunami run on its output grid ({ nx, ny, dDeg, bDeg (stage frame), maxM, arriveS, depthM }); setTsunamiOn(false) puts the round estimate back (the browser control). */
+        setTsunami(d) { buildTsunami(d); apply(); S.dirty = true; },
+        setTsunamiOn(on) { S.tsunami = !!on; if (tsu) tsu.key = null; apply(); S.dirty = true; },
         /** test hook: where a point (distance°, bearing° from the crater at 66 Ma) lands on the canvas, in CSS px, and whether it faces the camera. */
         screenAt(dDeg, bDeg, lift = 4) {
             const v = ringPoint(dDeg * Math.PI / 180, bDeg, lift), n = v.clone().sub(centre).normalize(), toCam = camera.position.clone().sub(v).normalize();
@@ -846,6 +901,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 globe: { radius: globe.geometry.parameters.radius, y: globe.position.y, holeKm: globe.geometry.parameters.thetaStart * R_KM, shadows: renderer.shadowMap.enabled && sun.castShadow && ground.receiveShadow, tint: globeMat.color.r / OCEAN.r }, sun: sun.intensity,
                 ripple: (() => { let mx = 0; for (let i = 1; i <= RINGS; i++) mx = Math.max(mx, Math.abs((ringWave[i] ? rippleM(ringWave[i], S.t) : 0))); return mx; })(),
                 land: { ...landStats, on: S.land, visible: land.visible, coastVisible: coastLine.visible },
+                tsunami: { loaded: !!tsu, on: S.tsunami, visible: tsuMesh.visible, wetCells: tsu ? tsu.wetCells : 0, frontCells: tsu ? tsu.frontCells : 0, cells: tsu ? tsu.n : 0 },
                 sites: siteObjs.map((st) => ({ key: st.key, x: st.dot.position.x, y: st.dot.position.y, z: st.dot.position.z, lit: st.dot.scale.x > 200 })),
             };
         },

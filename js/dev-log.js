@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-tsunami', date: '2026-12-25', pr: null,
+      title: 'Chicxulub: the tsunami, computed across the oceans of 66 million years ago', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The impact’s tsunami is now run with the shallow-water equations instead of drawn: from the published wave ten minutes after impact, out across a reconstruction of the land and sea of the time.',
+      highlights: [
+          'A new step shows the wave leaving the crater: over deep water it leans forward into a wall of water, over the shallow shelf it breaks at once. The sea in the 3-D view moves the same way, so the ring stops being round.',
+          'A map of the whole planet as it was then shows the highest water in every sea and where the front stood every three hours. The wave bends round continents and squeezes through the seaway between the Americas.',
+          'What it gives, with nothing fitted: 300–700 m in the Gulf after an hour, typically 7 m against coasts an ocean away with four in ten over 10 m, and nine far coasts in ten reached within 33 hours. The published ocean-model run is shown beside each number.',
+          'One number does not match and the page says so: the starting wave holds about ten times the energy the published study quotes.',
+          'Left out, and stated: the spreading of short waves into a train, the Earth’s rotation, and flooding of land. Far heights therefore lean high.',
+          'Also new: what the fossil record says the impact did to life, line by line, each marked as checked or from memory. The page models no biology.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-air-and-glow', date: '2026-12-25', pr: null,
       title: 'Chicxulub: a real sky, a fireball coloured by its temperature, and the sky set glowing by falling rock', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

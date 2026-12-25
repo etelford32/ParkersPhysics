@@ -35,6 +35,7 @@ import {
 } from './impact-model.js';
 import { CRATER, CLIMATE_TARGETS, TARGET } from './observations.js';
 import { wavefrontsAt } from './seismic.js';
+import * as TS from './tsunami.js';
 
 const RAD = Math.PI / 180;
 
@@ -640,25 +641,46 @@ export function frontsAt(t) {
     };
 }
 /**
- * THE TSUNAMI AS A WAVE (2026-12-25). Where the crest is and how high are impact-model.js's own (`tsunamiAt`: the
- * published 1.5 km anchor out to 220 km, 1/r beyond; the front of `frontsAt`). Its SHAPE across the crest — a hump
- * with a trough behind it — and its width are a SKETCH (`WAVE.verified` false). Drawn at TRUE height: a wave
- * kilometres high needs no magnifying on a 900 km disc.
+ * THE TSUNAMI ON THE LOCAL SEA — COMPUTED (tsunami.js). After the published hand-off (10 min: a ring 1.5 km high,
+ * ~50 km wide, 220 km out) the wave is the shallow-water solver's, run along `LOCAL_WAVE.azimuths` lines over this
+ * scene's own sloping sea floor (`waterDepthKm`): fast and long-lived over the deep north-east, a slow bore over the
+ * shallow south-west — so the ring stops being round. Before the hand-off it is tsunami.js `earlyWave`, a SKETCH
+ * between the two published points. Each line knows nothing of its neighbours (no bending of the crest sideways).
+ * Drawn at TRUE height.
  */
-export const WAVE = Object.freeze({ verified: false, halfWidthKm: 14, troughFraction: 0.35, troughLagKm: 30, troughWidthKm: 22 });
-export function tsunamiCrest(t) {
-    const f = frontsAt(t).tsunami;
-    if (!(t > 0) || !(f.km > 0) || f.done) return null;
-    return { km: f.km, heightKm: tsunamiAt(f.km * 1000).heightM / 1000 };
+export const LOCAL_WAVE = Object.freeze({ azimuths: 12, fromKm: 100, toKm: 640, dsKm: 2, untilS: 2.5 * 3600, everyS: 30 });
+let localWaveCache = null;
+/** The runs (one per azimuth, clockwise from north, today's bearings), made on first use (~0.5 s). */
+export function localTsunami() {
+    if (localWaveCache) return localWaveCache;
+    const runs = [];
+    for (let a = 0; a < LOCAL_WAVE.azimuths; a++) {
+        const az = a * 2 * Math.PI / LOCAL_WAVE.azimuths;
+        runs.push(TS.runLine({ depthAt: (sM) => 1000 * waterDepthKm(sM / 1000, az), fromM: LOCAL_WAVE.fromKm * 1000, toM: LOCAL_WAVE.toKm * 1000, dsM: LOCAL_WAVE.dsKm * 1000, untilS: LOCAL_WAVE.untilS, everyS: LOCAL_WAVE.everyS }));
+    }
+    return (localWaveCache = { runs, endS: LOCAL_WAVE.untilS });
 }
-/** Height of the sea surface above its level (km) at distance r for a crest from tsunamiCrest. */
-export function tsunamiHeightKm(crest, rKm) {
-    if (!crest) return 0;
-    const x = (rKm - crest.km) / WAVE.halfWidthKm, y = (rKm - crest.km + WAVE.troughLagKm) / WAVE.troughWidthKm;
-    // (divided by its own value at the crest, so the crest stands at exactly the kernel's height despite the trough's tail)
-    const y0 = WAVE.troughLagKm / WAVE.troughWidthKm, at0 = 1 - WAVE.troughFraction * Math.exp(-y0 * y0);
-    return crest.heightKm * (Math.exp(-x * x) - WAVE.troughFraction * Math.exp(-y * y)) / at0;
+/** Is there a wave on the local sea at time t? */
+export function tsunamiActive(t) { return t > 0 && t < LOCAL_WAVE.untilS; }
+/** Height of the sea surface above its still level (km) at (r, az) and time t. */
+export function tsunamiSurfaceKm(t, rKm, az = SEA_FLOOR.axisDeg * RAD) {
+    if (!(t > 0) || t >= LOCAL_WAVE.untilS) return 0;
+    if (t < TS.SOURCE.timeS) { const e = TS.earlyWave(t); return TS.ringShape(rKm * 1000, { heightM: e.heightM, radiusKm: e.km, widthKm: e.widthKm }) / 1000; }
+    const { runs } = localTsunami(), n = runs.length, x = (((az / (2 * Math.PI)) % 1) + 1) % 1 * n, a0 = Math.floor(x) % n, f = x - Math.floor(x);
+    return ((1 - f) * TS.sampleLine(runs[a0], t, rKm * 1000) + f * TS.sampleLine(runs[(a0 + 1) % n], t, rKm * 1000)) / 1000;
 }
+/** Where the crest is and how high (km) along azimuth az at time t: the sketch before the hand-off, the run's own record after. */
+export function tsunamiCrest(t, az = SEA_FLOOR.axisDeg * RAD) {
+    if (!(t > 0) || t >= LOCAL_WAVE.untilS) return null;
+    if (t < TS.SOURCE.timeS) { const e = TS.earlyWave(t); return { km: e.km, heightKm: e.heightM / 1000, computed: false }; }
+    const { runs } = localTsunami(), n = runs.length, run = runs[Math.round((((az / (2 * Math.PI)) % 1) + 1) % 1 * n) % n];
+    const c = run.crest[Math.min(run.crest.length - 1, Math.round((t - run.times[0]) / LOCAL_WAVE.everyS))];
+    if (!(c.heightM > 1) || c.km > LOCAL_WAVE.toKm - 3 * LOCAL_WAVE.dsKm) return null;      // it has left the local sea
+    return { km: c.km, heightKm: c.heightM / 1000, computed: true };
+}
+/** The display stretch of a wave height and its colours (tsunami.js's own, handed on to the stage). */
+export const tsunamiShow = TS.waveShow;
+export const TSUNAMI_RAMP = TS.WAVE_RAMP;
 /**
  * THE AIR BLAST AS A SHOCK. Where it is (the speed of sound: `frontsAt`) and how strong (impact-model.js `airBlast`,
  * an order-of-magnitude law this far outside its calibration) are the kernels'. `show` is a DISPLAY stretch of the

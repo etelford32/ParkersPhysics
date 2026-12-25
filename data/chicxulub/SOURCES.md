@@ -93,3 +93,26 @@ CC BY-SA 4.0), read by `js/paleo/rotations.js` and written into
 the first input on the page read directly from its source's own files, not
 from memory or a search result. Its frame is the mantle's, not the spin
 axis's.
+
+## The sea floor and coasts at 66 Ma (the tsunami run)
+
+`data/chicxulub/paleodem-66.json.gz` is the 1° PALEOMAP PaleoDEM for the K–Pg
+boundary — Scotese, C. R. & Wright, N. (2018), *PALEOMAP Paleodigital
+Elevation Models (PaleoDEMS) for the Phanerozoic*, map 16 — with the rotation
+rows of the PALEOMAP 2016 plate model on the chain of the Yucatán block
+(plate 205), so `js/paleo/rotations.js` can place the crater in the grid's own
+frame. Both are **CC BY 4.0** (the collection's `License.txt`), fetched from
+EarthByte's server and sha256-pinned in `scripts/build-chicxulub-paleodem.py`
+(`--check`, needs h5py + numpy and the two archives or the network). The grid's
+node values are kept as published, rounded to whole metres.
+
+`data/chicxulub/tsunami-66.json` is DERIVED from it by
+`scripts/build-chicxulub-tsunami.mjs` (`--check`, ~3 min): the shallow-water
+run of `js/chicxulub/tsunami.js`. It carries the credit. Its frame is the
+PaleoDEM's (palaeomagnetic), not the mantle frame of the page's other 66 Ma
+positions; the two are lined up at the crater by how far the Yucatán block has
+turned (12.96° in PALEOMAP, 12.21° in Müller 2019).
+
+The wave's starting state is Range et al. 2022 as read in search results
+(`SOURCE` in tsunami.js; rows in `observations.js` `TSUNAMI`): 1.5 km high,
+220 km out, 10 min after impact, "about 50 km wide" (NOAA PMEL's summary).

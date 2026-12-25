@@ -253,9 +253,22 @@ test('one clock: marks jump the time, the camera follows the story, and the plan
     expect(s.W.view).toBe('planet'); expect(s.p.camera[1]).toBeGreaterThan(5000);
     expect(s.p.up).toEqual([0, 1, 0]);
     expect(s.p.fronts.P.visible).toBe(false);                         // P waves already right round the planet
-    expect(s.p.fronts.tsunami.visible).toBe(true); expect(s.p.fronts.blast.visible).toBe(true);
+    expect(s.p.fronts.blast.visible).toBe(true);
     const R = 6371, ang = (f) => Math.acos((f.y + R) / Math.hypot(f.x, f.y + R, f.z)) * R;
+    // the tsunami on the planet is the baked run (sea it has crossed, the front a bright edge); with it switched off
+    // the round estimate comes back at the kernel's distance — the control
+    await page.waitForFunction(() => { const p = window.__chicxulub.stage.probe().tsunami; return p.loaded && p.visible && p.wetCells > 0; }, null, { timeout: 60000 });
+    s = await snap();
+    expect(s.p.tsunami.visible).toBe(true); expect(s.p.tsunami.wetCells).toBeGreaterThan(2000); expect(s.p.tsunami.frontCells).toBeGreaterThan(20);
+    expect(s.p.tsunami.wetCells).toBeLessThan(s.p.tsunami.cells); expect(s.p.fronts.tsunami.visible).toBe(false);
+    await page.evaluate(() => window.__chicxulub.stage.setTsunamiOn(false));
+    await page.waitForFunction(() => !window.__chicxulub.stage.probe().tsunami.visible, null, { timeout: 30000 });   // (the stage applies a change on its next frame)
+    s = await snap();
+    expect(s.p.tsunami.visible).toBe(false); expect(s.p.fronts.tsunami.visible).toBe(true);
     expect(ang(s.p.fronts.tsunami) / s.fr.tsunami.km).toBeCloseTo(1, 2);
+    await page.evaluate(() => window.__chicxulub.stage.setTsunamiOn(true));
+    await page.waitForFunction(() => window.__chicxulub.stage.probe().tsunami.visible, null, { timeout: 30000 });
+    s = await snap();
     expect(ang(s.p.fronts.blast) / s.fr.blast.km).toBeCloseTo(1, 2);
     await expect(page.locator('#chx-stage-kv')).toContainText('P right round the planet');
     const bright = s.p.globe.tint;
@@ -652,11 +665,50 @@ test('the air: a blue sky, a glowing bowl, the fireball as a volume and the re-e
     // 5. the seismic ripple no longer rides in the ground's positions (it threw shadow bands): the centre vertex and the shape are the kernel's
     const rip = await page.evaluate(() => { const c = window.__chicxulub; c.stage.setAir(true); c.setStageTime(107); const p = c.stage.probe(); return { ripple: p.ripple, shaking: c.stage.state.shaking, centre: p.centreY, hole: c.SM.surfaceHeightKm(c.TL, 0, 107) }; });
     expect(rip.shaking).toBe(true); expect(rip.ripple).toBeGreaterThan(0.5); expect(rip.centre).toBeCloseTo(rip.hole, 3);
-    // 6. the tsunami is a wave on the sea at the kernel's crest and height, and the air blast a band at the kernel's front
+    // 6. the tsunami is the computed wave on the sea, at the run's crest and height (deep north-east axis), and the air blast a band at the kernel's front
     const wv = await page.evaluate(() => { const c = window.__chicxulub; c.setStageTime(900); const p = c.stage.probe(), cr = c.SM.tsunamiCrest(900), bs = c.SM.blastState(c.TL, 900); c.setStageTime(-5); const q = c.stage.probe(); return { p, cr, bs, before: q }; });
-    expect(wv.p.wave.km).toBeCloseTo(wv.cr.km, 6); expect(wv.p.wave.drawnMax).toBeGreaterThan(0.8 * wv.cr.heightKm); expect(wv.p.wave.drawnMax).toBeLessThan(1.05 * wv.cr.heightKm);
+    expect(wv.p.wave.km).toBeCloseTo(wv.cr.km, 6); expect(wv.cr.computed).toBe(true); expect(wv.p.wave.drawnMax).toBeGreaterThan(0.8 * wv.cr.heightKm); expect(wv.p.wave.drawnMax).toBeLessThan(1.1 * wv.cr.heightKm);
     expect(wv.p.blast.visible).toBe(true); expect(wv.p.blast.km).toBeCloseTo(wv.bs.km, 6); expect(wv.p.blast.show).toBeCloseTo(wv.bs.show, 6);
     expect(wv.before.wave).toBeNull(); expect(wv.before.blast.visible).toBe(false);
     await expect(page.locator('#chx-air-fine')).toContainText('upper bound');
     expect(errors).toEqual([]);
+});
+
+test('the tsunami: a computed wave, a map of every sea, and the record of life — and what the page says when the run does not load', async ({ page }) => {
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/chicxulub.html');
+    await page.waitForFunction(() => window.__chicxulub?.tsunami?.state === 'loaded', null, { timeout: 120000 });
+    await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
+    await expect(page.locator('#chx-tsu-tiles .chx-tile')).toHaveCount(5);
+    await expect(page.locator('#chx-tsu-check tbody tr')).toHaveCount(4);
+    await expect(page.locator('#chx-tsu-profile svg path')).toHaveCount(10);
+    await expect(page.locator('#chx-tsu-note')).toContainText('dispersion'); await expect(page.locator('#chx-tsu-note')).toContainText('Scotese');
+    // the page prints the baked run's own numbers
+    const sum = await page.evaluate(() => window.__chicxulub.tsunami.summary);
+    await expect(page.locator('#chx-tsu-check tbody tr').nth(2)).toContainText(`${Math.round(sum.farCoastOver10)} % over 10 m`);
+    // the map: the sea beside the crater is drawn in the wave's pale colour, land in grey, and a far sea in blue
+    const px = await page.evaluate(() => {
+        const cv = document.getElementById('chx-tsu-canvas'), g = cv.getContext('2d'), at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data.slice(0, 3));
+        let land = 0, wave = 0; const d = g.getImageData(0, 0, cv.width, cv.height).data;
+        for (let i = 0; i < d.length; i += 4) { if (d[i] === 86 && d[i + 1] === 84 && d[i + 2] === 72) land++; else if (d[i + 2] > 150) wave++; }
+        return { near: at(366, 352), land, wave, n: cv.width * cv.height };
+    });
+    expect(px.near[0]).toBeGreaterThan(200); expect(px.near[1]).toBeGreaterThan(200);          // pale yellow: hundreds of metres
+    expect(px.land / px.n).toBeGreaterThan(0.1); expect(px.wave / px.n).toBeGreaterThan(0.3);
+    await page.locator('#chx-tsu-canvas').hover({ position: { x: 150, y: 400 } });
+    await expect(page.locator('#chx-tip')).toContainText('of the crater');
+    // life: every line carries a badge; the checked ones outnumber the recalled
+    await expect(page.locator('#chx-life-record tbody tr')).toHaveCount(9);
+    expect(await page.locator('#chx-life-record .chx-badge.ok').count()).toBe(6);
+    await expect(page.locator('#chx-life-note')).toContainText('nothing here computes who dies');
+    expect(errors).toEqual([]);
+    // control: the run fails to load → the page says so, draws no map, and the stage keeps the round estimate
+    await page.route('**/data/chicxulub/tsunami-66.json', (r) => r.fulfill({ status: 404, body: 'no' }));
+    await page.goto('/chicxulub.html');
+    await page.waitForFunction(() => window.__chicxulub?.tsunami?.state === 'failed' && window.__chicxulub.stageReady, null, { timeout: 120000 });
+    await expect(page.locator('#chx-tsu-tiles')).toContainText('did not load');
+    await expect(page.locator('#chx-tsu-check tbody tr')).toHaveCount(1);
+    await expect(page.locator('#chx-tsu-profile svg path')).toHaveCount(10);                    // the local wave is computed in the page
+    const off = await page.evaluate(() => { const c = window.__chicxulub; c.setFollow(false); c.setStageTime(30000); c.stage.renderNow(); const p = c.stage.probe(); return { loaded: p.tsunami.loaded, ring: p.fronts.tsunami.visible }; });
+    expect(off.loaded).toBe(false); expect(off.ring).toBe(true);
 });

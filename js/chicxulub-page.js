@@ -17,7 +17,9 @@ import * as AT from './chicxulub/atmosphere.js';
 import * as GL from './chicxulub/glow.js';
 import * as DC from './chicxulub/dust-column.js';
 import * as DZ from './chicxulub/dust-zonal.js';
-import { PALEO_SITES } from './chicxulub/paleo-sites.js';
+import { PALEO_SITES, PALEO_BEARING_SHIFT_DEG } from './chicxulub/paleo-sites.js';
+import * as TS from './chicxulub/tsunami.js';
+import { azimuthal } from './chicxulub/paleo-map.js';
 
 const $ = (id) => document.getElementById(id);
 const INK = '#f3f5ff', INK2 = '#aab3cb', MUTED = '#8a93ad', GRID = 'rgba(255,255,255,.08)', SURFACE = '#0a0e1e';
@@ -325,6 +327,129 @@ function drawEjecta(rSel) {
       ${dots}</svg>`;
     $('chx-ejecta-note').textContent = 'Blue: debris thrown out along the ground-hugging blanket, thinning as the cube of distance. Orange: the fine layer that condensed from the vapour plume and settled everywhere, which the blanket law does not describe. White points are measured sections, plotted at today\'s distance from the crater — Haiti was closer 66 million years ago, which is part of why it sits above the curve.';
 }
+
+// ── step 3⅔: the tsunami ────────────────────────────────────────────────────
+const TSU = { run: null, state: 'loading', sum: null };
+const hm = (s) => (s == null ? '—' : s < 5400 ? `${Math.round(s / 60)} min` : `${fx(s / 3600, 1)} h`);
+const metres = (m) => (m == null ? '—' : m >= 1000 ? `${fx(m / 1000, 1)} km` : m >= 20 ? `${Math.round(m / 10) * 10} m` : `${fx(m, 0)} m`);
+function loadTsunami() {
+    return fetch('data/chicxulub/tsunami-66.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then((j) => { TSU.run = TS.decodeRun(j); TSU.sum = TSU.run.summary; TSU.state = 'loaded'; }, (e) => { TSU.state = 'failed'; console.warn('[chicxulub] tsunami run unavailable:', e?.message ?? e); })
+        .finally(() => { renderTsunami(); window.__chicxulub.tsunami = { state: TSU.state, summary: TSU.sum }; });
+}
+const rampRgb = TS.WAVE_RAMP.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
+function waveRgb(m) { const s = TS.waveShow(m), a = s < 0.5 ? rampRgb[0] : rampRgb[1], b = s < 0.5 ? rampRgb[1] : rampRgb[2], f = s < 0.5 ? s * 2 : s * 2 - 1; return a.map((x, i) => Math.round(x + (b[i] - x) * f)); }
+function renderTsunami() {
+    const local = SM.localTsunami(), e0 = local.runs.reduce((a, r) => a + r.energy0J, 0) / local.runs.length, sum = TSU.sum;
+    const t = (big, label, sub) => `<div class="chx-tile"><b>${big}</b><span>${label}</span><i>${sub}</i></div>`;
+    const tiles = [t(sci(e0) + ' J', 'in the wave at the hand-off', `${(e0 / FWD.energyJ * 100).toFixed(1)} % of the impact; ${sum ? `${Math.round(sum.energy30J / e0 * 100)} % of it left after 30 min of breaking` : 'the planet-wide run is loading'}`)];
+    if (sum) tiles.push(
+        t(metres(sum.oneHour.hiM), 'highest crest in the Gulf after one hour', `${metres(sum.oneHour.loM)}–${metres(sum.oneHour.hiM)} by direction`),
+        t(metres(sum.nearCoastM.mid), 'against a typical coast of the Gulf', `${metres(sum.nearCoastM.lo)}–${metres(sum.nearCoastM.hi)} for most of them`),
+        t(metres(sum.farCoastM.mid), 'against a typical coast an ocean away', `${metres(sum.farCoastM.lo)}–${metres(sum.farCoastM.hi)} for most; ${Math.round(sum.farCoastOver10)} % of them over 10 m`),
+        t(hm(sum.farCoastArriveS.most), 'to reach nine far coasts in ten', `half of them within ${hm(sum.farCoastArriveS.mid)}; ${Math.round(sum.seaReachedPct)} % of the sea rose a metre or more`));
+    else tiles.push(t('—', TSU.state === 'failed' ? 'the planet-wide run did not load' : 'loading the planet-wide run', 'the local wave below is computed in the page'));
+    $('chx-tsu-tiles').innerHTML = tiles.join('');
+    drawTsuProfile(local);
+    drawTsuMap(); drawTsuChart(); renderTsuCheck(e0);
+    $('chx-tsu-note').innerHTML = `<b>What is computed.</b> For the first half hour the wave is a kilometre high in a sea a few kilometres deep, so it is run with the full nonlinear shallow-water equations along 120 lines out from the crater: it steepens into a bore, and the bore destroys energy. Its state at 30 minutes is then laid on a grid of the whole ocean (¼°, 75° S to 75° N) and run for 40 hours: the wave's speed follows the depth, so it bends over the sea floor, goes round continents, squeezes through straits and bounces off coasts. Both solvers are checked against closed-form cases and against each other. <b>What is not.</b> The first ten minutes (a sketch between two published points); <b>dispersion</b> (real waves this short trail off into a train and lose height faster, so far heights here lean high); the Earth's rotation; breaking after the first half hour; and flooding of land: a coast is a wall, so "against a coast" is the water piled against that wall in a cell 28 km wide, not a run-up on a beach. The width of the starting ring (50 km, read as full width at half height) is our reading of one phrase. <b>Sea floor and coasts:</b> Scotese &amp; Wright 2018, PALEOMAP PaleoDEM at the K–Pg boundary, known at 1° (CC BY 4.0). It is a different reconstruction from the plate model the globe's continents come from; the two are lined up at the crater, so far coasts on the globe and in this run differ by a few degrees. Within 2.5° of the crater the stage's own sea is used.`;
+}
+function drawTsuProfile(local) {
+    const Wd = 900, H = 250, m = { l: 56, r: 12, t: 26, b: 38 }, gap = 34, pw = (Wd - m.l - m.r - gap) / 2, ph = H - m.t - m.b;
+    const n = local.runs.length, pick = [[Math.round(n * 45 / 360) % n, 'north-east: 2 km of water'], [Math.round(n * 225 / 360) % n, 'south-west: 100 m of water']];
+    const times = [600, 1200, 1800, 2700, 3600], R0 = 100, R1 = 640, Y0 = -400, Y1 = 1600;
+    const shade = (i) => `rgb(${[0, 1, 2].map((c) => Math.round(rampRgb[2][c] + (rampRgb[0][c] - rampRgb[2][c]) * i / (times.length - 1))).join(',')})`;
+    let out = '';
+    pick.forEach(([a, title], q) => {
+        const x0 = m.l + q * (pw + gap), x = (r) => x0 + pw * (r - R0) / (R1 - R0), y = (v) => m.t + ph * (1 - (v - Y0) / (Y1 - Y0)), run = local.runs[a];
+        out += [0, 500, 1000, 1500].map((v) => `<line x1="${x0}" x2="${x0 + pw}" y1="${y(v)}" y2="${y(v)}" stroke="${v ? GRID : 'rgba(255,255,255,.3)'}"/>${q ? '' : `<text x="${x0 - 8}" y="${y(v) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${v ? v.toLocaleString('en-US') + ' m' : 'sea level'}</text>`}`).join('');
+        out += [200, 300, 400, 500, 600].map((r) => `<text x="${x(r)}" y="${H - 20}" fill="${MUTED}" font-size="11" text-anchor="middle">${r}</text>`).join('');
+        out += `<text x="${x0 + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="11" text-anchor="middle">distance from the crater, km</text><text x="${x0}" y="14" fill="${INK}" font-size="12" font-weight="700">${title}</text>`;
+        times.forEach((tt, i) => {
+            let d = '', pk = [0, -1e9];
+            for (let r = R0 + 2; r <= R1 - 2; r += 2) { const v = TS.sampleLine(run, tt, r * 1000); if (v > pk[1]) pk = [r, v]; d += `${d ? 'L' : 'M'}${x(r).toFixed(1)} ${y(Math.max(Y0, Math.min(Y1, v))).toFixed(1)}`; }
+            out += `<path d="${d}" fill="none" stroke="${shade(i)}" stroke-width="2"><title>${Math.round(tt / 60)} min after impact: crest ${Math.round(pk[1])} m at ${pk[0]} km</title></path>`;
+            if (pk[1] > 30) out += `<text x="${x(pk[0])}" y="${y(Math.min(Y1, pk[1])) - 5}" fill="${INK2}" font-size="10" text-anchor="middle">${Math.round(tt / 60)} min</text>`;
+        });
+    });
+    $('chx-tsu-profile').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Sea surface height against distance at 10, 20, 30, 45 and 60 minutes, north-east and south-west of the crater">${out}</svg>`;
+}
+const TSU_MAP = { size: 720, maxDeg: 176, isoS: 3 * 3600 };
+function tsuCell(px, py) {
+    const run = TSU.run; if (!run) return null;
+    const c0 = TSU_MAP.size / 2, dx = px - c0, dy = c0 - py, d = Math.hypot(dx, dy) / (c0 - 6) * TSU_MAP.maxDeg;
+    if (d >= TSU_MAP.maxDeg) return null;
+    const b = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360, k = run.meta.crater66;
+    const [lat, lon] = TS.destination(k.latDeg, k.lonDeg, d, b), c = TS.cellAt(run, lat, lon);
+    return { d, b, c, lat, lon };
+}
+function drawTsuMap() {
+    const cv = $('chx-tsu-canvas'), ctx = cv.getContext('2d'), N = TSU_MAP.size, run = TSU.run;
+    ctx.fillStyle = SURFACE; ctx.fillRect(0, 0, N, N);
+    if (!run) { ctx.fillStyle = MUTED; ctx.font = '14px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(TSU.state === 'failed' ? 'The planet-wide run did not load.' : 'Loading the planet-wide run…', N / 2, N / 2); $('chx-tsu-key').textContent = ''; return; }
+    const img = ctx.createImageData(N, N), px = img.data, iso = new Int16Array(N * N).fill(-1);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const q = tsuCell(x + 0.5, y + 0.5); if (!q) continue;
+        const o = 4 * (y * N + x), c = q.c;
+        let rgb;
+        if (c < 0) rgb = [30, 32, 44];                                       // poleward of the run
+        else if (!(run.depthM[c] > 0)) rgb = [86, 84, 72];
+        else if (run.maxM[c] >= TS.WAVE_SHOW.loM) { rgb = waveRgb(run.maxM[c]); iso[y * N + x] = run.arriveS[c] < Infinity ? Math.floor(run.arriveS[c] / TSU_MAP.isoS) : 999; }
+        else { const s = Math.min(1, run.depthM[c] / 5000); rgb = [14 + 8 * (1 - s), 26 + 22 * (1 - s), 48 + 30 * (1 - s)]; }
+        px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = 255;
+    }
+    // where the front stood every three hours: a dark line wherever the arrival time crosses a multiple
+    for (let y = 0; y < N - 1; y++) for (let x = 0; x < N - 1; x++) {
+        const a = iso[y * N + x]; if (a < 0 || a === 999) continue;
+        const r = iso[y * N + x + 1], d = iso[(y + 1) * N + x];
+        if ((r >= 0 && r !== 999 && r !== a) || (d >= 0 && d !== 999 && d !== a)) { const o = 4 * (y * N + x); px[o] = px[o] * 0.35; px[o + 1] = px[o + 1] * 0.35; px[o + 2] = px[o + 2] * 0.4; }
+    }
+    ctx.putImageData(img, 0, 0);
+    const c0 = N / 2, sc = (c0 - 6) / TSU_MAP.maxDeg;
+    ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.fillStyle = INK2; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'left';
+    for (const km of [5000, 10000, 15000]) { const r = km * 1000 / TS.DEG_M * sc; ctx.beginPath(); ctx.arc(c0, c0, r, 0, 2 * Math.PI); ctx.stroke(); ctx.fillText(`${km.toLocaleString('en-US')} km`, c0 + 4, c0 - r - 3); }
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(c0, c0, 3, 0, 2 * Math.PI); ctx.fill(); ctx.fillText('crater', c0 + 6, c0 + 4); ctx.textAlign = 'center'; ctx.fillStyle = INK2; ctx.fillText('north (66 Ma)', c0, 14);
+    const box = (rgb) => `<span style="display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;background:rgb(${rgb.join(',')})"></span>`;
+    $('chx-tsu-key').innerHTML = `Highest water: ${[1, 3, 10, 30, 100, 300, 1000].map((m) => `${box(waveRgb(m))} ${metres(m)}`).join(' &nbsp; ')} &nbsp;·&nbsp; ${box([86, 84, 72])} land &nbsp; ${box([16, 30, 54])} sea that rose less than 1 m &nbsp; ${box([30, 32, 44])} beyond 75°, not run. Dark lines: where the front stood every 3 hours. Colour is on a log scale (display).`;
+}
+function drawTsuChart() {
+    const run = TSU.run;
+    if (!run) { $('chx-tsu-chart').innerHTML = ''; return; }
+    const Wd = 900, H = 280, m = { l: 60, r: 16, t: 14, b: 40 }, pw = Wd - m.l - m.r, ph = H - m.t - m.b, X0 = 200, X1 = 12000, Y0 = 0.3, Y1 = 3000;
+    const x = (km) => m.l + pw * Math.log(km / X0) / Math.log(X1 / X0), y = (v) => m.t + ph * (1 - Math.log(Math.max(Y0, Math.min(Y1, v)) / Y0) / Math.log(Y1 / Y0));
+    let out = [1, 10, 100, 1000].map((v) => `<line x1="${m.l}" x2="${m.l + pw}" y1="${y(v)}" y2="${y(v)}" stroke="${GRID}"/><text x="${m.l - 8}" y="${y(v) + 4}" fill="${MUTED}" font-size="11" text-anchor="end">${metres(v)}</text>`).join('');
+    out += [200, 500, 1000, 2000, 5000, 10000].map((km) => `<text x="${x(km)}" y="${H - 20}" fill="${MUTED}" font-size="11" text-anchor="middle">${km.toLocaleString('en-US')}</text>`).join('') + `<text x="${m.l + pw / 2}" y="${H - 4}" fill="${MUTED}" font-size="11" text-anchor="middle">distance from the crater, km</text>`;
+    let d = ''; for (let i = 0; i <= 80; i++) { const km = X0 * (X1 / X0) ** (i / 80), v = M.tsunamiAt(km * 1000).heightM; d += `${d ? 'L' : 'M'}${x(km).toFixed(1)} ${y(v).toFixed(1)}`; }
+    out += `<path d="${d}" fill="none" stroke="${INK2}" stroke-width="1.5" stroke-dasharray="5 5"/><text x="${x(7000)}" y="${y(M.tsunamiAt(7e6).heightM) - 8}" fill="${INK2}" font-size="11" text-anchor="middle">Step 3's rule: 1 ⁄ distance</text>`;
+    const pts = run.decay.filter((b) => b.km >= X0 && b.km <= X1 && b.mid > 0);
+    const band = pts.map((b, i) => `${i ? 'L' : 'M'}${x(b.km).toFixed(1)} ${y(b.hi).toFixed(1)}`).join('') + pts.slice().reverse().map((b) => `L${x(b.km).toFixed(1)} ${y(b.lo).toFixed(1)}`).join('') + 'Z';
+    out += `<path d="${band}" fill="${BLUE}" opacity=".22"/><path d="${pts.map((b, i) => `${i ? 'L' : 'M'}${x(b.km).toFixed(1)} ${y(b.mid).toFixed(1)}`).join('')}" fill="none" stroke="${BLUE}" stroke-width="2"/>`;
+    out += pts.map((b) => `<circle cx="${x(b.km)}" cy="${y(b.mid)}" r="9" fill="transparent" data-tip="${esc(`${b.km.toLocaleString('en-US')} km out, open sea deeper than 1 km\nhighest water: typically ${metres(b.mid)}\n(${metres(b.lo)}–${metres(b.hi)} for most of it)`)}"/>`).join('');
+    const lab = pts[Math.min(pts.length - 1, 6)];
+    if (lab) out += `<text x="${x(lab.km)}" y="${y(lab.lo) + 16}" fill="${INK}" font-size="11" text-anchor="middle">this run: typical (line) and most of the open sea (band)</text>`;
+    out += `<circle cx="${x(220)}" cy="${y(1500)}" r="5" fill="${SURFACE}" stroke="${INK}" stroke-width="2"><title>The published hand-off: 1.5 km at 220 km, 10 minutes after impact</title></circle><text x="${x(220) + 9}" y="${y(1500) - 6}" fill="${INK2}" font-size="11">published hand-off</text>`;
+    $('chx-tsu-chart').innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Highest water in the open sea against distance from the crater, with the 1 over distance rule">${out}</svg>`;
+}
+function renderTsuCheck(e0) {
+    const sum = TSU.sum, P = O.TSUNAMI, rows = [];
+    rows.push(['Energy, as a multiple of the 2004 Indian Ocean tsunami', `${Math.round(e0 / TS.TSUNAMI_2004_J.value / 1000).toLocaleString('en-US')},000× at 10 min${sum ? `; ${Math.round(sum.energy30J / TS.TSUNAMI_2004_J.value / 1000).toLocaleString('en-US')},000× at 30 min` : ''}`, `up to ${P.energyVs2004.value.toLocaleString('en-US')}×`,
+        'More here. A ring 1.5 km high and 50 km wide holds the first figure whatever happens later, so either "50 km wide" means something narrower than we read, or the 2004 figure we divide by (4.2 × 10¹⁵ J, from memory) is not theirs. Not tuned.']);
+    if (sum) {
+        rows.push(['Open-sea crest in the Gulf after one hour', `${metres(sum.oneHour.loM)}–${metres(sum.oneHour.hiM)}`, `more than ${P.gulfOneHourM.lo} m (one press release) or ${P.gulfOneHourM.hi} m (another)`, sum.oneHour.hiM > P.gulfOneHourM.lo ? 'Agrees in size.' : 'Lower here.']);
+        rows.push(['Water against coasts an ocean away', `${metres(sum.farCoastM.lo)}–${metres(sum.farCoastM.hi)}; ${Math.round(sum.farCoastOver10)} % over 10 m`, `more than ${P.farCoastsM.lo} m on most North Atlantic and South Pacific coasts`, sum.farCoastOver10 >= 50 ? 'Agrees: most far coasts over 10 m.' : 'Fewer far coasts reach 10 m here; our far coasts include every ocean, theirs two.']);
+        rows.push(['Fastest flow near those coasts', `${fx(sum.farCoastFlowMs.lo, 1)}–${fx(sum.farCoastFlowMs.hi, 1)} m/s`, `more than ${P.coastFlowMs.lo} m/s`, sum.farCoastFlowMs.mid > P.coastFlowMs.lo ? 'Agrees: fast enough to strip sea-floor sediment.' : 'Slower here on a typical coast.']);
+    }
+    $('chx-tsu-check').querySelector('tbody').innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('');
+}
+const bearingWord = (b) => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(b / 45) % 8];
+$('chx-tsu-canvas').addEventListener('mousemove', (ev) => {
+    const cv = ev.currentTarget, b = cv.getBoundingClientRect(), q = tsuCell((ev.clientX - b.left) / b.width * TSU_MAP.size, (ev.clientY - b.top) / b.height * TSU_MAP.size), run = TSU.run;
+    if (!q) { tip.hidden = true; return; }
+    const km = Math.round(q.d * TS.DEG_M / 1e4) * 10, c = q.c;
+    const what = c < 0 ? 'beyond 75°: not run' : !(run.depthM[c] > 0) ? 'land' : `sea ${Math.round(run.depthM[c] / 50) * 50} m deep\n${run.maxM[c] >= 0.5 ? `highest water ${metres(run.maxM[c])}` : 'rose less than half a metre'}${run.arriveS[c] < Infinity ? `, first rose a metre ${hm(run.arriveS[c])} after impact` : ''}${run.speedMs[c] > 0.05 ? `\nfastest flow ${fx(run.speedMs[c], 1)} m/s` : ''}`;
+    showTip(`${km.toLocaleString('en-US')} km ${bearingWord(q.b)} of the crater\n${what}`, ev.clientX, ev.clientY);
+});
+$('chx-tsu-canvas').addEventListener('mouseleave', () => { tip.hidden = true; });
 
 // ── step 3½: the earthquake and the volcanoes ───────────────────────────────
 // The PREM travel-time table costs ~0.4 s to build, once (the clock marks need it at load).
@@ -898,6 +1023,18 @@ function renderQuake() {
     const e = a.energy;
     $('chx-volc-note').textContent = `The heat the Deccan's lava carried — ${sci(e.deccanHeatJ)} J for about a million cubic kilometres — is ${fx(e.heatOverImpact, 0)}× the impact's whole energy and ${sci(e.heatOverIntercepted)}× what the surface waves delivered to a ${e.regionKm.toLocaleString('en-US')} km stretch of India. An impact cannot make a flood basalt; that heat came from a mantle plume. At most the shaking could have released magma the plume had already made. The crater did make its own lava: about ${Math.round(a.melt.craterKm3 / 100) * 100} km³ of melt in minutes, ${(a.melt.share * 100).toFixed(1)} % of the Deccan's volume.`;
 }
+function renderLife() {
+    const badge = (v) => v === 'search' ? '<span class="chx-badge ok" title="confirmed in a search result quoting the source; the paper itself was not read">checked · search</span>' : '<span class="chx-badge no" title="written from memory">unchecked</span>';
+    const soot = O.CLIMATE_TARGETS.find((r) => r.id === 'soot'), heat = GL.reentryPulse(5000);
+    const bears = {
+        dark: `Step 4: sunlight under 1 % for about ${soot.darkYears} years and ${soot.peakCoolingK} °C of cooling in the published soot run. Photosynthesis stops; whatever eats green plants or plankton starves first.`,
+        heat: `The stage's re-entry pulse: up to about ${Math.round(heat.peakWm2 / 1000)} kW/m² at the top of the air 5,000 km away for ${Math.round(heat.durationS / 60)} minutes (an upper bound). Shelter underground or under water is what that selects for.`,
+    };
+    $('chx-life-record').querySelector('tbody').innerHTML = O.LIFE_RECORD.map((r) =>
+        `<tr data-row="${r.id}"><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${badge(r.verified)}</td><td class="chx-fine">${r.bearsOn ? bears[r.bearsOn] : 'Nothing computed here: recovery over hundreds of thousands of years is beyond this page.'}</td><td class="chx-fine">${esc(r.evidence)}</td></tr>`).join('');
+    const n = O.LIFE_RECORD.filter((r) => r.verified === 'search').length;
+    $('chx-life-note').textContent = `${n} of ${O.LIFE_RECORD.length} lines were confirmed in a search result; the rest are from memory and say so. The links in the fourth column are our reading of which physical effect matters for which loss, not a model of it: nothing here computes who dies. The sea got a second blow this page does not model at all: acid from the sulfur and the carbon dioxide thrown into the air.`;
+}
 function renderRecord() {
     const badge = (v) => v === 'search' ? '<span class="chx-badge ok" title="confirmed in a search result quoting the source; the paper itself was not read">checked · search</span>' : '<span class="chx-badge no" title="written from memory">unchecked</span>';
     $('chx-deccan-record').querySelector('tbody').innerHTML = V.DECCAN_RECORD.map((r) =>
@@ -1127,6 +1264,15 @@ async function bootStage() {
         fetch('data/chicxulub/paleo-map-66.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
             .then((j) => { W.stage.setPaleoMap(j); W.landState = 'loaded'; }, (e) => { W.landState = 'failed'; console.warn('[chicxulub] 66 Ma map unavailable:', e?.message ?? e); })
             .finally(() => { renderStageText(); window.__chicxulub.landState = W.landState; });
+        // the tsunami run across the 66 Ma oceans (baked): a failed load keeps the round estimate on the globe and says so
+        loadTsunami().then(() => {
+            const run = TSU.run; if (!run) return;
+            // every cell's place on the stage's globe: its distance from the crater, and its bearing turned from the run's frame into the stage's
+            const n = run.nx * run.ny, dDeg = new Float32Array(n), bDeg = new Float32Array(n), k = run.meta.crater66, turn = PALEO_BEARING_SHIFT_DEG - run.meta.bearingShiftDeg;
+            for (let c = 0; c < n; c++) { const [d, b] = azimuthal(run.latS + (Math.floor(c / run.nx) + 0.5) * run.stepDeg, run.lon0 + (c % run.nx + 0.5) * run.stepDeg, k.latDeg, k.lonDeg); dDeg[c] = d; bDeg[c] = b + turn; }
+            W.stage.setTsunami({ nx: run.nx, ny: run.ny, dDeg, bDeg, maxM: run.maxM, arriveS: run.arriveS, depthM: run.depthM });
+            renderStageText();
+        });
     } catch (err) {
         console.warn('[chicxulub] 3-D stage unavailable:', err?.message ?? err);
         $('chx-stage').hidden = true; $('chx-stage').style.display = 'none'; $('chx-stage-fail').hidden = false;
@@ -1257,7 +1403,7 @@ $('chx-pair').addEventListener('pointerleave', () => { tip.hidden = true; });
 
 // ── evidence ────────────────────────────────────────────────────────────────
 const GROUPS = { crater: 'The crater', age: 'When', target: 'What it hit', iridium: 'The iridium layer', density: 'The body', type: 'What kind of body', trajectory: 'Trajectory', published: 'Published impactors', energy: 'Energy', ejecta: 'Debris', tsunami: 'The sea', volatiles: 'Into the air', climate: 'Climate-model results', extinction: 'Life' };
-const LABEL = { centre: 'Crater centre', rimDiameterKm: 'Outer rim', innerRimDiameterKm: 'Inner (topographic) rim', peakRingDiameterKm: 'Peak ring', transientCavityDiameterKm: 'Transient cavity', mohoUpliftKm: 'Mantle uplift', burialDepthKm: 'Buried under', ma: 'Age', season: 'Season', sedimentThicknessKm: 'Sediment cover', lithology: 'Rock', crustDensity: 'Crust density', waterDepthKm: 'Water depth', fluenceNgCm2: 'Global iridium', fluenceLowNgCm2: 'Global iridium (lower estimate)', nearCraterNgCm2: 'Iridium near the crater', abundanceNgG: 'Iridium in chondrites', density: 'Bulk density', angleDeg: 'Angle to the ground', fromAzimuthDeg: 'Came from', evidence: 'Asymmetry', joules: 'Impact energy', seismicMw: 'Earthquake magnitude', distal: 'Global layer', earlyWave: 'First wave', ringWave: 'Ring wave', gulfOpenOceanM: 'Gulf of Mexico', farCoastsM: 'Distant coasts', energyVs2004: 'Tsunami energy vs 2004', sulfurGt: 'Sulfur', co2Gt: 'Carbon dioxide', sootTg: 'Soot', fineDustTg: 'Fine dust', extinction: 'Species lost' };
+const LABEL = { ringWidthKm: 'Tsunami ring width at 10 min', gulfOneHourM: 'Tsunami in the Gulf after 1 h', coastFlowMs: 'Tsunami flow near far coasts', centre: 'Crater centre', rimDiameterKm: 'Outer rim', innerRimDiameterKm: 'Inner (topographic) rim', peakRingDiameterKm: 'Peak ring', transientCavityDiameterKm: 'Transient cavity', mohoUpliftKm: 'Mantle uplift', burialDepthKm: 'Buried under', ma: 'Age', season: 'Season', sedimentThicknessKm: 'Sediment cover', lithology: 'Rock', crustDensity: 'Crust density', waterDepthKm: 'Water depth', fluenceNgCm2: 'Global iridium', fluenceLowNgCm2: 'Global iridium (lower estimate)', nearCraterNgCm2: 'Iridium near the crater', abundanceNgG: 'Iridium in chondrites', density: 'Bulk density', angleDeg: 'Angle to the ground', fromAzimuthDeg: 'Came from', evidence: 'Asymmetry', joules: 'Impact energy', seismicMw: 'Earthquake magnitude', distal: 'Global layer', earlyWave: 'First wave', ringWave: 'Ring wave', gulfOpenOceanM: 'Gulf of Mexico', farCoastsM: 'Distant coasts', energyVs2004: 'Tsunami energy vs 2004', sulfurGt: 'Sulfur', co2Gt: 'Carbon dioxide', sootTg: 'Soot', fineDustTg: 'Fine dust', extinction: 'Species lost' };
 const UNIT = { rimDiameterKm: 'km', innerRimDiameterKm: 'km', peakRingDiameterKm: 'km', transientCavityDiameterKm: 'km', mohoUpliftKm: 'km', burialDepthKm: 'km', sedimentThicknessKm: 'km', waterDepthKm: 'km', crustDensity: 'kg/m³', fluenceNgCm2: 'ng/cm²', fluenceLowNgCm2: 'ng/cm²', nearCraterNgCm2: 'ng/cm²', density: 'kg/m³', angleDeg: '°', fromAzimuthDeg: '° bearing', joules: 'J', sulfurGt: 'Gt', co2Gt: 'Gt', sootTg: 'Tg', gulfOpenOceanM: 'm', farCoastsM: 'm', energyVs2004: '×' };
 function valueOf(r, key) {
     const u = UNIT[key] ? ` ${UNIT[key]}` : '', big = (n) => (Math.abs(n) >= 1e5 ? sci(n) : String(n));
@@ -1306,6 +1452,8 @@ bootStage();
 window.__chicxulub.C = C; window.__chicxulub.FIT = FIT; window.__chicxulub.LAB = LAB;
 buildLab(); renderLab();
 renderQuake();
+renderLife();
+setTimeout(renderTsunami, 0);      // (the local wave costs ~0.8 s to run: after first paint)
 renderAir();
 renderColumn();
 renderZonal();

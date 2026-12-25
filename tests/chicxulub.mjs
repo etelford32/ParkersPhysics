@@ -1186,15 +1186,140 @@ section('24. what glows (glow.js): Planck colours, the fireball, the re-entry he
     ok(/\$\{EARTH_SKY_GLSL\}/.test(airSrc) && !/const float ES_|ES_BETA_R\s*=/.test(airSrc) && !/impact-model|Math\.pow|\*\* ?0\.\d/.test(airSrc), 'stage-air.js interpolates EarthView\'s sky model (never retypes it) and has no power law of its own');
     ok((airSrc.match(/#include <tonemapping_fragment>/g) || []).length >= 3 && (airSrc.match(/#include <colorspace_fragment>/g) || []).length >= 2, 'every shader of the air ends in three\'s tone curve and output encode');
     ok(/from '\.\/glow\.js'/.test(stSrc) && /GL\.fireballTemperatureK/.test(stSrc) && /GL\.reentryProfile/.test(stSrc) && /GL\.meltTemperatureK/.test(stSrc), 'the stage takes every glow temperature and the re-entry flux from glow.js');
-    // the tsunami as a wave and the air blast as a shock (scene-model.js): where and how strong are impact-model.js's own
-    const cr = SMg.tsunamiCrest(900), fr9 = SMg.frontsAt(900);
-    ok(cr.km === fr9.tsunami.km && Math.abs(cr.heightKm * 1000 / IM.tsunamiAt(cr.km * 1000).heightM - 1) < 1e-12, `the drawn crest is the kernel's front and height (${cr.km.toFixed(0)} km out, ${(cr.heightKm * 1000).toFixed(0)} m at 15 min)`);
-    const far = SMg.tsunamiHeightKm(cr, cr.km + 200), behind = SMg.tsunamiHeightKm(cr, cr.km - SMg.WAVE.troughLagKm);
-    ok(Math.abs(SMg.tsunamiHeightKm(cr, cr.km) / cr.heightKm - 1) < 0.01 && Math.abs(far) < 1e-9 && behind < 0 && SMg.tsunamiCrest(-1) === null && SMg.tsunamiHeightKm(null, 100) === 0 && SMg.WAVE.verified === false, 'the wave peaks at the crest at the kernel\'s height, is flat ahead of it, has a trough behind; its shape is flagged a sketch');
+    // the air blast as a shock (scene-model.js): where and how strong are impact-model.js's own (the tsunami is §25)
     const b5 = SMg.blastState(TLg, 300), b30 = SMg.blastState(TLg, 1800), b10h = SMg.blastState(TLg, 36000);
     ok(Math.abs(b5.overpressurePa / IM.airBlast(TLg.energyJ, b5.km * 1000).overpressurePa - 1) < 1e-12 && Math.abs(b5.km / (IM.SOUND_SPEED * 300 / 1000) - 1) < 1e-12, 'the blast band sits at the speed of sound with impact-model.js\'s own overpressure');
     ok(b5.show >= b30.show && b30.show > b10h.show && b10h.show > 0 && !SMg.blastState(TLg, -1).visible && b10h.bandKm <= SMg.BLAST_SHOW.bandMaxKm, `it weakens as it spreads: drawn ${b5.show.toFixed(2)} → ${b30.show.toFixed(2)} → ${b10h.show.toFixed(2)} at 5 min, 30 min, 10 h (${(b10h.overpressurePa / 1000).toFixed(1)} kPa by then)`);
     console.log(`MEASURE reentry_peak_kw_5000km ${(p5.peakWm2 / 1000).toFixed(1)}`);
+}
+
+// ── 25 THE TSUNAMI, COMPUTED (tsunami.js) ───────────────────────────────────
+// The 1-D nonlinear solver against closed forms, the 2-D ocean solver against the 1-D one, the local wave on the
+// stage, and the baked planet-wide run (scripts/build-chicxulub-tsunami.mjs --check re-runs it: ~3 min, in CI-local).
+{
+    const TS = await import('../js/chicxulub/tsunami.js'), SMt = await import('../js/chicxulub/scene-model.js');
+    const fst = await import('node:fs'), zl = await import('node:zlib');
+    const g = TS.G;
+    // a sea at rest over a rough floor with an island stays at rest, in every geometry
+    {
+        const n = 300, bed = new Float64Array(n); for (let i = 0; i < n; i++) bed[i] = -1000 + 900 * Math.sin(i / 13) + (i > 150 && i < 170 ? 400 : 0);
+        let worst = 0, vol = 0;
+        for (const geo of ['planar', 'radial', 'sphere']) { const sm = TS.stillSea(TS.createSWE({ s0: 5e4, ds: 2000, n, bed, geometry: geo })), v0 = sm.volume(); for (let k = 0; k < 300; k++) sm.step(); for (let i = 0; i < n; i++) worst = Math.max(worst, Math.abs(sm.q[i])); vol = Math.max(vol, Math.abs(sm.volume() / v0 - 1)); }
+        ok(worst < 1e-6 && vol < 1e-12, `a sea at rest over a rough floor with an island stays at rest in all three geometries (largest flow ${worst.toExponential(1)} m²/s) and no water is made`);
+    }
+    // Stoker's dam break onto still water, and Ritter's onto a dry bed
+    {
+        const n = 2000, mk = (hr) => { const sm = TS.createSWE({ ds: 1, n, bed: new Float64Array(n), geometry: 'planar', inner: 'open' }); for (let i = 0; i < n; i++) sm.h[i] = i < 1000 ? 10 : hr; return sm; };
+        const sm = mk(1); sm.runTo(40);
+        let lo = 1, hi = 10; for (let k = 0; k < 80; k++) { const m = (lo + hi) / 2; if (2 * (Math.sqrt(g * 10) - Math.sqrt(g * m)) - (m - 1) * Math.sqrt(g * (m + 1) / (2 * m)) > 0) lo = m; else hi = m; }
+        const hm = (lo + hi) / 2, um = 2 * (Math.sqrt(g * 10) - Math.sqrt(g * hm)), shock = hm * um / (hm - 1);
+        let ix = 0; for (let i = 0; i < n; i++) if (sm.h[i] > (hm + 1) / 2) ix = i;
+        ok(Math.abs(sm.h[1150] / hm - 1) < 1e-3 && Math.abs(sm.q[1150] / sm.h[1150] / um - 1) < 1e-3 && Math.abs((ix + 0.5 - 1000) / 40 / shock - 1) < 5e-3, `Stoker's dam break: plateau ${sm.h[1150].toFixed(3)} m (exact ${hm.toFixed(3)}), bore speed ${((ix + 0.5 - 1000) / 40).toFixed(2)} m/s (exact ${shock.toFixed(2)})`);
+        const dr = mk(0); dr.runTo(30);
+        ok(Math.abs(dr.h[1000] / (40 / 9) - 1) < 0.01, `Ritter's dam break onto a dry bed: ${dr.h[1000].toFixed(3)} m at the dam (exact 4/9 of 10 m)`);
+    }
+    // a small wave: the long-wave speed, r^-1/2 spreading on a ring (none in a channel: the control), Green's law
+    {
+        const lin = (geometry) => TS.runLine({ depthAt: () => 4000, fromM: 20e3, toM: 3000e3, dsM: 2000, untilS: 600 + 12000, everyS: 600, manning: 0, geometry, source: { heightM: 1 }, keep: false });
+        const rad = lin('radial'), pla = lin('planar'), c = Math.sqrt(g * 4000), a = rad.crest[5], b = rad.crest[20];
+        ok(Math.abs(b.km / (220 + (rad.times[20] - 600) * c / 1000) - 1) < 5e-3, `a 1 m wave on 4 km of water runs at √(gd): ${b.km.toFixed(0)} km after ${(rad.times[20] / 3600).toFixed(1)} h`);
+        ok(Math.abs(b.heightM * Math.sqrt(b.km) / (a.heightM * Math.sqrt(a.km)) - 1) < 0.08 && pla.crest[20].heightM / pla.crest[5].heightM > 0.93, `on a ring it falls as 1/√r (${a.heightM.toFixed(3)} m at ${a.km.toFixed(0)} km → ${b.heightM.toFixed(3)} m at ${b.km.toFixed(0)} km); control: in a channel it keeps ${(pla.crest[20].heightM / pla.crest[5].heightM * 100).toFixed(0)} %`);
+        ok(rad.energyJ / rad.energy0J > 0.95, `and keeps ${(rad.energyJ / rad.energy0J * 100).toFixed(1)} % of its energy over 2 400 km (the scheme's own loss)`);
+        const dep = (s) => (s < 800e3 ? 4000 : s < 1600e3 ? 4000 - 3750 * (s - 800e3) / 800e3 : 250);
+        const gr = (ds) => { const r = TS.runLine({ depthAt: dep, fromM: 20e3, toM: 2000e3, dsM: ds, untilS: 600 + 16000, everyS: 600, manning: 0, geometry: 'planar', source: { heightM: 0.05 }, keep: false }), ix = (km) => Math.round((km * 1e3 - 20e3) / ds); return r.maxEta[ix(1620)] / r.maxEta[ix(520)]; };
+        const g2 = gr(2000), g1 = gr(1000);
+        ok(Math.abs(g1 / 2 - 1) < 0.08 && Math.abs(g1 - 2) < Math.abs(g2 - 2), `Green's law: from 4 km to 250 m of water the wave grows ×${g1.toFixed(2)} at 1 km cells (×${g2.toFixed(2)} at 2 km; exact ×2)`);
+    }
+    // the real wave: it breaks, and the bore destroys energy (a 1 m wave on the same sea does not: the control)
+    {
+        const big = TS.runLine({ depthAt: () => 1000, fromM: 100e3, toM: 900e3, dsM: 2000, untilS: 3600, everyS: 600, keep: false });
+        const fine = TS.runLine({ depthAt: () => 1000, fromM: 100e3, toM: 900e3, dsM: 1000, untilS: 3600, everyS: 600, keep: false });
+        const small = TS.runLine({ depthAt: () => 1000, fromM: 100e3, toM: 900e3, dsM: 2000, untilS: 3600, everyS: 600, source: { heightM: 1 }, manning: 0, keep: false });
+        const c1 = big.crest.at(-1), cf = fine.crest.at(-1);
+        ok(Math.abs(big.crest[0].heightM / TS.SOURCE.heightM - 1) < 0.01 && Math.abs(big.crest[0].km / TS.SOURCE.radiusKm - 1) < 0.02 && TS.SOURCE.verified === 'search', 'the run starts on the published hand-off: 1.5 km high, 220 km out, at 10 min');
+        ok(c1.heightM > 250 && c1.heightM < 600 && Math.abs(c1.heightM / cf.heightM - 1) < 0.05, `on 1 km of water the crest is ${c1.heightM.toFixed(0)} m at ${c1.km.toFixed(0)} km after an hour (${cf.heightM.toFixed(0)} m at half the cell size)`);
+        ok(big.energyJ / big.energy0J < 0.6 && small.energyJ / small.energy0J > 0.9, `the bore destroys energy: ${(big.energyJ / big.energy0J * 100).toFixed(0)} % left after 50 min; control: a 1 m wave keeps ${(small.energyJ / small.energy0J * 100).toFixed(0)} %`);
+        ok(c1.km > 220 + 3000 * Math.sqrt(g * 1000) / 1000, `and a wave this high outruns √(gd): ${c1.km.toFixed(0)} km against ${(220 + 3000 * Math.sqrt(g * 1000) / 1000).toFixed(0)} km`);
+        const w = (widthKm) => TS.runLine({ depthAt: () => 1000, fromM: 100e3, toM: 900e3, dsM: 2000, untilS: 3600, everyS: 600, source: { widthKm }, keep: false });
+        const half = w(25), twice = w(100);
+        ok(half.crest.at(-1).heightM < c1.heightM && twice.crest.at(-1).heightM > c1.heightM, `the ring's width matters: read as 25 km the hour-old crest is ${half.crest.at(-1).heightM.toFixed(0)} m, as 100 km ${twice.crest.at(-1).heightM.toFixed(0)} m (50 km: ${c1.heightM.toFixed(0)} m)`);
+        console.log(`MEASURE tsunami_energy_handoff_j ${big.energy0J.toExponential(2)}`);
+    }
+    // the sketch before the hand-off passes through both published points
+    {
+        const e1 = TS.earlyWave(TS.EARLY.timeS), e2 = TS.earlyWave(TS.SOURCE.timeS - 1e-6);
+        ok(Math.abs(e1.heightM / 4500 - 1) < 1e-9 && Math.abs(e2.heightM / TS.SOURCE.heightM - 1) < 1e-6 && Math.abs(e2.km / TS.SOURCE.radiusKm - 1) < 1e-6 && TS.earlyWave(-1) === null && TS.earlyWave(TS.SOURCE.timeS) === null && TS.EARLY.verified === false, 'before the hand-off the sketch passes through both published points (4.5 km at 2.5 min, 1.5 km at 10 min) and is flagged a sketch');
+    }
+    // the 2-D ocean solver: water kept, the same in every direction, and the same answer as the 1-D solver on the sphere
+    {
+        const step = 1, nx = 360, ny = 140, latS = -70, depth = new Float32Array(nx * ny).fill(4000), R = Math.PI / 180;
+        const lay = (o) => { for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const lat = latS + (j + 0.5) * step, lon = -180 + (i + 0.5) * step, sM = Math.acos(Math.min(1, Math.cos(lat * R) * Math.cos(lon * R))) / R * TS.DEG_M; if (o.wet[j * nx + i]) o.eta[j * nx + i] = Math.exp(-4 * Math.LN2 * (sM / 600e3) ** 2); } };
+        const o = TS.createOcean({ nx, ny, latS, stepDeg: step, depth, manning: 0 }); lay(o);
+        const v0 = o.volume(), e0 = o.energy(); o.begin(); o.runTo(6 * 3600);
+        ok(Math.abs(o.volume() / v0 - 1) < 1e-5 && Math.abs(o.energy() / e0 - 1) < 0.01 && o.clamped === 0, `the ocean solver keeps its water (${(o.volume() / v0 - 1).toExponential(1)}) and its energy (${((o.energy() / e0 - 1) * 100).toFixed(2)} %) over 6 h`);
+        const n = 1200, ds = 5000, sm = TS.stillSea(TS.createSWE({ s0: 0, ds, n, bed: new Float64Array(n).fill(-4000), geometry: 'sphere', inner: 'wall' }));
+        for (let i = 0; i < n; i++) sm.h[i] += Math.exp(-4 * Math.LN2 * (sm.s(i) / 600e3) ** 2);
+        const mx = new Float32Array(n); sm.runTo(6 * 3600, () => { for (let i = 0; i < n; i++) { const e = sm.h[i] - 4000; if (e > mx[i]) mx[i] = e; } });
+        let worst = 0, iso = 0; const got = [];
+        for (const km of [1500, 2500, 3500]) {
+            const d = km * 1e3 / TS.DEG_M, east = o.maxEta[Math.floor((0 - latS) / step) * nx + Math.floor(d + 180)], north = o.maxEta[Math.floor(d - latS) * nx + 180], one = mx[Math.round(km * 1e3 / ds - 0.5)];
+            worst = Math.max(worst, Math.abs(east / one - 1)); iso = Math.max(iso, Math.abs(east / north - 1)); got.push(`${km} km: ${east.toFixed(3)} / ${one.toFixed(3)} m`);
+        }
+        ok(worst < 0.15 && iso < 0.02, `two solvers, one answer: a hump spreading over the sphere, 2-D grid against 1-D ring (${got.join(', ')}); east and north agree to ${(iso * 100).toFixed(1)} %`);
+        // land is a wall: a continent in the way keeps its own cells dry and casts a shadow
+        const d2 = Float32Array.from(depth); for (let j = 40; j < 100; j++) for (let i = 200; i < 206; i++) d2[j * nx + i] = -100;
+        const w = TS.createOcean({ nx, ny, latS, stepDeg: step, depth: d2, manning: 0 }); lay(w); w.begin(); w.runTo(6 * 3600);
+        const behind = 70 * nx + 215, open = o.maxEta[behind];
+        let dry = true; for (let j = 40; j < 100; j++) for (let i = 200; i < 206; i++) if (w.eta[j * nx + i] !== 0 || w.maxEta[j * nx + i] !== 0) dry = false;
+        ok(dry && w.maxEta[behind] < 0.75 * open && w.maxEta[behind] > 0, `land is a wall and casts a shadow the wave bends into: behind a continent ${(w.maxEta[behind] / open * 100).toFixed(0)} % of the open-sea height, not zero`);
+        ok(TS.joinedDepth(1, 800, 3000) === 800 && TS.joinedDepth(6, 800, 3000) === 3000 && Math.abs(TS.joinedDepth((TS.JOIN.localDeg + TS.JOIN.farDeg) / 2, 800, 3000) - 1900) < 1e-9 && TS.JOIN.verified === false, 'the local sea and the PaleoDEM are joined smoothly between 2.5° and 5° (a choice, flagged)');
+        for (const m of [0.3, 7, 150, 1500]) if (Math.abs(TS.heightOf(TS.codeHeight(m)) / m - 1) > 0.03) ok(false, `height code round trip at ${m} m`);
+        ok(TS.codeHeight(0) === 0 && TS.heightOf(0) === 0 && TS.waveShow(TS.WAVE_SHOW.loM) === 0 && TS.waveShow(1e9) === 1, 'heights are stored to 3 % on a log scale; the display stretch is the kernel\'s');
+    }
+    // the wave on the stage's own sea
+    {
+        const loc = SMt.localTsunami(), ne = 45 * Math.PI / 180, sw = 225 * Math.PI / 180;
+        const before = SMt.tsunamiSurfaceKm(TS.SOURCE.timeS - 0.5, 220, ne), after = SMt.tsunamiSurfaceKm(TS.SOURCE.timeS + 0.5, 220, ne);
+        ok(Math.abs(before / after - 1) < 0.02 && Math.abs(after / 1.5 - 1) < 0.02, `the sketch meets the computed wave at the hand-off (${(before * 1000).toFixed(0)} m → ${(after * 1000).toFixed(0)} m at 220 km)`);
+        const a = SMt.tsunamiCrest(1800, ne), b = SMt.tsunamiCrest(1800, sw);
+        ok(a.computed && a.km > b.km + 5 && a.heightKm > b.heightKm, `it stops being round: at 30 min the crest is ${a.km.toFixed(0)} km out and ${(a.heightKm * 1000).toFixed(0)} m high over the deep north-east, ${b.km.toFixed(0)} km and ${(b.heightKm * 1000).toFixed(0)} m over the shallow south-west`);
+        ok(Math.abs(SMt.tsunamiSurfaceKm(1800, a.km, ne) / a.heightKm - 1) < 0.1 && SMt.tsunamiSurfaceKm(1800, a.km + 60, ne) === 0 || Math.abs(SMt.tsunamiSurfaceKm(1800, a.km + 60, ne)) < 1e-3, 'the surface the stage draws is the run\'s own: its crest where the record says, still water ahead of it');
+        ok(SMt.tsunamiCrest(-1) === null && SMt.tsunamiSurfaceKm(-1, 200) === 0 && !SMt.tsunamiActive(0) && SMt.tsunamiActive(900) && !SMt.tsunamiActive(SMt.LOCAL_WAVE.untilS + 1) && loc.runs.length === SMt.LOCAL_WAVE.azimuths, 'no wave before impact; the local runs end when the wave has left the scene');
+    }
+    // the baked planet-wide run
+    {
+        const json = JSON.parse(fst.readFileSync(new URL('../data/chicxulub/tsunami-66.json', import.meta.url), 'utf8')), run = TS.decodeRun(json), sum = run.summary;
+        const dem = JSON.parse(zl.gunzipSync(fst.readFileSync(new URL('../data/chicxulub/paleodem-66.json.gz', import.meta.url))));
+        const PRt = await import('../js/paleo/rotations.js'), PSt = await import('../js/chicxulub/paleo-sites.js'), PMt = await import('../js/chicxulub/paleo-map.js');
+        const today = PSt.PALEO_SITES.chicxulub.today, c = PRt.createModel(dem.rotations).reconstruct(today.latDeg, today.lonDeg, dem.meta.craterPlate, 66);
+        ok(Math.abs(c.lat - run.meta.crater66.latDeg) < 1e-3 && Math.abs(c.lon - run.meta.crater66.lonDeg) < 1e-3 && dem.meta.licence === 'CC BY 4.0' && /Scotese/.test(run.meta.credit), `the crater is placed in the PaleoDEM's own frame by the plate kernel (${c.lat.toFixed(2)}° N, ${(-c.lon).toFixed(2)}° W) and the file carries the credit`);
+        ok(Math.abs(run.meta.bearingShiftDeg - PSt.PALEO_BEARING_SHIFT_DEG) < 2, `two plate models agree on how far the block has turned: ${run.meta.bearingShiftDeg.toFixed(2)}° (PALEOMAP) against ${PSt.PALEO_BEARING_SHIFT_DEG.toFixed(2)}° (Müller 2019)`);
+        const at = (d, b) => TS.cellAt(run, ...TS.destination(c.lat, c.lon, d, b));
+        const cc = at(0.3, 45);
+        ok(run.depthM[cc] > 0 && run.arriveS[cc] <= TS.SOURCE.timeS && run.maxM[cc] > 1000, 'beside the crater the grid is sea, and its record includes the first half hour (the sketch and the 120 lines)');
+        // arrival times grow with distance, never faster than the deepest water allows
+        let n = 0, bad = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0; const cMax = Math.sqrt(g * 7000);
+        for (let q = 0; q < run.nx * run.ny; q++) {
+            if (!(run.depthM[q] > 0) || run.arriveS[q] === Infinity) continue;
+            const lat = run.latS + (Math.floor(q / run.nx) + 0.5) * run.stepDeg, lon = run.lon0 + (q % run.nx + 0.5) * run.stepDeg, d = PMt.azimuthal(lat, lon, c.lat, c.lon)[0] * TS.DEG_M;
+            if (d < 1000e3) continue;
+            n++; if (run.arriveS[q] < TS.SOURCE.timeS + (d - 300e3) / cMax - 120) bad++;
+            sx += d; sy += run.arriveS[q]; sxx += d * d; syy += run.arriveS[q] ** 2; sxy += d * run.arriveS[q];
+        }
+        const r = (n * sxy - sx * sy) / Math.sqrt((n * sxx - sx * sx) * (n * syy - sy * sy)), speed = (n * sxx - sx * sx) / (n * sxy - sx * sy);
+        ok(bad === 0 && r > 0.8 && speed > 120 && speed < 260, `over ${n} sea cells nothing arrives faster than the deepest water allows; arrival grows with distance (r ${r.toFixed(2)}) at ${speed.toFixed(0)} m/s overall`);
+        ok(run.decay[1].mid > 5 * run.decay.at(-1).mid && sum.energy30J < sum.energy10J && sum.energyEndJ < sum.energy30J && Math.abs(sum.energy30J / sum.energy30LinesJ - 1) < 0.15, `it shrinks with distance (${run.decay[1].mid} m at ${run.decay[1].km} km → ${run.decay.at(-1).mid} m at ${run.decay.at(-1).km} km) and loses energy; laying the 120 lines on the grid kept ${(sum.energy30J / sum.energy30LinesJ * 100).toFixed(0)} % of it`);
+        ok(sum.clamped === 0 && sum.seaReachedPct > 90 && sum.antipodeM > 0, `${sum.seaReachedPct} % of the sea rose a metre or more, the far side of the planet included (${sum.antipodeM} m)`);
+        // against the published run (read in search results): reported, not fitted
+        const P = (await import('../js/chicxulub/observations.js')).TSUNAMI;
+        ok(sum.oneHour.hiM > P.gulfOneHourM.lo && sum.oneHour.loM < 10 * P.gulfOneHourM.hi, `HELD OUT: the Gulf crest after an hour is ${sum.oneHour.loM}–${sum.oneHour.hiM} m (published: more than ${P.gulfOneHourM.lo} or ${P.gulfOneHourM.hi} m)`);
+        ok(sum.farCoastM.hi > P.farCoastsM.lo && sum.farCoastFlowMs.hi > P.coastFlowMs.lo, `HELD OUT: far coasts ${sum.farCoastM.lo}–${sum.farCoastM.hi} m, ${sum.farCoastOver10} % over 10 m, flow to ${sum.farCoastFlowMs.hi} m/s (published: more than 10 m and 1 m/s on most North Atlantic and South Pacific coasts)`);
+        ok(sum.energy10J / TS.TSUNAMI_2004_J.value > 5 * P.energyVs2004.value && TS.TSUNAMI_2004_J.verified === false, `RECORDED, not tuned: the hand-off ring holds ${Math.round(sum.energy10J / TS.TSUNAMI_2004_J.value / 1000)},000× the 2004 tsunami (our recalled 4.2e15 J); the published figure is up to ${P.energyVs2004.value.toLocaleString('en-US')}×`);
+        const stSrc = fst.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8'), pgSrc = fst.readFileSync(new URL('../js/chicxulub-page.js', import.meta.url), 'utf8');
+        ok(!/tsunami\.js/.test(stSrc) && /SM\.tsunamiSurfaceKm/.test(stSrc) && /TSU\.run\.summary/.test(pgSrc) && !/createOcean|createSWE/.test(pgSrc), 'the stage draws the kernel\'s surface and the page prints the baked run\'s own numbers (neither solves anything)');
+        console.log(`MEASURE tsunami_gulf_1h_m ${sum.oneHour.hiM}`);
+        console.log(`MEASURE tsunami_far_coast_median_m ${sum.farCoastM.mid}`);
+    }
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);

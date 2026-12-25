@@ -38,6 +38,7 @@ on:
       - 'data/paleo/**'
       - 'tests/paleo-rotations.mjs'
       - 'scripts/build-chicxulub-paleo.mjs'
+      - 'scripts/build-chicxulub-tsunami.mjs'   # (its --check re-runs the ocean: ~3 min, run by hand after a kernel change)
       - 'scripts/build-chicxulub-paleo-map.mjs'
       - 'data/chicxulub/**'
       - 'js/deep-time/**'
