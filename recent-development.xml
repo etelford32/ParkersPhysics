@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Galaxy Map: the measured Milky Way, and smooth travel through it</title>
+      <link>https://parkersphysics.com/recent-development.html#galaxy-map-measured-milky-way</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#galaxy-map-measured-milky-way</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;The Galaxy Map’s spiral arms, globular clusters and Sagittarius stream are now drawn from published measurements, the galaxy’s glow is a 3D volume, and flights between scales are smooth.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The spiral arms are the ones fitted to about 200 measured star-forming regions. They now wind the right way round; the old ones were a mirror image. Stretches beyond the measurements are drawn fainter, and a switch shows the measured sources and which parts of each arm are extrapolated.&lt;/li&gt;&lt;li&gt;All 161 catalogued globular clusters sit at their measured positions, and the Sagittarius stream follows its measured track through the dwarf galaxy it is being pulled from. That check moved the dwarf itself: it had been placed 25% too near.&lt;/li&gt;&lt;li&gt;Edge-on, the galaxy is a lit disc with a bulge and a dark dust lane. Nebulae, the Fermi lobes and the Magellanic Stream are soft clouds instead of dots.&lt;/li&gt;&lt;li&gt;Flying between scales no longer lurches, the destination lands clear of the panels, and star names are readable and do not pile up.&lt;/li&gt;&lt;li&gt;Twelve bugs are fixed, among them three display switches that did nothing and panels that covered each other’s buttons.&lt;/li&gt;&lt;li&gt;Where the measurements stop, the map guesses and says so: the far side of the disc is extrapolated, and brightness everywhere is a display choice.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/galactic-map.html&quot;&gt;Open Galaxy&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Solar Flux Rope Simulator: its odds are now locked every day and checked against what arrived</title>
       <link>https://parkersphysics.com/recent-development.html#flux-rope-odds-record</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#flux-rope-odds-record</guid>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;The Chicxulub page now follows the impact&amp;#39;s earthquake, a magnitude 10 event larger than any ever recorded, across the planet, and asks whether it could have triggered the volcanoes erupting in India at the time. The volcano question is left open: the page shows what each explanation needs and what the numbers say, without declaring a winner.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;In the 3-D view, the P waves, S waves and slower surface waves now cross the planet as three rings. The surface waves squeeze together on the far side about an hour and a half after impact and come back. In the crater view a ripple crosses the ground at the computed size, magnified ×1000 (the view says so).&lt;/li&gt;&lt;li&gt;Where the Deccan Traps were 66 million years ago, from the plate model: 129° from the crater, 51° short of the point opposite it. The waves focused there and shook about seven times harder than the Deccan felt, so &amp;quot;the shock focused on the far side&amp;quot; does not fit them.&lt;/li&gt;&lt;li&gt;How hard the Deccan shook: roughly what a magnitude 9 earthquake does 3,100 km away. Nowhere on Earth felt less than about a tenth of a megapascal of passing stress.&lt;/li&gt;&lt;li&gt;An energy budget: the heat carried by the Deccan&amp;#39;s lava was about seven times the whole impact and a hundred million times the wave energy that reached India. An impact cannot make a flood basalt; at most it could have released magma that was already there. The eruptions had also begun some 300,000 years before the impact.&lt;/li&gt;&lt;li&gt;At Tanis, North Dakota, the ground shook about 14 minutes after impact, before the first debris fell at 17 minutes. That is the order in which the site&amp;#39;s river deposit has been read.&lt;/li&gt;&lt;li&gt;The marks under the time slider can all be clicked now. Two of them, &amp;quot;debris&amp;quot; and &amp;quot;blast&amp;quot;, were covered by their neighbours and could not be clicked before.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth-interior.html&quot;&gt;Open Inner Earth (the seismic model)&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>The Moon page now uses JPL&#39;s own Moon: exact distance, phase and libration</title>
-      <link>https://parkersphysics.com/recent-development.html#moon-de440</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#moon-de440</guid>
-      <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Solar System</category>
-      <description>&lt;p&gt;The Moon page&amp;#39;s distance, phase, the sunrise line and the tilt of the face toward Earth now come from JPL&amp;#39;s DE440 ephemeris for 2025 to 2035, instead of a short textbook formula. The formula was up to 478 km off in distance and missed the Moon&amp;#39;s real wobble on its axis.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The libration (how much of the far side peeks over the edge) now includes the Moon&amp;#39;s physical wobble, not only the geometric part, because it is read from the Moon&amp;#39;s actual orientation as JPL models it.&lt;/li&gt;&lt;li&gt;The data is copied unchanged from JPL&amp;#39;s published ephemeris files and checked against JPL&amp;#39;s own test values, and against a second, independent reading of the same ephemeris to a few hundredths of a millimetre.&lt;/li&gt;&lt;li&gt;The sources list at the bottom of the page says which model drew what you see. Outside 2025–2035 the page falls back to the formula and says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/moon.html&quot;&gt;Open The Moon&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/orbit-precision.html?mode=live&quot;&gt;Open Orbit Precision Lab, live&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>
