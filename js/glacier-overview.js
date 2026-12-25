@@ -29,9 +29,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EarthGlacierLayer, STATE_STYLE, SUMMARY_URL, INDEX_URL } from './earth-glacier-layer.js';
-import { IceSheetLayer, RAMP_MAX, rampPos } from './glacier-ice-sheets.js';
+import { IceSheetLayer, RAMP_MAX, rampPos, iceRampColor } from './glacier-ice-sheets.js';
 import { fmtArea } from './ice-sheet-flow.js';
-import { rampColor } from './glacier-flowmap.js';
 import * as M from './glacier-overview-model.js';
 
 const FOV = 32, MIN_DIST = 1.14, MAX_DIST = 9, FOCUS_FRAC = 0.7;   // a selected glacier is framed at 0.7 of the whole-Earth distance for this frame's shape
@@ -41,8 +40,8 @@ const HOME = { lat: 38, lon: -52 };  // opens on the North Atlantic: Alaska to t
 // Named views: where the camera stands (over lat/lon) and how close, as a share of the whole-Earth distance.
 const VIEWS = {
     earth: { label: 'Whole Earth', frac: 1 },
-    arctic: { label: 'Greenland', lat: 72, lon: -40, frac: 0.66 },
-    antarctica: { label: 'Antarctica', lat: -89.2, lon: 0, frac: 0.64 },      // stood just off the pole on the Greenwich meridian, which then runs up the screen as on Antarctic maps
+    arctic: { label: 'Greenland', lat: 72, lon: -40, frac: 0.6 },
+    antarctica: { label: 'Antarctica', lat: -89.2, lon: 0, frac: 0.66 },      // stood just off the pole on the Greenwich meridian, which then runs up the screen as on Antarctic maps
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const GLYPH = { faster: '▲', slower: '▼', normal: '●', undetectable: '○', unknown: '○' };
@@ -50,14 +49,19 @@ const GLYPH = { faster: '▲', slower: '▼', normal: '●', undetectable: '○'
 const CSS = `
 #gw-overview .gw-go-wrap { display:flex; flex-direction:column; gap:10px; } #gw-overview .gw-go-wrap > * { margin:0; min-width:0; }
 #gw-overview .gw-go-grid { display:grid; grid-template-columns:minmax(0, 1fr) 340px; gap:12px; }
-#gw-go-globe { position:relative; height:clamp(400px, 66vh, 760px); border-radius:10px; overflow:hidden; border:1px solid var(--gw-line);
+#gw-go-globe { position:relative; height:clamp(400px, 60vh, 760px); border-radius:10px; overflow:hidden; border:1px solid var(--gw-line);
   background:radial-gradient(ellipse at 50% 46%, #0d1a33 0%, #060b17 58%, #03060d 100%); }
 #gw-go-globe canvas { display:block; width:100%; height:100%; touch-action:none; cursor:grab; }
 #gw-go-globe canvas.gw-go-hit { cursor:pointer; }
 #gw-go-tools { z-index:4; top:10px; right:10px; display:flex; gap:6px; flex-wrap:wrap; padding:5px; justify-content:flex-end; max-width:calc(100% - 20px); }
-#gw-go-legend { left:10px; bottom:10px; padding:8px 10px; max-width:min(440px, calc(100% - 20px)); line-height:1.6; }
+#gw-go-legend { display:flex; flex-wrap:wrap; gap:8px 28px; align-items:flex-start; padding:8px 12px; border:1px solid var(--gw-line); border-radius:9px; background:rgba(20,30,52,.35); color:var(--gw-ink-2); font-size:.72rem; line-height:1.6; }
+#gw-go-legend:empty { display:none; }
+#gw-go-legend > div { min-width:0; flex:0 1 auto; }
 #gw-go-legend b { color:var(--gw-ink); }
-#gw-go-legend canvas { display:block; width:200px; max-width:100%; height:8px; border-radius:2px; margin:4px 0 2px; }
+#gw-go-legend small { color:var(--gw-ink-3); font-size:inherit; }
+#gw-go-legend canvas { display:block; width:220px; max-width:100%; height:9px; border-radius:2px; margin:4px 0 2px; }
+#gw-go-legend .tk { display:flex; justify-content:space-between; width:220px; max-width:100%; font-variant-numeric:tabular-nums; }
+#gw-go-legend i.hatch { display:inline-block; width:14px; height:9px; margin-right:5px; border-radius:2px; background:repeating-linear-gradient(135deg, #8f9eb3 0 3px, #5c6b85 3px 5px); }
 .gw-go-seg { display:inline-flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
 #gw-go-stats { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; }
 .gw-go-stat { text-align:left; font:inherit; color:var(--gw-ink-2); background:rgba(20,30,52,.5); border:1px solid var(--gw-line); border-radius:9px; padding:8px 11px; cursor:pointer; min-height:44px; min-width:0; font-size:.7rem; line-height:1.45; }
@@ -73,7 +77,7 @@ const CSS = `
 #gw-go-card { z-index:4; top:10px; left:10px; padding:10px 12px; width:min(300px, calc(100% - 20px)); line-height:1.5; font-size:.74rem; }
 #gw-go-card[hidden], #gw-go-tip[hidden], #gw-go-mark[hidden] { display:none; }
 #gw-go-card b.n { display:block; color:var(--gw-ink); font-size:.92rem; }
-#gw-go-card .s { display:block; margin:5px 0 2px; font-weight:600; }
+#gw-go-card .s { display:block; margin:5px 0 2px; font-weight:600; } #gw-go-card .ph { display:none; color:var(--gw-ink); }
 #gw-go-card .big { color:var(--gw-ink); font-size:1.1rem; font-weight:700; }
 #gw-go-card button { margin-top:8px; width:100%; justify-content:center; border-color:rgba(143,211,255,.5); color:var(--gw-accent); }
 #gw-go-tip { position:absolute; z-index:3; pointer-events:none; background:rgba(4,8,16,.95); border:1px solid var(--gw-line); border-radius:6px; padding:6px 9px;
@@ -82,7 +86,7 @@ const CSS = `
 #gw-go-mark { position:absolute; left:0; top:0; pointer-events:none; z-index:2; }
 #gw-go-mark::before { content:''; position:absolute; left:-15px; top:-15px; width:30px; height:30px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1.5px rgba(3,6,13,.8), inset 0 0 0 1.5px rgba(3,6,13,.8); }
 #gw-go-mark span { position:absolute; left:20px; top:-11px; white-space:nowrap; font-size:.74rem; font-weight:600; color:#fff; background:rgba(4,8,16,.85); border:1px solid var(--gw-line); border-radius:5px; padding:2px 7px; }
-#gw-go-side { display:flex; flex-direction:column; min-width:0; height:clamp(400px, 66vh, 760px); }
+#gw-go-side { display:flex; flex-direction:column; min-width:0; height:clamp(400px, 60vh, 760px); }
 #gw-go-side-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
 #gw-go-side-head b { font-size:.86rem; }
 #gw-go-sort { font:inherit; font-size:.76rem; color:var(--gw-ink); background:rgba(10,16,30,.8); border:1px solid var(--gw-line); border-radius:6px; padding:5px 8px; min-height:34px; }
@@ -100,10 +104,17 @@ const CSS = `
 #gw-go-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px; color:var(--gw-ink-2); font-size:.8rem; }
 @media (max-width: 1000px) { #gw-overview .gw-go-grid { grid-template-columns:minmax(0, 1fr); } #gw-go-side { height:auto; } #gw-go-list { max-height:46vh; }
   #gw-go-globe { height:clamp(340px, 58vh, 620px); } #gw-go-stats { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 700px) { #gw-go-card { top:auto; bottom:10px; right:10px; width:auto; padding:8px 10px; } #gw-go-card .x { display:none; } #gw-go-card .s { margin:2px 0 0; } #gw-go-card button { margin-top:5px; } #gw-go-legend { display:none; }
-  #gw-go-tools button { padding:6px 8px; font-size:.7rem; } #gw-go-tools { padding:4px; gap:4px; }
+@media (max-width: 700px) {
+  #gw-go-card { top:auto; bottom:8px; left:8px; right:8px; width:auto; padding:7px 10px; display:grid; grid-template-columns:minmax(0, 1fr) auto; column-gap:10px; align-items:center; }
+  #gw-go-card .x, #gw-go-card br { display:none; } #gw-go-card b.n, #gw-go-card .s { grid-column:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #gw-go-card .s { margin:0; }
+  #gw-go-card .big, #gw-go-card .mid { display:none; } #gw-go-card .ph { display:inline; }
+  #gw-go-card button { grid-column:2; grid-row:1 / span 2; margin:0; width:auto; min-height:44px; white-space:nowrap; }
+  #gw-go-tools { left:8px; right:8px; top:8px; max-width:none; flex-wrap:nowrap; justify-content:flex-start; overflow-x:auto; scrollbar-width:none; padding:4px; gap:4px; }
+  #gw-go-tools::-webkit-scrollbar { display:none; } .gw-go-seg { flex:0 0 auto; flex-wrap:nowrap; }
+  #gw-go-tools button { padding:6px 9px; font-size:.7rem; white-space:nowrap; }
+  #gw-go-legend { order:3; font-size:.68rem; gap:6px 18px; }
   #gw-go-globe { height:clamp(360px, 62svh, 560px); }
-  #gw-go-stats { display:flex; overflow-x:auto; scrollbar-width:none; margin-inline:-2px; } .gw-go-stat { flex:0 0 46%; } #gw-go-stats { order:3; } #gw-go-note { order:4; } }
+  #gw-go-stats { display:flex; overflow-x:auto; scrollbar-width:none; margin-inline:-2px; } .gw-go-stat { flex:0 0 46%; } #gw-go-stats { order:4; } #gw-go-note { order:5; } }
 `;
 
 function webgl() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
@@ -137,7 +148,6 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
             </span>
           </div>
           <div class="gw-ov" id="gw-go-card" hidden aria-live="polite"></div>
-          <div class="gw-ov" id="gw-go-legend"></div>
           <div id="gw-go-mark" hidden><span></span></div>
           <div id="gw-go-tip" hidden></div>
         </div>
@@ -148,6 +158,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
           <div id="gw-go-list" role="group" aria-label="Tracked glaciers"></div>
         </div>
       </div>
+      <div id="gw-go-legend" aria-label="Key to the globe"></div>
       <div class="gw-note" id="gw-go-note"></div></div>`;
     const $ = (id) => host.querySelector('#' + id);
     const api = { rows: [], selected: null, summary: null, status: 'loading', spinning: false, has3d: false };
@@ -167,8 +178,8 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         const mb = M.massBalanceText(r.massBalance);
         el.hidden = false;
         el.innerHTML = `<b class="n">${esc(r.name)}</b><span class="x">${esc(r.region)} · ${esc(r.country)} · ${esc(r.kind)}</span>` +
-            `<span class="s" style="color:${color(r.state)}">${GLYPH[r.state]} ${esc(r.stateText || STATE_STYLE[r.state]?.label || r.state)}</span>` +
-            (r.speed ? `<span class="big">${esc(r.speed)}</span> mid-glacier<span class="x">, latest pair${r.latestEnd ? ` (to ${esc(r.latestEnd)})` : ''}</span><br>` : '') +
+            `<span class="s" style="color:${color(r.state)}">${GLYPH[r.state]} ${esc(r.stateText || STATE_STYLE[r.state]?.label || r.state)}${r.speed ? `<span class="ph"> · ${esc(r.speed)}</span>` : ''}</span>` +
+            (r.speed ? `<span class="big">${esc(r.speed)}</span><span class="mid"> mid-glacier</span><span class="x">, latest pair${r.latestEnd ? ` (to ${esc(r.latestEnd)})` : ''}</span><br>` : '') +
             `<span class="x">${mb ? `Field mass balance ${esc(mb)}<br>` : ''}Flowline ${r.flowlineKm.toFixed(1)} km · ${r.lat.toFixed(2)}°, ${r.lon.toFixed(2)}°<br></span>` +
             `<span class="x" style="color:var(--gw-ink-3)">State as of ${esc(r.asOf)} (the archive); the page below adds newer pairs.</span>` +
             `<button id="gw-go-explore">Explore this glacier ↓</button>`;
@@ -176,15 +187,15 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
     let renderLegend = function () {
         const c = M.stateCounts(api.rows), s = api.summary;
         const older = s ? s.glaciers.filter(g => g.as_of && g.as_of !== s.as_of).length : 0;
-        $('gw-go-legend').innerHTML = `<b>Motion at mid-glacier</b> · against each glacier's own seasonal rhythm<div class="gw-go-keys">` +
-            M.STATE_ORDER.filter(k => c[k]).map(k => `<span><i data-fill="${fill(k)}" style="--c:${color(k)}"></i>${esc(STATE_STYLE[k].label)} · ${c[k]}</span>`).join('') + `</div>` +
-            (s ? `as of ${esc(s.as_of)}${older ? ` (${older} older)` : ''} · lines: flowlines, coloured by observed mean speed` : '') +
-            (api.iceState === 'loaded' && api.ice?.visible ? `<div style="margin-top:4px"><b>Ice-sheet surface speed</b> · observed mean (ITS_LIVE), log scale<canvas id="gw-go-ramp" width="200" height="8"></canvas>` +
-                `<div style="display:flex;justify-content:space-between;max-width:200px"><span>1 m/yr</span><span>${M.fmtSpeed(Math.sqrt(RAMP_MAX))}</span><span>≥ ${M.fmtSpeed(RAMP_MAX)}</span></div>grey: ice not measured · hatched: round the South Pole, beyond the satellites' orbits · pale line: where grounded ice goes afloat</div>` : '') +
-            (api.catState === 'loaded' ? `<div class="gw-go-keys" style="margin-top:3px"><span><i class="dot" style="--c:#6da7ec"></i>dots: every glacier in RGI 7.0, by median elevation (pale = higher)</span></div>` : '');
+        $('gw-go-legend').innerHTML = `<div><b>Tracked glaciers</b> <small>· motion at mid-glacier against each one's own seasonal rhythm${s ? ` · as of ${esc(s.as_of)}${older ? ` (${older} older)` : ''}` : ''}</small><div class="gw-go-keys">` +
+            M.STATE_ORDER.filter(k => c[k]).map(k => `<span><i data-fill="${fill(k)}" style="--c:${color(k)}"></i>${esc(STATE_STYLE[k].label)} · ${c[k]}</span>`).join('') + `</div></div>` +
+            (api.iceState === 'loaded' && api.ice?.visible ? `<div><b>Ice-sheet surface speed</b> <small>· observed mean (ITS_LIVE), log scale</small><canvas id="gw-go-ramp" width="220" height="9"></canvas>` +
+                `<div class="tk"><span>1 m/yr</span><span>10</span><span>100</span><span>≥ ${M.fmtSpeed(RAMP_MAX)}</span></div></div>` +
+                `<div><span><i class="hatch"></i>ice not measured <small>(round the South Pole: beyond the satellites' orbits)</small></span><br><small>dark line: where grounded ice goes afloat · streaks: measured direction, pace compressed</small></div>` : '') +
+            (api.catState === 'loaded' ? `<div class="gw-go-keys"><span><i class="dot" style="--c:#6da7ec"></i>dots: every glacier in RGI 7.0, by median elevation (pale = higher)</span></div>` : '');
     };
     const paintRamp = () => { const c = $('gw-go-ramp'); if (!c) return; const g = c.getContext('2d');
-        for (let i = 0; i < 200; i++) { const [r, gg, b] = rampColor(0.12 + 0.88 * rampPos(Math.pow(RAMP_MAX, i / 199))); g.fillStyle = `rgb(${r | 0},${gg | 0},${b | 0})`; g.fillRect(i, 0, 1, 8); } };
+        for (let i = 0; i < 220; i++) { const [r, gg, b] = iceRampColor(rampPos(Math.pow(RAMP_MAX, i / 219))); g.fillStyle = `rgb(${r | 0},${gg | 0},${b | 0})`; g.fillRect(i, 0, 1, 9); } };
     const _renderLegend = renderLegend; renderLegend = () => { _renderLegend(); paintRamp(); };
     // the four tiles: each is a number already computed elsewhere (summary, the ice-sheet kernel's stats, RGI's own total)
     function renderStats() {
@@ -311,7 +322,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
     api.controls = controls;
 
     let fly = null, last = performance.now(), visible = true, raf = 0, hover = null, pinned = false;
-    // On a wide frame the card and the legend cover the left edge, so the principal point is moved right
+    // On a wide frame the card covers the left edge, so the principal point is moved right
     // (setViewOffset — picking and projection read the same matrix) and the whole-Earth distance is fitted
     // to the width that is left.
     let shiftPx = 0;
@@ -445,8 +456,10 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         const facing = wp.dot(camera.position) - wp.lengthSq() > 0.12 * camera.position.length();   // near side, and not on the very limb
         if (!facing) { mark.hidden = true; return; }
         wp.project(camera);
+        const mx = (wp.x + 1) / 2 * box.clientWidth, my = (1 - wp.y) / 2 * box.clientHeight, tb = $('gw-go-tools');
+        if (my < tb.offsetTop + tb.offsetHeight + 16 || my > box.clientHeight - 16) { mark.hidden = true; return; }    // never drawn under the toolbar or across the frame's edge
         mark.hidden = false; mark.firstElementChild.textContent = r.shortName;
-        mark.style.transform = `translate(${((wp.x + 1) / 2 * box.clientWidth).toFixed(1)}px, ${((1 - wp.y) / 2 * box.clientHeight).toFixed(1)}px)`;
+        mark.style.transform = `translate(${mx.toFixed(1)}px, ${my.toFixed(1)}px)`;
     }
     api.project = (id) => {
         const r = api.rows.find(q => q.id === id); if (!r) return null;

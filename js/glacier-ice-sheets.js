@@ -5,23 +5,38 @@
  * tracer law of its own:
  *   • each sheet is ONE mesh laid on the globe at the kernel's own unprojected positions,
  *     textured with the baked bytes (NEAREST — a log-coded speed is not interpolated) and
- *     coloured through the page's one speed ramp (js/glacier-flowmap.js `rampColor`) on a
- *     log scale from 1 m/yr to RAMP_MAX; ice that ITS_LIVE's mask holds but did not measure
- *     is drawn grey, never as a speed; the grounded/floating boundary is drawn as a pale line;
- *     the product's own hole round the South Pole (the kernel's `poleGap`) is drawn HATCHED as
- *     "not covered" — neither open ground nor a speed;
+ *     coloured through ICE_RAMP on a log scale from 1 m/yr to RAMP_MAX. ICE_RAMP is this
+ *     layer's own ramp (display): slow ice is ICE-WHITE, so a sheet reads as ice on the dark
+ *     globe, and colour is spent only where the ice moves (blue → violet → magenta). The
+ *     page's one-hue `rampColor` (dark = slow) painted the whole of Antarctica the colour of
+ *     the ocean round it. Ice that was NOT MEASURED — cells ITS_LIVE's mask holds without a
+ *     speed, and the product's own hole round the South Pole (the kernel's `poleGap`) — is
+ *     drawn as ONE fine hatch on dim ice, never as a speed and never as open ground; the
+ *     grounded/floating boundary is a thin dark line;
  *   • tracers are the kernel's `stepTracers` (measured direction, LOG-compressed rate —
  *     the layer's one disclosed dishonesty), drawn as short streaks whose length is the
- *     ground they cover in STREAK_S seconds.
+ *     ground they cover in STREAK_S seconds and whose opacity rises with that rate, so the
+ *     slow interior is quiet and the ice streams carry the motion (display).
  *
  * Lifecycle: nothing is fetched until load() (the page calls it once the globe has drawn);
  * a failed load reports through onStatus and draws nothing.
  */
 import * as I from './ice-sheet-flow.js';
-import { rampColor } from './glacier-flowmap.js';
 
 export const RAMP_MAX = 3000;        // m/yr at the top of the colour ramp (display; faster ice clips to it)
-const STREAK_S = 0.45, CELLS_PER_QUAD = 6;
+const STREAK_S = 0.9, CELLS_PER_QUAD = 6;
+
+// [ramp position, sRGB] — lightness falls all the way, so the order survives greyscale (display)
+export const ICE_RAMP = Object.freeze([[0, [242, 247, 251]], [0.14, [214, 234, 246]], [0.29, [160, 208, 240]], [0.575, [62, 146, 230]], [0.78, [86, 88, 222]], [0.92, [156, 60, 204]], [1, [208, 44, 128]]]);
+/** PURE: the ice ramp's colour [r, g, b] (0…255) at a ramp position 0…1. */
+export function iceRampColor(f) {
+    const x = Math.max(0, Math.min(1, f));
+    for (let i = 1; i < ICE_RAMP.length; i++) if (x <= ICE_RAMP[i][0]) {
+        const [p0, a] = ICE_RAMP[i - 1], [p1, b] = ICE_RAMP[i], t = (x - p0) / (p1 - p0);
+        return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    }
+    return ICE_RAMP[ICE_RAMP.length - 1][1].slice();
+}
 
 /** PURE: ramp position 0…1 for a speed (log from 1 m/yr to RAMP_MAX). */
 export function rampPos(v) { return !(v > 0) ? 0 : Math.max(0, Math.min(1, Math.log10(Math.max(v, 1)) / Math.log10(RAMP_MAX))); }
@@ -86,11 +101,11 @@ export class IceSheetLayer {
         for (let k = 0; k < nx * ny; k++) { data[4 * k] = sheet.speed[k]; data[4 * k + 1] = sheet.cls[k]; data[4 * k + 3] = 255; }
         const tex = new T.DataTexture(data, nx, ny, T.RGBAFormat); tex.minFilter = tex.magFilter = T.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
         const lut = new Uint8Array(256 * 4);
-        for (let b = 1; b < 256; b++) { const c = rampColor(0.12 + 0.88 * rampPos(I.speedOfByte(b, sheet.logMax))); lut.set([c[0], c[1], c[2], 255], 4 * b); }
+        for (let b = 1; b < 256; b++) { const c = iceRampColor(rampPos(I.speedOfByte(b, sheet.logMax))); lut.set([c[0], c[1], c[2], 255], 4 * b); }
         const lutTex = new T.DataTexture(lut, 256, 1, T.RGBAFormat); lutTex.minFilter = lutTex.magFilter = T.NearestFilter; lutTex.needsUpdate = true;
         const mat = new T.ShaderMaterial({
             transparent: true, depthWrite: false, side: T.DoubleSide,
-            uniforms: { uData: { value: tex }, uLut: { value: lutTex }, uTexel: { value: new T.Vector2(1 / nx, 1 / ny) }, uAlpha: { value: 0.9 }, uPole: { value: new T.Vector2(...poleUv) }, uGapR: { value: new T.Vector2(...gapR) } },
+            uniforms: { uData: { value: tex }, uLut: { value: lutTex }, uTexel: { value: new T.Vector2(1 / nx, 1 / ny) }, uAlpha: { value: 0.96 }, uPole: { value: new T.Vector2(...poleUv) }, uGapR: { value: new T.Vector2(...gapR) } },
             vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
             fragmentShader: `
                 uniform sampler2D uData; uniform sampler2D uLut; uniform vec2 uTexel; uniform float uAlpha; uniform vec2 uPole; uniform vec2 uGapR; varying vec2 vUv;
@@ -98,23 +113,24 @@ export class IceSheetLayer {
                 void main() {
                     vec4 t = texture2D(uData, vUv);
                     float sb = floor(t.r * 255.0 + 0.5), c = floor(t.g * 255.0 + 0.5);
+                    // not measured — the product's hole round the pole, and masked ice with no speed: one fine hatch on dim ice
+                    float h = step(0.72, fract((gl_FragCoord.x + gl_FragCoord.y) / 7.0));
+                    vec4 none = vec4(mix(vec3(0.56, 0.62, 0.70), vec3(0.36, 0.42, 0.52), h), 0.94);
                     if (c < 0.5) {
-                        // the product's hole round the pole: hatched "not covered" (never open ground, never a speed)
                         vec2 q = uGapR.x > 0.0 ? (vUv - uPole) / uGapR : vec2(9.0);
                         if (dot(q, q) >= 1.0) discard;
-                        float h = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 9.0));
-                        gl_FragColor = vec4(mix(vec3(0.20, 0.25, 0.34), vec3(0.42, 0.48, 0.58), h), 0.92);
+                        gl_FragColor = none;
                         return;
                     }
-                    vec4 col = sb < 0.5 ? vec4(0.50, 0.57, 0.68, 0.45) : vec4(texture2D(uLut, vec2((sb + 0.5) / 256.0, 0.5)).rgb, uAlpha);
-                    // the grounding line / calving front of the shelves: where grounded and floating ice meet
+                    vec4 col = sb < 0.5 ? none : vec4(texture2D(uLut, vec2((sb + 0.5) / 256.0, 0.5)).rgb, uAlpha);
+                    // where grounded ice goes afloat: a thin dark line
                     float e = 0.0;
                     for (int k = 0; k < 4; k++) {
                         vec2 d = k == 0 ? vec2(uTexel.x, 0.0) : k == 1 ? vec2(-uTexel.x, 0.0) : k == 2 ? vec2(0.0, uTexel.y) : vec2(0.0, -uTexel.y);
                         float n = cls(vUv + d);
                         if (n > 0.5 && abs(n - c) > 0.5) e = 1.0;
                     }
-                    col.rgb = mix(col.rgb, vec3(0.93, 0.97, 1.0), e * 0.55);
+                    col.rgb = mix(col.rgb, vec3(0.10, 0.20, 0.36), e * 0.6);
                     gl_FragColor = col;
                 }`,
         });
@@ -153,7 +169,8 @@ export class IceSheetLayer {
                 const len = Math.max(0.5, tr.rate[i] * P.pxPerS * STREAK_S), c = Math.cos(tr.ang[i]), s = Math.sin(tr.ang[i]);
                 put(tr.px[i] - c * len, tr.py[i] + s * len, 6 * i); put(tr.px[i], tr.py[i], 6 * i + 3);
                 const f = Math.min(1, tr.age[i] / 0.6, (tr.life[i] - tr.age[i]) / 0.8);      // fade in and out (display)
-                la[2 * i] = 0; la[2 * i + 1] = Math.max(0, f) * 0.85;
+                const u = Math.max(0, (tr.rate[i] - I.TRACER.minRate) / (1 - I.TRACER.minRate));     // 0 at ≤ 1 m/yr … 1 at the full rate
+                la[2 * i] = 0; la[2 * i + 1] = Math.max(0, f) * (0.04 + 0.9 * u * u);
             }
             P.lines.geometry.attributes.position.needsUpdate = true; P.lines.geometry.attributes.aA.needsUpdate = true;
         }

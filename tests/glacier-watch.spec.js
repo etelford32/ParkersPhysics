@@ -426,18 +426,22 @@ test.describe('Glacier Watch', () => {
         const pole = await page.evaluate(() => {
             const o = window.__glacierWatch.overview, c = o.renderer.domElement.getBoundingClientRect(), v = o.camera.view;
             const px = c.left + c.width / 2 - (v && v.enabled ? v.offsetX : 0), py = c.top + c.height / 2;
-            const h = o.pickAt(px, py), probe = o.pickAt(px + 150, py - 60);      // off the pole hole, on the East Antarctic plateau
+            const h = o.pickAt(px, py);
+            let probe = null, ox = 0, oy = 0;                 // slow ice off the pole hole, on the East Antarctic plateau (clear of any marker)
+            for (let d = 120; d <= 260 && !probe; d += 10) { const q = o.pickAt(px + d, py - 40), n = o.pickAt(px + d + 9, py - 40), m = o.pickAt(px + d - 9, py - 49);
+                if ([q, n, m].every(k => k && k.kind === 'ice' && k.v > 0 && k.v < 20)) { probe = q; ox = d; oy = -40; } }
             return { h: h && { kind: h.kind, sheet: h.sheet, lat: h.lat }, probe: probe && { kind: probe.kind, v: probe.v, cls: probe.cls, lat: probe.lat, lon: probe.lon,
-                kernel: o.ice.sample(probe.lat, probe.lon)?.v }, px, py };
+                kernel: o.ice.sample(probe.lat, probe.lon)?.v }, px, py, ox, oy };
         });
         expect(pole.h?.sheet, 'the view centre is on the Antarctic sheet').toBe('antarctica');
         expect(pole.h.lat, 'and close to the pole').toBeLessThan(-86);
         expect(pole.probe?.kind).toBe('ice');
         expect(pole.probe.v, 'the hover reads the kernel').toBe(pole.probe.kernel);
-        await page.mouse.move(pole.px + 150, pole.py - 60);
+        await page.mouse.move(pole.px + pole.ox, pole.py + pole.oy);
         await expect(page.locator('#gw-go-tip')).toContainText('Antarctic Ice Sheet');
         await expect(page.locator('#gw-go-tip')).toContainText(/m\/yr|not measured/);
-        // drawn: with the layer on the plateau pixel is ice-blue; with it off the same pixel is the map (NEGATIVE CONTROL)
+        // drawn: slow ice is ice-white and fast ice takes the ramp's colour (violet → magenta); with the layer off the same
+        // fast-ice pixel is the pale map (NEGATIVE CONTROL)
         const pixelAt = (x, y) => page.evaluate(async ([x, y]) => {
             const o = window.__glacierWatch.overview, c = o.renderer.domElement, r = c.getBoundingClientRect(), k = c.width / r.width;
             const off = document.createElement('canvas'); off.width = c.width; off.height = c.height;
@@ -446,15 +450,26 @@ test.describe('Glacier Watch', () => {
             for (let i = -6; i <= 6; i += 3) for (let j = -6; j <= 6; j += 3) { const d = g.getImageData(Math.round((x - r.left + i) * k), Math.round((y - r.top + j) * k), 1, 1).data; R += d[0]; G += d[1]; B += d[2]; n++; }
             return [R / n, G / n, B / n];
         }, [x, y]);
+        const fast = await page.evaluate(([cx, cy]) => {
+            const o = window.__glacierWatch.overview, ok = (x, y, min) => { const h = o.pickAt(x, y); return h && h.kind === 'ice' && h.v > min; };
+            for (let dy = -260; dy <= 260; dy += 10) for (let dx = -300; dx <= 300; dx += 10) {
+                const x = cx + dx, y = cy + dy;
+                if (ok(x, y, 700) && ok(x - 9, y, 500) && ok(x + 9, y, 500) && ok(x, y - 9, 500) && ok(x, y + 9, 500)) return { x, y, v: o.pickAt(x, y).v };
+            }
+            return null;
+        }, [pole.px, pole.py]);
+        expect(fast, 'a patch of fast ice (> 700 m/yr) is in the Antarctica view').not.toBeNull();
         await page.mouse.move(pole.px - 300, pole.py + 250);
-        const on = await pixelAt(pole.px + 150, pole.py - 60);
+        const slow = await pixelAt(pole.px + pole.ox, pole.py + pole.oy), on = await pixelAt(fast.x, fast.y);
         await page.click('#gw-go-ice');
-        const off = await pixelAt(pole.px + 150, pole.py - 60);
+        const off = await pixelAt(fast.x, fast.y);
         await page.click('#gw-go-ice');
-        console.log('ICE PIXEL', JSON.stringify({ on, off }));
-        expect(on[2] - on[0], 'ice-sheet layer on: the plateau is drawn in the speed ramp (blue)').toBeGreaterThan(80);
-        expect(off[2] - off[0], 'layer off: the same pixel is the pale map').toBeLessThan((on[2] - on[0]) / 3);
-        expect(off[0], 'and bright').toBeGreaterThan(on[0] + 60);
+        const sat = (c) => Math.max(...c) - Math.min(...c);
+        console.log('ICE PIXEL', JSON.stringify({ slow, on, off, v: fast.v }));
+        expect(Math.min(...slow), 'slow plateau ice is drawn ice-white').toBeGreaterThan(150);
+        expect(sat(on), 'fast ice is drawn in the ramp (saturated)').toBeGreaterThan(70);
+        expect(on[1], 'violet to magenta: green is the weakest channel').toBeLessThan(Math.min(on[0], on[2]));
+        expect(sat(off), 'layer off: the same pixel is the pale map').toBeLessThan(sat(on) / 2);
         await shot(page, 'overview-antarctica.png');
         await page.click('#gw-go-tools [data-view="earth"]');
         // "Explore this glacier" brings the stage up
