@@ -296,8 +296,14 @@ captured across the whole clock before and after (software renderer only — sti
   shaded but casts no shadow, and the SEA SURFACE carries it too (the waves are ~100 km long over ~1 km of
   water); the water's depth colour saturates smoothly and runs out to the globe's ocean colour at the disc's
   edge; the veil's mottle is noise in its shader; the bare sea floor is sediment-coloured, not navy.
-- **Not done (next):** the air blast as a visible shock; the tsunami as a wave on the local sea; the re-entry
-  glow lighting the ground and the night side; fires; the plume as a lit ash cloud once it cools; the
+- **Second pass, same day:** the AIR BLAST is a pale band behind the kernel's front (`scene-model.js blastState`:
+  `frontsAt` + `airBlast`, opacity a log stretch 1 kPa → 10 MPa; band width is display); the TSUNAMI is a wave on
+  the sea at true height (`tsunamiCrest` / `tsunamiHeightKm`: the kernel's front and `tsunamiAt` height, the hump +
+  trough shape `WAVE.verified` false), in a water-only vertex attribute; MEASURED on the frames: over the shallow
+  south-west shelf (0.1 km of water) the trough drops the surface below the sea floor and the shelf is drawn bare —
+  a drawdown the 1.5 km anchor implies there, not a tuned effect; the glowing re-entry sky LIGHTS THE GROUND under it
+  (display gain, `AIR_DISPLAY.reentryLight`).
+- **Not done (next):** fires; the plume as a lit ash cloud once it cools; the
   basin's concentric terrace shading still reads as rings at ×1; a first look on a GPU (the `high` rung —
   40 march steps, 4 noise octaves — has never been seen; the software rung is 20 steps and grainier).
 

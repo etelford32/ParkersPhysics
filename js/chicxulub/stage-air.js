@@ -44,7 +44,8 @@ export const AIR_DISPLAY = Object.freeze({
     sunDisc: 30,          // the Sun's disc (the real one is ~46 000× the zenith beam: white either way)
     fireGain: 0.9,        // emission march → scene exposure
     fireKappa: 0.55,       // optical depth through the fireball's centre at full opacity (translucent on purpose)
-    reentryGain: 0.34,     // the glowing shell at show = 1, seen straight up
+    reentryGain: 0.34,
+    reentryLight: 0.55,   // the ground under the glowing sky, at show = 1, per unit albedo (display: the real sky there out-shines the Sun, mostly in infrared)     // the glowing shell at show = 1, seen straight up
     slantMax: 3,          // longest sight-line boost through the thin glowing layer
     dustTint: Object.freeze([0.74, 0.52, 0.30]),
 });
@@ -222,7 +223,7 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
     // shared by every patched material and both passes
     const U = {
         uAirCentre: { value: centre.clone() }, uAirCam: { value: new THREE.Vector3(0, R + 1, 0) }, uAirSun: { value: sunDir.clone().normalize() },
-        uAirGain: { value: AIR_DISPLAY.gain }, uAirOn: { value: 1 }, uBB: { value: bbTex }, uBBRange: { value: new THREE.Vector2(...blackbodyRange) },
+        uAirGain: { value: AIR_DISPLAY.gain }, uAirOn: { value: 1 }, uReTex: { value: reTex }, uReColor: { value: new THREE.Vector3(1, 0.3, 0.05) }, uReLight: { value: AIR_DISPLAY.reentryLight }, uBB: { value: bbTex }, uBBRange: { value: new THREE.Vector2(...blackbodyRange) },
     };
     const inv = { value: new THREE.Matrix4() }, camW = { value: new THREE.Vector3() };
     const sky = fullscreen(SKY_FRAG, {
@@ -234,7 +235,7 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
         uFbR: { value: 0 }, uFbY: { value: 0 }, uFbA: { value: 0 }, uFbT: { value: 3000 },
         uPlAxis: { value: new THREE.Vector3(0, 1, 0) }, uPlLen: { value: 0 }, uPlR0: { value: 1 }, uPlR1: { value: 1 }, uPlA: { value: 0 }, uPlT: { value: 3000 },
         uFireGain: { value: AIR_DISPLAY.fireGain }, uKappa: { value: AIR_DISPLAY.fireKappa }, uTime: { value: 0 }, uStepsF: { value: hi ? 40 : 20 }, uOct: { value: hi ? 4 : 2 },
-        uReTex: { value: reTex }, uReOn: { value: 0 }, uShellR: { value: R + shellKm }, uReColor: { value: new THREE.Vector3(1, 0.3, 0.05) }, uReGain: { value: AIR_DISPLAY.reentryGain }, uSlantMax: { value: AIR_DISPLAY.slantMax },
+        uReTex: U.uReTex, uReOn: { value: 0 }, uShellR: { value: R + shellKm }, uReColor: U.uReColor, uReGain: { value: AIR_DISPLAY.reentryGain }, uSlantMax: { value: AIR_DISPLAY.slantMax },
     }, { depthTest: false, order: 4 });
     const m4 = new THREE.Matrix4(), v = new THREE.Vector3();
 
@@ -248,10 +249,12 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
                 .replace('#include <project_vertex>', `${extra?.vertexMove ?? ''}\n#include <project_vertex>\nvAirW = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
             if (extra?.vertexNormal) shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${extra.vertexNormal}`);
             shader.fragmentShader = shader.fragmentShader
-                .replace('#include <common>', `#include <common>\nvarying vec3 vAirW;\nuniform vec3 uAirCentre; uniform vec3 uAirCam; uniform vec3 uAirSun; uniform float uAirGain; uniform float uAirOn;\nuniform sampler2D uBB; uniform vec2 uBBRange;\n${EARTH_SKY_GLSL}\n${extra?.fragmentHead ?? ''}`)
+                .replace('#include <common>', `#include <common>\nvarying vec3 vAirW;\nuniform vec3 uAirCentre; uniform vec3 uAirCam; uniform vec3 uAirSun; uniform float uAirGain; uniform float uAirOn;\nuniform sampler2D uBB; uniform vec2 uBBRange; uniform sampler2D uReTex; uniform vec3 uReColor; uniform float uReLight;\n${EARTH_SKY_GLSL}\n${extra?.fragmentHead ?? ''}`)
                 .replace('#include <tonemapping_fragment>', `
                     if (uAirOn > 0.5) {
                         vec3 airP = vAirW - uAirCentre; float airR = length(airP); airP *= max(airR, ES_R + 0.01) / airR;
+                        // the sky overhead is glowing where rock is coming back in: it lights the ground under it, day or night
+                        gl_FragColor.rgb += diffuseColor.rgb * uReColor * (texture2D(uReTex, vec2(acos(clamp(airP.y / max(airR, 1.0), -1.0, 1.0)) / 3.14159265, 0.5)).r * uReLight * gl_FragColor.a);
                         vec3 airC = uAirCam; vec3 airD = normalize(airP - airC);
                         if (length(airC) > ES_R + ES_TOP) { float tIn = esRaySphere(airC, airD, ES_R + ES_TOP); if (tIn > 0.0) airC += airD * tIn; }
                         vec3 airT; vec3 airS = esGroundHaze(airC, airP, uAirSun, ${hi ? 8 : 5}, airT);

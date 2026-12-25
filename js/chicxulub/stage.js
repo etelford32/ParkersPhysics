@@ -172,7 +172,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     wGeo.setAttribute('normal', new THREE.BufferAttribute(wNrm, 3));
     wGeo.setAttribute('color', new THREE.BufferAttribute(wCol, 4));
     wGeo.setIndex(idx);
-    wGeo.setAttribute('aRip', aRip); wGeo.setAttribute('aRipSlope', aRipSlope);   // the sea is lifted with its floor: the waves are far longer than the water is deep
+    wGeo.setAttribute('aRip', aRip); wGeo.setAttribute('aRipSlope', aRipSlope);
+    const aWave = new THREE.BufferAttribute(new Float32Array(nV), 1), aWaveSlope = new THREE.BufferAttribute(new Float32Array(nV), 1);
+    wGeo.setAttribute('aWave', aWave); wGeo.setAttribute('aWaveSlope', aWaveSlope);   // the sea is lifted with its floor: the waves are far longer than the water is deep
     const water = new THREE.Mesh(wGeo, new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, depthWrite: false, shininess: 90, specular: '#2a2f36', side: THREE.DoubleSide }));
     water.receiveShadow = false; water.renderOrder = 1;
     scene.add(water);
@@ -194,7 +196,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         fragmentHead: 'varying float vGlowK;',
         // the lining glows at its own temperature (glow.js meltTemperatureK), coloured by Planck's law, power as T^4 (capped for the display)
         fragmentEmissive: 'if (vGlowK > 1.0) { float gu = clamp((vGlowK - uBBRange.x) / (uBBRange.y - uBBRange.x), 0.0, 1.0); float gp = vGlowK / 3000.0; gp *= gp; gp = min(gp * gp, 6.0); totalEmissiveRadiance += texture2D(uBB, vec2(gu, 0.5)).rgb * gp * 1.4; }' });
-    air.applyAir(water.material, RIPPLE);
+    // the sea also carries the tsunami's crest (scene-model.js tsunamiHeightKm), at true height
+    air.applyAir(water.material, { ...RIPPLE, vertexHead: `${RIPPLE.vertexHead} attribute float aWave; attribute float aWaveSlope;`, vertexMove: 'transformed.y += aRip + aWave;',
+        vertexNormal: 'objectNormal = normalize(objectNormal + (aRipSlope + aWaveSlope) * vec3(normalize(position.xz + vec2(1e-6)), 0.0).xzy);' });
     air.applyAir(globeMat);
     const globe = new THREE.Mesh(new THREE.SphereGeometry(R_KM - GLOBE_SINK_KM, 96, 64, 0, Math.PI * 2, GLOBE_HOLE_RAD, Math.PI - GLOBE_HOLE_RAD), globeMat);
     globe.position.copy(centre); scene.add(globe);
@@ -533,9 +537,38 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         S.wet = wet; S.flowing = flowing;
         // water depth at the disc's edge, deep-water axis and opposite (the slope, read off what is drawn)
         S.deepNE = Lw[kNE] === Lw[kNE] ? Lw[kNE] - H[kNE] : 0; S.deepSW = Lw[kSW] === Lw[kSW] ? Lw[kSW] - H[kSW] : 0;
+        // the tsunami: the kernel's crest, ring by ring (the wave is round), with its slope for the light
+        const crest = SM.tsunamiCrest(S.t), inScene = crest && crest.km < SM.SCENE_RADIUS_KM + 80;
+        S.wave = inScene ? crest : null;
+        if (inScene || waved) {
+            const wr = new Float32Array(RINGS + 1);
+            if (inScene) for (let i = 0; i <= RINGS; i++) wr[i] = SM.tsunamiHeightKm(crest, ringR[i]);
+            const wa = aWave.array, ws = aWaveSlope.array;
+            for (let k = 1; k < nV; k++) { const i = 1 + Math.floor((k - 1) / SEGS), j = Math.min(RINGS, i + 1); wa[k] = wr[i]; ws[k] = (wr[j] - wr[i - 1]) / (ringR[j] - ringR[i - 1]); }
+            aWave.needsUpdate = aWaveSlope.needsUpdate = true; waved = !!inScene;
+        }
         wGeo.attributes.position.needsUpdate = true; wGeo.attributes.color.needsUpdate = true;
     }
-    let shadeDim = 1;
+    let shadeDim = 1, waved = false;
+    // the air blast: a pale band hugging the surface behind the front, as strong as the kernel's overpressure (scene-model.js blastState)
+    const BL_SEG = 180, BL_ROWS = [[-1, 0], [-0.35, 0.35], [-0.04, 1], [0.03, 0]];      // (offset in band widths, alpha): soft behind, sharp in front
+    const blPos = new Float32Array(BL_SEG * BL_ROWS.length * 3), blCol = new Float32Array(BL_SEG * BL_ROWS.length * 4), blIdx = [];
+    for (let j = 0; j < BL_SEG; j++) for (let q = 0; q < BL_ROWS.length - 1; q++) { const a = j * BL_ROWS.length + q, b = ((j + 1) % BL_SEG) * BL_ROWS.length + q; blIdx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const blGeo = new THREE.BufferGeometry();
+    blGeo.setAttribute('position', new THREE.BufferAttribute(blPos, 3)); blGeo.setAttribute('color', new THREE.BufferAttribute(blCol, 4)); blGeo.setIndex(blIdx);
+    const blastBand = new THREE.Mesh(blGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    blastBand.frustumCulled = false; blastBand.renderOrder = 2; blastBand.visible = false; scene.add(blastBand);
+    function updateBlast(t) {
+        const bs = SM.blastState(tl, t); S.blast = bs;
+        blastBand.visible = bs.visible;
+        if (!bs.visible) return;
+        for (let j = 0; j < BL_SEG; j++) for (let q = 0; q < BL_ROWS.length; q++) {
+            const k = j * BL_ROWS.length + q, v = ringPoint(Math.max(0, bs.km + BL_ROWS[q][0] * bs.bandKm) / R_KM, j * 360 / BL_SEG, 2.5);
+            blPos[3 * k] = v.x; blPos[3 * k + 1] = v.y; blPos[3 * k + 2] = v.z;
+            blCol[4 * k] = 0.93 * shadeDim; blCol[4 * k + 1] = 0.95 * shadeDim; blCol[4 * k + 2] = shadeDim; blCol[4 * k + 3] = 0.6 * bs.show * BL_ROWS[q][1];
+        }
+        blGeo.attributes.position.needsUpdate = true; blGeo.attributes.color.needsUpdate = true;
+    }
     function apply() {
         const t = S.t, st = SM.impactorState(tl, t);
         shadeDim = SM.skyShade(t).dim;
@@ -672,6 +705,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
             const edge = vx ? DM.vortexEdgeDeg[vr.h] : null, key = `${edge}|${vs.drawnLiftKm.toFixed(0)}`;
             if (edge != null && vr.key !== key) { vr.key = key; placeVortexRing(vr, edge, vs.drawnLiftKm); }
         }
+        updateBlast(t);
         // the planet: fronts and the sky
         const fr = { ...SM.frontsAt(t), ...wavefrontsAt(t) };
         for (const f of frontObjs) {
@@ -804,6 +838,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 tunnel: { visible: tunnelC.pts.visible, radius: tunnelC.pts.material.size / 1.6 }, plume: { visible: !!S.plVisible, head: plumeHead.position.toArray(), headKm: plumeHead.position.length() },
                 veil: { visible: veil.visible, alpha: S.veil?.alpha ?? 0, capRad: S.veil?.capRad ?? 0, tau: S.veil?.tau ?? 0, light: S.veil?.light ?? 1, heightKm: S.veil?.heightKm ?? null, drawnLiftKm: S.veil?.drawnLiftKm ?? VEIL_LIFT, column: !!DM.centroidAt, bands: S.veil?.bandAlpha ? S.veil.bandAlpha.length : 0, bandAlpha: S.veil?.bandAlpha ?? null },
                 vortex: { north: S.vortex?.north ?? 0, south: S.vortex?.south ?? 0, ringsVisible: vortexRings.map((vr) => vr.line.visible) },
+                wave: S.wave ? { km: S.wave.km, heightKm: S.wave.heightKm, drawnMax: aWave.array.reduce((a, x) => Math.max(a, x), 0) } : null,
+                blast: { visible: blastBand.visible, km: S.blast?.km ?? 0, show: S.blast?.show ?? 0, overpressurePa: S.blast?.overpressurePa ?? 0 },
                 air: { on: S.air, quality: air.quality, ...air.state, reentryOn: !!S.reentryOn, reentry: S.reentry ?? null, skyVisible: air.sky.visible },
                 camera: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),

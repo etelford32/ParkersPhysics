@@ -1186,6 +1186,14 @@ section('24. what glows (glow.js): Planck colours, the fireball, the re-entry he
     ok(/\$\{EARTH_SKY_GLSL\}/.test(airSrc) && !/const float ES_|ES_BETA_R\s*=/.test(airSrc) && !/impact-model|Math\.pow|\*\* ?0\.\d/.test(airSrc), 'stage-air.js interpolates EarthView\'s sky model (never retypes it) and has no power law of its own');
     ok((airSrc.match(/#include <tonemapping_fragment>/g) || []).length >= 3 && (airSrc.match(/#include <colorspace_fragment>/g) || []).length >= 2, 'every shader of the air ends in three\'s tone curve and output encode');
     ok(/from '\.\/glow\.js'/.test(stSrc) && /GL\.fireballTemperatureK/.test(stSrc) && /GL\.reentryProfile/.test(stSrc) && /GL\.meltTemperatureK/.test(stSrc), 'the stage takes every glow temperature and the re-entry flux from glow.js');
+    // the tsunami as a wave and the air blast as a shock (scene-model.js): where and how strong are impact-model.js's own
+    const cr = SMg.tsunamiCrest(900), fr9 = SMg.frontsAt(900);
+    ok(cr.km === fr9.tsunami.km && Math.abs(cr.heightKm * 1000 / IM.tsunamiAt(cr.km * 1000).heightM - 1) < 1e-12, `the drawn crest is the kernel's front and height (${cr.km.toFixed(0)} km out, ${(cr.heightKm * 1000).toFixed(0)} m at 15 min)`);
+    const far = SMg.tsunamiHeightKm(cr, cr.km + 200), behind = SMg.tsunamiHeightKm(cr, cr.km - SMg.WAVE.troughLagKm);
+    ok(Math.abs(SMg.tsunamiHeightKm(cr, cr.km) / cr.heightKm - 1) < 0.01 && Math.abs(far) < 1e-9 && behind < 0 && SMg.tsunamiCrest(-1) === null && SMg.tsunamiHeightKm(null, 100) === 0 && SMg.WAVE.verified === false, 'the wave peaks at the crest at the kernel\'s height, is flat ahead of it, has a trough behind; its shape is flagged a sketch');
+    const b5 = SMg.blastState(TLg, 300), b30 = SMg.blastState(TLg, 1800), b10h = SMg.blastState(TLg, 36000);
+    ok(Math.abs(b5.overpressurePa / IM.airBlast(TLg.energyJ, b5.km * 1000).overpressurePa - 1) < 1e-12 && Math.abs(b5.km / (IM.SOUND_SPEED * 300 / 1000) - 1) < 1e-12, 'the blast band sits at the speed of sound with impact-model.js\'s own overpressure');
+    ok(b5.show >= b30.show && b30.show > b10h.show && b10h.show > 0 && !SMg.blastState(TLg, -1).visible && b10h.bandKm <= SMg.BLAST_SHOW.bandMaxKm, `it weakens as it spreads: drawn ${b5.show.toFixed(2)} → ${b30.show.toFixed(2)} → ${b10h.show.toFixed(2)} at 5 min, 30 min, 10 h (${(b10h.overpressurePa / 1000).toFixed(1)} kPa by then)`);
     console.log(`MEASURE reentry_peak_kw_5000km ${(p5.peakWm2 / 1000).toFixed(1)}`);
 }
 

@@ -151,6 +151,7 @@ export const DEV_LOG = [
           'The fireball and the plume it vents are drawn as glowing volumes: blue-white at first, settling toward 3,000 K and reddening as they fade. The open bowl and the melt sheet glow the same way as they cool.',
           'An orange band now spreads round the planet in the first hours: the sky heated by thrown-out rock coming back in. Its speed and timing at each distance come from the exact flight of the rock; the readout gives the heat at the top of the air, about 100 kW/m² at its peak, as an upper bound.',
           'The planet’s atmosphere is drawn at its true thickness, a few pixels from far out, in place of a drawn halo.',
+          'The air blast is now a pale band moving out at the speed of sound, and the tsunami is a wave on the sea at its real height, 1.5 km near the crater. A new view, From the sea, watches it all from the water.',
           'Fixed: the magnified seismic waves threw dark spiral shadows across the sea, and a hard line crossed the water. The waves now move the sea surface with the sea floor.',
           'The temperatures over time are a sketch and say so. The fireball is drawn see-through so the crater can be watched forming; the real one was opaque.',
       ],

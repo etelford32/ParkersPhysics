@@ -30,7 +30,7 @@
  */
 
 import {
-    G0, SCALING, ballisticFlight, R_EARTH, SEISMIC_SPEED, SOUND_SPEED, tsunamiAt,
+    G0, SCALING, ballisticFlight, R_EARTH, SEISMIC_SPEED, SOUND_SPEED, tsunamiAt, airBlast,
     opticalDepth, lifetimeFromDarkness, lightFraction, impactWinter, impliedOceanDepth, DARK_THRESHOLD,
 } from './impact-model.js';
 import { CRATER, CLIMATE_TARGETS, TARGET } from './observations.js';
@@ -638,6 +638,39 @@ export function frontsAt(t) {
         seismic: cap(SEISMIC_SPEED * t / 1000), debris: cap(landingRadiusKm(t)),
         blast: cap(SOUND_SPEED * t / 1000), tsunami: cap(wave),
     };
+}
+/**
+ * THE TSUNAMI AS A WAVE (2026-12-25). Where the crest is and how high are impact-model.js's own (`tsunamiAt`: the
+ * published 1.5 km anchor out to 220 km, 1/r beyond; the front of `frontsAt`). Its SHAPE across the crest — a hump
+ * with a trough behind it — and its width are a SKETCH (`WAVE.verified` false). Drawn at TRUE height: a wave
+ * kilometres high needs no magnifying on a 900 km disc.
+ */
+export const WAVE = Object.freeze({ verified: false, halfWidthKm: 14, troughFraction: 0.35, troughLagKm: 30, troughWidthKm: 22 });
+export function tsunamiCrest(t) {
+    const f = frontsAt(t).tsunami;
+    if (!(t > 0) || !(f.km > 0) || f.done) return null;
+    return { km: f.km, heightKm: tsunamiAt(f.km * 1000).heightM / 1000 };
+}
+/** Height of the sea surface above its level (km) at distance r for a crest from tsunamiCrest. */
+export function tsunamiHeightKm(crest, rKm) {
+    if (!crest) return 0;
+    const x = (rKm - crest.km) / WAVE.halfWidthKm, y = (rKm - crest.km + WAVE.troughLagKm) / WAVE.troughWidthKm;
+    // (divided by its own value at the crest, so the crest stands at exactly the kernel's height despite the trough's tail)
+    const y0 = WAVE.troughLagKm / WAVE.troughWidthKm, at0 = 1 - WAVE.troughFraction * Math.exp(-y0 * y0);
+    return crest.heightKm * (Math.exp(-x * x) - WAVE.troughFraction * Math.exp(-y * y)) / at0;
+}
+/**
+ * THE AIR BLAST AS A SHOCK. Where it is (the speed of sound: `frontsAt`) and how strong (impact-model.js `airBlast`,
+ * an order-of-magnitude law this far outside its calibration) are the kernels'. `show` is a DISPLAY stretch of the
+ * overpressure: 0 at 1 kPa (windows rattle), 1 at 10 MPa. The width of the band the stage draws behind the front is display.
+ */
+export const BLAST_SHOW = Object.freeze({ loPa: 1e3, hiPa: 1e7, bandFraction: 0.07, bandMinKm: 5, bandMaxKm: 300 });
+export function blastState(tl, t) {
+    const f = frontsAt(t).blast;
+    if (!(t > 0) || !(f.km > 1) || f.done) return { visible: false, km: 0, overpressurePa: 0, windMs: 0, show: 0, bandKm: 0 };
+    const b = airBlast(tl.energyJ, f.km * 1000);
+    const show = Math.max(0, Math.min(1, Math.log10(b.overpressurePa / BLAST_SHOW.loPa) / Math.log10(BLAST_SHOW.hiPa / BLAST_SHOW.loPa)));
+    return { visible: show > 0.01, km: f.km, overpressurePa: b.overpressurePa, windMs: b.windMs, show, bandKm: Math.min(BLAST_SHOW.bandMaxKm, Math.max(BLAST_SHOW.bandMinKm, BLAST_SHOW.bandFraction * f.km)) };
 }
 /** Seconds for a front to travel `km` from the crater (default: to the antipode). */
 export function frontArrivalS(name, km = HALF_CIRCUMFERENCE_KM) {

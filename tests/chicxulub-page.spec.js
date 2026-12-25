@@ -652,6 +652,11 @@ test('the air: a blue sky, a glowing bowl, the fireball as a volume and the re-e
     // 5. the seismic ripple no longer rides in the ground's positions (it threw shadow bands): the centre vertex and the shape are the kernel's
     const rip = await page.evaluate(() => { const c = window.__chicxulub; c.stage.setAir(true); c.setStageTime(107); const p = c.stage.probe(); return { ripple: p.ripple, shaking: c.stage.state.shaking, centre: p.centreY, hole: c.SM.surfaceHeightKm(c.TL, 0, 107) }; });
     expect(rip.shaking).toBe(true); expect(rip.ripple).toBeGreaterThan(0.5); expect(rip.centre).toBeCloseTo(rip.hole, 3);
+    // 6. the tsunami is a wave on the sea at the kernel's crest and height, and the air blast a band at the kernel's front
+    const wv = await page.evaluate(() => { const c = window.__chicxulub; c.setStageTime(900); const p = c.stage.probe(), cr = c.SM.tsunamiCrest(900), bs = c.SM.blastState(c.TL, 900); c.setStageTime(-5); const q = c.stage.probe(); return { p, cr, bs, before: q }; });
+    expect(wv.p.wave.km).toBeCloseTo(wv.cr.km, 6); expect(wv.p.wave.drawnMax).toBeGreaterThan(0.8 * wv.cr.heightKm); expect(wv.p.wave.drawnMax).toBeLessThan(1.05 * wv.cr.heightKm);
+    expect(wv.p.blast.visible).toBe(true); expect(wv.p.blast.km).toBeCloseTo(wv.bs.km, 6); expect(wv.p.blast.show).toBeCloseTo(wv.bs.show, 6);
+    expect(wv.before.wave).toBeNull(); expect(wv.before.blast.visible).toBe(false);
     await expect(page.locator('#chx-air-fine')).toContainText('upper bound');
     expect(errors).toEqual([]);
 });
