@@ -1,65 +1,66 @@
 // Galaxy Map disc light (js/galaxy-disc.js) — the kernel shares ONE spiral
-// with the page's particle builders. Run: node tests/galaxy-disc.mjs
+// (the measured arms, js/galaxy-arms.js) with the page's particle builders. Run: node tests/galaxy-disc.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISC, armDistance, armStart, armWidth, discLight, GALAXY_DISC_GLSL } from '../js/galaxy-disc.js';
+import { DISC, discLight, GALAXY_DISC_GLSL } from '../js/galaxy-disc.js';
+import { ARM_SEGMENTS, segmentRadius, segmentWidth, armsAt, SUN_R } from '../js/galaxy-arms.js';
 
 const page = readFileSync(new URL('../galactic-map.html', import.meta.url), 'utf8');
 let n = 0;
 const ok = (name) => { n++; console.log('  ok  ' + name); };
 
-// 1. The constants are the page's own (source text).
+// 1. One spiral: the light and the page's particles both read the measured
+//    arms (js/galaxy-arms.js); neither holds a spiral law of its own.
 {
-    assert.ok(page.includes(`Math.tan(${DISC.pitchDeg} * Math.PI / 180)`), 'pitch');
-    assert.match(page, new RegExp(`const R0\\s+= ${DISC.R0};`), 'R0');
-    assert.ok(page.includes('const ORION_OFFSET = -(Math.PI + 10.252 - 2*Math.PI);'), 'Orion offset');
-    assert.equal(DISC.orionOffset, -(Math.PI + 10.252 - 2 * Math.PI));
     assert.match(page, new RegExp(`BAR_ANGLE\\s+= ${DISC.barAngleDeg} \\* Math.PI / 180`), 'bar angle');
-    assert.ok(page.includes('if (arm === 2) startAngle += ORION_OFFSET'), 'Orion arm index');
-    assert.equal(DISC.orionArm, 2);
-    ok('spiral constants match galactic-map.html');
-}
-
-// 2. The Sun sits on the Orion ridge; without the offset it does not.
-{
-    const d = armDistance(DISC.sunR, 0, DISC.orionArm);
-    assert.ok(Math.abs(d) < 100, `Sun ${d.toFixed(1)} ly off the Orion ridge`);
-    const raw = (() => {            // negative control: arm 2 with no offset
-        const r = DISC.sunR, PITCH = Math.tan(DISC.pitchDeg * Math.PI / 180);
-        let ph = 0 - DISC.armStarts[2] - Math.log(r / DISC.R0) / PITCH;
-        ph -= 2 * Math.PI * Math.floor((ph + Math.PI) / (2 * Math.PI));
-        return -ph * r * Math.sin(DISC.pitchDeg * Math.PI / 180);
-    })();
-    assert.ok(Math.abs(raw) > 1000, `control: un-offset arm is ${raw.toFixed(0)} ly away`);
-    ok(`Sun on the Orion ridge (${d.toFixed(1)} ly; un-offset control ${raw.toFixed(0)} ly)`);
-}
-
-// 3. Every arm's ridge is where the particles are placed: r = R0·exp(PITCH·W)
-//    at angle start + W. Distance 0 there; sign + outside, − inside.
-{
-    const PITCH = Math.tan(DISC.pitchDeg * Math.PI / 180);
-    let worst = 0;
-    for (let k = 0; k < 4; k++) for (let W = 6; W <= 12.5; W += 0.37) {
-        const r = DISC.R0 * Math.exp(PITCH * W), a = armStart(k) + W;
-        worst = Math.max(worst, Math.abs(armDistance(r * Math.cos(a), r * Math.sin(a), k)));
-        const out = armDistance((r + 400) * Math.cos(a), (r + 400) * Math.sin(a), k);
-        const inn = armDistance((r - 400) * Math.cos(a), (r - 400) * Math.sin(a), k);
-        assert.ok(out > 300 && out < 420, 'outside is positive, ~cos(pitch)·400: ' + out);
-        assert.ok(inn < -300 && inn > -420, 'inside is negative: ' + inn);
+    assert.equal(DISC.sunR, SUN_R);
+    assert.ok(page.includes(`const SUN_GC = new THREE.Vector3(${SUN_R},`), 'the Sun radius is the page\'s');
+    for (const dead of ['ARM_STARTS', 'ORION_OFFSET', 'ORION_OFF', 'MAX_WINDING', 'Math.tan(13 * Math.PI / 180)']) {
+        assert.ok(!page.includes(dead), 'the old spiral law is gone from the page: ' + dead);
     }
-    assert.ok(worst < 1e-6 * DISC.sunR, 'ridge distance ' + worst);
-    ok('arm ridges are the particle builder\'s curves; + outside, − inside');
+    assert.ok((page.match(/sampleArm\(\)/g) || []).length >= 3, 'particles, dust lanes and star-forming regions sample the arms');
+    assert.ok(!('pitchDeg' in DISC) && !('armStarts' in DISC), 'no spiral constants in DISC');
+    ok('light and particles share the measured arms; no second spiral law');
+}
+
+// 2. The Sun is INSIDE the Local arm's ridge, within its width — as measured
+//    (it used to be placed exactly on an invented "Orion" ridge).
+{
+    const near = armsAt(DISC.sunR, 0).near;
+    assert.equal(near.chainName, 'Local');
+    assert.ok(near.d < -600 && near.d > -2000, `Sun ${near.d.toFixed(0)} ly from the Local ridge`);
+    assert.ok(Math.abs(near.d) < 1.5 * near.w);
+    ok(`Sun ${(-near.d).toFixed(0)} ly inside the Local arm's ridge (width ${near.w.toFixed(0)} ly)`);
+}
+
+// 3. The light peaks on every ridge the particles are placed on, and its
+//    sign convention holds: + outside, − inside.
+{
+    let checked = 0;
+    for (const s of ARM_SEGMENTS) for (const u of [0.3, 0.6]) {
+        const b = s.b0 + u * (s.b1 - s.b0), r = segmentRadius(s, b);
+        if (r < 14000 || r > 40000) continue;
+        const at = (dr) => armsAt((r + dr) * Math.cos(b), (r + dr) * Math.sin(b));
+        const on = at(0), out = at(400), inn = at(-400);
+        assert.ok(Math.abs(on.near.d) < 1e-6 * r, 'ridge distance ' + on.near.d);
+        assert.ok(out.near.d > 300 && out.near.d < 420, 'outside is positive: ' + out.near.d);
+        assert.ok(inn.near.d < -300 && inn.near.d > -420, 'inside is negative: ' + inn.near.d);
+        assert.ok(on.ridge > out.ridge && on.ridge > inn.ridge, 'ridge light peaks on the ridge');
+        checked++;
+    }
+    assert.ok(checked > 15);
+    ok(`arm light peaks on the measured ridges (${checked} points); + outside, − inside`);
 }
 
 // 4. The dust lane lies on the INNER edge of an arm, the light on the ridge.
 {
-    const PITCH = Math.tan(DISC.pitchDeg * Math.PI / 180);
-    const W = 9.6, k = 1, r = DISC.R0 * Math.exp(PITCH * W), a = armStart(k) + W, w = armWidth(r);
-    const at = (dr) => discLight((r + dr) * Math.cos(a), (r + dr) * Math.sin(a));
-    const ridge = at(0), inner = at(-0.9 * w / Math.cos(DISC.pitchDeg * Math.PI / 180)), outer = at(0.9 * w);
+    const s = ARM_SEGMENTS.find(q => q.chainName === 'Perseus' && q.kind === 'measured');
+    const b = s.b0 + 0.5 * (s.b1 - s.b0), r = segmentRadius(s, b), w = segmentWidth(s, r);
+    const at = (dr) => discLight((r + dr) * Math.cos(b), (r + dr) * Math.sin(b));
+    const ridge = at(0), inner = at(-1.2 * w / s.cosPsi), outer = at(1.2 * w);
     assert.ok(inner.dust > 3 * ridge.dust && inner.dust > 3 * outer.dust, 'lane inside the ridge');
     assert.ok(ridge.young > inner.young, 'young light peaks on the ridge');
-    assert.ok(ridge.hiiRidge > 0.95);
+    assert.ok(ridge.hiiRidge > 0.9);
     ok(`dust lane on the inner edge (dust ${inner.dust.toFixed(2)} inside vs ${ridge.dust.toFixed(2)} ridge, ${outer.dust.toFixed(2)} outside)`);
 }
 
@@ -80,7 +81,7 @@ const ok = (name) => { n++; console.log('  ok  ' + name); };
 {
     assert.ok(!GALAXY_DISC_GLSL.includes('`'), 'no backtick in the GLSL');
     assert.ok(GALAXY_DISC_GLSL.includes(String(DISC.discScale) + '.0'), 'disc scale interpolated');
-    assert.ok(GALAXY_DISC_GLSL.includes('k == ' + DISC.orionArm), 'Orion arm interpolated');
+    assert.equal(GALAXY_DISC_GLSL.split('void gdArms(').length, 2, 'the arms are the generated measured ones');
     assert.ok(!/\b(flat|patch)\b/.test(GALAXY_DISC_GLSL), 'no reserved GLSL words');
     assert.ok(page.includes("import { GALAXY_DISC_GLSL, DISC as GALAXY_DISC } from './js/galaxy-disc.js';"));
     assert.ok(!page.includes('vec3 galaxyDiscLight(') && !page.includes('vec3 galaxyDiscVolume(') && !page.includes('void gdPlane('),

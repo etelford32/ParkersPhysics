@@ -1598,6 +1598,10 @@ import './js/telemetry.js';
                         <input type="checkbox" id="tog-showpieces" checked>
                         <label for="tog-showpieces">✦ Galactic showpieces (visuals)</label>
                     </div>
+                    <div class="tog-row" title="The measurements the spiral arms are drawn from: ~200 star-forming regions whose distances were measured by radio parallax (Reid et al. 2019), coloured by arm. Off by default.">
+                        <input type="checkbox" id="tog-masers">
+                        <label for="tog-masers">◉ Measured arm sources (parallaxes)</label>
+                    </div>
                     <div class="tog-row" title="Twin γ-ray lobes inflated above and below Sgr A* (Fermi-LAT 2010).">
                         <input type="checkbox" id="tog-fermi" checked>
                         <label for="tog-fermi">⊕ Fermi Bubbles</label>
@@ -1732,6 +1736,7 @@ import { initScaleNav, navigateTo } from './js/scale-nav.js';
 import { planFlight, linearFlight, smootherstep } from './js/galaxy-flight.js';
 import { GALAXY_DISC_GLSL, DISC as GALAXY_DISC } from './js/galaxy-disc.js';
 import { GALAXY_OUTSKIRTS } from './js/galaxy-outskirts-data.js';
+import { sampleArm, ridgePoint, ARM_CHAINS, ARM_SEGMENTS, MASERS, RULES as ARM_RULES } from './js/galaxy-arms.js';
 
 // ── S-star WASM orbital propagator (Rust → WebAssembly) ─────────────────────
 // Provides real-time Keplerian + 1PN Schwarzschild orbital propagation for
@@ -4572,6 +4577,20 @@ window.__galaxyMap = {
         return [id, n];
     }).filter(([, n]) => n > 0)),
     // Halo, globular clusters and the Sagittarius stream (what is drawn).
+    // The spiral arms' provenance: how many drawn segments are measured,
+    // joined between measured ends, or extrapolated; and the sources layer.
+    arms: () => ({
+        chains: ARM_CHAINS.map(c => c.name),
+        kinds: ARM_SEGMENTS.reduce((o, q) => { o[q.kind] = (o[q.kind] || 0) + 1; return o; }, {}),
+        sources: { ...armSources.userData.sources, visible: armSources.visible },
+        labels: armDefs.map(a => a.name),
+        screenOfSource: (i) => {
+            const p = armSources.geometry.attributes.position;
+            const v = new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).project(camera);
+            const r = renderer.domElement.getBoundingClientRect();
+            return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, z: v.z };
+        },
+    }),
     outskirts: () => ({
         halo: galaxyHalo.userData.stars ?? null,
         globulars: { n: globularClusters.geometry.attributes.position.count, ...globularClusters.userData.real },
@@ -4927,7 +4946,6 @@ function buildGalaxy() {
     const BULGE_R     = 4000;    // central bulge radius (ly)
     const THIN_H      = 350;     // thin disk scale height (ly)  — young pop, blue arms
     const THICK_H     = 1400;    // thick disk scale height (ly) — older pop, halo-like
-    const PITCH       = Math.tan(13 * Math.PI / 180); // 13° logarithmic pitch
 
     // Sample exponential height ±h*scale (sign-randomised exp distribution)
     function sampleExpH(scale) {
@@ -4936,26 +4954,11 @@ function buildGalaxy() {
         return Math.random() < 0.5 ? r : -r;
     }
 
-    // Logarithmic spiral: r = R0 * exp(PITCH * winding)
-    // R0 = 2500 ly.  To reach 50,000 ly: winding_max = ln(50000/2500)/PITCH ≈ 13.25 rad
-    const R0           = 2500;
-    const MAX_WINDING  = 13.5;
-
-    // ── 4-arm model ───────────────────────────────────────────────────────
-    // Arms at 90° offsets.  Arm index 2 = Orion/Local Arm.
-    // Goal: arm 2 passes through Sun's scene position (26673, 0, 0).
-    //
-    // Proof: at winding W where r = R0·exp(PITCH·W) = 26673:
-    //   W = ln(26673/2500) / PITCH = ln(10.669) / 0.2309 ≈ 10.252 rad
-    // The arm's galactic angle at that point = ARM_START[2] + ORION_OFF + W
-    // Sun is at angle=0 in scene (x=26673, z=0 → atan2(z,x)=0).
-    // ARM_START[2] = π, so:
-    //   ORION_OFF = 2π − π − 10.252 = π − 10.252 ≈ −7.111 rad  ✓
-    const ARM_STARTS   = [0.0, Math.PI/2, Math.PI, 3*Math.PI/2];
-    const ORION_OFFSET = -(Math.PI + 10.252 - 2*Math.PI); // = 2π − π − 10.252 ≈ −7.111
-
-    // arm scatter: tighter near center, wider at edge
-    function armScatter(r) { return 300 + r * 0.055; }
+    // THE ARMS ARE THE MEASURED ONES (js/galaxy-arms.js — Reid et al. 2019's
+    // fitted spirals, continued past their data and SAID so there). Until
+    // 2026-12-25 this was four identical 13° spirals wound the wrong way
+    // round. The Sun is not on an arm ridge: it sits ~1,200 ly inside the
+    // Local arm's, as measured.
 
     // Standard normal (Box–Muller) — soft-edged populations instead of boxes
     function gauss() {
@@ -5027,37 +5030,26 @@ function buildGalaxy() {
             bright = 0.30 + Math.random() * 0.30;
             cTone = -0.25;
         } else {
-            // ── Logarithmic spiral arm ─────────────────────────────────
-            const arm     = Math.floor(Math.random() * 4);
-            const winding = Math.random() * MAX_WINDING;
-            const r       = R0 * Math.exp(PITCH * winding);
+            // ── Spiral arm: a point on a measured ridge, scattered ────
+            const a = sampleArm();
+            const r = a.r;
             if (r > GALAXY_R) { i--; continue; }
-            // The arms START AT THE BAR'S ENDS. Inside it the log spiral is
-            // only a faint trace: drawn at full weight it was a tight thin
-            // coil wound 1.5 turns inside the bar, which no barred galaxy has.
-            const sIn = Math.min(1, Math.max(0, (r - 5000) / 7000));
-            if (Math.random() > 0.06 + 0.94 * sIn * sIn * (3 - 2 * sIn)) { i--; continue; }
-
-            let startAngle = ARM_STARTS[arm];
-            if (arm === 2) startAngle += ORION_OFFSET; // align Orion arm to Sun
-
             // Two populations: a tight young ridge and a broad older arm,
-            // both Gaussian (a uniform band has hard edges).
+            // both Gaussian (a uniform band has hard edges). a.w/√2 is the
+            // arm's measured Gaussian width there; the two factors are display.
             const ridgePop = Math.random() < 0.42;
-            const scatter = armScatter(r) * (ridgePop ? 1.0 : 3.2);
-            const sr      = gauss() * 0.33 * scatter;
-            const sTheta  = gauss() * 0.33 * scatter / r; // angular scatter
-
-            const angle = startAngle + winding + sTheta;
-            x = (r + sr) * Math.cos(angle);
-            z = (r + sr) * Math.sin(angle);
+            const scatter = a.w / Math.SQRT2 * (ridgePop ? 0.6 : 1.9);
+            const sr      = gauss() * scatter;                 // across the arm
+            const along   = gauss() * scatter * 0.6;           // along it
+            x = a.x + a.nx * sr - a.nz * along;
+            z = a.z + a.nz * sr + a.nx * along;
             // Two-component disk: 70% thin (young/blue), 30% thick (old/yellow)
             const thickRoll = Math.random() < 0.30;
             const hScale = (thickRoll ? THICK_H : THIN_H) * Math.exp(-r / 36000);
             y = sampleExpH(hScale);
             bright = (ridgePop ? 0.62 : 0.40) + Math.random() * 0.38;
             // Young blue stars hug the arm ridge (low scatter); cTone biased +
-            const onRidge = ridgePop && Math.abs(sr) < scatter * 0.35;
+            const onRidge = ridgePop && Math.abs(sr) < scatter * 1.05;
             cTone = thickRoll ? -0.4 : (onRidge ? 0.75 : (ridgePop ? 0.35 : 0.0));
         }
 
@@ -5319,30 +5311,20 @@ function tickDiscLight() {
 //  the bright additive disk behind them.
 // ══════════════════════════════════════════════════════════════════════════
 const galaxyDust = (function buildDustLanes() {
-    const PITCH       = Math.tan(13 * Math.PI / 180);
-    const R0          = 2500;
-    const MAX_WINDING = 13.5;
-    const ARM_STARTS  = [0.0, Math.PI/2, Math.PI, 3*Math.PI/2];
-    const ORION_OFF   = -(Math.PI + 10.252 - 2*Math.PI);
     const N = Math.round(6500 * lodScale);
     const pos = new Float32Array(N * 3);
     const sz  = new Float32Array(N);
     let idx = 0;
     for (let i = 0; i < N; i++) {
-        const arm = Math.floor(Math.random() * 4);
-        // Sit just inside the arm ridge — bias winding toward middle radii
-        const winding = 1.0 + Math.random() * (MAX_WINDING - 1.5);
-        const r       = R0 * Math.exp(PITCH * winding);
-        if (r > 42000 || r < 3500) { i--; continue; }
-        let startAngle = ARM_STARTS[arm];
-        if (arm === 2) startAngle += ORION_OFF;
-        // Inner-edge offset: dust sits at slightly smaller radius than star ridge
-        const ridgeAngle = startAngle + winding;
-        const innerR = r * (0.92 + Math.random() * 0.04);
-        const angScatter = (Math.random() - 0.5) * 0.06;
-        pos[idx*3]   = innerR * Math.cos(ridgeAngle + angScatter);
+        // Just INSIDE a measured arm ridge (js/galaxy-arms.js): the lane's
+        // centre is 1.2 widths in, as in the disc light.
+        const a = sampleArm();
+        if (a.r > 46000 || a.r < 3500) { i--; continue; }
+        const off = -(1.2 + (Math.random() - 0.5) * 0.5) * a.w;
+        const along = (Math.random() - 0.5) * 0.06 * a.r;
+        pos[idx*3]   = a.x + a.nx * off - a.nz * along;
         pos[idx*3+1] = (Math.random() - 0.5) * 90;     // hugs galactic plane
-        pos[idx*3+2] = innerR * Math.sin(ridgeAngle + angScatter);
+        pos[idx*3+2] = a.z + a.nz * off + a.nx * along;
         sz[idx]      = 220 + Math.random() * 380;
         idx++;
     }
@@ -5473,13 +5455,54 @@ const galaxyHalo = (function buildStellarHalo() {
 //  Real MW has hundreds of these (Carina Nebula, Eagle, Lagoon, Heart, etc.).
 //  We sample ~140 along the same logarithmic arms as buildGalaxy().
 // ══════════════════════════════════════════════════════════════════════════
-const galaxyHII = (function buildHIIRegions() {
-    const PITCH       = Math.tan(13 * Math.PI / 180);
-    const R0          = 2500;
-    const MAX_WINDING = 13.5;
-    const ARM_STARTS  = [0.0, Math.PI/2, Math.PI, 3*Math.PI/2];
-    const ORION_OFF   = -(Math.PI + 10.252 - 2*Math.PI);
+// ── THE MEASUREMENTS BEHIND THE ARMS ────────────────────────────────────────
+// The star-forming regions whose trigonometric parallaxes Reid et al. 2019
+// fitted the arms to (js/galaxy-arms-data.js), each at 1/parallax along its
+// own sightline, coloured by the arm the authors assign it to. Only sources
+// whose parallax is known to 20 % are drawn (1/parallax is a poor distance
+// beyond that). Fixed-pixel markers, off by default (the "Measured arm
+// sources" switch): this is the evidence layer, not scenery.
+const ARM_SOURCE_COLORS = { Per: 0xffd166, Loc: 0x7fdbff, SgN: 0xff8fb3, SgF: 0xff8fb3, ScN: 0x9be564, ScF: 0x9be564,
+                            Nor: 0xc79bff, Out: 0xc79bff, OSC: 0x9be564 };
+const armSources = (function buildArmSources() {
+    const rows = MASERS.filter(m => m.fracErr <= ARM_RULES.maserMaxFracErr);
+    const pos = new Float32Array(rows.length * 3), col = new Float32Array(rows.length * 3);
+    const c = new THREE.Color();
+    rows.forEach((m, i) => {
+        pos[i*3] = m.x; pos[i*3+1] = SUN_GC.y + m.y; pos[i*3+2] = m.z;
+        c.setHex(ARM_SOURCE_COLORS[m.arm] || 0xbfc6d4);
+        col[i*3] = c.r; col[i*3+1] = c.g; col[i*3+2] = c.b;
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, depthTest: false, vertexColors: true,
+        uniforms: { uPx: { value: 6.0 * renderer.getPixelRatio() } },
+        vertexShader: `
+            uniform float uPx; varying vec3 vC;
+            void main() { vC = color; gl_PointSize = uPx; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+        `,
+        fragmentShader: `
+            varying vec3 vC;
+            void main() {
+                float d = length(gl_PointCoord - 0.5) * 2.0;
+                if (d > 1.0) discard;
+                float ring = smoothstep(0.55, 0.75, d) * (1.0 - smoothstep(0.9, 1.0, d));
+                float dot_ = 1.0 - smoothstep(0.25, 0.45, d);
+                gl_FragColor = vec4(vC, max(ring, dot_) * 0.95);
+            }
+        `,
+    }));
+    pts.renderOrder = 40;
+    pts.frustumCulled = false;
+    pts.visible = false;
+    pts.userData.sources = { drawn: rows.length, inTable: MASERS.length };
+    scene.add(pts);
+    return pts;
+})();
 
+const galaxyHII = (function buildHIIRegions() {
     // Each region is a small cluster of overlapping puffs (a bright core and
     // fainter, wider outskirts), so it reads as glowing gas, not a disc.
     const REGIONS = 140, PUFFS = 4, N = REGIONS * PUFFS;
@@ -5487,17 +5510,15 @@ const galaxyHII = (function buildHIIRegions() {
     const col = new Float32Array(N * 3);
     const sz  = new Float32Array(N);
     for (let i = 0; i < REGIONS; i++) {
-        const arm = Math.floor(Math.random() * 4);
-        // Arm ridges between 4 kly (post-bar) and 35 kly (outer SF rim)
-        const winding = 1.0 + Math.random() * (MAX_WINDING - 2.5);
-        const r       = R0 * Math.exp(PITCH * winding);
-        if (r > 38000 || r < 4000) { i--; continue; }
-        let startAngle = ARM_STARTS[arm];
-        if (arm === 2) startAngle += ORION_OFF;
-        const angle = startAngle + winding + (Math.random() - 0.5) * 0.04;
-        const cx = r * Math.cos(angle) + (Math.random() - 0.5) * 220;
+        // On the measured arm ridges (js/galaxy-arms.js), where the real
+        // star-forming regions were measured to be. Their individual
+        // positions here are still random draws along those ridges.
+        const a = sampleArm();
+        if (a.r > 46000 || a.r < 4000) { i--; continue; }
+        const off = (Math.random() - 0.5) * 0.5 * a.w;
+        const cx = a.x + a.nx * off + (Math.random() - 0.5) * 220;
         const cy = (Math.random() - 0.5) * 160;     // hugs galactic plane
-        const cz = r * Math.sin(angle) + (Math.random() - 0.5) * 220;
+        const cz = a.z + a.nz * off + (Math.random() - 0.5) * 220;
         const scale = 0.6 + Math.random() * 1.1;    // region to region
         const warm = Math.random();
         for (let p = 0; p < PUFFS; p++) {
@@ -7022,12 +7043,16 @@ function makeTextSprite(text, size = 200) {
     return sprite;
 }
 
+// Each name sits ON its measured ridge (js/galaxy-arms.js), at an azimuth
+// near the Sun's side of the disc where the arm is measured.
 const armDefs = [
-    { name: 'Scutum–Centaurus Arm', x: 12000, z: -8000 },
-    { name: 'Sagittarius–Carina Arm', x: 16000, z: 14000 },
-    { name: 'Orion Spur (Local Arm)', x: 28000, z: 5000 },
-    { name: 'Perseus Arm', x: 34000, z: -12000 },
-];
+    { chain: 'Scutum–Centaurus', name: 'Scutum–Centaurus Arm', beta: 40 },
+    { chain: 'Sagittarius–Carina', name: 'Sagittarius–Carina Arm', beta: 38 },
+    { chain: 'Local', name: 'Local Arm (Orion Spur)', beta: 14 },
+    { chain: 'Perseus', name: 'Perseus Arm', beta: 22 },
+    { chain: 'Norma–Outer', name: 'Outer Arm', beta: 30 },
+    { chain: 'Norma–Outer', name: 'Norma Arm', beta: 392 },
+].map(a => { const p = ridgePoint(ARM_CHAINS.find(c => c.name === a.chain).index, a.beta); return { ...a, x: p.x, z: p.z }; });
 armDefs.forEach(a => {
     const sp = makeTextSprite(a.name, 1400);
     sp.position.set(a.x, 800, a.z);
@@ -10292,6 +10317,9 @@ for (const prefix of ['stp', 'stm']) {
 orbitFields['stp-speed'].addEventListener('input', e => {
     simSpeedMyrPerSec = 10 ** e.target.valueAsNumber;
 });
+document.getElementById('tog-masers').addEventListener('change', e => {
+    armSources.visible = e.target.checked;
+});
 // These three had a checkbox and no handler until 2026-12-24.
 document.getElementById('tog-fermi').addEventListener('change', e => {
     fermiBubbles.visible = e.target.checked;
@@ -11849,7 +11877,7 @@ function tickSafeFrame(dt) {
 animate();
 console.log('%c[Galactic Map · Celestial Simulator]', 'color:#a060ff;font-weight:bold;font-size:13px');
 console.log('GCC: Sgr A* at (0,0,0). Sun at (26673, 65, 0) ly.');
-console.log('Orion arm aligned: ORION_OFFSET ≈ −7.111 rad, passes through Sun at 26,673 ly.');
+console.log('Spiral arms: Reid et al. 2019 (measured), continued past their data — see js/galaxy-arms.js.');
 console.log(CATALOG.length + ' objects loaded. Click any star to fly to it.');
 </script>
 </body>

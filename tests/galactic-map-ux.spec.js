@@ -299,6 +299,27 @@ test('display switches: constellation lines show near the Sun and obey their swi
     await expect.poll(async () => (await layers(page)).constellations).toBeGreaterThan(0);
 });
 
+test('the spiral arms are the measured ones, and their sources can be shown', async ({ page }) => {
+    // 2026-12-25: the arms are Reid et al. 2019's fitted spirals
+    // (js/galaxy-arms.js), not four identical invented ones. The page says
+    // how much of what it draws is measured, and the measurements themselves
+    // are a layer that is OFF until asked for.
+    await loadMap(page);
+    const a = await page.evaluate(() => { const g = window.__galaxyMap.arms(); return { chains: g.chains, kinds: g.kinds, sources: g.sources, labels: g.labels }; });
+    expect(a.chains).toEqual(['Norma–Outer', 'Scutum–Centaurus', 'Sagittarius–Carina', 'Perseus', 'Local']);
+    expect(a.kinds.measured, 'measured stretches').toBeGreaterThanOrEqual(10);
+    expect(a.kinds.joined, 'joins between measured ends').toBe(2);
+    expect(a.labels).toContain('Perseus Arm');
+    expect(a.labels).toContain('Local Arm (Orion Spur)');
+    expect(a.sources.inTable).toBe(199);
+    expect(a.sources.drawn, 'sources with a parallax known to 20 %').toBeGreaterThan(150);
+    expect(a.sources.visible, 'off by default').toBe(false);
+    await press(page, '#tog-masers');
+    expect(await page.evaluate(() => window.__galaxyMap.arms().sources.visible)).toBe(true);
+    await press(page, '#tog-masers');
+    expect(await page.evaluate(() => window.__galaxyMap.arms().sources.visible)).toBe(false);
+});
+
 for (const [id, key, label] of [
     ['tog-fermi', 'fermi', 'Fermi Bubbles'],
     ['tog-sgr-stream', 'sgrStream', 'Sagittarius Stream'],

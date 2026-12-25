@@ -32,23 +32,20 @@
  * No brightness here is photometry.
  */
 
+import { GALAXY_ARMS_GLSL, armsAt, SUN_R } from './galaxy-arms.js';
+
 export const DISC = Object.freeze({
-    R0: 2500,                                   // ly, arm radius at winding 0
-    pitchDeg: 13,                               // logarithmic pitch angle
-    armStarts: Object.freeze([0, Math.PI / 2, Math.PI, 3 * Math.PI / 2]),
-    orionArm: 2,
-    // arm 2 passes through the Sun at (26673, 0): see buildGalaxy's proof
-    orionOffset: -(Math.PI + 10.252 - 2 * Math.PI),
-    sunR: 26673,                                // ly, Sun's galactocentric radius in the scene
+    // The ARMS are not here: they are the measured ones, js/galaxy-arms.js
+    // (Reid et al. 2019), which this module and the page's particles both read.
+    sunR: SUN_R,                                // ly, Sun's galactocentric radius in the scene
     barAngleDeg: 27,
     barHalf: 12500,                             // ly, light e-fold half-length (display)
     barWidth: 2300,                             // ly
     bulgeR: 1500,                               // ly
     discScale: 9500,                            // ly, exponential scale length
-    edgeIn: 46000, edgeOut: 54000,              // ly, outer truncation
+    edgeIn: 49000, edgeOut: 57000,              // ly, outer truncation
     armIn: [3500, 9500],                       // ly, arms fade in outside the bar
-    armOut: [38000, 50000],                     // ly, and out at the rim
-    armWidth: [900, 0.045],                     // ly: w = a + b·r
+    armOut: [44000, 54000],                     // ly, and out at the rim (the Outer arm is at ~40-43 kly)
     // vertical structure (ly). Scale heights are the page's own disc model
     // (thin ~350, thick ~1,400 in buildGalaxy), the rest DISPLAY choices.
     vertical: Object.freeze({
@@ -63,34 +60,10 @@ export const DISC = Object.freeze({
     gain: Object.freeze({ disc: 0.36, bulge: 1.05, bar: 0.46, arm: 0.75, young: 1.0, hii: 0.6, dust: 0.62 }),
 });
 
-const PITCH = Math.tan(DISC.pitchDeg * Math.PI / 180);
-const SINP = Math.sin(DISC.pitchDeg * Math.PI / 180);
 const TAU = Math.PI * 2;
 const V = DISC.vertical;
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const wrap = (a) => a - TAU * Math.floor((a + Math.PI) / TAU);
-
-/** Start angle of arm k (the Orion arm carries its offset). */
-export function armStart(k) {
-    return DISC.armStarts[k] + (k === DISC.orionArm ? DISC.orionOffset : 0);
-}
-
-/**
- * Signed perpendicular distance (ly) from (x, z) to arm k's ridge.
- * Positive = OUTSIDE the ridge (larger radius), negative = inside, where the
- * dust lane lies.
- */
-export function armDistance(x, z, k) {
-    const r = Math.hypot(x, z);
-    if (r < 1) return Infinity;
-    const th = Math.atan2(z, x);
-    const ph = wrap(th - armStart(k) - Math.log(r / DISC.R0) / PITCH);
-    return -ph * r * SINP;
-}
-
-/** Arm width (ly) at radius r. */
-export const armWidth = (r) => DISC.armWidth[0] + DISC.armWidth[1] * r;
 
 /**
  * The model's light at (x, z) without noise: { old, young, dust, hiiRidge }.
@@ -108,15 +81,7 @@ export function discLight(x, z) {
     const bulge = g.bulge * Math.exp(-Math.pow(rb / DISC.bulgeR, 0.75));
     const bar = g.bar * Math.exp(-Math.pow(Math.abs(xb) / DISC.barHalf, 3)) * Math.exp(-((zb / DISC.barWidth) ** 2));
     const env = smooth(DISC.armIn[0], DISC.armIn[1], r) * (1 - smooth(DISC.armOut[0], DISC.armOut[1], r));
-    const w = armWidth(r);
-    let arm = 0, lane = 0, ridge = 0;
-    for (let k = 0; k < 4; k++) {
-        const d = armDistance(x, z, k);
-        const ww = d > 0 ? w * 1.6 : w * 0.7;
-        arm += Math.exp(-((d / ww) ** 2));
-        lane += Math.exp(-(((d + 0.9 * w) / (0.45 * w)) ** 2));
-        ridge += Math.exp(-((d / (0.4 * w)) ** 2));
-    }
+    const { arm, lane, ridge } = armsAt(x, z);
     const fall = Math.exp(-r / 16000);
     return {
         old: (disc + bulge + bar + 0.35 * g.arm * arm * env * fall) * edge,
@@ -162,7 +127,7 @@ float gdKnots(vec2 p) {
     }
     return s;
 }
-float gdWrap(float a) { return a - 6.28318531 * floor((a + 3.14159265) / 6.28318531); }
+${GALAXY_ARMS_GLSL}
 // The disc-plane terms at p (ly): smooth old disc, bar (face-on surface
 // brightness), old arm light, young arm light, face-on dust opacity 0..0.85,
 // star-forming knots. Everything below reads these; nothing else holds the law.
@@ -177,20 +142,8 @@ void gdPlane(vec2 p, out float disc, out float bar, out float oldArm, out float 
     float zq = zb / ${f(DISC.barWidth)};
     bar = ${f(DISC.gain.bar)} * exp(-ax * ax * ax) * exp(-zq * zq) * edge;
     float env = smoothstep(${f(DISC.armIn[0])}, ${f(DISC.armIn[1])}, r) * (1.0 - smoothstep(${f(DISC.armOut[0])}, ${f(DISC.armOut[1])}, r));
-    float w = ${f(DISC.armWidth[0])} + ${f(DISC.armWidth[1])} * r;
-    float wind = log(r / ${f(DISC.R0)}) / ${f(PITCH)};
-    float arm = 0.0, lane = 0.0, ridge = 0.0;
-    for (int k = 0; k < 4; k++) {
-        float st = float(k) * 1.57079633 + (k == ${DISC.orionArm} ? ${f(DISC.orionOffset)} : 0.0);
-        float d = -gdWrap(th - st - wind) * r * ${f(SINP)};
-        float ww = d > 0.0 ? w * 1.6 : w * 0.7;
-        float a = d / ww;
-        arm += exp(-a * a);
-        float l = (d + 0.9 * w) / (0.45 * w);
-        lane += exp(-l * l);
-        float g = d / (0.4 * w);
-        ridge += exp(-g * g);
-    }
+    float arm, lane, ridge;
+    gdArms(r, th, arm, lane, ridge);
     float fall = exp(-r / 16000.0);
     // clumping: modulates, never moves an arm
     float n1 = gdFbm(p / 3200.0 + 11.0);
