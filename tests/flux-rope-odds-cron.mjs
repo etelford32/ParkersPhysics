@@ -29,7 +29,11 @@ const REGIONS = [
 ];
 
 let db, sent, donkiDown, regionsDown, cmeList;
-const fresh = () => ({ cme_arrival_forecasts: [], cme_l1_observations: [], cme_events: [], cme_outlook_issues: [], validation_runs: [] });
+// The CME is REGISTERED by default: validation-rerun runs 20 min before this
+// cron and cme_arrival_forecasts.event_id is a foreign key into cme_events.
+const fresh = ({ registered = true } = {}) => ({ cme_arrival_forecasts: [], cme_l1_observations: [],
+    cme_events: registered ? [{ event_id: 'PP-RT-2026-10-13T23:24:00-CME-001', launch_time_utc: '2026-10-14T00:00:00Z' }] : [],
+    cme_outlook_issues: [], validation_runs: [] });
 function filt(rows, params) {
     return rows.filter((r) => {
         for (const [k, v] of params) {
@@ -174,11 +178,22 @@ reset(); cmeList = []; out = await run();
         && o[0].p_arrival === 0 && o[0].inputs.catalogued.basis === 'none-in-flight'
         && Math.abs(o[2].p_arrival - o[1].p_arrival) < 1e-12 && out.width.idle);
 }
+console.log('5b · a CME the ledger has not registered yet');
+{
+    reset(); db = fresh({ registered: false });
+    out = await run();
+    check('no width row is sent for it (the events foreign key would refuse the whole insert)',
+        widthRows().length === 0 && out.width.locked === 0 && out.width.unregistered === 1, JSON.stringify(out.width));
+    check('…and the day\'s odds are still locked', odds().length === 3);
+    db.cme_events.push({ event_id: EID, launch_time_utc: '2026-10-14T00:00:00Z' });
+    NOW += DAY; out = await run(); NOW -= DAY;
+    check('once registered, the next run locks it', out.width.locked === 1 && out.width.unregistered === 0);
+}
 console.log('6 · resolution, ~10.5 days later');
+
 reset();
 out = await run();
-db.cme_events.push({ event_id: EID, launch_time_utc: '2026-10-14T00:00:00Z' },
-    { event_id: 'PP-RT-LATER', launch_time_utc: '2026-10-15T12:00:00Z' });
+db.cme_events.push({ event_id: 'PP-RT-LATER', launch_time_utc: '2026-10-15T12:00:00Z' });
 db.cme_l1_observations.push({ event_id: EID, arrived: true, shock_arrival_utc: '2026-10-15T20:00:00Z', observed_bz_min_nt: -18 },
     { event_id: 'PP-RT-LATER', arrived: false, shock_arrival_utc: null, observed_bz_min_nt: null });
 const T_ISSUE = NOW;

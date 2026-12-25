@@ -220,5 +220,41 @@ console.log('4 · the same rules on the REAL 2026-09 ledger (flux-rope-v1, circl
     console.log(`MEASURE real_circle_bss ${s.hit.bss.toFixed(3)}`);
 }
 
+// ── 5. The production probe's rule, and that it is scheduled after the cron ──
+{
+    const { checkOddsPayload } = await import('../js/flux-rope-page-odds.js');
+    const now = Date.parse('2026-12-26T07:40:00Z');
+    const at = (h) => new Date(now - h * 3600e3).toISOString();
+    const lat = (h, p = 0.01) => ({ issue_day: '2026-12-26', issued_at: at(h), p_hit: p, p10: p });
+    const good = () => ({ freshness: 'fresh', data: { updated: at(0.8), score: { models: {} },
+        latest: { catalogued: { ...lat(0.8, 0), basis: 'none-in-flight' }, predicted: lat(0.8), blended: lat(0.8) } } });
+    check('a quiet Sun locked 50 min ago passes', checkOddsPayload(good(), now).length === 0);
+    check('never locked is a problem (and says the cron has not run)',
+        /cron has not run/.test(checkOddsPayload({ freshness: 'expired', reasons: ['no_issue_locked'], data: { updated: null } }, now)[0] ?? ''));
+    const late = good(); late.data.updated = at(30); late.freshness = 'stale';
+    for (const k of Object.keys(late.data.latest)) late.data.latest[k].issued_at = at(30);
+    check('yesterday\'s lock only is a problem', checkOddsPayload(late, now).some((p) => /30\.0 h old/.test(p)));
+    const lying = good(); lying.freshness = 'stale';
+    check('a route whose freshness disagrees with its own newest lock is a problem', checkOddsPayload(lying, now).length === 1);
+    const half = good(); half.data.latest.predicted = lat(30);
+    check('one half missing for a day is allowed (regions feed down)', checkOddsPayload(half, now).length === 0);
+    const dead = good(); dead.data.latest.predicted = lat(80); dead.data.latest.blended = null;
+    const pd = checkOddsPayload(dead, now);
+    check('a half missing for two days, or never locked, is a problem', pd.length === 2, pd.join(' | '));
+    const bad = good(); bad.data.latest.blended.p_hit = 1.4;
+    check('a probability outside [0, 1] is a problem', checkOddsPayload(bad, now).some((p) => /not a probability/.test(p)));
+    check('no data block is a problem', checkOddsPayload({}, now).length === 1);
+
+    const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+    const cron = vercel.crons.find((c) => c.path === '/api/cron/flux-rope-odds');
+    const wf = readFileSync(new URL('../.github/workflows/cme-ledger-daily.yml', import.meta.url), 'utf8');
+    const m = wf.match(/cron:\s*'(\d+) (\d+) \* \* \*'/);
+    const [cm, ch] = (cron?.schedule ?? '').split(' ').map(Number);
+    check('flux-rope-odds is a DAILY cron', /^\d+ \d+ \* \* \*$/.test(cron?.schedule ?? ''), cron?.schedule);
+    check('the daily probe runs ≥ 45 min after it', m && (Number(m[2]) * 60 + Number(m[1])) - (ch * 60 + cm) >= 45, m?.[0]);
+    check('…and runs scripts/check-flux-rope-odds.mjs even if the ledger probe failed',
+        /if: always\(\)\s*\n\s*run: node scripts\/check-flux-rope-odds\.mjs/.test(wf));
+}
+
 console.log(failures ? `\nflux-rope-page-odds: ${failures} of ${n} FAILED` : `\nflux-rope-page-odds: all ${n} checks passed`);
 process.exit(failures ? 1 : 0);

@@ -295,6 +295,46 @@ export function oddsFreshness(newestIssuedMs, nowMs) {
     return { state: ageH <= 26 ? 'fresh' : ageH <= 50 ? 'stale' : 'expired', ageH };
 }
 
+/**
+ * The production probe's rule (scripts/check-flux-rope-odds.mjs): given
+ * /api/flux-rope/odds-skill's whole body, the list of things that are wrong.
+ * Empty = the daily lock is running. A QUIET SUN PASSES — "nothing in flight,
+ * 1 % from eruptions not yet seen" is a healthy record; no lock today is not.
+ * A half that could not be computed (regions feed down) is allowed for ONE
+ * day; missing on the newest lock AND absent for > 50 h it is a problem.
+ */
+export function checkOddsPayload(payload, nowMs) {
+    const problems = [];
+    const d = payload?.data;
+    if (!d || typeof d !== 'object') return ['the route returned no data block'];
+    const reasons = Array.isArray(payload.reasons) ? payload.reasons : [];
+    if (reasons.includes('no_issue_locked') || !d.updated) {
+        return ['no daily odds have ever been locked (the 06:50 UT cron has not run on this deployment)'];
+    }
+    const fresh = oddsFreshness(Date.parse(d.updated), nowMs);
+    if (fresh.state !== 'fresh') {
+        problems.push(`the newest lock is ${fresh.ageH.toFixed(1)} h old (limit 26 h) — the daily cron did not run or locked nothing`);
+    }
+    if (payload.freshness !== fresh.state) {
+        problems.push(`the route says freshness '${payload.freshness}' but its newest lock makes it '${fresh.state}'`);
+    }
+    const latest = d.latest ?? {};
+    for (const kind of PAGE_ODDS_KINDS) {
+        const r = latest[kind];
+        if (!r) { problems.push(`no '${kind}' odds have been locked in the look-back window`); continue; }
+        const ageH = (nowMs - Date.parse(r.issued_at)) / H;
+        if (!(ageH <= 50)) problems.push(`'${kind}' odds were last locked ${Number.isFinite(ageH) ? ageH.toFixed(0) + ' h' : 'at an unreadable time'} ago — that half has not been computable for two days`);
+        for (const [name, v] of [['p_hit', r.p_hit], ['p10', r.p10]]) {
+            if (v !== null && v !== undefined && !(Number.isFinite(v) && v >= 0 && v <= 1)) {
+                problems.push(`'${kind}' ${name} is ${v}, not a probability`);
+            }
+        }
+        if (!Number.isFinite(r.p_hit)) problems.push(`'${kind}' has no P(hit)`);
+    }
+    if (!d.score || typeof d.score !== 'object') problems.push('the route returned no score block');
+    return problems;
+}
+
 // ── What a page prints (pure; flux-rope-live.html draws it) ────────────────
 
 const KIND_LABEL = Object.freeze({

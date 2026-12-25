@@ -116,20 +116,29 @@ async function lockWidthShadow(fc, flares, nowMs, trainSeed) {
     });
     if (!rows.length) return { locked: 0 };
     const ids = rows.map((r) => r.event_id);
-    const [existing, seen] = await Promise.all([
+    const [existing, seen, registered] = await Promise.all([
         sbGet(`cme_arrival_forecasts?event_id=${inList(ids)}&model_id=eq.${WIDTH_MODEL_ID}` +
             '&select=event_id,predicted_arrival_utc&order=issued_at.desc'),
         resolvedIds(ids),
+        sbGet(`cme_events?event_id=${inList(ids)}&select=event_id`),
     ]);
+    // cme_arrival_forecasts.event_id REFERENCES cme_events (measured on
+    // production 2026-12-25). The events are registered by validation-rerun
+    // 20 min earlier; a CME NASA catalogued in between, or a day that run
+    // failed, has no row yet — it is left for tomorrow and COUNTED, because
+    // one unregistered event would otherwise fail the whole insert.
+    const known = new Set(registered.map((r) => r.event_id));
     const latest = new Map();
     for (const r of existing) if (!latest.has(r.event_id)) latest.set(r.event_id, Date.parse(r.predicted_arrival_utc));
     // The SAME honesty guards as flux-rope-v1: no postdictions, nothing for
     // an event whose shock is already on the record.
     const guard = filterLockableRows(rows, { nowMs, resolvedEventIds: seen });
-    const toInsert = guard.rows.filter((r) =>
+    const lockable = guard.rows.filter((r) => known.has(r.event_id));
+    const toInsert = lockable.filter((r) =>
         needsNewIssue(latest.get(r.event_id) ?? null, Date.parse(r.predicted_arrival_utc)));
     if (toInsert.length) await sbWrite('POST', 'cme_arrival_forecasts', toInsert);
-    return { locked: toInsert.length, dropped: guard.dropped, ropes: rows.length };
+    return { locked: toInsert.length, dropped: guard.dropped, ropes: rows.length,
+        unregistered: guard.rows.length - lockable.length };
 }
 
 async function resolvePending(nowMs) {
