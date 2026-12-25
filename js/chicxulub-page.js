@@ -20,6 +20,7 @@ import * as DZ from './chicxulub/dust-zonal.js';
 import { PALEO_SITES, PALEO_BEARING_SHIFT_DEG } from './chicxulub/paleo-sites.js';
 import * as TS from './chicxulub/tsunami.js';
 import { azimuthal } from './chicxulub/paleo-map.js';
+import * as SA from './chicxulub/sea-air.js';
 
 const $ = (id) => document.getElementById(id);
 const INK = '#f3f5ff', INK2 = '#aab3cb', MUTED = '#8a93ad', GRID = 'rgba(255,255,255,.08)', SURFACE = '#0a0e1e';
@@ -1175,6 +1176,13 @@ function buildClock() {
       <path d="${dT}" fill="none" stroke="${BLUE}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
       <line id="chx-clock-head" x1="0" x2="0" y1="0" y2="${H}" stroke="${ORANGE}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
 }
+const DUST0 = AT.dustModel();
+/** The numbers in the stage's fine print about the steam and the sea's surface (sea-air.js), once. */
+function renderSeaAir() {
+    const el = $('chx-sea-nums'); if (!el) return;
+    const s = SA.steamHistory(TL), sk = SA.seaSkinBoil(2000);
+    el.textContent = !s.ok ? '' : ` For this impact: the sheet crosses the floor in about ${Math.round(s.crossS / 60)} minutes; at its strongest the floor gives up ${(s.peak.powerW / 1e12).toFixed(0)} million megawatts, boiling ${(s.peak.steamKgS / 1e6).toFixed(0)} thousand tonnes of water a second; over the ${(Math.round((s.endS - s.startS) / 360) / 10)} hours until the pool covers the floor, ${(s.totalSteamKg / 1e12).toFixed(2)} km³ of sea water in all. Each square metre of floor gives up enough heat to boil a layer ${Math.round(s.filmBoiledM * 100)} cm deep; a kilometre of water over it warms by ${s.poolWarmingK.toFixed(2)} °C instead.${sk ? ` Under the glowing sky 2,000 km away the surface could lose up to ${sk.boiledMm.toFixed(0)} mm.` : ''}`;
+}
 function renderStageText() {
     const ph = SM.phaseAt(TL, W.t), st = SM.impactorState(TL, W.t), fr = SM.frontsAt(W.t), sky = SM.skyAt(W.t), local = W.t <= SM.END_S;
     $('chx-stage-clock').textContent = SM.formatClock(W.t);
@@ -1198,6 +1206,11 @@ function renderStageText() {
     if (W.t > 0 && fbNow.opacity > 0.02) rows.push(['Fireball', `${fx(2 * fbNow.radiusKm, 0)} km across · about ${(Math.round(GL.fireballTemperatureK(W.t) / 100) * 100).toLocaleString('en-US')} K`]);
     const re = W.t > 0 ? GL.reentryPeakAt(W.t) : null;
     if (re && re.wm2 > 500) rows.push(['Falling rock', `heating the sky most ${kmRound(re.rKm)} away: up to ${fx(re.wm2 / 1000, re.wm2 < 10000 ? 1 : 0)} kW/m² at the top of the air, ${fx(re.solar, re.solar < 10 ? 1 : 0)}× full sunlight (an upper bound; the ground got less)`]);
+    // where the sea, the hot rock and the air meet (sea-air.js)
+    if (re && re.wm2 > 500) { const sk = SA.seaSkinBoil(re.rKm); if (sk && sk.boiledMm >= 0.1) rows.push(['Sea under it', `enough heat to boil off up to ${fx(sk.boiledMm, sk.boiledMm < 10 ? 1 : 0)} mm of the sea's surface there (an upper bound)`]); }
+    const stm = W.t > 0 ? SA.steamHistory(TL).at(W.t) : null;
+    if (stm && stm.powerW > SA.STEAM_SHOW.loW) rows.push(['Steam', `the returning sea is a thin sheet over ${fx(stm.areaKm2, 0).toLocaleString('en-US')} km² of melt: about ${fx(stm.steamKgS / 1e6, stm.steamKgS < 1e7 ? 1 : 0)} thousand tonnes of water boil each second, in a plume ${stm.capped ? 'at least' : 'about'} ${fx(stm.topM / 1000, 0)} km high`]);
+    if (local && W.t > 0) { const u = SA.underVeil(COL.run ?? DUST0, W.t, fr.debris.km, 0); if (u.covered > 0) rows.push(['Sky here', u.light < 0.001 ? 'under the cloud of thrown-out dust: less than 0.1 % of the sunlight gets through (drawn dim, not black)' : `the dust is arriving overhead: ${Math.round(u.light * 100)} % of the sunlight left`]); }
     if (!local) rows.push(['Sky', `${sky.light < 0.001 ? 'less than 0.1' : sky.light < 0.1 ? (sky.light * 100).toFixed(1) : Math.round(sky.light * 100)} % of normal sunlight · ${sky.tempK > -0.05 ? 'no cooling yet' : `${Math.abs(sky.tempK).toFixed(1)} °C colder`}`]);
     if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km (veil drawn ×${DC.VEIL_HEIGHT_X} higher) · under the dust alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
     if (!local) rows.push(['Continents', !st0?.land ? 'hidden' : W.landState === 'loaded' ? 'where the plate model puts them 66 million years ago — continental crust, much of it under shallow sea; pale lines are today\'s coastlines carried back' : W.landState === 'failed' ? 'the 66 Ma map did not load — plain globe' : 'loading the 66 Ma map…']);
@@ -1445,14 +1458,14 @@ T.v = Math.round(base.speedKms.med * 2) / 2; $('chx-v').value = T.v;
     T.hr = HOURS.bestHour; $('chx-hr').value = T.hr;
 }
 renderTrajectory();
-window.__chicxulub = { O, M, R, SM, Q, V, AT, GL, DC, DZ, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
+window.__chicxulub = { O, M, R, SM, Q, V, AT, GL, DC, DZ, SA, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
 buildClock();
 setStageTime(-SM.APPROACH_S);
 bootStage();
 window.__chicxulub.C = C; window.__chicxulub.FIT = FIT; window.__chicxulub.LAB = LAB;
 buildLab(); renderLab();
 renderQuake();
-renderLife();
+renderLife(); renderSeaAir();
 setTimeout(renderTsunami, 0);      // (the local wave costs ~0.8 s to run: after first paint)
 renderAir();
 renderColumn();

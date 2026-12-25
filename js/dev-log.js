@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-sea-and-sky', date: '2026-12-25', pr: null,
+      title: 'Chicxulub: a sea that mirrors the burning sky, darkness under the dust, and steam off the flooding crater', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The sea and the air above the crater are now drawn from physics: the water reflects the sky, the sky goes dark when the dust arrives, and steam rises where the returning sea meets molten rock.',
+      highlights: [
+          'From the sea view the water is a mirror: blue before impact, then orange as the sky heated by falling rock passes overhead. It reflects the same sky model that draws the sky.',
+          'Minutes later the sky goes dark and brown. The dust model already said no direct sunlight gets through; close views now show it, as the veil does from space.',
+          'When the sea pours back into the crater it runs over melt at about 1,700 K. A white steam cloud rises for about three hours: at its strongest some 160 thousand tonnes of water boil every second, and the plume climbs past 30 km.',
+          'The sea still wins. Each square metre of floor can boil only about 14 cm of water, a quarter of a cubic kilometre in all, against some 44,000 km³ that refill the basin.',
+          'Where the tsunami stands taller than the water under it, it breaks and is drawn white: the surge over the shallow shelf is broken water for about 150 km.',
+          'The crust and melt properties and the plume-height law are from memory and marked so; the cloud’s shape is drawn, not computed.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-tsunami', date: '2026-12-25', pr: null,
       title: 'Chicxulub: the tsunami, computed across the oceans of 66 million years ago', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

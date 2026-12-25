@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Chicxulub: a sea that mirrors the burning sky, darkness under the dust, and steam off the flooding crater</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-sea-and-sky</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-sea-and-sky</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The sea and the air above the crater are now drawn from physics: the water reflects the sky, the sky goes dark when the dust arrives, and steam rises where the returning sea meets molten rock.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;From the sea view the water is a mirror: blue before impact, then orange as the sky heated by falling rock passes overhead. It reflects the same sky model that draws the sky.&lt;/li&gt;&lt;li&gt;Minutes later the sky goes dark and brown. The dust model already said no direct sunlight gets through; close views now show it, as the veil does from space.&lt;/li&gt;&lt;li&gt;When the sea pours back into the crater it runs over melt at about 1,700 K. A white steam cloud rises for about three hours: at its strongest some 160 thousand tonnes of water boil every second, and the plume climbs past 30 km.&lt;/li&gt;&lt;li&gt;The sea still wins. Each square metre of floor can boil only about 14 cm of water, a quarter of a cubic kilometre in all, against some 44,000 km³ that refill the basin.&lt;/li&gt;&lt;li&gt;Where the tsunami stands taller than the water under it, it breaks and is drawn white: the surge over the shallow shelf is broken water for about 150 km.&lt;/li&gt;&lt;li&gt;The crust and melt properties and the plume-height law are from memory and marked so; the cloud’s shape is drawn, not computed.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Chicxulub: the tsunami, computed across the oceans of 66 million years ago</title>
       <link>https://parkersphysics.com/recent-development.html#chicxulub-tsunami</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-tsunami</guid>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Tools</category>
       <description>&lt;p&gt;The &amp;quot;NEW&amp;quot; tags are gone from the menus, the section pages and the catalogue: 45 of 71 simulations wore one, and it never said how new. Every simulation now shows the date it first went live instead, taken from the site&amp;#39;s own history.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The Exoplanet Simulator is now in the Deep Space menu, under Stars, beside the Star Simulator.&lt;/li&gt;&lt;li&gt;Each menu section has its own colour, icons sit in small tiles, and the date of each simulation lines up at the right edge of its row. The columns are a little wider, so the one-line descriptions no longer wrap.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/exoplanet.html&quot;&gt;Open Exoplanet Simulator&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/simulations.html&quot;&gt;Open All simulations&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the ejecta curtain made of real arcs, and the Deccan numbers checked</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-ejecta-deccan-check</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-ejecta-deccan-check</guid>
-      <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The rock thrown out of the Chicxulub crater is now thousands of fragments, each on its own ballistic arc, and the familiar cone-shaped curtain appears from them on its own. The numbers about the Deccan Traps are now checked one by one against the published papers, and one of them changed the picture.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Watch the crater open: material leaves the bowl as its edge passes, the fast centre first, white-hot and cooling to dust as it flies. Where it comes down matches the earlier sketched curtain to within about a quarter, and how the amount falls off with distance matches the ejecta-blanket law, without either being fitted.&lt;/li&gt;&lt;li&gt;The asteroid now trails a glowing wake through the air (and none above 100 km, where there is no air), the fireball cools from white to orange to smoke, and the finished crater shows its rim and ring of peaks with the melt pooled inside.&lt;/li&gt;&lt;li&gt;A new table lists each published number about the Deccan with a badge saying how it was checked: its volume (0.6–1.3 million km³), that its main phase began 250–400 thousand years before the impact, and what the two dating methods say about the eruption rate.&lt;/li&gt;&lt;li&gt;One check changed the reading: earthquakes that have been followed by eruptions far away typically bring 0.01–0.1 megapascals. The impact brought the Deccan about 0.15, above that range rather than inside it.&lt;/li&gt;&lt;li&gt;An independent check that passed: Richards et al. (2015) estimated the impact put 0.1–1 joule per cubic metre of seismic energy into the upper mantle. This page&amp;#39;s model gives about 0.5 at the Deccan, without being tuned to it.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

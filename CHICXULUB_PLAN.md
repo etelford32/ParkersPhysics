@@ -449,6 +449,34 @@ numbers are the runs' own.
 - Also added: Step 4½, what the fossil record says happened to life (`LIFE_RECORD`: 6 rows 'search', 3 recalled),
   set beside the effects the page computes. No biology is modelled.
 
+### X. The sea, the hot rock and the air — *built 2026-12-25*
+
+Asked for by the owner ("atmospherics and oceanic effects in more detail"). Judged on frames first: the sea was a
+flat grey sheet under an orange sky; the sky over the site stayed clear blue for a day while the planet view
+showed it under dust; nothing stood over the crater once the fireball faded; a label drew a hundred times too large.
+
+- **`js/chicxulub/sea-air.js` (PURE, gate §26)**:
+  - *The sea on the melt*: the cooling half-space, q = kΔT/√(πκt), exact and held to a finite-difference column
+    (0.05 %). MEASURED for the best-fit impact: each m² of floor gives up ~340 MJ while the basin fills — a 14 cm
+    film of sea boiled, or 0.09 K on a kilometre of water — so steam rises only where the water is still a sheet.
+    Peak 4 × 10¹⁴ W, 160 kt of steam a second, 0.24 km³ in all over 2.9 h (0.0005 % of the water that refills the
+    basin). `QUENCH` (k, ρ, c, 1700 K melt, melt inside the peak ring) is recalled / assumed.
+  - *The plume*: MTT's z = 5 F^¼ N^-¾; agrees with Wilson's 8.2 P^¼ to 8 % (both recalled); gives 31 km at the
+    peak — beyond either law, so held at 30 km and flagged.
+  - *The sea under the glowing sky*: half the re-entry pulse into boiling the skin: up to 3 / 6 / 13 mm at
+    1000 / 2000 / 5000 km (upper bound).
+  - *The sky under the dust* (`underVeil`): the veil's own optical depth once the debris front is overhead —
+    at the crater by 2 min, 420 km out by 10 min. The local scene is drawn at the display floor (0.45) from then.
+- **Stage**: the sea is a Fresnel mirror of the sky model, the glowing shell and the Sun (`SEA_OPTICS_GLSL`; the
+  ripple that breaks the mirror is display); broken water is white where the wave exceeds 0.78 of the depth
+  (`tsunamiFoam`, recalled limit) — MEASURED: the surge over the south-west shelf is broken for ~150 km at 25 min;
+  where a trough takes the surface to the floor no water is drawn; the steam is a LIT cloud in the emission march
+  (premultiplied blending, so it hides what is behind it) and the plume turns to lit ash as it cools.
+- **Fixed**: front labels were sized from a stale matrix after being moved (drawn ~100× too large for a frame).
+- **Not done**: the steam is one column over the centre (the sheet really enters from the north-east); the melt
+  under a thin crust convects (more heat than the half-space); fires; rain-out of the steam; the tsunami's
+  run-up; a look on a GPU.
+
 ### Q. The air's numbers, checked row by row — *done 2026-12-20*
 
 Every recalled number in the dust column and the latitude model now has its own row (`COLUMN_RECORD`, `ZONAL_RECORD`) with a

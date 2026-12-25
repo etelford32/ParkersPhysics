@@ -41,7 +41,8 @@ import { VEIL_HEIGHT_X as DUSTX } from './dust-column.js';
 import { IMPACT_LAT_DEG } from './dust-zonal.js';
 import * as PM from './paleo-map.js';
 import * as GL from './glow.js';
-import { createAir, NOISE_GLSL } from './stage-air.js';
+import { createAir, NOISE_GLSL, SEA_OPTICS_GLSL } from './stage-air.js';
+import * as SA from './sea-air.js';
 
 // ground mesh: uniform 0.5 km rings across the crater and its rim (the terraces are a few km wide), stretching beyond
 const INNER_KM = 112, INNER_RINGS = 224, RINGS = INNER_RINGS + 70, SEGS = 288;
@@ -198,6 +199,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         fragmentEmissive: 'if (vGlowK > 1.0) { float gu = clamp((vGlowK - uBBRange.x) / (uBBRange.y - uBBRange.x), 0.0, 1.0); float gp = vGlowK / 3000.0; gp *= gp; gp = min(gp * gp, 6.0); totalEmissiveRadiance += texture2D(uBB, vec2(gu, 0.5)).rgb * gp * 1.4; }' });
     // the sea also carries the tsunami (scene-model.js tsunamiSurfaceKm: the shallow-water run), at true height
     air.applyAir(water.material, { ...RIPPLE, vertexHead: `${RIPPLE.vertexHead} attribute float aWave; attribute float aWaveSlope;`, vertexMove: 'transformed.y += aRip + aWave;',
+        // the sea is a mirror at a glancing angle: the sky model along the reflected ray, the glowing shell, the Sun's glint (stage-air.js)
+        fragmentHead: NOISE_GLSL, fragmentLit: SEA_OPTICS_GLSL,
         vertexNormal: 'objectNormal = normalize(objectNormal + (aRipSlope + aWaveSlope) * vec3(normalize(position.xz + vec2(1e-6)), 0.0).xzy);' });
     air.applyAir(globeMat);
     const globe = new THREE.Mesh(new THREE.SphereGeometry(R_KM - GLOBE_SINK_KM, 96, 64, 0, Math.PI * 2, GLOBE_HOLE_RAD, Math.PI - GLOBE_HOLE_RAD), globeMat);
@@ -549,7 +552,21 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         if (!S.sea) return;
         seaF.levelsAt(S.t, H, Lw, Lc, Fw);
         const wp = wGeo.attributes.position.array, wc = wGeo.attributes.color.array, silt = seaF.sea.silt(S.t), hb = seaF.sea.levelAt(S.t);
-        let wet = 0, flowing = 0;
+        // the tsunami first (its height decides where the sea is white): the solver's surface at every vertex, with its slope for the light
+        const inScene = SM.tsunamiActive(S.t);
+        S.wave = inScene ? SM.tsunamiCrest(S.t) : null;
+        if (inScene || waved) {
+            const wa = aWave.array, ws = aWaveSlope.array;
+            if (inScene) {
+                // the surface the solver gives at every vertex (each azimuth its own run), then its slope outward for the light
+                for (let k = 1; k < nV; k++) wa[k] = SM.tsunamiSurfaceKm(S.t, vr[k], va[k]);
+                for (let k = 1; k < nV; k++) { const i = 1 + Math.floor((k - 1) / SEGS), up = i < RINGS ? k + SEGS : k, dn = i > 1 ? k - SEGS : k; ws[k] = up === dn ? 0 : (wa[up] - wa[dn]) / (vr[up] - vr[dn]); }
+            } else { wa.fill(0); ws.fill(0); }
+            wa[0] = 0; ws[0] = 0;
+            aWave.needsUpdate = aWaveSlope.needsUpdate = true; waved = inScene;
+        }
+        const wav = aWave.array;
+        let wet = 0, flowing = 0, breaking = 0;
         for (let k = 0; k < nV; k++) {
             if (Fw[k] > 0.3) flowing++;
             const L = Lw[k], drop = SM.curvatureDropKm(vr[k]);
@@ -566,7 +583,14 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 }
                 // moving water — the sheet's leading edge, the film behind it, the falls over the crest — is white (display)
                 if (Fw[k] > 0) c3.lerp(FOAM, 0.85 * Fw[k]);
-                wc[4 * k] = c3.r; wc[4 * k + 1] = c3.g; wc[4 * k + 2] = c3.b; wc[4 * k + 3] = Math.max(0.55 + 0.4 * Math.min(1, depth / 0.15), 0.9 * Fw[k]);
+                // where the tsunami is too high for the water under it, it breaks: white (scene-model.js tsunamiFoam)
+                // (a trough that takes the surface down to the floor leaves the floor bare: no water is drawn there)
+                let bare = 0;
+                if (waved && vr[k] > tl.finalRadiusKm) {
+                    const left = depth + wav[k]; bare = left < 0.03 ? 1 - Math.max(0, left) / 0.03 : 0;
+                    const fm = SM.tsunamiFoam(wav[k], depth); if (fm > 0) { c3.lerp(FOAM, 0.5 * fm); if (fm > 0.5) breaking++; }
+                }
+                wc[4 * k] = c3.r; wc[4 * k + 1] = c3.g; wc[4 * k + 2] = c3.b; wc[4 * k + 3] = Math.max(0.55 + 0.4 * Math.min(1, depth / 0.15), 0.9 * Fw[k]) * (1 - bare);
             } else {
                 // a dry point: clear, and flat at the level the water would have there (under the ground), so the
                 // shore is a sheet fading out at the waterline instead of a skirt stretched up the wall
@@ -575,22 +599,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 wc[4 * k + 3] = 0;
             }
         }
-        S.wet = wet; S.flowing = flowing;
+        S.wet = wet; S.flowing = flowing; S.breaking = breaking;
         // water depth at the disc's edge, deep-water axis and opposite (the slope, read off what is drawn)
         S.deepNE = Lw[kNE] === Lw[kNE] ? Lw[kNE] - H[kNE] : 0; S.deepSW = Lw[kSW] === Lw[kSW] ? Lw[kSW] - H[kSW] : 0;
-        // the tsunami: the kernel's crest, ring by ring (the wave is round), with its slope for the light
-        const inScene = SM.tsunamiActive(S.t);
-        S.wave = inScene ? SM.tsunamiCrest(S.t) : null;
-        if (inScene || waved) {
-            const wa = aWave.array, ws = aWaveSlope.array;
-            if (inScene) {
-                // the surface the solver gives at every vertex (each azimuth its own run), then its slope outward for the light
-                for (let k = 1; k < nV; k++) wa[k] = SM.tsunamiSurfaceKm(S.t, vr[k], va[k]);
-                for (let k = 1; k < nV; k++) { const i = 1 + Math.floor((k - 1) / SEGS), up = i < RINGS ? k + SEGS : k, dn = i > 1 ? k - SEGS : k; ws[k] = up === dn ? 0 : (wa[up] - wa[dn]) / (vr[up] - vr[dn]); }
-            } else { wa.fill(0); ws.fill(0); }
-            wa[0] = 0; ws[0] = 0;
-            aWave.needsUpdate = aWaveSlope.needsUpdate = true; waved = inScene;
-        }
         wGeo.attributes.position.needsUpdate = true; wGeo.attributes.color.needsUpdate = true;
     }
     let shadeDim = 1, waved = false;
@@ -780,11 +791,30 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         }
         // darkness dims the ground; never to black, so the scene stays readable (the readout carries the number)
         const shade = SM.skyShade(t);
-        S.light = shade.light;
-        air.setLight(shade.dim, 1 - shade.light);
-        sun.intensity = 2.2 * shade.dim; globeMat.color.copy(dim.copy(OCEAN).multiplyScalar(shade.dim)); landMat.color.copy(dim.copy(LAND).multiplyScalar(shade.dim));
+        S.light = shade.light; S.frontKm = SM.frontsAt(t).debris.km; shadeKey = '';
         globeMat.emissive.setRGB(0.02 * shade.cold, 0.05 * shade.cold, 0.09 * shade.cold);      // a cold cast as the oceans give up heat
+        // the steam where the returning sea lands on the melt (sea-air.js): how wide, how high, how strong are the kernel's
+        const stm = SA.steamHistory(tl).at(t); S.steam = stm;
+        air.setSteam({ radiusKm: stm.radiusKm, topKm: stm.topM / 1000, opacity: S.sea ? SA.steamShow(stm.powerW) : 0, baseKm: Math.min(0, seaF.sea.floorKm) * S.exaggeration });
         S.dirty = true;
+    }
+    // The light on the scene. From far out it is the planet's (skyShade: the climate box's sunlight). Inside the local
+    // scene the camera is UNDER the dust once the debris front has passed overhead (sea-air.js underVeil: the same optical
+    // depth the veil is drawn from) — the range where the veil itself is not drawn. Display floor: SM.shadeDim.
+    let shadeKey = '';
+    function applyShade(dCam) {
+        let light = S.light, under = null;
+        if (S.air && dCam < 5000) {
+            const x = Math.max(0, Math.min(1, (dCam - 2500) / 2500)), w = 1 - x * x * (3 - 2 * x);
+            under = SA.underVeil(DM, S.t, S.frontKm ?? 0, Math.min(SM.SCENE_RADIUS_KM, Math.hypot(camera.position.x, camera.position.z)));
+            light *= 1 - w * (1 - under.light);
+        }
+        const key = light.toFixed(4);
+        if (key === shadeKey) return;
+        shadeKey = key; S.localLight = light; S.under = under;
+        const d = SM.shadeDim(light);
+        air.setLight(d, 1 - light);
+        sun.intensity = 2.2 * d; globeMat.color.copy(dim.copy(OCEAN).multiplyScalar(d)); landMat.color.copy(dim.copy(LAND).multiplyScalar(d));
     }
 
     // ── camera ───────────────────────────────────────────────────────────────
@@ -834,7 +864,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         const dCam = camera.position.distanceTo(controls.target);
         camera.near = Math.max(0.5, dCam / 500); camera.far = Math.max(6000, dCam * 2.2 + 16000); camera.updateProjectionMatrix();
         legacyFog.near = 900 + Math.max(0, dCam - 700) * 8; legacyFog.far = legacyFog.near + 1700 + dCam * 6;
-        air.update(camera);
+        air.update(camera); applyShade(dCam);
         graticule.material.opacity = Math.min(0.32, Math.max(0, (dCam - 500) / 4000)); graticule.visible = graticule.material.opacity > 0;
         halo.visible = !S.air && dCam > 6000; halo.material.opacity = Math.min(1, (dCam - 6000) / 6000) * shadeDim;
         rings.visible = dCam < 4000;
@@ -846,7 +876,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         land.visible = coastLine.visible = S.land && landStats.loaded && dCam > 1800;
         // labels hold a constant size on screen
         const hPx = canvas.clientHeight || 1, k = 2 * Math.tan(camera.fov * Math.PI / 360) / hPx;
-        for (const l of labels) { const d = tmp.setFromMatrixPosition(l.matrixWorld).distanceTo(camera.position), s = l.userData.px * k * d; l.scale.set(s * l.userData.aspect, s, 1); }
+        for (const l of labels) { const d = l.getWorldPosition(tmp).distanceTo(camera.position), s = l.userData.px * k * d; l.scale.set(s * l.userData.aspect, s, 1); }
         renderer.render(scene, camera);
         S.dirty = false; S.frames++;
     }
@@ -895,6 +925,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 vortex: { north: S.vortex?.north ?? 0, south: S.vortex?.south ?? 0, ringsVisible: vortexRings.map((vr) => vr.line.visible) },
                 wave: S.wave ? { km: S.wave.km, heightKm: S.wave.heightKm, drawnMax: aWave.array.reduce((a, x) => Math.max(a, x), 0) } : null,
                 blast: { visible: blastBand.visible, km: S.blast?.km ?? 0, show: S.blast?.show ?? 0, overpressurePa: S.blast?.overpressurePa ?? 0 },
+                steam: { powerW: S.steam?.powerW ?? 0, topM: S.steam?.topM ?? 0, areaKm2: S.steam?.areaKm2 ?? 0 }, localLight: S.localLight ?? 1, breaking: S.breaking ?? 0,
                 air: { on: S.air, quality: air.quality, ...air.state, reentryOn: !!S.reentryOn, reentry: S.reentry ?? null, skyVisible: air.sky.visible },
                 camera: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),
@@ -905,7 +936,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 sites: siteObjs.map((st) => ({ key: st.key, x: st.dot.position.x, y: st.dot.position.y, z: st.dot.position.z, lit: st.dot.scale.x > 200 })),
             };
         },
-        renderNow() { scene.updateMatrixWorld(true); air.update(camera); renderer.render(scene, camera); },
+        renderNow() { scene.updateMatrixWorld(true); air.update(camera); applyShade(camera.position.distanceTo(controls.target)); renderer.render(scene, camera); },
         renderer,
     };
 }

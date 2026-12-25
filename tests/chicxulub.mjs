@@ -1322,5 +1322,80 @@ section('24. what glows (glow.js): Planck colours, the fireball, the re-entry he
     }
 }
 
+// ── 26 WHERE THE SEA, THE HOT ROCK AND THE AIR MEET (sea-air.js) ────────────
+section('26. the sea on the melt, the steam, the sea under the glowing sky, the sky under the dust (sea-air.js)');
+{
+    const SA = await import('../js/chicxulub/sea-air.js'), GLs = await import('../js/chicxulub/glow.js'), fss = await import('node:fs');
+    const tls = SM.timeline(M.forward({ diameterKm: 17, speedKms: 18, angleDeg: 50 }));
+    // 1 the cooling half-space: the closed form against a finite-difference column, and its own identities
+    for (const t of [600, 3600, 27000]) {
+        const a = SA.quenchHeatJm2(t), b = SA.quenchHeatNumeric(t);
+        ok(rel(b, a) < 2e-3, `heat through the crust in ${t} s: closed form ${(a / 1e6).toFixed(1)} MJ/m² against a finite-difference column ${(b / 1e6).toFixed(1)} (${(100 * rel(b, a)).toFixed(2)} %)`);
+    }
+    {
+        const t = 5000, h = 1e-3 * t, dJ = (SA.quenchHeatJm2(t + h) - SA.quenchHeatJm2(t - h)) / (2 * h);
+        ok(rel(dJ, SA.quenchFluxWm2(t)) < 1e-6 && rel(SA.quenchFluxWm2(4 * t), SA.quenchFluxWm2(t) / 2) < 1e-12 && SA.quenchFluxWm2(0) === 0, 'the flux is the heat\'s own time derivative and halves when the time quadruples');
+        // control: a column that is not held at the boiling point at its top (insulated) gives up no heat — the surface condition is what the law is
+        ok(rel(SA.quenchHeatJm2(t, { dT: 2 * (SA.QUENCH.meltK - SA.WATER.boilK) }), 2 * SA.quenchHeatJm2(t)) < 1e-12 && Math.abs(SA.KAPPA / (SA.QUENCH.conductivity / (SA.QUENCH.density * SA.QUENCH.heatCapacity)) - 1) < 1e-12, 'linear in the temperature step; the diffusivity is derived from k, ρ, c (never typed)');
+    }
+    // 2 a film boils, a pool warms
+    const st = SA.steamHistory(tls), sea = SM.seaTimeline(tls);
+    ok(st.ok && st.filmBoiledM > 0.02 && st.filmBoiledM < 1 && st.poolWarmingK < 0.5 && rel(st.filmBoiledM * SA.WATER.density * SA.STEAM_J_KG, st.perM2J) < 1e-12,
+        `each m² of floor gives up ${(st.perM2J / 1e6).toFixed(0)} MJ while the basin fills: enough to boil ${(st.filmBoiledM * 100).toFixed(0)} cm of sea, or to warm a kilometre of it by ${st.poolWarmingK.toFixed(2)} K`);
+    ok(st.startS === sea.inflowS && st.endS <= sea.fullS + 1 && st.at(st.startS - 1).powerW === 0 && st.at(sea.fullS + 60).powerW < 0.01 * st.peak.powerW && st.meltShare > 0.1 && st.meltShare < 0.6,
+        `steam starts when the sea comes over the rim (${Math.round(st.startS)} s) and is over once the pool covers the floor (${(st.endS / 3600).toFixed(1)} h); melt lines ${(100 * st.meltShare).toFixed(0)} % of the basin (inside the peak ring)`);
+    {
+        // the total is the time integral of the power (an independent, finer quadrature)
+        let J = 0, n = 20000, p0 = 0, t0 = st.startS;
+        for (let i = 1; i <= n; i++) { const t = st.startS + (st.endS - st.startS) * (i / n) ** 3, p = st.at(t).powerW; J += 0.5 * (p + p0) * (t - t0); p0 = p; t0 = t; }
+        ok(rel(J, st.totalJ) < 0.01 && rel(st.totalSteamKg * SA.STEAM_J_KG, st.totalJ) < 1e-12, `in all ${(st.totalSteamKg / 1e12).toFixed(2)} km³ of sea water boils (${(st.totalJ / 1e18).toFixed(2)} × 10¹⁸ J; a finer quadrature agrees to ${(100 * rel(J, st.totalJ)).toFixed(2)} %)`);
+        // what it is beside: a sliver of the water that came back, and of the impact's energy
+        ok(st.totalSteamKg / 1e12 < 0.01 * sea.volumeKm3 && st.totalJ < 1e-4 * tls.energyJ, `that is ${(100 * st.totalSteamKg / 1e12 / sea.volumeKm3).toFixed(3)} % of the ${Math.round(sea.volumeKm3).toLocaleString('en-US')} km³ that refills the basin: the sea wins`);
+    }
+    // 3 the plume law: its own scaling, and an independent recalled law
+    {
+        const a = SA.plumeTop(1e10), b = SA.plumeTop(1.6e11);
+        ok(rel(b.rawM / a.rawM, 2) < 1e-9 && !a.capped, 'plume height goes as the fourth root of the power (16× the power, twice the height)');
+        const w = (P) => SA.PLUME_RISE.wilsonCoeff * P ** 0.25;
+        ok(rel(a.topM, w(1e10)) < 0.3 && rel(SA.plumeTop(1e12).topM, w(1e12)) < 0.3 && SA.PLUME_RISE.verified === false, `it agrees with the volcanic-column fit to ${(100 * rel(a.topM, w(1e10))).toFixed(0)} % (${(a.topM / 1000).toFixed(1)} against ${(w(1e10) / 1000).toFixed(1)} km at 10 GW) — two recalled laws, neither checked`);
+        ok(st.peak.capped && st.peak.topM === SA.PLUME_RISE.capM && SA.plumeTop(st.peak.powerW).rawM > SA.PLUME_RISE.capM && SA.plumeTop(0).topM === 0, `at its strongest (${(st.peak.powerW / 1e12).toFixed(0)} × 10¹² W, ${(st.peak.steamKgS / 1e6).toFixed(0)} kt of steam a second) the law gives ${(SA.plumeTop(st.peak.powerW).rawM / 1000).toFixed(0)} km: beyond its range, held at ${SA.PLUME_RISE.capM / 1000} km and flagged`);
+        ok(SA.steamShow(SA.STEAM_SHOW.loW) === 0 && SA.steamShow(SA.STEAM_SHOW.hiW) === 1 && SA.steamShow(st.peak.powerW) > 0.5, 'the display stretch runs 0 → 1 over its stated range');
+    }
+    // 4 the sea under the glowing sky: the pulse's own energy, halved, into steam
+    {
+        const p = GLs.reentryPulse(2000), k = SA.seaSkinBoil(2000);
+        ok(rel(k.jM2, SA.SKIN.downShare * p.jM2) < 1e-12 && rel(k.boiledMm / 1000 * SA.WATER.density * SA.STEAM_J_KG, k.jM2) < 1e-12 && k.boiledMm > 1 && k.boiledMm < 30 && SA.seaSkinBoil(10) === null,
+            `2000 km out the glowing sky could boil off up to ${k.boiledMm.toFixed(1)} mm of the sea's surface (half the pulse, all of it absorbed: an upper bound)`);
+        ok(SA.seaSkinBoil(5000).boiledMm > SA.seaSkinBoil(1000).boiledMm, 'more where the rock comes back faster');
+    }
+    // 5 the sky under the dust is the veil's own statement
+    {
+        const dm = AT.dustModel(), f = (t) => SM.frontsAt(t).debris.km;
+        const before = SA.underVeil(dm, 60, f(60), 0), after = SA.underVeil(dm, 300, f(300), 0), sea5 = SA.underVeil(dm, 300, f(300), 420), sea10 = SA.underVeil(dm, 600, f(600), 420);
+        const v = AT.veilState(dm, 600, f(600));
+        ok(before.light === 1 && after.covered === 1 && sea5.light === 1 && sea10.covered === 1 && rel(sea10.tau, v.tau) < 1e-12 && sea10.light === v.light,
+            `clear until the debris front is overhead, then the veil's own optical depth (${Math.round(v.tau)}): at the crater by 5 min, 420 km out by 10 min`);
+        ok(SM.shadeDim(1) === 1 && SM.shadeDim(0) === 0.45 && SM.skyShade(3600).dim === SM.shadeDim(SM.skyShade(3600).light), 'the display stretch is the planet\'s own (never below 0.45)');
+        // control: a dust model with no dust leaves the sky alone
+        ok(SA.underVeil({ tauAt: () => 0 }, 600, f(600), 0).light === 1, 'control: no dust, no darkening');
+    }
+    // 6 breaking
+    ok(SM.tsunamiFoam(0.05, 1) === 0 && SM.tsunamiFoam(0.78, 1) === 1 && SM.tsunamiFoam(0.5, 1) > 0 && SM.tsunamiFoam(0.5, 1) < 1 && SM.tsunamiFoam(1, 0) === 0 && SM.BREAKING.verified === false, 'the sea is drawn white where the wave is taller than ~0.78 of the water under it (recalled limit, flagged)');
+    {
+        const sw = 225 * Math.PI / 180, ne = 45 * Math.PI / 180, t = 1500;
+        const fm = (az, r) => SM.tsunamiFoam(SM.tsunamiSurfaceKm(t, r, az), SM.waterDepthKm(r, az));
+        let sws = 0, nes = 0; for (let r = 150; r <= 440; r += 10) { if (fm(sw, r) > 0.5) sws++; if (fm(ne, r) > 0.5) nes++; }
+        ok(sws >= 5 && nes <= 3, `at 25 min the wave is broken water over ${sws * 10} km of the shallow south-west shelf and ${nes * 10} km of the deep north-east`);
+    }
+    // 7 the renderers hold none of it
+    {
+        const stSrc = fss.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8'), airSrc = fss.readFileSync(new URL('../js/chicxulub/stage-air.js', import.meta.url), 'utf8');
+        ok(/SA\.steamHistory\(tl\)\.at\(t\)/.test(stSrc) && /SA\.underVeil\(/.test(stSrc) && /SM\.tsunamiFoam\(/.test(stSrc) && !/from '\.\/sea-air|quenchFlux|STEAM_J/.test(airSrc) && /esSky\(airP, wR/.test(airSrc),
+            'the stage reads the steam, the sky under the dust and the breaking from the kernels; the sea\'s mirror reflects the sky model itself');
+    }
+    console.log(`MEASURE steam_total_km3 ${(st.totalSteamKg / 1e12).toFixed(3)}`);
+    console.log(`MEASURE steam_peak_kt_s ${(st.peak.steamKgS / 1e6).toFixed(0)}`);
+}
+
 console.log(`\n${checks - failed}/${checks} checks passed`);
 if (failed) process.exit(1);

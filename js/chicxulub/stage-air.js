@@ -28,6 +28,19 @@
  *     sight-lines through the thin layer brighter (capped), coloured as a
  *     blackbody at the spherules' temperature. The streaks in it are display.
  *
+ *  4. THE STEAM where the returning sea lands on the melt (sea-air.js
+ *     steamHistory: how wide the steaming floor is, how high a plume of that
+ *     power rises, how strong) is a LIT cloud in the same march — sunlight
+ *     scattered, not emission — and it hides what is behind it; the plume up
+ *     the tunnel turns into the same kind of cloud (ash) as it cools below a
+ *     glow. Shape, billows and the one-sided shading are display.
+ *
+ *  5. THE SEA'S SURFACE (`SEA_OPTICS_GLSL`, patched into the water's
+ *     material): Fresnel reflection (Schlick, water's 2 %) of the SAME sky
+ *     model along the mirrored ray, the glowing re-entry shell where that
+ *     ray meets it, and the Sun's glint. The small tilt that breaks the
+ *     mirror up is noise — display (real waves are far below a pixel).
+ *
  * Units: km, with the Earth's centre at `centre` (world). The sky model's
  * unit is "the zenith beam at the ground = 1"; `gain` puts it on the scene's
  * exposure (a display constant, chosen once against the lit ground).
@@ -47,6 +60,12 @@ export const AIR_DISPLAY = Object.freeze({
     reentryGain: 0.34,
     reentryLight: 0.55,   // the ground under the glowing sky, at show = 1, per unit albedo (display: the real sky there out-shines the Sun, mostly in infrared)     // the glowing shell at show = 1, seen straight up
     slantMax: 3,          // longest sight-line boost through the thin glowing layer
+    seaRough: 0.035,      // tilt of the sea's mirror (display: stands in for waves far below a pixel)
+    seaGlint: 5,          // the Sun's glint on the sea, × the beam's colour
+    cloudLight: Object.freeze([1.0, 0.94, 0.84]),   // a low Sun on white cloud (display)
+    cloudAmbient: Object.freeze([0.30, 0.36, 0.46]),
+    cloudKappa: 0.3,     // per km at full density: a steam column is opaque across a few km
+    ashAlbedo: Object.freeze([0.42, 0.36, 0.30]),
     dustTint: Object.freeze([0.74, 0.52, 0.30]),
 });
 
@@ -87,7 +106,7 @@ void main() {
     // under the dust the light that is left is the dust's own colour (display tint; how much is the kernel's)
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
     col = mix(col, lum * uDustTint * 1.6, uDust) * uDim * uGain;
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(col, 0.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
 }`;
@@ -101,6 +120,7 @@ uniform float uFbR; uniform float uFbY; uniform float uFbA; uniform float uFbT;
 uniform vec3 uPlAxis; uniform float uPlLen; uniform float uPlR0; uniform float uPlR1; uniform float uPlA; uniform float uPlT;
 uniform float uFireGain; uniform float uKappa; uniform float uTime; uniform int uStepsF; uniform int uOct;
 uniform sampler2D uReTex; uniform float uReOn; uniform float uShellR; uniform vec3 uReColor; uniform float uReGain; uniform float uSlantMax;
+uniform float uStR; uniform float uStTop; uniform float uStA; uniform float uStBase; uniform vec3 uSunDir; uniform vec3 uCloudLight; uniform vec3 uCloudAmb; uniform float uCloudK; uniform vec3 uAshAlbedo;
 ${NOISE_GLSL}
 vec2 chxSphere(vec3 oc, vec3 d, float r) {
     float b = dot(oc, d); float c = dot(oc, oc) - r * r; float h = b * b - c;
@@ -128,6 +148,7 @@ void main() {
     vec2 g = chxSphere(oc, d, uEarthR);
     float tMax = (g.x <= g.y && g.x > 0.0) ? g.x : 1e9;
     vec3 col = vec3(0.0);
+    float Tb = 1.0;     // what is left of the background behind the lit clouds (steam, ash)
     // the glowing shell
     if (uReOn > 0.5) {
         vec2 s = chxSphere(oc, d, uShellR);
@@ -184,21 +205,91 @@ void main() {
                     if (dens < 0.002) continue;
                     float Tk = uPlT * (1.15 - 0.45 * clamp(u, 0.0, 1.0)) * (0.8 + 0.4 * n);
                     float tau = dens * dt / (a + 6.0) * uKappa;
-                    col += Tr * chxHot(Tk) * (1.0 - exp(-tau)) * uFireGain;
-                    Tr *= exp(-tau);
+                    // below a glow the plume is ash: it scatters sunlight (one-sided shading: display) and hides what is behind
+                    float ash = 1.0 - smoothstep(1300.0, 2600.0, Tk);
+                    float lit = 0.45 + 0.55 * smoothstep(-1.0, 1.0, dot(pr, uSunDir) / a);
+                    vec3 src = chxHot(Tk) * uFireGain + ash * uAshAlbedo * (uCloudLight * lit + uCloudAmb) * 1.6;
+                    col += Tr * src * (1.0 - exp(-tau));
+                    Tr *= exp(-tau); Tb *= exp(-tau * ash * 3.0);
                 }
             }
         }
     }
-    gl_FragColor = vec4(col, 1.0);
+    // the steam over the flooding floor: a lit column that widens as it rises and spreads under its top
+    if (uStA > 0.003 && uStTop > 0.5) {
+        float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        float rTop = uStR + 0.12 * uStTop;                 // entrainment widens a plume by about a tenth of its height
+        float rb = max(uStTop, 1.9 * rTop) + 4.0;
+        vec3 mid = vec3(0.0, uStBase + 0.5 * uStTop, 0.0);
+        vec2 s = chxSphere(uCamWorld - mid, d, rb);
+        float t0 = max(s.x, 0.0); float t1 = min(s.y, tMax);
+        if (s.x <= s.y && t1 > t0) {
+            float fn = float(uStepsF); float dt = (t1 - t0) / fn; float Ts = 1.0;
+            for (int i = 0; i < 64; i++) {
+                if (i >= uStepsF) break;
+                vec3 p = uCamWorld + d * (t0 + (float(i) + jit) * dt);
+                float n = chxFbm(vec3(p.x, p.y - uTime * 0.02, p.z) / (0.16 * uStR + 2.5), uOct);
+                float n2 = chxNoise(vec3(p.x, p.y, p.z) / (0.5 * uStR + 4.0) + vec3(3.7));
+                float z = (p.y - uStBase) / uStTop + 0.16 * (n2 - 0.5);      // billows: the top and the cap are not level
+                if (z < 0.0 || z > 1.1) continue;
+                float a = uStR * (0.8 + 0.3 * n2) + 0.12 * uStTop * z;
+                // the cap: the plume overshoots, falls back and spreads out under its top
+                float cap = smoothstep(0.6, 0.86, z) * (1.0 - smoothstep(0.9, 1.1, z));
+                a *= 1.0 + 0.7 * cap;
+                float rr = length(p.xz) / a;
+                if (rr > 1.7) continue;
+                float dens = smoothstep(1.15, 0.2, rr + 1.1 * (n - 0.5)) * (0.35 + 1.1 * n) * smoothstep(0.0, 0.06, z) * (1.0 - smoothstep(0.92, 1.1, z)) * uStA;
+                if (dens < 0.003) continue;
+                float tau = dens * dt * uCloudK;
+                // lit from the Sun's side, darker under its own cap and deep in the billows (display)
+                float lit = (0.25 + 0.75 * smoothstep(-1.1, 0.7, dot(p.xz, uSunDir.xz) / a)) * (0.5 + 0.5 * smoothstep(0.1, 0.8, z)) * (0.6 + 0.8 * n);
+                col += Tb * Ts * (uCloudLight * lit + uCloudAmb) * (1.0 - exp(-tau));
+                Ts *= exp(-tau);
+                if (Ts < 0.02) break;
+            }
+            Tb *= Ts;
+        }
+    }
+    gl_FragColor = vec4(col, 1.0 - Tb);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
 }`;
 
+/** The sea's mirror: patched into the water's material (see the header, 5). airP is the fragment, km from the Earth's centre. */
+export const SEA_OPTICS_GLSL = /* glsl */`
+    {
+        float wA = smoothstep(0.02, 0.3, gl_FragColor.a);
+        if (wA > 0.0) {
+            vec3 wUp = normalize(airP);
+            vec3 wV = normalize(cameraPosition - vAirW);
+            vec3 wN = inverseTransformDirection(normal, viewMatrix);
+            if (dot(wN, wUp) < 0.0) wN = -wN;
+            vec2 wq = vAirW.xz * 0.8;
+            wN = normalize(wN + uSeaRough * vec3(chxNoise(vec3(wq, 1.3)) + 0.5 * chxNoise(vec3(wq * 3.1, 4.1)) - 0.75, 0.0, chxNoise(vec3(wq, 7.7)) + 0.5 * chxNoise(vec3(wq * 3.1, 9.2)) - 0.75));
+            float wc = clamp(dot(wN, wV), 0.0, 1.0);
+            float wF = 0.02 + 0.98 * pow(1.0 - wc, 5.0);
+            vec3 wR = reflect(-wV, wN);
+            float wu = dot(wR, wUp); if (wu < 0.03) wR = normalize(wR + wUp * (0.03 - wu));
+            vec3 wSky = esSky(airP, wR, uAirSun, 5);
+            float wl = dot(wSky, vec3(0.2126, 0.7152, 0.0722));
+            wSky = mix(wSky, wl * uAirDustTint * 1.6, uAirDust) * uAirGain;
+            // the Sun's glint (through the same air, gone under the dust)
+            wSky += esSunTrans(airP, uAirSun) * (pow(max(dot(wR, uAirSun), 0.0), 600.0) * uSeaGlint * uAirGain * (1.0 - uAirDust));
+            // the glowing sky where the mirrored ray meets the shell
+            float wb = dot(airP, wR); float wt = -wb + sqrt(max(wb * wb - dot(airP, airP) + uShellR * uShellR, 0.0));
+            vec3 wP = airP + wR * wt;
+            float wf = texture2D(uReTex, vec2(acos(clamp(wP.y / uShellR, -1.0, 1.0)) / 3.14159265, 0.5)).r;
+            wSky += uReColor * (wf * uReSky * min(1.0 / max(dot(wP / uShellR, wR), 0.05), 3.0));
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, wSky, wF * wA);
+            gl_FragColor.a = mix(gl_FragColor.a, 1.0, wF * wA);
+        }
+    }`;
+
 function fullscreen(frag, uniforms, { depthTest, order }) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-    const mat = new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader: frag, uniforms, transparent: true, depthTest, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    // premultiplied: colour is added, and alpha takes away what is behind (0 for the sky and the glows, the lit clouds' opacity for steam and ash)
+    const mat = new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader: frag, uniforms, transparent: true, depthTest, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, fog: false });
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = order;
     return mesh;
 }
@@ -223,7 +314,9 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
     // shared by every patched material and both passes
     const U = {
         uAirCentre: { value: centre.clone() }, uAirCam: { value: new THREE.Vector3(0, R + 1, 0) }, uAirSun: { value: sunDir.clone().normalize() },
-        uAirGain: { value: AIR_DISPLAY.gain }, uAirOn: { value: 1 }, uReTex: { value: reTex }, uReColor: { value: new THREE.Vector3(1, 0.3, 0.05) }, uReLight: { value: AIR_DISPLAY.reentryLight }, uBB: { value: bbTex }, uBBRange: { value: new THREE.Vector2(...blackbodyRange) },
+        uAirGain: { value: AIR_DISPLAY.gain }, uAirOn: { value: 1 }, uReTex: { value: reTex }, uReColor: { value: new THREE.Vector3(1, 0.3, 0.05) }, uReLight: { value: AIR_DISPLAY.reentryLight },
+        uAirDust: { value: 0 }, uAirDustTint: { value: new THREE.Vector3(...AIR_DISPLAY.dustTint) }, uReSky: { value: AIR_DISPLAY.reentryGain }, uShellR: { value: R + shellKm },
+        uSeaRough: { value: AIR_DISPLAY.seaRough }, uSeaGlint: { value: AIR_DISPLAY.seaGlint }, uBB: { value: bbTex }, uBBRange: { value: new THREE.Vector2(...blackbodyRange) },
     };
     const inv = { value: new THREE.Matrix4() }, camW = { value: new THREE.Vector3() };
     const sky = fullscreen(SKY_FRAG, {
@@ -235,7 +328,9 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
         uFbR: { value: 0 }, uFbY: { value: 0 }, uFbA: { value: 0 }, uFbT: { value: 3000 },
         uPlAxis: { value: new THREE.Vector3(0, 1, 0) }, uPlLen: { value: 0 }, uPlR0: { value: 1 }, uPlR1: { value: 1 }, uPlA: { value: 0 }, uPlT: { value: 3000 },
         uFireGain: { value: AIR_DISPLAY.fireGain }, uKappa: { value: AIR_DISPLAY.fireKappa }, uTime: { value: 0 }, uStepsF: { value: hi ? 40 : 20 }, uOct: { value: hi ? 4 : 2 },
-        uReTex: U.uReTex, uReOn: { value: 0 }, uShellR: { value: R + shellKm }, uReColor: U.uReColor, uReGain: { value: AIR_DISPLAY.reentryGain }, uSlantMax: { value: AIR_DISPLAY.slantMax },
+        uReTex: U.uReTex, uReOn: { value: 0 }, uShellR: U.uShellR, uReColor: U.uReColor, uReGain: { value: AIR_DISPLAY.reentryGain }, uSlantMax: { value: AIR_DISPLAY.slantMax },
+        uStR: { value: 1 }, uStTop: { value: 0 }, uStA: { value: 0 }, uStBase: { value: 0 }, uSunDir: U.uAirSun,
+        uCloudLight: { value: new THREE.Vector3(...AIR_DISPLAY.cloudLight) }, uCloudAmb: { value: new THREE.Vector3(...AIR_DISPLAY.cloudAmbient) }, uCloudK: { value: AIR_DISPLAY.cloudKappa }, uAshAlbedo: { value: new THREE.Vector3(...AIR_DISPLAY.ashAlbedo) },
     }, { depthTest: false, order: 4 });
     const m4 = new THREE.Matrix4(), v = new THREE.Vector3();
 
@@ -249,10 +344,11 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
                 .replace('#include <project_vertex>', `${extra?.vertexMove ?? ''}\n#include <project_vertex>\nvAirW = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
             if (extra?.vertexNormal) shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${extra.vertexNormal}`);
             shader.fragmentShader = shader.fragmentShader
-                .replace('#include <common>', `#include <common>\nvarying vec3 vAirW;\nuniform vec3 uAirCentre; uniform vec3 uAirCam; uniform vec3 uAirSun; uniform float uAirGain; uniform float uAirOn;\nuniform sampler2D uBB; uniform vec2 uBBRange; uniform sampler2D uReTex; uniform vec3 uReColor; uniform float uReLight;\n${EARTH_SKY_GLSL}\n${extra?.fragmentHead ?? ''}`)
+                .replace('#include <common>', `#include <common>\nvarying vec3 vAirW;\nuniform vec3 uAirCentre; uniform vec3 uAirCam; uniform vec3 uAirSun; uniform float uAirGain; uniform float uAirOn;\nuniform sampler2D uBB; uniform vec2 uBBRange; uniform sampler2D uReTex; uniform vec3 uReColor; uniform float uReLight;\nuniform float uAirDust; uniform vec3 uAirDustTint; uniform float uReSky; uniform float uShellR; uniform float uSeaRough; uniform float uSeaGlint;\n${EARTH_SKY_GLSL}\n${extra?.fragmentHead ?? ''}`)
                 .replace('#include <tonemapping_fragment>', `
                     if (uAirOn > 0.5) {
                         vec3 airP = vAirW - uAirCentre; float airR = length(airP); airP *= max(airR, ES_R + 0.01) / airR;
+                        ${extra?.fragmentLit ?? ''}
                         // the sky overhead is glowing where rock is coming back in: it lights the ground under it, day or night
                         gl_FragColor.rgb += diffuseColor.rgb * uReColor * (texture2D(uReTex, vec2(acos(clamp(airP.y / max(airR, 1.0), -1.0, 1.0)) / 3.14159265, 0.5)).r * uReLight * gl_FragColor.a);
                         vec3 airC = uAirCam; vec3 airD = normalize(airP - airC);
@@ -284,7 +380,13 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
             u.uTime.value = f.t;
         },
         /** dim: the kernel's display stretch of the sunlight left; dust: 1 − the light fraction. */
-        setLight(dim, dust) { sky.material.uniforms.uDim.value = dim; sky.material.uniforms.uDust.value = dust; U.uAirGain.value = AIR_DISPLAY.gain * dim; },
+        setLight(dim, dust) {
+            sky.material.uniforms.uDim.value = dim; sky.material.uniforms.uDust.value = dust; U.uAirGain.value = AIR_DISPLAY.gain * dim; U.uAirDust.value = dust;
+            const u = emit.material.uniforms, k = dim * (1 - 0.8 * dust);
+            u.uCloudLight.value.set(...AIR_DISPLAY.cloudLight).multiplyScalar(k); u.uCloudAmb.value.set(...AIR_DISPLAY.cloudAmbient).multiplyScalar(dim * (1 - 0.5 * dust));
+        },
+        /** The steam column: radius of the steaming floor and the plume's top (km, the kernel's), opacity 0–1 (its display stretch), base height. */
+        setSteam(st) { const u = emit.material.uniforms; u.uStR.value = st.radiusKm; u.uStTop.value = st.topKm; u.uStA.value = st.opacity; u.uStBase.value = st.baseKm ?? 0; },
         setEnabled(on) { sky.visible = emit.visible = !!on; U.uAirOn.value = on ? 1 : 0; },
         /** Per frame, after the camera has moved. */
         update(camera) {
@@ -295,6 +397,6 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
             if (r < R + 0.02) v.multiplyScalar((R + 0.02) / r);
             U.uAirCam.value.copy(v);
         },
-        get state() { const u = emit.material.uniforms; return { reentryOn: u.uReOn.value > 0.5, fireballR: u.uFbR.value, fireballK: u.uFbT.value, plumeLen: u.uPlLen.value, plumeK: u.uPlT.value, steps: u.uStepsF.value, skySteps: sky.material.uniforms.uSteps.value }; },
+        get state() { const u = emit.material.uniforms; return { reentryOn: u.uReOn.value > 0.5, fireballR: u.uFbR.value, fireballK: u.uFbT.value, plumeLen: u.uPlLen.value, plumeK: u.uPlT.value, steamTop: u.uStTop.value, steamOpacity: u.uStA.value, steamR: u.uStR.value, dust: U.uAirDust.value, steps: u.uStepsF.value, skySteps: sky.material.uniforms.uSteps.value }; },
     };
 }

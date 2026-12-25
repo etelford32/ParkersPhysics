@@ -678,6 +678,17 @@ export function tsunamiCrest(t, az = SEA_FLOOR.axisDeg * RAD) {
     if (!(c.heightM > 1) || c.km > LOCAL_WAVE.toKm - 3 * LOCAL_WAVE.dsKm) return null;      // it has left the local sea
     return { km: c.km, heightKm: c.heightM / 1000, computed: true };
 }
+/**
+ * Is the wave breaking here? The ratio of the wave's height to the water under it, against the depth-limited
+ * breaking ratio (0.78: McCowan's solitary-wave limit, recalled — `BREAKING.verified` false). 0 below `onset`
+ * of that ratio, 1 at it: what the stage whitens. A trough that bares the floor counts as fully broken water.
+ */
+export const BREAKING = Object.freeze({ verified: false, ratio: 0.78, onset: 0.45 });
+export function tsunamiFoam(etaKm, depthKm) {
+    if (!(depthKm > 0)) return 0;
+    const x = (Math.abs(etaKm) / depthKm / BREAKING.ratio - BREAKING.onset) / (1 - BREAKING.onset);
+    return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+}
 /** The display stretch of a wave height and its colours (tsunami.js's own, handed on to the stage). */
 export const tsunamiShow = TS.waveShow;
 export const TSUNAMI_RAMP = TS.WAVE_RAMP;
@@ -743,9 +754,10 @@ export function skyAt(t) {
  * square root of the sunlight and never falls below 0.45, so the darkest years
  * are drawn dim, not black; `cold` is the cooling as a share of the deepest.
  */
+export const shadeDim = (light) => 0.45 + 0.55 * Math.sqrt(Math.max(0, Math.min(1, light)));
 export function skyShade(t) {
     const sky = skyAt(t), c = climateTrack();
-    return { dim: 0.45 + 0.55 * Math.sqrt(Math.max(0, Math.min(1, sky.light))), cold: Math.max(0, Math.min(1, -sky.tempK / c.targetCoolingK)), light: sky.light };
+    return { dim: shadeDim(sky.light), cold: Math.max(0, Math.min(1, -sky.tempK / c.targetCoolingK)), light: sky.light };
 }
 
 // ── the clock ───────────────────────────────────────────────────────────────
