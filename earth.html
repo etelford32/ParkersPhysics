@@ -722,7 +722,7 @@ body.ev-verdict-solo #mobile-toolbar .mtb-btn[data-panel="loc-panel"] { display:
 #coord-tip.show { opacity:1; }
 
 /* ─── City hover tooltip (major-city dots) ───────────────────── */
-#city-tip, #ocean-tip, #air-quality-tip, #pollution-tip, #wildfire-tip, #station-tip, #residual-tip, #volcano-tip, #glacier-tip, #rgi-tip, #rain-tip {
+#city-tip, #ocean-tip, #air-quality-tip, #pollution-tip, #wildfire-tip, #station-tip, #residual-tip, #volcano-tip, #glacier-tip, #rgi-tip, #ice-tip, #rain-tip {
     position:fixed; z-index:56; display:none; pointer-events:none;
     background:rgba(2,10,20,.9); border:1px solid rgba(77,219,255,.45);
     border-radius:8px; padding:7px 11px; white-space:nowrap;
@@ -755,6 +755,13 @@ body.ev-verdict-solo #mobile-toolbar .mtb-btn[data-panel="loc-panel"] { display:
 #glacier-tip .gt-state { font-size:10px; margin-top:3px; font-weight:700; }
 #glacier-tip .cty-hint { color:#7f93b3; font-size:9px; margin-top:4px; }
 #glacier-tip a { color:#8fd3ff; }
+/* Ice-sheet flow readout (js/glacier-ice-sheets.js): the measured speed under the pointer. */
+#ice-tip { border-color:rgba(143,211,255,.55); white-space:normal; max-width:270px; }
+#ice-tip .cty-name { color:#f0f6ff; font-size:12px; font-weight:700; letter-spacing:.03em; }
+#ice-tip .vt-row { color:#c6d4e8; font-size:10px; margin-top:2px; }
+#ice-tip .cty-hint { color:#7f93b3; font-size:9px; margin-top:4px; }
+.lyr-ice-ramp { display:inline-block; vertical-align:middle; width:92px; height:7px; border-radius:2px; margin:0 5px;
+  background:linear-gradient(90deg, rgb(242,247,251), rgb(214,234,246) 14%, rgb(160,208,240) 29%, rgb(62,146,230) 57.5%, rgb(86,88,222) 78%, rgb(156,60,204) 92%, rgb(208,44,128)); }
 #rgi-tip { border-color:rgba(109,167,236,.5); white-space:normal; max-width:280px; }
 #rain-tip { border-color:rgba(80,155,235,.5); white-space:normal; max-width:300px; }
 #rain-tip.pinned { pointer-events:auto; }
@@ -3411,6 +3418,13 @@ import './js/telemetry.js';
         <div class="cty-hint" id="rain-tip-hint">GEFS weekly odds, calibrated · tap to pin</div>
     </div>
 
+    <div id="ice-tip" role="status" aria-label="Ice-sheet flow">
+        <div class="cty-name" id="ice-tip-name">—</div>
+        <div class="vt-row" id="ice-tip-speed">—</div>
+        <div class="vt-row" id="ice-tip-class">—</div>
+        <div class="cty-hint" id="ice-tip-hint">NASA ITS_LIVE mean surface speed</div>
+    </div>
+
     <div id="rgi-tip" role="dialog" aria-label="Glacier (RGI 7.0)">
         <div class="cty-name" id="rgi-tip-name">—</div>
         <div class="cty-sub" id="rgi-tip-sub">—</div>
@@ -3920,11 +3934,13 @@ import './js/telemetry.js';
             <div class="lyr-section-body"><div class="lyr-grid">
                 <div class="lyr" title="Twenty-five glaciers tracked from orbit by NASA ITS_LIVE (Landsat 8/9, Sentinel-1/2 image pairs). The diamond's colour is the glacier's surface speed at mid-glacier against its own 2014–2024 seasonal rhythm, as of the archive date; hollow means the motion there is below what the satellites resolve. Hover for details, tap to pin."><input type="checkbox" id="lyr-glaciers"><span class="lyr-status" data-layer="glaciers" title="off — enable to load"></span><label for="lyr-glaciers">Glaciers (ITS_LIVE)</label><span class="lyr-count" id="glaciers-count">off</span></div>
                 <div class="lyr" title="Every glacier in the Randolph Glacier Inventory 7.0 (274,531 outside the Greenland and Antarctic ice sheets), at its centroid, coloured by median elevation and drawn at its true area where that is larger than a dot. An INVENTORY, not a measurement of today: outlines are dated by their source imagery (median 2002), and nothing here says how fast these glaciers move — that is the tracked layer above. ~1.8 MB, loaded on first enable."><input type="checkbox" id="lyr-glacier-catalog"><span class="lyr-status" data-layer="glacier-catalog" title="off — enable to load"></span><label for="lyr-glacier-catalog">All glaciers (RGI 7.0)</label><span class="lyr-count" id="glacier-catalog-count">off</span></div>
+                <div class="lyr" title="The surface flow of the whole Antarctic and Greenland ice sheets — measured, except round the South Pole where the satellites do not reach and it is modelled and hatched — (NASA ITS_LIVE multi-year mean, ~3.8 km and ~1.9 km cells): slow ice is ice-white, fast ice blue to magenta on a log scale, with streaks along the measured flow direction (their pace is log-compressed). Hatched = ice not measured — the satellites do not see south of 85.4° S. A mean, not today's speed. ~2.2 MB, loaded on first enable."><input type="checkbox" id="lyr-ice-sheets"><span class="lyr-status" data-layer="ice-sheets" title="off — enable to load"></span><label for="lyr-ice-sheets">Ice-sheet flow (ITS_LIVE)</label><span class="lyr-count" id="ice-sheets-count">off</span></div>
                 <div class="lyr" title="Each glacier's flowline — a streamline of the OBSERVED 2014–2024 mean velocity field — coloured by speed, with dots sliding along it. The dots' rate is LOG-compressed so slow and fast glaciers both visibly move: order is kept, ratios are not. Zoom in to see them."><input type="checkbox" id="lyr-glacier-flow" checked><label for="lyr-glacier-flow">Flowlines (moving ice)</label></div>
             </div>
             <div class="lyr-vol-note" id="glaciers-note">
                 <span class="lyr-gl-swatch" style="background:#f08a5d;color:#f08a5d"></span>Faster than usual · <span class="lyr-gl-swatch" style="background:#6ea8f0;color:#6ea8f0"></span>slower · <span class="lyr-gl-swatch" style="background:#c9d3e3;color:#c9d3e3"></span>usual range · <span class="lyr-gl-swatch hollow" style="background:#8a94a6;color:#8a94a6"></span>below detection.
                 States are as of the archive date; dot speeds along the flowlines are log-compressed. Pair with <i>Snow cover</i> under Earth observations.
+                Ice-sheet flow: 1 m/yr<span class="lyr-ice-ramp"></span>≥ 3 km/yr (observed mean, log scale); hatched round the South Pole = flow MODELLED, not measured (down the surface slope; speed filled in from the measured ice).
                 <a href="glacier-watch.html" style="color:#8fd3ff">Open Glacier Watch for today's pairs →</a></div>
             </div>
         </div>
@@ -10907,6 +10923,94 @@ document.getElementById('lyr-glacier-catalog')?.addEventListener('change', e => 
     glacierCatalogLayer.setVisible(e.target.checked);
     if (!e.target.checked) _setRgiHover(null);
 });
+// ── Ice-sheet flow (js/glacier-ice-sheets.js over data/glaciers/icesheets) ─────────
+// Glacier Watch's own layer: the measured mean surface speed of the Antarctic and
+// Greenland ice sheets (NASA ITS_LIVE). Off at boot; the module and its 2.2 MB are
+// fetched on the first enable. Its colours go through sceneColorFor so they leave the
+// ACES OutputPass as the key's colours (the rain layer's rule). It keeps its own small
+// frame loop for the streaks and its own pointer listener for the readout, which yields
+// to every marker tooltip — nothing in the page's hover chain is touched.
+var iceSheetLayer = null;                    // var: probes may ask before the first enable
+const _iceCount = document.getElementById('ice-sheets-count');
+const _iceTipIds = '#city-tip, #ocean-tip, #air-quality-tip, #pollution-tip, #wildfire-tip, #station-tip, #residual-tip, #volcano-tip, #glacier-tip, #rgi-tip, #rain-tip';
+function _iceStatus(state, detail = {}) {
+    if (_iceCount) {
+        _iceCount.classList.toggle('live', state === 'loaded'); _iceCount.classList.toggle('error', state === 'error');
+        _iceCount.textContent = state === 'loading' ? '…' : state === 'loaded' ? '2 sheets' : state === 'error' ? 'error' : 'off';
+    }
+    _setLayerPipById('ice-sheets', state === 'loaded' ? 'loaded' : state === 'loading' ? 'fetching' : state === 'error' ? 'error' : 'idle',
+        state === 'loaded' ? 'Antarctic and Greenland ice sheets: observed mean surface speed (NASA ITS_LIVE), not today’s'
+            : state === 'error' ? `ice-sheet flow unavailable: ${detail.error ?? 'unknown'} — nothing drawn`
+            : state === 'loading' ? 'loading the ice-sheet flow maps (~2.2 MB)…' : 'off — enable to load', { notify: state === 'error' });
+}
+function _iceSheetAt(clientX, clientY) {
+    if (!iceSheetLayer || iceSheetLayer.status !== 'loaded' || !iceSheetLayer.visible) return null;
+    const r = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+    const hit = globeHits(ray)[0];
+    if (!hit) return null;
+    const ll = geo.deg.uvToLatLon(hit.uv.x, hit.uv.y), h = iceSheetLayer.sample(ll.lat, ll.lon);
+    return h ? { ...h, lat: ll.lat, lon: ll.lon } : null;
+}
+function _setIceHover(h, cx, cy) {
+    const tip = document.getElementById('ice-tip');
+    if (!tip) return;
+    if (!h) { tip.style.display = 'none'; return; }
+    const mps = (v) => v >= 1000 ? `${(v / 1000).toFixed(2)} km/yr` : v >= 10 ? `${Math.round(v)} m/yr` : `${v.toFixed(1)} m/yr`;
+    document.getElementById('ice-tip-name').textContent = h.name;
+    document.getElementById('ice-tip-speed').textContent = h.model ? `${h.model.text.speed} toward ${h.model.text.toward} · MODELLED, not measured`
+        : h.gap ? `Not covered: no data south of ${Math.abs(h.gapEdgeLat).toFixed(1)}° S (beyond the satellites’ orbits)`
+        : Number.isFinite(h.v) ? `${mps(h.v)} mean surface speed (observed)` : 'Ice not measured here';
+    document.getElementById('ice-tip-class').textContent = `${h.model ? (h.gap ? `no satellite coverage south of ${Math.abs(h.gapEdgeLat).toFixed(1)}° S · flow down the surface slope, speed filled in from measured ice` : 'no ITS_LIVE speed here · flow down the surface slope') : h.gap ? 'ice' : h.classLabel} · ${fmtLat(h.lat)}, ${fmtLon(h.lon)}`;
+    tip.style.display = 'block';
+    tip.style.left = Math.min(cx + 14, window.innerWidth - 280) + 'px';
+    tip.style.top = Math.min(cy + 14, window.innerHeight - 90) + 'px';
+}
+window.__evIceSheets = () => ({ layer: iceSheetLayer, status: iceSheetLayer?.status ?? 'off', at: _iceSheetAt });
+document.getElementById('lyr-ice-sheets')?.addEventListener('change', async (e) => {
+    const on = e.target.checked;
+    if (!iceSheetLayer && on) {
+        _iceStatus('loading');
+        try {
+            const [{ IceSheetLayer }, { sceneColorFor }] = await Promise.all([import('./js/glacier-ice-sheets.js'), import('./js/earth-rain-model.js')]);
+            const phone = Math.min(innerWidth, innerHeight) < 700;
+            iceSheetLayer = new IceSheetLayer(THREE, {
+                geoToXYZ, radius: 1.003, renderOrder: 3.22,              // above the clouds (≤ 3.2), below the rain dots and wind trails
+                tracers: phone || _softwareGL ? { antarctica: 2400, greenland: 800 } : { antarctica: 6000, greenland: 1800 },
+                sceneColor: (c) => sceneColorFor(c, HDR_ON ? TONE_EXPOSURE : null),
+                onStatus: _iceStatus,
+            });
+            earthMesh.add(iceSheetLayer.group);
+            let last = performance.now();
+            const loop = (now) => { requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (iceSheetLayer.visible && !document.hidden) iceSheetLayer.tick(dt); };
+            requestAnimationFrame(loop);
+            iceSheetLayer.load();
+        } catch (err) { _iceStatus('error', { error: err?.message ?? String(err) }); return; }
+    }
+    iceSheetLayer?.setVisible(document.getElementById('lyr-ice-sheets').checked);
+    if (!on) _setIceHover(null);
+});
+// the readout: after the page's own hover has run, and only when no marker tooltip is up
+renderer.domElement.addEventListener('pointermove', (e) => {
+    if (!iceSheetLayer || e.pointerType !== 'mouse' || e.buttons) return;
+    const x = e.clientX, y = e.clientY;
+    requestAnimationFrame(() => {
+        const busy = [...document.querySelectorAll(_iceTipIds)].some(t => t.style.display && t.style.display !== 'none');
+        _setIceHover(busy ? null : _iceSheetAt(x, y), x, y);
+    });
+});
+renderer.domElement.addEventListener('pointerleave', () => _setIceHover(null));
+{   // a finger: a tap shows the readout until the next touch
+    let d = null;
+    renderer.domElement.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { d = { x: e.clientX, y: e.clientY, t: e.timeStamp }; _setIceHover(null); } });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+        const q = d; d = null;
+        if (!iceSheetLayer || !q || e.pointerType === 'mouse' || Math.hypot(e.clientX - q.x, e.clientY - q.y) > 8 || e.timeStamp - q.t > 600) return;
+        const x = e.clientX, y = e.clientY;
+        setTimeout(() => { const busy = [...document.querySelectorAll(_iceTipIds)].some(t => t.style.display && t.style.display !== 'none'); _setIceHover(busy ? null : _iceSheetAt(x, y), x, y); }, 60);
+    });
+}
+
 // ── Rain odds at every gauge (js/earth-rain-layer.js over /api/climalytix/rain-gauges) ──
 // Calibrated GEFS week-N tercile odds at 11,659 rain gauges. Follows the time bus's
 // WEEK; off at boot, nothing fetched before the first enable.

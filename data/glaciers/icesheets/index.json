@@ -1,0 +1,132 @@
+{
+ "format": "ice-sheet-flow-v1",
+ "source": {
+  "product": "NASA ITS_LIVE v2 static velocity mosaics (cloud-optimised GeoTIFF overviews)",
+  "doi": "10.5067/JQ6337239C96",
+  "bucket": "https://its-live-data.s3.amazonaws.com/velocity_mosaic/v2/static/cog",
+  "note": "mean surface velocity; each overview level is the file's own, not resampled here"
+ },
+ "encoding": {
+  "planes": [
+   "speed",
+   "dir",
+   "class"
+  ],
+  "log_max": 4.3,
+  "speed": "0 = no measurement; else v = 10^((b-1)/254*log_max) m/yr (b = 1 means <= 1 m/yr)",
+  "dir": "b/256 of a turn, counter-clockwise from the projection's +x, +y up",
+  "cls": "0 no ice, 1 grounded ice, 2 floating ice"
+ },
+ "sheets": [
+  {
+   "id": "antarctica",
+   "name": "Antarctic Ice Sheet",
+   "epsg": 3031,
+   "overview_level": 5,
+   "grid": {
+    "nx": 1432,
+    "ny": 1197,
+    "x_left_m": -2700007.5,
+    "y_top_m": 2400007.5,
+    "dx_m": 3840.8379888268155,
+    "dy_m": 3843.0075187969924,
+    "full_nx": 45834,
+    "full_ny": 38334,
+    "full_dx_m": 120.0
+   },
+   "files": {
+    "v": {
+     "url": "https://its-live-data.s3.amazonaws.com/velocity_mosaic/v2/static/cog/ITS_LIVE_velocity_120m_RGI19A_0000_v02_v.tif",
+     "bytes": 4956551352,
+     "etag": "812bd440edb313d67bd5a193465b840c-48",
+     "last_modified": "Tue, 02 Apr 2024 21:33:56 GMT"
+    },
+    "vx": {
+     "url": "https://its-live-data.s3.amazonaws.com/velocity_mosaic/v2/static/cog/ITS_LIVE_velocity_120m_RGI19A_0000_v02_vx.tif",
+     "bytes": 5109874796,
+     "etag": "2e43c88f9e4cdf9e12c9fa4e3242844b-49",
+     "last_modified": "Tue, 02 Apr 2024 21:38:32 GMT"
+    },
+    "vy": {
+     "url": "https://its-live-data.s3.amazonaws.com/velocity_mosaic/v2/static/cog/ITS_LIVE_velocity_120m_RGI19A_0000_v02_vy.tif",
+     "bytes": 5138375437,
+     "etag": "6302d6f98679d3138887e43fe21749bf-50",
+     "last_modified": "Tue, 02 Apr 2024 21:43:14 GMT"
+    },
+    "landice": {
+     "url": "https://its-live-data.s3.amazonaws.com/velocity_mosaic/v2/static/cog/ITS_LIVE_velocity_120m_RGI19A_0000_v02_landice.tif",
+     "bytes": 10501588,
+     "etag": "062fe49cdf8caf2b70e980961eb87efc",
+     "last_modified": "Tue, 02 Apr 2024 21:09:02 GMT"
+    },
+    "floatingice": {
+     "url": "https://its-live-data.s3.amazonaws.com/velocity_mosaic/v2/static/cog/ITS_LIVE_velocity_120m_RGI19A_0000_v02_floatingice.tif",
+     "bytes": 9633395,
+     "etag": "f54636a814bde17aec565932a1a6db45",
+     "last_modified": "Tue, 02 Apr 2024 21:10:03 GMT"
+    }
+   },
+   "measured_cells": 828244,
+   "ice_cells": 867465,
+   "file": "antarctica.bin.gz",
+   "sha256": "1d7c3efb7b7277ea6e49aa807cd16515877b1b4f43e8d4a26e80500b6de8a016",
+   "raw_sha256": "38efd69e655b9a8c1c848e2c6d809faa29cf6375d1360cf5ee6cd4fcd1e43a62",
+   "gz_bytes": 1354777
+  },
+  {
+   "id": "greenland",
+   "name": "Greenland Ice Sheet",
+   "epsg": 3413,
+   "overview_level": 4,
+   "grid": {
+    "nx": 833,
+    "ny": 1458,
+    "x_left_m": -699967.5,
+    "y_top_m": -599992.5,
+    "dx_m": 1920.7202881152461,
+    "dy_m": 1920.4938271604938,
+    "full_nx": 13333,
+    "full_ny": 23334,
+    "full_dx_m": 120.0
+   },
+   "files": {
+    "v": {
+     "url": "https://its-live-data.s3.amazonaws.com/velocity_mosaic/v2/static/cog/ITS_LIVE_velocity_120m_RGI05A_0000_v02_v.tif",
+     "bytes": 905712447,
+     "etag": "da9bfca3e6c63321675584246c049b7c-9",
+     "last_modified": "Tue, 02 Apr 2024 20:58:21 GMT"
+    },
+    "vx": {
+     "url": "https://its-live-data.s3.amazonaws.com/velocity_mosaic/v2/static/cog/ITS_LIVE_velocity_120m_RGI05A_0000_v02_vx.tif",
+     "bytes": 930882007,
+     "etag": "ee75c805f72151a36b4dfa89e5eb917f-9",
+     "last_modified": "Tue, 02 Apr 2024 20:59:12 GMT"
+    },
+    "vy": {
+     "url": "https://its-live-data.s3.amazonaws.com/velocity_mosaic/v2/static/cog/ITS_LIVE_velocity_120m_RGI05A_0000_v02_vy.tif",
+     "bytes": 941576825,
+     "etag": "781bf8f1862c503f1dd16faa5a29748b-9",
+     "last_modified": "Tue, 02 Apr 2024 21:00:04 GMT"
+    },
+    "landice": {
+     "url": "https://its-live-data.s3.amazonaws.com/velocity_mosaic/v2/static/cog/ITS_LIVE_velocity_120m_RGI05A_0000_v02_landice.tif",
+     "bytes": 3181758,
+     "etag": "d221a2394eeaa0681d7567207a42de7d",
+     "last_modified": "Tue, 02 Apr 2024 20:53:51 GMT"
+    },
+    "floatingice": {
+     "url": "https://its-live-data.s3.amazonaws.com/velocity_mosaic/v2/static/cog/ITS_LIVE_velocity_120m_RGI05A_0000_v02_floatingice.tif",
+     "bytes": 1514630,
+     "etag": "33a307445a3ef076cacff009bd0727bf",
+     "last_modified": "Tue, 02 Apr 2024 20:54:00 GMT"
+    }
+   },
+   "measured_cells": 579081,
+   "ice_cells": 489625,
+   "file": "greenland.bin.gz",
+   "sha256": "479940dccda838a041a3b9aabdfb8b9a988c9d893b5066746677fd5adacde827",
+   "raw_sha256": "3cb4220d1ec4b2187e634d671379aafca893fb6e96c833a007c4eba23e027e4b",
+   "gz_bytes": 882530
+  }
+ ]
+}

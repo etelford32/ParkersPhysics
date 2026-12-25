@@ -16,6 +16,7 @@ import { loadGlacierWeather, seasonCompare, degreeDays, hydroStart } from './gla
 import { mountChart, extent, fmtDate, fmtNum } from './glacier-charts.js';
 import { FlowMap, rampColor } from './glacier-flowmap.js';
 import { Glacier3D, LAYERS, rampAt, webglAvailable } from './glacier-3d.js';
+import { mountOverview } from './glacier-overview.js';
 
 const SENSOR = {
     landsatOLI: { label: 'Landsat 8/9', color: '#3987e5', shape: 'circle' },
@@ -48,6 +49,7 @@ function chip(id, state, text) { const el = $(id); el.dataset.state = state; el.
 async function boot() {
     mark('boot');
     setupStage();
+    setupOverview();
     for (const id of ['year', 'profile', 'decades', 'mb', 'weather', 'stations']) S.charts[id] = mountChart($(`gw-${id}-chart`), { height: id === 'year' ? 340 : 280 });
     let idx;
     try {
@@ -70,6 +72,23 @@ async function boot() {
     const want = new URLSearchParams(location.search).get('g');
     select(S.glaciers.find(g => g.id === want) ? want : 'columbia', { push: false });
     setupCatalog();
+}
+
+// ── the global overview: a globe carrying every tracked glacier, with the list beside it ──
+// Mounted before the archive index arrives (it reads the 42 KB summary, not the index), and a
+// failure here must never take the page down: the stage, picker and charts do not depend on it.
+function setupOverview() {
+    const host = $('gw-overview');
+    if (!host) return;
+    const want = new URLSearchParams(location.search).get('g');
+    try {
+        S.overview = mountOverview(host, {
+            fetchJson: getJson,
+            onSelect: (id) => select(id),
+            onExplore: () => $('gw-stage-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        });
+        if (want) S.overview.deepLinked = true;
+    } catch (e) { console.warn('overview unavailable:', e.message); host.hidden = true; }
 }
 
 // ── the global catalogue (RGI 7.0) — loaded only as the reader reaches it, or for ?rgi= ──
@@ -273,6 +292,8 @@ async function select(id, { push = true } = {}) {
     if (!g) return;
     S.sel = g;
     for (const b of document.querySelectorAll('.gw-name')) b.setAttribute('aria-pressed', String(b.dataset.id === id));
+    // the globe follows a choice made by hand, and a deep link; the default glacier at boot is only marked
+    S.overview?.setSelected(id, { fly: push || !!S.overview.deepLinked, reveal: true });
     if (push) history.replaceState(null, '', `?g=${id}`);
     $('gw-map-title').textContent = g.name;
     $('gw-map-sub').textContent = `${g.region} · ${g.kind} · flowline ${(g.flowline.length_m / 1000).toFixed(1)} km`;

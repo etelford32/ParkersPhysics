@@ -383,3 +383,68 @@ data/glaciers/SOURCES.md                 provenance, citations, observed/modelle
    secret? Without it, P0 leans on OGGM directories (open HTTP) for geometry.
 5. **Year convention** — hydrological year (Oct–Sep NH, Apr–Mar SH; what the
    science uses) vs calendar year in the UI.
+
+## 10. The global overview (built 2026-12-25)
+
+The page opens on `#gw-overview`: a 3D globe with every tracked glacier on it and the list
+beside it, grouped by part of the world (or fastest first / A–Z). Click a marker or a name to
+select that glacier — the globe flies to it, a card gives its state, and "Explore this glacier"
+brings up the stage below.
+
+- Renderer `js/glacier-overview.js`, PURE model `js/glacier-overview-model.js`
+  (`node tests/glacier-overview.mjs`; browser: the three overview tests in `tests/glacier-watch.spec.js`).
+- No new data and no new physics: EarthView's `EarthGlacierLayer` + `data/glaciers/summary.json`;
+  the RGI 7.0 dots are EarthView's catalogue layer, loaded only when "All 274,531 glaciers" is pressed.
+- States are as of the archive date (printed); below-detection glaciers are hollow and carry no speed.
+- Not built: labels for every marker at once (hover / selection only), clustering in the Alps
+  (zoom in), today's snow or cloud on the map (Blue Marble is archival), a GPU look check
+  (seen on a software renderer only).
+
+## 11. The ice sheets on the globe (built 2026-12-25)
+
+The overview globe now carries the measured surface flow of the Antarctic and Greenland ice
+sheets, and the page is rearranged so the globe is the first thing on every screen size.
+
+- **Data**: NASA ITS_LIVE v2 static velocity mosaics, read at the files' own overview levels
+  (`scripts/build-ice-sheet-flow.py`, `--check`): Antarctica 1432 × 1197 at 3.84 km, Greenland
+  833 × 1458 at 1.92 km; speed, direction, grounded / floating class. 2.2 MB in
+  `data/glaciers/icesheets/`.
+- **Kernel** `js/ice-sheet-flow.js` (PURE), gate `tests/ice-sheet-flow.mjs`: checked against the
+  tracked glaciers' own archive — projection to 0.67 m, outlet speeds ×1.00, direction 1.0°.
+- **Measured**: 13.07 M km² of Antarctic ice in ITS_LIVE's mask (13 % afloat), 94 % of it with a
+  speed; no data south of 85.4° S (0.82 M km², drawn hatched). Greenland 1.83 M km².
+- **Renderer** `js/glacier-ice-sheets.js`: speed colour (log, to 3 km/yr), grounding line,
+  streak tracers (measured direction, log-compressed pace — disclosed).
+
+Next, in the order I would build them:
+0. **BUILT 2026-12-25 — the hole round the South Pole is MODELLED** (`js/ice-gap-model.js`, baked by
+   `scripts/build-ice-gap-model.mjs` into `data/glaciers/icesheets/antarctica-model.*`): direction = down the
+   slope of the site's SRTM15+ surface (15 km Gaussian), speed = harmonic in-fill of log speed from the measured
+   boundary. Scored on measured ice: direction 14.2° beside the hole (uphill 166°, mirrored surface 103°);
+   three pole-gap-sized discs cut out of the East Antarctic interior come back within ×1.28–1.65 in speed
+   (a single flat speed: ×1.7–2.2) and 6–14° in direction; a disc in West Antarctica ×3.1 (recorded: the
+   smooth fill cannot make ice streams). At the pole it gives 11.7 m/yr toward 39° W. NOT compared with a
+   published balance-velocity map or with the South Pole station's surveyed motion — that check is owed
+   (`GAP_MODEL.verified: false`). A better speed model needs ice thickness and accumulation (BedMachine,
+   RACMO), neither reachable from here.
+1. **The ice sheets' change, not only their mean** — ITS_LIVE publishes `dv_dt` for both sheets
+   in the same COGs; a diverging "speeding up / slowing down" layer is the same bake with one
+   more plane.
+2. **Surface height and thickness** — EarthView's 16-bit SRTM15+ relief already holds the ice
+   surface; BedMachine (NSIDC, not reachable from here) would add the bed and make a real
+   cross-section through an ice stream possible.
+3. **Join the tiers** — click an ice stream → its drainage basin's tracked outlet; RGI regions
+   as selectable areas with their own totals.
+4. **Finer Antarctica on zoom** — overview level 4 (1.92 km, 30 tiles) loaded for the window
+   under the camera, the EarthView regional-window pattern.
+5. **Sea ice and snow cover** as today's state (no feed in the repo yet).
+
+### Camera and load pass (2026-12-25)
+
+- Load, measured on SwiftShader at 1440×900: first globe frame ~0.7 s, ice-sheet layer drawn at ~1.4 s (was ~3.3 s).
+  The cost was `sheetStats` un-projecting every cell (1.27 s of main thread for the two sheets); it now reads the
+  scale from a table by map radius (0.09 s, identical to 1e-8). Each sheet's mesh build is its own task. Pixel ratio capped at 2.
+- Camera: wheel zoom toward the pointer (after the globe is pressed), eased; flights timed by distance and pulling
+  back on long turns; arrow keys / + − / Home with the globe focused.
+- Not done: pinch is still OrbitControls' (about the centre); never measured on a GPU or a real phone.
+

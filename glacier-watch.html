@@ -45,7 +45,10 @@ h1 { font-size:1.45rem; font-weight:700; letter-spacing:.01em; }
 h2 { font-size:.92rem; font-weight:650; color:var(--gw-ink); margin-bottom:8px; display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
 h2 small { font-weight:400; color:var(--gw-ink-3); font-size:.72rem; }
 #gw-hero-row { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
-#gw-hero p { color:var(--gw-ink-2); font-size:.82rem; margin-top:6px; max-width:980px; line-height:1.5; }
+#gw-about p { color:var(--gw-ink-2); font-size:.82rem; max-width:1100px; line-height:1.55; } #gw-about a { color:var(--gw-accent); }
+#gw-hero { padding:9px 14px; } #gw-chips { display:flex; gap:8px; flex-wrap:wrap; min-width:0; }
+@media (max-width: 768px) { #gw-hero { padding:8px 10px; } #gw-hero-row { gap:6px 12px; } #gw-hero h1 { font-size:1.2rem; }
+  #gw-chips { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; flex:1 1 100%; } #gw-chips::-webkit-scrollbar { display:none; } }
 .gw-chip { display:inline-flex; align-items:center; gap:6px; font-size:.72rem; color:var(--gw-ink-2); border:1px solid var(--gw-line); border-radius:999px; padding:3px 10px; white-space:nowrap; }
 .gw-chip::before { content:''; width:7px; height:7px; border-radius:50%; background:#5d6a82; }
 .gw-chip[data-state="live"]::before { background:#3fbf7f; }
@@ -203,16 +206,25 @@ details.gw-table td, details.gw-table th { text-align:left; padding:2px 6px; bor
   <section id="gw-hero" class="gw-panel gw-span">
     <div id="gw-hero-row">
       <h1>Glacier Watch</h1>
-      <span class="gw-chip" id="gw-chip-bake" data-state="loading">Archive: loading…</span>
-      <span class="gw-chip" id="gw-chip-live" data-state="loading">Daily pairs: —</span>
-      <span class="gw-chip" id="gw-chip-weather" data-state="loading">Weather at the ice: —</span>
-      <span class="gw-chip" id="gw-chip-stations" data-state="loading">Gauges &amp; snow: —</span>
+      <div id="gw-chips">
+        <span class="gw-chip" id="gw-chip-bake" data-state="loading">Archive: loading…</span>
+        <span class="gw-chip" id="gw-chip-live" data-state="loading">Daily pairs: —</span>
+        <span class="gw-chip" id="gw-chip-weather" data-state="loading">Weather at the ice: —</span>
+        <span class="gw-chip" id="gw-chip-stations" data-state="loading">Gauges &amp; snow: —</span>
+      </div>
     </div>
-    <p><span id="gw-count-word">Forty-eight</span> glaciers on every continent, measured from orbit. Every few days a Landsat or Sentinel satellite photographs each one again, and NASA's
-      ITS_LIVE matches features between two images to measure how far the ice moved. Each new measurement is compared with
-      that glacier's own seasonal rhythm and its four-decade record. Field mass balance, river gauges, snow stations and the
-      weather at the glacier's own altitude sit alongside. Further down, <a href="#gw-catalog">every glacier on Earth</a> —
-      all 274,531 in the Randolph Glacier Inventory — on one map you can search.</p>
+  </section>
+
+  <section class="gw-panel gw-span" id="gw-overview" aria-label="The world's ice on a globe">
+    <h2>Around the world <small>loading the globe…</small></h2>
+  </section>
+
+  <section class="gw-panel gw-span" id="gw-about" aria-label="What this page shows">
+    <p><span id="gw-count-word">Forty-eight</span> glaciers on every continent, measured from orbit, and the two ice sheets' own flow. Every few days a Landsat or
+      Sentinel satellite photographs each glacier again, and NASA's ITS_LIVE matches features between two images to measure how far the ice moved. Each new
+      measurement is compared with that glacier's own seasonal rhythm and its four-decade record. The globe above shows all of them at once, over the measured
+      surface speed of Antarctica and Greenland; pick a glacier to open it below. Field mass balance, river gauges, snow stations and the weather at the glacier's
+      own altitude sit alongside. Further down, <a href="#gw-catalog">every glacier on Earth</a> — all 274,531 in the Randolph Glacier Inventory — on one map you can search.</p>
   </section>
 
   <section class="gw-panel gw-span" id="gw-stage-panel">

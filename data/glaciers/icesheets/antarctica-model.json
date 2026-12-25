@@ -1,0 +1,112 @@
+{
+ "format": "ice-gap-model-v1",
+ "sheet": "antarctica",
+ "file": "antarctica-model.bin.gz",
+ "what": "MODELLED ice flow where ITS_LIVE has no measurement: direction = down the smoothed surface slope, speed = harmonic in-fill of log speed from the measured boundary. Not a measurement.",
+ "method": {
+  "direction": "downslope of the SRTM15+ 5-arcmin surface, Gaussian-smoothed",
+  "sigma_km": 15,
+  "speed": "harmonic (Laplace) in-fill of log10 speed",
+  "reach": 1.6,
+  "verified": false
+ },
+ "inputs": {
+  "flow_sha256": "1d7c3efb7b7277ea6e49aa807cd16515877b1b4f43e8d4a26e80500b6de8a016",
+  "relief_sha256": "ac517ea0fdacc8bf430740ca438f65fbbffbd9eb3371576522bf623072bca49e",
+  "relief_source": "SRTM15+ V2.7"
+ },
+ "box": {
+  "i0": 498,
+  "j0": 421,
+  "w": 410,
+  "h": 406
+ },
+ "cells": 108644,
+ "iterations": 1049,
+ "gap": {
+  "edge_lat_deg": -85.416,
+  "km2": 823177
+ },
+ "modelled": {
+  "median_m_yr": 11.7,
+  "p90_m_yr": 27.5,
+  "max_m_yr": 1522.9,
+  "pole": {
+   "v_m_yr": 11.7,
+   "toward_lon_deg": -39
+  }
+ },
+ "scores": {
+  "direction_ring": {
+   "where": "measured grounded ice from the gap edge out to 2.2 gap radii",
+   "n": 121520,
+   "median_deg": 14.2,
+   "p90_deg": 85,
+   "within_30deg": 0.712
+  },
+  "holdouts": [
+   {
+    "id": "east-plateau-90E",
+    "x_m": 1300000,
+    "y_m": 0,
+    "n": 52860,
+    "measured_share": 1,
+    "speed_factor": 1.4,
+    "speed_factor_p90": 2.85,
+    "bias_log10": 0.095,
+    "flat_factor": 1.88,
+    "dir_median_deg": 12.3,
+    "dir_p90_deg": 76.8
+   },
+   {
+    "id": "east-plateau-45E",
+    "x_m": 950000,
+    "y_m": 950000,
+    "n": 52855,
+    "measured_share": 1,
+    "speed_factor": 1.65,
+    "speed_factor_p90": 3.18,
+    "bias_log10": 0.192,
+    "flat_factor": 2.24,
+    "dir_median_deg": 13.7,
+    "dir_p90_deg": 69.8
+   },
+   {
+    "id": "east-plateau-135E",
+    "x_m": 1000000,
+    "y_m": -1000000,
+    "n": 52853,
+    "measured_share": 1,
+    "speed_factor": 1.28,
+    "speed_factor_p90": 1.86,
+    "bias_log10": -0.006,
+    "flat_factor": 1.72,
+    "dir_median_deg": 6.1,
+    "dir_p90_deg": 23.9
+   },
+   {
+    "id": "west-antarctica",
+    "x_m": -1100000,
+    "y_m": -350000,
+    "n": 49176,
+    "measured_share": 0.93,
+    "speed_factor": 3.08,
+    "speed_factor_p90": 14.36,
+    "bias_log10": 0.467,
+    "flat_factor": 4.61,
+    "dir_median_deg": 17.3,
+    "dir_p90_deg": 118.6
+   }
+  ],
+  "interior": {
+   "discs": 3,
+   "speed_factor": 1.4,
+   "speed_factor_worst": 1.65,
+   "speed_factor_p90_worst": 3.18,
+   "dir_median_deg": 12.3
+  }
+ },
+ "raw_sha256": "0f384faaa31e3f1c795a7ddbf462c023adc69a08c454ec4529a6cf54813096cb",
+ "sha256": "4543ef7cc10dac33cb149ea224715922d65887c0c2bad735a468f9e7aba49c47",
+ "gz_bytes": 78861
+}
