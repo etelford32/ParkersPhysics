@@ -21,6 +21,10 @@
  *      globe to it, a click ON a marker selects that glacier, a far-side glacier cannot be
  *      picked, a drag is not a click, the inventory is fetched only when asked for — and with
  *      the summary missing the panel says so while the rest of the page works.
+ *   7. THE ICE SHEETS on that globe (js/glacier-ice-sheets.js over js/ice-sheet-flow.js): fetched
+ *      after the first frames, the tiles print the kernel's areas, the Antarctica view stands
+ *      over the pole, a hover reads the kernel's speed at that point, the layer's pixels are
+ *      there with it on and gone with it off — and a missing file says so.
  */
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
@@ -97,7 +101,7 @@ test.describe('Glacier Watch', () => {
         await expect(page.locator('.gw-name[aria-pressed="true"]')).toContainText('Columbia');
         // layout: the global overview opens the page, then the stage with the selector directly below it
         const order = await page.$$eval('#gw-app > section, #gw-app > aside', els => els.map(e => e.id || e.getAttribute('aria-label')));
-        expect(order.slice(1, 4)).toEqual(['gw-overview', 'gw-stage-panel', 'Choose a glacier']);
+        expect(order.slice(0, 5)).toEqual(['gw-hero', 'gw-overview', 'gw-about', 'gw-stage-panel', 'Choose a glacier']);
         await expect(page.locator('#gw-chip-bake')).toHaveAttribute('data-state', 'live');
         await expect(page.locator('#gw-chip-live')).toHaveAttribute('data-state', 'live');
         await expect(page.locator('#gw-chip-weather')).toHaveAttribute('data-state', 'live', { timeout: 20_000 });
@@ -354,7 +358,7 @@ test.describe('Glacier Watch', () => {
         await expect(page.locator('#gw-go-count')).toContainText(`${n} tracked glaciers`);
         await expect(page.locator('#gw-go-legend')).toContainText('as of');
         const pp = await principal(page);
-        expect(pp.top, 'the globe starts on the first screen').toBeLessThan(450);
+        expect(pp.top, 'the globe starts near the top of the first screen').toBeLessThan(300);
         expect(pp.bottom, 'and ends on it').toBeLessThanOrEqual(900);
         // the default glacier is marked, not flown to; the list and the card name it
         await expect(page.locator('.gw-go-row[aria-pressed="true"]')).toContainText('Columbia');
@@ -408,6 +412,51 @@ test.describe('Glacier Watch', () => {
         const after = await page.evaluate(() => window.__glacierWatch.overview.camera.position.toArray());
         expect(Math.hypot(...after.map((v, i) => v - before[i])), 'the drag turned the globe').toBeGreaterThan(0.2);
         await expect(page.locator('.gw-name[aria-pressed="true"]')).toContainText('Echaurren');
+        // THE ICE SHEETS: the flow map is fetched after the globe has drawn; the tiles carry the kernel's own numbers
+        await page.waitForFunction(() => window.__glacierWatch.overview.iceState === 'loaded', null, { timeout: 30_000 });
+        const tiles = await page.evaluate(() => { const o = window.__glacierWatch.overview, st = o.ice.stats;
+            return { text: document.getElementById('gw-go-stats').textContent, ant: st.antarctica.ice, grl: st.greenland.ice, legend: document.getElementById('gw-go-legend').textContent }; });
+        expect(tiles.text).toContain(`${(tiles.ant / 1e6).toFixed(2)} million km²`);
+        expect(tiles.text).toContain(`${(tiles.grl / 1e6).toFixed(2)} million km²`);
+        expect(tiles.text).toContain("in ITS_LIVE's mask");
+        expect(tiles.legend).toContain('Ice-sheet surface speed');
+        // the Antarctica view stands over the pole; the ice there is coloured, and a hover reads the kernel's speed at that point
+        await page.click('#gw-go-tools [data-view="antarctica"]');
+        await page.waitForTimeout(1800);
+        const pole = await page.evaluate(() => {
+            const o = window.__glacierWatch.overview, c = o.renderer.domElement.getBoundingClientRect(), v = o.camera.view;
+            const px = c.left + c.width / 2 - (v && v.enabled ? v.offsetX : 0), py = c.top + c.height / 2;
+            const h = o.pickAt(px, py), probe = o.pickAt(px + 150, py - 60);      // off the pole hole, on the East Antarctic plateau
+            return { h: h && { kind: h.kind, sheet: h.sheet, lat: h.lat }, probe: probe && { kind: probe.kind, v: probe.v, cls: probe.cls, lat: probe.lat, lon: probe.lon,
+                kernel: o.ice.sample(probe.lat, probe.lon)?.v }, px, py };
+        });
+        expect(pole.h?.sheet, 'the view centre is on the Antarctic sheet').toBe('antarctica');
+        expect(pole.h.lat, 'and close to the pole').toBeLessThan(-86);
+        expect(pole.probe?.kind).toBe('ice');
+        expect(pole.probe.v, 'the hover reads the kernel').toBe(pole.probe.kernel);
+        await page.mouse.move(pole.px + 150, pole.py - 60);
+        await expect(page.locator('#gw-go-tip')).toContainText('Antarctic Ice Sheet');
+        await expect(page.locator('#gw-go-tip')).toContainText(/m\/yr|not measured/);
+        // drawn: with the layer on the plateau pixel is ice-blue; with it off the same pixel is the map (NEGATIVE CONTROL)
+        const pixelAt = (x, y) => page.evaluate(async ([x, y]) => {
+            const o = window.__glacierWatch.overview, c = o.renderer.domElement, r = c.getBoundingClientRect(), k = c.width / r.width;
+            const off = document.createElement('canvas'); off.width = c.width; off.height = c.height;
+            await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => { off.getContext('2d').drawImage(c, 0, 0); res(); })));
+            const g = off.getContext('2d'); let R = 0, G = 0, B = 0, n = 0;
+            for (let i = -6; i <= 6; i += 3) for (let j = -6; j <= 6; j += 3) { const d = g.getImageData(Math.round((x - r.left + i) * k), Math.round((y - r.top + j) * k), 1, 1).data; R += d[0]; G += d[1]; B += d[2]; n++; }
+            return [R / n, G / n, B / n];
+        }, [x, y]);
+        await page.mouse.move(pole.px - 300, pole.py + 250);
+        const on = await pixelAt(pole.px + 150, pole.py - 60);
+        await page.click('#gw-go-ice');
+        const off = await pixelAt(pole.px + 150, pole.py - 60);
+        await page.click('#gw-go-ice');
+        console.log('ICE PIXEL', JSON.stringify({ on, off }));
+        expect(on[2] - on[0], 'ice-sheet layer on: the plateau is drawn in the speed ramp (blue)').toBeGreaterThan(80);
+        expect(off[2] - off[0], 'layer off: the same pixel is the pale map').toBeLessThan((on[2] - on[0]) / 3);
+        expect(off[0], 'and bright').toBeGreaterThan(on[0] + 60);
+        await shot(page, 'overview-antarctica.png');
+        await page.click('#gw-go-tools [data-view="earth"]');
         // "Explore this glacier" brings the stage up
         await page.click('#gw-go-explore');
         await page.waitForFunction(() => document.getElementById('gw-stage-panel').getBoundingClientRect().top < 200, null, { timeout: 8000 });
@@ -430,12 +479,26 @@ test.describe('Glacier Watch', () => {
         const small = await page.$$eval('.gw-go-row, #gw-go-tools button', els => els.filter(e => e.offsetParent).map(e => e.getBoundingClientRect().height).filter(h => h < 34));
         expect(small).toEqual([]);
         expect(await page.$eval('.gw-go-row', e => e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+        expect(await page.evaluate(() => document.getElementById('gw-go-globe').getBoundingClientRect().top), 'phone: the globe starts in the top third of the first screen').toBeLessThan(280);
         await page.waitForTimeout(1800);
         const at = await page.evaluate(() => window.__glacierWatch.overview.project('franz-josef'));
         const pp = await principal(page);
         expect(at.facing).toBe(true);
         expect(Math.hypot(at.x - pp.x, at.y - pp.y), 'the deep-linked glacier is centred').toBeLessThan(6);
         await shot(page, 'overview-phone.png');
+        expect(errors).toEqual([]);
+    });
+
+    test('NEGATIVE CONTROL: a missing ice-sheet flow map says so; the globe and its glaciers still work', async ({ page }) => {
+        await page.route('**/data/glaciers/icesheets/antarctica.bin.gz', r => r.fulfill({ status: 404, body: 'gone' }));
+        const { errors } = await boot(page);
+        await overviewReady(page);
+        await page.waitForFunction(() => window.__glacierWatch.overview.iceState === 'error', null, { timeout: 30_000 });
+        await expect(page.locator('#gw-go-stats')).toContainText('flow map unavailable');
+        await expect(page.locator('#gw-go-ice')).toHaveAttribute('aria-pressed', 'false');
+        await expect(page.locator('#gw-go-legend')).not.toContainText('Ice-sheet surface speed');
+        await expect(page.locator('.gw-go-row')).toHaveCount(await page.evaluate(() => window.__glacierWatch.glaciers.length));
+        expect(await page.evaluate(() => window.__glacierWatch.overview.ice.group.children.length), 'nothing half-drawn').toBeLessThanOrEqual(2);
         expect(errors).toEqual([]);
     });
 

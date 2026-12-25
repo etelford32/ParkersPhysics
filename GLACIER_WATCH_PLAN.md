@@ -400,3 +400,32 @@ brings up the stage below.
   (zoom in), today's snow or cloud on the map (Blue Marble is archival), a GPU look check
   (seen on a software renderer only).
 
+## 11. The ice sheets on the globe (built 2026-12-25)
+
+The overview globe now carries the measured surface flow of the Antarctic and Greenland ice
+sheets, and the page is rearranged so the globe is the first thing on every screen size.
+
+- **Data**: NASA ITS_LIVE v2 static velocity mosaics, read at the files' own overview levels
+  (`scripts/build-ice-sheet-flow.py`, `--check`): Antarctica 1432 × 1197 at 3.84 km, Greenland
+  833 × 1458 at 1.92 km; speed, direction, grounded / floating class. 2.2 MB in
+  `data/glaciers/icesheets/`.
+- **Kernel** `js/ice-sheet-flow.js` (PURE), gate `tests/ice-sheet-flow.mjs`: checked against the
+  tracked glaciers' own archive — projection to 0.67 m, outlet speeds ×1.00, direction 1.0°.
+- **Measured**: 13.07 M km² of Antarctic ice in ITS_LIVE's mask (13 % afloat), 94 % of it with a
+  speed; no data south of 85.4° S (0.82 M km², drawn hatched). Greenland 1.83 M km².
+- **Renderer** `js/glacier-ice-sheets.js`: speed colour (log, to 3 km/yr), grounding line,
+  streak tracers (measured direction, log-compressed pace — disclosed).
+
+Next, in the order I would build them:
+1. **The ice sheets' change, not only their mean** — ITS_LIVE publishes `dv_dt` for both sheets
+   in the same COGs; a diverging "speeding up / slowing down" layer is the same bake with one
+   more plane.
+2. **Surface height and thickness** — EarthView's 16-bit SRTM15+ relief already holds the ice
+   surface; BedMachine (NSIDC, not reachable from here) would add the bed and make a real
+   cross-section through an ice stream possible.
+3. **Join the tiers** — click an ice stream → its drainage basin's tracked outlet; RGI regions
+   as selectable areas with their own totals.
+4. **Finer Antarctica on zoom** — overview level 4 (1.92 km, 30 tiles) loaded for the window
+   under the camera, the EarthView regional-window pattern.
+5. **Sea ice and snow cover** as today's state (no feed in the repo yet).
+

@@ -29,16 +29,26 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EarthGlacierLayer, STATE_STYLE, SUMMARY_URL, INDEX_URL } from './earth-glacier-layer.js';
+import { IceSheetLayer, RAMP_MAX, rampPos } from './glacier-ice-sheets.js';
+import { fmtArea } from './ice-sheet-flow.js';
+import { rampColor } from './glacier-flowmap.js';
 import * as M from './glacier-overview-model.js';
 
 const FOV = 32, MIN_DIST = 1.14, MAX_DIST = 9, FOCUS_FRAC = 0.7;   // a selected glacier is framed at 0.7 of the whole-Earth distance for this frame's shape
 const SPIN_RAD_S = 0.045;            // one turn in ~2.3 min — display
 const FLY_MS = 1100;
 const HOME = { lat: 38, lon: -52 };  // opens on the North Atlantic: Alaska to the Alps in view
+// Named views: where the camera stands (over lat/lon) and how close, as a share of the whole-Earth distance.
+const VIEWS = {
+    earth: { label: 'Whole Earth', frac: 1 },
+    arctic: { label: 'Greenland', lat: 72, lon: -40, frac: 0.66 },
+    antarctica: { label: 'Antarctica', lat: -89.2, lon: 0, frac: 0.64 },      // stood just off the pole on the Greenwich meridian, which then runs up the screen as on Antarctic maps
+};
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const GLYPH = { faster: '▲', slower: '▼', normal: '●', undetectable: '○', unknown: '○' };
 
 const CSS = `
+#gw-overview .gw-go-wrap { display:flex; flex-direction:column; gap:10px; } #gw-overview .gw-go-wrap > * { margin:0; min-width:0; }
 #gw-overview .gw-go-grid { display:grid; grid-template-columns:minmax(0, 1fr) 340px; gap:12px; }
 #gw-go-globe { position:relative; height:clamp(400px, 66vh, 760px); border-radius:10px; overflow:hidden; border:1px solid var(--gw-line);
   background:radial-gradient(ellipse at 50% 46%, #0d1a33 0%, #060b17 58%, #03060d 100%); }
@@ -47,6 +57,14 @@ const CSS = `
 #gw-go-tools { z-index:4; top:10px; right:10px; display:flex; gap:6px; flex-wrap:wrap; padding:5px; justify-content:flex-end; max-width:calc(100% - 20px); }
 #gw-go-legend { left:10px; bottom:10px; padding:8px 10px; max-width:min(440px, calc(100% - 20px)); line-height:1.6; }
 #gw-go-legend b { color:var(--gw-ink); }
+#gw-go-legend canvas { display:block; width:200px; max-width:100%; height:8px; border-radius:2px; margin:4px 0 2px; }
+.gw-go-seg { display:inline-flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+#gw-go-stats { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; }
+.gw-go-stat { text-align:left; font:inherit; color:var(--gw-ink-2); background:rgba(20,30,52,.5); border:1px solid var(--gw-line); border-radius:9px; padding:8px 11px; cursor:pointer; min-height:44px; min-width:0; font-size:.7rem; line-height:1.45; }
+.gw-go-stat:hover, .gw-go-stat:focus-visible { border-color:rgba(143,211,255,.5); outline:none; }
+.gw-go-stat b { display:block; color:var(--gw-ink); font-size:.98rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.gw-go-stat u { text-decoration:none; display:block; color:var(--gw-accent); font-size:.66rem; letter-spacing:.05em; text-transform:uppercase; }
+.gw-go-stat[data-state="down"] b { color:var(--gw-ink-3); font-size:.8rem; }
 .gw-go-keys { display:flex; gap:4px 12px; flex-wrap:wrap; }
 .gw-go-keys span { white-space:nowrap; }
 .gw-go-keys i, .gw-go-row i { display:inline-block; width:9px; height:9px; transform:rotate(45deg); margin-right:6px; border:1.5px solid var(--c, #8a94a6); background:var(--c, #8a94a6); }
@@ -81,9 +99,11 @@ const CSS = `
 .gw-go-row .v em { font-style:normal; color:var(--c); margin-right:3px; }
 #gw-go-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px; color:var(--gw-ink-2); font-size:.8rem; }
 @media (max-width: 1000px) { #gw-overview .gw-go-grid { grid-template-columns:minmax(0, 1fr); } #gw-go-side { height:auto; } #gw-go-list { max-height:46vh; }
-  #gw-go-globe { height:clamp(340px, 58vh, 620px); } }
-@media (max-width: 700px) { #gw-go-card { top:auto; bottom:10px; right:10px; width:auto; padding:8px 10px; } #gw-go-card .x { display:none; } #gw-go-legend { display:none; }
-  #gw-go-tools button { padding:6px 9px; } }
+  #gw-go-globe { height:clamp(340px, 58vh, 620px); } #gw-go-stats { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { #gw-go-card { top:auto; bottom:10px; right:10px; width:auto; padding:8px 10px; } #gw-go-card .x { display:none; } #gw-go-card .s { margin:2px 0 0; } #gw-go-card button { margin-top:5px; } #gw-go-legend { display:none; }
+  #gw-go-tools button { padding:6px 8px; font-size:.7rem; } #gw-go-tools { padding:4px; gap:4px; }
+  #gw-go-globe { height:clamp(360px, 62svh, 560px); }
+  #gw-go-stats { display:flex; overflow-x:auto; scrollbar-width:none; margin-inline:-2px; } .gw-go-stat { flex:0 0 46%; } #gw-go-stats { order:3; } #gw-go-note { order:4; } }
 `;
 
 function webgl() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
@@ -94,16 +114,27 @@ function webgl() { try { const c = document.createElement('canvas'); return !!(c
  */
 export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches } = {}) {
     if (!document.getElementById('gw-go-css')) { const st = document.createElement('style'); st.id = 'gw-go-css'; st.textContent = CSS; document.head.appendChild(st); }
-    host.innerHTML = `
-      <div style="margin-bottom:10px"><h2 style="margin:0">Around the world <small id="gw-go-sub">loading the tracked glaciers…</small></h2></div>
+    host.innerHTML = `<div class="gw-go-wrap">
+      <div class="gw-go-head"><h2 style="margin:0">Around the world <small id="gw-go-sub">loading the tracked glaciers…</small></h2></div>
+      <div id="gw-go-stats" role="group" aria-label="The ice at a glance"></div>
       <div class="gw-go-grid">
         <div id="gw-go-globe">
           <div class="gw-ov" id="gw-go-tools">
-            <button id="gw-go-home" title="Show the whole Earth">⟲ Whole Earth</button>
-            <button id="gw-go-spin" aria-pressed="false" title="Turn the globe slowly">Spin</button>
-            <button id="gw-go-zin" title="Zoom in" aria-label="Zoom in">+</button>
-            <button id="gw-go-zout" title="Zoom out" aria-label="Zoom out">−</button>
-            <button id="gw-go-all" aria-pressed="false" title="Every glacier in the Randolph Glacier Inventory 7.0 (loads about 2 MB)">All 274,531 glaciers</button>
+            <span class="gw-go-seg" role="group" aria-label="View">
+              <button data-view="earth" title="Show the whole Earth">Whole Earth</button>
+              <button data-view="arctic" title="Greenland and the Arctic">Greenland</button>
+              <button data-view="antarctica" title="Antarctica and the South Pole">Antarctica</button>
+            </span>
+            <span class="gw-go-seg">
+              <button id="gw-go-spin" aria-pressed="false" title="Turn the globe slowly">Spin</button>
+              <button id="gw-go-zin" title="Zoom in" aria-label="Zoom in">+</button>
+              <button id="gw-go-zout" title="Zoom out" aria-label="Zoom out">−</button>
+            </span>
+            <span class="gw-go-seg" role="group" aria-label="Layers">
+              <button id="gw-go-tracked" aria-pressed="true" title="The glaciers this site tracks every few days">Tracked</button>
+              <button id="gw-go-ice" aria-pressed="true" title="Measured surface flow of the Antarctic and Greenland ice sheets (NASA ITS_LIVE)">Ice-sheet flow</button>
+              <button id="gw-go-all" aria-pressed="false" title="Every glacier in the Randolph Glacier Inventory 7.0 (loads about 2 MB)">All 274,531 glaciers</button>
+            </span>
           </div>
           <div class="gw-ov" id="gw-go-card" hidden aria-live="polite"></div>
           <div class="gw-ov" id="gw-go-legend"></div>
@@ -117,7 +148,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
           <div id="gw-go-list" role="group" aria-label="Tracked glaciers"></div>
         </div>
       </div>
-      <div class="gw-note" id="gw-go-note"></div>`;
+      <div class="gw-note" id="gw-go-note"></div></div>`;
     const $ = (id) => host.querySelector('#' + id);
     const api = { rows: [], selected: null, summary: null, status: 'loading', spinning: false, has3d: false };
 
@@ -135,21 +166,47 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         if (!r) { el.hidden = true; return; }
         const mb = M.massBalanceText(r.massBalance);
         el.hidden = false;
-        el.innerHTML = `<b class="n">${esc(r.name)}</b>${esc(r.region)} · ${esc(r.country)}<span class="x"> · ${esc(r.kind)}</span>` +
+        el.innerHTML = `<b class="n">${esc(r.name)}</b><span class="x">${esc(r.region)} · ${esc(r.country)} · ${esc(r.kind)}</span>` +
             `<span class="s" style="color:${color(r.state)}">${GLYPH[r.state]} ${esc(r.stateText || STATE_STYLE[r.state]?.label || r.state)}</span>` +
-            (r.speed ? `<span class="big">${esc(r.speed)}</span> mid-glacier, latest pair${r.latestEnd ? ` (to ${esc(r.latestEnd)})` : ''}<br>` : '') +
+            (r.speed ? `<span class="big">${esc(r.speed)}</span> mid-glacier<span class="x">, latest pair${r.latestEnd ? ` (to ${esc(r.latestEnd)})` : ''}</span><br>` : '') +
             `<span class="x">${mb ? `Field mass balance ${esc(mb)}<br>` : ''}Flowline ${r.flowlineKm.toFixed(1)} km · ${r.lat.toFixed(2)}°, ${r.lon.toFixed(2)}°<br></span>` +
             `<span class="x" style="color:var(--gw-ink-3)">State as of ${esc(r.asOf)} (the archive); the page below adds newer pairs.</span>` +
             `<button id="gw-go-explore">Explore this glacier ↓</button>`;
     }
-    function renderLegend() {
+    let renderLegend = function () {
         const c = M.stateCounts(api.rows), s = api.summary;
         const older = s ? s.glaciers.filter(g => g.as_of && g.as_of !== s.as_of).length : 0;
         $('gw-go-legend').innerHTML = `<b>Motion at mid-glacier</b> · against each glacier's own seasonal rhythm<div class="gw-go-keys">` +
             M.STATE_ORDER.filter(k => c[k]).map(k => `<span><i data-fill="${fill(k)}" style="--c:${color(k)}"></i>${esc(STATE_STYLE[k].label)} · ${c[k]}</span>`).join('') + `</div>` +
             (s ? `as of ${esc(s.as_of)}${older ? ` (${older} older)` : ''} · lines: flowlines, coloured by observed mean speed` : '') +
+            (api.iceState === 'loaded' && api.ice?.visible ? `<div style="margin-top:4px"><b>Ice-sheet surface speed</b> · observed mean (ITS_LIVE), log scale<canvas id="gw-go-ramp" width="200" height="8"></canvas>` +
+                `<div style="display:flex;justify-content:space-between;max-width:200px"><span>1 m/yr</span><span>${M.fmtSpeed(Math.sqrt(RAMP_MAX))}</span><span>≥ ${M.fmtSpeed(RAMP_MAX)}</span></div>grey: ice not measured · hatched: round the South Pole, beyond the satellites' orbits · pale line: where grounded ice goes afloat</div>` : '') +
             (api.catState === 'loaded' ? `<div class="gw-go-keys" style="margin-top:3px"><span><i class="dot" style="--c:#6da7ec"></i>dots: every glacier in RGI 7.0, by median elevation (pale = higher)</span></div>` : '');
+    };
+    const paintRamp = () => { const c = $('gw-go-ramp'); if (!c) return; const g = c.getContext('2d');
+        for (let i = 0; i < 200; i++) { const [r, gg, b] = rampColor(0.12 + 0.88 * rampPos(Math.pow(RAMP_MAX, i / 199))); g.fillStyle = `rgb(${r | 0},${gg | 0},${b | 0})`; g.fillRect(i, 0, 1, 8); } };
+    const _renderLegend = renderLegend; renderLegend = () => { _renderLegend(); paintRamp(); };
+    // the four tiles: each is a number already computed elsewhere (summary, the ice-sheet kernel's stats, RGI's own total)
+    function renderStats() {
+        const c = M.stateCounts(api.rows), st = api.ice?.stats || {};
+        const sheet = (id, view, label) => {
+            const q = st[id];
+            if (!q) return `<button class="gw-go-stat" data-view="${view}" data-state="${api.iceState === 'error' ? 'down' : 'wait'}"><u>${label}</u><b>${api.iceState === 'error' ? 'flow map unavailable' : 'loading the flow map…'}</b>NASA ITS_LIVE mean surface velocity</button>`;
+            return `<button class="gw-go-stat" data-view="${view}"><u>${label}</u><b>${esc(fmtArea(q.ice))}</b>of ice in ITS_LIVE's mask${q.floating > 1 ? `, ${(100 * q.floating / q.ice).toFixed(0)} % afloat` : ''} · ` +
+                `${(100 * q.fast[1].km2 / q.measured).toFixed(0)} % flows faster than 100 m/yr · ` +
+                (api.ice.gaps[id] ? `${esc(fmtArea(api.ice.gaps[id].km2))} round the pole is beyond its satellites` : `the fastest 1 % above ${esc(M.fmtSpeed(q.p99))}`) + `</button>`;
+        };
+        $('gw-go-stats').innerHTML =
+            `<button class="gw-go-stat" data-view="earth"><u>Tracked from orbit</u><b>${api.rows.length || '—'} glaciers</b>${api.rows.length ? `${c.faster} faster and ${c.slower} slower than usual for the season · ${c.undetectable} too slow to resolve` : 'loading…'}</button>` +
+            sheet('antarctica', 'antarctica', 'Antarctica') + sheet('greenland', 'arctic', 'Greenland') +
+            `<button class="gw-go-stat" data-layer="all"><u>Every glacier</u><b>274,531 glaciers</b>706,744 km² in the Randolph Glacier Inventory 7.0 · show them on the globe</button>`;
     }
+    $('gw-go-stats').addEventListener('click', (e) => {
+        const b = e.target.closest('.gw-go-stat'); if (!b) return;
+        if (b.dataset.view) api.view?.(b.dataset.view);
+        if (b.dataset.layer === 'all' && $('gw-go-all').getAttribute('aria-pressed') !== 'true') $('gw-go-all').click();
+    });
+    renderStats();
     $('gw-go-sort').addEventListener('change', renderList);
     $('gw-go-list').addEventListener('click', (e) => { const b = e.target.closest('.gw-go-row'); if (b) onSelect?.(b.dataset.id); });
     $('gw-go-card').addEventListener('click', (e) => { if (e.target.closest('#gw-go-explore')) onExplore?.(api.selected); });
@@ -175,7 +232,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         api.summary = s; api.rows = M.overviewRows(s); api.status = 'loaded';
         $('gw-go-count').textContent = `${api.rows.length} tracked glaciers`;
         $('gw-go-sub').textContent = `${api.rows.length} glaciers measured from orbit · states as of ${s.as_of}`;
-        renderList(); renderLegend();
+        renderList(); renderLegend(); renderStats();
         if (api.selected) api.setSelected(api.selected, { fly: !!api.pendingFly, reveal: true });
     }).catch((e) => {
         api.status = 'error';
@@ -184,13 +241,16 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
     });
     $('gw-go-note').innerHTML = `Drag to turn the globe, pinch or use + / − to zoom (the wheel zooms once you have pressed the globe); click a marker or a name to open that glacier below. ` +
         `Each diamond is a tracked glacier at its mid-glacier gauge; hollow means its motion is below what a 120 m satellite grid resolves, not a state. ` +
-        `Markers are a fixed size on screen, not the glacier's size; the dots sliding along each flowline move at a log-compressed rate. The map is NASA's Blue Marble — archival, not today's snow or cloud.`;
+        `Markers are a fixed size on screen, not the glacier's size. The colour over Antarctica and Greenland is the measured mean surface speed of the ice (NASA ITS_LIVE, ~3.8 km and ~1.9 km cells); ` +
+        `the streaks follow the measured flow direction, but their pace — like the dots on each flowline — is log-compressed so that slow ice visibly moves: faster ice is drawn faster, not in proportion. ` +
+        `The map is NASA's Blue Marble — archival, not today's snow or cloud.`;
 
     // ── the globe ────────────────────────────────────────────────────────────
     const box = $('gw-go-globe');
     if (!webgl()) {
         box.insertAdjacentHTML('beforeend', `<div id="gw-go-empty">The 3D globe needs WebGL, which this browser does not offer. The list beside it works without it.</div>`);
         $('gw-go-tools').remove();
+        api.iceState = 'error'; renderStats();
         return api;
     }
     let renderer;
@@ -235,6 +295,16 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
     scene.add(layer.group); layer.setVisible(true);
     api.layer = layer; api.camera = camera; api.renderer = renderer;
 
+    // the ice sheets' measured flow (js/ice-sheet-flow.js) — fetched once the globe has drawn, never before
+    const small = Math.min(innerWidth, innerHeight) < 700;
+    const ice = new IceSheetLayer(THREE, { geoToXYZ, fetchJson, tracers: small ? { antarctica: 2800, greenland: 900 } : { antarctica: 6000, greenland: 1800 },
+        onStatus: (st, info) => { api.iceState = st; if (st === 'error') { api.iceError = info.error; $('gw-go-ice').title = `The ice-sheet flow map could not load (${info.error})`; $('gw-go-ice').setAttribute('aria-pressed', 'false'); }
+            renderStats(); renderLegend(); } });
+    ice.setFlow(!reducedMotion);
+    scene.add(ice.group); api.ice = ice;
+    $('gw-go-ice').onclick = () => { const on = $('gw-go-ice').getAttribute('aria-pressed') !== 'true'; if (on && ice.status === 'error') return;
+        $('gw-go-ice').setAttribute('aria-pressed', String(on)); ice.setVisible(on); if (on) ice.load(); renderLegend(); };
+
     const controls = new OrbitControls(camera, canvas);           // built once; camera.up is +Y for good
     controls.enablePan = false; controls.enableDamping = true; controls.dampingFactor = 0.12;
     controls.minDistance = MIN_DIST; controls.maxDistance = MAX_DIST; controls.zoomSpeed = 0.8; controls.enableZoom = false;
@@ -258,8 +328,14 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
     // centre the glacier (latitude held inside ±72° so a polar site is not seen pole-on); never zoom OUT a reader who is already closer
     api.focus = (r, animate) => flyTo({ dir: M.geoDir(Math.max(-72, Math.min(72, r.lat)), r.lon), dist: Math.min(camState().dist, FOCUS_FRAC * homeDist()) }, animate);
     api.home = (animate = true) => flyTo({ dir: camState().dir, dist: homeDist() }, animate);
+    api.view = (name, animate = true) => {
+        const v = VIEWS[name]; if (!v) return;
+        api.viewName = name;
+        flyTo({ dir: v.lat == null ? camState().dir : M.geoDir(v.lat, v.lon), dist: Math.max(MIN_DIST + 0.1, v.frac * homeDist()) }, animate);
+    };
     const zoomBy = (k) => flyTo({ dir: camState().dir, dist: Math.max(MIN_DIST, Math.min(MAX_DIST, camState().dist * k)) });
-    $('gw-go-home').onclick = () => api.home();
+    for (const b of host.querySelectorAll('#gw-go-tools [data-view]')) b.onclick = () => api.view(b.dataset.view);
+    $('gw-go-tracked').onclick = () => { const on = $('gw-go-tracked').getAttribute('aria-pressed') !== 'true'; $('gw-go-tracked').setAttribute('aria-pressed', String(on)); layer.setVisible(on); };
     $('gw-go-spin').onclick = () => { fly = null; setSpin(!api.spinning); };
     $('gw-go-zin').onclick = () => zoomBy(0.72); $('gw-go-zout').onclick = () => zoomBy(1 / 0.72);
 
@@ -300,7 +376,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
     };
 
     // ── picking: in pixels, by the layers' own rule ──────────────────────────
-    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), unitSphere = new THREE.Sphere(new THREE.Vector3(), 1), hitP = new THREE.Vector3();
     api.pickAt = (cx, cy) => {
         const r = canvas.getBoundingClientRect();
         ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
@@ -308,7 +384,12 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         const t = layer.getHovered(ray);
         if (t) return { kind: 'tracked', ...t };
         const c = cat?.visible ? cat.getHovered(ray) : null;
-        return c ? { kind: 'catalog', ...c } : null;
+        if (c) return { kind: 'catalog', ...c };
+        if (ice.visible && ice.status === 'loaded' && ray.ray.intersectSphere(unitSphere, hitP)) {      // analytic: the ray meets the globe
+            const [lat, lon] = M.dirToLatLon(hitP.x, hitP.y, hitP.z), h = ice.sample(lat, lon);
+            if (h) return { kind: 'ice', lat, lon, ...h };
+        }
+        return null;
     };
     const tip = $('gw-go-tip');
     function showTip(h, cx, cy, pin = false) {
@@ -317,6 +398,9 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         if (h.kind === 'tracked') {
             const g = h.glacier, sp = M.speedText(g);
             tip.innerHTML = `<b>${esc(g.name)}</b><br>${esc(g.region)} · ${esc(g.country)}<br><span style="color:${color(h.state)}">${GLYPH[h.state]} ${esc(h.mid?.text || h.stateLabel)}</span>${sp ? ` · ${esc(sp)}` : ''}<br><small>as of ${esc(h.asOf)} · click to open</small>`;
+        } else if (h.kind === 'ice') {
+            if (h.gap) tip.innerHTML = `<b>${esc(h.name)}</b><br>not covered: this ITS_LIVE mosaic has no data south of ${Math.abs(h.gapEdgeLat).toFixed(1)}° S<br><small>${h.lat.toFixed(2)}°, ${h.lon.toFixed(2)}° · beyond its satellites' orbits</small>`;
+            else tip.innerHTML = `<b>${esc(h.name)}</b><br>${Number.isFinite(h.v) ? `<b>${esc(M.fmtSpeed(h.v))}</b> mean surface speed (observed)` : 'ice not measured here'}<br>${esc(h.classLabel)}<br><small>${h.lat.toFixed(2)}°, ${h.lon.toFixed(2)}° · NASA ITS_LIVE</small>`;
         } else {
             const v = h.speed && (h.speed.state === 'moving' || h.speed.state === 'partly') ? ` · ${h.speed.state === 'moving' ? 'median' : 'fastest ice'} ${M.fmtSpeed(h.speed.state === 'moving' ? h.speed.med : h.speed.p98)}` : '';
             tip.innerHTML = `<b>${esc(h.name || 'Unnamed glacier')}</b><br>${esc(h.subregion || h.region || '')}<br>${h.area_km2 >= 10 ? h.area_km2.toFixed(0) : h.area_km2.toFixed(2)} km² · median elevation ${Math.round(h.zmed)} m${v}<br>` +
@@ -331,7 +415,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         hover = h;
         layer.setHighlight(h?.kind === 'tracked' ? h.index : -1);
         cat?.setHighlight(h?.kind === 'catalog' ? h.index : -1);
-        canvas.classList.toggle('gw-go-hit', !!h);
+        canvas.classList.toggle('gw-go-hit', !!h && h.kind !== 'ice');
     }
     let down = null;
     canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; controls.enableZoom = true; if (pinned) showTip(null); });
@@ -346,6 +430,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || e.timeStamp - d.t > 600) return;   // a drag belongs to the camera
         const h = api.pickAt(e.clientX, e.clientY);
         if (!h) { showTip(null); return; }
+        if (h.kind === 'ice') { showTip(h, e.clientX, e.clientY); return; }
         if (h.kind === 'tracked') { showTip(null); onSelect?.(h.glacier.id); }
         else if (h.tracked) { showTip(null); onSelect?.(h.tracked); }
         else showTip(h, e.clientX, e.clientY, true);
@@ -357,7 +442,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         const r = api.rows.find(q => q.id === api.selected);
         if (!r) { mark.hidden = true; return; }
         wp.copy(geoToXYZ(r.lat, r.lon)).multiplyScalar(1.005);
-        const facing = wp.dot(camera.position) - wp.lengthSq() > 0;          // near side only
+        const facing = wp.dot(camera.position) - wp.lengthSq() > 0.12 * camera.position.length();   // near side, and not on the very limb
         if (!facing) { mark.hidden = true; return; }
         wp.project(camera);
         mark.hidden = false; mark.firstElementChild.textContent = r.shortName;
@@ -386,7 +471,8 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         controls.rotateSpeed = Math.max(0.06, Math.min(1, (camera.position.length() - 1) / 2.6));
         controls.update();
         const ps = M.pixelScale(canvas.height, FOV);
-        layer.tick(now / 1000, ps); cat?.tick(now / 1000, ps);
+        layer.tick(now / 1000, ps); cat?.tick(now / 1000, ps); ice.tick(dt);
+        if (api.frames === 3) ice.load();
         renderer.render(scene, camera);
         placeMark();
         api.frames++;
