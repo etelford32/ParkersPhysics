@@ -185,6 +185,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       <span class="chx-seg" id="chx-view" role="group" aria-label="Camera view">
         <button type="button" data-v="approach" aria-pressed="true">Approach</button>
         <button type="button" data-v="size" aria-pressed="false">How big</button>
+        <button type="button" data-v="sea" aria-pressed="false" title="From just above the sea, 420 km south of the impact, looking level at it">From the sea</button>
         <button type="button" data-v="crater" aria-pressed="false">Crater</button>
         <button type="button" data-v="region" aria-pressed="false">Region</button>
         <button type="button" data-v="planet" aria-pressed="false">Planet</button>
@@ -218,6 +219,42 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       computed motion, magnified ×1000 so a few metres can be seen on a 900 km disc. The orange dot is where the Deccan Traps were. The darkness lasts as long as the published climate model found, and
       the temperature is the simple model from Step 4: it gets the depth of the cold right by construction and its recovery is too slow,
       so the clock stops at 30 years. The planet darkens with the sky but is never drawn black.</p>
+    <p class="chx-fine" id="chx-air-fine"><b>The air and what glows.</b> The sky, the haze over the sea and the thin blue line of the
+      planet's edge are the same model of sunlight scattering in air that EarthView uses, at its true thickness: 100 km of air is a
+      few pixels on a planet 12,700 km across. Hot things are coloured by their temperature (Planck's law), not painted: the fireball
+      starts blue-white near 12,000 K, settles toward the 3,000 K at which it turns transparent, and reddens as it fades; the molten
+      lining of the open bowl and the melt sheet glow the same way as they cool. Those temperatures over time are a sketch. The
+      fireball is drawn see-through so the crater can be watched forming; the real one was opaque. <b>The orange band spreading round
+      the planet</b> is the sky heated by thrown-out rock coming back in. Rock that left on a ballistic path returns at the speed
+      it left with, and gives that energy up about 70 km high. The speed and the timing at each distance are exact for the flight;
+      how much rock is the 3 mm worldwide layer spread evenly, all of it assumed fine enough to stop high up. That makes the number
+      in the readout the heat arriving at the top of the air, an upper bound: about 100 kW/m² at its peak 1,000–5,000 km away, some
+      70 times full sunlight, for 5 to 25 minutes at each place. Published models, which let the first grains shade the later ones,
+      put roughly a tenth of that on the ground (recalled, not checked). It is mostly infrared: to the eye the sky would be a dull
+      orange; it also lights the ground beneath it, on the night side too. <b>The pale band</b> moving out along the surface is the
+      air blast, at the speed of sound, drawn as strong as its pressure (a rough figure this far beyond the law it comes from).
+      <b>The tsunami</b> on the local sea is computed (Step 3⅔), drawn at its real height, and on the planet the sea it has
+      crossed is coloured by the highest water, with the front as a bright edge. Its first ten minutes are a sketch between two published points.
+      <span id="chx-air-rung"></span></p>
+    <p class="chx-fine" id="chx-sea-fine"><b>The sea, and the sky above it.</b> The sea is drawn as a mirror at a glancing angle:
+      it reflects the same sky model, the orange glow overhead and the Sun; the fine ripple that breaks the reflection up is drawn,
+      not computed. Where the tsunami stands taller than about three-quarters of the water under it, it breaks, and the sea is drawn
+      white there: the slow surge over the shallow south-west shelf is broken water for well over a hundred kilometres. <b>The
+      sky darkens</b> within minutes, once the cloud of thrown-out dust has passed overhead: the dust model's own optical depth
+      (thousands) leaves no direct sunlight, so close views are drawn dim and brown from then on, the same dust the veil shows from
+      space. <b>The white cloud over the crater</b> is steam. When the sea pours back it runs as a thin sheet over melt at roughly
+      1,700 K. The heat that crosses a cooled crust is the textbook cooling of a hot half-space (exact, and a lower bound for melt
+      that is still churning underneath); it can boil only a film of water, so steam rises where the water is still thin and stops
+      once the pool is deep. How high a plume of that power climbs is the standard buoyant-plume law, which was never checked
+      beyond about 30 km, so the height stops there. The crust's properties, the melt's temperature and the plume law's constants
+      are from memory, and the melt is assumed to line the floor inside the peak ring. The cloud's shape and billows are drawn.<span id="chx-sea-nums"></span></p>
+    <p class="chx-fine" id="chx-rain-fine"><b>The steam comes back as rain.</b> A rising plume mixes in the air around it; the
+      plume equations (integrated here, not typed) give the level where it stops being lighter than its surroundings and spreads
+      out as a flat cloud, and how much air it has mixed in by then. That air is far too cold to hold the water, so nearly all
+      of it condenses, together with the vapour the humid sea air brought in. The page lets <b>all</b> of it fall as rain, evenly
+      under the spreading cloud, after the time the climb and the fall take: an upper bound, since real storms rain out a third
+      to a half of what they condense and drops can evaporate on the way down. The entrainment rate, the air's humidity and the
+      cloud's spreading law are from memory or assumed. The cloud's ragged edge and the streaks of rain are drawn.<span id="chx-rain-nums"></span></p>
     <p class="chx-fine"><b>What is real here:</b> the body's size, speed, angle and bearing, the two crater sizes and depths, the time it
       takes to cross the air and to bury itself, where thrown-out rock is landing, and the peak ring's measured radius.
       <b>What is a sketch:</b> how the hole gets from one shape to the next — the growth of the bowl, the rebound of its floor, the
@@ -338,6 +375,37 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       against the antipode, the impact against a modern earthquake) are much firmer, because most of those coefficients cancel. The
       Deccan's position is the plate model's (Müller et al. 2019); its volume and dates are checked row by row in the table above. The "felt as" column is the Collins et al. (2005) scaling the rest of the page uses, which is an independent estimate
       and reads lower than the energy model.</p>
+  </section>
+
+  <section class="chx-panel chx-span" id="chx-tsu">
+    <div class="chx-step">Step 3⅔ · the sea</div>
+    <h2>The tsunami, run across the oceans of 66 million years ago
+      <small>The first ten minutes need a shock-physics code; we start where the published one handed over: a ring of water
+        1.5 km high, about 50 km wide, 220 km from the crater. Everything after that is computed here.</small></h2>
+    <div class="chx-tiles" id="chx-tsu-tiles"></div>
+    <h3 class="chx-h3">The wave leaving the crater <small>The sea surface along two lines out from the crater, at five moments.
+      Same axes in both. Over the deep north-east the hump leans forward into a wall of water; over the shallow south-west it
+      breaks almost at once and crawls.</small></h3>
+    <div class="chx-chart" id="chx-tsu-profile"></div>
+    <h3 class="chx-h3" id="chx-tsu-map-h">Where it went <small>Seen from above the crater (centre); north of 66 million years ago is up and the edge is
+      the far side of the planet. Land and sea are those of 66 million years ago. Colour is the highest water the run recorded
+      in 40 hours; the dark lines are where the front stood every three hours. Hover for the numbers.</small></h3>
+    <div class="chx-chart" id="chx-tsu-map" style="max-width:720px"><canvas id="chx-tsu-canvas" width="720" height="720" role="img" aria-label="Map of the highest tsunami wave in every sea 66 million years ago, centred on the crater, with lines showing where the front stood every three hours"></canvas></div>
+    <p class="chx-fine" id="chx-tsu-key"></p>
+    <h3 class="chx-h3">How fast it shrank <small>Highest water in the open sea (deeper than 1 km) against distance from the crater: the typical
+      value and the range most of the sea falls in, beside the simple rule Step 3 uses. The run falls well below the rule once
+      the wave leaves the Gulf: the rule knows nothing of coasts.</small></h3>
+    <div class="chx-chart" id="chx-tsu-chart"></div>
+    <h3 class="chx-h3" id="chx-tsu-runup-h">On land <small>The planet-wide run stops the wave at every coast. Here the same solver is run across the
+      shoreline and up the land, one line at a time: straight from the source for coasts within 1,500 km, and driven by the water
+      level the planet run recorded at the coast for those farther away. Run-up is the height above the old sea level of the
+      highest ground flooded by at least half a metre of water.</small></h3>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-tsu-runup"><thead><tr><th>Coasts</th><th>Lines run</th><th>Run-up</th><th>How far inland</th><th>Flow at the old shore</th><th>Reached the end of the land</th></tr></thead><tbody></tbody></table></div>
+    <p class="chx-fine" id="chx-tsu-runup-note"></p>
+    <h3 class="chx-h3">Against the published run <small>Range et al. 2022 ran full ocean models. Their numbers were read in search
+      results, not in the paper.</small></h3>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-tsu-check"><thead><tr><th>Quantity</th><th>This model</th><th>Published</th><th>Reading</th></tr></thead><tbody></tbody></table></div>
+    <p class="chx-fine" id="chx-tsu-note"></p>
   </section>
 
   <section class="chx-panel chx-span" id="chx-air">
@@ -462,6 +530,15 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     <div class="chx-chart" id="chx-climate"></div>
     <div class="chx-legend" id="chx-climate-legend"></div>
     <p class="chx-fine" id="chx-climate-note"></p>
+  </section>
+
+  <section class="chx-panel chx-span" id="chx-life">
+    <div class="chx-step">Step 4½ · life</div>
+    <h2>What it did to life
+      <small>This page models rock, water, air and light, not living things. Here is what the fossil record says, set beside the
+        physical effects computed above that bear on each line.</small></h2>
+    <div class="chx-tablewrap"><table class="chx-t" id="chx-life-record"><thead><tr><th>In the record</th><th>What was found</th><th>Checked?</th><th>What on this page bears on it</th><th>Where the figure comes from</th></tr></thead><tbody></tbody></table></div>
+    <p class="chx-fine" id="chx-life-note"></p>
   </section>
 
   <section class="chx-panel chx-span" id="chx-test">

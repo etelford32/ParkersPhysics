@@ -213,6 +213,10 @@ export const TSUNAMI = Object.freeze({
     gulfOpenOceanM: row({ lo: 100, kind: 'inferred', source: 'Range et al. 2022 (>100 m in the Gulf of Mexico)', verified: 'search' }),
     farCoastsM: row({ lo: 10, kind: 'inferred', source: 'Range et al. 2022 (>10 m on most N. Atlantic and S. Pacific coasts)', verified: 'search' }),
     energyVs2004: row({ value: 30000, kind: 'inferred', source: 'Range et al. 2022', verified: 'search' }),
+    ringWidthKm: row({ value: 50, kind: 'inferred', source: 'NOAA PMEL\'s summary of Range et al. 2022 ("about 50 km wide" at 10 min)', verified: 'search' }),
+    gulfOneHourM: row({ lo: 100, hi: 300, kind: 'inferred', source: 'Range et al. 2022: open-sea height in the Gulf one hour after impact — more than 100 m (University of Michigan release) or 300 m (AGU release)', verified: 'search',
+        note: 'The two press releases give different numbers; the paper was not read.' }),
+    coastFlowMs: row({ lo: 1, kind: 'inferred', source: 'Range et al. 2022 plain-language summary: offshore flow faster than 1 m/s near most North Atlantic and South Pacific coasts', verified: 'search' }),
 });
 
 // ── 8. Atmosphere and climate (GCM results — targets, never measurements) ───
@@ -241,6 +245,31 @@ export const CLIMATE_TARGETS = Object.freeze([
 export const EXTINCTION = row({
     speciesLostPct: 75, kind: 'measured', source: 'standard K–Pg estimate (~75 % of species)', verified: false,
 });
+
+/**
+ * WHAT HAPPENED TO LIFE — the fossil record's reading, row by row. This page models no biology: these rows are
+ * set beside the physical effects it does compute (`bearsOn`). 'search' = confirmed in a search result quoting the
+ * source; false = written from memory.
+ */
+export const LIFE_RECORD = Object.freeze([
+    { id: 'species', label: 'Species lost, land and sea', value: 'about three-quarters', verified: 'search', bearsOn: 'dark',
+      evidence: 'A 2023 Cambridge review of the end-Cretaceous plant extinction cites ~75 % of land and sea species; a PBS NOVA report gives "three-quarters of the world\'s plant and animal species".' },
+    { id: 'dinosaurs', label: 'Non-avian dinosaurs', value: 'all lost; birds came through', verified: 'search', bearsOn: 'dark',
+      evidence: 'The same NOVA report: the event wiped out all non-avian dinosaurs.' },
+    { id: 'plants', label: 'Land plants', value: 'more than half of species in most places; no major group lost', verified: 'search', bearsOn: 'dark',
+      evidence: 'Wilf et al. 2023 (review): profound, generally > 50 %, geographically uneven species losses, with no global trace at the level of families or major groups.' },
+    { id: 'ferns', label: 'First plants back', value: 'a fungal spike, then a fern spike, within the first few thousand years', verified: 'search', bearsOn: 'dark',
+      evidence: 'Ferns were abundant in the first few thousand years after the impact (NOVA); a fungal spike precedes the fern spike at New Zealand sites (National Geographic).' },
+    { id: 'mammals', label: 'Mammals afterwards', value: 'about 45 kg within 700,000 years', verified: 'search', bearsOn: null,
+      evidence: 'The Corral Bluffs fossils, as reported by NOVA: by 700,000 years after the boundary mammals reached around 100 pounds.' },
+    { id: 'seafloor', label: 'Sea-floor burrowers', value: 'a full layered community back within about 700,000 years', verified: 'search', bearsOn: null,
+      evidence: 'A trace-fossil study quoted in the search result: a well-developed tiered community re-established within ~700 kyr.' },
+    { id: 'plankton', label: 'Shell-building plankton', value: 'roughly nine in ten species of calcareous nannoplankton and planktic foraminifera lost', verified: false, bearsOn: 'dark',
+      evidence: 'From memory; the search did not return figures for plankton.' },
+    { id: 'marine', label: 'Large sea animals', value: 'ammonites, mosasaurs and plesiosaurs lost', verified: false, bearsOn: 'dark', evidence: 'From memory.' },
+    { id: 'size', label: 'Who survived on land', value: 'mostly animals under about 25 kg; burrowers, freshwater animals and feeders on dead matter did best', verified: false, bearsOn: 'heat',
+      evidence: 'From memory (the detritus-feeding argument is Sheehan & Hansen\'s).' },
+]);
 
 // ── 9. Still missing ────────────────────────────────────────────────────────
 export const OPEN_DATA = Object.freeze([

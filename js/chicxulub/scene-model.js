@@ -30,11 +30,12 @@
  */
 
 import {
-    G0, SCALING, ballisticFlight, R_EARTH, SEISMIC_SPEED, SOUND_SPEED, tsunamiAt,
+    G0, SCALING, ballisticFlight, R_EARTH, SEISMIC_SPEED, SOUND_SPEED, tsunamiAt, airBlast,
     opticalDepth, lifetimeFromDarkness, lightFraction, impactWinter, impliedOceanDepth, DARK_THRESHOLD,
 } from './impact-model.js';
 import { CRATER, CLIMATE_TARGETS, TARGET } from './observations.js';
 import { wavefrontsAt } from './seismic.js';
+import * as TS from './tsunami.js';
 
 const RAD = Math.PI / 180;
 
@@ -639,6 +640,75 @@ export function frontsAt(t) {
         blast: cap(SOUND_SPEED * t / 1000), tsunami: cap(wave),
     };
 }
+/**
+ * THE TSUNAMI ON THE LOCAL SEA — COMPUTED (tsunami.js). After the published hand-off (10 min: a ring 1.5 km high,
+ * ~50 km wide, 220 km out) the wave is the shallow-water solver's, run along `LOCAL_WAVE.azimuths` lines over this
+ * scene's own sloping sea floor (`waterDepthKm`): fast and long-lived over the deep north-east, a slow bore over the
+ * shallow south-west — so the ring stops being round. Before the hand-off it is tsunami.js `earlyWave`, a SKETCH
+ * between the two published points. Each line knows nothing of its neighbours (no bending of the crest sideways).
+ * Drawn at TRUE height.
+ */
+export const LOCAL_WAVE = Object.freeze({ azimuths: 12, fromKm: 100, toKm: 640, dsKm: 2, untilS: 2.5 * 3600, everyS: 30 });
+let localWaveCache = null;
+/** The runs (one per azimuth, clockwise from north, today's bearings), made on first use (~0.5 s). */
+export function localTsunami() {
+    if (localWaveCache) return localWaveCache;
+    const runs = [];
+    for (let a = 0; a < LOCAL_WAVE.azimuths; a++) {
+        const az = a * 2 * Math.PI / LOCAL_WAVE.azimuths;
+        runs.push(TS.runLine({ depthAt: (sM) => 1000 * waterDepthKm(sM / 1000, az), fromM: LOCAL_WAVE.fromKm * 1000, toM: LOCAL_WAVE.toKm * 1000, dsM: LOCAL_WAVE.dsKm * 1000, untilS: LOCAL_WAVE.untilS, everyS: LOCAL_WAVE.everyS }));
+    }
+    return (localWaveCache = { runs, endS: LOCAL_WAVE.untilS });
+}
+/** Is there a wave on the local sea at time t? */
+export function tsunamiActive(t) { return t > 0 && t < LOCAL_WAVE.untilS; }
+/** Height of the sea surface above its still level (km) at (r, az) and time t. */
+export function tsunamiSurfaceKm(t, rKm, az = SEA_FLOOR.axisDeg * RAD) {
+    if (!(t > 0) || t >= LOCAL_WAVE.untilS) return 0;
+    if (t < TS.SOURCE.timeS) { const e = TS.earlyWave(t); return TS.ringShape(rKm * 1000, { heightM: e.heightM, radiusKm: e.km, widthKm: e.widthKm }) / 1000; }
+    const { runs } = localTsunami(), n = runs.length, x = (((az / (2 * Math.PI)) % 1) + 1) % 1 * n, a0 = Math.floor(x) % n, f = x - Math.floor(x);
+    return ((1 - f) * TS.sampleLine(runs[a0], t, rKm * 1000) + f * TS.sampleLine(runs[(a0 + 1) % n], t, rKm * 1000)) / 1000;
+}
+/** Where the crest is and how high (km) along azimuth az at time t: the sketch before the hand-off, the run's own record after. */
+export function tsunamiCrest(t, az = SEA_FLOOR.axisDeg * RAD) {
+    if (!(t > 0) || t >= LOCAL_WAVE.untilS) return null;
+    if (t < TS.SOURCE.timeS) { const e = TS.earlyWave(t); return { km: e.km, heightKm: e.heightM / 1000, computed: false }; }
+    const { runs } = localTsunami(), n = runs.length, run = runs[Math.round((((az / (2 * Math.PI)) % 1) + 1) % 1 * n) % n];
+    const c = run.crest[Math.min(run.crest.length - 1, Math.round((t - run.times[0]) / LOCAL_WAVE.everyS))];
+    if (!(c.heightM > 1) || c.km > LOCAL_WAVE.toKm - 3 * LOCAL_WAVE.dsKm) return null;      // it has left the local sea
+    return { km: c.km, heightKm: c.heightM / 1000, computed: true };
+}
+/**
+ * Is the wave breaking here? The ratio of the wave's height to the water under it, against the depth-limited
+ * breaking ratio (0.78: McCowan's solitary-wave limit, recalled — `BREAKING.verified` false). 0 below `onset`
+ * of that ratio, 1 at it: what the stage whitens. A trough that bares the floor counts as fully broken water.
+ */
+/** DISPLAY: how flooded land is drawn on the planet — colour by run-up (log, 3 m → 300 m), and how wide a line's strip is (degrees of arc). */
+export const RUNUP_RAMP = Object.freeze(['#ffb454', '#ff4d6d']);
+export const RUNUP_DRAW = Object.freeze({ loM: 3, hiM: 300, directHalfDeg: 0.22, gaugeHalfDeg: 0.6, minDeg: 0.5 });
+export function runupShow(m) { return m > RUNUP_DRAW.loM ? Math.min(1, Math.log(m / RUNUP_DRAW.loM) / Math.log(RUNUP_DRAW.hiM / RUNUP_DRAW.loM)) : 0; }
+export const BREAKING = Object.freeze({ verified: false, ratio: 0.78, onset: 0.45 });
+export function tsunamiFoam(etaKm, depthKm) {
+    if (!(depthKm > 0)) return 0;
+    const x = (Math.abs(etaKm) / depthKm / BREAKING.ratio - BREAKING.onset) / (1 - BREAKING.onset);
+    return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+}
+/** The display stretch of a wave height and its colours (tsunami.js's own, handed on to the stage). */
+export const tsunamiShow = TS.waveShow;
+export const TSUNAMI_RAMP = TS.WAVE_RAMP;
+/**
+ * THE AIR BLAST AS A SHOCK. Where it is (the speed of sound: `frontsAt`) and how strong (impact-model.js `airBlast`,
+ * an order-of-magnitude law this far outside its calibration) are the kernels'. `show` is a DISPLAY stretch of the
+ * overpressure: 0 at 1 kPa (windows rattle), 1 at 10 MPa. The width of the band the stage draws behind the front is display.
+ */
+export const BLAST_SHOW = Object.freeze({ loPa: 1e3, hiPa: 1e7, bandFraction: 0.07, bandMinKm: 5, bandMaxKm: 300 });
+export function blastState(tl, t) {
+    const f = frontsAt(t).blast;
+    if (!(t > 0) || !(f.km > 1) || f.done) return { visible: false, km: 0, overpressurePa: 0, windMs: 0, show: 0, bandKm: 0 };
+    const b = airBlast(tl.energyJ, f.km * 1000);
+    const show = Math.max(0, Math.min(1, Math.log10(b.overpressurePa / BLAST_SHOW.loPa) / Math.log10(BLAST_SHOW.hiPa / BLAST_SHOW.loPa)));
+    return { visible: show > 0.01, km: f.km, overpressurePa: b.overpressurePa, windMs: b.windMs, show, bandKm: Math.min(BLAST_SHOW.bandMaxKm, Math.max(BLAST_SHOW.bandMinKm, BLAST_SHOW.bandFraction * f.km)) };
+}
 /** Seconds for a front to travel `km` from the crater (default: to the antipode). */
 export function frontArrivalS(name, km = HALF_CIRCUMFERENCE_KM) {
     let lo = 1, hi = 40 * 86400;
@@ -688,9 +758,10 @@ export function skyAt(t) {
  * square root of the sunlight and never falls below 0.45, so the darkest years
  * are drawn dim, not black; `cold` is the cooling as a share of the deepest.
  */
+export const shadeDim = (light) => 0.45 + 0.55 * Math.sqrt(Math.max(0, Math.min(1, light)));
 export function skyShade(t) {
     const sky = skyAt(t), c = climateTrack();
-    return { dim: 0.45 + 0.55 * Math.sqrt(Math.max(0, Math.min(1, sky.light))), cold: Math.max(0, Math.min(1, -sky.tempK / c.targetCoolingK)), light: sky.light };
+    return { dim: shadeDim(sky.light), cold: Math.max(0, Math.min(1, -sky.tempK / c.targetCoolingK)), light: sky.light };
 }
 
 // ── the clock ───────────────────────────────────────────────────────────────

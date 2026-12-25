@@ -147,6 +147,8 @@ Each step names what it would change and how we would know it worked.
 
 ### F. Visuals — *needs a GPU session*
 
+- *2026-12-25: the fireball is now a volume and the sky has air (§V); the GPU look and the homepage capture are still owed.*
+
 - First look on real hardware; fix what a software renderer hid.
 - Fireball as a volume, not a shell; debris curtain as particles on the
   kernel's ballistic paths; re-entry glow inside the debris ring; water
@@ -262,6 +264,48 @@ hour" and "flooded within the first day". The stage draws the sea on the ground'
 stretching up the wall; the grid's winding makes "up" its BACK face, so the water's normal is −y (an up normal
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
+
+### V. The air and what glows — *built 2026-12-25*
+
+Asked for by the owner ("lots of work to do on the modelling visuals and atmosphere"). Judged on frames
+captured across the whole clock before and after (software renderer only — still unseen on a GPU).
+
+- **What was wrong (measured on the frames):** the sky was black at every scale; the open bowl read as a flat
+  grey disc; the fireball was a billboard that whited out the frame; the ×1000 seismic ripple, drawn in the
+  ground's positions under a 19° Sun, threw spiral shadow bands across the whole sea; a straight edge crossed
+  the water where its depth colour hit a hard cap; the dust veil was striped (sine mottle).
+- **The sky and the haze** are EarthView's model (`js/earth-sky.js`, `EARTH_SKY_GLSL` interpolated — one copy):
+  a far-plane sky pass, and the haze in front of the ground / sea / globe / continents patched into three's own
+  materials before the tone curve (`js/chicxulub/stage-air.js applyAir`). From orbit the march starts at the
+  100 km shell, so the limb is the air's true thickness; the drawn halo sprite is kept only for `?air=0`.
+- **What glows** is `js/chicxulub/glow.js` (PURE, gate §24): Planck × CIE → colour (exoplanet/sky.js's
+  functions, imported; 6500 K and 2856 K land on the Planckian locus); the fireball's temperature (a SKETCH:
+  12 000 K → the scaling law's 3000 K → cooling with the fade, power ∝ T⁴); the lining's temperature from the
+  stage's melt glow (SKETCH). The fireball and plume are ONE emission march (soft ball + widening column,
+  noise billows are display, drawn translucent on purpose).
+- **The re-entry heat pulse** (new physics): speed and timing at each distance are the exact Kepler flight
+  (`ballisticFlight`), the pulse lasts from the flattest (30°) to the steepest (60°) launch's arrival
+  (assumed), the mass is the 3 mm global layer spread evenly (assumed). MEASURED: ~45 kW/m² at 100 km,
+  ~118 at 1000 km, ~133 at 2000 km, ~99 at 5000 km, ~25 at 10 000 km (top of the atmosphere, peak), lasting
+  1.3 / 5 / 8 / 23 / 160 min. Its time-mean is `reentryHeating` at the same speed and duration (identity,
+  gated). It is an UPPER bound and ~5–10× the ~10 kW/m² at the ground that published models give (recalled) —
+  never tune toward that; the difference is self-shading, the up-going half and an even layer. Beyond
+  ~12 000 km the paths are near-escape orbits and the pulse is spread over hours to days (jumpy with distance:
+  which launch angles still reach changes).
+- **Fixed on the way:** the ripple now rides in vertex attributes (height + radial slope), so it is drawn and
+  shaded but casts no shadow, and the SEA SURFACE carries it too (the waves are ~100 km long over ~1 km of
+  water); the water's depth colour saturates smoothly and runs out to the globe's ocean colour at the disc's
+  edge; the veil's mottle is noise in its shader; the bare sea floor is sediment-coloured, not navy.
+- **Second pass, same day:** the AIR BLAST is a pale band behind the kernel's front (`scene-model.js blastState`:
+  `frontsAt` + `airBlast`, opacity a log stretch 1 kPa → 10 MPa; band width is display); the TSUNAMI is a wave on
+  the sea at true height (`tsunamiCrest` / `tsunamiHeightKm`: the kernel's front and `tsunamiAt` height, the hump +
+  trough shape `WAVE.verified` false), in a water-only vertex attribute; MEASURED on the frames: over the shallow
+  south-west shelf (0.1 km of water) the trough drops the surface below the sea floor and the shelf is drawn bare —
+  a drawdown the 1.5 km anchor implies there, not a tuned effect; the glowing re-entry sky LIGHTS THE GROUND under it
+  (display gain, `AIR_DISPLAY.reentryLight`).
+- **Not done (next):** fires; the plume as a lit ash cloud once it cools; the
+  basin's concentric terrace shading still reads as rings at ×1; a first look on a GPU (the `high` rung —
+  40 march steps, 4 noise octaves — has never been seen; the software rung is 20 steps and grainier).
 
 ### U. A full climate model (CESM on HPC) — *planned 2026-12-21*
 
@@ -379,6 +423,95 @@ under half the eddy K, so the §19 spreading gate was re-based on refinement
 The page draws the tropics' upwelling and each pole's descent for three years
 against the run without seasons (dashed), with a now-line and a readout; the note's
 numbers are the runs' own.
+
+### W. The tsunami, computed — *built 2026-12-25*
+
+`js/chicxulub/tsunami.js` (PURE) replaces the sketched wave and the 1/r rule on the stage and adds Step 3⅔.
+
+- **Start**: the published hand-off (Range et al. 2022, 'search'): 1.5 km high, ~50 km wide, 220 km out, 10 min.
+  The first ten minutes stay a sketch between two published points (`earlyWave`).
+- **First half hour**: a 1-D nonlinear shallow-water solver (`createSWE`: MUSCL + hydrostatic reconstruction +
+  HLL, wet/dry, Manning) along lines out from the crater; the wave breaks and the bore destroys energy
+  (1.5 → 0.9 × 10²¹ J). Gated on a lake at rest, Stoker, Ritter, √(gd), 1/√r, Green's law.
+- **The planet**: its state at 30 min laid on a ¼° grid, 75° S–75° N (`createOcean`: C grid, forward–backward,
+  depth-following speed, walls at coasts), run 40 h over the **Scotese & Wright 2018 PaleoDEM** (CC BY 4.0, from
+  EarthByte; `scripts/build-chicxulub-paleodem.py`), the crater placed by the PALEOMAP rotations. Gated against the
+  1-D solver on the sphere (two implementations, one answer) and for a continent's shadow.
+- **Measured, nothing fitted**: Gulf crest at 1 h 320–690 m (published > 100 or > 300 m); far coasts typically
+  7 m, most 0–27 m, 38 % over 10 m (published > 10 m on most N Atlantic and S Pacific coasts); flow there
+  typically 1 m/s (published > 1 m/s); half of far coasts reached in 22 h, nine in ten in 33 h; 98.5 % of the sea
+  rose ≥ 1 m. **Not matched and recorded**: the ring holds ~370,000× the 2004 tsunami's energy on our reading;
+  the published figure is up to 30,000×.
+- **A first version was measured out**: one line of sight per bearing over the plate model's continental crust —
+  119 of 120 lines stopped at a Gulf coast, because that model has no shorelines. Hence the PaleoDEM and 2-D.
+- **Not modelled**: dispersion, rotation, breaking after 30 min, run-up on land (coasts are walls), sub-1° sea
+  floor. Next: a dispersive (Boussinesq) term; named coasts read off the map (Brazos, Tanis' seaway); run-up.
+- Also added: Step 4½, what the fossil record says happened to life (`LIFE_RECORD`: 6 rows 'search', 3 recalled),
+  set beside the effects the page computes. No biology is modelled.
+
+### Y. The rain the steam comes back as, and the tsunami on land — *built 2026-12-25*
+
+Asked for by the owner (the two items §X listed as not done).
+
+- **Rain-out (`js/chicxulub/sea-air.js` `plumeColumn`, `rainHistory`; gate §27).** The plume equations of Morton,
+  Taylor & Turner are INTEGRATED (top-hat, entrainment α = 0.1 recalled): they give the level where the plume stops
+  being lighter than the air and spreads, the air mixed in by then, and the climb time (1.57/N at any power). The
+  integrated top is 5.75 F^¼ N^-¾ against the recalled 5.0 — the first independent check that law has had here.
+  Water in = the steam + the vapour in the air mixed in (RH 0.7 assumed); the cold air at the spreading level holds
+  almost none of it, so 98 % condenses. ALL of it is taken to fall (upper bound), evenly under the cloud as it was
+  when the water went up; the cloud spreads as a gravity current (R³ = 3λN·V·t/2π, λ recalled); drops fall at
+  EarthView's own law (`js/weather-derived.js`, imported). MEASURED: 0.246 km³ of rain (0.241 steam + 0.009 from
+  the air), a cloud growing to 88 km radius, rain from ~8 min to 3.7 h; 10 mm spread over the footprint, 4 mm at
+  50 km, and a rough 0.4 m under the column (the even-spread rule concentrates early rain in a narrow cloud).
+  Heights are scaled down together where the top passes the 30 km cap.
+- **On the stage** (`stage-air.js`): the spreading cloud is a slab at the kernel's level, radius and thickness; the
+  rain is a grey veil under it out to the rain's own radius. Ragged edge and streaks are display. `half` is a
+  reserved GLSL word (hit here; `patch` and `flat` were hit on other pages).
+- **Run-up (`js/chicxulub/run-up.js`, PURE; gate §28).** `createSWE` gained a `'forced'` inner edge (characteristic
+  boundary: the incident simple wave's u + 2c in, the interior's u − 2c out; no other path changed — the bake's
+  summary, decay and grid came out byte-identical). `runUpLine` runs the solver across the shoreline and up the land.
+  It is held to two closed forms it was not built from: Keller & Keller's sine wave on a shelf and beach (2–4 %) and
+  Synolakis's solitary wave (6 %; a beach half as steep as the control). Both laws are recalled.
+- **The bake** (`scripts/build-chicxulub-tsunami.mjs` step 4, now ~6 min): 93 lines straight from the source for
+  coasts within 1,500 km, 91 lines for far coasts driven by HALF the level the planet run recorded at a coast cell
+  (a wall doubles a long wave). MEASURED: near coasts run-up 212 m (41–560), 202 km inland (78–310), flow 90 m/s at
+  the old shore; 1,500–5,000 km: 43 m, 22 km; beyond: 9 m (0–28), 2 km (0–12). On the far coasts the water climbs to
+  2.07 × the incident wave. 27 of 91 far lines stay dry (the PaleoDEM's shore rises too steeply for 0.5 m of water
+  to get onto its first 2 km of land). 24 of 93 near lines reach the end of their land (lower bounds).
+- **What limits it:** the land is the PaleoDEM's at 1°; distance inland goes as one over a slope that data cannot
+  resolve. One line has no sideways spreading and no valleys. One Manning n (0.03) for all land. The near field is
+  hundreds of metres of water moving at ~100 m/s: the shallow-water equations are being used far outside anything
+  they were tested on.
+- **Not done:** rain that evaporates on the way down; the heat the condensing steam gives the air; where the rain
+  falls when the wind blows (none here); sediment the flood carried; a 2-D flood over real coastal relief; the
+  published tsunami deposits as held-out checks (none was read).
+
+### X. The sea, the hot rock and the air — *built 2026-12-25*
+
+Asked for by the owner ("atmospherics and oceanic effects in more detail"). Judged on frames first: the sea was a
+flat grey sheet under an orange sky; the sky over the site stayed clear blue for a day while the planet view
+showed it under dust; nothing stood over the crater once the fireball faded; a label drew a hundred times too large.
+
+- **`js/chicxulub/sea-air.js` (PURE, gate §26)**:
+  - *The sea on the melt*: the cooling half-space, q = kΔT/√(πκt), exact and held to a finite-difference column
+    (0.05 %). MEASURED for the best-fit impact: each m² of floor gives up ~340 MJ while the basin fills — a 14 cm
+    film of sea boiled, or 0.09 K on a kilometre of water — so steam rises only where the water is still a sheet.
+    Peak 4 × 10¹⁴ W, 160 kt of steam a second, 0.24 km³ in all over 2.9 h (0.0005 % of the water that refills the
+    basin). `QUENCH` (k, ρ, c, 1700 K melt, melt inside the peak ring) is recalled / assumed.
+  - *The plume*: MTT's z = 5 F^¼ N^-¾; agrees with Wilson's 8.2 P^¼ to 8 % (both recalled); gives 31 km at the
+    peak — beyond either law, so held at 30 km and flagged.
+  - *The sea under the glowing sky*: half the re-entry pulse into boiling the skin: up to 3 / 6 / 13 mm at
+    1000 / 2000 / 5000 km (upper bound).
+  - *The sky under the dust* (`underVeil`): the veil's own optical depth once the debris front is overhead —
+    at the crater by 2 min, 420 km out by 10 min. The local scene is drawn at the display floor (0.45) from then.
+- **Stage**: the sea is a Fresnel mirror of the sky model, the glowing shell and the Sun (`SEA_OPTICS_GLSL`; the
+  ripple that breaks the mirror is display); broken water is white where the wave exceeds 0.78 of the depth
+  (`tsunamiFoam`, recalled limit) — MEASURED: the surge over the south-west shelf is broken for ~150 km at 25 min;
+  where a trough takes the surface to the floor no water is drawn; the steam is a LIT cloud in the emission march
+  (premultiplied blending, so it hides what is behind it) and the plume turns to lit ash as it cools.
+- **Fixed**: front labels were sized from a stale matrix after being moved (drawn ~100× too large for a frame).
+- **Not done**: the steam is one column over the centre (the sheet really enters from the north-east); the melt
+  under a thin crust convects (more heat than the half-space); fires; a look on a GPU. (Rain-out and run-up: §Y.)
 
 ### Q. The air's numbers, checked row by row — *done 2026-12-20*
 

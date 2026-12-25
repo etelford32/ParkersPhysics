@@ -31,11 +31,15 @@ on:
       - 'js/chicxulub-page.js'
       - 'js/volcano-engine.js'
       - 'js/neo-space.js'
+      - 'js/exoplanet/sky.js'        # glow.js colours hot things with its planck / cmf / xyzToLinearSrgb
+      - 'js/earth-sky.js'            # stage-air.js draws the sky and haze from its EARTH_SKY_GLSL
+      - 'js/weather-derived.js'      # sea-air.js times the rain's fall with its drop laws
       - 'tests/chicxulub.mjs'
       - 'js/paleo/**'
       - 'data/paleo/**'
       - 'tests/paleo-rotations.mjs'
       - 'scripts/build-chicxulub-paleo.mjs'
+      - 'scripts/build-chicxulub-tsunami.mjs'   # (its --check re-runs the ocean: ~3 min, run by hand after a kernel change)
       - 'scripts/build-chicxulub-paleo-map.mjs'
       - 'data/chicxulub/**'
       - 'js/deep-time/**'
