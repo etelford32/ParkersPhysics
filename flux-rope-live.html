@@ -125,14 +125,12 @@ body {
 .frl-role.leader { color:#4fc3f7; border:1px solid rgba(79,195,247,.4); }
 .frl-role.follower { color:#c792ea; border:1px solid rgba(199,146,234,.45); }
 .frl-role.predicted { color:#ff5cb8; border:1px dashed rgba(255,92,184,.6); margin-left:4px; }
-.frl-stage canvas.frl-sun { top:8px; right:8px; left:auto; bottom:auto; width:204px; height:222px; pointer-events:none; border-radius:10px; background:rgba(4,2,26,.55); }
 .frl-predbar { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-top:8px; font-size:.74rem; color:#aab3c8; }
 .frl-predbar button { background:rgba(255,92,184,.12); color:#ffb3dc; border:1px solid rgba(255,92,184,.45); border-radius:8px; padding:4px 10px; font-size:.72rem; cursor:pointer; }
 .frl-predbar button:hover { background:rgba(255,92,184,.22); }
 #frl-blend { font-size:.7rem; color:#8b94ad; margin:6px 0 0; line-height:1.45; }
 .frl-src { display:grid; grid-template-columns:auto auto auto 1fr; gap:2px 10px; font-size:.72rem; color:#cdd5e4; font-variant-numeric:tabular-nums; margin:6px 0; }
 .frl-src .h { color:#68718a; font-size:.62rem; text-transform:uppercase; letter-spacing:.05em; }
-@media (max-width:768px) { .frl-stage canvas.frl-sun { top:40px; width:124px; height:140px; } }
 .frl-role.solo { color:#8b94ad; border:1px solid rgba(90,110,160,.4); }
 
 .frl-kv { display:grid; grid-template-columns:auto 1fr; gap:3px 12px; font-size:.74rem; }
@@ -202,7 +200,6 @@ body {
         <div class="frl-stage">
             <canvas id="frl-gl"></canvas>
             <canvas id="frl-overlay"></canvas>
-            <canvas id="frl-sun" class="frl-sun" aria-label="the Sun as seen from Earth at the simulation time: rotating Carrington grid and today's active regions"></canvas>
             <div class="frl-hud">
                 <span>lead apex <b id="frl-hud-r">—</b></span>
                 <span>fastest <b id="frl-hud-v">—</b></span>
@@ -234,6 +231,12 @@ body {
             <button id="frl-future" type="button" title="Run the clock forward from now at ×10000">▶ Play the next 3 days</button>
             <button id="frl-reroll" type="button" title="Draw a different possible future from the same eruption rates">↻ Another possible future</button>
         </div>
+        <div class="frl-predbar">
+            <label title="Each rope's legs leave the Sun at the catalogued half-angle (spec §23). Off: the older circle through the Sun, whose legs leave at 90° — the shape the scored daily forecast uses."><input type="checkbox" id="frl-width" style="accent-color:#ffb454;"> rope width from the catalogue</label>
+            <button id="frl-cam-sun" type="button" title="Move the camera to the Sun">☉ Sun close-up</button>
+            <button id="frl-cam-all" type="button" title="Move the camera back to the whole train">Whole train</button>
+            <span class="frl-fine" id="frl-shape-note" style="margin:0;"></span>
+        </div>
         <p id="frl-assim-status"></p>
         <div id="frl-t3d"></div>
     </section>
@@ -247,14 +250,16 @@ body {
         <div class="frl-panel">
             <h2>The Sun's rotation</h2>
             <div id="frl-rot"><p class="frl-fine">—</p></div>
-            <p class="frl-fine">The disc (top right of the view) is the Sun from Earth at the
-            simulation time. The grid is the Carrington coordinate system, turning once per
-            27.28 days; spots are today's NOAA regions carried by differential rotation at their
-            own latitude: near the equator they keep pace with the grid, at higher latitudes they
-            fall behind it. In the 3-D view each
+            <p class="frl-fine">The Sun in the view turns with the simulation clock. The grid
+            on it is the Carrington coordinate system, turning once per 27.28 days; the spots are
+            today's NOAA regions carried by differential rotation at their own latitude: near the
+            equator they keep pace with the grid, at higher latitudes they fall behind it. A
+            region glows with its CME odds and flashes when a predicted eruption leaves it. Each
             region has a spoke: the direction a CME leaving it at that moment would take. A rope
             keeps the direction it was launched in; the region underneath rotates on.
-            Spot size and spoke length are display choices.</p>
+            Drawn, not measured: the Sun is shown <span id="frl-sun-scale"></span> its true size so its surface can be
+            seen (ropes are true scale), spots are 2.5× their catalogued size, each region is a
+            schematic leading and following spot, and the fine mottling is a texture.</p>
         </div>
 
         <div class="frl-panel">
@@ -407,8 +412,8 @@ import {
     eruptionSources, expectedEruptions, drawScenario, scenarioSeed, mergeTrain,
     planScenarioEnsemble, flyPredicted, combineScenarioOdds, blendIndependent, HORIZON_H,
 } from './js/eruption-forecast.js';
-import { sunFrame, diskPoint, helioDirection, rotationReadout } from './js/flux-rope/sun-rotation-model.js';
-import { drawSunDisk, helioPainter } from './js/flux-rope/sun-rotation-view.js';
+import { sunFrame, helioDirection, rotationReadout } from './js/flux-rope/sun-rotation-model.js';
+import { sunBody, helioPainter, SUN_DISPLAY } from './js/flux-rope/sun-rotation-view.js';
 import { latestRegions } from './js/hero-sun-model.js';
 
 const AU_KM = 1.495978707e8;
@@ -433,6 +438,9 @@ const view = new HeliosphereView($('frl-gl'), $('frl-overlay'));
 // Predicted eruptions: on by default, one seeded future per UTC day;
 // `roll` picks another.
 const PRED = { on: true, roll: 0 };
+// Spec §23: rope legs at the catalogue's half-angle (the default here), or
+// the §3 circle the scored ledger flies (?axis=circle, or the switch).
+const SHAPE = { width: new URLSearchParams(location.search).get('axis') !== 'circle' };
 
 /** TauClock — the ring-simulator clock discipline (see flux-rope.html). */
 class TauClock {
@@ -518,7 +526,7 @@ function nowH() { return state.launchMs ? (Date.now() - state.launchMs) / 3600e3
 function applyLiveTrain(sel, ambientWKms, scope = 'earth', { keepClock = false } = {}) {
     const keepAbsMs = keepClock && state.mode === 'live' && state.launchMs
         ? state.launchMs + clock.simS() * 1000 : null;
-    const preset = donkiToTrainPreset(sel, { ambientWKms });
+    const preset = donkiToTrainPreset(sel, { ambientWKms, axisFromWidth: SHAPE.width });
     // Background-noise wiring (review F2): the sheath ambient-variability
     // seed δ is MEASURED, not the 2.5 nT climatology — disclosed in the
     // noise panel. Hindcast demo ropes keep their fitted δ untouched.
@@ -529,11 +537,12 @@ function applyLiveTrain(sel, ambientWKms, scope = 'earth', { keepClock = false }
     state.predIdx = new Set(preset.cmes.map((c, i) => (c.predicted ? i : -1)).filter((i) => i >= 0));
     const catCmes = preset.cmes.filter((c) => !c.predicted);
     state.catPreset = state.predIdx.size && catCmes.length
-        ? donkiToTrainPreset(catCmes, { ambientWKms }) : null;
+        ? donkiToTrainPreset(catCmes, { ambientWKms, axisFromWidth: SHAPE.width }) : null;
     if (state.catPreset) {
         state.catPreset.ropes = state.catPreset.ropes.map((r) => ({ ...r, sheathDeltaNt: delta }));
     }
     state.mode = 'live';
+    queueMicrotask(shapeNote);
     state.scope = scope;
     state.preset = preset;
     state.launchMs = Date.parse(preset.launchIso);
@@ -589,6 +598,7 @@ async function applyDemo(reasonHtml) {
         cmes: null,
     };
     state.mode = 'demo';
+    queueMicrotask(shapeNote);
     state.scope = 'earth';
     state.predIdx = new Set();
     state.catPreset = null;
@@ -1275,6 +1285,8 @@ function tick() {
     const frame = sunFrame(state.mode === 'live' ? state.sunRegions : [], tMs, state.oddsMap);
     state._helio = {
         frame,
+        sunRadiusAu: SUN_DISPLAY.radiusAu,
+        camPos: view._camera().pos,
         predicted: [...state.predIdx].map((i) => {
             const c = state.preset?.cmes?.[i], r = state.ropes[i];
             return {
@@ -1290,9 +1302,9 @@ function tick() {
     const flashMs = Math.max(40 * 60e3, 1500 * (clock.paused ? 1 : clock.tau));
     const flashes = state.mode === 'live' ? state.scenario.events
         .filter((e) => tMs >= e.flareMs && tMs < e.flareMs + flashMs)
-        .map((e) => ({ latDeg: e.latDeg, lonDeg: e.lonDeg, k: 1 - (tMs - e.flareMs) / flashMs })) : [];
+        .map((e) => ({ region: e.region, latDeg: e.latDeg, lonDeg: e.lonDeg, k: 1 - (tMs - e.flareMs) / flashMs })) : [];
+    view.setSun(sunBody(frame, helioDirection, flashes));
     view.draw(tS, probes);
-    drawSunDisk($('frl-sun'), frame, { diskPoint, flashes });
     $('frl-t-label').textContent = fmtT(simH);
     // HUD: the train's leading edge + fastest launched member.
     let leadKm = 0, vMax = 0;
@@ -1550,7 +1562,7 @@ async function refreshPredOdds() {
     for (const cmes of plan.flown) {
         await new Promise((r) => setTimeout(r, 0));
         if (token !== state._mcToken) return;
-        res.push(flyPredicted(kernelMc, cmes, { ambientWKms: liveAmbientW(), seed: res.length + 1 }));
+        res.push(flyPredicted(kernelMc, cmes, { ambientWKms: liveAmbientW(), seed: res.length + 1, axisFromWidth: SHAPE.width }));
     }
     if (token !== state._mcToken) return;
     state.predOdds = combineScenarioOdds(plan, res);
@@ -1576,6 +1588,25 @@ $('frl-reroll').addEventListener('click', () => {
     $('frl-pred').checked = true;
     if (tryLive(true)) playFuture();
 });
+// Rope shape (spec §23) + the camera's two one-shot framings.
+function shapeNote() {
+    $('frl-shape-note').textContent = state.mode !== 'live' ? 'replay: fitted shape (circle)'
+        : SHAPE.width ? 'legs at each CME’s catalogued half-angle (spec §23) · the scored daily forecast still flies the older circle'
+            : 'older shape: a circle through the Sun, legs at 90° — what the scored daily forecast flies';
+}
+$('frl-width').checked = SHAPE.width;
+$('frl-sun-scale').textContent = `${(SUN_DISPLAY.radiusAu / SUN_DISPLAY.trueRadiusAu).toFixed(1)}×`;
+$('frl-width').addEventListener('change', () => {
+    SHAPE.width = $('frl-width').checked;
+    tryLive(true);
+    refreshPredOdds();
+    shapeNote();
+});
+$('frl-cam-sun').addEventListener('click', () => view.setCamera({ target: [0, 0, 0], dist: 0.34, yaw: -0.12, pitch: 0.22 }));
+$('frl-cam-all').addEventListener('click', () => view.setCamera({ target: [0.5, 0, 0.02], dist: 2.1, yaw: -0.35, pitch: 0.95 }));
+view.minDist = 0.14;
+shapeNote();
+
 $('frl-pred').addEventListener('change', () => {
     PRED.on = $('frl-pred').checked;
     tryLive(true);
@@ -1720,6 +1751,24 @@ window.__frlSim = {
     scope: () => state.scope, mode: () => state.mode, launchMs: () => state.launchMs,
     ropes: () => state.ropes, predicted: () => [...state.predIdx], cursorH: () => state.cursorH,
     cmes: () => state.preset?.cmes ?? null,
+    shapeWidth: () => SHAPE.width,
+    // The drawn Sun in stage CSS pixels: centre and radius (null off screen).
+    sunPx: () => {
+        const cam = view._camera(), c = view._project([0, 0, 0], cam);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (!c) return null;
+        const h = view.overlay.height;
+        return { x: c[0] / dpr, y: c[1] / dpr,
+            r: SUN_DISPLAY.radiusAu / Math.hypot(...cam.pos) / cam.tanHalfFov * 0.5 * h / dpr };
+    },
+    // Rope i's axis point at parameter psi, in stage CSS pixels (kernel axis).
+    axisPx: (i, psi) => {
+        const a = kernel.axisAt(i, clock.simS(), psi);
+        if (!a) return null;
+        const c = view._project(a.p.map((v) => v / AU_KM), view._camera());
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        return c ? { x: c[0] / dpr, y: c[1] / dpr } : null;
+    },
 };
 
 await boot();

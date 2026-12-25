@@ -48,7 +48,11 @@
 
 const AU_KM = 1.495978707e8;
 const RSUN_KM = 6.957e5;
+import { axisK, axisLengthFactor, axisCurve } from './axis.js';
+
 export const MAX_VIEW_ROPES = 6;
+/** Active regions the shader's Sun can carry (setSun). */
+export const MAX_SUN_REGIONS = 8;
 
 /** Per-rope accent for the overlay median axes
  *  (cyan, violet, amber, green, rose, periwinkle). */
@@ -158,6 +162,9 @@ export function envelopeProbe(kernel, r, tS) {
 }
 
 /** Mirror of rust kinematics::Dbm::apex_km (closed-form DBM). */
+// §23 axis mirrors live in ./axis.js (pure — the stability layer imports them too).
+export { axisK, axisLengthFactor, axisCurve };
+
 export function dbmApexKm(d0Km, v0Kms, wKms, gammaPerKm, tS) {
     const dv0 = v0Kms - wKms;
     if (Math.abs(gammaPerKm) < 1e-30 || dv0 === 0) return d0Km + v0Kms * tS;
@@ -222,6 +229,19 @@ uniform float u_bScale;
 uniform float u_frontC[${MAX_VIEW_ROPES}];   // static §15 lobe [0, 0.6]
 uniform float u_rearC[${MAX_VIEW_ROPES}];    // LIVE §16 squeeze via fr_rear_c_at [0, 0.75]
 uniform float u_pancakeA[${MAX_VIEW_ROPES}]; // §18 aspect (1 = circular)
+uniform float u_axisK[${MAX_VIEW_ROPES}];   // §23 k = 90°/α (1 = the §3 circle)
+// The Sun as a body (setSun): DISPLAY radius [AU] (0 = the legacy point
+// glow), Carrington longitude of the central meridian, and up to
+// ${MAX_SUN_REGIONS} active regions as unit directions in this frame (leading and
+// following spot), angular size, heat (CME odds) and launch flash.
+uniform float u_sunR;
+uniform float u_sunL0;
+uniform int   u_arCount;
+uniform vec3  u_arLead[${MAX_SUN_REGIONS}];
+uniform vec3  u_arFoll[${MAX_SUN_REGIONS}];
+uniform float u_arSize[${MAX_SUN_REGIONS}];
+uniform float u_arHeat[${MAX_SUN_REGIONS}];
+uniform float u_arFlash[${MAX_SUN_REGIONS}];
 uniform float u_erodeF[${MAX_VIEW_ROPES}];   // §19.3 peeled depth, leading pole (fr_erosion_at)
 uniform float u_erodeR[${MAX_VIEW_ROPES}];   // §19.3 peeled depth, trailing pole
 uniform float u_shK[${MAX_VIEW_ROPES}];      // §14 fixed-k thickness (0 = off/η mode)
@@ -239,6 +259,98 @@ float j0poly(float x) {
 float j1poly(float x) {
     float y = (x / 3.0) * (x / 3.0);
     return x * (0.5 + y*(-0.56249985 + y*(0.21093573 + y*(-0.03954289 + y*(0.00443319 + y*(-0.00031761 + y*0.00001109))))));
+}
+
+// §23 axis r(θ) = d·cos(kθ) in the §3 parameter ψ: in-plane point a and
+// derivative da (rope.rs petal_at).
+void petalAt(float d, float k, float psi, out vec2 a, out vec2 da) {
+    float sh = sin(0.5 * psi), ch = cos(0.5 * psi);
+    float th = (3.14159265359 - psi) / (2.0 * k);
+    float st = sin(th), ct = cos(th);
+    float r = d * sh, dr = 0.5 * d * ch, dth = -1.0 / (2.0 * k);
+    a = vec2(r * ct, r * st);
+    da = vec2(dr * ct - r * st * dth, dr * st + r * ct * dth);
+}
+
+// Locate p against rope r's axis (rope.rs axis_point): ψ, distance s, the
+// nearest axis point and the unit tangent. The circle is the closed form;
+// a §23 axis is solved by Newton steps from the nearer of two starts.
+bool ropeAxis(int r, vec3 p, out float psi, out float s, out vec3 tHat, out vec3 nPt) {
+    float dAu = u_dAu[r];
+    float u = dot(p, u_eDir[r]);
+    float w = dot(p, u_eP[r]);
+    float h = dot(p, u_nHat[r]);
+    float k = u_axisK[r];
+    psi = 0.0; s = 1e9; tHat = vec3(0.0); nPt = vec3(0.0);
+    if (k <= 1.0005) {
+        float halfD = 0.5 * dAu;
+        float qu = u - halfD;
+        float rho = length(vec2(qu, w));
+        if (rho < 1e-6) return false;
+        psi = atan(w, -qu);
+        if (psi < 0.0) psi += 6.28318530718;
+        s = length(vec2(rho - halfD, h));
+        tHat = sin(psi) * u_eDir[r] + cos(psi) * u_eP[r];
+        nPt = u_eDir[r] * (halfD + halfD * qu / rho) + u_eP[r] * (halfD * w / rho);
+        return true;
+    }
+    // Cheap bound first (display only, the result is the same): the axis
+    // r = d·cos kθ lies inside the §3 circle's disc (cos kθ ≤ cos θ) in the
+    // plane h = 0, so a point well outside that flat disc is at least that
+    // far from the rope — no nearest-point solve for empty space.
+    float pad = 3.2 * u_sigApexAu[r] + 0.01;
+    float far = max(abs(h), length(vec2(u - 0.5 * dAu, w)) - 0.5 * dAu) - pad;
+    if (far > 0.0) { s = far + pad; psi = 3.14159265359; tHat = u_eP[r]; nPt = p - u_nHat[r] * s; return true; }
+    float alpha = 1.57079632679 / k;
+    float thRaw = atan(w, u);
+    float rIp = length(vec2(u, w));
+    // Second bound: outside the wedge |θ| ≤ α the nearest the axis can be
+    // is the wedge's edge ray.
+    float over = abs(thRaw) - alpha;
+    if (over > 0.0) {
+        float edge = (over < 1.57079632679 ? rIp * sin(over) : rIp) - pad;
+        if (edge > 0.0) { s = edge + pad; psi = 3.14159265359; tHat = u_eP[r]; nPt = p - u_nHat[r] * s; return true; }
+    }
+    float thP = clamp(thRaw, -alpha, alpha);
+    float psiR = 2.0 * asin(min(rIp / dAu, 1.0));
+    // The kernel refines BOTH starts by 5 Newton steps; the view keeps the
+    // nearer start and refines it by 3 (display — a third of the cost on a
+    // software renderer; the kernel stays the oracle for every number).
+    float qa = clamp(3.14159265359 - 2.0 * k * thP, 0.0, 6.28318530718);
+    float qb = clamp(w >= 0.0 ? psiR : 6.28318530718 - psiR, 0.0, 6.28318530718);
+    vec2 a; vec2 da;
+    petalAt(dAu, k, qa, a, da);
+    vec2 ea = vec2(u, w) - a;
+    petalAt(dAu, k, qb, a, da);
+    vec2 eb = vec2(u, w) - a;
+    float q = dot(ea, ea) <= dot(eb, eb) ? qa : qb;
+    float dth = -1.0 / (2.0 * k);
+    for (int i = 0; i < 3; i++) {
+        float sh = sin(0.5 * q), ch = cos(0.5 * q);
+        float th = (3.14159265359 - q) / (2.0 * k);
+        float st = sin(th), ct = cos(th);
+        float rr = dAu * sh, dr = 0.5 * dAu * ch, ddr = -0.25 * dAu * sh;
+        a = vec2(rr * ct, rr * st);
+        da = vec2(dr * ct - rr * st * dth, dr * st + rr * ct * dth);
+        vec2 dda = vec2((ddr - rr * dth * dth) * ct - 2.0 * dr * dth * st,
+                        (ddr - rr * dth * dth) * st + 2.0 * dr * dth * ct);
+        vec2 e = vec2(u, w) - a;
+        float gg = dot(da, da);
+        if (gg < 1e-30) break;
+        float h2 = gg - dot(e, dda);
+        q = clamp(q + dot(e, da) / (h2 > 0.25 * gg ? h2 : gg), 0.0, 6.28318530718);
+    }
+    petalAt(dAu, k, q, a, da);
+    vec2 e = vec2(u, w) - a;
+    float best = dot(e, e);
+    psi = q;
+    vec2 bA = a; vec2 bD = da;
+    float tn = length(bD);
+    if (tn <= 0.0) return false;
+    s = sqrt(best + h * h);
+    nPt = u_eDir[r] * bA.x + u_eP[r] * bA.y;
+    tHat = (u_eDir[r] * bD.x + u_eP[r] * bD.y) / tn;
+    return true;
 }
 
 // Signed distance to rope r's outermost renderable boundary at world point
@@ -262,21 +374,12 @@ float ropeSdf(int r, vec3 p, out float psi, out float s, out float sig,
     float dAu = u_dAu[r];
     psi = 0.0; s = 1e9; sig = 0.0; shape = 1.0; boost = 1.0; shellFrac = 0.0; cut = 1.0;
     if (dAu <= 0.0) return 1e9;
-    float halfD = 0.5 * dAu;
-    float u = dot(p, u_eDir[r]);
-    float w = dot(p, u_eP[r]);
-    float h = dot(p, u_nHat[r]);
-    float qu = u - halfD;
-    float rho = length(vec2(qu, w));
-    if (rho < 1e-6) return 1e9;
-    psi = atan(w, -qu);
-    if (psi < 0.0) psi += 6.28318530718;
-    s = length(vec2(rho - halfD, h));
+    // Nose radius of curvature: d/2 (circle) or d/(1 + k²) (§23).
+    float halfD = u_axisK[r] > 1.0005 ? dAu / (1.0 + u_axisK[r] * u_axisK[r]) : 0.5 * dAu;
+    vec3 tHat; vec3 nPt;
+    if (!ropeAxis(r, p, psi, s, tHat, nPt)) { s = 1e9; return 1e9; }
     float sinHalf = sin(0.5 * psi);
     sig = u_sigApexAu[r] * sinHalf * sinHalf;
-
-    vec3 tHat = sin(psi) * u_eDir[r] + cos(psi) * u_eP[r];
-    vec3 nPt = u_eDir[r] * (halfD + halfD * qu / rho) + u_eP[r] * (halfD * w / rho);
 
     if ((u_frontC[r] > 0.0 || u_rearC[r] > 0.0 || u_pancakeA[r] > 1.0
          || u_erodeF[r] > 0.0 || u_erodeR[r] > 0.0) && s > 1e-6) {
@@ -327,13 +430,22 @@ float ropeSdf(int r, vec3 p, out float psi, out float s, out float sig,
 float ropeBz(int r, vec3 p, float psi, float s, float sig,
              float shape, float boost) {
     float dAu = u_dAu[r];
-    float halfD = 0.5 * dAu;
-    float u = dot(p, u_eDir[r]);
-    float w = dot(p, u_eP[r]);
-    float qu = u - halfD;
-    float rho = length(vec2(qu, w));
-    vec3 tHat = sin(psi) * u_eDir[r] + cos(psi) * u_eP[r];
-    vec3 nPt = u_eDir[r] * (halfD + halfD * qu / rho) + u_eP[r] * (halfD * w / rho);
+    vec3 tHat; vec3 nPt;
+    if (u_axisK[r] > 1.0005) {
+        // §23: ψ is already the nearest axis parameter (ropeSdf found it).
+        vec2 a; vec2 da;
+        petalAt(dAu, u_axisK[r], psi, a, da);
+        nPt = u_eDir[r] * a.x + u_eP[r] * a.y;
+        tHat = normalize(u_eDir[r] * da.x + u_eP[r] * da.y);
+    } else {
+        float halfD = 0.5 * dAu;
+        float u = dot(p, u_eDir[r]);
+        float w = dot(p, u_eP[r]);
+        float qu = u - halfD;
+        float rho = length(vec2(qu, w));
+        tHat = sin(psi) * u_eDir[r] + cos(psi) * u_eP[r];
+        nPt = u_eDir[r] * (halfD + halfD * qu / rho) + u_eP[r] * (halfD * w / rho);
+    }
     vec3 rHat = (p - nPt) / max(s, 1e-9);
     vec3 phiHat = cross(tHat, rHat);
     float sRef = s / max(shape, 1e-6);
@@ -421,6 +533,63 @@ float envSdf(int j, vec3 p, out float bz, out float psiOut) {
 }
 
 // Distance from the ray to a point (for Sun/Earth glows), clamped behind.
+float sunHash(vec3 p) {
+    p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float sunNoise(vec3 x) {
+    vec3 i = floor(x), f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(sunHash(i), sunHash(i + vec3(1,0,0)), f.x),
+                   mix(sunHash(i + vec3(0,1,0)), sunHash(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(sunHash(i + vec3(0,0,1)), sunHash(i + vec3(1,0,1)), f.x),
+                   mix(sunHash(i + vec3(0,1,1)), sunHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+// One sunspot at unit direction c on the unit normal n: returns
+// (umbra, penumbra) coverage for an angular radius a.
+vec2 sunSpot(vec3 n, vec3 c, float a, float aa) {
+    float ang = acos(clamp(dot(n, c), -1.0, 1.0));
+    return vec2(smoothstep(0.45 * a + aa, 0.45 * a - aa, ang), smoothstep(a + aa, a - aa, ang));
+}
+// The photosphere at surface normal n seen along rd. Limb darkening is the
+// linear law (u = 0.62); the mottle and the grid are in the CARRINGTON frame
+// (they turn with the Sun), the regions are where the page's rotation model
+// puts them. The mottle is a texture, not data.
+vec3 sunSurface(vec3 n, vec3 rd, float aa) {
+    float mu = clamp(dot(n, -rd), 0.0, 1.0);
+    float I = 1.0 - 0.62 * (1.0 - mu);
+    vec3 col = mix(vec3(1.0, 0.50, 0.14), vec3(1.0, 0.90, 0.66), I) * (0.35 + 0.9 * I);
+    float cl = cos(u_sunL0), sl = sin(u_sunL0);
+    vec3 b = vec3(cl * n.x - sl * n.y, sl * n.x + cl * n.y, n.z);   // Carrington-fixed
+    float gran = sunNoise(b * 46.0) * 0.6 + sunNoise(b * 110.0) * 0.4;
+    col *= 0.93 + 0.14 * gran * smoothstep(0.08, 0.004, aa);
+    // Carrington graticule every 30°, the prime meridian stronger.
+    float lon = atan(b.y, b.x), lat = asin(clamp(b.z, -1.0, 1.0));
+    float cosLat = max(cos(lat), 0.05);
+    float gl = abs(fract(lon / 0.5235988 + 0.5) - 0.5) * 0.5235988 * cosLat;
+    float gt = abs(fract(lat / 0.5235988 + 0.5) - 0.5) * 0.5235988;
+    float line = max(smoothstep(1.6 * aa, 0.4 * aa, gl), smoothstep(1.6 * aa, 0.4 * aa, gt));
+    float prime = smoothstep(2.4 * aa, 0.8 * aa, abs(lon) * cosLat);
+    col *= 1.0 - 0.22 * line * smoothstep(0.06, 0.01, aa) - 0.45 * prime;
+    // Active regions: plage, leading + following spot, launch flash.
+    for (int i = 0; i < ${MAX_SUN_REGIONS}; i++) {
+        if (i >= u_arCount) break;
+        float a = u_arSize[i];
+        vec3 mid = normalize(u_arLead[i] + u_arFoll[i]);
+        float am = acos(clamp(dot(n, mid), -1.0, 1.0));
+        float plage = exp(-am * am / (6.0 * a * a));
+        col += vec3(1.0, 0.86, 0.55) * plage * (0.10 + 0.32 * u_arHeat[i]) * (0.4 + 0.6 * sunNoise(b * 150.0));
+        vec2 s1 = sunSpot(n, u_arLead[i], a, aa);
+        vec2 s2 = sunSpot(n, u_arFoll[i], 0.72 * a, aa);
+        float pen = max(s1.y, s2.y), umb = max(s1.x, s2.x);
+        col = mix(col, col * vec3(0.52, 0.36, 0.24), pen);
+        col = mix(col, vec3(0.05, 0.02, 0.01), umb);
+        col += vec3(1.0, 0.98, 0.92) * u_arFlash[i] * exp(-am * am / (10.0 * a * a)) * 1.6;
+    }
+    return col;
+}
+
 float rayPointDist(vec3 ro, vec3 rd, vec3 c, out float along) {
     along = max(dot(c - ro, rd), 0.0);
     return length(ro + rd * along - c);
@@ -570,7 +739,37 @@ void main() {
 
     float along;
     float dSun = rayPointDist(ro, rd, vec3(0.0), along);
-    if (along < firstHitT + 0.05) {
+    if (u_sunR > 0.0) {
+        // The Sun as a sphere of DISPLAY radius u_sunR (disclosed on the
+        // page), with a corona that falls with the sight line's distance
+        // from the centre. In front of the first rope surface it is opaque;
+        // behind one it shows through what the ropes leave.
+        float pxAng = 2.0 * u_tanHalfFov / u_res.y;            // one pixel, radians
+        float b = dSun / u_sunR;
+        float vis = along < firstHitT ? 1.0 : (1.0 - alpha);
+        if (along > 0.0) {
+            float cor = pow(max(b, 1.0), -3.2);
+            // Faint streamers: brighter over active regions near the limb.
+            vec3 pc = normalize(ro + rd * along);
+            float ar = 0.0;
+            for (int i = 0; i < ${MAX_SUN_REGIONS}; i++) {
+                if (i >= u_arCount) break;
+                float c = max(dot(pc, normalize(u_arLead[i] + u_arFoll[i])), 0.0);
+                ar += (0.25 + u_arHeat[i]) * pow(c, 24.0) + 3.0 * u_arFlash[i] * pow(c, 10.0);
+            }
+            col += vec3(1.0, 0.78, 0.46) * cor * (0.55 + 0.9 * min(ar, 2.5)) * vis * smoothstep(0.98, 1.02, b + 0.02);
+        }
+        float disc = u_sunR * u_sunR - dSun * dSun;
+        if (disc > 0.0 && along > 0.0) {
+            float tS = along - sqrt(disc);
+            vec3 n = normalize(ro + rd * tS);
+            float aa = max(pxAng * tS / u_sunR, 1e-4);            // pixel footprint on the unit sphere
+            float edge = smoothstep(1.0, 1.0 - 2.5 * aa, b);
+            vec3 sc = sunSurface(n, rd, aa);
+            float front = tS < firstHitT ? 1.0 : (1.0 - alpha);
+            col = mix(col, sc, edge * front);
+        }
+    } else if (along < firstHitT + 0.05) {
         col += vec3(1.0, 0.85, 0.45) * exp(-dSun * dSun / 0.0016);
         col += vec3(1.0, 0.97, 0.88) * exp(-dSun * dSun / 0.00012);
     }
@@ -605,6 +804,14 @@ export class HeliosphereView {
         // inside the raymarch helpers. No WebGL1 fallback — without it the
         // shader layer stays dark and the 2D overlay still annotates.
         this.gl = glCanvas.getContext('webgl2', { antialias: true, alpha: false });
+        this.glScale = 1;
+        try {
+            const forced = Number(new URLSearchParams(globalThis.location?.search ?? '').get('glscale'));
+            const ext = this.gl?.getExtension('WEBGL_debug_renderer_info');
+            const name = ext ? String(this.gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+            this.softwareGL = /swiftshader|llvmpipe|software/i.test(name);
+            this.glScale = forced > 0 && forced <= 1 ? forced : (this.softwareGL ? 0.6 : 1);
+        } catch { /* keep 1 */ }
         if (this.gl) this._initGl();
         this._wireInput();
     }
@@ -639,7 +846,7 @@ export class HeliosphereView {
             'u_tanHalfFov', 'u_ropeCount', 'u_bScale',
             'u_eDir', 'u_eP', 'u_nHat', 'u_dAu', 'u_sigApexAu', 'u_tPerAu',
             'u_bAxis', 'u_hand', 'u_profile',
-            'u_frontC', 'u_rearC', 'u_pancakeA', 'u_erodeF', 'u_erodeR', 'u_shK', 'u_shEta', 'u_shX', 'u_envLead', 'u_envDelta', 'u_envB', 'u_envNext']) {
+            'u_frontC', 'u_rearC', 'u_pancakeA', 'u_axisK', 'u_sunR', 'u_sunL0', 'u_arCount', 'u_arLead', 'u_arFoll', 'u_arSize', 'u_arHeat', 'u_arFlash', 'u_erodeF', 'u_erodeR', 'u_shK', 'u_shEta', 'u_shX', 'u_envLead', 'u_envDelta', 'u_envB', 'u_envNext']) {
             this.u[name] = gl.getUniformLocation(prog, name);
         }
     }
@@ -664,7 +871,7 @@ export class HeliosphereView {
         c.addEventListener('pointercancel', end);
         c.addEventListener('wheel', (e) => {
             e.preventDefault();
-            this.cam.dist = Math.min(4.5, Math.max(0.5, this.cam.dist * Math.exp(e.deltaY * 0.001)));
+            this.cam.dist = Math.min(4.5, Math.max(this.minDist ?? 0.5, this.cam.dist * Math.exp(e.deltaY * 0.001)));
         }, { passive: false });
         c.addEventListener('dblclick', () => {
             this.cam = { ...this._defaultCam, target: [...this._defaultCam.target] };
@@ -758,7 +965,11 @@ export class HeliosphereView {
     resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         for (const c of [this.glCanvas, this.overlay]) {
-            const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
+            // The raymarch is the cost: on a SOFTWARE renderer it is drawn
+            // at 0.6 of the display resolution (CSS stretches it); labels
+            // and lines (the overlay) stay sharp. A GPU draws it 1:1.
+            const k = c === this.glCanvas ? dpr * this.glScale : dpr;
+            const w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k);
             if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
         }
     }
@@ -790,6 +1001,7 @@ export class HeliosphereView {
             const frontC = new Float32Array(N), rearC = new Float32Array(N);
             const erodeF = new Float32Array(N), erodeR = new Float32Array(N);
             const pancake = new Float32Array(N).fill(1), shX = new Float32Array(N).fill(1);
+            const axK = new Float32Array(N).fill(1);
             const shK = new Float32Array(N), shEta = new Float32Array(N);
             const envLead = new Float32Array(N).fill(-1), envDelta = new Float32Array(N), envB = new Float32Array(N), envNext = new Float32Array(N).fill(-1);
             let bScale = 1;
@@ -802,7 +1014,8 @@ export class HeliosphereView {
                 nHat.set(this.frames[r].nHat, 3 * r);
                 dAu[r] = d;
                 sig[r] = pr.sigmaApexKm / AU_KM;
-                tPer[r] = d > 0 ? 2 * rope.twistTurns / d : 0;
+                axK[r] = axisK(rope.axisHalfDeg);
+                tPer[r] = d > 0 ? 2 * rope.twistTurns / (d * axisLengthFactor(rope.axisHalfDeg)) : 0;
                 bAx[r] = d > 0 ? rope.b1AuNt * Math.pow(d, -rope.nB) : 0;
                 hand[r] = rope.handedness;
                 prof[r] = rope.profile === 'lundquist' ? 1 : 0;
@@ -864,6 +1077,8 @@ export class HeliosphereView {
             gl.uniform1fv(this.u.u_frontC, frontC);
             gl.uniform1fv(this.u.u_rearC, rearC);
             gl.uniform1fv(this.u.u_pancakeA, pancake);
+            gl.uniform1fv(this.u.u_axisK, axK);
+            this._uploadSun(gl);
             gl.uniform1fv(this.u.u_erodeF, erodeF);
             gl.uniform1fv(this.u.u_erodeR, erodeR);
             gl.uniform1fv(this.u.u_shK, shK);
@@ -878,17 +1093,48 @@ export class HeliosphereView {
         this._drawOverlay(tS, cam);
     }
 
-    _axisPath(ctx, frame, dAu, cam) {
+    /**
+     * Draw the Sun as a rotating body instead of a point glow. Additive:
+     * a view that never calls this keeps the legacy glow.
+     * @param {object|null} sun { radiusAu (DISPLAY radius), l0Rad (Carrington
+     *   longitude of the Earth-facing meridian), regions: [{ lead: [x,y,z],
+     *   foll: [x,y,z] (unit, this frame), sizeRad, heat 0..1, flash 0..1 }] }
+     */
+    setSun(sun) { this.sun = sun || null; }
+
+    /** Move the camera (one shot — the user's next drag owns it again). */
+    setCamera({ target, dist, yaw, pitch } = {}) {
+        if (target) this.cam.target = [...target];
+        if (Number.isFinite(dist)) this.cam.dist = Math.min(4.5, Math.max(this.minDist ?? 0.5, dist));
+        if (Number.isFinite(yaw)) this.cam.yaw = yaw;
+        if (Number.isFinite(pitch)) this.cam.pitch = pitch;
+    }
+
+    _uploadSun(gl) {
+        const N = MAX_SUN_REGIONS, sun = this.sun;
+        const lead = new Float32Array(3 * N), foll = new Float32Array(3 * N);
+        const size = new Float32Array(N), heat = new Float32Array(N), flash = new Float32Array(N);
+        const regs = (sun?.regions ?? []).slice(0, N);
+        regs.forEach((r, i) => {
+            lead.set(r.lead, 3 * i); foll.set(r.foll, 3 * i);
+            size[i] = r.sizeRad; heat[i] = r.heat ?? 0; flash[i] = r.flash ?? 0;
+        });
+        gl.uniform1f(this.u.u_sunR, sun?.radiusAu > 0 ? sun.radiusAu : 0);
+        gl.uniform1f(this.u.u_sunL0, sun?.l0Rad ?? 0);
+        gl.uniform1i(this.u.u_arCount, regs.length);
+        gl.uniform3fv(this.u.u_arLead, lead);
+        gl.uniform3fv(this.u.u_arFoll, foll);
+        gl.uniform1fv(this.u.u_arSize, size);
+        gl.uniform1fv(this.u.u_arHeat, heat);
+        gl.uniform1fv(this.u.u_arFlash, flash);
+    }
+
+    _axisPath(ctx, frame, dAu, cam, halfDeg = 90) {
         ctx.beginPath();
         let pen = false;
         for (let i = 0; i <= 72; i++) {
             const psi = i / 72 * 2 * Math.PI;
-            const half = dAu / 2;
-            const p = [
-                half * (1 - Math.cos(psi)) * frame.eDir[0] + half * Math.sin(psi) * frame.eP[0],
-                half * (1 - Math.cos(psi)) * frame.eDir[1] + half * Math.sin(psi) * frame.eP[1],
-                half * (1 - Math.cos(psi)) * frame.eDir[2] + half * Math.sin(psi) * frame.eP[2],
-            ];
+            const p = axisCurve(frame, dAu, halfDeg, psi).p;
             const s = this._project(p, cam);
             if (!s) { pen = false; continue; }
             if (!pen) { ctx.moveTo(s[0], s[1]); pen = true; } else ctx.lineTo(s[0], s[1]);
@@ -930,7 +1176,7 @@ export class HeliosphereView {
                     const fr = ropeFrame(lon, lat, tilt);
                     const dAuM = dbmApexKm(rope.d0Rsun * RSUN_KM, v0, rope.wKms, gam, dt) / AU_KM;
                     if (!(dAuM > 0)) continue;
-                    this._axisPath(ctx, fr, dAuM, cam);
+                    this._axisPath(ctx, fr, dAuM, cam, rope.axisHalfDeg);
                     ctx.stroke();
                 }
             }
@@ -941,7 +1187,7 @@ export class HeliosphereView {
             const dt = tS - (rope.launchOffsetS || 0);
             if (dt <= 0) return;
             const dAu = dbmApexKm(rope.d0Rsun * RSUN_KM, rope.v0Kms, rope.wKms, rope.gammaPerKm, dt) / AU_KM;
-            this._axisPath(ctx, this.frames[r], dAu, cam);
+            this._axisPath(ctx, this.frames[r], dAu, cam, rope.axisHalfDeg);
             ctx.strokeStyle = ROPE_STROKES[r % ROPE_STROKES.length];
             ctx.lineWidth = 1.5 * dpr;
             ctx.stroke();
@@ -975,9 +1221,7 @@ export class HeliosphereView {
                 const NST = 13;
                 for (let st = 1; st < NST; st++) {
                     const psi = st / NST * 2 * Math.PI;
-                    const c = Math.cos(psi), sn = Math.sin(psi);
-                    const ax = [0, 1, 2].map((j) => half * (1 - c) * fr.eDir[j] + half * sn * fr.eP[j]);
-                    const n1 = [0, 1, 2].map((j) => c * fr.eDir[j] - sn * fr.eP[j]);
+                    const { p: ax, n1 } = axisCurve(fr, dAu, rope.axisHalfDeg, psi);
                     const sh = Math.sin(psi / 2), sig = K.sigmaAu * sh * sh;
                     const phi = -Math.sign(K.kTilde || 1) * 2 * Math.PI * nTurns * st / NST;
                     ctx.beginPath();
@@ -1011,10 +1255,8 @@ export class HeliosphereView {
                 const NS = Math.max(240, Math.round(nTurns * 48));
                 for (let i = 0; i <= NS; i++) {
                     const psi = i / NS * 2 * Math.PI;
-                    const c = Math.cos(psi), sn = Math.sin(psi);
-                    // Axis point and its in-plane normal (toward the circle's centre).
-                    const ax = [0, 1, 2].map((j) => half * (1 - c) * fr.eDir[j] + half * sn * fr.eP[j]);
-                    const n1 = [0, 1, 2].map((j) => c * fr.eDir[j] - sn * fr.eP[j]);
+                    // Axis point and its in-plane normal (toward the inside of the loop).
+                    const { p: ax, n1 } = axisCurve(fr, dAu, rope.axisHalfDeg, psi);
                     const phi = -Math.sign(K.kTilde || 1) * 2 * Math.PI * nTurns * i / NS;
                     const sh = Math.sin(psi / 2);
                     const a = K.eps * K.sigmaAu * sh * sh;
@@ -1043,7 +1285,21 @@ export class HeliosphereView {
             ctx.fillStyle = color;
             ctx.fillText(text, s[0] + 8 * dpr, s[1] - 8 * dpr);
         };
-        label([0, 0, 0], 'Sun');
+        // A drawn Sun (setSun) hides the lines that converge on its centre;
+        // its name sits off the limb.
+        const sunPx = this.sun?.radiusAu > 0 ? (() => {
+            const c = this._project([0, 0, 0], cam);
+            const dist = Math.hypot(...cam.pos);
+            return c ? { c, r: this.sun.radiusAu / Math.max(dist, 1e-6) / cam.tanHalfFov * 0.5 * h } : null;
+        })() : null;
+        if (sunPx) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.beginPath(); ctx.arc(sunPx.c[0], sunPx.c[1], sunPx.r * 1.02, 0, 2 * Math.PI); ctx.fill();
+            ctx.restore();
+            ctx.fillStyle = 'rgba(180, 195, 220, 0.85)';
+            ctx.fillText('Sun', sunPx.c[0] + sunPx.r * 0.75 + 6 * dpr, sunPx.c[1] - sunPx.r * 0.75 - 4 * dpr);
+        } else label([0, 0, 0], 'Sun');
         label([1, 0, 0], 'Earth · L1');
         label([0.5, 0, 0], '0.5 AU', 'rgba(140, 155, 185, 0.5)');
         if (this.staPos) {

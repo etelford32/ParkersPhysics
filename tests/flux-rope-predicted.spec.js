@@ -37,6 +37,19 @@ async function mockFeeds(page, { cmes }) {
         contentType: 'application/json', body: JSON.stringify({ data: { cmes: cmes(now) } }) }));
 }
 
+/** RGB of the stage (GL + overlay, as composited) at CSS-pixel points inside it. */
+async function stagePixels(page, pts) {
+    const shot = (await page.locator('.frl-stage').first().screenshot()).toString('base64');
+    return page.evaluate(async ({ shot, pts }) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob());
+        const stage = document.querySelector('.frl-stage').getBoundingClientRect();
+        const c = new OffscreenCanvas(img.width, img.height), g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const k = img.width / stage.width;
+        return pts.map(([x, y]) => [...g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3));
+    }, { shot, pts });
+}
+
 test.describe('solar flux rope simulator: predicted eruptions + the rotating Sun', () => {
     test.setTimeout(180_000);
     let errors;
@@ -117,14 +130,20 @@ test.describe('solar flux rope simulator: predicted eruptions + the rotating Sun
         await expect(page.locator('#frl-mode-note')).toHaveText(/one possible future/);
         await expect(page.locator('#frl-s-arr')).toHaveText('none in flight');
 
-        // The Sun inset is drawn (limb + grid + spots: many non-empty pixels).
-        const lit = await page.evaluate(() => {
-            const c = document.getElementById('frl-sun');
-            const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-            let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++;
-            return n / (c.width * c.height);
-        });
-        expect(lit).toBeGreaterThan(0.3);
+        // THE SUN IS IN THE SCENE (no inset): in the close-up its disc is
+        // bright and warm at the centre of where the page says it is drawn,
+        // and three radii out it is not (the control point).
+        await expect(page.locator('#frl-sun')).toHaveCount(0);
+        await page.evaluate(() => { const play = document.getElementById('frl-play'); if (play.textContent.includes('❚')) play.click(); });
+        await page.locator('#frl-cam-sun').click();
+        await page.waitForTimeout(1500);
+        const sun = await page.evaluate(() => window.__frlSim.sunPx());
+        expect(sun.r).toBeGreaterThan(25);
+        const px = await stagePixels(page, [[sun.x - 0.45 * sun.r, sun.y - 0.5 * sun.r], [sun.x + 3 * sun.r, sun.y - 2.2 * sun.r]]);
+        expect(px[0][0], `sun disc ${px[0]}`).toBeGreaterThan(170);
+        expect(px[0][0] - px[0][2], 'warm').toBeGreaterThan(40);
+        expect(px[1][0], `off the disc ${px[1]}`).toBeLessThan(120);
+        await page.locator('#frl-cam-all').click();
 
         // ROTATION: hold the clock, scrub one day on — each region has moved
         // west by its latitude's rate; a launched rope has NOT moved.
@@ -160,6 +179,42 @@ test.describe('solar flux rope simulator: predicted eruptions + the rotating Sun
         await page.locator('#frl-reroll').click();
         await expect.poll(() => page.evaluate(() => window.__frlSim.scenario().events.map((e) => e.id).join()), { timeout: 40_000 }).not.toBe(before);
         await expect(page.locator('#frl-outlook')).toHaveText(/draw 2/);
+        expect(errors, errors.join('\n')).toHaveLength(0);
+    });
+
+    test('rope shape: legs at the catalogued half-angle; the older circle is the switch and the control', async ({ page }) => {
+        const cmes = (now) => [
+            { time: new Date(now - 40 * 3600e3).toISOString(), cme_id: 'LIVE-W', most_accurate: true, speed_km_s: 900,
+              latitude_deg: 0, longitude_deg: 0, half_angle_deg: 30, earth_directed: true, note: '' },
+        ];
+        await mockFeeds(page, { cmes });
+        await page.goto('/flux-rope-live.html', { waitUntil: 'domcontentloaded' });
+        await expect(page.locator('#frl-mode')).toHaveText(/1 CME IN FLIGHT/, { timeout: 40_000 });
+        await page.locator('#frl-pred').uncheck();
+        await expect(page.locator('#frl-mode')).toHaveText(/^LIVE · 1 CME IN FLIGHT$/, { timeout: 40_000 });
+        await page.evaluate(() => { const play = document.getElementById('frl-play'); if (play.textContent.includes('❚')) play.click(); });
+        await expect(page.locator('#frl-width')).toBeChecked();
+        await expect(page.locator('#frl-shape-note')).toHaveText(/catalogued half-angle/);
+        expect(await page.evaluate(() => window.__frlSim.ropes()[0].axisHalfDeg)).toBe(30);
+
+        // The rope is DRAWN where the kernel's axis is: the flank of the
+        // axis (ψ = π/2) is lit. The same screen point under the circle
+        // shape is empty sky, because the circle's flank is elsewhere.
+        await page.waitForTimeout(1500);
+        const at = await page.evaluate(() => window.__frlSim.axisPx(0, Math.PI / 2));
+        const lum = (p) => 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2];
+        const narrow = lum((await stagePixels(page, [[at.x, at.y]]))[0]);
+        await page.locator('#frl-width').uncheck();
+        await expect(page.locator('#frl-shape-note')).toHaveText(/circle through the Sun/);
+        await page.waitForFunction(() => window.__frlSim.ropes()[0].axisHalfDeg === 90);
+        await page.evaluate(() => { const play = document.getElementById('frl-play'); if (play.textContent.includes('❚')) play.click(); });
+        await page.waitForTimeout(1500);
+        const circle = lum((await stagePixels(page, [[at.x, at.y]]))[0]);
+        expect(narrow, `flank lit ${narrow} vs circle ${circle}`).toBeGreaterThan(circle + 25);
+        // And the circle's own flank is lit under the circle.
+        const atC = await page.evaluate(() => window.__frlSim.axisPx(0, Math.PI / 2));
+        expect(Math.hypot(atC.x - at.x, atC.y - at.y)).toBeGreaterThan(20);
+        expect(lum((await stagePixels(page, [[atC.x, atC.y]]))[0])).toBeGreaterThan(circle + 25);
         expect(errors, errors.join('\n')).toHaveLength(0);
     });
 });

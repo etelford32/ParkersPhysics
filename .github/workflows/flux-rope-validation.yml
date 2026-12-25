@@ -70,6 +70,8 @@ on:
       - 'tests/cme-outlook*.mjs'
       - 'js/eruption-forecast.js'
       - 'tests/eruption-forecast.mjs'
+      - 'tests/flux-rope-axis.mjs'
+      - 'js/flux-rope/axis.js'
       - 'tests/fixtures/noaa-regions-*.json'
       - '.github/workflows/flux-rope-validation.yml'
   workflow_dispatch:
@@ -124,6 +126,7 @@ jobs:
           node tests/cme-source-prior.mjs
           node tests/cme-outlook.mjs
           node tests/eruption-forecast.mjs
+          node tests/flux-rope-axis.mjs
           node tests/cme-outlook-strip.mjs
           node tests/cme-outlook-cron.mjs
       - name: daily-run record (route + freshness rules + the production probe's check)

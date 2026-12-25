@@ -1509,3 +1509,73 @@ quasi-static; the corona below 21.5 R☉ — where eruption-time kinking
 actually happens — is outside the kernel; a kinked rope's rotation
 (sense set by chirality, Green et al. 2007 — unverified here) is not
 applied. Lundquist ropes are skipped (always stable at ασ = 2.405).
+
+## 23. Axis angular half-width (v1.8 — the rope's legs leave the Sun at ±α)
+
+The §3 axis is a circle through the Sun centre and the apex. In polar form
+that is `r(θ) = d·cosθ`, `|θ| ≤ 90°`: the rope's legs leave the Sun
+PERPENDICULAR to its launch direction, whatever the CME's width, and the
+axis sweeps over every direction within 90° once `d` is large enough. So an
+observer far on the flank is always crossed eventually (through a thin,
+tapered leg), and a narrow CME is drawn — and flown — as wide as a halo.
+
+**Model.** One parameter per rope, `axis_half_deg = α ∈ [10°, 90°]`
+(90 = the §3 circle, the default, evaluated by the original closed form —
+bit-identical). With `k = 90°/α`:
+
+```
+r(θ) = d·cos(kθ),  |θ| ≤ α            (legs along the rays θ = ±α, apex at d·ê_dir)
+ψ ↦ θ = (π − ψ)/2k,  r = d·sin(ψ/2)   (the §3 parameter: ψ = 0 Sun, π apex)
+A(ψ) = d·sin(ψ/2)·[cosθ·ê_dir + sinθ·ê_p]
+```
+
+At `k = 1` this IS §3's `A(ψ)`. The taper `σ(ψ) = σ_apex·sin²(ψ/2)`, the
+apex tangent `−ê_p`, the §4 profiles, §5 kinematics and the §15/§16/§18
+boundary distortion are unchanged; every one of them reads the axis through
+ONE function (`rope.rs axis_point`: ψ, distance s, nearest axis point,
+tangent).
+
+**Nearest point.** The circle has a closed form. A §23 axis does not: two
+starts (the axis point at the field point's polar angle; the one at its
+heliocentric distance, on its side) are each refined by five safeguarded
+Newton steps on `(P − A)·A′ = 0` (full second derivative where it is safely
+positive, the Gauss–Newton `|A′|²` otherwise) and the nearer is kept.
+Against a 40 000-point scan of the curve the error is < 2·10⁻⁵ d (cargo
+gate; the unrefined polar-angle guess is the negative control).
+
+**What follows from the shape.**
+- Axis length `L = π·d·ℓ(α)`, `ℓ = (2/π)·E(1 − 1/k²)` (complete elliptic
+  integral, by the arithmetic–geometric mean; gated against quadrature):
+  ℓ = 0.709 at 30°, 0.749 at 40°, 0.842 at 60°. Total turns are conserved,
+  so the Gold–Hoyle twist per length is `T = 2τ/(d·ℓ)` — a narrower rope is
+  more tightly wound (the §22 layer reads the same factor).
+- Nose radius of curvature `d/(1 + k²)` (d/2 for the circle) — the §17
+  standoff's `√(σ_eff·R_c)`.
+- The footprint: an observer 55° off the launch direction is crossed by the
+  circle (71 half-hour steps, default rope) and never by a 30° rope; the
+  nose crossing is the same for both (34 steps). Pinned on the committed
+  binary (`tests/flux-rope-axis.mjs`).
+
+**ABI.** `fr_set_axis_half(idx, α)` after `fr_set_rope`/`fr_push_rope` (the
+20-argument rope call is unchanged), `fr_axis_half`, `fr_axis_at(idx, t, ψ,
+which)` — the axis as it flies, for renderers — and
+`fr_axis_length_factor`. Ensemble members inherit α; it is NOT sampled (the
+§7 draw order is a determinism contract).
+
+**Approximations, stated.** α is constant with distance (real CMEs are
+deflected and over-expand low in the corona; the kernel starts at 21.5 R☉).
+The legs meet at the Sun's CENTRE along rays ±α in the axis plane — the
+real footpoints sit near the source region, a few degrees apart; inside
+21.5 R☉ the shape is a drawing convention, not a model. The §19.3 merge
+envelope (`body_circle`) and the eroded-flux integral still use the circle:
+merging is a sandbox what-if and is not combined with §23. The GLSL view
+mirrors the axis but refines ONE start by three Newton steps (display).
+
+**Where it is on.** DEFAULT OFF. The fitted presets and the shared
+provider (the scored `flux-rope-v1` ledger) keep the circle. The Solar Flux
+Rope Simulator turns it on for live and predicted CMEs with
+`α = clamp(DONKI half-angle, 20°, 80°)` (`axisHalfFromWidth` — a mapping
+chosen, not fitted, `verified: false`), behind a switch back to the circle.
+NOT SCORED: the page's P(hit) under §23 differs from the ledger's, and
+which is right is a question for a shadow lock in the daily ledger — not
+yet built.

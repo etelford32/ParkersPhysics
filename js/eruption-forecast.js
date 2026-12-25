@@ -255,9 +255,9 @@ export function planScenarioEnsemble(sources, {
  * page state depends on: this overwrites its train).
  */
 export function flyPredicted(kernel, cmes, {
-    ambientWKms = 400, members = 64, dtS = 1800, tailH = 132, seed = 1,
+    ambientWKms = 400, members = 64, dtS = 1800, tailH = 132, seed = 1, axisFromWidth = false,
 } = {}) {
-    const preset = donkiToTrainPreset(cmes, { ambientWKms });
+    const preset = donkiToTrainPreset(cmes, { ambientWKms, axisFromWidth });
     if (!preset) return { pHit: 0, p10: 0, p20: 0 };
     kernel.setRopes(preset.ropes);
     kernel.setInteraction({ enabled: true });

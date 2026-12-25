@@ -572,6 +572,43 @@ Not done, in order of value:
 5. The headline treats predicted and catalogued CMEs as independent; a
    predicted rope that catches a catalogued one is shown in the drawn future
    but not counted.
-6. The Sun in the 3-D view is still a glow at true scale (the camera stops
-   0.5 AU out); the rotating disc is the inset.
+6. ~~The Sun in the 3-D view is a glow; the rotating disc is the inset.~~
+   Done 2026-12-24 (below): the inset is gone, the Sun is a body in the scene.
+
+### 2026-12-24 (second pass) — a rope shape with a width, and the Sun in the scene
+
+Owner direction: improve the shape model itself and how it is drawn, remove
+the corner disc, show more of the Sun's behaviour on its surface.
+
+- **Spec §23, kernel v1.8** — the axis gets an angular half-width α: legs
+  leave the Sun radially at ±α (`r = d·cos(θ·90°/α)`), where the §3 circle's
+  legs always left at 90°. Default off (circle, bit-identical; all 93
+  earlier cargo tests and every node pin unchanged). On for live and
+  predicted CMEs on the live page, α from the catalogue's half-angle.
+- **The Sun is drawn in the view's shader** (`HeliosphereView.setSun`): a
+  sphere 8.6× true size (disclosed) with limb darkening, the Carrington
+  graticule and a mottle that turn with it, each region as a leading and
+  following spot with plage that glows with its CME odds and flashes at a
+  predicted launch, and a corona brighter over active regions. "Sun
+  close-up" / "Whole train" move the camera.
+- On a software renderer the raymarch is drawn at 0.6 resolution.
+
+Measured (SwiftShader, 1440×900, mocked train of 6): 302 → 412 ms/frame at
++30 h and 1003 → 1492 ms at +110 h with §23 on at full resolution; 678 ms
+at +110 h at the 0.6 scale. Unmeasured on a GPU.
+
+Owed, in order:
+
+1. **A shadow lock for §23** (`flux-rope-v1-width`, beside `flux-rope-v1`
+   as `flux-rope-v1-src` is) so the ledger says whether the width helps
+   P(hit) and arrival. Until then the page and the ledger fly two shapes.
+2. The half-angle → α mapping is the identity, clamped. DONKI's cone
+   half-angle includes the cross-section; a fitted mapping needs (1).
+3. Footpoints: the legs meet at the Sun's centre. Rooting each leg at its
+   source region (and letting the feet co-rotate) needs a model inside
+   21.5 R☉.
+4. The rope skin still shows only the sign and size of Bz. Twisted field
+   lines on the main canvas (the 3-D panel below has them) are not drawn.
+5. Coronal holes / fast streams, filaments and far-side regions are not on
+   the drawn Sun.
 
