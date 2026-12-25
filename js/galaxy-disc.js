@@ -53,7 +53,7 @@ export const DISC = Object.freeze({
     // (thin ~350, thick ~1,400 in buildGalaxy), the rest DISPLAY choices.
     vertical: Object.freeze({
         half: 5000, thinHalf: 2600,          // march bounds
-        young: 350, old: 900, hii: 160,      // exponential scale heights
+        young: 350, old: 900, hii: 260,      // exponential scale heights
         dust: 280, dustGain: 1.6,            // dust layer sigma; face-on opacity gain
         dustBase: 0.30, dustBaseScale: 20000, // smooth mid-plane dust between the arms
         bar: 700, peanut: 0.8,               // bar height and its growth toward the ends

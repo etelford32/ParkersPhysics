@@ -411,6 +411,34 @@ test('disc light: edge-on it is a lit band with a dark dust lane through it (con
     expect(clear.lane).toBeGreaterThan(a.lane * 1.5);
 });
 
+test('plasma clouds are diffuse: the Fermi lobes are a smooth glow, and the switch removes it', async ({ page }) => {
+    const errors = watchErrors(page);
+    await loadMap(page, { url: '/galactic-map.html?safeframe=0' });
+    const c = await page.evaluate(() => window.__galaxyMap.clouds());
+    expect(c.fermi && c.fermi.n, 'the lobes are cloud puffs').toBeGreaterThan(300);
+    expect(c.hii && c.hii.n, 'so are the star-forming regions').toBeGreaterThan(300);
+    // From the side, outside the disc: the northern lobe is the patch of sky
+    // above the centre.
+    await page.evaluate(() => {
+        const g = window.__galaxyMap;
+        g.controls.target.set(0, 0, 0);
+        g.camera.position.set(60000, 6000, 95000);
+        g.controls.update();
+    });
+    await page.waitForTimeout(1500);
+    const lobe = () => page.evaluate(() => window.__galaxyMap.frameStats(0.44, 0.22, 0.56, 0.40));
+    const on = await lobe();
+    await press(page, '#tog-fermi');
+    await page.waitForTimeout(300);
+    const off = await lobe();
+    console.log('MEASURE fermi lobe', JSON.stringify({ on, off }));
+    expect(on.mean - off.mean, 'the lobe adds light').toBeGreaterThan(1.5);
+    // Diffuse: most of the patch is lit, not a scatter of dots on black.
+    expect(on.lit, 'a glow covering the patch').toBeGreaterThan(0.7);
+    expect(off.lit, 'control: without the lobes the patch is mostly empty sky').toBeLessThan(0.3);
+    expect(errors).toEqual([]);
+});
+
 test('disc light: ?disclight=0 leaves the old particle-only galaxy (the A/B)', async ({ page }) => {
     await loadMap(page, { url: '/galactic-map.html?disclight=0' });
     await page.locator('#zoom-galaxy').click();

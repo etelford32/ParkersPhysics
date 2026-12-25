@@ -4564,6 +4564,26 @@ window.__galaxyMap = {
     // The disc light layer (js/galaxy-disc.js): whether it is on and its fade.
     discLight: () => ({ on: DISC_LIGHT_ON, mode: DISC_LIGHT_MODE, quality: DISC_QUALITY.name, wanted: discLightWanted, visible: galaxyDiscLight.visible,
                         fade: galaxyDiscLight.material.uniforms.uFade.value }),
+    // The diffuse gas / plasma layers (cloudPoints): how many puffs each holds.
+    clouds: () => ({
+        fermi: fermiBubbles.children[0]?.userData.cloud || null,
+        hii: galaxyHII.userData.cloud || null,
+    }),
+    // Mean brightness (0-255) and lit share of a canvas rectangle given in
+    // fractions of the canvas, read from a frame rendered for the read.
+    frameStats: (x0, y0, x1, y1) => {
+        if (discLightRT) discLightRT.render();
+        renderer.render(scene, camera);
+        const gl = renderer.getContext();
+        const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+        const x = Math.round(x0 * W), w = Math.max(1, Math.round((x1 - x0) * W));
+        const h = Math.max(1, Math.round((y1 - y0) * H)), y = H - Math.round(y0 * H) - h;
+        const px = new Uint8Array(w * h * 4);
+        gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        let sum = 0, lit = 0;
+        for (let i = 0; i < px.length; i += 4) { const v = (px[i] + px[i + 1] + px[i + 2]) / 3; sum += v; if (v > 6) lit++; }
+        return { mean: sum / (w * h), lit: lit / (w * h) };
+    },
     // Test hooks for the disc volume: scale its dust (1 = the model), and read
     // the reduced-resolution target back as mean brightness per row, top row
     // first (null on the full-resolution rung, which has no target).
@@ -5053,7 +5073,18 @@ function buildGalaxy() {
         colors[idx*3]   = bright * fade * Math.max(0, Math.min(1.4, tR));
         colors[idx*3+1] = bright * fade * Math.max(0, Math.min(1.4, tG));
         colors[idx*3+2] = bright * fade * Math.max(0, Math.min(1.4, tB));
-        sizes[idx] = 50 + Math.random() * 160;
+        // Luminosity class in [0, 1]: most stars faint, a few per cent bright
+        // (a steep power law). Faint ones are dimmer as well as smaller, and
+        // the bright ones lean to their population's colour — blue-white on
+        // the arm ridges, orange in the bulge and thick disc.
+        // (crowded bulge and bar: bright stars held smaller, or they merge)
+        const lumC = Math.pow(Math.random(), 36) * Math.min(1, 0.3 + r2 / 12000);
+        const dimF = 0.66 + 0.34 * lumC + (lumC > 0.35 ? 0.12 : 0);
+        const hot = lumC > 0.35 ? (cTone > 0.2 ? 1 : (cTone < 0 ? -1 : 0)) : 0;
+        colors[idx*3]   *= dimF * (hot > 0 ? 0.86 : (hot < 0 ? 1.12 : 1));
+        colors[idx*3+1] *= dimF * (hot < 0 ? 0.90 : 1);
+        colors[idx*3+2] *= dimF * (hot > 0 ? 1.18 : (hot < 0 ? 0.70 : 1));
+        sizes[idx] = lumC;
         idx++;
     }
 
@@ -5072,21 +5103,29 @@ function buildGalaxy() {
         vertexShader: `
             attribute float size;
             varying vec3 vCol;
+            varying float vBig;
             uniform float uScale;
             void main() {
                 vCol = color;
                 vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = size * uScale / -mvp.z;
-                gl_PointSize = clamp(gl_PointSize, 0.3, 4.0);
+                // size is the luminosity class: 1 px for the faint crowd up
+                // to ~4.5 px for the brightest, a little larger close up
+                float near = clamp(40000.0 / max(-mvp.z, 1.0), 1.0, 1.6);
+                gl_PointSize = (1.0 + 3.6 * size) * uScale * near;
+                vBig = smoothstep(1.6, 3.0, gl_PointSize);
                 gl_Position = projectionMatrix * mvp;
             }
         `,
         fragmentShader: `
             varying vec3 vCol;
+            varying float vBig;
             void main() {
                 float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = 1.0 - smoothstep(0.4, 1.0, d);
-                gl_FragColor = vec4(vCol, a * 0.75);
+                // small points: a plain soft dot; large ones: a tight core
+                // in a faint halo, so a bright star is a point with a glow
+                float dot1 = 1.0 - smoothstep(0.4, 1.0, d);
+                float star = exp(-9.0 * d * d) + 0.22 * (1.0 - smoothstep(0.0, 1.0, d));
+                gl_FragColor = vec4(vCol, mix(dot1 * 0.75, min(star, 1.0), vBig));
             }
         `,
     });
@@ -5392,11 +5431,13 @@ const galaxyHII = (function buildHIIRegions() {
     const ARM_STARTS  = [0.0, Math.PI/2, Math.PI, 3*Math.PI/2];
     const ORION_OFF   = -(Math.PI + 10.252 - 2*Math.PI);
 
-    const N = 140;
+    // Each region is a small cluster of overlapping puffs (a bright core and
+    // fainter, wider outskirts), so it reads as glowing gas, not a disc.
+    const REGIONS = 140, PUFFS = 4, N = REGIONS * PUFFS;
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
     const sz  = new Float32Array(N);
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < REGIONS; i++) {
         const arm = Math.floor(Math.random() * 4);
         // Arm ridges between 4 kly (post-bar) and 35 kly (outer SF rim)
         const winding = 1.0 + Math.random() * (MAX_WINDING - 2.5);
@@ -5405,46 +5446,27 @@ const galaxyHII = (function buildHIIRegions() {
         let startAngle = ARM_STARTS[arm];
         if (arm === 2) startAngle += ORION_OFF;
         const angle = startAngle + winding + (Math.random() - 0.5) * 0.04;
-        pos[i*3]   = r * Math.cos(angle) + (Math.random() - 0.5) * 220;
-        pos[i*3+1] = (Math.random() - 0.5) * 160;     // hugs galactic plane
-        pos[i*3+2] = r * Math.sin(angle) + (Math.random() - 0.5) * 220;
-        // Magenta/pink emission tint with slight variation
-        col[i*3]   = 0.95 + Math.random() * 0.05;
-        col[i*3+1] = 0.30 + Math.random() * 0.18;
-        col[i*3+2] = 0.55 + Math.random() * 0.20;
-        sz[i]      = 600 + Math.random() * 1100;
+        const cx = r * Math.cos(angle) + (Math.random() - 0.5) * 220;
+        const cy = (Math.random() - 0.5) * 160;     // hugs galactic plane
+        const cz = r * Math.sin(angle) + (Math.random() - 0.5) * 220;
+        const scale = 0.6 + Math.random() * 1.1;    // region to region
+        const warm = Math.random();
+        for (let p = 0; p < PUFFS; p++) {
+            const q = i * PUFFS + p;
+            const spread = p === 0 ? 0 : 300 * scale;
+            pos[q*3]   = cx + (Math.random() - 0.5) * spread;
+            pos[q*3+1] = cy + (Math.random() - 0.5) * spread * 0.4;
+            pos[q*3+2] = cz + (Math.random() - 0.5) * spread;
+            // core: small and bright; outskirts: wide and faint
+            const core = p === 0;
+            const lum = core ? 1.0 : 0.38;
+            col[q*3]   = (0.95 + warm * 0.05) * lum;
+            col[q*3+1] = (0.30 + warm * 0.18) * lum;
+            col[q*3+2] = (0.55 + (1 - warm) * 0.20) * lum;
+            sz[q]      = (core ? 380 : 700 + Math.random() * 600) * scale;
+        }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
-    const mat = new THREE.ShaderMaterial({
-        vertexColors: true, transparent: true, depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        uniforms: { uScale: { value: renderer.getPixelRatio() } },
-        vertexShader: `
-            attribute float size;
-            varying vec3 vCol;
-            uniform float uScale;
-            void main() {
-                vCol = color;
-                vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = size * uScale / -mvp.z;
-                gl_PointSize = clamp(gl_PointSize, 1.0, 26.0);
-                gl_Position = projectionMatrix * mvp;
-            }
-        `,
-        fragmentShader: `
-            varying vec3 vCol;
-            void main() {
-                float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = 1.0 - smoothstep(0.0, 1.0, d);
-                a = pow(a, 1.7);
-                gl_FragColor = vec4(vCol, a * 0.55);
-            }
-        `,
-    });
-    const pts = new THREE.Points(geo, mat);
+    const pts = cloudPoints(pos, col, sz, { alpha: 0.085, maxPx: 200 });
     scene.add(pts);
     return pts;
 })();
@@ -5519,125 +5541,36 @@ const fermiBubbles = (function buildFermiBubbles() {
     const BUBBLE_H   = 25000;   // half-height (ly) — real ~10–12 kpc
     const BUBBLE_W   = 14000;   // half-width
 
-    // Render the lobes as VOLUMETRIC POINT CLOUDS shaped into a real hourglass
-    // profile (narrow at GC, wide at the lobe top, tapering to a soft cap).
-    // No more glossy additive shell-spheres — those read as flat purple orbs
-    // when the camera is above/below the disk.
-    {
-        const N = isMobile ? 1400 : 2800;
-        const pos = new Float32Array(N * 3);
-        const col = new Float32Array(N * 3);
-        const sz  = new Float32Array(N);
-        let idx = 0;
-        for (let i = 0; i < N; i++) {
-            const sign = Math.random() < 0.5 ? 1 : -1;
-            // Vertical parameter: 0 at the GC waist, 1 at the lobe tip
-            const u = Math.pow(Math.random(), 0.85);
-            // Hourglass radial profile — narrow waist (3 kly) → wide
-            // shoulder (BUBBLE_W) → soft taper to ~0.55·W at tip.
-            const radial =
-                3000 + (BUBBLE_W - 3000) * Math.sin(u * Math.PI * 0.92);
-            const theta = Math.random() * Math.PI * 2;
-            // Sample slightly inside the surface (~thickness 18%)
-            const t = 0.82 + Math.random() * 0.18;
-            const r = radial * t;
-            pos[idx*3]   = r * Math.cos(theta);
-            pos[idx*3+1] = sign * (1500 + u * (BUBBLE_H - 1500));
-            pos[idx*3+2] = r * Math.sin(theta);
-            // Color: warm violet near the disk → cooler magenta toward tip
-            const tone = 0.4 + 0.6 * (1 - u);
-            col[idx*3]   = (0.55 + 0.30 * (1 - u)) * tone;
-            col[idx*3+1] = (0.30 + 0.10 * (1 - u)) * tone;
-            col[idx*3+2] = (0.85 + 0.10 * u)       * tone;
-            sz[idx]      = 200 + Math.random() * 280;
-            idx++;
-        }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-        geo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
-        const mat = new THREE.ShaderMaterial({
-            vertexColors: true, transparent: true, depthWrite: false,
-            blending: THREE.AdditiveBlending,
-            uniforms: { uScale: { value: renderer.getPixelRatio() } },
-            vertexShader: `
-                attribute float size;
-                varying vec3 vCol;
-                uniform float uScale;
-                void main() {
-                    vCol = color;
-                    vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                    gl_PointSize = size * uScale / -mvp.z;
-                    gl_PointSize = clamp(gl_PointSize, 0.5, 14.0);
-                    gl_Position = projectionMatrix * mvp;
-                }
-            `,
-            fragmentShader: `
-                varying vec3 vCol;
-                void main() {
-                    float d = length(gl_PointCoord - 0.5) * 2.0;
-                    float a = 1.0 - smoothstep(0.0, 1.0, d);
-                    a = pow(a, 1.8);
-                    gl_FragColor = vec4(vCol, a * 0.45);
-                }
-            `,
-        });
-        group.add(new THREE.Points(geo, mat));
-    }
-
-    // Filament wisps along the bubble walls — stochastic vertical streaks
-    const N = isMobile ? 160 : 320;
+    // The lobes are hot, thin plasma: a smooth glow with a slightly brighter
+    // wall, not a surface. Each lobe is a few hundred wide overlapping puffs
+    // filling an hourglass (narrow at the centre, widest two thirds up, a
+    // soft cap), denser toward the wall so the limb is brighter than the
+    // middle, as in the gamma-ray maps. The clumping is invented.
+    const N = isMobile ? 520 : 900;
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
     const sz  = new Float32Array(N);
     for (let i = 0; i < N; i++) {
-        const sign = Math.random() < 0.5 ? 1 : -1;
-        // sample on the lobe surface (parametric ellipsoid)
-        const u = Math.random();
-        const v = Math.random() * Math.PI * 2;
-        const phi = u * Math.PI;     // 0..π
-        const r = BUBBLE_W * Math.sin(phi) * (0.85 + Math.random() * 0.25);
-        const y = BUBBLE_H * Math.cos(phi);
-        pos[i*3]   = r * Math.cos(v);
-        pos[i*3+1] = sign * (y + (sign > 0 ? BUBBLE_H * 0.3 : -BUBBLE_H * 0.3));
-        pos[i*3+2] = r * Math.sin(v);
-        const tint = 0.7 + Math.random() * 0.3;
-        col[i*3]   = 0.62 * tint;
-        col[i*3+1] = 0.45 * tint;
-        col[i*3+2] = 0.95 * tint;
-        sz[i]      = 320 + Math.random() * 480;
+        const sign = i % 2 ? 1 : -1;
+        // 0 at the waist, 1 at the lobe's tip
+        const u = Math.pow(Math.random(), 0.8);
+        const radial = 2600 + (BUBBLE_W - 2600) * Math.sin(u * Math.PI * 0.90);
+        const theta = Math.random() * Math.PI * 2;
+        // 60 % in the wall, 40 % through the interior
+        const t = Math.random() < 0.6 ? 0.78 + Math.random() * 0.22 : Math.sqrt(Math.random()) * 0.8;
+        const r = radial * t;
+        pos[i*3]   = r * Math.cos(theta);
+        pos[i*3+1] = sign * (1200 + u * (BUBBLE_H - 1200));
+        pos[i*3+2] = r * Math.sin(theta);
+        // warm violet near the disc, cooler and fainter toward the tip
+        const tone = 0.45 + 0.55 * (1 - u);
+        col[i*3]   = (0.56 + 0.26 * (1 - u)) * tone;
+        col[i*3+1] = (0.32 + 0.10 * (1 - u)) * tone;
+        col[i*3+2] = (0.88 + 0.08 * u)       * tone;
+        sz[i]      = (6000 + Math.random() * 6000) * (0.55 + 0.45 * radial / BUBBLE_W);
     }
-    const fGeo = new THREE.BufferGeometry();
-    fGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    fGeo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    fGeo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
-    const fMat = new THREE.ShaderMaterial({
-        vertexColors: true, transparent: true, depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        uniforms: { uScale: { value: renderer.getPixelRatio() } },
-        vertexShader: `
-            attribute float size;
-            varying vec3 vCol;
-            uniform float uScale;
-            void main() {
-                vCol = color;
-                vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = size * uScale / -mvp.z;
-                gl_PointSize = clamp(gl_PointSize, 1.0, 18.0);
-                gl_Position = projectionMatrix * mvp;
-            }
-        `,
-        fragmentShader: `
-            varying vec3 vCol;
-            void main() {
-                float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = 1.0 - smoothstep(0.0, 1.0, d);
-                a = pow(a, 1.8);
-                gl_FragColor = vec4(vCol, a * 0.55);
-            }
-        `,
-    });
-    group.add(new THREE.Points(fGeo, fMat));
+    // (near fade is wide: from inside a lobe the plasma must not veil the disc)
+    group.add(cloudPoints(pos, col, sz, { alpha: 0.016, maxPx: 240, near: [1.5, 5.0] }));
 
     scene.add(group);
     return group;
@@ -5763,6 +5696,68 @@ const galacticWarp = (function buildGalacticWarp() {
 // tens of pixels wide on screen (seen at Sirius and at Sgr A*). softPoints
 // gives it a round soft-edged sprite and a ceiling in pixels.
 let _softDot = null;
+// DIFFUSE CLOUDS — gas and plasma drawn as soft Gaussian puffs at their TRUE
+// projected size (size = diameter in ly), so a cloud is a glow that grows as
+// the camera nears it, never a dot. A puff smaller than minPx is drawn at
+// minPx and dimmed by the area ratio (its light is conserved); one larger
+// than maxPx (or the GPU's point-size limit) is drawn at the limit; a puff
+// the camera is inside fades out instead of filling the screen.
+// These layers used size * pixelRatio / distance, which is a fraction of a
+// pixel at every zoom: each "cloud" was a 1 px dot.
+function cloudPoints(pos, col, sz, { alpha = 0.1, maxPx = 220, minPx = 2, near = [0.5, 2.2] } = {}) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
+    const gl = renderer.getContext();
+    const lim = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
+    const cap = Math.max(8, Math.min(maxPx * renderer.getPixelRatio(), (lim && lim[1]) || 64));
+    const mat = new THREE.ShaderMaterial({
+        vertexColors: true, transparent: true, depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uHalfH: { value: 400 }, uAlpha: { value: alpha }, uMaxPx: { value: cap }, uMinPx: { value: minPx },
+                    uNear: { value: new THREE.Vector2(near[0], near[1]) } },
+        vertexShader: `
+            attribute float size;
+            varying vec3 vCol;
+            varying float vA;
+            uniform float uHalfH;
+            uniform float uMaxPx;
+            uniform float uMinPx;
+            uniform vec2 uNear;
+            void main() {
+                vCol = color;
+                vec4 mv = modelViewMatrix * vec4(position, 1.0);
+                float dist = max(-mv.z, 1.0);
+                float px = size * projectionMatrix[1][1] * uHalfH / dist;
+                float k = smoothstep(uNear.x, uNear.y, dist / size);
+                if (px < uMinPx) { k *= (px / uMinPx) * (px / uMinPx); px = uMinPx; }
+                gl_PointSize = min(px, uMaxPx);
+                vA = k;
+                gl_Position = projectionMatrix * mv;
+            }
+        `,
+        fragmentShader: `
+            varying vec3 vCol;
+            varying float vA;
+            uniform float uAlpha;
+            void main() {
+                vec2 q = gl_PointCoord * 2.0 - 1.0;
+                float d2 = dot(q, q);
+                if (d2 > 1.0) discard;
+                float a = (exp(-3.2 * d2) - 0.0408) / 0.9592;
+                gl_FragColor = vec4(vCol, a * vA * uAlpha);
+            }
+        `,
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    const _sz = new THREE.Vector2();
+    pts.onBeforeRender = (r) => { r.getDrawingBufferSize(_sz); mat.uniforms.uHalfH.value = _sz.y / 2; };
+    pts.userData.cloud = { n: sz.length, alpha };
+    return pts;
+}
+
 function softPoints(mat, maxPx) {
     if (!_softDot) {
         const c = document.createElement('canvas');
@@ -7153,12 +7148,17 @@ function makeGalaxySpriteCanvas(type, colorHex) {
     } else if (type === 'irregular') {
         // Blob of bright clumps — star-forming regions
         ctx.save(); ctx.translate(cx, cx);
-        const clumps = [[0,0,36,0.55],[28,-15,18,0.4],[-20,20,22,0.38],
-                        [15,25,14,0.3],[-30,-10,12,0.28],[10,-30,10,0.25]];
+        // a wide faint envelope, then soft overlapping clumps: a cloud of
+        // stars and gas with no edge and no saturated core
+        const clumps = [[0,0,104,0.10],[4,-2,58,0.16],
+                        [0,0,40,0.22],[28,-15,26,0.16],[-20,20,30,0.15],
+                        [15,25,22,0.12],[-30,-10,20,0.11],[10,-30,18,0.10],
+                        [-44,26,24,0.07],[46,12,26,0.07],[-8,-48,22,0.06]];
         clumps.forEach(([x,y,rad,op]) => {
             const cg = ctx.createRadialGradient(x,y,0, x,y,rad);
             cg.addColorStop(0,   `rgba(${r},${g},${b},${op})`);
-            cg.addColorStop(0.6, `rgba(${r},${g},${b},${(op*0.3).toFixed(3)})`);
+            cg.addColorStop(0.5, `rgba(${r},${g},${b},${(op*0.42).toFixed(3)})`);
+            cg.addColorStop(0.8, `rgba(${r},${g},${b},${(op*0.10).toFixed(3)})`);
             cg.addColorStop(1,   `rgba(${r},${g},${b},0.0)`);
             ctx.fillStyle = cg;
             ctx.beginPath(); ctx.arc(x,y,rad,0,Math.PI*2); ctx.fill();
@@ -7769,9 +7769,13 @@ CATALOG.forEach(s => {
     const gctx = glowCanvas.getContext('2d');
     const grad = gctx.createRadialGradient(64, 64, 0, 64, 64, 64);
     const rgb  = hexToRgb(s.glowColor ?? s.color);
-    grad.addColorStop(0,   `rgba(${rgb.r},${rgb.g},${rgb.b},1.0)`);
-    grad.addColorStop(0.25,`rgba(${rgb.r},${rgb.g},${rgb.b},0.6)`);
-    grad.addColorStop(0.6, `rgba(${rgb.r},${rgb.g},${rgb.b},0.15)`);
+    // A galaxy's glow is a diffuse haze round its sprite (a star's is a hard
+    // bright core): at full strength it drew every dwarf galaxy as a
+    // saturated white ball.
+    const gk = s.isIntergalactic ? [0.50, 0.24, 0.07] : [1.0, 0.6, 0.15];
+    grad.addColorStop(0,   `rgba(${rgb.r},${rgb.g},${rgb.b},${gk[0]})`);
+    grad.addColorStop(0.25,`rgba(${rgb.r},${rgb.g},${rgb.b},${gk[1]})`);
+    grad.addColorStop(0.6, `rgba(${rgb.r},${rgb.g},${rgb.b},${gk[2]})`);
     grad.addColorStop(1,   `rgba(${rgb.r},${rgb.g},${rgb.b},0.0)`);
     gctx.fillStyle = grad;
     gctx.fillRect(0, 0, 128, 128);
@@ -8382,31 +8386,27 @@ function updateSstarPositions(dt) {
         }
     }
 
-    // Scatter particles slightly perpendicular to path (stream has width)
-    const positions = new Float32Array(streamPts.length * 3);
-    const colors    = new Float32Array(streamPts.length * 3);
+    // Neutral and ionised gas: a diffuse ribbon. Three puffs per path point,
+    // scattered across the stream's width, fading toward the tail.
+    const PER = 3, M = streamPts.length * PER;
+    const positions = new Float32Array(M * 3);
+    const colors    = new Float32Array(M * 3);
+    const sizes     = new Float32Array(M);
     streamPts.forEach((p, i) => {
-        const jitter = 2000;
-        positions[i*3]   = p.x + (Math.random()-0.5) * jitter;
-        positions[i*3+1] = p.y + (Math.random()-0.5) * jitter * 0.4;
-        positions[i*3+2] = p.z + (Math.random()-0.5) * jitter;
-        // Color fades from LMC-blue near clouds to pale toward tail
         const fade = 1 - i / streamPts.length;
-        colors[i*3]   = 0.5 + fade * 0.4;
-        colors[i*3+1] = 0.6 + fade * 0.3;
-        colors[i*3+2] = 0.8 + fade * 0.2;
+        for (let k = 0; k < PER; k++) {
+            const q = i * PER + k, jitter = 2600;
+            positions[q*3]   = p.x + (Math.random()-0.5) * jitter;
+            positions[q*3+1] = p.y + (Math.random()-0.5) * jitter * 0.5;
+            positions[q*3+2] = p.z + (Math.random()-0.5) * jitter;
+            const lum = 0.35 + 0.65 * fade;
+            colors[q*3]   = (0.5 + fade * 0.4) * lum;
+            colors[q*3+1] = (0.6 + fade * 0.3) * lum;
+            colors[q*3+2] = (0.8 + fade * 0.2) * lum;
+            sizes[q] = 4200 + Math.random() * 4200;
+        }
     });
-
-    const streamGeo = new THREE.BufferGeometry();
-    streamGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    streamGeo.setAttribute('color',    new THREE.BufferAttribute(colors, 3));
-    const streamMat = softPoints(new THREE.PointsMaterial({
-        size: 800, vertexColors: true,
-        transparent: true, opacity: 0.28,
-        depthWrite: false, blending: THREE.AdditiveBlending,
-        sizeAttenuation: true,
-    }), 10);
-    scene.add(new THREE.Points(streamGeo, streamMat));
+    scene.add(cloudPoints(positions, colors, sizes, { alpha: 0.013, maxPx: 160 }));
 })();
 
 // ══════════════════════════════════════════════════════════════════════════
