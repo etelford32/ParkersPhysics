@@ -1025,14 +1025,80 @@ body.theme-light .layer-tools {
 /* Camera modes (js/earth-camera-modes.js, plan 1.3): Orbit · Map · Fly + a compass. */
 #ev-cam-mode { display:flex; gap:3px; margin-top:6px; align-items:center; }
 #ev-cam-mode button {
-    flex:1; height:24px; padding:0 6px; border-radius:6px; cursor:pointer; font:inherit; font-size:10.5px;
+    flex:1 1 0; min-width:0; height:24px; padding:0 3px; border-radius:6px; cursor:pointer; font:inherit; font-size:10.5px;
     color:var(--c-text-muted); background:rgba(255,255,255,.04); border:1px solid var(--c-border, rgba(255,255,255,.12));
 }
 #ev-cam-mode button[aria-pressed="true"] { color:var(--c-text-primary); border-color:var(--c-accent-border-hi); background:rgba(var(--c-accent-rgb), .16); font-weight:600; }
-#ev-cam-mode #ev-cam-north { flex:0 0 26px; padding:0; }
+#ev-cam-mode #ev-cam-north { flex:0 0 24px; padding:0; }
 #ev-cam-mode #ev-cam-north[hidden] { display:none; }
 #ev-cam-hint { font-size:9.5px; color:var(--c-text-muted); margin-top:3px; line-height:1.4; }
 #ev-cam-hint:empty { display:none; }
+/* The gimbal instrument (js/earth-gimbal.js): a 3-D attitude ball standing by itself
+   in the lower-left corner of the stage. It is drawn on the dark of space whatever the
+   page theme, so its colours are its own. Dim until the Gimbal camera drives; touching
+   it takes the camera. */
+#ev-gimbal {
+    /* left: the lower-left corner of the FREE stage — --ev-gm-left is measured (_gmPlace)
+       so the instrument stands beside an open left-hand panel, never under one. */
+    position:absolute; left:var(--ev-gm-left, 14px); bottom:46px; z-index:56;   /* 46: the stage runs 32 px under the fold */
+    display:grid; grid-template-columns:132px 88px; column-gap:8px; align-items:center;
+    color:#cfe6ff; font:500 9.5px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing:.06em;
+    user-select:none; -webkit-user-select:none; opacity:.5; transition:opacity .25s, left .25s;
+}
+#ev-gimbal:hover, #ev-gimbal:focus-within, #ev-gimbal[data-live="true"] { opacity:1; }
+#ev-gm-ball { display:block; width:132px; height:132px; cursor:grab; touch-action:none; border-radius:50%; outline:none; }
+#ev-gm-ball:active { cursor:grabbing; }
+#ev-gm-ball:focus-visible { box-shadow:0 0 0 1px rgba(120,200,255,.7); }
+#ev-gimbal .gm-side { min-width:0; }
+#ev-gm-read { display:grid; grid-template-columns:auto 1fr; gap:0 6px; margin:0; text-shadow:0 1px 3px #000, 0 0 6px #000; font-variant-numeric:tabular-nums; }
+#ev-gm-read dt { color:rgba(170,205,240,.8); }
+#ev-gm-read dd { margin:0; text-align:right; white-space:nowrap; }
+#ev-gimbal .gm-btns { display:flex; justify-content:space-between; margin:3px 4px 0; }
+#ev-gimbal .gm-btns button {
+    width:19px; height:19px; padding:0; border-radius:50%; cursor:pointer; color:inherit;
+    background:rgba(6,12,26,.55); border:1px solid rgba(140,190,255,.22);
+    display:grid; place-items:center; backdrop-filter:blur(4px);
+}
+#ev-gimbal .gm-btns button:hover, #ev-gimbal .gm-btns button:focus-visible { border-color:rgba(140,210,255,.85); color:#fff; outline:none; }
+#ev-gimbal .gm-btns svg { width:11px; height:11px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
+#ev-gimbal .gm-move { margin-top:4px; }
+#ev-gimbal .gm-aux { display:flex; gap:4px; align-self:start; margin-top:3px; }
+#ev-gimbal .gm-aux button {
+    height:19px; min-width:19px; padding:0 6px; border-radius:10px; cursor:pointer; color:inherit; font:inherit; letter-spacing:.08em;
+    background:rgba(6,12,26,.55); border:1px solid rgba(140,190,255,.22); backdrop-filter:blur(4px);
+}
+#ev-gimbal .gm-aux button:hover, #ev-gimbal .gm-aux button:focus-visible, #ev-gimbal .gm-aux button[aria-expanded="true"] { border-color:rgba(140,210,255,.85); color:#fff; outline:none; }
+#ev-gimbal .gm-move button { touch-action:none; }
+#ev-gimbal .gm-move button[data-held] { border-color:#ffd27a; color:#ffd27a; }
+#ev-gm-help {
+    position:absolute; left:0; bottom:calc(100% + 8px); width:300px; padding:9px 11px; border-radius:8px;
+    background:rgba(5,10,22,.86); border:1px solid rgba(140,190,255,.25); backdrop-filter:blur(8px);
+    font:400 10.5px/1.45 system-ui, sans-serif; letter-spacing:0;
+}
+#ev-gm-help[hidden] { display:none; }
+/* Open, the list stands over the draggable panels (their raised band tops out at 89). */
+#ev-gimbal:has(#ev-gm-help:not([hidden])) { z-index:92; }
+#ev-gm-help dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:2px 9px; }
+#ev-gm-help dt { color:#fff; white-space:nowrap; }
+#ev-gm-help dd { margin:0; color:rgba(200,220,245,.82); }
+#ev-gm-lens { display:block; width:100%; margin:5px 0 0; height:12px; opacity:.8; -webkit-appearance:none; appearance:none; background:transparent; cursor:pointer; }
+#ev-gm-lens::-webkit-slider-runnable-track { height:1px; background:rgba(150,205,255,.55); }
+#ev-gm-lens::-moz-range-track { height:1px; background:rgba(150,205,255,.55); }
+#ev-gm-lens::-webkit-slider-thumb { -webkit-appearance:none; width:7px; height:7px; margin-top:-3px; border-radius:50%; background:#cfe6ff; border:0; }
+#ev-gm-lens::-moz-range-thumb { width:7px; height:7px; border-radius:50%; background:#cfe6ff; border:0; }
+#ev-gm-lens:hover, #ev-gm-lens:focus { opacity:1; }
+@media (pointer:coarse) {
+    #ev-gimbal .gm-btns button { width:22px; height:22px; margin:0 -1.5px; }
+    #ev-gimbal .gm-aux button { height:22px; }
+    #ev-gm-lens { height:22px; }
+}
+@media (max-width:768px) {
+    /* Phones: only while the Gimbal camera drives, above the toolbar; the ball and its keys alone. */
+    #ev-gimbal { left:8px; bottom:calc(var(--ev-sheet-bottom, 56px) + 8px); grid-template-columns:132px; }
+    body:not([data-ev-cam="free"]) #ev-gimbal { display:none; }
+    #ev-gimbal .gm-side, #ev-gimbal .gm-aux button[data-gm] { display:none; }
+    #ev-gm-help { width:min(300px, calc(100vw - 16px)); }
+}
 #ev-lod { margin-top:5px; font-size:9.5px; line-height:1.45; color:var(--c-text-muted); }
 #ev-lod-line { display:flex; gap:6px; align-items:baseline; min-width:0; }
 #ev-lod-tier { color:var(--c-text-primary); font-weight:600; white-space:nowrap; }
@@ -3185,6 +3251,53 @@ import './js/telemetry.js';
 
 <!-- ─── App ──────────────────────────────────────────────────── -->
 <div id="app">
+    <!-- The gimbal instrument (js/earth-gimbal.js): an attitude ball — the sky sphere round
+         the camera with the direction it looks at the centre. It computes nothing; every
+         control calls the kernel. Touching it takes the Gimbal camera. -->
+    <div id="ev-gimbal" data-live="false" role="group" aria-label="Camera gimbal">
+        <canvas id="ev-gm-ball" width="132" height="132" role="slider" tabindex="0" aria-label="View direction" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"
+                title="Camera gimbal — drag to turn and tilt the view, scroll to zoom, double-click for north up"></canvas>
+        <div class="gm-side">
+            <dl id="ev-gm-read" aria-live="off"></dl>
+            <input type="range" id="ev-gm-lens" min="12" max="90" step="1" value="40" aria-label="Lens: field of view in degrees" title="Lens (Alt-wheel, [ ])">
+        </div>
+        <div class="gm-btns">
+            <button type="button" data-gm="down" aria-label="Look straight down" title="Look straight down (T)"><svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.2"/><circle cx="6" cy="6" r=".8"/></svg></button>
+            <button type="button" data-gm="horizon" aria-label="Level on the horizon" title="Level on the horizon (H)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6H11M3.2 3.6A4.2 4.2 0 0 1 8.8 3.6"/></svg></button>
+            <button type="button" data-gm="sky" aria-label="Look up at the sky" title="Look up at the sky (U)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 6.2 6 3.2 9 6.2M6 3.4V10"/></svg></button>
+            <button type="button" data-gm="ground" aria-label="Come down to the ground" title="Come down to the ground and look along the horizon (G)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 5 6 8 9 5M6 1.6V7.8M1.5 10.4H10.5"/></svg></button>
+            <button type="button" data-gm="out" aria-label="Zoom out" title="Zoom out (−)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6H9.5"/></svg></button>
+            <button type="button" data-gm="in" aria-label="Zoom in" title="Zoom in (+)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6H9.5M6 2.5V9.5"/></svg></button>
+        </div>
+        <div class="gm-aux">
+            <button type="button" data-gm="north" title="Turn north up (double-click the ball)">N</button>
+            <button type="button" id="ev-gm-exit" title="Back to the orbit camera (Esc)">ORBIT</button>
+            <button type="button" id="ev-gm-help-btn" aria-expanded="false" aria-controls="ev-gm-help" title="All the controls">?</button>
+        </div>
+        <div class="gm-btns gm-move" role="group" aria-label="Move — hold a key">
+            <button type="button" data-hold="a" aria-label="Move left" title="Hold: move left (A)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6 7.5 9.5"/></svg></button>
+            <button type="button" data-hold="w" aria-label="Move forward" title="Hold: move forward (W)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5 6 4 9.5 7.5"/></svg></button>
+            <button type="button" data-hold="s" aria-label="Move back" title="Hold: move back (S)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8 9.5 4.5"/></svg></button>
+            <button type="button" data-hold="d" aria-label="Move right" title="Hold: move right (D)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6 4.5 9.5"/></svg></button>
+            <button type="button" data-hold="e" aria-label="Climb" title="Hold: climb (E)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 5 6 2 9 5M6 2.2V8M2 10.4H10"/></svg></button>
+            <button type="button" data-hold="q" aria-label="Descend" title="Hold: descend (Q)"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 5.4 6 8.4 9 5.4M6 2V8.2M2 10.4H10"/></svg></button>
+        </div>
+        <div id="ev-gm-help" hidden>
+            <dl>
+                <dt>Drag the view</dt><dd>pan — the ground you grab follows the pointer</dd>
+                <dt>Right-drag · Ctrl-drag</dt><dd>turn and tilt about the ground under the pointer</dd>
+                <dt>Shift-drag · drag on the sky</dt><dd>look around from where you are</dd>
+                <dt>Wheel · double-click</dt><dd>zoom toward the pointer</dd>
+                <dt>Alt-wheel · [ ]</dt><dd>lens</dd>
+                <dt>W A S D · Q E</dt><dd>move along the ground · down / up (Shift ×3)</dd>
+                <dt>Arrows</dt><dd>turn and tilt the head</dd>
+                <dt>T H U G</dt><dd>down · level · sky · ground</dd>
+                <dt>Two fingers</dt><dd>pinch to zoom, twist to turn, drag both to tilt</dd>
+                <dt>The ball</dt><dd>drag to turn and tilt · scroll to zoom</dd>
+                <dt>Esc</dt><dd>back to the orbit camera</dd>
+            </dl>
+        </div>
+    </div>
     <div id="scroll-hint">
         <span>scroll for more</span>
         <svg width="18" height="10" viewBox="0 0 18 10" fill="none">
@@ -3361,6 +3474,7 @@ import './js/telemetry.js';
                     <button type="button" data-mode="orbit" aria-pressed="true" title="Orbit the globe (Esc)">Orbit</button>
                     <button type="button" data-mode="map" aria-pressed="false" title="Look straight down: drag to pan, wheel to zoom toward the pointer. Two wheel pushes at the closest orbit also land here.">Map</button>
                     <button type="button" data-mode="fly" aria-pressed="false" title="Fly over the ground: W A S D move, Q E down / up, drag to look around">Fly</button>
+                    <button type="button" data-mode="free" aria-pressed="false" title="Gimbal: one camera with every control — pan, turn and tilt about the ground, look up at the sky, zoom toward the pointer, change the lens">Gimbal</button>
                     <button type="button" id="ev-cam-north" hidden aria-label="Turn north up" title="North up">N↑</button>
                 </div>
                 <div id="ev-cam-hint" aria-live="polite"></div>
@@ -4767,6 +4881,7 @@ import { makeWeatherFlowForecasters, WindAdvectionRK2Forecaster,
 import { FocusFootprint }        from './js/focus-footprint.js';
 import { EarthTerrainPatch }     from './js/earth-terrain-patch.js';
 import * as CamModes            from './js/earth-camera-modes.js';
+import * as Gimbal              from './js/earth-gimbal.js';
 import { EarthDemSource }        from './js/earth-dem-inset.js';
 import { GLO30_ATTRIBUTION }     from './js/glo30.js';
 import { WC_ATTRIBUTION }        from './js/worldcover.js';
@@ -17522,6 +17637,9 @@ function _animateFrame() {
     // A ground camera (Map / Fly) drives the camera itself; the orbit rig rests.
     if (_camMode === 'orbit') { controls.update(); _holdZoomAnchor(); }
     else _cameraModeFrame(dt);
+    // The gimbal instrument follows whichever camera drives (guarded: this loop's
+    // first frame runs above the instrument's own declarations).
+    if (_camMode !== 'free') { try { _gmSyncDial(false); } catch {} }
 
     // Hard radial floor. With the orbit pivot eased off-centre at high zoom
     // (horizon tilt), OrbitControls' radius clamp bounds distance-to-TARGET,
@@ -17698,8 +17816,466 @@ const _CM_HINT = {
     orbit: '',
     map: 'Map · drag to pan · wheel zooms toward the pointer · two pushes out at the top, or Esc, return to the globe',
     fly: 'Fly · W A S D move · Q E down / up · drag to look around · Esc returns to the globe',
+    free: 'Gimbal · drag pans · right-drag turns and tilts about the ground · Shift-drag looks around · wheel zooms toward the pointer',
 };
 
+// ── The GIMBAL camera (js/earth-gimbal.js) ───────────────────────────────────
+// One camera with every control, from the ground clearance to whole-globe range:
+// drag PANS (the ground you grab stays under the pointer at any tilt), right- /
+// Ctrl-drag ORBITS about the ground under the pointer, Shift-drag (or a drag that
+// starts on the sky) LOOKS around in place — up to 89° into the sky — the wheel
+// ZOOMS toward the pointer, Alt-wheel changes the LENS, W A S D / arrows / Q E
+// move and turn, and two fingers pinch, twist and tilt. The kernel owns every
+// pose and move; this block only gathers input, finds the DRAWN ground under a
+// pixel (_gmPick: the sphere at the terrain's own height there) and eases what a
+// hand does in steps (wheel notches, keys, the dial's buttons). Nothing here
+// holds the camera: an eased move ends by itself and any press cancels it.
+// It shares _cms with Map and Fly, so _cameraModeFrame poses it through earthMesh
+// and it rides the turning globe like they do.
+const _GM_BASE_FOV = camera.fov;
+const _GM_ZOOM_TAU = 0.09, _GM_KEY_TAU = 0.12, _GM_GO_TAU = 0.16;      // seconds (display feel)
+const _GM_ORBIT_DEG_PX = 0.25;
+let _gmFov = _GM_BASE_FOV;
+let _gmZoom = null;              // { log, x, y } — wheel zoom still to apply, about a canvas pixel
+let _gmAnim = null;              // { dH, dP, dLogAlt, inPlace } — what is left of a dial move
+let _gmDrag = null;              // { id, kind: 'pan' | 'orbit' | 'look', x, y, anchor }
+let _gmTouch = null;             // two-finger gesture
+var _gmReadAt = 0;             // var: read by the frame loop before this line runs
+const _gmPtrs = new Map();       // pointerId → { x, y } (canvas pixels)
+const _gmKeys = new Set();
+const _gmVel = [0, 0, 0, 0, 0];  // eased key input: forward, right, up, turn, tilt
+const _GM_KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
+
+function _gmReset() {
+    _gmZoom = null; _gmAnim = null; _gmDrag = null; _gmTouch = null;
+    _gmPtrs.clear(); _gmKeys.clear(); _gmVel.fill(0);
+}
+function _gmView() {
+    const r = renderer.domElement.getBoundingClientRect();
+    return { W: r.width, H: r.height, left: r.left, top: r.top };
+}
+function _gmGroundHere() { return _cmGroundM(_cms.lat, _cms.lon); }
+// The drawn ground under canvas pixel (px, py): the sphere at the terrain's own
+// (exaggerated) height there, refined twice — or null over the sky.
+function _gmPick(px, py, v) {
+    if (!_cms) return null;
+    const g = _gmGroundHere(), R = CamModes.R_EARTH_M;
+    let hit = Gimbal.pick(_cms, g, px, py, v.W, v.H, camera.fov, 1 + g / R);
+    for (let i = 0; i < 2 && hit; i++) {
+        const ll = CamModes.stateFromPosition(hit, 0);
+        hit = Gimbal.pick(_cms, g, px, py, v.W, v.H, camera.fov, 1 + _cmGroundM(ll.lat, ll.lon) / R) ?? hit;
+    }
+    return hit;
+}
+// The view as it is now (whatever camera drew it), as a gimbal state.
+function _gmStateFromCamera() {
+    earthMesh.updateMatrixWorld();
+    const inv = earthMesh.matrixWorld.clone().invert();
+    const pos = camera.position.clone().applyMatrix4(inv).toArray();
+    const fwd = _cmTmp.set(0, 0, -1).applyQuaternion(camera.quaternion).transformDirection(inv).toArray();
+    const up = _cmTmp.set(0, 1, 0).applyQuaternion(camera.quaternion).transformDirection(inv).toArray();
+    const st = Gimbal.stateFromPose(pos, fwd, up, 0, { minAlt: 0, maxAlt: Infinity });
+    return { ...st, altM: st.altM - _cmGroundM(st.lat, st.lon) };
+}
+function _gmCancelEased() { _gmAnim = null; _gmZoom = null; }
+function _gmWheel(e, f) {
+    _gmAnim = null;
+    if (e.altKey) { _gmFov = Gimbal.clampFov(_gmFov * f); _gmSyncDial(true); return; }
+    const v = _gmView(), x = e.clientX - v.left, y = e.clientY - v.top;
+    const same = _gmZoom && Math.hypot(_gmZoom.x - x, _gmZoom.y - y) < 4;
+    _gmZoom = { log: (same ? _gmZoom.log : 0) + Math.log(f), x, y };
+}
+function _gmZoomBy(f, x, y) {
+    const v = _gmView();
+    _gmAnim = null;
+    _gmZoom = { log: (_gmZoom?.log ?? 0) + Math.log(f), x: x ?? v.W / 2, y: y ?? v.H / 2 };
+}
+function _gmPointerDown(e) {
+    if (!_cms) return;
+    const v = _gmView(), x = e.clientX - v.left, y = e.clientY - v.top;
+    _gmCancelEased();
+    _gmPtrs.set(e.pointerId, { x, y });
+    try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
+    if (_gmPtrs.size === 2) {
+        const [a, b] = [..._gmPtrs.values()];
+        const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+        _gmDrag = null;
+        _gmTouch = { kind: null, cx, cy, d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x),
+                     a0: { ...a }, b0: { ...b }, pivot: _gmPick(cx, cy, v) };
+        return;
+    }
+    if (_gmPtrs.size > 2) return;
+    const orbit = e.button === 2 || e.button === 1 || (e.button === 0 && (e.ctrlKey || e.metaKey));
+    const anchor = e.shiftKey && !orbit ? null : _gmPick(x, y, v);
+    const kind = !anchor ? 'look' : orbit ? 'orbit' : 'pan';
+    if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+    _gmDrag = { id: e.pointerId, kind, x, y, anchor };
+    if (e.button === 1) e.preventDefault();
+}
+function _gmPointerMove(e) {
+    const p = _gmPtrs.get(e.pointerId);
+    if (!p || !_cms) return;
+    const v = _gmView(), x = e.clientX - v.left, y = e.clientY - v.top;
+    const g = _gmGroundHere();
+    if (_gmTouch && _gmPtrs.size === 2) {
+        p.x = x; p.y = y;
+        const [a, b] = [..._gmPtrs.values()], t = _gmTouch;
+        const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
+        if (!t.kind) {
+            // Decide once what the two fingers are doing: both dragged the same way
+            // up or down with their spacing held = TILT; anything else = pinch / twist / pan.
+            const da = { x: a.x - t.a0.x, y: a.y - t.a0.y }, db = { x: b.x - t.b0.x, y: b.y - t.b0.y };
+            if (Math.max(Math.hypot(da.x, da.y), Math.hypot(db.x, db.y)) < 10) return;
+            const together = da.y * db.y > 0 && Math.abs(da.y) > 2 * Math.abs(da.x) && Math.abs(db.y) > 2 * Math.abs(db.x);
+            t.kind = together && Math.abs(d - t.d) < 0.12 * t.d ? 'tilt' : 'pinch';
+            t.cx = cx; t.cy = cy; t.d = d; t.ang = ang;
+            return;
+        }
+        if (t.kind === 'tilt') {
+            _cms = Gimbal.dial(_cms, g, t.pivot, 0, -(cy - t.cy) * _GM_ORBIT_DEG_PX);
+        } else {
+            let twist = (ang - t.ang) * 180 / Math.PI;
+            twist = ((twist + 540) % 360) - 180;
+            _cms = Gimbal.gesture(_cms, g, t.pivot, { scale: d / Math.max(1, t.d), twistDeg: twist });
+            if (t.pivot) _cms = Gimbal.normalize(Gimbal.grabPan(_cms, _gmGroundHere(), t.pivot, cx, cy, v.W, v.H, camera.fov));
+        }
+        t.cx = cx; t.cy = cy; t.d = d; t.ang = ang;
+        return;
+    }
+    const dr = _gmDrag;
+    if (!dr || dr.id !== e.pointerId) { p.x = x; p.y = y; return; }
+    const dx = x - dr.x, dy = y - dr.y;
+    dr.x = x; dr.y = y; p.x = x; p.y = y;
+    if (dr.kind === 'pan') _cms = Gimbal.normalize(Gimbal.grabPan(_cms, g, dr.anchor, x, y, v.W, v.H, camera.fov));
+    else if (dr.kind === 'orbit') _cms = Gimbal.orbitAbout(_cms, g, dr.anchor, dx * _GM_ORBIT_DEG_PX, -dy * _GM_ORBIT_DEG_PX);
+    else _cms = Gimbal.normalize(Gimbal.lookDrag(_cms, dx, dy, camera.fov, v.H));
+}
+function _gmPointerUp(e) {
+    if (!_gmPtrs.delete(e.pointerId)) return;
+    if (_gmDrag?.id === e.pointerId) _gmDrag = null;
+    if (_gmTouch) {
+        _gmTouch = null;
+        // One finger left on the glass carries on as a pan from where it is.
+        const rest = [..._gmPtrs.entries()][0];
+        if (rest && _cms) {
+            const anchor = _gmPick(rest[1].x, rest[1].y, _gmView());
+            _gmDrag = { id: rest[0], kind: anchor ? 'pan' : 'look', x: rest[1].x, y: rest[1].y, anchor };
+        }
+    }
+}
+function _gmKeyDown(e) {
+    const k = e.key.toLowerCase();
+    if (e.key === 'Shift') { _gmKeys.add('shift'); return false; }
+    if (_GM_KEYS.has(k)) { _gmKeys.add(k); _gmAnim = null; return true; }
+    if (k === '+' || k === '=') { _gmZoomBy(0.7); return true; }
+    if (k === '-' || k === '_') { _gmZoomBy(1 / 0.7); return true; }
+    if (k === '[') { _gmFov = Gimbal.clampFov(_gmFov - 4); _gmSyncDial(true); return true; }
+    if (k === ']') { _gmFov = Gimbal.clampFov(_gmFov + 4); _gmSyncDial(true); return true; }
+    if (k === 't') { _gmGo('down'); return true; }
+    if (k === 'h') { _gmGo('horizon'); return true; }
+    if (k === 'u') { _gmGo('sky'); return true; }
+    if (k === 'g') { _gmGo('ground'); return true; }
+    return false;
+}
+// A named view: an eased move the next press cancels.
+function _gmGo(name) {
+    if (_camMode !== 'free' || !_cms) return false;
+    _gmZoom = null;
+    const s = _cms, dip = Gimbal.horizonDipDeg(s.altM);
+    if (name === 'north') _gmAnim = { dH: ((0 - s.heading + 540) % 360) - 180, dP: 0, dLogAlt: 0, inPlace: false };
+    else if (name === 'down') _gmAnim = { dH: 0, dP: -90 - s.pitch, dLogAlt: 0, inPlace: false };
+    // "Horizon" puts the sea-level horizon a little below the middle of the view.
+    else if (name === 'horizon') _gmAnim = { dH: 0, dP: Math.max(-12, -dip * 0.6) - s.pitch, dLogAlt: 0, inPlace: true };
+    else if (name === 'sky') _gmAnim = { dH: 0, dP: 45 - s.pitch, dLogAlt: 0, inPlace: true };
+    else if (name === 'ground') _gmAnim = { dH: 0, dP: -1 - s.pitch, dLogAlt: Math.log(Gimbal.GIMBAL_MIN_ALT_M / s.altM), inPlace: true };
+    else if (name === 'in') { _gmZoomBy(0.6); return true; }
+    else if (name === 'out') { _gmZoomBy(1 / 0.6); return true; }
+    else return false;
+    try { telemetry?.recordFeature?.('earth_camera', 'gimbal_view', { view: name }); } catch {}
+    return true;
+}
+// One frame of the gimbal's eased input (keys, wheel, a named view).
+function _gmFrame(dt) {
+    if (!_cms) return;
+    const d = Math.min(0.1, dt || 0.016), v = _gmView();
+    // Keys: the input eases in and out so a move starts and stops smoothly.
+    const k = (c) => (_gmKeys.has(c) ? 1 : 0);
+    const want = [k('w') - k('s'), k('d') - k('a'), k('e') - k('q'), k('arrowright') - k('arrowleft'), k('arrowup') - k('arrowdown')];
+    const a = 1 - Math.exp(-d / _GM_KEY_TAU);
+    let moving = false;
+    for (let i = 0; i < 5; i++) {
+        _gmVel[i] += (want[i] - _gmVel[i]) * a;
+        if (Math.abs(_gmVel[i]) < 1e-3 && !want[i]) _gmVel[i] = 0;
+        if (_gmVel[i]) moving = true;
+    }
+    if (moving) {
+        _cms = Gimbal.moveStep(_cms, { forward: _gmVel[0], right: _gmVel[1], up: _gmVel[2], turn: _gmVel[3], tilt: _gmVel[4], boost: _gmKeys.has('shift') }, d);
+    }
+    // Wheel: the notches' zoom is spent over a few frames, always about the pointer.
+    if (_gmZoom) {
+        const z = _gmZoom, part = Math.abs(z.log) < 2e-3 ? z.log : z.log * (1 - Math.exp(-d / _GM_ZOOM_TAU));
+        z.log -= part;
+        const g = _gmGroundHere(), hit = _gmPick(z.x, z.y, v), before = _cms.altM;
+        _cms = Gimbal.zoomToward(_cms, g, hit ? Gimbal.pixelRay(_cms, z.x, z.y, v.W, v.H, camera.fov) : null, Math.exp(part),
+            { px: z.x, py: z.y, W: v.W, H: v.H, fovDeg: camera.fov, radius: hit ? Math.hypot(hit[0], hit[1], hit[2]) : undefined });
+        // Spent, or stopped on a height limit (the step moved nothing).
+        if (Math.abs(z.log) < 1e-4 || (Math.abs(part) > 1e-5 && Math.abs(Math.log(_cms.altM / before)) < 1e-9)) _gmZoom = null;
+    }
+    // A named view (Down / Horizon / Sky / Ground / north up).
+    if (_gmAnim) {
+        const n = _gmAnim, f = 1 - Math.exp(-d / _GM_GO_TAU);
+        const done = Math.abs(n.dH) < 0.05 && Math.abs(n.dP) < 0.05 && Math.abs(n.dLogAlt) < 1e-3;
+        const q = done ? 1 : f, sH = n.dH * q, sP = n.dP * q, sA = n.dLogAlt * q;
+        const before = _cms;
+        if (n.inPlace) _cms = Gimbal.normalize({ ...Gimbal.look(_cms, sH, sP), altM: _cms.altM * Math.exp(sA) });
+        else _cms = Gimbal.dial(_cms, _gmGroundHere(), _gmPick(v.W / 2, v.H / 2, v), sH, sP);
+        n.dH -= sH; n.dP -= sP; n.dLogAlt -= sA;
+        // A tilt the limits refused must not run for ever.
+        if (done || (!n.inPlace && Math.abs(sP) > 0.02 && Math.abs(_cms.pitch - before.pitch) < 1e-4 && Math.abs(sH) < 1e-3)) _gmAnim = null;
+    }
+    if (camera.fov !== _gmFov) { camera.fov = _gmFov; camera.updateProjectionMatrix(); }
+    _gmSyncDial(false);
+}
+const _gmFmtDist = (m) => (m >= 1e6 ? `${(m / 1000).toLocaleString('en-US', { maximumFractionDigits: 0 })} km`
+    : m >= 10000 ? `${(m / 1000).toFixed(0)} km` : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m.toFixed(0)} m`);
+// Where the instrument stands: the lower-left corner of the FREE stage. An open
+// left-hand panel that reaches into that corner pushes it to the panel's right
+// edge (the panels are draggable and fold, so this is measured, ~2 Hz).
+var _gmPlaceAt = 0;
+function _gmPlace() {
+    const el = document.getElementById('ev-gimbal'), app = document.getElementById('app');
+    if (!el || !app || !el.offsetWidth) return;
+    const a = app.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    const top = a.bottom - 46 - h - 8, bottom = a.bottom - 38;
+    const rects = [];
+    for (const sel of ['#ev-verdict-card', '#storm-watch-panel', '#loc-panel', '#hud', '#wx-panel']) {
+        let p = document.querySelector(sel);
+        if (p?.classList.contains('ev-collapsed')) p = p.querySelector('.ev-verdict-pill');
+        const r = p?.getBoundingClientRect();
+        if (r && r.width > 0 && r.height > 0 && r.bottom > top && r.top < bottom) rects.push(r);
+    }
+    rects.sort((x, y) => x.left - y.left);
+    let left = a.left + 14;
+    for (const r of rects) if (r.left < left + w + 8 && r.right + 10 > left) left = r.right + 10;
+    // No room beside them (a narrow window): stay in the corner rather than leave the stage.
+    if (left + w > a.right - 250) left = a.left + 14;
+    el.style.setProperty('--ev-gm-left', `${Math.round(left - a.left)}px`);
+}
+// The instrument shows the kernel's state. The ball is redrawn whenever the view
+// direction moves (every frame while the Gimbal camera drives, ~8 Hz otherwise);
+// the telemetry is throttled.
+var _gmBallKey = '';
+function _gmShownState() {
+    if (_camMode !== 'orbit' && _cms) return _cms;
+    try { return _gmStateFromCamera(); } catch { return null; }
+}
+function _gmSyncDial(force) {
+    const now = performance.now(), live = _camMode === 'free';
+    const due = force || now - _gmReadAt >= 120;
+    if (!live && !due) return;
+    const s = _gmShownState();
+    if (!s) return;
+    const key = `${s.heading.toFixed(1)}|${s.pitch.toFixed(1)}`;
+    if (force || key !== _gmBallKey) { _gmBallKey = key; _gmDrawBall(s); }
+    if (!due) return;
+    _gmReadAt = now;
+    if (force || now - _gmPlaceAt > 500) { _gmPlaceAt = now; _gmPlace(); }
+    const ball = document.getElementById('ev-gm-ball');
+    const hdg = Math.round(s.heading) % 360;
+    if (ball) { ball.setAttribute('aria-valuenow', String(hdg)); ball.setAttribute('aria-valuetext', `${hdg}° ${Gimbal.compassName(s.heading)}, tilt ${s.pitch.toFixed(0)}°`); }
+    const lens = document.getElementById('ev-gm-lens');
+    if (lens && document.activeElement !== lens) lens.value = String(Math.round(camera.fov));
+    const read = document.getElementById('ev-gm-read');
+    if (read) {
+        // Height above SEA LEVEL sets the sea-level horizon (the drawn ground is exaggerated; undo it).
+        const g = _cmGroundM(s.lat, s.lon);
+        const exag = AtmoScale.terrainExaggerationAt(camera.position.length()) || 1;
+        const far = Gimbal.horizonDistanceM(Math.max(0, s.altM + g / exag));
+        read.innerHTML = `<dt>HDG</dt><dd>${String(hdg).padStart(3, '0')}° ${Gimbal.compassName(s.heading)}</dd>`
+            + `<dt>TILT</dt><dd>${s.pitch > 0 ? '+' : s.pitch < 0 ? '−' : ''}${Math.abs(s.pitch).toFixed(0)}°</dd>`
+            + `<dt>ALT</dt><dd title="Height above the ground">${_gmFmtDist(s.altM)}</dd>`
+            + `<dt title="Distance to the sea-level horizon: geometry on a smooth sphere, no refraction and no terrain">HRZN</dt><dd>${_gmFmtDist(far)}</dd>`
+            + `<dt>LENS</dt><dd id="ev-gm-lens-v">${camera.fov.toFixed(0)}°</dd>`;
+    }
+}
+// The attitude ball: the sky sphere round the camera seen from outside, the view
+// direction at its centre. Every position is the kernel's ballPoint(); the tint,
+// the shading and the ring's size are display.
+function _gmDrawBall(s) {
+    const cv = document.getElementById('ev-gm-ball');
+    const g = cv?.getContext?.('2d');
+    if (!g) return;
+    const css = 132, dpr = Math.min(3, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(css * dpr)) { cv.width = cv.height = Math.round(css * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, css, css);
+    const C = css / 2, R = 46, RR = 58, h = s.heading, p = s.pitch;
+    const sp = Math.sin(p * Math.PI / 180);
+    const P = (az, el) => Gimbal.ballPoint(az, el, h, p);
+    // The gimbal ring: the horizon plane's own circle, a little outside the ball.
+    // Far half first (behind the ball), near half after it.
+    const ring = (near) => {
+        g.beginPath();
+        let pen = false;
+        for (let az = 0; az <= 360; az += 4) {
+            const q = P(az, 0);
+            if ((q.z >= 0) !== near) { pen = false; continue; }
+            const x = C + q.x * RR, y = C - q.y * RR;
+            if (pen) g.lineTo(x, y); else g.moveTo(x, y);
+            pen = true;
+        }
+        g.strokeStyle = near ? 'rgba(140,205,255,.85)' : 'rgba(140,205,255,.28)';
+        g.lineWidth = near ? 1.1 : .8;
+        g.stroke();
+        for (let az = 0; az < 360; az += 30) {
+            const q = P(az, 0);
+            if ((q.z >= 0) !== near) continue;
+            const k = az % 90 === 0 ? 1.075 : 1.04;
+            g.beginPath();
+            g.moveTo(C + q.x * RR, C - q.y * RR); g.lineTo(C + q.x * RR * k, C - q.y * RR * k);
+            g.strokeStyle = az === 0 ? '#ff7a5c' : near ? 'rgba(170,220,255,.9)' : 'rgba(170,220,255,.3)';
+            g.lineWidth = az === 0 ? 1.8 : 1;
+            g.stroke();
+        }
+    };
+    ring(false);
+    // The ball.
+    g.save();
+    g.beginPath(); g.arc(C, C, R, 0, Math.PI * 2); g.clip();
+    g.fillStyle = '#060b18'; g.fillRect(0, 0, css, css);            // below the horizon
+    g.beginPath();                                                   // above it
+    g.arc(C, C, R, 0, Math.PI, true);
+    g.ellipse(C, C, R, Math.max(1e-3, R * Math.abs(sp)), 0, Math.PI, sp >= 0 ? 0 : Math.PI * 2, sp >= 0);
+    g.closePath();
+    g.fillStyle = '#14345c'; g.fill();
+    const line = (pts, style, w) => {
+        g.beginPath();
+        let pen = false;
+        for (const q of pts) {
+            if (q.z < 0) { pen = false; continue; }
+            const x = C + q.x * R, y = C - q.y * R;
+            if (pen) g.lineTo(x, y); else g.moveTo(x, y);
+            pen = true;
+        }
+        g.strokeStyle = style; g.lineWidth = w; g.stroke();
+    };
+    const grid = 'rgba(150,200,255,.2)';
+    for (let az = 0; az < 360; az += 30) { const pts = []; for (let el = -84; el <= 84; el += 6) pts.push(P(az, el)); line(pts, grid, .7); }
+    for (const el of [-60, -30, 30, 60]) { const pts = []; for (let az = 0; az <= 360; az += 6) pts.push(P(az, el)); line(pts, grid, .7); }
+    { const pts = []; for (let az = 0; az <= 360; az += 4) pts.push(P(az, 0)); line(pts, 'rgba(150,225,255,.95)', 1.3); }
+    g.font = '600 9px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const [az, t] of [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'W']]) {
+        const q = P(az, 5);
+        if (q.z < 0.2) continue;
+        g.globalAlpha = Math.min(1, (q.z - 0.2) * 3);
+        g.fillStyle = az === 0 ? '#ff7a5c' : '#e6f3ff';
+        g.fillText(t, C + q.x * R, C - q.y * R - 4);
+    }
+    g.globalAlpha = 1;
+    for (const [el, t] of [[90, '▲'], [-90, '▼']]) {                // zenith, nadir
+        const q = P(0, el);
+        if (q.z < 0.1) continue;
+        g.fillStyle = 'rgba(200,230,255,.8)'; g.font = '7px sans-serif';
+        g.fillText(t, C + q.x * R, C - q.y * R);
+    }
+    // A sphere, not a disc: lit from the upper left, dark at the limb (display).
+    const sh = g.createRadialGradient(C - R * .35, C - R * .4, R * .05, C, C, R);
+    sh.addColorStop(0, 'rgba(255,255,255,.16)'); sh.addColorStop(.55, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,0,0,.62)');
+    g.fillStyle = sh; g.fillRect(0, 0, css, css);
+    g.restore();
+    g.beginPath(); g.arc(C, C, R, 0, Math.PI * 2); g.strokeStyle = 'rgba(150,205,255,.4)'; g.lineWidth = 1; g.stroke();
+    ring(true);
+    // Where the camera looks: the fixed mark at the centre.
+    g.strokeStyle = '#ffd27a'; g.lineWidth = 1.4;
+    g.beginPath();
+    g.moveTo(C - 12, C); g.lineTo(C - 5, C); g.moveTo(C + 5, C); g.lineTo(C + 12, C);
+    g.moveTo(C, C - 5); g.lineTo(C, C - 2);
+    g.stroke();
+    g.beginPath(); g.arc(C, C, 1.3, 0, Math.PI * 2); g.fillStyle = '#ffd27a'; g.fill();
+}
+// The instrument's own controls. Each calls the kernel; touching any of them takes
+// the Gimbal camera.
+{
+    const ball = document.getElementById('ev-gm-ball');
+    let turning = null;
+    const engage = () => { if (_camMode !== 'free') _setCamMode('free', { via: 'ball' }); return _camMode === 'free' && !!_cms; };
+    const centre = () => { const v = _gmView(); return _gmPick(v.W / 2, v.H / 2, v); };
+    const BALL_R = 46;
+    ball?.addEventListener('pointerdown', (e) => {
+        if (!engage()) return;
+        _gmCancelEased();
+        turning = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        try { ball.setPointerCapture(e.pointerId); } catch {}
+        e.preventDefault();
+    });
+    ball?.addEventListener('pointermove', (e) => {
+        if (!turning || e.pointerId !== turning.id || !_cms) return;
+        const d = Gimbal.ballDrag(e.clientX - turning.x, e.clientY - turning.y, BALL_R);
+        turning.x = e.clientX; turning.y = e.clientY;
+        _cms = Gimbal.dial(_cms, _gmGroundHere(), centre(), d.dHeading, d.dPitch);
+        _gmSyncDial(true);
+    });
+    const endTurn = (e) => { if (turning && e.pointerId === turning.id) turning = null; };
+    ball?.addEventListener('pointerup', endTurn);
+    ball?.addEventListener('pointercancel', endTurn);
+    ball?.addEventListener('dblclick', () => { if (engage()) _gmGo('north'); });
+    ball?.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (!engage()) return;
+        const v = _gmView();
+        _gmZoomBy(Math.exp(Math.max(-1, Math.min(1, e.deltaY / 240))), v.W / 2, v.H / 2);
+    }, { passive: false });
+    ball?.addEventListener('keydown', (e) => {
+        const dh = e.key === 'ArrowLeft' ? -5 : e.key === 'ArrowRight' ? 5 : 0;
+        const dp = e.key === 'ArrowUp' ? 5 : e.key === 'ArrowDown' ? -5 : 0;
+        if (!dh && !dp) return;
+        e.preventDefault(); e.stopPropagation();
+        if (!engage()) return;
+        _cms = Gimbal.dial(_cms, _gmGroundHere(), centre(), dh, dp);
+        _gmSyncDial(true);
+    });
+    const lens = document.getElementById('ev-gm-lens');
+    lens?.addEventListener('input', () => { if (engage()) { _gmFov = Gimbal.clampFov(Number(lens.value)); camera.fov = _gmFov; camera.updateProjectionMatrix(); _gmSyncDial(true); } });
+    lens?.addEventListener('change', () => lens.blur());
+    document.getElementById('ev-gimbal')?.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-gm]');
+        if (b && engage()) _gmGo(b.dataset.gm);
+    });
+    // The move keys: held, they are the same input as W A S D / Q E (eased in _gmFrame).
+    for (const b of document.querySelectorAll('#ev-gimbal .gm-move button[data-hold]')) {
+        const k = b.dataset.hold;
+        const off = () => { _gmKeys.delete(k); delete b.dataset.held; };
+        b.addEventListener('pointerdown', (e) => {
+            if (!engage()) return;
+            _gmCancelEased();
+            _gmKeys.add(k); b.dataset.held = '1';
+            try { b.setPointerCapture(e.pointerId); } catch {}
+            e.preventDefault();
+        });
+        for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, off);
+        // From the keyboard (Enter / Space) a press is a short push.
+        b.addEventListener('click', (e) => { if (e.detail === 0 && engage()) { _gmKeys.add(k); setTimeout(off, 350); } });
+    }
+    document.getElementById('ev-gm-exit')?.addEventListener('click', () => { if (_camMode !== 'orbit') _setCamMode('orbit', { via: 'ball' }); });
+    {
+        const hb = document.getElementById('ev-gm-help-btn'), hp = document.getElementById('ev-gm-help');
+        const set = (open) => { if (hp) hp.hidden = !open; hb?.setAttribute('aria-expanded', String(open)); };
+        hb?.addEventListener('click', () => set(hp.hidden));
+        document.addEventListener('pointerdown', (e) => { if (hp && !hp.hidden && !e.target.closest?.('#ev-gm-help, #ev-gm-help-btn')) set(false); });
+    }
+    _gmSyncDial(true);
+    // The canvas: no context menu under a right-drag, and a double-click zooms
+    // toward the pointer instead of flying the orbit camera there.
+    renderer.domElement.addEventListener('contextmenu', (e) => { if (_camMode === 'free') e.preventDefault(); });
+    // (A middle-button drag orbits; without this the browser starts its autoscroll.)
+    renderer.domElement.addEventListener('mousedown', (e) => { if (_camMode === 'free' && e.button === 1) e.preventDefault(); });
+    renderer.domElement.addEventListener('dblclick', (e) => {
+        if (_camMode !== 'free') return;
+        e.stopImmediatePropagation(); e.preventDefault();
+        const v = _gmView();
+        _gmZoomBy(0.45, e.clientX - v.left, e.clientY - v.top);
+    }, { capture: true });
+}
 function _cmGroundM(lat, lon) {
     const g = terrainPatch?.groundHeightAt?.(lat, lon);
     return g ? Math.max(0, g.m) * AtmoScale.terrainExaggerationAt(camera.position.length()) : 0;
@@ -17728,10 +18304,12 @@ function _cmStateFromView(ndc) {
     return { lat: ll.lat, lon: ll.lon, altM, heading, pitch, flyLat: here.lat, flyLon: here.lon };
 }
 function _setCamMode(mode, opt = {}) {
-    if (!['orbit', 'map', 'fly'].includes(mode)) return _camMode;
+    if (!['orbit', 'map', 'fly', 'free'].includes(mode)) return _camMode;
     const prev = _camMode;
     if (mode === prev && !opt.state) return prev;
     _flyTarget = null; _zoomAnchor = null; _cmDrag = null; _cmKeys.clear(); _cmZt = null;
+    _gmReset();
+    if (prev === 'free' && mode !== 'free' && camera.fov !== _GM_BASE_FOV) { camera.fov = _GM_BASE_FOV; camera.updateProjectionMatrix(); }
     if (mode === 'orbit') {
         _cms = null; _cmFixedM = null;
         camera.up.set(0, 1, 0);                  // OrbitControls' cached axis
@@ -17742,16 +18320,21 @@ function _setCamMode(mode, opt = {}) {
     } else {
         let s = opt.state;
         if (!s) {
-            if (prev === 'orbit') {
+            if (mode === 'free') {
+                // The gimbal takes over the view as it IS: the same eye, the same
+                // direction (any roll is levelled), whatever camera was driving.
+                s = prev === 'map' ? { ..._cms, pitch: -90 } : prev === 'fly' ? { ..._cms } : _gmStateFromCamera();
+            } else if (prev === 'orbit') {
                 const v = _cmStateFromView(opt.ndc);
                 s = mode === 'map'
                     ? { lat: v.lat, lon: v.lon, altM: v.altM, heading: 0, pitch: -35 }
                     : { lat: v.flyLat, lon: v.flyLon, altM: v.altM, heading: v.heading, pitch: Math.max(-60, Math.min(5, v.pitch)) };
             } else {
-                s = { ..._cms, pitch: mode === 'fly' ? -25 : _cms.pitch };
+                s = { ..._cms, pitch: mode === 'fly' ? (prev === 'free' ? _cms.pitch : -25) : _cms.pitch };
             }
         }
-        _cms = CamModes.normalize(s, { maxAlt: mode === 'map' ? CamModes.MAP_MAX_ALT_M : CamModes.FLY_MAX_ALT_M });
+        _cms = mode === 'free' ? Gimbal.normalize(s)
+             : CamModes.normalize(s, { maxAlt: mode === 'map' ? CamModes.MAP_MAX_ALT_M : CamModes.FLY_MAX_ALT_M });
         controls.enabled = false;
         controls.autoRotate = false;
         if (!_CM_RIDE) { earthMesh.updateMatrixWorld(); _cmFixedM = earthMesh.matrixWorld.clone(); }
@@ -17763,6 +18346,9 @@ function _setCamMode(mode, opt = {}) {
     if (north) north.hidden = mode === 'orbit';
     const hint = document.getElementById('ev-cam-hint');
     if (hint) hint.textContent = _CM_HINT[mode];
+    const dialEl = document.getElementById('ev-gimbal');
+    if (dialEl) dialEl.dataset.live = String(mode === 'free');
+    _gmSyncDial(true);
     try { telemetry?.recordFeature?.('earth_camera', mode, { from: prev, via: opt.via ?? 'button' }); } catch {}
     return mode;
 }
@@ -17773,7 +18359,9 @@ function _cameraModeFrame(dt) {
         const k = (c) => (_cmKeys.has(c) ? 1 : 0);
         _cms = CamModes.flyStep(_cms, { forward: k('w') - k('s'), right: k('d') - k('a'), up: k('e') - k('q') }, Math.min(0.1, dt || 0.016));
     }
+    if (_camMode === 'free') _gmFrame(dt);
     const pose = _camMode === 'map' ? CamModes.mapPose(_cms, _cmGroundM(_cms.lat, _cms.lon))
+               : _camMode === 'free' ? Gimbal.pose(_cms, _cmGroundM(_cms.lat, _cms.lon))
                                     : CamModes.flyPose(_cms, _cmGroundM(_cms.lat, _cms.lon));
     const M = _cmEarthMatrix();
     camera.position.fromArray(pose.pos).applyMatrix4(M);
@@ -17800,6 +18388,7 @@ renderer.domElement.addEventListener('wheel', (e) => {
     e.preventDefault();
     e.stopPropagation();
     const f = Math.exp(Math.max(-0.5, Math.min(0.5, dy * 0.0015)));
+    if (_camMode === 'free') { _gmWheel(e, f); return; }
     if (_camMode === 'map') {
         const atCeil = dy > 0 && _cms.altM >= CamModes.MAP_MAX_ALT_M * 0.999;
         const r = CamModes.zoomThrough(_cmZt, e.timeStamp, atCeil);
@@ -17812,11 +18401,13 @@ renderer.domElement.addEventListener('wheel', (e) => {
     }
 }, { passive: false, capture: true });
 renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (_camMode === 'free') { _gmPointerDown(e); return; }
     if (_camMode === 'orbit' || e.button !== 0) return;
     _cmDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
     try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
+    if (_camMode === 'free') { _gmPointerMove(e); return; }
     if (!_cmDrag || e.pointerId !== _cmDrag.id || !_cms) return;
     const dx = e.clientX - _cmDrag.x, dy = e.clientY - _cmDrag.y;
     _cmDrag.x = e.clientX; _cmDrag.y = e.clientY;
@@ -17824,7 +18415,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
     _cms = _camMode === 'map' ? CamModes.mapPan(_cms, dx, dy, camera.fov, H)
                               : CamModes.flyLook(_cms, dx, dy, camera.fov, H);
 });
-const _cmEndDrag = (e) => { if (_cmDrag && e.pointerId === _cmDrag.id) _cmDrag = null; };
+const _cmEndDrag = (e) => { _gmPointerUp(e); if (_cmDrag && e.pointerId === _cmDrag.id) _cmDrag = null; };
 renderer.domElement.addEventListener('pointerup', _cmEndDrag);
 renderer.domElement.addEventListener('pointercancel', _cmEndDrag);
 window.addEventListener('keydown', (e) => {
@@ -17832,15 +18423,20 @@ window.addEventListener('keydown', (e) => {
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
     if (e.key === 'Escape') { _setCamMode('orbit', { via: 'key' }); e.preventDefault(); return; }
+    if (_camMode === 'free') { if (_gmKeyDown(e)) e.preventDefault(); return; }
     const k = _CM_KEYMAP[e.key.toLowerCase()];
     if (k && _camMode === 'fly') { _cmKeys.add(k); e.preventDefault(); }
 });
-window.addEventListener('keyup', (e) => { const k = _CM_KEYMAP[e.key?.toLowerCase?.()]; if (k) _cmKeys.delete(k); });
-window.addEventListener('blur', () => _cmKeys.clear());
+window.addEventListener('keyup', (e) => { const k = _CM_KEYMAP[e.key?.toLowerCase?.()]; if (k) _cmKeys.delete(k); _gmKeys.delete(e.key?.toLowerCase?.()); if (e.key === 'Shift') _gmKeys.delete('shift'); });
+window.addEventListener('blur', () => { _cmKeys.clear(); _gmKeys.clear(); });
 document.getElementById('ev-cam-mode')?.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.id === 'ev-cam-north') { if (_cms) _cms = { ..._cms, heading: 0 }; return; }
+    if (b.id === 'ev-cam-north') {
+        if (_camMode === 'free') _gmGo('north');
+        else if (_cms) _cms = { ..._cms, heading: 0 };
+        return;
+    }
     _setCamMode(b.dataset.mode);
 });
 // Test / console hook (inert unless called).
@@ -17848,6 +18444,12 @@ window.__evCameraMode = {
     get: () => _camMode,
     set: (mode, state) => _setCamMode(mode, { state, via: 'hook' }),
     state: () => (_cms ? { ..._cms } : null),
+    // The gimbal (js/earth-gimbal.js): its lens, whether an eased move is still
+    // running, a named view, and the ground point under a canvas pixel.
+    gimbal: () => ({ fov: _gmFov, busy: !!(_gmAnim || _gmZoom || _gmPtrs.size || _gmVel.some(v => Math.abs(v) > 1e-3)) }),
+    go: (name) => _gmGo(name),
+    setLens: (deg) => { _gmFov = Gimbal.clampFov(deg); _gmSyncDial(true); return _gmFov; },
+    pick: (px, py) => (_camMode === 'free' ? _gmPick(px, py, _gmView()) : null),
 };
 function _holdZoomAnchor() {
     const a = _zoomAnchor;
@@ -17990,6 +18592,7 @@ window.__evCamera = () => ({
     aglM:    (camera.position.length() - R_EARTH) * R_EARTH_M_CAM - (_camGround ? _camGround.m * AtmoScale.terrainExaggerationAt(camera.position.length()) : 0),
     radii:   _atmoRadii,
     mode:    _camMode,
+    fov:     camera.fov,
     fwd:     camera.getWorldDirection(new THREE.Vector3()).toArray(),
     up:      camera.up.toArray(),
     controls: controls.enabled,
@@ -18368,12 +18971,17 @@ window.flyToRegion = (id) => flyToRegion(regionById(id));
     // imagery tier, so a showcase link (js/s2-showcase.js) could never reach it by
     // flying. The ground camera keeps its own floor above the drawn ground.
     const camQ = (qs.get('cam') || '').toLowerCase();
-    const ground = !reg && (camQ === 'map' || camQ === 'fly') ? parseAtParam(qs.get('at'), { minDist: 1, maxDist: 2 }) : null;
+    const _lookQ = (qs.get('look') || '').split(',').map(v => (v.trim() === '' ? NaN : Number(v)));
+    const ground = !reg && (camQ === 'map' || camQ === 'fly' || camQ === 'free') ? parseAtParam(qs.get('at'), { minDist: 1, maxDist: camQ === 'free' ? controls.maxDistance : 2 }) : null;
     const at = reg || ground ? null : parseAtParam(qs.get('at'), { minDist: CAM_FLOOR + 0.01, maxDist: controls.maxDistance });
     const go = reg ? regionCameraView(reg) : at;
     if (go) setTimeout(() => flyToLatLon(go.lat, go.lon, go.dist), 600);
     if (ground) setTimeout(() => _setCamMode(camQ, {
-        state: { lat: ground.lat, lon: ground.lon, altM: (ground.dist - 1) * 6371000, heading: 0, pitch: camQ === 'map' ? -35 : -20 },
+        // `&cam=free` opens the gimbal; `&look=<heading>,<pitch>` aims it (degrees,
+        // pitch −90 straight down … 89 up at the sky).
+        state: { lat: ground.lat, lon: ground.lon, altM: (ground.dist - 1) * 6371000,
+                 heading: camQ === 'free' && Number.isFinite(_lookQ[0]) ? _lookQ[0] : 0,
+                 pitch: camQ === 'free' && Number.isFinite(_lookQ[1]) ? _lookQ[1] : camQ === 'map' ? -35 : -20 },
         via: 'link',
     }), 600);
 }

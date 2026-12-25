@@ -20,10 +20,11 @@
  *     publishes ('flux-rope-forecast' event + window.__fluxRopeForecast).
  *     The Stage NEVER runs its own ensemble.
  *
- * Display-only elements, documented: Parker spiral dressing; Sun surface
- * rotation (true Carrington RATE under τ, but no live active regions yet
- * — S2); body sizes + compressed distance per stage/scale.js, disclosed
- * in the HUD line and removable via the true-scale toggle.
+ * Display-only elements, documented: Parker spiral dressing; body sizes +
+ * compressed distance per stage/scale.js, disclosed in the HUD line and
+ * removable via the true-scale toggle. THE SUN is the site's live Sun
+ * (js/hero-sun.js) with today's SDO frames fused on through the pure
+ * js/stage/sun-fusion.js — see the block at "THE SUN" below.
  *
  * τ-timeline (§5.5): one scrubber, [now−7 d … now+30 d] (matched to the
  * CME arrival calendar's rolling window). Every change
@@ -50,11 +51,16 @@ import { ropeSurfaceGrid, ropeAxisPoints, ropeSpecAt, ghostMembers,
          ovalBandGrid, kpBandAt, earthLocal, subsolarLonDeg, temeToStageRe,
          assetOrbitRing, parseTleRaan, mySkyPose, windFieldAt,
          memberFieldRows, sunActivityAt, flareFlashAt,
-         normalizeFlares, parcelProbe, liftoffAt,
+         normalizeFlares, parcelProbe,
          sepStateAt, SEP_V_KMS,
          skyCurtainRibbon, enuBasis, skyDir,
          moonLocalRe, MOON_ORBIT_RE, beltShellGrid, imfSector,
          detectCoronalHoles, hssArrivalWindow } from './model.js';
+import { createHeroSun } from '../hero-sun.js';
+import { latestRegions, hekProminences, regionAt, flareSites, wrap180, helioUnit, bipoleSize }
+    from '../hero-sun-model.js';
+import { solarEphemeris, readFrame } from '../sun-observed.js';
+import { LOOKS, analyseFrame, geomUniform, provenance } from './sun-fusion.js';
 import { sheathCompression } from '../cme-propagation.js';
 import { carringtonL0, shueStandoffRe } from '../ring-current-model.js';
 import { EARTH_TEXTURES } from '../earth-skin.js';
@@ -64,12 +70,13 @@ import { density, kpToAp } from '../upper-atmosphere-engine.js';
 import { propagate } from '../satellite-tracker.js';
 import { loadProfile, CHANGE_EVENT as THRESHOLD_EVENT } from '../threshold-profile.js';
 
+/** The Stage Sun's disc-centre level in linear light (display choice). */
+const SUN_DISC_LEVEL = 0.92;
 const HOUR = 3.6e6;
 // τ window [now−7 d … now+30 d] — matched to the CME arrival calendar
 // (js/cme-calendar.js), whose day clicks land inside this range via
 // api.setTau (fix round 2026-07-22; was −24 h/+72 h).
 const PAST_MS = 7 * 24 * HOUR, FUTURE_MS = 30 * 24 * HOUR;
-const CARRINGTON_MS = 25.38 * 86400e3;
 const N_PSI = 44, N_THETA = 18, N_GHOSTS = 14, GHOST_PTS = 56;
 const SOUTH = new THREE.Color(0.95, 0.30, 0.18);
 const NORTH = new THREE.Color(0.15, 0.65, 0.95);
@@ -109,6 +116,23 @@ const CSS = `
     cursor: pointer; background: var(--sw-surface-card, rgba(10,16,34,.66));
     border: 1px solid var(--sw-border, rgba(255,255,255,.09));
     color: var(--sw-text-muted, #8b94ad); }
+.swst-sunlook { position: absolute; top: 44px; left: 10px; pointer-events: auto;
+    display: none; }
+.swst-wrap[data-station="solar-watch"] .swst-sunlook { display: block; }
+.swst-sunlook-btns { display: inline-flex; border-radius: 7px; overflow: hidden;
+    border: 1px solid var(--sw-border, rgba(255,255,255,.09)); }
+.swst-sunlook button { font: 600 10px/1 system-ui; padding: 6px 9px; cursor: pointer;
+    border: 0; background: var(--sw-surface-card, rgba(10,16,34,.66));
+    color: var(--sw-text-muted, #8b94ad); }
+.swst-sunlook button + button { border-left: 1px solid var(--sw-border, rgba(255,255,255,.09)); }
+.swst-sunlook button[aria-pressed="true"] { color: #04101c; background: #ffd27a; }
+.swst-sunlook button:disabled { opacity: .4; cursor: not-allowed; }
+.swst-sunprov { margin-top: 5px; font: 700 9px/1.3 system-ui; letter-spacing: .08em;
+    color: #8fe3b0; max-width: 300px; }
+.swst-sunprov.model { color: var(--sw-text-dim, #68718a); }
+.swst-arlabel { position: absolute; transform: translate(10px, -50%); font: 600 9.5px/1.2 system-ui;
+    color: #ffe9bf; white-space: nowrap; text-shadow: 0 0 4px #000, 0 0 2px #000; }
+html[data-preview] .swst-sunlook { display: none !important; }
 .swst-disclose { margin-top: 4px; font-size: .55rem; max-width: 240px;
     color: var(--sw-text-dim, #68718a); }
 /* Mobile: the station tabs wrap into the top-right scale controls and
@@ -203,6 +227,10 @@ function mount(host) {
           <div class="swst-asset-results"></div>
           <div class="swst-asset-list"></div>
           <div class="swst-asset-note">CelesTrak catalog · max 8 assets · saved in this browser</div>
+        </div>
+        <div class="swst-sunlook" role="group" aria-label="How the Sun is drawn">
+          <div class="swst-sunlook-btns"></div>
+          <div class="swst-sunprov model" aria-live="polite">MODEL · no SDO frame</div>
         </div>
         <div class="swst-scale">
           <button type="button" class="swst-truescale" aria-pressed="false">⇲ True scale</button>
@@ -299,204 +327,219 @@ function mount(host) {
     const p3 = [0, 0, 0];   // shared remap scratch (used from setTau onward)
 
     /* ── Static scene: Sun, spiral, ruler, L1, Earth+magnetosphere ── */
-    // Sun surface: procedural fbm granulation + limb darkening (display
-    // dressing, like the Parker spirals — no physics claim). Shader math
-    // stays clamped (the ionosphere cage-shader overflow lesson) and
-    // cheap (3 octaves, no derivatives) for software-GL CI.
-    // S7 LIVE PHOTOSPHERE: the Earth-facing hemisphere samples the actual
-    // SDO/HMI continuum through the house edge proxy (/api/solar/aia —
-    // 12-min cadence, CDN-cached). Orthographic disk→sphere projection on
-    // the near side only; the far side keeps the procedural granulation —
-    // honest: we don't see the far side (that's the far-side program's
-    // job). Texture load is fail-quiet: offline/CI stays procedural.
-    const sunUniforms = { uTime: { value: 0 }, uAct: { value: 0 },
-        uLive: { value: 0 }, uLiveTex: { value: null },
-        uMag: { value: 0 }, uMagTex: { value: null } };
-    const sun = new THREE.Mesh(
-        new THREE.SphereGeometry(BODY.sunRadiusUnits, 48, 28),
-        new THREE.ShaderMaterial({
-            uniforms: sunUniforms,
-            vertexShader: `
-                varying vec3 vObj; varying vec3 vN; varying vec3 vView;
-                void main() {
-                    vObj = normalize(position);
-                    vN = normalize(normalMatrix * normal);
-                    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-                    vView = normalize(-mv.xyz);
-                    gl_Position = projectionMatrix * mv;
-                }`,
-            fragmentShader: `
-                uniform float uTime; uniform float uAct;
-                varying vec3 vObj; varying vec3 vN; varying vec3 vView;
-                float hash(vec3 p) {
-                    return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
-                }
-                float vnoise(vec3 p) {
-                    vec3 i = floor(p), f = fract(p);
-                    f = f * f * (3.0 - 2.0 * f);
-                    float a = mix(hash(i),                     hash(i + vec3(1.,0.,0.)), f.x);
-                    float b = mix(hash(i + vec3(0.,1.,0.)),    hash(i + vec3(1.,1.,0.)), f.x);
-                    float c = mix(hash(i + vec3(0.,0.,1.)),    hash(i + vec3(1.,0.,1.)), f.x);
-                    float d = mix(hash(i + vec3(0.,1.,1.)),    hash(i + vec3(1.,1.,1.)), f.x);
-                    return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
-                }
-                float fbm(vec3 p) {
-                    return 0.55 * vnoise(p) + 0.30 * vnoise(p * 2.31)
-                         + 0.15 * vnoise(p * 5.17);
-                }
-                uniform float uLive; uniform sampler2D uLiveTex;
-                uniform float uMag; uniform sampler2D uMagTex;
-                void main() {
-                    // Granulation drifts slowly; scale chosen so cells read
-                    // at the Stage's default camera distance.
-                    float g = fbm(vObj * 7.0 + vec3(0.0, 0.0, uTime * 0.02));
-                    vec3 deep   = vec3(0.86, 0.42, 0.13);
-                    vec3 mid    = vec3(1.00, 0.78, 0.38);
-                    vec3 bright = vec3(1.00, 0.95, 0.80);
-                    vec3 c = mix(deep, mid, clamp(g * 1.6, 0.0, 1.0));
-                    c = mix(c, bright, clamp((g - 0.55) * 2.2, 0.0, 1.0));
-                    // S7: live SDO disk on the Earth-facing (+x) hemisphere.
-                    // Orthographic projection: the photo's (u,v) are the
-                    // sphere's (−y, z) as seen from Earth; SDO disks fill
-                    // ~0.97 of the frame. Warm-tint the grayscale HMI.
-                    if (uLive > 0.01 && vObj.x > 0.0) {
-                        vec2 duv = vec2(0.5 - vObj.y * 0.485, 0.5 + vObj.z * 0.485);
-                        vec3 photo = texture2D(uLiveTex, duv).rgb;
-                        vec3 tinted = photo * vec3(1.05, 0.88, 0.62) * 1.25;
-                        float seam = smoothstep(0.0, 0.18, vObj.x);
-                        c = mix(c, tinted, uLive * seam);
-                        // S8: the MEASURED magnetic polarity (HMI LOS
-                        // magnetogram — white = field toward us, black =
-                        // away). Warm/cool tint where |B| is strong; the
-                        // quiet gray disk stays untinted.
-                        if (uMag > 0.01) {
-                            float m = texture2D(uMagTex, duv).r - 0.5;
-                            float pos = clamp(m * 2.4, 0.0, 1.0);
-                            float neg = clamp(-m * 2.4, 0.0, 1.0);
-                            c = mix(c, vec3(1.00, 0.42, 0.30), pos * 0.5 * seam * uMag);
-                            c = mix(c, vec3(0.35, 0.55, 1.00), neg * 0.5 * seam * uMag);
-                        }
-                    }
-                    // Limb darkening: μ = cos(view angle), Eddington-ish ramp.
-                    float mu = clamp(dot(normalize(vN), normalize(vView)), 0.0, 1.0);
-                    c *= 0.45 + 0.55 * pow(mu, 0.55);
-                    // MEASURED activity (GOES X-ray at τ, model.js
-                    // sunActivityAt + flare flash): quiet A-class sun is
-                    // calm amber; an X-flare runs white-hot.
-                    c *= 0.85 + 0.5 * uAct;
-                    c = mix(c, vec3(1.0, 0.97, 0.88), 0.4 * uAct);
-                    gl_FragColor = vec4(c, 1.0);
-                }`,
-        }));
-    scene.add(sun);
-    const glow = makeGlowSprite('#ffd27a', 1.15);
-    scene.add(glow);
-    // Wider, fainter corona halo layered behind the core glow.
-    const corona = makeGlowSprite('#ffb95e', 2.4);
-    corona.material.opacity = 0.35;
-    scene.add(corona);
-
-    // S8 EUV CORONA SHELL: the live AIA 171 Å disk (coronal loops, holes,
-    // limb brightening) as a thin additive shell just above the
-    // photosphere — near side only, opacity breathing with the measured
-    // activity. The halo sprite stays; this is the corona ON the disk.
-    const euvUniforms = { uTex: { value: null }, uAct: sunUniforms.uAct };
-    const euvShell = new THREE.Mesh(
-        new THREE.SphereGeometry(BODY.sunRadiusUnits * 1.012, 48, 28),
-        new THREE.ShaderMaterial({
-            uniforms: euvUniforms,
-            transparent: true, depthWrite: false,
-            blending: THREE.AdditiveBlending,
-            vertexShader: `
-                varying vec3 vObj;
-                void main() {
-                    vObj = normalize(position);
-                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-                }`,
-            fragmentShader: `
-                uniform sampler2D uTex; uniform float uAct;
-                varying vec3 vObj;
-                void main() {
-                    if (vObj.x <= 0.0) discard;   // near side only (honest)
-                    vec2 duv = vec2(0.5 - vObj.y * 0.485, 0.5 + vObj.z * 0.485);
-                    vec3 euv = texture2D(uTex, duv).rgb;
-                    float lum = clamp(dot(euv, vec3(0.35, 0.45, 0.20)), 0.0, 1.0);
-                    float seam = smoothstep(0.0, 0.15, vObj.x);
-                    float a = lum * (0.45 + 0.45 * uAct) * seam;
-                    if (a < 0.01) discard;
-                    gl_FragColor = vec4(euv * vec3(1.1, 0.95, 0.55), a);
-                }`,
-        }));
-    euvShell.visible = false;
-    scene.add(euvShell);
-
-    // S7/S8 live-sun fetch: three channels off the same edge proxy
-    // (photosphere · 171 corona · LOS magnetogram), each fail-quiet,
-    // refreshed at AIA's native 12-min cadence.
-    const loadSunChannel = (channel, onload, onfail) => {
-        new THREE.TextureLoader().load(`/api/solar/aia?channel=${channel}&res=1024`,
-            (tex) => { tex.colorSpace = THREE.SRGBColorSpace; onload(tex); },
-            undefined, onfail);
+    // THE SUN (2026-12-24). The Stage draws the site's ONE live-Sun renderer
+    // (js/hero-sun.js — granulation, every NOAA region as a Joy's-law
+    // sunspot bipole with its loop arcade, HEK prominences, flare ribbons /
+    // EUV waves / flow, and an analytic impact-parameter corona) and FUSES
+    // today's SDO frames onto the hemisphere Earth sees through the pure
+    // js/stage/sun-fusion.js: measured disc geometry, Earth's real B0, the
+    // frame's own limb law, carried by differential rotation under τ and
+    // faded with age. Three looks: visible (HMI continuum), EUV (AIA 171 Å
+    // + its observed off-limb sky), magnetic (HMI LOS magnetogram).
+    //
+    // What it replaced (S7/S8): a 3-octave noise ball under two blur
+    // sprites, with the SDO photo sampled MIRRORED east–west against the
+    // Stage's own regions and CMEs, at a disc size (0.97 of the frame) no
+    // SDO product has, and the magnetogram read through the sRGB curve — so
+    // zero field decoded as "away" and the whole near side tinted blue.
+    //
+    // Every feed is fail-quiet AND fail-honest: no frame ⇒ the model Sun and
+    // the chip says MODEL; no region relay ⇒ the bus's regions; no HEK ⇒
+    // the per-region PIL filaments. Nothing is invented to fill a dead feed.
+    const sunRoot = new THREE.Group();
+    sunRoot.name = 'stage-sun';
+    scene.add(sunRoot);
+    const liveSun = createHeroSun({ THREE, parent: sunRoot,
+        basis: { e1: [1, 0, 0], e2: [0, 1, 0], e3: [0, 0, 1] },
+        radius: BODY.sunRadiusUnits, observed: true });
+    liveSun.setObserver(solarEphemeris(new Date()).b0Deg);
+    // The hero draws its disc at 0.40 because a bloom pass adds light on top;
+    // the Stage has no bloom, so the disc carries its own brightness.
+    liveSun.setLevel(SUN_DISC_LEVEL);
+    const SUN_FRAME_KINDS = { white: 'visible', euv: 'euv', mag: 'mag' };   // frame kind → look
+    // Declared HERE, above the first updateScene() (flyTo runs it during
+    // mount): a const read before its line is a TDZ throw that disables
+    // the whole Stage.
+    const sunProv = wrap.querySelector('.swst-sunprov');
+    const sunLookBtns = wrap.querySelector('.swst-sunlook-btns');
+    const sunView = {
+        look: 'visible', lookW: [1, 0, 0], lookAnim: null,
+        frames: {},                 // channel → { ok, fused, observedMs, geometry }
+        hmiR: NaN, euvRead: null,   // the HMI limb radius (frame fraction) + the EUV frame it re-seats
+        relayRegions: null,         // /api/noaa/regions (hero-sun-model shape) or null
+        regions: [], regionsKey: '', regionsSource: 'none',
+        flareKey: '',
     };
-    const loadSunPhoto = () => {
-        loadSunChannel('white', (tex) => {
-            sunUniforms.uLiveTex.value = tex;
-            sunUniforms.uLive.value = 1;
-            state.sunLive = true;
-        }, () => { state.sunLive = false; });
-        loadSunChannel('171', (tex) => {
-            euvUniforms.uTex.value = tex;
-            euvShell.visible = true;
-            state.sunCorona171 = true;
-            // S9: run the pure hole detector on the freshly loaded disk
-            // (downsampled 128² — grid clustering needs no more).
-            try {
-                const c = document.createElement('canvas');
-                c.width = c.height = 128;
-                const x = c.getContext('2d');
-                x.drawImage(tex.image, 0, 0, 128, 128);
-                const holes = detectCoronalHoles(x.getImageData(0, 0, 128, 128));
+
+    // One SDO frame: fetch (for the observation-time header), decode, MEASURE
+    // (disc geometry at 512² — sun-observed readFrame; photometry for white
+    // light), hand to the renderer. 12-min cadence = AIA's.
+    async function loadSunFrame(kind) {
+        const channel = LOOKS[SUN_FRAME_KINDS[kind]].channel;
+        const flag = { white: 'sunLive', euv: 'sunCorona171', mag: 'sunMag' }[kind];
+        let url = null;
+        try {
+            const res = await fetch(`/api/solar/aia?channel=${channel}&res=1024`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            if (!/^image\//.test(res.headers.get('content-type') ?? '')) throw new Error('not an image');
+            const observedMs = Date.parse(res.headers.get('x-sdo-observed-at') ?? '') || Date.now();
+            url = URL.createObjectURL(await res.blob());
+            const img = await new Promise((ok, bad) => {
+                const im = new Image();
+                im.onload = () => ok(im);
+                im.onerror = () => bad(new Error('decode failed'));
+                im.src = url;
+            });
+            const tex = new THREE.Texture(img);
+            // The magnetogram is DATA (mid-grey = zero field): never through
+            // the sRGB curve.
+            tex.colorSpace = kind === 'mag' ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+            tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+            tex.needsUpdate = true;
+            const read = readFrame(img, 512);
+            // An HMI limb (white light / magnetogram) is the ruler for the
+            // AIA disc of the same hour — see sun-fusion analyseFrame.
+            if (kind !== 'euv' && read.measured?.ok) sunView.hmiR = analyseFrame(read, channel).geom.r;
+            const a = analyseFrame(read, channel, { hmiR: sunView.hmiR });
+            const prev = sunView.frames[channel]?.texture;
+            liveSun.setFrame(kind, { texture: tex, geom: geomUniform(a.geom), cal: a.cal,
+                observedMs, reachRsun: a.reachRsun });
+            prev?.dispose?.();
+            sunView.frames[channel] = { ok: true, fused: !!a.cal?.ok, observedMs,
+                geometry: a.geom.source, texture: tex };
+            state[flag] = true;
+            if (kind === 'euv') sunView.euvRead = { read, tex, observedMs };
+            else if (sunView.euvRead && sunView.frames['171']?.ok && sunView.frames['171'].geometry === 'fallback') {
+                // The EUV frame landed before any HMI limb: re-seat it now.
+                const e = sunView.euvRead;
+                const g = analyseFrame(e.read, '171', { hmiR: sunView.hmiR });
+                liveSun.setFrame('euv', { texture: e.tex, geom: geomUniform(g.geom), cal: null,
+                    observedMs: e.observedMs, reachRsun: g.reachRsun });
+                sunView.frames['171'].geometry = g.geom.source;
+            }
+            if (kind === 'euv' && read.rgba) {
+                // S9: the pure hole detector on the same readback, at the
+                // frame's own disc geometry.
+                const holes = detectCoronalHoles(
+                    { width: read.size, height: read.size, data: read.rgba }, { geom: a.geom });
                 state.holes = holes;
-                state.holesMs = Date.now();
+                state.holesMs = observedMs;
                 state.holesL0 = carringtonL0(state.holesMs).L0;
-            } catch { state.holes = []; }
-        }, () => { euvShell.visible = false; state.sunCorona171 = false; });
-        loadSunChannel('mag', (tex) => {
-            sunUniforms.uMagTex.value = tex;
-            sunUniforms.uMag.value = 1;
-            state.sunMag = true;
-        }, () => { sunUniforms.uMag.value = 0; state.sunMag = false; });
-    };
-    loadSunPhoto();
-    setInterval(loadSunPhoto, 12 * 60e3);
+            }
+        } catch {
+            liveSun.setFrame(kind, null);
+            sunView.frames[channel]?.texture?.dispose?.();
+            sunView.frames[channel] = { ok: false };
+            state[flag] = false;
+            if (kind === 'euv') state.holes = state.holes ?? [];
+        } finally {
+            if (url) URL.revokeObjectURL(url);
+        }
+        syncSunLookUi();
+        updateScene(true);
+    }
+    const loadSunFrames = () => { for (const k of Object.keys(SUN_FRAME_KINDS)) loadSunFrame(k); };
 
-    // Live ACTIVE REGIONS on the Sun (the S2 "on record" upgrade; author
-    // feedback 2026-07-23 "still not seeing solar activity"): up to 8
-    // markers from the page's 'swpc-update' bus (NOAA solar_regions —
-    // never a second fetch). NOAA reports CARRINGTON longitude; the
-    // markers convert through the carringtonL0 oracle at τ, so the
-    // Earth-facing side (+x) shows what actually faces Earth and a τ
-    // scrub rotates the regions across the disk at the true rotation
-    // rate. Complex (β-γ-δ) regions run hot orange. Occlusion is real:
-    // far-side markers hide behind the sphere via the depth test.
+    // Regions: the relay (/api/noaa/regions — west-positive Stonyhurst from
+    // the location string, SWPC's M/X odds) when it answers, else the bus's
+    // five (Carrington → Stonyhurst through the carringtonL0 oracle).
+    function busSunRegions() {
+        const now = Date.now();
+        const L0 = carringtonL0(now).L0;
+        return (state.regions ?? []).filter((r) => r && r.region != null).map((r) => ({
+            region: String(r.region),
+            latDeg: (r.lat_rad ?? 0) * 180 / Math.PI,
+            lonDeg: wrap180((r.lon_rad ?? 0) * 180 / Math.PI - L0),
+            anchorMs: now,
+            area: Math.max(0, (r.area_norm ?? 0.1) * 400),
+            magClass: r.mag_class ?? null, spotClass: null,
+            complex: !!r.is_complex, pM: null, pX: null,
+        }));
+    }
+    function applySunRegions() {
+        const relay = sunView.relayRegions;
+        const list = relay && relay.length ? relay : busSunRegions();
+        const source = relay && relay.length ? 'relay' : (list.length ? 'bus' : 'none');
+        const key = source + '|' + list.map((r) => `${r.region}:${r.latDeg.toFixed(1)}:${r.area}`).join(',');
+        if (key === sunView.regionsKey) return;
+        sunView.regionsKey = key;
+        sunView.regions = list;
+        sunView.regionsSource = source;
+        liveSun.setRegions(list);
+    }
+    async function loadSunRegions() {
+        try {
+            const res = await fetch('/api/noaa/regions', { headers: { accept: 'application/json' } });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const payload = await res.json();
+            sunView.relayRegions = latestRegions(payload?.data?.regions ?? payload?.regions ?? []);
+        } catch {
+            sunView.relayRegions = null;
+        }
+        applySunRegions();
+        updateScene(true);
+    }
+    // Filaments / prominences: HEK's detections (observed, never derived —
+    // a potential field holds no prominence material).
+    async function loadSunFilaments() {
+        try {
+            const res = await fetch('/api/hek/filaments', { headers: { accept: 'application/json' } });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const payload = await res.json();
+            if (payload?.freshness === 'stale') throw new Error('stale');
+            const rows = payload?.data?.filaments ?? payload?.filaments ?? [];
+            liveSun.setProminences(hekProminences(rows,
+                { fallbackAnchorMs: Date.parse(payload?.data?.updated ?? '') || Date.now() }));
+        } catch {
+            // No detections ⇒ NO prominences. (The renderer's per-region
+            // fallback filament is the homepage's; beside an observed disc
+            // a filament no instrument reported would be an invention.)
+            liveSun.setProminences([]);
+        }
+    }
+
+    // Flares → sites on the Sun. A flare with a reported location is placed
+    // there; one that names only its active region is placed AT that region
+    // (carried back to flare time); one with neither is never placed.
+    function applySunFlares() {
+        const sites = flareSites(state.busFlareRows ?? []);
+        for (const f of state.flares ?? []) {
+            if (f.region == null) continue;
+            if (sites.some((s) => Math.abs(s.timeMs - f.timeMs) < 5 * 60e3)) continue;
+            const reg = sunView.regions.find((r) => Number(r.region) % 10000 === Number(f.region) % 10000);
+            if (!reg || !'CMX'.includes(f.letter)) continue;
+            const at = regionAt(reg, f.timeMs);
+            sites.push({ timeMs: f.timeMs, latDeg: at.latDeg, lonDeg: at.lonDeg, letter: f.letter });
+        }
+        const key = sites.map((s) => `${s.timeMs}:${s.latDeg.toFixed(1)}:${s.lonDeg.toFixed(1)}`).join(',');
+        if (key === sunView.flareKey) return;
+        sunView.flareKey = key;
+        liveSun.setFlareSites(sites);
+    }
+
+    // ANALYSIS OVERLAY: a thin reticle at each drawn region (the sunspots
+    // themselves are the photosphere's now) and at each detected coronal
+    // hole. Both fade out as the camera leaves the Sun — at corridor range
+    // the star should read as a star.
+    const ringGeo = new THREE.RingGeometry(0.965, 1, 64);
     const arMarkers = [];
     for (let i = 0; i < 8; i++) {
-        const m = new THREE.Mesh(
-            new THREE.SphereGeometry(1, 10, 8),
-            new THREE.MeshBasicMaterial({ color: 0xffe08a }));
+        const m = new THREE.Mesh(ringGeo,
+            new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.8,
+                side: THREE.DoubleSide, depthWrite: false }));
         m.visible = false;
         scene.add(m);
         arMarkers.push(m);
     }
 
     // S9 coronal-hole rings: dark-teal outlines at the DETECTED holes
-    // (pure detector over the live 171 disk). Detected at Stonyhurst-now;
-    // under τ-scrub they rotate at the true Carrington rate via the same
-    // carringtonL0 oracle the AR markers use.
+    // (pure detector over the live 171 disk). Detected east-positive in the
+    // image; drawn at Stonyhurst WEST = −lon (+y is west on this stage —
+    // until 2026-12-24 they were drawn mirrored), carried under τ at the
+    // Carrington rate via the same carringtonL0 oracle.
     const chMarkers = [];
     for (let i = 0; i < 4; i++) {
-        const m = new THREE.Mesh(
-            new THREE.RingGeometry(0.72, 1, 26),
+        const m = new THREE.Mesh(ringGeo,
             new THREE.MeshBasicMaterial({ color: 0x2fa8a0, transparent: true,
                 opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
         m.visible = false;
@@ -588,14 +631,6 @@ function mount(host) {
         new THREE.LineBasicMaterial({ color: 0x49b890, transparent: true, opacity: 0.6 }));
     probeSpiral.visible = false;
     scene.add(probeSpiral);
-
-    // CME LIFTOFF plume ("active processes of the sun"): a directional
-    // flash at the launch site while τ crosses the catalogued launch
-    // time — geometry from the provider's own event (lon/lat), envelope
-    // from the pure liftoffAt. The transit belongs to the wavefronts.
-    const liftoffSprite = makeGlowSprite('#ffe9bf', 1.0);
-    liftoffSprite.visible = false;
-    scene.add(liftoffSprite);
 
     const l1 = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.02),
@@ -1078,6 +1113,7 @@ function mount(host) {
         uComp: { value: 1 },             // sheath density compression (oracle)
         uEjSouth: { value: 0 },          // ejecta tint from ONE fieldAt probe
         uJit: { value: 0 },              // sheath turbulence clock (dressing)
+        uSunClear: { value: 0 },         // 1 at Solar Watch: no dust in front of the disc
     };
     const pGeom = new THREE.BufferGeometry();
     {
@@ -1111,7 +1147,7 @@ function mount(host) {
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         vertexShader: `
             uniform float uPhase; uniform sampler2D uMap; uniform float uPx;
-            uniform sampler2D uMemTex; uniform float uCmeOn; uniform float uJit;
+            uniform sampler2D uMemTex; uniform float uCmeOn; uniform float uJit; uniform float uSunClear;
             attribute float aSeed; attribute float aF0; attribute vec2 aAng;
             attribute float aKind; attribute float aSlot;
             varying float vFade; varying float vKind; varying float vW;
@@ -1152,6 +1188,9 @@ function mount(host) {
                     // assimilated distribution, not a style choice.
                     fade = 0.12 + 0.88 * w;
                 }
+                // The Sun's own station looks THROUGH the launch zone: the
+                // dust stands down there so it does not speckle the disc.
+                fade *= mix(1.0, smoothstep(0.35, 0.9, length(pos3)), uSunClear);
                 vec4 mv = modelViewMatrix * vec4(pos3, 1.0);
                 gl_Position = projectionMatrix * mv;
                 float dist = max(0.4, -mv.z);
@@ -1202,14 +1241,21 @@ function mount(host) {
 
     /* ── HTML overlay annotations ─────────────────────────────────── */
     const labels = [];
-    const addLabel = (cls, text, world) => {
+    const addLabel = (cls, text, world, show = null) => {
         const el = document.createElement('div');
         el.className = cls;
         el.innerHTML = text;
         overlay.appendChild(el);
-        labels.push({ el, world });
+        labels.push({ el, world, show });
         return el;
     };
+    // Region names beside their reticles — only from the Sun's own station,
+    // only on the side facing the camera.
+    for (const m of arMarkers) {
+        const el = addLabel('swst-arlabel', '', () => m.position.toArray(),
+            () => m.visible && m.material.opacity > 0.05 && m.position.dot(camera.position) > m.position.lengthSq());
+        m.userData.label = el;
+    }
     addLabel('swst-label', 'SUN', () => [0, 0, BODY.sunRadiusUnits * 1.4]);
     // The sun's vitals, always on: measured X-ray class at τ, AR count,
     // F10.7 — "the sun always has behavior" (author, 2026-07-23).
@@ -1318,6 +1364,7 @@ function mount(host) {
         refreshControlFrame();
         if (!cut && !state.attract && id !== state.station) track('station_change', { station: id });
         state.station = id;
+        wrap.dataset.station = id;
         for (const b of tabs.children) b.classList.toggle('active', b.dataset.station === id);
         assetPanel.classList.toggle('open', id === 'orbit-ops');
         controls.minDistance = to.minD;
@@ -1531,6 +1578,10 @@ function mount(host) {
         // dedupes the overlap and keeps the AR number for localization.
         if (d?.recent_flares?.length || d?.donki_flares?.length) {
             state.flares = normalizeFlares(d.recent_flares, d.donki_flares);
+        }
+        // Rows that carry a reported LOCATION place their flare on the Sun.
+        if (d?.flares?.length || d?.recent_flares?.length) {
+            state.busFlareRows = [...(d.flares ?? []), ...(d.recent_flares ?? [])];
         }
         updateScene();
     });
@@ -1829,8 +1880,6 @@ function mount(host) {
         if (!force && now - state.lastSceneUpdate < 250) return;
         state.lastSceneUpdate = now;
 
-        // Sun spins at the true Carrington rate under the τ-clock.
-        sun.rotation.z = 2 * Math.PI * ((state.tauMs % CARRINGTON_MS) / CARRINGTON_MS);
         // Earth geography follows the same τ through the mean-sun oracle
         // the pin/oval use (model.js subsolarLonDeg).
         earthUniforms.uSubsolarLon.value = subsolarLonDeg(state.tauMs) * Math.PI / 180;
@@ -1850,63 +1899,59 @@ function mount(host) {
                     && flareFlashAt([f], state.tauMs) >= flash - 1e-9)
                 : null;
             state.sunAct = { cls: sa.cls, act, flash, flareRegion: src?.region ?? null };
-            sunUniforms.uAct.value = act;
-            corona.material.opacity = 0.25 + 0.4 * act + 0.25 * flash;
-            corona.scale.setScalar(2.4 * (1 + 0.3 * act));
-            const nAr = (state.regions ?? []).length;
-            const nCx = (state.regions ?? []).filter((r) => r.is_complex).length;
+            // The live Sun at τ: regions and frames carried by rotation,
+            // flares at their sites, the corona on the measured X-ray level,
+            // a plume where the provider's CME left.
+            applySunRegions();
+            applySunFlares();
+            liveSun.setXray(act);
+            liveSun.setLiftoffs(state.rope ? [{ launchMs: state.launchMs,
+                latDeg: state.rope.latDeg ?? 0, lonDeg: state.rope.lonDeg ?? 0 }] : []);
+            liveSun.update(state.tauMs, true);
+            const nAr = sunView.regions.length;
+            const nCx = sunView.regions.filter((r) => r.complex).length;
             const sector = imfSector(state.imfBx, state.imfBy);
             state.imfSectorNow = sector;
             sunChip.textContent = `☀ X-ray ${sa.cls}${flash > 0.05 ? (src ? ` · FLARE @ AR ${src.region}` : ' · FLARE') : ''}`
                 + (nAr ? ` · ${nAr} AR${nAr > 1 ? 's' : ''}${nCx ? ` (${nCx} complex)` : ''}` : '')
                 + (Number.isFinite(state.f107) ? ` · F10.7 ${Math.round(state.f107)}` : '')
                 + (sector ? ` · IMF ${sector}` : '');
+            // What is on screen, in words: OBSERVED (which instrument, and
+            // whether it is being carried by rotation) or MODEL — never a
+            // claim the pixels do not back.
+            const fr = sunView.frames[LOOKS[sunView.look].channel];
+            const prov = provenance({ look: sunView.look, frames: sunView.frames,
+                dtDays: fr?.ok ? (state.tauMs - fr.observedMs) / 86400e3 : NaN });
+            state.sunProvenance = prov;
+            sunProv.textContent = prov.text;
+            sunProv.classList.toggle('model', !prov.observed);
         }
 
-        // Active-region markers at Stonyhurst positions for τ (Carrington
-        // lon − L0(τ), the carringtonL0 oracle): +x faces Earth. The AR the
-        // catalog blames for an in-envelope flare ERUPTS: white-hot and
-        // swollen by the flash — the measured process, placed on record.
+        // Region reticles at each drawn region's position for τ (the SAME
+        // regionAt that places its sunspots). The AR the catalog blames for
+        // an in-envelope flare swells and whitens.
         {
-            const regions = state.regions ?? [];
-            const L0 = carringtonL0(state.tauMs).L0 * Math.PI / 180;
             const flash = state.sunAct?.flash ?? 0;
             const flareRegion = state.sunAct?.flareRegion ?? null;
             for (let i = 0; i < arMarkers.length; i++) {
-                const r = regions[i], m = arMarkers[i];
-                if (!r) { m.visible = false; continue; }
-                const stony = (r.lon_rad ?? 0) - L0;
-                const cl = Math.cos(r.lat_rad ?? 0);
-                m.position.set(
-                    cl * Math.cos(stony), cl * Math.sin(stony),
-                    Math.sin(r.lat_rad ?? 0)).multiplyScalar(BODY.sunRadiusUnits * 1.02);
-                const erupting = flareRegion != null && r.region === flareRegion;
-                m.scale.setScalar(BODY.sunRadiusUnits
-                    * (0.05 + 0.12 * (r.area_norm ?? 0.1))
-                    * (erupting ? 1 + 1.6 * flash : 1));
-                if (erupting) m.material.color.setHex(0xfff6e0);
-                else m.material.color.setHex(r.is_complex ? 0xff6a3d : 0xffe08a);
+                const r = sunView.regions[i], m = arMarkers[i];
+                if (!r) { m.visible = false; m.userData.region = null; continue; }
+                const at = regionAt(r, state.tauMs);
+                const u = helioUnit(at.latDeg, at.lonDeg);
+                m.position.set(u[0], u[1], u[2]).multiplyScalar(BODY.sunRadiusUnits * 1.012);
+                m.lookAt(m.position.x * 2, m.position.y * 2, m.position.z * 2);
+                const erupting = flareRegion != null
+                    && Number(r.region) % 10000 === Number(flareRegion) % 10000;
+                m.scale.setScalar(BODY.sunRadiusUnits * Math.sin(bipoleSize(r.area).halfSepRad * 3.0)
+                    * (erupting ? 1 + 0.6 * flash : 1));
+                m.material.color.setHex(erupting ? 0xfff6e0 : r.complex ? 0xff6a3d : 0xffe08a);
+                m.userData.region = r;
+                m.userData.at = at;
+                // Name, Mount Wilson class and SWPC's own 24 h M-class odds
+                // (as published — a base rate, not an eruption forecast).
+                const odds = Number.isFinite(r.pM) && r.pM > 0 ? ` · M ${Math.round(r.pM * 100)}%` : '';
+                m.userData.label.textContent = `AR ${r.region}${r.magClass ? ` · ${r.magClass}` : ''}${odds}`;
                 m.visible = true;
-            }
-        }
-
-        // CME liftoff plume: while τ crosses the provider event's launch
-        // time, a directional flash rises at the launch site (lon/lat from
-        // the SAME catalogued event the rope uses — no invented geometry).
-        {
-            const lo = state.rope ? liftoffAt(state.launchMs, state.tauMs) : 0;
-            if (lo > 0.02 && state.station !== 'my-sky') {
-                const lon = (state.rope.lonDeg ?? 0) * Math.PI / 180;
-                const lat = (state.rope.latDeg ?? 0) * Math.PI / 180;
-                const cl = Math.cos(lat);
-                liftoffSprite.position.set(
-                    cl * Math.cos(lon), cl * Math.sin(lon), Math.sin(lat))
-                    .multiplyScalar(BODY.sunRadiusUnits * (1.1 + 0.9 * (1 - lo)));
-                liftoffSprite.scale.setScalar(BODY.sunRadiusUnits * (0.6 + 1.2 * lo));
-                liftoffSprite.material.opacity = 0.85 * lo;
-                liftoffSprite.visible = true;
-            } else {
-                liftoffSprite.visible = false;
             }
         }
 
@@ -1920,7 +1965,7 @@ function mount(host) {
             for (let i = 0; i < chMarkers.length; i++) {
                 const hle = holes[i], m = chMarkers[i];
                 if (!hle) { m.visible = false; continue; }
-                const stony = hle.lonDeg * Math.PI / 180 + dL0;
+                const stony = -hle.lonDeg * Math.PI / 180 + dL0;   // west-positive on stage
                 const cl = Math.cos(hle.latDeg * Math.PI / 180);
                 m.position.set(
                     cl * Math.cos(stony), cl * Math.sin(stony),
@@ -1929,6 +1974,7 @@ function mount(host) {
                 m.lookAt(m.position.x * 2, m.position.y * 2, m.position.z * 2);
                 m.scale.setScalar(BODY.sunRadiusUnits
                     * Math.max(0.1, Math.sqrt(hle.areaFrac) * 1.2));
+                m.userData.cosLon = Math.cos(hle.latDeg * Math.PI / 180) * Math.cos(stony);
                 m.visible = true;
             }
             if (holes.length) {
@@ -2438,10 +2484,10 @@ function mount(host) {
     const v3 = new THREE.Vector3();
     function projectLabels() {
         const w = wrap.clientWidth, h = wrap.clientHeight;
-        for (const { el, world } of labels) {
+        for (const { el, world, show } of labels) {
             const [x, y, z] = world();
             v3.set(x, y, z).project(camera);
-            const behind = v3.z > 1;
+            const behind = v3.z > 1 || (show !== null && !show());
             el.style.display = behind ? 'none' : '';
             if (!behind) {
                 el.style.left = `${(v3.x * 0.5 + 0.5) * w}px`;
@@ -2476,9 +2522,24 @@ function mount(host) {
         // stays; state does not freeze.
         if (state.lost || !state.visible || !state.onScreen) return;
         controls.update();
-        glow.position.copy(sun.position);
-        corona.position.copy(sun.position);
-        sunUniforms.uTime.value = now / 1000;   // wall-clock granulation drift
+        // The Sun: shader clocks + flare flow on wall time, the look
+        // cross-fade, and the analysis overlay fading out with distance.
+        if (sunView.lookAnim) {
+            const a = sunView.lookAnim;
+            const k = Math.min(1, (now - a.t0) / (reduced ? 1 : 450));
+            sunView.lookW = a.from.map((v, i) => v + (a.to[i] - v) * k);
+            liveSun.setLook(sunView.lookW);
+            if (k >= 1) sunView.lookAnim = null;
+        }
+        liveSun.tick(now / 1000, renderer.domElement.height / 2, camera);
+        pUniforms.uSunClear.value += ((state.station === 'solar-watch' ? 1 : 0)
+            - pUniforms.uSunClear.value) * Math.min(1, dt / 400);
+        {
+            const d = camera.position.length();
+            const near = Math.min(1, Math.max(0, (2.2 - d) / 0.6));
+            for (const m of arMarkers) m.material.opacity = 0.55 * near;
+            for (const m of chMarkers) m.material.opacity = 0.8 * near;
+        }
         pUniforms.uJit.value = now / 1000;      // sheath turbulence (dressing)
         curtainUniforms.uTime.value = now / 1000;   // aurora ray drift (dressing)
         // S5c: SEP pulses race the spirals at ~0.3 c under the SAME
@@ -2506,6 +2567,44 @@ function mount(host) {
         projectLabels();
         renderer.render(scene, camera);
     }
+    /* ── The Sun's look switch + its feeds ────────────────────────── */
+    for (const [id, L] of Object.entries(LOOKS)) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = L.label;
+        b.title = L.title;
+        b.dataset.look = id;
+        b.setAttribute('aria-pressed', String(id === sunView.look));
+        b.addEventListener('click', () => { if (setSunLook(id)) track('sun_look', { look: id }); });
+        sunLookBtns.appendChild(b);
+    }
+    /** A look can only be chosen when its frame is on hand ('visible' always can). */
+    function sunLookAvailable(id) {
+        return id === 'visible' || !!sunView.frames[LOOKS[id]?.channel]?.ok;
+    }
+    function syncSunLookUi() {
+        if (!sunLookAvailable(sunView.look)) setSunLook('visible');
+        for (const b of sunLookBtns.children) {
+            b.disabled = !sunLookAvailable(b.dataset.look);
+            b.setAttribute('aria-pressed', String(b.dataset.look === sunView.look));
+        }
+    }
+    function setSunLook(id) {
+        if (!LOOKS[id] || !sunLookAvailable(id)) return false;
+        sunView.look = id;
+        const to = [id === 'visible' ? 1 : 0, id === 'euv' ? 1 : 0, id === 'mag' ? 1 : 0];
+        sunView.lookAnim = { from: sunView.lookW.slice(), to, t0: performance.now() };
+        for (const b of sunLookBtns.children) b.setAttribute('aria-pressed', String(b.dataset.look === id));
+        updateScene(true);
+        return true;
+    }
+    syncSunLookUi();
+    loadSunFrames();
+    loadSunRegions();
+    loadSunFilaments();
+    setInterval(loadSunFrames, 12 * 60e3);
+    setInterval(() => { loadSunRegions(); loadSunFilaments(); }, 30 * 60e3);
+
     requestAnimationFrame(frame);
 
     /* ── Debug/test handle ────────────────────────────────────────── */
@@ -2535,14 +2634,23 @@ function mount(host) {
                      ejSouth: pUniforms.uEjSouth.value };
         },
         get sun() {
-            const shown = arMarkers.filter((m) => m.visible).length;
-            return { regions: shown,
-                     complex: (state.regions ?? []).filter((r) => r.is_complex).length,
+            const ls = liveSun.state;
+            return { regions: sunView.regions.length,
+                     complex: sunView.regions.filter((r) => r.complex).length,
+                     regionsSource: sunView.regionsSource,
+                     look: sunView.look,
+                     provenance: state.sunProvenance ?? null,
+                     observed: ls.observed,
+                     frames: Object.fromEntries(Object.entries(sunView.frames).map(([k, v]) =>
+                         [k, { ok: !!v.ok, fused: !!v.fused, geometry: v.geometry ?? null,
+                               observedMs: v.observedMs ?? null }])),
+                     prominences: ls.prominences, promSource: ls.promSource,
+                     flareSites: ls.flares, waves: ls.waves,
                      cls: state.sunAct?.cls ?? null,
                      act: state.sunAct?.act ?? 0,
                      flash: state.sunAct?.flash ?? 0,
                      flareRegion: state.sunAct?.flareRegion ?? null,
-                     liftoff: liftoffSprite.visible,
+                     liftoff: ls.liftoffs > 0,
                      live: !!state.sunLive,          // S7: SDO photosphere
                      corona171: !!state.sunCorona171, // S8: AIA 171 shell
                      magLive: !!state.sunMag,         // S8: HMI magnetogram
@@ -2578,6 +2686,30 @@ function mount(host) {
                      connectedAr: r.connectedAr ?? null,
                      visible: probeMarker.visible };
         },
+        setSunLook(look) { return setSunLook(look); },
+        /**
+         * Test/capture hook: render now and read the drawn colour at a
+         * heliographic point (Stonyhurst, west-positive) — 5×5 px mean, in
+         * the same task as the render (no preserveDrawingBuffer needed).
+         */
+        sunProbe(latDeg, lonDeg) {
+            const u = helioUnit(latDeg, lonDeg);
+            const facing = (u[0] * camera.position.x + u[1] * camera.position.y + u[2] * camera.position.z)
+                / camera.position.length();
+            liveSun.tick(performance.now() / 1000, renderer.domElement.height / 2, camera);
+            renderer.render(scene, camera);
+            v3.set(u[0], u[1], u[2]).multiplyScalar(BODY.sunRadiusUnits).project(camera);
+            const W = renderer.domElement.width, H = renderer.domElement.height;
+            const x = Math.round((v3.x * 0.5 + 0.5) * W), y = Math.round((v3.y * 0.5 + 0.5) * H);
+            const gl = renderer.getContext();
+            const px = new Uint8Array(4 * 25);
+            gl.readPixels(x - 2, y - 2, 5, 5, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            const rgb = [0, 0, 0];
+            for (let i = 0; i < 25; i++) for (let c = 0; c < 3; c++) rgb[c] += px[i * 4 + c] / 25;
+            return { x, y, rgb, facing, lum: 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] };
+        },
+        /** Test/capture hook: the live Sun renderer itself. */
+        get liveSun() { return liveSun; },
         setProbe(rAu, lonDeg) {   // test/deep-link hook — same path as a click
             state.probe = Number.isFinite(rAu)
                 ? { rAu, lonRad: (lonDeg ?? 0) * Math.PI / 180 } : null;

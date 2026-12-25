@@ -276,6 +276,15 @@ export const PIPELINES = [
       warnAgeS:  26 * 3600, critAgeS: 50 * 3600,
       notes: 'Issue-time-locked forecasts + L1 truth + the locked daily outlook for cme-forecast.html. Tables fill at validation-rerun cadence (06:30 UT); `ledger.last_run` and top-level `freshness` say whether that run happened. Shipped unmonitored until the 2026-08 ledger postmortem; its age was unmeasurable until 2026-11-09.' },
 
+    { id: 'flux-rope-odds',     label: 'Flux-rope page odds record',
+      endpoint: '/api/flux-rope/odds-skill',
+      category: 'events', upstream: 'Supabase (locked daily odds)',
+      cadence_s: 86_400, prewarm: 'cold',
+      // data.updated is the NEWEST LOCK written by api/cron/flux-rope-odds.js
+      // (06:50 UT) — this row is that cron's only monitor. Not freshnessExempt.
+      warnAgeS:  26 * 3600, critAgeS: 50 * 3600,
+      notes: "The Solar Flux Rope Simulator's headline odds (catalogued · predicted · blended), locked once a day and scored against L1 arrivals ~10.5 days later; plus the §23 width shadow vs flux-rope-v1. `reasons: ['no_issue_locked']` = the cron has never written a row." },
+
     { id: 'donki-flares',       label: 'DONKI flares',
       endpoint: '/api/donki/flares',
       category: 'events', upstream: 'NASA DONKI',

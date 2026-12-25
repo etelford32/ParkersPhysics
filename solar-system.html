@@ -531,7 +531,7 @@ import './js/telemetry.js';
                     Solar Wind
                 </label>
                 <label style="display:flex;align-items:center;gap:5px;cursor:pointer;margin-top:3px"
-                       title="Modeled CME train drawn as flux-rope surfaces (js/orrery-rope-layer.js) — the Compounding Watch ensemble on this page's clock">
+                       title="Modeled CME train drawn as flux-rope surfaces (js/orrery-rope-layer.js) — the Solar Flux Rope Simulator ensemble on this page's clock">
                     <input type="checkbox" id="tog-ropes" checked style="accent-color:#ffb454;cursor:pointer">
                     <span style="font-size:10px;color:#ffb454">CME flux ropes</span>
                 </label>
@@ -1369,7 +1369,7 @@ const flareArcade = createFlareArcade({ THREE, geometry: FG, sunRadius: 1.5, hei
 sunFrame.add(flareArcade.group);
 
 // ── Modeled CME train — the flux-rope surfaces (js/orrery-rope-layer.js) ─────
-// The geometric object the Compounding Watch draws, on this page's clock and
+// The geometric object the Solar Flux Rope Simulator draws, on this page's clock and
 // this page's radial map. It consumes the ONE shared provider's published
 // forecast and computes no physics; see that module's header for the frame
 // identity (rope heading == flare azimuth, for free) and the mirror/tilt note.

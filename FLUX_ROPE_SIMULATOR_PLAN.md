@@ -535,3 +535,113 @@ coupled to a ground-truth-validated geomagnetic index pipeline — delivered as
 an API and operator dashboard." The EEGGL/BATS-R-US bridge (already in
 `swmf/`) supplies the full-physics cross-check no competitor at this size can
 write. Phase I feasibility = working v1 + St. Patrick + Gannon hindcasts.
+
+---
+
+## 2026-12-24 — Solar Flux Rope Simulator: the rotating Sun and predicted eruptions
+
+`flux-rope-live.html` is renamed **Solar Flux Rope Simulator** (it was the
+Compounding Watch); `flux-rope.html` is now the **Flux Rope Sandbox Testing
+Lab**. URLs are unchanged.
+
+Built (owner decisions: seeded scenario draws; their odds blended into the
+headline):
+
+- `js/eruption-forecast.js` — eruptions that have not happened yet, sampled
+  from the CME outlook's own rates (SWPC per-region M/X odds × P(CME | flare)
+  × the class speed law), each launched from where differential rotation
+  will have carried its region. One draw is shown in the simulation; the
+  odds over 200 draws join the headline as an independent union with the
+  catalogued CMEs' odds.
+- `js/flux-rope/sun-rotation-model.js` + `sun-rotation-view.js` — the Sun
+  from Earth at the simulation time (Carrington grid, regions at their
+  latitude's rate) and a spoke per region in the 3-D view.
+
+Not done, in order of value:
+
+1. **Score it.** Nothing locks a scenario's odds. The outlook ledger
+   (`cme_outlook_issues`) scores P(arrival on day D); the page's 72-hour
+   P(hit) is a different quantity and needs its own daily lock before it is
+   quoted as a forecast.
+2. Predicted ropes use the cone-fit defaults (tilt and handedness unknown).
+   `js/cme-source-prior.js` could seed them from Hale + Joy — only once the
+   shadow model wins its ledger comparison.
+3. Far-side and newly emerging regions are missing, so later hours are lower
+   bounds. `js/farside/*` already projects far-side regions onto the disc.
+4. Filament eruptions (no flare, no SWPC odds) are not drawn.
+5. The headline treats predicted and catalogued CMEs as independent; a
+   predicted rope that catches a catalogued one is shown in the drawn future
+   but not counted.
+6. ~~The Sun in the 3-D view is a glow; the rotating disc is the inset.~~
+   Done 2026-12-24 (below): the inset is gone, the Sun is a body in the scene.
+
+### 2026-12-24 (second pass) — a rope shape with a width, and the Sun in the scene
+
+Owner direction: improve the shape model itself and how it is drawn, remove
+the corner disc, show more of the Sun's behaviour on its surface.
+
+- **Spec §23, kernel v1.8** — the axis gets an angular half-width α: legs
+  leave the Sun radially at ±α (`r = d·cos(θ·90°/α)`), where the §3 circle's
+  legs always left at 90°. Default off (circle, bit-identical; all 93
+  earlier cargo tests and every node pin unchanged). On for live and
+  predicted CMEs on the live page, α from the catalogue's half-angle.
+- **The Sun is drawn in the view's shader** (`HeliosphereView.setSun`): a
+  sphere 8.6× true size (disclosed) with limb darkening, the Carrington
+  graticule and a mottle that turn with it, each region as a leading and
+  following spot with plage that glows with its CME odds and flashes at a
+  predicted launch, and a corona brighter over active regions. "Sun
+  close-up" / "Whole train" move the camera.
+- On a software renderer the raymarch is drawn at 0.6 resolution.
+
+Measured (SwiftShader, 1440×900, mocked train of 6): 302 → 412 ms/frame at
++30 h and 1003 → 1492 ms at +110 h with §23 on at full resolution; 678 ms
+at +110 h at the 0.6 scale. Unmeasured on a GPU.
+
+Owed, in order:
+
+1. **A shadow lock for §23** (`flux-rope-v1-width`, beside `flux-rope-v1`
+   as `flux-rope-v1-src` is) so the ledger says whether the width helps
+   P(hit) and arrival. Until then the page and the ledger fly two shapes.
+2. The half-angle → α mapping is the identity, clamped. DONKI's cone
+   half-angle includes the cross-section; a fitted mapping needs (1).
+3. Footpoints: the legs meet at the Sun's centre. Rooting each leg at its
+   source region (and letting the feet co-rotate) needs a model inside
+   21.5 R☉.
+4. The rope skin still shows only the sign and size of Bz. Twisted field
+   lines on the main canvas (the 3-D panel below has them) are not drawn.
+5. Coronal holes / fast streams, filaments and far-side regions are not on
+   the drawn Sun.
+
+### 2026-12-25 (third pass) — ropes drawn as surfaces; the AAA plan
+
+Owner direction: keep going on the drawings; plan AAA analysis and visuals.
+The plan is `FLUX_ROPE_AAA_PLAN.md` (two tracks, an order, reference
+frames). Built in this pass (its step V1):
+
+- The shader finds each rope's surfaces by bisection instead of sampling
+  the interior at fixed jumps, and shades them as tubes: sunlight wrapped
+  round the tube, a grazing rim, front and far faces, a soft silhouette.
+- **Field lines on the skin** — χ = φ − hand·T·l, the kernel's field in its
+  straight-tube form. Held to `kernel.fieldAt` in `tests/flux-rope-axis.mjs`
+  §6: slip ≤ 7 % on the circle, up to 33 % on a 35° rope's nose (tube radius
+  ÷ bend radius). Removing that slip is plan step V4.
+- Ropes fade out between 1.5 and 2.6 AU; a hashed star field; an on-page
+  key (`#frl-key`).
+- `scripts/capture-flux-rope.mjs` writes the reference frames.
+
+Measured (SwiftShader, 1440×900, six ropes, 0.5 resolution): 0.31 s/frame at
++30 h, 0.68 s at +70 h, 1.29 s at +110 h. At full resolution with the GPU
+step: 0.66 s and 2.5 s at +30 / +70 h. Unmeasured on a GPU.
+
+## 2026-12-25 (fourth pass) — the page's odds are locked and scored
+
+`FLUX_ROPE_AAA_PLAN.md` A1. A daily cron (`api/cron/flux-rope-odds.js`,
+06:50 UT) locks the §23 width shape as the shadow `flux-rope-v1-width` and
+the page's three headline probabilities (catalogued · predicted · blended)
+as rows in `cme_outlook_issues`; they resolve ~10.5 days later against the
+ledger's L1 truth and `/api/flux-rope/odds-skill` scores them for the page's
+"Are these odds right?" panel. Rules in `js/flux-rope-page-odds.js`; gates
+`tests/flux-rope-page-odds.mjs`, `tests/flux-rope-odds-cron.mjs`,
+`tests/flux-rope-record.spec.js`. Nothing has resolved yet. The page still
+says the predicted half and the width are unscored, and must until a
+verdict exists.

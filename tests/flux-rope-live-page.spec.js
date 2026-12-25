@@ -1,5 +1,6 @@
 // flux-rope-live-page.spec.js — browser boot gate for the real-time
-// Compounding Flux Rope Simulator (flux-rope-live.html). Complements the
+// Solar Flux Rope Simulator (flux-rope-live.html; until 2026-12-24 the
+// Compounding Watch). Complements the
 // node gates (flux-rope-live.mjs seeds the trains, flux-rope-noise.mjs the
 // background measurement, flux-rope-kernel-smoke.mjs the physics): THIS
 // pins that the page boots in BOTH postures —
@@ -13,7 +14,7 @@ import { test, expect } from '@playwright/test';
 
 const ENV_NOISE = /Failed to load resource|ERR_TUNNEL|ERR_FAILED|ERR_NAME|Supabase|dynamically imported module|501/;
 
-test.describe('compounding flux rope simulator (flux-rope-live.html)', () => {
+test.describe('solar flux rope simulator (flux-rope-live.html)', () => {
     // The page runs THREE 500-member ensembles per recompute (on/off/final
     // for the analyzer attribution) plus a software-GL raymarch — under
     // parallel-suite CPU contention the demo scenario can brush the global
@@ -209,10 +210,17 @@ test.describe('compounding flux rope simulator (flux-rope-live.html)', () => {
                 }],
             } }),
         }));
+        // No active-region feed here: this test is the catalogued train alone.
+        await page.route('**/api/noaa/regions**', (r) => r.abort());
         await page.goto('/flux-rope-live.html', { waitUntil: 'domcontentloaded' });
 
         await expect(page.locator('#frl-mode')).toHaveText(/LIVE · 2 CMEs IN FLIGHT/, { timeout: 20_000 });
-        await expect(page.locator('#frl-mode-note')).toHaveText(/Live compounding watch/);
+        // Feed down must look down: no predicted rope, and the panel says why.
+        await expect(page.locator('#frl-outlook-panel')).toHaveAttribute('data-state', 'feed-down');
+        await expect(page.locator('#frl-outlook')).toHaveText(/Active-region feed unavailable/);
+        await expect(page.locator('#frl-train .frl-role.predicted')).toHaveCount(0);
+        await expect(page.locator('#frl-blend')).toHaveText('');
+        await expect(page.locator('#frl-mode-note')).toHaveText(/Live train/);
         await expect(page.locator('#frl-mode-note')).toHaveText(/last 24 h/);
         await expect(page.locator('#frl-s-phit')).not.toHaveText('—', { timeout: 20_000 });
         await expect(page.locator('#frl-train .frl-cme')).toHaveCount(2);

@@ -350,9 +350,13 @@ test('Earth and the Sun turn in real time: the day map follows the ranging chain
     // The superseded history row is dropped, the newest report kept.
     expect(info.spots.map(s => s.region).sort()).toEqual(['4230', '4231', '4232', '4233', '4234', '4235']);
     const ar = id => info.spots.find(s => s.region === id);
-    // Half an hour of differential rotation from the 00 UTC report: W62 has drifted ~0.27° west.
-    expect(ar('4230').lonDeg - 62).toBeGreaterThan(0.2);
-    expect(ar('4230').lonDeg - 62).toBeLessThan(0.35);
+    // A report's positions are valid at 24:00 UT of its day (hero-sun-model
+    // REPORT_VALID_H, measured on real feed snapshots — tests/hero-sun-model.mjs).
+    // The pinned instant is 00:30 UT of that day, 23.5 h EARLIER, so the
+    // region reported at W62 is still ~13° east of it. (Until 2026-12-24 the
+    // anchor was 00 UT and this read +0.27°: every region a day too far west.)
+    expect(ar('4230').lonDeg - 62).toBeLessThan(-12.0);
+    expect(ar('4230').lonDeg - 62).toBeGreaterThan(-13.8);
 
     // Through the Sun telescope: the drawn regions are dark, on the right side.
     await page.click('[data-view=sunscope]');

@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html data-theme-support="light" lang="en">
+<head>
+<meta charset="UTF-8">
+<script src="js/preview-mode.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Physics you can check · Parkers Physics</title>
+<link rel="canonical" href="https://parkersphysics.com/blog-physics-you-can-check">
+<meta name="description" content="A straight line beat our ocean model at 8,120 meters. What happened on the other 16 profiles? Explore the evidence for ocean temperatures, rain, orbits and solar storms.">
+<meta name="author" content="Elliot Telford">
+<meta name="theme-color" content="#03010e">
+
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Parkers Physics">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://parkersphysics.com/blog-physics-you-can-check">
+<meta property="og:title" content="Physics you can check">
+<meta property="og:description" content="A straight line beat our ocean model at 8,120 meters. What happened on the other 16 profiles? Explore the evidence for ocean temperatures, rain, orbits and solar storms.">
+<meta property="og:image" content="https://parkersphysics.com/static/og/blog-physics-you-can-check.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Physics you can check · Parker’s Physics Field Notes">
+<meta property="article:published_time" content="2026-12-24T17:00:00Z">
+<meta property="article:modified_time" content="2026-12-24T17:00:00Z">
+<meta property="article:section" content="Model validation">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Physics you can check">
+<meta name="twitter:description" content="A straight line beat our ocean model at 8,120 meters. What happened on the other 16 profiles? Explore the evidence for ocean temperatures, rain, orbits and solar storms.">
+<meta name="twitter:image" content="https://parkersphysics.com/static/og/blog-physics-you-can-check.jpg">
+
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<link rel="alternate" type="application/rss+xml" title="Parkers Physics Field Notes" href="/rss.xml">
+<link rel="stylesheet" href="colors_and_type.css">
+<link rel="stylesheet" href="js/nav-styles.css">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BlogPosting",
+      "@id": "https://parkersphysics.com/blog-physics-you-can-check#article",
+      "headline": "Physics you can check",
+      "description": "A straight line beat our ocean model at 8,120 meters. What happened on the other 16 profiles? Explore the evidence for ocean temperatures, rain, orbits and solar storms.",
+      "datePublished": "2026-12-24T17:00:00Z",
+      "dateModified": "2026-12-24T17:00:00Z",
+      "inLanguage": "en",
+      "url": "https://parkersphysics.com/blog-physics-you-can-check",
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://parkersphysics.com/blog-physics-you-can-check"
+      },
+      "image": "https://parkersphysics.com/static/og/blog-physics-you-can-check.jpg",
+      "isPartOf": {
+        "@type": "Blog",
+        "@id": "https://parkersphysics.com/blog#blog"
+      },
+      "articleSection": "Model validation",
+      "keywords": "scientific simulations, ocean temperature, forecast verification, Brier skill score, JPL DE440, space weather",
+      "author": {
+        "@type": "Person",
+        "name": "Elliot Telford",
+        "url": "https://elliottelford.com/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Parkers Physics",
+        "url": "https://parkersphysics.com/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://parkersphysics.com/ParkersPhysics_logo2.jpg"
+        }
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://parkersphysics.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Field Notes",
+          "item": "https://parkersphysics.com/blog"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Physics you can check"
+        }
+      ]
+    }
+  ]
+}
+</script>
+
+<style>
+/* Keep the menu and theme switch on the shared site styles. */
+*, *::before, *::after { box-sizing:border-box; }
+body { margin:0; background:#040210; }
+#pp-evidence{--pp-dark:#0b0820;--pp-muted:#5b5770;--pp-purple:#634695;--pp-line:#dedde9;--pp-link:#3855a0;--pp-font:var(--font-sans);display:block;margin:0 auto;background:#fcfcff;color:#201e32;font:400 19px/1.7 var(--pp-font);text-rendering:optimizeLegibility;overflow-wrap:break-word}
+#pp-evidence *{box-sizing:border-box}
+#pp-evidence [hidden]{display:none!important}
+#pp-evidence .pp-hero{isolation:isolate;position:relative;overflow:hidden;background:radial-gradient(ellipse at 75% 34%,#241459 0%,#110e30 43%,#06041a 84%);color:#f7f5ff;padding:0;margin:0}
+#pp-evidence .pp-wrap{width:min(1060px,90%);position:relative;margin:auto;padding:30px 0 52px}
+#pp-evidence .pp-bathy{position:absolute;pointer-events:none;width:min(940px,78%);height:100%;right:-5%;top:0;z-index:-1;mask-image:linear-gradient(90deg,transparent 2%,#0002 18%,#000 64%);opacity:.94}
+#pp-evidence .pp-contours{width:100%;height:100%;display:block;transform:scale(1.23) rotate(-9deg)}
+#pp-evidence a{color:var(--pp-link);text-decoration-line:underline;text-decoration-thickness:1px;text-underline-offset:.17em;text-decoration-color:#8e9cc3}
+#pp-evidence a:hover{color:#7442a4;text-decoration-color:currentColor}
+#pp-evidence a:focus-visible,#pp-evidence :is(summary,input,button):focus-visible{outline:3px solid #7586eb;outline-offset:4px}
+#pp-evidence .pp-brand{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:21px;border-bottom:1px solid #b5a7df45}
+#pp-evidence .pp-brand a{display:flex;align-items:center;font-weight:700;color:white;text-decoration:none;letter-spacing:-.03em;font-size:18px;gap:8px}
+#pp-evidence .pp-brand a:hover{text-decoration:underline}
+#pp-evidence .pp-brand > span,#pp-evidence .pp-kick{font:700 13px/1.45 var(--pp-font);color:#dfcff9;letter-spacing:.15em;text-transform:uppercase}
+#pp-evidence h1,#pp-evidence h2{font-family:var(--pp-font);margin:0;text-transform:none;color:inherit;line-height:1.06;text-wrap:balance;font-weight:700}
+#pp-evidence h1{background:none;-webkit-text-fill-color:currentColor;text-shadow:none;font-size:clamp(60px,7.3vw,103px);letter-spacing:-.064em;line-height:.98;margin:52px 0 25px}
+#pp-evidence h1 em{font-style:normal;color:#a3deff;background:linear-gradient(98deg,#93e4ff 0%,#bda6ff 57%,#ff9bee);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+#pp-evidence .pp-deck{font:400 clamp(21px,2.15vw,26px)/1.38 var(--pp-font);color:#e7e4fa;max-width:535px;margin:0;letter-spacing:-.025em;text-wrap:pretty}
+#pp-evidence .pp-by{font-size:15px;display:flex;align-items:center;color:#c9c4e6;gap:12px;margin-top:35px}
+#pp-evidence .pp-by strong{color:#fff}
+#pp-evidence .pp-body,#pp-evidence .pp-sources{width:min(700px,89%);margin:0 auto;padding:48px 0 0}
+#pp-evidence p{font:inherit;color:inherit;margin:0 0 1em;text-wrap:pretty}
+#pp-evidence .pp-lead{font-size:1.22em;line-height:1.52;letter-spacing:-.018em}
+#pp-evidence strong{font-weight:700}
+#pp-evidence sup{font-size:.69em;line-height:0}
+#pp-evidence .pp-block{border-top:1px solid var(--pp-line);padding-top:30px;margin:52px 0 23px;break-after:avoid}
+#pp-evidence .pp-kick{color:var(--pp-purple);margin:0 0 12px}
+#pp-evidence h2{letter-spacing:-.049em;font-size:clamp(32px,4vw,44px);line-height:1.1}
+#pp-evidence .pp-fig{display:block;margin:32px -10% 31px;width:120%;max-width:none;break-inside:avoid}
+#pp-evidence .pp-dark{background:var(--pp-dark);border-radius:14px;overflow:hidden;color:white;color-scheme:dark}
+#pp-evidence .pp-plot,#pp-evidence .pp-small{width:100%;height:auto;display:block}
+#pp-evidence .pp-small{display:none}
+#pp-evidence .pp-controls,#pp-evidence .pp-row,#pp-evidence output{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;font:400 16px/1.45 var(--pp-font)}
+#pp-evidence .pp-controls{padding:10px 4% 24px}
+#pp-evidence .pp-controls span{margin-right:8px;color:#d4ccea}
+#pp-evidence button{border:1px solid #645982;padding:10px 18px;border-radius:9px;color:white;cursor:pointer;font:700 15px/1.35 var(--pp-font);text-transform:none;letter-spacing:normal;background:none;min-height:42px}
+#pp-evidence button[aria-pressed=true]{color:#17172a;background:#dcd6ff;border-color:#dcd6ff}
+#pp-evidence .pp-fig0[data-show=shallow] .pp-trace-deep,#pp-evidence .pp-fig0[data-show=deep] .pp-trace-shallow{opacity:0}
+#pp-evidence .pp-inspector{padding:9px 4% 27px}
+#pp-evidence .pp-row{gap:20px;font-size:17px;font-weight:700}
+#pp-evidence .pp-row label{min-width:60px;color:white}
+#pp-evidence input[type=range]{cursor:pointer;accent-color:#c2a1ff;flex:1;height:31px;margin:0;min-width:0}
+#pp-evidence output{margin-top:12px;justify-content:space-between;color:#dfdbef;font-variant-numeric:tabular-nums}
+#pp-evidence .pp-cyan{color:#77e0ff;font-weight:700}
+#pp-evidence .pp-amber{color:#ffb66c;font-weight:700}
+#pp-evidence figcaption,#pp-evidence .pp-note,#pp-evidence details,#pp-evidence .pp-sources{font:400 16px/1.55 var(--pp-font);color:var(--pp-muted);text-align:left}
+#pp-evidence figcaption{margin:15px 0 12px;padding:0 3px}
+#pp-evidence details{border-block:1px solid var(--pp-line);padding:0 3px}
+#pp-evidence summary{cursor:pointer;color:#493878;font-weight:700;padding:12px 0}
+#pp-evidence .pp-inside{padding:10px 0 0}
+#pp-evidence .pp-table{margin:30px 0}
+#pp-evidence .pp-scroll{overflow-x:auto;margin-bottom:13px}
+#pp-evidence table{border-collapse:collapse;min-width:100%;max-width:none;text-align:right;font-size:16px;line-height:1.38;color:#211b39;font-variant-numeric:tabular-nums}
+#pp-evidence caption{text-align:left;color:inherit;font-size:18px;font-weight:700;padding:0 0 14px}
+#pp-evidence th,#pp-evidence td{white-space:nowrap;border:0;border-bottom:1px solid var(--pp-line);padding:11px 9px;text-align:right;background:transparent;color:inherit}
+#pp-evidence thead th{background:#eeecf9;color:#413667;font-size:15px}
+#pp-evidence th:first-child{text-align:left}
+#pp-evidence tbody th{font-weight:400}
+#pp-evidence .pp-end{margin:30px 0 55px}
+#pp-evidence .pp-end a{display:inline-block;background:var(--pp-dark);color:#fff;border-radius:9px;text-decoration:none;padding:14px 22px;font-size:17px;font-weight:700}
+#pp-evidence .pp-end span{color:#86e0ff;margin-left:8px}
+#pp-evidence .pp-sources{border-top:2px solid #282041;padding:30px 0 60px}
+#pp-evidence .pp-sources h2{font-size:28px;margin-bottom:15px;color:#201d33}
+#pp-evidence code{font:400 .9em/1.6 ui-monospace,monospace;letter-spacing:normal;overflow-wrap:anywhere}
+#pp-evidence pre{white-space:pre;overflow:auto;background:#efedf8;border-radius:9px;padding:18px 20px;color:#241d40;margin:18px 0;font-size:15px}
+@media(max-width:965px){#pp-evidence .pp-fig{width:100%;margin:27px 0}#pp-evidence .pp-bathy{right:-20%;width:95%;opacity:.68}#pp-evidence .pp-wrap{width:89%}}
+@media(max-width:650px){
+#pp-evidence{font-size:17px;line-height:1.63}#pp-evidence .pp-body{padding-top:32px}
+#pp-evidence .pp-wrap{padding:34px 0 33px}#pp-evidence .pp-brand{padding-bottom:15px}
+#pp-evidence .pp-brand a{font-size:18px;gap:3px}
+#pp-evidence .pp-brand > span{font-size:10px;letter-spacing:.10em}
+#pp-evidence h1{font-size:clamp(46px,12.6vw,70px);margin:38px 0 20px}#pp-evidence .pp-deck{font-size:19px;max-width:20em}
+#pp-evidence .pp-by{margin-top:25px;font-size:13px;gap:10px}
+#pp-evidence .pp-bathy{width:180%;right:-79%;opacity:.55}#pp-evidence .pp-bathy .pp-contours{transform:scale(1.2) rotate(-17deg)}
+#pp-evidence .pp-lead{font-size:20px}#pp-evidence .pp-block{margin:38px 0 17px;padding-top:21px}#pp-evidence .pp-kick{font-size:11px}
+#pp-evidence .pp-plot{display:none}#pp-evidence .pp-small{display:block}
+#pp-evidence .pp-fig{width:106%;margin-left:-3%;margin-right:-3%}#pp-evidence .pp-controls{padding:0 5px 18px;gap:8px}
+#pp-evidence .pp-controls span{width:100%;text-align:center;margin:0;font-size:13px}#pp-evidence button{font-size:14px;min-height:41px;padding:8px 13px}
+#pp-evidence .pp-inspector{padding:0 5% 18px}
+#pp-evidence .pp-row,#pp-evidence output{font-size:14px;gap:5px 14px}
+#pp-evidence output{display:grid;grid-template-columns:1fr 1fr}#pp-evidence output span:nth-child(n+3){grid-column:1/-1}
+#pp-evidence figcaption,#pp-evidence .pp-note,#pp-evidence details,#pp-evidence .pp-sources{font-size:14px}
+#pp-evidence .pp-end a{font-size:15px;padding:14px 15px}#pp-evidence .pp-table table{font-size:13px;table-layout:fixed;width:100%}#pp-evidence .pp-table th,#pp-evidence .pp-table td{font-size:13px;padding:9px 3px;white-space:normal}#pp-evidence .pp-table th:first-child{width:28%}
+#pp-evidence pre{font-size:13px}
+}
+@media print{#pp-evidence{-webkit-print-color-adjust:exact;print-color-adjust:exact;font-size:11pt}#pp-evidence .pp-wrap{padding:20px 0}#pp-evidence h1{font-size:46pt;margin:20px 0}#pp-evidence .pp-deck{font-size:14pt}#pp-evidence .pp-body,#pp-evidence .pp-sources{padding-top:15px;width:100%}#pp-evidence .pp-controls,#pp-evidence .pp-inspector,#pp-evidence details:not([open]){display:none}#pp-evidence .pp-fig{margin:20px auto;width:95%}#pp-evidence .pp-trace-deep,#pp-evidence .pp-trace-shallow{opacity:1!important}#pp-evidence h2{font-size:23pt}#pp-evidence .pp-block{margin-top:25px}#pp-evidence .pp-table,#pp-evidence pre{break-inside:avoid}}
+
+#pp-evidence .pp-brand > span{text-shadow:0 1px 4px #080521}
+#pp-evidence .pp-deck{text-shadow:0 1px 5px #080521}
+@media(max-width:650px){#pp-evidence .pp-bathy{opacity:.37}#pp-evidence .pp-table caption{font-size:16px}}
+@media(min-width:651px) and (max-width:900px){#pp-evidence output{display:grid;grid-template-columns:1fr 1fr;text-align:center}}
+
+#pp-evidence .pp-by{flex-wrap:wrap;row-gap:4px}
+#pp-evidence .pp-jump{display:flex;align-items:center;gap:10px 24px;flex-wrap:wrap;margin:22px 0 0;font-size:16px;font-weight:700}
+#pp-evidence .pp-jump + .pp-block{margin-top:25px}
+#pp-evidence [id]{scroll-margin-top:75px}
+#pp-evidence .pp-try{border-left:3px solid #7855b4;padding:4px 0 4px 19px;color:#35314a;font-size:.94em}
+#pp-evidence .pp-table tbody td strong{color:#0c5467}
+#pp-evidence .pp-table tbody td:has(strong){background:#ddf4fa}
+#pp-evidence .pp-table table{margin-bottom:13px}
+#pp-evidence .pp-version{padding-top:18px;border-top:1px solid #dedde9}
+#pp-evidence .pp-sources details+details{border-top:none;margin-bottom:18px}
+#pp-evidence .pp-sources pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#pp-evidence .pp-sources pre code{white-space:inherit}
+#pp-evidence .pp-sources .pp-inside{min-width:0}
+@media(max-width:650px){#pp-evidence .pp-jump{gap:7px 14px;font-size:14px}#pp-evidence .pp-table th:first-child{width:34%}#pp-evidence .pp-table th{line-height:1.27}#pp-evidence .pp-by{font-size:12px;gap:4px 8px}}
+
+#pp-evidence .pp-scroll:focus-visible { outline:2px solid var(--pp-link); outline-offset:2px; }
+#pp-evidence .pp-contours { object-fit:cover; }
+#pp-evidence .pp-brand a { min-height:38px; }
+#pp-evidence .pp-end a:hover { color:#fff; text-decoration:underline; }
+@media screen {
+    html:not(.theme-light) #pp-evidence {
+        --pp-muted:#bbb6d6; --pp-purple:#c9a8ff; --pp-line:#37304f; --pp-link:#87d7ff;
+        color:#e7e4f6; background:#080618;
+    }
+    html:not(.theme-light) #pp-evidence :is(h2,strong) { color:#faf9ff; }
+    html:not(.theme-light) #pp-evidence .pp-try { color:#ccc6e8; }
+    html:not(.theme-light) #pp-evidence :is(summary,a:hover) { color:#d5bfff; }
+    html:not(.theme-light) #pp-evidence table { color:#dfdaef; }
+    html:not(.theme-light) #pp-evidence :is(thead th,pre) { color:#e1def6; background:#201b39; }
+    html:not(.theme-light) #pp-evidence .pp-table tbody td:has(strong) { background:#103444; }
+    html:not(.theme-light) #pp-evidence .pp-table tbody td strong { color:#8ce4ff; }
+    html:not(.theme-light) #pp-evidence .pp-dark { box-shadow:0 0 0 1px var(--pp-line); }
+    html:not(.theme-light) #pp-evidence .pp-end a { background:#372c68; }
+    html:not(.theme-light) #pp-evidence :is(.pp-sources,.pp-version) { border-color:var(--pp-line); }
+}
+@media print {
+    body > :first-child, #pp-evidence .pp-jump { display:none; }
+    body { background:white; }
+}
+</style>
+<!-- theme-support:start — scripts/build-theme-support.mjs -->
+<link rel="stylesheet" href="/js/theme-light.css">
+<script src="/js/theme-boot.js"></script>
+<!-- theme-support:end -->
+</head>
+
+<body>
+
+<nav aria-label="Primary navigation"></nav>
+<script type="module">import { initNav } from "./js/nav.js?v=20261224"; initNav("blog-physics-you-can-check");</script>
+
+<main>
+<article id="pp-evidence">
+<header class="pp-hero">
+<div class="pp-bathy"><img class="pp-contours" src="/assets/field-notes/puerto-rico-trench.svg" alt="Depth contours near the Puerto Rico Trench" width="844" height="500">
+</div>
+<div class="pp-wrap">
+<div class="pp-brand">
+  <a href="/blog.html"><span aria-hidden="true">←</span> Field Notes</a>
+  <span>Model validation</span>
+</div>
+<h1>Physics you <br>can <em>check.</em></h1>
+<p class="pp-deck">At 8,120 meters, the ocean model came within 0.05&nbsp;°C of the measured temperature. A straight line came closer.</p>
+<div class="pp-by"><strong>Elliot Telford</strong><span aria-hidden="true">/</span><time datetime="2026-12-24">December 24, 2026</time><span aria-hidden="true">/</span><span>7 min read</span>
+</div>
+</div>
+</header>
+<div class="pp-body">
+<p class="pp-lead">On February 9, 1973, the research vessel <i>Akademik Kurchatov</i> recorded a temperature of 2.05&nbsp;°C at 6,120 meters near the Puerto Rico Trench. Can we predict what the crew measured two kilometers farther down?</p>
+<p>The <a href="/sea-floor.html?site=puerto-rico">Sea Floor model</a> gets the temperature and salinity at 6,120 meters. We keep the four deeper readings hidden. At 8,120 meters, the model estimates <strong>2.38&nbsp;°C</strong>. The ship measured <strong>2.33&nbsp;°C</strong>.</p>
+<p>Now draw a straight line through the last two available readings and extend it to the same depth. It gives <strong>2.34&nbsp;°C</strong>. For this profile, the simpler calculation wins.</p>
+<p>I built <a href="/">Parker’s Physics</a> so you can run experiments like this in a browser. On December 21, I added a <a href="/validation.html">public validation record</a> to the interactive simulations. All 23 checks passed. One of them specifically tests where the ocean model falls short.</p>
+<nav class="pp-jump" aria-label="Article sections"><a href="#ocean">Ocean</a><a href="#weather">Rain</a><a href="#orbit">Orbits</a><a href="#storms">Solar storms</a><a href="#reproduce">Methods</a></nav>
+
+<div class="pp-block" id="ocean">
+<p class="pp-kick">01 &nbsp; / &nbsp; Ocean physics</p>
+<h2>Where the water gets colder</h2>
+</div>
+<p>Seawater warms as pressure compresses it, even without heat entering the water. The simulation uses that effect to estimate temperatures below the last reading. It assumes the same kind of water continues downward.</p>
+<p>Move the starting point up to 4,250 meters. Now the estimate for 8,120 meters rises to <strong>2.90&nbsp;°C</strong>. The white line below shows what the calculation missed.</p>
+
+<figure class="pp-fig pp-fig0" id="ocean-profile">
+<div class="pp-dark">
+<svg xmlns="http://www.w3.org/2000/svg" class="pp-plot" viewBox="0 0 900 567" width="900" height="567" role="img" aria-label="At 8,120 m, the observed temperature was 2.33&nbsp;°C. The estimate was 2.38&nbsp;°C from 6,120 m and 2.90&nbsp;°C from 4,250 m." style="font-family:var(--pp-font)">
+<title>One cast, two starting depths</title>
+<desc>At 8,120 m, the observed temperature was 2.33&nbsp;°C. The estimate was 2.38&nbsp;°C from 6,120 m and 2.90&nbsp;°C from 4,250 m.</desc>
+<rect width="900" height="567" fill="#0b0820"/>
+<g transform="translate(23 15) scale(0.65)">
+<g fill="none" stroke-linecap="round">
+    <ellipse cx="36" cy="24" rx="16.5" ry="9" stroke="#22b8ff" stroke-width="5.6"
+             transform="rotate(-20 36 24)"/>
+    <ellipse cx="33.5" cy="42" rx="13.5" ry="7.4" stroke="#ff8a1f" stroke-width="5.6"
+             transform="rotate(-20 33.5 42)"/>
+    <line x1="15" y1="11" x2="15" y2="33" stroke="#22b8ff" stroke-width="5.6"/>
+    <line x1="15" y1="32" x2="15" y2="54" stroke="#ff8a1f" stroke-width="5.6"/>
+  </g>
+  <circle cx="15" cy="32.5" r="3.9" fill="#fff"/>
+</g>
+<text x="75" y="43" fill="#f5f2ff" font-size="21" font-weight="700" text-anchor="start" letter-spacing="0">Parker’s Physics</text>
+<text x="864" y="43" fill="#c698ff" font-size="16" font-weight="700" text-anchor="end" letter-spacing="2">OCEAN PHYSICS    /    01</text>
+<line x1="36.00" y1="65.00" x2="864.00" y2="65.00" stroke="#393452" stroke-width="1"/>
+<text x="36" y="111" fill="#f5f2ff" font-size="33" font-weight="700" text-anchor="start" letter-spacing="-0.6">One cast, two starting depths</text>
+<text x="37" y="144" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="start" letter-spacing="0">Puerto Rico Trench region   /   9 February 1973   /   WOD cast 675493</text>
+<line x1="37.00" y1="183.00" x2="73.00" y2="183.00" stroke="#f5f2ff" stroke-width="3"/>
+<circle cx="55.00" cy="183.00" r="5" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="1"/>
+<text x="84" y="190" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">Measured</text>
+<line x1="235.00" y1="183.00" x2="271.00" y2="183.00" stroke="#64deff" stroke-width="3"/>
+<circle cx="253.00" cy="183.00" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.5"/>
+<text x="282" y="190" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">From 6,120 m</text>
+<line x1="494.00" y1="183.00" x2="530.00" y2="183.00" stroke="#ffae60" stroke-width="3" stroke-dasharray="8 6"/>
+<rect x="507.30" y="178.30" width="9.4" height="9.4" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="541" y="190" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">From 4,250 m</text>
+<line x1="89.00" y1="409.60" x2="722.00" y2="409.60" stroke="#393452" stroke-width="1"/>
+<text x="70" y="415.59999999999997" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="end" letter-spacing="0">2.0°</text>
+<line x1="89.00" y1="354.40" x2="722.00" y2="354.40" stroke="#393452" stroke-width="1"/>
+<text x="70" y="360.40000000000003" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="end" letter-spacing="0">2.3°</text>
+<line x1="89.00" y1="299.20" x2="722.00" y2="299.20" stroke="#393452" stroke-width="1"/>
+<text x="70" y="305.19999999999993" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="end" letter-spacing="0">2.6°</text>
+<line x1="89.00" y1="244.00" x2="722.00" y2="244.00" stroke="#393452" stroke-width="1"/>
+<text x="70" y="250.0" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="end" letter-spacing="0">2.9°</text>
+<text x="89" y="226" fill="#c1bbda" font-size="17" font-weight="700" text-anchor="start" letter-spacing="0">Temperature (°C)</text>
+<line x1="91.00" y1="437.00" x2="91.00" y2="444.00" stroke="#c1bbda" stroke-width="1"/>
+<text x="91.0" y="466" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="middle" letter-spacing="0">4,250</text>
+<line x1="244.42" y1="437.00" x2="244.42" y2="444.00" stroke="#c1bbda" stroke-width="1"/>
+<text x="244.4237726098191" y="466" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="middle" letter-spacing="0">5,200</text>
+<line x1="393.00" y1="437.00" x2="393.00" y2="444.00" stroke="#c1bbda" stroke-width="1"/>
+<text x="393.00258397932816" y="466" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="middle" letter-spacing="0">6,120</text>
+<line x1="559.35" y1="437.00" x2="559.35" y2="444.00" stroke="#c1bbda" stroke-width="1"/>
+<text x="559.3462532299741" y="466" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="middle" letter-spacing="0">7,150</text>
+<line x1="716.00" y1="437.00" x2="716.00" y2="444.00" stroke="#c1bbda" stroke-width="1"/>
+<text x="716.0" y="466" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="middle" letter-spacing="0">8,120</text>
+<line x1="89.00" y1="437.00" x2="722.00" y2="437.00" stroke="#393452" stroke-width="1"/>
+<text x="402" y="494" fill="#c1bbda" font-size="18" font-weight="700" text-anchor="middle" letter-spacing="0">Depth below the surface (m)</text>
+<g class="pp-trace-shallow">
+<polyline points="91.00,352.56 153.98,343.39 313.87,318.21 393.00,304.76 476.98,289.82 559.35,274.49 636.87,259.49 716.00,243.61" stroke="#ffae60" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="9 7"/>
+<rect x="149.48" y="338.89" width="9.0" height="9.0" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="309.37" y="313.71" width="9.0" height="9.0" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="388.50" y="300.26" width="9.0" height="9.0" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="472.48" y="285.32" width="9.0" height="9.0" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="554.85" y="269.99" width="9.0" height="9.0" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="632.37" y="254.99" width="9.0" height="9.0" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="711.50" y="239.11" width="9.0" height="9.0" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<line x1="723.00" y1="243.61" x2="739.00" y2="243.61" stroke="#ffae60" stroke-width="1.5"/>
+<text x="745.0" y="250.60687560152184" fill="#ffae60" font-size="21" font-weight="700" text-anchor="start" letter-spacing="0">2.90&nbsp;°C</text></g>
+<g class="pp-trace-deep">
+<polyline points="393.00,400.40 476.98,385.71 559.35,370.62 636.87,355.84 716.00,340.17" stroke="#64deff" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="476.98" cy="385.71" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2"/>
+<circle cx="559.35" cy="370.62" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2"/>
+<circle cx="636.87" cy="355.84" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2"/>
+<circle cx="716.00" cy="340.17" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2"/>
+<line x1="723.00" y1="340.17" x2="739.00" y2="327.17" stroke="#64deff" stroke-width="1.5"/>
+<text x="745.0" y="334.17040529765677" fill="#64deff" font-size="21" font-weight="700" text-anchor="start" letter-spacing="0">2.38&nbsp;°C</text></g>
+<g class="pp-trace-obs">
+<polyline points="91.00,352.56 153.98,358.08 313.87,413.28 393.00,400.40 476.98,400.40 559.35,380.16 636.87,365.44 716.00,348.88" stroke="#f5f2ff" stroke-width="3.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="91.00" cy="352.56" r="5" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="2"/>
+<circle cx="153.98" cy="358.08" r="5" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="2"/>
+<circle cx="313.87" cy="413.28" r="5" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="2"/>
+<circle cx="393.00" cy="400.40" r="5" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="2"/>
+<circle cx="476.98" cy="400.40" r="5" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="2"/>
+<circle cx="559.35" cy="380.16" r="5" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="2"/>
+<circle cx="636.87" cy="365.44" r="5" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="2"/>
+<circle cx="716.00" cy="348.88" r="5" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="2"/>
+<line x1="723.00" y1="348.88" x2="739.00" y2="361.88" stroke="#f5f2ff" stroke-width="1.5"/>
+<text x="745.0" y="368.88" fill="#f5f2ff" font-size="21" font-weight="700" text-anchor="start" letter-spacing="0">2.33&nbsp;°C</text></g>
+<line x1="36.00" y1="514.00" x2="864.00" y2="514.00" stroke="#393452" stroke-width="1"/>
+<text x="36" y="547" fill="#c1bbda" font-size="16.5" font-weight="400" text-anchor="start" letter-spacing="0">NOAA World Ocean Database  ·  Sea Floor model 7de3b38</text>
+<text x="864" y="547" fill="#c1bbda" font-size="16.5" font-weight="400" text-anchor="end" letter-spacing="0">parkersphysics.com/validation</text>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" class="pp-small" viewBox="0 0 360 330" width="360" height="330" role="img" aria-label="At 8,120 m, the observed temperature was 2.33&nbsp;°C. The estimate was 2.38&nbsp;°C from 6,120 m and 2.90&nbsp;°C from 4,250 m." style="font-family:var(--pp-font)">
+<title>Ocean temperatures</title>
+<desc>At 8,120 m, the observed temperature was 2.33&nbsp;°C. The estimate was 2.38&nbsp;°C from 6,120 m and 2.90&nbsp;°C from 4,250 m.</desc>
+<rect width="360" height="330" fill="#0b0820"/>
+<g transform="translate(11 8) scale(0.43)">
+<g fill="none" stroke-linecap="round">
+    <ellipse cx="36" cy="24" rx="16.5" ry="9" stroke="#22b8ff" stroke-width="5.6"
+             transform="rotate(-20 36 24)"/>
+    <ellipse cx="33.5" cy="42" rx="13.5" ry="7.4" stroke="#ff8a1f" stroke-width="5.6"
+             transform="rotate(-20 33.5 42)"/>
+    <line x1="15" y1="11" x2="15" y2="33" stroke="#22b8ff" stroke-width="5.6"/>
+    <line x1="15" y1="32" x2="15" y2="54" stroke="#ff8a1f" stroke-width="5.6"/>
+  </g>
+  <circle cx="15" cy="32.5" r="3.9" fill="#fff"/>
+</g>
+<text x="42" y="27" fill="#f5f2ff" font-size="13" font-weight="700" text-anchor="start" letter-spacing="0">Parker’s Physics</text>
+<text x="344" y="26" fill="#c698ff" font-size="10" font-weight="700" text-anchor="end" letter-spacing="1.3">OCEAN  /  01</text>
+<line x1="16.00" y1="44.00" x2="344.00" y2="44.00" stroke="#393452" stroke-width="1"/>
+<text x="16" y="71" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">One cast, two starting depths</text>
+<text x="16" y="92" fill="#c1bbda" font-size="13" font-weight="400" text-anchor="start" letter-spacing="0">Temperature (°C) near the Puerto Rico Trench</text>
+<circle cx="21.00" cy="114.00" r="3.2" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="2"/>
+<text x="32" y="118" fill="#f5f2ff" font-size="12.5" font-weight="700" text-anchor="start" letter-spacing="0">Measured</text>
+<circle cx="130.00" cy="114.00" r="3.2" fill="#0b0820" stroke="#64deff" stroke-width="2"/>
+<text x="141" y="118" fill="#64deff" font-size="12.5" font-weight="700" text-anchor="start" letter-spacing="0">6,120 m start</text>
+<rect x="246.80" y="110.80" width="6.4" height="6.4" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="261" y="118" fill="#ffae60" font-size="12.5" font-weight="700" text-anchor="start" letter-spacing="0">4,250 m start</text>
+<line x1="43.00" y1="260.40" x2="281.00" y2="260.40" stroke="#393452" stroke-width="1"/>
+<text x="34" y="264.4" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="end" letter-spacing="0">2.0°</text>
+<line x1="43.00" y1="225.60" x2="281.00" y2="225.60" stroke="#393452" stroke-width="1"/>
+<text x="34" y="229.60000000000002" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="end" letter-spacing="0">2.3°</text>
+<line x1="43.00" y1="190.80" x2="281.00" y2="190.80" stroke="#393452" stroke-width="1"/>
+<text x="34" y="194.79999999999998" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="end" letter-spacing="0">2.6°</text>
+<line x1="43.00" y1="156.00" x2="281.00" y2="156.00" stroke="#393452" stroke-width="1"/>
+<text x="34" y="160.0" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="end" letter-spacing="0">2.9°</text>
+<text x="45.0" y="290" fill="#c1bbda" font-size="13" font-weight="400" text-anchor="middle" letter-spacing="0">4,250</text>
+<text x="158.55297157622738" y="290" fill="#c1bbda" font-size="13" font-weight="400" text-anchor="middle" letter-spacing="0">6,120</text>
+<text x="280.0" y="290" fill="#c1bbda" font-size="13" font-weight="400" text-anchor="middle" letter-spacing="0">8,120</text>
+<line x1="43.00" y1="275.00" x2="281.00" y2="275.00" stroke="#393452" stroke-width="1"/>
+<text x="165" y="314" fill="#c1bbda" font-size="13" font-weight="700" text-anchor="middle" letter-spacing="0">Depth (m)</text>
+<g class="pp-trace-shallow">
+<polyline points="45.00,224.44 68.68,218.66 128.80,202.78 158.55,194.31 190.13,184.88 221.10,175.22 250.25,165.76 280.00,155.75" stroke="#ffae60" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+<rect x="66.48" y="216.46" width="4.4" height="4.4" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="126.60" y="200.58" width="4.4" height="4.4" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="156.35" y="192.11" width="4.4" height="4.4" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="187.93" y="182.68" width="4.4" height="4.4" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="218.90" y="173.02" width="4.4" height="4.4" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="248.05" y="163.56" width="4.4" height="4.4" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="277.80" y="153.55" width="4.4" height="4.4" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<line x1="284.00" y1="155.75" x2="292.00" y2="155.75" stroke="#ffae60" stroke-width="1.2"/>
+<text x="296.0" y="160.75216070530723" fill="#ffae60" font-size="13" font-weight="700" text-anchor="start" letter-spacing="0">2.90°</text></g>
+<g class="pp-trace-deep">
+<polyline points="158.55,254.60 190.13,245.34 221.10,235.83 250.25,226.51 280.00,216.63" stroke="#64deff" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="190.13" cy="245.34" r="2.85" fill="#0b0820" stroke="#64deff" stroke-width="1.5"/>
+<circle cx="221.10" cy="235.83" r="2.85" fill="#0b0820" stroke="#64deff" stroke-width="1.5"/>
+<circle cx="250.25" cy="226.51" r="2.85" fill="#0b0820" stroke="#64deff" stroke-width="1.5"/>
+<circle cx="280.00" cy="216.63" r="2.85" fill="#0b0820" stroke="#64deff" stroke-width="1.5"/>
+<line x1="284.00" y1="216.63" x2="292.00" y2="206.63" stroke="#64deff" stroke-width="1.2"/>
+<text x="296.0" y="211.62916855721838" fill="#64deff" font-size="13" font-weight="700" text-anchor="start" letter-spacing="0">2.38°</text></g>
+<g class="pp-trace-obs">
+<polyline points="45.00,224.44 68.68,227.92 128.80,262.72 158.55,254.60 190.13,254.60 221.10,241.84 250.25,232.56 280.00,222.12" stroke="#f5f2ff" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="45.00" cy="224.44" r="2.85" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="1.5"/>
+<circle cx="68.68" cy="227.92" r="2.85" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="1.5"/>
+<circle cx="128.80" cy="262.72" r="2.85" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="1.5"/>
+<circle cx="158.55" cy="254.60" r="2.85" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="1.5"/>
+<circle cx="190.13" cy="254.60" r="2.85" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="1.5"/>
+<circle cx="221.10" cy="241.84" r="2.85" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="1.5"/>
+<circle cx="250.25" cy="232.56" r="2.85" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="1.5"/>
+<circle cx="280.00" cy="222.12" r="2.85" fill="#f5f2ff" stroke="#f5f2ff" stroke-width="1.5"/>
+<line x1="284.00" y1="222.12" x2="292.00" y2="230.12" stroke="#f5f2ff" stroke-width="1.2"/>
+<text x="296.0" y="235.11999999999998" fill="#f5f2ff" font-size="13" font-weight="700" text-anchor="start" letter-spacing="0">2.33°</text></g>
+</svg>
+<div class="pp-controls" role="group" aria-label="Show temperature estimates by starting depth" hidden><span>Show estimates</span>
+<button type="button" data-depth="both" aria-pressed="true">Both</button>
+<button type="button" data-depth="deep" aria-pressed="false">6,120 m</button>
+<button type="button" data-depth="shallow" aria-pressed="false">4,250 m</button>
+</div>
+</div>
+<figcaption>The white dots are readings from <a href="https://www.ncei.noaa.gov/products/world-ocean-database">NOAA’s World Ocean Database</a>. Both colored lines use the same <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/js/seafloor/profile.js">Sea Floor model</a>. The lines connect sampled depths. The straight-line comparison is in the table below.</figcaption>
+<details>
+<summary>Compare readings, model estimates and the straight line</summary>
+<div class="pp-inside">
+<div class="pp-scroll" role="region" aria-label="In situ water temperature (°C)" tabindex="0">
+<table>
+<caption>In situ water temperature (°C)</caption>
+<thead>
+  <tr><th scope="col">Depth (m)</th><th scope="col">Observed</th><th scope="col">Model from 6,120 m</th><th scope="col">Model from 4,250 m</th><th scope="col">Line from 6,120 m</th></tr>
+</thead>
+<tbody>
+  <tr><th scope="row">4,250</th><td>2.31</td><td>—</td><td>2.310</td><td>—</td></tr>
+  <tr><th scope="row">4,640</th><td>2.28</td><td>—</td><td>2.360</td><td>—</td></tr>
+  <tr><th scope="row">5,630</th><td>1.98</td><td>—</td><td>2.497</td><td>—</td></tr>
+  <tr><th scope="row">6,120</th><td>2.05</td><td>2.050</td><td>2.570</td><td>2.050</td></tr>
+  <tr><th scope="row">6,640</th><td>2.05</td><td>2.130</td><td>2.651</td><td>2.124</td></tr>
+  <tr><th scope="row">7,150</th><td>2.16</td><td>2.212</td><td>2.734</td><td>2.197</td></tr>
+  <tr><th scope="row">7,630</th><td>2.24</td><td>2.292</td><td>2.816</td><td>2.266</td></tr>
+  <tr><th scope="row">8,120</th><td>2.33</td><td>2.377</td><td>2.902</td><td>2.336</td></tr>
+</tbody>
+</table>
+</div>
+<p>For the straight line, the last two readings are 1.98&nbsp;°C at 5,630 m and 2.05&nbsp;°C at 6,120 m. Extending that slope gives 2.336&nbsp;°C at 8,120 m. Estimates are shown to three decimals for comparison. The recorded temperatures have two decimal places. A dash marks a point above the start of an estimate.</p>
+<p>Across all four hidden readings, the straight line also has the smallest root mean square error at 0.044&nbsp;°C. The pressure model scores 0.059&nbsp;°C. Holding the last temperature constant gives 0.178&nbsp;°C.</p>
+<p><a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/data/seafloor/casts.json.gz">Archived casts<span aria-hidden="true"> ↗</span></a> &nbsp; <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/js/seafloor/profile.js">Temperature calculation<span aria-hidden="true"> ↗</span></a> &nbsp; <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/tests/seafloor-kernels.mjs#L172-L216">Profile test, section 5<span aria-hidden="true"> ↗</span></a></p>
+</div>
+</details>
+</figure>
+<p>From 4,250 to 5,630 meters, the temperature drops from 2.31 to 1.98&nbsp;°C. A model that only accounts for compression can’t anticipate a colder layer. Starting deeper gives it a measurement from below that drop.</p>
+<p><strong>Was the straight line usually better?</strong> The pressure model beat it on 13 of 17 deep profiles. It beat the simplest guess, holding the last temperature constant, on all 17. In the shallower group, above Antarctic Bottom Water, holding the last reading constant beat the pressure model on 14 of 17 profiles.</p>
+<div class="pp-table">
+<table>
+<caption>Temperature errors across the two groups</caption>
+<thead>
+  <tr><th scope="col">Method</th><th scope="col">Deeper starts</th><th scope="col">Shallower starts</th></tr>
+</thead>
+<tbody>
+  <tr><th scope="row">Pressure model</th><td><strong>0.009&nbsp;°C</strong></td><td>0.197&nbsp;°C</td></tr>
+  <tr><th scope="row">Straight line</th><td>0.035&nbsp;°C</td><td>0.297&nbsp;°C</td></tr>
+  <tr><th scope="row">Last reading</th><td>0.204&nbsp;°C</td><td><strong>0.150&nbsp;°C</strong></td></tr>
+</tbody>
+</table>
+<p class="pp-note">Lower is better. Each value is the median of 17 per-profile root mean square errors. Starting depths ranged from 5,500 to 8,850 m in the deeper group and from 4,000 to 4,479 m in the shallower group. Six profiles appear in both groups. Locations differ, so this comparison can’t establish a universal depth cutoff.</p>
+</div>
+<p class="pp-try"><strong>Try it.</strong> Open the <a href="/sea-floor.html?site=puerto-rico#sf-column-panel" data-funnel-cta="blog-physics-trench">Puerto Rico Trench water column</a>. Under <b>Cast</b>, select <b>1973-02-09</b> to see the full profile. Use the <a href="#cast-replay">replay below</a> to hide the deeper readings and compare all three methods.</p>
+
+<div class="pp-block" id="weather">
+<p class="pp-kick">02 &nbsp; / &nbsp; Weather</p>
+<h2>What is a five-day rain forecast worth?</h2>
+</div>
+<p>The ocean test has a useful counterpart in weather forecasting. If you already know how often a gauge records at least one millimeter of precipitation at this time of year, how much does a forecast add?</p>
+<p>The <a href="/climalytix.html">Climalytix</a> study compared two sources of wet-day probabilities, the European Centre for Medium-Range Weather Forecasts (ECMWF) ensemble and NOAA’s Global Ensemble Forecast System (GEFS). Both were scored on the same <strong>91 forecast start dates</strong> from January 2025 to September 2026 at <strong>834 <a href="https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily">GHCN-Daily gauges</a></strong>.</p>
+<p>The study fitted each forecast’s probabilities on one year and scored them on the other, then swapped years. The <strong>Brier skill score</strong> measures how much the forecast reduces average squared error compared with local historical frequencies. Zero means a tie. A perfect forecast scores 1.</p>
+<p>Five days ahead, the ECMWF forecast scored <strong>0.2494</strong> and GEFS scored <strong>0.1945</strong>. That’s about a 25% and a 19% reduction in error, respectively, across 74,576 gauge-days.</p>
+
+<figure class="pp-fig pp-fig1" id="rain-skill">
+<div class="pp-dark">
+<svg xmlns="http://www.w3.org/2000/svg" class="pp-plot" viewBox="0 0 900 572" width="900" height="572" role="img" aria-label="ECMWF scores above GEFS at all 13 tested leads. The gap is 0.055 at day five. Both scores approach zero by day 13." style="font-family:var(--pp-font)">
+<title>Rain forecast skill by lead</title>
+<desc>ECMWF scores above GEFS at all 13 tested leads. The gap is 0.055 at day five. Both scores approach zero by day 13.</desc>
+<rect width="900" height="572" fill="#0b0820"/>
+<g transform="translate(23 15) scale(0.65)">
+<g fill="none" stroke-linecap="round">
+    <ellipse cx="36" cy="24" rx="16.5" ry="9" stroke="#22b8ff" stroke-width="5.6"
+             transform="rotate(-20 36 24)"/>
+    <ellipse cx="33.5" cy="42" rx="13.5" ry="7.4" stroke="#ff8a1f" stroke-width="5.6"
+             transform="rotate(-20 33.5 42)"/>
+    <line x1="15" y1="11" x2="15" y2="33" stroke="#22b8ff" stroke-width="5.6"/>
+    <line x1="15" y1="32" x2="15" y2="54" stroke="#ff8a1f" stroke-width="5.6"/>
+  </g>
+  <circle cx="15" cy="32.5" r="3.9" fill="#fff"/>
+</g>
+<text x="75" y="43" fill="#f5f2ff" font-size="21" font-weight="700" text-anchor="start" letter-spacing="0">Parker’s Physics</text>
+<text x="864" y="43" fill="#c698ff" font-size="16" font-weight="700" text-anchor="end" letter-spacing="2">PRECIPITATION    /    02</text>
+<line x1="36.00" y1="65.00" x2="864.00" y2="65.00" stroke="#393452" stroke-width="1"/>
+<text x="36" y="111" fill="#f5f2ff" font-size="33" font-weight="700" text-anchor="start" letter-spacing="-0.6">How far ahead can we predict a wet day?</text>
+<text x="37" y="144" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="start" letter-spacing="0">At least 1 mm in 24 hours   /   91 forecast start dates   /   834 gauges</text>
+<line x1="36.00" y1="181.00" x2="72.00" y2="181.00" stroke="#64deff" stroke-width="3"/>
+<circle cx="54.00" cy="181.00" r="5" fill="#64deff" stroke="#64deff" stroke-width="1"/>
+<text x="83" y="188" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">ECMWF</text>
+<line x1="211.00" y1="181.00" x2="247.00" y2="181.00" stroke="#ffae60" stroke-width="3" stroke-dasharray="8 6"/>
+<rect x="224.30" y="176.30" width="9.4" height="9.4" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="258" y="188" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">GEFS</text>
+<text x="858" y="188" fill="#c1bbda" font-size="18" font-weight="400" text-anchor="end" letter-spacing="0">Higher scores are better</text>
+<text x="92" y="224" fill="#c1bbda" font-size="17" font-weight="700" text-anchor="start" letter-spacing="0">Brier skill score</text>
+<line x1="92.00" y1="434.00" x2="836.00" y2="434.00" stroke="#85789d" stroke-width="1.5"/>
+<text x="72" y="440" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="end" letter-spacing="0">0.0</text>
+<line x1="92.00" y1="386.90" x2="836.00" y2="386.90" stroke="#393452" stroke-width="1.5"/>
+<text x="72" y="392.9" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="end" letter-spacing="0">0.1</text>
+<line x1="92.00" y1="339.80" x2="836.00" y2="339.80" stroke="#393452" stroke-width="1.5"/>
+<text x="72" y="345.8" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="end" letter-spacing="0">0.2</text>
+<line x1="92.00" y1="292.70" x2="836.00" y2="292.70" stroke="#393452" stroke-width="1.5"/>
+<text x="72" y="298.70000000000005" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="end" letter-spacing="0">0.3</text>
+<line x1="92.00" y1="245.60" x2="836.00" y2="245.60" stroke="#393452" stroke-width="1.5"/>
+<text x="72" y="251.6" fill="#c1bbda" font-size="19" font-weight="400" text-anchor="end" letter-spacing="0">0.4</text>
+<text x="92" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">1</text>
+<text x="154" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">2</text>
+<text x="216" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">3</text>
+<text x="278" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">4</text>
+<text x="340" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">5</text>
+<text x="402" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">6</text>
+<text x="464" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">7</text>
+<text x="526" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">8</text>
+<text x="588" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">9</text>
+<text x="650" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">10</text>
+<text x="712" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">11</text>
+<text x="774" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">12</text>
+<text x="836" y="462" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="middle" letter-spacing="0">13</text>
+<text x="464" y="495" fill="#c1bbda" font-size="19" font-weight="700" text-anchor="middle" letter-spacing="0">Forecast lead (days)</text>
+<g class="pp-spot" data-start="92" data-step="62" transform="translate(340 0)">
+<rect x="-14" y="232" width="28" height="202" fill="#c698ff" opacity=".13"/>
+<line x1="0.00" y1="232.00" x2="0.00" y2="434.00" stroke="#c698ff" stroke-width="1.5" stroke-dasharray="3 6"/></g>
+<polyline points="92.00,249.43 154.00,275.00 216.00,299.97 278.00,314.71 340.00,342.40 402.00,368.79 464.00,389.51 526.00,399.93 588.00,412.83 650.00,422.04 712.00,423.71 774.00,427.00 836.00,429.11" stroke="#ffae60" stroke-width="3.4" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 6"/>
+<rect x="88.00" y="245.43" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="150.00" y="271.00" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="212.00" y="295.97" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="274.00" y="310.71" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="336.00" y="338.40" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="398.00" y="364.79" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="460.00" y="385.51" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="522.00" y="395.93" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="584.00" y="408.83" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="646.00" y="418.04" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="708.00" y="419.71" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="770.00" y="423.00" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="832.00" y="425.11" width="8" height="8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<polyline points="92.00,232.12 154.00,253.27 216.00,276.16 278.00,289.64 340.00,316.51 402.00,344.63 464.00,365.91 526.00,380.85 588.00,400.91 650.00,412.49 712.00,415.90 774.00,421.85 836.00,425.41" stroke="#64deff" stroke-width="3.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="92.00" cy="232.12" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<circle cx="154.00" cy="253.27" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<circle cx="216.00" cy="276.16" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<circle cx="278.00" cy="289.64" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<circle cx="340.00" cy="316.51" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<circle cx="402.00" cy="344.63" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<circle cx="464.00" cy="365.91" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<circle cx="526.00" cy="380.85" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<circle cx="588.00" cy="400.91" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<circle cx="650.00" cy="412.49" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<circle cx="712.00" cy="415.90" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<circle cx="774.00" cy="421.85" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<circle cx="836.00" cy="425.41" r="5" fill="#0b0820" stroke="#64deff" stroke-width="2.8"/>
+<text x="838" y="224" fill="#c1bbda" font-size="18" font-weight="400" text-anchor="end" letter-spacing="0">0 = local climatology</text>
+<line x1="36.00" y1="519.00" x2="864.00" y2="519.00" stroke="#393452" stroke-width="1"/>
+<text x="36" y="552" fill="#c1bbda" font-size="16.5" font-weight="400" text-anchor="start" letter-spacing="0">GHCN-Daily  ·  Paired comparison by latitude zone  ·  21 Dec 2026</text>
+<text x="864" y="552" fill="#c1bbda" font-size="16.5" font-weight="400" text-anchor="end" letter-spacing="0">parkersphysics.com/validation</text>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" class="pp-small" viewBox="0 0 360 330" width="360" height="330" role="img" aria-label="ECMWF scores above GEFS at all 13 tested leads. The gap is 0.055 at day five. Both scores approach zero by day 13." style="font-family:var(--pp-font)">
+<title>Rain skill</title>
+<desc>ECMWF scores above GEFS at all 13 tested leads. The gap is 0.055 at day five. Both scores approach zero by day 13.</desc>
+<rect width="360" height="330" fill="#0b0820"/>
+<g transform="translate(11 8) scale(0.43)">
+<g fill="none" stroke-linecap="round">
+    <ellipse cx="36" cy="24" rx="16.5" ry="9" stroke="#22b8ff" stroke-width="5.6"
+             transform="rotate(-20 36 24)"/>
+    <ellipse cx="33.5" cy="42" rx="13.5" ry="7.4" stroke="#ff8a1f" stroke-width="5.6"
+             transform="rotate(-20 33.5 42)"/>
+    <line x1="15" y1="11" x2="15" y2="33" stroke="#22b8ff" stroke-width="5.6"/>
+    <line x1="15" y1="32" x2="15" y2="54" stroke="#ff8a1f" stroke-width="5.6"/>
+  </g>
+  <circle cx="15" cy="32.5" r="3.9" fill="#fff"/>
+</g>
+<text x="42" y="27" fill="#f5f2ff" font-size="13" font-weight="700" text-anchor="start" letter-spacing="0">Parker’s Physics</text>
+<text x="344" y="26" fill="#c698ff" font-size="10" font-weight="700" text-anchor="end" letter-spacing="1.3">RAIN  /  02</text>
+<line x1="16.00" y1="44.00" x2="344.00" y2="44.00" stroke="#393452" stroke-width="1"/>
+<text x="16" y="71" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">Skill in predicting a wet day</text>
+<text x="16" y="93" fill="#c1bbda" font-size="13" font-weight="400" text-anchor="start" letter-spacing="0">Brier skill score   /   0 = local climatology</text>
+<circle cx="20.00" cy="115.00" r="3.3" fill="#0b0820" stroke="#64deff" stroke-width="2"/>
+<text x="32" y="119" fill="#64deff" font-size="13" font-weight="700" text-anchor="start" letter-spacing="0">ECMWF</text>
+<rect x="114.20" y="112.20" width="5.6" height="5.6" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="128" y="119" fill="#ffae60" font-size="13" font-weight="700" text-anchor="start" letter-spacing="0">GEFS</text>
+<text x="344" y="119" fill="#c1bbda" font-size="12" font-weight="400" text-anchor="end" letter-spacing="0">≥1 mm in 24 h</text>
+<line x1="45.00" y1="265.00" x2="339.00" y2="265.00" stroke="#85789d" stroke-width="1.2"/>
+<text x="35" y="269" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="end" letter-spacing="0">0.0</text>
+<line x1="45.00" y1="235.50" x2="339.00" y2="235.50" stroke="#393452" stroke-width="1.2"/>
+<text x="35" y="239.5" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="end" letter-spacing="0">0.1</text>
+<line x1="45.00" y1="206.00" x2="339.00" y2="206.00" stroke="#393452" stroke-width="1.2"/>
+<text x="35" y="210.0" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="end" letter-spacing="0">0.2</text>
+<line x1="45.00" y1="176.50" x2="339.00" y2="176.50" stroke="#393452" stroke-width="1.2"/>
+<text x="35" y="180.5" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="end" letter-spacing="0">0.3</text>
+<line x1="45.00" y1="147.00" x2="339.00" y2="147.00" stroke="#393452" stroke-width="1.2"/>
+<text x="35" y="151.0" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="end" letter-spacing="0">0.4</text>
+<text x="45.0" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">1</text>
+<text x="69.5" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">2</text>
+<text x="94.0" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">3</text>
+<text x="118.5" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">4</text>
+<text x="143.0" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">5</text>
+<text x="167.5" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">6</text>
+<text x="192.0" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">7</text>
+<text x="216.5" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">8</text>
+<text x="241.0" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">9</text>
+<text x="265.5" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">10</text>
+<text x="290.0" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">11</text>
+<text x="314.5" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">12</text>
+<text x="339.0" y="286" fill="#c1bbda" font-size="12.5" font-weight="400" text-anchor="middle" letter-spacing="0">13</text>
+<text x="190" y="313" fill="#c1bbda" font-size="13" font-weight="700" text-anchor="middle" letter-spacing="0">Forecast lead (days)</text>
+<g class="pp-spot" data-start="45" data-step="24.5" transform="translate(143.0 0)">
+<rect x="-7" y="134" width="14" height="131" fill="#c698ff" opacity=".13"/>
+<line x1="0.00" y1="134.00" x2="0.00" y2="265.00" stroke="#c698ff" stroke-width="1.2" stroke-dasharray="3 5"/></g>
+<polyline points="45.00,149.40 69.50,165.41 94.00,181.05 118.50,190.29 143.00,207.63 167.50,224.15 192.00,237.14 216.50,243.66 241.00,251.74 265.50,257.51 290.00,258.56 314.50,260.62 339.00,261.94" stroke="#ffae60" stroke-width="2.1" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/>
+<rect x="43.10" y="147.50" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="67.60" y="163.51" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="92.10" y="179.15" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="116.60" y="188.39" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="141.10" y="205.73" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="165.60" y="222.25" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="190.10" y="235.24" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="214.60" y="241.76" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="239.10" y="249.84" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="263.60" y="255.61" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="288.10" y="256.66" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="312.60" y="258.72" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<rect x="337.10" y="260.04" width="3.8" height="3.8" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<polyline points="45.00,138.55 69.50,151.80 94.00,166.14 118.50,174.58 143.00,191.42 167.50,209.02 192.00,222.35 216.50,231.71 241.00,244.27 265.50,251.53 290.00,253.66 314.50,257.39 339.00,259.62" stroke="#64deff" stroke-width="2.1" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="45.00" cy="138.55" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+<circle cx="69.50" cy="151.80" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+<circle cx="94.00" cy="166.14" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+<circle cx="118.50" cy="174.58" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+<circle cx="143.00" cy="191.42" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+<circle cx="167.50" cy="209.02" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+<circle cx="192.00" cy="222.35" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+<circle cx="216.50" cy="231.71" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+<circle cx="241.00" cy="244.27" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+<circle cx="265.50" cy="251.53" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+<circle cx="290.00" cy="253.66" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+<circle cx="314.50" cy="257.39" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+<circle cx="339.00" cy="259.62" r="2.8" fill="#0b0820" stroke="#64deff" stroke-width="1.8"/>
+</svg>
+<div class="pp-inspector" hidden>
+<div class="pp-row"><label for="pp-lead">Day <span id="pp-day">5</span></label>
+<input id="pp-lead" type="range" min="1" max="13" value="5" step="1" aria-label="Forecast lead in days">
+</div>
+<output for="pp-lead" aria-live="polite"><span class="pp-cyan" id="pp-e">ECMWF 0.2494</span><span class="pp-amber" id="pp-g">GEFS 0.1945</span><span id="pp-diff">Gap +0.0550</span><span id="pp-int">95% interval 0.0429 to 0.0649</span>
+</output>
+</div>
+</div>
+<figcaption>Each point is a separate forecast lead in the <a href="https://github.com/etelford32/ParkersPhysics/blob/f3a6e937c1369ed6a035dc824380dae28a002a25/scripts/precip_skill_spike/bakeoff-2026-12-21.json">paired comparison</a>. Days 11–13 are research results. The <a href="/climalytix.html">daily outlook</a> stops at day 10.</figcaption>
+<details>
+<summary>Inspect all 13 leads and confidence intervals</summary>
+<div class="pp-inside">
+<div class="pp-scroll" role="region" aria-label="Wet-day Brier skill and paired differences" tabindex="0">
+<table>
+<caption>Wet-day Brier skill and paired differences</caption>
+<thead>
+  <tr><th scope="col">Day</th><th scope="col">Gauge-days</th><th scope="col">ECMWF</th><th scope="col">GEFS</th><th scope="col">Difference</th><th scope="col">95% interval</th></tr>
+</thead>
+<tbody>
+  <tr><th scope="row">1</th><td>74,647</td><td>0.4286</td><td>0.3919</td><td>+0.0368</td><td>0.0309 to 0.0421</td></tr>
+  <tr><th scope="row">2</th><td>74,644</td><td>0.3837</td><td>0.3376</td><td>+0.0461</td><td>0.0398 to 0.0533</td></tr>
+  <tr><th scope="row">3</th><td>74,616</td><td>0.3351</td><td>0.2846</td><td>+0.0506</td><td>0.0430 to 0.0587</td></tr>
+  <tr><th scope="row">4</th><td>74,615</td><td>0.3065</td><td>0.2533</td><td>+0.0532</td><td>0.0431 to 0.0616</td></tr>
+  <tr><th scope="row">5</th><td>74,576</td><td>0.2494</td><td>0.1945</td><td>+0.0550</td><td>0.0429 to 0.0649</td></tr>
+  <tr><th scope="row">6</th><td>74,670</td><td>0.1897</td><td>0.1385</td><td>+0.0513</td><td>0.0408 to 0.0617</td></tr>
+  <tr><th scope="row">7</th><td>74,629</td><td>0.1446</td><td>0.0945</td><td>+0.0501</td><td>0.0420 to 0.0592</td></tr>
+  <tr><th scope="row">8</th><td>74,616</td><td>0.1128</td><td>0.0723</td><td>+0.0405</td><td>0.0321 to 0.0495</td></tr>
+  <tr><th scope="row">9</th><td>74,620</td><td>0.0703</td><td>0.0449</td><td>+0.0253</td><td>0.0179 to 0.0326</td></tr>
+  <tr><th scope="row">10</th><td>74,580</td><td>0.0457</td><td>0.0254</td><td>+0.0203</td><td>0.0142 to 0.0273</td></tr>
+  <tr><th scope="row">11</th><td>74,577</td><td>0.0384</td><td>0.0218</td><td>+0.0166</td><td>0.0108 to 0.0226</td></tr>
+  <tr><th scope="row">12</th><td>74,548</td><td>0.0258</td><td>0.0149</td><td>+0.0109</td><td>0.0060 to 0.0156</td></tr>
+  <tr><th scope="row">13</th><td>74,634</td><td>0.0182</td><td>0.0104</td><td>+0.0079</td><td>0.0042 to 0.0117</td></tr>
+</tbody>
+</table>
+</div>
+<p>For an 80% forecast, the squared error is 0.04 if the day is wet and 0.64 if it stays dry. The skill score compares those errors, averaged over all cases, with the errors from local climatology.</p>
+<p>The two forecasts use the same gauge reporting windows and the same logistic calibration method within three latitude bands. Local wet-day frequencies come from 2016–2024, using a 31-day seasonal window. The study resampled forecast start dates in paired blocks 400 times. Each interval estimates the difference in skill at one lead, ECMWF minus GEFS. All 13 intervals exclude zero. These leads share weather systems and observations.</p>
+<p>Points come from the paired study’s <code>bss_wet_zoned</code> scores. The <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/scripts/build-precip-calibration.py">product calibration</a> can choose a different fit at each lead, so its displayed scores differ slightly on some days. Model selection used this evaluation period. A fresh year would provide a stronger test.</p>
+<p><a href="https://github.com/etelford32/ParkersPhysics/blob/f3a6e937c1369ed6a035dc824380dae28a002a25/scripts/precip_skill_spike/bakeoff.py">Study code<span aria-hidden="true"> ↗</span></a> &nbsp; <a href="https://github.com/etelford32/ParkersPhysics/blob/f3a6e937c1369ed6a035dc824380dae28a002a25/scripts/precip_skill_spike/bakeoff-2026-12-21.json">Full results<span aria-hidden="true"> ↗</span></a> &nbsp; <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/tests/precip-outlook.mjs">Outlook test<span aria-hidden="true"> ↗</span></a></p>
+</div>
+</details>
+</figure>
+<p>The estimated day-five advantage was 0.055 skill points. The paired 95% bootstrap interval ran from 0.043 to 0.065. The analysis resampled whole forecast dates together because many gauges can experience the same storm.</p>
+<p>ECMWF led at all 13 forecast horizons in this sample. By day 10 its score had fallen to 0.046. Even the better forecast was adding little to local history. Climalytix treats days 6–10 as an outlook and stops showing daily probabilities after day 10.</p>
+
+<div class="pp-block" id="orbit">
+<p class="pp-kick">03 &nbsp; / &nbsp; Orbital mechanics</p>
+<h2>The Moon’s shape matters</h2>
+</div>
+<p>In the <a href="/orbit-precision.html">Orbit Precision Lab</a>, choose the 30-day benchmark and switch between the Moon’s flattening and elongation. Watch the peak gap to DE440, a reference set of positions calculated by NASA’s Jet Propulsion Laboratory.</p>
+<p>Including the Moon’s flattening brings the largest gap over those 30 days to <strong>19.92 meters</strong>. Accounting for the Moon’s slight elongation as well brings it down to <strong>10.8 centimeters</strong>. The small departure from a sphere changes the gravitational pull enough to see in a month’s orbit.</p>
+
+<figure class="pp-fig pp-fig2" id="moon-benchmark">
+<div class="pp-dark">
+<svg xmlns="http://www.w3.org/2000/svg" class="pp-plot" viewBox="0 0 900 577" width="900" height="577" role="img" aria-label="At 30 days, the peak gap falls from 313.78 m to 0.108 m across five cumulative force models. At the final step the one-year gap is 4.42 m and the ten-year gap is 268 m." style="font-family:var(--pp-font)">
+<title>Lunar orbit benchmark</title>
+<desc>At 30 days, the peak gap falls from 313.78 m to 0.108 m across five cumulative force models. At the final step the one-year gap is 4.42 m and the ten-year gap is 268 m.</desc>
+<rect width="900" height="577" fill="#0b0820"/>
+<g transform="translate(23 15) scale(0.65)">
+<g fill="none" stroke-linecap="round">
+    <ellipse cx="36" cy="24" rx="16.5" ry="9" stroke="#22b8ff" stroke-width="5.6"
+             transform="rotate(-20 36 24)"/>
+    <ellipse cx="33.5" cy="42" rx="13.5" ry="7.4" stroke="#ff8a1f" stroke-width="5.6"
+             transform="rotate(-20 33.5 42)"/>
+    <line x1="15" y1="11" x2="15" y2="33" stroke="#22b8ff" stroke-width="5.6"/>
+    <line x1="15" y1="32" x2="15" y2="54" stroke="#ff8a1f" stroke-width="5.6"/>
+  </g>
+  <circle cx="15" cy="32.5" r="3.9" fill="#fff"/>
+</g>
+<text x="75" y="43" fill="#f5f2ff" font-size="21" font-weight="700" text-anchor="start" letter-spacing="0">Parker’s Physics</text>
+<text x="864" y="43" fill="#c698ff" font-size="16" font-weight="700" text-anchor="end" letter-spacing="2">ORBITAL MECHANICS    /    03</text>
+<line x1="36.00" y1="65.00" x2="864.00" y2="65.00" stroke="#393452" stroke-width="1"/>
+<text x="36" y="111" fill="#f5f2ff" font-size="33" font-weight="700" text-anchor="start" letter-spacing="-0.6">How the lunar orbit model closes the gap</text>
+<text x="37" y="144" fill="#c1bbda" font-size="20" font-weight="400" text-anchor="start" letter-spacing="0">Peak gap to DE440 (m)   /   Logarithmic scale   /   Lower is better</text>
+<line x1="37.00" y1="185.00" x2="73.00" y2="185.00" stroke="#64deff" stroke-width="3"/>
+<circle cx="55.00" cy="185.00" r="5" fill="#64deff" stroke="#64deff" stroke-width="1"/>
+<text x="84" y="192" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">30 days</text>
+<line x1="260.00" y1="185.00" x2="296.00" y2="185.00" stroke="#c698ff" stroke-width="3"/>
+<circle cx="278.00" cy="185.00" r="5" fill="#0b0820" stroke="#c698ff" stroke-width="2.5"/>
+<text x="307" y="192" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">1 year</text>
+<line x1="455.00" y1="185.00" x2="491.00" y2="185.00" stroke="#ffae60" stroke-width="3" stroke-dasharray="8 6"/>
+<rect x="468.30" y="180.30" width="9.4" height="9.4" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="502" y="192" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">10 years</text>
+<line x1="274.00" y1="222.00" x2="274.00" y2="464.00" stroke="#393452" stroke-width="1"/>
+<text x="274.0" y="495" fill="#c1bbda" font-size="18" font-weight="400" text-anchor="middle" letter-spacing="0">0.1</text>
+<line x1="367.50" y1="222.00" x2="367.50" y2="464.00" stroke="#393452" stroke-width="1"/>
+<text x="367.5" y="495" fill="#c1bbda" font-size="18" font-weight="400" text-anchor="middle" letter-spacing="0">1</text>
+<line x1="461.00" y1="222.00" x2="461.00" y2="464.00" stroke="#393452" stroke-width="1"/>
+<text x="461.0" y="495" fill="#c1bbda" font-size="18" font-weight="400" text-anchor="middle" letter-spacing="0">10</text>
+<line x1="554.50" y1="222.00" x2="554.50" y2="464.00" stroke="#393452" stroke-width="1"/>
+<text x="554.5" y="495" fill="#c1bbda" font-size="18" font-weight="400" text-anchor="middle" letter-spacing="0">100</text>
+<line x1="648.00" y1="222.00" x2="648.00" y2="464.00" stroke="#393452" stroke-width="1"/>
+<text x="648.0" y="495" fill="#c1bbda" font-size="18" font-weight="400" text-anchor="middle" letter-spacing="0">1,000</text>
+<line x1="741.50" y1="222.00" x2="741.50" y2="464.00" stroke="#393452" stroke-width="1"/>
+<text x="741.5" y="495" fill="#c1bbda" font-size="18" font-weight="400" text-anchor="middle" letter-spacing="0">10,000</text>
+<line x1="835.00" y1="222.00" x2="835.00" y2="464.00" stroke="#393452" stroke-width="1"/>
+<text x="835.0" y="495" fill="#c1bbda" font-size="18" font-weight="400" text-anchor="middle" letter-spacing="0">100,000</text>
+<text x="35" y="247" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">Earth’s shape</text>
+<line x1="274.00" y1="240.00" x2="835.00" y2="240.00" stroke="#393452" stroke-width="1"/>
+<circle cx="600.93" cy="240.00" r="6" fill="#64deff" stroke="#64deff" stroke-width="3"/>
+<circle cx="710.34" cy="240.00" r="6" fill="#0b0820" stroke="#c698ff" stroke-width="3"/>
+<rect x="810.88" y="234.00" width="12" height="12" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="35" y="298" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">+ Other planets</text>
+<line x1="274.00" y1="291.00" x2="835.00" y2="291.00" stroke="#393452" stroke-width="1"/>
+<circle cx="593.99" cy="291.00" r="6" fill="#64deff" stroke="#64deff" stroke-width="3"/>
+<circle cx="701.64" cy="291.00" r="6" fill="#0b0820" stroke="#c698ff" stroke-width="3"/>
+<rect x="789.62" y="285.00" width="12" height="12" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="35" y="349" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">+ Relativity</text>
+<line x1="274.00" y1="342.00" x2="835.00" y2="342.00" stroke="#393452" stroke-width="1"/>
+<circle cx="524.54" cy="342.00" r="6" fill="#64deff" stroke="#64deff" stroke-width="3"/>
+<circle cx="632.82" cy="342.00" r="6" fill="#0b0820" stroke="#c698ff" stroke-width="3"/>
+<rect x="719.42" y="336.00" width="12" height="12" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="35" y="400" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">+ Lunar flattening</text>
+<line x1="274.00" y1="393.00" x2="835.00" y2="393.00" stroke="#393452" stroke-width="1"/>
+<circle cx="488.98" cy="393.00" r="6" fill="#64deff" stroke="#64deff" stroke-width="3"/>
+<circle cx="597.44" cy="393.00" r="6" fill="#0b0820" stroke="#c698ff" stroke-width="3"/>
+<rect x="682.72" y="387.00" width="12" height="12" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="35" y="451" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">+ Lunar elongation</text>
+<line x1="274.00" y1="444.00" x2="835.00" y2="444.00" stroke="#393452" stroke-width="1"/>
+<circle cx="277.06" cy="444.00" r="6" fill="#64deff" stroke="#64deff" stroke-width="3"/>
+<circle cx="427.84" cy="444.00" r="6" fill="#0b0820" stroke="#c698ff" stroke-width="3"/>
+<rect x="588.51" y="438.00" width="12" height="12" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<line x1="36.00" y1="524.00" x2="864.00" y2="524.00" stroke="#393452" stroke-width="1"/>
+<text x="36" y="557" fill="#c1bbda" font-size="16.5" font-weight="400" text-anchor="start" letter-spacing="0">JPL DE440  ·  Cumulative force model  ·  1 Apr 2024 start</text>
+<text x="864" y="557" fill="#c1bbda" font-size="16.5" font-weight="400" text-anchor="end" letter-spacing="0">parkersphysics.com/validation</text>
+</svg>
+<svg xmlns="http://www.w3.org/2000/svg" class="pp-small" viewBox="0 0 360 330" width="360" height="330" role="img" aria-label="At 30 days, the peak gap falls from 313.78 m to 0.108 m across five cumulative force models. At the final step the one-year gap is 4.42 m and the ten-year gap is 268 m." style="font-family:var(--pp-font)">
+<title>Lunar positions</title>
+<desc>At 30 days, the peak gap falls from 313.78 m to 0.108 m across five cumulative force models. At the final step the one-year gap is 4.42 m and the ten-year gap is 268 m.</desc>
+<rect width="360" height="330" fill="#0b0820"/>
+<g transform="translate(11 8) scale(0.43)">
+<g fill="none" stroke-linecap="round">
+    <ellipse cx="36" cy="24" rx="16.5" ry="9" stroke="#22b8ff" stroke-width="5.6"
+             transform="rotate(-20 36 24)"/>
+    <ellipse cx="33.5" cy="42" rx="13.5" ry="7.4" stroke="#ff8a1f" stroke-width="5.6"
+             transform="rotate(-20 33.5 42)"/>
+    <line x1="15" y1="11" x2="15" y2="33" stroke="#22b8ff" stroke-width="5.6"/>
+    <line x1="15" y1="32" x2="15" y2="54" stroke="#ff8a1f" stroke-width="5.6"/>
+  </g>
+  <circle cx="15" cy="32.5" r="3.9" fill="#fff"/>
+</g>
+<text x="42" y="27" fill="#f5f2ff" font-size="13" font-weight="700" text-anchor="start" letter-spacing="0">Parker’s Physics</text>
+<text x="344" y="26" fill="#c698ff" font-size="10" font-weight="700" text-anchor="end" letter-spacing="1.3">MOON  /  03</text>
+<line x1="16.00" y1="44.00" x2="344.00" y2="44.00" stroke="#393452" stroke-width="1"/>
+<text x="16" y="71" fill="#f5f2ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">The Moon’s orbit vs. DE440</text>
+<text x="16" y="93" fill="#c1bbda" font-size="13" font-weight="400" text-anchor="start" letter-spacing="0">Peak position gap in meters   /   Log scale</text>
+<circle cx="22.00" cy="117.00" r="3.5" fill="#64deff" stroke="#64deff" stroke-width="2"/>
+<text x="33" y="121" fill="#64deff" font-size="13" font-weight="700" text-anchor="start" letter-spacing="0">30 days</text>
+<circle cx="138.00" cy="117.00" r="3.5" fill="#0b0820" stroke="#c698ff" stroke-width="2"/>
+<text x="149" y="121" fill="#c698ff" font-size="13" font-weight="700" text-anchor="start" letter-spacing="0">1 year</text>
+<rect x="245.00" y="114.00" width="6" height="6" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="259" y="121" fill="#ffae60" font-size="13" font-weight="700" text-anchor="start" letter-spacing="0">10 years</text>
+<line x1="137.00" y1="140.00" x2="137.00" y2="280.00" stroke="#393452" stroke-width="1"/>
+<text x="137.0" y="301" fill="#c1bbda" font-size="11.5" font-weight="400" text-anchor="middle" letter-spacing="0">0.1</text>
+<line x1="170.00" y1="140.00" x2="170.00" y2="280.00" stroke="#393452" stroke-width="1"/>
+<text x="170.0" y="301" fill="#c1bbda" font-size="11.5" font-weight="400" text-anchor="middle" letter-spacing="0">1</text>
+<line x1="203.00" y1="140.00" x2="203.00" y2="280.00" stroke="#393452" stroke-width="1"/>
+<text x="203.0" y="301" fill="#c1bbda" font-size="11.5" font-weight="400" text-anchor="middle" letter-spacing="0">10</text>
+<line x1="236.00" y1="140.00" x2="236.00" y2="280.00" stroke="#393452" stroke-width="1"/>
+<text x="236.0" y="301" fill="#c1bbda" font-size="11.5" font-weight="400" text-anchor="middle" letter-spacing="0">100</text>
+<line x1="269.00" y1="140.00" x2="269.00" y2="280.00" stroke="#393452" stroke-width="1"/>
+<text x="269.0" y="301" fill="#c1bbda" font-size="11.5" font-weight="400" text-anchor="middle" letter-spacing="0">1k</text>
+<line x1="302.00" y1="140.00" x2="302.00" y2="280.00" stroke="#393452" stroke-width="1"/>
+<text x="302.0" y="301" fill="#c1bbda" font-size="11.5" font-weight="400" text-anchor="middle" letter-spacing="0">10k</text>
+<line x1="335.00" y1="140.00" x2="335.00" y2="280.00" stroke="#393452" stroke-width="1"/>
+<text x="335.0" y="301" fill="#c1bbda" font-size="11.5" font-weight="400" text-anchor="middle" letter-spacing="0">100k</text>
+<text x="12" y="153" fill="#f5f2ff" font-size="12" font-weight="700" text-anchor="start" letter-spacing="0">Earth’s shape</text>
+<line x1="137.00" y1="149.00" x2="335.00" y2="149.00" stroke="#393452" stroke-width="1"/>
+<circle cx="252.39" cy="149.00" r="3.4" fill="#64deff" stroke="#64deff" stroke-width="2"/>
+<circle cx="291.00" cy="149.00" r="3.4" fill="#0b0820" stroke="#c698ff" stroke-width="2"/>
+<rect x="325.61" y="146.00" width="6" height="6" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="12" y="183" fill="#f5f2ff" font-size="12" font-weight="700" text-anchor="start" letter-spacing="0">+ Planets</text>
+<line x1="137.00" y1="179.00" x2="335.00" y2="179.00" stroke="#393452" stroke-width="1"/>
+<circle cx="249.94" cy="179.00" r="3.4" fill="#64deff" stroke="#64deff" stroke-width="2"/>
+<circle cx="287.93" cy="179.00" r="3.4" fill="#0b0820" stroke="#c698ff" stroke-width="2"/>
+<rect x="318.10" y="176.00" width="6" height="6" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="12" y="213" fill="#f5f2ff" font-size="12" font-weight="700" text-anchor="start" letter-spacing="0">+ Relativity</text>
+<line x1="137.00" y1="209.00" x2="335.00" y2="209.00" stroke="#393452" stroke-width="1"/>
+<circle cx="225.43" cy="209.00" r="3.4" fill="#64deff" stroke="#64deff" stroke-width="2"/>
+<circle cx="263.64" cy="209.00" r="3.4" fill="#0b0820" stroke="#c698ff" stroke-width="2"/>
+<rect x="293.33" y="206.00" width="6" height="6" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="12" y="243" fill="#f5f2ff" font-size="12" font-weight="700" text-anchor="start" letter-spacing="0">+ Lunar flattening</text>
+<line x1="137.00" y1="239.00" x2="335.00" y2="239.00" stroke="#393452" stroke-width="1"/>
+<circle cx="212.88" cy="239.00" r="3.4" fill="#64deff" stroke="#64deff" stroke-width="2"/>
+<circle cx="251.15" cy="239.00" r="3.4" fill="#0b0820" stroke="#c698ff" stroke-width="2"/>
+<rect x="280.37" y="236.00" width="6" height="6" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+<text x="12" y="273" fill="#f5f2ff" font-size="12" font-weight="700" text-anchor="start" letter-spacing="0">+ Lunar elongation</text>
+<line x1="137.00" y1="269.00" x2="335.00" y2="269.00" stroke="#393452" stroke-width="1"/>
+<circle cx="138.08" cy="269.00" r="3.4" fill="#64deff" stroke="#64deff" stroke-width="2"/>
+<circle cx="191.30" cy="269.00" r="3.4" fill="#0b0820" stroke="#c698ff" stroke-width="2"/>
+<rect x="247.12" y="266.00" width="6" height="6" stroke="#ffae60" stroke-width="2.5" fill="#0b0820"/>
+</svg>
+</div>
+<figcaption>Each row adds another effect to the calculation. Moving one grid line to the left means a tenfold smaller difference from <a href="https://ssd.jpl.nasa.gov/planets/eph_export.html">JPL’s reference orbit</a>.</figcaption>
+<details>
+<summary>Inspect the five models and three time spans</summary>
+<div class="pp-inside">
+<div class="pp-scroll" role="region" aria-label="Peak model gap to DE440 in meters" tabindex="0">
+<table>
+<caption>Peak model gap to DE440 in meters</caption>
+<thead>
+  <tr><th scope="col">Cumulative model</th><th scope="col">30 days</th><th scope="col">365 days</th><th scope="col">3,652 days</th></tr>
+</thead>
+<tbody>
+  <tr><th scope="row">Earth’s shape</th><td>313.7767</td><td>4,642.5098</td><td>64,010.3656</td></tr>
+  <tr><th scope="row">+ Planets and Pluto</th><td>264.4506</td><td>3,747.3299</td><td>37,915.6504</td></tr>
+  <tr><th scope="row">+ Relativity</th><td>47.8211</td><td>688.0657</td><td>6,730.7330</td></tr>
+  <tr><th scope="row">+ Lunar flattening</th><td>19.9194</td><td>287.8968</td><td>2,725.8386</td></tr>
+  <tr><th scope="row">+ Lunar elongation</th><td>0.1078</td><td>4.4190</td><td>267.8426</td></tr>
+</tbody>
+</table>
+</div>
+<p>The benchmark starts April 1, 2024. Each row retains the terms above it. The two lunar terms describe flattening (J₂) and elongation (C₂₂). The size of each change depends on which terms were already in the model. The chart reports the peak difference between the force model and DE440. Numerical integration error is a separate quantity.</p>
+<p><a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/js/orbit-precision/forces.js">Force model<span aria-hidden="true"> ↗</span></a> &nbsp; <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/data/orbit-precision/ladder.json">Benchmark data<span aria-hidden="true"> ↗</span></a> &nbsp; <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/tests/orbit-precision-ladder.mjs">Orbit test<span aria-hidden="true"> ↗</span></a></p>
+</div>
+</details>
+</figure>
+<p>Extend the same comparison to a year and the peak gap grows to 4.42 meters. At ten years it reaches about 268 meters. The calculation starts from positions and velocities supplied by DE440, so these numbers measure how closely a simpler model follows a reference trajectory.</p>
+<p>The <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/tests/sgp4-vallado.mjs">satellite code</a> reproduced 666 rows across 33 cases in Vallado’s SGP4 verification set with a worst position difference of about 0.205 millimeters. That measures agreement between calculations. Locating an actual satellite to that precision would require different evidence.</p>
+<p><a href="/deep-time-earth.html">Deep-Time Earth</a> offers another way to see this. Using the Müller et al. 2019 plate model, <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/tests/paleo-rotations.mjs">12,712 rotations</a> away from rotation-chain changes agreed with pyGPlates within 7.6 × 10<sup>−10</sup> degrees. At the 105 points where the rotation chain changed, different rules for choosing a chain produced gaps up to 0.00018°. That tells us how faithfully the software implements a plate model. It leaves open how accurately that model places a continent millions of years ago.</p>
+
+<div class="pp-block" id="storms">
+<p class="pp-kick">04 &nbsp; / &nbsp; Space weather</p>
+<h2>What did the model know in advance?</h2>
+</div>
+<p>For the <a href="/gannon-superstorm.html">May 2024 Gannon superstorm</a>, the <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/tests/flux-rope-kernel-smoke.mjs">fitted reconstruction</a> put the north–south component of the magnetic field (B<sub>z</sub>) at a minimum of −43.8 nanotesla. The observed minimum near the Sun–Earth L1 point was −44.2 nanotesla. The two minima occurred an hour apart. The fit used measurements from the storm itself. Forecast skill has to be tested on information available in advance.</p>
+<p>The <a href="/cme-forecast.html">coronal mass ejection forecasts</a> face a harder test. In the <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/tests/flux-rope-ledger-real.mjs">archived forecast log</a>, the test uses only estimates recorded before the shocks arrived. Three shocks had a single candidate eruption. All three estimates landed within 12 hours, with a mean absolute error of 6.67 hours. Three arrivals are too few to establish reliable skill.</p>
+<p>In a separate comparison of four models on the same five events, a simple constant-speed calculation did better. Its mean absolute timing error was <strong>19.3 hours</strong>, compared with <strong>21.7 hours</strong> for the magnetic flux-rope model. That gives the next version a concrete target.</p>
+
+<div class="pp-block" id="limits">
+<p class="pp-kick">The validation record</p>
+<h2>What a passing test means</h2>
+</div>
+<p>All <strong>23 tests</strong> behind the December 21 validation page passed at <a href="https://github.com/etelford32/ParkersPhysics/commit/7de3b38fac9c4238f0f5eac0106e65f73710c24c">commit 7de3b38</a>. One of those tests explicitly checks that the ocean model loses most of the shallow comparisons. If a code change made that failure disappear, I’d want to know whether the physics improved, the sample changed or the test broke.</p>
+<p>These are project-run checks against external references and observations. The work has yet to undergo independent peer review. Several empirical inputs, including some wave-height and solar-flare parameters, <a href="/validation.html#g-unchecked">still need verification</a> against the original literature.</p>
+<p>To see how a modeling choice changes the answer, open the <a href="/orbit-precision.html">30-day Moon benchmark</a>. Leave the time span alone, change one physical assumption and watch the difference. Then try ten years. Which terms would you keep if you needed the orbit to stay within a meter of DE440?</p>
+<div class="pp-end"><a href="/validation.html" data-funnel-cta="blog-physics-validation">Explore the validation record<span aria-hidden="true"> ↗</span></a>
+</div>
+</div>
+<footer class="pp-sources" id="reproduce">
+<h2>Reproduce the results</h2>
+<p>The <a href="https://github.com/etelford32/ParkersPhysics/pull/1118">December 21 release</a> includes the <a href="https://github.com/etelford32/ParkersPhysics/blob/f3a6e937c1369ed6a035dc824380dae28a002a25/validation.html">generated page</a> and <a href="https://github.com/etelford32/ParkersPhysics/blob/f3a6e937c1369ed6a035dc824380dae28a002a25/data/validation/record.json">machine-readable measurements</a>. The tests ran on Node.js 22.23.5 at <code>7de3b38</code>. The measured commit belongs to the pull request. Fetching it directly keeps the experiment reproducible even as the main branch changes.</p>
+<details id="cast-replay">
+<summary>Replay the trench profile with Git and Node.js</summary>
+<div class="pp-inside">
+<p>In a new working directory, run these commands in Bash. The first step retrieves just the two model files and the archived profiles from the measured revision.</p>
+<pre><code>git init -q ParkersPhysics-7de3b38
+cd ParkersPhysics-7de3b38
+git remote add origin https://github.com/etelford32/ParkersPhysics.git
+git fetch --filter=blob:none --depth=12 origin refs/pull/1118/head
+git sparse-checkout set --no-cone &#x27;/js/seafloor/profile.js&#x27; &#x27;/js/seafloor/seawater.js&#x27; &#x27;/data/seafloor/casts.json.gz&#x27;
+git checkout -q --detach 7de3b38fac9c4238f0f5eac0106e65f73710c24c</code></pre>
+<p>Stay in that directory. The following calculation prints the observed temperature, each estimate at 8,120 m and each method’s error across the hidden readings.</p>
+<pre><code>node --input-type=module &lt;&lt;&#x27;JS&#x27;
+import { readFileSync } from &#x27;node:fs&#x27;
+import { gunzipSync } from &#x27;node:zlib&#x27;
+import { withheldTest } from &#x27;./js/seafloor/profile.js&#x27;
+const file = readFileSync(&#x27;data/seafloor/casts.json.gz&#x27;)
+const data = JSON.parse(gunzipSync(file))
+const casts = data.sites[&#x27;puerto-rico&#x27;].casts
+const cast = casts.find(c =&gt; c.wod_cast === 675493)
+for (const depth of [6120, 4250]) {
+  const run = withheldTest(cast, depth)
+  const observed = cast.t.at(-1)
+  console.log(&#x27;Start (m)&#x27;, depth, &#x27;Observed (°C)&#x27;, observed)
+  for (const method of [&#x27;adiabat&#x27;, &#x27;gradient&#x27;, &#x27;isothermal&#x27;]) {
+    const estimate = observed + run.endError[method]
+    console.log(method, estimate.toFixed(2), &#x27;RMSE&#x27;, run.rms[method].toFixed(3))
+  }
+}
+JS</code></pre>
+<p>The 6,120 m run should give 2.38&nbsp;°C for the pressure model, 2.34&nbsp;°C for the straight line and 2.05&nbsp;°C for the constant estimate.</p>
+</div>
+</details>
+<details>
+<summary>Run all seven checks discussed in this article</summary>
+<div class="pp-inside">
+<p>After the checkout above, run the following commands in the same directory. They retrieve the extra test data, then run each test locally.</p>
+<pre><code>git sparse-checkout add \
+  &#x27;/js/&#x27; &#x27;/tests/*.mjs&#x27; &#x27;/sea-floor.html&#x27; &#x27;/scripts/build-seafloor-*.py&#x27; \
+  &#x27;/tests/fixtures/seafloor/&#x27; &#x27;/tests/fixtures/precip/&#x27; &#x27;/tests/helpers/&#x27; \
+  &#x27;/tests/fixtures/sgp4/&#x27; &#x27;/tests/fixtures/paleo/&#x27; &#x27;/tests/fixtures/flux-rope-ledger-2026-09.json&#x27; \
+  &#x27;/data/hindcast/*replay.json&#x27; &#x27;/data/earth-interior/slab2.json.gz&#x27; \
+  &#x27;/data/earth-interior/plates-pb2002.json.gz&#x27; &#x27;/data/plate-history/rotations.json.gz&#x27; \
+  &#x27;/data/precip/calibration.json&#x27; &#x27;/data/paleo/*.json&#x27; &#x27;/data/orbit-precision/&#x27; &#x27;/data/seafloor/&#x27;</code></pre>
+<pre><code>node tests/precip-outlook.mjs
+node tests/orbit-precision-ladder.mjs
+node tests/sgp4-vallado.mjs
+node tests/paleo-rotations.mjs
+node tests/flux-rope-kernel-smoke.mjs
+node tests/flux-rope-ledger-real.mjs
+node tests/seafloor-kernels.mjs</code></pre>
+</div>
+</details>
+<p>The precipitation test checks the saved calibration and its implementation. Repeating the full historical comparison requires the <a href="https://github.com/etelford32/ParkersPhysics/blob/f3a6e937c1369ed6a035dc824380dae28a002a25/scripts/precip_skill_spike/bakeoff.py">Python study</a>, archived ensemble grids and gauge observations. The <a href="https://github.com/etelford32/ParkersPhysics/blob/f3a6e937c1369ed6a035dc824380dae28a002a25/scripts/precip_skill_spike/bakeoff-2026-12-21.json">recorded results</a> include the sample sizes and uncertainty intervals used here.</p>
+<p>The <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/data/seafloor/casts.json.gz">archived ocean profiles</a> supply cast 675493 and all three method comparisons. The straight-line errors were calculated with the same <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/js/seafloor/profile.js">profile test</a> used in the validation record. The lunar results come from the recorded force comparisons. The header follows smoothed contours of the <a href="https://github.com/etelford32/ParkersPhysics/blob/7de3b38fac9c4238f0f5eac0106e65f73710c24c/data/seafloor/puerto-rico.bin.gz">Puerto Rico Trench grid</a> from AWS Terrain Tiles (ETOPO1 and GEBCO 2014).</p>
+<p class="pp-version">Evidence from December 21, 2026 · Reviewed December 24, 2026<br>For subsequent measurements and open questions, see the <a href="/validation.html">current validation record</a>.</p>
+<p><a href="/blog.html">All Field Notes</a> &nbsp;·&nbsp; <a href="/rss.xml">RSS feed</a></p>
+</footer>
+</article>
+</main>
+
+<script>
+(() => {
+    const article = document.getElementById('pp-evidence');
+    const replay = article.querySelector('#cast-replay');
+    article.querySelector('a[href="#cast-replay"]').addEventListener('click', () => {
+        replay.open = true;
+    });
+
+    const ocean = article.querySelector('#ocean-profile');
+    const controls = ocean.querySelector('.pp-controls');
+    const buttons = controls.querySelectorAll('button');
+    for (const button of buttons) {
+        button.addEventListener('click', () => {
+            for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
+            ocean.dataset.show = button.dataset.depth;
+        });
+    }
+    controls.hidden = false;
+
+    // Read the exact printed values, including the separately rounded paired
+    // difference. The accessible table doubles as the data for the slider.
+    const rain = article.querySelector('#rain-skill');
+    const rows = rain.querySelectorAll('tbody tr');
+    const range = rain.querySelector('#pp-lead');
+    const markers = rain.querySelectorAll('.pp-spot');
+    function update() {
+        const index = range.valueAsNumber - 1;
+        const [day, , ecmwf, gefs, gap, interval] = Array.from(rows[index].cells, cell => cell.textContent);
+        for (const marker of markers) {
+            const x = Number(marker.dataset.start) + index * Number(marker.dataset.step);
+            marker.setAttribute('transform', `translate(${x} 0)`);
+        }
+        rain.querySelector('#pp-day').textContent = day;
+        rain.querySelector('#pp-e').textContent = 'ECMWF ' + ecmwf;
+        rain.querySelector('#pp-g').textContent = 'GEFS ' + gefs;
+        rain.querySelector('#pp-diff').textContent = 'Gap ' + gap;
+        rain.querySelector('#pp-int').textContent = '95% interval ' + interval;
+        range.setAttribute('aria-valuetext', 'Day ' + day);
+    }
+    range.max = rows.length;
+    range.addEventListener('input', update);
+    update();
+    rain.querySelector('.pp-inspector').hidden = false;
+})();
+</script>
+
+<script type="module">
+    import { experiments } from './js/experiments.js';
+    experiments.track('blog_view', { post: 'blog-physics-you-can-check' });
+    document.addEventListener('click', (e) => {
+        const a = e.target?.closest?.('[data-funnel-cta]');
+        if (!a) return;
+        experiments.track('blog_cta_click', {
+            cta: a.getAttribute('data-funnel-cta'),
+            dest: a.getAttribute('href') || null,
+            post: 'blog-physics-you-can-check',
+        });
+    }, { capture: true, passive: true });
+</script>
+
+</body>
+</html>

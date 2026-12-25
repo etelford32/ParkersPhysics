@@ -20,6 +20,8 @@ name: flux-rope-validation
 #                             (shadow model flux-rope-v1-src)
 #   cme-outlook(-strip)       eruption outlook kernel + baked response-table
 #                             drift vs the WASM (CME_OUTLOOK_PLAN.md)
+#   eruption-forecast         eruption scenarios (predicted CMEs) on real NOAA
+#                             region rows + the WASM, and the rotating-Sun model
 #   cme-outlook-cron          the cron's shadow lock + outlook lock/resolve/
 #                             score, incl. the migration-not-applied path
 #   flux-rope-instability     spec §22: the general-m growth solver vs the
@@ -45,6 +47,8 @@ on:
       - 'js/validation-scoring.js'
       - 'js/solar-wind-driver.js'
       - 'api/cron/validation-rerun.js'
+      - 'api/cron/flux-rope-odds.js'
+      - 'api/flux-rope/**'
       - 'api/cme/skill.js'
       - 'api/_lib/donki-upstream.js'
       - 'tests/flux-rope-*.mjs'
@@ -66,6 +70,11 @@ on:
       - 'api/_lib/noaa-regions.js'
       - 'tests/cme-source-prior.mjs'
       - 'tests/cme-outlook*.mjs'
+      - 'js/eruption-forecast.js'
+      - 'tests/eruption-forecast.mjs'
+      - 'tests/flux-rope-axis.mjs'
+      - 'js/flux-rope/axis.js'
+      - 'tests/fixtures/noaa-regions-*.json'
       - '.github/workflows/flux-rope-validation.yml'
   workflow_dispatch:
 
@@ -118,7 +127,11 @@ jobs:
         run: |
           node tests/cme-source-prior.mjs
           node tests/cme-outlook.mjs
+          node tests/eruption-forecast.mjs
+          node tests/flux-rope-axis.mjs
           node tests/cme-outlook-strip.mjs
           node tests/cme-outlook-cron.mjs
+          node tests/flux-rope-page-odds.mjs
+          node tests/flux-rope-odds-cron.mjs
       - name: daily-run record (route + freshness rules + the production probe's check)
         run: node tests/cme-ledger-status.mjs

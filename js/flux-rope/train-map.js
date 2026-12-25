@@ -5,7 +5,7 @@
  *
  *   · trainMapData(health, …) turns js/flux-rope-train-health.js output into
  *     the input of js/flux-rope/charts.js `drawTrainMap` — the ONE
- *     distance–time train chart (the Compounding Watch's interaction map),
+ *     distance–time train chart (the Solar Flux Rope Simulator's interaction map),
  *     with the health's pass-throughs, merges and per-rope trust horizons
  *     added. Never a second chart.
  *   · renderHealthList(ul, health) writes the plain-language flags

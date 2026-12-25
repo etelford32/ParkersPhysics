@@ -36,6 +36,7 @@ import {
     GH_MODE2_GROWTH, GH_MODE2_K, GH_MODE3_GROWTH, GH_MODE3_K,
 } from './flux-rope-instability-table.js';
 import { goldHoyle, largestEigenvalue, eigenmode, kGrid } from './flux-rope-instability.js';
+import { axisLengthFactor } from './flux-rope/axis.js';
 
 export const AU_KM = 1.495978707e8;
 export const RSUN_KM = 695700;
@@ -131,7 +132,8 @@ export function ropeStateAt(rope, d, density = DENSITY) {
     const sigma = (rope.sigma1AuAu ?? 0.115) * AU_KM * Math.pow(x, rope.nSigma ?? 1.14);
     const b = (rope.b1AuNt ?? 20) * Math.pow(x, -(rope.nB ?? 1.64));
     const tau = Math.abs(rope.twistTurns ?? 4);
-    const q = 2 * tau * sigma / d;
+    // §23: the same turns on a shorter axis (factor 1 for the circle).
+    const q = 2 * tau * sigma / (d * axisLengthFactor(rope.axisHalfDeg));
     const n = density.n1AuCm3 * Math.pow(x, -density.exponent);
     const vA = alfvenKms(b, n);
     const tauA = sigma / vA;                    // Alfvén crossing time [s]
@@ -550,7 +552,7 @@ export function assessTrainRope(rope, probe, { untilAu = 1, steps = 400, density
         const sigma = probe.sigmaKm(tTrain) * fbar;
         const b = (rope.b1AuNt ?? 20) * Math.pow(x, -(rope.nB ?? 1.64)) / fbar;
         const n = density.n1AuCm3 * Math.pow(x, -density.exponent) / (fbar * fbar);
-        const q = 2 * tau * sigma / d;
+        const q = 2 * tau * sigma / (d * axisLengthFactor(rope.axisHalfDeg));
         const vA = alfvenKms(b, n);
         const tauA = sigma / vA;
         const g1 = lundquist ? 0 : kinkGrowth(q, tau);

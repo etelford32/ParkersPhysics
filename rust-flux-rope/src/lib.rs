@@ -157,7 +157,54 @@ fn build_params(
         front_c: front_c.clamp(0.0, 0.6),
         sheath_eta: sheath_eta.max(0.0),
         pancake_a: pancake_a.clamp(1.0, 6.0),
+        axis_half_deg: 90.0, // §23: set per rope with fr_set_axis_half
     }
+}
+
+/// §23 axis half-angle α [deg] of rope `idx` (90 = the §3 circle, the
+/// default). Clamped to [10, 90]; a non-finite value restores the circle.
+/// Set AFTER fr_set_rope / fr_push_rope — a separate call so the 20-argument
+/// rope ABI is unchanged. Ensemble members inherit it (it is not sampled).
+/// Returns the stored value, NaN out of range.
+#[no_mangle]
+pub extern "C" fn fr_set_axis_half(idx: u32, half_deg: f64) -> f64 {
+    let e = engine();
+    let Some(r) = e.ropes.get_mut(idx as usize) else { return f64::NAN };
+    let a = if half_deg.is_finite() { half_deg.clamp(10.0, 90.0) } else { 90.0 };
+    r.params.axis_half_deg = a;
+    e.ens = None;
+    e.dyns_dirty = true;
+    a
+}
+
+#[no_mangle]
+pub extern "C" fn fr_axis_half(idx: u32) -> f64 {
+    engine().ropes.get(idx as usize).map_or(f64::NAN, |r| r.params.axis_half_deg)
+}
+
+/// Axis length ÷ (π·apex distance) for a half-angle (§23): 1 for the circle.
+#[no_mangle]
+pub extern "C" fn fr_axis_length_factor(half_deg: f64) -> f64 {
+    rope::axis_length_factor(half_deg)
+}
+
+/// The axis of rope `idx` as it FLIES at train time `t_s` (§21 frame, §19
+/// kinematics): the point at axis parameter ψ (0 at the Sun, π at the
+/// apex). `which` 0..2 = position [km] (heliocentric), 3..5 = unit tangent.
+/// NaN before launch or out of range. The renderers draw the axis from this.
+#[no_mangle]
+pub extern "C" fn fr_axis_at(idx: u32, t_s: f64, psi: f64, which: u32) -> f64 {
+    let e = engine();
+    refresh_dyns(e);
+    let i = idx as usize;
+    let (Some(r), Some(dy)) = (e.ropes.get(i), e.dyns.get(i)) else { return f64::NAN };
+    let age = t_s - r.t_launch_s;
+    if age <= 0.0 || which > 5 {
+        return f64::NAN;
+    }
+    let d = dy.dbm.apex_km(age);
+    let (pos, tan) = rope::axis_curve(&dy.frame, d, r.params.axis_half_deg, psi);
+    if which < 3 { pos[which as usize] } else { tan[(which - 3) as usize] }
 }
 
 /// Reset to a SINGLE rope (spec §3–§5) launched at t = 0 — the v1 API,

@@ -78,11 +78,23 @@
 >   control: the pose held in world space). On a software renderer CDP wheel events arrive 1.3 s apart
 >   whatever the test waits, so the gate dispatches the double push in the page. NOT YET: touch pinch in
 >   Map/Fly (one finger pans/looks), terrain AHEAD of a Fly camera (only the ground under it is held).
+> - **1.3b BUILT 2026-12-24 — the GIMBAL camera** (fourth camera, button "Gimbal", `&cam=free&look=h,p`).
+>   `js/earth-gimbal.js` (PURE, `node tests/earth-gimbal.mjs`, 551 checks) on the same Earth-frame state:
+>   drag pans (the grabbed ground stays under the pointer at any tilt — a rigid turn about the Earth's
+>   centre), right / Ctrl-drag turns and tilts ABOUT the ground under the pointer, Shift-drag or a drag
+>   on the sky looks around in place up to +89°, the wheel zooms toward the pointer (eased), Alt-wheel is
+>   the lens (12–90°), W A S D / arrows / Q E move and turn, two fingers pinch / twist / tilt, and a dial
+>   in the layer panel carries a compass, tilt and lens sliders, Down · Level · Sky · Ground and a
+>   readout with the sea-level horizon's distance and dip (geometry). Browser gate
+>   `tests/earth-gimbal.spec.js` (pan 0.0 m, orbit pivot 0 m, zoom 13 m of 40 km, Shift-look and Fly's
+>   +30° as controls; the sky above the horizon with the sky model off as the control). This closes the
+>   touch-pinch item above for the gimbal (Map/Fly are unchanged). NOT DONE: an eye lower than 300 m
+>   (the near plane's 1e-5 R clamp and the 30 m mesh), release inertia on a pan, roll.
 > - **1.6 NOT NEEDED YET — measured.** At the 300 m floor (near 64 m, far 200 R) a daylight oblique view
 >   of a planted ridge 13 km away drew no depth fighting on SwiftShader. Re-check on a GPU and when
 >   Phase 3 adds closer geometry before converting EarthView's raw shaders to log depth.
 *Read with: `EARTHVIEW_LOD_UX_PLAN.md` (data + LOD framework), `EARTHVIEW_VISUAL_DIALIN_PLAN.md`
-(colour / compositing), the CLAUDE.md row "EarthView 3D terrain" (what #1106 built and why).*
+(colour / compositing), the CLAUDE.md row "EarthView 3D terrain" (what #1106 built and why).* The on-screen control is a 3-D attitude ball standing alone in the lower left of the stage (same day, owner request): it replaced the dial in the layer panel, follows every camera, and takes the Gimbal camera when touched.
 
 The goal: a visitor can zoom from the whole planet down to a few hundred metres above a real
 valley and see **real** ground the whole way — real elevation, real imagery, real light — with

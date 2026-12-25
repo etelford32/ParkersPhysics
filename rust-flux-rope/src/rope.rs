@@ -94,6 +94,12 @@ pub struct RopeParams {
     /// so it carries NO field boost (only the compressive §15/§16 lobes
     /// do). Literature 1 AU aspect ratios run ~2–6; capped at 6.
     pub pancake_a: f64,
+    // ── Axis angular half-width (spec §23, v1.8 — 90 = the §3 circle) ───────
+    /// Half-angle α [deg] the rope's two legs subtend at the Sun. The axis
+    /// is r(θ) = d·cos(θ·90°/α) for |θ| ≤ α: legs leave the Sun RADIALLY at
+    /// ±α and meet at the apex. α = 90° is the §3 circle through the Sun,
+    /// evaluated by the original closed form (bit-identical).
+    pub axis_half_deg: f64,
 }
 
 impl RopeParams {
@@ -130,6 +136,7 @@ impl Default for RopeParams {
             front_c: 0.0,    // off by default — every pre-v1.2 pin holds
             sheath_eta: 0.0, // legacy k mode by default — every pre-v1.4 pin holds
             pancake_a: 1.0,  // circular by default — every pre-v1.5 pin holds
+            axis_half_deg: 90.0, // the §3 circle by default — every pre-v1.8 pin holds
         }
     }
 }
@@ -208,32 +215,180 @@ const NO_DISTORTION: Distortion = Distortion { shape: 1.0, boost: 1.0 };
 /// anti-Sunward direction ô projected into the cross-section plane (θ = 0
 /// the rope's leading edge, θ = π its trailing edge). None in the
 /// degenerate geometries (on-axis, near the footpoints).
-#[allow(clippy::too_many_arguments)]
-fn cross_section_cos(
-    frame: &Frame,
-    half_d: f64,
-    psi: f64,
-    qu: f64,
-    w: f64,
-    rho_ip: f64,
-    p: V3,
-    s: f64,
-) -> Option<f64> {
+/// A field point located against the rope axis (spec §3 / §23): axis
+/// parameter ψ (0 at the Sun, π at the apex), distance s from the axis,
+/// the nearest axis point and the unit tangent there.
+#[derive(Clone, Copy, Debug)]
+pub struct AxisPt {
+    pub psi: f64,
+    pub s: f64,
+    pub n_pt: V3,
+    pub t_hat: V3,
+}
+
+/// §23 axis: in-plane position and derivative of r(θ) = d·cos(kθ),
+/// k = 90°/α, written in the §3 parameter ψ (θ = (π − ψ)/2k, r = d·sin(ψ/2)).
+/// Returns (u, w, du/dψ, dw/dψ) in the (ê_dir, ê_p) plane.
+#[inline]
+fn petal_at(d: f64, k: f64, psi: f64) -> (f64, f64, f64, f64) {
+    let (sh, ch) = (0.5 * psi).sin_cos();
+    let th = (core::f64::consts::PI - psi) / (2.0 * k);
+    let (st, ct) = th.sin_cos();
+    let r = d * sh;
+    let dr = 0.5 * d * ch;
+    let dth = -1.0 / (2.0 * k);
+    (r * ct, r * st, dr * ct - r * st * dth, dr * st + r * ct * dth)
+}
+
+/// k = 90°/α for a §23 axis; None for the §3 circle (α ≥ 90°).
+#[inline]
+pub fn axis_k(axis_half_deg: f64) -> Option<f64> {
+    if axis_half_deg >= 90.0 || !(axis_half_deg > 0.0) {
+        None
+    } else {
+        Some(90.0 / axis_half_deg.max(10.0))
+    }
+}
+
+/// Axis length ÷ the §3 circle's (π·d): (2/π)·E(1 − 1/k²), E the complete
+/// elliptic integral of the second kind (arithmetic–geometric mean). 1 for
+/// the circle; the twist per unit length divides by it (turns conserved).
+pub fn axis_length_factor(axis_half_deg: f64) -> f64 {
+    let Some(k) = axis_k(axis_half_deg) else { return 1.0 };
+    let m = 1.0 - 1.0 / (k * k);
+    let (mut a, mut b, mut c) = (1.0_f64, (1.0 - m).sqrt(), m.sqrt());
+    let mut sum = 0.5 * c * c;
+    let mut pw = 0.5;
+    for _ in 0..12 {
+        if c.abs() < 1e-15 {
+            break;
+        }
+        let an = 0.5 * (a + b);
+        c = 0.5 * (a - b);
+        b = (a * b).sqrt();
+        a = an;
+        pw *= 2.0;
+        sum += pw * c * c;
+    }
+    let big_k = core::f64::consts::FRAC_PI_2 / a;
+    big_k * (1.0 - sum) * 2.0 / core::f64::consts::PI
+}
+
+/// Nose radius of curvature of the axis: d/2 for the circle, d/(1 + k²)
+/// for a §23 axis (the curvature of r = d·cos kθ at θ = 0).
+#[inline]
+pub fn axis_nose_radius(d: f64, axis_half_deg: f64) -> f64 {
+    match axis_k(axis_half_deg) {
+        None => 0.5 * d,
+        Some(k) => d / (1.0 + k * k),
+    }
+}
+
+/// The axis curve itself: position [km] and unit tangent at parameter ψ.
+pub fn axis_curve(frame: &Frame, d: f64, axis_half_deg: f64, psi: f64) -> (V3, V3) {
+    let (au, aw, du, dw) = match axis_k(axis_half_deg) {
+        None => (0.5 * d * (1.0 - psi.cos()), 0.5 * d * psi.sin(), psi.sin(), psi.cos()),
+        Some(k) => petal_at(d, k, psi),
+    };
+    let tn = (du * du + dw * dw).sqrt().max(1e-300);
+    (
+        add3(scale(frame.e_dir, au), scale(frame.e_p, aw), [0.0; 3]),
+        add3(scale(frame.e_dir, du / tn), scale(frame.e_p, dw / tn), [0.0; 3]),
+    )
+}
+
+/// Locate `p` against the axis of a rope whose apex is at distance `d`.
+/// The §3 circle is the original closed form, expression for expression.
+/// A §23 axis has no closed-form nearest point: two starts (the axis point
+/// at p's polar angle, and the one at p's heliocentric distance on p's
+/// side) are each refined by 5 safeguarded Newton steps on
+/// (p − A)·A′ = 0 and the nearer result is kept. None on the circle's
+/// centre line (geometrically outside any thin rope).
+pub fn axis_point(frame: &Frame, d: f64, axis_half_deg: f64, p: V3) -> Option<AxisPt> {
+    let u = dot(p, frame.e_dir);
+    let w = dot(p, frame.e_p);
+    let h = dot(p, frame.n_hat);
+    let Some(k) = axis_k(axis_half_deg) else {
+        let half_d = 0.5 * d;
+        let qu = u - half_d;
+        let rho_ip = (qu * qu + w * w).sqrt();
+        if rho_ip < 1e-6 {
+            return None;
+        }
+        // ψ=0 at the Sun, ψ=π at the apex.
+        let mut psi = w.atan2(-qu);
+        if psi < 0.0 {
+            psi += core::f64::consts::TAU;
+        }
+        let s = ((rho_ip - half_d).powi(2) + h * h).sqrt();
+        let t_hat = [
+            psi.sin() * frame.e_dir[0] + psi.cos() * frame.e_p[0],
+            psi.sin() * frame.e_dir[1] + psi.cos() * frame.e_p[1],
+            psi.sin() * frame.e_dir[2] + psi.cos() * frame.e_p[2],
+        ];
+        // Nearest axis point N = C + (d/2)·q̂ lifted to the heliocentric frame.
+        let q_hat_u = qu / rho_ip;
+        let q_hat_w = w / rho_ip;
+        let n_pt = add3(
+            scale(frame.e_dir, half_d + half_d * q_hat_u),
+            scale(frame.e_p, half_d * q_hat_w),
+            [0.0, 0.0, 0.0],
+        );
+        return Some(AxisPt { psi, s, n_pt, t_hat });
+    };
+    let pi = core::f64::consts::PI;
+    let alpha = pi / (2.0 * k);
+    let r_ip = (u * u + w * w).sqrt();
+    let th_p = w.atan2(u).clamp(-alpha, alpha);
+    let psi_r = 2.0 * (r_ip / d).min(1.0).asin();
+    let starts = [pi - 2.0 * k * th_p, if w >= 0.0 { psi_r } else { core::f64::consts::TAU - psi_r }];
+    let mut best = (f64::INFINITY, 0.0, 0.0, 0.0, 0.0, 0.0);
+    for psi0 in starts {
+        let mut psi = psi0.clamp(0.0, core::f64::consts::TAU);
+        for _ in 0..5 {
+            let (au, aw, du, dw) = petal_at(d, k, psi);
+            let g = -((u - au) * du + (w - aw) * dw);
+            let gg = du * du + dw * dw;
+            if gg < 1e-30 {
+                break;
+            }
+            // Newton on (p − A)·A′ = 0; where the full second derivative is
+            // not safely positive, the Gauss–Newton curvature |A′|² (always
+            // a descent step) stands in.
+            let (sh, ch) = (0.5 * psi).sin_cos();
+            let (st, ct) = ((pi - psi) / (2.0 * k)).sin_cos();
+            let dth = -1.0 / (2.0 * k);
+            let (r, dr, ddr) = (d * sh, 0.5 * d * ch, -0.25 * d * sh);
+            let ddu = (ddr - r * dth * dth) * ct - 2.0 * dr * dth * st;
+            let ddw = (ddr - r * dth * dth) * st + 2.0 * dr * dth * ct;
+            let h2 = gg - ((u - au) * ddu + (w - aw) * ddw);
+            let den = if h2 > 0.25 * gg { h2 } else { gg };
+            psi = (psi - g / den).clamp(0.0, core::f64::consts::TAU);
+        }
+        let (au, aw, du, dw) = petal_at(d, k, psi);
+        let d2 = (u - au).powi(2) + (w - aw).powi(2);
+        if d2 < best.0 {
+            best = (d2, psi, au, aw, du, dw);
+        }
+    }
+    let (d2, psi, au, aw, du, dw) = best;
+    let tn = (du * du + dw * dw).sqrt();
+    if !(tn > 0.0) {
+        return None;
+    }
+    let s = (d2 + h * h).sqrt();
+    let n_pt = add3(scale(frame.e_dir, au), scale(frame.e_p, aw), [0.0, 0.0, 0.0]);
+    let t_hat = add3(scale(frame.e_dir, du / tn), scale(frame.e_p, dw / tn), [0.0, 0.0, 0.0]);
+    Some(AxisPt { psi, s, n_pt, t_hat })
+}
+
+fn cross_section_cos(ax: &AxisPt, p: V3) -> Option<f64> {
+    let s = ax.s;
     if s < 1e-6 {
         return None;
     }
-    let t_hat = [
-        psi.sin() * frame.e_dir[0] + psi.cos() * frame.e_p[0],
-        psi.sin() * frame.e_dir[1] + psi.cos() * frame.e_p[1],
-        psi.sin() * frame.e_dir[2] + psi.cos() * frame.e_p[2],
-    ];
-    let q_hat_u = qu / rho_ip;
-    let q_hat_w = w / rho_ip;
-    let n_pt = add3(
-        scale(frame.e_dir, half_d + half_d * q_hat_u),
-        scale(frame.e_p, half_d * q_hat_w),
-        [0.0, 0.0, 0.0],
-    );
+    let t_hat = ax.t_hat;
+    let n_pt = ax.n_pt;
     let n_norm = dot(n_pt, n_pt).sqrt();
     if n_norm < 1e-3 {
         return None;
@@ -256,19 +411,13 @@ fn boundary_distortion(
     front_c: f64,
     rear_c: f64,
     pancake_a: f64,
-    frame: &Frame,
-    half_d: f64,
-    psi: f64,
-    qu: f64,
-    w: f64,
-    rho_ip: f64,
+    ax: &AxisPt,
     p: V3,
-    s: f64,
 ) -> Distortion {
-    if (front_c <= 0.0 && rear_c <= 0.0 && pancake_a <= 1.0) || s < 1e-6 {
+    if (front_c <= 0.0 && rear_c <= 0.0 && pancake_a <= 1.0) || ax.s < 1e-6 {
         return NO_DISTORTION;
     }
-    let Some(cos_th) = cross_section_cos(frame, half_d, psi, qu, w, rho_ip, p, s) else {
+    let Some(cos_th) = cross_section_cos(ax, p) else {
         return NO_DISTORTION;
     };
     let f = 1.0 - front_c.clamp(0.0, 0.6) * (1.0 + cos_th) * 0.5
@@ -298,19 +447,13 @@ fn boundary_distortion_capped(
     rear_c: f64,
     cap: f64,
     pancake_a: f64,
-    frame: &Frame,
-    half_d: f64,
-    psi: f64,
-    qu: f64,
-    w: f64,
-    rho_ip: f64,
+    ax: &AxisPt,
     p: V3,
-    s: f64,
 ) -> Distortion {
-    if s < 1e-6 {
+    if ax.s < 1e-6 {
         return NO_DISTORTION;
     }
-    let Some(cos_th) = cross_section_cos(frame, half_d, psi, qu, w, rho_ip, p, s) else {
+    let Some(cos_th) = cross_section_cos(ax, p) else {
         return NO_DISTORTION;
     };
     let f = 1.0 - front_c.clamp(0.0, cap) * (1.0 + cos_th) * 0.5
@@ -366,25 +509,12 @@ pub fn field_at_eroded(
     if d <= 0.0 {
         return FieldSample::default();
     }
-    let half_d = 0.5 * d;
-
-    // Decompose into the rope frame (spec §3).
-    let u = dot(p, frame.e_dir);
-    let w = dot(p, frame.e_p);
-    let h = dot(p, frame.n_hat);
-
-    let qu = u - half_d;
-    let rho_ip = (qu * qu + w * w).sqrt();
-    if rho_ip < 1e-6 {
+    // Locate p against the axis (spec §3 circle, or the §23 axis).
+    let Some(ax) = axis_point(frame, d, params.axis_half_deg, p) else {
         // On the torus center axis: geometrically outside any thin rope.
         return FieldSample::default();
-    }
-    // ψ=0 at the Sun, ψ=π at the apex.
-    let mut psi = w.atan2(-qu);
-    if psi < 0.0 {
-        psi += core::f64::consts::TAU;
-    }
-    let s = ((rho_ip - half_d).powi(2) + h * h).sqrt();
+    };
+    let (psi, s) = (ax.psi, ax.s);
 
     let sigma_apex = sigma_apex_km(params.sigma_1au_au * AU_KM, d, params.n_sigma);
     let taper = (0.5 * psi).sin().powi(2);
@@ -402,11 +532,9 @@ pub fn field_at_eroded(
     let dist = if press_front > 0.0 || press_rear > 0.0 {
         let fc = 1.0 - (1.0 - params.front_c.clamp(0.0, 0.6)) * (1.0 - press_front.clamp(0.0, PRESS_CAP));
         let rcc = 1.0 - (1.0 - rear_c.clamp(0.0, 0.75)) * (1.0 - press_rear.clamp(0.0, PRESS_CAP));
-        boundary_distortion_capped(fc, rcc, 0.9375, params.pancake_a, frame, half_d, psi, qu, w, rho_ip, p, s)
+        boundary_distortion_capped(fc, rcc, 0.9375, params.pancake_a, &ax, p)
     } else {
-        boundary_distortion(
-            params.front_c, rear_c, params.pancake_a, frame, half_d, psi, qu, w, rho_ip, p, s,
-        )
+        boundary_distortion(params.front_c, rear_c, params.pancake_a, &ax, p)
     };
     let sigma_eff = sigma * dist.shape;
     if s >= sigma_eff {
@@ -415,7 +543,7 @@ pub fn field_at_eroded(
     let s_ref = s / dist.shape;
     let boost = dist.boost;
     if erode_front > 0.0 || erode_rear > 0.0 {
-        if let Some(c) = cross_section_cos(frame, half_d, psi, qu, w, rho_ip, p, s) {
+        if let Some(c) = cross_section_cos(&ax, p) {
             let cut = 1.0
                 - erode_front.clamp(0.0, ERO_MAX) * (1.0 + c) * 0.5
                 - erode_rear.clamp(0.0, ERO_MAX) * (1.0 - c) * 0.5;
@@ -426,17 +554,17 @@ pub fn field_at_eroded(
     }
 
     // Local field frame: tangent, radial, poloidal.
-    let t_hat = [
-        psi.sin() * frame.e_dir[0] + psi.cos() * frame.e_p[0],
-        psi.sin() * frame.e_dir[1] + psi.cos() * frame.e_p[1],
-        psi.sin() * frame.e_dir[2] + psi.cos() * frame.e_p[2],
-    ];
+    let t_hat = ax.t_hat;
     let b_ax = b_axis_nt(params.b_1au_nt, d, params.n_b) * boost;
 
     let (b_axial, b_pol) = match params.profile {
         Profile::GoldHoyle => {
             // Twist per length T = 2τ/d [rad/km] — total turns conserved.
-            let t_twist = 2.0 * params.twist_turns / d;
+            // §23: on a narrower axis the same turns wind a SHORTER axis.
+            let t_twist = match axis_k(params.axis_half_deg) {
+                None => 2.0 * params.twist_turns / d,
+                Some(_) => 2.0 * params.twist_turns / (d * axis_length_factor(params.axis_half_deg)),
+            };
             let denom = 1.0 + t_twist * t_twist * s_ref * s_ref;
             (b_ax / denom, params.handedness * b_ax * t_twist * s_ref / denom)
         }
@@ -451,14 +579,7 @@ pub fn field_at_eroded(
         return FieldSample { b: scale(t_hat, b_axial), inside: true };
     }
 
-    // Nearest axis point N = C + (d/2)·q̂ lifted to the heliocentric frame.
-    let q_hat_u = qu / rho_ip;
-    let q_hat_w = w / rho_ip;
-    let n_pt = add3(
-        scale(frame.e_dir, half_d + half_d * q_hat_u),
-        scale(frame.e_p, half_d * q_hat_w),
-        [0.0, 0.0, 0.0],
-    );
+    let n_pt = ax.n_pt;
     let r_vec = [p[0] - n_pt[0], p[1] - n_pt[1], p[2] - n_pt[2]];
     let r_hat = scale(r_vec, 1.0 / s);
     let phi_hat = cross(t_hat, r_hat);
@@ -510,29 +631,18 @@ pub fn sheath_at_dyn(
     if d <= 0.0 {
         return false;
     }
-    let half_d = 0.5 * d;
-    let u = dot(p, frame.e_dir);
-    let w = dot(p, frame.e_p);
-    let h = dot(p, frame.n_hat);
-    let qu = u - half_d;
-    let rho_ip = (qu * qu + w * w).sqrt();
-    if rho_ip < 1e-6 {
+    let half_d = axis_nose_radius(d, params.axis_half_deg);
+    let Some(ax) = axis_point(frame, d, params.axis_half_deg, p) else {
         return false;
-    }
-    let mut psi = w.atan2(-qu);
-    if psi < 0.0 {
-        psi += core::f64::consts::TAU;
-    }
-    let s = ((rho_ip - half_d).powi(2) + h * h).sqrt();
+    };
+    let (psi, s) = (ax.psi, ax.s);
     let sigma_apex = sigma_apex_km(params.sigma_1au_au * AU_KM, d, params.n_sigma);
     let sigma = sigma_apex * (0.5 * psi).sin().powi(2);
     if sigma <= 0.0 {
         return false;
     }
     // The sheath shell rides the distorted boundary (spec §15/§16).
-    let dist = boundary_distortion(
-        params.front_c, rear_c, params.pancake_a, frame, half_d, psi, qu, w, rho_ip, p, s,
-    );
+    let dist = boundary_distortion(params.front_c, rear_c, params.pancake_a, &ax, p);
     let sigma_eff = sigma * dist.shape;
     // Shell outer edge: §17 Farris–Russell standoff on the two-curvature
     // nose proxy √(σ_eff·d/2) when η > 0 — Mach-dependent, growing as the
@@ -550,13 +660,7 @@ pub fn sheath_at_dyn(
         return false;
     }
     // Front side: farther from the Sun than the local axis point.
-    let q_hat_u = qu / rho_ip;
-    let q_hat_w = w / rho_ip;
-    let n_pt = add3(
-        scale(frame.e_dir, half_d + half_d * q_hat_u),
-        scale(frame.e_p, half_d * q_hat_w),
-        [0.0, 0.0, 0.0],
-    );
+    let n_pt = ax.n_pt;
     dot(p, p) > dot(n_pt, n_pt)
 }
 
@@ -3728,5 +3832,162 @@ mod body_tests {
             nets.push((same, psi));
         }
         assert!(nets.iter().any(|x| x.0) && nets.iter().any(|x| !x.0), "both cases formed bodies: {:?}", nets);
+    }
+
+    // ── §23 axis half-angle ──────────────────────────────────────────────────
+
+    fn narrow(alpha: f64) -> RopeParams {
+        RopeParams { axis_half_deg: alpha, ..Default::default() }
+    }
+
+    #[test]
+    fn axis_half_angle_legs_leave_the_sun_radially_at_alpha_and_meet_at_the_apex() {
+        let f = Frame::new(0.0, 0.0, 0.0);
+        let d = AU_KM;
+        for alpha in [20.0_f64, 35.0, 60.0] {
+            let (apex, t_apex) = axis_curve(&f, d, alpha, core::f64::consts::PI);
+            assert!((apex[0] - d).abs() < 1e-6 * d && apex[1].abs() < 1e-6 * d, "apex at d·ê_dir");
+            // Apex tangent −ê_p, as on the circle (§3).
+            assert!((dot(t_apex, f.e_p) + 1.0).abs() < 1e-9);
+            // Close to the Sun the axis lies along the ray at ±α and points along it.
+            let (p0, t0) = axis_curve(&f, d, alpha, 1e-4);
+            let ang = dot(p0, f.e_p).atan2(dot(p0, f.e_dir)).to_degrees();
+            assert!((ang - alpha).abs() < 1e-2, "leg at +α: {ang} vs {alpha}");
+            let radial = dot(t0, scale(p0, 1.0 / norm(p0)));
+            assert!(radial > 0.999999, "the leg leaves radially: {radial}");
+            let (p1, _) = axis_curve(&f, d, alpha, core::f64::consts::TAU - 1e-4);
+            let ang1 = dot(p1, f.e_p).atan2(dot(p1, f.e_dir)).to_degrees();
+            assert!((ang1 + alpha).abs() < 1e-2, "leg at −α");
+        }
+        // NEGATIVE CONTROL: the §3 circle's legs leave at 90°, perpendicular to ê_dir.
+        let (p0, _) = axis_curve(&f, d, 90.0, 1e-4);
+        let ang = dot(p0, f.e_p).atan2(dot(p0, f.e_dir)).to_degrees();
+        assert!((ang - 90.0).abs() < 1e-2, "{ang}");
+    }
+
+    #[test]
+    fn axis_half_angle_tends_to_the_circle() {
+        // α → 90°: the iterated nearest point agrees with the closed form.
+        let f = Frame::new(12.0, -7.0, 33.0);
+        let d = 0.8 * AU_KM;
+        let mut rng = 12345u64;
+        let mut next = || {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((rng >> 11) as f64) / ((1u64 << 53) as f64)
+        };
+        for _ in 0..400 {
+            let psi = 0.4 + 5.4 * next();
+            let (a, t) = axis_curve(&f, d, 90.0, psi);
+            let off = 0.05 * d * (next() - 0.5);
+            let side = cross(t, f.n_hat);
+            let p = add3(a, scale(side, off), scale(f.n_hat, 0.03 * d * (next() - 0.5)));
+            let c = axis_point(&f, d, 90.0, p).unwrap();
+            let n = axis_point(&f, d, 89.9999, p).unwrap();
+            assert!((c.s - n.s).abs() < 1e-5 * d, "s {} vs {}", c.s, n.s);
+            assert!((c.psi - n.psi).abs() < 1e-4, "psi {} vs {}", c.psi, n.psi);
+        }
+    }
+
+    #[test]
+    fn axis_point_finds_the_nearest_axis_point() {
+        // Against a brute-force scan of the curve, for points scattered
+        // round the rope (both legs, the nose, between the legs).
+        let f = Frame::new(0.0, 0.0, 20.0);
+        let d = AU_KM;
+        let mut rng = 987u64;
+        let mut next = || {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((rng >> 11) as f64) / ((1u64 << 53) as f64)
+        };
+        for alpha in [25.0_f64, 45.0, 70.0] {
+            let mut worst = 0.0_f64;
+            let mut unrefined = 0.0_f64;
+            for _ in 0..300 {
+                let psi = 0.5 + 5.28 * next();
+                let (a, t) = axis_curve(&f, d, alpha, psi);
+                let side = cross(t, f.n_hat);
+                let p = add3(a, scale(side, 0.12 * d * (next() - 0.5)), scale(f.n_hat, 0.05 * d * (next() - 0.5)));
+                let got = axis_point(&f, d, alpha, p).unwrap();
+                let mut best = f64::INFINITY;
+                for i in 0..=40000 {
+                    let (q, _) = axis_curve(&f, d, alpha, core::f64::consts::TAU * i as f64 / 40000.0);
+                    let dd = (p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2);
+                    best = best.min(dd);
+                }
+                worst = worst.max((got.s - best.sqrt()).abs() / d);
+                // NEGATIVE CONTROL: the axis point at p's own polar angle, unrefined.
+                let k = 90.0 / alpha;
+                let th = dot(p, f.e_p).atan2(dot(p, f.e_dir)).clamp(-(alpha.to_radians()), alpha.to_radians());
+                let (q, _) = axis_curve(&f, d, alpha, core::f64::consts::PI - 2.0 * k * th);
+                let s0 = ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
+                unrefined = unrefined.max((s0 - best.sqrt()).abs() / d);
+            }
+            assert!(worst < 2e-5, "α {alpha}: nearest-point error {worst} of d");
+            assert!(unrefined > 50.0 * worst.max(1e-7), "α {alpha}: the unrefined guess must be worse ({unrefined})");
+        }
+    }
+
+    #[test]
+    fn axis_length_factor_is_the_arc_length() {
+        assert_eq!(axis_length_factor(90.0), 1.0);
+        for alpha in [15.0_f64, 30.0, 45.0, 75.0, 89.0] {
+            let f = Frame::new(0.0, 0.0, 0.0);
+            let n = 200000;
+            let mut len = 0.0;
+            let mut prev = axis_curve(&f, 1.0, alpha, 0.0).0;
+            for i in 1..=n {
+                let q = axis_curve(&f, 1.0, alpha, core::f64::consts::TAU * i as f64 / n as f64).0;
+                len += ((q[0] - prev[0]).powi(2) + (q[1] - prev[1]).powi(2) + (q[2] - prev[2]).powi(2)).sqrt();
+                prev = q;
+            }
+            let want = len / core::f64::consts::PI;
+            let got = axis_length_factor(alpha);
+            assert!((got - want).abs() < 1e-6, "α {alpha}: {got} vs {want}");
+            assert!(got < 1.0);
+        }
+    }
+
+    #[test]
+    fn a_narrow_rope_misses_the_far_flank_the_circle_reaches() {
+        // An observer 55° from the launch direction at 1 AU. The circle's
+        // axis r = d·cos θ sweeps over EVERY direction within 90°, so it is
+        // crossed eventually; a 30° rope never comes near it.
+        let obs = observer_pos(1.0, 55.0, 0.0);
+        let hit = |alpha: f64| {
+            let p = narrow(alpha);
+            let f = Frame::new(p.lon_deg, p.lat_deg, p.tilt_deg);
+            (0..600).any(|i| field_at(&p, &f, i as f64 * 1800.0, obs).inside)
+        };
+        assert!(!hit(30.0), "a 30° rope must miss an observer 55° off");
+        assert!(hit(90.0), "NEGATIVE CONTROL: the circle reaches it");
+        // And the nose is unchanged: head-on, both are crossed.
+        let nose = observer_pos(1.0, 0.0, 0.0);
+        for alpha in [30.0, 90.0] {
+            let p = narrow(alpha);
+            let f = Frame::new(0.0, 0.0, 0.0);
+            assert!((0..600).any(|i| field_at(&p, &f, i as f64 * 1800.0, nose).inside));
+        }
+    }
+
+    #[test]
+    fn a_narrow_rope_has_the_circles_field_on_its_apex_axis_and_more_twist_per_length() {
+        let t = 2.0 * 86400.0;
+        let c = narrow(90.0);
+        let n = narrow(30.0);
+        let f = Frame::new(0.0, 0.0, 0.0);
+        let d = c.dbm().apex_km(t);
+        let apex = scale(f.e_dir, d);
+        let (bc, bn) = (field_at(&c, &f, t, apex), field_at(&n, &f, t, apex));
+        assert!(bc.inside && bn.inside);
+        for i in 0..3 {
+            assert!((bc.b[i] - bn.b[i]).abs() < 1e-9 * norm(bc.b).max(1.0), "apex axis field {:?} vs {:?}", bc.b, bn.b);
+        }
+        // Off axis at the apex: the SAME turns on a shorter axis ⇒ a larger
+        // poloidal share (Gold–Hoyle B_φ/B_z = T·s, T ∝ 1/length).
+        let off = add3(apex, scale(f.n_hat, 0.02 * AU_KM), [0.0; 3]);
+        let (oc, on) = (field_at(&c, &f, t, off), field_at(&n, &f, t, off));
+        let ratio = |b: V3| (dot(b, f.e_dir).powi(2) + dot(b, f.n_hat).powi(2)).sqrt() / dot(b, f.e_p).abs();
+        let want = 1.0 / axis_length_factor(30.0);
+        assert!((ratio(on.b) / ratio(oc.b) - want).abs() < 1e-6, "{} vs {want}", ratio(on.b) / ratio(oc.b));
     }
 }

@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <script src="js/preview-mode.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Field Notes — Space Weather Post-Mortems · Parkers Physics</title>
+<title>Field Notes — Research and Simulation Methods · Parkers Physics</title>
 <link rel="canonical" href="https://parkersphysics.com/blog">
-<meta name="description" content="Event post-mortems, hindcast write-ups and simulation methods. What was forecast, what arrived, where our models diverged — published either way.">
+<meta name="description" content="How we test our simulations against observations and reference models, from the deep ocean to space weather.">
 <meta name="theme-color" content="#03010e">
 
 <meta property="og:type" content="website">
@@ -14,14 +14,14 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="https://parkersphysics.com/blog">
 <meta property="og:title" content="Field Notes — Parkers Physics">
-<meta property="og:description" content="Space weather event post-mortems, hindcast write-ups and simulation methods.">
+<meta property="og:description" content="How we test our simulations against observations and reference models, from the deep ocean to space weather.">
 <meta property="og:image" content="https://parkersphysics.com/static/og/blog.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Parkers Physics — Field Notes">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Field Notes — Parkers Physics">
-<meta name="twitter:description" content="Space weather event post-mortems, hindcast write-ups and simulation methods.">
+<meta name="twitter:description" content="How we test our simulations against observations and reference models, from the deep ocean to space weather.">
 <meta name="twitter:image" content="https://parkersphysics.com/static/og/blog.jpg">
 
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
@@ -39,18 +39,19 @@
   "@type": "Blog",
   "@id": "https://parkersphysics.com/blog#blog",
   "name": "Parkers Physics Field Notes",
-  "description": "Space weather event post-mortems, hindcast write-ups and simulation methods from Parkers Physics.",
+  "description": "How we test our simulations against observations and reference models, from the deep ocean to space weather.",
   "url": "https://parkersphysics.com/blog",
   "inLanguage": "en",
   "publisher": { "@type": "Organization", "name": "Parkers Physics", "url": "https://parkersphysics.com/" },
   "mainEntity": {
     "@type": "ItemList",
     "itemListOrder": "https://schema.org/ItemListOrderDescending",
-    "numberOfItems": 3,
+    "numberOfItems": 4,
     "itemListElement": [
-      { "@type": "ListItem", "position": 1, "name": "NOAA said G1. Earth got G3. The variable the models can't see.", "url": "https://parkersphysics.com/blog-why-aurora-forecasts-miss" },
-      { "@type": "ListItem", "position": 2, "name": "The index that lied: replaying the Gannon superstorm with a ring current", "url": "https://parkersphysics.com/blog-gannon-hindcast" },
-      { "@type": "ListItem", "position": 3, "name": "The storm every model takes", "url": "https://parkersphysics.com/blog-stpatrick-hindcast" }
+      { "@type": "ListItem", "position": 1, "name": "Physics you can check", "url": "https://parkersphysics.com/blog-physics-you-can-check" },
+      { "@type": "ListItem", "position": 2, "name": "NOAA said G1. Earth got G3. The variable the models can't see.", "url": "https://parkersphysics.com/blog-why-aurora-forecasts-miss" },
+      { "@type": "ListItem", "position": 3, "name": "The index that lied: replaying the Gannon superstorm with a ring current", "url": "https://parkersphysics.com/blog-gannon-hindcast" },
+      { "@type": "ListItem", "position": 4, "name": "The storm every model takes", "url": "https://parkersphysics.com/blog-stpatrick-hindcast" }
     ]
   }
 }
@@ -150,17 +151,24 @@ html.theme-light .bp-foot a:hover { color: var(--pl-blue-deep); }
 <body>
 
 <nav aria-label="Primary navigation"></nav>
-<script type="module">import { initNav } from "./js/nav.js?v=20260725"; initNav("field-notes");</script>
+<script type="module">import { initNav } from "./js/nav.js?v=20261224"; initNav("field-notes");</script>
 
 <main class="bp-wrap">
 
   <header class="fn-head">
     <div class="bp-kicker">Parkers Physics</div>
     <h1>Field Notes</h1>
-    <p>Event post-mortems, hindcast write-ups and simulation methods. What was forecast, what actually arrived, and where our own models diverged — published whether or not it flatters us.</p>
+    <p>How we test our simulations against observations and reference models, from the deep ocean to space weather.</p>
   </header>
 
   <h2 class="fn-section">Latest</h2>
+
+  <a class="fn-card" href="/blog-physics-you-can-check.html" data-funnel-cta="blog-index-physics-you-can-check">
+    <div class="fn-kicker">Research note · Model validation</div>
+    <h2>Physics you can check</h2>
+    <p class="fn-dek">A straight line beat our ocean model at 8,120 meters. What happened on the other 16 profiles? Try the comparison, then see how we test rain forecasts, lunar orbits and solar storms.</p>
+    <p class="fn-meta"><time datetime="2026-12-24">December 24, 2026</time> · 7 min read</p>
+  </a>
 
   <a class="fn-card" href="/blog-why-aurora-forecasts-miss.html" data-funnel-cta="blog-index-why-aurora-forecasts-miss">
     <div class="fn-kicker">Field note · Forecast verification</div>

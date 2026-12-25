@@ -38,6 +38,14 @@ jobs:
         with:
           node-version: '22'
       - name: rules gate (hermetic)
-        run: node tests/cme-ledger-status.mjs
+        run: |
+          node tests/cme-ledger-status.mjs
+          node tests/flux-rope-page-odds.mjs
       - name: probe production
         run: node scripts/check-cme-ledger.mjs --base "${{ github.event.inputs.base || 'https://www.parkersphysics.com' }}"
+      # The Solar Flux Rope Simulator's own daily lock (06:50 UT cron,
+      # api/cron/flux-rope-odds.js). Same job, same schedule — no new workflow.
+      # `if: always()` so one dead pipeline cannot hide the other.
+      - name: probe production — flux-rope page odds
+        if: always()
+        run: node scripts/check-flux-rope-odds.mjs --base "${{ github.event.inputs.base || 'https://www.parkersphysics.com' }}"

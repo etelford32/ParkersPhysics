@@ -120,6 +120,9 @@ export function bipoleAxisAt(latDeg, lonDeg) {
 //  Regions
 // ═══════════════════════════════════════════════════════════════════════════
 
+/** Hours after 00 UT of a report's `observed_date` at which its positions are valid (see latestRegions). */
+export const REPORT_VALID_H = 24;
+
 /** 'YYYY-MM-DD' (or any Date.parse-able stamp) → epoch ms, UTC. NaN on junk. */
 function stampMs(s) {
     if (s == null) return NaN;
@@ -137,8 +140,17 @@ function stampMs(s) {
  * report day), so a region appears several times and a region that rotated
  * off days ago is still listed. Keep each region's LATEST report, then keep
  * only regions reported on the feed's newest date. The report's positions
- * are for 00 UTC of `observed_date` (the SRS convention); `anchorMs` is that
- * instant and `regionAt` carries them forward. Probabilities are read with
+ * are valid at the END of `observed_date` — 24:00 UT, the SRS's "locations
+ * valid at <day>/2400Z" — and `anchorMs` is that instant (`REPORT_VALID_H`);
+ * `regionAt` carries them from there. MEASURED 2026-12-24, three ways: each
+ * row's own Carrington minus Stonyhurst longitude is L0 at its validity
+ * time, and on both real snapshots in tests/fixtures (2026-10-14, 2026-11-09)
+ * and on that day's live feed it equals L0 at 24:00 UT to a median 0.1°,
+ * and misses L0 at 00:00 UT by 13.1° — one day of rotation. Until then the
+ * anchor was 00 UT, which drew every region ~13° too far WEST (found when
+ * the Stage's regions were laid over the same hour's SDO frame: the
+ * reticles sat a sixth of a radius west of their own sunspots).
+ * Probabilities are read with
  * the site's ONE percent/fraction decision (flare-climatology), over the
  * whole feed. Largest regions first, capped at MAX_REGIONS.
  *
@@ -167,7 +179,7 @@ export function latestRegions(rows, { fallbackAnchorMs = NaN } = {}) {
             if (!p) continue;
             lat = p.latDeg; lon = p.lonDeg;
         }
-        const anchorMs = Number.isFinite(t) ? t : fallbackAnchorMs;
+        const anchorMs = Number.isFinite(t) ? t + REPORT_VALID_H * HOUR : fallbackAnchorMs;
         if (!Number.isFinite(anchorMs)) continue;
         // Mount Wilson class, spelled out ("Beta-Gamma-Delta") or as SWPC's
         // short code ("BGD"): γ or δ is what makes a region complex.

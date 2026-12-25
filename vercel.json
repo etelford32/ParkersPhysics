@@ -92,6 +92,10 @@
     {
       "path": "/api/cron/validation-rerun",
       "schedule": "30 6 * * *"
+    },
+    {
+      "path": "/api/cron/flux-rope-odds",
+      "schedule": "50 6 * * *"
     }
   ],
   "headers": [
@@ -430,6 +434,10 @@
     {
       "source": "/blog",
       "destination": "/blog.html"
+    },
+    {
+      "source": "/blog-physics-you-can-check",
+      "destination": "/blog-physics-you-can-check.html"
     },
     {
       "source": "/blog-why-aurora-forecasts-miss",

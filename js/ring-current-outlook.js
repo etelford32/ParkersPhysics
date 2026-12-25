@@ -106,7 +106,7 @@ export async function mountRingCurrentOutlook(hostId) {
                     Median flux-rope forecast Bz driven through the SAME Dst integrator as the live
                     pipeline (${fc.assimNote}); V rope-kinematic, N climatological${assumed ? '; start Dst assumed 0 (Kyoto feed unavailable)' : ''}.
                     CME ${new Date(launchMs).toISOString().slice(0, 16).replace('T', ' ')}Z ·
-                    <a href="flux-rope.html">open in the Flux Rope Simulator →</a>
+                    <a href="flux-rope.html">open in the Flux Rope Sandbox Testing Lab →</a>
                 </div>
             </div>`;
     } catch (e) {

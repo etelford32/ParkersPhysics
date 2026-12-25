@@ -78,6 +78,7 @@ import {
 } from '../../js/flux-rope-validation.js';
 import { retrievedPopulation } from '../../js/flux-rope-inversion.js';
 import { SOURCE_PRIOR_MODEL_ID } from '../../js/cme-source-prior.js';
+import { WIDTH_MODEL_ID } from '../../js/flux-rope-page-odds.js';
 import {
     issueOutlook, outlookIssueRows, resolveOutlookRow, brierByLead, OUTLOOK_MODEL_ID,
 } from '../../js/cme-outlook.js';
@@ -193,7 +194,7 @@ async function fetchPdynSeries() {
  * forecast-locking loop consume. Direct NASA calls — the key lives in
  * this runtime's env, same as the /api/donki/cme proxy.
  */
-async function fetchDonkiCatalog(windowStart, windowEnd) {
+export async function fetchDonkiCatalog(windowStart, windowEnd) {
     const fmt = ms => new Date(ms).toISOString().slice(0, 10);
     const start = fmt(windowStart - 5 * DAY), end = fmt(windowEnd + DAY);
     // CCMC origin raced against the api.nasa.gov gateway — see
@@ -871,44 +872,49 @@ async function lockAndScoreFluxRope(catalog, flares, nowMs) {
                 .filter(([eid]) => !association.ambiguous.has(eid)));
             paired = pairedArrivalSkill(allLocks, timedTruth);
         } catch { paired = null; }
-        // Shadow (flux-rope-v1-src) on the SAME truth under the SAME
-        // selection rule, restricted to events it was locked for — the
-        // like-for-like Bz comparison (Brier, min-Bz error) the switch
-        // decision needs. Paired against v1 on exactly those events.
-        let shadow = null;
-        try {
-            const srcLocks = await sbGetAll(
-                `cme_arrival_forecasts?model_id=eq.${SOURCE_PRIOR_MODEL_ID}&event_id=${evIn}` +
-                '&select=event_id,predicted_arrival_utc,predicted_hit,inputs,issued_at&order=issued_at.desc,id.desc');
-            const byEv = new Map();
-            for (const r of srcLocks) {
-                if (!byEv.has(r.event_id)) byEv.set(r.event_id, []);
-                byEv.get(r.event_id).push(r);
-            }
-            const sScores = [], vScores = [];
-            for (const [eid, locks] of byEv) {
-                const truth = truthByEvent.get(eid);
-                if (!truth) continue;
-                const a = selectScorableLock(locks, truth).lock;
-                const b = selectScorableLock(locksByEvent.get(eid) ?? [], truth).lock;
-                if (!a || !b) continue;
-                const launchIso = launchByEvent.get(eid);
-                sScores.push(scoreFluxRopeEvent({ forecast: a, truth, launchIso }));
-                vScores.push(scoreFluxRopeEvent({ forecast: b, truth, launchIso }));
-            }
-            if (sScores.length) {
+        // Shadows on the SAME truth under the SAME selection rule, each
+        // restricted to the events it was locked for and paired against v1
+        // on exactly those events — the like-for-like comparison (Brier,
+        // min-Bz error) a switch decision needs:
+        //   flux-rope-v1-src    source-region rope prior (locked above)
+        //   flux-rope-v1-width  spec §23 rope width, what flux-rope-live.html
+        //                       flies (locked by api/cron/flux-rope-odds.js)
+        const scoreShadow = async (modelId, key) => {
+            try {
+                const srcLocks = await sbGetAll(
+                    `cme_arrival_forecasts?model_id=eq.${modelId}&event_id=${evIn}` +
+                    '&select=event_id,predicted_arrival_utc,predicted_hit,inputs,issued_at&order=issued_at.desc,id.desc');
+                const byEv = new Map();
+                for (const r of srcLocks) {
+                    if (!byEv.has(r.event_id)) byEv.set(r.event_id, []);
+                    byEv.get(r.event_id).push(r);
+                }
+                const sScores = [], vScores = [];
+                for (const [eid, locks] of byEv) {
+                    const truth = truthByEvent.get(eid);
+                    if (!truth) continue;
+                    const a = selectScorableLock(locks, truth).lock;
+                    const b = selectScorableLock(locksByEvent.get(eid) ?? [], truth).lock;
+                    if (!a || !b) continue;
+                    const launchIso = launchByEvent.get(eid);
+                    sScores.push(scoreFluxRopeEvent({ forecast: a, truth, launchIso }));
+                    vScores.push(scoreFluxRopeEvent({ forecast: b, truth, launchIso }));
+                }
+                if (!sScores.length) return null;
                 const pick = (g) => ({
                     n: g.n_forecasts, brierHit: g.brierHit, brier10: g.brier10,
-                    brier20: g.brier20, minBzMaeNt: g.minBzMaeNt,
+                    brier20: g.brier20, minBzMaeNt: g.minBzMaeNt, maeHours: g.maeHours,
                 });
-                shadow = {
-                    model: SOURCE_PRIOR_MODEL_ID,
+                return {
+                    model: modelId,
                     events: sScores.length,
-                    src: pick(aggregateFluxRopeScores(sScores)),
+                    [key]: pick(aggregateFluxRopeScores(sScores)),
                     v1: pick(aggregateFluxRopeScores(vScores)),
                 };
-            }
-        } catch { shadow = null; }
+            } catch { return null; }
+        };
+        const shadow = await scoreShadow(SOURCE_PRIOR_MODEL_ID, 'src');
+        const shadowWidth = await scoreShadow(WIDTH_MODEL_ID, 'width');
         await insertRun({
             kind: 'flux-rope',
             window_start: since,
@@ -955,6 +961,8 @@ async function lockAndScoreFluxRope(catalog, flares, nowMs) {
                 compounding: agg.compounding,
                 // flux-rope-v1-src vs flux-rope-v1 on identical events.
                 shadow,
+                // flux-rope-v1-width (spec §23 shape) vs flux-rope-v1, same rule.
+                shadowWidth,
             },
             detail: { events: scores },
         });

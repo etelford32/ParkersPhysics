@@ -1386,7 +1386,7 @@ export async function initSkyConsole(host) {
           </div>
           <div class="sc-links">
             <a href="space-weather.html" data-funnel-cta="console_dashboard_events">Open the full dashboard →</a>
-            <a href="flux-rope-live.html">CME Compounding Watch →</a>
+            <a href="flux-rope-live.html">Solar Flux Rope Simulator →</a>
             <a href="account.html">Set alert thresholds →</a>
           </div>`;
     }
@@ -1476,7 +1476,7 @@ export async function initSkyConsole(host) {
             : '<div class="sc-risknote">No M/X flares in the recent record.</div>';
         const cme = sky.sun.cme
             ? `<div class="sc-verdict" style="border-left-color:#ff5cb8"><b>Earth-directed CME in transit${sky.sun.cme.eta_hours != null ? ` — arrives in ~${fmt0(sky.sun.cme.eta_hours)} h` : ''}.</b>
-                The <a href="flux-rope-live.html" style="color:var(--sc-accent)">Compounding Watch</a> tracks the Bz forecast that decides how hard it hits.</div>`
+                The <a href="flux-rope-live.html" style="color:var(--sc-accent)">Solar Flux Rope Simulator</a> tracks the Bz forecast that decides how hard it hits.</div>`
             : '';
         const standoff = sky.sat.standoffRe != null
             ? `<span>Magnetopause <b>${fmt1(sky.sat.standoffRe)} R⊕</b>${sky.sat.geoExposed ? ' <b style="color:#ff8c5a">— GEO exposed</b>' : ''}</span>` : '';
