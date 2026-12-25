@@ -1150,6 +1150,105 @@ canvas { display:block; width:100% !important; height:100% !important; }
     .tour-btn { padding: 4px 8px; min-height: 26px; font-size: 10px; }
     .tour-arrow { width: 26px; height: 26px; min-height: 26px; font-size: 13px; }
 }
+/* ══════════════════════════════════════════════════════════════════════
+   MEASURED CHROME LAYOUT (2026-12-24) — keep this block LAST.
+   Every panel used to be placed by a typed constant, and the constants
+   had drifted: the stage ignored the live status strip (its last 32 px
+   were cut off), the two-row View Presets bar covered the Tour buttons,
+   the camera buttons sat under the sidebar and the profile card opened
+   on top of two panels. The stack is now derived from MEASURED sizes that
+   wireMeasuredLayout() publishes on #app:
+     --gm-top     where the stage starts (nav + status strip)
+     --gm-hud-h   HUD height           --gm-zoom-h  View Presets height
+     --gm-tour-h  Tour height          --gm-mini-h  phone orbit bar height
+   --gm-side is the docked sidebar's width (0 on a phone, where it is a
+   drawer). Gate: tests/galactic-map-ux.spec.js ("chrome" tests).
+   ══════════════════════════════════════════════════════════════════════ */
+#app {
+    --gm-side: 308px;
+    height: calc(100vh  - var(--gm-top, 82px));
+    height: calc(100dvh - var(--gm-top, 82px));
+}
+#sidebar { max-height: calc(100% - 4px); }
+#sidebar .gp-body {
+    max-height: calc(100vh  - var(--gm-top, 82px) - 44px);
+    max-height: calc(100dvh - var(--gm-top, 82px) - 44px);
+}
+#sun-time-panel { top: calc(14px + var(--gm-hud-h, 303px) + 10px); bottom: auto; }
+#cam-controls { right: calc(var(--gm-side) + 14px); left: auto; top: 50%; bottom: auto;
+                flex-direction: column; transform: translateY(-50%); }
+/* Centred in the clear band between the left column and the sidebar. */
+#zoom-bar, #tour-panel {
+    left: 308px; right: calc(var(--gm-side) + 14px);
+    margin-inline: auto; width: fit-content; max-width: none; transform: none;
+}
+#zoom-bar .gp-body { max-width: none; }
+/* The Tour stops short of the camera buttons, which stand at the band's
+   right end (at 1024 px wide its Next button ran under them). */
+#tour-panel { bottom: calc(18px + var(--gm-zoom-h, 64px) + 10px); right: calc(var(--gm-side) + 60px); }
+#igm-focus-bar {
+    left: 636px; right: auto; top: 52px; bottom: auto; transform: none;
+    max-width: calc(100% - 650px - var(--gm-side)); flex-wrap: wrap; row-gap: 2px;
+}
+#object-profile {
+    left: 302px; right: auto; top: 14px; bottom: auto; width: 320px;
+    max-width: calc(100% - 316px - var(--gm-side));
+    max-height: calc(100% - 62px - var(--gm-zoom-h, 64px) - var(--gm-tour-h, 165px));
+    display: flex; flex-direction: column;
+}
+#object-profile, #object-profile.visible { transform: none; }
+#object-profile .gp-header { flex-shrink: 0; }
+#object-profile .gp-body { overflow-y: auto; min-height: 0; }
+/* Opaque: the stat rows scroll underneath the pinned buttons. */
+#object-profile .op-actions { position: sticky; bottom: 0; background: #06101d; }
+/* Short windows: the left column (HUD, Time Controls, Camera) must fit. */
+@media (max-height: 800px) and (min-width: 601px) {
+    #hud { line-height: 1.3; padding: 6px 12px; }
+    #hud .gp-body { padding: var(--sp-2) var(--sp-4) var(--sp-3); }
+    #hud .sep { margin: 3px 0; }
+    #sun-time-panel { line-height: 1.25; }
+    #sun-time-panel .gp-body { padding: var(--sp-2) var(--sp-5) var(--sp-3); }
+    #sun-time-panel .stp-context { margin: 0 0 4px; }
+}
+/* Short windows: the camera read-out no longer fits under Time Controls
+   (it sat on top of it at 900×600); the HUD carries the same position. */
+@media (max-height: 640px) and (min-width: 601px) {
+    #coord-display { display: none; }
+}
+/* Tablets and narrow windows (601–1000 px): a left column plus a docked
+   308 px sidebar leaves no room for the centre band (at 768 px the Tour and
+   View Presets ran under the sidebar). The catalogue becomes the same drawer
+   it is on a phone, opened from the toggle. DRAWER_MAX in the script must
+   equal this breakpoint. */
+@media (max-width: 1000px) {
+    #app { --gm-side: 0px; }
+    #sidebar { position:absolute; right:0; top:0; bottom:0; width:88vw;
+               max-width:340px; min-width:0; box-shadow:-6px 0 20px rgba(0,0,0,0.45);
+               margin-right:0; transition:transform .3s ease, opacity .3s ease;
+               z-index:500; transform:translateX(100%); opacity:0;
+               pointer-events:none; }
+    #sidebar.is-open { transform:translateX(0); opacity:1; pointer-events:auto; }
+    #sidebar-toggle { display:flex !important; }
+    #btn-sw { right: 64px !important; }
+    #cam-controls { top: 62px; transform: none; }
+}
+@media (max-width: 600px) {
+    #app { --gm-side: 0px; }
+    #zoom-bar { left: 8px; right: 8px; bottom: 8px; width: auto; margin: 0; }
+    #zoom-bar .gp-body { flex-wrap: wrap; overflow: visible; gap: 4px; }
+    #zoom-bar button { padding: 7px 9px; min-height: 34px; }
+    #sun-time-mini { left: 8px; right: 8px; width: auto; max-width: none; transform: none;
+                     bottom: calc(8px + var(--gm-zoom-h, 120px) + 6px); }
+    #tour-panel { left: 8px; right: 8px; width: auto; margin: 0;
+                  bottom: calc(8px + var(--gm-zoom-h, 120px) + 6px + var(--gm-mini-h, 82px) + 6px); }
+    #cam-controls { right: 8px; top: 62px; transform: none; }
+    #igm-focus-bar { left: 8px; right: 56px; top: calc(8px + var(--gm-hud-h, 61px) + 6px); max-width: none; }
+    #object-profile {
+        left: 8px; right: 8px; width: auto; max-width: none; top: auto;
+        bottom: calc(8px + var(--gm-zoom-h, 120px) + 6px + var(--gm-mini-h, 82px) + 6px + var(--gm-tour-h, 31px) + 6px);
+        max-height: 38vh;
+    }
+}
 </style>
 <script type="application/ld+json">
 {
@@ -1319,15 +1418,15 @@ import './js/telemetry.js';
             <div class="gp-body">
                 <button id="zoom-solar-system" class="zb-btn-solar"
                         title="Cross-scale zoom out — open the Solar System simulator (solar-system.html).">
-                    ☀️ Solar Sys.
+                    ☀️<span class="zb-long"> Solar Sys.</span>
                 </button>
                 <span class="zb-sep" aria-hidden="true"></span>
                 <button id="zoom-local"
-                        title="Frame the Sun's immediate stellar neighborhood (within ~50 ly).">Local (&lt;50 ly)</button>
+                        title="Frame the Sun's immediate stellar neighborhood (within ~50 ly).">Local<span class="zb-long"> (&lt;50 ly)</span></button>
                 <button id="zoom-hood"
-                        title="Local stellar neighborhood (within ~1,000 ly).">Neighborhood (&lt;1 kly)</button>
+                        title="Local stellar neighborhood (within ~1,000 ly)."><span class="zb-long">Neighborhood (&lt;1 kly)</span><span class="zb-short">Nearby</span></button>
                 <button id="zoom-arm"
-                        title="The Sun's spiral-arm context (Orion Spur and adjacent arms, ~10,000 ly).">Local Arm (&lt;10 kly)</button>
+                        title="The Sun's spiral-arm context (Orion Spur and adjacent arms, ~10,000 ly)."><span class="zb-long">Local Arm (&lt;10 kly)</span><span class="zb-short">Arm</span></button>
                 <button id="zoom-galaxy" class="active"
                         title="Whole-galaxy view — frames the Milky Way disk and the Sun's orbit around Sgr A*.">Galaxy</button>
                 <button id="zoom-edge_on" class="zb-btn-edge"
@@ -1335,7 +1434,7 @@ import './js/telemetry.js';
                     ✦ Edge-on
                 </button>
                 <button id="zoom-universe" class="zb-btn-warn"
-                        title="Log-scale universe view — distances beyond 60 kly are radially compressed so extragalactic targets fit on screen.">Universe ⚠ log</button>
+                        title="Log-scale universe view — distances beyond 60 kly are radially compressed so extragalactic targets fit on screen.">Universe<span class="zb-long"> ⚠ log</span></button>
             </div>
         </div>
 
@@ -1422,11 +1521,6 @@ import './js/telemetry.js';
             <button type="button" class="cam-btn" id="cam-recenter"
                     title="Recenter on current view preset" aria-label="Recenter view">⌖</button>
         </div>
-        <div class="tog-row">
-            <input type="checkbox" id="tog-constellations" checked>
-            <label for="tog-constellations" title="Stick-figure asterism lines connecting bright stars in each constellation">Constellation lines</label>
-        </div>
-
         <!-- Sidebar toggle — only shown on mobile to slide drawer in/out -->
         <button type="button" id="sidebar-toggle" aria-label="Toggle catalog panel"
                 title="Open / close catalog">🛰</button>
@@ -1488,6 +1582,10 @@ import './js/telemetry.js';
                         <input type="checkbox" id="tog-labels" checked>
                         <label for="tog-labels">Star labels</label>
                     </div>
+                    <div class="tog-row" title="Stick-figure asterism lines connecting bright stars in each constellation — drawn near the Sun.">
+                        <input type="checkbox" id="tog-constellations" checked>
+                        <label for="tog-constellations">Constellation lines</label>
+                    </div>
                     <div class="tog-row" title="The galactic plane (b = 0°) rendered as a translucent disk — helps orient when the camera is far above or below.">
                         <input type="checkbox" id="tog-plane" checked>
                         <label for="tog-plane">Galactic plane</label>
@@ -1499,6 +1597,10 @@ import './js/telemetry.js';
                     <div class="tog-row" title="Custom 3D visuals for nebulae and supernova remnants (Orion, Crab, Eagle, Carina, η Car, Cas A).">
                         <input type="checkbox" id="tog-showpieces" checked>
                         <label for="tog-showpieces">✦ Galactic showpieces (visuals)</label>
+                    </div>
+                    <div class="tog-row" title="What the spiral arms are drawn from (Reid et al. 2019). Rings: ~200 star-forming regions with distances measured by radio parallax, coloured by arm. Lines: each arm's ridge — solid where those sources are, long dashes out to an observed arm tangency, short dashes for a join between two measured ends, dots where it is extrapolation.">
+                        <input type="checkbox" id="tog-masers">
+                        <label for="tog-masers">◉ Arm measurements (what is measured, what is extrapolated)</label>
                     </div>
                     <div class="tog-row" title="Twin γ-ray lobes inflated above and below Sgr A* (Fermi-LAT 2010).">
                         <input type="checkbox" id="tog-fermi" checked>
@@ -1631,6 +1733,10 @@ import './js/live-status-bar.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { initScaleNav, navigateTo } from './js/scale-nav.js';
+import { planFlight, linearFlight, smootherstep } from './js/galaxy-flight.js';
+import { GALAXY_DISC_GLSL, DISC as GALAXY_DISC } from './js/galaxy-disc.js';
+import { GALAXY_OUTSKIRTS } from './js/galaxy-outskirts-data.js';
+import { sampleArm, ridgePoint, ARM_CHAINS, ARM_SEGMENTS, MASERS, RULES as ARM_RULES } from './js/galaxy-arms.js';
 
 // ── S-star WASM orbital propagator (Rust → WebAssembly) ─────────────────────
 // Provides real-time Keplerian + 1PN Schwarzschild orbital propagation for
@@ -2440,13 +2546,13 @@ const CATALOG = [
     },
     {
         id: 'omega_cen', name: 'Omega Centauri (NGC 5139)', abbr: 'ω Cen', type: 'Globular Cluster',
-        l: 309.10, b: 14.97, dist: 17100,
+        l: 309.10, b: 14.97, dist: 17700,   // 5.43 kpc, Vasiliev & Baumgardt 2021 (js/galaxy-outskirts-data.js)
         temp: 5000, spectral: 'G',
         color: 0xffddaa, size: 3.5,
         desc: 'Largest and most massive globular cluster in the Milky Way. ~10 million stars in a sphere 150 ly across. Likely the stripped core of an ancient dwarf galaxy. Contains a possible intermediate-mass black hole (~40,000 M☉).',
         props: [
             ['Type', 'Globular Cluster'],
-            ['Distance', '~17,100 ly'],
+            ['Distance', '~17,700 ly'],
             ['Galactic l / b', '309.10° / +14.97°'],
             ['Mass', '~4 × 10⁶ M☉'],
             ['Star count', '~10 million'],
@@ -2457,13 +2563,13 @@ const CATALOG = [
     },
     {
         id: '47_tuc', name: '47 Tucanae (NGC 104)', abbr: '47 Tuc', type: 'Globular Cluster',
-        l: 305.90, b: -44.89, dist: 16700,
+        l: 305.90, b: -44.89, dist: 14700,   // 4.52 kpc, Vasiliev & Baumgardt 2021
         temp: 5000, spectral: 'G',
         color: 0xffddaa, size: 3.2,
         desc: 'Second-largest globular cluster. Located near the Small Magellanic Cloud in the sky, though physically unrelated. Rich in millisecond pulsars (~25 known) and exotic X-ray binaries.',
         props: [
             ['Type', 'Globular Cluster'],
-            ['Distance', '~16,700 ly'],
+            ['Distance', '~14,700 ly'],
             ['Galactic l / b', '305.90° / −44.89°'],
             ['Mass', '~7 × 10⁵ M☉'],
             ['Age', '~13 Gyr'],
@@ -2473,13 +2579,13 @@ const CATALOG = [
     },
     {
         id: 'm13', name: 'M13 — Hercules Cluster', abbr: 'M13', type: 'Globular Cluster',
-        l: 59.01, b: 40.91, dist: 22200,
+        l: 59.01, b: 40.91, dist: 24200,   // 7.42 kpc, Vasiliev & Baumgardt 2021
         temp: 5000, spectral: 'G',
         color: 0xffddaa, size: 3.0,
         desc: 'The Great Globular Cluster in Hercules — the most prominent globular visible from the northern hemisphere. Target of the 1974 Arecibo Message broadcast. Contains ~300,000 stars.',
         props: [
             ['Type', 'Globular Cluster'],
-            ['Distance', '~22,200 ly'],
+            ['Distance', '~24,200 ly'],
             ['Galactic l / b', '59.01° / +40.91°'],
             ['Star count', '~300,000'],
             ['Age', '~11.65 Gyr'],
@@ -3677,14 +3783,14 @@ const CATALOG = [
     },
     {
         id: 'sag_dwarf', name: 'Sagittarius Dwarf Spheroidal', abbr: 'Sgr dSph', type: 'Tidally Disrupted Dwarf',
-        l: 5.6, b: -14.1, dist: 65_000,
+        l: 5.6, b: -14.1, dist: 87_000,   // 26.7 kpc — its core, M54, is at 85,700 ly in the same table
         isIntergalactic: true,
         temp: 4500, spectral: 'K',
         color: 0xddbb88, size: 2.6,
         desc: 'A dwarf spheroidal galaxy on the opposite side of the galactic centre from us, currently being torn apart by Milky Way tides. Its stripped stars form the Sagittarius Stream — a vast tidal arc looping over our galactic poles — used as a sensitive probe of the Milky Way’s dark matter halo.',
         props: [
             ['Type', 'Dwarf spheroidal galaxy (in disruption)'],
-            ['Distance', '~65,000 ly (20 kpc)'],
+            ['Distance', '~87,000 ly (26.7 kpc)'],
             ['Galactic l / b', '5.6° / −14.1°'],
             ['Mass', '~4 × 10⁸ M☉ (luminous component)'],
             ['Tidal stream', 'Sagittarius Stream — wraps galactic halo'],
@@ -4384,12 +4490,156 @@ let currentZoom = 'galaxy';
 // headless, so a still is framed through the page's own camera and flights.
 window.__galaxyMap = {
     camera, controls, flyTo, flyToPos, ZOOM_PRESETS,
+    get lastFlight() { return lastFlight; },
+    get safeFrame() { return { ...safeFrame }; },
     get sunOrbit() {
         return {
             epochMyr: simGalacticYr, playing: liveMode,
             visible: sunOrbitGroup.visible, catalogSunVisible: starMeshes.sun.visible,
             position: orbitMarker.position.toArray(), present: SUN3.toArray(),
         };
+    },
+    // Read-only state for the UX gate (tests/galactic-map-ux.spec.js). Inert:
+    // nothing on the page reads it, and it changes nothing.
+    get state() {
+        const count = (list) => list.reduce((n, o) => n + (o && o.visible ? 1 : 0), 0);
+        return {
+            selectedId, currentZoom, flying: flyRaf !== null, autoOrbit: autoOrbit !== null,
+            igmFocus: igmFocus ? igmFocus.id : null,
+            cameraDist: camera.position.distanceTo(controls.target),
+            target: controls.target.toArray(), position: camera.position.toArray(),
+            layers: {
+                galaxy: galaxyPoints.visible, rings: ringsGroup.visible, plane: galPlane.visible,
+                fermi: !!fermiBubbles?.visible, sgrStream: !!sgrStream?.visible,
+                showpieces: count(Object.values(showpieceGroups)),
+                showpiecesTotal: Object.keys(showpieceGroups).length,
+                starLabels: count(Object.values(starLabels)),
+                armLabels: count(armLabels),
+                constellations: count(constellationObjects.map(c => c.lineGroup)),
+                selectionRing: selectionRing.visible,
+            },
+        };
+    },
+    // The catalogue as the page built it (no positions are invented here).
+    get catalog() {
+        return CATALOG.map(s => ({
+            id: s.id, isHeader: !!s.isHeader, name: s.name ?? null,
+            isIntergalactic: !!s.isIntergalactic, isSstar: !!s.isSstar, isGC: !!s.isGC,
+            link: s.link ?? null, hasMesh: !!starMeshes[s.id], hasLabel: !!starLabels[s.id],
+            hasListItem: !!document.getElementById('li-' + s.id),
+            pos: s.pos3 ? s.pos3.toArray() : null,
+        }));
+    },
+    // Every star label drawn right now: its text box in CSS px of the canvas,
+    // title height in px and opacity (inert).
+    canvasRect() { const r = renderer.domElement.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; },
+    // Page chrome boxes the labels keep clear of, and the arm / constellation
+    // names with their boxes (canvas CSS px).
+    labelChrome() { return _lblChrome.map(r => ({ ...r })); },
+    nameLabels() {
+        const out = [];
+        const add = (kind, name, sp) => { if (sp.visible && sp.userData.box) out.push({ kind, name, ...sp.userData.box, opacity: sp.material.opacity, kept: !!sp.userData.kept }); };
+        armLabels.forEach((l, i) => add('arm', armDefs[i].name, l));
+        constellationObjects.forEach(c => add('constellation', c.id, c.label));
+        return out;
+    },
+    labelsOnScreen() {
+        const out = [];
+        for (const [id, l] of Object.entries(starLabels)) {
+            const r = l.userData.rect;
+            if (!r || !l.visible) continue;
+            out.push({ id, x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, titlePx: r.titlePx,
+                       opacity: l.material.opacity, kept: r.kept, selected: r.sel });
+        }
+        return out;
+    },
+    // How large a catalogue object is drawn right now (scene units; inert).
+    visualOf(id) {
+        const m = starMeshes[id], g = starGlows[id], l = starLabels[id];
+        if (!m) return null;
+        return {
+            meshR: m.userData.baseR * m.scale.x, meshVisible: m.visible,
+            meshSegments: m.geometry.parameters.widthSegments,
+            glowR: g ? g.scale.x : null, glowVisible: !!g?.visible,
+            labelW: l ? l.scale.x : null, labelVisible: !!l?.visible,
+            labelOpacity: l ? l.material.opacity : null,
+            camDist: camera.position.distanceTo(m.getWorldPosition(new THREE.Vector3())),
+            fov: camera.fov,
+        };
+    },
+    // The disc light layer (js/galaxy-disc.js): whether it is on and its fade.
+    discLight: () => ({ on: DISC_LIGHT_ON, mode: DISC_LIGHT_MODE, quality: DISC_QUALITY.name, wanted: discLightWanted, visible: galaxyDiscLight.visible,
+                        fade: galaxyDiscLight.material.uniforms.uFade.value }),
+    // The diffuse gas / plasma layers (cloudPoints): how many puffs each holds.
+    // Nebula showpieces built from gas puffs: id -> number of puffs.
+    nebulae: () => Object.fromEntries(Object.entries(showpieceGroups).map(([id, g]) => {
+        let n = 0; g.traverse(o => { if (o.userData.nebula) n += o.userData.cloud.n; });
+        return [id, n];
+    }).filter(([, n]) => n > 0)),
+    // Halo, globular clusters and the Sagittarius stream (what is drawn).
+    // The spiral arms' provenance: how many drawn segments are measured,
+    // joined between measured ends, or extrapolated; and the sources layer.
+    arms: () => ({
+        chains: ARM_CHAINS.map(c => c.name),
+        kinds: ARM_SEGMENTS.reduce((o, q) => { o[q.kind] = (o[q.kind] || 0) + 1; return o; }, {}),
+        sources: { ...armSources.userData.sources, visible: armSources.visible },
+        labels: armDefs.map(a => a.name),
+        screenOfSource: (i) => {
+            const p = armSources.userData.points.geometry.attributes.position;
+            const v = new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).project(camera);
+            const r = renderer.domElement.getBoundingClientRect();
+            return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, z: v.z };
+        },
+    }),
+    outskirts: () => ({
+        halo: galaxyHalo.userData.stars ?? null,
+        globulars: { n: globularClusters.geometry.attributes.position.count, ...globularClusters.userData.real },
+        sgr: sgrStream ? { ...sgrStream.userData.stream, visible: sgrStream.visible, children: sgrStream.children.length } : null,
+    }),
+    clouds: () => ({
+        fermi: fermiBubbles.children[0]?.userData.cloud || null,
+        hii: galaxyHII.userData.cloud || null,
+    }),
+    // Mean brightness (0-255) and lit share of a canvas rectangle given in
+    // fractions of the canvas, read from a frame rendered for the read.
+    frameStats: (x0, y0, x1, y1) => {
+        if (discLightRT) discLightRT.render();
+        renderer.render(scene, camera);
+        const gl = renderer.getContext();
+        const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+        const x = Math.round(x0 * W), w = Math.max(1, Math.round((x1 - x0) * W));
+        const h = Math.max(1, Math.round((y1 - y0) * H)), y = H - Math.round(y0 * H) - h;
+        const px = new Uint8Array(w * h * 4);
+        gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        let sum = 0, lit = 0;
+        for (let i = 0; i < px.length; i += 4) { const v = (px[i] + px[i + 1] + px[i + 2]) / 3; sum += v; if (v > 6) lit++; }
+        return { mean: sum / (w * h), lit: lit / (w * h) };
+    },
+    // Test hooks for the disc volume: scale its dust (1 = the model), and read
+    // the reduced-resolution target back as mean brightness per row, top row
+    // first (null on the full-resolution rung, which has no target).
+    setDiscDust: (k) => { galaxyDiscLight.material.uniforms.uDustK.value = k; },
+    discLightRows: () => {
+        if (!discLightRT || !galaxyDiscLight.visible) return null;
+        const t = discLightRT.target, w = t.width, h = t.height;
+        const px = new Uint8Array(w * h * 4);
+        renderer.readRenderTargetPixels(t, 0, 0, w, h, px);
+        const rows = [];
+        for (let y = h - 1; y >= 0; y--) {
+            let s = 0;
+            for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; s += px[i] + px[i + 1] + px[i + 2]; }
+            rows.push(s / (3 * w));
+        }
+        return rows;
+    },
+    // Where a catalogue object is drawn right now, in CSS pixels of the page.
+    screenOf(id) {
+        const m = starMeshes[id];
+        if (!m) return null;
+        const p = m.getWorldPosition(new THREE.Vector3()).project(camera);
+        const r = renderer.domElement.getBoundingClientRect();
+        return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height,
+                 inFront: p.z > -1 && p.z < 1, visible: m.visible };
     },
 };
 let flyRaf = null; // active fly animation handle
@@ -4413,18 +4663,55 @@ const peakPulse = (t, p) => {
     return 0.5 + 0.5 * Math.cos(Math.PI * ((t - p) / Math.max(1 - p, 1e-6)));
 };
 
-function flyToPos(camPos, lookAt, duration = 1400) {
+// ── Camera flights ───────────────────────────────────────────────────────
+// The path is js/galaxy-flight.js (PURE, node-gated): distance in ln D,
+// direction in spherical angles, the target at constant ON-SCREEN speed, and a
+// duration that grows with the work. Straight lines in space (the path until
+// 2026-12-24) put a whole change of scale into a few frames — Universe → Local
+// zoomed ×2.29 and turned 22° in ONE frame. `?flight=linear` is that path,
+// kept as the A/B and the browser gate's negative control.
+const FLIGHT_LINEAR = new URLSearchParams(location.search).get('flight') === 'linear';
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+let lastFlight = null;   // what the last flight planned (read by the test hook)
+function planCameraFlight(camPos, lookAt, minMs, exactMs = null) {
+    const q = {
+        p0: camera.position.toArray(), t0: controls.target.toArray(),
+        p1: camPos.toArray(), t1: lookAt.toArray(), minMs, exactMs,
+    };
+    const plan = FLIGHT_LINEAR ? linearFlight(q) : planFlight(q);
+    lastFlight = { durationMs: plan.durationMs, efolds: plan.efolds, screens: plan.screens,
+                   swingRad: plan.swingRad, hump: plan.hump, linear: FLIGHT_LINEAR };
+    return plan;
+}
+
+// duration is a MINIMUM (a long change of scale takes longer) unless
+// opts.exact — the ± buttons' short dolly.
+function flyToPos(camPos, lookAt, duration = 1400, opts = {}) {
     if (flyRaf) { cancelAnimationFrame(flyRaf); flyRaf = null; }
     autoOrbit = null;
-    const startCam  = camera.position.clone();
-    const startLook = controls.target.clone();
+    const plan = planCameraFlight(camPos, lookAt, duration, opts.exact ? duration : null);
+    // A flight may start inside a cinematic one (rolled camera, breathing
+    // lens) or from Edge-on's telephoto: every flight lands upright on the
+    // page's own lens. Before, Edge-on left its 36° lens on every later view.
+    const startFov = camera.fov, endFov = adaptiveFovV();
+    const startUp  = camera.up.clone();
+    const fixLens  = Math.abs(startFov - endFov) > 1e-6;
+    const fixUp    = startUp.distanceToSquared(WORLD_UP) > 1e-12;
     const t0 = performance.now();
 
     function step(now) {
-        const raw  = Math.min((now - t0) / duration, 1);
-        const ease = easeInOutCubic(raw);
-        camera.position.lerpVectors(startCam,  camPos, ease);
-        controls.target.lerpVectors(startLook, lookAt, ease);
+        const raw = Math.min((now - t0) / plan.durationMs, 1);
+        const at  = plan.sample(raw);
+        camera.position.fromArray(at.pos);
+        controls.target.fromArray(at.target);
+        if (fixLens) {
+            camera.fov = raw < 1 ? startFov + (endFov - startFov) * smootherstep(raw) : endFov;
+            camera.updateProjectionMatrix();
+        }
+        if (fixUp) {
+            if (raw < 1) camera.up.lerpVectors(startUp, WORLD_UP, smootherstep(raw)).normalize();
+            else camera.up.copy(WORLD_UP);
+        }
         controls.update();
         flyRaf = raw < 1 ? requestAnimationFrame(step) : null;
     }
@@ -4450,15 +4737,20 @@ function flyToCinematic(camPos, lookAt, opts = {}) {
     const startUp   = camera.up.clone();
 
     const duration  = opts.duration ?? 3500;
-    const via       = opts.via ?? null;
+    // The swing "high above the disk, then down into the plane" is what the
+    // spherical path does by itself, at a steady zoom; the Bézier waypoint,
+    // the lens snapping to fovStart on the first frame and the position
+    // shake belong to the old straight-line path only (?flight=linear).
+    const plan      = planCameraFlight(camPos, lookAt, duration, duration);
+    const via       = FLIGHT_LINEAR ? (opts.via ?? null) : null;
     const viaT      = opts.viaT ?? 0.45;
-    const fovStart  = opts.fovStart ?? startFov;
+    const fovStart  = FLIGHT_LINEAR ? (opts.fovStart ?? startFov) : startFov;
     const fovPeak   = opts.fovPeak  ?? null;
     const fovEnd    = opts.fovEnd   ?? fovStart;
     const fovPeakT  = opts.fovPeakT ?? 0.55;
     const rollDeg   = opts.rollPeakDeg ?? 0;
     const rollT     = opts.rollPeakT ?? 0.55;
-    const shake     = opts.shake ?? 0;
+    const shake     = FLIGHT_LINEAR ? (opts.shake ?? 0) : 0;
 
     // Precompute via-control: build a quadratic-Bezier tangent that passes
     // CLOSE to the via waypoint at parameter viaT.
@@ -4480,8 +4772,13 @@ function flyToCinematic(camPos, lookAt, opts = {}) {
         const raw  = Math.min((now - t0) / duration, 1);
         const ease = easeInOutQuint(raw);
 
-        // Position interpolation — bezier if a waypoint was supplied
-        if (bezierMid) {
+        // Position interpolation — the planned path; bezier / straight line
+        // only on the legacy A/B.
+        if (!FLIGHT_LINEAR) {
+            const at = plan.sample(raw);
+            camera.position.fromArray(at.pos);
+            controls.target.fromArray(at.target);
+        } else if (bezierMid) {
             const u = ease;
             const oneMinusU = 1 - u;
             const a = startCam.clone().multiplyScalar(oneMinusU * oneMinusU);
@@ -4491,7 +4788,7 @@ function flyToCinematic(camPos, lookAt, opts = {}) {
         } else {
             camera.position.lerpVectors(startCam, camPos, ease);
         }
-        controls.target.lerpVectors(startLook, lookAt, easeInOutCubic(raw));
+        if (FLIGHT_LINEAR) controls.target.lerpVectors(startLook, lookAt, easeInOutCubic(raw));
 
         // FOV breath — peaks at fovPeakT
         if (fovPeak !== null) {
@@ -4609,6 +4906,9 @@ function setIgmFocus(s) {
 }
 
 function flyToStar(s) {
+    // The camera is leaving the preset's framing: stop lighting its button
+    // (currentZoom is kept — ⌖ still returns to the last preset).
+    document.querySelectorAll('#zoom-bar button').forEach(b => b.classList.remove('active'));
     const orbitDist = computeOrbitDist(s);
     // Build a camera position that approaches from a tasteful angle
     const dir = camera.position.clone().sub(controls.target).normalize();
@@ -4646,7 +4946,6 @@ function buildGalaxy() {
     const BULGE_R     = 4000;    // central bulge radius (ly)
     const THIN_H      = 350;     // thin disk scale height (ly)  — young pop, blue arms
     const THICK_H     = 1400;    // thick disk scale height (ly) — older pop, halo-like
-    const PITCH       = Math.tan(13 * Math.PI / 180); // 13° logarithmic pitch
 
     // Sample exponential height ±h*scale (sign-randomised exp distribution)
     function sampleExpH(scale) {
@@ -4655,36 +4954,26 @@ function buildGalaxy() {
         return Math.random() < 0.5 ? r : -r;
     }
 
-    // Logarithmic spiral: r = R0 * exp(PITCH * winding)
-    // R0 = 2500 ly.  To reach 50,000 ly: winding_max = ln(50000/2500)/PITCH ≈ 13.25 rad
-    const R0           = 2500;
-    const MAX_WINDING  = 13.5;
+    // THE ARMS ARE THE MEASURED ONES (js/galaxy-arms.js — Reid et al. 2019's
+    // fitted spirals, continued past their data and SAID so there). Until
+    // 2026-12-25 this was four identical 13° spirals wound the wrong way
+    // round. The Sun is not on an arm ridge: it sits ~1,200 ly inside the
+    // Local arm's, as measured.
 
-    // ── 4-arm model ───────────────────────────────────────────────────────
-    // Arms at 90° offsets.  Arm index 2 = Orion/Local Arm.
-    // Goal: arm 2 passes through Sun's scene position (26673, 0, 0).
-    //
-    // Proof: at winding W where r = R0·exp(PITCH·W) = 26673:
-    //   W = ln(26673/2500) / PITCH = ln(10.669) / 0.2309 ≈ 10.252 rad
-    // The arm's galactic angle at that point = ARM_START[2] + ORION_OFF + W
-    // Sun is at angle=0 in scene (x=26673, z=0 → atan2(z,x)=0).
-    // ARM_START[2] = π, so:
-    //   ORION_OFF = 2π − π − 10.252 = π − 10.252 ≈ −7.111 rad  ✓
-    const ARM_STARTS   = [0.0, Math.PI/2, Math.PI, 3*Math.PI/2];
-    const ORION_OFFSET = -(Math.PI + 10.252 - 2*Math.PI); // = 2π − π − 10.252 ≈ −7.111
-
-    // arm scatter: tighter near center, wider at edge
-    function armScatter(r) { return 300 + r * 0.055; }
+    // Standard normal (Box–Muller) — soft-edged populations instead of boxes
+    function gauss() {
+        return Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+    }
 
     let idx = 0;
 
     // ── Galactic bar parameters ───────────────────────────────────────────
     // Real MW: half-length ~16 kly, axis ratio ~3:1:1, oriented ~25–30°
     // from the Sun-GC line in the +z direction (toward galactic l ~25°).
-    const BAR_HALF    = 16000;   // bar half-length (ly)
+    const BAR_HALF    = 16400;   // bar half-length (ly): 5.0 ± 0.2 kpc, Wegg, Gerhard & Portail 2015 (read from arXiv:1504.01401)
     const BAR_W       = 2400;    // bar half-width (ly)
     const BAR_H       = 1100;    // bar half-thickness (ly)
-    const BAR_ANGLE   = 27 * Math.PI / 180;  // bar rotation in scene XZ plane
+    const BAR_ANGLE   = 30 * Math.PI / 180;  // bar angle to the Sun–centre line: (28–33)°, fitted 29–30°, Wegg et al. 2015
     const cosBA = Math.cos(BAR_ANGLE), sinBA = Math.sin(BAR_ANGLE);
 
     for (let i = 0; i < N; i++) {
@@ -4703,16 +4992,18 @@ function buildGalaxy() {
             bright = 0.85 + Math.random() * 0.15;
             cTone = -0.6;
         } else if (t < 0.22) {
-            // ── Galactic bar (peanut / X-shape, oriented ~27°) ────────
+            // ── Galactic bar (peanut / X-shape, oriented 30°) ────────
             // Real MW: ARGOS / VVV surveys show clear "boxy/peanut" bulge with
             // an X-shape — vertical thickness peaks at the bar ends and on
             // ±45° diagonals from the bar centre. We reproduce that by giving
             // the vertical scale height a (1 + cos(2θ_b)) modulation so stars
             // pile up at high |z| near the bar ends.
-            const u = Math.random() * 2 - 1;       // along bar (-1..1)
-            const v = (Math.random() - 0.5) * 2;   // across bar
+            // Soft-edged: Gaussian along and across (a uniform box drew the
+            // bar as a hard-ended rectangle seen from above).
+            const u = Math.max(-1.25, Math.min(1.25, gauss() * 0.46));   // along bar
+            const v = gauss() * 0.42;                                     // across bar
             const xb = u * BAR_HALF;
-            const zb = v * BAR_W * (1 - 0.55 * Math.abs(u));   // taper toward ends
+            const zb = v * BAR_W * (1 - 0.45 * Math.min(1, Math.abs(u)));   // taper toward ends
             // Bar-local cylindrical radius (kiloparsec scale)
             const rho = Math.sqrt(xb*xb + zb*zb);
             // Boost vertical scale height with |xb| → peanut shape
@@ -4727,31 +5018,39 @@ function buildGalaxy() {
             const diag = Math.cos(2 * Math.atan2(w, xb * 0.7));
             bright = 0.7 + Math.random() * 0.3 + 0.10 * Math.max(0, diag);
             cTone = -0.4;
+        } else if (t < 0.36) {
+            // ── Smooth disc (inter-arm field stars, older, warm) ───────
+            // Exponential in radius (scale 9,500 ly, the disc light's own).
+            const r  = -9500 * Math.log(1 - 0.995 * Math.random());
+            if (r > GALAXY_R || r < 1500) { i--; continue; }
+            const th = Math.random() * Math.PI * 2;
+            x = r * Math.cos(th);
+            z = r * Math.sin(th);
+            y = sampleExpH(THICK_H * 0.6 * Math.exp(-r / 36000));
+            bright = 0.30 + Math.random() * 0.30;
+            cTone = -0.25;
         } else {
-            // ── Logarithmic spiral arm ─────────────────────────────────
-            const arm     = Math.floor(Math.random() * 4);
-            const winding = Math.random() * MAX_WINDING;
-            const r       = R0 * Math.exp(PITCH * winding);
+            // ── Spiral arm: a point on a measured ridge, scattered ────
+            const a = sampleArm();
+            const r = a.r;
             if (r > GALAXY_R) { i--; continue; }
-
-            let startAngle = ARM_STARTS[arm];
-            if (arm === 2) startAngle += ORION_OFFSET; // align Orion arm to Sun
-
-            const scatter = armScatter(r);
-            const sr      = (Math.random() - 0.5) * scatter;
-            const sTheta  = (Math.random() - 0.5) * scatter / r; // angular scatter
-
-            const angle = startAngle + winding + sTheta;
-            x = (r + sr) * Math.cos(angle);
-            z = (r + sr) * Math.sin(angle);
+            // Two populations: a tight young ridge and a broad older arm,
+            // both Gaussian (a uniform band has hard edges). a.w/√2 is the
+            // arm's measured Gaussian width there; the two factors are display.
+            const ridgePop = Math.random() < 0.42;
+            const scatter = a.w / Math.SQRT2 * (ridgePop ? 0.6 : 1.9);
+            const sr      = gauss() * scatter;                 // across the arm
+            const along   = gauss() * scatter * 0.6;           // along it
+            x = a.x + a.nx * sr - a.nz * along;
+            z = a.z + a.nz * sr + a.nx * along;
             // Two-component disk: 70% thin (young/blue), 30% thick (old/yellow)
             const thickRoll = Math.random() < 0.30;
             const hScale = (thickRoll ? THICK_H : THIN_H) * Math.exp(-r / 36000);
             y = sampleExpH(hScale);
-            bright = 0.55 + Math.random() * 0.45;
+            bright = (ridgePop ? 0.62 : 0.40) + Math.random() * 0.38;
             // Young blue stars hug the arm ridge (low scatter); cTone biased +
-            const onRidge = Math.abs(sr) < scatter * 0.35;
-            cTone = thickRoll ? -0.4 : (onRidge ? 0.55 : 0.15);
+            const onRidge = ridgePop && Math.abs(sr) < scatter * 1.05;
+            cTone = thickRoll ? -0.4 : (onRidge ? 0.75 : (ridgePop ? 0.35 : 0.0));
         }
 
         // Radial fade
@@ -4778,7 +5077,18 @@ function buildGalaxy() {
         colors[idx*3]   = bright * fade * Math.max(0, Math.min(1.4, tR));
         colors[idx*3+1] = bright * fade * Math.max(0, Math.min(1.4, tG));
         colors[idx*3+2] = bright * fade * Math.max(0, Math.min(1.4, tB));
-        sizes[idx] = 50 + Math.random() * 160;
+        // Luminosity class in [0, 1]: most stars faint, a few per cent bright
+        // (a steep power law). Faint ones are dimmer as well as smaller, and
+        // the bright ones lean to their population's colour — blue-white on
+        // the arm ridges, orange in the bulge and thick disc.
+        // (crowded bulge and bar: bright stars held smaller, or they merge)
+        const lumC = Math.pow(Math.random(), 36) * Math.min(1, 0.3 + r2 / 12000);
+        const dimF = 0.66 + 0.34 * lumC + (lumC > 0.35 ? 0.12 : 0);
+        const hot = lumC > 0.35 ? (cTone > 0.2 ? 1 : (cTone < 0 ? -1 : 0)) : 0;
+        colors[idx*3]   *= dimF * (hot > 0 ? 0.86 : (hot < 0 ? 1.12 : 1));
+        colors[idx*3+1] *= dimF * (hot < 0 ? 0.90 : 1);
+        colors[idx*3+2] *= dimF * (hot > 0 ? 1.18 : (hot < 0 ? 0.70 : 1));
+        sizes[idx] = lumC;
         idx++;
     }
 
@@ -4797,21 +5107,29 @@ function buildGalaxy() {
         vertexShader: `
             attribute float size;
             varying vec3 vCol;
+            varying float vBig;
             uniform float uScale;
             void main() {
                 vCol = color;
                 vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = size * uScale / -mvp.z;
-                gl_PointSize = clamp(gl_PointSize, 0.3, 4.0);
+                // size is the luminosity class: 1 px for the faint crowd up
+                // to ~4.5 px for the brightest, a little larger close up
+                float near = clamp(40000.0 / max(-mvp.z, 1.0), 1.0, 1.6);
+                gl_PointSize = (1.0 + 3.6 * size) * uScale * near;
+                vBig = smoothstep(1.6, 3.0, gl_PointSize);
                 gl_Position = projectionMatrix * mvp;
             }
         `,
         fragmentShader: `
             varying vec3 vCol;
+            varying float vBig;
             void main() {
                 float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = 1.0 - smoothstep(0.4, 1.0, d);
-                gl_FragColor = vec4(vCol, a * 0.75);
+                // small points: a plain soft dot; large ones: a tight core
+                // in a faint halo, so a bright star is a point with a glow
+                float dot1 = 1.0 - smoothstep(0.4, 1.0, d);
+                float star = exp(-9.0 * d * d) + 0.22 * (1.0 - smoothstep(0.0, 1.0, d));
+                gl_FragColor = vec4(vCol, mix(dot1 * 0.75, min(star, 1.0), vBig));
             }
         `,
     });
@@ -4830,6 +5148,161 @@ const galaxyPoints = buildGalaxy();
 scene.add(galaxyPoints);
 
 // ══════════════════════════════════════════════════════════════════════════
+//  DISC LIGHT — the unresolved light of the same spiral the particles sit on
+//  (js/galaxy-disc.js: exponential disc, bulge, bar, broad arms with a dust
+//  lane on their inner edge, blue ridges, pink star-forming knots). A DISPLAY
+//  model, not photometry. One plane in the disc, additive, drawn first; it
+//  fades out as the camera comes down to the scale of single stars (uFade)
+//  and toward an edge-on view (a plane has no thickness — the particles and
+//  the mid-plane dust carry that view).  ?disclight=0 is the A/B.
+// ══════════════════════════════════════════════════════════════════════════
+const _discParam = new URLSearchParams(location.search).get('disclight');
+const DISC_LIGHT_ON = _discParam !== '0';
+// 'volume' (shipped): the light has thickness and is looked THROUGH, so the
+// edge-on view shows the disc, the bulge and the dust lane. 'plane' is the
+// flat sheet of the first version — the A/B (?disclight=plane).
+const DISC_LIGHT_MODE = _discParam === 'plane' ? 'plane' : 'volume';
+// Samples per ray. A software rasteriser gets the coarse rung (the march is
+// per pixel over most of the frame); ?discq=low|mid|high forces one.
+const DISC_QUALITY = (() => {
+    const q = new URLSearchParams(location.search).get('discq');
+    // [thin steps, core steps, resolution divisor]
+    const rungs = { low: [10, 8, 3], mid: [14, 10, 2], high: [22, 14, 1] };
+    if (rungs[q]) return { name: q, steps: rungs[q] };
+    let soft = false;
+    try {
+        const gl = renderer.getContext();
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+        soft = /swiftshader|llvmpipe|software/i.test(name);
+    } catch (e) { /* unknown renderer: treat as a GPU */ }
+    const name = soft ? 'low' : (isMobile ? 'mid' : 'high');
+    return { name, steps: rungs[name] };
+})();
+const galaxyDiscLight = (function buildDiscLight() {
+    const volume = DISC_LIGHT_MODE === 'volume';
+    const mat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, depthTest: !volume,
+        side: volume ? THREE.BackSide : THREE.DoubleSide, blending: THREE.AdditiveBlending,
+        uniforms: {
+            uFade: { value: 1 }, uGain: { value: 1 },
+            uThin: { value: DISC_QUALITY.steps[0] }, uCore: { value: DISC_QUALITY.steps[1] },
+            uDustK: { value: 1 },
+        },
+        vertexShader: `
+            varying vec2 vP;
+            varying vec3 vW;
+            void main() {
+                vP = position.xy;
+                vec4 w = modelMatrix * vec4(position, 1.0);
+                vW = w.xyz;
+                gl_Position = projectionMatrix * viewMatrix * w;
+            }
+        `,
+        fragmentShader: `
+            varying vec2 vP;
+            varying vec3 vW;
+            uniform float uFade;
+            uniform float uGain;
+            uniform int uThin;
+            uniform int uCore;
+            uniform float uDustK;
+            ${GALAXY_DISC_GLSL}
+            void main() {
+                vec3 rd = normalize(vW - cameraPosition);
+                ${volume ? `
+                float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+                vec3 c = galaxyDiscVolume(cameraPosition, rd, jit, uThin, uCore, uDustK) * uGain * uFade;
+                ` : `
+                float graze = smoothstep(0.03, 0.30, abs(rd.y));
+                vec3 c = galaxyDiscLight(vP) * uGain * uFade * graze;
+                `}
+                // hue-preserving shoulder: the long edge-on path is bright,
+                // and it should glow toward white instead of clipping flat
+                float m = max(c.r, max(c.g, c.b));
+                if (m > 1.0e-5) {
+                    float mm = 0.92 * (1.0 - exp(-0.85 * m));
+                    c = c * (mm / m) + vec3(max(0.0, mm - 0.80)) * 0.7;
+                }
+                gl_FragColor = vec4(c, 1.0);
+            }
+        `,
+    });
+    const R = GALAXY_DISC.edgeOut + 1000;
+    const H = GALAXY_DISC.vertical.half;
+    const m = volume
+        ? new THREE.Mesh(new THREE.BoxGeometry(2 * R, 2 * H, 2 * R), mat)
+        : new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 2 * R), mat);
+    if (!volume) m.rotation.x = Math.PI / 2;      // local (x, y) → world (x, z)
+    m.renderOrder = -5;
+    m.frustumCulled = false;
+    m.visible = DISC_LIGHT_ON;
+    if (!(volume && DISC_QUALITY.steps[2] > 1)) scene.add(m);
+    return m;
+})();
+// REDUCED-RESOLUTION PATH (low / mid rungs): the march is the page's most
+// expensive pixel, and the light it draws is smooth. It is rendered alone
+// into a target 1/3 or 1/2 the size with the SAME camera (view offset
+// included) and laid over the frame by one additive full-screen triangle.
+const discLightRT = (DISC_LIGHT_MODE === 'volume' && DISC_QUALITY.steps[2] > 1) ? (() => {
+    const div = DISC_QUALITY.steps[2];
+    const rtScene = new THREE.Scene();
+    rtScene.add(galaxyDiscLight);
+    const target = new THREE.WebGLRenderTarget(4, 4, {
+        minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false,
+    });
+    const quad = new THREE.Mesh(
+        new THREE.BufferGeometry().setAttribute('position',
+            new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)),
+        new THREE.ShaderMaterial({
+            transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+            uniforms: { uTex: { value: target.texture } },
+            vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+            fragmentShader: 'varying vec2 vUv; uniform sampler2D uTex; void main() { gl_FragColor = vec4(texture2D(uTex, vUv).rgb, 1.0); }',
+        }));
+    quad.frustumCulled = false;
+    quad.renderOrder = -5;
+    scene.add(quad);
+    const size = new THREE.Vector2();
+    const clearWas = new THREE.Color();
+    return {
+        quad, target,
+        render() {
+            quad.visible = galaxyDiscLight.visible;
+            if (!quad.visible) return;
+            renderer.getDrawingBufferSize(size);
+            const w = Math.max(2, Math.round(size.x / div)), h = Math.max(2, Math.round(size.y / div));
+            if (target.width !== w || target.height !== h) target.setSize(w, h);
+            const prev = renderer.getRenderTarget();
+            renderer.setRenderTarget(target);
+            renderer.getClearColor(clearWas);
+            const alphaWas = renderer.getClearAlpha();
+            renderer.setClearColor(0x000000, 1);
+            renderer.clear();
+            renderer.render(rtScene, camera);
+            renderer.setRenderTarget(prev);
+            renderer.setClearColor(clearWas, alphaWas);
+        },
+    };
+})() : null;
+let discLightWanted = true;
+function tickDiscLight() {
+    const d = camera.position.distanceTo(controls.target);
+    // Gone by 6 kly of range: closer than that the camera is among the disc's
+    // own stars, and a volume looked along from inside is a wash over them
+    // (measured at a nebula 3 kly off: +16 display levels of pink over the
+    // whole frame with the old 2,500 ly start).
+    const a = DISC_LIGHT_ON && discLightWanted ? ramp(d, 6000, 14000) : 0;
+    galaxyDiscLight.material.uniforms.uFade.value = a;
+    galaxyDiscLight.visible = a > 0.004;
+    // The star-forming regions are drawn far larger than life so they read
+    // from across the galaxy; close in they hand over to the catalogue's own
+    // nebulae.
+    const h = ramp(d, 3000, 9000);
+    galaxyHII.material.uniforms.uAlpha.value = galaxyHII.userData.cloud.alpha * h;
+}
+
+// ══════════════════════════════════════════════════════════════════════════
 //  DUST LANES  — dark molecular ribbons along the inner edges of spiral arms.
 //  Real MW: dust lanes are the most striking feature in optical edge-on
 //  views (think Cen A or NGC 891). They sit on the inner ("leading") side of
@@ -4838,30 +5311,20 @@ scene.add(galaxyPoints);
 //  the bright additive disk behind them.
 // ══════════════════════════════════════════════════════════════════════════
 const galaxyDust = (function buildDustLanes() {
-    const PITCH       = Math.tan(13 * Math.PI / 180);
-    const R0          = 2500;
-    const MAX_WINDING = 13.5;
-    const ARM_STARTS  = [0.0, Math.PI/2, Math.PI, 3*Math.PI/2];
-    const ORION_OFF   = -(Math.PI + 10.252 - 2*Math.PI);
     const N = Math.round(6500 * lodScale);
     const pos = new Float32Array(N * 3);
     const sz  = new Float32Array(N);
     let idx = 0;
     for (let i = 0; i < N; i++) {
-        const arm = Math.floor(Math.random() * 4);
-        // Sit just inside the arm ridge — bias winding toward middle radii
-        const winding = 1.0 + Math.random() * (MAX_WINDING - 1.5);
-        const r       = R0 * Math.exp(PITCH * winding);
-        if (r > 42000 || r < 3500) { i--; continue; }
-        let startAngle = ARM_STARTS[arm];
-        if (arm === 2) startAngle += ORION_OFF;
-        // Inner-edge offset: dust sits at slightly smaller radius than star ridge
-        const ridgeAngle = startAngle + winding;
-        const innerR = r * (0.92 + Math.random() * 0.04);
-        const angScatter = (Math.random() - 0.5) * 0.06;
-        pos[idx*3]   = innerR * Math.cos(ridgeAngle + angScatter);
+        // Just INSIDE a measured arm ridge (js/galaxy-arms.js): the lane's
+        // centre is 1.2 widths in, as in the disc light.
+        const a = sampleArm();
+        if (a.r > 46000 || a.r < 3500) { i--; continue; }
+        const off = -(1.2 + (Math.random() - 0.5) * 0.5) * a.w;
+        const along = (Math.random() - 0.5) * 0.06 * a.r;
+        pos[idx*3]   = a.x + a.nx * off - a.nz * along;
         pos[idx*3+1] = (Math.random() - 0.5) * 90;     // hugs galactic plane
-        pos[idx*3+2] = innerR * Math.sin(ridgeAngle + angScatter);
+        pos[idx*3+2] = a.z + a.nz * off + a.nx * along;
         sz[idx]      = 220 + Math.random() * 380;
         idx++;
     }
@@ -4891,7 +5354,7 @@ const galaxyDust = (function buildDustLanes() {
                 a = pow(a, 1.6);
                 // Multiply-blend toward dark warm brown — darkens what's behind
                 vec3 dark = vec3(0.30, 0.18, 0.11);
-                gl_FragColor = vec4(mix(vec3(1.0), dark, a * 0.85), 1.0);
+                gl_FragColor = vec4(mix(vec3(1.0), dark, a * 0.34), 1.0);
             }
         `,
     });
@@ -4904,57 +5367,85 @@ const galaxyDust = (function buildDustLanes() {
 //  STELLAR HALO  — sparse spheroidal cloud of old yellow/red stars
 //  enveloping the disk (real MW: extends to ~150 kly with declining ρ ∝ r⁻³).
 // ══════════════════════════════════════════════════════════════════════════
-const galaxyHalo = (function buildStellarHalo() {
-    const N = Math.round(7000 * lodScale);
-    const pos = new Float32Array(N * 3);
-    const col = new Float32Array(N * 3);
-    const sz  = new Float32Array(N);
-    for (let i = 0; i < N; i++) {
-        // Hernquist-like radial density: r ∝ u^0.6 between 4k and 80k ly
-        const u = Math.random();
-        const r = 4000 + Math.pow(u, 0.55) * 76000;
-        const phi = Math.acos(2 * Math.random() - 1);
-        const th  = Math.random() * Math.PI * 2;
-        pos[i*3]   = r * Math.sin(phi) * Math.cos(th);
-        pos[i*3+1] = r * Math.cos(phi) * 0.8;     // mildly oblate
-        pos[i*3+2] = r * Math.sin(phi) * Math.sin(th);
-        // Old metal-poor colour: yellow-orange tint, fades with r
-        const fade = Math.exp(-r / 70000);
-        col[i*3]   = (0.85 + 0.10 * Math.random()) * fade;
-        col[i*3+1] = (0.65 + 0.10 * Math.random()) * fade;
-        col[i*3+2] = (0.40 + 0.10 * Math.random()) * fade;
-        sz[i]      = 60 + Math.random() * 110;
-    }
+// UNRESOLVED STARS OUTSIDE THE DISC (halo, tidal streams): points whose size
+// is a number of PIXELS set by a luminosity class (0..1), never by distance —
+// a star is a point at every zoom. Until 2026-12-25 these layers sized points
+// as size · pixelRatio / distance, which is far under their clamp floor at any
+// distance a halo is seen from, so 7,000 halo stars were 0.3 px specks and
+// the Sagittarius stream could not be seen at all. 'alpha' is a display
+// choice; bright ones get a small core-and-halo sprite like the disc's.
+function starPoints(pos, col, lum, { alpha = 0.6, basePx = 1.0, gainPx = 2.6 } = {}) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
+    geo.setAttribute('size',     new THREE.BufferAttribute(lum, 1));
     const mat = new THREE.ShaderMaterial({
         vertexColors: true, transparent: true, depthWrite: false,
         blending: THREE.AdditiveBlending,
-        uniforms: { uScale: { value: renderer.getPixelRatio() } },
+        uniforms: {
+            uScale: { value: renderer.getPixelRatio() },
+            uAlpha: { value: alpha },
+            uPx:    { value: new THREE.Vector2(basePx, gainPx) },
+        },
         vertexShader: `
             attribute float size;
             varying vec3 vCol;
+            varying float vBig;
             uniform float uScale;
+            uniform vec2 uPx;
             void main() {
                 vCol = color;
                 vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = size * uScale / -mvp.z;
-                gl_PointSize = clamp(gl_PointSize, 0.3, 3.5);
+                float px = (uPx.x + uPx.y * size) * uScale;
+                gl_PointSize = px;
+                vBig = smoothstep(1.6, 3.0, px / uScale);
                 gl_Position = projectionMatrix * mvp;
             }
         `,
         fragmentShader: `
             varying vec3 vCol;
+            varying float vBig;
+            uniform float uAlpha;
             void main() {
                 float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = 1.0 - smoothstep(0.4, 1.0, d);
-                gl_FragColor = vec4(vCol, a * 0.55);
+                float soft = 1.0 - smoothstep(0.35, 1.0, d);
+                float core = exp(-d * d * 9.0) + 0.22 * exp(-d * d * 2.2);
+                float a = mix(soft, core, vBig) * (1.0 - smoothstep(0.92, 1.0, d));
+                gl_FragColor = vec4(vCol, a * uAlpha);
             }
         `,
     });
     const pts = new THREE.Points(geo, mat);
+    pts.userData.stars = { n: lum.length, alpha };
+    return pts;
+}
+
+const galaxyHalo = (function buildStellarHalo() {
+    const N = Math.round(9000 * lodScale);
+    const pos = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
+    const lum = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+        // Centrally concentrated (a stellar halo falls off steeply — most of
+        // it lies within ~30 kly): half the stars inside ~20 kly, a thin tail
+        // to ~95 kly. A display distribution, not a fitted profile. It was
+        // close to uniform in radius, which read as an even scatter of dust.
+        const r = 3500 + Math.pow(Math.random(), 2.3) * 92000;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const th  = Math.random() * Math.PI * 2;
+        pos[i*3]   = r * Math.sin(phi) * Math.cos(th);
+        pos[i*3+1] = r * Math.cos(phi) * 0.8;     // mildly oblate
+        pos[i*3+2] = r * Math.sin(phi) * Math.sin(th);
+        // Old, metal-poor: warm white to orange; a few bright giants.
+        const L = Math.pow(Math.random(), 9);
+        const dim = 0.34 + 0.66 * L;
+        const warm = Math.random();
+        col[i*3]   = (0.95 + 0.05 * warm) * dim;
+        col[i*3+1] = (0.78 + 0.10 * (1 - warm)) * dim;
+        col[i*3+2] = (0.52 + 0.20 * (1 - warm)) * dim;
+        lum[i]     = L;
+    }
+    const pts = starPoints(pos, col, lum, { alpha: 0.5, basePx: 1.0, gainPx: 2.2 });
     scene.add(pts);
     return pts;
 })();
@@ -4964,66 +5455,112 @@ const galaxyHalo = (function buildStellarHalo() {
 //  Real MW has hundreds of these (Carina Nebula, Eagle, Lagoon, Heart, etc.).
 //  We sample ~140 along the same logarithmic arms as buildGalaxy().
 // ══════════════════════════════════════════════════════════════════════════
-const galaxyHII = (function buildHIIRegions() {
-    const PITCH       = Math.tan(13 * Math.PI / 180);
-    const R0          = 2500;
-    const MAX_WINDING = 13.5;
-    const ARM_STARTS  = [0.0, Math.PI/2, Math.PI, 3*Math.PI/2];
-    const ORION_OFF   = -(Math.PI + 10.252 - 2*Math.PI);
+// ── THE MEASUREMENTS BEHIND THE ARMS ────────────────────────────────────────
+// The star-forming regions whose trigonometric parallaxes Reid et al. 2019
+// fitted the arms to (js/galaxy-arms-data.js), each at 1/parallax along its
+// own sightline, coloured by the arm the authors assign it to. Only sources
+// whose parallax is known to 20 % are drawn (1/parallax is a poor distance
+// beyond that). Fixed-pixel markers, off by default (the "Measured arm
+// sources" switch): this is the evidence layer, not scenery.
+const ARM_SOURCE_COLORS = { Per: 0xffd166, Loc: 0x7fdbff, SgN: 0xff8fb3, SgF: 0xff8fb3, ScN: 0x9be564, ScF: 0x9be564,
+                            Nor: 0xc79bff, Out: 0xc79bff, OSC: 0x9be564 };
+const armSources = (function buildArmSources() {
+    const rows = MASERS.filter(m => m.fracErr <= ARM_RULES.maserMaxFracErr);
+    const pos = new Float32Array(rows.length * 3), col = new Float32Array(rows.length * 3);
+    const c = new THREE.Color();
+    rows.forEach((m, i) => {
+        pos[i*3] = m.x; pos[i*3+1] = SUN_GC.y + m.y; pos[i*3+2] = m.z;
+        c.setHex(ARM_SOURCE_COLORS[m.arm] || 0xbfc6d4);
+        col[i*3] = c.r; col[i*3+1] = c.g; col[i*3+2] = c.b;
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, depthTest: false, vertexColors: true,
+        uniforms: { uPx: { value: 6.0 * renderer.getPixelRatio() } },
+        vertexShader: `
+            uniform float uPx; varying vec3 vC;
+            void main() { vC = color; gl_PointSize = uPx; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+        `,
+        fragmentShader: `
+            varying vec3 vC;
+            void main() {
+                float d = length(gl_PointCoord - 0.5) * 2.0;
+                if (d > 1.0) discard;
+                float ring = smoothstep(0.55, 0.75, d) * (1.0 - smoothstep(0.9, 1.0, d));
+                float dot_ = 1.0 - smoothstep(0.25, 0.45, d);
+                gl_FragColor = vec4(vC, max(ring, dot_) * 0.95);
+            }
+        `,
+    }));
+    pts.renderOrder = 40;
+    pts.frustumCulled = false;
+    // … and each arm's ridge, drawn by how well it is known: solid where the
+    // parallax sources are, long dashes to an observed tangency, short dashes
+    // for a join between measured ends, dots for extrapolation.
+    const group = new THREE.Group();
+    const DASH = { measured: null, constrained: [1400, 500], joined: [600, 600], extended: [140, 520] };
+    const lines = {};
+    for (const q of ARM_SEGMENTS) {
+        const n = Math.max(8, Math.ceil((q.b1 - q.b0) / 0.02)), v = [];
+        for (let i = 0; i <= n; i++) {
+            const b = q.b0 + (q.b1 - q.b0) * i / n, r = Math.exp(q.lnR0 - (b - q.b0) * q.t);
+            v.push(new THREE.Vector3(r * Math.cos(b), 40, r * Math.sin(b)));
+        }
+        const d = DASH[q.kind];
+        const mat = d
+            ? new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: d[0], gapSize: d[1], transparent: true, opacity: 0.8, depthTest: false })
+            : new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false });
+        const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), mat);
+        if (d) ln.computeLineDistances();
+        ln.renderOrder = 39; ln.frustumCulled = false;
+        group.add(ln);
+        lines[q.kind] = (lines[q.kind] || 0) + 1;
+    }
+    group.add(pts);
+    group.visible = false;
+    group.userData.points = pts;
+    group.userData.sources = { drawn: rows.length, inTable: MASERS.length, ridgeLines: lines };
+    scene.add(group);
+    return group;
+})();
 
-    const N = 140;
+const galaxyHII = (function buildHIIRegions() {
+    // Each region is a small cluster of overlapping puffs (a bright core and
+    // fainter, wider outskirts), so it reads as glowing gas, not a disc.
+    const REGIONS = 140, PUFFS = 4, N = REGIONS * PUFFS;
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
     const sz  = new Float32Array(N);
-    for (let i = 0; i < N; i++) {
-        const arm = Math.floor(Math.random() * 4);
-        // Arm ridges between 4 kly (post-bar) and 35 kly (outer SF rim)
-        const winding = 1.0 + Math.random() * (MAX_WINDING - 2.5);
-        const r       = R0 * Math.exp(PITCH * winding);
-        if (r > 38000 || r < 4000) { i--; continue; }
-        let startAngle = ARM_STARTS[arm];
-        if (arm === 2) startAngle += ORION_OFF;
-        const angle = startAngle + winding + (Math.random() - 0.5) * 0.04;
-        pos[i*3]   = r * Math.cos(angle) + (Math.random() - 0.5) * 220;
-        pos[i*3+1] = (Math.random() - 0.5) * 160;     // hugs galactic plane
-        pos[i*3+2] = r * Math.sin(angle) + (Math.random() - 0.5) * 220;
-        // Magenta/pink emission tint with slight variation
-        col[i*3]   = 0.95 + Math.random() * 0.05;
-        col[i*3+1] = 0.30 + Math.random() * 0.18;
-        col[i*3+2] = 0.55 + Math.random() * 0.20;
-        sz[i]      = 600 + Math.random() * 1100;
+    for (let i = 0; i < REGIONS; i++) {
+        // On the measured arm ridges (js/galaxy-arms.js), where the real
+        // star-forming regions were measured to be. Their individual
+        // positions here are still random draws along those ridges.
+        const a = sampleArm();
+        if (a.r > 46000 || a.r < 4000) { i--; continue; }
+        const off = (Math.random() - 0.5) * 0.5 * a.w;
+        const cx = a.x + a.nx * off + (Math.random() - 0.5) * 220;
+        const cy = (Math.random() - 0.5) * 160;     // hugs galactic plane
+        const cz = a.z + a.nz * off + (Math.random() - 0.5) * 220;
+        const scale = 0.6 + Math.random() * 1.1;    // region to region
+        const warm = Math.random();
+        for (let p = 0; p < PUFFS; p++) {
+            const q = i * PUFFS + p;
+            const spread = p === 0 ? 0 : 300 * scale;
+            pos[q*3]   = cx + (Math.random() - 0.5) * spread;
+            pos[q*3+1] = cy + (Math.random() - 0.5) * spread * 0.4;
+            pos[q*3+2] = cz + (Math.random() - 0.5) * spread;
+            // core: small and bright; outskirts: wide and faint
+            const core = p === 0;
+            const lum = core ? 1.0 : 0.38;
+            col[q*3]   = (0.95 + warm * 0.05) * lum;
+            col[q*3+1] = (0.30 + warm * 0.18) * lum;
+            col[q*3+2] = (0.55 + (1 - warm) * 0.20) * lum;
+            sz[q]      = (core ? 380 : 700 + Math.random() * 600) * scale;
+        }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
-    const mat = new THREE.ShaderMaterial({
-        vertexColors: true, transparent: true, depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        uniforms: { uScale: { value: renderer.getPixelRatio() } },
-        vertexShader: `
-            attribute float size;
-            varying vec3 vCol;
-            uniform float uScale;
-            void main() {
-                vCol = color;
-                vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = size * uScale / -mvp.z;
-                gl_PointSize = clamp(gl_PointSize, 1.0, 26.0);
-                gl_Position = projectionMatrix * mvp;
-            }
-        `,
-        fragmentShader: `
-            varying vec3 vCol;
-            void main() {
-                float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = 1.0 - smoothstep(0.0, 1.0, d);
-                a = pow(a, 1.7);
-                gl_FragColor = vec4(vCol, a * 0.55);
-            }
-        `,
-    });
-    const pts = new THREE.Points(geo, mat);
+    const pts = cloudPoints(pos, col, sz, { alpha: 0.085, maxPx: 200 });
     scene.add(pts);
     return pts;
 })();
@@ -5032,42 +5569,63 @@ const galaxyHII = (function buildHIIRegions() {
 //  GLOBULAR CLUSTERS (halo) — bright pinpricks scattered through the halo.
 //  Real MW: ~150 clusters orbit in the halo, mass 10⁴–10⁶ M☉ each.
 // ══════════════════════════════════════════════════════════════════════════
-(function buildGlobularClusters() {
-    const N = 80;
+const globularClusters = (function buildGlobularClusters() {
+    // THE REAL ONES: the Milky Way's 161 catalogued globular clusters at
+    // their measured positions (js/galaxy-outskirts-data.js, baked from
+    // Vasiliev & Baumgardt 2021 as galpy records it), through the page's own
+    // distance mapping. Until 2026-12-25 these were 80 random points. A
+    // cluster the catalogue already draws as its own object (ω Cen, 47 Tuc,
+    // M13 — same sky position) is left to that object. Their sizes and
+    // brightnesses are NOT in the table: the drawn diameter is a display
+    // choice, alike for all.
+    const mine = CATALOG.filter(c => /Globular/.test(c.type || '') && c.l != null);
+    const rows = GALAXY_OUTSKIRTS.globulars.rows.filter(([, l, b]) => !mine.some(c => {
+        const R = Math.PI / 180;
+        const cs = Math.sin(b * R) * Math.sin(c.b * R) + Math.cos(b * R) * Math.cos(c.b * R) * Math.cos((l - c.l) * R);
+        return cs > Math.cos(0.5 * R);
+    }));
+    const N = rows.length;
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
     const sz  = new Float32Array(N);
-    for (let i = 0; i < N; i++) {
-        // Halo distribution — biased to inner halo (~5–60 kly)
-        const r = 5000 + Math.pow(Math.random(), 1.6) * 55000;
-        const phi = Math.acos(2 * Math.random() - 1);
-        const th  = Math.random() * Math.PI * 2;
-        pos[i*3]   = r * Math.sin(phi) * Math.cos(th);
-        pos[i*3+1] = r * Math.cos(phi);
-        pos[i*3+2] = r * Math.sin(phi) * Math.sin(th);
-        // Old metal-poor — pale yellow
-        col[i*3]   = 0.92 + Math.random() * 0.08;
-        col[i*3+1] = 0.80 + Math.random() * 0.12;
-        col[i*3+2] = 0.55 + Math.random() * 0.15;
-        sz[i]      = 220 + Math.random() * 380;
-    }
+    rows.forEach(([name, l, b, d], i) => {
+        const p = intergalacticPos(l, b, d);
+        pos[i*3] = p.x; pos[i*3+1] = p.y; pos[i*3+2] = p.z;
+        // Old metal-poor — pale yellow (a seeded tint per cluster, display)
+        let h = 0; for (let k = 0; k < name.length; k++) h = (h * 31 + name.charCodeAt(k)) >>> 0;
+        const u = (h % 1000) / 1000;
+        col[i*3]   = 0.96 + u * 0.04;
+        col[i*3+1] = 0.84 + (1 - u) * 0.10;
+        col[i*3+2] = 0.58 + u * 0.16;
+        sz[i]      = 260;
+    });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
     geo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
+    // A cluster is a fuzzy ball with a bright core: drawn at its true
+    // projected size, never smaller than a few pixels (a marker's floor —
+    // unlike a gas cloud it is NOT dimmed below it: a globular is a compact,
+    // bright object and the floor is what lets one be found from afar) and
+    // capped so one near the camera is not a screen-filling disc. It was
+    // sized as size · pixelRatio / distance: 1.5 px dots at every zoom.
     const mat = new THREE.ShaderMaterial({
         vertexColors: true, transparent: true, depthWrite: false,
         blending: THREE.AdditiveBlending,
-        uniforms: { uScale: { value: renderer.getPixelRatio() } },
+        uniforms: {
+            uScale: { value: renderer.getPixelRatio() },
+            uHalfH: { value: 400 },
+        },
         vertexShader: `
             attribute float size;
             varying vec3 vCol;
             uniform float uScale;
+            uniform float uHalfH;
             void main() {
                 vCol = color;
                 vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = size * uScale / -mvp.z;
-                gl_PointSize = clamp(gl_PointSize, 1.5, 12.0);
+                float px = size * projectionMatrix[1][1] * uHalfH / max(-mvp.z, 1.0);
+                gl_PointSize = clamp(px, 4.5 * uScale, 46.0 * uScale);
                 gl_Position = projectionMatrix * mvp;
             }
         `,
@@ -5075,13 +5633,18 @@ const galaxyHII = (function buildHIIRegions() {
             varying vec3 vCol;
             void main() {
                 float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = 1.0 - smoothstep(0.05, 1.0, d);
-                a = pow(a, 1.4);
-                gl_FragColor = vec4(vCol, a * 0.85);
+                // King-like: a tight core on a wide, faint envelope
+                float a = 0.9 / (1.0 + d * d * 38.0) + 0.16 * exp(-d * d * 3.0);
+                a *= 1.0 - smoothstep(0.8, 1.0, d);
+                gl_FragColor = vec4(vCol, a);
             }
         `,
     });
-    scene.add(new THREE.Points(geo, mat));
+    const pts = new THREE.Points(geo, mat);
+    pts.onBeforeRender = (r) => { mat.uniforms.uHalfH.value = r.getDrawingBufferSize(new THREE.Vector2()).y * 0.5; };
+    pts.userData.real = { n: N, inTable: GALAXY_OUTSKIRTS.globulars.rows.length };
+    scene.add(pts);
+    return pts;
 })();
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -5098,125 +5661,36 @@ const fermiBubbles = (function buildFermiBubbles() {
     const BUBBLE_H   = 25000;   // half-height (ly) — real ~10–12 kpc
     const BUBBLE_W   = 14000;   // half-width
 
-    // Render the lobes as VOLUMETRIC POINT CLOUDS shaped into a real hourglass
-    // profile (narrow at GC, wide at the lobe top, tapering to a soft cap).
-    // No more glossy additive shell-spheres — those read as flat purple orbs
-    // when the camera is above/below the disk.
-    {
-        const N = isMobile ? 1400 : 2800;
-        const pos = new Float32Array(N * 3);
-        const col = new Float32Array(N * 3);
-        const sz  = new Float32Array(N);
-        let idx = 0;
-        for (let i = 0; i < N; i++) {
-            const sign = Math.random() < 0.5 ? 1 : -1;
-            // Vertical parameter: 0 at the GC waist, 1 at the lobe tip
-            const u = Math.pow(Math.random(), 0.85);
-            // Hourglass radial profile — narrow waist (3 kly) → wide
-            // shoulder (BUBBLE_W) → soft taper to ~0.55·W at tip.
-            const radial =
-                3000 + (BUBBLE_W - 3000) * Math.sin(u * Math.PI * 0.92);
-            const theta = Math.random() * Math.PI * 2;
-            // Sample slightly inside the surface (~thickness 18%)
-            const t = 0.82 + Math.random() * 0.18;
-            const r = radial * t;
-            pos[idx*3]   = r * Math.cos(theta);
-            pos[idx*3+1] = sign * (1500 + u * (BUBBLE_H - 1500));
-            pos[idx*3+2] = r * Math.sin(theta);
-            // Color: warm violet near the disk → cooler magenta toward tip
-            const tone = 0.4 + 0.6 * (1 - u);
-            col[idx*3]   = (0.55 + 0.30 * (1 - u)) * tone;
-            col[idx*3+1] = (0.30 + 0.10 * (1 - u)) * tone;
-            col[idx*3+2] = (0.85 + 0.10 * u)       * tone;
-            sz[idx]      = 200 + Math.random() * 280;
-            idx++;
-        }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-        geo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
-        const mat = new THREE.ShaderMaterial({
-            vertexColors: true, transparent: true, depthWrite: false,
-            blending: THREE.AdditiveBlending,
-            uniforms: { uScale: { value: renderer.getPixelRatio() } },
-            vertexShader: `
-                attribute float size;
-                varying vec3 vCol;
-                uniform float uScale;
-                void main() {
-                    vCol = color;
-                    vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                    gl_PointSize = size * uScale / -mvp.z;
-                    gl_PointSize = clamp(gl_PointSize, 0.5, 14.0);
-                    gl_Position = projectionMatrix * mvp;
-                }
-            `,
-            fragmentShader: `
-                varying vec3 vCol;
-                void main() {
-                    float d = length(gl_PointCoord - 0.5) * 2.0;
-                    float a = 1.0 - smoothstep(0.0, 1.0, d);
-                    a = pow(a, 1.8);
-                    gl_FragColor = vec4(vCol, a * 0.45);
-                }
-            `,
-        });
-        group.add(new THREE.Points(geo, mat));
-    }
-
-    // Filament wisps along the bubble walls — stochastic vertical streaks
-    const N = isMobile ? 160 : 320;
+    // The lobes are hot, thin plasma: a smooth glow with a slightly brighter
+    // wall, not a surface. Each lobe is a few hundred wide overlapping puffs
+    // filling an hourglass (narrow at the centre, widest two thirds up, a
+    // soft cap), denser toward the wall so the limb is brighter than the
+    // middle, as in the gamma-ray maps. The clumping is invented.
+    const N = isMobile ? 520 : 900;
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
     const sz  = new Float32Array(N);
     for (let i = 0; i < N; i++) {
-        const sign = Math.random() < 0.5 ? 1 : -1;
-        // sample on the lobe surface (parametric ellipsoid)
-        const u = Math.random();
-        const v = Math.random() * Math.PI * 2;
-        const phi = u * Math.PI;     // 0..π
-        const r = BUBBLE_W * Math.sin(phi) * (0.85 + Math.random() * 0.25);
-        const y = BUBBLE_H * Math.cos(phi);
-        pos[i*3]   = r * Math.cos(v);
-        pos[i*3+1] = sign * (y + (sign > 0 ? BUBBLE_H * 0.3 : -BUBBLE_H * 0.3));
-        pos[i*3+2] = r * Math.sin(v);
-        const tint = 0.7 + Math.random() * 0.3;
-        col[i*3]   = 0.62 * tint;
-        col[i*3+1] = 0.45 * tint;
-        col[i*3+2] = 0.95 * tint;
-        sz[i]      = 320 + Math.random() * 480;
+        const sign = i % 2 ? 1 : -1;
+        // 0 at the waist, 1 at the lobe's tip
+        const u = Math.pow(Math.random(), 0.8);
+        const radial = 2600 + (BUBBLE_W - 2600) * Math.sin(u * Math.PI * 0.90);
+        const theta = Math.random() * Math.PI * 2;
+        // 60 % in the wall, 40 % through the interior
+        const t = Math.random() < 0.6 ? 0.78 + Math.random() * 0.22 : Math.sqrt(Math.random()) * 0.8;
+        const r = radial * t;
+        pos[i*3]   = r * Math.cos(theta);
+        pos[i*3+1] = sign * (1200 + u * (BUBBLE_H - 1200));
+        pos[i*3+2] = r * Math.sin(theta);
+        // warm violet near the disc, cooler and fainter toward the tip
+        const tone = 0.45 + 0.55 * (1 - u);
+        col[i*3]   = (0.56 + 0.26 * (1 - u)) * tone;
+        col[i*3+1] = (0.32 + 0.10 * (1 - u)) * tone;
+        col[i*3+2] = (0.88 + 0.08 * u)       * tone;
+        sz[i]      = (6000 + Math.random() * 6000) * (0.55 + 0.45 * radial / BUBBLE_W);
     }
-    const fGeo = new THREE.BufferGeometry();
-    fGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    fGeo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    fGeo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
-    const fMat = new THREE.ShaderMaterial({
-        vertexColors: true, transparent: true, depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        uniforms: { uScale: { value: renderer.getPixelRatio() } },
-        vertexShader: `
-            attribute float size;
-            varying vec3 vCol;
-            uniform float uScale;
-            void main() {
-                vCol = color;
-                vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = size * uScale / -mvp.z;
-                gl_PointSize = clamp(gl_PointSize, 1.0, 18.0);
-                gl_Position = projectionMatrix * mvp;
-            }
-        `,
-        fragmentShader: `
-            varying vec3 vCol;
-            void main() {
-                float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = 1.0 - smoothstep(0.0, 1.0, d);
-                a = pow(a, 1.8);
-                gl_FragColor = vec4(vCol, a * 0.55);
-            }
-        `,
-    });
-    group.add(new THREE.Points(fGeo, fMat));
+    // (near fade is wide: from inside a lobe the plasma must not veil the disc)
+    group.add(cloudPoints(pos, col, sz, { alpha: 0.016, maxPx: 240, near: [1.5, 5.0] }));
 
     scene.add(group);
     return group;
@@ -5324,8 +5798,22 @@ const galacticWarp = (function buildGalacticWarp() {
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geo.setIndex(indices);
     geo.computeVertexNormals();
+    // Additive, so a vertex colour IS its opacity: fade the sheet in from its
+    // inner edge and out to its outer one (both were hard edges — a pale
+    // ring with a rim, and a straight line across the view from inside).
+    {
+        const fade = new Float32Array((RING_N + 1) * (RAD_N + 1) * 3);
+        for (let j = 0, k = 0; j <= RAD_N; j++) {
+            const u = j / RAD_N;
+            const f = Math.min(1, u / 0.3) * Math.min(1, (1 - u) / 0.35);
+            const w = f * f * (3 - 2 * f);
+            for (let i = 0; i <= RING_N; i++, k++) { fade[k*3] = w; fade[k*3+1] = w; fade[k*3+2] = w; }
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(fade, 3));
+    }
     const mat = new THREE.MeshBasicMaterial({
-        color: 0x4488cc, transparent: true, opacity: 0.06,
+        vertexColors: true,
+        color: 0x4488cc, transparent: true, opacity: 0.035,
         side: THREE.DoubleSide, depthWrite: false,
         blending: THREE.AdditiveBlending,
     });
@@ -5337,6 +5825,97 @@ const galacticWarp = (function buildGalacticWarp() {
 // ══════════════════════════════════════════════════════════════════════════
 //  BACKGROUND STARFIELD (distant/background stars)
 // ══════════════════════════════════════════════════════════════════════════
+// A PointsMaterial with no map draws SQUARES, and with size attenuation a
+// point near the camera has no upper size: flying past one put grey squares
+// tens of pixels wide on screen (seen at Sirius and at Sgr A*). softPoints
+// gives it a round soft-edged sprite and a ceiling in pixels.
+let _softDot = null;
+// DIFFUSE CLOUDS — gas and plasma drawn as soft Gaussian puffs at their TRUE
+// projected size (size = diameter in ly), so a cloud is a glow that grows as
+// the camera nears it, never a dot. A puff smaller than minPx is drawn at
+// minPx and dimmed by the area ratio (its light is conserved); one larger
+// than maxPx (or the GPU's point-size limit) is drawn at the limit; a puff
+// the camera is inside fades out instead of filling the screen.
+// These layers used size * pixelRatio / distance, which is a fraction of a
+// pixel at every zoom: each "cloud" was a 1 px dot.
+function cloudPoints(pos, col, sz, { alpha = 0.1, maxPx = 220, minPx = 2, near = [0.5, 2.2] } = {}) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
+    const gl = renderer.getContext();
+    const lim = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
+    const cap = Math.max(8, Math.min(maxPx * renderer.getPixelRatio(), (lim && lim[1]) || 64));
+    const mat = new THREE.ShaderMaterial({
+        vertexColors: true, transparent: true, depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uHalfH: { value: 400 }, uAlpha: { value: alpha }, uMaxPx: { value: cap }, uMinPx: { value: minPx },
+                    uNear: { value: new THREE.Vector2(near[0], near[1]) } },
+        vertexShader: `
+            attribute float size;
+            varying vec3 vCol;
+            varying float vA;
+            uniform float uHalfH;
+            uniform float uMaxPx;
+            uniform float uMinPx;
+            uniform vec2 uNear;
+            void main() {
+                vCol = color;
+                vec4 mv = modelViewMatrix * vec4(position, 1.0);
+                float dist = max(-mv.z, 1.0);
+                float px = size * projectionMatrix[1][1] * uHalfH / dist;
+                float k = smoothstep(uNear.x, uNear.y, dist / size);
+                if (px < uMinPx) { k *= (px / uMinPx) * (px / uMinPx); px = uMinPx; }
+                gl_PointSize = min(px, uMaxPx);
+                vA = k;
+                gl_Position = projectionMatrix * mv;
+            }
+        `,
+        fragmentShader: `
+            varying vec3 vCol;
+            varying float vA;
+            uniform float uAlpha;
+            void main() {
+                vec2 q = gl_PointCoord * 2.0 - 1.0;
+                float d2 = dot(q, q);
+                if (d2 > 1.0) discard;
+                float a = (exp(-3.2 * d2) - 0.0408) / 0.9592;
+                gl_FragColor = vec4(vCol, a * vA * uAlpha);
+            }
+        `,
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    const _sz = new THREE.Vector2();
+    pts.onBeforeRender = (r) => { r.getDrawingBufferSize(_sz); mat.uniforms.uHalfH.value = _sz.y / 2; };
+    pts.userData.cloud = { n: sz.length, alpha };
+    return pts;
+}
+
+function softPoints(mat, maxPx) {
+    if (!_softDot) {
+        const c = document.createElement('canvas');
+        c.width = c.height = 64;
+        const g = c.getContext('2d');
+        const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.45, 'rgba(255,255,255,0.75)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 64, 64);
+        _softDot = new THREE.CanvasTexture(c);
+    }
+    mat.map = _softDot;
+    const cap = (maxPx * Math.min(window.devicePixelRatio || 1, 2)).toFixed(1);
+    mat.onBeforeCompile = (shader) => {
+        const anchor = '#include <logdepthbuf_vertex>';
+        if (!shader.vertexShader.includes(anchor)) throw new Error('softPoints: points shader anchor moved');
+        shader.vertexShader = shader.vertexShader.replace(anchor, 'gl_PointSize = min(gl_PointSize, ' + cap + ');\n' + anchor);
+    };
+    mat.customProgramCacheKey = () => 'softPoints:' + cap;
+    return mat;
+}
+
 (function buildStarfield() {
     const N   = 6000;
     const pos = new Float32Array(N * 3);
@@ -5358,10 +5937,10 @@ const galacticWarp = (function buildGalacticWarp() {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.PointsMaterial({
+    const mat = softPoints(new THREE.PointsMaterial({
         vertexColors: true, size: 120, sizeAttenuation: true,
         transparent: true, opacity: 0.45, depthWrite: false,
-    });
+    }), 4);
     scene.add(new THREE.Points(geo, mat));
 })();
 
@@ -6440,11 +7019,25 @@ for (let deg = 0; deg < 360; deg += 30) {
 // ══════════════════════════════════════════════════════════════════════════
 //  GALACTIC PLANE (faint translucent sheet)
 // ══════════════════════════════════════════════════════════════════════════
+// A round sheet that fades out toward its rim: the square it used to be drew
+// as a hard-edged grey quadrilateral under the galaxy from any oblique view
+// (and as a hard horizon line from inside the disc).
 const galPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(120000, 120000),
+    new THREE.PlaneGeometry(150000, 150000),
     new THREE.MeshBasicMaterial({
         color: 0x0a1a2a, side: THREE.DoubleSide,
         transparent: true, opacity: 0.06, depthWrite: false,
+        map: (() => {
+            const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+            const cx = cv.getContext('2d');
+            const g = cx.createRadialGradient(128, 128, 0, 128, 128, 128);
+            g.addColorStop(0, 'rgba(255,255,255,1)');
+            g.addColorStop(0.55, 'rgba(255,255,255,1)');
+            g.addColorStop(0.85, 'rgba(255,255,255,0.25)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            cx.fillStyle = g; cx.fillRect(0, 0, 256, 256);
+            return new THREE.CanvasTexture(cv);
+        })(),
     })
 );
 galPlane.rotation.x = Math.PI / 2;
@@ -6465,19 +7058,25 @@ function makeTextSprite(text, size = 200) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 256, 64);
+    const fracW = Math.min(1, (ctx.measureText(text).width + 16) / 512);
     const tex = new THREE.CanvasTexture(canvas);
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
     const sprite = new THREE.Sprite(mat);
     sprite.scale.set(size * 4, size, 1);
+    sprite.userData.fracW = fracW;
     return sprite;
 }
 
+// Each name sits ON its measured ridge (js/galaxy-arms.js), at an azimuth
+// near the Sun's side of the disc where the arm is measured.
 const armDefs = [
-    { name: 'Scutum–Centaurus Arm', x: 12000, z: -8000 },
-    { name: 'Sagittarius–Carina Arm', x: 16000, z: 14000 },
-    { name: 'Orion Spur (Local Arm)', x: 28000, z: 5000 },
-    { name: 'Perseus Arm', x: 34000, z: -12000 },
-];
+    { chain: 'Scutum–Centaurus', name: 'Scutum–Centaurus Arm', beta: 40 },
+    { chain: 'Sagittarius–Carina', name: 'Sagittarius–Carina Arm', beta: 38 },
+    { chain: 'Local', name: 'Local Arm (Orion Spur)', beta: 14 },
+    { chain: 'Perseus', name: 'Perseus Arm', beta: 22 },
+    { chain: 'Norma–Outer', name: 'Outer Arm', beta: 30 },
+    { chain: 'Norma–Outer', name: 'Norma Arm', beta: 392 },
+].map(a => { const p = ridgePoint(ARM_CHAINS.find(c => c.name === a.chain).index, a.beta); return { ...a, x: p.x, z: p.z }; });
 armDefs.forEach(a => {
     const sp = makeTextSprite(a.name, 1400);
     sp.position.set(a.x, 800, a.z);
@@ -6491,6 +7090,67 @@ armDefs.forEach(a => {
 const starMeshes  = {};
 const starGlows   = {};
 const starLabels  = {};
+
+// ── Star labels: ONE size in screen pixels, decluttered ──────────────────
+// A label used to be 9 % of its distance wide whatever the lens or window,
+// i.e. a ~6-7 px title at every zoom, and nothing stopped labels drawing on
+// top of each other (two dozen stacked on the Sun in the Neighbourhood view).
+// Now the title is LABEL.titlePx CSS pixels tall at every zoom, the label
+// stands to the RIGHT of its star on screen, and where two would overlap the
+// lower-priority one fades out (selected, then the Sun, then catalogue size).
+// `?labeldeclutter=0` draws every label (the A/B and the gate's control).
+const LABEL = {
+    titlePx: 13, titlePxSelected: 16,   // CSS px of the title's font size
+    titleFont: 48, titleFontSelected: 56, // px in the label canvas
+    canvasH: 144,
+    anchorV: 0.79,       // sprite.center.y: the title's mid-height
+    gapPx: 5, padPx: 3,
+    fadeS: 0.14,
+    declutter: new URLSearchParams(location.search).get('labeldeclutter') !== '0',
+};
+const _lblV = new THREE.Vector3(), _lblFwd = new THREE.Vector3(),
+      _lblRight = new THREE.Vector3(), _lblUp = new THREE.Vector3();
+let _lblEntries = [], _lblLastT = 0;
+let _lblCw = 1, _lblCh = 1, _lblWppK = 1;   // canvas CSS size and world-per-pixel factor, set each frame
+const _lblBlockers = [];   // screen boxes star labels must keep clear of
+// Page chrome over the canvas (panels, camera buttons…), in canvas CSS px,
+// measured with the safe frame. A label that would run under one is not
+// drawn: half a name sticking out from under a panel reads as a glitch.
+// `?labelchrome=0` is the A/B and the gate's control.
+let _lblChrome = [];
+const LABEL_CHROME = new URLSearchParams(location.search).get('labelchrome') !== '0';
+let _lblKept = [];         // boxes the star pass accepted this frame
+let _lblK = 1;             // this frame's fade step
+// Arm / constellation names: centred sprites, lowest priority. They yield to
+// star labels and to chrome, and ease like every other label.
+function declutterNameSprite(sp, wantA, fracW, fracH) {
+    const u = sp.userData;
+    if (u.showA === undefined) u.showA = 0;
+    let want = wantA > 0.004 ? 1 : 0;
+    if (want && LABEL.declutter) {
+        const depth = _lblV.subVectors(sp.position, camera.position).dot(_lblFwd);
+        if (depth <= camera.near) want = 0;
+        else {
+            const wpp = depth * _lblWppK;
+            const hw = sp.scale.x * fracW / wpp / 2, hh = sp.scale.y * fracH / wpp / 2;
+            _lblV.copy(sp.position).project(camera);
+            const cx = (_lblV.x * 0.5 + 0.5) * _lblCw, cy = (0.5 - _lblV.y * 0.5) * _lblCh;
+            const x0 = cx - hw, x1 = cx + hw, y0 = cy - hh, y1 = cy + hh;
+            u.box = { x0, x1, y0, y1 };
+            for (const r of _lblKept) {
+                if (x0 < r.x1 + LABEL.padPx && x1 > r.x0 - LABEL.padPx &&
+                    y0 < r.y1 + LABEL.padPx && y1 > r.y0 - LABEL.padPx) { want = 0; break; }
+            }
+            if (want) _lblKept.push(u.box);
+        }
+    }
+    u.showA += (want - u.showA) * _lblK;
+    if (Math.abs(want - u.showA) < 0.01) u.showA = want;
+    u.kept = !!want;
+    const a = wantA * u.showA;
+    sp.material.opacity = a;
+    sp.visible = a > 0.004;
+}
 const starSprites = {};
 
 // ── Selection ring + halo (one shared sprite pair, follows selected object) ──
@@ -6640,12 +7300,17 @@ function makeGalaxySpriteCanvas(type, colorHex) {
     } else if (type === 'irregular') {
         // Blob of bright clumps — star-forming regions
         ctx.save(); ctx.translate(cx, cx);
-        const clumps = [[0,0,36,0.55],[28,-15,18,0.4],[-20,20,22,0.38],
-                        [15,25,14,0.3],[-30,-10,12,0.28],[10,-30,10,0.25]];
+        // a wide faint envelope, then soft overlapping clumps: a cloud of
+        // stars and gas with no edge and no saturated core
+        const clumps = [[0,0,104,0.10],[4,-2,58,0.16],
+                        [0,0,40,0.22],[28,-15,26,0.16],[-20,20,30,0.15],
+                        [15,25,22,0.12],[-30,-10,20,0.11],[10,-30,18,0.10],
+                        [-44,26,24,0.07],[46,12,26,0.07],[-8,-48,22,0.06]];
         clumps.forEach(([x,y,rad,op]) => {
             const cg = ctx.createRadialGradient(x,y,0, x,y,rad);
             cg.addColorStop(0,   `rgba(${r},${g},${b},${op})`);
-            cg.addColorStop(0.6, `rgba(${r},${g},${b},${(op*0.3).toFixed(3)})`);
+            cg.addColorStop(0.5, `rgba(${r},${g},${b},${(op*0.42).toFixed(3)})`);
+            cg.addColorStop(0.8, `rgba(${r},${g},${b},${(op*0.10).toFixed(3)})`);
             cg.addColorStop(1,   `rgba(${r},${g},${b},0.0)`);
             ctx.fillStyle = cg;
             ctx.beginPath(); ctx.arc(x,y,rad,0,Math.PI*2); ctx.fill();
@@ -7197,6 +7862,29 @@ function buildGalaxySprite(s, pos) {
     galaxySprites[s.id] = sprite;
 }
 
+const STAR_SPHERE_SEGS = [32, 16];
+const _starSphereGeos = new Map();
+function starSphereGeo(r) {
+    if (!_starSphereGeos.has(r)) _starSphereGeos.set(r, new THREE.SphereGeometry(r, ...STAR_SPHERE_SEGS));
+    return _starSphereGeos.get(r);
+}
+// A star's disc is brightest at its centre and dimmer toward the edge. The
+// amount (edge at 45 % of centre) is a display choice, the same for every
+// star; without it a resolved star is a flat coloured circle.
+function limbDarken(mat) {
+    mat.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying float vStarMu;')
+            .replace('#include <project_vertex>', '#include <project_vertex>\n' +
+                'vStarMu = max(dot(normalize(normalMatrix * normal), normalize(-mvPosition.xyz)), 0.0);');
+        sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying float vStarMu;')
+            .replace('#include <color_fragment>', '#include <color_fragment>\n' +
+                'diffuseColor.rgb *= 0.45 + 0.55 * sqrt(vStarMu);');
+    };
+    mat.customProgramCacheKey = () => 'gm-star-limb';
+}
+
 CATALOG.forEach(s => {
     if (s.isHeader) return;  // sidebar separator — no 3D mesh
     const pos = s.pos3;
@@ -7205,7 +7893,9 @@ CATALOG.forEach(s => {
     const baseR = s.isGC    ? BASE_SPHERE_R.sgr_a
                 : s.isSstar ? BASE_SPHERE_R.sstar
                 : BASE_SPHERE_R.default;
-    const geo = new THREE.SphereGeometry(baseR, 8, 8);
+    // 32 × 16 segments, one geometry per size class. It was 8 × 8 per star:
+    // up close a star's outline was an octagon (Wolf 359 from 20 ly).
+    const geo = starSphereGeo(baseR);
     // Sgr A* + S-star raycasters are invisible — only there to catch clicks.
     // Real visuals come from the IIFE-built volumetrics + WASM-tracked stars.
     const transparentRaycaster = s.isGC || s.isSstar;
@@ -7215,6 +7905,7 @@ CATALOG.forEach(s => {
         opacity:     transparentRaycaster ? 0 : 1,
         depthWrite:  !transparentRaycaster,
     });
+    if (!transparentRaycaster) limbDarken(mat);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(pos);
     mesh.userData.starId = s.id;
@@ -7230,9 +7921,13 @@ CATALOG.forEach(s => {
     const gctx = glowCanvas.getContext('2d');
     const grad = gctx.createRadialGradient(64, 64, 0, 64, 64, 64);
     const rgb  = hexToRgb(s.glowColor ?? s.color);
-    grad.addColorStop(0,   `rgba(${rgb.r},${rgb.g},${rgb.b},1.0)`);
-    grad.addColorStop(0.25,`rgba(${rgb.r},${rgb.g},${rgb.b},0.6)`);
-    grad.addColorStop(0.6, `rgba(${rgb.r},${rgb.g},${rgb.b},0.15)`);
+    // A galaxy's glow is a diffuse haze round its sprite (a star's is a hard
+    // bright core): at full strength it drew every dwarf galaxy as a
+    // saturated white ball.
+    const gk = s.isIntergalactic ? [0.50, 0.24, 0.07] : [1.0, 0.6, 0.15];
+    grad.addColorStop(0,   `rgba(${rgb.r},${rgb.g},${rgb.b},${gk[0]})`);
+    grad.addColorStop(0.25,`rgba(${rgb.r},${rgb.g},${rgb.b},${gk[1]})`);
+    grad.addColorStop(0.6, `rgba(${rgb.r},${rgb.g},${rgb.b},${gk[2]})`);
     grad.addColorStop(1,   `rgba(${rgb.r},${rgb.g},${rgb.b},0.0)`);
     gctx.fillStyle = grad;
     gctx.fillRect(0, 0, 128, 128);
@@ -7269,20 +7964,27 @@ CATALOG.forEach(s => {
     function paintLabel(canvas, selected) {
         const ctx = canvas.getContext('2d');
         ctx.clearRect(0, 0, LBL_W, LBL_H);
-        // Subtle pill backdrop when selected, transparent otherwise
+        // Subtle pill backdrop when selected, transparent otherwise. It is as
+        // wide as the text it holds (it used to span the whole canvas: a
+        // 220 px box behind a 60 px name).
         if (selected) {
+            ctx.font = 'bold 56px Segoe UI, sans-serif';
+            let tw = ctx.measureText(s.abbr).width;
+            ctx.font = '36px Segoe UI, sans-serif';
+            tw = Math.max(tw, ctx.measureText(s.type).width);
+            const PW = Math.min(LBL_W - 2, tw + 26), PH = Math.min(LBL_H - 2, 118);
             ctx.fillStyle = 'rgba(0, 200, 255, 0.18)';
             const rx = 16;
             ctx.beginPath();
-            ctx.moveTo(rx, 0);
-            ctx.lineTo(LBL_W - rx, 0);
-            ctx.quadraticCurveTo(LBL_W, 0, LBL_W, rx);
-            ctx.lineTo(LBL_W, LBL_H - rx);
-            ctx.quadraticCurveTo(LBL_W, LBL_H, LBL_W - rx, LBL_H);
-            ctx.lineTo(rx, LBL_H);
-            ctx.quadraticCurveTo(0, LBL_H, 0, LBL_H - rx);
-            ctx.lineTo(0, rx);
-            ctx.quadraticCurveTo(0, 0, rx, 0);
+            ctx.moveTo(rx, 1);
+            ctx.lineTo(PW - rx, 1);
+            ctx.quadraticCurveTo(PW, 1, PW, rx);
+            ctx.lineTo(PW, PH - rx);
+            ctx.quadraticCurveTo(PW, PH, PW - rx, PH);
+            ctx.lineTo(rx, PH);
+            ctx.quadraticCurveTo(1, PH, 1, PH - rx);
+            ctx.lineTo(1, rx);
+            ctx.quadraticCurveTo(1, 1, rx, 1);
             ctx.closePath();
             ctx.fill();
             ctx.strokeStyle = 'rgba(0, 200, 255, 0.65)';
@@ -7303,22 +8005,26 @@ CATALOG.forEach(s => {
         ctx.shadowBlur  = selected ? 6 : 4;
         ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 1;
         ctx.fillText(s.abbr, 12, 6);
+        let textW = ctx.measureText(s.abbr).width;
         // Type / subtitle
-        ctx.font = `${selected ? 30 : 28}px Segoe UI, sans-serif`;
+        ctx.font = `${selected ? 36 : 34}px Segoe UI, sans-serif`;
         ctx.fillStyle = selected ? 'rgba(190, 230, 255, 0.95)'
                                  : 'rgba(170, 155, 220, 0.82)';
         ctx.shadowBlur = 3;
-        ctx.fillText(s.type, 12, selected ? 70 : 64);
+        ctx.fillText(s.type, 12, selected ? 70 : 62);
+        textW = Math.max(textW, ctx.measureText(s.type).width);
         ctx.shadowColor = 'transparent';
+        // Share of the canvas the text really covers (the declutter's box).
+        return Math.min(1, (textW + 24) / LBL_W);
     }
     const lCanvas = document.createElement('canvas');
     lCanvas.width = LBL_W; lCanvas.height = LBL_H;
-    paintLabel(lCanvas, false);
+    const fracDefault = paintLabel(lCanvas, false);
     const lTex = new THREE.CanvasTexture(lCanvas);
 
     const lCanvasSel = document.createElement('canvas');
     lCanvasSel.width = LBL_W; lCanvasSel.height = LBL_H;
-    paintLabel(lCanvasSel, true);
+    const fracSelected = paintLabel(lCanvasSel, true);
     const lTexSel = new THREE.CanvasTexture(lCanvasSel);
 
     const label = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -7329,6 +8035,12 @@ CATALOG.forEach(s => {
     label.userData.texDefault  = lTex;
     label.userData.texSelected = lTexSel;
     label.userData.aspect      = LBL_H / LBL_W;
+    label.userData.fracDefault  = fracDefault;
+    label.userData.fracSelected = fracSelected;
+    label.userData.showA = 0;
+    // Anchored at its LEFT edge, level with the title's mid-height, so the
+    // name sits beside its star from every camera angle.
+    label.center.set(0, LABEL.anchorV);
     scene.add(label);
     starLabels[s.id] = label;
 });
@@ -7816,41 +8528,32 @@ function updateSstarPositions(dt) {
         new THREE.Vector3(-20000,        2000,          55000),        // far trail end
     ];
 
-    // Subdivide the path into ~300 particles
-    for (let seg = 0; seg < waypoints.length - 1; seg++) {
-        const a = waypoints[seg], b = waypoints[seg + 1];
-        const steps = 45;
-        for (let i = 0; i <= steps; i++) {
-            const t = i / steps;
-            streamPts.push(a.clone().lerp(b, t));
-        }
-    }
+    // A smooth curve through the waypoints (straight segments between them
+    // drew the stream as a zigzag with a corner at every waypoint).
+    new THREE.CatmullRomCurve3(waypoints, false, 'centripetal').getPoints(270).forEach(p => streamPts.push(p));
 
-    // Scatter particles slightly perpendicular to path (stream has width)
-    const positions = new Float32Array(streamPts.length * 3);
-    const colors    = new Float32Array(streamPts.length * 3);
+    // Neutral and ionised gas: a diffuse ribbon. Three puffs per path point,
+    // scattered across the stream's width, fading toward the tail.
+    const PER = 3, M = streamPts.length * PER;
+    const positions = new Float32Array(M * 3);
+    const colors    = new Float32Array(M * 3);
+    const sizes     = new Float32Array(M);
     streamPts.forEach((p, i) => {
-        const jitter = 2000;
-        positions[i*3]   = p.x + (Math.random()-0.5) * jitter;
-        positions[i*3+1] = p.y + (Math.random()-0.5) * jitter * 0.4;
-        positions[i*3+2] = p.z + (Math.random()-0.5) * jitter;
-        // Color fades from LMC-blue near clouds to pale toward tail
         const fade = 1 - i / streamPts.length;
-        colors[i*3]   = 0.5 + fade * 0.4;
-        colors[i*3+1] = 0.6 + fade * 0.3;
-        colors[i*3+2] = 0.8 + fade * 0.2;
+        for (let k = 0; k < PER; k++) {
+            const q = i * PER + k, jitter = 2600;
+            const gj = () => (Math.random() + Math.random() + Math.random() - 1.5) * 0.82;   // ~Gaussian, same spread
+            positions[q*3]   = p.x + gj() * jitter;
+            positions[q*3+1] = p.y + gj() * jitter * 0.5;
+            positions[q*3+2] = p.z + gj() * jitter;
+            const lum = 0.35 + 0.65 * fade;
+            colors[q*3]   = (0.5 + fade * 0.4) * lum;
+            colors[q*3+1] = (0.6 + fade * 0.3) * lum;
+            colors[q*3+2] = (0.8 + fade * 0.2) * lum;
+            sizes[q] = 4200 + Math.random() * 4200;
+        }
     });
-
-    const streamGeo = new THREE.BufferGeometry();
-    streamGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    streamGeo.setAttribute('color',    new THREE.BufferAttribute(colors, 3));
-    const streamMat = new THREE.PointsMaterial({
-        size: 800, vertexColors: true,
-        transparent: true, opacity: 0.28,
-        depthWrite: false, blending: THREE.AdditiveBlending,
-        sizeAttenuation: true,
-    });
-    scene.add(new THREE.Points(streamGeo, streamMat));
+    scene.add(cloudPoints(positions, colors, sizes, { alpha: 0.013, maxPx: 160 }));
 })();
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -7867,115 +8570,65 @@ function updateSstarPositions(dt) {
 //  along the arc to give visible "leading"/"trailing" segments.
 // ══════════════════════════════════════════════════════════════════════════
 const sgrStream = (function buildSgrStream() {
-    const sgrDwarf = CATALOG.find(s => s.id === 'sag_dwarf');
-    if (!sgrDwarf) return null;
+    // THE MEASURED TRACK: the stream's path on the sky with distance
+    // (js/galaxy-outskirts-data.js — Antoja et al. 2020 from Gaia RR Lyrae, as
+    // galstreams records it), through the page's own distance mapping. Until
+    // 2026-12-25 this was a tilted ellipse with typed axes. What is NOT
+    // measured here and is a display choice: the stream's WIDTH (the source
+    // gives none — SGR_SIGMA_DEG, from memory of a stream several degrees
+    // across) and how its stars are spread ALONG it (evenly by track point).
+    const T = GALAXY_OUTSKIRTS.sgrTrack.rows;
+    const SGR_SIGMA_DEG = 3.5;
+    const R = Math.PI / 180;
+    const gauss = () => { const u = Math.max(Math.random(), 1e-9), v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    // A point of the stream: a track point, moved a little on the sky and
+    // in distance.
+    const place = (out, k) => {
+        const f = Math.random() * (T.length - 1), i0 = Math.floor(f), w = f - i0;
+        const a = T[i0], b = T[i0 + 1];
+        let dl = b[0] - a[0]; if (dl > 180) dl -= 360; if (dl < -180) dl += 360;
+        const lat = a[1] + (b[1] - a[1]) * w + gauss() * SGR_SIGMA_DEG;
+        const lon = a[0] + dl * w + gauss() * SGR_SIGMA_DEG / Math.max(0.2, Math.cos(lat * R));
+        const d = (a[2] + (b[2] - a[2]) * w) * (1 + gauss() * 0.05);
+        const p = intergalacticPos(lon, Math.max(-89.9, Math.min(89.9, lat)), d);
+        out[k*3] = p.x; out[k*3+1] = p.y; out[k*3+2] = p.z;
+    };
 
-    // Orbital parameters of the Sgr dSph (rough — Law & Majewski 2010):
-    //   apocenter ~80 kpc, pericenter ~14 kpc, inclination ~85° to disk
-    const A   = 70_000;     // semi-major axis (ly) — slightly compressed
-    const B   = 38_000;     // semi-minor axis (ly)
-    const TILT_X = 1.45;    // ~83° tilt (almost polar)
-    const TILT_Z = 0.35;    // small in-plane rotation (orbital ascending node)
-
-    const N = Math.round(1500 * lodScale);
+    const N = Math.round(3200 * lodScale);
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
-    const sz  = new Float32Array(N);
-
+    const lum = new Float32Array(N);
     for (let i = 0; i < N; i++) {
-        // Sample around the ellipse — biased toward two density peaks (the
-        // leading/trailing arms accumulate stars at certain orbital phases).
-        const u = Math.random();
-        // Two Gaussian-ish density peaks at θ ≈ 0.25 and 0.65
-        let phi;
-        if (u < 0.55) {
-            phi = 0.25 * Math.PI * 2 + (Math.random() - 0.5) * 0.6 * Math.PI;
-        } else {
-            phi = 0.65 * Math.PI * 2 + (Math.random() - 0.5) * 0.55 * Math.PI;
-        }
-        // Add some scatter perpendicular to the orbit (stream thickness ~3 kpc)
-        const dr = (Math.random() - 0.5) * 6000;
-        const dz = (Math.random() - 0.5) * 4000;
-        // Position on the ellipse in the orbit's own plane (xy)
-        const r = (A + dr) * Math.cos(phi);
-        const t = (B + dr) * Math.sin(phi);
-        // Apply tilt: rotate around X then Z to bring polar orbit to scene frame
-        // R_x(TILT_X): (x, y*cos − z*sin, y*sin + z*cos)
-        const cx = Math.cos(TILT_X), sx = Math.sin(TILT_X);
-        const cz = Math.cos(TILT_Z), sz_ = Math.sin(TILT_Z);
-        const x0 = r;
-        const y0 = t * cx - dz * sx;
-        const z0 = t * sx + dz * cx;
-        pos[i*3]   = x0 * cz - z0 * sz_;
-        pos[i*3+1] = y0;
-        pos[i*3+2] = x0 * sz_ + z0 * cz;
-        // Color — pale yellow stream (old metal-poor stars), slightly
-        // brighter near the dSph progenitor.
-        const tint = 0.6 + Math.random() * 0.35;
+        place(pos, i);
+        const L = Math.pow(Math.random(), 8);
+        const tint = 0.36 + 0.64 * L;
         col[i*3]   = 1.00 * tint;
-        col[i*3+1] = 0.92 * tint;
-        col[i*3+2] = 0.70 * tint;
-        sz[i]      = 240 + Math.random() * 320;
+        col[i*3+1] = 0.90 * tint;
+        col[i*3+2] = 0.66 * tint;
+        lum[i]     = L;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
-    const mat = new THREE.ShaderMaterial({
-        vertexColors: true, transparent: true, depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        uniforms: { uScale: { value: renderer.getPixelRatio() } },
-        vertexShader: `
-            attribute float size;
-            varying vec3 vCol;
-            uniform float uScale;
-            void main() {
-                vCol = color;
-                vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = size * uScale / -mvp.z;
-                gl_PointSize = clamp(gl_PointSize, 0.6, 7.0);
-                gl_Position = projectionMatrix * mvp;
-            }
-        `,
-        fragmentShader: `
-            varying vec3 vCol;
-            void main() {
-                float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = 1.0 - smoothstep(0.05, 1.0, d);
-                a = pow(a, 1.6);
-                gl_FragColor = vec4(vCol, a * 0.45);
-            }
-        `,
-    });
-    const pts = new THREE.Points(geo, mat);
+    const stars = starPoints(pos, col, lum, { alpha: 0.55, basePx: 1.0, gainPx: 2.2 });
+
+    const M = Math.round(620 * lodScale);
+    const gPos = new Float32Array(M * 3), gCol = new Float32Array(M * 3), gSz = new Float32Array(M);
+    for (let i = 0; i < M; i++) {
+        place(gPos, i);
+        gCol[i*3] = 1.00; gCol[i*3+1] = 0.86; gCol[i*3+2] = 0.62;
+        gSz[i] = 5000 + Math.random() * 5000;
+    }
+    const glow = cloudPoints(gPos, gCol, gSz, { alpha: 0.010, maxPx: 170 });
+
+    const pts = new THREE.Group();
+    pts.add(glow, stars);
+    pts.userData.stream = { stars: N, puffs: M, trackPoints: T.length };
     scene.add(pts);
 
-    // Faint backbone line through the orbit (helps the eye trace the arc)
-    {
-        const linePts = [];
-        const cx = Math.cos(TILT_X), sx = Math.sin(TILT_X);
-        const cz = Math.cos(TILT_Z), sz_ = Math.sin(TILT_Z);
-        for (let i = 0; i <= 220; i++) {
-            const phi = (i / 220) * Math.PI * 2;
-            const r = A * Math.cos(phi);
-            const t = B * Math.sin(phi);
-            const x0 = r;
-            const y0 = t * cx;
-            const z0 = t * sx;
-            linePts.push(new THREE.Vector3(
-                x0 * cz - z0 * sz_,
-                y0,
-                x0 * sz_ + z0 * cz,
-            ));
-        }
-        scene.add(new THREE.Line(
-            new THREE.BufferGeometry().setFromPoints(linePts),
-            new THREE.LineBasicMaterial({
-                color: 0xddc086, transparent: true, opacity: 0.15,
-                depthWrite: false,
-            })
-        ));
-    }
+    // The track itself, faint (in the stream's group, so the Sagittarius
+    // Stream switch hides it too — the old orbit line stayed on screen).
+    pts.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(T.map(([l, b, d]) => intergalacticPos(l, b, d))),
+        new THREE.LineBasicMaterial({ color: 0xddc086, transparent: true, opacity: 0.07, depthWrite: false })
+    ));
 
     return pts;
 })();
@@ -8004,6 +8657,63 @@ function makeSpriteFromCanvas(painter, scale) {
     }));
     sp.scale.setScalar(scale);
     return sp;
+}
+
+// NEBULA GAS — the same diffuse puffs as the galaxy-scale clouds
+// (cloudPoints), laid out per nebula from a list of parts. Seeded, so a
+// nebula looks the same on every visit. Each part scatters puffs round a
+// handful of clump centres (gas is lumpy), in group-local light-years:
+//   blob  { c, r:[x,y,z] }            a filled, centrally dense ellipsoid
+//   shell { c, r:[x,y,z], thick }     a thin ellipsoidal shell (remnants)
+//   ring  { c, R, w, h }              a torus in the local xz plane
+// with n puffs of diameter size[0..1], colour col (centre) to colOut (edge),
+// and `bay: [dir, depth]` thinning one side (a dark dust bay). The layout is
+// a DISPLAY of each object's known shape and colours, not a simulation.
+function nebulaCloud(seed, parts, { alpha = 0.07, maxPx = 220 } = {}) {
+    let st = (seed >>> 0) || 1;
+    const rnd = () => { st = (st + 0x6D2B79F5) | 0; let t = Math.imul(st ^ (st >>> 15), 1 | st); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const gs = () => { const u = Math.max(rnd(), 1e-9), v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    const total = parts.reduce((a, q) => a + q.n, 0);
+    const pos = new Float32Array(total * 3), col = new Float32Array(total * 3), sz = new Float32Array(total);
+    let k = 0;
+    for (const q of parts) {
+        const c = q.c || [0, 0, 0];
+        const cIn = new THREE.Color(q.col), cOut = new THREE.Color(q.colOut ?? q.col);
+        // clump centres inside the part's own shape
+        const sample = () => {
+            if (q.kind === 'ring') {
+                const a = rnd() * Math.PI * 2, rr = q.R + gs() * q.w * 0.5;
+                return [rr * Math.cos(a), gs() * q.h * 0.5, rr * Math.sin(a), Math.min(1, Math.abs(rr - q.R) / q.w)];
+            }
+            let x = gs(), y = gs(), z = gs();
+            const len = Math.hypot(x, y, z) || 1;
+            const f = q.kind === 'shell' ? 1 + gs() * (q.thick ?? 0.12) : Math.pow(rnd(), 0.55);
+            x *= f / len; y *= f / len; z *= f / len;
+            return [x * q.r[0], y * q.r[1], z * q.r[2], q.kind === 'shell' ? rnd() : f];
+        };
+        const nClump = Math.max(3, Math.round(q.n / 9));
+        const clumps = Array.from({ length: nClump }, sample);
+        const spread = (q.kind === 'ring' ? q.w : Math.min(q.r[0], q.r[1], q.r[2])) * (q.clump ?? 0.22);
+        for (let i = 0; i < q.n; i++) {
+            const cl = clumps[Math.floor(rnd() * nClump)];
+            let x = cl[0] + gs() * spread, y = cl[1] + gs() * spread, z = cl[2] + gs() * spread;
+            let w = 0.55 + 0.45 * rnd();
+            if (q.bay) {
+                const d = (x * q.bay[0][0] + y * q.bay[0][1] + z * q.bay[0][2]) / (q.kind === 'ring' ? q.R : q.r[0]);
+                if (d > 0.15) w *= Math.max(0.05, 1 - q.bay[1] * (d - 0.15) * 2.2);
+            }
+            pos[k*3] = c[0] + x; pos[k*3+1] = c[1] + y; pos[k*3+2] = c[2] + z;
+            const t = Math.min(1, cl[3]);
+            col[k*3]   = (cIn.r + (cOut.r - cIn.r) * t) * w;
+            col[k*3+1] = (cIn.g + (cOut.g - cIn.g) * t) * w;
+            col[k*3+2] = (cIn.b + (cOut.b - cIn.b) * t) * w;
+            sz[k] = q.size[0] + rnd() * (q.size[1] - q.size[0]);
+            k++;
+        }
+    }
+    const pts = cloudPoints(pos, col, sz, { alpha, maxPx, near: [0.35, 1.6] });
+    pts.userData.nebula = true;
+    return pts;
 }
 
 // ── Orion Nebula (M42) ─────────────────────────────────────────────────
@@ -8080,7 +8790,17 @@ function makeSpriteFromCanvas(painter, scale) {
     );
     dust.scale.set(1.6, 0.45, 0.9);
     dust.position.set(-3, -1, 4);
-    g.add(dust);
+    // (not added: a multiply-blended ellipsoid drew as a hard black disc
+    // over the nebula from every angle — the dark bay is now a thinning of
+    // the gas itself, below)
+    void dust;
+
+    g.add(nebulaCloud(0x0421, [
+        { kind: 'blob', r: [13, 9, 11], n: 150, size: [4, 9], col: 0xff7a96, colOut: 0x8a2a52, bay: [[-0.6, -0.2, 0.77], 0.9] },
+        { kind: 'blob', r: [5, 4, 4.5], n: 60, size: [2, 4.5], col: 0xffd9c2, colOut: 0xff8fa8 },
+        { kind: 'blob', c: [5, -3, 2], r: [6, 4, 5], n: 45, size: [2.5, 5], col: 0x9fe0c0, colOut: 0x5a9a8a },
+        { kind: 'blob', r: [26, 17, 22], n: 70, size: [9, 18], col: 0x9a3a66, colOut: 0x3a1430, clump: 0.4 },
+    ], { alpha: 0.075 }));
 
     g.userData.isShowpiece = 'orion_nebula';
     scene.add(g);
@@ -8099,7 +8819,9 @@ function makeSpriteFromCanvas(painter, scale) {
     const outer = makeSpriteFromCanvas((cx, S) => {
         cx.translate(S/2, S/2);
         // Rough elliptical body
-        cx.scale(1.25, 0.85);
+        // (0.98 × 0.67: at 1.25 the ellipse ran past the canvas and its cut
+        // edge drew as a square round the nebula)
+        cx.scale(0.98, 0.67);
         const grad = cx.createRadialGradient(0,0,0, 0,0, S/2);
         grad.addColorStop(0,    'rgba(255,200,170,0.0)');
         grad.addColorStop(0.45, 'rgba(255,80,80,0.55)');
@@ -8107,7 +8829,7 @@ function makeSpriteFromCanvas(painter, scale) {
         grad.addColorStop(1,    'rgba(40,0,20,0.0)');
         cx.fillStyle = grad;
         cx.beginPath(); cx.arc(0,0, S/2, 0, Math.PI*2); cx.fill();
-        cx.scale(1/1.25, 1/0.85);
+        cx.scale(1/0.98, 1/0.67);
         // Filaments — random short curved strokes
         cx.globalCompositeOperation = 'screen';
         for (let i = 0; i < 18; i++) {
@@ -8122,7 +8844,12 @@ function makeSpriteFromCanvas(painter, scale) {
             cx.stroke();
         }
     }, 14);
+    outer.material.opacity = 0.45;
     g.add(outer);
+    g.add(nebulaCloud(0x1054, [
+        { kind: 'shell', r: [5.6, 3.9, 4.6], thick: 0.16, n: 170, size: [0.9, 2.2], col: 0xff7448, colOut: 0xc23a5a, clump: 0.16 },
+        { kind: 'blob', r: [3.6, 2.6, 3.0], n: 90, size: [1.4, 3.2], col: 0xb8c4ff, colOut: 0x5a66d8 },
+    ], { alpha: 0.085 }));
 
     // Inner blue synchrotron cloud
     const inner = makeSpriteFromCanvas((cx, S) => {
@@ -8241,6 +8968,12 @@ function makeSpriteFromCanvas(painter, scale) {
         s.position.set(x, y, z); g.add(s);
     });
 
+    g.add(nebulaCloud(0x0016, [
+        { kind: 'blob', c: [0, 2, -2], r: [8, 6.5, 6], n: 150, size: [2.5, 6], col: 0xff8a9a, colOut: 0x7a2c50 },
+        { kind: 'blob', c: [1, 4, -1], r: [4, 3, 3], n: 50, size: [1.5, 3.5], col: 0xbfe6ff, colOut: 0x6aa0d0 },
+        { kind: 'blob', r: [16, 12, 13], n: 60, size: [6, 12], col: 0x86345a, colOut: 0x301228, clump: 0.4 },
+    ], { alpha: 0.07 }));
+
     g.userData.isShowpiece = 'eagle_nebula';
     scene.add(g);
     showpieceGroups.eagle_nebula = g;
@@ -8280,17 +9013,16 @@ function makeSpriteFromCanvas(painter, scale) {
         cx.bezierCurveTo(8, 26, 18, 6, 0, -8);
         cx.fill();
         cx.globalCompositeOperation = 'source-over';
-        // Bright "Cosmic Cliffs" rim — top-right edge highlight
-        cx.globalCompositeOperation = 'screen';
-        const cliff = cx.createLinearGradient(20, -90, 80, -10);
-        cliff.addColorStop(0,   'rgba(255,160,180,0.0)');
-        cliff.addColorStop(0.5, 'rgba(255,210,200,0.55)');
-        cliff.addColorStop(1,   'rgba(255,130,150,0.0)');
-        cx.fillStyle = cliff;
-        cx.beginPath();
-        cx.moveTo(20, -90); cx.lineTo(95, -50); cx.lineTo(80, -10); cx.lineTo(15, -55);
-        cx.closePath(); cx.fill();
+        // (the 'Cosmic Cliffs' highlight was a filled quadrilateral: a hard
+        // white parallelogram in the sky. The bright rim is gas now, below.)
     }, 80));
+
+    g.add(nebulaCloud(0x3372, [
+        { kind: 'blob', c: [-10, 2, 0], r: [26, 17, 20], n: 170, size: [7, 16], col: 0xff8aa0, colOut: 0x86305e, bay: [[0.5, -0.3, 0.8], 0.8] },
+        { kind: 'blob', c: [14, -3, 2], r: [20, 14, 16], n: 120, size: [6, 13], col: 0xffb08a, colOut: 0x8a3a30 },
+        { kind: 'blob', c: [16, 10, -4], r: [14, 4, 9], n: 50, size: [3, 7], col: 0xffe0d6, colOut: 0xff9ab0, clump: 0.3 },
+        { kind: 'blob', r: [46, 28, 38], n: 80, size: [16, 30], col: 0x7a2c55, colOut: 0x2c1026, clump: 0.45 },
+    ], { alpha: 0.06 }));
 
     // Trumpler 14/16 — small clusters of bright blue stars
     const clusterCenters = [
@@ -8399,7 +9131,7 @@ function makeSpriteFromCanvas(painter, scale) {
     const shock = new THREE.Mesh(
         new THREE.SphereGeometry(5.5, 28, 28),
         new THREE.MeshBasicMaterial({
-            color: 0x99ccff, transparent: true, opacity: 0.30,
+            color: 0x99ccff, transparent: true, opacity: 0.05,
             side: THREE.DoubleSide, depthWrite: false,
             blending: THREE.AdditiveBlending,
         })
@@ -8410,12 +9142,21 @@ function makeSpriteFromCanvas(painter, scale) {
     const inner = new THREE.Mesh(
         new THREE.SphereGeometry(3.6, 24, 24),
         new THREE.MeshBasicMaterial({
-            color: 0xff7766, transparent: true, opacity: 0.30,
+            color: 0xff7766, transparent: true, opacity: 0.05,
             side: THREE.DoubleSide, depthWrite: false,
             blending: THREE.AdditiveBlending,
         })
     );
     g.add(inner);
+
+    // The remnant is a clumpy shell: blue-white forward shock outside, a
+    // ring of red-orange ejecta knots inside it. (The two spheres above stay
+    // as a faint underlay — at 0.30 they drew as flat coloured discs.)
+    g.add(nebulaCloud(0x0ca5a, [
+        { kind: 'shell', r: [5.4, 5.4, 5.4], thick: 0.06, n: 190, size: [0.7, 1.7], col: 0xa8d0ff, colOut: 0x5a8ae0, clump: 0.14 },
+        { kind: 'shell', r: [3.6, 3.6, 3.6], thick: 0.14, n: 170, size: [0.6, 1.5], col: 0xff8a5a, colOut: 0xe0507a, clump: 0.12 },
+        { kind: 'blob', r: [3.0, 3.0, 3.0], n: 40, size: [1.2, 2.6], col: 0x8a5ab0, colOut: 0x40285a },
+    ], { alpha: 0.08 }));
 
     // Filament wisps (spike lines from center outward)
     const FIL_N = 24;
@@ -8472,7 +9213,7 @@ function makeSpriteFromCanvas(painter, scale) {
     const outerHalo = new THREE.Mesh(
         new THREE.RingGeometry(2.2, 3.2, 96),
         new THREE.MeshBasicMaterial({
-            color: 0xff7766, transparent: true, opacity: 0.30,
+            color: 0xff7766, transparent: true, opacity: 0.04,
             side: THREE.DoubleSide, depthWrite: false,
             blending: THREE.AdditiveBlending,
         })
@@ -8483,7 +9224,7 @@ function makeSpriteFromCanvas(painter, scale) {
     const redRing = new THREE.Mesh(
         new THREE.RingGeometry(1.4, 2.1, 96),
         new THREE.MeshBasicMaterial({
-            color: 0xff5544, transparent: true, opacity: 0.55,
+            color: 0xff5544, transparent: true, opacity: 0.07,
             side: THREE.DoubleSide, depthWrite: false,
             blending: THREE.AdditiveBlending,
         })
@@ -8494,7 +9235,7 @@ function makeSpriteFromCanvas(painter, scale) {
     const oiiiRing = new THREE.Mesh(
         new THREE.RingGeometry(0.55, 1.45, 96),
         new THREE.MeshBasicMaterial({
-            color: 0x55ffcc, transparent: true, opacity: 0.62,
+            color: 0x55ffcc, transparent: true, opacity: 0.07,
             side: THREE.DoubleSide, depthWrite: false,
             blending: THREE.AdditiveBlending,
         })
@@ -8568,6 +9309,20 @@ function makeSpriteFromCanvas(painter, scale) {
         cx.beginPath(); cx.arc(0,0, S/2, 0, Math.PI*2); cx.fill();
     }, 0.6);
     g.add(wdHalo);
+
+    // Gas rings as gas: the flat ring meshes above stay as a faint underlay
+    // (at full strength they were three hard-edged coloured washers). The
+    // rings lie in the group's xy plane, so the tori are built in xz and
+    // turned into it.
+    {
+        const gas = nebulaCloud(0x7293, [
+            { kind: 'ring', R: 1.0, w: 0.75, h: 0.5, n: 190, size: [0.28, 0.6], col: 0x66f0cc, colOut: 0x2a9a90, clump: 0.3 },
+            { kind: 'ring', R: 1.75, w: 0.6, h: 0.6, n: 200, size: [0.3, 0.65], col: 0xff6a52, colOut: 0xb83a3a, clump: 0.3 },
+            { kind: 'ring', R: 2.7, w: 0.9, h: 0.9, n: 110, size: [0.5, 1.0], col: 0xa03c3a, colOut: 0x401818, clump: 0.4 },
+        ], { alpha: 0.085 });
+        gas.rotation.x = Math.PI / 2;
+        g.add(gas);
+    }
 
     // Tilt the nebula a bit for visual interest
     g.rotation.x = 0.35;
@@ -9106,11 +9861,11 @@ const universeGuides = [];   // mesh objects toggled by camera distance
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.PointsMaterial({
+    const mat = softPoints(new THREE.PointsMaterial({
         vertexColors: true, size: 280, sizeAttenuation: true,
         transparent: true, opacity: 0.34, depthWrite: false,
         blending: THREE.AdditiveBlending,
-    });
+    }), 8);
     const web = new THREE.Points(geo, mat);
     web.visible = false;
     scene.add(web);
@@ -9282,6 +10037,7 @@ const constellationObjects = [];   // [{ id, lineGroup, label, color }, ...]
         cx.fillStyle = hex + 'cc';   // ~80% opacity
         cx.textAlign = 'center';
         cx.fillText(c.name, 256, 48);
+        const cFracW = Math.min(1, (Math.max(cx.measureText(c.name).width, 190) + 16) / 512);
         cx.font = '18px Segoe UI, sans-serif';
         cx.fillStyle = hex + '88';
         cx.fillText('constellation · ' + c.lines.length + ' segments', 256, 76);
@@ -9294,6 +10050,7 @@ const constellationObjects = [];   // [{ id, lineGroup, label, color }, ...]
         lblSp.position.y += Math.max(50, meanDist * 0.06);
         const lblBase = Math.max(60, meanDist * 0.10);
         lblSp.scale.set(lblBase * 4, lblBase, 1);
+        lblSp.userData.fracW = cFracW;
         scene.add(lblSp);
         scene.add(lineGroup);
 
@@ -9364,6 +10121,13 @@ function deselectStar() {
     const opBody = document.getElementById('op-body');
     if (op)     op.classList.remove('visible');
     if (opBody) opBody.innerHTML = '<div class="op-empty">Click any object in the scene or in the Catalog &amp; Display panel to see its profile here.</div>';
+    // The HUD and the sidebar summary describe the selection too: with
+    // nothing selected they must not go on naming the last object.
+    for (const id of ['hud-name', 'hud-dist', 'hud-l', 'hud-b', 'hud-gc']) {
+        document.getElementById(id).textContent = '—';
+    }
+    document.getElementById('info-panel').innerHTML =
+        '<div style="color:var(--c-text-faint);font-size:11px;text-align:center;padding:var(--sp-5) 0">Click a star to see details</div>';
 }
 
 function selectStar(id, doFly = false) {
@@ -9533,6 +10297,7 @@ renderer.domElement.addEventListener('pointerup', e => {
 document.getElementById('tog-galaxy').addEventListener('change', e => {
     const v = e.target.checked;
     galaxyPoints.visible = v;
+    discLightWanted = v;
     galaxyHalo.visible   = v;
     galaxyHII.visible    = v;
     galaxyDust.visible   = v;
@@ -9576,6 +10341,20 @@ for (const prefix of ['stp', 'stm']) {
 orbitFields['stp-speed'].addEventListener('input', e => {
     simSpeedMyrPerSec = 10 ** e.target.valueAsNumber;
 });
+document.getElementById('tog-masers').addEventListener('change', e => {
+    armSources.visible = e.target.checked;
+});
+// These three had a checkbox and no handler until 2026-12-24.
+document.getElementById('tog-fermi').addEventListener('change', e => {
+    fermiBubbles.visible = e.target.checked;
+});
+document.getElementById('tog-sgr-stream').addEventListener('change', e => {
+    sgrStream.visible = e.target.checked;
+});
+document.getElementById('tog-showpieces').addEventListener('change', e => {
+    // The 3-D visuals only: each object's catalogue marker stays selectable.
+    Object.values(showpieceGroups).forEach(g => { g.visible = e.target.checked; });
+});
 let constellationsEnabled = true;
 document.getElementById('tog-constellations').addEventListener('change', e => {
     constellationsEnabled = e.target.checked;
@@ -9615,7 +10394,7 @@ document.getElementById('igm-back-btn').addEventListener('click',  () => { setIg
                                           offset.length() * factor));
         offset.setLength(newDist);
         const dest = tgt.clone().add(offset);
-        flyToPos(dest, tgt, 320);
+        flyToPos(dest, tgt, 320, { exact: true });
     }
 
     zin.addEventListener('click',  () => dolly(0.6));
@@ -9643,8 +10422,9 @@ document.getElementById('igm-back-btn').addEventListener('click',  () => { setIg
         toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
     // Close drawer when user taps a star list item, so they can see the result
+    const DRAWER_MAX = 1000;   // = the drawer's CSS breakpoint
     sidebar.addEventListener('click', (e) => {
-        if (window.innerWidth > 600) return;
+        if (window.innerWidth > DRAWER_MAX) return;
         const item = e.target.closest('.star-item, .gp-section-hdr');
         if (item && e.target.closest('.star-item')) {
             sidebar.classList.remove('is-open');
@@ -9690,7 +10470,10 @@ document.getElementById('igm-back-btn').addEventListener('click',  () => { setIg
         const maxX = window.innerWidth  - KEEP;
         const maxY = window.innerHeight - KEEP;
         const minX = -(w - KEEP);
-        const minY = 0;
+        // The stage starts below the site nav and the status strip, which
+        // are drawn over it: a header dropped above that line cannot be
+        // grabbed again.
+        const minY = Math.max(0, offsetParentRect(panel).top);
         return [Math.min(maxX, Math.max(minX, clientX)),
                 Math.min(maxY, Math.max(minY, clientY))];
     }
@@ -9868,6 +10651,15 @@ function updateCoordDisplay() {
 // ══════════════════════════════════════════════════════════════════════════
 function updateLabelScales() {
     const camDist = Math.max(1, camera.position.distanceTo(controls.target));
+    // The Star labels switch. The per-frame rules below used to ignore it, so
+    // extragalactic labels came back one frame after being switched off.
+    const labelsOn = orbitFields['tog-labels'].checked;
+    camera.getWorldDirection(_lblFwd);
+    _lblRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    _lblCw = renderer.domElement.clientWidth  || 1;
+    _lblCh = renderer.domElement.clientHeight || 1;
+    _lblWppK = 2 * Math.tan(camera.fov * Math.PI / 360) / _lblCh;
+    _lblEntries = [];
 
     CATALOG.forEach(s => {
         if (s.isHeader) return;
@@ -9927,19 +10719,32 @@ function updateLabelScales() {
         // 1.6× boost so it visually pops out of the surrounding field.
         const lbl  = starLabels[s.id];
         if (lbl) {
-            const distToObj = camera.position.distanceTo(s.pos3);
-            const isSel     = s.id === selectedId;
-            // Bumped from 0.055 → 0.090 so labels are readable at all zooms
-            const baseMul   = 0.090;
-            // For very close zoom (< 200 ly) give labels a small extra nudge
-            // because the surrounding glow halos are already large.
-            const closeBoost = camDist < 200 ? 1 + (200 - Math.max(camDist, 50)) / 600 : 1;
-            const selBoost   = isSel ? 1.65 : 1.0;
-            const lw         = distToObj * baseMul * closeBoost * selBoost;
-            const lh         = lw * (lbl.userData.aspect || 0.1875);
-            lbl.scale.set(lw, lh, 1);
-            const off = Math.max(drawR, baseGlow, minGlow) * 0.55 + lw * 0.04;
-            lbl.position.set(s.pos3.x + off, s.pos3.y + lh * 0.6, s.pos3.z);
+            const isSel = s.id === selectedId;
+            // World size of one CSS pixel at the label's depth.
+            const depth = _lblV.subVectors(s.pos3, camera.position).dot(_lblFwd);
+            const wpp   = Math.max(depth, 1e-9) * _lblWppK;
+            const hPx   = isSel ? LABEL.titlePxSelected * LABEL.canvasH / LABEL.titleFontSelected
+                                : LABEL.titlePx * LABEL.canvasH / LABEL.titleFont;
+            const wPx   = hPx / (lbl.userData.aspect || 0.1875);
+            lbl.scale.set(wPx * wpp, hPx * wpp, 1);
+            // Beside the star's drawn disc, to the right ON SCREEN.
+            const off = Math.max(drawR, glowR * 0.28) + LABEL.gapPx * wpp;
+            lbl.position.copy(s.pos3).addScaledVector(_lblRight, off);
+            lbl.userData.ruleA = (s.isSstar && !isSel && camDist >= 6) ? 0 : 1;
+            if (depth > camera.near) {
+                _lblV.copy(lbl.position).project(camera);
+                const ax = (_lblV.x * 0.5 + 0.5) * _lblCw, ay = (0.5 - _lblV.y * 0.5) * _lblCh;
+                const frac = isSel ? lbl.userData.fracSelected : lbl.userData.fracDefault;
+                _lblEntries.push({
+                    lbl, id: s.id, sel: isSel,
+                    pri: isSel ? 1e9 : s.id === 'sun' ? 1e8 : (s.size || 0) * 1e3 - _lblEntries.length,
+                    x0: ax, x1: ax + frac * wPx,
+                    y0: ay - (1 - LABEL.anchorV) * hPx, y1: ay + (0.70 - (1 - LABEL.anchorV)) * hPx,
+                    titlePx: isSel ? LABEL.titlePxSelected : LABEL.titlePx,
+                });
+            } else {
+                lbl.userData.ruleA = 0; lbl.userData.rect = null;
+            }
 
             // Selected label always rendered above neighbours
             lbl.renderOrder = isSel ? 5 : 0;
@@ -9948,10 +10753,15 @@ function updateLabelScales() {
             // Show them in universe view or when the camera is near the object itself
             if (s.isIntergalactic) {
                 const camToObj = camera.position.distanceTo(s.pos3);
-                const nearObj  = camToObj < s.pos3.distanceTo(SUN3) * 0.4;
-                const universeView = camDist > 200000;
+                const dSun     = s.pos3.distanceTo(SUN3);
+                // Fades in over 150–210 kly of camera distance, or on the
+                // approach to the object (both were switches: 27 labels
+                // appeared in one frame on the way to the Universe view).
+                const universeA = ramp(camDist, 150000, 210000);
+                const nearA     = 1 - ramp(camToObj, dSun * 0.26, dSun * 0.52);
+                const a = isSel ? 1 : Math.max(universeA, nearA);
                 // Selected intergalactic labels stay visible regardless of zoom
-                lbl.visible = isSel || nearObj || universeView;
+                lbl.userData.ruleA = a;
             }
         }
 
@@ -9965,13 +10775,16 @@ function updateLabelScales() {
         //   • Labels suppressed unless deeply zoomed out OR closely approached.
         if (s.isCosmicDawn) {
             const camToObj   = camera.position.distanceTo(s.pos3);
-            const universeV  = camDist > 100_000;
-            const closeApp   = camToObj < 50_000;
-            const visible    = universeV || closeApp;
-            if (mesh)  mesh.visible  = visible;
-            if (glow)  glow.visible  = visible;
-            if (gxSpr) gxSpr.visible = visible;
-            if (lbl)   lbl.visible   = visible && (camDist > 180_000 || closeApp);
+            // Faded, not switched (see fadeObject): the shell used to appear
+            // in one frame at 100 kly and its labels at 180 kly.
+            const closeA  = 1 - ramp(camToObj, 44_000, 56_000);
+            const bodyA   = Math.max(ramp(camDist, 88_000, 116_000), closeA);
+            const labelA  = Math.max(ramp(camDist, 160_000, 205_000), closeA);
+            const visible = bodyA > 0.004;
+            if (mesh)  mesh.visible = bodyA > 0.5;      // the picking sphere
+            fadeObject(glow, bodyA);
+            fadeObject(gxSpr, bodyA);
+            if (lbl) lbl.userData.ruleA = labelA;
 
             // Cap sprite size at 13k scene units so the now-sixteen cosmic-dawn
             // sprites don't merge at universe zoom (average radial separation
@@ -9995,13 +10808,14 @@ function updateLabelScales() {
         // when the camera is within ~80k of the object itself.
         if (s.isLargest) {
             const camToObj  = camera.position.distanceTo(s.pos3);
-            const universeV = camDist > 90_000;
-            const closeApp  = camToObj < 80_000;
-            const visible   = universeV || closeApp;
-            if (mesh)  mesh.visible  = visible;
-            if (glow)  glow.visible  = visible;
-            if (gxSpr) gxSpr.visible = visible;
-            if (lbl)   lbl.visible   = visible && (camDist > 170_000 || closeApp);
+            const closeA  = 1 - ramp(camToObj, 72_000, 88_000);
+            const bodyA   = Math.max(ramp(camDist, 80_000, 106_000), closeA);
+            const labelA  = Math.max(ramp(camDist, 150_000, 195_000), closeA);
+            const visible = bodyA > 0.004;
+            if (mesh)  mesh.visible = bodyA > 0.5;      // the picking sphere
+            fadeObject(glow, bodyA);
+            fadeObject(gxSpr, bodyA);
+            if (lbl) lbl.userData.ruleA = labelA;
 
             // Cap sprite scale — these have intrinsically big "size" values
             // because they ARE big, but we shouldn't let any one structure
@@ -10017,12 +10831,45 @@ function updateLabelScales() {
         }
     });
 
+    // ── Declutter: highest priority first, a label that would overlap an
+    // accepted one fades out; every label eases, so nothing pops.
+    const nowT = performance.now();
+    const ldt  = Math.min(0.1, Math.max(0, (nowT - _lblLastT) / 1000));
+    _lblLastT  = nowT;
+    const k    = 1 - Math.exp(-ldt / LABEL.fadeS);
+    _lblEntries.sort((p, q) => q.pri - p.pri);
+    const kept = LABEL_CHROME ? _lblBlockers.concat(_lblChrome) : _lblBlockers.slice();
+    _lblKept = kept; _lblK = k;
+    for (const e of _lblEntries) {
+        const u = e.lbl.userData;
+        let want = (u.ruleA > 0.004 && !u.ruleHide) ? 1 : 0;
+        const onScreen = e.x1 > 0 && e.x0 < _lblCw && e.y1 > 0 && e.y0 < _lblCh;
+        if (want && onScreen && LABEL.declutter) {
+            for (const r of kept) {
+                if (e.x0 < r.x1 + LABEL.padPx && e.x1 > r.x0 - LABEL.padPx &&
+                    e.y0 < r.y1 + LABEL.padPx && e.y1 > r.y0 - LABEL.padPx) { want = 0; break; }
+            }
+        }
+        if (want && onScreen) kept.push(e);
+        u.showA += (want - u.showA) * k;
+        if (Math.abs(want - u.showA) < 0.01) u.showA = want;
+        const a = u.ruleA * u.showA;
+        e.lbl.material.opacity = a;
+        e.lbl.visible = labelsOn && !u.ruleHide && a > 0.004;
+        u.rect = e; e.kept = !!want; e.opacity = a;
+    }
+    CATALOG.forEach(s => {       // behind the camera: no entry this frame
+        const l = starLabels[s.id];
+        if (l && l.userData.rect === null) { l.visible = false; l.userData.showA = 0; }
+    });
+
     // ── Arm name labels ─────────────────────────────────────────
     armLabels.forEach(l => {
         const sz = Math.min(500, camDist * 0.010);
         l.scale.set(sz * 3, sz, 1);
         // Only show arm labels in arm-zoom range — not at galaxy overview or local zoom
-        l.visible = document.getElementById('tog-arms').checked && camDist > 4000 && camDist < 45000;
+        const on = document.getElementById('tog-arms').checked && camDist > 4000 && camDist < 45000;
+        declutterNameSprite(l, on ? 1 : 0, l.userData.fracW || 0.8, 0.34);
     });
 
     // ── Selection ring + halo (follows the selected object) ───────────
@@ -10104,6 +10951,31 @@ window.addEventListener('orientationchange', () => {
 // ══════════════════════════════════════════════════════════════════════════
 const clock = new THREE.Clock();
 let t = 0;
+
+// ── Fades for layers that belong to one range of scales ──────────────────
+// These used to switch on and off at a camera distance, so a flight through
+// the threshold popped whole layers in one frame (27 labels at once on the
+// way to the Universe view). ramp() is a smoothstep; fadeObject scales every
+// material's own opacity and hides the object only at zero.
+function ramp(x, lo, hi) {
+    const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
+    return t * t * (3 - 2 * t);
+}
+function fadeObject(obj, a) {
+    if (!obj) return;
+    if (obj.userData._fadeA === a) return;
+    obj.userData._fadeA = a;
+    obj.visible = a > 0.004;
+    if (!obj.visible) return;
+    obj.traverse(o => {
+        const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+        for (const m of mats) {
+            if (m.userData._fadeBase === undefined) m.userData._fadeBase = m.opacity;
+            m.transparent = true;
+            m.opacity = m.userData._fadeBase * a;
+        }
+    });
+}
 
 function animate() {
     requestAnimationFrame(animate);
@@ -10238,18 +11110,18 @@ function animate() {
     // ── Universe-scale reference guides (LG / Laniakea / Cosmic Dawn rings
     //    + cosmic-web filament background) — universe view only.
     {
-        const showGuides = camDistFromOrigin > 90000;
-        universeGuides.forEach(o => { o.visible = showGuides; });
+        const a = ramp(camDistFromOrigin, 85000, 115000);
+        universeGuides.forEach(o => fadeObject(o, a));
     }
 
     // ── Decade rings (10 kly · 100 kly · 1 Mly · ... · 10 Gly).  Each ring
     //    appears only when the camera is within a useful range of it: too
     //    close → ring is bigger than the view; too far → ring is a tiny dot.
     decadeGuides.forEach(({ ring, lbl, sceneR }) => {
-        const v = camDistFromOrigin > sceneR * 0.30
-               && camDistFromOrigin < sceneR * 8.0;
-        ring.visible = v;
-        lbl.visible  = v;
+        const a = ramp(camDistFromOrigin, sceneR * 0.27, sceneR * 0.36)
+                * (1 - ramp(camDistFromOrigin, sceneR * 6.5, sceneR * 8.0));
+        fadeObject(ring, a);
+        fadeObject(lbl, a);
     });
 
     // ── Constellation lines + labels — local-sky feature, fade in/out by
@@ -10277,23 +11149,23 @@ function animate() {
             // Apply toggle + zoom alpha
             const visible = togOn && alpha > 0.02;
             lineGroup.visible = visible;
-            label.visible     = visible && alpha > 0.4;
             if (visible) {
                 lineGroup.children.forEach(line => {
                     line.material.opacity = 0.62 * alpha;
                 });
-                label.material.opacity = alpha;
             }
+            declutterNameSprite(label, (visible && alpha > 0.4) ? alpha : 0, label.userData.fracW || 0.6, 0.62);
         });
     }
 
     // ── M31 trajectory: show only in universe view ────────────────
-    const showTraj = camDistFromOrigin > 200000;
-    m31TrajObjects.forEach(o => { o.visible = showTraj; });
+    const trajAlpha = ramp(camDistFromOrigin, 170000, 220000);
+    m31TrajObjects.forEach(o => fadeObject(o, trajAlpha));
 
     // ── Scale-break label: show at galaxy/universe zoom only ──────
     if (scaleBreakLabelSprite) {
-        scaleBreakLabelSprite.visible = camDistFromOrigin > 40000 && camDistFromOrigin < 700000;
+        fadeObject(scaleBreakLabelSprite, ramp(camDistFromOrigin, 36000, 46000)
+            * (1 - ramp(camDistFromOrigin, 640000, 720000)));
     }
 
     // ── Sun's orbit around Sgr A* — animated marker, trail, vel arrow ──
@@ -10302,8 +11174,11 @@ function animate() {
     // ── Galactic showpiece animations (pulsar pulse, SNR expand, breathe) ──
     updateShowpieces(t, camDistFromOrigin);
 
+    tickDiscLight();
     updateLabelScales();
     updateCoordDisplay();
+    tickSafeFrame(dt);
+    if (discLightRT) discLightRT.render();
     renderer.render(scene, camera);
 }
 
@@ -10329,7 +11204,8 @@ function updateSunOrbit(dt, camDistFromOrigin) {
     // The catalog Sun is fixed at the present-day heliocentric origin. Do not
     // render it as a second Sun while the galactic-scale simulation is visible.
     starMeshes.sun.visible = starGlows.sun.visible = !showOrbit;
-    starLabels.sun.visible = !showOrbit && showLabels;
+    starLabels.sun.userData.ruleHide = showOrbit;
+    if (!showOrbit) _lblBlockers.length = 0;
     if (showOrbit) {
         const { pos, vel } = state;
         const camDist = camera.position.distanceTo(pos);
@@ -10367,6 +11243,18 @@ function updateSunOrbit(dt, camDistFromOrigin) {
                     obj.position.copy(pos);
                     obj.scale.set(width, width / 3, 1);
                     obj.visible = showLabels;
+                    // The moving Sun's own label: star labels keep clear of it.
+                    _lblBlockers.length = 0;
+                    if (showLabels) {
+                        const v = _lblV.copy(obj.position).project(camera);
+                        if (v.z < 1) {
+                            const cw = renderer.domElement.clientWidth, ch = renderer.domElement.clientHeight;
+                            const hw = 0.035 * camDist / (camDist * 2 * Math.tan(camera.fov * Math.PI / 360) / ch);
+                            const cx = (v.x * 0.5 + 0.5) * cw + (0.5 - obj.center.x) * 2 * hw;
+                            const cy = (0.5 - v.y * 0.5) * ch - (0.5 - obj.center.y) * 2 * hw / 3;
+                            _lblBlockers.push({ x0: cx - hw, x1: cx + hw, y0: cy - hw / 3, y1: cy + hw / 3 });
+                        }
+                    }
                     break;
                 }
                 case 'trail': {
@@ -10520,7 +11408,16 @@ document.getElementById('zoom-solar-system').addEventListener('click', () => nav
     function loadClicks() {
         try {
             const raw = localStorage.getItem(STORAGE_CLICKS);
-            return raw ? JSON.parse(raw) : {};
+            const parsed = raw ? JSON.parse(raw) : {};
+            // Anything but a plain { id: count } object is discarded: a
+            // stored string made recordClick() throw and the tour select
+            // nothing.
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+            const clean = {};
+            for (const [id, n] of Object.entries(parsed)) {
+                if (Number.isFinite(n) && n > 0) clean[id] = n;
+            }
+            return clean;
         } catch { return {}; }
     }
     function saveClicks(c) {
@@ -10862,7 +11759,8 @@ document.getElementById('zoom-solar-system').addEventListener('click', () => nav
     // Keyboard: [ / ] cycle categories; , / . step objects; space toggles tour.
     window.addEventListener('keydown', (e) => {
         // Ignore when typing in a form field.
-        if (e.target && /^(input|textarea|select)$/i.test(e.target.tagName)) return;
+        // …or when a control has focus: Space / Enter there belong to it.
+        if (e.target && /^(input|textarea|select|button|a|summary)$/i.test(e.target.tagName)) return;
         if (e.key === '[') setCategoryByOffset(-1);
         else if (e.key === ']') setCategoryByOffset(+1);
         else if (e.key === ',') step(-1);
@@ -10890,10 +11788,120 @@ document.getElementById('zoom-solar-system').addEventListener('click', () => nav
     renderItem();
 })();
 
+// ══════════════════════════════════════════════════════════════════════════
+//  MEASURED CHROME LAYOUT — publishes the sizes the last CSS block stacks
+//  the panels from (see "MEASURED CHROME LAYOUT" there). Display only.
+// ══════════════════════════════════════════════════════════════════════════
+(function wireMeasuredLayout() {
+    const app = document.getElementById('app');
+    const shown = (el) => el && getComputedStyle(el).display !== 'none';
+    const heights = {
+        '--gm-hud-h': 'hud', '--gm-zoom-h': 'zoom-bar',
+        '--gm-tour-h': 'tour-panel', '--gm-mini-h': 'sun-time-mini',
+    };
+    const last = {};
+    function put(name, px) {
+        const v = Math.round(px) + 'px';
+        if (last[name] === v) return;
+        last[name] = v;
+        app.style.setProperty(name, v);
+    }
+    function publish() {
+        put('--gm-top', app.getBoundingClientRect().top + window.scrollY);
+        for (const [name, id] of Object.entries(heights)) {
+            const el = document.getElementById(id);
+            put(name, shown(el) ? el.offsetHeight : 0);
+        }
+    }
+    publish();
+    if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(publish);
+        Object.values(heights).forEach(id => { const el = document.getElementById(id); if (el) ro.observe(el); });
+        const nav = document.querySelector('body > nav');
+        if (nav) ro.observe(nav);
+        // The stage itself changes size when --gm-top lands: keep the
+        // drawing buffer in step (window 'resize' does not fire for that).
+        new ResizeObserver(() => resizeRenderer()).observe(container);
+    }
+    // The status strip is inserted above the stage after the nav boots.
+    new MutationObserver(publish).observe(document.body, { childList: true });
+    window.addEventListener('resize', publish);
+})();
+
+// ── SAFE FRAME ───────────────────────────────────────────────────────────
+// The canvas runs full-bleed under the panels, so the middle of the canvas
+// is not the middle of what you can see: at 1280×720 a flight's destination
+// landed underneath the Tour panel. The projection's principal point is moved
+// to the centre of the rectangle the docked panels leave clear
+// (camera.setViewOffset — picking and screenOf read the same projection, so
+// nothing else changes). The rectangle is MEASURED from the panels' live
+// boxes: a panel dragged away from its edge, hidden or minimised stops
+// counting. `?safeframe=0` is the A/B.
+const safeFrame = { on: new URLSearchParams(location.search).get('safeframe') !== '0',
+                    x: 0, y: 0, tx: 0, ty: 0, w: 0, h: 0, tick: 0, clear: null };
+function measureSafeFrame() {
+    const cr = renderer.domElement.getBoundingClientRect();
+    const w = cr.width, h = cr.height;
+    let left = 0, right = w, top = 0, bottom = h;
+    const box = (id) => {
+        const el = document.getElementById(id);
+        if (!el || getComputedStyle(el).display === 'none') return null;
+        const r = el.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) return null;
+        return { l: r.left - cr.left, r: r.right - cr.left, t: r.top - cr.top, b: r.bottom - cr.top };
+    };
+    // A column on the left / right edge, a bar along the bottom / top edge.
+    for (const id of ['hud', 'sun-time-panel', 'coord-display']) {
+        const b = box(id);
+        if (!b) continue;
+        if (w > 600 && b.l < w * 0.12 && b.r < w * 0.45) left = Math.max(left, b.r);
+        else if (w <= 600 && b.t < h * 0.12 && b.b < h * 0.45) top = Math.max(top, b.b);
+    }
+    // The open profile card stands beside the left column: the view centre
+    // moves past it too (a flown-to star used to land half under its edge).
+    {
+        const b = box('object-profile');
+        if (b && w > 600 && b.l < w * 0.5 && b.r < w * 0.62 && b.b - b.t > h * 0.25) left = Math.max(left, b.r);
+    }
+    const side = box('sidebar');
+    if (side && w > 600 && side.r > w * 0.88 && side.l > w * 0.55) right = Math.min(right, side.l);
+    for (const id of ['zoom-bar', 'tour-panel', 'sun-time-mini']) {
+        const b = box(id);
+        if (b && b.t > h * 0.40 && b.b > h * 0.60) bottom = Math.min(bottom, b.t);
+    }
+    // Too little left to matter: use the whole canvas.
+    if (right - left < Math.min(w * 0.3, 240) || bottom - top < Math.min(h * 0.3, 180)) { left = 0; right = w; top = 0; bottom = h; }
+    safeFrame.clear = { left, right, top, bottom };
+    const chrome = [];
+    document.querySelectorAll('.gp-panel, #cam-controls, #igm-focus-bar, #sun-time-mini, #sidebar-toggle, #btn-sw').forEach(el => {
+        if (getComputedStyle(el).display === 'none' || getComputedStyle(el).visibility === 'hidden') return;
+        const r = el.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4 || r.right < cr.left || r.left > cr.right || r.bottom < cr.top || r.top > cr.bottom) return;
+        chrome.push({ x0: r.left - cr.left, x1: r.right - cr.left, y0: r.top - cr.top, y1: r.bottom - cr.top });
+    });
+    _lblChrome = chrome;
+    safeFrame.tx = safeFrame.on ? w / 2 - (left + right) / 2 : 0;
+    safeFrame.ty = safeFrame.on ? h / 2 - (top + bottom) / 2 : 0;
+}
+function tickSafeFrame(dt) {
+    if (safeFrame.tick-- <= 0) { measureSafeFrame(); safeFrame.tick = 20; }
+    const w = W(), h = H();
+    // Ease on time, not per frame; snap when close.
+    const k = 1 - Math.exp(-Math.min(dt, 0.1) / 0.18);
+    let x = safeFrame.x + (safeFrame.tx - safeFrame.x) * k;
+    let y = safeFrame.y + (safeFrame.ty - safeFrame.y) * k;
+    if (Math.abs(safeFrame.tx - x) < 0.25) x = safeFrame.tx;
+    if (Math.abs(safeFrame.ty - y) < 0.25) y = safeFrame.ty;
+    if (x === safeFrame.x && y === safeFrame.y && w === safeFrame.w && h === safeFrame.h) return;
+    safeFrame.x = x; safeFrame.y = y; safeFrame.w = w; safeFrame.h = h;
+    if (x === 0 && y === 0) camera.clearViewOffset();
+    else camera.setViewOffset(w, h, x, y, w, h);
+}
+
 animate();
 console.log('%c[Galactic Map · Celestial Simulator]', 'color:#a060ff;font-weight:bold;font-size:13px');
 console.log('GCC: Sgr A* at (0,0,0). Sun at (26673, 65, 0) ly.');
-console.log('Orion arm aligned: ORION_OFFSET ≈ −7.111 rad, passes through Sun at 26,673 ly.');
+console.log('Spiral arms: Reid et al. 2019 (measured), continued past their data — see js/galaxy-arms.js.');
 console.log(CATALOG.length + ' objects loaded. Click any star to fly to it.');
 </script>
 </body>
