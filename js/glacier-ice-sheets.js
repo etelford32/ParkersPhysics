@@ -91,6 +91,7 @@ export class IceSheetLayer {
                 if (!r.ok) throw new Error(`${m.id}: HTTP ${r.status}`);
                 const sheet = I.decodeSheet(m, await gunzip(await r.arrayBuffer()), index.encoding);
                 this.sheets[m.id] = sheet; this.stats[m.id] = I.sheetStats(sheet); this.gaps[m.id] = I.poleGap(sheet);
+                await new Promise(r => setTimeout(r));      // the build is ~100 ms of loops: its own task, so a frame can be drawn between the two sheets
                 this._build(sheet);
             }));
             this.status = 'loaded'; this._onStatus('loaded', { stats: this.stats });
@@ -106,7 +107,7 @@ export class IceSheetLayer {
             const p = this._geoToXYZ(lat, lon), q = j * (sx + 1) + i;
             unit.set([p.x, p.y, p.z], 3 * q); pos.set([p.x * R, p.y * R, p.z * R], 3 * q); uv.set([px / nx, py / ny], 2 * q);
         }
-        const gap = I.poleGap(sheet), pp = I.pixelOf(sheet, 0, 0);
+        const gap = this.gaps[sheet.id] ?? null, pp = I.pixelOf(sheet, 0, 0);
         const poleUv = [pp[0] / nx, pp[1] / ny], gapR = gap ? [gap.rhoM / (nx * sheet.grid.dx_m), gap.rhoM / (ny * sheet.grid.dy_m)] : [0, 0];
         const idx = new Uint32Array(sx * sy * 6);
         // only quads that hold ice (or the pole gap) are drawn at all — the grids' corners are open ocean

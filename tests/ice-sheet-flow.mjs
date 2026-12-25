@@ -142,6 +142,14 @@ const sheets = {};
 // ── 5. areas ─────────────────────────────────────────────────────────────────
 {
     const a = I.sheetStats(sheets.antarctica), g = I.sheetStats(sheets.greenland);
+    // the page's fast path (scale read from a table by map radius) is the exact per-cell computation
+    for (const [fast, sh] of [[a, sheets.antarctica], [g, sheets.greenland]]) {
+        const ex = I.sheetStats(sh, { exact: true });
+        for (const key of ['grounded', 'floating', 'measured']) assert.ok(Math.abs(fast[key] - ex[key]) <= 1e-8 * Math.max(1, ex[key]), `${sh.id} ${key}: table ${fast[key]} vs exact ${ex[key]}`);
+        assert.equal(fast.p50, ex.p50); assert.equal(fast.p99, ex.p99); assert.equal(fast.maxSpeed, ex.maxSpeed);
+    }
+    // NEGATIVE CONTROL: a 4-entry table is not the projection
+    { const k4 = I.scaleByRadius(3031, 3.6e6, 4), kx = I.scaleFactor(3031, I.unproject(3031, 1.3e6, 0)[0]); assert.ok(Math.abs(k4(1.3e6) - kx) > 1e-4, 'coarse table differs'); }
     for (const [id, s] of [['antarctica', a], ['greenland', g]]) {
         console.log(`    ${id}: grounded ${(s.grounded / 1e6).toFixed(3)} M km², floating ${(s.floating / 1e6).toFixed(3)} M km², measured ${(100 * s.measuredShare).toFixed(1)} %, ` +
             `median ${s.p50.toFixed(1)} m/yr, p99 ${s.p99.toFixed(0)}, max ${s.maxSpeed.toFixed(0)}; > 100 m/yr: ${(s.fast[1].km2 / 1e6).toFixed(3)} M km²`);

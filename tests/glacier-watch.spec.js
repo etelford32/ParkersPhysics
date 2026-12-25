@@ -525,6 +525,67 @@ test.describe('Glacier Watch', () => {
         expect(errors).toEqual([]);
     });
 
+    test('global overview camera: the wheel scrolls the page until the globe is pressed, then zooms toward the pointer; long flights pull back; keys turn', async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await boot(page);
+        await overviewReady(page);
+        const box = await page.locator('#gw-go-globe canvas').boundingBox();
+        const state = () => page.evaluate(() => { const o = window.__glacierWatch.overview, c = o.camera.position; return { d: c.length(), x: c.x / c.length(), y: c.y / c.length(), z: c.z / c.length(), sy: window.scrollY, z: o.zoomState() }; });
+        // a point on the globe well off the centre, clear of the card and the toolbar
+        const px = box.x + box.width * 0.70, py = box.y + box.height * 0.62;
+        await page.evaluate(() => window.__glacierWatch.overview.view('earth', false));
+        await page.mouse.move(px, py);
+        const s0 = await state();
+        await page.mouse.wheel(0, 240);
+        await page.waitForTimeout(400);
+        const s1 = await state();
+        expect(Math.abs(s1.d - s0.d), 'unpressed, the wheel does not zoom the globe').toBeLessThan(1e-6);
+        expect(s1.sy, '…it scrolls the page').toBeGreaterThan(s0.sy);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        // press the globe (a click on open ground), then wheel in: the ground under the pointer stays under it
+        const groundAt = () => page.evaluate(([x, y]) => window.__glacierWatch.overview.groundAt(x, y), [px, py]);
+        const zoomIn = async (anchored) => {
+            await page.evaluate((a) => { const o = window.__glacierWatch.overview; o.zoomAnchored = a; o.view('earth', false); }, anchored);
+            await page.mouse.move(px, py); await page.mouse.down(); await page.mouse.up();
+            await page.waitForTimeout(350);
+            await page.evaluate(() => window.__glacierWatch.overview.view('earth', false));
+            const before = await groundAt(), d0 = (await state()).d;
+            for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -200); await page.waitForTimeout(60); }
+            await page.waitForFunction(() => !window.__glacierWatch.overview.zoomState().zooming, null, { timeout: 15000 });
+            const after = await groundAt(), d1 = (await state()).d;
+            const ang = Math.acos(Math.min(1, before[0] * after[0] + before[1] * after[1] + before[2] * after[2])) * 180 / Math.PI;
+            return { ang, d0, d1 };
+        };
+        const anch = await zoomIn(true), ctr = await zoomIn(false);
+        console.log('GLOBE ZOOM', JSON.stringify({ anch, ctr }));
+        expect(anch.d1, 'the wheel zoomed in').toBeLessThan(anch.d0 * 0.75);
+        expect(anch.ang, 'the ground under the pointer stayed there (degrees of arc)').toBeLessThan(0.6);
+        expect(ctr.ang, 'NEGATIVE CONTROL: zooming about the centre lets it slide away').toBeGreaterThan(4);
+        await page.evaluate(() => { window.__glacierWatch.overview.zoomAnchored = true; });
+        // a flight to the far side pulls back mid-way and still ends exactly where asked
+        const flight = await page.evaluate(async () => {
+            const o = window.__glacierWatch.overview; o.view('earth', false);
+            const d0 = o.camera.position.length(); let peak = 0;
+            o.flyToPoint(-75, 120, 1);
+            const t0 = performance.now();
+            await new Promise(res => { const tick = () => { peak = Math.max(peak, o.camera.position.length()); if (performance.now() - t0 > 2600) res(); else requestAnimationFrame(tick); }; tick(); });
+            const c = o.camera.position, d = c.length(), lat = Math.asin(c.y / d) * 180 / Math.PI;
+            return { d0, peak, d, lat };
+        });
+        console.log('GLOBE FLIGHT', JSON.stringify(flight));
+        expect(flight.peak, 'a long flight pulls back').toBeGreaterThan(flight.d0 * 1.15);
+        expect(Math.abs(flight.lat - -75), 'and lands on its target').toBeLessThan(0.5);
+        expect(Math.abs(flight.d - flight.d0)).toBeLessThan(1e-3);
+        // keys: with the globe focused an arrow turns it, Home returns to the whole Earth
+        await page.locator('#gw-go-globe canvas').focus();
+        const k0 = await state();
+        await page.keyboard.press('ArrowRight');
+        await page.waitForTimeout(500);
+        const k1 = await state();
+        expect(Math.hypot(k1.x - k0.x, k1.y - k0.y), 'ArrowRight turned the globe').toBeGreaterThan(0.01);
+        expect(Math.abs(k1.d - k0.d)).toBeLessThan(1e-6);
+    });
+
     test('global overview: phone width — list rows ≥ 44 px, no overflow; deep link centres its glacier', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const { errors } = await boot(page, { url: '/glacier-watch.html?g=franz-josef' });

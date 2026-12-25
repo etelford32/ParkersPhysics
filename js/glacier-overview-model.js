@@ -62,9 +62,64 @@ const smooth = (t) => t * t * (3 - 2 * t);
  * A camera flight sampled at u in 0…1: direction on the great circle, distance in log
  * (so a zoom reads evenly), eased. Both ends are exact. Returns { dir, dist }.
  */
-export function flightAt(from, to, u) {
+export function flightAt(from, to, u, plan = null) {
     const t = u <= 0 ? 0 : u >= 1 ? 1 : smooth(u);
-    return { dir: slerpDir(from.dir, to.dir, t), dist: Math.exp(Math.log(from.dist) * (1 - t) + Math.log(to.dist) * t) };
+    const lift = plan?.lift > 0 ? plan.lift * Math.sin(Math.PI * t) : 0;      // 0 at both ends: the ends stay exact
+    return { dir: slerpDir(from.dir, to.dir, t), dist: Math.exp(Math.log(from.dist) * (1 - t) + Math.log(to.dist) * t + lift) };
+}
+
+export const FLIGHT = Object.freeze({
+    minMs: 650, maxMs: 2100,      // a short hop is quick, a flight to the far side takes its time (display)
+    liftFrom: 0.5,                // radians of turn below which the camera does not pull back at all
+    liftMax: 0.55,                // ln of the most the distance is multiplied by at mid-flight (×1.73, for a half turn)
+});
+
+/**
+ * How a flight between two camera states is flown: its duration grows with the angle turned and with the
+ * zoom change, and a long turn PULLS BACK in the middle (the globe is seen whole while it turns under the
+ * camera, instead of the surface streaking past a close camera). `maxDist` caps the pull-back.
+ * Returns { ms, lift } for flightAt. A flight that turns less than FLIGHT.liftFrom has lift 0 — exactly the
+ * straight log-distance flight.
+ */
+export function flightPlan(from, to, maxDist = Infinity) {
+    const dot = Math.max(-1, Math.min(1, from.dir[0] * to.dir[0] + from.dir[1] * to.dir[1] + from.dir[2] * to.dir[2]));
+    const om = Math.acos(dot), zoom = Math.abs(Math.log(to.dist / from.dist));
+    const ms = Math.round(Math.min(FLIGHT.maxMs, FLIGHT.minMs + 950 * (om / Math.PI) + 380 * Math.min(1.5, zoom)));
+    let lift = om <= FLIGHT.liftFrom ? 0 : FLIGHT.liftMax * (om - FLIGHT.liftFrom) / (Math.PI - FLIGHT.liftFrom);
+    // never past the camera's farthest distance: the mid-flight distance is √(from·to)·e^lift
+    const mid = Math.sqrt(from.dist * to.dist);
+    if (Number.isFinite(maxDist)) lift = Math.max(0, Math.min(lift, Math.log(Math.max(maxDist, Math.max(from.dist, to.dist)) / mid)));
+    // closer than both ends already? then no pull-back is needed below the higher end
+    return { ms, lift };
+}
+
+/** Rodrigues: v turned by the rotation (about the centre) that carries unit vector `a` onto unit vector `b` the short way. */
+export function turnBy(v, a, b) {
+    const k = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const s = Math.hypot(...k), c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    if (s < 1e-12) return [...v];
+    const u = k.map(x => x / s), d = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    const x = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    return [v[0] * c + x[0] * s + u[0] * d * (1 - c), v[1] * c + x[1] * s + u[1] * d * (1 - c), v[2] * c + x[2] * s + u[2] * d * (1 - c)];
+}
+
+export const ZOOM = Object.freeze({ tauMs: 130, perNotch: 0.16, pole: 0.9995 });   // easing time, ln(distance) per 100 wheel units, how near the pole the anchor may carry the camera
+
+/** One eased step of a zoom in ln(distance): exact exponential, so it lands on its target whatever the frame rate. */
+export function zoomStep(dist, target, dtMs, tauMs = ZOOM.tauMs) {
+    const k = 1 - Math.exp(-Math.max(0, dtMs) / tauMs), l = Math.log(dist) + (Math.log(target) - Math.log(dist)) * k;
+    return Math.abs(Math.log(target) - l) < 1e-4 ? target : Math.exp(l);
+}
+
+/**
+ * The point of the unit globe under a view ray, or null where the ray misses it. `eye` and `ray` (unit) in world space.
+ * (The page's picks use three's Ray; this is the same sphere test for the gate and for the zoom anchor's check.)
+ */
+export function globePoint(eye, ray) {
+    const b = eye[0] * ray[0] + eye[1] * ray[1] + eye[2] * ray[2], c = eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2] - 1, d = b * b - c;
+    if (d < 0) return null;
+    const t = -b - Math.sqrt(d); if (t <= 0) return null;
+    return [eye[0] + ray[0] * t, eye[1] + ray[1] * t, eye[2] + ray[2] * t];
 }
 
 /** Drawing-buffer pixels per radian at the camera, for a vertical field of view in degrees. */

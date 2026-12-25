@@ -17,6 +17,10 @@
  * may START a flight or the slow spin, never HOLD the camera — any drag, wheel or pinch
  * ends both. The wheel zooms only after the globe has been pressed and until the pointer
  * leaves it: this panel opens the page, and a wheel that zoomed the globe would trap a
+ * reader scrolling past. THE WHEEL IS THE PANEL'S OWN (captured before OrbitControls): eased in
+ * ln(distance) and ANCHORED — the ground under the pointer stays under it (model `zoomStep` /
+ * `turnBy`; api.zoomAnchored = false is the A/B). Flights are `flightPlan`: longer for a longer
+ * turn, pulling back mid-way on a long one. The pixel ratio is capped at 2. (A wheel that zoomed would trap a
  * reader who is scrolling past it (the + / − buttons always work). A tap is a pointerup
  * within 6 px / 600 ms on event.timeStamp. Rendering stops while the panel is off screen.
  *
@@ -35,7 +39,6 @@ import * as M from './glacier-overview-model.js';
 
 const FOV = 32, MIN_DIST = 1.14, MAX_DIST = 9, FOCUS_FRAC = 0.7;   // a selected glacier is framed at 0.7 of the whole-Earth distance for this frame's shape
 const SPIN_RAD_S = 0.045;            // one turn in ~2.3 min — display
-const FLY_MS = 1100;
 const HOME = { lat: 38, lon: -52 };  // opens on the North Atlantic: Alaska to the Alps in view
 // Named views: where the camera stands (over lat/lon) and how close, as a share of the whole-Earth distance.
 const VIEWS = {
@@ -288,7 +291,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         $('gw-go-sub').textContent = 'the overview could not load';
         $('gw-go-list').innerHTML = `<div class="gw-empty">The tracked-glacier summary could not be loaded (${esc(e.message)}). The glacier list further down still works.</div>`;
     });
-    $('gw-go-note').innerHTML = `Drag to turn the globe, pinch or use + / − to zoom (the wheel zooms once you have pressed the globe); click a marker or a name to open that glacier below; click anywhere on an ice sheet — or, with all glaciers shown, on any glacier — for what is measured there; double-click to zoom in on a spot. ` +
+    $('gw-go-note').innerHTML = `Drag to turn the globe, pinch or use + / − to zoom (once you have pressed the globe the wheel zooms too, toward the pointer; with the globe focused the arrow keys turn it); click a marker or a name to open that glacier below; click anywhere on an ice sheet — or, with all glaciers shown, on any glacier — for what is measured there; double-click to zoom in on a spot. ` +
         `Each diamond is a tracked glacier at its mid-glacier gauge; hollow means its motion is below what a 120 m satellite grid resolves, not a state. ` +
         `Markers are a fixed size on screen, not the glacier's size. The colour over Antarctica and Greenland is the measured mean surface speed of the ice (NASA ITS_LIVE, ~3.8 km and ~1.9 km cells); ` +
         `the streaks follow the measured flow direction, but their pace — like the dots on each flowline — is log-compressed so that slow ice visibly moves: faster ice is drawn faster, not in proportion. ` +
@@ -307,7 +310,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
     catch (e) { box.insertAdjacentHTML('beforeend', `<div id="gw-go-empty">The 3D globe could not start (${esc(e.message)}).</div>`); return api; }
     api.has3d = true;
-    const dpr = window.devicePixelRatio || 1;       // the glacier layers size and pick in device pixels at this ratio
+    const dpr = Math.min(2, window.devicePixelRatio || 1);       // the glacier layers size and pick in device pixels at this ratio; capped at 2 (a 3× phone drew 2.25× the pixels for no visible gain)
     renderer.setPixelRatio(dpr); renderer.setClearColor(0x000000, 0);
     const canvas = renderer.domElement; box.insertBefore(canvas, box.firstChild);
     const scene = new THREE.Scene();
@@ -361,7 +364,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
     controls.minDistance = MIN_DIST; controls.maxDistance = MAX_DIST; controls.zoomSpeed = 0.8; controls.enableZoom = false;
     api.controls = controls;
 
-    let fly = null, last = performance.now(), visible = true, raf = 0, hover = null, pinned = false;
+    let fly = null, zoomTo = null, zoomAnchor = null, armed = false, last = performance.now(), visible = true, raf = 0, hover = null, pinned = false;
     // On a wide frame the card covers the left edge, so the principal point is moved right
     // (setViewOffset — picking and projection read the same matrix) and the whole-Earth distance is fitted
     // to the width that is left.
@@ -372,10 +375,12 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
     const flyTo = (to, animate = true) => {
         setSpin(false);
         if (!animate || reducedMotion) { fly = null; place(to); return; }
-        fly = { from: camState(), to, t0: performance.now() };
+        const from = camState();
+        fly = { from, to, t0: performance.now(), plan: M.flightPlan(from, to, MAX_DIST) };
+        zoomTo = null;
     };
     function setSpin(on) { api.spinning = !!on; $('gw-go-spin').setAttribute('aria-pressed', String(api.spinning)); }
-    controls.addEventListener('start', () => { fly = null; setSpin(false); });   // a hand on the globe ends any motion the page started
+    controls.addEventListener('start', () => { fly = null; zoomTo = null; zoomAnchor = null; setSpin(false); });   // a hand on the globe ends any motion the page started
     // centre the glacier (latitude held inside ±72° so a polar site is not seen pole-on); never zoom OUT a reader who is already closer
     api.focus = (r, animate) => flyTo({ dir: M.geoDir(Math.max(-72, Math.min(72, r.lat)), r.lon), dist: Math.min(camState().dist, FOCUS_FRAC * homeDist()) }, animate);
     api.flyToPoint = (lat, lon, k = 0.5, animate = true) => flyTo({ dir: M.geoDir(Math.max(-88.5, Math.min(88.5, lat)), lon), dist: Math.max(MIN_DIST + 0.06, Math.min(camState().dist, k * homeDist())) }, animate);
@@ -385,6 +390,42 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         api.viewName = name;
         flyTo({ dir: v.lat == null ? camState().dir : M.geoDir(v.lat, v.lon), dist: Math.max(MIN_DIST + 0.1, v.frac * homeDist()) }, animate);
     };
+    // the ground (unit vector) under a client point, or null off the disc
+    const _gr = new THREE.Raycaster(), _gn = new THREE.Vector2(), _gs = new THREE.Sphere(new THREE.Vector3(), 1), _gp = new THREE.Vector3();
+    const groundAt = (cx, cy) => {
+        const r = canvas.getBoundingClientRect(); _gn.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+        camera.updateMatrixWorld(); _gr.setFromCamera(_gn, camera);
+        return _gr.ray.intersectSphere(_gs, _gp) ? [_gp.x, _gp.y, _gp.z] : null;
+    };
+    api.groundAt = groundAt; api.zoomAnchored = true;      // false = zoom about the centre (the A/B and the browser gate's control)
+    // THE WHEEL IS THIS PANEL'S OWN (captured before OrbitControls sees it): it zooms toward the ground under
+    // the pointer. Unarmed — the globe not yet pressed — the event is left alone and the page scrolls.
+    box.addEventListener('wheel', (e) => {
+        if (!armed || e.target !== canvas) return;
+        e.preventDefault(); e.stopPropagation();
+        fly = null; setSpin(false);
+        const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1, step = Math.max(-3, Math.min(3, e.deltaY * unit / 100)) * (e.ctrlKey ? 3 : 1);
+        const base = zoomTo ? zoomTo.dist : camState().dist;
+        zoomTo = { dist: Math.max(MIN_DIST, Math.min(MAX_DIST, base * Math.exp(step * M.ZOOM.perNotch))), at: null };
+        if (!zoomAnchor || Math.hypot(e.clientX - zoomAnchor.cx, e.clientY - zoomAnchor.cy) > 3) { const p = groundAt(e.clientX, e.clientY); zoomAnchor = p ? { cx: e.clientX, cy: e.clientY, p } : null; }
+    }, { capture: true, passive: false });
+    api.zoomState = () => ({ armed, zooming: !!zoomTo, anchor: zoomAnchor });
+    // keys, when the globe has focus: arrows turn, + / − zoom, Home is the whole Earth
+    canvas.tabIndex = 0; canvas.setAttribute('aria-label', 'Globe of the tracked glaciers. Arrow keys turn it, plus and minus zoom, Home shows the whole Earth.');
+    canvas.addEventListener('keydown', (e) => {
+        const s = camState(), stepRad = 0.14 * Math.min(1, (s.dist - 1) / 2.6 + 0.08);
+        let [lat, lon] = M.dirToLatLon(...s.dir), hit = true;
+        if (e.key === 'ArrowLeft') lon -= stepRad * 57.3; else if (e.key === 'ArrowRight') lon += stepRad * 57.3;
+        else if (e.key === 'ArrowUp') lat = Math.min(88.5, lat + stepRad * 57.3); else if (e.key === 'ArrowDown') lat = Math.max(-88.5, lat - stepRad * 57.3);
+        else if (e.key === '+' || e.key === '=') { zoomBy(0.72); e.preventDefault(); return; }
+        else if (e.key === '-' || e.key === '_') { zoomBy(1 / 0.72); e.preventDefault(); return; }
+        else if (e.key === 'Home') { api.view('earth'); e.preventDefault(); return; }
+        else hit = false;
+        if (!hit) return;
+        e.preventDefault(); setSpin(false); fly = null; zoomTo = null;
+        const from = camState(), to = { dir: M.geoDir(lat, lon), dist: s.dist };
+        fly = { from, to, t0: performance.now(), plan: { ms: 220, lift: 0 } };
+    });
     const zoomBy = (k) => flyTo({ dir: camState().dir, dist: Math.max(MIN_DIST, Math.min(MAX_DIST, camState().dist * k)) });
     for (const b of host.querySelectorAll('#gw-go-tools [data-view]')) b.onclick = () => api.view(b.dataset.view);
     $('gw-go-tracked').onclick = () => { const on = $('gw-go-tracked').getAttribute('aria-pressed') !== 'true'; $('gw-go-tracked').setAttribute('aria-pressed', String(on)); layer.setVisible(on); };
@@ -471,8 +512,8 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         canvas.classList.toggle('gw-go-hit', !!h);
     }
     let down = null;
-    canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; controls.enableZoom = true; if (pinned) showTip(null); });
-    canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { controls.enableZoom = false; setHover(null); if (!pinned) showTip(null); } });
+    canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: e.timeStamp }; controls.enableZoom = true; armed = true; if (pinned) showTip(null); });
+    canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { controls.enableZoom = false; armed = false; zoomAnchor = null; setHover(null); if (!pinned) showTip(null); } });
     canvas.addEventListener('pointermove', (e) => {
         if (e.pointerType !== 'mouse' || e.buttons) return;
         const h = api.pickAt(e.clientX, e.clientY);
@@ -538,9 +579,22 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         if (!visible || document.hidden) return;
         const dt = Math.min(0.1, (now - last) / 1000); last = now;
         if (fly) {
-            const u = (now - fly.t0) / FLY_MS;
-            place(M.flightAt(fly.from, fly.to, u));
+            const u = (now - fly.t0) / fly.plan.ms;
+            place(M.flightAt(fly.from, fly.to, u, fly.plan));
             if (u >= 1) fly = null;
+        } else if (zoomTo) {
+            // the wheel: an eased step in ln(distance), then the camera is turned about the centre so the ground
+            // that was under the pointer when the wheel started is still under it (twice: re-levelling the horizon
+            // after the first turn leaves a small error)
+            const s = camState(), d = M.zoomStep(s.dist, zoomTo.dist, now - (zoomTo.at ?? now)); zoomTo.at = now;
+            place({ dir: s.dir, dist: d });
+            if (zoomAnchor && api.zoomAnchored) for (let k = 0; k < 2; k++) {
+                const q = groundAt(zoomAnchor.cx, zoomAnchor.cy); if (!q) break;
+                const dir = M.turnBy(camState().dir, q, zoomAnchor.p);
+                if (Math.abs(dir[1]) > M.ZOOM.pole) break;
+                place({ dir, dist: d });
+            }
+            if (d === zoomTo.dist) zoomTo = null;
         } else if (api.spinning) {
             const s = camState(), a = -SPIN_RAD_S * dt, c = Math.cos(a), sn = Math.sin(a);
             place({ dir: [s.dir[0] * c + s.dir[2] * sn, s.dir[1], -s.dir[0] * sn + s.dir[2] * c], dist: s.dist });

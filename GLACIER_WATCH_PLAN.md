@@ -439,3 +439,12 @@ Next, in the order I would build them:
    under the camera, the EarthView regional-window pattern.
 5. **Sea ice and snow cover** as today's state (no feed in the repo yet).
 
+### Camera and load pass (2026-12-25)
+
+- Load, measured on SwiftShader at 1440×900: first globe frame ~0.7 s, ice-sheet layer drawn at ~1.4 s (was ~3.3 s).
+  The cost was `sheetStats` un-projecting every cell (1.27 s of main thread for the two sheets); it now reads the
+  scale from a table by map radius (0.09 s, identical to 1e-8). Each sheet's mesh build is its own task. Pixel ratio capped at 2.
+- Camera: wheel zoom toward the pointer (after the globe is pressed), eased; flights timed by distance and pulling
+  back on long turns; arrow keys / + − / Home with the globe focused.
+- Not done: pinch is still OrbitControls' (about the centre); never measured on a GPU or a real phone.
+

@@ -43,6 +43,51 @@ let n = 0; const ok = (name) => { n++; console.log(`  ✓ ${name}`); };
     ok('canonical frame; three\'s textured sphere needs no rotation (mirror caught)');
 }
 
+// ── 1b. the camera: flight plans, the anchored zoom ──────────────────────────
+{
+    const near = { dir: M.geoDir(61.3, -146.9), dist: 2.2 }, hop = { dir: M.geoDir(60.0, -140.0), dist: 2.2 }, far = { dir: M.geoDir(-75, 100), dist: 2.2 };
+    const pShort = M.flightPlan(near, hop, 9), pLong = M.flightPlan(near, far, 9);
+    assert(pShort.lift === 0, 'a short hop does not pull back');
+    assert(pLong.lift > 0.3 && pLong.ms > pShort.ms && pLong.ms <= M.FLIGHT.maxMs && pShort.ms >= M.FLIGHT.minMs, 'a long flight is longer and pulls back');
+    // lift 0 IS the old flight, sample for sample
+    for (const u of [0, 0.2, 0.5, 0.77, 1]) { const a = M.flightAt(near, far, u), b = M.flightAt(near, far, u, { lift: 0 }); assert(a.dist === b.dist && a.dir.every((v, i) => v === b.dir[i]), 'no plan ≡ lift 0'); }
+    // with a plan: both ends exact, the peak in the middle, never past the cap
+    const e0 = M.flightAt(near, far, 0, pLong), e1 = M.flightAt(near, far, 1, pLong), mid = M.flightAt(near, far, 0.5, pLong);
+    assert(e0.dist === near.dist && Math.abs(e1.dist - far.dist) < 1e-12, 'ends exact with a pull-back');
+    assert(Math.abs(mid.dist - 2.2 * Math.exp(pLong.lift)) < 1e-9 && mid.dist > 2.2 * 1.3, 'the pull-back peaks mid-flight');
+    const capped = M.flightPlan({ dir: near.dir, dist: 8.5 }, { dir: far.dir, dist: 8.5 }, 9);
+    assert(M.flightAt({ dir: near.dir, dist: 8.5 }, { dir: far.dir, dist: 8.5 }, 0.5, capped).dist <= 9 + 1e-9, 'the pull-back never passes the farthest distance');
+    // turnBy carries a onto b, keeps lengths and angles
+    const a = M.geoDir(10, 20), b = M.geoDir(-35, 80), v = M.geoDir(50, -120), w = M.geoDir(-5, 33);
+    const ta = M.turnBy(a, a, b), tv = M.turnBy(v, a, b), tw = M.turnBy(w, a, b);
+    assert(Math.hypot(...ta.map((x, i) => x - b[i])) < 1e-12, 'turnBy carries a onto b');
+    assert(Math.abs(Math.hypot(...tv) - 1) < 1e-12 && Math.abs((tv[0] * tw[0] + tv[1] * tw[1] + tv[2] * tw[2]) - (v[0] * w[0] + v[1] * w[1] + v[2] * w[2])) < 1e-12, 'turnBy is a rotation');
+    assert(M.turnBy(v, a, a).every((x, i) => x === v[i]), 'no turn for a = b');
+    // the anchored zoom, as the page runs it but with an ideal (roll-free) camera: the ground under a fixed view ray
+    // stays the same point while the distance changes. The camera looks at the centre; a ray is fixed in the camera frame.
+    const frame = (dir) => { const f = dir.map(x => -x), up0 = [0, 1, 0], r = [f[1] * up0[2] - f[2] * up0[1], f[2] * up0[0] - f[0] * up0[2], f[0] * up0[1] - f[1] * up0[0]], rn = Math.hypot(...r), R = r.map(x => x / rn), U = [R[1] * f[2] - R[2] * f[1], R[2] * f[0] - R[0] * f[2], R[0] * f[1] - R[1] * f[0]]; return { f, R, U }; };
+    const rayOf = (dir, sx, sy) => { const { f, R, U } = frame(dir), v = f.map((x, i) => x + R[i] * sx + U[i] * sy), n = Math.hypot(...v); return v.map(x => x / n); };
+    const under = (dir, dist, sx, sy) => M.globePoint(dir.map(x => x * dist), rayOf(dir, sx, sy));
+    let dir = M.geoDir(30, -40), dist = 3.4; const sx = 0.11, sy = 0.07, P = under(dir, dist, sx, sy);
+    let worstAnch = 0, worstCentre = 0, cdir = [...dir];
+    for (let step = 0; step < 60; step++) {
+        dist = M.zoomStep(dist, 1.3, 16);
+        for (let k = 0; k < 3; k++) { const q = under(dir, dist, sx, sy); dir = M.turnBy(dir, q, P); const n = Math.hypot(...dir); dir = dir.map(x => x / n); }
+        const q = under(dir, dist, sx, sy), qc = under(cdir, dist, sx, sy);
+        worstAnch = Math.max(worstAnch, Math.acos(Math.min(1, q[0] * P[0] + q[1] * P[1] + q[2] * P[2])));
+        worstCentre = Math.max(worstCentre, Math.acos(Math.min(1, qc[0] * P[0] + qc[1] * P[1] + qc[2] * P[2])));
+    }
+    assert(worstAnch < 2e-3, `anchored zoom keeps the ground under the ray (${worstAnch})`);
+    assert(worstCentre > 0.1, `control: a zoom about the centre lets it slide (${worstCentre})`);
+    // zoomStep: lands exactly, the same whatever the frame rate, never overshoots
+    let d1 = 4, d2 = 4; for (let i = 0; i < 400; i++) d1 = M.zoomStep(d1, 1.5, 5); for (let i = 0; i < 20; i++) d2 = M.zoomStep(d2, 1.5, 100);
+    assert(d1 === 1.5 && d2 === 1.5, 'zoom lands on its target');
+    const one = M.zoomStep(4, 1.5, 60), two = M.zoomStep(M.zoomStep(4, 1.5, 30), 1.5, 30);
+    assert(Math.abs(one - two) < 1e-12 && one > 1.5 && one < 4, 'zoom is frame-rate independent and monotonic');
+    assert(M.globePoint([0, 0, 3], [0, 0, -1])[2] === 1 && M.globePoint([0, 0, 3], [0, 1, 0]) === null, 'globePoint');
+    ok('camera: flight plans (pull-back, duration, cap), turnBy, anchored zoom vs zoom about the centre, zoomStep');
+}
+
 // ── 2. flights ───────────────────────────────────────────────────────────────
 {
     const a = { dir: M.geoDir(61.3, -146.9), dist: 4 }, b = { dir: M.geoDir(-43.5, 170.2), dist: 2.8 };
@@ -135,7 +180,8 @@ let n = 0; const ok = (name) => { n++; console.log(`  ✓ ${name}`); };
     assert(!/from '\.\/glacier-catalog\.js'|from '\.\/earth-glacier-catalog-layer\.js'/.test(src), 'nothing of the inventory is imported at load');
     assert(!/glacier-engine/.test(src), 'no engine call: states come from the baked summary');
     assert(!/currentState|seasonalExpected|iceModel/.test(src), 'no glacier physics in the renderer');
-    assert(/controls\.enableZoom = false/.test(src), 'the wheel does not zoom until the globe is pressed');
+    assert(/controls\.enableZoom = false/.test(src) && /if \(!armed \|\| e\.target !== canvas\) return;/.test(src), 'the wheel does not zoom until the globe is pressed');
+    assert(/Math\.min\(2, window\.devicePixelRatio/.test(src), 'the pixel ratio is capped');
     const model = fs.readFileSync(new URL('../js/glacier-overview-model.js', import.meta.url), 'utf8');
     assert(!/^import /m.test(model), 'the model is import-free');
     ok('renderer reuses EarthView\'s layers; inventory lazy; no physics');

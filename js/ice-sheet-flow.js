@@ -116,18 +116,32 @@ export const SPEED_BANDS = Object.freeze([10, 100, 1000]);   // m/yr edges for t
  * { grounded, floating, ice, measured (ice cells with a speed), measuredShare, fast: [{ above, km2 }], maxSpeed, p50, p99 }
  * — p50/p99 are area-weighted over measured ice cells.
  */
-export function sheetStats(sheet) {
+/**
+ * The projection's linear scale as a function of the distance from the pole on the map (it depends on
+ * nothing else): a table of `n` exact values, read linearly. sheetStats called unproject + scaleFactor
+ * per cell — 1.3 s for the two sheets on the page's main thread (measured); the table is ~40× faster and
+ * agrees with the exact value to better than 1e-8 (gated). Returns rho (m) → k.
+ */
+export function scaleByRadius(epsg, rhoMax, n = 4096) {
+    const t = new Float64Array(n + 1), step = rhoMax / n;
+    for (let q = 0; q <= n; q++) t[q] = scaleFactor(epsg, unproject(epsg, q * step, 0)[0]);
+    return (rho) => { const f = Math.min(n - 1e-9, Math.max(0, rho / step)), q = Math.floor(f), u = f - q; return t[q] * (1 - u) + t[q + 1] * u; };
+}
+
+export function sheetStats(sheet, opts = {}) {
     const { nx, ny, grid: g } = sheet, cell = g.dx_m * g.dy_m / 1e6;
     let grounded = 0, floating = 0, measured = 0, maxB = 0;
     const fast = SPEED_BANDS.map(() => 0), hist = new Float64Array(256);
     const bandByte = SPEED_BANDS.map(v => byteOfSpeed(v, sheet.logMax));
+    const kOf = opts.exact ? (rho) => scaleFactor(sheet.epsg, unproject(sheet.epsg, rho, 0)[0])
+        : scaleByRadius(sheet.epsg, Math.hypot(Math.max(Math.abs(g.x_left_m), Math.abs(g.x_left_m + nx * g.dx_m)), Math.max(Math.abs(g.y_top_m), Math.abs(g.y_top_m - ny * g.dy_m))));
     for (let j = 0; j < ny; j++) {
         const y = g.y_top_m - (j + 0.5) * g.dy_m;
         for (let i = 0; i < nx; i++) {
             const k = j * nx + i, c = sheet.cls[k];
             if (!c) continue;
             const x = g.x_left_m + (i + 0.5) * g.dx_m;
-            const lat = unproject(sheet.epsg, x, y)[0], kk = scaleFactor(sheet.epsg, lat), a = cell / (kk * kk);
+            const kk = kOf(Math.hypot(x, y)), a = cell / (kk * kk);
             if (c === 1) grounded += a; else floating += a;
             const b = sheet.speed[k];
             if (!b) continue;
