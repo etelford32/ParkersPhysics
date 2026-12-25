@@ -224,6 +224,7 @@ uniform float u_bAxis[${MAX_VIEW_ROPES}];
 uniform float u_hand[${MAX_VIEW_ROPES}];
 uniform float u_profile[${MAX_VIEW_ROPES}];
 uniform float u_bScale;
+uniform float u_stepPx;      // march step floor in pixels (crossings are bisected)
 // §15/§16/§18 boundary distortion + §14/§17 sheath, per rope (JS-cooked
 // per frame from kernel probes; all zeros/ones = the legacy circular view).
 uniform float u_frontC[${MAX_VIEW_ROPES}];   // static §15 lobe [0, 0.6]
@@ -464,6 +465,77 @@ float ropeBz(int r, vec3 p, float psi, float s, float sig,
     return bAxial * tHat.z + bPol * phiHat.z;
 }
 
+// Arc length of the axis from the Sun-side foot (ψ = 0) to ψ, in AU. The
+// §3 circle is (d/2)·ψ; a §23 axis is d·E(ψ/2 | 1 − 1/k²), integrated here
+// by Simpson's rule (8 intervals — the integrand is smooth; display only).
+float axisArc(int r, float psi) {
+    float d = u_dAu[r], k = u_axisK[r];
+    if (k <= 1.0005) return 0.5 * d * psi;
+    float m = 1.0 - 1.0 / (k * k);
+    float hx = 0.5 * psi / 8.0;
+    float acc = 1.0 + sqrt(max(1.0 - m * sin(0.5 * psi) * sin(0.5 * psi), 0.0));
+    for (int i = 1; i < 8; i++) {
+        float sx = sin(hx * float(i));
+        acc += (mod(float(i), 2.0) > 0.5 ? 4.0 : 2.0) * sqrt(max(1.0 - m * sx * sx, 0.0));
+    }
+    return d * acc * hx / 3.0;
+}
+
+// What the rope's SKIN looks like at surface point p (display, built only
+// from the kernel-mirrored quantities above): the outward tube normal, the
+// local Bz, and a FIELD-LINE coordinate χ that is constant along the
+// model's own field on that surface. In the local-cylinder field the kernel
+// uses, a line at radius s advances dφ/dl = B_pol/(s·B_ax) round the axis
+// per unit axis length l — Gold–Hoyle: hand·T (uniform twist), so
+// χ = φ − hand·T·l; Lundquist: the boundary is the first zero of J0, the
+// surface field is purely poloidal and the lines are rings (χ = l).
+// lines = 1 on a drawn field line.
+void ropeSkin(int r, vec3 p, float psi, float s, float sig, float shape, float boost,
+              float foot, out vec3 nrm, out float bz, out float lines) {
+    float dAu = u_dAu[r];
+    vec3 tHat; vec3 nPt;
+    if (u_axisK[r] > 1.0005) {
+        vec2 a; vec2 da;
+        petalAt(dAu, u_axisK[r], psi, a, da);
+        nPt = u_eDir[r] * a.x + u_eP[r] * a.y;
+        tHat = normalize(u_eDir[r] * da.x + u_eP[r] * da.y);
+    } else {
+        float halfD = 0.5 * dAu;
+        float u = dot(p, u_eDir[r]);
+        float w = dot(p, u_eP[r]);
+        float qu = u - halfD;
+        float rho = max(length(vec2(qu, w)), 1e-9);
+        tHat = sin(psi) * u_eDir[r] + cos(psi) * u_eP[r];
+        nPt = u_eDir[r] * (halfD + halfD * qu / rho) + u_eP[r] * (halfD * w / rho);
+    }
+    vec3 rHat = (p - nPt) / max(s, 1e-9);
+    nrm = rHat;
+    bz = ropeBz(r, p, psi, s, sig, shape, boost);
+    // Poloidal angle about the axis, measured from the in-plane normal
+    // e1 = n̂ × t̂ toward the plane normal n̂ (e1 × n̂ = t̂, so φ grows along
+    // φ̂ = t̂ × r̂ — the direction B_pol is written in).
+    vec3 e2 = u_nHat[r];
+    vec3 e1 = cross(e2, tHat);
+    float phi = atan(dot(rHat, e2), dot(rHat, e1));
+    float l = axisArc(r, psi);
+    // Line width is anti-aliased from the pixel's footprint on the surface
+    // (foot, AU) times |∇χ| there — no screen derivatives (they are per
+    // 2×2 block and wrong across the atan cut).
+    if (u_profile[r] < 0.5) {
+        float nl = 7.0;                                            // lines round the tube
+        float chi = nl * (phi - u_hand[r] * u_tPerAu[r] * l);
+        float w_ = nl * foot * sqrt(1.0 / max(s * s, 1e-12) + u_tPerAu[r] * u_tPerAu[r]);
+        float c = abs(fract(chi / 6.28318530718 + 0.5) - 0.5) * 6.28318530718;
+        lines = smoothstep(0.16 + w_, 0.16 - 0.25 * w_, c) * smoothstep(2.4, 0.8, w_);
+    } else {
+        float sp = max(0.6 * u_sigApexAu[r], 1e-4);
+        float chi = l / sp;
+        float w_ = foot / sp;
+        float c = abs(fract(chi + 0.5) - 0.5);
+        lines = smoothstep(0.05 + w_, 0.05 - 0.25 * w_, c) * smoothstep(0.4, 0.12, w_);
+    }
+}
+
 // §19.3.2 shared envelope of follower j's merged interface. Mirrors rope.rs
 // body_circle + envelope_field (kernel = oracle): both ropes' FREE circles
 // taken in the LEADER's frame at the point's own ψ, the sleeve a shell of
@@ -602,6 +674,15 @@ void main() {
 
     // Background vignette.
     vec3 col = vec3(0.008, 0.004, 0.035) * (1.0 - 0.25 * length(ndc));
+    // A faint star field fixed to the sky (display only: hashed, not a catalogue).
+    {
+        vec3 sd = rd * 190.0;
+        vec3 cell = floor(sd);
+        float hsh = sunHash(cell);
+        vec3 off = vec3(sunHash(cell + 3.1), sunHash(cell + 7.7), sunHash(cell + 11.3)) - 0.5;
+        float dd = length(fract(sd) - 0.5 - 0.6 * off);
+        col += vec3(0.75, 0.82, 1.0) * step(0.985, hsh) * smoothstep(0.09, 0.0, dd) * (0.25 + 0.75 * sunHash(cell + 1.7)) * 0.55;
+    }
 
     // Ecliptic reference plane (z = 0): AU rings + 1 AU orbit, distance-faded.
     float tPlane = -1.0;
@@ -621,28 +702,146 @@ void main() {
         }
     }
 
-    // Raymarch the train: translucent shells, up to 4 composited hits
-    // (a shocked rope is TWO surfaces now — sheath, then the rope inside).
+    // Raymarch the train as SURFACES. Each rope has up to two: the shock
+    // front (sheath outer edge, front side only) and the rope's own
+    // boundary. The ray sphere-traces against the nearest of them from
+    // either side; a sign change of a surface's distance between two steps
+    // is a crossing, located by bisection (so silhouettes and shading do
+    // not depend on the step) and shaded where it is — entering faces
+    // fully, leaving (far) faces fainter, so a tube reads as a tube.
     float t = 0.02;
     float alpha = 0.0;
     vec3 acc = vec3(0.0);
     int hits = 0;
     float firstHitT = 1e9;
     bool inEnv = false;
-    for (int i = 0; i < 128; i++) {
-        if (t > 6.0 || hits >= 6 || alpha > 0.85) break;
+    float prevRope[${MAX_VIEW_ROPES}];
+    float prevShock[${MAX_VIEW_ROPES}];
+    // Per rope: the last t it was evaluated at, and the t before which it
+    // cannot be reached (distance lower bound) — a rope that is far away is
+    // not re-evaluated every step.
+    float tLast[${MAX_VIEW_ROPES}];
+    float safeT[${MAX_VIEW_ROPES}];
+    for (int r = 0; r < ${MAX_VIEW_ROPES}; r++) { prevRope[r] = 1e9; prevShock[r] = 1e9; tLast[r] = t; safeT[r] = 0.0; }
+    float pxAng = 2.0 * u_tanHalfFov / u_res.y;                    // one pixel, radians
+    float tPrev = t;
+    // Nothing is drawn beyond 2.6 AU (ropes fade out by there): stop at the
+    // ray's exit from that sphere.
+    float tEnd = 6.0;
+    {
+        float bq = dot(ro, rd), cq = dot(ro, ro) - 6.76;
+        float dq = bq * bq - cq;
+        tEnd = dq > 0.0 ? min(6.0, -bq + sqrt(dq)) : 0.0;
+    }
+    for (int i = 0; i < 160; i++) {
+        if (t > tEnd || hits >= 14 || alpha > 0.93) break;
         vec3 p = ro + rd * t;
         float dMin = 1e9;
-        int rHit = -1;
-        float psiH; float sH; float sigH; float shapeH; float boostH; float shellH; float cutH;
+        float stepD = 1e9;
+        float skipD = 1e9;      // exact distance to the next rope wake-up
         for (int r = 0; r < ${MAX_VIEW_ROPES}; r++) {
             if (r >= u_ropeCount) break;
+            if (t < safeT[r]) { float lb = safeT[r] - t; dMin = min(dMin, lb); skipD = min(skipD, lb); continue; }
             float psi_; float s_; float sig_; float shp_; float bst_; float shl_; float cut_;
             float d = ropeSdf(r, p, psi_, s_, sig_, shp_, bst_, shl_, cut_);
-            if (d < dMin) {
-                dMin = d; rHit = r; psiH = psi_; sH = s_; sigH = sig_;
-                shapeH = shp_; boostH = bst_; shellH = shl_; cutH = cut_;
+            dMin = min(dMin, d);
+            float sigEff = max(sig_ * shp_ * cut_, 1e-6);
+            float dRope = s_ - sigEff;
+            // A shock exists where the outer boundary stands off the rope.
+            float dShock = (d < dRope - 1e-7) ? d : 1e9;
+            stepD = min(stepD, min(abs(dRope), abs(dShock)));
+            // Far from both of this rope's surfaces (either side): skip it until
+            // the ray could have reached one.
+            { float clr = min(abs(dRope), abs(dShock)); if (clr > 0.02) safeT[r] = t + 0.8 * clr; }
+            // --- rope boundary crossing ---
+            if (prevRope[r] < 1e8 && (prevRope[r] > 0.0) != (dRope > 0.0) && s_ < 1e8) {
+                bool entering = prevRope[r] > 0.0;
+                float ta = tLast[r], tb = t;
+                float ps = psi_, ss = s_, sg = sig_, sh = shp_, bs = bst_, ct = cut_;
+                for (int b = 0; b < 4; b++) {
+                    float tm = 0.5 * (ta + tb);
+                    float q1; float q2; float q3; float q4; float q5; float q6; float q7;
+                    ropeSdf(r, ro + rd * tm, q1, q2, q3, q4, q5, q6, q7);
+                    float dm = q2 - max(q3 * q4 * q7, 1e-6);
+                    if ((dm > 0.0) == entering) ta = tm; else tb = tm;
+                    ps = q1; ss = q2; sg = q3; sh = q4; bs = q5; ct = q7;
+                }
+                float th = 0.5 * (ta + tb);
+                vec3 ph = ro + rd * th;
+                vec3 nrm; float bz; float lines;
+                float sgE = max(sg * sh * ct, 1e-6);
+                float foot0 = pxAng * th;
+                ropeSkin(r, ph, ps, ss, max(sg, 1e-6), sh, bs, foot0, nrm, bz, lines);
+                firstHitT = min(firstHitT, th);
+                float mag = clamp(abs(bz) / max(u_bScale, 1e-6), 0.0, 1.2);
+                vec3 south = vec3(0.95, 0.30, 0.18);
+                vec3 north = vec3(0.15, 0.65, 0.95);
+                // The polarity edge is blended over a narrow band of Bz (display:
+                // a hard sign switch aliased into speckle along every neutral line).
+                float pol = smoothstep(-0.05, 0.05, bz / max(u_bScale, 1e-6));
+                vec3 base = mix(south, north, pol) * (0.34 + 0.66 * mag);
+                // Tube shading (display): sunlight from the origin wrapped
+                // round the tube, and a grazing-angle rim. The colour is the
+                // field's; the light only gives the surface its shape.
+                float facing = abs(dot(nrm, rd));
+                float sunLit = 0.5 + 0.5 * dot(nrm, -normalize(ph));
+                float fres = pow(1.0 - facing, 2.5);
+                vec3 c = base * (0.55 + 0.55 * sunLit) + vec3(0.55, 0.72, 0.95) * fres * 0.55;
+                // §19.3: the reconnection front — where the peel has moved
+                // the boundary in, its new edge glows pink.
+                c += vec3(1.0, 0.45, 0.8) * clamp((1.0 - ct) * 6.0, 0.0, 1.0) * 0.5;
+                // §16: a warm glow where a lobe is being compressed.
+                c += vec3(1.0, 0.62, 0.25) * clamp(bs - 1.0, 0.0, 1.5) * 0.30;
+                // Field lines on the skin, in the rope's own polarity tint.
+                vec3 lineCol = mix(vec3(1.0, 0.86, 0.72), vec3(0.80, 0.95, 1.0), pol);
+                c = mix(c, lineCol, 0.75 * lines);
+                float a = entering ? (0.30 + 0.34 * fres + 0.26 * lines)
+                                   : (0.07 + 0.16 * fres + 0.20 * lines);
+                // Near the Sun-side feet the tube is a thread: fade it in.
+                a *= smoothstep(0.0, 0.006, sgE);
+                // Soft silhouette: the chord through the tube shrinks to
+                // nothing at the limb; fade over about a pixel of it.
+                a *= smoothstep(0.0, 1.5 * foot0, 2.0 * sgE * facing);
+                // Ropes far beyond Earth's orbit leave the picture (display).
+                a *= smoothstep(2.6, 1.5, length(ph));
+                a = min(a, 0.9) * (1.0 - alpha);
+                acc += c * a;
+                alpha += a;
+                hits++;
             }
+            // --- shock front crossing (only where a shell stood at both ends) ---
+            if (prevShock[r] < 1e8 && dShock < 1e8 && (prevShock[r] > 0.0) != (dShock > 0.0)) {
+                bool entering = prevShock[r] > 0.0;
+                float ta = tLast[r], tb = t;
+                float ps = psi_, ss = s_;
+                for (int b = 0; b < 3; b++) {
+                    float tm = 0.5 * (ta + tb);
+                    float q1; float q2; float q3; float q4; float q5; float q6; float q7;
+                    float dm = ropeSdf(r, ro + rd * tm, q1, q2, q3, q4, q5, q6, q7);
+                    if ((dm > 0.0) == entering) ta = tm; else tb = tm;
+                    ps = q1; ss = q2;
+                }
+                float th = 0.5 * (ta + tb);
+                vec3 ph = ro + rd * th;
+                vec3 tH; vec3 nP; float pq; float sq;
+                ropeAxis(r, ph, pq, sq, tH, nP);
+                vec3 nrm = (ph - nP) / max(sq, 1e-9);
+                firstHitT = min(firstHitT, th);
+                // §14/§17 SHEATH: a thin glassy shell whose brightness is the
+                // compression X(M); it shows mostly at grazing angles so the
+                // rope's field colours read through it.
+                float xn = clamp((u_shX[r] - 1.0) / 3.0, 0.0, 1.0);
+                float fres = pow(1.0 - abs(dot(nrm, rd)), 2.0);
+                vec3 shCol = mix(vec3(0.80, 0.52, 0.30), vec3(1.0, 0.93, 0.78), fres) * (0.35 + 0.65 * xn);
+                float a = (entering ? 1.0 : 0.5) * (0.035 + 0.05 * xn + (0.16 + 0.22 * xn) * fres)
+                    * smoothstep(0.0, 1.5 * pxAng * th, 2.0 * sq * abs(dot(nrm, rd))) * smoothstep(2.6, 1.5, length(ph)) * (1.0 - alpha);
+                acc += shCol * a;
+                alpha += a;
+                hits++;
+            }
+            prevRope[r] = s_ < 1e8 ? dRope : 1e9;
+            prevShock[r] = dShock;
+            tLast[r] = t;
         }
         // §19.3.2 shared envelopes (a sleeve is not a rope: a rope surface
         // closer along the ray wins, exactly as the kernel's field does).
@@ -681,55 +880,15 @@ void main() {
             acc += envCol * a;
             alpha += a;
             hits++;
+            tPrev = t;
             t += 0.004;
             continue;
         }
-        if (!inEnv) dMin = min(dMin, eMin);
-        if (dMin < 0.002) {
-            firstHitT = min(firstHitT, t);
-            float sigEff = max(sigH * shapeH * cutH, 1e-6);
-            if (sH >= sigEff) {
-                // §14/§17 SHEATH: the SHOCK FRONT is the bright surface (rim
-                // at the outer edge, brightness ∝ X(M)); the shell interior
-                // stays faint so the rope's field colors read through it.
-                float xn = clamp((u_shX[rHit] - 1.0) / 3.0, 0.0, 1.0);
-                float rim = smoothstep(0.60, 0.97, shellH);
-                vec3 shCol = mix(vec3(0.75, 0.48, 0.28), vec3(1.0, 0.93, 0.78), rim)
-                    * (0.30 + 0.70 * xn);
-                float a = (0.045 + 0.075 * xn + 0.24 * rim) * (1.0 - alpha);
-                acc += shCol * a;
-                alpha += a;
-                hits++;
-                // Step through the shell toward the rope surface beneath.
-                t += max(0.02, (sH - sigEff) * 0.9);
-            } else {
-                float bz = ropeBz(rHit, p, psiH, sH, max(sigH, 1e-6), shapeH, boostH);
-                float mag = clamp(abs(bz) / max(u_bScale, 1e-6), 0.0, 1.2);
-                vec3 south = vec3(0.95, 0.30, 0.18);
-                vec3 north = vec3(0.15, 0.65, 0.95);
-                // The polarity edge is blended over a narrow band of Bz (display:
-                // a hard sign switch aliased into speckle along every neutral line).
-                float pol = smoothstep(-0.05, 0.05, bz / max(u_bScale, 1e-6));
-                vec3 fieldCol = mix(south, north, pol) * (0.30 + 0.70 * mag);
-                // Rim brightening against the DISTORTED boundary, plus a warm
-                // squeeze glow where a lobe is actively compressing (boost>1).
-                float rim = smoothstep(0.85, 1.0, sH / sigEff);
-                fieldCol += vec3(0.55, 0.7, 0.9) * rim * 0.35;
-                // §19.3: the reconnection front — where the peel has moved
-                // the boundary in, its new edge glows pink (the 2D interface view's reconnection colour).
-                fieldCol += vec3(1.0, 0.45, 0.8) * rim * clamp((1.0 - cutH) * 6.0, 0.0, 1.0) * 0.6;
-                fieldCol += vec3(1.0, 0.62, 0.25) * clamp(boostH - 1.0, 0.0, 1.5) * 0.30;
-                float a = 0.42 * (1.0 - alpha);
-                acc += fieldCol * a;
-                alpha += a;
-                hits++;
-                // Step THROUGH the rope to catch the far side / next rope.
-                t += max(0.06, sigEff * 0.7);
-            }
-        } else {
-            float step = max(dMin * 0.8, 0.004);
-            t += inEnv ? min(step, 0.01) : step;
-        }
+        if (!inEnv) stepD = min(stepD, abs(eMin));
+        tPrev = t;
+        // Crossings are bisected, so the floor can be about a pixel.
+        float step = max(min(stepD * 0.85, skipD + 1e-4), max(0.004, u_stepPx * pxAng * t));
+        t += inEnv ? min(step, 0.01) : step;
     }
 
     // Composite: grid behind ropes, glows on top.
@@ -744,7 +903,6 @@ void main() {
         // page), with a corona that falls with the sight line's distance
         // from the centre. In front of the first rope surface it is opaque;
         // behind one it shows through what the ropes leave.
-        float pxAng = 2.0 * u_tanHalfFov / u_res.y;            // one pixel, radians
         float b = dSun / u_sunR;
         float vis = along < firstHitT ? 1.0 : (1.0 - alpha);
         if (along > 0.0) {
@@ -766,7 +924,9 @@ void main() {
             float aa = max(pxAng * tS / u_sunR, 1e-4);            // pixel footprint on the unit sphere
             float edge = smoothstep(1.0, 1.0 - 2.5 * aa, b);
             vec3 sc = sunSurface(n, rd, aa);
-            float front = tS < firstHitT ? 1.0 : (1.0 - alpha);
+            // A rope surface in front of the disc veils it, but never by more
+            // than a third (display: the Sun stays readable from inside a rope).
+            float front = tS < firstHitT ? 1.0 : max(1.0 - alpha, 0.68);
             col = mix(col, sc, edge * front);
         }
     } else if (along < firstHitT + 0.05) {
@@ -810,7 +970,10 @@ export class HeliosphereView {
             const ext = this.gl?.getExtension('WEBGL_debug_renderer_info');
             const name = ext ? String(this.gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
             this.softwareGL = /swiftshader|llvmpipe|software/i.test(name);
-            this.glScale = forced > 0 && forced <= 1 ? forced : (this.softwareGL ? 0.6 : 1);
+            this.glScale = forced > 0 && forced <= 1 ? forced : (this.softwareGL ? 0.5 : 1);
+            // March step floor in pixels: coarser on a software renderer (a
+            // forced ?glscale= keeps the GPU quality, for captures).
+            this.stepPx = (forced > 0 && forced <= 1) || !this.softwareGL ? 1.25 : 2.5;
         } catch { /* keep 1 */ }
         if (this.gl) this._initGl();
         this._wireInput();
@@ -843,7 +1006,7 @@ export class HeliosphereView {
         gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
         this.u = {};
         for (const name of ['u_res', 'u_camPos', 'u_camRight', 'u_camUp', 'u_camFwd',
-            'u_tanHalfFov', 'u_ropeCount', 'u_bScale',
+            'u_tanHalfFov', 'u_ropeCount', 'u_bScale', 'u_stepPx',
             'u_eDir', 'u_eP', 'u_nHat', 'u_dAu', 'u_sigApexAu', 'u_tPerAu',
             'u_bAxis', 'u_hand', 'u_profile',
             'u_frontC', 'u_rearC', 'u_pancakeA', 'u_axisK', 'u_sunR', 'u_sunL0', 'u_arCount', 'u_arLead', 'u_arFoll', 'u_arSize', 'u_arHeat', 'u_arFlash', 'u_erodeF', 'u_erodeR', 'u_shK', 'u_shEta', 'u_shX', 'u_envLead', 'u_envDelta', 'u_envB', 'u_envNext']) {
@@ -1065,6 +1228,7 @@ export class HeliosphereView {
             gl.uniform1f(this.u.u_tanHalfFov, cam.tanHalfFov);
             gl.uniform1i(this.u.u_ropeCount, this.ropes.length);
             gl.uniform1f(this.u.u_bScale, bScale);
+            gl.uniform1f(this.u.u_stepPx, this.stepPx || 1.25);
             gl.uniform3fv(this.u.u_eDir, eDir);
             gl.uniform3fv(this.u.u_eP, eP);
             gl.uniform3fv(this.u.u_nHat, nHat);

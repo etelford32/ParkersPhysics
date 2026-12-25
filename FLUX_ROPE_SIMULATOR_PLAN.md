@@ -612,3 +612,24 @@ Owed, in order:
 5. Coronal holes / fast streams, filaments and far-side regions are not on
    the drawn Sun.
 
+### 2026-12-25 (third pass) — ropes drawn as surfaces; the AAA plan
+
+Owner direction: keep going on the drawings; plan AAA analysis and visuals.
+The plan is `FLUX_ROPE_AAA_PLAN.md` (two tracks, an order, reference
+frames). Built in this pass (its step V1):
+
+- The shader finds each rope's surfaces by bisection instead of sampling
+  the interior at fixed jumps, and shades them as tubes: sunlight wrapped
+  round the tube, a grazing rim, front and far faces, a soft silhouette.
+- **Field lines on the skin** — χ = φ − hand·T·l, the kernel's field in its
+  straight-tube form. Held to `kernel.fieldAt` in `tests/flux-rope-axis.mjs`
+  §6: slip ≤ 7 % on the circle, up to 33 % on a 35° rope's nose (tube radius
+  ÷ bend radius). Removing that slip is plan step V4.
+- Ropes fade out between 1.5 and 2.6 AU; a hashed star field; an on-page
+  key (`#frl-key`).
+- `scripts/capture-flux-rope.mjs` writes the reference frames.
+
+Measured (SwiftShader, 1440×900, six ropes, 0.5 resolution): 0.31 s/frame at
++30 h, 0.68 s at +70 h, 1.29 s at +110 h. At full resolution with the GPU
+step: 0.66 s and 2.5 s at +30 / +70 h. Unmeasured on a GPU.
+

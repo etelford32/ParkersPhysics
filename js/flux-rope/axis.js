@@ -47,3 +47,35 @@ export function axisCurve(frame, d, halfDeg, psi) {
     const n1 = [0, 1, 2].map((j) => frame.eDir[j] * dw - frame.eP[j] * du);
     return { p: pt, t, n1 };
 }
+
+/** Axis arc length from the Sun-side foot (ψ = 0) to ψ, in the units of
+ *  `d`: (d/2)·ψ on the circle, d·E(ψ/2 | 1 − 1/k²) on a §23 axis — by the
+ *  SAME 8-interval Simpson rule the view's shader uses (`axisArc` in
+ *  view.js), so the drawn field lines and this twin are one function. */
+export function axisArc(d, halfDeg, psi) {
+    const k = axisK(halfDeg);
+    if (k === 1) return 0.5 * d * psi;
+    const m = 1 - 1 / (k * k);
+    const hx = 0.5 * psi / 8;
+    const f = (x) => Math.sqrt(Math.max(1 - m * Math.sin(x) ** 2, 0));
+    let acc = f(0) + f(0.5 * psi);
+    for (let i = 1; i < 8; i++) acc += (i % 2 ? 4 : 2) * f(hx * i);
+    return d * acc * hx / 3;
+}
+
+/**
+ * The view's field-line coordinate on a Gold–Hoyle rope's skin (twin of
+ * `ropeSkin` in view.js): χ = φ − hand·T·l, constant along the model's own
+ * field in its local-cylinder form. φ is the poloidal angle of p about the
+ * axis point at ψ, from e1 = n̂ × t̂ toward n̂; l the axis arc length;
+ * T = `twistPerLen` [rad per unit of d]. → { chi, phi, l }
+ */
+export function skinLineCoord(frame, d, halfDeg, twistPerLen, hand, p, psi) {
+    const ax = axisCurve(frame, d, halfDeg, psi);
+    const r = [0, 1, 2].map((j) => p[j] - ax.p[j]);
+    const e2 = frame.nHat, e1 = ax.n1.map((v) => -v);   // n̂ × t̂ = −(t̂ × n̂)
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const phi = Math.atan2(dot(r, e2), dot(r, e1));
+    const l = axisArc(d, halfDeg, psi);
+    return { chi: phi - hand * twistPerLen * l, phi, l };
+}

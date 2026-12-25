@@ -123,4 +123,70 @@ for (const rope of [{ lonDeg: 14, latDeg: -9, tiltDeg: 37, axisHalfDeg: 32 }, { 
     check('stability: more twist per length when narrow', c.efolds > a.efolds, `${c.efolds} vs ${a.efolds}`);
 }
 
+// 6 ── the field lines drawn on the rope's skin follow the kernel's field
+{
+    const { axisArc, skinLineCoord } = await import('../js/flux-rope/axis.js');
+    // Simpson-8 arc length (the shader's rule) against fine quadrature.
+    for (const a of [20, 35, 60]) {
+        const k = 90 / a, m = 1 - 1 / (k * k);
+        for (const psi of [0.7, Math.PI, 5.1]) {
+            let q = 0; const N = 4000;
+            for (let i = 0; i < N; i++) { const x = (i + 0.5) * 0.5 * psi / N; q += Math.sqrt(1 - m * Math.sin(x) ** 2) * 0.5 * psi / N; }
+            check(`arc length α=${a} ψ=${psi.toFixed(1)}`, Math.abs(axisArc(1, a, psi) - q) < 4e-3 * q, `${axisArc(1, a, psi)} vs ${q}`);
+        }
+    }
+    check('arc length: whole axis = π·d·ℓ', Math.abs(axisArc(1, 35, 2 * Math.PI) - Math.PI * axisLengthFactor(35)) < 4e-3);
+    const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    const src = readFileSync(new URL('../js/flux-rope/view.js', import.meta.url), 'utf8');
+    check('shader: χ = φ − hand·T·l', /float chi = nl \* \(phi - u_hand\[r\] \* u_tPerAu\[r\] \* l\);/.test(src));
+    check('shader: φ from e1 = n̂ × t̂ toward n̂', /vec3 e1 = cross\(e2, tHat\);\s*float phi = atan\(dot\(rHat, e2\), dot\(rHat, e1\)\);/.test(src));
+    let worst = 0, worstFlip = Infinity;
+    for (const rope of [{ lonDeg: 10, latDeg: -6, tiltDeg: 25, handedness: 1 }, { lonDeg: -20, latDeg: 8, tiltDeg: -50, handedness: -1, axisHalfDeg: 35 }]) {
+        kernel.setRopes([{ ...rope, v0Kms: 900, twistTurns: 6 }]);
+        const tS = 2.0 * 86400, half = rope.axisHalfDeg ?? 90;
+        const d = kernel.apexKmAt(0, tS), sigA = kernel.sigmaApexKmAt(0, tS);
+        const frame = ropeFrame(rope.lonDeg, rope.latDeg, rope.tiltDeg);
+        const T = 2 * 6 / (d * axisLengthFactor(half));
+        // nearest axis parameter of a point (dense scan + refinement; independent of the shader's solve)
+        const nearest = (p, guess) => {
+            let lo = guess - 0.2, hi = guess + 0.2;
+            for (let it = 0; it < 60; it++) {
+                const a1 = lo + (hi - lo) * 0.382, a2 = lo + (hi - lo) * 0.618;
+                const f = (q) => { const c = axisCurve(frame, d, half, q).p; return (c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2 + (c[2] - p[2]) ** 2; };
+                if (f(a1) < f(a2)) hi = a2; else lo = a1;
+            }
+            return 0.5 * (lo + hi);
+        };
+        for (const psi of [Math.PI - 0.5, Math.PI, Math.PI + 0.4]) for (const phi of [0.3, 1.9, -2.2]) {
+            const ax = axisCurve(frame, d, half, psi);
+            const sig = sigA * Math.sin(psi / 2) ** 2, s = 0.6 * sig;
+            const e1 = ax.n1.map((v) => -v), e2 = frame.nHat;
+            const p = [0, 1, 2].map((j) => ax.p[j] + s * (Math.cos(phi) * e1[j] + Math.sin(phi) * e2[j]));
+            const B = kernel.fieldAt(tS, ...p);
+            check('probe is inside the rope', B.inside);
+            const bn = Math.hypot(B.bx, B.by, B.bz), bh = [B.bx / bn, B.by / bn, B.bz / bn];
+            const del = 0.02 * s;
+            const along = (hand) => {
+                const pp = p.map((v, j) => v + del * bh[j]), pm = p.map((v, j) => v - del * bh[j]);
+                const cp = skinLineCoord(frame, d, half, T, hand, pp, nearest(pp, psi)).chi;
+                const cm = skinLineCoord(frame, d, half, T, hand, pm, nearest(pm, psi)).chi;
+                let dc = cp - cm; dc -= 2 * Math.PI * Math.round(dc / (2 * Math.PI));
+                return Math.abs(dc) / (2 * del / s);           // ÷ the change a step straight round the tube makes
+            };
+            // The coordinate is the kernel's field in its STRAIGHT-tube form: on a
+            // bent axis a line at radius s slips by about s ÷ the bend radius
+            // (nose radius d/2 on the circle, d/(1 + k²) on a §23 axis).
+            const kk = 90 / half, bend = half < 90 ? d / (1 + kk * kk) : d / 2;
+            const slip = along(rope.handedness);
+            check('slip is bounded by the bend term', slip < 1.0 * s / bend + 0.03, `${slip} vs s/R ${s / bend}`);
+            worst = Math.max(worst, slip);
+            worstFlip = Math.min(worstFlip, along(-rope.handedness));
+            check('B is tangent to the tube', Math.abs(dot(bh, [0, 1, 2].map((j) => (p[j] - ax.p[j]) / s))) < 0.05);
+        }
+    }
+    check('skin lines follow the kernel field', worst < 0.4, `${worst}`);
+    check('control: the other handedness crosses the field', worstFlip > 0.5, `${worstFlip}`);
+    console.log(`MEASURE skin_line_slip ${worst.toFixed(4)}`);
+}
+
 console.log(`flux-rope-axis: all ${n} checks passed`);

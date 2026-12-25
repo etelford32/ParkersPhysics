@@ -150,6 +150,7 @@ export const DEV_LOG = [
       highlights: [
           'The Sun in the view is now a body that turns with the clock. Sunspot regions cross it at the rate for their latitude, glow with their CME odds, and each has a spoke pointing where a CME leaving it at that moment would go. “Sun close-up” moves the camera in.',
           'Each rope now has the width its CME was catalogued with: its two legs leave the Sun at that half-angle. Before, every rope was a full circle through the Sun whose legs left at 90°, so a narrow CME was drawn as wide as a halo. A switch brings the older shape back.',
+          'Ropes are now drawn as solid, lit tubes with the model’s field lines wound round them, so the twist and handedness of each rope can be read off the picture. Edges are smooth where they used to be stair-stepped.',
           'Press “Play the next 3 days” to watch predicted ropes leave the Sun and interact with the ones already in flight. Each is launched from where its region will have rotated to, and is tagged “predicted”.',
           'One drawn future is a picture, not a forecast. “Another possible future” draws again, and the odds over 200 sampled futures now join the headline chance of an Earth hit.',
           'The predicted half and the new rope width are new and have not been scored against what happened. The page says so, shows the catalogued CMEs’ odds separately, and the scored daily forecast still uses the older shape. If the active-region feed is down, no predicted rope is drawn.',
