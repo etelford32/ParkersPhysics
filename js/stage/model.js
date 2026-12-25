@@ -404,7 +404,10 @@ export function stationDefs(mix = 0) {
     const e = EARTH_S;
     return [
         { id: 'solar-watch', title: 'Solar Watch',
-          pos: [0.55, -0.85, 0.4], target: [0, 0, 0], minD: 0.35, maxD: 2.5 },
+          // 19° off the Sun–Earth line, on Earth's side: the hemisphere the
+          // SDO frames cover faces the camera (the old pose stood 57° off
+          // and showed mostly ground no instrument sees).
+          pos: [0.50, -0.15, 0.10], target: [0, 0, 0], minD: 0.2, maxD: 2.5 },
         { id: 'corridor', title: 'Corridor',
           pos: [e * 0.48, -3.1, 1.25], target: [e * 0.46, 0, 0], minD: 1.2, maxD: 6.5 },
         { id: 'l1-approach', title: 'L1 Approach',
@@ -704,10 +707,17 @@ export function imfSector(bx, by) {
  * move the cut; grid clustering with 4-neighbor flood; off-disk pixels
  * (the black frame corners) are excluded BEFORE the mean.
  * @param {{width, height, data}} img  RGBA bytes (ImageData-like)
+ * @param {object} [opt]
+ * @param {{cx:number, cy:number, r:number}} [opt.geom]  the disc in the frame,
+ *        as fractions (sun-observed measureDisk / resolveDiskGeometry). The
+ *        default is a disc filling the frame — NOT what SDO publishes (an
+ *        AIA disc is 0.39 of the frame, so the default read the off-limb sky
+ *        as disc and placed holes 20 % too far out): pass the measured one.
  * @returns {Array<{lonDeg, latDeg, areaFrac}>} east-positive Stonyhurst
  */
 export function detectCoronalHoles(img,
-    { grid = 32, thresh = 0.45, minFrac = 0.01, diskR = 0.9 } = {}) {
+    { grid = 32, thresh = 0.45, minFrac = 0.01, diskR = 0.9,
+      geom = { cx: 0.5, cy: 0.5, r: 0.485 } } = {}) {
     if (!img?.data || !img.width || !img.height) return [];
     const { width: w, height: h, data } = img;
     const lum = new Float32Array(grid * grid);
@@ -716,7 +726,7 @@ export function detectCoronalHoles(img,
     for (let gy = 0; gy < grid; gy++) {
         for (let gx = 0; gx < grid; gx++) {
             const u = (gx + 0.5) / grid, v = (gy + 0.5) / grid;
-            const r = Math.hypot(u - 0.5, v - 0.5) / 0.485;
+            const r = Math.hypot(u - geom.cx, v - geom.cy) / geom.r;
             if (r > diskR) continue;
             // Mean over the cell's pixel block.
             const x0 = Math.floor(u * w - w / grid / 2), x1 = x0 + Math.ceil(w / grid);
@@ -763,8 +773,8 @@ export function detectCoronalHoles(img,
         if (areaFrac < minFrac) continue;
         // Inverse orthographic at the centroid: image u→ −y (east left),
         // row v→ −z (north up).
-        const ySol = (0.5 - su / cells) / 0.485;
-        const zSol = (0.5 - sv / cells) / 0.485;
+        const ySol = (geom.cx - su / cells) / geom.r;
+        const zSol = (geom.cy - sv / cells) / geom.r;
         const latDeg = Math.asin(Math.min(1, Math.max(-1, zSol))) / DEG;
         const x = Math.sqrt(Math.max(1e-6, 1 - ySol * ySol - zSol * zSol));
         const lonDeg = Math.atan2(ySol, x) / DEG;      // east POSITIVE
