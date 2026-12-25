@@ -266,6 +266,10 @@ vec3 galaxyDiscVolume(vec3 ro, vec3 rd, float jit, int thinSteps, int coreSteps,
             float disc, bar, oldArm, young, dust, hii;
             gdPlane(x.xz, disc, bar, oldArm, young, dust, hii);
             float ay = abs(x.y);
+            // the march stops at thinHalf: taper to it, or a camera inside the
+            // disc sees that bound as a hard horizon line (costs the old disc's
+            // far tail, ~10 % of its face-on light)
+            float cut = 1.0 - smoothstep(${f(0.62 * V.thinHalf)}, ${f(V.thinHalf)}, ay);
             vec3 e = (disc + oldArm) * exp(-ay / ${f(V.old)}) / ${f(2 * V.old)} * GD_OLD
                    + young * exp(-ay / ${f(V.young)}) / ${f(2 * V.young)} * GD_YOUNG
                    + knotW * hii * exp(-ay / ${f(V.hii)}) / ${f(2 * V.hii)} * GD_HII;
@@ -275,7 +279,7 @@ vec3 galaxyDiscVolume(vec3 ro, vec3 rd, float jit, int thinSteps, int coreSteps,
             float yd = x.y / ${f(V.dust)};
             float k = dustK * tau * exp(-yd * yd) / ${f(V.dust * Math.sqrt(Math.PI))} * ds;
             float dT = exp(-k);
-            col += T * e * ds * (k > 1.0e-4 ? (1.0 - dT) / k : 1.0);
+            col += T * e * cut * ds * (k > 1.0e-4 ? (1.0 - dT) / k : 1.0);
             T *= dT;
         }
     } else { ta = t1; tb = t1; }
