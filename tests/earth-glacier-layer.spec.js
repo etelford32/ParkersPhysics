@@ -14,6 +14,9 @@
  *      spot is chosen by elementFromPoint, never a fixed offset that can land on the tip);
  *   4. the flowline dots MOVE between frames, and the flowline toggle hides them (and
  *      asking for flowlines switches the layer on);
+ *   6. ICE-SHEET FLOW (js/glacier-ice-sheets.js): off and unfetched at boot; on, the readout
+ *      under the pointer is the kernel's speed and the pixel is the key's colour for that
+ *      speed after the ACES output pass (layer off = the globe again); a missing map = error.
  *   5. NEGATIVE CONTROL: a missing summary turns the pip to error with the reason, draws
  *      nothing and throws nothing — never a quiet, healthy-looking empty layer.
  */
@@ -139,6 +142,82 @@ test.describe('EarthView glacier layer', () => {
         }));
         expect(s.pip).toMatch(/glacier archive unavailable: HTTP 404/);
         expect(s.drawn).toBe(0);
+        expect(errors).toEqual([]);
+    });
+    // ── Ice-sheet flow (js/glacier-ice-sheets.js) ────────────────────────────
+    const iceOn = (page, on = true) => page.evaluate((on) => {
+        const r = document.getElementById('lyr-rotate');
+        if (r) { r.checked = false; r.dispatchEvent(new Event('change', { bubbles: true })); }
+        const el = document.getElementById('lyr-ice-sheets'); el.checked = on; el.dispatchEvent(new Event('change', { bubbles: true }));
+    }, on);
+
+    test('ice-sheet flow: off and unfetched at boot; on, Antarctica is drawn and the readout is the kernel\'s speed', async ({ page }) => {
+        let fetched = 0;
+        page.on('request', req => { if (req.url().includes('/data/glaciers/icesheets/')) fetched++; });
+        const { errors } = await boot(page, { url: '/earth.html?at=-78,95,7000' });
+        await expect(page.locator('#lyr-ice-sheets')).not.toBeChecked();
+        await page.waitForTimeout(1500);
+        expect(fetched, 'nothing of the flow maps is fetched before the first enable').toBe(0);
+        expect(await page.evaluate(() => window.__evIceSheets().status)).toBe('off');
+        // a point of measured ice near the middle of the canvas, found with the layer's own sampler after it loads
+        await iceOn(page);
+        await page.waitForFunction(() => window.__evIceSheets().status === 'loaded', null, { timeout: 60_000 });
+        await expect(page.locator('#ice-sheets-count')).toHaveText('2 sheets');
+        await page.waitForTimeout(2500);
+        const probe = await page.evaluate(() => {
+            const c = document.getElementById('c'), r = c.getBoundingClientRect(), E = window.__evIceSheets();
+            for (let dy = -120; dy <= 120; dy += 20) for (let dx = -200; dx <= 200; dx += 20) {
+                const x = r.left + r.width / 2 + dx, y = r.top + r.height / 2 + dy;
+                if (document.elementFromPoint(x, y) !== c) continue;
+                const h = E.at(x, y);
+                if (h && h.sheet === 'antarctica' && Number.isFinite(h.v) && h.v < 30) return { x, y, v: h.v, kernel: E.layer.sample(h.lat, h.lon).v, lat: h.lat };
+            }
+            return null;
+        });
+        expect(probe, 'slow measured Antarctic ice is under the view').not.toBeNull();
+        expect(probe.v).toBe(probe.kernel);
+        expect(probe.lat).toBeLessThan(-65);
+        // hover: the readout names the sheet and a speed
+        await page.mouse.move(probe.x + 3, probe.y + 3); await page.mouse.move(probe.x, probe.y);
+        await expect(page.locator('#ice-tip')).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator('#ice-tip-name')).toHaveText('Antarctic Ice Sheet');
+        await expect(page.locator('#ice-tip-speed')).toContainText('m/yr');
+        // round the pole the readout is the MODEL's and says so; with the model off it carries none (control)
+        const pole = await page.evaluate(() => { const L = window.__evIceSheets().layer, a = L.sample(-89.6, 20); L.setModel(false); const b = L.sample(-89.6, 20); L.setModel(true);
+            return { v: a.v, mv: a.model?.v, method: a.model?.text.method, gap: a.gap, off: b.model }; });
+        expect(Number.isNaN(pole.v)).toBe(true); expect(pole.gap).toBe(true);
+        expect(pole.mv).toBeGreaterThan(1); expect(pole.mv).toBeLessThan(100); expect(pole.method).toContain('Modelled, not measured');
+        expect(pole.off).toBeNull();
+        // drawn: the pixel changes when the layer is switched off (NEGATIVE CONTROL: off = the globe's own map)
+        await page.mouse.move(5, 5);
+        const mean = async () => page.evaluate(async ([x, y]) => {
+            const c = document.getElementById('c'), r = c.getBoundingClientRect(), k = c.width / r.width;
+            const off = document.createElement('canvas'); off.width = c.width; off.height = c.height;
+            await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => { off.getContext('2d').drawImage(c, 0, 0); res(); })));
+            const d = off.getContext('2d').getImageData(Math.round((x - r.left) * k) - 3, Math.round((y - r.top) * k) - 3, 7, 7).data; let R = 0, G = 0, B = 0;
+            for (let i = 0; i < d.length; i += 4) { R += d[i]; G += d[i + 1]; B += d[i + 2]; }
+            return [R, G, B].map(v => v / (d.length / 4));
+        }, [probe.x, probe.y]);
+        const on = await mean();
+        await iceOn(page, false);
+        await page.waitForTimeout(800);
+        const off = await mean();
+        console.log('EV ICE PIXEL', JSON.stringify({ on, off, v: probe.v }));
+        // the pixel on screen is the KEY's colour for that speed: the layer's colours survive the ACES output pass
+        const want = await page.evaluate(async (v) => { const m = await import('./js/glacier-ice-sheets.js'); return m.iceRampColor(m.rampPos(v)); }, probe.v);
+        expect(Math.max(...on.map((c, i) => Math.abs(c - want[i]))), `drawn ${on.map(Math.round)} vs the key's ${want.map(Math.round)}`).toBeLessThan(28);
+        expect(Math.abs(on[0] - off[0]) + Math.abs(on[1] - off[1]) + Math.abs(on[2] - off[2]), 'layer off: the pixel is the globe again').toBeGreaterThan(25);
+        await expect(page.locator('#ice-tip')).toBeHidden();
+        expect(errors).toEqual([]);
+    });
+
+    test('NEGATIVE CONTROL: a missing ice-sheet flow map turns the pip to error and draws nothing', async ({ page }) => {
+        await page.route('**/data/glaciers/icesheets/index.json', r => r.fulfill({ status: 404, body: 'gone' }));
+        const { errors } = await boot(page);
+        await iceOn(page);
+        await page.waitForFunction(() => window.__evIceSheets().status === 'error', null, { timeout: 60_000 });
+        await expect(page.locator('#ice-sheets-count')).toHaveText('error');
+        expect(await page.evaluate(() => window.__evIceSheets().layer.group.children.length)).toBe(0);
         expect(errors).toEqual([]);
     });
 });
