@@ -191,6 +191,7 @@ export function drawScenario(sources, { nowMs, horizonH = HORIZON_H, seed = 1 } 
                     sp.medianKms * Math.exp(sp.sigLn * z)));
                 // Flare → 21.5 R☉ crossing: the kernel's t = 0 (the outlook's rule).
                 const launchMs = t + (20.5 * RSUN_KM / v) * 1000;
+                const lonDeg = Math.round(pos.lonDeg * 10) / 10;
                 out.push({
                     id: `pred-${seed}-${s.region}-${band}-${n}`,
                     predicted: true,
@@ -200,9 +201,11 @@ export function drawScenario(sources, { nowMs, horizonH = HORIZON_H, seed = 1 } 
                     timeIso: new Date(launchMs).toISOString(),
                     speedKms: Math.round(v),
                     latDeg: pos.latDeg,
-                    lonDeg: Math.round(pos.lonDeg * 10) / 10,
+                    lonDeg,
                     halfAngleDeg: HALF_ANGLE_DEG,
-                    earthDirected: earthDirectedAt(pos.latDeg, pos.lonDeg),
+                    // From the RECORDED direction (0.1°), so an event's flag
+                    // and its own numbers cannot disagree on the cone's edge.
+                    earthDirected: earthDirectedAt(pos.latDeg, lonDeg),
                     note: `predicted · AR ${s.region} · ${band}-class`,
                 });
             }

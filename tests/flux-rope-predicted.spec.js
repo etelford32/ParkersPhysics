@@ -93,9 +93,12 @@ test.describe('solar flux rope simulator: predicted eruptions + the rotating Sun
         // it is today by ~13°/day × the lead time (never today's longitude).
         const today = { 4901: -25, 4902: 5 };
         for (const c of pred) {
-            const days = (c.flareMs - new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z').getTime()) / 86400e3;
+            // A report's positions are valid at 24:00 UT of its observed_date
+            // (hero-sun-model REPORT_VALID_H, measured 2026-12-24), so a flare
+            // earlier today sits EAST of the reported longitude.
+            const days = (c.flareMs - new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z').getTime()) / 86400e3 - 1;
             const drift = c.lon - today[c.region];
-            expect(Math.abs(drift - 13.1 * days), `AR ${c.region}: ${drift.toFixed(1)}° in ${days.toFixed(2)} d`).toBeLessThan(0.6 + 0.4 * days);
+            expect(Math.abs(drift - 13.1 * days), `AR ${c.region}: ${drift.toFixed(1)}° in ${days.toFixed(2)} d`).toBeLessThan(0.6 + 0.4 * Math.abs(days));
         }
 
         // The outlook panel: rates, this future's events, the odds over futures.
