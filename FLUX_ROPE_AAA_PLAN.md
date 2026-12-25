@@ -29,8 +29,10 @@ Two bars, and the page has to clear both:
 | Sun | A body in the scene (8.6× true size): limb darkening, Carrington grid, schematic spot pairs, invented mottle. No observed disc. |
 | Wind | Uniform ambient speed. No streams, no Parker spiral drawn. |
 | Predicted eruptions | Seeded draws from SWPC flare odds; blended into the headline; NOT scored. |
-| Frame time | Software renderer, 1440×900, 6 ropes: 0.31 s at +30 h, 1.29 s at +110 h (half resolution). **Never measured on a GPU.** |
-| Verification | Mocked feeds + SwiftShader only. No real-GPU look, no live-feed look. |
+| Frame time | Software renderer, 1440×900, 6 ropes, half resolution: 0.35 s at +30 h, 0.81 s at +70 h after the stage grew to 528 px and the camera began framing the train tightly (0.19 / 0.47 s before, on the 420 px stage). Full resolution (`--hq`): 1.1 s / 3.1 s. **Never measured on a GPU.** |
+| Camera | Opens following the train; five named shots; a drag releases it (V7 first slice, 2026-12-25). |
+| Stage | Viewport-tall (528 px at 1440×900). Ropes wear an identity colour; predicted ropes are ghosted with dashed lines. |
+| Verification | Mocked feeds + SwiftShader only (full-resolution frames via `--hq`). No real-GPU look. The scoring cron HAS run against live DONKI + SWPC (dry run, database in memory). |
 
 The skin's field lines are the kernel's field in its straight-tube form:
 measured against `kernel.fieldAt`, they slip by ≤ 7 % on the §3 circle and by
@@ -166,7 +168,11 @@ skin field lines, soft silhouettes, far fade, star field.
   (`js/orrery-planets.js`), each a possible virtual spacecraft (A6).
 - Ensemble: replace the spaghetti of axis lines with an arrival-front band.
 
-**V7 — Camera and story.**
+**V7 — Camera and story.** *First slice built 2026-12-25:* `js/flux-rope/
+camera-shots.js` (PURE) — follow-the-train by default, Ride the lead rope,
+At Earth, From above, Sun close-up; eased flights; any hand on the stage
+releases the camera. Still to do: the directed "next 3 days" sequence and
+the hand-off to the magnetosphere view.
 - Named shots, one-shot flights (the page may start a flight, never hold
   the camera): Sun close-up, follow a rope's nose, Earth arrival, top-down.
 - "Play the next 3 days" as a directed sequence that cuts between them.
@@ -210,7 +216,7 @@ Mocked train of two live CMEs + predicted draws, 1440×900:
 5. A merged pair with its envelope (sandbox `merge-pair`).
 6. Phone, 390×844.
 
-`node scripts/capture-flux-rope.mjs --out <dir>` writes frames 1–3 with
+`node scripts/capture-flux-rope.mjs --out <dir> [--hq] [--shot nose]` writes frames 1–4 with
 mocked feeds and prints ms/frame and the renderer; frames 4–6 and an image
 baseline belong to step 1.
 

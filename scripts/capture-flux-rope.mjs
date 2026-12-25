@@ -7,7 +7,11 @@
  *
  *   node dev-server.mjs &                       # PORT=8000
  *   node scripts/capture-flux-rope.mjs --out <dir> [--base http://localhost:8000]
- *        [--hours 30,70,110] [--query '?glscale=1'] [--sun] [--slow]
+ *        [--hours 30,70,110] [--shot train|nose|earth|top|sun] [--hq] [--query '?glscale=1'] [--sun] [--slow]
+ *
+ * --hq boots at the page's own setting and THEN switches the raymarch to full
+ * resolution and the GPU step floor (view.setQuality) — what a GPU draws,
+ * at seconds per frame on a software renderer.
  *
  * --query '?glscale=1' forces full resolution and the GPU step size on a
  * software renderer (seconds per frame: add --slow). Run with the proxy
@@ -20,7 +24,8 @@ if (!OUT || OUT === true) { console.error('usage: capture-flux-rope.mjs --out <d
 const BASE = arg('base', 'http://localhost:8000');
 const hs = String(arg('hours', '30,70,110')).split(',').map(Number);
 const qs = arg('query', '') === true ? '' : arg('query', '');
-const SUN = arg('sun', false) === true, SLOW = arg('slow', false) === true;
+const SHOT = arg('shot', null);
+const SUN = arg('sun', false) === true, HQ = arg('hq', false) === true, SLOW = arg('slow', false) === true || HQ;
 const tag = 'frame';
 (await import('node:fs')).mkdirSync(OUT, { recursive: true });
 const now = Date.now(); const day = new Date(now).toISOString().slice(0, 10);
@@ -34,6 +39,7 @@ const cmes = [
 const b = await chromium.launch();
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
+page.setDefaultTimeout(HQ ? 300000 : 30000);
 page.on('pageerror', (e) => console.log('PAGEERR', String(e)));
 page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load|ERR_/.test(m.text())) console.log('CONSOLE', m.text().slice(0, 600)); });
 await page.addInitScript(() => { try { localStorage.setItem('pp_consent_v1', JSON.stringify({ strict: true, functional: true, analytics: false, ts: Date.now(), version: 1 })); } catch (e) {} });
@@ -45,15 +51,17 @@ await page.route('**/api/donki/**', (r) => r.fulfill({ contentType: 'application
 await page.goto(`${BASE}/flux-rope-live.html` + qs, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => /LIVE/.test(document.getElementById('frl-mode')?.textContent || ''), null, { timeout: 90000 });
 await page.waitForTimeout(4000);
+if (HQ) await page.evaluate(() => window.__frlSim.view().setQuality({ scale: 1, stepPx: 1.25 }));
 console.log('renderer:', await page.evaluate(() => { const c = document.createElement('canvas').getContext('webgl2'); const e = c?.getExtension('WEBGL_debug_renderer_info'); return e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown'; }));
 for (const h of hs) {
   await page.evaluate((hh) => { const play = document.getElementById('frl-play'); if (play.textContent.includes('❚')) play.click();
     const t = document.getElementById('frl-time'); t.value = hh; t.dispatchEvent(new Event('input')); }, h);
-  await page.waitForTimeout(SLOW ? 9000 : 1500);
+  if (SHOT && SHOT !== true) await page.evaluate((id) => window.__frlSim.takeShot(id), SHOT);
+  await page.waitForTimeout(SLOW ? 14000 : 3500);
   const ms = await page.evaluate(() => new Promise((res) => { let n = 0; const t0 = performance.now(); const f = () => { if (++n < 4) requestAnimationFrame(f); else res((performance.now() - t0) / 3); }; requestAnimationFrame(f); }));
   console.log(`+${h}h ms/frame`, ms.toFixed(0));
   const box = await page.evaluate(() => { const r = document.querySelector('.frl-stage').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
-  await page.screenshot({ path: `${OUT}/${tag}-${h}h.png`, clip: box, timeout: 120000 });
+  await page.screenshot({ path: `${OUT}/${tag}-${h}h${SHOT && SHOT !== true ? '-' + SHOT : ''}.png`, clip: box, timeout: 300000 });
 }
-if (SUN) { await page.click('#frl-cam-sun'); await page.waitForTimeout(3000); const box = await page.evaluate(() => { const r = document.querySelector('.frl-stage').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }); await page.screenshot({ path: `${OUT}/${tag}-sun.png`, clip: box, timeout: 120000 }); }
+if (SUN) { await page.click('#frl-cam-sun'); await page.waitForTimeout(SLOW ? 14000 : 5000); const box = await page.evaluate(() => { const r = document.querySelector('.frl-stage').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }); await page.screenshot({ path: `${OUT}/${tag}-sun.png`, clip: box, timeout: 300000 }); }
 await b.close();

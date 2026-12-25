@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'flux-rope-camera-shots', date: '2026-12-25', pr: null,
+      title: 'Solar Flux Rope Simulator: a camera that follows the ropes, and a bigger view', kind: 'improvement',
+      section: 'space-weather', icon: 'flux-rope',
+      summary: 'The 3-D view now fills most of the first screen and its camera keeps the Sun, Earth and every rope in the frame as the clock runs. Five camera buttons sit on the view: the whole train, riding ahead of the leading rope, standing at Earth, looking down from above, and a Sun close-up.',
+      highlights: [
+          'A pressed button follows the ropes until you drag or zoom; your hand always takes the camera. Double-click follows the train again.',
+          'Each rope’s field lines and rim now wear its own colour, so ropes that overlap can be told apart. Skin colour is still the field’s north–south direction.',
+          'Predicted ropes, which have not erupted, are drawn fainter with broken lines.',
+          'Pinch to zoom now works on touch screens.',
+      ],
+      links: [{ href: 'flux-rope-live.html' }] },
     { id: 'flux-rope-odds-record', date: '2026-12-25', pr: null,
       title: 'Solar Flux Rope Simulator: its odds are now locked every day and checked against what arrived', kind: 'improvement',
       section: 'space-weather', icon: 'flux-rope',
@@ -154,7 +165,7 @@ export const DEV_LOG = [
           'Until the record has something to say, the page keeps its warning that the predicted eruptions and the new shape are unscored.',
       ],
       links: [{ href: 'flux-rope-live.html' }] },
-    { id: 'solar-flux-rope-simulator', date: '2026-12-24', pr: null,
+    { id: 'solar-flux-rope-simulator', date: '2026-12-24', pr: 1130,
       title: 'Solar Flux Rope Simulator: the Sun now rotates, and launches the CMEs it may produce next', kind: 'improvement',
       section: 'space-weather', icon: 'flux-rope',
       summary: 'The Compounding Watch is now the Solar Flux Rope Simulator. Besides the CMEs already in flight, it shows the rotating Sun with today’s active regions and flies eruptions that have not happened yet, drawn from NOAA’s flare odds for each region.',

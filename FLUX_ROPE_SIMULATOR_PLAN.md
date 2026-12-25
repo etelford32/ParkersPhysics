@@ -645,3 +645,45 @@ ledger's L1 truth and `/api/flux-rope/odds-skill` scores them for the page's
 `tests/flux-rope-record.spec.js`. Nothing has resolved yet. The page still
 says the predicted half and the width are unscored, and must until a
 verdict exists.
+
+**Made functional the same day.** `scripts/flux-rope-odds-dryrun.mjs` runs the
+cron's own handler against the LIVE DONKI and SWPC feeds with the database in
+memory (2026-12-25 05:32 UT: 1.1 s; nothing Earth-directed in flight, 1.3 %
+from eruptions not yet seen) and the rows were checked against production's
+`cme_outlook_issues` columns and constraints. Measured there:
+`cme_arrival_forecasts.event_id` references `cme_events`, so a width-shadow
+row for a CME the ledger has not registered yet is left for the next run and
+counted (`unregistered`). `scripts/check-flux-rope-odds.mjs`
+(`checkOddsPayload`) is the production probe; it runs as a step of the
+existing `cme-ledger-daily.yml` (07:40 UT), not a new schedule.
+
+## 2026-12-25 (fifth pass) — camera shots, a taller stage, rope identity
+
+`FLUX_ROPE_AAA_PLAN.md` V7 (first slice). Judged on full-resolution frames
+(`scripts/capture-flux-rope.mjs --hq`, which boots at the page's cheap
+setting and then calls `view.setQuality`).
+
+- **`js/flux-rope/camera-shots.js` (PURE)** owns the camera: the basis and
+  projection (view.js imports them — one copy), `fitPose` (closed-form
+  distance for a fixed viewing direction, target re-centred), the five named
+  shots, and easing as an exact exponential in wall time.
+- **The page opens following the train**: Sun, Earth and every launched rope
+  (kernel axis points ± 1.15 σ, pulled in to 1.7 AU) stay in the frame as the
+  clock runs. A drag, wheel or pinch releases it; double-click follows again.
+  Shots: Whole train · Ride the lead rope · At Earth · From above · Sun
+  close-up, in a dock on the stage.
+- **The stage is viewport-tall** (`clamp(420px, 100vh − 372px, 780px)`): 528 px
+  at 1440×900 with the scrubber and the five headline tiles still on the
+  first screen.
+- **Identity and ghosts (display)**: each rope's rim and field lines lean
+  toward its own colour (`ROPE_TINTS`, the axis line's); a predicted rope is
+  drawn at half opacity with dashed lines. Opt-in per rope (`tint`, `ghost`
+  in `setRopes`) — the sandbox page is unchanged.
+- Pinch zoom on touch screens (the canvas had drag only).
+
+Gates: `node tests/flux-rope-camera-shots.mjs` (33 checks: 300 random scenes
+fitted tight and centred; the kernel's own train held at +6 … +110 h with the
+old fixed pose as the control; frame-rate-independent easing with a
+per-frame fraction as the control) and `tests/flux-rope-camera.spec.js`
+(follow, release by drag and by wheel, one-shot flight, double-click, ghosts
+with predictions off as the control).

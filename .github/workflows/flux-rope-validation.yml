@@ -129,6 +129,7 @@ jobs:
           node tests/cme-outlook.mjs
           node tests/eruption-forecast.mjs
           node tests/flux-rope-axis.mjs
+          node tests/flux-rope-camera-shots.mjs
           node tests/cme-outlook-strip.mjs
           node tests/cme-outlook-cron.mjs
           node tests/flux-rope-page-odds.mjs

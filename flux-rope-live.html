@@ -84,9 +84,22 @@ body {
 .frl-panel h2 { font-size:.78rem; letter-spacing:.1em; text-transform:uppercase; color:#8b94ad; margin-bottom:8px; }
 .frl-panel + .frl-panel { margin-top:12px; }
 
-.frl-stage { position:relative; height:420px; border-radius:12px; overflow:hidden; border:1px solid rgba(90,110,160,.22); background:#04021a; }
+.frl-stage { position:relative; height:clamp(420px, calc(100vh - 372px), 780px); border-radius:12px; overflow:hidden; border:1px solid rgba(90,110,160,.22); background:#04021a; }
 .frl-stage canvas { position:absolute; inset:0; width:100%; height:100%; }
 #frl-overlay { pointer-events:none; }
+/* Camera shots: a dock on the stage. A FOLLOW shot stays pressed until the
+   reader drags or zooms (the view releases it and says so). */
+.frl-shots { position:absolute; right:10px; bottom:10px; display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; max-width:calc(100% - 20px); }
+.frl-shots button {
+    font:inherit; font-size:.7rem; padding:5px 10px; border-radius:999px; cursor:pointer;
+    color:#cdd5e4; background:rgba(8,10,28,.72); border:1px solid rgba(120,140,190,.32);
+    backdrop-filter:blur(6px);
+}
+.frl-shots button:hover { border-color:rgba(160,190,255,.6); color:#fff; }
+.frl-shots button[aria-pressed="true"] { color:#0b1020; background:#ffb454; border-color:#ffb454; font-weight:600; }
+.frl-shots button:disabled { opacity:.4; cursor:default; }
+.frl-shots[hidden] { display:none; }
+@media (pointer:coarse) { .frl-shots button { padding:9px 13px; font-size:.76rem; } }
 .frl-hud {
     position:absolute; top:10px; left:12px; display:flex; gap:8px; flex-wrap:wrap;
     font-size:.72rem; color:#cdd5e4;
@@ -212,6 +225,7 @@ body {
                 <span>fastest <b id="frl-hud-v">—</b></span>
                 <span id="frl-hud-status">initializing…</span>
             </div>
+            <div class="frl-shots" id="frl-shots" role="group" aria-label="Camera"></div>
         </div>
         <div class="frl-scrub">
             <button id="frl-play" type="button">❚❚</button>
@@ -240,8 +254,6 @@ body {
         </div>
         <div class="frl-predbar">
             <label title="Each rope's legs leave the Sun at the catalogued half-angle (spec §23). Off: the older circle through the Sun, whose legs leave at 90° — the shape the scored daily forecast uses."><input type="checkbox" id="frl-width" style="accent-color:#ffb454;"> rope width from the catalogue</label>
-            <button id="frl-cam-sun" type="button" title="Move the camera to the Sun">☉ Sun close-up</button>
-            <button id="frl-cam-all" type="button" title="Move the camera back to the whole train">Whole train</button>
             <span class="frl-fine" id="frl-shape-note" style="margin:0;"></span>
         </div>
         <p class="frl-fine" id="frl-key" style="margin:8px 0 0;">
@@ -249,8 +261,11 @@ body {
             <span style="color:#f26a4b;">red = southward</span>, <span style="color:#4fb4f2;">blue = northward</span>.
             The pale lines wound round each rope are the model's own field lines on its surface: how tightly they wind is the
             rope's twist, and the way they wind is its handedness (on a tightly bent nose they are approximate).
+            Each rope's lines and rim lean toward its own colour (the colour of its axis line), so ropes can be told apart.
+            A rope drawn fainter with broken lines is <span style="color:#ff5cb8;">predicted</span>: it has not erupted.
             A faint shell ahead of a rope is its shock and sheath. The shading that makes a rope look like a tube is display,
-            and ropes fade out beyond 1.5 AU.
+            and ropes fade out beyond 1.5 AU. The camera buttons on the view move the camera; a pressed one follows
+            the ropes as the clock runs until you drag or zoom.
         </p>
         <p id="frl-assim-status"></p>
         <div id="frl-t3d"></div>
@@ -414,7 +429,8 @@ body {
 <script type="module">
 import { loadFluxRopeKernel, ROPE_DEFAULTS, SPREAD_DEFAULTS, INTERACTION_DEFAULTS } from './js/flux-rope-kernel.js';
 import { GANNON_FIT } from './js/flux-rope-presets.js';
-import { HeliosphereView, envelopeProbe } from './js/flux-rope/view.js';
+import { HeliosphereView, envelopeProbe, ROPE_TINTS } from './js/flux-rope/view.js';
+import { SHOTS, shotPose } from './js/flux-rope/camera-shots.js';
 import { drawBzChart, drawArrivalHist, drawTrainMap } from './js/flux-rope/charts.js';
 import { fromReplayBundle } from './js/solar-wind-driver.js';
 import { ensembleEfolds, summarizeStability, EFOLD_NONLINEAR, assessTrain, kinkMargin, kinkGrowth, MODE_NAMES } from './js/flux-rope-stability.js';
@@ -788,6 +804,9 @@ function recompute() {
     kernel.setSpreads(state.spreads);
     view.setRopes(state.ropes.map((r, i) => ({
         ...r, wKms: kernel.ropeWEffKms(i), gammaPerKm: kernel.ropeGammaEff(i),
+        // Display: the rope's identity colour (its median axis line wears
+        // the same one) and a ghosted, dashed skin for a PREDICTED rope.
+        tint: ROPE_TINTS[i % ROPE_TINTS.length], ghost: state.predIdx.has(i),
     })));
     state.det = kernel.series(GRID.t0S, GRID.dtS, GRID.n);
     const t0 = performance.now();
@@ -1659,9 +1678,56 @@ $('frl-width').addEventListener('change', () => {
     refreshPredOdds();
     shapeNote();
 });
-$('frl-cam-sun').addEventListener('click', () => view.setCamera({ target: [0, 0, 0], dist: 0.34, yaw: -0.12, pitch: 0.22 }));
-$('frl-cam-all').addEventListener('click', () => view.setCamera({ target: [0.5, 0, 0.02], dist: 2.1, yaw: -0.35, pitch: 0.95 }));
+// ── Camera shots (js/flux-rope/camera-shots.js is the geometry) ───────────
+// The page STARTS a flight or a follow shot; a drag, wheel or pinch on the
+// stage releases it (view.onCameraRelease) and the dock shows nothing held.
 view.minDist = 0.14;
+view.snapCamera = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const AXIS_PSI = [0.25, 0.5, 0.75, 0.9, 1].map((f) => f * Math.PI);
+/** What the shots frame at this instant: kernel axis points, in AU. */
+function shotScene() {
+    const tS = clock.simS();
+    const ropes = state.ropes.map((r, i) => {
+        const launched = tS > (r.launchOffsetS || 0);
+        if (!launched) return { launched: false };
+        const axis = AXIS_PSI.map((psi) => kernel.axisAt(i, tS, psi)?.p.map((v) => v / AU_KM)).filter(Boolean);
+        const apex = axis.at(-1);
+        if (!apex) return { launched: false };
+        const d = Math.hypot(...apex) || 1;
+        return { launched: true, axis, apex, dir: apex.map((v) => v / d), sigmaAu: kernel.sigmaApexKmAt(i, tS) / AU_KM };
+    });
+    const c = view.overlay;
+    return { ropes, sunRadiusAu: SUN_DISPLAY.radiusAu, aspect: c.width / Math.max(1, c.height), fovDeg: view.fovDeg };
+}
+const shotBtn = {};
+function paintShots() {
+    const held = view.cameraShot();
+    for (const sh of SHOTS) shotBtn[sh.id].setAttribute('aria-pressed', String(sh.follow && held === sh.id));
+    view.hintText = held && SHOTS.find((x) => x.id === held)?.follow
+        ? 'camera follows · drag or scroll to take it'
+        : 'drag to orbit · scroll or pinch to zoom · double-click to follow the train';
+}
+function takeShot(id) {
+    const sh = SHOTS.find((x) => x.id === id);
+    if (!sh) return;
+    if (sh.follow) view.follow(() => shotPose(id, shotScene()), { id });
+    else { const pose = shotPose(id, shotScene()); if (pose) view.flyTo(pose, { id }); }
+    state.shot = id;
+    paintShots();
+}
+for (const sh of SHOTS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = sh.label; b.title = sh.title; b.dataset.shot = sh.id;
+    if (sh.id === 'sun') b.id = 'frl-cam-sun';
+    if (sh.id === 'train') b.id = 'frl-cam-all';
+    b.addEventListener('click', () => takeShot(sh.id));
+    $('frl-shots').appendChild(b);
+    shotBtn[sh.id] = b;
+}
+view.onCameraRelease = () => { state.shot = null; paintShots(); };
+view.onCameraArrive = () => paintShots();
+view.onResetCamera = () => takeShot('train');
+takeShot('train');
 shapeNote();
 
 $('frl-pred').addEventListener('change', () => {
@@ -1810,6 +1876,8 @@ window.__frlSim = {
     ropes: () => state.ropes, predicted: () => [...state.predIdx], cursorH: () => state.cursorH,
     cmes: () => state.preset?.cmes ?? null,
     shapeWidth: () => SHAPE.width,
+    view: () => view,
+    shot: () => view.cameraShot(), shotScene: () => shotScene(), takeShot: (id) => takeShot(id),
     // The drawn Sun in stage CSS pixels: centre and radius (null off screen).
     sunPx: () => {
         const cam = view._camera(), c = view._project([0, 0, 0], cam);

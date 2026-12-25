@@ -139,7 +139,9 @@ test.describe('solar flux rope simulator: predicted eruptions + the rotating Sun
         await expect(page.locator('#frl-sun')).toHaveCount(0);
         await page.evaluate(() => { const play = document.getElementById('frl-play'); if (play.textContent.includes('❚')) play.click(); });
         await page.locator('#frl-cam-sun').click();
-        await page.waitForTimeout(1500);
+        // The camera FLIES there (eased on wall time); wait until it has arrived.
+        await page.waitForFunction(() => window.__frlSim.shot() === null, null, { timeout: 30_000 });
+        await page.waitForTimeout(800);
         const sun = await page.evaluate(() => window.__frlSim.sunPx());
         expect(sun.r).toBeGreaterThan(25);
         const px = await stagePixels(page, [[sun.x - 0.45 * sun.r, sun.y - 0.5 * sun.r], [sun.x + 3 * sun.r, sun.y - 2.2 * sun.r]]);

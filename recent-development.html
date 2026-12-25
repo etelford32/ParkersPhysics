@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 143 updates, logged sprint by sprint, last updated Dec 25, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Solar Flux Rope Simulator: its odds are now locked every day and checked against what arrived.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Solar Flux Rope Simulator: its odds are now locked every day and checked against what arrived.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 144 updates, logged sprint by sprint, last updated Dec 25, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Solar Flux Rope Simulator: a camera that follows the ropes, and a bigger view.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Solar Flux Rope Simulator: a camera that follows the ropes, and a bigger view.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>143</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 25, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>144</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 25, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>25</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>12</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>53</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>14</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="flux-rope-odds-record" data-kind="improvement" data-section="space-weather">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>25</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>12</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>54</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>14</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="flux-rope-camera-shots" data-kind="improvement" data-section="space-weather">
+  <div class="rd-entry-date"><time datetime="2026-12-25">Dec 25</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 2.8c0 4.6 10 5.6 10 9.2s-10 4.6-10 9.2"/><path d="M17 2.8c0 4.6-10 5.6-10 9.2s10 4.6 10 9.2"/><path d="M8.8 8h6.4M8.8 16h6.4"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-improvement">Improvement</span><span class="rd-section">Space Weather</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#flux-rope-camera-shots" class="rd-anchor" title="Link to this update">Solar Flux Rope Simulator: a camera that follows the ropes, and a bigger view</a></h3>
+    <p class="rd-entry-summary">The 3-D view now fills most of the first screen and its camera keeps the Sun, Earth and every rope in the frame as the clock runs. Five camera buttons sit on the view: the whole train, riding ahead of the leading rope, standing at Earth, looking down from above, and a Sun close-up.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(4)</span></summary><ul><li>A pressed button follows the ropes until you drag or zoom; your hand always takes the camera. Double-click follows the train again.</li><li>Each rope’s field lines and rim now wear its own colour, so ropes that overlap can be told apart. Skin colour is still the field’s north–south direction.</li><li>Predicted ropes, which have not erupted, are drawn fainter with broken lines.</li><li>Pinch to zoom now works on touch screens.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="flux-rope-live.html">Open Solar Flux Rope Simulator <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="flux-rope-odds-record" data-kind="improvement" data-section="space-weather">
   <div class="rd-entry-date"><time datetime="2026-12-25">Dec 25</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 2.8c0 4.6 10 5.6 10 9.2s-10 4.6-10 9.2"/><path d="M17 2.8c0 4.6-10 5.6-10 9.2s10 4.6 10 9.2"/><path d="M8.8 8h6.4M8.8 16h6.4"/></svg></div>
   <div class="rd-entry-body">
@@ -139,7 +149,7 @@
     <h3 class="rd-entry-title"><a href="#solar-flux-rope-simulator" class="rd-anchor" title="Link to this update">Solar Flux Rope Simulator: the Sun now rotates, and launches the CMEs it may produce next</a></h3>
     <p class="rd-entry-summary">The Compounding Watch is now the Solar Flux Rope Simulator. Besides the CMEs already in flight, it shows the rotating Sun with today’s active regions and flies eruptions that have not happened yet, drawn from NOAA’s flare odds for each region.</p>
     <details class="rd-details"><summary>What changed <span class="rd-dim">(7)</span></summary><ul><li>The Sun in the view is now a body that turns with the clock. Sunspot regions cross it at the rate for their latitude, glow with their CME odds, and each has a spoke pointing where a CME leaving it at that moment would go. “Sun close-up” moves the camera in.</li><li>Each rope now has the width its CME was catalogued with: its two legs leave the Sun at that half-angle. Before, every rope was a full circle through the Sun whose legs left at 90°, so a narrow CME was drawn as wide as a halo. A switch brings the older shape back.</li><li>Ropes are now drawn as solid, lit tubes with the model’s field lines wound round them, so the twist and handedness of each rope can be read off the picture. Edges are smooth where they used to be stair-stepped.</li><li>Press “Play the next 3 days” to watch predicted ropes leave the Sun and interact with the ones already in flight. Each is launched from where its region will have rotated to, and is tagged “predicted”.</li><li>One drawn future is a picture, not a forecast. “Another possible future” draws again, and the odds over 200 sampled futures now join the headline chance of an Earth hit.</li><li>The predicted half and the new rope width are new and have not been scored against what happened. The page says so, shows the catalogued CMEs’ odds separately, and the scored daily forecast still uses the older shape. If the active-region feed is down, no predicted rope is drawn.</li><li>The slider page for hand-fitting past storms, formerly the Flux Rope Simulator, is now the Flux Rope Sandbox Testing Lab.</li></ul></details>
-    <div class="rd-links"><a class="rd-open rd-open-primary" href="flux-rope-live.html">Open Solar Flux Rope Simulator <span aria-hidden="true">&rarr;</span></a><a class="rd-open" href="flux-rope.html">Open Flux Rope Sandbox Testing Lab <span aria-hidden="true">&rarr;</span></a></div>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="flux-rope-live.html">Open Solar Flux Rope Simulator <span aria-hidden="true">&rarr;</span></a><a class="rd-open" href="flux-rope.html">Open Flux Rope Sandbox Testing Lab <span aria-hidden="true">&rarr;</span></a><a class="rd-pr" href="https://github.com/etelford32/ParkersPhysics/pull/1130" target="_blank" rel="noopener" title="The pull request that shipped this">PR #1130</a></div>
   </div>
 </article><article class="rd-entry" id="space-weather-live-sun" data-kind="improvement" data-section="space-weather">
   <div class="rd-entry-date"><time datetime="2026-12-24">Dec 24</time></div>

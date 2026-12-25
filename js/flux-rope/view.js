@@ -49,6 +49,7 @@
 const AU_KM = 1.495978707e8;
 const RSUN_KM = 6.957e5;
 import { axisK, axisLengthFactor, axisCurve } from './axis.js';
+import { cameraBasis, projectPoint, easePose, poseClose, POSE_LIMITS } from './camera-shots.js';
 
 export const MAX_VIEW_ROPES = 6;
 /** Active regions the shader's Sun can carry (setSun). */
@@ -231,6 +232,7 @@ uniform float u_frontC[${MAX_VIEW_ROPES}];   // static §15 lobe [0, 0.6]
 uniform float u_rearC[${MAX_VIEW_ROPES}];    // LIVE §16 squeeze via fr_rear_c_at [0, 0.75]
 uniform float u_pancakeA[${MAX_VIEW_ROPES}]; // §18 aspect (1 = circular)
 uniform float u_axisK[${MAX_VIEW_ROPES}];   // §23 k = 90°/α (1 = the §3 circle)
+uniform vec4  u_style[${MAX_VIEW_ROPES}];  // DISPLAY: rgb = the rope's identity tint (0 = none), a = ghost (a PREDICTED rope)
 // The Sun as a body (setSun): DISPLAY radius [AU] (0 = the legacy point
 // glow), Carrington longitude of the central meridian, and up to
 // ${MAX_SUN_REGIONS} active regions as unit directions in this frame (leading and
@@ -786,7 +788,14 @@ void main() {
                 float facing = abs(dot(nrm, rd));
                 float sunLit = 0.5 + 0.5 * dot(nrm, -normalize(ph));
                 float fres = pow(1.0 - facing, 2.5);
-                vec3 c = base * (0.55 + 0.55 * sunLit) + vec3(0.55, 0.72, 0.95) * fres * 0.55;
+                // Identity (display): the rim and the field lines lean toward
+                // the rope's own colour — the one its chip and charts wear —
+                // so six nested ropes can be told apart. The SKIN stays Bz.
+                vec3 idc = u_style[r].rgb;
+                float hasId = step(0.01, idc.r + idc.g + idc.b);
+                float ghost = u_style[r].a;
+                vec3 rimCol = mix(vec3(0.55, 0.72, 0.95), idc * 1.25, 0.7 * hasId);
+                vec3 c = base * (0.55 + 0.55 * sunLit) + rimCol * fres * 0.6;
                 // §19.3: the reconnection front — where the peel has moved
                 // the boundary in, its new edge glows pink.
                 c += vec3(1.0, 0.45, 0.8) * clamp((1.0 - ct) * 6.0, 0.0, 1.0) * 0.5;
@@ -794,6 +803,10 @@ void main() {
                 c += vec3(1.0, 0.62, 0.25) * clamp(bs - 1.0, 0.0, 1.5) * 0.30;
                 // Field lines on the skin, in the rope's own polarity tint.
                 vec3 lineCol = mix(vec3(1.0, 0.86, 0.72), vec3(0.80, 0.95, 1.0), pol);
+                lineCol = mix(lineCol, mix(idc, vec3(1.0), 0.35), 0.6 * hasId);
+                // A PREDICTED rope has not erupted: its lines are broken
+                // into dashes along the axis and the whole tube is fainter.
+                lines *= mix(1.0, step(0.5, fract(ps * 11.0)), ghost);
                 c = mix(c, lineCol, 0.75 * lines);
                 float a = entering ? (0.30 + 0.34 * fres + 0.26 * lines)
                                    : (0.07 + 0.16 * fres + 0.20 * lines);
@@ -804,7 +817,7 @@ void main() {
                 a *= smoothstep(0.0, 1.5 * foot0, 2.0 * sgE * facing);
                 // Ropes far beyond Earth's orbit leave the picture (display).
                 a *= smoothstep(2.6, 1.5, length(ph));
-                a = min(a, 0.9) * (1.0 - alpha);
+                a = min(a, 0.9) * mix(1.0, 0.5, ghost) * (1.0 - alpha);
                 acc += c * a;
                 alpha += a;
                 hits++;
@@ -943,6 +956,9 @@ void main() {
 }
 `;
 
+/** ROPE_STROKES as linear rgb triples: a rope's identity tint (setRopes `tint`). */
+export const ROPE_TINTS = ROPE_STROKES.map((c) => c.match(/\d+/g).slice(0, 3).map((v) => Number(v) / 255));
+
 export class HeliosphereView {
     /**
      * @param {HTMLCanvasElement} glCanvas   shader layer (receives pointer input)
@@ -1009,71 +1025,116 @@ export class HeliosphereView {
             'u_tanHalfFov', 'u_ropeCount', 'u_bScale', 'u_stepPx',
             'u_eDir', 'u_eP', 'u_nHat', 'u_dAu', 'u_sigApexAu', 'u_tPerAu',
             'u_bAxis', 'u_hand', 'u_profile',
-            'u_frontC', 'u_rearC', 'u_pancakeA', 'u_axisK', 'u_sunR', 'u_sunL0', 'u_arCount', 'u_arLead', 'u_arFoll', 'u_arSize', 'u_arHeat', 'u_arFlash', 'u_erodeF', 'u_erodeR', 'u_shK', 'u_shEta', 'u_shX', 'u_envLead', 'u_envDelta', 'u_envB', 'u_envNext']) {
+            'u_frontC', 'u_rearC', 'u_pancakeA', 'u_axisK', 'u_style', 'u_sunR', 'u_sunL0', 'u_arCount', 'u_arLead', 'u_arFoll', 'u_arSize', 'u_arHeat', 'u_arFlash', 'u_erodeF', 'u_erodeR', 'u_shK', 'u_shEta', 'u_shX', 'u_envLead', 'u_envDelta', 'u_envB', 'u_envNext']) {
             this.u[name] = gl.getUniformLocation(prog, name);
         }
     }
 
     _wireInput() {
         const c = this.glCanvas;
-        let drag = null;
+        // Every pointer on the canvas, by id: one drags (orbit), two pinch
+        // (zoom). Any of them RELEASES a flight or a follow shot at once —
+        // the page may start a flight, the reader's hand always wins.
+        const pts = new Map();
+        let pinch = 0;
         c.style.cursor = 'grab';
+        c.style.touchAction = 'none';
+        const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
         c.addEventListener('pointerdown', (e) => {
-            drag = { x: e.clientX, y: e.clientY };
-            c.setPointerCapture(e.pointerId);
+            pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            try { c.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
             c.style.cursor = 'grabbing';
+            this._releaseCamera('drag');
+            if (pts.size === 2) pinch = spread();
         });
         c.addEventListener('pointermove', (e) => {
-            if (!drag) return;
-            this.cam.yaw -= (e.clientX - drag.x) * 0.006;
-            this.cam.pitch = Math.min(1.45, Math.max(-1.45, this.cam.pitch + (e.clientY - drag.y) * 0.006));
-            drag = { x: e.clientX, y: e.clientY };
+            const p = pts.get(e.pointerId);
+            if (!p) return;
+            if (pts.size === 1) {
+                this.cam.yaw -= (e.clientX - p.x) * 0.006;
+                this.cam.pitch = Math.min(POSE_LIMITS.maxPitch, Math.max(-POSE_LIMITS.maxPitch, this.cam.pitch + (e.clientY - p.y) * 0.006));
+            }
+            p.x = e.clientX; p.y = e.clientY;
+            if (pts.size === 2 && pinch > 0) {
+                const now = spread();
+                if (now > 0) this._zoomBy(pinch / now);
+                pinch = now;
+            }
         });
-        const end = () => { drag = null; c.style.cursor = 'grab'; };
+        const end = (e) => { pts.delete(e.pointerId); pinch = 0; if (!pts.size) c.style.cursor = 'grab'; };
         c.addEventListener('pointerup', end);
         c.addEventListener('pointercancel', end);
         c.addEventListener('wheel', (e) => {
             e.preventDefault();
-            this.cam.dist = Math.min(4.5, Math.max(this.minDist ?? 0.5, this.cam.dist * Math.exp(e.deltaY * 0.001)));
+            this._releaseCamera('wheel');
+            this._zoomBy(Math.exp(e.deltaY * 0.001));
         }, { passive: false });
         c.addEventListener('dblclick', () => {
+            if (typeof this.onResetCamera === 'function') { this.onResetCamera(); return; }
+            this._goal = null;
             this.cam = { ...this._defaultCam, target: [...this._defaultCam.target] };
         });
     }
 
-    /** Camera basis (right-handed, z-up world). */
+    _zoomBy(f) {
+        this.cam.dist = Math.min(POSE_LIMITS.maxDist, Math.max(this.minDist ?? 0.5, this.cam.dist * f));
+    }
+
+    /** A hand on the canvas: drop whatever was steering the camera. */
+    _releaseCamera(why) {
+        if (!this._goal) return;
+        const was = this._goal;
+        this._goal = null;
+        if (typeof this.onCameraRelease === 'function') this.onCameraRelease({ why, shot: was.id ?? null });
+    }
+
+    /**
+     * ONE-SHOT flight to a pose (eased on wall time). It ends when it
+     * arrives; a drag, wheel or pinch ends it sooner.
+     */
+    flyTo(pose, { id = null } = {}) {
+        this._goal = { id, pose: { ...pose, target: [...pose.target] }, hold: false };
+        this._goalT = null;
+    }
+
+    /**
+     * FOLLOW shot: `poseFn()` is asked every frame where the camera should
+     * stand (null = keep still) and the camera eases toward it — held until
+     * the reader touches the canvas (onCameraRelease then says so).
+     */
+    follow(poseFn, { id = null } = {}) {
+        this._goal = { id, fn: poseFn, hold: true };
+        this._goalT = null;
+    }
+
+    /** What is steering the camera now: a shot id, or null (the reader). */
+    cameraShot() { return this._goal ? (this._goal.id ?? 'flight') : null; }
+
+    /** Advance a flight/follow by the wall time since the last frame. */
+    _stepCamera(nowMs) {
+        const g = this._goal;
+        if (!g) { this._goalT = null; return; }
+        const dt = this._goalT == null ? 0 : Math.min(1.5, (nowMs - this._goalT) / 1000);
+        this._goalT = nowMs;
+        const want = g.hold ? g.fn() : g.pose;
+        if (!want) return;
+        const lim = { ...want, dist: Math.min(POSE_LIMITS.maxDist, Math.max(this.minDist ?? 0.5, want.dist)) };
+        this.cam = this.snapCamera ? { ...lim, target: [...lim.target] } : easePose(this.cam, lim, dt);
+        if (!g.hold && poseClose(this.cam, lim)) {
+            this.cam = { ...lim, target: [...lim.target] };
+            this._goal = null;
+            if (typeof this.onCameraArrive === 'function') this.onCameraArrive({ shot: g.id ?? null });
+        }
+    }
+
+    /** Camera basis (right-handed, z-up world) — camera-shots.js, the one copy. */
     _camera() {
-        const { yaw, pitch, dist, target } = this.cam;
-        const cp = Math.cos(pitch), sp = Math.sin(pitch);
-        const pos = [
-            target[0] + dist * cp * Math.cos(yaw),
-            target[1] + dist * cp * Math.sin(yaw),
-            target[2] + dist * sp,
-        ];
-        let fwd = [target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]];
-        const fl = Math.hypot(...fwd);
-        fwd = fwd.map((v) => v / fl);
-        let right = [fwd[1] * 1 - fwd[2] * 0, fwd[2] * 0 - fwd[0] * 1, fwd[0] * 0 - fwd[1] * 0]; // fwd × ẑ
-        const rl = Math.hypot(...right) || 1;
-        right = right.map((v) => v / rl);
-        const up = [
-            right[1] * fwd[2] - right[2] * fwd[1],
-            right[2] * fwd[0] - right[0] * fwd[2],
-            right[0] * fwd[1] - right[1] * fwd[0],
-        ];
-        return { pos, right, up, fwd, tanHalfFov: Math.tan(this.fovDeg * Math.PI / 360) };
+        return cameraBasis(this.cam, this.fovDeg);
     }
 
     /** World (AU) → overlay pixel through the SAME camera. null = behind. */
     _project(p, cam) {
-        const v = [p[0] - cam.pos[0], p[1] - cam.pos[1], p[2] - cam.pos[2]];
-        const z = v[0] * cam.fwd[0] + v[1] * cam.fwd[1] + v[2] * cam.fwd[2];
-        if (z <= 0.01) return null;
-        const x = v[0] * cam.right[0] + v[1] * cam.right[1] + v[2] * cam.right[2];
-        const y = v[0] * cam.up[0] + v[1] * cam.up[1] + v[2] * cam.up[2];
-        const halfH = 0.5 * this.overlay.height;
-        const s = halfH / (cam.tanHalfFov * z);
-        return [0.5 * this.overlay.width + x * s, halfH - y * s];
+        return projectPoint(p, cam, this.overlay.width, this.overlay.height);
     }
 
     setRopes(ropes) {
@@ -1125,6 +1186,18 @@ export class HeliosphereView {
         this.staPos = p;
     }
 
+    /**
+     * Change the raymarch's resolution and step floor at run time (display
+     * only — the kernel's numbers do not depend on either). scripts/
+     * capture-flux-rope.mjs --hq uses it to draw what a GPU draws on a
+     * software renderer AFTER the page has booted at the cheap setting.
+     */
+    setQuality({ scale, stepPx } = {}) {
+        if (scale > 0 && scale <= 1) this.glScale = scale;
+        if (stepPx > 0) this.stepPx = stepPx;
+        this.resize();
+    }
+
     resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         for (const c of [this.glCanvas, this.overlay]) {
@@ -1153,6 +1226,7 @@ export class HeliosphereView {
      */
     draw(tS, probes) {
         this.resize();
+        this._stepCamera(performance.now());
         const gl = this.gl;
         const cam = this._camera();
         if (gl && this.ropes.length) {
@@ -1242,6 +1316,15 @@ export class HeliosphereView {
             gl.uniform1fv(this.u.u_rearC, rearC);
             gl.uniform1fv(this.u.u_pancakeA, pancake);
             gl.uniform1fv(this.u.u_axisK, axK);
+            // Display only: each rope's identity colour and whether it is a
+            // predicted (not yet erupted) rope, drawn fainter with broken lines.
+            const style = new Float32Array(4 * N);
+            this.ropes.forEach((r, i) => {
+                const c = r.tint;
+                if (Array.isArray(c)) { style[4 * i] = c[0]; style[4 * i + 1] = c[1]; style[4 * i + 2] = c[2]; }
+                style[4 * i + 3] = r.ghost ? 1 : 0;
+            });
+            gl.uniform4fv(this.u.u_style, style);
             this._uploadSun(gl);
             gl.uniform1fv(this.u.u_erodeF, erodeF);
             gl.uniform1fv(this.u.u_erodeR, erodeR);
@@ -1268,6 +1351,7 @@ export class HeliosphereView {
 
     /** Move the camera (one shot — the user's next drag owns it again). */
     setCamera({ target, dist, yaw, pitch } = {}) {
+        this._goal = null;
         if (target) this.cam.target = [...target];
         if (Number.isFinite(dist)) this.cam.dist = Math.min(4.5, Math.max(this.minDist ?? 0.5, dist));
         if (Number.isFinite(yaw)) this.cam.yaw = yaw;
@@ -1488,7 +1572,7 @@ export class HeliosphereView {
             ctx.font = `${11 * dpr}px system-ui, sans-serif`;
         }
         ctx.fillStyle = 'rgba(120, 132, 160, 0.55)';
-        ctx.fillText('drag to orbit · scroll to zoom · double-click to reset',
+        ctx.fillText(this.hintText ?? 'drag to orbit · scroll to zoom · double-click to reset',
             10 * dpr, h - 10 * dpr);
     }
 }
