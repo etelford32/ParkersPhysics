@@ -14,6 +14,7 @@ import * as C from './chicxulub/constraints.js';
 import * as Q from './chicxulub/seismic.js';
 import * as V from './chicxulub/volcanism.js';
 import * as AT from './chicxulub/atmosphere.js';
+import * as GL from './chicxulub/glow.js';
 import * as DC from './chicxulub/dust-column.js';
 import * as DZ from './chicxulub/dust-zonal.js';
 import { PALEO_SITES } from './chicxulub/paleo-sites.js';
@@ -1044,6 +1045,7 @@ function renderStageText() {
     $('chx-stage-phase').querySelector('span').textContent = ph.text;
     const st0 = W.stage?.state;
     $('chx-stage-note').textContent = [st0?.exaggeration > 1 ? `ground relief drawn ×${st0.exaggeration}` : 'true scale · 1 unit = 1 km', st0?.shaking ? `shaking drawn ×${st0.shakeX}` : '', st0?.sea && st0.filled > 0 && st0.filled < 0.999 ? `crater ${Math.round(st0.filled * 100)} % flooded` : ''].filter(Boolean).join(' · ');
+    if ($('chx-air-rung')) $('chx-air-rung').textContent = !st0 ? '' : !st0.air ? 'The air is switched off in this view (?air=0): black sky, and the fireball as flat sprites.' : st0.airQuality === 'low' ? 'This browser is drawing without a graphics card, so the fireball and plume are marched in fewer steps and look grainier than they should.' : '';
     const s = SM.timeToSlider(W.t);
     $('chx-clock-head')?.setAttribute('x1', s * 1000); $('chx-clock-head')?.setAttribute('x2', s * 1000);
     for (const b of $('chx-clock-marks').children) b.dataset.past = Number(b.dataset.t) <= W.t ? '1' : '0';
@@ -1054,6 +1056,11 @@ function renderStageText() {
         ['Reached so far', W.t <= 0 ? '—' : `debris ${front(fr.debris)} · blast ${front(fr.blast)} · tsunami ${front(fr.tsunami)}`],
         ['Seismic waves', W.t <= 0 ? '—' : (() => { const wf = Q.wavefrontsAt(W.t), r = wf.R; return `P ${front(wf.P)} · S ${front(wf.S)} · surface ${r.orbit === 1 ? kmRound(r.km) : r.orbit === 2 ? 'through the antipode, coming back' : r.orbit === 3 ? 'back past the crater, fading' : 'died away'}`; })()],
     ];
+    // what glows (glow.js): the fireball's temperature, and the heat of thrown-out rock coming back into the air
+    const fbNow = SM.fireballState(TL, W.t);
+    if (W.t > 0 && fbNow.opacity > 0.02) rows.push(['Fireball', `${fx(2 * fbNow.radiusKm, 0)} km across · about ${(Math.round(GL.fireballTemperatureK(W.t) / 100) * 100).toLocaleString('en-US')} K`]);
+    const re = W.t > 0 ? GL.reentryPeakAt(W.t) : null;
+    if (re && re.wm2 > 500) rows.push(['Falling rock', `heating the sky most ${kmRound(re.rKm)} away: up to ${fx(re.wm2 / 1000, re.wm2 < 10000 ? 1 : 0)} kW/m² at the top of the air, ${fx(re.solar, re.solar < 10 ? 1 : 0)}× full sunlight (an upper bound; the ground got less)`]);
     if (!local) rows.push(['Sky', `${sky.light < 0.001 ? 'less than 0.1' : sky.light < 0.1 ? (sky.light * 100).toFixed(1) : Math.round(sky.light * 100)} % of normal sunlight · ${sky.tempK > -0.05 ? 'no cooling yet' : `${Math.abs(sky.tempK).toFixed(1)} °C colder`}`]);
     if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km (veil drawn ×${DC.VEIL_HEIGHT_X} higher) · under the dust alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
     if (!local) rows.push(['Continents', !st0?.land ? 'hidden' : W.landState === 'loaded' ? 'where the plate model puts them 66 million years ago — continental crust, much of it under shallow sea; pale lines are today\'s coastlines carried back' : W.landState === 'failed' ? 'the 66 Ma map did not load — plain globe' : 'loading the 66 Ma map…']);
@@ -1109,7 +1116,9 @@ async function bootStage() {
         const { createStage } = await import('./chicxulub/stage.js');
         // a drag, wheel or pinch on the stage hands the camera to the reader
         const { q, places } = quakeBundle();
-        W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (W.follow) setFollow(false); }, quake: q,
+        // ?air=0 draws the stage without the sky, the haze and the emission march (the old look: the A/B); ?airq=high|low forces a rung
+        const qp = new URLSearchParams(location.search), airq = qp.get('airq');
+        W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (W.follow) setFollow(false); }, quake: q, air: qp.get('air') !== '0', quality: airq === 'high' || airq === 'low' ? airq : null,
             sites: places.filter((p) => p.key === 'deccan' || p.key === 'tanis').map((p) => ({ key: p.key, label: p.key === 'deccan' ? 'Deccan Traps' : 'Tanis', rKm: p.rKm, bearingDeg: p.bearingDeg })) });
         if (COL.run) W.stage.setDust(COL.run);
         W.stage.setTime(W.t);
@@ -1290,7 +1299,7 @@ T.v = Math.round(base.speedKms.med * 2) / 2; $('chx-v').value = T.v;
     T.hr = HOURS.bestHour; $('chx-hr').value = T.hr;
 }
 renderTrajectory();
-window.__chicxulub = { O, M, R, SM, Q, V, AT, DC, DZ, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
+window.__chicxulub = { O, M, R, SM, Q, V, AT, GL, DC, DZ, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
 buildClock();
 setStageTime(-SM.APPROACH_S);
 bootStage();

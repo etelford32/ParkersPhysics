@@ -29,6 +29,8 @@
  *      (vertical column as control), the tangent-plane air mass against a
  *      volume integral, rock to space against a fragment count, and dust
  *      settling against an RK4 fall (Cunningham slip off as control).
+ *  24. what glows (glow.js): Planck colours on the Planckian locus, the fireball's energy identity, the re-entry
+ *      pulse's energy and its identity with reentryHeating (a flat-Earth throw as control); stage-air.js holds no sky physics.
  *  20. the polar vortexes: none without seasons (bit-identical), the radiative lag (lag 0 the control), the barrier
  *      against a cap tracer (vortex off the control), the dust's added season (its contrast off the control).
  *  19. the dust across latitudes (dust-zonal.js): the sun's closed form (μ against quadrature, the
@@ -1137,6 +1139,54 @@ section('23. the continents of 66 Ma (paleo-map.js + the baked map)');
     let longest = 0;
     for (let i = 0; i < m.length; i += 6) for (const [p, q] of [[0, 2], [2, 4], [4, 0]]) { const u = PM.toVec(m[i + p], m[i + p + 1]), v = PM.toVec(m[i + q], m[i + q + 1]); longest = Math.max(longest, Math.acos(Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])) * 180 / Math.PI); }
     ok(longest < 2.1, `no drawn edge is longer than ${longest.toFixed(2)}° (a chord that long sags ${(6371 * (1 - Math.cos(longest * Math.PI / 360))).toFixed(1)} km — under the 6 km the land is lifted)`);
+}
+
+// ── 24 WHAT GLOWS (glow.js) AND THE AIR ON THE STAGE (stage-air.js) ─────────
+section('24. what glows (glow.js): Planck colours, the fireball, the re-entry heat pulse');
+{
+    const GLw = await import('../js/chicxulub/glow.js');
+    const IM = await import('../js/chicxulub/impact-model.js');
+    const fsg = await import('node:fs');
+    const SMg = SM, TLg = SM.timeline(M.forward({ diameterKm: 17, speedKms: 18, angleDeg: 50 }), { fromAzimuthDeg: 45 });
+    // colour: the Planckian locus at two textbook points
+    const xy = (T) => { const x = GLw.blackbodyRgb(T).xyz, q = x[0] + x[1] + x[2]; return [x[0] / q, x[1] / q]; };
+    const d65 = xy(6500), dA = xy(2856);
+    ok(Math.hypot(d65[0] - 0.3135, d65[1] - 0.3237) < 0.003, `a 6500 K blackbody has chromaticity (${d65[0].toFixed(4)}, ${d65[1].toFixed(4)}) — the Planckian locus's (0.3135, 0.3237)`);
+    ok(Math.hypot(dA[0] - 0.4476, dA[1] - 0.4074) < 0.003, `… and 2856 K (${dA[0].toFixed(4)}, ${dA[1].toFixed(4)}) — illuminant A's (0.4476, 0.4074)`);
+    let mono = true, prev = -1;
+    for (let T = 800; T <= 12000; T += 200) { const c = GLw.blackbodyRgb(T).rgb, br = c[2] / Math.max(c[0], 1e-9); if (br < prev - 1e-9) mono = false; prev = br; }
+    ok(mono && GLw.blackbodyRgb(1000).rgb[2] < 0.01 && GLw.blackbodyRgb(12000).rgb[2] === 1, 'blue ÷ red rises with temperature all the way: red at 1000 K, blue-white at 12 000 K');
+    const lut = GLw.blackbodyLut(64), [k0, k1] = GLw.LUT_RANGE_K, mid = GLw.blackbodyRgb(k0 + (k1 - k0) * 20 / 63).rgb;
+    ok(lut.length === 256 && Math.abs(lut[80] - mid[0]) < 1e-6 && Math.abs(lut[81] - mid[1]) < 1e-6 && Math.abs(lut[82] - mid[2]) < 1e-6, 'the stage\'s colour ramp is the same function, sampled');
+    // the fireball
+    const E = TLg.energyJ, tau = GLw.fireballDurationS(E), Rf = IM.fireballRadius(E);
+    ok(Math.abs(IM.SCALING.luminousEfficiency * E / (2 * Math.PI * Rf * Rf * IM.SIGMA_SB * IM.SCALING.fireballTempK ** 4 * tau) - 1) < 1e-12, `Collins' radiating time is the energy identity η·E = 2πR_f²·σT*⁴·τ (τ = ${(tau / 60).toFixed(0)} min here — far outside the law's calibration, printed as such)`);
+    let cools = true; for (let t = 0.5, p = Infinity; t < 2000; t *= 1.3) { const T = GLw.fireballTemperatureK(t); if (T > p + 1e-9) cools = false; p = T; }
+    ok(cools && GLw.fireballTemperatureK(0) === GLw.GLOW.fireballT0K && GLw.fireballTemperatureK(1e5) === GLw.GLOW.smokeK, 'the fireball only cools: from T0 at contact to its last visible glow');
+    const tf = 200, grow = IM.SCALING.fireballTempK + (GLw.GLOW.fireballT0K - IM.SCALING.fireballTempK) * Math.exp(-tf / SMg.SKETCH.fireballRiseS);
+    ok(Math.abs((GLw.fireballTemperatureK(tf) / grow) ** 4 / SMg.fireballState(TLg, tf).opacity - 1) < 1e-9, 'while it fades its radiated power (T⁴) follows the stage\'s own fade exactly');
+    // the re-entry pulse
+    const p5 = GLw.reentryPulse(5000), f45 = IM.ballisticFlight(5e6);
+    ok(Math.abs(p5.speedKms * 1000 / f45.speed - 1) < 1e-12 && p5.startS < f45.timeS && f45.timeS < p5.endS, `rock landing 5000 km away comes back at its launch speed (${p5.speedKms.toFixed(2)} km/s) and the 45° flight arrives inside the pulse (${(p5.startS / 60).toFixed(0)}–${(p5.endS / 60).toFixed(0)} min)`);
+    let integ = 0; { const n = 4000, dt = p5.durationS / n; for (let i = 0; i < n; i++) integ += GLw.reentryFluxAt(5000, p5.startS + (i + 0.5) * dt) * dt; }
+    ok(Math.abs(integ / p5.jM2 - 1) < 1e-6 && Math.abs(p5.jM2 / (0.5 * GLw.LAYER_KG_M2 * f45.speed ** 2) - 1) < 1e-12, 'the pulse hands over exactly the layer\'s kinetic energy: ∫F dt = ½σv²');
+    const same = IM.reentryHeating({ speed: f45.speed, durationS: p5.durationS });
+    ok(Math.abs(same.fluxWm2 / p5.meanWm2 - 1) < 1e-12 && Math.abs(same.kgM2 / GLw.LAYER_KG_M2 - 1) < 1e-12, 'its time-mean IS impact-model.js reentryHeating at the same speed and duration (one layer, one formula)');
+    const flat = Math.sqrt(IM.G0 * 5e6);
+    ok(Math.abs(flat / f45.speed - 1) > 0.1, `control: a flat-Earth throw to 5000 km needs ${(flat / 1000).toFixed(2)} km/s, ${(Math.abs(flat / f45.speed - 1) * 100).toFixed(0)} % off the Kepler flight — and ${((flat / f45.speed) ** 2).toFixed(2)}× the heat`);
+    const pk = [600, 1800, 3600].map((t) => GLw.reentryPeakAt(t));
+    ok(pk[0].rKm < pk[1].rKm && pk[1].rKm < pk[2].rKm && GLw.reentryPeakAt(30).wm2 === 0, `the glow moves outward with the debris front: brightest ${pk.map((q) => Math.round(q.rKm)).join(' → ')} km at 10, 30, 60 min; nothing before the first rock lands`);
+    const p1 = GLw.reentryPulse(1000), p2 = GLw.reentryPulse(2000);
+    ok(p1.startS < p2.startS && p2.startS < p5.startS && GLw.reentryPulse(20) === null, 'it starts later the farther out, and there is none inside the crater');
+    ok(Math.abs(IM.SIGMA_SB * GLw.brightnessTemperatureK(p5.peakWm2) ** 4 / p5.peakWm2 - 1) < 1e-12, `as a brightness temperature the 5000 km peak (${(p5.peakWm2 / 1000).toFixed(0)} kW/m², ${(p5.peakWm2 / 1361).toFixed(0)}× sunlight, top of the air) is ${Math.round(GLw.brightnessTemperatureK(p5.peakWm2))} K: mostly infrared`);
+    ok(GLw.reentryShow(0) === 0 && GLw.reentryShow(1e9) > 0.999 && GLw.reentryShow(2e4) < GLw.reentryShow(4e4), 'the display stretch is monotonic and saturates (display, owned by the kernel)');
+    ok(GLw.meltTemperatureK(0) === GLw.GLOW.draperK && GLw.meltTemperatureK(1) === GLw.GLOW.meltHotK && GLw.meltTemperatureK(7) === GLw.GLOW.meltHotK && GLw.GLOW.verified === false, 'the lining runs from the Draper point to superheated melt; every glow temperature is flagged a sketch');
+    // the renderer of the air holds no sky physics of its own
+    const airSrc = fsg.readFileSync(new URL('../js/chicxulub/stage-air.js', import.meta.url), 'utf8'), stSrc = fsg.readFileSync(new URL('../js/chicxulub/stage.js', import.meta.url), 'utf8');
+    ok(/\$\{EARTH_SKY_GLSL\}/.test(airSrc) && !/const float ES_|ES_BETA_R\s*=/.test(airSrc) && !/impact-model|Math\.pow|\*\* ?0\.\d/.test(airSrc), 'stage-air.js interpolates EarthView\'s sky model (never retypes it) and has no power law of its own');
+    ok((airSrc.match(/#include <tonemapping_fragment>/g) || []).length >= 3 && (airSrc.match(/#include <colorspace_fragment>/g) || []).length >= 2, 'every shader of the air ends in three\'s tone curve and output encode');
+    ok(/from '\.\/glow\.js'/.test(stSrc) && /GL\.fireballTemperatureK/.test(stSrc) && /GL\.reentryProfile/.test(stSrc) && /GL\.meltTemperatureK/.test(stSrc), 'the stage takes every glow temperature and the re-entry flux from glow.js');
+    console.log(`MEASURE reentry_peak_kw_5000km ${(p5.peakWm2 / 1000).toFixed(1)}`);
 }
 
 console.log(`\n${checks - failed}/${checks} checks passed`);

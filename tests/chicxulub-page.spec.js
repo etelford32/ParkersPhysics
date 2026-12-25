@@ -113,7 +113,8 @@ test('3-D stage: the asteroid comes down the reconstructed path and the hole ope
     // the finished basin at ×5 is drawn — the planet sphere has a hole under it (it used to swallow the floor, which read as sky) —
     // and it casts shadows
     const floor = await page.evaluate(() => {
-        const c = window.__chicxulub; c.stage.setSea(false); c.stage.fly('crater', { instant: true }); c.setStageTime(900); c.stage.renderNow();
+        // (read without the air: 150 km of haze turns distant rock blue, as it does on Earth — this check is about WHAT is drawn there)
+        const c = window.__chicxulub; c.stage.setAir(false); c.stage.setSea(false); c.stage.fly('crater', { instant: true }); c.setStageTime(900); c.stage.renderNow();
         const gl = c.stage.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4);
         gl.readPixels(Math.floor(w / 2), Math.floor(h / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
         const out = { r: px[0], b: px[2], probe: c.stage.probe() }; c.stage.setSea(true); return out;
@@ -153,6 +154,7 @@ test('3-D stage: the asteroid comes down the reconstructed path and the hole ope
         return avg - mn;
     });
     expect(seam).toBeLessThan(15);
+    await page.evaluate(() => window.__chicxulub.stage.setAir(true));
     await page.locator('#chx-exag button[data-v="1"]').click();
     // the canvas is actually lit (not a black or blown-out frame)
     const lum = await page.evaluate(() => {
@@ -582,13 +584,74 @@ test('the 66 Ma continents: the plate model\'s crust is laid on the globe where 
         }, [buf.toString('base64'), pts]);
     };
     const on = await colours();
-    expect(on.land.r).toBeGreaterThan(on.land.b);                          // tan crust
+    // tan crust: redder than the ocean by a clear margin (not 'red > blue' outright — from orbit the air between adds blue
+    // haze over both, more toward the limb, as it does over the real Earth)
+    expect(on.land.r - on.land.b).toBeGreaterThan(on.sea.r - on.sea.b + 15);
     expect(on.sea.b).toBeGreaterThan(on.sea.r);                            // blue ocean
     // negative control: with the continents switched off the same land point is ocean blue
     await page.evaluate(() => window.__chicxulub.stage.setLand(false));
     const off = await colours();
-    expect(off.land.b).toBeGreaterThan(off.land.r);
+    expect(off.land.b).toBeGreaterThan(off.land.r); expect(off.land.r - off.land.b).toBeLessThan(on.land.r - on.land.b - 15);
     expect(await page.evaluate(() => window.__chicxulub.stage.probe().land.visible)).toBe(false);
     await page.evaluate(() => window.__chicxulub.stage.setLand(true));
+    expect(errors).toEqual([]);
+});
+
+test('the air: a blue sky, a glowing bowl, the fireball as a volume and the re-entry band on the planet — each gone with the air off', async ({ page }) => {
+    test.setTimeout(300_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.stageReady, null, { timeout: 120_000 });
+    if (!(await page.evaluate(() => !!window.__chicxulub.stage))) return;
+    await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
+    await page.locator('#chx-stage').scrollIntoViewIfNeeded();
+    // mean colour of a box of the drawn stage (fractions of its width / height)
+    const shot = async ({ t, pose, view, air = true, box }) => {
+        await page.evaluate(async ({ t, pose, view, air }) => {
+            const c = window.__chicxulub; c.setFollow(false); c.stage.setAir(air); c.setStageTime(t);
+            if (pose) c.stage.pose(pose[0], pose[1]); else c.stage.fly(view, { instant: true });
+            for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+        }, { t, pose, view, air });
+        const bb = await page.locator('#chx-stage').boundingBox(); const buf = await page.screenshot({ clip: bb, animations: 'allow', timeout: 90_000 });
+        return page.evaluate(async ({ b64, box }) => {
+            const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+            const cv = new OffscreenCanvas(img.width, img.height), g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+            const x = Math.round(box[0] * img.width), y = Math.round(box[1] * img.height), w = Math.max(1, Math.round(box[2] * img.width)), h = Math.max(1, Math.round(box[3] * img.height));
+            const d = g.getImageData(x, y, w, h).data; let r = 0, gg = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+            const n = d.length / 4; return { r: r / n, g: gg / n, b: b / n };
+        }, { b64: buf.toString('base64'), box });
+    };
+    // 1. THE SKY: from just above the sea, before impact, the sky over the horizon is lit and blue; with the air off it is space
+    const lookUp = [[0, 4, 300], [0, 3, 0]], skyBox = [0.3, 0.15, 0.4, 0.2];   // level with the sea, looking north: the box is sky 6–13° up
+    const sky = await shot({ t: -15, pose: lookUp, box: skyBox }), noSky = await shot({ t: -15, pose: lookUp, air: false, box: skyBox });
+    expect(sky.b).toBeGreaterThan(60); expect(sky.b).toBeGreaterThan(sky.r + 15);
+    expect(noSky.r + noSky.g + noSky.b).toBeLessThan(60);                        // control: black
+    // 2. the emission march is handed the kernel's numbers: the fireball's radius and temperature, the plume's length
+    const p40 = await page.evaluate(() => { const c = window.__chicxulub; c.stage.setAir(true); c.setStageTime(40); return { probe: c.stage.probe(), K: c.GL.fireballTemperatureK(40), st: c.stage.state }; });
+    expect(p40.probe.air.on).toBe(true); expect(p40.probe.air.fireballK).toBeCloseTo(p40.K, 6);
+    expect(p40.probe.fireball.visible).toBe(true); expect(p40.probe.air.fireballR).toBeCloseTo(p40.probe.fireball.radius, 6);
+    expect(p40.probe.air.plumeLen).toBeGreaterThan(100);
+    // 3. THE FIREBALL is drawn by the march: high over the crater, far from the ground, the frame is bright with the air on
+    //    and the same box is bright from the old sprites with it off — but only the march changes with the kernel's temperature
+    const fireBox = [0.42, 0.05, 0.16, 0.2];
+    const hot = await shot({ t: 12, view: 'crater', box: fireBox });
+    expect(hot.r + hot.g + hot.b).toBeGreaterThan(450);
+    const late = await shot({ t: 600, view: 'crater', box: fireBox });
+    expect(late.r + late.g + late.b).toBeLessThan(0.75 * (hot.r + hot.g + hot.b));   // it has cooled and faded
+    // 4. THE RE-ENTRY BAND on the planet: at 30 min the kernel's flux peaks thousands of km out; the shell is on, orange, and off with the air
+    const re = await page.evaluate(() => { const c = window.__chicxulub; c.setStageTime(1800); return { probe: c.stage.probe().air, peak: c.GL.reentryPeakAt(1800), row: document.getElementById('chx-stage-kv').textContent }; });
+    expect(re.probe.reentryOn).toBe(true); expect(re.probe.reentry.rKm).toBeCloseTo(re.peak.rKm, 6); expect(re.peak.rKm).toBeGreaterThan(3000);
+    expect(re.row).toContain('Falling rock'); expect(re.row).toContain('kW/m²');
+    // the band's own place on the canvas: the kernel's peak distance, down the globe toward the camera (bearing 180° = south)
+    const at = await page.evaluate(() => { const c = window.__chicxulub; c.stage.fly('planet', { instant: true }); c.stage.renderNow(); const cv = document.getElementById('chx-stage'); const p = c.stage.screenAt(c.GL.reentryPeakAt(1800).rKm / 6371 * 180 / Math.PI, 180, 70); return { x: p.x / cv.clientWidth, y: p.y / cv.clientHeight, facing: p.facing }; });
+    expect(at.facing).toBe(true);
+    const bandBox = [at.x - 0.015, at.y - 0.015, 0.03, 0.03];
+    const band = await shot({ t: 1800, view: 'planet', box: bandBox }), noBand = await shot({ t: 1800, view: 'planet', air: false, box: bandBox });
+    expect(band.r).toBeGreaterThan(noBand.r + 40); expect(band.r).toBeGreaterThan(band.b + 40);      // orange, and gone without the air
+    const before = await shot({ t: 60, view: 'planet', box: bandBox });
+    expect(band.r).toBeGreaterThan(before.r + 40);                                                   // … and not there before the rock arrives
+    // 5. the seismic ripple no longer rides in the ground's positions (it threw shadow bands): the centre vertex and the shape are the kernel's
+    const rip = await page.evaluate(() => { const c = window.__chicxulub; c.stage.setAir(true); c.setStageTime(107); const p = c.stage.probe(); return { ripple: p.ripple, shaking: c.stage.state.shaking, centre: p.centreY, hole: c.SM.surfaceHeightKm(c.TL, 0, 107) }; });
+    expect(rip.shaking).toBe(true); expect(rip.ripple).toBeGreaterThan(0.5); expect(rip.centre).toBeCloseTo(rip.hole, 3);
+    await expect(page.locator('#chx-air-fine')).toContainText('upper bound');
     expect(errors).toEqual([]);
 });

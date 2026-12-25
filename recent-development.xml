@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Chicxulub: a real sky, a fireball coloured by its temperature, and the sky set glowing by falling rock</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-air-and-glow</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-air-and-glow</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The 3-D reconstruction of the impact now has air. The sky, the haze over the sea and the thin blue edge of the planet come from the same sunlight-scattering model EarthView uses, and everything hot is coloured by its temperature instead of painted.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The fireball and the plume it vents are drawn as glowing volumes: blue-white at first, settling toward 3,000 K and reddening as they fade. The open bowl and the melt sheet glow the same way as they cool.&lt;/li&gt;&lt;li&gt;An orange band now spreads round the planet in the first hours: the sky heated by thrown-out rock coming back in. Its speed and timing at each distance come from the exact flight of the rock; the readout gives the heat at the top of the air, about 100 kW/m² at its peak, as an upper bound.&lt;/li&gt;&lt;li&gt;The planet’s atmosphere is drawn at its true thickness, a few pixels from far out, in place of a drawn halo.&lt;/li&gt;&lt;li&gt;Fixed: the magnified seismic waves threw dark spiral shadows across the sea, and a hard line crossed the water. The waves now move the sea surface with the sea floor.&lt;/li&gt;&lt;li&gt;The temperatures over time are a sketch and say so. The fireball is drawn see-through so the crater can be watched forming; the real one was opaque.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Solar Flux Rope Simulator: its odds are now locked every day and checked against what arrived</title>
       <link>https://parkersphysics.com/recent-development.html#flux-rope-odds-record</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#flux-rope-odds-record</guid>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;The Chicxulub page now follows the impact&amp;#39;s earthquake, a magnitude 10 event larger than any ever recorded, across the planet, and asks whether it could have triggered the volcanoes erupting in India at the time. The volcano question is left open: the page shows what each explanation needs and what the numbers say, without declaring a winner.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;In the 3-D view, the P waves, S waves and slower surface waves now cross the planet as three rings. The surface waves squeeze together on the far side about an hour and a half after impact and come back. In the crater view a ripple crosses the ground at the computed size, magnified ×1000 (the view says so).&lt;/li&gt;&lt;li&gt;Where the Deccan Traps were 66 million years ago, from the plate model: 129° from the crater, 51° short of the point opposite it. The waves focused there and shook about seven times harder than the Deccan felt, so &amp;quot;the shock focused on the far side&amp;quot; does not fit them.&lt;/li&gt;&lt;li&gt;How hard the Deccan shook: roughly what a magnitude 9 earthquake does 3,100 km away. Nowhere on Earth felt less than about a tenth of a megapascal of passing stress.&lt;/li&gt;&lt;li&gt;An energy budget: the heat carried by the Deccan&amp;#39;s lava was about seven times the whole impact and a hundred million times the wave energy that reached India. An impact cannot make a flood basalt; at most it could have released magma that was already there. The eruptions had also begun some 300,000 years before the impact.&lt;/li&gt;&lt;li&gt;At Tanis, North Dakota, the ground shook about 14 minutes after impact, before the first debris fell at 17 minutes. That is the order in which the site&amp;#39;s river deposit has been read.&lt;/li&gt;&lt;li&gt;The marks under the time slider can all be clicked now. Two of them, &amp;quot;debris&amp;quot; and &amp;quot;blast&amp;quot;, were covered by their neighbours and could not be clicked before.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/earth-interior.html&quot;&gt;Open Inner Earth (the seismic model)&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>The Moon page now uses JPL&#39;s own Moon: exact distance, phase and libration</title>
-      <link>https://parkersphysics.com/recent-development.html#moon-de440</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#moon-de440</guid>
-      <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Solar System</category>
-      <description>&lt;p&gt;The Moon page&amp;#39;s distance, phase, the sunrise line and the tilt of the face toward Earth now come from JPL&amp;#39;s DE440 ephemeris for 2025 to 2035, instead of a short textbook formula. The formula was up to 478 km off in distance and missed the Moon&amp;#39;s real wobble on its axis.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The libration (how much of the far side peeks over the edge) now includes the Moon&amp;#39;s physical wobble, not only the geometric part, because it is read from the Moon&amp;#39;s actual orientation as JPL models it.&lt;/li&gt;&lt;li&gt;The data is copied unchanged from JPL&amp;#39;s published ephemeris files and checked against JPL&amp;#39;s own test values, and against a second, independent reading of the same ephemeris to a few hundredths of a millimetre.&lt;/li&gt;&lt;li&gt;The sources list at the bottom of the page says which model drew what you see. Outside 2025–2035 the page falls back to the formula and says so.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/moon.html&quot;&gt;Open The Moon&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/orbit-precision.html?mode=live&quot;&gt;Open Orbit Precision Lab, live&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -31,6 +31,8 @@ on:
       - 'js/chicxulub-page.js'
       - 'js/volcano-engine.js'
       - 'js/neo-space.js'
+      - 'js/exoplanet/sky.js'        # glow.js colours hot things with its planck / cmf / xyzToLinearSrgb
+      - 'js/earth-sky.js'            # stage-air.js draws the sky and haze from its EARTH_SKY_GLSL
       - 'tests/chicxulub.mjs'
       - 'js/paleo/**'
       - 'data/paleo/**'

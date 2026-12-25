@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-air-and-glow', date: '2026-12-25', pr: null,
+      title: 'Chicxulub: a real sky, a fireball coloured by its temperature, and the sky set glowing by falling rock', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The 3-D reconstruction of the impact now has air. The sky, the haze over the sea and the thin blue edge of the planet come from the same sunlight-scattering model EarthView uses, and everything hot is coloured by its temperature instead of painted.',
+      highlights: [
+          'The fireball and the plume it vents are drawn as glowing volumes: blue-white at first, settling toward 3,000 K and reddening as they fade. The open bowl and the melt sheet glow the same way as they cool.',
+          'An orange band now spreads round the planet in the first hours: the sky heated by thrown-out rock coming back in. Its speed and timing at each distance come from the exact flight of the rock; the readout gives the heat at the top of the air, about 100 kW/m² at its peak, as an upper bound.',
+          'The planet’s atmosphere is drawn at its true thickness, a few pixels from far out, in place of a drawn halo.',
+          'Fixed: the magnified seismic waves threw dark spiral shadows across the sea, and a hard line crossed the water. The waves now move the sea surface with the sea floor.',
+          'The temperatures over time are a sketch and say so. The fireball is drawn see-through so the crater can be watched forming; the real one was opaque.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'flux-rope-odds-record', date: '2026-12-25', pr: null,
       title: 'Solar Flux Rope Simulator: its odds are now locked every day and checked against what arrived', kind: 'improvement',
       section: 'space-weather', icon: 'flux-rope',

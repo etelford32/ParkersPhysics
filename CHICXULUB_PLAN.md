@@ -147,6 +147,8 @@ Each step names what it would change and how we would know it worked.
 
 ### F. Visuals — *needs a GPU session*
 
+- *2026-12-25: the fireball is now a volume and the sky has air (§V); the GPU look and the homepage capture are still owed.*
+
 - First look on real hardware; fix what a software renderer hid.
 - Fireball as a volume, not a shell; debris curtain as particles on the
   kernel's ballistic paths; re-entry glow inside the debris ring; water
@@ -262,6 +264,42 @@ hour" and "flooded within the first day". The stage draws the sea on the ground'
 stretching up the wall; the grid's winding makes "up" its BACK face, so the water's normal is −y (an up normal
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
+
+### V. The air and what glows — *built 2026-12-25*
+
+Asked for by the owner ("lots of work to do on the modelling visuals and atmosphere"). Judged on frames
+captured across the whole clock before and after (software renderer only — still unseen on a GPU).
+
+- **What was wrong (measured on the frames):** the sky was black at every scale; the open bowl read as a flat
+  grey disc; the fireball was a billboard that whited out the frame; the ×1000 seismic ripple, drawn in the
+  ground's positions under a 19° Sun, threw spiral shadow bands across the whole sea; a straight edge crossed
+  the water where its depth colour hit a hard cap; the dust veil was striped (sine mottle).
+- **The sky and the haze** are EarthView's model (`js/earth-sky.js`, `EARTH_SKY_GLSL` interpolated — one copy):
+  a far-plane sky pass, and the haze in front of the ground / sea / globe / continents patched into three's own
+  materials before the tone curve (`js/chicxulub/stage-air.js applyAir`). From orbit the march starts at the
+  100 km shell, so the limb is the air's true thickness; the drawn halo sprite is kept only for `?air=0`.
+- **What glows** is `js/chicxulub/glow.js` (PURE, gate §24): Planck × CIE → colour (exoplanet/sky.js's
+  functions, imported; 6500 K and 2856 K land on the Planckian locus); the fireball's temperature (a SKETCH:
+  12 000 K → the scaling law's 3000 K → cooling with the fade, power ∝ T⁴); the lining's temperature from the
+  stage's melt glow (SKETCH). The fireball and plume are ONE emission march (soft ball + widening column,
+  noise billows are display, drawn translucent on purpose).
+- **The re-entry heat pulse** (new physics): speed and timing at each distance are the exact Kepler flight
+  (`ballisticFlight`), the pulse lasts from the flattest (30°) to the steepest (60°) launch's arrival
+  (assumed), the mass is the 3 mm global layer spread evenly (assumed). MEASURED: ~45 kW/m² at 100 km,
+  ~118 at 1000 km, ~133 at 2000 km, ~99 at 5000 km, ~25 at 10 000 km (top of the atmosphere, peak), lasting
+  1.3 / 5 / 8 / 23 / 160 min. Its time-mean is `reentryHeating` at the same speed and duration (identity,
+  gated). It is an UPPER bound and ~5–10× the ~10 kW/m² at the ground that published models give (recalled) —
+  never tune toward that; the difference is self-shading, the up-going half and an even layer. Beyond
+  ~12 000 km the paths are near-escape orbits and the pulse is spread over hours to days (jumpy with distance:
+  which launch angles still reach changes).
+- **Fixed on the way:** the ripple now rides in vertex attributes (height + radial slope), so it is drawn and
+  shaded but casts no shadow, and the SEA SURFACE carries it too (the waves are ~100 km long over ~1 km of
+  water); the water's depth colour saturates smoothly and runs out to the globe's ocean colour at the disc's
+  edge; the veil's mottle is noise in its shader; the bare sea floor is sediment-coloured, not navy.
+- **Not done (next):** the air blast as a visible shock; the tsunami as a wave on the local sea; the re-entry
+  glow lighting the ground and the night side; fires; the plume as a lit ash cloud once it cools; the
+  basin's concentric terrace shading still reads as rings at ×1; a first look on a GPU (the `high` rung —
+  40 march steps, 4 noise octaves — has never been seen; the software rung is 20 steps and grainier).
 
 ### U. A full climate model (CESM on HPC) — *planned 2026-12-21*
 
