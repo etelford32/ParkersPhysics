@@ -468,6 +468,38 @@ test('nebulae are gas: each showpiece is a cloud of puffs, and up close the gala
     expect(errors).toEqual([]);
 });
 
+test('the outskirts can be seen: halo stars, globular clusters and the Sagittarius stream, which its switch hides whole', async ({ page }) => {
+    const errors = watchErrors(page);
+    await loadMap(page, { url: '/galactic-map.html?safeframe=0' });
+    const o = await page.evaluate(() => window.__galaxyMap.outskirts());
+    expect(o.halo.n, 'halo stars').toBeGreaterThan(2000);
+    expect(o.globulars.n, 'globular clusters').toBe(80);
+    expect(o.sgr.stars, 'stream stars').toBeGreaterThan(700);
+    expect(o.sgr.puffs, 'stream glow').toBeGreaterThan(150);
+    expect(o.sgr.children, 'glow, stars and the orbit line are one group').toBe(3);
+    // From well outside, looking at the whole halo: the stream is light in
+    // the frame, and the switch removes all of it (the orbit line used to
+    // stay behind).
+    await page.evaluate(() => {
+        const g = window.__galaxyMap;
+        g.controls.target.set(0, 0, 0);
+        g.camera.position.set(60000, 60000, 210000);
+        g.controls.update();
+    });
+    await page.waitForTimeout(1500);
+    const whole = () => page.evaluate(() => window.__galaxyMap.frameStats(0.05, 0.05, 0.95, 0.95));
+    const on = await whole();
+    await press(page, '#tog-sgr-stream');
+    await page.waitForTimeout(300);
+    const off = await whole();
+    const o2 = await page.evaluate(() => window.__galaxyMap.outskirts());
+    console.log('MEASURE sgr stream', JSON.stringify({ on, off }));
+    expect(o2.sgr.visible).toBe(false);
+    // measured 0.23–0.24 of a display level over the whole frame (the stream is thin)
+    expect(on.mean - off.mean, 'the stream adds light to the frame').toBeGreaterThan(0.12);
+    expect(errors).toEqual([]);
+});
+
 test('disc light: ?disclight=0 leaves the old particle-only galaxy (the A/B)', async ({ page }) => {
     await loadMap(page, { url: '/galactic-map.html?disclight=0' });
     await page.locator('#zoom-galaxy').click();

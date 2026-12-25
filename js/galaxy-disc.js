@@ -52,7 +52,7 @@ export const DISC = Object.freeze({
     // vertical structure (ly). Scale heights are the page's own disc model
     // (thin ~350, thick ~1,400 in buildGalaxy), the rest DISPLAY choices.
     vertical: Object.freeze({
-        half: 5000, thinHalf: 2600,          // march bounds
+        half: 9000, thinHalf: 2600,          // march bounds (the bulge's light is tapered to `half` over its last 40 %)
         young: 350, old: 900, hii: 260,      // exponential scale heights
         dust: 280, dustGain: 1.6,            // dust layer sigma; face-on opacity gain
         dustBase: 0.30, dustBaseScale: 20000, // smooth mid-plane dust between the arms
@@ -302,7 +302,12 @@ vec3 galaxyDiscVolume(vec3 ro, vec3 rd, float jit, int thinSteps, int coreSteps,
         float yb = x.y / sb;
         float bar = ${f(DISC.gain.bar)} * exp(-ax * ax * ax) * exp(-zq * zq) * exp(-yb * yb) / (sb * 1.7724539);
         float behind = tb > ta ? clamp((t - ta) / (tb - ta), 0.0, 1.0) : 1.0;
-        col += mix(1.0, T, behind) * (bulge + bar) * dt * GD_OLD;
+        // Taper to the box's top and bottom: a camera AT the bound (5,000 ly
+        // up, when the bound was there) saw the bulge's light stop on a hard
+        // horizontal line — nothing above the horizon, a long bright path
+        // just below it.
+        float cutC = 1.0 - smoothstep(${f(V.half * 0.6)}, ${f(V.half)}, abs(x.y));
+        col += mix(1.0, T, behind) * (bulge + bar) * cutC * dt * GD_OLD;
     }
     return col;
 }

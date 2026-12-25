@@ -4570,6 +4570,12 @@ window.__galaxyMap = {
         let n = 0; g.traverse(o => { if (o.userData.nebula) n += o.userData.cloud.n; });
         return [id, n];
     }).filter(([, n]) => n > 0)),
+    // Halo, globular clusters and the Sagittarius stream (what is drawn).
+    outskirts: () => ({
+        halo: galaxyHalo.userData.stars ?? null,
+        globulars: { n: globularClusters.geometry.attributes.position.count },
+        sgr: sgrStream ? { ...sgrStream.userData.stream, visible: sgrStream.visible, children: sgrStream.children.length } : null,
+    }),
     clouds: () => ({
         fermi: fermiBubbles.children[0]?.userData.cloud || null,
         hii: galaxyHII.userData.cloud || null,
@@ -5378,57 +5384,85 @@ const galaxyDust = (function buildDustLanes() {
 //  STELLAR HALO  — sparse spheroidal cloud of old yellow/red stars
 //  enveloping the disk (real MW: extends to ~150 kly with declining ρ ∝ r⁻³).
 // ══════════════════════════════════════════════════════════════════════════
-const galaxyHalo = (function buildStellarHalo() {
-    const N = Math.round(7000 * lodScale);
-    const pos = new Float32Array(N * 3);
-    const col = new Float32Array(N * 3);
-    const sz  = new Float32Array(N);
-    for (let i = 0; i < N; i++) {
-        // Hernquist-like radial density: r ∝ u^0.6 between 4k and 80k ly
-        const u = Math.random();
-        const r = 4000 + Math.pow(u, 0.55) * 76000;
-        const phi = Math.acos(2 * Math.random() - 1);
-        const th  = Math.random() * Math.PI * 2;
-        pos[i*3]   = r * Math.sin(phi) * Math.cos(th);
-        pos[i*3+1] = r * Math.cos(phi) * 0.8;     // mildly oblate
-        pos[i*3+2] = r * Math.sin(phi) * Math.sin(th);
-        // Old metal-poor colour: yellow-orange tint, fades with r
-        const fade = Math.exp(-r / 70000);
-        col[i*3]   = (0.85 + 0.10 * Math.random()) * fade;
-        col[i*3+1] = (0.65 + 0.10 * Math.random()) * fade;
-        col[i*3+2] = (0.40 + 0.10 * Math.random()) * fade;
-        sz[i]      = 60 + Math.random() * 110;
-    }
+// UNRESOLVED STARS OUTSIDE THE DISC (halo, tidal streams): points whose size
+// is a number of PIXELS set by a luminosity class (0..1), never by distance —
+// a star is a point at every zoom. Until 2026-12-25 these layers sized points
+// as size · pixelRatio / distance, which is far under their clamp floor at any
+// distance a halo is seen from, so 7,000 halo stars were 0.3 px specks and
+// the Sagittarius stream could not be seen at all. 'alpha' is a display
+// choice; bright ones get a small core-and-halo sprite like the disc's.
+function starPoints(pos, col, lum, { alpha = 0.6, basePx = 1.0, gainPx = 2.6 } = {}) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
+    geo.setAttribute('size',     new THREE.BufferAttribute(lum, 1));
     const mat = new THREE.ShaderMaterial({
         vertexColors: true, transparent: true, depthWrite: false,
         blending: THREE.AdditiveBlending,
-        uniforms: { uScale: { value: renderer.getPixelRatio() } },
+        uniforms: {
+            uScale: { value: renderer.getPixelRatio() },
+            uAlpha: { value: alpha },
+            uPx:    { value: new THREE.Vector2(basePx, gainPx) },
+        },
         vertexShader: `
             attribute float size;
             varying vec3 vCol;
+            varying float vBig;
             uniform float uScale;
+            uniform vec2 uPx;
             void main() {
                 vCol = color;
                 vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = size * uScale / -mvp.z;
-                gl_PointSize = clamp(gl_PointSize, 0.3, 3.5);
+                float px = (uPx.x + uPx.y * size) * uScale;
+                gl_PointSize = px;
+                vBig = smoothstep(1.6, 3.0, px / uScale);
                 gl_Position = projectionMatrix * mvp;
             }
         `,
         fragmentShader: `
             varying vec3 vCol;
+            varying float vBig;
+            uniform float uAlpha;
             void main() {
                 float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = 1.0 - smoothstep(0.4, 1.0, d);
-                gl_FragColor = vec4(vCol, a * 0.55);
+                float soft = 1.0 - smoothstep(0.35, 1.0, d);
+                float core = exp(-d * d * 9.0) + 0.22 * exp(-d * d * 2.2);
+                float a = mix(soft, core, vBig) * (1.0 - smoothstep(0.92, 1.0, d));
+                gl_FragColor = vec4(vCol, a * uAlpha);
             }
         `,
     });
     const pts = new THREE.Points(geo, mat);
+    pts.userData.stars = { n: lum.length, alpha };
+    return pts;
+}
+
+const galaxyHalo = (function buildStellarHalo() {
+    const N = Math.round(9000 * lodScale);
+    const pos = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
+    const lum = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+        // Centrally concentrated (a stellar halo falls off steeply — most of
+        // it lies within ~30 kly): half the stars inside ~20 kly, a thin tail
+        // to ~95 kly. A display distribution, not a fitted profile. It was
+        // close to uniform in radius, which read as an even scatter of dust.
+        const r = 3500 + Math.pow(Math.random(), 2.3) * 92000;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const th  = Math.random() * Math.PI * 2;
+        pos[i*3]   = r * Math.sin(phi) * Math.cos(th);
+        pos[i*3+1] = r * Math.cos(phi) * 0.8;     // mildly oblate
+        pos[i*3+2] = r * Math.sin(phi) * Math.sin(th);
+        // Old, metal-poor: warm white to orange; a few bright giants.
+        const L = Math.pow(Math.random(), 9);
+        const dim = 0.34 + 0.66 * L;
+        const warm = Math.random();
+        col[i*3]   = (0.95 + 0.05 * warm) * dim;
+        col[i*3+1] = (0.78 + 0.10 * (1 - warm)) * dim;
+        col[i*3+2] = (0.52 + 0.20 * (1 - warm)) * dim;
+        lum[i]     = L;
+    }
+    const pts = starPoints(pos, col, lum, { alpha: 0.5, basePx: 1.0, gainPx: 2.2 });
     scene.add(pts);
     return pts;
 })();
@@ -5489,42 +5523,55 @@ const galaxyHII = (function buildHIIRegions() {
 //  GLOBULAR CLUSTERS (halo) — bright pinpricks scattered through the halo.
 //  Real MW: ~150 clusters orbit in the halo, mass 10⁴–10⁶ M☉ each.
 // ══════════════════════════════════════════════════════════════════════════
-(function buildGlobularClusters() {
+const globularClusters = (function buildGlobularClusters() {
     const N = 80;
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
     const sz  = new Float32Array(N);
     for (let i = 0; i < N; i++) {
-        // Halo distribution — biased to inner halo (~5–60 kly)
-        const r = 5000 + Math.pow(Math.random(), 1.6) * 55000;
+        // Concentrated toward the centre, as the real system is (half of the
+        // Milky Way's globulars lie within ~16 kly of it).
+        const r = 2500 + Math.pow(Math.random(), 2.2) * 60000;
         const phi = Math.acos(2 * Math.random() - 1);
         const th  = Math.random() * Math.PI * 2;
         pos[i*3]   = r * Math.sin(phi) * Math.cos(th);
         pos[i*3+1] = r * Math.cos(phi);
         pos[i*3+2] = r * Math.sin(phi) * Math.sin(th);
         // Old metal-poor — pale yellow
-        col[i*3]   = 0.92 + Math.random() * 0.08;
-        col[i*3+1] = 0.80 + Math.random() * 0.12;
-        col[i*3+2] = 0.55 + Math.random() * 0.15;
-        sz[i]      = 220 + Math.random() * 380;
+        col[i*3]   = 0.96 + Math.random() * 0.04;
+        col[i*3+1] = 0.84 + Math.random() * 0.10;
+        col[i*3+2] = 0.58 + Math.random() * 0.16;
+        // Diameter in ly of the light drawn (a cluster's bright body is
+        // some tens of ly across, its outskirts a few hundred).
+        sz[i]      = 160 + Math.random() * 220;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
     geo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
+    // A cluster is a fuzzy ball with a bright core: drawn at its true
+    // projected size, never smaller than a few pixels (a marker's floor —
+    // unlike a gas cloud it is NOT dimmed below it: a globular is a compact,
+    // bright object and the floor is what lets one be found from afar) and
+    // capped so one near the camera is not a screen-filling disc. It was
+    // sized as size · pixelRatio / distance: 1.5 px dots at every zoom.
     const mat = new THREE.ShaderMaterial({
         vertexColors: true, transparent: true, depthWrite: false,
         blending: THREE.AdditiveBlending,
-        uniforms: { uScale: { value: renderer.getPixelRatio() } },
+        uniforms: {
+            uScale: { value: renderer.getPixelRatio() },
+            uHalfH: { value: 400 },
+        },
         vertexShader: `
             attribute float size;
             varying vec3 vCol;
             uniform float uScale;
+            uniform float uHalfH;
             void main() {
                 vCol = color;
                 vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = size * uScale / -mvp.z;
-                gl_PointSize = clamp(gl_PointSize, 1.5, 12.0);
+                float px = size * projectionMatrix[1][1] * uHalfH / max(-mvp.z, 1.0);
+                gl_PointSize = clamp(px, 4.5 * uScale, 46.0 * uScale);
                 gl_Position = projectionMatrix * mvp;
             }
         `,
@@ -5532,13 +5579,17 @@ const galaxyHII = (function buildHIIRegions() {
             varying vec3 vCol;
             void main() {
                 float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = 1.0 - smoothstep(0.05, 1.0, d);
-                a = pow(a, 1.4);
-                gl_FragColor = vec4(vCol, a * 0.85);
+                // King-like: a tight core on a wide, faint envelope
+                float a = 0.9 / (1.0 + d * d * 38.0) + 0.16 * exp(-d * d * 3.0);
+                a *= 1.0 - smoothstep(0.8, 1.0, d);
+                gl_FragColor = vec4(vCol, a);
             }
         `,
     });
-    scene.add(new THREE.Points(geo, mat));
+    const pts = new THREE.Points(geo, mat);
+    pts.onBeforeRender = (r) => { mat.uniforms.uHalfH.value = r.getDrawingBufferSize(new THREE.Vector2()).y * 0.5; };
+    scene.add(pts);
+    return pts;
 })();
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -5692,8 +5743,22 @@ const galacticWarp = (function buildGalacticWarp() {
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geo.setIndex(indices);
     geo.computeVertexNormals();
+    // Additive, so a vertex colour IS its opacity: fade the sheet in from its
+    // inner edge and out to its outer one (both were hard edges — a pale
+    // ring with a rim, and a straight line across the view from inside).
+    {
+        const fade = new Float32Array((RING_N + 1) * (RAD_N + 1) * 3);
+        for (let j = 0, k = 0; j <= RAD_N; j++) {
+            const u = j / RAD_N;
+            const f = Math.min(1, u / 0.3) * Math.min(1, (1 - u) / 0.35);
+            const w = f * f * (3 - 2 * f);
+            for (let i = 0; i <= RING_N; i++, k++) { fade[k*3] = w; fade[k*3+1] = w; fade[k*3+2] = w; }
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(fade, 3));
+    }
     const mat = new THREE.MeshBasicMaterial({
-        color: 0x4488cc, transparent: true, opacity: 0.06,
+        vertexColors: true,
+        color: 0x4488cc, transparent: true, opacity: 0.035,
         side: THREE.DoubleSide, depthWrite: false,
         blending: THREE.AdditiveBlending,
     });
@@ -6899,11 +6964,25 @@ for (let deg = 0; deg < 360; deg += 30) {
 // ══════════════════════════════════════════════════════════════════════════
 //  GALACTIC PLANE (faint translucent sheet)
 // ══════════════════════════════════════════════════════════════════════════
+// A round sheet that fades out toward its rim: the square it used to be drew
+// as a hard-edged grey quadrilateral under the galaxy from any oblique view
+// (and as a hard horizon line from inside the disc).
 const galPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(120000, 120000),
+    new THREE.PlaneGeometry(150000, 150000),
     new THREE.MeshBasicMaterial({
         color: 0x0a1a2a, side: THREE.DoubleSide,
         transparent: true, opacity: 0.06, depthWrite: false,
+        map: (() => {
+            const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+            const cx = cv.getContext('2d');
+            const g = cx.createRadialGradient(128, 128, 0, 128, 128, 128);
+            g.addColorStop(0, 'rgba(255,255,255,1)');
+            g.addColorStop(0.55, 'rgba(255,255,255,1)');
+            g.addColorStop(0.85, 'rgba(255,255,255,0.25)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            cx.fillStyle = g; cx.fillRect(0, 0, 256, 256);
+            return new THREE.CanvasTexture(cv);
+        })(),
     })
 );
 galPlane.rotation.x = Math.PI / 2;
@@ -8390,15 +8469,9 @@ function updateSstarPositions(dt) {
         new THREE.Vector3(-20000,        2000,          55000),        // far trail end
     ];
 
-    // Subdivide the path into ~300 particles
-    for (let seg = 0; seg < waypoints.length - 1; seg++) {
-        const a = waypoints[seg], b = waypoints[seg + 1];
-        const steps = 45;
-        for (let i = 0; i <= steps; i++) {
-            const t = i / steps;
-            streamPts.push(a.clone().lerp(b, t));
-        }
-    }
+    // A smooth curve through the waypoints (straight segments between them
+    // drew the stream as a zigzag with a corner at every waypoint).
+    new THREE.CatmullRomCurve3(waypoints, false, 'centripetal').getPoints(270).forEach(p => streamPts.push(p));
 
     // Neutral and ionised gas: a diffuse ribbon. Three puffs per path point,
     // scattered across the stream's width, fading toward the tail.
@@ -8410,9 +8483,10 @@ function updateSstarPositions(dt) {
         const fade = 1 - i / streamPts.length;
         for (let k = 0; k < PER; k++) {
             const q = i * PER + k, jitter = 2600;
-            positions[q*3]   = p.x + (Math.random()-0.5) * jitter;
-            positions[q*3+1] = p.y + (Math.random()-0.5) * jitter * 0.5;
-            positions[q*3+2] = p.z + (Math.random()-0.5) * jitter;
+            const gj = () => (Math.random() + Math.random() + Math.random() - 1.5) * 0.82;   // ~Gaussian, same spread
+            positions[q*3]   = p.x + gj() * jitter;
+            positions[q*3+1] = p.y + gj() * jitter * 0.5;
+            positions[q*3+2] = p.z + gj() * jitter;
             const lum = 0.35 + 0.65 * fade;
             colors[q*3]   = (0.5 + fade * 0.4) * lum;
             colors[q*3+1] = (0.6 + fade * 0.3) * lum;
@@ -8447,77 +8521,59 @@ const sgrStream = (function buildSgrStream() {
     const TILT_X = 1.45;    // ~83° tilt (almost polar)
     const TILT_Z = 0.35;    // small in-plane rotation (orbital ascending node)
 
-    const N = Math.round(1500 * lodScale);
-    const pos = new Float32Array(N * 3);
-    const col = new Float32Array(N * 3);
-    const sz  = new Float32Array(N);
-
-    for (let i = 0; i < N; i++) {
-        // Sample around the ellipse — biased toward two density peaks (the
-        // leading/trailing arms accumulate stars at certain orbital phases).
-        const u = Math.random();
-        // Two Gaussian-ish density peaks at θ ≈ 0.25 and 0.65
-        let phi;
-        if (u < 0.55) {
-            phi = 0.25 * Math.PI * 2 + (Math.random() - 0.5) * 0.6 * Math.PI;
-        } else {
-            phi = 0.65 * Math.PI * 2 + (Math.random() - 0.5) * 0.55 * Math.PI;
-        }
-        // Add some scatter perpendicular to the orbit (stream thickness ~3 kpc)
-        const dr = (Math.random() - 0.5) * 6000;
-        const dz = (Math.random() - 0.5) * 4000;
-        // Position on the ellipse in the orbit's own plane (xy)
+    // The stream is drawn twice over: its STARS (points, a brightness range)
+    // and the unresolved light of the rest as a diffuse ribbon of puffs.
+    // Scatter across the stream is Gaussian (a uniform box drew a
+    // hard-edged band) and its two arms fade toward their ends.
+    const cxT = Math.cos(TILT_X), sxT = Math.sin(TILT_X);
+    const czT = Math.cos(TILT_Z), szT = Math.sin(TILT_Z);
+    const gauss = () => { const u = Math.max(Math.random(), 1e-9), v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    const place = (out, k, phi, dr, dz) => {
         const r = (A + dr) * Math.cos(phi);
         const t = (B + dr) * Math.sin(phi);
-        // Apply tilt: rotate around X then Z to bring polar orbit to scene frame
-        // R_x(TILT_X): (x, y*cos − z*sin, y*sin + z*cos)
-        const cx = Math.cos(TILT_X), sx = Math.sin(TILT_X);
-        const cz = Math.cos(TILT_Z), sz_ = Math.sin(TILT_Z);
-        const x0 = r;
-        const y0 = t * cx - dz * sx;
-        const z0 = t * sx + dz * cx;
-        pos[i*3]   = x0 * cz - z0 * sz_;
-        pos[i*3+1] = y0;
-        pos[i*3+2] = x0 * sz_ + z0 * cz;
-        // Color — pale yellow stream (old metal-poor stars), slightly
-        // brighter near the dSph progenitor.
-        const tint = 0.6 + Math.random() * 0.35;
+        const y0 = t * cxT - dz * sxT;
+        const z0 = t * sxT + dz * cxT;
+        out[k*3]   = r * czT - z0 * szT;
+        out[k*3+1] = y0;
+        out[k*3+2] = r * szT + z0 * czT;
+    };
+    // Two arms: density peaks near phase 0.25 and 0.65 of the orbit.
+    const armPhase = () => (Math.random() < 0.55
+        ? [0.25 * Math.PI * 2, 0.30 * Math.PI]
+        : [0.65 * Math.PI * 2, 0.27 * Math.PI]);
+
+    const N = Math.round(2600 * lodScale);
+    const pos = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
+    const lum = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+        const [c, w] = armPhase();
+        const g = gauss();
+        place(pos, i, c + g * w * 0.55, gauss() * 2200, gauss() * 1500);
+        const L = Math.pow(Math.random(), 8);
+        const tint = (0.36 + 0.64 * L) * Math.exp(-g * g * 0.35);
         col[i*3]   = 1.00 * tint;
-        col[i*3+1] = 0.92 * tint;
-        col[i*3+2] = 0.70 * tint;
-        sz[i]      = 240 + Math.random() * 320;
+        col[i*3+1] = 0.90 * tint;
+        col[i*3+2] = 0.66 * tint;
+        lum[i]     = L;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('size',     new THREE.BufferAttribute(sz, 1));
-    const mat = new THREE.ShaderMaterial({
-        vertexColors: true, transparent: true, depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        uniforms: { uScale: { value: renderer.getPixelRatio() } },
-        vertexShader: `
-            attribute float size;
-            varying vec3 vCol;
-            uniform float uScale;
-            void main() {
-                vCol = color;
-                vec4 mvp = modelViewMatrix * vec4(position, 1.0);
-                gl_PointSize = size * uScale / -mvp.z;
-                gl_PointSize = clamp(gl_PointSize, 0.6, 7.0);
-                gl_Position = projectionMatrix * mvp;
-            }
-        `,
-        fragmentShader: `
-            varying vec3 vCol;
-            void main() {
-                float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = 1.0 - smoothstep(0.05, 1.0, d);
-                a = pow(a, 1.6);
-                gl_FragColor = vec4(vCol, a * 0.45);
-            }
-        `,
-    });
-    const pts = new THREE.Points(geo, mat);
+    const stars = starPoints(pos, col, lum, { alpha: 0.55, basePx: 1.0, gainPx: 2.2 });
+
+    const M = Math.round(520 * lodScale);
+    const gPos = new Float32Array(M * 3), gCol = new Float32Array(M * 3), gSz = new Float32Array(M);
+    for (let i = 0; i < M; i++) {
+        const [c, w] = armPhase();
+        const g = gauss();
+        place(gPos, i, c + g * w * 0.55, gauss() * 1800, gauss() * 1200);
+        const f = Math.exp(-g * g * 0.5);
+        gCol[i*3] = 1.00 * f; gCol[i*3+1] = 0.86 * f; gCol[i*3+2] = 0.62 * f;
+        gSz[i] = 5000 + Math.random() * 5000;
+    }
+    const glow = cloudPoints(gPos, gCol, gSz, { alpha: 0.011, maxPx: 170 });
+
+    const pts = new THREE.Group();
+    pts.add(glow, stars);
+    pts.userData.stream = { stars: N, puffs: M };
     scene.add(pts);
 
     // Faint backbone line through the orbit (helps the eye trace the arc)
@@ -8538,10 +8594,12 @@ const sgrStream = (function buildSgrStream() {
                 x0 * sz_ + z0 * cz,
             ));
         }
-        scene.add(new THREE.Line(
+        // (in the stream's group, so the Sagittarius Stream switch hides it
+        // too — it used to stay on screen with the switch off)
+        pts.add(new THREE.Line(
             new THREE.BufferGeometry().setFromPoints(linePts),
             new THREE.LineBasicMaterial({
-                color: 0xddc086, transparent: true, opacity: 0.15,
+                color: 0xddc086, transparent: true, opacity: 0.07,
                 depthWrite: false,
             })
         ));
