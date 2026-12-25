@@ -114,6 +114,19 @@ let n = 0; const ok = (name) => { n++; console.log(`  ✓ ${name}`); };
     ok(`rows copy the summary (${rows.length} glaciers, ${byRegion.length} areas); below detection prints no speed`);
 }
 
+// ── 5b. the nearest tracked glacier to a clicked place ───────────────────────
+{
+    assert(Math.abs(M.distanceKm(0, 0, 0, 90) - 6371 * Math.PI / 2) < 1e-6, 'a quarter of the equator');
+    assert(Math.abs(M.distanceKm(-90, 0, 90, 123) - 6371 * Math.PI) < 1e-6, 'pole to pole, any longitude');
+    assert(Math.abs(M.distanceKm(10, 179.5, 10, -179.5) - M.distanceKm(10, 0, 10, 1)) < 1e-9, 'across the date line');
+    const rows = [{ id: 'a', lat: 60, lon: 10 }, { id: 'b', lat: -75, lon: -100 }, { id: 'c', lat: 60, lon: -170 }];
+    assert.equal(M.nearestRow(rows, -80, 100).row.id, 'b');
+    assert.equal(M.nearestRow(rows, 61, 175).row.id, 'c', 'the nearest is across the date line (a flat lon difference picks a: the control)');
+    assert.equal(rows.slice().sort((p, q) => Math.hypot(61 - p.lat, 175 - p.lon) - Math.hypot(61 - q.lat, 175 - q.lon))[0].id, 'a');
+    assert.equal(M.nearestRow([], 0, 0), null);
+    ok('nearest tracked glacier: great-circle, date line and poles; flat-degrees control picks the wrong one');
+}
+
 // ── 6. the renderer computes nothing and forks nothing ───────────────────────
 {
     const src = fs.readFileSync(new URL('../js/glacier-overview.js', import.meta.url), 'utf8');

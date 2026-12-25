@@ -11,7 +11,8 @@
  *     page's one-hue `rampColor` (dark = slow) painted the whole of Antarctica the colour of
  *     the ocean round it. Ice that was NOT MEASURED — cells ITS_LIVE's mask holds without a
  *     speed, and the product's own hole round the South Pole (the kernel's `poleGap`) — is
- *     drawn as ONE fine hatch on dim ice, never as a speed and never as open ground; the
+ *     drawn as ICE a shade dimmer under ONE fine hatch, never as a speed and never as open
+ *     ground, and the edge of the pole gap (the limit of the satellites' coverage) is a dashed circle; the
  *     grounded/floating boundary is a thin dark line;
  *   • tracers are the kernel's `stepTracers` (measured direction, LOG-compressed rate —
  *     the layer's one disclosed dishonesty), drawn as short streaks whose length is the
@@ -42,10 +43,17 @@ export function iceRampColor(f) {
 export function rampPos(v) { return !(v > 0) ? 0 : Math.max(0, Math.min(1, Math.log10(Math.max(v, 1)) / Math.log10(RAMP_MAX))); }
 
 export class IceSheetLayer {
-    /** @param opts { geoToXYZ(lat, lon) → THREE.Vector3 (unit), radius?, tracers?: { antarctica, greenland }, onStatus?, fetchJson } */
-    constructor(THREE, { geoToXYZ, radius = 1.0016, tracers = { antarctica: 6000, greenland: 1800 }, onStatus, fetchJson } = {}) {
+    /**
+     * @param opts { geoToXYZ(lat, lon) → THREE.Vector3 (unit), radius?, tracers?: { antarctica, greenland }, onStatus?, fetchJson,
+     *   sceneColor?([r, g, b] 0…1 sRGB) → the colour to WRITE so that pick reaches the screen (a page that tone-maps
+     *   its scene afterwards — EarthView's ACES OutputPass — passes earth-rain-model.js `sceneColorFor`; default: as is),
+     *   renderOrder? }
+     */
+    constructor(THREE, { geoToXYZ, radius = 1.0016, tracers = { antarctica: 6000, greenland: 1800 }, onStatus, fetchJson, sceneColor = null, renderOrder = 4 } = {}) {
         this._T = THREE; this._geoToXYZ = geoToXYZ; this._radius = radius; this._nTr = tracers;
-        this._onStatus = onStatus ?? (() => {}); this._fetchJson = fetchJson;
+        this._sc = sceneColor ?? ((c) => c); this._ro = renderOrder;
+        this._fetchJson = fetchJson ?? (async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+        this._onStatus = onStatus ?? (() => {});
         this.group = new THREE.Group(); this.sheets = {}; this.stats = {}; this.gaps = {}; this.index = null; this._parts = [];
         this.flow = true; this.status = 'idle';
     }
@@ -87,7 +95,7 @@ export class IceSheetLayer {
         // only quads that hold ice (or the pole gap) are drawn at all — the grids' corners are open ocean
         let o = 0;
         for (let j = 0; j < sy; j++) for (let i = 0; i < sx; i++) {
-            let any = !!gap && Math.hypot(((i + 0.5) / sx - poleUv[0]) / gapR[0], ((j + 0.5) / sy - poleUv[1]) / gapR[1]) < 1.2;
+            let any = !!gap && Math.hypot(((i + 0.5) / sx - poleUv[0]) / gapR[0], ((j + 0.5) / sy - poleUv[1]) / gapR[1]) < 1.7;
             const i0 = Math.floor(i / sx * nx), i1 = Math.min(nx, Math.ceil((i + 1) / sx * nx)), j0 = Math.floor(j / sy * ny), j1 = Math.min(ny, Math.ceil((j + 1) / sy * ny));
             for (let b = j0; b < j1 && !any; b++) for (let a = i0; a < i1; a++) if (sheet.cls[b * nx + a]) { any = true; break; }
             if (!any) continue;
@@ -101,24 +109,30 @@ export class IceSheetLayer {
         for (let k = 0; k < nx * ny; k++) { data[4 * k] = sheet.speed[k]; data[4 * k + 1] = sheet.cls[k]; data[4 * k + 3] = 255; }
         const tex = new T.DataTexture(data, nx, ny, T.RGBAFormat); tex.minFilter = tex.magFilter = T.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
         const lut = new Uint8Array(256 * 4);
-        for (let b = 1; b < 256; b++) { const c = iceRampColor(rampPos(I.speedOfByte(b, sheet.logMax))); lut.set([c[0], c[1], c[2], 255], 4 * b); }
+        for (let b = 1; b < 256; b++) { const c = this._sc(iceRampColor(rampPos(I.speedOfByte(b, sheet.logMax))).map(v => v / 255)); lut.set([c[0] * 255, c[1] * 255, c[2] * 255, 255].map(v => Math.max(0, Math.min(255, Math.round(v)))), 4 * b); }
         const lutTex = new T.DataTexture(lut, 256, 1, T.RGBAFormat); lutTex.minFilter = lutTex.magFilter = T.NearestFilter; lutTex.needsUpdate = true;
         const mat = new T.ShaderMaterial({
             transparent: true, depthWrite: false, side: T.DoubleSide,
-            uniforms: { uData: { value: tex }, uLut: { value: lutTex }, uTexel: { value: new T.Vector2(1 / nx, 1 / ny) }, uAlpha: { value: 0.96 }, uPole: { value: new T.Vector2(...poleUv) }, uGapR: { value: new T.Vector2(...gapR) } },
+            uniforms: { uData: { value: tex }, uLut: { value: lutTex }, uTexel: { value: new T.Vector2(1 / nx, 1 / ny) }, uAlpha: { value: 0.96 }, uPole: { value: new T.Vector2(...poleUv) }, uGapR: { value: new T.Vector2(...gapR) },
+                uNoneA: { value: new T.Vector3(...this._sc([0.84, 0.88, 0.93])) }, uNoneB: { value: new T.Vector3(...this._sc([0.70, 0.76, 0.84])) },
+                uRing: { value: new T.Vector3(...this._sc([0.20, 0.30, 0.46])) }, uLine: { value: new T.Vector3(...this._sc([0.10, 0.20, 0.36])) } },
             vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
             fragmentShader: `
-                uniform sampler2D uData; uniform sampler2D uLut; uniform vec2 uTexel; uniform float uAlpha; uniform vec2 uPole; uniform vec2 uGapR; varying vec2 vUv;
+                uniform sampler2D uData; uniform sampler2D uLut; uniform vec2 uTexel; uniform float uAlpha; uniform vec2 uPole; uniform vec2 uGapR; uniform vec3 uNoneA; uniform vec3 uNoneB; uniform vec3 uRing; uniform vec3 uLine; varying vec2 vUv;
                 float cls(vec2 uv) { return floor(texture2D(uData, uv).g * 255.0 + 0.5); }
                 void main() {
                     vec4 t = texture2D(uData, vUv);
                     float sb = floor(t.r * 255.0 + 0.5), c = floor(t.g * 255.0 + 0.5);
-                    // not measured — the product's hole round the pole, and masked ice with no speed: one fine hatch on dim ice
-                    float h = step(0.72, fract((gl_FragCoord.x + gl_FragCoord.y) / 7.0));
-                    vec4 none = vec4(mix(vec3(0.56, 0.62, 0.70), vec3(0.36, 0.42, 0.52), h), 0.94);
+                    // not measured — the product's hole round the pole, and masked ice with no speed: it IS ice, so it is
+                    // drawn as ice, a shade dimmer under a fine hatch (never a speed, never open ground)
+                    float h = step(0.74, fract((gl_FragCoord.x + gl_FragCoord.y) / 6.0));
+                    vec4 none = vec4(mix(uNoneA, uNoneB, h), 0.96);
+                    vec2 q = uGapR.x > 0.0 ? (vUv - uPole) / uGapR : vec2(9.0);
+                    float qr = length(q);
+                    // the limit of the satellites' coverage: a dashed circle on the gap's edge
+                    if (qr > 0.975 && qr < 1.0 && fract(atan(q.y, q.x) * 9.5493) < 0.6) { gl_FragColor = vec4(uRing, 0.95); return; }
                     if (c < 0.5) {
-                        vec2 q = uGapR.x > 0.0 ? (vUv - uPole) / uGapR : vec2(9.0);
-                        if (dot(q, q) >= 1.0) discard;
+                        if (qr >= 1.6) discard;       // cells with no mask just outside the kernel's inscribed circle are the same hole (all ice this far south)
                         gl_FragColor = none;
                         return;
                     }
@@ -130,11 +144,11 @@ export class IceSheetLayer {
                         float n = cls(vUv + d);
                         if (n > 0.5 && abs(n - c) > 0.5) e = 1.0;
                     }
-                    col.rgb = mix(col.rgb, vec3(0.10, 0.20, 0.36), e * 0.6);
+                    col.rgb = mix(col.rgb, uLine, e * 0.45);
                     gl_FragColor = col;
                 }`,
         });
-        const mesh = new T.Mesh(geo, mat); mesh.renderOrder = 4; mesh.frustumCulled = false;
+        const mesh = new T.Mesh(geo, mat); mesh.renderOrder = this._ro; mesh.frustumCulled = false;
         // tracers
         const n = this._nTr[sheet.id] ?? 1500, tr = I.makeTracers(sheet, n, sheet.id === 'antarctica' ? 19 : 5);
         const lp = new Float32Array(n * 6), la = new Float32Array(n * 2);
@@ -145,7 +159,7 @@ export class IceSheetLayer {
             vertexShader: `attribute float aA; varying float vA; void main() { vA = aA; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
             fragmentShader: `varying float vA; void main() { gl_FragColor = vec4(1.0, 1.0, 1.0, vA); }`,
         }));
-        lines.renderOrder = 5; lines.frustumCulled = false; lines.visible = this.flow;
+        lines.renderOrder = this._ro + 0.01; lines.frustumCulled = false; lines.visible = this.flow;
         this.group.add(mesh, lines);
         this._parts.push({ sheet, mesh, lines, tr, lp, la, unit, sx, sy, pxPerS: I.TRACER.kmPerSecond * 1000 / sheet.grid.dx_m });
     }

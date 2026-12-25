@@ -440,6 +440,27 @@ test.describe('Glacier Watch', () => {
         await page.mouse.move(pole.px + pole.ox, pole.py + pole.oy);
         await expect(page.locator('#gw-go-tip')).toContainText('Antarctic Ice Sheet');
         await expect(page.locator('#gw-go-tip')).toContainText(/m\/yr|not measured/);
+        // EXPLORABLE: a click on the ice opens that place's card (the kernel's speed), pins it, and offers the nearest tracked glacier
+        await page.mouse.click(pole.px + pole.ox, pole.py + pole.oy);
+        await expect(page.locator('#gw-go-card')).toContainText('Antarctic Ice Sheet');
+        await expect(page.locator('#gw-go-card')).toContainText('mean surface speed');
+        const placed = await page.evaluate(() => { const o = window.__glacierWatch.overview, p = o.place; return { v: p.v, kernel: o.ice.sample(p.lat, p.lon).v, near: document.getElementById('gw-go-near')?.dataset.id,
+            pin: !document.getElementById('gw-go-pin').hidden }; });
+        expect(placed.v, 'the card is the kernel').toBe(placed.kernel);
+        expect(placed.pin).toBe(true);
+        expect(placed.near, 'a nearest tracked glacier is offered').toBeTruthy();
+        await page.click('#gw-go-near');
+        await expect(page.locator(`.gw-go-row[data-id="${placed.near}"]`)).toHaveAttribute('aria-pressed', 'true');
+        expect(await page.evaluate(() => window.__glacierWatch.overview.place), 'choosing a glacier closes the place card').toBeNull();
+        // the pole itself: the card says why nothing is drawn there (never a speed)
+        await page.click('#gw-go-tools [data-view="antarctica"]');
+        await page.waitForTimeout(1800);
+        await page.mouse.click(pole.px, pole.py);
+        await expect(page.locator('#gw-go-card')).toContainText('No satellite coverage south of');
+        await page.click('#gw-go-place-x');
+        await expect(page.locator('#gw-go-card')).not.toContainText('No satellite coverage');
+        await page.click('#gw-go-tools [data-view="antarctica"]');
+        await page.waitForTimeout(1800);
         // drawn: slow ice is ice-white and fast ice takes the ramp's colour (violet → magenta); with the layer off the same
         // fast-ice pixel is the pale map (NEGATIVE CONTROL)
         const pixelAt = (x, y) => page.evaluate(async ([x, y]) => {

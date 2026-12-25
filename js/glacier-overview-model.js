@@ -149,6 +149,18 @@ export function stateCounts(rows) {
     return c;
 }
 
+/** Great-circle distance in km on the 6371 km sphere (haversine). */
+export function distanceKm(lat1, lon1, lat2, lon2) {
+    const r = Math.PI / 180, a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+/** The tracked glacier nearest a point: { row, km } or null. */
+export function nearestRow(rows, lat, lon) {
+    let best = null;
+    for (const r of rows || []) { const km = distanceKm(lat, lon, r.lat, r.lon); if (!best || km < best.km) best = { row: r, km }; }
+    return best;
+}
+
 /** Mass-balance line for the card, or null. Never bridges a gap: quotes the unbroken run only. */
 export function massBalanceText(mb) {
     if (!mb || !Number.isFinite(mb.last)) return null;

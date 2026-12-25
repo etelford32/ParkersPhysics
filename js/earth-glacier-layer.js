@@ -244,12 +244,13 @@ export class EarthGlacierLayer {
         return { index: i, glacier: g, state: s, stateLabel: STATE_STYLE[s]?.label ?? s, mid: g.gauges.find(q => q.id === 'middle'), asOf: g.as_of ?? this.summary.as_of };
     }
 
-    getHovered(raycaster) {
+    /** @param pickPx CSS pixels a marker may be missed by (a finger needs more than a cursor). */
+    getHovered(raycaster, pickPx = PICK_PX) {
         if (!this.group.visible || !this._markers) return null;
         this._markers.updateWorldMatrix(true, false);
         const posAttr = this._markers.geometry.getAttribute('position');
         const o = raycaster.ray.origin, d = raycaster.ray.direction;
-        let best = -1, bestPx = PICK_PX * this._dpr;
+        let best = -1, bestPx = pickPx * this._dpr;
         for (let i = 0; i < posAttr.count; i++) {
             this._world.fromBufferAttribute(posAttr, i).applyMatrix4(this._markers.matrixWorld);
             // near side only: the surface normal at the marker must face the camera
