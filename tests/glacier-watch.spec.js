@@ -16,6 +16,11 @@
  *   4. phone width (390 px): no horizontal overflow, touch targets ≥ 44 px;
  *   5. NEGATIVE CONTROL: every feed down → chips read down/stale, never live; the archive
  *      views still render; no uncaught exception.
+ *   6. THE GLOBAL OVERVIEW (js/glacier-overview.js): the globe is on the first screen and
+ *      drawn, one list row per tracked glacier, a row click selects the glacier and flies the
+ *      globe to it, a click ON a marker selects that glacier, a far-side glacier cannot be
+ *      picked, a drag is not a click, the inventory is fetched only when asked for — and with
+ *      the summary missing the panel says so while the rest of the page works.
  */
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
@@ -90,9 +95,9 @@ test.describe('Glacier Watch', () => {
         expect(n).toBeGreaterThanOrEqual(25);
         await expect(page.locator('.gw-name')).toHaveCount(n);
         await expect(page.locator('.gw-name[aria-pressed="true"]')).toContainText('Columbia');
-        // layout: the stage is the FIRST panel after the hero, the selector directly below it
+        // layout: the global overview opens the page, then the stage with the selector directly below it
         const order = await page.$$eval('#gw-app > section, #gw-app > aside', els => els.map(e => e.id || e.getAttribute('aria-label')));
-        expect(order.slice(1, 3)).toEqual(['gw-stage-panel', 'Choose a glacier']);
+        expect(order.slice(1, 4)).toEqual(['gw-overview', 'gw-stage-panel', 'Choose a glacier']);
         await expect(page.locator('#gw-chip-bake')).toHaveAttribute('data-state', 'live');
         await expect(page.locator('#gw-chip-live')).toHaveAttribute('data-state', 'live');
         await expect(page.locator('#gw-chip-weather')).toHaveAttribute('data-state', 'live', { timeout: 20_000 });
@@ -103,6 +108,8 @@ test.describe('Glacier Watch', () => {
         const st = await page.evaluate(() => window.__glacierWatch.stage);
         expect(st.massGt).toBeCloseTo(st.volumeKm3 * 0.917, 6);
         await expect(page.locator('#gw-stage-readout')).toContainText('km³');
+        await page.locator('#gw-stage').scrollIntoViewIfNeeded();   // the overview now opens the page; the stage draws once it is on screen
+        await page.waitForTimeout(600);
         const glPixels = await page.evaluate(() => {
             const c = window.__glacierWatch.g3d.renderer.domElement, gl = c.getContext('webgl2') || c.getContext('webgl');
             const px = new Uint8Array(4 * 64), w = c.width, h = c.height; let lit = 0;
@@ -185,6 +192,7 @@ test.describe('Glacier Watch', () => {
         await expect(page.locator('#gw-mb-note')).toContainText('WGMS revised 62 earlier years');
         await expect(page.locator('#gw-mb-note')).toContainText('latest run since 1955');
         await expect(page.locator('#gw-mb-sub')).toContainText('1953–2025');
+        await page.locator('#gw-year-panel').scrollIntoViewIfNeeded();
         await shot(page, 'south-cascade-year.png', { clip: await page.locator('#gw-year-panel').boundingBox() });
         // a glacier the 2026 copy lacks still says its years are missing — never a quiet end
         await page.goto('/glacier-watch.html?g=zongo');
@@ -321,6 +329,125 @@ test.describe('Glacier Watch', () => {
         await expect(page.locator('#gw-cat-card')).toContainText('speed table unavailable (speed: HTTP 404)', { timeout: 20_000 });
         await page.click('[data-mode="speed"]');
         await expect(page.locator('#gw-cat-legend')).toContainText('speed table unavailable');
+        expect(errors).toEqual([]);
+    });
+
+    // ── the global overview ──────────────────────────────────────────────────
+    const overviewReady = (page) => page.waitForFunction(() => {
+        const o = window.__glacierWatch?.overview;
+        return o && o.layerStatus === 'loaded' && o.rows.length && o.frames > 2;
+    }, null, { timeout: 60_000 });
+    // the principal point of the globe's frame (it is moved right of centre on a wide frame)
+    const principal = (page) => page.evaluate(() => {
+        const o = window.__glacierWatch.overview, c = o.renderer.domElement.getBoundingClientRect(), v = o.camera.view;
+        return { x: c.left + c.width / 2 - (v && v.enabled ? v.offsetX : 0), y: c.top + c.height / 2, w: c.width, h: c.height, top: c.top, bottom: c.bottom };
+    });
+
+    test('global overview: on the first screen, every glacier listed, list and markers select', async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        const cat = [];
+        page.on('request', q => { if (q.url().includes('/data/glaciers/catalog/')) cat.push(q.url()); });
+        const { errors } = await boot(page);
+        await overviewReady(page);
+        const n = await page.evaluate(() => window.__glacierWatch.glaciers.length);
+        await expect(page.locator('.gw-go-row')).toHaveCount(n);
+        await expect(page.locator('#gw-go-count')).toContainText(`${n} tracked glaciers`);
+        await expect(page.locator('#gw-go-legend')).toContainText('as of');
+        const pp = await principal(page);
+        expect(pp.top, 'the globe starts on the first screen').toBeLessThan(450);
+        expect(pp.bottom, 'and ends on it').toBeLessThanOrEqual(900);
+        // the default glacier is marked, not flown to; the list and the card name it
+        await expect(page.locator('.gw-go-row[aria-pressed="true"]')).toContainText('Columbia');
+        await expect(page.locator('#gw-go-card')).toContainText('Columbia Glacier');
+        // the globe is drawn: the centre of the disc is lit, a corner of the frame is sky
+        const lit = await page.evaluate(async () => {
+            const o = window.__glacierWatch.overview, c = o.renderer.domElement, v = o.camera.view;
+            const off = document.createElement('canvas'); off.width = c.width; off.height = c.height;
+            await new Promise(r => requestAnimationFrame(() => { off.getContext('2d').drawImage(c, 0, 0); r(); }));
+            const g = off.getContext('2d'), k = c.width / c.clientWidth;
+            const at = (x, y) => { const d = g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data; return d[3] ? d[0] + d[1] + d[2] : 0; };
+            const cx = c.clientWidth / 2 - (v && v.enabled ? v.offsetX : 0), cy = c.clientHeight / 2;
+            let disc = 0; for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) disc += at(cx + i * 20, cy + j * 20) > 40 ? 1 : 0;
+            return { disc, corner: at(c.clientWidth - 6, c.clientHeight - 6) };
+        });
+        expect(lit.disc, 'globe disc is drawn').toBeGreaterThan(40);
+        expect(lit.corner, 'the frame corner is sky').toBe(0);
+        // a list row: selects (the page's picker agrees), flies the globe so the glacier is at the principal point
+        await page.click('.gw-go-row[data-id="perito-moreno"]');
+        await expect(page.locator('.gw-name[aria-pressed="true"]')).toContainText('Perito Moreno');
+        await expect(page.locator('#gw-map-title')).toContainText('Perito Moreno');
+        await expect(page.locator('#gw-go-card')).toContainText('Perito Moreno');
+        await page.waitForTimeout(1800);
+        const at = await page.evaluate(() => window.__glacierWatch.overview.project('perito-moreno'));
+        const p2 = await principal(page);
+        expect(at.facing).toBe(true);
+        expect(Math.hypot(at.x - p2.x, at.y - p2.y), 'flown to: the glacier is at the principal point').toBeLessThan(6);
+        expect(await page.evaluate(() => window.__glacierWatch.overview.spinning), 'a selection ends the spin').toBe(false);
+        // the page did not jump: the reader is still at the top
+        expect(await page.evaluate(() => scrollY)).toBeLessThan(5);
+        // a click ON a marker selects that glacier (Echaurren Norte is in the same view, far from any other)
+        const m = await page.evaluate(() => window.__glacierWatch.overview.project('echaurren-norte'));
+        expect(m.facing).toBe(true);
+        await page.mouse.move(m.x, m.y);
+        await expect(page.locator('#gw-go-tip')).toContainText('Echaurren');
+        await page.mouse.click(m.x, m.y);
+        await expect(page.locator('.gw-name[aria-pressed="true"]')).toContainText('Echaurren');
+        await page.waitForTimeout(1800);
+        // NEGATIVE CONTROL: a glacier on the far side cannot be picked through the planet
+        const far = await page.evaluate(() => {
+            const o = window.__glacierWatch.overview, id = o.rows.find(r => !o.project(r.id).facing)?.id, p = id && o.project(id);
+            return id ? { id, hit: o.pickAt(p.x, p.y)?.glacier?.id ?? null } : null;
+        });
+        expect(far, 'some glacier is on the far side').not.toBeNull();
+        expect(far.hit, 'no pick through the globe').not.toBe(far.id);
+        // a drag belongs to the camera: it turns the globe and selects nothing
+        const before = await page.evaluate(() => window.__glacierWatch.overview.camera.position.toArray());
+        const p3 = await principal(page);
+        await page.mouse.move(p3.x, p3.y + 150); await page.mouse.down(); await page.mouse.move(p3.x + 120, p3.y + 170, { steps: 6 }); await page.mouse.up();
+        await page.waitForTimeout(400);
+        const after = await page.evaluate(() => window.__glacierWatch.overview.camera.position.toArray());
+        expect(Math.hypot(...after.map((v, i) => v - before[i])), 'the drag turned the globe').toBeGreaterThan(0.2);
+        await expect(page.locator('.gw-name[aria-pressed="true"]')).toContainText('Echaurren');
+        // "Explore this glacier" brings the stage up
+        await page.click('#gw-go-explore');
+        await page.waitForFunction(() => document.getElementById('gw-stage-panel').getBoundingClientRect().top < 200, null, { timeout: 8000 });
+        // the inventory: nothing fetched until asked for, then all of it
+        expect(cat.filter(u => /rgi7-points/.test(u)).length, 'inventory not fetched before the switch').toBe(0);
+        await page.locator('#gw-overview').scrollIntoViewIfNeeded();
+        await page.click('#gw-go-all');
+        await expect(page.locator('#gw-go-all')).toContainText('All 274,531 glaciers', { timeout: 60_000 });
+        expect(await page.evaluate(() => window.__glacierWatch.overview.catalog.cat.pts.n)).toBe(274531);
+        await expect(page.locator('#gw-go-legend')).toContainText('RGI 7.0');
+        await shot(page, 'overview.png');
+        expect(errors).toEqual([]);
+    });
+
+    test('global overview: phone width — list rows ≥ 44 px, no overflow; deep link centres its glacier', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const { errors } = await boot(page, { url: '/glacier-watch.html?g=franz-josef' });
+        await overviewReady(page);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+        const small = await page.$$eval('.gw-go-row, #gw-go-tools button', els => els.filter(e => e.offsetParent).map(e => e.getBoundingClientRect().height).filter(h => h < 34));
+        expect(small).toEqual([]);
+        expect(await page.$eval('.gw-go-row', e => e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+        await page.waitForTimeout(1800);
+        const at = await page.evaluate(() => window.__glacierWatch.overview.project('franz-josef'));
+        const pp = await principal(page);
+        expect(at.facing).toBe(true);
+        expect(Math.hypot(at.x - pp.x, at.y - pp.y), 'the deep-linked glacier is centred').toBeLessThan(6);
+        await shot(page, 'overview-phone.png');
+        expect(errors).toEqual([]);
+    });
+
+    test('NEGATIVE CONTROL: a missing summary says so; the page below still works', async ({ page }) => {
+        await page.route('**/data/glaciers/summary.json', r => r.fulfill({ status: 404, body: 'gone' }));
+        const { errors } = await boot(page);
+        await expect(page.locator('#gw-go-sub')).toContainText('could not load');
+        await expect(page.locator('#gw-go-list')).toContainText('could not be loaded (HTTP 404)');
+        await expect(page.locator('.gw-go-row')).toHaveCount(0);
+        await expect(page.locator('#gw-go-card')).toBeHidden();
+        await expect(page.locator('.gw-name[aria-pressed="true"]')).toContainText('Columbia');
+        await page.waitForFunction(() => window.__glacierWatch.stage?.volumeKm3 > 0, null, { timeout: 20_000 });
         expect(errors).toEqual([]);
     });
 });

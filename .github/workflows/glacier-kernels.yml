@@ -25,6 +25,8 @@
 #                        flowline, climatology, field + surface, kept / rejected pairs, the JS engine decoding it,
 #                        the incremental reuse; below-detection / lagoon-seed / named-seed rules with controls
 #
+#   glacier-overview.mjs the page's opening globe + list (js/glacier-overview-model.js): canonical frame,
+#                        flights that never dip, rows that copy the summary, no speed below detection
 #   glacier-catalog.mjs  the RGI 7.0 catalogue (data/glaciers/catalog): file hashes, the official region
 #                        tables reproduced from the quantised points, ids, picking ≡ brute force, detail
 #                        offsets, search, the ice-sheet rule, EarthView's pick geometry
@@ -47,6 +49,7 @@ on:
       - 'api/glaciers/**'
       - 'tests/glacier-engine.mjs'
       - 'tests/glacier-catalog.mjs'
+      - 'tests/glacier-overview.mjs'
       - 'tests/glacier_elevation_test.py'
       - 'tests/glacier_velocity_test.py'
       - 'tests/fixtures/glaciers/**'
@@ -74,6 +77,8 @@ jobs:
         run: node tests/glacier-engine.mjs
       - name: global catalogue (RGI 7.0) reproduces the Consortium's tables; kernel + picking
         run: node tests/glacier-catalog.mjs
+      - name: Global overview model (globe frame, flights, list rows copy the summary)
+        run: node tests/glacier-overview.mjs
       - name: WGMS mass balance matches its pinned sources
         run: node scripts/build-glacier-massbalance.mjs --check
       - name: EarthView summary matches the archive

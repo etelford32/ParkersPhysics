@@ -383,3 +383,20 @@ data/glaciers/SOURCES.md                 provenance, citations, observed/modelle
    secret? Without it, P0 leans on OGGM directories (open HTTP) for geometry.
 5. **Year convention** — hydrological year (Oct–Sep NH, Apr–Mar SH; what the
    science uses) vs calendar year in the UI.
+
+## 10. The global overview (built 2026-12-25)
+
+The page opens on `#gw-overview`: a 3D globe with every tracked glacier on it and the list
+beside it, grouped by part of the world (or fastest first / A–Z). Click a marker or a name to
+select that glacier — the globe flies to it, a card gives its state, and "Explore this glacier"
+brings up the stage below.
+
+- Renderer `js/glacier-overview.js`, PURE model `js/glacier-overview-model.js`
+  (`node tests/glacier-overview.mjs`; browser: the three overview tests in `tests/glacier-watch.spec.js`).
+- No new data and no new physics: EarthView's `EarthGlacierLayer` + `data/glaciers/summary.json`;
+  the RGI 7.0 dots are EarthView's catalogue layer, loaded only when "All 274,531 glaciers" is pressed.
+- States are as of the archive date (printed); below-detection glaciers are hollow and carry no speed.
+- Not built: labels for every marker at once (hover / selection only), clustering in the Alps
+  (zoom in), today's snow or cloud on the map (Blue Marble is archival), a GPU look check
+  (seen on a software renderer only).
+
