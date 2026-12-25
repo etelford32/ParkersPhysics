@@ -781,7 +781,7 @@ function renderSun(sun,jdTdb) {
         :!spots.length?(stale?'none within '+SPOT_HOLD_DAYS+' days of NOAA’s report — none drawn':'no spotted regions')
         :facing.length+' facing Earth'+(spots.length>facing.length?', '+(spots.length-facing.length)+' carried past the limb':'')
             +(big?' · largest AR '+big.region+' '+helio(big.latDeg,big.lonDeg)+', '+big.area+' MSH':'')
-            +' · NOAA report of '+new Date(report).toISOString().slice(0,10)+' 00 UTC';
+            +' · NOAA report, positions valid '+new Date(report).toISOString().slice(0,10)+' 00 UTC';
 }
 
 // The Sun's apparent longitude of date and the next equinox or solstice in the live window.

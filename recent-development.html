@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 140 updates, logged sprint by sprint, last updated Dec 24, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: stand on the surface and look up.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Exoplanet Simulator: stand on the surface and look up.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 141 updates, logged sprint by sprint, last updated Dec 24, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Space Weather dashboard: the Sun is today’s Sun.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Space Weather dashboard: the Sun is today’s Sun.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>140</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 24, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>141</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 24, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>25</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>12</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>50</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>14</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="exoplanet-sky-from-the-ground" data-kind="layer" data-section="deep-space">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>25</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>12</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>51</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>14</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="space-weather-live-sun" data-kind="improvement" data-section="space-weather">
+  <div class="rd-entry-date"><time datetime="2026-12-24">Dec 24</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.8"/><path d="M12 1.8v2.6M12 19.6v2.6M1.8 12h2.6M19.6 12h2.6M4.8 4.8l1.9 1.9M17.3 17.3l1.9 1.9M4.8 19.2l1.9-1.9M17.3 6.7l1.9-1.9"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-improvement">Improvement</span><span class="rd-section">Space Weather</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#space-weather-live-sun" class="rd-anchor" title="Link to this update">Space Weather dashboard: the Sun is today’s Sun</a></h3>
+    <p class="rd-entry-summary">The Sun on the Space Weather dashboard is now drawn from today’s observations: the latest NASA SDO image is laid onto the side of the Sun that faces Earth, with every numbered sunspot region, a structured corona, and flares shown where they happen. Open Solar Watch and switch between visible light, extreme ultraviolet and the magnetic map.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(4)</span></summary><ul><li>Three looks, each a real SDO image from the last few minutes: visible light (sunspots), extreme ultraviolet at 171 Å (coronal loops, with the corona you can see past the Sun’s edge), and the magnetic map (field toward us in orange, away in blue).</li><li>Every active region is ringed and named with its magnetic class and NOAA’s own chance of an M-class flare. Scrub the time bar and the surface turns at the Sun’s real rate, faster at the equator than near the poles.</li><li>A line under the look switch says what you are seeing: OBSERVED and which instrument, or MODEL when no image is available or the image is too old for the time you scrubbed to. The far side is always the model.</li><li>Fixed: the old Sun showed the SDO image mirrored east to west and at the wrong size, and tinted the whole near side blue. Sunspot regions were also drawn about 13° too far west on this page, the homepage Sun and the Orbit Precision Lab; they now sit on their own sunspots.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="space-weather.html">Open Space Weather <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="exoplanet-sky-from-the-ground" data-kind="layer" data-section="deep-space">
   <div class="rd-entry-date"><time datetime="2026-12-24">Dec 24</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
   <div class="rd-entry-body">

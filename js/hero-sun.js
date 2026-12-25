@@ -84,6 +84,8 @@ import {
     createFlowState, setSites, stepFlow, packFlow, flowCounts, KIND as FLOW_KIND, makeRng,
 } from './hero-sun-flow.js';
 import { liftoffAt } from './stage/model.js';
+import { GRANULE_FREQ } from './sun-disc.js';
+import { SUN_FUSION_GLSL, ageWeight, observerBasis, frameReachRsun } from './stage/sun-fusion.js';
 
 const DEG = Math.PI / 180;
 const DAY = 86400e3;
@@ -105,6 +107,19 @@ export const PHOTOSPHERE_LEVEL = 0.40;
 /** Drawn umbra size relative to the model's `bipoleSize` — a disclosed
  *  legibility factor (a real 500 MSH umbra is ~3 px on a 150 px Sun). */
 export const SPOT_SCALE = 1.55;
+/**
+ * Mean of the photosphere's quiet texture factor (granulation + meso +
+ * network) — what an observed frame's dimensionless structure is laid on so
+ * the fused and modelled halves sit at one level. MEASURED on rendered pixels
+ * (tests/space-weather-sun.spec.js holds the two halves' levels together).
+ */
+export const TEX_MEAN = 0.95;
+/** Mean of one granulation octave's cell pattern (the smoothstepped Worley F2 − F1). */
+export const GRAN_MEAN = 0.55;
+/** Loop-arcade gain per look [visible, EUV, magnetic] on an `observed` Sun (display). */
+export const LOOP_LOOK_GAIN = Object.freeze([0.10, 0.05, 0.08]);
+/** Prominence-strand gain per look on an `observed` Sun (display). */
+export const PROM_LOOK_GAIN = Object.freeze([0.45, 0.30, 0.25]);
 /** Particle pool for the flare flow (all sites together). */
 export const FLOW_POOL = 2400;
 /** Most simultaneous EUV wave fronts the corona shader carries. */
@@ -169,6 +184,20 @@ const PHOTO_FS = /* glsl */`
     uniform vec4  u_fil[MAXF];   // xyz spine centre (unit), w half-length (rad)
     uniform vec4  u_filD[MAXF];  // xyz spine direction (unit tangent), w thread width (rad)
     varying vec3 vPos; varying vec3 vN; varying vec3 vV;
+    #ifdef SUN_OBS
+    // The observed Sun (js/stage/sun-fusion.js). Index: x white light, y EUV, z magnetogram.
+    ${SUN_FUSION_GLSL}
+    const float TEX_MEAN = ${TEX_MEAN.toFixed(3)};
+    uniform vec3  u_lookW;       // weights of the three looks, summing to 1
+    uniform float u_spin;        // rad: rigid synodic turn of the granulation pattern
+    uniform vec3  u_dt;          // days: tau minus each frame's time
+    uniform vec3  u_on;          // each frame's weight (0 = absent / uncalibrated / too old)
+    uniform vec3  u_obsO; uniform vec3 u_obsW; uniform vec3 u_obsN;   // Earth's view: to observer, sky west, sky north
+    uniform sampler2D u_tWhite; uniform sampler2D u_tEuv; uniform sampler2D u_tMag;
+    uniform vec3  u_gWhite; uniform vec3 u_gEuv; uniform vec3 u_gMag; // disc centre (u, v up) + radius, frame fractions
+    uniform vec3  u_cal;         // the white frame's own envelope: I0, u1, u2
+    vec2 sfUV(vec3 q, vec3 g) { return g.xy + vec2(dot(q, u_obsW), dot(q, u_obsN)) * g.z; }
+    #endif
     ${NOISE_GLSL}
     // Worley F1/F2 on a jittered lattice: bright granules, dark lanes.
     vec2 worley(vec3 p){
@@ -185,6 +214,15 @@ const PHOTO_FS = /* glsl */`
         }
         return vec2(sqrt(d1), sqrt(d2));
     }
+    #ifdef SUN_OBS
+    const float GRAN_MEAN = ${GRAN_MEAN.toFixed(3)};
+    const float GRAN_FREQ = ${GRANULE_FREQ.toFixed(1)};
+    uniform float u_pxRad;       // radians of solar surface under one pixel at disc centre
+    float granAt(vec3 q, float f, float t) {
+        vec2 w = worley(q * f + vec3(0.0, 0.0, t));
+        return smoothstep(0.02, 0.34, w.y - w.x);
+    }
+    #endif
     // One sunspot: umbra + filamented penumbra. Returns the intensity factor.
     float spotI(vec3 p, vec3 s, float r, vec3 ax, vec3 side, inout float umbraW){
         float d = length(p - s);
@@ -204,10 +242,31 @@ const PHOTO_FS = /* glsl */`
 
         // Granulation + a mesogranular octave + the supergranular network,
         // contrast foreshortened to the limb.
-        vec2 w = worley(p * 48.0 + vec3(0.0, 0.0, u_time * 0.035));
+        vec3 pn = p;
+        #ifdef SUN_OBS
+        // The pattern turns with the star (rigidly: shearing a noise field smears it).
+        { float cs = cos(u_spin), sn = sin(u_spin); pn = vec3(cs * p.x + sn * p.y, -sn * p.x + cs * p.y, p.z); }
+        #endif
+        #ifdef SUN_OBS
+        // RESOLUTION-FOLLOWING GRANULATION. A granule is 1.4 Mm (1/500 of a
+        // radius): each octave is drawn only where a cell spans a few
+        // pixels, so a far Sun is smooth, a close one resolves down to true
+        // granule size, and no octave ever prints lanes it cannot resolve.
+        // The 14 Mm lattice the hero draws at every range is kept faint here
+        // (nothing that size shows in the continuum).
+        float w0 = smoothstep(1.0, 3.0, (1.0 / 48.0) / u_pxRad);
+        float w1 = smoothstep(1.5, 4.0, (1.0 / 170.0) / u_pxRad);
+        float w2 = smoothstep(1.5, 4.0, (1.0 / GRAN_FREQ) / u_pxRad);
+        float gran = GRAN_MEAN;
+        if (w0 > 0.001) gran += w0 * (0.30 - 0.18 * w1) * (granAt(pn, 48.0, u_time * 0.035) - GRAN_MEAN);
+        if (w1 > 0.001) gran += w1 * (0.70 - 0.35 * w2) * (granAt(pn, 170.0, u_time * 0.11) - GRAN_MEAN);
+        if (w2 > 0.001) gran += w2 * (granAt(pn, GRAN_FREQ, u_time * 0.32) - GRAN_MEAN);
+        #else
+        vec2 w = worley(pn * 48.0 + vec3(0.0, 0.0, u_time * 0.035));
         float gran = smoothstep(0.02, 0.34, w.y - w.x);
-        float meso = fbm(p * 23.0 - vec3(u_time * 0.02, 0.0, 0.0));
-        float net = fbm(p * 9.0 + 3.1);
+        #endif
+        float meso = fbm(pn * 23.0 - vec3(u_time * 0.02, 0.0, 0.0));
+        float net = fbm(pn * 9.0 + 3.1);
         float tex = 0.76 + 0.34 * gran + 0.10 * (meso - 0.5) + 0.12 * (net - 0.5);
         tex = mix(1.0, tex, 0.25 + 0.75 * mu);
 
@@ -236,6 +295,25 @@ const PHOTO_FS = /* glsl */`
                 rib += flash * r1 * exp(-pow(a / (0.75 * hs), 2.0));
             }
         }
+        #ifdef SUN_OBS
+        // WHITE-LIGHT FUSION: where Earth saw this ground, the frame supplies
+        // the STRUCTURE (its luminance over its own limb law — spots, pores,
+        // faculae as observed) and the model keeps level, palette, limb law
+        // and tone curve. The modelled spots stand down there: one Sun.
+        float wO = 0.0;
+        {
+            vec3 q = sfDeRot(p, u_dt.x);
+            float muE = dot(q, u_obsO);
+            vec3 px = texture2D(u_tWhite, sfUV(q, u_gWhite)).rgb;
+            float rel = sfRel(dot(px, vec3(0.2126, 0.7152, 0.0722)), muE, u_cal.x, u_cal.y, u_cal.z);
+            wO = u_on.x * smoothstep(SF_MU_LO, SF_MU_HI, muE);
+            float texFar = mix(tex, TEX_MEAN + SF_FAR_TEXTURE * (tex - TEX_MEAN), u_on.x);
+            tex = mix(texFar, rel * (TEX_MEAN + SF_DETAIL * (tex - TEX_MEAN)), wO);
+            I = mix(I, 1.0, wO);
+            fac *= 1.0 - wO;
+            umbraW = mix(umbraW, 1.0 - smoothstep(0.22, 0.62, rel), wO);
+        }
+        #endif
         // Faculae are a limb phenomenon: nearly invisible at disc centre.
         I *= 1.0 + min(fac, 1.2) * (0.05 + 0.42 * (1.0 - mu));
         // Filaments: dark threads along their spines (the H-alpha look). The
@@ -253,6 +331,9 @@ const PHOTO_FS = /* glsl */`
             float thread = 0.55 + 0.45 * vnoise(p * 180.0 + float(i) * 3.0);
             filD = max(filD, env * thread);
         }
+        #ifdef SUN_OBS
+        filD *= 1.0 - wO;        // a filament is not seen in the continuum
+        #endif
         I *= 1.0 - 0.34 * filD;
 
         float lm = 1.0 - mu;
@@ -260,7 +341,33 @@ const PHOTO_FS = /* glsl */`
         vec3 base = heroDecode(vec3(1.0, 0.82, 0.52));
         vec3 umbraTint = mix(vec3(1.0), vec3(1.0, 0.72, 0.52), umbraW);
         vec3 col = base * limb * tex * I * umbraTint * u_level;
-        col += vec3(1.0, 0.96, 0.9) * rib * 2.2 * RIBBON_GAIN;   // HDR: ribbons bloom
+        vec3 ribC = vec3(1.0, 0.96, 0.9) * rib * 2.2 * RIBBON_GAIN;   // HDR: ribbons bloom
+        col += ribC;
+        #ifdef SUN_OBS
+        if (u_lookW.y + u_lookW.z > 0.001) {
+            // EUV: the frame AS PUBLISHED on the ground Earth saw; the rest
+            // is not observed and is drawn dark (plage glows faintly).
+            vec3 q = sfDeRot(p, u_dt.y);
+            float muE = dot(q, u_obsO);
+            vec3 e = texture2D(u_tEuv, sfUV(q, u_gEuv)).rgb;
+            float wE = u_on.y * smoothstep(-0.04, 0.14, muE);
+            // Unobserved ground: a quiet-corona level in the frame's own gold
+            // (no structure is claimed there), plage glowing over the regions.
+            vec3 farE = vec3(0.085, 0.042, 0.003) * (0.75 + 0.5 * (tex - TEX_MEAN)) * (1.0 + 1.6 * (1.0 - mu) * (1.0 - mu))
+                      + vec3(0.30, 0.17, 0.02) * min(fac, 1.0) * 0.5;
+            vec3 cE = mix(farE, e, wE) + ribC * vec3(0.9, 1.0, 1.0);
+            // Magnetogram: mid-grey is zero field; warm toward us, blue away.
+            q = sfDeRot(p, u_dt.z);
+            muE = dot(q, u_obsO);
+            float m = (texture2D(u_tMag, sfUV(q, u_gMag)).r - 0.5) * 2.0;
+            float ms = smoothstep(SF_MAG_FLOOR, SF_MAG_FULL, abs(m));
+            float shade = 0.55 + 0.45 * mu;
+            vec3 pol = m > 0.0 ? vec3(1.0, 0.42, 0.14) : vec3(0.13, 0.42, 1.0);
+            float wM = u_on.z * smoothstep(0.10, 0.24, muE);
+            vec3 cM = mix(vec3(0.020, 0.021, 0.026) * shade, mix(vec3(0.085, 0.088, 0.10) * shade, pol * (0.45 + 0.55 * ms), ms), wM);
+            col = col * u_lookW.x + cE * u_lookW.y + cM * u_lookW.z;
+        }
+        #endif
         gl_FragColor = heroRadiance(col);
     }`;
 
@@ -316,6 +423,15 @@ const CORONA_FS = /* glsl */`
     uniform vec4  u_wave[MAXW];   // xyz flare site (unit), w front radius (rad)
     uniform float u_waveS[MAXW];  // front strength
     varying vec3 vW;
+    #ifdef SUN_OBS
+    ${SUN_FUSION_GLSL}
+    uniform sampler2D u_tEuv; uniform vec3 u_gEuv;
+    uniform vec3  u_obsO; uniform vec3 u_obsW; uniform vec3 u_obsN;
+    uniform float u_euvRing;      // the observed off-limb ring's weight (EUV look x frame weight)
+    uniform float u_euvReach;     // solar radii the frame carries sky to, on its axes
+    uniform float u_modelGlow;    // the modelled white-light corona's share in this look
+    uniform float u_chromo;       // the modelled chromospheric rim's share in this look
+    #endif
     ${NOISE_GLSL}
     void main(){
         vec3 ro = (u_w2l * vec4(cameraPosition, 1.0)).xyz;
@@ -325,13 +441,31 @@ const CORONA_FS = /* glsl */`
         float b = length(P);                             // impact parameter, in solar radii
         vec3 s  = P / max(b, 1e-4);                      // sky-plane direction of this ray
         // K-corona column (closed form, n ~ r^-3.2) with an outer e-fold.
+        #ifdef SUN_OBS
+        // Two terms, as the K corona falls: a steep inner corona and a
+        // shallow outer one (the Baumbach shape; these two exponents are a
+        // display fit to it, not the published coefficients).
+        float bb = max(b, 1.0);
+        float column = (0.62 * pow(bb, -7.0) + 0.38 * pow(bb, -2.6)) * exp(-(bb - 1.0) / 2.2);
+        #else
         float column = pow(max(b, 1.0), -2.2) * exp(-max(b - 1.0, 0.0) / 2.2);
+        #endif
         // Structure lives on the DIRECTION only, so every feature is radial:
         // a helmet-streamer belt at low latitude, fainter polar-hole plumes,
         // and fine streaks from noise at two angular scales.
         float belt  = mix(0.30, 1.0, exp(-pow(s.z / 0.42, 2.0)));
         float drift = u_time * 0.004;
+        #ifdef SUN_OBS
+        // Finer striation for a Sun that is looked at closely: three angular
+        // scales, the finest sharpened into threads.
+        // (The fine octave is sampled on a ROTATED lattice and never
+        // sharpened: value noise raised to a power prints its own grid.)
+        vec3 sr = vec3(0.6 * s.x - 0.8 * s.y, 0.8 * s.x + 0.6 * s.y, s.z);
+        float rays  = 0.34 + 0.46 * vnoise(s * 7.0 + drift) + 0.50 * pow(vnoise(s * 23.0 - drift), 2.0)
+                    + 0.30 * vnoise(sr * 61.0 + drift * 2.0);
+        #else
         float rays  = 0.45 + 0.55 * vnoise(s * 9.0 + drift) + 0.55 * pow(vnoise(s * 31.0 - drift), 2.0);
+        #endif
         float ar = 0.0;
         for (int i = 0; i < MAXR; i++) {
             if (i >= u_n) break;
@@ -363,8 +497,36 @@ const CORONA_FS = /* glsl */`
         // Chromospheric rim, fringed with spicules (fine radial structure).
         float spic = 0.6 + 0.8 * pow(vnoise(s * 170.0 + vec3(0.0, 0.0, u_time * 0.35)), 2.0);
         float chrom = exp(-max(b - 1.0, 0.0) / (0.014 + 0.012 * spic)) * smoothstep(0.995, 1.004, b) * spic;
+        #ifdef SUN_OBS
+        // Beside an observed disc the veil must not print the streamer belt
+        // across it, and the shell's own silhouette must never be an edge.
+        glow *= mix(0.25, 1.0, smoothstep(0.985, 1.03, b)) * (1.0 - smoothstep(2.5, 3.5, b));
+        glow *= u_modelGlow; chrom *= u_chromo;
+        #endif
+        #ifdef SUN_OBS
+        // The K corona is photospheric light scattered by electrons: white.
+        vec3 col = vec3(1.0, 0.95, 0.88) * glow * 0.60 + vec3(1.0, 0.36, 0.42) * chrom * 0.6
+                 + vec3(0.80, 0.96, 1.0) * wave * 0.9;
+        #else
         vec3 col = vec3(1.0, 0.86, 0.66) * glow * 0.55 + vec3(1.0, 0.36, 0.42) * chrom * 0.6
                  + vec3(0.80, 0.96, 1.0) * wave * 0.9;
+        #endif
+        #ifdef SUN_OBS
+        // THE OBSERVED OFF-LIMB CORONA: optically thin EUV is a line integral,
+        // so the frame's sky is drawn on the plane of the sky through Sun
+        // centre — as Earth saw it, fading as the view leaves the Sun-Earth
+        // line, never past the frame's own edge and never its caption strip.
+        {
+            float oa = smoothstep(SF_OFF_LO, SF_OFF_HI, dot(-rd, u_obsO));
+            vec2 uv = u_gEuv.xy + vec2(dot(P, u_obsW), dot(P, u_obsN)) * u_gEuv.z;
+            vec3 e = texture2D(u_tEuv, uv).rgb;
+            // (Starts just INSIDE the limb: started at b = 1 it left a dark
+            // hairline between the sphere's antialiased edge and the sky.)
+            float ann = smoothstep(0.985, 0.999, b) * (1.0 - smoothstep(u_euvReach - 0.16, u_euvReach - 0.01, b));
+            float cap = smoothstep(SF_CAPTION_LO, SF_CAPTION_HI, uv.y);
+            col += heroEncode(e) * (u_euvRing * oa * ann * cap);
+        }
+        #endif
         gl_FragColor = heroEmit(col, u_vis);
     }`;
 
@@ -523,8 +685,12 @@ export function prominenceStrands(spine, heightRad, seed = 1, strands = PROM_STR
  * @param {object} o.parent     Object3D positioned at the drawn Sun's centre (the rope layer's sunGroup)
  * @param {{e1:number[],e2:number[],e3:number[]}} o.basis  flux-rope frame → hero world (heroBasis)
  * @param {number} o.radius     drawn solar radius, hero units
+ * @param {boolean} [o.observed] compile the OBSERVED-SUN paths (js/stage/sun-fusion.js):
+ *        SDO frames fused onto the Earth-facing hemisphere, the EUV and
+ *        magnetic looks, the observed off-limb ring. Off (the homepage hero)
+ *        the shaders compile exactly as before.
  */
-export function createHeroSun({ THREE, parent, basis, radius }) {
+export function createHeroSun({ THREE, parent, basis, radius, observed = false }) {
     const root = new THREE.Group();
     root.name = 'hero-live-sun';
     const m = new THREE.Matrix4().makeBasis(
@@ -543,12 +709,26 @@ export function createHeroSun({ THREE, parent, basis, radius }) {
     const waveU = Array.from({ length: MAX_WAVES }, () => new THREE.Vector4());
     const waveS = new Float32Array(MAX_WAVES);
 
+    // The observed Sun's shared uniforms (only compiled in under `observed`).
+    const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+    const obsU = {
+        u_lookW: { value: V3(1, 0, 0) }, u_spin: { value: 0 }, u_dt: { value: V3() }, u_on: { value: V3() },
+        u_obsO: { value: V3(1, 0, 0) }, u_obsW: { value: V3(0, 1, 0) }, u_obsN: { value: V3(0, 0, 1) },
+        u_tWhite: { value: null }, u_tEuv: { value: null }, u_tMag: { value: null },
+        u_gWhite: { value: V3(0.5, 0.5, 0.465) }, u_gEuv: { value: V3(0.5, 0.5, 0.39) }, u_gMag: { value: V3(0.5, 0.5, 0.465) },
+        u_cal: { value: V3(1, 0, 0) },
+        u_pxRad: { value: 0.02 },
+        u_euvRing: { value: 0 }, u_euvReach: { value: 1.28 }, u_modelGlow: { value: 1 }, u_chromo: { value: 1 },
+    };
+    const obsDefines = observed ? { SUN_OBS: '' } : {};
     const photoMat = new THREE.ShaderMaterial({
         uniforms: {
             u_time: { value: 0 }, u_level: { value: PHOTOSPHERE_LEVEL }, u_n: { value: 0 },
             u_reg: { value: regU }, u_ax: { value: axU }, u_act: { value: actU },
             u_nf: { value: 0 }, u_fil: { value: filU }, u_filD: { value: filDU },
+            ...(observed ? obsU : {}),
         },
+        defines: obsDefines,
         vertexShader: PHOTO_VS, fragmentShader: PHOTO_FS, fog: false,
     });
     const photosphere = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), photoMat);
@@ -561,7 +741,9 @@ export function createHeroSun({ THREE, parent, basis, radius }) {
             u_w2l: { value: w2l }, u_time: { value: 0 }, u_xray: { value: 0 }, u_vis: { value: 1 },
             u_n: { value: 0 }, u_reg: { value: corU },
             u_nw: { value: 0 }, u_wave: { value: waveU }, u_waveS: { value: waveS },
+            ...(observed ? obsU : {}),
         },
+        defines: obsDefines,
         vertexShader: CORONA_VS, fragmentShader: CORONA_FS,
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide, fog: false,
     });
@@ -639,6 +821,11 @@ export function createHeroSun({ THREE, parent, basis, radius }) {
     let tauMs = Date.now();
     let visible = 1;
     let live = true;         // false: a replay of another date — no TODAY on this Sun
+    // The observed frames (index 0 white light, 1 EUV, 2 magnetogram) and the look.
+    const FRAME_KEYS = ['white', 'euv', 'mag'];
+    const frames = { white: null, euv: null, mag: null };
+    const lookW = [1, 0, 0];
+    const spinEpochMs = Date.now();
 
     function disposeSlots() {
         for (const s of slots) { root.remove(s.group); s.mesh.geometry.dispose(); s.mat.dispose(); }
@@ -661,7 +848,7 @@ export function createHeroSun({ THREE, parent, basis, radius }) {
             const mat = new THREE.ShaderMaterial({
                 uniforms: {
                     u_time: { value: 0 }, u_heat: { value: heat }, u_flash: { value: 0 },
-                    u_xray: { value: xray }, u_vis: { value: 1 },
+                    u_xray: { value: xray }, u_vis: { value: visible * loopGain },
                 },
                 vertexShader: LOOP_VS, fragmentShader: LOOP_FS,
                 transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
@@ -728,10 +915,91 @@ export function createHeroSun({ THREE, parent, basis, radius }) {
         sites = flareSites(state.flares ?? state.recent_flares ?? []);
     }
 
-    /** Engine rope launches: [{ launchMs, latDeg, lonDeg }]. */
+    /** Flare sites handed over ready-made ({ timeMs, latDeg, lonDeg, letter }) — replaces the bus list. */
+    function setFlareSites(list) { sites = (list ?? []).slice(0, 8); }
+
+    /** The X-ray drive, 0..1, set directly (a page that scrubs time reads it AT tau). */
+    function setXray(v) { if (Number.isFinite(v)) xray = Math.max(0, Math.min(1, v)); }
+
+    /**
+     * One observed frame (`observed` Suns only). `kind`: 'white' | 'euv' | 'mag'.
+     * `frame`: { texture, geom: [cx, cy UP, r], cal?, observedMs, reachRsun? }
+     * or null when the feed is down. A white frame is FUSED only when its own
+     * limb-law fit holds (`cal.ok`) — otherwise the model photosphere stands.
+     */
+    function setFrame(kind, frame) {
+        if (!observed || !FRAME_KEYS.includes(kind)) return;
+        frames[kind] = frame && frame.texture ? frame : null;
+        const fr = frames[kind];
+        const key = { white: 'White', euv: 'Euv', mag: 'Mag' }[kind];
+        obsU[`u_t${key}`].value = fr ? fr.texture : null;
+        if (fr) obsU[`u_g${key}`].value.set(fr.geom[0], fr.geom[1], fr.geom[2]);
+        if (kind === 'white' && fr?.cal?.ok) obsU.u_cal.value.set(fr.cal.I0, fr.cal.u1, fr.cal.u2);
+        if (kind === 'euv' && fr) obsU.u_euvReach.value = Math.min(1.6, fr.reachRsun ?? frameReachRsun({ cx: fr.geom[0], cy: 1 - fr.geom[1], r: fr.geom[2] }));
+        update(tauMs, true);
+    }
+
+    /** Earth's heliographic latitude (degrees): where the disc centre of a north-up frame is. */
+    function setObserver(b0Deg) {
+        const b = observerBasis(b0Deg);
+        obsU.u_obsO.value.set(...b.o); obsU.u_obsW.value.set(...b.w); obsU.u_obsN.value.set(...b.n);
+    }
+
+    /** Disc-centre level of the photosphere, linear light (the hero's is tuned under its bloom). */
+    function setLevel(v) { if (v > 0) photoMat.uniforms.u_level.value = v; }
+
+    /**
+     * How much of the modelled loop arcades shows (0..1). Coronal loops are
+     * not seen against the disc in white light, and an EUV frame carries the
+     * real ones — an `observed` Sun turns the model's down per look.
+     */
+    let loopGain = 1, promGain = 1;
+    function setLoopGain(g) {
+        loopGain = Math.max(0, Math.min(1, g));
+        for (const sl of slots) sl.mat.uniforms.u_vis.value = visible * loopGain;
+    }
+    /** The same for the prominence strands (seven additive strands clip to white at full gain up close). */
+    function setPromGain(g) {
+        promGain = Math.max(0, Math.min(1, g));
+        promMat.uniforms.u_vis.value = visible * promGain;
+    }
+
+    /** Weights of the three looks [visible, euv, magnetic]; normalised here. */
+    function setLook(w) {
+        const sum = (w?.[0] ?? 0) + (w?.[1] ?? 0) + (w?.[2] ?? 0);
+        if (!(sum > 0)) return;
+        for (let i = 0; i < 3; i++) lookW[i] = Math.max(0, w[i] ?? 0) / sum;
+        applyObserved();
+    }
+
+    /** A frame's weight at tau: there, usable, and not out of date. */
+    function frameWeight(kind) {
+        const fr = frames[kind];
+        if (!live || !fr) return 0;
+        if (kind === 'white' && !fr.cal?.ok) return 0;
+        return ageWeight((tauMs - fr.observedMs) / DAY);
+    }
+
+    function applyObserved() {
+        if (!observed) return;
+        const on = FRAME_KEYS.map(frameWeight);
+        obsU.u_on.value.set(on[0], on[1], on[2]);
+        obsU.u_dt.value.set(...FRAME_KEYS.map((k) => (frames[k] ? (tauMs - frames[k].observedMs) / DAY : 0)));
+        // A look whose frame is absent falls back to the visible Sun.
+        const wE = lookW[1] * (on[1] > 0 ? 1 : 0), wM = lookW[2] * (on[2] > 0 ? 1 : 0);
+        obsU.u_lookW.value.set(1 - wE - wM, wE, wM);
+        obsU.u_euvRing.value = wE * on[1];
+        obsU.u_modelGlow.value = 1 - 0.72 * wE - 0.5 * wM;
+        obsU.u_chromo.value = 1 - wE - 0.6 * wM;
+        setLoopGain(LOOP_LOOK_GAIN[0] * (1 - wE - wM) + LOOP_LOOK_GAIN[1] * wE + LOOP_LOOK_GAIN[2] * wM);
+        setPromGain(PROM_LOOK_GAIN[0] * (1 - wE - wM) + PROM_LOOK_GAIN[1] * wE + PROM_LOOK_GAIN[2] * wM);
+        obsU.u_spin.value = stonyhurstDriftDegPerDay(0) * ((tauMs - spinEpochMs) / DAY) * DEG;
+    }
+
     function setLiftoffs(list) { liftoffs = (list ?? []).slice(0, liftSprites.length); }
 
     const tmpV = new THREE.Vector3();
+    const tmpS = new THREE.Vector3();
     const place = (sprite, latDeg, lonDeg, r, scale, opacity) => {
         const u = helioUnit(latDeg, lonDeg);
         sprite.position.set(u[0] * r, u[1] * r, u[2] * r);
@@ -745,6 +1013,7 @@ export function createHeroSun({ THREE, parent, basis, radius }) {
         if (!Number.isFinite(t)) return;
         if (!force && t === tauMs) return;
         tauMs = t;
+        applyObserved();
         let n = 0;
         for (const s of slots) {
             s.group.visible = live;
@@ -846,7 +1115,21 @@ export function createHeroSun({ THREE, parent, basis, radius }) {
      * prominences march in, and the flare flow stepped on WALL time
      * (`halfHPx`: the drawing buffer's half height, for true point sizes).
      */
-    function tick(wallT, halfHPx = NaN) {
+    function tick(wallT, halfHPx = NaN, camera = null) {
+        // A camera INSIDE the corona shell sees none of its front faces: draw
+        // the back ones instead (the shader only needs the view ray).
+        if (camera) {
+            root.getWorldPosition(tmpV);
+            const inside = camera.position.distanceTo(tmpV) < CORONA_SHELL_R * root.getWorldScale(tmpS).x * 1.02;
+            const side = inside ? THREE.BackSide : THREE.FrontSide;
+            if (coronaMat.side !== side) { coronaMat.side = side; coronaMat.depthTest = !inside; }
+            // Solar surface under one pixel at disc centre, radians — what
+            // the photosphere's granulation octaves fade on.
+            if (Number.isFinite(halfHPx) && halfHPx > 0 && camera.isPerspectiveCamera) {
+                const dR = camera.position.distanceTo(tmpV) / root.getWorldScale(tmpS).x;
+                obsU.u_pxRad.value = Math.max(1e-5, (dR - 1) * Math.tan(camera.fov * DEG / 2) / halfHPx);
+            }
+        }
         photoMat.uniforms.u_time.value = wallT;
         coronaMat.uniforms.u_time.value = wallT;
         promMat.uniforms.u_time.value = wallT;
@@ -881,14 +1164,15 @@ export function createHeroSun({ THREE, parent, basis, radius }) {
     function setVisibility(v) {
         visible = Math.max(0, Math.min(1, v));
         coronaMat.uniforms.u_vis.value = visible;
-        promMat.uniforms.u_vis.value = visible;
+        promMat.uniforms.u_vis.value = visible * promGain;
         partMat.uniforms.u_vis.value = visible;
-        for (const s of slots) s.mat.uniforms.u_vis.value = visible;
+        for (const s of slots) s.mat.uniforms.u_vis.value = visible * loopGain;
     }
 
     return {
         root, photosphere, corona, particles,
         setRegions, setBus, setLiftoffs, setLive, setProminences, update, tick, setVisibility,
+        setFlareSites, setXray, setFrame, setObserver, setLook, setLevel, setLoopGain, setPromGain,
         get state() {
             const fc = flowCounts(flow);
             return {
@@ -904,6 +1188,13 @@ export function createHeroSun({ THREE, parent, basis, radius }) {
                 flow: { sites: flowSites.length, loop: fc.loop, ejecta: fc.ejecta, drawn: particles.visible },
                 hyperbole: HYPERBOLE,
                 xray, tauMs, visible, live,
+                observed: !observed ? null : {
+                    look: [obsU.u_lookW.value.x, obsU.u_lookW.value.y, obsU.u_lookW.value.z],
+                    weight: { white: obsU.u_on.value.x, euv: obsU.u_on.value.y, mag: obsU.u_on.value.z },
+                    dtDays: { white: obsU.u_dt.value.x, euv: obsU.u_dt.value.y, mag: obsU.u_dt.value.z },
+                    fused: !!frames.white?.cal?.ok,
+                    ring: obsU.u_euvRing.value,
+                },
             };
         },
         dispose() {
