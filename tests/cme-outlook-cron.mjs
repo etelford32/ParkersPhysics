@@ -46,7 +46,8 @@ const lockFor = (model_id, minBzP50, p10) => ({
 
 function makeDb() {
     return {
-        cme_arrival_forecasts: [lockFor('flux-rope-v1', -4, 0.2), lockFor('flux-rope-v1-src', -15, 0.6)],
+        cme_arrival_forecasts: [lockFor('flux-rope-v1', -4, 0.2), lockFor('flux-rope-v1-src', -15, 0.6),
+            lockFor('flux-rope-v1-width', -12, 0.5)],
         cme_l1_observations: [
             { event_id: 'PP-RT-A', arrived: true, shock_arrival_utc: '2026-10-11T10:00:00Z', observed_bz_min_nt: -14 },
             { event_id: 'PP-RT-OLD', arrived: true, shock_arrival_utc: '2026-10-11T18:00:00Z', observed_bz_min_nt: -30 },
@@ -190,6 +191,12 @@ check('scored run carries the shadow comparison on the same event', sh?.events =
 check('…and it tells them apart (shadow called the −14 nT, v1 did not)',
     sh?.src.brier10 < sh?.v1.brier10 && sh?.src.minBzMaeNt < sh?.v1.minBzMaeNt,
     `Brier(−10) src ${sh?.src.brier10?.toFixed?.(3)} v1 ${sh?.v1.brier10?.toFixed?.(3)}`);
+// The §23 width shadow (locked by api/cron/flux-rope-odds.js) is scored by
+// the SAME daily run, on the same event, under the same selection rule.
+const sw = shadowRun?.metrics?.shadowWidth;
+check('the width shadow is scored beside v1 on the same event', sw?.model === 'flux-rope-v1-width' && sw?.events === 1
+    && Number.isFinite(sw?.width?.brier10) && Number.isFinite(sw?.v1?.brier10) && sw.width.brier10 < sw.v1.brier10,
+    JSON.stringify(sw));
 
 const ol = out.outlook ?? {};
 const issue = sent.find((s) => s.table === 'cme_outlook_issues' && !s.patch);

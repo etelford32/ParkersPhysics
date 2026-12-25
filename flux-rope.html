@@ -15,20 +15,20 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.json">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Flux Rope Simulator · Parkers Physics</title>
+<title>Flux Rope Sandbox Testing Lab · Parkers Physics</title>
 <link rel="canonical" href="https://parkersphysics.com/flux-rope.html">
 <meta name="description" content="Browser-native ensemble CME flux-rope forecasting: model the eruption itself, propagate it Sun-to-Earth, and forecast the geoeffective Bz at L1 days ahead — 1,000-member ensembles in milliseconds, validated against the St. Patrick's Day 2015 storm.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Parkers Physics">
 <meta property="og:url" content="https://parkersphysics.com/flux-rope.html">
-<meta property="og:title" content="Flux Rope Simulator — forecast Bz days ahead">
+<meta property="og:title" content="Flux Rope Sandbox Testing Lab — forecast Bz days ahead">
 <meta property="og:description" content="A physics-first CME flux-rope engine in your browser: tapered-torus geometry, Gold-Hoyle field, drag-based kinematics, and probabilistic Bz fans at L1 — computed live, not animated.">
 <meta property="og:image" content="https://parkersphysics.com/static/og/flux-rope.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Parkers Physics — real-time astrophysics simulations">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Flux Rope Simulator — Parkers Physics">
+<meta name="twitter:title" content="Flux Rope Sandbox Testing Lab — Parkers Physics">
 <meta name="twitter:description" content="Ensemble CME Bz forecasting in WASM: launch a magnetized rope at the Sun, watch it cross L1, read the storm probability.">
 <meta name="twitter:image" content="https://parkersphysics.com/static/og/flux-rope.jpg">
 
@@ -180,7 +180,7 @@ body {
 <nav></nav>
 
 <header class="fr-hero">
-    <h1>Flux Rope Simulator</h1>
+    <h1>Flux Rope Sandbox Testing Lab</h1>
     <span class="fr-sub">Model the CME itself · forecast Bz at L1 days ahead of arrival</span>
     <span class="fr-badge">ENGINE v1 · VALIDATED VS ST. PATRICK'S 2015</span>
 </header>
@@ -1442,7 +1442,7 @@ function drawCharts() {
 }
 
 // ── The ropes in 3-D (spec §16, §19.3, §22) ─────────────────────────────────
-// The shared panel (js/flux-rope/train-3d-panel.js — the Compounding Watch
+// The shared panel (js/flux-rope/train-3d-panel.js — the Solar Flux Rope Simulator
 // mounts the same one): shells, field lines and sleeves measured from the
 // kernel, built in slices off the render loop while the panel is on screen.
 var t3dPanel = mountTrain3d({

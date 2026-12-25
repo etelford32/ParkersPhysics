@@ -26,6 +26,12 @@
 -- of a day is the record and a re-run can never rewrite it. Only the
 -- resolution columns (obs_*, resolved_at) are ever updated.
 
+-- 2026-12-25: the table also holds the Solar Flux Rope Simulator's daily
+-- headline odds (js/flux-rope-page-odds.js) under model ids
+-- 'frl-odds-catalogued-v1' / 'frl-odds-predicted-v0' / 'frl-odds-blended-v0':
+-- valid_day = issue_day, lead_days = 0, the 72 h window in `inputs`.
+-- No schema change. Every reader MUST filter on model_id.
+
 CREATE TABLE IF NOT EXISTS public.cme_outlook_issues (
     id            BIGSERIAL PRIMARY KEY,
     model_id      TEXT NOT NULL,                      -- 'cme-outlook-v0'

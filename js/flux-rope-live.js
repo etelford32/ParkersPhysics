@@ -47,13 +47,24 @@ export function parseDonkiCmes(payload) {
 }
 
 /**
+ * Spec §23: a catalogued CME half-width → the rope's axis half-angle.
+ * The catalogue's cone half-angle is taken as the leg half-angle directly,
+ * held inside [20°, 80°] (a mapping chosen, not fitted — `verified: false`).
+ */
+export const AXIS_FROM_WIDTH = Object.freeze({ minDeg: 20, maxDeg: 80, verified: false });
+export function axisHalfFromWidth(halfAngleDeg) {
+    const h = Number.isFinite(halfAngleDeg) ? halfAngleDeg : 30;
+    return Math.min(AXIS_FROM_WIDTH.maxDeg, Math.max(AXIS_FROM_WIDTH.minDeg, h));
+}
+
+/**
  * Seed a rope + prior spreads from one DONKI analysis (spec §12).
  * Cone fits constrain WHEN/WHERE/HOW FAST — not the magnetic configuration,
  * so the magnetic parameters get climatology defaults and deliberately wide
  * spreads (p_flip 0.5 = chirality unknown). `ambientWKms` from live L1 when
  * available.
  */
-export function donkiToPreset(cme, { ambientWKms = 400 } = {}) {
+export function donkiToPreset(cme, { ambientWKms = 400, axisFromWidth = false } = {}) {
     const sigma = Math.min(0.2, Math.max(0.06, 0.115 * cme.halfAngleDeg / 30));
     return {
         id: cme.id,
@@ -72,6 +83,10 @@ export function donkiToPreset(cme, { ambientWKms = 400 } = {}) {
             // (spec §14) with climatological ambient variability.
             sheathDeltaNt: 2.5,
             launchOffsetS: 0,
+            // Spec §23, OPT-IN: the catalogue's half-angle as the angle the
+            // rope's legs subtend at the Sun. Off (the default) is the §3
+            // circle — the shape the scored flux-rope-v1 ledger flies.
+            ...(axisFromWidth ? { axisHalfDeg: axisHalfFromWidth(cme.halfAngleDeg) } : {}),
         },
         spreads: {
             sigLonDeg: Math.max(8, cme.halfAngleDeg * 0.4),
@@ -178,10 +193,10 @@ export function selectTrainCmes(cmes, {
  * are the per-CME priors merged by MAX: the kernel samples ONE spread set
  * across all ropes, and the honest merge of unequal priors is the widest.
  */
-export function donkiToTrainPreset(cmes, { ambientWKms = 400 } = {}) {
+export function donkiToTrainPreset(cmes, { ambientWKms = 400, axisFromWidth = false } = {}) {
     if (!cmes?.length) return null;
     const order = cmes
-        .map((c) => ({ c, p: donkiToPreset(c, { ambientWKms }), t: Date.parse(c.timeIso) }))
+        .map((c) => ({ c, p: donkiToPreset(c, { ambientWKms, axisFromWidth }), t: Date.parse(c.timeIso) }))
         .sort((a, b) => a.t - b.t);
     const epochMs = order[0].t;
     const ropes = order.map(({ p, t }) => ({ ...p.rope, launchOffsetS: (t - epochMs) / 1000 }));

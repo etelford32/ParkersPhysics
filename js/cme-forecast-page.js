@@ -962,7 +962,7 @@ function renderSkill() {
         const timedDen = nTimed ?? n;
         const hitRate = directHitRate ?? (timedDen > 0 && hits12h !== null ? hits12h / timedDen : null);
         return `<article class="cmef-skill-row ${model === 'flux-rope-v1' ? 'primary' : ''}">
-            <div class="cmef-skill-name"><strong>${esc(model)}</strong><span>${model === 'flux-rope-v1' ? 'PARKERS PHYSICS' : 'BASELINE'}</span></div>
+            <div class="cmef-skill-name"><strong>${esc(model)}</strong><span>${model === 'flux-rope-v1' ? 'PARKERS PHYSICS' : String(model).startsWith('flux-rope-v1-') ? 'SHADOW · UNDER TEST' : 'BASELINE'}</span></div>
             <div class="cmef-skill-vals">
                 <span><b>${mae === null ? '\u2014' : `${mae.toFixed(1)} h`}</b>MAE</span>
                 <span><b>${bias === null ? '\u2014' : `${bias >= 0 ? '+' : ''}${bias.toFixed(1)} h`}</b>bias</span>

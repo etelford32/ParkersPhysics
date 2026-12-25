@@ -47,6 +47,10 @@ export const ROPE_DEFAULTS = Object.freeze({
     // semi-axes σ/√A (radial) and σ·√A (transverse). Area-preserving —
     // no field boost. 1 = circular; literature 1 AU aspects ~2–6.
     pancakeA: 1,
+    // Axis angular half-width α [deg] (spec §23): the legs leave the Sun
+    // radially at ±α. 90 = the §3 circle through the Sun (the fitted
+    // presets' shape, bit-identical).
+    axisHalfDeg: 90,
 });
 
 export const SPREAD_DEFAULTS = Object.freeze({
@@ -103,6 +107,7 @@ export async function loadFluxRopeKernel(source) {
                 r.profile === 'lundquist' ? 1 : 0,
                 r.sheathDeltaNt, r.sheathK, r.bAmb1AuNt, r.frontC, r.sheathEta, r.pancakeA,
             );
+            if (r.axisHalfDeg < 90) x.fr_set_axis_half?.(0, r.axisHalfDeg);
             return r;
         },
 
@@ -120,8 +125,18 @@ export async function loadFluxRopeKernel(source) {
                 r.sheathDeltaNt, r.sheathK, r.bAmb1AuNt, r.frontC, r.sheathEta, r.pancakeA,
                 r.launchOffsetS,
             );
+            if (r.axisHalfDeg < 90) x.fr_set_axis_half?.(n - 1, r.axisHalfDeg);
             return n;
         },
+        /** §23: the axis of rope `idx` at train time tS and parameter ψ
+         *  (0 Sun, π apex): { p: [km ×3], t: unit tangent } or null. */
+        axisAt(idx, tS, psi) {
+            if (!x.fr_axis_at) return null;
+            const v = [0, 1, 2, 3, 4, 5].map((w) => x.fr_axis_at(idx, tS, psi, w));
+            return Number.isFinite(v[0]) ? { p: v.slice(0, 3), t: v.slice(3) } : null;
+        },
+        axisHalfDeg(idx) { return x.fr_axis_half ? x.fr_axis_half(idx) : 90; },
+        axisLengthFactor(halfDeg) { return x.fr_axis_length_factor ? x.fr_axis_length_factor(halfDeg) : 1; },
         /** Replace the whole train in one call. */
         setRopes(ropes) {
             x.fr_clear_ropes();

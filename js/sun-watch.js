@@ -403,8 +403,8 @@ export function initSunWatch(deps = {}) {
                 : 'no Earth-directed CME analyses in the last 7 days.';
             $body.innerHTML = `<div class="snw-note" style="padding-top:10px">☀ DONKI catalog reachable · ${quietLine}
                 The ensemble engine is idle — watch the live compounding view on
-                <a href="flux-rope-live.html">Compounding Watch</a> or replay events in the
-                <a href="flux-rope.html">Flux Rope Simulator</a>.</div>`;
+                <a href="flux-rope-live.html">Solar Flux Rope Simulator</a> or replay events in the
+                <a href="flux-rope.html">Flux Rope Sandbox Testing Lab</a>.</div>`;
             return;
         }
         const s = fc.summary;
@@ -484,8 +484,8 @@ export function initSunWatch(deps = {}) {
             ${cpBlock}
             <div class="snw-note">${esc(fc.assimNote)} · fan = ensemble 5–95% / 25–75% Bz at L1 ·
                 amber = observed DSCOVR/ACE · magnetic config is a wide prior (cone fits don't constrain it).
-                Live view: <a href="flux-rope-live.html">Compounding Watch</a> ·
-                sandbox: <a href="flux-rope.html">Flux Rope Simulator</a></div>`;
+                Live view: <a href="flux-rope-live.html">Solar Flux Rope Simulator</a> ·
+                sandbox: <a href="flux-rope.html">Flux Rope Sandbox Testing Lab</a></div>`;
         drawRopeChart(fc, now);
     }
 

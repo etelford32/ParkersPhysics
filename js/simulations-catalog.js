@@ -15,7 +15,7 @@
  * ───────────────
  * The catalog page used to be hand-written cards. By 2026-08 it claimed
  * "46 simulations" while the repo shipped 55: Pollution Lab, Lunar Colony,
- * Ring Current, Shielding Lab, Flux Rope Simulator, Compounding Watch, CME
+ * Ring Current, Shielding Lab, Flux Rope Sandbox Testing Lab, Solar Flux Rope Simulator, CME
  * Forecast and St. Patrick's Storm had all launched into the nav and never
  * reached the catalog. Nothing errored. The page just quietly stopped being
  * a catalog.
@@ -189,16 +189,16 @@ export const SIMULATIONS = [
       category: 'space-weather', group: 'forecast',
       tier: 'public', icon: 'flux-rope', created: '2026-08-19',
       blurb: 'An arrival calendar of locked forecasts, scored against what actually hit.' },
-    { id: 'flux-rope-live', href: 'flux-rope-live.html', title: 'Compounding Watch',
+    { id: 'flux-rope-live', href: 'flux-rope-live.html', title: 'Solar Flux Rope Simulator',
       category: 'space-weather', group: 'forecast',
       tier: 'public', icon: 'flux-rope', created: '2026-07-29',
-      blurb: 'Real-time CME trains: interaction physics and measured background noise.' },
+      blurb: 'The rotating Sun, every CME in flight and the eruptions it may launch next, flown as flux ropes in real time.' },
     { id: 'far-side-watch', href: 'far-side-watch.html', title: 'Far-Side Watch',
       category: 'space-weather', group: 'forecast',
       tier: 'public', icon: 'far-side', created: '2026-06-01',
       blurb: 'Active regions rotating into view — the days-to-weeks warning horizon.' },
     // ── How the Sun works ─────────────────────────────────────────────────
-    { id: 'flux-rope', href: 'flux-rope.html', title: 'Flux Rope Simulator',
+    { id: 'flux-rope', href: 'flux-rope.html', title: 'Flux Rope Sandbox Testing Lab',
       category: 'space-weather', group: 'solar-physics',
       tier: 'public', icon: 'flux-rope', created: '2026-07-21',
       blurb: 'CME Bz forecasting — an ensemble flown Sun to Earth, with the knobs exposed.' },

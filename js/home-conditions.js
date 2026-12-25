@@ -364,7 +364,7 @@ export function buildEventsModel(swState = {}, wx = null, now = Date.now()) {
             id: 'cme', kind: 'space', name: 'CME impact', level: 2,
             when, magnitude: 'geomagnetic storm potential',
             note: `An Earth-directed CME is in transit${when ? ` — modeled arrival ${fmtWhen(when)}` : ''}. `
-                + 'How hard it hits depends on the Bz it carries; the Compounding Watch tracks the forecast.',
+                + 'How hard it hits depends on the Bz it carries; the Solar Flux Rope Simulator tracks the forecast.',
         });
     }
     {

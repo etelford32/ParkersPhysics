@@ -100,6 +100,12 @@ export const FORECAST_DEFAULTS = Object.freeze({
     // Needs `sources.flares` (parseDonkiFlares rows) to find each CME's
     // source region; a CME with no associated flare keeps the cone defaults.
     sourcePrior: false,
+    // Spec §23 rope width — OPT-IN. Off is flux-rope-v1 exactly (the circle
+    // axis); on gives each rope the catalogue's half-angle as its axis
+    // half-angle, which is what flux-rope-live.html draws. Used ONLY by the
+    // shadow lock flux-rope-v1-width (api/cron/flux-rope-odds.js) until the
+    // ledger says which shape is better. No browser consumer passes it.
+    axisFromWidth: false,
 });
 
 /**
@@ -202,7 +208,7 @@ export async function computeFluxRopeForecast(opts = {}) {
     const sheathDeltaNt = sheathDeltaFromNoise(noise);
     const sigmaNt = cfg.sigmaNt ?? assimSigmaFromNoise(noise);
 
-    let preset = donkiToTrainPreset(picked, { ambientWKms: wKms });
+    let preset = donkiToTrainPreset(picked, { ambientWKms: wKms, axisFromWidth: cfg.axisFromWidth === true });
     preset.ropes = preset.ropes.map((r) => ({ ...r, sheathDeltaNt }));
     preset.rope = preset.ropes[0];
     // Opt-in source-region prior. Imported lazily so the default path (every

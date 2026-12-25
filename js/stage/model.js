@@ -29,7 +29,7 @@
  * true wake would depend on its own leader's draw).
  */
 
-import { ropeFrame, dbmApexKm, sigmaApexKm } from '../flux-rope/view.js';
+import { ropeFrame, dbmApexKm, sigmaApexKm, axisCurve } from '../flux-rope/view.js';
 import { shueStandoffRe, shueAlpha, dynamicPressure } from '../ring-current-model.js';
 import { magneticLatitude, boundaryForKp } from '../verdict-engine.js';
 import { AU_KM, EARTH_S, RE_KM, stageRadius } from './scale.js';
@@ -48,22 +48,14 @@ const DEG = Math.PI / 180;
  */
 export function ropeSurfacePoint(spec, psi, theta, out = [0, 0, 0]) {
     const { frame, dAu, sigApexAu } = spec;
-    const halfD = 0.5 * dAu;
     const sinHalf = Math.sin(0.5 * psi);
     const sig = sigApexAu * sinHalf * sinHalf;
-    // Axis point: u = d/2·(1−cosψ) along ê_dir, w = d/2·sinψ along ê_P.
-    const au = halfD * (1 - Math.cos(psi));
-    const aw = halfD * Math.sin(psi);
-    // In-plane radial direction at ψ (from the axis-circle centre).
-    const rIn = [
-        -Math.cos(psi) * frame.eDir[0] + Math.sin(psi) * frame.eP[0],
-        -Math.cos(psi) * frame.eDir[1] + Math.sin(psi) * frame.eP[1],
-        -Math.cos(psi) * frame.eDir[2] + Math.sin(psi) * frame.eP[2],
-    ];
+    // Axis point and the in-plane normal there (§3 circle, or the §23 axis
+    // when the spec carries axisHalfDeg < 90) — view.js axisCurve, the one copy.
+    const { p: a, n1 } = axisCurve(frame, dAu, spec.axisHalfDeg, psi);
     const ct = Math.cos(theta), st = Math.sin(theta);
     for (let k = 0; k < 3; k++) {
-        out[k] = frame.eDir[k] * au + frame.eP[k] * aw
-               + sig * (ct * rIn[k] + st * frame.nHat[k]);
+        out[k] = a[k] - sig * (ct * n1[k] - st * frame.nHat[k]);
     }
     return out;
 }
@@ -99,15 +91,10 @@ export function ropeSurfaceGrid(spec, nPsi = 48, nTheta = 20, psiMin = 0.12) {
 /** Axis-circle polyline (for ghost members), physical AU. */
 export function ropeAxisPoints(spec, nPts = 64) {
     const { frame, dAu } = spec;
-    const halfD = 0.5 * dAu;
     const out = new Float32Array((nPts + 1) * 3);
     for (let i = 0; i <= nPts; i++) {
-        const psi = TAU * (i / nPts);
-        const au = halfD * (1 - Math.cos(psi));
-        const aw = halfD * Math.sin(psi);
-        out[i * 3] = frame.eDir[0] * au + frame.eP[0] * aw;
-        out[i * 3 + 1] = frame.eDir[1] * au + frame.eP[1] * aw;
-        out[i * 3 + 2] = frame.eDir[2] * au + frame.eP[2] * aw;
+        const { p } = axisCurve(frame, dAu, spec.axisHalfDeg, TAU * (i / nPts));
+        out[i * 3] = p[0]; out[i * 3 + 1] = p[1]; out[i * 3 + 2] = p[2];
     }
     return out;
 }
@@ -122,6 +109,7 @@ export function ropeSpecAt(params, wEffKms, tS, d0Km = D0_KM_DEFAULT) {
         frame: ropeFrame(params.lonDeg, params.latDeg, params.tiltDeg),
         dAu: dKm / AU_KM,
         sigApexAu: sigKm / AU_KM,
+        axisHalfDeg: params.axisHalfDeg ?? 90,
     };
 }
 

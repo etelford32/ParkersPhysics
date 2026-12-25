@@ -143,6 +143,31 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'flux-rope-odds-record', date: '2026-12-25', pr: null,
+      title: 'Solar Flux Rope Simulator: its odds are now locked every day and checked against what arrived', kind: 'improvement',
+      section: 'space-weather', icon: 'flux-rope',
+      summary: 'The chance of an Earth hit shown on the Solar Flux Rope Simulator is now recorded each morning and scored about ten days later against the CMEs that actually reached the L1 spacecraft. A new panel, “Are these odds right?”, shows the record.',
+      highlights: [
+          'Three numbers are recorded daily: the odds from CMEs already in flight, the odds from eruptions that have not happened yet, and the headline that joins them.',
+          'The record is empty today and says so. No verdict is given until 30 days have been checked, and a forecast only counts as useful if it beats simply quoting how often CMEs arrive.',
+          'The new rope shape with a real width is now recorded beside the older circle on every Earth-directed CME, so the two can be compared on the same events.',
+          'Until the record has something to say, the page keeps its warning that the predicted eruptions and the new shape are unscored.',
+      ],
+      links: [{ href: 'flux-rope-live.html' }] },
+    { id: 'solar-flux-rope-simulator', date: '2026-12-24', pr: null,
+      title: 'Solar Flux Rope Simulator: the Sun now rotates, and launches the CMEs it may produce next', kind: 'improvement',
+      section: 'space-weather', icon: 'flux-rope',
+      summary: 'The Compounding Watch is now the Solar Flux Rope Simulator. Besides the CMEs already in flight, it shows the rotating Sun with today’s active regions and flies eruptions that have not happened yet, drawn from NOAA’s flare odds for each region.',
+      highlights: [
+          'The Sun in the view is now a body that turns with the clock. Sunspot regions cross it at the rate for their latitude, glow with their CME odds, and each has a spoke pointing where a CME leaving it at that moment would go. “Sun close-up” moves the camera in.',
+          'Each rope now has the width its CME was catalogued with: its two legs leave the Sun at that half-angle. Before, every rope was a full circle through the Sun whose legs left at 90°, so a narrow CME was drawn as wide as a halo. A switch brings the older shape back.',
+          'Ropes are now drawn as solid, lit tubes with the model’s field lines wound round them, so the twist and handedness of each rope can be read off the picture. Edges are smooth where they used to be stair-stepped.',
+          'Press “Play the next 3 days” to watch predicted ropes leave the Sun and interact with the ones already in flight. Each is launched from where its region will have rotated to, and is tagged “predicted”.',
+          'One drawn future is a picture, not a forecast. “Another possible future” draws again, and the odds over 200 sampled futures now join the headline chance of an Earth hit.',
+          'The predicted half and the new rope width are new and have not been scored against what happened. The page says so, shows the catalogued CMEs’ odds separately, and the scored daily forecast still uses the older shape. If the active-region feed is down, no predicted rope is drawn.',
+          'The slider page for hand-fitting past storms, formerly the Flux Rope Simulator, is now the Flux Rope Sandbox Testing Lab.',
+      ],
+      links: [{ href: 'flux-rope-live.html' }, { href: 'flux-rope.html' }] },
     { id: 'space-weather-live-sun', date: '2026-12-24', pr: null,
       title: 'Space Weather dashboard: the Sun is today’s Sun', kind: 'improvement',
       section: 'space-weather', icon: 'sun',

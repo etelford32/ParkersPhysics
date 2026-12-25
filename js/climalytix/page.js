@@ -26,7 +26,7 @@
  *     only, so a half-typed query is never wiped (the verdict-card lesson).
  *   · ONE DEAD FEED IS ONE RED CHIP. Loaders never reject; if EVERY feed is
  *     down the page says so in words and draws no panels — feeds down must
- *     look down, never quiet (the Compounding Watch rule).
+ *     look down, never quiet (the Solar Flux Rope Simulator rule).
  *   · UNITS CONVERT ONCE, at display, through lab-units `fmt`.
  */
 

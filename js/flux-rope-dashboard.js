@@ -131,7 +131,7 @@ export async function mountFluxRopeDashboard(containerId) {
                 <div class="frd-quiet">☀ DONKI catalog reachable · ${quietLine}
                 The ensemble engine is idle — replay a calendar event, or explore
                 hindcasts in the
-                <a href="flux-rope.html" style="color:#4fc3f7">Flux Rope Simulator</a>.</div>`;
+                <a href="flux-rope.html" style="color:#4fc3f7">Flux Rope Sandbox Testing Lab</a>.</div>`;
             return;
         }
         const { cme: target, launchMs, fan, assimNote, rtsw, summary } = fc;
@@ -176,7 +176,7 @@ export async function mountFluxRopeDashboard(containerId) {
             ${kinkLine(fc.stability)}
             <div class="frd-foot">
                 <span>Fan: ensemble 5–95% / 25–75% Bz at L1 · amber = observed DSCOVR/ACE · magnetic config is a wide prior (cone fits don't constrain it)</span>
-                <a href="flux-rope.html">Open in the Flux Rope Simulator →</a>
+                <a href="flux-rope.html">Open in the Flux Rope Sandbox Testing Lab →</a>
             </div>`;
         panel.querySelector('.frd-exit-replay')?.addEventListener('click', (ev) => {
             ev.preventDefault();
