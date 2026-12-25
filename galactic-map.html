@@ -4565,6 +4565,11 @@ window.__galaxyMap = {
     discLight: () => ({ on: DISC_LIGHT_ON, mode: DISC_LIGHT_MODE, quality: DISC_QUALITY.name, wanted: discLightWanted, visible: galaxyDiscLight.visible,
                         fade: galaxyDiscLight.material.uniforms.uFade.value }),
     // The diffuse gas / plasma layers (cloudPoints): how many puffs each holds.
+    // Nebula showpieces built from gas puffs: id -> number of puffs.
+    nebulae: () => Object.fromEntries(Object.entries(showpieceGroups).map(([id, g]) => {
+        let n = 0; g.traverse(o => { if (o.userData.nebula) n += o.userData.cloud.n; });
+        return [id, n];
+    }).filter(([, n]) => n > 0)),
     clouds: () => ({
         fermi: fermiBubbles.children[0]?.userData.cloud || null,
         hii: galaxyHII.userData.cloud || null,
@@ -5284,9 +5289,18 @@ const discLightRT = (DISC_LIGHT_MODE === 'volume' && DISC_QUALITY.steps[2] > 1) 
 let discLightWanted = true;
 function tickDiscLight() {
     const d = camera.position.distanceTo(controls.target);
-    const a = DISC_LIGHT_ON && discLightWanted ? ramp(d, 2500, 14000) : 0;
+    // Gone by 6 kly of range: closer than that the camera is among the disc's
+    // own stars, and a volume looked along from inside is a wash over them
+    // (measured at a nebula 3 kly off: +16 display levels of pink over the
+    // whole frame with the old 2,500 ly start).
+    const a = DISC_LIGHT_ON && discLightWanted ? ramp(d, 6000, 14000) : 0;
     galaxyDiscLight.material.uniforms.uFade.value = a;
     galaxyDiscLight.visible = a > 0.004;
+    // The star-forming regions are drawn far larger than life so they read
+    // from across the galaxy; close in they hand over to the catalogue's own
+    // nebulae.
+    const h = ramp(d, 3000, 9000);
+    galaxyHII.material.uniforms.uAlpha.value = galaxyHII.userData.cloud.alpha * h;
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -8562,6 +8576,63 @@ function makeSpriteFromCanvas(painter, scale) {
     return sp;
 }
 
+// NEBULA GAS — the same diffuse puffs as the galaxy-scale clouds
+// (cloudPoints), laid out per nebula from a list of parts. Seeded, so a
+// nebula looks the same on every visit. Each part scatters puffs round a
+// handful of clump centres (gas is lumpy), in group-local light-years:
+//   blob  { c, r:[x,y,z] }            a filled, centrally dense ellipsoid
+//   shell { c, r:[x,y,z], thick }     a thin ellipsoidal shell (remnants)
+//   ring  { c, R, w, h }              a torus in the local xz plane
+// with n puffs of diameter size[0..1], colour col (centre) to colOut (edge),
+// and `bay: [dir, depth]` thinning one side (a dark dust bay). The layout is
+// a DISPLAY of each object's known shape and colours, not a simulation.
+function nebulaCloud(seed, parts, { alpha = 0.07, maxPx = 220 } = {}) {
+    let st = (seed >>> 0) || 1;
+    const rnd = () => { st = (st + 0x6D2B79F5) | 0; let t = Math.imul(st ^ (st >>> 15), 1 | st); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const gs = () => { const u = Math.max(rnd(), 1e-9), v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    const total = parts.reduce((a, q) => a + q.n, 0);
+    const pos = new Float32Array(total * 3), col = new Float32Array(total * 3), sz = new Float32Array(total);
+    let k = 0;
+    for (const q of parts) {
+        const c = q.c || [0, 0, 0];
+        const cIn = new THREE.Color(q.col), cOut = new THREE.Color(q.colOut ?? q.col);
+        // clump centres inside the part's own shape
+        const sample = () => {
+            if (q.kind === 'ring') {
+                const a = rnd() * Math.PI * 2, rr = q.R + gs() * q.w * 0.5;
+                return [rr * Math.cos(a), gs() * q.h * 0.5, rr * Math.sin(a), Math.min(1, Math.abs(rr - q.R) / q.w)];
+            }
+            let x = gs(), y = gs(), z = gs();
+            const len = Math.hypot(x, y, z) || 1;
+            const f = q.kind === 'shell' ? 1 + gs() * (q.thick ?? 0.12) : Math.pow(rnd(), 0.55);
+            x *= f / len; y *= f / len; z *= f / len;
+            return [x * q.r[0], y * q.r[1], z * q.r[2], q.kind === 'shell' ? rnd() : f];
+        };
+        const nClump = Math.max(3, Math.round(q.n / 9));
+        const clumps = Array.from({ length: nClump }, sample);
+        const spread = (q.kind === 'ring' ? q.w : Math.min(q.r[0], q.r[1], q.r[2])) * (q.clump ?? 0.22);
+        for (let i = 0; i < q.n; i++) {
+            const cl = clumps[Math.floor(rnd() * nClump)];
+            let x = cl[0] + gs() * spread, y = cl[1] + gs() * spread, z = cl[2] + gs() * spread;
+            let w = 0.55 + 0.45 * rnd();
+            if (q.bay) {
+                const d = (x * q.bay[0][0] + y * q.bay[0][1] + z * q.bay[0][2]) / (q.kind === 'ring' ? q.R : q.r[0]);
+                if (d > 0.15) w *= Math.max(0.05, 1 - q.bay[1] * (d - 0.15) * 2.2);
+            }
+            pos[k*3] = c[0] + x; pos[k*3+1] = c[1] + y; pos[k*3+2] = c[2] + z;
+            const t = Math.min(1, cl[3]);
+            col[k*3]   = (cIn.r + (cOut.r - cIn.r) * t) * w;
+            col[k*3+1] = (cIn.g + (cOut.g - cIn.g) * t) * w;
+            col[k*3+2] = (cIn.b + (cOut.b - cIn.b) * t) * w;
+            sz[k] = q.size[0] + rnd() * (q.size[1] - q.size[0]);
+            k++;
+        }
+    }
+    const pts = cloudPoints(pos, col, sz, { alpha, maxPx, near: [0.35, 1.6] });
+    pts.userData.nebula = true;
+    return pts;
+}
+
 // ── Orion Nebula (M42) ─────────────────────────────────────────────────
 (function buildOrionNebula() {
     const obj = CATALOG.find(s => s.id === 'orion_nebula');
@@ -8636,7 +8707,17 @@ function makeSpriteFromCanvas(painter, scale) {
     );
     dust.scale.set(1.6, 0.45, 0.9);
     dust.position.set(-3, -1, 4);
-    g.add(dust);
+    // (not added: a multiply-blended ellipsoid drew as a hard black disc
+    // over the nebula from every angle — the dark bay is now a thinning of
+    // the gas itself, below)
+    void dust;
+
+    g.add(nebulaCloud(0x0421, [
+        { kind: 'blob', r: [13, 9, 11], n: 150, size: [4, 9], col: 0xff7a96, colOut: 0x8a2a52, bay: [[-0.6, -0.2, 0.77], 0.9] },
+        { kind: 'blob', r: [5, 4, 4.5], n: 60, size: [2, 4.5], col: 0xffd9c2, colOut: 0xff8fa8 },
+        { kind: 'blob', c: [5, -3, 2], r: [6, 4, 5], n: 45, size: [2.5, 5], col: 0x9fe0c0, colOut: 0x5a9a8a },
+        { kind: 'blob', r: [26, 17, 22], n: 70, size: [9, 18], col: 0x9a3a66, colOut: 0x3a1430, clump: 0.4 },
+    ], { alpha: 0.075 }));
 
     g.userData.isShowpiece = 'orion_nebula';
     scene.add(g);
@@ -8655,7 +8736,9 @@ function makeSpriteFromCanvas(painter, scale) {
     const outer = makeSpriteFromCanvas((cx, S) => {
         cx.translate(S/2, S/2);
         // Rough elliptical body
-        cx.scale(1.25, 0.85);
+        // (0.98 × 0.67: at 1.25 the ellipse ran past the canvas and its cut
+        // edge drew as a square round the nebula)
+        cx.scale(0.98, 0.67);
         const grad = cx.createRadialGradient(0,0,0, 0,0, S/2);
         grad.addColorStop(0,    'rgba(255,200,170,0.0)');
         grad.addColorStop(0.45, 'rgba(255,80,80,0.55)');
@@ -8663,7 +8746,7 @@ function makeSpriteFromCanvas(painter, scale) {
         grad.addColorStop(1,    'rgba(40,0,20,0.0)');
         cx.fillStyle = grad;
         cx.beginPath(); cx.arc(0,0, S/2, 0, Math.PI*2); cx.fill();
-        cx.scale(1/1.25, 1/0.85);
+        cx.scale(1/0.98, 1/0.67);
         // Filaments — random short curved strokes
         cx.globalCompositeOperation = 'screen';
         for (let i = 0; i < 18; i++) {
@@ -8678,7 +8761,12 @@ function makeSpriteFromCanvas(painter, scale) {
             cx.stroke();
         }
     }, 14);
+    outer.material.opacity = 0.45;
     g.add(outer);
+    g.add(nebulaCloud(0x1054, [
+        { kind: 'shell', r: [5.6, 3.9, 4.6], thick: 0.16, n: 170, size: [0.9, 2.2], col: 0xff7448, colOut: 0xc23a5a, clump: 0.16 },
+        { kind: 'blob', r: [3.6, 2.6, 3.0], n: 90, size: [1.4, 3.2], col: 0xb8c4ff, colOut: 0x5a66d8 },
+    ], { alpha: 0.085 }));
 
     // Inner blue synchrotron cloud
     const inner = makeSpriteFromCanvas((cx, S) => {
@@ -8797,6 +8885,12 @@ function makeSpriteFromCanvas(painter, scale) {
         s.position.set(x, y, z); g.add(s);
     });
 
+    g.add(nebulaCloud(0x0016, [
+        { kind: 'blob', c: [0, 2, -2], r: [8, 6.5, 6], n: 150, size: [2.5, 6], col: 0xff8a9a, colOut: 0x7a2c50 },
+        { kind: 'blob', c: [1, 4, -1], r: [4, 3, 3], n: 50, size: [1.5, 3.5], col: 0xbfe6ff, colOut: 0x6aa0d0 },
+        { kind: 'blob', r: [16, 12, 13], n: 60, size: [6, 12], col: 0x86345a, colOut: 0x301228, clump: 0.4 },
+    ], { alpha: 0.07 }));
+
     g.userData.isShowpiece = 'eagle_nebula';
     scene.add(g);
     showpieceGroups.eagle_nebula = g;
@@ -8836,17 +8930,16 @@ function makeSpriteFromCanvas(painter, scale) {
         cx.bezierCurveTo(8, 26, 18, 6, 0, -8);
         cx.fill();
         cx.globalCompositeOperation = 'source-over';
-        // Bright "Cosmic Cliffs" rim — top-right edge highlight
-        cx.globalCompositeOperation = 'screen';
-        const cliff = cx.createLinearGradient(20, -90, 80, -10);
-        cliff.addColorStop(0,   'rgba(255,160,180,0.0)');
-        cliff.addColorStop(0.5, 'rgba(255,210,200,0.55)');
-        cliff.addColorStop(1,   'rgba(255,130,150,0.0)');
-        cx.fillStyle = cliff;
-        cx.beginPath();
-        cx.moveTo(20, -90); cx.lineTo(95, -50); cx.lineTo(80, -10); cx.lineTo(15, -55);
-        cx.closePath(); cx.fill();
+        // (the 'Cosmic Cliffs' highlight was a filled quadrilateral: a hard
+        // white parallelogram in the sky. The bright rim is gas now, below.)
     }, 80));
+
+    g.add(nebulaCloud(0x3372, [
+        { kind: 'blob', c: [-10, 2, 0], r: [26, 17, 20], n: 170, size: [7, 16], col: 0xff8aa0, colOut: 0x86305e, bay: [[0.5, -0.3, 0.8], 0.8] },
+        { kind: 'blob', c: [14, -3, 2], r: [20, 14, 16], n: 120, size: [6, 13], col: 0xffb08a, colOut: 0x8a3a30 },
+        { kind: 'blob', c: [16, 10, -4], r: [14, 4, 9], n: 50, size: [3, 7], col: 0xffe0d6, colOut: 0xff9ab0, clump: 0.3 },
+        { kind: 'blob', r: [46, 28, 38], n: 80, size: [16, 30], col: 0x7a2c55, colOut: 0x2c1026, clump: 0.45 },
+    ], { alpha: 0.06 }));
 
     // Trumpler 14/16 — small clusters of bright blue stars
     const clusterCenters = [
@@ -8955,7 +9048,7 @@ function makeSpriteFromCanvas(painter, scale) {
     const shock = new THREE.Mesh(
         new THREE.SphereGeometry(5.5, 28, 28),
         new THREE.MeshBasicMaterial({
-            color: 0x99ccff, transparent: true, opacity: 0.30,
+            color: 0x99ccff, transparent: true, opacity: 0.05,
             side: THREE.DoubleSide, depthWrite: false,
             blending: THREE.AdditiveBlending,
         })
@@ -8966,12 +9059,21 @@ function makeSpriteFromCanvas(painter, scale) {
     const inner = new THREE.Mesh(
         new THREE.SphereGeometry(3.6, 24, 24),
         new THREE.MeshBasicMaterial({
-            color: 0xff7766, transparent: true, opacity: 0.30,
+            color: 0xff7766, transparent: true, opacity: 0.05,
             side: THREE.DoubleSide, depthWrite: false,
             blending: THREE.AdditiveBlending,
         })
     );
     g.add(inner);
+
+    // The remnant is a clumpy shell: blue-white forward shock outside, a
+    // ring of red-orange ejecta knots inside it. (The two spheres above stay
+    // as a faint underlay — at 0.30 they drew as flat coloured discs.)
+    g.add(nebulaCloud(0x0ca5a, [
+        { kind: 'shell', r: [5.4, 5.4, 5.4], thick: 0.06, n: 190, size: [0.7, 1.7], col: 0xa8d0ff, colOut: 0x5a8ae0, clump: 0.14 },
+        { kind: 'shell', r: [3.6, 3.6, 3.6], thick: 0.14, n: 170, size: [0.6, 1.5], col: 0xff8a5a, colOut: 0xe0507a, clump: 0.12 },
+        { kind: 'blob', r: [3.0, 3.0, 3.0], n: 40, size: [1.2, 2.6], col: 0x8a5ab0, colOut: 0x40285a },
+    ], { alpha: 0.08 }));
 
     // Filament wisps (spike lines from center outward)
     const FIL_N = 24;
@@ -9028,7 +9130,7 @@ function makeSpriteFromCanvas(painter, scale) {
     const outerHalo = new THREE.Mesh(
         new THREE.RingGeometry(2.2, 3.2, 96),
         new THREE.MeshBasicMaterial({
-            color: 0xff7766, transparent: true, opacity: 0.30,
+            color: 0xff7766, transparent: true, opacity: 0.04,
             side: THREE.DoubleSide, depthWrite: false,
             blending: THREE.AdditiveBlending,
         })
@@ -9039,7 +9141,7 @@ function makeSpriteFromCanvas(painter, scale) {
     const redRing = new THREE.Mesh(
         new THREE.RingGeometry(1.4, 2.1, 96),
         new THREE.MeshBasicMaterial({
-            color: 0xff5544, transparent: true, opacity: 0.55,
+            color: 0xff5544, transparent: true, opacity: 0.07,
             side: THREE.DoubleSide, depthWrite: false,
             blending: THREE.AdditiveBlending,
         })
@@ -9050,7 +9152,7 @@ function makeSpriteFromCanvas(painter, scale) {
     const oiiiRing = new THREE.Mesh(
         new THREE.RingGeometry(0.55, 1.45, 96),
         new THREE.MeshBasicMaterial({
-            color: 0x55ffcc, transparent: true, opacity: 0.62,
+            color: 0x55ffcc, transparent: true, opacity: 0.07,
             side: THREE.DoubleSide, depthWrite: false,
             blending: THREE.AdditiveBlending,
         })
@@ -9124,6 +9226,20 @@ function makeSpriteFromCanvas(painter, scale) {
         cx.beginPath(); cx.arc(0,0, S/2, 0, Math.PI*2); cx.fill();
     }, 0.6);
     g.add(wdHalo);
+
+    // Gas rings as gas: the flat ring meshes above stay as a faint underlay
+    // (at full strength they were three hard-edged coloured washers). The
+    // rings lie in the group's xy plane, so the tori are built in xz and
+    // turned into it.
+    {
+        const gas = nebulaCloud(0x7293, [
+            { kind: 'ring', R: 1.0, w: 0.75, h: 0.5, n: 190, size: [0.28, 0.6], col: 0x66f0cc, colOut: 0x2a9a90, clump: 0.3 },
+            { kind: 'ring', R: 1.75, w: 0.6, h: 0.6, n: 200, size: [0.3, 0.65], col: 0xff6a52, colOut: 0xb83a3a, clump: 0.3 },
+            { kind: 'ring', R: 2.7, w: 0.9, h: 0.9, n: 110, size: [0.5, 1.0], col: 0xa03c3a, colOut: 0x401818, clump: 0.4 },
+        ], { alpha: 0.085 });
+        gas.rotation.x = Math.PI / 2;
+        g.add(gas);
+    }
 
     // Tilt the nebula a bit for visual interest
     g.rotation.x = 0.35;

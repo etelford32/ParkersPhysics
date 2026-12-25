@@ -439,6 +439,35 @@ test('plasma clouds are diffuse: the Fermi lobes are a smooth glow, and the swit
     expect(errors).toEqual([]);
 });
 
+test('nebulae are gas: each showpiece is a cloud of puffs, and up close the galaxy glow does not wash it out', async ({ page }) => {
+    const errors = watchErrors(page);
+    await loadMap(page, { url: '/galactic-map.html?safeframe=0' });
+    const n = await page.evaluate(() => window.__galaxyMap.nebulae());
+    for (const id of ['orion_nebula', 'crab_nebula', 'eagle_nebula', 'carina_nebula', 'cassiopeia_a', 'helix_nebula']) {
+        expect(n[id], id + ' is drawn as gas puffs').toBeGreaterThan(200);
+    }
+    // Stand 45 ly from Cas A: the remnant fills the middle of the frame.
+    const look = (id, d) => page.evaluate(([id, d]) => {
+        const g = window.__galaxyMap;
+        const p = g.catalog.find(s => s.id === id).pos;
+        g.controls.target.set(p[0], p[1], p[2]);
+        g.camera.position.set(p[0] + d * 0.55, p[1] + d * 0.3, p[2] + d * 0.78);
+        g.controls.update();
+    }, [id, d]);
+    await look('cassiopeia_a', 45);
+    await page.waitForTimeout(1500);
+    const mid = () => page.evaluate(() => window.__galaxyMap.frameStats(0.42, 0.38, 0.58, 0.62));
+    const on = await mid();
+    const d = await page.evaluate(() => window.__galaxyMap.discLight());
+    expect(d.fade, 'the galaxy-scale glow is off this close in').toBe(0);
+    await press(page, '#tog-showpieces');
+    await page.waitForTimeout(300);
+    const off = await mid();
+    console.log('MEASURE nebula', JSON.stringify({ on, off }));
+    expect(on.mean - off.mean, 'the remnant is light in the frame').toBeGreaterThan(8);
+    expect(errors).toEqual([]);
+});
+
 test('disc light: ?disclight=0 leaves the old particle-only galaxy (the A/B)', async ({ page }) => {
     await loadMap(page, { url: '/galactic-map.html?disclight=0' });
     await page.locator('#zoom-galaxy').click();
