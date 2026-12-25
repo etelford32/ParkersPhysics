@@ -14,6 +14,10 @@
  *     drawn as ICE a shade dimmer under ONE fine hatch, never as a speed and never as open
  *     ground, and the edge of the pole gap (the limit of the satellites' coverage) is a dashed circle; the
  *     grounded/floating boundary is a thin dark line;
+ *   • WHERE NOTHING WAS MEASURED ROUND THE SOUTH POLE THE FLOW IS MODELLED (js/ice-gap-model.js, its own
+ *     baked file): the model's speed in the same colours under the hatch at lower contrast, tracers along
+ *     the model's direction, and every readout says "modelled". setModel(false) / a missing file draw the
+ *     hole as plain hatched ice. The measured arrays are never altered (the kernel's flowView is a copy);
  *   • tracers are the kernel's `stepTracers` (measured direction, LOG-compressed rate —
  *     the layer's one disclosed dishonesty), drawn as short streaks whose length is the
  *     ground they cover in STREAK_S seconds and whose opacity rises with that rate, so the
@@ -23,6 +27,7 @@
  * a failed load reports through onStatus and draws nothing.
  */
 import * as I from './ice-sheet-flow.js';
+import * as G from './ice-gap-model.js';
 
 export const RAMP_MAX = 3000;        // m/yr at the top of the colour ramp (display; faster ice clips to it)
 const STREAK_S = 0.9, CELLS_PER_QUAD = 6;
@@ -55,11 +60,16 @@ export class IceSheetLayer {
         this._fetchJson = fetchJson ?? (async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
         this._onStatus = onStatus ?? (() => {});
         this.group = new THREE.Group(); this.sheets = {}; this.stats = {}; this.gaps = {}; this.index = null; this._parts = [];
-        this.flow = true; this.status = 'idle';
+        this.flow = true; this.status = 'idle'; this.showModel = true; this.model = null; this.modelError = null;
     }
 
     get visible() { return this.group.visible; }
     setVisible(on) { this.group.visible = !!on; }
+    /** Draw (or not) the MODELLED flow in the unmeasured region; off, the hole is plain hatched ice and readouts carry no model. */
+    setModel(on) {
+        this.showModel = !!on;
+        for (const p of this._parts) { p.mesh.material.uniforms.uModel.value = this.showModel ? 1 : 0; p.tr.cells = I.seedCells(this.showModel ? p.view : p.sheet); }
+    }
     setFlow(on) { this.flow = !!on; for (const p of this._parts) p.lines.visible = this.flow; }
 
     async load() {
@@ -69,6 +79,13 @@ export class IceSheetLayer {
             const [index, { gunzip }] = await Promise.all([this._fetchJson(I.INDEX_URL), import('./glacier-catalog.js')]);
             if (index?.format !== 'ice-sheet-flow-v1') throw new Error('unexpected ice-sheet format');
             this.index = index;
+            // the MODEL of the unmeasured region (js/ice-gap-model.js) — optional: without it the hole is drawn as plain unmeasured ice
+            this.model = null;
+            try {
+                const mm = await this._fetchJson(G.MODEL_URL), mr = await fetch(I.SHEET_DIR + mm.file);
+                if (!mr.ok) throw new Error(`HTTP ${mr.status}`);
+                this.model = G.decodeModel(mm, await gunzip(await mr.arrayBuffer()));
+            } catch (e) { this.modelError = e?.message ?? String(e); }
             await Promise.all(index.sheets.map(async (m) => {
                 const r = await fetch(I.SHEET_DIR + m.file);
                 if (!r.ok) throw new Error(`${m.id}: HTTP ${r.status}`);
@@ -107,18 +124,21 @@ export class IceSheetLayer {
         geo.setIndex(new T.BufferAttribute(idx.subarray(0, o), 1));
         const data = new Uint8Array(nx * ny * 4);
         for (let k = 0; k < nx * ny; k++) { data[4 * k] = sheet.speed[k]; data[4 * k + 1] = sheet.cls[k]; data[4 * k + 3] = 255; }
+        // B = the MODELLED speed byte where there is no measurement (0 = no model there)
+        const model = this.model && this.model.sheet === sheet.id ? this.model : null, view = model ? G.flowView(sheet, model) : sheet;
+        if (model) for (let k = 0; k < nx * ny; k++) if (view.modelled[k]) data[4 * k + 2] = view.speed[k];
         const tex = new T.DataTexture(data, nx, ny, T.RGBAFormat); tex.minFilter = tex.magFilter = T.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
         const lut = new Uint8Array(256 * 4);
         for (let b = 1; b < 256; b++) { const c = this._sc(iceRampColor(rampPos(I.speedOfByte(b, sheet.logMax))).map(v => v / 255)); lut.set([c[0] * 255, c[1] * 255, c[2] * 255, 255].map(v => Math.max(0, Math.min(255, Math.round(v)))), 4 * b); }
         const lutTex = new T.DataTexture(lut, 256, 1, T.RGBAFormat); lutTex.minFilter = lutTex.magFilter = T.NearestFilter; lutTex.needsUpdate = true;
         const mat = new T.ShaderMaterial({
             transparent: true, depthWrite: false, side: T.DoubleSide,
-            uniforms: { uData: { value: tex }, uLut: { value: lutTex }, uTexel: { value: new T.Vector2(1 / nx, 1 / ny) }, uAlpha: { value: 0.96 }, uPole: { value: new T.Vector2(...poleUv) }, uGapR: { value: new T.Vector2(...gapR) },
+            uniforms: { uData: { value: tex }, uLut: { value: lutTex }, uTexel: { value: new T.Vector2(1 / nx, 1 / ny) }, uAlpha: { value: 0.96 }, uModel: { value: this.showModel ? 1 : 0 }, uPole: { value: new T.Vector2(...poleUv) }, uGapR: { value: new T.Vector2(...gapR) },
                 uNoneA: { value: new T.Vector3(...this._sc([0.84, 0.88, 0.93])) }, uNoneB: { value: new T.Vector3(...this._sc([0.70, 0.76, 0.84])) },
                 uRing: { value: new T.Vector3(...this._sc([0.20, 0.30, 0.46])) }, uLine: { value: new T.Vector3(...this._sc([0.10, 0.20, 0.36])) } },
             vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
             fragmentShader: `
-                uniform sampler2D uData; uniform sampler2D uLut; uniform vec2 uTexel; uniform float uAlpha; uniform vec2 uPole; uniform vec2 uGapR; uniform vec3 uNoneA; uniform vec3 uNoneB; uniform vec3 uRing; uniform vec3 uLine; varying vec2 vUv;
+                uniform float uModel; uniform sampler2D uData; uniform sampler2D uLut; uniform vec2 uTexel; uniform float uAlpha; uniform vec2 uPole; uniform vec2 uGapR; uniform vec3 uNoneA; uniform vec3 uNoneB; uniform vec3 uRing; uniform vec3 uLine; varying vec2 vUv;
                 float cls(vec2 uv) { return floor(texture2D(uData, uv).g * 255.0 + 0.5); }
                 void main() {
                     vec4 t = texture2D(uData, vUv);
@@ -131,6 +151,10 @@ export class IceSheetLayer {
                     float qr = length(q);
                     // the limit of the satellites' coverage: a dashed circle on the gap's edge
                     if (qr > 0.975 && qr < 1.0 && fract(atan(q.y, q.x) * 9.5493) < 0.6) { gl_FragColor = vec4(uRing, 0.95); return; }
+                    // MODELLED, not measured (js/ice-gap-model.js): the model's speed in the key's own colours, under the
+                    // same hatch at lower contrast — the hatch is what says "not a measurement"
+                    float mb = floor(t.b * 255.0 + 0.5);
+                    if (uModel > 0.5 && sb < 0.5 && mb > 0.5) none = vec4(mix(texture2D(uLut, vec2((mb + 0.5) / 256.0, 0.5)).rgb, uNoneB, h * 0.55), 0.96);
                     if (c < 0.5) {
                         if (qr >= 1.6) discard;       // cells with no mask just outside the kernel's inscribed circle are the same hole (all ice this far south)
                         gl_FragColor = none;
@@ -150,7 +174,7 @@ export class IceSheetLayer {
         });
         const mesh = new T.Mesh(geo, mat); mesh.renderOrder = this._ro; mesh.frustumCulled = false;
         // tracers
-        const n = this._nTr[sheet.id] ?? 1500, tr = I.makeTracers(sheet, n, sheet.id === 'antarctica' ? 19 : 5);
+        const n = this._nTr[sheet.id] ?? 1500, tr = I.makeTracers(this.showModel ? view : sheet, n, sheet.id === 'antarctica' ? 19 : 5);
         const lp = new Float32Array(n * 6), la = new Float32Array(n * 2);
         const lg = new T.BufferGeometry();
         lg.setAttribute('position', new T.BufferAttribute(lp, 3)); lg.setAttribute('aA', new T.BufferAttribute(la, 1));
@@ -161,7 +185,7 @@ export class IceSheetLayer {
         }));
         lines.renderOrder = this._ro + 0.01; lines.frustumCulled = false; lines.visible = this.flow;
         this.group.add(mesh, lines);
-        this._parts.push({ sheet, mesh, lines, tr, lp, la, unit, sx, sy, pxPerS: I.TRACER.kmPerSecond * 1000 / sheet.grid.dx_m });
+        this._parts.push({ sheet, view, mesh, lines, tr, lp, la, unit, sx, sy, pxPerS: I.TRACER.kmPerSecond * 1000 / sheet.grid.dx_m });
     }
 
     /** Advance the tracers by dt seconds of wall time and redraw their streaks. */
@@ -170,7 +194,7 @@ export class IceSheetLayer {
         const R = this._radius + 0.0006;
         for (const P of this._parts) {
             const { sheet, tr, lp, la, unit, sx, sy } = P, nx = sheet.nx, ny = sheet.ny;
-            I.stepTracers(sheet, tr, dt);
+            I.stepTracers(this.showModel ? P.view : sheet, tr, dt);
             const put = (px, py, o) => {            // the sphere point of a pixel coordinate, from the mesh's own vertices
                 const fx = Math.max(0, Math.min(sx - 1e-6, px / nx * sx)), fy = Math.max(0, Math.min(sy - 1e-6, py / ny * sy));
                 const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, a = 3 * (j * (sx + 1) + i), b = a + 3, c = a + 3 * (sx + 1), d = c + 3;
@@ -194,9 +218,13 @@ export class IceSheetLayer {
     sample(lat, lon) {
         for (const s of Object.values(this.sheets)) {
             const h = I.sampleAt(s, lat, lon);
-            if (h && h.cls) return { sheet: s.id, name: s.name, v: h.v, cls: h.cls, classLabel: I.CLASS_LABEL[h.cls] };
+            const m = h && !(h.v >= 0) && this.model && this.model.sheet === s.id && this.showModel ? G.modelAtCell(this.model, s.logMax, h.i, h.j) : null;
+            const model = m ? { v: m.v, towardLonDeg: G.headingMeridianDeg(m.angle), scores: this.model.meta.scores, sigmaKm: this.model.meta.method.sigma_km } : null;
+            if (model) model.text = G.describeModel(model);
+            if (h && h.cls) return { sheet: s.id, name: s.name, v: h.v, cls: h.cls, classLabel: I.CLASS_LABEL[h.cls], model };
             const gap = this.gaps[s.id];
-            if (h && gap && Math.abs(lat) > Math.abs(gap.edgeLatDeg)) return { sheet: s.id, name: s.name, v: NaN, cls: 0, gap: true, gapEdgeLat: gap.edgeLatDeg };
+            if (h && gap && Math.abs(lat) > Math.abs(gap.edgeLatDeg)) return { sheet: s.id, name: s.name, v: NaN, cls: 0, gap: true, gapEdgeLat: gap.edgeLatDeg, model };
+            if (h && model) return { sheet: s.id, name: s.name, v: NaN, cls: 0, unmasked: true, model };
         }
         return null;
     }

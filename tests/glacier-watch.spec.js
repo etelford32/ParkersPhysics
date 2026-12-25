@@ -457,6 +457,24 @@ test.describe('Glacier Watch', () => {
         await page.waitForTimeout(1800);
         await page.mouse.click(pole.px, pole.py);
         await expect(page.locator('#gw-go-card')).toContainText('No satellite coverage south of');
+        // …and the flow there is the MODEL's (js/ice-gap-model.js), labelled so, with its own check printed from the baked scores
+        await expect(page.locator('#gw-go-card')).toContainText('modelled');
+        await expect(page.locator('#gw-go-card')).toContainText('Checked on measured ice');
+        const modelled = await page.evaluate(async () => {
+            const o = window.__glacierWatch.overview, p = o.place, G = await import('/js/ice-gap-model.js'), I = await import('/js/ice-sheet-flow.js');
+            const s = o.ice.sheets.antarctica, c = I.sampleAt(s, p.lat, p.lon), m = G.modelAtCell(o.ice.model, s.logMax, c.i, c.j);
+            return { v: p.v, mv: p.model?.v, kernel: m?.v, measuredStill: c.v, text: p.model?.text.speed };
+        });
+        expect(Number.isNaN(modelled.v), 'the measured speed stays absent').toBe(true);
+        expect(Number.isNaN(modelled.measuredStill)).toBe(true);
+        expect(modelled.mv, 'the card is the model kernel').toBe(modelled.kernel);
+        expect(modelled.mv).toBeGreaterThan(1); expect(modelled.mv).toBeLessThan(100);
+        // NEGATIVE CONTROL: with the model switched off the same point carries no model and the card says only why it is empty
+        await page.evaluate(() => { const o = window.__glacierWatch.overview; o.ice.setModel(false); });
+        await page.mouse.click(pole.px, pole.py);
+        await expect(page.locator('#gw-go-card')).toContainText('No satellite coverage south of');
+        await expect(page.locator('#gw-go-card')).not.toContainText('modelled');
+        await page.evaluate(() => window.__glacierWatch.overview.ice.setModel(true));
         await page.click('#gw-go-place-x');
         await expect(page.locator('#gw-go-card')).not.toContainText('No satellite coverage');
         await page.click('#gw-go-tools [data-view="antarctica"]');

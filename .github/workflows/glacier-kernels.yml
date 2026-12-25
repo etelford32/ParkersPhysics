@@ -55,6 +55,10 @@ on:
       - 'tests/glacier-overview.mjs'
       - 'tests/ice-sheet-flow.mjs'
       - 'js/ice-sheet-flow.js'
+      - 'js/ice-gap-model.js'
+      - 'tests/ice-gap-model.mjs'
+      - 'scripts/build-ice-gap-model.mjs'
+      - 'assets/earth/relief16-5m.*'
       - 'scripts/build-ice-sheet-flow.py'
       - 'tests/glacier_elevation_test.py'
       - 'tests/glacier_velocity_test.py'
@@ -87,6 +91,8 @@ jobs:
         run: node tests/glacier-overview.mjs
       - name: Ice-sheet flow (polar stereographic, the bake against the tracked archive, areas, tracers)
         run: node tests/ice-sheet-flow.mjs
+      - name: Ice gap model (the modelled flow round the South Pole)
+        run: node tests/ice-gap-model.mjs && node scripts/build-ice-gap-model.mjs --check
       - name: WGMS mass balance matches its pinned sources
         run: node scripts/build-glacier-massbalance.mjs --check
       - name: EarthView summary matches the archive

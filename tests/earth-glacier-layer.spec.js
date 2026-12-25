@@ -182,6 +182,12 @@ test.describe('EarthView glacier layer', () => {
         await expect(page.locator('#ice-tip')).toBeVisible({ timeout: 10_000 });
         await expect(page.locator('#ice-tip-name')).toHaveText('Antarctic Ice Sheet');
         await expect(page.locator('#ice-tip-speed')).toContainText('m/yr');
+        // round the pole the readout is the MODEL's and says so; with the model off it carries none (control)
+        const pole = await page.evaluate(() => { const L = window.__evIceSheets().layer, a = L.sample(-89.6, 20); L.setModel(false); const b = L.sample(-89.6, 20); L.setModel(true);
+            return { v: a.v, mv: a.model?.v, method: a.model?.text.method, gap: a.gap, off: b.model }; });
+        expect(Number.isNaN(pole.v)).toBe(true); expect(pole.gap).toBe(true);
+        expect(pole.mv).toBeGreaterThan(1); expect(pole.mv).toBeLessThan(100); expect(pole.method).toContain('Modelled, not measured');
+        expect(pole.off).toBeNull();
         // drawn: the pixel changes when the layer is switched off (NEGATIVE CONTROL: off = the globe's own map)
         await page.mouse.move(5, 5);
         const mean = async () => page.evaluate(async ([x, y]) => {

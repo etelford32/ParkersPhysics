@@ -198,6 +198,12 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         const nearBtn = near ? `<button id="gw-go-near" data-id="${esc(near.row.id)}">${near.km < 150 ? 'Tracked here' : 'Nearest tracked'}: ${esc(near.row.shortName)} · ${near.km < 10 ? near.km.toFixed(1) : Math.round(near.km).toLocaleString('en-US')} km</button>` : '';
         const where = `${Math.abs(h.lat).toFixed(2)}° ${h.lat < 0 ? 'S' : 'N'}, ${Math.abs(h.lon).toFixed(2)}° ${h.lon < 0 ? 'W' : 'E'}`;
         if (h.kind === 'ice') {
+            if (h.model) {
+                const d = h.model.text;
+                return close + `<b class="n">${esc(h.name)}</b><span class="x">${where} · <b style="color:#e9c46a">modelled</b></span>` +
+                    `<span class="s" style="color:var(--gw-ink)"><span class="big">${esc(d.speed)}</span><span class="mid"> toward ${esc(d.toward)} on the map · modelled</span><span class="ph">${esc(d.speed)} · modelled</span></span>` +
+                    `<span class="x" style="color:var(--gw-ink-3)">${h.gap ? `No satellite coverage south of ${Math.abs(h.gapEdgeLat).toFixed(1)}° S: ITS_LIVE's satellites do not pass over the pole. ` : `ITS_LIVE has no speed here. `}${esc(d.method)} ${esc(d.score)}</span>` + nearBtn;
+            }
             const line = h.gap ? `No satellite coverage south of ${Math.abs(h.gapEdgeLat).toFixed(1)}° S`
                 : Number.isFinite(h.v) ? `<span class="big">${esc(M.fmtSpeed(h.v))}</span><span class="mid"> mean surface speed</span><span class="ph">${esc(M.fmtSpeed(h.v))} · ${esc(h.classLabel)}</span>` : 'Ice not measured here';
             return close + `<b class="n">${esc(h.name)}</b><span class="x">${where}${h.gap ? '' : ` · ${esc(h.classLabel)}`}</span>` +
@@ -223,7 +229,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
             M.STATE_ORDER.filter(k => c[k]).map(k => `<span><i data-fill="${fill(k)}" style="--c:${color(k)}"></i>${esc(STATE_STYLE[k].label)} · ${c[k]}</span>`).join('') + `</div></div>` +
             (api.iceState === 'loaded' && api.ice?.visible ? `<div><b>Ice-sheet surface speed</b> <small>· observed mean (ITS_LIVE), log scale</small><canvas id="gw-go-ramp" width="220" height="9"></canvas>` +
                 `<div class="tk"><span>1 m/yr</span><span>10</span><span>100</span><span>≥ ${M.fmtSpeed(RAMP_MAX)}</span></div></div>` +
-                `<div><span><i class="hatch"></i>ice not measured <small>· dashed circle at the South Pole: south of it the satellites do not see</small></span><br><small>dark line: where grounded ice goes afloat · streaks: measured direction, pace compressed</small></div>` : '') +
+                `<div><span><i class="hatch"></i>${api.ice.model && api.ice.showModel ? 'hatched: flow modelled, not measured' : 'ice not measured'} <small>· dashed circle at the South Pole: south of it the satellites do not see</small></span><br><small>dark line: where grounded ice goes afloat · streaks: measured direction, pace compressed</small></div>` : '') +
             (api.catState === 'loaded' ? `<div class="gw-go-keys"><span><i class="dot" style="--c:#6da7ec"></i>dots: every glacier in RGI 7.0, by median elevation (pale = higher)</span></div>` : '');
     };
     const paintRamp = () => { const c = $('gw-go-ramp'); if (!c) return; const g = c.getContext('2d');
@@ -286,6 +292,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
         `Each diamond is a tracked glacier at its mid-glacier gauge; hollow means its motion is below what a 120 m satellite grid resolves, not a state. ` +
         `Markers are a fixed size on screen, not the glacier's size. The colour over Antarctica and Greenland is the measured mean surface speed of the ice (NASA ITS_LIVE, ~3.8 km and ~1.9 km cells); ` +
         `the streaks follow the measured flow direction, but their pace — like the dots on each flowline — is log-compressed so that slow ice visibly moves: faster ice is drawn faster, not in proportion. ` +
+        `Round the South Pole (inside the dashed circle, and the hatched patches beside it) no satellite in that product measured the ice, so the flow drawn there is a model — down the slope of the ice surface, with the speed filled in smoothly from the measured ice round it — and is hatched and labelled wherever it appears; click it for how it was checked. ` +
         `The map is NASA's Blue Marble — archival, not today's snow or cloud.`;
 
     // ── the globe ────────────────────────────────────────────────────────────
@@ -343,6 +350,7 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
     const ice = new IceSheetLayer(THREE, { geoToXYZ, fetchJson, tracers: small ? { antarctica: 2800, greenland: 900 } : { antarctica: 6000, greenland: 1800 },
         onStatus: (st, info) => { api.iceState = st; if (st === 'error') { api.iceError = info.error; $('gw-go-ice').title = `The ice-sheet flow map could not load (${info.error})`; $('gw-go-ice').setAttribute('aria-pressed', 'false'); }
             renderStats(); renderLegend(); } });
+    if (new URLSearchParams(location.search).get('gapmodel') === '0') ice.showModel = false;      // the A/B: the hole as plain unmeasured ice
     ice.setFlow(!reducedMotion);
     scene.add(ice.group); api.ice = ice;
     $('gw-go-ice').onclick = () => { const on = $('gw-go-ice').getAttribute('aria-pressed') !== 'true'; if (on && ice.status === 'error') return;
@@ -443,7 +451,8 @@ export function mountOverview(host, { fetchJson, onSelect, onExplore, reducedMot
             const g = h.glacier, sp = M.speedText(g);
             tip.innerHTML = `<b>${esc(g.name)}</b><br>${esc(g.region)} · ${esc(g.country)}<br><span style="color:${color(h.state)}">${GLYPH[h.state]} ${esc(h.mid?.text || h.stateLabel)}</span>${sp ? ` · ${esc(sp)}` : ''}<br><small>as of ${esc(h.asOf)} · click to open</small>`;
         } else if (h.kind === 'ice') {
-            if (h.gap) tip.innerHTML = `<b>${esc(h.name)}</b><br>not covered: this ITS_LIVE mosaic has no data south of ${Math.abs(h.gapEdgeLat).toFixed(1)}° S<br><small>${h.lat.toFixed(2)}°, ${h.lon.toFixed(2)}° · beyond its satellites' orbits · click for more</small>`;
+            if (h.model) { const d = h.model.text; tip.innerHTML = `<b>${esc(h.name)}</b><br><b>${esc(d.speed)}</b> toward ${esc(d.toward)} · <b style="color:#e9c46a">modelled</b>, not measured<br><small>${h.gap ? `no satellite coverage south of ${Math.abs(h.gapEdgeLat).toFixed(1)}° S` : 'no ITS_LIVE speed here'} · ${h.lat.toFixed(2)}°, ${h.lon.toFixed(2)}° · click for how it was checked</small>`; }
+            else if (h.gap) tip.innerHTML = `<b>${esc(h.name)}</b><br>not covered: this ITS_LIVE mosaic has no data south of ${Math.abs(h.gapEdgeLat).toFixed(1)}° S<br><small>${h.lat.toFixed(2)}°, ${h.lon.toFixed(2)}° · beyond its satellites' orbits · click for more</small>`;
             else tip.innerHTML = `<b>${esc(h.name)}</b><br>${Number.isFinite(h.v) ? `<b>${esc(M.fmtSpeed(h.v))}</b> mean surface speed (observed)` : 'ice not measured here'}<br>${esc(h.classLabel)}<br><small>${h.lat.toFixed(2)}°, ${h.lon.toFixed(2)}° · NASA ITS_LIVE · click to explore here</small>`;
         } else {
             const v = h.speed && (h.speed.state === 'moving' || h.speed.state === 'partly') ? ` · ${h.speed.state === 'moving' ? 'median' : 'fastest ice'} ${M.fmtSpeed(h.speed.state === 'moving' ? h.speed.med : h.speed.p98)}` : '';

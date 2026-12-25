@@ -417,6 +417,16 @@ sheets, and the page is rearranged so the globe is the first thing on every scre
   streak tracers (measured direction, log-compressed pace — disclosed).
 
 Next, in the order I would build them:
+0. **BUILT 2026-12-25 — the hole round the South Pole is MODELLED** (`js/ice-gap-model.js`, baked by
+   `scripts/build-ice-gap-model.mjs` into `data/glaciers/icesheets/antarctica-model.*`): direction = down the
+   slope of the site's SRTM15+ surface (15 km Gaussian), speed = harmonic in-fill of log speed from the measured
+   boundary. Scored on measured ice: direction 14.2° beside the hole (uphill 166°, mirrored surface 103°);
+   three pole-gap-sized discs cut out of the East Antarctic interior come back within ×1.28–1.65 in speed
+   (a single flat speed: ×1.7–2.2) and 6–14° in direction; a disc in West Antarctica ×3.1 (recorded: the
+   smooth fill cannot make ice streams). At the pole it gives 11.7 m/yr toward 39° W. NOT compared with a
+   published balance-velocity map or with the South Pole station's surveyed motion — that check is owed
+   (`GAP_MODEL.verified: false`). A better speed model needs ice thickness and accumulation (BedMachine,
+   RACMO), neither reachable from here.
 1. **The ice sheets' change, not only their mean** — ITS_LIVE publishes `dv_dt` for both sheets
    in the same COGs; a diverging "speeding up / slowing down" layer is the same bake with one
    more plane.
