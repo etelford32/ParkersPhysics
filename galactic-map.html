@@ -1730,6 +1730,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { initScaleNav, navigateTo } from './js/scale-nav.js';
 import { planFlight, linearFlight, smootherstep } from './js/galaxy-flight.js';
+import { GALAXY_DISC_GLSL, DISC as GALAXY_DISC } from './js/galaxy-disc.js';
 
 // ── S-star WASM orbital propagator (Rust → WebAssembly) ─────────────────────
 // Provides real-time Keplerian + 1PN Schwarzschild orbital propagation for
@@ -4560,6 +4561,9 @@ window.__galaxyMap = {
             fov: camera.fov,
         };
     },
+    // The disc light layer (js/galaxy-disc.js): whether it is on and its fade.
+    discLight: () => ({ on: DISC_LIGHT_ON, wanted: discLightWanted, visible: galaxyDiscLight.visible,
+                        fade: galaxyDiscLight.material.uniforms.uFade.value }),
     // Where a catalogue object is drawn right now, in CSS pixels of the page.
     screenOf(id) {
         const m = starMeshes[id];
@@ -4904,6 +4908,11 @@ function buildGalaxy() {
     // arm scatter: tighter near center, wider at edge
     function armScatter(r) { return 300 + r * 0.055; }
 
+    // Standard normal (Box–Muller) — soft-edged populations instead of boxes
+    function gauss() {
+        return Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+    }
+
     let idx = 0;
 
     // ── Galactic bar parameters ───────────────────────────────────────────
@@ -4937,10 +4946,12 @@ function buildGalaxy() {
             // ±45° diagonals from the bar centre. We reproduce that by giving
             // the vertical scale height a (1 + cos(2θ_b)) modulation so stars
             // pile up at high |z| near the bar ends.
-            const u = Math.random() * 2 - 1;       // along bar (-1..1)
-            const v = (Math.random() - 0.5) * 2;   // across bar
+            // Soft-edged: Gaussian along and across (a uniform box drew the
+            // bar as a hard-ended rectangle seen from above).
+            const u = Math.max(-1.25, Math.min(1.25, gauss() * 0.46));   // along bar
+            const v = gauss() * 0.42;                                     // across bar
             const xb = u * BAR_HALF;
-            const zb = v * BAR_W * (1 - 0.55 * Math.abs(u));   // taper toward ends
+            const zb = v * BAR_W * (1 - 0.45 * Math.min(1, Math.abs(u)));   // taper toward ends
             // Bar-local cylindrical radius (kiloparsec scale)
             const rho = Math.sqrt(xb*xb + zb*zb);
             // Boost vertical scale height with |xb| → peanut shape
@@ -4955,19 +4966,38 @@ function buildGalaxy() {
             const diag = Math.cos(2 * Math.atan2(w, xb * 0.7));
             bright = 0.7 + Math.random() * 0.3 + 0.10 * Math.max(0, diag);
             cTone = -0.4;
+        } else if (t < 0.36) {
+            // ── Smooth disc (inter-arm field stars, older, warm) ───────
+            // Exponential in radius (scale 9,500 ly, the disc light's own).
+            const r  = -9500 * Math.log(1 - 0.995 * Math.random());
+            if (r > GALAXY_R || r < 1500) { i--; continue; }
+            const th = Math.random() * Math.PI * 2;
+            x = r * Math.cos(th);
+            z = r * Math.sin(th);
+            y = sampleExpH(THICK_H * 0.6 * Math.exp(-r / 36000));
+            bright = 0.30 + Math.random() * 0.30;
+            cTone = -0.25;
         } else {
             // ── Logarithmic spiral arm ─────────────────────────────────
             const arm     = Math.floor(Math.random() * 4);
             const winding = Math.random() * MAX_WINDING;
             const r       = R0 * Math.exp(PITCH * winding);
             if (r > GALAXY_R) { i--; continue; }
+            // The arms START AT THE BAR'S ENDS. Inside it the log spiral is
+            // only a faint trace: drawn at full weight it was a tight thin
+            // coil wound 1.5 turns inside the bar, which no barred galaxy has.
+            const sIn = Math.min(1, Math.max(0, (r - 5000) / 7000));
+            if (Math.random() > 0.06 + 0.94 * sIn * sIn * (3 - 2 * sIn)) { i--; continue; }
 
             let startAngle = ARM_STARTS[arm];
             if (arm === 2) startAngle += ORION_OFFSET; // align Orion arm to Sun
 
-            const scatter = armScatter(r);
-            const sr      = (Math.random() - 0.5) * scatter;
-            const sTheta  = (Math.random() - 0.5) * scatter / r; // angular scatter
+            // Two populations: a tight young ridge and a broad older arm,
+            // both Gaussian (a uniform band has hard edges).
+            const ridgePop = Math.random() < 0.42;
+            const scatter = armScatter(r) * (ridgePop ? 1.0 : 3.2);
+            const sr      = gauss() * 0.33 * scatter;
+            const sTheta  = gauss() * 0.33 * scatter / r; // angular scatter
 
             const angle = startAngle + winding + sTheta;
             x = (r + sr) * Math.cos(angle);
@@ -4976,10 +5006,10 @@ function buildGalaxy() {
             const thickRoll = Math.random() < 0.30;
             const hScale = (thickRoll ? THICK_H : THIN_H) * Math.exp(-r / 36000);
             y = sampleExpH(hScale);
-            bright = 0.55 + Math.random() * 0.45;
+            bright = (ridgePop ? 0.62 : 0.40) + Math.random() * 0.38;
             // Young blue stars hug the arm ridge (low scatter); cTone biased +
-            const onRidge = Math.abs(sr) < scatter * 0.35;
-            cTone = thickRoll ? -0.4 : (onRidge ? 0.55 : 0.15);
+            const onRidge = ridgePop && Math.abs(sr) < scatter * 0.35;
+            cTone = thickRoll ? -0.4 : (onRidge ? 0.75 : (ridgePop ? 0.35 : 0.0));
         }
 
         // Radial fade
@@ -5058,6 +5088,64 @@ const galaxyPoints = buildGalaxy();
 scene.add(galaxyPoints);
 
 // ══════════════════════════════════════════════════════════════════════════
+//  DISC LIGHT — the unresolved light of the same spiral the particles sit on
+//  (js/galaxy-disc.js: exponential disc, bulge, bar, broad arms with a dust
+//  lane on their inner edge, blue ridges, pink star-forming knots). A DISPLAY
+//  model, not photometry. One plane in the disc, additive, drawn first; it
+//  fades out as the camera comes down to the scale of single stars (uFade)
+//  and toward an edge-on view (a plane has no thickness — the particles and
+//  the mid-plane dust carry that view).  ?disclight=0 is the A/B.
+// ══════════════════════════════════════════════════════════════════════════
+const DISC_LIGHT_ON = new URLSearchParams(location.search).get('disclight') !== '0';
+const galaxyDiscLight = (function buildDiscLight() {
+    const mat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, depthTest: true,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+        uniforms: { uFade: { value: 1 }, uGain: { value: 1 } },
+        vertexShader: `
+            varying vec2 vP;
+            varying vec3 vW;
+            void main() {
+                vP = position.xy;
+                vec4 w = modelMatrix * vec4(position, 1.0);
+                vW = w.xyz;
+                gl_Position = projectionMatrix * viewMatrix * w;
+            }
+        `,
+        fragmentShader: `
+            varying vec2 vP;
+            varying vec3 vW;
+            uniform float uFade;
+            uniform float uGain;
+            ${GALAXY_DISC_GLSL}
+            void main() {
+                vec3 v = normalize(cameraPosition - vW);
+                float graze = smoothstep(0.03, 0.30, abs(v.y));
+                vec3 c = galaxyDiscLight(vP) * uGain * uFade * graze;
+                // soft shoulder so the bulge glows instead of clipping flat
+                c = c / (1.0 + 0.55 * max(c.r, max(c.g, c.b)));
+                gl_FragColor = vec4(c, 1.0);
+            }
+        `,
+    });
+    const R = GALAXY_DISC.edgeOut + 1000;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 2 * R), mat);
+    m.rotation.x = Math.PI / 2;      // local (x, y) → world (x, z)
+    m.renderOrder = -5;
+    m.frustumCulled = false;
+    m.visible = DISC_LIGHT_ON;
+    scene.add(m);
+    return m;
+})();
+let discLightWanted = true;
+function tickDiscLight() {
+    const d = camera.position.distanceTo(controls.target);
+    const a = DISC_LIGHT_ON && discLightWanted ? ramp(d, 2500, 14000) : 0;
+    galaxyDiscLight.material.uniforms.uFade.value = a;
+    galaxyDiscLight.visible = a > 0.004;
+}
+
+// ══════════════════════════════════════════════════════════════════════════
 //  DUST LANES  — dark molecular ribbons along the inner edges of spiral arms.
 //  Real MW: dust lanes are the most striking feature in optical edge-on
 //  views (think Cen A or NGC 891). They sit on the inner ("leading") side of
@@ -5119,7 +5207,7 @@ const galaxyDust = (function buildDustLanes() {
                 a = pow(a, 1.6);
                 // Multiply-blend toward dark warm brown — darkens what's behind
                 vec3 dark = vec3(0.30, 0.18, 0.11);
-                gl_FragColor = vec4(mix(vec3(1.0), dark, a * 0.85), 1.0);
+                gl_FragColor = vec4(mix(vec3(1.0), dark, a * 0.34), 1.0);
             }
         `,
     });
@@ -9905,6 +9993,7 @@ renderer.domElement.addEventListener('pointerup', e => {
 document.getElementById('tog-galaxy').addEventListener('change', e => {
     const v = e.target.checked;
     galaxyPoints.visible = v;
+    discLightWanted = v;
     galaxyHalo.visible   = v;
     galaxyHII.visible    = v;
     galaxyDust.visible   = v;
@@ -10778,6 +10867,7 @@ function animate() {
     // ── Galactic showpiece animations (pulsar pulse, SNR expand, breathe) ──
     updateShowpieces(t, camDistFromOrigin);
 
+    tickDiscLight();
     updateLabelScales();
     updateCoordDisplay();
     tickSafeFrame(dt);

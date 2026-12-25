@@ -349,6 +349,38 @@ test('view presets fly to their framing and mark the active button', async ({ pa
     }
 });
 
+test('disc light: on at galaxy scale, faded out among single stars, and it obeys the Galaxy switch', async ({ page }) => {
+    const errors = watchErrors(page);
+    await loadMap(page);
+    await page.locator('#zoom-galaxy').click();
+    await settled(page, 30000);
+    let d = await page.evaluate(() => window.__galaxyMap.discLight());
+    expect(d.on).toBe(true);
+    expect(d.visible, 'drawn in the Galaxy view').toBe(true);
+    expect(d.fade).toBeCloseTo(1, 3);
+
+    await press(page, '#tog-galaxy');
+    await page.waitForFunction(() => !window.__galaxyMap.discLight().visible);
+    await press(page, '#tog-galaxy');
+    await page.waitForFunction(() => window.__galaxyMap.discLight().visible);
+
+    await page.locator('#zoom-local').click();
+    await settled(page, 30000);
+    d = await page.evaluate(() => window.__galaxyMap.discLight());
+    expect(d.fade, 'no wash of light among single stars').toBe(0);
+    expect(d.visible).toBe(false);
+    expect(errors, 'no shader or page error').toEqual([]);
+});
+
+test('disc light: ?disclight=0 leaves the old particle-only galaxy (the A/B)', async ({ page }) => {
+    await loadMap(page, { url: '/galactic-map.html?disclight=0' });
+    await page.locator('#zoom-galaxy').click();
+    await settled(page, 30000);
+    const d = await page.evaluate(() => window.__galaxyMap.discLight());
+    expect(d.on).toBe(false);
+    expect(d.visible).toBe(false);
+});
+
 test('camera buttons: + and − change the range about the same target, ⌖ returns to the preset', async ({ page }) => {
     await loadMap(page);
     await page.locator('#zoom-arm').click();
