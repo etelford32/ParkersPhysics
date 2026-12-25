@@ -313,6 +313,9 @@ test('the spiral arms are the measured ones, and their sources can be shown', as
     expect(a.labels).toContain('Local Arm (Orion Spur)');
     expect(a.sources.inTable).toBe(199);
     expect(a.sources.drawn, 'sources with a parallax known to 20 %').toBeGreaterThan(150);
+    // the ridge lines say which stretches are data and which are not
+    expect(Object.keys(a.sources.ridgeLines).sort()).toEqual(['constrained', 'extended', 'joined', 'measured']);
+    expect(a.sources.ridgeLines.measured).toBe(a.kinds.measured);
     expect(a.sources.visible, 'off by default').toBe(false);
     await press(page, '#tog-masers');
     expect(await page.evaluate(() => window.__galaxyMap.arms().sources.visible)).toBe(true);

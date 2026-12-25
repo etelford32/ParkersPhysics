@@ -23,12 +23,20 @@
  *   Lengths are scaled by SUN_R / R0 (26,673 ly per 8.15 kpc — the map's own
  *   solar radius; 0.3 % off the true ly/kpc), so the Sun sits at β = 0, R0.
  *
- * WHAT IS NOT MEASURED, and is said so on every segment (`kind`)
- *   The parallaxes cover roughly the near third of the disc. To draw a whole
- *   galaxy each arm is continued past its data:
- *     'extended' — the arm's own fitted spiral, carried on at its last pitch
- *                  angle (EXTRAPOLATION; where it ends is a display choice in
- *                  RULES);
+ * WHAT IS NOT MEASURED, and is said so on every segment (`kind`, `basis`)
+ *   The parallaxes cover roughly the near third of the disc. Each segment is
+ *     'measured'    — inside the azimuth range the parallax sources cover;
+ *     'constrained' — the same fitted spiral between that range and the arm's
+ *                  OBSERVED fourth-quadrant tangency (CO / HI), which the
+ *                  paper's fit used as a prior;
+ *     'extended' — beyond any of the paper's data: the paper's own stated
+ *                  continuation where it gives one (Sagittarius–Carina: ~10°
+ *                  pitch past its tangency, and inward to the bar "invoking
+ *                  symmetry with the Norma arm"; Outer: near-zero pitch into
+ *                  the third quadrant; Perseus: ~9° inward, and "appears to
+ *                  weaken and possibly die out in the third quadrant"), else
+ *                  the fitted spiral carried on. EXTRAPOLATION — drawn fainter;
+ *                  where each one stops is a display choice in RULES;
  *     'joined'   — one log spiral between two MEASURED ends that the
  *                  literature treats as one arm: Outer → Norma round the far
  *                  side (the fitted Outer spiral, wound on one turn, lands
@@ -48,13 +56,17 @@ const TAU = Math.PI * 2;
 /** Display / extrapolation choices — none of these is a measurement. */
 export const RULES = Object.freeze({
     edgeKpc: 15.5,          // an outward extrapolation stops at this radius
-    innerKpc: 4.5,          // an inward one at this (the bar's end region)
+    perseusInnerKpc: 5.5,   // Perseus inward stops here: carried further at its 8.7° it runs into the Norma–Outer arm,
+                            // which the paper argues it does NOT join
     fadeDeg: 40,            // an arm's free end fades over this much azimuth
     outerBackDeg: 44,       // Outer arm: extended this far past its data (further out it would cross Perseus)
-    sgrInDeg: 40,           // Sgr–Car: inward past its data (its 1° pitch is a ring if carried on)
+    // Reid et al. 2019 §4.3 (read from the paper's text, not a table):
+    sgrOuterPitchDeg: 10,   // "we decrease the pitch angle to 10°" beyond the 4th-quadrant tangency
+    sgrBarXY: Object.freeze([-3, -3]),   // "extend the Sagittarius arm inward to the Galactic bar near (−3,−3) kpc" (their X = toward l = 90°, Y = toward the Sun)
+    perseusOutFadeAll: true,             // "appears to weaken and possibly die out in the 3rd quadrant"
     dWdRPcPerKpc: 42,       // Reid et al.: width growth, adopted from Reid 2014
     minWidthLy: 250,
-    amp: Object.freeze({ measured: 1.0, joined: 0.9, extended: 0.85 }),
+    amp: Object.freeze({ measured: 1.0, constrained: 1.0, joined: 0.8, extended: 0.55 }),
     localAmp: 0.6,          // the Local arm is a segment, not a major arm
     maserMaxFracErr: 0.2,   // sources drawn: parallax known to 20 %
 });
@@ -86,6 +98,17 @@ export function maserPosition(m) {
 }
 export const MASERS = Object.freeze(REID2019.masers.map(maserPosition));
 
+/** Azimuth (deg, negative) of a published arm's fourth-quadrant tangency. */
+export function tangencyBeta(name) {
+    let best = 360, at = 0;
+    for (let b = -1; b >= -170; b -= 0.02) {
+        const R = publishedRadiusKpc(name, b), x = R * Math.cos(b * RAD), z = R * Math.sin(b * RAD);
+        let l = Math.atan2(z, REID2019.r0Kpc - x) / RAD; if (l < 0) l += 360;
+        if (l < best) { best = l; at = b; }
+    }
+    return at;
+}
+
 // ── the chains ──────────────────────────────────────────────────────────────
 // A piece is [armName, fromDeg, toDeg, kind] on that arm's published spiral,
 // or ['join', fromDeg, toDeg, rFromKpc, rToKpc] — a single log spiral between
@@ -94,32 +117,42 @@ function pieces() {
     const osc = MASERS.find(m => m.arm === 'OSC');
     const N = ARM.Norma, O = ARM.Outer, S = ARM['Sct-Cen'], G = ARM['Sgr-Car'], P = ARM.Perseus, L = ARM.Local;
     const oscBeta = osc.betaDeg - 360;          // one turn behind Sct–Cen's data
+    const tN = tangencyBeta('Norma'), tS = tangencyBeta('Sct-Cen'), tG = tangencyBeta('Sgr-Car');
+    // Sagittarius–Carina past its tangency: the paper's 10° pitch, out to the edge
+    const rG = publishedRadiusKpc('Sgr-Car', tG);
+    const gOut = tG - Math.log(RULES.edgeKpc / rG) / Math.tan(RULES.sgrOuterPitchDeg * RAD) / RAD;
+    // … and inward to the bar: (X, Y) = (−3, −3) kpc is azimuth 225°, radius 4.24 kpc
+    const [bx, by] = RULES.sgrBarXY;
+    const gInBeta = ((Math.atan2(bx, by) / RAD) + 360) % 360, gInR = Math.hypot(bx, by);
     return [
         { name: 'Norma–Outer', label: 'Norma–Outer Arm', amp: 1, parts: [
             ['Outer', O.betaRangeDeg[0] - RULES.outerBackDeg, O.betaRangeDeg[0], 'extended'],
             ['Outer', O.betaRangeDeg[0], O.betaKinkDeg, 'measured'],
             ['Outer', O.betaKinkDeg, O.betaRangeDeg[1], 'measured'],
-            ['join', O.betaRangeDeg[1], N.betaRangeDeg[0] + 360,
-                publishedRadiusKpc('Outer', O.betaRangeDeg[1]), publishedRadiusKpc('Norma', N.betaRangeDeg[0])],
+            ['join', O.betaRangeDeg[1], tN + 360,
+                publishedRadiusKpc('Outer', O.betaRangeDeg[1]), publishedRadiusKpc('Norma', tN), 'joined'],
+            ['Norma', tN + 360, N.betaRangeDeg[0] + 360, 'constrained', 360],
             ['Norma', N.betaRangeDeg[0] + 360, N.betaKinkDeg + 360, 'measured', 360],
             ['Norma', N.betaKinkDeg + 360, N.betaRangeDeg[1] + 360, 'measured', 360],
         ] },
         { name: 'Scutum–Centaurus', label: 'Scutum–Centaurus Arm', amp: 1, parts: [
-            ['join', oscBeta, S.betaRangeDeg[0], osc.rKpc, publishedRadiusKpc('Sct-Cen', S.betaRangeDeg[0])],
+            ['join', oscBeta, tS, osc.rKpc, publishedRadiusKpc('Sct-Cen', tS), 'joined'],
+            ['Sct-Cen', tS, S.betaRangeDeg[0], 'constrained'],
             ['Sct-Cen', S.betaRangeDeg[0], S.betaKinkDeg, 'measured'],
             ['Sct-Cen', S.betaKinkDeg, S.betaRangeDeg[1], 'measured'],
         ] },
         { name: 'Sagittarius–Carina', label: 'Sagittarius–Carina Arm', amp: 1, parts: [
-            ['Sgr-Car', betaAtRadius('Sgr-Car', RULES.edgeKpc, true), G.betaRangeDeg[0], 'extended'],
+            ['join', gOut, tG, RULES.edgeKpc, rG, 'extended'],
+            ['Sgr-Car', tG, G.betaRangeDeg[0], 'constrained'],
             ['Sgr-Car', G.betaRangeDeg[0], G.betaKinkDeg, 'measured'],
             ['Sgr-Car', G.betaKinkDeg, G.betaRangeDeg[1], 'measured'],
-            ['Sgr-Car', G.betaRangeDeg[1], G.betaRangeDeg[1] + RULES.sgrInDeg, 'extended'],
+            ['join', G.betaRangeDeg[1], gInBeta, publishedRadiusKpc('Sgr-Car', G.betaRangeDeg[1]), gInR, 'extended'],
         ] },
         { name: 'Perseus', label: 'Perseus Arm', amp: 1, parts: [
             ['Perseus', betaAtRadius('Perseus', RULES.edgeKpc, true), P.betaRangeDeg[0], 'extended'],
             ['Perseus', P.betaRangeDeg[0], P.betaKinkDeg, 'measured'],
             ['Perseus', P.betaKinkDeg, P.betaRangeDeg[1], 'measured'],
-            ['Perseus', P.betaRangeDeg[1], betaAtRadius('Perseus', RULES.innerKpc, false), 'extended'],
+            ['Perseus', P.betaRangeDeg[1], betaAtRadius('Perseus', RULES.perseusInnerKpc, false), 'extended'],
         ] },
         { name: 'Local', label: 'Local Arm (Orion Spur)', amp: RULES.localAmp, parts: [
             ['Local', L.betaRangeDeg[0], L.betaRangeDeg[1], 'measured'],
@@ -134,7 +167,7 @@ function buildSegments() {
         for (const p of ch.parts) {
             let b0, b1, r0, r1, kind, arm, w0;
             if (p[0] === 'join') {
-                [, b0, b1, r0, r1] = p; kind = 'joined'; arm = null;
+                [, b0, b1, r0, r1, kind] = p; arm = null;
             } else {
                 let shift;
                 [arm, b0, b1, kind, shift = 0] = p;
@@ -159,6 +192,7 @@ function buildSegments() {
         a.fade0 = Math.min(RULES.fadeDeg * RAD, a.b1 - a.b0);
         z.fade1 = Math.min((z.kind === 'measured' ? 12 : RULES.fadeDeg) * RAD, z.b1 - z.b0);
         if (a.kind === 'measured') a.fade0 = Math.min(12 * RAD, a.b1 - a.b0);
+        if (ch.name === 'Perseus' && RULES.perseusOutFadeAll) a.fade0 = a.b1 - a.b0;
     });
     for (const s of out) if (s.b1 - s.b0 >= TAU) throw new Error('a segment spans a full turn: ' + s.chainName);
     return Object.freeze(out.map(Object.freeze));

@@ -26,7 +26,8 @@
  * the page's A/B.
  *
  * What is invented and what is not:
- *   - arm positions, pitch, bar angle/length, disc scale length: the page's
+ *   - arms: MEASURED (js/galaxy-arms.js); bar angle and length: Wegg et al. 2015;
+ *     disc scale length: the page's
  *     model of the Milky Way (literature values, see buildGalaxy);
  *   - arm width, dust-lane depth, clumping, colours, gain: DISPLAY choices.
  * No brightness here is photometry.
@@ -38,7 +39,7 @@ export const DISC = Object.freeze({
     // The ARMS are not here: they are the measured ones, js/galaxy-arms.js
     // (Reid et al. 2019), which this module and the page's particles both read.
     sunR: SUN_R,                                // ly, Sun's galactocentric radius in the scene
-    barAngleDeg: 27,
+    barAngleDeg: 30,                            // (28–33)°, fitted 29–30°: Wegg, Gerhard & Portail 2015 (arXiv:1504.01401)
     barHalf: 12500,                             // ly, light e-fold half-length (display)
     barWidth: 2300,                             // ly
     bulgeR: 1500,                               // ly

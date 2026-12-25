@@ -1598,9 +1598,9 @@ import './js/telemetry.js';
                         <input type="checkbox" id="tog-showpieces" checked>
                         <label for="tog-showpieces">✦ Galactic showpieces (visuals)</label>
                     </div>
-                    <div class="tog-row" title="The measurements the spiral arms are drawn from: ~200 star-forming regions whose distances were measured by radio parallax (Reid et al. 2019), coloured by arm. Off by default.">
+                    <div class="tog-row" title="What the spiral arms are drawn from (Reid et al. 2019). Rings: ~200 star-forming regions with distances measured by radio parallax, coloured by arm. Lines: each arm's ridge — solid where those sources are, long dashes out to an observed arm tangency, short dashes for a join between two measured ends, dots where it is extrapolation.">
                         <input type="checkbox" id="tog-masers">
-                        <label for="tog-masers">◉ Measured arm sources (parallaxes)</label>
+                        <label for="tog-masers">◉ Arm measurements (what is measured, what is extrapolated)</label>
                     </div>
                     <div class="tog-row" title="Twin γ-ray lobes inflated above and below Sgr A* (Fermi-LAT 2010).">
                         <input type="checkbox" id="tog-fermi" checked>
@@ -4585,7 +4585,7 @@ window.__galaxyMap = {
         sources: { ...armSources.userData.sources, visible: armSources.visible },
         labels: armDefs.map(a => a.name),
         screenOfSource: (i) => {
-            const p = armSources.geometry.attributes.position;
+            const p = armSources.userData.points.geometry.attributes.position;
             const v = new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).project(camera);
             const r = renderer.domElement.getBoundingClientRect();
             return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, z: v.z };
@@ -4970,10 +4970,10 @@ function buildGalaxy() {
     // ── Galactic bar parameters ───────────────────────────────────────────
     // Real MW: half-length ~16 kly, axis ratio ~3:1:1, oriented ~25–30°
     // from the Sun-GC line in the +z direction (toward galactic l ~25°).
-    const BAR_HALF    = 16000;   // bar half-length (ly)
+    const BAR_HALF    = 16400;   // bar half-length (ly): 5.0 ± 0.2 kpc, Wegg, Gerhard & Portail 2015 (read from arXiv:1504.01401)
     const BAR_W       = 2400;    // bar half-width (ly)
     const BAR_H       = 1100;    // bar half-thickness (ly)
-    const BAR_ANGLE   = 27 * Math.PI / 180;  // bar rotation in scene XZ plane
+    const BAR_ANGLE   = 30 * Math.PI / 180;  // bar angle to the Sun–centre line: (28–33)°, fitted 29–30°, Wegg et al. 2015
     const cosBA = Math.cos(BAR_ANGLE), sinBA = Math.sin(BAR_ANGLE);
 
     for (let i = 0; i < N; i++) {
@@ -4992,7 +4992,7 @@ function buildGalaxy() {
             bright = 0.85 + Math.random() * 0.15;
             cTone = -0.6;
         } else if (t < 0.22) {
-            // ── Galactic bar (peanut / X-shape, oriented ~27°) ────────
+            // ── Galactic bar (peanut / X-shape, oriented 30°) ────────
             // Real MW: ARGOS / VVV surveys show clear "boxy/peanut" bulge with
             // an X-shape — vertical thickness peaks at the bar ends and on
             // ±45° diagonals from the bar centre. We reproduce that by giving
@@ -5496,10 +5496,34 @@ const armSources = (function buildArmSources() {
     }));
     pts.renderOrder = 40;
     pts.frustumCulled = false;
-    pts.visible = false;
-    pts.userData.sources = { drawn: rows.length, inTable: MASERS.length };
-    scene.add(pts);
-    return pts;
+    // … and each arm's ridge, drawn by how well it is known: solid where the
+    // parallax sources are, long dashes to an observed tangency, short dashes
+    // for a join between measured ends, dots for extrapolation.
+    const group = new THREE.Group();
+    const DASH = { measured: null, constrained: [1400, 500], joined: [600, 600], extended: [140, 520] };
+    const lines = {};
+    for (const q of ARM_SEGMENTS) {
+        const n = Math.max(8, Math.ceil((q.b1 - q.b0) / 0.02)), v = [];
+        for (let i = 0; i <= n; i++) {
+            const b = q.b0 + (q.b1 - q.b0) * i / n, r = Math.exp(q.lnR0 - (b - q.b0) * q.t);
+            v.push(new THREE.Vector3(r * Math.cos(b), 40, r * Math.sin(b)));
+        }
+        const d = DASH[q.kind];
+        const mat = d
+            ? new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: d[0], gapSize: d[1], transparent: true, opacity: 0.8, depthTest: false })
+            : new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false });
+        const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), mat);
+        if (d) ln.computeLineDistances();
+        ln.renderOrder = 39; ln.frustumCulled = false;
+        group.add(ln);
+        lines[q.kind] = (lines[q.kind] || 0) + 1;
+    }
+    group.add(pts);
+    group.visible = false;
+    group.userData.points = pts;
+    group.userData.sources = { drawn: rows.length, inTable: MASERS.length, ridgeLines: lines };
+    scene.add(group);
+    return group;
 })();
 
 const galaxyHII = (function buildHIIRegions() {

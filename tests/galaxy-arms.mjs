@@ -103,6 +103,15 @@ const rng = (seed) => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = M
     assert.ok(Math.abs(wound / N.rKinkKpc - 1) < 0.06, `Outer wound one turn is at ${wound.toFixed(2)} kpc; Norma's kink is at ${N.rKinkKpc}`);
     const joins = ARM_SEGMENTS.filter(s => s.kind === 'joined');
     assert.equal(joins.length, 2);
+    // every kind is present, and a 'measured' segment lies inside its arm's parallax range
+    const kinds = new Set(ARM_SEGMENTS.map(s => s.kind));
+    assert.deepEqual([...kinds].sort(), ['constrained', 'extended', 'joined', 'measured']);
+    for (const s of ARM_SEGMENTS) {
+        if (s.kind !== 'measured') continue;
+        const a = REID2019.arms.find(q => q.name === s.arm), turn = s.b0 / RAD > 300 ? 360 : 0;
+        assert.ok(s.b0 / RAD - turn >= a.betaRangeDeg[0] - 1e-9 && s.b1 / RAD - turn <= a.betaRangeDeg[1] + 1e-9, 'measured within the data: ' + s.arm);
+    }
+    assert.ok(RULES.amp.extended < 0.7 * RULES.amp.measured, 'extrapolated stretches are drawn fainter');
     const psi = (s) => Math.atan(s.t) / RAD;
     const jo = joins.find(s => s.chainName === 'Norma–Outer'), js = joins.find(s => s.chainName === 'Scutum–Centaurus');
     assert.ok(Math.abs(psi(jo) - O.pitchAboveDeg) < O.pitchAboveErr, `Outer→Norma join pitch ${psi(jo).toFixed(1)} vs measured ${O.pitchAboveDeg}±${O.pitchAboveErr}`);
@@ -185,6 +194,7 @@ const rng = (seed) => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = M
     assert.ok(worst < 1e-9);
     const known = (kinds.measured + kinds.joined) / 4000;
     assert.ok(kinds.measured > 800 && known > 0.5, `share on measured or joined stretches ${known.toFixed(2)}`);
+    assert.ok(kinds.constrained > 100);
     for (const c of ARM_CHAINS) assert.ok(ridgePoint(c.index, c.name === 'Local' ? 10 : 30), c.name + ' has a ridge point');
     ok(`sampler: ${kinds.measured} measured, ${kinds.joined} joined, ${kinds.extended} extended of 4,000 — all on a ridge`);
 }
