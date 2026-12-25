@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'galaxy-map-measured-milky-way', date: '2026-12-25', pr: null,
+      title: 'Galaxy Map: the measured Milky Way, and smooth travel through it', kind: 'improvement',
+      section: 'deep-space', icon: 'planet',
+      summary: 'The Galaxy Map’s spiral arms, globular clusters and Sagittarius stream are now drawn from published measurements, the galaxy’s glow is a 3D volume, and flights between scales are smooth.',
+      highlights: [
+          'The spiral arms are the ones fitted to about 200 measured star-forming regions. They now wind the right way round; the old ones were a mirror image. Stretches beyond the measurements are drawn fainter, and a switch shows the measured sources and which parts of each arm are extrapolated.',
+          'All 161 catalogued globular clusters sit at their measured positions, and the Sagittarius stream follows its measured track through the dwarf galaxy it is being pulled from. That check moved the dwarf itself: it had been placed 25% too near.',
+          'Edge-on, the galaxy is a lit disc with a bulge and a dark dust lane. Nebulae, the Fermi lobes and the Magellanic Stream are soft clouds instead of dots.',
+          'Flying between scales no longer lurches, the destination lands clear of the panels, and star names are readable and do not pile up.',
+          'Twelve bugs are fixed, among them three display switches that did nothing and panels that covered each other’s buttons.',
+          'Where the measurements stop, the map guesses and says so: the far side of the disc is extrapolated, and brightness everywhere is a display choice.',
+      ],
+      links: [{ href: 'galactic-map.html' }] },
     { id: 'exoplanet-sky-from-the-ground', date: '2026-12-24', pr: null,
       title: 'Exoplanet Simulator: stand on the surface and look up', kind: 'layer',
       section: 'deep-space', icon: 'planet',

@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Thu, 24 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Fri, 25 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Galaxy Map: the measured Milky Way, and smooth travel through it</title>
+      <link>https://parkersphysics.com/recent-development.html#galaxy-map-measured-milky-way</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#galaxy-map-measured-milky-way</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;The Galaxy Map’s spiral arms, globular clusters and Sagittarius stream are now drawn from published measurements, the galaxy’s glow is a 3D volume, and flights between scales are smooth.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The spiral arms are the ones fitted to about 200 measured star-forming regions. They now wind the right way round; the old ones were a mirror image. Stretches beyond the measurements are drawn fainter, and a switch shows the measured sources and which parts of each arm are extrapolated.&lt;/li&gt;&lt;li&gt;All 161 catalogued globular clusters sit at their measured positions, and the Sagittarius stream follows its measured track through the dwarf galaxy it is being pulled from. That check moved the dwarf itself: it had been placed 25% too near.&lt;/li&gt;&lt;li&gt;Edge-on, the galaxy is a lit disc with a bulge and a dark dust lane. Nebulae, the Fermi lobes and the Magellanic Stream are soft clouds instead of dots.&lt;/li&gt;&lt;li&gt;Flying between scales no longer lurches, the destination lands clear of the panels, and star names are readable and do not pile up.&lt;/li&gt;&lt;li&gt;Twelve bugs are fixed, among them three display switches that did nothing and panels that covered each other’s buttons.&lt;/li&gt;&lt;li&gt;Where the measurements stop, the map guesses and says so: the far side of the disc is extrapolated, and brightness everywhere is a display choice.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/galactic-map.html&quot;&gt;Open Galaxy&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Exoplanet Simulator: stand on the surface and look up</title>
@@ -506,16 +516,6 @@
       <category>Correctness fix</category>
       <category>Space Weather</category>
       <description>&lt;p&gt;Each CME arrival in our forecast ledger is now filled in with what the solar wind actually did: the speed it arrived at, its strongest southward magnetic field, and whether the jump looks like a real shock driven by a CME.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Fixed: every one of the ten arrivals on record was missing its arrival speed and its southward-field reading. They were filled in only while our own flux-rope forecast was still being scored, so older arrivals and CMEs we did not forecast were never filled in. That now runs on its own every day, and says what it did.&lt;/li&gt;&lt;li&gt;New: a shock signature beside each arrival, measured from the half hour either side of it: the speed jump, how much the density and field were compressed, and a plain verdict (shock, weak shock, or no shock signature).&lt;/li&gt;&lt;li&gt;What it already shows: the shared arrivals set aside last update are all weak or no shock. On 16 September the arrival claimed by two CMEs shows no speed jump and the density falling, so it may not be a CME arrival at all.&lt;/li&gt;&lt;li&gt;The verdict is a description, not a filter: it does not change any score. Its thresholds are from memory and are marked unchecked.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>CME Forecast: one shock, one score: arrivals claimed by several CMEs are now set aside until checked</title>
-      <link>https://parkersphysics.com/recent-development.html#cme-shared-shock-scoring</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#cme-shared-shock-scoring</guid>
-      <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Correctness fix</category>
-      <category>Space Weather</category>
-      <description>&lt;p&gt;Our forecast ledger matches each CME to the solar-wind shock seen at L1, one CME at a time, so a single shock could be credited to two or three CMEs at once. Those shared arrivals are now marked on the page and kept out of every arrival-time score until a person confirms which CME it was.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Fixed: the leaderboard averaged every claim, so one shock on 9 September, credited to three different CMEs, made our flux-rope model look about a day early on average. On arrivals with a shock of their own it is within 12 hours on all three, with a mean error of 6.7 hours.&lt;/li&gt;&lt;li&gt;Nothing is hidden: shared-shock arrivals stay in the record, are labelled &amp;quot;Shared shock at L1&amp;quot; with the CMEs they share it with, and still count for the magnetic-field scores. Each model on the leaderboard says how many arrivals were timed and how many were set aside.&lt;/li&gt;&lt;li&gt;The samples are small (two or three unique arrivals per model so far), so these timing numbers are still fragile. The count of shared arrivals is shown so you can judge that yourself.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cme-forecast.html&quot;&gt;Open CME Forecast&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/flux-rope-live.html&quot;&gt;Open Compounding Watch&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>
