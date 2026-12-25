@@ -4562,8 +4562,25 @@ window.__galaxyMap = {
         };
     },
     // The disc light layer (js/galaxy-disc.js): whether it is on and its fade.
-    discLight: () => ({ on: DISC_LIGHT_ON, wanted: discLightWanted, visible: galaxyDiscLight.visible,
+    discLight: () => ({ on: DISC_LIGHT_ON, mode: DISC_LIGHT_MODE, quality: DISC_QUALITY.name, wanted: discLightWanted, visible: galaxyDiscLight.visible,
                         fade: galaxyDiscLight.material.uniforms.uFade.value }),
+    // Test hooks for the disc volume: scale its dust (1 = the model), and read
+    // the reduced-resolution target back as mean brightness per row, top row
+    // first (null on the full-resolution rung, which has no target).
+    setDiscDust: (k) => { galaxyDiscLight.material.uniforms.uDustK.value = k; },
+    discLightRows: () => {
+        if (!discLightRT || !galaxyDiscLight.visible) return null;
+        const t = discLightRT.target, w = t.width, h = t.height;
+        const px = new Uint8Array(w * h * 4);
+        renderer.readRenderTargetPixels(t, 0, 0, w, h, px);
+        const rows = [];
+        for (let y = h - 1; y >= 0; y--) {
+            let s = 0;
+            for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; s += px[i] + px[i + 1] + px[i + 2]; }
+            rows.push(s / (3 * w));
+        }
+        return rows;
+    },
     // Where a catalogue object is drawn right now, in CSS pixels of the page.
     screenOf(id) {
         const m = starMeshes[id];
@@ -5096,12 +5113,39 @@ scene.add(galaxyPoints);
 //  and toward an edge-on view (a plane has no thickness — the particles and
 //  the mid-plane dust carry that view).  ?disclight=0 is the A/B.
 // ══════════════════════════════════════════════════════════════════════════
-const DISC_LIGHT_ON = new URLSearchParams(location.search).get('disclight') !== '0';
+const _discParam = new URLSearchParams(location.search).get('disclight');
+const DISC_LIGHT_ON = _discParam !== '0';
+// 'volume' (shipped): the light has thickness and is looked THROUGH, so the
+// edge-on view shows the disc, the bulge and the dust lane. 'plane' is the
+// flat sheet of the first version — the A/B (?disclight=plane).
+const DISC_LIGHT_MODE = _discParam === 'plane' ? 'plane' : 'volume';
+// Samples per ray. A software rasteriser gets the coarse rung (the march is
+// per pixel over most of the frame); ?discq=low|mid|high forces one.
+const DISC_QUALITY = (() => {
+    const q = new URLSearchParams(location.search).get('discq');
+    // [thin steps, core steps, resolution divisor]
+    const rungs = { low: [10, 8, 3], mid: [14, 10, 2], high: [22, 14, 1] };
+    if (rungs[q]) return { name: q, steps: rungs[q] };
+    let soft = false;
+    try {
+        const gl = renderer.getContext();
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+        soft = /swiftshader|llvmpipe|software/i.test(name);
+    } catch (e) { /* unknown renderer: treat as a GPU */ }
+    const name = soft ? 'low' : (isMobile ? 'mid' : 'high');
+    return { name, steps: rungs[name] };
+})();
 const galaxyDiscLight = (function buildDiscLight() {
+    const volume = DISC_LIGHT_MODE === 'volume';
     const mat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, depthTest: true,
-        side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-        uniforms: { uFade: { value: 1 }, uGain: { value: 1 } },
+        transparent: true, depthWrite: false, depthTest: !volume,
+        side: volume ? THREE.BackSide : THREE.DoubleSide, blending: THREE.AdditiveBlending,
+        uniforms: {
+            uFade: { value: 1 }, uGain: { value: 1 },
+            uThin: { value: DISC_QUALITY.steps[0] }, uCore: { value: DISC_QUALITY.steps[1] },
+            uDustK: { value: 1 },
+        },
         vertexShader: `
             varying vec2 vP;
             varying vec3 vW;
@@ -5117,26 +5161,87 @@ const galaxyDiscLight = (function buildDiscLight() {
             varying vec3 vW;
             uniform float uFade;
             uniform float uGain;
+            uniform int uThin;
+            uniform int uCore;
+            uniform float uDustK;
             ${GALAXY_DISC_GLSL}
             void main() {
-                vec3 v = normalize(cameraPosition - vW);
-                float graze = smoothstep(0.03, 0.30, abs(v.y));
+                vec3 rd = normalize(vW - cameraPosition);
+                ${volume ? `
+                float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+                vec3 c = galaxyDiscVolume(cameraPosition, rd, jit, uThin, uCore, uDustK) * uGain * uFade;
+                ` : `
+                float graze = smoothstep(0.03, 0.30, abs(rd.y));
                 vec3 c = galaxyDiscLight(vP) * uGain * uFade * graze;
-                // soft shoulder so the bulge glows instead of clipping flat
-                c = c / (1.0 + 0.55 * max(c.r, max(c.g, c.b)));
+                `}
+                // hue-preserving shoulder: the long edge-on path is bright,
+                // and it should glow toward white instead of clipping flat
+                float m = max(c.r, max(c.g, c.b));
+                if (m > 1.0e-5) {
+                    float mm = 0.92 * (1.0 - exp(-0.85 * m));
+                    c = c * (mm / m) + vec3(max(0.0, mm - 0.80)) * 0.7;
+                }
                 gl_FragColor = vec4(c, 1.0);
             }
         `,
     });
     const R = GALAXY_DISC.edgeOut + 1000;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 2 * R), mat);
-    m.rotation.x = Math.PI / 2;      // local (x, y) → world (x, z)
+    const H = GALAXY_DISC.vertical.half;
+    const m = volume
+        ? new THREE.Mesh(new THREE.BoxGeometry(2 * R, 2 * H, 2 * R), mat)
+        : new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 2 * R), mat);
+    if (!volume) m.rotation.x = Math.PI / 2;      // local (x, y) → world (x, z)
     m.renderOrder = -5;
     m.frustumCulled = false;
     m.visible = DISC_LIGHT_ON;
-    scene.add(m);
+    if (!(volume && DISC_QUALITY.steps[2] > 1)) scene.add(m);
     return m;
 })();
+// REDUCED-RESOLUTION PATH (low / mid rungs): the march is the page's most
+// expensive pixel, and the light it draws is smooth. It is rendered alone
+// into a target 1/3 or 1/2 the size with the SAME camera (view offset
+// included) and laid over the frame by one additive full-screen triangle.
+const discLightRT = (DISC_LIGHT_MODE === 'volume' && DISC_QUALITY.steps[2] > 1) ? (() => {
+    const div = DISC_QUALITY.steps[2];
+    const rtScene = new THREE.Scene();
+    rtScene.add(galaxyDiscLight);
+    const target = new THREE.WebGLRenderTarget(4, 4, {
+        minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false,
+    });
+    const quad = new THREE.Mesh(
+        new THREE.BufferGeometry().setAttribute('position',
+            new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)),
+        new THREE.ShaderMaterial({
+            transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+            uniforms: { uTex: { value: target.texture } },
+            vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+            fragmentShader: 'varying vec2 vUv; uniform sampler2D uTex; void main() { gl_FragColor = vec4(texture2D(uTex, vUv).rgb, 1.0); }',
+        }));
+    quad.frustumCulled = false;
+    quad.renderOrder = -5;
+    scene.add(quad);
+    const size = new THREE.Vector2();
+    const clearWas = new THREE.Color();
+    return {
+        quad, target,
+        render() {
+            quad.visible = galaxyDiscLight.visible;
+            if (!quad.visible) return;
+            renderer.getDrawingBufferSize(size);
+            const w = Math.max(2, Math.round(size.x / div)), h = Math.max(2, Math.round(size.y / div));
+            if (target.width !== w || target.height !== h) target.setSize(w, h);
+            const prev = renderer.getRenderTarget();
+            renderer.setRenderTarget(target);
+            renderer.getClearColor(clearWas);
+            const alphaWas = renderer.getClearAlpha();
+            renderer.setClearColor(0x000000, 1);
+            renderer.clear();
+            renderer.render(rtScene, camera);
+            renderer.setRenderTarget(prev);
+            renderer.setClearColor(clearWas, alphaWas);
+        },
+    };
+})() : null;
 let discLightWanted = true;
 function tickDiscLight() {
     const d = camera.position.distanceTo(controls.target);
@@ -10871,6 +10976,7 @@ function animate() {
     updateLabelScales();
     updateCoordDisplay();
     tickSafeFrame(dt);
+    if (discLightRT) discLightRT.render();
     renderer.render(scene, camera);
 }
 

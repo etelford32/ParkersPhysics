@@ -356,6 +356,7 @@ test('disc light: on at galaxy scale, faded out among single stars, and it obeys
     await settled(page, 30000);
     let d = await page.evaluate(() => window.__galaxyMap.discLight());
     expect(d.on).toBe(true);
+    expect(d.mode).toBe('volume');
     expect(d.visible, 'drawn in the Galaxy view').toBe(true);
     expect(d.fade).toBeCloseTo(1, 3);
 
@@ -370,6 +371,44 @@ test('disc light: on at galaxy scale, faded out among single stars, and it obeys
     expect(d.fade, 'no wash of light among single stars').toBe(0);
     expect(d.visible).toBe(false);
     expect(errors, 'no shader or page error').toEqual([]);
+});
+
+test('disc light: edge-on it is a lit band with a dark dust lane through it (control: no dust)', async ({ page }) => {
+    await loadMap(page, { url: '/galactic-map.html?safeframe=0' });
+    // Exactly in the plane, looking at the centre from outside the disc.
+    const rowsAt = async (dustK) => {
+        await page.evaluate((k) => {
+            const g = window.__galaxyMap;
+            g.setDiscDust(k);
+            g.controls.target.set(0, 0, 0);
+            g.camera.position.set(30000, 0, 100000);
+            g.controls.update();
+        }, dustK);
+        await page.waitForTimeout(1500);
+        return page.evaluate(() => new Promise(res => requestAnimationFrame(() =>
+            requestAnimationFrame(() => res(window.__galaxyMap.discLightRows())))));
+    };
+    const profile = (rows) => {
+        const peak = Math.max(...rows), at = rows.indexOf(peak);
+        const mid = Math.floor(rows.length / 2);
+        // the plane's own rows (the camera is in the plane, so the frame's
+        // middle), against the brightest row beside them
+        const lane = Math.min(rows[mid - 1], rows[mid], rows[mid + 1]);
+        let side = 0;
+        for (let i = mid - 10; i <= mid + 10; i++) side = Math.max(side, rows[i]);
+        return { peak, at, mid, lane, side, lit: rows.filter(v => v > peak * 0.1).length / rows.length };
+    };
+    const dusty = await rowsAt(1);
+    expect(dusty, 'the software rung draws through the reduced-resolution target').not.toBeNull();
+    const a = profile(dusty);
+    expect(a.peak, 'the disc is lit edge-on').toBeGreaterThan(8);
+    expect(Math.abs(a.at - a.mid), 'the band lies on the plane').toBeLessThan(16);
+    expect(a.lit, 'a band, not a filled frame').toBeLessThan(0.35);
+    expect(a.lane, 'the mid-plane is darker than the light beside it: the dust lane').toBeLessThan(a.side * 0.75);
+
+    const clear = profile(await rowsAt(0));
+    expect(clear.lane, 'without dust the mid-plane is the brightest part').toBeGreaterThan(clear.side * 0.9);
+    expect(clear.lane).toBeGreaterThan(a.lane * 1.5);
 });
 
 test('disc light: ?disclight=0 leaves the old particle-only galaxy (the A/B)', async ({ page }) => {

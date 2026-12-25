@@ -83,7 +83,27 @@ const ok = (name) => { n++; console.log('  ok  ' + name); };
     assert.ok(GALAXY_DISC_GLSL.includes('k == ' + DISC.orionArm), 'Orion arm interpolated');
     assert.ok(!/\b(flat|patch)\b/.test(GALAXY_DISC_GLSL), 'no reserved GLSL words');
     assert.ok(page.includes("import { GALAXY_DISC_GLSL, DISC as GALAXY_DISC } from './js/galaxy-disc.js';"));
-    assert.ok(!page.includes('vec3 galaxyDiscLight('), 'the page retypes no disc law');
+    assert.ok(!page.includes('vec3 galaxyDiscLight(') && !page.includes('vec3 galaxyDiscVolume(') && !page.includes('void gdPlane('),
+        'the page retypes no disc law');
+    assert.equal(GALAXY_DISC_GLSL.split('void gdPlane(').length, 2, 'one plane law, read by both the sheet and the volume');
     ok('GLSL generated from DISC; the page holds no second copy');
+}
+// 7. The volume's vertical profiles are normalised, so looking straight down
+//    returns the plane terms: exp(-|y|/h)/(2h) integrates to 1, the dust
+//    Gaussian to 1, and the bulge's column through the centre to its face-on
+//    value (2·Γ(7/3) = 2.381 for the exp(-m^0.75) law).
+{
+    const V = DISC.vertical;
+    const quad = (fn, a, b, nn = 200000) => { let s = 0; const h = (b - a) / nn; for (let i = 0; i < nn; i++) s += fn(a + (i + 0.5) * h); return s * h; };
+    for (const h of [V.young, V.old, V.hii]) {
+        assert.ok(GALAXY_DISC_GLSL.includes(`/ ${2 * h}.0`), 'profile ' + h + ' is normalised in the shader');
+        assert.ok(Math.abs(quad(y => Math.exp(-Math.abs(y) / h) / (2 * h), -40 * h, 40 * h) - 1) < 1e-6);
+    }
+    assert.ok(Math.abs(quad(y => Math.exp(-((y / V.dust) ** 2)) / (V.dust * Math.sqrt(Math.PI)), -8 * V.dust, 8 * V.dust) - 1) < 1e-9);
+    const col = quad(u => Math.exp(-Math.pow(Math.abs(u), 0.75)), -400, 400, 800000);
+    assert.ok(Math.abs(col - 2.38) < 0.01, 'bulge column constant ' + col.toFixed(4));
+    assert.ok(GALAXY_DISC_GLSL.includes(String(+(V.bulgeQ * DISC.bulgeR * 2.38).toPrecision(9))), 'bulge normalisation interpolated');
+    assert.ok(V.thinHalf > 2.5 * V.old && V.half > 3 * V.bulgeQ * DISC.bulgeR, 'march bounds hold the profiles');
+    ok(`vertical profiles integrate to the plane terms (bulge column ${col.toFixed(3)})`);
 }
 console.log(`galaxy-disc: ${n} checks passed`);
