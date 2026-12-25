@@ -145,6 +145,13 @@ body {
 .frl-train-health li[data-level="warn"] b { color:#ffe08a; }
 .frl-train-health li[data-level="ok"] b { color:#7fe6c3; }
 .frl-kink-key { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:baseline; }
+.frl-rec { width:100%; border-collapse:collapse; font-size:.72rem; font-variant-numeric:tabular-nums; }
+.frl-rec th { text-align:right; font-weight:500; color:#8b94ad; padding:2px 0 4px 8px; border-bottom:1px solid rgba(139,148,173,.22); }
+.frl-rec td { text-align:right; color:#e4e9f5; padding:3px 0 3px 8px; }
+.frl-rec th:first-child, .frl-rec td:first-child { text-align:left; padding-left:0; color:#c6cee0; }
+.frl-rec td.vd { color:#8b94ad; }
+.frl-rec td.vd[data-v="ahead-of-base-rate"] { color:#7fe0b0; }
+.frl-rec td.vd[data-v="behind-base-rate"] { color:#ffb454; }
 .frl-fine { font-size:.68rem; color:#68718a; line-height:1.5; margin-top:8px; }
 .frl-pair { font-size:.72rem; color:#cdd5e4; line-height:1.55; border-top:1px dashed rgba(90,110,160,.25); margin-top:8px; padding-top:8px; }
 .frl-pair b { color:#c792ea; font-weight:600; }
@@ -253,6 +260,11 @@ body {
         <div class="frl-panel" id="frl-outlook-panel" data-state="pending">
             <h2>Eruption outlook <span style="float:right;color:#68718a;text-transform:none;letter-spacing:0;">next 72 h · not scored</span></h2>
             <div id="frl-outlook"><p class="frl-fine">reading today's active regions…</p></div>
+        </div>
+
+        <div class="frl-panel" id="frl-record-panel" data-state="pending">
+            <h2>Are these odds right? <span style="float:right;color:#68718a;text-transform:none;letter-spacing:0;">locked daily · checked against L1</span></h2>
+            <div id="frl-record"><p class="frl-fine">reading the record…</p></div>
         </div>
 
         <div class="frl-panel">
@@ -420,6 +432,7 @@ import {
     eruptionSources, expectedEruptions, drawScenario, scenarioSeed, mergeTrain,
     planScenarioEnsemble, flyPredicted, combineScenarioOdds, blendIndependent, HORIZON_H,
 } from './js/eruption-forecast.js';
+import { recordTable } from './js/flux-rope-page-odds.js';
 import { sunFrame, helioDirection, rotationReadout } from './js/flux-rope/sun-rotation-model.js';
 import { sunBody, helioPainter, SUN_DISPLAY } from './js/flux-rope/sun-rotation-view.js';
 import { latestRegions } from './js/hero-sun-model.js';
@@ -1534,6 +1547,42 @@ function renderRotation() {
         <div class="h">seen from Earth</div><div class="h">drift</div>${[0, 15, 30, 45].map(row).join('')}</div>`;
 }
 
+/**
+ * The scored record of this page's own headline odds (FLUX_ROPE_AAA_PLAN.md
+ * A1): locked daily by api/cron/flux-rope-odds.js, scored on read by
+ * /api/flux-rope/odds-skill. This draws js/flux-rope-page-odds.js
+ * recordTable() and computes nothing. A dead route says so.
+ */
+async function loadRecord() {
+    const box = $('frl-record'), panel = $('frl-record-panel');
+    if (!box) return;
+    let body = null;
+    try {
+        const r = await fetch('/api/flux-rope/odds-skill', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(12_000) });
+        if (r.ok) body = await r.json();
+    } catch { body = null; }
+    const t = recordTable(body?.data);
+    if (!t) {
+        panel.dataset.state = 'down';
+        box.innerHTML = '<p class="frl-fine">The record could not be read just now. The odds above are still unscored.</p>';
+        return;
+    }
+    panel.dataset.state = body.freshness ?? 'unknown';
+    const esc = (x) => String(x).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    box.innerHTML = `
+        <table class="frl-rec">
+            <thead><tr><th>P(Earth hit)</th><th title="Days a probability was locked">locked</th><th title="Days whose outcome is known">resolved</th><th title="Resolved days on which a CME arrived">arrived</th><th title="Mean squared error of the probability. 0 is perfect.">Brier</th><th title="What quoting the observed frequency every day would score">base rate</th><th></th></tr></thead>
+            <tbody>${t.rows.map((r) => `<tr data-kind="${r.kind}"><td>${esc(r.label)}</td><td>${r.locked}</td><td>${r.resolved}</td><td>${r.arrivals}</td><td>${r.brier}</td><td>${r.baseRate}</td><td class="vd" data-v="${r.verdict}">${esc(r.verdictText)}</td></tr>`).join('')}</tbody>
+        </table>
+        <p class="frl-fine" id="frl-record-status">${esc(t.status)}${body.freshness && body.freshness !== 'fresh' && t.rows.some((r) => r.locked) ? ' The newest lock is more than a day old.' : ''}</p>
+        ${t.paired ? `<p class="frl-fine">${esc(t.paired)}</p>` : ''}
+        <p class="frl-fine" id="frl-record-width">${esc(t.width)}</p>
+        <p class="frl-fine">Each morning (06:50 UT) the three probabilities this page shows are locked, then checked
+        about ${body.data.resolve_after_days} days later against the arrivals at L1 the forecast ledger records: a CME that was
+        in flight arriving, a CME launched in the following ${body.data.horizon_h} h arriving, or either. Brier is the mean
+        squared error of the probability (0 is perfect); a forecast is only useful if it beats the base rate.${t.trivial ? ` ${t.trivial} day${t.trivial === 1 ? '' : 's'} with nothing in flight ${t.trivial === 1 ? 'is' : 'are'} left out of the first row.` : ''}</p>`;
+}
+
 async function loadRegions() {
     let rows = null;
     try {
@@ -1692,6 +1741,7 @@ async function boot() {
     }
     renderRotation();
     const regionsReady = loadRegions();
+    loadRecord();
     try {
         state.catalog = await fetchDonkiCmes({ days: 7 });
     } catch (e) {

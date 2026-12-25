@@ -47,6 +47,8 @@ on:
       - 'js/validation-scoring.js'
       - 'js/solar-wind-driver.js'
       - 'api/cron/validation-rerun.js'
+      - 'api/cron/flux-rope-odds.js'
+      - 'api/flux-rope/**'
       - 'api/cme/skill.js'
       - 'api/_lib/donki-upstream.js'
       - 'tests/flux-rope-*.mjs'
@@ -129,5 +131,7 @@ jobs:
           node tests/flux-rope-axis.mjs
           node tests/cme-outlook-strip.mjs
           node tests/cme-outlook-cron.mjs
+          node tests/flux-rope-page-odds.mjs
+          node tests/flux-rope-odds-cron.mjs
       - name: daily-run record (route + freshness rules + the production probe's check)
         run: node tests/cme-ledger-status.mjs

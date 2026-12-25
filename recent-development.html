@@ -21,9 +21,9 @@
   Everything outside the sentinels (styles, nav mount, footer) is hand-maintained.
 -->
 <!-- RD:HEAD:BEGIN -->
-<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 141 updates, logged sprint by sprint, last updated Dec 24, 2026, each with a link to open it.">
-<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Solar Flux Rope Simulator: the Sun now rotates, and launches the CMEs it may produce next.">
-<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Solar Flux Rope Simulator: the Sun now rotates, and launches the CMEs it may produce next.">
+<meta name="description" content="Every simulation, data set, layer and fix shipped on Parkers Physics — 142 updates, logged sprint by sprint, last updated Dec 25, 2026, each with a link to open it.">
+<meta property="og:description" content="What we shipped, sprint by sprint. Latest: Solar Flux Rope Simulator: its odds are now locked every day and checked against what arrived.">
+<meta name="twitter:description" content="What we shipped, sprint by sprint. Latest: Solar Flux Rope Simulator: its odds are now locked every day and checked against what arrived.">
 <!-- RD:HEAD:END -->
 <link rel="alternate" type="application/rss+xml" title="Parkers Physics — Recent Development" href="/recent-development.xml">
 <meta name="theme-color" content="#03010e">
@@ -59,7 +59,7 @@
   <p class="sim-hero-sub">Everything we have shipped, sprint by sprint: new simulations, data sets, layers inside existing labs, and the fixes &mdash; including what was wrong. Every entry links straight to where you can see it.</p>
   <p class="rd-stats" id="rd-stats">
 <!-- RD:STATS:BEGIN -->
-<span><b>141</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 24, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
+<span><b>142</b> updates logged</span><span class="rd-sep" aria-hidden="true">·</span><span><b>5</b> sprints</span><span class="rd-sep" aria-hidden="true">·</span><span>Last update <b>Dec 25, 2026</b></span><span class="rd-sep" aria-hidden="true">·</span><span>Now: <a href="#sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</a></span><span class="rd-sep" aria-hidden="true">·</span><span><a href="recent-development.xml" class="rd-rss">RSS feed</a></span>
 <!-- RD:STATS:END -->
 </p>
 </header>
@@ -120,8 +120,18 @@
   <p class="rd-sprint-range">Since Nov 3, 2026<span class="rd-live">In progress</span></p>
   <h2 class="rd-sprint-title" id="sprint-2026-11-solar-system">Solar system, the Moon, and Earth hazards</h2>
   <p class="rd-sprint-goal">Put real ephemerides under every body on the site, give the Moon a measured interior and exosphere, and open an Earth-hazards lab — while moving bulk data out of the database.</p>
-  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>25</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>12</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>51</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>14</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
-</header><div class="rd-entries"><article class="rd-entry" id="solar-flux-rope-simulator" data-kind="improvement" data-section="space-weather">
+  <div class="rd-sprint-counts"><span class="rd-count"><span class="rd-kind rd-kind-simulation">Simulation</span><b>25</b></span><span class="rd-count"><span class="rd-kind rd-kind-layer">Layer</span><b>12</b></span><span class="rd-count"><span class="rd-kind rd-kind-dataset">Data</span><b>1</b></span><span class="rd-count"><span class="rd-kind rd-kind-improvement">Improvement</span><b>52</b></span><span class="rd-count"><span class="rd-kind rd-kind-fix">Fix</span><b>14</b></span><span class="rd-count"><span class="rd-kind rd-kind-platform">Platform</span><b>3</b></span></div>
+</header><div class="rd-entries"><article class="rd-entry" id="flux-rope-odds-record" data-kind="improvement" data-section="space-weather">
+  <div class="rd-entry-date"><time datetime="2026-12-25">Dec 25</time></div>
+  <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 2.8c0 4.6 10 5.6 10 9.2s-10 4.6-10 9.2"/><path d="M17 2.8c0 4.6-10 5.6-10 9.2s10 4.6 10 9.2"/><path d="M8.8 8h6.4M8.8 16h6.4"/></svg></div>
+  <div class="rd-entry-body">
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-improvement">Improvement</span><span class="rd-section">Space Weather</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <h3 class="rd-entry-title"><a href="#flux-rope-odds-record" class="rd-anchor" title="Link to this update">Solar Flux Rope Simulator: its odds are now locked every day and checked against what arrived</a></h3>
+    <p class="rd-entry-summary">The chance of an Earth hit shown on the Solar Flux Rope Simulator is now recorded each morning and scored about ten days later against the CMEs that actually reached the L1 spacecraft. A new panel, “Are these odds right?”, shows the record.</p>
+    <details class="rd-details"><summary>What changed <span class="rd-dim">(4)</span></summary><ul><li>Three numbers are recorded daily: the odds from CMEs already in flight, the odds from eruptions that have not happened yet, and the headline that joins them.</li><li>The record is empty today and says so. No verdict is given until 30 days have been checked, and a forecast only counts as useful if it beats simply quoting how often CMEs arrive.</li><li>The new rope shape with a real width is now recorded beside the older circle on every Earth-directed CME, so the two can be compared on the same events.</li><li>Until the record has something to say, the page keeps its warning that the predicted eruptions and the new shape are unscored.</li></ul></details>
+    <div class="rd-links"><a class="rd-open rd-open-primary" href="flux-rope-live.html">Open Solar Flux Rope Simulator <span aria-hidden="true">&rarr;</span></a></div>
+  </div>
+</article><article class="rd-entry" id="solar-flux-rope-simulator" data-kind="improvement" data-section="space-weather">
   <div class="rd-entry-date"><time datetime="2026-12-24">Dec 24</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 2.8c0 4.6 10 5.6 10 9.2s-10 4.6-10 9.2"/><path d="M17 2.8c0 4.6-10 5.6-10 9.2s10 4.6 10 9.2"/><path d="M8.8 8h6.4M8.8 16h6.4"/></svg></div>
   <div class="rd-entry-body">
@@ -755,7 +765,7 @@
   <div class="rd-entry-date"><time datetime="2026-12-10">Dec 10</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
   <div class="rd-entry-body">
-    <div class="rd-entry-meta"><span class="rd-kind rd-kind-fix">Fix</span><span class="rd-section">Deep Space</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-fix">Fix</span><span class="rd-section">Deep Space</span></div>
     <h3 class="rd-entry-title"><a href="#exoplanet-xuv-escape" class="rd-anchor" title="Link to this update">Exoplanet Simulator: water now escapes at the rate the star&#39;s X-ray and ultraviolet light allows</a></h3>
     <p class="rd-entry-summary">The water-escape rate found wrong last time is rebuilt on the physics it should follow, and Earth&#39;s far future changes with it.</p>
     <details class="rd-details"><summary>What changed <span class="rd-dim">(4)</span></summary><ul><li>Each star now has an X-ray and extreme-ultraviolet history: very active while young (about a thousandth of its light for the Sun&#39;s first ~60 million years, for billions of years around a red dwarf), then fading. The Sun&#39;s curve passes through today&#39;s measured value and the published fit of how it faded.</li><li>Water is driven off at the standard energy-limited rate set by that light, not by the star&#39;s total brightness. For today&#39;s Sun that is under a metre of ocean per million years, about 35 times slower than before.</li><li>What changes: when Earth&#39;s oceans boil in about 420 million years they now stay in the air as a hot steam atmosphere for billions of years; about 70 % is still there 2 billion years from now. A planet with little water, or around a red dwarf, still dries out and becomes a carbon-dioxide hothouse.</li><li>Not modelled, and said on the page: the oxygen the escaping hydrogen leaves behind.</li></ul></details>
@@ -765,7 +775,7 @@
   <div class="rd-entry-date"><time datetime="2026-12-10">Dec 10</time></div>
   <div class="rd-entry-icon" aria-hidden="true"><svg class="pp-glyph" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="11.4" r="5.6"/><ellipse cx="12" cy="11.4" rx="10" ry="3.6" transform="rotate(-20 12 11.4)"/></svg></div>
   <div class="rd-entry-body">
-    <div class="rd-entry-meta"><span class="rd-kind rd-kind-fix">Fix</span><span class="rd-section">Deep Space</span><span class="sim-badge sim-badge-new">NEW</span></div>
+    <div class="rd-entry-meta"><span class="rd-kind rd-kind-fix">Fix</span><span class="rd-section">Deep Space</span></div>
     <h3 class="rd-entry-title"><a href="#exoplanet-co2-moles" class="rd-anchor" title="Link to this update">Exoplanet Simulator: volcanic CO₂ now counted in moles, and a known flaw in the water-escape rate</a></h3>
     <p class="rd-entry-summary">Checking the next coefficients against their sources found one wrong number, now fixed, and one that does not hold, now marked as such.</p>
     <details class="rd-details"><summary>What changed <span class="rd-dim">(3)</span></summary><ul><li>Fixed: how much pressure the volcanoes&#39; CO₂ adds. The model now counts it in moles at the published global rate (6×10¹² mol a year) and turns that into pressure exactly. The old constant was right while CO₂ is rare but too slow once CO₂ fills the air, so Earth&#39;s far-future hothouse now reaches 787 K under 49 bar of CO₂ at +2 billion years (it was 740 K under 32 bar).</li><li>Found: the rate at which water escapes to space during the boiling phase is about 35 times faster than the standard energy-limited escape law gives for today&#39;s Sun, and it follows the wrong kind of starlight. It is flagged as unverified and is next on the list to rebuild; the roughly 90-million-year steam phase depends on it.</li><li>Searched without finding a quoted source: how fast volcanoes wind down over billions of years, how long a young star takes to settle, and how a star&#39;s lifetime scales with its mass. They stay marked as written from memory.</li></ul></details>

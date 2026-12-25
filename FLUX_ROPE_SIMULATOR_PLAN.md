@@ -633,3 +633,15 @@ Measured (SwiftShader, 1440×900, six ropes, 0.5 resolution): 0.31 s/frame at
 +30 h, 0.68 s at +70 h, 1.29 s at +110 h. At full resolution with the GPU
 step: 0.66 s and 2.5 s at +30 / +70 h. Unmeasured on a GPU.
 
+## 2026-12-25 (fourth pass) — the page's odds are locked and scored
+
+`FLUX_ROPE_AAA_PLAN.md` A1. A daily cron (`api/cron/flux-rope-odds.js`,
+06:50 UT) locks the §23 width shape as the shadow `flux-rope-v1-width` and
+the page's three headline probabilities (catalogued · predicted · blended)
+as rows in `cme_outlook_issues`; they resolve ~10.5 days later against the
+ledger's L1 truth and `/api/flux-rope/odds-skill` scores them for the page's
+"Are these odds right?" panel. Rules in `js/flux-rope-page-odds.js`; gates
+`tests/flux-rope-page-odds.mjs`, `tests/flux-rope-odds-cron.mjs`,
+`tests/flux-rope-record.spec.js`. Nothing has resolved yet. The page still
+says the predicted half and the width are unscored, and must until a
+verdict exists.

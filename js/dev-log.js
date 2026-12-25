@@ -143,6 +143,17 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'flux-rope-odds-record', date: '2026-12-25', pr: null,
+      title: 'Solar Flux Rope Simulator: its odds are now locked every day and checked against what arrived', kind: 'improvement',
+      section: 'space-weather', icon: 'flux-rope',
+      summary: 'The chance of an Earth hit shown on the Solar Flux Rope Simulator is now recorded each morning and scored about ten days later against the CMEs that actually reached the L1 spacecraft. A new panel, “Are these odds right?”, shows the record.',
+      highlights: [
+          'Three numbers are recorded daily: the odds from CMEs already in flight, the odds from eruptions that have not happened yet, and the headline that joins them.',
+          'The record is empty today and says so. No verdict is given until 30 days have been checked, and a forecast only counts as useful if it beats simply quoting how often CMEs arrive.',
+          'The new rope shape with a real width is now recorded beside the older circle on every Earth-directed CME, so the two can be compared on the same events.',
+          'Until the record has something to say, the page keeps its warning that the predicted eruptions and the new shape are unscored.',
+      ],
+      links: [{ href: 'flux-rope-live.html' }] },
     { id: 'solar-flux-rope-simulator', date: '2026-12-24', pr: null,
       title: 'Solar Flux Rope Simulator: the Sun now rotates, and launches the CMEs it may produce next', kind: 'improvement',
       section: 'space-weather', icon: 'flux-rope',

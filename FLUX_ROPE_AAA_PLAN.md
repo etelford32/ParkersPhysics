@@ -54,6 +54,37 @@ this exists.
 - Gate: the lock/resolve rules reuse `selectScorableLock` /
   `filterLockableRows`; node test on the real ledger fixture.
 
+**A1 status — BUILT 2026-12-25, accumulating.** Nothing is scored yet; the
+machinery is in and gated.
+
+- *Width shadow.* `api/cron/flux-rope-odds.js` (daily 06:50 UT) runs the
+  shared provider with its new opt-in `axisFromWidth` and locks
+  `flux-rope-v1-width` beside `flux-rope-v1` under the same guards;
+  `validation-rerun` scores it on the same events as `metrics.shadowWidth`.
+- *The page's odds.* The same cron locks three rows a day in
+  `cme_outlook_issues` (model ids `frl-odds-catalogued-v1`,
+  `frl-odds-predicted-v0`, `frl-odds-blended-v0` — no migration; every
+  reader of that table filters on model_id) and resolves them ~10.5 days
+  later against `cme_l1_observations`. Rules: `js/flux-rope-page-odds.js`
+  (PURE). The events are exactly what each number claims: a train CME
+  arriving after the issue; a CME launched in the next 72 h arriving; either.
+- *The table.* `/api/flux-rope/odds-skill` scores on read (no stored score —
+  `validation_runs.kind` has a CHECK that would need a migration);
+  flux-rope-live.html draws it as "Are these odds right?". No verdict below
+  30 resolved days; days with nothing in flight are left out of the
+  catalogued row.
+- *Measured on real data, the same rules:* on the 2026-09 production ledger
+  the CIRCLE model's daily P(hit), on the 10 lock days that were still
+  forecasts, scores Brier 0.389 against a base rate of 0.210 (7 of 10 days
+  saw an arrival; it said 51 % and 71 % before no arrival and 13–14 % before
+  three arrivals). Ten correlated days around two shared shocks — a
+  starting point, not a verdict (`tests/flux-rope-page-odds.mjs` §4).
+- *Not done:* the first production run (crons fire only on production);
+  the cron has no `pipeline_heartbeat` row — the read route's freshness is
+  its monitor; glancing / late-catalogued arrivals belong to no row and are
+  not counted; the lock uses the page's seeds but 64 members where the page
+  flies 500 for the train drawn on screen.
+
 **A2 — Fit what is currently assumed.** Needs A1's data.
 - Catalogue half-angle → α (today: identity, clamped 20–80°).
 - Tilt and handedness of live and predicted ropes from the source region
@@ -155,7 +186,7 @@ integrated GPU; ≥ 2 fps on a software renderer.
 | step | what | needs | done when |
 |---|---|---|---|
 | 1 | V2 GPU capture | owner's machine or a GPU runner | six frames + frame time recorded |
-| 2 | A1 scoring locks | — | reliability table live; shadow rows accumulating |
+| 2 | A1 scoring locks — **built 2026-12-25** | first production run | reliability table live; shadow rows accumulating |
 | 3 | V3 image quality | step 1 | no visible aliasing/banding in the six frames |
 | 4 | V5 observed Sun + coronal holes | `/api/solar/aia` | real-frame gate passes |
 | 5 | A6 virtual spacecraft + L1 overlay | — | node gate: trace ≡ `kernel.series` |

@@ -180,7 +180,7 @@ export function fluxRopeForecastRows({
     sigmaNt, sheathDeltaNt, noiseSigmaNt = null,
     flares = [],          // parsed flares for association
     compounding = null,   // measureCompounding result (trains ≥ 2) or null
-    modelId = FLUX_ROPE_MODEL_ID,  // 'flux-rope-v1-src' for the source-prior shadow
+    modelId = FLUX_ROPE_MODEL_ID,  // a shadow's id: 'flux-rope-v1-src' / 'flux-rope-v1-width'
     sourcePriors = null,  // provider fc.sourcePriors (index-aligned), shadow only
 }) {
     const rows = [];
@@ -222,6 +222,10 @@ export function fluxRopeForecastRows({
                 lon_deg: ropes[i].lonDeg,
                 lat_deg: ropes[i].latDeg,
                 half_deg: c.halfAngleDeg ?? null,
+                // Spec §23 axis half-angle — present only when the rope flew a
+                // width other than the circle (the flux-rope-v1-width shadow).
+                ...(Number.isFinite(ropes[i].axisHalfDeg) && ropes[i].axisHalfDeg !== 90
+                    ? { axis_half_deg: ropes[i].axisHalfDeg } : {}),
                 w_eff_kms: Math.round(eff[i].wEffKms),
                 gamma_eff_per_km: eff[i].gammaEffPerKm,
                 sig_v0_kms: sigV0Kms,
