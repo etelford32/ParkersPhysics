@@ -11,8 +11,8 @@
  * sheet as a narrow floating column that also peeked while "closed".
  *
  * Three pins:
- *   1. Desktop + active verdict card → the panel's home is BESIDE the
- *      card, and its header actually receives hits (not occluded).
+ *   1. Desktop → the panel's home is in the left column BELOW the EarthView
+ *      card, folded or open, and its header receives hits (not occluded).
  *   2. Grabbing a panel raises it above the verdict card's z70
  *      (raise-on-grab), so a stacked panel can always be surfaced.
  *   3. Mobile → closed sheet fully off-screen; dock button opens a
@@ -26,51 +26,33 @@ import { test, expect } from '@playwright/test';
 const PANEL = '#storm-watch-panel';
 
 test.describe('storm watch panel visibility', () => {
-    test('desktop: panel homes beside the active verdict card and is hittable', async ({ page }) => {
-        await page.goto('/earth.html', { waitUntil: 'load' });
-        await page.waitForSelector(PANEL, { timeout: 30_000 });
-        // Wait for the verdict card boot (adds body.ev-verdict-solo).
-        await page.waitForSelector('body.ev-verdict-solo', { timeout: 30_000 });
-
-        const probe = await page.evaluate(() => {
-            const panel = document.getElementById('storm-watch-panel');
-            const card  = document.getElementById('ev-verdict-card');
-            const p = panel.getBoundingClientRect();
-            const c = card ? card.getBoundingClientRect() : null;
-            const header = panel.querySelector('.panel-header');
-            const h = header.getBoundingClientRect();
-            const hit = document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2);
-            return {
-                panelLeft: p.left, panelTop: p.top,
-                cardRight: c ? c.right : null,
-                headerHitsPanel: panel.contains(hit),
-            };
-        });
-
-        // Beside, not under: panel's left edge clears the card's right edge.
-        expect(probe.cardRight).not.toBeNull();
-        expect(probe.panelLeft).toBeGreaterThanOrEqual(probe.cardRight - 1);
-        // And the header is genuinely interactive (nothing painted on top).
-        expect(probe.headerHitsPanel).toBe(true);
+    const probe = (page) => page.evaluate(() => {
+        const panel = document.getElementById('storm-watch-panel');
+        const card = document.getElementById('ev-verdict-card');
+        const face = card.classList.contains('ev-collapsed') ? card.querySelector('.ev-verdict-pill') : card;
+        const h = panel.querySelector('.panel-header').getBoundingClientRect();
+        const hit = document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2);
+        return { below: panel.getBoundingClientRect().top >= face.getBoundingClientRect().bottom - 1, hits: panel.contains(hit) };
     });
 
-    // 2026-12: a position SAVED before the panel's home moved beside the
-    // card is restored inline right under it (measured: every probe point
-    // landed on the card — returning users saw no Storm Watch at all).
-    // The page re-homes a panel that is mostly covered once the card mounts.
-    test('desktop: a stale saved position under the card is re-homed', async ({ page }) => {
+    test('desktop: the panel homes below the card — pill or open — and is hittable', async ({ page }) => {
+        await page.goto('/earth.html', { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#ev-verdict-card .ev-verdict-pill', { timeout: 60_000 });
+        await expect.poll(() => probe(page), { timeout: 30_000 }).toEqual({ below: true, hits: true });
+        await page.locator('#ev-verdict-card .ev-verdict-pill').click();
+        await expect.poll(() => page.evaluate(() => document.getElementById('ev-verdict-card').classList.contains('ev-collapsed'))).toBe(false);
+        await expect.poll(() => probe(page), { timeout: 30_000 }).toEqual({ below: true, hits: true });
+    });
+
+    // 2026-12: a position saved under an older layout was restored inline
+    // right under the card (measured: returning users saw no Storm Watch).
+    test('desktop: a position saved under the old layout is dropped', async ({ page }) => {
         await page.addInitScript(() => {
             localStorage.setItem('earth-panel-pos-storm-watch-panel', JSON.stringify({ left: 10, top: 300 }));
         });
         await page.goto('/earth.html', { waitUntil: 'domcontentloaded' });
-        await page.waitForSelector('#ev-verdict-card', { timeout: 60_000 });
-        await expect.poll(() => page.evaluate(() => {
-            const panel = document.getElementById('storm-watch-panel');
-            const card = document.getElementById('ev-verdict-card').getBoundingClientRect();
-            const h = panel.querySelector('.panel-header').getBoundingClientRect();
-            const hit = document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2);
-            return panel.contains(hit) && panel.getBoundingClientRect().left >= card.right - 1;
-        }), { timeout: 30_000 }).toBe(true);
+        await page.waitForSelector('#ev-verdict-card .ev-verdict-pill', { timeout: 60_000 });
+        await expect.poll(() => probe(page), { timeout: 30_000 }).toEqual({ below: true, hits: true });
         expect(await page.evaluate(() => localStorage.getItem('earth-panel-pos-storm-watch-panel'))).toBeNull();
     });
 

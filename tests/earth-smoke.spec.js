@@ -77,6 +77,8 @@ test.describe('earth.html smoke', () => {
                          'lyr-clouds', 'lyr-subsolar',
                          'lyr-obs-precip-rate'];
 
+        // Layers opens folded.
+        await page.locator('[data-minimize-btn="layer-panel"]').click();
         for (const id of toggles) {
             const cb = page.locator(`#${id}`);
             await expect(cb, `${id} checkbox exists`).toBeVisible();

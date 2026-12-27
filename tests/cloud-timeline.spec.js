@@ -85,14 +85,14 @@ test.describe('cloud timeline', () => {
         expect(await page.evaluate(() => window.__evCloudMode())).toBe('volumetric');
         expect(live.resScale).toBe(0.5);
         const drawW = await page.evaluate(() => {
-            const c = document.querySelector('canvas');
+            const c = document.querySelector('#c');
             return c ? c.width : 0;
         });
         expect(live.target.width).toBeGreaterThan(0);
         expect(live.target.width).toBeLessThanOrEqual(Math.round(drawW * 0.5) + 1);
 
         // Live requests carry real timestamps (the pre-existing contract).
-        expect(gibs.filter(r => r.time.includes('T')).length).toBeGreaterThanOrEqual(4);
+        expect(gibs.filter(r => r.time.includes('T')).length).toBeGreaterThanOrEqual(3);
 
         // ── 1. Replay: scrub 3 h back → an explicit archived frame ────────────
         const t0 = Date.now() - 3 * H;
@@ -111,8 +111,8 @@ test.describe('cloud timeline', () => {
         expect(replay.frameTimeMs).toBe(floor10(t0));
         // The frame was requested BY TIMESTAMP at the scrubbed instant, and
         // no date-only reference granule was asked for on the way.
-        const replayReqs = gibs.slice(nBefore).filter(r => !/Cloud_Optical_Thickness/.test(r.layers));
-        expect(replayReqs.length).toBeGreaterThanOrEqual(4);
+        const replayReqs = gibs.slice(nBefore).filter(r => !/BandI5|Cloud_Optical_Thickness/.test(r.layers));   // the polar passes are daily
+        expect(replayReqs.length).toBeGreaterThanOrEqual(3);             // three geostationary discs
         expect(replayReqs.some(r => r.time === stamp(floor10(t0)))).toBe(true);
         expect(replayReqs.every(r => r.time.includes('T'))).toBe(true);
         // The lead the shaders advect by is sim time − frame time: minutes, not hours.

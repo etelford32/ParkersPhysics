@@ -50,7 +50,7 @@ async function canvasPixels(page, tag = 'frame') {
 }
 
 test('regions: the picker lands in regional detail, the readout says so, the pick is the true point', async ({ page }) => {
-    const errors = await boot(page, '', { clouds: false });
+    const errors = await boot(page, '', { clouds: false, open: { layers: true } });
     const r = regionById('us-great-plains-and-midwest');
     // The globe's own LOD: the opening view draws the coarse mesh (its facets
     // are sub-pixel there), the regional close-up swaps in level 47.

@@ -1067,6 +1067,9 @@ export class MagnetosphereEngine {
                 if (this._innerBelt) this._innerBelt.visible = v;
                 if (this._outerBelt) this._outerBelt.visible = v;
                 if (this._fieldLines) this._fieldLines.visible = v;
+                // The ring current rides with the belts: it had no switch at all
+                // and drew a dark red arc past the Earth on every visit.
+                if (this._ringCurrent) this._ringCurrent.visible = v;
                 break;
             case 'plasmasphere':
                 if (this._plasmasphere) this._plasmasphere.visible = v;
@@ -1284,6 +1287,7 @@ export class MagnetosphereEngine {
         if (!this._layers.belts) {
             this._innerBelt.visible = false;
             this._outerBelt.visible = false;
+            if (this._ringCurrent) this._ringCurrent.visible = false;
         }
         if (!this._layers.plasmasphere) this._plasmasphere.visible = false;
         if (!this._layers.belts && this._fieldLines) this._fieldLines.visible = false;

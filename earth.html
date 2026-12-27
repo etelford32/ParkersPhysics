@@ -1030,12 +1030,12 @@ body.theme-light .layer-tools {
 }
 #ev-region option, #ev-region optgroup { background:#0b1222; color:#dfe7f5; }
 /* Camera modes (js/earth-camera-modes.js, plan 1.3): Orbit · Map · Fly + a compass. */
-#ev-cam-mode { display:flex; gap:3px; margin-top:6px; align-items:center; }
-#ev-cam-mode button {
+#ev-cam-mode, #ev-look { display:flex; gap:3px; margin-top:6px; align-items:center; }
+#ev-cam-mode button, #ev-look button {
     flex:1 1 0; min-width:0; height:24px; padding:0 3px; border-radius:6px; cursor:pointer; font:inherit; font-size:10.5px;
     color:var(--c-text-muted); background:rgba(255,255,255,.04); border:1px solid var(--c-border, rgba(255,255,255,.12));
 }
-#ev-cam-mode button[aria-pressed="true"] { color:var(--c-text-primary); border-color:var(--c-accent-border-hi); background:rgba(var(--c-accent-rgb), .16); font-weight:600; }
+#ev-look button[aria-pressed="true"], #ev-cam-mode button[aria-pressed="true"] { color:var(--c-text-primary); border-color:var(--c-accent-border-hi); background:rgba(var(--c-accent-rgb), .16); font-weight:600; }
 #ev-cam-mode #ev-cam-north { flex:0 0 24px; padding:0; }
 #ev-cam-mode #ev-cam-north[hidden] { display:none; }
 #ev-cam-hint { font-size:9.5px; color:var(--c-text-muted); margin-top:3px; line-height:1.4; }
@@ -2540,13 +2540,10 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
     /* TOP-DOCKED (2026-09, was bottom:10px).  Three things about this
        geometry are load-bearing and each was MEASURED on the live page:
 
-       1. It is centred BETWEEN left:10px and right:250px — not on the
-          viewport.  `left` + `right` + `margin-inline:auto` over a
-          `width:fit-content` box is what does the centring; there is no
-          translateX here any more.  The 250 px reserves #layer-panel's
-          lane (230 px panel + its 10 px gutter): centred on the viewport
-          instead, this 585 px bar reaches x=805 in a 1025 px window
-          while the panel starts at x=785, and both sit at top:10px.
+       1. It stands in the UPPER RIGHT (2026-12-27; it was centred), and
+          folds to a pill with the date and time (.tc-min). `left:260px`
+          reserves the left column's lane (js/ev-left-dock.js: 240 px
+          panels + their gutter), so the open bar can never cover it.
        2. `width:fit-content` between two fixed insets is capped by the
           band, so the bar SHRINKS instead of overflowing.  Pinned to the
           bottom it used to render 487 px wide inside a 390 px viewport
@@ -2560,7 +2557,7 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
        #hud) reads --ev-timebar-h, published from the bar's MEASURED
        height — see the publisher next to the scrub wiring. */
     position: absolute; top: 10px;
-    left: 10px; right: 250px; margin-inline: auto;
+    left: 260px; right: 10px; margin-left: auto;
     width: fit-content; min-width: min(360px, calc(100% - 20px));
     z-index: 60;
     background: rgba(0,0,0,.82); backdrop-filter: blur(12px);
@@ -2816,17 +2813,62 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
     #tc-scrub      { min-width: 180px; }
     .tc-scrub-edge { font-size: 8px; min-width: 22px; }
 }
-/* ≤768: #layer-panel is a bottom sheet, so nothing occupies the top-right
-   lane and the bar can centre on the full width again. */
+/* ≤768: the left column is bottom sheets, so the open bar may use the full
+   width. */
 @media (max-width:768px) {
-    #time-controls { right: 10px; }
+    #time-controls { left: 10px; }
 }
-/* >768: #hud (top-left, min-width 160 + chrome ≈ 190 px) is only rendered
-   on the ?verdict=0 / card-boot-failure path, so its lane is reserved
-   ONLY then — reserving it unconditionally would push the bar off-centre
-   for the default configuration, where #hud is display:none. */
+/* Folded: the clock and its chevron, nothing else. */
+#time-controls.tc-min { min-width: 0; padding: 5px 6px 5px 10px; background: rgba(4,10,20,.45); cursor: pointer; }
+#time-controls.tc-min > :not(#tc-buttons-row),
+#time-controls.tc-min #tc-buttons-row > :not(.tc-display):not(#tc-toggle) { display: none !important; }
+#time-controls.tc-min .tc-display { margin: 0; padding: 0; border: 0; min-width: 0; align-items: flex-start; }
+#time-controls.tc-min .tc-time { font-size: 13px; }
+/* Over black sky by day too: the folded clock keeps the dark palette. */
+html #time-controls.tc-min { background: rgba(4,10,20,.45); border-color: rgba(120,190,230,.24); box-shadow: none; }
+html #time-controls.tc-min .tc-time { color: #5fe9f0; }
+html #time-controls.tc-min .tc-offset[data-tc-mode="live"] { color: #8fa5ba; }
+html #time-controls.tc-min #tc-toggle { background: rgba(0,200,200,.10); border-color: rgba(0,200,200,.25); color: #9cdde6; }
+#tc-toggle { min-width: 24px; padding: 5px 6px; margin-left: 4px; }
+
+/* ─── The left column (js/ev-left-dock.js) ───────────────────────── */
+/* Every panel still at home stands at its measured --dock-top. The class is
+   tripled to outrank each panel's own home rule (up to body.class #id); a
+   dragged panel loses the class, and its inline position rules again. */
 @media (min-width:769px) {
-    body:not(.ev-verdict-solo) #time-controls { left: 210px; }
+    :is(#layer-panel, #info-panel, #wx-panel, #loc-panel, #storm-watch-panel, #ev-verdict-card, #hud).ev-docked.ev-docked.ev-docked {
+        left: 10px; right: auto; bottom: auto; top: var(--dock-top, 38px);
+        max-height: var(--dock-max, none);
+    }
+    :is(#layer-panel, #info-panel, #wx-panel, #storm-watch-panel).ev-docked { width: 240px; }
+    /* The open EarthView card is 400 px wide, not 240. */
+    #app:has(#ev-verdict-card.ev-docked:not(.ev-collapsed)) #time-controls:not(.tc-min) { left: 424px; }
+    :is(#info-panel, #storm-watch-panel, #loc-panel).ev-docked:not(.panel-minimized) { overflow-y: auto; }
+    /* CLEAR CELLS. The folded headers, and the layer panel open or folded, have
+       no plate: the globe and the stars show through. What is behind them is
+       black sky whatever the site theme, so they keep the dark palette by day. */
+    :is(#layer-panel, #info-panel, #wx-panel, #storm-watch-panel).ev-docked.panel-minimized,
+    #layer-panel.ev-docked {
+        --c-accent: #4ddbff; --c-accent-rgb: 77,219,255; --c-storm: #ffb37a;
+        --c-text-primary: #e6f0fa; --c-text-secondary: #b9cbdc; --c-text-muted: #8fa5ba;
+        --c-border-soft: rgba(255,255,255,.16); --c-border-faint: rgba(255,255,255,.10);
+        background: none; box-shadow: none; color: #d6e4f0;
+        border-color: rgba(120,190,230,.22);
+        text-shadow: 0 0 4px #000, 0 1px 2px #000;
+    }
+    :is(#layer-panel, #info-panel, #wx-panel, #storm-watch-panel).ev-docked.panel-minimized {
+        padding: 6px 10px; backdrop-filter: none; -webkit-backdrop-filter: none;
+    }
+    :is(#layer-panel, #info-panel, #wx-panel, #storm-watch-panel).ev-docked.panel-minimized > .panel-header { padding: 2px 0; margin: 0; border: 0; }
+    /* Open, the list only softens what is behind it so small type stays legible. */
+    #layer-panel.ev-docked:not(.panel-minimized) { backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); }
+    html #layer-panel.ev-docked .lyr label { color: #c3d6e4; }
+    html #layer-panel.ev-docked .lyr.is-active > label:not(.lyr-rd) { color: #e8faff; }
+    html #layer-panel.ev-docked .lyr-section:not(.featured) .lyr-section-hdr span { color: #9fb6c9; }
+    html #layer-panel.ev-docked :is(.aq-layer-note, .aq-layer-legend, .aq-heat-row) { color: #8fa5ba; }
+    html #layer-panel.ev-docked .aq-layer-controls select { background: rgba(8,16,28,.8); color: #d6e4f0; border-color: rgba(255,255,255,.18); }
+    html #info-panel.ev-docked.panel-minimized .panel-header [id] { text-shadow: none; }
+    html #layer-panel.ev-docked .layer-tools { background: none; box-shadow: none; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 }
 
 /* ─── Mobile bottom toolbar ──────────────────────────────────────── */
@@ -2934,6 +2976,8 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 
     /* Show close button on mobile */
     .panel-close { display: block; }
+    /* A sheet closes; folding it as well put a second button under the ✕. */
+    :is(#layer-panel, #info-panel, #wx-panel, #loc-panel) [data-minimize-btn] { display: none; }
 
     /* Layer panel: two-column grid for checkboxes */
     #layer-panel .lyr-grid {
@@ -2976,23 +3020,12 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
 @media (max-width: 768px) {
     body:not(.ev-verdict-solo) #hud { top: calc(var(--ev-timebar-h, 96px) + 20px); }
 }
-/* The verdict card's home clears the bar at EVERY width, not just on
-   phones.  Desktop looks safe by inspection — the card is 400 px wide on
-   the left and the bar centres in its band — but they do share the lane
-   at ≤1280 px (bar left edge 228 at 1280, 100 at 1025), and there the
-   card's 110 px home put its top at y=192 against a bar bottom of
-   exactly 192.  Zero clearance: the bar grows ~21 px whenever
-   #tc-forecast-status is in flight, and the card is z70 against the
-   bar's z60, so it would have painted over the speed buttons for the
-   duration of every forecast fetch.  max() keeps the 110 px home wherever
-   the bar is short enough not to matter.
-
-   `#app #ev-verdict-card` is 0,2,0,0 against the card sheet's 0,0,1,0, so
-   it wins regardless of cascade order — js/verdict-card.js injects that
-   sheet at MOUNT time and would otherwise beat a page-level rule on
-   order, the same ordering documented for the storm-watch sheet.
-   Dragging still overrides both: makePanelDraggable writes inline. */
-#app #ev-verdict-card { top: max(110px, calc(var(--ev-timebar-h, 96px) + 20px)); }
+/* On a phone the verdict card stands under the clock. Wider than that the left
+   column places it (js/ev-left-dock.js). `#app #ev-verdict-card` outranks the
+   sheet js/verdict-card.js injects at mount time; a drag writes inline. */
+@media (max-width: 768px) {
+    #app #ev-verdict-card { top: calc(var(--ev-timebar-h, 44px) + 20px); }
+}
 /* Storm Watch homes at top:130px from js/storm-watch-panel.js's injected
    sheet — beside the card in solo mode, top-left with the card off.  It is
    the one panel here that does NOT live inside #app: it mounts on <body>,
@@ -3005,7 +3038,7 @@ body.theme-light #layer-feedback[data-kind="error"] { background:#fff0f1; color:
    a bottom sheet (top:auto) this would otherwise override back into a
    floating column. */
 @media (min-width: 641px) {
-    body #storm-watch-panel { top: max(130px, calc(var(--ev-timebar-bottom, 192px) + 10px)); }
+    body #storm-watch-panel { top: calc(var(--ev-timebar-bottom, 130px) + 10px); }
 }
 /* The cookie-consent banner (js/cookie-consent.js, fixed bottom:0, z 9000)
    sat ON TOP of the phone toolbar, so a first visit could reach none of
@@ -3449,11 +3482,11 @@ import './js/telemetry.js';
     <!-- Layer controls -->
     <a href="space-weather.html" class="cv-btn" id="btn-sw" title="Live Space Weather Data" style="bottom:16px;right:12px;">⚡ Weather</a>
 
-    <div id="layer-panel">
+    <div id="layer-panel" class="panel-minimized">
         <div class="panel-header" data-minimize="layer-panel">
             <h3>Layers</h3>
             <div class="panel-actions">
-                <button class="panel-btn" data-minimize-btn="layer-panel" title="Minimise">▾</button>
+                <button class="panel-btn" data-minimize-btn="layer-panel" title="Expand">▸</button>
                 <button class="panel-btn panel-close" data-close="layer-panel" title="Close">✕</button>
             </div>
         </div>
@@ -3484,6 +3517,10 @@ import './js/telemetry.js';
                         <option value="">Go to a region…</option>
                     </select>
                 </label>
+                <div id="ev-look" role="group" aria-label="Look">
+                    <button type="button" data-look="space" title="Earth as it looks from space: today's satellite clouds, the atmosphere and city lights">From space</button>
+                    <button type="button" data-look="map" title="The weather map: adds wind, isobars and city names to click">Weather map</button>
+                </div>
                 <div id="ev-cam-mode" role="group" aria-label="Camera">
                     <button type="button" data-mode="orbit" aria-pressed="true" title="Orbit the globe (Esc)">Orbit</button>
                     <button type="button" data-mode="map" aria-pressed="false" title="Look straight down: drag to pan, wheel to zoom toward the pointer. Two wheel pushes at the closest orbit also land here.">Map</button>
@@ -3538,7 +3575,7 @@ import './js/telemetry.js';
 
                 <label class="lyr-featured-row" for="feat-lyr-wind"
                        title="Animated streaming particles showing live global wind direction and speed (Open-Meteo, ~hourly).">
-                    <input type="checkbox" id="feat-lyr-wind" data-mirror="lyr-wind" checked>
+                    <input type="checkbox" id="feat-lyr-wind" data-mirror="lyr-wind">
                     <span class="lyr-featured-text">
                         <span class="lyr-featured-name">
                             <span class="lyr-featured-icon">🌬️</span>Wind Currents
@@ -3636,7 +3673,7 @@ import './js/telemetry.js';
 
                 <label class="lyr-featured-row" for="feat-lyr-cities"
                        title="~270 major world cities as glowing dots — size scales with metro population, gold = 10 M+, cyan = 4 M+. Hover for name + population; click any dot to set it as your location (the EarthView card, beacon, and sun/ISS stats all follow).">
-                    <input type="checkbox" id="feat-lyr-cities" data-mirror="lyr-cities" checked>
+                    <input type="checkbox" id="feat-lyr-cities" data-mirror="lyr-cities">
                     <span class="lyr-featured-text">
                         <span class="lyr-featured-name">
                             <span class="lyr-featured-icon">🏙️</span>Major Cities
@@ -3655,7 +3692,7 @@ import './js/telemetry.js';
                 <div class="lyr"><input type="checkbox" id="lyr-clouds" checked><span class="lyr-status" data-layer="clouds" title="waiting"></span><label for="lyr-clouds">Cloud Cover</label><label class="lyr-rd" for="rd-clouds" title="Show cloud cover (%) on cursor hover"><input type="checkbox" id="rd-clouds"><span class="lyr-rd-badge">#</span></label></div>
                 <div class="lyr" title="Rain and snow falling out of the clouds, from the weather frame at the slider's instant. Each shaft hangs from the cloud base (the lifting condensation level from 2 m temperature and humidity), leans with the wind (snow, falling slower, leans further), and ends where its median drop has evaporated: at the ground, or above it as VIRGA in dry air. Phase from the wet-bulb temperature: grey-blue rain, white snow. Derived physics on 5° fields — the cell-and-streak texture is invented (amount kept). With 3-D clouds the shafts hang from the cloud base; where this device draws flat cloud layers instead (software rendering, phones) they leave the drawn layer and evaporate from the cloud base below it."><input type="checkbox" id="lyr-shafts" checked><span class="lyr-status" data-layer="shafts" title="waiting"></span><label for="lyr-shafts">Rain shafts (3D)</label></div>
                 <div class="lyr" title="Disable procedural fill — show only measured cloud cover, with hatched no-data regions where the satellite mosaic didn't see (poles, between-disc gaps)."><input type="checkbox" id="lyr-research-mode"><label for="lyr-research-mode">Research Mode (measured-only)</label></div>
-                <div class="lyr"><input type="checkbox" id="lyr-atm"><label for="lyr-atm">Atmosphere</label></div>
+                <div class="lyr"><input type="checkbox" id="lyr-atm" checked><label for="lyr-atm">Atmosphere</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-aurora"><span class="lyr-status" data-layer="aurora" title="waiting for SWPC"></span><label for="lyr-aurora">Aurora</label><span class="lyr-src" id="lyr-aurora-src" title="Where the oval is drawn from">oval: —</span><label class="lyr-rd" for="rd-aurora" title="Show NOAA's aurora probability (%) on cursor hover"><input type="checkbox" id="rd-aurora" checked><span class="lyr-rd-badge">#</span></label></div>
                 <div class="lyr-aurora-detail" id="lyr-aurora-detail" hidden><label class="lyr-ad-iso" title="Contours of NOAA's probability of visible aurora, drawn on the ground at the 1° grid's own resolution"><input type="checkbox" id="lyr-aurora-iso" checked> Contours</label><span class="lyr-ad-key" aria-label="contour key"><i style="--c:#9fd8ff"></i>10 %<i style="--c:#ffd166"></i>30 %<i style="--c:#ff5c8a"></i>50 %</span><div class="lyr-ad-stats" id="lyr-aurora-stats"></div></div>
                 <div class="lyr" title="City lights as seen from orbit: emitted light, switched on after civil twilight (Sun 6° below the horizon)."><input type="checkbox" id="lyr-lights" checked><label for="lyr-lights">City Lights</label></div>
@@ -3761,7 +3798,7 @@ import './js/telemetry.js';
                 <div class="lyr-grid">
                     <div class="lyr" title="Official active NOAA/NWS tsunami Warning, Advisory, Watch, and Information Statement products. Live-only: the markers hide when the timeline is away from now so current warnings are never shown as historical."><input type="checkbox" id="lyr-tsunami-alerts"><span class="lyr-status" data-layer="tsunami-alerts" title="waiting for the shared NWS feed"></span><label for="lyr-tsunami-alerts">Tsunami Alerts</label><span class="lyr-count" id="tsunami-alerts-count">off</span></div>
                     <div class="lyr" title="NOAA NDBC Deep-ocean Assessment and Reporting of Tsunamis stations. Click a magenta marker for water-column observations centered on the EarthView timeline time. Sensor activity is not itself a tsunami warning."><input type="checkbox" id="lyr-dart"><span class="lyr-status" data-layer="ocean-dart" title="off — enable to load"></span><label for="lyr-dart">DART Tsunameters</label><span class="lyr-count" id="ocean-dart-count">off</span></div>
-                    <div class="lyr" title="NASA/JPL MUR daily sea-surface temperature observation."><input type="checkbox" id="lyr-obs-sst" checked><span class="lyr-status" data-layer="sst" title="waiting"></span><label for="lyr-obs-sst">Sea Surface Temperature</label></div>
+                    <div class="lyr" title="NASA/JPL MUR daily sea-surface temperature observation."><input type="checkbox" id="lyr-obs-sst"><span class="lyr-status" data-layer="sst" title="waiting"></span><label for="lyr-obs-sst">Sea Surface Temperature</label></div>
                     <div class="lyr" title="Animated major-current climatology; this is a reference field, not a live current observation."><input type="checkbox" id="lyr-ocean-currents"><span class="lyr-status" data-layer="ocean-currents" title="climatological surface currents"></span><label for="lyr-ocean-currents">Ocean Currents</label></div>
                     <div class="lyr" title="NOAA CO-OPS U.S. tidal water-level stations. Toggle on, then click a cyan marker for observed water level, predicted tide, residual, and next high/low."><input type="checkbox" id="lyr-tide-gauges"><span class="lyr-status" data-layer="ocean-tides" title="off — enable to load"></span><label for="lyr-tide-gauges">Tide Gauges (U.S.)</label><span class="lyr-count" id="ocean-tides-count">off</span></div>
                     <div class="lyr" title="NOAA NDBC stations reporting live wave, water-temperature, or tide measurements. Toggle on, then click a gold marker for current observations."><input type="checkbox" id="lyr-ocean-buoys"><span class="lyr-status" data-layer="ocean-buoys" title="off — enable to load"></span><label for="lyr-ocean-buoys">Ocean Buoys</label><span class="lyr-count" id="ocean-buoys-count">off</span></div>
@@ -3777,7 +3814,7 @@ import './js/telemetry.js';
             <div class="lyr-section-body"><div class="lyr-grid">
                 <div class="lyr"><input type="checkbox" id="lyr-weather"><span class="lyr-status" data-layer="weather-temp" title="waiting"></span><label for="lyr-weather">Weather (temp)</label><label class="lyr-rd" for="rd-temp" title="Show temperature (°C) on cursor hover"><input type="checkbox" id="rd-temp"><span class="lyr-rd-badge">#</span></label></div>
                 <div class="lyr" title="Ray-marched 3-D temperature volume: surface 2 m + real 850/500 hPa anchors (Open-Meteo pressure levels), lapse-extrapolated to the tropopause. The bright sheet is the 0 °C freezing level. Vertical scale exaggerated for visibility; temperatures are real. Scrub the timeline — the next 24 h evolve via the in-browser multi-level advection model (each level advected by its own steering wind), blending into NWP out to +72 h."><input type="checkbox" id="lyr-tempvol"><span class="lyr-status" data-layer="tempvol" title="waiting"></span><label for="lyr-tempvol">Temp Volume (3D)</label></div>
-                <div class="lyr"><input type="checkbox" id="lyr-wind"    checked><span class="lyr-status" data-layer="wind" title="waiting"></span><label for="lyr-wind">Wind Particles</label><label class="lyr-rd" for="rd-wind" title="Show surface wind (10 m, m/s + km/h + bearing) on cursor hover"><input type="checkbox" id="rd-wind"><span class="lyr-rd-badge">#</span></label></div>
+                <div class="lyr"><input type="checkbox" id="lyr-wind"><span class="lyr-status" data-layer="wind" title="waiting"></span><label for="lyr-wind">Wind Particles</label><label class="lyr-rd" for="rd-wind" title="Show surface wind (10 m, m/s + km/h + bearing) on cursor hover"><input type="checkbox" id="rd-wind"><span class="lyr-rd-badge">#</span></label></div>
                 <div class="lyr" title="850 hPa winds (~1.5 km) — the boundary-layer steering flow that carries low cloud decks. Real Open-Meteo pressure-level data on the 5° grid, same feed the multi-level advection model steers with. Rendered as particle trails on its own shell above the surface streaks.">
                     <input type="checkbox" id="lyr-wind-850"><span class="lyr-status" data-layer="wind-850" title="waiting"></span><label for="lyr-wind-850">Wind 850 hPa</label>
                 </div>
@@ -3787,7 +3824,7 @@ import './js/telemetry.js';
                 <div class="lyr" title="Real 250 hPa winds (~10.4 km) — the actual polar/subtropical jet stream from Open-Meteo pressure levels, replacing the old &gt;18 m/s surface-wind proxy. Long fast trails on the highest wind shell; the wx-panel 'Jet peak' row reads this level.">
                     <input type="checkbox" id="lyr-jet"><span class="lyr-status" data-layer="jet" title="waiting"></span><label for="lyr-jet">Jet Stream (250 hPa)</label>
                 </div>
-                <div class="lyr"><input type="checkbox" id="lyr-isobars" checked><span class="lyr-status" data-layer="isobars" title="waiting"></span><label for="lyr-isobars">Isobars</label><label class="lyr-rd" for="rd-pressure" title="Show mean sea-level pressure (MSLP, hPa) on cursor hover"><input type="checkbox" id="rd-pressure"><span class="lyr-rd-badge">#</span></label></div>
+                <div class="lyr"><input type="checkbox" id="lyr-isobars"><span class="lyr-status" data-layer="isobars" title="waiting"></span><label for="lyr-isobars">Isobars</label><label class="lyr-rd" for="rd-pressure" title="Show mean sea-level pressure (MSLP, hPa) on cursor hover"><input type="checkbox" id="rd-pressure"><span class="lyr-rd-badge">#</span></label></div>
                 <div class="lyr" title="Synoptic fronts detected from the temperature gradient and wind. Blue = cold front (cold air advancing into warm), red = warm front (warm air advancing into cold), grey = stationary. Mid-latitudes only (|lat| < 75°)."><input type="checkbox" id="lyr-fronts"><span class="lyr-status" data-layer="fronts" title="waiting"></span><label for="lyr-fronts">Fronts</label></div>
                 <div class="lyr" title="Column probe — click anywhere on the globe to pin a vertical-profile card for that point: wind at 10 m / 850 / 500 / 250 hPa, temperatures, cloud decks + estimated cloud-top height (IR), CAPE, and 850→500 shear. Every value is assembled from buffers already on this page (no new fetches), with per-source data ages in the footer."><input type="checkbox" id="lyr-probe"><label for="lyr-probe">Column Probe (click globe)</label></div>
                 <div class="lyr" title="Rain odds for a whole WEEK, 1 to 4 weeks out, at 11,659 long-record rain gauges: the NOAA GEFS ensemble's weekly total against that gauge's own 2016–2024 normal, through the calibration measured on 20 years of reforecasts (the same odds as the Rain odds card). Blue = odds tilt wetter, amber = drier, pale = near normal; small grey = no call (the odds are too weak to lead with — weeks 3–4 never earn one). Follows the time slider's week. Gauges only: between them nothing is filled in. ~280 KB, loaded on first enable."><input type="checkbox" id="lyr-rain"><span class="lyr-status" data-layer="rain" title="off — enable to load"></span><label for="lyr-rain">Rain odds (weeks)</label>
@@ -3984,7 +4021,7 @@ import './js/telemetry.js';
             <div class="lyr-section-body"><div class="lyr-grid">
                 <div class="lyr"><input type="checkbox" id="lyr-rotate"  checked><label for="lyr-rotate">Auto-rotate</label></div>
                 <div class="lyr"><input type="checkbox" id="lyr-iss"><label for="lyr-iss">ISS Tracker</label></div>
-                <div class="lyr" title="~270 major world cities as glowing, clickable dots. Click one to set it as your location."><input type="checkbox" id="lyr-cities" checked><label for="lyr-cities">Major Cities</label></div>
+                <div class="lyr" title="~270 major world cities as glowing, clickable dots. Click one to set it as your location."><input type="checkbox" id="lyr-cities"><label for="lyr-cities">Major Cities</label></div>
             </div></div>
         </div>
     </div>
@@ -4340,7 +4377,7 @@ import './js/telemetry.js';
     </div>
 
     <!-- Weather analysis panel -->
-    <div id="wx-panel">
+    <div id="wx-panel" class="panel-minimized">
         <div class="panel-header" data-minimize="wx-panel">
             <h3><span id="wx-status-dot" class="offline"></span>Weather Analysis</h3>
             <div class="panel-actions">
@@ -4630,7 +4667,9 @@ import './js/telemetry.js';
          card, on-globe solar markers, AND (via WeatherFrameResolver)
          24-hour wind/temp/cloud replay.  Press Space to toggle
          play/pause; N snaps back to real time. -->
-    <div id="time-controls">
+    <!-- Opens as a pill with only the date and time (#tc-toggle, also a click on
+         the clock); the reader's own choice is remembered. -->
+    <div id="time-controls" class="tc-min">
         <!-- Replay slider: -1440..0 minutes from now, 1-min step. The
              resolver listens via animate()'s tick; the input handler
              writes simTimeMs so satellites + sun + weather all replay
@@ -4704,6 +4743,8 @@ import './js/telemetry.js';
                 <span class="tc-time"   id="tc-time-utc">—</span>
                 <span class="tc-offset" id="tc-time-offset">now</span>
             </span>
+            <button class="tc-btn" id="tc-toggle" type="button" aria-expanded="false" aria-controls="time-controls"
+                    aria-label="Open the timeline" title="Open the timeline: a week back, two weeks ahead">▾</button>
         </div>
         <!-- Forecast-loading indicator. Shown when WeatherForecastFeed is
              fetching a hour-batch (start event) and hidden on end event.
@@ -4857,7 +4898,7 @@ import { cloudTopHeightKm } from './js/cloud-mosaic-core.js';
 import * as AtmoScale from './js/atmo-scale.js';
 import { createVolumeUniforms, createVolumeMesh, marchLadder, writeFlowUniforms,
          VolumeCompositor, SAT_ADVECT_ALT_KM, createNeutralWindTexture } from './js/cloud-volume.js';
-import { PrecipShafts, gpuMassProfile, plantedWeatherTextures } from './js/precip-shafts.js';
+import { PrecipShafts, gpuMassProfile, plantedWeatherTextures, shaftRangeFade } from './js/precip-shafts.js';
 import { CloudShadowMap } from './js/cloud-shadow-map.js';
 import { EarthSkyPass } from './js/earth-sky-pass.js';
 import { cameraTarget as expoTarget, adaptGain as expoAdapt, appliedExposure as expoApplied, EXPOSURE as EXPO } from './js/earth-exposure.js';
@@ -4920,6 +4961,7 @@ import { StormWatchPanel } from './js/storm-watch-panel.js';
 import { ExtremesFeed, attachExtremesSection } from './js/extremes-watch.js';
 import { StormTrackOverlay } from './js/storm-track-overlay.js';
 import { extrapolateStormTrack, interpolateTrackAtHour } from './js/storm-forecast.js';
+import { mountLeftDock } from './js/ev-left-dock.js';
 import { makePanelDraggable, resetPanelPosition, makePanelResizable, resetPanelSize } from './js/draggable-panel.js';
 import { NWSAlerts, ALERT_COLORS, ALERT_CSS_COLORS, ALERT_PULSE_FREQ, SEVERITY_ORDER, classifyAlertEvent } from './js/nws-alerts.js';
 import { getAlertIconTexture, precomputeAlertIcons } from './js/alert-icons.js';
@@ -5224,7 +5266,7 @@ if (HDR_ON) {
 
 const scene  = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.001, 200);
-camera.position.set(0, 0.4, 3.0);
+camera.position.set(0, 0, 3.55);   // the whole planet in frame; aimed at the daylit side once the Sun is known
 
 // Dolly floor. Was 1.025 — "just above the whole translucent shell stack" —
 // back when the stack was a fixed 1.016/1.018/1.019/1.022 and flying into it
@@ -5245,10 +5287,9 @@ controls.dampingFactor = 0.06;
 controls.minDistance   = CAM_FLOOR;
 controls.maxDistance   = 10.0;
 controls.autoRotate      = true;
-// 1.5 → ~9°/s, ≈40 s per revolution at 60 fps. The previous 0.25 setting
-// produced ~1.5°/s, which on this heavy scene (often rendering at 30–45 fps)
-// dropped to <1°/s and read as "not rotating" — that's the bug users hit.
-controls.autoRotateSpeed = 1.5;
+// 1/100 of the old 1.5 (owner, 2026-12-27): ~0.09°/s at 60 fps, a turn in
+// about an hour — a planet drifting past, not a spinning ball.
+controls.autoRotateSpeed = 0.015;
 
 function onResize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -5443,6 +5484,19 @@ var _starMat = null;   // dimmed by day from inside the atmosphere (plan 4.1, _t
 // u_sun_dir uniform, so one source of truth drives both the Earth's
 // rotation and the terminator, with no per-frame drift between them.
 const SUN_EQ = sunDirectionEquatorial(julianDay(new Date()));
+// Open on the planet's DAYLIT face, 40° east of the point under the Sun, so
+// the evening terminator and its city lights cross the right-hand side. The
+// old fixed start direction was a fixed place among the stars: it faced
+// daylight in December and the night side in June. A ?at= / ?region= link or
+// a saved view still wins — they move the camera later.
+{
+    const east = Math.atan2(-SUN_EQ.z, SUN_EQ.x) + 40 * Math.PI / 180, up = 14 * Math.PI / 180;
+    // On a tall screen the width is the short side: stand back until it fits.
+    const halfW = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect));
+    const d = Math.max(camera.position.length(), 1 / Math.sin(0.86 * halfW));
+    camera.position.set(Math.cos(up) * Math.cos(east), Math.sin(up), -Math.cos(up) * Math.sin(east)).multiplyScalar(d);
+    controls.update();
+}
 
 // The Earth mesh's Y-axis is the geographic north pole. When the
 // "Planet rotation" toggle in the SW panel is ON, animate() sets
@@ -6933,7 +6987,7 @@ const _weatherOverlays = {
 for (const ov of Object.values(_weatherOverlays)) earthMesh.add(ov.mesh);
 
 // Live cloud imagery is delivered by SatelliteFeed below — it polls a
-// GOES-East / GOES-West / Himawari / Meteosat geostationary mosaic with
+// GOES-East / GOES-West / Himawari geostationary mosaic with
 // MODIS polar fill every 10 minutes (see js/satellite-feed.js → cloud-imagery.js)
 // and dispatches `satellite-update` events that the provenance overlay
 // listens to. Procedural clouds render immediately so the globe never goes
@@ -7166,6 +7220,8 @@ function _openMobilePanel(id) {
     const panel = document.getElementById(id);
     if (!panel) return;
     _publishSheetBottom();      // the toolbar may have moved since boot
+    // The desktop fold means nothing in a sheet that was just asked for.
+    panel.classList.remove('panel-minimized');
     panel.classList.add('panel-open');
     _backdrop.style.display = 'block';
     document.querySelector(`.mtb-btn[data-panel="${id}"]`)?.classList.add('active');
@@ -7323,6 +7379,22 @@ document.addEventListener('click', e => {
 // screen as soon as the first storm-update lands (see the block below
 // `window._stormTrackOverlay`). Its minimise state is restored here like
 // every other panel's.
+// LAYOUT 2 (2026-12-27): the left column, everything folded, the clock as a
+// pill. Positions and folds remembered under the old layout would put the
+// panels back where they were, so they are dropped ONCE; whatever the reader
+// does from here on is remembered as before.
+try {
+    if (localStorage.getItem('ev-layout') !== '2') {
+        for (const id of ['layer-panel', 'info-panel', 'wx-panel', 'loc-panel', 'storm-watch-panel', 'ev-verdict-card']) {
+            localStorage.removeItem('earth-panel-min-' + id);
+            localStorage.removeItem('earth-panel-pos-' + id);
+        }
+        localStorage.removeItem('ev_verdict_collapsed');
+        localStorage.setItem('ev-layout', '2');
+    }
+} catch {}
+document.getElementById('storm-watch-panel')?.classList.add('panel-minimized');
+
 // Restore minimized states on load. Each panel can have an HTML default
 // (e.g. info-panel ships minimized so first-time visitors see the globe);
 // localStorage overrides the default in either direction once the user
@@ -7363,6 +7435,47 @@ document.addEventListener('click', e => {
     const panel = document.getElementById(id);
     if (panel) makePanelDraggable(panel, { raiseOnGrab: true });
 });
+
+// The left column places every panel that has not been dragged away.
+{
+    const folded = (el) => el.classList.contains('panel-minimized');
+    const isOpen = (el) => !folded(el);
+    window.__evDock = mountLeftDock({
+        app: document.getElementById('app'),
+        items: [
+            { id: 'hud', isOpen: () => false },
+            { id: 'layer-panel', isOpen },
+            { id: 'ev-verdict-card', isOpen: (el) => !el.classList.contains('ev-collapsed'),
+              face: (el) => el.querySelector('.ev-verdict-pill') },
+            { id: 'loc-panel', isOpen },
+            { id: 'storm-watch-panel', isOpen },
+            { id: 'info-panel', isOpen },
+            { id: 'wx-panel', isOpen },
+        ],
+    });
+}
+
+// The clock pill ⇄ the whole timeline.
+{
+    const bar = document.getElementById('time-controls'), btn = document.getElementById('tc-toggle');
+    const KEY = 'ev-timebar-open';
+    const set = (open) => {
+        bar.classList.toggle('tc-min', !open);
+        btn.textContent = open ? '▴' : '▾';
+        btn.setAttribute('aria-expanded', String(open));
+        btn.setAttribute('aria-label', open ? 'Fold the timeline' : 'Open the timeline');
+        btn.title = open ? 'Fold the timeline to the clock' : 'Open the timeline: a week back, two weeks ahead';
+    };
+    let open = false;
+    try { open = localStorage.getItem(KEY) === '1'; } catch {}
+    set(open);
+    bar.addEventListener('click', (e) => {
+        const folded = bar.classList.contains('tc-min');
+        if (!folded && !e.target.closest('#tc-toggle')) return;
+        set(folded);
+        try { localStorage.setItem(KEY, folded ? '1' : '0'); } catch {}
+    });
+}
 
 // Resize persistence — only the wx-panel currently advertises CSS
 // `resize:both` because it's the densest panel and the one users
@@ -8429,6 +8542,26 @@ window.addEventListener('storm-update', (ev) => {
             if (fc.checked !== canonical.checked) fc.checked = canonical.checked;
         });
     }
+}
+// The two looks. A look only sets these switches, through their own change
+// events; any switch moved by hand afterwards leaves neither look pressed.
+{
+    const LOOKS = {
+        space: { 'lyr-clouds': 1, 'lyr-atm': 1, 'lyr-lights': 1, 'lyr-wind': 0, 'lyr-isobars': 0, 'lyr-cities': 0, 'lyr-obs-sst': 0, 'lyr-weather': 0 },
+        map:   { 'lyr-clouds': 1, 'lyr-atm': 1, 'lyr-lights': 1, 'lyr-wind': 1, 'lyr-isobars': 1, 'lyr-cities': 1, 'lyr-obs-sst': 0, 'lyr-weather': 0 },
+    };
+    const btns = [...document.querySelectorAll('#ev-look [data-look]')];
+    const box = (id) => document.getElementById(id);
+    const sync = () => btns.forEach((b) => b.setAttribute('aria-pressed',
+        String(Object.entries(LOOKS[b.dataset.look]).every(([id, on]) => !!box(id)?.checked === !!on))));
+    for (const b of btns) b.addEventListener('click', () => {
+        for (const [id, on] of Object.entries(LOOKS[b.dataset.look])) {
+            const el = box(id);
+            if (el && el.checked !== !!on) { el.checked = !!on; el.dispatchEvent(new Event('change', { bubbles: true })); }
+        }
+    });
+    document.getElementById('layer-panel').addEventListener('change', sync);
+    sync();
 }
 document.getElementById('lyr-rotate').addEventListener('change', e => {
     controls.autoRotate = e.target.checked;
@@ -13967,6 +14100,13 @@ function _windUpliftSample(lat, lon) {
 }
 windParticles.setUpliftSampler(_windUpliftSample);
 
+// 2 m temperature (K) for the infrared cloud decode: a cold pixel is a cloud
+// only where the ground is warmer (js/ir-brightness.js).
+const _satSurfaceTmp = new Float32Array(4);
+const _satSurfaceK = (lat, lon) =>
+    _lastWeatherBuf && _sampleRGBA4(_lastWeatherBuf, lat, lon, _satSurfaceTmp)
+        ? _satSurfaceTmp[0] * 110 - 60 + 273.15 : null;
+
 document.addEventListener('weather-update', e => {
     const { weatherBuffer, windBuffer, cloudBuffer, meta } = e.detail;
     updateWeatherTextures(weatherBuffer, windBuffer, cloudBuffer);
@@ -14001,6 +14141,7 @@ document.addEventListener('weather-update', e => {
     _lastWeatherBuf = weatherBuffer;
     _lastCloudBuf   = cloudBuffer;
     _lastWeatherSynthetic = !!meta?.demo;
+    if (!_lastWeatherSynthetic) satFeed.setSurfaceTemperature(_satSurfaceK);
 
     // Lift the "no data yet" guard on the derived weather overlays
     // (humidity / precip-rate / mist). Skip when the feed flags itself
@@ -14147,7 +14288,7 @@ function renderSatelliteProvenance(detail) {
         ? ` · cov ${(diag.composite.coverage * 100).toFixed(0)}%`
         : '';
     const headline = detail.mosaic
-        ? `mosaic · ${regions.length}/4 sat${diag?.polar ? '+polar' : ''} · ${whenStr}${covStr}`
+        ? `mosaic · ${regions.length}/3 sat${diag?.polar ? '+polar' : ''} · ${whenStr}${covStr}`
         : `${detail.source ?? 'satellite'} · ${whenStr}${covStr}`;
     el.textContent = headline;
 
@@ -17539,6 +17680,7 @@ function _animateFrame() {
             simSec:   (simTimeMs - _cloudEpochMs) / 1000,
             decalMode: _shaftDecalMode(),
             decalBend: cloudU.u_decal_bend.value,
+            fade:     shaftRangeFade(camera.position.length()),
         });
     }
 
@@ -18152,7 +18294,7 @@ function _gmPlace() {
     const a = app.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
     const top = a.bottom - 46 - h - 8, bottom = a.bottom - 38;
     const rects = [];
-    for (const sel of ['#ev-verdict-card', '#storm-watch-panel', '#loc-panel', '#hud', '#wx-panel']) {
+    for (const sel of ['#ev-verdict-card', '#storm-watch-panel', '#loc-panel', '#hud', '#wx-panel', '#layer-panel', '#info-panel']) {
         let p = document.querySelector(sel);
         if (p?.classList.contains('ev-collapsed')) p = p.querySelector('.ev-verdict-pill');
         const r = p?.getBoundingClientRect();

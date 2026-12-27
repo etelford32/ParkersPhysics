@@ -26,11 +26,13 @@
  *      0.4–2.0 km étage, which the "tracks the LCL" probe must reject.
  */
 import { test, expect } from '@playwright/test';
+import { rememberOpen } from './helpers/earth-panels.mjs';
 
 async function boot(page) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route(/open-meteo\.com|api\/donki|swpc\.noaa|services\.swpc/, (r) => r.abort());
+    await rememberOpen(page, { layers: true });
     await page.goto('/earth.html', { waitUntil: 'load' });
     await page.waitForFunction(() => !!window.__precipShafts && !!window.__evTestPose, null, { timeout: 90_000 });
     await page.evaluate(() => {

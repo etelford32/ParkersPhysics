@@ -570,10 +570,10 @@ export class VerdictCard {
         this._iss = { key: null, at: 0, passes: null };
         this._listeners = [];
         this._detailChip = null;     // open chip-detail graph id (session-only)
-        this._collapsed = false;
+        this._collapsed = true;      // opens as the pill; the reader's own choice is remembered
         this._dayView = null;        // full-screen day forecast (lazy)
         this._rain = null;           // RainOutlook (js/verdict-rain.js), imported after first paint
-        try { this._collapsed = localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { /* default open */ }
+        try { this._collapsed = localStorage.getItem(COLLAPSE_KEY) !== '0'; } catch { /* default: pill */ }
 
         ensureStyles();
         this._mount();

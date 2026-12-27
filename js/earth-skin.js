@@ -477,12 +477,12 @@ float cloudShadowShade(vec3 N_sphere) {
             vec4  clS  = texture2D(u_cloud_layers, uvS);
             vec4  satS = sampleSat(NcS);   // global frame + regional window
             // Low decks shade hardest; cirrus barely. The mosaic cloudiness
-            // reinforces where it saw cloud the model grid missed.
+            // replaces the model's guess where it looked (as in CLOUD_FRAG).
             float cover = clamp(clS.r * 0.55 + clS.g * 0.35 + clS.b * 0.15, 0.0, 1.0);
             // The mosaic's contribution rides its mode weight: with no
             // observation for this instant (weight 0) the model decks cast
             // at their own reduced strength, exactly as with no mosaic.
-            cover = max(cover, satS.r * 0.75 * u_sat_weight);
+            if (u_satellite_on > 0.5) cover = mix(cover, satS.r * 0.75, satS.a * u_sat_weight);
             float conf  = (u_satellite_on > 0.5) ? mix(0.65, satS.a, u_sat_weight) : 0.65;
             shade = cover * conf * smoothstep(0.03, 0.30, sunElev);
         }
@@ -1504,6 +1504,7 @@ void main() {
     // cloud-density change — don't quantize or threshold satData here.
     float satNoDataMask = 0.0;   // research-mode hatch flag (set below)
     vec4  satPix   = vec4(0.0);  // hoisted: the anvil pass below reuses it
+    float satTone  = 1.0;        // light and height on the observed tops (set below)
     float satCthKm = -1.0;       // IR cloud-top height, km; < 0 = no IR estimate
     if (u_satellite_on > 0.5) {
         // Sampled UPSTREAM by the frame's lead × the model wind (see
@@ -1526,46 +1527,49 @@ void main() {
         // the decal draws the model field alone.
         float satData  = sat.a * u_sat_weight;
         satPix         = vec4(sat.rgb, satData);
-        float satShape = smoothstep(0.18, 0.85, satCloud);
-        // Coverage-weighted blend: full satellite influence only where the
-        // alpha mask confirms the pixel is real observation.
-        float influence = satData * 0.82;
+        // OBSERVATION RULES WHERE IT LOOKED (2026-12-27). The red channel is a
+        // measured cover (temperature contrast with the ground, js/ir-
+        // brightness.js), so it REPLACES the model's decks in proportion to
+        // confidence. It used to be one voice of several (0.82 low, 0.6–0.8
+        // aloft), which laid 5° blobs of model cloud over every clear sky the
+        // satellite saw. Noise only breaks up PARTIAL cover, below a texel.
+        float satShape = smoothstep(0.02, 0.92, satCloud);
+        #define SAT_DETAIL(n) clamp(satShape + (n - 0.5) * 1.6 * satShape * (1.0 - satShape), 0.0, 1.0)
 
         // ── IR deck routing (Phase 2.5) ──────────────────────────────────
-        // The mosaic's B channel is the IR cloud-top height proxy (0 →
-        // ~300 K, 1 → ~195 K; keep the 26.85 − b·105 ramp in lockstep with
-        // IR_BT_WARM_K/IR_BT_COLD_K in cloud-mosaic-core.js). Decoded
-        // against 2 m temperature + a 6.5 K/km lapse it tells us WHICH deck
-        // the measured cover belongs to — so route it there, instead of
-        // painting all three decks with the same footprint. The old blend
-        // (the else branch, kept for pixels no IR disc saw) correlated the
-        // decks everywhere the satellite looked, which flattened the
-        // layered render exactly where the data is best: a real cirrus
-        // shield tripled into one white blob instead of reading as a veil
-        // above the model's low deck. Decks the observed top does NOT
-        // claim keep their Open-Meteo/procedural alpha — IR only sees the
-        // top, so the model remains the best guess underneath.
+        // The mosaic's B channel is the IR cloud-top temperature (0 → 300 K,
+        // 1 → 195 K; keep the 26.85 − b·105 ramp in lockstep with
+        // IR_BT_WARM_K/IR_BT_COLD_K in cloud-mosaic-core.js). Against 2 m
+        // temperature and a 6.5 K/km lapse it says WHICH deck the measured
+        // cover belongs to; the other two are clear as far as anyone saw.
+        // With no IR at the pixel the height is unknown and the cover is
+        // drawn on the low deck.
+        float wHigh = 0.0, wMid = 0.0;
         if (sat.b > 0.02) {
             float t2mC = sampleWeatherField(vUv).r * 110.0 - 60.0;
             float btC  = 26.85 - sat.b * 105.0;
             satCthKm   = clamp((t2mC - btC) / 6.5, 0.0, 18.0);
-            float wHigh = smoothstep(5.0, 8.5, satCthKm);
-            float wMid  = smoothstep(1.6, 4.2, satCthKm) * (1.0 - wHigh);
-            float wLow  = clamp(1.0 - wMid - wHigh, 0.0, 1.0);
-            float satLowT  = satShape * mix(0.85, 1.00, shapeLow);
-            float satMidT  = satShape * mix(0.60, 0.90, shapeMid);
-            float satHighT = satShape * mix(0.50, 0.80, shapeHigh);
-            alphaLow  = mix(alphaLow,  satLowT,  influence * wLow);
-            alphaMid  = mix(alphaMid,  satMidT,  0.72 * satData * wMid);
-            alphaHigh = mix(alphaHigh, satHighT, 0.80 * satData * wHigh);
-        } else {
-            // Legacy footprint blend — no IR estimate at this pixel (COT /
-            // GeoColor / truecolor fill), so vertical placement is unknown.
-            float satLow = satShape * mix(0.85, 1.0, shapeLow);
-            float satMid = satShape * mix(0.55, 0.85, shapeMid);
-            alphaLow  = mix(alphaLow,  satLow,           influence);
-            alphaMid  = mix(alphaMid,  satMid,           0.60 * satData);
-            alphaHigh = mix(alphaHigh, satShape * 0.35,  0.35 * satData);
+            wHigh = smoothstep(5.0, 8.5, satCthKm);
+            wMid  = smoothstep(1.6, 4.2, satCthKm) * (1.0 - wHigh);
+        }
+        float wLow = clamp(1.0 - wMid - wHigh, 0.0, 1.0);
+        alphaLow  = mix(alphaLow,  SAT_DETAIL(shapeLow)  * wLow,  satData);
+        alphaMid  = mix(alphaMid,  SAT_DETAIL(shapeMid)  * wMid,  satData);
+        alphaHigh = mix(alphaHigh, SAT_DETAIL(shapeHigh) * wHigh, satData);
+        // Light on the OBSERVED tops. The B channel is a height map of the
+        // cloud tops: slopes facing the Sun brighten, slopes behind a tower
+        // darken, and higher tops are whiter (a display tone — a storm is
+        // otherwise one flat white shape). The shell only ever spins about
+        // +Y, so east/north built from the world normal are the sample's own.
+        if (u_quality > 0.45 && sat.b > 0.02) {
+            vec3  eO = normalize(vec3(N_sphere.z, 0.0, -N_sphere.x) + vec3(1e-5, 0.0, 0.0));
+            vec3  nO = cross(N_sphere, eO);
+            vec3  eW = normalize(vec3(N.z, 0.0, -N.x) + vec3(1e-5, 0.0, 0.0));
+            vec3  nW = cross(N, eW);
+            float dE = SAT_TAP(u_satellite, normalize(nSat + eO * 0.006)).b - SAT_TAP(u_satellite, normalize(nSat - eO * 0.006)).b;
+            float dN = SAT_TAP(u_satellite, normalize(nSat + nO * 0.006)).b - SAT_TAP(u_satellite, normalize(nSat - nO * 0.006)).b;
+            float slope = -(dE * dot(u_sun_dir, eW) + dN * dot(u_sun_dir, nW));
+            satTone = mix(1.0, mix(0.80, 1.03, smoothstep(0.15, 0.75, sat.b)) * clamp(1.0 + slope * 2.2, 0.62, 1.16), satData);
         }
 
         // Research mode: outside the satellite's footprint (satData < 1) we
@@ -1584,10 +1588,13 @@ void main() {
     // a satellite-bright shield never bleaches into a solid white cutout.
     // Research mode renders the measured fields untouched — this is a
     // presentation curve, not data.
+    // So is observed cover: the curve is for the model's haze, and on a
+    // measurement it wipes out exactly the thin cloud that was measured.
     if (u_research_mode < 0.5) {
-        alphaLow  = alphaLow * alphaLow * (3.0 - 2.0 * alphaLow);
-        alphaMid  = alphaMid * alphaMid * (3.0 - 2.0 * alphaMid);
-        alphaHigh = min(alphaHigh, 0.80);
+        float curve = 1.0 - satPix.a;
+        alphaLow  = mix(alphaLow, alphaLow * alphaLow * (3.0 - 2.0 * alphaLow), curve);
+        alphaMid  = mix(alphaMid, alphaMid * alphaMid * (3.0 - 2.0 * alphaMid), curve);
+        alphaHigh = min(alphaHigh, mix(0.80, 0.94, satPix.a));
     }
 
 #ifdef SHELL_SPLIT
@@ -1616,7 +1623,7 @@ void main() {
     // stay alpha = data.
     if (satCthKm > 0.0 && u_research_mode < 0.5) {
         float tower = smoothstep(7.0, 13.0, satCthKm) * satPix.a;
-        alphaHigh   = clamp(alphaHigh * (1.0 + 0.9 * tower) + 0.12 * tower, 0.0, 0.80);
+        alphaHigh   = clamp(alphaHigh * (1.0 + 0.9 * tower), 0.0, 0.94);
     }
 #endif
 
@@ -1734,6 +1741,7 @@ void main() {
                              selfSh * relHigh, 1.0, forward, 1.35, 0.40,
                              vec3(0.70, 0.78, 0.94), vec3(0.86, 0.92, 1.00),
                              vec3(0.52, 0.60, 0.78), dayMixHigh);
+    colLow *= satTone; colMid *= satTone; colHigh *= satTone;
 
     // ── Precipitation: 3-D rain / snow shafts ────────────────────────────────
     // The old version drew fract() stripes in equirectangular UV: they

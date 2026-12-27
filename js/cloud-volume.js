@@ -255,10 +255,10 @@ vec4 satColumn(vec3 nObj, vec2 wind) {
     }
     if (u_sat_blend > 0.001) {
         vec3 nPrev = advectDir(nObj, wind, u_sat_prev_lead, SAT_WIND_GAIN);
-        vec4 prev  = texture2D(u_sat_prev, normalToUVMip(nPrev));
+        vec4 prev  = SAT_TAP(u_sat_prev, nPrev);
         if (prev.g > 0.001) {
             nPrev = advectDir(nObj, wind, u_sat_prev_lead + prev.g * SAT_AGE_S, SAT_WIND_GAIN);
-            prev  = texture2D(u_sat_prev, normalToUVMip(nPrev));
+            prev  = SAT_TAP(u_sat_prev, nPrev);
         }
         sat = mix(sat, prev, u_sat_blend);
     }
@@ -318,6 +318,8 @@ uniform float u_cloud_data_strength;
 uniform float u_lcl_base;           // 1 = low deck stands on the LCL, 0 = fixed deck (A/B, negative control)
 uniform float u_obs_base;           // 1 = an observed IR top below the LCL lowers the base, 0 = it only caps (A/B)
 ${INSET_GLSL_HELPERS}
+uniform float u_sat_lod;            // mip of the satellite frame one target pixel covers
+#define SAT_TAP(tex, n) texture2DLodEXT(tex, normalToUV(n), u_sat_lod)
 ${SAT_DETAIL_GLSL}
 uniform float u_density;            // global optical-depth scale (tuning knob)
 uniform int   u_steps;              // primary march steps
@@ -526,6 +528,7 @@ struct Column {
     float precip;
     float topKm;      // observed cloud-top height, < 0 when no IR estimate
     float conf;       // satellite observation confidence (× mode weight)
+    float tone;       // display: higher observed tops are whiter (CLOUD_FRAG satTone)
     vec2  wind;       // 10 m wind, m/s east/north — drives every advection
     float lowBaseKm;  // the low deck's base: the column's LCL (weather-derived.js)
     float lowTopKm;   //   …and its top, base + the deck's nominal depth
@@ -547,6 +550,7 @@ Column columnAt(vec3 nObj) {
     c.precip  = cl.a;
     c.topKm   = -1.0;
     c.conf    = 0.0;
+    c.tone    = 1.0;
     c.wind    = windAt(uv);
 
     // LOW DECK ON THE LCL. The base is the lifting condensation level from
@@ -568,14 +572,24 @@ Column columnAt(vec3 nObj) {
         // SAME function, so the base they hang from is the base drawn here).
         vec4 sat = satColumn(nObj, c.wind);
         c.conf   = sat.a;
-        float satShape = smoothstep(0.14, 0.86, sat.r);
-        // The mosaic is the dominant coverage signal where it actually saw
-        // the pixel; the feathered alpha keeps the handoff a gradient.
-        float infl = c.conf * 0.85;
-        c.covLow  = mix(c.covLow,  satShape,        infl);
-        c.covMid  = mix(c.covMid,  satShape * 0.85, infl * 0.8);
-        c.covHigh = mix(c.covHigh, satShape * 0.70, infl * 0.7);
+        float satShape = smoothstep(0.02, 0.92, sat.r);
         c.topKm   = satTopKm(sat, wx0.r * 110.0 - 60.0);
+        c.tone    = mix(1.0, mix(0.80, 1.03, smoothstep(0.15, 0.75, sat.b)), c.conf);
+        // OBSERVATION RULES WHERE IT LOOKED (lockstep with CLOUD_FRAG): the
+        // column is the measured cover up to the measured top, and the
+        // model's decks fade out with the confidence that says so. At 0.85 /
+        // 0.68 / 0.6 of a vote each, clear sky the satellite had seen was
+        // still painted with 5° blobs of model cloud.
+        // Thick cover fills the column under its top; thin cover is one deck
+        // (a veil of cirrus does not stand on two more decks of itself).
+        float wHigh = smoothstep(5.0, 8.5, c.topKm);
+        float wMid  = smoothstep(1.6, 4.2, c.topKm) * (1.0 - wHigh);
+        float wLow  = 1.0 - wMid - wHigh;
+        c.covLow  = mix(c.covLow,  satShape * mix(satShape, 1.0, wLow),         c.conf);
+        c.covMid  = mix(c.covMid,  satShape * mix(satShape, 1.0, wMid + wLow),  c.conf);
+        c.covHigh = mix(c.covHigh, satShape * mix(satShape, 1.0, wHigh),        c.conf);
+        // Rain in the model cannot raise a cloud where the sky was seen clear.
+        c.precip *= 1.0 - c.conf * (1.0 - smoothstep(0.05, 0.40, sat.r));
     }
     if (c.lclW > 0.0) {
         // AN OBSERVED TOP OUTRANKS THE LCL (weather-derived.js
@@ -763,13 +777,21 @@ float densityGeo(vec3 nObj, float altKm, Column col, bool cheap) {
     // Coverage-thresholded remap: as cov → 1 the threshold → 0 and the
     // column fills. Standard, and the reason clear cells read as truly clear.
     float d = clamp((shape - (1.0 - cov)) / max(cov, 0.001), 0.0, 1.0);
+    // OBSERVED COVER ALREADY HAS ITS SHAPE. The threshold above lets 290 km
+    // noise cells decide where cloud is — right for a 5° model fraction, wrong
+    // for a 20 km satellite pixel: it turned fronts and spiral bands into round
+    // puffs. There, density is the optical depth that hides cov of the ground
+    // (-ln(1-cov), ~5 per unit density through a deck), and noise only
+    // modulates it.
+    float dObs = -log(1.0 - min(cov, 0.985)) * 0.24 * clamp(1.0 + (shape - 0.5) * 3.0, 0.25, 1.9);
+    d = mix(d, clamp(dObs, 0.0, 1.0), col.conf);
     d *= grad;
     // Hard cut on the bottom of the density range. Densities of a few
     // thousandths contribute nothing individually but accumulate over ~48
     // steps into a uniform grey veil across the whole globe — the same haze
     // the decal shader's base-coverage floor produced, arriving by a
     // different route. Clear air has to integrate to exactly zero.
-    d = max(0.0, d - 0.035) * 1.036;
+    d = max(0.0, d - 0.035 * (1.0 - col.conf)) * 1.036;
 
     if (!cheap && d > 0.0) {
         // Edge erosion: high-frequency detail bites into the boundary only,
@@ -792,7 +814,8 @@ float densityGeo(vec3 nObj, float altKm, Column col, bool cheap) {
                 if (wB > 0.0) e += wB * 0.22 * worley3(qA * ${LOOK.billowB.toFixed(1)} + vec3(-4.2, 9.9, 2.7)) * (1.0 - 0.6 * veil);
                 if (wC > 0.0) e += wC * 0.16 * vnoise3(qA * ${LOOK.wispC.toFixed(1)} + vec3(3.3, -7.1, 5.5));
                 if (wD > 0.0) e += wD * 0.11 * vnoise3(qA * ${LOOK.wispD.toFixed(1)} + vec3(-8.8, 1.9, -2.4));
-                d = clamp(d - e * edge, 0.0, 1.0);
+                // Observed thin cloud is thinned by the detail, never deleted.
+                d = clamp(d - e * edge * mix(1.0, min(1.0, d * 1.6), col.conf), 0.0, 1.0);
             }
         } else {
             float det  = fbm3(qA * 4.3 + vec3(11.7, 3.1, 0.0), 2);
@@ -1039,7 +1062,7 @@ void main() {
             ambient *= clamp(sunEl * 1.6 + 0.36, 0.11, 1.0);
             if (u_look > 0.5) ambient = ambientC;
 
-            vec3 S = msScatter(lt, cosT, sunCol) * powder + ambient;
+            vec3 S = (msScatter(lt, cosT, sunCol) * powder + ambient) * col.tone;
             if (u_look > 0.5) {
                 // The air between the camera and this sample (excess over a
                 // vertical column: a cloud seen straight down is unchanged).
@@ -1129,6 +1152,7 @@ export function createVolumeUniforms(sunDir = new THREE.Vector3(1, 0, 0)) {
         u_night:        { value: null },
         u_city_lights:  { value: 0 },
         u_px_angle:     { value: 0.003 },
+        u_sat_lod:      { value: 0 },
     };
 }
 
@@ -1348,6 +1372,10 @@ export class VolumeCompositor {
         const uPx = this.mesh.material?.uniforms?.u_px_angle;
         if (uPx && camera.isPerspectiveCamera) {
             uPx.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / (h * (camera.zoom || 1));
+            // The satellite texel that pixel covers on the cloud deck below.
+            const lod = this.mesh.material.uniforms.u_sat_lod;
+            const texW = this.mesh.material.uniforms.u_satellite?.value?.image?.width;
+            if (lod) lod.value = texW > 1 ? Math.max(0, Math.log2(uPx.value * Math.max(0.01, camera.position.length() - 1) * texW / (2 * Math.PI))) : 0;
         }
 
         const prevTarget = renderer.getRenderTarget();

@@ -15,8 +15,8 @@
  *              with the REAL frame nearest the requested layer + time, and
  *              /api/weather/grid with the saved live grid, so the run is
  *              egress-free but every pixel is an observation.
- *   synthetic  neither of the above (the build sandbox). Banded IR + a
- *              transparent MODIS COT, encoded here.
+ *   synthetic  neither of the above (the build sandbox). Banded IR in
+ *              NASA's own colours, encoded here.
  *
  * Also carries a minimal PNG encoder / decoder (Node has no canvas; 60
  * lines beat a native dependency) and the disc statistics the live gate
@@ -26,6 +26,7 @@ import zlib from 'node:zlib';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ABI_IR, VIIRS_IR } from '../../js/ir-palette-data.js';
 
 export const ROOT        = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const FIXTURE_DIR = join(ROOT, 'tests', 'fixtures', 'clouds');
@@ -172,8 +173,20 @@ export function discRect(width, height, frac = 0.36) {
 // ── Synthetic stubs (the sandbox path) ──────────────────────────────────────
 // Banded IR (alternating overcast / clear stripes) so the mosaic carries
 // structure; MODIS COT transparent (observed-clear).
-export const SYNTHETIC_IR  = encodePng(64, 32, (i) => ((i >> 3) & 1) ? [235, 235, 235, 255] : [70, 70, 70, 255]);
-export const SYNTHETIC_COT = encodePng(64, 32, () => [0, 0, 0, 0]);
+/** The colour NASA paints a temperature with, in the table `kind` uses (js/ir-palette-data.js). */
+export function irPixel(kelvin, kind = 'ir') {
+    const t = kind === 'viirs' ? VIIRS_IR : ABI_IR;
+    let best = 0;
+    for (let o = 0; o < t.length; o += 4) if (Math.abs(t[o + 3] - kelvin) < Math.abs(t[best + 3] - kelvin)) best = o;
+    return [t[best], t[best + 1], t[best + 2], 255];
+}
+/** Bands of cold cloud top (220 K) and warm ground (292 K), as each product paints them. */
+const bands = (kind) => encodePng(64, 32, (i) => irPixel(((i >> 3) & 1) ? 220 : 292, kind));
+export const SYNTHETIC_IR    = bands('ir');
+export const SYNTHETIC_VIIRS = bands('viirs');
+export const SYNTHETIC_COT   = encodePng(64, 32, () => [0, 0, 0, 0]);
+/** What GIBS would answer for a layer id. */
+export const syntheticFrame = (layers) => /Cloud_Optical_Thickness/.test(layers) ? SYNTHETIC_COT : /BandI5/.test(layers) ? SYNTHETIC_VIIRS : SYNTHETIC_IR;
 
 // ── Source resolution ───────────────────────────────────────────────────────
 export function resolveCloudSource() {
@@ -226,7 +239,7 @@ export async function installCloudRoutes(page, source) {
             if (f) { body = readFileSync(join(FIXTURE_DIR, f.file)); served = f.file; }
             else   { log.push({ layers, time, at: Date.now(), served: 'miss' }); await route.fulfill({ status: 404, body: '' }); return; }
         } else {
-            body = /Cloud_Optical_Thickness/.test(layers) ? SYNTHETIC_COT : SYNTHETIC_IR;
+            body = syntheticFrame(layers);
         }
         log.push({ layers, time, at: Date.now(), served });
         await route.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body });

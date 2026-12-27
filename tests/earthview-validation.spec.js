@@ -479,7 +479,7 @@ test('regions: the picker lands in regional detail and the pick is the true poin
         'Picking a region frames it on screen, the camera lands in regional detail, the readout names the place, altitude and km per pixel, and the point under the cursor is the real one.',
         'the mesh UVs every pick read before this pass — they name the antipode');
     const page = await newPage(browser);
-    const errors = await boot(page, '', { clouds: false });
+    const errors = await boot(page, '', { clouds: false, open: { layers: true } });
     await dismissConsent(page);
     const r = regionById('us-great-plains-and-midwest');
     const far = await page.evaluate(() => window.__evLod().globeDetail);

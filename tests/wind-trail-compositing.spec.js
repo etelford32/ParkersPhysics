@@ -41,6 +41,8 @@ async function nightDiscStats(page, query) {
             const el = document.getElementById(id);
             if (el && el.checked) { el.checked = false; el.dispatchEvent(new Event('change', { bubbles: true })); }
         }
+        const wind = document.getElementById('lyr-wind');      // off at start since 2026-12-27
+        if (!wind.checked) { wind.checked = true; wind.dispatchEvent(new Event('change', { bubbles: true })); }
     }, OFF_LAYERS);
     await page.waitForTimeout(3000);   // let the particles spread
     // Globe view, night side (the sun the page itself lights with).
@@ -54,7 +56,7 @@ async function nightDiscStats(page, query) {
     const out = await page.evaluate(() => {
         const comp = window.__evTrailCompositor({ step: 3 });
         // The disc: the centre 55 % of the shorter side (globe radius ≈ 0.41 H at 3 R).
-        const cv = document.querySelector('canvas');
+        const cv = document.querySelector('#c');
         const W = cv.width, H = cv.height;
         const side = Math.floor(Math.min(W, H) * 0.55);
         const frame = window.__evFrameStats({ x: (W - side) >> 1, y: (H - side) >> 1, w: side, h: side });

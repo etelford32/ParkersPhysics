@@ -15,6 +15,7 @@
  *   · NEGATIVE CONTROL: no GEFS run ⇒ the card says so, draws no odds, and the lane is empty
  */
 import { test, expect } from '@playwright/test';
+import { rememberOpen } from './helpers/earth-panels.mjs';
 import { gefsFixture } from './fixtures/climalytix-mocks.mjs';
 
 const BOULDER = { lat: 40.015, lon: -105.271, city: 'Boulder', displayName: 'Boulder, CO' };
@@ -29,6 +30,7 @@ async function boot(page, { gefs = 'fresh' } = {}) {
         localStorage.setItem('pp_consent_v1', JSON.stringify({ strict: true, functional: true, analytics: false, ts: Date.now(), version: 1 }));
         localStorage.setItem('ppx_user_location', JSON.stringify(loc));
     }, BOULDER);
+    await rememberOpen(page, { card: true, timeline: true });
     // Everything external fails fast; only the archive answers.
     await page.route(/open-meteo\.com|api\/donki|swpc\.noaa|services\.swpc/, (r) => r.abort());
     await page.route('**/api/climalytix/nwp?*', (route) => {

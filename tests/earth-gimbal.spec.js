@@ -63,7 +63,7 @@ async function drag(page, from, dx, dy, { button = 'left', mods = [] } = {}) {
 }
 
 test('the Gimbal camera: pan, orbit, look, zoom, ground-to-sky, keys, lens and two fingers', async ({ page }) => {
-    const errors = await boot(page, '', { clouds: false });
+    const errors = await boot(page, '', { clouds: false, open: { layers: true } });
 
     // ── 1. it takes over the view as it is ──
     const before = await page.evaluate(() => window.__evCamera());

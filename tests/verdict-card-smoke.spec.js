@@ -23,6 +23,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { rememberOpen } from './helpers/earth-panels.mjs';
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -117,9 +118,9 @@ async function bootWithCard(page, url = '/earth.html') {
         localStorage.setItem('ppx_user_location', JSON.stringify({
             lat: 38.76, lon: -121.16, city: 'Granite Bay', displayName: 'Granite Bay, CA',
         }));
-        localStorage.removeItem('ev_verdict_collapsed');
         localStorage.removeItem('earth-panel-pos-ev-verdict-card');
     });
+    await rememberOpen(page, { card: true });
     await page.route('**/api.open-meteo.com/**', r => r.fulfill({ json: wxFixture(now) }));
     await page.route('**/air-quality-api.open-meteo.com/**', r => r.fulfill({ json: aqFixture(now) }));
     // Flux-rope 3-day outlook (Phase 4): the page fills a third sky row when

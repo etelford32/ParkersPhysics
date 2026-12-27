@@ -38,6 +38,10 @@
  *     because bottom:10px + ~72px tall overlaps a bottom:0 / 24px strip.
  *     That one the move simply fixes.
  *
+ * 2026-12-27: the bar moved to the UPPER RIGHT and opens FOLDED to a clock
+ * (#tc-toggle); #layer-panel moved to the left column. Each width is checked
+ * folded and then open. The panel collisions listed above are the history.
+ *
  * Every offset above derives from the bar's MEASURED height, published by
  * one ResizeObserver in earth.html next to the scrub wiring as
  * --ev-timebar-h (for the chrome inside #app) and --ev-timebar-bottom
@@ -91,6 +95,9 @@ async function railProbe(page) {
                      'loc-panel', 'storm-watch-panel'];
         const boxes = {};
         for (const id of ids) boxes[id] = box(document.getElementById(id));
+        // Folded, the card is an invisible box (pointer-events: none) round its pill.
+        const card = document.getElementById('ev-verdict-card');
+        if (card?.classList.contains('ev-collapsed')) boxes['ev-verdict-card'] = box(card.querySelector('.ev-verdict-pill'));
 
         const bar = boxes['time-controls'];
         const overlaps = [];
@@ -132,8 +139,14 @@ test.describe('EarthView time bar — top rail', () => {
             // the overlap check actually sees the card.
             await page.waitForSelector('#ev-verdict-card', { timeout: 30_000 });
 
+            const shut = await railProbe(page);
+            expect(shut.overlaps, 'the folded clock overlaps chrome').toEqual([]);
+            expect(shut.app.r - shut.boxes['time-controls'].r, 'the clock sits at the right').toBeLessThanOrEqual(20);
+            await page.locator('#tc-toggle').click();
+            await expect.poll(async () => { const q = await railProbe(page); return Math.abs(parseFloat(q.barVar) - q.boxes['time-controls'].h); }).toBeLessThanOrEqual(1);
             const p = await railProbe(page);
             const bar = p.boxes['time-controls'];
+            expect(bar.h, 'it opened').toBeGreaterThan(shut.boxes['time-controls'].h + 20);
 
             expect(bar, 'bar present').not.toBeNull();
             // Top rail: the bar starts within 20px of #app's top edge and
@@ -146,6 +159,11 @@ test.describe('EarthView time bar — top rail', () => {
 
             // Nothing on the rail overlaps anything else.
             expect(p.overlaps, 'bar overlaps chrome').toEqual([]);
+
+            // Nor with the 400 px EarthView card open beside it.
+            await page.locator('#ev-verdict-card .ev-verdict-pill').click();
+            await expect.poll(async () => (await railProbe(page)).boxes['ev-verdict-card'].w).toBeGreaterThan(300);
+            await expect.poll(async () => (await railProbe(page)).overlaps).toEqual([]);
 
             // The bar fits its band — never clipped by #app's overflow.
             expect(bar.x, 'bar left inside #app').toBeGreaterThanOrEqual(p.app.x);
@@ -162,6 +180,8 @@ test.describe('EarthView time bar — top rail', () => {
         await gotoEarth(page);
         await page.waitForSelector('#ev-verdict-card', { timeout: 30_000 });
 
+        await page.locator('#tc-toggle').click();
+        await expect.poll(async () => { const q = await railProbe(page); return Math.abs(parseFloat(q.barVar) - q.boxes['time-controls'].h); }).toBeLessThanOrEqual(1);
         const p = await railProbe(page);
         const bar = p.boxes['time-controls'];
         const card = p.boxes['ev-verdict-card'];
@@ -184,6 +204,8 @@ test.describe('EarthView time bar — top rail', () => {
         // bar wraps to 114px and reaches the 110px-home panels below.
         await page.setViewportSize({ width: 900, height: 800 });
         await gotoEarth(page, '?verdict=0');
+        await page.locator('#tc-toggle').click();
+        await expect.poll(async () => { const q = await railProbe(page); return Math.abs(parseFloat(q.barVar) - q.boxes['time-controls'].h); }).toBeLessThanOrEqual(1);
         const p = await railProbe(page);
         expect(p.boxes['hud'], 'hud renders on the opt-out path').not.toBeNull();
         expect(p.overlaps).toEqual([]);
@@ -194,6 +216,8 @@ test.describe('EarthView time bar — top rail', () => {
     test('?verdict=0 phone: the full-width #hud moves below the bar', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await gotoEarth(page, '?verdict=0');
+        await page.locator('#tc-toggle').click();
+        await expect.poll(async () => { const q = await railProbe(page); return Math.abs(parseFloat(q.barVar) - q.boxes['time-controls'].h); }).toBeLessThanOrEqual(1);
         const p = await railProbe(page);
         expect(p.boxes['hud']).not.toBeNull();
         expect(p.boxes['hud'].y)

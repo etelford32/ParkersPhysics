@@ -17,6 +17,7 @@
  */
 import { test, expect } from '@playwright/test';
 import zlib from 'node:zlib';
+import { irPixel } from './helpers/cloud-source.mjs';
 
 // ── Minimal PNG encoder (RGBA, no interlace) ────────────────────────────────
 // Node has no canvas; 30 lines of PNG spec beat a native dependency.
@@ -67,10 +68,9 @@ function encodePng(width, height, rgbaFn) {
 }
 
 // Synthetic products, small (browser rescales to the requested 2048×1024):
-// geostationary IR = uniformly overcast (bright, opaque); MODIS COT =
-// fully transparent (clear everywhere — exercises the observed-clear rule).
-const IR_PNG  = encodePng(64, 32, () => [235, 235, 235, 255]);
-const COT_PNG = encodePng(64, 32, () => [0, 0, 0, 0]);
+// storm top under every geostationary disc, warm sea in the polar passes.
+const IR_PNG    = encodePng(64, 32, () => irPixel(215));
+const VIIRS_PNG = encodePng(64, 32, () => irPixel(292, 'viirs'));
 
 test.use({
     launchOptions: {
@@ -86,7 +86,7 @@ test('cloud mosaic pipeline: stubbed GIBS → normalized texture + diag + teleme
         const layers = url.searchParams.get('LAYERS') ?? '';
         const time   = url.searchParams.get('TIME') ?? '';
         gibsRequests.push({ layers, time });
-        const body = /Cloud_Optical_Thickness/.test(layers) ? COT_PNG : IR_PNG;
+        const body = /BandI5/.test(layers) ? VIIRS_PNG : IR_PNG;
         await route.fulfill({
             status: 200,
             contentType: 'image/png',
@@ -125,18 +125,18 @@ test('cloud mosaic pipeline: stubbed GIBS → normalized texture + diag + teleme
     // Let the telemetry flush interval (5 s) fire at least once.
     await page.waitForTimeout(6_000);
 
-    // ── 1. Requests: timestamped snapshots, all four regions + polar ──────
+    // ── 1. Requests: timestamped snapshots, all three regions + the polar passes ──────
     const timestamped = gibsRequests.filter(r => r.time.includes('T'));
-    expect(timestamped.length).toBeGreaterThanOrEqual(4);
+    expect(timestamped.length).toBeGreaterThanOrEqual(3);
     const askedLayers = gibsRequests.map(r => r.layers).join('\n');
-    for (const needle of ['GOES-East', 'GOES-West', 'Himawari', 'Meteosat', 'Cloud_Optical_Thickness']) {
+    for (const needle of ['GOES-East', 'GOES-West', 'Himawari', 'VIIRS_NOAA20_Brightness_Temp_BandI5']) {
         expect(askedLayers).toContain(needle);
     }
 
     // ── 2. The event + texture the shader consumes ─────────────────────────
     const detail = await page.evaluate(() => window.__satDetails[0]);
     expect(detail.mosaic).toBe(true);
-    expect(detail.regions).toEqual(['GOES-East', 'GOES-West', 'Himawari', 'Meteosat']);
+    expect(detail.regions).toEqual(['GOES-East', 'GOES-West', 'Himawari']);
     expect(detail.flipY).toBe(false);          // v=0 ⇔ 90°N — the mirror-image regression guard
     expect(detail.colorSpace).toBe('');        // NoColorSpace: channels are linear fractions
     expect(detail.texW).toBe(2048);
@@ -145,17 +145,17 @@ test('cloud mosaic pipeline: stubbed GIBS → normalized texture + diag + teleme
     expect(ageMin).toBeGreaterThanOrEqual(0);
     expect(ageMin).toBeLessThan(120);
 
-    // ── 3. Diagnostics: coverage analysis sees four discs, no wedge gap ────
+    // ── 3. Diagnostics: coverage analysis sees three discs + polar passes, no wedge gap ────
     const diag = await page.evaluate(() => window.__cloudDiag);
     expect(diag.mode).toBe('mosaic');
-    expect(diag.regions.map(r => r.name).sort()).toEqual(['GOES-East', 'GOES-West', 'Himawari', 'Meteosat']);
+    expect(diag.regions.map(r => r.name).sort()).toEqual(['GOES-East', 'GOES-West', 'Himawari']);
     expect(diag.polar).toBeTruthy();
-    expect(diag.composite.coverage).toBeGreaterThan(0.9);   // discs + observed-clear COT fill
+    expect(diag.composite.coverage).toBeGreaterThan(0.9);   // discs + the polar passes
     expect(diag.composite.gapMaxDeg).toBeLessThan(15);      // the wedge detector stays quiet
     expect(diag.attempts.every(a => a.ok)).toBe(true);
 
     // ── 4. Provenance line in the wx panel ─────────────────────────────────
-    await expect(page.locator('#wx-sat')).toContainText('mosaic · 4/4');
+    await expect(page.locator('#wx-sat')).toContainText('mosaic · 3/3');
     await expect(page.locator('#wx-sat')).toContainText('cov');
 
     // ── 5. Telemetry event shipped ─────────────────────────────────────────
