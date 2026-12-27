@@ -3490,10 +3490,12 @@ const CATALOG = [
         isIntergalactic: true,
         temp: 0, spectral: 'SMBH',
         color: 0x000000, glowColor: 0xff4400, size: 3.5,
-        desc: 'One of the most massive black holes known — about 40 billion M☉ on the newest measurement, 66 billion on an older one. A hyperluminous quasar at redshift z=2.219, meaning its light left when the universe was only ~3 billion years old. Powered an AGN so bright it was originally catalogued as a star.',
+        desc: 'One of the most massive black holes known — ~40.7 billion M☉, or 66 billion on an older calibration of the same measurement. A hyperluminous quasar at redshift z=2.219, meaning its light left when the universe was only ~3 billion years old. Powered an AGN so bright it was originally catalogued as a star.',
         props: [
             ['Type', 'Quasar / Hyperluminous AGN'],
-            ['BH mass', '~4 × 10¹⁰ M☉ (Ge et al. 2019; an older emission line gave 6.6 × 10¹⁰)'],
+            // Literals because SkyView's baker reads this array as data; tests/ton618-mass.mjs
+            // holds the mass and the radius that follows from it to js/ton618/units.js.
+            ['BH mass', '~4.07 × 10¹⁰ M☉ (Ge et al. 2019; 6.6 × 10¹⁰ on the older calibration of Shemmer et al. 2004)'],
             ['Schwarzschild radius', '~800 AU'],
             ['Luminosity', '~4 × 10¹³ L☉'],
             ['Apparent mag', '15.9 (V-band)'],

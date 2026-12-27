@@ -223,7 +223,7 @@ const NAV_ITEMS = {
         { column: true },
         { section: 'Black holes' },
         { href: 'sagittarius.html',           label: 'Sagittarius A*',         sub: 'The black hole at our galaxy’s centre', tier: 'public', icon: 'black-hole-core', id: 'sagittarius', created: '2026-04-14' },
-        { href: 'ton618.html',                label: 'TON 618',                sub: 'One of the largest known · 6.6×10¹⁰ M☉', tier: 'public', icon: 'black-hole', id: 'ton618', created: '2026-04-24' },
+        { href: 'ton618.html',                label: 'TON 618',                sub: 'One of the largest known · ~4×10¹⁰ M☉', tier: 'public', icon: 'black-hole', id: 'ton618', created: '2026-04-24' },
         { href: 'holm15a.html',               label: 'Holm 15A',               child: true, tier: 'public', icon: 'black-hole', id: 'holm15a', created: '2026-07-05' },
         { href: 'abell85.html',               label: 'Abell 85 Pair Timeline', child: true, tier: 'public', icon: 'black-hole', id: 'abell85', created: '2026-07-05' },
         { href: 'merger-twins.html',          label: 'Merger Twins',           child: true, tier: 'public', icon: 'observatory', id: 'merger-twins', created: '2026-07-05' },

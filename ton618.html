@@ -14,17 +14,17 @@
 <meta property="og:site_name" content="Parkers Physics">
 <meta property="og:url" content="https://parkersphysics.com/ton618.html">
 <meta property="og:title" content="TON 618 — Ultramassive Black Hole — Parkers Physics">
-<meta property="og:description" content="Research-grade visualization of TON 618, a ~66 billion solar mass quasar. Compare its event horizon to the solar system and Milky Way at scale.">
+<meta property="og:description" content="Research-grade visualization of TON 618, a quasar with a ~40.7 billion solar mass black hole (66 billion on an older calibration). Compare its event horizon to the solar system and Milky Way at scale.">
 <meta property="og:image" content="https://parkersphysics.com/static/og/ton618.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Parkers Physics — real-time astrophysics simulations">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="TON 618 — Ultramassive Black Hole — Parkers Physics">
-<meta name="twitter:description" content="Research-grade visualization of TON 618, a ~66 billion solar mass quasar. Compare its event horizon to the solar system and Milky Way at scale.">
+<meta name="twitter:description" content="Research-grade visualization of TON 618, a quasar with a ~40.7 billion solar mass black hole (66 billion on an older calibration). Compare its event horizon to the solar system and Milky Way at scale.">
 <meta name="twitter:image" content="https://parkersphysics.com/static/og/ton618.jpg">
 
-<meta name="description" content="Research-grade Kerr geodesic observatory for TON 618, the most massive known black hole. Phase 1: rotating Kerr metric integrated on the GPU via Hamilton's equations, with ZAMO tetrads, spin-correct ISCO and shadow.">
+<meta name="description" content="Research-grade Kerr geodesic observatory for TON 618, one of the most massive black holes known. Phase 1: rotating Kerr metric integrated on the GPU via Hamilton's equations, with ZAMO tetrads, spin-correct ISCO and shadow.">
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
 body { font-family:'Courier New',monospace; background:#000; color:#ccc; display:flex; flex-direction:column; min-height:100vh; overflow:hidden; }
@@ -467,6 +467,9 @@ select {
 }
 .info-box b { color:var(--pp-accent); }
 .sep { border-top:1px solid var(--pp-accent-border); margin:4px 0; }
+.note a, .mass-row a { color:var(--pp-accent); }
+.mass-row { font-size:10.5px; line-height:1.5; color:var(--pp-text-primary); margin-bottom:6px; }
+.mass-row span { display:block; font-size:10px; color:var(--pp-text-muted); }
 .note { font-size:9.5px; color:var(--pp-text-faint); line-height:1.5; margin-top:4px; }
 .phase-pill {
     display:inline-block; font-size:9px; letter-spacing:.15em; text-transform:uppercase;
@@ -502,7 +505,7 @@ body.ton618-embed .pp-panel-title { font-size:8.5px; }
   "@type": "SoftwareApplication",
   "@id": "https://parkersphysics.com/ton618.html#app",
   "name": "TON 618 — Ultramassive Black Hole",
-  "description": "Research-grade visualization of TON 618, a ~66 billion solar mass quasar. Compare its event horizon to the solar system and Milky Way at scale.",
+  "description": "Research-grade visualization of TON 618, a quasar with a ~40.7 billion solar mass black hole (66 billion on an older calibration). Compare its event horizon to the solar system and Milky Way at scale.",
   "url": "https://parkersphysics.com/ton618.html",
   "image": "https://parkersphysics.com/ParkersPhysics_logo2.jpg",
   "applicationCategory": "EducationalApplication",
@@ -597,11 +600,26 @@ import './js/telemetry.js';
         <div>
             <div class="shader-badge">▸ WebGL2 · Kerr-BL · Hamilton · ZAMO</div>
             <div class="sec-title"><span class="phase-pill">Phase 1</span> Observatory</div>
-            <div class="note">Research-grade Kerr geodesic observatory for TON 618
-                (M ≈ 6.6×10¹⁰ M☉). Hamilton's equations on the 8-D phase space
+            <div class="note">Research-grade Kerr geodesic observatory for TON 618.
+                Hamilton's equations on the 8-D phase space
                 (x<sup>μ</sup>, p<sub>μ</sub>) in Boyer-Lindquist coords; p<sub>t</sub> = −E
                 and p<sub>φ</sub> = L<sub>z</sub> conserved by construction. ZAMO tetrad
                 replaces the static frame so the camera survives the ergosphere.</div>
+        </div>
+
+        <div>
+            <div class="sec-title">Mass and horizon size</div>
+            <!-- Filled from js/ton618/units.js massRows(): the mass is typed there
+                 once and r_s follows from it, so no number is written here. -->
+            <div id="mass-rows"></div>
+            <div class="note">Both masses come from one observation (Shemmer et al. 2004):
+                the width of the quasar's Hβ line and its brightness at 5100 Å. They
+                differ in the scaling law that turns those into a mass; Ge et al. use
+                <a href="https://arxiv.org/abs/astro-ph/0601303" target="_blank" rel="noopener">Vestergaard
+                &amp; Peterson 2006</a>, whose authors put the uncertainty of such a mass at
+                about a factor of <span id="mass-uncertainty"></span>, more than the gap
+                between the two. The first sets this page's horizon size, orbital
+                periods and Eddington luminosity.</div>
         </div>
 
         <div>
@@ -1157,7 +1175,8 @@ import './js/telemetry.js';
             their drift, b, r<sub>min</sub>, total Δφ.
         </div>
         <div class="note">
-            UI note: TON 618 mass is <i>measured</i> (virial/SED);
+            UI note: TON 618 mass is <i>estimated</i> from one emission line
+            (see Mass and horizon size);
             high spin <i>a ≈ 0.95</i> is <i>inferred</i>; super-Eddington
             phases are <i>hypothetical</i>.
         </div>
@@ -1166,6 +1185,7 @@ import './js/telemetry.js';
 
 <script type="module">
     import { boot } from './js/ton618/main.js';
+    import { massRows, MASS_UNCERTAINTY_FACTOR } from './js/ton618/units.js';
     import {
         applyHash, encodeState, installAutoSync, copyShareLink,
         downloadScreenshot, createRecorder, applyEmbedMode,
@@ -1174,6 +1194,13 @@ import './js/telemetry.js';
     const canvas        = document.getElementById('glCanvas');
     const hud           = document.getElementById('hud');
     const minimapCanvas = document.getElementById('minimap');
+
+    // Before boot, so the mass is on the page even where WebGL2 is not.
+    document.getElementById('mass-uncertainty').textContent = MASS_UNCERTAINTY_FACTOR;
+    document.getElementById('mass-rows').innerHTML = massRows().map((r, i) => `
+        <div class="mass-row">M = ${r.mass} (${r.billions})<br>r<sub>s</sub> = 2GM/c² ≈ ${r.rs}
+            <span>${i === 0 ? 'used here' : 'older calibration'} ·
+            <a href="${r.url}" target="_blank" rel="noopener">${r.cite}</a></span></div>`).join('');
 
     applyEmbedMode();
     const app = await boot({ canvas, hud, minimapCanvas });
@@ -1890,6 +1917,7 @@ import './js/telemetry.js';
     if (rightPanel) {
         // Open-by-default substring whitelist for section titles.
         const OPEN_BY_DEFAULT = [
+            'mass and horizon',
             'observer',
             'black-hole geometry',
             'camera presets',

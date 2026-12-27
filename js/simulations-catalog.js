@@ -321,7 +321,7 @@ export const SIMULATIONS = [
     { id: 'ton618', href: 'ton618.html', title: 'TON 618',
       category: 'deep-space', group: 'black-holes',
       tier: 'public', icon: 'black-hole', created: '2026-04-24',
-      blurb: 'Research observatory for a 6.6×10¹⁰ M☉ ultramassive black hole.' },
+      blurb: 'Research observatory for a ~4×10¹⁰ M☉ ultramassive black hole.' },
     { id: 'holm15a', href: 'holm15a.html', title: 'Holm 15A',
       category: 'deep-space', group: 'black-holes',
       tier: 'public', icon: 'black-hole', created: '2026-07-05',

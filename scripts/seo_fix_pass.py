@@ -99,8 +99,9 @@ DESC_OVERRIDES: dict[str, str] = {
         "the 4:2:1 Laplace resonance, with tidal heating and magnetosphere."
     ),
     "ton618.html": (
-        "Research-grade visualization of TON 618, a ~66 billion solar mass quasar. "
-        "Compare its event horizon to the solar system and Milky Way at scale."
+        "Research-grade visualization of TON 618, a quasar with a ~40.7 billion solar "
+        "mass black hole (66 billion on an older calibration). Compare its event "
+        "horizon to the solar system and Milky Way at scale."
     ),
     "index.html": (
         "Scientifically accurate WebGL astrophysics simulations driven by live NASA "

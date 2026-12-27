@@ -115,7 +115,7 @@ uniform float u_lab_alpha;               // density power-law slope ρ ∝ r^{�
 uniform float u_lab_clump;               // 0..1 clumping amplitude (drives variance C)
 uniform float u_lab_filament;            // 0..1 cosmic-web-aligned anisotropy
 uniform vec3  u_lab_filament_axis;       // unit vector — major filament direction
-uniform float u_M_in_kpc;                // 1 unit M expressed in kpc (TON 618: ~3.16e-6)
+uniform float u_M_in_kpc;                // 1 unit M expressed in kpc (units.js M_IN_KPC)
 uniform int   u_lab_mechanism;           // 0=cooling, 1=photoionization, 2=shock
 uniform float u_lab_z;                   // cosmological redshift (TON 618 ≈ 2.219)
 uniform float u_lab_outflow_kms;         // bulk radial outflow at r = r_LAB
