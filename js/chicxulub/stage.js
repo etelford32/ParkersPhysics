@@ -43,11 +43,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as SM from './scene-model.js';
 import { wavefrontsAt, rippleM, SHAKE_DRAWN_X } from './seismic.js';
 import * as AT from './atmosphere.js';
-import { VEIL_HEIGHT_X as DUSTX } from './dust-column.js';
 import { IMPACT_LAT_DEG } from './dust-zonal.js';
 import * as PM from './paleo-map.js';
+import * as PG from './paleo-globe.js';
 import * as GL from './glow.js';
-import { createAir, NOISE_GLSL, SEA_OPTICS_GLSL } from './stage-air.js';
+import { createAir, NOISE_GLSL, SEA_OPTICS_GLSL, seaOptics } from './stage-air.js';
 import * as SA from './sea-air.js';
 import * as CR from './crater-runs.js';
 import { createSection, SECTION_COLORS } from './stage-section.js';
@@ -61,8 +61,8 @@ const GRANITE = new THREE.Color('#c9a99a');       // the peak ring is uplifted g
 const DEEP = new THREE.Color('#1d1814'), RIDGE = new THREE.Color('#a39a8c'), MELT = new THREE.Color('#ffb15a');
 // a fragment's colour by the time since it left the ground: white-hot melt and vapour → orange → rock dust
 const FRAG_HOT = new THREE.Color('#fff1cf'), FRAG_WARM = new THREE.Color('#ff8a3a'), FRAG_COOL = new THREE.Color('#8f8476');
-// the sea: shallow water turquoise, deep water dark blue, the inflow brown with debris (display; silt fade is the kernel's)
-const FOAM = new THREE.Color('#dfeaec'), SHALLOW = new THREE.Color('#6cc4c0'), DEEPSEA = new THREE.Color('#2a6f96'), SILT = new THREE.Color('#9a8160');
+// the sea: its colour by depth is the planet's (paleo-globe.js); the inflow brown with debris (display; silt fade is the kernel's)
+const FOAM = new THREE.Color('#dfeaec'), SILT = new THREE.Color('#9a8160');
 const FIRE_HOT = new THREE.Color('#fff3d8'), FIRE_MID = new THREE.Color('#ff9440'), FIRE_SMOKE = new THREE.Color('#4a3a33');
 
 function label(text, { size = 46, color = '#cfd6ea' } = {}) {
@@ -176,7 +176,13 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     // drawn in the vertex shader, so they cast no shadow: the seismic ripple (×SHAKE_DRAWN_X) and its radial slope; and the lining's temperature
     const aRip = new THREE.BufferAttribute(new Float32Array(nV), 1), aRipSlope = new THREE.BufferAttribute(new Float32Array(nV), 1), aGlowK = new THREE.BufferAttribute(new Float32Array(nV), 1);
     gGeo.setAttribute('aRip', aRip); gGeo.setAttribute('aRipSlope', aRipSlope); gGeo.setAttribute('aGlowK', aGlowK);
-    const ground = new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }));
+    // The local disc ends at SCENE_RADIUS_KM: over its last stretch both its ground and its sea fade out, and the planet under them
+    // (which carries the same sea floor there, paleo-globe.js) shows through — no edge. `setEdgeFade(false)` is the browser gate's control.
+    // (the ground goes first: with both half gone at once the dark sea floor showed through as a ring)
+    const EDGE = { ground: [320, 375], sea: [370, 450] }, uEdgeOn = { value: 1 };
+    const edgeGlsl = ([a, b]) => `gl_FragColor.a *= 1.0 - uEdgeOn * smoothstep(${a}.0, ${b}.0, length(vAirW.xz));`;
+    const ground = new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.FrontSide, transparent: true, forceSinglePass: true }));
+    ground.renderOrder = -5;                         // (after the sky, before everything else that is seen through)
     ground.castShadow = ground.receiveShadow = true;
     scene.add(ground);
 
@@ -201,6 +207,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const centre = new THREE.Vector3(0, -R_KM, 0);
     const OCEAN = new THREE.Color('#1c4a6e');        // the open ocean on the globe, the colour the local sea runs out to (display)
     const globeMat = new THREE.MeshStandardMaterial({ color: OCEAN, roughness: 0.95, metalness: 0 });
+    const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
+    const PGU = { uPgMap: { value: blank }, uPgWave: { value: blank }, uPgFlood: { value: blank }, uPgFrame: { value: new THREE.Matrix3() }, uPgReady: { value: 0 }, uPgOn: { value: 1 }, uPgWaveOn: { value: 0 }, uPgHours: { value: 0 },
+        uPgFloodInk: { value: 1 }, uPgMapGrid: { value: new THREE.Vector4() }, uPgWaveGrid: { value: new THREE.Vector4() } };
     // ── the air: EarthView's sky and haze, the emission march, the glowing re-entry shell (stage-air.js) ──
     const sunDir = sun.position.clone().normalize();
     const air = createAir({ centre, sunDir, blackbody: GL.blackbodyLut(128), blackbodyRange: GL.LUT_RANGE_K, quality: quality ?? (softwareGL(renderer) ? 'low' : 'high'), shellKm: GL.GLOW.shellKm });
@@ -208,17 +217,28 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const RIPPLE = { vertexHead: 'attribute float aRip; attribute float aRipSlope;', vertexMove: 'transformed.y += aRip;',
         // (the grid winds clockwise seen from above, so the stored normal is the DOWN one three flips: the tilt is added, not subtracted)
         vertexNormal: 'objectNormal = normalize(objectNormal + aRipSlope * vec3(normalize(position.xz + vec2(1e-6)), 0.0).xzy);' };
-    air.applyAir(ground.material, { ...RIPPLE, vertexHead: `${RIPPLE.vertexHead} attribute float aGlowK; varying float vGlowK;`, vertexMove: `${RIPPLE.vertexMove} vGlowK = aGlowK;`,
-        fragmentHead: 'varying float vGlowK;',
+    air.applyAir(ground.material, { ...RIPPLE, uniforms: { uEdgeOn }, fragmentLast: edgeGlsl(EDGE.ground), vertexHead: `${RIPPLE.vertexHead} attribute float aGlowK; varying float vGlowK;`, vertexMove: `${RIPPLE.vertexMove} vGlowK = aGlowK;`,
+        fragmentHead: 'uniform float uEdgeOn; varying float vGlowK;',
         // the lining glows at its own temperature (glow.js meltTemperatureK), coloured by Planck's law, power as T^4 (capped for the display)
         fragmentEmissive: 'if (vGlowK > 1.0) { float gu = clamp((vGlowK - uBBRange.x) / (uBBRange.y - uBBRange.x), 0.0, 1.0); float gp = vGlowK / 3000.0; gp *= gp; gp = min(gp * gp, 6.0); totalEmissiveRadiance += texture2D(uBB, vec2(gu, 0.5)).rgb * gp * 1.4; }' });
     // the sea also carries the tsunami (scene-model.js tsunamiSurfaceKm: the shallow-water run), at true height
     air.applyAir(water.material, { ...RIPPLE, vertexHead: `${RIPPLE.vertexHead} attribute float aWave; attribute float aWaveSlope;`, vertexMove: 'transformed.y += aRip + aWave;',
         // the sea is a mirror at a glancing angle: the sky model along the reflected ray, the glowing shell, the Sun's glint (stage-air.js)
-        fragmentHead: NOISE_GLSL, fragmentLit: SEA_OPTICS_GLSL,
+        fragmentHead: `uniform float uEdgeOn;\n${NOISE_GLSL}\n${PG.PLANET_GLSL}`, fragmentLit: SEA_OPTICS_GLSL, fragmentLast: edgeGlsl(EDGE.sea), uniforms: { ...PGU, uEdgeOn },
+        // from far out the sea of the local disc is painted with the computed wave like the rest of the ocean
+        fragmentColour: `if (uPgReady > 0.5 && uPgWaveOn > 0.0) { vec3 pn = normalize(vAirW - uAirCentre); vec3 pw = pgWaveAt(pgLatLon(pn)); pw.x *= uPgWaveOn * smoothstep(80.0, 115.0, length(vAirW.xz)); diffuseColor.rgb = mix(diffuseColor.rgb, pgWavePaint(pw), pw.x); }`,
         vertexNormal: 'objectNormal = normalize(objectNormal + (aRipSlope + aWaveSlope) * vec3(normalize(position.xz + vec2(1e-6)), 0.0).xzy);' });
-    air.applyAir(globeMat);
-    const globe = new THREE.Mesh(new THREE.SphereGeometry(R_KM - GLOBE_SINK_KM, 96, 64, 0, Math.PI * 2, GLOBE_HOLE_RAD, Math.PI - GLOBE_HOLE_RAD), globeMat);
+    // the planet paints itself (paleo-globe.js): the 66 Ma map's height gives the colour, the coast and the relief's lean; the sea is the
+    // same mirror as the local one; the computed tsunami and the ground it went over are painted on it, never on dry land
+    const light = air.quality === 'low';     // no graphics card: fewer octaves, and the ocean mirrors the Sun but not the sky (at planet scale the sky's share is a rim)
+    air.applyAir(globeMat, { uniforms: PGU, fragmentHead: `${light ? '#define PG_OCT 3\n' : ''}${NOISE_GLSL}\n${PG.PLANET_GLSL}\nPgLook pgO; float pgPx;`,
+        fragmentColour: 'pgPx = length(fwidth(vAirW)); if (uPgReady > 0.5) { pgO = pgLook(normalize(vAirW - uAirCentre)); diffuseColor.rgb = pgO.rgb; } else { pgO.sea = 0.0; pgO.wave = 0.0; pgO.normal = vec3(0.0, 1.0, 0.0); }',
+        fragmentNormal: 'if (uPgReady > 0.5) normal = normalize((viewMatrix * vec4(pgO.normal, 0.0)).xyz);',
+        // a painted wave is a measurement on a map: it keeps a little light of its own, so it reads on the night side too
+        fragmentEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * pgO.wave * 0.10;',
+        fragmentLit: light ? 'if (pgO.sea > 0.5) { vec3 lV = normalize(cameraPosition - vAirW); gl_FragColor.rgb += esSunTrans(airP, uAirSun) * (pow(max(dot(reflect(-lV, normalize(airP)), uAirSun), 0.0), 28.0) * 0.02 * uSeaGlint * 0.28 * uAirGain * (1.0 - uAirDust)); }'
+            : seaOptics('pgO.sea * (1.0 - 0.7 * pgO.wave)', '1.0 - smoothstep(0.3, 1.2, pgPx)', 'mix(600.0, 28.0, smoothstep(0.5, 8.0, pgPx))') });
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(R_KM - GLOBE_SINK_KM, 160, 100, 0, Math.PI * 2, GLOBE_HOLE_RAD, Math.PI - GLOBE_HOLE_RAD), globeMat);
     globe.position.copy(centre); scene.add(globe);
     // (the drawn halo is the old limb, kept for the air-off view: with the air on the limb is the sky model's own, at true thickness)
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
@@ -227,7 +247,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const pole = new THREE.Vector3(0, Math.sin(phi), -Math.cos(phi));           // north is −z, up is +y
     const eqX = new THREE.Vector3(1, 0, 0), eqY = new THREE.Vector3().crossVectors(pole, eqX);
     const onGlobe = (lat, lon, lift = 4) => new THREE.Vector3().addScaledVector(pole, Math.sin(lat)).addScaledVector(eqX, Math.cos(lat) * Math.cos(lon)).addScaledVector(eqY, Math.cos(lat) * Math.sin(lon)).multiplyScalar(R_KM + lift).add(centre);
-    const gratPts = [];
+    const gratPts = [];     // (about the map's own pole once the map is here: setPlanet)
     for (let la = -60; la <= 60; la += 30) for (let k = 0; k < 180; k++) gratPts.push(onGlobe(la * Math.PI / 180, k * 2 * Math.PI / 180), onGlobe(la * Math.PI / 180, (k + 1) * 2 * Math.PI / 180));
     for (let lo = 0; lo < 360; lo += 30) for (let k = -88; k < 88; k += 2) gratPts.push(onGlobe(k * Math.PI / 180, lo * Math.PI / 180), onGlobe((k + 2) * Math.PI / 180, lo * Math.PI / 180));
     const graticule = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(gratPts), new THREE.LineBasicMaterial({ color: GROUND_LINE, transparent: true, opacity: 0.32, depthWrite: false }));
@@ -236,20 +256,22 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const frontObjs = FRONTS.map((f) => {
         const line = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(257 * 3), 3)), new THREE.LineBasicMaterial({ color: f.color, transparent: true, opacity: 0.95 }));
         line.frustumCulled = false; scene.add(line);
-        const tag = label(f.label, { color: f.color }); tag.userData.px = 15; scene.add(tag);
+        const tag = label(f.label, { color: f.color }); Object.assign(tag.userData, { px: 15, rank: 1, onPlanet: true }); scene.add(tag);
         return { ...f, line, tag };
     });
     const ringPoint = (deltaRad, azDeg, lift) => { const a = azDeg * Math.PI / 180, r = R_KM + lift; return new THREE.Vector3(r * Math.sin(deltaRad) * Math.sin(a), r * Math.cos(deltaRad) - R_KM, -r * Math.sin(deltaRad) * Math.cos(a)); };
-    // places the page asks about (66 Ma distance and bearing from the crater), and the antipode
+    // places the page asks about, and the antipode: first where the page's own plate model puts them, then — once the map is here —
+    // where the map's does (the two differ by 80–400 km, and a place has to stand on the land that is drawn: paleo-globe.js)
+    const placeSite = (dot, tag, dDeg, bDeg) => { dot.position.copy(ringPoint(dDeg * Math.PI / 180, bDeg, 12)); tag.position.copy(ringPoint(dDeg * Math.PI / 180, bDeg, 12)); };
     const siteObjs = [...sites, { key: 'antipode', label: 'antipode', rKm: SM.HALF_CIRCUMFERENCE_KM, bearingDeg: 0 }].map((st) => {
         const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: st.key === 'antipode' ? '#f3f5ff' : '#ffb070', transparent: true, opacity: 0.95 }));
-        const pos = ringPoint(st.rKm / R_KM, st.bearingDeg, 12); dot.position.copy(pos); scene.add(dot);
-        const tag = label(st.label, { color: st.key === 'antipode' ? '#f3f5ff' : '#ffc890' }); tag.userData.px = 14;
-        tag.position.copy(ringPoint(st.rKm / R_KM, st.bearingDeg, 260)); scene.add(tag);
+        scene.add(dot);
+        const tag = label(st.label, { color: st.key === 'antipode' ? '#f3f5ff' : '#ffc890' }); Object.assign(tag.userData, { px: 14, rank: 2, onPlanet: true, below: 14 }); scene.add(tag);
+        placeSite(dot, tag, st.rKm / R_KM * 180 / Math.PI, st.bearingDeg);
         return { ...st, dot, tag, wave: quake ? quake.at(Math.min(st.rKm, SM.HALF_CIRCUMFERENCE_KM)) : null };
     });
 
-    // the 66 Ma continents (setPaleoMap): continental CRUST (land or shallow sea) and today's coastlines
+    // THE FALLBACK if the map does not load (setPaleoMap): continental CRUST (land or shallow sea) and today's coastlines
     // carried back on their plates — neither is a 66 Ma shoreline. Positions are the baked plate model's;
     // this only lays them on the globe (lift clears the globe by 6 km: depth precision at 40 000 km is ~1 km).
     const LAND = new THREE.Color('#857d5c');
@@ -258,80 +280,82 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const land = new THREE.Mesh(new THREE.BufferGeometry(), landMat); land.visible = false; scene.add(land);
     // the computed tsunami on the planet (setTsunami): where each ray's water has been, coloured by the highest wave
     // the run recorded there, and the front as a line. Positions, times and heights are the baked run's.
-    const [TSU_LO, TSU_MID, TSU_HI] = SM.TSUNAMI_RAMP.map((c) => new THREE.Color(c));
-    const tsuMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-    tsuMesh.frustumCulled = false; tsuMesh.renderOrder = 1; tsuMesh.visible = false; scene.add(tsuMesh);
-    let tsu = null;
-    const TSU_BAND_S = 1500;      // cells the front crossed within this long are drawn brighter: the front (display)
+    // It is painted by the planet's own shader (paleo-globe.js pgWaveAt); this keeps the run's cells for the front's label and the counts.
+    let tsu = null, runSites = null, planet = null, mapDepthKm = null;
+    const TSU_BAND_S = 1500;      // cells the front crossed within this long count as the front
+    const halfTex = (data, w, h, filter = THREE.LinearFilter) => {
+        const half = new Uint16Array(data.length); for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(data[i]);
+        const t = new THREE.DataTexture(half, w, h, data.length === 2 * w * h ? THREE.RGFormat : THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = t.magFilter = filter; t.needsUpdate = true; return t;
+    };
     function buildTsunami(d) {
-        const { nx, ny } = d, n = nx * ny, p = new Float32Array(n * 3), c = new Float32Array(n * 4), rgb = new Float32Array(n * 3), base = new Float32Array(n), idx = [], col = new THREE.Color();
-        for (let q = 0; q < n; q++) {
-            const v = ringPoint(d.dDeg[q] * Math.PI / 180, d.bDeg[q], 7);
-            p[3 * q] = v.x; p[3 * q + 1] = v.y; p[3 * q + 2] = v.z;
-            const sea = d.depthM[q] > 0 && d.arriveS[q] < Infinity, s = sea ? SM.tsunamiShow(d.maxM[q]) : 0;
-            if (s < 0.5) col.copy(TSU_LO).lerp(TSU_MID, s * 2); else col.copy(TSU_MID).lerp(TSU_HI, s * 2 - 1);
-            rgb[3 * q] = col.r; rgb[3 * q + 1] = col.g; rgb[3 * q + 2] = col.b; base[q] = sea ? 0.22 + 0.5 * s : 0;
-        }
-        for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx; i++) { const a = j * nx + i, b = j * nx + (i + 1) % nx; idx.push(a, b, a + nx, a + nx, b, b + nx); }
-        tsuMesh.geometry.dispose(); const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 4)); g.setIndex(idx); tsuMesh.geometry = g;
-        tsu = { ...d, n, rgb, base, key: null, wetCells: 0, frontCells: 0, tagAt: null };
+        const w = PG.waveField(d), n = w.nx * w.ny, px = new Float32Array(2 * n);
+        for (let q = 0; q < n; q++) { px[2 * q] = w.hours[q]; px[2 * q + 1] = w.show[q]; }
+        PGU.uPgWave.value = halfTex(px, w.nx, w.ny); PGU.uPgWaveGrid.value.set(w.latS, w.lon0, w.stepDeg, w.ny);
+        tsu = { ...d, n: d.nx * d.ny, key: null, wetCells: 0, frontCells: 0, tagAt: -1 };
     }
     function updateTsunami(t, tagAz) {
-        const on = !!tsu && S.tsunami && t > 0;
-        S.tsuWant = on;
-        if (!on) { tsuMesh.visible = false; return false; }
+        const on = !!tsu && !!planet && S.tsunami && t > 0;
+        S.tsuWant = on; PGU.uPgHours.value = t / 3600;
+        if (!on) return false;
         const key = Math.round(t);
         if (tsu.key !== key) {
-            tsu.key = key;
-            const c = tsuMesh.geometry.attributes.color.array; let wet = 0, front = 0, best = -1, bd = 999;
+            tsu.key = key; let wet = 0, front = 0, best = -1, bd = 999;
             for (let q = 0; q < tsu.n; q++) {
-                const a = tsu.arriveS[q], reached = a <= t && tsu.base[q] > 0, fresh = reached && t - a < TSU_BAND_S, f = fresh ? 0.6 : 0;
-                c[4 * q] = tsu.rgb[3 * q] + (1 - tsu.rgb[3 * q]) * f; c[4 * q + 1] = tsu.rgb[3 * q + 1] + (1 - tsu.rgb[3 * q + 1]) * f; c[4 * q + 2] = tsu.rgb[3 * q + 2] + (1 - tsu.rgb[3 * q + 2]) * f;
-                c[4 * q + 3] = reached ? (fresh ? 0.9 : tsu.base[q]) : 0;
-                if (reached) wet++;
-                if (fresh) { front++; const dd = Math.abs(((tsu.bDeg[q] - tagAz + 540) % 360) - 180); if (dd < bd) { bd = dd; best = q; } }
+                const a = tsu.arriveS[q]; if (!(a <= t) || !(tsu.depthM[q] > 0)) continue;
+                wet++; if (t - a >= TSU_BAND_S) continue;
+                front++; const dd = Math.abs(((tsu.bDeg[q] - tagAz + 540) % 360) - 180); if (dd < bd) { bd = dd; best = q; }
             }
-            tsuMesh.geometry.attributes.color.needsUpdate = true; tsu.wetCells = wet; tsu.frontCells = front; tsu.tagAt = best;
+            tsu.wetCells = wet; tsu.frontCells = front; tsu.tagAt = best;
         }
-        tsuMesh.material.opacity = shadeDim < 1 ? 0.55 + 0.45 * shadeDim : 1;
         return true;
     }
-    // the flooded land (run-up.js, baked): one strip per line, from the old shore to where the water stopped. Length,
-    // place and time are the run's; the strip's WIDTH is display (wide enough to see from orbit).
-    const runMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-    runMesh.frustumCulled = false; runMesh.renderOrder = 2; runMesh.visible = false; scene.add(runMesh);
+    // THE FLOODED LAND (run-up.js, baked). Near the crater the lines came straight from the source, 3° apart: the ground each one went
+    // over is painted on the land, bearing by bearing. Far coasts were sampled one line at a time: a dot at each, coloured by how high
+    // the water climbed. Both fade once the run's last hour is past — how the water drained is not modelled.
+    const runDots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 7, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, map: dotTexture(), fog: false }));
+    runDots.frustumCulled = false; runDots.renderOrder = 2; runDots.visible = false; scene.add(runDots);
     const [RUN_LO, RUN_HI] = SM.RUNUP_RAMP.map((c) => new THREE.Color(c));
-    let runSites = null;
     function buildRunUp(sites) {
-        const live = sites.filter((s) => s.arriveS !== null && s.inlandKm > 0), p = new Float32Array(live.length * 12), c = new Float32Array(live.length * 16), idx = [], col = new THREE.Color();
-        const side = new THREE.Vector3(), up = new THREE.Vector3(), along = new THREE.Vector3();
-        live.forEach((s, q) => {
-            const a = ringPoint(s.d0 * Math.PI / 180, s.b0, 9), b = ringPoint(s.d1 * Math.PI / 180, s.b1, 9), minKm = SM.RUNUP_DRAW.minDeg * 111.2;
-            up.copy(a).sub(centre).normalize(); along.copy(b).sub(a);
-            // a flooded strip shorter than the smallest mark that can be seen from orbit is drawn at that length (display)
-            if (along.length() < 1e-3) along.copy(ringPoint((s.d0 + SM.RUNUP_DRAW.minDeg) * Math.PI / 180, s.b0, 9)).sub(a);
-            if (along.length() < minKm) along.setLength(minKm);
-            side.crossVectors(along, up).setLength((s.direct ? SM.RUNUP_DRAW.directHalfDeg : SM.RUNUP_DRAW.gaugeHalfDeg) * 111.2);
-            const e = a.clone().add(along);
-            [a.clone().sub(side), a.clone().add(side), e.clone().sub(side), e.clone().add(side)].forEach((v, k) => { p[12 * q + 3 * k] = v.x; p[12 * q + 3 * k + 1] = v.y; p[12 * q + 3 * k + 2] = v.z; });
-            col.copy(RUN_LO).lerp(RUN_HI, SM.runupShow(s.runupM));
-            for (let k = 0; k < 4; k++) { c[16 * q + 4 * k] = col.r; c[16 * q + 4 * k + 1] = col.g; c[16 * q + 4 * k + 2] = col.b; c[16 * q + 4 * k + 3] = 0; }
-            idx.push(4 * q, 4 * q + 1, 4 * q + 2, 4 * q + 2, 4 * q + 1, 4 * q + 3);
-        });
-        runMesh.geometry.dispose(); const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 4)); g.setIndex(idx); runMesh.geometry = g;
-        runSites = { live, key: null, shown: 0 };
+        const live = sites.filter((s) => s.arriveS !== null && s.inlandKm > 0), far = live.filter((s) => !s.direct), n = 720;
+        PGU.uPgFlood.value = halfTex(PG.floodByBearing(sites, 0, { n }), n, 1, THREE.NearestFilter);
+        const p = new Float32Array(far.length * 3), c = new Float32Array(far.length * 4), col = new THREE.Color();
+        far.forEach((s, q) => { const v = ringPoint(s.d0 * Math.PI / 180, s.b0, 9); p.set([v.x, v.y, v.z], 3 * q); col.copy(RUN_LO).lerp(RUN_HI, SM.runupShow(s.runupM)); c.set([col.r, col.g, col.b, 0], 4 * q); });
+        runDots.geometry.dispose(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 4)); runDots.geometry = g;
+        runSites = { live, far, key: null, shown: 0, ink: 0 };
     }
     function updateRunUp(t, on) {
-        if (!runSites || !on) { runMesh.visible = false; if (runSites) runSites.shown = 0; return; }
-        const key = Math.round(t / 30);
-        if (runSites.key !== key) {
-            runSites.key = key; const c = runMesh.geometry.attributes.color.array; let shown = 0;
-            runSites.live.forEach((s, q) => { const a = t >= s.arriveS ? 0.85 : 0; if (a) shown++; for (let k = 0; k < 4; k++) c[16 * q + 4 * k + 3] = a; });
-            runMesh.geometry.attributes.color.needsUpdate = true; runSites.shown = shown;
+        const h = t / 3600, near = on && runSites ? PG.floodInk(h) : 0, far = on && runSites ? PG.floodInk(h, PG.DISPLAY.farHoldH) : 0;
+        PGU.uPgFloodInk.value = near;
+        if (!runSites) return;
+        runSites.ink = Math.max(near, far);
+        const key = on ? Math.round(t / 30) : -1; if (runSites.key === key) return; runSites.key = key;
+        runSites.shown = runSites.live.filter((s) => (s.direct ? near : far) > 0 && t >= s.arriveS).length;
+        const c = runDots.geometry.attributes.color; let any = false;
+        runSites.far.forEach((s, q) => { const a = t >= s.arriveS ? 0.95 * far : 0; if (a > 0) any = true; c.array[4 * q + 3] = a; }); c.needsUpdate = true;
+        S.runDots = any;
+    }
+    // THE MAP (data/chicxulub/paleodem-66.json.gz) laid on the globe: the kernel's field as a texture, the frame, the named places
+    const placeTags = [];
+    function buildPlanet(dem, frame) {
+        const f = PG.buildField(dem, frame, { localDepthM: (d, b) => 1000 * SM.waterDepthKm(d * Math.PI / 180 * R_KM, b * Math.PI / 180) }), n = f.nx * f.ny, px = new Float32Array(4 * n);
+        for (let q = 0; q < n; q++) { px[4 * q] = f.h[q] / 1000; px[4 * q + 1] = f.gE[q]; px[4 * q + 2] = f.gN[q]; }
+        PGU.uPgMap.value = halfTex(px, f.nx, f.ny); PGU.uPgMapGrid.value.set(f.lat0, f.lon0, f.stepDeg, f.nx); PGU.uPgFrame.value.set(...frame.m); PGU.uPgReady.value = 1;
+        // beyond the join's inner edge (2.5°) the sea is coloured by the joined depth, so it is the ocean's own colour where the disc fades into it
+        mapDepthKm = Float32Array.from(vr, (r, k) => { const d = r / R_KM * 180 / Math.PI; return d < 2.5 ? 0 : Math.max(0, -PG.fieldHeight(f, ...PG.toMap(frame, d, va[k] * 180 / Math.PI)) / 1000); });
+        const places = PG.placesOn(dem, frame);
+        planet = { frame, field: f, places };
+        for (const p of places) {
+            const st = siteObjs.find((x) => x.key === p.key); if (st) { placeSite(st.dot, st.tag, p.dDeg, p.bDeg); continue; }
+            if (p.kind !== 'land') continue;
+            const t = label(p.label, { color: '#e9ead8' }); Object.assign(t.userData, { px: 13, rank: 3, onPlanet: true, place: p.key }); t.position.copy(ringPoint(p.dDeg * Math.PI / 180, p.bDeg, 12)); t.layers.set(1); scene.add(t); labels.push(t); placeTags.push(t);
         }
-        runMesh.visible = runSites.shown > 0;
+        // the graticule turns about the map's pole, so its lines are the map's latitudes and longitudes
+        const at = (lat, lon) => { const [d, b] = PG.fromMap(frame, lat, lon); return ringPoint(d * Math.PI / 180, b, 4); }, g = [];
+        for (let la = -60; la <= 60; la += 30) for (let k = 0; k < 180; k++) g.push(at(la, 2 * k), at(la, 2 * k + 2));
+        for (let lo = 0; lo < 360; lo += 30) for (let k = -88; k < 88; k += 2) g.push(at(k, lo), at(k + 2, lo));
+        graticule.geometry.dispose(); graticule.geometry = new THREE.BufferGeometry().setFromPoints(g);
+        if (over.you) setYouAt(over.you);
+        if (tsu) tsu.key = null; if (runSites) runSites.key = null;
     }
     const coastLine = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#e2d6ad', transparent: true, opacity: 0.55, depthWrite: false }));
     coastLine.visible = false; scene.add(coastLine);
@@ -363,9 +387,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     for (let km = 100; km <= 400; km += 100) {
         const pts = []; for (let j = 0; j <= 128; j++) { const a = j / 128 * Math.PI * 2; pts.push(new THREE.Vector3(km * Math.sin(a), 0.6 - SM.curvatureDropKm(km), -km * Math.cos(a))); }
         rings.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: GROUND_LINE, transparent: true, opacity: 0.55 })));
-        const l = label(`${km} km`); l.position.set(km * 0.707, 4, km * 0.707); l.userData.px = 15; rings.add(l);
+        const l = label(`${km} km`); l.position.set(km * 0.707, 4, km * 0.707); Object.assign(l.userData, { px: 15, rank: 5 }); rings.add(l);
     }
-    const north = label('N', { color: '#f3f5ff' }); north.position.set(0, 6, -SM.SCENE_RADIUS_KM * 0.93); north.userData.px = 20; rings.add(north);
+    const north = label('N', { color: '#f3f5ff' }); north.position.set(0, 6, -SM.SCENE_RADIUS_KM * 0.93); Object.assign(north.userData, { px: 20, rank: 4 }); rings.add(north);
 
     // ── the body ─────────────────────────────────────────────────────────────
     // (three's icosphere detail is linear: 40 is ~34 000 faces, a smooth outline) the normal is the lumpy surface's own, by
@@ -504,7 +528,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const plumeHead = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffd9b0', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, fog: false }));
     scene.add(plumeHead);
     // the dust veil: a shell about the crater, opacity per vertex = the kernel's veil × a soft edge at the cap
-    const VEIL_LIFT = 60;    // km above the surface (display: the dust is at 20–60 km; drawn at its top so it clears the ground)
+    const VEIL_LIFT = 60, VEIL_MIN = 12;    // km: the shell's own radius; and the lowest it is drawn, so it clears the ground as the last dust settles
     const veilGeo = new THREE.SphereGeometry(R_KM + VEIL_LIFT, 128, 96);
     const veilMottle = new Float32Array(veilGeo.attributes.position.count), veilTheta = new Float32Array(veilGeo.attributes.position.count), veilCol = new Float32Array(veilGeo.attributes.position.count * 4);
     { const vp = veilGeo.attributes.position; for (let i = 0; i < vp.count; i++) { veilTheta[i] = Math.acos(Math.max(-1, Math.min(1, vp.getY(i) / (R_KM + VEIL_LIFT)))); const m = 1; /* the mottle is noise in the shader */ veilMottle[i] = 1; veilCol[4 * i] = 0.74 * m; veilCol[4 * i + 1] = 0.52 * m; veilCol[4 * i + 2] = 0.30 * m; } }
@@ -521,11 +545,11 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         uniforms: { uSunDir: { value: sun.position.clone().normalize() }, uOpacity: { value: 1 } },
         vertexShader: `
             attribute vec4 color;
-            varying vec4 vCol; varying vec3 vN;
-            void main() { vCol = color; vN = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+            varying vec4 vCol; varying vec3 vN; varying vec3 vW;
+            void main() { vCol = color; vN = normalize(position); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `
             uniform vec3 uSunDir; uniform float uOpacity;
-            varying vec4 vCol; varying vec3 vN;
+            varying vec4 vCol; varying vec3 vN; varying vec3 vW;
             ${NOISE_GLSL}
             void main() {
                 // the mottle of the dust deck: noise (display) — sine patterns here drew stripes
@@ -534,7 +558,10 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 float mu = dot(normalize(vN), uSunDir);
                 float day = smoothstep(-0.08, 0.12, mu);                 // the twilight band across the terminator
                 float lit = 0.035 + 1.05 * day * (0.4 + 0.6 * max(mu, 0.0));
-                gl_FragColor = vec4(vCol.rgb * lit * mot, min(1.0, vCol.a * (0.7 + 0.45 * mot)) * uOpacity);
+                // a slanting line of sight crosses more of the layer: what gets through is the vertical share to the power 1/cos
+                float slant = 1.0 / max(0.12, abs(dot(nq, normalize(cameraPosition - vW))));
+                float a = 1.0 - pow(1.0 - clamp(vCol.a * (0.7 + 0.45 * mot), 0.0, 0.995), slant);
+                gl_FragColor = vec4(vCol.rgb * lit * mot, a * uOpacity);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
             }`,
@@ -543,20 +570,19 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const veil = new THREE.Mesh(veilGeo, veilMat);
     veil.position.copy(centre); veil.renderOrder = 2; scene.add(veil);
     let veilKey = '';
-    const VEIL_X = DUSTX;
     // the polar vortexes (dust-zonal.js VORTEX): a ring at the vortex edge about each 66 Ma pole, on the veil's shell, as strong as the vortex
     const vortexRings = ['north', 'south'].map((h) => {
         const la = IMPACT_LAT_DEG * Math.PI / 180, p = new THREE.Vector3(0, Math.sin(la), -Math.cos(la)), e1 = new THREE.Vector3(0, Math.cos(la), Math.sin(la)), e2 = new THREE.Vector3(1, 0, 0);
         const line = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(181 * 3), 3)), new THREE.LineBasicMaterial({ color: '#bfe0ff', transparent: true, opacity: 0, depthWrite: false, fog: false }));
         line.renderOrder = 3; line.position.copy(centre); line.visible = false; scene.add(line);
-        const tag = label('polar vortex', { color: '#bfe0ff' }); tag.userData.px = 13; tag.visible = false; scene.add(tag);
+        const tag = label('polar vortex', { color: '#bfe0ff' }); Object.assign(tag.userData, { px: 13, rank: 4 }); tag.visible = false; scene.add(tag);
         return { h, line, tag, p, e1, e2, edgeDeg: null };
     });
     const placeVortexRing = (vr, edgeDeg, liftKm) => {
         const L = edgeDeg * Math.PI / 180, r = R_KM + liftKm, a = vr.line.geometry.attributes.position, sL = Math.sin(L), cL = Math.cos(L), q = new THREE.Vector3();
         for (let k = 0; k <= 180; k++) { const az = k * 2 * Math.PI / 180; q.copy(vr.p).multiplyScalar(sL).addScaledVector(vr.e1, cL * Math.cos(az)).addScaledVector(vr.e2, cL * Math.sin(az)).multiplyScalar(r); a.setXYZ(k, q.x, q.y, q.z); }
         a.needsUpdate = true; vr.line.geometry.computeBoundingSphere();
-        q.copy(vr.p).multiplyScalar(sL).addScaledVector(vr.e2, cL).multiplyScalar(r + 260); vr.tag.position.copy(q).add(centre);
+        q.copy(vr.p).multiplyScalar(sL).addScaledVector(vr.e2, cL).multiplyScalar(r + 260); vr.tag.position.copy(q).add(centre); vr.tag.userData.onPlanet = true;
     };
 
     // ── the cut along the asteroid's path (stage-section.js, crater-runs.js): the viewer's half of the ground is taken away ──
@@ -606,8 +632,6 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const deepEdgeKm = Math.max(0, -SM.seaFloorOffsetKm(SM.SCENE_RADIUS_KM, SM.SEA_FLOOR.axisDeg * Math.PI / 180));
     S.sea = true;
     // the melt sheet's cracks: a fixed display pattern per vertex, worked out once (it was a noise call per vertex per frame)
-    const edgeBlend = new Float32Array(nV);
-    for (let k = 0; k < nV; k++) { const u = Math.max(0, Math.min(1, (vr[k] / SM.SCENE_RADIUS_KM - 0.55) / 0.45)); edgeBlend[k] = u * u * (3 - 2 * u); }
     const crackAt = new Float32Array(nV);
     for (let k = 0; k < nV; k++) crackAt[k] = 0.75 + 0.25 * Math.sin(17 * SM.lumpiness(pos[3 * k] / 40, 0.3, pos[3 * k + 2] / 40, 7));
     // heights last drawn: when nothing moved (a settled crater, no ripple, same exaggeration) positions and normals are kept
@@ -696,9 +720,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 const depth = L - H[k];
                 wp[3 * k + 1] = L * S.exaggeration - drop;
                 // colour by depth (display); the water that came in through the breach is brown at first
-                // colour by depth, saturating smoothly (a hard cap drew a straight edge along the 0.6 km depth contour), and running
-                // out to the globe's open-ocean colour at the edge of the local disc so the disc does not read as a plate
-                c3.copy(SHALLOW).lerp(DEEPSEA, 1 - Math.exp(-depth / 0.45)).lerp(OCEAN, edgeBlend[k]);
+                // colour by depth: the planet's own ramp (paleo-globe.js), so the local sea and the ocean round it are one colour
+                c3.fromArray(PG.planetRgb(Math.min(-1e-3, -1000 * (mapDepthKm && mapDepthKm[k] > 0 ? mapDepthKm[k] : depth)), 0));
                 if (vr[k] < tl.finalRadiusKm) {
                     c3.lerp(SILT, 0.6 * silt);
                 }
@@ -869,9 +892,9 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         else { reShow.fill(0); S.reentry = { wm2: 0, rKm: 0, solar: 0 }; }
         S.reentryOn = air.setReentry(reShow, spheruleRgb);
         const vs = AT.veilState(DM, t, SM.frontsAt(t).debris.km);
-        // with the column, the veil sits at the dust's own mean height, drawn VEIL_HEIGHT_X times higher (display)
+        // with the column, the veil sits at the dust's own mean height, at true scale (it was drawn 20 times higher until 2026-12, and read as a bubble)
         vs.heightKm = DM.centroidAt ? DM.centroidAt(t) : null;
-        vs.drawnLiftKm = vs.heightKm != null ? Math.max(VEIL_LIFT, VEIL_X * vs.heightKm) : VEIL_LIFT;
+        vs.drawnLiftKm = vs.heightKm != null ? Math.max(VEIL_MIN, vs.heightKm) : VEIL_LIFT;
         veil.scale.setScalar((R_KM + vs.drawnLiftKm) / (R_KM + VEIL_LIFT));
         S.veil = vs;
         // with the zonal model the veil's thickness follows each latitude band (dust-zonal.js veilAlphaAt), interpolated between band centres
@@ -910,11 +933,11 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
             let show = t > 0 && pathKm > 30 && (f.key === 'R' ? st2.orbit <= 3 : !st2.done);
             if (f.key === 'tsunami' && tsuOn) {
                 // the computed run replaces the round estimate: the front is the bright edge of tsuMesh; the label rides it
-                f.line.visible = false; f.tag.visible = tsu.tagAt >= 0;
+                f.line.visible = false; f.want = f.tag.visible = tsu.tagAt >= 0;
                 if (tsu.tagAt >= 0) f.tag.position.copy(ringPoint(tsu.dDeg[tsu.tagAt] * Math.PI / 180, tsu.bDeg[tsu.tagAt], 60));
                 continue;
             }
-            f.line.visible = show; f.tag.visible = show;
+            f.line.visible = show; f.want = f.tag.visible = show;
             if (!show) continue;
             f.show = f.key === 'R' ? 0.95 / st2.orbit : 0.95;
             const p = f.line.geometry.attributes.position;
@@ -922,11 +945,11 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
             p.needsUpdate = true;
             f.tag.position.copy(ringPoint(delta, f.az, 60));
         }
-        if (S.cutOn) for (const f of frontObjs) f.tag.visible = false;      // the cut is about the rock
+        if (S.cutOn) for (const f of frontObjs) f.want = f.tag.visible = false;      // the cut is about the rock
         // a place glows while the surface waves are passing it
         for (const st of siteObjs) {
             const w = st.wave, on = w && t > 0 && [1, 2].some((o) => { const a = o === 1 ? w.arrivalS : (2 * SM.HALF_CIRCUMFERENCE_KM - st.rKm) / (st.rKm / w.arrivalS); return t >= a && t <= a + w.trainS; });
-            st.dot.scale.setScalar(on ? 260 : 140);
+            st.lit = !!on;
             st.dot.material.color.set(on ? '#ffffff' : st.key === 'antipode' ? '#f3f5ff' : '#ffb070');
         }
         // darkness dims the ground; never to black, so the scene stays readable (the readout carries the number)
@@ -1017,22 +1040,48 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         const off = cam.position.distanceTo(centre) - R_KM; cam.near = off > 3000 ? 0.45 * off : Math.max(0.5, dCam / 500); cam.far = Math.max(6000, dCam * 2.2 + 16000); cam.updateProjectionMatrix();
         legacyFog.near = 900 + Math.max(0, dCam - 700) * 8; legacyFog.far = legacyFog.near + 1700 + dCam * 6;
         air.update(cam); applyShade(dCam, cam); closeIris(cam);
+        for (const l of labels) if (l.userData.hid) { l.visible = true; l.userData.hid = false; }      // (what printLabels left out last time gets its chance again)
         graticule.material.opacity = Math.min(0.32, Math.max(0, (dCam - 500) / 4000)); graticule.visible = graticule.material.opacity > 0;
         halo.visible = !S.air && dCam > 6000; halo.material.opacity = Math.min(1, (dCam - 6000) / 6000) * shadeDim;
-        rings.visible = dCam < 4000;
+        rings.visible = dCam < 2200;
         // close in, the fronts are thin lines crossing the picture and their labels pile up over the crater: faint, and unlabelled
         const near = dCam < 900;
-        for (const f of frontObjs) { f.line.material.opacity = (f.show ?? 0.95) * (near ? 0.35 : 1); f.tag.material.opacity = near && f.key !== 'blast' ? 0 : 1; }
-        lE.visible = lC.visible = cruise.visible = dCam < 170; lA.visible = !S.cutOn;      // the small print of the size comparison, only where it can be read
-        tsuMesh.visible = !!S.tsuWant && dCam > 1200;
+        for (const f of frontObjs) { f.line.material.opacity = (f.show ?? 0.95) * (near ? 0.35 : 1); f.tag.visible = !!f.want; f.tag.material.opacity = near && f.key !== 'blast' ? 0 : 1; }
+        lE.visible = lC.visible = cruise.visible = dCam < 170; lA.visible = !S.cutOn && dCam < 900; karman.visible = dCam < 700 && S.t < 5;      // the small print of the size comparison, only where it can be read
+        // the computed wave is paint on a map: it comes in as the camera leaves the scene where the wave itself can be seen
+        const far = Math.max(0, Math.min(1, (dCam - 550) / 650)); PGU.uPgWaveOn.value = S.tsuWant ? far * far * (3 - 2 * far) : 0; PGU.uPgOn.value = S.land ? 1 : 0;
+        runDots.visible = !!S.runDots && dCam > 1800;
+        water.material.polygonOffset = dCam > 1200; water.material.polygonOffsetUnits = -400;      // (from far out the depth buffer cannot tell a shallow sea from its floor: dark specks)
         // the veil is drawn only from far enough out that it is not a ceiling over the local scene
         veil.visible = S.veil && S.veil.alpha > 0.005 && dCam > 2500; veilMat.uniforms.uOpacity.value = Math.min(1, (dCam - 2500) / 2500);
         for (const vr of vortexRings) { vr.line.visible = veil.visible && vr.V > 0.05; vr.line.material.opacity = (0.25 + 0.6 * (vr.V ?? 0)) * veilMat.uniforms.uOpacity.value; vr.tag.visible = vr.line.visible && vr.V > 0.3; if (cam !== camera) vr.line.visible = false; }
-        for (const st of siteObjs) { st.dot.visible = st.tag.visible = dCam > 2500; }
-        land.visible = coastLine.visible = S.land && landStats.loaded && dCam > 1800;
-        // labels hold a constant size on screen
         const k = 2 * Math.tan(cam.fov * Math.PI / 360) / hPx;
+        for (const st of siteObjs) { st.dot.visible = st.tag.visible = dCam > 2500; st.dot.scale.setScalar((st.lit ? 7 : 4.5) * k * st.dot.getWorldPosition(tmp).distanceTo(cam.position)); }
+        for (const t of placeTags) t.visible = S.land && dCam > 5000;
+        land.visible = coastLine.visible = S.land && !planet && landStats.loaded && dCam > 1800;
+        // labels hold a constant size on screen
         for (const l of labels) { const d = l.getWorldPosition(tmp).distanceTo(cam.position), s = l.userData.px * k * d; l.scale.set(s * l.userData.aspect, s, 1); }
+        if (cam === camera) printLabels(cam, k, hPx);
+    }
+    // Which labels are printed: a place or a front on the far side of the planet has none (they were drawn through the globe until 2026-12,
+    // 'antipode' in the middle of the Pacific), and where two would overlap the more important one stays. Placed names sit under their dot.
+    const camC = new THREE.Vector3(), nrm = new THREE.Vector3(), upV = new THREE.Vector3();
+    function printLabels(cam, k, hPx) {
+        cam.updateMatrixWorld(); camC.copy(cam.position).sub(centre); upV.setFromMatrixColumn(cam.matrixWorld, 1);
+        const list = [], boxes = [], cv = [camC.x, camC.y, camC.z], w = hPx * cam.aspect;
+        for (const l of labels) {
+            if (!l.visible || l.material.opacity < 0.02) continue;
+            let on = true; for (let o = l.parent; o; o = o.parent) if (!o.visible) { on = false; break; }
+            if (!on) continue;
+            const u = l.userData, p = l.getWorldPosition(tmp);
+            if (u.onPlanet && !S.labelsThrough) { nrm.copy(p).sub(centre).normalize(); if (!PG.inSight([nrm.x, nrm.y, nrm.z], cv, R_KM)) { l.visible = false; u.hid = true; continue; } }
+            l.center.set(0.5, u.below ? 0.5 + (u.below / u.px) : 0.5);
+            const d = p.distanceTo(cam.position), q = p.project(cam); if (q.z > 1 || Math.abs(q.x) > 1.1 || Math.abs(q.y) > 1.1) continue;
+            list.push(l); boxes.push({ x: (q.x + 1) / 2 * w, y: (1 - q.y) / 2 * hPx + (u.below ?? 0), w: u.px * u.aspect * 0.86, h: u.px * 0.8, rank: u.rank ?? 0 });
+        }
+        S.labelBoxes = boxes;
+        if (S.labelsThrough) return;
+        PG.declutter(boxes).forEach((keep, i) => { if (!keep) { list[i].visible = false; list[i].userData.hid = true; } });
     }
     // ── the second view: the same scene at the other scale ───────────────────
     // Drawn into a corner of this canvas, copied to a small one (`overview`), then drawn over: one scene, one clock, one WebGL
@@ -1044,6 +1093,14 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     const yUp = new THREE.Vector3(0, 1, 0), meridian = yUp.clone().addScaledVector(pole, -yUp.dot(pole)).normalize(), eastward = new THREE.Vector3().crossVectors(pole, meridian);
     const over = { cv: null, ctx: null, cam: new THREE.PerspectiveCamera(30, 1, 1, 60000), shows: 'planet', turn: { planet: [0, 0], crater: [0, 0] }, look: { lat: 6, lon: -12 }, dirty: true, hurry: false, at: -1e9, frames: 0, on: true };
     over.cam.layers.enable(2);
+    function setYouAt(p) {
+        over.you = p; over.turn.planet = [0, 0]; over.look = { lat: 6, lon: -12 }; over.dirty = over.hurry = true; if (!p) return;
+        const on = planet?.places.find((x) => x.key === p.key);      // (on the land that is drawn: the map's own place, where it has one)
+        you.position.copy(on ? ringPoint(on.dDeg * Math.PI / 180, on.bDeg, 90) : ringPoint(p.rKm / R_KM, p.bearingDeg, 90));
+        // the globe turns so that the reader and the crater are both on the side that shows: halfway between them faces us
+        const m = you.position.clone().sub(centre).normalize().add(yUp).normalize(), la = Math.asin(m.dot(pole)), lo = Math.atan2(m.dot(eastward), m.dot(meridian));
+        over.look = { lat: la * 180 / Math.PI, lon: lo * 180 / Math.PI };
+    }
     function drawOverview(now) {
         const cv = over.cv; if (!cv || !over.on) return false;
         const far = !S.guest && camera.position.distanceTo(controls.target) > (over.shows === 'crater' ? 4500 : 6000), shows = far ? 'crater' : 'planet';
@@ -1105,9 +1162,14 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         /** Lay the 66 Ma continents (data/chicxulub/paleo-map-66.json) on the globe; setLand(false) hides them (the browser control). */
         setPaleoMap(json) { buildLand(json); S.dirty = over.dirty = true; },
         setLand(on) { S.land = !!on; S.dirty = over.dirty = true; },
+        /** Lay the 66 Ma map on the globe: the decoded PaleoDEM (paleodem-66.json.gz) and how its axes meet the stage's (paleo-globe.js frameOf). */
+        setPlanet(dem, frame) { buildPlanet(dem, frame); apply(); S.dirty = over.dirty = over.hurry = true; },
+        /** test hooks: the local disc's old hard edge (off = the bug), and labels drawn through the planet as they were. */
+        setEdgeFade(on) { uEdgeOn.value = on ? 1 : 0; S.dirty = true; },
+        setLabelsThrough(on) { S.labelsThrough = !!on; S.dirty = true; },
         /** The planet-wide tsunami run on its output grid ({ nx, ny, dDeg, bDeg (stage frame), maxM, arriveS, depthM }); setTsunamiOn(false) puts the round estimate back (the browser control). */
         setTsunami(d) { buildTsunami(d); if (d.runup) buildRunUp(d.runup); apply(); S.dirty = true; },
-        setTsunamiOn(on) { S.tsunami = !!on; if (tsu) tsu.key = null; if (runSites) runSites.key = null; apply(); S.dirty = true; },
+        setTsunamiOn(on) { S.tsunami = !!on; if (tsu) tsu.key = null; if (runSites) runSites.key = null; apply(); S.dirty = over.dirty = true; },
         /** test hook: where a point (distance°, bearing° from the crater at 66 Ma) lands on the canvas, in CSS px, and whether it faces the camera. */
         screenAt(dDeg, bDeg, lift = 4) {
             const v = ringPoint(dDeg * Math.PI / 180, bDeg, lift), n = v.clone().sub(centre).normalize(), toCam = camera.position.clone().sub(v).normalize();
@@ -1142,12 +1204,13 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
                 fronts: Object.fromEntries(frontObjs.map((f) => { const a = f.line.geometry.attributes.position; return [f.key, { visible: f.line.visible, x: a.getX(0), y: a.getY(0), z: a.getZ(0) }]; })),
                 globe: { radius: globe.geometry.parameters.radius, y: globe.position.y, holeKm: globe.geometry.parameters.thetaStart * R_KM, shadows: renderer.shadowMap.enabled && sun.castShadow && ground.receiveShadow, tint: globeMat.color.r / OCEAN.r }, sun: sun.intensity,
                 ripple: (() => { let mx = 0; for (let i = 1; i <= RINGS; i++) mx = Math.max(mx, Math.abs((ringWave[i] ? rippleM(ringWave[i], S.t) : 0))); return mx; })(),
-                land: { ...landStats, on: S.land, visible: land.visible, coastVisible: coastLine.visible },
-                tsunami: { loaded: !!tsu, on: S.tsunami, visible: tsuMesh.visible, wetCells: tsu ? tsu.wetCells : 0, frontCells: tsu ? tsu.frontCells : 0, cells: tsu ? tsu.n : 0, runupLines: runSites ? runSites.live.length : 0, runupShown: runSites ? runSites.shown : 0, runupVisible: runMesh.visible },
-                sites: siteObjs.map((st) => ({ key: st.key, x: st.dot.position.x, y: st.dot.position.y, z: st.dot.position.z, lit: st.dot.scale.x > 200 })),
+                land: { ...landStats, on: S.land, visible: land.visible, coastVisible: coastLine.visible }, planet: planet ? { ready: PGU.uPgReady.value === 1, on: PGU.uPgOn.value === 1, nodes: planet.field.nx * planet.field.ny, places: planet.places, waveOn: PGU.uPgWaveOn.value } : null,
+                labels: labels.filter((l) => l.visible && l.userData.onPlanet).map((l) => l.position.toArray()), edge: uEdgeOn.value,
+                tsunami: { loaded: !!tsu, on: S.tsunami, visible: !!S.tsuWant && PGU.uPgWaveOn.value > 0, wetCells: tsu ? tsu.wetCells : 0, frontCells: tsu ? tsu.frontCells : 0, cells: tsu ? tsu.n : 0, runupLines: runSites ? runSites.live.length : 0, runupShown: runSites ? runSites.shown : 0, runupVisible: runSites ? runSites.shown > 0 : false, floodInk: PGU.uPgFloodInk.value },
+                sites: siteObjs.map((st) => ({ key: st.key, x: st.dot.position.x, y: st.dot.position.y, z: st.dot.position.z, lit: !!st.lit, tagVisible: st.tag.visible, onMap: planet ? planet.places.some((p) => p.key === st.key) : false })),
             };
         },
-        renderNow() { scene.updateMatrixWorld(true); air.update(camera); applyShade(camera.position.distanceTo(controls.target)); closeIris(); renderer.render(scene, camera); },
+        renderNow() { scene.updateMatrixWorld(true); lookThrough(camera, camera.position.distanceTo(controls.target), canvas.clientHeight || 1); renderer.render(scene, camera); },
         /** The second, small view: the canvas it is copied to, and what to call when it changes from the planet to the crater or back. Dragging it turns it; a press that does not move is `onPress`. */
         setOverview(cv, { onChange = null, onPress = null } = {}) {
             over.cv = cv; over.ctx = cv.getContext('2d'); over.onChange = onChange; over.dirty = over.hurry = true; new ResizeObserver(() => { over.dirty = over.hurry = true; }).observe(cv);
@@ -1158,13 +1221,7 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
             cv.addEventListener('keydown', (e) => { const s = { ArrowLeft: [16, 0], ArrowRight: [-16, 0], ArrowUp: [0, 16], ArrowDown: [0, -16] }[e.key]; if (s) { e.preventDefault(); turn(...s); } });
         },
         /** Where the reader stands (km and bearing from the crater), or null. */
-        setYou(p) {
-            over.you = p; over.turn.planet = [0, 0]; over.look = { lat: 6, lon: -12 }; over.dirty = over.hurry = true; if (!p) return;
-            you.position.copy(ringPoint(p.rKm / R_KM, p.bearingDeg, 90));
-            // the globe turns so that the reader and the crater are both on the side that shows: halfway between them faces us
-            const m = you.position.clone().sub(centre).normalize().add(yUp).normalize(), la = Math.asin(m.dot(pole)), lo = Math.atan2(m.dot(eastward), m.dot(meridian));
-            over.look = { lat: la * 180 / Math.PI, lon: lo * 180 / Math.PI };
-        },
+        setYou(p) { setYouAt(p); },
         get overview() {
             const at = (v) => { const p = v.clone().project(over.cam), n = v.clone().sub(centre).normalize(); return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, facing: n.dot(over.cam.position.clone().sub(v).normalize()) }; };
             return { shows: over.shows, frames: over.frames, turn: [...over.turn[over.shows]], on: !!over.cv, you: over.you ? at(you.position) : null, impact: at(hit.position) };

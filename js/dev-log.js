@@ -143,7 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
-    { id: 'chicxulub-evidence-read', date: '2026-12-27', pr: null,
+    { id: 'chicxulub-real-planet', date: '2026-12-27', pr: null,
+      title: 'Chicxulub: the planet of 66 million years ago', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'Pull back from the impact and you now see the world as it was mapped for the end of the Cretaceous: a Gulf open to the sky, shallow seas, real coasts, and the tsunami crossing the same sea it was calculated on.',
+      highlights: [
+          'The wave used to run over the continents, because the land and the wave came from two different maps. They are one map now, and 99.9 % of the sea the wave crossed is drawn as sea.',
+          'The flooded coast round the Gulf is painted on the land and fades after the hours we calculated. It used to be a pink fence that stood for ever.',
+          'Fixed: “antipode” and “Deccan Traps” were printed on the near side of the globe. Places round the back have no label now.',
+          'The dust is drawn at its true height, a thin skin on the planet, not a bubble around it.',
+          'The heights are published (Scotese and Wright, 2018), one every 111 km. The colours and the fine detail of the coasts are drawn, and the page says so.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
+    { id: 'chicxulub-evidence-read', date: '2026-12-27', pr: 1136,
       title: 'Chicxulub: the evidence, checked against the papers', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',
       summary: 'Every number behind the Chicxulub reconstruction now says how it was checked, and 26 of the 59 link to the paper they were read in. Two are still from memory, down from 13.',

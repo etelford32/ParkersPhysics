@@ -11,6 +11,9 @@
 #   chicxulub-witness.mjs  "Stand there": what one person at one place would
 #                   see, feel and hear, against DePalma et al. 2019's own times
 #                   for Tanis; the rock overhead, light in lux, the beads' fall.
+#   chicxulub-globe.mjs  the planet of 66 Ma the stage draws: one map for the land
+#                   and the wave, its frame, the places, the labels (each with
+#                   the bug it replaced as the control).
 #   paleo-rotations.mjs  the plate-rotation kernel (js/paleo/) on the baked
 #                   Müller et al. 2019 model: identities, crossovers, and the
 #                   cross-checks against PB2002 and against pyGPlates (the
@@ -44,6 +47,8 @@ on:
       - 'tests/chicxulub.mjs'
       - 'tests/chicxulub-crater.mjs'
       - 'tests/chicxulub-witness.mjs'
+      - 'tests/chicxulub-globe.mjs'
+      - 'scripts/build-chicxulub-paleodem.py'      # (needs h5py and EarthByte's archives: --check is run by hand)
       - 'scripts/build-chicxulub-crater-runs.py'   # (needs the paper's movies: --check is run by hand)
       - 'js/paleo/**'
       - 'data/paleo/**'
@@ -91,6 +96,8 @@ jobs:
         run: node tests/chicxulub-crater.mjs
       - name: stand there, what one person would see and hear
         run: node tests/chicxulub-witness.mjs
+      - name: the planet of 66 Ma, one map for the land and the wave
+        run: node tests/chicxulub-globe.mjs
       - name: plate-rotation kernel
         run: node tests/paleo-rotations.mjs
       - name: deep-time page model

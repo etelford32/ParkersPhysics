@@ -23,6 +23,7 @@ import { azimuthal } from './chicxulub/paleo-map.js';
 import * as SA from './chicxulub/sea-air.js';
 import * as CR from './chicxulub/crater-runs.js';
 import * as RU from './chicxulub/run-up.js';
+import * as PG from './chicxulub/paleo-globe.js';
 import { markRows } from './chicxulub/marks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -357,7 +358,7 @@ function renderTsunami() {
     $('chx-tsu-tiles').innerHTML = tiles.join('');
     drawTsuProfile(local);
     drawTsuMap(); drawTsuChart(); renderTsuCheck(e0); renderRunUp();
-    $('chx-tsu-note').innerHTML = `<b>What is computed.</b> For the first half hour the wave is a kilometre high in a sea a few kilometres deep, so it is run with the full nonlinear shallow-water equations along 120 lines out from the crater: it steepens into a bore, and the bore destroys energy. Its state at 30 minutes is then laid on a grid of the whole ocean (¼°, 75° S to 75° N) and run for 40 hours: the wave's speed follows the depth, so it bends over the sea floor, goes round continents, squeezes through straits and bounces off coasts. Both solvers are checked against closed-form cases and against each other. <b>What is not.</b> The first ten minutes (a sketch between two published points); <b>dispersion</b> (real waves this short trail off into a train and lose height faster, so far heights here lean high); the Earth's rotation; breaking after the first half hour; and, in the planet-wide run, flooding of land: there a coast is a wall, so "against a coast" is the water piled against that wall in a cell 28 km wide. The flooding itself is run separately, one line at a time: the table "On land" above. The width of the starting ring (50 km, read as full width at half height) is our reading of one phrase. <b>Sea floor and coasts:</b> Scotese &amp; Wright 2018, PALEOMAP PaleoDEM at the K–Pg boundary, known at 1° (CC BY 4.0). It is a different reconstruction from the plate model the globe's continents come from; the two are lined up at the crater, so far coasts on the globe and in this run differ by a few degrees. Within 2.5° of the crater the stage's own sea is used.`;
+    $('chx-tsu-note').innerHTML = `<b>What is computed.</b> For the first half hour the wave is a kilometre high in a sea a few kilometres deep, so it is run with the full nonlinear shallow-water equations along 120 lines out from the crater: it steepens into a bore, and the bore destroys energy. Its state at 30 minutes is then laid on a grid of the whole ocean (¼°, 75° S to 75° N) and run for 40 hours: the wave's speed follows the depth, so it bends over the sea floor, goes round continents, squeezes through straits and bounces off coasts. Both solvers are checked against closed-form cases and against each other. <b>What is not.</b> The first ten minutes (a sketch between two published points); <b>dispersion</b> (real waves this short trail off into a train and lose height faster, so far heights here lean high); the Earth's rotation; breaking after the first half hour; and, in the planet-wide run, flooding of land: there a coast is a wall, so "against a coast" is the water piled against that wall in a cell 28 km wide. The flooding itself is run separately, one line at a time: the table "On land" above. The width of the starting ring (50 km, read as full width at half height) is our reading of one phrase. <b>Sea floor and coasts:</b> Scotese &amp; Wright 2018, PALEOMAP PaleoDEM at the K–Pg boundary, known at 1° (CC BY 4.0). It is the map the globe above is drawn from, so the wave and the coasts are one. Within 2.5° of the crater the stage's own sea is used, blending into the map by 5°.`;
 }
 /** The run-up table (run-up.js, baked): the kernel's own bands; nothing is worked out here. */
 function renderRunUp() {
@@ -367,7 +368,7 @@ function renderRunUp() {
     body.innerHTML = RU.BANDS.map((b) => { const d = ru.bands[b.key]; return `<tr><td>${b.label}</td><td>${d.n}</td><td>${rng(d.runupM, metres)}</td><td>${rng(d.inlandKm, kmf)}</td><td>${rng(d.flowMs, (v) => `${Math.round(v)} m/s`)}</td><td>${d.clipped} of ${d.n}</td></tr>`; }).join('');
     const dry = ru.sites.filter((s) => !s.direct && !(s.runupM > 0)).length, driven = ru.sites.filter((s) => !s.direct), wet = driven.filter((s) => s.runupM > 0 && s.incidentM > 0);
     const amp = wet.map((s) => s.runupM / s.incidentM).sort((a, b) => a - b)[Math.floor(wet.length / 2)];
-    note.innerHTML = `Each cell gives the typical line and, in brackets, the range most lines fall in. <b>How to read it.</b> The heights are the sturdier numbers: on the far coasts the water climbs to about ${amp ? amp.toFixed(1) : '2'} times the height of the wave that arrives, which is what a long wave does at any shore. The distances are only as good as the land: it is the PaleoDEM's, known every 1° (about 110 km), so a coastal plain is one or two points and its real slope, valleys and ridges are missing; distance goes as one over that slope. Where the water reached the end of the land on its line (another sea, or the 600 km the line is run for) the numbers are lower bounds. ${dry} of the ${driven.length} far lines stayed dry: the shore there rises too steeply in the PaleoDEM for half a metre of water to get onto land. One line knows nothing of water spreading sideways or funnelling up a valley; friction is one value for all land (Manning n = ${ru.settings.manningN}, chosen). The solver is held to two textbook run-up results in the page's tests (a solitary wave on a plane beach, a sine wave on a shelf and beach), both written from memory. On the map above and on the globe, flooded land is drawn ${`<span style="display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;background:${SM.RUNUP_RAMP[0]}"></span>`} to ${`<span style="display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;background:${SM.RUNUP_RAMP[1]}"></span>`} (3 m to 300 m of run-up); the strips' length is the run's, their width is drawn.`;
+    note.innerHTML = `Each cell gives the typical line and, in brackets, the range most lines fall in. <b>How to read it.</b> The heights are the sturdier numbers: on the far coasts the water climbs to about ${amp ? amp.toFixed(1) : '2'} times the height of the wave that arrives, which is what a long wave does at any shore. The distances are only as good as the land: it is the PaleoDEM's, known every 1° (about 110 km), so a coastal plain is one or two points and its real slope, valleys and ridges are missing; distance goes as one over that slope. Where the water reached the end of the land on its line (another sea, or the 600 km the line is run for) the numbers are lower bounds. ${dry} of the ${driven.length} far lines stayed dry: the shore there rises too steeply in the PaleoDEM for half a metre of water to get onto land. One line knows nothing of water spreading sideways or funnelling up a valley; friction is one value for all land (Manning n = ${ru.settings.manningN}, chosen). The solver is held to two textbook run-up results in the page's tests (a solitary wave on a plane beach, a sine wave on a shelf and beach), both written from memory. On the map above, flooded land is drawn ${`<span style="display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;background:${SM.RUNUP_RAMP[0]}"></span>`} to ${`<span style="display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;background:${SM.RUNUP_RAMP[1]}"></span>`} (3 m to 300 m of run-up); the strips' length is the run's, their width is drawn. On the globe the flooded ground round the Gulf is painted darker, and each far line is a dot in the same colours.`;
 }
 function drawTsuProfile(local) {
     const Wd = 900, H = 250, m = { l: 56, r: 12, t: 26, b: 38 }, gap = 34, pw = (Wd - m.l - m.r - gap) / 2, ph = H - m.t - m.b;
@@ -1257,8 +1258,8 @@ function renderStageText() {
     if (rn && rn.rateMmH >= 0.1) rows.push(['Rain', `the steam is coming back down: about ${rn.rateMmH >= 10 ? Math.round(rn.rateMmH).toLocaleString('en-US') : rn.rateMmH.toFixed(1)} mm an hour within ${fx(rn.radiusKm, rn.radiusKm < 10 ? 1 : 0)} km of the column, from a cloud ${fx(2 * cl.radiusKm, 0)} km across and ${fx(cl.baseKm, 0)} km up (all of it taken to fall: an upper bound)`]);
     if (local && W.t > 0) { const u = SA.underVeil(COL.run ?? DUST0, W.t, fr.debris.km, 0); if (u.covered > 0) rows.push(['Sky here', u.light < 0.001 ? 'under the cloud of thrown-out dust: less than 0.1 % of the sunlight gets through (drawn dim, not black)' : `the dust is arriving overhead: ${Math.round(u.light * 100)} % of the sunlight left`]); }
     if (!local) rows.push(['Sky', `${sky.light < 0.001 ? 'less than 0.1' : sky.light < 0.1 ? (sky.light * 100).toFixed(1) : Math.round(sky.light * 100)} % of normal sunlight · ${sky.tempK > -0.05 ? 'no cooling yet' : `${Math.abs(sky.tempK).toFixed(1)} °C colder`}`]);
-    if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km (veil drawn ×${DC.VEIL_HEIGHT_X} higher) · under the dust alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
-    if (!local) rows.push(['Continents', !st0?.land ? 'hidden' : W.landState === 'loaded' ? 'where the plate model puts them 66 million years ago — continental crust, much of it under shallow sea; pale lines are today\'s coastlines carried back' : W.landState === 'failed' ? 'the 66 Ma map did not load — plain globe' : 'loading the 66 Ma map…']);
+    if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km · under the dust alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
+    if (!local) rows.push(['Continents', !st0?.land ? 'hidden' : W.landState === 'loaded' ? 'the land and sea floor of 66 million years ago (Scotese & Wright 2018), the map the tsunami was run over; colours and fine coastline are drawn' : W.landState === 'crust' ? 'the elevation map did not load — a plate model\'s continental crust instead, much of it under shallow sea; pale lines are today\'s coastlines carried back' : W.landState === 'failed' ? 'the 66 Ma map did not load — plain globe' : 'loading the 66 Ma map…']);
     $('chx-stage-kv').innerHTML = rows.filter(([, v]) => v !== '—').map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
     renderFarKey();
     drawProfile();
@@ -1280,14 +1281,17 @@ function setView(v, { instant = false } = {}) {
     for (const x of $('chx-view').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.v === v));
     W.stage?.fly(v, { instant });
 }
+/** The bytes of a .gz file, unpacked — unless the host already did (it says so by the missing magic number, not by the name). */
+async function gunzip(buf) {
+    const bytes = new Uint8Array(buf);
+    return bytes[0] === 0x1f && bytes[1] === 0x8b ? new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()) : bytes;
+}
 // the cut along the asteroid's path: the published run's rock (data/chicxulub/crater-section.*), fetched on the first press
 async function loadSection() {
     if (W.section) return W.section;
     const [head, bin] = await Promise.all([fetch('data/chicxulub/crater-section.json').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
         fetch('data/chicxulub/crater-section.bin.gz').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })]);
-    let bytes = new Uint8Array(bin);
-    if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());   // (a host may already have unpacked it)
-    return (W.section = CR.decodeSection(bytes, head));
+    return (W.section = CR.decodeSection(await gunzip(bin), head));
 }
 /** What the colours on the cut face are; shown only while it is on. */
 function renderCutKey() {
@@ -1426,10 +1430,17 @@ async function bootStage() {
         if (COL.run) W.stage.setDust(COL.run);
         W.stage.setOverview($('chx-overview'), { onChange: renderFarKey, onPress: swapViews });
         W.stage.setTime(W.t);
-        // the 66 Ma continents (plate model, baked): a failed load leaves the plain ocean-blue globe and says so
+        // the planet of 66 Ma: the elevation map the tsunami was run over (paleo-globe.js); if it fails, the plate model's crust; if that fails
+        // too, a plain ocean-blue globe — and the readout says which
         W.landState = 'loading';
-        fetch('data/chicxulub/paleo-map-66.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-            .then((j) => { W.stage.setPaleoMap(j); W.landState = 'loaded'; }, (e) => { W.landState = 'failed'; console.warn('[chicxulub] 66 Ma map unavailable:', e?.message ?? e); })
+        const json = (r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)));
+        fetch('data/chicxulub/paleodem-66.json.gz').then(async (r) => (r.ok ? JSON.parse(new TextDecoder().decode(await gunzip(await r.arrayBuffer()))) : Promise.reject(new Error(`HTTP ${r.status}`))))
+            .then((dem) => { W.stage.setPlanet(dem, PG.frameFor(dem, PALEO_SITES.chicxulub.today, PALEO_BEARING_SHIFT_DEG)); W.landState = 'loaded'; })
+            .catch((e) => {
+                console.warn('[chicxulub] 66 Ma elevation map unavailable:', e?.message ?? e);
+                return fetch('data/chicxulub/paleo-map-66.json').then(json).then((j) => { W.stage.setPaleoMap(j); W.landState = 'crust'; });
+            })
+            .catch((e) => { W.landState = 'failed'; console.warn('[chicxulub] 66 Ma map unavailable:', e?.message ?? e); })
             .finally(() => { renderStageText(); window.__chicxulub.landState = W.landState; });
         // the tsunami run across the 66 Ma oceans (baked): a failed load keeps the round estimate on the globe and says so
         loadTsunami().then(() => {
@@ -1437,7 +1448,7 @@ async function bootStage() {
             // every cell's place on the stage's globe: its distance from the crater, and its bearing turned from the run's frame into the stage's
             const n = run.nx * run.ny, dDeg = new Float32Array(n), bDeg = new Float32Array(n), k = run.meta.crater66, turn = PALEO_BEARING_SHIFT_DEG - run.meta.bearingShiftDeg;
             for (let c = 0; c < n; c++) { const [d, b] = azimuthal(run.latS + (Math.floor(c / run.nx) + 0.5) * run.stepDeg, run.lon0 + (c % run.nx + 0.5) * run.stepDeg, k.latDeg, k.lonDeg); dDeg[c] = d; bDeg[c] = b + turn; }
-            W.stage.setTsunami({ nx: run.nx, ny: run.ny, dDeg, bDeg, maxM: run.maxM, arriveS: run.arriveS, depthM: run.depthM, runup: run.runup ? run.runup.sites.map((s) => ({ ...s, b0: s.b0 + turn, b1: s.b1 + turn })) : null });
+            W.stage.setTsunami({ nx: run.nx, ny: run.ny, latS: run.latS, lon0: run.lon0, stepDeg: run.stepDeg, dDeg, bDeg, maxM: run.maxM, arriveS: run.arriveS, depthM: run.depthM, runup: run.runup ? run.runup.sites.map((s) => ({ ...s, b0: s.b0 + turn, b1: s.b1 + turn })) : null });
             renderStageText();
         });
     } catch (err) {

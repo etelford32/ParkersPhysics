@@ -8,6 +8,7 @@
 | Piece | State |
 |---|---|
 | Evidence table (59 rows, each saying how it was checked — §AC) | built |
+| The planet of 66 Ma (one map for the land and the wave — §AD) | built |
 | Forward scaling: crater, ejecta, quake, fireball, blast, tsunami, iridium | built — coefficients from memory |
 | Backward: impactor posterior, escape hyperbola, orbit family by hour of day | built |
 | Constraint lab: 7 fitted rows, 5 held out, sensitivities, stiff/loose directions | built |
@@ -265,6 +266,33 @@ hour" and "flooded within the first day". The stage draws the sea on the ground'
 stretching up the wall; the grid's winding makes "up" its BACK face, so the water's normal is −y (an up normal
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
+
+### AD. The planet of 66 Ma, one map for the land and the wave — *built 2026-12-27*
+
+Plan 1 of the zoom review (pictures at ten distances; the weakest were 1,000 km and out). `js/chicxulub/paleo-globe.js`
+(PURE) → `PLANET_GLSL` in the globe's own material and the local sea's; gate `tests/chicxulub-globe.mjs` (29) and two
+tests in `tests/chicxulub-page.spec.js`.
+
+- **The bug under it.** The wave was run over Scotese & Wright's PaleoDEM and drawn over Müller et al.'s continental
+  crust: 14.1 % of the sea it crossed lay under a drawn continent (the gate's control). Now 99.9 % of it is drawn as sea.
+- **The authors' 0.2° grid was fetched and MEASURED OUT**: 193 m rms from the 1° grid, different along nearly every
+  coast. The 1° grid (60 KB, replacing 382 KB of crust polygons on the page) is read through a cubic B-spline;
+  Catmull–Rom, which keeps every node, broke a diagonal trench in Mexico into a chain of round lakes.
+- **Two plate models.** A mark on the globe stands where the MAP's model puts it (`placesOn`): the page's own has the
+  Deccan 407 km away, under 1.3 km of this map's sea, and Tanis 82 km away. Distances and arrival times are unchanged.
+- **The join.** The map has ~270 m of land at the crater. The local sea floor holds to 2.5° and gives way by 5°
+  (tsunami.js `JOIN`, as in the run); the local disc's ground fades out over 320–375 km and its sea over 370–450 km —
+  both at once let the dark sea floor through as a ring.
+- **The wave** is painted from the run's arrival times, land cells filled from their sea neighbours first (unfilled,
+  2,637 coastal cells read "never"). **Flooded land** is painted by bearing from the run-up lines (near) and dotted
+  (far), and fades after each run's last hour: the marks used to stand for ever, ten years on.
+- **Labels**: none for a place over the horizon; the less important of two that overlap is left out.
+- **The dust** at its own height (it was ×20), its opacity following the slant of the line of sight.
+- **Cost** on a software renderer (1000×700, `airq=low`, main's own hook aimed at the planet first — un-aimed it timed an
+  empty frame at 21 ms): planet 114 ms against 110, two hours in 130 against 149, region 434 against 367, crater 585
+  against 551. The mesh was part of it: 160×100 segments, not 256×160.
+- Left over: sites' glow and the P/S/surface rings use Müller distances, so at the Deccan a ring and the mark are up
+  to 400 km apart; vegetation, ice and clouds are not drawn; the look is unchecked on a real graphics card.
 
 ### AC. The evidence table, checked against the papers — *built 2026-12-27*
 

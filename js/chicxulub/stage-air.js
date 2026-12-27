@@ -318,16 +318,17 @@ void main() {
 }`;
 
 /** The sea's mirror: patched into the water's material (see the header, 5). airP is the fragment, km from the Earth's centre. */
-export const SEA_OPTICS_GLSL = /* glsl */`
+/** The sea's optics where `cover` (0–1, GLSL) says there is sea; `rough` scales the small waves' tilt (they are finer than a pixel from far off, where `glint`, the sharpness of the Sun's reflection, falls instead). */
+export const seaOptics = (cover, rough = '1.0', glint = '600.0') => /* glsl */`
     {
-        float wA = smoothstep(0.02, 0.3, gl_FragColor.a);
+        float wA = ${cover}; float wRough = uSeaRough * (${rough});
         if (wA > 0.0) {
             vec3 wUp = normalize(airP);
             vec3 wV = normalize(cameraPosition - vAirW);
             vec3 wN = inverseTransformDirection(normal, viewMatrix);
             if (dot(wN, wUp) < 0.0) wN = -wN;
             vec2 wq = vAirW.xz * 0.8;
-            wN = normalize(wN + uSeaRough * vec3(chxNoise(vec3(wq, 1.3)) + 0.5 * chxNoise(vec3(wq * 3.1, 4.1)) - 0.75, 0.0, chxNoise(vec3(wq, 7.7)) + 0.5 * chxNoise(vec3(wq * 3.1, 9.2)) - 0.75));
+            wN = normalize(wN + wRough * vec3(chxNoise(vec3(wq, 1.3)) + 0.5 * chxNoise(vec3(wq * 3.1, 4.1)) - 0.75, 0.0, chxNoise(vec3(wq, 7.7)) + 0.5 * chxNoise(vec3(wq * 3.1, 9.2)) - 0.75));
             float wc = clamp(dot(wN, wV), 0.0, 1.0);
             float wF = 0.02 + 0.98 * pow(1.0 - wc, 5.0);
             vec3 wR = reflect(-wV, wN);
@@ -336,7 +337,7 @@ export const SEA_OPTICS_GLSL = /* glsl */`
             float wl = dot(wSky, vec3(0.2126, 0.7152, 0.0722));
             wSky = mix(wSky, wl * uAirDustTint * 1.6, uAirDust) * uAirGain;
             // the Sun's glint (through the same air, gone under the dust)
-            wSky += esSunTrans(airP, uAirSun) * (pow(max(dot(wR, uAirSun), 0.0), 600.0) * uSeaGlint * uAirGain * (1.0 - uAirDust));
+            wSky += esSunTrans(airP, uAirSun) * (pow(max(dot(wR, uAirSun), 0.0), ${glint}) * uSeaGlint * min(1.0, 0.25 + 0.75 * (${glint}) / 600.0) * uAirGain * (1.0 - uAirDust));
             // the glowing sky where the mirrored ray meets the shell
             float wb = dot(airP, wR); float wt = -wb + sqrt(max(wb * wb - dot(airP, airP) + uShellR * uShellR, 0.0));
             vec3 wP = airP + wR * wt;
@@ -346,6 +347,7 @@ export const SEA_OPTICS_GLSL = /* glsl */`
             gl_FragColor.a = mix(gl_FragColor.a, 1.0, wF * wA);
         }
     }`;
+export const SEA_OPTICS_GLSL = seaOptics('smoothstep(0.02, 0.3, gl_FragColor.a)');
 
 function fullscreen(frag, uniforms, { depthTest, order }) {
     const geo = new THREE.BufferGeometry();
@@ -418,7 +420,11 @@ export function createAir({ centre, sunDir, blackbody, blackbodyRange, quality =
                         vec3 airT; vec3 airS = esGroundHaze(airC, airP, uAirSun, ${hi ? 8 : 5}, airT);
                         gl_FragColor.rgb = gl_FragColor.rgb * airT + airS * uAirGain * gl_FragColor.a;
                     }
+                    ${extra?.fragmentLast ?? ''}
                     #include <tonemapping_fragment>`);
+            // (a surface may paint its own colour and lean its own normal: the planet's map, paleo-globe.js)
+            if (extra?.fragmentColour) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${extra.fragmentColour}`);
+            if (extra?.fragmentNormal) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${extra.fragmentNormal}`);
             if (extra?.fragmentEmissive) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${extra.fragmentEmissive}`);
         };
         material.needsUpdate = true;

@@ -355,12 +355,16 @@ test('the earthquake and the volcanoes: drawn from seismic.js / volcanism.js, th
     s = await at(150);
     expect(s.st.shaking).toBe(false);
     await expect(page.locator('#chx-stage-note')).not.toContainText('shaking drawn');
-    // the Deccan marker lights while its surface waves pass, and sits at its 66 Ma distance on the globe
+    // the Deccan marker lights while its surface waves pass, and stands where the MAP's own plate model puts it: on India as drawn.
+    // (The page's distances come from another model, whose Deccan is in this map's sea: tests/chicxulub-globe.mjs §4.)
+    await page.waitForFunction(() => window.__chicxulub.landState, null, { timeout: 60_000 });
     const dec = await page.evaluate(() => window.__chicxulub.quake().places.find((p) => p.key === 'deccan'));
     s = await at(dec.w.rS + dec.w.trainS / 2);
     const d = s.p.sites.find((x) => x.key === 'deccan'), R = 6371;
     expect(d.lit).toBe(true);
-    expect(Math.acos((d.y + R) / Math.hypot(d.x, d.y + R, d.z)) * R / dec.rKm).toBeCloseTo(1, 2);
+    const onMap = s.p.planet.places.find((x) => x.key === 'deccan'), km = Math.acos((d.y + R) / Math.hypot(d.x, d.y + R, d.z)) * R;
+    expect(d.onMap).toBe(true); expect(onMap.heightM).toBeGreaterThan(100); expect(km / (onMap.dDeg * Math.PI / 180 * R)).toBeCloseTo(1, 3);
+    expect(Math.abs(km / dec.rKm - 1)).toBeLessThan(0.04);
     s = await at(dec.w.rS - 60);
     expect(s.p.sites.find((x) => x.key === 'deccan').lit).toBe(false);
     expect(errors).toEqual([]);
@@ -394,6 +398,7 @@ test('the air and the dust: drawn from atmosphere.js — the tunnel, the plume u
     // the veil: thick an hour in, seen from the planet view; never drawn as a ceiling over the crater
     p = await at(3600, 'planet');
     expect(p.veil.visible).toBe(true); expect(p.veil.alpha).toBeGreaterThan(0.5); expect(p.veil.light).toBeLessThan(1e-6);
+    expect(p.veil.drawnLiftKm).toBeLessThan(100);                     // at the dust's own height (it was drawn 20 times higher, a bubble round the planet)
     p = await at(3600, 'crater');
     expect(p.veil.visible).toBe(false);
     // gone once the dust is down (the column's clearing, 4.7 yr; the veil follows the column once it has run)
@@ -575,7 +580,7 @@ test('the dust veil from space is lit by the undimmed Sun: a bright day side and
     expect(errors).toEqual([]);
 });
 
-test('the 66 Ma continents: the plate model\'s crust is laid on the globe where the map puts it, and the toggle takes it away', async ({ page }) => {
+test('the planet of 66 Ma: the map the tsunami was run over is on the globe, nothing round the back is labelled, the crater scene has no edge — each with the old bug as the control', async ({ page }) => {
     test.setTimeout(240_000);
     const errors = await boot(page);
     await page.waitForFunction(() => window.__chicxulub.stageReady && window.__chicxulub.landState, null, { timeout: 180_000 });
@@ -583,47 +588,54 @@ test('the 66 Ma continents: the plate model\'s crust is laid on the globe where 
     expect(await page.evaluate(() => window.__chicxulub.landState)).toBe('loaded');
     await page.evaluate(() => document.querySelector('.pp-consent-banner')?.remove());
     await page.locator('#chx-stage').scrollIntoViewIfNeeded();
-    const land = await page.evaluate(() => window.__chicxulub.stage.probe().land);
-    expect(land.rings).toBe(420);
-    expect(Math.abs(land.coverage - 1)).toBeLessThan(0.005);              // three's triangulation covers exactly the crust
-    expect(land.landShare).toBeGreaterThan(0.3); expect(land.landShare).toBeLessThan(0.45);
-    expect(land.coastSegments).toBeGreaterThan(5000);
-    // a point inside South America's crust and a point in open ocean, from the baked map itself, before impact (no dust)
+    // read the drawn picture itself: the mean colour of a small square round each point (canvas px)
+    const look = (view, pts, { t = -5, land = true, through = false, edge = true } = {}) => page.evaluate(({ view, pts, t, land, through, edge }) => {
+        const c = window.__chicxulub, st = c.stage; c.setFollow(false); c.setStageTime(t); st.setLand(land); st.setLabelsThrough(through); st.setEdgeFade(edge);
+        if (typeof view === 'string') st.fly(view, { instant: true }); else st.pose(...view);
+        st.renderNow(); const gl = st.renderer.getContext(), dpr = st.renderer.getPixelRatio(), H = gl.drawingBufferHeight, px = new Uint8Array(5 * 5 * 4);
+        const rgb = pts.map(([d, b]) => { const p = st.screenAt(d, b); if (!p.facing) return null; gl.readPixels(Math.round(p.x * dpr) - 2, H - Math.round(p.y * dpr) - 3, 5, 5, gl.RGBA, gl.UNSIGNED_BYTE, px); const o = [0, 0, 0]; for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) o[k] += px[i + k] / 25; return o; });
+        const pr = st.probe(); return { rgb, sites: pr.sites, planet: pr.planet, crust: pr.land.visible };
+    }, { view, pts, t, land, through, edge });
+    // 1. land where the map has land, sea where it has sea (points chosen by the kernel's own field, well inside each)
     const pts = await page.evaluate(async () => {
-        const PM = await import('/js/chicxulub/paleo-map.js');
-        const M = PM.decodeMap(await (await fetch('/data/chicxulub/paleo-map-66.json')).json());
-        const inAny = (d, b) => M.rings.some((r) => PM.contains(r.pts, d, b));
-        const c = window.__chicxulub; c.setFollow(false); c.setStageTime(-5); c.stage.fly('planet', { instant: true });
-        for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
-        const ok = (d, b, want) => { const s = c.stage.screenAt(d, b); return s.facing && inAny(d, b) === want && [-1, 0, 1].every((i) => [-1, 0, 1].every((j) => inAny(d + i, b + 3 * j) === want)) ? s : null; };
-        let landPt = null, seaPt = null;
-        for (let d = 25; d <= 60 && !landPt; d += 1) for (let b = 100; b <= 170 && !landPt; b += 5) landPt = ok(d, b, true) && { d, b, ...c.stage.screenAt(d, b) };
-        for (let d = 20; d <= 60 && !seaPt; d += 1) for (let b = 190; b <= 260 && !seaPt; b += 5) seaPt = ok(d, b, false) && { d, b, ...c.stage.screenAt(d, b) };
-        return { landPt, seaPt };
+        const PG = await import('/js/chicxulub/paleo-globe.js'), { PALEO_SITES, PALEO_BEARING_SHIFT_DEG } = await import('/js/chicxulub/paleo-sites.js');
+        const dem = JSON.parse(await new Response((await fetch('/data/chicxulub/paleodem-66.json.gz')).body.pipeThrough(new DecompressionStream('gzip'))).text());
+        const fr = PG.frameFor(dem, PALEO_SITES.chicxulub.today, PALEO_BEARING_SHIFT_DEG), f = PG.buildField(dem, fr), c = window.__chicxulub; c.setFollow(false); c.setStageTime(-5); c.stage.fly('planet', { instant: true }); c.stage.renderNow();
+        const land = [], sea = []; for (let d = 14; d < 62; d += 4) for (let b = 100; b < 300; b += 8) { if (!c.stage.screenAt(d, b).facing) continue; const h = [-2, 0, 2].flatMap((x) => [-2, 0, 2].map((y) => PG.fieldHeight(f, ...PG.toMap(fr, d + x, b + 2 * y)))); if (Math.min(...h) > 100) land.push([d, b]); else if (Math.max(...h) < -1500) sea.push([d, b]); }
+        return { land, sea };
     });
-    expect(pts.landPt).toBeTruthy(); expect(pts.seaPt).toBeTruthy();
-    const colours = async () => {
-        await page.evaluate(async () => { window.__chicxulub.stage.renderNow(); for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); });
-        const bb = await page.locator('#chx-stage').boundingBox(); const buf = await page.screenshot({ clip: bb, animations: 'allow', timeout: 60_000 });
-        return page.evaluate(async ([b64, P]) => {
-            const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
-            const cv = new OffscreenCanvas(img.width, img.height), g = cv.getContext('2d'); g.drawImage(img, 0, 0);
-            const at = (p) => { const d = g.getImageData(Math.round(p.x) - 2, Math.round(p.y) - 2, 5, 5).data; let r = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; b += d[i + 2]; } return { r: r / 25, b: b / 25 }; };
-            return { land: at(P.landPt), sea: at(P.seaPt) };
-        }, [buf.toString('base64'), pts]);
-    };
-    const on = await colours();
-    // tan crust: redder than the ocean by a clear margin (not 'red > blue' outright — from orbit the air between adds blue
-    // haze over both, more toward the limb, as it does over the real Earth)
-    expect(on.land.r - on.land.b).toBeGreaterThan(on.sea.r - on.sea.b + 15);
-    expect(on.sea.b).toBeGreaterThan(on.sea.r);                            // blue ocean
-    // negative control: with the continents switched off the same land point is ocean blue
-    await page.evaluate(() => window.__chicxulub.stage.setLand(false));
-    const off = await colours();
-    expect(off.land.b).toBeGreaterThan(off.land.r); expect(off.land.r - off.land.b).toBeLessThan(on.land.r - on.land.b - 15);
-    expect(await page.evaluate(() => window.__chicxulub.stage.probe().land.visible)).toBe(false);
-    await page.evaluate(() => window.__chicxulub.stage.setLand(true));
+    expect(pts.land.length).toBeGreaterThan(4); expect(pts.sea.length).toBeGreaterThan(10);
+    const warm = (r) => { const v = r.rgb.filter(Boolean).map((c) => c[0] - c[2]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+    const L = await look('planet', pts.land), Sea = await look('planet', pts.sea), off = await look('planet', pts.land, { land: false });
+    expect(L.planet.places.length).toBe(10); expect(L.crust).toBe(false);
+    expect(warm(L)).toBeGreaterThan(warm(Sea) + 20);
+    expect(warm(off)).toBeLessThan(warm(L) - 20);                         // the control: continents switched off, the same points are sea-coloured
+    // 2. the far side has no labels; drawn through the planet as they were, the antipode is back
+    const tag = (r, k) => r.sites.find((x) => x.key === k).tagVisible;
+    expect(tag(L, 'tanis')).toBe(true); expect(tag(L, 'antipode')).toBe(false); expect(tag(L, 'deccan')).toBe(false);
+    const thr = await look('planet', [], { through: true }); expect(tag(thr, 'antipode')).toBe(true); expect(tag(thr, 'deccan')).toBe(true);
+    // 3. no hard circle: the step in colour across the rim of the local scene (460 km = 4.14°), over sea all the way round
+    const rim = []; for (let b = 0; b < 360; b += 10) rim.push([4.02, b], [4.26, b]);
+    const step = async (edge) => { const r = (await look([[-300, 1150, 900], [0, 0, 0]], rim, { edge })).rgb; let s = 0, n = 0; for (let i = 0; i < r.length; i += 2) if (r[i] && r[i + 1]) { s += Math.hypot(...r[i].map((v, k) => v - r[i + 1][k])); n++; } return s / n; };
+    const soft = await step(true), hard = await step(false);
+    console.log(`rim step: ${soft.toFixed(1)} faded, ${hard.toFixed(1)} with the old edge`);
+    expect(soft).toBeLessThan(0.6 * hard);
+    await page.evaluate(() => { const st = window.__chicxulub.stage; st.setLand(true); st.setLabelsThrough(false); st.setEdgeFade(true); });
     expect(errors).toEqual([]);
+});
+
+test('if the 66 Ma elevation map does not load, the plate model\'s crust is laid on the globe instead, and the page says so', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.route('**/data/chicxulub/paleodem-66.json.gz', (r) => r.fulfill({ status: 404, body: 'no' }));
+    await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.stageReady && window.__chicxulub.landState, null, { timeout: 180_000 });
+    if (!(await page.evaluate(() => !!window.__chicxulub.stage))) return;
+    expect(await page.evaluate(() => window.__chicxulub.landState)).toBe('crust');
+    const p = await page.evaluate(() => { const c = window.__chicxulub; c.setFollow(false); c.setStageTime(30000); c.stage.fly('planet', { instant: true }); c.stage.renderNow(); return c.stage.probe(); });
+    expect(p.planet).toBe(null); expect(p.land.visible).toBe(true); expect(p.land.rings).toBe(420);
+    expect(Math.abs(p.land.coverage - 1)).toBeLessThan(0.005);            // three's triangulation covers exactly the crust
+    expect(p.tsunami.visible).toBe(false); expect(p.fronts.tsunami.visible).toBe(true);        // no map of that sea, so no painted wave: the round estimate
+    await expect(page.locator('#chx-stage-kv')).toContainText('did not load');
 });
 
 test('cut it open: the published rock under the drawn ground, before, during and after — and the fire no longer hides the hole', async ({ page }) => {
@@ -902,19 +914,20 @@ test('rain-out and run-up: the steam spreads into a cloud and rains (sea-air.js 
     const cloud = await shot({ t: 6000, view: 'crater', sea: true, box }), bare = await shot({ t: 6000, view: 'crater', sea: false, box });
     expect(cloud).toBeGreaterThan(bare + 80);
     await expect(page.locator('#chx-rain-fine')).toContainText('km³ of rain'); await expect(page.locator('#chx-rain-fine')).toContainText('upper bound');
-    // 2. RUN-UP: the strips on the globe are the baked lines; none before the wave reaches a shore; none with the computed tsunami off
+    // 2. RUN-UP: the marks on the globe are the baked lines; none before the wave reaches a shore; none with the computed tsunami off
     await page.waitForFunction(() => window.__chicxulub.stage.probe().tsunami.runupLines > 0, null, { timeout: 60_000 });
     const ru = await page.evaluate(() => {
         const c = window.__chicxulub, at = (t) => { c.stage.setSea(true); c.setStageTime(t); return c.stage.probe().tsunami; };
-        const early = at(900), later = at(4 * 3600), end = at(40 * 3600);
+        const early = at(900), later = at(4 * 3600), end = at(39 * 3600), decade = at(3.156e8);
         c.stage.setTsunamiOn(false); const off = at(4 * 3600); c.stage.setTsunamiOn(true);
         const rows = [...document.querySelectorAll('#chx-tsu-runup tbody tr')].map((r) => r.textContent);
-        return { early, later, end, off, rows, note: document.getElementById('chx-tsu-runup-note').textContent };
+        return { early, later, end, decade, off, rows, note: document.getElementById('chx-tsu-runup-note').textContent };
     });
     expect(ru.later.runupLines).toBeGreaterThan(100);
     expect(ru.early.runupShown).toBe(0); expect(ru.early.runupVisible).toBe(false);
     expect(ru.later.runupShown).toBeGreaterThan(60); expect(ru.later.runupVisible).toBe(true);
-    expect(ru.end.runupShown).toBe(ru.end.runupLines);
+    expect(ru.end.runupShown).toBeGreaterThan(20); expect(ru.end.runupShown).toBeLessThan(ru.end.runupLines);      // the Gulf's lines ran 5 h and have faded; the far coasts' ran 40 h
+    expect(ru.decade.runupShown).toBe(0); expect(ru.decade.runupVisible).toBe(false);                              // (they stood on the horizon for ever)
     expect(ru.off.runupVisible).toBe(false); expect(ru.off.runupShown).toBe(0);         // the control
     expect(ru.rows.length).toBe(3); expect(ru.rows[0]).toContain('within 1,500 km'); expect(ru.rows[0]).toMatch(/\d+ m/);
     expect(ru.note).toContain('PaleoDEM'); expect(ru.note).toContain('lower bounds');

@@ -351,5 +351,3 @@ export function interp(xs, ys, x) {
 }
 export { YEAR, DAY };
 
-/** The stage draws the dust this many times higher than it is (display; disclosed on the stage). */
-export const VEIL_HEIGHT_X = 20;

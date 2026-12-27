@@ -121,11 +121,20 @@ axis's.
 boundary — Scotese, C. R. & Wright, N. (2018), *PALEOMAP Paleodigital
 Elevation Models (PaleoDEMS) for the Phanerozoic*, map 16 — with the rotation
 rows of the PALEOMAP 2016 plate model on the chain of the Yucatán block
-(plate 205), so `js/paleo/rotations.js` can place the crater in the grid's own
-frame. Both are **CC BY 4.0** (the collection's `License.txt`), fetched from
+(plate 205) and of the plates whose places the page names on the globe, so
+`js/paleo/rotations.js` can place them in the grid's own frame. Both are **CC BY 4.0** (the collection's `License.txt`), fetched from
 EarthByte's server and sha256-pinned in `scripts/build-chicxulub-paleodem.py`
 (`--check`, needs h5py + numpy and the two archives or the network). The grid's
 node values are kept as published, rounded to whole metres.
+
+Since 2026-12-27 it is also THE PLANET THE STAGE DRAWS (`js/chicxulub/paleo-globe.js`),
+so the land, the sea and the wave are one map; `paleo-map-66.json` (below, the
+Müller et al. crust) is only the fallback if it does not load. The same authors
+publish a 0.2° grid; it was fetched, compared and NOT used: it differs from the
+1° grid by 193 m rms and along nearly every coast, so the wave would have run
+over its land. The two plate models are 407 km apart at the Deccan and 82 km at
+Tanis: marks on the globe are the map's own, distances and times on the page are
+Müller et al.'s.
 
 `data/chicxulub/tsunami-66.json` is DERIVED from it by
 `scripts/build-chicxulub-tsunami.mjs` (`--check`, ~3 min): the shallow-water
