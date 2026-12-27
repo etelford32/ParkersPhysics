@@ -11,12 +11,32 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Fri, 25 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sun, 27 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>The Cosmic Web: fly through a map made of real galaxies</title>
+      <link>https://parkersphysics.com/recent-development.html#cosmic-web</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#cosmic-web</guid>
+      <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+      <category>New simulation</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;A new page draws the largest pattern in nature from measurements: over a million galaxies and quasars from the DESI survey, each at its real distance, on one true scale.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;One button tests whether the web is real. It swaps the galaxies’ distances at random, and the walls and bubbles dissolve: a galaxy goes from 7 close neighbours to 1.&lt;/li&gt;&lt;li&gt;Four views: a thin sheet with the Sloan Great Wall in it, the nearby universe in 3-D, everything DESI measured, and the whole visible universe out to the oldest light.&lt;/li&gt;&lt;li&gt;Click any dot for that galaxy’s distance, surroundings and photograph. Colour the web by galaxy colour, by crowding or by distance, or switch on the voids DESI found.&lt;/li&gt;&lt;li&gt;It shows what is missing too: the wedges our own Milky Way hides, and why some clusters look like spikes pointing at us.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/cosmic-web.html&quot;&gt;Open Cosmic Web&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/galactic-map.html&quot;&gt;Open Galaxy&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
+      <title>Galaxy Map: twenty exotic far objects, corrected positions, and real galaxies between them</title>
+      <link>https://parkersphysics.com/recent-development.html#galaxy-map-far-end</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#galaxy-map-far-end</guid>
+      <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Deep Space</category>
+      <description>&lt;p&gt;The far end of the map now holds twenty of the strangest objects known, from a runaway black hole to the most distant quasar, and the dots between the named objects are real galaxies instead of random ones.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Each new object has its own drawing, its source paper and a badge: confirmed, candidate or disputed. An Exotica tour visits them all.&lt;/li&gt;&lt;li&gt;Far objects now say where they are today, how long their light travelled, and whether anything we send could ever reach them.&lt;/li&gt;&lt;li&gt;Several positions were wrong and are fixed, TRAPPIST-1 by 100 degrees. They now come from published coordinates, and SkyView uses the same ones.&lt;/li&gt;&lt;li&gt;Overtaken claims are corrected: HD1 is no longer a record holder, Ton 618’s black hole is about 40 billion Suns, and Andromeda’s merger with us is roughly a coin flip.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/galactic-map.html&quot;&gt;Open Galaxy&lt;/a&gt; · &lt;a href=&quot;https://parkersphysics.com/skyview.html&quot;&gt;Open SkyView&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Chicxulub: the tsunami floods the land, and the steam comes back as rain</title>
@@ -496,26 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;The sea floor under Chicxulub sloped: shallow to the south-west, more than a kilometre deeper to the north-east. The stage now draws that slope, and it changed the story: on that floor about half the crater rim sits under the sea, so the water pours back in over the whole drowned north-east rim, not only through the breach.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The slope runs through the three water depths in the evidence table: 0.1 km, 1 km at the crater, 2 km. Its exact shape is drawn, not measured, and the page says so.&lt;/li&gt;&lt;li&gt;Every stretch of rim below the sea passes water like a weir. The breach is still the lowest point, but even with it closed the crater fills, just more slowly.&lt;/li&gt;&lt;li&gt;Watch a white-fronted sheet of water race across the empty crater floor from the north-east in a few minutes, at the speed of a breaking dam.&lt;/li&gt;&lt;li&gt;Measured, not tuned: 90 m of water over the peak ring after about 16 minutes, and the crater full about 2.5 hours after the water starts pouring in. Both fit the drill cores.&lt;/li&gt;&lt;li&gt;Fixed: a faint dark line across the water, from the planet&amp;#39;s grid lines.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the sea comes back into the crater</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-returning-sea</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-returning-sea</guid>
-      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The Chicxulub crater was cut in a shallow sea, and the sea came back. The stage now draws it: the water over the site before impact, pushed back by it, and pouring back into the crater through a breach in the north-east rim, where the drill cores show it entered, until the basin is full.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The crater&amp;#39;s rim stands higher than the sea, so the water can only get in through the breach. Close the breach and the crater stays dry; that is one of the checks.&lt;/li&gt;&lt;li&gt;How fast it fills is worked out, not timed: the water returns at the speed of a breaking dam and pours through the breach at the most a channel that size can carry, into the basin&amp;#39;s own shape.&lt;/li&gt;&lt;li&gt;Measured, not tuned: the peak ring is under 90 m of water about 45 minutes after the water starts pouring in, and the crater is full in under 8 hours. The cores say the ring was buried within an hour and the crater flooded within the first day.&lt;/li&gt;&lt;li&gt;A &amp;quot;Show sea&amp;quot; button turns the water off, and the stage says how full the crater is.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the finished crater has its real structure</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-crater-structure</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-crater-structure</guid>
-      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The finished Chicxulub crater was a smooth dish that hardly read as a crater. It now has the structure the seismic surveys found: slumped terraces stepping up to the rim, a broken ring of granite hills, a flat floor and an outer ring of faults, lit by a low sun that casts shadows.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Terraces: four great blocks of crust slid inward as the crater collapsed, each tilted back toward the rim. They break away late in the collapse, as the animation now shows.&lt;/li&gt;&lt;li&gt;The peak ring is a ring of hills, not a wall, and it sits a few kilometres off-centre in the direction the asteroid was travelling, as Collins et al. (2020) found from the 3-D shape of the real crater.&lt;/li&gt;&lt;li&gt;A low sun with cast shadows makes the relief readable even at true scale, where the basin is only 1.8 km deep across 148 km, shallower for its width than a dinner plate. The ×5 button shows the shape.&lt;/li&gt;&lt;li&gt;Fixed: at ×5 the crater floor sank below the planet sphere drawn under the scene, and the inside of the crater showed as sky.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

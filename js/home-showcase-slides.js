@@ -614,6 +614,27 @@ export const SHOWCASE_ENTRIES = Object.freeze([
         },
     },
     {
+        id: 'cosmic-web',
+        does: 'Fly through a map made of real galaxies.',
+        claim: 'A million galaxies at their measured distances, on one linear scale: the Sloan Great Wall, the voids, and a button that scrambles the distances to prove the web is real.',
+        model: 'Flat ΛCDM distances · DESIVAST voids',
+        data: 'DESI Data Release 1',
+        scale: '6 billion light-years',
+        verb: 'Fly through the web',
+        accent: '#ffb066',
+        capture: {
+            url: '/cosmic-web.html',
+            crop: '#cw-stage',
+            ready: "window.__cosmicWeb?.state.view === 'sheet' && window.__cosmicWeb.stage.frames > 1",
+            hide: ['nav', '#cw-tools', '#cw-key', '.cw-labels'],
+            // Low over the sheet with the Sloan Great Wall in front: the page's own
+            // camera, no gaps layer (it hatches sky, which reads as texture in a still).
+            prep: "const s = window.__cosmicWeb.stage; s.setGroup('gaps', false); s.setGroup('rings', false); s.jump(s.pose([-1120, 0, 330], 1500, 0.72, 3.35)); s.controls.autoRotate = true; s.controls.autoRotateSpeed = 3;",
+            settleMs: 1500,
+            clipMs: 4500,     // a field of single dots compresses badly: this keeps it inside the budget
+        },
+    },
+    {
         id: 'bootes-void',
         does: 'Ask how far an empty region’s gravity reaches.',
         claim: 'A million cubic megaparsecs of almost nothing: density to peculiar velocity to tidal shear, with an N-body forecast and a reconstructed past that is measured, not inferred.',

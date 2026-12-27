@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script src="js/preview-mode.js"></script>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Cosmic Web — a map made of real galaxies · Parkers Physics</title>
+<link rel="canonical" href="https://parkersphysics.com/cosmic-web.html">
+<meta name="description" content="Fly through the real cosmic web. Every dot is a galaxy whose distance was measured by the DESI survey: walls, voids and the Sloan Great Wall, on one true scale out to the oldest light.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://parkersphysics.com/static/og/cosmic-web.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:image" content="https://parkersphysics.com/static/og/cosmic-web.jpg">
+<meta property="og:site_name" content="Parkers Physics">
+<meta property="og:url" content="https://parkersphysics.com/cosmic-web.html">
+<meta property="og:title" content="The Cosmic Web — a map made of real galaxies">
+<meta property="og:description" content="Every dot is a real galaxy with a measured distance. Fly through the walls and voids, then scramble the distances and watch the web disappear.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The Cosmic Web">
+<meta name="twitter:description" content="Real galaxies, real distances, one true scale. Fly through the walls and voids of the universe.">
+
+<script type="importmap">
+{
+    "imports": {
+        "three":         "/js/vendor/three-0.160.0/three.module.js",
+        "three/addons/": "/js/vendor/three-0.160.0/jsm/"
+    }
+}
+</script>
+<link rel="modulepreload" href="/js/vendor/three-0.160.0/three.module.js">
+<script>/* the sheet is the opening view; a ?view= link opens on another file */
+if (!/[?&]view=/.test(location.search)) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', href: 'data/cosmic-web/sheet.bin.gz', as: 'fetch', crossOrigin: '' }));</script>
+<link rel="stylesheet" href="colors_and_type.css">
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+html { height:auto; overflow-y:auto; }
+body { width:100%; min-height:100vh; overflow-x:clip; background:#04060c; color:#cfd6ea; font-family:'Segoe UI', system-ui, sans-serif; }
+a { color:#8fc0ff; }
+button { font:inherit; color:inherit; }
+[hidden] { display:none !important; }
+
+#cw-first { display:flex; flex-direction:column; height:calc(100svh - 50px); min-height:560px; }
+#cw-hero { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 18px; padding:14px 20px 12px; }
+#cw-hero h1 { font-size:1.45rem; font-weight:800; color:#f3f5ff; }
+#cw-hero p { font-size:.9rem; color:#a7b0c8; line-height:1.5; max-width:860px; }
+#cw-hero b { color:#f3f5ff; font-variant-numeric:tabular-nums; }
+
+#cw-app { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0, 1fr) 304px; border-top:1px solid rgba(130,165,255,.14); border-bottom:1px solid rgba(130,165,255,.14); }
+#cw-stage { position:relative; height:100%; min-height:0; overflow:hidden; background:#04060c; scroll-margin-top:58px; }
+#cw-stage canvas { display:block; width:100%; height:100%; touch-action:none; cursor:grab; outline:none; }
+#cw-stage canvas:active { cursor:grabbing; }
+#cw-stage canvas:focus-visible { box-shadow:inset 0 0 0 2px #6ea0ff; }
+#cw-rail { padding:14px 16px 18px; background:#080c18; border-left:1px solid rgba(130,165,255,.14); min-height:0; overflow-y:auto; scrollbar-width:thin; }
+#cw-rail h2 { font-size:.86rem; font-weight:700; color:#f3f5ff; margin:18px 0 7px; }
+:is(#cw-rail, #cw-read, #cw-card) :is(h2, h3) { text-transform:none; letter-spacing:0; line-height:1.35; }
+#cw-rail h2:first-child { margin-top:0; }
+#cw-rail p { font-size:.79rem; line-height:1.5; color:#a7b0c8; }
+
+.cw-seg { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.cw-seg button, .cw-btn { font-size:.82rem; min-height:38px; padding:7px 10px; border-radius:8px; cursor:pointer; color:#dfe6f8;
+    background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.13); }
+.cw-seg button:hover, .cw-btn:hover { background:rgba(255,255,255,.09); }
+.cw-seg button[aria-pressed="true"] { background:rgba(96,150,255,.2); border-color:#6ea0ff; color:#fff; }
+.cw-seg button:disabled { opacity:.4; cursor:default; }
+.cw-seg.cw-three { grid-template-columns:repeat(3, 1fr); }
+:is(.cw-seg button, .cw-btn, .cw-check input, #cw-rail input[type=range]):focus-visible { outline:2px solid #8fb6ff; outline-offset:2px; }
+#cw-view-note { margin-top:8px; min-height:4.5em; }
+
+.cw-btn.cw-main { width:100%; font-weight:700; background:#2f66d0; border-color:#5b8df0; color:#fff; }
+.cw-btn.cw-main:hover { background:#3a74e4; }
+.cw-btn.cw-main[aria-pressed="true"] { background:#7a4a12; border-color:#d9954a; }
+.cw-bars { margin-top:10px; display:grid; grid-template-columns:auto 1fr auto; gap:5px 8px; align-items:center; font-size:.76rem; color:#a7b0c8; }
+.cw-bars i { height:8px; border-radius:0 4px 4px 0; background:#5b8df0; display:block; }
+.cw-bars b { color:#f3f5ff; font-variant-numeric:tabular-nums; }
+.cw-bars .cw-dim { opacity:.4; }
+.cw-check { display:flex; align-items:center; gap:9px; font-size:.82rem; min-height:32px; cursor:pointer; }
+.cw-check input { width:16px; height:16px; accent-color:#6ea0ff; }
+#cw-rail input[type=range] { width:100%; height:30px; accent-color:#6ea0ff; }
+#cw-thick-out { color:#f3f5ff; font-variant-numeric:tabular-nums; font-weight:400; }
+
+/* on the picture */
+.cw-over { position:absolute; z-index:3; }
+#cw-status { inset:0; display:grid; place-items:center; text-align:center; font-size:.95rem; color:#c5cee6; background:#04060c; }
+#cw-status .cw-btn { margin-top:12px; }
+#cw-key { left:14px; bottom:14px; max-width:min(330px, calc(100% - 28px)); padding:9px 12px; border-radius:9px; background:rgba(6,9,18,.78); font-size:.76rem; color:#cdd5ea; pointer-events:none; }
+#cw-key ul { list-style:none; display:grid; gap:4px; }
+#cw-key li i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; vertical-align:-1px; }
+#cw-key .cw-ramp { height:8px; border-radius:4px; }
+#cw-key .cw-ends { display:flex; justify-content:space-between; gap:20px; margin-top:4px; }
+#cw-bar { margin-top:8px; display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums; }
+#cw-bar i { display:block; height:6px; border:1px solid #cdd5ea; border-top:0; }
+#cw-tools { right:12px; top:12px; display:flex; gap:7px; }
+#cw-tools .cw-btn { background:rgba(10,15,30,.82); min-width:38px; }
+#cw-caption { left:14px; top:12px; width:fit-content; max-width:min(460px, calc(100% - 290px)); padding:9px 14px; border-radius:9px; font-size:.92rem; line-height:1.45; color:#fff; background:rgba(6,9,18,.86); pointer-events:none; }
+#cw-tip { pointer-events:none; padding:6px 10px; border-radius:7px; font-size:.78rem; line-height:1.4; color:#eef2ff; background:rgba(10,15,30,.94); border:1px solid rgba(150,185,255,.3); max-width:240px; }
+#cw-card { left:14px; top:14px; width:290px; max-width:calc(100% - 28px); max-height:calc(100% - 130px); overflow-y:auto; border-radius:11px; background:rgba(8,12,24,.95); border:1px solid rgba(150,185,255,.28); font-size:.8rem; z-index:4; }
+#cw-card header { display:flex; justify-content:space-between; gap:10px; padding:11px 13px 4px; }
+#cw-card h3 { font-size:.98rem; color:#fff; }
+#cw-card header button { width:32px; height:32px; margin:-5px -6px 0 0; border:0; background:none; font-size:1.1rem; cursor:pointer; }
+#cw-card .cw-what { padding:0 13px 9px; color:#a7b0c8; line-height:1.45; }
+#cw-card figure { position:relative; margin:0 13px 9px; }
+#cw-card img { display:block; width:100%; aspect-ratio:1; object-fit:cover; border-radius:7px; background:#0b1020; }
+#cw-card figure::before { content:''; position:absolute; inset:0 0 auto; aspect-ratio:1; pointer-events:none; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 30v8M50 62v8M30 50h8M62 50h8' stroke='white' stroke-opacity='.75' stroke-width='.6'/%3E%3C/svg%3E") center/100% no-repeat; }
+#cw-card figcaption { margin-top:4px; font-size:.7rem; color:#939db8; line-height:1.4; }
+#cw-card dl { display:grid; grid-template-columns:auto 1fr; gap:5px 12px; padding:0 13px 10px; }
+#cw-card dt { color:#939db8; } #cw-card dd { color:#eef2ff; }
+#cw-card footer { padding:0 13px 13px; }
+
+.cw-labels { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:2; }
+.cw-label { position:absolute; left:0; top:0; white-space:nowrap; font-size:.76rem; color:#c7d0e8; text-shadow:0 0 4px #04060c, 0 0 8px #04060c, 0 1px 2px #000; border:0; background:none; text-align:center; }
+.cw-label small { display:block; font-size:.68rem; color:#939db8; }
+.cw-mark { pointer-events:auto; color:#fff; font-weight:600; font-size:.82rem; padding:3px 8px 3px 1px; border-radius:12px; background:rgba(4,6,12,.62); cursor:pointer; text-align:left; }
+.cw-mark i { display:inline-block; width:9px; height:9px; margin-right:7px; border:2px solid #fff; border-radius:50%; vertical-align:-1px; }
+.cw-mark:hover { text-decoration:underline; }
+.cw-home { pointer-events:none; color:#ffe08a; } .cw-home i { border-color:#ffe08a; background:#ffe08a; }
+.cw-gap { color:#a9b5d2; font-size:.82rem; }
+.cw-edge b { color:#ffcf9f; }
+.cw-pick { position:absolute; left:0; top:0; width:22px; height:22px; border:2px solid #fff; border-radius:50%; box-shadow:0 0 0 2px rgba(4,6,12,.8); }
+
+#cw-read { max-width:1180px; margin:0 auto; padding:30px 20px 60px; }
+#cw-read > h2 { font-size:1.2rem; color:#f3f5ff; margin-bottom:14px; }
+.cw-notes { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:26px 34px; }
+.cw-notes h3 { font-size:.98rem; color:#f3f5ff; margin-bottom:6px; }
+.cw-notes p { font-size:.87rem; line-height:1.62; color:#b3bcd3; }
+.cw-notes p + p, .cw-notes p + .cw-btn { margin-top:9px; }
+.cw-notes b { color:#f3f5ff; font-variant-numeric:tabular-nums; }
+.cw-credit { margin-top:38px; padding-top:20px; border-top:1px solid rgba(130,165,255,.16); font-size:.82rem; line-height:1.6; color:#a7b0c8; }
+.cw-credit summary { cursor:pointer; margin-top:8px; color:#cfd6ea; }
+.cw-credit details p { margin-top:9px; font-size:.76rem; overflow-wrap:anywhere; }
+
+@media (max-width: 900px) {
+    #cw-first { height:auto; min-height:0; }
+    #cw-app { grid-template-columns:minmax(0, 1fr); }
+    #cw-stage { height:clamp(380px, 66svh, 760px); }
+    #cw-rail { height:auto; border-left:0; border-top:1px solid rgba(130,165,255,.14); }
+    #cw-view-note { min-height:0; }
+    #cw-hero { padding:12px 14px; } #cw-hero p { font-size:.85rem; }
+    /* the picture's subject is in the middle: the card docks under it */
+    #cw-card { top:auto; bottom:10px; left:10px; right:10px; width:auto; max-width:460px; max-height:48%; }
+    #cw-stage:has(#cw-card:not([hidden])) #cw-key { visibility:hidden; }
+    #cw-caption { top:62px; max-width:calc(100% - 28px); font-size:.86rem; }
+    #cw-key { font-size:.72rem; padding:7px 10px; }
+}
+@media (pointer: coarse) { .cw-check { min-height:40px; } .cw-seg button, .cw-btn { min-height:42px; } }
+</style>
+</head>
+<body>
+
+<link rel="stylesheet" href="js/nav-styles.css">
+<nav></nav>
+<script type="module">import { initNav } from "./js/nav.js?v=20260424"; initNav("cosmic-web");</script>
+
+<div id="cw-first">
+<header id="cw-hero">
+    <h1>The Cosmic Web</h1>
+    <p>Every dot is a real galaxy. The DESI survey measured how far away each one is, from its own light. Galaxies gather
+       into walls and strings around huge empty bubbles, and this is that web, on one true scale.</p>
+</header>
+
+<main id="cw-app">
+    <div id="cw-stage">
+        <div id="cw-status" class="cw-over" role="status">Loading the galaxies…</div>
+        <div id="cw-caption" class="cw-over" aria-live="polite" hidden></div>
+        <div id="cw-tools" class="cw-over">
+            <button class="cw-btn" id="cw-tour" type="button">Fly through</button>
+            <button class="cw-btn" id="cw-in" type="button" aria-label="Zoom in">+</button>
+            <button class="cw-btn" id="cw-out" type="button" aria-label="Zoom out">−</button>
+            <button class="cw-btn" id="cw-reset" type="button">Reset</button>
+        </div>
+        <div id="cw-key" class="cw-over"><div id="cw-key-body"></div><div id="cw-bar"><i></i><span></span></div></div>
+        <div id="cw-tip" class="cw-over" hidden></div>
+        <aside id="cw-card" class="cw-over" aria-live="polite" hidden></aside>
+    </div>
+
+    <aside id="cw-rail" aria-label="Controls">
+        <h2>View</h2>
+        <div class="cw-seg" id="cw-views">
+            <button type="button" data-view="sheet" aria-pressed="true">One thin sheet</button>
+            <button type="button" data-view="volume" aria-pressed="false">In 3-D</button>
+            <button type="button" data-view="deep" aria-pressed="false">All distances</button>
+            <button type="button" data-view="edge" aria-pressed="false">To the edge</button>
+        </div>
+        <p id="cw-view-note"></p>
+
+        <h2>Is the web real?</h2>
+        <button class="cw-btn cw-main" id="cw-scramble" type="button" aria-pressed="false">Scramble the distances</button>
+        <p style="margin-top:8px">Each galaxy swaps its distance with another, picked at random. Same galaxies, same directions, same distances overall.
+           If the web were a trick of the drawing, it would survive.</p>
+        <div class="cw-bars" id="cw-bars" aria-label="Neighbours within 10 million light-years"></div>
+
+        <h2>Colour the galaxies by</h2>
+        <div class="cw-seg cw-three" id="cw-modes">
+            <button type="button" data-mode="colour" aria-pressed="true">Colour</button>
+            <button type="button" data-mode="crowd" aria-pressed="false">Crowding</button>
+            <button type="button" data-mode="distance" aria-pressed="false">Distance</button>
+        </div>
+
+        <h2>Show</h2>
+        <label class="cw-check"><input type="checkbox" id="cw-l-marks" checked> Named places</label>
+        <label class="cw-check"><input type="checkbox" id="cw-l-rings" checked> Distance rings</label>
+        <label class="cw-check"><input type="checkbox" id="cw-l-gaps" checked> Sky with no data</label>
+        <label class="cw-check"><input type="checkbox" id="cw-l-voids"> Voids found by DESI</label>
+        <div id="cw-thick-row">
+            <h2><label for="cw-thick">Thickness of the sheet</label> <span id="cw-thick-out"></span></h2>
+            <input type="range" id="cw-thick" min="10" max="100" step="5" value="100">
+        </div>
+    </aside>
+</main>
+</div>
+
+<section id="cw-read">
+    <h2>What you are looking at</h2>
+    <div class="cw-notes">
+        <article>
+            <h3>Walls, strings and bubbles</h3>
+            <p>Gravity spent 13.8 billion years pulling matter out of the thin places and into the thick ones. What is left is a web.
+               In the sheet, a galaxy has <b data-n="real"></b> others within 10 million light-years of it on average. Scramble the distances
+               and it has <b data-n="scrambled"></b>.</p>
+            <button class="cw-btn" type="button" data-go="sloan_great_wall">Show the Sloan Great Wall</button>
+        </article>
+        <article>
+            <h3>Red galaxies crowd together</h3>
+            <p>Red galaxies have mostly stopped making stars, and they live in crowds: <b data-n="red"></b> neighbours each, against
+               <b data-n="blue"></b> for the blue ones that still make stars. With the distances scrambled the two are the same
+               (<b data-n="redScrambled"></b> and <b data-n="blueScrambled"></b>), so it is where they live that differs.</p>
+            <button class="cw-btn" type="button" data-mode-go="crowd">Colour by crowding</button>
+        </article>
+        <article>
+            <h3>The spikes that point at us</h3>
+            <p>Some clusters look like needles aimed at the middle of the map. They are not. Distance here comes from how fast a galaxy
+               recedes, and inside a cluster galaxies also swarm at a thousand kilometres a second, which smears them along our line of sight.
+               <b data-n="fingerName"></b> looks <b data-n="fingerRatio"></b> times longer than it is wide. Astronomers call these “fingers of God”.</p>
+            <button class="cw-btn" type="button" data-go="finger">Show Abell 1650</button>
+        </article>
+        <article>
+            <h3>The bubbles</h3>
+            <p>DESI’s own search lists <b data-n="voids"></b> voids nearby, and the bubbles you can switch on are the biggest empty sphere in each.
+               Empty is relative: galaxies there are <b data-n="voidShare"></b> as common as in spheres of the same size placed three degrees away.</p>
+            <button class="cw-btn" type="button" data-voids>Show the voids in 3-D</button>
+        </article>
+        <article>
+            <h3>Why it fades with distance</h3>
+            <p>The web does not thin out far away. The telescope does: at great distance only the brightest galaxies can be measured.
+               The 3-D view avoids this by showing only galaxies bright enough to be seen anywhere in it.</p>
+        </article>
+        <article>
+            <h3>The dark wedges, and other gaps</h3>
+            <p>The two big wedges are hidden behind the dust and stars of our own Milky Way. Thinner streaks are sky DESI had not finished
+               in its first year. The hole in the middle is ours too: this catalogue starts 145 million light-years out.</p>
+            <p>Most matter is dark and is not drawn. Galaxies only trace it.</p>
+        </article>
+    </div>
+
+    <div class="cw-credit">
+        <p><b>Data.</b> <span data-n="total"></span> galaxies and quasars from
+           <a href="https://arxiv.org/abs/2503.14745" rel="noopener">DESI Data Release 1</a> (DESI Collaboration 2025),
+           voids from <a href="https://arxiv.org/abs/2411.00148" rel="noopener">DESIVAST</a> (Douglass et al.), both
+           <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>. This page draws
+           <span data-n="drawn"></span> of them: every one in its sheets, and every one above a fixed brightness in the 3-D view. None is hand-picked.
+           Distances are where things are now, in a flat universe with H₀ 67.66 and Ω<sub>m</sub> 0.311. Photographs are from the
+           <a href="https://www.legacysurvey.org/" rel="noopener">DESI Legacy Imaging Surveys</a>.</p>
+        <p style="margin-top:8px">See also: <a href="galactic-map.html">the Galaxy Map</a>, which has every place named here ·
+           <a href="bootes-void.html">the Boötes Void</a>, and how far an empty place can reach.</p>
+        <details>
+            <summary>DESI’s acknowledgement, in full</summary>
+            <p>This material is based upon work supported by the U.S. Department of Energy (DOE), Office of Science, Office of High-Energy Physics, under Contract No. DE–AC02–05CH11231, and by the National Energy Research Scientific Computing Center, a DOE Office of Science User Facility under the same contract. Additional support for DESI was provided by the U.S. National Science Foundation (NSF), Division of Astronomical Sciences under Contract No. AST-0950945 to the NSF’s National Optical-Infrared Astronomy Research Laboratory; the Science and Technology Facilities Council of the United Kingdom; the Gordon and Betty Moore Foundation; the Heising-Simons Foundation; the French Alternative Energies and Atomic Energy Commission (CEA); the National Council of Humanities, Science and Technology of Mexico (CONAHCYT); the Ministry of Science, Innovation and Universities of Spain (MICIU/AEI/10.13039/501100011033), and by the DESI Member Institutions: <a href="https://www.desi.lbl.gov/collaborating-institutions" rel="noopener">https://www.desi.lbl.gov/collaborating-institutions</a>.</p>
+            <p>The DESI Legacy Imaging Surveys consist of three individual and complementary projects: the Dark Energy Camera Legacy Survey (DECaLS), the Beijing-Arizona Sky Survey (BASS), and the Mayall z-band Legacy Survey (MzLS). DECaLS, BASS and MzLS together include data obtained, respectively, at the Blanco telescope, Cerro Tololo Inter-American Observatory, NSF’s NOIRLab; the Bok telescope, Steward Observatory, University of Arizona; and the Mayall telescope, Kitt Peak National Observatory, NOIRLab. NOIRLab is operated by the Association of Universities for Research in Astronomy (AURA) under a cooperative agreement with the National Science Foundation. Pipeline processing and analyses of the data were supported by NOIRLab and the Lawrence Berkeley National Laboratory. Legacy Surveys also uses data products from the Near-Earth Object Wide-field Infrared Survey Explorer (NEOWISE), a project of the Jet Propulsion Laboratory/California Institute of Technology, funded by the National Aeronautics and Space Administration. Legacy Surveys was supported by: the Director, Office of Science, Office of High Energy Physics of the U.S. Department of Energy; the National Energy Research Scientific Computing Center, a DOE Office of Science User Facility; the U.S. National Science Foundation, Division of Astronomical Sciences; the National Astronomical Observatories of China, the Chinese Academy of Sciences and the Chinese National Natural Science Foundation. LBNL is managed by the Regents of the University of California under contract to the U.S. Department of Energy. The complete acknowledgments can be found at <a href="https://www.legacysurvey.org/" rel="noopener">https://www.legacysurvey.org/</a>.</p>
+            <p>Any opinions, findings, and conclusions or recommendations expressed in this material are those of the author(s) and do not necessarily reflect the views of the U. S. National Science Foundation, the U. S. Department of Energy, or any of the listed funding agencies.</p>
+            <p>The authors are honored to be permitted to conduct scientific research on I’oligam Du’ag (Kitt Peak), a mountain with particular significance to the Tohono O’odham Nation.</p>
+        </details>
+    </div>
+</section>
+
+<script type="module" src="js/cosmic-web-page.js"></script>
+</body>
+</html>

@@ -231,6 +231,7 @@ const NAV_ITEMS = {
         { href: 'black-hole-fluid.html',      label: 'Black Hole Accretion',   sub: 'Gas spiralling into a horizon', tier: 'public', icon: 'accretion', id: 'black-hole-fluid', created: '2026-03-13' },
         { section: 'Galaxy & beyond' },
         { href: 'galactic-map.html', label: 'Galaxy Map',  sub: 'The Milky Way in 3D',             tier: 'free',   icon: 'galaxy', created: '2026-03-11' },
+        { href: 'cosmic-web.html',   label: 'Cosmic Web',  sub: 'A million real galaxies, one true scale', tier: 'public', icon: 'web', id: 'cosmic-web', created: '2026-12-27' },
         { href: 'bootes-void.html',  label: 'Boötes Void', sub: 'The great emptiness, and its pull', tier: 'public', icon: 'void', id: 'bootes-void', created: '2026-09-09' },
     ],
 

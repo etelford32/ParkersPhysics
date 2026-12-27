@@ -1435,9 +1435,9 @@ import './js/telemetry.js';
                 <button id="zoom-local"
                         title="Frame the Sun's immediate stellar neighborhood (within ~50 ly).">Local<span class="zb-long"> (&lt;50 ly)</span></button>
                 <button id="zoom-hood"
-                        title="Local stellar neighborhood (within ~1,000 ly)."><span class="zb-long">Neighborhood (&lt;1 kly)</span><span class="zb-short">Nearby</span></button>
+                        title="Local stellar neighborhood (within ~1,000 ly).">Nearby<span class="zb-long"> (&lt;1 kly)</span></button>
                 <button id="zoom-arm"
-                        title="The Sun's spiral-arm context (Orion Spur and adjacent arms, ~10,000 ly)."><span class="zb-long">Local Arm (&lt;10 kly)</span><span class="zb-short">Arm</span></button>
+                        title="The Sun's spiral-arm context (Orion Spur and adjacent arms, ~10,000 ly).">Arm<span class="zb-long"> (&lt;10 kly)</span></button>
                 <button id="zoom-galaxy" class="active"
                         title="Whole-galaxy view — frames the Milky Way disk and the Sun's orbit around Sgr A*.">Galaxy</button>
                 <button id="zoom-edge_on" class="zb-btn-edge"
@@ -1445,7 +1445,11 @@ import './js/telemetry.js';
                     ✦ Edge-on
                 </button>
                 <button id="zoom-universe" class="zb-btn-warn"
-                        title="The whole map. Distances are true to 60,000 ly, logarithmic to 2 billion ly, then linear again, so everything fits on screen.">Universe<span class="zb-long"> ⚠ scale</span></button>
+                        title="The whole map. Distances are true to 60,000 ly, logarithmic to 2 billion ly, then linear again, so everything fits on screen.">Universe<span class="zb-long"> ⚠</span></button>
+                <button id="zoom-cosmic-web" class="zb-btn-solar"
+                        title="Open the Cosmic Web: hundreds of thousands of real galaxies on one true scale, where the walls and voids can be seen.">
+                    <span class="zb-long">Cosmic </span>Web ↗
+                </button>
             </div>
         </div>
 
@@ -1617,6 +1621,10 @@ import './js/telemetry.js';
                         <input type="checkbox" id="tog-sightlines" checked>
                         <label for="tog-sightlines">⟋ Deep-field sightlines</label>
                     </div>
+                    <div class="tog-row" title="6,000 galaxies and quasars drawn by lot from the 11 million measured by the DESI survey, each at its real place. The empty wedges are sky our own galaxy hides. Universe view.">
+                        <input type="checkbox" id="tog-desi" checked>
+                        <label for="tog-desi">· Real galaxies (DESI survey)</label>
+                    </div>
                     <div class="tog-row" title="Twin γ-ray lobes inflated above and below Sgr A* (Fermi-LAT 2010).">
                         <input type="checkbox" id="tog-fermi" checked>
                         <label for="tog-fermi">⊕ Fermi Bubbles</label>
@@ -1757,6 +1765,8 @@ import {
 } from './js/galaxy-far.js';
 import { PARTICLE_HORIZON_GLY } from './js/cosmology.js';
 import { EXOTIC_PAINTERS, EXOTIC_SPRITE_OF } from './js/galaxy-exotic-sprites.js';
+import { decodeGalaxies, gunzip } from './js/cosmic-web.js';
+import { equatorialToGalactic } from './js/skyview/galactic-frame.js';
 import { sampleArm, ridgePoint, ARM_CHAINS, ARM_SEGMENTS, MASERS, RULES as ARM_RULES } from './js/galaxy-arms.js';
 
 // ── S-star WASM orbital propagator (Rust → WebAssembly) ─────────────────────
@@ -4842,6 +4852,10 @@ window.__galaxyMap = {
         sceneR: s.isIntergalactic ? s.pos3.distanceTo(SUN3) : null,
         alpha: galaxySprites[s.id]?.visible ? galaxySprites[s.id].material.opacity : 0,
     })),
+    desi: () => {                      // real DESI galaxies: how many, how bright, where
+        const p = desi.points?.geometry.attributes.position;
+        return { n: p?.count ?? 0, alpha: desi.alpha, error: desi.error, sceneR: p ? [0, 1500, 5999].map(i => Math.hypot(p.getX(i) - SUN3.x, p.getY(i) - SUN3.y, p.getZ(i) - SUN3.z)) : [] };
+    },
     sightlines: () => sightlines.map(s => ({ name: s.name, ids: s.ids, visible: s.line.visible, label: s.lbl.visible })),
     outskirts: () => ({
         halo: galaxyHalo.userData.stars ?? null,
@@ -10064,8 +10078,7 @@ const m31TrajObjects = [];  // toggled in animate loop
 // ══════════════════════════════════════════════════════════════════════════
 //  UNIVERSE-VIEW REFERENCE GUIDES
 //  Three faint horizontal rings, each at the log-compressed scene radius of
-//  a major cosmic shell, give the universe view a sense of scale.  Plus a
-//  sparse "cosmic web" point cloud that suggests structure between objects.
+//  a major cosmic shell, give the universe view a sense of scale.
 //  All visible only when camDist > 90k (toggled in animate()).
 // ══════════════════════════════════════════════════════════════════════════
 const universeGuides = [];   // mesh objects toggled by camera distance
@@ -10113,41 +10126,37 @@ const universeGuides = [];   // mesh objects toggled by camera distance
                   'Laniakea Supercluster  (~260 Mly)',     'rgba(180,140,230,0.55)',  1200);
     makeShellRing(mapDistToScene(27_500_000_000), 0x884422, 0.30,
                   'Cosmic Dawn begins  (z = 6,  27.5 Gly)',  'rgba(255,120,80,0.65)',   1500);
+})();
 
-    // ── Background specks. RANDOM, not data: they only give the empty volume
-    // some depth. (The real galaxy web needs its own linear view: see
-    // UNIVERSE_MAP_PLAN.md phase 3. Never describe these as galaxies.)
-    const N = Math.round(1400 * lodScale);
-    const pos = new Float32Array(N * 3);
-    const col = new Float32Array(N * 3);
-    for (let i = 0; i < N; i++) {
-        // Radius from 80k to 410k scene units (Local Group → the farthest galaxies)
-        const u = Math.random();
-        const sceneR = 80000 + Math.pow(u, 0.6) * 330000;
-        // Random direction on sphere
-        const theta = Math.random() * Math.PI * 2;
-        const phi   = Math.acos(2 * Math.random() - 1);
-        pos[i*3]   = sceneR * Math.sin(phi) * Math.cos(theta);
-        pos[i*3+1] = sceneR * Math.cos(phi) * 0.55;   // flatten slightly toward galactic plane
-        pos[i*3+2] = sceneR * Math.sin(phi) * Math.sin(theta);
-        // Tinted toward cosmic-web red (the deeper, the redder)
-        const t = (sceneR - 80000) / 330000;
-        col[i*3]   = 0.35 + t * 0.40;
-        col[i*3+1] = 0.20 + (1 - t) * 0.18;
-        col[i*3+2] = 0.30 + (1 - t) * 0.20;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
-    const mat = softPoints(new THREE.PointsMaterial({
-        vertexColors: true, size: 280, sizeAttenuation: true,
-        transparent: true, opacity: 0.34, depthWrite: false,
-        blending: THREE.AdditiveBlending,
-    }), 8);
-    const web = new THREE.Points(geo, mat);
-    web.visible = false;
-    scene.add(web);
-    universeGuides.push(web);
+// ══════════════════════════════════════════════════════════════════════════
+//  REAL GALAXIES BETWEEN THE NAMED ONES
+//  6,000 of the 11.26 million galaxies and quasars in DESI Data Release 1, drawn
+//  by lot (data/cosmic-web/map.bin.gz) and placed where they are. Until
+//  2026-12-27 these were 1,400 random points. The two wedges with none are the
+//  sky our own galaxy hides. On this map's scale the walls and voids are squeezed
+//  out of sight: cosmic-web.html draws them on a linear one. A failed load draws
+//  nothing; never put random points back.
+// ══════════════════════════════════════════════════════════════════════════
+const desi = { points: null, on: true, alpha: 0, error: null };
+(async function buildDesi() {
+    try {
+        const get = async (f) => { const r = await fetch('data/cosmic-web/' + f); if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r; };
+        const [index, body] = await Promise.all([get('index.json').then(r => r.json()), get('map.bin.gz').then(r => r.arrayBuffer())]);
+        const g = decodeGalaxies(await gunzip(new Uint8Array(body)), index.files['map.bin.gz']);
+        const pos = new Float32Array(g.n * 3), col = new Float32Array(g.n * 3), size = new Float32Array(g.n);
+        for (let i = 0; i < g.n; i++) {
+            const s = equatorialToGalactic(g.ra[i], g.dec[i]);
+            intergalacticPos(s.lDeg, s.bDeg, g.r[i] * 1e6).toArray(pos, 3 * i);
+            const far = Math.min(1, g.r[i] / 20000);            // near: warm white → far: dusk red
+            col.set([0.95 - 0.10 * far, 0.88 - 0.42 * far, 0.80 - 0.30 * far], 3 * i);
+            size[i] = 0.22;
+        }
+        desi.points = starPoints(pos, col, size, { alpha: 0, basePx: 1.0, gainPx: 2.0 });
+        desi.points.frustumCulled = false;
+        desi.points.visible = false;
+        desi.points.renderOrder = -1;
+        scene.add(desi.points);
+    } catch (e) { desi.error = String(e.message ?? e); console.warn('Real galaxies not drawn:', desi.error); }
 })();
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -10675,6 +10684,7 @@ document.getElementById('tog-masers').addEventListener('change', e => {
 document.getElementById('tog-sightlines').addEventListener('change', e => {
     sightlinesEnabled = e.target.checked;
 });
+document.getElementById('tog-desi').addEventListener('change', e => { desi.on = e.target.checked; });
 // These three had a checkbox and no handler until 2026-12-24.
 document.getElementById('tog-fermi').addEventListener('change', e => {
     fermiBubbles.visible = e.target.checked;
@@ -11433,11 +11443,16 @@ function animate() {
         ton618Glow.scale.setScalar(Math.max(bg, mg) * pulse);
     }
 
-    // ── Universe-scale reference guides (LG / Laniakea / Cosmic Dawn rings
-    //    + cosmic-web filament background) — universe view only.
+    // ── Universe-scale reference guides (LG / Laniakea / Cosmic Dawn rings)
+    //    and the real galaxies — universe view only.
     {
         const a = ramp(camDistFromOrigin, 85000, 115000);
         universeGuides.forEach(o => fadeObject(o, a));
+        desi.alpha = desi.on ? ramp(camDistFromOrigin, 120000, 260000) : 0;
+        if (desi.points) {
+            desi.points.visible = desi.alpha > 0.004;
+            desi.points.material.uniforms.uAlpha.value = 0.42 * desi.alpha;
+        }
     }
 
     // ── Decade rings (10 kly · 100 kly · 1 Mly · ... · 10 Gly).  Each ring
@@ -11725,6 +11740,7 @@ controls.update();
 // ── Solar System cross-scale navigation ───────────────────────────────────────
 // The "☀️ Solar Sys." zoom-bar button navigates out to solar-system.html
 document.getElementById('zoom-solar-system').addEventListener('click', () => navigateTo('solar-system.html'));
+document.getElementById('zoom-cosmic-web').addEventListener('click', () => navigateTo('cosmic-web.html'));
 
 // ══════════════════════════════════════════════════════════════════════════
 //  TOUR & CATEGORIES — cycle through curated lists of catalog objects.

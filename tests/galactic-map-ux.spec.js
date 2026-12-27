@@ -405,6 +405,40 @@ test('far objects: every exotic is listed, drawn at the Universe view and hidden
     await expect.poll(lines).toBeGreaterThanOrEqual(4);
 });
 
+test('the dots between the named objects are real DESI galaxies', async ({ page }) => {
+    await loadMap(page);
+    const desi = () => page.evaluate(() => window.__galaxyMap.desi());
+    await expect.poll(async () => (await desi()).n, { timeout: 20000 }).toBe(6000);
+    // Each stands where its own sky position and distance put it on this map's scale.
+    const off = await page.evaluate(async () => {
+        const W = await import('/js/cosmic-web.js'), F = await import('/js/galaxy-far.js');
+        const index = await (await fetch('/data/cosmic-web/index.json')).json();
+        const g = W.decodeGalaxies(await W.gunzip(new Uint8Array(await (await fetch('/data/cosmic-web/map.bin.gz')).arrayBuffer())), index.files['map.bin.gz']);
+        return window.__galaxyMap.desi().sceneR.map((r, k) => Math.abs(r / F.mapDistToScene(g.r[[0, 1500, 5999][k]] * 1e6) - 1));
+    });
+    for (const o of off) expect(o).toBeLessThan(0.002);
+    await press(page, '#zoom-galaxy');
+    await settled(page);
+    await expect.poll(async () => (await desi()).alpha, { timeout: 15000 }).toBe(0);
+    await press(page, '#zoom-universe');
+    await settled(page);
+    await expect.poll(async () => (await desi()).alpha, { timeout: 15000 }).toBeGreaterThan(0.95);
+    await press(page, '#tog-desi');
+    await expect.poll(async () => (await desi()).alpha).toBe(0);
+});
+
+test('control: with the galaxy file missing the map still runs and invents nothing', async ({ page }) => {
+    const desi = () => page.evaluate(() => window.__galaxyMap.desi());
+    // In the page, not as a route: loadMap's own catch-all route would win.
+    await page.addInitScript(() => {
+        const real = window.fetch;
+        window.fetch = (u, o) => (String(u.url ?? u).includes('map.bin.gz') ? Promise.resolve(new Response('', { status: 503 })) : real(u, o));
+    });
+    await loadMap(page);
+    await expect.poll(async () => (await desi()).error, { timeout: 20000 }).toContain('503');
+    expect((await desi()).n).toBe(0);
+});
+
 test('far objects: the card says where, when, how sure and who measured it', async ({ page }) => {
     await loadMap(page);
     const card = async (id) => {
@@ -971,7 +1005,7 @@ const PANELS = ['#hud', '#sun-time-panel', '#zoom-bar', '#tour-panel', '#coord-d
 
 // The controls a visitor needs at the default view.
 const CONTROLS = [
-    '#zoom-solar-system', '#zoom-local', '#zoom-hood', '#zoom-arm', '#zoom-galaxy', '#zoom-edge_on', '#zoom-universe',
+    '#zoom-solar-system', '#zoom-local', '#zoom-hood', '#zoom-arm', '#zoom-galaxy', '#zoom-edge_on', '#zoom-universe', '#zoom-cosmic-web',
     '#tour-cat-prev', '#tour-cat-next', '#tour-obj-line', '#tour-prev', '#tour-play', '#tour-next',
     '#cam-zoom-in', '#cam-zoom-out', '#cam-recenter',
     '#stp-live', '#stp-reset', '#stp-view', '#stp-scrub', '#stp-speed',

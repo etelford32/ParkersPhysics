@@ -1,0 +1,248 @@
+{
+ "note": "Derived by scripts/build-cosmic-web-measured.mjs. Do not edit.",
+ "neighbours": {
+  "radiusMly": 10,
+  "fromMly": 500,
+  "toMly": 2000,
+  "real": 6.95,
+  "scrambled": 1.12,
+  "red": 8.7,
+  "blue": 5.22,
+  "redScrambled": 1.13,
+  "blueScrambled": 1.1
+ },
+ "drawn": 1009914,
+ "redShare": 0.45,
+ "wall": {
+  "raDeg": [
+   160,
+   215
+  ],
+  "mly": 1175,
+  "z": 0.083,
+  "contrast": 2.46,
+  "contrastScrambled": 1.46
+ },
+ "voids": {
+  "listed": 3765,
+  "tested": 138,
+  "inside": 0.58,
+  "movedByThreeDegrees": 1.36
+ },
+ "finger": {
+  "name": "Abell 1650",
+  "raDeg": 194.692,
+  "decDeg": -1.738,
+  "rMly": 1197.6,
+  "galaxies": 116,
+  "alongMly": 27.33,
+  "acrossMly": 2.28,
+  "ratio": 11.99
+ },
+ "landmarks": [
+  {
+   "id": "sloan_great_wall",
+   "name": "Sloan Great Wall",
+   "type": "Galaxy Filament (~1.4 Gly)",
+   "ra": 197.1,
+   "dec": -1.08,
+   "mly": 1177,
+   "views": [
+    "sheet",
+    "volume"
+   ]
+  },
+  {
+   "id": "saraswati",
+   "name": "Saraswati Supercluster",
+   "type": "Massive Supercluster (~600 Mly)",
+   "ra": 354.416,
+   "dec": 0.271,
+   "mly": 3772,
+   "views": [
+    "sheet",
+    "deep"
+   ]
+  },
+  {
+   "id": "3c273",
+   "name": "3C 273",
+   "type": "Quasar / Blazar",
+   "ra": 187.278,
+   "dec": 2.052,
+   "mly": 2197,
+   "views": [
+    "sheet",
+    "deep",
+    "edge"
+   ]
+  },
+  {
+   "id": "coma_cluster",
+   "name": "Coma Cluster",
+   "type": "Galaxy Cluster (~20 Mly)",
+   "ra": 194.95,
+   "dec": 27.98,
+   "mly": 321,
+   "views": [
+    "volume"
+   ]
+  },
+  {
+   "id": "stephans_quintet",
+   "name": "Stephan's Quintet",
+   "type": "Compact Galaxy Group",
+   "ra": 338.987,
+   "dec": 33.966,
+   "mly": 290,
+   "views": [
+    "volume"
+   ]
+  },
+  {
+   "id": "bootes_void",
+   "name": "Boötes Void",
+   "type": "Great Void (~600 Mly)",
+   "ra": 222.5,
+   "dec": 46,
+   "mly": 742,
+   "views": [
+    "volume"
+   ]
+  },
+  {
+   "id": "ic1101",
+   "name": "IC 1101",
+   "type": "Largest Known Galaxy (~1.7 Mly)",
+   "ra": 227.734,
+   "dec": 5.745,
+   "mly": 1104,
+   "views": [
+    "volume"
+   ]
+  },
+  {
+   "id": "oj287",
+   "name": "OJ 287",
+   "type": "BL Lac Blazar / Binary SMBH",
+   "ra": 133.702,
+   "dec": 20.11,
+   "mly": 4094,
+   "views": [
+    "deep"
+   ]
+  },
+  {
+   "id": "cosmic_horseshoe",
+   "name": "Cosmic Horseshoe",
+   "type": "Einstein Ring + Ultramassive BH",
+   "ra": 177.138,
+   "dec": 19.501,
+   "mly": 5679,
+   "views": [
+    "deep"
+   ]
+  },
+  {
+   "id": "porphyrion",
+   "name": "Porphyrion",
+   "type": "Longest Black Hole Jets",
+   "ra": 232.383,
+   "dec": 60.259,
+   "mly": 10205,
+   "views": [
+    "deep",
+    "edge"
+   ]
+  },
+  {
+   "id": "rbh1",
+   "name": "RBH-1",
+   "type": "Runaway Black Hole",
+   "ra": 40.439,
+   "dec": -8.349,
+   "mly": 10780,
+   "views": [
+    "deep"
+   ]
+  },
+  {
+   "id": "infinity_galaxy",
+   "name": "Infinity Galaxy",
+   "type": "Black Hole Between Two Galaxies",
+   "ra": 150.059,
+   "dec": 2.22,
+   "mly": 12164,
+   "views": [
+    "deep"
+   ]
+  },
+  {
+   "id": "huge_lqg",
+   "name": "Huge-LQG",
+   "type": "Quasar Filament (~4 Gly)",
+   "ra": 164.156,
+   "dec": 14.132,
+   "mly": 13101,
+   "views": [
+    "deep"
+   ]
+  },
+  {
+   "id": "ton618",
+   "name": "Ton 618",
+   "type": "Quasar / Ultramassive BH",
+   "ra": 187.104,
+   "dec": 31.477,
+   "mly": 18311,
+   "views": [
+    "deep",
+    "edge"
+   ]
+  },
+  {
+   "id": "earendel",
+   "name": "Earendel",
+   "type": "Lensed Star (or Cluster)",
+   "ra": 24.347,
+   "dec": -8.465,
+   "mly": 27373,
+   "views": [
+    "edge"
+   ]
+  },
+  {
+   "id": "dun_aonghasa",
+   "name": "Dún Aonghasa",
+   "type": "Most Distant Quasar",
+   "ra": 226.218,
+   "dec": 62.873,
+   "mly": 29904,
+   "views": [
+    "edge"
+   ]
+  },
+  {
+   "id": "gn_z11",
+   "name": "GN-z11",
+   "type": "Primordial Galaxy",
+   "ra": 189.106,
+   "dec": 62.242,
+   "mly": 31837,
+   "views": [
+    "edge"
+   ]
+  },
+  {
+   "id": "mom_z14",
+   "name": "MoM-z14",
+   "type": "Most Distant Galaxy",
+   "ra": 150.093,
+   "dec": 2.273,
+   "mly": 33857,
+   "views": [
+    "edge"
+   ]
+  }
+ ]
+}

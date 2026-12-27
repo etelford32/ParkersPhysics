@@ -1,8 +1,8 @@
 # Universe map — the far end of galactic-map.html
 
-**Status:** phases 0, 1 and 2 BUILT, 2026-12-27 (§6). Phases 3 (the real cosmic
-web) and 4 (CMB, horizons) are not started. §1 describes the page as it was
-before that day.
+**Status:** phases 0 to 3 BUILT, 2026-12-27 (§6). Of phase 4, the horizons are
+drawn as rings in `cosmic-web.html`; the CMB as a picture is not started. §1
+describes the page as it was before that day.
 
 The question asked: *what more exotic, far-away objects should the map carry?*
 The short answer is §3 (twenty objects with checked coordinates) and §4 (three
@@ -218,7 +218,7 @@ nothing sent today can ever reach it.* In §3 that is the first eight rows.
 | **0 — correct** | §1.1 positions, §1.2 cards, re-bake SkyView | extend `tests/skyview-catalog.mjs` with a reference RA/Dec for every non-star object; the old values are the negative control |
 | **1 — kernel** | `js/cosmos-objects.js` (PURE): published RA/Dec/z → everything else; comoving radius for the far map; both distances on every card | published distances; the ORC 1 frame pair; z → distance against an independent code |
 | **2 — objects** | §3 first wave, badges, a tour called "Exotica", the JWST keyholes | UX + travel gates; label declutter at universe zoom |
-| **3 — cosmic web** | DESI bake + the linear view, replacing the random dots | the slice's Great Wall at its published z; a shuffled-redshift web as the control |
+| **3 — cosmic web** (built, §6) | DESI bake + the linear view, replacing the random dots | the slice's Great Wall at its published z; a shuffled-redshift web as the control |
 | **4 — the edge** | CMB sphere, Cold Spot, horizons | the dipole-free map's Cold Spot at l 209, b −57; mirrored longitude as the control |
 
 Phases 0 and 1 are small and make everything after them cheaper. Phase 3 is the
@@ -260,3 +260,39 @@ the card keeps the latter. ORC 1's redshift is photometric.
 Proxima's position is its Hipparcos entry, read from d3-celestial. `ton618.html` and its
 social previews still say 66 billion M☉ — a separate page, not changed here.
 The look was judged on a software renderer.
+
+### 2026-12-27 — phase 3, the cosmic web
+
+**Built.** `cosmic-web.html`: a million real galaxies and quasars (1,009,914)
+from DESI DR1 on one linear scale. A sheet 100 Mly thick along Earth's equator,
+the nearby universe in 3-D, all four DESI samples out to z 3.5, and the whole
+visible universe with the event horizon and the oldest light drawn as rings
+(the horizons half of §4.3). A button scrambles the distances. Any dot opens a
+card. On the Galaxy Map 6,000 real galaxies replaced the 1,400 random points,
+with a button to the new page.
+
+**Changed from the plan.** The source is DESI's clustering catalogues, not the
+raw redshift table: only confident redshifts, 1.25 GB in total, and they carry
+each galaxy's colours. A sheet of constant thickness replaced the wedge. DESI
+also publishes its own void list, which became both a layer and a check.
+
+**Measured** (all in `data/cosmic-web/measured.json`):
+
+| | as measured | control |
+|---|---|---|
+| Neighbours within 10 Mly | 6.95 | 1.12 scrambled |
+| … of red / blue galaxies | 8.7 / 5.2 | 1.13 / 1.10 scrambled |
+| Galaxies inside DESI's voids, per 10⁴ Mly³ | 0.58 | 1.36 three degrees away |
+| Sloan Great Wall against its surroundings | 2.5× at z 0.083 | 1.5× scrambled |
+| Abell 1650, along / across the sightline | 12 : 1 | found blind, 1.8′ from its published place |
+
+**Known limits.** Galaxies nearer than 145 Mly are not in the catalogue, so
+Virgo is missing. No K-correction in the volume's brightness limit. Crowding
+reads low beside the edge of the surveyed sky. DR1 covers two thirds of the
+sky within 20° of the Boötes Void. The look was judged on a software renderer.
+The photos on the cards were checked on 42 real cutouts (north, south, near and
+far, 2026-12-27): the galaxy is in the centre; past z ~ 1 it is a faint dot, a few barely
+above the noise.
+
+**Still open.** Phase 4's CMB as a picture (the Cold Spot) and not only a ring;
+the 480 Mly ruler DESI was built to measure.
