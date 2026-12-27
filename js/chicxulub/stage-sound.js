@@ -62,7 +62,7 @@ export function createSound({ context = null } = {}) {
         const sf = layer('surf', loop(noise, T), filt('lowpass', 1500)), swell = ctx.createGain(); swell.gain.value = 0.62; sf.disconnect(); sf.connect(swell); swell.connect(out); wobble(swell.gain, 0.12, 0.34);
         // the rumble keeps some body above 90 Hz, or a laptop would play nothing at all
         const shape = ctx.createWaveShaper(), cv = new Float32Array(513); for (let i = 0; i <= 512; i++) cv[i] = Math.tanh(3 * (i / 256 - 1)); shape.curve = cv;
-        const rm = layer('rumble', loop(brown, T), filt('lowpass', 95, 0.9), shape, filt('lowpass', 260)); 
+        const rm = layer('rumble', loop(brown, T), filt('lowpass', 95, 0.9), shape, filt('lowpass', 260));
         layer('beads', loop(noise, T), filt('highpass', 2300), filt('peaking', 5200, 0.8));
         const w1 = filt('bandpass', 260, 1.6), w2 = filt('bandpass', 610, 2.4), mixW = ctx.createGain(); const src = loop(noise, T); src.connect(w1); src.connect(w2); w1.connect(mixW); w2.connect(mixW); const wg = ctx.createGain(); wg.gain.value = 0; mixW.gain.value = 2.2; mixW.connect(wg); wg.connect(out); G.wind = wg; howl = [w1, w2]; wobble(w1.frequency, 0.21, 90); wobble(w2.frequency, 0.37, 210);
         tick = setInterval(ticks, 60); return true;
