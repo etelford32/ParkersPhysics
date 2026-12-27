@@ -3492,15 +3492,17 @@ const CATALOG = [
         isIntergalactic: true,
         temp: 0, spectral: 'SMBH',
         color: 0x000000, glowColor: 0xff4400, size: 3.5,
-        desc: 'One of the most massive black holes known — ~66 billion M☉. A hyperluminous quasar at redshift z=2.219, meaning its light left when the universe was only ~3 billion years old. Powered an AGN so bright it was originally catalogued as a star.',
+        desc: 'One of the most massive black holes known — ~40.7 billion M☉, or 66 billion on an older calibration of the same measurement. A hyperluminous quasar at redshift z=2.219, meaning its light left when the universe was only ~3 billion years old. Powered an AGN so bright it was originally catalogued as a star.',
         props: [
             ['Type', 'Quasar / Hyperluminous AGN'],
             ['Distance', '10.4 Gly (3.19 Gpc)'],
             ['Galactic l / b', '180.49° / +83.31°'],
             ['Redshift', 'z = 2.219'],
             ['Light travel time', '~10.4 Gyr (universe was ~3.4 Gyr old)'],
-            ['BH mass', '~6.6 × 10¹⁰ M☉ (66 billion M☉)'],
-            ['Schwarzschild radius', '~1,300 AU'],
+            // Literals because SkyView's baker reads this array as data; tests/ton618-mass.mjs
+            // holds the mass and the radius that follows from it to js/ton618/units.js.
+            ['BH mass', '~4.07 × 10¹⁰ M☉ (Ge et al. 2019; 6.6 × 10¹⁰ on the older calibration of Shemmer et al. 2004)'],
+            ['Schwarzschild radius', '~800 AU'],
             ['Luminosity', '~4 × 10¹³ L☉'],
             ['Apparent mag', '15.9 (V-band)'],
         ],
@@ -3521,7 +3523,7 @@ const CATALOG = [
         isIntergalactic: true,
         temp: 4500, spectral: 'SMBH',
         color: 0xffe0a8, glowColor: 0xffd07a, size: 4.6,
-        desc: 'A giant cD elliptical anchoring the Coma Cluster core (with NGC 4874).  Hosts one of the largest known black holes — ~21 billion M☉, comparable to Ton 618 but in the local universe.  The first SMBH whose mass was measured via stellar-velocity dispersion alone, requiring the M-σ relation to be extrapolated to extreme regimes.',
+        desc: 'A giant cD elliptical anchoring the Coma Cluster core (with NGC 4874).  Hosts one of the largest known black holes — ~21 billion M☉, about half of Ton 618 but in the local universe.  The first SMBH whose mass was measured via stellar-velocity dispersion alone, requiring the M-σ relation to be extrapolated to extreme regimes.',
         props: [
             ['Type', 'cD Elliptical (E4 BCG)'],
             ['Distance', '~308 Mly (94 Mpc)'],
@@ -8200,7 +8202,7 @@ function updateSstarPositions(dt) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  TON 618 — SPECIAL GEOMETRY  (66 billion M☉ — most massive known BH)
+//  TON 618 — SPECIAL GEOMETRY  (~40 billion M☉)
 //
 //  Architecture (all units = scene units; orbit distance ≈ 45,000):
 //    • Black drop shadow sphere   r=2200  (blacks out background behind EH)

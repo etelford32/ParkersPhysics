@@ -123,8 +123,8 @@ export function kerrHorizonAreaSI(a) {
 // At a = 0 reduces to ℏ c³ / (8π G M k_B). Returns Kelvin.
 export function kerrHawkingTemperatureK(a) {
     const kappa_geom = kerrSurfaceGravity(a);                        // 1/M
-    const kappa_SI   = kappa_geom * (C_SI * C_SI) / M_METERS;        // 1/s
-    return (HBAR * kappa_SI) / (2 * Math.PI * KBOLTZ);
+    const kappa_SI   = kappa_geom * (C_SI * C_SI) / M_METERS;        // m/s²
+    return (HBAR * kappa_SI) / (2 * Math.PI * KBOLTZ * C_SI);
 }
 
 // Bekenstein-Hawking entropy / k_B for Kerr (in nats, dimensionless).

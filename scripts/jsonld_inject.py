@@ -185,7 +185,7 @@ SIMS: dict[str, tuple[str, str, str, str]] = {
     "ton618.html": (
         f"{SITE}/ton618.html",
         "TON 618 — Ultramassive Black Hole",
-        "Research-grade visualization of TON 618, a ~66 billion solar mass quasar. Compare its event horizon to the solar system and Milky Way at scale.",
+        "Research-grade visualization of TON 618, a quasar with a ~40.7 billion solar mass black hole (66 billion on an older calibration). Compare its event horizon to the solar system and Milky Way at scale.",
         "High-energy astrophysics simulation",
     ),
     "achernar.html": (
