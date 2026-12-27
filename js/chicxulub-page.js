@@ -177,7 +177,7 @@ $('chx-post').addEventListener('pointermove', (e) => {
     const inside = px >= geo.m.l && px <= geo.m.l + geo.pw && py >= geo.m.t && py <= geo.m.t + geo.ph;
     if (hit) {
         const q = hit.q, w = M.forward({ diameterKm: q.diameterKm, speedKms: q.speedKms, angleDeg: q.angleDeg, density: q.density });
-        showTip(`${q.label}\n${q.diameterKm} km at ${q.speedKms} km/s, ${q.angleDeg}°\nthrough these scaling laws: ${fx(w.finalKm, 0)} km crater\n${q.verified ? 'inputs checked' : 'inputs from memory'}`, e.clientX, e.clientY);
+        showTip(`${q.label}\n${q.diameterKm} km at ${q.speedKms} km/s, ${q.angleDeg}°\nthrough these scaling laws: ${fx(w.finalKm, 0)} km crater\n${`inputs: ${CHECKED.get(q.verified)[1]}`}`, e.clientX, e.clientY);
         postHover = null;
     } else if (inside) {
         const L = geo.Ls[0] * (geo.Ls[geo.Ls.length - 1] / geo.Ls[0]) ** ((px - geo.m.l) / geo.pw);
@@ -318,7 +318,7 @@ function drawEjecta(rSel) {
         const whisk = s.hiM ? `<line x1="${x(s.rKm)}" x2="${x(s.rKm)}" y1="${y(s.hiM)}" y2="${y(Math.max(s.loM || s.thicknessM, 0.002))}" stroke="${INK2}" stroke-width="1.5"/>` : '';
         return `${whisk}<circle cx="${x(s.rKm)}" cy="${y(s.thicknessM)}" r="6.5" fill="${SURFACE}"/><circle cx="${x(s.rKm)}" cy="${y(s.thicknessM)}" r="4.5" fill="${INK}"/>
           <circle cx="${x(s.rKm)}" cy="${y(s.thicknessM)}" r="14" fill="transparent" data-tip="${esc(txt)}"/>
-          <text x="${x(s.rKm) + 9}" y="${y(s.thicknessM) - 8}" fill="${INK2}" font-size="11">${esc(s.name.split(',')[0])}</text>`;
+          <text x="${x(s.rKm) + (s.fit ? -9 : 9)}" y="${y(s.thicknessM) + (s.fit ? 17 : -8)}" fill="${INK2}" font-size="11" text-anchor="${s.fit ? 'end' : 'start'}">${esc(s.name.split(',')[0])}</text>`;      // each fitted site has a held-out one just beyond it: one label below left, one above right
     }).join('');
     const yd = y(O.DISTAL_LAYER.thicknessMm / 1000);
     $('chx-ejecta').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Thickness of the debris layer against distance from the crater">
@@ -1049,20 +1049,28 @@ function renderQuake() {
     const e = a.energy;
     $('chx-volc-note').textContent = `The heat the Deccan's lava carried — ${sci(e.deccanHeatJ)} J for about a million cubic kilometres — is ${fx(e.heatOverImpact, 0)}× the impact's whole energy and ${sci(e.heatOverIntercepted)}× what the surface waves delivered to a ${e.regionKm.toLocaleString('en-US')} km stretch of India. An impact cannot make a flood basalt; that heat came from a mantle plume. At most the shaking could have released magma the plume had already made. The crater did make its own lava: about ${Math.round(a.melt.craterKm3 / 100) * 100} km³ of melt in minutes, ${(a.melt.share * 100).toFixed(1)} % of the Deccan's volume.`;
 }
+/** How a number was checked (observations.js header), strongest first. */
+const CHECKED = new Map([
+    [true, ['ok', 'read', 'read in the paper that reports it']],
+    ['quoted', ['ok', 'read, quoted', 'read in a paper that quotes the original']],
+    ['search', ['mid', 'search', 'seen in a search result quoting the source; the paper itself was not read']],
+    [false, ['no', 'from memory', 'written from memory, not checked']],
+]);
+const badge = (v) => { const [cls, text, title] = CHECKED.get(v); return `<span class="chx-badge ${cls}" title="${title}">${text}</span>`; };
+const paperLink = (id) => { const p = O.PAPERS[id]; return `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.cite)}</a>`; };
+const countBy = (rows, v) => rows.filter((r) => r.verified === v).length;
 function renderLife() {
-    const badge = (v) => v === 'search' ? '<span class="chx-badge ok" title="confirmed in a search result quoting the source; the paper itself was not read">checked · search</span>' : '<span class="chx-badge no" title="written from memory">unchecked</span>';
     const soot = O.CLIMATE_TARGETS.find((r) => r.id === 'soot'), heat = GL.reentryPulse(5000);
     const bears = {
         dark: `Step 4: sunlight under 1 % for about ${soot.darkYears} years and ${soot.peakCoolingK} °C of cooling in the published soot run. Photosynthesis stops; whatever eats green plants or plankton starves first.`,
         heat: `The stage's re-entry pulse: up to about ${Math.round(heat.peakWm2 / 1000)} kW/m² at the top of the air 5,000 km away for ${Math.round(heat.durationS / 60)} minutes (an upper bound). Shelter underground or under water is what that selects for.`,
     };
     $('chx-life-record').querySelector('tbody').innerHTML = O.LIFE_RECORD.map((r) =>
-        `<tr data-row="${r.id}"><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${badge(r.verified)}</td><td class="chx-fine">${r.bearsOn ? bears[r.bearsOn] : 'Nothing computed here: recovery over hundreds of thousands of years is beyond this page.'}</td><td class="chx-fine">${esc(r.evidence)}</td></tr>`).join('');
-    const n = O.LIFE_RECORD.filter((r) => r.verified === 'search').length;
-    $('chx-life-note').textContent = `${n} of ${O.LIFE_RECORD.length} lines were confirmed in a search result; the rest are from memory and say so. The links in the fourth column are our reading of which physical effect matters for which loss, not a model of it: nothing here computes who dies. The sea got a second blow this page does not model at all: acid from the sulfur and the carbon dioxide thrown into the air.`;
+        `<tr data-row="${r.id}"><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${badge(r.verified)}</td><td class="chx-fine">${r.bearsOn ? bears[r.bearsOn] : 'Nothing computed here: recovery over hundreds of thousands of years is beyond this page.'}</td><td class="chx-fine">${esc(r.evidence)}${r.readIn ? ` ${paperLink(r.readIn)}.` : ''}</td></tr>`).join('');
+    const L = O.LIFE_RECORD, mem = countBy(L, false);
+    $('chx-life-note').textContent = `${countBy(L, true) + countBy(L, 'quoted')} of ${L.length} lines were read in a paper and ${countBy(L, 'search')} were seen in search results${mem ? `; ${mem} are from memory` : ''}. The links in the fourth column are our reading of which physical effect matters for which loss, not a model of it: nothing here computes who dies. The sea got a second blow this page does not model at all: acid from the sulfur and the carbon dioxide thrown into the air.`;
 }
 function renderRecord() {
-    const badge = (v) => v === 'search' ? '<span class="chx-badge ok" title="confirmed in a search result quoting the source; the paper itself was not read">checked · search</span>' : '<span class="chx-badge no" title="written from memory">unchecked</span>';
     $('chx-deccan-record').querySelector('tbody').innerHTML = V.DECCAN_RECORD.map((r) =>
         `<tr data-row="${r.id}"><td>${esc(r.label)}</td><td>${esc(r.value)}</td><td>${badge(r.verified)}</td><td class="chx-fine">${esc(r.evidence)}</td></tr>`).join('');
     // the dust and vortex models' recalled numbers, one row each (dust-column.js COLUMN_RECORD + dust-zonal.js ZONAL_RECORD)
@@ -1161,7 +1169,7 @@ function renderClimate() {
       ${hover}</svg>`;
     $('chx-climate-legend').innerHTML = `<span><i class="line" style="background:${INK}"></i>sunlight</span><span><i class="line" style="background:${ORANGE}"></i>temperature, 60 m ocean layer</span><span><i class="line" style="background:${BLUE}"></i>temperature, ${fx(dep.oceanDepthM, 0)} m ocean layer</span>`;
     const co2 = M.co2Forcing(O.VOLATILES.co2Gt.value), re = M.reentryHeating();
-    $('chx-climate-note').textContent = `${soot.massTg.toLocaleString('en-US')} million tonnes of soot spread evenly is an optical depth of ${fx(tau0, 0)}: no direct sunlight at all. The darkness lasts the ${soot.darkYears} years the published climate model found (that is an input here). A box with a 60 m ocean layer then cools by ${fx(shallow.peakCoolingK, 0)} °C — four times the model's ${soot.peakCoolingK} °C. Matching the model takes the heat of about ${fx(dep.oceanDepthM, 0)} m of ocean: the cold surface water sinks and the deep ocean keeps the planet from freezing. Not shown: the first hours, when re-entering debris heated the upper air by up to ${fx(re.fluxWm2 / 1000, 0)} kW/m² (an upper bound); the ${O.VOLATILES.sulfurGt.value} billion tonnes of sulfur, which add to the cooling; and the ${O.VOLATILES.co2Gt.value} billion tonnes of CO₂, worth about +${fx(co2.forcingWm2 / 1.2, 1)} °C once the sky cleared.`;
+    $('chx-climate-note').textContent = `${soot.massTg.toLocaleString('en-US')} million tonnes of soot spread evenly is an optical depth of ${fx(tau0, 0)}: no direct sunlight at all. The darkness lasts the ${soot.darkYears} years the published climate model found (that is an input here). A box with a 60 m ocean layer then cools by ${fx(shallow.peakCoolingK, 0)} °C — four times the model's ${soot.peakCoolingK} °C. Matching the model takes the heat of about ${fx(dep.oceanDepthM, 0)} m of ocean: the cold surface water sinks and the deep ocean keeps the planet from freezing. Not shown: the first hours, when re-entering debris heated the upper air by up to ${fx(re.fluxWm2 / 1000, 0)} kW/m² (an upper bound); the sulfur, which adds to the cooling (${O.VOLATILES.sulfurGt.value} billion tonnes going by the rocks, ${O.VOLATILES.sulfurModelGt.value} in the simulation that climate models have used); and the ${O.VOLATILES.co2Gt.value} billion tonnes of CO₂, worth about +${fx(co2.forcingWm2 / 1.2, 1)} °C once the sky cleared.`;
 }
 
 // ── the 3-D stage ───────────────────────────────────────────────────────────
@@ -1564,8 +1572,8 @@ $('chx-pair').addEventListener('pointerleave', () => { tip.hidden = true; });
 
 // ── evidence ────────────────────────────────────────────────────────────────
 const GROUPS = { crater: 'The crater', age: 'When', target: 'What it hit', iridium: 'The iridium layer', density: 'The body', type: 'What kind of body', trajectory: 'Trajectory', published: 'Published impactors', energy: 'Energy', ejecta: 'Debris', tsunami: 'The sea', volatiles: 'Into the air', climate: 'Climate-model results', extinction: 'Life' };
-const LABEL = { ringWidthKm: 'Tsunami ring width at 10 min', gulfOneHourM: 'Tsunami in the Gulf after 1 h', coastFlowMs: 'Tsunami flow near far coasts', centre: 'Crater centre', rimDiameterKm: 'Outer rim', innerRimDiameterKm: 'Inner (topographic) rim', peakRingDiameterKm: 'Peak ring', transientCavityDiameterKm: 'Transient cavity', mohoUpliftKm: 'Mantle uplift', burialDepthKm: 'Buried under', ma: 'Age', season: 'Season', sedimentThicknessKm: 'Sediment cover', lithology: 'Rock', crustDensity: 'Crust density', waterDepthKm: 'Water depth', fluenceNgCm2: 'Global iridium', fluenceLowNgCm2: 'Global iridium (lower estimate)', nearCraterNgCm2: 'Iridium near the crater', abundanceNgG: 'Iridium in chondrites', density: 'Bulk density', angleDeg: 'Angle to the ground', fromAzimuthDeg: 'Came from', evidence: 'Asymmetry', joules: 'Impact energy', seismicMw: 'Earthquake magnitude', distal: 'Global layer', earlyWave: 'First wave', ringWave: 'Ring wave', gulfOpenOceanM: 'Gulf of Mexico', farCoastsM: 'Distant coasts', energyVs2004: 'Tsunami energy vs 2004', sulfurGt: 'Sulfur', co2Gt: 'Carbon dioxide', sootTg: 'Soot', fineDustTg: 'Fine dust', extinction: 'Species lost' };
-const UNIT = { rimDiameterKm: 'km', innerRimDiameterKm: 'km', peakRingDiameterKm: 'km', transientCavityDiameterKm: 'km', mohoUpliftKm: 'km', burialDepthKm: 'km', sedimentThicknessKm: 'km', waterDepthKm: 'km', crustDensity: 'kg/m³', fluenceNgCm2: 'ng/cm²', fluenceLowNgCm2: 'ng/cm²', nearCraterNgCm2: 'ng/cm²', density: 'kg/m³', angleDeg: '°', fromAzimuthDeg: '° bearing', joules: 'J', sulfurGt: 'Gt', co2Gt: 'Gt', sootTg: 'Tg', gulfOpenOceanM: 'm', farCoastsM: 'm', energyVs2004: '×' };
+const LABEL = { ringWidthKm: 'Tsunami ring width at 10 min', gulfOneHourM: 'Tsunami in the Gulf after 1 h', coastFlowMs: 'Tsunami flow near far coasts', centre: 'Crater centre', rimDiameterKm: 'Outer rim', innerRimDiameterKm: 'Inner (topographic) rim', peakRingDiameterKm: 'Peak ring', transientCavityDiameterKm: 'Transient cavity', mohoUpliftKm: 'Mantle uplift', burialDepthKm: 'Buried under', ma: 'Age', season: 'Season', sedimentThicknessKm: 'Sediment cover', lithology: 'Rock', crustDensity: 'Crust density', waterDepthKm: 'Water depth', fluenceNgCm2: 'Global iridium', fluenceLowNgCm2: 'Global iridium (lower estimate)', nearCraterNgCm2: 'Iridium near the crater', abundanceNgG: 'Iridium in chondrites', density: 'Bulk density', angleDeg: 'Angle to the ground', fromAzimuthDeg: 'Came from', evidence: 'Asymmetry', joules: 'Impact energy', seismicMw: 'Earthquake magnitude', distal: 'Global layer', earlyWave: 'First wave', ringWave: 'Ring wave', gulfOpenOceanM: 'Gulf of Mexico', farCoastsM: 'Distant coasts', energyVs2004: 'Tsunami energy vs 2004', sulfurGt: 'Sulfur, measured in the rock', sulfurModelGt: 'Sulfur, simulated', sootLowTg: 'Soot, lower estimate', firstDayM: 'Laid down on the first day', resurgeMin: 'Sea back over the peak ring', peakRingOffsetKm: 'Peak ring\'s centre', mantleOffsetKm: 'Mantle uplift\'s centre', co2Gt: 'Carbon dioxide', sootTg: 'Soot', fineDustTg: 'Fine dust', extinction: 'Species lost' };
+const UNIT = { rimDiameterKm: 'km', innerRimDiameterKm: 'km', peakRingDiameterKm: 'km', transientCavityDiameterKm: 'km', mohoUpliftKm: 'km', burialDepthKm: 'km', sedimentThicknessKm: 'km', waterDepthKm: 'km', crustDensity: 'kg/m³', fluenceNgCm2: 'ng/cm²', fluenceLowNgCm2: 'ng/cm²', nearCraterNgCm2: 'ng/cm²', density: 'kg/m³', angleDeg: '°', fromAzimuthDeg: '° bearing', joules: 'J', sulfurGt: 'Gt', sulfurModelGt: 'Gt', co2Gt: 'Gt', sootTg: 'Tg', sootLowTg: 'Tg', fineDustTg: 'Tg', firstDayM: 'm', resurgeMin: 'min', peakRingOffsetKm: 'km off', mantleOffsetKm: 'km off', gulfOpenOceanM: 'm', farCoastsM: 'm', ringWidthKm: 'km', gulfOneHourM: 'm', coastFlowMs: 'm/s', ma: 'million years', energyVs2004: '×' };
 function valueOf(r, key) {
     const u = UNIT[key] ? ` ${UNIT[key]}` : '', big = (n) => (Math.abs(n) >= 1e5 ? sci(n) : String(n));
     if (r.latDeg != null && r.thicknessM === undefined) return `${fx(r.latDeg, 2)}°N ${fx(-r.lonDeg, 2)}°W`;
@@ -1588,11 +1596,14 @@ function renderEvidence() {
     for (const r of rows) {
         if (r.group !== last) { html += `<tr class="grp"><td colspan="5">${GROUPS[r.group] ?? r.group}</td></tr>`; last = r.group; }
         const kind = r.kind === 'inferred' || r.group === 'published' || r.group === 'climate' ? '<span class="chx-badge model">model result</span>' : 'measured';
-        html += `<tr><td>${esc(LABEL[r.key] ?? r.key)}${r.note ? `<div class="chx-fine" style="margin-top:2px">${esc(r.note)}</div>` : ''}</td><td class="num">${esc(valueOf(r, r.key))}</td><td>${kind}</td><td>${esc(r.source)}</td><td>${r.verified ? '<span class="chx-badge ok">✓ checked</span>' : '<span class="chx-badge no">from memory</span>'}</td></tr>`;
+        html += `<tr data-row="${esc(`${r.group}/${r.key}`)}"><td>${esc(LABEL[r.key] ?? r.key)}${r.note ? `<div class="chx-fine" style="margin-top:2px">${esc(r.note)}</div>` : ''}</td><td class="num">${esc(valueOf(r, r.key))}</td><td>${kind}</td><td>${esc(r.source)}</td><td>${badge(r.verified)}${r.readIn ? `<div class="chx-fine" style="margin-top:2px">${paperLink(r.readIn)}: ${esc(r.says)}</div>` : ''}</td></tr>`;
     }
     $('chx-evidence').querySelector('tbody').innerHTML = html;
-    const n = (k) => rows.filter((r) => (k === 'yes' ? !!r.verified : !r.verified)).length;
-    $('chx-evidence-sum').innerHTML = `<b>${rows.length} rows.</b> ${n('yes')} were checked against a source; ${n('no')} were written from memory and still need checking.`;
+    const mem = countBy(rows, false), read = countBy(rows, true) + countBy(rows, 'quoted');
+    $('chx-evidence-sum').innerHTML = `<b>${rows.length} rows.</b> ${read} were read in a published paper, ${countBy(rows, 'search')} were seen in search results that quote one, and ${mem} ${mem === 1 ? 'was' : 'were'} written from memory. Nothing the asteroid is fitted to had to change, so its size and speed did not either.`;
+    const tanis = O.EJECTA_SITES.find((q) => q.name.startsWith('Tanis')), cm = M.ejectaThickness(FWD.transientKm * 1000, R.siteDistanceKm(tanis) * 1000) * 100;
+    $('chx-corrections').innerHTML = `<li data-id="tanis"><b>A test it had never seen.</b> In south-western North Dakota the layer of thrown-out rock is ${fx(tanis.loM * 100, 1)} to ${fx(tanis.hiM * 100, 1)} cm thick. The reconstruction, made without it, says ${fx(cm, 1)} cm. (${paperLink(tanis.readIn)})</li>`
+        + O.CORRECTIONS.map((c) => `<li data-id="${c.id}">${esc(c.text)} (${paperLink(c.readIn)})</li>`).join('');
     $('chx-open').innerHTML = `` + O.OPEN_DATA.map((t) => `<li>${esc(t)}</li>`).join('');
 }
 

@@ -46,6 +46,8 @@ body { width:100%; min-height:100vh; overflow-x:clip; background:#03050c; color:
 .chx-fine b { color:#aab3cb; }
 .chx-body { font-size:.82rem; color:#b9c2da; line-height:1.6; margin-top:8px; }
 .chx-body b { color:#f3f5ff; }
+ul.chx-body { padding-left:18px; }
+ul.chx-body li + li { margin-top:5px; }
 .num { text-align:right; font-variant-numeric:tabular-nums; }
 
 #chx-top { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 18px; margin-bottom:8px; }
@@ -91,6 +93,7 @@ table.chx-t td.num, table.chx-t th.num { text-align:right; }
 table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; text-transform:uppercase; font-weight:700; padding-top:12px; border-bottom:0; }
 .chx-badge { display:inline-block; font-size:.62rem; padding:1px 7px; border-radius:999px; border:1px solid; white-space:nowrap; }
 .chx-badge.ok { color:#7fd6ae; border-color:rgba(127,214,174,.45); }
+.chx-badge.mid { color:#c3cbe0; border-color:rgba(195,203,224,.4); }
 .chx-badge.no { color:#e3b765; border-color:rgba(227,183,101,.5); }
 .chx-badge.model { color:#a9b6e8; border-color:rgba(169,182,232,.4); }
 .chx-h3 { font-size:.86rem; color:#f3f5ff; margin:16px 0 4px; font-weight:700; }
@@ -458,8 +461,7 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       then forwards again to what it did.</p>
     <div class="chx-tiles" id="chx-tiles"></div>
     <p class="chx-fine">Tiles show the reconstruction's median and 68 % range for a main-belt asteroid. It is a scaling-law
-      reconstruction, not a shock-physics simulation; the scaling coefficients and some evidence values were written from memory of the
-      literature and are marked as unchecked below.</p>
+      reconstruction, not a shock-physics simulation. How each number was checked is in the evidence table at the end.</p>
   </section>
 
   <section class="chx-panel">
@@ -812,22 +814,26 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
     </details>
       </div>
     </div>
-    <p class="chx-fine">Every row goes through the same scaling laws, whose coefficients were written from memory and are not yet checked.
+    <p class="chx-fine">Every row goes through the same published scaling laws
+      (<a href="https://impact.ese.ic.ac.uk/static/effects.pdf" target="_blank" rel="noopener">Collins, Melosh &amp; Marcus 2005</a>).
       A good fit here means the evidence is consistent <b>under those laws</b>; it does not test the laws. The fit's single best point
       (a slower, larger body) and the headline ranges under the 3-D view (the middle of the same valley) are two summaries of one
       surface. They differ because of its long, loose direction, listed under “What the evidence pins down”.</p>
   </section>
 
   <section class="chx-panel chx-span">
-    <h2>The evidence <small>Every number the reconstruction reads, where it comes from, and whether it was checked.</small></h2>
+    <h2>The evidence <small>Every number the reconstruction reads, where it comes from, and how it was checked.</small></h2>
     <p class="chx-fine" id="chx-evidence-sum"></p>
+    <details class="chx-more"><summary>What reading the papers changed</summary>
+    <ul class="chx-body" id="chx-corrections"></ul>
+    </details>
     <details class="chx-more"><summary>Show the whole table</summary>
     <div class="chx-tablewrap"><table class="chx-t" id="chx-evidence">
       <thead><tr><th>What</th><th class="num">Value</th><th>Kind</th><th>Source</th><th>Checked</th></tr></thead><tbody></tbody>
     </table></div>
-    <p class="chx-fine"><b>Checked</b> means the number was confirmed against a search result quoting the source on 22 Nov 2026.
-      <b>From memory</b> means it was written from recollection of the paper and has not been checked — the journal sites could not be
-      reached from the build machine. <b>Model result</b> rows are other people's simulations: targets to compare with, not measurements.</p>
+    <p class="chx-fine"><b>Read</b>: found in the paper that reports it, on 27 Dec 2026; the link goes to it. <b>Read, quoted</b>: found in a
+      paper that quotes the original. <b>Search</b>: seen only in a search result quoting the source. <b>From memory</b>: not checked. A row
+      is marked by its weakest number. <b>Model result</b> rows are other people's simulations: targets to compare with, not measurements.</p>
     </details>
   </section>
 

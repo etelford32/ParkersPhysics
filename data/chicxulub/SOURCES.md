@@ -3,19 +3,50 @@
 The evidence table is `js/chicxulub/observations.js` (the ONE copy; this file
 is its prose). Built 2026-11-22.
 
-## How the numbers were gathered
+## How the numbers were checked (second pass, 2026-12-27)
 
-Every paper host (nature.com, PMC, arXiv, Wiley/AGU, PNAS, NSF PAR, Wikipedia)
-was **egress-blocked** from the build machine, so nothing here was read from a
-paper's own page. Two kinds of row result, and the table flags each:
+The table was first built with every paper host blocked, so rows were either seen in a search result or written from memory. On
+2026-12-27 the papers that can be opened from the build machine were opened: PMC's open-access bucket, arXiv, Imperial's copy of
+Collins et al. 2005, one PNAS article on PMC. Each row now says how its number was checked, and is marked by its WEAKEST number:
 
-| `verified` | Meaning |
-|---|---|
-| `'search'` | The number appeared in a web-search result quoting the source (abstract, press release, repository record) on 2026-11-22. |
-| `false` | Written from memory of the literature. **Not checked.** |
+| `verified` | Meaning | Rows |
+|---|---|---|
+| `true` | Read in the paper that reports it (`readIn`, `says`) | 20 |
+| `'quoted'` | Read in a paper that quotes the original | 6 |
+| `'search'` | Seen only in a web-search result quoting the source | 31 |
+| `false` | Written from memory: the crust density and the iridium in chondrites | 2 |
 
-49 rows: 35 search-confirmed, 14 recalled. `scripts/chicxulub-report.mjs`
-prints the reconstruction; `node tests/chicxulub.mjs` gates it.
+`PAPERS` in `observations.js` lists what was opened, with links. **Not opened**: Range et al. 2022 and Senel et al. 2023 (their
+publishers refuse automated readers), Bardeen et al. 2017 (PMC served a check page), Brugger et al. 2017, Artemieva & Morgan 2017,
+Renne et al. 2013, Fischer-Gödde et al. 2024. Their rows stay at `'search'`.
+
+### What it changed
+
+- **Sulfur**: Rodiouchkina et al. 2025 measure **67 ± 39 Gt** (2σ) from five boundary sections in North America; the 325 ± 130 Gt this
+  table carried alone is Artemieva & Morgan's simulation. Both are shown. They do not overlap.
+- **The sulfate climate row** paired Brugger et al.'s −26 °C with 325 Gt. Their model was given 100 Gt (Gulick et al. 2019). Fixed.
+- **Global iridium**: 55 ± 3 ng/cm² is Donaldson & Hildebrand 2001, which Goderis et al. 2021 quote.
+- **Energy**: now the published impactors' own ½mv², 2.7–7.6 × 10²³ J (it was a typed 1–4). The held-out energy row went from
+  +1.2σ to +0.4σ; that is the published range being read properly, not the model moving.
+- **Earthquake**: magnitude 10–11.5 (it was 10–11); the held-out row stays at −0.9σ with the wider width.
+- **Rate**: bodies over 10 km strike 2–4 times per billion years (it said "about every 250 Myr").
+- **Artemieva & Morgan's impactor**: 12 km in the press release, 10 km in Rodiouchkina et al.'s table. Not settled; the row says so.
+- **Soot**: Kaiho et al. 2016 have 500–2,600 Tg of black carbon, 6–30 times less than Bardeen et al.'s 15,000 Tg. New row.
+- **New rows**: ~130 m laid down on the first day; the sea back over the peak ring in 30–60 min; the peak ring's centre 7.6 km to the
+  south-west and the mantle uplift's 9.3 km to the north-north-east.
+
+### What it did not change
+
+Nothing the reconstruction is FITTED to moved, so the asteroid is the same (16.5 km at 17.9 km/s). Raton's thickness went from memory to
+search-confirmed; its width in the fit (a factor of 2.5) was left alone on purpose. Measured: a factor of 2 would move the median body to
+16.1 km.
+
+### Two new tests, never fitted
+
+- **South-west North Dakota's spherule layer**, 0.7–1.7 cm (DePalma et al. 2019): predicted 1.5 cm, +0.5σ.
+- **The sea over the peak ring**: this page's flood covers it 21 minutes after the impact, sooner than Gulick et al.'s 30–60. A miss, kept.
+
+`scripts/chicxulub-report.mjs` prints the reconstruction; `node tests/chicxulub.mjs` gates the table (§1).
 
 ## Read from the source: the crater's opening and collapse (2026-12-27)
 
@@ -40,56 +71,23 @@ in Collins, Melosh & Marcus 2005.
 Search-confirmed only: the heat at the ground, 5–15 kW/m² at its peak (Goldin & Melosh 2009, Geology 37, 1135; LPSC abstract 2342).
 Recalled: the drag law for a sphere (Schiller & Naumann 1935), starlight 0.001 lux, spherule sizes in India.
 
-## Search-confirmed
+## The rows themselves
 
-| Quantity | Value | Source |
-|---|---|---|
-| Crater centre | 21°20′N 89°30′W | crater listings |
-| Outer rim | 180–200 km | Morgan et al. 1997; Gulick et al. 2008 |
-| Inner (topographic) rim | 140–170 km | Gulick et al. 2013 |
-| Peak ring | 80–90 km, ≤ 400 m relief | Morgan et al. 1997; Rae et al. 2019 |
-| Hole M0077A | 21°26.996′N 89°56.968′W; core 505.70–1334.69 mbsf; suevite/melt 617.33–747.02; granitoid below | IODP–ICDP Exp. 364 |
-| First-day deposit | ~130 m, lowest 40–50 m in minutes | Gulick et al. 2019 PNAS |
-| Age | 66.043 ± 0.011 Ma | Renne et al. 2013 |
-| Trajectory | 45–60° to horizontal, from the NE; < 30° ruled out | Collins et al. 2020 Nat. Commun. 11, 1480 |
-| Asymmetry | peak-ring centre ~5 % of D downrange, mantle uplift uprange | Collins et al. 2020 |
-| Global Ir fluence | 55 ± 3 ng/cm² (52 sections); 10–45 near the crater | Goderis et al. 2021 Sci. Adv. |
-| Lower Ir fluence | 28 ng/cm² | Moore & Sharma 2013 (LPSC 2431) |
-| Impactor type | CM2-like (⁵⁴Cr); carbonaceous, outer Solar System (Ru); fossil meteorite | Trinquier 2006; Fischer-Gödde 2024; Kyte 1998 |
-| Source region | main belt, ~60 % beyond 2.5 au; ≥ 10 km every ~250 Myr | Nesvorný, Bottke & Marchi 2021 |
-| Energy | ~10²³ J (4×10²³ J also quoted) | Morgan et al. 2022 |
-| Earthquake | Mw 10–11 | DePalma et al. 2019 and refs |
-| Tsunami | 14 km body at 12 km/s; 4.5 km wave at 2.5 min; 1.5 km at 220 km, 10 min; > 100 m Gulf; > 10 m far coasts; 30 000 × 2004 | Range et al. 2022 AGU Adv. |
-| Volatiles | 325 Gt S, 425 Gt CO₂ | Artemieva & Morgan 2017 |
-| Soot | 15 000 Tg → −16 °C, < 1 % light for ~2 yr | Bardeen et al. 2017 PNAS |
-| Dust | up to −15 °C, photosynthesis off ~2 yr | Senel et al. 2023 Nat. Geosci. |
-| Ejecta | Beloc 46 cm (reworked to 125 cm); NE Mexico 0–1 m; distal ~3 mm beyond 5000 km | Kring (LPI); Morgan et al. 2022 |
+`js/chicxulub/observations.js` is the one copy; the page prints every row with its badge, its link and what the paper says. (This file used
+to repeat the values in two tables; they drifted.)
 
-## Recalled — check before relying on them
-
-- Artemieva & Morgan's model inputs (12 km, 18 km/s). (Collins 2020's are now read from its supplement, above.)
-- Transient cavity ~100 km, Moho uplift 1.5–2 km, burial ~1 km, 3 km sediment cover.
-- Chondrite iridium abundances (CM 595 ng/g, Wasson & Kallemeyn 1988).
-- Impactor bulk density range; Raton Basin thickness; all ejecta-site coordinates.
-- Boreal-spring season (During et al. 2022); Brugger 2017's −26 °C; ~75 % species loss.
-- **The crater scaling coefficients themselves** (Collins, Melosh & Marcus 2005) —
-  `SCALING.verified` is false in `js/chicxulub/impact-model.js`.
-- The asteroid impact-speed prior and the aerosol extinction coefficients.
+Outside that table: the crater scaling coefficients (Collins, Melosh & Marcus 2005) were read in the paper and all match, except the
+excavation depth ratio, which it does not give (`SCALING.recalled`); the asteroid speed prior has a mean of 20.4 and a median of 19.0 km/s
+against Nesvorný et al.'s 20.3 and 19.3; the aerosol extinction coefficients are still from memory.
 
 ## Deliberately left empty
 
 - **Senel 2023 dust mass.** Not confirmed, and recalled with a possible 1000×
   ambiguity (Tg vs 10¹⁸ g). `null`, and the climate box is not run for dust.
 
-## Still missing (`OPEN_DATA`)
+## Still missing
 
-a spin-axis (palaeomagnetic) position at 66 Ma · Collins 2020 centre offsets in
-km · Nesvorný 2021 impact-speed distribution · a fitted ejecta thickness table
-with K–Pg distances · GCM land/ocean splits · the gravity and magnetic grids.
-
-One networked session reading the six open-access papers settles most of the
-recalled rows: flip each flag as it is checked, and correct the value if the
-paper disagrees — the gate does not pin recalled values.
+`OPEN_DATA` in `observations.js`, printed on the page.
 
 ## Which rows the model is fitted to
 
@@ -101,11 +99,11 @@ FITTED to and rows that are HELD OUT and only predicted.
 | inner rim 155 km | peak ring 85 km (through a recalled "half the rim" rule) |
 | El Mimbral 50 cm, Raton 1.5 cm (blanket law) | outer ring 190 km, as if it were the rim |
 | global iridium 55 ng/cm² | Beloc 46 cm (at its 66 Ma distance, 1078 km, from the plate model) |
-| trajectory angle 45–60° | published energy 1–4×10²³ J |
-| priors: asteroid speed, CM density | published magnitude 10–11 |
+| trajectory angle 45–60° | spherule layer in south-west North Dakota, 0.7–1.7 cm |
+| priors: asteroid speed, CM density | published energy 2.7–7.6×10²³ J; published magnitude 10–11.5 |
 
-Checking a recalled row changes what it can be used for: Raton's 1.5 cm and
-the peak-ring ratio are the two recalled values the result leans on most.
+The one number from memory the result still leans on is the iridium content of
+a CM chondrite (595 ng/g); it sets the share of the asteroid's iridium found in the layer, not its size.
 
 ## Geography at 66 Ma
 

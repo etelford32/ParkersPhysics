@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-evidence-read', date: '2026-12-27', pr: null,
+      title: 'Chicxulub: the evidence, checked against the papers', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'Every number behind the Chicxulub reconstruction now says how it was checked, and 26 of the 59 link to the paper they were read in. Two are still from memory, down from 13.',
+      highlights: [
+          'The biggest correction is the sulfur. Rocks point to about 67 billion tonnes, five times less than the simulation figure this page used to quote alone. Both are now shown.',
+          'A new test the reconstruction had never seen: it predicts 1.5 cm of thrown-out rock in south-western North Dakota, where the layer is 0.7 to 1.7 cm thick.',
+          'A miss, shown as one: our sea floods back over the crater’s ring of peaks in 21 minutes. The published estimate is 30 to 60.',
+          'The asteroid itself did not change: about 16.5 km across, arriving at about 18 km/s. Nothing it is fitted to had to be corrected.',
+          'Fixed: a −26 °C cooling result stood beside the wrong amount of sulfur, and the global iridium figure credited the wrong study.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-view-first', date: '2026-12-27', pr: null,
       title: 'Chicxulub: the impact comes first, with the whole planet beside it', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

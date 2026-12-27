@@ -7,7 +7,7 @@
 
 | Piece | State |
 |---|---|
-| Evidence table (49 rows, each flagged checked / from memory) | built |
+| Evidence table (59 rows, each saying how it was checked — §AC) | built |
 | Forward scaling: crater, ejecta, quake, fireball, blast, tsunami, iridium | built — coefficients from memory |
 | Backward: impactor posterior, escape hyperbola, orbit family by hour of day | built |
 | Constraint lab: 7 fitted rows, 5 held out, sensitivities, stiff/loose directions | built |
@@ -27,7 +27,7 @@ with 5–20 % of its iridium in the global layer.
 2. **The loosest direction is free by ×4.4** — size against speed against
    iridium share. Only the population speed prior holds it.
 3. **Which ring is the rim** moves the size by ~20 %. The ejecta favour the
-   inner rim (outer ring −2.5σ), resting on two sections, one recalled.
+   inner rim (outer ring −2.5σ), resting on two sections.
 4. **The trajectory uses today's geography**: site latitude, obliquity, and
    present-day distances to every ejecta site.
 5. **The climate box has one heat reservoir**: right depth of cold by
@@ -265,6 +265,21 @@ hour" and "flooded within the first day". The stage draws the sea on the ground'
 stretching up the wall; the grid's winding makes "up" its BACK face, so the water's normal is −y (an up normal
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
+
+### AC. The evidence table, checked against the papers — *built 2026-12-27*
+
+Asked for by the owner (step 4, the last, of the 2026-12-27 review). `data/chicxulub/SOURCES.md` has the full list; in short:
+
+- **Four rungs** instead of two: read in the paper, read as a quotation, seen in a search result, from memory. A row is marked by its
+  weakest number. 26 of 59 rows are now read, each with a link and what the paper says; 2 are left from memory (it was 13 of 52).
+- **What changed**: sulfur 67 ± 39 Gt measured beside 325 ± 130 simulated; the −26 °C sulfate run paired with the 100 Gt it was given;
+  the iridium figure credited to Donaldson & Hildebrand 2001; energies computed from the published impactors; 2–4 impacts of over 10 km
+  per billion years. The page lists them ("What reading the papers changed").
+- **What did not**: nothing the asteroid is fitted to, so 16.5 km at 17.9 km/s stands. Raton's width in the fit was left alone
+  (a factor of 2 instead of 2.5 would give 16.1 km) — the owner's call if it should be tightened.
+- **Two held-out tests**: the spherule layer in south-west North Dakota, predicted 1.5 cm against 0.7–1.7 (+0.5σ); and the sea back over the
+  peak ring, 21 min here against a published 30–60 — a miss, recorded.
+- **Next, if wanted**: a climate run at 67 Gt of sulfur (the CESM plan's loads should use it); the tsunami and dust papers in full.
 
 ### AB. The 3-D view first, both scales at once, and the text folded — *built 2026-12-27*
 

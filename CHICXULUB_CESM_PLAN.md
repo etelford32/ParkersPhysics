@@ -101,7 +101,7 @@ the upper atmosphere (`scene-model.js` fragments), injection heights; soot,
 sulfur and water from the published ranges (15 000 Tg of soot is "the amount
 estimated to be present at the Cretaceous-Paleogene boundary" in Bardeen et al.
 2017's abstract [search: UCAR library record], their runs spanning up to
-~70 000 Tg [search]; sulfur from the target's evaporites [memory]). Members: dust
+~70 000 Tg [search]; sulfur 67 ± 39 Gt measured in boundary rocks (Rodiouchkina et al. 2025, read) against 325 ± 130 Gt simulated (Artemieva & Morgan 2017) — run both, they do not overlap). Members: dust
 only, soot only, sulfur only, all three, × low/central/high amounts, × 2–3
 initial conditions. Each member is a frozen config.
 

@@ -32,9 +32,17 @@ test('renders the reconstruction from the kernels, with no errors', async ({ pag
     });
     await expect(page.locator('#chx-tiles .chx-tile').first()).toContainText(`${Math.round(k.d)} km`);
     await expect(page.locator('#chx-evidence tbody tr:not(.grp)')).toHaveCount(k.rows);
-    // both provenance badges are on the page — nothing silently promoted
-    expect(await page.locator('#chx-evidence .chx-badge.ok').count()).toBeGreaterThan(20);
-    expect(await page.locator('#chx-evidence .chx-badge.no').count()).toBeGreaterThan(5);
+    // every rung of the ladder is on the page, as many times as the table has it — nothing silently promoted
+    const rung = await page.evaluate(() => { const r = window.__chicxulub.O.allRows(), n = (v) => r.filter((q) => q.verified === v).length; return { ok: n(true) + n('quoted'), mid: n('search'), no: n(false) }; });
+    for (const [cls, n] of Object.entries(rung)) { expect(n).toBeGreaterThan(0); await expect(page.locator(`#chx-evidence .chx-badge.${cls}`)).toHaveCount(n); }
+    // a row that was read links to the paper it was read in; one that was not has no link
+    const so = page.locator('#chx-evidence tr[data-row="volatiles/sulfurGt"]'); await expect(so).toContainText('67 ± 39 Gt'); await expect(so.locator('a')).toHaveAttribute('href', 'https://doi.org/10.1038/s41467-024-55145-6');
+    await expect(page.locator('#chx-evidence tr', { has: page.locator('.chx-badge.mid') }).locator('a')).toHaveCount(0);
+    await expect(page.locator('#chx-evidence-sum')).toContainText(`${rung.ok} were read in a published paper`);
+    // the test it had never seen: the page's number is the kernel's, inside the measured range
+    const tanis = await page.evaluate(() => { const c = window.__chicxulub, s = c.O.EJECTA_SITES.find((q) => q.name.startsWith('Tanis')); return { cm: c.M.ejectaThickness(c.FWD.transientKm * 1000, c.R.siteDistanceKm(s) * 1000) * 100, lo: s.loM * 100, hi: s.hiM * 100 }; });
+    expect(tanis.cm).toBeGreaterThan(tanis.lo); expect(tanis.cm).toBeLessThan(tanis.hi); await expect(page.locator('#chx-corrections li[data-id="tanis"]')).toContainText(`says ${tanis.cm.toFixed(1)} cm`);
+    await expect(page.locator('#chx-corrections li')).toHaveCount(7);
     await expect(page.locator('#chx-orbit svg path')).toHaveCount(1);
     await expect(page.locator('#chx-hours rect[data-hr]')).toHaveCount(48);
     await expect(page.locator('#chx-ejecta svg')).toBeVisible();
@@ -324,11 +332,11 @@ test('the earthquake and the volcanoes: drawn from seismic.js / volcanism.js, th
     await expect(page.locator('#chx-readings .chx-reading')).toHaveCount(3);
     // the published record: one row per number, each with its badge; only the magma constants unchecked
     await expect(page.locator('#chx-deccan-record tbody tr')).toHaveCount(8);
-    await expect(page.locator('#chx-deccan-record .chx-badge.ok')).toHaveCount(7);
+    await expect(page.locator('#chx-deccan-record .chx-badge.mid')).toHaveCount(7); await expect(page.locator('#chx-deccan-record .chx-badge.ok')).toHaveCount(0);      // seen in search results, none read
     await expect(page.locator('#chx-deccan-record tr[data-row="magma"] .chx-badge.no')).toHaveCount(1);
     // the dust and vortex models' recalled numbers: one row each, the badges are the kernels' own flags
     await expect(page.locator('#chx-air-record tbody tr')).toHaveCount(19);
-    await expect(page.locator('#chx-air-record .chx-badge.ok')).toHaveCount(10);
+    await expect(page.locator('#chx-air-record .chx-badge.mid')).toHaveCount(10);
     for (const id of ['bd-split', 'kzz-trop', 'ir', 'kyy-strat', 'kyy-trop', 'vortex-contrast', 'vortex-barrier', 'vortex-onset', 'start-cap'])
         await expect(page.locator(`#chx-air-record tr[data-row="${id}"] .chx-badge.no`)).toHaveCount(1);
     await expect(page.locator('#chx-air-record-note')).toContainText('10 of 19 numbers');
@@ -769,8 +777,8 @@ test('the tsunami: a computed wave, a map of every sea, and the record of life �
     await page.locator('#chx-tsu-canvas').hover({ position: { x: 150, y: 400 } });
     await expect(page.locator('#chx-tip')).toContainText('of the crater');
     // life: every line carries a badge; the checked ones outnumber the recalled
-    await expect(page.locator('#chx-life-record tbody tr')).toHaveCount(9);
-    expect(await page.locator('#chx-life-record .chx-badge.ok').count()).toBe(6);
+    await expect(page.locator('#chx-life-record tbody tr')).toHaveCount(10);
+    expect(await page.locator('#chx-life-record .chx-badge.ok').count()).toBe(4); expect(await page.locator('#chx-life-record .chx-badge.no').count()).toBe(0);
     await expect(page.locator('#chx-life-note')).toContainText('nothing here computes who dies');
     expect(errors).toEqual([]);
     // control: the run fails to load → the page says so, draws no map, and the stage keeps the round estimate
