@@ -15,6 +15,7 @@ import {
     HBETA_MEASUREMENT, MASS_ESTIMATES, TON618_MASS_SOLAR, R_S_METERS, M_IN_KPC,
     M_METERS, KPC_M, AU_M, massRows, schwarzschildRadiusM,
 } from '../js/ton618/units.js';
+import { hawkingTemperatureK, kerrHawkingTemperatureK } from '../js/ton618/physics.js';
 import { extractGalacticCatalog } from '../scripts/build-skyview-catalog.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,6 +39,12 @@ assert.ok(Math.abs(R_S_METERS / AU_M - 804) < 1);
 assert.equal(M_IN_KPC, M_METERS / KPC_M);
 assert.deepEqual([now.rs, older.rs], ['800 AU', '1,300 AU']);
 ok('r_s = 2GM/c²: 804 AU, and 1,305 AU on the older calibration');
+
+// The HUD's Kerr T_H once lacked a 1/c and read 3×10⁸ too hot; at zero spin it
+// must be the Schwarzschild one (6.17e-8 K for one solar mass, over the mass).
+assert.ok(Math.abs(kerrHawkingTemperatureK(0) / hawkingTemperatureK() - 1) < 1e-9);
+assert.ok(Math.abs(hawkingTemperatureK() * TON618_MASS_SOLAR / 6.17e-8 - 1) < 0.01);
+ok('Hawking temperature: Kerr at zero spin equals Schwarzschild, 1.5e-18 K');
 
 // 3. Nothing else under js/ton618 types the mass or a length made from it.
 for (const f of fs.readdirSync(path.join(ROOT, 'js/ton618'), { recursive: true })) {
