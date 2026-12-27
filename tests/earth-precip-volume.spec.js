@@ -26,7 +26,7 @@
  *      0.4–2.0 km étage, which the "tracks the LCL" probe must reject.
  */
 import { test, expect } from '@playwright/test';
-import { rememberOpen } from './helpers/earth-panels.mjs';
+import { rememberOpen, setLayer } from './helpers/earth-panels.mjs';
 
 async function boot(page) {
     const errors = [];
@@ -72,10 +72,9 @@ test.describe('EarthView rain shafts', () => {
         expect(ro.shafts).toBeLessThan(ro.trails);
 
         // Unticking hides them; ticking draws them again.
-        await page.evaluate(() => { const s = document.querySelector('[data-lyr-section="surface"]'); s?.classList.remove('collapsed'); });
-        await page.locator('#lyr-shafts').uncheck();
+        await setLayer(page, 'lyr-shafts', false);
         expect((await page.evaluate(() => window.__precipShafts.state())).visible).toBe(false);
-        await page.locator('#lyr-shafts').check();
+        await setLayer(page, 'lyr-shafts', true);
         const st1 = await page.evaluate(() => window.__precipShafts.state());
         expect(st1.visible, 'a tick draws them').toBe(true);
         await expect(page.locator('.lyr-status[data-layer="shafts"]')).toHaveClass(/st-loaded/);

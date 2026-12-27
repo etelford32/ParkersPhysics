@@ -274,7 +274,7 @@ test('the attitude ball stands alone in the lower left and drives the camera', a
         const r = (id) => { const e = document.querySelector(id); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
         const hit = (a, b) => a && b && b.w > 0 && b.h > 0 && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
         const g = r('#ev-gimbal'), app = r('#app');
-        const others = ['#layer-panel', '#sw-bar', '#time-controls', '#ev-verdict-card', '#storm-watch-panel', '#loc-panel', '#hud', '#wx-panel'];
+        const others = ['#layer-panel', '#sw-bar', '#time-controls', '#storm-watch-panel', '#loc-panel', '#hud', '#wx-panel'];
         return { g, app, inPanel: !!document.querySelector('#layer-panel #ev-gimbal'), overlaps: others.filter(id => hit(g, r(id))) };
     });
     const geo = await measure();
@@ -286,7 +286,7 @@ test('the attitude ball stands alone in the lower left and drives the camera', a
     expect(geo.overlaps, 'covers no other panel').toEqual([]);
     await expect(page.locator('#ev-gimbal')).toHaveAttribute('data-live', 'false');
     // With the left-hand panels out of the corner it stands in the corner itself.
-    await page.addStyleTag({ content: '#ev-verdict-card, #storm-watch-panel, #wx-panel { display:none !important; }' });
+    await page.addStyleTag({ content: '#layer-panel, #storm-watch-panel, #wx-panel { display:none !important; }' });
     await page.waitForTimeout(1_500);
     const corner = await measure();
     expect(corner.g.l - corner.app.l, 'the true corner when nothing is in it').toBeLessThan(20);

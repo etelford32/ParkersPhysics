@@ -1,8 +1,8 @@
 /**
  * earth-start-view.spec.js — how EarthView opens (owner layout, 2026-12-27).
  *
- * Folded panels in a column at the left, the EarthView pill right below
- * Layers, transparent cells; the timeline folded to a clock at the upper
+ * Folded panels in a column at the left, EarthView's one menu at its head,
+ * transparent cells; the timeline folded to a clock at the upper
  * right; a planet with only cloud, air and lights on it.
  *
  * Controls: a page seeded with the OLD layout's saved positions must open the
@@ -13,15 +13,15 @@
  */
 import { test, expect } from '@playwright/test';
 
-const COLUMN = ['layer-panel', 'ev-verdict-card', 'storm-watch-panel', 'info-panel', 'wx-panel'];
-const face = (id) => (id === 'ev-verdict-card' ? '#ev-verdict-card .ev-verdict-pill' : `#${id}`);
+const COLUMN = ['layer-panel', 'storm-watch-panel', 'info-panel', 'wx-panel'];
+const face = (id) => `#${id}`;
 
 async function open(page, vp = { width: 1440, height: 900 }) {
     await page.setViewportSize(vp);
     await page.goto('/earth.html', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.__evDock && document.querySelector('#ev-verdict-card .ev-verdict-pill')
+    await page.waitForFunction(() => window.__evDock && window.__evMenu && document.querySelector('#ev-verdict-card')
         && document.getElementById('storm-watch-panel'), null, { timeout: 90_000 });
-    await expect.poll(() => page.locator('.ev-docked').count(), { timeout: 60_000 }).toBeGreaterThanOrEqual(5);
+    await expect.poll(() => page.locator('.ev-docked').count(), { timeout: 60_000 }).toBeGreaterThanOrEqual(4);
 }
 const rects = (page) => page.evaluate((sel) => sel.map((s) => {
     const r = document.querySelector(s).getBoundingClientRect();
@@ -37,12 +37,15 @@ function expectStacked(R, app) {
     }
 }
 
-test('opens folded: a column at the left, the pill below Layers, a clock at the upper right', async ({ page }) => {
+test('opens folded: one menu at the head of the left column, a clock at the upper right', async ({ page }) => {
     await open(page);
     const app = await stage(page), R = await rects(page);
     expectStacked(R, app);
     for (const r of R) expect(r.h, `${r.s} is folded`).toBeLessThan(60);
-    expect(R[1].y - R[0].b, 'the pill is right below Layers').toBeLessThan(20);
+    // One menu, one line: its name and the verdict.
+    await expect(page.locator('#layer-panel h3')).toHaveText('EarthView');
+    await expect(page.locator('#layer-panel .evm-status')).not.toHaveText('Live', { timeout: 60_000 });
+    expect(await page.locator('#layer-panel .panel-body').evaluate((e) => e.offsetHeight)).toBeLessThan(2);
 
     // Transparent cells.
     const alpha = await page.evaluate(() => ['layer-panel', 'info-panel', 'wx-panel'].map((id) => {
@@ -71,11 +74,12 @@ test('everything open at once still fits, and the two looks switch the layers', 
     await open(page);
     const app = await stage(page);
     await page.locator('[data-minimize-btn="layer-panel"]').click();
+    await page.locator('#evm-tab-map').click();
     const look = (name) => page.locator(`#ev-look [data-look="${name}"]`);
     await expect(look('space')).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
     await expect(async () => {
-        await look('map').click();
-        await expect(look('map')).toHaveAttribute('aria-pressed', 'true', { timeout: 2_000 });
+        await look('weather').click();
+        await expect(look('weather')).toHaveAttribute('aria-pressed', 'true', { timeout: 2_000 });
     }).toPass({ timeout: 60_000 });
     expect(await page.evaluate(() => ['lyr-wind', 'lyr-isobars', 'lyr-cities'].every((i) => document.getElementById(i).checked))).toBe(true);
     await look('space').click();

@@ -40,7 +40,7 @@ test('pressure-level wind layers boot, toggle, and legend without errors', async
     // 1. New layer rows exist; jet row is the real 250 hPa layer now.
     await expect(page.locator('#lyr-wind-850')).toHaveCount(1);
     await expect(page.locator('#lyr-wind-500')).toHaveCount(1);
-    await expect(page.locator('label[for="lyr-jet"]')).toContainText('250 hPa');
+    await expect(page.locator('.lyr[data-l="lyr-jet"]')).toHaveAttribute('title', /250 hPa/);
 
     // 4. Every wind layer starts off (the page opens on a planet, 2026-12-27).
     await expect(page.locator('#lyr-wind')).not.toBeChecked();

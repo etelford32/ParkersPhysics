@@ -139,7 +139,7 @@ test.describe('EarthView rain odds layer', () => {
         });
         expect(i, 'a called gauge').toBeGreaterThanOrEqual(0);
         // the floating panels cover the middle of a 1280×720 globe; this test is about the dots
-        await page.addStyleTag({ content: '#ev-verdict-card, #storm-watch-panel, #feed-error-banner, #layer-panel, #wx-panel { display:none !important; }' });
+        await page.addStyleTag({ content: '#storm-watch-panel, #feed-error-banner, #layer-panel, #wx-panel { display:none !important; }' });
         await page.waitForFunction((k) => (window.__rainAtIndex(k)?.facing ?? 0) > 0.99, i, { timeout: 60_000 });
         for (let k = 0; k < 40; k++) {
             const a = await page.evaluate((j) => window.__rainAtIndex(j), i);

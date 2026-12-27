@@ -189,29 +189,52 @@ These advisor warnings will fire on every `get_advisors` call. They are **intent
 
 ### 4.4 The EarthView verdict card (earth.html)
 
-`earth.html` is branded **EarthView** (title / meta / HUD wordmark). Its default
-dashboard is the **verdict card** — a draggable, touch-optimized answer card
-mounted at `#verdict-host` (first left-panel element; z-index 70 so it sits
-above loc-panel 51 / storm-watch 60 — panels stack-and-drag by design).
-**It opens as its PILL, right below Layers (owner layout, 2026-12-27)**; the
-reader's own choice is remembered (`ev_verdict_collapsed` '0' = open).
-The left-hand panels use `makePanelDraggable`'s `raiseOnGrab` (z band 76–89,
-below tooltips at 90+) so grabbing a buried panel surfaces it. Gates:
-`tests/earth-start-view.spec.js`, `tests/storm-watch-visibility.spec.js`.
+`earth.html` is branded **EarthView** (title / meta / HUD wordmark). The verdict
+card is the **Forecast tab of EarthView's ONE MENU** (owner, 2026-12-27: "combine
+the earthview menu and the layers menu"); it is mounted at `#verdict-host`, which
+now stands INSIDE `#layer-panel`.
 
-- **THE LEFT COLUMN IS MEASURED, NEVER TYPED (`js/ev-left-dock.js`).** Layers,
-  the EarthView card, Storm Watch, Space Weather and Weather Analysis are
-  separate absolutely-placed elements (Storm Watch mounts on `<body>`), all
-  FOLDED at start on transparent cells. The dock stacks every panel that has
-  no inline `left` (= not dragged) under the one above and gives the open
-  ones the height left over, so nothing leaves the stage; it publishes
-  `--dock-top` / `--dock-max` and the class `ev-docked`. Never give one of
-  these panels its own desktop `top` again: add it to the dock's list in
-  earth.html. Phones keep their bottom sheets. The one-time `ev-layout` = '2'
-  migration drops positions and folds saved under the old layout.
-  `draggable-panel.js` converts viewport to offsetParent pixels: without that
-  a dragged panel jumped down by the page header (82 px, measured). A spec
-  about a panel's CONTENTS opens it through `tests/helpers/earth-panels.mjs`.
+- **ONE MENU (`#layer-panel`: `js/ev-menu-model.js` PURE → `js/ev-menu.js`).**
+  Folded it is one line (EarthView + the card's verdict, `deps.onStatus`); open it
+  has one search box and two tabs, Forecast and Map (`ev-menu-tab` remembered;
+  first visit Forecast). THE MODEL IS THE ONE LIST OF WHICH SWITCH LIVES WHERE:
+  **a new layer = its row in earth.html + its id in the model** — `node
+  tests/ev-menu.mjs` fails when a `lyr-*` box on the page is in no group or in
+  two (75 today). The menu owns no layer: it sets a box and fires its own
+  `change`, and repaints from the boxes, so a layer flipped by a link, a test or
+  another module is shown correctly; never let it hold layer state of its own.
+  FILLS (15) are ONE AT A TIME (owner default: two blended fills are a colour in
+  neither key), enforced on each box's own `change`, off before on. ROWS (7) and
+  PLACES (8) are a main box with modifiers or a set of members with a starting
+  set; a switched-off group gives back what it had on. LOOKS (Space · Weather ·
+  Air · Ocean) decide every fill and group and never a setting, a tool or a
+  modifier. The key under a colour is a pixel COPY of the Weather Analysis
+  panel's canvas, never a second scale. Search ranks names, then ONE geocoder
+  row, then mentions; the geocoder is asked on Return only (its usage policy).
+  The nine `rd-*` boxes sit hidden behind one switch (`#evm-numbers`). On the
+  wide stage the menu is glass over black sky in both themes: `evm-dark` on
+  `<html>` keeps the dark palette inside it, and every light rule in
+  verdict-card.js is `html.theme-light:not(.evm-dark)` — keep it on new ones.
+  The camera modes (`#ev-cam-mode`) head the camera instrument at the lower left
+  and move into Settings on phones, where the menu is the bottom sheet and
+  `#evm-pill` carries the verdict under the clock. Rows in a closed drawer are
+  not clickable: a spec sets a layer with `setLayer` (tests/helpers/earth-panels.mjs).
+  Gates: `node tests/ev-menu.mjs` + `npx playwright test tests/earth-menu.spec.js
+  tests/earth-start-view.spec.js tests/verdict-card-smoke.spec.js
+  tests/storm-watch-visibility.spec.js`.
+- **THE LEFT COLUMN IS MEASURED, NEVER TYPED (`js/ev-left-dock.js`).** The menu,
+  Storm Watch, Space Weather and Weather Analysis are separate absolutely-placed
+  elements (Storm Watch mounts on `<body>`), all FOLDED at start on transparent
+  cells. The dock stacks every panel that has no inline `left` (= not dragged)
+  under the one above and gives the open ones the height left over, so nothing
+  leaves the stage; it publishes `--dock-top` / `--dock-max` and the class
+  `ev-docked`. Never give one of these panels its own desktop `top` again: add it
+  to the dock's list in earth.html. Phones keep their bottom sheets. The one-time
+  `ev-layout` = '3' migration drops positions and folds saved under an older
+  layout. `draggable-panel.js` converts viewport to offsetParent pixels: without
+  that a dragged panel jumped down by the page header (82 px, measured), and its
+  `raiseOnGrab` (z band 76–89, below tooltips at 90+) surfaces a buried panel.
+  Folding the last three into the menu too is agreed as the NEXT step.
 
 - **Modules:** `js/verdict-engine.js` (PURE fusion logic — no DOM, no fetch,
   no ambient time; unit-tested by `tests/verdict-engine.mjs`),
@@ -220,25 +243,21 @@ below tooltips at 90+) so grabbing a buried panel surfaces it. Gates:
   AQI + UV + hourly/daily — intentionally per-location because the page's
   `WeatherFeed` grid is global 5° cells; it duplicates no existing fetch).
 - **Flag:** default ON. Opt out with `?verdict=0` (one visit) or
-  `localStorage ev_verdict='0'` (sticky). "Explore ›" collapses the card to
-  a pill — it does NOT destroy it.
+  `localStorage ev_verdict='0'` (sticky).
 - **The card OWNS the location UX** (2026-07 consolidation, explicitly
-  requested): it carries the location editor row (typeable + saved-place
-  datalist, ↵ geocodes via the page-supplied `searchLocation` dep,
-  auto-flies + zooms via `flyTo`, arrival turns `controls.autoRotate` off),
-  the Fly here / Clear buttons, and the sun / ISS / clock stats. While it
-  is active, `body.ev-verdict-solo` hides `#hud`, `#loc-panel`, and the
-  mobile-toolbar Location button. Do NOT resurrect those alongside the
-  card — one location panel is the point — and do NOT delete them either:
-  they are the fallback UI for `?verdict=0` and for card-boot failure
-  (the init's catch removes the class). The editor row is a STABLE element
-  like the header; putting it in the re-rendered body would blow away the
-  input mid-keystroke.
-- **The collapsed pill is a second drag handle** (`makePanelDraggable`'s
-  `handle` option) — the header is `display:none` while minimised, so
-  without it the pill can't be moved. The collapsed card container is
-  `pointer-events:none` (pill re-enables) so its invisible footprint
-  doesn't block globe rotation.
+  requested): Fly here / Clear and the sun / ISS / clock stats; its own
+  editor row is hidden because the menu's search box replaces it
+  (`searchPlace(text | place)`: geocode or use, save, fly — arrival turns
+  `controls.autoRotate` off). While it is active, `body.ev-verdict-solo`
+  hides `#hud`, `#loc-panel`, and the mobile-toolbar Location button. Do NOT
+  resurrect those alongside the card — one location panel is the point — and
+  do NOT delete them either: they are the fallback UI for `?verdict=0` and
+  for card-boot failure (the init's catch removes the class).
+- **`deps.embedded` is how earth.html runs the card**: no frame, no drag, no
+  pill; the rain odds, tonight's sky and the stats fold to one line each
+  (`_folds`, because the body is rebuilt on every refresh), and "Explore ›"
+  folds the menu. The free-standing card (its own pill and drag handles) is
+  still in the module, unused by the page.
 - **Otherwise the card is additive chrome.** Do not remove the layer
   system, the research panels, the forecast-validation suite, or any other
   panel in its favor — and do not remove the card in theirs.

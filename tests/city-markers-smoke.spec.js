@@ -6,7 +6,7 @@
  * outbound network) and NO saved location, then verifies:
  *
  *   1. The layer boots: #lyr-cities ships checked, the Points group is
- *      visible, and the featured-row mirror (#feat-lyr-cities) agrees.
+ *      visible, and the menu's Cities tile says so.
  *   2. Clicking a city dot (aimed via the window.__cityAtCenter probe, with
  *      auto-rotation disabled first so the aim stays valid) selects it:
  *      localStorage ppx_user_location carries the city, the EarthView card
@@ -50,13 +50,13 @@ async function boot(page) {
 
 test.describe('major-city markers', () => {
 
-    test('layer is off at start; switched on, the group is visible and the featured mirror agrees', async ({ page }) => {
+    test('layer is off at start; switched on, the group is visible and the menu agrees', async ({ page }) => {
         await boot(page);
         await expect(page.locator('#lyr-cities')).not.toBeChecked();   // off at start since 2026-12-27
         await page.evaluate(() => { const el = document.getElementById('lyr-cities'); el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); });
         expect(await page.evaluate(() => window.__cityMarkers.group.visible)).toBe(true);
         expect(await page.evaluate(() => window.__cityMarkers.cities.length)).toBeGreaterThanOrEqual(240);
-        await expect(page.locator('#feat-lyr-cities')).toBeChecked();
+        await expect(page.locator('[data-g="cities"]')).toHaveClass(/is-on/);
     });
 
     test('clicking a city dot selects it as my location', async ({ page }) => {

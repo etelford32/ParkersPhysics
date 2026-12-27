@@ -60,13 +60,15 @@ test('regions: the picker lands in regional detail, the readout says so, the pic
     expect(opts.length, 'every REGIONS box is offered').toBeGreaterThanOrEqual(45);
     expect(opts).toContain(r.id);
 
-    await page.selectOption('#ev-region', r.id);
+    // The menu's one search box offers the framed regions by name.
+    await page.locator('#layer-search').fill(r.name);
+    await page.locator('#evm-hits button[data-kind="region"]').first().click();
     await page.waitForFunction(() => !window.__evCamera().flying, null, { timeout: 120_000 });
     await page.waitForFunction(() => window.__evLod().tier === 'regional', null, { timeout: 60_000 });
     const st = await page.evaluate(() => ({
         cam: window.__evCamera(), lod: window.__evLod(), pick: window.__evPick(0, 0),
         aspect: (() => { const c = document.getElementById('c'); return c.clientWidth / c.clientHeight; })(),
-        sel: document.getElementById('ev-region').value,
+        sel: document.getElementById('layer-search').value,
         toolsH: getComputedStyle(document.getElementById('layer-panel')).getPropertyValue('--layer-tools-h'),
         toolsReal: document.querySelector('#layer-panel .layer-tools').offsetHeight,
     }));
@@ -80,7 +82,7 @@ test('regions: the picker lands in regional detail, the readout says so, the pic
     expect(st.lod.globeDetail, 'up close the globe is the level-47 mesh').toBe(47);
     expect(st.lod.text).toMatch(/over (US Great Plains|Eastern North America|Western North America|Mexico)/);
     expect(st.lod.text).toMatch(/\d+(\.\d)? (km|Mm) up/);
-    expect(st.sel, 'the picker returns to its prompt so the same region can be chosen again').toBe('');
+    expect(st.sel, 'the box is empty again, ready for the next place').toBe('');
     expect(parseInt(st.toolsH, 10), '#layer-feedback sticks under the MEASURED tools block').toBe(st.toolsReal);
 
     // The pick: the screen centre is the region's centre …

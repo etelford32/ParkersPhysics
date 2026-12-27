@@ -88,16 +88,13 @@ async function railProbe(page) {
             };
         };
         const ids = ['time-controls', 'layer-panel', 'hud', 'sw-bar',
-                     'mobile-toolbar', 'ev-verdict-card',
+                     'mobile-toolbar', 'evm-pill',
                      // Both home in the 110–130px band the bar now
                      // reaches into when it wraps; #loc-panel only renders
                      // on the ?verdict=0 path.
                      'loc-panel', 'storm-watch-panel'];
         const boxes = {};
         for (const id of ids) boxes[id] = box(document.getElementById(id));
-        // Folded, the card is an invisible box (pointer-events: none) round its pill.
-        const card = document.getElementById('ev-verdict-card');
-        if (card?.classList.contains('ev-collapsed')) boxes['ev-verdict-card'] = box(card.querySelector('.ev-verdict-pill'));
 
         const bar = boxes['time-controls'];
         const overlaps = [];
@@ -135,9 +132,7 @@ test.describe('EarthView time bar — top rail', () => {
         test(`desktop ${vp.width}×${vp.height}: docked at the top, clear of every neighbour`, async ({ page }) => {
             await page.setViewportSize(vp);
             await gotoEarth(page);
-            // The verdict card mounts on window.load; give it its beat so
-            // the overlap check actually sees the card.
-            await page.waitForSelector('#ev-verdict-card', { timeout: 30_000 });
+            await page.waitForFunction(() => window.__evMenu, null, { timeout: 60_000 });
 
             const shut = await railProbe(page);
             expect(shut.overlaps, 'the folded clock overlaps chrome').toEqual([]);
@@ -160,9 +155,9 @@ test.describe('EarthView time bar — top rail', () => {
             // Nothing on the rail overlaps anything else.
             expect(p.overlaps, 'bar overlaps chrome').toEqual([]);
 
-            // Nor with the 400 px EarthView card open beside it.
-            await page.locator('#ev-verdict-card .ev-verdict-pill').click();
-            await expect.poll(async () => (await railProbe(page)).boxes['ev-verdict-card'].w).toBeGreaterThan(300);
+            // Nor with the 316 px menu open beside it.
+            await page.locator('[data-minimize-btn="layer-panel"]').click();
+            await expect.poll(async () => (await railProbe(page)).boxes['layer-panel'].h).toBeGreaterThan(300);
             await expect.poll(async () => (await railProbe(page)).overlaps).toEqual([]);
 
             // The bar fits its band — never clipped by #app's overflow.
@@ -175,24 +170,23 @@ test.describe('EarthView time bar — top rail', () => {
         });
     }
 
-    test('phone: bar fits the viewport and the verdict card starts below it', async ({ page }) => {
+    test('phone: bar fits the viewport and the EarthView pill starts below it', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await gotoEarth(page);
-        await page.waitForSelector('#ev-verdict-card', { timeout: 30_000 });
+        await page.waitForSelector('#evm-pill', { state: 'visible', timeout: 60_000 });
 
         await page.locator('#tc-toggle').click();
         await expect.poll(async () => { const q = await railProbe(page); return Math.abs(parseFloat(q.barVar) - q.boxes['time-controls'].h); }).toBeLessThanOrEqual(1);
         const p = await railProbe(page);
         const bar = p.boxes['time-controls'];
-        const card = p.boxes['ev-verdict-card'];
+        const card = p.boxes['evm-pill'];
 
         // The pre-move bug: 487px of bar inside a 390px viewport.
         expect(bar.x).toBeGreaterThanOrEqual(p.app.x);
         expect(bar.r).toBeLessThanOrEqual(p.app.r);
         expect(bar.w).toBeLessThanOrEqual(390);
 
-        // The card is the page's default dashboard and is full-width on a
-        // phone — it must start below the bar, not on top of it.
+        // The verdict's one line stands under the clock on a phone, not on it.
         expect(card).not.toBeNull();
         expect(card.y).toBeGreaterThanOrEqual(bar.b);
         expect(p.overlaps).toEqual([]);

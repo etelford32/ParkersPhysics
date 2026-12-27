@@ -11,10 +11,11 @@
  *      provenance — and it is the ONE location panel (#hud + #loc-panel
  *      are hidden while it is active).
  *   2. Factor chips carry real values from the mocked feed (not '--').
- *   3. Dragging the header by pointer moves the card and persists position.
- *   4. Explore › collapses to the pill; the pill restores the card AND
- *      is itself a drag handle (a minimised card must stay movable).
- *   5. The location editor row geocodes a typed query, personalises the
+ *   3. The card is the Forecast tab of EarthView's menu (js/ev-menu.js):
+ *      Explore › folds the menu, whose one line then carries the verdict,
+ *      and pressing that line brings the card back.
+ *   4. Dragging the menu by its header moves it, persists, and is not a press.
+ *   5. The menu's search box geocodes a typed place, personalises the
  *      card, auto-flies the camera, and stops auto-rotation on arrival.
  *   6. ?verdict=0 disables the card entirely and restores the classic
  *      #loc-panel + #hud chrome (opt-out contract).
@@ -118,7 +119,6 @@ async function bootWithCard(page, url = '/earth.html') {
         localStorage.setItem('ppx_user_location', JSON.stringify({
             lat: 38.76, lon: -121.16, city: 'Granite Bay', displayName: 'Granite Bay, CA',
         }));
-        localStorage.removeItem('earth-panel-pos-ev-verdict-card');
     });
     await rememberOpen(page, { card: true });
     await page.route('**/api.open-meteo.com/**', r => r.fulfill({ json: wxFixture(now) }));
@@ -164,12 +164,17 @@ test.describe('EarthView verdict card', () => {
         await expect(card.locator('.ev-verdict-prov')).toContainText('NOAA SWPC');
         await expect(card.locator('.ev-verdict-prov')).toContainText('May 2024 G5');
 
-        // Location editor: input pre-filled from the saved location, with
-        // the Fly here / Clear buttons showing (location is set).
-        await expect(card.locator('[data-ev="loc-input"]')).toHaveValue('Granite Bay');
+        // Fly here / Clear show because a location is set.
         await expect(card.locator('[data-ev="loc-fly"]')).toBeVisible();
         await expect(card.locator('[data-ev="loc-clear"]')).toBeVisible();
 
+        // The longer sections are folded to one line each; what the reader opens
+        // stays open when the body is rebuilt on a refresh.
+        await expect(card.locator('.ev-verdict-stats')).toBeHidden();
+        await card.locator('[data-ev-fold="stats"] > summary').click();
+        await expect(card.locator('.ev-verdict-stats')).toBeVisible();
+        await page.evaluate(() => window.__verdictCard.refresh(true));
+        await expect(card.locator('.ev-verdict-stats')).toBeVisible();
         // Local stats block: sun card + clock strip carry real values.
         await expect(card.locator('.ev-verdict-stats')).toBeAttached();
         await expect(card.locator('.ev-verdict-statcard').first()).toContainText('Day length');
@@ -180,92 +185,39 @@ test.describe('EarthView verdict card', () => {
         await expect(page.locator('#loc-panel')).toBeHidden();
     });
 
-    test('drags by the header and persists position', async ({ page }) => {
-        // Pointer work on a WebGL page that is still booting: under software
-        // GL in CI each action waits on frames, and these ran out of the
-        // 60 s budget mid-sequence (measured 24–40 s locally, timeouts on the
-        // runner). Same slow-test multiplier as the factor-chip test below —
-        // a budget, never fewer assertions.
+    test('Explore folds the menu to one line that carries the verdict; pressing it brings the card back', async ({ page }) => {
+        // Pointer work on a WebGL page that is still booting: under software GL each
+        // action waits on frames. A budget, never fewer assertions.
         test.slow();
         await bootWithCard(page);
-        const card = page.locator('#ev-verdict-card');
-        await expect(card).toBeVisible({ timeout: 30_000 });
-
-        const head = card.locator('.ev-verdict-head');
-        const box = await head.boundingBox();
-        await page.mouse.move(box.x + box.width / 2, box.y + 10);
-        await page.mouse.down();
-        await page.mouse.move(box.x + box.width / 2 + 140, box.y + 110, { steps: 8 });
-        await page.mouse.up();
-
-        const left = await card.evaluate(el => parseFloat(el.style.left));
-        const top = await card.evaluate(el => parseFloat(el.style.top));
-        expect(left).toBeGreaterThan(100);
-        expect(top).toBeGreaterThan(150);
-
-        const stored = await page.evaluate(() => localStorage.getItem('earth-panel-pos-ev-verdict-card'));
-        expect(stored).toBeTruthy();
-        expect(JSON.parse(stored).left).toBeCloseTo(left, 0);
-    });
-
-    test('Explore collapses to pill; pill restores', async ({ page }) => {
-        // Pointer work on a WebGL page that is still booting: under software
-        // GL in CI each action waits on frames, and these ran out of the
-        // 60 s budget mid-sequence (measured 24–40 s locally, timeouts on the
-        // runner). Same slow-test multiplier as the factor-chip test below —
-        // a budget, never fewer assertions.
-        test.slow();
-        await bootWithCard(page);
-        const card = page.locator('#ev-verdict-card');
-        await expect(card.locator('.ev-verdict-explore')).toBeVisible({ timeout: 30_000 });
+        const card = page.locator('#ev-verdict-card'), menu = page.locator('#layer-panel');
+        await expect(card.locator('.ev-verdict-sentence')).toContainText('° now', { timeout: 60_000 });
+        const word = await card.locator('.ev-verdict-word').textContent();
 
         await card.locator('.ev-verdict-explore').click();
-        await expect(card).toHaveClass(/ev-collapsed/, { timeout: 15_000 });
-        await expect(card.locator('[data-ev="pill"]')).toBeVisible({ timeout: 15_000 });
-        await expect(card.locator('.ev-verdict-scroll')).toBeHidden({ timeout: 15_000 });
+        await expect(menu).toHaveClass(/panel-minimized/, { timeout: 15_000 });
+        await expect.poll(() => menu.evaluate((e) => e.offsetHeight), { timeout: 15_000 }).toBeLessThan(60);
+        await expect(menu.locator('.evm-status')).toHaveText(new RegExp(`^\\d+° · ${word.trim()}$`));
+        expect(await page.evaluate(() => localStorage.getItem('earth-panel-min-layer-panel'))).toBe('1');
 
-        // Collapsed state persists the choice.
-        expect(await page.evaluate(() => localStorage.getItem('ev_verdict_collapsed'))).toBe('1');
-
-        await card.locator('[data-ev="pill"]').click();
-        await expect(card).not.toHaveClass(/ev-collapsed/, { timeout: 15_000 });
+        await menu.locator('h3').click();
+        await expect(menu).not.toHaveClass(/panel-minimized/, { timeout: 15_000 });
         await expect(card.locator('.ev-verdict-word')).toBeVisible({ timeout: 15_000 });
     });
 
-    test('collapsed pill is a drag handle — the minimised card stays movable', async ({ page }) => {
-        // Pointer work on a WebGL page that is still booting: under software
-        // GL in CI each action waits on frames, and these ran out of the
-        // 60 s budget mid-sequence (measured 24–40 s locally, timeouts on the
-        // runner). Same slow-test multiplier as the factor-chip test below —
-        // a budget, never fewer assertions.
+    test('dragging the menu by its header moves it, is remembered, and is not a press', async ({ page }) => {
         test.slow();
         await bootWithCard(page);
-        const card = page.locator('#ev-verdict-card');
-        await expect(card.locator('.ev-verdict-explore')).toBeVisible({ timeout: 30_000 });
-        await card.locator('.ev-verdict-explore').click();
-
-        const pill = card.locator('[data-ev="pill"]');
-        await expect(pill).toBeVisible({ timeout: 15_000 });
-        // The Explore click may have auto-scrolled the window (the button
-        // sits near the card's bottom edge); raw mouse coordinates below
-        // need the pill actually inside the viewport.
-        await pill.scrollIntoViewIfNeeded();
-        const box = await pill.boundingBox();
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        const menu = page.locator('#layer-panel');
+        await expect(page.locator('#ev-verdict-card .ev-verdict-word')).toBeVisible({ timeout: 60_000 });
+        const box = await menu.locator('h3').boundingBox(), from = await menu.boundingBox();
+        await page.mouse.move(box.x + 20, box.y + 8);
         await page.mouse.down();
-        await page.mouse.move(box.x + box.width / 2 + 180, box.y + box.height / 2 + 120, { steps: 8 });
+        await page.mouse.move(box.x + 160, box.y + 108, { steps: 8 });
         await page.mouse.up();
-
-        const left = await card.evaluate(el => parseFloat(el.style.left));
-        const top = await card.evaluate(el => parseFloat(el.style.top));
-        expect(left).toBeGreaterThan(100);
-        expect(top).toBeGreaterThan(150);
-        const stored = await page.evaluate(() => localStorage.getItem('earth-panel-pos-ev-verdict-card'));
-        expect(stored).toBeTruthy();
-
-        // A drag must not eat the pill's click-to-expand for good.
-        await pill.click();
-        await expect(card).not.toHaveClass(/ev-collapsed/, { timeout: 15_000 });
+        await expect.poll(async () => { const b = await menu.boundingBox(); return Math.hypot(b.x - from.x - 140, b.y - from.y - 100); }, { timeout: 20_000 }).toBeLessThan(6);
+        expect(await page.evaluate(() => localStorage.getItem('earth-panel-pos-layer-panel'))).toBeTruthy();
+        await expect(menu, 'still open').not.toHaveClass(/panel-minimized/);
     });
 
     test('typing a location personalises the card, flies, and stops rotation', async ({ page }) => {
@@ -287,8 +239,9 @@ test.describe('EarthView verdict card', () => {
         await expect(card).toBeVisible({ timeout: 30_000 });
         await expect(page.locator('#lyr-rotate')).toBeChecked();
 
-        const input = card.locator('[data-ev="loc-input"]');
-        await input.fill('New York');
+        // Not a city in the page's own list, so Return hands it to the geocoder.
+        const input = page.locator('#layer-search');
+        await input.fill('NYC');
         await input.press('Enter');
 
         await expect(card.locator('[data-ev="loc-name"]')).toHaveText('New York', { timeout: 30_000 });
@@ -428,6 +381,7 @@ test.describe('EarthView verdict card', () => {
         await page.route('**/api/donki/**', r => r.fulfill({ json: donki }));
         // No live L1 for the filter — prior-only is the deterministic path.
         await page.route('**/services.swpc.noaa.gov/json/rtsw/**', r => r.abort());
+        await rememberOpen(page, { card: true });
         await page.goto('/earth.html', { waitUntil: 'load' });
 
         const card = page.locator('#ev-verdict-card');
