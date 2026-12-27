@@ -21,6 +21,7 @@ import { PALEO_SITES, PALEO_BEARING_SHIFT_DEG } from './chicxulub/paleo-sites.js
 import * as TS from './chicxulub/tsunami.js';
 import { azimuthal } from './chicxulub/paleo-map.js';
 import * as SA from './chicxulub/sea-air.js';
+import * as CR from './chicxulub/crater-runs.js';
 import * as RU from './chicxulub/run-up.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1220,7 +1221,7 @@ function renderStageText() {
     $('chx-stage-phase').querySelector('b').textContent = ph.title;
     $('chx-stage-phase').querySelector('span').textContent = ph.text;
     const st0 = W.stage?.state;
-    $('chx-stage-note').textContent = [st0?.exaggeration > 1 ? `ground relief drawn ×${st0.exaggeration}` : 'true scale · 1 unit = 1 km', st0?.shaking ? `shaking drawn ×${st0.shakeX}` : '', st0?.sea && st0.filled > 0 && st0.filled < 0.999 ? `crater ${Math.round(st0.filled * 100)} % flooded` : ''].filter(Boolean).join(' · ');
+    $('chx-stage-note').textContent = [st0?.exaggeration > 1 ? `ground relief drawn ×${st0.exaggeration}` : 'true scale · 1 unit = 1 km', st0?.shaking ? `shaking drawn ×${st0.shakeX}` : '', TL.runs && W.t > 0 && W.t < TL.collapseEndS ? 'crater: Collins et al. 2020 (CC BY 4.0)' : '', st0?.sea && st0.filled > 0 && st0.filled < 0.999 ? `crater ${Math.round(st0.filled * 100)} % flooded` : ''].filter(Boolean).join(' · ');
     if ($('chx-air-rung')) $('chx-air-rung').textContent = !st0 ? '' : !st0.air ? 'The air is switched off in this view (?air=0): black sky, and the fireball as flat sprites.' : st0.airQuality === 'low' ? 'This browser is drawing without a graphics card, so the fireball and plume are marched in fewer steps and look grainier than they should.' : '';
     const s = SM.timeToSlider(W.t);
     $('chx-clock-head')?.setAttribute('x1', s * 1000); $('chx-clock-head')?.setAttribute('x2', s * 1000);
@@ -1256,11 +1257,42 @@ function setView(v, { instant = false } = {}) {
     for (const x of $('chx-view').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.v === v));
     W.stage?.fly(v, { instant });
 }
+// the cut along the asteroid's path: the published run's rock (data/chicxulub/crater-section.*), fetched on the first press
+async function loadSection() {
+    if (W.section) return W.section;
+    const [head, bin] = await Promise.all([fetch('data/chicxulub/crater-section.json').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+        fetch('data/chicxulub/crater-section.bin.gz').then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })]);
+    let bytes = new Uint8Array(bin);
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());   // (a host may already have unpacked it)
+    return (W.section = CR.decodeSection(bytes, head));
+}
+/** What the colours on the cut face are; shown only while it is on. */
+function renderCutKey() {
+    const el = $('chx-cutkey'), sw = (k, text) => `<span><i style="background:${W.stage.sectionColours[k]}"></i>${text}</span>`;
+    el.hidden = !W.cut || !W.stage;
+    if (el.hidden) return;
+    el.innerHTML = sw('sediment', 'sea-floor rock (3 km thick)') + sw('crust', 'crust') + sw('mantle', 'mantle (from 33 km down)') + sw('melt', 'melted rock (before the impact: the rock that will melt)')
+        + sw('ring', 'rock that ends up as the ring of peaks; it starts 5–14 km down') + '<span>Black grid: drawn straight before the impact, so its bends show how the rock moved</span>';
+}
+async function setCut(on) {
+    const b = $('chx-cut');
+    W.cut = on; b.setAttribute('aria-pressed', String(on));
+    if (on && W.stage && !W.section) {
+        b.textContent = 'Loading the rock…'; b.disabled = true;
+        try { W.stage.setSection(await loadSection()); } catch { W.cut = false; b.setAttribute('aria-pressed', 'false'); W.cutFailed = true; }
+        b.disabled = false; b.textContent = W.cutFailed && !W.section ? 'The rock did not load' : 'Cut it open';
+    }
+    W.stage?.setCut(W.cut);
+    renderCutKey();
+    if (W.follow) followStory({ instant: false });
+    else if (W.cut && W.t <= SM.END_S) setView('section');
+    renderStageText();
+}
 function setFollow(on) { W.follow = on; $('chx-follow').setAttribute('aria-pressed', String(on)); if (on) followStory({ instant: false }); }
 /** With "Camera follows" on, the story picks the scale: approach → crater → planet. One-shot flights only. */
 function followStory({ instant = false } = {}) {
     if (!W.follow || !W.stage) return;
-    const want = SM.chapterAt(W.t);
+    const chapter = SM.chapterAt(W.t), want = W.cut && chapter !== 'planet' ? 'section' : chapter;
     if (want !== W.view) setView(want, { instant });
 }
 function setStageTime(t, { fromSlider = false } = {}) {
@@ -1289,6 +1321,7 @@ $('chx-play').addEventListener('click', () => {
     setPlaying(!W.playing);
 });
 $('chx-follow').addEventListener('click', () => setFollow(!W.follow));
+$('chx-cut').addEventListener('click', () => setCut(!W.cut));
 $('chx-land').addEventListener('click', () => { const on = $('chx-land').getAttribute('aria-pressed') !== 'true'; $('chx-land').setAttribute('aria-pressed', String(on)); W.stage?.setLand(on); renderStageText(); });
 $('chx-sea').addEventListener('click', () => { const on = $('chx-sea').getAttribute('aria-pressed') !== 'true'; $('chx-sea').setAttribute('aria-pressed', String(on)); W.stage?.setSea(on); renderStageText(); });
 $('chx-shake').addEventListener('click', () => { const on = $('chx-shake').getAttribute('aria-pressed') !== 'true'; $('chx-shake').setAttribute('aria-pressed', String(on)); W.stage?.setShake(on); renderStageText(); });
@@ -1491,7 +1524,7 @@ T.v = Math.round(base.speedKms.med * 2) / 2; $('chx-v').value = T.v;
     T.hr = HOURS.bestHour; $('chx-hr').value = T.hr;
 }
 renderTrajectory();
-window.__chicxulub = { RU, O, M, R, SM, Q, V, AT, GL, DC, DZ, SA, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
+window.__chicxulub = { CR, RU, O, M, R, SM, Q, V, AT, GL, DC, DZ, SA, base, FWD, TL, state: { S, T, W }, HOURS, setStageTime, setFollow, EVENTS, stage: null, stageReady: false, quake: () => quakeBundle() };
 buildClock();
 setStageTime(-SM.APPROACH_S);
 bootStage();

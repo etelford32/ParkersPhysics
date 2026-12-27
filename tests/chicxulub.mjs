@@ -323,7 +323,8 @@ section('9. the 3-D scene kernel');
     const dir = SM.travelDirection(tl);
     ok(near(Math.hypot(dir.east, dir.north, dir.up), 1, 1e-12) && dir.east < 0 && dir.north < 0 && dir.up < 0, 'travel direction is a unit vector pointing south-west and down');
     const touch = SM.impactorState(tl, 0);
-    ok(near(touch.up, tl.diameterKm / 2, 1e-12) && touch.east === 0 && touch.remaining === 1, 't = 0 is first contact, at the centre');
+    ok(near(touch.up, tl.diameterKm / 2, 1e-12) && touch.east === tl.touchdown.east && touch.north === tl.touchdown.north && touch.remaining === 1, 't = 0 is first contact, at the touchdown point (uprange of the final centre: tests/chicxulub-crater.mjs)');
+    const ts = SM.timeline(fwd, { fromAzimuthDeg: 45, crater: 'sketch' });       // the law before the published runs, kept as the control
     ok(SM.impactorState(tl, tl.contactS).remaining === 0 && SM.impactorState(tl, tl.contactS / 2).remaining === 0.5, 'consumed over the contact time');
     ok(!SM.impactorState(tl, -SM.APPROACH_S).inAtmosphere && SM.impactorState(tl, -tl.atmosphereS * 0.5).inAtmosphere, 'enters the air at 100 km');
     let lo = 9, hi = 0; for (let i = 0; i < 4000; i++) { const u = Math.cos(i * 2.399) , v = Math.sin(i * 2.399), z = 1 - 2 * (i + 0.5) / 4000, q = Math.sqrt(1 - z * z); const f = SM.lumpiness(q * u, q * v, z); lo = Math.min(lo, f); hi = Math.max(hi, f); }
@@ -332,8 +333,8 @@ section('9. the 3-D scene kernel');
 
     // the ground
     ok(SM.surfaceHeightKm(tl, 0, -5) === 0 && SM.craterRadiusKm(tl, -5) === 0, 'undisturbed before contact');
-    ok(near(SM.surfaceHeightKm(tl, 0, tl.formS - 1e-9), -tl.transientDepthKm, 1e-6), 'the bowl reaches the transient depth');
-    ok(near(SM.craterRadiusKm(tl, tl.formS), tl.transientRadiusKm, 1e-9) && near(SM.craterRadiusKm(tl, SM.END_S), tl.finalRadiusKm, 1e-9), 'radius: transient at formation, final at the end');
+    ok(near(SM.surfaceHeightKm(ts, 0, ts.formS - 1e-9), -ts.transientDepthKm, 1e-6), 'the sketch\'s bowl reaches the transient depth');
+    ok(near(SM.craterRadiusKm(ts, ts.formS), ts.transientRadiusKm, 1e-9) && near(SM.craterRadiusKm(tl, tl.formS), tl.transientRadiusKm, 0.3) && near(SM.craterRadiusKm(tl, SM.END_S), tl.finalRadiusKm, 1e-9), 'radius: transient at formation, final at the end');
     let mono = true, prev = 0; for (let t = 0.5; t <= SM.END_S; t += 0.5) { const r = SM.craterRadiusKm(tl, t); if (r < prev - 1e-12) mono = false; prev = r; }
     ok(mono, 'the hole never shrinks');
     // continuity in time at the two seams, everywhere
@@ -347,8 +348,8 @@ section('9. the 3-D scene kernel');
     ok(near(end(tl.finalRadiusKm), tl.finalRimKm, 1e-9) && end(0) < 0 && near(end(0), -tl.finalDepthKm, 0.01), `final: rim +${tl.finalRimKm.toFixed(2)} km at the final radius, floor −${tl.finalDepthKm.toFixed(2)} km`);
     ok(end(tl.peakRingRadiusKm) - end(tl.peakRingRadiusKm - 15) > 0.3 && end(tl.peakRingRadiusKm) - end(tl.peakRingRadiusKm + 15) > 0.2, 'a peak ring stands on the floor at the measured radius');
     ok(near(tl.peakRingRadiusKm * 2, O.CRATER.peakRingDiameterKm.value, 1e-9), 'peak ring diameter is the measured one');
-    const mid = (tl.formS + tl.collapseEndS) / 2;
-    ok(SM.surfaceHeightKm(tl, 0, mid) > 0 && SM.surfaceHeightKm(tl, 0, mid) < tl.transientDepthKm, `the centre rebounds above the surface mid-collapse (+${SM.surfaceHeightKm(tl, 0, mid).toFixed(1)} km) and falls back`);
+    const mid = tl.runs.peakS;
+    ok(SM.surfaceHeightKm(tl, 0, mid) > 2 && SM.surfaceHeightKm(tl, 0, mid) < tl.runs.peakKm + 1e-6 && SM.surfaceHeightKm(tl, 0, SM.END_S) < 0, `the centre rebounds above the surface mid-collapse (+${SM.surfaceHeightKm(tl, 0, mid).toFixed(1)} km at the final centre, ${tl.runs.peakKm.toFixed(1)} at the summit) and falls back`);
     ok(rel(SM.curvatureDropKm(100), 0.785) < 0.01, 'Earth curves 0.78 km in 100 km');
     // the final basin's structure (a sketch of the published seismic sections: terraces, a broken peak ring, outer ring faults)
     {
@@ -684,7 +685,7 @@ section('15. the ejecta as fragments (scene-model.js ejectaFragments)');
 {
     const b = R.reconstructImpactor({ scenario: 'asteroid', craterKm: 155 });
     const fwd = M.forward({ diameterKm: b.diameterKm.med, speedKms: b.speedKms.med, angleDeg: b.angleDeg.med, density: b.density.med, fDep: b.fDep.med });
-    const tl = SM.timeline(fwd), fr = SM.ejectaFragments(tl, { n: 4000 });
+    const tl = SM.timeline(fwd), fr = SM.ejectaFragments(tl, { n: 4000 }), many = SM.ejectaFragments(tl, { n: 40000 });
     ok(SM.EJECTA.verified === false && fr.length === 4000, 'the launch laws are flagged recalled');
     ok(JSON.stringify(SM.ejectaFragments(tl, { n: 50 })) === JSON.stringify(SM.ejectaFragments(tl, { n: 50 })), 'fragments are deterministic in their seed');
     // flight: lands where it says, launched no earlier than the bowl reaches it, the fast ones first
@@ -704,7 +705,7 @@ section('15. the ejecta as fragments (scene-model.js ejectaFragments)');
     ok(slope > 0.85 && slope < 1.15, `mass landing beyond d falls as d^−${slope.toFixed(2)} (the blanket law's r⁻³ thickness gives d^−1)`);
     // the curtain EMERGES: the foot of the falling fragments against the sketched curtain
     for (const t of [90, 150, 300]) {
-        const low = fr.map((f) => SM.fragmentAt(f, t)).filter((a) => a && a.h < 10 && !a.rising).map((a) => a.r).sort((x, y) => x - y);
+        const low = many.map((f) => SM.fragmentAt(f, t)).filter((a) => a && a.h < 10 && !a.rising).map((a) => a.r).sort((x, y) => x - y);
         const foot = low[low.length >> 1], c = SM.curtainState(tl, t);
         ok(low.length > 10 && rel(foot, c.baseKm) < 0.3, `at T+${t} s the fragments come down ${foot.toFixed(0)} km out; the sketched curtain stands at ${c.baseKm.toFixed(0)} km`);
     }

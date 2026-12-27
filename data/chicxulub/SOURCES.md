@@ -17,6 +17,16 @@ paper's own page. Two kinds of row result, and the table flags each:
 49 rows: 35 search-confirmed, 14 recalled. `scripts/chicxulub-report.mjs`
 prints the reconstruction; `node tests/chicxulub.mjs` gates it.
 
+## Read from the source: the crater's opening and collapse (2026-12-27)
+
+Collins et al. 2020, *A steeply-inclined trajectory for the Chicxulub impact*, Nature Communications 11, 1480,
+doi 10.1038/s41467-020-15269-x, **CC BY 4.0**. Read directly from PMC's open-access bucket: Supplementary Movies 1–4 and the
+supplementary PDF (Table 1). `js/chicxulub/crater-runs-data.js` and `crater-section.json` + `.bin.gz` are derived from them and
+carry the credit; keep it with any copy. **Changes made**: the ground was traced in each frame and rounded to 50 m; the 60° run's
+rock was classified by colour onto a 0.25 km raster; the page scales sizes and times to its own crater and blends between angles.
+The supplement also confirms the runs' set-up: 2630 kg/m³ body and crust, 3 km of sediment (marked rock, not a separate
+material), 33 km of crust, no sea.
+
 ## Search-confirmed
 
 | Quantity | Value | Source |
@@ -44,7 +54,7 @@ prints the reconstruction; `node tests/chicxulub.mjs` gates it.
 
 ## Recalled — check before relying on them
 
-- Collins 2020 model inputs (17 km, 12 km/s, 2630 kg/m³) and Artemieva & Morgan's (12 km, 18 km/s).
+- Artemieva & Morgan's model inputs (12 km, 18 km/s). (Collins 2020's are now read from its supplement, above.)
 - Transient cavity ~100 km, Moho uplift 1.5–2 km, burial ~1 km, 3 km sediment cover.
 - Chondrite iridium abundances (CM 595 ng/g, Wasson & Kallemeyn 1988).
 - Impactor bulk density range; Raton Basin thickness; all ejecta-site coordinates.

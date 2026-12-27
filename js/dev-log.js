@@ -143,6 +143,19 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-crater-from-shock-physics', date: '2026-12-27', pr: null,
+      title: 'Chicxulub: the crater now forms the way published shock physics says it did', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The 3-D impact no longer sketches how the hole opens and falls in. It follows four published supercomputer simulations of this impact, frame by frame, and a new button cuts the Earth open so you can watch the rock move.',
+      highlights: [
+          'In 20 seconds the hole is 29 km deep, almost through the crust, with walls of rock standing more than 20 km high. The floor then springs back while the hole is still widening, and rises into a mountain 8 km tall about three minutes after impact.',
+          'Cut it open shows sea-floor rock, crust, mantle and melt along the asteroid’s path. Before the impact it marks the rock that will melt, and the rock 5–14 km down that will end up as the crater’s ring of peaks.',
+          'The asteroid now lands about 23 km from the finished crater’s centre, on the side it came from, as in the simulations, and the mountain leans the way it was heading.',
+          'The view darkens while the fireball fills it, as a camera’s iris would, so the hole is no longer hidden behind a white blob in its most important seconds.',
+          'Corrected: a caption said the asteroid was still in space when its front touched the sea. Its back was about 17 km up.',
+          'The simulations are Collins et al. 2020 (CC BY 4.0). They cover one speed and one slice per angle; how this page scales and joins them is listed under the view.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-rain-and-run-up', date: '2026-12-25', pr: null,
       title: 'Chicxulub: the tsunami floods the land, and the steam comes back as rain', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',

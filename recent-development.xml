@@ -11,12 +11,22 @@
     <description>New simulations, data sets, layers and fixes on Parkers Physics, as they ship — each with a link to open it.</description>
     <language>en-us</language>
     <copyright>Telford Projects LLC</copyright>
-    <lastBuildDate>Fri, 25 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sun, 27 Dec 2026 00:00:00 GMT</lastBuildDate>
     <image>
       <url>https://parkersphysics.com/ParkersPhysics_logo2.jpg</url>
       <title>Parkers Physics — Recent Development</title>
       <link>https://parkersphysics.com/recent-development.html</link>
     </image>
+
+    <item>
+      <title>Chicxulub: the crater now forms the way published shock physics says it did</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-crater-from-shock-physics</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-crater-from-shock-physics</guid>
+      <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The 3-D impact no longer sketches how the hole opens and falls in. It follows four published supercomputer simulations of this impact, frame by frame, and a new button cuts the Earth open so you can watch the rock move.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;In 20 seconds the hole is 29 km deep, almost through the crust, with walls of rock standing more than 20 km high. The floor then springs back while the hole is still widening, and rises into a mountain 8 km tall about three minutes after impact.&lt;/li&gt;&lt;li&gt;Cut it open shows sea-floor rock, crust, mantle and melt along the asteroid’s path. Before the impact it marks the rock that will melt, and the rock 5–14 km down that will end up as the crater’s ring of peaks.&lt;/li&gt;&lt;li&gt;The asteroid now lands about 23 km from the finished crater’s centre, on the side it came from, as in the simulations, and the mountain leans the way it was heading.&lt;/li&gt;&lt;li&gt;The view darkens while the fireball fills it, as a camera’s iris would, so the hole is no longer hidden behind a white blob in its most important seconds.&lt;/li&gt;&lt;li&gt;Corrected: a caption said the asteroid was still in space when its front touched the sea. Its back was about 17 km up.&lt;/li&gt;&lt;li&gt;The simulations are Collins et al. 2020 (CC BY 4.0). They cover one speed and one slice per angle; how this page scales and joins them is listed under the view.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
 
     <item>
       <title>Chicxulub: the tsunami floods the land, and the steam comes back as rain</title>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;The Chicxulub crater was cut in a shallow sea, and the sea came back. The stage now draws it: the water over the site before impact, pushed back by it, and pouring back into the crater through a breach in the north-east rim, where the drill cores show it entered, until the basin is full.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The crater&amp;#39;s rim stands higher than the sea, so the water can only get in through the breach. Close the breach and the crater stays dry; that is one of the checks.&lt;/li&gt;&lt;li&gt;How fast it fills is worked out, not timed: the water returns at the speed of a breaking dam and pours through the breach at the most a channel that size can carry, into the basin&amp;#39;s own shape.&lt;/li&gt;&lt;li&gt;Measured, not tuned: the peak ring is under 90 m of water about 45 minutes after the water starts pouring in, and the crater is full in under 8 hours. The cores say the ring was buried within an hour and the crater flooded within the first day.&lt;/li&gt;&lt;li&gt;A &amp;quot;Show sea&amp;quot; button turns the water off, and the stage says how full the crater is.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the finished crater has its real structure</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-crater-structure</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-crater-structure</guid>
-      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The finished Chicxulub crater was a smooth dish that hardly read as a crater. It now has the structure the seismic surveys found: slumped terraces stepping up to the rim, a broken ring of granite hills, a flat floor and an outer ring of faults, lit by a low sun that casts shadows.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Terraces: four great blocks of crust slid inward as the crater collapsed, each tilted back toward the rim. They break away late in the collapse, as the animation now shows.&lt;/li&gt;&lt;li&gt;The peak ring is a ring of hills, not a wall, and it sits a few kilometres off-centre in the direction the asteroid was travelling, as Collins et al. (2020) found from the 3-D shape of the real crater.&lt;/li&gt;&lt;li&gt;A low sun with cast shadows makes the relief readable even at true scale, where the basin is only 1.8 km deep across 148 km, shallower for its width than a dinner plate. The ×5 button shows the shape.&lt;/li&gt;&lt;li&gt;Fixed: at ×5 the crater floor sank below the planet sphere drawn under the scene, and the inside of the crater showed as sky.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

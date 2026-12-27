@@ -114,6 +114,7 @@ table.chx-t tr.grp td { color:#7fb0ff; font-size:.64rem; letter-spacing:.12em; t
 #chx-stage-phase b { display:block; font-size:.9rem; color:#f3f5ff; }
 #chx-stage-phase span { font-size:.8rem; color:#cfd6ea; line-height:1.5; }
 #chx-stage-note { position:absolute; right:12px; top:10px; font-size:.68rem; color:#aab3cb; pointer-events:none; text-align:right; text-shadow:0 1px 6px #000; }
+@media (max-width:640px) { #chx-stage-note { top:36px; left:12px; right:auto; text-align:left; max-width:80%; } }
 #chx-stage-fail { padding:28px 16px; font-size:.84rem; color:#e3b765; }
 #chx-stage-fail[hidden] { display:none; }
 .chx-play { background:#1c3a6b; color:#fff; border:1px solid rgba(160,190,255,.35); border-radius:8px; font:inherit; font-size:.78rem; padding:6px 14px; min-height:34px; min-width:74px; cursor:pointer; }
@@ -152,6 +153,9 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
 .chx-modes { list-style:none; margin-top:6px; }
 .chx-modes li { display:grid; grid-template-columns:104px 1fr; gap:10px; font-size:.78rem; padding:5px 0; border-bottom:1px solid rgba(255,255,255,.06); line-height:1.45; color:#b9c2da; }
 .chx-modes li b { color:#f3f5ff; font-variant-numeric:tabular-nums; }
+.chx-cutkey { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:.76rem; color:#b9c2da; margin:2px 0 8px; }
+.chx-cutkey[hidden] { display:none; }
+.chx-cutkey i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
 .chx-ctl select { background:#0f1730; color:#e6ebfa; border:1px solid rgba(255,255,255,.18); border-radius:7px; font:inherit; font-size:.76rem; padding:5px 8px; min-height:32px; }
 </style>
 </head>
@@ -194,10 +198,12 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
         <button type="button" data-v="1" aria-pressed="true">Relief ×1</button>
         <button type="button" data-v="5" aria-pressed="false">×5</button>
       </span>
+      <button type="button" class="chx-play" id="chx-cut" aria-pressed="false" title="Take away the ground on this side of the asteroid's path and see the rock: sea-floor rock, crust, mantle and melt, from a published 3-D simulation">Cut it open</button>
       <button type="button" class="chx-play" id="chx-shake" aria-pressed="true" title="Draw the seismic waves crossing the ground, magnified so they can be seen">Show shaking</button>
       <button type="button" class="chx-play" id="chx-sea" aria-pressed="true" title="Draw the sea: over the site before impact, pushed back by it, and pouring back in over the drowned north-east rim">Show sea</button>
       <button type="button" class="chx-play" id="chx-land" aria-pressed="true" title="Draw the continents of 66 million years ago (the plate model's continental crust, with today's coastlines carried back) on the planet view">Show continents</button>
     </div>
+    <div class="chx-cutkey" id="chx-cutkey" hidden></div>
     <div id="chx-stage-wrap">
       <canvas id="chx-stage" aria-label="3-D view of the Chicxulub impact"></canvas>
       <div id="chx-stage-clock"></div>
@@ -255,14 +261,26 @@ table.chx-t td.el { text-align:right; font-variant-numeric:tabular-nums; }
       under the spreading cloud, after the time the climb and the fall take: an upper bound, since real storms rain out a third
       to a half of what they condense and drops can evaporate on the way down. The entrainment rate, the air's humidity and the
       cloud's spreading law are from memory or assumed. The cloud's ragged edge and the streaks of rain are drawn.<span id="chx-rain-nums"></span></p>
+    <p class="chx-fine" id="chx-runs-fine"><b>How the hole opens and falls in</b> is read off four published 3-D shock-physics simulations:
+      <a href="https://doi.org/10.1038/s41467-020-15269-x" target="_blank" rel="noopener">Collins et al. 2020, Nature Communications 11, 1480</a>
+      (doi 10.1038/s41467-020-15269-x), used under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
+      Their movies show the ground and the rock along the asteroid's path every 5 seconds, for impacts at 90°, 60°, 45° and 30°. This page
+      traced the ground in every frame, and the rock itself in the 60° run, which is what <b>Cut it open</b> shows. The changes are ours:
+      lengths are scaled to this page's crater and times by the square root of that (a few per cent), shapes are blended between the two
+      nearest angles, and the one slice is carried round the circle from the downrange side to the uprange side. The first 5 seconds,
+      before their first frame, are our own shrinking of it. Their picture stops 25 km up, so a wall that reaches that height is
+      “at least” that high. The movies are all at 12 km/s; the paper's 20 km/s runs end in craters of about the same size. The simulations leave out the sea: the water here is this page's own, and
+      for a few minutes the thrown-out rock stands above it on the shallow south-west side. Past 85 km, where their picture ends, that rock is thinned with the cube of the distance. In the last
+      minutes the surface passes from the simulation to the basin that was measured.</p>
     <p class="chx-fine"><b>What is real here:</b> the body's size, speed, angle and bearing, the two crater sizes and depths, the time it
       takes to cross the air and to bury itself, where thrown-out rock is landing, and the peak ring's measured radius.
-      <b>What is a sketch:</b> how the hole gets from one shape to the next — the growth of the bowl, the rebound of its floor, the
-      height of the debris curtain, and the fireball's growth and fading are an interpolation timed to the published picture, not a
-      shock-physics simulation. The finished basin's terraces, the broken ring of peaks and the outer ring faults follow the shape of the
+      <b>What is a sketch:</b> the fireball's growth and fading, how far the sea is pushed back, and the streaks in the curtain of
+      thrown-out rock (its shape follows from launch laws recalled from memory). While the fireball fills the picture the view darkens,
+      as a camera's iris would, or it would be a white blob over the crater; in the cut the fire is thinned so the rock can be seen.
+      The finished basin's terraces, the broken ring of peaks and the outer ring faults follow the shape of the
       published seismic sections, but their number and size are drawn, not measured; the sun is set low on purpose, because a basin
       this shallow only shows its relief in raking light. The asteroid's lumpy shape is invented; nothing is known about it. The local ground is drawn plain
-      (the coastline around the crater at 66 million years ago is not in this model), and the layered rock is not drawn.
+      (the coastline around the crater at 66 million years ago is not in this model).
       <b>The continents on the planet</b> are where the plate model puts them 66 million years ago (Müller et al. 2019, EarthByte,
       CC BY-SA 4.0, carried back with this site's own reconstruction code — the Deep-Time Earth page uses the same model). Two
       cautions: the filled shapes are <em>continental crust</em>, and much of it was under shallow sea then (the crater itself was cut

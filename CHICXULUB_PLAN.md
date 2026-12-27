@@ -1,6 +1,6 @@
 # Chicxulub reconstruction — status and next steps
 
-*Written 2026-11-23. Page: `chicxulub.html`. Kernels: `js/chicxulub/*`. Gates:
+*Written 2026-11-23, last section 2026-12-27 (§Z). Page: `chicxulub.html`. Kernels: `js/chicxulub/*`. Gates:
 `node tests/chicxulub.mjs` (360 checks), `node tests/paleo-rotations.mjs` (23) and `tests/chicxulub-page.spec.js` (8).*
 
 ## 1. Where it stands
@@ -12,6 +12,7 @@
 | Backward: impactor posterior, escape hyperbola, orbit family by hour of day | built |
 | Constraint lab: 7 fitted rows, 5 held out, sensitivities, stiff/loose directions | built |
 | 3-D stage, one clock T−20 s → T+30 yr, planet view with four fronts | built — software-rendered only |
+| How the hole opens and falls in: the published iSALE-3D runs of Collins et al. 2020, read frame by frame, with the rock in section | built 2026-12-27 (§Z) — replaces the sketch |
 | Climate: one-reservoir box anchored on published darkness and peak cooling | built — cannot do the recovery |
 | Earthquake (`seismic.js`): PREM arrival times, surface-wave ground motion and dynamic stress, antipodal focus, ripple on the stage | built 2026-12-14 — order of magnitude, coefficients from memory |
 | Volcanism (`volcanism.js`): where the Deccan was, how hard it shook, the energy budget, three readings | built 2026-12-14 — interpretive; Deccan numbers from memory |
@@ -31,8 +32,8 @@ with 5–20 % of its iridium in the global layer.
    present-day distances to every ejecta site.
 5. **The climate box has one heat reservoir**: right depth of cold by
    construction, recovery far too slow, soot spread-up assumed.
-6. **The collapse is an interpolation**, the globe has no land or sea, and the
-   whole stage has never been seen on a GPU.
+6. The collapse is no longer a sketch (§Z), but it is one slice per angle at one
+   speed, and the whole stage has never been seen on a GPU.
 
 ## 3. Next steps
 
@@ -142,8 +143,8 @@ Each step names what it would change and how we would know it worked.
   (a Bingham slump with a known run-out, a viscous drop with a known decay
   rate, mass and grid convergence), then Chicxulub. Done when the ring's
   radius converges with the grid and does not track any one parameter.
-- **Honest alternative** (unchanged, needs step A): time the stage's sketch
-  from a published hydrocode's frames.
+- **Honest alternative** — **done 2026-12-27, §Z**: the stage now shows a published
+  hydrocode's own frames, so our own (r, z) code is needed only for impacts nobody has run.
 
 ### F. Visuals — *needs a GPU session*
 
@@ -264,6 +265,31 @@ hour" and "flooded within the first day". The stage draws the sea on the ground'
 stretching up the wall; the grid's winding makes "up" its BACK face, so the water's normal is −y (an up normal
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
+
+### Z. The crater from published shock physics — *built 2026-12-27*
+
+- **Source**: Collins et al. 2020 (Nat. Commun. 11, 1480, CC BY 4.0), four iSALE-3D runs with movies (90/60/45/30°, 12 km/s)
+  and Table 1's eight sizes. Reachable from the build machine through PMC's open-access bucket
+  (`https://pmc-oa-opendata.s3.amazonaws.com/PMC7251121.1/…`). `scripts/build-chicxulub-crater-runs.py --src <dir>`
+  (sha256-pinned inputs, needs ffmpeg, pdftotext, numpy; `--check` reproduces the bytes) writes `js/chicxulub/crater-runs-data.js`
+  (the ground every 5 s) and `data/chicxulub/crater-section.*` (the 60° run's rock on a 0.25 km raster).
+- **Kernel** `js/chicxulub/crater-runs.js` (PURE; its header lists what is the runs' and what is ours). `scene-model.js timeline(fwd,
+  { crater: 'sketch' })` is the old law, kept as the A/B and the negative control.
+- **What was wrong before** (measured): the floor was deepest at 74 s, when the hole was widest; in the runs it is deepest at 20 s
+  (29 km) and already rising while the hole still widens to 72 s. There were no walls (at least 25 km high downrange, ~18 uprange at 60°),
+  the mountain came late, and the body touched down at the crater's centre instead of ~23 km uprange of it. The old WIDTH against time
+  was about right.
+- **Checks nobody fitted**: the 90° run is its own mirror image to 0.26 km rms; our own scaling law gives the eight runs' transient
+  craters to ×1.015 on average (1.15 at 90° falling to 0.89 at 30°, recorded) and the depth of our own hole to 1 %.
+- **Recorded, unexplained**: final hole widths read 4–7 % under Table 1's along-range diameters in every run. The runs' annular trough is
+  4–5 km deep against the 1.8 km of the measured basin; from the time the mountain is gone the surface passes to the measured basin.
+- **The cut** (`stage-section.js`, a renderer; button "Cut it open"): the run's rock laid on the stage's own ground. Before the impact it
+  shows the first frame, which marks the rock that will melt and the rock that will become the ring (5–14 km down).
+- **The view**: an iris (`glow.js irisGain`, display) closes while the fireball fills the picture, so the hole is no longer hidden behind a
+  white blob from 3 to 40 s; the curtain is a sheet on the fragments' own launch laws; the pushed-back sea goes round the hole itself.
+- **Not done**: the 20 km/s runs have no movies; nothing finer round the circle than downrange → uprange; the breach the sea returned
+  through is still our sketch, though in the 60° run the uprange (north-east) rim ends 0.7 km high against 2.6 km downrange, which is
+  the side the breach is thought to be on.
 
 ### V. The air and what glows — *built 2026-12-25*
 

@@ -80,7 +80,7 @@ test('3-D stage: the asteroid comes down the reconstructed path and the hole ope
     const at = (t) => page.evaluate((tt) => {
         const c = window.__chicxulub; c.setStageTime(tt); c.stage.renderNow();
         const st = c.SM.impactorState(c.TL, tt);
-        return { p: c.stage.probe(), st, hole: c.SM.surfaceHeightKm(c.TL, 0, tt), clock: document.getElementById('chx-stage-clock').textContent,
+        return { p: c.stage.probe(), st, hole: c.SM.surfaceHeightKm(c.TL, 0, tt, 0), clock: document.getElementById('chx-stage-clock').textContent,
                  phase: document.querySelector('#chx-stage-phase b').textContent };
     }, t);
     // before impact: the drawn rock is where the kernel says (east → x, up → y, north → −z), at true radius
@@ -610,6 +610,69 @@ test('the 66 Ma continents: the plate model\'s crust is laid on the globe where 
     expect(errors).toEqual([]);
 });
 
+test('cut it open: the published rock under the drawn ground, before, during and after — and the fire no longer hides the hole', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.stageReady, null, { timeout: 120_000 });
+    if (!(await page.evaluate(() => !!window.__chicxulub.stage))) return;
+    await page.locator('#chx-stage').scrollIntoViewIfNeeded();
+    // colour of the drawn pixel at a point of the plane of the trajectory: x km along it (+ uprange), z km up
+    const look = (t, pts, { cut = true, iris = true, view = 'section' } = {}) => page.evaluate(({ t, pts, cut, iris, view }) => {
+        const c = window.__chicxulub, st = c.stage; st.setCut(cut); st.setIris(iris); c.setStageTime(t); st.fly(view, { instant: true }); st.renderNow();
+        const gl = st.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, cv = document.getElementById('chx-stage'), px = new Uint8Array(4 * w * h);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        const at = pts.map(([x, z]) => { const r = Math.abs(x), p = st.screenAt(r / 6371 * 180 / Math.PI, x >= 0 ? c.TL.fromAzimuthDeg : c.TL.fromAzimuthDeg + 180, z);
+            const i = 4 * (Math.round((1 - p.y / cv.clientHeight) * h) * w + Math.round(p.x / cv.clientWidth * w)); return { r: px[i], g: px[i + 1], b: px[i + 2] }; });
+        let white = 0, n = 0; for (let j = Math.floor(0.35 * h); j < 0.75 * h; j++) for (let i = Math.floor(0.3 * w); i < 0.65 * w; i++) { const k = 4 * (j * w + i); n++; if (px[k] > 235 && px[k + 1] > 235 && px[k + 2] > 235) white++; }
+        return { at, white: white / n, probe: st.probe().section, state: st.state };
+    }, { t, pts, cut, iris, view });
+
+    await expect(page.locator('#chx-cutkey')).toBeHidden();
+    await page.locator('#chx-cut').click();
+    await page.waitForFunction(() => window.__chicxulub.stage.probe().section.loaded, null, { timeout: 30_000 });
+    await expect(page.locator('#chx-cutkey')).toContainText('ring of peaks'); await expect(page.locator('#chx-cut')).toHaveAttribute('aria-pressed', 'true');
+    await page.evaluate(() => window.__chicxulub.setFollow(false));
+    // before: crust 20 km down, the rock that will melt (orange) under the touchdown, mantle 40 km down
+    const a = await look(-3, [[-60, -18], [0, -8], [60, -40]]);
+    expect(a.probe.on).toBe(true);
+    const [crust, tomelt, mantle] = a.at;
+    expect(crust.r).toBeGreaterThan(crust.b + 8); expect(crust.r).toBeGreaterThan(70);
+    expect(tomelt.r).toBeGreaterThan(crust.r + 40); expect(tomelt.r).toBeGreaterThan(tomelt.b + 60);
+    expect(mantle.g).toBeGreaterThan(mantle.r); expect(mantle.r).toBeLessThan(crust.r - 30);
+    // the control: uncut, the same points are not rock
+    const u = await look(-3, [[-60, -18], [0, -8]], { cut: false });
+    expect(u.probe.on).toBe(false); expect(u.at[1].b).toBeGreaterThan(u.at[1].r);
+    // during: at T+20 the crust there is gone (the hole), the crust 60 km out is still crust
+    const d = await look(20, [[-70, -18], [0, -26.5]]);
+    expect(Math.abs(d.at[0].r - crust.r)).toBeLessThan(25);
+    // long after, on the planet's clock, the cut is off by itself: it belongs to the local scene
+    expect((await look(86400, [[0, -8]])).probe.on).toBe(false);
+    // the iris: the crater at T+10 is no longer a white blob; with the iris off it is (the control)
+    const on = await look(10, [[0, 0]], { cut: false, view: 'crater' }), off = await look(10, [[0, 0]], { cut: false, view: 'crater', iris: false });
+    expect(on.state.iris).toBeLessThan(0.6); expect(off.state.iris).toBe(1);
+    expect(off.white).toBeGreaterThan(3 * on.white + 0.01);
+    await page.evaluate(() => window.__chicxulub.stage.setIris(true));
+    // the credit is on the page, and on the stage while the hole forms
+    await expect(page.locator('#chx-runs-fine a[href*="s41467-020-15269-x"]')).toBeVisible();
+    await expect(page.locator('#chx-stage-note')).toContainText('CC BY 4.0');
+    await page.locator('#chx-cut').click(); await expect(page.locator('#chx-cutkey')).toBeHidden();
+    expect(errors).toEqual([]);
+});
+
+test('cut it open: when the rock does not load the button says so and the crater is drawn as before', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.route('**/crater-section.bin.gz', (r) => r.fulfill({ status: 404, body: 'no' }));
+    const errors = await boot(page);
+    await page.waitForFunction(() => window.__chicxulub.stageReady, null, { timeout: 90_000 });
+    if (!(await page.evaluate(() => !!window.__chicxulub.stage))) return;
+    await page.locator('#chx-cut').click();
+    await expect(page.locator('#chx-cut')).toHaveText('The rock did not load'); await expect(page.locator('#chx-cut')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#chx-cutkey')).toBeHidden();
+    const p = await page.evaluate(() => { const c = window.__chicxulub; c.setStageTime(20); return { s: c.stage.probe().section, y: c.stage.probe().centreY }; });
+    expect(p.s.on).toBe(false); expect(p.y).toBeLessThan(-20);
+    expect(errors).toEqual([]);
+});
+
 test('the air: a blue sky, a glowing bowl, the fireball as a volume and the re-entry band on the planet — each gone with the air off', async ({ page }) => {
     test.setTimeout(300_000);
     const errors = await boot(page);
@@ -663,7 +726,7 @@ test('the air: a blue sky, a glowing bowl, the fireball as a volume and the re-e
     const before = await shot({ t: 60, view: 'planet', box: bandBox });
     expect(band.r).toBeGreaterThan(before.r + 40);                                                   // … and not there before the rock arrives
     // 5. the seismic ripple no longer rides in the ground's positions (it threw shadow bands): the centre vertex and the shape are the kernel's
-    const rip = await page.evaluate(() => { const c = window.__chicxulub; c.stage.setAir(true); c.setStageTime(107); const p = c.stage.probe(); return { ripple: p.ripple, shaking: c.stage.state.shaking, centre: p.centreY, hole: c.SM.surfaceHeightKm(c.TL, 0, 107) }; });
+    const rip = await page.evaluate(() => { const c = window.__chicxulub; c.stage.setAir(true); c.setStageTime(107); const p = c.stage.probe(); return { ripple: p.ripple, shaking: c.stage.state.shaking, centre: p.centreY, hole: c.SM.surfaceHeightKm(c.TL, 0, 107, 0) }; });
     expect(rip.shaking).toBe(true); expect(rip.ripple).toBeGreaterThan(0.5); expect(rip.centre).toBeCloseTo(rip.hole, 3);
     // 6. the tsunami is the computed wave on the sea, at the run's crest and height (deep north-east axis), and the air blast a band at the kernel's front
     const wv = await page.evaluate(() => { const c = window.__chicxulub; c.setStageTime(900); const p = c.stage.probe(), cr = c.SM.tsunamiCrest(900), bs = c.SM.blastState(c.TL, 900); c.setStageTime(-5); const q = c.stage.probe(); return { p, cr, bs, before: q }; });
@@ -738,11 +801,14 @@ test('the sea and the sky above it: the sea mirrors the glowing sky, the sky goe
     const sum = (c) => c.r + c.g + c.b;
     // 1. THE MIRROR: from the sea view the water just under the horizon reflects the sky: blue before impact, orange when the
     //    re-entry band is overhead (5 min). Control: with the air off the sea has no mirror and stays as it was.
-    const seaBox = [0.25, 0.56, 0.5, 0.05];
+    //    (the box is nearer than the horizon: at 5 min the thrown-out rock stands above the shallow water out to ~200 km south-west)
+    const seaBox = [0.25, 0.63, 0.5, 0.05];
     const blue = await shot({ t: -15, view: 'sea', box: seaBox }), orange = await shot({ t: 300, view: 'sea', box: seaBox });
     const blue0 = await shot({ t: -15, view: 'sea', air: false, box: seaBox }), orange0 = await shot({ t: 300, view: 'sea', air: false, box: seaBox });
-    expect(orange.r - orange.b).toBeGreaterThan(blue.r - blue.b + 25);
-    expect(Math.abs((orange0.r - orange0.b) - (blue0.r - blue0.b))).toBeLessThan(12);
+    const mirror = (orange.r - orange.b) - (blue.r - blue.b), still = Math.abs((orange0.r - orange0.b) - (blue0.r - blue0.b));
+    console.log(`mirror ${mirror.toFixed(1)} against ${still.toFixed(1)} with the air off`);
+    expect(mirror).toBeGreaterThan(40);
+    expect(still).toBeLessThan(0.45 * mirror);      // (not zero: the thrown-out rock thins the shallow water there, and more of its floor shows)
     // 2. THE SKY UNDER THE DUST: clear before, dark once the debris front has passed overhead; the number is the kernel's
     const skyBox = [0.3, 0.12, 0.4, 0.2];
     const day = await shot({ t: -15, view: 'sea', box: skyBox }), dusk = await shot({ t: 900, view: 'sea', box: skyBox });
