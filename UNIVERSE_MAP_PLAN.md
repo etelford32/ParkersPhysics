@@ -1,6 +1,8 @@
 # Universe map — the far end of galactic-map.html
 
-**Status:** REVIEW, 2026-12-27. Nothing below is built. The page is unchanged.
+**Status:** phases 0, 1 and 2 BUILT, 2026-12-27 (§6). Phases 3 (the real cosmic
+web) and 4 (CMB, horizons) are not started. §1 describes the page as it was
+before that day.
 
 The question asked: *what more exotic, far-away objects should the map carry?*
 The short answer is §3 (twenty objects with checked coordinates) and §4 (three
@@ -221,3 +223,40 @@ nothing sent today can ever reach it.* In §3 that is the first eight rows.
 
 Phases 0 and 1 are small and make everything after them cheaper. Phase 3 is the
 one a visitor will remember.
+
+---
+
+## 6. Progress
+
+### 2026-12-27 — phases 0, 1, 2
+
+**Built.** `js/cosmology.js` (the one parameter set, moved out of
+bootes-void-model.js, plus radiation), `js/galaxy-far.js` (published RA/Dec/z →
+place, both distances, card rows, the far scale, shared sightlines),
+`js/galaxy-exotic-sprites.js` (fifteen drawings), the twenty objects of §3's
+first wave, an "Exotica" sidebar section and tour, a status badge, one line per
+deep field with two or more objects. SkyView re-baked through the same
+`resolveFar`. Gate: `tests/galaxy-far.mjs`; browser: two tests in
+`tests/galactic-map-ux.spec.js`.
+
+**The far scale.** Logarithmic to 2 Gly, then linear in comoving distance at the
+slope the log has there: value and slope continuous, no free constant. Earendel
+(z 5.9) to MoM-z14 (z 14.4) is 42,000 units; it was 621.
+
+**Errors found while fixing, beyond §1:**
+
+| Was | Now |
+|---|---|
+| Saraswati ~36° from its place | Abell 2631, its richest cluster (arXiv:1707.03082) |
+| HCB Great Wall and Huge-LQG misplaced | the papers' own positions; both *disputed* |
+| GN-z11 z = 10.957 | 10.603 (JWST) |
+| Earendel z = 6.2 | 5.926, and star-or-cluster is open |
+| IC 1101 "~6 Mly", 10¹⁴ stars, 4 × 10¹⁵ M☉ | 1.7 Mly edge to edge, 3.4 × 10¹² M☉ of stars (arXiv:2607.15340). The 6 Mly figure has no measurement behind it |
+| GW190521 "most massive merger to date" | GW231123 is heavier |
+| Antennae 0.8° off | OpenNGC |
+
+**Known limits.** WR 104's distance is quoted between 2.6 kpc and 7,500 ly and
+the card keeps the latter. ORC 1's redshift is photometric.
+Proxima's position is its Hipparcos entry, read from d3-celestial. `ton618.html` and its
+social previews still say 66 billion M☉ — a separate page, not changed here.
+The look was judged on a software renderer.

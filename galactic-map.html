@@ -871,6 +871,11 @@ canvas { display:block; width:100% !important; height:100% !important; }
     margin-bottom: var(--sp-2); line-height: 1.2;
     word-wrap: break-word;
 }
+#object-profile .op-status {
+    display: inline-block; margin-left: 6px; padding: 2px 8px;
+    font-size: 10px; font-weight: 700; letter-spacing: .04em;
+    border: 1px solid currentColor; border-radius: 999px;
+}
 #object-profile .op-type {
     display: inline-block;
     font-size: 10.5px; font-weight: 600;
@@ -1174,6 +1179,12 @@ canvas { display:block; width:100% !important; height:100% !important; }
     max-height: calc(100vh  - var(--gm-top, 82px) - 44px);
     max-height: calc(100dvh - var(--gm-top, 82px) - 44px);
 }
+/* The read-out keeps its column: a long name or distance used to widen it until
+   it ran under the profile card (which opens at 302px). */
+#hud { max-width: min(284px, calc(100vw - 28px)); }
+#hud .gp-body, #hud .gp-header { padding-left: 0; padding-right: 0; }
+#hud .hud-row .label { flex: none; }
+#hud .hud-row .val { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sun-time-panel { top: calc(14px + var(--gm-hud-h, 303px) + 10px); bottom: auto; }
 #cam-controls { right: calc(var(--gm-side) + 14px); left: auto; top: 50%; bottom: auto;
                 flex-direction: column; transform: translateY(-50%); }
@@ -1322,7 +1333,7 @@ import './js/telemetry.js';
                 <div class="hud-row" title="Distance from the Galactic Center (Sgr A*) to the selected object. The Sun itself sits at 26,673 ly (8.178 kpc) from the GC.">
                     <span class="label">Dist from GC</span><span class="val" id="hud-gc">—</span>
                 </div>
-                <div class="hud-row" title="Real cosmological distance from the Sun corresponding to the camera's position. Beyond 60 kly the radial axis is log-compressed; this readout reverses that mapping to show the true distance.">
+                <div class="hud-row" title="Real cosmological distance from the Sun corresponding to the camera's position. Beyond 60 kly the radial axis is squeezed; this readout reverses that mapping to show the true distance.">
                     <span class="label">Cam → Sun</span><span class="val" id="hud-view">—</span>
                 </div>
                 <div class="sep"></div>
@@ -1409,7 +1420,7 @@ import './js/telemetry.js';
         <!-- Zoom presets (bottom-centre) -->
         <div id="zoom-bar" class="gp-panel" data-panel-key="zoom-bar">
             <div class="gp-header" data-drag-handle
-                 title="View presets — jump between scale tiers from the Solar System out to a log-compressed universe view.">
+                 title="View presets — jump between scale tiers from the Solar System out to the most distant galaxies.">
                 <span class="gp-grip" aria-hidden="true"></span>
                 <span class="gp-title">🔭 View Presets</span>
                 <button type="button" class="gp-min-btn" data-min-btn
@@ -1434,7 +1445,7 @@ import './js/telemetry.js';
                     ✦ Edge-on
                 </button>
                 <button id="zoom-universe" class="zb-btn-warn"
-                        title="Log-scale universe view — distances beyond 60 kly are radially compressed so extragalactic targets fit on screen.">Universe<span class="zb-long"> ⚠ log</span></button>
+                        title="The whole map. Distances are true to 60,000 ly, logarithmic to 2 billion ly, then linear again, so everything fits on screen.">Universe<span class="zb-long"> ⚠ scale</span></button>
             </div>
         </div>
 
@@ -1602,6 +1613,10 @@ import './js/telemetry.js';
                         <input type="checkbox" id="tog-masers">
                         <label for="tog-masers">◉ Arm measurements (what is measured, what is extrapolated)</label>
                     </div>
+                    <div class="tog-row" title="Most record-breaking galaxies come from a few tiny patches of sky photographed for hundreds of hours. Each line is one of those patches: everything on it looks like one spot from Earth, and is billions of light-years apart. Universe view.">
+                        <input type="checkbox" id="tog-sightlines" checked>
+                        <label for="tog-sightlines">⟋ Deep-field sightlines</label>
+                    </div>
                     <div class="tog-row" title="Twin γ-ray lobes inflated above and below Sgr A* (Fermi-LAT 2010).">
                         <input type="checkbox" id="tog-fermi" checked>
                         <label for="tog-fermi">⊕ Fermi Bubbles</label>
@@ -1736,6 +1751,12 @@ import { initScaleNav, navigateTo } from './js/scale-nav.js';
 import { planFlight, linearFlight, smootherstep } from './js/galaxy-flight.js';
 import { GALAXY_DISC_GLSL, DISC as GALAXY_DISC } from './js/galaxy-disc.js';
 import { GALAXY_OUTSKIRTS } from './js/galaxy-outskirts-data.js';
+import {
+    SCALE as FAR_SCALE, mapDistToScene, inverseMapDistToScene, resolveFar, farRows,
+    sharedSightlines, STATUS as FAR_STATUS,
+} from './js/galaxy-far.js';
+import { PARTICLE_HORIZON_GLY } from './js/cosmology.js';
+import { EXOTIC_PAINTERS, EXOTIC_SPRITE_OF } from './js/galaxy-exotic-sprites.js';
 import { sampleArm, ridgePoint, ARM_CHAINS, ARM_SEGMENTS, MASERS, RULES as ARM_RULES } from './js/galaxy-arms.js';
 
 // ── S-star WASM orbital propagator (Rust → WebAssembly) ─────────────────────
@@ -1891,43 +1912,15 @@ function starPos(l_deg, b_deg, dist_ly) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  INTERGALACTIC COORDINATE MAPPING
-//
-//  Problem: the observable universe is ~93 billion ly across. Placing
-//  objects at true distances breaks THREE.js float precision (>~10^7 units)
-//  and requires impossibly large far clipping planes.
-//
-//  Solution: hybrid log-linear mapping anchored at the Milky Way boundary.
-//    • dist ≤ SCALE_BREAK : 1 scene unit = 1 ly  (galactic interior unchanged)
-//    • dist >  SCALE_BREAK : sceneDist = SCALE_BREAK + LOG_K·log₁₀(dist/SCALE_BREAK)
-//
-//  Resulting scene positions (approx):
-//    LMC   163 kly  →  74 k scene units
-//    SMC   200 kly  →  76 k
-//    M31   2.54 Mly → 109 k
-//    M87   53.5 Mly → 148 k
-//    Ton618 10.4 Gly → 307 k
-//
-//  All directions (galactic l, b) are exact — only radial distance is compressed.
+//  FAR DISTANCES — js/galaxy-far.js owns the scale (mapDistToScene and its
+//  inverse): true to 60 kly, logarithmic to 2 billion ly, then linear again.
+//  Directions are exact everywhere; only the radius is squeezed. Scene radius
+//  from the Sun: LMC 73 k · M31 109 k · M87 149 k · 1 Gly 187 k · 2 Gly 196 k ·
+//  Ton 618 302 k · MoM-z14 403 k units.
 // ══════════════════════════════════════════════════════════════════════════
-const SCALE_BREAK = 60000;   // ly — galactic disk edge; linear scale ends here
-const LOG_K       = 30000;   // scene-unit scale factor for log region
+const SCALE_BREAK = FAR_SCALE.breakLy;
 
-function mapDistToScene(dist_ly) {
-    if (dist_ly <= SCALE_BREAK) return dist_ly;
-    return SCALE_BREAK + LOG_K * Math.log10(dist_ly / SCALE_BREAK);
-}
-
-// Reverse of mapDistToScene — given a scene-radius (from Sun), what real
-// cosmological distance does it correspond to?  Used by the HUD to convert
-// camera-position back to true ly so the user sees the actual distance they
-// are "at" rather than scene units.
-function inverseMapDistToScene(sceneR) {
-    if (sceneR <= SCALE_BREAK) return sceneR;
-    return SCALE_BREAK * Math.pow(10, (sceneR - SCALE_BREAK) / LOG_K);
-}
-
-// Like starPos() but uses the log-compressed radial distance.
+// Like starPos() but on the far scale (mapDistToScene).
 // Direction (l, b) is preserved exactly.
 function intergalacticPos(l_deg, b_deg, dist_ly) {
     const d = mapDistToScene(dist_ly);
@@ -1956,6 +1949,13 @@ function intergalacticPos(l_deg, b_deg, dist_ly) {
 // star against its Hipparcos position and fails past 0.2°. Ten were wrong
 // until 2026-10-05 — ε Eri by 8.7°, η Eri by 17°, Pollux 1.4°, Aldebaran 0.7°
 // — and on a 3D map nobody could tell. After editing, re-run the baker.
+//
+// FAR OBJECTS CARRY WHAT THEIR PAPER PRINTS: `ra`, `dec` (J2000; 'hh:mm:ss' or
+// degrees) and `z`; resolveFar() fills l, b and dist (where the object is NOW).
+// Never type an l/b you worked out yourself: until 2026-12-27 TRAPPIST-1 sat
+// 100° from its place, Wolf 359 21°, J0529 14° and Saraswati 36°.
+// Optional: `src`, `status: ['confirmed'|'candidate'|'disputed', why]`, `field`
+// (a deep field shared with others), `patch` (no measured position).
 const CATALOG = [
 
     // ── Galactic Center ────────────────────────────────────────────────────
@@ -2125,14 +2125,13 @@ const CATALOG = [
     // ── Solar neighborhood (< 15 ly) ───────────────────────────────────────
     {
         id: 'proxima', name: 'Proxima Centauri', abbr: 'Proxima Cen', type: 'M5.5Ve',
-        l: 313.94, b: 1.93, dist: 4.244,
+        ra: '14:29:42.95', dec: '-62:40:46.1', dist: 4.244,
         temp: 3042, spectral: 'M',
         color: 0xff3300, size: 0.55,
         desc: 'The nearest individual star to the Sun at 4.244 ly. A red dwarf flare star loosely bound to the α Centauri system. Hosts Proxima b, a potentially habitable exoplanet, and Proxima d.',
         props: [
             ['Spectral type', 'M5.5 Ve'],
             ['Distance', '4.244 ly (nearest star)'],
-            ['Galactic l / b', '313.94° / +1.93°'],
             ['Temperature', '3,042 K'],
             ['Mass', '0.122 M☉'],
             ['Exoplanets', 'Proxima b, c, d (b in HZ)'],
@@ -2170,14 +2169,13 @@ const CATALOG = [
     },
     {
         id: 'wolf359', name: 'Wolf 359', abbr: 'Wolf 359', type: 'M6Ve',
-        l: 205.76, b: 57.19, dist: 7.86,
+        ra: '10:56:28.83', dec: '+07:00:52.3', dist: 7.86,
         temp: 2800, spectral: 'M',
         color: 0xff2200, size: 0.50,
         desc: 'Extremely dim red dwarf — third-faintest star known. One of the least massive stars capable of nuclear fusion. Famous from Star Trek as the site of the Battle of Wolf 359.',
         props: [
             ['Spectral type', 'M6 Ve'],
             ['Distance', '7.86 ly (Gaia DR3)'],
-            ['Galactic l / b', '205.76° / +57.19°'],
             ['Temperature', '~2,800 K'],
             ['Mass', '0.09 M☉'],
             ['Luminosity', '0.001 L☉'],
@@ -2280,14 +2278,13 @@ const CATALOG = [
     },
     {
         id: 'trappist1', name: 'TRAPPIST-1', abbr: 'TRAPPIST-1', type: 'M8V',
-        l: 263.17, b: -22.46, dist: 40.66,
+        ra: '23:06:29.37', dec: '-05:02:29.0', dist: 40.66,
         temp: 2559, spectral: 'M',
         color: 0xff2200, size: 0.50,
         desc: 'Ultra-cool red dwarf hosting 7 Earth-sized planets, at least 3 in the habitable zone (e, f, g). Among the most studied systems for atmospheric characterization with JWST.',
         props: [
             ['Spectral type', 'M8 V'],
             ['Distance', '40.66 ly (Gaia DR3)'],
-            ['Galactic l / b', '263.17° / −22.46°'],
             ['Temperature', '2,559 K'],
             ['Mass', '0.089 M☉'],
             ['Planets', '7 Earth-sized; e, f, g in HZ'],
@@ -3200,14 +3197,13 @@ const CATALOG = [
     {
         id: 'wr_104', name: 'WR 104 — "Pinwheel"', abbr: 'WR 104',
         type: 'Wolf-Rayet Pinwheel Binary',
-        l: 2.78, b: -1.01, dist: 7500,
+        ra: '18:02:04.07', dec: '-23:37:41.2', dist: 7_500,
         temp: 45000, spectral: 'WC9 + OB',
         color: 0xffddaa, glowColor: 0xffaa66, size: 0.80,
         desc: 'A binary system whose Wolf-Rayet primary (WC9) and OB companion drive colliding stellar winds that condense dust into a brilliant Archimedean-spiral "pinwheel," first imaged with the Keck aperture-masking interferometer (Tuthill et al. 1999). The pinwheel rotates with the 220-day orbit. Its rotation axis appears to point near Earth — fueling debate over whether it could deliver a long GRB if the system goes supernova, though more recent measurements suggest the axis is misaligned.',
         props: [
             ['Type', 'WR + OB binary, dust-spiral system'],
             ['Distance', '~7,500 ly (2.30 kpc; Soulain+ 2018)'],
-            ['Galactic l / b', '2.78° / −1.01°'],
             ['Components', 'WC9 (~10 M☉) + OB companion (~20 M☉)'],
             ['Orbital period', '~241.5 d (one full pinwheel turn)'],
             ['Pinwheel diameter', '~200 AU (~3 mas) imaged'],
@@ -3241,7 +3237,7 @@ const CATALOG = [
     { id: '__sep_igm', sectionHeader: 'Intergalactic', isHeader: true },
 
     // ── Intergalactic objects ──────────────────────────────────────────────
-    // Distances are true physical values; positions are log-compressed in scene.
+    // Distances are true physical values; radii are squeezed in the scene.
     // mapDistToScene() keeps directions exact; only radial magnitude is squeezed.
     {
         id: 'lmc', name: 'Large Magellanic Cloud', abbr: 'LMC', type: 'Dwarf Irregular Galaxy',
@@ -3380,7 +3376,7 @@ const CATALOG = [
         isIntergalactic: true,
         temp: 5000, spectral: 'G',
         color: 0xaaccff, size: 4.5,
-        desc: 'The nearest major galaxy to the Milky Way. Slightly larger than our galaxy with ~1 trillion stars. Approaching at ~110 km/s — on a collision course. The Milky Way–Andromeda merger is expected in ~4.5 Gyr, forming "Milkomeda."',
+        desc: 'The nearest major galaxy to the Milky Way. Slightly larger than our galaxy with ~1 trillion stars. Approaching at ~110 km/s — roughly towards us. Whether the two ever merge is about an even bet over the next 10 billion years (Sawala et al. 2025): the pull of M33 and the Large Magellanic Cloud decides it.',
         props: [
             ['Type', 'Spiral — SA(s)b'],
             ['Distance', '2.537 Mly (778 kpc)'],
@@ -3389,7 +3385,7 @@ const CATALOG = [
             ['Diameter', '~220,000 ly'],
             ['Star count', '~1 trillion'],
             ['Central BH', '~110–230 million M☉'],
-            ['Closing speed', '~110 km/s (collision in ~4.5 Gyr)'],
+            ['Closing speed', '~110 km/s (merger: about 50 % within 10 Gyr)'],
         ],
         isCluster: true,
     },
@@ -3430,15 +3426,13 @@ const CATALOG = [
     },
     {
         id: 'phoenix_cluster', name: 'Phoenix Cluster (SPT-CL J2344−4243)', abbr: 'Phoenix Cl.', type: 'Galaxy Cluster / AGN',
-        l: 339.7, b: -69.3, dist: 5_700_000_000,
+        l: 339.7, b: -69.3, z: 0.596,
         isIntergalactic: true,
         temp: 0, spectral: 'SMBH',
         color: 0x0011aa, glowColor: 0x3366ff, size: 5.5,
         desc: 'The most X-ray luminous galaxy cluster known and one of the most massive structures in the observable universe. Named for its remarkable "phoenix-like" cooling flow: the central BCG is forming stars at ~800 M☉/yr — the highest rate in any known cluster. Discovered by the South Pole Telescope (2010). At z=0.596, its light left when the universe was 7.7 Gyr old.',
         props: [
             ['Type', 'Massive Galaxy Cluster (BCG + AGN)'],
-            ['Distance', '5.7 Gly (lookback time; z = 0.596)'],
-            ['Galactic l / b', '339.7° / −69.3°'],
             ['Cluster mass', '~2.5 × 10¹⁵ M☉ (one of the most massive known)'],
             ['ICM temperature', '~15 keV (~1.7 × 10⁸ K)'],
             ['X-ray luminosity', '~8.2 × 10⁴⁵ erg/s (most luminous known)'],
@@ -3451,16 +3445,13 @@ const CATALOG = [
     },
     {
         id: '3c273', name: '3C 273', abbr: '3C 273', type: 'Quasar / Blazar',
-        l: 289.95, b: 64.36, dist: 2_050_000_000,
+        l: 289.95, b: 64.36, z: 0.158,
         isIntergalactic: true,
         temp: 0, spectral: 'SMBH',
         color: 0x000000, glowColor: 0xffaa00, size: 3.0,
         desc: 'The first quasar ever identified (1963) and one of the brightest in the sky at mag 12.9 — visible in amateur telescopes. Located ~2.05 Gly (light-travel) away yet bright enough to have been first mistaken for a nearby star. Drives a one-sided relativistic jet ~200,000 ly long.',
         props: [
             ['Type', 'Quasar / AGN Type 1'],
-            ['Distance', '2.05 Gly light-travel · 2.4 Gly luminosity (749 Mpc D_L)'],
-            ['Galactic l / b', '289.95° / +64.36°'],
-            ['Redshift', 'z = 0.158'],
             ['Apparent mag', '12.9 (naked-eye proximity record)'],
             ['BH mass', '~8.9 × 10⁸ M☉'],
             ['Luminosity', '~4 × 10¹² L☉'],
@@ -3470,17 +3461,14 @@ const CATALOG = [
     },
     {
         id: 'apm08279', name: 'APM 08279+5255', abbr: 'APM 08279', type: 'Hyper-luminous Quasar',
-        l: 168.86, b: 31.80, dist: 12_100_000_000,
+        ra: '08:31:41.59', dec: '+52:45:16.9', z: 3.911,
+        src: 'Irwin et al. 1998, precessed from B1950',
         isIntergalactic: true,
         temp: 0, spectral: 'SMBH',
         color: 0x000000, glowColor: 0xff5500, size: 3.2,
         desc: 'One of the most luminous and distant known quasars at redshift z=3.91 — its light left when the universe was only 1.8 billion years old. The central black hole is estimated at ~23 billion M☉. So bright it was initially mistaken for a nearby brown dwarf.',
         props: [
             ['Type', 'Hyper-luminous Quasar / BAL AGN'],
-            ['Distance', '12.1 Gly (3.71 Gpc)'],
-            ['Galactic l / b', '168.86° / +31.80°'],
-            ['Redshift', 'z = 3.911'],
-            ['Light travel time', '~12.1 Gyr (universe was ~1.8 Gyr old)'],
             ['BH mass', '~2.3 × 10¹⁰ M☉ (23 billion M☉)'],
             ['Luminosity', '~10¹⁴ L☉ (lensing-corrected ~10¹³)'],
             ['Note', 'Gravitationally lensed — factor ~4 magnification'],
@@ -3488,19 +3476,15 @@ const CATALOG = [
     },
     {
         id: 'ton618', name: 'Ton 618', abbr: 'Ton 618', type: 'Quasar / Ultramassive BH',
-        l: 180.49, b: 83.31, dist: 10_400_000_000,
+        ra: '12:28:24.97', dec: '+31:28:37.7', z: 2.219,
         isIntergalactic: true,
         temp: 0, spectral: 'SMBH',
         color: 0x000000, glowColor: 0xff4400, size: 3.5,
-        desc: 'One of the most massive black holes known — ~66 billion M☉. A hyperluminous quasar at redshift z=2.219, meaning its light left when the universe was only ~3 billion years old. Powered an AGN so bright it was originally catalogued as a star.',
+        desc: 'One of the most massive black holes known — about 40 billion M☉ on the newest measurement, 66 billion on an older one. A hyperluminous quasar at redshift z=2.219, meaning its light left when the universe was only ~3 billion years old. Powered an AGN so bright it was originally catalogued as a star.',
         props: [
             ['Type', 'Quasar / Hyperluminous AGN'],
-            ['Distance', '10.4 Gly (3.19 Gpc)'],
-            ['Galactic l / b', '180.49° / +83.31°'],
-            ['Redshift', 'z = 2.219'],
-            ['Light travel time', '~10.4 Gyr (universe was ~3.4 Gyr old)'],
-            ['BH mass', '~6.6 × 10¹⁰ M☉ (66 billion M☉)'],
-            ['Schwarzschild radius', '~1,300 AU'],
+            ['BH mass', '~4 × 10¹⁰ M☉ (Ge et al. 2019; an older emission line gave 6.6 × 10¹⁰)'],
+            ['Schwarzschild radius', '~800 AU'],
             ['Luminosity', '~4 × 10¹³ L☉'],
             ['Apparent mag', '15.9 (V-band)'],
         ],
@@ -3521,7 +3505,7 @@ const CATALOG = [
         isIntergalactic: true,
         temp: 4500, spectral: 'SMBH',
         color: 0xffe0a8, glowColor: 0xffd07a, size: 4.6,
-        desc: 'A giant cD elliptical anchoring the Coma Cluster core (with NGC 4874).  Hosts one of the largest known black holes — ~21 billion M☉, comparable to Ton 618 but in the local universe.  The first SMBH whose mass was measured via stellar-velocity dispersion alone, requiring the M-σ relation to be extrapolated to extreme regimes.',
+        desc: 'A giant cD elliptical anchoring the Coma Cluster core (with NGC 4874).  Hosts one of the largest known black holes — ~21 billion M☉, about half of Ton 618 but in the local universe.  The first SMBH whose mass was measured via stellar-velocity dispersion alone, requiring the M-σ relation to be extrapolated to extreme regimes.',
         props: [
             ['Type', 'cD Elliptical (E4 BCG)'],
             ['Distance', '~308 Mly (94 Mpc)'],
@@ -3537,15 +3521,13 @@ const CATALOG = [
     },
     {
         id: 'oj287', name: 'OJ 287 (Binary SMBH)', abbr: 'OJ 287', type: 'BL Lac Blazar / Binary SMBH',
-        l: 206.81, b: 35.82, dist: 3_500_000_000,
+        l: 206.81, b: 35.82, z: 0.306,
         isIntergalactic: true,
         temp: 0, spectral: 'SMBH',
         color: 0x000000, glowColor: 0xffcc77, size: 3.4,
         desc: 'A BL Lac blazar harbouring the best-confirmed binary supermassive black hole system.  The primary BH (~18.3 billion M☉) is orbited by a secondary (~150 million M☉) every ~12 years — and the secondary punches through the primary\'s accretion disk twice per orbit, producing predictable optical outbursts (1971, 1983, 1995, 2007, 2015, 2019 …).  The 2019 flare confirmed general-relativistic precession of the orbit.',
         props: [
             ['Type', 'BL Lac blazar / binary SMBH'],
-            ['Distance', '~3.5 Gly (z = 0.306)'],
-            ['Galactic l / b', '206.81° / +35.82°'],
             ['Primary BH', '1.83 × 10¹⁰ M☉'],
             ['Secondary BH', '1.5 × 10⁸ M☉ (orbits primary)'],
             ['Orbital period', '~12 yr (precessing eccentric orbit)'],
@@ -3555,7 +3537,8 @@ const CATALOG = [
     },
     {
         id: 'gw150914', name: 'GW150914 (First BH-BH merger)', abbr: 'GW150914', type: 'BH-BH Merger Event',
-        l: 250.0, b: -60.0, dist: 1_300_000_000,
+        l: 250.0, b: -60.0, z: 0.09,
+        patch: 'Never pinned down: somewhere in ~610 square degrees, mostly southern sky. The marker is not a measured place',
         isIntergalactic: true,
         temp: 0, spectral: 'GW',
         color: 0x442288, glowColor: 0xaa66ff, size: 2.8,
@@ -3567,20 +3550,19 @@ const CATALOG = [
             ['Secondary BH', '30.6 +3.0/−4.4 M☉'],
             ['Remnant BH', '63.1 +3.3/−3.0 M☉ (Kerr a* ≈ 0.69)'],
             ['Energy radiated', '~3.0 M☉ c² in <0.2 s'],
-            ['Distance', '~1.3 Gly (z ≈ 0.09)'],
             ['Localisation', '~600 deg² (90% credible)'],
-            ['Galactic l / b', '~250° / −60° (centroid; large uncertainty)'],
             ['Notable', 'First direct GW detection · Nobel 2017'],
         ],
         isGWMerger: true,
     },
     {
         id: 'gw190521', name: 'GW190521 (First IMBH)', abbr: 'GW190521', type: 'BH-BH Merger (IMBH formation)',
-        l: 244.0, b: 27.0, dist: 7_140_000_000,
+        l: 244.0, b: 27.0, z: 0.82,
+        patch: 'Never pinned down: somewhere in hundreds of square degrees. The marker is not a measured place',
         isIntergalactic: true,
         temp: 0, spectral: 'GW',
         color: 0x882244, glowColor: 0xff66aa, size: 3.0,
-        desc: 'The most massive black-hole merger detected to date — 21 May 2019 by LIGO/Virgo.  The 85-M☉ primary sits squarely in the pair-instability supernova mass gap (~65–135 M☉), where stellar collapse should not be able to form a BH directly — strongly suggesting it formed from an earlier merger.  The 142-M☉ remnant is the first direct detection of an intermediate-mass black hole.',
+        desc: 'The first merger to leave an intermediate-mass black hole — 21 May 2019 by LIGO/Virgo.  The 85-M☉ primary sits squarely in the pair-instability supernova mass gap (~65–135 M☉), where stellar collapse should not be able to form a BH directly — strongly suggesting it formed from an earlier merger.  The 142-M☉ remnant was the heaviest known until GW231123 (190–265 M☉ in total, 23 Nov 2023).',
         props: [
             ['Event', 'BH-BH merger (LIGO/Virgo O3a)'],
             ['Detected', '21 May 2019, 03:02:29 UTC'],
@@ -3588,9 +3570,7 @@ const CATALOG = [
             ['Secondary BH', '66 +17/−18 M☉'],
             ['Remnant BH', '142 +28/−16 M☉ (first IMBH detection)'],
             ['Energy radiated', '~8 M☉ c²'],
-            ['Distance', '~7.14 Gly light-travel (z ≈ 0.82; D_L ≈ 5.3 Gpc)'],
             ['Localisation', '~765 deg² (90% credible)'],
-            ['Galactic l / b', '~244° / +27° (centroid; large uncertainty)'],
             ['Notable', 'First intermediate-mass BH detection'],
         ],
         isGWMerger: true,
@@ -3712,7 +3692,7 @@ const CATALOG = [
     },
     {
         id: 'antennae', name: 'Antennae Galaxies (NGC 4038/4039)', abbr: 'Antennae', type: 'Galaxy Merger',
-        l: 286.4, b: 41.8, dist: 65_000_000,
+        ra: '12:01:53.01', dec: '-18:52:03.4', dist: 65_000_000,
         isIntergalactic: true,
         temp: 5500, spectral: 'G',
         color: 0xffaa88, glowColor: 0xff7755, size: 4.4,
@@ -3720,7 +3700,6 @@ const CATALOG = [
         props: [
             ['Type', 'Galaxy merger pair (in contact)'],
             ['Distance', '~65 Mly (20 Mpc)'],
-            ['Galactic l / b', '286.4° / +41.8°'],
             ['Stage', 'Late-stage major merger (~600 Myr in)'],
             ['Star formation rate', '~20 M☉/yr (peak super-cluster era)'],
             ['Tidal tail length', '~360,000 ly'],
@@ -3748,15 +3727,13 @@ const CATALOG = [
     },
     {
         id: 'txs0506', name: 'TXS 0506+056', abbr: 'TXS 0506', type: 'Neutrino-source Blazar',
-        l: 195.4, b: -19.6, dist: 3_880_000_000,
+        l: 195.4, b: -19.6, z: 0.337,
         isIntergalactic: true,
         temp: 0, spectral: 'SMBH',
         color: 0x000000, glowColor: 0xffdd55, size: 3.4,
         desc: 'The first astrophysical source confidently associated with a high-energy neutrino. On 22 Sept 2017, IceCube detected a 290-TeV neutrino spatially coincident with this blazar during a multi-wavelength flare — opening multi-messenger astronomy with neutrinos and pinpointing blazars as long-suspected cosmic accelerators.',
         props: [
             ['Type', 'BL Lac Blazar / Cosmic-ray accelerator'],
-            ['Distance', '~3.88 Gly (lookback; z = 0.337)'],
-            ['Galactic l / b', '195.4° / −19.6°'],
             ['Notable detection', 'IceCube IC-170922A — 290 TeV neutrino (22 Sep 2017)'],
             ['Coincident flare', 'Fermi-LAT γ-ray flare during neutrino arrival'],
             ['Significance', 'First non-stellar non-cosmological neutrino source'],
@@ -3765,15 +3742,13 @@ const CATALOG = [
     },
     {
         id: 'j0529_4351', name: 'J0529-4351 (Most Luminous Quasar)', abbr: 'J0529-4351', type: 'Hyperluminous Quasar',
-        l: 256.4, b: -45.5, dist: 12_000_000_000,
+        ra: '05:29:15.8', dec: '-43:51:52.1', z: 3.962,
         isIntergalactic: true,
         temp: 0, spectral: 'SMBH',
         color: 0x000000, glowColor: 0xff9911, size: 3.6,
         desc: 'The most luminous object known in the universe (Onken et al., Nature Astronomy, Feb 2024). At redshift z=3.962, this quasar shines with 500 trillion times the luminosity of the Sun — fueled by a supermassive black hole accreting an entire Sun’s worth of mass per day. Its accretion disk alone is ~7 light-years across.',
         props: [
             ['Type', 'Hyperluminous Quasar (record holder, 2024)'],
-            ['Distance', '~12.0 Gly (z = 3.962)'],
-            ['Galactic l / b', '256.4° / −45.5°'],
             ['BH mass', '~1.7 × 10¹⁰ M☉'],
             ['Luminosity', '~5 × 10¹⁴ L☉ (most luminous known)'],
             ['Accretion disk', '~7 ly diameter'],
@@ -3799,101 +3774,411 @@ const CATALOG = [
         isCluster: true,
     },
 
+    // ── Section header (sidebar only) ──────────────────────────────────────
+    { id: '__sep_exotica', sectionHeader: 'Exotica: the strange and the far', isHeader: true },
+
+    // ── Exotica (2026-12) ──────────────────────────────────────────────────
+    // Published J2000 positions and redshifts only; l, b and distance come from
+    // resolveFar(). Every entry needs `src` and a `status`; a "most distant"
+    // claim carries the date it was checked. tests/galaxy-far.mjs holds this.
+    {
+        id: 'dun_aonghasa', name: 'Dún Aonghasa (J1504+6252)', abbr: 'Dún Aonghasa', type: 'Most Distant Quasar',
+        ra: '15:04:52.291', dec: '+62:52:24.39', z: 8.129,
+        src: 'Euclid Collaboration, Nov 2026, arXiv:2611.31385',
+        status: ['confirmed', 'Redshift from several emission lines with JWST'],
+        isIntergalactic: true, isExotic: true, isCosmicDawn: true,
+        temp: 0, spectral: 'QSO',
+        color: 0x000000, glowColor: 0xffb040, size: 3.0,
+        desc: 'The first quasar found beyond redshift 8, announced in November 2026. Euclid spotted it, Webb confirmed it, and it is named after a prehistoric stone fort on the Aran Islands. Its black hole already weighed hundreds of millions of Suns about 630 million years after the Big Bang, yet it was not feeding especially fast, so it must have started big or grown very efficiently.',
+        props: [
+            ['Type', 'Quasar'],
+            ['BH mass', '~3.6 × 10⁸ M☉ (range 2–8 × 10⁸)'],
+            ['Feeding rate', '12–44 % of its Eddington limit'],
+            ['Found by', 'Euclid; confirmed with Keck, Hubble, LBT and JWST'],
+            ['Record', 'Most distant quasar (as of Dec 2026)'],
+        ],
+    },
+    {
+        id: 'uhz1', name: 'UHZ1', abbr: 'UHZ1', type: 'X-ray Black Hole (z ≈ 10)',
+        ra: '00:14:16.096', dec: '-30:22:40.285', z: 10.07, field: 'a2744',
+        src: 'Bogdán et al. 2024, arXiv:2305.15458',
+        status: ['candidate', 'The X-ray detection has been re-examined; the black hole mass assumes a feeding rate'],
+        isIntergalactic: true, isExotic: true, isCosmicDawn: true,
+        temp: 0, spectral: 'AGN',
+        color: 0x220033, glowColor: 0xb070ff, size: 2.4,
+        desc: 'A young galaxy seen through the natural lens of the cluster Abell 2744. JWST saw its starlight; Chandra saw X-rays from the same spot, the mark of a black hole weighing perhaps as much as all its stars together. In nearby galaxies the black hole is about a thousandth of the total. That points to a black hole born heavy, from a collapsing gas cloud rather than a dead star.',
+        props: [
+            ['Type', 'Heavily buried X-ray quasar'],
+            ['BH mass', '~10⁷–10⁸ M☉ (if feeding at its limit)'],
+            ['Seen with', 'JWST + Chandra, magnified ×3.8'],
+            ['Why it matters', 'Evidence for "heavy seed" black holes'],
+        ],
+    },
+    {
+        id: 'capers_lrd_z9', name: 'CAPERS-LRD-z9', abbr: 'CAPERS-LRD-z9', type: 'Black Hole in a Little Red Dot',
+        ra: 150.1362532, dec: 2.3080298, z: 9.288, field: 'cosmos',
+        src: 'Taylor et al. 2025, arXiv:2505.04609',
+        status: ['confirmed', 'Broad hydrogen line in a JWST spectrum'],
+        isIntergalactic: true, isExotic: true, isCosmicDawn: true,
+        temp: 0, spectral: 'AGN',
+        color: 0x330000, glowColor: 0xff3a22, size: 2.3,
+        desc: 'One of the "little red dots" that JWST keeps finding in the early universe and nobody expected. Its hydrogen line is smeared to 3,500 km/s, which takes a massive black hole. Dense gas wrapped around that black hole reddens its light.',
+        props: [
+            ['Type', 'Little red dot with a broad-line black hole'],
+            ['BH mass', '~4 × 10⁷ M☉ (range 4 × 10⁶ – 3 × 10⁸)'],
+            ['Gas speed', '3,500 km/s'],
+            ['Host galaxy', 'Under 10⁹ M☉ of stars'],
+        ],
+    },
+    {
+        id: 'mom_bh_star', name: 'MoM-BH*-1', abbr: 'MoM-BH*-1', type: 'Black Hole Star',
+        ra: 34.3974841, dec: -5.1351163, z: 7.7569, field: 'uds',
+        src: 'Naidu et al. 2025, arXiv:2503.16596',
+        status: ['candidate', 'The spectrum is secure; the "black hole star" is the model that fits it'],
+        isIntergalactic: true, isExotic: true, isCosmicDawn: true,
+        temp: 0, spectral: 'BH*',
+        color: 0x330500, glowColor: 0xff5522, size: 2.6,
+        desc: 'A black hole that looks like a star. Its light shows the fingerprints of hydrogen in a stellar atmosphere, but far too much of it: the proposed explanation is a supermassive black hole smothered in gas so dense that the gas glows like the surface of an enormous star. The black hole supplies the power that fusion would.',
+        props: [
+            ['Type', '"Black hole star" (BH*)'],
+            ['Clue', 'One of the largest hydrogen Balmer breaks ever measured'],
+            ['Powered by', 'Infall onto a black hole, not fusion'],
+            ['Survey', 'JWST Mirage or Miracle'],
+        ],
+    },
+    {
+        id: 'the_cliff', name: 'The Cliff (RUBIES-UDS-154183)', abbr: 'The Cliff', type: 'Black Hole Star',
+        ra: '02:17:38.58', dec: '-05:07:46.79', z: 3.548, field: 'uds',
+        src: 'de Graaff et al. 2025, arXiv:2503.16600',
+        status: ['candidate', 'The spectrum is secure; the "black hole star" is the model that fits it'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'BH*',
+        color: 0x330500, glowColor: 0xff4a18, size: 2.5,
+        desc: 'Named for its spectrum, which drops off a cliff: a break twice as strong as in any distant source before it. If that light came from stars they would be packed so tightly that they collided almost monthly. A black hole wrapped in glowing dense gas explains it better. It lies almost exactly in front of MoM-BH*-1 on the sky, and 7 billion light-years nearer.',
+        props: [
+            ['Type', 'Little red dot / "black hole star"'],
+            ['Clue', 'Balmer break twice the previous record'],
+            ['Size if stellar', '~10¹⁰·⁵ M☉ within about 130 ly'],
+            ['Survey', 'JWST RUBIES'],
+        ],
+    },
+    {
+        id: 'abell2744_qso1', name: 'Abell2744-QSO1', abbr: 'A2744-QSO1', type: 'Nearly Naked Black Hole',
+        ra: '00:14:19.161', dec: '-30:24:05.664', z: 7.04, field: 'a2744',
+        src: 'Juodžbalis et al. 2025, arXiv:2508.21748',
+        status: ['confirmed', 'Mass measured directly from the gas motion'],
+        isIntergalactic: true, isExotic: true, isCosmicDawn: true,
+        temp: 0, spectral: 'AGN',
+        color: 0x2a0000, glowColor: 0xff6644, size: 2.4,
+        desc: 'A 50-million-Sun black hole with almost no galaxy around it. Lensing splits it into three images and magnifies it enough to watch gas circling, and the gas orbits a single point, not a cluster of stars. The black hole outweighs its stars at least two to one. In the Milky Way it is one part in many thousands.',
+        props: [
+            ['Type', 'Little red dot, triply imaged'],
+            ['BH mass', '5 × 10⁷ M☉ (weighed by orbiting gas)'],
+            ['Black hole : stars', 'More than 2 : 1'],
+            ['Why it matters', 'Black hole first, galaxy later'],
+        ],
+    },
+    {
+        id: 'sn_eos', name: 'SN Eos', abbr: 'SN Eos', type: 'Lensed Supernova (z = 5.1)',
+        ra: 292.9550834, dec: -26.5748399, z: 5.133,
+        src: 'Coulter et al. 2026, arXiv:2601.04156',
+        status: ['confirmed', 'JWST spectrum of the explosion'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'SN',
+        color: 0x553300, glowColor: 0xffd9a0, size: 2.4,
+        desc: 'A star that blew up when the universe was a billion years old, visible only because the galaxy cluster MACS J1931 bends and magnifies its light some 25 to 30 times. The same lens makes several images by different routes. On one of them, the lens model says, the light reached Earth about 54 years earlier, around 1970, when no telescope could have caught it.',
+        props: [
+            ['Type', 'Type II supernova, strongly lensed'],
+            ['Magnification', '~25–30× (brightest pair of images)'],
+            ['Star', 'Metal-poor: under a tenth of the Sun’s metals'],
+            ['Record', 'Most distant supernova with its own spectrum (as of Dec 2026); one at z ≈ 7.3 was only imaged'],
+        ],
+    },
+    {
+        id: 'frb_20240304b', name: 'FRB 20240304B', abbr: 'FRB 20240304B', type: 'Most Distant Fast Radio Burst',
+        ra: '12:11:59.29', dec: '+11:48:46.86', z: 2.148,
+        src: 'Caleb et al. 2026, Science; arXiv:2508.01648',
+        status: ['confirmed', 'Host galaxy redshift from JWST'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'FRB',
+        color: 0x002233, glowColor: 0x55e0ff, size: 2.4,
+        desc: 'A radio flash of a few thousandths of a second that had been travelling for almost 11 billion years. MeerKAT caught it; ground telescopes saw nothing at the spot; JWST found a small, clumpy, star-forming galaxy there. The burst crossed four fifths of cosmic history, so its smearing weighs the gas between the galaxies along the way.',
+        props: [
+            ['Type', 'Fast radio burst'],
+            ['Detected', '4 March 2024, MeerKAT'],
+            ['Host', 'Low-mass, star-forming galaxy (JWST)'],
+            ['Record', 'Twice the redshift of any earlier located burst (as of Dec 2026)'],
+        ],
+    },
+    {
+        id: 'at2022cmc', name: 'AT 2022cmc', abbr: 'AT 2022cmc', type: 'Star Torn Apart, Jet at Us',
+        ra: '13:34:43.20232', dec: '+33:13:00.6565', z: 1.19325,
+        src: 'Andreoni et al. 2022, arXiv:2211.16530',
+        status: ['confirmed', 'Redshift from absorption lines'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'TDE',
+        color: 0x001133, glowColor: 0x66aaff, size: 2.6,
+        desc: 'A star strayed too close to a supermassive black hole and was shredded. In about one such event in a hundred the black hole fires a jet at nearly the speed of light, and this one points almost straight at us, which is why it can be seen from 12 billion light-years away.',
+        props: [
+            ['Type', 'Jetted tidal disruption event'],
+            ['Seen', 'February 2022, Zwicky Transient Facility'],
+            ['How rare', '~1 % of shredded stars launch a jet'],
+            ['Black hole spin', 'At least ~0.3 of the maximum'],
+        ],
+    },
+    {
+        id: 'infinity_galaxy', name: 'Infinity Galaxy', abbr: 'Infinity Galaxy', type: 'Black Hole Between Two Galaxies',
+        ra: '10:00:14.189', dec: '+02:13:11.67', z: 1.14, field: 'cosmos',
+        src: 'van Dokkum & Brammer 2025, arXiv:2506.15618',
+        status: ['candidate', 'That the black hole formed there is a proposal; the galaxy is real'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'Merger',
+        color: 0x332211, glowColor: 0xffcc88, size: 2.8,
+        desc: 'Two disc galaxies hit head-on and passed through each other, each left with a ring, so together they draw an ∞. The surprise is the feeding black hole: it sits in the gas between them, not in either centre. It may have formed right there, from gas crushed in the collision.',
+        props: [
+            ['Type', 'Head-on collision with twin rings'],
+            ['Nuclei', 'Two, ~10¹¹ M☉ of stars each, ~33,000 ly apart'],
+            ['Black hole', 'Between the nuclei, in position and in speed'],
+            ['Idea', 'A black hole born by direct collapse'],
+        ],
+    },
+    {
+        id: 'grb_250702b', name: 'GRB 250702B', abbr: 'GRB 250702B', type: 'Longest Gamma-ray Burst',
+        ra: '18:58:45.57', dec: '-07:52:26.2', z: 1.036,
+        src: 'Carney et al. 2025, arXiv:2509.22784; redshift from JWST',
+        status: ['confirmed', 'The burst and its distance are secure; its cause is open'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'GRB',
+        color: 0x331100, glowColor: 0xff9955, size: 2.6,
+        desc: 'Gamma-ray bursts last seconds or minutes. This one went on for about 25,000 seconds, seven hours, and set off the same satellite several times. No single explanation has won: a black hole falling into its companion star and eating it from inside, a star torn up by a small black hole, or something odder.',
+        props: [
+            ['Type', 'Ultra-long gamma-ray burst'],
+            ['Date', '2 July 2025'],
+            ['Duration', '~25,000 s in gamma rays'],
+            ['Host', 'Massive, dusty, probably two galaxies merging'],
+        ],
+    },
+    {
+        id: 'rbh1', name: 'RBH-1', abbr: 'RBH-1', type: 'Runaway Black Hole',
+        ra: '02:41:45.43', dec: '-08:20:55.4', z: 0.964,
+        src: 'van Dokkum et al. 2023 and 2025, arXiv:2512.04166',
+        status: ['candidate', 'JWST sees the bow shock; others have argued for an edge-on galaxy'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'SMBH?',
+        color: 0x001a33, glowColor: 0x99ddff, size: 2.8,
+        desc: 'A supermassive black hole that appears to have been thrown out of its galaxy and is ploughing through the thin gas outside at about 950 km/s. It pushes a bow shock ahead of it, like a ship, and leaves a straight wake 200,000 light-years long in which new stars have formed.',
+        props: [
+            ['Type', 'Runaway supermassive black hole'],
+            ['Speed', '954 (+110 / −126) km/s'],
+            ['Wake', '62 kpc, about 200,000 ly'],
+            ['BH mass', 'At least ~10⁷ M☉'],
+        ],
+    },
+    {
+        id: 'porphyrion', name: 'Porphyrion', abbr: 'Porphyrion', type: 'Longest Black Hole Jets',
+        ra: '15:29:32.0', dec: '+60:15:33.0', z: 0.896,
+        src: 'Oei et al. 2024, arXiv:2411.08630',
+        status: ['confirmed', 'Host redshift from Keck'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'Jets',
+        color: 0x220033, glowColor: 0xcc88ff, size: 3.0,
+        desc: 'A pair of jets 23 million light-years from tip to tip, more than 200 Milky Ways end to end, driven by one black hole. That is two thirds of the radius of a typical cosmic void, so black holes may have seeded even the emptiest places with magnetic fields.',
+        props: [
+            ['Type', 'Giant radio galaxy'],
+            ['Length', '~7 Mpc, about 23 million ly'],
+            ['Seen with', 'LOFAR, uGMRT and Keck'],
+            ['Record', 'Longest jets known (as of 2024)'],
+        ],
+    },
+    {
+        id: 'orc1', name: 'ORC 1 (Odd Radio Circle)', abbr: 'ORC 1', type: 'Odd Radio Circle',
+        ra: 315.74292, dec: -62.00444, z: 0.551,
+        src: 'Norris et al. 2021, arXiv:2006.14805; photometric redshift of the central galaxy',
+        status: ['confirmed', 'The ring is real; its distance assumes it belongs to the central galaxy'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'ORC',
+        color: 0x002a2a, glowColor: 0x66ffe0, size: 2.6,
+        desc: 'A ring that exists only in radio waves: nothing at all in visible light, infrared or X-rays except an ordinary-looking galaxy in the middle. Found in 2019 in Australian survey images and unlike anything catalogued before. A blast wave from the galaxy, or the remains of old jets, are the leading ideas.',
+        props: [
+            ['Type', 'Odd radio circle'],
+            ['Size on the sky', 'About one arcminute'],
+            ['Found by', 'ASKAP, Evolutionary Map of the Universe pilot'],
+            ['Cause', 'Unknown'],
+        ],
+    },
+    {
+        id: 'cosmic_horseshoe', name: 'Cosmic Horseshoe', abbr: 'Cosmic Horseshoe', type: 'Einstein Ring + Ultramassive BH',
+        ra: '11:48:33.15', dec: '+19:30:03.5', z: 0.44,
+        src: 'Belokurov et al. 2007; black hole, Melo-Carneiro et al. 2025, arXiv:2502.13788',
+        status: ['confirmed', 'Mass from gravity, detected at 5σ'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'SMBH',
+        color: 0x331a00, glowColor: 0x66bbff, size: 3.0,
+        desc: 'A galaxy so heavy that it bends the light of a blue galaxy far behind it into a nearly complete ring. In 2025 the ring and the motion of its stars together revealed a sleeping black hole of about 36 billion Suns in its centre, among the largest ever measured, and measured by its gravity rather than guessed from its glow.',
+        props: [
+            ['Type', 'Luminous red galaxy acting as a lens'],
+            ['BH mass', '~3.6 × 10¹⁰ M☉ (5σ detection)'],
+            ['State', 'Dormant'],
+            ['Method', 'Stellar motions + lens model'],
+        ],
+    },
+    {
+        id: 'alcyoneus', name: 'Alcyoneus', abbr: 'Alcyoneus', type: 'Giant Radio Galaxy',
+        ra: 123.590372, dec: 52.402795, z: 0.24674,
+        src: 'Oei et al. 2022, arXiv:2202.05427',
+        status: ['confirmed', 'Spectroscopic redshift'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'Jets',
+        color: 0x220033, glowColor: 0xff88cc, size: 2.8,
+        desc: 'Radio lobes 16 million light-years across blown by an unremarkable galaxy. Its stars, its black hole and its radio power are all below average for giants of this kind, so nobody knows why it grew so large. The gas in its lobes has the lowest pressure ever found in one.',
+        props: [
+            ['Type', 'Giant radio galaxy'],
+            ['Length', '4.99 ± 0.04 Mpc, about 16 million ly'],
+            ['Seen with', 'LOFAR'],
+            ['Puzzle', 'Everything about it is ordinary except its size'],
+        ],
+    },
+    {
+        id: 'frb_20180916b', name: 'FRB 20180916B', abbr: 'FRB 20180916B', type: 'Radio Bursts on a 16-Day Clock',
+        ra: '01:58:00.7502', dec: '+65:43:00.3152', z: 0.0337,
+        src: 'Marcote et al. 2020, arXiv:2001.02222; CHIME/FRB 2020, arXiv:2001.10275',
+        status: ['confirmed', 'Located to a few thousandths of an arcsecond'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'FRB',
+        color: 0x002233, glowColor: 0x44ffcc, size: 2.2,
+        desc: 'Most fast radio bursts seem random. This one keeps time: every 16.35 days it opens a window about five days long, fires, and goes quiet again. A neutron star wobbling, or one circling a companion, could do that. It lies beside a star-forming knot in a nearby spiral galaxy.',
+        props: [
+            ['Type', 'Repeating fast radio burst'],
+            ['Period', '16.35 ± 0.15 days'],
+            ['Active', '~5 days of each cycle'],
+            ['Host', 'Spiral galaxy, 149 Mpc'],
+        ],
+    },
+    {
+        id: 'ansky', name: 'Ansky (SDSS1335+0728)', abbr: 'Ansky', type: 'Black Hole Waking Up',
+        ra: '13:35:19.91', dec: '+07:28:07.4', z: 0.024,
+        src: 'Hernández-García et al. 2025, arXiv:2504.07169',
+        status: ['confirmed', 'The eruptions are measured; what causes them is open'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'AGN',
+        color: 0x331122, glowColor: 0xff77cc, size: 2.4,
+        desc: 'A galaxy that did nothing for two decades, then began to brighten in December 2019 as its black hole started to feed. Since February 2024 it has flared in X-rays about every four and a half days, the strongest eruptions of their kind. Something may be punching through its new disc on every orbit.',
+        props: [
+            ['Type', 'Quasi-periodic eruptions'],
+            ['BH mass', '~10⁶ M☉'],
+            ['Rhythm', '~4.5 days, with a ~25-day pattern on top'],
+            ['Began', 'December 2019'],
+        ],
+    },
+    {
+        id: 'hlx1', name: 'HLX-1 (ESO 243-49)', abbr: 'HLX-1', type: 'Middleweight Black Hole',
+        ra: '01:10:28.29', dec: '-46:04:22.3', z: 0.0224,
+        src: 'Farrell et al.; redshift Wiersema et al. 2010, arXiv:1008.4125',
+        status: ['candidate', 'The best intermediate-mass black hole candidate, not a direct weighing'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'IMBH',
+        color: 0x112244, glowColor: 0x99bbff, size: 2.2,
+        desc: 'Black holes come in two sizes, dead stars and galactic giants, with almost nothing in between. HLX-1 is the best case for the missing middle: an X-ray source far too bright for a stellar black hole, sitting well outside the centre of its galaxy.',
+        props: [
+            ['Type', 'Hyper-luminous X-ray source'],
+            ['BH mass', 'More than ~500 M☉'],
+            ['X-ray power', 'Up to ~10⁴² erg/s'],
+            ['Host', 'ESO 243-49, about 95 Mpc away'],
+        ],
+    },
+    {
+        id: 'gw170817', name: 'GW170817 / kilonova in NGC 4993', abbr: 'GW170817', type: 'Neutron Stars Colliding',
+        ra: '13:09:47.7', dec: '-23:23:02', dist: 130_000_000,
+        src: 'Abbott et al. 2017, arXiv:1710.05833; position of NGC 4993 from OpenNGC',
+        status: ['confirmed', 'Seen in gravitational waves and in light'],
+        isIntergalactic: true, isExotic: true,
+        temp: 0, spectral: 'Kilonova',
+        color: 0x221144, glowColor: 0x88aaff, size: 2.8,
+        desc: 'On 17 August 2017 two neutron stars spiralled together and shook space itself. Gamma rays arrived 1.7 seconds later; within 11 hours a telescope found the fading glow in the galaxy NGC 4993. As of 2026 it is still the only gravitational-wave source whose home galaxy is known for certain, and it showed that such collisions forge gold and other heavy elements.',
+        props: [
+            ['Type', 'Binary neutron star merger + kilonova'],
+            ['Date', '17 August 2017, 12:41:04 UTC'],
+            ['Distance', '~130 Mly (about 40 Mpc)'],
+            ['Gamma rays', '1.7 s after the merger'],
+            ['Afterglow', 'Blue for two days, then red for about ten'],
+        ],
+        link: 'star-collider.html',
+    },
+
     // ── Section header (sidebar only — no 3D object) ───────────────────────
-    { id: '__sep_cosmic_dawn', sectionHeader: 'Cosmic Dawn (z > 6)', isHeader: true },
+    { id: '__sep_cosmic_dawn', sectionHeader: 'Cosmic Dawn (z ≳ 6)', isHeader: true },
 
     // ── Cosmic Dawn objects (z > 6) ────────────────────────────────────────
-    // Sixteen objects sit in a thin ~3k-unit shell beyond Ton 618 due to the
-    // log compression (true distances 12.6–13.6 Gly span <1 dex).  LOD logic
-    // (updateLabelScales) hides them at galaxy zoom and caps sprite/glow size
-    // at universe zoom so neighbouring members stay visually distinct.
+    // Drawn at 27–34 Gly (where they are now), ~363k–403k scene units out.
     {
-        id: 'mom_z14', name: 'MoM-z14 (CAPERS-LRD-z14)', abbr: 'MoM-z14', type: 'Primordial Galaxy (LRD)',
-        l: 235.4, b: 43.1, dist: 13_515_000_000,
+        id: 'mom_z14', name: 'MoM-z14', abbr: 'MoM-z14', type: 'Most Distant Galaxy',
+        ra: 150.0933255, dec: 2.2731627, z: 14.44, field: 'cosmos',
+        src: 'Naidu et al. 2025, arXiv:2505.11263',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'Primordial Galaxy',
         color: 0xaa1100, glowColor: 0xff2200, size: 2.3,
-        desc: 'Candidate for most-distant spectroscopically confirmed object — light left when the universe was only ~280 Myr old. A "Little Red Dot" (LRD): an extraordinarily compact, red, point-like source whose nature (compact star-forming galaxy or accreting massive seed black hole) is still being debated. Submitted June 2025 (Naidu et al.) from the COSMOS-Web/CAPERS programmes.',
+        desc: 'The most distant galaxy with a confirmed spectrum, checked December 2026. Its light set out when the universe was about 280 million years old, 2 % of its present age, and it is brighter than models expected for that time. Found by the JWST "Mirage or Miracle" survey, which is where the name comes from.',
         props: [
-            ['Type', 'Primordial Galaxy / LRD'],
-            ['Distance', '13.51 Gly (light-travel) · ~33.9 Gly comoving'],
-            ['Galactic l / b', '235.4° / +43.1°'],
-            ['Redshift', 'z ≈ 14.44'],
-            ['Universe age at emission', '~280 Myr'],
-            ['Discovery', 'JWST CAPERS / COSMOS-Web — Naidu et al. 2025'],
-            ['Notable', 'Possibly displaces JADES-GS-z14-0 from the record'],
+            ['Type', 'Luminous early galaxy (M_UV = −20.2)'],
+            ['Discovery', 'JWST Mirage or Miracle survey — Naidu et al. 2025'],
+            ['Notable', 'Most distant galaxy with a spectrum (as of Dec 2026)'],
         ],
         isCluster: true,
     },
     {
         id: 'jades_z14_0', name: 'JADES-GS-z14-0', abbr: 'JADES z14-0', type: 'Primordial Galaxy',
-        l: 223.55, b: -54.39, dist: 13_510_000_000,
+        ra: 53.08294, dec: -27.85563, z: 14.18, field: 'goodss',
+        src: 'Carniani et al. 2024; redshift from ALMA, arXiv:2409.20533 and 2409.20549',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'Primordial Galaxy',
         color: 0xaa1100, glowColor: 0xff3300, size: 2.2,
-        desc: 'Most distant spectroscopically confirmed object known. Light left this galaxy when the universe was only ~290 million years old. JWST NIRSpec confirmation announced May 2024 (Carniani et al.). Surprisingly luminous and ~1,600 ly across — challenging models of early galaxy formation.',
+        desc: 'Held the distance record from May 2024 until MoM-z14. JWST first put it at z = 14.32; ALMA then caught a line of oxygen at z = 14.18, which means stars had already lived and died there before the universe was 300 million years old. About 1,600 light-years across and surprisingly bright.',
         props: [
             ['Type', 'Primordial Galaxy (Lyman-break)'],
-            ['Distance', '13.51 Gly (light-travel) · ~33.8 Gly comoving'],
-            ['Galactic l / b', '223.55° / −54.39°'],
-            ['Redshift', 'z = 14.32'],
-            ['Universe age at emission', '~290 Myr'],
             ['Diameter', '~1,600 ly (extremely compact)'],
             ['Discovery', 'JWST NIRSpec — Carniani et al. 2024'],
-            ['Field', 'GOODS-S / Hubble Ultra Deep Field'],
         ],
         isCluster: true,
     },
     {
         id: 'jades_z14_1', name: 'JADES-GS-z14-1', abbr: 'JADES z14-1', type: 'Primordial Galaxy',
-        l: 223.51, b: -54.42, dist: 13_500_000_000,
+        ra: 53.07427, dec: -27.88592, z: 13.9, field: 'goodss',
+        src: 'Carniani et al. 2024, arXiv:2405.18485',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'Primordial Galaxy',
         color: 0xaa1100, glowColor: 0xff3300, size: 2.0,
         desc: 'Companion record-holder confirmed alongside JADES-GS-z14-0 in the same JWST Advanced Deep Extragalactic Survey paper. Light left when the universe was ~310 Myr old. Smaller and fainter than its sibling but still spectroscopically secure via Lyman-α break.',
         props: [
             ['Type', 'Primordial Galaxy (Lyman-break)'],
-            ['Distance', '13.50 Gly (light-travel) · ~33.6 Gly comoving'],
-            ['Galactic l / b', '223.51° / −54.42°'],
-            ['Redshift', 'z = 13.90'],
-            ['Universe age at emission', '~310 Myr'],
             ['Discovery', 'JWST NIRSpec — Carniani et al. 2024'],
-            ['Field', 'GOODS-S / Hubble Ultra Deep Field'],
         ],
         isCluster: true,
     },
     {
-        id: 'hd1', name: 'HD1', abbr: 'HD1', type: 'Primordial Galaxy / Quasar?',
-        l: 235.6, b: 43.4, dist: 13_480_000_000,
-        isIntergalactic: true, isCosmicDawn: true,
+        id: 'hd1', name: 'HD1', abbr: 'HD1', type: 'Galaxy (once a record claim)',
+        ra: '10:01:51.31', dec: '+02:32:50.0', z: 4.0,
+        src: 'Harikane et al. 2022; JWST redshift 2024, arXiv:2406.18352',
+        isIntergalactic: true, isExotic: true,
         temp: 0, spectral: 'Primordial Galaxy',
-        color: 0xaa1100, glowColor: 0xff2a00, size: 2.0,
-        desc: 'Candidate for the most-distant galaxy at the time of its 2022 announcement (Harikane et al.) — photometrically placed at z ≈ 13.27 from a 1,200-hr Subaru/HSC + VISTA + Spitzer search. ALMA tentative [O III] line set z ≈ 13.27. Star-forming rate (~110 M☉/yr) so high it has been suggested to host a Population III starburst or a 10⁷ M☉ direct-collapse seed black hole. Spectroscopic confirmation remains contested.',
+        color: 0xbb7744, glowColor: 0xffbb77, size: 1.8,
+        desc: 'A record that did not survive. In 2022 its colours suggested a galaxy at z ≈ 13, which would have been the most distant known. A JWST spectrum then showed z = 4.0: a much nearer galaxy whose old stars mimic the same colours. Kept on the map as a reminder of why a spectrum matters.',
         props: [
-            ['Type', 'Primordial Galaxy candidate (z drop-out)'],
-            ['Distance', '13.48 Gly (light-travel) · ~33.3 Gly comoving'],
-            ['Galactic l / b', '235.6° / +43.4°'],
-            ['Redshift', 'z ≈ 13.27 (photometric)'],
-            ['Universe age at emission', '~330 Myr'],
-            ['Star-formation rate', '~110 M☉/yr (extreme)'],
+            ['Type', 'Galaxy whose stars had stopped forming'],
             ['Discovery', 'Subaru / HSC — Harikane et al. 2022'],
-            ['Notable', 'Briefly held the most-distant-galaxy record'],
+            ['Notable', 'Claimed as the most distant galaxy, 2022; JWST showed otherwise'],
         ],
         isCluster: true,
     },
     {
         id: 'jades_z13_0', name: 'JADES-GS-z13-0', abbr: 'JADES z13-0', type: 'Primordial Galaxy',
-        l: 223.44, b: -54.45, dist: 13_470_000_000,
+        ra: 53.14988, dec: -27.7765, z: 13.2, field: 'goodss',
+        src: 'Curtis-Lake et al. 2023, arXiv:2212.04568',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'Primordial Galaxy',
         color: 0xaa1100, glowColor: 0xff3300, size: 2.0,
         desc: 'First JADES galaxy spectroscopically confirmed beyond z=13. Light left when the universe was ~330 Myr old. Set the redshift record from December 2022 until JADES-GS-z14-0 surpassed it in May 2024.',
         props: [
             ['Type', 'Primordial Galaxy (Lyman-break)'],
-            ['Distance', '13.47 Gly (light-travel) · ~33.3 Gly comoving'],
-            ['Galactic l / b', '223.44° / −54.45°'],
-            ['Redshift', 'z = 13.20'],
-            ['Universe age at emission', '~330 Myr'],
             ['Discovery', 'JWST NIRSpec — Curtis-Lake et al. 2023'],
             ['Field', 'GOODS-S / Hubble Ultra Deep Field'],
             ['Notable', 'Held the spectroscopic redshift record 2022–2024'],
@@ -3902,17 +4187,14 @@ const CATALOG = [
     },
     {
         id: 'ghz2', name: 'GHZ2 (GLASS-z12)', abbr: 'GHZ2', type: 'Primordial Galaxy',
-        l: 9.10, b: -81.13, dist: 13_440_000_000,
+        ra: 3.498985, dec: -30.324771, z: 12.34, field: 'a2744',
+        src: 'Castellano et al. 2022, arXiv:2207.09436',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'Primordial Galaxy',
         color: 0xaa1100, glowColor: 0xff3300, size: 2.1,
         desc: 'Extraordinarily compact primordial galaxy lensed by the Abell 2744 ("Pandora") cluster. Spectroscopy revealed unusually strong nitrogen-to-carbon ratios — possible signature of a runaway-collapse super-massive star or globular-cluster precursor. Universe was ~360 Myr old at emission.',
         props: [
             ['Type', 'Primordial Galaxy (compact, N-rich)'],
-            ['Distance', '13.44 Gly (light-travel) · ~32.9 Gly comoving'],
-            ['Galactic l / b', '9.10° / −81.13°'],
-            ['Redshift', 'z = 12.34'],
-            ['Universe age at emission', '~360 Myr'],
             ['Diameter', '~330 ly (extremely compact)'],
             ['Lensing', 'Magnified by Abell 2744 cluster'],
             ['Discovery', 'JWST GLASS / NIRCam — Castellano et al. 2022'],
@@ -3921,17 +4203,14 @@ const CATALOG = [
     },
     {
         id: 'jades_gs_z11_0', name: 'JADES-GS-z11-0', abbr: 'JADES z11-0', type: 'Primordial Galaxy',
-        l: 223.61, b: -54.52, dist: 13_410_000_000,
+        ra: 53.16476, dec: -27.77463, z: 11.58, field: 'goodss',
+        src: 'Curtis-Lake et al. 2023, arXiv:2212.04568',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'Primordial Galaxy',
         color: 0xaa1100, glowColor: 0xff3a00, size: 2.0,
         desc: 'JWST/NIRSpec spectroscopic confirmation of a Lyman-α drop-out at z ≈ 11.58 in the GOODS-S/JADES field. A surprisingly mature stellar population for the cosmic age (~410 Myr) — suggesting earlier formation in the universe\'s first 200 Myr. Compact (~620 ly), with a stellar mass already approaching 10⁹ M☉.',
         props: [
             ['Type', 'Primordial Galaxy (Lyman-break)'],
-            ['Distance', '13.41 Gly (light-travel) · ~32.4 Gly comoving'],
-            ['Galactic l / b', '223.61° / −54.52°'],
-            ['Redshift', 'z = 11.58'],
-            ['Universe age at emission', '~410 Myr'],
             ['Stellar mass', '~6 × 10⁸ M☉'],
             ['Diameter', '~620 ly (compact)'],
             ['Discovery', 'JWST NIRSpec — Curtis-Lake et al. 2023'],
@@ -3940,37 +4219,30 @@ const CATALOG = [
     },
     {
         id: 'gn_z11', name: 'GN-z11', abbr: 'GN-z11', type: 'Primordial Galaxy',
-        l: 125.92, b: 54.83, dist: 13_380_000_000,
+        ra: '12:36:25.46', dec: '+62:14:31.4', z: 10.603, field: 'goodsn',
+        src: 'Oesch et al. 2016; JWST redshift, Bunker et al. 2023',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'Primordial Galaxy',
         color: 0xaa1100, glowColor: 0xff3300, size: 2.2,
-        desc: 'Held the spectroscopic redshift record from 2016 to 2022 (Hubble grism), reconfirmed by JWST in 2024. Surprisingly luminous — ~25× more massive than expected at its epoch. Hosts an active galactic nucleus suggesting an early supermassive black hole seed.',
+        desc: 'Held the spectroscopic redshift record from 2016 to 2022 (Hubble grism), then placed at z = 10.603 by JWST, a little nearer than Hubble had said. Surprisingly luminous — ~25× more massive than expected at its epoch. Hosts an active galactic nucleus suggesting an early supermassive black hole seed.',
         props: [
             ['Type', 'Primordial Galaxy + AGN'],
-            ['Distance', '13.38 Gly (light-travel) · ~32.1 Gly comoving'],
-            ['Galactic l / b', '125.92° / +54.83°'],
-            ['Redshift', 'z = 10.957'],
-            ['Universe age at emission', '~400 Myr'],
             ['Stellar mass', '~10⁹ M☉'],
             ['Notable', 'Held the redshift record 2016–2022'],
             ['Discovery', 'Hubble WFC3 grism — Oesch et al. 2016'],
-            ['Field', 'GOODS-N'],
         ],
         isCluster: true,
     },
     {
         id: 'macs0647_jd', name: 'MACS0647-JD', abbr: 'MACS0647-JD', type: 'Primordial Galaxy (lensed)',
-        l: 142.93, b: 25.16, dist: 13_330_000_000,
+        ra: 101.9822676, dec: 70.24328239, z: 10.17,
+        src: 'Hsiao et al., arXiv:2210.14123',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'Primordial Galaxy',
         color: 0xaa1100, glowColor: 0xff3300, size: 2.0,
         desc: 'Gravitationally lensed by the MACS J0647+7015 galaxy cluster into three separate images of the same galaxy. JWST NIRCam (2022) revealed it as two merging components — the earliest galaxy merger ever observed. Lensing magnification ~8×.',
         props: [
             ['Type', 'Primordial Galaxy (lensed triple image)'],
-            ['Distance', '13.33 Gly (light-travel) · ~31.5 Gly comoving'],
-            ['Galactic l / b', '142.93° / +25.16°'],
-            ['Redshift', 'z = 10.17'],
-            ['Universe age at emission', '~430 Myr'],
             ['Lensing', 'Magnified ~8× by MACS J0647+7015'],
             ['Discovery', 'Hubble — Coe et al. 2013; JWST 2022'],
             ['Notable', 'Earliest galaxy merger ever observed'],
@@ -3979,17 +4251,14 @@ const CATALOG = [
     },
     {
         id: 'macs1149_jd1', name: 'MACS1149-JD1', abbr: 'MACS1149-JD1', type: 'Primordial Galaxy (lensed)',
-        l: 228.5, b: 76.1, dist: 13_260_000_000,
+        ra: '11:49:33.58', dec: '+22:24:45.7', z: 9.1096,
+        src: 'Hashimoto et al. 2018, arXiv:1805.05966',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'Primordial Galaxy',
         color: 0xaa1100, glowColor: 0xff3300, size: 2.0,
         desc: 'ALMA detection of doubly-ionised oxygen ([O III] 88 µm) provided indirect evidence of star formation as early as z≈15 — meaning some of its stars formed when the universe was only ~250 Myr old. JWST has since resolved the galaxy and confirmed the ancient stellar population.',
         props: [
             ['Type', 'Primordial Galaxy (mature stellar pop.)'],
-            ['Distance', '13.26 Gly (light-travel) · ~30.8 Gly comoving'],
-            ['Galactic l / b', '228.5° / +76.1°'],
-            ['Redshift', 'z = 9.11'],
-            ['Universe age at emission', '~550 Myr'],
             ['Earlier star formation', 'Inferred at z ≈ 15 (~250 Myr)'],
             ['Lensing', 'Magnified by MACS J1149.5+2223'],
             ['Discovery', 'ALMA [O III] — Hashimoto et al. 2018'],
@@ -3998,17 +4267,14 @@ const CATALOG = [
     },
     {
         id: 'egsy8p7', name: 'EGSY8p7', abbr: 'EGSY8p7', type: 'Primordial Galaxy',
-        l: 96.7, b: 60.4, dist: 13_220_000_000,
+        ra: 215.0353914, dec: 52.8906618, z: 8.68,
+        src: 'Larson et al. 2023 (as CEERS_1019), arXiv:2303.08918',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'Primordial Galaxy',
         color: 0xaa1500, glowColor: 0xff5022, size: 1.9,
         desc: 'Held the spectroscopic redshift record (z = 8.683) from 2015 to 2016. Notable for showing strong Lyman-α emission despite sitting deep in the era of Reionization — implying an unusually large ionised "bubble" had already opened around it, allowing the photons to escape. Located in the Extended Groth Strip (EGS) survey field.',
         props: [
             ['Type', 'Primordial Galaxy (Lyman-α emitter)'],
-            ['Distance', '13.22 Gly (light-travel) · ~30.4 Gly comoving'],
-            ['Galactic l / b', '96.7° / +60.4°'],
-            ['Redshift', 'z = 8.683'],
-            ['Universe age at emission', '~570 Myr'],
             ['Discovery', 'Keck MOSFIRE — Zitrin et al. 2015'],
             ['Field', 'EGS / Extended Groth Strip'],
             ['Notable', 'Held the redshift record 2015–2016'],
@@ -4017,17 +4283,14 @@ const CATALOG = [
     },
     {
         id: 'grb090423', name: 'GRB 090423', abbr: 'GRB 090423', type: 'Gamma-Ray Burst',
-        l: 220.4, b: 45.1, dist: 13_180_000_000,
+        ra: '09:55:33.3', dec: '+18:08:58.0', z: 8.2,
+        src: 'Tanvir et al. 2009, arXiv:0906.1577',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'GRB',
         color: 0x6600ff, glowColor: 0xaa44ff, size: 1.8,
         desc: 'Most distant gamma-ray burst ever observed. Triggered NASA Swift on 23 April 2009. The collapse of a primordial massive star released ~10⁵² erg of gamma rays — briefly outshining its entire host galaxy. The afterglow let astronomers probe the early-universe interstellar medium.',
         props: [
             ['Type', 'Long-duration GRB (collapsar)'],
-            ['Distance', '13.18 Gly (light-travel) · ~30.0 Gly comoving'],
-            ['Galactic l / b', '220.4° / +45.1°'],
-            ['Redshift', 'z = 8.20'],
-            ['Universe age at emission', '~630 Myr'],
             ['Duration (T₉₀)', '~10.3 seconds'],
             ['Isotropic energy', '~10⁵² erg'],
             ['Discovery', 'Swift BAT — 23 April 2009'],
@@ -4035,38 +4298,32 @@ const CATALOG = [
         ],
     },
     {
-        id: 'j0313_1806', name: 'J0313-1806', abbr: 'J0313-1806', type: 'Most Distant Quasar',
-        l: 209.84, b: -57.14, dist: 13_120_000_000,
+        id: 'j0313_1806', name: 'J0313-1806', abbr: 'J0313-1806', type: 'Quasar (z ≈ 7.64)',
+        ra: '03:13:43.84', dec: '-18:06:36.4', z: 7.642,
+        src: 'Wang et al. 2021, arXiv:2101.03179',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'SMBH',
         color: 0x000000, glowColor: 0xffaa33, size: 2.8,
-        desc: 'Most distant quasar known. Hosts a 1.6-billion-M☉ supermassive black hole already in place when the universe was only ~670 Myr old — a profound challenge to standard BH growth models. Drives a fast (~20 % c) ionised wind, evidence of ongoing super-Eddington accretion.',
+        desc: 'The most distant quasar known from 2021 until November 2026, when Dún Aonghasa took the record. Hosts a 1.6-billion-M☉ supermassive black hole already in place when the universe was only ~670 Myr old — a profound challenge to standard BH growth models. Drives a fast (~20 % c) ionised wind, evidence of ongoing super-Eddington accretion.',
         props: [
             ['Type', 'Quasar / Hyperluminous AGN'],
-            ['Distance', '13.12 Gly (light-travel) · ~29.4 Gly comoving'],
-            ['Galactic l / b', '209.84° / −57.14°'],
-            ['Redshift', 'z = 7.642'],
-            ['Universe age at emission', '~670 Myr'],
             ['BH mass', '1.6 × 10⁹ M☉'],
             ['Luminosity', '~3.6 × 10¹³ L☉'],
             ['Wind velocity', '~0.2 c (super-Eddington outflow)'],
             ['Discovery', 'Magellan / Wang et al. 2021'],
-            ['Notable', 'Most distant quasar known'],
+            ['Notable', 'Distance record 2021–2026'],
         ],
     },
     {
         id: 'ulas_j1342', name: 'ULAS J1342+0928', abbr: 'ULAS J1342', type: 'Quasar (z ≈ 7.54)',
-        l: 343.2, b: 70.5, dist: 13_110_000_000,
+        ra: '13:42:08.10', dec: '+09:28:38.6', z: 7.5413,
+        src: 'Bañados et al. 2018, arXiv:1712.01860',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'SMBH',
         color: 0x000000, glowColor: 0xffaa44, size: 2.6,
         desc: 'Held the most-distant-quasar record from 2017 to 2021 (until J0313-1806). An ~800 million M☉ supermassive black hole already in place when the universe was only ~690 Myr old — a profound challenge to standard accretion-rate models. Its spectrum reveals a surprisingly large neutral-hydrogen fraction along the line of sight, pinpointing the tail end of cosmic reionisation.',
         props: [
             ['Type', 'Quasar / Hyperluminous AGN'],
-            ['Distance', '13.11 Gly (light-travel) · ~29.3 Gly comoving'],
-            ['Galactic l / b', '343.2° / +70.5°'],
-            ['Redshift', 'z = 7.541'],
-            ['Universe age at emission', '~690 Myr'],
             ['BH mass', '~8 × 10⁸ M☉'],
             ['Bolometric luminosity', '~4 × 10¹³ L☉'],
             ['Discovery', 'Magellan / VLT — Bañados et al. 2018'],
@@ -4075,17 +4332,14 @@ const CATALOG = [
     },
     {
         id: 'gn_108036', name: 'GN-108036', abbr: 'GN-108036', type: 'Primordial Galaxy',
-        l: 124.9, b: 54.4, dist: 13_060_000_000,
+        ra: '12:36:22.68', dec: '+62:08:07.5', z: 7.213, field: 'goodsn',
+        src: 'Ono et al. 2012, arXiv:1107.3159',
         isIntergalactic: true, isCosmicDawn: true,
         temp: 0, spectral: 'Primordial Galaxy',
         color: 0xaa2200, glowColor: 0xff6633, size: 1.9,
         desc: 'Held the spectroscopic redshift record (z = 7.213) from 2010 to 2012. Discovered in the GOODS-N deep field with Hubble + Spitzer photometry, then confirmed via a Lyman-α line at Subaru. Its star-formation rate (~30 M☉/yr) is unusually vigorous for its modest stellar mass, an early hint at "burstier" early-universe galaxy growth.',
         props: [
             ['Type', 'Primordial Galaxy (Lyman-α emitter)'],
-            ['Distance', '13.06 Gly (light-travel) · ~29.0 Gly comoving'],
-            ['Galactic l / b', '124.9° / +54.4°'],
-            ['Redshift', 'z = 7.213'],
-            ['Universe age at emission', '~750 Myr'],
             ['Star-formation rate', '~30 M☉/yr'],
             ['Discovery', 'Subaru / HST — Ono et al. 2012'],
             ['Field', 'GOODS-N'],
@@ -4094,23 +4348,21 @@ const CATALOG = [
         isCluster: true,
     },
     {
-        id: 'earendel', name: 'Earendel (WHL0137-LS)', abbr: 'Earendel', type: 'Most Distant Star',
-        l: 153.42, b: -68.43, dist: 12_900_000_000,
+        id: 'earendel', name: 'Earendel (WHL0137-LS)', abbr: 'Earendel', type: 'Lensed Star (or Cluster)',
+        ra: '01:37:23.232', dec: '-08:27:52.2', z: 5.926,
+        src: 'Welch et al. 2022, arXiv:2209.14866; redshift Pascale et al. 2025',
+        status: ['disputed', 'One massive star, or a small star cluster: its spectrum fits both'],
         isIntergalactic: true, isCosmicDawn: true,
         temp: 20000, spectral: 'B',
         color: 0xffcc66, glowColor: 0x9966ff, size: 2.4,
-        desc: 'Most distant individual star ever resolved. Discovered by Hubble (2022) and confirmed by JWST (2023). Lensed by the WHL0137-08 galaxy cluster onto a "lensing critical curve" that magnifies it by a factor of thousands. Likely a massive (>50 M☉) hot blue B-type star or close binary in an early host galaxy nicknamed the "Sunrise Arc."',
+        desc: 'Announced in 2022 as the most distant single star ever seen, magnified thousands of times because it sits on the "critical curve" of the galaxy cluster WHL0137-08. A 2025 study found that a compact star cluster fits its JWST spectrum just as well, so the title is open. It lies in the stretched-out galaxy called the Sunrise Arc.',
         props: [
-            ['Type', 'Massive lensed star (B-type)'],
-            ['Distance', '12.90 Gly (light-travel) · ~27.8 Gly comoving'],
-            ['Galactic l / b', '153.42° / −68.43°'],
-            ['Redshift', 'z = 6.2'],
-            ['Universe age at emission', '~900 Myr'],
+            ['Type', 'Massive lensed star, or a star cluster'],
             ['Mass (estimate)', '50–500 M☉ (possible binary)'],
             ['Lensing magnification', '~1,000–40,000×'],
             ['Host', 'Sunrise Arc galaxy'],
             ['Discovery', 'Hubble — Welch et al. 2022; JWST 2023'],
-            ['Notable', 'Most distant individual star ever resolved'],
+            ['Notable', 'Most distant single star, if it is one'],
         ],
     },
 
@@ -4124,17 +4376,16 @@ const CATALOG = [
     // supercluster, void, lqg, compact_group, giant_galaxy).
     {
         id: 'hcb_great_wall', name: 'Hercules–Corona Borealis Great Wall', abbr: 'HCB Great Wall',
-        type: 'Largest Known Structure (~10 Gly)',
-        l: 78.0, b: 79.0, dist: 9_500_000_000,
+        type: 'Largest Claimed Structure (~10 Gly)',
+        ra: '17:00:00', dec: '+27:45:00', z: 1.85,
+        status: ['disputed', 'Traced by a few dozen gamma-ray bursts; a 2023 re-analysis finds the excess weak'],
         isIntergalactic: true, isLargest: true, isStructure: true,
         temp: 0, spectral: 'Structure',
         color: 0x1a3060, glowColor: 0x6688ff, size: 6.5,
-        desc: 'The largest known structure in the observable universe — a filamentary overdensity of long-duration gamma-ray-burst host galaxies stretching ~10 Gly across the Hercules / Corona Borealis sky. Its existence (Horváth, Bagoly & Tóth 2014) tests the cosmological principle: at this scale, the universe is supposed to be smooth, yet here is a coherent feature ~10% the size of the observable universe itself.',
+        desc: 'The largest structure ever claimed — a filamentary overdensity of long-duration gamma-ray-burst host galaxies stretching ~10 Gly across the Hercules / Corona Borealis sky. Its existence (Horváth, Bagoly & Tóth 2014) tests the cosmological principle: at this scale, the universe is supposed to be smooth, yet here is a coherent feature ~10% the size of the observable universe itself.',
         props: [
             ['Type', 'Great Wall / GRB cluster overdensity'],
-            ['Extent', '~10 Gly long (largest known)'],
-            ['Distance to centroid', '~9.5 Gly light-travel'],
-            ['Galactic l / b', '78° / +79° (centroid)'],
+            ['Extent', '~10 Gly long (largest claimed)'],
             ['Redshift range', 'z ≈ 1.6 – 2.1'],
             ['Members', '~19 long GRBs in 1.6 < z < 2.1'],
             ['Discovery', 'Horváth, Bagoly & Tóth 2014'],
@@ -4144,7 +4395,9 @@ const CATALOG = [
     {
         id: 'huge_lqg', name: 'Huge-LQG (Large Quasar Group)', abbr: 'Huge-LQG',
         type: 'Quasar Filament (~4 Gly)',
-        l: 234.0, b: 52.0, dist: 8_950_000_000,
+        ra: 164.156, dec: 14.132, z: 1.27,
+        src: 'Mean of the 73 member quasars, Clowes et al. 2013, arXiv:1211.6256',
+        status: ['disputed', 'Whether 73 quasars this sparse make one structure is argued'],
         isIntergalactic: true, isLargest: true, isStructure: true,
         temp: 0, spectral: 'LQG',
         color: 0x442200, glowColor: 0xffaa55, size: 5.5,
@@ -4152,9 +4405,6 @@ const CATALOG = [
         props: [
             ['Type', 'Large Quasar Group (LQG)'],
             ['Extent', '~4 Gly major axis'],
-            ['Distance to centroid', '~8.95 Gly light-travel'],
-            ['Galactic l / b', '234° / +52° (centroid)'],
-            ['Redshift', 'z ≈ 1.27'],
             ['Member quasars', '73'],
             ['Discovery', 'Clowes et al. 2013 (SDSS DR7Q)'],
             ['Notable', 'Challenges the cosmological homogeneity scale'],
@@ -4163,7 +4413,7 @@ const CATALOG = [
     {
         id: 'sloan_great_wall', name: 'Sloan Great Wall', abbr: 'Sloan Great Wall',
         type: 'Galaxy Filament (~1.4 Gly)',
-        l: 320.0, b: 60.0, dist: 1_000_000_000,
+        l: 320.0, b: 60.0, z: 0.073,
         isIntergalactic: true, isLargest: true, isStructure: true,
         temp: 0, spectral: 'Structure',
         color: 0x223355, glowColor: 0x88aaee, size: 5.0,
@@ -4171,9 +4421,6 @@ const CATALOG = [
         props: [
             ['Type', 'Galaxy filament / wall'],
             ['Extent', '~1.4 Gly long'],
-            ['Distance to centroid', '~1.0 Gly'],
-            ['Galactic l / b', '320° / +60° (centroid)'],
-            ['Redshift', 'z ≈ 0.073'],
             ['Members', 'Multiple superclusters (incl. SCL 111, 126)'],
             ['Discovery', 'Gott et al. 2005 (SDSS Main)'],
         ],
@@ -4181,7 +4428,8 @@ const CATALOG = [
     {
         id: 'saraswati', name: 'Saraswati Supercluster', abbr: 'Saraswati',
         type: 'Massive Supercluster (~600 Mly)',
-        l: 198.0, b: -82.0, dist: 3_350_000_000,
+        ra: 354.41553, dec: 0.27137, z: 0.28,
+        src: 'Its richest cluster, Abell 2631: Bagchi et al. 2017, arXiv:1707.03082',
         isIntergalactic: true, isLargest: true, isStructure: true,
         temp: 0, spectral: 'Supercluster',
         color: 0x402266, glowColor: 0xc080ff, size: 4.8,
@@ -4189,8 +4437,6 @@ const CATALOG = [
         props: [
             ['Type', 'Massive Supercluster'],
             ['Extent', '~600 Mly across'],
-            ['Distance', '~3.35 Gly light-travel (z ≈ 0.28)'],
-            ['Galactic l / b', '198° / −82° (centroid)'],
             ['Mass', '~2 × 10¹⁶ M☉'],
             ['Member clusters', '~43 rich clusters'],
             ['Discovery', 'Bagchi et al. 2017 (SDSS-III)'],
@@ -4219,22 +4465,21 @@ const CATALOG = [
     },
     {
         id: 'bootes_void', name: 'Boötes Void', abbr: 'Boötes Void',
-        type: 'Largest Known Void (~330 Mly)',
-        l: 75.0, b: 60.0, dist: 700_000_000,
+        type: 'Great Void (~600 Mly)',
+        ra: 222.5, dec: 46.0, z: 0.052,
+        src: 'Kirshner et al. 1987',
         isIntergalactic: true, isLargest: true, isStructure: true,
         temp: 0, spectral: 'Void',
         color: 0x080612, glowColor: 0x554477, size: 6.0,
-        desc: 'A roughly spherical region of the universe ~330 Mly across that contains essentially no galaxies — fewer than 60 known where ~10,000 are expected. Discovered serendipitously by Kirshner et al. 1981 in a redshift survey of the constellation Boötes. The largest known void; its existence places strong constraints on the initial power spectrum of cosmic structure.',
+        desc: 'A region about 600 million light-years across with hardly any bright galaxies in it: some 60 known where about 2,000 would be ordinary. Found by Kirshner and colleagues in 1981 in a redshift survey towards Boötes. Larger, shallower voids have been claimed since. It does not push anything: it pulls less than its surroundings do.',
         props: [
             ['Type', 'Cosmic Void'],
-            ['Diameter', '~330 Mly (largest known)'],
-            ['Distance to centre', '~700 Mly'],
-            ['Galactic l / b', '75° / +60° (centre)'],
-            ['Redshift', 'z ≈ 0.05'],
-            ['Galaxies inside', '~60 known (~10,000 expected)'],
+            ['Diameter', '~600 Mly (effective radius 62 h⁻¹ Mpc; ~330 Mly is often quoted)'],
+            ['Galaxies inside', '~60 bright ones known (~2,000 expected)'],
             ['Discovery', 'Kirshner et al. 1981'],
-            ['Notable', 'Largest known low-density region'],
+            ['Notable', 'The first great void ever found'],
         ],
+        link: 'bootes-void.html',
         isCluster: true,
     },
     {
@@ -4279,28 +4524,26 @@ const CATALOG = [
     },
     {
         id: 'ic1101', name: 'IC 1101', abbr: 'IC 1101',
-        type: 'Largest Known Galaxy (~6 Mly)',
-        l: 7.0, b: 50.5, dist: 1_045_000_000,
+        type: 'Largest Known Galaxy (~1.7 Mly)',
+        ra: '15:10:56.10', dec: '+05:44:41.2', z: 0.0778,
+        src: 'Size and stars: Marrero de la Rosa et al. 2026, arXiv:2607.15340',
         isIntergalactic: true, isLargest: true, isStructure: true,
         temp: 4500, spectral: 'cD',
         color: 0xffd09a, glowColor: 0xffe0a0, size: 4.5,
-        desc: 'Among the largest single galaxies known — a supergiant cD elliptical at the centre of the Abell 2029 cluster. Its diffuse stellar envelope spans ~6 million light-years (~50× the Milky Way), although ~75% of that "size" is intracluster light. Hosts a ~4 × 10¹⁰ M☉ central black hole and ~100 trillion stars.',
+        desc: 'The giant at the centre of the cluster Abell 2029. The deepest images yet taken of it (2026) found its edge: 1.7 million light-years across, about 17 Milky Ways, with torn streams further out showing that it is still growing. The 6 million light-years often quoted for it has no measurement behind it. Its central black hole is estimated at tens of billions of Suns.',
         props: [
             ['Type', 'Supergiant cD Elliptical (E / S0)'],
-            ['Diameter', '~6 Mly (incl. ICL halo)'],
-            ['Distance', '~1.045 Gly (320 Mpc)'],
-            ['Galactic l / b', '7.0° / +50.5°'],
-            ['Star count', '~10¹⁴ stars'],
-            ['Mass', '~4 × 10¹⁵ M☉ (with halo)'],
-            ['Central BH', '~4 × 10¹⁰ M☉'],
+            ['Diameter', '~1.7 Mly (520 kpc, edge to edge)'],
+            ['Stars', '3.4 × 10¹² M☉'],
+            ['Central BH', '~4 × 10¹⁰ M☉ (estimate)'],
             ['Cluster', 'BCG of Abell 2029'],
-            ['Notable', 'One of the largest known galaxies'],
+            ['Record', 'Largest known galaxy (as of Dec 2026)'],
         ],
     },
     {
         id: 'stephans_quintet', name: "Stephan's Quintet (HCG 92)", abbr: "Stephan's Quintet",
         type: 'Compact Galaxy Group',
-        l: 96.9, b: -22.2, dist: 280_000_000,
+        ra: '22:35:56.8', dec: '+33:57:56', dist: 290_000_000,
         isIntergalactic: true, isLargest: true, isStructure: true,
         temp: 0, spectral: 'Group',
         color: 0x55aabb, glowColor: 0xaaeeff, size: 3.6,
@@ -4308,7 +4551,6 @@ const CATALOG = [
         props: [
             ['Type', 'Hickson Compact Group (HCG 92)'],
             ['Distance', '~290 Mly (interacting four)'],
-            ['Galactic l / b', '96.9° / −22.2°'],
             ['Members', '5 galaxies (1 foreground at ~39 Mly)'],
             ['Notable feature', 'Galaxy-scale shock wave from NGC 7318B'],
             ['Discovery', 'Édouard Stephan 1877 (Marseille)'],
@@ -4321,6 +4563,7 @@ const CATALOG = [
 // Pre-compute Three.js positions + galactic-center distance
 CATALOG.forEach(s => {
     if (s.isHeader) return;  // sidebar-only separator — no 3D object
+    resolveFar(s);           // ra/dec → l, b; z → distance now
     if (s.isSstar && s.gcOffset) {
         s.pos3 = new THREE.Vector3(...s.gcOffset);
     } else if (s.isGC) {
@@ -4331,7 +4574,7 @@ CATALOG.forEach(s => {
         s.pos3 = starPos(s.l, s.b, s.dist);
     }
     // gcDist: actual astronomical distance from Sgr A*.
-    // Intergalactic pos3 is log-compressed, so use true dist (GC offset is
+    // Intergalactic pos3 is on the far scale, so use true dist (GC offset is
     // negligible at Mly+ scales; actual difference is only ~26,673 ly).
     s.gcDist = s.isIntergalactic ? s.dist : s.pos3.length();
 });
@@ -4404,7 +4647,7 @@ controls.enableDamping = true;
 controls.dampingFactor = isMobile ? 0.10 : 0.06;   // a touch more inertia on touch
 controls.screenSpacePanning = true;
 controls.minDistance = 0.5;
-controls.maxDistance = 1_200_000;   // raised from 900k to give breathing room for cosmic-dawn shell at ~220k
+controls.maxDistance = 2_600_000;   // the farthest galaxies are drawn at ~403k
 controls.zoomSpeed   = isMobile ? 2.0 : 1.4;       // pinch-to-zoom feels sluggish below ~1.8
 controls.rotateSpeed = isMobile ? 0.85 : 1.0;      // a tad gentler so the disk doesn't whip around
 controls.panSpeed    = isMobile ? 0.85 : 1.0;
@@ -4447,11 +4690,11 @@ const ZOOM_PRESETS = {
         label: 'Galaxy', radius: 100000,
     },
     universe: {
-        // High above galactic north pole — see Milky Way + intergalactic objects
-        // Ton 618 appears near galactic north (b=83°); M31 below the plane.
-        pos: new THREE.Vector3(30000, 550000, 80000),
+        // High above the galactic north pole, far enough out that the most
+        // distant galaxies (scene radius ~403k) are inside the frame.
+        pos: new THREE.Vector3(66000, 1_200_000, 175000),
         target: new THREE.Vector3(0, 0, 0),
-        label: 'Universe (log scale)', radius: 600000,
+        label: 'Universe (squeezed scale)', radius: 1_260_000,
     },
     edge_on: {
         // Camera in the disk plane, far from GC, looking through the Milky Way
@@ -4591,6 +4834,15 @@ window.__galaxyMap = {
             return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, z: v.z };
         },
     }),
+    // Far objects as drawn: resolved place, distance and drawing (inert).
+    far: () => CATALOG.filter(s => s.ra != null || s.z != null).map(s => ({
+        id: s.id, l: s.l, b: s.b, z: s.z ?? null, dist: s.dist, exotic: !!s.isExotic,
+        status: s.status ? s.status[0] : null, sprite: EXOTIC_SPRITE_OF[s.id] ?? null,
+        spriteEdge: spriteEdgeAlpha(s.id),
+        sceneR: s.isIntergalactic ? s.pos3.distanceTo(SUN3) : null,
+        alpha: galaxySprites[s.id]?.visible ? galaxySprites[s.id].material.opacity : 0,
+    })),
+    sightlines: () => sightlines.map(s => ({ name: s.name, ids: s.ids, visible: s.line.visible, label: s.lbl.visible })),
     outskirts: () => ({
         halo: galaxyHalo.userData.stars ?? null,
         globulars: { n: globularClusters.geometry.attributes.position.count, ...globularClusters.userData.real },
@@ -4874,6 +5126,10 @@ function computeOrbitDist(s) {
     if (s.isIntergalactic) {
         // For quasars / BH objects: fly close enough to see the disk geometry
         if (s.spectral === 'SMBH') return 45000;
+        // Past ~100 Mly every object is a sprite of about the same size: stand
+        // where it fills a third of the frame. (20 % of the scene distance put
+        // the camera 80,000 units from a 12,000-unit galaxy at the far end.)
+        if (s.isExotic || s.isCosmicDawn || s.dist > 2e9) return s.isLargest ? 52000 : 30000;
         // For galaxies (LMC/SMC/M31/M33/M87): orbit at ~20% of scene distance
         const sceneDist = s.pos3.distanceTo(SUN3);
         return Math.max(12000, sceneDist * 0.20);
@@ -4898,7 +5154,7 @@ function setIgmFocus(s) {
     if (s) {
         document.getElementById('igm-focus-name').textContent = s.abbr || s.name;
         document.getElementById('igm-focus-type').textContent = s.type;
-        document.getElementById('igm-focus-dist').textContent = fmtLy(s.dist) + ' away';
+        document.getElementById('igm-focus-dist').textContent = fmtLy(s.dist) + (s.distFromZ ? ' away now' : ' away');
         bar.style.display = 'flex';
     } else {
         bar.style.display = 'none';
@@ -7240,6 +7496,10 @@ function makeGalaxySpriteCanvas(type, colorHex) {
     const ctx = cv.getContext('2d');
     const { r, g, b } = hexToRgb(colorHex);
 
+    if (EXOTIC_PAINTERS[type]) {
+        EXOTIC_PAINTERS[type](ctx, C, `${r},${g},${b}`);
+        return cv;
+    }
     if (type === 'spiral') {
         // Draw 2 spiral arms + central bulge, tilted for a face-on look
         ctx.save();
@@ -7794,6 +8054,19 @@ function makeGalaxySpriteCanvas(type, colorHex) {
     return cv;
 }
 
+// Strongest alpha on a sprite's border (0-255; test hook): anything visible
+// there draws the sprite as a square.
+function spriteEdgeAlpha(id) {
+    const cv = galaxySprites[id]?.material.map?.image;
+    if (!cv?.getContext) return null;
+    const c = cv.getContext('2d'), n = cv.width;
+    let m = 0;
+    for (const d of [c.getImageData(0, 0, n, 1), c.getImageData(0, n - 1, n, 1),
+        c.getImageData(0, 0, 1, n), c.getImageData(n - 1, 0, 1, n)]) {
+        for (let i = 3; i < d.data.length; i += 4) m = Math.max(m, d.data[i]);
+    }
+    return m;
+}
 function buildGalaxySprite(s, pos) {
     const typeMap = {
         lmc: 'irregular', smc: 'irregular',
@@ -7802,7 +8075,7 @@ function buildGalaxySprite(s, pos) {
         ton618: 'quasar', '3c273': 'quasar', 'apm08279': 'quasar',
         phoenix_cluster: 'galaxy_cluster',
         // Cosmic Dawn (z > 6)
-        mom_z14: 'primordial', hd1: 'primordial',
+        mom_z14: 'primordial',
         jades_z14_0: 'primordial', jades_z14_1: 'primordial', jades_z13_0: 'primordial',
         ghz2: 'primordial', jades_gs_z11_0: 'primordial', gn_z11: 'primordial',
         macs0647_jd: 'primordial', macs1149_jd1: 'primordial',
@@ -7845,7 +8118,7 @@ function buildGalaxySprite(s, pos) {
         gw150914:         'gw_merger',
         gw190521:         'gw_merger',
     };
-    const spriteType = typeMap[s.id] || 'elliptical';
+    const spriteType = EXOTIC_SPRITE_OF[s.id] || typeMap[s.id] || 'elliptical';
     const colorHex = s.glowColor ?? s.color;
     const cv = makeGalaxySpriteCanvas(spriteType, colorHex);
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -7898,7 +8171,10 @@ CATALOG.forEach(s => {
     const geo = starSphereGeo(baseR);
     // Sgr A* + S-star raycasters are invisible — only there to catch clicks.
     // Real visuals come from the IIFE-built volumetrics + WASM-tracked stars.
-    const transparentRaycaster = s.isGC || s.isSstar;
+    // An exotic object's drawing has its own centre (often nothing: RBH-1's is
+    // the middle of a wake), so its body is a click target only as well.
+    const drawnOnly = !!EXOTIC_PAINTERS[EXOTIC_SPRITE_OF[s.id]];
+    const transparentRaycaster = s.isGC || s.isSstar || drawnOnly;
     const mat = new THREE.MeshBasicMaterial({
         color: s.color,
         transparent: transparentRaycaster,
@@ -8200,7 +8476,7 @@ function updateSstarPositions(dt) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  TON 618 — SPECIAL GEOMETRY  (66 billion M☉ — most massive known BH)
+//  TON 618 — SPECIAL GEOMETRY  (~40 billion M☉)
 //
 //  Architecture (all units = scene units; orbit distance ≈ 45,000):
 //    • Black drop shadow sphere   r=2200  (blacks out background behind EH)
@@ -9664,8 +9940,9 @@ function nebulaCloud(seed, parts, { alpha = 0.07, maxPx = 220 } = {}) {
 })();
 
 // ══════════════════════════════════════════════════════════════════════════
-//  M31 COLLISION TRAJECTORY
-//  Andromeda is approaching at ~110 km/s; merger in ~4.5 Gyr.
+//  M31 APPROACH — the head-on case
+//  Andromeda is approaching at ~110 km/s. A merger within 10 Gyr is about an
+//  even bet (Sawala et al. 2025), so the last two marks carry a question mark.
 //  We trace its path in log-compressed scene space with:
 //    • Dashed approach line (M31 current → merger region near GC)
 //    • Ghost markers at each Gyr mark with time labels
@@ -9683,8 +9960,8 @@ const m31TrajObjects = [];  // toggled in animate loop
         ['T+2 Gyr',               1_805_000],
         ['T+3 Gyr',               1_439_000],
         ['T+4 Gyr',               1_073_000],
-        ['T+4.5 Gyr  1st pass',     800_000],
-        ['T+6 Gyr  Merger',          60_000],
+        ['T+4.5 Gyr  near pass?',   800_000],
+        ['T+6 Gyr  merger? (~50 %)', 60_000],
     ];
 
     // Same direction cosines as M31's galactic coords
@@ -9829,23 +10106,24 @@ const universeGuides = [];   // mesh objects toggled by camera distance
     // Three nested cosmic shells. Radii match mapDistToScene() for:
     //   Local Group       : 5 Mly      → ~117 k
     //   Laniakea SC       : 260 Mly    → ~169 k
-    //   Cosmic Dawn shell : 13.5 Gly   → ~220 k
+    //   Cosmic Dawn       : z = 6, 27.5 Gly away now → ~362 k
     makeShellRing(mapDistToScene(5_000_000),    0x335577, 0.22,
                   'Local Group  (~5 Mly radius)',          'rgba(140,180,230,0.55)',  900);
     makeShellRing(mapDistToScene(260_000_000),  0x6644aa, 0.22,
                   'Laniakea Supercluster  (~260 Mly)',     'rgba(180,140,230,0.55)',  1200);
-    makeShellRing(mapDistToScene(13_500_000_000), 0x884422, 0.30,
-                  'Cosmic Dawn shell  (z > 6,  ~13 Gly)',  'rgba(255,120,80,0.65)',   1500);
+    makeShellRing(mapDistToScene(27_500_000_000), 0x884422, 0.30,
+                  'Cosmic Dawn begins  (z = 6,  27.5 Gly)',  'rgba(255,120,80,0.65)',   1500);
 
-    // ── Cosmic-web background — sparse point cloud filling the log-compressed
-    // shell so the universe view doesn't feel completely empty between markers.
+    // ── Background specks. RANDOM, not data: they only give the empty volume
+    // some depth. (The real galaxy web needs its own linear view: see
+    // UNIVERSE_MAP_PLAN.md phase 3. Never describe these as galaxies.)
     const N = Math.round(1400 * lodScale);
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
-        // Sample log-uniform radius from 80k → 230k scene units (Local Group → CMB)
+        // Radius from 80k to 410k scene units (Local Group → the farthest galaxies)
         const u = Math.random();
-        const sceneR = 80000 + Math.pow(u, 0.6) * 150000;
+        const sceneR = 80000 + Math.pow(u, 0.6) * 330000;
         // Random direction on sphere
         const theta = Math.random() * Math.PI * 2;
         const phi   = Math.acos(2 * Math.random() - 1);
@@ -9853,7 +10131,7 @@ const universeGuides = [];   // mesh objects toggled by camera distance
         pos[i*3+1] = sceneR * Math.cos(phi) * 0.55;   // flatten slightly toward galactic plane
         pos[i*3+2] = sceneR * Math.sin(phi) * Math.sin(theta);
         // Tinted toward cosmic-web red (the deeper, the redder)
-        const t = (sceneR - 80000) / 150000;
+        const t = (sceneR - 80000) / 330000;
         col[i*3]   = 0.35 + t * 0.40;
         col[i*3+1] = 0.20 + (1 - t) * 0.18;
         col[i*3+2] = 0.30 + (1 - t) * 0.20;
@@ -9870,6 +10148,51 @@ const universeGuides = [];   // mesh objects toggled by camera distance
     web.visible = false;
     scene.add(web);
     universeGuides.push(web);
+})();
+
+// ══════════════════════════════════════════════════════════════════════════
+//  DEEP-FIELD SIGHTLINES
+//  The record objects come from a handful of tiny, deeply photographed patches
+//  of sky, so several share one line of sight and sit billions of light-years
+//  apart along it. One thin line per patch with two or more catalogue objects
+//  (sharedSightlines, js/galaxy-far.js), from 1 Gly to the farthest of them.
+// ══════════════════════════════════════════════════════════════════════════
+const sightlines = [];   // [{ line, lbl, ids, name }]
+let sightlinesEnabled = true;
+(function buildSightlines() {
+    for (const f of sharedSightlines(CATALOG)) {
+        const line = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(
+                [1e9, f.farLy].map(d => intergalacticPos(f.l, f.b, d))),
+            new THREE.LineBasicMaterial({
+                color: 0x66d9ff, transparent: true, opacity: 0.34,
+                depthWrite: false, blending: THREE.AdditiveBlending,
+            }));
+        line.visible = false;
+        scene.add(line);
+
+        const cv = document.createElement('canvas');
+        cv.width = 640; cv.height = 96;
+        const cx = cv.getContext('2d');
+        cx.textAlign = 'center';
+        cx.font = 'bold 34px Segoe UI, sans-serif';
+        cx.fillStyle = 'rgba(150,225,255,0.92)';
+        cx.fillText(f.name, 320, 42);
+        let tw = cx.measureText(f.name).width;
+        const line2 = `${f.ids.length} objects on one line of sight`;
+        cx.font = '26px Segoe UI, sans-serif';
+        cx.fillStyle = 'rgba(130,185,215,0.80)';
+        cx.fillText(line2, 320, 78);
+        tw = Math.max(tw, cx.measureText(line2).width);
+        const lbl = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false,
+        }));
+        lbl.position.copy(intergalacticPos(f.l, f.b, f.farLy + 5e9));
+        lbl.userData.fracW = Math.min(1, (tw + 12) / 640);
+        lbl.visible = false;
+        scene.add(lbl);
+        sightlines.push({ line, lbl, ids: f.ids, name: f.name });
+    }
 })();
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -9893,6 +10216,8 @@ const decadeGuides = [];   // [{ring, lbl, sceneR}, ...]
         { d:      100_000_000, label: '100 Mly' },
         { d:    1_000_000_000, label: '1 Gly'   },
         { d:   10_000_000_000, label: '10 Gly'  },
+        { d:   20_000_000_000, label: '20 Gly'  },
+        { d:   30_000_000_000, label: '30 Gly'  },
     ];
     decades.forEach(({ d, label }) => {
         const sceneR = mapDistToScene(d);
@@ -10175,11 +10500,9 @@ function selectStar(id, doFly = false) {
     ] : s.isIntergalactic ? [
         ['Galactic l (longitude)', s.l.toFixed(4) + '°'],
         ['Galactic b (latitude)',  s.b.toFixed(4) + '°'],
-        ['Distance from Sun', fmtDist(s.dist)],
-        ['Distance from GC',  fmtDist(s.gcDist)],
-        ['Scene radius (from Sun)', fmtLy(mapDistToScene(s.dist))],
-        ['Display compression', fmtCompression(s.dist, mapDistToScene(s.dist)) + '  (real : displayed)'],
-        ['⚠ Scale note', 'Direction (l, b) is exact; radial distance is log-compressed beyond 60 kly'],
+        ...(s.distFromZ ? [] : [['Distance from Sun', fmtDist(s.dist)]]),
+        ['Drawn at', `${fmtCompression(s.dist, mapDistToScene(s.dist))} (real : displayed). Direction is exact; the radius is logarithmic from 60 kly to 2 Gly, linear beyond`],
+        ...(s.isExotic ? [['Picture', 'A drawing of what kind of thing it is, not an image of it']] : []),
     ] : [
         ['Galactic l (longitude)', s.l.toFixed(4) + '°'],
         ['Galactic b (latitude)',  s.b.toFixed(4) + '°'],
@@ -10187,7 +10510,10 @@ function selectStar(id, doFly = false) {
         ['Distance from GC',  fmtDist(s.gcDist)],
         ['Scene coords (ly)',  `(${s.pos3.x.toFixed(1)}, ${s.pos3.y.toFixed(1)}, ${s.pos3.z.toFixed(1)})`],
     ];
-    const allProps = [...coordRows, ...s.props];
+    // Far objects lead with where, when and how sure (js/galaxy-far.js); the
+    // map's own coordinates and scale notes go last.
+    const far = farRows(s);
+    const allProps = far.length ? [...far, ...s.props, ...coordRows] : [...coordRows, ...s.props];
 
     // ── Sidebar info panel (summary surface) ─────────────────────
     const sidebarRowsHtml = allProps.map(([k, v]) =>
@@ -10218,7 +10544,9 @@ function selectStar(id, doFly = false) {
     document.getElementById('op-body').innerHTML = `
         <div class="op-hero">
             <div class="op-name">${escHtml(s.name)}</div>
-            <span class="op-type">${escHtml(s.type)}</span>
+            <span class="op-type">${escHtml(s.type)}</span>${s.status ? `
+            <span class="op-status" style="color:${FAR_STATUS[s.status[0]].color}"
+                  title="${escHtml(s.status[1])}">${FAR_STATUS[s.status[0]].label}</span>` : ''}
         </div>
         <div class="op-desc">${escHtml(s.desc)}</div>
         <div class="op-stats">${profileRowsHtml}</div>
@@ -10343,6 +10671,9 @@ orbitFields['stp-speed'].addEventListener('input', e => {
 });
 document.getElementById('tog-masers').addEventListener('change', e => {
     armSources.visible = e.target.checked;
+});
+document.getElementById('tog-sightlines').addEventListener('change', e => {
+    sightlinesEnabled = e.target.checked;
 });
 // These three had a checkbox and no handler until 2026-12-24.
 document.getElementById('tog-fermi').addEventListener('change', e => {
@@ -10617,21 +10948,20 @@ function updateCoordDisplay() {
     document.getElementById('cd-dgc').textContent = fmtLy(camera.position.length()) + ' from GC';
 
     // ── HUD "View radius" — inverse-mapped real distance ─────────────────
-    // The camera sits in scene space; objects beyond 60 kly are log-compressed
+    // The camera sits in scene space; radii beyond 60 kly are squeezed
     // by mapDistToScene().  Inverting that gives the user the *real* distance
     // they're looking at (e.g. cam at scene-distance 200k from Sun corresponds
-    // to ~7 Gly real distance into the cosmos).  Capped at the cosmic-dawn
-    // shell — beyond ~13.5 Gly we're outside the observable universe.
+    // to ~2.7 Gly out).  Capped at the particle horizon: nothing farther than
+    // that can be seen from here at all.
     const camFromSun = camera.position.distanceTo(SUN3);
-    const COSMIC_HORIZON = 13_500_000_000;
     let viewLabel;
     if (camFromSun <= SCALE_BREAK) {
         // Linear region: scene units = ly, no remapping needed
         viewLabel = fmtLy(camFromSun);
     } else {
         const realDist = inverseMapDistToScene(camFromSun);
-        if (realDist >= COSMIC_HORIZON) {
-            viewLabel = '≥ 13.5 Gly  (beyond cosmic horizon)';
+        if (realDist >= PARTICLE_HORIZON_GLY * 1e9) {
+            viewLabel = `≥ ${PARTICLE_HORIZON_GLY.toFixed(1)} Gly  (past the horizon)`;
         } else {
             viewLabel = fmtLy(realDist);
         }
@@ -10765,15 +11095,12 @@ function updateLabelScales() {
             }
         }
 
-        // ── Cosmic-dawn LOD override ─────────────────────────────────
-        // z>6 objects sit in a ~3k-unit shell at scene-radius ~220k. They
-        // would smear into a single bright blob without active LOD control.
-        //   • Hidden entirely below universe-zoom (camDist < 100k) — they're
-        //     too far away to be physically sensible at galactic scale.
-        //   • Sprite size capped so neighbouring objects in the shell remain
-        //     visually distinct rather than overlapping into one disk.
-        //   • Labels suppressed unless deeply zoomed out OR closely approached.
-        if (s.isCosmicDawn) {
+        // ── Far-object LOD (cosmic dawn + exotica) ───────────────────
+        //   • Hidden below universe zoom (camDist < 88k): too far away to be
+        //     sensible at galactic scale, and they would clutter the sky there.
+        //   • Sprite size capped, so neighbours stay distinct.
+        //   • Labels only when zoomed out, or close to the object.
+        if (s.isCosmicDawn || s.isExotic) {
             const camToObj   = camera.position.distanceTo(s.pos3);
             // Faded, not switched (see fadeObject): the shell used to appear
             // in one frame at 100 kly and its labels at 180 kly.
@@ -10782,13 +11109,13 @@ function updateLabelScales() {
             const labelA  = Math.max(ramp(camDist, 160_000, 205_000), closeA);
             const visible = bodyA > 0.004;
             if (mesh)  mesh.visible = bodyA > 0.5;      // the picking sphere
-            fadeObject(glow, bodyA);
+            // The halo is a beacon from afar; close up it would sit on top of
+            // an exotic object's drawing.
+            fadeObject(glow, EXOTIC_PAINTERS[EXOTIC_SPRITE_OF[s.id]] ? bodyA * (1 - closeA) : bodyA);
             fadeObject(gxSpr, bodyA);
             if (lbl) lbl.userData.ruleA = labelA;
 
-            // Cap sprite size at 13k scene units so the now-sixteen cosmic-dawn
-            // sprites don't merge at universe zoom (average radial separation
-            // between adjacent shell members is ~25 units).
+            // Cap sprite size at 13k scene units so neighbours do not merge.
             if (gxSpr && visible) {
                 const cur = gxSpr.scale.x;
                 if (cur > 13_000) gxSpr.scale.setScalar(13_000);
@@ -10803,9 +11130,8 @@ function updateLabelScales() {
 
         // ── Largest-structure LOD override ────────────────────────────
         // The Top-10 largest structures span ~150 Mly (Stephan's Quintet) up
-        // to ~9.5 Gly (HCB Great Wall) and so live in the same log-compressed
-        // shell as the cosmic-dawn objects. Visible only in universe view or
-        // when the camera is within ~80k of the object itself.
+        // to ~17 Gly (HCB Great Wall). Visible only in universe view or when
+        // the camera is within ~80k of the object itself.
         if (s.isLargest) {
             const camToObj  = camera.position.distanceTo(s.pos3);
             const closeA  = 1 - ramp(camToObj, 72_000, 88_000);
@@ -11124,6 +11450,18 @@ function animate() {
         fadeObject(lbl, a);
     });
 
+    // ── Deep-field sightlines — universe view only. Labels are a fixed 11 px
+    //    title at any distance and give way to the objects' own names.
+    {
+        const a = sightlinesEnabled ? ramp(camDistFromOrigin, 230000, 330000) : 0;
+        for (const s of sightlines) {
+            fadeObject(s.line, a);
+            const wpp = camera.position.distanceTo(s.lbl.position) * _lblWppK;
+            s.lbl.scale.set(640 * 0.33 * wpp, 96 * 0.33 * wpp, 1);
+            declutterNameSprite(s.lbl, orbitFields['tog-labels'].checked ? a : 0, s.lbl.userData.fracW, 0.86);
+        }
+    }
+
     // ── Constellation lines + labels — local-sky feature, fade in/out by
     //    distance from the Sun.  Visible from ~5 ly out (after leaving the
     //    GC zoom) and fade out as the camera leaves the solar neighbourhood.
@@ -11381,9 +11719,7 @@ function updateShowpieces(t, camDistFromOrigin) {
 camera.position.copy(ZOOM_PRESETS.galaxy.pos);
 controls.target.copy(ZOOM_PRESETS.galaxy.target);
 controls.update();
-// Mark galaxy button active
-document.getElementById('zoom-galaxy').classList.add('active');
-document.getElementById('zoom-local').classList.remove('active');
+// (The Galaxy button is lit in the markup; a ?focus= flight un-lights it.)
 // hud-view will be populated by updateCoordDisplay() on the first animate frame
 
 // ── Solar System cross-scale navigation ───────────────────────────────────────
@@ -11513,7 +11849,8 @@ document.getElementById('zoom-solar-system').addEventListener('click', () => nav
         {
             id: 'black_holes', icon: '⚫', name: 'Top 10 Largest Black Holes',
             ids: [
-                'ton618',          // ~40–66 billion M☉
+                'ton618',          // ~40 billion M☉
+                'cosmic_horseshoe',// ~36 billion M☉ (measured by gravity)
                 'apm08279',        // ~23 billion M☉
                 'ngc4889',         // ~21 billion M☉
                 'oj287',           // ~18 billion M☉ (binary SMBH)
@@ -11521,7 +11858,6 @@ document.getElementById('zoom-solar-system').addEventListener('click', () => nav
                 'phoenix_cluster', // ~10 billion M☉
                 'm87',             // ~6.5 billion M☉
                 'j0313_1806',      // ~1.6 billion M☉ (z ≈ 7.6)
-                'ulas_j1342',      // ~800 million M☉
                 'sgr_a',           // ~4 million M☉ (our own SMBH)
             ],
         },
@@ -11571,16 +11907,28 @@ document.getElementById('zoom-solar-system').addEventListener('click', () => nav
             ids: [
                 '3c273', 'ton618', 'apm08279', 'j0529_4351', 'oj287',
                 'txs0506', 'm87', 'phoenix_cluster', 'cen_a', 'ngc6240',
-                'j0313_1806', 'ulas_j1342',
+                'dun_aonghasa', 'j0313_1806', 'ulas_j1342',
             ],
         },
         {
-            id: 'cosmic_dawn', icon: '🌠', name: 'Cosmic Dawn (z > 6)',
+            id: 'exotica', icon: '🌀', name: 'Exotica: strange and far',
             ids: [
-                'mom_z14', 'jades_z14_0', 'jades_z14_1', 'hd1', 'jades_z13_0',
-                'ghz2', 'jades_gs_z11_0', 'gn_z11', 'macs0647_jd',
-                'macs1149_jd1', 'egsy8p7', 'grb090423', 'j0313_1806',
-                'ulas_j1342', 'gn_108036', 'earendel',
+                'mom_bh_star', 'abell2744_qso1', 'rbh1', 'infinity_galaxy',
+                'dun_aonghasa', 'sn_eos', 'frb_20240304b', 'at2022cmc',
+                'porphyrion', 'orc1', 'cosmic_horseshoe', 'grb_250702b',
+                'the_cliff', 'uhz1', 'capers_lrd_z9', 'alcyoneus',
+                'frb_20180916b', 'ansky', 'hlx1', 'gw170817',
+            ],
+        },
+        {
+            // Farthest first.
+            id: 'cosmic_dawn', icon: '🌠', name: 'Cosmic Dawn (z ≳ 6)',
+            ids: [
+                'mom_z14', 'jades_z14_0', 'jades_z14_1', 'jades_z13_0',
+                'ghz2', 'jades_gs_z11_0', 'gn_z11', 'macs0647_jd', 'uhz1',
+                'capers_lrd_z9', 'macs1149_jd1', 'egsy8p7', 'grb090423',
+                'dun_aonghasa', 'mom_bh_star', 'j0313_1806', 'ulas_j1342',
+                'gn_108036', 'abell2744_qso1', 'earendel',
             ],
         },
         {

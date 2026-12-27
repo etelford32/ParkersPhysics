@@ -373,6 +373,57 @@ test('view presets fly to their framing and mark the active button', async ({ pa
     }
 });
 
+test('far objects: every exotic is listed, drawn at the Universe view and hidden inside the galaxy', async ({ page }) => {
+    await loadMap(page);
+    const far = () => page.evaluate(() => window.__galaxyMap.far());
+    const exotic = (await far()).filter(f => f.exotic);
+    expect(exotic.length).toBeGreaterThanOrEqual(20);
+    // Anything visible on a sprite's border draws it as a square.
+    expect(exotic.filter(f => !(f.spriteEdge <= 8)).map(f => f.id), 'drawings that touch their edge').toEqual([]);
+
+    await press(page, '#zoom-galaxy');
+    await settled(page);
+    await expect.poll(async () => (await far()).filter(f => f.exotic && f.alpha > 0.1).length, { timeout: 15000 }).toBe(0);
+    await press(page, '#zoom-universe');
+    await settled(page);
+    await expect.poll(async () => (await far()).filter(f => f.exotic && f.alpha < 0.9).map(f => f.id), { timeout: 15000 }).toEqual([]);
+
+    // Every one is inside the window at that view, and the far end has room:
+    // until 2026-12-27 z = 6 and z = 14 were 600 units apart, 1/20 of a sprite.
+    const box = page.viewportSize();
+    const at = await page.evaluate(ids => ids.map(id => [id, window.__galaxyMap.screenOf(id)]), (await far()).filter(f => f.z).map(f => f.id));
+    expect(at.filter(([, p]) => p.x < 0 || p.y < 0 || p.x > box.width || p.y > box.height).map(([id]) => id), 'off screen').toEqual([]);
+    const r = Object.fromEntries((await far()).map(f => [f.id, f.sceneR]));
+    expect(r.mom_z14 - r.earendel).toBeGreaterThan(2.5 * 13000);
+
+    // The deep-field lines belong to this view and obey their switch.
+    const lines = () => page.evaluate(() => window.__galaxyMap.sightlines().filter(s => s.visible).length);
+    expect(await lines()).toBeGreaterThanOrEqual(4);
+    await press(page, '#tog-sightlines');
+    await expect.poll(lines).toBe(0);
+    await press(page, '#tog-sightlines');
+    await expect.poll(lines).toBeGreaterThanOrEqual(4);
+});
+
+test('far objects: the card says where, when, how sure and who measured it', async ({ page }) => {
+    await loadMap(page);
+    const card = async (id) => {
+        await press(page, '#li-' + id);
+        await expect(page.locator('#object-profile')).toHaveClass(/visible/);
+        return (await page.locator('#object-profile').innerText()).replace(/\s+/g, ' ');
+    };
+    const quasar = await card('dun_aonghasa');
+    for (const s of ['Confirmed', 'Where it is now', '29.9 billion light-years', 'Its light travelled', '13.16 billion years',
+        'would never arrive', 'z = 8.129', 'arXiv:2611.31385', 'A drawing of what kind of thing it is']) expect(quasar).toContain(s);
+    expect(await card('rbh1')).toMatch(/Candidate.*light sent today would get there/);
+    expect(await card('hcb_great_wall')).toContain('Disputed');
+    expect(await card('gw150914')).toContain('not a measured place');
+    // An ordinary star keeps the ordinary card.
+    const sirius = await card('sirius');
+    expect(sirius).not.toContain('Where it is now');
+    expect(sirius).toContain('Distance from Sun');
+});
+
 test('disc light: on at galaxy scale, faded out among single stars, and it obeys the Galaxy switch', async ({ page }) => {
     const errors = watchErrors(page);
     await loadMap(page);
@@ -639,8 +690,11 @@ test('deep link ?focus=<id> selects and flies; an unknown id leaves the default 
     await expect(page.locator('#object-profile')).toHaveClass(/visible/);
     await settled(page);
     expect(dist((await state(page)).target, b.pos)).toBeLessThan(1e-3);
+    // Was broken until 2026-12-27: boot re-lit "Galaxy" after the flight began.
+    await expect(page.locator('#zoom-bar button.active')).toHaveCount(0);
 
     await loadMap(page, { url: '/galactic-map.html?focus=__no_such_object' });
+    await expect(page.locator('#zoom-galaxy')).toHaveClass(/active/);
     expect(await state(page)).toMatchObject({ selectedId: null, currentZoom: 'galaxy' });
     await expect(page.locator('#hud-name')).toHaveText('—');
 });
