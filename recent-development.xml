@@ -19,6 +19,16 @@
     </image>
 
     <item>
+      <title>Chicxulub: the impact comes first, with the whole planet beside it</title>
+      <link>https://parkersphysics.com/recent-development.html#chicxulub-view-first</link>
+      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-view-first</guid>
+      <pubDate>Sun, 27 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Improvement</category>
+      <category>Earth</category>
+      <description>&lt;p&gt;The Chicxulub page now opens on the 3-D view, with the same moment seen from far away next to it. The long explanations are folded away until you want them.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;While you watch the crater open, a small globe beside it shows the shaking, the falling rock and the tsunami spreading round the planet. Drag it to turn it; press it to swap the two views.&lt;/li&gt;&lt;li&gt;The globe stays with you in “Stand there”, with a mark where you are standing, so you can see what is on its way to you.&lt;/li&gt;&lt;li&gt;Everything you need to run it now fits on one screen, and on a phone the picture comes straight after the title.&lt;/li&gt;&lt;li&gt;The page went from 24 screens to 12. Nothing was removed: 40 explanations and deeper charts each wait behind one line that says what is in them.&lt;/li&gt;&lt;li&gt;Fixed: seen from more than 100 km up, dotted lines ran along the horizon. Rounding at the top of the air left some pixels with no sky.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
+    </item>
+
+    <item>
       <title>Chicxulub: stand on the ground and live through the impact</title>
       <link>https://parkersphysics.com/recent-development.html#chicxulub-stand-there</link>
       <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-stand-there</guid>
@@ -506,16 +516,6 @@
       <category>Improvement</category>
       <category>Earth</category>
       <description>&lt;p&gt;A new step on the Chicxulub page follows the impact through the air. The rock crossed the atmosphere in about six seconds and hardly slowed, but it left a tunnel of superheated air behind it; on the stage the vapour plume now vents back up that tunnel, and a veil of dust spreads over the planet with the falling debris.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;How much air could the impact throw into space? At most the air above the horizon at the impact point, about 0.07 % of the atmosphere, and throwing all of it off would have taken a third of the impact&amp;#39;s energy. The atmosphere was not stripped.&lt;/li&gt;&lt;li&gt;About 8 % of the rock blasted out was thrown above 100 km, and a fraction of a percent faster than escape speed.&lt;/li&gt;&lt;li&gt;The fine dust: each grain size is followed as it falls through the stratosphere. Falling alone keeps the world dark for about 2 years, which matches a published climate model without being tuned to it. The amount of dust barely matters; the finest grains set how long it lasts.&lt;/li&gt;&lt;li&gt;Where it disagrees, the page says so: falling alone clears the sky in about 2 years, while the climate model kept dust up for about 15. Mixing and sunlight lofting the dark grains are not modelled.&lt;/li&gt;&lt;li&gt;The plume&amp;#39;s speed and shape and the veil&amp;#39;s look are drawn to read, not computed; the page marks which numbers are which.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
-    </item>
-
-    <item>
-      <title>Chicxulub: the sea floor slopes, and the sea pours over the drowned rim</title>
-      <link>https://parkersphysics.com/recent-development.html#chicxulub-sea-floor-slope</link>
-      <guid isPermaLink="true">https://parkersphysics.com/recent-development.html#chicxulub-sea-floor-slope</guid>
-      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
-      <category>Improvement</category>
-      <category>Earth</category>
-      <description>&lt;p&gt;The sea floor under Chicxulub sloped: shallow to the south-west, more than a kilometre deeper to the north-east. The stage now draws that slope, and it changed the story: on that floor about half the crater rim sits under the sea, so the water pours back in over the whole drowned north-east rim, not only through the breach.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;The slope runs through the three water depths in the evidence table: 0.1 km, 1 km at the crater, 2 km. Its exact shape is drawn, not measured, and the page says so.&lt;/li&gt;&lt;li&gt;Every stretch of rim below the sea passes water like a weir. The breach is still the lowest point, but even with it closed the crater fills, just more slowly.&lt;/li&gt;&lt;li&gt;Watch a white-fronted sheet of water race across the empty crater floor from the north-east in a few minutes, at the speed of a breaking dam.&lt;/li&gt;&lt;li&gt;Measured, not tuned: 90 m of water over the peak ring after about 16 minutes, and the crater full about 2.5 hours after the water starts pouring in. Both fit the drill cores.&lt;/li&gt;&lt;li&gt;Fixed: a faint dark line across the water, from the planet&amp;#39;s grid lines.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;&lt;a href=&quot;https://parkersphysics.com/chicxulub.html&quot;&gt;Open Chicxulub, Backwards&lt;/a&gt;&lt;/p&gt;</description>
     </item>
 
   </channel>

@@ -27,7 +27,7 @@
 #                   (js/plate-history/rotations.js) on its Cao 2023 file.
 #
 # The browser gates (tests/chicxulub-page.spec.js, tests/chicxulub-stand.spec.js,
-# tests/deep-time-earth.spec.js)
+# tests/chicxulub-layout.spec.js, tests/deep-time-earth.spec.js)
 # are not run here.
 name: chicxulub-kernels
 

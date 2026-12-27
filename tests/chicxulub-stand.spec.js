@@ -31,11 +31,14 @@ test('step onto the ground at Tanis and back: the page lends its canvas, slider 
     await page.evaluate(() => window.__chicxulub.setStageTime(200));
     const before = await page.evaluate(() => ({ slider: document.getElementById('chx-time').value, note: document.getElementById('chx-stage-note').textContent }));
     await expect(page.locator('#chx-stand-bar')).toBeHidden(); await expect(page.locator('#chx-view')).toBeVisible();
-    await page.click('#chx-hero-stand'); await standing(page);                                                              // the button at the top of the page
+    await page.click('#chx-stand'); await standing(page);
     await expect(page.locator('#chx-stand-card')).toBeVisible(); await expect(page.locator('#chx-stand-card h3')).toHaveText('Stand at Tanis');
     await expect(page.locator('#chx-view')).toBeHidden(); await expect(page.locator('#chx-clock-marks')).toBeHidden(); await expect(page.locator('#chx-stand-bar')).toBeVisible();
     // the words are the kernel's events, one mark each
     const w = await page.evaluate(() => { const c = window.__chicxulub, s = c.stand; return { ids: s.wit.events.map((e) => e.id), marks: [...document.querySelectorAll('#chx-stand-marks button')].map((b) => b.dataset.ev), check: document.getElementById('chx-stand-check').textContent, audio: s.state.sound.audio, url: location.search }; });
+    // the far view stays beside the ground, turned so that the reader and the impact both show, and marks the reader
+    const far = await page.evaluate(() => window.__chicxulub.stage.overview); expect(far.shows).toBe('planet'); expect(far.you.facing).toBeGreaterThan(0.5); expect(far.impact.facing).toBeGreaterThan(0.5); expect(far.you.y).toBeLessThan(far.impact.y);      // Tanis is north of it
+    await expect(page.locator('#chx-over-key')).toContainText('you'); await expect(page.locator('#chx-over-swap')).toBeHidden();
     // the buttons, the picture, the slider and its marks are on one laptop screen
     const fit = await page.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return r('#chx-stand-marks').bottom - r('#chx-play').top; }); expect(fit).toBeLessThan(720 - 50);
     expect(w.marks).toEqual(w.ids); expect(w.url).toContain('stand=tanis'); expect(w.audio).toBe('none');                    // no sound engine until it is asked for
@@ -58,6 +61,7 @@ test('step onto the ground at Tanis and back: the page lends its canvas, slider 
     await page.click('#chx-stand');
     const after = await page.evaluate(() => ({ slider: document.getElementById('chx-time').value, note: document.getElementById('chx-stage-note').textContent, t: window.__chicxulub.state.W.t, url: location.search }));
     expect(after.slider).toBe(before.slider); expect(after.t).toBeCloseTo(200, 6); expect(after.url).toBe('');
+    expect(await page.evaluate(() => window.__chicxulub.stage.overview.you)).toBe(null);
     await expect(page.locator('#chx-stand-bar')).toBeHidden(); await expect(page.locator('#chx-view')).toBeVisible(); await expect(page.locator('#chx-stage-phase b')).not.toHaveText(at.title);
     await page.click('#chx-view button[data-v=planet]');                                                                    // its own cameras answer again
     expect(errors).toEqual([]);
@@ -97,6 +101,8 @@ test('the Gulf shore at night: a second sun over the sea, and then the sea', asy
     await page.evaluate(() => window.__chicxulub.setStageTime(6000));
     expect(await page.evaluate(() => window.__chicxulub.stand.state.view.under)).toBe(true);
     expect(await page.locator('#chx-stage-kv').innerText()).toContain('you are under it');
+    // the far view runs on the ground's clock: the tsunami is on it
+    expect(await page.evaluate(() => window.__chicxulub.stage.state.t)).toBe(6000); await expect(page.locator('#chx-over-key')).toContainText('tsunami');
     // choosing another place starts that place's story, and only what can happen there
     await page.click('#chx-stand-place button[data-v=deccan]');
     const s = await page.evaluate(() => { const c = window.__chicxulub; return { place: c.stand.state.place, hour: c.stand.state.hour, t: c.state.W.t, ids: c.stand.wit.events.map((e) => e.id), url: location.search }; });

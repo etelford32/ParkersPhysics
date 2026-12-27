@@ -266,6 +266,30 @@ stretching up the wall; the grid's winding makes "up" its BACK face, so the wate
 drew it black). No slider mark for the flooding: the stretch after "crater formed" is already full (measured).
 NOT modelled: seiches, overflow back out, sediment.
 
+### AB. The 3-D view first, both scales at once, and the text folded — *built 2026-12-27*
+
+Asked for by the owner (step 3 of the 2026-12-27 review, and "show that view zoomed out as well").
+
+- **First screen**: title, buttons, the 3-D view, the far view beside it with the numbers under it, the timeline, the slider and its
+  marks — all of it on one screen at 1440×900 and 1280×720 (gated). The introduction and the tiles come after. On anything narrower
+  than 1000 px the picture is first, the far view sits in its corner, then the slider, then the buttons.
+- **The far view** (`stage.js` `setOverview`): the SAME scene through a second camera, drawn into a corner of the stage's own canvas,
+  copied to a small 2-D canvas, then drawn over. One scene, one clock, one WebGL context. It shows the whole planet, north up; when
+  the large view is itself the planet it shows the crater instead. It turns under a drag; a press swaps the two. It also runs beside
+  "Stand there", where it marks the reader (`setYou`) and turns so that the reader and the impact are both on the side that shows.
+  Everything that depends on the camera is set by ONE function, `lookThrough(cam, distance, px)`, just before each draw. Labels are on
+  layer 1 (large view only), the two markers on layer 2.
+- **The planet preset** now frames the whole globe whatever the shape of the picture (`globePose`); it used to fill 27 % of the width
+  and run off the bottom. From far out the near plane stands well off the camera, which ended the depth speckle on the coastlines.
+- **Folds** (`.chx-more`, native `<details>`): 44 of them, 4 for "Stand there"; 13,500 words → about 3,500 in sight, 24 screens → 12 (56 → 18 on a phone). What must not be
+  hidden stays in sight as one line under the view: what is computed, what is borrowed (with the Collins et al. credit) and what is
+  sketched. A link to anything inside a fold opens it (`openTo`). Charts are drawn whether or not their fold is open.
+- **A bug found on the way, in the shared `js/earth-sky.js`**: with the camera above 100 km the sky march starts ON the top of the
+  air, and in 32-bit numbers "the next crossing" answered "here" for a good part of the pixels, which then had no sky: dotted lines
+  along the horizon on every device. `esRaySphereFar` asks for the far crossing (gated in `tests/earth-sky.mjs` §5b with the old rule
+  as the control). Views from inside the air are unchanged.
+- **Marks** (`js/chicxulub/marks.js`, PURE): both clocks place their labels by how wide the words are; one with no room keeps its tick.
+
 ### AA. Stand there: the view from the ground — *built 2026-12-27*
 
 Asked for by the owner (step 2 of the 2026-12-27 review: no human viewpoint, no sound). One person, one place, one hour.

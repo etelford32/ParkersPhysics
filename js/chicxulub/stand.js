@@ -13,6 +13,7 @@ import { createGround } from './stage-ground.js';
 import { createSound } from './stage-sound.js';
 import { formatClock } from './scene-model.js';
 import { compass, round2, spell } from './witness.js';
+import { markRows } from './marks.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -78,10 +79,9 @@ export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
     function hear() { sound.set((S.shown ?? S.wit.at(S.t)).sound, S.wit.place.scene, { under: ground.state.under }); }
     /** The events as buttons under the slider, in up to three rows by how wide their words are, the turning points placed first; one that fits in no row keeps its tick only. */
     function marks() {
-        const el = $('chx-stand-marks'), wide = el.clientWidth || 900, rows = [[], [], []], K = S.wit.clock, at = new Map(), first = ['sunout', 'sky', 'blast', 'fire', 'sea', 'impact', 'surge', 'cloud', 'r', 'hail'];
-        const order = [...S.wit.events].sort((a, b) => (first.indexOf(a.id) + 1 || 99) - (first.indexOf(b.id) + 1 || 99));
-        for (const e of order) { const x = K.slider(e.t) * wide, h = 3.1 * e.label.length + 7, row = x + h > wide + 16 || x - h < -30 ? -1 : rows.findIndex((r) => r.every(([a, b]) => x + h < a || x - h > b)); if (row >= 0) rows[row].push([x - h, x + h]); at.set(e.id, { x, row }); }
-        el.innerHTML = S.wit.events.map((e) => { const { x, row } = at.get(e.id), show = row >= 0; return `<button type="button" data-ev="${e.id}" data-t="${e.t + 0.01}" data-row="${show ? row : 0}"${show ? '' : ` data-bare="1" aria-label="${esc(e.label)}"`} style="left:${(x / wide * 100).toFixed(2)}%" title="${esc(e.title)}, ${esc(formatClock(e.t))}">${show ? esc(e.label) : ''}</button>`; }).join('');
+        const el = $('chx-stand-marks'), wide = el.clientWidth || 900, xOf = (e) => S.wit.clock.slider(e.t) * wide;
+        const at = markRows(S.wit.events.map((e) => ({ id: e.id, label: e.label, x: xOf(e) })), wide, ['sunout', 'sky', 'blast', 'fire', 'sea', 'impact', 'surge', 'cloud', 'r', 'hail']);
+        el.innerHTML = S.wit.events.map((e) => { const x = xOf(e), row = at.get(e.id), show = row >= 0; return `<button type="button" data-ev="${e.id}" data-t="${e.t + 0.01}" data-row="${show ? row : 0}"${show ? '' : ` data-bare="1" aria-label="${esc(e.label)}"`} style="left:${(x / wide * 100).toFixed(2)}%" title="${esc(e.title)}, ${esc(formatClock(e.t))}">${show ? esc(e.label) : ''}</button>`; }).join('');
     }
     /** Five thin curves on the slider's own axis, each on its own scale: light and glass on log scales. */
     function strip() {
@@ -110,7 +110,7 @@ export function createStand({ stage, canvas, tl, quake, dust, low, hooks }) {
     /** Put the reader somewhere. Slow enough (a third of a second) that the button says so first. */
     function go(place = S.place, hour = S.hour) {
         S.place = place; S.hour = hour; S.wit = witnessFor(place, hour); S.event = null; S.t = -W.LEAD_S; S.shown = null;
-        ground.enter(S.wit); ground.setTime(S.t); ground.lookAt('before', { instant: true }); ground.renderNow(); buttons(); marks(); strip(); check(); hooks.onPlace();
+        ground.enter(S.wit); ground.setTime(S.t); ground.lookAt('before', { instant: true }); ground.renderNow(); buttons(); marks(); strip(); check(); hooks.onPlace(S.wit.place);
         const u = new URL(location.href); u.searchParams.set('stand', place); u.searchParams.set('hour', hour); history.replaceState(null, '', u);
     }
     /** The independent check, in words, beside the numbers of the place it is about. */

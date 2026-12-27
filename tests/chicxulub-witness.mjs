@@ -11,6 +11,7 @@ import * as Q from '../js/chicxulub/seismic.js';
 import * as AT from '../js/chicxulub/atmosphere.js';
 import * as GL from '../js/chicxulub/glow.js';
 import { gainsFor, MIX } from '../js/chicxulub/stage-sound.js';
+import { markRows, halfWidth } from '../js/chicxulub/marks.js';
 
 let checks = 0, failed = 0;
 const ok = (c, m) => { checks++; if (!c) { failed++; console.log(`  ✗ ${m}`); } else if (process.env.VERBOSE) console.log(`  ✓ ${m}`); };
@@ -156,5 +157,11 @@ section('9. the drawing computes nothing, and the page says what is what');
     const html = read('chicxulub.html').replace(/\s+/g, ' ');
     for (const t of ['this page\'s own calculation', 'The sound is synthesised', 'What is invented:', '5 to 15 kW/m²', 'With a tenth of the rock the midday Sun would still go out; with a hundredth it would only be dimmed by half', `one size of grain (${W.CLOUD.grainMm} mm)`, 'the hour is not, so it is yours to choose', 'would be nothing to see']) ok(html.includes(t), `the page says: ${t}`);
     ok(W.GROUND_HEAT.verified === 'search' && W.CLOUD.verified === false && W.SURGE.verified === false && W.LOUD.verified === false && W.EYE.verified === false, 'what is not checked is marked so');
+}
+section('10. the marks under the sliders (marks.js)');
+{
+    const ev = SM.timelineEvents(tl).map((e) => ({ id: e.id, label: e.label, x: e.slider })), clash = (list, rows) => { let n = 0; for (const a of list) for (const c of list) if (a.id < c.id && rows.get(a.id) >= 0 && rows.get(a.id) === rows.get(c.id) && Math.abs(a.x - c.x) < halfWidth(a.label) + halfWidth(c.label)) n++; return n; };
+    for (const w of [330, 700, 1360]) { const at = ev.map((e) => ({ ...e, x: e.x * w })), r = markRows(at, w, ['contact', 'dark']); ok(clash(at, r) === 0 && r.get('contact') >= 0 && r.get('dark') >= 0, `${w} px: no two labels meet and the turning points keep theirs (${[...r.values()].filter((x) => x >= 0).length} of ${ev.length} named)`); }
+    const flat = new Map(ev.map((e) => [e.id, 0])); ok(clash(ev.map((e) => ({ ...e, x: e.x * 330 })), flat) > 2, 'negative control: all in one row they run into each other on a phone');
 }
 console.log(`\n${checks - failed}/${checks} checks passed`); process.exit(failed ? 1 : 0);

@@ -12,7 +12,15 @@ async function boot(page) {
     await page.goto('/chicxulub.html');
     await page.waitForFunction(() => window.__chicxulub);
     await page.addStyleTag({ content: '.pp-consent-banner{display:none!important}' });
+    // the long explanations and the deeper charts are folded away (tests/chicxulub-layout.spec.js); this file checks what is in them
+    await page.evaluate(() => { for (const d of document.querySelectorAll('.chx-more')) d.open = true; });
     return errors;
+}
+/** Press something in the Layers menu, and close it again (it hangs over the picture). */
+async function layer(page, selector) {
+    await page.evaluate(() => { document.getElementById('chx-layers').open = true; });
+    await page.locator(selector).click();
+    await page.evaluate(() => { document.getElementById('chx-layers').open = false; });
 }
 
 test('renders the reconstruction from the kernels, with no errors', async ({ page }) => {
@@ -106,7 +114,7 @@ test('3-D stage: the asteroid comes down the reconstructed path and the hole ope
     const fr = await page.evaluate(() => { const c = window.__chicxulub, F = c.SM.ejectaFragments(c.TL, { n: 5000 }); return F.filter((f) => c.SM.fragmentAt(f, 40)).length; });
     expect(b.p.fragments.drawn).toBe(true); expect(b.p.fragments.airborne).toBe(fr); expect(fr).toBeGreaterThan(500);
     // relief ×5 scales the ground only
-    await page.locator('#chx-exag button[data-v="5"]').click();
+    await layer(page, '#chx-exag button[data-v="5"]');
     const c = await at(40);
     expect(c.p.centreY).toBeCloseTo(5 * b.hole, 3);
     await expect(page.locator('#chx-stage-note')).toContainText('×5');
@@ -155,7 +163,7 @@ test('3-D stage: the asteroid comes down the reconstructed path and the hole ope
     });
     expect(seam).toBeLessThan(15);
     await page.evaluate(() => window.__chicxulub.stage.setAir(true));
-    await page.locator('#chx-exag button[data-v="1"]').click();
+    await layer(page, '#chx-exag button[data-v="1"]');
     // the canvas is actually lit (not a black or blown-out frame)
     const lum = await page.evaluate(() => {
         const c = window.__chicxulub; c.stage.fly('crater', { instant: true }); c.setStageTime(230); c.stage.renderNow();
@@ -335,7 +343,7 @@ test('the earthquake and the volcanoes: drawn from seismic.js / volcanism.js, th
     let s = await at(150);
     expect(s.st.shaking).toBe(true); expect(s.p.ripple).toBeGreaterThan(0.5);
     await expect(page.locator('#chx-stage-note')).toContainText(`shaking drawn ×${s.st.shakeX}`);
-    await page.locator('#chx-shake').click();
+    await layer(page, '#chx-shake');
     s = await at(150);
     expect(s.st.shaking).toBe(false);
     await expect(page.locator('#chx-stage-note')).not.toContainText('shaking drawn');

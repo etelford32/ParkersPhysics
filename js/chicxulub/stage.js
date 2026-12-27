@@ -115,6 +115,12 @@ const FRONTS = [
     { key: 'tsunami', label: 'tsunami', color: '#3987e5', az: 115 },
 ];
 
+/** A ring with a dot, for the small view's two markers. */
+function markerTexture(color) {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    g.lineWidth = 12; g.strokeStyle = 'rgba(4,7,15,.75)'; g.beginPath(); g.arc(32, 32, 21, 0, 7); g.stroke(); g.lineWidth = 6; g.strokeStyle = color; g.beginPath(); g.arc(32, 32, 21, 0, 7); g.stroke(); g.fillStyle = color; g.beginPath(); g.arc(32, 32, 7, 0, 7); g.fill();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 /** A software rasteriser gets the cheap rung of the air (fewer march steps); a GPU the full one. */
 function softwareGL(renderer) {
     try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|software/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch { return false; }
@@ -933,17 +939,17 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         // … and what it comes back as: the cloud it spreads into and the rain under it (sea-air.js rainHistory)
         const rh = SA.rainHistory(tl), cl = rh.cloudAt(t), rn = rh.at(t); S.rain = rn; S.cloud = cl;
         air.setRain({ radiusKm: cl.radiusKm, levelKm: cl.baseKm, thickKm: cl.thickKm, cloud: S.sea ? SA.cloudShow(cl) : 0, rain: S.sea ? SA.rainShow(rn.rateMmH) : 0, rainRadiusKm: rn.radiusKm });
-        S.dirty = true;
+        S.dirty = over.dirty = true;
     }
     // The light on the scene. From far out it is the planet's (skyShade: the climate box's sunlight). Inside the local
     // scene the camera is UNDER the dust once the debris front has passed overhead (sea-air.js underVeil: the same optical
     // depth the veil is drawn from) — the range where the veil itself is not drawn. Display floor: SM.shadeDim.
     let shadeKey = '';
-    function applyShade(dCam) {
+    function applyShade(dCam, cam = camera) {
         let light = S.light, under = null;
         if (S.air && dCam < 5000) {
             const x = Math.max(0, Math.min(1, (dCam - 2500) / 2500)), w = 1 - x * x * (3 - 2 * x);
-            under = SA.underVeil(DM, S.t, S.frontKm ?? 0, Math.min(SM.SCENE_RADIUS_KM, Math.hypot(camera.position.x, camera.position.z)));
+            under = SA.underVeil(DM, S.t, S.frontKm ?? 0, Math.min(SM.SCENE_RADIUS_KM, Math.hypot(cam.position.x, cam.position.z)));
             light *= 1 - w * (1 - under.light);
         }
         const key = light.toFixed(4);
@@ -964,13 +970,19 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         crater: { pos: [-20, 45, 150], target: [0, -5, 10], fitKm: 70 },        // low, so the terraces and the peak ring read
         section: { pos: [141, 34, 141], target: [0, -5, 0], fitKm: 80 },        // square-on to the cut along the asteroid's path
         region: { pos: [-140, 560, 760], target: [0, 0, 20] },
-        planet: { pos: [-9000, 11000, 21000], target: [0, -3200, 0] },
+        planet: { globe: true },                                      // the whole globe, whatever the shape of the picture (globePose)
     };
+    /** Where to stand to see the whole globe: `az`, `el` (deg) round its centre, the crater at the top. `fill`: the globe's share of the picture's narrower side. */
+    function globePose(cam, { az = -23, el = 54, fill = 0.86, lift = 0 } = {}) {
+        const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.min(1, cam.aspect)), d = R_KM / Math.sin(Math.atan(Math.tan(half) * fill)), a = az * Math.PI / 180, e = el * Math.PI / 180;
+        const target = centre.clone(); target.y -= lift * R_KM;
+        return { pos: new THREE.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)).multiplyScalar(d).add(target), target, d };
+    }
     let tween = null;
     function fly(name, { instant = false } = {}) {
         const p = PRESETS[name]; if (!p) return;
         S.preset = name;
-        const to = { pos: new THREE.Vector3(...p.pos), target: new THREE.Vector3(...p.target) };
+        const to = p.globe ? globePose(camera, { fill: 0.8, lift: 0.08 }) : { pos: new THREE.Vector3(...p.pos), target: new THREE.Vector3(...p.target) };      // (lifted a little: the caption lies over the foot of the picture)
         // on a narrow (phone) stage stand farther back, so the crater still fits across it
         if (p.fitKm) { const across = to.pos.distanceTo(to.target) * Math.tan(camera.fov * Math.PI / 360) * camera.aspect; if (across < p.fitKm) to.pos.sub(to.target).multiplyScalar(p.fitKm / across).add(to.target); }
         if (instant) { camera.position.copy(to.pos); controls.target.copy(to.target); controls.update(); tween = null; S.dirty = true; return; }
@@ -983,37 +995,28 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
     function resize() {
         const w = canvas.clientWidth, h = canvas.clientHeight;
         if (!w || !h) return;
-        renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); S.dirty = true; S.guest?.resize();
+        renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); S.dirty = over.dirty = over.hurry = true; S.guest?.resize();
     }
     new ResizeObserver(resize).observe(canvas);
     new IntersectionObserver((e) => { S.visible = e[0].isIntersecting; if (S.visible) S.dirty = true; }).observe(canvas);
 
     const tmp = new THREE.Vector3();
     /** How much of the picture the fireball takes (0–1): its disc against the view, from where the camera stands. */
-    function closeIris() {
-        const dx = camera.position.x - land0.x, dy = camera.position.y - (S.fbKm ?? 0) * 0.3, dz = camera.position.z - land0.z, d = Math.hypot(dx, dy, dz);
-        const cover = S.fbKm > 0.5 ? Math.min(1, (S.fbKm / Math.max(d, 1) / Math.tan(camera.fov * Math.PI / 360)) ** 2) : 0;
+    function closeIris(cam = camera) {
+        const dx = cam.position.x - land0.x, dy = cam.position.y - (S.fbKm ?? 0) * 0.3, dz = cam.position.z - land0.z, d = Math.hypot(dx, dy, dz);
+        const cover = S.fbKm > 0.5 ? Math.min(1, (S.fbKm / Math.max(d, 1) / Math.tan(cam.fov * Math.PI / 360)) ** 2) : 0;
         S.iris = S.air && !S.irisOff ? GL.irisGain(S.fbOpacity ?? 0, GL.fireballTemperatureK(S.t), cover) : 1;
         renderer.toneMappingExposure = EXPOSURE * S.iris; section.setIris(S.iris);
         flash.intensity = S.flash / S.iris;             // what the fireball lights stays lit when the exposure closes for it
     }
-    function frame(now) {
-        requestAnimationFrame(frame);
-        if (S.guest) { if (S.visible) S.guest.frame(now); return; }        // the view from the ground (stage-ground.js) has the canvas
-        if (tween) {
-            const u = Math.min(1, (now - tween.t0) / tween.ms), e = u * u * (3 - 2 * u);
-            camera.position.lerpVectors(tween.from.pos, tween.to.pos, e);
-            controls.target.lerpVectors(tween.from.target, tween.to.target, e);
-            if (u >= 1) tween = null;
-            S.dirty = true;
-        }
-        if (controls.update()) S.dirty = true;
-        if (!S.dirty || !S.visible) return;
+    /** Everything in the scene that depends on who is looking and from how far: set for one camera, just before it draws. */
+    function lookThrough(cam, dCam, hPx) {
         // the scene spans 20 km to 40 000 km: near, far and the fog follow the camera's range
-        const dCam = camera.position.distanceTo(controls.target);
-        camera.near = Math.max(0.5, dCam / 500); camera.far = Math.max(6000, dCam * 2.2 + 16000); camera.updateProjectionMatrix();
+        // (from far out, most of the way to the planet is empty: a near plane well off the camera buys the depth buffer the few kilometres
+        // between the globe, the crust laid on it and the coastlines)
+        const off = cam.position.distanceTo(centre) - R_KM; cam.near = off > 3000 ? 0.45 * off : Math.max(0.5, dCam / 500); cam.far = Math.max(6000, dCam * 2.2 + 16000); cam.updateProjectionMatrix();
         legacyFog.near = 900 + Math.max(0, dCam - 700) * 8; legacyFog.far = legacyFog.near + 1700 + dCam * 6;
-        air.update(camera); applyShade(dCam); closeIris();
+        air.update(cam); applyShade(dCam, cam); closeIris(cam);
         graticule.material.opacity = Math.min(0.32, Math.max(0, (dCam - 500) / 4000)); graticule.visible = graticule.material.opacity > 0;
         halo.visible = !S.air && dCam > 6000; halo.material.opacity = Math.min(1, (dCam - 6000) / 6000) * shadeDim;
         rings.visible = dCam < 4000;
@@ -1024,12 +1027,59 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         tsuMesh.visible = !!S.tsuWant && dCam > 1200;
         // the veil is drawn only from far enough out that it is not a ceiling over the local scene
         veil.visible = S.veil && S.veil.alpha > 0.005 && dCam > 2500; veilMat.uniforms.uOpacity.value = Math.min(1, (dCam - 2500) / 2500);
-        for (const vr of vortexRings) { vr.line.visible = veil.visible && vr.V > 0.05; vr.line.material.opacity = (0.25 + 0.6 * (vr.V ?? 0)) * veilMat.uniforms.uOpacity.value; vr.tag.visible = vr.line.visible && vr.V > 0.3; }
+        for (const vr of vortexRings) { vr.line.visible = veil.visible && vr.V > 0.05; vr.line.material.opacity = (0.25 + 0.6 * (vr.V ?? 0)) * veilMat.uniforms.uOpacity.value; vr.tag.visible = vr.line.visible && vr.V > 0.3; if (cam !== camera) vr.line.visible = false; }
         for (const st of siteObjs) { st.dot.visible = st.tag.visible = dCam > 2500; }
         land.visible = coastLine.visible = S.land && landStats.loaded && dCam > 1800;
         // labels hold a constant size on screen
-        const hPx = canvas.clientHeight || 1, k = 2 * Math.tan(camera.fov * Math.PI / 360) / hPx;
-        for (const l of labels) { const d = l.getWorldPosition(tmp).distanceTo(camera.position), s = l.userData.px * k * d; l.scale.set(s * l.userData.aspect, s, 1); }
+        const k = 2 * Math.tan(cam.fov * Math.PI / 360) / hPx;
+        for (const l of labels) { const d = l.getWorldPosition(tmp).distanceTo(cam.position), s = l.userData.px * k * d; l.scale.set(s * l.userData.aspect, s, 1); }
+    }
+    // ── the second view: the same scene at the other scale ───────────────────
+    // Drawn into a corner of this canvas, copied to a small one (`overview`), then drawn over: one scene, one clock, one WebGL
+    // context. While the large view is close in, it shows the whole planet; when the large view is the planet, the crater.
+    // Labels are on layer 1 (the large view only); the two markers of the small view, the impact and the reader, on layer 2.
+    camera.layers.enable(1); for (const l of labels) l.layers.set(1);
+    const marker = (color) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: markerTexture(color), transparent: true, depthWrite: false, fog: false, toneMapped: false })); m.layers.set(2); m.renderOrder = 9; scene.add(m); return m; };
+    const hit = marker('#ff8a4c'), you = marker('#ffffff'); hit.position.copy(ringPoint(0, 0, 60)); you.visible = false;
+    const yUp = new THREE.Vector3(0, 1, 0), meridian = yUp.clone().addScaledVector(pole, -yUp.dot(pole)).normalize(), eastward = new THREE.Vector3().crossVectors(pole, meridian);
+    const over = { cv: null, ctx: null, cam: new THREE.PerspectiveCamera(30, 1, 1, 60000), shows: 'planet', turn: { planet: [0, 0], crater: [0, 0] }, look: { lat: 6, lon: -12 }, dirty: true, hurry: false, at: -1e9, frames: 0, on: true };
+    over.cam.layers.enable(2);
+    function drawOverview(now) {
+        const cv = over.cv; if (!cv || !over.on) return false;
+        const far = !S.guest && camera.position.distanceTo(controls.target) > (over.shows === 'crater' ? 4500 : 6000), shows = far ? 'crater' : 'planet';
+        if (shows !== over.shows) { over.shows = shows; over.dirty = true; over.onChange?.(shows); }
+        if (!over.dirty || (!over.hurry && now - over.at < (air.quality === 'low' ? 300 : 45))) return false;
+        const w = cv.clientWidth, h = cv.clientHeight, buf = renderer.domElement, pr = renderer.getPixelRatio(); if (!w || !h) return false;
+        const px = Math.min(pr, buf.width / w, buf.height / h), W = Math.floor(w * px), H = Math.floor(h * px); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+        const cam = over.cam, [az, el] = over.turn[shows]; cam.aspect = w / h; let d;
+        if (shows === 'planet') {
+            // north up, like a map: from above a latitude and a longitude counted east from the crater's
+            const la = Math.max(-85, Math.min(85, over.look.lat + el)) * Math.PI / 180, lo = (over.look.lon + az) * Math.PI / 180; d = globePose(cam, { fill: 0.93 }).d;
+            cam.position.copy(centre).addScaledVector(pole, d * Math.sin(la)).addScaledVector(meridian, d * Math.cos(la) * Math.cos(lo)).addScaledVector(eastward, d * Math.cos(la) * Math.sin(lo)); cam.up.copy(pole); cam.lookAt(centre);
+        } else { const a = (-14 + az) * Math.PI / 180, e = Math.max(4, Math.min(88, 34 + el)) * Math.PI / 180; d = 420; cam.up.copy(yUp); cam.position.set(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)).multiplyScalar(d); cam.lookAt(0, 0, 0); }
+        cam.updateMatrixWorld(true); lookThrough(cam, d, h);
+        const k = 2 * Math.tan(cam.fov * Math.PI / 360) / h; hit.visible = shows === 'planet'; hit.scale.setScalar(13 * k * d * 0.8); you.visible = shows === 'planet' && !!over.you; you.scale.setScalar(20 * k * d * 0.8);
+        renderer.shadowMap.autoUpdate = false; renderer.setViewport(0, 0, W / pr, H / pr); renderer.setScissor(0, 0, W / pr, H / pr); renderer.setScissorTest(true);
+        renderer.render(scene, cam);
+        renderer.setScissorTest(false); renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight); renderer.shadowMap.autoUpdate = true;
+        over.ctx.drawImage(buf, 0, buf.height - H, W, H, 0, 0, W, H);
+        over.at = now; over.dirty = false; over.hurry = false; over.frames++; return true;
+    }
+    function frame(now) {
+        requestAnimationFrame(frame);
+        if (S.guest) { if (S.visible) { drawOverview(now); S.guest.frame(now); } return; }        // the view from the ground (stage-ground.js) has the canvas
+        if (tween) {
+            const u = Math.min(1, (now - tween.t0) / tween.ms), e = u * u * (3 - 2 * u);
+            camera.position.lerpVectors(tween.from.pos, tween.to.pos, e);
+            controls.target.lerpVectors(tween.from.target, tween.to.target, e);
+            if (u >= 1) tween = null;
+            S.dirty = true;
+        }
+        if (controls.update()) S.dirty = true;
+        if (!S.visible) return;
+        const drew = drawOverview(now);
+        if (!S.dirty && !drew) return;
+        lookThrough(camera, camera.position.distanceTo(controls.target), canvas.clientHeight || 1);
         renderer.render(scene, camera);
         S.dirty = false; S.frames++;
     }
@@ -1053,8 +1103,8 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
         /** The air (sky, haze, emission march, glowing shell) on or off — off is the old look, and the browser gate's control. */
         setAir(on) { S.air = !!on; air.setEnabled(S.air); scene.fog = S.air ? null : legacyFog; apply(); },
         /** Lay the 66 Ma continents (data/chicxulub/paleo-map-66.json) on the globe; setLand(false) hides them (the browser control). */
-        setPaleoMap(json) { buildLand(json); S.dirty = true; },
-        setLand(on) { S.land = !!on; S.dirty = true; },
+        setPaleoMap(json) { buildLand(json); S.dirty = over.dirty = true; },
+        setLand(on) { S.land = !!on; S.dirty = over.dirty = true; },
         /** The planet-wide tsunami run on its output grid ({ nx, ny, dDeg, bDeg (stage frame), maxM, arriveS, depthM }); setTsunamiOn(false) puts the round estimate back (the browser control). */
         setTsunami(d) { buildTsunami(d); if (d.runup) buildRunUp(d.runup); apply(); S.dirty = true; },
         setTsunamiOn(on) { S.tsunami = !!on; if (tsu) tsu.key = null; if (runSites) runSites.key = null; apply(); S.dirty = true; },
@@ -1098,6 +1148,28 @@ export function createStage(canvas, tl, { latDeg = 21.3, onUserMove = null, quak
             };
         },
         renderNow() { scene.updateMatrixWorld(true); air.update(camera); applyShade(camera.position.distanceTo(controls.target)); closeIris(); renderer.render(scene, camera); },
+        /** The second, small view: the canvas it is copied to, and what to call when it changes from the planet to the crater or back. Dragging it turns it; a press that does not move is `onPress`. */
+        setOverview(cv, { onChange = null, onPress = null } = {}) {
+            over.cv = cv; over.ctx = cv.getContext('2d'); over.onChange = onChange; over.dirty = over.hurry = true; new ResizeObserver(() => { over.dirty = over.hurry = true; }).observe(cv);
+            let g = null; const turn = (dx, dy) => { const t = over.turn[over.shows], lim = over.shows === 'planet' ? [-85 - over.look.lat, 85 - over.look.lat] : [-30, 54]; t[0] -= dx * 0.5; t[1] = Math.max(lim[0], Math.min(lim[1], t[1] + dy * 0.5)); over.dirty = over.hurry = true; };
+            cv.addEventListener('pointerdown', (e) => { g = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }; try { cv.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ } });
+            cv.addEventListener('pointermove', (e) => { if (!g || e.pointerId !== g.id) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; g.far += Math.abs(dx) + Math.abs(dy); g.x = e.clientX; g.y = e.clientY; if (g.far > 5) turn(dx, dy); });
+            cv.addEventListener('pointerup', () => { if (g && g.far <= 5) onPress?.(over.shows); g = null; }); cv.addEventListener('pointercancel', () => { g = null; });
+            cv.addEventListener('keydown', (e) => { const s = { ArrowLeft: [16, 0], ArrowRight: [-16, 0], ArrowUp: [0, 16], ArrowDown: [0, -16] }[e.key]; if (s) { e.preventDefault(); turn(...s); } });
+        },
+        /** Where the reader stands (km and bearing from the crater), or null. */
+        setYou(p) {
+            over.you = p; over.turn.planet = [0, 0]; over.look = { lat: 6, lon: -12 }; over.dirty = over.hurry = true; if (!p) return;
+            you.position.copy(ringPoint(p.rKm / R_KM, p.bearingDeg, 90));
+            // the globe turns so that the reader and the crater are both on the side that shows: halfway between them faces us
+            const m = you.position.clone().sub(centre).normalize().add(yUp).normalize(), la = Math.asin(m.dot(pole)), lo = Math.atan2(m.dot(eastward), m.dot(meridian));
+            over.look = { lat: la * 180 / Math.PI, lon: lo * 180 / Math.PI };
+        },
+        get overview() {
+            const at = (v) => { const p = v.clone().project(over.cam), n = v.clone().sub(centre).normalize(); return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, facing: n.dot(over.cam.position.clone().sub(v).normalize()) }; };
+            return { shows: over.shows, frames: over.frames, turn: [...over.turn[over.shows]], on: !!over.cv, you: over.you ? at(you.position) : null, impact: at(hit.position) };
+        },
+        fronts: FRONTS.map(({ key, label: text, color }) => ({ key, label: text, color })),
         renderer,
     };
 }

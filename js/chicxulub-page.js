@@ -23,6 +23,7 @@ import { azimuthal } from './chicxulub/paleo-map.js';
 import * as SA from './chicxulub/sea-air.js';
 import * as CR from './chicxulub/crater-runs.js';
 import * as RU from './chicxulub/run-up.js';
+import { markRows } from './chicxulub/marks.js';
 
 const $ = (id) => document.getElementById(id);
 const INK = '#f3f5ff', INK2 = '#aab3cb', MUTED = '#8a93ad', GRID = 'rgba(255,255,255,.08)', SURFACE = '#0a0e1e';
@@ -1174,14 +1175,15 @@ const EVENTS = SM.timelineEvents(TL).concat([
     { t: Q.arrivalS('R', 180), id: 'antipode', label: 'waves meet at the antipode' },
 ].map((e) => ({ ...e, slider: SM.timeToSlider(e.t) }))).sort((a, b) => a.t - b.t);
 const kmRound = (km) => (km >= 1000 ? `${(Math.round(km / 100) * 100).toLocaleString('en-US')} km` : `${Math.round(km / 10) * 10} km`);
+/** One button per event on the slider's own axis; a mark with no room for its words keeps its tick (marks.js). */
+function layMarks() {
+    const el = $('chx-clock-marks'), wide = el.clientWidth || 1200;
+    const at = markRows(EVENTS.map((e) => ({ id: e.id, label: e.label, x: e.slider * wide })), wide, ['contact', 'crater', 'dark', 'light', 'debris', 'tsunami', 'bowl', 'antipode']);
+    el.innerHTML = EVENTS.map((e) => { const row = at.get(e.id), show = row >= 0; return `<button type="button" data-ev="${e.id}" data-t="${e.t}" data-row="${show ? row : 0}"${show ? '' : ` data-bare="1" aria-label="${esc(e.label)}"`} title="${esc(e.label)}, ${esc(SM.formatClock(e.t))}" style="left:${(e.slider * 100).toFixed(2)}%" data-past="${e.t <= W.t ? 1 : 0}">${show ? esc(e.label) : ''}</button>`; }).join('');
+}
 function buildClock() {
-    // marks: one button per event, on the slider's own axis; alternate rows so labels do not collide
-    const lastX = [-1, -1, -1];
-    $('chx-clock-marks').innerHTML = EVENTS.map((e) => {
-        let row = lastX.findIndex((x) => e.slider - x > 0.1); if (row < 0) row = 2; lastX[row] = e.slider;
-        const minor = ['bowl', 'blast', 'coldest', 'antipode'].includes(e.id) ? 1 : 0;
-        return `<button type="button" data-ev="${e.id}" data-t="${e.t}" data-row="${row}" data-minor="${minor}" style="left:${(e.slider * 100).toFixed(2)}%">${esc(e.label)}</button>`;
-    }).join('');
+    layMarks(); let wide = $('chx-clock-marks').clientWidth;
+    new ResizeObserver(() => { const w = $('chx-clock-marks').clientWidth; if (w && w !== wide) { wide = w; layMarks(); } }).observe($('chx-clock-marks'));
     $('chx-clock-marks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (W.playing) setPlaying(false); setStageTime(Number(b.dataset.t)); });
     // the strip: sunlight and temperature on the slider's axis (two small rows, one x axis, no second y scale)
     const Wd = 1000, hL = 26, hT = 30, gap = 6, H = hL + gap + hT, n = 400, c = SM.climateTrack();
@@ -1249,9 +1251,21 @@ function renderStageText() {
     if (!local) rows.push(['Sky', `${sky.light < 0.001 ? 'less than 0.1' : sky.light < 0.1 ? (sky.light * 100).toFixed(1) : Math.round(sky.light * 100)} % of normal sunlight · ${sky.tempK > -0.05 ? 'no cooling yet' : `${Math.abs(sky.tempK).toFixed(1)} °C colder`}`]);
     if (!local && COL.run && W.t > 0) { const k = COL.run.indexAt(W.t), pk = COL.run.dT[k].reduce((a, x) => Math.max(a, x), 0); rows.push(['Dust', COL.run.aloft[k] < 1e-4 ? 'gone' : `optical depth ${fx(COL.run.tau[k], COL.run.tau[k] < 10 ? 1 : 0)}, mostly at ${fx(COL.run.centroidKm[k], 0)} km (veil drawn ×${DC.VEIL_HEIGHT_X} higher) · under the dust alone ${COL.run.light[k] < 0.001 ? 'under 0.1' : fx(COL.run.light[k] * 100, COL.run.light[k] < 0.1 ? 1 : 0)} % of sunlight (the Sky row is the published climate model) · stratosphere up to +${fx(pk, 0)} °C`]); }
     if (!local) rows.push(['Continents', !st0?.land ? 'hidden' : W.landState === 'loaded' ? 'where the plate model puts them 66 million years ago — continental crust, much of it under shallow sea; pale lines are today\'s coastlines carried back' : W.landState === 'failed' ? 'the 66 Ma map did not load — plain globe' : 'loading the 66 Ma map…']);
-    $('chx-stage-kv').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    $('chx-stage-kv').innerHTML = rows.filter(([, v]) => v !== '—').map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    renderFarKey();
     drawProfile();
     drawLatSlice();
+}
+/** The key of the small view: what it shows, and the rings that are on the planet at this moment, in the stage's own colours. */
+const FAR_WORDS = { P: 'first seismic waves', S: 'second waves', R: 'surface waves', debris: 'falling rock', blast: 'air blast', tsunami: 'tsunami' };
+function renderFarKey() {
+    const st = W.stage; if (!st) return;
+    const planet = st.overview.shows === 'planet', t = W.t, fr = t > 0 ? { ...SM.frontsAt(t), ...Q.wavefrontsAt(t) } : null;
+    const live = planet && fr ? st.fronts.filter((f) => (f.key === 'R' ? fr.R.orbit <= 3 : !fr[f.key].done)) : [];
+    const html = (planet ? `<span class="dot" style="--c:#ff8a4c">impact</span>${STAND ? '<span class="dot" style="--c:#ffffff">you</span>' : ''}` : '') + live.map((f) => `<span style="--c:${f.color}">${FAR_WORDS[f.key]}</span>`).join('');
+    if (html === W.farHtml) return; W.farHtml = html;
+    $('chx-over-key').innerHTML = html; $('chx-over-title').textContent = planet ? 'The whole planet' : 'Close in, at the crater';
+    $('chx-overview').setAttribute('aria-label', planet ? 'The same moment seen from far away: the whole planet, with the impact marked' : 'The same moment close in, at the crater');
 }
 function setView(v, { instant = false } = {}) {
     W.view = v;
@@ -1304,7 +1318,12 @@ function setStageTime(t, { fromSlider = false } = {}) {
     const K = clockNow();
     W.t = Math.max(K.startS, Math.min(K.endS, t));
     if (!fromSlider) $('chx-time').value = K.toSlider(W.t);
-    if (STAND) { STAND.setTime(W.t, { playing: W.playing }); return; }
+    if (STAND) {
+        STAND.setTime(W.t, { playing: W.playing });
+        // the far view beside the ground runs on the same clock; what it shows moves slowly, so a few times a second is enough
+        const now = performance.now(); if (!W.playing || now - (W.farAt ?? 0) > 200) { W.farAt = now; W.stage.setTime(W.t); renderFarKey(); }
+        return;
+    }
     W.stage?.setTime(W.t);
     followStory();
     renderStageText();
@@ -1335,7 +1354,7 @@ async function setStand(on, { place, hour, ask = true } = {}) {
     const b = $('chx-stand'); if (!W.stage || b.disabled || !!STAND === on) return;
     if (W.playing) setPlaying(false);
     if (!on) {
-        const kit = STAND; STAND = null; delete $('chx-watch').dataset.stand; kit.leave(); b.textContent = 'Stand there'; b.setAttribute('aria-pressed', 'false');
+        const kit = STAND; STAND = null; delete $('chx-watch').dataset.stand; kit.leave(); W.stage.setYou(null); b.textContent = 'Stand there'; b.setAttribute('aria-pressed', 'false');
         setStageTime(W.mainT ?? -SM.APPROACH_S); if (W.mainFollow === false) setFollow(false); return;
     }
     b.disabled = true; b.textContent = 'Working out what you would see…';
@@ -1344,20 +1363,20 @@ async function setStand(on, { place, hour, ask = true } = {}) {
         await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));        // (so the button's words are on the screen first)
         W.mainT = W.t; W.mainFollow = W.follow;
         standKit ??= createStand({ stage: W.stage, canvas: $('chx-stage'), tl: TL, quake: quakeBundle().q, dust: () => COL.run ?? DUST0, low: W.stage.state.airQuality === 'low',
-            hooks: { onLook: () => { if (W.follow) setFollow(false); }, onPlace: () => { if (W.playing) setPlaying(false); W.t = -Infinity; $('chx-time').value = 0; } } });
+            hooks: { onLook: () => { if (W.follow) setFollow(false); }, onPlace: (p) => { if (W.playing) setPlaying(false); W.t = -Infinity; $('chx-time').value = 0; W.stage.setYou(p); } } });
         $('chx-watch').dataset.stand = '1'; STAND = standKit; window.__chicxulub.stand = standKit;
         if (!W.follow) setFollow(true);
         standKit.enter({ place, hour, ask }); setStageTime(standKit.clock.startS);
         b.textContent = 'Leave the ground'; b.setAttribute('aria-pressed', 'true');
+        if ($('chx-clock').getBoundingClientRect().bottom > innerHeight) $('chx-theatre').scrollIntoView({ block: 'start' });
     } catch (err) {
         console.warn('[chicxulub] the ground view did not start:', err?.message ?? err);
-        STAND = null; W.stage.setGuest(null); delete $('chx-watch').dataset.stand; b.textContent = 'The ground view did not start';
+        STAND = null; W.stage.setGuest(null); W.stage.setYou(null); delete $('chx-watch').dataset.stand; b.textContent = 'The ground view did not start';
         setStageTime(W.mainT ?? W.t);
     }
     b.disabled = false;
 }
 $('chx-stand').addEventListener('click', () => setStand(!STAND));
-$('chx-hero-stand').addEventListener('click', () => { $('chx-theatre').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); setStand(true); });
 $('chx-stand-loud').addEventListener('click', async () => { await STAND?.setSound(true); setPlaying(true); });
 $('chx-stand-mute').addEventListener('click', () => { STAND?.setSound(false); setPlaying(true); });
 $('chx-stand-sound').addEventListener('click', () => STAND?.setSound(!STAND.state.sound.on));
@@ -1371,6 +1390,15 @@ if (document.fullscreenEnabled) {
     $('chx-full').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else $('chx-theatre').requestFullscreen().catch(() => {}); });
     document.addEventListener('fullscreenchange', () => { const on = !!document.fullscreenElement; $('chx-full').textContent = on ? 'Leave full screen' : 'Full screen'; $('chx-full').setAttribute('aria-pressed', String(on)); });
 }
+// the layers menu closes when the reader presses elsewhere, or Escape
+document.addEventListener('pointerdown', (e) => { const m = $('chx-layers'); if (m.open && !m.contains(e.target)) m.open = false; });
+$('chx-layers').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('chx-layers').open = false; $('chx-layers').querySelector('summary').focus(); } });
+/** Swap the two views: what is small becomes the large one. */
+const swapViews = () => { if (STAND || !W.stage) return; setFollow(false); setView(W.stage.overview.shows === 'planet' ? 'planet' : 'crater'); };
+$('chx-over-swap').addEventListener('click', swapViews);
+// a link to something inside a fold opens the fold
+const openTo = () => { const el = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null; if (!el) return; for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; el.scrollIntoView(); };
+addEventListener('hashchange', openTo);
 $('chx-follow').addEventListener('click', () => setFollow(!W.follow));
 $('chx-cut').addEventListener('click', () => setCut(!W.cut));
 $('chx-land').addEventListener('click', () => { const on = $('chx-land').getAttribute('aria-pressed') !== 'true'; $('chx-land').setAttribute('aria-pressed', String(on)); W.stage?.setLand(on); renderStageText(); });
@@ -1388,6 +1416,7 @@ async function bootStage() {
         W.stage = createStage($('chx-stage'), TL, { latDeg: LAT, onUserMove: () => { if (W.follow) setFollow(false); }, quake: q, air: qp.get('air') !== '0', quality: airq === 'high' || airq === 'low' ? airq : null,
             sites: places.filter((p) => p.key === 'deccan' || p.key === 'tanis').map((p) => ({ key: p.key, label: p.key === 'deccan' ? 'Deccan Traps' : 'Tanis', rKm: p.rKm, bearingDeg: p.bearingDeg })) });
         if (COL.run) W.stage.setDust(COL.run);
+        W.stage.setOverview($('chx-overview'), { onChange: renderFarKey, onPress: swapViews });
         W.stage.setTime(W.t);
         // the 66 Ma continents (plate model, baked): a failed load leaves the plain ocean-blue globe and says so
         W.landState = 'loading';
@@ -1405,7 +1434,7 @@ async function bootStage() {
         });
     } catch (err) {
         console.warn('[chicxulub] 3-D stage unavailable:', err?.message ?? err);
-        $('chx-stage').hidden = true; $('chx-stage').style.display = 'none'; $('chx-stage-fail').hidden = false;
+        $('chx-stage').hidden = true; $('chx-stage').style.display = 'none'; $('chx-stage-fail').hidden = false; $('chx-over').hidden = true;
     }
     renderStageText();
     window.__chicxulub.stage = W.stage; window.__chicxulub.stageReady = true;
@@ -1562,7 +1591,9 @@ function renderEvidence() {
         html += `<tr><td>${esc(LABEL[r.key] ?? r.key)}${r.note ? `<div class="chx-fine" style="margin-top:2px">${esc(r.note)}</div>` : ''}</td><td class="num">${esc(valueOf(r, r.key))}</td><td>${kind}</td><td>${esc(r.source)}</td><td>${r.verified ? '<span class="chx-badge ok">✓ checked</span>' : '<span class="chx-badge no">from memory</span>'}</td></tr>`;
     }
     $('chx-evidence').querySelector('tbody').innerHTML = html;
-    $('chx-open').innerHTML = `<li style="list-style:none;margin-left:0;color:#f3f5ff;font-weight:700;margin-top:12px">Still missing</li>` + O.OPEN_DATA.map((t) => `<li>${esc(t)}</li>`).join('');
+    const n = (k) => rows.filter((r) => (k === 'yes' ? !!r.verified : !r.verified)).length;
+    $('chx-evidence-sum').innerHTML = `<b>${rows.length} rows.</b> ${n('yes')} were checked against a source; ${n('no')} were written from memory and still need checking.`;
+    $('chx-open').innerHTML = `` + O.OPEN_DATA.map((t) => `<li>${esc(t)}</li>`).join('');
 }
 
 // ── boot ────────────────────────────────────────────────────────────────────
@@ -1589,3 +1620,4 @@ setTimeout(renderTsunami, 0);      // (the local wave costs ~0.8 s to run: after
 renderAir();
 renderColumn();
 renderZonal();
+openTo();

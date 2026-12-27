@@ -143,6 +143,18 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'chicxulub-view-first', date: '2026-12-27', pr: null,
+      title: 'Chicxulub: the impact comes first, with the whole planet beside it', kind: 'improvement',
+      section: 'earth-orbit', icon: 'volcano',
+      summary: 'The Chicxulub page now opens on the 3-D view, with the same moment seen from far away next to it. The long explanations are folded away until you want them.',
+      highlights: [
+          'While you watch the crater open, a small globe beside it shows the shaking, the falling rock and the tsunami spreading round the planet. Drag it to turn it; press it to swap the two views.',
+          'The globe stays with you in “Stand there”, with a mark where you are standing, so you can see what is on its way to you.',
+          'Everything you need to run it now fits on one screen, and on a phone the picture comes straight after the title.',
+          'The page went from 24 screens to 12. Nothing was removed: 40 explanations and deeper charts each wait behind one line that says what is in them.',
+          'Fixed: seen from more than 100 km up, dotted lines ran along the horizon. Rounding at the top of the air left some pixels with no sky.',
+      ],
+      links: [{ href: 'chicxulub.html' }] },
     { id: 'chicxulub-stand-there', date: '2026-12-27', pr: null,
       title: 'Chicxulub: stand on the ground and live through the impact', kind: 'layer',
       section: 'earth-orbit', icon: 'volcano',
