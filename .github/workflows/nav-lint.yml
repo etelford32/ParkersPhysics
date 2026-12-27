@@ -98,3 +98,8 @@ jobs:
       # thumbnails must match the showcase manifest.
       - name: homepage launchpad gate
         run: node tests/home-launchpad.mjs && node tests/home-google-signup.mjs
+
+      # TON 618's mass is typed once (js/ton618/units.js); the nav, catalogue,
+      # hub pages, meta tags and the galaxy map's card must carry that number.
+      - name: TON 618 has one mass
+        run: node tests/ton618-mass.mjs
