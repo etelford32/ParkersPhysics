@@ -218,7 +218,10 @@ test('layers tied to one scale fade in; nothing appears in a single frame on the
     await page.setViewportSize({ width: 1440, height: 900 });
     await loadMap(page);
     await record(page, clickPreset, 'galaxy');
-    const ids = ['m31', 'm87', 'ton618', 'ic1101', 'ngc6240', 'saraswati', 'm51'];
+    // Near, middle and far end of the map (the far scale of 2026-12-27 pulled
+    // this view back, so the near ones now give way to each other more often).
+    const ids = ['m31', 'm87', 'ton618', 'ic1101', 'ngc6240', 'saraswati', 'm51',
+        'hcb_great_wall', 'oj287', 'dun_aonghasa', 'gn_z11'];
     const frames = await record(page, clickPreset, 'universe', { watch: ids });
     let shownAtEnd = 0;
     for (const id of ids) {

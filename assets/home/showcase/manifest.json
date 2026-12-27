@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-29T14:32:24.519Z",
+  "generatedAt": "2026-12-27T09:22:04.565Z",
   "slides": [
     {
       "id": "earth",
@@ -280,6 +280,20 @@
       "bytes": {
         "poster": 96632,
         "clip": 681392
+      }
+    },
+    {
+      "id": "cosmic-web",
+      "poster": "assets/home/showcase/cosmic-web.jpg",
+      "clip": "assets/home/showcase/cosmic-web.webm",
+      "width": 1616,
+      "height": 1074,
+      "source": "/cosmic-web.html",
+      "capturedAt": "2026-12-27T09:22:04.538Z",
+      "renderer": "swiftshader",
+      "bytes": {
+        "poster": 625795,
+        "clip": 930526
       }
     },
     {

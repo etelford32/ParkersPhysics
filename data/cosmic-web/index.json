@@ -1,0 +1,181 @@
+{
+ "title": "DESI Data Release 1 — the galaxies on cosmic-web.html and galactic-map.html",
+ "licence": "CC BY 4.0",
+ "cite": [
+  "arXiv:2503.14745",
+  "arXiv:2411.00148"
+ ],
+ "sources": [
+  {
+   "file": "BGS_ANY_NGC_clustering.dat.fits",
+   "url": "https://desidata.s3.amazonaws.com/dr1/survey/catalogs/dr1/LSS/iron/LSScats/v1.5/BGS_ANY_NGC_clustering.dat.fits",
+   "sha256": "d7ab905c551d438d73811d4d610455d3253dc3a36cc6c2a1e47fd2132f496482"
+  },
+  {
+   "file": "BGS_ANY_SGC_clustering.dat.fits",
+   "url": "https://desidata.s3.amazonaws.com/dr1/survey/catalogs/dr1/LSS/iron/LSScats/v1.5/BGS_ANY_SGC_clustering.dat.fits",
+   "sha256": "eb42e382148a5880edcf5c70fd21747a13a1c850b0037176bdea9350a0428ba4"
+  },
+  {
+   "file": "ELG_LOPnotqso_NGC_clustering.dat.fits",
+   "url": "https://desidata.s3.amazonaws.com/dr1/survey/catalogs/dr1/LSS/iron/LSScats/v1.5/ELG_LOPnotqso_NGC_clustering.dat.fits",
+   "sha256": "3c5cf1bc18867d63d11390ad7a375fa84ddeaa7323d75bb573fe999dba1221d5"
+  },
+  {
+   "file": "ELG_LOPnotqso_SGC_clustering.dat.fits",
+   "url": "https://desidata.s3.amazonaws.com/dr1/survey/catalogs/dr1/LSS/iron/LSScats/v1.5/ELG_LOPnotqso_SGC_clustering.dat.fits",
+   "sha256": "0314f6ffb8a13e68b43dcfaf96c23fd5f8cfac611977cd6a87aae9f2d87a1c9f"
+  },
+  {
+   "file": "LRG_NGC_clustering.dat.fits",
+   "url": "https://desidata.s3.amazonaws.com/dr1/survey/catalogs/dr1/LSS/iron/LSScats/v1.5/LRG_NGC_clustering.dat.fits",
+   "sha256": "84548c4ea5208232f1c2f04416ddf272c72fa31313e3bbb60e67d134f186a027"
+  },
+  {
+   "file": "LRG_SGC_clustering.dat.fits",
+   "url": "https://desidata.s3.amazonaws.com/dr1/survey/catalogs/dr1/LSS/iron/LSScats/v1.5/LRG_SGC_clustering.dat.fits",
+   "sha256": "ae478557d9ef70257cc689197052515f5ebbc0b23359c81159a8ad3289332e69"
+  },
+  {
+   "file": "QSO_NGC_clustering.dat.fits",
+   "url": "https://desidata.s3.amazonaws.com/dr1/survey/catalogs/dr1/LSS/iron/LSScats/v1.5/QSO_NGC_clustering.dat.fits",
+   "sha256": "9d01efdc6dc3c2a403369e5a8e0f7129a8ff08b5e503d9b0c6b91b7bc589f784"
+  },
+  {
+   "file": "QSO_SGC_clustering.dat.fits",
+   "url": "https://desidata.s3.amazonaws.com/dr1/survey/catalogs/dr1/LSS/iron/LSScats/v1.5/QSO_SGC_clustering.dat.fits",
+   "sha256": "875c67fe9ef5c03c1daf9fe5606f254b3ab6e91c4fb01ef304f6fa9a7a2c1bc4"
+  },
+  {
+   "file": "DESIVAST_BGS_VOLLIM_VoidFinder_NGC.fits",
+   "url": "https://desidata.s3.amazonaws.com/dr1/vac/dr1/desivast/v1.0/DESIVAST_BGS_VOLLIM_VoidFinder_NGC.fits",
+   "sha256": "c69f2f7b2b1fed4554527475dd96584169b1ead5bbcd0c152164200e6a2f34c8"
+  },
+  {
+   "file": "DESIVAST_BGS_VOLLIM_VoidFinder_SGC.fits",
+   "url": "https://desidata.s3.amazonaws.com/dr1/vac/dr1/desivast/v1.0/DESIVAST_BGS_VOLLIM_VoidFinder_SGC.fits",
+   "sha256": "47c43b9b446f4bcb47cbc023115ac5297f9afb0045aea96d853649a80d7219c1"
+  }
+ ],
+ "cosmology": {
+  "H0": 67.66,
+  "omegaM": 0.3111,
+  "omegaL": 0.6889
+ },
+ "objects": {
+  "BGS": 5522353,
+  "QSO": 1223389,
+  "LRG": 2079525,
+  "ELG": 2431320,
+  "total": 11256587
+ },
+ "files": {
+  "sheet.bin.gz": {
+   "zMax": 0.5,
+   "measured": true,
+   "halfMly": 50.0,
+   "sections": [
+    {
+     "sample": "BGS",
+     "n": 424999,
+     "offset": 0
+    }
+   ]
+  },
+  "volume.bin.gz": {
+   "zMax": 0.5,
+   "measured": true,
+   "halfMly": null,
+   "sections": [
+    {
+     "sample": "BGS",
+     "n": 388807,
+     "offset": 0
+    }
+   ],
+   "rMaxMly": 1450.0,
+   "absMag": -19.0
+  },
+  "deep.bin.gz": {
+   "zMax": 3.6,
+   "measured": false,
+   "halfMly": 100.0,
+   "sections": [
+    {
+     "sample": "LRG",
+     "n": 111773,
+     "offset": 0
+    },
+    {
+     "sample": "ELG",
+     "n": 122410,
+     "offset": 894184
+    },
+    {
+     "sample": "QSO",
+     "n": 29023,
+     "offset": 1873464
+    }
+   ]
+  },
+  "map.bin.gz": {
+   "zMax": 3.6,
+   "measured": false,
+   "halfMly": null,
+   "sections": [
+    {
+     "sample": "ALL",
+     "n": 6000,
+     "offset": 0
+    }
+   ]
+  }
+ },
+ "voids": {
+  "file": "voids.bin.gz",
+  "n": 3765,
+  "zMax": 0.5,
+  "radiusMaxMly": 400
+ },
+ "colour": {
+  "min": -1.2,
+  "span": 2,
+  "redAbove": -0.15,
+  "ridge": [
+   0.3216,
+   5.75435,
+   -6.61773,
+   2.73639
+  ],
+  "ridgeRms": 0.0444
+ },
+ "coverage": {
+  "observedDeg": 240.49999999999997,
+  "gapsRaDeg": [
+   [
+    56.5,
+    63.5
+   ],
+   [
+    73.0,
+    125.5
+   ],
+   [
+    240.5,
+    243.0
+   ],
+   [
+    253.0,
+    309.0
+   ]
+  ]
+ },
+ "finger": {
+  "raDeg": 194.692,
+  "decDeg": -1.738,
+  "rMly": 1197.6,
+  "galaxies": 116,
+  "alongMly": 27.33,
+  "acrossMly": 2.28
+ }
+}

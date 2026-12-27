@@ -143,6 +143,28 @@ export const UNLOGGED_PRS = {
 // ── The log — newest first ──────────────────────────────────────────────────
 export const DEV_LOG = [
     // ══ Sprint: Solar system, the Moon, and Earth hazards ═══════════════════
+    { id: 'cosmic-web', date: '2026-12-27', pr: null,
+      title: 'The Cosmic Web: fly through a map made of real galaxies', kind: 'simulation',
+      section: 'deep-space', icon: 'web',
+      summary: 'A new page draws the largest pattern in nature from measurements: over a million galaxies and quasars from the DESI survey, each at its real distance, on one true scale.',
+      highlights: [
+          'One button tests whether the web is real. It swaps the galaxies’ distances at random, and the walls and bubbles dissolve: a galaxy goes from 7 close neighbours to 1.',
+          'Four views: a thin sheet with the Sloan Great Wall in it, the nearby universe in 3-D, everything DESI measured, and the whole visible universe out to the oldest light.',
+          'Click any dot for that galaxy’s distance, surroundings and photograph. Colour the web by galaxy colour, by crowding or by distance, or switch on the voids DESI found.',
+          'It shows what is missing too: the wedges our own Milky Way hides, and why some clusters look like spikes pointing at us.',
+      ],
+      links: [{ href: 'cosmic-web.html' }, { href: 'galactic-map.html' }] },
+    { id: 'galaxy-map-far-end', date: '2026-12-27', pr: null,
+      title: 'Galaxy Map: twenty exotic far objects, corrected positions, and real galaxies between them', kind: 'improvement',
+      section: 'deep-space', icon: 'galaxy',
+      summary: 'The far end of the map now holds twenty of the strangest objects known, from a runaway black hole to the most distant quasar, and the dots between the named objects are real galaxies instead of random ones.',
+      highlights: [
+          'Each new object has its own drawing, its source paper and a badge: confirmed, candidate or disputed. An Exotica tour visits them all.',
+          'Far objects now say where they are today, how long their light travelled, and whether anything we send could ever reach them.',
+          'Several positions were wrong and are fixed, TRAPPIST-1 by 100 degrees. They now come from published coordinates, and SkyView uses the same ones.',
+          'Overtaken claims are corrected: HD1 is no longer a record holder, Ton 618’s black hole is about 40 billion Suns, and Andromeda’s merger with us is roughly a coin flip.',
+      ],
+      links: [{ href: 'galactic-map.html' }, { href: 'skyview.html' }] },
     { id: 'chicxulub-rain-and-run-up', date: '2026-12-25', pr: null,
       title: 'Chicxulub: the tsunami floods the land, and the steam comes back as rain', kind: 'improvement',
       section: 'earth-orbit', icon: 'volcano',
